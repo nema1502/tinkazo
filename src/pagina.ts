@@ -17,7 +17,6 @@ import { initMenuMas } from "./ui/menu";
 import { banderasDeAlta } from "./stellar/alta-config";
 import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
-import { iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
 import { claveSinPrometerGoogle, hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
 
@@ -130,9 +129,16 @@ enlazarContrato(document, network.contractId ? contractUrl() : null);
 // Las animaciones de atención (estilos-atencion.ts): el destello periódico del
 // pie y el hover vivo en las capturas de la página de juegos. Ninguna decide
 // nada del sorteo, y las dos corren desde que se arreglaron (issue 70): su
-// interruptor está en ATENCION_PRENDIDA.
-iniciarDestelloPie();
-iniciarHoverVivo(".juego");
+// interruptor está en ATENCION_PRENDIDA. Son adorno y solo con mouse: bajan
+// después de la página, y un celular ni las pide.
+if (typeof matchMedia !== "function" || matchMedia("(hover: hover)").matches) {
+  void cargaOpcional(
+    import("./estilos-atencion").then((m) => {
+      m.iniciarDestelloPie();
+      m.iniciarHoverVivo(".juego");
+    }),
+  );
+}
 montarLaCuenta();
 onLangChange(montarLaCuenta);
 // La compra de sorteos oficiales (precios y términos): entra solo con VITE_ALTA_PAGO en el build y la venta a la vista

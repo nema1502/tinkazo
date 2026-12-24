@@ -8,6 +8,7 @@
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { PUERTAS as PALABRAS } from "../../src/nombre/puertas.ts";
 
 const deLaCarpeta = (carpeta) =>
   readdirSync(carpeta)
@@ -24,8 +25,8 @@ export function paginasDelSitio(raiz) {
   };
 }
 
-/** Las direcciones de siempre de cada idioma, y las que no son de ninguna página: ahí también se llega. */
-const PUERTAS = ["/", "/en", "/en/", "/es", "/es/", "/pt", "/pt/", "/una-que-no-existe", "/una-que-no-existe/", "/no/existe", "/en/no-existe", "/no-existe.html"];
+/** Las direcciones de siempre de cada idioma, las palabras que la gente prueba (`src/nombre/puertas.ts`) y las que no son de ninguna página: ahí también se llega. */
+const PUERTAS = ["/", ...[...PALABRAS.keys()].flatMap((p) => [`/${p}`, `/${p}/`]), "/una-que-no-existe", "/una-que-no-existe/", "/no/existe", "/en/no-existe", "/no-existe.html"];
 
 /**
  * Las maneras de escribir una página: con y sin barra, con el punto que le queda de una frase, en mayúsculas y pidiendo el inglés. Del

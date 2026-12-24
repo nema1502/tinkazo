@@ -140,9 +140,9 @@ describe("los textos de la página para armar campañas", () => {
   });
 
   it("los términos dicen, en los dos idiomas, que la campaña que armás queda en este navegador y cómo se borra", () => {
-    const frase = "la campaña que estás armando en la página para armar campañas, que se borra con Empezar de nuevo";
+    const frase = "la campaña que estás armando, que se borra con Empezar de nuevo";
     expect(String(T.es.tmQ4B)).toContain(frase);
-    expect(String(T.en.tmQ4B)).toContain("the campaign you are putting together on the campaign page, which is cleared with Start over");
+    expect(String(T.en.tmQ4B)).toContain("the campaign you are putting together, which is cleared with Start over");
     expect(readFileSync("terminos.html", "utf8")).toContain(frase);
   });
 });

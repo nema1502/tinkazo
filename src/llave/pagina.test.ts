@@ -187,6 +187,8 @@ interface OpcionesDelMundo {
   topes?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
   /** Lo que el servicio dice del evento de hoy, si cuenta el evento entero como uno. */
   evento?: Record<string, unknown>;
+  /** Con el gratis por mes: el mes del regalo según el servicio. */
+  gratisMes?: { mes: string; faltaMs: number };
   /** La sesión con la que la persona acaba de entrar, si todavía sirve para crear (#792). */
   sesionReciente?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["sesionReciente"];
 }
@@ -252,6 +254,7 @@ function mundo(o: OpcionesDelMundo = {}) {
           regalo: { estado: libro.regalo, ...(libro.renovacion ? { renovacion: true } : {}) },
           topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null, ...libro.topes },
           ...(o.evento ? { evento: o.evento } : {}),
+          ...(o.gratisMes ? { gratisMes: o.gratisMes } : {}),
         });
       }
       case "regalo":
@@ -3275,5 +3278,191 @@ describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
     expect(m.otras).toEqual([]);
     expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(vieja.cuenta);
     expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+});
+
+describe("Quiero más eventos (#775)", () => {
+  const DEL_MES = { mes: "2027-01", faltaMs: 1_000_000 };
+  const medio = (): HTMLButtonElement | null => armazon()?.querySelector<HTMLButtonElement>(".ll-medio:not([hidden])") ?? null;
+  const secundario = (): HTMLButtonElement | null => armazon()?.querySelector<HTMLButtonElement>(".ll-secundario:not([hidden])") ?? null;
+  const bajada = (): string | null | undefined => armazon()?.querySelector(".cl-bajada")?.textContent;
+  const abiertos: string[] = [];
+  beforeEach(() => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    hablarDeEventos(true);
+    abiertos.length = 0;
+    const doc = dom.window.document;
+    const crear = doc.createElement.bind(doc);
+    vi.spyOn(doc, "createElement").mockImplementation(((etiqueta: string) => {
+      const x = crear(etiqueta);
+      if (etiqueta === "a") x.click = () => void abiertos.push((x as HTMLAnchorElement).href);
+      return x;
+    }) as typeof doc.createElement);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    hablarDeEventos(false);
+  });
+  /** Con el aparato listo y la pantalla cerrada, y ya sin ningún evento. */
+  async function sinEventos(o: OpcionesDelMundo = {}): Promise<Mundo> {
+    const m = mundo({ quedan: 1, evento: { ...EVENTO_ABIERTO, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], abierto: null, cortesia: 0 }, gratisMes: DEL_MES, ...o });
+    await hastaP3(m);
+    await calma(100);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    m.libro.quedan = 0;
+    return m;
+  }
+
+  it("por la tecla: el título, cuándo tiene más, el botón que abre el mensaje, el cupón más chico y Ahora no", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Te quedaste sin eventos");
+    expect(bajada()).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+    expect([principal()?.textContent, medio()?.textContent, secundario()?.textContent]).toEqual(["Quiero más eventos", "Usar un cupón", "Ahora no"]);
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    principal()?.focus();
+    principal()?.dispatchEvent(clic());
+    expect(abiertos).toHaveLength(1);
+    expect(new URL(abiertos[0] as string).pathname).toBe("hola@tinkazo.app");
+    for (const suyo of [ANA.correo, ANA.sub, ANA.direccion, m.lp.cuentaDeEsteAparato()?.cuenta as string]) expect(decodeURIComponent(abiertos[0] as string)).not.toContain(suyo);
+    // Sigue en la pantalla, con el foco en el botón, y dice a dónde escribir si no se abrió nada.
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("¿No se abrió? Escribinos a hola@tinkazo.app.");
+    expect(dom.window.document.activeElement).toBe(principal());
+    // Y el mismo mensaje sale por correo con otro botón, sin copiar nada. El cupón sigue ahí.
+    expect([medio()?.textContent, secundario()?.textContent]).toEqual(["Mandarlo por correo", "Usar un cupón"]);
+    medio()?.dispatchEvent(clic());
+    expect(abiertos).toHaveLength(2);
+    expect(new URL(abiertos[1] as string).searchParams.get("to")).toBe("hola@tinkazo.app");
+    expect(pantalla()).toBe("F8");
+    secundario()?.dispatchEvent(clic());
+    expect(m.otras).toEqual([{ cupon: true }]);
+  });
+
+  it("si todavía no se sabe la fecha, la línea va sin ella y la suma cuando el servicio contesta", async () => {
+    const m = await sinEventos();
+    m.adentro.quien = BETO;
+    m.adentro.quien = ANA;
+    m.reloj.t += DEL_MES.faltaMs + 1;
+    let soltar: () => void = () => undefined;
+    m.lento.estado = new Promise<void>((r) => (soltar = r));
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+    await calma();
+    expect(bajada()).toBe("Si los necesitás ahora, escribinos.");
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+    soltar();
+    await calma();
+    expect(bajada()).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+  });
+
+  it("a quien los gratis le llegan por otra cuenta, o este mes no le tocaron, no se le promete una fecha", async () => {
+    for (const regalo of ["otro-camino", "freno", "cerrado"]) {
+      const m = await sinEventos({ regalo });
+      m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+      await calma();
+      expect(bajada(), regalo).toBe("Si los necesitás ahora, escribinos.");
+      secundario()?.dispatchEvent(clic());
+      expect(armazon(), regalo).toBeNull();
+    }
+  });
+
+  it("con uno que no alcanza, no dice que se quedó sin ninguno", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true });
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Sumar eventos");
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+  });
+
+  it("en el toque de sellar no aparece: la pantalla es la de siempre", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones);
+    expect(principal()?.textContent).toBe("Usar un cupón");
+    expect(bajada()).toBe("La lista no se selló. Podés usar un cupón.");
+    expect(armazon()?.textContent).not.toContain("Quiero más eventos");
+    // Con los gratis para pedir desde el sello, y si no llegan, tampoco.
+    m.guion.regalo = ["ya"];
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(armazon()?.textContent).not.toContain("Quiero más eventos");
+  });
+
+  it("al terminar de preparar el aparato: sin una lista está el botón, y con una lista que espera, la de siempre", async () => {
+    for (const [sinLista, texto] of [[true, "Quiero más eventos"], [false, "Usar un cupón"]] as const) {
+      const m = mundo({ semilla: `sin-lista-${sinLista}`, quedan: 0, regalo: "dado", gratisMes: DEL_MES });
+      m.lp.abrirAparato({ ...m.acciones, ...(sinLista ? { sinLista } : {}) });
+      await calma();
+      m.entregar();
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("F8");
+      expect(principal()?.textContent).toBe(texto);
+      armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    }
+  });
+
+  it("los gratis van primero si están para pedir, y si no llegan queda Quiero más eventos con lo que pasó", async () => {
+    const m = mundo({ quedan: 0, regalo: "disponible", renovacion: true, guion: { regalo: ["freno"] } });
+    m.lp.abrirAparato({ ...m.acciones, sinLista: true });
+    await calma();
+    m.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(principal()?.textContent).toBe("Recibir mis eventos gratis");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Ahora no hay eventos gratis para dar.");
+  });
+
+  it("en el panel de la cuenta, solo cuando dice que no le quedan, y nunca con un sorteo sin terminar", async () => {
+    const m = await sinEventos();
+    const conPanel = async (quedan: number, enElMomento = false): Promise<HTMLElement> => {
+      m.libro.quedan = quedan;
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      m.lp.panel(lugar, m.acciones, { enElMomento: () => enElMomento });
+      await calma();
+      return lugar;
+    };
+    const sin = await conPanel(0);
+    expect(sin.querySelector(".ll-panel-sorteos")?.textContent).toBe("No te quedan eventos.");
+    expect(sin.querySelector(".pedir-eventos p")?.textContent).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+    expect(sin.querySelector(".pedir-eventos button")?.textContent).toBe("Quiero más eventos");
+    expect((await conPanel(2)).querySelector(".pedir-eventos")).toBeNull();
+    expect((await conPanel(0, true)).querySelector(".pedir-eventos")).toBeNull();
+    // Si el sorteo empezó con el panel a la vista, el toque no abre nada.
+    let empezo = false;
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    m.lp.panel(lugar, m.acciones, { enElMomento: () => empezo });
+    await calma();
+    empezo = true;
+    lugar.querySelector(".pedir-eventos button")?.dispatchEvent(clic());
+    expect(abiertos).toEqual([]);
+    expect(lugar.querySelector(".pedir-eventos")).toBeNull();
+  });
+
+  it("apagado, o con un número mal escrito, todo es lo de siempre", async () => {
+    for (const numero of ["", "no-es-un-numero"]) {
+      vi.stubEnv("VITE_PEDIR_EVENTOS", "");
+      vi.stubEnv("VITE_WHATSAPP_EVENTOS", numero);
+      const m = await sinEventos();
+      m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+      await calma();
+      expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Sumar eventos");
+      expect([principal()?.textContent, medio(), secundario()?.textContent]).toEqual(["Usar un cupón", null, "Ahora no"]);
+      secundario()?.dispatchEvent(clic());
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      m.lp.panel(lugar, m.acciones);
+      await calma();
+      expect(lugar.querySelector(".pedir-eventos")).toBeNull();
+    }
   });
 });

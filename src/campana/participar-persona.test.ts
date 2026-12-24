@@ -517,7 +517,7 @@ describe("participar.html: una campaña de personas en un sitio sin la entrada n
   it("con el interruptor apagado dice que todavía no se puede abrir, sin guion de Google ni más pedidos que la campaña", async () => {
     vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "");
     await abrir();
-    expect(texto("#cmp-estado")).toBe("Este sorteo todavía no se puede abrir desde acá. Avisale a quien atiende el stand.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este sorteo todavía no se puede abrir desde acá. Avisale a quien atiende el stand.");
     expect(guiones).toHaveLength(0);
     expect(llamadas.map((l) => l.ruta)).toEqual(["campana"]);
     expect(h.billeteraCargada).toBe(0);
@@ -541,7 +541,7 @@ describe("participar.html: una campaña de personas en un sitio sin la entrada n
     vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "");
     h.lang = "en";
     await abrir();
-    expect(texto("#cmp-estado")).toBe("This draw can't be opened from here yet. Let the people at the booth know.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("This draw can't be opened from here yet. Let the people at the booth know.");
   });
 });
 

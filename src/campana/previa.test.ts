@@ -617,7 +617,7 @@ describe("las reglas y los estados de carga", () => {
     expect(seccion.querySelector(":scope > .cmp-accion > .primary")?.textContent).toBe("Probar de nuevo");
     pintarEstadoDeCarga(seccion, texto, "cerrada", () => undefined);
     expect(seccion.querySelector(".cmp-alerta")).toBeNull();
-    expect(seccion.querySelector(".cmp-accion")).toBeNull();
+    expect(seccion.querySelectorAll(":scope > .cmp-accion > .primary")).toHaveLength(1);
   });
 
   it.each([
@@ -626,6 +626,7 @@ describe("las reglas y los estados de carga", () => {
     ["sin-red", "cpSinRed"],
     ["mal", "cpMal"],
     ["pase-vencido", "cpPaseVencido"],
+    ["persona-apagada", "cpPersonaNoAbre"],
   ] as const)("pinta %s con su clave bilingüe", (estado: EstadoDeCarga, clave) => {
     const { raiz } = preparar();
     const seccion = raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement;
@@ -641,6 +642,14 @@ describe("las reglas y los estados de carga", () => {
     } else {
       expect(boton).toBeNull();
     }
+    // Una campaña que terminó, un QR que no es o una que no abre dejan una salida (#854). Un QR que ya cambió se arregla escaneando el
+    // de la pantalla: un botón que se lleva a la persona a otra página la alejaría de anotarse.
+    const salida = seccion.querySelector<HTMLAnchorElement>(".cmp-accion > a.primary");
+    if (estado === "cerrada" || estado === "no-esta" || estado === "persona-apagada") {
+      expect([salida?.textContent, salida?.getAttribute("href")]).toEqual([texto("navComo"), "/como-funciona.html"]);
+    } else {
+      expect(salida).toBeNull();
+    }
   });
 
   it("un mal sin nada que reintentar no pinta un Probar de nuevo que no hace nada", () => {
@@ -649,5 +658,6 @@ describe("las reglas y los estados de carga", () => {
     pintarEstadoDeCarga(seccion, texto, "mal");
     expect(seccion.textContent).toContain(TEXTOS_CAMPANA.es.cpMal);
     expect(seccion.querySelector("button")).toBeNull();
+    expect(seccion.querySelector(".cmp-accion > a.primary")?.getAttribute("href")).toBe("/como-funciona.html");
   });
 });

@@ -1,6 +1,7 @@
 import { getLang, t } from "../i18n";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
 import { moverCantidad } from "../stellar/alta-oferta";
+import { lineaParaPedir, piezaParaPedir } from "../pedir-eventos";
 import { textoDeSumar } from "../sumar-textos";
 import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { abrirDialogo } from "./dialogo";
@@ -52,6 +53,12 @@ export interface FuentesDeLaHoja {
   acceso(): Promise<boolean | null>;
   /** Pedir el regalo (`recibirRegalo` del flujo). */
   recibir(): Promise<ReciboDelRegalo>;
+  /**
+   * Quiero más eventos (#775). Sin esto, el botón no va. `leer`: `null` si le queda alguno o si no se sabe, y si no le queda ninguno, de qué
+   * mes son los gratis que ya recibió (`mes`, o `null`). Contesta recién cuando también se sabe si hay un regalo para pedir. `puede`: no hay
+   * un sorteo sin terminar. Se mira al pintar y en cada toque.
+   */
+  pedir?: { leer(): Promise<{ mes: string | null } | null>; puede(): boolean };
 }
 
 export type EleccionDeLaHoja =
@@ -176,6 +183,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
   /** El aviso de que llegaron, en el lugar de la fila del regalo. */
   let aviso: string | null = null;
   let enQr = false;
+  /** Se sabe que no le queda ninguno, y de qué mes son los gratis que ya recibió (`pedir`). */
+  let sinNinguno: { mes: string | null } | null = null;
   const idioma = (): Idioma => (getLang() === "en" ? "en" : "es");
 
   const vista = (): VistaDeLaHoja =>
@@ -347,6 +356,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       formas.prepend(a);
     }
     if (formas.childElementCount > 0) hijos.push(formas);
+    // No le queda ninguno y nada de acá suma ahora: Quiero más eventos es la principal, y el cupón queda más chico.
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && f.pedir?.puede() && sinNinguno && v.tecla === null && motivo === null && !llego) hijos.push(piezaParaPedir({ idioma: idioma(), linea: lineaParaPedir(idioma(), sinNinguno.mes, true), clase: "tecla", puede: () => f.pedir?.puede() === true }));
     if (v.alternativas.length > 0) {
       const cuadros = document.createElement("div");
       cuadros.className = `cuadros${v.alternativas.length === 1 ? " uno" : ""}`;
@@ -522,7 +533,10 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     const venta: Promise<readonly [Oferta | null, boolean | null]> = f.venta
       ? Promise.all([f.oferta().catch(() => null), f.acceso().catch(() => null)])
       : Promise.resolve([sinVenta, null] as const);
+    // Su tope empieza antes que el del regalo: si alcanzó a contestar, el regalo también.
+    const loDePedir = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && f.pedir ? conTope(f.pedir.leer(), TOPE_DE_LECTURA_MS, null) : null;
     const [regalo, aTiempo] = await Promise.all([conTope(f.regalo(), TOPE_DE_LECTURA_MS, null), conTope<readonly [Oferta | null, boolean | null] | null>(venta, TOPE_DE_LECTURA_MS, null)]);
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loDePedir) sinNinguno = await loDePedir;
     if (listo) return;
     leido = { regalo, oferta: aTiempo?.[0] ?? null, acceso: aTiempo?.[1] ?? null, prueba: f.puedePrueba() };
     enCamino = f.venta && aTiempo === null;

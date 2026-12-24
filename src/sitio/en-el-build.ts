@@ -55,6 +55,8 @@ export interface PaginaArmada {
   readonly titulo?: string;
   /** Una mesa de trabajo, a la que nada lleva: va con su nombre arriba y nada más, sin menú ni pie. */
   readonly suelta?: boolean;
+  /** Sin la sangría del archivo, que en una página larga pesa y no se ve. Cada renglón sigue siendo un renglón: ningún texto se junta. */
+  readonly sinSangria?: boolean;
 }
 export type Pagina = (c: Contexto) => PaginaArmada;
 
@@ -126,7 +128,7 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
   // La entrada de las empresas va donde ya iba: esas páginas dicen en `data-campanas` si las campañas están abiertas, y las demás no.
   const conEmpresas = c.deHoy.includes("data-campana-enlace");
-  return `${cabeza}<body class="sitio ${p.clase}">
+  const pagina = `<body class="sitio ${p.clase}">
 ${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", conEmpresas)}
 <main>${p.main}
 </main>
@@ -135,6 +137,7 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 </body>
 </html>
 `;
+  return cabeza + (p.sinSangria ? pagina.replace(/\n +/g, "\n") : pagina);
 }
 
 /**

@@ -135,8 +135,11 @@ describe("el hover vivo de las tarjetas de juego", () => {
     document.body.innerHTML = `<article class="juego"><picture><img src="/juegos/race.webp" alt="race" /></picture></article>`;
     await import("./pagina");
     const tarjeta = document.querySelector(".juego") as HTMLElement;
-    tarjeta.dispatchEvent(new Event("pointerenter"));
-    expect(tarjeta.classList.contains("hover-vivo")).toBe(true);
+    // Las animaciones bajan después de la página.
+    await vi.waitFor(() => {
+      tarjeta.dispatchEvent(new Event("pointerenter"));
+      expect(tarjeta.classList.contains("hover-vivo")).toBe(true);
+    });
   });
 
   it("la página de juegos conecta el hover vivo a sus tarjetas .juego", async () => {
@@ -149,8 +152,10 @@ describe("el hover vivo de las tarjetas de juego", () => {
       .join("");
     await import("./pagina");
     const [race, sapo] = [...document.querySelectorAll(".juego")] as [HTMLElement, HTMLElement];
-    race.dispatchEvent(new Event("pointerenter"));
-    expect(race.classList.contains("hover-vivo")).toBe(true);
+    await vi.waitFor(() => {
+      race.dispatchEvent(new Event("pointerenter"));
+      expect(race.classList.contains("hover-vivo")).toBe(true);
+    });
     // Solo la tarjeta hovered: la otra queda quieta.
     expect(sapo.classList.contains("hover-vivo")).toBe(false);
     race.dispatchEvent(new Event("pointerleave"));
@@ -163,6 +168,8 @@ describe("el hover vivo de las tarjetas de juego", () => {
     forzarAtencion("hoverVivo", true);
     document.body.innerHTML = `<article class="juego"><img src="/juegos/race.webp" alt="race" /></article>`;
     await import("./pagina");
+    // Un rato después de abrir: con mouse, las animaciones ya habrían bajado.
+    await new Promise((r) => setTimeout(r, 200));
     const tarjeta = document.querySelector(".juego") as HTMLElement;
     tarjeta.dispatchEvent(new Event("pointerenter"));
     expect(tarjeta.classList.contains("hover-vivo")).toBe(false);

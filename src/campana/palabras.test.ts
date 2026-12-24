@@ -113,6 +113,11 @@ describe("los términos de los sorteos de empresas", () => {
     expect(TEXTOS_CAMPANA.en.tmCampanaB).toContain("receiving it is free");
   });
 
+  it("no promete una cuenta a quien se anota: con Google alcanza, y el premio lo da quien organiza", () => {
+    expect(TEXTOS_CAMPANA.es.tmCampanaB).toMatch(/^Para anotarte entrás con Google, gratis\..* El premio te lo da quien organiza,/u);
+    expect(TEXTOS_CAMPANA.en.tmCampanaB).toMatch(/^To sign up you sign in with Google, for free\..* The prize comes from the organizer,/u);
+  });
+
   it("terminos.html los trae con su texto en español, fuera de lo que depende del cobro", () => {
     const html = readFileSync("terminos.html", "utf8");
     const sinCobro = html.replace(/<template\b[\s\S]*?<\/template>/gu, "");

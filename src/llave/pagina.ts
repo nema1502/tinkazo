@@ -30,6 +30,7 @@ import { FALLOS, falloDePreparar, falloDelToque, type Fallo } from "./fallos";
 import { avisarError } from "../errores/aviso";
 import { getLang } from "../i18n";
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
+import { abrirElPedido, abrirPorCorreo, anotarMesRecibido, lineaParaPedir, mesRecibido, piezaParaPedir, sePuedePedir } from "../pedir-eventos";
 import { tokenParaElToque, tokenParaMandar, vigenciaDelToken, type IngresoListo, type TokenDeGoogle } from "./ingreso";
 import type { ContextoDeLaLlave } from "./modulo";
 import { nombreVisible } from "./nombre-visible";
@@ -219,8 +220,9 @@ export interface LlaveDeLaPagina {
    * Abre la pantalla de un fallo del sello, con su salida. `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía
    * puede entrar, para decir cuánto falta para poder saberlo. `regalo` (F8): los sorteos gratis están para pedir, y la pantalla
    * los ofrece con un botón en lugar del cupón. `sumar` (F8): la persona tocó Sumar sorteos, sin ningún sello de por medio.
+   * `sinNinguno`: con `sumar`, se sabe que no le queda ninguno.
    */
-  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true; sumar?: true }): void;
+  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true; sumar?: true; sinNinguno?: boolean }): void;
   /**
    * Pide los sorteos gratis de quien está adentro (los primeros o los de este mes), con la sesión de la pestaña. La única acción
    * que los pide, en todas las pantallas de la llave: contesta lo mismo que `recibirRegalo` de la cuenta de Google. Nunca lanza.
@@ -1003,6 +1005,15 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
   /** Lo común de las acciones de un fallo. Devuelve si la atendió. */
   function accionDeFallo(a: Accion, m: PantallaMontada, acciones: AccionesDeLaPagina): boolean {
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && a === "pedir-eventos") {
+      abrirElPedido(idioma());
+      if (m.actual.p === "fallo" && m.actual.pedir) m.pintar({ ...m.actual, pedir: { ...m.actual.pedir, tocado: true } });
+      return true;
+    }
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && a === "pedir-por-correo") {
+      abrirPorCorreo(idioma());
+      return true;
+    }
     switch (a) {
       case "otra-forma":
         m.cerrar();
@@ -1073,6 +1084,11 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
   }
 
+  /** Quiero más eventos en F8 (#775), si este sitio lo tiene: solo para las pantallas que se abren sin un toque de sellar de por medio. */
+  const conPedir = (p: Pantalla, sinNinguno: boolean): Pantalla => (p.p === "fallo" && sePuedePedir() ? { ...p, pedir: { mes: mesRecibido(persona(), ahora()), sinNinguno } } : p);
+  /** Lo de Quiero más eventos de la pantalla que está pidiendo los gratis: si no llegan, sigue ahí. */
+  let pedirDeLaPantalla: Extract<Pantalla, { p: "fallo" }>["pedir"];
+
   /** Pide los sorteos gratis con la sesión de la pestaña. La única acción que lo hace: la usan todas las pantallas. */
   const pedirRegalo = (): Promise<RegaloPedido> => pedirElRegalo({ cliente: ctx.cliente, red, ahora, pestana: o.pestana, persona: persona() });
   const recibirRegalo = (): Promise<ReciboDelRegalo> => pedirRegalo().then((r) => r.recibo);
@@ -1083,8 +1099,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
    * propio toque.
    */
   function recibirEnLaPantalla(m: PantallaMontada, recienEntro = false): void {
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && m.actual.p === "fallo") pedirDeLaPantalla = m.actual.pedir;
     const conSesion = (): boolean => sesionGuardada(red, ahora(), undefined, o.pestana, persona()) !== null;
-    const pintar = (regalo: "corre" | AvisoDelRegalo): void => m.pintar({ p: "fallo", fallo: "F8", repetido: false, regalo });
+    const pintar = (regalo: "corre" | AvisoDelRegalo): void => m.pintar((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && pedirDeLaPantalla ? { p: "fallo", fallo: "F8", repetido: false, regalo, pedir: pedirDeLaPantalla } : { p: "fallo", fallo: "F8", repetido: false, regalo });
     if (!conSesion()) {
       // Entró y la sesión no se pudo guardar: no se le pide Google otra vez sin fin.
       if (recienEntro) return pintar("error");
@@ -1108,12 +1125,13 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     });
   }
 
-  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true; sumar?: true } = {}): void {
+  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true; sumar?: true; sinNinguno?: boolean } = {}): void {
     // Un fallo del sello nunca pide Google (F7 es solo para el estado y para crear): lo que entregue no se usa.
     alGoogle = null;
     const donde = `sellar:${listaDelToque}`;
     const deFallo = fallo(f, extra.hasta, undefined, donde);
-    const inicial: Pantalla = deFallo.p === "fallo" && extra.sumar ? { ...deFallo, sumar: gratisMesEnElBuild() ? "delMes" : "cupon" } : deFallo;
+    let inicial: Pantalla = deFallo.p === "fallo" && extra.sumar ? { ...deFallo, sumar: gratisMesEnElBuild() ? "delMes" : "cupon" } : deFallo;
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && extra.sumar) inicial = conPedir(inicial, extra.sinNinguno === true);
     /**
      * El segundo desbloqueo seguido que no sale (#792): el sistema contesta igual si la persona canceló o si la llave ya no está, así que
      * se puede preparar este aparato otra vez. Solo donde se puede (con el Google de crear), y solo si la persona lo toca.
@@ -1148,6 +1166,16 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         acciones.sellar();
       }
     });
+    // Todavía no se sabe de qué mes son los que ya recibió: se lee, y la línea suma la fecha.
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && inicial.p === "fallo" && inicial.pedir?.mes === null) {
+      void leerEstadoDeLaPersona().then(
+        () => {
+          const mes = mesRecibido(persona(), ahora());
+          if (mes !== null && m.abierta && m.actual.p === "fallo" && m.actual.pedir) m.pintar({ ...m.actual, pedir: { ...m.actual.pedir, mes } });
+        },
+        () => undefined,
+      );
+    }
     if (!rehacer) return;
     // El estado se relee antes del toque, para que el toque diga la verdad. La pantalla no cambia sola: con la persona por tocar Probar de
     // nuevo, el botón grande no puede pasar a ser otro.
@@ -1174,6 +1202,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
   async function leerEstadoDeLaPersona(): Promise<EstadoConSesion> {
     const quien = persona();
     const r = await estadoConSesion(ctx.cliente, red, ahora(), undefined, o.pestana, quien);
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && r.tipo === "estado" && quien !== null) anotarMesRecibido(quien, r.estado.regalo.estado === "dado" ? (r.estado.gratisMes ?? null) : null, ahora());
     // Las que llegaron a existir, en cualquier estado: lo que selló una marcada perdida sigue siendo de la persona.
     if (r.tipo === "estado" && quien !== null) {
       const suyas = r.estado.llaves.filter((l) => l.estado !== "creando" && l.estado !== "rechazada").map((l) => l.cuenta);
@@ -1675,7 +1704,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       // Sin sorteos oficiales para sellar así, y nada que los traiga: lo dice antes del toque (F8). Si los gratis no llegaron por la
       // conexión, los vuelve a ofrecer, y los del mes los ofrece con su botón.
       if (sorteos === 0) {
-        const f8 = fallo("F8");
+        // Al entrar o desde Tu cuenta nadie está sellando: Quiero más eventos. Con una lista que espera, la pantalla es la de siempre.
+        const f8 = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && (acciones.sinLista || acciones.alQuedarListo) ? conPedir(fallo("F8"), true) : fallo("F8");
         const regalo = g?.recibo === "error" ? "error" : e.regalo === "mes" ? "listo" : null;
         mm.pintar(f8.p === "fallo" && regalo ? { ...f8, regalo } : f8);
         return;
@@ -1788,6 +1818,10 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
         const { quedan: n, sigueAbierto } = loQueLeQueda(r.estado);
         sorteos.textContent = sigueAbierto ? tx("llPanelEventoAbierto") : n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;
+        if (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) {
+          seccion.querySelector(".pedir-eventos")?.remove();
+          if (n === 0 && !sigueAbierto && recibir.hidden && sePuedePedir() && op.enElMomento?.() !== true) aviso.after(piezaParaPedir({ idioma: idioma(), linea: lineaParaPedir(idioma(), mesRecibido(persona(), ahora())), clase: "mini solid", puede: () => op.enElMomento?.() !== true }));
+        }
       },
       () => undefined,
     );

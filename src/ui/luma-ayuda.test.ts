@@ -12,10 +12,21 @@ describe("Luma y sus pasos", () => {
   const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
   const claves = ["srcLuma", "lumaP1", "lumaP2", "lumaP3", "lumaSubir", "againSigueLuma"];
 
-  it("busca solo ids que están en index.html", () => {
+  /** Lo que arma la herramienta nueva al abrirse, con la línea que lo crea: ahí tiene que seguir, con ese mismo nombre. */
+  const DE_LA_HERRAMIENTA: Readonly<Record<string, readonly [archivo: string, crea: string]>> = {
+    "mundo-gente": ["./mundo/gente.ts", 'crearVentana("mundo-gente"'],
+    "mundo-cuantas": ["./mundo/mundo.ts", 'boton("mu-cuantas", "equipos", "mundo-cuantas")'],
+    "momento-subir": ["./momentos/momentos.ts", 'boton("ghost", "momento-subir"'],
+  };
+
+  it("busca solo ids que están en index.html o que arma la herramienta", () => {
     const buscados = [...fuente.matchAll(/getElementById\("([^"]+)"\)/g)].map((m) => m[1] as string);
     expect(buscados).toEqual(expect.arrayContaining(["luma-q", "luma-ayuda", "csv-luma"]));
-    expect(buscados.filter((id) => !new RegExp(`\\bid="${id}"`).test(html))).toEqual([]);
+    const deLaHerramienta = (id: string): boolean => {
+      const [archivo, crea] = DE_LA_HERRAMIENTA[id] ?? [];
+      return !!archivo && !!crea && readFileSync(new URL(archivo, import.meta.url), "utf8").includes(crea);
+    };
+    expect(buscados.filter((id) => !new RegExp(`\\bid="${id}"`).test(html) && !deLaHerramienta(id))).toEqual([]);
   });
 
   it("Luma está en Más formas, y sus pasos nacen escondidos, con el botón del archivo adentro", () => {

@@ -475,3 +475,74 @@ describe("si la cuenta nunca tuvo sorteos oficiales, de la misma lectura", () =>
     expect(await k.leerElRegalo()).toEqual({ disponible: null, nuncaTuvo: false });
   });
 });
+
+describe("el mes que ya recibió, para Quiero más eventos (#775)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("solo prendido y con los de este mes ya recibidos", async () => {
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    h.gratisMes = { mes: "2026-12", faltaMs: 1_000_000 };
+    h.accesoDelEstado = "admin";
+    const leer = async (cuenta: string): Promise<string | undefined> => {
+      h.cuenta = cuenta;
+      return (await (await flujo()).leerElRegalo()).mesRecibido;
+    };
+    h.bienvenida = null;
+    expect(await leer("GAPAGADO")).toBeUndefined();
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    expect(await leer("GRECIBIDO")).toBe("2026-12");
+    // Ahora no se dan, o salen por la llave: no se sabe si el mes que viene le tocan acá.
+    h.bienvenida = { estado: "llena", sorteos: 5, renovacion: true };
+    expect(await leer("GLLENA")).toBeUndefined();
+  });
+
+  /** Lo que la hoja sabe de quien la abre, con lo que dijo el portero de lo que le queda. */
+  const loDeLaHoja = async (cuenta: string): Promise<{ mes: string | null } | null | undefined> => {
+    h.cuenta = cuenta;
+    let pedir: import("./sumar-sorteos").FuentesDeLaHoja["pedir"];
+    vi.doMock("./sumar-sorteos", () => ({ abrirHojaDeSumar: async (f: import("./sumar-sorteos").FuentesDeLaHoja) => ((pedir = f.pedir), { que: "cerrar" }) }));
+    await (await flujo()).abrirSumarSorteos({ desde: "cuenta" });
+    return pedir?.leer();
+  };
+
+  it("la hoja lo ofrece solo si se sabe que no le queda ninguno, sin uno abierto hoy y con el regalo leído", async () => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    h.gratisMes = { mes: "2026-12", faltaMs: 1_000_000 };
+    h.accesoDelEstado = "admin";
+    h.bienvenida = null;
+    const con = (quedan: number, abierto: { termina: number; lleva: number; quedan: number } | null = null): object => ({ rige: "portero", oficial: { acceso: true, sorteos: { quedan, proximoVence: null }, evento: { abierto } } });
+    let portero: object = con(0);
+    vi.doMock("../stellar/patrocinador", async (orig) => ({ ...(await orig<object>()), estadoDelPatrocinio: async () => portero }));
+    try {
+      expect(await loDeLaHoja("GCERO")).toEqual({ mes: "2026-12" });
+      for (const [i, x] of [con(3), con(0, { termina: Date.now() + 60_000, lleva: 1, quedan: 4 }), { rige: "cerrado", motivo: "sin-respuesta" }, { rige: "pollar", configurado: true }].entries()) {
+        portero = x;
+        expect(await loDeLaHoja(`GNO${i}`), JSON.stringify(x)).toBeNull();
+      }
+      // El de hoy ya se cerró: no le queda nada.
+      portero = con(0, { termina: Date.now() - 1, lleva: 1, quedan: 4 });
+      expect(await loDeLaHoja("GCERRADO")).toEqual({ mes: "2026-12" });
+      // El regalo no se pudo leer: puede tener los suyos sin pedir.
+      for (const falla of ["servicio", "lanza"] as const) {
+        h.estadoFalla = falla;
+        expect(await loDeLaHoja(`GSIN${falla}`), falla).toBeNull();
+      }
+      h.estadoFalla = null;
+      // Lo pidió y no llegó: ya se sabe que no hay, también al volver a abrir la hoja.
+      h.bienvenida = { estado: "lista", sorteos: 5, renovacion: true };
+      h.reclamo = "lleno";
+      portero = con(0);
+      h.cuenta = "GLLENO";
+      const f = await flujo();
+      await f.leerElRegalo();
+      expect(await f.recibirRegalo()).toBe("lleno");
+      expect(await loDeLaHoja("GLLENO")).toEqual({ mes: null });
+    } finally {
+      vi.doUnmock("../stellar/patrocinador");
+      vi.doUnmock("./sumar-sorteos");
+    }
+  });
+});

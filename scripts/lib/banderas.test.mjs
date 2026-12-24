@@ -223,6 +223,7 @@ describe("comparar", () => {
       "VITE_RETIRO_CUENTA",
       "VITE_V3_CONTRATO",
       "VITE_V3_RPC",
+      "VITE_WHATSAPP_EVENTOS",
     ]);
   });
 

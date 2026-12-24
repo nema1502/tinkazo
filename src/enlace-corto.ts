@@ -118,7 +118,7 @@ export function rutaDe(enlace: string): string | null {
     // La dirección corta de la página también vale: el enlace corto guarda siempre la entera.
     const pagina = u.pathname === "/verificar" ? "/verificar.html" : u.pathname;
     const modo = pagina === "/verificar.html" ? requestedMode(u.search) : null;
-    const ruta = pagina + (modo ? `?modo=${modo}` : "") + u.hash;
+    const ruta = pagina + (modo && modo !== "amigo" ? `?modo=${modo}` : "") + u.hash;
     return esRuta(ruta) ? ruta : null;
   } catch {
     return null;

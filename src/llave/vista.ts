@@ -9,6 +9,7 @@
  * textos viven en `textos.ts` y su prueba los vigila.
  */
 import { cuandoVuelve } from "../evento-cuando";
+import { lineaParaPedir, textoDePedir } from "../pedir-eventos";
 import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
@@ -66,6 +67,12 @@ export type Pantalla =
       /** F8 por el botón Sumar sorteos: nadie intentó sellar, y dice cómo conseguir más. `delMes`: en este sitio hay gratis cada mes. */
       sumar?: "delMes" | "cupon";
       /**
+       * F8 sin un toque de sellar de por medio (#775): la principal es Quiero más eventos. `mes`: el de los gratis que ya recibió, si se
+       * sabe. `sinNinguno`: no le queda ninguno. `tocado`: ya se abrió el mensaje, y se dice a dónde escribir si no se abrió,
+       * con el botón que lo manda por correo.
+       */
+      pedir?: { mes: string | null; sinNinguno?: boolean; tocado?: true };
+      /**
        * F2a: Copiar el enlace en vez de Abrir en el navegador. `solo`: este aparato no tiene otro camino. `no-abrio`: se tocó Abrir en
        * el navegador y la página siguió a la vista, y se dice.
        */
@@ -102,7 +109,9 @@ export type Accion =
   | "sellar"
   | "recibir"
   | "ya-la-borre"
-  | "buscar-otra-vez";
+  | "buscar-otra-vez"
+  | "pedir-eventos"
+  | "pedir-por-correo";
 
 export interface Boton {
   accion: Accion;
@@ -332,6 +341,20 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fallo === "F4a") {
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
         return { ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] };
+      }
+      // Se quedó sin eventos y no está sellando: Quiero más eventos, con el cupón más chico. Si los gratis están para pedir, van primero.
+      if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && pantalla.fallo === "F8" && pantalla.pedir && pantalla.regalo !== "listo" && pantalla.regalo !== "corre" && pantalla.regalo !== "error") {
+        const { mes, sinNinguno, tocado } = pantalla.pedir;
+        const cupon: Boton = { accion: "cupon", texto: tx(TEXTO_DE_LA_ACCION.cupon) };
+        return {
+          ...v,
+          titulo: tx(pantalla.sumar && !sinNinguno ? "llSumarTitulo" : "llF8Titulo"),
+          lineas: [lineaParaPedir(idioma, mes)],
+          lista: null,
+          principal: { accion: "pedir-eventos", texto: textoDePedir("boton", idioma) },
+          ...(tocado ? { medio: { accion: "pedir-por-correo", texto: textoDePedir("porCorreo", idioma) }, secundario: cupon } : pantalla.sumar ? { medio: cupon, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } } : { secundario: cupon }),
+          estado: tocado ? textoDePedir("noSeAbrio", idioma) : pantalla.regalo ? tx(TEXTO_DEL_AVISO[pantalla.regalo]) : null,
+        };
       }
       // Sumar sorteos: lo tocó la persona, no falló nada. Quien no tiene un cupón sale con Ahora no.
       if (pantalla.fallo === "F8" && pantalla.sumar)
