@@ -614,7 +614,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: se abre la ventana de siempre, con todas sus formas.
     "abrir-de-siempre": () => p.otrasFormas(),
     "recibir-del-mes": () => recibirDelMes(p),
-    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p))),
+    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true })),
     // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
     "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.

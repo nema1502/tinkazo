@@ -4,8 +4,8 @@
  * sellos pendientes) no se ve con la sesión propia: es de una dirección que el estado todavía no lista como suya. Se ve entrando con
  * esa cuenta, que es la del proveedor, y unirla es del paso siguiente.
  *
- * Mientras tanto nada queda callado: Mis sorteos y Tu cuenta lo dicen en una línea, con un botón que abre esa cuenta con todas sus
- * formas, Google o el correo (`abrir-de-siempre`). Nunca al sellar ni en el momento del sorteo: son pantallas que la persona abre con calma.
+ * Mientras tanto nada queda callado: Mis sorteos, que es donde faltan, lo dice en una línea con un botón que abre esa cuenta con todas sus
+ * formas, Google o el correo (`abrir-de-siempre`). La puerta Mis sorteos de Tu cuenta lo marca con Faltan algunos (#854). Nunca al sellar ni en el momento del sorteo.
  *
  * Se anota por persona en este navegador (con su marca, `dueno.ts`), para decirlo también al retomar, antes de que el estado conteste.
  * Cada respuesta del estado lo reemplaza: cuando ya no hay nada por unir, la línea se va.
@@ -51,18 +51,15 @@ export function anotarPorUnir(red: string, persona: string, porUnir: boolean, al
 }
 
 /**
- * La línea de lo que está por unir, con su botón: en Mis sorteos antes de `antesDe`, en Tu cuenta al final de `dentroDe`. Una por lugar.
- * Sin nada por unir, la saca. `alAbrir` corre antes de abrir la cuenta (Tu cuenta se cierra).
+ * La línea de lo que está por unir, con su botón, en Mis sorteos antes de `antesDe`. Una sola. Sin nada por unir, la saca.
  */
-export function pintarPorUnir(o: { red: string; persona: string | null; idioma: "es" | "en"; antesDe?: Element | null; dentroDe?: Element | null; alAbrir?: () => void; almacen?: Pick<Storage, "getItem"> | null }): void {
+export function pintarPorUnir(o: { red: string; persona: string | null; idioma: "es" | "en"; antesDe: Element | null; almacen?: Pick<Storage, "getItem"> | null }): void {
   const almacen = o.almacen === undefined ? almacenDelNavegador() : o.almacen;
-  const id = o.antesDe ? "in-por-unir" : "in-por-unir-cuenta";
-  document.getElementById(id)?.remove();
-  const lugar = o.antesDe ?? o.dentroDe;
-  if (!lugar || !hayPorUnir(o.red, o.persona, almacen)) return;
+  document.getElementById("in-por-unir")?.remove();
+  if (!o.antesDe || !hayPorUnir(o.red, o.persona, almacen)) return;
   const linea = document.createElement("p");
-  linea.id = id;
-  linea.className = o.antesDe?.classList.contains("con-sesion") ? "note hist-otro-modo con-sesion" : "note hist-otro-modo";
+  linea.id = "in-por-unir";
+  linea.className = o.antesDe.classList.contains("con-sesion") ? "note hist-otro-modo con-sesion" : "note hist-otro-modo";
   linea.textContent = `${textoDelIngreso("inPorUnir", o.idioma)} `;
   const boton = document.createElement("button");
   boton.type = "button";
@@ -70,13 +67,11 @@ export function pintarPorUnir(o: { red: string; persona: string | null; idioma: 
   boton.dataset.porUnir = "1";
   boton.textContent = textoDelIngreso("inAbrirLaDeAntes", o.idioma);
   boton.addEventListener("click", () => {
-    o.alAbrir?.();
     // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
     hacerDeLaTecla("abrir-de-siempre");
   });
   linea.append(boton);
-  if (o.antesDe) o.antesDe.before(linea);
-  else lugar.append(linea);
+  o.antesDe.before(linea);
 }
 
 function almacenDelNavegador(): Pick<Storage, "getItem"> | null {

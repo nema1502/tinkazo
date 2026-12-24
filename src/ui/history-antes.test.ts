@@ -183,6 +183,8 @@ describe("Mis sorteos con las cuentas de antes", () => {
     (await import("../ingreso/por-unir")).anotarPorUnir("mainnet", TK, true, localStorage);
     hist.renderHistory(TK);
     await vi.waitFor(() => expect(document.querySelector("#sec-history #in-por-unir button")).not.toBeNull());
+    // Arriba de las tarjetas: al final de una lista larga no se encuentra.
+    expect(document.getElementById("in-por-unir")?.nextElementSibling?.id).toBe("hist-list");
     vi.unstubAllGlobals();
   });
 });

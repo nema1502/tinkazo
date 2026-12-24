@@ -76,6 +76,65 @@ describe("la llave en el panel de la cuenta", () => {
     await vi.waitFor(() => expect(armoEstePanel()).toBe(true));
   });
 
+  it("si la lista de aparatos estaba abierta, sigue abierta y con el foco al volver a pintar, y cerrada sigue cerrada (#854)", async () => {
+    h.enElPanel.mockImplementation((cuerpo: HTMLElement) => {
+      const seccion = document.createElement("section");
+      seccion.className = "ll-panel";
+      const linea = document.createElement("button");
+      linea.className = "ll-panel-listo";
+      linea.setAttribute("aria-expanded", "false");
+      linea.addEventListener("click", () => linea.setAttribute("aria-expanded", String(linea.getAttribute("aria-expanded") !== "true")));
+      seccion.append(linea);
+      cuerpo.append(seccion);
+    });
+    const linea = (): HTMLElement | null => document.querySelector<HTMLElement>(".ll-panel-listo");
+    await guardarLaDe("GAAA");
+    await abrirElPanel();
+    await vi.waitFor(() => expect(linea()).not.toBeNull());
+    const { getLang, setLang } = await import("../i18n");
+    const antes = getLang();
+    const repintar = async (): Promise<void> => {
+      const vieja = linea();
+      setLang(getLang() === "es" ? "en" : "es");
+      await vi.waitFor(() => { expect(linea()).not.toBeNull(); expect(linea()).not.toBe(vieja); });
+    };
+    try {
+      linea()?.click();
+      linea()?.focus();
+      await repintar();
+      expect(linea()?.getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).toBe(linea());
+      linea()?.click();
+      await repintar();
+      expect(linea()?.getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      setLang(antes);
+    }
+  });
+
+  it("cuando llega el saldo, la lista de aparatos abierta es la misma y el foco sigue en su botón (#854)", async () => {
+    h.enElPanel.mockImplementation((cuerpo: HTMLElement) => {
+      const lugar = document.createElement("div");
+      lugar.className = "ll-panel-lugar";
+      lugar.innerHTML = '<section class="ll-panel"><button class="ll-panel-listo" aria-expanded="true"></button><button class="ll-ya-no-uso">Sacar</button></section>';
+      cuerpo.querySelector(".acct-sec")?.after(lugar);
+    });
+    await guardarLaDe("GAAA");
+    await abrirElPanel();
+    await vi.waitFor(() => expect(document.querySelector(".ll-ya-no-uso")).not.toBeNull());
+    const [sacar, cuerpo] = [document.querySelector<HTMLElement>(".ll-ya-no-uso"), document.querySelector(".acct-body")];
+    const veces = h.enElPanel.mock.calls.length;
+    sacar?.focus();
+    (await import("./account")).actualizarSaldo("GAAA", 5);
+    expect(document.querySelector(".acct-body")).not.toBe(cuerpo);
+    expect(document.querySelector(".ll-ya-no-uso")).toBe(sacar);
+    expect(document.activeElement).toBe(sacar);
+    expect(document.querySelector(".acct-body > .acct-sec")?.nextElementSibling?.className).toBe("ll-panel-lugar");
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(h.enElPanel.mock.calls.length).toBe(veces);
+    expect(document.activeElement).toBe(sacar);
+  });
+
   it("sin una cuenta de sellar acá, con Google en Oficial y el aviso de la bolsa única, se baja para ofrecer prepararlo (#570)", async () => {
     const [{ recordarBolsaUnica }, { network }] = await Promise.all([import("../llave/sin-resolver"), import("../stellar/config")]);
     const antes = network.name;

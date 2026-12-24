@@ -22,3 +22,22 @@ it("con la cara nueva es el ícono de una persona, y sin ella el dibujo de siemp
   closeAccount(false);
   expect(cara("/")?.querySelector("img")?.src).toMatch(/^data:image/);
 });
+
+it("las preferencias y el explorador van plegados al final, y si se abren siguen abiertos al cambiar de idioma (#854)", async () => {
+  cara("/");
+  const caja = (): HTMLDetailsElement | null => document.querySelector<HTMLDetailsElement>(".acct-body > details");
+  expect(caja()?.open).toBe(false);
+  expect(caja()?.nextElementSibling).toBeNull();
+  expect(caja()?.querySelector('[data-k="explorer"]')).not.toBeNull();
+  const abierta = caja();
+  if (abierta) abierta.open = true;
+  const { getLang, setLang } = await import("../i18n");
+  const antes = getLang();
+  try {
+    setLang(antes === "es" ? "en" : "es");
+    expect(caja()).not.toBe(abierta);
+    expect(caja()?.open).toBe(true);
+  } finally {
+    setLang(antes);
+  }
+});

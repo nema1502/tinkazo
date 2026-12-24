@@ -8,8 +8,8 @@ const ES = TEXTOS_DEL_INGRESO.es;
 const EN = TEXTOS_DEL_INGRESO.en;
 const CLAVES = Object.keys(ES) as ClaveDelIngreso[];
 const IDIOMAS = ["es", "en"] as const;
-/** El proveedor se nombra solo donde actúa, antes de abrir la suya: la ventana de la otra forma de sellar (#694) y los dólares de Tu cuenta (#792). */
-const CON_EL_NOMBRE: readonly ClaveDelIngreso[] = ["inProveedorSeguir", "inProveedorOCelular", "inProveedorOCompu", "inDolaresEnTuCuenta"];
+/** El proveedor se nombra solo en la ventana de la otra forma de sellar (#694). Tu cuenta no lo nombra (#854): dice qué va a pasar y por qué. */
+const CON_EL_NOMBRE: readonly ClaveDelIngreso[] = ["inProveedorSeguir", "inProveedorOCelular", "inProveedorOCompu"];
 const huecos = (texto: string): string[] => [...texto.matchAll(/\{(\w+)\}/gu)].map((m) => m[1] ?? "").sort();
 
 describe("los textos del ingreso propio", () => {
@@ -87,9 +87,11 @@ describe("cada botón dice lo que hace su toque", () => {
     expect(ES.inTeclaPreparar).not.toMatch(/lista|[Pp]reparar/u);
   });
 
-  it("el premio y el pago abren la cuenta de la plata con su propio botón, distinto del de la tecla, y Tu cuenta dice que son los dólares", () => {
-    expect(ES.inAbrirDolares).toBe("Abrir mis dólares con Google");
-    expect(EN.inAbrirDolares).toBe("Open my dollars with Google");
+  it("el premio y el pago abren la cuenta de la plata con su propio botón, distinto del de la tecla, y Mis dólares no afirma que haya dólares y dice cómo se vuelve", () => {
+    expect(ES.inPlataLinea).toBe("Los dólares se abren aparte, con Google. Elegí esta misma cuenta.");
+    expect(EN.inPlataLinea).toBe("Dollars open separately, with Google. Choose this same account.");
+    expect(ES.inPlataVolver).toBe("Tus sorteos siguen guardados. Para volver a ellos, salí y entrá de nuevo.");
+    expect(EN.inPlataVolver).toBe("Your draws stay saved. To go back to them, sign out and sign in again.");
     expect(ES.inAbrirTuCuenta).toBe("Elegir mi cuenta de Google");
     expect(EN.inAbrirTuCuenta).toBe("Choose my Google account");
     expect(ES.inAbrirTuCuenta).not.toBe(ES.inTeclaPreparar);
@@ -113,7 +115,7 @@ describe("cada botón dice lo que hace su toque", () => {
     expect(EN.inCampanaCuenta).not.toMatch(/Tap|Get your/u);
   });
 
-  it("el botón de Mis sorteos y Tu cuenta que abre la cuenta de siempre dice que se elige, porque abre la ventana con todas sus formas", () => {
+  it("el botón de Mis sorteos que abre la cuenta de siempre dice que se elige, porque abre la ventana con todas sus formas", () => {
     expect(ES.inAbrirLaDeAntes).toBe("Elegir mi cuenta de siempre");
     expect(EN.inAbrirLaDeAntes).toBe("Choose my usual account");
   });

@@ -243,11 +243,38 @@ describe("vestir una ventana", () => {
     expect(mia).toBe(suelta.querySelector(".fig")?.outerHTML);
   });
 
-  it("en Tu cuenta, los sorteos que quedan siguen a lo que pasa con la ventana abierta", async () => {
+  it("en la Tu cuenta del ingreso propio, que lo dice en grande, no se repite cuántos quedan (#854)", async () => {
     leQuedan.n = 3;
     vestir();
     const d = abrirDialogo({ titulo: "Tu cuenta" });
     d.cuerpo.classList.add("in-cuenta");
+    await vuelta();
+    expect(escena()).not.toBeNull();
+    expect(document.querySelector(".vn-quedan")).toBeNull();
+  });
+
+  it("los pasos de adentro de Tu cuenta llevan lo suyo: los dólares y la llave", async () => {
+    vestir();
+    const d = abrirDialogo({ titulo: "Tu cuenta" });
+    d.cuerpo.classList.add("in-cuenta");
+    const vista = async (cual: string): Promise<string | undefined> => {
+      d.cuerpo.dataset.vista = cual;
+      d.cuerpo.replaceChildren(document.createElement("p"));
+      await vuelta();
+      expect(document.querySelectorAll(".vn-escena")).toHaveLength(1);
+      return escena()?.dataset.vn;
+    };
+    expect(await vista("inicio")).toBe("yo");
+    expect(await vista("plata")).toBe("plata");
+    expect(await vista("aparatos")).toBe("llave");
+    expect(await vista("inicio")).toBe("yo");
+  });
+
+  it("en Tu cuenta, los sorteos que quedan siguen a lo que pasa con la ventana abierta", async () => {
+    leQuedan.n = 3;
+    vestir();
+    const d = abrirDialogo({ titulo: "Tu cuenta" });
+    d.cuerpo.innerHTML = '<div class="acct-face"></div>';
     const dice = async (): Promise<string | undefined> => {
       d.cuerpo.append(document.createElement("p"));
       await vuelta();

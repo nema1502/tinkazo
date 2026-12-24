@@ -555,6 +555,7 @@
   body[data-vista="app"][data-tab="historial"] main #hist-vacio > .body > p:not(:has(a, button)) { flex: 1 0 100%; }
   body[data-vista="app"][data-tab="historial"] main #hist-vacio p { font-size: 18px; }
   body[data-vista="app"][data-tab="historial"] main .hist-otro-modo:not([style*="none"]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 0; }
+  body[data-vista="app"][data-tab="historial"] main .hist-otro-modo:has(+ .hist-list) { margin: 0 0 14px; }
 
   /* La lista cerrada y el resultado: los pliegues, a todo el ancho. Quien ganó, en uno o dos renglones y completo. */
   body[data-vista="app"][data-tab="nuevo"] main :is(#sec-frozen, #sec-draw) details.mas > summary { display: flex; width: 100%; }

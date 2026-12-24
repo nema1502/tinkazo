@@ -218,9 +218,9 @@ export interface LlaveDeLaPagina {
   /**
    * Abre la pantalla de un fallo del sello, con su salida. `hasta` (F3-incierto): hasta cuándo el sello que no se sabe todavía
    * puede entrar, para decir cuánto falta para poder saberlo. `regalo` (F8): los sorteos gratis están para pedir, y la pantalla
-   * los ofrece con un botón en lugar del cupón.
+   * los ofrece con un botón en lugar del cupón. `sumar` (F8): la persona tocó Sumar sorteos, sin ningún sello de por medio.
    */
-  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true }): void;
+  mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, o?: { hasta?: number; regalo?: true; sumar?: true }): void;
   /**
    * Pide los sorteos gratis de quien está adentro (los primeros o los de este mes), con la sesión de la pestaña. La única acción
    * que los pide, en todas las pantallas de la llave: contesta lo mismo que `recibirRegalo` de la cuenta de Google. Nunca lanza.
@@ -252,11 +252,44 @@ export interface LlaveDeLaPagina {
    */
   reintentarLaUnion(): Promise<boolean>;
   /**
-   * La parte de la llave en el panel de la cuenta: Sellás con este celular, Tus sorteos oficiales, los premios en dólares,
-   * Tus aparatos y Ya no uso este aparato (pide Google otra vez). Si este aparato no tiene la llave, solo Tus aparatos, con los otros
-   * donde la persona sí la tiene (#792), o nada si no hay ninguno.
+   * La parte de la llave en el panel de quien entró con la cuenta del proveedor (`src/ui/account.ts`): cuántos sorteos oficiales le
+   * quedan y una línea, Este celular ya está listo para sortear, que abre ahí mismo sus aparatos. Sin la llave en este aparato, nada.
+   * `enElMomento` es el de la lista de aparatos: con un sorteo sin terminar, no se saca ninguno.
    */
-  panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void;
+  panel(lugar: HTMLElement, acciones: AccionesDeLaPagina, o?: Pick<OpcionesDeLosAparatos, "enElMomento">): void;
+  /** Lo que Tu cuenta muestra de la persona (`src/ingreso/cuenta.ts`, #854), sin pintar nada. Nunca lanza. */
+  loDeTuCuenta(): Promise<LoDeTuCuenta>;
+  /** Pide los sorteos gratis y dice cómo salió con las palabras de la llave: `aviso` null si llegaron. Nunca lanza. */
+  pedirLosGratis(): Promise<{ aviso: string | null; codigo?: string }>;
+  /**
+   * Tus aparatos, en `lugar`: cada uno con su nombre, desde cuándo está listo y Sacar (pide Google otra vez), también los que la persona
+   * no tiene a mano. El de acá va primero y se ve enseguida. `alCambiar` corre cuando se sacó uno y cuando la persona confirmó quién es.
+   */
+  pintarAparatos(lugar: HTMLElement, acciones: AccionesDeLaPagina, o?: OpcionesDeLosAparatos): void;
+}
+
+/** Lo que Tu cuenta sabe de quien está adentro. `entrar`: hay que confirmar con Google para saberlo. `sin-respuesta`: no contestó. */
+export type LoDeTuCuenta =
+  | { tipo: "entrar" | "sin-respuesta" }
+  | {
+      tipo: "sabido";
+      quedan: number;
+      /** Sin ninguno más, pero con el evento de hoy abierto: todavía puede sortear. */
+      sigueAbierto: boolean;
+      /** Los gratis que puede pedir ahora: los primeros o los de este mes. */
+      regalo: "primero" | "mes" | null;
+      /** Cuántos aparatos listos tiene, contando este. */
+      aparatos: number;
+      /** Las cuentas de antes que ya son suyas, donde puede tener dólares. */
+      cuentas: readonly string[];
+    };
+
+export interface OpcionesDeLosAparatos {
+  alCambiar?: () => void;
+  /** El dibujo de cada uno, que lo pone quien lo muestra. */
+  dibujo?: (tipo: "celular" | "compu") => string;
+  /** El sorteo no terminó: Sacar y confirmar abren Google, así que esperan (docs/ux.md, principio 9). Se mira al pintar y al tocar. */
+  enElMomento?: () => boolean;
 }
 
 /** Lo que dice el estado de los topes de preparar aparatos. */
@@ -910,7 +943,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           alListo: (r) => alGoogle?.(r),
           alFallar: (f) => {
             if (f.rearmado || (f.salida !== "otra-forma" && f.salida !== "ayuda")) return;
-            // En Ya no uso este aparato no hay lista ni otra forma de sellar: escribirnos, con Volver a la lista.
+            // Al sacar un aparato no hay lista ni otra forma de sellar: escribirnos, con Volver a la lista.
             if (montada?.actual.p === "ya-no-usa") montada.pintar({ p: "ya-no-usa", fase: "ayuda" });
             // Buscando los sorteos de otro aparato tampoco.
             else if (montada?.actual.p === "buscar") montada.pintar({ p: "buscar", fase: "ayuda" });
@@ -1075,11 +1108,12 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     });
   }
 
-  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true } = {}): void {
+  function mostrarFallo(f: Fallo, acciones: AccionesDeLaPagina, extra: { hasta?: number; regalo?: true; sumar?: true } = {}): void {
     // Un fallo del sello nunca pide Google (F7 es solo para el estado y para crear): lo que entregue no se usa.
     alGoogle = null;
     const donde = `sellar:${listaDelToque}`;
-    const inicial = fallo(f, extra.hasta, undefined, donde);
+    const deFallo = fallo(f, extra.hasta, undefined, donde);
+    const inicial: Pantalla = deFallo.p === "fallo" && extra.sumar ? { ...deFallo, sumar: gratisMesEnElBuild() ? "delMes" : "cupon" } : deFallo;
     /**
      * El segundo desbloqueo seguido que no sale (#792): el sistema contesta igual si la persona canceló o si la llave ya no está, así que
      * se puede preparar este aparato otra vez. Solo donde se puede (con el Google de crear), y solo si la persona lo toca.
@@ -1156,6 +1190,15 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
 
   const refrescarMisCuentas = (): Promise<boolean> => leerEstadoDeLaPersona().then((r) => r.tipo === "estado", () => false);
 
+  /**
+   * La sesión que dio Google con la persona adentro (al confirmar quién es o al sacar un aparato, que corta todas las demás) queda también
+   * como la propia, como la de crear (#656). Sin esto la próxima lectura iría con la de antes, ya cortada, y sacaría a la persona.
+   */
+  function quedaComoLaPropia(s: { sesion: string; vence: number | null }, sujeto: string | null, google: number, quien: string | null): void {
+    if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
+    if (sujeto !== null && s.vence !== null && persona() === quien) o.alSesionDeCrear?.(red, { sesion: s.sesion, vence: s.vence, sujeto, google });
+  }
+
   /** Buscar los sorteos de los otros aparatos de la persona: Google para entrar, el estado, y listo. No toca ninguna lista. */
   function buscarMisCuentas(acciones: AccionesDeLaPagina, alSaber: () => void): void {
     const m = abrir({ p: "buscar", fase: "confirmar" }, acciones, (a, _ev, mm) => {
@@ -1178,7 +1221,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       );
     }
     alGoogle = (r) => {
-      if (m.abierta && r.tipo === "sesion") buscar();
+      if (!m.abierta || r.tipo !== "sesion") return;
+      quedaComoLaPropia(r.sesion, r.sesion.sujeto, ahora(), persona());
+      buscar();
     };
   }
 
@@ -1665,59 +1710,84 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     }
   }
 
-  function panel(lugar: HTMLElement, acciones: AccionesDeLaPagina): void {
-    const cuenta = cuentaDeEsteAparato();
-    if (!cuenta) return panelSinLaLlave(lugar);
+  const elemento = <K extends keyof HTMLElementTagNameMap>(doc: Document, etiqueta: K, clase: string, texto = ""): HTMLElementTagNameMap[K] => {
+    const x = doc.createElement(etiqueta);
+    x.className = clase;
+    x.textContent = texto;
+    return x;
+  };
+  const botonDe = (doc: Document, clase: string, texto: string): HTMLButtonElement => {
+    const b = elemento(doc, "button", clase, texto);
+    b.type = "button";
+    return b;
+  };
+  /** Los aparatos de la persona que hoy sellan en este sitio. */
+  const activasDe = (e: Extract<EstadoConSesion, { tipo: "estado" }>["estado"]): LlaveDeEstado[] => e.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId);
+
+  /** Lo que le queda, con las palabras que usa el servicio. Contando el evento entero como uno, la página habla de eventos. */
+  function loQueLeQueda(e: Extract<EstadoConSesion, { tipo: "estado" }>["estado"]): { quedan: number; sigueAbierto: boolean } {
+    const evento = leerEvento(e.evento, ahora());
+    hablarDeEventos(evento?.prendida === true);
+    const quedan = e.sorteos.quedan;
+    // Sin ninguno más pero con el de hoy abierto, todavía puede sellar: es eso lo que se dice.
+    return { quedan, sigueAbierto: quedan === 0 && ["entra", "cortesia"].includes(loDeEstaTanda(evento, 0, 1, ahora()).que) };
+  }
+
+  const loDeTuCuenta = (): Promise<LoDeTuCuenta> =>
+    leerEstadoDeLaPersona().then(
+      (r): LoDeTuCuenta =>
+        r.tipo !== "estado"
+          ? { tipo: r.tipo === "entrar" ? "entrar" : "sin-respuesta" }
+          : {
+              tipo: "sabido",
+              ...loQueLeQueda(r.estado),
+              regalo: regaloParaPedir(r.estado) ? (r.estado.regalo.renovacion === true ? "mes" : "primero") : null,
+              aparatos: activasDe(r.estado).length,
+              cuentas: r.estado.antes?.cuentas ?? [],
+            },
+      (): LoDeTuCuenta => ({ tipo: "sin-respuesta" }),
+    );
+
+  function comoSalioElRegalo(g: RegaloPedido): { aviso: string | null; codigo?: string } {
+    const a = avisoDelRegalo(g);
+    const codigo = a === null ? undefined : CODIGO_DEL_AVISO[a];
+    return { aviso: a === null ? null : tx(TEXTO_DEL_AVISO[a]), ...(codigo ? { codigo } : {}) };
+  }
+
+  function panel(lugar: HTMLElement, acciones: AccionesDeLaPagina, op: Pick<OpcionesDeLosAparatos, "enElMomento"> = {}): void {
+    if (!cuentaDeEsteAparato()) return;
     const doc = lugar.ownerDocument;
-    const el = <K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: string, texto = ""): HTMLElementTagNameMap[K] => {
-      const x = doc.createElement(etiqueta);
-      x.className = clase;
-      x.textContent = texto;
-      return x;
-    };
-    const seccion = el("section", "acct-sec ll-panel");
-    const esCompu = tipo() === "compu";
-    const titulo = el("h3", "kicker", tx(esCompu ? "llPanelCompu" : "llPanelCelular"));
-    const sorteos = el("p", "acct-via ll-panel-sorteos");
-    sorteos.hidden = true;
+    const seccion = elemento(doc, "section", "acct-sec ll-panel");
+    const sorteos = elemento(doc, "p", "acct-via ll-panel-sorteos");
     // Los sorteos gratis para pedir, con un toque. Y sin la sesión del portero en la pestaña (otro día), cómo saberlo: con Google.
-    const recibir = el("button", "mini solid ll-recibir", tx("llRecibir"));
-    const ver = el("button", "mini ghost ll-ver-sorteos", tx("llPanelVer"));
-    const aviso = el("p", "acct-via ll-panel-aviso");
-    for (const x of [recibir, ver]) x.type = "button";
-    for (const x of [recibir, ver, aviso]) x.hidden = true;
+    const recibir = botonDe(doc, "mini solid ll-recibir", tx("llRecibir"));
+    const ver = botonDe(doc, "mini ghost ll-ver-sorteos", tx("llPanelVer"));
+    const aviso = elemento(doc, "p", "acct-via ll-panel-aviso");
+    // El aviso queda vacío y sin esconder: una región que se anuncia y sale de oculta pierde su primer mensaje.
+    for (const x of [sorteos, recibir, ver]) x.hidden = true;
     aviso.setAttribute("role", "status");
-    const premios = el("p", "acct-via ll-panel-premios", tx("llPanelPremios"));
-    const aparatos = el("p", "acct-via ll-panel-aparatos");
+    // La línea de este aparato abre los demás ahí mismo.
+    const listo = botonDe(doc, "ll-panel-listo", tx(tipo() === "compu" ? "llPanelCompu" : "llPanelCelular"));
+    const aparatos = elemento(doc, "div", "ll-panel-aparatos");
     aparatos.hidden = true;
-    const boton = el("button", "mini ghost ll-ya-no-uso", tx("llYaNoUso"));
-    boton.type = "button";
-    boton.addEventListener("click", () => yaNoUso(cuenta, acciones));
-    seccion.append(titulo, sorteos, recibir, ver, aviso, premios, aparatos, boton);
+    listo.setAttribute("aria-expanded", "false");
+    listo.addEventListener("click", () => {
+      aparatos.hidden = !aparatos.hidden;
+      listo.setAttribute("aria-expanded", String(!aparatos.hidden));
+      if (!aparatos.hidden) pintarAparatos(aparatos, acciones, { ...op, alCambiar: () => void (cuentaDeEsteAparato() ? undefined : listo.remove()) });
+    });
+    seccion.append(sorteos, recibir, ver, aviso, listo, aparatos);
     lugar.append(seccion);
-    // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así, los gratis si están para pedir y
-    // los aparatos de la persona.
+    // Con la sesión del portero en la pestaña: cuántos sorteos oficiales quedan para sellar así y los gratis si están para pedir.
     const leer = (): Promise<void> => leerEstadoDeLaPersona().then(
       (r) => {
         if (!seccion.isConnected) return;
         ver.hidden = r.tipo !== "entrar" || ctx.clienteDeGoogle === null;
         recibir.hidden = r.tipo !== "estado" || !regaloParaPedir(r.estado);
         if (r.tipo !== "estado") return;
-        // Con el servicio contando el evento entero como uno, lo que queda son eventos: el panel lo dice como la tecla.
-        const evento = leerEvento(r.estado.evento, ahora());
-        hablarDeEventos(evento?.prendida === true);
-        const n = r.estado.sorteos.quedan;
-        // Sin ninguno más pero con el de hoy abierto, todavía puede sellar: es eso lo que se dice.
-        const sigue = n === 0 && ["entra", "cortesia"].includes(loDeEstaTanda(evento, 0, 1, ahora()).que);
-        sorteos.textContent = sigue ? tx("llPanelEventoAbierto") : n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
+        const { quedan: n, sigueAbierto } = loQueLeQueda(r.estado);
+        sorteos.textContent = sigueAbierto ? tx("llPanelEventoAbierto") : n === 0 ? tx("llPanelSorteos0") : n === 1 ? tx("llPanelSorteos1") : tx("llPanelSorteosN").replace("{n}", String(n));
         sorteos.hidden = false;
-        const activas = r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId);
-        // El de acá se nombra por lo que es, no por dónde se creó la llave: la que viajó de un celular no hace celular a esta compu.
-        const nombres = activas.map((l) => (l.credentialId === cuenta.credentialId ? tx(esCompu ? "llPanelEstaCompu" : "llPanelEsteCelular") : tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")));
-        if (nombres.length) {
-          aparatos.textContent = `${tx("llPanelAparatos")}: ${nombres.join(", ")}.`;
-          aparatos.hidden = false;
-        }
       },
       () => undefined,
     );
@@ -1725,7 +1795,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     recibir.addEventListener("click", () => {
       recibir.disabled = true;
       recibir.setAttribute("aria-busy", "true");
-      aviso.hidden = true;
+      aviso.textContent = "";
       void pedirRegalo().then(async (g) => {
         await leer();
         recibir.disabled = false;
@@ -1735,50 +1805,109 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
           sorteos.tabIndex = -1;
           sorteos.focus({ preventScroll: true });
         }
-        const a = avisoDelRegalo(g);
-        const texto = a === null ? null : TEXTO_DEL_AVISO[a];
-        aviso.textContent = texto === null ? "" : tx(texto);
-        aviso.hidden = texto === null;
-        const codigo = a === null ? undefined : CODIGO_DEL_AVISO[a];
-        if (codigo) avisarError(codigo, "cuenta", undefined, aviso);
+        const como = comoSalioElRegalo(g);
+        aviso.textContent = como.aviso ?? "";
+        if (como.codigo) avisarError(como.codigo, "cuenta", undefined, aviso);
       });
     });
     void leer();
   }
 
-  /** Tu cuenta en un aparato sin la llave (#792): los otros donde la persona sí la tiene. Sin ninguno, o si no se supo, nada. */
-  function panelSinLaLlave(lugar: HTMLElement): void {
-    void leerEstadoDeLaPersona().then(
-      (r) => {
-        const activas = r.tipo === "estado" ? r.estado.llaves.filter((l) => l.estado === "activa" && l.rpId === ctx.rp.rpId) : [];
-        if (activas.length === 0 || !lugar.isConnected || cuentaDeEsteAparato()) return;
-        const seccion = lugar.ownerDocument.createElement("section");
-        seccion.className = "acct-sec ll-panel";
-        const linea = lugar.ownerDocument.createElement("p");
-        linea.className = "acct-via ll-panel-aparatos";
-        linea.textContent = `${tx("llPanelAparatos")}: ${activas.map((l) => tx(l.etiqueta === "compu" ? "llPanelOtraCompu" : "llPanelOtroCelular")).join(", ")}.`;
-        seccion.append(linea);
-        lugar.append(seccion);
-      },
-      () => undefined,
-    );
+  function pintarAparatos(lugar: HTMLElement, acciones: AccionesDeLaPagina, op: OpcionesDeLosAparatos = {}): void {
+    const doc = lugar.ownerDocument;
+    const lista = elemento(doc, "ul", "ll-aparatos");
+    const aviso = elemento(doc, "p", "ll-panel-aviso");
+    aviso.setAttribute("role", "status");
+    const otraVez = botonDe(doc, "mini ghost ll-otra-vez", tx("llProbarDeNuevo"));
+    otraVez.hidden = true;
+    lugar.replaceChildren(lista, aviso, otraVez);
+    // Al volver de la pantalla de Google, el botón que se tocó puede no estar más: el foco queda en la lista.
+    lista.tabIndex = -1;
+    const enElMomento = (): boolean => op.enElMomento?.() === true;
+    const fila = (cuenta: string, esEste: boolean, deCompu: boolean, creada: number | null): HTMLLIElement => {
+      const li = elemento(doc, "li", "ll-aparato-fila");
+      const nombre = tx(esEste ? (deCompu ? "llPanelEstaCompu" : "llPanelEsteCelular") : deCompu ? "llPanelOtraCompu" : "llPanelOtroCelular");
+      if (op.dibujo) li.innerHTML = op.dibujo(deCompu ? "compu" : "celular");
+      const texto = elemento(doc, "div", "ll-aparato-texto");
+      texto.append(elemento(doc, "b", "", nombre));
+      const desde = creada === null ? "" : tx("llPanelDesde").replace("{fecha}", new Intl.DateTimeFormat(idioma() === "en" ? "en-US" : "es-BO", { day: "numeric", month: "long" }).format(creada));
+      // El lugar de la fecha está desde el principio: nada se corre cuando llega.
+      texto.append(elemento(doc, "span", "", desde));
+      const sacar = botonDe(doc, "mini ghost ll-ya-no-uso", tx("llYaNoUso"));
+      sacar.setAttribute("aria-label", `${tx("llYaNoUso")}: ${nombre}${desde ? `, ${desde}` : ""}`);
+      sacar.addEventListener("click", () => {
+        // El sorteo empezó con la lista a la vista: Sacar se va, y el foco queda en la lista.
+        if (enElMomento()) {
+          lista.focus({ preventScroll: true });
+          return leer();
+        }
+        yaNoUso({ cuenta, esEste, cual: desde ? `${nombre}, ${desde.charAt(0).toLowerCase()}${desde.slice(1)}` : nombre }, { ...acciones, volverA: lista }, () => {
+          leer();
+          op.alCambiar?.();
+        });
+      });
+      li.append(texto, ...(enElMomento() ? [] : [sacar]));
+      return li;
+    };
+    /** La de acá se nombra por lo que es, no por dónde se creó la llave: la que viajó de un celular no hace celular a esta compu. */
+    const laDeAca = (creada: number | null): HTMLLIElement[] => {
+      const c = cuentaDeEsteAparato();
+      return c ? [fila(c.cuenta, true, tipo() === "compu", creada)] : [];
+    };
+    function leer(): void {
+      lista.replaceChildren(...laDeAca(null));
+      aviso.textContent = "";
+      // El Probar de nuevo que se tocó se va: el foco pasa a la lista, y de ahí a su primer botón.
+      if (doc.activeElement === otraVez) lista.focus({ preventScroll: true });
+      otraVez.hidden = true;
+      lista.setAttribute("aria-busy", "true");
+      void leerEstadoDeLaPersona()
+        .catch((): EstadoConSesion | null => null)
+        .then((r) => {
+          if (!lista.isConnected) return;
+          lista.removeAttribute("aria-busy");
+          if (r?.tipo !== "estado") {
+            aviso.textContent = tx("llPanelFaltan");
+            otraVez.hidden = r?.tipo === "entrar" && (ctx.clienteDeGoogle === null || enElMomento());
+            otraVez.onclick = () => (r?.tipo === "entrar" && !enElMomento() ? buscarMisCuentas({ ...acciones, volverA: lista }, () => {
+              leer();
+              op.alCambiar?.();
+            }) : leer());
+            return;
+          }
+          const aca = cuentaDeEsteAparato();
+          const activas = activasDe(r.estado).sort((x, y) => y.creada - x.creada);
+          const mia = activas.find((l) => l.credentialId === aca?.credentialId);
+          const conFoco = lista.contains(doc.activeElement);
+          lista.replaceChildren(...laDeAca(mia?.creada ?? null), ...activas.filter((l) => l !== mia).map((l) => fila(l.cuenta, false, l.etiqueta === "compu", l.creada)));
+          if (conFoco) (lista.querySelector("button") ?? lista).focus({ preventScroll: true });
+          if (!lista.childElementCount) aviso.textContent = tx("llPanelNinguno");
+          else if (enElMomento()) aviso.textContent = tx("llPanelEnSorteo");
+        });
+    }
+    leer();
   }
 
   /**
-   * Ya no uso este aparato: Google otra vez (marcar perdida pide un token fresco), y la cuenta deja de sellar. Lo que sale mal
+   * Sacar un aparato, este u otro de la persona: Google otra vez (marcar perdida pide un token fresco), y su cuenta deja de sellar. Lo
+   * que cambia en este aparato es solo lo suyo: sacar otro no toca la llave de acá. `alSacar` corre cuando quedó hecho. Lo que sale mal
    * tiene sus propias pantallas, sin la lista de por medio: no conectó (Probar de nuevo vuelve a Google, el token de antes ya
    * se usó), o escribirnos. Un token vencido o de otro pedido vuelve a pedir Google; uno que este sitio no puede dar bien, no.
    */
-  function yaNoUso(cuenta: LlaveDelAparato, acciones: AccionesDeLaPagina): void {
-    const m = abrir({ p: "ya-no-usa", fase: "confirmar" }, acciones, (a, _ev, mm) => {
+  function yaNoUso({ cuenta, esEste, cual }: { cuenta: string; esEste: boolean; cual: string }, acciones: AccionesDeLaPagina, alSacar: () => void): void {
+    const pantalla = (fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"): Pantalla => ({ p: "ya-no-usa", fase, cual, ...(esEste ? {} : { otro: true as const }) });
+    const m = abrir(pantalla("confirmar"), acciones, (a, _ev, mm) => {
       if (a === "volver-a-la-lista" || a === "otra-forma" || a === "cupon") mm.cerrar();
-      else if (a === "probar-de-nuevo") mm.pintar({ p: "ya-no-usa", fase: "confirmar" });
+      else if (a === "probar-de-nuevo") mm.pintar(pantalla("confirmar"));
     });
     let firmasSeguidas = 0;
     const dejarDeUsarla = (): void => {
-      olvidarCuenta(red, cuenta.cuenta, almacen());
-      preparado = null;
-      avisar();
+      if (esEste) {
+        olvidarCuenta(red, cuenta, almacen());
+        preparado = null;
+        avisar();
+      }
+      alSacar();
     };
     alGoogle = (r) => {
       if (!m.abierta || r.tipo !== "token" || r.token.proposito !== "perdida") return;
@@ -1790,50 +1919,54 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       }
       const desde = cierreDeAhora();
       const quien = persona();
-      const sujeto = r.token.sujeto;
-      void ctx.cliente.perdida(jwt, cuenta.cuenta).then(
+      const { sujeto, recibido } = r.token;
+      void ctx.cliente.perdida(jwt, cuenta).then(
         (res) => {
+          // Marcarla cortó las demás sesiones de la persona: la nueva se guarda también si ya cerró esta pantalla.
+          if (res.tipo === "ok") {
+            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana, quien);
+            quedaComoLaPropia(res.cuerpo, sujeto, recibido, quien);
+          }
           if (!m.abierta) {
             if (res.tipo === "ok" || (res.tipo === "error" && (res.motivo === "sin-llave" || res.motivo === "ajena"))) dejarDeUsarla();
             return;
           }
           if (res.tipo === "ok") {
-            recordarSesion(red, { sesion: res.cuerpo.sesion, vence: res.cuerpo.vence }, sujeto, desde, o.pestana, quien);
             dejarDeUsarla();
-            m.pintar({ p: "ya-no-usa", fase: "hecho" });
+            m.pintar(pantalla("hecho"));
             return;
           }
           if (res.tipo !== "error") {
-            m.pintar({ p: "ya-no-usa", fase: "sin-conexion" });
+            m.pintar(pantalla("sin-conexion"));
             return;
           }
           // El servicio no la conoce: este aparato deja de usarla y no queda nada por marcar.
           if (res.motivo === "sin-llave") {
             dejarDeUsarla();
-            m.pintar({ p: "ya-no-usa", fase: "hecho" });
+            m.pintar(pantalla("hecho"));
             return;
           }
           // Es la cuenta de otra persona: este aparato no la usa más, pero marcarla le toca a su dueña.
           if (res.motivo === "ajena") {
             dejarDeUsarla();
-            m.pintar({ p: "ya-no-usa", fase: "ayuda" });
+            m.pintar(pantalla("ayuda"));
             return;
           }
           if (res.motivo === "token" && !RAZONES_DEL_SITIO.has(String(res.cuerpo.razon))) {
             // La firma (una llave de Google rotada) se prueba una vez más; a la segunda seguida, escribirnos.
             firmasSeguidas = res.cuerpo.razon === "firma" ? firmasSeguidas + 1 : 0;
             if (firmasSeguidas >= 2) {
-              m.pintar({ p: "ya-no-usa", fase: "ayuda" });
+              m.pintar(pantalla("ayuda"));
               return;
             }
             m.otraVezGoogle();
             return;
           }
           const otraVez = res.fila.salida === "reintentar" || res.fila.salida === "esperar";
-          m.pintar({ p: "ya-no-usa", fase: otraVez ? "sin-conexion" : "ayuda" });
+          m.pintar(pantalla(otraVez ? "sin-conexion" : "ayuda"));
         },
         () => {
-          if (m.abierta) m.pintar({ p: "ya-no-usa", fase: "sin-conexion" });
+          if (m.abierta) m.pintar(pantalla("sin-conexion"));
         },
       );
     };
@@ -1858,6 +1991,9 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     buscarMisCuentas,
     sesionConGoogle,
     panel,
+    loDeTuCuenta,
+    pedirLosGratis: () => pedirRegalo().then(comoSalioElRegalo),
+    pintarAparatos,
     reintentarLaUnion,
   };
 }

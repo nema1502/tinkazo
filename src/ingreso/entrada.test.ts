@@ -112,7 +112,7 @@ vi.mock("../ui/llave-sello", () => ({
       : {
           prepararConSesion: (a: Acciones, x?: unknown) => h.preparar(a, x),
           abrirAparato: (a: Acciones) => h.abrirAparato(a),
-          mostrarFallo: (f: string) => void h.fallos.push(f),
+          mostrarFallo: (f: string, _a: unknown, o?: { sumar?: true }) => void h.fallos.push(o?.sumar ? `${f} por sumar` : f),
           recibirRegalo: () => {
             h.regalos++;
             return h.regalo();
@@ -1692,6 +1692,12 @@ describe("la vuelta 1 de la tercera tanda de la revisión", () => {
     expect(linea()).toBe("No pudimos abrir esto. Revisá tu conexión y probá de nuevo.");
     expect(h.abrirAparato).not.toHaveBeenCalled();
     expect(h.fallos).toEqual([]);
+  });
+
+  it("Sumar sorteos dice que es para sumar: nadie intentó sellar", async () => {
+    await entrar(puente());
+    tocar("abrir-sumar");
+    await vi.waitFor(() => expect(h.fallos).toEqual(["F8 por sumar"]));
   });
 
   it("si el servicio dice que la sesión terminó, la página lo dice junto a la tecla al sacarla", async () => {

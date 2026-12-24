@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Las cuentas de antes sin unir (#557, `por-unir.ts`): lo que dijo el estado se anota por persona en el navegador, y Mis sorteos y Tu
- * cuenta lo dicen en una línea con el botón que abre la cuenta de siempre (la misma puerta que la tecla). Nunca de otra persona.
+ * Las cuentas de antes sin unir (#557, `por-unir.ts`): lo que dijo el estado se anota por persona en el navegador, y Mis
+ * sorteos lo dice en una línea con el botón que abre la cuenta de siempre (la misma puerta que la tecla). Nunca de otra persona.
  */
 
 const TK = `tk:${"a".repeat(64)}`;
@@ -14,7 +14,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_LLAVE", "1");
   vi.stubEnv("VITE_INGRESO_PROPIO", "1");
   localStorage.clear();
-  document.body.innerHTML = '<p class="note con-sesion hist-otro-modo" id="hist-vacio-otro-modo"></p><div id="cuerpo"></div>';
+  document.body.innerHTML = '<p class="note con-sesion hist-otro-modo" id="hist-vacio-otro-modo"></p>';
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -53,21 +53,6 @@ describe("lo que está por unir", () => {
     m.anotarPorUnir("mainnet", TK, false, localStorage);
     m.pintarPorUnir({ red: "mainnet", persona: TK, idioma: "es", antesDe: document.getElementById("hist-vacio-otro-modo") });
     expect(document.getElementById("in-por-unir")).toBeNull();
-  });
-
-  it("en Tu cuenta, la línea cierra la ventana antes de abrir la cuenta de siempre", async () => {
-    const m = await import("./por-unir");
-    const tecla = await import("./tecla");
-    const orden: string[] = [];
-    // La cuenta de siempre puede ser de Google o de correo: el botón abre la ventana con todas las formas, no solo Google.
-    tecla.ponerAcciones({ "abrir-proveedor": () => undefined });
-    tecla.ponerAcciones({ "abrir-de-siempre": () => orden.push("abrir") });
-    m.anotarPorUnir("mainnet", TK, true, localStorage);
-    m.pintarPorUnir({ red: "mainnet", persona: TK, idioma: "en", dentroDe: document.getElementById("cuerpo"), alAbrir: () => orden.push("cerrar") });
-    const linea = document.querySelector("#cuerpo #in-por-unir-cuenta");
-    expect(linea?.textContent).toContain("Some of your earlier draws are in your usual account.");
-    linea?.querySelector("button")?.click();
-    expect(orden).toEqual(["cerrar", "abrir"]);
   });
 
   it("de otra persona, nada", async () => {
