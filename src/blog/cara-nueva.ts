@@ -11,7 +11,7 @@ import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { cabecera, mundoAtras, pie, tx, type Textos as Escribir } from "../sitio/piezas";
 import { DEL_GRUPO, HOJAS, hoja } from "../sitio/en-el-build";
-import { conElEnlaceAlBlog, direccionDe, enIngles, idiomaDelBlog, leerElBlog, marcoDe, paginaDe, type Entrada, type Idioma, type Textos } from "./en-el-build";
+import { conElEnlaceAlBlog, conHora, direccionDeEntrada, enIngles, enOrden, enPalabras, entradaDe, leerElBlog, marcoDe, paginaDe, PAGINAS_CON_GUIAS, type Entrada, type Idioma, type Textos } from "./en-el-build";
 
 /** Lo que dice la página además de lo que dice la guía. Lo demás sale del diccionario. */
 export const TEXTOS_DEL_BLOG = {
@@ -28,9 +28,6 @@ const POR_COLOR: Readonly<Record<string, MundoDelBlog>> = { azul: "guajojo", ros
 const SIN_COLOR: MundoDelBlog = "sapo";
 
 const guias = (entradas: readonly Entrada[]): Entrada[] => entradas.filter((e) => e.ruta !== "index");
-/** De la más nueva a la más vieja, como en la lista de siempre. */
-export const enOrden = (entradas: readonly Entrada[]): Entrada[] => guias(entradas).sort((a, b) => b.publicado.localeCompare(a.publicado) || a.ruta.localeCompare(b.ruta));
-
 /**
  * El que dice la guía en sus datos: es el de sus fotos, y no cambia aunque después entre otra guía de la misma fecha o de antes. Si no
  * dice ninguno le toca el que sigue, desde la más vieja, así dos vecinas no se repiten.
@@ -40,7 +37,7 @@ export function mundoDe(ruta: string, entradas: readonly Entrada[]): MundoDelBlo
   const dicho = entradas.find((e) => e.ruta === ruta)?.mundo ?? "", suyo = MUNDOS.find((m) => m === dicho);
   if (suyo) return suyo;
   if (dicho) throw new Error(`blog/${ruta}.html: mundo dice ${dicho}, y tiene que ser uno de ${MUNDOS.join(", ")} (docs/blog.md)`);
-  const n = guias(entradas).sort((a, b) => a.publicado.localeCompare(b.publicado) || a.ruta.localeCompare(b.ruta)).findIndex((e) => e.ruta === ruta);
+  const n = guias(entradas).sort((a, b) => Date.parse(conHora(a.publicado)) - Date.parse(conHora(b.publicado)) || a.ruta.localeCompare(b.ruta)).findIndex((e) => e.ruta === ruta);
   return MUNDOS[Math.max(0, n) % MUNDOS.length] ?? DE_LA_LISTA;
 }
 
@@ -60,7 +57,7 @@ const fondo = (cual: MundoDelBlog): string =>
 
 /** La silueta de alguien mientras llega su imagen. Entra adentro de todos los retratos, así no asoma por detrás de ninguno. */
 const SILUETA = "M24.5 8.5C31 8.5 34 13 34 20S31 32.5 25.5 32.5 15 27.5 15 20.5 18 8.5 24.5 8.5zM22 31h9.5v7h-9.5zM17 48v-8h-2.5q0-4.5 4.5-4.5h11q4 0 4 4.5h-2.5v8z";
-const SILUETA_DE_QUIEN_GANA = "M48 43c6 0 10 5 10 11s-4 11-10 11-10-5-10-11 4-11 10-11zM42 66h11v17H42z";
+const SILUETA_DE_QUIEN_GANA = "M34.5 34C40 34 44 39.5 44 46.5S40 59 34.5 59 25 53.5 25 46.5 29 34 34.5 34zM32 58h12v24H32z";
 const conSilueta = (html: string): string =>
   html.replace(/(<svg class="fig[^>]*>)(<image href="[^"]*?(-gana)?\.webp[^"]*" x="([\d.-]+)" y="([\d.-]+)")/g, (_m, abre: string, imagen: string, gana: string | undefined, x: string, y: string) =>
     `${abre}<path fill="#d9c7dc" transform="translate(${x} ${y})" d="${gana ? SILUETA_DE_QUIEN_GANA : SILUETA}"/>${imagen}`);
@@ -104,7 +101,6 @@ export function vestir(cuerpo: string, suyo: MundoDelBlog): string {
 /* ------------------------------------------------------------ las tarjetas */
 
 const enTexto = (t: string): string => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
-const enPalabras = (fecha: string, idioma: Idioma): string => new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${fecha}T00:00:00Z`));
 
 /** Si una foto está en `public/`. */
 export type HayFoto = (ruta: string) => boolean;
@@ -124,7 +120,7 @@ export function tarjetas(cuales: readonly Entrada[], idioma: Idioma, hay: HayFot
     const { nombre, resumen } = e[idioma], enLaCompu = una ? "720px" : i < deADos ? "585px" : "380px";
     const mas = chicas ? "" : `<p>${enTexto(resumen)}</p><small>${enPalabras(e.publicado, idioma)}</small>`;
     return (
-      `<li${i < deADos ? ' class="de-a-dos"' : ""}><a class="bl-carta s-panel" href="${direccionDe(e.ruta, idioma)}">` +
+      `<li${i < deADos ? ' class="de-a-dos"' : ""}><a class="bl-carta s-panel" href="${direccionDeEntrada(e, idioma)}">` +
       `${fotoDe(e, hay, `(min-width: 1000px) ${enLaCompu}, (min-width: 640px) ${cuales.length % 2 && i === 0 ? "94vw" : "47vw"}, 94vw`, !chicas && i < 3)}` +
       `<div class="bl-carta-txt"><${titulo}>${enTexto(nombre)}</${titulo}>${mas}</div></a></li>`
     );
@@ -138,8 +134,10 @@ export function tarjetas(cuales: readonly Entrada[], idioma: Idioma, hay: HayFot
 function contenidoDe(e: Entrada, idioma: Idioma, entradas: readonly Entrada[], t: Escribir, hay: HayFoto): string {
   const suyo = mundoDe(e.ruta, entradas);
   if (e.ruta !== "index") {
-    const otras = hermanasDe(e, entradas);
-    return vestir(e.cuerpo[idioma], suyo) + (otras.length ? `\n<section class="bl-otras"><h2>${TEXTOS_DEL_BLOG[idioma].seguir}</h2>${tarjetas(otras, idioma, hay, { chicas: true })}</section>` : "");
+    // Las guías hermanas y la primera página del sitio que la muestra, para volver: a la portada ya se vuelve desde arriba.
+    const otras = hermanasDe(e, entradas), pagina = e.desde.find((d) => d !== "index");
+    const vuelta = pagina ? `<a class="bl-boton s-boton" href="/${pagina}.html">${enTexto(t(PAGINAS_CON_GUIAS[pagina]?.nombre ?? ""))}</a>` : "";
+    return vestir(e.cuerpo[idioma], suyo) + (otras.length || vuelta ? `\n<section class="bl-otras"><h2>${TEXTOS_DEL_BLOG[idioma].seguir}</h2>${otras.length ? tarjetas(otras, idioma, hay, { chicas: true }) : ""}${vuelta}</section>` : "");
   }
   const cuerpo = e.cuerpo[idioma], a = cuerpo.indexOf('<ul class="bl-lista">'), b = cuerpo.indexOf("</ul>", a);
   if (a < 0 || b < 0) throw new Error("blog/index.html ya no trae su lista de guías (docs/blog.md)");
@@ -178,8 +176,6 @@ ${["/src/pagina.ts", "/src/blog/blog.ts", "/src/blog/al-acercarse.ts", "/src/sit
 
 /** La página de una dirección del blog, leída del disco. */
 export function paginaNuevaDelBlog(raiz: string, archivo: string, textos: Readonly<Record<Idioma, Textos>>): string {
-  const idioma = idiomaDelBlog(raiz, archivo), entradas = leerElBlog(raiz), ruta = /([a-z0-9-]+)\.html$/.exec(archivo)?.[1];
-  const e = entradas.find((x) => x.ruta === ruta);
-  if (!idioma || !e) throw new Error(`${archivo} no es una página del blog`);
+  const entradas = leerElBlog(raiz), { e, idioma } = entradaDe(raiz, archivo, entradas);
   return paginaNuevaDe(e, idioma, entradas, textos, marcoDe(readFileSync(resolve(raiz, "como-funciona.html"), "utf8")).campanas, (foto) => existsSync(resolve(raiz, "public", foto.slice(1))));
 }

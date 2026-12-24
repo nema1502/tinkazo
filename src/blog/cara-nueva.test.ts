@@ -4,8 +4,8 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T as DICCIONARIO } from "../i18n";
 import { TEXTOS_SITIO } from "../sitio/textos";
-import { archivosDelBlog, dibujar, leerElBlog, leerEntrada, marcoDe, paginaDe, paginaDelBlog, type Entrada, type Idioma } from "./en-el-build";
-import { alAcercarse, enOrden, hermanasDe, mundoDe, MUNDOS, paginaNuevaDe, paginaNuevaDelBlog, tarjetas, TEXTOS_DEL_BLOG, vestir } from "./cara-nueva";
+import { archivosDelBlog, dibujar, enOrden, leerElBlog, leerEntrada, marcoDe, paginaDe, paginaDelBlog, type Entrada, type Idioma } from "./en-el-build";
+import { alAcercarse, hermanasDe, mundoDe, MUNDOS, paginaNuevaDe, paginaNuevaDelBlog, tarjetas, TEXTOS_DEL_BLOG, vestir } from "./cara-nueva";
 
 /** El blog con la cara nueva (`VITE_SITIO_NUEVO=1`): la lista y todas las guías que haya, en los dos idiomas. */
 const RAIZ = process.cwd();
@@ -20,7 +20,7 @@ const conGuion = (html: string): Document => {
 };
 const ENTRADAS = leerElBlog(RAIZ);
 const CAMPANAS = marcoDe(readFileSync(resolve(RAIZ, "como-funciona.html"), "utf8")).campanas;
-const archivoDe = (archivo: string, i: Idioma): string => resolve(RAIZ, i === "en" ? "en" : "", "blog", archivo);
+const archivoDe = (archivo: string, i: Idioma): string => resolve(RAIZ, i === "en" ? "en" : "", "blog", `${ENTRADAS.find((e) => `${e.ruta}.html` === archivo)?.rutas[i] ?? ""}.html`);
 const PAGINAS = archivosDelBlog(RAIZ).flatMap((archivo) => IDIOMAS.map((i) => [archivo, i] as const));
 const nueva = (archivo: string, i: Idioma): string => paginaNuevaDelBlog(RAIZ, archivoDe(archivo, i), T);
 
@@ -28,7 +28,7 @@ const luma = ENTRADAS.find((e) => e.ruta === "luma") as Entrada;
 const lista = ENTRADAS.find((e) => e.ruta === "index") as Entrada;
 /** Guías inventadas, solo para mirar cómo queda la lista llena: de la más nueva a la más vieja. */
 const inventadas = (n: number): Entrada[] =>
-  Array.from({ length: n }, (_, i) => ({ ...luma, mundo: "", ruta: `guia-${i}`, publicado: `2026-12-${String(28 - i).padStart(2, "0")}`, es: { ...luma.es, nombre: `Guía ${i}` }, en: { ...luma.en, nombre: `Guide ${i}` } }));
+  Array.from({ length: n }, (_, i) => ({ ...luma, mundo: "", ruta: `guia-${i}`, rutas: { es: `guia-${i}`, en: `guide-${i}` }, publicado: `2026-12-${String(28 - i).padStart(2, "0")}`, es: { ...luma.es, nombre: `Guía ${i}` }, en: { ...luma.en, nombre: `Guide ${i}` } }));
 const conFotos = (): boolean => true;
 
 describe("sin la variable no cambia nada", () => {
@@ -169,17 +169,24 @@ describe("la lista", () => {
 });
 
 describe("las guías para seguir", () => {
-  const conHermanas = (hermanas: string[]): Entrada[] => [lista, { ...luma, hermanas }, ...inventadas(3)];
-  const guia = (hermanas: string[], i: Idioma): Document => {
-    const todas = conHermanas(hermanas);
+  const conHermanas = (hermanas: string[], desde: string[] = []): Entrada[] => [lista, { ...luma, hermanas, desde }, ...inventadas(3)];
+  const guia = (hermanas: string[], i: Idioma, desde: string[] = []): Document => {
+    const todas = conHermanas(hermanas, desde);
     return documento(paginaNuevaDe(todas[1] as Entrada, i, todas, T, CAMPANAS, conFotos));
   };
 
   it.each<[Idioma, string]>([["es", "Seguí con"], ["en", "Read next"]])("en %s van al final, en el orden en que las dice la guía", (i, titulo) => {
     const doc = guia(["guia-2", "guia-0"], i), ultima = doc.querySelector("main > section:last-of-type");
     expect([ultima?.className, ultima?.querySelector("h2")?.textContent, TEXTOS_DEL_BLOG[i].seguir]).toEqual(["bl-otras", titulo, titulo]);
-    expect([...(ultima?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["guia-2", "guia-0"].map((r) => `${i === "en" ? "/en" : ""}/blog/${r}`));
+    expect([...(ultima?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual(i === "en" ? ["/en/blog/guide-2", "/en/blog/guide-0"] : ["/blog/guia-2", "/blog/guia-0"]);
     for (const f of ultima?.querySelectorAll("img") ?? []) expect(f.getAttribute("loading")).toBe("lazy");
+  });
+
+  it.each(IDIOMAS)("en %s, además, un botón a la primera página que la muestra y no es la portada", (i) => {
+    const doc = guia([], i, ["index", "ruleta-de-nombres", "juegos"]), enlaces = [...doc.querySelectorAll(".bl-otras a")];
+    expect(enlaces.map((a) => [a.getAttribute("href"), a.textContent, a.classList.contains("s-boton")])).toEqual([["/ruleta-de-nombres.html", (T[i] as Record<string, unknown>).navRuleta, true]]);
+    expect(guia(["guia-1"], i, ["juegos"]).querySelectorAll(".bl-otras a")).toHaveLength(2);
+    expect(guia([], i, ["index"]).querySelector(".bl-otras")).toBeNull();
   });
 
   it("si la guía no dice ninguna, no aparece nada", () => {
@@ -196,7 +203,7 @@ describe("las guías para seguir", () => {
   const fuente = (extra: string, en = DICHO): string => `<script type="application/json" id="entrada">{"publicado":"2026-12-21","actualizado":"2026-12-22","portada":"/og.jpg","es":${DICHO},"en":${en}${extra}}</script><h1>Hola</h1><h1 lang="en">Hello</h1>`;
   it("el dato se lee del archivo, y otros que una guía ya traiga no molestan", () => {
     expect(leerEntrada("x.html", fuente("")).hermanas).toEqual([]);
-    expect(leerEntrada("x.html", fuente(',"hermanas":["luma"],"desde":["/precios.html"]', `${DICHO.slice(0, -1)},"ruta":"x-in-english"}`)).hermanas).toEqual(["luma"]);
+    expect(leerEntrada("x.html", fuente(',"hermanas":["luma"],"desde":["juegos"]', `${DICHO.slice(0, -1)},"ruta":"x-in-english"}`)).hermanas).toEqual(["luma"]);
   });
   it.each(['"luma"', '["a","b","c"]', '["a","a"]', "[1]"])("hermanas mal escrita, como %s, frena el armado", (mal) => {
     expect(() => leerEntrada("x.html", fuente(`,"hermanas":${mal}`))).toThrow(/^blog\/x\.html.*hermanas va como/);

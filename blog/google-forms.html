@@ -1,0 +1,242 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/google-forms-portada.jpg",
+  "mundo": "guajojo",
+  "desde": ["sorteo-para-meetup", "como-funciona"],
+  "hermanas": ["excel", "luma"],
+  "es": {
+    "titulo": "Cómo hacer un sorteo con Google Forms, paso a paso",
+    "descripcion": "Armá el formulario, publicalo, cerralo a tiempo y elegí a quien gana sin instalar nada. Con el texto listo para copiar, gratis y paso a paso.",
+    "nombre": "Cómo hacer un sorteo con Google Forms",
+    "resumen": "Dos preguntas, la lista cerrada a tiempo y quien gana a la vista de todos.",
+    "imagen": "/blog/google-forms.jpg"
+  },
+  "en": {
+    "titulo": "How to pick a random winner from a Google Form, step by step",
+    "descripcion": "Build the form, publish it, close it on time and pick the winner with nothing to install. With the text ready to copy, free and step by step.",
+    "nombre": "Pick a random winner from a Google Form",
+    "resumen": "Two questions, a list that closes on time and a winner everyone can see.",
+    "imagen": "/blog/google-forms-en.jpg"
+  }
+}
+</script>
+<style>
+  .gf-solo { margin-top: 20px; }
+  /* El formulario de la primera pantalla, con la llama echada arriba y la gente a los costados. Sin la marca de nadie. */
+  #portada .bl-gente { --papel: min(38vw, 52svh, 400px); }
+  #portada .bl-gente > .gf-papel { width: var(--papel); margin-inline: 14px; }
+  .gf-papel > svg { overflow: visible; }
+  .gf-papel text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; font-size: 25px; fill: #4b2f69; }
+  .gf-papel text.lleno { font-size: 27px; fill: #171126; }
+  /* El texto para copiar, con alguien parado en su borde. */
+  .bl-paso > .gf-dice { position: relative; padding-top: 118px; }
+  .gf-dice > .fig, .gf-dice > noscript > .fig { position: absolute; top: 14px; right: 44px; width: 112px; height: 112px; }
+  .gf-dice > .bl-copiar { margin-top: 0; background: var(--paper); }
+  /* La herramienta con la lista puesta: al lado del texto en la compu y debajo de la tecla en el celular. */
+  .gf-lista { margin: 26px 0 0; }
+  .gf-lista img { display: block; width: 100%; height: auto; border-radius: 18px; box-shadow: 0 7px 0 var(--s-canto); }
+  .gf-sala { position: relative; display: grid; padding: 7% 7% 0; }
+  .gf-sala figure { margin: 0; }
+  .gf-sala img { display: block; width: 100%; height: auto; border: 9px solid #171126; border-radius: 20px; box-shadow: 0 9px 0 rgba(23, 17, 38, .5); }
+  .gf-sala > .bl-gente { --ancho: clamp(64px, 8vw, 118px); position: relative; margin-top: -34px; padding-top: 0; }
+  @media (max-width: 639px) {
+    #portada .bl-gente { --ancho: min(24vw, 13svh); --papel: min(50vw, 31svh); }
+    #portada .bl-gente > .gf-papel { margin-inline: -8px; }
+  }
+  @media (max-width: 639px) and (max-height: 700px) { #portada .bl-gente { --papel: min(48vw, 20svh); padding-top: 12px; } }
+  @media (min-width: 900px) and (max-height: 800px) { #portada { --arriba: 126px; } }
+  /* En la compu, el formulario ocupa lo que dejan el titulo, el texto y la tecla: con la pantalla baja la tecla se ve sin bajar. */
+  @media (min-width: 900px) and (min-height: 481px) { #portada .bl-gente { --papel: min(400px, (100svh - var(--arriba) - 2 * clamp(50px, 5.2vw, 84px) - 207px) * .73); } }
+  /* Con la cabecera de siempre, que ocupa mas alto, todo se achica un poco para que la tecla se vea sin bajar. */
+  @media (min-width: 900px) and (min-height: 481px) { body:not(.s-blog) #portada h1 { font-size: min(8svh, 5.2vw, 84px); } body:not(.s-blog) #portada .bl-gente { --papel: min(270px, 18.5svh); } }
+  @media (max-width: 639px) { body:not(.s-blog) #portada .bl-gente { --papel: min(48vw, 28svh); } }
+  @media (max-width: 639px) and (max-height: 700px) { body:not(.s-blog) #portada h1 { font-size: 28px; } body:not(.s-blog) #portada > p { font-size: 16px; } body:not(.s-blog) #portada .bl-gente { --papel: 19svh; } body:not(.s-blog) #portada .bl-tecla { min-height: 64px; } }
+  @media (max-height: 480px) { #portada .bl-gente { --papel: 104px; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-escena g:where(:not(.ll-cuerpo)) { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .fila { animation: gf-entra .5s var(--llega) calc(.2s + var(--i) * 220ms) both; }
+    .viva .baja { animation: gf-tecla .3s ease-in-out .5s 2 both; }
+    .viva .despues { animation: gf-aparece .4s ease-out 1.2s both; }
+    .viva .gf-papel .lleno { animation: gf-aparece .5s ease-out 1.3s both; }
+    .viva .gf-papel .ll-cuerpo { animation: gf-acomoda .5s ease-in-out .8s 2; }
+  }
+  @keyframes gf-entra { from { opacity: 0; transform: translateY(-22px); } }
+  @keyframes gf-tecla { 50% { transform: translateY(8px); } }
+  @keyframes gf-aparece { from { opacity: 0; } }
+  @keyframes gf-acomoda { 50% { transform: scale(1.03, .96); } }
+  /* La foto para compartir es esta misma pantalla, a 1200 por 630 (scripts/fotos-del-blog.mjs). */
+  @media (width: 1200px) and (height: 630px) {
+    #portada .gf-solo { display: none; }
+    #portada .bl-gente { --papel: 214px; --en-la-foto: 122px; --en-la-portada: 170px; padding-top: 0; }
+    #portada.sin-letras .bl-gente { --papel: 400px; }
+  }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Cómo hacer un sorteo con Google Forms</h1>
+  <h1 lang="en">Pick a random winner from a Google Form</h1>
+  <p>El formulario junta los nombres. Después los copiás y elegís a quien gana.</p>
+  <p lang="en">The form collects the names. Then you copy them and pick the winner.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+    <span style="--i:1"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="gf-papel" style="--i:2"><svg viewBox="0 -128 360 486">
+      <path d="M12 366V28A28 28 0 0 1 40 0h292a28 28 0 0 1 28 28v338z" fill="#171126" fill-opacity=".38"/><path d="M0 366V28A28 28 0 0 1 28 0h292a28 28 0 0 1 28 28v338z" fill="#fff6e9"/><path d="M0 62V28A28 28 0 0 1 28 0h292a28 28 0 0 1 28 28v34z" fill="#17c3b2"/>
+      <text x="26" y="106">Nombre completo</text><text lang="en">Full name</text>
+      <rect x="24" y="122" width="300" height="62" rx="14" fill="#cdbd9f"/><rect x="24" y="120" width="300" height="58" rx="14" fill="#fff"/><text class="lleno" x="42" y="159">Hugo Rojas</text>
+      <text x="26" y="226" style="font-size:23px">Tu WhatsApp o tu correo</text><text lang="en">Your phone or email</text>
+      <rect x="24" y="242" width="300" height="62" rx="14" fill="#cdbd9f"/><rect x="24" y="240" width="300" height="58" rx="14" fill="#fff"/><rect x="42" y="254" width="5" height="30" rx="2" fill="#ff5cb3"/>
+      <dibujo-llama pose="espera" x="44" y="-206" width="280" height="280"></dibujo-llama></svg></span>
+    <span style="--i:3"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:4"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Pegar mi lista</a><a lang="en">Paste my list</a>
+  <a class="bl-boton gf-solo" href="#formulario">Todavía no hice el formulario</a><a lang="en">I have not made the form yet</a>
+</section>
+
+<section class="bl-paso" id="formulario">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Hacé el formulario</h2>
+    <h2 lang="en">Make the form</h2>
+    <p>Con dos preguntas alcanza: <b>Nombre completo</b> y <b>Tu WhatsApp o tu correo</b>.</p>
+    <p lang="en">Two questions are enough: <b>Full name</b> and <b>Your phone or email</b>.</p>
+    <p>Arriba, en la descripción, contá cómo es. Tocá lo amarillo, escribí lo tuyo y copialo.</p>
+    <p lang="en">At the top, in the description, say how it works. Tap the yellow parts, type yours and copy it.</p>
+    <p class="bl-dato">Pedí solo lo que necesitás para avisarle a quien gane.</p>
+    <p lang="en">Ask only for what you need to reach the winner.</p>
+  </div>
+  <div class="gf-dice">
+    <dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona>
+    <div class="bl-copiar" data-copiar>
+      <h3>La descripción</h3>
+      <h3 lang="en">The description</h3>
+      <p>Sorteo de [premio]. Participar es gratis, una respuesta por persona.</p>
+      <p lang="en">Giveaway: [prize]. Entering is free, one response per person.</p>
+      <p>Se cierra el [día y hora del cierre].</p>
+      <p lang="en">It closes on [closing day and time].</p>
+      <p>Sorteamos el [día y hora del sorteo], a la vista de todos.</p>
+      <p lang="en">We draw on [draw day and time], in front of everyone.</p>
+      <p>Tu contacto es solo para avisarte si ganás.</p>
+      <p lang="en">We only use your contact to tell you if you win.</p>
+      <button type="button" class="bl-boton">Copiar</button>
+      <button lang="en">Copy</button>
+      <p class="bl-copiado" hidden>Copiado. Pegalo en tu formulario.</p>
+      <p lang="en">Copied. Paste it in your form.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="cerrar">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Publicalo, y que se cierre solo</h2>
+    <h2 lang="en">Publish it and let it close by itself</h2>
+    <p>Arriba a la derecha tocá <b>Publicar</b>. Para mandarlo, tocá <b>Compartir</b> y <b>Copiar vínculo de la persona que responde</b>.</p>
+    <p lang="en">At the top right, click <b>Publish</b>. To send it, click <b>Share</b>, then <b>Copy responder link</b>.</p>
+    <p>Después tocá <b>Publicado</b> y <b>Establecer fecha de cierre o límite de respuesta</b>. Elegí el día y la hora, y tocá <b>Aceptar</b>.</p>
+    <p lang="en">Then click <b>Published</b> and <b>Set close date or response limit</b>. Pick the day and time, and click <b>OK</b>.</p>
+    <p class="bl-dato">Así nadie entra a último momento, y ya tenés a todos antes del sorteo.</p>
+    <p lang="en">That way nobody gets in at the last minute, and you have everyone before the draw.</p>
+    <p class="bl-dato">Ahí mismo tocá <b>Editar</b> y contá cuándo es el sorteo. Eso lee quien llega tarde.</p>
+    <p lang="en">Right there, click <b>Edit</b> and say when the draw is. Anyone who comes late will read it.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g class="baja"><rect class="tec-canto" x="256" y="22" width="200" height="58" rx="16"/><rect class="tec" x="256" y="14" width="200" height="58" rx="16"/><text x="356" y="51" text-anchor="middle">Publicado</text><text lang="en">Published</text></g>
+      <rect class="canto" x="24" y="104" width="432" height="158" rx="24"/><rect class="v" x="24" y="94" width="432" height="158" rx="24"/>
+      <text x="48" y="143" style="font-size:22px">Se aceptan respuestas</text><text lang="en">Accepting responses</text>
+      <rect x="360" y="116" width="74" height="40" rx="20" fill="#0b7f72"/><circle cx="414" cy="136" r="15" fill="#fff6e9"/>
+      <g class="despues"><rect x="44" y="176" width="392" height="56" rx="14" fill="#cdbd9f"/><rect x="44" y="172" width="392" height="56" rx="14" fill="#ffd24d"/><text x="240" y="207" text-anchor="middle" style="font-size:21px">Se cierra el viernes a las 18:00</text><text lang="en">Closes on Friday at 6 pm</text></g>
+      <dibujo-persona nombre="Omar" x="12" y="256" width="144" height="144"></dibujo-persona>
+      <dibujo-llama pose="espera" x="140" y="218" width="200" height="200"></dibujo-llama>
+      <dibujo-persona nombre="Sara" x="326" y="256" width="144" height="144"></dibujo-persona>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="copiar">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Copiá los nombres</h2>
+    <h2 lang="en">Copy the names</h2>
+    <p>Abrí <b>Respuestas</b> y tocá <b>Vínculo a Hojas de cálculo</b>. Elegí una hoja nueva y tocá <b>Crear</b>. Copiá solo la columna de los nombres.</p>
+    <p lang="en">Open <b>Responses</b> and click <b>Link to Sheets</b>. Choose a new spreadsheet and click <b>Create</b>. Copy only the column with the names.</p>
+    <p class="bl-dato">Los teléfonos y los correos quedan en tu hoja, con vos.</p>
+    <p lang="en">Phone numbers and emails stay in your sheet, with you.</p>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="24" y="34" width="432" height="348" rx="24"/><rect class="v" x="24" y="24" width="432" height="348" rx="24"/>
+      <path class="osc" d="M24 48a24 24 0 0 1 24-24h384a24 24 0 0 1 24 24v32H24z"/>
+      <rect x="44" y="45" width="58" height="14" rx="5" fill="#8d7aa8"/><text class="cla" x="245" y="60" text-anchor="middle" style="font-size:20px">Nombre completo</text><text lang="en">Full name</text><rect x="386" y="45" width="52" height="14" rx="5" fill="#8d7aa8"/>
+      <path d="M36 138h408M36 196h408M36 254h408M36 312h408" stroke="#e6dac2" stroke-width="3"/>
+      <g class="fila" style="--i:0"><rect class="bar2" x="44" y="102" width="58" height="14" rx="5"/><dibujo-persona nombre="Ana" x="132" y="82" width="56" height="56"></dibujo-persona><text x="198" y="118">Ana Quispe</text><rect class="bar2" x="386" y="102" width="52" height="14" rx="5"/></g>
+      <g class="fila" style="--i:1"><rect class="bar2" x="44" y="160" width="58" height="14" rx="5"/><dibujo-persona nombre="Hugo" x="132" y="140" width="56" height="56"></dibujo-persona><text x="198" y="176">Hugo Rojas</text><rect class="bar2" x="386" y="160" width="52" height="14" rx="5"/></g>
+      <g class="fila" style="--i:2"><rect class="bar2" x="44" y="218" width="58" height="14" rx="5"/><dibujo-persona nombre="Maya" x="132" y="198" width="56" height="56"></dibujo-persona><text x="198" y="234">Maya Flores</text><rect class="bar2" x="386" y="218" width="52" height="14" rx="5"/></g>
+      <g class="fila" style="--i:3"><rect class="bar2" x="44" y="276" width="58" height="14" rx="5"/><dibujo-persona nombre="Paula" x="132" y="256" width="56" height="56"></dibujo-persona><text x="198" y="292">Paula Rivera</text><rect class="bar2" x="386" y="276" width="52" height="14" rx="5"/></g>
+      <g class="fila" style="--i:4"><rect class="bar2" x="44" y="334" width="58" height="14" rx="5"/><dibujo-persona nombre="Omar" x="132" y="314" width="56" height="56"></dibujo-persona><text x="198" y="350">Omar Choque</text><rect class="bar2" x="386" y="334" width="52" height="14" rx="5"/></g>
+      <g class="despues"><rect x="118" y="32" width="254" height="332" rx="18" fill="none" stroke="#9c1f63" stroke-width="10"/><rect x="118" y="28" width="254" height="332" rx="18" fill="none" stroke="#ff5cb3" stroke-width="10"/></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="elegir">
+  <div>
+    <span class="bl-n">4</span>
+    <h2>Elegí a quien gana</h2>
+    <h2 lang="en">Pick the winner</h2>
+    <p>En Tinkazo tocá <b>Traé a tu gente</b> y después <b>Pegar</b>. Si el navegador pregunta, decile que sí.</p>
+    <p lang="en">In Tinkazo, tap <b>Bring your people</b>, then <b>Paste</b>. If the browser asks, say yes.</p>
+    <p>Elegí un juego y mostralo en pantalla grande, o mandá el enlace para que lo vean desde su celular.</p>
+    <p lang="en">Pick a game and show it on a big screen, or send the link so they watch on their phones.</p>
+    <p class="bl-dato">Un nombre repetido entra una sola vez. ¿Son dos personas? Sumale a cada una su segundo apellido.</p>
+    <p lang="en">A repeated name goes in only once. Two different people? Add a middle name or an initial to each.</p>
+    <p class="bl-dato">Si solo cambia una tilde o una mayúscula, Tinkazo te avisa.</p>
+    <p lang="en">If just an accent or a capital letter is different, Tinkazo lets you know.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Pegar mi lista</a><a lang="en">Paste my list</a>
+    <figure class="gf-lista"><img src="/blog/lista-de-google-forms-en-tinkazo.webp" width="1280" height="800" loading="lazy" alt="La lista de un formulario ya pegada en Tinkazo, cada nombre con su persona de juguete"></figure><figure lang="en"><img src="/blog/google-forms-list-in-tinkazo.webp" width="1280" height="800" loading="lazy" alt="A list from a form pasted into Tinkazo, each name with its toy figure"></figure>
+  </div>
+  <div class="bl-escena tarde" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <div class="gf-sala"><figure><img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 900px) 86vw, 560px" width="1280" height="720" loading="lazy" alt="Trompos de colores en una cancha de tierra, con la gente mirando"></figure><figure lang="en"><img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 900px) 86vw, 560px" width="1280" height="720" loading="lazy" alt="Colorful spinning tops on a dirt field, with people watching"></figure>
+      <div class="bl-gente" aria-hidden="true"><span style="--i:0"><dibujo-persona nombre="Inés"></dibujo-persona></span><span style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span><span style="--i:2"><dibujo-persona nombre="Rosa"></dibujo-persona></span><span style="--i:3"><dibujo-persona nombre="Hugo"></dibujo-persona></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-dudas" id="dudas">
+  <h2>Lo que suele pasar</h2>
+  <h2 lang="en">Common questions</h2>
+  <ul class="impar">
+    <li><img class="jug" src="/premios/bolsa.webp" width="256" height="256" loading="lazy" alt=""><h3>Quiero hacerlo por mi cuenta</h3><h3 lang="en">I want to do it on my own</h3>
+      <p>Pegá los nombres en una hoja aparte y seleccionalos. En el menú Datos, elegí la opción que los mezcla. Gana quien queda arriba.</p><p lang="en">Paste the names in a separate sheet and select them. In the Data menu, pick Randomize range. Whoever ends up on top wins.</p>
+      <a class="bl-boton" href="/blog/excel">O bajá nuestra hoja</a><a lang="en">Or get our sheet</a></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" alt=""><h3>No pueden abrir mi formulario</h3><h3 lang="en">People cannot open my form</h3>
+      <p>Con una cuenta del trabajo o del colegio, a veces solo entra la gente de ahí. Tocá Publicado y Administrar, y elegí Cualquier persona que tenga el vínculo.</p><p lang="en">With a work or school account, sometimes only people from there can get in. Click Published and Manage, and choose Anyone with link.</p></li>
+    <li><dibujo-persona nombre="Hugo"></dibujo-persona><h3>Alguien contestó varias veces</h3><h3 lang="en">Someone answered several times</h3>
+      <p>En Configuración, abrí Respuestas y prendé Limitar a 1 respuesta. Ojo: les va a pedir entrar con su cuenta de Google.</p><p lang="en">In Settings, open Responses and turn on Limit to 1 response. Note that people will have to sign in with Google.</p></li>
+    <li><img class="jug" src="/premios/mochila.webp" width="256" height="256" loading="lazy" alt=""><h3>Me bajó un archivo .zip</h3><h3 lang="en">I got a .zip file</h3>
+      <p>Tu lista está adentro. Es más fácil el paso 3: abrir la hoja y copiar la columna.</p><p lang="en">Your list is inside. Step 3 is easier: open the sheet and copy the column.</p></li>
+    <li><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Tinkazo entra a mi formulario?</h3><h3 lang="en">Does Tinkazo get into my form?</h3>
+      <p>No. Solo ve los nombres que pegás.</p><p lang="en">No. It only sees the names you paste.</p></li>
+    <li><img class="jug" src="/premios/entrada.webp" width="256" height="256" loading="lazy" alt=""><h3>Mi lista está en Eventbrite</h3><h3 lang="en">My list is on Eventbrite</h3>
+      <p>En los informes del evento, bajá Check-ins si sortean solo quienes llegaron, o Attendees si van todos. Abrilo, dejá afuera a quienes cancelaron y copiá los nombres.</p><p lang="en">In the event reports, download Check-ins if only the people who came take part, or Attendees for everyone. Open it, leave out anyone who canceled and copy the names.</p></li>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" alt=""><h3>Mi lista está en Meetup</h3><h3 lang="en">My list is on Meetup</h3>
+      <p>En Manage Attendees, abrí el menú y tocá Attendee details. Copiá solo a quienes dijeron que sí.</p><p lang="en">In Manage Attendees, open the menu and click Attendee details. Copy only the people who said yes.</p>
+      <a class="bl-boton" href="/sorteo-para-meetup.html">Ver la guía para meetups</a><a lang="en">See the guide for meetups</a></li>
+    <li><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Cuánto cuesta Tinkazo?</h3><h3 lang="en">How much does Tinkazo cost?</h3>
+      <p>Participar es gratis, siempre. Quien organiza entra con Google y tiene sorteos gratis cada mes.</p><p lang="en">Taking part is always free. Organizers sign in with Google and get free draws every month.</p>
+      <a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Cómo saben que fue justo?</h3><h3 lang="en">How do they know it was fair?</h3>
+      <p>La lista se cierra antes de que exista el número que decide. Después, cualquiera lo comprueba con el enlace.</p><p lang="en">The list closes before the deciding number exists. Afterwards, anyone can check it with the link.</p>
+      <a class="bl-boton" href="/como-funciona.html">Cómo funciona</a><a lang="en">How it works</a></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>Miramos la ayuda de Google, de Eventbrite y de Meetup el 24 de diciembre de 2026. Tinkazo es de otro equipo.</p>
+    <p lang="en">We checked the Google, Eventbrite and Meetup help pages on December 24, 2026. Tinkazo is made by a different team.</p>
+    <div><a class="bl-boton" href="https://support.google.com/docs/answer/139706?hl=es-419" target="_blank" rel="noopener">Ver la ayuda de Google Forms</a></div><div lang="en"><a class="bl-boton" href="https://support.google.com/docs/answer/139706?hl=en" target="_blank" rel="noopener">See the Google Forms help page</a></div>
+  </div>
+</section>

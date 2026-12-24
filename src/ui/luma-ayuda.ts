@@ -42,6 +42,30 @@ export function pideTraerArchivo(): boolean {
   return true;
 }
 
+/** Cuando la herramienta ya se puede ver: con el mundo por armarse, sus ventanas todavía se mudan de lugar y se cerrarían solas. */
+const herramientaLista = (): Promise<void> =>
+  new Promise((lista) => {
+    const { body } = document;
+    if (body.dataset.mundo !== "1" || body.dataset.mundoListo) return lista();
+    const mira = new MutationObserver(() => {
+      if (!body.dataset.mundoListo) return;
+      mira.disconnect();
+      lista();
+    });
+    mira.observe(body, { attributeFilter: ["data-mundo-listo"] });
+  });
+
+/**
+ * En la herramienta nueva los pasos de Luma están en el menú de "Luma o archivo" (`momentos.ts`), y en el celular ese menú está
+ * adentro de la ventana de Tu gente. Se abren como los abre un dedo, así se cierran igual.
+ */
+function abrirSuMenu(panel: HTMLElement): void {
+  if (!panel.closest("dialog:not([open])")) return;
+  const gente = document.getElementById("mundo-gente");
+  if (gente?.contains(panel) && !gente.hasAttribute("open")) document.getElementById("mundo-cuantas")?.click();
+  document.getElementById("momento-subir")?.click();
+}
+
 /**
  * "Desde Luma" a la vista y su "?": enseña en tres pasos cómo bajar la lista
  * de invitados de Luma como CSV (el 31 de octubre de 2026: "Luma es una
@@ -104,11 +128,12 @@ export function initLumaAyuda(): void {
   ponerMasFormas(true);
   poner(true);
   // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro.
-  void cargarEstilosDeLaHerramienta().catch(() => undefined).then(() => {
+  void cargarEstilosDeLaHerramienta().catch(() => undefined).then(herramientaLista).then(() => {
     const archivo = document.getElementById("csv-luma");
     if (panel.hidden || !archivo) return;
     // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
     if (!llega && document.activeElement !== document.body) return;
+    abrirSuMenu(panel);
     archivo.focus({ preventScroll: true });
     document.getElementById("luma-chip")?.scrollIntoView?.({ block: "center" });
   });

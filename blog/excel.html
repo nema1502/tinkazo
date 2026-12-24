@@ -1,0 +1,362 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/excel-portada.jpg",
+  "mundo": "toborochi",
+  "desde": ["index", "ruleta-de-nombres", "sorteo-en-clase"],
+  "hermanas": ["google-forms", "sorteo-justo"],
+  "es": {
+    "titulo": "Sorteo en Excel sin repetir: hoja gratis para descargar",
+    "descripcion": "Descargá gratis la hoja: pegás los nombres, decís cuántos ganan y salen sin repetir a nadie. Para Excel y LibreOffice, sin macros y sin registrarte.",
+    "nombre": "Sorteo en Excel, sin repetir a nadie",
+    "resumen": "Bajás la hoja, pegás los nombres y listo. Con la fórmula para la tuya.",
+    "imagen": "/blog/excel.jpg"
+  },
+  "en": {
+    "titulo": "Random name picker for Excel, no repeats: free download",
+    "descripcion": "Download the free sheet, paste your names, say how many win and nobody comes up twice. For Excel and LibreOffice, with no macros and no sign-up.",
+    "nombre": "Random name picker in Excel, no repeats",
+    "resumen": "Download the sheet, paste the names and done. With the formula for your own.",
+    "imagen": "/blog/excel-en.jpg"
+  }
+}
+</script>
+<style>
+  /* Cada idioma baja su hoja: el enlace va adentro de una caja, y la caja es la que cambia. */
+  .xl-baja { position: relative; z-index: 2; width: 100%; max-width: 640px; }
+  .bl-mundo > p.xl-chico { margin-top: 22px; padding: 5px 14px 6px; font-size: 18px; }
+  .xl-solo { margin-top: 14px; }
+  /* Cada persona, parada en una columna de celdas tan alta como lo que le toca. Ganan las primeras, en amarillo. */
+  #portada .bl-gente { --celda: clamp(28px, 4.2svh, 40px); }
+  .xl-num { display: block; margin-inline: 3px !important; }
+  .xl-num > b {
+    display: block; height: calc(var(--celda) + var(--alto) * clamp(40px, 13svh, 120px)); margin-top: -3%; padding-top: calc(var(--celda) * .08); border-radius: 12px 12px 0 0; color: #171126;
+    background: linear-gradient(#d3c3a4, #d3c3a4) 0 var(--celda) / 100% 3px no-repeat, linear-gradient(#d3c3a4, #d3c3a4) 0 calc(var(--celda) * 2 + 3px) / 100% 3px no-repeat, linear-gradient(#d3c3a4, #d3c3a4) 0 calc(var(--celda) * 3 + 6px) / 100% 3px no-repeat, #fff6e9;
+    box-shadow: inset -7px 0 0 rgba(23, 17, 38, .13), inset 0 4px 0 #fff; font-size: calc(var(--celda) * .6); font-weight: 900; line-height: 1.4; font-variant-numeric: tabular-nums;
+  }
+  .xl-num.gana > b { background-color: #ffd24d; box-shadow: inset -7px 0 0 rgba(156, 101, 0, .3), inset 0 4px 0 #ffe79a; }
+  @media (min-width: 640px) and (max-width: 899px) { #portada .bl-gente { --ancho: min(16vw, 17svh); } }
+  @media (max-width: 639px) { #portada .bl-gente { --ancho: min(22.5vw, 13svh); } #portada .bl-llama { width: calc(var(--ancho) * 1.7); margin-inline: calc(var(--ancho) * -.36); } }
+  @media (max-width: 379px) { #portada .bl-llama { display: none; } #portada .bl-gente { --ancho: min(28vw, 14svh); } }
+  @media (max-width: 639px) and (max-height: 700px) { #portada > p { margin-top: 10px; } #portada .bl-gente { --ancho: min(24vw, 12svh); --celda: 24px; padding-top: 12px; } }
+  /* Con la cabecera de siempre, que ocupa mas alto, todo se achica un poco para que la tecla se vea sin bajar. */
+  @media (min-width: 900px) { body:not(.s-blog) #portada h1 { font-size: min(7.4svh, 5.2vw, 84px); } }
+  @media (max-width: 639px) and (max-height: 700px) { body:not(.s-blog) #portada h1 { font-size: 28px; } body:not(.s-blog) #portada > p { font-size: 16px; } body:not(.s-blog) #portada .bl-gente { --ancho: min(21vw, 10svh); --celda: 22px; } body:not(.s-blog) #portada .bl-tecla { min-height: 64px; font-size: 22px; } }
+  /* La foto de la hoja: en un celular queda la parte de los nombres y de quienes ganaron. */
+  main > .xl-foto { width: var(--adentro, auto); margin: 34px auto 0; }
+  main > .xl-foto > img { border-radius: 28px; background: #fff; box-shadow: 0 9px 0 var(--s-canto, transparent); }
+  @media (max-width: 700px) { .xl-foto img { aspect-ratio: 880 / 700; object-fit: cover; object-position: left; } }
+  /* Cada cuenta para copiar, con su Copiar. */
+  .xl-lista { display: grid; gap: 20px; margin-top: 24px; }
+  .xl-lista .bl-copiar { display: flex; flex-wrap: wrap; align-items: center; align-content: start; gap: 0 16px; margin: 0; }
+  .xl-lista .bl-copiar > :is(h3, p, code) { flex: 1 1 100%; }
+  .xl-lista .bl-copiar > p { margin-top: 8px; color: var(--ink2); font-size: 18px; line-height: 1.45; }
+  .xl-lista .bl-copiar button { margin: 18px 0 5px; }
+  .xl-lista .bl-copiar > .bl-copiado { flex: 1 1 120px; margin: 14px 0 0; color: var(--ink); line-height: 1.3; }
+  .xl-lista code { display: block; margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--paper); color: var(--ink); font: 700 clamp(17px, 1.5vw, 20px)/1.5 ui-monospace, Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
+  .xl-trampas { width: auto; margin: 20px 0 0; }
+  .xl-trampas ul { margin: 0; }
+  .xl-trampas .xl-nombres { display: block; }
+  .xl-nombres .bl-tabla { margin-top: 10px; }
+  @media (max-width: 760px) { .xl-nombres .bl-tabla { font-size: 16px; } .xl-nombres .bl-tabla :is(th, td) { padding-inline: 0 8px; } .xl-nombres .bl-tabla :is(th, td):first-child { width: 58%; } }
+  .xl-nombres :is(th, td) { width: 50%; overflow-wrap: anywhere; }
+  .xl-nombres th { padding-top: 14px; border-bottom: 3px solid var(--s-canto); }
+  .bl-dudas h3 { overflow-wrap: anywhere; }
+  /* La sala: la pantalla con el juego y la gente que mira. */
+  .xl-sala { position: relative; display: grid; padding: 7% 7% 0; }
+  .xl-sala figure { margin: 0; }
+  .xl-sala img { display: block; width: 100%; height: auto; border: 9px solid #171126; border-radius: 20px; box-shadow: 0 9px 0 rgba(23, 17, 38, .5); }
+  .xl-sala > .bl-gente { --ancho: clamp(64px, 8vw, 118px); position: relative; margin-top: -34px; padding-top: 0; }
+  .bl-escena .am { fill: #ffd24d; } .bl-escena .am-canto { fill: #a87b12; }
+  @media (min-width: 640px) { .xl-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); } .xl-trampas .xl-nombres { grid-column: 2; grid-row: 1 / span 2; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-escena g:where(:not(.ll-cuerpo)) { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .fila { animation: xl-entra .5s var(--llega) calc(.2s + var(--i) * 220ms) both; }
+    .viva .asoma { animation: xl-asoma .6s var(--rebote) calc(.4s + var(--i) * 160ms) both; }
+    .viva .baja { animation: xl-tecla .3s ease-in-out .5s 2 both; }
+    .viva .despues { animation: xl-aparece .4s var(--rebote) 1.3s both; }
+    .viva .destello { animation: xl-destello .7s ease-out 1s both; }
+    .viva .bl-gente > .gana > .fig { transform-origin: 50% 100%; animation: bl-salto .45s ease-in-out 1.2s 3; }
+  }
+  @keyframes xl-entra { from { opacity: 0; transform: translateY(-22px); } }
+  @keyframes xl-asoma { from { opacity: 0; transform: translateY(60%); } }
+  @keyframes xl-tecla { 50% { transform: translateY(9px); } }
+  @keyframes xl-aparece { from { opacity: 0; transform: scale(.8); } }
+  @keyframes xl-destello { from { opacity: 1; } to { opacity: 0; } }
+  /* La foto para compartir es esta misma pantalla, a 1200 por 630 (scripts/fotos-del-blog.mjs). */
+  @media (width: 1200px) and (height: 630px) {
+    #portada .xl-solo { display: none; }
+    #portada .xl-baja { width: 860px; max-width: none; }
+    #portada .bl-gente { --en-la-foto: 140px; --en-la-portada: 150px; }
+  }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Sorteo en Excel, sin repetir a nadie</h1>
+  <h1 lang="en">Random name picker in Excel, no repeats</h1>
+  <p>Pegás los nombres. A cada persona le toca un número al azar, y ganan los más altos.</p>
+  <p lang="en">Paste the names. Each person gets a random number, and the highest ones win.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="xl-num extra" style="--i:0;--alto:0.16"><dibujo-persona nombre="Ana"></dibujo-persona><b>0,16</b><b lang="en">0.16</b></span>
+    <span class="xl-num gana" style="--i:1;--alto:0.93"><dibujo-persona nombre="Hugo"></dibujo-persona><b>0,93</b><b lang="en">0.93</b></span>
+    <span class="xl-num" style="--i:2;--alto:0.27"><dibujo-persona nombre="Maya"></dibujo-persona><b>0,27</b><b lang="en">0.27</b></span>
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="planilla"></dibujo-cosa></span>
+    <span class="xl-num gana" style="--i:3;--alto:0.88"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona><b>0,88</b><b lang="en">0.88</b></span>
+    <span class="xl-num otra" style="--i:4;--alto:0.46"><dibujo-persona nombre="Omar"></dibujo-persona><b>0,46</b><b lang="en">0.46</b></span>
+    <span class="xl-num gana extra" style="--i:5;--alto:0.74"><dibujo-persona nombre="Rosa"></dibujo-persona><b>0,74</b><b lang="en">0.74</b></span>
+  </div>
+  <div class="xl-baja"><a class="bl-tecla" href="/descargas/sorteo-en-excel.xlsx" download>Descargar la hoja</a></div><div lang="en"><a class="bl-tecla" href="/descargas/random-name-picker.xlsx" download>Download the sheet</a></div>
+  <p class="xl-chico">Gratis, sin macros y sin registrarte.</p>
+  <p lang="en">Free, no macros, no sign-up.</p>
+  <a class="bl-boton xl-solo" href="#formula">Solo quiero la fórmula</a><a lang="en">I just want the formula</a>
+</section>
+
+<figure class="bl-foto xl-foto"><img src="/blog/excel-hoja.webp" width="1600" height="700" loading="lazy" alt="La hoja de Excel con doce nombres, un número al azar al lado de cada uno y tres ganadores en amarillo"></figure><figure lang="en"><img src="/blog/excel-hoja-en.webp" width="1600" height="700" loading="lazy" alt="The Excel sheet with twelve names, a random number next to each one and three winners in yellow"></figure>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Pegá tus nombres</h2>
+    <h2 lang="en">Paste your names</h2>
+    <p>Abrí la hoja. Si arriba dice <b>Habilitar edición</b>, tocalo.</p>
+    <p lang="en">Open the sheet. If you see <b>Enable Editing</b> at the top, click it.</p>
+    <p>Borrá los nombres de ejemplo y pegá los tuyos en la primera columna, sin el título.</p>
+    <p lang="en">Delete the sample names and paste yours in the first column, without the header.</p>
+    <p class="bl-dato">Si un nombre está dos veces, cuenta una sola. Entran hasta 1000.</p>
+    <p lang="en">If a name is there twice, it counts only once. It holds up to 1000.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="24" y="26" width="432" height="56" rx="16"/><rect class="v" x="24" y="18" width="432" height="56" rx="16"/>
+      <circle cx="54" cy="46" r="13" class="am"/><path d="M54 39v8M54 53v.1" stroke="#171126" stroke-width="5" stroke-linecap="round"/><rect class="bar2" x="78" y="39" width="104" height="14" rx="5"/>
+      <g class="baja"><rect class="tec-canto" x="206" y="31" width="238" height="38" rx="11"/><rect class="tec" x="206" y="25" width="238" height="38" rx="11"/><text x="325" y="51" text-anchor="middle" style="font-size:20px">Habilitar edición</text><text lang="en">Enable Editing</text></g>
+      <rect class="canto" x="24" y="104" width="432" height="282" rx="20"/><rect class="v" x="24" y="94" width="432" height="282" rx="20"/>
+      <path class="osc" d="M24 114a20 20 0 0 1 20-20h392a20 20 0 0 1 20 20v24H24z"/>
+      <text class="cla" x="98" y="123" style="font-size:20px">Nombre</text><text lang="en">Name</text>
+      <text class="cla" x="380" y="123" text-anchor="middle" style="font-size:20px">Su número</text><text lang="en">Number</text>
+      <path d="M36 186h408M36 233h408M36 280h408M36 327h408" stroke="#e6dac2" stroke-width="3"/>
+      <g class="fila" style="--i:0"><dibujo-persona nombre="Ana" x="40" y="139" width="46" height="46"></dibujo-persona><text x="98" y="171">Ana Quispe</text><text x="380" y="171" text-anchor="middle">0,16</text><text lang="en">0.16</text></g>
+      <g class="fila" style="--i:1"><dibujo-persona nombre="Hugo" x="40" y="186" width="46" height="46"></dibujo-persona><text x="98" y="218">Hugo Rojas</text><text x="380" y="218" text-anchor="middle">0,93</text><text lang="en">0.93</text></g>
+      <g class="fila" style="--i:2"><dibujo-persona nombre="Inés" x="40" y="233" width="46" height="46"></dibujo-persona><text x="98" y="265">Inés Vaca</text><text lang="en">Ines Vaca</text><text x="380" y="265" text-anchor="middle">0,03</text><text lang="en">0.03</text></g>
+      <g class="fila" style="--i:3"><dibujo-persona nombre="Maya" x="40" y="280" width="46" height="46"></dibujo-persona><text x="98" y="312">Maya Flores</text><text x="380" y="312" text-anchor="middle">0,07</text><text lang="en">0.07</text></g>
+      <g class="fila" style="--i:4"><dibujo-persona nombre="Omar" x="40" y="327" width="46" height="46"></dibujo-persona><text x="98" y="359">Omar Choque</text><text x="380" y="359" text-anchor="middle">0,46</text><text lang="en">0.46</text></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Decí cuántos ganan</h2>
+    <h2 lang="en">Say how many win</h2>
+    <p>Escribí el número en el cuadro grande. Quienes ganan salen en amarillo.</p>
+    <p lang="en">Type the number in the big box. The winners show up in yellow.</p>
+    <p class="bl-dato">Un truco: pedí uno de más. Si alguien no está, el premio pasa a quien sigue.</p>
+    <p lang="en">A tip: ask for one extra. If someone is not there, the prize goes to the next one.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="24" y="34" width="432" height="92" rx="22"/><rect class="v" x="24" y="24" width="432" height="92" rx="22"/>
+      <text x="52" y="79" style="font-size:27px">¿Cuántos ganan?</text><text lang="en">How many win?</text>
+      <g class="baja"><rect x="350" y="44" width="86" height="64" rx="14" fill="#cdbd9f"/><rect x="350" y="37" width="86" height="64" rx="14" fill="#fff"/><text x="393" y="84" text-anchor="middle" style="font-size:42px">3</text></g>
+      <g class="asoma" style="--i:0"><dibujo-persona nombre="Hugo" x="20" y="146" width="158" height="158"></dibujo-persona></g>
+      <g class="asoma" style="--i:1"><dibujo-persona nombre="Paula" gesto="saluda" x="161" y="146" width="158" height="158"></dibujo-persona></g>
+      <g class="asoma" style="--i:2"><dibujo-persona nombre="Rosa" x="302" y="146" width="158" height="158"></dibujo-persona></g>
+      <rect class="am-canto" x="24" y="304" width="136" height="76" rx="16"/><rect class="am" x="24" y="294" width="136" height="76" rx="16"/><text x="92" y="341" text-anchor="middle">1. Hugo</text>
+      <rect class="am-canto" x="172" y="304" width="136" height="76" rx="16"/><rect class="am" x="172" y="294" width="136" height="76" rx="16"/><text x="240" y="341" text-anchor="middle">2. Paula</text>
+      <rect class="am-canto" x="320" y="304" width="136" height="76" rx="16"/><rect class="am" x="320" y="294" width="136" height="76" rx="16"/><text x="388" y="341" text-anchor="middle">3. Rosa</text>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Guardá quién ganó</h2>
+    <h2 lang="en">Keep the winners</h2>
+    <p>Antes de tocar otra cosa, sacale una foto a la pantalla.</p>
+    <p lang="en">Before you touch anything else, take a photo of the screen.</p>
+    <p>Después copiá los nombres amarillos y pegalos en otra hoja con <b>Pegado especial</b>, <b>Valores</b>.</p>
+    <p lang="en">Then copy the yellow names and paste them in another sheet with <b>Paste Special</b>, <b>Values</b>.</p>
+    <p class="bl-dato">En Google Sheets es Ctrl, Mayúsculas y V.</p>
+    <p lang="en">In Google Sheets it is Ctrl, Shift and V.</p>
+  </div>
+  <div class="bl-escena rosa" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="22" y="34" width="216" height="190" rx="22"/><rect class="v" x="22" y="24" width="216" height="190" rx="22"/><rect class="am" x="38" y="40" width="184" height="48" rx="10"/><text x="130" y="72.28" text-anchor="middle" style="font-size:23px">1. Hugo</text><rect class="am" x="38" y="95" width="184" height="48" rx="10"/><text x="130" y="127.28" text-anchor="middle" style="font-size:23px">2. Paula</text><rect class="am" x="38" y="150" width="184" height="48" rx="10"/><text x="130" y="182.28" text-anchor="middle" style="font-size:23px">3. Rosa</text>
+      <g class="asoma" style="--i:0"><dibujo-persona nombre="Yola" gesto="saluda" x="34" y="206" width="196" height="196"></dibujo-persona></g>
+      <g transform="rotate(5 350 220)"><rect x="248" y="38" width="204" height="378" rx="36" fill="#0d0818"/><rect x="244" y="32" width="204" height="378" rx="36" fill="#322843"/><rect x="258" y="50" width="176" height="366" rx="24" fill="#fff6e9"/>
+        <g class="despues"><rect class="am" x="270" y="92" width="152" height="54" rx="10"/><text x="346" y="126.56" text-anchor="middle" style="font-size:21px">1. Hugo</text><rect class="am" x="270" y="155" width="152" height="54" rx="10"/><text x="346" y="189.56" text-anchor="middle" style="font-size:21px">2. Paula</text><rect class="am" x="270" y="218" width="152" height="54" rx="10"/><text x="346" y="252.56" text-anchor="middle" style="font-size:21px">3. Rosa</text></g>
+        <rect class="destello" x="258" y="50" width="176" height="366" rx="24" fill="#fff" opacity="0"/>
+        <circle cx="346" cy="332" r="34" fill="#9c1f63"/><circle cx="346" cy="326" r="34" fill="#ff5cb3"/><circle cx="346" cy="326" r="22" fill="#fff6e9"/></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="por-que">
+  <div>
+    <h2>¿Por qué después salen otros?</h2>
+    <h2 lang="en">Why do other names show up later?</h2>
+    <p>Porque Excel tira los números de nuevo cada vez que escribís algo, en cualquier parte de la hoja. No está rota: esa fórmula trabaja así.</p>
+    <p lang="en">Because Excel rolls the numbers again every time you type something, anywhere in the sheet. It is not broken. That is how the formula works.</p>
+    <p>Lo probamos con 50 nombres. Escribimos 100 veces en un cuadro vacío y por el primer lugar pasaron <b>40 personas distintas</b>.</p>
+    <p lang="en">We tried it with 50 names. We typed 100 times in an empty box, and <b>40 different people</b> went through first place.</p>
+    <p class="bl-dato">Por eso, si alguien pregunta quién salió primero, la hoja no lo puede mostrar.</p>
+    <p lang="en">So if someone asks who came up first, the sheet cannot show it.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="20" y="32" width="200" height="216" rx="22"/><rect class="v" x="20" y="22" width="200" height="216" rx="22"/><text x="120" y="60" text-anchor="middle">Antes</text><text lang="en">Before</text>
+      <rect class="am" x="36" y="74" width="168" height="46" rx="10"/><text x="120" y="105.28" text-anchor="middle" style="font-size:23px">1. Hugo</text><rect class="am" x="36" y="126" width="168" height="46" rx="10"/><text x="120" y="157.28" text-anchor="middle" style="font-size:23px">2. Paula</text><rect class="am" x="36" y="178" width="168" height="46" rx="10"/><text x="120" y="209.28" text-anchor="middle" style="font-size:23px">3. Rosa</text>
+      <g class="despues"><rect class="canto" x="260" y="32" width="200" height="216" rx="22"/><rect class="v" x="260" y="22" width="200" height="216" rx="22"/><text x="360" y="60" text-anchor="middle">Después</text><text lang="en">After</text>
+      <rect class="am" x="276" y="74" width="168" height="46" rx="10"/><text x="360" y="105.28" text-anchor="middle" style="font-size:23px">1. Omar</text><rect class="am" x="276" y="126" width="168" height="46" rx="10"/><text x="360" y="157.28" text-anchor="middle" style="font-size:23px">2. Ana</text><rect class="am" x="276" y="178" width="168" height="46" rx="10"/><text x="360" y="209.28" text-anchor="middle" style="font-size:23px">3. Sara</text></g>
+      <rect x="66" y="282" width="140" height="106" rx="24" fill="#0d0818"/><g class="baja"><rect x="66" y="268" width="140" height="104" rx="24" fill="#cdbd9f"/><rect class="v" x="74" y="270" width="124" height="88" rx="18"/><text x="136" y="331" text-anchor="middle" style="font-size:46px">A</text></g>
+      <dibujo-llama pose="preocupa" x="236" y="196" width="222" height="222"></dibujo-llama>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="seis-numeros">
+  <div>
+    <h2>La segunda hoja no cambia sola</h2>
+    <h2 lang="en">The second sheet stays put</h2>
+    <p>Abajo hay otra hoja, <b>Con seis números</b>. Con la lista ya terminada, seis personas se paran en fila. Cada una anota un número del 0 al 9 y lo muestran juntas. Escribilos en ese orden.</p>
+    <p lang="en">At the bottom there is another sheet, <b>With six digits</b>. Once the list is finished, six people stand in a row. Each one writes down a number from 0 to 9, and they show them at the same time. Type them in that order.</p>
+    <p>Con la misma lista, en el mismo orden, y los mismos números ganan siempre las mismas personas, en cualquier compu. Quien tenga dudas puede rehacerlo en la suya.</p>
+    <p lang="en">The same list, in the same order, and the same numbers always give the same winners, on any computer. Anyone with doubts can redo it on theirs.</p>
+    <p class="bl-dato">Primero la lista, después la fila y al final los números. En otro orden, alguien podría probar hasta que salga quien quiere.</p>
+    <p lang="en">The list first, then the row, and the numbers last. In any other order, someone could keep trying until their friend comes up.</p>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="88" y="38" width="304" height="100" rx="24"/><rect class="v" x="88" y="26" width="304" height="100" rx="24"/><g class="despues"><text x="243" y="95" text-anchor="middle" style="font-size:56px;letter-spacing:8px">482915</text></g>
+      <g class="fila" style="--i:0"><dibujo-persona nombre="Ana" x="-18" y="262" width="126" height="126"></dibujo-persona><rect x="16" y="194" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="16" y="187" width="58" height="62" rx="13"/><text x="45" y="231" text-anchor="middle" style="font-size:36px">4</text></g>
+      <g class="fila" style="--i:1"><dibujo-persona nombre="Hugo" x="60" y="232" width="126" height="126"></dibujo-persona><rect x="94" y="164" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="94" y="157" width="58" height="62" rx="13"/><text x="123" y="201" text-anchor="middle" style="font-size:36px">8</text></g>
+      <g class="fila" style="--i:2"><dibujo-persona nombre="Maya" x="138" y="262" width="126" height="126"></dibujo-persona><rect x="172" y="194" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="172" y="187" width="58" height="62" rx="13"/><text x="201" y="231" text-anchor="middle" style="font-size:36px">2</text></g>
+      <g class="fila" style="--i:3"><dibujo-persona nombre="Omar" x="216" y="232" width="126" height="126"></dibujo-persona><rect x="250" y="164" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="250" y="157" width="58" height="62" rx="13"/><text x="279" y="201" text-anchor="middle" style="font-size:36px">9</text></g>
+      <g class="fila" style="--i:4"><dibujo-persona nombre="Sara" x="294" y="262" width="126" height="126"></dibujo-persona><rect x="328" y="194" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="328" y="187" width="58" height="62" rx="13"/><text x="357" y="231" text-anchor="middle" style="font-size:36px">1</text></g>
+      <g class="fila" style="--i:5"><dibujo-persona nombre="Yola" x="372" y="232" width="126" height="126"></dibujo-persona><rect x="406" y="164" width="58" height="62" rx="13" fill="#171126" fill-opacity=".42"/><rect class="am" x="406" y="157" width="58" height="62" rx="13"/><text x="435" y="201" text-anchor="middle" style="font-size:36px">5</text></g>
+    </svg>
+  </div>
+</section>
+
+<figure class="bl-foto xl-foto"><img src="/blog/excel-seis-numeros.webp" width="1600" height="700" loading="lazy" alt="La segunda hoja, con el número 482915 en un cuadro y tres ganadores en amarillo que ya no cambian"></figure><figure lang="en"><img src="/blog/excel-seis-numeros-en.webp" width="1600" height="700" loading="lazy" alt="The second sheet, with the number 482915 in a box and three winners in yellow that no longer change"></figure>
+
+<section class="bl-sec" id="formula">
+  <h2>La fórmula, para tu propia hoja</h2>
+  <h2 lang="en">The formula, for your own sheet</h2>
+  <p>Estos ejemplos son para 50 nombres, de la celda A2 a la A51. Con más gente, cambiá el 51.</p>
+  <p lang="en">These examples are for 50 names, from cell A2 to A51. With more people, change the 51.</p>
+  <div class="xl-lista">
+  <div class="bl-copiar" data-copiar>
+    <h3>En cualquier Excel, primero esta</h3>
+    <h3 lang="en">In any Excel, this one first</h3>
+    <p>Va en la celda B2. Copiala hacia abajo, una al lado de cada nombre.</p>
+    <p lang="en">It goes in cell B2. Copy it down, one next to each name.</p>
+    <code>=ALEATORIO()</code><code lang="en">=RAND()</code>
+    <button type="button" class="bl-boton">Copiar</button><button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiada. Pegala en B2.</p><p lang="en">Copied. Paste it in B2.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Y después esta</h3>
+    <h3 lang="en">And then this one</h3>
+    <p>Va en la celda C2. Copiala hacia abajo, una por cada ganador.</p>
+    <p lang="en">It goes in cell C2. Copy it down, one for each winner.</p>
+    <code>=INDICE(A$2:A$51;<wbr>COINCIDIR(K.ESIMO.MAYOR(B$2:B$51;<wbr>FILA(A1));<wbr>B$2:B$51;<wbr>0))</code><code lang="en">=INDEX(A$2:A$51,<wbr>MATCH(LARGE(B$2:B$51,<wbr>ROW(A1)),<wbr>B$2:B$51,<wbr>0))</code>
+    <button type="button" class="bl-boton">Copiar</button><button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiada. Pegala en C2.</p><p lang="en">Copied. Paste it in C2.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>En Excel 2021, 2024, 365 y en la web, una sola</h3>
+    <h3 lang="en">In Excel 2021, 2024, 365 and on the web, just one</h3>
+    <p>El 3 del final es cuántos ganan.</p>
+    <p lang="en">The 3 at the end is how many win.</p>
+    <code>=INDICE(ORDENARPOR(A2:A51;<wbr>MATRIZALEAT(FILAS(A2:A51)));<wbr>SECUENCIA(3))</code><code lang="en">=INDEX(SORTBY(A2:A51,<wbr>RANDARRAY(ROWS(A2:A51))),<wbr>SEQUENCE(3))</code>
+    <button type="button" class="bl-boton">Copiar</button><button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiada. Pegala en una celda con lugar abajo.</p><p lang="en">Copied. Paste it in a cell with room below.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Para desordenar toda la lista</h3>
+    <h3 lang="en">To shuffle the whole list</h3>
+    <p>También pide Excel 2021 o más nuevo.</p>
+    <p lang="en">It also needs Excel 2021 or newer.</p>
+    <code>=ORDENARPOR(A2:A51;<wbr>MATRIZALEAT(FILAS(A2:A51)))</code><code lang="en">=SORTBY(A2:A51,<wbr>RANDARRAY(ROWS(A2:A51)))</code>
+    <button type="button" class="bl-boton">Copiar</button><button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiada. Pegala en una celda con cincuenta lugares libres abajo.</p><p lang="en">Copied. Paste it in a cell with fifty free cells below.</p>
+  </div>
+  </div>
+  <div class="bl-dudas xl-trampas">
+  <ul>
+    <li><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Te da error?</h3><h3 lang="en">Getting an error?</h3>
+      <p>En México y Estados Unidos va coma en lugar de punto y coma. Probá con la otra.</p><p lang="en">In many countries it takes semicolons instead of commas. Try the other one.</p></li>
+    <li><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" alt=""><h3>La trampa de ALEATORIO.ENTRE</h3><h3 lang="en">The RANDBETWEEN trap</h3>
+      <p>Sirve para elegir a una sola persona. Si la copiás para varios premios, alguien puede salir dos veces. Con 20 nombres y 3 premios, pasa más o menos una de cada siete veces.</p><p lang="en">It works to pick one person. If you copy it for several prizes, someone can come up twice. With 20 names and 3 prizes, that happens about one time in seven.</p></li>
+    <li class="xl-nombres"><h3>Cómo se llama cada una</h3><h3 lang="en">What each one is called</h3>
+      <table class="bl-tabla">
+        <tbody>
+          <tr><th scope="col">En todos los Excel</th><th lang="en">In every Excel</th><th scope="col">En inglés</th><th lang="en">In Spanish</th></tr>
+          <tr><td>ALEATORIO</td><td lang="en">RAND</td><td>RAND</td><td lang="en">ALEATORIO</td></tr>
+          <tr><td>ALEATORIO.ENTRE</td><td lang="en">RANDBETWEEN</td><td>RANDBETWEEN</td><td lang="en">ALEATORIO.ENTRE</td></tr>
+          <tr><td>INDICE</td><td lang="en">INDEX</td><td>INDEX</td><td lang="en">INDICE</td></tr>
+          <tr><td>COINCIDIR</td><td lang="en">MATCH</td><td>MATCH</td><td lang="en">COINCIDIR</td></tr>
+          <tr><td>K.ESIMO.MAYOR</td><td lang="en">LARGE</td><td>LARGE</td><td lang="en">K.ESIMO.MAYOR</td></tr>
+          <tr><th scope="col">En 2021, 2024, 365 y web</th><th lang="en">In 2021, 2024, 365 and web</th><th scope="col">En inglés</th><th lang="en">In Spanish</th></tr>
+          <tr><td>MATRIZALEAT</td><td lang="en">RANDARRAY</td><td>RANDARRAY</td><td lang="en">MATRIZALEAT</td></tr>
+          <tr><td>ORDENARPOR</td><td lang="en">SORTBY</td><td>SORTBY</td><td lang="en">ORDENARPOR</td></tr>
+          <tr><td>SECUENCIA</td><td lang="en">SEQUENCE</td><td>SEQUENCE</td><td lang="en">SECUENCIA</td></tr>
+        </tbody>
+      </table></li>
+  </ul>
+  </div>
+</section>
+
+<section class="bl-paso" id="en-vivo">
+  <div>
+    <h2>¿Hay gente mirando?</h2>
+    <h2 lang="en">Is there an audience?</h2>
+    <p>Desde el fondo de la sala, una hoja de cálculo no se lee. Copiá la columna de los nombres. En Tinkazo tocá <b>Traé a tu gente</b> y después <b>Pegar</b>.</p>
+    <p lang="en">From the back of the room, nobody can read a spreadsheet. Copy the column with the names. In Tinkazo, tap <b>Bring your people</b>, then <b>Paste</b>.</p>
+    <p>El nombre sale en una ruleta, una piñata o una carrera de llamas, en pantalla grande y en el celular de cada persona.</p>
+    <p lang="en">The name comes out in a wheel, a pinata or a llama race, on the big screen and on everyone's phone.</p>
+    <p class="bl-dato">La lista se cierra antes de que exista el número que decide, y después cualquiera puede comprobar el resultado.</p>
+    <p lang="en">The list closes before the deciding number exists, and anyone can check the result afterwards.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Pegar mi lista</a><a lang="en">Paste my list</a>
+  </div>
+  <div class="bl-escena tarde" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <div class="xl-sala"><figure><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 900px) 86vw, 560px" width="1280" height="720" loading="lazy" alt="La Ruleta de Tinkazo en una pantalla grande, con los nombres alrededor"></figure><figure lang="en"><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 900px) 86vw, 560px" width="1280" height="720" loading="lazy" alt="The Tinkazo wheel on a big screen, with the names around it"></figure>
+      <div class="bl-gente" aria-hidden="true"><span style="--i:0"><dibujo-persona nombre="Ana"></dibujo-persona></span><span style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span><span style="--i:2"><dibujo-persona nombre="Maya"></dibujo-persona></span><span style="--i:3"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-dudas" id="dudas">
+  <h2>Si algo no te sale</h2>
+  <h2 lang="en">If something goes wrong</h2>
+  <ul>
+    <li><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" alt=""><h3>Me sale #¿NOMBRE?</h3><h3 lang="en">I get #NAME?</h3>
+      <p>Esa fórmula pide un Excel más nuevo. Usá las dos primeras, que andan en todos. Y fijate que diga ALEATORIO, entero.</p><p lang="en">That formula needs a newer Excel. Use the first two, which work in all of them.</p></li>
+    <li><img class="jug" src="/premios/viaje.webp" width="256" height="256" loading="lazy" alt=""><h3>Mi Excel está en inglés</h3><h3 lang="en">My Excel is in Spanish</h3>
+      <p>La hoja anda igual: las fórmulas se traducen solas. Para copiar las de arriba en inglés, pasá esta página a inglés, donde dice ES.</p><p lang="en">The sheet works the same: the formulas translate themselves. To copy the ones above in Spanish, switch this page to Spanish, where it says EN.</p></li>
+    <li><dibujo-persona nombre="Ana"></dibujo-persona><h3>Dos personas se llaman igual</h3><h3 lang="en">Two people have the same name</h3>
+      <p>La hoja las cuenta como una sola. Sumale a cada una su segundo apellido.</p><p lang="en">The sheet counts them as one. Add a middle name or an initial to each.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" alt=""><h3>Quiero el orden de todos</h3><h3 lang="en">I want the full order</h3>
+      <p>Pedí tantos ganadores como personas. Salen del primero al último, hasta 100.</p><p lang="en">Ask for as many winners as people. They come out from first to last, up to 100.</p></li>
+    <li><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Puedo subir mi Excel a Tinkazo?</h3><h3 lang="en">Can I upload my Excel to Tinkazo?</h3>
+      <p>Sí. En Traé a tu gente, tocá Luma o archivo y después Un archivo. Elegí la columna de los nombres y listo. También lee la lista de Luma.</p><p lang="en">Yes. In Bring your people, tap Luma or file, then A file. Pick the column with the names and you are done. It reads the Luma list too.</p>
+      <a class="bl-boton" href="/blog/luma">Ver la guía de Luma</a><a lang="en">See the Luma guide</a></li>
+    <li><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Cuánto cuesta Tinkazo?</h3><h3 lang="en">How much does Tinkazo cost?</h3>
+      <p>Participar es gratis, siempre. Quien organiza entra con Google y tiene sorteos gratis cada mes.</p><p lang="en">Taking part is always free. Organizers sign in with Google and get free draws every month.</p>
+      <a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>Miramos las fórmulas en la ayuda de Microsoft el 24 de diciembre de 2026, y probamos la hoja en Excel 2021 y en LibreOffice 26.8. Microsoft y Tinkazo son de equipos distintos.</p>
+    <p lang="en">We checked the formulas in the Microsoft help pages on December 24, 2026, and tested the sheet in Excel 2021 and LibreOffice 26.8. Microsoft and Tinkazo are made by different teams.</p>
+    <div><a class="bl-boton" href="https://support.microsoft.com/es-es/excel/functions/rand-function" target="_blank" rel="noopener">Ver la ayuda de Microsoft</a></div><div lang="en"><a class="bl-boton" href="https://support.microsoft.com/en-us/excel/functions/rand-function" target="_blank" rel="noopener">See the Microsoft help page</a></div>
+  </div>
+  <div class="bl-fuente">
+    <p>¿Querés revisar la segunda hoja? La cuenta está a la vista, en las columnas grises.</p>
+    <p lang="en">Want to check the second sheet? The math is in plain sight, in the gray columns.</p>
+  </div>
+</section>
