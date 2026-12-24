@@ -268,6 +268,7 @@ describe("la pregunta propia de cada forma", () => {
       wheel: "rueda", oruro: "de-pie",
       chovena: "de-pie",
       trompo: "de-pie",
+      bolillas: "de-pie",
     });
   });
 });

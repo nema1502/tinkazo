@@ -1,4 +1,5 @@
 import "../campana/campana-sala.css";
+import { alLlegarLaCara, caraDelPanel } from "../campana/cara-del-panel";
 import { campanasActivo } from "../campana/bandera";
 import { esLineaDePersona } from "../campana/forma-persona";
 import {
@@ -685,6 +686,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   const premioEl = q("cpo-premio");
   const qrBloque = q("cpo-qr");
   const qrImg = q<HTMLImageElement>("cpo-qr-img");
+  // Sin ofrecerle un nombre corto: guardaría en el servicio la dirección entera, con la clave que abre los nombres de quienes se anotan, y
+  // los términos prometen que esa clave no llega a ningún servidor (`nombre/en-campana.ts`).
   const enlaceQr = crearEnlaceDelQr({ tx, esperar: deps.esperar, vigente: enlaceParaMandar, poner: (bloque) => qrImg.after(bloque) });
   const numeroBloque = q("cpo-numero");
   const numeroEl = q("cpo-n");
@@ -1662,9 +1665,17 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     return li;
   }
 
-  /** Ver tus campañas, en la vista de siempre: un renglón de la página y no de la barra de abajo, que ya lleva dos acciones. */
+  /** Quien pide el premio con su propia cuenta: ahí lo principal es elegirla (`cpoElegirCuenta`). */
+  const pideOtraCuenta = (): boolean => otraCuenta !== null && otraCuenta === deps.cuenta();
+
+  /**
+   * En la vista de siempre, Ver tus campañas es la acción principal si la sala las tiene: quien vuelve no sabe de qué archivo le
+   * hablan. Con otra principal en la barra de abajo, queda como un renglón de la página.
+   */
+  const tusPrimero = (): boolean => vista === "elegir" && tusPosible() && !pideOtraCuenta();
+
   function pintarTusBuscar(): void {
-    const ver = vista === "elegir" && tusPosible();
+    const ver = vista === "elegir" && tusPosible() && !tusPrimero();
     const firma = JSON.stringify([ver, deps.idioma(), tusPidiendo]);
     if (firma === firmaDeBuscar) return;
     firmaDeBuscar = firma;
@@ -1690,8 +1701,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   function enlaceParaMandar(): EnlaceParaMandar | null {
     const url = enlaceDelQr();
     if (vista !== "abierta" || campana?.identidad !== "persona" || url === null || pasoLaHora()) return null;
-    const hora = horaTexto(Math.min(paseVenceMs, cierraMs), campana.zona, deps.idioma());
-    return { url, empresa: campana.empresa.nombre, hora };
+    const hasta = Math.min(paseVenceMs, cierraMs);
+    return { url, empresa: campana.empresa.nombre, hora: horaTexto(hasta, campana.zona, deps.idioma()), queda: hasta - ahoraSala() };
   }
 
   /** El QR se dibuja en `pintarBloques`, cuando su recuadro está a la vista: ahí se puede medir el lugar que tiene. */
@@ -3187,7 +3198,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       enFila?.texto ?? "",
       personasEn() ?? "",
       // En la vista de siempre el aviso de lo que pasó al pedir Tus campañas va arriba del botón, a la vista.
-      vista === "elegir" ? mensaje : "",
+      vista === "elegir" ? [mensaje, tusPrimero(), tusPidiendo] : "",
       vista === "tus" || vista === "seguir"
         ? [deps.cuenta() === null, primarioDeTus(), tusTrabajando, tusFalla?.evento, tusFalla?.boton, tus.filter((f) => describirTus(f).usable).length]
         : "",
@@ -3216,7 +3227,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const principalDelPaso = (): HTMLElement | null =>
       delPaso ? principal(tx(delPaso.clave), () => accionesDelPuente()[delPaso.accion]?.()) : null;
     if (vista === "elegir") {
-      if (otraCuenta !== null && otraCuenta === deps.cuenta()) botones.push(principal(tx("cpoElegirCuenta"), () => void entrarPorElPremio(), false, true), boton(tx("cpoElegir"), "ghost", () => elegir()));
+      if (pideOtraCuenta()) botones.push(principal(tx("cpoElegirCuenta"), () => void entrarPorElPremio(), false, true), boton(tx("cpoElegir"), "ghost", () => elegir()));
+      else if (tusPrimero()) botones.push(principal(tx("cpoTusBuscar"), () => void pedirTus(true), tusPidiendo), boton(tx("cpoElegir"), "ghost", () => elegir()));
       else botones.push(principal(tx("cpoElegir"), () => elegir()));
       // Un enlace y no un botón: el paso sigue con una sola acción principal.
       const armar = document.createElement("a");
@@ -3434,7 +3446,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const zona = campana?.zona ?? "UTC";
     let titulo = tx(TITULOS[vista] ?? "cpoTitulo");
     let linea = "";
-    if (vista === "elegir") linea = tx(otraCuenta !== null && otraCuenta === deps.cuenta() ? "cpoElegirLaQuePago" : "cpoElegirLinea");
+    // Con Ver tus campañas primero, la línea que manda a elegir un archivo diría otra cosa que el botón.
+    if (vista === "elegir" && !tusPrimero()) linea = tx(pideOtraCuenta() ? "cpoElegirLaQuePago" : "cpoElegirLinea");
     if (vista === "confirmar") linea = tx("cpoCerrarLinea");
     // Con la lista cerrada y sin ningún paso en curso, la línea dice la consecuencia. Si un paso habla, habla él (la fila viva o su línea).
     if (vista === "cerrada" && pasoDelPuente().paso === "nada") linea = tx("cpoCerrarLinea");
@@ -4359,6 +4372,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pintarGanadoras();
     pintarTus();
     pintarTusBuscar();
+    caraDelPanel()?.panel(raiz, {
+      campana,
+      lista: visibles().map((f) => ({ n: f.n, nombre: f.revisar ? null : f.nombre, cuenta: f.cuenta })),
+      ganadoras: () => {
+        const paso = pasoDelPuente();
+        return paso.paso === "resultado" ? paso.filas.map((g) => g.nombre) : [];
+      },
+    });
   }
 
   /* --- lo que se toca --- */
@@ -4558,5 +4579,6 @@ export function montarPanelDeCampana(deps: DepsDelPanelDeCampana = depsReales(),
   const panel = crearPanelDeCampana(deps);
   (document.getElementById("lista-cab") ?? origenes).before(panel.raiz);
   onLangChange(() => panel.pintar());
+  alLlegarLaCara(() => panel.pintar());
 }
 

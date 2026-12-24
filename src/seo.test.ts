@@ -42,7 +42,7 @@ const PUBLICAS: Record<string, string> = {
 };
 
 /** Las de uso interno: no van al mapa del sitio y llevan noindex. */
-const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
+const INTERNAS = ["lista.html", "evento.html", "verificar.html", "c.html", "vivo.html", "crear-campana.html", "confirmar.html", "escucha.html", "costos.html"];
 
 /** Las páginas nuevas, con el título y el h1 que se pidieron para cada una. */
 const NUEVAS: Record<string, { titulo: string; h1: string }> = {
@@ -259,8 +259,8 @@ describe("ícono y tarjeta de compartir de la portada", () => {
     }
   });
 
-  it("og.jpg es un JPEG de 1200x630, según su marcador SOF", () => {
-    expect(dimensionesJpeg(leerPublico("og.jpg"))).toEqual({ ancho: 1200, alto: 630 });
+  it("og-juegos.jpg es un JPEG de 1200x630, según su marcador SOF", () => {
+    expect(dimensionesJpeg(leerPublico("og-juegos.jpg"))).toEqual({ ancho: 1200, alto: 630 });
   });
 
   it("el título es el de la portada, en español, tiene de 30 a 60 caracteres y empieza con Tinkazo", () => {
@@ -282,12 +282,12 @@ describe("ícono y tarjeta de compartir de la portada", () => {
     expect(nuevas.filter((c) => PALABRAS_PROHIBIDAS.test(c))).toEqual([]);
   });
 
-  it("la organización usa el ícono de 512 px como logo, y WebSite y SoftwareApplication usan og.jpg como imagen", () => {
+  it("la organización usa el ícono de 512 px como logo, y WebSite y SoftwareApplication usan og-juegos.jpg como imagen", () => {
     expect(nodo("Organization")?.logo).toBe("https://tinkazo.app/icon-512.png");
-    expect(nodo("WebSite")?.image).toBe("https://tinkazo.app/og.jpg");
-    expect(nodo("SoftwareApplication")?.image).toBe("https://tinkazo.app/og.jpg");
+    expect(nodo("WebSite")?.image).toBe("https://tinkazo.app/og-juegos.jpg");
+    expect(nodo("SoftwareApplication")?.image).toBe("https://tinkazo.app/og-juegos.jpg");
     expect(esArchivoPublico("/icon-512.png")).toBe(true);
-    expect(esArchivoPublico("/og.jpg")).toBe(true);
+    expect(esArchivoPublico("/og-juegos.jpg")).toBe(true);
   });
 
   it("el JSON-LD no trae valoraciones ni reseñas: no hay ninguna todavía", () => {
@@ -424,12 +424,14 @@ describe("las palabras con que la gente busca", () => {
   });
 });
 
+/** Lo que queda de un HTML al sacarle las etiquetas. */
+const sinEtiquetas = (s: string): string => s.split(/<[^>]+>/).join("");
+
 /** Cada elemento con `data-i`: su clave y el texto que trae escrito, sin etiquetas ni espacios de más. */
 const elementosConClave = (html: string): Array<{ clave: string; texto: string }> =>
   [...html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*?\sdata-i="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => ({
     clave: m[2] ?? "",
-    texto: (m[3] ?? "")
-      .replace(/<[^>]+>/g, "")
+    texto: sinEtiquetas(m[3] ?? "")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")
       .replace(/\s+/g, " ")
@@ -526,7 +528,6 @@ describe("título y descripción en el idioma de la página, también en la vist
 });
 
 /** Lo que el HTML trae escrito en un elemento: el texto de `data-i`, el HTML de `data-i-html` o un atributo `data-i-*`. */
-const sinEtiquetas = (s: string): string => s.replace(/<[^>]+>/g, "");
 const sinEntidades = (s: string): string =>
   s
     .replace(/&nbsp;/g, " ")
@@ -667,7 +668,7 @@ describe("las páginas nuevas están en la compilación y en la revisión", () =
 
   it.each(Object.keys(NUEVAS))("%s está en las entradas de vite.config.ts", (archivo) => {
     const nombre = archivo.replace(/\.html$/, "");
-    const entrada = new RegExp(`"${nombre}":\\s*resolve\\(__dirname,\\s*"${archivo.replace(/\./g, "\\.")}"\\)`);
+    const entrada = new RegExp(`"${nombre}":\\s*resolve\\(__dirname,\\s*"${archivo.replace(/[.\\]/g, "\\$&")}"\\)`);
     expect(vite).toMatch(entrada);
   });
 
@@ -697,6 +698,15 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(vite).toMatch(/\bc:\s*resolve\(__dirname,\s*"c\.html"\)/);
     expect(vite).toMatch(/configurePreviewServer/);
     expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"c",/);
+  });
+
+  it("el celular que sigue el sorteo (/v/:id) también: se sirve, no se indexa y sin escribir lo que va en el enlace", () => {
+    expect(vercel.rewrites).toContainEqual({ source: "/v/:id", destination: "/vivo.html" });
+    expect(vercel.headers?.find((x) => x.source === "/v/(.*)")?.headers).toContainEqual({ key: "X-Robots-Tag", value: "noindex" });
+    expect(leer("vivo.html")).not.toContain("og:url");
+    expect(leer("vivo.html")).toContain(`<meta property="og:image" content="${BASE}/og-enlace.jpg" />`);
+    expect(T.es.vvTitulo).toBe(leer("vivo.html").match(/<title>([^<]*)</)?.[1]);
+    expect(leer("scripts/check-paginas.mjs")).toMatch(/\{\s*p:\s*"vivo",/);
   });
 
   it("la vista previa de WhatsApp es genérica: el título, la imagen del sitio y nada del sorteo", () => {
@@ -733,10 +743,21 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(vercel.redirects).toContainEqual({ source: "/og-verificar.jpg", destination: "/og-enlace.jpg", statusCode: 301 });
   });
 
+  it("la tarjeta de antes, con los juegos planos, ya no se sirve: los enlaces compartidos llevan a la nueva", () => {
+    expect(esArchivoPublico("/og.jpg")).toBe(false);
+    expect(vercel.redirects).toContainEqual({ source: "/og.jpg", destination: "/og-juegos.jpg", statusCode: 301 });
+    expect(leerPublico("og-juegos.jpg").length).toBeLessThan(110 * 1024);
+    for (const cual of ["luma", "luma-en"]) {
+      expect(esArchivoPublico(`/blog/${cual}.jpg`), cual).toBe(false);
+      expect(vercel.redirects).toContainEqual({ source: `/blog/${cual}.jpg`, destination: `/blog/guia-${cual}.jpg`, statusCode: 301 });
+      expect(dimensionesJpeg(leerPublico(`blog/guia-${cual}.jpg`)), cual).toEqual({ ancho: 1200, alto: 630 });
+    }
+  });
+
   it("la portada y las páginas de lectura siguen con su imagen, la del titular", () => {
     for (const archivo of ["index.html", "juegos.html", "como-funciona.html"]) {
       const html = leer(archivo);
-      expect(html, archivo).toContain(`<meta property="og:image" content="${BASE}/og.jpg" />`);
+      expect(html, archivo).toContain(`<meta property="og:image" content="${BASE}/og-juegos.jpg" />`);
       expect(html, archivo).toContain('<meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />');
     }
   });

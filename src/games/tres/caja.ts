@@ -29,6 +29,12 @@ export function ajustesDeLaCaja(dpr: number): Ajustes3D {
   return { ...ajustes3D("media", { celular: false, dpr, compartir: false }), pixelRatio: Math.min(2, Math.max(1, dpr || 1)), particulas: 0.25 };
 }
 
+/**
+ * Los píxeles que se dibujan, como mucho. Una carta queda muy por debajo, con la densidad de su aparato. Cuando la caja es la
+ * pantalla entera (el fondo de `../../ui/mundo/escenario.ts`), un monitor denso pedía más de cinco millones por cuadro.
+ */
+export const PIXELES_DE_LA_CAJA = 1_500_000;
+
 /** Crea la caja, o devuelve null si el navegador no da un contexto. */
 export function crearCaja3D(dpr: number): Caja3D | null {
   let renderer: WebGLRenderer;
@@ -39,6 +45,9 @@ export function crearCaja3D(dpr: number): Caja3D | null {
     console.warn("[vitrina] no arrancó el 3D, queda la imagen", err);
     return null;
   }
+  // Cada juego pide su tamaño y su densidad por estas dos puertas (`motor.ts`, `../llamas/carrera-3d.ts`), y `setPixelRatio` pasa
+  // por `setSize`: el tope se cuida en una sola.
+  renderer.setSize = (w, h) => renderer.setDrawingBufferSize(w, h, Math.min(ajustes.pixelRatio, Math.sqrt(PIXELES_DE_LA_CAJA / Math.max(1, w * h))));
   renderer.setPixelRatio(ajustes.pixelRatio);
   return {
     renderer,

@@ -17,7 +17,7 @@
 <meta property="og:locale:alternate" content="en_US" />
 <meta property="og:site_name" content="Tinkazo" />
 <meta property="og:url" content="https://tinkazo.app/precios.html" />
-<meta property="og:image" content="https://tinkazo.app/og.jpg" />
+<meta property="og:image" content="https://tinkazo.app/og-juegos.jpg" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Tinkazo: sorteos que cualquiera puede comprobar" />
@@ -124,7 +124,7 @@
     <p class="precios-texto" data-i="prComision" data-i-con-evento="prComisionEvento">
       Cuando una empresa sortea premios en dólares digitales, paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, antes de abrir la inscripción.
       Lo paga directo desde su cuenta, se suma a lo que carga y no sale del premio. Si los premios se mandan desde Tinkazo a quienes ganan, cada envío cuesta {c} dólares digitales más. Por ejemplo, para repartir {r} en {n} premios de {u}, carga {e}.
-      Quien gana recibe el premio entero y anotarse es gratis.</p>
+      Quien gana recibe el premio entero y anotarse es gratis. Un dólar digital equivale a un dólar.</p>
   </section>
   </template>
 
@@ -147,7 +147,7 @@
       <li><span aria-hidden="true">✓</span><span data-i="prNever3">Comprobar un sorteo es gratis, siempre.</span></li>
       <li><span aria-hidden="true">✓</span><span data-i="prNever4">Nunca vendemos los nombres de tu lista.</span></li>
     </ul>
-    <p class="precios-texto" data-i="prSponsorNota">La marca de un sponsor nunca va dentro del sorteo.</p>
+    <p class="precios-texto" data-i="prSponsorNota">Una marca nunca decide quién gana.</p>
   </section>
   <section class="precios-detalle precios-notas">
     <details class="tecnico">
@@ -190,5 +190,7 @@
   <span data-i="footR">Hecho con ♥ en Bolivia</span>
 </div></footer>
 <script type="module" src="/src/pagina.ts"></script>
+<!-- Si el servicio cuenta el evento entero como uno, la página lo dice (src/evento-en-las-paginas.ts). -->
+<script type="module" src="/src/evento-en-las-paginas.ts"></script>
 </body>
 </html>

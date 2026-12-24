@@ -21,7 +21,7 @@ vi.mock("../../state", async (original) => ({
   ...await original<typeof import("../../state")>(), paceFactor: () => 1, setGameLength: vi.fn(), auditaCon: () => false,
 }));
 vi.mock("../../sound", async (original) => ({
-  ...await original<typeof import("../../sound")>(), beep: vi.fn(), fanfare: vi.fn(), note: () => 440,
+  ...await original<typeof import("../../sound")>(), beep: vi.fn(), fanfare: vi.fn(), hum: vi.fn(), wind: vi.fn(), note: () => 440,
 }));
 vi.mock("../pixi/nino", () => ({ exponerNino: vi.fn() }));
 vi.mock("../pixi/sapo-plan", async (original) => ({
@@ -57,6 +57,7 @@ async function show() {
     top: () => 0, bottom: () => 50, portrait: () => false, placaBajo: () => 80,
     text, chip: text, color: () => 0xe93d9c, mark: vi.fn(), say: vi.fn(), crown,
     onResize: vi.fn(), onCleanup: vi.fn(), cleanup: vi.fn(), decisivoEn: vi.fn(),
+    palabra: { decir: vi.fn(), cuadro: vi.fn(), viva: () => false, caja: () => null },
     breath: vi.fn(), despejarGanador: vi.fn(), ganadorEn: vi.fn(),
     run: (fn: typeof tick) => { tick = fn; },
   };
@@ -118,19 +119,22 @@ describe("el suspenso viaja desde el show público hasta la pose 3D", () => {
     }
   });
 
-  it("conserva fallos, aciertos, última argolla y ganadores sin la pose del borde", async () => {
+  it("conserva fallos, coronas, última argolla y ganadores sin la pose del borde", async () => {
     const run = await show();
     for (const index of [2, 4, 5]) {
       const e = run.at(run.timeline.tiros[index]!.land + 0.1);
-      const a = e.argollas.find((a) => a.estado === (index === 2 ? "rueda" : "hunde"))!;
+      const a = e.argollas.find((a) => a.estado === (index === 2 ? "rueda" : "corona") && (index === 2 || a.ultima === (index === 5)))!;
       expect(a).toBeDefined();
       expect(a.suspenso === true).toBe(false);
       expect(a.ultima).toBe(index === 5);
       expect(a.borde).toBeNull();
       const p = poseArgolla(a, e.radio, e.trazo.frogR, [0, 0.13, 0], [0, 0.25, 0.17]);
       expect(teeterSapo(p, a, e.radio)).toEqual(p);
-      if (index !== 2) expect(a.suelo).toEqual(harness.throws[index]!.landing);
+      if (index === 2) continue;
+      // Cada argolla que cayó queda puesta en su ranita, en el centro de su agujero, y no hay ninguna que todavía no cayó.
+      expect(a.suelo).toEqual(holeLayout(5).holes[a.agujero as number]);
+      expect(e.argollas.filter((x) => x.estado === "corona")).toHaveLength(index - 3);
     }
-    expect(run.crown).toHaveBeenCalledWith(run.names, run.winners, true);
+    expect(run.crown).toHaveBeenCalledWith(run.names, run.winners, true, undefined, { sinPenumbra: true, destello: 0.2, renglonesJuntos: true });
   });
 });

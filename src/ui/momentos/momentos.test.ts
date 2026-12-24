@@ -393,6 +393,23 @@ describe("con la lista sellada", () => {
     expect(document.activeElement).toBe($("momento-mesa-t"));
     expect($("sig-aviso").textContent).toBe("Paso 2 de 2. Tu sorteo. 9 personas. Al sellar empieza la espera en grande.");
   });
+
+  it("en la pantalla del mundo el foco va al nombre del juego, que se ve, y no al título que solo oye el lector", async () => {
+    modulo = await montarEnLaHoja();
+    estado = { ...estado, sellada: true };
+    modulo.refrescarMomentos();
+    const juego = document.createElement("button");
+    juego.className = "mu-ver";
+    document.body.append(juego);
+    document.body.setAttribute("data-mundo-vivo", "");
+    estado = { ...estado, sellada: false, nombres: 9 };
+    $("sig-aviso").textContent = "";
+    modulo.refrescarMomentos();
+    expect(document.activeElement).toBe(juego);
+    expect($("sig-aviso").textContent).toContain("9 personas");
+    document.body.removeAttribute("data-mundo-vivo");
+    juego.remove();
+  });
 });
 
 describe("lo que todavía no es de un momento deja la ficha de siempre", () => {
@@ -1036,6 +1053,31 @@ describe("parte 7: nada de lo que había se pierde", () => {
     modulo.desmontarMomentos();
     modulo = null;
     for (const id of ["bases-pegar", "rules-pre-text"]) expect($("mas-opciones").contains($(id)), id).toBe(true);
+  });
+
+  it("Bases nombra los premios en el orden en que salen, como la espera, cuando está la pantalla del mundo", async () => {
+    for (const [mundo, dice] of [["", "Sorteo de Bici, Termo entre 10 personas. Ganan 2."], ["1", "Sorteo de Termo, Bici entre 10 personas. Ganan 2."]] as const) {
+      await preparar();
+      $("rules-pre-row").style.display = "";
+      document.body.dataset.mundo = mundo;
+      modulo = await import("./momentos");
+      modulo.montarMomentos({ leer: () => estado });
+      aTodoListo();
+      const escribir = (id: string, v: string): void => {
+        const f = $<HTMLInputElement>(id);
+        f.value = v;
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      escribir("momento-premio-1", "Bici");
+      $("momento-otro-premio").click();
+      escribir("momento-premio-2", "Termo");
+      modulo.refrescarMomentos();
+      $("mesa-ficha-bases").click();
+      expect(document.querySelector(".mesa-bases-linea")?.textContent, mundo).toBe(dice);
+      modulo.desmontarMomentos();
+      modulo = null;
+      delete document.body.dataset.mundo;
+    }
   });
 
   it("Equipos con cupón, en Con QR, abre el registro a la vista: la ficha es la de siempre y el foco va al título del registro", async () => {

@@ -37,6 +37,7 @@ import {
 } from "./alta-textos-con-cobro";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
+import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
 import { banderasDeAlta } from "./stellar/alta-config";
 import { banderasDeVenta } from "./stellar/venta-piloto";
 import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
@@ -51,13 +52,17 @@ const raiz = new URL("../", import.meta.url);
 const paginas = readdirSync(raiz).filter((f) => f.endsWith(".html"));
 const leer = (f: string): string => readFileSync(new URL(f, raiz), "utf8");
 
-const CON_FECHA = textosConCobro("2026-12-03", "2026-11-30", "2026-11-25");
+const CON_FECHA = textosConCobro("2026-12-03", "2026-11-30", "2026-11-25", "2026-11-12");
 const todos = (): string[] => [
   ...IDIOMAS.flatMap((l) => [...Object.values(CON_FECHA[l]), ...Object.values(TEXTOS_COBRO[l])]),
   ...Object.values(ESTATICOS_CON_COBRO).flat(),
 ];
 /** El texto que lee la persona, sin las etiquetas de un enlace. */
-const visible = (t: string): string => t.replace(/<[^>]+>/g, "");
+const visible = (t: string): string =>
+  t
+    .split("<")
+    .map((trozo, i) => (i ? trozo.slice(trozo.indexOf(">") + 1) : trozo))
+    .join("");
 
 /** Lo único del diccionario con la venta abierta que nombra el cupón de un evento: el rechazo de la compra con QR, cerrada con la venta por unidad. */
 const SOLO_DE_LA_COMPRA_CON_QR = ["compraRechazoLinea"];
@@ -271,7 +276,7 @@ describe("lo que cambia con la compra", () => {
         const n = Array.from({ length: MAX_SORTEOS_GRATIS_MES }, (_x, i) => i + 1);
         if (l === "en" && k === "descPrecios") {
           expect(conGratisMes(CON_FECHA.en.descPrecios as string, "en", 10)).toBe(
-            "Taking part and checking a draw are always free. Organizers get 10 free Live draws a month, while there's room. For more, they pay for each one they run.",
+            "Taking part and checking a draw are always free. Organizers can run them for free 10 times a month, while there's room. For more, they pay each time.",
           );
         }
         for (const v of [CON_FECHA[l][k] as string, ...n.map((x) => conGratisMes(CON_FECHA[l][k] as string, l, x))]) {
@@ -330,10 +335,10 @@ describe("la fecha de los términos", () => {
   });
 
   it("con la fecha del día en que se prende, dicen desde cuándo valen y lo de antes queda como antes", () => {
-    // La pregunta de si confiaste (30 de noviembre) y el aviso de que algo falló (25 de noviembre) siguen nombrados antes
-    // del modo Oficial (11 de noviembre).
-    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 30 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 25 de noviembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial/);
-    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since December 3, 2026, when we added buying Live draws\. On November 30, 2026 we had added the question about whether you trusted the result, after checking it\. On November 25, 2026 we had added the report the page sends us by itself when something fails\. On November 11, 2026 we had added Live mode/);
+    // La pregunta de si confiaste (30 de noviembre), el aviso de que algo falló (25 de noviembre) y el evento que cuenta como
+    // uno (12 de noviembre, un día de mentira) siguen nombrados antes del modo Oficial (11 de noviembre).
+    expect(CON_FECHA.es.tmMore4).toMatch(/^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\. El 30 de noviembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 25 de noviembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 12 de noviembre de 2026 habíamos sumado el evento entero que cuenta como uno solo\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial/);
+    expect(CON_FECHA.en.tmMore4).toMatch(/^In effect since December 3, 2026, when we added buying Live draws\. On November 30, 2026 we had added the question about whether you trusted the result, after checking it\. On November 25, 2026 we had added the report the page sends us by itself when something fails\. On November 12, 2026 we had added whole events that count as one\. On November 11, 2026 we had added Live mode/);
     for (const l of IDIOMAS) expect(CON_FECHA[l].tmMore4, l).not.toContain("{fecha}");
   });
 
@@ -452,8 +457,8 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     ]);
   const PRNOTE_HOY = "Organizá tus primeros 3 sorteos oficiales gratis. Para más, usá un cupón. Participar y comprobar es gratis, siempre.";
   /** La frase de arriba con el gratis por mes de 5, que dice que es mientras haya lugar. */
-  const CADA_MES_ES = "Organizá 5 sorteos oficiales gratis cada mes, mientras haya lugar.";
-  const CADA_MES_EN = "Run 5 Live draws for free every month, while there's room.";
+  const CADA_MES_ES = "Organizá gratis 5 veces cada mes, mientras haya lugar.";
+  const CADA_MES_EN = "Run your draws for free 5 times a month, while there's room.";
   const CON_NUMERO = { VITE_GRATIS_MES: "1", VITE_GRATIS_MES_SORTEOS: "5" };
 
   it("solo un 1 la prende, y con su número de 1 a 10", () => {
@@ -506,7 +511,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
 
   it("el número de las páginas es el de la variable", () => {
     const con3 = conGratisMes(leer("precios.html"), "es", 3);
-    expect(con3).toContain('data-i="prNote">Organizá 3 sorteos oficiales gratis cada mes, mientras haya lugar.');
+    expect(con3).toContain('data-i="prNote">Organizá gratis 3 veces cada mes, mientras haya lugar.');
     expect(con3).toContain('data-i="prCardOrganizeFree">3 gratis por mes<');
     expect(conGratisMes("The 3 free Live draws are given only once per person and last 60 days from when you get them.", "en", 7)).toBe(
       "Your first 7 free Live draws last 60 days. After that, each month, while there's room, you can get 7 more, which last until the end of the month, Bolivia time. If you ask for them in the last 24 hours of a month, they are next month's.",
@@ -582,15 +587,15 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
       expect(T.en[k], k).toContain(CADA_MES_EN);
     }
     // Lo que dice Precios en la portada y en su descripción, también con el gratis por mes.
-    expect(T.es.masPreciosB).toBe("Participar y comprobar un sorteo es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar.");
-    expect(T.en.masPreciosB).toBe("Taking part in a draw and checking it are always free. Organizers run 5 Live draws for free every month, while there's room.");
+    expect(T.es.masPreciosB).toBe("Participar y comprobar un sorteo es gratis, siempre. Quien organiza puede hacerlo gratis 5 veces cada mes, mientras haya lugar.");
+    expect(T.en.masPreciosB).toBe("Taking part in a draw and checking it are always free. Organizers can run them for free 5 times a month, while there's room.");
     // La descripción de Precios con el gratis por mes y sin la comisión configurada (como en las pruebas): la comisión
     // entra solo con su configuración (comision-en-textos.ts).
     expect(T.es.descPrecios).toBe(
-      "Participar y comprobar es gratis, siempre. Quien organiza tiene 5 sorteos oficiales gratis cada mes, mientras haya lugar. Para más, usá un cupón.",
+      "Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis 5 veces cada mes, mientras haya lugar. Para más, usá un cupón.",
     );
     expect(T.en.descPrecios).toBe(
-      "Taking part and checking a draw are always free. Organizers run 5 Live draws for free every month, while there's room. For more, use a coupon.",
+      "Taking part and checking a draw are always free. Organizers can run them for free 5 times a month, while there's room. For more, use a coupon.",
     );
     // Con el largo que pide el SEO. Con la comisión configurada, la prueba está en comision-en-textos.test.ts.
     for (const l of IDIOMAS) {
@@ -606,15 +611,16 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // La tarjeta Organizar de precios dice 5 por mes, como prNote, sin repetir su frase.
     expect(T.es.prCardOrganizeFree).toBe("5 gratis por mes");
     expect(T.en.prCardOrganizeFree).toBe("5 free a month");
-    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.");
-    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, a coupon.");
+    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
+    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, write to hola@tinkazo.app for a coupon.");
     // Lo que se ve al tener sorteos dice su fecha de vencimiento al lado: no promete que vencen este mes.
     expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
     // El gratis por mes se prendió en el sitio el 30 de noviembre de 2026, y la pregunta de si confiaste y el aviso de que
-    // algo falló el 16 de diciembre: los términos valen desde el día más nuevo y nombran lo demás como lo que ya se había sumado.
+    // algo falló el 16 de diciembre, y el evento que cuenta como uno, después: los términos valen desde el día más nuevo y nombran
+    // lo demás como lo que ya se había sumado.
     expect(FECHA_DEL_GRATIS_MES).toBe("2026-11-30");
-    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 16 de diciembre de 2026, cuando sumamos la pregunta de si confiaste en el resultado, después de comprobarlo\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\. El 11 de noviembre de 2026/);
-    expect(T.en.tmMore4).toMatch(/^In effect since December 16, 2026, when we added the question about whether you trusted the result, after checking it\. On December 16, 2026 we had added the report the page sends us by itself when something fails\. On November 30, 2026 we had added free Live draws each month\. On November 11, 2026/);
+    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 23 de diciembre de 2026, cuando sumamos el evento entero que cuenta como uno solo\. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\. El 11 de noviembre de 2026/);
+    expect(T.en.tmMore4).toMatch(/^In effect since December 23, 2026, when we added whole events that count as one\. On December 16, 2026 we had added the question about whether you trusted the result, after checking it\. On December 16, 2026 we had added the report the page sends us by itself when something fails\. On November 30, 2026 we had added free Live draws each month\. On November 11, 2026/);
     // Ningún texto del diccionario dice 3 sorteos gratis, los primeros, ni que se dan una sola vez.
     for (const l of IDIOMAS) {
       for (const [k, v] of Object.entries(T[l])) {
@@ -645,11 +651,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const precios = conGratisMesEnLaPagina(leer("precios.html"), 5);
     expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.<`);
     expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
-    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, un cupón.<');
+    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.<');
     expect(precios).not.toMatch(/primeros|3 gratis|first 3/);
     // La descripción de precios.html y su vista previa al compartir dicen lo mismo que descPrecios.
-    expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión." />');
-    expect(precios).toContain('<meta property="og:description" content="Participar y comprobar es gratis, siempre. Quien organiza recibe hasta 5 sorteos oficiales gratis por mes, y las campañas con premios pagan una comisión." />');
+    expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión." />');
+    expect(precios).toContain('<meta property="og:description" content="Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión." />');
     const terminos = conGratisMesEnLaPagina(leer("terminos.html"), 5);
     expect(terminos).toContain(
       "La primera vez, tus 5 sorteos oficiales gratis valen 60 días. Después, cada mes, mientras haya lugar, podés recibir 5 más, que valen hasta fin de mes, a la hora de Bolivia. Si los pedís en las últimas 24 horas del mes, son los del mes siguiente.",
@@ -668,15 +674,19 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   const EL_AVISO_ES = "el aviso que la página nos manda sola cuando algo falla";
   const EL_AVISO_EN = "the report the page sends us by itself when something fails";
   const DIA_DEL_AVISO = fechaDeLosTerminos(FECHA_DEL_AVISO_DE_ERRORES) as { es: string; en: string };
+  // Y el evento entero que cuenta como uno, con el suyo.
+  const EL_EVENTO_ES = "el evento entero que cuenta como uno solo";
+  const EL_EVENTO_EN = "whole events that count as one";
+  const DIA_DEL_EVENTO = fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO) as { es: string; en: string };
 
   it("con la fecha del gratis por mes, los términos la nombran, en el diccionario y en la página", () => {
     const terminos = conGratisMes(leer("terminos.html"), "es", 5, "2030-01-15");
     expect(terminos).toContain(
-      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
+      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
     );
     expect(conGratisMes(terminos, "es", 5, "2030-01-15")).toBe(terminos);
-    // Sin fecha, o mal escrita, la de hoy, que es la de la pregunta.
-    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${DIA_DE_LA_PREGUNTA.es}, cuando sumamos ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    // Sin fecha, o mal escrita, la de hoy, que es la del evento que cuenta como uno.
+    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${DIA_DEL_EVENTO.es}, cuando sumamos ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
     expect(conGratisMes(leer("terminos.html"), "es", 5, "2026-13-01")).not.toContain("cuando sumamos los sorteos oficiales gratis de cada mes");
     // La frase de antes de la pregunta, que no nombra nada sumado después del modo Oficial, también se cambia.
     const T = {
@@ -688,21 +698,22 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     expect(T.en.tmMore4).toMatch(/^In effect since December 1, 2026, when we added free Live draws each month\. On November 11, 2026/);
   });
 
-  it("con la compra prendida y su fecha, los términos nombran las cuatro fechas, y aplicarlo dos veces no cambia nada", () => {
+  it("con la compra prendida y su fecha, los términos nombran las cinco fechas, y aplicarlo dos veces no cambia nada", () => {
     const pregunta = "2026-11-30";
     const aviso = "2026-11-25";
-    // La compra, la más vieja de las cuatro: el gratis por mes queda arriba, y la pregunta y el aviso en medio.
-    const conCompra = textosConCobro("2026-11-18", pregunta, aviso);
+    // Un día de mentira, el más viejo de los cinco: el gratis por mes queda arriba, y la pregunta, el aviso y la compra en medio.
+    const evento = "2026-11-12";
+    const conCompra = textosConCobro("2026-11-18", pregunta, aviso, evento);
     const es = conGratisMes(conCompra.es.tmMore4 as string, "es", 5, "2026-12-01");
     const en = conGratisMes(conCompra.en.tmMore4 as string, "en", 5, "2026-12-01");
     expect(es).toMatch(
       new RegExp(
-        `^Vigentes desde el 1 de diciembre de 2026, cuando sumamos los sorteos oficiales gratis de cada mes\\. El 30 de noviembre de 2026 habíamos sumado ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 18 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo,`,
+        `^Vigentes desde el 1 de diciembre de 2026, cuando sumamos los sorteos oficiales gratis de cada mes\\. El 30 de noviembre de 2026 habíamos sumado ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 18 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales\\. El 12 de noviembre de 2026 habíamos sumado ${EL_EVENTO_ES}\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo,`,
       ),
     );
     expect(en).toMatch(
       new RegExp(
-        `^In effect since December 1, 2026, when we added free Live draws each month\\. On November 30, 2026 we had added ${LA_PREGUNTA_EN}\\. On November 25, 2026 we had added ${EL_AVISO_EN}\\. On November 18, 2026 we had added buying Live draws\\. On November 11, 2026 we had added Live mode and, in that mode,`,
+        `^In effect since December 1, 2026, when we added free Live draws each month\\. On November 30, 2026 we had added ${LA_PREGUNTA_EN}\\. On November 25, 2026 we had added ${EL_AVISO_EN}\\. On November 18, 2026 we had added buying Live draws\\. On November 12, 2026 we had added ${EL_EVENTO_EN}\\. On November 11, 2026 we had added Live mode and, in that mode,`,
       ),
     );
     // Aplicarlo dos veces no cambia nada, y sin la fecha del gratis por mes la de la compra queda como está.
@@ -719,18 +730,19 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   it("si la compra se abre después del gratis por mes, la compra va primero y la fecha de arriba es la más nueva", () => {
     const pregunta = "2026-11-30";
     const aviso = "2026-11-25";
+    const evento = "2026-11-12";
     // El gratis por mes y la pregunta de ese día quedan como lo que se había sumado antes, y el mismo día va antes el gratis por mes.
-    const despues = textosConCobro("2026-12-03", pregunta, aviso);
+    const despues = textosConCobro("2026-12-03", pregunta, aviso, evento);
     const esDespues = conGratisMes(despues.es.tmMore4 as string, "es", 5, "2026-11-30");
     const enDespues = conGratisMes(despues.en.tmMore4 as string, "en", 5, "2026-11-30");
     expect(esDespues).toMatch(
       new RegExp(
-        `^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\\. El 30 de noviembre de 2026 habíamos sumado ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo,`,
+        `^Vigentes desde el 3 de diciembre de 2026, cuando sumamos la compra de sorteos oficiales\\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\\. El 30 de noviembre de 2026 habíamos sumado ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 12 de noviembre de 2026 habíamos sumado ${EL_EVENTO_ES}\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y, en ese modo,`,
       ),
     );
     expect(enDespues).toMatch(
       new RegExp(
-        `^In effect since December 3, 2026, when we added buying Live draws\\. On November 30, 2026 we had added free Live draws each month\\. On November 30, 2026 we had added ${LA_PREGUNTA_EN}\\. On November 25, 2026 we had added ${EL_AVISO_EN}\\. On November 11, 2026 we had added Live mode and, in that mode,`,
+        `^In effect since December 3, 2026, when we added buying Live draws\\. On November 30, 2026 we had added free Live draws each month\\. On November 30, 2026 we had added ${LA_PREGUNTA_EN}\\. On November 25, 2026 we had added ${EL_AVISO_EN}\\. On November 12, 2026 we had added ${EL_EVENTO_EN}\\. On November 11, 2026 we had added Live mode and, in that mode,`,
       ),
     );
     // Aplicarlo dos veces no cambia nada, también en el diccionario.
@@ -744,10 +756,14 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
     expect(problemasDelGratisMes(env, {}, "2026-11-30", "2026-12-03")).toEqual([]);
     // Y si la compra se abre antes que la pregunta, la pregunta es la de arriba.
-    const antes = textosConCobro("2026-11-20", pregunta, aviso);
+    const antes = textosConCobro("2026-11-20", pregunta, aviso, evento);
     expect(antes.es.tmMore4).toMatch(
-      new RegExp(`^Vigentes desde el 30 de noviembre de 2026, cuando sumamos ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 20 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`),
+      new RegExp(`^Vigentes desde el 30 de noviembre de 2026, cuando sumamos ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 20 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales\\. El 12 de noviembre de 2026 habíamos sumado ${EL_EVENTO_ES}\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`),
     );
+    // Con el día de verdad del evento que cuenta como uno, y la compra del mismo día, el evento va arriba.
+    const mismoDia = textosConCobro(DIA_DEL_EVENTO_COMO_UNO, pregunta, aviso);
+    expect(mismoDia.es.tmMore4).toContain(`Vigentes desde el ${DIA_DEL_EVENTO.es}, cuando sumamos ${EL_EVENTO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado la compra de sorteos oficiales. El 30 de noviembre de 2026`);
+    expect(mismoDia.en.tmMore4).toContain(`In effect since ${DIA_DEL_EVENTO.en}, when we added ${EL_EVENTO_EN}. On ${DIA_DEL_EVENTO.en} we had added buying Live draws. On November 30, 2026`);
     expect(vigenciaDeLosTerminos("es", [])).toBe(VIGENCIA_SOLO_OFICIAL.es);
     expect(vigenciaDeLosTerminos("en", [])).toBe(VIGENCIA_SOLO_OFICIAL.en);
   });

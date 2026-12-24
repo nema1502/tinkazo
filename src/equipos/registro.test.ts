@@ -146,6 +146,17 @@ describe("antes de pedir nada", () => {
     await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpIncompleto")));
     expect(vista(m)).toBe("ninguna");
   });
+  it.each([
+    ["un enlace incompleto", { sala: null }, "eqpIncompleto", true],
+    ["un registro que ya terminó", { leerPublico: async () => ({ ok: false, motivo: "cerrada" }) }, "eqpCerrada", true],
+    ["un registro que todavía no abrió", { config: null }, "eqpSinRegistro", false],
+  ] as const)("con %s hay por dónde seguir, y Probar de nuevo solo si puede cambiar algo", async (_, o, dice, sinReintento) => {
+    const m = await montar(o as Parameters<typeof montar>[0]);
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t(dice)));
+    const ir = q<HTMLAnchorElement>(m, "eqp-ir");
+    expect([ir.hidden, ir.getAttribute("href"), ir.textContent]).toEqual([false, "/", t("confirmarIr")]);
+    expect(q<HTMLButtonElement>(m, "eqp-reintentar").hidden).toBe(sinReintento);
+  });
   it("con la bandera apagada el registro no está abierto", async () => {
     const m = await montar({ activo: false });
     await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpSinRegistro")));
@@ -158,6 +169,8 @@ describe("antes de pedir nada", () => {
     const b = q<HTMLButtonElement>(m, "eqp-reintentar");
     expect(b.hidden).toBe(false);
     expect(b.textContent).toBe(t("eqpReintentar"));
+    // Sin conexión, lo que sigue es probar de nuevo y nada más.
+    expect(q(m, "eqp-ir").hidden).toBe(true);
     caida = false;
     b.click();
     // Sin sesión en el celular, lo primero es el equipo (issue 575).
@@ -608,8 +621,6 @@ describe("anotar al equipo", () => {
 
   it("lo que contesta la sala se traduce", async () => {
     for (const [motivo, clave] of [
-      ["cerrada", "eqpCerrada"],
-      ["sin-registro", "eqpSinRegistro"],
       ["llena", "eqpErrLlena"],
       ["rapido", "eqpErrRapido"],
       ["red", "eqpRed"],
@@ -620,6 +631,22 @@ describe("anotar al equipo", () => {
       await vi.waitFor(() => expect(mensaje(m)).toBe(t(clave)));
       expect(vista(m)).toBe("eqp-datos");
       expect(q<HTMLButtonElement>(m, "eqp-enviar").disabled).toBe(false);
+    }
+  });
+
+  it("si el registro cierra mientras se escribe, no queda un formulario que ya no anota: hay por dónde seguir", async () => {
+    for (const [motivo, dice, sinReintento] of [["cerrada", "eqpCerrada", true], ["sin-registro", "eqpSinRegistro", false]] as const) {
+      const { m } = await hastaElFormulario({ anotar: async () => ({ ok: false, motivo }) });
+      await llenar(m);
+      await vi.waitFor(() => expect(mensaje(m)).toBe(t(dice)));
+      expect(vista(m)).toBe("ninguna");
+      const ir = q<HTMLAnchorElement>(m, "eqp-ir"), otra = q<HTMLButtonElement>(m, "eqp-reintentar");
+      expect([ir.hidden, ir.getAttribute("href"), otra.hidden]).toEqual([false, "/", sinReintento]);
+      if (sinReintento) continue;
+      // Si vuelve a abrir, lo escrito sigue ahí.
+      otra.click();
+      await vi.waitFor(() => expect(vista(m)).toBe("eqp-datos"));
+      expect(q<HTMLInputElement>(m, "eqp-nombre").value).not.toBe("");
     }
   });
 

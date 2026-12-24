@@ -153,6 +153,16 @@ export function segundosDeLimite(error: unknown): number {
   return typeof s === "number" && Number.isFinite(s) && s >= 1 ? Math.ceil(s) : 30;
 }
 
+/** El logo de la empresa, arriba de lo que la gente mira y captura: la previa, la espera y Ganaste. Sin logo no pone nada. */
+export function ponerElLogo(destino: HTMLElement, { empresa }: Campana): void {
+  if (!empresa.logo) return;
+  const logo = document.createElement("img");
+  logo.className = "cmp-logo";
+  logo.alt = empresa.nombre;
+  logo.src = `data:${empresa.logo.tipo};base64,${empresa.logo.datos}`;
+  destino.prepend(logo);
+}
+
 /** Pinta la campaña abierta. La entrada con Google empieza únicamente con el toque del botón. */
 export function pintarLaCampana(
   raizPrincipal: HTMLElement,
@@ -190,13 +200,7 @@ export function pintarLaCampana(
   const campana = deps.campana;
   const idioma = deps.idioma();
   const izq = caja("cmp-izq");
-  if (campana.empresa.logo) {
-    const logo = document.createElement("img");
-    logo.className = "cmp-logo";
-    logo.alt = campana.empresa.nombre;
-    logo.src = `data:${campana.empresa.logo.tipo};base64,${campana.empresa.logo.datos}`;
-    izq.append(logo);
-  }
+  ponerElLogo(izq, campana);
   const titulo = document.createElement("h1");
   titulo.textContent = sustituir(deps.tx("cpTitulo"), {
     empresa: campana.empresa.nombre,

@@ -1,104 +1,135 @@
 # Guajojó
 
-Estado: **en el selector** desde el 2 de noviembre de 2026 (`selector: true` en `kit/catalogo.ts`), después de pasar la batería y con el sí de quien mantiene el proyecto, y **hasta 64 personas** desde el 8 de diciembre de 2026. También abre con `?demo=guajojo` y `?pose=guajojo`. Está escrito sobre el [kit de juegos](../juegos.md#cómo-nace-un-juego-el-kit): el plan es [`guajojo-plan.ts`](../../src/games/pixi/guajojo-plan.ts) (puro, con 29 pruebas) y la escena [`guajojo.ts`](../../src/games/pixi/guajojo.ts).
+Estado: **en el selector** desde el 2 de noviembre de 2026 (`selector: true` en `kit/catalogo.ts`) y **hasta 64 personas** desde el 8 de diciembre de 2026. También abre con `?demo=guajojo` y `?pose=guajojo`. Está escrito sobre el [kit de juegos](../juegos.md#cómo-nace-un-juego-el-kit): el plan es [`guajojo-plan.ts`](../../src/games/pixi/guajojo-plan.ts) (puro), lo que el plan le cuenta al 3D es [`guajojo-entrada.ts`](../../src/games/pixi/guajojo-entrada.ts) y la escena es [`guajojo-3d.ts`](../../src/games/tres/guajojo-3d.ts).
 
-Un sendero del monte de noche, visto desde atrás del grupo. Al fondo, un palo seco: es el guajojó. De día es la punta de un palo; de noche abre dos ojos amarillos. Mientras canta se camina; cuando calla, quietos: la mirada barre el sendero y al que no le alcanza el freno pisa una ramita (¡crac!) y se sienta en la hinchada. Gana quien llega de pie al amanecer. Es el parecido de «luz roja, luz verde» que se pidió en octubre, pero boliviano, sin la sombra de una serie de apuestas y sin un faro técnico.
+## La noche en vela
+
+> En Tinkazo, quien se queda en vela toda la noche ve volar al Guajojó.
+
+Cada quien llega al curichi, la laguna quieta en medio del monte, con su **vela**, y se para en una hoja de victoria. El Guajojó canta desde su tronco, y su canto da sueño. A quien se le cierran los ojos se le apaga la vela con un hilo de humo, se acurruca en su hoja y las luciérnagas se le posan encima como una manta. La última persona **en vela** ve amanecer: el ave, que toda la noche pareció una rama, abre las alas, pasa al ras del agua de punta a punta y le deja caer una pluma de oro en las manos.
+
+"En vela" es estar despierto y es tener una vela: en español la historia se cuenta sola. En inglés se dice *stay awake*.
+
+**La regla de la escena: quien sale deja el lugar más lindo.** Nadie pierde, nadie desaparece y a nadie se lo castiga. Al final de la noche el agua está llena de gente dormida bajo mantas de luz, y con el sol las luciérnagas suben todas juntas, las velas se prenden otra vez y todos festejan.
+
+La historia es de Tinkazo y no se presenta como tradición: ninguna línea dice "dicen que". La leyenda de verdad, la de la joven convertida en ave, va después del resultado, con su fuente.
+
+Hasta el 22 de diciembre de 2026 el juego era un sendero de noche: con el canto se caminaba, cuando el ave callaba había que quedarse quieto, y quien pisaba una ramita se sentaba. Se cambió porque era un castigo, no se entendía sin explicación y cada salida dejaba la pantalla más vacía. **Lo que decide el plan no cambió**: las mismas salidas, a la misma hora y con el mismo final. Lo cuida `guajojo-misma-noche.test.ts`, que compara el plan número por número con el de antes.
 
 ## El momento que hace gritar a la sala
 
-Quedan dos, en un pie, a cada lado del palo. El ave corta el canto antes de la nota grave, la música se apaga y se abren los ojos. La mirada va a una (en el susto, la ganadora): tambalea… aguanta, y la sala grita «¡aguantá!». La mirada va a la otra: «¡CRAC!». Un respiro, y el amanecer: sale el sol, la hinchada se pone de pie y el nombre va en grande.
+Quedan dos, uno a cada lado del ave (o todas las que ganan y una más). El canto se corta antes de la nota grave, la música se apaga y se abren los ojos: dos luces amarillas pasan por las caras. La sala les grita **¡DESPIERTOS!**. La luz va a una, que cabecea y aguanta. Va a la otra, y su vela se apaga. Un respiro, y amanece.
 
 ## Para cuántas personas
 
-Mínimo 2, ideal de 8 a 30, máximo 64 (el selector no lo ofrece con más: por encima nadie lo miró y el grupo es una masa de figuras diminutas; el código del plan sigue contando hasta 200, para `?demo=` y los auditores). Con 3, cada uno es personaje; con 8, todos los nombres a la vista; con 18, la hinchada llena un costado; con 30, los nombres van por tandas; con más de 64 no hay lista y el primer silencio sienta a casi la mitad.
+Mínimo 2, ideal de 8 a 30, máximo 64. El código sigue contando hasta 200, para `?demo=` y los auditores: con esa cantidad la gente es chica y se lee el conjunto, el agua llena de luces.
 
-| Personas | Silencios | Show hasta el golpe (el duelo suma un silencio) | «Normal» promete (con la tarjeta de «cómo se juega» adentro) |
+| Personas | Silencios | Show hasta el golpe (el duelo suma un silencio) | "Normal" promete (con la tarjeta de cómo se juega adentro) |
 |---|---|---|---|
-| 2 | 2 (uno de práctica) | 19 s | 29 s |
-| 3 | 3 (uno de práctica) | 25 s (duelo 32) | 35 s |
-| 8 | 4 | 32 s (duelo 38) | 41 s |
-| 18 | 4 | 34,6 s (duelo 41) | 44 s |
-| 30 | 5 | 42,5 s (duelo 49) | 52 s |
-| 60 | 6 | 55 s (duelo 62) | 60 s (tope) |
-| 200 | 7 | 50 s (duelo 57) | 59 s |
+| 2 | 2 (uno de práctica) | 17 s | 27 s |
+| 3 | 3 (uno de práctica) | 23 s | 32 s |
+| 8 | 4 | 28 s | 38 s |
+| 18 | 4 | 31 s | 40 s |
+| 30 | 5 | 38 s | 48 s |
+| 60 | 6 | 49 s | 59 s |
 
-Los silencios son 2 con dos personas, 3 hasta 7, 4 hasta 18, 5 hasta 42, 6 hasta 102 y 7 con más; el duelo suma uno. «Rápido» es el 90 % de «Normal» y el techo es 60 s. «Normal» no cambia con el arco: sale de la cantidad de gente (`guajojo-duracion.ts`, que el selector lee sin cargar el juego) y el estiramiento absorbe el duelo y la tapada.
+Sale de `guajojo-duracion.ts`, que el selector lee sin cargar el juego. "Rápido" es el 90 % de "Normal" y el techo es 60 s.
 
-## Cómo es un silencio
+## Cómo es un verso
 
 | Fase | Segundos | Qué se ve |
 |---|---|---|
-| Llamada | 2,5 | Cae el sol, luciérnagas, el silbo |
-| Lista | 1,5 por tanda de 8 (hasta 64) | Salen los caminantes con farolito y nombre |
-| Canto | 2,6 (1,7 en la tapada) | Todos avanzan, con su silbo y de tres a cinco notas que bajan |
-| Silencio | 2,4 + 0,2 por ciclo | Se abren dos ojos amarillos y la mirada barre; varios tambalean en un pie |
-| ¡Crac! | 0,8 | Al que le toca no le alcanza el freno: pisa una ramita y se sienta en la hinchada |
-| Último silencio | 3,6 | Quedan la ganadora y la rival junto al palo; la mirada va a cada una y cae la rival |
-| Amanecer | 2,6 + cartel | Camina sola al palo, sale el sol y el ave vuelve a ser rama |
+| Llamada | 2 | La cámara entra a ras del agua y las velas se prenden una por una |
+| Lista | 1,3 por grupo de ocho (hasta 64) | Cada quien con su nombre |
+| Canto | 2,3 (1,7 en la tapada) | El ave abre el pico a la luna. Quienes siguen en vela saltan a una hoja más cerca de ella, la hoja se hunde un poco y hace ondas |
+| Silencio | 2,2 y 0,2 más por verso | Bostezan y se frotan los ojos. El ave abre los suyos y su luz pasa por las caras |
+| Se duermen | 0,8 | La vela se apaga, sube el humo, se acurrucan, llegan las luciérnagas |
+| Último silencio | 3,6 | Quedan dos. La luz va a una y después a la otra. Si ganan varias, pasa por todas |
+| Amanecer | 1,8 y el cartel | El ave abre las alas y vuela, la flor grande del medio se abre y levanta a quien ganó, y cae la pluma |
 
-**Quién se sienta** sale de una permutación sembrada de todos menos la ganadora y la rival, repartida con el reparto de «luz roja, luz verde» (con 18, caen 8, 5 y 3, y al final la rival). **La última de pie es la elegida, pero la sala no lo puede saber:** la mirada, los tambaleos y el orden de caída salen de la ronda, no de quién gana. Algunos de los que se salvan también tambalean (hasta seis por silencio), y la ganadora tambalea con la misma chance que cualquiera; en el último silencio, a quién mira primero la mirada lo sortea la ronda (salvo en el susto). Con varios premios la rival es la segunda premiada («¡Se sienta, pero con premio!») y los demás premiados se sientan antes.
+**La noche es el reloj del juego.** La luna baja y en la segunda mitad el cielo ya clarea, del azul al morado y del morado al naranja.
+
+**Quién se duerme** sale de una mezcla sembrada de todos menos quienes ganan, y quién es la última en dormirse lo dice la historia de la ronda. **Quién sigue en vela no se puede adivinar:**
+
+- El cabeceo empieza cuando la luz alcanza a esa persona, igual si aguanta que si no. Quien gana cabecea con la misma chance que cualquiera.
+- Los bostezos salen de la persona y de la hora (`gestoDeSueno`), nunca de lo que va a pasar.
+- Todas las velas arden igual, y toda la gente tiene el mismo detalle.
+- En qué hoja está cada quien se decide canto por canto, con lo que la sala ya vio (`Noche`, en `guajojo-3d-mapa.ts`). Al final, de qué lado del ave queda cada una y a quién mira primero lo sortea la ronda.
+- Con la tapada, el plan pone a quien gana en el medio del grupo. En las hojas ese lugar se notaría, así que la ronda se corre unos lugares (`corridaDe`). Una prueba mide, en los cuatro arcos, que estar más cerca del ave, más al medio o a la izquierda sea cara o cruz.
+- El 3D no recibe quién gana hasta que se durmió la última persona. Con varios premios, la noche entera es la misma aunque los premios se repartan al revés: lo cuida una prueba. El orden lo cuentan las plumas, del último lugar al primero, y el primero se confirma con el golpe.
+
+## Varios ganadores
+
+Con varios premios la noche termina cuando quedan en vela quienes ganan, en los mismos segundos que con uno (`enVela` y `plumaDe`, en el plan):
+
+- **Dos o tres:** una pluma para cada quien en el amanecer, que la suelta el ave mientras vuela, del último lugar al primero, con tres cuartos de segundo entre una y otra. La del primer premio es la más grande y es el golpe.
+- **De cuatro a diez:** les llueven plumas en una ola, del último lugar al segundo, y la del primero cierra con el golpe. El cartel los nombra a todos.
+- **Más de diez, o más de la mitad de la gente:** primero caen juntas las de todos los demás, y después la tercera, la segunda y la primera.
+- **Un orden de turnos, o premio para todos:** se cuenta hasta la última persona en vela.
+
+Mientras dura la noche no se marca a nadie: siempre queda en vela alguien que no gana. En el último silencio la luz pasa por todas las personas que quedan, de una punta a la otra, se detiene lo mismo en cada una y todas cabecean igual (`repasarATodas`).
 
 ## El giro de cada arco
 
 | Arco | Qué ve la sala |
 |---|---|
-| Remontada | Sale última y en el último canto pasa a todos para llegar junto al palo |
-| Susto | La mirada se detiene en la ganadora en el penúltimo silencio, que tambalea y aguanta, y en el último empieza por ella antes de ir a la rival |
-| Duelo | Un silencio más, con la rival adelante hasta el final |
-| Tapada | El canto corto (dos notas) y cae una tanda grande; la ganadora corre en el medio del grupo |
+| Remontada | La cámara y el foco del golpe van más rápido |
+| Susto | En el penúltimo silencio la luz se detiene en quien va a ganar (o en una de las personas que ganan, a sorteo), que cabecea y aguanta |
+| Duelo | Un verso más |
+| Tapada | El primer canto es corto y se duermen muchos de una vez |
 
-## Cómo cada uno lee su nombre antes del ganador
+## Cómo cada quien lee su nombre antes del final
 
-1. **Lista:** tandas de ocho (hasta 64 personas), 1,5 s cada una, con el nombre sobre la cabeza.
-2. **En cada canto y silencio**, los nombres de hasta doce de los que siguen, rotando cada 0,9 s; en el último silencio, los dos.
-3. **En cada crac**, el nombre de quien se sienta crece un segundo, pegado a donde pasó.
+1. **Al llegar**, de a ocho, con el nombre sobre la cabeza.
+2. **En cada canto y cada silencio**, los de hasta ocho de quienes siguen en vela, turnándose cada 0,9 s. Con hasta 24 personas salen los que no le tapan la cara a nadie, primero quien hace más que no ve el suyo, y mientras a alguien le falte, uno de esos sale igual donde menos tapa: antes del último canto se leyeron todos (`guajojo-nombres.ts`). Cuáles salen depende del plan y de la forma de la pantalla, no de cuándo se dibujó. En el último, todos los que quedan.
+3. **Cuando se duerme**, su nombre crece un rato donde pasó.
 
-La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
+Ningún nombre tapa la cara del ave ni el contador: el 3D dice dónde está su cabeza (`ID_AVE`).
+
+## Todos se ven
+
+Cada persona que juega está en el cuadro con su muñeco desde que llega hasta que amanece, también quien ya se durmió, y arriba de lo que dice el relator. Con hasta 24, con la cara a la vista. Con más, son más chicos y están todos igual.
+
+- Los planos de la cámara miran un poco desde arriba, así las filas de atrás asoman.
+- Al saltar, nadie elige una hoja que le tape la cara a alguien que duerme más atrás. Si donde está ya la tapa, se corre (`Noche`).
+- En un equipo justo el muñeco se simplifica, y a la persona no se la saca nunca. Si la calidad baja en el medio del juego, bajan todos a la vez, con el muñeco liviano que ya estaba armado.
+- La hoja de cada quien sale de dónde llegó (`llegada`). Al girar el celular se arma el agua de nuevo y cada quien queda en su orden, y un cambio chico de la ventana no mueve nada.
+
+Lo mide `guajojo-3d-todos.test.ts` con 2, 5, 12, 18, 24, 40 y 60 personas en cuatro pantallas.
 
 ## La ficha del niño
 
-- **Ir adelante es:** seguir de pie en el sendero. El contador baja a medida que la gente se sienta; cuando calla el ave por última vez, con dos de pie, se apaga (`marcadorApagado`), y vuelve con el golpe, en 1. Antes el crac de la rival lo pasaba a 1 unos tres segundos antes del cartel, y el cartel solo confirmaba.
-- **Hacia dónde:** arriba, hacia el palo. Un solo sentido de principio a fin: el grupo se achica al acercarse al horizonte.
-- **Lo que falta se ve con:** el palo (la meta, en todo cuadro), la distancia a la que están los que quedan y la hinchada que crece a los costados.
-- **El contador:** el del kit, arriba a la izquierda, «QUEDAN n DE N», con una fila de marcas debajo (una por persona: encendidas las que siguen).
-- **Cada hecho, con su tipo y su pose:** «se sienta» (`salio`: el cuerpo se agacha en 0,28 s, con la ramita que se parte y las chispas), «aguanta» (`casi`: en un pie, con los brazos en vilo) y «gana» (`gano`: los brazos arriba junto al palo).
-- **Cómo sale quien sale:** se sienta donde pasó y su nombre crece un segundo ahí mismo; después se desliza a la hinchada. Sin X roja y con el tono suave de siempre (`sonido.salida()`).
-- **El relator:** seis palabras o menos, un nombre y ningún número («¡Crac! Te escuchó, Ana»). El último canto dice «¡Quedan los dos últimos!»: es verdad desde el crac de antes.
-- **La palabra de la sala:** cada vez que calla el ave, también en el último silencio, **¡QUIETOS!** sale grande en la escena, al lado del palo, con los ojos, y no en la caja del relator ([juegos.md](../juegos.md#la-palabra-de-la-sala)). No tapa el palo ni a nadie de los que siguen de pie. No le pide a la sala que se mueva: nada de lo que haga la sala cambia el juego.
-- **El golpe:** la coronación de la carrera. El cartel entra con el golpe y no un instante después (`cartelConGolpe`), y la caja del relator queda vacía desde que la ganadora llega al palo (`sinAnuncio`): el nombre ya no sale tres veces en el mismo cuadro. Los lectores de pantalla oyen quién gana igual. El silencio sin latidos espera la sesión de escucha.
+- **Ir adelante es** seguir en vela. El contador baja a medida que se duermen, se apaga cuando calla el ave por última vez y ya no vuelve: con el golpe, el cartel dice quiénes ganaron.
+- **Lo que falta se ve con** la luna que baja, las velas que quedan y las mantas de luz que se suman.
+- **Cada hecho, con su tipo y su pose:** se duerme (`salio`: la vela apagada y el cuerpo que se acurruca), aguanta (`casi`: la cabeza que se va para adelante y vuelve) y gana (`gano`: los brazos arriba, con la pluma).
+- **El relator:** seis palabras o menos, un nombre y ningún número: "Shhh... ¡Ana se durmió!". Nunca eliminado, perdió ni fuera, y nunca dormido ni dormida: no se supone si alguien es él o ella.
+- **La palabra de la sala:** **¡DESPIERTOS!** (*STAY AWAKE!*), cada vez que calla el ave, también en el último silencio. No tapa la cara del ave ni a nadie de quienes siguen en vela. Lo que haga la sala no cambia nada.
 
-## Cámara, sonido y letra
+## Cámara, sonido y luz
 
-- **Cámara:** plano entero en la llamada y la lista; detrás del grupo mientras camina; a los ojos y la mirada cuando calla (el palo, la meta, está siempre en cuadro); en el último silencio, sobre los dos y el palo. Un golpe de cámara y un sacudón en el primer crac de cada silencio.
-- **Sonido:** un silbo (`note(14)`, 0,55 s) y de tres a cinco notas que bajan (la grave es «¡quietos!»); la música se corta en el silencio (`musicHold`) y vuelve en el crac; latido a 0,75 s; clic de ramita en cada crac; en el amanecer, la escalerita, el golpe de siempre y la fanfarria del kit.
-- **Letra:** la del kit (`nombres.ts`: al menos el 2,6 % del alto en un proyector y 16 px en un celular). La noche es de medios tonos para que no se queme en un proyector: solo brillan los ojos, los farolitos y las luciérnagas.
-- **Tema:** oscuro, noche con luna; claro, atardecer.
+- **Cámara:** la decide el momento y nunca quién gana (`camaraDe`): a ras del agua al llegar, un poco más cerca del ave en cada canto y más alta en el silencio, para que se vean las caras. Cuando quedan los últimos no se acerca: ellos crecen, y todos los demás siguen a la vista. Con el golpe, en una pantalla acostada el ave pasa por debajo del cartel y queda planeando a un costado y por arriba del agua, con la cara y las alas a la vista (`vueloDe`). En una parada, con pocas personas la cámara apunta más arriba hasta que la gente llega cerca del borde de abajo (`frenteDe`).
+- **Sonido:** el silbo y las notas que bajan, como siempre. La música se corta en el silencio y vuelve después. Cuando una vela se apaga suena un soplo: un aire corto y una nota baja. El amanecer lleva su escalerita y la fanfarria del kit. Con varios premios, cada pluma que llega suena, una nota más arriba que la anterior.
+- **El reflejo no dibuja la escena dos veces.** El agua calcula en su sombreador adónde rebota la mirada y ahí pregunta qué hay: el cielo, la luna, las copas y la silueta del ave con sus ojos. Cada vela deja su mancha de luz estirada, y todas juntas son una sola llamada.
+- **La gente** son los muñecos de [`gente/`](../../src/games/tres/gente/README.md): el mismo personaje que cada quien tiene en la lista. La vela no es una luz de verdad: le alumbra la cara desde el material.
+- **Tema:** en el oscuro, noche con luna llena. En el claro, el rato antes del sol, con el agua rosada y la luna todavía a la vista.
+- **Calidad:** en los equipos justos el agua usa menos texturas, el monte menos hojas y las plumas del ave son más grandes y menos. Con más de 64 personas, además, solo unas noventa velas tienen su resplandor y su reflejo, y a quien está quieto se lo mece cada tantos cuadros. Los hechos y sus tiempos son los mismos.
+- **La escena se arma de a un pedazo por cuadro.** En la vitrina la portada queda puesta hasta que está entera (`falta`), y si cambia un nombre se arma la gente nueva mientras se ve la de antes. Adónde salta cada quien se va contando mientras suena el canto anterior, un rato por cuadro, y el primero mientras llegan: para eso el 3D sabe un poco antes quién se duerme en el silencio que viene, nunca en el último. Para el video se arma todo antes del primer cuadro.
+- **Si el equipo se queda sin 3D**, el show sigue con lo que tenga y las mismas líneas. También ahí quien se duerme queda en su lugar: con más gente de la que entra, lo deja recién cuando hace falta para alguien en vela, y sin caerse.
 
-## Qué es y qué no es
+| Archivo | Qué tiene |
+|---|---|
+| `guajojo-3d-mapa.ts` | La cuenta pura: las hojas, los saltos, la cámara y el vuelo |
+| `guajojo-3d-ave.ts` | El ave, pluma por pluma, sus alas y la pluma de oro |
+| `guajojo-3d-agua.ts` | El agua, las hojas de victoria, las flores, las ondas y los reflejos |
+| `guajojo-3d-monte.ts` | El cielo, la luna, la orilla y el monte |
+| `guajojo-3d-gente.ts` | La gente con su vela, sus bostezos y cómo se acurruca |
+| `guajojo-3d-sueno.ts` | El humo, las luciérnagas que tapan y la z |
+| `guajojo-3d-velas.ts`, `guajojo-3d-luz.ts` | Las llamas, los resplandores y la luz de todo |
 
-- **El ave es un palo seco que abre los ojos**, como es de verdad. Sin alas ni pico de caricatura, y en silueta.
-- **La leyenda** no se cuenta durante el show. Va después del resultado, en la tarjeta plegada «¿De dónde viene este juego?», y dice solo lo que dice la fuente: en el oriente boliviano (Beni, Pando y Santa Cruz) se cuenta que una joven enamorada corrió por el monte y quedó convertida en ave. **Sin muerte y sin hechiceros, y sin atribuirla a un pueblo.** Fuentes: [Los Tiempos, 6 de agosto de 2019](https://www.lostiempos.com/doble-click/cultura/20190806/guajojo-historia-amor-que-se-hizo-ave-mal-aguero) y [Wikipedia, Nyctibius griseus](https://es.wikipedia.org/wiki/Nyctibius_griseus) (la de la tarjeta de historia: palo seco, silbo largo, notas decrecientes).
-- **Nunca** se dice eliminado, perdió, muerte ni agüero: quien se sienta no pierde, escucha; el final es el amanecer.
-- El nombre es «Guajojó» en los dos idiomas; en la tarjeta en inglés, «the night bird». Nunca «Potoo».
+## Qué es de verdad
+
+- **El ave** es un nictibio (*Nyctibius griseus* y *grandis*), no un búho: cabeza ancha y chata, sin cejas ni orejas de plumas, los ojos enormes hacia los costados, el pico chico y la boca que le llega hasta atrás de los ojos. De día se queda erguido en la punta de un palo y parece parte de él. Fuentes: [Wikipedia, Common potoo](https://en.wikipedia.org/wiki/Common_potoo), [eBird, Common Potoo](https://ebird.org/species/compot1) y [Animal Diversity Web, Nyctibius grandis](https://animaldiversity.org/accounts/Nyctibius_grandis).
+- **Las hojas** son de victoria, el nenúfar gigante de los Llanos de Moxos y de Santa Cruz, con el borde levantado y rojizo. Fuentes: [Wikipedia, Victoria boliviana](https://en.wikipedia.org/wiki/Victoria_boliviana) y [Guinness World Records, la hoja más grande, en Santa Cruz de la Sierra](https://www.guinnessworldrecords.com/world-records/largest-water-lily).
+- **La leyenda** se cuenta en el oriente boliviano (Beni, Pando y Santa Cruz): una joven enamorada corrió por el monte y quedó convertida en ave. Va después del resultado, **sin muerte y sin hechiceros, y sin atribuirla a un pueblo**. Fuente: [Los Tiempos, 6 de agosto de 2019](https://www.lostiempos.com/doble-click/cultura/20190806/guajojo-historia-amor-que-se-hizo-ave-mal-aguero).
+- El nombre del juego es Guajojó en los dos idiomas. Nunca "Potoo".
 - Nada con cara de casino y nada de apuestas.
-
-## Para validar con quien mantiene el proyecto (lo cultural)
-
-1. Que el guajojó sea un **ave de leyenda y no sagrada** (aunque la fuente dice que se la tiene por mal agüero, el juego no lo usa).
-2. Que la leyenda de la tarjeta **omita a los hechiceros y la muerte** y no nombre a un pueblo.
-3. Que sus **ojos sean amarillos**: la fuente de la ficha dice «ojos rojos» de noche, y el brillo de los ojos del nictibio, de cerca y con luz, es rojizo; el diseño pidió amarillo y así quedó.
-4. Que quien se sienta «escucha» (no «pierde»). El rótulo del contador fue «EN EL MONTE» hasta la cuarta vuelta de la prueba del niño; ahora es «QUEDAN», igual en todos los de pie, porque «EN EL MONTE 5 DE 18» se leía como lo hecho y no como lo que queda.
-
-## Batería (2 de noviembre de 2026)
-
-- [x] `pnpm typecheck` y `pnpm test` (154 archivos, 3.178 pruebas)
-- [x] `audit-game` 20/20
-- [x] `audit-rigor` 22/22 (incluye pantalla): 0 llamadas a `Math.random`, 437 huellas idénticas, 144 cuadros por segundo, dura lo que promete (44, 40 y 52 s con 18)
-- [x] `audit-identidad`: 100 % con 8, 18, 30 y 50, con el nombre entero
-- [x] `audit-emocion` 4/4: zoom del golpe de 2,13 veces (2,28 en celular), quien gana siempre a la vista y sin el cartel encima
-- [x] `audit-sound` (hueco máximo de 1,0 s) y `audit-mezcla` 6/6 (parejo con los demás: −30,2 contra −28,5 LUFS)
-- [x] `audit-legible` 21/21 en proyector y celular, los dos temas
-- [x] `audit-delatores` con 8 y con 18 personas (200 semillas, en el navegador): ningún delator. La primera corrida encontró dos (quien va atrás cuando quedan dos ganaba el 78 %, y en el susto el último nombrado era siempre la ganadora); se sortearon el orden y la mirada, y quien aguanta ya no se nombra en el rótulo
-- [ ] `audit-nino`: **no pasa** (0 de 4 corridas con 18 personas). El final se entiende (3 de 3 en todas las fotos), la mitad del show no: «quién va adelante» no tiene respuesta natural en un juego de quedar de pie, y «qué acaba de pasar» a 3 s de un crac no se ve en la foto. Es lo mismo que le pasa a De pie
-- [x] Capturas en escritorio y celular, dos temas, y revisión visual con capturas reales
-- [ ] `node scripts/nuevo-juego.mjs --encender guajojo` (lo hace quien mantiene el proyecto)

@@ -2,7 +2,7 @@ import { $ } from "../dom";
 import { onLangChange, t } from "../i18n";
 import { app, currentPace, forzarRitmo, params, setPremiosEnShow } from "../state";
 import { LISTA_ENSAYO, enEnsayo, enStand, marcarEnsayo } from "../ensayo-modo";
-import { guardarBorrador, renderNames, setList } from "./participants";
+import { guardarBorrador, renderNames, reponerBorrador, setList } from "./participants";
 import { MARCA_INGRESAR, currentSession, refrescarPuerta } from "./wallet-ui";
 import { actualizarPaso } from "./siguiente";
 import { elegirOtroJuegoParaVer } from "./draw";
@@ -124,6 +124,9 @@ export function entrarAlEnsayo(): void {
  * en main.ts). Con `aTutorial`, abre "¿Cómo se usa?".
  */
 export function salirDelEnsayo(o: { conMiLista?: boolean; aTutorial?: boolean } = {}): void {
+  // Al irse, la página guarda la lista que hay en el cuadro. Acá es la del ejemplo: si se guardaba, al volver estaba en lugar de la
+  // que la persona tenía armada, que ya quedó guardada al entrar.
+  removeEventListener("pagehide", guardarBorrador);
   marcarEnsayo(false);
   forzarRitmo(null);
   setPremiosEnShow(1);
@@ -164,6 +167,8 @@ export function initEnsayo(): void {
   if (!enEnsayo()) return;
   // Con la herramienta por momentos, la dirección dice el momento (`#listo`, `#premios`): también es la herramienta.
   const enLaHerramienta = location.hash === "#sortear" || esDireccionDeMomento(location.hash);
-  if (enLaHerramienta && !params.has("demo") && !app.frozen) montar();
-  else marcarEnsayo(false);
+  if (enLaHerramienta && !params.has("demo") && !app.frozen) return montar();
+  marcarEnsayo(false);
+  // La página ya quiso reponer la lista de la persona y no pudo, porque todavía era el ejemplo: sin esto, irse tocando el logo la borraba.
+  reponerBorrador();
 }

@@ -46,7 +46,7 @@ import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { app } from "../state";
 import { marcarToqueQueEspera } from "./toque-que-espera";
-import { ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista } from "../ingreso/tecla";
+import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla, enElMomento, hacerDeLaTecla, ingresoPropioEn, lineaDeLaPerdida, seEstaArmandoLaLista, tocoSellar } from "../ingreso/tecla";
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { conSalida } from "../carga-con-salida";
@@ -497,6 +497,7 @@ function accionesDe(p: PaginaDelSello): AccionesDeLaPagina {
   return {
     ...accionesSinLista(document.getElementById("btn-freeze")),
     sellar: () => p.sellar(),
+    premios: () => p.ganadores(p.nombres().length),
     otraForma: (o) => (o?.cupon ? cuponDesdeElSello(p) : p.sellar({ sinLlave: true })),
   };
 }
@@ -1564,6 +1565,20 @@ function errorDelFallo(fallo: string): string {
   return "unknown";
 }
 
+/** Cuánto se espera la respuesta de la red antes de decir que tarda: puede pasar del minuto, y la tecla decía siempre lo mismo. */
+export const TARDA_EN_REVISAR_MS = 12_000;
+
+/**
+ * La red todavía no dijo si la lista quedó sellada: en el mismo lugar, la línea que ya se usa cuando grabar tarda. Solo encima de
+ * Revisando si quedó grabado: si la tecla ya dice otra cosa, es más nueva. La línea del lector de pantalla dice lo mismo.
+ */
+function decirQueTarda(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
+  if (btn.textContent !== stepLabel("verifying")) return;
+  btn.textContent = lp.texto("llGrabarTarda");
+  const linea = document.querySelector("#seal-status.es-paso");
+  if (linea) linea.textContent = btn.textContent;
+}
+
 async function seguir(
   toque: ReturnType<LlaveDeLaPagina["tocarSellar"]> & object,
   lista: Parameters<LlaveDeLaPagina["seguirSello"]>[1],
@@ -1579,13 +1594,20 @@ async function seguir(
   quien: string | null,
 ): Promise<void> {
   let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
+  let tarda: ReturnType<typeof setTimeout> | undefined;
   try {
     const r = await toque;
-    fin = await lp.seguirSello(r, lista, (intento) => resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step))));
+    fin = await lp.seguirSello(r, lista, (intento) => {
+      clearTimeout(tarda);
+      tarda = setTimeout(() => decirQueTarda(btn, lp), TARDA_EN_REVISAR_MS);
+      return resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step)));
+    });
   } catch {
     // Algo que no se esperaba después de pedir el desbloqueo: no se sabe si salió. El pendiente guardado pregunta la próxima vez.
     fin = { tipo: "fallo", fallo: "F3-incierto" };
   } finally {
+    // Termine como termine: lo que la tecla diga después no se pisa.
+    clearTimeout(tarda);
     selloEnCurso = false;
   }
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
@@ -1660,6 +1682,12 @@ async function seguir(
   if (fin.fallo === "F5b-perdida") {
     decirLlavePerdida(lp, acciones, btn, quien);
     return;
+  }
+  // El tope de la persona se llenó desde otro aparato: la tecla lo vuelve a leer, y al volver a la lista ya dice Sortear en Prueba. Con el
+  // sello todavía en curso no se lee nada (`releer`): se pide cuando la página queda quieta, que es apenas termina este toque.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && fin.fallo === "F4b-mes" && fin.hasta !== undefined) {
+    if (tocoSellar()) document.addEventListener(AVISO_QUIETA, () => hacerDeLaTecla("releer"), { once: true });
+    else hacerDeLaTecla("releer");
   }
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
 }

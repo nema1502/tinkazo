@@ -97,7 +97,7 @@ export function contratosDe(despliegues, red) {
   ];
 }
 
-/** Las huellas de las listas de ejemplo del sitio (la de docs/vectors.json): lo que sellan las pruebas. */
+/** Las huellas de las listas de ejemplo del sitio (la de ahora y la de antes): lo que sellan las pruebas. */
 export function listasDeEjemplo(lista) {
   return new Set((lista.listasDeEjemplo ?? []).map((l) => l.listHash));
 }

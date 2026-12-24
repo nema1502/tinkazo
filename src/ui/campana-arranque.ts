@@ -1,14 +1,15 @@
-import { seVeDesde } from "../campana/de-quien";
 import { claveDeCobrar, cuentaDelPremioActiva, salaDeCobrar } from "../campana/cuenta-del-premio";
 import { cuentaConectada, hayCampanaActiva } from "../campana/en-curso";
+import { cargaOpcional } from "../carga-opcional";
 import { t } from "../i18n";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
+import { hayBorrador } from "./campana-borrador-aqui";
 import { atenderVentanaDeGoogle, cerrarVentana, pintarCapa } from "./campana-ventana";
 import { callarPasoEnEstaCarga, esperarAQuienGano, nadaSeAbreSolo, permitirPasoDelPremio } from "./cuenta-lista-flujo";
 import { type DepsDelPremio, arrancarPremio } from "./premio-entrada";
 import { pideElPremioAqui } from "./premio-pide";
 import { hayModoOficial, network } from "../stellar/config";
-import { currentSession } from "./wallet-ui";
+import { currentSession, entrar, trasLaRetoma } from "./wallet-ui";
 
 /** Quien entra desde la portada marca que va a sortear (`wallet-ui.ts`): quien ganó no, así que se borra esa marca. */
 function olvidarQueVaASortear(): void {
@@ -18,6 +19,10 @@ function olvidarQueVaASortear(): void {
     /* sin almacenamiento, no hay marca */
   }
 }
+
+/** Cuánto espera el panel a su cara nueva, como mucho. Son dibujos: con la red lenta del evento, el panel sale igual y ella se pone al llegar. */
+const TOPE_DE_LA_CARA_MS = 1_500;
+const conTope = (carga: Promise<unknown>): Promise<unknown> => Promise.race([carga, new Promise((r) => setTimeout(r, TOPE_DE_LA_CARA_MS))]);
 
 /** Lo que la entrada del premio le pide a la página. */
 function depsReales(): DepsDelPremio {
@@ -37,6 +42,8 @@ function depsReales(): DepsDelPremio {
       };
       document.addEventListener("tinkazo:sesion", alCambiar, { capture: true });
     },
+    entrar: () => void entrar({ conTerminos: true }),
+    retoma: () => trasLaRetoma(),
     nadaSeAbreSolo,
     esperarla: esperarAQuienGano,
     permitir: permitirPasoDelPremio,
@@ -96,7 +103,10 @@ export function arrancar(): void {
   const porActivar = !["demo", "pose", "instant"].some((k) => params.has(k)) && hayBorrador();
   const enOficial = network.name === "mainnet";
   const avisa = porActivar && !enOficial && hayModoOficial;
-  if (avisa) void import("./campana-pendiente").then((m) => m.avisarEnPrueba()).catch(() => undefined);
+  // Con el mundo y el sitio con la cara nueva, el panel y el aviso llegan vestidos: la cara baja junto con ellos. Si no baja, quedan
+  // como siempre, y si tarda no la esperan. Sin la variable, el armado no la trae.
+  const vestir = (): Promise<unknown> => (import.meta.env.VITE_SITIO_NUEVO === "1" && document.body.dataset.mundo === "1" ? conTope(cargaOpcional(import("./campana-vestida"))) : Promise.resolve());
+  if (avisa) void Promise.all([import("./campana-pendiente"), vestir()]).then(([m]) => m.avisarEnPrueba()).catch(() => undefined);
   const conCampana = params.has("campana");
   // Quien organiza ve su campaña sin tocar nada, con o sin sesión: la dirección del panel y una campaña por activar abren la
   // herramienta. En Prueba con un borrador no: el aviso de la portada lleva a la campaña en el modo oficial.
@@ -106,37 +116,12 @@ export function arrancar(): void {
     // (`campana-sala.css`). La marca se saca en cuanto el panel está o no se pudo montar, para que el editor nunca quede escondido.
     const viene = !params.has("demo");
     if (viene) document.documentElement.dataset.campana = "";
-    void import("./campana-sala")
-      .then((m) => m.montarPanelDeCampana())
+    void Promise.all([import("./campana-sala"), vestir()])
+      .then(([m]) => m.montarPanelDeCampana())
       .catch(() => undefined)
       .finally(() => {
         if (viene) delete document.documentElement.dataset.campana;
       });
-  }
-}
-
-/** La clave de `borrador.ts`, escrita acá para no bajar ese módulo a quien no armó ninguna campaña (la prueba las ata). */
-export const CLAVE_DEL_BORRADOR_AQUI = "tinkazo.campana.borrador";
-/** La cuenta a la que se anotó el borrador (`CLAVE_DE_LA_CUENTA_DEL_BORRADOR` de `borrador.ts`, que una prueba ata). */
-export const CLAVE_DE_LA_CUENTA_DEL_BORRADOR_AQUI = "tinkazo.campana.borrador.cuenta";
-
-/**
- * Si este navegador guarda una campaña por activar que se ve desde la cuenta conectada: la deja crear-campana.html al tocar
- * Activar mi campaña. Solo cuenta un borrador que se lee como campaña (con su evento y el nombre de la empresa): uno roto o
- * de otra versión no cambia nada. El de otra cuenta no cuenta, y tampoco se borra.
- */
-export function hayBorrador(cuenta: string | null = cuentaConectada()): boolean {
-  try {
-    const crudo = localStorage.getItem(CLAVE_DEL_BORRADOR_AQUI);
-    if (crudo === null || crudo === "" || crudo.length > 200_000) return false;
-    if (!seVeDesde(localStorage.getItem(CLAVE_DE_LA_CUENTA_DEL_BORRADOR_AQUI) || null, cuenta)) return false;
-    const x: unknown = JSON.parse(crudo);
-    if (typeof x !== "object" || x === null) return false;
-    const { evento, empresa } = x as { evento?: unknown; empresa?: unknown };
-    const nombre = typeof empresa === "object" && empresa !== null ? (empresa as { nombre?: unknown }).nombre : undefined;
-    return typeof evento === "string" && evento !== "" && typeof nombre === "string" && nombre.trim() !== "";
-  } catch {
-    return false;
   }
 }
 

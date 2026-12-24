@@ -1,0 +1,2 @@
+/** El lugar de quien todavía no se escribió, o de quien espera su muñeco: una sombra lisa, con el contorno de los muñecos. De qué color y cuánto se ve lo dice cada lugar. */
+export const SOMBRA = '<svg class="fig" viewBox="0 0 50 50" fill="var(--fig-aire,currentColor)" opacity="var(--fig-sombra,.32)" aria-hidden="true"><path d="M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z"/></svg>';

@@ -1,3 +1,5 @@
+import { RESALTE as ORO } from "../cara";
+import { esDePrueba } from "../permite3d";
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicMaterial, MeshLambertMaterial, RingGeometry, Scene, SphereGeometry, SRGBColorSpace, Sprite, SpriteMaterial, Vector3,
@@ -25,8 +27,11 @@ export type ModoLider = "aro" | "banderin" | "manta" | "bola";
 export const MODOS_LIDER: readonly ModoLider[] = ["aro", "banderin", "manta", "bola"];
 export const MODO_LIDER_BASE: ModoLider = "aro";
 
+/** Lo que pide la dirección, solo en una prueba: en el sitio, la marca es siempre la misma. */
+const enPrueba = (): string => (typeof location !== "undefined" && esDePrueba(new URLSearchParams(location.search), location.hostname) ? location.search : "");
+
 /** El modo pedido por `?lider=`; sin pedirlo, o con algo que no existe, el de siempre. */
-export function modoLider(busqueda = typeof location === "undefined" ? "" : location.search): ModoLider {
+export function modoLider(busqueda = enPrueba()): ModoLider {
   const v = new URLSearchParams(busqueda).get("lider");
   return (MODOS_LIDER as readonly string[]).includes(v ?? "") ? (v as ModoLider) : MODO_LIDER_BASE;
 }
@@ -55,7 +60,6 @@ export interface Lider3D {
   destruir(): void;
 }
 
-const ORO = 0xffc629;
 const smooth = (k: number): number => {
   const x = Math.max(0, Math.min(1, k));
   return x * x * (3 - 2 * x);
@@ -83,6 +87,8 @@ function aro(c: Contexto3D): Lider3D {
   const B = c.basura;
   const raiz = new Group();
   raiz.visible = false;
+  // El video del sorteo no lo dibuja (`src/video/camara.ts`): ahí nadie se distingue antes del final.
+  raiz.userData.fueraDelVideo = true;
   c.escena.add(raiz);
   const plano = (g: BufferGeometry): BufferGeometry => {
     g.rotateX(-Math.PI / 2);

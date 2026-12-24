@@ -11,6 +11,7 @@
  */
 import { AJUSTE_BIENVENIDA_CERRADA, AJUSTE_GRATIS_MES_TOPE, AJUSTE_PAUSA, type Config, TECHO_GRATIS_MES_TOPE, sorteosDelMes } from "../config";
 import type { Bolsa, Limites } from "../cupos";
+import { SELLOS_POR_DIA, SELLOS_POR_MES } from "../eventos";
 import { topeEnCaliente } from "../pagos-uso";
 
 const XLM = 10_000_000;
@@ -154,9 +155,13 @@ export const sellarPorHora = (ajuste: Leer): { persona: number; grupo: number } 
  * él, el cupo de siempre de una cuenta, nunca por encima del techo), sus sorteos del mes como los de una cuenta, la bolsa de
  * sellos como tope del gasto y los sorteos oficiales siempre, también en la red de prueba. No pregunta por el plan del equipo
  * ni mira las cuentas verificadas: esas son cosas de una cuenta G, y una persona no se le manda a nadie de afuera.
+ *
+ * Con el evento que cuenta como uno (`EVENTO_CUENTA_UNO`), sus sellos bajan a los topes de la regla, por mes y por día. Los sorteos
+ * del mes no bajan: lo que ya se selló siempre se puede sortear.
  */
-export function limitesDeTitular(cfg: Pick<Config, "red" | "maxSellos" | "reservaSorteo">, ajuste: Leer): Limites {
+export function limitesDeTitular(cfg: Pick<Config, "red" | "maxSellos" | "reservaSorteo" | "eventoCuentaUno">, ajuste: Leer): Limites {
   const porDefecto = Math.min(Math.max(1, cfg.maxSellos), TOPES_LLAVE.llave_sellos_mes.techo);
   const maxSellos = enCaliente(AJUSTES_LLAVE.sellosMes, ajuste, porDefecto);
-  return { maxSellos, maxSorteos: sorteosDelMes(cfg.red, maxSellos), topeGeneral: topeDeBolsa("sello", ajuste), reservaSorteo: cfg.reservaSorteo, porSorteos: true };
+  const deSiempre: Limites = { maxSellos, maxSorteos: sorteosDelMes(cfg.red, maxSellos), topeGeneral: topeDeBolsa("sello", ajuste), reservaSorteo: cfg.reservaSorteo, porSorteos: true };
+  return cfg.eventoCuentaUno ? { ...deSiempre, maxSellos: Math.min(maxSellos, SELLOS_POR_MES), evento: { porDia: SELLOS_POR_DIA } } : deSiempre;
 }

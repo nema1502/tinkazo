@@ -1,47 +1,58 @@
 /**
- * Las personas dibujadas de las páginas de quien participa: una por lienzo, con sus cuadros uno encima del otro para que la hoja los
- * alterne. Se pintan y no se escriben como HTML, así que nada de lo que venga en un nombre llega a la página.
+ * Los lugares de la gente en las páginas de quien participa. El de la persona es primero su silueta y después su muñeco, el mismo de los
+ * juegos, que baja aparte y con la página quieta (`munecos.ts`). Los que ya están no son nadie en particular: son los muñecos de muestra
+ * del sitio, todos en una sola imagen.
+ *
+ * Lo que se cuelga es una imagen, así que nada de lo que venga en un nombre llega a la página.
  */
-import type { Clave } from "../../personajes/clave";
-import { clave } from "../../personajes/clave";
-import { grilla, type Grilla, type Momento, type Nivel } from "../../personajes/figuras";
-import { pintarFigura } from "../../personajes/lienzo";
-import { TONOS, TONOS_GANA, type Tonos } from "../../personajes/tonos";
+import { SOMBRA } from "../../personajes/sombra";
 
-/** Si la página está de noche. Con el tema forzado manda ese, como en la hoja. */
-export function deNoche(): boolean {
-  const { theme } = document.documentElement.dataset;
-  return theme ? theme === "dark" : typeof matchMedia === "function" && !!matchMedia("(prefers-color-scheme: dark)")?.matches;
-}
+/** Lo que hace la persona: saluda, espera quieta o festeja. Festejando va en dorado, y es solo de quien ganó. */
+export type Gesto = "saluda" | "quieto" | "gana";
 
-/** Con qué se pinta alguien: en amarillo solo quien ganó. */
-export const tonosDe = (gana: boolean): Tonos => (gana ? TONOS_GANA : TONOS)[deNoche() ? "oscuro" : "claro"];
-
-/** Una figura en un lienzo. `celda` es cuántos píxeles mide cada cuadrito: con dos o más se ve nítida en cualquier celular. */
-function lienzo(g: Grilla, nivel: Nivel, tonos: Tonos): HTMLCanvasElement {
-  const el = document.createElement("canvas"), alto = g.length + 1, celda = nivel === "grande" ? 8 : 6;
-  // El contorno sale media celda en la chica y una en la grande: entra en la celda de más de cada costado.
-  el.width = ((g[0]?.length ?? 0) + 2) * celda;
-  el.height = alto * celda;
-  const c = el.getContext("2d");
-  if (c) pintarFigura(c, g, (el.width - el.height) / 2, 0, el.height, tonos);
-  return el;
-}
-
-/** Los dibujos de alguien, uno por cuadro. Es lo único que se guarda de una persona: nunca su nombre. */
-export type Cuadros = readonly Grilla[];
-
-export const cuadrosDe = (quien: Clave | null, nivel: Nivel, ...momentos: (Momento | undefined)[]): Cuadros => momentos.map((m) => grilla(quien, nivel, m));
-
-/** Alguien en la página: sus cuadros apilados, el primero siempre a la vista. */
-export function persona(cuadros: Cuadros, nivel: Nivel, clase: string, tonos: Tonos = tonosDe(false)): HTMLSpanElement {
+function lugar(clase: string): HTMLSpanElement {
   const el = document.createElement("span");
   el.className = `cara-p ${clase}`;
-  el.append(...cuadros.map((g) => lienzo(g, nivel, tonos)));
   return el;
 }
 
-/** La gente que ya está, sin decir quién es nadie: son figuras de adorno, tantas como personas hay, hasta donde entran. */
-const NOMBRES_DE_ADORNO = ["Nora", "Beto", "Rosa Lima", "Hugo", "Ana Sol", "Teo", "Marta Paz", "Raul", "Ines", "Omar", "Luz", "Dino"];
-export const ADORNOS = NOMBRES_DE_ADORNO.length;
-export const adorno = (n: number, tonos?: Tonos): HTMLSpanElement => persona(cuadrosDe(clave(NOMBRES_DE_ADORNO[n % ADORNOS]), "chico", undefined), "chico", "cara-otra", tonos);
+/** El lugar de alguien, con su silueta. Es cuadrado desde el principio: nada se corre cuando llega su muñeco. */
+export function silueta(clase: string): HTMLSpanElement {
+  const el = lugar(clase);
+  el.innerHTML = SOMBRA;
+  return el;
+}
+
+/** Hasta cuántos se ven de los que ya están, y cuántos muñecos hay en la imagen (`GRUPO`, en `src/sitio/muestras.ts`). */
+export const ADORNOS = 12, EN_LA_IMAGEN = 10;
+/** Uno de los que ya están. Cuál de la imagen es lo dice la hoja (`cara.css`). */
+export function adorno(n: number): HTMLSpanElement {
+  const el = lugar("cara-otra");
+  el.style.setProperty("--k", String(n % EN_LA_IMAGEN));
+  return el;
+}
+
+/** Lo que tarda en aparecer, en ms: lo mismo que en la hoja (`cara-aparece`). */
+const APARECE_MS = 260;
+/** El último dibujo que se pidió para cada lugar: si llega otro mientras uno se abre, vale el último. */
+const va = new WeakMap<HTMLElement, string>();
+
+/** Pone un dibujo ya hecho en su lugar, encima de lo que había, que se va cuando terminó de aparecer. `deUna`: ya se conocía y no se funde. */
+export async function ponerDibujo(el: HTMLElement, dibujo: string, deUna = false): Promise<void> {
+  if (va.get(el) === dibujo) return;
+  va.set(el, dibujo);
+  const antes = [...el.children], img = document.createElement("img");
+  img.alt = "";
+  img.draggable = false;
+  if (deUna) img.decoding = "sync";
+  img.src = dibujo;
+  if (!deUna) {
+    // Recién abierta se cuelga: si no, un instante no hay nadie. Una que no se abre deja lo que había.
+    if (typeof img.decode === "function" && !(await img.decode().then(() => true, () => false))) return;
+    if (va.get(el) !== dibujo) return;
+    img.className = "cara-aparece";
+  }
+  el.append(img);
+  if (deUna) for (const x of antes) x.remove();
+  else window.setTimeout(() => antes.forEach((x) => x.remove()), APARECE_MS);
+}

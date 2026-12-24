@@ -11,9 +11,9 @@ const $ = (id: string): HTMLElement | null => document.getElementById(id);
 
 /** Los dibujos bajan recién cuando hay a quién dibujar. Si no bajan, la página dice todo igual, sin las figuras. */
 let bajando: Promise<typeof import("./figuras") | null> | undefined;
-const conFiguras = (dibujar: (f: typeof import("./figuras")) => void): void => {
+const conFiguras = (dibujar: (f: typeof import("./figuras")) => void, sin?: () => void): void => {
   bajando ??= import("./figuras").catch(() => null);
-  void bajando.then((f) => f && dibujar(f));
+  void bajando.then((f) => (f ? dibujar(f) : sin?.()));
 };
 
 /**
@@ -35,16 +35,28 @@ const A_MEDIAS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   vVerdictWaiting: { "s-p2": "sP2Falta", "s-p3": "sP3Espera" },
 };
 const SIN_TESTIGO: Readonly<Record<string, string>> = { "s-p1": "sP1Nadie" };
-const queFalta = (): Readonly<Record<string, string>> => A_MEDIAS[Object.keys(A_MEDIAS).find((k) => texto(k) === $("verdict-title")?.textContent) ?? ""] ?? SIN_TESTIGO;
+/**
+ * Un evento con varios sorteos dice en su veredicto lo que sus comprobaciones no cuentan: un número que todavía no salió, la misma lista
+ * en otro evento, y un final que no cuadra, que pone en duda el resultado aunque lo demás dé bien.
+ */
+const evento = (): string | undefined => document.body.dataset.evento;
+const ESPERANDO: Readonly<Record<string, string>> = { "s-p2": "sP2Falta", "s-p3": "sP3Espera" };
+/** Falta el número de un sorteo y los otros ya salieron: sus ganadores están a la vista. */
+const ESPERA_UNO: Readonly<Record<string, string>> = { "s-p2": "sP2FaltaUno", "s-p3": "sP3EsperaUno" };
+const tiene = (que: string): boolean => !!evento() && !!$("verdict")?.dataset.falta?.split(" ").includes(que);
+const queLeFalta = (): Readonly<Record<string, string>> => ({ ...(tiene("esperando") ? ESPERANDO : {}), ...(tiene("espera-uno") ? ESPERA_UNO : {}), ...(tiene("otra") ? A_MEDIAS.vVerdictSealedAgain : {}) });
+const queFalta = (): Readonly<Record<string, string>> => evento() ? queLeFalta() : A_MEDIAS[Object.keys(A_MEDIAS).find((k) => texto(k) === $("verdict-title")?.textContent) ?? ""] ?? SIN_TESTIGO;
 
 /**
  * Los otros sellos de la misma lista llegan un momento después del verde y lo pueden bajar a amarillo. La fiesta y el oro los esperan,
- * con un tope: si no llegan, la página se queda con lo comprobado.
+ * con un tope: si no llegan, la página se queda con lo comprobado. Apenas se terminó de mirar, haya otros o no, ya no se espera.
  */
 const ESPERA_DE_LOS_SELLOS_MS = 2500;
 let sinEsperar = false, esperando = false;
 function yaSePuedeFestejar(): boolean {
-  if (sinEsperar || $("sec-seals")?.style.display === "block") return true;
+  // Un evento avisa solo cuándo terminó de mirar (`src/verify-v3.ts`).
+  if (evento()) return evento() !== "mirando";
+  if (sinEsperar || document.body.dataset.sellos === "mirados" || $("sec-seals")?.style.display === "block") return true;
   if (!esperando) setTimeout(() => {
     sinEsperar = true;
     pintar();
@@ -88,11 +100,12 @@ function pintar(): void {
   // El registro que falta grabar no es de la lista: lo cuenta el renglón del resultado.
   if (falta["s-p3"]) leidas.delete(texto("vCheckChain"));
   // Una lista que cuadra y que nadie selló no se puede dar por cerrada antes, diga lo que diga el resto.
-  const nadieLaSello = leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
+  const nadieLaSello = !evento() && leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
   for (const { id, bien, mal, de } of TRES) {
-    const fila = $(id), b = fila?.querySelector("b"), leido = estadoDeTres(leidas, de, texto, termino);
+    const fila = $(id), b = fila?.querySelector("b"), leido = id === "s-p3" && estado === "bad" && tiene("final") ? "bad" : estadoDeTres(leidas, de, texto, termino);
     const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);
-    const suyo = porque ? "pending" : leido;
+    // Las tres marcas salen con la fiesta: una puesta antes se podría tener que sacar.
+    const suyo = porque ? "pending" : leido === "ok" && estado === "ok" && !festeja ? "working" : leido;
     if (!fila || !b) continue;
     fila.dataset.estado = suyo;
     const k = porque ?? (suyo === "bad" || suyo === "pending" ? mal : bien);
@@ -100,51 +113,54 @@ function pintar(): void {
     if (b.textContent !== texto(k)) b.textContent = texto(k);
   }
   pintarGanadores(festeja);
+  // Los muñecos bajan recién ahora, con todo dicho: lo que se comprueba no espera a nadie. En un verde que espera los otros sellos, con la fiesta.
+  // En el enlace de un evento, cuando ya se miraron todos sus sorteos.
+  if (bajando && termino && evento() !== "mirando" && (estado !== "ok" || festeja)) conFiguras((f) => f.yaSeVio());
 }
 
 function pintarGanadores(oro: boolean): void {
   const lugar = $("s-ganadores"), caja = $("v-winners");
   if (!lugar || !caja) return;
-  const nombres = [...caja.querySelectorAll(".winner-name")].map((n) => n.textContent ?? ""), renglon = caja.querySelector(".winner-prize")?.textContent ?? "";
-  const esto = JSON.stringify([nombres.slice(0, 3), renglon, oro]);
+  const nombres = [...caja.querySelectorAll(".winner-name")].map((n) => n.textContent ?? "");
+  // Lo que dice la tarjeta de cada quien: con varios premios, cada persona levanta el suyo.
+  const renglones = [...caja.querySelectorAll(".winner-card")].slice(0, 3).map((c) => c.querySelector(".winner-prize")?.textContent ?? "");
+  const ellos = JSON.stringify([nombres.slice(0, 3), renglones]), esto = ellos + oro;
   if (esto === lugar.dataset.quienes) return;
+  // Si son los mismos y ahora se festejan, siguen a la vista hasta que llega su dorado. Si dejan de festejarse, el dorado se va ya.
+  if (!oro || !lugar.dataset.quienes?.startsWith(ellos)) lugar.replaceChildren();
   lugar.dataset.quienes = esto;
   lugar.dataset.cuantos = String(Math.min(3, nombres.length));
-  lugar.replaceChildren();
   if (!nombres.length) return;
-  conFiguras((f) => {
-    // Mientras bajaban pudo cambiar lo comprobado: se dibuja solo si sigue siendo lo mismo.
-    if (lugar.dataset.quienes !== esto) return;
+  conFiguras(async (f) => {
+    // Mientras tanto puede cambiar lo comprobado: se dibuja solo si sigue siendo lo mismo.
+    const de = await f.quienesSon(), sigue = (): boolean => lugar.dataset.quienes === esto;
     // Todo sale de los dibujos de la casa: el nombre solo elige la figura y no viaja adentro.
-    lugar.innerHTML = f.ganadores(nombres, f.dibujoDelPremio(renglon), oro);
-  });
+    if (sigue()) await f.ponerGanadores(lugar, nombres, renglones.map(f.dibujoDelPremio), oro, de, sigue);
+  }, () => void (lugar.dataset.cuantos = "0"));
 }
 
-/** La lista con su personaje al lado de cada nombre. Con mucha gente, solo los primeros: los demás van con su nombre. */
-const CON_FIGURA = 200;
+/** La lista con su personaje al lado de cada nombre. */
 function vestirLaLista(): void {
-  const filas = [...document.querySelectorAll("#v-names > i")].slice(0, CON_FIGURA);
-  if (filas.length) conFiguras((f) => filas.forEach((fila) => {
-    const vieja = fila.querySelector("img");
-    if (!vieja) return;
-    const cara = document.createElement("span");
-    cara.className = "s-carita";
-    cara.innerHTML = f.figuraChica([...fila.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(""));
-    vieja.replaceWith(cara);
-  }));
+  const lista = $("v-names");
+  if (lista && (bajando || lista.querySelector(":scope > i"))) conFiguras((f) => f.vestir(lista));
 }
 
 function buscando(): void {
   const campo = $("v-buscar") as HTMLInputElement | null, cara = $("s-buscado");
   if (!campo || !cara) return;
+  let vez = 0;
   const poner = (): void => {
-    conFiguras((f) => void (cara.innerHTML = f.figuraChica(campo.value)));
-    cara.classList.toggle("vacia", !campo.value.trim());
-    // Lo encontrado se trae a la vista adentro de la lista, sin mover la página.
+    const esta = ++vez;
+    // Lo encontrado se trae a la vista adentro de la lista, sin mover la página. Al lado de lo que se escribe va su mismo personaje, y si no es nadie, la sombra.
     const hallado = document.querySelector<HTMLElement>("#v-names i.match"), lista = $("v-names");
+    conFiguras(async (f) => {
+      const quien = hallado && await f.elDelRenglon(hallado);
+      // Si mientras tanto se escribió otra letra, vale lo último.
+      if (esta === vez) f.ponerCara(cara, quien, 66);
+    });
     if (hallado && lista) lista.scrollTo({ top: hallado.offsetTop - lista.clientHeight / 2 });
   };
-  campo.addEventListener("input", () => queueMicrotask(poner));
+  campo.addEventListener("input", () => setTimeout(poner));
   campo.addEventListener("focus", poner, { once: true });
 }
 
@@ -160,6 +176,7 @@ mirar("v-names", () => {
   pintar();
 }, { childList: true });
 mirar("sec-seals", pintar, { attributes: true, attributeFilter: ["style"] });
+new MutationObserver(pintar).observe(document.body, { attributes: true, attributeFilter: ["data-sellos"] });
 // El panel de los premios pagados trae sus textos aparte, con la flecha que acá no va.
 mirar("pagos-cuerpo", () => {
   for (const a of document.querySelectorAll("#pagos-cuerpo .gan-enlace")) if (sinFlecha(a.textContent ?? "") !== a.textContent) a.textContent = sinFlecha(a.textContent ?? "");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TARDE_PARA_ARRANCAR_S } from "./en-hora";
-import { TOPE_DEL_3D, TOPE_DEL_PLAN, topeDel3D, topeDelPlan } from "./tope-del-3d";
+import { TOPE_DEL_3D, TOPE_DEL_PLAN, topeDel3D, topeDelArmado, topeDelPlan } from "./tope-del-3d";
 
 describe("topeDel3D: cuánto se espera al 3D", () => {
   it("sin una hora fija, el tope de siempre", () => {
@@ -17,7 +17,7 @@ describe("topeDel3D: cuánto se espera al 3D", () => {
     }
   });
 
-  it("el celular que entra tarde no mira un escenario vacío ocho segundos, y un 3D ya bajado llega a abrirse", () => {
+  it("el celular que entra tarde no mira un escenario vacío todo ese rato, y un 3D ya bajado llega a abrirse", () => {
     const tope = topeDel3D({ inicio: 0 }, 60_000);
     expect(tope).toBeGreaterThanOrEqual(1000);
     expect(tope).toBeLessThan(2000);
@@ -38,5 +38,21 @@ describe("topeDelPlan: lo que el mundo sin WebGL espera al plan del juego", () =
     }
     // Un plan ya bajado alcanza a abrirse aunque la hora haya pasado hace rato.
     expect(topeDelPlan({ inicio }, inicio + 60_000)).toBeGreaterThan(0);
+  });
+});
+
+describe("topeDelArmado: lo que un juego ya bajado espera a su escena", () => {
+  it("sin una hora fija no hay tope", () => {
+    expect(topeDelArmado(null, 5000)).toBeNull();
+    expect(topeDelArmado(undefined, 5000)).toBeNull();
+  });
+
+  it("no se suma a la espera de bajarlo: con las dos, la sala todavía arranca a la par, y pasada la hora no espera más", () => {
+    const inicio = 100_000;
+    for (const falta of [0, 300, 4000]) {
+      const bajo = inicio - falta + topeDel3D({ inicio }, inicio - falta), listo = bajo + (topeDelArmado({ inicio }, bajo) as number);
+      expect((listo - inicio) / 1000, `${falta}`).toBeLessThan(TARDE_PARA_ARRANCAR_S);
+    }
+    expect(topeDelArmado({ inicio }, inicio + 60_000)).toBe(0);
   });
 });

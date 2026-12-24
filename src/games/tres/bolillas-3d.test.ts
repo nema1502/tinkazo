@@ -1,682 +1,670 @@
-// @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { CANICA_R, CIRCULO_R } from "../pixi/bolillas-plan";
-import type { Mapeo, Tiro } from "../pixi/bolillas-plan";
-import { trayectoriaDe } from "../pixi/bolillas-plan";
-import { crearMapa } from "./camara";
-import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
+import { join } from "node:path";
+import { gsap } from "gsap";
+import { Quaternion } from "three";
+import { describe, expect, it, vi } from "vitest";
+import { writeStory } from "../drama";
+import { azarDe, sembrar } from "../pixi/kit/azar";
+import type { Contexto } from "../pixi/kit/tipos";
+import { CONTACTO_MANO, MANO_LARGA, RODAR_ENTRA, contactoDe, planBolillas, trayectoriaDe, type Datos } from "../pixi/bolillas-plan";
+import { golpesDePremios } from "../pixi/kit/golpes";
+import { MARCAS_MAX, reservaDeMarcas } from "../pixi/kit/marcador";
+import { DE_SIEMPRE, altoDeVarios } from "../pixi/cartel-de-varios";
+import { LEGIBLE } from "../pixi/letra";
+import { altoCartelDe, centroCartel, filasEnCartel, nombresEnCartel } from "../pixi/stage-cartel";
+import { RADIO_MANO, RADIO_VIDRIO } from "../pixi/bolillas-arte";
+import { caraDe, ladosDe, lugarDelNombre, masTapada, nombreAdelante } from "../pixi/bolillas-nombres";
+import { TAPA_POCO, carasDe, ladosDeVarios, nombreDeLaQueSale } from "../pixi/bolillas-nombres-3d";
+import { TEXTOS } from "../pixi/bolillas-textos";
+import { giroDe, ultimoSol } from "./bolillas-3d";
+import { crearActos } from "./bolillas-3d-gente";
+import { SALTO, caraEn, crearMira, delContador, enPantalla, esParada, filaDeMarcas, lasMarcas, horaDelSol, horaDelUltimo, puestoDeGanar, puestosEnGradas, puestosEnRonda, puestosQueMiran, renglonesDeMas, vitralesDe, type P3, type Pant, type Puesto } from "./bolillas-3d-mira";
+import { BAJAN, BAJAR_DURA, VUELVE, armarCoreografia, enAlto } from "./bolillas-3d-vuelos";
 import { tiene3D } from "./registro";
-import { CANICA_ESCALA } from "../pixi/bolillas-arte";
-import {
-  ESTALLIDO_ENEMIGO, ESTALLIDO_MANO, ESTRELLA_PUNTAS, LINEAS_N, SACUDIDA_MAX, T_DESVIO, TIRADOR,
-  LLEGADA_TITILA, TEETER_ALTO, TEETER_FRECUENCIA, ZOOM_MAX, camaraBolillas, giroDelCasi, GIRO_ALTO,
-  DESTELLO_ALFA, DESTELLO_RADIO_TOPE, DESTELLO_VIDA, destelloDe,
-  estallidoDe, estallidosDe, lugarDelMundo, mezclarPose, perfilBolillas, poseDelCerca, poseSacudida,
-  posePersecucion, poseTiro, rodadoDe, rodadoDelTurno, sacudidaDe, teeterDelCasi, titileo, ventanaCadena,
-  type EntradaBolillas, type Estallido,
-} from "./bolillas-3d";
-import { cercaDe, dibujoDe, LIMITE_EN_JUEGO, RADIO_DIBUJO } from "../pixi/bolillas-arte";
+import { JUEGOS_CON_3D, ofrece3D } from "./ofrecidos";
 
 /**
- * Bolillas en 3D no decide nada: dibuja lo que el plan puro (`pixi/bolillas-plan.ts`) ya puso. Estas pruebas cuidan
- * las cuentas puras (el lugar del mundo, la pose de cada tiro, el titileo en la tiza), que la cámara no depende de
- * quién gana, y el cableado: el módulo está en el registro del 3D pero Bolillas no se ofrece en 3D por defecto (D3).
+ * Bolillas en 3D, sin navegador: las canicas en el aire, la cámara, los nombres sobre lo que ella ve, lo que hace la gente y lo que
+ * podría decir antes de tiempo quién gana. Cómo se ve se mira en capturas.
  */
 
-// Bajo jsdom `import.meta.url` no es `file://`: se resuelve desde la raíz del repo.
-const fuente = (f: string): string => readFileSync(resolve(process.cwd(), "src/games/tres", f), "utf8");
+function datosDe(n: number, premios: number, s: number): Datos {
+  const rng = sembrar(s), ronda = String(s).padStart(8, "0").repeat(8);
+  const ganadores = Array.from({ length: premios }, (_, i) => (s + i) % n);
+  const ctx: Contexto = {
+    nombres: Array.from({ length: n }, (_, i) => `Persona ${i + 1}`), ganadores, ronda, rng, idioma: "es",
+    txt: (clave, ...args) => {
+      const v = (TEXTOS.es as Record<string, unknown>)[clave];
+      return typeof v === "function" ? (v as (...a: readonly unknown[]) => string)(...args) : String(v ?? clave);
+    },
+    azar: (etiqueta) => azarDe(ronda, etiqueta),
+    historia: (actores, ganador) => writeStory(rng, actores, ganador),
+  };
+  return planBolillas(ctx).datos;
+}
 
-/** Un tiro de ejemplo, con sus datos tal como el plan los trae (unidades del círculo). */
-const TIRO: Tiro = {
-  tirador: 1,
-  mio: 1,
-  diana: 3,
-  slot: 2,
-  t: 10,
-  tMano: 9.6,
-  choque: { x: 0.1, y: 0.2 },
-  empuje: { dir: { x: 0.8, y: -0.6 }, donde: { x: 0.5, y: -0.2 }, hasta: { x: 0.42, y: -0.14 }, vuelo: 0.4 },
-  mano: { hasta: { x: 0.14, y: 0.07 } },
-  desde: { x: 1.4, y: 0.3 },
-  impacto: { x: 0.5, y: -0.2 },
-  salida: { dir: { x: 0.6, y: 0.8 }, tiza: { x: 0.86, y: 0.48 }, fuerza: 1.1, vuelo: 0.4 },
-  deflexion: { dir: { x: -0.8, y: 0.6 }, hasta: { x: 0.14, y: 0.07 } },
+const lejos = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const PANTALLAS = {
+  tele: { w: 1920, h: 1080, k: 1.5, top: 82, bottom: 974 },
+  laptop: { w: 1366, h: 768, k: 1.067, top: 60, bottom: 655 },
+  celular: { w: 390, h: 844, k: 0.93, top: 100, bottom: 726 },
+  acostado: { w: 844, h: 390, k: 0.62, top: 40, bottom: 335 },
+} as const;
+const CASOS = [[2, 1], [3, 2], [5, 1], [8, 1], [8, 3], [12, 1], [12, 5], [12, 11], [18, 1], [60, 2]] as const;
+
+/** El cartel de quien gana, como lo pone el estadio (crece desde los 0,12 s del golpe): su medio, la mitad de su alto y hasta dónde dice que llega (`placaBajo`). En un celular, con cada nombre en dos renglones. */
+const cartelDe = (p: Pick<Pant, "w" | "h" | "k">, premios: number) => {
+  const parada = esParada(p), titulo = 1.2 * LEGIBLE.prin * p.k, filas = filasEnCartel(premios, false, parada);
+  const alto = filas > DE_SIEMPRE ? altoDeVarios(filas, parada, p.k, titulo) : altoCartelDe(filas + (parada ? nombresEnCartel(premios, false, parada) : 0), p.k, titulo), medio = centroCartel(alto, p.k, p.h, parada);
+  return { medio, mitad: alto / 2, llega: medio + alto / 2 + 10 * p.k };
 };
 
-/** Pantallas de ejemplo: el mapa de la casa con la unidad de cada una. */
-const PANTALLAS = [
-  { nombre: "ancho", u: 1.067, mapeo: { cx: 683, cy: 330, e: 300 } as Mapeo },
-  { nombre: "celular", u: 0.54, mapeo: { cx: 195, cy: 380, e: 130 } as Mapeo },
-];
-
-describe("el mundo 3D se apoya donde el 2D puso el círculo", () => {
-  for (const pant of PANTALLAS) {
-    it(`${pant.nombre}: un punto del plan, por el grupo del mundo, cae donde la cuenta de la casa lo lleva`, () => {
-      const mapa = crearMapa(perfilBolillas(), pant.u);
-      const { px, pz, K, Kz } = lugarDelMundo(mapa, pant.mapeo);
-      for (const q of [
-        { x: 0, y: 0 },
-        { x: 1, y: 0 },
-        { x: 0, y: 1 },
-        { x: -0.7, y: 0.55 },
-        { x: 1.55, y: -1.2 },
-      ]) {
-        const [x3, , z3] = mapa.a3D(pant.mapeo.cx + q.x * pant.mapeo.e, pant.mapeo.cy + q.y * pant.mapeo.e, 0);
-        // El grupo (posición + escala) y la cuenta directa llegan al mismo lugar.
-        expect(px + K * q.x).toBeCloseTo(x3, 6);
-        expect(pz + Kz * q.y).toBeCloseTo(z3, 6);
+describe("las canicas en el aire", () => {
+  it("ninguna atraviesa a otra: ni al entrar, ni la que tiran, ni la que vuelve a la mano", () => {
+    let peor = 0, donde = "";
+    for (const parada of [false, true]) for (const [n, premios] of CASOS) for (let s = 1; s <= 8; s++) {
+      const d = datosDe(n, premios, s), c = armarCoreografia(d, parada);
+      for (let t = 0; t < d.duracion; t += 0.04) {
+        const cs = d.canicas.map((_, i) => ({ ...c.canica(i, { t, tr: 0 }), r: RADIO_VIDRIO })).filter((x) => x.donde !== "mano").map(({ p, r }) => ({ p, r }));
+        for (const x of c.deMano(t)) if (x.vuela) cs.push({ p: x.p, r: RADIO_MANO });
+        for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+          const [a, b] = [cs[i] as (typeof cs)[number], cs[j] as (typeof cs)[number]], encima = 1 - lejos(a.p, b.p) / (a.r + b.r);
+          if (encima > peor) [peor, donde] = [encima, `${n} personas, ${premios} premios, semilla ${s}, segundo ${t.toFixed(2)}`];
+        }
       }
-      // La altura escala por K: `alto` plan-units son `alto * e` píxeles del dibujo (la misma cuenta del sapo).
-      const [, y3] = mapa.a3D(0, 0, 2 * pant.mapeo.e);
-      expect(K * 2).toBeCloseTo(y3, 6);
+    }
+    // El auditor de física perdona un 12 %.
+    expect(peor, donde).toBeLessThan(0.05);
+  });
+
+  it("la que tiran sale de la mano de quien le toca y llega al punto del plan en el segundo del plan", () => {
+    for (const [n, premios] of CASOS) {
+      const d = datosDe(n, premios, 5), c = armarCoreografia(d, false);
+      for (const x of d.tiros) {
+        const toca = contactoDe(x.desde, x.choque), justo = c.deMano(x.tMano).find((y) => y.vuela), sale = c.deMano(x.tMano - MANO_LARGA + 1e-6).find((y) => y.vuela);
+        expect(justo?.quien).toBe(x.tirador);
+        expect(lejos(justo?.p as P3, [toca.x, RADIO_MANO, toca.y])).toBeLessThan(1e-6);
+        expect(Math.hypot(toca.x - x.choque.x, toca.y - x.choque.y)).toBeCloseTo(CONTACTO_MANO, 6);
+        const q = c.puestoDe(x.mio);
+        expect(lejos(sale?.p as P3, [q.x, q.y + 0.6 * q.alto, q.z])).toBeLessThan(0.5 * q.alto);
+        // Y no se va más bajo que la sal.
+        for (let t = x.tMano - MANO_LARGA; t < x.tMano + 0.5; t += 0.02) for (const y of c.deMano(t)) expect(y.p[1]).toBeGreaterThanOrEqual(RADIO_MANO - 1e-9);
+      }
+    }
+  });
+
+  it("la que sale cruza la tiza como dice el plan y, medio segundo después, está en la mano de su dueño hasta el final", () => {
+    for (const [n, premios] of CASOS) {
+      const d = datosDe(n, premios, 9), c = armarCoreografia(d, false);
+      for (const x of d.tiros) {
+        const cruza = x.t + x.salida.vuelo, ve = (t: number) => c.canica(x.slot, { t, tr: 0 });
+        expect(ve(cruza - 0.01).donde).toBe("suelo");
+        expect(lejos(ve(cruza + 1e-6).p, [x.salida.tiza.x, RADIO_VIDRIO, x.salida.tiza.y])).toBeLessThan(1e-3);
+        expect(ve(cruza + VUELVE + 0.01)).toMatchObject({ donde: "mano", p: enAlto(c.puestoDe(x.slot)) });
+        expect(ve(d.duracion + 3).donde).toBe("mano");
+      }
+      // Rodando, las que siguen están donde las pone el plan.
+      const t = d.tTroya + 0.3;
+      d.canicas.forEach((_, s) => {
+        const { p } = trayectoriaDe(d, s, t), q = c.canica(s, { t, tr: 0 }).p;
+        expect(Math.hypot(p.x - q[0], p.y - q[2])).toBeLessThan(0.03);
+      });
+    }
+  });
+
+  it("entra desde la mano de su dueño y llega a su lugar en el segundo del plan", () => {
+    const d = datosDe(12, 1, 3), c = armarCoreografia(d, false);
+    d.entradas.forEach((en, s) => {
+      expect(c.canica(s, { t: en.t - 0.01, tr: 0 }).donde).toBe("mano");
+      const llega = c.canica(s, { t: en.t + RODAR_ENTRA - 1e-6, tr: 0 }).p, p = d.posiciones[s] as { x: number; y: number };
+      expect(lejos(llega, [p.x, RADIO_VIDRIO, p.y])).toBeLessThan(1e-3);
     });
-  }
-});
-
-/** Un plan mínimo para mirar la cadena del tiro: las canicas donde el fixture las deja y un casi que no se usa acá. */
-const PLAN_CADENA = {
-  posiciones: [{ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 0.5, y: -0.2 }, { x: -0.4, y: 0.6 }],
-  tiros: [TIRO],
-  casi: { t: 20, ganador: 0, slot: 0, desde: { x: 0, y: 0 }, dir: { x: 0, y: 1 }, titila: { x: 0, y: 0.94 } },
-  duracion: 23.4,
-};
-
-describe("la cadena del turno en 3D (S23): de la mano a mi canica y a la del enemigo (S21)", () => {
-  it("las ventanas del turno salen del plan y van en orden: suelte, toque, empuje, salida", () => {
-    const v = ventanaCadena(TIRO);
-    expect(v.suelte).toBeCloseTo(TIRO.tMano - TIRADOR, 9);
-    expect(v.tMano).toBe(TIRO.tMano);
-    expect(v.t).toBe(TIRO.t);
-    expect(v.finMano).toBeCloseTo(TIRO.tMano + T_DESVIO, 9);
-    expect(v.tiza).toBeCloseTo(TIRO.t + TIRO.salida.vuelo, 9);
-    expect(v.suelte).toBeLessThan(v.tMano);
-    expect(v.tMano).toBeLessThan(v.t);
-    expect(ventanaCadena(TIRO)).toEqual(ventanaCadena(TIRO));
   });
 
-  it("la mano larga de `desde`, pega en mi canica (`choque`) a la hora `tMano` y de ahí deriva a `mano.hasta`", () => {
-    const largada = poseTiro(TIRO, TIRO.tMano - TIRADOR);
-    expect(largada?.estado).toBe("ida");
-    expect(largada?.x).toBeCloseTo(TIRO.desde.x, 9);
-    expect(largada?.y).toBeCloseTo(TIRO.desde.y, 9);
-    const medio = poseTiro(TIRO, TIRO.tMano - TIRADOR / 2) as { x: number; y: number; estado: string; f: number };
-    expect(medio.f).toBeCloseTo(0.5, 9);
-    expect(medio.x).toBeCloseTo((TIRO.desde.x + TIRO.choque.x) / 2, 9);
-    expect(medio.y).toBeCloseTo((TIRO.desde.y + TIRO.choque.y) / 2, 9);
-    const toque = poseTiro(TIRO, TIRO.tMano);
-    expect(toque?.estado).toBe("ida");
-    expect(toque?.f).toBeCloseTo(1, 9);
-    expect(toque?.x).toBeCloseTo(TIRO.choque.x, 9);
-    expect(toque?.y).toBeCloseTo(TIRO.choque.y, 9);
-    // La mano ya no va contra la canica del enemigo: el primer choque es con la mía.
-    expect(Math.hypot((toque?.x ?? 0) - TIRO.impacto.x, (toque?.y ?? 0) - TIRO.impacto.y)).toBeGreaterThan(CANICA_R);
-    const desvio = poseTiro(TIRO, TIRO.tMano + 0.001);
-    expect(desvio?.estado).toBe("desvio");
-    const freno = poseTiro(TIRO, TIRO.tMano + T_DESVIO);
-    expect(freno?.x).toBeCloseTo(TIRO.mano.hasta.x, 9);
-    expect(freno?.y).toBeCloseTo(TIRO.mano.hasta.y, 9);
-    expect(poseTiro(TIRO, TIRO.tMano - TIRADOR - 0.001)).toBeNull();
-    expect(poseTiro(TIRO, TIRO.tMano + T_DESVIO + 0.001)).toBeNull();
-    for (let i = 0; i < 20; i++) {
-      const t = TIRO.tMano - TIRADOR + (i / 19) * (TIRADOR + T_DESVIO);
-      expect(poseTiro(TIRO, t)).toEqual(poseTiro(TIRO, t));
+  it("gira lo que rueda y nunca vuelve de golpe a como estaba", () => {
+    const a = new Quaternion(), b = new Quaternion();
+    for (const [n, premios] of [[8, 1], [12, 3]] as const) {
+      const d = datosDe(n, premios, 4);
+      d.canicas.forEach((_, s) => {
+        for (let t = (d.entradas[s]?.t ?? 0) + RODAR_ENTRA + 0.02; t < d.duracion; t += 1 / 60) {
+          giroDe(d, s, t, a);
+          giroDe(d, s, t + 1 / 60, b);
+          // Lo más rápido que rueda una canica es la que sale disparada, y en el aire da una vuelta en medio segundo.
+          expect(a.angleTo(b), `${n} personas, asiento ${s}, segundo ${t.toFixed(2)}`).toBeLessThan(0.9);
+        }
+      });
+    }
+  });
+});
+
+describe("la cámara", () => {
+  it("el círculo entero se ve en toda la troya, en las cuatro pantallas, y el horizonte va derecho", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const n of [2, 5, 8, 12]) for (let s = 1; s <= 4; s++) {
+      const d = datosDe(n, 1, s), mira = crearMira(d, p);
+      for (let t = d.tTroya; t < horaDelUltimo(d); t += 0.25) {
+        const toma = mira({ t, tr: 0 });
+        for (let a = 0; a < 6.28; a += 0.3) {
+          const q = enPantalla(toma, p, [Math.cos(a), 0, Math.sin(a)]);
+          expect(q.x, `${nombre} con ${n}`).toBeGreaterThanOrEqual(-1);
+          expect(q.x, `${nombre} con ${n}`).toBeLessThanOrEqual(p.w + 1);
+          expect(q.y, `${nombre} con ${n}`).toBeGreaterThanOrEqual(p.top - 1);
+          expect(q.y, `${nombre} con ${n}`).toBeLessThanOrEqual(p.bottom + 1);
+        }
+        // Dos puntos a la misma altura del mundo, a un lado y al otro, quedan a la misma altura de la pantalla.
+        expect(enPantalla(toma, p, [-1, 0, 0]).y).toBeCloseTo(enPantalla(toma, p, [1, 0, 0]).y, 6);
+        expect(toma.pos[0]).toBeCloseTo(toma.mira[0], 9);
+      }
     }
   });
 
-  it("mi canica rueda de `choque` a `empuje.hasta` entre tMano y t, y la del enemigo cruza la tiza en su vuelo", () => {
-    const antes = trayectoriaDe(PLAN_CADENA, TIRO.mio, TIRO.tMano - 0.01);
-    expect(antes.estado).toBe("dentro");
-    const arranque = trayectoriaDe(PLAN_CADENA, TIRO.mio, TIRO.tMano);
-    expect(arranque.estado).toBe("vuela");
-    expect(arranque.p.x).toBeCloseTo(TIRO.choque.x, 9);
-    const medio = trayectoriaDe(PLAN_CADENA, TIRO.mio, (TIRO.tMano + TIRO.t) / 2);
-    expect(medio.estado).toBe("vuela");
-    expect(Math.hypot(medio.p.x - TIRO.choque.x, medio.p.y - TIRO.choque.y)).toBeGreaterThan(0);
-    const freno = trayectoriaDe(PLAN_CADENA, TIRO.mio, TIRO.t);
-    expect(freno.estado).toBe("dentro");
-    expect(freno.p.x).toBeCloseTo(TIRO.empuje.hasta.x, 9);
-    expect(freno.p.y).toBeCloseTo(TIRO.empuje.hasta.y, 9);
-
-    const enemigo = trayectoriaDe(PLAN_CADENA, TIRO.slot, TIRO.t);
-    expect(enemigo.estado).toBe("vuela");
-    expect(enemigo.p.x).toBeCloseTo(TIRO.empuje.donde.x, 9);
-    const aMitad = trayectoriaDe(PLAN_CADENA, TIRO.slot, TIRO.t + TIRO.salida.vuelo / 2);
-    expect(aMitad.estado).toBe("vuela");
-    const afuera = trayectoriaDe(PLAN_CADENA, TIRO.slot, TIRO.t + TIRO.salida.vuelo);
-    expect(afuera.estado).toBe("afuera");
-    // Cruza a lo largo de `salida.dir` desde el empuje, nunca de vuelta (S21): la distancia que vuela es
-    // la que el plan mide entre `empuje.donde` y su `salida.tiza`.
-    const largo = Math.hypot(TIRO.salida.tiza.x - TIRO.empuje.donde.x, TIRO.salida.tiza.y - TIRO.empuje.donde.y);
-    expect(afuera.p.x).toBeCloseTo(TIRO.empuje.donde.x + TIRO.salida.dir.x * largo, 9);
-    expect(afuera.p.y).toBeCloseTo(TIRO.empuje.donde.y + TIRO.salida.dir.y * largo, 9);
-    // S21: cruza la tiza hacia afuera (el fixture no trae la salida alineada al empuje; la alineación del
-    // plan se prueba en su propia suite, acá solo se cuida que la vista la saque hacia afuera).
-    expect(Math.hypot(TIRO.salida.tiza.x, TIRO.salida.tiza.y)).toBeGreaterThan(Math.hypot(TIRO.empuje.donde.x, TIRO.empuje.donde.y));
-  });
-});
-
-describe("el rodado de la cadena: mi canica gira mientras empuja", () => {
-  it("el eje es perpendicular al viaje y los radianes son la distancia rodada sobre el radio", () => {
-    const r = rodadoDe({ x: 0, y: 0 }, { x: 0, y: 2 }, 0.5, 2);
-    expect(Math.hypot(r.eje.x, r.eje.y)).toBeCloseTo(1, 9);
-    expect(r.eje.x * 0 + r.eje.y * 2).toBeCloseTo(0, 9);
-    expect(r.giro).toBeCloseTo(0.5, 9);
-    expect(rodadoDe({ x: 0, y: 0 }, { x: 1, y: 0 }, -1, 1).giro).toBe(0);
-    expect(rodadoDe({ x: 0, y: 0 }, { x: 1, y: 0 }, 5, 1).giro).toBeCloseTo(1, 9);
-    expect(rodadoDe({ x: 0, y: 0 }, { x: 0, y: 0 }, 0.5, 1).giro).toBe(0);
-    expect(rodadoDe({ x: 0.2, y: -0.1 }, { x: 0.2, y: -0.1 }, 0.5, 1)).toEqual(rodadoDe({ x: 0.2, y: -0.1 }, { x: 0.2, y: -0.1 }, 0.5, 1));
+  it("no pega saltos: de un cuadro al otro se mueve poco", () => {
+    for (const [n, premios] of [[2, 1], [8, 1], [12, 3], [60, 1]] as const) {
+      const d = datosDe(n, premios, 2), mira = crearMira(d, PANTALLAS.tele);
+      let antes = mira({ t: 0, tr: 0 });
+      for (let t = 1 / 60; t < d.duracion; t += 1 / 60) {
+        const c = mira({ t, tr: 0 });
+        expect(lejos(c.pos, antes.pos), `con ${n}, segundo ${t.toFixed(2)}`).toBeLessThan(0.16);
+        antes = c;
+      }
+    }
   });
 
-  it("mi canica gira solo mientras rueda el empuje; en la hora `t` se frena; la del enemigo gira al salir", () => {
-    expect(rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano - 0.01, 1)).toBeNull();
-    const medio = rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano + (TIRO.t - TIRO.tMano) / 2, 1) as { giro: number };
-    expect(medio.giro).toBeGreaterThan(0);
-    // Rueda lo que el plan dice que se movió: los radianes son la distancia viva sobre el radio.
-    const medioTray = trayectoriaDe(PLAN_CADENA, TIRO.mio, TIRO.tMano + (TIRO.t - TIRO.tMano) / 2);
-    const rodado = Math.hypot(medioTray.p.x - TIRO.choque.x, medioTray.p.y - TIRO.choque.y);
-    expect(medio.giro).toBeCloseTo(rodado, 9);
-    const antes = rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano + 0.05, 1) as { giro: number };
-    const despues = rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano + 0.15, 1) as { giro: number };
-    expect(despues.giro).toBeGreaterThan(antes.giro);
-    expect(rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.t, 1)).toBeNull();
-    const salida = rodadoDelTurno(PLAN_CADENA, TIRO.slot, TIRO.t + TIRO.salida.vuelo / 2, 1) as { giro: number };
-    expect(salida.giro).toBeGreaterThan(0);
-    expect(rodadoDelTurno(PLAN_CADENA, TIRO.slot, TIRO.t - 0.01, 1)).toBeNull();
-    expect(rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano + 0.1, 1)).toEqual(rodadoDelTurno(PLAN_CADENA, TIRO.mio, TIRO.tMano + 0.1, 1));
+  it("no dice quién gana: con otro en su lugar, la toma es la misma hasta el golpe", () => {
+    const horas = (d: Datos, hasta: number): number[] => Array.from({ length: 60 }, (_, i) => (i * hasta) / 60);
+    for (const p of [PANTALLAS.tele, PANTALLAS.celular]) for (let s = 1; s <= 6; s++) {
+      // Con uno: hasta que la cámara se acerca al último tiro, y ahí encuadra a las dos que quedan por igual.
+      const uno = datosDe(12, 1, s), rival = { ...uno, ganador: uno.rival, ganadores: [uno.rival], rival: uno.ganador }, a = crearMira(uno, p), b = crearMira(rival, p);
+      for (const t of horas(uno, horaDelUltimo(uno))) expect(a({ t, tr: 0 })).toEqual(b({ t, tr: 0 }));
+      // Con varios, hasta el golpe: el orden de los premios no mueve nada.
+      const tres = datosDe(12, 3, s), alReves = { ...tres, ganadores: [...tres.ganadores].reverse(), ganador: tres.ganadores[2] as number }, c = crearMira(tres, p), e = crearMira(alReves, p);
+      for (const t of horas(tres, tres.duracion)) expect(c({ t, tr: 0 })).toEqual(e({ t, tr: 0 }));
+    }
   });
 
-  it("si la misma canica empuja en dos turnos (la rotación puede repetir), gira en el que está rodando", () => {
-    const segundo: Tiro = {
-      ...TIRO,
-      tMano: 12,
-      t: 12.4,
-      desde: { x: -1.4, y: 0.5 },
-      choque: { x: -0.2, y: 0.1 },
-      empuje: { dir: { x: 0.9, y: 0.2 }, donde: { x: 0.7, y: 0.3 }, hasta: { x: 0.55, y: 0.28 }, vuelo: 0.4 },
-      mano: { hasta: { x: -0.15, y: 0.3 } },
+  it("los nombres no se tapan entre ellos: se acomodan sobre lo que ve la cámara", () => {
+    const cuenta = (p: (typeof PANTALLAS)[keyof typeof PANTALLAS], n: number): { pares: number; encima: number } => {
+      let pares = 0, encima = 0;
+      for (let s = 1; s <= 24; s++) {
+        const d = datosDe(n, 1, s), mira = crearMira(d, p);
+        d.tiros.forEach((_, k) => {
+          const previo = d.tiros[k - 1], t = Math.max(d.tTroya, previo ? previo.t + previo.salida.vuelo : 0) + 0.35, toma = mira({ t, tr: 0 });
+          const cs = d.canicas.flatMap((quien, slot) => {
+            if (d.tiros.slice(0, k).some((x) => x.diana === quien)) return [];
+            const q = trayectoriaDe(d, slot, t).p, a = enPantalla(toma, p, [q.x, RADIO_VIDRIO, q.y]);
+            // Un nombre de trece letras, y en un celular parado con muchas, el nombre y la inicial.
+            return [{ x: a.x, y: a.y, r: (RADIO_VIDRIO * p.h) / 2 / Math.tan(toma.fov / 2) / a.fondo, w: ((esParada(p) && n > 6 ? 9 : 13) * 11.2 + 30) * p.k, h: 39 * p.k }];
+          });
+          const lados = ladosDe(cs, { x0: 4, y0: p.top, x1: p.w - 4, y1: p.bottom }, 5 * p.k), cajas = cs.map((c, i) => ({ ...lugarDelNombre(c, lados[i] as (typeof lados)[number], 5 * p.k), w: c.w, h: c.h }));
+          cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => {
+            pares++;
+            const area = Math.max(0, (a.w + b.w) / 2 - Math.abs(a.x - b.x)) * Math.max(0, (a.h + b.h) / 2 - Math.abs(a.y - b.y));
+            if (area > 0.04 * a.w * a.h) encima++;
+          }));
+        });
+      }
+      return { pares, encima };
     };
-    const d = { tiros: [TIRO, segundo] };
-    expect(rodadoDelTurno(d, TIRO.mio, 11, 1)).toBeNull();
-    const r = rodadoDelTurno(d, TIRO.mio, 12.2, 1) as { giro: number };
-    expect(r.giro).toBeGreaterThan(0);
-    expect(rodadoDelTurno(d, TIRO.mio, 12.4, 1)).toBeNull();
+    for (const n of [2, 5, 8]) for (const [nombre, p] of Object.entries(PANTALLAS)) expect(cuenta(p, n).encima / Math.max(1, cuenta(p, n).pares), `${nombre} con ${n}`).toBeLessThan(0.004);
+    // Con el círculo lleno, uno de cada mil pares en una pantalla ancha, y en la palma de la mano, pocos más.
+    for (const nombre of ["tele", "laptop"] as const) expect(cuenta(PANTALLAS[nombre], 12).encima / cuenta(PANTALLAS[nombre], 12).pares, nombre).toBeLessThan(0.002);
+    expect(cuenta(PANTALLAS.acostado, 12).encima / cuenta(PANTALLAS.acostado, 12).pares).toBeLessThan(0.015);
+    // Parada, la gente va grande y al círculo le queda menos alto: dos de cada cien pares se tocan en una punta.
+    expect(cuenta(PANTALLAS.celular, 12).encima / cuenta(PANTALLAS.celular, 12).pares).toBeLessThan(0.022);
   });
 });
 
-describe("el estallido de pelea en los dos choques del turno (S22)", () => {
-  it("hay uno en cada impacto: el de la mano en `choque`/`tMano` y el grande en `empuje.donde`/`t`", () => {
-    const mano = estallidoDe(TIRO, "mano", TIRO.tMano) as Estallido;
-    expect(mano.golpe).toBe("mano");
-    expect(mano.t0).toBe(TIRO.tMano);
-    expect(mano.x).toBeCloseTo(TIRO.choque.x, 9);
-    expect(mano.y).toBeCloseTo(TIRO.choque.y, 9);
-    expect(mano.vida).toBe(ESTALLIDO_MANO);
-    const enemigo = estallidoDe(TIRO, "enemigo", TIRO.t) as Estallido;
-    expect(enemigo.golpe).toBe("enemigo");
-    expect(enemigo.t0).toBe(TIRO.t);
-    expect(enemigo.x).toBeCloseTo(TIRO.empuje.donde.x, 9);
-    expect(enemigo.y).toBeCloseTo(TIRO.empuje.donde.y, 9);
-    expect(enemigo.vida).toBe(ESTALLIDO_ENEMIGO);
-    // La ventana de cada estallido: antes no hay, y muere exacto al final.
-    expect(estallidoDe(TIRO, "mano", TIRO.tMano - 0.001)).toBeNull();
-    expect(estallidoDe(TIRO, "mano", TIRO.tMano + ESTALLIDO_MANO + 1e-6)).toBeNull();
-    expect(estallidoDe(TIRO, "enemigo", TIRO.t + ESTALLIDO_ENEMIGO + 1e-6)).toBeNull();
-  });
-
-  it("la estrella y las líneas de velocidad radian del impacto, y el golpe grande es más grande y más largo", () => {
-    const medioMano = estallidoDe(TIRO, "mano", TIRO.tMano + ESTALLIDO_MANO * 0.45) as Estallido;
-    const medioEnemigo = estallidoDe(TIRO, "enemigo", TIRO.t + ESTALLIDO_ENEMIGO * 0.45) as Estallido;
-    expect(medioMano.puntas).toHaveLength(ESTRELLA_PUNTAS);
-    expect(medioMano.lineas).toHaveLength(LINEAS_N);
-    expect(medioEnemigo.puntas).toHaveLength(ESTRELLA_PUNTAS);
-    expect(medioEnemigo.lineas).toHaveLength(LINEAS_N);
-    for (const p of medioMano.puntas) {
-      expect(Number.isFinite(p.a)).toBe(true);
-      expect(p.largo).toBeGreaterThan(0);
+describe("ningún nombre en la cara de nadie", () => {
+  it.each(Object.entries(PANTALLAS))("en %s, ni el de las que juegan ni el de la que vuelve a su dueño tapan más de un 10 % de una cara", (nombre, p) => {
+    for (const n of [5, 8, 12, 18, 24]) for (const s of [2, 5, 9]) {
+      const d = datosDe(n, 1, s), parada = esParada(p), c = armarCoreografia(d, parada), acto = crearActos(d, c, parada), mira = crearMira(d, p);
+      const w = ((n > d.canicas.length || (parada && d.canicas.length > 6) ? 9 : 13) * 11.2 + 30) * p.k, h = 39 * p.k, aire = 5 * p.k;
+      const caja = (x: number, y: number) => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
+      const caras = (t: number) => Array.from({ length: n }, (_, i) => caraEn(mira({ t, tr: 0 }), p, acto(i, { t, tr: 0 }, [0, 0, 0]).en));
+      let lados: ReturnType<typeof ladosDe> = [], quedan: number[] = [];
+      d.tiros.forEach((x, k) => {
+        const previo = d.tiros[k - 1], t = Math.max(d.tTroya, previo ? previo.t + previo.salida.vuelo : 0), toma = mira({ t: t + 0.7, tr: 0 }), antes = new Map(quedan.map((slot, i) => [slot, lados[i]]));
+        quedan = d.canicas.map((_, slot) => slot).filter((slot) => !d.tiros.slice(0, k).some((y) => y.slot === slot));
+        const cs = quedan.map((slot) => {
+          const q = trayectoriaDe(d, slot, t).p, a = enPantalla(toma, p, [q.x, RADIO_VIDRIO, q.y]);
+          return { x: a.x, y: a.y, r: (RADIO_VIDRIO * p.h) / 2 / Math.tan(toma.fov / 2) / a.fondo, w: w + 10 * p.k, h: h + 7 * p.k };
+        });
+        lados = ladosDe(cs, { x0: 4, y0: p.top, x1: p.w - 4, y1: p.bottom }, aire, [delContador(p, n)], quedan.map((slot) => antes.get(slot)), carasDe(d, toma, p));
+        const estas = caras(t + 0.7);
+        cs.forEach((q, i) => {
+          const l = lugarDelNombre(q, lados[i] as (typeof lados)[number], aire);
+          expect(masTapada(caja(l.x, l.y), estas), `${n} en ${nombre}, semilla ${s}, tiro ${k + 1}`).toBeLessThan(0.16);
+        });
+        const cruza = x.t + x.salida.vuelo;
+        for (let u = 0.01; u < 1.9; u += 0.2) {
+          const a = enPantalla(mira({ t: cruza + u, tr: 0 }), p, c.canica(x.slot, { t: cruza + u, tr: 0 }).p), l = nombreDeLaQueSale(d, mira, p, x.slot, cruza + u, { x: a.x, y: a.y }, { w, h, aire });
+          if (l.alfa > 0.1) expect(masTapada(caja(l.x, l.y), caras(cruza + u)), `la que sale, ${n} en ${nombre}, semilla ${s}, tiro ${k + 1}, a los ${u.toFixed(1)}`).toBeLessThan(0.1);
+        }
+      });
     }
-    for (const l of medioEnemigo.lineas) {
-      expect(l.de).toBeGreaterThan(0);
-      expect(l.hasta).toBeGreaterThan(l.de);
+  });
+
+  it("con su golpe cada nombre deja la canica y aparece una sola vez, con su dueño ya adelante: ni parpadea ni vuelve", () => {
+    for (const [premios, n] of [[2, 12], [6, 12], [10, 60], [11, 12]] as const) {
+      const golpes = golpesDePremios(premios, n).en;
+      for (let lugar = 1; lugar < premios; lugar++) {
+        const suyo = golpes[lugar] as number;
+        expect(nombreAdelante(lugar, suyo - 0.01, golpes)).toBeNull();
+        let antes = 0;
+        for (let real = suyo; real < 4; real += 1 / 60) {
+          const alfa = nombreAdelante(lugar, real, golpes) as number;
+          expect(alfa).toBeGreaterThanOrEqual(antes);
+          antes = alfa;
+        }
+        expect(nombreAdelante(lugar, suyo + 0.4, golpes)).toBe(0);
+        expect(antes).toBe(1);
+      }
+      // El del primero lo dice el cartel.
+      expect(nombreAdelante(0, 9, golpes)).toBeNull();
     }
-    expect(medioEnemigo.radio).toBeGreaterThan(medioMano.radio);
-    expect(ESTALLIDO_ENEMIGO).toBeGreaterThan(ESTALLIDO_MANO);
-    expect(medioMano.velo).toBeGreaterThan(0);
-    expect(medioMano.velo).toBeLessThanOrEqual(1);
   });
 
-  it("es determinista y cosmético: es función de `t` y del plan, sin azar ni al ganador", () => {
-    for (const t of [TIRO.tMano, TIRO.tMano + 0.1, TIRO.t, TIRO.t + 0.2, TIRO.t + 0.5]) {
-      expect(estallidosDe(PLAN_CADENA, t)).toEqual(estallidosDe(PLAN_CADENA, t));
+  it("mientras el primero salta por delante, el nombre del cuarto que le caería en la cara no se pone", () => {
+    const p = PANTALLAS.celular, d = datosDe(12, 4, 4), acto = crearActos(d, armarCoreografia(d, true), true), desde = cartelDe(p, 4).llega, mira = crearMira(d, { ...p, cartel: desde });
+    const golpe = golpesDePremios(4, 12).en[0] as number, aire = 5 * p.k, w = 120 * p.k, h = 39 * p.k, lado = ladosDeVarios(d, mira({ t: d.duracion + 9, tr: 9 }), p, desde, () => ({ w, h }), aire).get(3);
+    let cae = 0;
+    for (let pasa = 0; lado && pasa < 1; pasa += 1 / 30) {
+      const hora = { t: d.duracion + golpe + pasa, tr: golpe + pasa }, toma = mira(hora);
+      const cabeza = (i: number): { x: number; y: number; alto: number } => {
+        const q = acto(i, hora, [0, 0, 0]).en, a = enPantalla(toma, p, [q.x, q.y + q.alto, q.z]), b = enPantalla(toma, p, [q.x, q.y, q.z]), cara = caraEn(toma, p, q), suya = caraDe({ x: a.x, y: a.y, alto: b.y - a.y });
+        // La cara sacada de la cabeza es la misma que mide la cámara, a menos de un quinto de su alto.
+        expect(Math.max(Math.abs(suya.x0 - cara.x0), Math.abs(suya.y0 - cara.y0), Math.abs(suya.y1 - cara.y1))).toBeLessThan(0.2 * (cara.y1 - cara.y0));
+        return { x: a.x, y: a.y, alto: b.y - a.y };
+      };
+      const suya = cabeza(d.ganadores[3] as number), c = lugarDelNombre({ x: suya.x, y: suya.y + suya.alto / 2, r: suya.alto / 2, w, h }, lado, aire);
+      if (masTapada({ x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - h / 2, y1: c.y + h / 2 }, d.ganadores.map((i) => caraDe(cabeza(i)))) > TAPA_POCO) cae++;
     }
-    const src = fuente("bolillas-3d.ts");
-    const tramo = src.slice(src.indexOf("export interface Estallido"), src.indexOf("export function poseSacudida"));
-    expect(tramo).not.toMatch(/Math\.random|ganador/);
+    // Pasa de verdad unos cuadros: por eso se pregunta en cada uno.
+    expect(cae).toBeGreaterThan(0);
+    expect(cae).toBeLessThan(20);
+    expect(readFileSync("src/games/pixi/bolillas.ts", "utf8")).toMatch(/caras\) <= TAPA_POCO\) ponerAlQueGana\(i, x, y, alfa\)/);
   });
 
-  it("los dos choques se solapan cuando el empuje es corto, sin perder ninguno", () => {
-    const corto: Tiro = { ...TIRO, t: TIRO.tMano + 0.16 };
-    const est = estallidosDe({ tiros: [corto] }, corto.t);
-    expect(est.map((e) => e.golpe).sort()).toEqual(["enemigo", "mano"]);
-    expect(est.every((e) => e.u >= 0 && e.u < 1)).toBe(true);
-  });
-});
-
-describe("la micro-sacudida de la vista en el choque (S22)", () => {
-  it("es chica, sale del impacto y muere sin sacar el encuadre", () => {
-    expect(sacudidaDe([])).toEqual({ x: 0, y: 0 });
-    const golpe = sacudidaDe([estallidoDe(TIRO, "enemigo", TIRO.t) as Estallido]);
-    const largo = Math.hypot(golpe.x, golpe.y);
-    expect(largo).toBeGreaterThan(0);
-    expect(largo).toBeLessThanOrEqual(SACUDIDA_MAX + 1e-9);
-    const casiFinal = sacudidaDe([estallidoDe(TIRO, "enemigo", TIRO.t + ESTALLIDO_ENEMIGO - 1e-6) as Estallido]);
-    expect(Math.hypot(casiFinal.x, casiFinal.y)).toBeLessThan(1e-3);
-    // Dos choques solapados siguen acotados por la receta del más fuerte.
-    const corto: Tiro = { ...TIRO, t: TIRO.tMano + 0.16 };
-    const solape = sacudidaDe(estallidosDe({ tiros: [corto] }, corto.t));
-    expect(Math.hypot(solape.x, solape.y)).toBeLessThanOrEqual(SACUDIDA_MAX * 1.6);
-  });
-
-  it("la pose sacudida mueve la cámara un pelo (el encuadre del director manda) y sin golpe no toca nada", () => {
-    const pose = { pos: [0, 10, 20] as [number, number, number], mira: [0, 0, 0] as [number, number, number], fov: 0.5, giro: 0 };
-    expect(poseSacudida(pose, { x: 0, y: 0 }, 100, 100)).toEqual(pose);
-    const movida = poseSacudida(pose, { x: 0.02, y: -0.01 }, 100, 120);
-    expect(movida.pos[0]).toBeCloseTo(2, 9);
-    expect(movida.pos[1]).toBe(10);
-    expect(movida.pos[2]).toBeCloseTo(18.8, 9);
-    expect(movida.mira).toEqual(pose.mira);
-    expect(movida.fov).toBe(pose.fov);
-    expect(poseSacudida(pose, { x: 0.02, y: -0.01 }, 100, 120)).toEqual(movida);
-  });
-});
-
-describe("el titileo en la tiza arranca y termina en cero (la lección del sapo)", () => {
-  it("no mueve nada antes de llegar, ni después del golpe, y en los bordes vale cero", () => {
-    const d = { casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } }, duracion: 23.4 };
-    // Antes de que la canica llegue a la orilla, quieta.
-    expect(teeterDelCasi(d, d.casi.t)).toBe(0);
-    expect(teeterDelCasi(d, d.casi.t + LLEGADA_TITILA - 0.01)).toBeCloseTo(0, 6);
-    // En los bordes de la ventana vale cero: ni salto de entrada ni de salida.
-    expect(teeterDelCasi(d, d.casi.t + LLEGADA_TITILA)).toBe(0);
-    expect(teeterDelCasi(d, d.duracion)).toBe(0);
-    expect(teeterDelCasi(d, d.duracion + 5)).toBe(0);
-    // En el medio, titila de verdad, pero sin pasar de su amplitud.
-    const medio = teeterDelCasi(d, d.casi.t + LLEGADA_TITILA + 0.35);
-    expect(Math.abs(medio)).toBeGreaterThan(0.01);
-    expect(Math.abs(medio)).toBeLessThanOrEqual(TEETER_ALTO + 1e-9);
-  });
-
-  it("la curva es continua y determinista: ningún salto entre muestras vecinas, ninguna tirada de moneda", () => {
-    const t0 = 12.4, t1 = 15.8;
-    let previa = titileo(t0 - 0.01, t0, t1);
-    for (let t = t0; t <= t1 + 0.5; t += 0.01) {
-      const v = titileo(t, t0, t1);
-      expect(Math.abs(v - previa)).toBeLessThan(0.05);
-      expect(v).toBe(v);
-      previa = v;
+  it.each(Object.entries(PANTALLAS))("del cuarto premio en adelante, en %s el nombre no le cae a quien gana en la cara, ni a otro nombre, ni queda debajo del cartel", (nombre, p) => {
+    let van = 0;
+    for (const [n, premios] of [[8, 4], [12, 5], [12, 8], [12, 11], [60, 10]] as const) {
+      const d = datosDe(n, premios, 4), parada = esParada(p), desde = cartelDe(p, premios).llega, final = crearMira(d, { ...p, cartel: desde })({ t: d.duracion + 9, tr: 9 }), aire = 5 * p.k;
+      const mide = (lugar: number) => ({ w: ((8 + (lugar % 4) * 2) * 11.2 + 30) * p.k, h: 39 * p.k }), lados = ladosDeVarios(d, final, p, desde, mide, aire);
+      const caras = d.ganadores.map((_, i) => caraEn(final, p, puestoDeGanar(i, premios, parada))), cajas = [...lados].map(([lugar, lado]) => {
+        const q = puestoDeGanar(lugar, premios, parada), a = enPantalla(final, p, [q.x, q.alto, q.z]), b = enPantalla(final, p, [q.x, 0, q.z]), { w, h } = mide(lugar);
+        const c = lugarDelNombre({ x: a.x, y: (a.y + b.y) / 2, r: (b.y - a.y) / 2, w, h }, lado, aire);
+        return { x0: c.x - w / 2, x1: c.x + w / 2, y0: c.y - h / 2, y1: c.y + h / 2 };
+      });
+      van += cajas.length;
+      cajas.forEach((c, i) => {
+        expect(masTapada(c, caras), `${premios} en ${nombre}`).toBeLessThan(0.1);
+        expect(Math.min(c.x0, p.w - c.x1, c.y0 - desde, p.bottom - renglonesDeMas(p, premios) - c.y1), `${premios} en ${nombre}`).toBeGreaterThanOrEqual(0);
+        expect(masTapada(c, cajas.filter((_, j) => j !== i))).toBe(0);
+      });
     }
-    // Al volver atrás (un salto del show a un segundo anterior), lo mismo.
-    expect(titileo(13, t0, t1)).toBe(titileo(13, t0, t1));
+    // En una pantalla ancha hay lugar para casi todos.
+    if (!esParada(p)) expect(van).toBeGreaterThan(10);
   });
+});
 
-  it("titila sobre su frecuencia: más de un vaivén en la ventana y nunca abajo del piso ni arriba del alto", () => {
-    // Con la frecuencia de la casa, en una ventana de 1,4 s hay varios vaivenes.
-    let cruces = 0;
-    for (let t = 12.4; t < 15.8; t += 0.005) {
-      const a = titileo(t, 12.4, 15.8);
-      const b = titileo(t + 0.005, 12.4, 15.8);
-      if (Math.sign(a - 0.001) !== Math.sign(b - 0.001)) cruces++;
-      expect(Math.abs(a)).toBeLessThanOrEqual(TEETER_ALTO + 1e-9);
+describe("todos se ven", () => {
+  /** Qué parte de `a` tapa `b`. */
+  const tapado = (a: { x0: number; y0: number; x1: number; y1: number }, b: typeof a): number =>
+    (Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0))) / ((a.x1 - a.x0) * (a.y1 - a.y0));
+
+  it.each(Object.entries(PANTALLAS))("con 2 a 60 personas, en %s la cara de cada una está a la vista desde el primer cuadro hasta el golpe", (nombre, p) => {
+    for (const n of [2, 5, 8, 12, 18, 24, 40, 60]) for (const s of [3, 7]) {
+      const d = datosDe(n, 1, s), parada = esParada(p), c = armarCoreografia(d, parada), acto = crearActos(d, c, parada), mira = crearMira(d, p), contador = delContador(p, n), u = d.tiros.at(-1);
+      const horas = { empieza: 0.3, lista: d.tGrilla ? d.tGrilla - 1 : 3, juegan: d.tTroya + 0.5, mitad: (d.tTroya + (u?.tMano ?? 0)) / 2, casi: d.casi.t + 1.5, sol: d.duracion - 0.1 };
+      for (const [cuando, t] of Object.entries(horas)) {
+        const toma = mira({ t, tr: 0 }), caras = Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, { t, tr: 0 }, [0, 0, 0]).en));
+        const mal = caras.filter((a) => a.fondo < 0.2 || tapado(a, { x0: 0, y0: p.top, x1: p.w, y1: p.h }) < 0.8 || tapado(a, contador) > 0.1 || caras.some((b) => b !== a && b.fondo < a.fondo && tapado(a, b) > 0.5));
+        expect(mal.length, `${n} en ${nombre}, ${cuando}, semilla ${s}`).toBe(0);
+        // Con hasta doce, la cara se reconoce de lejos. En las gradas es más chica, pero sigue siendo alguien.
+        expect(Math.min(...caras.map((a) => (a.y1 - a.y0) / p.k)), `${n} en ${nombre}, ${cuando}`).toBeGreaterThan(n <= 12 ? 32 : 16);
+      }
     }
-    expect(cruces).toBeGreaterThanOrEqual(Math.floor(((15.8 - 12.4) * TEETER_FRECUENCIA) / (2 * Math.PI)) - 1);
-  });
-});
-
-describe("la cámara 3D sigue al director y no sabe quién gana", () => {
-  it("hasta el tope es la cámara del director; más allá, el zoom queda en el tope y el centro vuelve sin saltos", () => {
-    const w = 1366, h = 768;
-    const base = { x: w / 2, y: h / 2, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 };
-    for (const z of [0.7, 1, ZOOM_MAX]) expect(camaraBolillas({ ...base, zoom: z, x: 900, y: 200 }, w, h)).toEqual({ ...base, zoom: z, x: 900, y: 200 });
-    const c = camaraBolillas({ ...base, zoom: 1.6, x: 900, y: 200 }, w, h);
-    expect(c.zoom).toBe(ZOOM_MAX);
-    expect(Math.abs(c.x - w / 2)).toBeLessThan(Math.abs(900 - w / 2));
-    expect(Math.abs(c.y - h / 2)).toBeLessThan(Math.abs(200 - h / 2));
-    // Continua: pasar el tope por un pelo no mueve la cámara.
-    const a = camaraBolillas({ ...base, zoom: ZOOM_MAX, x: 900, y: 200 }, w, h);
-    const b = camaraBolillas({ ...base, zoom: ZOOM_MAX + 0.001, x: 900, y: 200 }, w, h);
-    expect(Math.abs(a.x - b.x)).toBeLessThan(3);
-    expect(Math.abs(a.y - b.y)).toBeLessThan(3);
   });
 
-  it("el perfil mira desde arriba (el círculo se lee como círculo) y no menciona a nadie que gane", () => {
-    const p = perfilBolillas();
-    expect(p.elevacion).toBeGreaterThan(0.8);
-    expect(p.elevacion).toBeLessThan(1.2);
-    // Fiel: las proporciones del piso del 2D se conservan.
-    expect(p.zc).toBeCloseTo(1 / Math.sin(p.elevacion), 6);
-    expect(p.azimut).toBe(0);
-  });
-
-  it("la cámara depende del reloj y de la pantalla, y de nada más (no recibe quién gana)", () => {
-    const src = fuente("bolillas-3d.ts");
-    const firma = src.slice(src.indexOf("export function camaraBolillas"), src.indexOf("export const perfilBolillas"));
-    expect(firma).toContain("(cam: Camara2D, w: number, h: number");
-    expect(firma).not.toMatch(/ganador|winner|slot/i);
-  });
-});
-
-describe("el acercamiento a la ganadora: la bolilla gira, la cámara llega (S14)", () => {
-  /** El casi de ejemplo: la canica 1 gana y rueda de (0,5, 0,5) hasta la tiza en (0,5, 0,94). */
-  const CASI_D = {
-    casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-    duracion: 23.4,
-    posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-    tiros: [] as Tiro[],
-  };
-
-  it("el giro sobre la tiza nace y muere en cero exacto (la misma envolvente del titileo)", () => {
-    expect(giroDelCasi(CASI_D, CASI_D.casi.t)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.casi.t + LLEGADA_TITILA)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.duracion)).toBe(0);
-    expect(giroDelCasi(CASI_D, CASI_D.duracion + 3)).toBe(0);
-    // En el medio gira de verdad: dos ejes (el vaivén del otro lado + el giro acá), y nunca más alto que su amplitud.
-    const medio = Math.max(...Array.from({ length: 60 }, (_, i) => Math.abs(giroDelCasi(CASI_D, CASI_D.casi.t + LLEGADA_TITILA + ((i + 1) / 61) * (CASI_D.duracion - CASI_D.casi.t - LLEGADA_TITILA)))));
-    expect(medio).toBeGreaterThan(0.3);
-    expect(medio).toBeLessThanOrEqual(GIRO_ALTO + 1e-9);
-    expect(giroDelCasi(CASI_D, 22.2)).toBe(giroDelCasi(CASI_D, 22.2));
-  });
-
-  it("la pose de cerca mira a la canica por su lugar del plan, y queda a tiro de foto sin atravesarla", () => {
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    for (const t of [20.2, 20.9, 21.6, 22.3, 23.1]) {
-      const pose = poseDelCerca(CASI_D, t, lugar, 1.3);
-      // La mira cae sobre la canica tal como se dibuja (S25): el punto del plan, apretado adentro de la tiza con aire
-      // para su cuerpo doblado cuando el plan la deja sobre el aro.
-      const p = trayectoriaDe(CASI_D, 1, t).p;
-      const dib = dibujoDe(CASI_D, 1, t)?.p ?? p;
-      expect(pose.mira[0]).toBeCloseTo(lugar.px + lugar.K * dib.x, 4);
-      expect(pose.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * dib.y, 4);
-      expect(Math.hypot(dib.x, dib.y) + RADIO_DIBUJO).toBeLessThanOrEqual(CIRCULO_R + 1e-9);
-      // Adentro del aire, el dibujo es el punto del plan: la cámara no se corre de la canica.
-      if (Math.hypot(p.x, p.y) <= LIMITE_EN_JUEGO) expect(dib).toEqual(p);
-      expect(pose.mira[1]).toBeGreaterThan(0);
-      // Cerca, pero nunca adentro del vidrio: a entre media y una canica y media de largo.
-      const lejos = Math.hypot(pose.pos[0] - pose.mira[0], pose.pos[2] - pose.mira[2]) / lugar.K;
-      expect(lejos).toBeGreaterThan(0.2);
-      expect(lejos).toBeLessThan(1.1);
-      expect(pose.fov).toBeGreaterThan(0);
-      expect(pose.mira).toEqual(pose.mira);
+  it("en la palma de la mano la gente llena la pantalla: con hasta doce, caras de más de cuarenta", () => {
+    const celulares = { c360: { w: 360, h: 740, k: 0.82, top: 92, bottom: 630 }, c390: PANTALLAS.celular, c414: { w: 414, h: 896, k: 0.985, top: 104, bottom: 772 } };
+    for (const [nombre, p] of Object.entries(celulares)) for (const [n, juegan, casi] of [[2, 80, 80], [5, 58, 60], [12, 45, 45], [24, 27, 28]] as const) {
+      const d = datosDe(n, 1, 3), c = armarCoreografia(d, true), acto = crearActos(d, c, true), mira = crearMira(d, p), alto = p.bottom - p.top;
+      for (const [t, piso] of [[d.tTroya + 0.5, juegan], [d.duracion - 0.1, casi]] as const) {
+        const caras = Array.from({ length: n }, (_, i) => caraEn(mira({ t, tr: 0 }), p, acto(i, { t, tr: 0 }, [0, 0, 0]).en));
+        expect(Math.min(...caras.map((a) => (a.y1 - a.y0) / p.k)), `${n} en ${nombre}, segundo ${t.toFixed(1)}`).toBeGreaterThan(piso);
+        // Ni una banda vacía arriba: la primera cara está más o menos en la mitad de arriba de lo que queda libre.
+        expect(Math.min(...caras.map((a) => a.y0)), `${n} en ${nombre}, segundo ${t.toFixed(1)}`).toBeLessThan(p.top + alto * (n === 2 ? 0.56 : 0.52));
+      }
     }
-    // Determinista: la misma hora, la misma pose.
-    expect(poseDelCerca(CASI_D, 21.4, lugar, 1.3)).toEqual(poseDelCerca(CASI_D, 21.4, lugar, 1.3));
   });
 
-  it("la mezcla de poses es la de la casa: peso 0 devuelve la del director, peso 1 la de cerca, y en el medio no salta", () => {
-    const a = { pos: [0, 0, 10] as [number, number, number], mira: [0, 0, 0] as [number, number, number], fov: 0.5, giro: 0 };
-    const b = { pos: [4, 3, 0] as [number, number, number], mira: [2, 2, 2] as [number, number, number], fov: 0.8, giro: 0.2 };
-    expect(mezclarPose(a, b, 0)).toEqual(a);
-    expect(mezclarPose(a, b, 1)).toEqual(b);
-    const m = mezclarPose(a, b, 0.5);
-    expect(m.pos[0]).toBeCloseTo(2, 9);
-    expect(m.pos[2]).toBeCloseTo(5, 9);
-    expect(m.fov).toBeCloseTo(0.65, 9);
-    // Y el peso del acercamiento es la misma cuenta del 2D: una sola, para las dos escenas.
-    expect(cercaDe(CASI_D, CASI_D.casi.t + 1.3)).toBeGreaterThan(0);
-    expect(cercaDe(CASI_D, CASI_D.casi.t + 1.3)).toBeLessThan(1);
-    expect(cercaDe(CASI_D, CASI_D.duracion)).toBe(1);
-  });
-});
-
-describe("S13 en 3D: sombras de contacto y chispas de vidrio", () => {
-  it("las canicas se ven apoyadas en la tierra y cada choque echa su brillo, dibujados por la vista", () => {
-    const src = fuente("bolillas-3d.ts");
-    // Sombra de contacto: un plano chico debajo de cada canica (estilo de la casa, pocos polígonos).
-    expect(src).toMatch(/sombra/i);
-    expect(src).toMatch(/CircleGeometry/);
-    // Chispas: brillo breve en el impacto, determinista por hash (sin azar propio).
-    expect(src).toMatch(/Chispas/);
-    expect(src).toMatch(/chispo\.nuevo/);
-    expect(src).not.toContain("Math.random");
-  });
-});
-
-describe("S17 en 3D: las canicas se dibujan más grandes", () => {
-  it("el vidrio, el rodado, el pivote y la sombra usan el radio dibujado (radio del plan × escala)", () => {
-    const src = fuente("bolillas-3d.ts");
-    expect(src).toMatch(/CANICA_ESCALA/);
-    // La malla de la canica se arma con el radio dibujado, y el rodado y el pivote también lo usan.
-    expect(src).toMatch(/CANICA_R \* CANICA_ESCALA/);
-    expect(src).toMatch(/R_DIBUJO/);
-    expect(src).not.toContain("Math.random");
+  it("con más de sesenta, el contador no le tapa la cara a nadie de las gradas que se ven", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const n of [61, 100, 200]) {
+      const d = datosDe(n, 1, 3), parada = esParada(p), acto = crearActos(d, armarCoreografia(d, parada), parada), mira = crearMira(d, p), tapa = delContador(p, n), u = d.tiros.at(-1);
+      // El aire que lleva alrededor no tapa nada.
+      const contador = { ...tapa, x1: tapa.x1 - 10 * p.k, y1: tapa.y1 - 10 * p.k };
+      for (const t of [d.tTroya + 0.5, (d.tTroya + (u?.tMano ?? 0)) / 2, d.casi.t + 1.5, d.duracion - 0.1]) {
+        const caras = Array.from({ length: n }, (_, i) => caraEn(mira({ t, tr: 0 }), p, acto(i, { t, tr: 0 }, [0, 0, 0]).en)).filter((a) => a.fondo > 0.2 && a.y1 > p.top);
+        expect(caras.filter((a) => tapado(a, contador) > 0.1).length, `${n} en ${nombre}, segundo ${t.toFixed(1)}`).toBe(0);
+      }
+    }
   });
 
-  it("la pose de cerca mira a la canica a la altura del vidrio agrandado, sin meterse en él", () => {
-    const CASI_D = {
-      casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-      duracion: 23.4,
-      posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-      tiros: [] as Tiro[],
+  it("con el golpe se mira desde más arriba y los vitrales de quienes jugaron quedan a la vista", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const [n, premios] of [[12, 1], [12, 3], [18, 1]] as const) {
+      const d = datosDe(n, premios, 4), parada = esParada(p), c = armarCoreografia(d, parada), manchas = vitralesDe(c.ronda, parada), toma = crearMira(d, p)({ t: d.duracion + 3, tr: 5 });
+      expect((Math.atan2(toma.pos[1] - toma.mira[1], toma.pos[2] - toma.mira[2]) * 180) / Math.PI, nombre).toBeGreaterThan(17);
+      const adelante = Array.from({ length: Math.min(3, premios) }, (_, i) => {
+        const q = puestoDeGanar(i, premios, parada), pies = enPantalla(toma, p, [q.x, 0, q.z]), cabeza = enPantalla(toma, p, [q.x, q.alto, q.z]);
+        return { x: pies.x, mitad: (pies.y - cabeza.y) * 0.3, y0: cabeza.y, y1: pies.y };
+      });
+      const seVen = d.tiros.filter((x) => {
+        const m = manchas[c.enLaRonda.indexOf(x.diana)], s = m && enPantalla(toma, p, [m.x, 0, m.z]);
+        return s && s.x > 0 && s.x < p.w && !adelante.some((a) => Math.abs(a.x - s.x) < a.mitad && s.y > a.y0 && s.y < a.y1);
+      }).length;
+      expect(seVen / d.tiros.length, `${n} con ${premios} en ${nombre}`).toBeGreaterThan(premios === 1 ? 0.55 : 0.4);
+    }
+  });
+
+  it("con el golpe, la cabeza de nadie que gana queda detrás del cartel, ni en el salto ni con el rebote, y quien gana el primer premio es lo más grande de la pantalla", () => {
+    // Los dos rebotes con los que entra el cartel en el estadio: el de siempre y, con muchos nombres, uno más corto.
+    const rebotes = { siempre: [gsap.parseEase("elastic.out(1, 0.55)"), 0.9], muchos: [gsap.parseEase("back.out(1.2)"), 0.6] } as const, fallas: string[] = [];
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const [n, premios] of [[2, 1], [12, 1], [60, 1], [12, 2], [12, 3], [12, 4], [12, 5], [12, 7], [12, 10], [12, 11], [60, 8]] as const) for (let s = 1; s <= 4; s++) {
+      const d = datosDe(n, premios, s), parada = esParada(p), acto = crearActos(d, armarCoreografia(d, parada), parada), cartel = cartelDe(p, premios), mira = crearMira(d, { ...p, cartel: cartel.llega });
+      const golpe = golpesDePremios(premios, n).en[0] as number, [rebote, dura] = filasEnCartel(premios, false, parada) > DE_SIEMPRE ? rebotes.muchos : rebotes.siempre, caso = `${nombre}, ${n} personas, ${premios} premios, semilla ${s}`;
+      for (let pasa = 0; pasa < 4; pasa += 1 / 30) {
+        const h = { t: d.duracion + golpe + pasa, tr: golpe + pasa }, toma = mira(h), entra = Math.min(1, (pasa - 0.12) / dura), bajo = entra > 0 ? cartel.medio + cartel.mitad * rebote(entra) : 0;
+        for (const i of d.ganadores) {
+          const q = acto(i, h, [0, 0, 0]).en, cabeza = enPantalla(toma, p, [q.x, q.y + 1.08 * q.alto, q.z]).y, pies = enPantalla(toma, p, [q.x, q.y, q.z]).y;
+          if (cabeza < bajo) fallas.push(`${caso}: a los ${pasa.toFixed(2)} s el cartel le tapa ${(bajo - cabeza).toFixed(0)} px`);
+          // Ya parado adelante: por lo menos un tercio de lo que hay entre el cartel y el relator, y la mitad si gana una sola persona.
+          if (i === d.ganador && pasa > 1 && pies - cabeza < (p.bottom - cartel.llega) * (premios === 1 ? 0.5 : 1 / 3)) fallas.push(`${caso}: mide ${(pies - cabeza).toFixed(0)} px`);
+        }
+      }
+    }
+    expect(fallas.slice(0, 8), `${fallas.length} en total`).toEqual([]);
+  });
+
+  it("con varios premios, todos los que ganan caen adelante, a cara vista y adentro de la pantalla", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (let premios = 2; premios <= 11; premios++) {
+      const d = datosDe(12, premios, 4), parada = esParada(p), toma = crearMira(d, { ...p, cartel: cartelDe(p, premios).llega })({ t: d.duracion + 9, tr: 9 }), caras = d.ganadores.map((_, i) => caraEn(toma, p, puestoDeGanar(i, premios, parada)));
+      caras.forEach((a, lugar) => {
+        const caso = `${nombre}, el premio ${lugar + 1} de ${premios}`;
+        expect(Math.min(a.x0, p.w - a.x1), caso).toBeGreaterThan(0);
+        expect(Math.max(0, ...caras.filter((b) => b.fondo < a.fondo - 1e-6).map((b) => tapado(a, b))), caso).toBeLessThan(0.35);
+        expect((a.y1 - a.y0) / p.k, caso).toBeGreaterThan(24);
+      });
+    }
+    // Y nadie cae en el círculo, donde siguen las canicas, ni encima de otro.
+    for (const parada of [false, true]) for (let premios = 2; premios <= 11; premios++) {
+      const ps = Array.from({ length: premios }, (_, i) => puestoDeGanar(i, premios, parada));
+      ps.forEach((a, i) => {
+        expect(Math.hypot(a.x, a.z)).toBeGreaterThan(1.1);
+        for (const b of ps.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.2 * (a.alto + b.alto));
+      });
+    }
+  });
+
+  it("con el golpe de un premio la ronda se abre: a nadie de los que jugaron le tapa la cara quien ganó", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (let n = 2; n <= 12; n++) for (const s of [3, 4, 7]) {
+      const d = datosDe(n, 1, s), parada = esParada(p), c = armarCoreografia(d, parada), acto = crearActos(d, c, parada), llega = cartelDe(p, 1).llega, h = { t: d.duracion + 3, tr: 3 }, toma = crearMira(d, { ...p, cartel: llega })(h);
+      const caras = Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, h, [0, 0, 0]).en)), gana = caras[d.ganador] as (typeof caras)[number];
+      const cuerpo = { x0: gana.x0, x1: gana.x1, y0: gana.y0, y1: p.bottom }, caso = `${n} en ${nombre}, semilla ${s}`;
+      const mal = caras.filter((a, i) => i !== d.ganador && (tapado(a, cuerpo) > 0.35 || tapado(a, { x0: 0, y0: p.top, x1: p.w, y1: p.h }) < 0.9 || caras.some((b) => b !== a && b.fondo < a.fondo && tapado(a, b) > 0.5)));
+      expect(mal.length, caso).toBe(0);
+      // Se corren de a poco, cada quien a su lado, y sin pisarse con nadie. Antes del golpe nadie se movió.
+      for (const tr of [0, 0.1, 0.2, 0.3, 0.45, 2]) {
+        const son = c.ronda.map((_, i) => c.enRondaAbierta(i, tr)), quedan = son.filter((_, i) => c.enLaRonda[i] !== d.ganador);
+        if (!tr) expect(son).toEqual(c.ronda);
+        quedan.forEach((a, i) => quedan.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z), `${caso}, a los ${tr}`).toBeGreaterThan(0.36 * a.alto)));
+      }
+    }
+    // Con más de uno, adelante no queda dónde correrse: cada quien sigue en su lugar.
+    const d = datosDe(12, 3, 4), c = armarCoreografia(d, false);
+    expect(c.enRondaAbierta(2, 3)).toBe(c.ronda[2]);
+  });
+
+  it("con el golpe, el cartel no le tapa la cara a nadie de las gradas, con un premio o con varios, hasta con doscientos", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const [n, premios] of [[24, 1], [60, 1], [61, 1], [100, 1], [200, 1], [18, 3], [24, 3], [60, 3], [60, 10], [61, 3], [100, 3], [200, 2], [200, 3], [200, 5], [200, 10]] as const) {
+      const d = datosDe(n, premios, 3), parada = esParada(p), cartel = cartelDe(p, premios), acto = crearActos(d, armarCoreografia(d, parada), parada), h = { t: d.duracion + 9, tr: 9 }, toma = crearMira(d, { ...p, cartel: cartel.llega })(h);
+      const tapa = { x0: 0, x1: p.w, y0: 0, y1: cartel.medio + cartel.mitad }, tapadas = Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, h, [0, 0, 0]).en)).filter((a) => tapado(a, tapa) > 0.35);
+      expect(tapadas.length, `${n} con ${premios} en ${nombre}`).toBe(0);
+    }
+  });
+
+  it("con más de sesenta y varios premios las gradas bajan con el golpe: cada quien en su lugar, y las filas siguen dejándose ver", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const [n, premios] of [[61, 2], [100, 3], [200, 3], [200, 5]] as const) {
+      const d = datosDe(n, premios, 3), parada = esParada(p), c = armarCoreografia(d, parada), caso = `${n} con ${premios} en ${nombre}`, t = d.duracion + 9, miran = Array.from({ length: n }, (_, i) => i).filter((i) => !d.canicas.includes(i));
+      // Hasta el golpe no se mueve nadie. Después cada quien baja derecho: así nadie se cruza con nadie.
+      for (const i of miran) {
+        const antes = c.gradas[i] as Puesto;
+        expect(c.enGradas(i, t, 0, 0), caso).toEqual(antes);
+        let y = antes.y;
+        for (const tr of [0.1, 0.2, 0.3, 0.45, 2]) {
+          const q = c.enGradas(i, t, 0, tr);
+          expect(Math.hypot(q.x - antes.x, q.z - antes.z), caso).toBeLessThan(1e-9);
+          expect(q.y, caso).toBeLessThanOrEqual(y + 1e-9);
+          y = q.y;
+        }
+      }
+      expect(Math.max(...miran.map((i) => (c.gradas[i] as Puesto).y - c.enGradas(i, t, 0, 2).y)), caso).toBeGreaterThan(n > 61 ? 0.1 : 0.05);
+      const acto = crearActos(d, c, parada), h = { t, tr: 9 }, toma = crearMira(d, { ...p, cartel: cartelDe(p, premios).llega })(h), ganan = new Set(d.ganadores), caras = Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, h, [0, 0, 0]).en));
+      // Sin contar a quien queda detrás de los que ganan, que están adelante y en grande.
+      const mal = miran.filter((i) => { const a = caras[i] as (typeof caras)[number]; return caras.some((b, j) => j !== i && !ganan.has(j) && b.fondo < a.fondo && tapado(a, b) > 0.5); });
+      expect(mal.length / n, caso).toBeLessThan(0.1);
+    }
+    // Con un premio, o con sesenta o menos, no bajan.
+    for (const [n, premios] of [[200, 1], [60, 3]] as const) {
+      const d = datosDe(n, premios, 3), c = armarCoreografia(d, false), i = Array.from({ length: n }, (_, k) => k).find((k) => !d.canicas.includes(k)) as number;
+      expect(c.enGradas(i, d.duracion + 9, 0, 9).y).toBe(c.enGradas(i, d.duracion + 9, 0, 0).y);
+    }
+  });
+
+  it("aunque la cámara se aleje para que se vean las gradas, quien ganó mide cerca de la mitad de lo que queda libre, también en un celular acostado", () => {
+    // Las medidas que da el estadio con el celular acostado: abajo del cartel queda la mitad de lugar que en las otras pantallas.
+    for (const [nombre, p] of Object.entries({ ...PANTALLAS, angosto: { w: 844, h: 390, k: 0.542, top: 82, bottom: 284 }, chico: { w: 667, h: 375, k: 0.521, top: 82, bottom: 269 } })) for (const n of [60, 61, 100, 140, 200]) {
+      const d = datosDe(n, 1, 3), parada = esParada(p), cartel = cartelDe(p, 1), acto = crearActos(d, armarCoreografia(d, parada), parada), h = { t: d.duracion + 9, tr: 9 }, toma = crearMira(d, { ...p, cartel: cartel.llega })(h), q = puestoDeGanar(0, 1, parada);
+      const mide = enPantalla(toma, p, [q.x, 0, q.z]).y - enPantalla(toma, p, [q.x, 1.08 * q.alto, q.z]).y;
+      expect(mide / (p.bottom - cartel.llega), `${n} en ${nombre}`).toBeGreaterThan(0.45);
+      const tapa = { x0: 0, x1: p.w, y0: 0, y1: cartel.medio + cartel.mitad };
+      expect(Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, h, [0, 0, 0]).en)).filter((a) => tapado(a, tapa) > 0.35).length, `${n} en ${nombre}, detrás del cartel`).toBe(0);
+    }
+  });
+
+  it("con el golpe de un premio también se abren las gradas: quien ganó no tapa a nadie de los que miran", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const n of [13, 14, 18, 24, 40, 60]) for (const s of [3, 7]) {
+      const d = datosDe(n, 1, s), parada = esParada(p), c = armarCoreografia(d, parada), acto = crearActos(d, c, parada), h = { t: d.duracion + 3, tr: 3 }, toma = crearMira(d, { ...p, cartel: cartelDe(p, 1).llega })(h), caso = `${n} en ${nombre}, semilla ${s}`;
+      const caras = Array.from({ length: n }, (_, i) => caraEn(toma, p, acto(i, h, [0, 0, 0]).en)), gana = caras[d.ganador] as (typeof caras)[number], cuerpo = { x0: gana.x0, x1: gana.x1, y0: gana.y0, y1: p.bottom };
+      const mal = caras.filter((a, i) => i !== d.ganador && (tapado(a, cuerpo) > 0.35 || tapado(a, { x0: 0, y0: p.top, x1: p.w, y1: p.h }) < 0.8 || caras.some((b) => b !== a && b.fondo < a.fondo && tapado(a, b) > 0.5)));
+      expect(mal.length, caso).toBe(0);
+      // Hasta el golpe nadie se movió. Después van de a poco, sin pisarse entre ellos ni con la ronda.
+      const miran = Array.from({ length: n }, (_, i) => i).filter((i) => !d.canicas.includes(i)), en = (tr: number): Puesto[] => miran.map((i) => c.enGradas(i, h.t, 0, tr));
+      puestosQueMiran(miran.length, parada).forEach((q, i) => expect(lejos([q.x, q.y, q.z], ((o) => [o.x, o.y, o.z] as const)(en(0)[i] as Puesto))).toBeLessThan(1e-9));
+      for (const tr of [0.1, 0.2, 0.3, 0.45, 2]) {
+        const son = en(tr), ronda = c.ronda.map((_, i) => c.enRondaAbierta(i, tr)).filter((_, i) => c.enLaRonda[i] !== d.ganador);
+        son.forEach((a, i) => [...son.slice(i + 1), ...ronda].forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z), `${caso}, a los ${tr}`).toBeGreaterThan(0.36 * a.alto)));
+      }
+    }
+    // Con más de uno no se corre nadie.
+    const d = datosDe(18, 3, 4), c = armarCoreografia(d, false), quien = Array.from({ length: 18 }, (_, i) => i).find((i) => !d.canicas.includes(i)) as number;
+    expect(c.enGradas(quien, d.duracion + 3, 0, 3)).toEqual(c.enGradas(quien, d.duracion + 3, 0, 0));
+  });
+
+  it("con muchos en las gradas, en un celular parado cada fila deja ver la cara de la de atrás, también con el golpe", () => {
+    const p = PANTALLAS.celular, tapa = (n: number, h: { t: number; tr: number }, d: Datos): number => {
+      const toma = crearMira(d, { ...p, cartel: cartelDe(p, 1).llega })(h), filas = new Map<number, Puesto>();
+      for (const q of puestosEnGradas(n, true)) if (!filas.has(q.y)) filas.set(q.y, q);
+      const caras = [...filas.values()].map((q) => caraEn(toma, p, { ...q, x: 0 }));
+      return Math.max(...caras.slice(1).map((a, i) => tapado(a, caras[i] as typeof a)));
     };
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const pose = poseDelCerca(CASI_D, 21.4, lugar, 1.3);
-    // La mira cae a la altura del centro de la canica agrandada.
-    expect(pose.mira[1]).toBeCloseTo(lugar.K * CANICA_R * CANICA_ESCALA * 0.9, 4);
-    // Y la cámara queda fuera del vidrio: a más de un radio dibujado de la superficie.
-    const lejos = Math.hypot(pose.pos[0] - pose.mira[0], pose.pos[2] - pose.mira[2]) / lugar.K;
-    expect(lejos).toBeGreaterThan(2 * CANICA_R * CANICA_ESCALA);
+    for (const n of [100, 200]) {
+      const d = datosDe(n, 1, 3);
+      expect(tapa(n, { t: d.casi.t + 1.5, tr: 0 }, d), `${n} en el casi`).toBeLessThan(0.2);
+      expect(tapa(n, { t: d.duracion + 3, tr: 3 }, d), `${n} con el golpe`).toBeLessThan(0.2);
+    }
+  });
+
+  it("al ganar, los pies y el nombre de quienes suben quedan arriba de lo que dice el relator, también con muchos premios", () => {
+    for (const p of Object.values(PANTALLAS)) for (const [n, premios] of [[12, 1], [12, 3], [12, 5], [12, 11], [60, 8]] as const) {
+      const d = datosDe(n, premios, 4), toma = crearMira(d, p)({ t: d.duracion + 3, tr: 5 }), hasta = p.bottom - renglonesDeMas(p, premios);
+      if (premios > 3) expect(renglonesDeMas(p, premios)).toBeGreaterThan(40 * p.k);
+      for (let lugar = 0; lugar < Math.min(3, premios); lugar++) {
+        const q = puestoDeGanar(lugar, premios, esParada(p));
+        expect(enPantalla(toma, p, [q.x, 0, q.z]).y).toBeLessThan(hasta - 20 * p.k);
+        expect(enPantalla(toma, p, [q.x, q.alto * 1.3, q.z]).y).toBeGreaterThan(p.top);
+      }
+    }
   });
 });
 
-describe("S19 en 3D: el anillo del anuncio alrededor de la diana", () => {
-  it("la vista dibuja el anillo con rayas de la cuenta pura (anuncioDeDiana), con el pulso del plan, sin azar", () => {
-    const src = fuente("bolillas-3d.ts");
-    // La cuenta vive en el arte puro (`anuncioDeDiana`); la vista solo la dibuja, con pocos polígonos.
-    expect(src).toMatch(/anuncioDeDiana/);
-    expect(src).toMatch(/RingGeometry/);
-    expect(src).not.toContain("Math.random");
-  });
-
-  it("la pose de cerca de la ganadora queda a altura del vidrio doblado (S20 retunea la toma)", () => {
-    const CASI_D = {
-      casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.5, y: 0.5 }, dir: { x: 0, y: 1 }, titila: { x: 0.5, y: 0.94 } },
-      duracion: 23.4,
-      posiciones: [{ x: 0.5, y: 0.5 }, { x: 0.3, y: 0.4 }],
-      tiros: [] as Tiro[],
-    };
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const pose = poseDelCerca(CASI_D, 21.4, lugar, 1.3);
-    const top = 2 * CANICA_R * CANICA_ESCALA; // lo alto que queda el vidrio doblado, con el ojo de la cámara por encima
-    expect(pose.pos[1] / lugar.K, "ojo por encima del vidrio doblado").toBeGreaterThanOrEqual(top * 1.1);
+describe("las marcas del contador", () => {
+  it("a lo ancho quedan en su esquina y entran las de todos, y en una pantalla parada van como siempre", () => {
+    for (const [nombre, p] of Object.entries(PANTALLAS)) for (const n of [2, 12, 24, MARCAS_MAX]) {
+      const m = lasMarcas(p, n), cual = `${nombre} con ${n}`;
+      if (esParada(p)) expect(m, cual).toEqual(reservaDeMarcas(n, p.k, p.w));
+      else {
+        expect(m.ancho, cual).toBeGreaterThan(0);
+        expect(m.ancho, cual).toBeLessThanOrEqual(p.w * 0.27 + 5 * p.k);
+      }
+      // Lo que nadie puede tapar y lo que dibuja el contador son lo mismo.
+      const lado = filaDeMarcas(p);
+      expect(reservaDeMarcas(n, p.k, p.w, lado.ancho, lado.filas), cual).toEqual(m);
+      expect(delContador(p, n).y1, cual).toBeGreaterThanOrEqual(p.top + 10 * p.k + m.alto);
+    }
   });
 });
 
-describe("el acercamiento a la ganadora con la cadena nueva (S14/S23)", () => {
-  /** La ganadora ya fue empujada: su casi arranca donde la dejó el empuje, no en su siembra. */
-  const CASI_EMPUJADA = {
-    casi: { t: 20, ganador: 0, slot: 1, desde: { x: 0.62, y: -0.21 }, dir: { x: 0.36, y: 0.93 }, titila: { x: 0, y: 0.945 } },
-    duracion: 23.4,
-    posiciones: [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.3 }],
-    tiros: [] as Tiro[],
-  };
+describe("la gente", () => {
+  it("en la ronda y en las gradas nadie está encima de nadie, y en una pantalla parada tampoco", () => {
+    for (const parada of [false, true]) {
+      for (let m = 2; m <= 12; m++) {
+        const ps = puestosEnRonda(m, parada);
+        ps.forEach((a, i) => ps.slice(i + 1).forEach((b) => expect(Math.hypot(a.x - b.x, a.z - b.z), `${m} en la ronda`).toBeGreaterThan(0.36 * a.alto)));
+        for (const q of ps) expect(Math.hypot(q.x, q.z)).toBeGreaterThan(1.2);
+      }
+      for (const m of [13, 60, 200, 2000]) {
+        const ps = puestosEnGradas(m, parada);
+        expect(ps).toHaveLength(m);
+        let junto = 9;
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) junto = Math.min(junto, Math.hypot((ps[i] as Puesto).x - (ps[j] as Puesto).x, (ps[i] as Puesto).z - (ps[j] as Puesto).z) / (ps[i] as Puesto).alto);
+        expect(junto, `${m} en las gradas`).toBeGreaterThan(0.36);
+        expect(Math.min(...ps.map((q) => Math.hypot(q.x, q.z)))).toBeGreaterThan(2);
+      }
+    }
+  });
 
-  it("arranca en `casi.desde` (el `hasta` del empuje, no la siembra) y aterriza en el titileo de la tiza", () => {
-    const pant = PANTALLAS[0] as { nombre: string; u: number; mapeo: Mapeo };
-    const mapa = crearMapa(perfilBolillas(), pant.u);
-    const lugar = lugarDelMundo(mapa, pant.mapeo);
-    const arranque = poseDelCerca(CASI_EMPUJADA, CASI_EMPUJADA.casi.t, lugar, 1.3);
-    expect(arranque.mira[0]).toBeCloseTo(lugar.px + lugar.K * CASI_EMPUJADA.casi.desde.x, 4);
-    expect(arranque.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * CASI_EMPUJADA.casi.desde.y, 4);
-    const llegada = poseDelCerca(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA, lugar, 1.3);
-    expect(llegada.mira[0]).toBeCloseTo(lugar.px + lugar.K * CASI_EMPUJADA.casi.titila.x, 4);
-    // Llega a la tiza, dibujada adentro con aire para el cuerpo doblado (S25): la cámara mira a la canica que se ve.
-    expect(llegada.mira[2]).toBeCloseTo(lugar.pz + lugar.Kz * LIMITE_EN_JUEGO, 4);
-    // El `casi.desde` no es la siembra: la cadena la dejó en otro lado.
-    const siembra = CASI_EMPUJADA.posiciones[1] as { x: number; y: number };
-    expect(Math.hypot(CASI_EMPUJADA.casi.desde.x - siembra.x, CASI_EMPUJADA.casi.desde.y - siembra.y)).toBeGreaterThan(0.1);
-    // Al aterrizar, el titileo ya arrancó en la tiza y la cámara de cerca lo está mirando.
-    expect(teeterDelCasi(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA)).toBe(0);
-    expect(Math.abs(teeterDelCasi(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA + 0.3))).toBeGreaterThan(0);
-    expect(cercaDe(CASI_EMPUJADA, CASI_EMPUJADA.casi.t + LLEGADA_TITILA)).toBe(1);
+  it("cuando bajan las doce, quienes miran se juntan en el orden de la lista y no queda nadie solo", () => {
+    for (const parada of [false, true]) for (const n of [13, 14, 18, 24, 40, 60]) {
+      const d = datosDe(n, 1, 5), c = armarCoreografia(d, parada), baja = d.tGrilla + BAJAN, antes = c.enGradas(0, baja), miran = Array.from({ length: n }, (_, i) => i).filter((i) => !d.canicas.includes(i));
+      expect(antes).toEqual(c.gradas[0]);
+      const son = miran.map((i) => c.enGradas(i, baja + BAJAR_DURA + 0.01));
+      puestosQueMiran(n - 12, parada).forEach((q, i) => expect(lejos([q.x, q.y, q.z], [son[i]?.x ?? 9, son[i]?.y ?? 9, son[i]?.z ?? 9])).toBeLessThan(1e-9));
+      if (son.length > 1) son.forEach((q, i) => expect(Math.min(...son.filter((_, j) => j !== i).map((o) => Math.hypot(o.x - q.x, o.z - q.z))) / q.alto, `${n}, parada ${parada}`).toBeLessThan(1));
+      // Nadie cae encima de la ronda ni del de al lado.
+      for (const q of son) for (const o of [...c.ronda, ...son.filter((x) => x !== q)]) expect(Math.hypot(o.x - q.x, o.z - q.z)).toBeGreaterThan(0.36 * q.alto);
+      expect([c.bajaron(baja), c.bajaron(baja + BAJAR_DURA)]).toEqual([0, 1]);
+    }
+    // Con más, cada quien se queda en su grada.
+    const d = datosDe(100, 1, 5), c = armarCoreografia(d, false);
+    for (let i = 0; i < 100; i++) expect(c.enGradas(i, d.tTroya)).toBe(c.gradas[i]);
+  });
+
+  it("los vitrales van uno por persona, sin encimarse en una pantalla parada y sin taparle la tiza al círculo", () => {
+    for (let m = 2; m <= 12; m++) {
+      const son = vitralesDe(puestosEnRonda(m, true), true);
+      expect(son).toHaveLength(m);
+      son.forEach((a, i) => {
+        expect(Math.hypot(a.x, a.z) - a.r).toBeGreaterThan(0.99);
+        for (const b of son.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.r + b.r - 1e-6);
+      });
+    }
+  });
+
+  it("nadie se pone de oro antes de su golpe, y cada premio tiene el suyo", () => {
+    for (const [n, premios] of CASOS) {
+      const d = datosDe(n, premios, 6), c = armarCoreografia(d, false), acto = crearActos(d, c, false), golpes = golpesDePremios(premios, n).en, nada: P3 = [0, 0, 0];
+      for (let t = 0; t < d.duracion; t += 0.2) for (let i = 0; i < n; i++) expect(acto(i, { t, tr: 0 }, nada).oro).toBe(false);
+      d.ganadores.forEach((quien, lugar) => {
+        const g = golpes[lugar] as number, en = (tr: number) => acto(quien, { t: d.duracion + tr / 2, tr }, nada);
+        if (g > 0) expect(en(g - 0.01).oro).toBe(false);
+        expect(en(g + 0.01).oro).toBe(true);
+        // Todos caen adelante del círculo.
+        const cae = en(g + SALTO + 0.01).en, suyo = puestoDeGanar(lugar, premios, false);
+        expect(Math.hypot(cae.x - suyo.x, cae.y, cae.z - suyo.z)).toBeLessThan(1e-6);
+      });
+      for (let i = 0; i < n; i++) if (!d.ganadores.includes(i)) expect(acto(i, { t: d.duracion + 2, tr: 3 }, nada).oro).toBe(false);
+    }
+  });
+
+  it("en el último turno todos los que quedan hacen lo mismo hasta que uno suelta", () => {
+    for (const [n, premios] of CASOS) for (let s = 1; s <= 4; s++) {
+      const d = datosDe(n, premios, s), u = d.tiros.at(-1), c = armarCoreografia(d, false), acto = crearActos(d, c, false);
+      if (!u) continue;
+      const quedan = d.canicas.filter((i) => i === u.diana || d.ganadores.includes(i)), larga = u.tMano - MANO_LARGA;
+      for (let t = larga - 0.28; t < larga; t += 0.02) {
+        const poses = quedan.map((i) => { const a = acto(i, { t, tr: 0 }, [0, 0, 0]); return JSON.stringify([a.pose, a.como, (a.en.y - c.puestoDe(d.canicas.indexOf(i)).y).toFixed(3)]); });
+        expect(new Set(poses).size, `${n} personas, ${premios} premios`).toBe(1);
+        const manos = c.deMano(t).filter((x) => quedan.includes(x.quien) && !x.vuela);
+        expect(new Set(manos.map((x) => x.quien)).size).toBe(quedan.length);
+        expect(new Set(manos.map((x) => x.crece)).size).toBe(1);
+      }
+    }
   });
 });
 
-describe("la escena dibuja la cadena y el estallido (S21/S22/S23)", () => {
-  it("el cuadro consume las cuentas nuevas: la mano en `tMano`/`choque`, el rodado de la cadena y los dos estallidos", () => {
-    const src = fuente("bolillas-3d.ts");
-    expect(src).toMatch(/tiro\.tMano/);
-    expect(src).toMatch(/tiro\.mano\.hasta/);
-    expect(src).toMatch(/rodadoDelTurno\(/);
-    expect(src).toMatch(/estallidosDe\(/);
-    expect(src).toMatch(/poseSacudida\(/);
-    expect(src).toMatch(/chispo\.nuevo\(e\.t, tiro\.choque/);
-    expect(src).not.toContain("Math.random");
+describe("el último sol", () => {
+  it("se mete después de que cruza la última que sale, y el rayo no busca a nadie", () => {
+    for (const [n, premios] of CASOS) for (let s = 1; s <= 6; s++) {
+      const d = datosDe(n, premios, s), u = d.tiros.at(-1), sol = horaDelSol(d);
+      if (u) expect(sol).toBeGreaterThanOrEqual(Math.min(d.duracion - 0.4, u.t + u.salida.vuelo) - 1e-9);
+      expect(ultimoSol(d, { t: sol - 0.01, tr: 0 })).toMatchObject({ rayo: { fuerza: 0 }, pozo: { fuerza: 0 } });
+      const lugares = new Set<string>();
+      for (let t = sol + 0.02; t < d.duracion; t += 0.05) {
+        const { rayo, pozo } = ultimoSol(d, { t, tr: 0 });
+        if (rayo.fuerza > 0) lugares.add(`${rayo.x} ${rayo.z}`);
+        if (premios > 1) {
+          // Con varios, la penumbra se cierra sobre el círculo entero: no dice cuál es cuál, y no hay rayo hasta su golpe.
+          expect(rayo.fuerza).toBe(0);
+          expect([pozo.x, pozo.z]).toEqual([0, 0]);
+          expect(pozo.r).toBeGreaterThan(1.1);
+        }
+      }
+      if (premios === 1) expect(lugares.size).toBe(1);
+    }
   });
 });
 
-describe("el cableado: registrado en el 3D, apagado en el selector (D3)", () => {
-  it("el módulo de Bolillas está en el registro del 3D", () => {
+describe("el cableado", () => {
+  const vista = readFileSync(join(process.cwd(), "src/games/tres/bolillas-3d.ts"), "utf8");
+  it("está en el registro del 3D y se ve en 3D en todo equipo que puede", () => {
     expect(tiene3D("bolillas")).toBe(true);
-  });
-
-  it("Bolillas entra a JUEGOS_CON_3D: se ve en 3D en todo equipo que lo permite, sin interruptor (D3 actualizada)", () => {
     expect(JUEGOS_CON_3D).toContain("bolillas");
     expect(ofrece3D("bolillas")).toBe(true);
+    expect(vista).toContain('import("../pixi/bolillas")');
+    expect(vista).toMatch(/m\.bolillasPixi3D\(montaje/);
   });
 
-  it("el lanzador conecta con el enchufe del 2D (bolillasPixi3D) y sin él sigue el 2D; nada de azar", () => {
-    const src = fuente("bolillas-3d.ts");
-    expect(src).toContain("export const lanzador3D");
-    expect(src).toContain("bolillasPixi3D");
-    expect(src).toContain("import(\"../pixi/bolillas\")");
-    expect(src).not.toContain("Math.random");
+  it("el mundo se arma con la escena, antes de que corra el reloj, y no en el primer cuadro del juego", () => {
+    const juego = readFileSync(join(process.cwd(), "src/games/pixi/bolillas.ts"), "utf8"), arma = juego.slice(juego.indexOf("  arma(k, plan, previa)"), juego.indexOf("  cuadro(k, plan, e, t)"));
+    expect(arma).toMatch(/!previa\) v3\.frame\(llenar\([^\n]*, 0\)\)/);
   });
 
-  it("el 3D no emite sonido propio: la voz única es la del kit, que el cuadro del 2D corre en ambos modos", () => {
-    const src = fuente("bolillas-3d.ts");
-    // El clic, su eco, el golpe seco de la caída y los ticks del titileo salen de `bolillas-sonido.ts` por la voz
-    // del kit (`k.sonido`); si esta vista también sonara, cada choque se oiría doble.
-    expect(src.split("\n").some((l) => /^\s*import\s.*\bsound\b/.test(l))).toBe(false);
-    expect(src).not.toContain("beep(");
-  });
-
-  it("la entrada que el 2D le pasa es el plan y su mapeo, sin nada del ganador", () => {
-    const vacia: EntradaBolillas = {
-      t: 0, w: 0, h: 0, u: 1,
-      cam: { x: 0, y: 0, zoom: 1, rot: 0, sacudonX: 0, sacudonY: 0 },
-      plan: null,
-      mapeo: { cx: 0, cy: 0, e: 100 },
-    };
-    expect(vacia.plan).toBeNull();
-    const src = fuente("bolillas-3d.ts");
-    const contrato = src.slice(src.indexOf("export interface EntradaBolillas"), src.indexOf("export function entradaBolillasVacia"));
-    expect(contrato).toContain("plan: Datos | null");
-    expect(contrato).toContain("mapeo: Mapeo");
-    expect(contrato).not.toMatch(/ganador/);
-  });
-});
-
-describe("S26 en 3D: el estallido de pelea chico y legible", () => {
-  const R = CANICA_R * CANICA_ESCALA;
-
-  it("la estrella no pasa de dos canicas de ancho y las líneas no se van del golpe", () => {
-    for (const golpe of ["mano", "enemigo"] as const) {
-      const t0 = golpe === "mano" ? TIRO.tMano : TIRO.t;
-      const vida = golpe === "mano" ? ESTALLIDO_MANO : ESTALLIDO_ENEMIGO;
-      for (const u of [0, 0.2, 0.5, 0.9]) {
-        const est = estallidoDe(TIRO, golpe, t0 + u * vida) as Estallido;
-        expect(est.radio, `${golpe} a ${u}`).toBeLessThanOrEqual(2 * R);
-        for (const p of est.puntas) expect(p.largo).toBeLessThanOrEqual(2 * R);
-        for (const l of est.lineas) expect(l.hasta).toBeLessThanOrEqual(2.2 * R);
-      }
+  it("no usa el azar ni suena por su cuenta: la voz es la del juego", () => {
+    for (const f of ["", "-gente", "-mira", "-salar", "-vidrio", "-vuelos"]) {
+      const src = readFileSync(join(process.cwd(), `src/games/tres/bolillas-3d${f}.ts`), "utf8");
+      expect(src).not.toMatch(/Math\.random|Date\.now|performance\.now/);
+      expect(src).not.toMatch(/(from |import\()"[^"]*\/(sound|music|sonido|voz|audio)"/);
+      expect(src).not.toMatch(/\bbeep\(|AudioContext|\.tono\(|\.escalera\(/);
     }
   });
 
-  it("los dos golpes siguen distintos, pero los dos cortos: el grande es el más grande y el más largo", () => {
-    const medioMano = estallidoDe(TIRO, "mano", TIRO.tMano + ESTALLIDO_MANO * 0.45) as Estallido;
-    const medioEnemigo = estallidoDe(TIRO, "enemigo", TIRO.t + ESTALLIDO_ENEMIGO * 0.45) as Estallido;
-    expect(medioEnemigo.radio).toBeGreaterThan(medioMano.radio);
-    expect(ESTALLIDO_ENEMIGO).toBeGreaterThan(ESTALLIDO_MANO);
-    // Un parpadeo de manga, no una nube que se queda.
-    expect(ESTALLIDO_ENEMIGO).toBeLessThanOrEqual(0.5);
-    expect(ESTALLIDO_MANO).toBeLessThanOrEqual(0.35);
-  });
-
-  it("el destello del vidrio sobre la canica golpeada es chico y corto, como el del 2D", () => {
-    // Nace en el golpe y se apaga exacto al final de su vida.
-    expect(destelloDe(0).alfa).toBe(DESTELLO_ALFA);
-    expect(destelloDe(1).alfa).toBe(0);
-    expect(destelloDe(2).alfa).toBe(0);
-    // Pico en la mitad: ni el radio ni el velo se van de su tope.
-    const pico = destelloDe(0.5);
-    expect(pico.r).toBeLessThanOrEqual(DESTELLO_RADIO_TOPE * CANICA_R * CANICA_ESCALA);
-    expect(pico.r).toBeGreaterThan(CANICA_R * CANICA_ESCALA);
-    expect(pico.alto).toBeGreaterThan(0);
-    expect(destelloDe(0.5).alfa).toBeLessThan(DESTELLO_ALFA);
-    expect(DESTELLO_VIDA).toBeLessThanOrEqual(0.25);
-    // Determinista y sin azar.
-    expect(destelloDe(0.3)).toEqual(destelloDe(0.3));
-  });
-
-  it("la vista dibuja el destello y las líneas más suaves, sin tapar la tierra", () => {
-    const src = fuente("bolillas-3d.ts");
-    // Los velos del centro, las puntas y las líneas salen de constantes acotadas (S26).
-    expect(src).toMatch(/ESTALLO_VELO_CENTRO/);
-    expect(src).toMatch(/ESTALLO_VELO_PUNTA/);
-    expect(src).toMatch(/ESTALLO_VELO_LINEA/);
-    expect(src).not.toContain("Math.random");
-  });
-});
-
-describe("S25 en 3D: la canica eliminada sale del dibujo como en el 2D", () => {
-  it("la vista apaga la malla y su sombra con la cuenta pura de la salida, y olvida su lugar para el chip", () => {
-    const src = fuente("bolillas-3d.ts");
-    // Una sola cuenta para las dos escenas: el dibujo de la canica sale de `bolillas-arte.ts`.
-    expect(src).toMatch(/dibujoDe\(/);
-    expect(src).toMatch(/if \(!dib\)/);
-    // Sin dibujo no hay malla, ni sombra, ni lugar para proyectar el chip.
-    expect(src).toMatch(/c\.grupo\.visible = false/);
-    expect(src).toMatch(/c\.sombra\.visible = false/);
-    expect(src).toMatch(/puestos\.delete\(slot\)/);
-    // Y la canica que se va se apaga de verdad: el vidrio baja su opacidad con el velo del arte.
-    expect(src).toMatch(/dib\.velo/);
-    expect(src).not.toContain("Math.random");
-  });
-});
-
-describe("la persecución de la ganadora (S24)", () => {
-  it("la cámara se mete detrás de su canica, baja y mirando por delante del empuje", () => {
-    const lugar = { px: 100, pz: 200, K: 300, Kz: 260 };
-    const pers = { peso: 1, p: { x: 0.2, y: -0.1 }, dir: { x: 0.8, y: -0.6 }, estelas: [] };
-    const pose = posePersecucion(pers, lugar);
-    const dx = (pose.pos[0] - lugar.px) / lugar.K;
-    const dz = (pose.pos[2] - lugar.pz) / lugar.Kz;
-    // Detrás: el punto de la cámara queda del lado contrario al rumbo del empuje.
-    expect((dx - pers.p.x) * pers.dir.x + (dz - pers.p.y) * pers.dir.y).toBeLessThan(0);
-    // Baja y afuera de la canica: el ojo queda por debajo del lomo del vidrio dibujado, no mirando desde arriba.
-    expect(pose.pos[1]).toBeLessThan(lugar.K * CANICA_R * 2 * CANICA_ESCALA);
-    expect(Math.hypot(dx - pers.p.x, dz - pers.p.y)).toBeGreaterThan(CANICA_R);
-    // Mira adelante del empuje: el golpe viene de frente.
-    const mx = (pose.mira[0] - lugar.px) / lugar.K;
-    const mz = (pose.mira[2] - lugar.pz) / lugar.Kz;
-    expect((mx - pers.p.x) * pers.dir.x + (mz - pers.p.y) * pers.dir.y).toBeGreaterThan(0);
-    // Más abierto que la mirada del director, para que la persecución se sienta.
-    expect(pose.fov).toBeGreaterThan(0.9);
-    expect(pose.giro).toBe(0);
-  });
-});
-
-describe("la línea del anuncio (S28)", () => {
-  it("el anuncio de la diana dibuja también la línea punteada negra", () => {
-    const src = fuente("bolillas-3d.ts");
-    expect(src).toMatch(/digo\.linea/);
-    expect(src).toMatch(/grupoLinea/);
-    expect(src).toMatch(/0x14100c/);
+  it("lo mismo a la misma hora", () => {
+    const azar = vi.spyOn(Math, "random"), d = datosDe(12, 3, 8), a = armarCoreografia(d, false), b = armarCoreografia(datosDe(12, 3, 8), false), mira = crearMira(d, PANTALLAS.tele), otra = crearMira(d, PANTALLAS.tele);
+    for (const t of [0.4, 7.7, 13.2, 3.1, d.duracion]) {
+      expect(d.canicas.map((_, s) => a.canica(s, { t, tr: 0 }))).toEqual(d.canicas.map((_, s) => b.canica(s, { t, tr: 0 })));
+      expect(mira({ t, tr: 0 })).toEqual(otra({ t, tr: 0 }));
+    }
+    expect(azar).not.toHaveBeenCalled();
+    azar.mockRestore();
   });
 });

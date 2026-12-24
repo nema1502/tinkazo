@@ -11,7 +11,7 @@ import { subfilasDe } from "./carrera-trayectorias";
 
 /**
  * La huella de la carrera de siempre: para varias cantidades de personas y varias semillas, un SHA-256 de cada parte de lo que se arma (la recta
- * en 41 puntos, la marcha, los obstáculos, las posturas, el guion del relator, el grupo, el tropiezo de las piedritas y las subfilas del corral).
+ * en 41 puntos, la marcha, los obstáculos, las posturas, las horas del relator, lo que dice en ellas, el grupo, el tropiezo de las piedritas y las subfilas del corral).
  * Fija la carrera de hoy número por número: cualquier cambio que la mueva, aunque sea una millonésima de recta, cambia alguna parte.
  *
  * Sirve para comprobar que una carrera con un interruptor apagado es exactamente la de hoy: la opción `senuelos: false` de `planCarrera` y el
@@ -64,6 +64,7 @@ function huellaDelPlan(plan: PlanDeCarrera): Record<string, string> {
     marcha: sha([json(f.marcha?.compuertas ?? []), json(f.marcha?.causas ?? []), r(f.marcha?.duracion ?? NaN)]),
     obstaculos: sha([json(f.obstaculos ?? [])]),
     posturas: sha(qs.map((q) => Array.from({ length: L }, (_, k) => json(f.beatOf(k, q))).join(","))),
+    horas: sha(plan.guion.filter((l) => l.texto !== undefined).map((l) => r(l.t))),
     guion: sha(plan.guion.filter((l) => l.texto !== undefined).map((l) => `${r(l.t)}:${texto(l.texto as string | (() => string))}`)),
     grupo: sha([
       json(d.gente), json([d.tSalida, d.tAbre, d.tCarriles, d.tCrown]), json(d.tiempos.echadas), json(d.marcas), json(d.cambiosDePunta), json(d.sucesos),

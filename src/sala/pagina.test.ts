@@ -4,7 +4,7 @@ import { TextEncoder } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS, paginaCelular } from "../../workers/sala/src/pagina";
 import { descifrarNombre, huellaNombre } from "./cifra";
-import { nombreLimpio, revisarNombre } from "./filtro";
+import { nombreLimpio, comprobarNombre } from "./filtro";
 import { MAX_PUNTOS_POR_LETRA, entraEnLaSala } from "./nombre-de-sala";
 
 /** La página real, con su documento y sus servicios de navegador simulados. Ninguna prueba sale a la red. */
@@ -77,8 +77,8 @@ function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" 
   // El QR de una pantalla de ahora lleva `t=60`: nombres de hasta 60 letras. Sin esa marca es el de una pantalla anterior.
   window.history.replaceState({}, "", `/${ID}?lang=${idioma}${marca}#${CLAVE}`);
   const html = paginaCelular();
-  const js = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
   const parsed = new DOMParser().parseFromString(html, "text/html");
+  const js = parsed.querySelector("script")?.textContent ?? "";
   document.head.innerHTML = parsed.head.innerHTML;
   document.body.innerHTML = parsed.body.innerHTML;
   // Se pasan explícitamente hasta los globales que usa el script: el almacenamiento y fetch son siempre de mentira.
@@ -407,7 +407,7 @@ describe("la coma y sus parientes en el nombre", () => {
       const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
       montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
       await enviar(crudo);
-      const v = revisarNombre(crudo);
+      const v = comprobarNombre(crudo);
       expect(v.estado === "descartar" ? null : v.nombre, crudo).toBe((await lasAltas(pedir))[0]?.nombre);
     }
   });

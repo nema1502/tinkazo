@@ -1,0 +1,288 @@
+/*
+  Armar una campaña, con la cara nueva. Viste los pasos que dibuja `src/campana/crear/panel.ts`, que siguen con su acomodo de siempre
+  (`src/campana/crear.css`): el celular primero, y desde 900 px el paso a la izquierda y el celular de la gente a la derecha. Un color, un
+  significado: magenta la única acción, la tinta lo elegido, y el amarillo no está porque acá todavía no ganó nadie.
+*/
+.s-crear { --cmp-cab: 66px; --cr-lado: 14px; --cr-arriba: calc(var(--cmp-cab) + var(--cinta-cabecera-alto, 0px) + env(safe-area-inset-top, 0px)); height: 100vh; height: 100dvh; overflow: hidden; }
+/* La página pide 100vh de alto mínimo, que en el celular cuenta también lo que tapa la barra del navegador: acá no se corre, y Seguir quedaba debajo. */
+body.sitio.s-crear { min-height: 0; }
+.s-crear .s-pie { display: none; }
+.s-crear main { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding-top: var(--cr-arriba); }
+.s-crear .s-atras { position: fixed; }
+.s-crear .s-atras::before { background: rgba(var(--s-velo), .66); }
+.s-crear .cmp-ejemplo { position: fixed; z-index: 4; right: calc(var(--cr-lado) + 12px); top: calc(var(--cr-arriba) + 48px); padding: 3px 12px 4px; border: 0; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 16px; font-weight: 800; line-height: 1.4; letter-spacing: 0; text-transform: none; }
+
+/* Sin z-index: con uno, la vista de Ver cómo queda quedaba adentro de él y la cabecera le tapaba Volver. */
+.s-crear .ccp { position: relative; flex: 1; min-height: 0; padding: 0 var(--cr-lado); }
+.s-crear .ccp-aviso { margin: auto 0; font-size: clamp(26px, 8vw, 40px); text-align: center; }
+.s-crear .ccp-col { min-height: 0; }
+
+/* ---------- En qué paso está ---------- */
+.s-crear .ccp-arriba { gap: 6px; padding: 4px 0 10px; }
+.s-crear .ccp-circulos { gap: 5px; }
+.s-crear .ccp-circulo { min-height: 44px; border: 0; border-radius: 13px; background: var(--s-boton); color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton); font-size: 17px; font-weight: 900; }
+.s-crear .ccp-circulo:disabled { background: rgba(var(--s-velo), .8); color: var(--ink2); box-shadow: none; }
+.s-crear .ccp-circulo.ccp-actual { background: var(--ink); color: var(--paper); box-shadow: 0 4px 0 var(--s-canto-chip); }
+.s-crear .ccp-mas-boton { width: 44px; height: 44px; border: 0; border-radius: 13px; background: var(--s-boton); box-shadow: 0 4px 0 var(--s-canto-boton); }
+.s-crear .ccp-mas-lista { z-index: 8; gap: 2px; width: min(300px, calc(100vw - 28px)); border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 18px 50px rgba(8, 5, 16, .5); }
+.s-crear .ccp-enlace { min-height: 48px; padding: 6px 12px; border-radius: 12px; font-size: 17px; font-weight: 800; text-decoration: none; }
+.s-crear .ccp-enlace:hover { background: var(--field); }
+/* Fuera de la lista de Más, cada uno es un botón suelto y se ve como botón. */
+.s-crear :is(.ccp-correo, .ccp-logo .ccp-enlace, .ccp-fila .ccp-enlace) { justify-content: center; border-radius: 14px; background: var(--s-boton); box-shadow: 0 4px 0 var(--s-canto-boton); }
+.s-crear :is(.ccp-correo, .ccp-logo .ccp-enlace, .ccp-fila .ccp-enlace):active { transform: translateY(3px); box-shadow: none; }
+.s-crear .ccp-confirmar { display: grid; gap: 4px; padding: 10px 6px 6px; border-radius: 14px; background: var(--field); }
+.s-crear .ccp-confirmar .ccp-linea { padding: 0 6px; font-weight: 800; color: var(--ink); }
+
+/* ---------- El paso, en su panel ---------- */
+.s-crear .ccp-tarjeta-chica { display: none; }
+.s-crear .ccp-paso { flex: 1 1 0; min-height: 0; gap: 10px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 20px; border-radius: 24px 24px 0 0; background: var(--s-panel); }
+.s-crear .ccp-titulo { margin: 0; font-size: clamp(30px, 8.6vw, 40px); font-weight: 900; letter-spacing: -.035em; line-height: 1; }
+.s-crear .ccp-cuerpo { gap: 16px; }
+.s-crear .ccp-rotulo { font-size: 17px; font-weight: 800; color: var(--ink); }
+.s-crear .ccp-linea, .s-crear .ccp-total, .s-crear .ccp-unidad { font-size: 17px; font-weight: 600; color: var(--ink2); }
+.s-crear .ccp-error { font-size: 17px; font-weight: 800; }
+.s-crear .ccp .ccp-entrada, .s-crear .ccp-bases { min-height: 54px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 15px; background: var(--field); font-size: 19px; font-weight: 700; }
+.s-crear .ccp-bases { font-size: 17px; font-weight: 500; line-height: 1.5; }
+.s-crear .ccp .ccp-entrada:focus-visible, .s-crear .ccp-bases:focus-visible { border-color: var(--ink); outline: 3px solid var(--ink); outline-offset: 0; }
+.s-crear .ccp .ccp-entrada[aria-invalid="true"] { border-color: var(--magenta-ink); outline: 2px solid var(--magenta-ink); }
+.s-crear .ccp-secundario, .s-crear .ccp-monto, .s-crear .ccp-paso-contador, .s-crear .ccp .ccp-cuadro, .s-crear .ccp-volver, .cr-elegir, .cr-listo {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 6px 14px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink);
+  box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; line-height: 1.15; text-align: center; text-decoration: none; cursor: pointer;
+}
+.s-crear :is(.ccp-secundario, .ccp-monto, .ccp-paso-contador, .ccp-cuadro, .ccp-volver, .ccp-circulo, .ccp-color, .cr-elegir, .cr-listo, .cr-renglon, .cr-cosa):not(:disabled):active { transform: translateY(4px); box-shadow: none; }
+.s-crear .ccp-monto[aria-pressed="true"], .s-crear .ccp-secundario[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 5px 0 var(--s-canto-chip); }
+.s-crear .ccp-monto:disabled, .s-crear .ccp-paso-contador:disabled, .s-crear .ccp-secundario:disabled { background: var(--field); color: var(--muted); box-shadow: none; cursor: not-allowed; }
+
+/* La gente de cada paso */
+.cr-escena { display: block; pointer-events: none; }
+.cr-marca { width: clamp(104px, 21svh, 190px); margin: 0 auto; padding-top: 14px; }
+/* El cartel con la marca va quieto sobre el pecho: en la mano le tapaba la cara a quien lo lleva. */
+.cr-marca .s-lleva { aspect-ratio: 1; animation: none; }
+.cr-letrero { position: absolute; left: -33%; top: 129%; translate: -50% 0; display: grid !important; place-items: center; width: max-content !important; min-width: 170px; max-width: min(300px, 76vw); height: auto !important; min-height: 58px; aspect-ratio: auto !important; padding: 8px 18px 10px; border-radius: 16px; background: var(--cr-color); color: #191919; box-shadow: 0 6px 0 rgba(23, 17, 38, .34); font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.05; text-align: center; overflow-wrap: anywhere; }
+.cr-letrero.cr-largo { font-size: 18px; }
+.cr-letrero.cr-de-muestra > span { opacity: .62; }
+@media (max-width: 899px) { .cr-letrero { min-width: 132px; min-height: 44px; padding: 5px 14px 7px; font-size: 19px; } }
+.cr-letrero img { display: block; max-width: 180px; max-height: 52px; padding: 5px 8px; border-radius: 9px; background: #fff; object-fit: contain; }
+.cr-llegan { margin-top: auto; padding-top: 6px; }
+
+/* Paso 1: la marca */
+.s-crear .ccp-logo { gap: 10px; }
+.s-crear .ccp-logo-fondo { border: 0; border-radius: 14px; box-shadow: inset 0 0 0 2px var(--line); }
+.s-crear .ccp-logo-subir { width: 100%; }
+.s-crear .ccp-colores { gap: 9px; }
+.s-crear .ccp-color { position: relative; aspect-ratio: auto; width: 100%; min-height: 48px; border: 0; border-radius: 15px; box-shadow: inset 0 -6px 0 rgba(23, 17, 38, .24); }
+.s-crear .ccp-color[aria-pressed="true"] { box-shadow: inset 0 -6px 0 rgba(23, 17, 38, .24), 0 0 0 3px var(--s-panel), 0 0 0 6px var(--ink); }
+.s-crear .ccp-color[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; top: calc(50% - 5px); width: 9px; height: 17px; border: solid #191919; border-width: 0 4px 4px 0; transform: translate(-50%, -50%) rotate(42deg); }
+.s-crear .ccp-cuadros { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); margin-top: 2px; padding-top: 16px; border-top: 2px solid var(--line); }
+.s-crear .ccp .ccp-cuadro { min-height: 74px; padding: 8px 6px; border-radius: 15px; font-weight: 800; }
+
+/* Paso 2: el premio */
+.cr-renglon { display: flex; align-items: center; gap: 22px; width: 100%; min-height: 76px; padding: 8px 14px; border: 0; border-radius: 18px; background: var(--s-boton); color: var(--ink); box-shadow: 0 6px 0 var(--s-canto-boton); text-align: left; cursor: pointer; }
+.cr-r-dibujo { display: block; flex: none; width: 50px; }
+.cr-r-dibujo > *, .cr-moneda > *, .cr-c-dibujo > * { display: block; width: 100%; height: auto; aspect-ratio: 1; }
+.cr-r-dice { display: grid; flex: 1; min-width: 0; font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--ink2); }
+.cr-r-dice strong { font-size: clamp(21px, 5.8vw, 26px); font-weight: 900; letter-spacing: -.02em; line-height: 1.12; color: var(--ink); }
+.cr-r-cambiar { flex: none; font-size: 17px; font-weight: 800; }
+/* En el celular alcanza con la flecha: las letras le sacaban lugar al premio, y el lector de pantalla las sigue leyendo. */
+@media (max-width: 479px) { .cr-r-cambiar { font-size: 0; } }
+.cr-r-cambiar::after { content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 9px; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(45deg); }
+.s-crear [data-paso="2"] .ccp-campo:has(> .ccp-contador) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; }
+.s-crear [data-paso="2"] .ccp-campo:has(> .ccp-contador) > .ccp-linea { grid-column: 1 / -1; }
+.s-crear .ccp-contador { gap: 6px; }
+.s-crear .ccp-paso-contador { width: 54px; height: 54px; padding: 0; font-size: 30px; font-weight: 900; }
+.s-crear .ccp-numero { min-width: 50px; font-size: 32px; font-weight: 900; }
+.s-crear :is(.ccp-pasar-modo, .ccp-producto) { align-self: flex-start; display: inline-flex; align-items: center; min-height: 48px; padding: 6px 14px; border-radius: 15px; background: var(--field); }
+.s-crear .ccp-mano-marca { display: none; }
+
+/* La ventana de los premios: sube en el celular, y en la compu va al medio. */
+.cr-ventana { position: fixed; z-index: 50; inset: auto 0 0; width: 100%; max-width: none; max-height: 88svh; margin: 0; padding: 0; border: 0; border-radius: 26px 26px 0 0; background: var(--s-panel); color: var(--ink); box-shadow: 0 -18px 60px rgba(8, 5, 16, .5); overflow: hidden; }
+.cr-ventana:not([open]) { display: none; }
+.cr-ventana[open] { display: flex; flex-direction: column; animation: cr-sube .24s var(--s-rebote); }
+.cr-ventana.cr-sigue[open] { animation: none; }
+.cr-ventana::backdrop { background: rgba(10, 6, 18, .62); }
+@keyframes cr-sube { from { transform: translateY(46px); opacity: 0; } }
+.cr-v-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 14px 10px 20px; }
+.cr-v-cabeza h2 { font-size: 23px; font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+.cr-cerrar { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 14px; background: var(--s-boton); }
+.cr-cerrar svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 3.4; }
+.cr-v-falta { margin: 0; padding: 0 20px 6px; }
+.cr-v-falta:empty { display: none; }
+.cr-v-cuerpo { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 18px 16px; }
+.cr-ventana .ccp-montos { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px 10px; }
+.s-crear .cr-ventana .ccp-monto { flex-direction: column; gap: 4px; min-height: 94px; padding: 8px 4px 10px; border-radius: 18px; font-size: 23px; font-weight: 900; }
+.cr-moneda { display: block; width: 38px; }
+.cr-ventana .ccp-otro-fila { flex-wrap: wrap; justify-content: center; margin-top: 18px; }
+.s-crear .cr-listo { flex: none; min-height: 58px; margin: 4px 18px calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); box-shadow: 0 5px 0 var(--s-canto-chip); font-size: 20px; font-weight: 900; }
+.cr-estante + .cr-estante { margin-top: 18px; }
+.cr-estante h3 { margin-bottom: 8px; font-size: 18px; font-weight: 900; }
+.cr-cosas { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 11px 9px; }
+.cr-cosa { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 100px; padding: 8px 4px 9px; border: 0; border-radius: 16px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 16px; font-weight: 800; line-height: 1.1; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+.cr-cosa[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 5px 0 var(--s-canto-chip); }
+.cr-c-dibujo { display: block; width: 46px; }
+
+/* Paso 3: cuándo, dónde y cuánta gente */
+.s-crear .ccp-dias { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.s-crear .ccp-horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.s-crear .ccp-dia { min-height: 58px; font-size: 18px; }
+.s-crear .ccp-horas .ccp-rotulo { align-self: end; }
+.s-crear .ccp .ccp-horas .ccp-entrada { padding: 8px 6px; font-size: 18px; text-align: center; }
+@media (max-width: 379px) {
+  .s-crear .ccp .ccp-horas .ccp-entrada { padding: 8px 2px; font-size: 16px; }
+  .s-crear .ccp-dia { font-size: 16px; }
+}
+@media (max-width: 479px) { .s-crear .ccp-pestanas-bases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.s-crear .ccp-mas-un-dia { font-size: 16px; }
+.s-crear .ccp-zona { margin-top: -8px; }
+
+/* Paso 4: lo que se le pide a la gente */
+.s-crear .ccp-agregar { gap: 11px 9px; }
+.s-crear .ccp-red { min-height: 54px; padding: 4px; font-size: 16px; }
+.s-crear .ccp-red[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 5px 0 var(--s-canto-chip); }
+.s-crear .ccp-red[aria-pressed="true"]::after { content: ""; top: 7px; right: 8px; width: 6px; height: 12px; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(42deg); }
+.s-crear .ccp-fila { gap: 6px; padding: 10px 14px 14px; border: 0; border-radius: 18px; background: var(--field); }
+.s-crear .ccp-fila .ccp-entrada { background: var(--s-panel); }
+.s-crear .ccp-fila-nombre { font-size: 19px; font-weight: 900; }
+.s-crear .ccp-probar { margin-top: 2px; padding: 8px 14px; border-radius: 13px; background: var(--s-boton); box-shadow: 0 4px 0 var(--s-canto-boton); font-size: 16px; font-weight: 700; text-decoration: none; }
+.s-crear .ccp-plegado-titulo { min-height: 48px; font-size: 17px; font-weight: 800; }
+
+/* Paso 6: el resumen */
+.s-crear .ccp-resumen { gap: 3px; padding: 12px 16px; border: 0; border-radius: 18px; background: var(--field); font-size: 18px; font-weight: 700; line-height: 1.35; }
+.s-crear [data-paso="6"] .ccp-cuerpo { gap: 10px; }
+.s-crear .ccp-resumen strong { font-size: clamp(22px, 6vw, 28px); font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+.s-crear .ccp-logo-chico { width: 44px; height: 44px; padding: 4px; border-radius: 10px; background: #fff; }
+.s-crear .ccp-foto { background: var(--s-boton); }
+
+/* La hoja de compartir la foto trae sus estilos: de la página toma el color de su botón y los puntos de la espera. */
+.cmp-dlg button.pco-mandar:not(:disabled) { background: #ff5cb3; color: #191919; }
+.cortina-puntos { display: flex; gap: 9px; margin-top: 18px; }
+.cortina-puntos i { width: 14px; height: 14px; border-radius: 4px; background: var(--ink); animation: cr-late .9s ease-in-out infinite; }
+.cortina-puntos i:nth-child(2) { animation-delay: .15s; }
+.cortina-puntos i:nth-child(3) { animation-delay: .3s; }
+@keyframes cr-late { 50% { transform: scale(.82); opacity: .6; } }
+
+/* ---------- La barra: lo que sigue, siempre a la vista ---------- */
+.s-crear .ccp-accion { position: relative; margin: 0; padding: 12px 16px max(18px, env(safe-area-inset-bottom)); border: 0; background: var(--s-panel); box-shadow: 0 -14px 18px -14px rgba(8, 5, 16, .34); }
+.s-crear .ccp-accion .ccp-linea { font-weight: 700; }
+.s-crear .ccp .primary { min-height: 62px; padding: 8px 18px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla); font-size: 21px; font-weight: 900; line-height: 1.1; cursor: pointer; }
+.s-crear .ccp .primary:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--s-canto-tecla); }
+.s-crear .ccp-botones { gap: 13px; }
+.s-crear .ccp-correo { align-self: center; }
+
+/* ---------- Cómo lo ve tu gente ---------- */
+.s-crear .ccp-vista.ccp-vista-abierta { z-index: 60; background: var(--s-panel); }
+.s-crear .ccp-vista-barra { padding: 10px 14px 12px; }
+.s-crear .ccp-pestanas { gap: 6px; padding: 0 14px 10px; }
+.s-crear .ccp-pestana, .s-crear .ccp-pestana[aria-selected="true"] { margin: 0; padding: 4px 3px; border: 0; border-radius: 13px; background: var(--s-boton); color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton); font-size: 16px; font-weight: 800; }
+.s-crear .ccp-pestana[aria-selected="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 4px 0 var(--s-canto-chip); }
+.s-crear .ccp-marco { border-top-color: var(--line); }
+
+/* Al lado de la tecla entra Ver cómo queda: no se come otro renglón. */
+.s-crear .ccp-botones:has(> .ccp-ver-vista) { flex-direction: row; align-items: stretch; }
+.s-crear .ccp-botones:has(> .ccp-ver-vista) .primary { flex: 1.7; }
+.s-crear .ccp-botones > .ccp-ver-vista { order: -1; flex: 1; min-width: 92px; min-height: 62px; font-size: 16px; }
+.s-crear .ccp-accion:has(.ccp-linea) { padding-top: 10px; }
+/* Con poco alto (un celular chico, o la letra al doble) no va la gente. Se corre la columna entera: está al final de la hoja. */
+@media (max-height: 520px) {
+  .s-crear .cr-escena { display: none; }
+  .s-crear .ccp-arriba { padding-bottom: 6px; }
+  .s-crear .ccp-accion { padding-block: 8px 12px; }
+  .s-crear .ccp .primary, .s-crear .ccp-botones > .ccp-ver-vista { min-height: 50px; }
+  .cr-ventana { max-height: 96svh; }
+}
+@media (max-width: 359px) {
+  .s-crear .ccp-circulos { gap: 3px; }
+  .s-crear .ccp .ccp-horas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .s-crear .ccp-colores { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .s-crear .ccp-pestana, .s-crear .ccp-pestana[aria-selected="true"] { font-size: 15px; }
+}
+
+@media (min-width: 900px) {
+  .s-crear .ccp { flex: 1; width: 100%; max-width: 1480px; height: auto; margin: 0 auto; padding: 6px 34px 26px; gap: 30px; }
+  .s-crear .ccp-aviso { grid-column: 1 / -1; align-self: center; }
+  .s-crear .ccp-col { border-radius: 28px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); overflow: hidden; }
+  .s-crear .ccp-arriba { padding: 18px 26px 4px; gap: 14px; }
+  .s-crear .ccp-circulo { width: 50px; }
+  .s-crear .ccp-circulo:disabled { background: var(--field); }
+  .s-crear .ccp-mas { margin-left: auto; }
+  .s-crear .ccp-paso { gap: 14px; padding: 10px 26px 18px; border-radius: 0; background: none; }
+  .s-crear .ccp-titulo { font-size: clamp(38px, 3.4vw, 54px); }
+  .s-crear .ccp-cuerpo { gap: clamp(14px, 2.4vh, 26px); }
+  .s-crear .ccp-accion { padding: 14px 26px 26px; background: none; box-shadow: none; }
+  .s-crear .ccp .primary { font-size: 25px; min-height: 66px; }
+  /* El celular de la gente ya se ve al lado: el botón que lo abre encima de todo, y el que vuelve, no están. */
+  .s-crear .ccp-ver-vista, .s-crear .ccp-volver { display: none; }
+  /* Demo va después de los seis pasos: el celular de al lado ya dice lo suyo. */
+  .s-crear .cmp-ejemplo { right: auto; left: calc(max(34px, 50vw - 706px) + 442px); top: calc(var(--cr-arriba) + 32px); }
+  .s-crear .ccp-colores { grid-template-columns: repeat(6, minmax(0, 84px)); gap: 14px; }
+  .s-crear .ccp-color { min-height: 60px; }
+  .s-crear .ccp-logo .ccp-secundario { min-height: 54px; font-size: 18px; }
+  .s-crear .ccp-logo-subir { width: auto; }
+  .s-crear .ccp-logo-fondo { width: 92px; height: 92px; }
+  .s-crear .ccp-cuadros { grid-template-columns: repeat(auto-fit, minmax(130px, 200px)); }
+  .s-crear .ccp-dia { font-size: 21px; }
+  .s-crear .ccp-red { font-size: 18px; }
+  .s-crear .ccp-agregar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cr-r-dice strong { font-size: 30px; }
+  .cr-r-dibujo { width: 62px; }
+  .cr-renglon { min-height: 88px; padding: 10px 20px; }
+  /* En la compu el paso de la marca va con el cartel al costado: entra todo sin correr nada. */
+  .s-crear [data-paso="1"] .ccp-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 300px); align-content: start; column-gap: 26px; }
+  .s-crear [data-paso="1"] .cr-marca { grid-column: 2; grid-row: 1 / span 3; align-self: end; width: clamp(180px, 34svh, 300px); padding-top: 34px; }
+  .s-crear [data-paso="1"] .ccp-cuerpo > :not(.cr-marca) { grid-column: 1; }
+  .s-crear [data-paso="1"] .ccp-cuerpo > .ccp-cuadros { grid-column: 1 / -1; }
+  .cr-ventana { inset: 0; width: min(640px, calc(100vw - 40px)); max-height: min(86vh, 760px); height: fit-content; margin: auto; border-radius: 28px; box-shadow: 0 9px 0 var(--s-canto), 0 30px 90px rgba(8, 5, 16, .6); }
+  .cr-ventana .ccp-montos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .s-crear .cr-ventana .ccp-monto { min-height: 112px; font-size: 28px; }
+  .cr-moneda { width: 48px; }
+  .cr-cosas { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+  /* El celular de la gente, apoyado sobre el mundo. */
+  .s-crear .ccp-pestanas { gap: 11px; padding: 0; }
+  .s-crear .ccp-pestana, .s-crear .ccp-pestana[aria-selected="true"] { min-height: 54px; margin-right: 14px; padding: 6px 4px; }
+  .s-crear .ccp-caja { --ccp-ancho-pestanas: 116px; }
+  .s-crear .ccp-marco { border-color: #171126; background: #171126; box-shadow: 0 0 0 2px #8673bd, 0 20px 50px rgba(8, 5, 16, .45); }
+}
+@media (min-width: 1280px) { .s-crear { --cmp-cab: 78px; } }
+@media (min-width: 900px) and (max-height: 860px) { .cr-llegan { display: none; } }
+/* En una laptop baja, los tres cuadros del primer paso van con el dibujo al lado de su nombre: abajo quedaban cortados, sin el nombre a la vista. */
+@media (min-width: 900px) and (min-height: 521px) and (max-height: 800px) {
+  .s-crear .ccp-paso[data-paso="1"] { gap: 8px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuerpo { row-gap: 10px; }
+  .s-crear .ccp-paso[data-paso="1"] .cr-marca { width: 29svh; padding-top: 24px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuadros { margin-top: 0; padding-top: 10px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-cuadro { flex-direction: row; gap: 8px; min-height: 48px; }
+  .s-crear .ccp-paso[data-paso="1"] .ccp-logo-fondo { width: 60px; height: 60px; }
+}
+/* En un celular bajo los botones del último paso van en un renglón: así el total se ve antes de activar. */
+@media (max-width: 899px) and (max-height: 700px) {
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex-direction: row; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones > * { flex: 1 1 0; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones .primary { flex-grow: 1.4; padding-inline: 10px; font-size: 19px; }
+}
+/* Con poco alto se corre la columna entera y la barra se queda abajo, en un renglón de botones. Va al final para ganarle a la compu. */
+@media (max-height: 520px) {
+  .s-crear .ccp-col { overflow: hidden auto; overscroll-behavior: contain; scroll-padding-block: 8px 130px; }
+  .s-crear .ccp-paso { flex: 1 0 auto; overflow: visible; }
+  /* Sin el cartel al costado, la marca usa todo el ancho. */
+  .s-crear [data-paso="1"] .ccp-cuerpo { display: flex; }
+  .s-crear .ccp-arriba { padding-top: 6px; }
+  .s-crear .ccp-accion { position: sticky; bottom: 0; flex-flow: row wrap; align-items: center; gap: 6px 12px; padding-block: 8px 12px; background: var(--s-panel); }
+  .s-crear .ccp .primary { min-height: 50px; font-size: 20px; }
+  .s-crear .ccp-accion .ccp-lineas { flex: 1 1 100%; }
+  .s-crear .ccp-botones { flex: 1 1 0; flex-direction: row; }
+  .s-crear .ccp-botones > * { flex: 1 1 0; }
+  .s-crear .ccp-botones .primary { flex-grow: 1.7; }
+}
+/* Demo no flota encima de lo que se corre, ni del botón de Más en una compu angosta: tiene su renglón. */
+@media (max-height: 520px), (min-width: 900px) and (max-width: 1199px) { .s-crear .cmp-ejemplo { position: static; align-self: center; margin: 2px 0 4px; } }
+/* Y si además es angosto, los botones del último paso no entran en un renglón: van después del resumen. */
+@media (max-height: 520px) and (max-width: 479px) {
+  .s-crear [data-paso="6"] ~ .ccp-accion { position: static; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones { flex: 1 1 100%; flex-direction: column; }
+  .s-crear [data-paso="6"] ~ .ccp-accion .ccp-botones > * { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) { .cr-ventana[open] { animation: none; } }
+@media (forced-colors: active) {
+  .s-crear :is(.ccp-monto, .ccp-circulo, .ccp-color, .cr-cosa, .ccp-pestana, .cr-renglon) { border: 2px solid ButtonText; }
+  .s-crear :is([aria-pressed="true"], [aria-selected="true"], .ccp-actual) { outline: 4px solid Highlight; }
+  .s-crear .ccp-color { forced-color-adjust: none; }
+}

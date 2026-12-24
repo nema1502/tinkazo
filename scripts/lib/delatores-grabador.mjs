@@ -113,11 +113,14 @@ export function grabador(cfg = {}) {
     const hijos = nodo.children;
     if (hijos) for (let k = 0; k < hijos.length; k++) recorrer(hijos[k], a, out, capa, contornos);
   }
+  // Las capas del estadio (fondo, escena, hud, fichas y cartel). La de los cartelitos del 3D va en el medio: se aparta, así cada una queda en su lugar.
+  const lasCapas = () => app.stage.children.filter((c) => c.label !== "etiquetas");
   function foto(t) {
-    const capas = app.stage.children;
+    const capas = lasCapas();
     const textos = [];
     const contornos = CFG.trazos.length ? [] : null;
     for (const k of [1, 2, 3]) recorrer(capas[k], 1, textos, k, contornos);
+    for (const c of app.stage.children) if (c.label === "etiquetas") recorrer(c, 1, textos, 3, contornos);
     const mejor = new Map();
     const nums = new Map();
     const marcas = [];
@@ -182,7 +185,7 @@ export function grabador(cfg = {}) {
         rec.siguen.push([r3(t), ...q]);
       }
     }
-    const podio = app.stage.children[4];
+    const podio = lasCapas()[4];
     if (rec.revelado === null && podio && podio.children.some((ch) => ch.visible)) rec.revelado = r3(t);
     if (cuadro++ % CFG.cada === 0) foto(t);
   }

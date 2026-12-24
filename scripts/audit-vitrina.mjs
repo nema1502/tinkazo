@@ -6,7 +6,7 @@
  *
  * 1. aparece encima de su imagen, y la imagen sigue abajo;
  * 2. nadie avanza: están todos los de la lista y cada figura queda en su lugar, salvo el vaivén (15 % de su alto como mucho). La
- *    piñata no tiene figuras, porque la gente son los caramelos de adentro: ahí se mira que no salga ninguna;
+ *    piñata y la ruleta no tienen figuras, porque la gente son los caramelos de adentro y los gajos: ahí se mira que no salga ninguna;
  * 3. los nombres van todos o ninguno, con letra de 16 px o más, adentro de la carta, sin pisarse entre ellos ni con las flechas, y
  *    ninguna cabeza se mete debajo del suyo cuando la figura se mueve;
  * 4. con la misma hora sale el mismo cuadro, y dibujarlo no usa `Math.random`;
@@ -14,8 +14,8 @@
  * 6. volver a un juego ya visto no deja nada de más en la placa.
  *
  * Y de la vitrina entera: en el toque de Sellar se suelta el contexto de WebGL y no se baja nada más, después de montarla y
- * desmontarla 20 veces no queda ningún contexto vivo ni crece la memoria, y con movimiento reducido no baja lo que dibuja ni queda ningún contexto. La
- * ruleta queda con su imagen. Las miniaturas miden 44 px o más también en una carta de 320 y de 360 px, y se llega a la última. El toque se imita con lo mismo que oye la vitrina (`?auditar=vitrina`), sin cuenta y sin sellar.
+ * desmontarla 20 veces no queda ningún contexto vivo ni crece la memoria, y con movimiento reducido no baja lo que dibuja ni queda ningún contexto.
+ * Las miniaturas miden 44 px o más también en una carta de 320 y de 360 px, y se llega a la última. El toque se imita con lo mismo que oye la vitrina (`?auditar=vitrina`), sin cuenta y sin sellar.
  *
  * Al final, el toque de verdad: en el ejemplo, que no graba nada, se toca Sellar con el 3D vivo. La vitrina se suelta, después
  * del toque no se bajan three.js ni el 3D del juego, y el show abre en 3D en su propio lienzo.
@@ -27,12 +27,15 @@
  * `--sin-fps` saltea la medida de cuadros por segundo. Sin `TINKAZO_GPU=1` tampoco se mide: sin placa de video mediría la
  * computadora, no la vitrina.
  */
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
+import { SELECTOR } from "./lib/juegos.mjs";
 
 const args = process.argv.slice(2);
 const opt = (nombre, def) => (args.includes(nombre) ? (args[args.indexOf(nombre) + 1] ?? def) : def);
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
-const juegos = opt("--juegos", "race,sapo,trompo,pinata,guajojo,toborochi").split(",");
+const juegos = opt("--juegos", SELECTOR.join(",")).split(",");
+/** Los juegos sin una figura quieta por persona: en la piñata son los caramelos de adentro y en la ruleta, los gajos. */
+const SIN_FIGURAS = new Set(["pinata", "wheel"]);
 const conPlaca = process.env.TINKAZO_GPU === "1";
 const conFps = conPlaca && !args.includes("--sin-fps");
 const NOMBRES = ["Ana Flores", "Beto Rojas", "Nora Quispe", "Luz Vargas", "Leo Mamani", "Eva Soliz"];
@@ -92,7 +95,7 @@ try {
       HTMLCanvasElement.prototype.getContext = function (tipo, ...resto) { const c = pedir.call(this, tipo, ...resto); if (c && /webgl/.test(tipo) && !window.__gl.includes(c)) window.__gl.push(c); return c; };
       const azar = Math.random; Math.random = function () { window.__azar++; return azar(); };`,
   });
-  const escribir = (nombres) => p.eval(`(() => { const ta = document.getElementById("ta"); ta.value = ${JSON.stringify(nombres.join("\n"))}; ta.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  const escribir = (nombres) => enLaPagina(p, (lista) => { const ta = document.getElementById("ta"); ta.value = lista; ta.dispatchEvent(new Event("input", { bubbles: true })); }, nombres.join("\n"));
   const abrir = async (reducido) => {
     await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reducido ? "reduce" : "no-preference" }] });
     await p.send("Page.navigate", { url: `${base}/?vitrina=1&motor=3d&auditar=vitrina&lang=es&theme=dark&r=${reducido ? 1 : 0}#sortear` });
@@ -121,7 +124,7 @@ try {
       const a = v.foto(5), b = v.foto(9.4), c = v.foto(5);
       return { lugares, igual: a === c && a.length > 5000, distinto: a !== b, azar: window.__azar - azar };
     })()`);
-    const { bien, detalle } = nadieAvanza(r.lugares, juego === "pinata" ? 0 : NOMBRES.length);
+    const { bien, detalle } = nadieAvanza(r.lugares, SIN_FIGURAS.has(juego) ? 0 : NOMBRES.length);
     anotar("están todos y nadie avanza", bien, detalle);
     anotar("con la misma hora, el mismo cuadro, y se mueve", r.igual && r.distinto);
     anotar("sin Math.random al dibujar", r.azar === 0, String(r.azar));
@@ -135,11 +138,11 @@ try {
     const lista = NOMBRES.slice(0, cuantos);
     await escribir(lista);
     for (const juego of juegos) {
-      const listo = (await elegir(juego)) && (juego === "pinata" || (await p.waitFor(`window.__vitrina.figuras() === ${cuantos}`, 30_000)).ok);
+      const listo = (await elegir(juego)) && (SIN_FIGURAS.has(juego) || (await p.waitFor(`window.__vitrina.figuras() === ${cuantos}`, 30_000)).ok);
       await sleep(700);
       const n = await p.eval(MIRAR_LOS_NOMBRES);
       const suyos = n.textos.every((s, i) => s && lista[i]?.startsWith(s.replace(/[.]$/, "")));
-      anotar(`${juego} con ${cuantos}: van todos o ninguno, cada uno el suyo`, listo && (n.cuantos === 0 || (juego !== "pinata" && n.cuantos === cuantos && suyos)), n.textos.join(", ") || "ninguno");
+      anotar(`${juego} con ${cuantos}: van todos o ninguno, cada uno el suyo`, listo && (n.cuantos === 0 || (!SIN_FIGURAS.has(juego) && n.cuantos === cuantos && suyos)), n.textos.join(", ") || "ninguno");
       if (!n.cuantos) continue;
       conNombres++;
       anotar(`${juego} con ${cuantos}: se leen, adentro de la carta y sin pisarse`, n.letra >= 16 && n.adentro && n.pisados === 0, `letra de ${n.letra}, ${n.pisados} pisados`);
@@ -194,10 +197,6 @@ try {
   anotar("después del toque no se baja nada", despues === bajadas, String(despues - bajadas));
   await p.eval("window.__vitrina.sellar(false)");
   anotar("si el sello no sigue, vuelve", (await p.waitFor("document.querySelector('.vit-vivo.listo canvas')", 15_000)).ok);
-
-  await p.eval(`document.querySelector('.vit-punto[data-juego="wheel"]').click()`);
-  await sleep(2500);
-  anotar("la ruleta queda con su imagen, sin contexto", (await vivos()) === antes);
 
   // Amigo secreto desmonta la vitrina y Premios la vuelve a montar.
   await elegir("race");

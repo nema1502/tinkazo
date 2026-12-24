@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOPE_DEL_3D, TOPE_DEL_PLAN } from "../games/tope-del-3d";
 
 /**
  * La tarjeta de cómo se juega con la hora fija del ancla (`gamecard.ts`): la sala que va con horario termina su tarjeta
@@ -85,5 +86,33 @@ describe("la tarjeta con hora fija", () => {
     const { lista } = await abrir(3, Promise.resolve(undefined));
     await vi.advanceTimersByTimeAsync(8_000);
     aLaHora(lista(), t0 + 6_500);
+  });
+});
+
+describe("la tarjeta mientras el 3D todavía baja", () => {
+  it("terminada la cuenta no se queda en un 1: dice que falta poco, y espera más que lo que se espera al juego", async () => {
+    const { lista } = await abrir(3, Promise.resolve(undefined));
+    const tarjeta = (): HTMLElement | null => document.querySelector(".game-card:not(.gc-fuera)");
+    expect(document.querySelector(".gc-saltar")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(6_600);
+    expect(lista()).toBeGreaterThan(0);
+    expect(tarjeta()?.classList.contains("gc-contando")).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_300);
+    expect(tarjeta()?.classList.contains("gc-contando")).toBe(false);
+    expect(document.querySelectorAll(".gc-graba")).toHaveLength(1);
+    // Ya no hay nada que saltar: el botón no se queda ahí sin hacer nada.
+    expect(document.querySelector(".gc-saltar")).toBeNull();
+    await vi.advanceTimersByTimeAsync(TOPE_DEL_3D);
+    expect(tarjeta()).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(TOPE_DEL_PLAN);
+    expect(tarjeta()).toBeNull();
+  });
+
+  it("si el juego se ve enseguida no dice nada más", async () => {
+    await abrir(0, Promise.resolve(undefined));
+    await vi.advanceTimersByTimeAsync(3_600);
+    (document.getElementById("stadium") as HTMLElement).style.display = "block";
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(document.querySelector(".gc-graba, .game-card")).toBeNull();
   });
 });

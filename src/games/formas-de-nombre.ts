@@ -371,3 +371,9 @@ export function formasDeNombres(lista: readonly string[], esGrupo: (nombre: stri
     return { entero, dosApellidos: escribir(dosApellidos), apellido: escribir(apellido), inicial: escribir(inicial), conEmblema: p.fijo === null ? conInicial(p) : esGrupo(lista[i] as string) ? p.fijo : recortarGrupo(p.fijo.split(" "), LARGO_GRUPO_CORTO) };
   });
 }
+
+/** El primer nombre y el primer apellido de cada quien, separados de los que se leerían igual en esa lista. */
+export function nombresCortosDe(lista: readonly string[], enteros: readonly string[]): (nombre: string) => string {
+  const suyos = [...new Set(lista)], formas = formasDeNombres(suyos, (n) => enteros.includes(n));
+  return (n) => formas[suyos.indexOf(n)]?.apellido || n;
+}

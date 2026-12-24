@@ -13,7 +13,7 @@ import {
 } from "../../workers/sala/src/logica";
 import { canonicalList } from "../protocol/canonical";
 import { cifrarNombre, descifrarNombre, generarClave, huellaNombre, normalizarNombreParaHuella } from "./cifra";
-import { MAX_NOMBRE, hayPalabraFea, llevaEnlace, revisarNombre } from "./filtro";
+import { MAX_NOMBRE, hayPalabraFea, llevaEnlace, comprobarNombre } from "./filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "./nombre-de-sala";
 import { crearSala, enlaceDeSala, escucharSala, type Sala } from "./cliente";
 
@@ -208,7 +208,8 @@ describe("la página del celular", () => {
     }
   });
   it("el JS de adentro es sintaxis válida", () => {
-    const js = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? "";
+    const js = html.slice(html.indexOf("<script>") + "<script>".length, html.lastIndexOf("</script>"));
+    expect(js).toContain("tk-sala:");
     expect(() => new Function(js)).not.toThrow();
   });
 });
@@ -216,62 +217,62 @@ describe("la página del celular", () => {
 describe("el filtro de nombres", () => {
   it("deja pasar nombres de verdad, también los que se parecen a una palabra fea", () => {
     for (const n of ["Ana Quispe", "Pedro", "Vergara", "María José", "Computadora", "Cumbia", "Dick", "Gil", "Escobar", "Assunta", "Cocoa", "Ñuflo"]) {
-      expect(revisarNombre(n)).toEqual({ estado: "ok", nombre: n });
+      expect(comprobarNombre(n)).toEqual({ estado: "ok", nombre: n });
     }
   });
   it("manda a revisar lo que coincide, aunque lo disfracen", () => {
     for (const n of ["puta", "PuTa", "p.u.t.a", "p u t a", "puuuuta", "mi3rda", "hijo de puta", "H1j0 d3 pvt4".replace("pvt4", "put4"), "FUCK you", "f u c k", "Sh!t", "n1gg3r", "pendeJo", "cu1o".replace("cu1o", "cul0")]) {
       expect(hayPalabraFea(n), n).toBe(true);
-      expect(revisarNombre(n).estado, n).toBe("revisar");
+      expect(comprobarNombre(n).estado, n).toBe("revisar");
     }
   });
   it("descarta enlaces, correos y cuentas", () => {
     for (const n of ["https://malo.com", "www.malo.com", "mira malo.xyz", "yo@correo.com", "t.me/grupo", "wa.me/591"]) {
       expect(llevaEnlace(n), n).toBe(true);
-      expect(revisarNombre(n)).toEqual({ estado: "descartar", motivo: "enlace" });
+      expect(comprobarNombre(n)).toEqual({ estado: "descartar", motivo: "enlace" });
     }
   });
   it("descarta lo vacío y lo de más de 60 letras", () => {
     expect(MAX_NOMBRE).toBe(60);
-    expect(revisarNombre("   ")).toEqual({ estado: "descartar", motivo: "vacio" });
-    expect(revisarNombre("​​")).toEqual({ estado: "descartar", motivo: "vacio" });
-    expect(revisarNombre("a".repeat(MAX_NOMBRE + 1))).toEqual({ estado: "descartar", motivo: "largo" });
-    expect(revisarNombre("a".repeat(MAX_NOMBRE)).estado).toBe("ok");
-    expect(revisarNombre("🦙".repeat(50)).estado).toBe("ok");
+    expect(comprobarNombre("   ")).toEqual({ estado: "descartar", motivo: "vacio" });
+    expect(comprobarNombre("​​")).toEqual({ estado: "descartar", motivo: "vacio" });
+    expect(comprobarNombre("a".repeat(MAX_NOMBRE + 1))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("a".repeat(MAX_NOMBRE)).estado).toBe("ok");
+    expect(comprobarNombre("🦙".repeat(50)).estado).toBe("ok");
   });
   it("deja entrar nombres de 40, 41, 54 y 60 letras, con tildes y con emojis, y descarta uno de 61", () => {
     const angeles = "María de los Ángeles Fernández de Córdova y Villarroel";
     expect(Array.from(angeles)).toHaveLength(54);
-    for (const nombre of ["a".repeat(40), "a".repeat(41), angeles, "Á".repeat(60)]) expect(revisarNombre(nombre), nombre).toEqual({ estado: "ok", nombre });
+    for (const nombre of ["a".repeat(40), "a".repeat(41), angeles, "Á".repeat(60)]) expect(comprobarNombre(nombre), nombre).toEqual({ estado: "ok", nombre });
     // La familia de emojis cuenta como una letra, pero 60 de ellas no caben en lo cifrado que guarda la sala.
-    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(60))).toEqual({ estado: "descartar", motivo: "largo" });
-    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(8))).toEqual({ estado: "ok", nombre: "👨‍👩‍👧‍👦".repeat(8) });
-    expect(revisarNombre("Á".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("👨‍👩‍👧‍👦".repeat(60))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("👨‍👩‍👧‍👦".repeat(8))).toEqual({ estado: "ok", nombre: "👨‍👩‍👧‍👦".repeat(8) });
+    expect(comprobarNombre("Á".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
     // La letra con tilde en dos caracteres (A y el acento suelto) cuenta como una.
-    expect(revisarNombre("A\u0301".repeat(60)).estado).toBe("ok");
-    expect(revisarNombre("A\u0301".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("A\u0301".repeat(60)).estado).toBe("ok");
+    expect(comprobarNombre("A\u0301".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
   });
   it("la pantalla del anfitrión acepta con margen lo que el celular pudo contar distinto, y descarta más allá", () => {
     expect(HOLGURA_DE_LA_PANTALLA).toBe(4);
     // El celular y la pantalla cuentan las letras con el Intl.Segmenter de cada navegador: un nombre de 60 para uno puede ser de 61 o 62 para el otro.
-    for (const n of [61, 62, 60 + HOLGURA_DE_LA_PANTALLA]) expect(revisarNombre("a".repeat(n), HOLGURA_DE_LA_PANTALLA).estado, String(n)).toBe("ok");
-    expect(revisarNombre("a".repeat(61 + HOLGURA_DE_LA_PANTALLA), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    for (const n of [61, 62, 60 + HOLGURA_DE_LA_PANTALLA]) expect(comprobarNombre("a".repeat(n), HOLGURA_DE_LA_PANTALLA).estado, String(n)).toBe("ok");
+    expect(comprobarNombre("a".repeat(61 + HOLGURA_DE_LA_PANTALLA), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
     // El peso en bytes y las marcas apiladas no tienen margen: son el tope real de la sala.
-    expect(revisarNombre("👨‍👩‍👧‍👦".repeat(60), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("👨‍👩‍👧‍👦".repeat(60), HOLGURA_DE_LA_PANTALLA)).toEqual({ estado: "descartar", motivo: "largo" });
     // Sin el margen (la página del celular y la vista de los juegos) el tope sigue en 60.
-    expect(revisarNombre("a".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
+    expect(comprobarNombre("a".repeat(61))).toEqual({ estado: "descartar", motivo: "largo" });
   });
   it("la coma, el punto y coma y el tabulador pasan a ser un espacio: el nombre es el mismo en todas las pantallas", () => {
-    expect(revisarNombre("Quispe Mamani, Juan")).toEqual({ estado: "ok", nombre: "Quispe Mamani Juan" });
-    expect(revisarNombre("Pérez,Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
-    expect(revisarNombre("Pérez; Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
-    expect(revisarNombre("Pérez\tAna")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    expect(comprobarNombre("Quispe Mamani, Juan")).toEqual({ estado: "ok", nombre: "Quispe Mamani Juan" });
+    expect(comprobarNombre("Pérez,Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    expect(comprobarNombre("Pérez; Ana")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
+    expect(comprobarNombre("Pérez\tAna")).toEqual({ estado: "ok", nombre: "Pérez Ana" });
     // Dos personas con los mismos apellidos ya no se funden en una: la lista sellada no corta en la coma.
-    const lista = canonicalList([revisarNombre("Mamani Quispe, Juan"), revisarNombre("Mamani Quispe, Rosa")].map((v) => ("nombre" in v ? v.nombre : "")).join("\n"));
+    const lista = canonicalList([comprobarNombre("Mamani Quispe, Juan"), comprobarNombre("Mamani Quispe, Rosa")].map((v) => ("nombre" in v ? v.nombre : "")).join("\n"));
     expect(lista).toEqual(["Mamani Quispe Juan", "Mamani Quispe Rosa"]);
   });
   it("saca los invisibles y los saltos de línea: entra una sola línea", () => {
-    expect(revisarNombre("A​na\n\nQuispe‮")).toEqual({ estado: "ok", nombre: "Ana Quispe" });
+    expect(comprobarNombre("A​na\n\nQuispe‮")).toEqual({ estado: "ok", nombre: "Ana Quispe" });
   });
 });
 

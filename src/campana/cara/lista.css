@@ -61,3 +61,6 @@
 /* Un enlace sin lista: queda el aviso solo, sin el título de una lista que no hay. */
 .lst:has(#l-error[style*="block"]) > .hero { display: none; }
 .lst-error { margin-top: 20vh; }
+.lst-error .primary { max-width: 340px; margin: 24px auto 0; }
+/* En la compu el pie va en renglones centrados, como en las demás páginas: en uno solo quedaba corrido. */
+body footer .bar { flex-direction: column; }

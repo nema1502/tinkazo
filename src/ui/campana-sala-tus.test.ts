@@ -323,8 +323,12 @@ describe("una lista que no sirve deja la vista de siempre", () => {
   const vistaDeSiempre = (p: Panel): void => {
     expect(vistaDe(p)).toBe("elegir");
     expect(texto(p, "#cpo-h")).toBe("Campaña de una empresa");
-    expect(principales(p).map((b) => b.textContent)).toEqual(["Elegir el archivo"]);
-    expect(textosDeBotones(p)).toContain("Ver tus campañas");
+    // Lo principal es ver sus campañas, y el archivo queda al lado. El mismo botón no sale dos veces.
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Ver tus campañas"]);
+    expect(textosDeBotones(p).filter((t) => t === "Ver tus campañas")).toHaveLength(1);
+    expect(textosDeBotones(p)).toContain("Elegir el archivo");
+    // Y ninguna línea manda a elegir un archivo.
+    expect(texto(p, "#cpo-linea")).toBe("");
   };
 
   it("la lista vacía, y la que trae solo campañas terminadas", async () => {

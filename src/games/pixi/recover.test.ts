@@ -100,6 +100,30 @@ describe("watchRecovery", () => {
     expect(onReturn).toHaveBeenCalledTimes(2);
   });
 
+  it("sin la placa el lienzo no se ve, y vuelve recién cuando ya se dibujó otra vez", () => {
+    // Un lienzo de WebGL que pierde la placa se pinta blanco, con el dibujito de imagen rota.
+    const canvas = Object.assign(fakeTarget(), { style: { visibility: "" } }), doc = Object.assign(fakeTarget(), { visibilityState: "visible" });
+    const alDibujar: string[] = [], lose = (): void => canvas.fire("webglcontextlost", { preventDefault: () => {} });
+    const dispose = watchRecovery(canvas, doc, {
+      onReturn: () => {},
+      onRestore: () => {
+        alDibujar.push(canvas.style.visibility);
+        throw new Error("sin memoria");
+      },
+    });
+    lose();
+    expect(canvas.style.visibility).toBe("hidden");
+    // Si se pierde dos veces seguidas, no se olvida de cómo estaba. Y si el dibujo falla, igual vuelve: el cuadro que sigue lo pinta.
+    lose();
+    canvas.fire("webglcontextrestored");
+    expect(alDibujar).toEqual(["hidden"]);
+    expect(canvas.style.visibility).toBe("");
+    // Al cerrar, el estadio suelta la placa a propósito: eso ya no lo esconde.
+    dispose();
+    lose();
+    expect(canvas.style.visibility).toBe("");
+  });
+
   it("dispose removes every listener and is idempotent", () => {
     const { canvas, doc, onReturn, onRestore, dispose } = setup();
     dispose();

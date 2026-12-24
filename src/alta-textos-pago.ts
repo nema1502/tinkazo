@@ -237,3 +237,48 @@ export const TEXTOS_ALTA_PAGO: { es: Record<string, string>; en: Record<string, 
     pagoFaltanPremios1: "Your draw has {p} prizes and you have 1 left.",
   },
 };
+
+/**
+ * Las del pago que cuentan sorteos oficiales, dichas en eventos: van encima del diccionario mientras el servicio cuente el evento
+ * entero como uno (`evento-textos.ts`), que es cuando lo que se compra son eventos.
+ */
+export const PAGO_CON_EVENTOS: { es: Record<string, string>; en: Record<string, string> } = {
+  es: {
+    pagoNoVendemos: "Ahora no vendemos eventos. Lo que ya compraste sigue siendo tuyo.",
+    pagoSorteosN: "{n} eventos",
+    pagoSorteo1: "1 evento",
+    pagoUnidad: "Cada evento, con todos sus premios, {precio} en USDC. Valen un año.",
+    pagoUnidadDias: "Cada evento, con todos sus premios, {precio} en USDC. Valen {n} días.",
+    pagoCuantos: "Cuántos eventos",
+    pagoMenos: "Menos eventos",
+    pagoMas: "Más eventos",
+    pagoSaldoTodaviaNo: "Si tenés saldo en tu cuenta de Tinkazo, todavía no sirve para comprar eventos.",
+    pagoFaltaDados: "Sumaste {dados} de {n} eventos. Mandá {falta} más con la misma nota.",
+    pagoFaltaOtraCantidad: "Compra anterior de {n} eventos. Mandá {falta} más con la misma nota.",
+    pagoFaltaOtraCantidad1: "Compra anterior de 1 evento. Mandá {falta} más con la misma nota.",
+    pagoOtraCantidad: "Tenés una compra anterior de {n} eventos sin terminar.",
+    pagoOtraCantidad1: "Tenés una compra anterior de 1 evento sin terminar.",
+    pagoListoQuedan: "Recibimos tu pago. Te quedan {n} eventos.",
+    pagoListoQueda1: "Recibimos tu pago. Te queda 1 evento.",
+    pagoNuncaTuvoTitulo: "Todavía no tenés eventos",
+  },
+  en: {
+    pagoNoVendemos: "We aren't selling events right now. What you already bought is still yours.",
+    pagoSorteosN: "{n} events",
+    pagoSorteo1: "1 event",
+    pagoUnidad: "Each event, with all its prizes, {precio} in USDC. Valid for a year.",
+    pagoUnidadDias: "Each event, with all its prizes, {precio} in USDC. Valid for {n} days.",
+    pagoCuantos: "How many events",
+    pagoMenos: "Fewer events",
+    pagoMas: "More events",
+    pagoSaldoTodaviaNo: "If you have a balance in your Tinkazo account, it can't buy events yet.",
+    pagoFaltaDados: "You've added {dados} of {n} events. Send {falta} more with the same memo.",
+    pagoFaltaOtraCantidad: "Earlier purchase of {n} events. Send {falta} more with the same memo.",
+    pagoFaltaOtraCantidad1: "Earlier purchase of 1 event. Send {falta} more with the same memo.",
+    pagoOtraCantidad: "You have an earlier purchase of {n} events to finish.",
+    pagoOtraCantidad1: "You have an earlier purchase of 1 event to finish.",
+    pagoListoQuedan: "We got your payment. You have {n} events left.",
+    pagoListoQueda1: "We got your payment. You have 1 event left.",
+    pagoNuncaTuvoTitulo: "You don't have events yet",
+  },
+};

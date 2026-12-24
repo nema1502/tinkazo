@@ -2,40 +2,48 @@
 .cara { position: absolute; left: -14px; right: -14px; bottom: calc(100% - 1px); height: var(--lugar); overflow: hidden; pointer-events: none; }
 .cara-gano { height: var(--alto, var(--lugar)); }
 .cara-centro { position: absolute; left: 50%; bottom: 0; display: block; height: 100%; transform: translateX(-50%); }
-.cara-p { position: relative; display: block; height: 100%; transform-origin: 50% 100%; }
-.cara-p canvas { display: block; width: auto; height: 100%; image-rendering: pixelated; }
-.cara-p canvas + canvas { position: absolute; left: 0; bottom: 0; }
+.cara-p { position: relative; display: block; height: 100%; aspect-ratio: 1; transform-origin: 50% 100%; }
+.cara-p > * { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: 100%; }
+/* El muñeco aparece encima de su silueta (APARECE_MS, en `figuras.ts`). */
+.cara-aparece { animation: cara-aparece .26s ease-out both; }
+@keyframes cara-aparece { from { opacity: 0; } }
 
-/* Los que ya están, más lejos y más apagados. */
+/* Los que ya están, más lejos y más apagados: los muñecos de muestra del sitio, diez en una imagen. */
+.cara-p.cara-otra { background: url("/gente/grupo.webp") calc(var(--k) * 100% / 9) 0 / 1000% 100% no-repeat; }
 .cara-gente { position: absolute; left: 0; right: 0; bottom: 0; display: block; height: 46%; }
 .cara-fila { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; height: 100%; }
-.cara-fila .cara-p { flex: none; margin: 0 -1.2%; filter: brightness(.86); animation: cara-respira 1.9s steps(2) calc(var(--n) * -.31s) infinite; }
-.cara-atras { bottom: 48%; height: 88%; }
+.cara-fila .cara-p { flex: none; margin: 0 -2.7%; filter: brightness(.86); animation: cara-respira 1.9s ease-in-out calc(var(--n) * -.31s) infinite; }
+.cara-atras { bottom: 48%; height: 88%; mask: linear-gradient(#000 78%, #0000) 0 100% / 100% 130% repeat-x no-clip; }
 .cara-atras .cara-p { filter: brightness(.7); }
+/* Con la pantalla ancha el borde del cartel se ve, y a los de la punta los cortaba derecho: van solo los que entran enteros, y el resto baja a un renglón que no se ve. */
+@media (min-width: 900px), (orientation: landscape) and (min-width: 640px) { .cara-fila { flex-wrap: wrap; align-content: flex-start; row-gap: 40px; } }
 .cara-fila .cara-llega { animation: cara-sube .5s var(--rebote) both; }
 @keyframes cara-respira { 50% { transform: translateY(2px); } }
 @keyframes cara-sube { from { transform: translateY(105%); } }
 
 /* La persona nace de su cartel, y saluda. */
 .cara-yo { animation: cara-sube .62s var(--rebote) both; }
-.cara-yo canvas + canvas { opacity: 0; animation: cara-si .9s steps(1) .7s 5; }
-.cara-yo canvas:first-child:not(:only-child) { animation: cara-no .9s steps(1) .7s 5; }
-@keyframes cara-si { 50% { opacity: 1; } }
-@keyframes cara-no { 50% { opacity: 0; } }
-/* Quien espera parpadea cada tanto. */
-:is(.cara-empieza, .cara-otra, .cara-salio) .cara-yo canvas + canvas { animation: cara-parpadeo 4.2s steps(1) infinite; }
-:is(.cara-empieza, .cara-otra, .cara-salio) .cara-yo canvas:first-child:not(:only-child) { animation: none; }
-@keyframes cara-parpadeo { 94% { opacity: 1; } 98% { opacity: 0; } }
+/* Mientras llega su muñeco, su silueta es lisa: si dejara ver a quien está atrás parecería un fantasma. */
+@supports (color: color-mix(in srgb, red, red)) { .cara-yo { --fig-sombra: 1; --fig-aire: color-mix(in srgb, var(--ink) 32%, var(--paper)); } }
+/* De cuerpo entero, con los pies en el cartel: el retrato deja un poco de aire abajo. Está hecho una sola vez, y lo que se mueve es la imagen. */
+:is(.cara-yo, .lst-nace) > img { bottom: -3%; transform-origin: 50% 96%; animation: cara-mece 3.6s ease-in-out infinite; }
+:is(.cara-yo, .lst-nace) > .cara-aparece { animation: cara-aparece .26s ease-out both, cara-mece 3.6s ease-in-out infinite; }
+@keyframes cara-mece { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
 .cara-empieza :is(.cara-yo, .cara-fila .cara-p) { animation: cara-salta 1.1s ease-in-out calc(var(--n, 0) * -.19s) infinite; }
 @keyframes cara-salta { 0%, 44%, 100% { transform: none; } 20% { transform: translateY(-9%); } }
+/* Los de muestra llegan hasta el pecho: van un poco más abajo, y al saltar no se les ve dónde terminan. */
+.cara-empieza .cara-gente { bottom: -4.3%; }
 
 /* El premio flota sobre la gente, y en las manos de quien ganó. */
 .cara-premio { display: block; height: 72%; margin-top: 4%; aspect-ratio: 1; animation: cara-flota 3.2s ease-in-out infinite; }
 .cara-premio > * { display: block; width: 100%; height: 100%; }
 @keyframes cara-flota { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-6%) rotate(2.5deg); } }
-.cara-gano .cara-premio { position: absolute; left: 32%; top: 1%; width: 36%; height: auto; margin: 0; }
-.cara-gano .cara-yo { animation: cara-sube .62s var(--rebote) both, cara-festeja 1s ease-in-out .7s infinite; }
-@keyframes cara-festeja { 50% { transform: translateY(3%); } }
+/* Lo levanta con una mano, al costado de la cara (`EN_ALTO`, en `src/personajes/poses.ts`). */
+.cara-gano .cara-premio { position: absolute; left: 54.7%; top: 17%; width: 35%; height: auto; margin: 0; }
+.cara-gano .cara-yo > * { left: -1.3%; bottom: -2%; width: 84%; height: 84%; }
+.cara-gano .cara-yo > img { animation: cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }
+.cara-gano .cara-yo > .cara-aparece { animation: cara-aparece .26s ease-out both, cara-festeja 1.12s cubic-bezier(.4, 0, .6, 1) infinite; }
+@keyframes cara-festeja { 0%, 100% { transform: rotate(-2.4deg) scale(1.01, .98); } 25%, 75% { transform: translateY(-3%) scale(.985, 1.02); } 50% { transform: rotate(2.4deg) scale(1.01, .98); } }
 
 /* Caen por detrás del cartel y de la tecla: lo que hay que leer nunca queda tapado. */
 .cara-papelitos { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; --papel-0: #ff5cb3; --papel-1: #ffd24d; --papel-2: #17c3b2; --papel-3: #9b7bff; --papel-4: #ff8b3d; }

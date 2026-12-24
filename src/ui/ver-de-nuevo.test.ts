@@ -103,6 +103,28 @@ describe("ver de nuevo con otro juego", () => {
     expect(document.getElementById("winner-cards")?.textContent).toBe("Carla");
   });
 
+  it("la pantalla nueva del show sabe que es una repetición: no guarda el lugar de un resultado que no llega", async () => {
+    await prepararEstado();
+    const { app } = await import("../state"), { ponerPantallaDelShow } = await import("./show/enganche"), { verDeNuevo } = await import("./draw");
+    const empieza = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ empieza, termina: () => undefined, tarjeta: () => undefined } as never);
+    try {
+      verDeNuevo();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+      expect(empieza).toHaveBeenLastCalledWith(expect.objectContaining({ ganadores: [2], sinResultado: true }));
+      // Con premios distintos, un show por lugar, y todos igual.
+      app.frozen = { ...app.frozen, prize: "1.er premio: Bici, 2.º premio: Termo" } as never;
+      app.drawn = { beacon: BEACON, winners: [2, 0], revelados: 2 } as never;
+      verDeNuevo();
+      await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+      expect(empieza.mock.calls.slice(1).map(([s]) => [s.lugar, s.sinResultado])).toEqual([[2, true], [1, true]]);
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("apaga el selector mientras corre el show y lo enciende al terminar", async () => {
     await prepararEstado();
     const { verDeNuevo } = await import("./draw");
@@ -137,6 +159,23 @@ describe("ver de nuevo con otro juego", () => {
     const { elegirOtroJuegoParaVer } = await import("./draw");
     elegirOtroJuegoParaVer();
     expect(h.orden).toEqual(["selector"]);
+  });
+
+  it("y con la herramienta nueva a la vista abren la ventana de los juegos, que es donde se eligen", async () => {
+    await prepararEstado();
+    const { elegirOtroJuegoParaVer } = await import("./draw");
+    const nombre = document.createElement("button");
+    nombre.id = "mundo-juego";
+    nombre.addEventListener("click", () => h.orden.push("ventana de juegos"));
+    document.body.append(nombre);
+    elegirOtroJuegoParaVer();
+    expect(h.orden, "sin la herramienta nueva, solo el selector").toEqual(["selector"]);
+    document.body.setAttribute("data-mundo-vivo", "");
+    h.orden.length = 0;
+    elegirOtroJuegoParaVer();
+    expect(h.orden).toEqual(["selector", "ventana de juegos"]);
+    document.body.removeAttribute("data-mundo-vivo");
+    nombre.remove();
   });
 
   it("repite los lugares que la sala ya vio: uno de tres, dos de tres, y sin la progresión de a uno, todos (issue 424)", async () => {

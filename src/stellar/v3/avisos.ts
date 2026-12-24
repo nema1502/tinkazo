@@ -63,7 +63,7 @@ const RESGUARDO = 12;
  * tema exista: puesto de más, dejaría afuera sin avisar los de un contrato con menos temas, como el de ensayo. La red admite
  * cuatro segmentos, contando el nombre y sin contar `**`.
  */
-function filtroDe(b: Busqueda): string[] {
+export function filtroDe(b: Busqueda): string[] {
   const lugares: { readonly [campo: string]: number } = TEMAS[b.name];
   const tipos: { readonly [campo: string]: Tipo } = AVISOS[b.name];
   const valores = b as unknown as { readonly [campo: string]: Valores[Tipo] | undefined };
@@ -96,10 +96,11 @@ const bloqueDelCursor = (cursor: string): number => {
 };
 
 /**
- * Lee avisos del contrato, del más viejo al más nuevo. `que` es una búsqueda o el filtro de `deUnEvento`. Si un pedido no
- * sale, se repite con el mismo cursor. Si no se pudo mirar todo, lanza: una lista a medias no se devuelve como entera.
+ * Lee avisos del contrato, del más viejo al más nuevo. `que` es una búsqueda, el filtro de `deUnEvento` o varios filtros juntos: la red
+ * admite cinco por pedido, y da los avisos que cumplen con alguno. Si un pedido no sale, se repite con el mismo cursor. Si no se pudo
+ * mirar todo, lanza: una lista a medias no se devuelve como entera.
  */
-export async function leerAvisos(red: RedV3, que: Busqueda | string[], opciones: OpcionesDeAvisos = {}): Promise<LecturaDeAvisos> {
+export async function leerAvisos(red: RedV3, que: Busqueda | string[] | readonly string[][], opciones: OpcionesDeAvisos = {}): Promise<LecturaDeAvisos> {
   const dormir = opciones.dormir ?? esperar;
   const pedir = async (metodo: string, params?: unknown): Promise<Record<string, unknown>> => {
     for (let i = 0; ; i++) {
@@ -122,7 +123,8 @@ export async function leerAvisos(red: RedV3, que: Busqueda | string[], opciones:
   // Todavía no hay bloques que mirar.
   if (desde > ultimo || desde > tope) return { avisos: [], desde, hasta: Math.min(ultimo, tope), recortado };
 
-  const filters = [{ type: "contract", contractIds: [red.contractId], topics: [Array.isArray(que) ? que : filtroDe(que)] }];
+  const topics = !Array.isArray(que) ? [filtroDe(que as Busqueda)] : Array.isArray(que[0]) ? que : [que];
+  const filters = [{ type: "contract", contractIds: [red.contractId], topics }];
   const avisos: AvisoV3[] = [];
   let cursor: string | null = null;
   for (;;) {

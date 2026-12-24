@@ -15,7 +15,11 @@ import { montarCobro } from "./paginas-cobro";
 
 // En jsdom, `import.meta.url` no es la ruta del archivo: las páginas se leen desde la raíz del repositorio.
 const leer = (f: string): string => readFileSync(resolve(process.cwd(), f), "utf8");
-const cuerpo = (f: string): string => /<body>([\s\S]*)<\/body>/.exec(leer(f))?.[1]?.replace(/<script[\s\S]*?<\/script>/g, "") ?? "";
+const cuerpo = (f: string): string => {
+  const { body } = new DOMParser().parseFromString(leer(f), "text/html");
+  for (const guion of body.querySelectorAll("script")) guion.remove();
+  return body.innerHTML;
+};
 const PORTERO = "https://pm.example.org";
 
 const VENTA = { red: "mainnet", pago: true, alta: { usdc: "4", sorteos: 3, dias: 90 }, paquetes: [{ id: "p10", usdc: "10", sorteos: 10, dias: 365 }] };
@@ -87,6 +91,23 @@ describe("con la compra en el build", () => {
     expect(url).toBe(`${PORTERO}/v1/alta/precios`);
     expect(init.method).toBe("GET");
     expect(JSON.stringify(init.headers ?? {})).not.toMatch(/Authorization/i);
+  });
+
+  it("si el servicio cuenta el evento entero como uno, los paquetes fijos también dicen eventos", async () => {
+    document.body.innerHTML = cuerpo("precios.html");
+    const evento = { horas: 12, tandas: 8, tandasSinLlave: 2, premios: 50 };
+    await montarCobro({ pago: true, fetch: servidor({ ...VENTA, evento }), url: PORTERO });
+    expect(filas()).toEqual(["Tu primer paquete 3 eventos por 4 dólares Para usar en 90 días. Tu cuenta queda activada sin costo extra.", "Sumar eventos 10 eventos por 10 dólares Para usar en 365 días."]);
+    setLang("en");
+    expect(filas()[1]).toBe("Add events 10 events for US$10 To use within 365 days.");
+    // Una regla que no se entiende no cambia nada: ni acá ni en el resto de la página.
+    setLang("es");
+    document.body.innerHTML = cuerpo("precios.html");
+    await montarCobro({ pago: true, fetch: servidor({ ...VENTA, evento: { horas: 12 } }), url: PORTERO });
+    expect(filas()[1]).toContain("Sumar sorteos 10 sorteos oficiales");
+    document.body.innerHTML = cuerpo("precios.html");
+    await montarCobro({ pago: true, fetch: servidor({ red: "mainnet", pago: true, alta: null, paquetes: [], evento }), url: PORTERO });
+    expect(nota()).toBe("Ahora no hay eventos a la venta.");
   });
 
   it("cada número que se ve sale del servidor, con coma en español y punto en inglés", async () => {
@@ -164,7 +185,7 @@ describe("con la compra en el build", () => {
     }
   });
 
-  it("terminos.html: lo que se compra entra después de la primera nota, y con #compras la página va ahí", async () => {
+  it("terminos.html: lo que se compra entra después de lo que es un evento, y con #compras la página va ahí", async () => {
     history.replaceState(null, "", "/terminos.html#compras");
     document.body.innerHTML = cuerpo("terminos.html");
     const f = servidor(VENTA);
@@ -172,7 +193,10 @@ describe("con la compra en el build", () => {
     expect(await montarCobro({ pago: true, fetch: f, url: PORTERO })).toBeNull();
     const compras = document.getElementById("compras");
     expect(compras?.tagName).toBe("ARTICLE");
-    expect(compras?.previousElementSibling?.querySelector('[data-i="tmQ1T"]')).not.toBeNull();
+    // Primero lo gratis, después lo que es un evento, y recién ahí lo que se compra.
+    const loQueEsUnEvento = compras?.previousElementSibling;
+    expect(loQueEsUnEvento?.id).toBe("un-evento");
+    expect(loQueEsUnEvento?.previousElementSibling?.querySelector('[data-i="tmQ1T"]')).not.toBeNull();
     expect(compras?.querySelector('[data-i="tmCompraT"]')?.textContent).toBe(TEXTOS_COBRO.es.tmCompraT);
     expect(compras?.querySelector('[data-i-html="tmCompraEscribir"] a')?.getAttribute("href")).toBe("mailto:hola@tinkazo.app");
     expect(compras?.scrollIntoView).toHaveBeenCalled();

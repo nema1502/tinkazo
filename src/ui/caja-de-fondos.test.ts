@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 
@@ -212,6 +214,44 @@ describe("con la lista sellada", () => {
     expect(visible()).toBe(false);
     expect(quedan).toBe(0);
     setLang("es");
+  });
+});
+
+describe("en la pantalla del mundo", () => {
+  beforeEach(() => {
+    Element.prototype.scrollIntoView ??= () => undefined;
+    // El mundo se arma después de que la sesión volvió: la caja ya estaba pintada.
+    document.body.setAttribute("data-mundo-vivo", "");
+  });
+  afterEach(() => document.body.removeAttribute("data-mundo-vivo"));
+
+  it("la que sale sola no se ve: la tecla carga la cuenta de Prueba antes del toque", async () => {
+    expect(caja().classList.contains("sola")).toBe(true);
+    expect(readFileSync(join(process.cwd(), "src/ui/mundo/mundo.css"), "utf8")).toMatch(/body\[data-mundo-vivo\] [^{]*#fund-box\.sola \{ display: none !important; \}/);
+    // Volver a pintar la página no la muestra.
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    setLang("es");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(caja().classList.contains("sola")).toBe(true);
+  });
+
+  it("si la carga falló al sortear, dice qué pasa y deja pedirla de nuevo, sin la dirección ni otros sitios", async () => {
+    document.dispatchEvent(new Event("tinkazo:sin-fondos"));
+    await pronto(() => expect(caja().classList.contains("sola")).toBe(false));
+    expect(visible()).toBe(true);
+    expect([...caja().children].map((e) => e.textContent)).toEqual([t("fundTitle"), t("fundBodyCorta"), t("fundGet")]);
+    expect(caja().querySelector("a, code")).toBeNull();
+    const b = await tocar("no-se-pudo", "fundFailed");
+    expect(b.disabled).toBe(false);
+    // Sigue a la vista aunque la página se vuelva a pintar, y se va cuando la cuenta ya tiene saldo.
+    const { setLang } = await import("../i18n");
+    setLang("en");
+    await pronto(() => expect(caja().querySelector("h3")?.textContent).toBe(t("fundTitle")));
+    expect([visible(), caja().classList.contains("sola")]).toEqual([true, false]);
+    h.saldo = 5_000;
+    setLang("es");
+    await pronto(() => expect(visible()).toBe(false));
   });
 });
 
