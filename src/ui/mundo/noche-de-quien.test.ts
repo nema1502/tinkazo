@@ -144,6 +144,24 @@ describe("en la página de la campaña de una empresa no vuelve el sorteo de ant
   });
 });
 
+describe("un sorteo retomado desde Mis sorteos es del evento que había al sellarlo (#854)", () => {
+  const EVENTOS = [{ id: "e1", nombre: "Feria", organizer: ANA, sorteos: [] }, { id: "e2", nombre: "Cena", organizer: ANA, sorteos: [] }];
+  it.each([["e1", "Feria"], [undefined, ""]])("con %s en su fila lleva el nombre %s, aunque ahora haya otro", async (evento, nombre) => {
+    h.cuenta = ANA;
+    localStorage.setItem(`tinkazo.eventos.${network.name}`, JSON.stringify(EVENTOS));
+    localStorage.setItem(`tinkazo.evento-de-ahora.${network.name}`, JSON.stringify({ ahora: { id: "e2", nombre: "Cena", cuenta: ANA, t: Date.now() } }));
+    const p = await cargar();
+    await vivo();
+    const hist = await import("../history"), { nombreDelEvento } = await import("../../evento-ahora/cual");
+    hist.remember({ organizer: ANA, listHash: HUELLA, count: LISTA.length, numWinners: 1, round: quicknet.round, sealedAt: Math.floor(Date.now() / 1000) - 60, prize: "Bici", names: LISTA, sinSello: true, ...(evento ? { evento } : {}) });
+    hist.renderHistory(ANA);
+    await hasta(() => expect(document.querySelector("[data-retomar-pendiente]")).not.toBeNull());
+    document.querySelector<HTMLElement>("[data-retomar-pendiente]")?.click();
+    await puesto(p);
+    expect([p.app.frozen?.evento, nombreDelEvento(p.app.frozen), nombreDelEvento()]).toEqual([evento ?? "", nombre, "Cena"]);
+  });
+});
+
 describe("cada sorteo vuelve solo a su cuenta", () => {
   it("queda anotado con qué cuenta se selló, y no con la que entra después", async () => {
     h.cuenta = ANA;
@@ -187,6 +205,15 @@ describe("cada sorteo vuelve solo a su cuenta", () => {
     await hasta(() => limpia(p));
     p.entra(ANA);
     await puesto(p);
+  });
+
+  it("vuelve con el evento que tenía al sellar, también si no tenía ninguno (#854)", async () => {
+    for (const evento of ["", "e1"]) {
+      guardar({ sello: sello({ evento }) });
+      const p = await cargar();
+      await puesto(p);
+      expect(p.app.frozen?.evento).toBe(evento);
+    }
   });
 
   it("lo guardado antes de que se anotara la cuenta no se repone a nadie que haya entrado", async () => {

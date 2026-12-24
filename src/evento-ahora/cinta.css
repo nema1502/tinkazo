@@ -1,0 +1,77 @@
+/* El nombre del evento (#854): la cinta arriba de la herramienta, su ventana, y el nombre con quien ganó. Los colores son los del mundo
+   (`../ui/mundo/mundo.css`). Su lugar está desde el principio: cuando llega, nada se corre. */
+.ea-lugar { display: flex; justify-content: center; gap: 8px; width: 100%; max-width: 560px; min-height: 48px; margin-bottom: 8px; }
+.ea-lugar[hidden] { display: none; }
+.ea-lugar .ea-nombre { flex: 0 1 auto; justify-content: flex-start; gap: 10px; min-width: 0; min-height: 48px; padding: 3px 16px 4px 13px; text-align: left; }
+.ea-lugar .ea-nombre:disabled { color: var(--mu-tinta); cursor: default; }
+.ea-lugar .ea-nombre:disabled small { display: none; }
+.ea-propuesto { outline: 2px dashed var(--mu-tinta-2); outline-offset: -2px; }
+.ea-dos { display: grid; min-width: 0; line-height: 1.15; }
+.ea-dos > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ea-dos b { font-size: 17px; font-weight: 900; }
+.ea-dos small { font-size: 16px; font-weight: 700; color: var(--mu-tinta-2); }
+.ea-lugar .ea-usar { flex: none; min-height: 44px; margin-bottom: 4px; padding: 0 18px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); font-size: 17px; }
+/* En la compu los modos siguen en la fila de la cabecera, y el nombre va debajo, al medio. */
+@media (min-width: 1100px) {
+  body[data-mundo-vivo] main #sec-participants .mu-escena > #turnos-opcion { order: -1; }
+  .mu-escena > .ea-lugar { margin: 10px 0 0; }
+  /* Sellada, los modos no están y el nombre toma su lugar, arriba del juego: al medio quedaba debajo de los botones de la derecha. */
+  body[data-mundo-despues] .mu-escena > .ea-lugar { align-self: flex-start; justify-content: flex-start; max-width: calc(100% - 560px); margin: 0 0 0 22px; }
+}
+/* En un celular bajo cede el aire de alrededor del juego, y la gente un poco: el nombre, los premios y la tecla quedan enteros. Con las
+   tarjetas de cómo salen ceden también ellas, para que la nota de arriba de la tecla no le llegue a la cara a nadie. */
+@media (max-height: 700px) and (max-width: 699px) {
+  .ea-lugar { margin-bottom: 5px; }
+  .ea-lugar:not([hidden]) ~ .mu-nivel { margin-top: 4px; }
+  .ea-lugar:not([hidden]) ~ .mu-nivel .mu-abajo { margin-top: 4px; }
+  .ea-lugar:not([hidden]) ~ .mu-repisa { padding-top: 8px; }
+  .ea-lugar:not([hidden]) ~ .mu-publico .mu-grupo { height: 70px; }
+  .ea-lugar:not([hidden]):has(~ .mu-cortas:not([hidden])) { min-height: 44px; margin-bottom: 3px; }
+  .ea-lugar:not([hidden]):has(~ .mu-cortas:not([hidden])) .ea-nombre { min-height: 44px; padding-block: 1px 2px; line-height: 1.05; }
+  .ea-lugar:not([hidden]) ~ .mu-repisa:has(~ .mu-cortas:not([hidden])) { padding-top: 3px; }
+  .ea-lugar:not([hidden]) ~ .mu-cortas { margin: 0; }
+  .ea-lugar:not([hidden]) ~ .mu-cortas .mu-sale { min-height: 44px; padding-block: 1px 2px; gap: 5px; }
+  .ea-lugar:not([hidden]) ~ .mu-cortas .mu-sale-dibujo { width: 42px; height: 36px; }
+  .ea-lugar:not([hidden]) ~ .mu-cortas .mu-pantallita { height: 32px; }
+}
+/* Acostado o al 200 %, el nombre baja con lo demás: la tecla queda pegada abajo. */
+@media (max-height: 480px) { .ea-lugar { min-height: 46px; margin-bottom: 2px; } }
+
+/* ---------------------------------------------------------------- la ventana */
+.ea-ventana .mu-v-cuerpo:not([hidden]) { display: grid; gap: 12px; align-content: start; }
+.ea-forma { display: grid; gap: 10px; }
+.ea-forma label { font-size: 18px; font-weight: 800; }
+.ea-ventana .ea-queda { min-height: 62px; }
+.ea-ventana .nom-placa { margin: 0; padding: 12px 16px; }
+.ea-ventana .nom-placa.borrador { background: var(--mu-suave); color: var(--mu-tinta); border-color: var(--mu-borde); }
+.ea-ventana .nom-dir { font-size: clamp(18px, calc(160cqi / var(--letras, 24)), 40px); }
+.ea-titulo { margin: 0; font-size: 24px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
+.ea-linea { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--mu-tinta-2); overflow-wrap: anywhere; }
+.ea-linea:empty { display: none; }
+.ea-copiable { -webkit-user-select: text; user-select: text; }
+.ea-cuantos { color: var(--mu-tinta); }
+.ea-espera { display: grid; place-items: center; min-height: 76px; margin: 0; border: 3px dashed var(--mu-borde); border-radius: 18px; font-size: 18px; font-weight: 800; animation: ea-late 1.4s ease-in-out infinite; }
+@keyframes ea-late { 50% { opacity: .55; } }
+.ea-qr { display: block; justify-self: center; width: 200px; height: 200px; padding: 8px; border-radius: 16px; background: #fff; box-sizing: border-box; }
+/* En una laptop entra todo sin deslizar, también lo de abajo. */
+@media (max-height: 800px) { .ea-ventana .mu-v-cuerpo:not([hidden]) { gap: 9px; } .ea-ventana .nom-placa { padding: 8px 14px; } .ea-ventana .nom-dir { font-size: clamp(18px, calc(160cqi / var(--letras, 24)), 32px); } .ea-qr { width: 150px; height: 150px; } }
+.ea-otras .nom-otra { width: 100%; min-height: 54px; font-size: 18px; }
+.ea-mas { display: flex; flex-wrap: wrap; gap: 8px; }
+.ea-ventana .mu-chip { min-height: 48px; background: var(--mu-suave); box-shadow: 0 4px 0 var(--mu-canto); }
+@media (prefers-reduced-motion: reduce) { .ea-espera { animation: none; } }
+
+/* ---------------------------------------------------------------- quien ganó */
+.sg::after { content: var(--evento); position: absolute; z-index: 4; left: 50%; top: max(14px, env(safe-area-inset-top, 0px)); max-width: calc(100% - 150px); padding: .3em .9em .4em; border-radius: 12px; transform: translateX(-50%); background: rgb(23 17 38 / .72); color: #fffaf0; font-size: clamp(16px, 1.5vw, 30px); font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.sg:has(.sg-logo)::after { max-width: calc(100% - 34vw * 2); }
+/* En el celular parado, y con todos juntos, el QR está arriba a la izquierda: el nombre va entre él y Cerrar. */
+:is(.sg-retrato, .sg-todos):has(.sg-qr:not([hidden]))::after { --iz: calc(20px + 92px * var(--sg-escala, 1)); --de: calc(max(48px, var(--sg-alto, 56px) * .8) + 20px); left: var(--iz); right: var(--de); box-sizing: border-box; width: fit-content; max-width: calc(100% - var(--iz) - var(--de)); margin-inline: auto; transform: none; }
+.sg-todos:has(.sg-qr:not([hidden]))::after { --iz: calc(var(--sg-lado) + var(--sg-lq) + 8px); }
+/* Con el logo ahí, el nombre baja a su propio renglón, con QR o sin él. Con premios por salir, sus dibujos bajan por la izquierda. */
+.sg.sg-retrato:has(.sg-logo)::after { --iz: 12px; --de: 12px; top: calc(20px + 92px * var(--sg-escala, 1)); left: var(--iz); right: var(--de); box-sizing: border-box; width: fit-content; max-width: calc(100% - var(--iz) - var(--de)); margin-inline: auto; transform: none; }
+.sg.sg-retrato:has(.sg-logo):has(> .sg-fila)::after { --iz: 72px; --de: 72px; }
+/* Con todos juntos el título, y el logo en el celular, le dejan su renglón, igual que a la nota del ejemplo. */
+body[data-con-nombre] .sg-todos:not(:has(.sg-nota)) .sg-titulo { margin-top: 48px !important; }
+@media (max-width: 699px) { body[data-con-nombre] .sg-todos:not(:has(.sg-nota)) .sg-logo { margin-top: 48px; } }
+
+/* ---------------------------------------------------------------- la espera */
+.espera-top .espera-evento { min-width: 0; max-width: 46vw; padding: .3em .8em .4em; border-radius: 12px; background: #171126; color: #fffaf0; font-size: clamp(16px, 1.7vw, 32px); font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

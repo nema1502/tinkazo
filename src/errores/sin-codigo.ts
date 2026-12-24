@@ -21,6 +21,7 @@ const NOCHE_VEREDICTO =
 const EVENTO_SIN_LEER = "Comprobar un evento queda en amarillo y dice qué no se pudo mirar. Al comprobar de nuevo se vuelve a leer.";
 const CON_SU_CAUSA = "Avisa con el código de su causa, que se pasa aparte: el mismo texto sale por causas distintas.";
 const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectura se repite al volver a la pestaña y avisar cada vez sería ruido.";
+const DIRECCION_DEL_EVENTO = "Los sorteos se juntan igual y la dirección se vuelve a pedir sola unas veces. Al lado está Probar de nuevo.";
 
 const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
 
@@ -49,4 +50,6 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
   ...con(RELECTURA, `inNoLeimos inNoVimos llPanelFaltan`),
+  // La dirección del evento con su nombre (#854).
+  ...con(DIRECCION_DEL_EVENTO, `dirNoSePudo`),
 };

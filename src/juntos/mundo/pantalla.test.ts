@@ -394,6 +394,32 @@ describe("la pantalla grande antes de empezar", () => {
     expect(await dice()).toBe("");
   });
 
+  it("trae el nombre de arriba de la herramienta, y si se borra acá no vuelve solo, salvo que sea otro", async () => {
+    const { conQuienOrganiza } = await import("../../evento-ahora/cual"), arriba = (nombre: string): void => localStorage.setItem("tinkazo.evento-de-ahora.testnet", JSON.stringify({ ahora: { id: nombre, nombre, cuenta: "", t: Date.now() } }));
+    const dice = async (escribe?: string): Promise<string> => {
+      await abrirPantalla();
+      const e = $<HTMLInputElement>(".vp-evento input"), v = e.value;
+      if (escribe !== undefined) {
+        e.value = escribe;
+        e.dispatchEvent(new Event("input"));
+      }
+      $(".vp [data-cerrar]").click();
+      return v;
+    };
+    conQuienOrganiza(() => "");
+    arriba("Feria");
+    expect(await dice("")).toBe("Feria");
+    expect(await dice()).toBe("");
+    h.enlace = ENLACE;
+    await abrirPantalla();
+    $(".vp [data-terminar]").click();
+    $(".vp [data-terminar]").click();
+    h.enlace = null as never;
+    expect(await dice()).toBe("");
+    arriba("Cena");
+    expect(await dice()).toBe("Cena");
+  });
+
   it("al terminar el en vivo se olvida el nombre del evento", async () => {
     h.enlace = ENLACE;
     await abrirPantalla();

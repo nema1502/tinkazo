@@ -44,6 +44,8 @@ export interface Foto {
   frase?: string;
   /** Arriba a la derecha: De prueba, o Sin sello. */
   etiqueta?: string;
+  /** El nombre del evento de este sorteo: va arriba de todo, entero. */
+  evento?: string;
   /** Arriba del nombre: Ganaron, o Ganó. Lo lleva la foto de un evento, cuyo título es el nombre del evento y va arriba de todo. */
   rotulo?: string;
   filas: Fila[];
@@ -373,8 +375,8 @@ function encabezado(medir: Medidor, f: Foto, x: number, w: number, y: number, la
     const suya = marca(lado);
     // Un nombre largo al lado de la etiqueta usa un renglón más antes que una letra que no se lee.
     piezas.push(...(suya.some((p) => p.tipo === "texto" && p.que === "marca" && p.tam < PISO) ? marca(Math.round(lado * 1.8)) : suya));
-  } else if (f.rotulo) {
-    const c = encajar(medir, f.titulo, libre, Infinity, { tope: Math.round(lado * 0.6), piso: 40, maximo: 2, alto: 1.04, letra: TITULO });
+  } else if (f.evento || f.rotulo) {
+    const c = encajar(medir, f.evento || f.titulo, libre, Infinity, { tope: Math.round(lado * 0.6), piso: 40, maximo: 2, alto: 1.04, letra: TITULO });
     piezas.push(...renglones(medir, "titulo", c, x, y, 1.04, TITULO, COLOR.crema));
   }
   return piezas;

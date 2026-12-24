@@ -22,10 +22,16 @@ export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = ge
   return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
 
+/**
+ * Lo que se manda: esta misma página, con los sorteos que se están viendo y sus comprobantes. Si se entró por una dirección con nombre (#854)
+ * la lleva anotada, y quien la recibe tiene el botón que va a ver si hay más. La dirección sola no: puede abrir otra cosa mañana, o nada.
+ */
+const loQueSeManda = (): string => sinLaNoche(location.href);
+
 /** Engancha el botón: al tocarlo manda el enlace de la página, en el mismo gesto. */
 export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
   boton.addEventListener("click", () => {
-    const texto = mensajeDelEvento(titulo(), sinLaNoche(location.href));
+    const texto = mensajeDelEvento(titulo(), loQueSeManda());
     void mandarTexto(texto).then((r) => {
       if (r === "copy") avisar(boton, cad(getLang(), "evCopiado"));
       else if (r === null) aMano(boton, texto);
@@ -36,7 +42,7 @@ export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string)
 /** Engancha Copiar enlace: copia el enlace de la página, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
 export function enlazarCopiar(boton: HTMLButtonElement): void {
   boton.addEventListener("click", () => {
-    const enlace = sinLaNoche(location.href);
+    const enlace = loQueSeManda();
     void copiarTexto(enlace).then((ok) => {
       if (ok) avisar(boton, cad(getLang(), "evCopiado"));
       else aMano(boton, enlace);

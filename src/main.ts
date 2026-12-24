@@ -172,11 +172,12 @@ $("btn-hist-csv").addEventListener("click", () => {
   });
 });
 $("btn-hist-clear").addEventListener("click", () => {
-  if (!confirm(t("histConfirm"))) return;
   void import("./ui/history").then(async (h) => {
     const { currentSession } = await import("./ui/wallet-ui");
     const a = currentSession()?.address;
     if (!a) return;
+    const deja = await h.queDejaDeAbrir(a);
+    if (!confirm(`${deja} ${t("histConfirm")}`.trim())) return;
     h.forget(a);
     h.renderHistory(a);
   });

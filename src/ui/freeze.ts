@@ -1867,6 +1867,8 @@ function paginaDelSello(): PaginaDelSello {
         // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
         // en el contrato está en el sorteo mismo.
         const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
+        // El que se anota para otra persona no es el que está en esta página.
+        const evento = d.soloAnotar ? "" : app.frozen?.evento;
         if (quien) void import("./history").then((h) => {
           h.remember({
             organizer: quien,
@@ -1881,6 +1883,7 @@ function paginaDelSello(): PaginaDelSello {
             ...(network.contractId ? { contract: network.contractId } : {}),
             ...(d.sealTx ? { sealTx: d.sealTx } : {}),
             ...(logo ? { logo } : {}),
+            ...(evento ? { evento } : {}),
             // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
             ...(d.cuenta ? { llave: d.cuenta } : {}),
           });
@@ -2659,6 +2662,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
   // La demo y el ensayo no son sorteos: no se anotan en Mis sorteos, aunque haya cuenta.
   const who = sinGrabar() ? undefined : currentSession()?.address;
   if (who) {
+    const { evento } = app.frozen;
     void import("./history").then((h) => {
       h.remember({
         organizer: who,
@@ -2676,6 +2680,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
         // Sin sello: Mis sorteos lo dice, y no figura como comprobable.
         ...(sinSello ? { sinSello: true } : {}),
         ...(logo ? { logo } : {}),
+        ...(evento ? { evento } : {}),
       });
       h.renderHistory(who);
     });
@@ -2917,6 +2922,8 @@ export function resumeFrozen(e: {
   /** La cuenta de sellar de la llave con que se selló, si fue con ella, y quien organiza (`history.ts`). */
   llave?: string;
   organizer?: string;
+  /** El evento con nombre que había al sellar (`history.ts`). */
+  evento?: string;
 }): void {
   if (bytesToHex(listHash(e.names)) !== e.listHash || app.drawn) return;
   // Vuelve la espera de este sorteo: el video que se estaba armando se deja y nada queda encima (#748).
@@ -2953,6 +2960,8 @@ export function resumeFrozen(e: {
     ...(e.sealTx ? { sealTx: e.sealTx } : {}),
     ...(e.sinSello && raffleId === undefined ? { sinSello: true } : {}),
     ...(e.logo ? { logo: e.logo } : {}),
+    // El de cuando se selló, y no el de ahora (#854). Si la fila no dice cuál, no entra solo en ninguno.
+    evento: e.evento ?? "",
   };
   // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque). Si la fila dice que se selló con ella, su
   // sorteo lo graba el servicio. Si no lo dice nadie en este navegador, se lo pregunta a la cadena mientras llega la ronda, antes de

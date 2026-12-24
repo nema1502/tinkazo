@@ -28,6 +28,8 @@ export interface EventoGuardado {
   /** La cuenta que lo armó: cada cuenta ve solo sus eventos. */
   organizer: string;
   sorteos: SorteoGuardado[];
+  /** Los comprobantes de los que se le sacaron, los últimos: uno que sigue a la vista no vuelve a entrar solo (`../evento-ahora/juntar.ts`). */
+  quitados?: string[];
 }
 
 const clave = (red: string): string => `tinkazo.eventos.${red}`;
@@ -103,12 +105,18 @@ export function renombrarEvento(lista: EventoGuardado[], id: string, nombre: str
 
 /** Suma un sorteo al evento. Un sorteo que ya está no se repite. */
 export function sumarAEvento(lista: EventoGuardado[], id: string, sorteo: SorteoGuardado): EventoGuardado[] {
-  return actualizar(lista, id, (e) => (e.sorteos.some((s) => s.enlace === sorteo.enlace) ? e : { ...e, sorteos: [...e.sorteos, sorteo] }));
+  return actualizar(lista, id, (e) => {
+    if (e.sorteos.some((s) => s.enlace === sorteo.enlace)) return e;
+    const { quitados, ...resto } = e, siguen = quitados?.filter((x) => x !== sorteo.enlace) ?? [];
+    return { ...resto, sorteos: [...e.sorteos, sorteo], ...(siguen.length ? { quitados: siguen } : {}) };
+  });
 }
 
-/** Saca un sorteo del evento. El sorteo sigue en Mis sorteos. */
+/** Cuántos de los que se sacaron se recuerdan: alcanza con los de esa noche. */
+const CABEN_QUITADOS = 12;
+/** Saca un sorteo del evento, y queda dicho que se sacó. El sorteo sigue en Mis sorteos. */
 export function quitarDeEvento(lista: EventoGuardado[], id: string, enlace: string): EventoGuardado[] {
-  return actualizar(lista, id, (e) => ({ ...e, sorteos: e.sorteos.filter((s) => s.enlace !== enlace) }));
+  return actualizar(lista, id, (e) => (e.sorteos.some((s) => s.enlace === enlace) ? { ...e, sorteos: e.sorteos.filter((s) => s.enlace !== enlace), quitados: [...(e.quitados ?? []), enlace].slice(-CABEN_QUITADOS) } : e));
 }
 
 /** Borra el evento. Sus sorteos vuelven a verse en Mis sorteos. */

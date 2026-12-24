@@ -12,6 +12,7 @@ import { prepararRetratosDe, soltarElEstudio } from "../../personajes/retrato";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO, seVe as seVeEnLaPagina } from "../foco-a-la-vista";
 import { momentoActual, refrescarMomentos } from "../momentos/momentos";
 import { elegirJuego } from "../freeze";
+import { paraVerOtraVez } from "../juego-por-premio";
 import { alCambiarLaMarcha, sorteoEnMarcha } from "../sorteo-en-marcha";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { laSalaMira, SALA_EN_CAMINO } from "../tapa-la-sala";
@@ -29,6 +30,7 @@ import { esDeUnaCampana } from "./de-campana";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 import { montarParada } from "./parada";
 import { DORMIR_MS } from "../vitrina/en-vivo";
+import { engancharElEvento } from "../../evento-ahora/enganche";
 import { ANCHA, boton, decir, enElStand, enLaCompu, nodo, olvidarLosTextos, pum, volverAEscribir } from "./piezas";
 import { montarPremios, type Premios } from "./premios";
 import { montarPublico, type Publico } from "./publico";
@@ -196,7 +198,7 @@ function armar(op: Acciones): Armado | null {
   soltar.push(parada);
   const despues: Despues = montarDespues({
     hoja, escena, repisa, tecla: teclaDeSiempre, mover, pedir,
-    otroJuego: () => juegos.ventana.abrir(),
+    otroJuego: () => paraVerOtraVez(() => juegos.ventana.abrir()),
     festejar: () => publico.festejar(24, 120),
     sinEscena: quedaLaPagina,
     stand: delStand?.DESPUES_EN_EL_STAND,
@@ -360,6 +362,7 @@ function armar(op: Acciones): Armado | null {
   // Las ventanas de las fichas viven en la mesa, que sin dos personas no está.
   for (const id of ["mesa-modo-ventana", "mesa-bases"]) mover($(id), hoja);
 
+  soltar.push(engancharElEvento(escena, hoja, ventanas));
   hoja.classList.add("mu-hoja");
   deshacer.push(() => hoja.classList.remove("mu-hoja"));
   oirLasVentanas(() => {

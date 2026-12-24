@@ -1945,6 +1945,65 @@ describe("el juego", () => {
   });
 });
 
+describe("cambiar de juego y cómo salen, sin abrir nada (#854)", () => {
+  const afuera = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("#mundo-escena #mundo-salen .mu-sale")];
+  const elegida = (): (string | undefined)[] => afuera().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.modo);
+  const seOfrecen = (): boolean => afuera().length === 2 && seVe(afuera()[0] as HTMLElement);
+
+  it("Cambiar juego lleva la foto del que va, y con un toque se ven los ocho", async () => {
+    await armar(TRES);
+    const cambiar = $("mundo-cambiar-juego"), va = $("ficha-escena").dataset.juego as Game;
+    const fotos = (): string[] => [...cambiar.querySelectorAll("img")].map((i) => new URL(i.src).pathname);
+    expect(cambiar.textContent).toBe("Cambiar juego");
+    expect(fotos()).toEqual([`/juegos/carta/${va}.webp`, `/juegos/carta/${va}-light.webp`]);
+    cambiar.click();
+    expect($("mundo-juegos").hasAttribute("open")).toBe(true);
+    const cartas = [...document.querySelectorAll<HTMLElement>("#mundo-juegos .mu-carta")];
+    expect(cartas).toHaveLength(8);
+    for (const c of cartas) expect(c.querySelectorAll("img").length, c.dataset.juego).toBe(2);
+    const otra = cartas.find((c) => c.dataset.juego !== va && c.getAttribute("aria-disabled") !== "true") as HTMLElement;
+    otra.click();
+    await turno();
+    expect(elegidos).toEqual([otra.dataset.juego]);
+    expect(fotos()[0]).toBe(`/juegos/carta/${otra.dataset.juego}.webp`);
+  });
+
+  it("con más de una persona que gana, las dos maneras están en la pantalla y un toque cambia la elegida", async () => {
+    await armar(TRES);
+    await sumar("Termo");
+    await turno();
+    // Con un solo ganador no hay nada que elegir.
+    expect(seOfrecen()).toBe(false);
+    await sumar("Polera");
+    await vi.waitFor(() => expect(seOfrecen()).toBe(true));
+    // La ventana no hizo falta, y dice lo mismo que ella: premios distintos, un juego para cada uno.
+    expect($("mundo-premios").hasAttribute("open")).toBe(false);
+    expect(elegida()).toEqual(["deAUno"]);
+    expect(afuera().map((b) => b.querySelector("b")?.textContent)).toEqual(["Todos en un juego", "Un juego para cada uno"]);
+    // El dibujo es la diferencia: una pantalla con los dos premios, o una para cada premio.
+    expect(afuera().map((b) => [...b.querySelectorAll(".mu-pantallita")].map((p) => p.querySelectorAll(".mu-cosa").length))).toEqual([[2], [1, 1]]);
+    afuera()[0]?.click();
+    expect(elegida()).toEqual(["juntos"]);
+    expect((await import("../como-salen")).comoSalen(premio())).toBe("juntos");
+    expect(document.querySelector('#mundo-como-salen [data-modo="juntos"]')?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("un premio que ganan dos también se elige, y desde el toque de Sellar ya no cambia", async () => {
+    await armar(TRES);
+    await sumar("Termo");
+    document.querySelector<HTMLElement>('#mundo-premios-orden [data-hace="mas"]')?.click();
+    await vi.waitFor(() => expect(seOfrecen()).toBe(true));
+    expect(elegida()).toEqual(["juntos"]);
+    (await import("../participants")).cerrarLista(true);
+    afuera()[1]?.click();
+    expect(elegida()).toEqual(["juntos"]);
+    (await import("../participants")).cerrarLista(false);
+    await turno();
+    afuera()[1]?.click();
+    expect(elegida()).toEqual(["deAUno"]);
+  });
+});
+
 describe("lo que el mundo esconde tiene su puerta", () => {
   /** El botón de siempre, como lo deja a la vista cambiar de lista o pegar otra encima (`draw.ts`, `participants.ts`). */
   const ofrecer = async (): Promise<void> => {

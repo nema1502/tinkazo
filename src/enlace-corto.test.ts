@@ -542,6 +542,15 @@ describe("enlace corto: el QR del resultado en grande", () => {
     expect(readFileSync("terminos.html", "utf8")).toContain("al final de un sorteo que arrancó desde la espera en grande");
   });
 
+  it("los términos dicen que un evento con dirección deja copias solas y que no vencen, y al aceptar la dirección también se lee (#854)", () => {
+    expect(T.es.tmCortoB).toContain("En un evento con dirección, cada sorteo deja sola otra copia con todas las listas, y sacar la dirección no la borra. La copia del comprobante o del evento no vence");
+    // Se borra con su enlace, y con la dirección se llega solo a la última.
+    expect(T.es.tmCortoB).toContain("con el enlace y la borramos. Con la dirección del evento, solo la última.");
+    expect(T.en.tmCortoB).toContain("In an event with an address, each draw leaves another copy on its own with all the lists, and removing the address doesn't delete it. The copy of the receipt or of the event doesn't expire");
+    expect(T.en.tmCortoB).toContain("with the link and we delete it. With the event's address, only the latest one.");
+    expect([T.es.nomSabeEvento, T.en.nomSabeEvento]).toEqual([expect.stringContaining("la copia de la lista no"), expect.stringContaining("the copy of the list doesn't")]);
+  });
+
   it("los términos dicen qué copia de la lista queda para los celulares: la de la espera y la de invitar, y no la de la lista en grande", () => {
     expect(T.es.tmCortoB).toContain("Cuando se abre la espera de un sorteo sellado, o si invitás a verlo en vivo, queda igual una copia de la lista");
     expect(T.es.tmCortoB).toContain("Sin un en vivo abierto, la lista en grande no deja ninguna copia");
