@@ -92,6 +92,30 @@ describe("mundoShow", () => {
     expect(listo).toBe(1);
   });
 
+  it("con la pantalla nueva dice cuándo arranca y quiénes ganaron, todos juntos: cada quien tiene su golpe también sin 3D", async () => {
+    const { mundoShow } = await import("./index"), { ponerCaraDelShow } = await import("../cara");
+    const dijo: unknown[] = [], oir = (e: Event): void => void dijo.push((e as CustomEvent).detail);
+    document.addEventListener("tinkazo:show", oir);
+    try {
+      for (const conCara of [true, false]) {
+        dijo.length = 0;
+        document.body.dataset.mundo = "1";
+        ponerCaraDelShow(conCara ? ({} as Parameters<typeof ponerCaraDelShow>[0]) : null);
+        let listo = 0;
+        await mundoShow("sapo", NOMBRES, [2, 4], beacon, () => listo++);
+        correr(0.5);
+        expect(dijo).toEqual(conCara ? [{ momento: "corre" }] : []);
+        for (let t = 0; t < 90 && !listo; t += 0.25) correr(0.25);
+        expect(listo).toBe(1);
+        expect(dijo).toEqual(conCara ? [{ momento: "corre" }, { momento: "golpe", nombres: ["Nora Quispe", "Leo Mamani"] }] : []);
+      }
+    } finally {
+      document.removeEventListener("tinkazo:show", oir);
+      ponerCaraDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("en Bolillas quien sale no se va: queda en su lugar con su color a los pies, y al ganar el piso toma el de quien ganó", async () => {
     const { mundoShow } = await import("./index");
     let listo = 0, pintaron = 0;
@@ -320,6 +344,28 @@ describe("mundoShow", () => {
     expect(document.querySelector(".mundo-palabra")).toBeNull();
     correr(8);
     expect(listo).toBe(1);
+  });
+
+  it("ninguna línea pide el golpe de la música antes de que se vea quién gana, tampoco con muchos premios", async () => {
+    const calor = vi.fn();
+    vi.doMock("../../music", async (de) => ({ ...(await de<object>()), musicCue: calor }));
+    try {
+      const { mundoShow } = await import("./index");
+      const muchos = Array.from({ length: 30 }, (_, i) => `Persona ${i + 1}`);
+      await mundoShow("toborochi", muchos, [2, 5, 7, 11, 13, 17, 19, 23], beacon, () => undefined);
+      const antes: number[] = [];
+      const corono = (): boolean => document.getElementById("race-canvas")?.dataset.corona !== undefined;
+      for (let t = 0; t < 90 && !corono(); t += 0.1) {
+        correr(0.1);
+        if (!corono()) antes.push(...calor.mock.calls.splice(0).map(([c]) => c as number));
+      }
+      expect(antes.length).toBeGreaterThan(5);
+      expect(Math.max(...antes)).toBeLessThan(0.99);
+      expect(calor.mock.calls.at(-1)?.[0]).toBe(1);
+      correr(8);
+    } finally {
+      vi.doUnmock("../../music");
+    }
   });
 
   it("si salen juntos los que faltaban, el cartel sigue la cuenta de los que ya salieron", async () => {

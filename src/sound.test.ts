@@ -9,8 +9,8 @@ import { reanudarSiHaceFalta } from "./sound";
  * entero corría mudo y nada lo volvía a prender. Acá se prueba la reanudación desde los dos estados y el camino
  * de la pestaña que vuelve a la vista, ejecutando el sonido de verdad y no leyendo el código.
  *
- * Esos dos cambios viven detrás del interruptor del adelgazado (`?musicagracia=1`), apagado por defecto: con él
- * apagado el sonido del show reanuda como siempre, solo desde `suspended`, y la pestaña que vuelve no toca nada.
+ * Desde que la música acompaña todo el sorteo (#852) vale siempre, también con el interruptor del adelgazado apagado: la huella,
+ * el bloqueo o una llamada dejaban mudo el resto del sorteo.
  */
 
 describe("reanudarSiHaceFalta", () => {
@@ -76,38 +76,109 @@ function volverALaVista(): void {
   delete (document as unknown as { visibilityState?: string }).visibilityState;
 }
 
-describe("el sonido del show con el interruptor apagado suena como en la rama principal", () => {
-  it("un contexto suspendido se reanuda al sonar, como siempre", async () => {
-    const t = await sonidoConContexto("suspended", false);
+const esconder = (): void => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  document.dispatchEvent(new Event("visibilitychange"));
+  delete (document as unknown as { visibilityState?: string }).visibilityState;
+  delete (document as unknown as { hidden?: boolean }).hidden;
+};
+
+describe("el teléfono corta el audio y vuelve solo", () => {
+  it.each(["suspended", "interrupted"])("un contexto %s se reanuda al sonar", async (estado) => {
+    const t = await sonidoConContexto(estado, false);
     try {
       t.sound.audio();
-      expect(t.resume).toHaveBeenCalledTimes(1);
+      expect(t.ctx.state).toBe("running");
     } finally {
       t.limpiar();
     }
   });
 
-  it("un contexto interrumpido no se toca: es el cambio nuevo y nadie lo escuchó", async () => {
-    const t = await sonidoConContexto("interrupted", false);
+  it.each(["visibilitychange", "pageshow", "focus"])("después de un toque, %s lo despierta", async (evento) => {
+    const t = await sonidoConContexto("running", false);
     try {
-      t.sound.audio();
-      expect(t.resume).not.toHaveBeenCalled();
+      t.sound.unlockAudioOnGesture();
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      t.ctx.state = "interrupted";
+      (evento === "visibilitychange" ? document : window).dispatchEvent(new Event(evento));
+      expect(t.ctx.state).toBe("running");
+    } finally {
+      t.limpiar();
+    }
+  });
+
+  it("escondida no se despierta", async () => {
+    const t = await sonidoConContexto("running", false);
+    try {
+      t.sound.unlockAudioOnGesture();
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      t.ctx.state = "interrupted";
+      esconder();
       expect(t.ctx.state).toBe("interrupted");
     } finally {
       t.limpiar();
     }
   });
 
-  it("la pestaña que vuelve a la vista no reanuda nada, ni con un toque antes", async () => {
-    const t = await sonidoConContexto("interrupted", false);
+  it("si no lo dejó volver solo, el toque que sigue lo despierta, aunque ya haya sonado antes", async () => {
+    const t = await sonidoConContexto("running", false);
     try {
-      t.sound.audio();
       t.sound.unlockAudioOnGesture();
-      document.dispatchEvent(new Event("pointerdown"));
-      t.resume.mockClear();
-      t.ctx.state = "suspended";
-      volverALaVista();
-      expect(t.resume).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      t.ctx.state = "interrupted";
+      document.dispatchEvent(new Event("touchend", { bubbles: true }));
+      expect(t.ctx.state).toBe("running");
+    } finally {
+      t.limpiar();
+    }
+  });
+});
+
+describe("con el sonido apagado", () => {
+  it("ni los toques ni el juego arman un contexto de audio, y prenderlo lo arma en ese toque", async () => {
+    localStorage.setItem("tinkazo.muted", "1");
+    vi.resetModules();
+    let armados = 0;
+    const w = window as unknown as { AudioContext?: unknown }, antes = w.AudioContext;
+    w.AudioContext = function () {
+      armados++;
+      return new ContextoFalso();
+    } as unknown;
+    try {
+      const sound = await import("./sound");
+      sound.unlockAudioOnGesture();
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      sound.sonidoDelJuego("sapo");
+      sound.fanfare();
+      sound.beep(440);
+      expect(armados).toBe(0);
+      sound.toggleSound();
+      expect(armados).toBe(1);
+      expect(localStorage.getItem("tinkazo.muted")).toBe("0");
+    } finally {
+      w.AudioContext = antes;
+      localStorage.removeItem("tinkazo.muted");
+    }
+  });
+});
+
+describe("el golpe de quien gana", () => {
+  it("cae con los efectos callados porque el aparato va a los saltos, y suena igual, una sola vez", async () => {
+    const t = await sonidoConContexto("running", false);
+    try {
+      const notas = (): number => t.ctx.nodos.filter((n) => n.tipo === "oscilador").length;
+      t.sound.callarEfectos(true);
+      t.sound.fanfare();
+      t.sound.fanfare();
+      expect(notas()).toBe(0);
+      t.sound.callarEfectos(false);
+      const una = notas();
+      expect(una).toBeGreaterThanOrEqual(4);
+      t.sound.callarEfectos(true);
+      t.sound.callarEfectos(false);
+      expect(notas()).toBe(una);
     } finally {
       t.limpiar();
     }

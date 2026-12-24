@@ -459,12 +459,12 @@ const corriendo = (ctx: BaseAudioContext): boolean => {
   return estado === undefined || estado === "running";
 };
 
-function tomar(c: Carga, ctx: BaseAudioContext, destino: AudioNode, bus: GainNode, vol: number, tarde: boolean): boolean {
+function tomar(c: Carga, ctx: BaseAudioContext, destino: AudioNode, bus: GainNode, vol: number, tarde: boolean, en = 0): boolean {
   if (!c.pista) return false;
   // La cola del festejo del sorteo anterior no se queda sonando debajo de la entrada del que empieza.
   pistaCallar();
   const r = new Reproductor(ctx, destino, c.pista, c.buffers, (que, t) => anotar(que, t), c.corrimientos);
-  r.arrancar();
+  r.arrancar(en);
   vigente = r;
   sesion = { ctx, bus, vol };
   // La de osciladores queda muda. Si ya sonaba (la pista llegó tarde), se va en 0,3 s.
@@ -523,16 +523,17 @@ function caer(e: unknown): void {
 /**
  * Arranca la pista del juego, si está lista: la llama `startMusic`. `bus` es el de la música de osciladores (queda mudo
  * mientras suena la pista) y `vol` su volumen, para devolvérselo si algo falla. `true` si la pista es la música de este
- * sorteo. Si todavía está bajando, devuelve `false` y entra igual si llega en la gracia.
+ * sorteo. Si todavía está bajando, devuelve `false` y entra igual si llega en la gracia. `en`: la hora en que entra, si algo viene
+ * sonando y le deja el lugar en su compás.
  */
-export function pistaArrancar(ctx: BaseAudioContext, destino: AudioNode, bus: GainNode, vol: number): boolean {
+export function pistaArrancar(ctx: BaseAudioContext, destino: AudioNode, bus: GainNode, vol: number, en = 0): boolean {
   soltarPendiente();
   try {
     if (cfg().modo !== "pistas" || !permiso() || !juegoActual) return false;
     const c = cargas.get(juegoActual);
     if (!c || c.estado === "fallo") return false;
     ctxConocido ??= ctx;
-    if (c.estado === "lista" && corriendo(ctx)) return tomar(c, ctx, destino, bus, vol, false);
+    if (c.estado === "lista" && corriendo(ctx)) return tomar(c, ctx, destino, bus, vol, false, en);
     const p: Pendiente = { c, ctx, destino, bus, vol, plazo: ctx.currentTime + GRACIA, quitar: () => undefined };
     const alAvisar = (): void => intentarPendiente(p);
     // Una carga que ya está lista no vuelve a avisar: el aviso solo se deja donde alguien lo va a llamar.

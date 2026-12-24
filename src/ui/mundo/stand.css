@@ -12,6 +12,8 @@ body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > p { back
 body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > button:active { transform: translateY(3px); box-shadow: none; }
 body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > button:disabled { opacity: .5; }
 @media (max-width: 430px) { body[data-mundo-vivo][data-mundo][data-stand="1"][data-vista][data-tab] header .wm-text { display: none; } }
+/* Con el sonido en la barra, en un celular angosto Detalles quedaba afuera: van las palabras, sin sus dibujos. */
+@media (max-width: 379px) { body[data-mundo-vivo][data-stand="1"][data-vista] header #stand-banda > [data-ico]::before { display: none; } }
 
 /* ---------------------------------------------------------------- el QR, un cartel del lugar */
 .mu-lugar { flex: 1 1 0; align-self: stretch; display: flex; flex-direction: column; align-items: center; min-height: 60px; padding: 8px 12px 0; pointer-events: none; }

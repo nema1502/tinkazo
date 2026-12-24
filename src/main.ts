@@ -57,6 +57,7 @@ import { precargarEsperaViva } from "./ui/espera-viva/index";
 import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
+import { laMusicaDeLaPagina } from "./musica/al-tocar";
 import { rotateWords } from "./ui/rotar";
 import { iniciarFeedback, origenDelResultado } from "./feedback";
 import { initMenuMas } from "./ui/menu";
@@ -103,6 +104,8 @@ const juegaDesdeSuCelular = conMundo && location.hash.startsWith("#participante=
 if (juegaDesdeSuCelular) correrLaPagina();
 // Baja aparte, solo con su bandera y al abrirse la herramienta: se arma más abajo, con la mesa lista.
 const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;
+// El botón del sonido va adonde está la persona (#852). Viene con el mundo: no hay herramienta con música y sin dónde apagarla.
+if (elMundo) void elMundo.then((m) => m.sonidoAMano()).catch(() => undefined);
 // Desde el toque de Sellar hasta la lista siguiente, lo que está a la vista no cambia de cara ni aparece nada nuevo (docs/ux.md, principio 9).
 const enPlenoSorteo = (): boolean => app.frozen !== null || seTocoSellar() || hayToqueQueEspera() || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enElMomento());
 // Las ventanas con la cara nueva (#773): con el mundo, o con la portada nueva (`src/sitio/paginas/portada.ts`). En la portada también se
@@ -750,6 +753,7 @@ $("nw").addEventListener("change", bajarElJuego);
 
 renderNames();
 unlockAudioOnGesture();
+laMusicaDeLaPagina(location.hash, conMundo);
 // Siempre se aplica el diccionario al cargar, también en español: si no, el
 // texto que se ve sale del markup y los dos archivos se separan sin que se note.
 arrancarIdioma();

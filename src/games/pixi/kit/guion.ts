@@ -25,6 +25,12 @@ export const VENCE = 1.5;
 
 export const PRIORIDAD = { normal: 1, importante: 2, ganador: 99 } as const;
 
+/**
+ * El calor más alto de una línea antes de que se vea quién gana. Con 1 la música toca su golpe y empieza el festejo (`musicCue`): eso es
+ * solo de la corona, y no pasa por el guion (`crear.ts`). Ninguna línea del guion lo pasa, pida lo que pida el plan.
+ */
+export const ANTES_DE_GANAR = 0.95;
+
 export interface EjecutorGuion<K> {
   /** Con `palabra`, la línea es la palabra de la sala: se ve grande en la escena y no en la caja del relator. */
   decir(texto: string, calor: number, grito: boolean, palabra?: boolean): void;
@@ -76,7 +82,7 @@ export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
           ultimaPrio = prio;
           const texto = typeof l.texto === "function" ? l.texto() : l.texto;
           dichas.push({ t, texto });
-          ej.decir(texto, l.calor ?? 0, l.grito ?? false, l.palabra ?? false);
+          ej.decir(texto, Math.min(ANTES_DE_GANAR, l.calor ?? 0), l.grito ?? false, l.palabra ?? false);
           if (l.hacer) ej.hacer(l.hacer);
           continue;
         }

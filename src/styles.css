@@ -899,6 +899,7 @@
   .st-brand { display: inline-flex; align-items: center; gap: 9px; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); padding: 4px 12px 4px 6px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; font-size: clamp(14px, 1.3vw, 20px); }
   .st-brand .wm-llama { width: 26px; height: 26px; border-width: 2px; box-shadow: 2px 2px 0 var(--magenta); }
   .st-brand .wm-llama svg { width: 17px; height: 18px; animation: none; }
+  body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
   .st-brand b { color: var(--magenta); }
   /* El número de ronda es el dato que hace verificable el sorteo. A diez
      píxeles fijos no se lee desde el fondo de la sala, así que escala con la
@@ -3268,7 +3269,7 @@
     .st-actions button { padding: 8px 14px; }
     /* El ensayo lleva su rótulo en un renglón propio, centrado, debajo de la marca y los botones: apretado entre los
        dos se partía en cuatro renglones ("ENSAYO: / NO / SE / GRABA"), y en uno solo dejaba Saltar cortado afuera de la pantalla. */
-    body[data-ensayo="1"] .st-top { flex-wrap: wrap; row-gap: 4px; }
+    body[data-ensayo="1"] .st-top { flex-wrap: wrap; row-gap: 8px; }
     body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { flex: 0 1 auto; order: 0; text-align: left; margin-left: 6px; }
     body[data-ensayo="1"] #st-round { flex: 1 0 100%; order: 3; margin: 0; text-align: center; }
     body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after { white-space: nowrap; font-size: 14px; padding: 3px 7px; letter-spacing: 0.02em; }

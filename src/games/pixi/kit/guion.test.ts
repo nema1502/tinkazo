@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRIORIDAD, PROTECCION, SEPARACION_MIN, VENCE, crearGuion, validarGuion, type EjecutorGuion } from "./guion";
+import { ANTES_DE_GANAR, PRIORIDAD, PROTECCION, SEPARACION_MIN, VENCE, crearGuion, validarGuion, type EjecutorGuion } from "./guion";
 import type { LineaGuion } from "./tipos";
 
 type K = { n: number };
@@ -42,6 +42,15 @@ describe("guion: cada línea sale una vez, en su segundo", () => {
     const { dicho, hecho } = correr([{ t: 1, texto: "ahora", hacer: () => undefined }], 2);
     expect(dicho.length).toBe(1);
     expect(hecho).toEqual([dicho[0]?.t]);
+  });
+});
+
+describe("guion: el calor", () => {
+  it("ninguna línea llega al calor del golpe, pida lo que pida: con ese la música festeja, y todavía no se ve quién gana", () => {
+    const calores: number[] = [], g = crearGuion<K>([0.3, 0.9, 1, 1.2].map((calor, i) => ({ t: i * 2, texto: `línea ${i}`, calor, prioridad: PRIORIDAD.importante })));
+    for (let i = 0; i <= 480; i++) g.avanzar(i / 60, { decir: (_t, calor) => calores.push(calor), hacer: () => undefined });
+    expect(calores).toEqual([0.3, 0.9, ANTES_DE_GANAR, ANTES_DE_GANAR]);
+    expect(ANTES_DE_GANAR).toBeLessThan(0.99);
   });
 });
 

@@ -282,10 +282,10 @@ export class Reproductor {
     return this.fase === "musica" || this.fase === "retenida" || this.fase === "remate";
   }
 
-  /** Arranca por la entrada (o por el cuerpo, si la pista no tiene entrada). */
-  arrancar(): void {
+  /** Arranca por la entrada (o por el cuerpo, si la pista no tiene entrada). `en`: no antes de esa hora. */
+  arrancar(en = 0): void {
     if (this.fase !== "lista") return;
-    const T = this.ctx.currentTime + ADELANTO;
+    const T = Math.max(en, this.ctx.currentTime + ADELANTO);
     const primera = this.secs.entrada ?? this.secs.cuerpo;
     this.fase = "musica";
     this.actual = this.voz(primera, T, 0, primera.fundido);

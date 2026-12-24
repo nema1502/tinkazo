@@ -3746,7 +3746,11 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
     },
     cancelar: () => {
       tarjeta?.card.hide();
-      if (!jugado) return Promise.resolve();
+      if (!jugado) {
+        // La tarjeta ya había avisado que entraba: sin juego detrás, se dice que se fue.
+        pantallaDelShow()?.termina();
+        return Promise.resolve();
+      }
       // Si ya jugaba, el estadio se cierra sin soltar su final: no mostró quién gana.
       cerrarElShow();
       return cerrado;
@@ -3814,7 +3818,10 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
       }
       playGame(frozen.names, drawn.winners, drawn.beacon, alTerminar, orden, seFue ? null : tarjeta, { sinResultado: true });
     },
-    cancelar: () => tarjeta?.card.hide(),
+    cancelar: () => {
+      tarjeta?.card.hide();
+      if (!jugado) pantallaDelShow()?.termina();
+    },
   };
 }
 
@@ -3823,7 +3830,11 @@ export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
-  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
+  if (!document.body.hasAttribute("data-mundo-vivo")) return;
+  // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
+  const nombre = document.getElementById("mundo-juego");
+  nombre?.focus({ preventScroll: true });
+  nombre?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).

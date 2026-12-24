@@ -319,7 +319,8 @@ export function campanaParaLaVista(
     entrada: "google",
     pasos: pedidos,
     bases: { es: conBases(o.bases.es, o.bases.en), en: conBases(o.bases.en, o.bases.es) },
-    anotadas: 0,
+    // De muestra, como en la demostración: la empresa ve su campaña con gente. La etiqueta Demo está siempre a la vista.
+    anotadas: 37,
     contrato: null,
     promo: null,
     comprobante: null,

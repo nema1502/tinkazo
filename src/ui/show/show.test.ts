@@ -174,6 +174,23 @@ describe("el golpe", () => {
     pantallaDelShow()?.termina();
     await paso();
     expect(escena()).toBeNull();
+    // Y avisa que se fue: la música que acompaña no se queda en el festejo.
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe", "fuera"]);
+  });
+
+  it("un juego detrás de otro no avisa que se fue, ni tampoco cuando el resultado queda a la vista", async () => {
+    sortear("Termo", [1]);
+    pantallaDelShow()?.empieza(show({ sinResultado: true }));
+    golpe();
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.empieza(show());
+    await paso();
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe"]);
+    golpe();
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.resultado(show(), resultado());
+    await paso();
+    expect(avisos.map((a) => a.momento)).toEqual(["golpe", "golpe", "gano"]);
   });
 
   it("sin haber visto empezar el show no nombra a nadie: va el cartel de siempre", () => {
@@ -576,6 +593,18 @@ describe("el resultado se queda en la escena", () => {
     expect(avisos.map((a) => a.momento)).toEqual(["golpe", "gano", "fuera"]);
   });
 
+  it("cada botón que saca de la escena avisa que terminó, antes de hacer lo suyo", () => {
+    for (const id of ["btn-otro-juego", "btn-again-nueva", "btn-again-sin"]) {
+      sortear("Termo", [1]);
+      pantallaDelShow()?.resultado(show(), resultado());
+      const alTocar = vi.fn(() => avisos.at(-1)?.momento);
+      $(id).addEventListener("click", alTocar, { once: true });
+      $(id).click();
+      expect(escena(), id).toBeNull();
+      expect(alTocar, id).toHaveReturnedWith("fuera");
+    }
+  });
+
   it("con Escape se vuelve a la página, y no si hay una ventana encima", () => {
     sortear("Termo", [1]);
     pantallaDelShow()?.resultado(show(), resultado());
@@ -826,6 +855,7 @@ describe("varios premios", () => {
     caja.querySelector<HTMLButtonElement>("[data-ausente-si]")?.click();
     expect(noEsta).toHaveBeenCalledWith(0);
     expect(escena()).toBeNull();
+    expect(avisos.at(-1)?.momento).toBe("fuera");
     // El sello nuevo, solo para la bici.
     sortear("Bici", [2]);
     pantallaDelShow()?.resultado(show({ premio: "Bici", ganadores: [2] }), resultado());

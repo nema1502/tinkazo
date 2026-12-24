@@ -275,12 +275,15 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   });
   const avisoDeRed = capa.querySelector<HTMLElement>(".jv-red") as HTMLElement;
   const sonido = capa.querySelector<HTMLButtonElement>(".jv-sonido") as HTMLButtonElement;
-  sonido.addEventListener("click", () => {
-    silenciarPorAhora(!isMuted());
+  const ponerElSonido = (si: boolean): void => {
+    silenciarPorAhora(!si);
     sonido.textContent = t(isMuted() ? "jvSonidoSi" : "jvSonidoNo");
     // Para quien lo dibuja con un parlante: va con lo que quedó, en el mismo toque.
     sonido.toggleAttribute("data-suena", !isMuted());
-  });
+  };
+  sonido.addEventListener("click", () => ponerElSonido(isMuted()));
+  /** La noche terminó sin nada que mostrar y se calló lo que sonaba: si sigue, vuelve. */
+  let sonaba = false;
   const recuerdo = recordado(noche);
   let yo = recuerdo?.nombre ?? null;
   /** Los nombres propios que este celular ya vio salir en la noche: a quien ganó lo suelen sacar de la lista que sigue. */
@@ -1057,8 +1060,11 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       noSeEntiende = r === "no-se-entiende" ? noSeEntiende + 1 : 0;
       if (!pizarra && (r === "no-esta" || noSeEntiende >= NO_SE_ENTIENDE)) {
         cerrar();
-        if (vestido) vestido.roto(r === "no-esta" ? "no-esta" : "no-se-entiende");
-        else avisarEnlaceRoto(lang);
+        if (vestido) {
+          // Su aviso no tiene dónde apagar el sonido: se queda callado.
+          silenciarPorAhora(true);
+          vestido.roto(r === "no-esta" ? "no-esta" : "no-se-entiende");
+        } else avisarEnlaceRoto(lang);
         return;
       }
       // Terminó solo si lo dice el servicio. Lo que no se entiende (una página del wifi en el medio) es como no tener internet.
@@ -1164,6 +1170,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     terminada = false;
     capa.querySelector(".espera-top")?.prepend(enVivo);
     sonido.hidden = false;
+    if (sonaba) ponerElSonido(true);
+    sonaba = false;
     // La salida que dejó `terminar`: la noche sigue, y otra cara puede no volver a escribir todo.
     caras.el.querySelector(".espera-accion")?.remove();
   };
@@ -1188,15 +1196,19 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     olvidarQuienSoy();
     avisoDeRed.hidden = true;
     cortarElShow();
-    // Ya no hay nada en vivo ni que suene.
     enVivo.remove();
-    sonido.hidden = true;
     if (sorteo && !sorteo.noCoincide && sorteo.vistos > 0 && sorteo.resultado) {
+      // Con lo que salió a la vista la música sigue: su botón también, que es lo único que la apaga.
+      sonido.hidden = isMuted();
       verLoQueSalio(sorteo);
       // Con premios que ya no van a salir acá no están los botones del final. La otra cara la pone en su lugar (`mundo/cara.ts`).
       if (!vestido && sorteo.deAUno && sorteo.vistos < sorteo.datos.w) ponerLaSalida();
       return;
     }
+    // Sin nada que mirar, la música termina con la noche.
+    sonaba ||= !isMuted();
+    if (sonaba) ponerElSonido(false);
+    sonido.hidden = true;
     caras.aviso(t("jvTermino"));
     ponerLaSalida();
   };
@@ -1228,9 +1240,9 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     soltarDespierta("juntos");
     fijarVersionDelEnlace(null);
     setSoloMirar(false);
+    capa.remove();
     // El silencio era de esta vista: lo que siga en la página suena como estaba.
     silenciarPorAhora(estabaCallada);
-    capa.remove();
   }
   cerrarLaVista = cerrar;
 

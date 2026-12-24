@@ -699,6 +699,7 @@ function botonNoEsta(k: number, alConfirmar: (k: number) => void, alCancelar?: (
     e.stopPropagation();
     alTocarAusente(e, (cual) => {
       capa?.cerrar();
+      avisarMomento("fuera");
       alConfirmar(cual);
     });
     // Al cancelar vuelve el mismo botón, corto y con su dibujo.
@@ -785,6 +786,7 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
     }
     if (["btn-otro-juego", "ens-otro", "btn-again-nueva", "btn-again-sin", "btn-pasar-oficial"].includes(b.id)) {
       c.cerrar();
+      avisarMomento("fuera");
       // Volvió a la página con su botón: el teclado sigue desde ahí hasta que lo mueva lo que abre.
       if (b instanceof HTMLElement) b.focus({ preventScroll: true });
     } else queueMicrotask(() => {
@@ -883,7 +885,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   linea.hidden = true;
   c.raiz.append(x, linea);
   const grabacion = seguirLaGrabacion(c.raiz, guardarElRenglon(c, linea));
-  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight), papel: NOCHE });
+  const logo = piezaEnGrande(innerWidth <= 700 ? "ganoCel" : "gano", () => undefined, { tope: () => altoDelLogo(innerHeight, esRetrato(innerWidth, innerHeight)), papel: NOCHE });
   if (logo) {
     c.soltar.push(() => logo.soltar?.());
     const sitio = nodo("div", "sg-logo");
@@ -1146,6 +1148,8 @@ export function montarElShow(): void {
       // El resultado se pide en el mismo paso. Si nadie lo pide (una repetición, el celular de quien mira), la escena se va.
       queueMicrotask(() => {
         if (capa && !capa.conResultado) capa.cerrar(false);
+        // Y se dice: si no, quien acompaña este momento (la música) lo cree todavía en marcha. Con otro show ya empezado, avisa ese.
+        if (!show && !capa) avisarMomento("fuera");
       });
     },
     resultado(s, r) {
