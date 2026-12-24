@@ -60,7 +60,7 @@ export const esLlave = (c: unknown): c is string => esCuentaC(c);
 
 const texto = new TextEncoder();
 
-async function hmacHex(secreto: string, mensaje: string): Promise<string> {
+export async function hmacHex(secreto: string, mensaje: string): Promise<string> {
   const llave = await crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const firma = new Uint8Array(await crypto.subtle.sign("HMAC", llave, texto.encode(mensaje)));
   return Array.from(firma, (b) => b.toString(16).padStart(2, "0")).join("");

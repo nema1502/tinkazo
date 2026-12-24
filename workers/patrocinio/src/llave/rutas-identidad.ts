@@ -30,6 +30,7 @@ import { ERRORES, type Motivo, type PedidoDesafio, type PedidoEntrar, type Pedid
 import { mesDelGratis } from "../config";
 import type { Respuesta } from "../servicio";
 import { emitirDesafio, leerDesafio } from "./desafio";
+import { Formas } from "./formas-de-entrar";
 import { grupoDeFreno } from "./freno-de-grupo";
 import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
@@ -54,9 +55,12 @@ type DesafioLeido = { desafio: string; proposito: Proposito; vence: number };
  *
  * Crear acepta también la sesión recién hecha (`identidadDeSesion`): entonces no hay correo, `sesion` trae su carga (se vuelve a
  * mirar en el tramo que escribe) y el desafío es el de la sesión, que se gasta igual: una sesión sirve para una sola creación.
+ *
+ * `google`, solo con un token: el usuario de Google y su persona calculada (`forma`). Es `persona`, salvo que ese Google se haya unido
+ * a la cuenta de un correo (`formas-de-entrar.ts`): entonces `persona` es esa, y va sin huella para no cambiarle la suya.
  */
 export type Identidad =
-  | { ok: true; persona: string; huella: string | null; correo: string | null; emitido: number; desafio: DesafioLeido; sesion?: CargaDeSesion }
+  | { ok: true; persona: string; huella: string | null; correo: string | null; emitido: number; desafio: DesafioLeido; sesion?: CargaDeSesion; google?: { usuario: string; forma: string } }
   | { ok: false; respuesta: Respuesta };
 
 /**
@@ -82,10 +86,11 @@ export async function identidadDe(token: string, proposito: Proposito, c: Contex
     anotar(c, "llave-token", { razon: "nonce" });
     return { ok: false, respuesta: error("token", { razon: "nonce" }) };
   }
-  const [persona, huella] = await Promise.all([personaDe(v.usuario, c.claves.persona), huellaDeCorreo(v.correo, c.claves.correo)]);
+  const [forma, huella] = await Promise.all([personaDe(v.usuario, c.claves.persona), huellaDeCorreo(v.correo, c.claves.correo)]);
   // `frescura` ya miró que `iat` esté: nunca después de ahora.
   const emitido = Math.min(Math.floor((v.iat ?? 0) * 1000), c.reloj());
-  return { ok: true, persona, huella, correo: v.correo, emitido, desafio: { desafio: v.nonce, proposito, vence: d.vence } };
+  const unida = new Formas(c.sql).unidaA(forma);
+  return { ok: true, persona: unida?.persona ?? forma, huella: unida ? null : huella, correo: v.correo, emitido, desafio: { desafio: v.nonce, proposito, vence: d.vence }, google: { usuario: v.usuario, forma } };
 }
 
 /** El prefijo del desafío de una sesión usada para crear: el mac de la sesión, que no choca con ningún desafío de verdad. */

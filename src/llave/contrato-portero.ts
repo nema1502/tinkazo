@@ -125,7 +125,7 @@ const esTokenDelProveedor = (s: unknown): s is string => typeof s === "string" &
 const esCuentaG = (s: unknown): s is string => typeof s === "string" && StrKey.isValidEd25519PublicKey(s);
 
 /** Un token de Google por su forma: un JWS compacto (tres partes en base64url). Lo que vale lo decide el verificador. */
-const esToken = (s: unknown): s is string => typeof s === "string" && s.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s);
+export const esToken = (s: unknown): s is string => typeof s === "string" && s.length <= 4096 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s);
 
 // ---------- tipos ----------
 
