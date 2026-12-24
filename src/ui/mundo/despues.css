@@ -54,7 +54,7 @@ body[data-mundo-sortea] :is(.mu-cuantas, .mu-detalles, #mesa-ficha-modo):disable
 
 /* ---------------------------------------------------------------- la escena */
 body[data-mundo-despues] .mu-hoja .mu-escena > .mu-repisa:not(.mu-salieron), body[data-mundo-vivo] .mu-hoja .mu-salieron[hidden] { display: none; }
-body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-abajo) { display: none; }
+body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-azar, .mu-abajo:has(> [hidden])) { display: none; }
 body[data-mundo-salio] .mu-escena[data-modo] > .mu-salieron { display: flex; }
 /* El micro del viaje, parado atrás de la fila. */
 .mu-publico { position: relative; --mu-fila: 84px; --mu-alza: .62; }

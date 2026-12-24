@@ -158,7 +158,7 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     for (const [cual, W, H] of PANTALLAS.filter(([, w, a]) => a > w)) for (const ejemplo of [false, true]) {
       const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true, logo: true, ejemplo, pie: "Salió entre 18 personas" }, W, H, medir);
       // Con el aviso de ejemplo arriba, el logo va debajo de él (show.css).
-      const abajoDelLogo = (ejemplo ? 84 : 14) + altoDelLogo(H) + 3 + 17;
+      const abajoDelLogo = (ejemplo ? 84 : 14) + altoDelLogo(H, true) + 3 + 17;
       expect(d.tarima.y, cual).toBeGreaterThanOrEqual(abajoDelLogo - 0.5);
       expect(d.figura, cual).toBeGreaterThan(0.9);
     }

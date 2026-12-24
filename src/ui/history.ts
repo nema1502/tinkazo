@@ -13,6 +13,7 @@ import { anotarBorrado, borradoHasta, eventoBorrado } from "../ingreso/borrado";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 import { laCuentaDelProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, sesionPropia } from "../ingreso/sesion-propia";
+import type { Logo } from "../logo";
 import { barrerOcultos, logoComun, logoPorHuella } from "../logo-guardado";
 import { contratosOficiales } from "../stellar/oficiales";
 import type { ChainRaffle } from "../stellar/seals";
@@ -21,6 +22,9 @@ import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
+import { direccionDeEse, sinLosBorrados, seBorroElEvento, seRenombroElEvento } from "../evento-ahora/cambiar";
+import { nombresActivo } from "../nombre/bandera";
+import { claveDelEvento } from "../nombre/de-evento";
 import { personaQuePagaCon } from "./cuenta-que-paga";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
 import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
@@ -424,11 +428,24 @@ function borrarLoDeLaPropia(organizer: string): void {
   guardarEventos(network.name, leerEventos(network.name).filter((e) => e.organizer !== propia));
 }
 
+/** Los eventos que se van al borrar el historial de esta cuenta, con los de la sesión propia que se veían con ella. */
+const eventosQueSeVan = (organizer: string): string[] => {
+  const propia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? laPropiaDe(organizer) : null;
+  return leerEventos(network.name).filter((e) => e.organizer === organizer || (propia !== null && e.organizer === propia)).map((e) => e.id);
+};
+/** Lo que se dice antes de borrar el historial: qué direcciones con nombre dejan de abrir (#854), que pueden estar mandadas. Vacío si ninguna. */
+export async function queDejaDeAbrir(organizer: string): Promise<string> {
+  if (!nombresActivo()) return "";
+  const dirs = await Promise.all(eventosQueSeVan(organizer).map(direccionDeEse));
+  return dirs.filter(Boolean).map((dir) => conDato(t("evnBorrarDir"), "{dir}", `${location.host}/${dir}`)).join(" ");
+}
+
 /**
  * Borra el historial de esta cuenta. Los sorteos anclados siguen en la cadena.
- * Sus eventos con nombre se van también: sus sorteos están en esta lista.
+ * Sus eventos con nombre se van también: sus sorteos están en esta lista. Y con ellos, sus direcciones.
  */
 export function forget(organizer: string): void {
+  const seVan = eventosQueSeVan(organizer);
   // Con el ingreso propio (#557), también lo de la sesión propia que se veía con esta cuenta.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) borrarLoDeLaPropia(organizer);
   writeAll(readAll().filter((e) => e.organizer !== organizer));
@@ -436,6 +453,8 @@ export function forget(organizer: string): void {
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
   );
+  sinLosBorrados();
+  for (const id of seVan) seBorroElEvento(id);
   // Con el ingreso propio (#557), lo de sus cuentas de antes deja de verse acá, sin borrarlo: queda a su nombre, para la vuelta atrás.
   // La hora del borrado es la corregida, la misma con que se anota cada sello (`sealedAt`), y no el reloj del aparato (#647).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) anotarBorrado(network.name, organizer, Math.floor(ahoraEnLaRed()), leerEventos(network.name).map((e) => e.id));
@@ -779,6 +798,12 @@ const tituloDeGrupo = (g: Entry[]): string => t("histGrupoT").replace("{f}", fec
 /** La huella del logo con el que se selló el sorteo de este comprobante, si este equipo lo anotó con logo. */
 function logoDeLaEntrada(enlace: string): string | undefined {
   return readAll().find((e) => e.proof === enlace)?.logo;
+}
+
+/** Un evento como se comparte y como lo abre su dirección (`evento-ahora/juntar.ts`): sin los sorteos en duda hasta revisarlos, y con el logo si es uno para todos. */
+export function paraSuPagina(guardado: EventoGuardado): { ev: EventoGuardado; logo: Logo | null } {
+  const ev = { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) };
+  return { ev, logo: logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace))) };
 }
 
 /** El comprobante y los ganadores de cada sorteo de un grupo: lo que pide el enlace de evento. */
@@ -1182,6 +1207,7 @@ function guardarNombre(campo: HTMLInputElement, id: string, repintar: boolean): 
   const lista = leerEventos(network.name);
   if (lista.find((x) => x.id === id)?.nombre === nombre && !repintar) return;
   guardarEventos(network.name, renombrarEvento(lista, id, nombre));
+  seRenombroElEvento(id, nombre);
   if (!repintar) return;
   avisar(conDato(t("evnRenombrado"), "{nombre}", nombre));
   paint(shown);
@@ -1447,16 +1473,23 @@ function enlazarEventos(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-evento-compartir]");
     if (compartir) {
       const guardado = leerEventos(network.name).find((x) => x.id === compartir.dataset.eventoCompartir);
-      // Sin los sorteos en duda: no se comparten hasta revisarlos.
-      const ev = guardado ? { ...guardado, sorteos: guardado.sorteos.filter((s) => !enlaceEnDuda(s.enlace)) } : undefined;
-      if (ev) void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logoComun(ev.sorteos.map((s) => logoDeLaEntrada(s.enlace)))));
+      if (!guardado) return;
+      const { ev, logo } = paraSuPagina(guardado);
+      void sorteosDelEvento(ev).then((sorteos) => compartirEvento(ev.nombre, sorteos, getLang(), logo, claveDelEvento(ev.id)));
       return;
     }
     const borrar = el.closest<HTMLButtonElement>("[data-evento-borrar]");
     if (borrar) {
-      if (!confirm(t("evnBorrarConf"))) return;
-      guardarEventos(network.name, borrarEvento(leerEventos(network.name), borrar.dataset.eventoBorrar ?? ""));
-      paint(shown);
+      const id = borrar.dataset.eventoBorrar ?? "";
+      const borrarlo = (dir: string): void => {
+        // Con una dirección, que deja de abrir se dice antes: puede estar mandada o impresa.
+        if (!confirm(dir ? `${conDato(t("evnBorrarDir"), "{dir}", `${location.host}/${dir}`)} ${t("evnBorrarConf")}` : t("evnBorrarConf"))) return;
+        guardarEventos(network.name, borrarEvento(leerEventos(network.name), id));
+        seBorroElEvento(id);
+        paint(shown);
+      };
+      if (nombresActivo()) void direccionDeEse(id).then(borrarlo);
+      else borrarlo("");
       return;
     }
     const quitar = el.closest<HTMLButtonElement>("[data-evento-quitar]");

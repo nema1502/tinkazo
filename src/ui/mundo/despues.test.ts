@@ -330,6 +330,33 @@ describe("el juego elegido, al recargar", () => {
   });
 });
 
+describe("cambiar el juego del premio que sigue (#854)", () => {
+  it("entre un premio y otro el lugar muestra el juego del que viene, y Cambiar juego lo cambia sin repetir el que ya salió", async () => {
+    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 1, juego: "trompo" }, juego: "sapo" });
+    const { app } = await armar();
+    await hasta(() => expect(tecla()).toBe("El que sigue: Polera"));
+    const cambiar = $<HTMLButtonElement>("mundo-cambiar-juego"), foto = (): string => new URL((cambiar.querySelector("img") as HTMLImageElement).src).pathname;
+    expect([cambiar.hidden, cambiar.disabled, foto()]).toEqual([false, false, "/juegos/carta/sapo.webp"]);
+    cambiar.click();
+    const ruleta = document.querySelector<HTMLElement>('#mundo-juegos .mu-carta[data-juego="wheel"]');
+    ruleta?.click();
+    await hasta(() => expect(foto()).toBe("/juegos/carta/wheel.webp"));
+    const { elQueSigue, juegoDelPremio } = await import("../juego-por-premio"), sigue = elQueSigue();
+    expect(sigue?.premio).toBe("Polera");
+    expect(sigue && juegoDelPremio(sigue.premio, sigue.gente)).toBe("wheel");
+    // No se vuelve a mostrar nada, y el que ya salió sigue siendo con el suyo.
+    expect(elegir).not.toHaveBeenCalled();
+    expect([app.game, app.drawn?.revelados]).toEqual(["trompo", 1]);
+  });
+
+  it("con todos a la vista no queda juego por cambiar", async () => {
+    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    await armar();
+    await hasta(() => expect(tecla()).toBe("Otro premio"));
+    expect($("mundo-cambiar-juego").hidden).toBe(true);
+  });
+});
+
 describe("volver a sortear desde otra página del sitio", () => {
   /** Cómo se llegó: el tipo de carga que dice el navegador y la página de donde se vino. */
   const llegar = (type: string, de: string): void => {

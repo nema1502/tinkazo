@@ -189,6 +189,15 @@ describe("cada sorteo vuelve solo a su cuenta", () => {
     await puesto(p);
   });
 
+  it("vuelve con el evento que tenía al sellar, también si no tenía ninguno (#854)", async () => {
+    for (const evento of ["", "e1"]) {
+      guardar({ sello: sello({ evento }) });
+      const p = await cargar();
+      await puesto(p);
+      expect(p.app.frozen?.evento).toBe(evento);
+    }
+  });
+
   it("lo guardado antes de que se anotara la cuenta no se repone a nadie que haya entrado", async () => {
     h.cuenta = ANA;
     guardar(SIN_GUARDAR, { cuenta: undefined });

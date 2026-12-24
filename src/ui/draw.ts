@@ -1,6 +1,7 @@
 import { $, esc } from "../dom";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { esSorteoDeCampana } from "../campana/en-curso";
+import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } from "../evento-ahora/cual";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
@@ -2077,6 +2078,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   noCoinciden.add(g.sello);
   sacarDelAviso(g.sello);
   anotarEnMisSorteos(g, { porGrabar: false, noCoincide: true });
+  yaNoVaASuPagina(g.sello);
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
   // Issue 624: si el resultado ya se había cerrado, sus ganadores quedaron anotados (`showAgain`). En duda no ganó nadie.
@@ -3823,7 +3825,11 @@ export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
-  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
+  if (!document.body.hasAttribute("data-mundo-vivo")) return;
+  // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
+  const nombre = document.getElementById("mundo-juego");
+  nombre?.focus({ preventScroll: true });
+  nombre?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).
@@ -4295,6 +4301,11 @@ function enfocarDespues(boton: HTMLButtonElement): void {
     (deLaBarra ?? boton).focus({ preventScroll: true });
   }, 1000);
 }
+// El evento con nombre es de la cuenta con la que se organiza (#854).
+conQuienOrganiza(() => currentSession()?.address ?? "", (f) => sorteoDeCampana(f.raffleId, f.listHash));
+// De cuál es cada sorteo se decide al sellar, también que no es de ninguno.
+document.addEventListener("tinkazo:sellado", () => void nombreDelEvento(app.frozen));
+
 onLangChange(() => {
   if (app.drawn && $("again-row").style.display !== "none") showAgain();
   // La línea del lugar («Lugar 2 de 5») se repinta con el idioma, como la fila del siguiente premio.
@@ -4931,6 +4942,10 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
     return "";
   }
   setNotifyLinks(names, winners, sinComprobante ? "" : cortoLink || link);
+  // Con el evento con nombre (#854), lo que ya se vio entero va a su página. Un Amigo secreto no: su orden es el reparto.
+  if (!sinComprobante && !faltaVerAlgo() && !isSecretSanta(names.length, winners.length, f.prize)) {
+    juntarAlEvento(f, link, winners.map((i) => names[i] ?? ""));
+  }
   // Sin comprobante no hay qué escanear: el QR se esconde, y la pantalla grande tampoco lo muestra (`proofLink` vacío).
   if (sinComprobante) mostrarPieza($("qr-box"), false);
   else void paintQr(cortoLink || link);
@@ -4960,7 +4975,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
   // Quien salió, por persona cuando la lista se lee por persona: la marca (k/m) es interna, la sala lee el nombre.
   const porPersona = seCuentaPorPersona(f.names, modesVisible());
   const mostrar = (linea: string): string => (porPersona ? nombreDePersona(linea) : linea);
-  const logo = logoPorHuella(f.logo);
+  const logo = logoPorHuella(f.logo), evento = nombreDelEvento(f);
   return {
     enlace,
     ganadores: d.winners.map((i) => mostrar(etiquetaDe(f.names[i] ?? ""))),
@@ -4981,6 +4996,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
     ...(f.sinSello && f.raffleId === undefined ? { sinSello: true } : {}),
     // El logo con el que se selló, no el de ahora (src/logo.ts).
     ...(logo ? { logo } : {}),
+    ...(evento ? { evento } : {}),
     ...campanaYaLeida(f.raffleId),
   };
 }
@@ -5072,7 +5088,7 @@ export function videosDeAhora(m: ModuloDelVideo): VideoPosible[] {
   if (!datos?.gente) return [];
   const jugado = sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length);
   return m.videosDe({
-    evento: "", participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon, jugado,
+    evento: nombreDelEvento(f), participantes: datos.gente, ganan: d.winners, premio: f.prize, ronda: d.beacon, jugado,
     ...(datos.personas !== undefined ? { personas: datos.personas } : {}), oficial: f.raffleId !== undefined && network.name === "mainnet",
   });
 }
