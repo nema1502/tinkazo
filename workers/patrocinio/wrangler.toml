@@ -216,6 +216,14 @@ TOPE_PAGOS_STROOPS = "20000000"
 PAGOS_RECHAZADOS_DIA = "20"
 # Cuántas altas de quien ganó se aceptan en 24 horas, entre todas las cuentas. Solo dígitos.
 ALTAS_PREMIO_DIA = "100"
+# Abrir una cuenta de premio pide un evento pagado de quien organiza detrás de ese sorteo, y cada evento da hasta 8 cuentas. Solo
+# "1" exacto lo prende, y con ALTAS_PREMIO en "1". Apagado, basta con que el sorteo lo haya sellado el portero. Antes de prenderlo:
+# docs/operacion.md, La cuenta de premio y el evento pagado.
+ALTAS_PREMIO_SOLO_EMPRESA = "0"
+# Cuántas cuentas nuevas se abren en 24 horas por la puerta general (POST /v1/alta/gratis), entre todos. Vacío o "0", sin tope, y así
+# se queda por ahora: el portero todavía no sabe quién ganó, así que un tope lleno también haría esperar a una persona que ganó y
+# abre su cuenta por primera vez. En caliente: altas_general_dia (de 1 a 100000, y 0 vuelve a este valor). Solo dígitos.
+ALTAS_GENERAL_DIA = ""
 # El regalo de bienvenida (POST /v1/alta/gratis): quien entra con su cuenta activa y organiza sus primeros sorteos
 # oficiales gratis, una vez por persona. Abierto: solo "0" lo cierra (en caliente, el ajuste bienvenida_cerrada en 1).
 # Si no pasa (cerrado, un freno o el margen de abajo), la cuenta se activa igual, sin el regalo. Con CREDITOS_POR_SORTEO

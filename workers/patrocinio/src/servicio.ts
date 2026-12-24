@@ -14,6 +14,7 @@
  */
 import { StrKey, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk/base";
 import {
+  AJUSTE_ALTAS_GENERAL_DIA,
   AJUSTE_BIENVENIDA_CERRADA,
   AJUSTE_CORREO_CERRADO,
   AJUSTE_CORREO_DIA,
@@ -1142,6 +1143,9 @@ export class Portero {
     if (clave === AJUSTE_BIENVENIDA_CERRADA && valor !== 0 && valor !== 1) return false;
     const deBienvenida = clave === AJUSTE_BIENVENIDA_CERRADA || (Object.values(AJUSTES_BIENVENIDA_TOPE) as string[]).includes(clave);
     if (deBienvenida && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_BIENVENIDA_TOPE)) return false;
+    // El tope de cuentas nuevas por la puerta general: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
+    const deGeneral = clave === AJUSTE_ALTAS_GENERAL_DIA;
+    if (deGeneral && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_BIENVENIDA_TOPE)) return false;
     // El margen del regalo, en créditos: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esReserva = clave === AJUSTE_RESERVA_REGALO;
     if (esReserva && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_RESERVA_REGALO)) return false;
@@ -1157,7 +1161,7 @@ export class Portero {
     // no existe y da 400, como antes de la llave.
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !esReserva && !esTopeMes && !deCorreo && !deLlave && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if (clave === "tope_general_stroops" && valor > TECHO_TOPE_GENERAL_STROOPS) return false;
