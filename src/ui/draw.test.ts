@@ -560,6 +560,20 @@ describe("el sorteo de una campaña con tres premios", () => {
     expect(document.getElementById("lugar-actual")?.style.display).toBe("none");
   });
 
+  it("la principal es Compartir: desde el resultado de una campaña no se empieza otro sorteo, y su hoja esconde ese botón", async () => {
+    h.campana = true;
+    await sellarCon(3);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
+    h.fin?.();
+    const compartir = document.getElementById("btn-proof") as HTMLElement;
+    await vi.waitFor(() => expect(compartir.className).toBe("primary"));
+    expect(document.getElementById("again-acciones")?.firstElementChild).toBe(compartir);
+    expect(document.getElementById("btn-again-sin")?.className).toBe("ghost");
+    expect(document.querySelectorAll("#again-row .primary")).toHaveLength(1);
+  });
+
   it("su tarjeta sigue hablando de los tres premios, como el cartel del final", async () => {
     h.campana = true;
     await sellarCon(3);
@@ -588,7 +602,7 @@ describe("con un solo lugar sellado no cambia nada", () => {
   });
 });
 
-describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda para el lector", () => {
+describe("por qué no hay Otro sorteo se ve, y lo demás de esa línea queda para el lector", () => {
   it("con una sola persona sin premio la línea lo dice a la vista, con su ícono", async () => {
     const state = await import("../state");
     state.app.drawn = null;
@@ -600,9 +614,30 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
     h.fin?.();
     await vi.waitFor(() => expect(cards()).toContain("Ana Quispe"));
     const linea = document.getElementById("again-left") as HTMLElement;
-    await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, tocá Cambiar lista en Más."));
+    await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio. Para seguir, tocá Otro sorteo."));
     expect(linea.classList.contains("sr-only")).toBe(false);
     expect(linea.dataset.ico).toBe("info");
+    // Otro sorteo sigue ahí, grande y primero, y vuelve a la lista: no queda nadie buscando un botón que se fue (#854).
+    const otra = document.getElementById("btn-again-nueva") as HTMLElement;
+    expect([otra.textContent, otra.className]).toEqual(["Otro sorteo", "primary otro-sorteo"]);
+    expect(document.getElementById("again-acciones")?.firstElementChild).toBe(otra);
+    expect(document.getElementById("btn-again-sin")?.style.display).toBe("none");
+  });
+
+  it("con todos los premios a la vista, Otro sorteo es la principal y el foco no cae en él: un Enter de más no suelta el resultado", async () => {
+    await sellarCon(1);
+    const { draw } = await import("./draw");
+    await draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith([P1]));
+    h.fin?.();
+    await vi.waitFor(() => expect(cards()).toContain(N1));
+    const sin = document.getElementById("btn-again-sin") as HTMLElement;
+    await vi.waitFor(() => expect([sin.textContent, sin.className]).toEqual(["Otro sorteo", "primary otro-sorteo"]));
+    expect(document.getElementById("again-acciones")?.firstElementChild).toBe(sin);
+    expect(document.getElementById("btn-proof")?.className).toBe("ghost");
+    expect(document.activeElement).not.toBe(sin);
+    const { quedanPremios } = await import("./lo-que-sigue");
+    expect(quedanPremios()).toBe(false);
   });
 
   it("donde Más no se ve (la demo, el ensayo, el stand), la línea no manda a buscar Cambiar lista en Más", async () => {
@@ -618,7 +653,7 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
       h.fin?.();
       await vi.waitFor(() => expect(cards()).toContain("Ana Quispe"));
       const linea = document.getElementById("again-left") as HTMLElement;
-      await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio: para otro sorteo, cambiá la lista."));
+      await vi.waitFor(() => expect(linea.textContent).toBe("Queda una sola persona sin premio. Para otro sorteo, cambiá la lista."));
     } finally {
       delete document.body.dataset.demo;
     }
@@ -638,7 +673,7 @@ describe("por qué no hay Otro premio se ve, y lo demás de esa línea queda par
   });
 });
 
-describe("Otro premio dice quién queda afuera (issue 624)", () => {
+describe("Otro sorteo dice quién queda afuera (issue 624)", () => {
   const afuera = (): HTMLElement => document.getElementById("again-afuera") as HTMLElement;
 
   it("con un lugar, la línea nombra a quien ganó para el lector (el resultado no pasa del tope de palabras), y Cambiar lista dice qué hace", async () => {
@@ -665,7 +700,7 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     expect(dice.classList.contains("sr-only")).toBe(true);
     expect(cambiar.nextElementSibling).toBe(dice);
     expect(cambiar.getAttribute("aria-describedby")).toBe("again-nueva-dice");
-    // Otro premio lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.
+    // Otro sorteo lleva atada la línea de quién queda afuera: el lector la oye con el foco en el botón.
     const otro = document.getElementById("btn-again-sin") as HTMLButtonElement;
     expect((otro.getAttribute("aria-describedby") ?? "").split(/\s+/)).toContain("again-afuera");
   });
@@ -689,7 +724,7 @@ describe("Otro premio dice quién queda afuera (issue 624)", () => {
     expect(palabras).toEqual([]);
   });
 
-  it("quien ganó queda anotado al cerrarse el resultado, sin tocar Otro premio ni Cambiar lista: una recarga no lo pierde", async () => {
+  it("quien ganó queda anotado al cerrarse el resultado, sin tocar Otro sorteo ni Cambiar lista: una recarga no lo pierde", async () => {
     // Sin lo que anotaron los sorteos de las pruebas de antes en esta pestaña.
     sessionStorage.clear();
     // Lo grabado coincide con lo que vio la sala: un solo lugar. Si no, el resultado queda en duda y no anota a nadie.
@@ -1212,7 +1247,9 @@ describe("nada adelanta a los que faltan (issue #630)", () => {
     h.fin?.();
     await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
     expect(aLaVista()).toEqual(COMPARTIR);
-    expect(document.getElementById("btn-proof")?.className).toBe("primary");
+    // Al lado de Otro sorteo, que es la principal (#854).
+    expect(document.getElementById("btn-proof")?.className).toBe("ghost");
+    expect(document.getElementById("btn-again-sin")?.className).toBe("primary otro-sorteo");
   });
 
   it("el QR del comprobante de la página no está mientras faltan lugares, y vuelve con el último", async () => {

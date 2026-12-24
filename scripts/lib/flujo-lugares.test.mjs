@@ -13,7 +13,7 @@ const IDIOMAS = ["es", "en"];
 const otro = (lang) => (lang === "es" ? "en" : "es");
 
 describe("los textos del sitio son los que el auditor sabe leer", () => {
-  it("Otro premio no es un lugar del mismo sello: es otro sorteo", () => {
+  it("Otro sorteo no es un lugar del mismo sello: es otro sorteo", () => {
     for (const lang of IDIOMAS) {
       const otroPremio = T[lang].againSin;
       const lugares = leerLugaresDelResultado({ contador: "", boton: otroPremio, lang });
@@ -68,7 +68,7 @@ describe("la lectura visible de los lugares del mismo sello", () => {
   it("un contador con texto que no se entiende no da null: es ilegible", () => {
     expect(leerLugaresDelResultado({ contador: "Lugar 0 de 0", boton: "Otra acción", lang: "es" })).toMatchObject({ ilegible: true });
     expect(leerLugaresDelResultado({ contador: "Lugar tres de dos", boton: "Siguiente premio", lang: "es" })).toMatchObject({ ilegible: true, pendientes: true });
-    expect(leerLugaresDelResultado({ contador: "Lugar 3 de 2", boton: "Otro premio", lang: "es" })).toMatchObject({ ilegible: true });
+    expect(leerLugaresDelResultado({ contador: "Lugar 3 de 2", boton: "Otro sorteo", lang: "es" })).toMatchObject({ ilegible: true });
   });
 
   it("el texto del otro idioma no se lee: el contador sale ilegible y el botón no cuenta", () => {
@@ -91,14 +91,14 @@ describe("la acción principal del resultado con lugares", () => {
 
   it("mientras queda otro lugar exige Siguiente premio y la línea del lugar que sigue", () => {
     expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Siguiente premio", linea: "Sigue el lugar 2 de 2.", lang: "es" })).toBe(true);
-    expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Otro premio", linea: "Sigue el lugar 2 de 2.", lang: "es" })).toBe(false);
+    expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Otro sorteo", linea: "Sigue el lugar 2 de 2.", lang: "es" })).toBe(false);
     expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Siguiente premio", linea: "Quedan 16 personas sin premio.", lang: "es" })).toBe(false);
     expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Siguiente premio", linea: "Sigue el lugar 3 de 2.", lang: "es" })).toBe(false);
   });
 
   it("hace la misma comprobación en inglés", () => {
     expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Next prize", linea: "Place 2 of 2 is next.", lang: "en" })).toBe(true);
-    expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Another prize", linea: "Place 2 of 2 is next.", lang: "en" })).toBe(false);
+    expect(accionDeLugaresCorrecta({ lugares: pendiente, boton: "Another draw", linea: "Place 2 of 2 is next.", lang: "en" })).toBe(false);
   });
 
   it("el botón o la línea en el otro idioma fallan", () => {
@@ -115,15 +115,15 @@ describe("la acción principal del resultado con lugares", () => {
     expect(accionDeLugaresCorrecta({ lugares, boton: "Next prize", linea: "16 people are left without a prize.", lang: "en" })).toBe(false);
   });
 
-  it("al terminar los lugares, o sin progresión, el botón es Otro premio", () => {
-    expect(accionDeLugaresCorrecta({ lugares: ultimo, boton: "Otro premio", linea: "Quedan 16 personas sin premio.", lang: "es" })).toBe(true);
+  it("al terminar los lugares, o sin progresión, el botón es Otro sorteo", () => {
+    expect(accionDeLugaresCorrecta({ lugares: ultimo, boton: "Otro sorteo", linea: "Quedan 16 personas sin premio.", lang: "es" })).toBe(true);
     expect(accionDeLugaresCorrecta({ lugares: ultimo, boton: "Siguiente premio", linea: "Quedan 16 personas sin premio.", lang: "es" })).toBe(false);
-    expect(accionDeLugaresCorrecta({ lugares: null, boton: "Another prize", linea: "16 people are left without a prize.", lang: "en" })).toBe(true);
+    expect(accionDeLugaresCorrecta({ lugares: null, boton: "Another draw", linea: "16 people are left without a prize.", lang: "en" })).toBe(true);
   });
 
   it("un contador ilegible nunca da por buena la acción", () => {
     const ilegible = { actual: null, total: null, pendientes: false, ilegible: true };
-    expect(accionDeLugaresCorrecta({ lugares: ilegible, boton: "Otro premio", linea: "", lang: "es" })).toBe(false);
+    expect(accionDeLugaresCorrecta({ lugares: ilegible, boton: "Otro sorteo", linea: "", lang: "es" })).toBe(false);
   });
 });
 

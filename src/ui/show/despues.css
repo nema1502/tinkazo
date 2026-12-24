@@ -9,9 +9,6 @@ body[data-mundo] :is(.sg-amigo .amigo-lista > li, #_#_) { display: flex; flex-wr
 body[data-mundo] :is(.sg-amigo .winner-name, #_#_) { flex: 1; min-width: 7em; font-size: clamp(18px, 2.6vh, 28px); font-weight: 900; color: var(--sg-tinta); }
 body[data-mundo] :is(.sg-amigo #winner-cards button, .sg-amigo #amigo-aviso button, #_#_) { min-height: 48px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 4px 0 var(--sg-canto); font: 800 17px/1.1 var(--sg-letra); text-decoration: none; }
 
-/* El QR, agrandado con un toque: su selector le gana a los de cada disposición, sin importar en qué hoja va. */
-body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-index: 9; width: min(84vw, 78vh); height: min(84vw, 78vh); margin: calc(min(84vw, 78vh) / -2) 0 0 calc(min(84vw, 78vh) / -2); border-radius: 24px; box-shadow: 0 0 0 200vmax rgb(15 10 28 / .86); }
-
 /* El aviso de Compartir sale encima de los botones, como la pregunta de si no está: ni vacío ni con texto le saca el lugar a uno.
    Se va solo, para no quedarse sobre el nombre de quien ganó. Tocar Compartir otra vez lo trae de nuevo si vuelve a fallar. */
 .sg-abajo #compartir-aviso { position: absolute; left: 0; bottom: calc(100% + 14px); max-width: 100%; margin: 0; }

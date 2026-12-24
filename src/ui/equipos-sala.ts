@@ -21,6 +21,7 @@ import { CUENTA_TAPADA, laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuent
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crearPantallaDelStand } from "./pantalla-stand";
 import { pintarQr, precargarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { listaBloqueada, setList } from "./participants";
 import { avisarError } from "../errores/aviso";
 import { type Mandado, mandarTexto } from "./mandar";
@@ -1129,7 +1130,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     if (qrDe !== enlace) {
       qrDe = enlace;
       void deps.qr(q<HTMLImageElement>("eq-qr"), enlace);
-      q<HTMLImageElement>("eq-qr").setAttribute("aria-label", tx("eqQrAlt"));
+      seAgranda(q<HTMLImageElement>("eq-qr"), "anotarse");
     }
     q("eq-estado").textContent = tx(estadoRed === "en-vivo" ? "eqEnVivo" : estadoRed === "sondeo" ? "eqSondeo" : "eqConectando");
     q("eq-estado").dataset.estado = estadoRed;

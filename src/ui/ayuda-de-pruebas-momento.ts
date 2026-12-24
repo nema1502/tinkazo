@@ -217,6 +217,8 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       for (const el of g.querySelectorAll(`[role='alert'], ${TOCABLE}`)) {
         if (anotadas.has(el) || !seVe(el)) continue;
         if (el.getAttribute("role") !== "alert" && traiaLaGrande.get(el) === true) continue;
+        // El código que ya va en esa pantalla: se toca para agrandarlo (#854), y llega cuando el enlace está. No ofrece nada nuevo.
+        if (el.matches("img[data-qr-tocar]")) continue;
         anotadas.add(el);
         anotar({ que: "aviso-en-grande", detalle: nombreDe(el) });
       }

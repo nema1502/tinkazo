@@ -41,6 +41,8 @@ import { laCuentaYaSalio } from "./cuenta-tapada";
 import { nombreCorto, ocultarCorreo } from "./cuenta-estado";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { pintarQrDelComprobante } from "./qr";
+import { seAgranda } from "./qr-tocar";
+import { faltaTocarParaGuardar } from "./lo-que-sigue";
 import { esperaGuardarse, noSePudoGuardar, ponerBotonQueGuarda, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
@@ -3234,7 +3236,7 @@ function alCopiarComprobante(b: HTMLButtonElement): void {
 
 /**
  * Si con todos los premios a la vista se va a poder marcar que alguien no está. Solo si queda con quién volver a sortear: dos
- * personas, como en Otro premio, y quien salió se va entero, con todas sus participaciones. Sin la bandera de los modos ni `?modo=`
+ * personas, como en Otro sorteo, y quien salió se va entero, con todas sus participaciones. Sin la bandera de los modos ni `?modo=`
  * se saca por línea: «Grupo (1/2)» puede ser un nombre. En el sorteo de una empresa no hay No está: el premio llega a la cuenta
  * aunque la persona ya no esté, y una lista de campaña que quedó sin sello tampoco lo ofrece. En una tanda de un evento de la v3
  * tampoco: ahí el premio pasa a un suplente que ya salió.
@@ -3823,7 +3825,11 @@ export function elegirOtroJuegoParaVer(): void {
   if (!app.drawn || replaying || esDeAmigo()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
-  if (document.body.hasAttribute("data-mundo-vivo")) document.getElementById("mundo-juego")?.click();
+  if (!document.body.hasAttribute("data-mundo-vivo")) return;
+  // Con el foco en el nombre del juego: al cerrar la ventana, o al terminar de verlo, el teclado vuelve ahí y no al principio de la página.
+  const nombre = document.getElementById("mundo-juego");
+  nombre?.focus({ preventScroll: true });
+  nombre?.click();
 }
 
 // Después del resultado, un toque en el selector lo vuelve a mostrar con ese juego (freeze.ts, `elegirJuego`).
@@ -3866,10 +3872,10 @@ function quienesSalieron(): [nombre: string, dicho: string][] {
  */
 const selloDeAhora = (): string => (app.frozen && app.drawn ? `${app.frozen.listHash}:${app.drawn.beacon.round}` : "");
 
-/** Lo mismo, solo como lo dice la pantalla: la línea de junto a Otro premio (issue 624). */
+/** Lo mismo, solo como lo dice la pantalla: la línea de junto a Otro sorteo (issue 624). */
 const quienesSalieronDichos = (): string[] => quienesSalieron().map(([, dicho]) => dicho);
 
-/** Pone o quita la línea de quién queda afuera en la descripción de Otro premio, sin tocar lo demás que lo describa. */
+/** Pone o quita la línea de quién queda afuera en la descripción de Otro sorteo, sin tocar lo demás que lo describa. */
 function atarAOtroPremio(boton: HTMLElement, con: boolean): void {
   const ids = (boton.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== "again-afuera");
   if (con) ids.push("again-afuera");
@@ -4081,15 +4087,17 @@ export function siguientePremio(todos = false): void {
 /**
  * Lo que sigue después del ganador, pegado al ganador: cuántos quedan sin
  * premio y qué se hace ahora. Hay una sola acción principal. Con lugares de este
- * mismo sorteo por mostrar, "Siguiente premio". Si ya salieron todos, primero
- * Compartir el resultado, y "Otro premio", que es otro sorteo, queda al lado
- * (desde el 16 de diciembre de 2026: quien sorteó un premio terminó, y lo que
- * quiere es contarlo). Hasta el 19 de octubre de 2026 esto
+ * mismo sorteo por mostrar, "Siguiente premio". Si ya salieron todos, "Otro
+ * sorteo", grande y a la vista, y Compartir al lado (#854: con Compartir de
+ * principal, quien quería sortear otra vez no encontraba cómo). Hasta el 19 de octubre de 2026 esto
  * estaba debajo de la verificación, el QR y la historia, a más de una pantalla
  * de distancia, y "Sortear entre los que quedan" no decía "siguiente".
  *
- * Con menos de dos no hay otro sorteo con esta lista: ese botón se va y la
- * razón queda escrita, no escondida en un title que el proyector no muestra.
+ * Con menos de dos sin premio, Otro sorteo vuelve a la lista (`btn-again-nueva`)
+ * y la razón queda escrita, no escondida en un title que el proyector no muestra.
+ *
+ * Otro sorteo le deja el lugar a Compartir en dos casos (`compartirPrimero`): si falta un toque para guardar este, y en el sorteo de
+ * una campaña, donde no se empieza otro desde acá.
  */
 function showAgain(): HTMLButtonElement {
   const L = T[getLang()];
@@ -4110,29 +4118,37 @@ function showAgain(): HTMLButtonElement {
   document.getElementById("compartir-aviso")?.remove();
   // En un Amigo secreto no hay «siguiente premio» (todos salen) ni diálogo de compartir: la foto y el mensaje
   // llevarían el reparto entero. Lo que sigue es Copiar enlace en cada fila (`pintarAmigo`): de esta fila queda solo
-  // «Usar otra lista», sin título ni línea. Cada cosa se pone en las dos direcciones, porque la misma pestaña puede
-  // seguir con un sorteo común después de «Usar otra lista», y ahí todo vuelve a verse.
+  // «Otro sorteo», sin título ni línea. Cada cosa se pone en las dos direcciones, porque la misma pestaña puede
+  // seguir con un sorteo común después de «Otro sorteo», y ahí todo vuelve a verse.
   const amigo = esDeAmigo();
   mostrarPieza(sin, !amigo && (alcanza || pendiente !== null));
   // Mientras quedan lugares por mostrar, Compartir no está (issue #630): el mensaje y la foto nombrarían a quienes la sala
   // todavía no vio, empezando por el premio mayor. Vuelve con el último lugar a la vista, como acción principal.
   // Una tanda de un evento de la v3 todavía no tiene recibo (issue 763): el mensaje y la foto invitan a comprobar el resultado en un
-  // enlace que no hay, así que no se ofrece compartir. Otro premio queda como siempre: su color dice que faltan lugares por mostrar.
+  // enlace que no hay, así que no se ofrece compartir. Otro sorteo queda como siempre: su color dice que faltan lugares por mostrar.
   const sinRecibo = esDeUnEvento(app.frozen);
-  comprobante.style.display = amigo || pendiente || sinRecibo ? "none" : "";
+  mostrarPieza(comprobante, !(amigo || pendiente || sinRecibo));
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
   sin.textContent = amigo || !pendiente ? t("againSin") : premioDelLugar(pendiente.lugar) ? L.againSiguienteDe(premioDelLugar(pendiente.lugar)) : L.againLugarBoton;
-  // Otro premio es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
+  // Otro sorteo es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
   if (pendiente) delete sin.dataset.iTitle;
   else sin.dataset.iTitle = "againSinTip";
   sin.title = pendiente ? "" : t("againSinTip");
+  const primeroCompartir = !amigo && !pendiente && !sinRecibo && compartirPrimero();
+  seguirSiFaltaGuardar(primeroCompartir);
   // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
-  comprobante.className = pendiente || amigo || sinRecibo ? "ghost" : "primary";
-  sin.className = pendiente ? "primary" : "ghost";
+  comprobante.className = primeroCompartir ? "primary" : "ghost";
+  sin.dataset.ico = pendiente ? "regalo" : "otra";
+  sin.className = pendiente ? "primary" : amigo || primeroCompartir ? "ghost" : "primary otro-sorteo";
   const otra = $<HTMLButtonElement>("btn-again-nueva");
-  otra.className = "ghost";
-  // Issue 624: la ayuda dice qué pasa. En un Amigo secreto o un orden de turnos nadie ganó y el cuadro queda vacío.
-  otra.dataset.iTitle = amigo || esDeTurnos() ? "againNuevaTipVacia" : "againNuevaTip";
+  /** Ya salieron todos y no queda gente para otro premio: Otro sorteo vuelve a la lista. */
+  const sinGente = !amigo && !pendiente && !alcanza && !primeroCompartir;
+  otra.className = sinGente ? "primary otro-sorteo" : "ghost";
+  otra.dataset.ico = amigo || sinGente ? "otra" : "turnos";
+  otra.dataset.i = amigo || sinGente ? "againSin" : "againNueva";
+  otra.textContent = t(otra.dataset.i);
+  // Issue 624: la ayuda dice qué pasa. En un Amigo secreto o un orden de turnos nadie ganó: sigue la misma gente.
+  otra.dataset.iTitle = amigo || esDeTurnos() ? "againNuevaTipMisma" : "againNuevaTip";
   otra.title = t(otra.dataset.iTitle);
   const faltanLugares = quedanSinMostrar();
   otra.style.display = faltanLugares ? "none" : "";
@@ -4143,28 +4159,32 @@ function showAgain(): HTMLButtonElement {
   }
   // La principal va primero, también en el orden del teclado y del lector. Solo
   // si no lo está: sacarla y volverla a poner le quita el foco, y esto también
-  // corre al cambiar de idioma. En un Amigo secreto «Usar otra lista» sale del pliegue de lo que se usa poco
+  // corre al cambiar de idioma. En un Amigo secreto, y cuando no queda gente, «Otro sorteo» sale del pliegue de lo que se usa poco
   // (`plegable.ts`), que trae copiar el mensaje y el correo y acá no va. Con otro sorteo vuelve a su lugar en el pliegue.
-  const principal = amigo ? otra : pendiente ? sin : comprobante;
+  const principal = primeroCompartir ? comprobante : amigo || sinGente ? otra : sin;
   const acciones = $("again-acciones");
-  if (acciones.firstElementChild !== principal) acciones.prepend(principal);
+  if (acciones.firstElementChild !== principal) {
+    const teniaElFoco = document.activeElement === principal;
+    acciones.prepend(principal);
+    if (teniaElFoco) principal.focus({ preventScroll: true });
+  }
   const pliegue = document.getElementById("mas-resultado");
   if (pliegue) {
     plegarParaAmigo(pliegue, amigo);
     const filaDelPliegue = pliegue.querySelector(".row");
-    if (!amigo && filaDelPliegue && !filaDelPliegue.contains(otra)) filaDelPliegue.prepend(otra);
+    if (principal !== otra && filaDelPliegue && !filaDelPliegue.contains(otra)) filaDelPliegue.prepend(otra);
     const resumen = pliegue.querySelector<HTMLElement>("summary");
     if (resumen) {
       resumen.dataset.i = faltanLugares ? "masResultadoSinLista" : "masResultado";
       resumen.textContent = t(resumen.dataset.i);
     }
   }
-  // Issue 624: qué hace Cambiar lista, a la vista y debajo del botón, adonde vaya: sin quienes ganaron, o con la lista vacía.
+  // Issue 624: qué hace Cambiar lista, a la vista y debajo del botón, adonde vaya. Cuando es la principal, lo dice la línea de arriba.
   const dice = document.getElementById("again-nueva-dice");
   if (dice) {
-    dice.dataset.i = amigo || esDeTurnos() ? "againNuevaDiceVacia" : "againNuevaDice";
+    dice.dataset.i = amigo || esDeTurnos() ? "againNuevaDiceMisma" : "againNuevaDice";
     dice.textContent = t(dice.dataset.i);
-    dice.style.display = otra.style.display;
+    dice.style.display = sinGente ? "none" : otra.style.display;
     if (otra.nextElementSibling !== dice) otra.after(dice);
     otra.setAttribute("aria-describedby", dice.id);
   }
@@ -4184,12 +4204,12 @@ function showAgain(): HTMLButtonElement {
         : esDeTurnos()
           ? t(sinMas() ? "turnsAgainFewSinMas" : "turnsAgainFew")
           : L.againFew(mostrar, selladaEsDeEquipos(), sinMas());
-  // Cuando explica por qué no hay Otro premio, se ve, con su ícono. Cuántos quedan, si hay para otro, queda para el lector.
+  // Cuando explica por qué no hay Otro sorteo, se ve, con su ícono. Cuántos quedan, si hay para otro, queda para el lector.
   const explica = !amigo && !pendiente && !alcanza;
   linea.classList.toggle("sr-only", !explica);
   if (explica) linea.dataset.ico = "info";
   else delete linea.dataset.ico;
-  // Issue 624: Otro premio dice quién queda afuera, para el lector de pantalla y atado al botón (a la vista pasaba el tope de
+  // Issue 624: Otro sorteo dice quién queda afuera, para el lector de pantalla y atado al botón (a la vista pasaba el tope de
   // palabras del resultado, docs/ux.md). Solo cuando hay otro premio y ya se vieron todos los lugares.
   // Issue 624: con el resultado cerrado (se vieron todos los lugares), quienes ganaron quedan anotados para la línea de junto
   // al cuadro: una recarga o volver a pegar la lista después de ir a Mis sorteos ya no los trae sin aviso. No en un reparto
@@ -4200,7 +4220,7 @@ function showAgain(): HTMLButtonElement {
     const ganaron = !amigo && !pendiente && alcanza ? quienesSalieronDichos() : [];
     afuera.textContent = ganaron.length ? L.againAfuera(ganaron, selladaEsDeEquipos()) : "";
     afuera.style.display = ganaron.length ? "" : "none";
-    // Atada a Otro premio: el lector la oye con el foco en el botón, antes del toque, y no solo al recorrer el texto.
+    // Atada a Otro sorteo: el lector la oye con el foco en el botón, antes del toque, y no solo al recorrer el texto.
     atarAOtroPremio(sin, ganaron.length > 0);
   }
   // Con una lista que vino de Luma, dónde pegar el mensaje: una línea adentro de Más, junto a Copiar el mensaje
@@ -4215,15 +4235,33 @@ function showAgain(): HTMLButtonElement {
   }
   $("again-row").style.display = "block";
   // En Prueba, terminado un sorteo que graba, se ofrece pasar a Oficial, como debajo de Sellar. No en el Ensayo, la demo
-  // ni el stand, que no graban, ni en Oficial. Tampoco en un Amigo secreto (de esta fila queda solo «Usar otra lista») ni
+  // ni el stand, que no graban, ni en Oficial. Tampoco en un Amigo secreto (de esta fila queda solo «Otro sorteo») ni
   // con lugares sellados que la sala todavía no vio: cambiar de modo recarga la página y los pierde. Es secundario, y el
   // toque pide confirmar en la misma fila (`pasar-a-oficial.ts`).
   ofrecerPasarAOficial(hayModoOficial && network.name === "testnet" && !sinGrabar() && !amigo && !pendiente);
   mandarSoloAlFinal(!!pendiente || sinRecibo, amigo);
   actualizarPaso();
-  // Sin compartir, el foco va a Mostrar en grande y no a Otro premio, que empieza otro sorteo: un Enter de más no puede soltar este.
+  // El foco va a Compartir, y sin compartir a Mostrar en grande: nunca a Otro sorteo, porque un Enter de más no puede soltar este.
   if (sinRecibo && !pendiente) return $<HTMLButtonElement>("btn-grande");
-  return principal;
+  return pendiente || amigo ? principal : comprobante;
+}
+
+/** Compartir va primero, y Otro sorteo al lado y sin color: falta un toque para guardar este, o es el de una campaña. */
+const compartirPrimero = (): boolean => faltaTocarParaGuardar() || sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
+
+let ibaPrimero = false;
+const seguidas = new WeakSet<Element>();
+/** El sorteo se guarda mientras la sala mira: si pasa a hacer falta un toque, o ya no, la acción principal se pone al día sola. */
+function seguirSiFaltaGuardar(vaPrimero: boolean): void {
+  ibaPrimero = vaPrimero;
+  const linea = document.getElementById("grab-estado");
+  if (!linea || seguidas.has(linea) || typeof MutationObserver === "undefined") return;
+  seguidas.add(linea);
+  new MutationObserver(() => {
+    if (!app.drawn || !linea.isConnected || document.getElementById("again-row")?.style.display !== "block") return;
+    if (lugarQueSigue(app.drawn.winners, app.drawn.revelados) || esDeAmigo() || esDeUnEvento(app.frozen) || compartirPrimero() === ibaPrimero) return;
+    showAgain();
+  }).observe(linea, { attributes: true, attributeFilter: ["data-grabacion"] });
 }
 
 /**
@@ -4315,15 +4353,16 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   if (!frozen || !drawn || replaying) return;
   if (quedanSinMostrar() && !alSalir) return;
   const conLista = modo === "sinGanadores" || modo === "ausente";
-  // En un orden de turnos o un Amigo secreto salen todos y nadie gana: con Cambiar la lista el cuadro queda vacío, como siempre.
+  // En un orden de turnos o un Amigo secreto salen todos y nadie gana: Otro sorteo deja la misma lista, entera (#854). Hasta el 24 de
+  // diciembre de 2026 el cuadro quedaba vacío y había que volver a traer a la gente.
   const repartoEntero = esDeAmigo() || esDeTurnos();
   // Sin lista y sin anotar a nadie, como antes del issue 624: un sorteo que la sala de la campaña no aceptó (`rechazado`,
-  // campana-resultado-real.ts), un resultado en duda (lo grabado no coincide: nadie ganó nada confirmado), un reparto entero
-  // o una ronda de stand, que pone su propia lista después (`stand.ts`) y donde la gente vuelve a pasar.
-  const vacio = !conLista && (modo === "rechazado" || enDuda() || repartoEntero || enStand());
+  // campana-resultado-real.ts), un resultado en duda (lo grabado no coincide: nadie ganó nada confirmado) o una ronda de stand, que pone su propia lista después (`stand.ts`) y donde la gente vuelve a pasar.
+  const vacio = !conLista && (modo === "rechazado" || enDuda() || enStand());
+  const laMisma = !conLista && !vacio && repartoEntero;
   // Issue 624: también Cambiar la lista vuelve a la lista sin quienes ya ganaron. Antes vaciaba el cuadro, y en un evento
   // de prueba se volvió a pegar la lista entera y quien ya había ganado entró al sorteo siguiente.
-  const quedan = vacio ? [] : sinGanadores();
+  const quedan = vacio ? [] : laMisma ? [...frozen.names] : sinGanadores();
   // Para seguir hace falta dos personas distintas: una lista repartida puede dejar muchas líneas de una sola.
   const personas = contarPersonas(quedan, modesVisible()).personas;
   if (conLista && personas < 2) return;
@@ -4360,7 +4399,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const salieronSet = new Set(salieron);
   const sello = selloDeAhora();
   devolver =
-    !conLista && !vacio && salieron.length
+    !conLista && !vacio && !laMisma && salieron.length
       ? {
           lista: [...frozen.names],
           renglones: frozen.names.filter((n) => salieronSet.has(elNombre(n))),
@@ -4382,12 +4421,12 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // quien no estaba se olvida: se quedó sin el premio. Un sello que la sala de la campaña no aceptó no vale: se olvida a
   // quienes salieron. Un reparto entero, un resultado en duda o el stand no tocan la memoria.
   if (modo === "rechazado") olvidarQuienesGanaron(salieron, sello);
-  else if (!vacio) {
+  else if (!vacio && !laMisma) {
     anotarQuienesGanaron(salieron.filter((n) => n !== ausente).map((n): [string, string] => [n, dicha(n)]), sello);
     if (ausente) olvidarQuienesGanaron([ausente], sello);
   }
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
-  anterior = conLista ? quedan : sinGanadores();
+  anterior = conLista || laMisma ? quedan : sinGanadores();
   // Se deja un sorteo que espera Guardar el sorteo (con la billetera propia, su toque después del anuncio, o el que no se
   // pudo guardar, el que pide la cuenta que lo sorteó o el que hay que recuperar): no se va callado. Al pasar, el aviso
   // arriba de la lista dice que quedó sin guardar, con el botón para seguir (issue 690).
@@ -4413,7 +4452,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
     const reemplazos = Math.max(1, Math.min(premiosDelAusente, quedan.length));
     ponerGanadores(reemplazos);
     ponerPremio(premioDelReemplazo(premio, lugaresDelAusente.slice(0, reemplazos)));
-  } else if (quedan.length) {
+  } else if (quedan.length && !laMisma) {
     ponerGanadores(Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)));
     // `ponerGanadores` no avisa con un evento: los campos por lugar siguen la cantidad nueva, o un campo de más
     // quedaba a la vista y su premio se sellaba con menos ganadores. (Las pruebas que reemplazan `premios.ts` no lo traen.)
@@ -4441,7 +4480,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // Con Cambiar lista, junto a la nota, Devolver a la lista (con a quiénes, para el lector de pantalla) y Empezar con otra
   // lista. La lista ya está en el cuadro: no hay otra que recuperar. Con el cuadro vacío de un resultado en duda, sí, como
   // antes. Ni con un sello que la sala no aceptó: la campaña vuelve a pasar su lista.
-  $("btn-recuperar").style.display = vacio && !repartoEntero && modo !== "rechazado" && !enStand() && anterior.length ? "" : "none";
+  $("btn-recuperar").style.display = vacio && modo !== "rechazado" && !enStand() && anterior.length ? "" : "none";
   mostrarLosBotonesDelCambio(!!devolver);
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
@@ -4792,6 +4831,7 @@ async function paintQr(link: string): Promise<void> {
       mostrarPieza(box, false);
       return;
     }
+    seAgranda(img, "comprobar");
     mostrarPieza(box, true, "block");
   } catch {
     mostrarPieza(box, false);

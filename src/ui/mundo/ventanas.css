@@ -19,8 +19,9 @@
 .mu-campo input { flex: 1; min-width: 0; height: 58px; padding: 0 12px; outline: 0 !important; cursor: text; font-size: 19px; font-weight: 800; -webkit-user-select: text; user-select: text; }
 .mu-campo input:focus-visible { box-shadow: none; }
 .mu-campo input::placeholder { color: var(--mu-apagado); font-weight: 600; opacity: 1; }
-.mu-campo .mu-fig { flex: none; width: 50px; height: 50px; margin-left: 5px; }
-.mu-vacia .mu-fig { opacity: .55; }
+/* Quien se escribe aparece al final del campo, así las letras no se corren. Sin nadie escrito, o mientras llega su muñeco, no hay silueta. */
+.mu-campo .mu-fig { flex: none; order: 1; width: 50px; height: 50px; margin-right: 5px; }
+.mu-campo .mu-fig > svg.fig[opacity] { visibility: hidden; }
 .mu-boton { display: grid; place-items: center; flex: none; width: 54px; height: 53px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; }
 .mu-sumar { grid-auto-flow: column; gap: 6px; width: auto; padding: 0 14px; font-size: 18px; font-weight: 900; --ico-lado: 20px; }
 .mu-boton:active { transform: translateY(5px); box-shadow: none; }
@@ -46,7 +47,7 @@ body[data-mundo-vivo] main #sec-participants #momento-lista > :is(.momento-cab, 
 .mu-boton-2:hover { background: var(--mu-suave-2); }
 .mu-boton-2:active { transform: translateY(5px); box-shadow: none; }
 .mu-boton-2:disabled { color: var(--mu-apagado); cursor: default; }
-body[data-mundo-vivo][data-vista][data-tab] main #sec-participants .mu-g-arriba #btn-recuperar, body[data-mundo-vivo][data-vista][data-tab] main #sec-participants .mu-g-arriba #btn-invitar:not([hidden]) { display: flex; width: 100%; height: auto; min-height: 50px; margin: 6px 0 8px; padding: 6px 12px; border-radius: 14px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-canto); font-size: 16px; font-weight: 800; --ico-lado: 24px; }
+body[data-mundo-vivo][data-vista][data-tab] main #sec-participants .mu-g-arriba #btn-recuperar { display: flex; width: 100%; height: auto; min-height: 50px; margin: 6px 0 8px; padding: 6px 12px; border-radius: 14px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-canto); font-size: 16px; font-weight: 800; --ico-lado: 24px; }
 /* El cuadro de siempre está, guardado, hasta que se pide editar todo como texto. Sus columnas no: los renglones ya son la lista. */
 body[data-mundo-vivo] main #sec-participants #momento-lista .cuadro-columnas { display: none !important; }
 body[data-mundo-vivo] main #sec-participants #momento-lista .ficha-lista { flex: none; margin-top: 8px; }
@@ -124,14 +125,21 @@ body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto #ta { flex:
 .mu-carta[aria-disabled="true"] img { filter: grayscale(.85) brightness(.55); }
 .mu-carta:active { transform: scale(.96); }
 .mu-azulejos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 6px; }
-.mu-azulejo, body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 104px; padding: 8px; border: 0; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font-size: 18px; font-weight: 800; line-height: 1.15; cursor: pointer; --ico-lado: 32px; }
+.mu-azulejo, .mu-ausente > .ausente-btn, body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha { font: inherit; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 104px; padding: 8px; border: 0; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font-size: 18px; font-weight: 800; line-height: 1.15; cursor: pointer; --ico-lado: 32px; }
 body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha b { font-size: 18px; }
 .mu-azulejo b { font-weight: 800; }
 .mu-azulejo:active { transform: translateY(5px); box-shadow: none; }
 body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mundo-detalles .mesa-ficha-dibujo { display: grid; place-items: center; height: 32px; --ico-lado: 32px; }
 body[data-mundo-vivo] main #sec-participants #mundo-detalles[data-modo="sorteo"] #premio-campo { display: none; }
+/* En Detalles, si son impares, el último ocupa la fila entera: no queda un hueco. */
+#mundo-detalles .mu-azulejos { display: flex; flex-wrap: wrap; }
+#mundo-detalles .mu-azulejos :is(.mu-azulejo, .mesa-ficha) { flex: 1 1 calc(50% - 5px); }
 .mu-enlaces { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.mu-enlaces > :is(a, button) { flex: 1 0 auto; display: grid; place-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--mu-suave); color: var(--mu-tinta); font-size: 16px; font-weight: 800; text-decoration: none; }
+.mu-enlaces[hidden], .mu-enlaces > [hidden] { display: none !important; }
+.mu-enlaces > :is(a, button) { flex: 1 0 auto; display: grid; grid-auto-flow: column; gap: 8px; place-content: center; place-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--mu-suave); color: var(--mu-tinta); font-size: 16px; font-weight: 800; text-decoration: none; }
+.mu-chicos { gap: 4px; }
+.mu-chicos > :is(a, button) { min-height: 44px; padding: 0 6px; background: none; color: var(--mu-tinta-2); font-weight: 700; }
+.mu-chicos b { font-weight: inherit; }
 
 .mu-paso { padding-left: 10px; font-size: 20px; font-weight: 900; line-height: 1.15; --ico-lado: 32px; }
 .mu-paso > [data-ico] { display: grid; }

@@ -61,7 +61,7 @@ import { currentSession } from "./wallet-ui";
 const ID = "cupo-linea";
 const ID_USO = "cupo-uso";
 const ID_SIGUIENTE = "cupo-siguiente";
-/** El botón de lo que sigue en el resultado (`draw.ts`): Siguiente premio u Otro premio. */
+/** El botón de lo que sigue en el resultado (`draw.ts`): Siguiente premio u Otro sorteo. */
 const ID_OTRO = "btn-again-sin";
 const ID_SUMAR = "cupo-sumar";
 const ID_RECIBIR = "cupo-recibir";

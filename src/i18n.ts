@@ -116,7 +116,7 @@ export interface Dict {
   againFew: (n: number, equipos?: boolean, sinMas?: boolean) => string;
   /** Arriba del cuadro, después de "sin los ganadores": quién salió y cuántos quedan. */
   againQuitados: (nombres: string[], n: number, equipos?: boolean) => string;
-  /** Issue 624: junto a Otro premio, quiénes ya ganaron y no entran en el siguiente sorteo. */
+  /** Issue 624: junto a Otro sorteo, quiénes ya ganaron y no entran en el siguiente sorteo. */
   againAfuera: (nombres: string[], equipos?: boolean) => string;
   /** Issue 624: arriba del cuadro, después de Cambiar la lista, quiénes ya ganaron y salieron de la lista. */
   cambiarSalieron: (nombres: string[], equipos?: boolean) => string;
@@ -1420,14 +1420,14 @@ export const T: Record<Lang, Dict> = {
     },
     // Seguir con la misma lista, sin quienes ya ganaron: es otro sorteo, y la ayuda del botón lo dice.
     againSinTip: "Es otro sorteo, sin quienes ya ganaron",
-    againSin: "Otro premio",
+    againSin: "Otro sorteo",
     // Issue 624: Cambiar lista vuelve a la lista sin quienes ya ganaron, y la línea de debajo del botón (y su ayuda) dice
-    // qué hace. En un orden de turnos o un Amigo secreto nadie ganó y el cuadro queda vacío: la línea dice eso.
+    // qué hace. En un orden de turnos o un Amigo secreto nadie ganó y sigue la misma gente: la línea dice eso.
     againNueva: "Cambiar lista",
     againNuevaTip: "Volvés a la lista sin quienes ya ganaron",
-    againNuevaTipVacia: "Empezás con la lista vacía",
+    againNuevaTipMisma: "Seguís con la misma gente",
     againNuevaDice: "Volvés a la lista sin quienes ya ganaron",
-    againNuevaDiceVacia: "Empezás con la lista vacía",
+    againNuevaDiceMisma: "Seguís con la misma gente",
     // Issue 624: después de Cambiar lista, una lista de dos nombres o más pegada o subida sin tocar nada reemplaza a la de
     // quienes quedaban. Lo dice una línea junto al cuadro, con la vuelta atrás. Issue 644: dice también qué pasó con la anterior.
     listaNuevaUsada: "Se usó la lista nueva en lugar de la anterior",
@@ -1448,8 +1448,8 @@ export const T: Record<Lang, Dict> = {
     yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} ganó en un sorteo anterior y está en la lista.` : `${hastaTres("es", nombres)} ganaron en un sorteo anterior y están en la lista.`),
     sacarDeLaLista: "Sacar de la lista",
     againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
-      const accion = sinMas ? "cambiá la lista" : "tocá Cambiar lista en Más";
-      return n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio: para otro sorteo, ${accion}.` : `Ya ganaron todos los de la lista: para otro premio, ${accion}.`;
+      const accion = sinMas ? "Para otro sorteo, cambiá la lista." : "Para seguir, tocá Otro sorteo.";
+      return n === 1 ? `Queda ${eq ? "un solo equipo" : "una sola persona"} sin premio. ${accion}` : `Ya ganaron todos los de la lista. ${accion}`;
     },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "equipos" : "personas"} ya ganaron y no están en esta lista. Quedan ${n}.` : nombres.length === 1 ? `${nombres[0]} ya ganó y no está en esta lista. Quedan ${n}.` : `${new Intl.ListFormat("es", { type: "conjunction" }).format(nombres)} ya ganaron y no están en esta lista. Quedan ${n}.`),
     lugarDe: (n, total) => `Lugar ${n} de ${total}`,
@@ -1587,7 +1587,7 @@ export const T: Record<Lang, Dict> = {
     como3N: "¿Hay proyector? Tocá En grande.",
     como4T: "Compartí el resultado",
     como4B: "Cualquiera lo comprueba desde su celular, con el QR o el enlace.",
-    como4N: "¿Hay más premios? Tocá Otro premio para seguir con los que quedan.",
+    como4N: "¿Hay más premios? Tocá Otro sorteo para seguir con los que quedan.",
     comoAnt: "Anterior",
     comoSig: "Siguiente",
     comoDe: "{i} de 4",
@@ -1702,6 +1702,7 @@ export const T: Record<Lang, Dict> = {
     standSalaErrSalir: "No pudimos cerrar el QR porque no hay conexión. Si salís igual, se borra solo a las 10 horas. Tocá de nuevo para salir.",
     standSalaErrQuitar: "No pudimos quitar el nombre porque no hay conexión. Volvió a la lista. Probá de nuevo.",
     standSalaQrAlt: "QR para sumarse a la ronda",
+    standSalaQrTocar: "QR para sumarse a la ronda. Agrandar",
     standSalaListaAria: "Quiénes se sumaron",
     espNadie: "Con la lista cerrada, nadie elige quién gana.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
@@ -3994,7 +3995,7 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "El orden de los turnos",
     turnsCopy: "Copiar el orden",
     turnsPie: "Nadie eligió este orden: la lista se cerró antes de que existiera el número que lo decidió.",
-    turnsAgainFew: "Ya están todos en el orden. Para otro orden, tocá Cambiar lista en Más.",
+    turnsAgainFew: "Ya están todos en el orden. Para otro orden, tocá Otro sorteo.",
     turnsAgainFewSinMas: "Ya están todos en el orden. Para otro orden, cambiá la lista.",
     turnsHist: "{n} personas",
     turnsHistPart: "{n} personas, {k} turnos",
@@ -5048,12 +5049,12 @@ export const T: Record<Lang, Dict> = {
     againTitle: "On to the next prize?",
     againLeft: (n, eq = cuadroEsDeEquipos()) => `${n === 1 ? `1 ${eq ? "team" : "person"} is` : `${n} ${eq ? "teams" : "people"} are`} left without a prize.`,
     againSinTip: "A new draw, without those who already won",
-    againSin: "Another prize",
+    againSin: "Another draw",
     againNueva: "Change list",
     againNuevaTip: "Back to the list without those who already won",
-    againNuevaTipVacia: "You start with an empty list",
+    againNuevaTipMisma: "You keep the same people",
     againNuevaDice: "Back to the list without those who already won",
-    againNuevaDiceVacia: "You start with an empty list",
+    againNuevaDiceMisma: "You keep the same people",
     listaNuevaUsada: "Using the new list instead of the previous one",
     recuperarAnterior: "Bring back the previous one",
     empezarOtraLista: "Start with another list",
@@ -5070,8 +5071,8 @@ export const T: Record<Lang, Dict> = {
     yaGanaronEnLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} won an earlier draw and is on the list.` : `${hastaTres("en", nombres)} won an earlier draw and are on the list.`),
     sacarDeLaLista: "Take off the list",
     againFew: (n, eq = cuadroEsDeEquipos(), sinMas = false) => {
-      const accion = sinMas ? "change the list" : "tap Change list under More";
-      return n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize: for another draw, ${accion}.` : `Everyone on the list has already won: for another prize, ${accion}.`;
+      const accion = sinMas ? "For another draw, change the list." : "To go on, tap Another draw.";
+      return n === 1 ? `Only one ${eq ? "team" : "person"} is left without a prize. ${accion}` : `Everyone on the list has already won. ${accion}`;
     },
     againQuitados: (nombres, n, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} already won and are off this list. ${n} left.` : nombres.length === 1 ? `${nombres[0]} already won and is off this list. ${n} left.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} already won and are off this list. ${n} left.`),
     lugarDe: (n, total) => `Place ${n} of ${total}`,
@@ -5186,7 +5187,7 @@ export const T: Record<Lang, Dict> = {
     como3N: "Have a projector? Tap Full screen.",
     como4T: "Share the result",
     como4B: "Anyone can check it from their phone, with the QR code or the link.",
-    como4N: "More prizes? Tap Another prize to continue with the people left.",
+    como4N: "More prizes? Tap Another draw to continue with the people left.",
     comoAnt: "Back",
     comoSig: "Next",
     comoDe: "{i} of 4",
@@ -5301,6 +5302,7 @@ export const T: Record<Lang, Dict> = {
     standSalaErrSalir: "We could not close the QR because there is no connection. If you leave anyway, it deletes itself after 10 hours. Tap again to leave.",
     standSalaErrQuitar: "We could not remove the name because there is no connection. It is back on the list. Try again.",
     standSalaQrAlt: "QR to join the round",
+    standSalaQrTocar: "QR to join the round. Make it bigger",
     standSalaListaAria: "Who joined",
     espNadie: "Once the list is closed, nobody picks who wins.",
     // En un orden de turnos o un Amigo secreto nadie gana: la línea de siempre, sin hablar de ganar.
@@ -7543,7 +7545,7 @@ export const T: Record<Lang, Dict> = {
     turnsResultTitle: "The turn order",
     turnsCopy: "Copy the order",
     turnsPie: "Nobody chose this order: the list was closed before the number that decided it existed.",
-    turnsAgainFew: "Everyone is in the order. For another order, tap Change list under More.",
+    turnsAgainFew: "Everyone is in the order. For another order, tap Another draw.",
     turnsAgainFewSinMas: "Everyone is in the order. For another order, change the list.",
     turnsHist: "{n} people",
     turnsHistPart: "{n} people, {k} turns",

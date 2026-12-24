@@ -7,6 +7,7 @@ import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, 
 import { comprobarNombre } from "../sala/filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
 import {
@@ -661,6 +662,7 @@ function pintarLaTarjeta(): void {
   if (qrDe !== enlace) {
     qrDe = enlace;
     const img = $<HTMLImageElement>("sala-qr-img");
+    seAgranda(img, "anotarse");
     // 300 px: se lee a 2 m con la pantalla en la mesa, y "Ver el QR en grande" lo lleva a toda la pantalla.
     void pintarQr(img, enlace, 300);
   }

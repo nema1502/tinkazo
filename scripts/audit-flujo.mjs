@@ -129,7 +129,7 @@ const outDir = opt("--out", "docs/capturas/flujo");
 const lang = opt("--lang", "es");
 const quieren = opt("--vistas", "").split(",").filter(Boolean);
 const temas = opt("--temas", "dark").split(",").filter(Boolean);
-// El caso en que no queda nadie sin premio ("Compartir el resultado" es la
+// El caso en que no queda nadie sin premio ("Otro sorteo" vuelve a la lista, y es la
 // acción principal) es otro sorteo entero: se mira en las pantallas más justas.
 const sinResto = opt("--sin-resto", "laptop-100,celular-h").split(",").filter(Boolean);
 const selloMax = Number(opt("--sello-max", "240")) * 1000;
@@ -1333,12 +1333,12 @@ async function recorrer(browser, vista, tema, caso) {
       );
       const accionEsperada = lugares?.pendientes
         ? '"Siguiente premio" con el lugar que sigue'
-        : '"Compartir"';
+        : '"Otro sorteo"';
       check(
         `${quien} · 4 resultado${sufijo}: la acción principal es ${accionEsperada}`,
         lugares?.pendientes
           ? accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft, lang })
-          : /^(Compartir|Share)$/.test(t4),
+          : /^(Otro sorteo|Another draw)$/.test(t4),
         `"${t4}" / "${actual.m.againLeft}"`,
       );
       // Lo demás es secundario: el comprobante y "usar otra lista" no llevan el color de la acción principal.
@@ -1351,7 +1351,7 @@ async function recorrer(browser, vista, tema, caso) {
       check(
         `${quien} · 4 resultado${sufijo}: lo demás es secundario`,
         !lugares?.pendientes
-          ? esPrimario(clases.prueba) && !esPrimario(clases.sin) && !esPrimario(clases.otra)
+          ? !esPrimario(clases.prueba) && esPrimario(clases.sin) !== esPrimario(clases.otra)
           : esPrimario(clases.sin) && !esPrimario(clases.prueba) && !esPrimario(clases.otra),
         `siguiente: ${clases.sin || "sin clase"} | comprobante: ${clases.prueba || "sin clase"} | otra lista: ${clases.otra || "sin clase"}`,
       );
@@ -1365,7 +1365,7 @@ async function recorrer(browser, vista, tema, caso) {
     let lugares = revision.lugares;
 
     // Mientras la pantalla anuncie otro lugar del mismo sello, se muestra ese lugar y se vuelve a comprobar.
-    // La vuelta a la lista se espera recién cuando el último contador y el botón Otro premio lo indican.
+    // La vuelta a la lista se espera recién cuando el último contador y el botón Otro sorteo lo indican.
     let lugaresMostrados = 1;
     while (lugares.pendientes) {
       // El sello tiene LUGARES_DEL_SELLO lugares: si después del último la pantalla anuncia otro, está rota.
@@ -1394,16 +1394,16 @@ async function recorrer(browser, vista, tema, caso) {
     }
     hayFalla(lugaresMostrados !== LUGARES_DEL_SELLO, `el recorrido mostró ${lugaresMostrados} lugares y el sello tiene ${LUGARES_DEL_SELLO}`);
     if (caso === "sin-resto") {
-      info("sin siguiente premio: queda compartir el resultado");
+      info("sin siguiente premio: Otro sorteo vuelve a la lista");
       return { ok: true, page };
     }
 
-    // 5. Otro premio, ya sin lugares del mismo sello: es el botón de al lado, no el principal, así que la barra no lo repite.
+    // 5. Otro sorteo, ya sin lugares del mismo sello: es la acción principal.
     const textoOtro = await page.eval("(document.getElementById('btn-again-sin').textContent || '').trim()");
-    check(`${quien} · 4 resultado: al lado queda Otro premio, que es otro sorteo`, accionDeLugaresCorrecta({ lugares, boton: textoOtro, linea: res.m.againLeft, lang }), `"${textoOtro}" / "${res.m.againLeft}"`);
+    check(`${quien} · 4 resultado: el botón grande es Otro sorteo`, accionDeLugaresCorrecta({ lugares, boton: textoOtro, linea: res.m.againLeft, lang }), `"${textoOtro}" / "${res.m.againLeft}"`);
     await page.eval("document.getElementById('btn-again-sin').click(); true");
     const volvio = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display === 'none' && getComputedStyle(document.getElementById('again-note')).display !== 'none'", 20000);
-    hayFalla(!volvio.ok, "Otro premio no devolvió a la lista");
+    hayFalla(!volvio.ok, "Otro sorteo no devolvió a la lista");
     await sleep(500);
     await quieto(page, 900, 5000);
     await paso(page, ctx, 5, "siguiente premio", { paso: 2, real: REAL.siguiente });

@@ -190,13 +190,14 @@
 }
 
 /* ---------- En la escena de quien ganó: con Video, lo que sigue no pasa a otra fila ---------- */
-.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sg-retrato .sg-abajo:has(#btn-video):has(.sg-ausente):has(#btn-proof:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .sg-retrato .sg-abajo:has(#btn-video) #mas-resultado { display: grid; }
 @media (max-width: 699px) {
   .sg-todos .sg-abajo:has(#btn-video) #mas-resultado { display: grid; grid-template-rows: 1fr; }
-  .sg-todos .sg-abajo:has(#btn-video):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)):has(#btn-video):has(#btn-proof:not([data-fuera])) #mas-resultado { grid-column: auto; }
+  .sg-todos .sg-abajo:has(#btn-video):has(#btn-proof:not([data-fuera])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* Con No está (`show/quien-falta.css`) son cuatro: Más caía solo a un tercer renglón y le sacaba lugar a la lista. */
-  .sg-todos .sg-abajo:has(#btn-video):has(.sg-falta):has(#btn-again-sin.ghost:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sg-todos .sg-abajo:has(#btn-video):has(.sg-falta):has(#btn-proof:not([data-fuera])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   body[data-mundo] :is(.sg-todos .sg-abajo:has(#btn-video) :is(button, summary):not(.primary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_) { flex-direction: column; gap: 4px; min-width: 0; min-height: 60px; padding: 6px 2px; letter-spacing: -.03em; line-height: 1.1; white-space: normal; text-align: center; }
 }
 

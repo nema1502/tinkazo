@@ -35,7 +35,7 @@ async function pantallaCompleta(si: boolean): Promise<void> {
 
 beforeEach(async () => {
   document.body.innerHTML = `<div id="winner-box"><div id="winner-cards"></div><p id="grab-estado" style="display:none"></p>
-    <div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro premio</button></div>
+    <div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro sorteo</button></div>
     <section id="pagos-box" style="display:none"></section>
     <details id="mas-resultado"><summary>Más</summary><div class="row"><button id="btn-again-nueva">Cambiar lista</button></div></details></div>`;
   document.body.dataset.mundo = "1";

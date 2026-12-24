@@ -271,6 +271,20 @@ describe("Cambiar la lista", () => {
     expect(ganaronYEstan(LISTA)).toEqual(["Beto", "Mesa 5"]);
   });
 
+  it("en un orden de turnos nadie gana: Otro sorteo deja a la misma gente, entera, sin nota y sin cambiar Cuántos ganan (#854)", async () => {
+    const { app } = await import("../state"), { newDraw } = await import("./draw");
+    app.drawn = { winners: [2, 0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: ["Ana", "Nora", "Mesa 4"], ...SELLO, prize: "Turnos de limpieza" } as never;
+    (document.getElementById("nw") as HTMLInputElement).value = "3";
+    newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+    expect(String(h.unfreeze.mock.calls[0]?.[0]).split("\n")).toEqual(["Ana", "Nora", "Mesa 4"]);
+    expect(nota().style.display).toBe("none");
+    expect(devolver().style.display).toBe("none");
+    expect((document.getElementById("nw") as HTMLInputElement).value).toBe("3");
+    expect(document.getElementById("btn-recuperar")?.style.display).toBe("none");
+  });
+
   it("baja Cuántos ganan para que el sorteo siguiente no premie a todos los que quedan", async () => {
     (document.getElementById("nw") as HTMLInputElement).value = "3";
     const { newDraw } = await import("./draw");
@@ -282,7 +296,7 @@ describe("Cambiar la lista", () => {
   it("recuerda a quienes ganaron en todos los sorteos de la pestaña, no solo en el último", async () => {
     const { newDraw, devolverALaLista } = await import("./draw");
     const { ganaronYEstan } = await import("./ya-ganaron");
-    // Primer premio: Beto y Mesa 5. Otro premio sigue con Ana, Nora y Mesa 4.
+    // Primer premio: Beto y Mesa 5. Otro sorteo sigue con Ana, Nora y Mesa 4.
     newDraw("sinGanadores");
     // Segundo premio: Ana.
     await sellado(["Ana", "Nora", "Mesa 4"], [0]);
@@ -415,7 +429,7 @@ describe("Cambiar la lista", () => {
     }
   });
 
-  it("con Otro premio no se ofrece devolver a nadie", async () => {
+  it("con Otro sorteo no se ofrece devolver a nadie", async () => {
     const { newDraw } = await import("./draw");
     newDraw("sinGanadores");
     expect(devolver().style.display).toBe("none");

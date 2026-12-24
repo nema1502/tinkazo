@@ -46,10 +46,12 @@ vi.mock("../nombre/en-la-noche", () => ({
   },
 }));
 
+import { T, setLang } from "../i18n";
 import { app } from "../state";
 import { marcarTocoSellar } from "../ui/logo-a-tiempo";
 import { marcarToqueQueEspera } from "../ui/toque-que-espera";
 import { siguePudiendo } from "./a-tiempo";
+import { LO_QUE_HAY_QUE_DECIR } from "./lo-que-hay-que-decir";
 import { invitarAMirar, ladoDelQrDeInvitar } from "./invitar";
 
 const ENLACE = "https://tinkazo.example.org/c/Abcd1234#clave";
@@ -275,12 +277,20 @@ describe("invitar a mirar", () => {
     atraso(true);
     expect($("#btn-invitar").classList.contains("jv-aviso")).toBe(true);
     expect($("#btn-invitar").getAttribute("aria-label")).toContain("Los celulares van atrasados");
+    // En la herramienta nueva ese botón no se ve: los que llevan su punto lo leen de acá.
+    const paraElLector = $(`#${LO_QUE_HAY_QUE_DECIR}`);
+    expect([paraElLector.hidden, paraElLector.textContent]).toEqual([true, $("#btn-invitar").getAttribute("aria-label")]);
+    setLang("en");
+    expect(paraElLector.textContent).toBe(T.en.jvAtraso);
+    setLang("es");
     await invitarAMirar($("#btn-invitar"));
     expect($(".jv-invitar-aviso").textContent).toContain("El sorteo sigue igual");
     atraso(false);
     expect($(".jv-invitar-aviso").textContent).toBe("");
     expect($("#btn-invitar").classList.contains("jv-aviso")).toBe(false);
     expect($("#btn-invitar").getAttribute("aria-label")).toBe("Que lo vean en su celular");
+    expect(paraElLector.textContent).toBe("");
+    expect(document.querySelectorAll(`#${LO_QUE_HAY_QUE_DECIR}`)).toHaveLength(1);
   });
 
   it("lo que dice el botón a la vista es siempre lo mismo: el aviso va en la marca, no en el texto", async () => {

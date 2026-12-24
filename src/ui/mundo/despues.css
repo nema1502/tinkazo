@@ -129,11 +129,9 @@ body[data-mundo-despues] #momento-lista #btn-recuperar#btn-recuperar { display: 
 .mu-quien-n { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.1; letter-spacing: -.02em; text-align: center; overflow-wrap: anywhere; }
 .mu-quien-p { margin: 6px 0 0; color: var(--mu-tinta-2); font-size: 19px; font-weight: 700; text-align: center; }
 .mu-quien-e { margin: 6px 0 14px; color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; text-align: center; }
-a.mu-azulejo { text-decoration: none; }
 .mu-azulejo[hidden], .mu-azulejos[hidden] { display: none !important; }
 .mu-ausente { display: contents; }
 .mu-lado > .mu-pregunta { flex: 1 1 100%; max-width: 520px; }
-.mu-ausente > .ausente-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 104px; padding: 8px; border: 0; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font: inherit; font-size: 18px; font-weight: 800; text-decoration: none; cursor: pointer; --ico-lado: 32px; }
 .mu-ausente.mu-pregunta { grid-column: 1 / -1; scroll-margin: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; border-radius: 18px; background: var(--mu-suave); }
 .mu-ausente .ausente-q { grid-column: 1 / -1; margin: 0; color: var(--mu-tinta); font-size: 19px; font-weight: 800; text-align: center; }
 .mu-ausente.mu-pregunta > .ausente-btn { min-height: 58px; background: var(--mu-panel); }
@@ -145,8 +143,7 @@ a.mu-azulejo { text-decoration: none; }
 #mundo-detalles .pasar-confirma > #pasar-oficial-confirma-ir { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
 .mu-numero-del-sorteo { width: fit-content; margin: 0 0 12px; padding: 6px 14px; border-radius: 12px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 19px; font-weight: 900; -webkit-user-select: text; user-select: text; }
 .mu-numero-del-sorteo[hidden] { display: none; }
-.mu-de-despues { margin-bottom: 12px; }
-#mundo-detalles[data-sellado] :is(#mesa-ficha-logo, #mesa-ficha-bases, #mundo-varias, #premio-campo) { display: none !important; }
+#mundo-detalles:not([data-con-marca]) #mesa-ficha-logo, #mundo-detalles[data-sellado] :is(#mesa-ficha-logo, #mesa-ficha-bases, #premio-campo) { display: none !important; }
 body[data-mundo-vivo] main #sec-participants #mundo-detalles #rules-text { max-height: 40dvh; margin: 12px 0 0; padding: 12px; overflow: auto; border: 0; border-radius: 14px; background: var(--mu-hundido); color: var(--mu-tinta); font-size: 16px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 
 /* La cuenta de la tarjeta del juego: primero se va la tarjeta y después entra el 3. */
@@ -176,6 +173,8 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body[data-mundo-salio] main #sec-participants #tecla#tecla > .txstatus:not(.ok, #_#_) { margin: 0 0 8px -102px; padding: 8px 14px; }
   body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-nota { position: relative; left: calc(50% - 51px); width: max-content; max-width: calc(100% + 102px); margin-inline: 0; transform: translateX(-50%); }
   .mu-lado .mu-chip { padding: 0 12px; }
+  /* Compartir y Comprobar al lado de Otro sorteo, en un solo renglón: el dibujo arriba y la palabra abajo. */
+  .mu-lado:has(#mundo-lado-comprobar) > .mu-chip { flex: 1 1 28%; flex-direction: column; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 4px; font-size: 15px; }
 }
 @media (max-width: 699px) and (min-height: 701px) {
   body[data-mundo-despues] .mu-varios { --lev: min(23vw, 12.5dvh); flex-wrap: wrap; row-gap: 8px; }

@@ -35,6 +35,8 @@ export interface Lectura {
   pagoSinVer: boolean;
   /** Quedan dos personas o más para otro sorteo. */
   alcanza: boolean;
+  /** Ya hay un enlace para comprobar el resultado (`comprobanteDeAhora`, draw.ts). */
+  conRecibo: boolean;
 }
 
 /** Los botones de la página que toca la tecla, por su id. `todos` abre la lista de quienes salieron. */
@@ -68,11 +70,11 @@ export function queToca(l: Lectura): Toca {
   if (l.clase === "ensayo") return di("ensFinCta", "ens-mio");
   if (l.clase === "amigo" && !l.enDuda) return di("mandarACada", "todos");
   if (l.faltaGuardar) return { dice: { texto: l.lanzar.texto }, hace: "btn-draw" };
-  return l.alcanza ? di("againSin", "btn-again-sin") : di("otroSorteo", "btn-again-nueva");
+  return di("otroSorteo", l.alcanza ? "btn-again-sin" : "btn-again-nueva");
 }
 
 /** Lo que va al lado de la tecla, siempre secundario: nunca repite lo que ella ya hace. */
-export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "otro" | "otroJuego" | "deNuevo";
+export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "comprobar" | "otro" | "otroJuego" | "deNuevo";
 export function queVaAlLado(l: Lectura): AlLado[] {
   if (!l.revelado) return [];
   if (l.clase === "demo" || l.clase === "ensayo") return l.varios && l.sigue === null ? ["otroJuego", "todos"] : ["otroJuego"];
@@ -80,5 +82,5 @@ export function queVaAlLado(l: Lectura): AlLado[] {
   if (l.clase === "amigo") return l.enDuda ? [] : ["otro", ...guardar];
   if (l.sigue !== null) return guardar;
   if (l.enDuda) return [];
-  return [...(l.faltaPagar ? (["pagar"] as const) : l.pagoSinVer ? (["verPagos"] as const) : []), "todos", "mandar", ...(l.faltaGuardar ? (["otro"] as const) : guardar), ...(l.clase === "turnos" ? (["deNuevo"] as const) : [])];
+  return [...(l.faltaPagar ? (["pagar"] as const) : l.pagoSinVer ? (["verPagos"] as const) : []), "todos", "mandar", ...(l.conRecibo ? (["comprobar"] as const) : []), ...(l.faltaGuardar ? (["otro"] as const) : guardar), ...(l.clase === "turnos" ? (["deNuevo"] as const) : [])];
 }

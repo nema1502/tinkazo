@@ -282,7 +282,7 @@ describe("pegar otra lista después de Cambiar lista", () => {
     expect(lineaNueva()).toBe("");
   });
 
-  it("con Otro premio, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
+  it("con Otro sorteo, pegar suma como siempre: no hay lista vieja que reemplazar", async () => {
     await import("./participants").then((p) => {
       h.p = p;
       p.bindParticipants();

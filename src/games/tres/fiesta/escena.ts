@@ -371,6 +371,8 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     parado = esParada();
     const podios = podiosDe(van.length, porFilaDe(van.length, parado), (separa = separaDe(van.length, parado)), sinTarima);
     mundo.alArmarPodio?.(podios);
+    // El juego puede haber corrido el lugar para que entren: de dónde sale cada quien se mide desde ahí, y nadie salta lejos de donde estaba.
+    plantar();
     festejan = van.map((quien, i): Festeja => {
       const era = antes.get(quien), podio = podios[i] as Podio, suyo = era || desdeLaFiesta || quien.persona < 0 ? null : (mundo?.gente?.donde(quien.persona) ?? null), cual = quien.persona < 0 ? 500 + i : quien.persona, lado = hash(cual, 77) < 0.5 ? -1 : 1;
       let de: Festeja["de"];

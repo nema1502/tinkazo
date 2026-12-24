@@ -3,6 +3,7 @@ import { getLang, t } from "../../i18n";
 import { app } from "../../state";
 import { enfocarElPrimeroQueSeVe } from "../foco-a-la-vista";
 import { pintarQr } from "../qr";
+import { seAgranda } from "../qr-tocar";
 import { CAMBIO_LA_SALA, enlaceDelQr, quienesSeSumaron, quitarDeLaSala, type QuienSeSumo } from "../stand-sala";
 import { frenarArranque } from "../stand";
 import { laSalaMira } from "../tapa-la-sala";
@@ -121,7 +122,8 @@ export function montarStand(op: {
   const cartel = boton("mu-cartel", "", "mundo-stand-qr"), qr = nodo("img");
   qr.alt = "";
   cartel.append(qr, decir(nodo("span", "mu-cartel-t"), "standSalaTitQr"));
-  cartel.addEventListener("click", () => tocar("sala-grande"));
+  // La tecla ya lo pone en grande para la sala, con quienes se van sumando. El cartel lo agranda para acercarle un celular o mandarlo.
+  seAgranda(cartel, "anotarse");
   pared.append(cartel);
   lugar.append(avisos, pared);
   op.mover($("sala-error"), avisos);

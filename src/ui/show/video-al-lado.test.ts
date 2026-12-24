@@ -36,7 +36,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_VIDEO_DESCARGA", "1");
   h.puede = true;
   h.videos = [{}];
-  document.body.innerHTML = `<div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro premio</button></div><details id="mas-resultado"><summary>Más</summary><div class="row"></div></details>`;
+  document.body.innerHTML = `<div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro sorteo</button></div><details id="mas-resultado"><summary>Más</summary><div class="row"></div></details>`;
   document.body.dataset.mundo = "1";
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   app.frozen = { names: NOMBRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7 } as unknown as typeof app.frozen;
