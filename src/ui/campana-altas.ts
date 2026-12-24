@@ -34,6 +34,11 @@ const ESPERA_MAXIMA_MS = 60_000;
 
 /** Los motivos con los que reintentar no cambia nada: el servicio dijo que no, y dirá lo mismo. */
 const FINALES: readonly string[] = ["no-es-nuestro", "sin-acceso", "sorteo-ajeno", "forma", "puesto", "puesto-usado", "cuenta-de-otro", "otra-app"];
+/**
+ * Sin lugar en el evento pagado: tocar de nuevo contesta lo mismo, así que la fila queda sin botón y dice que se avise a Tinkazo. Pero
+ * Tinkazo lo puede arreglar, y por eso no queda para siempre: al recargar se vuelve a preguntar, una vez.
+ */
+const SIN_LUGAR_EN_EL_EVENTO = "cupo-evento";
 const DE_RED: readonly string[] = ["red", "pollar"];
 const DE_TOPE: readonly string[] = ["intentos", "cupo-ip"];
 
@@ -56,6 +61,10 @@ export function crearAltas(d: DepsDeLasAltas): AltasDelSorteo {
   let actual: { sorteo: string; ganadoras: readonly string[]; alCambiar: () => void } | null = null;
   /** Despierta la espera de un puesto que contestó sin-sortear: la grabación del sorteo ya entró. */
   let alGrabar: (() => void) | null = null;
+  /** Los puestos que ya contestaron sin lugar en el evento desde que se abrió la página: no se vuelven a pedir hasta recargar. */
+  const sinLugar = new Set<string>();
+  const falta = (sorteo: string, puesto: number, e: EstadoDeAltaPremio | undefined): boolean =>
+    e?.motivo === SIN_LUGAR_EN_EL_EVENTO ? !sinLugar.has(`${sorteo}:${puesto}`) : !esFinal(e);
 
   const poner = (puesto: number, e: EstadoDeAltaPremio): void => {
     d.guardar(puesto, e);
@@ -71,6 +80,10 @@ export function crearAltas(d: DepsDeLasAltas): AltasDelSorteo {
       if ("estado" in r) return poner(puesto, { estado: "puede" });
       if (r.error === "apagado") return poner(puesto, { estado: "apagado" });
       if (FINALES.includes(r.error)) return poner(puesto, { estado: "fallo", motivo: r.error, final: true });
+      if (r.error === SIN_LUGAR_EN_EL_EVENTO) {
+        sinLugar.add(`${sorteo}:${puesto}`);
+        return poner(puesto, { estado: "fallo", motivo: r.error, final: true });
+      }
       if (r.error === "sin-sortear") {
         if (d.ahora() - desde >= VIDA_SIN_SORTEAR_MS) return poner(puesto, { estado: "fallo", motivo: r.error });
         await Promise.race([
@@ -107,7 +120,7 @@ export function crearAltas(d: DepsDeLasAltas): AltasDelSorteo {
     // Con otra billetera no hay sesión de Google: cero llamadas, y el resultado dice que se avise a Tinkazo.
     if (token === null) return;
     const estados = d.estados();
-    const pendientes = ganadoras.map((_, i) => i).filter((i) => (soloPuesto === undefined ? !esFinal(estados[String(i)]) : i === soloPuesto));
+    const pendientes = ganadoras.map((_, i) => i).filter((i) => (soloPuesto === undefined ? falta(sorteo, i, estados[String(i)]) : i === soloPuesto));
     if (pendientes.length === 0) return;
     const abierta = await saberSiEstaAbierta();
     // El servicio dijo que no atiende el alta: no hay nada que mostrar, y no se recuerda como final, así que al recargar se

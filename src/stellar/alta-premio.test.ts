@@ -77,6 +77,12 @@ describe("el alta de quien ganó", () => {
     expect(await pedir(responder(estado, { motivo }))).toEqual({ error: motivo });
   });
 
+  it("el cupo del evento pagado se distingue de los otros cupos, con evento lleno o sin evento", async () => {
+    expect(await pedir(responder(429, { motivo: "cupo", que: "evento" }))).toEqual({ error: "cupo-evento" });
+    expect(await pedir(responder(429, { motivo: "cupo", que: "evento", detalle: "sin-evento" }))).toEqual({ error: "cupo-evento" });
+    for (const que of ["sorteo", "organizador", "dia"]) expect(await pedir(responder(429, { motivo: "cupo", que })), que).toEqual({ error: "cupo" });
+  });
+
   it("un 401 sin motivo es sesion", async () => {
     expect(await pedir(responder(401, {}))).toEqual({ error: "sesion" });
   });
