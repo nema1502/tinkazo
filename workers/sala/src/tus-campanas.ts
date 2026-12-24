@@ -117,14 +117,17 @@ export interface CampanaDeLaLista {
   total?: number;
 }
 
-const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 1, terminada: 2 };
+const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 1, terminada: 3 };
+/** Una ya sorteada sigue viva unos días si falta un premio: va después de las que están por empezar, así no las saca de la vista. */
+const YA_SORTEADA = 2;
+const lugarDe = (c: CampanaDeLaLista): number => (c.estado === "viva" && c.fase === "sorteada" ? YA_SORTEADA : ORDEN[c.estado]);
 
 /**
  * `POST /v1/mis-campanas`. El estado se calcula en este orden y la sala viva siempre gana: `viva` si el evento tiene una sala
  * viva cuya organizadora es esta cuenta (con su fase y cuántas personas hay), `terminada` si el evento se selló o no hay sala
  * viva y el cierre ya pasó, y `activada` si no hay sala viva y el cierre está por delante. Una sala viva que nombra a otra
- * cuenta, o a ninguna, no sale. Primero las vivas, después las activadas por hora de apertura y al final las terminadas, las
- * más nuevas primero. Hasta 20. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
+ * cuenta, o a ninguna, no sale. Primero las vivas, después las activadas por hora de apertura, las vivas ya sorteadas y al final las
+ * terminadas, las más nuevas primero. Hasta 20. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
  */
 export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<RespuestaDeActivar> {
   const quien = await verificarCuentaDeCampanas(sesion, "listado", d.verificar);
@@ -154,7 +157,7 @@ export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<Resp
     lista.push({ ...base, estado: f.sellado || f.cierraMs <= d.verificar.ahora ? "terminada" : "activada" });
   }
   lista.sort((a, b) => {
-    if (a.estado !== b.estado) return ORDEN[a.estado] - ORDEN[b.estado];
+    if (lugarDe(a) !== lugarDe(b)) return lugarDe(a) - lugarDe(b);
     return a.estado === "terminada" ? b.sorteoMs - a.sorteoMs : a.abreMs - b.abreMs;
   });
   return { estado: 200, cuerpo: { campanas: lista.slice(0, MAX_CAMPANAS_EN_LA_LISTA) } };

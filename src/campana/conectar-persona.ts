@@ -26,14 +26,18 @@ import { hayLlaveDelCelular, llaveDelCelular, olvidarLlaveDelCelular } from "../
 import { estadoPublico, type DependenciasDeCampana, type SosiegoDelAlta } from "../sala/campana";
 import {
   anotarPersonaEnCampana,
+  miCodigoVisto,
   miEstadoDePersona,
   resultadoDeCampanaDePersona,
   type CuerpoDeAltaDePersona,
 } from "../sala/celular-persona";
 import { servicioDeSala } from "../sala/cliente";
 import type { NetworkName } from "../stellar/config";
+import { textoDeErrorDeAlta } from "./adentro";
 import { aislarDelGuion } from "./aislar";
-import type { DepsDelCelular, EstadoPublico, ResultadoDelAlta } from "./celular";
+import type { DepsDelCelular, EstadoPublico, Fase, ResultadoDelAlta } from "./celular";
+import { dejarLaDeQuienVolvio, hayAlguienQueVolvio, llaveSinGuardar, sacarLaDeQuienVolvio } from "./celular-prestado";
+import { MIRAR_EL_SELLO_MS, crearEnVivo } from "./en-vivo";
 import type { Campana } from "./modelo";
 import { botonDeGoogle, cargarElGuionDeGoogle, nombreDeLaCredencial, type BotonDeGoogleDeVerdad } from "./google";
 import {
@@ -42,10 +46,11 @@ import {
   ESPERA_DE_LA_PRIMERA_MS,
   type BaseDelCelular,
 } from "./conectar";
-import { SIN_CUENTA } from "./memoria";
+import { borrarMemoria, SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { permisoDePerfil } from "./persona-bandera";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
+import type { LugarDeVolver } from "./volver-con-google";
 
 export interface PiezasDeLaPersona {
   base: BaseDelCelular;
@@ -69,6 +74,8 @@ export interface PiezasDeLaPersona {
   bloquear?: <T>(nombre: string, trabajo: () => Promise<T>) => Promise<T>;
   /** Para pedir sin la red de verdad. */
   dep?: DependenciasDeCampana;
+  /** Empieza la página de nuevo, con lo que la sala diga ahora de este celular. */
+  recargar?: () => void;
 }
 
 /**
@@ -144,6 +151,93 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   let primeraConsulta = true;
   /** Si la sala dijo, en su última consulta, que guarda el perfil. Mientras no lo diga, la pantalla no promete nada. */
   let salaGuardaPerfil = false;
+  /** Si la sala dijo que con la lista cerrada quien se anotó puede volver a entrar con su Google. */
+  let salaDejaVolver = false;
+  /** En qué va la campaña, según la última consulta de la sala. */
+  let fase: Fase | null = null;
+  /** Si esta pestaña está mirando el sorteo mientras pasa. */
+  const enVivo = crearEnVivo(p.sala, ahora);
+  /** Cómo poner y sacar la entrada de después del cierre. Baja sola la primera vez que hace falta (`volver-con-google.ts`). */
+  let volver: Promise<(raiz: HTMLElement, lugar: LugarDeVolver | null) => void> | null = null;
+  let lugarDeVolver: LugarDeVolver | null = null;
+  let mirarDespues: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Dónde se ofrece volver a entrar en cada pantalla. Donde la página no sabe quién es, a la vista. Donde ya dice el resultado de alguien,
+   * al pie. Con la lista sellada y durante el anuncio no se ofrece: en el momento del sorteo no aparece nada nuevo. Si lo que dice es de
+   * alguien que volvió a entrar acá, al pie va siempre cómo sacarlo de este celular.
+   */
+  function dondeVa(pantalla: string): LugarDeVolver | null {
+    if (["lista", "previa", "hola", "adentro"].includes(pantalla)) enVivo.espera();
+    if (["adentro", "gano", "otra"].includes(pantalla) && hayAlguienQueVolvio(almacenDeLlaves, p.sala)) return "sacar";
+    if (!salaDejaVolver) return null;
+    return pantalla === "cerrada" || pantalla === "sorteada" ? "abajo" : (pantalla === "gano" || pantalla === "otra") && !p.base.enApp ? "pie" : null;
+  }
+
+  /** Cuánto falta para poder ofrecerlo en esa pantalla. */
+  function faltaParaOfrecer(pantalla: string): number {
+    if (pantalla === "cerrada" && fase === "sellada") {
+      enVivo.espera();
+      // Con muchos celulares a la vez, no preguntan todos en el mismo segundo.
+      return Math.round(MIRAR_EL_SELLO_MS * (0.8 + azar() * 0.4));
+    }
+    return pantalla === "cerrada" && fase !== "sorteada" ? 0 : enVivo.falta();
+  }
+
+  function ofrecerVolver(raiz: HTMLElement, pantalla: string): void {
+    clearTimeout(mirarDespues);
+    let lugar = dondeVa(pantalla);
+    const falta = lugar === "abajo" || lugar === "pie" ? faltaParaOfrecer(pantalla) : 0;
+    if (falta > 0) {
+      lugar = null;
+      mirarDespues = setTimeout(() => {
+        // Ya cerró no vuelve a preguntar sola: con la lista sellada se mira acá si el sorteo terminó.
+        const mira = fase === "sellada" && p.base.visible() ? consultarPublico().catch(() => null) : Promise.resolve();
+        void mira.then(() => {
+          if (raiz.isConnected) ofrecerVolver(raiz, pantalla);
+        });
+      }, falta);
+    }
+    lugarDeVolver = lugar;
+    if (lugar === null && volver === null) return;
+    volver ??= import("./volver-con-google").then((m) =>
+      m.crearVolver({
+        sala: p.sala,
+        tx: p.base.tx,
+        idioma: p.base.idioma,
+        textoDelMotivo: (motivo) => textoDeErrorDeAlta({ tx: p.base.tx, persona: true }, motivo),
+        // En el navegador de una app Google no deja entrar: se ofrece abrir la página afuera.
+        ...(p.base.enApp ? { enApp: { enlace: p.enlace } } : {}),
+        montar: p.google.montar,
+        entrar: async (token) => {
+          credencial = token;
+          // No es un alta: no se guarda nada nuevo de la persona.
+          permisoDeLaEntrada = null;
+          // Con una llave suya: la que tenía este celular queda aparte, porque puede ser el de otra persona.
+          const suya = llaveSinGuardar(p.sala);
+          const r = await bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(null, () => undefined, ahora(), suya));
+          if (r.ok) dejarLaDeQuienVolvio(almacenDeLlaves, p.sala, suya);
+          return r;
+        },
+        alVolver: empezarDeNuevo,
+        alSacar: () => {
+          sacarLaDeQuienVolvio(almacenDeLlaves, p.sala);
+          empezarDeNuevo();
+        },
+      }),
+    );
+    void volver.then((poner) => {
+      if (raiz.isConnected) poner(raiz, lugarDeVolver);
+    }, () => {
+      // Sin conexión no bajó: la próxima pintura lo vuelve a pedir.
+      volver = null;
+    });
+  }
+  /** Otra persona en este celular: lo que recordaba era de quien estaba antes. */
+  function empezarDeNuevo(): void {
+    borrarMemoria(p.memoria, p.sala);
+    (p.recargar ?? (() => location.reload()))();
+  }
   /**
    * La nota junto al botón de Google, como quedó pintada: si dice que se guarda el perfil, y si alguna vez cambió con esta página
    * abierta. Null mientras no se pintó.
@@ -201,7 +295,13 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
         r = await estadoPublico(p.servicio, p.sala, p.pase, dep);
       }
     }
-    if (r !== "red" && r !== "terminada") salaGuardaPerfil = r.perfil === true;
+    if (r !== "red" && r !== "terminada") {
+      salaGuardaPerfil = r.perfil === true;
+      salaDejaVolver = r.vuelve === true;
+      fase = r.fase;
+      // Con la lista cerrada el pase ya no abre nada, y uno vencido mandaría a escanear un QR que no está. Quien se anotó vuelve con su Google.
+      if (salaDejaVolver && fase !== "lista" && fase !== "abierta") return { ...r, pase: "sin" };
+    } else if (r === "terminada") salaDejaVolver = false;
     return r;
   }
 
@@ -209,6 +309,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     nombre: string | null,
     alReintentar: (motivo: "mucha" | "creando") => void,
     inicio: number,
+    conLlave: string = llave(),
   ): Promise<ResultadoDelAlta> {
     if (!p.enLinea()) return { ok: false, motivo: "red" };
     const google = credencial;
@@ -218,7 +319,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     const cuerpo: CuerpoDeAltaDePersona = {
       google,
       d,
-      llave: llave(),
+      llave: conLlave,
       p: p.pase,
       // El permiso va con el pedido, y solo si la pantalla dijo qué se guarda: sitio construido para guardar, nota con ese texto a
       // la vista cuando la persona tocó el botón de Google y sala que lo sigue confirmando. Sin él queda sin definir y no viaja.
@@ -263,6 +364,8 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
     entrar: () => Promise.reject(new Error("google")),
     persona: {
       pantallas: PANTALLAS_DE_PERSONA,
+      visto: () => miCodigoVisto(p.servicio, p.sala, llave(), dep),
+      alPintar: ofrecerVolver,
       google: {
         montar: (contenedor, alEntrar, alFallar, textoDeEspera) => {
           // La nota que se pintó junto a este botón. Cambia solo con una pintura nueva de la previa, que arma otro botón.

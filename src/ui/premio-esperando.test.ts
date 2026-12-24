@@ -1,0 +1,179 @@
+// @vitest-environment jsdom
+// @vitest-environment-options { "url": "https://tinkazo.app/" }
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLang } from "../i18n";
+
+/**
+ * Tenés un premio esperando (issue 848): quien ganó y entra solo a la página ve una línea con el botón que lleva a recibirlo. Con la sala,
+ * la sesión y el proveedor de mentira.
+ */
+const h = vi.hoisted(() => ({
+  cuenta: null as string | null,
+  sesion: undefined as string | null | undefined,
+  tapada: false,
+  sellando: false,
+  abre: true,
+}));
+vi.mock("./wallet-ui", () => ({ currentSession: () => (h.cuenta === null ? null : { address: h.cuenta }) }));
+vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => (h.sesion === undefined ? null : { tokenDeSesion: async () => h.sesion }) }));
+vi.mock("./cuenta-lista-flujo", () => ({ nadaSeAbreSolo: () => h.tapada }));
+vi.mock("./modo-ui", () => ({ seEstaSellando: () => h.sellando }));
+vi.mock("./premio-pide", () => ({ pideLaVentanaDelPremio: (red: string) => h.abre && red === "mainnet" }));
+vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "https://sala.example.org" }));
+
+const PROPIA = "tk:abc";
+const G = `G${"A".repeat(55)}`;
+const SALA = "AbCd1234";
+const premio = (x: object = {}): object => ({ sala: SALA, empresa: "Casa Andina", hasta: Date.now() + 86_400_000, ...x });
+let pedidos: { url: string; cuerpo: unknown }[] = [];
+let contesta: () => Response | null = () => null;
+const con = (...premios: object[]): (() => Response) => () => new Response(JSON.stringify({ premios }));
+const linea = (): HTMLElement | null => document.getElementById("premio-espera");
+const entra = (cuenta: string | null): void => {
+  h.cuenta = cuenta;
+  document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: cuenta }));
+};
+/** La página recién abierta: el módulo se arma de nuevo, y de la carga anterior no queda ninguna escucha. */
+const escuchas: [string, EventListenerOrEventListenerObject][] = [];
+const abrirLaPagina = async (): Promise<typeof import("./premio-esperando")> => {
+  for (const [que, f] of escuchas.splice(0)) document.removeEventListener(que, f);
+  document.body.innerHTML = "<header></header><main></main>";
+  vi.resetModules();
+  const m = await import("./premio-esperando");
+  const { setLang: poner } = await import("../i18n");
+  poner("es");
+  m.mirarSiHayUnPremio();
+  return m;
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  history.replaceState(null, "", "/");
+  Object.assign(h, { cuenta: null, sesion: undefined, tapada: false, sellando: false, abre: true });
+  pedidos = [];
+  contesta = () => null;
+  setLang("es");
+  const poner = document.addEventListener.bind(document);
+  vi.spyOn(document, "addEventListener").mockImplementation((que: string, f: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
+    if (que === "tinkazo:sesion") escuchas.push([que, f]);
+    poner(que, f, o);
+  });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    pedidos.push({ url, cuerpo: JSON.parse(String(init.body)) });
+    const r = contesta();
+    if (!r) throw new Error("sin red");
+    return r;
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Tenés un premio esperando", () => {
+  it("donde el sitio no abre la entrada del premio, la línea no va: su botón no llevaría a nada", async () => {
+    h.abre = false;
+    const m = await abrirLaPagina();
+    contesta = con(premio());
+    await m.preguntarConGoogle("el-token");
+    entra(PROPIA);
+    expect(linea()).toBeNull();
+  });
+
+  it("al entrar con el Google de Tinkazo pregunta con ese token, y la línea lleva derecho a recibirlo", async () => {
+    const m = await abrirLaPagina();
+    contesta = con(premio());
+    const pregunta = m.preguntarConGoogle("el-token");
+    entra(PROPIA);
+    await pregunta;
+    expect(pedidos).toEqual([{ url: "https://sala.example.org/v1/mis-premios", cuerpo: { google: "el-token" } }]);
+    expect(linea()?.querySelector("p")?.textContent).toBe("Tenés un premio esperando. Lo da Casa Andina.");
+    expect(linea()?.querySelector("button")?.textContent).toBe("Recibir mi premio");
+    expect(document.querySelector("header")?.nextElementSibling).toBe(linea());
+    expect(m.direccionDeRecibir(SALA, "https://tinkazo.app/?lang=en#sortear")).toBe(`/?red=oficial&premio=1&cobrar=${SALA}`);
+    // El token no quedó guardado en ningún lado.
+    expect(JSON.stringify({ ...localStorage })).not.toContain("el-token");
+  });
+
+  it("con la cuenta ya guardada dice que falta mostrar el código, también al volver a abrir la página", async () => {
+    const m = await abrirLaPagina();
+    entra(PROPIA);
+    contesta = con({ ...premio(), falta: "codigo" });
+    await m.preguntarConGoogle("el-token");
+    const dice = (): (string | null | undefined)[] => [linea()?.querySelector("p")?.textContent, linea()?.querySelector("button")?.textContent];
+    expect(dice()).toEqual(["Tenés un premio esperando. Falta que Casa Andina vea tu código.", "Ver mi código"]);
+    await abrirLaPagina();
+    expect(dice()).toEqual(["Tenés un premio esperando. Falta que Casa Andina vea tu código.", "Ver mi código"]);
+    contesta = con({ ...premio(), empresa: "", falta: "codigo" });
+    await m.preguntarConGoogle("otro");
+    expect(dice()[0]).toBe("Tenés un premio esperando. Falta que quien organiza vea tu código.");
+  });
+
+  it("al volver a abrir la página la línea sigue, solo para esa cuenta, y no después de que venció", async () => {
+    const m = await abrirLaPagina();
+    contesta = con(premio());
+    entra(PROPIA);
+    await m.preguntarConGoogle("el-token");
+    await abrirLaPagina();
+    expect(linea()).not.toBeNull();
+    entra(null);
+    expect(linea()).toBeNull();
+    entra("tk:otra");
+    expect(linea()).toBeNull();
+    entra(PROPIA);
+    expect(linea()).not.toBeNull();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 2 * 86_400_000);
+    entra(PROPIA);
+    expect(linea()).toBeNull();
+  });
+
+  it("con la sesión del proveedor pregunta una sola vez por página", async () => {
+    await abrirLaPagina();
+    h.sesion = "aaa.bbb.ccc";
+    contesta = con(premio());
+    entra(G);
+    await vi.waitFor(() => expect(linea()).not.toBeNull());
+    entra(G);
+    entra(G);
+    expect(pedidos.map((p) => p.cuerpo)).toEqual([{ sesion: "aaa.bbb.ccc" }]);
+  });
+
+  it("si la persona ya no tiene ninguno, la línea se va y no queda nada guardado", async () => {
+    const m = await abrirLaPagina();
+    entra(PROPIA);
+    contesta = con(premio());
+    await m.preguntarConGoogle("uno");
+    contesta = con();
+    await m.preguntarConGoogle("dos");
+    expect(linea()).toBeNull();
+    expect(localStorage.length === 0 || !JSON.stringify({ ...localStorage }).includes(SALA)).toBe(true);
+  });
+
+  it("no aparece en el momento del sorteo, ni en una demostración, ni en la página que ya lo está recibiendo", async () => {
+    contesta = con(premio());
+    for (const caso of [{ tapada: true }, { sellando: true }, { url: "/?demo=race" }, { url: "/?red=oficial&premio=1" }] as { tapada?: boolean; sellando?: boolean; url?: string }[]) {
+      history.replaceState(null, "", caso.url ?? "/");
+      Object.assign(h, { tapada: caso.tapada ?? false, sellando: caso.sellando ?? false });
+      const m = await abrirLaPagina();
+      entra(PROPIA);
+      await m.preguntarConGoogle("el-token");
+      expect(linea(), JSON.stringify(caso)).toBeNull();
+    }
+  });
+
+  it("si la sala no contesta, o la contestación no se entiende, no dice nada", async () => {
+    const m = await abrirLaPagina();
+    entra(PROPIA);
+    for (const r of [() => null, () => new Response("{}", { status: 503 }), () => new Response("no"), con({ sala: "../otra", empresa: "X", hasta: 1 }, premio({ hasta: "mañana" }))]) {
+      contesta = r;
+      await m.preguntarConGoogle("el-token");
+      expect(linea()).toBeNull();
+    }
+  });
+
+  it("los dos idiomas, y el inglés solo con letras simples", async () => {
+    const { TEXTOS_DEL_QUE_ESPERA } = await abrirLaPagina();
+    for (const t of Object.values(TEXTOS_DEL_QUE_ESPERA.en)) expect(t).toMatch(/^[\x20-\x7e]+$/);
+    expect(TEXTOS_DEL_QUE_ESPERA.es.titulo).toBe("Tenés un premio esperando.");
+  });
+});

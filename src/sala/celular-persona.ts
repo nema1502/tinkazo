@@ -11,6 +11,7 @@ import {
   type OpcionesDeAlta,
 } from "./campana";
 import type { Dependencias } from "./cliente";
+import { senalConPlazo } from "../senal-con-plazo";
 
 /**
  * La sala de una campaña de personas, vista desde el celular de quien se anota. Es la misma sala y las mismas esperas que en
@@ -22,6 +23,21 @@ import type { Dependencias } from "./cliente";
  * construyó para guardar el perfil de quien se anota, el alta lleva además el permiso (`perfil: true`): la sala guarda el
  * correo, el nombre y la foto solo con ese permiso y con su propio interruptor prendido.
  */
+
+/**
+ * Si quien organiza ya escribió el código de este celular, que ganó. `null`: no hay nada que esperar (en esta campaña el código no se
+ * escribe, no ganó o la campaña terminó). `red`: no se sabe, se puede preguntar de nuevo.
+ */
+export async function miCodigoVisto(servicio: string, sala: string, llave: string, dep: Dependencias = {}): Promise<boolean | "red" | null> {
+  try {
+    const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/yo`, { method: "POST", body: JSON.stringify({ llave }), signal: senalConPlazo(8_000) });
+    if (r.status === 404 || r.status === 400) return null;
+    const x: unknown = r.ok ? await r.json() : null;
+    return esObjeto(x) ? (typeof x.visto === "boolean" ? x.visto : null) : "red";
+  } catch {
+    return "red";
+  }
+}
 
 /** Una línea de persona, con su única escritura posible: 26 letras y la última con los dos bits de sobra en cero. */
 export function esLineaDePersona(x: unknown): x is string {

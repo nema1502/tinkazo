@@ -114,6 +114,17 @@ describe("campaña de personas: los códigos de entrega", () => {
     expect(m.pedidosDeCodigos).toHaveLength(3);
   });
 
+  it("si la sala no da los códigos porque el código abre el premio, el panel lo sabe y no los pide más", async () => {
+    m.respuestasALosCodigos = ["se-escribe"];
+    await revelar();
+    const paso = pasoDelPuente();
+    expect(paso.paso === "resultado" && paso.seEscribe).toBe(true);
+    expect(filas().every((f) => !("codigo" in f))).toBe(true);
+    expect(sinCodigos()).toBe(false);
+    await m.avanzar(60_000);
+    expect(m.pedidosDeCodigos).toHaveLength(1);
+  });
+
   it("un pedido que nunca contesta se corta a los diez segundos y todo termina a los 34", async () => {
     const t0 = m.ahora;
     const colgado = (): Promise<string[]> => new Promise<string[]>(() => undefined);

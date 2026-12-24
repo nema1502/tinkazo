@@ -46,8 +46,9 @@ export type PasoDelPuente =
    * Solo lo pone quien leyó que todas las ganadoras son líneas de persona. `sinCodigos` es que se pidieron los códigos de
    * entrega todas las veces que se podía y no se pudieron leer: entonces el panel ofrece pedirlos de nuevo. `sinAviso` es que
    * el último aviso a una ganadora no se pudo marcar: el panel lo dice junto a las filas y el botón sigue para probar de nuevo.
+   * `seEscribe` es que la sala no da los códigos: quien organiza escribe el que le muestra quien ganó, y con él se abre su premio.
    */
-  | { paso: "resultado"; filas: FilaDeGanadora[]; otraBilletera: boolean; enMano?: true; sinCodigos?: true; sinAviso?: true };
+  | { paso: "resultado"; filas: FilaDeGanadora[]; otraBilletera: boolean; enMano?: true; sinCodigos?: true; sinAviso?: true; seEscribe?: true };
 
 /**
  * ¿Le falta al panel avisarle algo a los celulares? Si es así, dejar la campaña ahora los dejaría sin su sello o sin su

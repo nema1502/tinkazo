@@ -78,13 +78,13 @@ describe("el código de quien ganó", () => {
   it("Ganaste trae la línea con su código, en su propio renglón, y el texto entero queda en la frase", async () => {
     const mundo = await prepararCelular({ ...sorteada({ gano: true, codigo: CODIGO }), memoria: memoriaDeAnotada() });
     expect(texto(mundo.raiz, "#cmp-estado h1")).toBe("Ganaste");
-    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo")).toBe(CODIGO);
   });
 
   it("en inglés dice lo mismo en inglés", async () => {
     const mundo = await prepararCelular({ ...sorteada({ gano: true, codigo: CODIGO }), ...EN, memoria: memoriaDeAnotada() });
-    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`Show this code to the organizer: ${CODIGO}`);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`This code is for Alcancía Andina. Show it to them: ${CODIGO}`);
   });
 
   it("el texto existe en los dos idiomas con su lugar para el código, sin signos prohibidos", () => {
@@ -112,7 +112,7 @@ describe("el código de quien ganó", () => {
     const mundo = await prepararCelular({ ...sorteada({ gano: true }), memoria: memoriaDeAnotada() });
     expect(texto(mundo.raiz, "#cmp-estado h1")).toBe("Ganaste");
     expect(mundo.raiz.querySelector(".cmp-codigo-linea")).toBeNull();
-    expect(pantalla(mundo.raiz)).not.toContain("Mostrale");
+    expect(pantalla(mundo.raiz)).not.toContain("Mostráselo");
     // Sin código la pantalla dice dónde entregan el premio, y sigue sin ningún botón.
     expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpEntregaL);
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();
@@ -551,7 +551,7 @@ describe("la sala termina mientras quien ganó mira Ganaste", () => {
   it("sigue viendo Ganaste con su código, y suma la línea de que el sorteo terminó", async () => {
     const { mundo } = await conLaSalaQueTermina({ memoria: memoriaDeAnotada() });
     expect(texto(mundo.raiz, "#cmp-estado h1")).toBe("Ganaste");
-    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(texto(mundo.raiz, "#cmp-estado .cmp-codigo-linea")).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     expect(pantalla(mundo.raiz)).toContain(TEXTOS_CAMPANA.es.cpTerminoGanaste);
     expect(pantalla(mundo.raiz)).not.toContain(TEXTOS_CAMPANA.es.cpEntregaL);
     expect(mundo.raiz.querySelector("#cmp-estado button")).toBeNull();

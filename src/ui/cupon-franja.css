@@ -16,9 +16,16 @@ body[data-ventanas] .cupon-franja-b:focus-visible { outline-color: var(--vn-tint
 body[data-ventanas] .cupon-franja-enlace { border: 0; border-radius: 12px; background: var(--vn-hundido); box-shadow: inset 0 0 0 2px var(--vn-borde); color: var(--vn-tinta); }
 /* En la herramienta el lugar del juego tapa la página: la línea va arriba de la tecla (bajo-la-cabecera.ts), por delante de la gente. Con la
    lista cerrada no está: el sorteo no se interrumpe. */
-body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio) { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: fit-content; max-width: 100%; margin: 0 auto 12px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--vn-panel); color: var(--vn-tinta); font-size: 16px; font-weight: 700; line-height: 1.35; text-align: center; }
-body[data-mundo-despues] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio) { display: none; }
-@media (max-width: 699px) { body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio) { width: auto; max-width: none; margin-left: -102px; } }
-@media (max-height: 480px) { body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio) { margin-bottom: 8px; padding: 4px 10px; } }
+body[data-mundo-vivo] main #sec-participants :is(#tecla#tecla, .mu-hoja) > :is(#cupon-franja, #in-premio, #premio-espera) { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: fit-content; max-width: 100%; margin: 0 auto 12px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--vn-panel); color: var(--vn-tinta); font-size: 16px; font-weight: 700; line-height: 1.35; text-align: center; }
+body[data-mundo-despues] main #sec-participants :is(#tecla#tecla, .mu-hoja) > :is(#cupon-franja, #in-premio, #premio-espera) { display: none; }
+@media (max-width: 699px) { body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio, #premio-espera) { width: auto; max-width: none; margin-left: -102px; } }
+@media (max-height: 480px) { body[data-mundo-vivo] main #sec-participants :is(#tecla#tecla, .mu-hoja) > :is(#cupon-franja, #in-premio, #premio-espera) { margin-bottom: 8px; padding: 4px 10px; } }
+/* Con la lista vacía va en la hoja, al pie de la escena, que le deja ese lugar: no tapa a nadie. */
+body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) > :is(#cupon-franja, #in-premio, #premio-espera) { position: sticky; bottom: 78px; z-index: 3; grid-area: 1 / 1 / 2 / -1; align-self: end; justify-self: center; }
+@media (min-width: 1100px) { body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) > :is(#cupon-franja, #in-premio, #premio-espera) { grid-column: 3; } }
+body[data-mundo-vivo] .mu-hoja:has(> :is(#cupon-franja, #in-premio, #premio-espera)) > .mu-escena { padding-bottom: 86px; }
+@media (max-width: 699px) { body[data-mundo-vivo] .mu-hoja:has(> :is(#cupon-franja, #in-premio, #premio-espera)) > .mu-escena { padding-bottom: 122px; } }
+/* Las dos líneas dicen lo mismo a quien abrió el enlace de su premio: queda la de entrar, y al entrar vuelve la otra. */
+:has(> #in-premio) > #premio-espera:not(#_#_#_#_) { display: none; }
 /* Para el pulgar: 48 px en las pantallas táctiles, como el resto del sitio. */
 @media (pointer: coarse), (max-width: 760px) { .cupon-franja-b { min-height: 48px; } }

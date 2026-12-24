@@ -1,7 +1,13 @@
 /**
  * Recibir mi premio de una campaña de personas con premios en dólares (`/?red=oficial&premio=1&cobrar=<sala>`, issue 584). La abre
  * quien ganó desde su celular. Entra como en cualquier premio (`premio-entrada.ts`) y acá, antes de abrir sus dólares digitales, su
- * cuenta queda sola en su fila de la sala, con la llave que ese celular guardó al anotarse. Nadie copia ni dicta una dirección.
+ * cuenta queda sola en su fila de la sala. Nadie copia ni dicta una dirección.
+ *
+ * Donde la sala sabe de quién es el premio (issue 848) alcanza con haber entrado: si el correo de su sesión es el de quien se anotó, la
+ * cuenta queda guardada sin preguntar nada, en cualquier aparato y sin la clave del enlace. Con otro correo no se guarda nada y se dice con
+ * cuál entrar, tapado. Si no se pudo saber qué correo tiene su sesión, se dice eso y no que entre con otra. Donde quien organiza abre el
+ * premio con su código, dejar la cuenta no alcanza: hasta que lo vea, esta entrada muestra el código y a quién decírselo. Todo lo que sigue
+ * es el camino de las demás salas, con la llave que ese celular guardó al anotarse.
  *
  * Antes de guardar nada dice de quién es el premio, con el nombre con que se anotó, y a qué cuenta va: en un celular prestado puede haber
  * entrado otra persona. Un toque para que sí y otro para usar otra cuenta. Si ese nombre no se puede leer no se guarda nada: se avisa, y
@@ -13,18 +19,20 @@
  *
  * La dirección de la página no se limpia hasta terminar, así una recarga en el medio la retoma.
  */
-import { type MiPremio, llaveGuardadaDe, miPremio } from "../campana/cuenta-del-premio";
+import { type HayQueEsperar, type MiPremio, type NoSeDejo, type OtroCorreo, llaveGuardadaDe, miPremio, miPremioConSesion } from "../campana/cuenta-del-premio";
 import { horaTexto } from "../campana/formato";
 import { leerMemoria } from "../campana/memoria";
 import { descifrarEquipo } from "../equipos/datos";
 import { getLang } from "../i18n";
 import type { Lang } from "../idioma";
 import { servicioDeSala } from "../sala/cliente";
+import { activeWallet } from "../stellar/wallet-lite";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
 import { permitirPasoDelPremio } from "./cuenta-lista-flujo";
 import { laCuentaYaSalio } from "./cuenta-tapada";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { mandarTexto } from "./mandar";
+import { faltaMostrarElCodigo, olvidarElPremioQueEspera } from "./premio-esperando-guardado";
 import { cerrarSesion, currentSession } from "./wallet-ui";
 
 const ES = {
@@ -60,6 +68,12 @@ const ES = {
   sinMandar: "No se pudo mandar. Tu dirección es {cuenta}",
   probar: "Probar de nuevo",
   falta: "Tu premio todavía no tiene dónde llegar.",
+  otroCorreo: "Entrá con la cuenta con la que te anotaste, {con}.",
+  otroSinCorreo: "Entrá con la cuenta con la que te anotaste.",
+  esa: "Entrar con esa cuenta",
+  sinCorreo: "No pudimos comprobar el correo de tu cuenta y no guardamos nada. Probá de nuevo, o mandale a quien organiza la dirección de tu cuenta.",
+  codigo: "Tu cuenta quedó guardada. Mostrale o decile este código a {empresa} y te manda el premio.",
+  organiza: "quien organiza",
 };
 type Clave = keyof typeof ES;
 
@@ -99,10 +113,16 @@ export const TEXTOS_DEL_COBRO: Record<Lang, Record<Clave, string>> = {
     sinMandar: "It couldn't be sent. Your address is {cuenta}",
     probar: "Try again",
     falta: "Your prize has nowhere to arrive yet.",
+    otroCorreo: "Sign in with the account you used to join, {con}.",
+    otroSinCorreo: "Sign in with the account you used to join.",
+    esa: "Sign in with that account",
+    sinCorreo: "We couldn't check the email of your account and nothing was saved. Try again, or send the organizer the address of your account.",
+    codigo: "Your account was saved. Show or tell this code to {empresa} and they will send you the prize.",
+    organiza: "the organizer",
   },
 };
 /** El texto en el idioma de la persona. `valor` va en su único lugar, tal cual: un nombre raro no se lee como otra marca. */
-const tx = (clave: Clave, valor = ""): string => TEXTOS_DEL_COBRO[getLang()][clave].replace(/\{(?:cuenta|empresa|letras)\}/, () => valor);
+const tx = (clave: Clave, valor = ""): string => TEXTOS_DEL_COBRO[getLang()][clave].replace(/\{(?:cuenta|empresa|letras|con)\}/, () => valor);
 const corta = (cuenta: string): string => `${cuenta.slice(0, 4)}…${cuenta.slice(-4)}`;
 
 /** La cuenta como la ve la persona: el principio y el final de la dirección, y su nombre si se sabe y no salió ya en otra pestaña (#718). */
@@ -159,7 +179,7 @@ let ventanas = 0;
  * Una ventana con sus líneas y sus botones, el primero como acción principal. Devuelve la clave del que la persona tocó, o `null` si
  * la cerró. Los botones de `quedan` hacen lo suyo, dejan la ventana abierta y lo que digan ocupa el lugar de las líneas.
  */
-function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave, (decir: (s: string) => void) => void>> = {}): Promise<Clave | null> {
+function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave, (decir: (s: string) => void) => void>> = {}, codigo?: string): Promise<Clave | null> {
   return new Promise((listo) => {
     let tocado: Clave | null = null;
     const d = abrirDialogo({ titulo: tx("titulo"), onCerrar: () => listo(tocado) });
@@ -177,8 +197,19 @@ function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave
       );
     decir(...lineas);
     d.cuerpo.append(dicho);
+    if (codigo !== undefined) {
+      const grande = document.createElement("p");
+      grande.className = "cobro-codigo";
+      grande.id = `cobro-codigo-${ventanas}`;
+      // Cifra por cifra: así lo dice el lector de pantalla, y no como un número de cuatro mil.
+      grande.setAttribute("role", "img");
+      grande.setAttribute("aria-label", [...codigo].join(" "));
+      grande.textContent = codigo;
+      Object.assign(grande.style, { margin: "12px 0 0", fontSize: "clamp(44px, 14vw, 64px)", fontWeight: "800", letterSpacing: ".12em", lineHeight: "1.1", textAlign: "center" });
+      d.cuerpo.append(grande);
+    }
     // Al abrirse, el lector de pantalla dice las líneas además del título.
-    d.card.setAttribute("aria-describedby", dicho.id);
+    d.card.setAttribute("aria-describedby", codigo === undefined ? dicho.id : `${dicho.id} cobro-codigo-${ventanas}`);
     for (const [i, clave] of claves.entries()) {
       const b = i === 0 ? botonPrincipal(tx(clave)) : document.createElement("button");
       if (i > 0) {
@@ -256,6 +287,12 @@ function limpiarLaDireccion(): void {
   }
 }
 
+/** El token de la sesión con que entró, si su cuenta es de las que lo dan (Google o correo), o `null`. */
+async function tokenDeLaSesion(): Promise<string | null> {
+  const w = activeWallet() as unknown as { tokenDeSesion?: () => Promise<string | null> } | null;
+  return typeof w?.tokenDeSesion === "function" ? w.tokenDeSesion().catch(() => null) : null;
+}
+
 function laLlave(sala: string): string | null {
   try {
     return llaveGuardadaDe(sala, localStorage);
@@ -265,7 +302,8 @@ function laLlave(sala: string): string | null {
 }
 
 /**
- * Dice de quién es el premio y a qué cuenta va, la deja en la sala con su sí y abre sus dólares digitales, que dicen cómo terminó.
+ * Deja su cuenta en la sala: sola si su sesión es la de quien se anotó, o con su sí después de decirle de quién es el premio. Al final
+ * abre sus dólares digitales, que dicen cómo terminó.
  * `clave` es la del enlace del evento, para leer el nombre con que se anotó: sin ese nombre no se guarda ninguna cuenta.
  */
 export async function cobrarElPremio(sala: string, cuenta: string, clave: string | null = null): Promise<void> {
@@ -289,20 +327,18 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   const noLlega = async (porque: "no-llega" | "sin-nombre" = "no-llega"): Promise<void> => {
     if ((await ventana([tx(porque, aLaVista(cuenta))], ["mandar", "ver", "otra"], { mandar })) === "otra") return entrarConOtra();
     limpiarLaDireccion();
+    olvidarElPremioQueEspera(sala);
     return verMisDolares();
   };
 
-  // Sin la llave de esta sala no hay fila que encontrar: se sabe de entrada, y no se pregunta en vano.
   const llave = laLlave(sala);
-  if (llave === null) return noLlega();
-
-  /** Le pide a la sala hasta que conteste. `null` si la persona lo dejó: ya tiene cómo seguir. */
-  const pedirle = async (nueva: string | null): Promise<MiPremio | "en-camino" | "no-llega" | null> => {
+  /** Pregunta hasta que la sala conteste. `null` si la persona lo dejó: ya tiene cómo seguir. */
+  const hastaQueConteste = async <R extends string | object>(pedido: () => Promise<R | HayQueEsperar | "red">): Promise<Exclude<R, "red" | HayQueEsperar> | null> => {
     for (;;) {
-      const r = await conEspera(miPremio(servicioDeSala(), sala, llave, nueva));
-      if (r !== null && r !== "red" && !(typeof r === "object" && "esperaS" in r)) return r;
+      const r = await conEspera(pedido());
+      if (r !== null && r !== "red" && !(typeof r === "object" && "esperaS" in r)) return r as Exclude<R, "red" | HayQueEsperar>;
       // Si la sala no contesta, o pide esperar, no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
-      const sigue = r === null ? null : await ventana([r === "red" ? tx("red") : hayQueEsperar(r.esperaS)], ["probar", "mandar", "ver"], { mandar });
+      const sigue = r === null ? null : await ventana([r === "red" ? tx("red") : hayQueEsperar((r as HayQueEsperar).esperaS)], ["probar", "mandar", "ver"], { mandar });
       if (sigue === "probar") continue;
       deNuevo();
       if (sigue === "ver") await verMisDolares();
@@ -310,9 +346,62 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
     }
   };
 
+  /**
+   * Su cuenta ya está, y falta que quien lo da vea su código: sin eso no se lo mandan. Queda como un premio que espera, y si cierra esta
+   * ventana una recarga la vuelve a mostrar.
+   */
+  const mostrarElCodigo = async (p: MiPremio, codigo: string): Promise<void> => {
+    faltaMostrarElCodigo(sala);
+    const eligio = await ventana([tx("codigo", p.empresa || tx("organiza"))], ["ver", "otra"], {}, codigo);
+    if (eligio === "otra") return entrarConOtra();
+    if (eligio === null) return;
+    limpiarLaDireccion();
+    return verMisDolares();
+  };
+  /** Lo último que dice: a dónde va, o por qué no puede cambiarse, sobre sus dólares digitales. */
+  const terminar = (p: MiPremio | "en-camino"): Promise<void> => {
+    if (p !== "en-camino" && p.estado === undefined && p.codigo !== undefined) return mostrarElCodigo(p, p.codigo);
+    limpiarLaDireccion();
+    // Ya no lo espera nada: este navegador deja de ofrecérselo.
+    olvidarElPremioQueEspera(sala);
+    if (p === "en-camino") return verMisDolares(tx("en-camino"), true);
+    if (p.estado === undefined) return verMisDolares([tx("ok"), ...conLetras(p)].join(" "));
+    // A esta cuenta, a otra, o quien organiza dijo que lo mandó sin saber con qué pago. Apartado no es mandado: ese pago puede no salir.
+    const salio = p.estado === "mandado";
+    if (p.destino === cuenta) return verMisDolares(tx(salio ? "salio" : "sale"));
+    return verMisDolares(tx(p.destino === undefined ? "anotado" : salio ? "salio-a-otra" : "en-camino"), true);
+  };
+  /** El correo no es el de quien se anotó: no quedó nada guardado, y se dice con cuál entrar. */
+  const conLaSuya = async ({ con }: OtroCorreo): Promise<void> =>
+    (await ventana([con === undefined ? tx("otroSinCorreo") : tx("otroCorreo", con)], ["esa"])) === "esa" ? entrarConOtra() : deNuevo();
+
+  /** No se pudo saber qué correo tiene su sesión: pedirle que entre con otra cuenta la mandaría a dar vueltas con la misma. */
+  const sinSaberElCorreo = async (): Promise<void> => {
+    const eligio = await ventana([tx("sinCorreo")], ["probar", "mandar", "otra"], { mandar });
+    if (eligio === "probar") return cobrarElPremio(sala, cuenta, clave);
+    return eligio === "otra" ? entrarConOtra() : deNuevo();
+  };
+
+  // Haber entrado alcanza: la sala compara el correo de la sesión con el de quien se anotó.
+  const conSesion = (nueva: string | null) => async (): Promise<Awaited<ReturnType<typeof miPremioConSesion>>> => {
+    const sesion = await tokenDeLaSesion();
+    return sesion === null ? "sin-dueno" : miPremioConSesion(servicioDeSala(), sala, sesion, llave, nueva);
+  };
+  let suyo = await hastaQueConteste(conSesion(cuenta));
+  // Ya se está mandando: se vuelve a leer para decirle a dónde va.
+  if (suyo === "en-camino") suyo = await hastaQueConteste(conSesion(null));
+  if (suyo === null) return;
+  const sinCorreo = suyo === "sin-correo";
+  if (suyo !== "sin-dueno" && suyo !== "sin-correo") return typeof suyo === "object" && "otroCorreo" in suyo ? conLaSuya(suyo) : terminar(suyo);
+
+  // Sin la llave de esta sala no hay fila que encontrar: se sabe de entrada, y no se pregunta en vano.
+  if (llave === null) return sinCorreo ? sinSaberElCorreo() : noLlega();
+  const pedirle = (nueva: string | null): Promise<MiPremio | OtroCorreo | Exclude<NoSeDejo, "red"> | null> => hastaQueConteste(() => miPremio(servicioDeSala(), sala, llave, nueva));
+
   let p = await pedirle(null);
-  if (typeof p === "object" && p !== null && p.estado === undefined) {
+  if (typeof p === "object" && p !== null && !("otroCorreo" in p) && p.estado === undefined) {
     const ya = p.cuenta === cuenta;
+    if (ya && p.codigo !== undefined) return mostrarElCodigo(p, p.codigo);
     const nombre = await nombreDeQuienGano(p, clave);
     // En un celular prestado, el nombre es lo que muestra que el premio es de otra persona: sin él no se guarda con un toque.
     if (nombre === "" && !ya) return noLlega("sin-nombre");
@@ -324,6 +413,7 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
     if (ya) {
       // Ya estaba guardada: no falta nada.
       limpiarLaDireccion();
+      olvidarElPremioQueEspera(sala);
       return eligio === "ver" ? verMisDolares() : undefined;
     }
     if (eligio === null) return deNuevo();
@@ -333,11 +423,6 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   }
   if (p === null) return;
   if (p === "no-llega") return noLlega();
-  limpiarLaDireccion();
-  if (p === "en-camino") return verMisDolares(tx("en-camino"), true);
-  if (p.estado === undefined) return verMisDolares([tx("ok"), ...conLetras(p)].join(" "));
-  // A esta cuenta, a otra, o quien organiza dijo que lo mandó sin saber con qué pago. Apartado no es mandado: ese pago puede no salir.
-  const salio = p.estado === "mandado";
-  if (p.destino === cuenta) return verMisDolares(tx(salio ? "salio" : "sale"));
-  return verMisDolares(tx(p.destino === undefined ? "anotado" : salio ? "salio-a-otra" : "en-camino"), true);
+  if (typeof p === "object" && "otroCorreo" in p) return sinCorreo ? sinSaberElCorreo() : conLaSuya(p);
+  return terminar(p);
 }

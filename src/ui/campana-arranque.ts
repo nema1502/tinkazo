@@ -96,6 +96,8 @@ export function arrancar(): void {
   });
   if (atendida) return;
   if (premio) return arrancarPremio(depsReales());
+  // A quien entra y tiene un premio esperando de un evento se lo dice una línea (issue 848).
+  if (cuentaDelPremioActiva()) void import("./premio-esperando").then((m) => m.mirarSiHayUnPremio()).catch(() => undefined);
   // Las escuchas del sello se registran ya, con el módulo bajado: ninguna se baja recién en el momento del evento.
   void import("./campana-resultado-real").then((m) => m.arrancarElPuente()).catch(() => undefined);
   const params = new URLSearchParams(location.search);

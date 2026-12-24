@@ -1,0 +1,315 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hayLlaveDelCelular, llaveDelCelular } from "../equipos/celular";
+import type { EstadoPublico } from "./celular";
+import { depsDePersona } from "./conectar-persona";
+import { campanaDeEjemplo } from "./ejemplo";
+import { ANUNCIO_MS, MIRAR_EL_SELLO_MS } from "./en-vivo";
+import { DURA_EL_ANUNCIO_MS } from "./ganaste-dolares";
+import { claveDeMemoria } from "./memoria";
+import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_DE_VOLVER } from "./volver-con-google";
+
+/**
+ * Con la lista cerrada, quien se anotó vuelve a lo suyo entrando con su Google desde cualquier celular (issue 848). La conexión de verdad
+ * de una campaña de personas, con la sala y el botón de Google de mentira. Lo que hace la sala está en `premio-de-la-persona.test.ts`.
+ */
+const SALA = "ABCDEFGH";
+const AHORA = 1_800_000_000_000;
+const token = `x.${btoa(JSON.stringify({ name: "Ana" }))}.y`;
+
+let pedidos: { url: string; cuerpo: Record<string, unknown> }[] = [];
+let alta: () => Response = () => new Response(JSON.stringify({ anotada: true, ya: true }));
+let vuelve = true;
+let fase = "sorteada";
+let raiz: HTMLElement;
+
+function montar(o: { enApp?: boolean } = {}) {
+  const google = { entrega: (_: string): void => undefined, falla: (): void => undefined, montados: 0, sacados: 0 };
+  const recargar = vi.fn();
+  const deps = depsDePersona({
+    base: {
+      tx: (clave) => TEXTOS_CAMPANA.es[clave] ?? clave,
+      idioma: () => "es",
+      enApp: o.enApp ?? false,
+      ahora: () => Date.now(),
+      cada: () => () => undefined,
+      visible: () => true,
+      alVolver: () => () => undefined,
+      vibrar: () => undefined,
+      movimientoReducido: () => true,
+    },
+    campana: campanaDeEjemplo(AHORA),
+    servicio: "https://servicio.example.org",
+    sala: SALA,
+    clave: "abcdefghijklmnopqrstuv",
+    pase: null,
+    google: {
+      montar: (contenedor, alEntrar, alFallar) => {
+        const b = document.createElement("button");
+        b.className = "google-falso";
+        contenedor.append(b);
+        google.montados++;
+        google.entrega = alEntrar;
+        google.falla = () => alFallar("google");
+        return () => {
+          google.sacados++;
+          contenedor.replaceChildren();
+        };
+      },
+    },
+    memoria: localStorage,
+    red: "mainnet",
+    enLinea: () => true,
+    enlace: () => "https://tinkazo.example.org/participar.html",
+    recargar,
+    dep: {
+      azar: () => 0.5,
+      fetch: async (url, init) => {
+        const cuerpo = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+        pedidos.push({ url: String(url), cuerpo });
+        if (String(url).includes("/estado")) return new Response(JSON.stringify({ fase, total: 3, cierraMs: AHORA, pase: "vencido", perfil: true, ...(vuelve ? { vuelve: true } : {}) }));
+        return alta();
+      },
+    },
+  });
+  const pintar = async (pantalla: string): Promise<void> => {
+    deps.persona?.alPintar?.(raiz, pantalla);
+    await vi.dynamicImportSettled();
+  };
+  return { deps, google, recargar, pintar };
+}
+const barra = (): HTMLElement | null => document.getElementById("cmp-volver");
+const dice = (): string => barra()?.querySelector("p")?.textContent ?? "";
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  document.body.innerHTML = '<main><section id="cmp-estado"></section></main>';
+  raiz = document.querySelector("main") as HTMLElement;
+  pedidos = [];
+  vuelve = true;
+  fase = "sorteada";
+  alta = () => new Response(JSON.stringify({ anotada: true, ya: true }));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe("volver a lo suyo con la lista cerrada", () => {
+  it("donde la página no sabe quién es, ofrece entrar con Google y vuelve a empezar con lo de esa persona", async () => {
+    localStorage.setItem(claveDeMemoria(SALA), JSON.stringify({ cuenta: "persona", fase: "sorteada", resultado: "otra", comprobante: null, guardado: Date.now() }));
+    const { deps, google, recargar, pintar } = montar();
+    expect(((await deps.publico()) as EstadoPublico).vuelve).toBe(true);
+    await pintar("sorteada");
+    expect(dice()).toBe("¿Te anotaste? Entrá con la misma cuenta y mirá lo tuyo.");
+    expect(barra()?.classList.contains("cmp-volver-abajo")).toBe(true);
+    google.entrega(token);
+    await vi.waitFor(() => expect(recargar).toHaveBeenCalledOnce());
+    const pedido = pedidos.at(-1);
+    expect(new URL(pedido?.url ?? "").pathname).toBe(`/v1/sala/${SALA}/campana/alta`);
+    // Va con la llave de este celular, que queda guardada, y sin el permiso de guardar nada nuevo de la persona.
+    expect(hayLlaveDelCelular(SALA, localStorage)).toBe(true);
+    expect(pedido?.cuerpo).toMatchObject({ google: token, llave: llaveDelCelular(SALA, localStorage) });
+    expect(pedido?.cuerpo).not.toHaveProperty("perfil");
+    // Lo que recordaba de la persona de antes se fue, y el token no quedó en ningún lado.
+    expect(localStorage.getItem(claveDeMemoria(SALA))).toBeNull();
+    expect(JSON.stringify({ ...localStorage })).not.toContain(token);
+  });
+
+  it("con la cara nueva, el muñeco de quien estaba se olvida y el nombre de quien vuelve pasa por la pestaña", async () => {
+    for (const [cara, queda] of [["1", "Ana"], ["", null]] as const) {
+      vi.stubEnv("VITE_ANOTARSE_NUEVO", cara);
+      sessionStorage.setItem(`tinkazo.cara.${SALA}`, "{}");
+      const { deps, google, recargar, pintar } = montar();
+      await deps.publico();
+      await pintar("sorteada");
+      google.entrega(token);
+      await vi.waitFor(() => expect(recargar).toHaveBeenCalledOnce());
+      expect(sessionStorage.getItem(`tinkazo.cara.${SALA}.vuelve`)).toBe(queda);
+      expect(sessionStorage.getItem(`tinkazo.cara.${SALA}`)).toBe(cara === "1" ? null : "{}");
+      sessionStorage.clear();
+      raiz.querySelector("#cmp-volver")?.remove();
+    }
+  });
+
+  it("pintar de nuevo la misma pantalla no toca el botón de Google: su ventana puede estar abierta", async () => {
+    const { deps, google, pintar } = montar();
+    await deps.publico();
+    await pintar("cerrada");
+    const boton = barra()?.querySelector(".google-falso");
+    await pintar("cerrada");
+    await pintar("sorteada");
+    expect(barra()?.querySelector(".google-falso")).toBe(boton);
+    expect([google.montados, google.sacados]).toEqual([1, 0]);
+    await pintar("termino");
+    expect(barra()).toBeNull();
+    expect(google.sacados).toBe(1);
+  });
+
+  it("si esa cuenta no está en este sorteo lo dice y deja elegir otra", async () => {
+    alta = () => new Response(JSON.stringify({ error: "cerrada" }), { status: 409 });
+    const { deps, google, recargar, pintar } = montar();
+    await deps.publico();
+    await pintar("sorteada");
+    google.entrega(token);
+    await vi.waitFor(() => expect(dice()).toBe(TEXTOS_DE_VOLVER.es.noEsta));
+    expect(recargar).not.toHaveBeenCalled();
+    expect(barra()?.querySelector(".google-falso")).not.toBeNull();
+  });
+
+  it("si Google no abre, Probar de nuevo lo vuelve a armar", async () => {
+    const { deps, google, pintar } = montar();
+    await deps.publico();
+    await pintar("sorteada");
+    google.falla();
+    expect(dice()).toBe(TEXTOS_CAMPANA.es.cpErrGoogle);
+    const otra = barra()?.querySelector("button");
+    expect(otra?.textContent).toBe("Probar de nuevo");
+    otra?.click();
+    expect(google.montados).toBe(2);
+    expect(dice()).toBe(TEXTOS_DE_VOLVER.es.titulo);
+  });
+
+  it("con el resultado de alguien a la vista, la otra persona del mismo celular entra con un botón al pie", async () => {
+    const { deps, google, pintar } = montar();
+    await deps.publico();
+    await pintar("gano");
+    expect(google.montados).toBe(0);
+    const boton = barra()?.querySelector("button");
+    expect(boton?.textContent).toBe("No soy yo");
+    boton?.click();
+    expect(dice()).toBe(TEXTOS_DE_VOLVER.es.titulo);
+    expect(document.activeElement).toBe(barra()?.querySelector("p"));
+    expect(google.montados).toBe(1);
+  });
+
+  it("durante el anuncio no aparece nada, tampoco al recargar, y cuando termina sí", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    for (const [antes, pantalla] of [["adentro", "gano"], ["adentro", "otra"], ["previa", "sorteada"]] as const) {
+      sessionStorage.clear();
+      // La página de antes y la recargada pusieron cada una la suya.
+      for (const una of raiz.querySelectorAll("#cmp-volver")) una.remove();
+      const m = montar();
+      await m.deps.publico();
+      await m.pintar(antes);
+      await m.pintar(pantalla);
+      expect(barra(), pantalla).toBeNull();
+      await vi.advanceTimersByTimeAsync(ANUNCIO_MS - 1_000);
+      expect(barra(), pantalla).toBeNull();
+      // Recarga: es otra página en la misma pestaña.
+      const otra = montar();
+      await otra.deps.publico();
+      await otra.pintar(pantalla);
+      expect(barra(), pantalla).toBeNull();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await vi.dynamicImportSettled();
+      expect(barra(), pantalla).not.toBeNull();
+    }
+    expect(ANUNCIO_MS).toBe(DURA_EL_ANUNCIO_MS);
+  });
+
+  it("con la lista sellada no aparece nada: mira sola si el sorteo terminó y lo ofrece después del anuncio", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    fase = "sellada";
+    const { deps, pintar } = montar();
+    await deps.publico();
+    await pintar("cerrada");
+    await vi.advanceTimersByTimeAsync(3 * MIRAR_EL_SELLO_MS);
+    expect(barra()).toBeNull();
+    fase = "sorteada";
+    await vi.advanceTimersByTimeAsync(MIRAR_EL_SELLO_MS);
+    await vi.dynamicImportSettled();
+    expect(barra()).toBeNull();
+    await vi.advanceTimersByTimeAsync(ANUNCIO_MS);
+    await vi.dynamicImportSettled();
+    expect(dice()).toBe(TEXTOS_DE_VOLVER.es.titulo);
+  });
+
+  it("con la lista cerrada, un pase vencido no manda a escanear el QR de nuevo, y antes del cierre sí", async () => {
+    for (const [f, pase] of [["abierta", "vencido"], ["cerrada", "sin"], ["sellada", "sin"], ["sorteada", "sin"]] as const) {
+      fase = f;
+      expect(((await montar().deps.publico()) as EstadoPublico).pase, f).toBe(pase);
+    }
+    // Donde la sala no deja volver, escanear es lo único que queda: como siempre.
+    vuelve = false;
+    expect(((await montar().deps.publico()) as EstadoPublico).pase).toBe("vencido");
+  });
+
+  it("en un celular prestado, quien volvió se saca con un toque y el celular vuelve a ser de quien era", async () => {
+    const deEste = llaveDelCelular(SALA, localStorage);
+    localStorage.setItem("tinkazo.equipo.llaves", JSON.stringify([["OTRASALA", "llave-de-otra-sala"], [SALA, deEste]]));
+    const { deps, google, recargar, pintar } = montar();
+    await deps.publico();
+    await pintar("sorteada");
+    google.entrega(token);
+    await vi.waitFor(() => expect(recargar).toHaveBeenCalledOnce());
+    const suya = llaveDelCelular(SALA, localStorage);
+    expect(suya).not.toBe(deEste);
+    expect(pedidos.at(-1)?.cuerpo.llave).toBe(suya);
+    raiz.querySelector("#cmp-volver")?.remove();
+    // La página recargada dice lo de quien volvió, y al pie cómo sacarlo: también antes del sorteo y en el navegador de una app.
+    const despues = montar({ enApp: true });
+    await despues.deps.publico();
+    for (const pantalla of ["adentro", "gano", "otra"]) {
+      await despues.pintar(pantalla);
+      expect(barra()?.querySelector("button")?.textContent, pantalla).toBe("No soy yo, sacar de este celular");
+    }
+    localStorage.setItem(claveDeMemoria(SALA), "{}");
+    barra()?.querySelector("button")?.click();
+    expect(despues.recargar).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem("tinkazo.equipo.llaves") as string)).toEqual([["OTRASALA", "llave-de-otra-sala"], [SALA, deEste]]);
+    expect(localStorage.getItem(claveDeMemoria(SALA))).toBeNull();
+    expect(JSON.stringify({ ...localStorage })).not.toContain(suya);
+    // Ya no ofrece sacar a nadie. En otra pestaña, para no esperar el anuncio.
+    raiz.querySelector("#cmp-volver")?.remove();
+    sessionStorage.clear();
+    const otraVez = montar();
+    await otraVez.deps.publico();
+    await otraVez.pintar("otra");
+    expect(barra()?.querySelector("button")?.textContent).toBe("No soy yo");
+  });
+
+  it("si la sala no la reconoce, la llave de este celular queda como estaba", async () => {
+    const deEste = llaveDelCelular(SALA, localStorage);
+    alta = () => new Response(JSON.stringify({ error: "cerrada" }), { status: 409 });
+    const { deps, google, pintar } = montar();
+    await deps.publico();
+    await pintar("sorteada");
+    google.entrega(token);
+    await vi.waitFor(() => expect(dice()).toBe(TEXTOS_DE_VOLVER.es.noEsta));
+    expect(llaveDelCelular(SALA, localStorage)).toBe(deEste);
+  });
+
+  it("adentro de una app, donde Google no deja entrar, ofrece abrir la página en el navegador", async () => {
+    const { deps, google, pintar } = montar({ enApp: true });
+    await deps.publico();
+    await pintar("sorteada");
+    await vi.dynamicImportSettled();
+    expect(dice()).toBe(TEXTOS_DE_VOLVER.es.enApp);
+    expect(barra()?.querySelector("button.primary")?.textContent).not.toBe("");
+    expect(google.montados).toBe(0);
+    await pintar("gano");
+    expect(barra()).toBeNull();
+  });
+
+  it("no se ofrece si la sala no lo dice, ni antes del cierre", async () => {
+    vuelve = false;
+    const sin = montar();
+    await sin.deps.publico();
+    await sin.pintar("sorteada");
+    expect(barra()).toBeNull();
+    vuelve = true;
+    const antes = montar();
+    await antes.deps.publico();
+    for (const pantalla of ["lista", "previa", "hola", "adentro"]) await antes.pintar(pantalla);
+    expect(barra()).toBeNull();
+  });
+
+  it("los dos idiomas, y el inglés solo con letras simples", () => {
+    expect(Object.keys(TEXTOS_DE_VOLVER.en)).toEqual(Object.keys(TEXTOS_DE_VOLVER.es));
+    for (const t of Object.values(TEXTOS_DE_VOLVER.en)) expect(t).toMatch(/^[\x20-\x7e]+$/);
+  });
+});

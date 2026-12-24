@@ -105,7 +105,7 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
     const { raiz, deps } = preparar(conDolares());
     const bloque = ganaste(raiz, deps);
     const codigo = bloque.querySelector<HTMLElement>(".cmp-codigo-linea");
-    expect(codigo?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(codigo?.textContent).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     const direccion = codigo?.nextElementSibling;
     expect(direccion).toBe(linea(bloque));
     expect(direccion?.tagName).toBe("P");
@@ -451,7 +451,7 @@ describe("donde no corresponde no aparece nada", () => {
 });
 
 describe("los textos de Ganaste con dólares", () => {
-  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
+  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdVisto", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
 
   it("son diez, con las mismas claves en los dos idiomas", () => {
     expect(Object.keys(ES)).toEqual(CLAVES);
@@ -466,6 +466,7 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
       gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
       gdAbrir: "Abrir Tinkazo",
+      gdVisto: "Listo, {empresa} ya vio tu código.",
       gdRecibir: "Recibir mi premio",
       gdOtraApp: "Quiero recibirlo en otra app",
       gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
@@ -477,6 +478,7 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
       gdPaso3: "In your account, tap Copy and give that address to the organizer.",
       gdAbrir: "Open Tinkazo",
+      gdVisto: "Done, {empresa} has seen your code.",
       gdRecibir: "Get my prize",
       gdOtraApp: "I want it in another app",
       gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
@@ -486,7 +488,7 @@ describe("los textos de Ganaste con dólares", () => {
   it("no llevan signos prohibidos, huecos sin llenar ni palabras técnicas o de juegos de azar", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const clave of CLAVES) {
-        const dicho = TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "";
+        const dicho = (TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "").replace("{empresa}", "Alcancía Andina");
         expect(dicho.trim().length, `${idioma}.${clave}`).toBeGreaterThan(0);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/[;«»"“”—–·→¡!{}]/u);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/\b(?:billetera|wallet|cadena|blockchain|firma|signature|token|contrato|contract|usdc|stellar|hash)\b/iu);

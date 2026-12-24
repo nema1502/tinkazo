@@ -483,6 +483,33 @@ describe("lo que dice cada fila", () => {
     expect(filasTus(p).map((f) => f.empresa)).toEqual(["Viva", "Pronto", "Tarde"]);
   });
 
+  it("la sorteada que espera un premio no tapa a la que se organiza hoy: va después, con su botón de apoyo", async () => {
+    const deAyer = viva("sorteada", { evento: "ayer-k3f9", empresa: "Ayer", sorteoMs: AHORA - 30 * HORA, abreMs: AHORA - 40 * HORA, cierraMs: AHORA - 31 * HORA });
+    const deHoy = fila({ evento: "hoy-k3f9", empresa: "Hoy" });
+    const filas = async (campanas: CampanaDeCuenta[]) => {
+      cerrarTodos();
+      document.body.innerHTML = "";
+      const p = await abrir(armar({ lista: { ok: true, campanas } }));
+      return { filas: filasTus(p).map((f) => [f.empresa, f.botones]), principales: principales(p).map((b) => b.textContent) };
+    };
+    expect((await filas([deAyer, terminada(), deHoy])).filas).toEqual([
+      ["Hoy", ["primary:Usar Hoy en esta compu"]],
+      ["Ayer", ["ghost:Usar en esta compu"]],
+      ["Café Sucre", []],
+    ]);
+    // Sola, es lo que se puede hacer.
+    expect((await filas([deAyer, terminada()])).filas[0]).toEqual(["Ayer", ["primary:Usar en esta compu"]]);
+    // La de hoy todavía no se puede preparar: la de ayer no se hace pasar por ella.
+    const despues = { abreMs: AHORA + 40 * HORA, cierraMs: AHORA + 41 * HORA, sorteoMs: AHORA + 42 * HORA };
+    expect(await filas([deAyer, { ...deHoy, ...despues }])).toMatchObject({
+      filas: [["Hoy", []], ["Ayer", ["ghost:Usar en esta compu"]]],
+      principales: ["Hacer otro sorteo"],
+    });
+    // Con muchas por delante, la que espera su premio sigue a la vista.
+    const varias = ["Uno", "Dos", "Tres"].map((empresa, i) => fila({ evento: `${empresa.toLowerCase()}-k3f9`, empresa, abreMs: AHORA + (i + 1) * HORA }));
+    expect((await filas([deAyer, ...varias])).filas.map(([empresa]) => empresa)).toEqual(["Uno", "Dos", "Ayer"]);
+  });
+
   it("una activada que ya se puede preparar dice cuándo abre", async () => {
     const abre = AHORA + 3 * HORA;
     const x = armar({ lista: { ok: true, campanas: [fila({ abreMs: abre })] } });

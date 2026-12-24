@@ -178,6 +178,28 @@ describe("la lista de una cuenta", () => {
     ]);
   });
 
+  it("una ya sorteada no tapa a la que está por empezar, y sigue antes que las terminadas", async () => {
+    const poner3 = (evento: string, abre: number, cierra: number): void =>
+      void m.mundo.ejecutar(
+        "cupos",
+        "INSERT INTO campanas_de_cuenta (cuenta, evento, texto, firma, empresa, zona, abre_ms, cierra_ms, sorteo_ms, en_ms, hasta_ms) VALUES (?, ?, 't', 'f', 'E', 'America/La_Paz', ?, ?, ?, ?, ?)",
+        m.organizadora.cuenta,
+        evento,
+        abre,
+        cierra,
+        cierra + HORA,
+        AHORA,
+        AHORA + 30 * DIA,
+      );
+    poner3("activada", AHORA + 2 * HORA, AHORA + 8 * HORA);
+    poner3("terminada", AHORA - 5 * HORA, AHORA - 4 * HORA);
+    const sala = await crearSala();
+    poner(sala.id, "sorteada");
+    expect((await delListado(m.organizadora.token)).map((c) => c.evento)).toEqual(["activada", EVENTO, "terminada"]);
+    poner(sala.id, "sellada");
+    expect((await delListado(m.organizadora.token)).map((c) => c.evento)).toEqual([EVENTO, "activada", "terminada"]);
+  });
+
   it("trae hasta 20 campañas", async () => {
     for (let i = 0; i < 25; i++) {
       m.mundo.ejecutar(

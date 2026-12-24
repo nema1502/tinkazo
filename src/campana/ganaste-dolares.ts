@@ -11,11 +11,15 @@
  * herramienta con la sala de esta campaña. Ahí entra con Google y su cuenta le llega sola a quien organiza (`ui/cobro.ts`). Para quien
  * prefiere otra app, debajo queda un plegado que dice qué mandarle.
  *
+ * Cuando la marca escribe el código en su compu, este celular lo dice solo (`codigo-visto.ts`, issue 848) y el anuncio se da por
+ * terminado: quien ganó ya está adelante, así que cómo cobrar aparece en ese momento.
+ *
  * Se baja con lo de Ganaste (`premio.ts`, que lo vuelve a exportar) mientras la persona espera el sorteo: la entrada de la página
  * no lo carga, y al llegar el resultado ya está. Sus textos van en un diccionario propio (`textos-ganaste-dolares.ts`).
  */
 
 import type { DepsDelCelular } from "./celular";
+import { lineaDeVisto, vigilarElCodigo } from "./codigo-visto";
 import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
 
 /**
@@ -66,6 +70,10 @@ export interface MemoriaDelPlegado {
   decidiendo?: boolean;
   /** El reloj que completa el bloque al terminar el anuncio: uno solo, aunque Ganaste se pinte de nuevo. */
   reloj?: ReturnType<typeof setTimeout>;
+  /** La marca ya escribió el código de esta persona. */
+  visto?: boolean;
+  /** Cómo parar lo que le pregunta a la sala si ya lo escribió. Uno solo, aunque Ganaste se pinte de nuevo. */
+  parar?: () => void;
 }
 
 /**
@@ -106,10 +114,32 @@ function soltarElReloj(memoria: MemoriaDelPlegado): void {
   delete memoria.reloj;
 }
 
+/** Con el código en la pantalla, el lugar de la línea que dice que la marca ya lo vio y, hasta que lo vea, preguntarle a la sala. */
+function seguirElCodigo(raiz: HTMLElement, bloque: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): void {
+  const visto = deps.persona?.visto;
+  if (!visto || !raiz.isConnected || !bloque.querySelector(".cmp-codigo")) return;
+  lineaDeVisto(bloque, deps, memoria.visto === true);
+  if (memoria.visto || memoria.parar) return;
+  memoria.parar = vigilarElCodigo({
+    preguntar: visto,
+    sigue: () => raiz.isConnected && raiz.querySelector(".cmp-gano .cmp-codigo") !== null,
+    visible: deps.visible,
+    alVolver: deps.alVolver,
+    ahora: deps.ahora,
+    alVerlo: () => {
+      memoria.visto = true;
+      deps.vibrar([60, 40, 60]);
+      const ahora = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
+      if (ahora) lineaDeVisto(ahora, deps, true);
+      completarEnDolares(raiz, deps, memoria);
+    },
+  });
+}
+
 /** Mientras dura el anuncio, deja un solo reloj que vuelve a completar el bloque cuando termina. Dice si el anuncio sigue. */
 function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): boolean {
-  // Quien organiza ya la llamó al stand: el anuncio quedó atrás.
-  const llamada = raiz.querySelector("#cmp-estado.cmp-gano .cmp-cartel") !== null;
+  // Quien organiza ya la llamó al stand, o ya vio su código: el anuncio quedó atrás.
+  const llamada = memoria.visto === true || raiz.querySelector("#cmp-estado.cmp-gano .cmp-cartel") !== null;
   const falta = llamada ? 0 : (memoria.anuncioHasta ?? 0) - deps.ahora();
   if (falta <= 0) {
     memoria.anuncioHasta = 0;
@@ -137,7 +167,9 @@ function esperarAlAnuncio(raiz: HTMLElement, deps: DepsDelCelular, memoria: Memo
 export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memoria?: MemoriaDelPlegado): void {
   if (!deps.persona || deps.campana.premioEnMano !== undefined) return;
   const bloque = raiz.querySelector<HTMLElement>(".cmp-gano .cmp-hero");
-  if (!bloque || raiz.querySelector("[data-cmp-dolares]")) return;
+  if (!bloque) return;
+  if (memoria) seguirElCodigo(raiz, bloque, deps, memoria);
+  if (raiz.querySelector("[data-cmp-dolares]")) return;
   if (memoria) {
     // Sin la página (se cerró, o lo bajado llegó cuando ya no estaba) no queda nadie que lo vea: ni reloj ni tarea pendiente.
     if (!raiz.isConnected) {
@@ -184,7 +216,7 @@ export function completarEnDolares(raiz: HTMLElement, deps: DepsDelCelular, memo
   abrir.textContent = tx("gdAbrir");
   plegado.append(parrafo(tx("gdPaso1")), parrafo(tx("gdPaso2")), parrafo(tx("gdPaso3")), abrir);
   const apoyos = bloque.querySelectorAll<HTMLElement>(":scope > p.cmp-apoyo");
-  const ancla = bloque.querySelector<HTMLElement>(":scope > .cmp-codigo-linea") ?? apoyos[apoyos.length - 1] ?? bloque.querySelector<HTMLElement>(":scope > .cmp-premio-resultado");
+  const ancla = bloque.querySelector<HTMLElement>(":scope > .cmp-visto") ?? bloque.querySelector<HTMLElement>(":scope > .cmp-codigo-linea") ?? apoyos[apoyos.length - 1] ?? bloque.querySelector<HTMLElement>(":scope > .cmp-premio-resultado");
   if (ancla) ancla.after(direccion, plegado);
   else bloque.append(direccion, plegado);
 }
