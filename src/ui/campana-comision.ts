@@ -1,5 +1,6 @@
 import { eventoDeLaCampana, servicioDeLaCampana, type CobroDelEvento } from "../campana/cobro-evento";
 import { enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "../campana/comision";
+import { costoQueSeDescuenta } from "../campana/comision-cuenta";
 import { type EstadoDeComision, type PorteroDeComision, RECHAZOS_QUE_SE_AGUANTAN, estadoDeComision, loQueSale } from "../campana/comision-panel";
 import type { BusquedaDeComision, LecturaDeComision } from "../campana/comision-red";
 import { horaTexto, montoConCentavos } from "../campana/formato";
@@ -291,7 +292,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     return eventoDeLaCampana({ ...(c.identidad === "persona" ? { identidad: "persona" as const } : {}), enMano, aforo: c.aforo }, deps.evento?.() ?? null);
   }
 
-  function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; nota: string; desde: number; envios: bigint } {
+  function numeros(cfg: ConfigDeComision, c: Campana): { premios: bigint; comision: bigint; umbral: bigint; descuento: bigint; nota: string; desde: number; envios: bigint } {
     const evento = eventoDeAhora(c);
     // El servicio entero en un pago: la comisión de siempre, más el evento si lo paga. Con premio en mano, el evento y nada más.
     const comision = servicioDeLaCampana(
@@ -300,14 +301,16 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       cfg.minimo,
       evento.tipo === "evento" ? evento.precio : 0n,
     );
+    const descuento = costoQueSeDescuenta(comision, cfg.costo, cfg.costoAntes);
     return {
       premios: premiosDe(c),
       comision,
-      umbral: umbralPagado(comision, cfg.costo),
+      umbral: umbralPagado(comision, descuento),
+      descuento,
       nota: notaDeLaComision(c.evento),
       desde: Math.floor(c.abreMs / 1000) - MARGEN_DE_LA_BUSQUEDA_S,
-      // En una campaña de personas con premios en dólares quien organiza manda cada premio, y cada envío cuesta lo que un retiro.
-      envios: enviosDe(c, cfg.costo),
+      // En una campaña de personas con premios en dólares quien organiza manda cada premio, y cada envío tiene su costo.
+      envios: enviosDe(c, cfg.costoPremio ?? cfg.costo),
     };
   }
 
@@ -353,7 +356,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       ...(n.envios > 0n && eventoDeAhora(c).tipo === "evento" ? { cuantosEnvios: c.premios.length } : {}),
       comision: n.comision,
       umbral: n.umbral,
-      costo: cfg.costo,
+      costo: n.descuento,
+      costoDeAhora: cfg.costo,
       portero,
       rechazos,
     });
@@ -647,7 +651,7 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       case "pagando": {
         // Lo que sale es lo mismo que decía el botón de pagar: la comisión entera, o lo que falta si ya llegó una parte.
         const llegado = red !== null && red.tipo !== "sin-consulta" ? red.suma : 0n;
-        const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: cfg.costo }, llegado) ?? n.comision;
+        const sale = loQueSale({ comision: n.comision, umbral: n.umbral, costo: n.descuento, costoDeAhora: cfg.costo }, llegado) ?? n.comision;
         return {
           titulo: fmt("cpoCmPagandoT", { c: montoSale(sale, idioma) }),
           // Con el envío de los premios, lo que queda en la cuenta son los premios y su envío: la línea cuenta los dos. Con premio

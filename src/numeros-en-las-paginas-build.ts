@@ -1,4 +1,5 @@
 import { type TextoDeLaComision, comisionTexto, conLaComision } from "./comision-texto";
+import { costoDelEnvioTexto, esDelEnvio } from "./costo-del-envio";
 import { conElCostoDelRetiro, costoDelRetiroTexto } from "./costo-del-retiro";
 import { type TextoDelEvento, conElEvento, eventoTexto } from "./evento-texto";
 import type { Lang } from "./idioma";
@@ -27,18 +28,25 @@ export type Origen = "comision" | "retiro" | "evento";
 interface Numeros {
   comision: TextoDeLaComision | null;
   retiro: string | null;
+  /** Lo que cuesta mandar un premio, que va en los textos del envío (`costo-del-envio.ts`). */
+  envio: string | null;
   evento: TextoDelEvento | null;
 }
 
 const numerosDe = (env: Entorno, idioma: Lang): Numeros => ({
   comision: comisionTexto(idioma, env),
   retiro: costoDelRetiroTexto(idioma, env),
+  envio: costoDelEnvioTexto(idioma, env),
   evento: eventoTexto(idioma, env),
 });
 
-function poner(texto: string, origen: Origen, n: Numeros): string {
+/** `claves` son las de los textos que lleva ese pedazo: las del envío van con su costo. */
+function poner(texto: string, origen: Origen, n: Numeros, claves: readonly string[]): string {
   if (origen === "comision") return n.comision === null ? texto : conLaComision(texto, n.comision);
-  if (origen === "retiro") return n.retiro === null ? texto : conElCostoDelRetiro(texto, n.retiro);
+  if (origen === "retiro") {
+    const costo = claves.some(esDelEnvio) ? n.envio : n.retiro;
+    return costo === null ? texto : conElCostoDelRetiro(texto, costo);
+  }
   return n.evento === null ? texto : conElEvento(texto, n.evento);
 }
 
@@ -46,7 +54,7 @@ function poner(texto: string, origen: Origen, n: Numeros): string {
 const comoHtml = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 /** Las claves de los textos que lleva un pedazo de HTML. */
-const clavesDe = (html: string): string[] => [...html.matchAll(/\sdata-i(?:-html)?="([^"]+)"/g)].map((m) => m[1] as string);
+export const clavesDe = (html: string): string[] => [...html.matchAll(/\sdata-i(?:-html)?="([^"]+)"/g)].map((m) => m[1] as string);
 
 /**
  * El HTML con cada molde que abre con `abre` cambiado por lo que devuelve `hacer` con lo de adentro. El comentario que explica
@@ -87,8 +95,9 @@ export function paginaConNumeros(env: Entorno, html: string, es: Record<string, 
   for (const origen of ["comision", "retiro", "evento"] as const) {
     t = conLosMoldes(t, `<template data-con-${origen}>`, (adentro) => {
       if (n[origen] === null) return "";
-      for (const clave of clavesDe(adentro)) anotar(clave, origen);
-      return poner(adentro, origen, n);
+      const suyas = clavesDe(adentro);
+      for (const clave of suyas) anotar(clave, origen);
+      return poner(adentro, origen, n, suyas);
     });
   }
 
@@ -103,7 +112,7 @@ export function paginaConNumeros(env: Entorno, html: string, es: Record<string, 
       if (typeof v !== "string") return todo;
       for (const origen of origenes) anotar(clave, origen);
       const conClave = (s: string): string => s.replace(/ data-i="[^"]*"/, ` data-i="${clave}"`);
-      return `<${etiqueta}${conClave(antes)} ${atributo}="${clave}"${conClave(despues)}>${comoHtml(origenes.reduce((s, o) => poner(s, o, n), v))}</${etiqueta}>`;
+      return `<${etiqueta}${conClave(antes)} ${atributo}="${clave}"${conClave(despues)}>${comoHtml(origenes.reduce((s, o) => poner(s, o, n, [clave]), v))}</${etiqueta}>`;
     });
   };
   cambiar("data-i-con-comision", n.comision !== null, ["comision"]);
@@ -117,7 +126,7 @@ export function textosConSusNumeros(env: Entorno, idioma: Lang, textos: Readonly
   return Object.fromEntries(
     Object.entries(textos).map(([clave, v]) => {
       const origenes = claves.get(clave);
-      return [clave, origenes && typeof v === "string" ? [...origenes].reduce((s, o) => poner(s, o, n), v) : v];
+      return [clave, origenes && typeof v === "string" ? [...origenes].reduce((s, o) => poner(s, o, n, [clave]), v) : v];
     }),
   );
 }

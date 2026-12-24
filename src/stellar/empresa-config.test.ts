@@ -8,7 +8,7 @@ import { leerPaquete, losPrecios, problemasDelPrecioConLosServicios, productoDe,
 /** Son números de prueba, no los de producción. */
 const SITIO = {
   VITE_SITIO_NUEVO: "1", VITE_PRECIO_EMPRESA: "1", VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180", VITE_COSTO_PREMIO: "1.10", VITE_PREMIO_MINIMO: "3",
-  VITE_RETIRO_COSTO: "0.30", VITE_RETIRO_CUENTA: cuentaDePrueba(1), VITE_PRECIOS: "sorteo:0.70:1:365",
+  VITE_PREMIO_COSTO: "1.10", VITE_RETIRO_COSTO: "0.30", VITE_RETIRO_CUENTA: cuentaDePrueba(1), VITE_PRECIOS: "sorteo:0.70:1:365",
 };
 const CON_PLANES = { ...SITIO, VITE_PLANES: "1", VITE_PRECIOS: "sorteo:0.70:1:365,mes:6.20:25:30", VITE_PLAN_EMPRESA: "21.5:12:30" };
 const PORTERO = { PRECIOS: "sorteo:0.7:1:365", COSTO_PREMIO: "1.1", COSTO_RETIRO: "0.30" };
@@ -96,6 +96,16 @@ describe("el armado de producción se frena si los servicios no dicen los mismos
     expect(problemasDeLosNumeros(enProduccion({ ...SITIO, VITE_GRATIS_MES: "" }), PORTERO, SALA)).toHaveLength(1);
     expect(problemasDeLosNumeros(enProduccion({ ...SITIO, VITE_PRECIOS: "" }), PORTERO, SALA).join()).toContain("VITE_PRECIOS");
     expect(problemasDeLosNumeros(enProduccion({ ...CON_PLANES, VITE_PLAN_EMPRESA: "" }), PORTERO_CON_PLANES, SALA_CON_PLANES).join()).toContain("VITE_PLAN_EMPRESA");
+  });
+
+  it("frena si la página dice un costo de mandar un premio y el sitio cobra otro", () => {
+    for (const v of [undefined, "", "1.20", "0.30", "x"]) {
+      const problemas = problemasDeLosNumeros(enProduccion({ ...SITIO, VITE_PREMIO_COSTO: v }), PORTERO, SALA);
+      expect(problemas, String(v)).toHaveLength(1);
+      expect(problemas[0]).toContain("VITE_PREMIO_COSTO");
+      expect(problemas[0]).not.toMatch(/\d[.,]\d/);
+    }
+    expect(problemasDeLosNumeros(enProduccion({ ...SITIO, VITE_PREMIO_COSTO: "1.1" }), PORTERO, SALA)).toEqual([]);
   });
 
   it("lee cada archivo en su sección: el portero en la de la red principal y la sala en la suya", () => {

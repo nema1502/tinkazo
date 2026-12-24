@@ -247,6 +247,35 @@ describe("Mandar con el premio puesto", () => {
     expect("costo" in (m.preparados[0] as object)).toBe(false);
   });
 
+  it("pide el costo de mandar ese premio, con lo que tiene la cuenta y los premios que quedan, y no el de un retiro", async () => {
+    const pedidos: unknown[] = [];
+    const costo = async (...p: unknown[]): Promise<CostoDelRetiro> => {
+      pedidos.push(p);
+      return COSTO;
+    };
+    const quedan = { total: 3n * PREMIO, cuantos: 3 };
+    abrirMandar({ address: YO, saldo: SALDO, llega: PREMIO, quedan }, mundo({ costo }));
+    abrirMandar({ address: YO, saldo: SALDO }, mundo({ costo }));
+    expect(pedidos).toEqual([[YO, { saldo: SALDO, llega: PREMIO, quedan }], [YO, undefined]]);
+  });
+
+  it("con su propio costo, la fila dice que es el de mandarlo, y sin él dice lo de siempre", async () => {
+    const rotulo = async (): Promise<string> => {
+      document.body.innerHTML = "";
+      abrirConPremio(conCosto());
+      await vi.waitFor(() => expect(cifra("costo")).not.toBeNull());
+      return document.querySelector('[data-mandar="costo"]')?.closest(".saldo-dato")?.querySelector("dt")?.textContent ?? "";
+    };
+    expect(await rotulo()).toBe("Costo del retiro");
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.30");
+    vi.stubEnv("VITE_RETIRO_CUENTA", COBROS);
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    expect(await rotulo()).toBe("Costo de mandarlo");
+    setLang("en");
+    expect(await rotulo()).toBe("Cost to send it");
+    vi.unstubAllEnvs();
+  });
+
   it("lo que se prepara y lo que recibe quien firma llevan el monto y el costo que se vieron", async () => {
     const m = conCosto();
     abrirConPremio(m);
@@ -254,7 +283,7 @@ describe("Mandar con el premio puesto", () => {
     principal().click();
     await vi.waitFor(() => expect(m.enviados).toHaveLength(1));
     expect(m.preparados).toHaveLength(1);
-    expect(m.preparados[0]).toEqual({ red: "mainnet", origen: YO, destino: OTRA, monto: PREMIO + COSTO.stroops, nota: { tipo: "ninguna" }, costo: COSTO });
+    expect(m.preparados[0]).toEqual({ red: "mainnet", origen: YO, destino: OTRA, monto: PREMIO + COSTO.stroops, nota: { tipo: "ninguna" }, envio: true, costo: COSTO });
     expect(m.datosEnviados[0]).toBe(m.preparados[0]);
     await vi.waitFor(() =>
       expect(estado()).toBe(`Listo: retiraste 40,50 dólares digitales. Llegan 40,00 dólares digitales a ${cortaDe(OTRA)}.`),

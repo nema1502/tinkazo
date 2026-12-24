@@ -179,5 +179,7 @@ describe("la página del celular", () => {
     const archivos = archivosDeLaPagina("src/participar.ts").map((a) => a.replace(/\\/gu, "/"));
     expect(archivos.length).toBeGreaterThan(10);
     expect(archivos.filter((a) => /\/(cobro-evento|evento-config)\.ts$/u.test(a))).toEqual([]);
+    // Ni los números de precios y términos, que bajan solo en las páginas que los dicen (`plata-en-la-pagina.ts`).
+    expect(archivos.filter((a) => /\/(comision-texto|costo-del-retiro|costo-del-envio|plata-de-la-pagina)\.ts$/u.test(a))).toEqual([]);
   });
 });

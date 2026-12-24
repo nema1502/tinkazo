@@ -40,11 +40,12 @@ const esPagoEnDolares = (op: OperacionDelPago, red: RedDelPago): op is Extract<O
 /**
  * El pago de un premio, o `null` si no es exactamente eso: un solo pago a `destino` por `monto` (stroops, en texto, quizás con ceros
  * adelante, que el archivo de la campaña los acepta), en el dólar digital de esa red, y a lo sumo uno más, a otra cuenta, que es el costo
- * del envío. El costo no pasa de `costoMaximo` (stroops): con más, adentro podría ir otro premio que la sala no vería salir. Quien paga
+ * del envío. El costo no pasa de `costoMaximo` (stroops), salvo que sea, exacto, el de mandar un premio (`costoDelPremio`): con cualquier
+ * otro número, adentro podría ir otro premio que la sala no vería salir. Quien paga
  * no puede ser quien recibe: un pago así entra bien y no mueve nada, y el premio quedaría mandado. Con hora límite: uno sin ella puede
  * entrar siempre.
  */
-export function leerPagoArmado(sobre: string, red: RedDelPago, destino: string, monto: string, costoMaximo: bigint): (LimiteDelPago & { tx: string }) | null {
+export function leerPagoArmado(sobre: string, red: RedDelPago, destino: string, monto: string, costoMaximo: bigint, costoDelPremio: bigint | null = null): (LimiteDelPago & { tx: string }) | null {
   try {
     const t = TransactionBuilder.fromXDR(sobre, PASSPHRASE[red]);
     if (t instanceof FeeBumpTransaction || !esCuentaValida(t.source) || t.source === destino) return null;
@@ -54,7 +55,7 @@ export function leerPagoArmado(sobre: string, red: RedDelPago, destino: string, 
     if (costo) {
       if (!esPagoEnDolares(costo, red) || costo.destination === destino) return null;
       const cuesta = enStroops(costo.amount);
-      if (cuesta === null || BigInt(cuesta) > costoMaximo) return null;
+      if (cuesta === null || (BigInt(cuesta) > costoMaximo && BigInt(cuesta) !== costoDelPremio)) return null;
     }
     const vence = Number(t.timeBounds?.maxTime ?? 0);
     if (!Number.isSafeInteger(vence) || vence <= 0) return null;

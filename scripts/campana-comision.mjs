@@ -6,12 +6,14 @@
  *   node scripts/campana-comision.mjs <archivo de campaña> [opciones]
  *
  * El archivo es el firmado (`{ texto, firma }`, se toma `texto`) o la campaña suelta. Lo que no viene por opción sale del
- * entorno (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO`, `VITE_COMISION_CUENTA`, `VITE_RETIRO_COSTO`, `VITE_RETIRO_CUENTA`,
- * `VITE_PATROCINIO_URL_MAINNET`): sirve con `node --env-file=...`.
+ * entorno (`VITE_COMISION_PB`, `VITE_COMISION_MINIMO`, `VITE_COMISION_CUENTA`, `VITE_RETIRO_COSTO`, `VITE_PREMIO_COSTO`,
+ * `VITE_RETIRO_COSTO_ANTES`, `VITE_RETIRO_CUENTA`, `VITE_PATROCINIO_URL_MAINNET`): sirve con `node --env-file=...`.
  *
  *   --pb 200            Los puntos básicos del total de los premios (200 es el 2 %).
  *   --minimo 1.50       Lo menos que se cobra, en dólares digitales.
  *   --costo 0.50        El costo del retiro por el que viaja el cobro.
+ *   --premio 1.20       Lo que cuesta mandar cada premio, si no es lo mismo que retirar.
+ *   --antes 0.50        El costo que había antes de un cambio, mientras dura: un evento que se pagó con él está pagado. En 0, no hay cambio.
  *   --cuenta G...       La cuenta de Tinkazo que recibe el cobro.
  *   --cobros G...       La cuenta de cobros del retiro.
  *   --portero <url>     El servicio de comisiones, para comprobar que atienda retiros con ese costo.
@@ -25,8 +27,9 @@
  * El informe dice cada pago que cuenta (hash, monto, fecha y de quién), la suma y lo que se pagó de más, para poder devolverlo,
  * y avisa si el evento ya tenía pagos de antes de esta campaña (un evento repetido hereda los pagos anteriores). Dice también
  * tres cosas que rompen el día: si la cuenta que recibe existe con la línea del dólar digital, si el servicio de comisiones
- * atiende retiros con ese costo, y si la cuenta de quien organiza tiene los premios más el cobro. Y deja el enlace de pago y su
- * código para el plan B: pagar el cobro desde otra billetera.
+ * atiende retiros con ese costo, y si la cuenta de quien organiza tiene los premios, lo que cuesta mandarlos desde Tinkazo (solo una
+ * campaña de personas con premios en dólares) y el cobro. Y deja el enlace de pago y su código para el plan B: pagar el cobro desde
+ * otra billetera.
  *
  * Con un archivo que trae `aforo` (hasta cuántas personas se anotan) sale con 1 y no calcula nada: esa campaña puede pagar
  * también el costo del evento, y este guion no lo sabe calcular.
@@ -50,6 +53,8 @@ const DEL_ENTORNO = {
   minimo: "VITE_COMISION_MINIMO",
   cuenta: "VITE_COMISION_CUENTA",
   costo: "VITE_RETIRO_COSTO",
+  premio: "VITE_PREMIO_COSTO",
+  antes: "VITE_RETIRO_COSTO_ANTES",
   cobros: "VITE_RETIRO_CUENTA",
   portero: "VITE_PATROCINIO_URL_MAINNET",
 };
@@ -57,7 +62,7 @@ const DEL_ENTORNO = {
 /** Lee los argumentos. Devuelve las opciones o `{ error }` con lo que está mal, sin escribir ningún valor. */
 export function leerOpciones(argv, env = {}) {
   const o = { archivo: null, sinRed: false, json: false, sitio: null };
-  const conValor = new Set(["--pb", "--minimo", "--costo", "--cuenta", "--cobros", "--portero", "--sitio"]);
+  const conValor = new Set(["--pb", "--minimo", "--costo", "--premio", "--antes", "--cuenta", "--cobros", "--portero", "--sitio"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--sin-red") o.sinRed = true;
@@ -126,21 +131,38 @@ function leerConfiguracion(config, m) {
   const pb = m.config.leerPb(config.pb);
   const minimo = m.config.leerMinimo(config.minimo);
   const costo = m.retiro.leerElCosto(config.costo);
+  const premio = m.retiro.leerElCosto(config.premio ?? "");
+  const antes = m.retiro.leerElCosto(config.antes ?? "");
   const cuenta = m.retiro.leerLaCuenta(config.cuenta);
   const cobros = m.retiro.leerLaCuenta(config.cobros);
   if (pb.tipo !== "valido") throw new Error("los puntos básicos no están o están mal escritos (un entero de 1 a 1000)");
   if (minimo.tipo !== "valido") throw new Error("el mínimo no está o está mal escrito (dólares con punto y hasta 2 decimales)");
   if (costo.tipo !== "valido" || costo.stroops === 0n) throw new Error("el costo del retiro no está o está mal escrito");
+  if (premio.tipo !== "vacio" && (premio.tipo !== "valido" || premio.stroops === 0n)) throw new Error("el costo de mandar un premio está mal escrito");
+  if (antes.tipo !== "vacio" && antes.tipo !== "valido") throw new Error("el costo de antes está mal escrito");
   if (cuenta.tipo !== "valida") throw new Error("la cuenta que recibe no está o no es una dirección válida");
   if (cobros.tipo !== "valida") throw new Error("la cuenta de cobros no está o no es una dirección válida");
   if (cuenta.cuenta === cobros.cuenta) throw new Error("la cuenta que recibe no puede ser la de cobros");
   if (minimo.valor < m.config.minimoPosible(costo.stroops)) throw new Error("el mínimo no alcanza para el camino del retiro (el costo más 1 dólar)");
-  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, cuenta: cuenta.cuenta, cobros: cobros.cuenta };
+  // Un 0 dice que el cambio terminó, como en el sitio.
+  const deAntes = antes.tipo === "valido" && antes.stroops > 0n ? antes.stroops : null;
+  const elDelPremio = premio.tipo === "valido" ? premio.stroops : costo.stroops;
+  return {
+    pb: pb.valor,
+    minimo: minimo.valor,
+    costo: costo.stroops,
+    premio: elDelPremio,
+    antes: deAntes === costo.stroops ? null : deAntes,
+    // Mientras dura un cambio, la sala pide tener por cada premio el menor de los dos.
+    premioMenor: deAntes !== null && deAntes < elDelPremio ? deAntes : elDelPremio,
+    cuenta: cuenta.cuenta,
+    cobros: cobros.cuenta,
+  };
 }
 
 /**
  * Arma el informe de una campaña. `datos` es la campaña (el texto firmado, ya leído); `config` las opciones de `leerOpciones`;
- * `modulos` son los de `src` que comparten el sitio y el guion (`comision`, `red`, `config`, `retiro`, `pagos`, `portero`).
+ * `modulos` son los de `src` que comparten el sitio y el guion (`comision`, `dolares`, `red`, `config`, `retiro`, `pagos`, `portero`).
  * `fetch` se pasa aparte para probarlo sin red. Lanza con lo que está mal en el archivo o en la configuración.
  */
 export async function informeDeComision(datos, config, { fetch: fetchF = fetch, modulos: m, sinRed = false }) {
@@ -152,18 +174,25 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
   const c = leerConfiguracion(config, m);
   const total = m.comision.totalDePremios(campana.premios);
   const comision = m.comision.comisionDe(campana.premios, c.pb, c.minimo);
-  const umbral = m.comision.umbralPagado(comision, c.costo);
+  // Lo que alcanza para darla por pagada, con la misma regla que el panel y la sala: mientras dura un cambio, el costo mayor de los dos.
+  const umbral = m.comision.umbralPagado(comision, m.comision.costoQueSeDescuenta(comision, c.costo, c.antes));
+  // Lo que pudo llegar sin pagar de más: con el costo menor de los dos llega más, y eso no se devuelve.
+  const sinDevolver = m.comision.umbralPagado(comision, c.antes !== null && c.antes < c.costo ? c.antes : c.costo);
   const nota = m.comision.notaDeLaComision(campana.evento);
   const enlace = m.comision.enlaceDePago(c.cuenta, comision, nota, m.pagos.USDC_MAINNET);
+  // Mandar los premios desde Tinkazo cuesta aparte, con la misma cuenta del panel: solo una campaña de personas con dólares.
+  const enviosCon = (costo) => m.dolares.enviosDe({ identidad: datos.identidad, premioEnMano: datos.premioEnMano, premios: campana.premios }, costo);
+  const envios = enviosCon(c.premio);
   const informe = {
     evento: campana.evento,
     premios: total,
     porcentaje: m.comision.porcentajeEnTexto(c.pb, "es"),
     minimo: c.minimo,
     comision,
-    aCargar: total + comision,
+    envios,
+    aCargar: total + comision + envios,
     nota,
-    llegaALaCuenta: umbral,
+    llegaALaCuenta: m.comision.umbralPagado(comision, c.costo),
     costoALosCobros: c.costo,
     cuenta: c.cuenta,
     enlace,
@@ -181,7 +210,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
   const lista = await m.red.listarLosPagosDeLaComision(busqueda, { fetch: fetchF });
   informe.pagos = lista.pagos;
   informe.suma = lista.pagos.reduce((a, p) => a + p.monto, 0n);
-  informe.excedente = informe.suma > umbral ? informe.suma - umbral : 0n;
+  informe.excedente = informe.suma > sinDevolver ? informe.suma - sinDevolver : 0n;
   informe.deAntes = lista.pagos.filter((p) => p.cuando * 1000 < campana.abreMs);
   informe.estado = informe.suma >= umbral ? "pagada" : lista.completa ? "sin-pagar" : "sin-mirar";
 
@@ -201,7 +230,7 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
     informe.comprobaciones.servicio =
       l.tipo === "sin-respuesta"
         ? { estado: "sin-mirar" }
-        : l.tipo === "pagos" && l.pagos.retiro && l.pagos.costoRetiro === c.costo
+        : l.tipo === "pagos" && l.pagos.retiro && (l.pagos.costos?.retiro ?? [l.pagos.costoRetiro]).some((x) => x === c.costo || (c.antes !== null && x === c.antes))
           ? { estado: "atiende" }
           : { estado: "no-atiende" };
   }
@@ -211,7 +240,8 @@ export async function informeDeComision(datos, config, { fetch: fetchF = fetch, 
     if (cuenta === "no-existe") informe.comprobaciones.organizadora = { estado: "no-existe" };
     else if (cuenta !== null) {
       const saldo = stroopsDe(lineaDelDolar(cuenta, usdc)?.balance ?? "0") ?? 0n;
-      const falta = informe.aCargar > saldo ? informe.aCargar - saldo : 0n;
+      const alcanza = total + comision + enviosCon(c.premioMenor);
+      const falta = alcanza > saldo ? alcanza - saldo : 0n;
       informe.comprobaciones.organizadora = { estado: falta === 0n ? "alcanza" : "falta", saldo, falta };
     }
   }
@@ -230,7 +260,7 @@ export async function compararConElSitio(config, sitio, m, fetchF = fetch) {
     return ["no se pudo leer comision.json del sitio"];
   }
   const c = leerConfiguracion(config, m);
-  const propio = { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo) };
+  const propio = { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo), costoPremio: c.premio === c.costo ? undefined : String(c.premio), costoAntes: c.antes === null ? undefined : String(c.antes) };
   return Object.entries(propio)
     .filter(([k, v]) => publicado?.[k] !== v)
     .map(([k]) => `${k}: lo que calcula el guion no es lo que publica el sitio`);
@@ -259,7 +289,7 @@ const COMPROBACIONES = {
   },
   organizadora: {
     titulo: "La cuenta de quien organiza",
-    alcanza: "tiene los premios más el cobro",
+    alcanza: "tiene todo lo que hay que cargar",
     "no-existe": "NO EXISTE",
     "sin-cuenta-organizadora": "el archivo no trae esa cuenta: no se comprobó",
   },
@@ -271,6 +301,7 @@ export function textoDelInforme(i, codigoQr = null) {
   L.push(`Evento: ${i.evento}`);
   L.push(`Premios: ${dolares(i.premios)}`);
   L.push(`Cobro: ${dolares(i.comision)} (${i.porcentaje}, con un mínimo de ${dolares(i.minimo)})`);
+  if (i.envios > 0n) L.push(`Mandar los premios desde Tinkazo: ${dolares(i.envios)}`);
   L.push(`La empresa carga en total: ${dolares(i.aCargar)}`);
   L.push(`Nota: ${i.nota}`);
   L.push(`A la cuenta que cobra llegan: ${dolares(i.llegaALaCuenta)}, y ${dolares(i.costoALosCobros)} a la de cobros`);
@@ -321,15 +352,16 @@ export function codigoDeSalida(informe) {
 async function cargarModulos() {
   const { runnerImport } = await import("vite");
   const cargar = async (ruta) => (await runnerImport(fileURLToPath(new URL(ruta, import.meta.url)), { configFile: false, logLevel: "silent" })).module;
-  const [comision, red, config, retiro, pagos, portero] = await Promise.all([
+  const [comision, dolares, red, config, retiro, pagos, portero] = await Promise.all([
     cargar("../src/campana/comision.ts"),
+    cargar("../src/campana/personas-dolares.ts"),
     cargar("../src/campana/comision-red.ts"),
     cargar("../src/stellar/comision-config.ts"),
     cargar("../src/stellar/retiro-config.ts"),
     cargar("../src/stellar/pagos.ts"),
     cargar("../src/stellar/pago-portero.ts"),
   ]);
-  return { comision, red, config, retiro, pagos, portero };
+  return { comision, dolares, red, config, retiro, pagos, portero };
 }
 
 const aTexto = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2);
@@ -337,7 +369,7 @@ const aTexto = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.to
 async function principal() {
   const o = leerOpciones(process.argv.slice(2), process.env);
   if (o.error) {
-    console.error(`${o.error}. Uso: node scripts/campana-comision.mjs <archivo de campaña> [--pb N] [--minimo X] [--costo X] [--cuenta G...] [--cobros G...] [--portero url] [--sitio url] [--sin-red] [--json]`);
+    console.error(`${o.error}. Uso: node scripts/campana-comision.mjs <archivo de campaña> [--pb N] [--minimo X] [--costo X] [--premio X] [--antes X] [--cuenta G...] [--cobros G...] [--portero url] [--sitio url] [--sin-red] [--json]`);
     return SALIDA.uso;
   }
   let datos;

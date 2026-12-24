@@ -4,6 +4,8 @@
  * sin querer.
  */
 import type { Dibujo } from "../../premios-vivos/dibujos";
+import { esDelEnvio } from "../../costo-del-envio";
+import { clavesDe } from "../../numeros-en-las-paginas-build";
 import type { Contexto, Pagina } from "../en-el-build";
 import { conPremio, deVinilo, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
 import { svgDeLlama } from "../../ui/llama-lanuda";
@@ -27,7 +29,8 @@ export function claveDe(html: string, marca: string): string {
 
 /**
  * Los bloques que dependen de lo que está prendido, resueltos al armar: el que va sale escrito con sus números, y el que no va no viaja.
- * El de la compra queda como está, porque también se abre en un piloto.
+ * Un bloque del envío va con lo que cuesta mandar un premio, y no con el costo del retiro. El de la compra queda como está, porque
+ * también se abre en un piloto.
  */
 export function abrirMoldes(html: string, c: Contexto): string {
   let salida = html;
@@ -36,7 +39,9 @@ export function abrirMoldes(html: string, c: Contexto): string {
     for (let a = salida.indexOf(abre); a >= 0; a = salida.indexOf(abre)) {
       const b = salida.indexOf(cierra, a);
       if (b < 0) throw new Error(`Un ${abre} no se cierra`);
-      salida = salida.slice(0, a) + (cual.hay ? cual.poner(salida.slice(a + abre.length, b)) : "") + salida.slice(b + cierra.length);
+      const adentro = salida.slice(a + abre.length, b);
+      const { poner } = cual === c.retiro && clavesDe(adentro).some(esDelEnvio) ? c.envio : cual;
+      salida = salida.slice(0, a) + (cual.hay ? poner(adentro) : "") + salida.slice(b + cierra.length);
     }
   }
   return salida;

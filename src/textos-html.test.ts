@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS_COBRO, TEXTOS_GRATIS_MES } from "./alta-textos-con-cobro";
 import { TEXTOS_COSTOS } from "./costos-textos";
-import { pintarElEvento } from "./evento-texto";
+import { pintarElEvento } from "./plata-de-la-pagina";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 import { type Lang, setLang, textos, textosDeLaPagina, usarTextos } from "./idioma";

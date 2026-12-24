@@ -62,6 +62,11 @@ describe("leerTabla", () => {
     expect(leerTabla(repetida).problemas.join(" ")).toContain("VITE_PAGOS está dos veces");
   });
 
+  it("la tabla real nombra cada variable reservada: una que falte hace fallar la vigilancia el día que se define", () => {
+    const filas = new Set(leerTabla(readFileSync(resolve(aqui, "../../docs/operacion.md"), "utf8")).filas.map((f) => f.variable));
+    expect([...RESERVADAS].filter((v) => !filas.has(v))).toEqual([]);
+  });
+
   it("lee la tabla real de docs/operacion.md sin problemas", () => {
     const md = readFileSync(resolve(aqui, "../../docs/operacion.md"), "utf8");
     const t = leerTabla(md);
@@ -216,10 +221,12 @@ describe("comparar", () => {
       "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
       "VITE_POLLAR_PUBLISHABLE_KEY_TESTNET",
       "VITE_PRECIOS",
+      "VITE_PREMIO_COSTO",
       "VITE_PREMIO_MINIMO",
       "VITE_RAMPA_CUENTAS",
       "VITE_RAMPA_MINIMO",
       "VITE_RETIRO_COSTO",
+      "VITE_RETIRO_COSTO_ANTES",
       "VITE_RETIRO_CUENTA",
       "VITE_V3_CONTRATO",
       "VITE_V3_RPC",

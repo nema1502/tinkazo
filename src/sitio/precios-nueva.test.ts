@@ -41,7 +41,7 @@ const leer = (raiz: ParentNode | null): string => (raiz?.textContent ?? "").repl
 
 describe("con la llave apagada la página es la de siempre", () => {
   it("sin definir, vacía, en 0, con un espacio o a medio poner, sale igual letra por letra", () => {
-    const contexto = { t: (k: string) => String((T.es as Record<string, unknown>)[k] ?? (TEXTOS_SITIO.es as Record<string, unknown>)[k]), comision: { hay: false, poner: (x: string) => x }, retiro: { hay: false, poner: (x: string) => x }, evento: { hay: false, conDolares: false, poner: (x: string) => x }, conCompra: false, deHoy: "" } satisfies Contexto;
+    const contexto = { t: (k: string) => String((T.es as Record<string, unknown>)[k] ?? (TEXTOS_SITIO.es as Record<string, unknown>)[k]), comision: { hay: false, poner: (x: string) => x }, retiro: { hay: false, poner: (x: string) => x }, envio: { poner: (x: string) => x }, evento: { hay: false, conDolares: false, poner: (x: string) => x }, conCompra: false, deHoy: "" } satisfies Contexto;
     const conError: Contexto = { ...contexto, t: (k) => { if (k.startsWith("pn")) throw new Error(k); return contexto.t(k); } };
     expect(precios(conError)).toEqual(deSiempre(conError));
     for (const mal of [{ VITE_PRECIO_EMPRESA: undefined }, { VITE_PRECIO_EMPRESA: "" }, { VITE_PRECIO_EMPRESA: "0" }, { VITE_PRECIO_EMPRESA: " 1" }, { VITE_COSTO_PREMIO: "" }, { VITE_PREMIO_MINIMO: "" }, { VITE_PREMIO_MINIMO: "1" }, { VITE_EVENTO_EMPRESA_PRECIO: "8,25" }, { VITE_GRATIS_MES: "" }, { VITE_CAMPANAS: "" }, { VITE_CAMPANAS: undefined }, { VITE_CAMPANAS: "0" }]) {

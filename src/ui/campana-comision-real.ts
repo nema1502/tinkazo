@@ -1,6 +1,8 @@
 import { mirarLaComisionEnLaRed, estadoPorRpc, pruebaDeSecuencia } from "../campana/comision-red";
 import { network } from "../stellar/config";
 import { comisionDelBuild } from "../stellar/comision-config";
+import { aceptaElCosto } from "../stellar/costo-vigente";
+import { costoDeAntes } from "../stellar/costos-config";
 import { eventoDelBuild } from "../stellar/evento-config";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { DepsDeComision, PedidoDePagoDeComision, ResultadoDelPagoDeComision } from "./campana-comision";
@@ -14,6 +16,13 @@ import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 
 const hex = (b: Uint8Array): string => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 
+/** Los costos con que puede salir el cobro: el suyo y, mientras dura un cambio, el de antes. */
+function costosDelCobro(costo: bigint): bigint[] {
+  const antes = costoDeAntes(entornoDelBuild());
+  return antes === null ? [costo] : [costo, antes];
+}
+const valeParaElCobro = (costo: bigint, elSuyo: bigint): boolean => costosDelCobro(elSuyo).includes(costo);
+
 /** El pago con la cuenta de Google, por el camino del retiro: una transacción con dos pagos (el cobro y el costo exacto). */
 async function pagarConLaCuenta(p: PedidoDePagoDeComision): Promise<ResultadoDelPagoDeComision> {
   // La cuenta de quien ya salió en otra pestaña no paga nada (#718): queda solo para terminar el sorteo ya sellado.
@@ -22,7 +31,8 @@ async function pagarConLaCuenta(p: PedidoDePagoDeComision): Promise<ResultadoDel
   const sitio = mandar.depsDelSitio();
   // El costo que vale es el de la configuración: si no es el del cobro, o no es una cuenta de Google, no se paga.
   const costo = (await sitio.costo?.(p.origen)) ?? null;
-  if (costo === null || costo.stroops !== p.costo || costo.destino !== p.cobros) return { tipo: "ahora-no" };
+  // Mientras dura un cambio puede ser el de antes: sale lo mismo de la cuenta, y lo que llega alcanza igual (`costoQueSeDescuenta`).
+  if (costo === null || !valeParaElCobro(costo.stroops, p.costo) || costo.destino !== p.cobros) return { tipo: "ahora-no" };
   // La billetera guarda una sola marca de retiro por navegador: con otro retiro en camino no se arma nada.
   const viva = pollar.leerMarcaDeLaCuenta(pollar.MARCA_DEL_RETIRO);
   if (viva !== null && viva * 1000 > Date.now()) return { tipo: "ocupada" };
@@ -60,7 +70,7 @@ async function porteroDeLaComision(cuenta: string, costo: bigint): Promise<"atie
   if (lectura.tipo === "sin-respuesta") return "sin-respuesta";
   if (lectura.tipo === "sin-pagos") return "no";
   const { pagos } = lectura;
-  if (!pagos.retiro || pagos.costoRetiro !== costo) return "no";
+  if (!pagos.retiro || !costosDelCobro(costo).some((c) => aceptaElCosto(pagos, "retiro", c))) return "no";
   // Con otro pago de la cuenta en el aire, ahora no se puede: se vuelve a mirar en un rato.
   return pagos.enCurso === null ? "atiende" : "sin-respuesta";
 }
