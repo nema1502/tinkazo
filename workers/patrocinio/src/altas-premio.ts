@@ -260,7 +260,7 @@ export class AltasPorPremio {
         p.sello,
         ahora,
       );
-      if (pagadas && pagado) pagadas.anotar(p, pagado.evento, ahora);
+      if (pagadas && pagado) pagadas.anotar(p, pagado, ahora);
       this.sql.exec(
         "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) VALUES (?, 'premio', ?, ?, NULL, 'autorizada', ?, ?)",
         `cuenta:${p.cuenta}`,

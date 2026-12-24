@@ -497,6 +497,8 @@ curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/js
 
 **El tope de cuentas nuevas (`ALTAS_GENERAL_DIA`), y por qué nace vacío.** Es un freno para la puerta general, la que abre la cuenta de cualquiera que entra. Quien ya tenía cuenta no lo gasta ni espera: ni la que ya está abierta en la red, ni la de un premio, ni quien vuelve por los del mes. Lleno, la persona lee que ahora no se pueden activar cuentas nuevas y que pruebe más tarde (`503 bienvenida-llena` con `detalle: "tope-dia"` y `liberaEn`, la hora en que vuelve a haber lugar).
 
+Quien todavía no tocó nada ve antes el aviso del regalo agotado y el botón de activar su cuenta, y la frase de arriba recién al tocarlo. Antes de dejar un tope puesto conviene que esa pantalla lo diga de entrada, con la hora.
+
 > **No ponerlo hasta que el portero sepa quién ganó.** Hoy no lo sabe: con el tope lleno, una persona que ganó y abre su cuenta por primera vez también esperaría. Se prende recién cuando el portero deje pasar siempre a quien ganó en un evento pagado. Si alguna vez hay que ponerlo antes por un abuso, se saca apenas pase, y nunca durante un evento.
 
 Se mueve en caliente, con la misma clave que las pausas y desde el pedido siguiente: de 1 a 100000 manda sobre la variable, y `0` lo saca y vuelve a valer la variable. Con la variable puesta, para soltarlo del todo sin desplegar va `100000`. Sobrevive a un despliegue.
@@ -507,12 +509,21 @@ curl -fsS -X PUT -H "Authorization: Bearer $T" -H "Content-Type: application/jso
 
 Con un tope puesto, `estado` trae `altasGeneral` con `hoy`, `tope`, `cercaDelTope` (desde el 80 por ciento) y `lleno`, y los registros anotan `alerta-altas-general` al llegar al 80 por ciento y al llenarse, y `alta-bienvenida-llena` con la causa `tope-dia` la primera vez en el día que alguien no entra. Sin tope, nada de eso aparece.
 
-**La cuenta de premio y el evento pagado (`ALTAS_PREMIO_SOLO_EMPRESA`).** Apagada, para abrir la cuenta de quien ganó basta con que el sorteo sea de quien lo pide y lo haya sellado el portero, también uno gratis. Prendida, detrás de ese sorteo tiene que haber un evento pagado de esa cuenta (su fila `campana:<evento>` en `derechos`): el que pagó el sello o, si el sello entró sin gastar en una noche ya abierta, uno que valía cuando se selló. Cada evento da hasta 8 cuentas, y quien ya tenía la suya no gasta ninguna. La vigencia se mira a la hora del sello: quien ganó en un evento que venció ayer recibe su cuenta igual. Sin evento contesta `403 sin-acceso` con `detalle: "sin-evento"`, y con las 8 dadas `429 cupo` con `que: "evento"`. Pide desplegar, y antes de prenderla se mira que no haya en curso:
+**La cuenta de premio y el evento pagado (`ALTAS_PREMIO_SOLO_EMPRESA`).** Apagada, para abrir la cuenta de quien ganó basta con que el sorteo sea de quien lo pide y lo haya sellado el portero, también uno gratis. Prendida, detrás de ese sorteo tiene que haber un evento pagado de esa cuenta (su fila `campana:<evento>` en `derechos`): el que pagó el sello o uno que valía cuando se selló. Cada evento da hasta 8 cuentas y cada sorteo también, y quien ya tenía la suya no gasta ninguna. Con varios eventos pagados, cada sorteo sale primero del que todavía no es de otro, y solo se rechaza a alguien cuando no queda lugar en ninguno de los suyos. La vigencia se mira a la hora del sello: quien ganó en un evento que venció ayer recibe su cuenta igual. Con las 8 dadas contesta `429 cupo` con `que: "evento"`, y sin evento lo mismo con `detalle: "sin-evento"`. En la pantalla de quien organiza esa fila dice que no se pudo preparar y que se avise a Tinkazo, sin un botón que contestaría siempre igual, y al recargar vuelve a preguntar. Pide desplegar, con el sitio que ya distingue esa respuesta publicado antes, y antes de prenderla se mira que no haya en curso:
 
-- una campaña firmada a mano, sin su pago comprobado por la sala: no tiene la fila del evento y quien gane se quedaría sin su cuenta;
-- una campaña con más de 8 premios que necesiten una cuenta nueva: la novena persona se quedaría sin la suya.
+- una campaña firmada a mano, sin su pago comprobado por la sala: no tiene la fila del evento y quien gane no recibiría su cuenta sola;
+- una campaña con más de 8 premios que necesiten una cuenta nueva: la novena persona no recibiría la suya sola;
+- una campaña con premios sin entregar que ya dio cuentas: las que se dieron con la llave apagada no cuentan para su evento, que arranca de cero y podría dar otras 8.
 
-Antes de devolver la inscripción de un evento se mira también que no haya dado cuentas: sus filas están en `altas_premio_evento`, en el exporte. Para frenar el alta de premio en un apuro sigue la pausa de `alta-premio`, de arriba.
+**Mientras esté prendida, toda campaña de cuentas firmada a mano lleva un paso más**, también las que se firmen después: la fila del evento solo la crea la sala al comprobar el pago, y crearla después del sello no sirve. Apenas se sabe quién ganó, se da el acceso a mano a cada cuenta nueva, y lo mismo con quien quede afuera por las 8:
+
+```bash
+node scripts/cupones.mjs admitir --cuenta G... --sorteos 1 --dias 30 --ref premio-<sorteo>-<puesto>
+```
+
+Después quien organiza recarga su página y la fila pasa a Puede recibir. Lo mismo si se apaga la llave: lo rechazado no queda para siempre.
+
+Antes de devolver la inscripción de un evento se mira también que no haya dado cuentas: sus filas están en `altas_premio_evento`, en el exporte, también con la llave apagada otra vez. Para frenar el alta de premio en un apuro sigue la pausa de `alta-premio`, de arriba.
 
 **Subir un tope en caliente.** Con uno o más de `presupuestoXlm` (hasta 10), `rechazosPorDia` (hasta 100) y `altasPremioDia` (hasta 300). Más que su techo da `400 techo` y no escribe nada, tampoco de los otros campos. Contesta los topes que quedan y rige en el pedido siguiente. Queda en los ajustes: sobrevive a un despliegue.
 

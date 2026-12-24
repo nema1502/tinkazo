@@ -3,12 +3,17 @@
  * ganó (`altas-premio.ts`) pide que detrás de ese sorteo haya un evento pagado de quien organiza: su fila `campana:<evento>` en
  * `derechos`. Cada evento da como mucho `ALTAS_POR_EVENTO` cuentas.
  *
- * Qué evento es el de un sorteo, en este orden:
- *  1. El que ya usó ese mismo sorteo con otra persona que ganó: un sorteo nunca se reparte entre dos eventos.
+ * Qué eventos pueden pagar las cuentas de un sorteo, todos los que haya y no solo el primero:
+ *  1. El que ya usó ese mismo sorteo con otra persona que ganó.
  *  2. El que pagó su sello: lo dice `consumos`, también si lo pagó otra tanda de la misma noche (`eventos_tandas`) o si el sorteo
  *     volvió en un derecho nuevo (`devuelto:<sello>:<derecho>`).
- *  3. Uno de esa cuenta que valía cuando se selló, sin contar los que se devolvieron. Hace falta porque el sello de una campaña puede
- *     entrar gratis en la noche que ya estaba abierta, y entonces no gasta lo suyo. Entre varios, el que menos cuentas dio.
+ *  3. Los de esa cuenta que valían cuando se selló, sin contar los que se devolvieron. Hace falta porque el sello de una campaña puede
+ *     entrar gratis en la noche que ya estaba abierta, o gastar un sorteo que sobró de otra, y entonces no gasta lo suyo.
+ *
+ * Entre varios va primero el que ya usó ese sorteo, después el que todavía no es de otro sorteo y después el que menos cuentas dio. Si
+ * todos los suyos están llenos pero otro sorteo ocupa un lugar que podría salir de otro evento con lugar, esa cuenta se pasa: solo se
+ * rechaza cuando de verdad no queda lugar en ninguno. Un mismo sorteo nunca da más de `ALTAS_POR_EVENTO`, aunque haya varios eventos: el
+ * lugar de los otros queda para sus propios sorteos.
  *
  * La vigencia se mira a la hora del sello y no a la del pedido: quien ganó en un evento pagado recibe su cuenta aunque el evento haya
  * vencido ayer, y un sorteo sellado después de que venció no recibe ninguna.
@@ -38,8 +43,19 @@ export interface SorteoConSello {
   sello: string;
 }
 
-/** El evento que paga esta cuenta, o por qué no hay: ninguno (`sin-evento`) o el suyo ya dio todas las que podía (`evento-lleno`). */
-export type EventoDelAlta = { ok: true; evento: string } | { ok: false; motivo: "sin-evento" | "evento-lleno" };
+/** Una cuenta ya dada, con el sorteo que la respalda. */
+interface CuentaDada extends SorteoConSello {
+  puesto: number;
+}
+
+/** El evento que paga una cuenta y, si hizo falta hacerle lugar, las cuentas de otros sorteos que pasan antes a otro evento. */
+export interface LugarEnUnEvento {
+  evento: string;
+  pasan: Array<{ cuenta: CuentaDada; a: string }>;
+}
+
+/** El evento que paga esta cuenta, o por qué no hay: ninguno (`sin-evento`) o ya no queda lugar en los suyos (`evento-lleno`). */
+export type EventoDelAlta = ({ ok: true } & LugarEnUnEvento) | { ok: false; motivo: "sin-evento" | "evento-lleno" };
 
 export class AltasPagadas {
   private creada = true;
@@ -66,35 +82,87 @@ export class AltasPagadas {
     return Number(this.filas("SELECT COUNT(*) AS n FROM altas_premio_evento WHERE evento = ?", evento)[0]?.n ?? 0);
   }
 
-  /** Qué evento paga la cuenta de quien ganó en ese sorteo. Solo lee. */
+  /** Qué evento paga la cuenta de quien ganó en ese sorteo. Solo lee: lo que haya que pasar de evento lo escribe `anotar`. */
   eventoPara(p: SorteoConSello): EventoDelAlta {
-    const suyo = this.delMismoSorteo(p) ?? this.elDeMenos(this.losQuePagaronElSello(p.sello)) ?? this.elDeMenos(this.losQueValian(p));
-    if (suyo === null) return { ok: false, motivo: "sin-evento" };
-    return this.dadas(suyo) < ALTAS_POR_EVENTO ? { ok: true, evento: suyo } : { ok: false, motivo: "evento-lleno" };
+    const suyos = this.losDelSorteo(p);
+    if (suyos.length === 0) return { ok: false, motivo: "sin-evento" };
+    const delSorteo = Number(this.filas("SELECT COUNT(*) AS n FROM altas_premio_evento WHERE contrato = ? AND sorteo = ?", p.contrato, p.sorteo)[0]?.n ?? 0);
+    const lugar = delSorteo < ALTAS_POR_EVENTO ? this.lugarEn(this.enOrden(p, suyos)) : null;
+    return lugar ? { ok: true, ...lugar } : { ok: false, motivo: "evento-lleno" };
   }
 
-  /** Anota la cuenta dada, en la misma transacción que la escribe. */
-  anotar(p: { contrato: string; sorteo: string; puesto: number }, evento: string, ahora: number): void {
-    this.sql.exec("INSERT INTO altas_premio_evento (contrato, sorteo, puesto, evento, ms) VALUES (?, ?, ?, ?, ?)", p.contrato, p.sorteo, p.puesto, evento, ahora);
-  }
-
-  exportar(): { altas_premio_evento: Array<Record<string, unknown>> } {
-    return { altas_premio_evento: this.filas("SELECT * FROM altas_premio_evento ORDER BY ms, contrato, sorteo, puesto") };
-  }
-
-  private delMismoSorteo(p: SorteoConSello): string | null {
-    const f = this.filas("SELECT evento FROM altas_premio_evento WHERE contrato = ? AND sorteo = ? LIMIT 1", p.contrato, p.sorteo)[0];
-    return f ? String(f.evento) : null;
-  }
-
-  /** De estos eventos, el que menos cuentas dio. Con la misma cantidad, el primero. null si no hay ninguno. */
-  private elDeMenos(eventos: readonly string[]): string | null {
-    let mejor: { evento: string; dadas: number } | null = null;
-    for (const evento of eventos) {
-      const dadas = this.dadas(evento);
-      if (mejor === null || dadas < mejor.dadas) mejor = { evento, dadas };
+  /** Anota la cuenta dada, y antes pasa las que le hicieron lugar, en la misma transacción que la escribe. */
+  anotar(p: { contrato: string; sorteo: string; puesto: number }, lugar: LugarEnUnEvento, ahora: number): void {
+    for (const { cuenta, a } of lugar.pasan) {
+      this.sql.exec("UPDATE altas_premio_evento SET evento = ? WHERE contrato = ? AND sorteo = ? AND puesto = ?", a, cuenta.contrato, cuenta.sorteo, cuenta.puesto);
     }
-    return mejor?.evento ?? null;
+    this.sql.exec("INSERT INTO altas_premio_evento (contrato, sorteo, puesto, evento, ms) VALUES (?, ?, ?, ?, ?)", p.contrato, p.sorteo, p.puesto, lugar.evento, ahora);
+  }
+
+  /** Las filas guardadas, para el exporte. También con la llave apagada: si la tabla nunca se creó, ninguna, y no la crea. */
+  static guardadas(sql: Sql): Array<Record<string, unknown>> {
+    if (sql.exec("SELECT 1 AS n FROM sqlite_master WHERE type = 'table' AND name = 'altas_premio_evento'").toArray().length === 0) return [];
+    return sql.exec("SELECT * FROM altas_premio_evento ORDER BY ms, contrato, sorteo, puesto").toArray();
+  }
+
+  /** Todos los eventos que pueden pagar una cuenta de ese sorteo, sin repetir. */
+  private losDelSorteo(p: SorteoConSello): string[] {
+    const usados = this.filas("SELECT DISTINCT evento FROM altas_premio_evento WHERE contrato = ? AND sorteo = ? ORDER BY evento", p.contrato, p.sorteo).map((f) => String(f.evento));
+    return [...new Set([...usados, ...this.losQuePagaronElSello(p.sello), ...this.losQueValian(p)])];
+  }
+
+  /** Primero el que ya usó ese sorteo, después el que no es de otro, después el que menos cuentas dio. Lo demás queda como estaba. */
+  private enOrden(p: SorteoConSello, eventos: readonly string[]): string[] {
+    const usado = (evento: string) => this.filas("SELECT 1 AS n FROM altas_premio_evento WHERE evento = ? AND contrato = ? AND sorteo = ? LIMIT 1", evento, p.contrato, p.sorteo).length > 0;
+    return eventos
+      .map((evento) => ({ evento, usado: usado(evento) ? 0 : 1, deOtro: this.esDeOtroSorteo(evento, p) ? 1 : 0, dadas: this.dadas(evento) }))
+      .sort((a, b) => a.usado - b.usado || a.deOtro - b.deOtro || a.dadas - b.dadas)
+      .map((x) => x.evento);
+  }
+
+  /** Si ese evento ya es de otro sorteo: el primero que gastó de él, o uno que ya le sacó una cuenta. */
+  private esDeOtroSorteo(evento: string, p: SorteoConSello): boolean {
+    const primero = this.filas("SELECT c.hash AS hash FROM derechos d JOIN consumos c ON c.derecho = d.id WHERE d.ref = ? ORDER BY c.rowid LIMIT 1", `${REF_CAMPANA}${evento}`)[0];
+    if (primero && primero.hash !== p.sello) return true;
+    return this.filas("SELECT 1 AS n FROM altas_premio_evento WHERE evento = ? AND NOT (contrato = ? AND sorteo = ?) LIMIT 1", evento, p.contrato, p.sorteo).length > 0;
+  }
+
+  /**
+   * El primer evento de la lista con lugar. Si todos están llenos, busca a quién pasar: una cuenta de otro sorteo que también podría
+   * salir de un evento con lugar, y así hasta encontrar uno. null si no hay lugar de ninguna forma. Cada evento se mira una sola vez.
+   */
+  private lugarEn(eventos: readonly string[]): LugarEnUnEvento | null {
+    interface Paso {
+      evento: string;
+      desde: { paso: Paso; cuenta: CuentaDada } | null;
+    }
+    const vistos = new Set(eventos);
+    const cola: Paso[] = eventos.map((evento) => ({ evento, desde: null }));
+    for (let i = 0; i < cola.length; i++) {
+      const paso = cola[i] as Paso;
+      if (this.dadas(paso.evento) < ALTAS_POR_EVENTO) {
+        const pasan: LugarEnUnEvento["pasan"] = [];
+        let actual = paso;
+        for (; actual.desde; actual = actual.desde.paso) pasan.push({ cuenta: actual.desde.cuenta, a: actual.evento });
+        return { evento: actual.evento, pasan };
+      }
+      for (const cuenta of this.unaPorSorteo(paso.evento)) {
+        for (const otro of this.losDelSorteo(cuenta)) {
+          if (vistos.has(otro)) continue;
+          vistos.add(otro);
+          cola.push({ evento: otro, desde: { paso, cuenta } });
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Una de las cuentas que dio ese evento por cada sorteo, con lo que hace falta para saber qué otros eventos la pueden pagar. */
+  private unaPorSorteo(evento: string): CuentaDada[] {
+    return this.filas(
+      "SELECT a.contrato AS contrato, a.sorteo AS sorteo, a.organizador AS organizador, a.sello AS sello, MIN(a.puesto) AS puesto FROM altas_premio_evento e JOIN altas_premio a ON a.contrato = e.contrato AND a.sorteo = e.sorteo AND a.puesto = e.puesto WHERE e.evento = ? GROUP BY a.contrato, a.sorteo, a.organizador, a.sello ORDER BY a.contrato, a.sorteo",
+      evento,
+    ).map((f) => ({ contrato: String(f.contrato), sorteo: String(f.sorteo), organizador: String(f.organizador), sello: String(f.sello), puesto: Number(f.puesto) }));
   }
 
   /** Los eventos de donde salió lo que gastó ese sello, o lo que gastaron las otras tandas de su misma noche. */

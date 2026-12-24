@@ -46,8 +46,8 @@
  *        cupón ni sorteos, a la cuenta que salió en un puesto de su sorteo, para que se active y reciba su premio
  *        400 forma {detalle} | puesto   403 sin-acceso | sorteo-ajeno | no-es-nuestro   409 sin-sortear | puesto-usado | cuenta-de-otro
  *        429 cupo {que, liberaEn}   502 red   503 apagado {detalle} | altas-pausadas
- *        Con ALTAS_PREMIO_SOLO_EMPRESA=1, también 403 sin-acceso {detalle:"sin-evento"} (sin un evento pagado detrás del sorteo) y
- *        429 cupo {que:"evento"} (ese evento ya dio todas sus cuentas)
+ *        Con ALTAS_PREMIO_SOLO_EMPRESA=1, también 429 cupo {que:"evento"} (ya se dieron todas las cuentas de sus eventos pagados), con
+ *        {detalle:"sin-evento"} si no hay un evento pagado detrás del sorteo
  *        Comunes: 401 sesion   403 otra-app   502 pollar   503 apagado   429 intentos {reintentarEn}
  *
  * El orden es siempre el mismo: primero todo lo que espera (la sesión con Pollar, la huella del código, la billetera,
@@ -1967,8 +1967,9 @@ export class PuertaAltas {
         return { ...fin(r(503, { motivo: "altas-pausadas" })), negada: true };
       }
       if (res.motivo === "puesto-usado") return fin(r(409, { motivo: "puesto-usado" }));
-      // Sin un evento pagado detrás. Es un motivo que el sitio ya conoce como final: no ofrece probar de nuevo, que no cambiaría nada.
-      if (res.motivo === "sin-evento") return { ...fin(r(403, { motivo: "sin-acceso", detalle: "sin-evento" })), negada: true };
+      // Sin un evento pagado detrás. No va con un motivo que el sitio guarda para siempre (`sin-acceso`): si se apaga la llave o quien
+      // opera da el acceso a mano, al recargar el sitio vuelve a preguntar y quien ganó recibe su cuenta.
+      if (res.motivo === "sin-evento") return { ...fin(r(429, { motivo: "cupo", que: "evento", detalle: "sin-evento" })), negada: true };
       const cuerpo = res.que === "sorteo" || res.que === "evento" ? { motivo: "cupo", que: res.que } : { motivo: "cupo", que: res.que, liberaEn: res.liberaEn };
       return { ...fin(r(429, cuerpo)), negada: true };
     }

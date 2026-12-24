@@ -70,7 +70,7 @@ function montar(env: Partial<Env> = PRENDIDA, opciones: Parameters<typeof montar
 }
 
 const ADMITIDA = { estado: 200, cuerpo: { estado: "admitida", repetido: false } };
-const SIN_EVENTO = { estado: 403, cuerpo: { motivo: "sin-acceso", detalle: "sin-evento" } };
+const SIN_EVENTO = { estado: 429, cuerpo: { motivo: "cupo", que: "evento", detalle: "sin-evento" } };
 const EVENTO_LLENO = { estado: 429, cuerpo: { motivo: "cupo", que: "evento" } };
 
 describe("la cuenta de premio pide un evento pagado", () => {
@@ -236,6 +236,101 @@ describe("la cuenta de premio pide un evento pagado", () => {
     t.m.mover(HORA_MS);
     expect(t.m.altas.devolverOrganizadora({ cuenta: org.cuenta, evento: "evt-1", ref: "prueba-1" }, t.m.hora())).toMatchObject({ ok: true, usados: 1 });
     expect(await t.premio(org.token, "5", 0, nueva())).toEqual(ADMITIDA);
+  });
+
+  /** Pide la cuenta de `cuantos` puestos de ese sorteo, con ganadoras nuevas, y exige que entren todas. */
+  const entranTodas = async (t: ReturnType<typeof montar>, token: string, sorteo: string, cuantos: number, desde = 0) => {
+    for (let puesto = desde; puesto < desde + cuantos; puesto++) expect(await t.premio(token, sorteo, puesto, nueva()), `sorteo ${sorteo}, puesto ${puesto}`).toEqual(ADMITIDA);
+  };
+  /** Cuántas cuentas dio cada evento. */
+  const porEvento = (t: ReturnType<typeof montar>) =>
+    Object.fromEntries(t.m.sql.exec("SELECT evento, COUNT(*) AS n FROM altas_premio_evento GROUP BY evento ORDER BY evento").toArray().map((f) => [f.evento, f.n]));
+  /** De qué evento salió lo que gastó un sello. */
+  const gastoDe = (t: ReturnType<typeof montar>, sello: string) => t.m.sql.exec("SELECT d.ref AS ref FROM consumos c JOIN derechos d ON d.id = c.derecho WHERE c.hash = ?", sello).toArray().map((f) => f.ref);
+
+  describe.each([
+    ["primero las del primer sorteo", ["5", "6"]],
+    ["primero las del segundo", ["6", "5"]],
+  ])("dos campañas pagadas de la misma cuenta, cada una con sus ocho ganadoras, %s", (_, orden) => {
+    it("si el sello de la segunda entró gratis en la noche que abrió la primera, reciben todas", async () => {
+      const t = montar();
+      const org = t.organiza();
+      t.pagar(org.cuenta, "evt-1");
+      t.sortear(org.cuenta, "5", ALTAS_POR_EVENTO, CON_EVENTO);
+      t.m.mover(HORA_MS);
+      t.pagar(org.cuenta, "evt-2");
+      expect(gastoDe(t, t.sortear(org.cuenta, "6", ALTAS_POR_EVENTO, CON_EVENTO))).toEqual([]);
+      for (const sorteo of orden) await entranTodas(t, org.token, sorteo, ALTAS_POR_EVENTO);
+      expect(t.m.sql.exec("SELECT DISTINCT sorteo, evento FROM altas_premio_evento ORDER BY sorteo").toArray()).toEqual([{ sorteo: "5", evento: "evt-1" }, { sorteo: "6", evento: "evt-2" }]);
+    });
+
+    it("si el sello de la segunda gastó un sorteo que sobró de la primera, reciben todas", async () => {
+      const t = montar();
+      const org = t.organiza();
+      t.pagar(org.cuenta, "evt-1");
+      t.sortear(org.cuenta, "5", ALTAS_POR_EVENTO);
+      t.m.mover(HORA_MS);
+      t.pagar(org.cuenta, "evt-2");
+      expect(gastoDe(t, t.sortear(org.cuenta, "6", ALTAS_POR_EVENTO))).toEqual(["campana:evt-1"]);
+      for (const sorteo of orden) await entranTodas(t, org.token, sorteo, ALTAS_POR_EVENTO);
+      expect(t.m.sql.exec("SELECT DISTINCT sorteo, evento FROM altas_premio_evento ORDER BY sorteo").toArray()).toEqual([{ sorteo: "5", evento: "evt-1" }, { sorteo: "6", evento: "evt-2" }]);
+    });
+  });
+
+  it("con dos eventos pagados, un mismo sorteo no da más de ocho: el lugar del otro queda para el suyo", async () => {
+    const t = montar();
+    const org = t.organiza();
+    t.pagar(org.cuenta, "evt-1");
+    t.pagar(org.cuenta, "evt-2");
+    t.sortear(org.cuenta, "5", ALTAS_POR_EVENTO + 2);
+    await entranTodas(t, org.token, "5", ALTAS_POR_EVENTO);
+    expect(await t.premio(org.token, "5", ALTAS_POR_EVENTO, nueva())).toEqual(EVENTO_LLENO);
+    t.sortear(org.cuenta, "6", ALTAS_POR_EVENTO);
+    await entranTodas(t, org.token, "6", ALTAS_POR_EVENTO);
+    expect(porEvento(t)).toEqual({ "evt-1": ALTAS_POR_EVENTO, "evt-2": ALTAS_POR_EVENTO });
+  });
+
+  it("si el único evento de un sorteo lo ocupan cuentas que podían salir de otro con lugar, esas se pasan y quien ganó recibe la suya", async () => {
+    const t = montar();
+    const org = t.organiza();
+    t.pagar(org.cuenta, "evt-1");
+    t.sortear(org.cuenta, "5", 4);
+    await entranTodas(t, org.token, "5", 4);
+    // El segundo evento ya está pagado cuando se sella con un sorteo que sobró del primero: sus cuatro salen del segundo.
+    t.m.mover((DIAS_DEL_EVENTO - 1) * DIA_MS);
+    t.pagar(org.cuenta, "evt-2");
+    t.sortear(org.cuenta, "6", 4);
+    await entranTodas(t, org.token, "6", 4);
+    expect(porEvento(t)).toEqual({ "evt-1": 4, "evt-2": 4 });
+    // Con el primero vencido, el sorteo de la segunda campaña solo puede salir del segundo.
+    t.m.mover(2 * DIA_MS);
+    expect(gastoDe(t, t.sortear(org.cuenta, "7", ALTAS_POR_EVENTO))).toEqual(["campana:evt-2"]);
+    await entranTodas(t, org.token, "7", ALTAS_POR_EVENTO);
+    expect(porEvento(t)).toEqual({ "evt-1": ALTAS_POR_EVENTO, "evt-2": ALTAS_POR_EVENTO });
+    expect(t.m.sql.exec("SELECT DISTINCT evento FROM altas_premio_evento WHERE sorteo = '7'").toArray()).toEqual([{ evento: "evt-2" }]);
+  });
+
+  it("(ataque) con dos eventos pagados y muchos sorteos entran dieciséis, ni una más, también con pedidos a la vez", async () => {
+    const t = montar();
+    const org = t.organiza();
+    t.pagar(org.cuenta, "evt-1");
+    t.pagar(org.cuenta, "evt-2");
+    for (const id of ["5", "6", "7", "8", "9"]) t.sortear(org.cuenta, id, 4);
+    const r = await Promise.all(Array.from({ length: 20 }, (_, i) => t.premio(org.token, String(5 + (i % 5)), Math.floor(i / 5), nueva())));
+    expect(r.filter((x) => x.estado === 200)).toHaveLength(2 * ALTAS_POR_EVENTO);
+    expect(r.filter((x) => x.estado !== 200)).toEqual(Array.from({ length: 4 }, () => EVENTO_LLENO));
+    expect(porEvento(t)).toEqual({ "evt-1": ALTAS_POR_EVENTO, "evt-2": ALTAS_POR_EVENTO });
+  });
+
+  it("quien se quedó sin evento recibe su cuenta si quien opera le da el acceso a mano", async () => {
+    const t = montar();
+    const org = t.organiza();
+    t.regalar(org.cuenta);
+    t.sortear(org.cuenta, "5");
+    const gana = nueva();
+    expect(await t.premio(org.token, "5", 0, gana)).toEqual(SIN_EVENTO);
+    t.m.cupos.admitir(gana, "admin", t.m.hora());
+    expect(await t.premio(org.token, "5", 0, gana)).toEqual({ estado: 200, cuerpo: { estado: "ya-tiene-acceso" } });
   });
 
   it("si la tabla no se pudo crear, la ruta queda apagada y el estado dice cuál falta", async () => {

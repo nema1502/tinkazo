@@ -104,7 +104,7 @@ Los de las dos primeras filas y los de las altas del día se mueven sin desplega
 | Altas de quien ganó, por sorteo | el menor entre los ganadores y **50**, y **50** por sello del portero (un sello respalda un solo sorteo: es la segunda red) | El código |
 | Altas de quien ganó, por cuenta que organiza, en 24 h | el menor entre **30** y una quinta parte del tope del día (**20** con 100), nunca menos de 1. En la última quinta parte del día solo entra quien dio menos de **3** hoy | El código, y se mueve con el tope del día |
 | Altas de quien ganó, entre todos, en 24 h | **100** | `ALTAS_PREMIO_DIA`, o en caliente `altasPremioDia`, hasta 300 |
-| Altas de quien ganó, por evento pagado (solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`, hoy apagada) | **8** | El código |
+| Altas de quien ganó, por evento pagado y por sorteo (solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`, hoy apagada) | **8** | El código |
 | Cuentas nuevas por `POST /v1/alta/gratis`, entre todos, en 24 h | sin tope | `ALTAS_GENERAL_DIA`, o en caliente `altas_general_dia`, hasta 100.000 |
 
 Además, cada alta de quien ganó pasa por el mismo piso de créditos que un canje (`CREDITOS_POR_ALTA`) y por la pausa de las altas.
@@ -389,8 +389,8 @@ En este orden: la forma del cuerpo, la sesión, la cuenta de quien organiza (en 
 | 401, 403, 502, 429 | `sesion`, `otra-app`, `pollar`, `intentos` | La sesión, como en `/v1/alta/estado` |
 | 409 | `cuenta-de-otro` | Como en `/v1/alta/estado` |
 | 403 | `sin-acceso` | Quien organiza no tiene cuenta o no está en el libro |
-| 403 | `sin-acceso` con `detalle`: `sin-evento` | Solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`: detrás de ese sorteo no hay un evento pagado de quien organiza que valiera al sellar (`src/altas-pagadas.ts`) |
-| 429 | `cupo` con `que`: `evento` | Solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`: ese evento pagado ya dio sus 8 cuentas |
+| 429 | `cupo` con `que`: `evento` y `detalle`: `sin-evento` | Solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`: detrás de ese sorteo no hay un evento pagado de quien organiza que valiera al sellar (`src/altas-pagadas.ts`) |
+| 429 | `cupo` con `que`: `evento` | Solo con `ALTAS_PREMIO_SOLO_EMPRESA = "1"`: ese sorteo ya dio 8 cuentas, o no queda lugar en ninguno de los eventos pagados que lo respaldan |
 | 403 | `sorteo-ajeno` con `detalle`: `no-existe` u `otro-organizador` | |
 | 403 | `no-es-nuestro` | El sello de ese sorteo no lo pagó el portero, o el portero no pagó el `draw` de ese sorteo con ese sello (un sello respalda un solo sorteo) |
 | 409 | `sin-sortear` | El sorteo todavía no tiene resultado |

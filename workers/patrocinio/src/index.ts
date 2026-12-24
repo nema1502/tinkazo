@@ -1357,10 +1357,20 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (!this.exportaAltas || !altas?.disponible()) return {};
       const tabla = altas.exportar();
       const prendida = this.puerta?.altaPremioDelEstado().prendido ?? false;
-      const pagadas = this.altasPagadas?.disponible() ? this.altasPagadas.exportar() : {};
-      return prendida || tabla.altas_premio.length > 0 ? { ...tabla, ...pagadas } : {};
+      return prendida || tabla.altas_premio.length > 0 ? { ...tabla, ...this.tablaDeAltaPagada() } : {};
     } catch (e) {
       registrar("error-interno", { donde: "exportar-alta-premio", error: e instanceof Error ? e.name : "desconocido" });
+      return {};
+    }
+  }
+
+  /** Qué evento pagó cada cuenta de premio, para el exporte: con la llave prendida, o apagada si quedó algo guardado. */
+  private tablaDeAltaPagada(): Record<string, Array<Record<string, unknown>>> {
+    try {
+      const guardadas = AltasPagadas.guardadas(this.sql);
+      return this.altasPagadas?.disponible() || guardadas.length > 0 ? { altas_premio_evento: guardadas } : {};
+    } catch (e) {
+      registrar("error-interno", { donde: "exportar-alta-pagada", error: e instanceof Error ? e.name : "desconocido" });
       return {};
     }
   }
