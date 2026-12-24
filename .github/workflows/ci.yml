@@ -152,7 +152,7 @@ jobs:
       - name: Tipos de los servicios
         run: |
           fallo=0
-          for servicio in sala cuenta enlaces musica vigilante; do
+          for servicio in sala cuenta enlaces musica vigilante dinero dinero/pagina; do
             echo "::group::workers/$servicio"
             if ! pnpm exec tsc -p "workers/$servicio"; then
               echo "::error::workers/$servicio tiene errores de tipos"
