@@ -577,12 +577,14 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
     const alResponder = (r: RespuestaDelPortero<"entrar">): void => {
       entrando = false;
       if (r.tipo === "ok") {
+        // Si ese Google abre la cuenta de un correo, de quién es lo dice el portero, no el token.
+        const suyo = r.cuerpo.sujeto ?? sujeto;
         // La sesión es de la persona aunque la pantalla ya no esté: se guarda igual, salvo que en el medio se haya cerrado la
         // sesión del sitio.
-        const guardada = guardarSesion(o.red, r.cuerpo, sujeto, desde, o.pestana, persona);
+        const guardada = guardarSesion(o.red, r.cuerpo, suyo, desde, o.pestana, persona);
         if (!vivo) return;
         o.alCambiar?.("listo");
-        o.alListo({ tipo: "sesion", sesion: { sesion: r.cuerpo.sesion, vence: r.cuerpo.vence, sujeto }, nombre, guardada });
+        o.alListo({ tipo: "sesion", sesion: { sesion: r.cuerpo.sesion, vence: r.cuerpo.vence, sujeto: suyo }, nombre, guardada });
         return;
       }
       if (!vivo) return;

@@ -2,7 +2,8 @@
  * Las rutas de la identidad de la llave de quien organiza (contrato de las rutas, 1 a 4, 6 y 7), en el objeto:
  *
  *   1. POST /v1/llave/desafio          {proposito}   200 {desafio, vence}
- *   2. POST /v1/llave/entrar           {token}       200 {sesion, vence}   401 token {razon}   403 bloqueada   503 google
+ *   2. POST /v1/llave/entrar           {token}       200 {sesion, vence, sujeto?}   401 token {razon}   403 bloqueada   503 google
+ *                                      409 falta-codigo   (ese correo ya tiene una cuenta que entra con un código)
  *   3. GET  /v1/llave/estado           (sesión)      200 {llaves, sorteos, cupoMes, regalo, topes, antes?}   401 sesion {razon}
  *   4. POST /v1/llave/regalo           (sesión) {}   200 {dado, …} (o {dado:false, motivo:"ya"|"otro-camino"|"cerrado"})   429 freno {que}   401 sesion
  *                                      Con GRATIS_MES=1, la misma ruta da los de cada mes a quien empezó con la llave
@@ -30,10 +31,11 @@ import { ERRORES, type Motivo, type PedidoDesafio, type PedidoEntrar, type Pedid
 import { mesDelGratis } from "../config";
 import type { Respuesta } from "../servicio";
 import { emitirDesafio, leerDesafio } from "./desafio";
+import { type Cuenta, Formas, personaDelCorreo } from "./formas-de-entrar";
 import { grupoDeFreno } from "./freno-de-grupo";
 import { frescura, verificarIdentidadDeGoogle } from "./identidad-google";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
-import { type FilaPersona, Personas, huellaDeCorreo, personaDe, topesDeCrear } from "./personas";
+import { type FilaPersona, Personas, huellaDeCorreo, normalizarCorreo, personaDe, topesDeCrear } from "./personas";
 import { reglasDelRegalo } from "./regalo-del-mes";
 import { type CargaDeSesion, SESION_PARA_CREAR_MS, emitirSesion, leerSesion, vigente } from "./sesion";
 import { unionesListas } from "./tablas-llave";
@@ -54,9 +56,14 @@ type DesafioLeido = { desafio: string; proposito: Proposito; vence: number };
  *
  * Crear acepta también la sesión recién hecha (`identidadDeSesion`): entonces no hay correo, `sesion` trae su carga (se vuelve a
  * mirar en el tramo que escribe) y el desafío es el de la sesión, que se gasta igual: una sesión sirve para una sola creación.
+ *
+ * `google`, solo con un token: el usuario de Google y su persona calculada (`forma`). Es `persona`, salvo que ese Google se haya unido
+ * a la cuenta de un correo (`formas-de-entrar.ts`): entonces `persona` es esa (`unida`), y va sin huella para no cambiarle la suya.
+ * `delCorreo` es la persona que tendría su correo con un código, o null si es de Gmail: quien va a crear una cuenta mira antes que ese
+ * correo no tenga la suya (`Formas.faltaParaGoogle`), con el correo propio prendido o apagado.
  */
 export type Identidad =
-  | { ok: true; persona: string; huella: string | null; correo: string | null; emitido: number; desafio: DesafioLeido; sesion?: CargaDeSesion }
+  | { ok: true; persona: string; huella: string | null; correo: string | null; emitido: number; desafio: DesafioLeido; sesion?: CargaDeSesion; google?: { usuario: string; forma: string; delCorreo: string | null; unida: Cuenta | null } }
   | { ok: false; respuesta: Respuesta };
 
 /**
@@ -82,10 +89,15 @@ export async function identidadDe(token: string, proposito: Proposito, c: Contex
     anotar(c, "llave-token", { razon: "nonce" });
     return { ok: false, respuesta: error("token", { razon: "nonce" }) };
   }
-  const [persona, huella] = await Promise.all([personaDe(v.usuario, c.claves.persona), huellaDeCorreo(v.correo, c.claves.correo)]);
+  const [forma, huella, delCorreo] = await Promise.all([
+    personaDe(v.usuario, c.claves.persona),
+    huellaDeCorreo(v.correo, c.claves.correo),
+    esGmail(v.correo) || normalizarCorreo(v.correo) === null ? null : personaDelCorreo(v.correo, c.claves.persona),
+  ]);
   // `frescura` ya miró que `iat` esté: nunca después de ahora.
   const emitido = Math.min(Math.floor((v.iat ?? 0) * 1000), c.reloj());
-  return { ok: true, persona, huella, correo: v.correo, emitido, desafio: { desafio: v.nonce, proposito, vence: d.vence } };
+  const unida = new Formas(c.sql).unidaA(forma);
+  return { ok: true, persona: unida?.persona ?? forma, huella: unida ? null : huella, correo: v.correo, emitido, desafio: { desafio: v.nonce, proposito, vence: d.vence }, google: { usuario: v.usuario, forma, delCorreo, unida } };
 }
 
 /** El prefijo del desafío de una sesión usada para crear: el mac de la sesión, que no choca con ningún desafío de verdad. */
@@ -160,6 +172,9 @@ const entrar: ManejadorLlave = async (p, c) => {
   let union = null as Record<string, string | number> | null;
   let corte = 0;
   const r = c.sql.transaccion(() => {
+    // Sin gastar el desafío: el mismo Google sirve en `correo/entrar`, con el código.
+    const falta = id.google ? new Formas(c.sql).faltaParaGoogle(id.google.forma, id.google.delCorreo) : null;
+    if (falta) return falta;
     if (!personas.gastarDesafio(id.desafio, ahora)) return "nonce" as const;
     const e = personas.entrar({ persona: id.persona, huella: id.huella }, ahora);
     if (e === "ok") {
@@ -171,9 +186,9 @@ const entrar: ManejadorLlave = async (p, c) => {
   anotar(c, "llave-entrar", { resultado: r });
   if (union) anotar(c, "llave-union", union);
   if (r === "nonce") return error("token", { razon: "nonce" });
-  if (r === "bloqueada") return error("bloqueada");
+  if (r === "bloqueada" || r === "falta-codigo") return error(r);
   // La emisión es la del token, nunca anterior al último corte de sesiones (la sesión saldría cortada).
-  return { estado: 200, cuerpo: { ...(await emitirSesion(id.persona, Math.max(id.emitido, corte), c.claves.sesion)) } };
+  return { estado: 200, cuerpo: { ...(await emitirSesion(id.persona, Math.max(id.emitido, corte), c.claves.sesion)), ...(id.google?.unida ? { sujeto: id.google.unida.sujeto } : {}) } };
 };
 
 /**

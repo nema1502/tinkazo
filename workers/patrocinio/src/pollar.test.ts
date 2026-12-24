@@ -626,7 +626,9 @@ describe("si el proveedor comprobó el correo de una persona", () => {
 
   it("la ficha lo lleva dicho si la fila lo dice, y un correo sin comprobar no reconoce a nadie", async () => {
     expect(await ficha({ providers: ["GOOGLE"] }).p.fichaDelRegalo(USUARIO, "e")).toEqual({ ok: true, correo: CORREO, probado: true });
-    expect(await ficha({ providers: ["EMAIL"] }).p.fichaDeLaCuenta(G, "e")).toEqual({ ok: true, correo: CORREO, probado: true });
+    // `soloCorreo`: la que entra solo con el código por correo. Con Google además, ya no.
+    expect(await ficha({ providers: ["EMAIL"] }).p.fichaDeLaCuenta(G, "e")).toEqual({ ok: true, correo: CORREO, probado: true, soloCorreo: true });
+    expect(await ficha({ providers: ["EMAIL", "GOOGLE"] }).p.fichaDeLaCuenta(G, "e")).toEqual({ ok: true, correo: CORREO, probado: true });
     expect(await ficha({}).p.fichaDelRegalo(USUARIO, "e")).toEqual({ ok: true, correo: CORREO });
     const sin = await ficha({ providers: ["GITHUB"] }).p.fichaDelRegalo(USUARIO, "e");
     expect(sin).toEqual({ ok: true, correo: CORREO, probado: false });

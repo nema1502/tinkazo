@@ -61,6 +61,7 @@ import { DIA_MS } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
 import type { Respuesta } from "../servicio";
+import { Formas } from "./formas-de-entrar";
 import { diaUtc, grupoDeFreno } from "./freno-de-grupo";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { type CreacionDeCuenta, INCLUSION_INTERNA, TOPE_RECURSOS_CREAR, direccionDeLaCuenta, funcionDeCreacion, revisarCreacion, revisarRegistro, salDeLaCuenta } from "./lista-blanca-crear";
@@ -653,6 +654,9 @@ async function crearConElCerrojo(x: Creacion): Promise<Respuesta> {
         const v = vigente(x.id.sesion, x.personas.leer(x.id.persona), ahora);
         if (!v.ok) throw new Rechazo(error("sesion", { razon: v.razon }));
       }
+      // Con Google, si ese correo ya tiene una cuenta que entra con un código: no nace una segunda.
+      const falta = x.id.google ? new Formas(c.sql).faltaParaGoogle(x.id.google.forma, x.id.google.delCorreo) : null;
+      if (falta) throw new Rechazo(error(falta));
       if (x.personas.entrar({ persona: x.id.persona, huella: x.id.huella }, ahora) === "bloqueada") throw new Rechazo(error("bloqueada"));
       if (!x.personas.gastarDesafio(x.id.desafio, ahora)) throw new Rechazo(x.id.sesion ? error("sesion", { razon: "vieja" }) : error("token", { razon: "nonce" }));
       union = unirAlEntrar(c, x.id, ahora);

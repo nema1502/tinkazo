@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  ERRORES_DE_CORREO,
+  MOTIVOS_DE_CORREO,
+  RUTAS_DE_CORREO,
+  leerPedidoDeCorreo,
+  problemaDeRespuestaDeCorreo,
+  revisarPedidoDeCorreo,
+  rutaDeCorreo,
+} from "./contrato-correo";
+import { ERRORES, MAX_CUERPO, NOMBRES_DE_RUTAS, esMotivo, rutaDeCamino } from "./contrato-portero";
+
+/** El contrato de entrar con el correo y un código: aparte del de siempre, estricto y con los mismos estados. */
+
+const VENTANA = "A".repeat(43);
+const TOKEN = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2lu";
+const C = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
+const SESION = `tk1.${"e".repeat(20)}.${"m".repeat(43)}`;
+const PEDIR = { correo: "ana@example.org", idioma: "es", ventana: VENTANA, para: "entrar" };
+const CODIGO = { correo: "ana@example.org", codigo: "048291", ventana: VENTANA };
+
+describe("el contrato del código por correo", () => {
+  it("no toca las rutas de siempre: son las mismas catorce y ninguna de estas es una de ellas", () => {
+    expect(NOMBRES_DE_RUTAS).toHaveLength(14);
+    for (const r of RUTAS_DE_CORREO) {
+      expect(rutaDeCamino(`/v1/llave/correo/${r}`)).toBeNull();
+      expect(rutaDeCorreo(`/v1/llave/correo/${r}`)).toBe(r);
+    }
+    for (const otra of ["/v1/llave/entrar", "/v1/llave/correo", "/v1/llave/correo/", "/v1/llave/correo/otra", "/v1/llave/correo/pedir/", "/v1/llave/correo/toString"]) expect(rutaDeCorreo(otra), otra).toBeNull();
+  });
+
+  it("cada pedido bueno pasa con solo sus campos", () => {
+    expect(leerPedidoDeCorreo("pedir", PEDIR)).toEqual(PEDIR);
+    for (const p of [{ token: TOKEN }, CODIGO, { ...CODIGO, token: TOKEN }]) expect(leerPedidoDeCorreo("entrar", p)).toEqual(p);
+    expect(leerPedidoDeCorreo("perdida", { ...CODIGO, cuenta: C })).toEqual({ ...CODIGO, cuenta: C });
+  });
+
+  it("un campo de más, de menos o mal escrito no pasa", () => {
+    const malos: Array<[(typeof RUTAS_DE_CORREO)[number], unknown]> = [
+      ["pedir", null],
+      ["pedir", { ...PEDIR, otro: 1 }],
+      ["pedir", { ...PEDIR, idioma: "pt" }],
+      ["pedir", { ...PEDIR, para: "crear" }],
+      ["pedir", { ...PEDIR, correo: "" }],
+      ["pedir", { ...PEDIR, correo: "a".repeat(255) }],
+      ["pedir", { ...PEDIR, ventana: "corta" }],
+      ["pedir", { correo: PEDIR.correo, idioma: "es", ventana: VENTANA }],
+      ["entrar", {}],
+      ["entrar", { token: "no-es-un-token" }],
+      ["entrar", { ...CODIGO, codigo: 48291 }],
+      ["entrar", { ...CODIGO, codigo: "48291" }],
+      ["entrar", { ...CODIGO, codigo: "482 913" }],
+      ["entrar", { ...CODIGO, codigo: "48291\n" }],
+      ["entrar", { ...CODIGO, token: "x" }],
+      ["entrar", { ...CODIGO, cuenta: C }],
+      ["entrar", { correo: CODIGO.correo, codigo: CODIGO.codigo }],
+      ["perdida", CODIGO],
+      ["perdida", { ...CODIGO, cuenta: "GABC" }],
+      ["perdida", { token: TOKEN, cuenta: C }],
+    ];
+    for (const [ruta, p] of malos) expect(leerPedidoDeCorreo(ruta, p), `${ruta} ${JSON.stringify(p)}`).toBeNull();
+    expect(revisarPedidoDeCorreo("pedir", "{")).toEqual({ ok: false, motivo: "cuerpo" });
+    expect(revisarPedidoDeCorreo("pedir", null)).toEqual({ ok: false, motivo: "cuerpo" });
+    expect(revisarPedidoDeCorreo("pedir", " ".repeat(MAX_CUERPO + 1))).toEqual({ ok: false, motivo: "cuerpo" });
+    expect(revisarPedidoDeCorreo("pedir", "{}")).toEqual({ ok: false, motivo: "forma" });
+  });
+
+  it("un motivo que ya existía sale con el estado de siempre", () => {
+    for (const [motivo, estado] of Object.entries(ERRORES_DE_CORREO)) if (esMotivo(motivo)) expect(estado, motivo).toBe(ERRORES[motivo].estado);
+    for (const r of RUTAS_DE_CORREO) expect(new Set(MOTIVOS_DE_CORREO[r]).size, r).toBe(MOTIVOS_DE_CORREO[r].length);
+  });
+
+  it("las respuestas: exactamente sus campos, y cada motivo solo en su ruta", () => {
+    const sujeto = "a".repeat(64);
+    expect(problemaDeRespuestaDeCorreo("pedir", 200, { vence: 2, otroEn: 1 })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("pedir", 200, { vence: 2, otroEn: 1, existe: true })).toBe("pedir");
+    expect(problemaDeRespuestaDeCorreo("pedir", 200, { vence: 2, otroEn: 1, soloCuentas: true })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("pedir", 200, { vence: 2, otroEn: 1, soloCuentas: false })).toBe("pedir");
+    expect(problemaDeRespuestaDeCorreo("entrar", 200, { sesion: SESION, vence: 1, sujeto })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("entrar", 200, { sesion: SESION, vence: 1 })).toBe("entrar");
+    expect(problemaDeRespuestaDeCorreo("perdida", 200, { estado: "perdida", sesion: SESION, vence: 1, sujeto })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("entrar", 401, { motivo: "codigo", razon: "muchos" })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("entrar", 401, { motivo: "codigo", razon: "otra" })).toBe("campos");
+    expect(problemaDeRespuestaDeCorreo("entrar", 400, { motivo: "codigo", razon: "muchos" })).toBe("estado");
+    expect(problemaDeRespuestaDeCorreo("pedir", 409, { motivo: "falta-google" })).toBe("motivo");
+    expect(problemaDeRespuestaDeCorreo("pedir", 429, { motivo: "espera", reintentarEn: 5 })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("pedir", 503, { motivo: "tope", reintentarEn: 5 })).toBeNull();
+    expect(problemaDeRespuestaDeCorreo("pedir", 503, { motivo: "tope" })).toBe("campos");
+    expect(problemaDeRespuestaDeCorreo("pedir", 503, null)).toBe("no-es-objeto");
+  });
+});

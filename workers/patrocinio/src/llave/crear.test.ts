@@ -27,6 +27,7 @@ import {
 import { emitirDesafio } from "./desafio";
 import { Desplegador } from "./desplegador";
 import { grupoDeFreno } from "./freno-de-grupo";
+import { personaDelCorreo } from "./formas-de-entrar";
 import { crearMemoriaDeLlaves } from "./identidad-google";
 import { type ContextoLlave, atenderLlaveEnElObjeto } from "./index-llave";
 import { TOPE_RECURSOS_CREAR, direccionDeLaCuenta, revisarCreacion, salDeLaCuenta } from "./lista-blanca-crear";
@@ -204,6 +205,16 @@ async function montar(o: { env?: Record<string, unknown> } = {}) {
 }
 
 const hexDe = (b: Uint8Array) => Buffer.from(b).toString("hex");
+
+describe("un correo que ya tiene una cuenta que entra con un código", () => {
+  it("crear con Google no abre una segunda: falta el código, y no se gasta ni se manda nada", async () => {
+    const m = await montar();
+    m.sql.exec("INSERT INTO personas (persona, huella_correo, creada, ultimo) VALUES (?, NULL, ?, ?)", await personaDelCorreo(BETO.email, CLAVES.PERSONA_SECRETO_V1), T, T);
+    expect(await m.llamar(await m.pedidoDe(await registroDePrueba(), BETO))).toEqual({ estado: 409, cuerpo: { motivo: "falta-codigo" } });
+    expect([m.cuantos("personas"), m.cuantos("cuentas_llave"), m.cuantos("desafios"), m.cuantos("uso")]).toEqual([1, 0, 0, 0]);
+    expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), CARLA))).estado).toBe(200);
+  });
+});
 
 describe("una creación de punta a punta", () => {
   it("200 activa con su nacimiento envuelto (el hash de fuera), una sesión que vale y todo guardado sin nada de Google", async () => {
