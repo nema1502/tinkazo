@@ -47,6 +47,17 @@ describe("el comprobante en el panel de la cuenta (issue #641)", () => {
     expect(comprobantes()).toEqual([]);
   });
 
+  it("en un aparato nuevo, sin filas guardadas, Mis sorteos se abre igual: ahí se traen los de los otros (#854)", async () => {
+    h.filas = [];
+    history.replaceState(null, "", "/#sortear");
+    await abrirElPanel();
+    const ir = document.querySelector<HTMLElement>('.acct-more [data-k="all"]');
+    expect(ir?.textContent).toBe("Ver Mis sorteos");
+    ir?.click();
+    expect(location.hash).toBe("#mis-sorteos");
+    expect(document.querySelector(".acct-body")).toBeNull();
+  });
+
   it("con todos los lugares a la vista, se ofrece como siempre", async () => {
     const { contarLugaresPorVer } = await import("./lugares-por-ver");
     contarLugaresPorVer(() => false);

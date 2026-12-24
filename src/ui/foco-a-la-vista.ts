@@ -25,9 +25,10 @@ export function sePuedeUsar(el: Element | null | undefined): el is HTMLElement {
 
 /**
  * Con la pantalla del mundo los botones de siempre están escondidos y los toca su tecla: al cerrar lo que tapaba la página, el
- * foco va a ella, o a Detalles si en ese momento está apagada. Sin el mundo no están, y no pasa nada.
+ * foco va a ella, o a Detalles si en ese momento está apagada. Si la tecla dice Otro sorteo (`data-otro`, `mundo/despues.ts`) va a Mandar,
+ * que está al lado: un Enter de más no puede soltar este. Sin el mundo no están, y no pasa nada.
  */
-export const LAS_DEL_MUNDO: readonly string[] = ["#mundo-sigue", "#mundo-abrir-detalles"];
+export const LAS_DEL_MUNDO: readonly string[] = ["#mundo-sigue:not([data-otro])", "#mundo-lado-mandar", "#mundo-abrir-detalles"];
 
 /** Da el foco al primero de la lista que se pueda usar. Dice si alguno lo recibió. */
 export function enfocarElPrimeroQueSeVe(candidatos: ReadonlyArray<Element | string | null | undefined>): boolean {

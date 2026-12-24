@@ -8,7 +8,7 @@ export const TEXTOS_SITIO_PT: Readonly<Record<string, string>> = {
   sBajada: "Chame a sua turma, escolha os prêmios e que comece o jogo.",
   sQrT: "O seu público acompanha com um QR",
   sQrB: "É só escanear e ver no celular. E a sua lista entra do Luma ou do Excel.",
-  sQrAlt: "Código QR que abre um sorteio de exemplo",
+  sQrAlt: "Código QR que abre um sorteio de exemplo. Ampliar",
   sMundoT: "Escolha o mundo onde se joga",
   sMundoB: "Feitos na Bolívia. Toque em um e veja o sorteio com uma lista de exemplo, sem conta. Muda o show, não quem ganha.",
   sTodosT: "Todo mundo vê ao mesmo tempo",

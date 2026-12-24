@@ -1247,3 +1247,61 @@ describe("la cuenta lista antes de pagar", () => {
     expect(c.pedidos).toHaveLength(1);
   });
 });
+
+describe("lo que se paga, en la moneda de quien organiza (VITE_PRECIOS_LOCALES)", () => {
+  const renglones = (p: Panel): string[] => [...p.raiz.querySelectorAll("[data-usd]")].map((x) => (x.textContent ?? "").replaceAll("\u00a0", " "));
+  beforeEach(async () => {
+    await import("../precios/linea");
+    vi.setSystemTime(Date.UTC(2026, 11, 25));
+    localStorage.setItem("tinkazo.moneda", "BOB");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  it("al pagar, lo que sale de la cuenta", async () => {
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    const { m } = armar();
+    const p = nuevoPanel(m);
+    await eligiendo(m, p);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Pagar 2,40"]);
+    // 2,40 por 12 son 28,80.
+    await vi.waitFor(() => expect(renglones(p)).toEqual(["unos Bs 29"]));
+  });
+
+  it("al cargar, el mismo monto que dice el título: todo sin saldo, y solo lo que falta con algo cargado", async () => {
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    for (const [saldo, titulo, dice] of [[0n, "Cargá 122,40 dólares digitales", "unos Bs 1.500"], [d(100), "Cargá 22,40 dólares digitales más", "unos Bs 270"]] as const) {
+      const { m } = armar({ saldo });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p);
+      expect(texto(p, "#cpo-h")).toBe(titulo);
+      await vi.waitFor(() => expect(renglones(p)).toEqual([dice]));
+      cerrarTodos();
+    }
+  });
+
+  it("ya pagado, o sin nada que pagar, no queda ningún renglón", async () => {
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    const { m, c } = armar();
+    c.alPagar = () => (c.red = { tipo: "pagada" } as LecturaDeComision);
+    const p = nuevoPanel(m);
+    await eligiendo(m, p);
+    await vi.waitFor(() => expect(renglones(p)).toHaveLength(1));
+    boton(p, "Pagar 2,40").click();
+    await suelta(20);
+    expect(botonesDe(p)).toContain("Abrir la inscripción");
+    expect(renglones(p)).toEqual([]);
+  });
+
+  it("apagado, queda como siempre", async () => {
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "0");
+    const { m } = armar();
+    const p = nuevoPanel(m);
+    await eligiendo(m, p);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Pagar 2,40"]);
+    expect(p.raiz.innerHTML).not.toMatch(/data-usd|tm-|cpo-moneda/);
+  });
+});

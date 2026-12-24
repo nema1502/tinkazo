@@ -1456,3 +1456,49 @@ describe("abierta desde la hoja Sumar sorteos", () => {
     expect(panel()?.querySelector("summary")?.dataset.ico).toBe("mas");
   });
 });
+
+describe("el total en la moneda de esta persona (VITE_PRECIOS_LOCALES)", () => {
+  const renglon = (): string | undefined => card()?.querySelector("[data-usd]")?.textContent?.replaceAll("\u00a0", " ");
+  const conLoQueBaja = async (): Promise<void> => {
+    vi.useRealTimers();
+    await import("../precios/linea");
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+    localStorage.setItem("tinkazo.moneda", "BOB");
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  it("prendido, debajo del contador va cuánto es más o menos, y sigue a la cantidad", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    await abrir(servidorFalso([SORTEO]));
+    expect(renglon()).toBe("unos Bs 6");
+    await tocar(lado("mas"));
+    expect(renglon()).toBe("unos Bs 12");
+    expect(principal().textContent).toBe("Seguir con 1 dólar");
+    expect(card()?.querySelectorAll(".tm-abrir")).toHaveLength(1);
+  });
+
+  it("al pagar, los datos de la orden van solo en dólares", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    await abrir(servidorFalso([SORTEO]));
+    await tocar(principal());
+    expect(panel()).not.toBeNull();
+    expect(card()?.querySelector("[data-usd], .tm-elegir")).toBeNull();
+  });
+
+  it("apagado, queda como siempre", async () => {
+    await conLoQueBaja();
+    for (const v of [undefined, "0", "true"]) {
+      vi.stubEnv("VITE_PRECIOS_LOCALES", v);
+      await abrir(servidorFalso([SORTEO]));
+      expect(principal().textContent).toBe("Seguir con 0,50 dólares");
+      expect(card()?.innerHTML).not.toMatch(/data-usd|tm-/);
+      await cerrar();
+    }
+  });
+});

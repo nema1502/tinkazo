@@ -17,6 +17,7 @@ import { animar, boton, dibujar, nodo, nombrar, pum } from "../../ui/mundo/pieza
 import { parseNames } from "../../ui/participants";
 import { premioActual } from "../../ui/premios";
 import { pintarQr } from "../../ui/qr";
+import { seAgranda } from "../../ui/qr-tocar";
 import { pasarEnCuadritos } from "../../ui/show/cuadritos";
 import { mismoSorteo, yaSeTocoSortear } from "../a-tiempo";
 import { loQueHayQueDecir } from "../invitar";
@@ -293,6 +294,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
     const mide = acomodarElQr();
     // Una lista muy larga no entra en un QR: Mandar al grupo se queda, que es la otra forma de llegar.
     qr.hidden = !(await pintarQr(qr, url, laLista ? Math.max(150, Math.min(mide, Math.floor(innerWidth * 0.24))) : mide));
+    seAgranda(qr, deLaNoche ? "seguir" : "lista");
     lado.toggleAttribute("data-sin-qr", qr.hidden);
     mandar.disabled = false;
   };
@@ -469,7 +471,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
     dejarDeMirar.forEach((f) => f());
     capa.remove();
     // A quien la abrió, si se ve. En un celular fue un cuadro de Detalles, que ya se cerró: vuelve a su botón.
-    [abrio, ...["mundo-pantalla", "mundo-abrir-detalles"].map((id) => document.getElementById(id))].find((b) => b?.isConnected && b.getClientRects().length > 0)?.focus({ preventScroll: true });
+    [abrio, ...["mundo-pantalla", "mundo-cuantas", "mundo-abrir-detalles"].map((id) => document.getElementById(id))].find((b) => b?.isConnected && b.getClientRects().length > 0)?.focus({ preventScroll: true });
   };
   cerrarLaDeAntes = cerrar;
   salir.addEventListener("click", cerrar, en);

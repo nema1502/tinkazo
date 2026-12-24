@@ -271,6 +271,72 @@ describe("Cambiar la lista", () => {
     expect(ganaronYEstan(LISTA)).toEqual(["Beto", "Mesa 5"]);
   });
 
+  it("en un orden de turnos nadie gana: Otro sorteo deja a la misma gente, entera, sin nota y sin cambiar Cuántos ganan (#854)", async () => {
+    const { app } = await import("../state"), { newDraw } = await import("./draw");
+    app.drawn = { winners: [2, 0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: ["Ana", "Nora", "Mesa 4"], ...SELLO, prize: "Turnos de limpieza" } as never;
+    (document.getElementById("nw") as HTMLInputElement).value = "3";
+    newDraw("otraLista");
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+    expect(String(h.unfreeze.mock.calls[0]?.[0]).split("\n")).toEqual(["Ana", "Nora", "Mesa 4"]);
+    expect(nota().style.display).toBe("none");
+    expect(devolver().style.display).toBe("none");
+    expect((document.getElementById("nw") as HTMLInputElement).value).toBe("3");
+    expect(document.getElementById("btn-recuperar")?.style.display).toBe("none");
+    // En un renglón nuevo: lo que se escriba es otro nombre, y no la cola del último.
+    expect(cuadro().value).toBe("Ana\nNora\nMesa 4\n");
+  });
+
+  it("en un orden de turnos se puede empezar con otra lista, y Recuperar la lista anterior lo deshace las veces que haga falta (#854)", async () => {
+    const { app } = await import("../state"), { newDraw, empezarConOtraLista, recuperarLista } = await import("./draw");
+    app.drawn = { winners: [2, 0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: ["Ana", "Nora", "Mesa 4"], ...SELLO, prize: "Turnos de limpieza" } as never;
+    newDraw("otraLista");
+    for (let i = 0; i < 2; i++) {
+      expect(otraLista().style.display).toBe("");
+      empezarConOtraLista();
+      expect(h.setList).toHaveBeenLastCalledWith("");
+      expect(document.getElementById("btn-recuperar")?.style.display).toBe("");
+      expect(otraLista().style.display).toBe("none");
+      recuperarLista();
+      expect(h.setList).toHaveBeenLastCalledWith("Ana\nNora\nMesa 4\n");
+      expect([nota().style.display, devolver().style.display]).toEqual(["none", "none"]);
+    }
+  });
+
+  it("en un orden de turnos, una lista pegada reemplaza a la de antes en lugar de sumarse (#854)", async () => {
+    const { app } = await import("../state"), { newDraw } = await import("./draw"), { reemplazaLaLista } = await import("./lista-nueva");
+    app.drawn = { winners: [2, 0, 1], beacon: { round: 1, randomness: "00", signature: "00" } };
+    app.frozen = { names: ["Ana", "Nora", "Mesa 4"], ...SELLO, prize: "Turnos de limpieza" } as never;
+    newDraw("otraLista");
+    expect(reemplazaLaLista(cuadro().value, "Carla\nDiego")).toBe(true);
+    expect(reemplazaLaLista(cuadro().value, "Carla")).toBe(false);
+  });
+
+  it("Otro sorteo sigue sin quienes ganaron, y Devolver a la lista los trae de vuelta con Cuántos ganan como estaba (#854)", async () => {
+    (document.getElementById("nw") as HTMLInputElement).value = "3";
+    const { newDraw, devolverALaLista } = await import("./draw"), { ganaronYEstan } = await import("./ya-ganaron");
+    newDraw("sinGanadores");
+    expect(cuadro().value).toBe("Ana\nNora\nMesa 4");
+    expect(nota().textContent).toBe("Beto y Mesa 5 ya ganaron y no están en esta lista. Quedan 3.");
+    expect([devolver().style.display, otraLista().style.display]).toEqual(["", ""]);
+    expect(devolver().getAttribute("aria-label")).toBe("Devolver a la lista: Beto y Mesa 5");
+    (await import("../i18n")).setLang("en");
+    expect(nota().textContent).toBe("Beto and Mesa 5 already won and are off this list. 3 left.");
+    (await import("../i18n")).setLang("es");
+    devolverALaLista();
+    expect(String(h.setList.mock.calls[0]?.[0]).split("\n")).toEqual(LISTA);
+    expect((document.getElementById("nw") as HTMLInputElement).value).toBe("3");
+    expect(ganaronYEstan(LISTA)).toEqual([]);
+    expect([nota().style.display, devolver().style.display]).toEqual(["none", "none"]);
+  });
+
+  it("con No está no se ofrece devolver a nadie: quien no estaba tiene su propia vuelta", async () => {
+    const { newDraw } = await import("./draw");
+    newDraw("ausente", 0);
+    expect(devolver().style.display).toBe("none");
+  });
+
   it("baja Cuántos ganan para que el sorteo siguiente no premie a todos los que quedan", async () => {
     (document.getElementById("nw") as HTMLInputElement).value = "3";
     const { newDraw } = await import("./draw");
@@ -282,7 +348,7 @@ describe("Cambiar la lista", () => {
   it("recuerda a quienes ganaron en todos los sorteos de la pestaña, no solo en el último", async () => {
     const { newDraw, devolverALaLista } = await import("./draw");
     const { ganaronYEstan } = await import("./ya-ganaron");
-    // Primer premio: Beto y Mesa 5. Otro premio sigue con Ana, Nora y Mesa 4.
+    // Primer premio: Beto y Mesa 5. Otro sorteo sigue con Ana, Nora y Mesa 4.
     newDraw("sinGanadores");
     // Segundo premio: Ana.
     await sellado(["Ana", "Nora", "Mesa 4"], [0]);
@@ -415,10 +481,4 @@ describe("Cambiar la lista", () => {
     }
   });
 
-  it("con Otro premio no se ofrece devolver a nadie", async () => {
-    const { newDraw } = await import("./draw");
-    newDraw("sinGanadores");
-    expect(devolver().style.display).toBe("none");
-    expect(nota().textContent).toContain("ya ganaron y no están en esta lista");
-  });
 });

@@ -261,7 +261,7 @@ describe("las teclas del control de presentación en cada momento del sorteo", (
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
     await nadaAhora("el tercer show");
 
-    // El último lugar: ya no hay Siguiente premio, y las teclas no tocan Otro premio ni Compartir.
+    // El último lugar: ya no hay Siguiente premio, y las teclas no tocan Otro sorteo ni Compartir.
     await terminaElShow(true, 3);
     await nadaAhora("el último lugar en grande");
     expect(document.querySelector(".pantalla")).not.toBeNull();

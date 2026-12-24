@@ -716,6 +716,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_EVENTO_PRECIO_CHICO` | no se cobra el evento | `sin definir` | El precio del evento de hasta 150 personas |
 | `VITE_EVENTO_PRECIO_GRANDE` | no se cobra el evento | `sin definir` | El precio del evento de hasta 300 personas |
 | `VITE_PRECIO_EMPRESA` | apagada, solo con `1` | `sin definir` | La página de precios nueva (La página de precios, más abajo). Solo muestra: no cobra nada |
+| `VITE_PRECIOS_LOCALES` | apagada, solo con `1` | `sin definir` | Cada precio en dólares, también en la moneda de cada persona (Los precios en la moneda de cada persona, más abajo) |
 | `VITE_EVENTO_EMPRESA_PRECIO` | sin página nueva | `sin definir` | Lo que cuesta un evento de empresa. Igual a `EVENTO_EMPRESA_PRECIO` de la sala |
 | `VITE_EVENTO_EMPRESA_PERSONAS` | sin página nueva | `sin definir` | Hasta cuánta gente se anota en un evento de empresa. Igual a `EVENTO_EMPRESA_PERSONAS` de la sala |
 | `VITE_COSTO_PREMIO` | sin página nueva | `sin definir` | Lo que la página dice que cuesta mandar cada premio en dólares. Igual a `COSTO_PREMIO` del portero y de la sala, y a `VITE_PREMIO_COSTO`, que es lo que el sitio cobra |
@@ -734,6 +735,14 @@ Con `VITE_PRECIO_EMPRESA=1`, `precios.html` sale con dos tarjetas (para tu gente
 - **El freno.** La publicación de producción no sale si `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` y `[vars]` de `workers/sala/wrangler.toml` no dicen los mismos números (`problemasDelPrecioConLosServicios`, en `src/stellar/empresa-config.ts`). Tampoco sale si `VITE_COSTO_PREMIO` no es lo que el sitio cobra al mandar un premio. Lee los archivos del repositorio, no lo que está desplegado: primero se despliegan los servicios y después se prende la página.
 - **Lo que hoy no es así no se dice.** Las frases que van a cambiar (con qué se paga, la factura, dónde sirve el QR, el logo, los eventos gratis mientras haya lugar, el evento atado al día que se elige, la devolución por días, la compra con la cuenta de Tinkazo) dependen cada una de su dato en `HOY`, en `src/sitio/precios-nueva-textos.ts`. El día que una cambie se cambia su dato, y las pruebas dicen qué frase entra o sale. La devolución por días se prende el día que exista y los términos la incluyan: hoy dicen que se devuelve solo si falla algo nuestro.
 - **Sumar eventos.** Con la venta abierta a todos, la tarjeta lleva a `/?sumar=1#sortear`, que abre la ventana de sumar de siempre (`src/ui/sumar-desde-un-enlace.ts`). Con la venta cerrada, el botón, el precio de un evento más y los eventos juntos para tu gente no se muestran: la tarjeta dice que el mes siguiente se pueden pedir otros gratis. Antes de prender la página, mirar cuál de las dos cosas va a decir. Con el ingreso propio prendido (`VITE_INGRESO_PROPIO`) tampoco, aunque la venta esté abierta: con la cuenta de Tinkazo esa ventana ofrece hoy el cupón y todavía no la compra. El día que se pueda comprar con ella, se cambia `compraConLaCuentaDeTinkazo` en `HOY` y aparecen.
+
+### Los precios en la moneda de cada persona
+
+Con `VITE_PRECIOS_LOCALES=1`, la página de precios nueva, la ventana de sumar y lo que paga una empresa (el armador y su panel) dicen, al lado del precio en dólares, cuánto es más o menos en la moneda de quien mira: `US$ 6,99` y `unos ARS 12.500`. Sin ella, todo queda igual. En la página de precios se ve solo con la nueva (`VITE_PRECIO_EMPRESA`).
+
+- **Dos clases de precio.** Lo que se paga con dólares digitales va en dólares y lleva al lado el `unos`, porque ese cambio lo pone la app con que se paga. Lo que se cobra en una moneda va solo, con el número del servicio. Lo decide `precioEnTuMoneda`, en `src/precios/en-tu-moneda.ts`.
+- **Ponerlo al día.** Los cambios están en `src/precios/cambios.ts`, un renglón por moneda con su fecha y su rango. El de Bolivia es el renglón `BOB`. A los 45 días de su fecha una moneda deja de mostrarse y queda solo el dólar. Desde 10 días antes, `src/precios/en-tu-moneda.test.ts` lo avisa en cada corrida de las pruebas, sin frenarla.
+- **Qué moneda.** La que esa persona ya usó, la de la zona horaria de su aparato o, si nada sirve, solo dólares. No se pregunta. Abajo está el botón Ver en otra moneda, y lo elegido queda en ese navegador (`tinkazo.moneda`).
 
 ### La llave con dos pestañas a la vez
 

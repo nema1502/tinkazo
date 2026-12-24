@@ -142,6 +142,34 @@ describe("el alto de las tarjetas", () => {
   });
 });
 
+describe("con el código agrandado", () => {
+  it("salir de la pantalla completa cierra el código y no la pantalla del registro", () => {
+    let completa: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { get: () => completa, configurable: true });
+    const cambio = (a: Element | null): void => {
+      completa = a;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    const { p } = armar({ enlace: "x", modo: "cupon", equipos: [equipo(1)], evidencias: new Map(), instante: null });
+    try {
+      p.abrir();
+      cambio(document.body);
+      const codigo = document.createElement("dialog");
+      codigo.className = "qr-grande";
+      document.body.append(codigo);
+      cambio(null);
+      expect(p.abierta()).toBe(true);
+      codigo.remove();
+      cambio(document.body);
+      cambio(null);
+      expect(p.abierta()).toBe(false);
+    } finally {
+      p.cerrar();
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
+  });
+});
+
 describe("la marca de nombre repetido en el proyector", () => {
   it("un nombre repetido se ve marcado en la tarjeta, y el que no repite no lleva marca", () => {
     const equipos = [equipo(1), { ...equipo(2), nombre: "Equipo 1" }, equipo(3)];

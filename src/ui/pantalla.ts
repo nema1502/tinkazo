@@ -13,9 +13,11 @@ import { acortar, acortarEspectador, enlaceParaElQr, type Corto } from "../enlac
 import { REESCRIBIR_HASTA_MS, anotarQrMostrado, delSello, escriturasQueQuedan, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { pintarQrDelComprobante } from "./qr";
+import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
 import { datosDeLaEspera, versionDe, type DatosEspectador } from "./espectador-enlace";
+import { quedaAlgoDeEste } from "./lo-que-sigue";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
@@ -56,7 +58,7 @@ export const MAX_CON_CARA = 12;
  * espera es mostrarlo en grande. `volverA` es lo que queda con el foco
  * al cerrar, que es lo que sigue en la página: "Siguiente premio" si quedan
  * lugares de este sorteo o, si ya salieron todos, "Compartir el resultado", con
- * "Otro premio" al lado. Acá van los mismos botones. Salir de la pantalla
+ * "Compartir" al lado. Acá van los mismos botones. Salir de la pantalla
  * completa también la cierra, como a la espera: Escape la suelta el navegador
  * sin avisarle a la página, y quedaba la vista en grande dentro de la ventana.
  */
@@ -107,12 +109,15 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   // (`compartir.ts`): personas, equipos o participaciones. Un orden de turnos no la lleva, como tampoco la lleva su foto.
   const entre = turnos ? "" : entreCuantos(frozen.names, ganadores.map((i) => frozen.names[i] ?? ""));
 
-  // Lo que sigue, con los mismos botones de la página y su texto: Siguiente premio, o Compartir con Otro premio al lado.
+  // Lo que sigue, con los mismos botones de la página y su texto: Siguiente premio, u Otro sorteo con Compartir al lado.
   const aLaVista = (el: HTMLElement | null | undefined): HTMLElement | null => (el && el.offsetParent !== null ? el : null);
   const textoDe = (el: HTMLElement | null): string => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
   const compartir = op.volverA?.id === "btn-proof" ? aLaVista(op.volverA) : null;
-  const sig = op.volverA?.id === "btn-again-sin" ? aLaVista(op.volverA) : compartir ? aLaVista(document.getElementById("btn-again-sin")) : null;
+  const sig = op.volverA?.id === "btn-again-sin" ? aLaVista(op.volverA) : compartir ? (aLaVista(document.getElementById("btn-again-sin")) ?? aLaVista(document.querySelector<HTMLElement>("#btn-again-nueva.primary"))) : null;
   const siguiente = textoDe(sig);
+  // Cuál de los dos es el grande lo dice la página (`showAgain`): si falta guardar, o es de una campaña, es Compartir.
+  const primeroCompartir = compartir?.classList.contains("primary") === true;
+  const elDeCompartir = compartir ? `<button class="${primeroCompartir ? "primary pantalla-otro" : "ghost"}" type="button" data-compartir data-ico="compartir">${esc(textoDe(compartir))}</button>` : "";
 
   const back = document.createElement("div");
   back.className = `sala pantalla${varios ? " varios" : ""}${muchos ? " muchos" : ""}${lista ? " lista" : ""}${turnos ? " turnos" : ""}`;
@@ -129,8 +134,10 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     // Una tanda de un evento de la v3 todavía no tiene ese enlace (`datosDeLaEspera`): el botón no haría nada.
     (!sinGrabar() && faltan && !esDeUnEvento(frozen) ? `<button class="ghost" type="button" data-espectador data-ico="celular">${esc(t("espQrBoton"))}</button>` : "") +
     // Lo que sigue, a un toque desde la sala. Uno solo es el grande.
-    (compartir ? `<button class="primary pantalla-sig" type="button" data-compartir data-ico="compartir">${esc(textoDe(compartir))}</button>` : "") +
-    (siguiente ? `<button class="${compartir ? "ghost" : "primary pantalla-sig"}" type="button" data-siguiente data-ico="regalo">${esc(siguiente)}</button>` : "") +
+    // Otro sorteo lleva otra marca: la de Siguiente premio la toca el control de presentación.
+    (primeroCompartir ? elDeCompartir : "") +
+    (siguiente ? `<button class="${primeroCompartir ? "ghost" : `primary ${compartir ? "pantalla-otro" : "pantalla-sig"}`}" type="button" data-siguiente data-ico="${compartir ? "otra" : "regalo"}">${esc(siguiente)}</button>` : "") +
+    (primeroCompartir ? "" : elDeCompartir) +
     `<button class="ghost" type="button" data-cerrar data-ico="cerrar">${esc(t("salaCerrar"))}</button></div>` +
     `<div class="pantalla-body">` +
     `<div class="pantalla-ganadores">` +
@@ -240,13 +247,24 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   addEventListener("resize", ajustar);
 
   let cerrada = false;
-  const grabacion = seguirLaGrabacion(back, ajustar);
+  // Si al final falta un toque para guardarlo, o pagar un premio, el grande pasa a ser Compartir: cambia el color (`ficha.css`), y ninguno
+  // cambia de tamaño ni de lugar.
+  const compartirSiQuedaAlgo = (): void => {
+    if (compartir && siguiente && !primeroCompartir && quedaAlgoDeEste()) back.querySelector(".sala-top")?.setAttribute("data-sin-guardar", "");
+  };
+  const pagos = document.getElementById("pagos-box"), ojoDeLosPagos = new MutationObserver(compartirSiQuedaAlgo);
+  if (pagos) ojoDeLosPagos.observe(pagos, { attributes: true, attributeFilter: ["class", "style"], childList: true, subtree: true });
+  const grabacion = seguirLaGrabacion(back, () => {
+    compartirSiQuedaAlgo();
+    ajustar();
+  });
   /** `soltar`: sale de la pantalla completa. Siguiente premio la deja puesta para el show que sigue. */
   const cerrar = (soltar = true): void => {
     if (cerrada) return;
     cerrada = true;
     back.remove();
     grabacion.soltar();
+    ojoDeLosPagos.disconnect();
     document.removeEventListener("tinkazo:comprobante", alComprobante);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
@@ -262,6 +280,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   let estuvo = !!document.fullscreenElement;
   const pantalla = (): void => {
     if (document.fullscreenElement) estuvo = true;
+    else if (estuvo && hayUnCodigoEnGrande()) estuvo = false;
     else if (estuvo) cerrar();
   };
   addEventListener("keydown", tecla);
@@ -301,6 +320,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     if (!sigue(mia)) return;
     const listo = ahora && img ? await pintarQrDelComprobante(img, ahora, lado) : false;
     if (listo) ultimo = ahora;
+    seAgranda(img, "comprobar");
     if (!listo && primero) back.querySelector(".pantalla-qr")?.remove();
     ajustar();
     if (!listo || !img) return;

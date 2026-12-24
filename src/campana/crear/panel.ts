@@ -65,6 +65,7 @@ import {
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 import { textosDeLaTarjeta } from "./tarjeta";
 import { avisarError } from "../../errores/aviso";
+import { cargaOpcional } from "../../carga-opcional";
 import type { ParaCompartir } from "../../ui/pantalla-compartir";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
@@ -312,6 +313,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const dinero = (valor: number): string => {
     const escrito = Number.isInteger(valor) ? String(valor) : valor.toFixed(2);
     return deps.idioma() === "es" ? escrito.replace(".", ",") : escrito;
+  };
+  /** Debajo de lo que se paga en total, cuánto es más o menos en la moneda de quien organiza. */
+  const enSuMoneda = (donde: HTMLElement, valor: number): void => {
+    const lugar = el("div", "ccp-moneda");
+    donde.append(lugar);
+    void cargaOpcional(import("../../precios/linea")).then((m) => m?.ponerEnTuMoneda(lugar, BigInt(Math.round(valor * Number(UNIDADES_POR_DOLAR)))));
   };
   /**
    * El modo de la campaña que se arma. Con el premio en mano, una campaña nueva escribe lo que se lleva cada persona en lugar de
@@ -1187,6 +1194,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       // Con el evento que se paga, el único costo es el servicio: el precio del tamaño elegido, en su renglón.
       const evento = eventoEnDolares(f);
       if (!sinCobro() && evento > 0) premio.append(el("span", "ccp-total", `${tx("ccCostoComision")}: ${dinero(evento)} ${tx("ccDolares")}`));
+      if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && !sinCobro()) enSuMoneda(premio, evento);
     } else premio.append(el("strong", "", premiosTexto(premios(), idioma)));
     if (f.monto !== null && f.premioEnMano === undefined) {
       const premiosElegidos = { monto: f.monto, ganan: f.ganan };
@@ -1202,6 +1210,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
         premio.append(renglon("ccCostoComision", costo.comision));
         if (costo.envios !== undefined) premio.append(renglon("ccCostoEnvios", costo.envios));
         premio.append(renglon("ccCostoTotal", costo.total));
+        if (import.meta.env.VITE_PRECIOS_LOCALES === "1") enSuMoneda(premio, costo.total);
       }
     }
     const cuando = el("div", "ccp-resumen");

@@ -120,14 +120,14 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 
 .mu-nivel { position: relative; width: 100%; max-width: 720px; margin-top: 8px; text-align: center; }
 .mu-titulo { margin: 0; font-size: 16px; line-height: 1; }
-.mu-ver { display: block; width: 100%; min-height: 54px; padding: 0 56px; }
+.mu-ver { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 54px; padding: 0 56px; }
+.mu-ver > i { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--mu-boton); color: var(--mu-boton-letra); --ico-lado: 18px; }
 .mu-letras { display: block; padding: 2px 0 6px; font-size: 40px; font-weight: 900; line-height: 1; letter-spacing: -.035em; white-space: nowrap; color: var(--mu-titulo); -webkit-text-stroke: .15em var(--mu-boton-letra); paint-order: stroke fill; text-shadow: 0 .1em 0 var(--mu-titulo-sombra); }
 .mu-ver:active .mu-letras { transform: scale(.98); }
 .mu-palabra, .mu-palabra span { display: inline-block; }
 .mu-letra { animation: mu-letra 420ms var(--mu-rebote) both; animation-delay: calc(var(--i) * 22ms); }
 @keyframes mu-letra { 0% { transform: translateY(18px) scale(.4) rotate(-14deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .mu-flecha { position: absolute; z-index: 1; top: 0; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; transition: transform 90ms linear, box-shadow 90ms linear; }
-.mu-flecha:active { transform: translateY(5px); box-shadow: none; }
 .mu-antes { left: 0; --empuja: -5px; }
 .mu-despues { right: 0; --empuja: 5px; }
 .mu-flecha::before { animation: mu-empuja 3.6s ease-in-out infinite; }
@@ -141,7 +141,7 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 .mu-dice { width: fit-content; max-width: 100%; margin: 10px auto 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; }
 /* Vacía no ocupa lugar, pero sigue en la página: el lector solo dice lo que cambia en una línea que ya estaba. */
 .mu-dice:empty { margin: 0; padding: 0; }
-.mu-sin-juego :is(.mu-flecha, .mu-abajo) { display: none; }
+.mu-sin-juego :is(.mu-flecha, .mu-abajo, i) { display: none; }
 
 /* La repisa: los premios flotan sobre la gente. */
 .mu-escena > .mu-repisa { display: flex; justify-content: safe center; align-items: flex-end; gap: 2px; width: calc(100% + 24px); max-width: 760px; margin: 0 -12px; padding: 20px 8px 4px; overflow: auto hidden; scrollbar-width: none; scroll-snap-type: x proximity; }
@@ -222,7 +222,7 @@ body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top
 body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0; z-index: 3; }
 
 /* En el ejemplo, Tu gente ofrece una sola cosa y ocupa toda la fila (las otras están en ventanas.css). */
-.mu-formas > #mundo-mi-lista { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
+.mu-formas > :is(#mundo-mi-lista, #mundo-lista-cerrada) { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
 
 /* ---------------------------------------------------------------- la tablet y la compu */
 @media (min-width: 700px) {
@@ -283,9 +283,6 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-azar { width: 46px; padding: 0; }
   .mu-pantalla { display: none; }
 }
-@media (min-width: 700px) and (min-height: 481px), (min-width: 1100px) { .mu-azulejo#mundo-pantalla-detalles { display: none; } }
-/* Con la lista sellada ya está la invitación, con las mismas palabras: queda una sola. */
-[data-sellado]:has(#mundo-invitar:not([hidden])) .mu-azulejo#mundo-pantalla-detalles { display: none; }
 @media (max-width: 359px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } .mu-premio { width: 74px; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */
 @media (max-height: 700px) and (min-width: 700px) {
