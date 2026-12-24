@@ -1,10 +1,11 @@
 import { getLang, t } from "../i18n";
 import type { Oferta, ProductoALaVenta } from "../stellar/alta-oferta";
-import { moverCantidad } from "../stellar/alta-oferta";
+import { moverCantidad, totalDe } from "../stellar/alta-oferta";
 import { textoDeSumar } from "../sumar-textos";
 import type { ReciboDelRegalo } from "./cuenta-lista-flujo";
 import { abrirDialogo } from "./dialogo";
 import "./hoja.css";
+import { cargaOpcional } from "../carga-opcional";
 import { type DesdeDeLaHoja, type FormaDeSumar, type Idioma, TOPE_DE_LECTURA_MS, type VistaDeLaHoja, vistaDeLaHoja, vistaDelQr } from "./sumar-sorteos-vista";
 
 /**
@@ -177,6 +178,8 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
   let aviso: string | null = null;
   let enQr = false;
   const idioma = (): Idioma => (getLang() === "en" ? "en" : "es");
+  /** Lo que cuesta, también en la moneda de esta persona. Baja mientras se lee lo demás: si no llega a tiempo, queda el dólar. */
+  let enSuMoneda: import("../precios/linea").EnUnaVentana | null = null;
 
   const vista = (): VistaDeLaHoja =>
     vistaDeLaHoja({
@@ -362,6 +365,12 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       }
       hijos.push(cuadros);
     }
+    let botonDeMoneda: HTMLElement | null = null;
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1") {
+      const local = v.producto && formas.querySelector(".opcion-precio") ? enSuMoneda?.(totalDe(v.producto.usdc, v.cantidad ?? 1)) : null;
+      if (local) formas.querySelector('[data-forma="dolares"]')?.after(local.renglon);
+      botonDeMoneda = local?.boton ?? null;
+    }
     if (v.qr) {
       const q = boton("hoja-qr", "qr");
       q.setAttribute("aria-label", v.qr.lector);
@@ -373,6 +382,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
       q.addEventListener("click", () => abrirQr());
       hijos.push(q);
     }
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && botonDeMoneda) hijos.push(botonDeMoneda);
     dlg.cuerpo.replaceChildren(...hijos);
     pintarTecla(v);
     if (clave) volverAlFoco(clave);
@@ -522,7 +532,9 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
     const venta: Promise<readonly [Oferta | null, boolean | null]> = f.venta
       ? Promise.all([f.oferta().catch(() => null), f.acceso().catch(() => null)])
       : Promise.resolve([sinVenta, null] as const);
+    const moneda = import.meta.env.VITE_PRECIOS_LOCALES === "1" ? conTope(cargaOpcional(import("../precios/linea")), TOPE_DE_LECTURA_MS, undefined) : null;
     const [regalo, aTiempo] = await Promise.all([conTope(f.regalo(), TOPE_DE_LECTURA_MS, null), conTope<readonly [Oferta | null, boolean | null] | null>(venta, TOPE_DE_LECTURA_MS, null)]);
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1") enSuMoneda = (await moneda)?.enUnaVentana() ?? null;
     if (listo) return;
     leido = { regalo, oferta: aTiempo?.[0] ?? null, acceso: aTiempo?.[1] ?? null, prueba: f.puedePrueba() };
     enCamino = f.venta && aTiempo === null;

@@ -406,6 +406,7 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "stellar/empresa-config.ts": [...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES, "VITE_SITIO_NUEVO", "VITE_GRATIS_MES"],
   // La página de precios nueva, que se escribe al armar: con el ingreso propio no ofrece comprar hasta que se pueda con esa cuenta, y
   // con las campañas cerradas no sale.
+  "precios/en-el-build.ts": ["VITE_PRECIOS_LOCALES"],
   "sitio/precios-nueva-textos.ts": ["VITE_INGRESO_PROPIO", "VITE_CAMPANAS"],
   // Los archivos mínimos, que arman su propio lector por nombre: una variable cada uno.
   "stellar/pagos-bandera.ts": ["VITE_PAGOS"],

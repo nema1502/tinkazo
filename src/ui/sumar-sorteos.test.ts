@@ -351,3 +351,68 @@ describe("la fila del QR", () => {
     expect(accion("qr")).toBeNull();
   });
 });
+
+describe("el precio en la moneda de esta persona (VITE_PRECIOS_LOCALES)", () => {
+  const cuerpo = (): string => hoja()?.querySelector(".dlg-cuerpo")?.innerHTML ?? "";
+  const renglon = (): string | undefined => hoja()?.querySelector("[data-usd]")?.textContent?.replaceAll("\u00a0", " ");
+  /** Lo que baja después, ya bajado: acá se mira la hoja, no la red. */
+  const conLoQueBaja = async (): Promise<void> => {
+    vi.useRealTimers();
+    await import("../precios/linea");
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 11, 25));
+    localStorage.setItem("tinkazo.moneda", "BOB");
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.clear();
+  });
+
+  it("prendido, al lado del precio en dólares va cuánto es más o menos, y cambia con la cantidad", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    await abrir(fuentes({ regalo: async () => null }));
+    expect(hoja()?.querySelector(".opcion-precio")?.textContent).toBe("0,50 dólares");
+    expect(renglon()).toBe("unos Bs 6");
+    accion("mas")?.click();
+    accion("mas")?.click();
+    expect(hoja()?.querySelector(".opcion-precio")?.textContent).toBe("1,50 dólares");
+    expect(renglon()).toBe("unos Bs 18");
+    expect(tecla().textContent).toBe("Pagar 1,50 dólares");
+  });
+
+  it("verlo en otra moneda es un botón, y elegirla no toca la compra", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    await abrir(fuentes({ regalo: async () => null }));
+    const abrirMonedas = hoja()?.querySelector<HTMLButtonElement>(".tm-abrir");
+    expect(abrirMonedas?.textContent).toBe("Ver en otra moneda");
+    abrirMonedas?.click();
+    hoja()?.querySelector<HTMLButtonElement>('[data-moneda="USD"]')?.click();
+    expect(renglon()).toBe("");
+    expect(hoja()?.querySelector(".opcion-precio")?.textContent).toBe("0,50 dólares");
+    expect(localStorage.getItem("tinkazo.moneda")).toBe("USD");
+  });
+
+  it("sin nada para pagar no hay renglón ni botón", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    await abrir(fuentes({ oferta: async () => null }));
+    expect(hoja()?.querySelector("[data-usd], .tm-elegir")).toBeNull();
+  });
+
+  it("apagada, vacía o con otra cosa, la hoja es la de siempre", async () => {
+    await conLoQueBaja();
+    const vistas: string[] = [];
+    for (const v of [undefined, "", "0", " 1", "true"]) {
+      vi.stubEnv("VITE_PRECIOS_LOCALES", v);
+      await abrir(fuentes({ regalo: async () => null }));
+      vistas.push(cuerpo());
+      (hoja()?.querySelector('[data-dlg="x"]') as HTMLButtonElement | null)?.click();
+      await pasa(10_000);
+    }
+    expect(vistas[0]).toContain("0,50 dólares");
+    expect(new Set(vistas).size).toBe(1);
+    expect(vistas[0]).not.toMatch(/data-usd|tm-/);
+  });
+});

@@ -13,6 +13,7 @@ import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
 import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { type MontosDeLaPagina, montosEnTuMoneda } from "../precios/en-el-build";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
 import { cabecera, cabeceraSuelta, pie, type Aqui, type Textos } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
@@ -37,6 +38,8 @@ export interface Contexto {
   readonly evento: { readonly hay: boolean; readonly conDolares: boolean; readonly poner: (texto: string) => string };
   /** La compra de sorteos, abierta para todos. */
   readonly conCompra: boolean;
+  /** Los precios que se dicen también en la moneda de cada persona, o nada con eso apagado. */
+  readonly montos?: MontosDeLaPagina | null;
   /** El cuerpo de hoy, sin tocar. */
   readonly deHoy: string;
 }
@@ -76,6 +79,7 @@ export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>
     retiro: { hay: retiro !== null, poner: (v) => (retiro ? conElCostoDelRetiro(v, retiro) : v) },
     evento: { hay: evento !== null, conDolares: evento !== null && evento.x !== null, poner: (v) => (evento ? conElEvento(v, evento) : v) },
     conCompra: cobroEnElBuild(env) && ventaAbiertaATodos(env),
+    montos: montosEnTuMoneda(env),
     deHoy,
   };
 }

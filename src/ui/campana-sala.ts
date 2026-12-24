@@ -106,6 +106,7 @@ import { laCuentaYaSalio } from "./cuenta-tapada";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
 import { pintarQr } from "./qr";
 import { avisarError } from "../errores/aviso";
+import { cargaOpcional } from "../carga-opcional";
 
 /**
  * El panel de una campaña de empresa, solo con `?campana` (y la bandera `VITE_CAMPANAS`), arriba del cuadro del sorteo.
@@ -4182,6 +4183,21 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     salidas?.pintar(vista === "abierta" && !pasoLaHora() && !listaTrabada());
     pintarElPieDelResultado();
     pintarPlegado();
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1") pintarEnSuMoneda();
+  }
+
+  /** Lo que se paga o falta cargar, dicho más o menos en la moneda de quien organiza, justo arriba de los botones. */
+  function pintarEnSuMoneda(): void {
+    const e = vista === "previa" && cm?.activo() && pasoDeActivar() === null ? cm.estado() : null;
+    const usd = e?.tipo === "lista" ? e.sale : e?.tipo === "falta-cargar" ? (e.saldo > 0n ? e.falta : e.cargar) : e?.tipo === "otra-billetera" && !e.entrar && !e.sinMargen && !e.restoChico ? e.monto : null;
+    const antes = accionesEl.previousElementSibling, suyo = antes instanceof HTMLElement && antes.className === "cpo-moneda" ? antes : null;
+    if (usd === null) return suyo?.remove();
+    const lugar = suyo ?? document.createElement("div");
+    if (!suyo) {
+      lugar.className = "cpo-moneda";
+      accionesEl.before(lugar);
+    }
+    void cargaOpcional(import("../precios/linea")).then((m) => m?.ponerEnTuMoneda(lugar, usd));
   }
 
   /**
