@@ -46,8 +46,8 @@ let turno: Promise<void> = Promise.resolve();
  * la pantalla es grande (la laptop se enchufó a una tele), pide la grande, que toma su lugar recién cuando llegó. La que falló, o la que
  * nunca contestó, se vuelve a pedir la próxima vez que haga falta.
  */
-export function pedirHoja(hoja: Hoja): void {
-  const grande = vaLaGrande(), va = pedidas.get(hoja), puesta = puestas.get(hoja);
+export function pedirHoja(hoja: Hoja, grande = vaLaGrande()): void {
+  const va = pedidas.get(hoja), puesta = puestas.get(hoja);
   if (puesta !== undefined && (puesta || !grande)) return;
   if (va && !va.perdida && (va.grande || !grande)) return;
   // A la colgada se la corta, y recién después sale la nueva: con la misma dirección, el navegador seguiría esperando la misma respuesta.

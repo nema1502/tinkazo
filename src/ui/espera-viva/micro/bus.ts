@@ -89,28 +89,20 @@ export const siluetaSvg = (color: number): string => enSvg(silueta(color).map(([
 
 /* ------------------------------------------------------------------ el letrero */
 
-/** Las lucecitas del letrero: cinco filas de tres, por letra. */
-const LUCES: Readonly<Record<string, string>> = { A: ".1/1.1/111/1.1/1.1", C: ".11/1/1/1/.11", D: "11/1.1/1.1/1.1/11", E: "111/1/11/1/111", G: ".11/1/1.1/1.1/.11", I: "111/.1/.1/.1/111", L: "1/1/1/1/111", M: "1.1/111/111/1.1/1.1", N: "11/1.1/1.1/1.1/1.1", O: ".1/1.1/1.1/1.1/.1", P: "11/1.1/11/1/1", R: "11/1.1/11/1.1/1.1", S: ".11/1/.1/..1/11", T: "111/.1/.1/.1/.1", U: "1.1/1.1/1.1/1.1/111", V: "1.1/1.1/1.1/1.1/.1", Y: "1.1/1.1/.1/.1/.1", Z: "111/..1/.1/1/111" };
-
-export interface Lucecitas {
-  /** Cuánto hay de una lucecita a la otra. */
-  readonly paso: number;
-  /** Los renglones de la pantalla, prendidos o no: desde dónde y hasta dónde. */
-  readonly renglones: readonly (readonly [x: number, y: number, hasta: number])[];
-  readonly prendidas: readonly (readonly [x: number, y: number])[];
-}
-/** Qué lucecitas prende el nombre del lugar a donde va. Un nombre largo las lleva más juntas, y nunca se corta. */
-export function lucesDe(nombre: string): Lucecitas {
-  const letras = [...nombre.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase()], columnas = letras.length * 4 - 1, paso = Math.min(1.12, (LETRERO.ancho - 1.4) / columnas);
-  const caben = Math.floor((LETRERO.ancho - 1.2) / paso), todas = caben - ((caben - columnas) % 2), medio = LETRERO.x + LETRERO.ancho / 2, y0 = LETRERO.y + LETRERO.alto / 2 - 2 * paso, x0 = medio - ((columnas - 1) / 2) * paso, borde = medio - ((todas - 1) / 2) * paso, r = (n: number): number => +n.toFixed(2);
-  return {
-    paso,
-    renglones: Array.from({ length: 5 }, (_, j) => [r(borde), r(y0 + j * paso), r(borde + (todas - 1) * paso + 0.01)] as const),
-    prendidas: letras.flatMap((l, i) => (LUCES[l] ?? "").split("/").flatMap((fila, j) => [...fila].flatMap((q, k) => (q === "1" ? [[r(x0 + (i * 4 + k) * paso), r(y0 + j * paso)] as const] : [])))),
-  };
-}
-/** El letrero prendido: cada lucecita es un punto redondo con su resplandor. Las apagadas también se ven, apenas. */
+/** Los colores del letrero: sus lucecitas apagadas, el resplandor y las letras. */
+export const LUCES = { apagadas: "#3b2233", brillo: "#ff8a1f", letras: "#ffc04d" } as const;
+/** De qué tamaño va el nombre en el letrero, en unidades del micro: entero y lo más grande que entra, sea cual sea la letra del aparato. */
+export const letraDelLetrero = (nombre: string): number => +Math.min(5.8, (LETRERO.ancho - 2) / ([...nombre].length * 0.6)).toFixed(2);
+/** El medio del letrero, y el renglón donde se apoya una letra de ese tamaño. */
+export const enElLetrero = (letra: number): readonly [x: number, y: number] => [LETRERO.x + LETRERO.ancho / 2, +(LETRERO.y + LETRERO.alto / 2 + letra * 0.3).toFixed(2)];
+/** El letrero prendido: el nombre del lugar a donde va, con letras de verdad y su resplandor, sobre las lucecitas apagadas. */
 export function letreroSvg(nombre: string): string {
-  const { paso, renglones, prendidas } = lucesDe(nombre), d = prendidas.map(([x, y]) => `M${x} ${y}h0`).join(""), trazo = (color: string, grosor: number, mas: string): string => `<path fill="none" stroke="${color}" stroke-linecap="round" stroke-width="${+(grosor * paso).toFixed(2)}" ${mas}/>`;
-  return enSvg(trazo("#3b2233", 0.6, `stroke-dasharray="0 ${+paso.toFixed(4)}" d="${renglones.map(([x, y, hasta]) => `M${x} ${y}H${hasta}`).join("")}"`) + trazo("#ff8a1f", 1.75, `opacity=".28" d="${d}"`) + trazo("#ffb02e", 0.84, `d="${d}"`) + trazo("#fff0b8", 0.4, `d="${d}"`), "mi-letrero");
+  const letra = letraDelLetrero(nombre), [x, y] = enElLetrero(letra), { x: x0, y: y0, ancho, alto } = LETRERO, renglon = ancho - 2.4;
+  return enSvg(
+    `<path fill="none" stroke="${LUCES.apagadas}" stroke-linecap="round" stroke-width=".5" stroke-dasharray="0 1.1" d="M${x0 + 1.2} ${y0 + 0.85}h${renglon}${`m-${renglon} 1.1h${renglon}`.repeat(5)}"/>` +
+      `<text class="mi-dice" x="${x}" y="${y}" text-anchor="middle" font-size="${letra}" font-weight="700" fill="${LUCES.letras}" stroke="${LUCES.brillo}" stroke-width="1.5" stroke-opacity=".34" stroke-linejoin="round" paint-order="stroke">${nombre}</text>` +
+      // Donde el micro es muy chico para leerlo: una guirnalda de luces, que no hace fuerza por decir nada.
+      `<path class="mi-guirnalda" fill="none" stroke="${LUCES.letras}" stroke-linecap="round" stroke-width="2.5" stroke-dasharray="0 5" d="M${x0 + 4.5} ${y0 + alto / 2}h${ancho - 8.9}"/>`,
+    "mi-letrero",
+  );
 }

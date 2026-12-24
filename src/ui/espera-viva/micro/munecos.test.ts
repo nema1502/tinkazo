@@ -2,13 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clavesDeLista } from "../../../personajes/lista";
 
-/** Los muñecos en las ventanillas: hasta que llega el de cada quien se ve su sombra, y nadie sale primero dibujado de otra manera. */
+/** Los muñecos en las ventanillas: hasta que llega el de cada quien se ve su sombra. Si demora demasiado va su figura en color, y así nadie cambia dos veces sin motivo. */
 const hechos = vi.hoisted(() => new Map<string, HTMLCanvasElement>());
 const pide = vi.hoisted(() => vi.fn());
 const aparato = vi.hoisted(() => ({ puede: true, webgl: true, lento: false }));
 vi.mock("../../../games/webgl", () => ({ hasWebGL: () => aparato.webgl }));
 vi.mock("../../../personajes/retrato", () => ({ copiaDelRetrato: (k: string | null) => (k !== null && hechos.has(k) ? retrato() : null), hayRetratos: () => aparato.puede, seDejaron: () => aparato.lento, pedirRetratos: pide }));
-const { montarViaje } = await import("./index");
+const { SIN_MUNECO_MS, montarViaje } = await import("./index");
 
 const NOMBRES = Array.from({ length: 12 }, (_, i) => `Persona${i} Apellido${i}`), claves = clavesDeLista(NOMBRES);
 const retrato = (): HTMLCanvasElement => Object.assign(document.createElement("canvas"), { width: 128, height: 128, className: "fig" });
@@ -66,6 +66,33 @@ describe("los muñecos en el micro", () => {
 
   it("los que llegan después entran cuando el viaje sigue", async () => {
     montar();
+    for (const k of claves) if (k) hechos.set(k, retrato());
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(enLasVentanillas("canvas.fig")).toBeGreaterThan(4);
+    expect(enLasVentanillas("svg.fig")).toBe(0);
+  });
+
+  it("si demoran demasiado, nadie se queda en sombra: cada quien va en color, y su muñeco igual entra cuando llega", async () => {
+    const suya = claves[0] as string;
+    hechos.set(suya, retrato());
+    montar();
+    await vi.advanceTimersByTimeAsync(SIN_MUNECO_MS + 1_000);
+    expect(sombras()).toBe(0);
+    expect(figuras()).toBeGreaterThan(3);
+    // Quien ya tenía su muñeco sigue con él.
+    expect(document.querySelector(".mi-gente[data-de=\"0\"] > canvas")).not.toBeNull();
+    for (const k of claves) if (k) hechos.set(k, retrato());
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(enLasVentanillas("canvas.fig")).toBeGreaterThan(4);
+    expect(enLasVentanillas("svg.fig")).toBe(0);
+  });
+
+  it("si llegan a los pocos segundos, cada quien cambia una sola vez: de la sombra a su muñeco, sin pasar por la figura", async () => {
+    montar();
+    for (let t = 0; t < 5_000; t += 250) {
+      await vi.advanceTimersByTimeAsync(250);
+      expect(figuras()).toBe(0);
+    }
     for (const k of claves) if (k) hechos.set(k, retrato());
     await vi.advanceTimersByTimeAsync(1_100);
     expect(enLasVentanillas("canvas.fig")).toBeGreaterThan(4);

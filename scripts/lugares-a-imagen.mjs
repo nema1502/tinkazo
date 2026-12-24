@@ -29,6 +29,12 @@ const todos = Object.keys(MAQUETAS), pedidos = process.argv.slice(2), van = pedi
 for (const p of van) if (!todos.includes(p)) throw new Error(`No hay un lugar ${p}. Hay: ${todos.join(", ")}`);
 mkdirSync(SALIDA, { recursive: true });
 
+/**
+ * Cuántas unidades puede apartarse la silueta de cada plano (el de lejos y el del medio) de su borde de verdad. Van con la página, que tiene un
+ * tope de peso: se cuida más el detalle donde hace al lugar, como las casas escalonadas, y menos donde son lomas.
+ */
+const TOSCA = { santacruz: [2.2, 3], lapaz: [1.8, 1.5], uyuni: [1.8, 2.2], sucre: [1.8, 2.5], cusco: [1.8, 1.2], cartagena: [1.8, 2.2], montevideo: [1.2, 2.5], acolman: [1.8, 1.2] };
+
 /** Lo mismo con menos píxeles por unidad: cada uno es el promedio de lo que tapa, y lo transparente no le pone color. */
 function achicar({ rgba, ancho, alto }, k) {
   if (k === GRANDE) return { rgba, ancho, alto };
@@ -78,7 +84,7 @@ function acomodar(cosas) {
  * La silueta de un plano: el borde de todo lo que está apoyado en el piso, en rondas de pocos puntos, y su color en cuatro alturas. Lo que
  * flota (una nube, una estrella) no va.
  */
-function silueta({ rgba, ancho, alto }, k, paso = 1) {
+function silueta({ rgba, ancho, alto }, k, tosca, paso = 1) {
   const W = ANCHO / paso, H = ALTO / paso, lado = k * paso, llena = new Uint8Array(W * H), color = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     let cubre = 0;
@@ -109,9 +115,16 @@ function silueta({ rgba, ancho, alto }, k, paso = 1) {
   }
   const lejos = (p, a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); return l ? Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / l : Math.hypot(p[0] - a[0], p[1] - a[1]); };
   const menos = (r, tosca) => { if (r.length < 3) return r; const a = r[0], b = r[r.length - 1], [peor, d] = r.reduce(([i, m], p, j) => { const q = lejos(p, a, b); return q > m ? [j, q] : [i, m]; }, [0, 0]); return d < tosca ? [a, b] : [...menos(r.slice(0, peor + 1), tosca).slice(0, -1), ...menos(r.slice(peor), tosca)]; };
-  const TOSCA = 0.9, area = (r) => Math.abs(r.reduce((s, [x, y], i) => { const [a, b] = r[(i + 1) % r.length]; return s + x * b - a * y; }, 0)) / 2;
+  // La tira se repite: lo que llega al borde del costado termina derecho en el borde. Sus esquinas ahí se quedan todas, o quedaría una rendija.
+  const enElBorde = ([x]) => x === 0 || x === W, esquina = (r, i) => enElBorde(r[i]) && !(r.at(i - 1)[0] === r[i][0] && r[(i + 1) % r.length][0] === r[i][0]);
+  const area = (r) => Math.abs(r.reduce((s, [x, y], i) => { const [a, b] = r[(i + 1) % r.length]; return s + x * b - a * y; }, 0)) / 2;
   const trazo = rondas.filter((r) => area(r) > 30).map((r) => {
-    const medio = r.length >> 1, puntos = [...menos(r.slice(0, medio + 1), TOSCA).slice(0, -1), ...menos([...r.slice(medio), r[0]], TOSCA).slice(0, -1)];
+    const fijas = r.flatMap((_, i) => (esquina(r, i) ? [i] : [])), [desde] = fijas.length ? fijas : [0], vuelta = [...r.slice(desde), ...r.slice(0, desde + 1)];
+    const cortes = fijas.length ? [...fijas.map((i) => i - desde), r.length] : [0, r.length >> 1, r.length];
+    const borde = cortes.slice(1).flatMap((hasta, i) => menos(vuelta.slice(cortes[i], hasta + 1), tosca).slice(0, -1));
+    // Un punto en el medio de una recta no dice nada, y lo que quedó más fino que la tolerancia tampoco.
+    const puntos = borde.filter(([x, y], i) => { const [a, b] = borde.at(i - 1), [c, d] = borde[(i + 1) % borde.length]; return (x - a) * (d - y) !== (c - x) * (y - b); });
+    if (puntos.length < 3) return "";
     let [x, y] = puntos[0];
     return `M${x * paso} ${y * paso}l${puntos.slice(1).map(([a, b]) => { const v = `${(a - x) * paso} ${(b - y) * paso}`; [x, y] = [a, b]; return v; }).join(" ")}z`.replaceAll(" -", "-");
   }).join("");
@@ -152,7 +165,7 @@ for (const id of van) {
     const [peso, calidad] = aWebp(todo, W, H, tope, new URL(`${id}-${tamano}.webp`, SALIDA));
     console.log(`${id} ${tamano}: ${W} por ${H}, ${(peso / 1024).toFixed(1)} KB, calidad ${calidad}, ${((Date.now() - empieza) / 1000).toFixed(0)} s`);
   }
-  const hoja = { alto, lejos: [0, filas[0], silueta(lejos, k0)], medio: [yMedio, filas[1], silueta(medio, k0)], cosas: Object.fromEntries(Object.entries(cosas).map(([n, c]) => [n, [donde.lugar[n][0], yCosas + donde.lugar[n][1], c.ancho, c.alto, c.cuadros.length]])) };
+  const hoja = { alto, lejos: [0, filas[0], silueta(lejos, k0, TOSCA[id][0])], medio: [yMedio, filas[1], silueta(medio, k0, TOSCA[id][1])], cosas: Object.fromEntries(Object.entries(cosas).map(([n, c]) => [n, [donde.lugar[n][0], yCosas + donde.lugar[n][1], c.ancho, c.alto, c.cuadros.length]])) };
   hojas[id] = JSON.stringify({ huella: huellaDelArchivo(id), ...hoja }).replace(/"(\w+)":/g, "$1: ").replaceAll(",", ", ").replaceAll("{", "{ ").replaceAll("}", " }");
   huellas[id] = huellaDelLugar(lugar, cosas);
 }
