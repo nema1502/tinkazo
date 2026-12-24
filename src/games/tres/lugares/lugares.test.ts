@@ -47,7 +47,7 @@ describe("los lugares en maqueta", () => {
   });
 
   it("no queda en la carpeta ninguna imagen que nadie use", () => {
-    expect(readdirSync(IMAGENES).sort()).toEqual(LUGARES.flatMap((l) => [`${l}-celular-g.webp`, `${l}-celular.webp`, `${l}-tele.webp`]).sort());
+    expect(readdirSync(IMAGENES).sort()).toEqual(LUGARES.flatMap((l) => [`${l}-celular-g.webp`, `${l}-celular.webp`, `${l}-tele.webp`]).concat("camino.webp").sort());
   });
 });
 

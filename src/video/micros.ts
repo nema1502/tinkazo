@@ -6,9 +6,9 @@
 
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { pintarPremio, premioListo } from "../premios-vivos/lienzo";
-import { ALTO_MICRO, bulto, chapa, CREMA, FONDO, HOJA, HUECOS, LETRAS, LLAMA, LOGO_STELLAR, lucesDe, PINTURAS, RADIO, rueda, RUEDAS, silueta, STELLAR, SUELO, TECHO, VOLANTE, type Lugar, type Recorte } from "../ui/espera-viva/micro/bus";
+import { ALTO_MICRO, bulto, chapa, CREMA, FONDO, HOJA, HUECOS, LETRAS, LLAMA, LOGO_STELLAR, LUCES, letraDelLetrero, enElLetrero, PINTURAS, RADIO, rueda, RUEDAS, silueta, STELLAR, SUELO, TECHO, VOLANTE, type Lugar, type Recorte } from "../ui/espera-viva/micro/bus";
 import { imagenDelMicro, type Hoja } from "../ui/espera-viva/micro/imagenes";
-import { lienzoNuevo } from "./lienzo";
+import { FUENTE_DE, lienzoNuevo } from "./lienzo";
 import type { Pincel } from "./tipos";
 
 /** El aire que se le deja arriba, para lo que lleva en el techo, en unidades del micro. */
@@ -105,15 +105,17 @@ export async function hacerMicros(cuantos: number, destino: string, premios: rea
     atras(color, i),
     enLaCaja((c) => {
       poner(c, chapa(color));
-      const { paso, prendidas } = lucesDe(destino);
-      for (const [tono, grosor] of [["rgba(255,138,31,.28)", 1.75], ["#ffb02e", 0.84], ["#fff0b8", 0.4]] as const) {
-        c.fillStyle = tono;
-        for (const [x, y] of prendidas) {
-          c.beginPath();
-          c.arc(x * u, y * u, (grosor * paso * u) / 2, 0, Math.PI * 2);
-          c.fill();
-        }
-      }
+      const letra = letraDelLetrero(destino), [x, y] = enElLetrero(letra);
+      c.font = FUENTE_DE(letra * u, 700);
+      c.textAlign = "center";
+      c.lineJoin = "round";
+      c.lineWidth = 1.5 * u;
+      c.globalAlpha = 0.34;
+      c.strokeStyle = LUCES.brillo;
+      c.strokeText(destino, x * u, y * u);
+      c.globalAlpha = 1;
+      c.fillStyle = LUCES.letras;
+      c.fillText(destino, x * u, y * u);
     }),
     enLaCaja((c) => {
       poner(c, chapa(color));

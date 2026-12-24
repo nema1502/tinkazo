@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { distancia } from "../../../ayuda-de-pruebas-color";
 import { separaElPelo } from "../../../ayuda-de-pruebas-figura";
 import { ADENTRO, ASIENTO, PINTURAS, PLACA, u as en, VENTANILLA } from "./bus";
-import { LETRAS_DEL_LUGAR, lugarDelNombre, montarViaje, premiosDe, SALIDA_MS, type DatosDelMicro, type Viaje } from "./index";
+import { letrasDe, lugarDelNombre, montarViaje, premiosDe, SALIDA_MS, type DatosDelMicro, type Viaje } from "./index";
 import { clavesDeLista } from "../../../personajes/lista";
 import { figuraSvg } from "../../../personajes/svg";
 import { A_LA_VISTA, ALTO, ANCHO, CABLE, COPIAS, filaDe, hojaDe, LUGAR, paisaje, SALE, siluetaDe } from "./lugares";
@@ -121,7 +121,7 @@ describe("el viaje en la página", () => {
   it("las imágenes del micro del medio se piden antes que las de los costados", async () => {
     vi.resetModules();
     const pedidas: unknown[] = [];
-    vi.doMock("./imagenes", () => ({ pedirHoja: (h: unknown) => pedidas.push(h), pedirLosDe: () => pedidas.push("las demás"), pedirElPrimero: () => undefined }));
+    vi.doMock("./imagenes", () => ({ vaLaGrande: () => false, pedirHoja: (h: unknown) => pedidas.push(h), pedirLosDe: () => pedidas.push("las demás"), pedirElPrimero: () => undefined }));
     const { montarViaje: armar } = await import("./index");
     vi.doUnmock("./imagenes");
     document.body.innerHTML = `<div class="espera"></div>`;
@@ -135,7 +135,7 @@ describe("el viaje en la página", () => {
   it("al abrir la herramienta baja el primer micro, también en un navegador que no sabe avisar cuándo está quieto", async () => {
     vi.resetModules();
     const pedir = vi.fn();
-    vi.doMock("./imagenes", () => ({ pedirHoja: () => undefined, pedirLosDe: () => undefined, pedirElPrimero: pedir }));
+    vi.doMock("./imagenes", () => ({ vaLaGrande: () => false, pedirHoja: () => undefined, pedirLosDe: () => undefined, pedirElPrimero: pedir }));
     const { adelantar } = await import("./index");
     vi.doUnmock("./imagenes");
     vi.stubGlobal("requestIdleCallback", undefined);
@@ -213,18 +213,22 @@ describe("el viaje en la página", () => {
     (capa.querySelector(".espera-top") as HTMLElement).getBoundingClientRect = caja(0, 135);
     (capa.querySelector(".espera-reloj") as HTMLElement).getBoundingClientRect = caja(440, 630);
     dispatchEvent(new Event("resize"));
-    expect(uno(".mi")?.hasAttribute("data-justo")).toBe(true);
     expect(tope()[1]).toBe(tope()[0]);
+    // En el celular de quien mira no hay QR: el nombre va en un solo renglón, que es el lugar que la lista de abajo le deja.
+    expect(uno(".mi")?.hasAttribute("data-justo")).toBe(false);
     // Y el nombre se achica hasta donde empieza el cartel: no queda abajo.
     const qr = document.createElement("figure");
     qr.className = "espera-qr";
     qr.getBoundingClientRect = () => ({ left: 170, right: 346, top: 12, bottom: 190, width: 176, height: 178 }) as DOMRect;
     capa.append(qr);
     dispatchEvent(new Event("resize"));
-    const letra = parseFloat(uno(".mi")?.style.getPropertyValue("--cabe") ?? "");
+    expect(uno(".mi")?.hasAttribute("data-justo")).toBe(true);
+    const letras = parseFloat(uno(".mi-nombre")?.style.getPropertyValue("--letras") ?? ""), letra = parseFloat(uno(".mi")?.style.getPropertyValue("--cabe") ?? "") / letras;
     expect(letra).toBeGreaterThan(20);
-    expect(16 + letra * LETRAS_DEL_LUGAR).toBeLessThan(170);
-    expect(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")).toMatch(/\[data-justo\] \.mi-nombre \{ font-size: min\([^}]*var\(--cabe/);
+    const dice = LUGAR[todos(".mi-lugar").at(-1)?.dataset.lugar as (typeof LUGARES)[number]].nombre;
+    expect(letras).toBe(letrasDe(dice));
+    expect(18 + letra * letras).toBeLessThan(170);
+    expect(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")).toMatch(/\[data-justo\] \.mi-nombre \{ font-size: min\([^}]*calc\(var\(--cabe\) \/ var\(--letras\)\)/);
     vi.unstubAllGlobals();
   });
 
@@ -322,7 +326,8 @@ describe("el viaje en la página", () => {
     for (let i = 0; i < 30; i++) {
       await vi.advanceTimersByTimeAsync(1_000);
       const id = todos(".mi-lugar").at(-1)?.dataset.lugar as (typeof LUGARES)[number];
-      expect([...(uno(".mi-nombre") as HTMLElement).children].map((l) => l.textContent).join("")).toBe(LUGAR[id].nombre);
+      expect(uno(".mi-nombre")?.textContent).toBe(LUGAR[id].nombre);
+      expect(uno("[data-cerca] .mi-dice")?.textContent).toBe(LUGAR[id].nombre);
       expect(uno("[data-cerca]")?.dataset.en).toBe(id);
       pasados.add(id);
     }
@@ -421,7 +426,7 @@ describe("los ocho lugares", () => {
     for (const cual of ["lejos", "medio"] as const) {
       const { colores, trazo } = siluetaDe(id, cual);
       expect(colores.join(" ")).toMatch(/^(#[0-9a-f]{6} ?){4}$/);
-      const x: number[] = [], abajo: number[] = [];
+      const x: number[] = [], abajo: number[] = [], alto = { [0]: ALTO, [ANCHO]: ALTO };
       for (const ronda of trazo.split("M").slice(1)) {
         const [cx = 0, cy = 0, ...pasos] = (ronda.match(/-?\d+/g) ?? []).map(Number);
         let [px, py] = [cx, cy];
@@ -429,10 +434,13 @@ describe("los ocho lugares", () => {
           if (i >= 0) [px, py] = [px + (pasos[i] ?? 0), py + (pasos[i + 1] ?? 0)];
           x.push(px);
           if (py === ALTO) abajo.push(px);
+          if (px === 0 || px === ANCHO) alto[px] = Math.min(alto[px] ?? ALTO, py);
         }
       }
       expect([Math.min(...x), Math.max(...x)]).toEqual([0, ANCHO]);
       expect([Math.min(...abajo), Math.max(...abajo)]).toEqual([0, ANCHO]);
+      // Los dos costados bajan derechos hasta el piso: si uno llega en diagonal, en cada costura se ve una rendija de cielo.
+      expect(Math.max(alto[0] ?? NaN, alto[ANCHO] ?? NaN)).toBeLessThan(ALTO - 10);
     }
   });
 
@@ -531,12 +539,10 @@ describe("los ocho lugares", () => {
     // El salar refleja al micro y a su gente, cada quien en su ventanilla. Ningún logo aparece dado vuelta.
     const agua = uno("[data-cerca] .mi-reflejo") as HTMLElement, sentados = (en: Element | null): string[] => [...(en?.querySelectorAll<HTMLElement>(".mi-gente[data-de]") ?? [])].map((g) => `${g.dataset.de} ${g.style.left}`);
     expect(sentados(agua).length).toBeGreaterThan(0);
-    // Aparece cuando el agua ya pasó por debajo, no sobre la calle del lugar anterior.
-    expect(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")).toMatch(/\.mi-reflejo \{[^}]*animation: mi-refleja [.\d]+s [.\d]+s ease-out backwards/);
     // De día los faros no alumbran, y la orilla del agua se funde con la imagen.
     expect(uno("[data-cerca]")?.style.getPropertyValue("--faros")).toBe("0");
     expect(paisaje("uyuni")).toContain(`--orilla:${LUGAR.uyuni.calle[0]}`);
-    expect(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")).toMatch(/\[data-espejo\] \.mi-calle::before \{[^}]*linear-gradient\(transparent, var\(--orilla\)\)/);
+    expect(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")).toMatch(/\[data-espejo\] \.mi-cerca::after \{[^}]*linear-gradient\(transparent, var\(--orilla\)\)/);
     expect(sentados(agua)).toEqual(sentados(uno("[data-cerca] .mi-brinco")));
     expect(agua.querySelector(".mi-stellar, .mi-placa, .mi-destino")).toBeNull();
     expect(agua.lastElementChild?.closest(".mi-reflejo")?.querySelector(".mi-chapa + .mi-sin-letras")).not.toBeNull();

@@ -46,7 +46,7 @@ export function lienzoNuevo(ancho: number, alto: number): { lienzo: HTMLCanvasEl
 
 const fuente = (px: number, peso: number): string => `${peso} ${px}px ${FUENTE}`;
 /** La letra más gruesa, de ese tamaño. */
-export const FUENTE_DE = (px: number): string => fuente(px, 900);
+export const FUENTE_DE = (px: number, peso = 900): string => fuente(px, peso);
 
 /** Lo ya medido y lo ya acomodado: en cada cuadro se pregunta lo mismo, y medir una letra cuesta más que pintarla. */
 const anchos = new Map<string, number>(), lugares = new Map<string, Acomodado>();
