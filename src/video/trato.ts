@@ -2,6 +2,7 @@
 
 import type { FiguraDelJuego, JuegoEnVideo } from "../games/para-el-video";
 import type { Lang } from "../idioma";
+import type { VESTIDOR } from "../personajes/clave";
 import type { Beacon, Game } from "../state";
 
 /** Lo que la página le deja al cuarto. */
@@ -10,6 +11,8 @@ export interface PedidoAlCuarto {
   readonly participantes: readonly string[];
   /** La lista entera del sorteo: de ella sale la cara de cada persona, aunque en este juego ya no estén todas. */
   readonly lista: readonly string[];
+  /** Lo que eligió quien está adentro (`src/vestidor/`). El cuarto tiene sus propias piezas, y sin esto saldría con el personaje de su nombre. */
+  readonly personajes?: typeof VESTIDOR;
   readonly ganadores: readonly number[];
   readonly ronda: Beacon;
   readonly idioma: Lang;

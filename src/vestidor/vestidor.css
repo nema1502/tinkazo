@@ -1,0 +1,141 @@
+/* El vestidor (#849). En el celular es la pantalla entera: tu personaje arriba, la fila de partes, sus opciones y las dos acciones, siempre a
+   la vista. En la compu, y con el celular acostado, el muñeco va de un lado y lo demás del otro. Los colores son los de las ventanas de la
+   herramienta (src/ui/ventanas/ventanas.css), que ya están cuando se abre Tu cuenta. */
+.vst { position: fixed; inset: 0; box-sizing: border-box; display: none; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: var(--vn-panel); color: var(--vn-tinta); font-size: 17px; line-height: 1.3; overflow: hidden; }
+.vst[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+.vst::backdrop { background: rgb(12 8 22 / .62); }
+.vst *, .vst *::before, .vst *::after { box-sizing: border-box; }
+.vst :is(button, input) { margin: 0; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.vst button { border: 0; background: none; }
+.vst svg { display: block; width: 26px; height: 26px; }
+.vst [hidden] { display: none; }
+.vst :focus-visible { outline: 3px solid var(--vn-tinta); outline-offset: 2px; }
+
+.vst-cab { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 4px max(18px, env(safe-area-inset-left)); }
+.vst-cab h2 { flex: 1; margin: 0; font-size: clamp(19px, 5.9vw, 26px); font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+/* Chico, al lado de la equis: no tapa a nadie. Con poco ancho va en dos renglones. */
+.vst .vst-mio { max-width: 6.6em; min-height: 44px; padding: 3px 10px; border-radius: 13px; background: var(--vn-suave); box-shadow: 0 3px 0 var(--vn-canto); font-size: 14px; font-weight: 800; line-height: 1.1; text-wrap: balance; }
+.vst :is(.vst-x, .vst-gira) { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 13px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
+
+/* ---------------------------------------------------------------- tu personaje */
+.vst-lugar { position: relative; min-height: 0; overflow: hidden; background: radial-gradient(circle at 50% 44%, var(--vn-piso), transparent 64%), linear-gradient(var(--vn-panel), var(--vn-piso-2)); }
+.vst-lienzo { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.vst-lienzo:active { cursor: grabbing; }
+.vst-lienzo:focus-visible { outline-offset: -4px; border-radius: 12px; }
+.vst-lienzo > canvas { display: block; width: 100%; height: 100%; opacity: 0; }
+.vst-lienzo[data-lista] > canvas { opacity: 1; }
+.vst .vst-gira { position: absolute; bottom: 12px; z-index: 1; border-radius: 50%; }
+.vst .vst-gira:nth-of-type(1) { left: max(12px, env(safe-area-inset-left)); }
+.vst .vst-gira:nth-of-type(2) { right: max(12px, env(safe-area-inset-right)); }
+
+/* ---------------------------------------------------------------- las partes */
+/* El ancho de cada una deja asomar a la que sigue: así se nota que hay más. */
+.vst-mandos { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); min-height: 0; background: var(--vn-panel); }
+.vst .vst-partes { display: flex; gap: 4px; padding: 8px max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left)); overflow: auto hidden; overscroll-behavior: contain; }
+.vst .vst-parte { flex: 1 0 auto; display: grid; justify-items: center; align-content: center; gap: 2px; min-width: min(22%, 96px); min-height: 60px; padding: 5px 6px; border-radius: 15px; color: var(--vn-tinta-2); font-size: 15px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.vst .vst-parte[aria-selected="true"] { background: var(--vn-boton); color: var(--vn-boton-letra); }
+.vst .vst-partes :focus-visible { outline-offset: -3px; }
+.vst .vst-parte[aria-selected="true"]:focus-visible { outline-color: var(--vn-magenta); }
+
+/* ---------------------------------------------------------------- las opciones */
+.vst-panel { height: clamp(150px, 27vh, 250px); padding: 4px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--vn-borde) transparent; }
+.vst-grupo { min-width: 0; margin: 0 0 10px; padding: 0; border: 0; }
+.vst-grupo > legend { margin: 0 0 4px; padding: 0; color: var(--vn-tinta-2); font-size: 15px; font-weight: 800; }
+/* Con un solo grupo, el nombre de la parte ya lo dice: queda para el lector de pantalla. */
+.vst-uno legend, .vst-aviso { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vst-fila { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.vst-op { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; min-width: 0; padding: 3px 1px 7px; border-radius: 16px; background: var(--vn-suave); font-size: 14px; font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
+.vst-op > span { max-width: 100%; hyphens: auto; overflow-wrap: anywhere; }
+.vst-op > canvas { display: block; width: 100%; max-width: 88px; aspect-ratio: 1; opacity: 0; }
+.vst-op > canvas[data-lista] { opacity: 1; }
+/* El botón de elegir es el del navegador: ocupa toda la opción, y lo que se ve es lo de encima. */
+.vst .vst-op > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.vst-op:has(:checked) { background: var(--vn-panel); box-shadow: 0 0 0 4px var(--vn-magenta); }
+.vst-op:has(:focus-visible) { outline: 3px solid var(--vn-tinta); outline-offset: 5px; }
+/* La tilde: lo elegido no se dice solo con el color del borde. */
+.vst-op:has(:checked)::after { content: ""; position: absolute; top: -5px; right: -5px; width: 26px; height: 26px; border-radius: 50%; background: var(--vn-magenta) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'><path d='m6 12.5 4 4 8-8.5'/></svg>") center / 20px no-repeat; }
+.vst-colores .vst-fila { grid-template-columns: repeat(auto-fill, 50px); gap: 9px; justify-content: start; padding: 5px; }
+.vst-colores .vst-op { width: 50px; height: 50px; padding: 0; border-radius: 50%; background: none; }
+.vst-op > i { position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .22), inset 0 0 0 3px rgb(255 255 255 / .3); }
+/* En el celular los colores van en un renglón que se corre con el dedo: debajo se ven las opciones sin bajar. */
+@media (max-width: 699px) and (min-height: 481px) {
+  .vst-panel:not(.vst-uno) .vst-colores .vst-fila { display: flex; gap: 10px; margin-inline: -14px; padding: 6px 16px 8px; overflow: auto hidden; overscroll-behavior: contain; }
+  .vst-panel:not(.vst-uno) .vst-colores .vst-op { flex: none; }
+}
+.vst-uno .vst-fila { padding-top: 6px; }
+.vst-uno.vst-panel .vst-colores .vst-fila { grid-template-columns: repeat(auto-fill, 62px); gap: 14px; }
+.vst-uno .vst-colores .vst-op { width: 62px; height: 62px; }
+.vst-nota { margin: 10px 0 8px; color: var(--vn-tinta-2); font-size: 16px; font-weight: 700; }
+.vst .vst-otra { min-height: 48px; padding: 4px 16px; border-radius: 14px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); font-size: 16px; font-weight: 800; }
+
+/* ---------------------------------------------------------------- las acciones */
+.vst-pie { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); border-top: 1px solid var(--vn-linea); }
+.vst .vst-pie > button { flex: 1 1 116px; min-height: 54px; padding: 6px 12px; border-radius: 16px; font-size: 19px; font-weight: 900; line-height: 1.1; }
+.vst .vst-azar { background: var(--vn-suave); box-shadow: 0 5px 0 var(--vn-canto); }
+.vst .vst-listo { background: var(--vn-magenta); color: #191919; box-shadow: 0 5px 0 var(--vn-magenta-canto); }
+.vst :is(.vst-x, .vst-gira, .vst-mio, .vst-azar, .vst-listo):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--vn-canto); }
+.vst .vst-listo:active { box-shadow: 0 1px 0 var(--vn-magenta-canto); }
+.vst-aviso { margin: 0; }
+.vst-aviso.vst-se-ve { position: static; flex: 1 0 100%; width: auto; height: auto; clip-path: none; white-space: normal; font-size: 16px; font-weight: 700; }
+@media (hover: hover) {
+  .vst :is(.vst-x, .vst-gira, .vst-mio, .vst-azar):hover, .vst-op:not(:has(:checked), .vst-colores *):hover, .vst .vst-parte:not([aria-selected="true"]):hover { background: var(--vn-suave-2); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vst { animation: vst-entra 300ms cubic-bezier(.2, .8, .2, 1) both; }
+  .vst-lienzo > canvas, .vst-op > canvas { transition: opacity 200ms linear; }
+  .vst button, .vst-op { transition: transform 80ms linear, box-shadow 80ms linear; }
+  .vst-op:active { transform: scale(.95); }
+}
+@keyframes vst-entra { from { transform: translateY(24px); opacity: 0; } }
+
+/* ---------------------------------------------------------------- de lado: la tablet, la compu y el celular acostado */
+@media (min-width: 700px), (orientation: landscape) and (max-height: 480px) and (min-width: 480px) {
+  .vst[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(300px, 54%); }
+  .vst-cab { grid-column: 1 / -1; }
+  .vst-mandos { grid-column: 2; }
+  .vst-panel { height: auto; }
+}
+@media (min-width: 700px) and (min-height: 481px) {
+  .vst { inset: 0; width: min(1080px, calc(100vw - 48px)); height: min(780px, calc(100dvh - 48px)); margin: auto; border-radius: 28px; box-shadow: 0 24px 80px rgb(0 0 0 / .5); }
+  .vst-cab { min-height: 72px; padding: 12px 18px 8px 26px; }
+  .vst-cab h2 { font-size: 30px; }
+  .vst .vst-partes { padding: 6px 20px 10px; }
+  .vst-panel { padding-inline: 22px; }
+  .vst-fila { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 11px; }
+  .vst-op { font-size: 15px; }
+  .vst-pie { padding: 14px 22px 22px; }
+  .vst .vst-mio { max-width: none; padding-inline: 16px; font-size: 16px; }
+  .vst .vst-gira { bottom: 22px; }
+  .vst .vst-gira:nth-of-type(1) { left: 22px; }
+  .vst .vst-gira:nth-of-type(2) { right: 22px; }
+}
+@media (max-width: 345px) {
+  .vst .vst-pie > button { flex-basis: 108px; padding-inline: 8px; font-size: 17px; }
+}
+/* Con la ventana en todo su ancho entran todas en un renglón, también las que falten sumar. */
+@media (min-width: 1100px) and (min-height: 481px) {
+  .vst .vst-partes { gap: 2px; }
+  .vst .vst-parte { min-width: 52px; padding-inline: 4px; }
+}
+/* Bajita: con la letra al 200 % o el celular acostado, cada cosa cede un poco. */
+@media (max-height: 480px) {
+  .vst-cab { min-height: 52px; padding-block: 2px; }
+  .vst-cab h2 { font-size: 21px; }
+  .vst .vst-partes { padding-block: 2px 4px; }
+  .vst .vst-parte { min-height: 50px; }
+  .vst .vst-pie { padding-block: 6px 10px; }
+  .vst .vst-pie > button { min-height: 46px; font-size: 17px; }
+}
+/* Muy chica en los dos sentidos: se recorre la ventana entera, y nada queda aplastado. */
+@media (max-height: 480px) and (max-width: 479px) {
+  .vst[open] { display: block; overflow: hidden auto; }
+  .vst-lugar { height: 190px; }
+  .vst-mandos { display: block; }
+  .vst-panel { height: auto; overflow: visible; }
+  .vst-pie { position: sticky; bottom: 0; background: var(--vn-panel); }
+}
+/* Con el dedo los renglones se corren solos. Con el mouse, la barra es la manera de llegar a lo que sigue. */
+@media (hover: none) {
+  .vst .vst-partes, .vst .vst-colores .vst-fila { scrollbar-width: none; }
+}

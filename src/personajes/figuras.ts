@@ -6,7 +6,7 @@
  * solo evita un pelo que confunda (`genero.ts`). No mira quién más está en la lista ni qué salió.
  */
 
-import type { Clave } from "./clave";
+import { VESTIDOR, type Clave } from "./clave";
 import { elegir } from "./motor";
 import { paleta, paletaDeCuerpoEntero, TINTA } from "./paleta";
 import { AIRE, enPasos, type Gesto, type Nivel, type Pose } from "./poses";
@@ -63,7 +63,7 @@ export const tonosDe = (tonos: Tonos, momento?: Momento): Tonos => {
 /** Lo que hace falta de alguien para dibujarlo. El paso es el mismo que mueve a su muñeco. */
 export function personaDe(clave: Clave): Persona {
   const p = elegir(clave), suyos = (oro: boolean): string[] => [...paleta(clave, p, oro), ...paletaDeCuerpoEntero(clave, oro)];
-  return { p, paso: semilla(`paso ${clave}`) % 997, colores: [suyos(false), suyos(true)] };
+  return { p, paso: semilla(`paso ${clave}`) % 997, colores: [VESTIDOR.viste(suyos(false), clave), suyos(true)] };
 }
 
 /** La figura de alguien en un momento. Sin nadie, el hueco neutro: no tiene brazos, pero ocupa el mismo marco. */

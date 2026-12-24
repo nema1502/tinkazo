@@ -20,6 +20,7 @@ const NOCHE_VEREDICTO =
   "Es el amarillo de la página del evento cuando no se pudo mirar la noche: dice qué falta, no acusa a nadie, y al recargar se vuelve a leer. Con la línea de Esa noche debajo, que lo explica.";
 const EVENTO_SIN_LEER = "Comprobar un evento queda en amarillo y dice qué no se pudo mirar. Al comprobar de nuevo se vuelve a leer.";
 const CON_SU_CAUSA = "Avisa con el código de su causa, que se pasa aparte: el mismo texto sale por causas distintas.";
+const MISMO_BOTON = "Lo dice el mismo botón, y otro toque lo vuelve a intentar. Sin eso, la pantalla donde está sigue entera.";
 const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectura se repite al volver a la pestaña y avisar cada vez sería ruido.";
 
 const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
@@ -37,6 +38,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
   ...con(ACOMPANA, `grabNoSePudo inCerradaNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
+  ...con(MISMO_BOTON, `noAbrio`),
   ...con(APARATO, `histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso noSeMando`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),

@@ -9,14 +9,14 @@ import { PEDIDO, type PedidoAlCuarto } from "./trato";
 /** El cuarto vuelve a jugar el juego de esa noche: cada persona con la misma cara que vio la sala y que lleva en el rótulo del video. */
 
 const h = vi.hoisted(() => ({ caras: [] as (string | null)[], nombres: [] as string[] }));
-vi.mock("../games/tres/sapo-3d", async () => {
-  const { clavesDeLasLineas } = await import("../quien-es-quien");
-  // El juego reparte los personajes como los de verdad: con los nombres que recibe.
-  return { lanzador3D: async () => async (nombres: string[]) => {
-    h.nombres = nombres;
+// El juego reparte los personajes como los de verdad: con los nombres que recibe, y con las piezas de su propia ventana.
+vi.mock("../games/tres/sapo-3d", () => ({
+  lanzador3D: async () => async (nombres: string[]) => {
+    const { clavesDeLasLineas } = await import("../quien-es-quien");
     h.caras = [...clavesDeLasLineas(nombres)] as (Clave | null)[];
-  } };
-});
+    h.nombres = nombres;
+  },
+}));
 
 const ventana = globalThis as unknown as Record<string, PedidoAlCuarto | undefined>;
 afterEach(async () => {
@@ -35,6 +35,17 @@ it("en el juego del segundo premio, sin quien ya ganó, cada quien sigue con su 
   await import("./cuarto");
   await vi.waitFor(() => expect(h.nombres).toHaveLength(59));
   expect(h.caras).toEqual(esperadas);
+});
+
+it("quien eligió su personaje también lo lleva en el juego del video", async () => {
+  // El cuarto es otra ventana, con sus propias piezas: lo elegido se lo tiene que dar la página.
+  const { enchufe, codigoDe } = await import("../vestidor/codigo"), { claveSola } = await import("../personajes/clave");
+  vi.resetModules();
+  const lista = ["Ana Quispe", "Nora Paz", "Beto Rojas"], personajes = enchufe(claveSola("Ana Quispe")!, "1000008");
+  ventana[PEDIDO] = { juego: "sapo", participantes: lista, lista, personajes, ganadores: [0], ronda: { round: 7, signature: "", randomness: "ab" }, idioma: "es", listo: () => undefined, fallo: (e) => { throw e; } };
+  await import("./cuarto");
+  await vi.waitFor(() => expect(h.nombres).toEqual(lista));
+  expect(h.caras.map((c) => codigoDe(c!))).toEqual(["1000008", "", ""]);
 });
 
 it("la capa de los carteles no se ve, y la ruleta lleva una flecha por premio, como en la sala", async () => {

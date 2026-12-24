@@ -6,7 +6,7 @@
  * El nombre no está escrito acá: se guarda su marca, el número que da `semilla("a medida " + nombre)`. La marca evita que se
  * lea, pero no es un secreto. Por eso acá no se cuenta nada de nadie: ni de dónde sale su muñeco ni a quién se parece.
  */
-import { SEPARADOR, type Clave } from "../../../personajes/clave";
+import { SEPARADOR, VESTIDOR, type Clave } from "../../../personajes/clave";
 import { elegir, type Eleccion } from "../../../personajes/motor";
 import { semilla } from "../../../personajes/semilla";
 import type { Craneo } from "./cabeza";
@@ -19,6 +19,8 @@ export interface Muneco extends Omit<Eleccion, "suelto"> {
   readonly suma: string;
   /** Si está hecho a medida. */
   readonly hecho: boolean;
+  /** Cómo se mueve al ganar, si eligió (`festejos.ts`). */
+  readonly festejo?: string;
 }
 export interface AMedida {
   readonly piezas: Partial<Omit<Muneco, "hecho">>;
@@ -63,8 +65,10 @@ export const aMedida = (clave: Clave): AMedida | undefined => {
 
 /** Las piezas de alguien. Las pestañas largas van solo cuando el nombre se lee de mujer sin dudas, igual que el pelo largo. */
 export function elegirMuneco(clave: Clave): Muneco {
-  const p = elegir(clave), suyo = aMedida(clave);
-  return { ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo };
+  // Con lo elegido puesto, las piezas de abajo son las de su nombre: lo que no tocó queda como estaba.
+  const [sola, , , puesto] = clave.split(SEPARADOR), p = elegir(puesto ? (sola as Clave) : clave), suyo = aMedida(clave);
+  // Lo que alguien eligió va encima de todo, también de lo hecho a medida.
+  return VESTIDOR.viste<Muneco>({ ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo }, clave);
 }
 
 /** Las formas que solo llevan ellos. Hasta que llegan, el muñeco sale con la pieza de la lista que más se le parece y con sus colores. */

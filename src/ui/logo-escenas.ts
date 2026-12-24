@@ -155,8 +155,8 @@ const quienGana = (lado: number): string =>
   `<div class="muneco" style="width:${lado}px"><img class="premio" src="/premios/bici.webp" alt=""><img src="${MUNECO_GANA}" alt=""></div>`;
 
 function ganaNueva(): [number, number, string] {
-  // El logo mide lo que en la escena de verdad: el 7 % del alto (`altoDelLogo`, en show/disposicion.ts).
-  const logo = lg("gano", 1, 1080 * 0.07).replace("<span ", `<span data-fondo="${DE_NOCHE}" `);
+  // El logo mide lo que en la escena de verdad: el 10 % del alto (`altoDelLogo`, en show/disposicion.ts).
+  const logo = lg("gano", 1, 1080 * 0.1).replace("<span ", `<span data-fondo="${DE_NOCHE}" `);
   return [1920, 1080,
     `<div class="noche">${RAYOS}${FESTEJAN.map(([g, x]) => `<img class="festeja" src="/gente/${g}-levanta.webp" alt="" style="left:${x}px">`).join("")}</div>` +
     `<div class="arriba" style="left:36px;top:34px">${logo}${firma()}</div>` +

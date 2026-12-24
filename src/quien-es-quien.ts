@@ -1,7 +1,7 @@
 import { laListaCerrada } from "./lista-cerrada";
 import { modesVisible } from "./modos/bandera";
 import { contar, nombreDePersona } from "./participaciones";
-import { clave, type Clave } from "./personajes/clave";
+import { claveSola, VESTIDOR, type Clave } from "./personajes/clave";
 import { clavesDeAUna } from "./personajes/lista";
 
 /**
@@ -29,11 +29,14 @@ export function clavesDePersonas(personas: readonly (string | null | undefined)[
 
 function* dePersonas(personas: readonly (string | null | undefined)[]): Generator<undefined, (Clave | null)[], undefined> {
   const unicas = [...new Set(personas)], de = new Map<string | null | undefined, Clave | null>();
-  if (unicas.length <= SIN_REPETIR) (yield* clavesDeAUna(unicas)).forEach((k, i) => de.set(unicas[i], k));
+  let claves: (Clave | null)[] = [];
+  if (unicas.length <= SIN_REPETIR) claves = yield* clavesDeAUna(unicas);
   else for (const p of unicas) {
-    de.set(p, clave(p));
+    claves.push(claveSola(p));
     yield;
   }
+  // Quien eligió su personaje va como eligió. Los lugares de los demás ya están buscados, y no cambian por eso.
+  (VESTIDOR.lista?.(claves) ?? claves).forEach((k, i) => de.set(unicas[i], k));
   return personas.map((p) => de.get(p) ?? null);
 }
 
@@ -49,6 +52,9 @@ export function clavesDeLaGente(personas: readonly string[]): readonly (Clave | 
   recordar(cual, claves);
   return claves;
 }
+
+/** Alguien cambió su personaje: las listas se arman de nuevo cuando se pidan. */
+export const olvidarLaGente = (): void => guardadas.clear();
 
 function recordar(cual: string, claves: readonly (Clave | null)[]): void {
   // La que se acaba de usar queda última: la que sale es la que hace más que nadie mira.

@@ -20,6 +20,7 @@ import { CENTRO, conSusLentes, craneo, gestos, moldearCabeza } from "./cabeza";
 import { paleta } from "./colores";
 import { HUESO, HUESOS, TINTA } from "./cosas";
 import { medirCabeza, type Cabezal } from "./esquiva";
+import { festejar } from "./festejos";
 import { suave, Taller, tope, type Nivel, type P3 } from "./malla";
 import { moldearPelo } from "./pelos";
 import { conLaOtra, entrePosturas, ponerHuesos, postura, type Abrazo, type Pose, type Postura, type Puesto } from "./poses";
@@ -380,6 +381,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       const p = quien[i]!, ladea = p.pose === "ladeada" ? 0.1 : p.pose === "atenta" ? -0.07 : 0, espejo = p.lado === "derecha", ala = ALA[p.pelo] ?? 0;
       const en = (cual: Pose, va?: number): Postura => {
         const s = postura(cual, t, modo[i]!, ladea, va, ala, abrazos[i]);
+        if (cual === "gana") festejar(s, p.festejo, t + modo[i]!);
         return s.alza && lado === (espejo ? 1 : -1) ? conLaOtra(s) : s;
       };
       let suya = en(pose, avance);

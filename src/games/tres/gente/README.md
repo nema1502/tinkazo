@@ -1,6 +1,6 @@
 # La gente de Tinkazo en 3D
 
-El mismo personaje que alguien tiene en la lista, hecho juguete de vinilo: el mismo gesto, el mismo gorro, la misma ropa. Sale de la clave de su nombre (`src/personajes/`), así que "Ana" es siempre la misma Ana en la lista, en el juego, en el podio y en el video. La única excepción son [los hechos a medida](#los-hechos-a-medida).
+El mismo personaje que alguien tiene en la lista, hecho juguete de vinilo: el mismo gesto, el mismo gorro, la misma ropa. Sale de la clave de su nombre (`src/personajes/`), así que "Ana" es siempre la misma Ana en la lista, en el juego, en el podio y en el video. Las excepciones son [los hechos a medida](#los-hechos-a-medida) y [quien eligió el suyo](#quien-eligió-el-suyo).
 
 **Cada muñeco es alguien de la lista y hace algo que se entiende.** Nadie de relleno.
 
@@ -43,6 +43,14 @@ No hay ningún nombre escrito: se guarda su marca, un número que sale de él. E
 Pesan más que los demás: hasta 26.000 triángulos de cerca, 2.100 de lejos y 1.300 de muy lejos. Una prueba mira que no pasen de ahí.
 
 Sus formas propias (`a-medida-piezas.ts`, 7 KB) bajan aparte, solo si esa persona está en la lista. Quien llama a `crearGente` no hace nada: el muñeco sale en el momento con sus colores y la pieza más parecida, y se completa solo cuando llegan. Si no hay internet, se queda así.
+
+## Quien eligió el suyo
+
+En el vestidor (`src/vestidor/`) una persona cambia su piel, su cara, su pelo, su ropa y su festejo. Lo elegido viaja escrito al final de su clave, y quien llama a `crearGente` no hace nada: la clave ya lo trae.
+
+- **Los colores elegidos**, también el de la piel, van en `paleta` en lugar de los de su nombre.
+- **El festejo** (`festejos.ts`) se suma a la pose `gana`. Mueve solo las piernas y el cuerpo entero, así el premio no se cae ni le pasa por la cara. Quien gana sigue todo dorado.
+- **Una pieza nueva** se suma al final de su lista en `CATALOGO` (`src/vestidor/codigo.ts`), nunca en el medio: los códigos ya guardados cuentan por orden.
 
 ## Las poses
 

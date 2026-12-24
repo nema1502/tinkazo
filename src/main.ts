@@ -74,6 +74,7 @@ import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
 import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
+import { cuidarElPersonaje } from "./vestidor/puesto";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
 import { ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
@@ -108,6 +109,8 @@ const enPlenoSorteo = (): boolean => app.frozen !== null || seTocoSellar() || ha
 // Las ventanas con la cara nueva (#773): con el mundo, o con la portada nueva (`src/sitio/paginas/portada.ts`). En la portada también se
 // abre Entrar, así que bajan apenas la página queda en calma. Si no llegan, son las de siempre.
 if (conMundo || document.querySelector(".s-portada")) {
+  // Quien eligió su personaje lo ve en todos lados (#849).
+  cuidarElPersonaje(currentSession, enPlenoSorteo);
   cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo })), entraDirecto(location.search, location.hash));
 }
 

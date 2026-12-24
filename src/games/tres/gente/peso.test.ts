@@ -32,8 +32,8 @@ describe("lo que pesa la gente en 3D", () => {
     expect(TODOS.length).toBeGreaterThan(100);
     const fijos = TODOS.filter((f) => !f.startsWith("games/tres/") && /(?:from|import)\s*["'][^"']*\/gente\/(?:gente|estudio|utileria|ejemplo-velas|vinilo|malla)["']/.test(leer(f).replace(/^import type .*$/gm, "")));
     // La carrera y sus gradas viven aparte, pero también bajan recién con el 3D. El plató del video también es un 3D, y ninguna página
-    // baja el video al abrir: lo frena `src/video/en-el-build.ts`.
-    expect(fijos.filter((f) => !/^games\/llamas\/.*3d|^video\/(?:cuerpos|plato|escena-gana|escena-gente)\.ts$/.test(f))).toEqual([]);
+    // baja el video al abrir: lo frena `src/video/en-el-build.ts`. El vestidor baja recién al tocarlo (`src/vestidor/peso.test.ts`).
+    expect(fijos.filter((f) => !/^games\/llamas\/.*3d|^video\/(?:cuerpos|plato|escena-gana|escena-gente)\.ts$|^vestidor\/escena\.ts$/.test(f))).toEqual([]);
   });
 
   it("no usa el azar ni el reloj, y no guarda nada en el aparato", () => {
