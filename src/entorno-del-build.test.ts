@@ -26,6 +26,8 @@ const VARIABLES_DEL_BUILD = [
   "VITE_COMISION_CUENTA",
   "VITE_RETIRO_COSTO",
   "VITE_RETIRO_CUENTA",
+  "VITE_PREMIO_COSTO",
+  "VITE_RETIRO_COSTO_ANTES",
   "VITE_EVENTO_AL_PAGAR",
   "VITE_EVENTO_CON_DOLARES",
   "VITE_EVENTO_PRECIO_CHICO",
@@ -184,7 +186,7 @@ function archivosDelSitio(): string[] {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("el entorno compartido del build tiene una lista cerrada", () => {
-  it("devuelve exactamente las 19 variables que usan sus consumidores", () => {
+  it("devuelve exactamente las 21 variables que usan sus consumidores", () => {
     const esperado: Record<string, string> = {};
     for (const nombre of VARIABLES_DEL_BUILD) {
       const valor = `valor-${nombre}`;
@@ -362,7 +364,7 @@ function nombresFueraDeLaLecturaDirecta(codigo: string): Set<string> {
 
 type Lista = readonly string[];
 
-/** Las 19 variables de `entornoDelBuild()` (`venta-piloto.ts`): la lista real, no una copia. */
+/** Las 21 variables de `entornoDelBuild()` (`venta-piloto.ts`): la lista real, no una copia. */
 const DEL_BUILD: Lista = Object.keys(entornoDelBuild());
 
 /** Las 12 de `entornoDeCuenta()` (`cuenta-config.ts`), que lee cada una por su nombre en `import.meta.env`. */
@@ -389,21 +391,22 @@ const DE_CUENTA: Lista = [
  * texto (un mensaje, una lista) también va en la lista de su archivo.
  */
 const NOMBRES_PERMITIDOS: Record<string, Lista> = {
-  // Reciben el entorno de `entornoDelBuild()` o el de `vite.config.ts` (que trae las mismas variables): las 19, y los controles
+  // Reciben el entorno de `entornoDelBuild()` o el de `vite.config.ts` (que trae las mismas variables): las 21, y los controles
   // del armado, que reciben el entorno de `vite.config.ts` entero, con la red y el regalo.
   "alta-textos-con-cobro.ts": [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_REGALO"],
   "stellar/alta-config.ts": DEL_BUILD,
   "stellar/venta-piloto.ts": [...DEL_BUILD, ...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES],
   "stellar/comision-config.ts": DEL_BUILD,
   "stellar/retiro-config.ts": DEL_BUILD,
+  "stellar/costos-config.ts": DEL_BUILD,
   "stellar/evento-config.ts": DEL_BUILD,
-  // Solo los controles del armado, que reciben el entorno de `vite.config.ts`: las 19 y lo suyo.
+  // Solo los controles del armado, que reciben el entorno de `vite.config.ts`: las 21 y lo suyo.
   // `VITE_INGRESO_PLAN_B` está en su lista de banderas del armado, escrita como texto.
   "stellar/alta-build.ts": [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET", "VITE_INGRESO_PLAN_B"],
   // `VITE_PAGOS` solo aparece en el texto de un error del armado (pagar con Google necesita los premios pagados).
   "stellar/premios-build.ts": [...DEL_BUILD, ...DE_CUENTA, "VITE_PAGOS"],
   // Los precios de los eventos: reciben el entorno de `vite.config.ts`, y sus mensajes nombran lo que falta.
-  "stellar/empresa-config.ts": [...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES, "VITE_SITIO_NUEVO", "VITE_GRATIS_MES"],
+  "stellar/empresa-config.ts": [...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES, "VITE_SITIO_NUEVO", "VITE_GRATIS_MES", "VITE_PREMIO_COSTO"],
   // La página de precios nueva, que se escribe al armar: con el ingreso propio no ofrece comprar hasta que se pueda con esa cuenta, y
   // con las campañas cerradas no sale.
   "sitio/precios-nueva-textos.ts": ["VITE_INGRESO_PROPIO", "VITE_CAMPANAS"],
@@ -463,7 +466,7 @@ describe("cada nombre de variable que un archivo trae fuera de una lectura direc
     expect([...new Set(leidas)].sort()).toEqual([...DE_CUENTA].sort());
   });
 
-  it("la lista de venta-piloto.ts trae las 19 de la lista de esta prueba", () => {
+  it("la lista de venta-piloto.ts trae las 21 de la lista de esta prueba", () => {
     expect([...DEL_BUILD].sort()).toEqual([...VARIABLES_DEL_BUILD].sort());
   });
 

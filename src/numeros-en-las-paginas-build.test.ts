@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
-import { comisionTexto, pintarLaComision } from "./comision-texto";
+import { comisionTexto } from "./comision-texto";
 import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
-import { cargaElEvento } from "./evento-en-la-pagina";
-import { eventoTexto, pintarElEvento } from "./evento-texto";
+import { eventoTexto } from "./evento-texto";
+import { pintarElEvento, pintarLaComision } from "./plata-de-la-pagina";
 import { T } from "./i18n";
 import { setLang, usarTextos } from "./idioma";
 import { paginaConNumeros, textosConSusNumeros } from "./numeros-en-las-paginas-build";
+import { cargaLaPlata } from "./plata-en-la-pagina";
 
 /**
  * Los números de precios y términos, escritos al armar. Lo que se comprueba es que la persona no note nada: la página armada
@@ -95,7 +96,7 @@ describe.each(casos)("$pagina con $nombre", ({ pagina, env }) => {
     expect(con("evento")).toBe("VITE_EVENTO_AL_PAGAR" in env);
     expect(con("i-con-evento")).toBe("VITE_EVENTO_CON_DOLARES" in env);
     poner(armada.html);
-    expect(cargaElEvento(document)).toBe("VITE_EVENTO_AL_PAGAR" in env);
+    expect(cargaLaPlata(document)).toBe("VITE_RETIRO_COSTO" in env);
   });
 
   it("el molde de la compra, que tiene su propio camino, queda como está", () => {

@@ -61,6 +61,10 @@ describe("lo que dice el cupo de los pagos", () => {
       tipo: "pagos",
       pagos: { premio: true, retiro: true, costoRetiro: 5_000_000n, costoPremio: null, enCurso: null },
     });
+    // Mientras cambian los costos dice los que acepta en cada forma. Uno que no se entiende deja todo en la duda.
+    const costos = { premio: [{ monto: 12_000_000 }, { monto: 5_000_000 }], retiro: [{ monto: 3_000_000 }] };
+    expect(leerPagosDelCupo(200, bloque({ costos }))).toMatchObject({ tipo: "pagos", pagos: { costos: { premio: [12_000_000n, 5_000_000n], retiro: [3_000_000n] } } });
+    for (const mal of [null, {}, { ...costos, retiro: [{ monto: 0 }] }, { ...costos, premio: [null] }]) expect(leerPagosDelCupo(200, bloque({ costos: mal }))).toEqual({ tipo: "sin-pagos" });
     expect(leerPagosDelCupo(200, bloque({ costoPremio: null }))).toMatchObject({ tipo: "pagos", pagos: { costoPremio: null } });
   });
 

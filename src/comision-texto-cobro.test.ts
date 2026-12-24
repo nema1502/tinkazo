@@ -7,7 +7,8 @@ import { type EntradaDeComision, estadoDeComision } from "./campana/comision-pan
 import { comisionDelArmado, costoDeLaCampana } from "./campana/crear/costo";
 import { cuentaDePrueba } from "./campana/cuentas-de-prueba";
 import { enviosDe } from "./campana/personas-dolares";
-import { comisionTexto, pintarLaComision, premiosDelEjemplo } from "./comision-texto";
+import { comisionTexto, premiosDelEjemplo } from "./comision-texto";
+import { pintarLaComision } from "./plata-de-la-pagina";
 import { costoDelRetiroTexto, pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { T, onLangChange, setLang } from "./i18n";
 import { comisionDelBuild } from "./stellar/comision-config";
