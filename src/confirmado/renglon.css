@@ -1,0 +1,18 @@
+/* El renglón de después del resultado (#849), arriba de la tecla. */
+.cf-renglon { display: grid; grid-template-columns: minmax(0, 1fr) 48px; align-items: stretch; box-sizing: border-box; width: min(100% - 32px, 560px); margin: 12px auto; border-radius: 17px; background: var(--cf-panel); box-shadow: 0 5px 0 var(--cf-canto); }
+/* Con el sorteo hecho, la ficha esconde lo que hay en la tecla y no conoce (ficha.css): este se muestra, entre lo secundario y la tecla. */
+body[data-mundo-vivo] main #sec-participants #tecla#tecla:has(> .cf-renglon) { display: flex; flex-direction: column; }
+body[data-mundo-vivo] main #sec-participants #tecla#tecla > .cf-renglon { display: grid !important; order: 1; width: 100%; max-width: 560px; margin: 0 auto 14px; }
+body[data-mundo-vivo] main #sec-participants #tecla#tecla > .cf-renglon ~ .mu-sigue { order: 2; }
+/* En el celular la tecla comparte su fila con cuánta gente hay: el renglón toma también ese lugar, como los botones de al lado. */
+@media (max-width: 699px) { body[data-mundo-vivo] main #sec-participants #tecla#tecla > .cf-renglon { width: calc(100% + 102px); max-width: none; margin-left: -102px; } }
+.cf-renglon button { margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.cf-renglon button:focus-visible { outline: 3px solid var(--cf-tinta); outline-offset: -3px; border-radius: 17px; }
+.cf-r-va { display: flex; align-items: center; gap: 11px; min-height: 60px; padding: 6px 4px 6px 12px; font-size: 17px !important; font-weight: 800 !important; line-height: 1.2 !important; text-align: left; text-wrap: balance; }
+.cf-r-va .cf-pin { flex: none; width: 40px; }
+.cf-r-no { display: grid; place-items: center; min-height: 48px; padding: 0; color: var(--cf-tinta-2); }
+.cf-r-no svg { display: block; width: 18px; height: 18px; }
+/* Empezó otro sorteo: el renglón era del anterior. */
+body[data-show] main #sec-participants #tecla#tecla#tecla > .cf-renglon, body[data-show] .cf-renglon { display: none !important; }
+@media (prefers-reduced-motion: no-preference) { .cf-renglon { animation: cf-renglon .45s var(--cf-rebote) both; } }
+@keyframes cf-renglon { from { transform: translateY(40px) scale(.94); opacity: 0; } }

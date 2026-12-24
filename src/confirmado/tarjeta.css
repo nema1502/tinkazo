@@ -1,0 +1,130 @@
+/* Verificar la cuenta (#849), en Tu cuenta: la tarjeta con sus estados y el prendedor en el pecho de tu personaje, que se cuelga
+   desde acá sin tocar quien lo dibuja. Todo cuelga de `.cf-caja`: sin ella, Tu cuenta es la de siempre. */
+.cf-caja, .cf, .cf-renglon {
+  --cf-turq: #00a896; --cf-hueco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%230e7d74' fill-opacity='.42'/%3E%3Cg fill='none' stroke-dasharray='15 11.8' stroke-linecap='round'%3E%3Ccircle cx='50' cy='50' r='43' stroke='%230b3d3a' stroke-opacity='.55' stroke-width='11'/%3E%3Ccircle cx='50' cy='50' r='43' stroke='%23a8fff3' stroke-width='6.5'/%3E%3C/g%3E%3C/svg%3E"); --cf-hueco-fino: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%230e7d74' fill-opacity='.42'/%3E%3Cg fill='none' stroke-dasharray='9 7.875' stroke-linecap='round'%3E%3Ccircle cx='50' cy='50' r='43' stroke='%230b3d3a' stroke-opacity='.55' stroke-width='6'/%3E%3Ccircle cx='50' cy='50' r='43' stroke='%23a8fff3' stroke-width='3.4'/%3E%3C/g%3E%3C/svg%3E");
+  --cf-panel: var(--vn-panel, var(--card)); --cf-suave: var(--vn-suave, var(--field)); --cf-suave-2: var(--vn-suave-2, var(--line)); --cf-hundido: var(--vn-hundido, var(--field)); --cf-linea: var(--vn-linea, var(--line)); --cf-borde: var(--vn-borde, var(--ink2)); --cf-canto: var(--vn-canto, var(--line));
+  --cf-tinta: var(--vn-tinta, var(--ink)); --cf-tinta-2: var(--vn-tinta-2, var(--ink2)); --cf-boton: var(--vn-boton, var(--ink)); --cf-boton-l: var(--vn-boton-letra, var(--card)); --cf-mag: var(--vn-magenta, #ff5cb3); --cf-mag-c: var(--vn-magenta-canto, #a52f6e); --cf-piso: var(--vn-piso, var(--field)); --cf-piso-2: var(--vn-piso-2, var(--field));
+  --cf-rebote: cubic-bezier(.34, 1.56, .64, 1); color: var(--cf-tinta);
+}
+body[data-ventanas="noche"] :is(.cf-caja, .cf, .cf-renglon) { --cf-turq: #17c3b2; }
+.cf-pin { display: block; width: 100%; height: auto; }
+.cf-medio { position: relative; background: var(--cf-hueco-fino) 0 0 / 100% auto no-repeat; }
+.cf-medio .cf-pin { clip-path: inset(-10% -10% 54% -10%); }
+
+/* Las teclas y los botones, los de la casa. */
+:is(.cf-caja, .cf) button { margin: 0; border: 0; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:is(.cf-caja, .cf) .cf-tecla { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 58px; padding: 6px 14px; border-radius: 17px; background: var(--cf-mag); color: #191919; box-shadow: 0 7px 0 var(--cf-mag-c), 0 16px 34px rgb(255 92 179 / .22); font-size: 21px; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow: hidden; transition: transform 70ms linear, box-shadow 70ms linear, background-color .2s linear; }
+:is(.cf-caja, .cf) .cf-tecla:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--cf-mag-c); }
+:is(.cf-caja, .cf) .cf-tecla[aria-disabled="true"] { background: var(--cf-suave-2); color: var(--cf-tinta-2); box-shadow: 0 7px 0 var(--cf-canto); }
+:is(.cf-caja, .cf) button[aria-busy="true"] { cursor: progress; }
+:is(.cf-caja, .cf) button[aria-busy="true"]::after { content: ""; flex: none; width: 1em; height: 1em; margin-left: .55em; box-sizing: border-box; border: .17em solid currentColor; border-right-color: transparent; border-radius: 50%; }
+:is(.cf-caja, .cf) .cf-chata { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 4px 12px; border-radius: 14px; background: var(--cf-suave); box-shadow: 0 4px 0 var(--cf-canto); font-size: 17px; font-weight: 800; line-height: 1.1; text-wrap: balance; }
+:is(.cf-caja, .cf) .cf-chata:active { transform: translateY(4px); box-shadow: none; }
+:is(.cf-caja, .cf) .cf-suelto { align-self: center; min-width: 132px; min-height: 46px; padding: 0 16px; border-radius: 13px; background: none; color: var(--cf-tinta-2); font-size: 17px; font-weight: 800; }
+:is(.cf-caja, .cf) .cf-suelto:hover { background: var(--cf-suave-2); }
+:is(.cf-caja, .cf) button:focus-visible { outline: 3px solid var(--cf-tinta); outline-offset: 3px; }
+
+/* La tarjeta. */
+.cf-caja { outline: 0; }
+.cf-caja[hidden] { display: none; }
+.cf-tarjeta { padding: 14px 14px 6px; border-radius: 20px; background: var(--cf-suave); box-shadow: 0 5px 0 var(--cf-canto); }
+.cf-tarjeta.cf-hecha { padding: 13px 14px 14px; }
+.cf-arriba { display: grid; grid-template-columns: minmax(0, 1fr) 66px; gap: 10px; align-items: center; }
+.cf-arriba.cf-izq { grid-template-columns: 62px minmax(0, 1fr); gap: 13px; }
+.cf-caja h3 { margin: 0; font-size: 23px; font-weight: 900; letter-spacing: -.025em; line-height: 1.1; }
+body .cf-caja.cf-caja .cf-arriba p { margin: 5px 0 0; color: var(--cf-tinta-2); font-size: 17px; line-height: 1.32; }
+body .cf-caja.cf-caja .cf-hecha p { margin-top: 1px; font-size: 16px; }
+.cf-tarjeta .cf-tecla { margin-top: 12px; }
+.cf-tarjeta .cf-suelto { display: block; margin: 9px auto 0; }
+.cf-chicos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 11px; }
+.cf-chicos:first-child { margin-top: 2px; }
+.cf-caja .cf-chicos .cf-chata { min-height: 54px; }
+.cf-chicos .cf-pin { flex: none; width: 34px; }
+.cf-par { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cf-par.cf-una { grid-template-columns: 1fr; }
+.cf-carrera { position: relative; display: block; width: 100%; min-width: 0; height: var(--cf-alto, 104px); padding: 0; border-radius: 18px; background: #1c1650; overflow: hidden; }
+.cf-carrera img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; }
+.cf-carrera b { position: absolute; left: 6px; right: 6px; bottom: 6px; padding: 4px 8px 5px; border-radius: 10px; background: rgb(23 17 38 / .86); color: #f6efe2; font-size: 16px; font-weight: 900; line-height: 1.14; letter-spacing: -.025em; text-align: left; }
+.cf-caja .cf-par { margin-top: 14px; --cf-alto: clamp(92px, 13.5vh, 124px); }
+
+/* Tu cuenta le hace lugar: tu personaje, tu nombre con lo que te queda en un renglón, lo nuestro y las puertas, todo sin deslizar. */
+body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) { flex-flow: row wrap; align-content: flex-start; justify-content: center; gap: 9px 10px; padding-bottom: 4px; }
+.in-cuenta:has(> .cf-caja:not([hidden])) > * { flex: 0 0 100%; min-width: 0; }
+body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) > .vn-escena { flex: 0 0 calc(100% + 36px); height: clamp(150px, 25vh, 236px); min-height: 0; }
+body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja[data-esta="lista"]) > .vn-escena { height: clamp(116px, 25vh, 212px); }
+/* Con la línea de este aparato hay un renglón más: lo cede el dibujo. */
+body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])):has(> .in-aparato > *) > .vn-escena { height: clamp(84px, 22vh, 212px); }
+.in-cuenta:has(> .cf-caja:not([hidden])) > :is(.in-quien, .in-eventos) { flex: 0 1 auto; max-width: 100%; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-eventos-texto { justify-content: center; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-quien :is(img, span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body[data-ventanas] .in-cuenta:has(> .cf-caja:not([hidden])) .in-quien strong { font-size: 21px; letter-spacing: -.02em; line-height: 1.15; }
+body[data-ventanas] .in-cuenta:has(> .cf-caja:not([hidden])) > .in-eventos { display: flex; flex-wrap: wrap; justify-content: center; min-height: 0; padding: 0; background: none; }
+/* Por qué no llegaron los del mes: una frase larga, en su propio renglón. */
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-aviso:not(:empty) { flex-basis: 100%; text-align: center; }
+body[data-ventanas] .in-cuenta:has(> .cf-caja:not([hidden])) > .in-eventos[hidden] { display: none; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-estrella { display: none; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-cuantos { flex-direction: row; gap: .3em; padding: 3px 11px 4px; border-radius: 10px; background: var(--vn-boton); color: var(--vn-boton-letra); font-size: 16px; font-weight: 800; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-cuantos.in-cuantos b { font-size: 16px; font-weight: 800; letter-spacing: 0; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-puerta { flex-direction: row; justify-content: center; gap: 8px; min-height: 54px; padding: 4px 8px; border-radius: 14px; font-size: 17px; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-puerta > .pv { flex: none; width: 34px; height: 34px; }
+.in-cuenta:has(> .cf-caja:not([hidden])) :is(.in-dolares, .in-faltan) { left: auto; right: 6px; top: -9px; transform: none; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-aparato { min-height: 44px; }
+.in-cuenta:has(> .cf-caja:not([hidden])) .in-aparato:empty { min-height: 0; margin-top: -9px; }
+
+/* Tu personaje, de la cabeza al pecho: el prendedor va ahí. Es el mismo dibujo de cuerpo entero, más cerca. */
+body[data-ventanas] .acct-body:has(> .cf-caja[data-pin]) > .vn-escena .vn-persona { top: 31.1%; height: 145.5%; }
+/* El lugar del prendedor: el hueco que late, o el prendedor puesto. No es un botón. */
+.acct-body:has(> .cf-caja[data-pin]) .vn-persona::after { content: ""; position: absolute; left: 57.6%; top: 66%; width: 14%; aspect-ratio: 1; margin: -7% 0 0 -7%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%230e7d74' fill-opacity='.42'/%3E%3Cg fill='none' stroke-dasharray='15 11.8' stroke-linecap='round'%3E%3Ccircle cx='50' cy='50' r='43' stroke='%230b3d3a' stroke-opacity='.55' stroke-width='11'/%3E%3Ccircle cx='50' cy='50' r='43' stroke='%23a8fff3' stroke-width='6.5'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% auto no-repeat; }
+.acct-body:has(> .cf-caja[data-pin="puesto"]) .vn-persona::after { aspect-ratio: 178 / 208; background-image: url("./prendedor.webp"); animation: none; }
+/* Con el suyo ya tejido en el pecho (`tejido.ts`), la imagen se va. */
+.acct-body:has(> .cf-caja[data-pin]) .vn-persona[data-tejido]::after { content: none; }
+.vn-persona > .cf-tejido { position: absolute; left: 0; bottom: -3%; width: 100%; height: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.cf-caja, .cf) button[aria-busy="true"]::after { animation: cf-gira .8s linear infinite; }
+  .acct-body:has(> .cf-caja[data-pin="hueco"]) .vn-persona::after { animation: cf-late 1.9s ease-in-out infinite; }
+  .cf-caja > * { animation: cf-llega .28s ease-out both; }
+}
+@keyframes cf-gira { to { transform: rotate(1turn); } }
+@keyframes cf-late { from, to { transform: scale(.94); opacity: .8; } 50% { transform: scale(1.08); opacity: 1; } }
+@keyframes cf-llega { from { transform: translateY(8px); opacity: 0; } }
+
+@media (max-height: 700px) {
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) > .vn-escena { height: 132px; }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])):has(> .in-aparato > *) > .vn-escena { height: 106px; }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) { gap: 7px 10px; }
+  .cf-tarjeta .cf-suelto { margin-top: 5px; }
+  .in-cuenta:has(> .cf-caja:not([hidden])) .in-puerta { min-height: 48px; }
+  .cf-caja .cf-tecla { min-height: 52px; }
+  .cf-caja .cf-suelto { min-height: 44px; }
+  .cf-caja .cf-par { --cf-alto: 76px; margin-top: 11px; }
+}
+@media (max-width: 359px) {
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) { gap: 6px 8px; }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) > .vn-escena { height: 116px; }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])):has(> .in-aparato > *) > .vn-escena { height: 78px; }
+  body[data-ventanas] .in-cuenta:has(> .cf-caja:not([hidden])) .in-quien strong { font-size: 18px; }
+  .cf-tarjeta { padding: 11px 12px 4px; }
+  .cf-caja h3 { font-size: 20px; }
+  body .cf-caja.cf-caja .cf-arriba p { font-size: 16px; line-height: 1.26; }
+  .cf-arriba { grid-template-columns: minmax(0, 1fr) 50px; gap: 8px; }
+  .cf-tarjeta .cf-tecla { margin-top: 8px; }
+  .cf-tarjeta .cf-suelto { margin-top: 3px; }
+  .cf-chicos .cf-chata { font-size: 16px; padding-inline: 8px; }
+}
+/* Acostado: tu personaje a un lado y lo que dice al otro. */
+@media (max-height: 480px) and (min-width: 560px) {
+  body[data-ventanas] .modal-back > .modal-card.modal-card.modal-card:has(> .in-cuenta[data-vista="inicio"] > .cf-caja:not([hidden])) { width: 100vw; }
+  .modal-card:has(> .in-cuenta[data-vista="inicio"] > .cf-caja:not([hidden])) > .acct-head.acct-head { position: absolute; inset: 0 0 auto auto; background: none; }
+  .modal-card:has(> .in-cuenta[data-vista="inicio"] > .cf-caja:not([hidden])) > .acct-head .dlg-h.dlg-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) { padding: 12px 18px 4px calc(34vw + 18px); }
+  body[data-ventanas] .modal-card:has(> .in-cuenta[data-vista="inicio"] > .cf-caja:not([hidden])) > .dlg-pie { padding-left: calc(34vw + 18px); }
+  body[data-ventanas] .in-cuenta[data-vista="inicio"]:has(> .cf-caja:not([hidden])) > .vn-escena { position: fixed; left: 0; top: 0; bottom: 0; display: flex; width: 34vw; height: auto !important; margin: 0; border-radius: 0; }
+  .in-cuenta:has(> .cf-caja:not([hidden])) .in-quien { min-height: 40px; }
+  body[data-ventanas] .acct-body:has(> .cf-caja[data-pin]) > .vn-escena .vn-persona { top: 10.3vw; width: 48vw; height: auto; }
+  .cf-tarjeta:not(.cf-hecha) { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; padding-bottom: 12px; } .cf-tarjeta > .cf-arriba { grid-column: 1 / -1; }
+  .cf-tarjeta .cf-suelto { margin: 11px 0 0; min-width: 0; }
+}
+@media (max-width: 300px) {
+  .in-cuenta:has(> .cf-caja:not([hidden])) .in-puerta { flex-direction: column; gap: 4px; padding: 6px 4px; font-size: 16px; }
+  .in-cuenta:has(> .cf-caja:not([hidden])) .in-cuantos { flex-wrap: wrap; justify-content: center; }
+}

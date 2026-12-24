@@ -1,0 +1,150 @@
+/**
+ * Lo último que se supo de quien está adentro (#849), en la memoria de la página y nada más. Cada vez que cambia avisa con
+ * `tinkazo:confirmado`: Tu cuenta, la ventana abierta y la fila de los juegos se vuelven a dibujar.
+ */
+import { alSalirDelMomento } from "../ui/al-salir-del-momento";
+import { enPlenoMomento } from "../ingreso/resultado-cerrado";
+import { mirarLaListaCon, seEstaArmandoLaLista } from "../ingreso/tecla";
+import { app } from "../state";
+import { laSalaMira } from "../ui/tapa-la-sala";
+import { esFinal, loQueSigue, type DeEsteAparato, type Respuesta, type Visto } from "./estado";
+import { marcasDe, yaSeVio } from "./marcas";
+import { estado, llego, type Quien } from "./servicio";
+
+export const AVISO = "tinkazo:confirmado";
+
+let ultimo: { persona: string; visto: Visto } | null = null;
+/** El servicio dijo que no tiene estas rutas: no se pregunta más hasta recargar. */
+let apagado = false;
+/** Al abrir dijo que ya no se puede: hasta que conteste otra cosa no se invita en grande. */
+const frenados = new Set<string>();
+
+const avisar = (): void => void document.dispatchEvent(new Event(AVISO));
+
+export const loUltimo = (persona: string): Visto | null => (ultimo?.persona === persona ? ultimo.visto : null);
+export const estaApagado = (): boolean => apagado;
+export const estaFrenado = (persona: string): boolean => frenados.has(persona);
+/** Si a quien está adentro ya se le abrieron los juegos. Contesta con lo que se sabe, sin preguntar. */
+export const confirmada = (): boolean => ultimo?.visto.estado === "lista";
+
+/** Otra persona adentro, o nadie: lo de antes no vale. */
+export function olvidar(persona: string | null = null): void {
+  if (!ultimo || ultimo.persona === persona) return;
+  ultimo = null;
+  avisar();
+}
+
+/** Anota lo que contestó el servicio. Devuelve la misma respuesta. */
+export function anotar(q: Quien, r: Respuesta): Respuesta {
+  if (r.tipo === "apagado") apagado = true;
+  else if (r.tipo === "freno") frenados.add(q.persona);
+  else if (r.tipo === "visto") {
+    ultimo = { persona: q.persona, visto: r.visto };
+    frenados.delete(q.persona);
+    const { fue, volvio } = marcasDe(q.persona);
+    // Terminó, o borró todo: lo que se anotó al irse ya no dice nada.
+    if ((fue !== undefined || volvio) && r.visto.estado === "nada") yaSeVio(q.persona);
+  } else return r;
+  avisar();
+  return r;
+}
+
+/** A quiénes ya se les avisó, en esta carga, desde qué conexión llegaron. */
+const llegaron = new Set<string>();
+async function comoVa(q: Quien): Promise<Respuesta> {
+  const r = await estado(q);
+  // Salió bien y falta saber que es de acá: preguntar ya cuenta como llegar, y con el vale cuenta también su otra conexión.
+  if (r.tipo !== "visto" || loQueSigue(r.visto)?.estado !== "volver" || llegaron.has(q.persona)) return r;
+  llegaron.add(q.persona);
+  const otra = await llego(q);
+  return otra?.tipo === "visto" ? otra : r;
+}
+
+let preguntando: { persona: string; r: Promise<Respuesta> } | null = null;
+/** Pregunta cómo va. Dos a la vez son un solo pedido. */
+export function preguntar(q: Quien): Promise<Respuesta> {
+  if (apagado) return Promise.resolve({ tipo: "apagado" });
+  if (preguntando?.persona === q.persona) return preguntando.r;
+  const r = comoVa(q).then((x) => anotar(q, x)).finally(() => (preguntando = null));
+  preguntando = { persona: q.persona, r };
+  return r;
+}
+
+export const enCompu = (): boolean => navigator.maxTouchPoints === 0 && typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
+export const deEsteAparato = (persona: string): DeEsteAparato => {
+  const { volvio, fiesta } = marcasDe(persona);
+  return { volvio: volvio === true, fiesta: fiesta === true, compu: enCompu() };
+};
+
+/* ---------------------------------------------------------------- seguir preguntando mientras llega el resultado */
+const MINUTO = 60_000;
+/** Cada cuánto, según hace cuánto que se espera: cada 5 s el primer minuto y cada 20 s hasta los diez. Después, al volver a la pestaña. */
+export const cadaCuanto = (hace: number): number | null => (hace < MINUTO ? 5_000 : hace < 10 * MINUTO ? 20_000 : null);
+
+let dejar: (() => void) | null = null;
+export function dejarDeSeguir(): void {
+  dejar?.();
+  dejar = null;
+}
+
+/** Pregunta hasta que haya un resultado. Llamarla de nuevo, con otra cosa que hacer al final, reemplaza a la de antes. */
+export function seguir(q: Quien, alFinal: () => void): void {
+  dejarDeSeguir();
+  const desde = Date.now();
+  let reloj: ReturnType<typeof setTimeout> | undefined, fuera = false;
+  const mirar = async (): Promise<void> => {
+    clearTimeout(reloj);
+    const r = await preguntar(q);
+    if (fuera) return;
+    if ((r.tipo === "visto" && esFinal(r.visto)) || r.tipo === "sesion" || r.tipo === "apagado") {
+      dejarDeSeguir();
+      if (r.tipo === "visto") alFinal();
+      return;
+    }
+    agendar();
+  };
+  const agendar = (): void => {
+    clearTimeout(reloj);
+    const cada = cadaCuanto(Date.now() - desde);
+    if (cada !== null && document.visibilityState !== "hidden") reloj = setTimeout(() => void mirar(), cada);
+  };
+  const alVolver = (): void => void (document.visibilityState !== "hidden" && mirar());
+  document.addEventListener("visibilitychange", alVolver);
+  dejar = () => {
+    fuera = true;
+    clearTimeout(reloj);
+    document.removeEventListener("visibilitychange", alVolver);
+  };
+  // Al recargar todavía no se sabe nada: ahí se pregunta ya.
+  if (loUltimo(q.persona)) agendar();
+  else void mirar();
+}
+
+/* ---------------------------------------------------------------- cuándo se puede aparecer solo */
+/**
+ * Lo que llega solo espera a que la persona no esté haciendo nada: ni en pleno sorteo, ni con algo en grande para la sala (el código para
+ * anotarse, la lista), ni armando la lista, ni con otra ventana abierta.
+ * Se pregunta por `enPlenoMomento` y no por `enElMomento`: con el resultado cerrado ya se puede.
+ */
+const ocupada = (): boolean => enPlenoMomento() || laSalaMira() || seEstaArmandoLaLista() || document.querySelector(".modal-back, .cuenta-lista, .vn-saludo") !== null;
+/** Lo que pidió la persona no espera a la lista. Tampoco se pone encima de otra ventana, salvo la de esta carpeta, que cambia adentro. */
+const ocupadaIgual = (): boolean => enPlenoMomento() || laSalaMira() || document.querySelector(".modal-back:not(.cf-atras, .cf-tapada), .cuenta-lista, .vn-saludo") !== null;
+
+/**
+ * `enPlenoMomento` se entera de la lista sellada por el módulo del ingreso, que no baja para quien volvió con la sesión del proveedor de
+ * cuentas. Sin esto, la espera de la ronda parecía un rato libre.
+ */
+export const mirarLaLista = (): void => mirarLaListaCon(() => !!app.frozen);
+
+let esperando: (() => void) | null = null;
+/** Corre `hacer` una sola vez, ya o apenas se pueda. `aunqueArme`: lo pidió la persona, y no espera a la lista. */
+export function cuandoSePueda(hacer: () => void, aunqueArme = false): void {
+  const noSePuede = aunqueArme ? ocupadaIgual : ocupada;
+  esperando?.();
+  esperando = null;
+  if (!noSePuede()) return hacer();
+  esperando = alSalirDelMomento(noSePuede, () => {
+    esperando = null;
+    hacer();
+  }, 1000, 7200);
+}
