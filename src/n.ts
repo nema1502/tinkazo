@@ -107,7 +107,10 @@ async function buscar(): Promise<Estado | null> {
   const destino = new URL(r.ruta, location.origin);
   if (destino.pathname === "/") return "no-existe";
   dejarLogoEntrante(destino.pathname + destino.hash, r.logo);
-  location.replace(`${destino.pathname}?${preferencias(requestedMode(destino.search))}${destino.hash}`);
+  const sigue = preferencias(requestedMode(destino.search));
+  // La página del evento vuelve a esta dirección para ver si hay más sorteos (`evento-de-ahora.ts`).
+  if (destino.pathname === "/evento.html") sigue.set("n", dir);
+  location.replace(`${destino.pathname}?${sigue}${destino.hash}`);
   return null;
 }
 

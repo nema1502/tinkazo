@@ -2,6 +2,7 @@ import "./nombre.css";
 import { esc } from "../dom";
 import { CAMBIO_EL_NOMBRE, type Perdido } from "./bandera";
 import { type Mio, anotado, apagado, deQueEs, dejarNombre, direccion, fueSuyo, losDeAntes, nombreDe, ponerNombre, quedoAMedias } from "./mio";
+import { nombreDeSuClave } from "./de-evento";
 import { type Enlace, type Red, estaLibre } from "./red";
 import { piezaDeDireccion, placaDe } from "./pieza";
 import { type Motivo, motivoDe, otras, paraBuscar, proponer } from "./reglas";
@@ -89,7 +90,7 @@ export function crearNombre(d: DepsDelNombre): ControlDeNombre {
   const q = <T extends HTMLElement>(sel: string): T => el.querySelector<T>(sel) as T;
 
   /** Qué es lo otro que abre un nombre: la noche en vivo, una campaña o un evento, que se llama por su nombre. */
-  const queAbre = (de: string): string => (de === d.de ? tx("nomQueOtros") : de === "noche" ? tx("nomQueNoche") : de.startsWith("campana:") ? tx("nomQueCampana") : de.replace(/^evento:/, ""));
+  const queAbre = (de: string): string => (de === d.de ? tx("nomQueOtros") : de === "noche" ? tx("nomQueNoche") : de.startsWith("campana:") ? tx("nomQueCampana") : nombreDeSuClave(de) || tx("nomQueOtros"));
 
   /** Si está libre. La que ya es de este navegador no se pregunta: es de esto mismo, o hoy abre otra cosa (`otra`). */
   const preguntar = (dir: string): Promise<"libre" | "suyo" | "otra" | "no" | "tope" | "red"> => {

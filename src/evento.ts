@@ -34,6 +34,7 @@ import { hayModoOficial } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
 import { cercanosDe } from "./cercanos";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
+import { decirQueNoHay, pintarVolverAMirar } from "./evento-de-ahora";
 import { nocheALaVista } from "./noche-bandera";
 import { enlacesParaVerificar } from "./evento-verificar";
 import { contarLasListasDelEvento } from "./lista-cerrada";
@@ -94,6 +95,8 @@ interface Fila {
 let evento: Evento | null = null;
 /** La clave del texto que explica por qué no hay evento que mostrar. */
 let claveError: string | null = null;
+/** El evento ya tiene su dirección y todavía no se sorteó nada (`evento-de-ahora.ts`). */
+let sinSorteos = false;
 /** Los sorteos que se muestran, en el orden del enlace. */
 let entran: SorteoDelEvento[] = [];
 let verificar: string[] = [];
@@ -547,6 +550,10 @@ function pintarVeredicto(): void {
   // El titular de la página es el veredicto, siempre. El nombre del evento va en
   // la lista, aparte (`pintarLista`): con el título como titular, un enlace con
   // "✅ Todo cuadra" de título se leía verde aunque la caja dijera que no.
+  if (sinSorteos) {
+    veredicto("working", "evKickerRevisando", "evTituloRevisando", "");
+    return decirQueNoHay($("ev-kicker"), $("ev-veredicto-t"), $("ev-detalle"));
+  }
   if (claveError) return veredicto("bad", "evKickerError", "evTituloError", t(claveError));
   if (revisando) {
     const hechos = filas.length;
@@ -609,13 +616,16 @@ function pintarLista(): void {
   document.title = nombre ? t("evTituloCon").replace("{n}", () => nombre) : "Tinkazo";
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
-  $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : `<p class="note">${esc(t("evVacio"))}</p>`;
+  $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
+  // Sin sorteos todavía, de la lista queda solo cómo se llama el evento.
+  if (sinSorteos) for (const x of caja.children) (x as HTMLElement).hidden = x.id !== "ev-nombre-box";
   pintarNoche();
 }
 
 function pintar(): void {
   pintarLista();
   pintarVeredicto();
+  if (evento) pintarVolverAMirar(sinSorteos);
 }
 
 async function main(): Promise<void> {
@@ -633,7 +643,7 @@ async function main(): Promise<void> {
   evento = ev;
   entran = ev.sorteos;
   if (entran.length === 0) {
-    claveError = "evVacio";
+    sinSorteos = true;
     revisando = false;
     pintar();
     return;

@@ -59,6 +59,21 @@ describe("con varias participaciones por persona, la foto dice cuántas personas
   });
 });
 
+describe("el nombre del evento en la foto (#854)", () => {
+  const d = { ganadores: ["Ana"], total: 5, premio: "Pizza", enlace, fecha: Date.UTC(2026, 11, 23, 16) / 1000 };
+  const pie = (mas: object): string => fotoDeSorteo("es", { ...d, ...mas }).fecha;
+
+  it("va antes de la fecha, y sin nombre el pie es el de siempre", () => {
+    expect(pie({ evento: " Feria  de ciencias " })).toBe(`Feria de ciencias, ${pie({})}`);
+    expect(pie({ evento: "" })).toBe(pie({}));
+  });
+
+  it("si es largo se corta en una palabra, y con el logo de una empresa no va", () => {
+    expect(pie({ evento: "Feria de ciencias del colegio San Martin" })).toBe(`Feria de ciencias del..., ${pie({})}`);
+    expect(pie({ evento: "Feria", empresa: { nombre: "Cafe Nora", color: null, logo: null } })).toBe(pie({}));
+  });
+});
+
 describe("quien salió más de una vez, junto por persona", () => {
   // Lo que llega de la herramienta y de la verificación: los nombres ya sin la marca de la línea sellada.
   const d = { ganadores: ["Ana", "Beto", "Ana"], total: 3, personas: 2, premio: "Pizza", enlace };

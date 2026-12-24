@@ -20,6 +20,7 @@ import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostr
 import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
+import { nombreDelEvento } from "../evento-ahora/cual";
 import { presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml, ponerQrEnLaEspera } from "./espectador-enlace";
 import { esAmigoSecreto } from "../modos/amigo";
@@ -613,6 +614,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   back.innerHTML =
     `<div class="espera-top">` +
     `<span class="sticker">${esc(t(claveDelCartel))}</span>` +
+    // El nombre del evento, si se le puso uno (#854).
+    (nombreDelEvento(f) ? `<b class="espera-evento">${esc(nombreDelEvento(f))}</b>` : "") +
     // En Prueba, la sala entera ve en qué modo está el sorteo; en Oficial, nada.
     (hayModoOficial && network.name === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
     `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-ico="volver" data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
