@@ -87,6 +87,8 @@ export function entornoDelBuild(): Entorno {
       VITE_COMISION_CUENTA: import.meta.env.VITE_COMISION_CUENTA,
       VITE_RETIRO_COSTO: import.meta.env.VITE_RETIRO_COSTO,
       VITE_RETIRO_CUENTA: import.meta.env.VITE_RETIRO_CUENTA,
+      VITE_PREMIO_COSTO: import.meta.env.VITE_PREMIO_COSTO,
+      VITE_RETIRO_COSTO_ANTES: import.meta.env.VITE_RETIRO_COSTO_ANTES,
       VITE_EVENTO_AL_PAGAR: import.meta.env.VITE_EVENTO_AL_PAGAR,
       VITE_EVENTO_CON_DOLARES: import.meta.env.VITE_EVENTO_CON_DOLARES,
       VITE_EVENTO_PRECIO_CHICO: import.meta.env.VITE_EVENTO_PRECIO_CHICO,

@@ -333,6 +333,17 @@ describe("el costo del envío, el mismo que dentro de una campaña", () => {
     expect(veces("signTx")).toBe(0);
   });
 
+  it("con su propio costo, el premio sale con ese y no con el del retiro", async () => {
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    servicio.pagos = { ...pagosDeSiempre(), costoPremio: { usdc: "1.20", monto: 12_000_000 } };
+    expect(await pollarWallet.pagarPremio(armarPremio().toXDR(), PEDIDO)).toEqual({ estado: "no-salio", motivo: "regla" });
+    expect(veces("signTx")).toBe(0);
+    const t = armarPremio({ costo: "1.2000000" });
+    laFirmaSale(t);
+    servicio.respuestas = [tomado(t)];
+    expect(await pollarWallet.pagarPremio(t.toXDR(), PEDIDO)).toEqual({ estado: "salio", hash: hashDe(t) });
+  });
+
   it("con los 0,50 se firma y va al servicio tal cual: el premio entero a quien ganó y el costo a cobros, en un solo sobre", async () => {
     const t = armarPremio();
     laFirmaSale(t);

@@ -1,6 +1,7 @@
 import "./styles.css";
 import { cargaOpcional } from "./version-nueva";
 import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
+import { pintarElCostoDelEnvio } from "./costo-del-envio";
 import { pintarElCostoDelRetiro } from "./costo-del-retiro";
 import { pintarLaComision } from "./comision-texto";
 import { cargaElEvento } from "./evento-en-la-pagina";
@@ -105,6 +106,7 @@ iniciarFeedback();
 // El costo de retirar va en precios y en términos, dentro de un molde que solo se abre con el costo configurado (hoy no
 // lo está, y la página queda como estaba). Se pone después de cada `setLang`, que escribe el texto con su marcador.
 onLangChange(() => pintarElCostoDelRetiro(document));
+onLangChange(() => pintarElCostoDelEnvio(document));
 // Lo que cobra Tinkazo a una campaña de empresa, igual: dentro de un molde que solo se abre con la comisión configurada (src/comision-texto.ts).
 onLangChange(() => pintarLaComision(document));
 // La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts). Se baja

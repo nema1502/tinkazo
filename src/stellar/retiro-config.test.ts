@@ -251,13 +251,13 @@ describe("la dirección de cobros no está escrita en el código del sitio", () 
 describe(".env.example", () => {
   const lineas = readFileSync(join(RAIZ, ".env.example"), "utf8").split(/\r?\n/);
 
-  it.each(["VITE_RETIRO_COSTO", "VITE_RETIRO_CUENTA"])("trae %s vacía y con su comentario encima", (nombre) => {
+  it.each(["VITE_RETIRO_COSTO", "VITE_RETIRO_CUENTA", "VITE_PREMIO_COSTO", "VITE_RETIRO_COSTO_ANTES"])("trae %s vacía y con su comentario encima", (nombre) => {
     const i = lineas.indexOf(`${nombre}=`);
     expect(i, nombre).toBeGreaterThan(0);
     expect(lineas[i - 1], nombre).toMatch(/^#/);
   });
 
   it("no trae ninguna dirección ni monto escrito en las variables", () => {
-    for (const l of lineas.filter((x) => /^VITE_RETIRO_/.test(x))) expect(l).toMatch(/^VITE_RETIRO_[A-Z]+=$/);
+    for (const l of lineas.filter((x) => /^VITE_(?:RETIRO|PREMIO)_/.test(x))) expect(l).toMatch(/^VITE_(?:RETIRO|PREMIO)_[A-Z_]+=$/);
   });
 });

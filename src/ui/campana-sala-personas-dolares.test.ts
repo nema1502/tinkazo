@@ -105,7 +105,7 @@ interface Mandar {
   /** Lo que contesta si esta sesión puede mandar. */
   puede: boolean;
   preguntas: number;
-  abiertas: { llega: bigint; para: string }[];
+  abiertas: { llega: bigint; para: string; quedan?: { total: bigint; cuantos: number } }[];
   /** Lo que contesta abrir la próxima vez, en orden. Sin nada, se abre. */
   respuestas: (Abierta | "falla")[];
   /** Si no es null, abrir espera a que la prueba lo suelte. */
@@ -271,6 +271,18 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., lugar 3" });
     expect(texto(p, "#cpo-aviso")).toBe("");
+  });
+
+  it("mientras cambian los costos, la ventana recibe además cuánto suman los premios que quedan", async () => {
+    const m = mundo();
+    const mandar = conMandar(m);
+    const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
+    m.deps.comision = { comision: () => ({ costoAntes: 5_000_000n }) } as unknown as NonNullable<typeof m.deps.comision>;
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    botonDeLaFila(p, 1, "Mandar 25,00").click();
+    await suelta(3);
+    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2", quedan: { total: 755_000_000n, cuantos: 3 } }]);
   });
 
   // La ventana tapa la lista: lo que dice de quién es el premio tiene que alcanzar para no confundir dos puestos.

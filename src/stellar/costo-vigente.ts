@@ -1,0 +1,78 @@
+import { costosDelBuild } from "./costos-config";
+import type { FormaDelPago, PagosDelPortero } from "./pago-portero";
+import type { PagoArmado } from "./pagos-regla";
+
+/**
+ * Con qué costo se arma un pago mientras cambian los costos.
+ *
+ * Los servicios y las páginas no cambian en el mismo segundo. El sitio sabe el costo de ahora y, mientras dura el cambio, el de
+ * antes (`costos-config.ts`), y el servicio de comisiones dice cuáles acepta. Se elige antes de mostrarlo: la ventana dice ese, lo
+ * armado lleva ese y la billetera firma solo ese. Nunca se toma un monto que no esté en la configuración del sitio, diga lo que diga
+ * el servicio. Sin un costo de antes hay uno solo y no se pregunta nada.
+ */
+
+/**
+ * Por qué se cobra: pagar el premio de un sorteo, retirar o `envio`, el premio que se manda desde el resultado de una campaña. Ese
+ * envío sale por la forma `retiro` y cuesta lo mismo que un premio.
+ */
+export type LoQueCuesta = FormaDelPago | "envio";
+
+const costosPara = (env: Record<string, unknown>, que: LoQueCuesta): bigint[] => costosDelBuild(env, que === "retiro" ? "retiro" : "premio");
+
+/**
+ * ¿El servicio de comisiones acepta ese costo? Uno que no trae `costos` acepta solo el que dice en el campo de siempre. En un envío vale
+ * el de un premio o el de un retiro: un servicio de antes, con un solo costo, puede decir solo el del retiro.
+ */
+export function aceptaElCosto(pagos: Pick<PagosDelPortero, "costoPremio" | "costoRetiro" | "costos">, forma: LoQueCuesta, costo: bigint | null): boolean {
+  if (costo === null) return false;
+  if (forma === "envio") return aceptaElCosto(pagos, "premio", costo) || aceptaElCosto(pagos, "retiro", costo);
+  if (pagos.costos) return pagos.costos[forma].includes(costo);
+  return (forma === "premio" ? pagos.costoPremio : pagos.costoRetiro) === costo;
+}
+
+/**
+ * El costo con que se revisa lo armado: siempre uno de la configuración del build. Mientras dura un cambio hay dos (`costos-config.ts`),
+ * y es el que la ventana mostró y puso en el segundo pago. Con cualquier otro monto vale el de ahora, y la regla lo rechaza.
+ */
+export function costoDeLoArmado(env: Record<string, unknown>, que: LoQueCuesta, leido: PagoArmado | null): bigint | null {
+  const costos = costosPara(env, que);
+  return costos.find((c) => c === leido?.operaciones[1]?.monto) ?? costos[0] ?? null;
+}
+
+/**
+ * El costo con que se arma el próximo pago de esa cuenta, o `null` si no se cobra: el de ahora o, si el servicio solo conoce el de
+ * antes, el de antes. Si no contesta vale el de ahora, y la billetera vuelve a preguntar antes de pedir la firma. `elegir` decide
+ * entre los que se aceptan, con el de ahora primero.
+ */
+export async function costoQueAtiende(
+  env: Record<string, unknown>,
+  que: LoQueCuesta,
+  cuenta: string,
+  elegir: (costos: readonly bigint[]) => bigint | undefined = (l) => l[0],
+): Promise<bigint | null> {
+  const costos = costosPara(env, que);
+  const deAhora = costos[0] ?? null;
+  if (costos.length < 2) return deAhora;
+  const [{ configDelPortero }, { mirarPagos }] = await Promise.all([import("./patrocinio-config"), import("./pago-portero")]);
+  const url = configDelPortero().url;
+  if (!url) return deAhora;
+  const lectura = await mirarPagos(url, cuenta);
+  if (lectura.tipo !== "pagos") return deAhora;
+  return elegir(costos.filter((c) => aceptaElCosto(lectura.pagos, que, c))) ?? deAhora;
+}
+
+/** Los premios de una campaña que faltan mandar, contando el que se manda ahora: cuánto suman y cuántos son. */
+export interface PremiosQueQuedan {
+  total: bigint;
+  cuantos: number;
+}
+
+/**
+ * El costo de mandar un premio de una campaña cuando se aceptan dos. Quien abrió su campaña antes del cambio cargó lo que le dijo esa
+ * página: si con el costo de ahora su saldo no alcanza para todos los premios que le quedan y con el de antes sí, vale el de antes. Con
+ * lo justo para este solo, el que alcance. Si no alcanza con ninguno, el de ahora, y la ventana dice cuánto falta.
+ */
+export function costoParaElEnvio(costos: readonly bigint[], p: { saldo: bigint; llega: bigint; quedan?: PremiosQueQuedan | undefined }): bigint | undefined {
+  const { total, cuantos } = p.quedan ?? { total: p.llega, cuantos: 1 };
+  return costos.find((c) => p.saldo >= total + c * BigInt(cuantos)) ?? costos.find((c) => p.saldo >= p.llega + c) ?? costos[0];
+}
