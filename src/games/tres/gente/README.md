@@ -44,6 +44,22 @@ Pesan más que los demás: hasta 26.000 triángulos de cerca, 2.100 de lejos y 1
 
 Sus formas propias (`a-medida-piezas.ts`, 7 KB) bajan aparte, solo si esa persona está en la lista. Quien llama a `crearGente` no hace nada: el muñeco sale en el momento con sus colores y la pieza más parecida, y se completa solo cuando llegan. Si no hay internet, se queda así.
 
+## El prendedor
+
+Quien verificó su cuenta estrena un prendedor tejido, turquesa. **No es parte de la persona**: no está en su clave, en su paleta ni en su ropa, y ningún juego lo puede mostrar. Es un pedido del retrato, y hoy lo piden solo Tu cuenta y la fiesta de la cuenta verificada (`src/confirmado/`):
+
+```ts
+const [suyo] = await pedirRetratos([clave], { vista: "entero", pose: "saluda", prendedor: true });
+```
+
+- Sin pedirlo, el retrato de siempre sale idéntico, y se guardan por separado.
+- La pieza (`prendedor-pieza.ts`, 2,4 KB) baja aparte. Se cuelga del pecho con la persona ya posada, y se apoya sobre lo que lleve puesto: mide cuánto sobresalen la bufanda, el poncho, una correa o la cámara. Una ropa nueva no tiene que avisarle nada.
+- Con `prendedor: "alReves"` sale reflejado, para una imagen que se muestra dada vuelta.
+- Nunca es dorado: en un retrato en dorado no va. Tampoco en los chicos, que son los de los juegos.
+- Si no baja, `pedirRetratos` contesta `null` y queda la imagen de siempre.
+
+`prendedor.test.ts` mira que nada lo atraviese con cada ropa y cada pelo, y `prendedor-aparte.test.ts`, que nadie más lo nombre.
+
 ## Las poses
 
 `posar(sala, pose, t, i, como)`. Es una función de la hora: la misma hora da el mismo cuadro, y dos personas nunca se mueven a la vez.

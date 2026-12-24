@@ -19,6 +19,9 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/blog/blog.ts": [["location.pathname = par.pathname", "toque"]],
   "src/campana/celular.ts": [["location.reload()", { suyo: "src/campana/celular-despues.test.ts", dice: "expect(recargar).toHaveBeenCalledTimes(1)" }]],
   "src/campana/recarga.ts": [["location.reload()", { suyo: "src/campana/recarga.test.ts", dice: "la primera vez recarga, y la segunda" }]],
+  "src/confirmado/ventana.ts": [["location.assign(url)", "toque"]],
+  // Vuelve a la vista de la herramienta de donde salió: cambia el ancla, una vez, y no carga otra página.
+  "src/confirmado/vuelta.ts": [["location.replace(a)", "queda"]],
   "src/contar.ts": [["(location,", "queda"]],
   "src/crear-campana.ts": [["location.assign(direccionDelPanel(location.search))", "toque"]],
   "src/equipos-registro.ts": [["location.assign(direccionDelSorteo(network.name, hayModoOficial))", "toque"]],

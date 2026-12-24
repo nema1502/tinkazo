@@ -11,6 +11,7 @@ import { figuraSvg } from "./svg";
 const SRC = new URL("../", import.meta.url);
 const CON_FIGURA: Readonly<Record<string, string>> = {
   "campana/cara/munecos.ts": "quien participa y la lista para buscarse, donde no hay WebGL",
+  "confirmado/momento.ts": "la fiesta de la cuenta verificada, si su muñeco no se puede",
   "foto/figurantes.ts": "si el aparato no puede con los muñecos",
   "games/mundo/vista.ts": "el mundo sin WebGL",
   "juntos/figura.ts": "quien mira, en la ventana de comprobar, si su muñeco no está hecho",

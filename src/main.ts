@@ -362,6 +362,12 @@ if (elMundo) {
     .finally(() => losEquipos)
     .finally(mundoListo);
 }
+// Verificar la cuenta (#849), con su llave: baja aparte cuando hay alguien adentro, o al volver de Didit.
+if (import.meta.env.VITE_IDENTIDAD === "1") {
+  const confirmar = (): void => void cargaOpcional(import("./confirmado/arranque").then((m) => m.arrancar({ sesion: currentSession, retomando: () => estadoDeLaCuenta().estado === "retomando", red: network.name, guardar: guardarBorrador, entrar: () => void openPicker(), elegirJuego: () => document.getElementById("mundo-juego")?.click() })));
+  if (currentSession() || params.has("verificationSessionId")) confirmar();
+  document.addEventListener("tinkazo:sesion", (e) => (e as CustomEvent<string | null>).detail && confirmar());
+}
 // Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
 // Los términos junto a la tecla, solo para quien no los aceptó al entrar (una sesión de antes), hasta su primer sello en Oficial.

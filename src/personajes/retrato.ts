@@ -38,6 +38,11 @@ export interface OpcionesDeRetrato {
    * otro sorteo ya corre, no se dibuja: contesta `null`.
    */
   readonly ya?: boolean;
+  /**
+   * Con el prendedor de su cuenta en el pecho. Es solo para mostrarle su personaje a esa persona, nunca en un juego: no es parte de ella, y
+   * se guarda aparte del de siempre. `alReves`, si la imagen se va a mostrar dada vuelta. Si no se puede dibujar, contesta `null`.
+   */
+  readonly prendedor?: boolean | "alReves";
 }
 
 /** El lado con que se guardan los de la lista: nítido en un renglón, en el micro y en el rótulo de un juego. */
@@ -91,8 +96,12 @@ const paciencia = /* @__PURE__ */ crearPaciencia();
 let medido = false;
 let sePuede = (): boolean => true, vanAca = (): boolean => true, seJuega = (): boolean => false, enLoJusto = (): boolean => false, alIrse = (): void => undefined;
 
-const completas = (o: OpcionesDeRetrato): Required<OpcionesDeRetrato> => ({ vista: "cara", pose: "quieto", hora: 0.4, oro: false, lado: LADO, ya: false, ...o });
-const llaveDe = (clave: Clave, o: Required<OpcionesDeRetrato>): string => [o.vista, o.pose, o.hora, +o.oro, o.lado, clave].join("|");
+const completas = (o: OpcionesDeRetrato): Required<OpcionesDeRetrato> => {
+  const c = { vista: "cara", pose: "quieto", hora: 0.4, oro: false, lado: LADO, ya: false, prendedor: false, ...o } as const;
+  // En dorado y en los chicos no va: el dorado es de quien ganó, y los chicos son los de los juegos.
+  return c.prendedor && (c.oro || c.lado === LADO_CHICO) ? { ...c, prendedor: false } : c;
+};
+const llaveDe = (clave: Clave, o: Required<OpcionesDeRetrato>): string => [o.vista, o.pose, o.hora, +o.oro, o.lado, o.prendedor, clave].join("|");
 
 const guardado = (clave: Clave, o: Required<OpcionesDeRetrato>): HTMLCanvasElement | null => (o.lado === LADO_CHICO ? CHICOS : RETRATOS).pedir(llaveDe(clave, o), () => null, () => Infinity);
 
@@ -101,7 +110,7 @@ const guardado = (clave: Clave, o: Required<OpcionesDeRetrato>): HTMLCanvasEleme
  * lienzo, no se cuelga de la página ni se pinta encima.
  */
 export const retratoListo = (clave: Clave | null, op: OpcionesDeRetrato = {}): HTMLCanvasElement | null =>
-  clave === null ? null : guardado(clave, completas(op)) ?? (op.lado === undefined ? guardado(clave, completas({ ...op, lado: LADO_CHICO })) : null);
+  clave === null ? null : guardado(clave, completas(op)) ?? (op.lado === undefined && !op.prendedor ? guardado(clave, completas({ ...op, lado: LADO_CHICO })) : null);
 
 /**
  * Abre en nítido los retratos de quienes ganan, que se van a ver en grande, si la lista era tan larga que iban en chico. No dibuja
@@ -326,6 +335,11 @@ async function pasada(): Promise<void> {
   // En un aparato flojo van con menos detalle, menos los de cuerpo entero: son pocos y se ven grandes.
   const fino = (): boolean => justos < 2 && (vista === "entero" || !enLoJusto());
   await mio.traer(van.map((t) => t.clave));
+  if (van.some((t) => t.op.prendedor) && !(await mio.traerPrendedor())) {
+    // No bajó: quien lo pidió sigue como estaba, y nadie recibe un retrato sin él creyendo que lo tiene.
+    for (const { llave, op, avisar } of van) if (op.prendedor && cola.delete(llave)) for (const f of avisar) f(null);
+    return;
+  }
   if (estudio !== mio || (!ya && !sePuede())) return;
   let moldear = 0;
   for (const { clave } of van) {
@@ -339,7 +353,7 @@ async function pasada(): Promise<void> {
     await quieta(ya, 0);
     if (estudio !== mio || (ya ? seJuega() : !sePuede() || primero()?.op.ya)) return;
   }
-  const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ clave, vista, pose: op.pose, hora: op.hora, oro: op.oro })), dibuja, fino()), tardo = performance.now() - antes;
+  const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ clave, vista, pose: op.pose, hora: op.hora, oro: op.oro, prendedor: op.prendedor })), dibuja, fino()), tardo = performance.now() - antes;
   if (hechos.some((h) => !h)) return fallo();
   fallas = dejadas = 0;
   van.forEach(({ llave, clave, op, avisar: suyos }, i) => {
