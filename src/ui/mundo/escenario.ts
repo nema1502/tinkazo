@@ -47,8 +47,6 @@ const PISO: readonly [string, string] = ["#3a2438", "#ecd9c0"];
 /** Lo que dura cada entrada antes de soltar el juego anterior. */
 const DURA: Readonly<Record<Entrada, number>> = { ya: 0, entra: 680, pasa: 60 };
 const MOTAS = 16;
-/** Un celular bajo: los puntos y Sorprendeme caen más abajo, y las figuras bajan con ellos para que no las tapen. En px del lugar. */
-const BAJA = 440;
 
 /** Corre `f` con la página ya cargada y quieta. Devuelve cómo cancelarlo. */
 function conCalma(f: () => void): () => void {
@@ -67,7 +65,8 @@ const chica = (juego: Game, tema: string): string => `/juegos/${SIN_PORTADA.has(
  * La que baja esta pantalla. La chica, estirada a la pantalla entera, se ve borrosa: va solo con ahorro de datos o una conexión lenta, y en
  * los juegos que salieron del selector. En los demás, la foto nítida con la forma del lugar: las del sitio (`src/sitio/mundos/`), que en la
  * carrera y el Toborochi son una ancha y una alta, o la acostada de `public/juegos/`. En un celular parado de pantalla fina, la de todos los
- * juegos es parada y al doble: la otra se estiraba y se veía borrosa. Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
+ * juegos es parada, al doble y del mismo cuadro que después arma el 3D (`scripts/capturas-largada.mjs`): cuando él llega, la escena es la misma.
+ * Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
  */
 function imagen(juego: Game, tema: string): string {
   const { ahorroDeDatos, conexion } = entorno3D(), deEdicion = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? fotoDeEdicion(juego) : null;
@@ -76,7 +75,7 @@ function imagen(juego: Game, tema: string): string {
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
   const enDosFormas = juego === "race" || juego === "toborochi";
   if (!enDosFormas && muyAncha()) return `/juegos/${juego}${tema}.webp`;
-  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-nitida" : enDosFormas ? (parada() ? "-alto" : monitorGrande() ? "-grande" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
+  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-largada" : enDosFormas ? (parada() ? "-alto" : monitorGrande() ? "-grande" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
   return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
 }
 
@@ -114,8 +113,8 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
     seVe: () => op.seVe() && !document.hidden,
     quieta: conCalma,
     alSellar: oirElToqueDeSellar,
-    // En el celular, debajo del nombre y arriba de los premios. En la compu, a lo ancho y grande, detrás de todo.
-    figuras: (w, h) => (enLaCompu() || w > h ? { x0: w * 0.07, y0: h * 0.2, x1: w * 0.93, y1: h * 0.8 } : { x0: 10, y0: h * (h < BAJA ? 0.47 : 0.36), x1: w - 10, y1: h * (h < BAJA ? 0.84 : 0.8) }),
+    // En el celular, debajo de los botones del juego, que les tapaban la cara, y arriba de los premios. En la compu, a lo ancho y grande, detrás de todo.
+    figuras: (w, h) => (enLaCompu() || w > h ? { x0: w * 0.07, y0: h * 0.2, x1: w * 0.93, y1: h * 0.8 } : { x0: 10, y0: Math.min(h * 0.64, (document.querySelector(".mu-abajo")?.getBoundingClientRect().bottom ?? 0) - capas.getBoundingClientRect().top + 6), x1: w - 10, y1: h * 0.85 }),
   });
   document.addEventListener("visibilitychange", () => enVivo.mirar(), { signal: fuera.signal });
   // Las imágenes de los otros juegos nunca le ganan a la que se ve. Cuando esa ya está y la página quedó quieta, las de los dos de al

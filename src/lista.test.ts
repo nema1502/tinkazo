@@ -70,8 +70,9 @@ describe("la cabina de la lista para buscarse", () => {
 
 describe("buscarse en la lista por palabras (#528)", () => {
   beforeEach(() => {
-    // jsdom no trae scrollIntoView, que la lista usa para llevar la vista al primer resultado.
-    Element.prototype.scrollIntoView = () => undefined;
+    // jsdom no se desplaza ni sabe de movimiento reducido.
+    vi.stubGlobal("scrollBy", () => undefined);
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
   });
   const buscarCon = async (q: string): Promise<string> => {
     const campo = document.getElementById("l-buscar") as HTMLInputElement;
@@ -89,6 +90,29 @@ describe("buscarse en la lista por palabras (#528)", () => {
     expect(await buscarCon("Villarroel Maria")).toBe("Estás en el puesto 2 de 3");
     expect(await buscarCon("OBrien")).toBe("Estás en el puesto 3 de 3");
     expect(marcadas()).toEqual(["Sean O'Brien"]);
+  });
+
+  it("lleva hasta el nombre sin sacar de la pantalla el campo ni el muñeco de quien escribe", async () => {
+    const mueve = vi.fn();
+    vi.stubGlobal("scrollBy", mueve);
+    vi.stubGlobal("innerHeight", 664);
+    h.names = Array.from({ length: 60 }, (_, i) => `Persona ${i + 1}`);
+    await montar();
+    const yo = document.createElement("span"), en = (el: Element | null, top: number, height: number): void => void (el && (el.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect));
+    yo.className = "lst-yo";
+    document.body.prepend(yo);
+    en(yo, 200, 86);
+    document.querySelectorAll("#l-lista li").forEach((li, i) => en(li, 500 + 60 * i, 50));
+    // Cerca, queda en el medio de la pantalla.
+    await buscarCon("Persona 3");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 192, behavior: "smooth" });
+    en(yo, 400, 86);
+    await buscarCon("Persona 3");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 620 - 307, behavior: "smooth" });
+    // Lejos, hasta donde el muñeco sigue entero.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    await buscarCon("Persona 57");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 392, behavior: "auto" });
   });
 
   it("sin coincidencias sugiere probar solo con el apellido, en los dos idiomas", async () => {

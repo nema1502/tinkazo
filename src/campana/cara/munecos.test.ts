@@ -17,6 +17,8 @@ vi.mock("../../personajes/retrato", () => ({
 }));
 HTMLCanvasElement.prototype.getContext = (() => ({ drawImage() {} })) as never;
 HTMLCanvasElement.prototype.toDataURL = () => "data:image/webp;base64,AAAA";
+// Sin nada que comprimir, contesta que no pudo.
+HTMLCanvasElement.prototype.toBlob = (listo) => listo(null);
 
 const ANA = clave("Ana Vargas") as Clave, BETO = clave("Beto Rojas") as Clave;
 const retrato = (): HTMLCanvasElement => document.createElement("canvas");
@@ -44,6 +46,15 @@ describe("la persona de cuerpo entero", () => {
     expect(await m.traerAQuien("Ana Vargas", "saluda", () => true)).toBe("data:image/webp;base64,AAAA");
     expect(await m.traerAQuien("Ana Vargas", "gana", () => true)).toBe("data:image/webp;base64,AAAA");
     expect(pedidos.map(({ claves, op }) => [claves, op.vista, op.pose, op.oro, op.ya])).toEqual([[[ANA], "entero", "saluda", false, false], [[ANA], "entero", "gana", true, true]]);
+  });
+
+  it("su imagen se comprime aparte: hacerlo en el acto frenaba el saludo en un celular lento", async () => {
+    vi.useRealTimers();
+    const enElActo = vi.spyOn(HTMLCanvasElement.prototype, "toDataURL"), aparte = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((listo) => void setTimeout(() => listo(new Blob(["hola"], { type: "image/webp" }))));
+    expect(await m.traerAQuien("Ana Vargas", "saluda", () => true)).toBe(`data:image/webp;base64,${btoa("hola")}`);
+    expect(aparte.mock.calls[0]?.slice(1)).toEqual(["image/webp", 0.92]);
+    expect(enElActo).not.toHaveBeenCalled();
+    for (const x of [enElActo, aparte]) x.mockRestore();
   });
 
   it("si no llega se insiste un rato, y la figura dibujada no aparece nunca", async () => {

@@ -30,8 +30,8 @@ body[data-mundo] .sg-retrato .sg-logo { max-width: calc(100vw - 94px - 92px * va
 body[data-mundo] .sg-todos .sg-logo { margin-right: var(--sg-son, 0px); }
 @media (max-width: 699px) { body[data-mundo] .sg-todos .sg-logo { max-width: calc(100% - var(--sg-lq) - 80px - var(--sg-son, 0px)); margin-right: calc(62px + var(--sg-son, 0px)); } }
 /* En el celular parado el aviso del ejemplo le deja lugar a los dos y baja en tres o cuatro renglones: el logo va debajo. */
-body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 94px; }
-@media (max-width: 339px) { body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 114px; } body[data-mundo] .sg-todos:has(.sg-nota) .sg-logo { margin-top: 68px; } }
+body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: calc(80px + max(14px, env(safe-area-inset-top, 0px))); }
+@media (max-width: 339px) { body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: calc(100px + max(14px, env(safe-area-inset-top, 0px))); } body[data-mundo] .sg-todos:has(.sg-nota) .sg-logo { margin-top: 68px; } }
 /* Con el QR al otro lado, en el más angosto la firma del logo no entra en un renglón: va en dos, y el QR no la tapa. */
 @media (max-width: 359px) { body[data-mundo] .sg-retrato:has(.sg-qr:not([hidden])) .sg-logo .logo-hecho .logo-firma { display: block; } }
 /* Con todos juntos en un celular parado, al lado de cerrar está el título: va debajo de cerrar, en su misma columna. */

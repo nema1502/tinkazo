@@ -16,7 +16,7 @@ describe("juegoDeImagen", () => {
     expect(juegoDeImagen("public/juegos/portada/wheel-360-light.webp")).toBe("wheel");
   });
   it("reconoce las de la carta, el lugar vacío y las páginas nuevas", () => {
-    for (const ruta of ["public/juegos/carta/wheel.webp", "public/juegos/mundo/wheel-light.webp", "src/sitio/mundos/wheel.webp", "src/sitio/mundos/wheel-chica-light.webp", "src/sitio/mundos/wheel-ancho.webp", "src/sitio/mundos/wheel-alto-light.webp", "src/sitio/mundos/wheel-nitida.webp", "src/sitio/mundos/wheel-grande-light.webp"]) expect(juegoDeImagen(ruta), ruta).toBe("wheel");
+    for (const ruta of ["public/juegos/carta/wheel.webp", "public/juegos/mundo/wheel-light.webp", "src/sitio/mundos/wheel.webp", "src/sitio/mundos/wheel-chica-light.webp", "src/sitio/mundos/wheel-ancho.webp", "src/sitio/mundos/wheel-alto-light.webp", "src/sitio/mundos/wheel-nitida.webp", "src/sitio/mundos/wheel-largada-light.webp", "src/sitio/mundos/wheel-grande-light.webp"]) expect(juegoDeImagen(ruta), ruta).toBe("wheel");
   });
   it("vigila los juegos que la orden de las fotos sabe hacer, ni uno más, y conoce todas las que hace", () => {
     expect(Object.keys(JUEGOS).sort()).toEqual(Object.keys(ELEGIDAS).sort());

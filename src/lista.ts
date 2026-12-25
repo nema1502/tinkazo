@@ -100,7 +100,18 @@ function buscarAhora(): void {
   const exacto = vecesExacto(names, q);
   if (exacto > 1) texto += t("buscateDos").replace("{k}", String(exacto));
   out.textContent = texto;
-  document.querySelector(`#l-lista li[data-p="${puestos[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  llevarA(document.querySelector(`#l-lista li[data-p="${puestos[0]}"]`));
+}
+
+/**
+ * Lleva la vista hasta el renglón hallado, sin que se vaya de la pantalla el campo en que la persona está escribiendo ni su muñeco, que
+ * va encima: con una lista larga la página bajaba de golpe con la primera letra. En qué puesto está ya lo dice la línea de al lado.
+ */
+function llevarA(renglon: Element | null): void {
+  if (!renglon) return;
+  const r = renglon.getBoundingClientRect(), suyo = (document.querySelector(".lst-yo") ?? $("l-buscar")).getBoundingClientRect();
+  const centrado = r.top - (innerHeight - r.height) / 2;
+  scrollBy({ top: Math.min(centrado, suyo.top - 8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
 
 /** La lista llegó ya sellada, o cerrada sin sello (`?sellada=1` o `?sellada=sin`): ya no se puede arreglar. */

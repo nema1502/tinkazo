@@ -74,10 +74,15 @@ body[data-mundo] :is(.sg-varias-filas:not(.sg-en-lista) .sg-ausente:not(:has(.au
   body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 96px; }
   body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_) { padding: 0 56px 0 106px; font-size: 27px; }
 }
+/* Con el zoom al 200 % en un celular el QR va en el renglón de los botones, el título debajo, y los nombres a todo el ancho. */
+@media (max-width: 260px) {
+  body[data-mundo] :is(.sala.sg-con-qr, #_#_) { --sg-lq: 56px; }
+  body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_) { margin-top: 56px; padding: 0; }
+}
 /* Bajita: el título, los botones y lo que se lee van en un renglón cada uno, y el resto es de quienes ganaron. */
 @media (max-height: 520px) {
   /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
-  .sg-con-qr .sg-bloques:not(.sg-en-lista) { margin-left: calc(var(--sg-lq) + 14px); }
+  .sg-con-qr .sg-bloques:not(.sg-en-lista) { margin-left: max(0px, min(100vw - 320px, var(--sg-lq) + 14px)); }
   body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 8px; padding-bottom: 12px; }
   .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
   body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }

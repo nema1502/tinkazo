@@ -117,6 +117,32 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     }
   });
 
+  it("lo que se le dice en grande a quien ganó también empieza debajo de la muesca y del renglón de los botones", () => {
+    for (const [W, H, muesca] of [[375, 812, 47], [390, 844, 47], [393, 852, 59], [402, 874, 62], [440, 956, 62], [360, 640, 24]] as const) for (const titular of ["¡Ganaste!", "You won!"]) for (const abajo of [H * 0.27, H * 0.35]) {
+      const de = (m: number) => disponer({ nombre: "Ana Paz", conQr: false, titular, abajo, muesca: m, premio: { rotulo: "Ganaste", nombre: "Bici", cual: "" } }, W, H, medir), d = de(muesca), s = d.titular!, dice = `${titular} en ${W}x${H}, ${abajo}`;
+      const arriba = s.y - s.px * 0.76, alLado = arriba < muesca + 48;
+      // O va debajo del parlante, o entre él y el borde: nunca detrás.
+      if (alLado) expect(s.x + medir(titular, s.px) / 2, dice).toBeLessThanOrEqual(W - 72);
+      expect(arriba, dice).toBeGreaterThanOrEqual(muesca - 12);
+      expect(d.tarima.y, dice).toBeGreaterThanOrEqual(s.y - 0.5);
+      expect(de(12)).toEqual(de(0));
+    }
+  });
+
+  it("en un celular acostado, el logo tapa lo que ocupa y no todo el ancho del aviso", () => {
+    const de = (o: object, W = 844, H = 390) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir);
+    // La placa del logo más apaisado, tres a uno, y la firma entran.
+    expect(de({ logo: true }).esquina!.w).toBeGreaterThan(14 + 3 * altoDelLogo(390) * 1.15);
+    expect(de({ logo: true }).esquina!.w).toBeLessThan(844 * 0.2);
+    expect(de({ logo: true }).esquinaDelLogo).toBeNull();
+    const dos = de({ logo: true, ejemplo: true });
+    expect(dos.esquina).toEqual({ w: de({ ejemplo: true }).esquina!.w, h: 70 });
+    expect(dos.esquinaDelLogo!.h).toBeGreaterThan(84 + altoDelLogo(390) + 20);
+    // Con el nombre del evento debajo, y en la compu, queda como estaba.
+    expect(de({ logo: true, evento: true }).esquinaDelLogo).toBeNull();
+    expect(de({ logo: true, ejemplo: true }, 1366, 768).esquinaDelLogo).toBeNull();
+  });
+
   it("un nombre común se lee desde el fondo de la sala: más grande que el cartel de antes", () => {
     for (const [, W, H] of PANTALLAS.slice(7)) {
       const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: true }, W, H, medir);

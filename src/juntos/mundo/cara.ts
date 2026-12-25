@@ -455,6 +455,9 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       ponerLaSalida();
       const ponerla = (lista: HTMLElement): void => {
         donde.replaceChildren(lista);
+        // Si no entran todos, cada uno en un renglón bajo: con cinco, el último nombre quedaba cortado (noche.css).
+        donde.classList.remove("vv-juntos");
+        donde.classList.toggle("vv-juntos", lista.offsetHeight > donde.clientHeight + 1);
         // Lo suyo, desde arriba: en una pantalla muy baja no entra entero, y el nombre va primero. Por su lugar y no por dónde se la
         // ve: la fila todavía está entrando desde abajo.
         const suyo = lista.querySelector<HTMLElement>(".soy");

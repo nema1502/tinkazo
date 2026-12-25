@@ -281,6 +281,8 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-pantalla { display: none; }
 }
 @media (max-width: 359px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } .mu-premio { width: 74px; } }
+/* La foto del celular está sacada con los botones de arriba donde van: si sobra alto, se corta de abajo. */
+@media (max-width: 699px) and (orientation: portrait) { .mu-capa img { object-position: top; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */
 @media (max-height: 700px) and (min-width: 700px) {
   .mu-abajo { margin-top: 6px; }

@@ -952,6 +952,22 @@ describe("lo de quien ganó, con todos a la vista", () => {
     expect($(".vv-tabla").scrollTop).toBe(194);
   });
 
+  it.each([[455, true], [378, false]])("si no entran todos, van en renglones bajos: la lista mide %i y hay 378", async (mide, bajos) => {
+    const lista = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.matches(".sg-tabla, .vv-llana") ? mide : 0; });
+    const hay = vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return this.matches(".vv-tabla") ? 378 : 0; });
+    onTestFinished(() => [lista, hay].forEach((x) => x.mockRestore()));
+    despues();
+    abrir(nadie);
+    await pasar(1_000);
+    await mostrar(1, primero);
+    await mostrar(2, segundo);
+    $(".vv-ver-todos").click();
+    await pasar(500);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(document.querySelector(".vv-tabla .sg-tabla")).not.toBeNull(), 10_000);
+    expect($(".vv-tabla").matches(".vv-juntos")).toBe(bajos);
+  });
+
   it("en una pantalla baja se desplaza todo, lo justo para que lo suyo se vea entero", async () => {
     const mide = (que: "offsetTop" | "offsetHeight", de: (e: HTMLElement) => number) => vi.spyOn(HTMLElement.prototype, que, "get").mockImplementation(function (this: HTMLElement) { return de(this); });
     const espias = [mide("offsetTop", (e) => (e.matches("li.soy") ? 300 : 100)), mide("offsetHeight", (e) => (e.matches("li") ? 60 : 0))];

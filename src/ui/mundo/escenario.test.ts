@@ -9,7 +9,8 @@ import { CATALOGO } from "../../games/pixi/kit/catalogo";
 import { montarEscenario, type Escenario } from "./escenario";
 
 /** El 3D no hace falta: acá se mira desde dónde se abre el lugar. */
-vi.mock("../vitrina/en-vivo", () => ({ montarEnVivo: () => ({ mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined }) }));
+const pidio = vi.hoisted(() => ({ op: null as null | { figuras: (w: number, h: number) => { x0: number; y0: number; x1: number; y1: number } } }));
+vi.mock("../vitrina/en-vivo", () => ({ montarEnVivo: (_: unknown, op: never) => ((pidio.op = op), { mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined })}));
 const aparato = vi.hoisted(() => ({ ahorroDeDatos: false, conexion: null as string | null }));
 vi.mock("../../games/engine", () => ({ entorno3D: () => aparato }));
 
@@ -142,10 +143,10 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     }
   });
 
-  it("en un celular de pantalla fina, la parada al doble en todos los juegos, y ninguna se estira", () => {
+  it("en un celular de pantalla fina, la del mismo cuadro que después arma el 3D, en todos los juegos", () => {
     for (const juego of SELECTOR) {
       const suyas = pide(juego, "fino");
-      expect(suyas).toEqual([`/mundos/${juego}-nitida.webp`, `/mundos/${juego}-nitida-light.webp`]);
+      expect(suyas).toEqual([`/mundos/${juego}-largada.webp`, `/mundos/${juego}-largada-light.webp`]);
       for (const src of suyas) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
     }
   });
@@ -173,6 +174,30 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     const [noche, dia] = fotos("sapo", "compu") as [HTMLImageElement, HTMLImageElement];
     for (let i = 0; i < 2; i++) for (const img of [noche, dia]) img.dispatchEvent(new Event("error"));
     expect([noche, dia].map((i) => i.getAttribute("src"))).toEqual(["/juegos/portada/sapo.webp", "/juegos/portada/sapo-light.webp"]);
+  });
+});
+
+describe("dónde van las figuras del juego", () => {
+  it.each([["común", 390, 557, 254], ["con la barra del navegador", 390, 438, 254], ["con el aviso de la versión nueva arriba", 390, 518, 290]])("en un celular %s, debajo de Cambiar juego y Sorprendeme: les tapaban la cara", (_, w, h, botones) => {
+    const fondo = document.createElement("div"), abajo = document.createElement("div");
+    document.body.append(fondo, abajo);
+    abajo.className = "mu-abajo";
+    abajo.getBoundingClientRect = () => caja(0, botones - 44, w, 44);
+    escenario = montarEscenario(fondo, { seVe: () => true });
+    const z = pidio.op?.figuras(w, h);
+    expect(z?.y0).toBeGreaterThan(botones);
+    expect(z?.y0).toBeLessThan(botones + 12);
+    // Y les queda alto: más de cien píxeles.
+    expect((z?.y1 ?? 0) - (z?.y0 ?? 0)).toBeGreaterThan(100);
+  });
+
+  it("en uno muy bajito se queda con algo más de un quinto del lugar, aunque los botones lleguen más abajo", () => {
+    const fondo = document.createElement("div"), abajo = document.createElement("div");
+    document.body.append(fondo, abajo);
+    abajo.className = "mu-abajo";
+    abajo.getBoundingClientRect = () => caja(0, 210, 195, 44);
+    escenario = montarEscenario(fondo, { seVe: () => true });
+    expect(pidio.op?.figuras(195, 278)).toEqual({ x0: 10, y0: 278 * 0.64, x1: 185, y1: 278 * 0.85 });
   });
 });
 

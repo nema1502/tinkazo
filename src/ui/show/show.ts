@@ -449,7 +449,7 @@ function dejarElMundo(c: Capa): void {
   tapaDesde = 0;
 }
 /** Dónde queda libre la pantalla, para la cámara de la fiesta. */
-const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libre: e.donde.tarima, tapa: e.donde.esquina });
+const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libre: e.donde.tarima, tapa: e.donde.esquina, tapaElLogo: e.donde.esquinaDelLogo });
 
 /** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
 function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["donde"]["botones"]): void {

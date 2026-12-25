@@ -76,7 +76,8 @@ describe("dónde va cada quien", () => {
     expect([letra(14, 738, 772), letra(3, 738, 772)]).toEqual(["18px", "30px"]);
   });
   it("si diez no entran en un celular van de a dos por renglón, y en la compu siguen como estaban", () => {
-    for (const [ancho, alto, dos] of [[360, 640, true], [844, 390, true], [1366, 768, false]] as const) {
+    // Con el zoom al 200 % en un celular, de a dos quedaba una letra por renglón.
+    for (const [ancho, alto, dos] of [[360, 640, true], [844, 390, true], [1366, 768, false], [195, 422, false], [206, 392, false]] as const) {
       vi.stubGlobal("innerWidth", ancho);
       vi.stubGlobal("innerHeight", alto);
       const tabla = tablaDeGanadores(ganan(16));

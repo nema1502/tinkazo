@@ -31,12 +31,12 @@ describe("la gente", () => {
     expect(cascada(SITIO, COMPU)(fila, "isolation")).toBe("isolate");
   });
 
-  it("al anotarse, en la compu la fila sigue centrada, con su lugar vacío en el medio, y los de las puntas se funden en vez de cortarse derecho", () => {
+  it("al anotarse, la fila sigue centrada, con su lugar vacío en el medio, y los de las puntas se funden en vez de cortarse derecho", () => {
     const gente = poner('<div class="cara"><span class="cara-gente" data-este><span class="cara-fila"></span></span></div>');
     const funde = (p: Pantalla): string | null => cascada(["src/campana/cara/cara.css"], p)(gente, "mask");
     expect(funde(COMPU)).toContain("90deg");
-    // En el celular la fila llega hasta el borde de la pantalla: ahí nadie ve el corte.
-    expect(funde(CELULAR)).toBeNull();
+    // En el celular la fila llega hasta el borde de la pantalla, y ahí también se veía media cara cortada.
+    expect(funde(CELULAR)).toContain("90deg");
     // Bajar a otro renglón a los que no entran corría a todos: el lugar vacío ya no quedaba en el medio.
     const fila = gente.querySelector(".cara-fila") as Element;
     expect(cascada(["src/campana/cara/cara.css"], COMPU)(fila, "flex-wrap")).toBeNull();

@@ -21,6 +21,8 @@ export interface Encuadre {
   readonly libre: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
   /** Hasta dónde tapan arriba a la izquierda el aviso del ejemplo, el logo de quien organiza o el QR del celular parado: ahí no va la cara de nadie. */
   readonly tapa?: { readonly w: number; readonly h: number } | null;
+  /** Lo mismo, del logo que va debajo de ese aviso y es más angosto. */
+  readonly tapaElLogo?: { readonly w: number; readonly h: number } | null;
 }
 
 /** Dónde cae en la pantalla el podio de alguien: el medio del borde de arriba y cuánto mide de ancho. */
