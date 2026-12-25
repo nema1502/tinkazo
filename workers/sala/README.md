@@ -877,6 +877,56 @@ pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en 
 personas, sin avisar a nadie. Por eso no se vuelve a una sala anterior mientras haya una campaña con tamaño viva: si hay que
 volver, se hace sin campañas abiertas, o antes se cierran las inscripciones de las que lo están.
 
+### El lugar del día, antes de cobrar (`POST /v1/lugar`)
+
+La sala abre hasta 20 eventos nuevos por día entre todos (`CAMPANAS_POR_DIA`), y ese tope se miraba al crear, con el evento ya
+pagado. Con `PRECIO_EMPRESA = "1"` (solo el `1` exacto, en `wrangler.toml` nace en `"0"`) el panel aparta el lugar **antes de
+ofrecer el pago**. Apagado contesta `503 apagada`, no se guarda nada nuevo y todo queda como siempre. Lo que se guardó
+mientras estuvo prendido se sigue leyendo: sale en Tus campañas, contesta `usado` y `soltar`, y lo que se vio pagado vale al activar.
+
+El pedido es el mismo de activar, `{"texto","sesion"}`, y comprueba lo que después haría fallar la activación y ya se puede saber: la
+sesión de Google, el texto, que el evento no sea de otra cuenta (`409 evento-ajeno`), que no se haya usado ya (`409 evento-usado`: se
+selló, o tuvo sala y con estas horas no se puede activar; activar contesta lo mismo y no lo firma), que no se haya activado con otra
+hora de abrir (`409 evento-otra-hora`, como al activar), que a esta le quepa otro hoy (`429 cupo-cuenta`) y
+que no se haya devuelto (`409 evento-devuelto`). No mira el pago ni firma. Contesta:
+
+- `200 {"evento","hasta"}`: el lugar es suyo por 15 minutos (`LUGAR_APARTADO_MS`). Pedirlo otra vez lo renueva, y una cuenta aparta uno
+  a la vez. Si no se paga, se suelta solo. Una cuenta guarda un lugar sin pagar hasta una hora por día (`APARTADO_POR_DIA_MS`): después
+  `hasta` es ese mismo momento, así que puede pagar si queda lugar, pero no se lo guarda. Entre todas las cuentas, los apartados sin pagar ocupan como
+  mucho 5 de los 20 lugares de un día (`APARTADOS_QUE_OCUPAN`): con muchas cuentas nadie deja a los demás sin poder pagar. Con `"pagado":true` la sala ya vio el
+  pago de este evento, y el panel no lo ofrece otra vez.
+- `409 {"error":"sin-lugar","dias":[...]}`: ese día está lleno, y `dias` dice cuántos días más adelante sí hay.
+
+Con `{"sesion","soltar":"<evento>"}` borra lo guardado de un evento sin pagar de esa cuenta: lo pide el panel al tocar Dejar esta campaña.
+Con `{"sesion","usado":"<evento>"}` contesta `{"evento","usado"}`: si ese evento de la cuenta ya se selló o tuvo su sala. Si se activó y
+no abrió suma `"activado":<abre_ms>`, la hora con que abre: ese no cambia de día, y un borrador con otra hora ya no vale. El panel lo pide
+antes de ofrecerle otra hora a un borrador viejo que quedó en otro aparato: mientras no hay respuesta no ofrece ninguna, y con uno devuelto
+contesta `409 evento-devuelto`. De uno ajeno, o que no existe, contesta que no.
+
+Los pedidos de esta ruta se cuentan por conexión aparte de los de activar, con los mismos topes: apartar no hace esperar a quien ya pagó.
+
+El lugar que se cuenta es el del día (UTC) en que se crea la sala: seis horas antes de abrir. Un evento **que ya se pagó tiene su lugar
+siempre**, aunque el día esté lleno: activar lo anota apenas ve el pago, antes de los fondos y del portero, y crear su primera sala no se
+rechaza por el tope de todos ni por el de su cuenta. Reemplazar una sala cerrada o vencida gasta del tope de su evento, como siempre: un solo pago no crea salas sin límite, y los
+pagados que faltan abrir no frenan a quien ya está en su evento. Por eso un día puede pasar de 20 por unos pocos: el tope decide a quién se le cobra, nunca si abre lo pagado. Un lugar apartado sin
+pagar tampoco deja afuera a una campaña ya firmada: al crear la primera sala cuentan solo los pagados.
+
+**Lo devuelto queda dicho en un solo lugar** (`eventos_devueltos`, el evento sin la cuenta, 45 días). La sala lo anota apenas se entera, al
+activar, al pedir el lugar, al usarla desde Tus campañas o al crear su sala, y ahí mismo suelta su día. Desde entonces contesta `409
+evento-devuelto` sin preguntarle otra vez al portero, y Tus campañas la muestra terminada. Marcar la devolución en el portero no le avisa a
+la sala: si quien organiza no vuelve, su día se suelta a mano (`docs/operacion.md`, Los topes de cada día).
+
+**Lo que se vio pagado vale siempre** (`suma`): activar no lo vuelve a buscar en la red, que mira los últimos 30 días, así que un evento
+que se pasó de día más de una vez no se cobra de nuevo. Si el texto pide más de lo que se pagó, falta la diferencia, como siempre.
+
+**Lo que se guarda** (`lugares_de_campana`, en `Cupos`): la cuenta en claro y el texto sin firmar que ella armó, hasta 21 días después del
+cierre (`DIAS_PARA_RETOMAR`) y como mucho 10 por cuenta. Lo vencido se borra con cada pedido y, mientras quede algo, con una alarma de
+`Cupos` por día: el plazo se cumple aunque nadie use la sala. Con eso, un evento pagado que no llegó a activarse sale en `mis-campanas` como
+`por-abrir`, con `pagado` en `true` si la sala vio su pago y antes que los que solo se miraron (que también salen todos: el pago pudo entrar sin que la sala lo viera), y `recuperar` devuelve `{"estado":"por-abrir","texto"}` para seguirlo desde otro aparato. El panel le cambia el día sin cambiar el evento, que es lo que identifica el pago: no se paga de
+nuevo. Uno **ya activado** abre a una sola hora (`409 evento-otra-hora`): si se le pasó el cierre sin tener nunca una sala, sale como
+`por-abrir` hasta 12 horas después de su hora de abrir y el panel le corre el cierre y el sorteo ese mismo rato, si quedan al menos diez minutos para anotarse. Después sale terminado. Las de cuentas con dólares siguen saliendo como terminadas: esas no se cambian de día. Tampoco se puede seguir uno pagado cuya sala
+se creó y nunca llegó a abrir la inscripción: ya cuenta como usado. Vive en `lugares-sql.ts` y `lugar.ts`, y lo cubre `src/sala/lugar.test.ts`.
+
 ### Tus campañas: lo que el servidor guarda de cada cuenta
 
 Desde esta versión el objeto `Cupos` guarda, por cuenta de quien organiza y por evento, el texto firmado de su campaña y su
@@ -1099,15 +1149,19 @@ anota (la prueba comprueba que no salió nada). La configuración sale de `wrang
 son inventados en cada corrida y las llaves de firma salen al azar. Nada de esto se despliega: el despliegue usa `src/index.ts`.
 
 ```bash
-node workers/sala/prueba-local/correr.mjs              # lo de Tus campañas: unos 3 minutos
-node workers/sala/prueba-local/correr.mjs --completo   # la prueba de siempre y además lo de Tus campañas: unos 6 minutos
+node workers/sala/prueba-local/correr.mjs              # lo de Tus campañas y el lugar del día: unos 4 minutos
+node workers/sala/prueba-local/correr.mjs --completo   # la prueba de siempre y además todo lo anterior: unos 7 minutos
+node workers/sala/prueba-local/correr.mjs --solo-lugar # solo el lugar del día y la activación: un minuto
 node workers/sala/prueba-local/almacen-viejo.mjs --desde <rama o commit>   # el código de ahora sobre un almacén hecho por esa versión
 ```
 
 `correr.mjs` cubre la toma, el cierre 4001 de la pantalla vieja (y que una conexión sin presentar no se toca), el token viejo en
 cada ruta, el `vence`, la pausa de 60 segundos, los topes por cuenta, la sellada que no se toma, el sellado que no se reemplaza,
 la sala muerta que se recupera con `anterior`, la sala sin organizadora, la caché de 2 segundos y dos carreras (toma contra toma
-y toma contra sello). `almacen-viejo.mjs` saca con `git archive` el código de la versión que se le pide con `--desde` (la que
+y toma contra sello). Después levanta la sala dos veces más sobre un mismo almacén (`lugar.mjs`): con todo apagado, como se publica,
+donde `/v1/lugar` no aparta y un evento se paga, se activa y abre su sala, y con `PRECIO_EMPRESA` en `"1"`, donde se aparta, se
+suelta y se sigue uno por abrir, y el que ya se pagó sigue aunque el portero diga que hoy no cabe otro. Ahí Horizon y el portero también
+son imitaciones. `almacen-viejo.mjs` saca con `git archive` el código de la versión que se le pide con `--desde` (la que
 hay publicada), crea campañas con él, las deja en disco y arranca el código de ahora sobre ese mismo almacén: comprueba el `ALTER TABLE` y el `PRAGMA table_info` del motor real, el barrido, la toma sobre filas viejas, que una
 sellada de antes no se reabre y que un segundo arranque no repite el `ALTER`.
 

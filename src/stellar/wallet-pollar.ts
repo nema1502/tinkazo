@@ -4869,6 +4869,11 @@ class PollarWallet implements SubmittingWallet {
 
   /* ------------------------------------------------ cómo está la cuenta de la red principal */
 
+  /** El sello falló porque a la cuenta le falta un paso: lo que se recordaba como listo se vuelve a leer la próxima vez. */
+  olvidarQueEstaLista(): void {
+    this.#memoria = null;
+  }
+
   /**
    * Sin red: lo que ya se sabe de la cuenta por lo que guarda el kit y la memoria. La activación está lista si el kit
    * dice que la cuenta existe; falta si dice que se está creando; si no hay ninguna, falló, no hay cliente o no dice

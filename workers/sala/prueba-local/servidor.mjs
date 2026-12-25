@@ -29,8 +29,14 @@ export function configuracionDePrueba({ main, extra = {} }) {
     .replace(/^routes = .*\n/m, "")
     .replace(/^main = .*\n/m, `main = "${derecha(main)}"\n`)
     .replace(/^RPC_MAINNET = .*\n/m, `RPC_MAINNET = "${RPC_FALSO}"\n`);
-  for (const [k, v] of Object.entries(extra)) toml += `${k} = "${v}"\n`;
-  return toml;
+  // Una variable que ya está se cambia en su renglón (repetirla no es un toml válido) y una nueva va al final.
+  const lineas = toml.split("\n");
+  for (const [k, v] of Object.entries(extra)) {
+    const suya = lineas.findIndex((l) => l.startsWith(`${k} = `));
+    if (suya === -1) lineas.push(`${k} = "${v}"`);
+    else lineas[suya] = `${k} = "${v}"`;
+  }
+  return `${lineas.join("\n")}\n`;
 }
 
 /**

@@ -27,6 +27,7 @@ import type { Pollar } from "../../patrocinio/src/pollar";
 import type { AntesDeActivar, CampanaParaGuardar, HorarioParaActivar, TipoDeTope } from "./activar-cupos";
 import { leerDatosDeLista, leerTextoDeCampana, viaPermitida } from "./campana";
 import type { Registrar } from "./correo";
+import type { EventoParaElLugar } from "./lugares-sql";
 import type { LecturaDeLista } from "./campana";
 import { firmarConLlaveAuto, llavePublicaAuto } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
@@ -101,6 +102,8 @@ export interface VariablesDeActivar {
   EVENTO_AL_PAGAR?: string;
   /** Solo con "1": la campaña de personas con premios en dólares paga también el evento. */
   EVENTO_CON_DOLARES?: string;
+  /** Solo con "1": el lugar del día se aparta antes de cobrar, y el evento que ya se pagó lo tiene siempre (`lugar.ts`). */
+  PRECIO_EMPRESA?: string;
   /** Lo que cuesta el evento de hasta 150 personas, en dólares digitales con punto y hasta dos decimales. */
   EVENTO_PRECIO_CHICO?: string;
   /** Lo mismo, hasta 300 personas. */
@@ -657,6 +660,18 @@ export interface TopesDeActivar {
    * `campana` en null, un texto que no entra en la lista, solo las horas. `ajeno` si el evento ya es de otra cuenta.
    */
   guardarCampana(h: HorarioParaActivar, campana: Omit<CampanaParaGuardar, "ahora"> | null): Promise<{ ok: true } | { ok: false; motivo: "ajeno" | "otra-hora" }>;
+  /**
+   * Anota que el pago de este evento ya se vio, y cuánto (en stroops, como texto): su lugar y su texto quedan, falle lo que falle
+   * después. Solo con `PRECIO_EMPRESA`.
+   */
+  lugarPagado?(evento: EventoParaElLugar, suma: string): Promise<void>;
+  /** Lo que ya se vio pagado de este evento desde esta cuenta, o null. También apagado: lo que se guardó sigue valiendo. */
+  sumaPagada?(cuenta: string, evento: string): Promise<string | null>;
+  /** Lo que la sala ya sabe de las devoluciones, y cómo lo anota (`marcarDevuelto`). Las dos, solo con `PRECIO_EMPRESA`. */
+  fueDevuelto?(evento: string): Promise<boolean>;
+  marcarDevuelto?(evento: string): Promise<void>;
+  /** Si el evento ya se usó: se selló, o tuvo sala y no se puede activar con estas horas. Sin `horario`, si tuvo alguna sala. Solo con `PRECIO_EMPRESA`. */
+  eventoUsado?(cuenta: string, evento: string, horario: HorarioParaActivar | null): Promise<boolean>;
 }
 
 export interface DepsDeActivar {
@@ -790,6 +805,44 @@ export async function verificarCuentaDeCampanas(
   return { ok: true, cuenta: quien.cuenta };
 }
 
+/** Lo que tiene que haber llegado para dar por pagado el servicio de este texto (la comisión, más el evento si lo paga). */
+export function umbralDeLaCampana(campana: CampanaParaActivar, config: NonNullable<ReturnType<typeof configDeActivar>>): bigint {
+  const servicio = servicioDeLaCampana({ premios: campana.premios, enMano: campana.enMano === true }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
+  return umbralPagado(servicio, costoQueSeDescuenta(servicio, config.costo, config.antes));
+}
+
+/** Las horas de este texto, con la nota de su evento, para saber si se puede activar con ellas (`horarioDelEvento`). */
+export const horarioDeLaCampana = (campana: CampanaParaActivar): HorarioParaActivar => ({
+  nota: notaDeLaComision(campana.evento),
+  evento: campana.evento,
+  abreMs: campana.lista.ok ? campana.lista.abreMs : null,
+  sorteoMs: campana.sorteoMs,
+});
+
+type DepsDeDevueltos = Pick<DepsDeActivar, "registrar"> & { topes: Pick<TopesDeActivar, "fueDevuelto" | "marcarDevuelto"> };
+
+/** La sala se enteró de una devolución, por el camino que sea: queda anotada. Que no se pueda anotar no cambia la respuesta. */
+async function anotarDevuelto(d: DepsDeDevueltos, evento: string): Promise<void> {
+  await d.topes.marcarDevuelto?.(evento).catch(() => d.registrar?.("lugar-pagado", { codigo: "devuelto" }));
+}
+
+/** Si la sala ya anotó que este evento se devolvió. Sin poder leerlo es `false`: se le pregunta al portero, como siempre. */
+export const yaSeDevolvio = async (d: DepsDeDevueltos, evento: string): Promise<boolean> => (await d.topes.fueDevuelto?.(evento).catch(() => false)) === true;
+
+/** Si este evento se devolvió: lo que la sala ya anotó o, si no, lo que dice el portero, que queda anotado. */
+export async function seDevolvio(d: DepsDeDevueltos & Pick<DepsDeActivar, "f" | "env">, evento: string, texto: string): Promise<boolean> {
+  if (await yaSeDevolvio(d, evento)) return true;
+  if (!(await eventoDevueltoDeLaSala(d.f, d.env, evento, texto, d.registrar))) return false;
+  await anotarDevuelto(d, evento);
+  return true;
+}
+
+/** Lo que la sala ya vio pagado de este evento, o null. Que no se pueda leer no frena nada: se mira la red, como siempre. */
+export async function loYaPagado(topes: TopesDeActivar, cuenta: string, evento: string): Promise<bigint | null> {
+  const suma = (await topes.sumaPagada?.(cuenta, evento).catch(() => null)) ?? null;
+  return suma === null ? null : BigInt(suma);
+}
+
 /**
  * Cuánto falta en la cuenta para los premios que se van a pagar: 0 si alcanza, o `red` si no se pudo leer el saldo. En una campaña de
  * personas va además el costo de mandar cada uno: lo pone quien organiza, y así a quien gana le llega el premio entero. Con premio en
@@ -825,7 +878,9 @@ async function pedirElAcceso(
   if (acceso.tipo === "dado") return null;
   if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
   // Tinkazo devolvió la inscripción de este evento: no se firma, y reintentar no lo arregla. Es un 409, no un 502 que se reintenta solo.
-  return acceso.tipo === "devuelto" ? error(409, "evento-devuelto") : error(502, "acceso");
+  if (acceso.tipo !== "devuelto") return error(502, "acceso");
+  await anotarDevuelto(d, c.evento);
+  return error(409, "evento-devuelto");
 }
 
 /**
@@ -894,10 +949,13 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
 
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
+  // Un borrador viejo de un evento que ya se hizo no se firma con otro día: no podría crear su sala, y taparía el de Tus campañas.
+  const horario = horarioDeLaCampana(campana);
+  if (await d.topes.eventoUsado?.(cuenta, campana.evento, horario)) return error(409, "evento-usado");
+  if (await yaSeDevolvio(d, campana.evento)) return error(409, "evento-devuelto");
 
   // Un evento que ya se activó con otra hora de abrir no se activa de nuevo con ese pago: es otra campaña. El sorteo sí se corre, en
   // las 12 horas después de abrir.
-  const horario = { nota, evento: campana.evento, abreMs: campana.lista.ok ? campana.lista.abreMs : null, sorteoMs: campana.sorteoMs };
   if (!(await d.topes.horario(horario))) return error(409, "evento-otra-hora");
 
   // El mismo texto que ya se firmó para esta cuenta: vale si la firma guardada es la que esta sala haría hoy. Una fila con la firma
@@ -917,12 +975,22 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
 
   // El costo del servicio de este texto (la comisión, más el evento si lo paga) y su nota, con las mismas funciones que el panel.
   // Viaja en un solo pago, con la misma nota y a la misma cuenta.
-  const enMano = campana.enMano === true;
-  const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
-  const umbral = umbralPagado(servicio, costoQueSeDescuenta(servicio, config.costo, config.antes));
-  const pagos = await mirarElPagoDeLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS }, pagosDichos(cuerpo.pagos));
-  if (pagos.tipo === "red") return error(502, "red");
-  if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
+  const umbral = umbralDeLaCampana(campana, config);
+  // Lo que ya se vio pagado vale aunque el evento se haya pasado de día y su pago ya no entre en los 30 días que se miran en la red.
+  let suma = await loYaPagado(d.topes, cuenta, campana.evento);
+  if (suma === null || suma < umbral) {
+    const pagos = await mirarElPagoDeLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS }, pagosDichos(cuerpo.pagos));
+    if (pagos.tipo === "red") return error(502, "red");
+    if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
+    suma = pagos.suma;
+  }
+  // Pagado: desde acá su lugar es suyo y su cuenta lo encuentra desde cualquier aparato, aunque lo que sigue falle. Que no se pueda
+  // anotar no frena la activación.
+  if (d.topes.lugarPagado && campana.lista.ok) {
+    const { empresa, zona, abreMs } = campana.lista;
+    const deEste = { cuenta, evento: campana.evento, texto: campana.compacto, empresa, zona, abreMs, cierraMs: campana.cierraMs, sorteoMs: campana.sorteoMs };
+    await d.topes.lugarPagado(deEste, suma.toString()).catch(() => d.registrar?.("lugar-pagado", { codigo: "guardar" }));
+  }
 
   const falta = await faltaParaLosPremios(d.f, cuenta, campana, config.envio);
   if (falta === "red") return error(502, "red");

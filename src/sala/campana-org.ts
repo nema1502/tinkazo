@@ -222,7 +222,9 @@ export type MotivoDeActivar =
   /** Ese evento ya se activó con otra hora de abrir (`409 evento-otra-hora`): con el mismo pago no se cambia. */
   | "otra-hora"
   /** Tinkazo devolvió la inscripción de ese evento (`409 evento-devuelto`): no se reintenta, y se arma la campaña con el día nuevo. */
-  | "evento-devuelto";
+  | "evento-devuelto"
+  /** El evento ya se selló o tuvo su sala (`409 evento-usado`): el borrador es viejo y se suelta. */
+  | "evento-usado";
 
 export type ResultadoDeActivar =
   | { ok: true; archivo: { texto: string; firma: string }; evento: string; organizadora: string }
@@ -258,6 +260,7 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   "409:evento-otra-hora": "otra-hora",
   // Tinkazo devolvió la inscripción de ese evento: reintentar no la reabre.
   "409:evento-devuelto": "evento-devuelto",
+  "409:evento-usado": "evento-usado",
 };
 
 /** Cuánto espera la pregunta de si la sala puede activar: la sala le pregunta al portero, de a 8 segundos. */
@@ -759,7 +762,8 @@ export async function completarLaCuentaDeLaMemoria(
 export const PLAZO_DE_TUS_MS = 15_000;
 
 /** En qué punto está una campaña de la cuenta, según la sala: con su sala abierta, activada sin sala, o terminada. */
-export type EstadoDeCampanaDeCuenta = "viva" | "activada" | "terminada";
+/** `por-abrir`: se empezó y no llegó a abrir. La sala lo dice solo con los precios nuevos (`workers/sala/src/lugar.ts`). */
+export type EstadoDeCampanaDeCuenta = "viva" | "activada" | "por-abrir" | "terminada";
 
 /** Una campaña de la cuenta tal como la lista la sala. Nunca trae el texto firmado, el id de la sala ni su token. */
 export interface CampanaDeCuenta {
@@ -771,6 +775,8 @@ export interface CampanaDeCuenta {
   cierraMs: number;
   sorteoMs: number;
   estado: EstadoDeCampanaDeCuenta;
+  /** Solo con `por-abrir`: si la sala ya vio su pago. */
+  pagado?: boolean;
   /** Solo con la sala `viva`. */
   fase?: FaseDeSala;
   total?: number;
@@ -804,13 +810,17 @@ function zonaValida(x: unknown): x is string {
 /** Una fila de la lista comprobada campo por campo. Con una zona que el navegador no acepta, o un campo de otra forma, se descarta. */
 function leerCampanaDeCuenta(x: unknown): CampanaDeCuenta | null {
   if (!esObjeto(x)) return null;
-  const { evento, empresa, zona, abreMs, cierraMs, sorteoMs, estado, fase, total } = x;
+  const { evento, empresa, zona, abreMs, cierraMs, sorteoMs, fase, total, pagado } = x;
   if (typeof evento !== "string" || !ES_EVENTO.test(evento)) return null;
   if (typeof empresa !== "string" || empresa.trim() === "") return null;
   if (!zonaValida(zona)) return null;
   if (!esEntero(abreMs) || abreMs <= 0 || !esEntero(cierraMs) || cierraMs <= 0 || !esEntero(sorteoMs) || sorteoMs <= 0) return null;
-  if (estado !== "viva" && estado !== "activada" && estado !== "terminada") return null;
+  const conLugar = import.meta.env.VITE_PRECIO_EMPRESA === "1";
+  // Con la sala ya prendida y este sitio todavía no, uno pagado que se quedó sin abrir es el que antes decía que terminó.
+  const estado = !conLugar && x.estado === "por-abrir" && pagado === true && cierraMs <= Date.now() ? "terminada" : x.estado;
+  if (estado !== "viva" && estado !== "activada" && estado !== "terminada" && !(conLugar && estado === "por-abrir")) return null;
   const fila: CampanaDeCuenta = { evento, empresa: empresa.trim().slice(0, MAX_EMPRESA), zona, abreMs, cierraMs, sorteoMs, estado };
+  if (estado === "por-abrir") fila.pagado = pagado === true;
   if (estado === "viva") {
     if (!esFase(fase)) return null;
     fila.fase = fase;
@@ -877,7 +887,8 @@ export async function salaDevuelveCampanas(dep: DependenciasOrg = {}, servicio =
 /**
  * Las campañas de la cuenta de la sesión de Google (`POST /v1/mis-campanas`). La cuenta la dice la sala, nunca el pedido. Con una
  * sala que todavía no tiene la ruta (404, falla de red, 404 sin permisos de origen) vuelve `sin-funcion`: no es un error para
- * nadie, es una función que no está. Con la función apagada (503 apagada) vuelve `apagada`, que el panel dice. Las filas que no se entienden se descartan, y no pasan de 20.
+ * nadie, es una función que no está. Con la función apagada (503 apagada) vuelve `apagada`, que el panel dice. Las filas que no se entienden se descartan, y no pasan de 20, sin
+ * contar las que no llegaron a abrir: la sala guarda pocas, y una puede estar pagada.
  */
 export async function misCampanas(sesion: string, dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<ResultadoDeMisCampanas> {
   const r = await llamar(conPlazoDeTus(dep), `${servicio}/v1/mis-campanas`, pedidoDeTus({ sesion }));
@@ -894,10 +905,9 @@ export async function misCampanas(sesion: string, dep: DependenciasOrg = {}, ser
   // Se cortan las filas que se miran (la sala manda 20 como mucho) y después las que se aceptan.
   for (const crudo of x.campanas.slice(0, 4 * MAX_CAMPANAS_DE_CUENTA)) {
     const fila = leerCampanaDeCuenta(crudo);
-    if (!fila || vistas.has(fila.evento)) continue;
+    if (!fila || vistas.has(fila.evento) || (campanas.length >= MAX_CAMPANAS_DE_CUENTA && fila.estado !== "por-abrir")) continue;
     vistas.add(fila.evento);
     campanas.push(fila);
-    if (campanas.length >= MAX_CAMPANAS_DE_CUENTA) break;
   }
   return { ok: true, campanas };
 }
@@ -918,6 +928,8 @@ export type MotivoDeRecuperar =
 export type ResultadoDeRecuperar =
   | { ok: true; estado: "viva"; sala: { id: string; token: string; vence: number; servicio: string }; fase: FaseDeSala }
   | { ok: true; estado: "activada"; archivo: { texto: string; firma: string }; anterior: string | null }
+  /** Un evento que no llegó a abrir: su texto sin firmar, para seguirlo acá con el mismo pago. */
+  | { ok: true; estado: "por-abrir"; texto: string }
   | { ok: false; motivo: MotivoDeRecuperar };
 
 /**
@@ -949,6 +961,10 @@ export async function recuperarCampana(
     if (typeof id !== "string" || !ES_ID.test(id) || typeof token !== "string" || !ES_TOKEN.test(token)) return { ok: false, motivo: "red" };
     if (typeof vence !== "number" || !Number.isFinite(vence) || !esFase(fase)) return { ok: false, motivo: "red" };
     return { ok: true, estado: "viva", sala: { id, token, vence, servicio }, fase };
+  }
+  if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && dicho.estado === "por-abrir") {
+    const { texto } = dicho;
+    return typeof texto === "string" && texto !== "" && texto.length <= MAX_TEXTO_RECUPERADO ? { ok: true, estado: "por-abrir", texto } : { ok: false, motivo: "red" };
   }
   if (dicho.estado === "activada") {
     const { texto, firma, anterior } = dicho;

@@ -35,8 +35,14 @@ const ponerReloj = globalThis.setTimeout;
 let relojes: Array<ReturnType<typeof setTimeout>> = [];
 
 /** Deja correr lo que la página dejó para después del toque. */
-const turno = async (): Promise<void> => {
+const vueltas = async (): Promise<void> => {
   for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+};
+/** Lo que ya pasó después de un toque, con lo que ese toque haya mandado a bajar: con la máquina cargada, una parte tarda más que las vueltas. */
+const turno = async (): Promise<void> => {
+  await vueltas();
+  await vi.dynamicImportSettled();
+  await vueltas();
 };
 
 /** La herramienta como la arma `main.ts`, con la lista escrita y el mundo encima. */

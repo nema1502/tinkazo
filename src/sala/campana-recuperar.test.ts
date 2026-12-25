@@ -606,6 +606,7 @@ describe("las ramas que el mundo de pruebas no puede provocar", () => {
   const ficha = (cambios: Partial<FichaDeCampana> = {}): FichaDeCampana => ({
     texto: "{}",
     firma: "f",
+    abreMs: AHORA,
     cierraMs: AHORA + HORA,
     sorteoMs: AHORA + 2 * HORA,
     empresa: "Casa Andina",

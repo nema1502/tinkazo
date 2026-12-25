@@ -672,7 +672,10 @@ export class Altas {
    * alta; si no, nace un alta `cuenta:<G>` con motivo `admin` (el sitio solo entiende ese acceso, con sorteos para organizar), `abierta`
    * si la cuenta ya existe en la red. Lo que distingue estos sorteos es su `ref` y su origen `campana`.
    *
-   * - El mismo evento con la misma cuenta otra vez: `ya`, sin sumar nada y sin mirar topes ni freno. Con otra cuenta: `evento-usado`.
+   * - El mismo evento con la misma cuenta otra vez: `ya`, sin sumar nada y sin mirar topes ni freno. Los que le quedan vuelven a valer `dias`
+   *   días desde ahora: un evento pagado que no se hizo se pasa a otro día hasta semanas después, y sus sorteos tienen que llegar vivos a ese
+   *   día. No lleva un máximo: son los mismos sorteos, ya pagados, y nunca más de los que quedan.
+   *   Con otra cuenta: `evento-usado`.
    * - Tope del día: como mucho `topeDia` campañas nuevas en 24 horas entre todas las cuentas (`cupo`, con la hora en que se libera).
    * - `freno` (el piso de créditos, la pausa a mano) puede parar el alta antes de escribir: no queda nada.
    */
@@ -701,6 +704,7 @@ export class Altas {
       if (previo) {
         if (previo.cuenta !== p.cuenta) return { ok: false, motivo: "evento-usado" };
         this.cupos.admitir(p.cuenta, "admin", ahora);
+        this.sql.exec("UPDATE derechos SET vence = MAX(vence, ?) WHERE ref = ?", ahora + p.dias * DIA_MS, ref);
         return { ok: true, ya: true, altaNueva: false };
       }
       // Las campañas de las últimas 24 horas, por el rango de `ref` (`campana:` a `campana;`) para usar el índice de su clave única.

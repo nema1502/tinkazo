@@ -22,6 +22,9 @@ const h = vi.hoisted(() => ({
   /** Lo que devuelve la hoja Sumar sorteos, y con qué se abrió. */
   suma: false,
   hojas: [] as unknown[],
+  /** Qué paso de la cuenta se abrió, y qué contesta. */
+  pasos: [] as string[],
+  sigue: false,
 }));
 
 vi.mock("./cuenta-lista-flujo", () => ({
@@ -37,7 +40,9 @@ vi.mock("./cuenta-lista-flujo", () => ({
     h.hojas.push(o);
     return h.suma;
   },
-  abrirParaElError: async () => false,
+  abrirParaElError: async (para: string) => (h.pasos.push(`para ${para}`), h.sigue),
+  abrirDesdeTusDolares: async () => (h.pasos.push("con Volver y Seguir"), h.sigue),
+  abrirElCupon: async (desde: string) => (h.pasos.push(`cupón desde ${desde}`), h.sigue),
 }));
 vi.mock("../stellar/alta-oferta", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-oferta")>()), leerOferta: async () => h.oferta }));
 vi.mock("../stellar/acceso-oficial", () => ({ consultarAcceso: async () => h.accesos.shift() }));
@@ -70,6 +75,8 @@ beforeEach(() => {
   h.oferta = { alta: null, paquetes: [] };
   h.suma = false;
   h.hojas = [];
+  h.pasos = [];
+  h.sigue = false;
 });
 
 describe("«Se te acabaron» con el regalo", () => {
@@ -368,6 +375,59 @@ describe("el aviso en «Se te acabaron»", () => {
     await esperar();
     expect(ventana().querySelector('[role="alert"]')).toBeNull();
     cerrarLaVentana();
+  });
+});
+
+describe("la compuerta desde el panel de un evento", () => {
+  it("sin acceso abre el paso que termina en Seguir, y si la persona vuelve no sale ningún aviso", async () => {
+    const { mostrarSinPatrocinio } = await import("./red");
+    vi.mocked(mostrarSinPatrocinio).mockClear();
+    h.accesos = [{ que: "sin-acceso" }];
+    expect(await accesoParaSellar(1, { desdeElPanel: true })).toBe(false);
+    h.sigue = true;
+    h.accesos = [{ que: "sin-acceso" }, { que: "sigue" }];
+    expect(await accesoParaSellar(1, { desdeElPanel: true })).toBe(true);
+    expect(h.pasos).toEqual(["con Volver y Seguir", "con Volver y Seguir"]);
+    expect(mostrarSinPatrocinio).not.toHaveBeenCalled();
+  });
+
+  it("con Tengo un cupón, tampoco termina en Sellar la lista. Al sellar, como siempre", async () => {
+    for (const desdeElPanel of [true, false]) {
+      h.accesos = [{ que: "sin-sorteos", quedan: 0, hacenFalta: 1 }];
+      const listo = accesoParaSellar(1, { desdeElPanel });
+      await vi.waitFor(() => expect(pie().find((b) => b.dataset.accion === "cupon")).toBeDefined());
+      pie().find((b) => b.dataset.accion === "cupon")?.click();
+      expect(await listo).toBe(false);
+    }
+    expect(h.pasos).toEqual(["cupón desde cuenta", "para sello"]);
+  });
+});
+
+describe("la ventana desde el panel de un evento ya pagado", () => {
+  it("no ofrece Sortear en Prueba, que lo sacaría de su evento, y queda una principal. Al sellar, como siempre", async () => {
+    for (const [desdeElPanel, botones] of [[true, ["cupon"]], [false, ["prueba", "cupon"]]] as const) {
+      h.accesos = [{ que: "sin-sorteos", quedan: 0, hacenFalta: 1 }];
+      const listo = accesoParaSellar(1, { desdeElPanel });
+      await vi.waitFor(() => expect(pie().length).toBeGreaterThan(0));
+      expect(pie().map((b) => b.dataset.accion)).toEqual(botones);
+      expect(principales()).toHaveLength(1);
+      cerrarLaVentana();
+      expect(await listo).toBe(false);
+    }
+  });
+});
+
+describe("comprar sorteos desde el panel de un evento", () => {
+  it("abre la hoja como desde Tu cuenta, así su cupón termina en Seguir y no ofrece Prueba. Al sellar, como siempre", async () => {
+    h.oferta = await conPaquete();
+    for (const desdeElPanel of [true, false]) {
+      h.accesos = [{ que: "sin-sorteos", quedan: 0, hacenFalta: 1 }];
+      const listo = accesoParaSellar(1, { desdeElPanel });
+      await vi.waitFor(() => expect(pie().find((b) => b.dataset.accion === "comprar")).toBeDefined());
+      pie().find((b) => b.dataset.accion === "comprar")?.click();
+      expect(await listo).toBe(false);
+    }
+    expect(h.hojas).toEqual([{ desde: "cuenta" }, { desde: "sello" }]);
   });
 });
 

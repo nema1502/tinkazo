@@ -25,6 +25,7 @@ import {
   leerDatosDeLista,
   organizadoraDelTexto,
 } from "./campana";
+import { crearTablaDeLugares, limpiarLugares } from "./lugares-sql";
 import type { Ejecutar } from "./registro";
 
 /** El día del cambio de las campañas de cuentas: un corte anterior no puede ser (sería un número en segundos, o un error). */
@@ -75,6 +76,8 @@ export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), 
   );
   sql("CREATE UNIQUE INDEX IF NOT EXISTS campanas_de_cuenta_evento ON campanas_de_cuenta (evento)");
   sql("CREATE INDEX IF NOT EXISTS campanas_de_cuenta_hasta ON campanas_de_cuenta (hasta_ms)");
+  // Los lugares apartados antes de cobrar (`lugares-sql.ts`). Queda vacía con `PRECIO_EMPRESA` apagado.
+  crearTablaDeLugares(sql);
   // Las tomas de cada evento: la generación ordena dos tomas a la vez y la hora de la última da la pausa entre una y otra.
   sql(
     "CREATE TABLE IF NOT EXISTS tomas (evento TEXT PRIMARY KEY, gen INTEGER NOT NULL, huella_gen TEXT NOT NULL, " +
@@ -133,7 +136,7 @@ export function tomarNota(sql: Ejecutar, a: { nota: string; evento: string; ahor
 }
 
 /** Si el texto firmado de una campaña es de personas. Un texto que no se entiende no lo es. */
-function textoDePersonas(texto: string): boolean {
+export function textoDePersonas(texto: string): boolean {
   try {
     const x = JSON.parse(texto) as unknown;
     return typeof x === "object" && x !== null && (x as { identidad?: unknown }).identidad === "persona";
@@ -176,6 +179,9 @@ export type AntesDeActivar = { ok: true } | { ok: false; motivo: "rechazos" | "c
 export function antesDeActivar(sql: Ejecutar, a: { grupo: string; ficha: string; ahora: number }): AntesDeActivar {
   return mirarAntes(sql, { ...a, grupoDeRitmo: a.grupo, grupoDeRechazos: a.grupo, tope: ACTIVAR_POR_CONEXION, conocida: false });
 }
+
+/** El grupo de la conexión al activar, y al apartar el lugar antes de pagar (`deLugar`): cada uno lleva sus pedidos y sus rechazos. */
+export const grupoDeActivar = (grupo: string, deLugar: boolean): string => (deLugar ? `lugar|${grupo}` : grupo);
 
 /** El grupo de la conexión en las rutas de Tus campañas: su ritmo y sus rechazos van aparte de los de activar. */
 const grupoDeCuenta = (grupo: string): string => `cuenta|${grupo}`;
@@ -299,6 +305,7 @@ export function limpiarVencido(sql: Ejecutar, ahora: number): void {
   sql("DELETE FROM tomas WHERE evento IN (SELECT evento FROM campanas_de_cuenta WHERE hasta_ms < ?)", ahora);
   sql("DELETE FROM campanas_de_cuenta WHERE hasta_ms < ?", ahora);
   sql("DELETE FROM eventos_sellados WHERE hasta_ms < ?", ahora);
+  limpiarLugares(sql, ahora);
 }
 
 /**
@@ -322,6 +329,19 @@ export function eventoLibre(sql: Ejecutar, a: { cuenta: string; evento: string; 
   if (duena !== null) return duena === a.cuenta;
   const fila = sql<{ sala: string | null; revisada: number }>("SELECT sala, revisada FROM eventos_campana WHERE evento = ?", a.evento)[0];
   return !(fila !== undefined && fila.sala !== null && fila.revisada === 0);
+}
+
+/**
+ * Si este evento de la cuenta ya se usó: se selló, o tuvo una sala y con estas horas no se puede activar (`horarioDelEvento`). Con las
+ * suyas no: el panel vuelve a activar el mismo texto cuando se le perdió una respuesta. Sin `horario` se pregunta por un borrador con el
+ * día ya pasado: ahí alcanza con que haya tenido sala. De un evento ajeno no dice nada.
+ */
+export function eventoUsado(sql: Ejecutar, a: { cuenta: string; evento: string; horario: HorarioParaActivar | null; ahora: number }): boolean {
+  limpiarVencido(sql, a.ahora);
+  if (duenaDelEvento(sql, a.evento) !== a.cuenta) return false;
+  if (sql("SELECT 1 FROM eventos_sellados WHERE evento = ?", a.evento).length > 0) return true;
+  if (sql("SELECT 1 FROM eventos_campana WHERE evento = ? AND sala IS NOT NULL", a.evento).length === 0) return false;
+  return a.horario === null || !horarioDelEvento(sql, { ...a.horario, ahora: a.ahora });
 }
 
 export interface CampanaParaGuardar {
@@ -594,6 +614,10 @@ export interface FilaDeLaLista {
   salaEnMs: number | null;
   /** El evento ya se selló. */
   sellado: boolean;
+  /** Tinkazo devolvió este evento (`marcarDevuelto`). */
+  devuelto: boolean;
+  /** Si su texto es de una campaña de personas. Una de cuentas con dólares no se cambia de día. */
+  dePersonas: boolean;
 }
 
 /**
@@ -612,10 +636,13 @@ export function campanasDeLaCuenta(sql: Ejecutar, a: { cuenta: string; ahora: nu
     sala: string | null;
     sala_en_ms: number | null;
     sellado: number | null;
+    devuelto: number | null;
+    texto: string;
   }>(
     "SELECT c.evento AS evento, c.empresa AS empresa, c.zona AS zona, c.abre_ms AS abre_ms, c.cierra_ms AS cierra_ms, " +
-      "c.sorteo_ms AS sorteo_ms, e.sala AS sala, e.en_ms AS sala_en_ms, " +
-      "(SELECT 1 FROM eventos_sellados s WHERE s.evento = c.evento AND s.hasta_ms >= ?) AS sellado " +
+      "c.sorteo_ms AS sorteo_ms, c.texto AS texto, e.sala AS sala, e.en_ms AS sala_en_ms, " +
+      "(SELECT 1 FROM eventos_sellados s WHERE s.evento = c.evento AND s.hasta_ms >= ?) AS sellado, " +
+      "(SELECT 1 FROM eventos_devueltos d WHERE d.evento = c.evento) AS devuelto " +
       "FROM campanas_de_cuenta c LEFT JOIN eventos_campana e ON e.evento = c.evento " +
       "WHERE c.cuenta = ? AND (e.duena IS NULL OR e.duena = c.cuenta)",
     a.ahora,
@@ -631,6 +658,8 @@ export function campanasDeLaCuenta(sql: Ejecutar, a: { cuenta: string; ahora: nu
     sala: f.sala,
     salaEnMs: f.sala === null ? null : f.sala_en_ms,
     sellado: f.sellado !== null,
+    devuelto: f.devuelto !== null,
+    dePersonas: textoDePersonas(f.texto),
   }));
 }
 
@@ -638,6 +667,7 @@ export function campanasDeLaCuenta(sql: Ejecutar, a: { cuenta: string; ahora: nu
 export interface FichaDeCampana {
   texto: string;
   firma: string;
+  abreMs: number;
   cierraMs: number;
   sorteoMs: number;
   empresa: string;
@@ -662,6 +692,7 @@ export function campanaDeLaCuenta(sql: Ejecutar, a: { cuenta: string; evento: st
   const f = sql<{
     texto: string;
     firma: string;
+    abre_ms: number;
     cierra_ms: number;
     sorteo_ms: number;
     empresa: string;
@@ -672,7 +703,7 @@ export function campanaDeLaCuenta(sql: Ejecutar, a: { cuenta: string; evento: st
     duena: string | null;
     sellado: number | null;
   }>(
-    "SELECT c.texto AS texto, c.firma AS firma, c.cierra_ms AS cierra_ms, c.sorteo_ms AS sorteo_ms, c.empresa AS empresa, " +
+    "SELECT c.texto AS texto, c.firma AS firma, c.abre_ms AS abre_ms, c.cierra_ms AS cierra_ms, c.sorteo_ms AS sorteo_ms, c.empresa AS empresa, " +
       "c.zona AS zona, e.evento AS hay, e.sala AS sala, e.en_ms AS en_ms, e.duena AS duena, " +
       "(SELECT 1 FROM eventos_sellados s WHERE s.evento = c.evento AND s.hasta_ms >= ?) AS sellado " +
       "FROM campanas_de_cuenta c LEFT JOIN eventos_campana e ON e.evento = c.evento WHERE c.cuenta = ? AND c.evento = ?",
@@ -684,6 +715,7 @@ export function campanaDeLaCuenta(sql: Ejecutar, a: { cuenta: string; evento: st
   return {
     texto: f.texto,
     firma: f.firma,
+    abreMs: f.abre_ms,
     cierraMs: f.cierra_ms,
     sorteoMs: f.sorteo_ms,
     empresa: f.empresa,

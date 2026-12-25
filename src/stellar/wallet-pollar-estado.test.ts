@@ -170,6 +170,14 @@ describe("la memoria", () => {
     expect(h.llamadas.filter((n) => ["refreshWalletState", "pending", "recovery.status", "publicKeyHex"].includes(n))).toEqual([]);
   });
 
+  it("si el sello falló por el aparato, se olvida y la lectura siguiente dice la verdad", async () => {
+    await pollarWallet.estadoOficial();
+    h.impl["recovery.status"] = async () => recuperacion();
+    pollarWallet.olvidarQueEstaLista();
+    expect(pollarWallet.estadoOficialLocal().proteccion).toBe("no-se-sabe");
+    expect((await pollarWallet.estadoOficial()).proteccion).not.toBe("lista");
+  });
+
   it("lo que falta sí se vuelve a preguntar", async () => {
     h.impl["recovery.status"] = async () => recuperacion();
     await pollarWallet.estadoOficial();

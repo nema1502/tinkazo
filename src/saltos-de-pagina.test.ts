@@ -65,7 +65,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/campana-lista-a-tiempo.ts": [["location.assign(`mailto:${ESCRIBIR_A}?subject=${encodeURIComponent(tx.asunto)}`)", "toque"]],
   "src/ui/campana-pasar-real.ts": [["location.reload()", "toque"]],
   "src/ui/campana-pendiente.ts": [["location.assign(direccion)", "toque"]],
-  "src/ui/campana-sala.ts": [["location.assign(direccion)", "toque"]],
+  // Volver a cargar, el botón de una parte del panel que no bajó.
+  "src/ui/campana-sala.ts": [["location.assign(direccion)", "toque"], ["location.reload()", "toque"]],
   "src/ui/cobro.ts": [["location.reload()", "toque"], ["location.reload()", "toque"]],
   "src/ui/compra-qr.ts": [["location.href = url", "toque"]],
   "src/ui/cuenta-lista-flujo.ts": [["location.reload()", "toque"]],
