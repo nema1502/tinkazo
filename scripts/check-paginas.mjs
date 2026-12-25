@@ -397,6 +397,8 @@ try {
   await browser.close();
 }
 
+// Con más partes que páginas, a una no le toca ninguna: que lo diga, en vez de aprobar sin haber abierto nada.
+if (!registro.length) check(false, "le tocó alguna página para mirar", PARTE && `la parte ${PARTE} quedó vacía`);
 if (avisos) console.log(`\n${avisos} ${avisos === 1 ? "aviso" : "avisos"} (marcados con !): no hacen fallar, pero conviene mirarlos.`);
 console.log(fallos ? `\nRECHAZADO: ${fallos} comprobaciones` : "\nAPROBADO: las páginas de lectura están sanas");
 emitirJson({ auditor: "check-paginas", objetivo: "paginas", checks: registro });
