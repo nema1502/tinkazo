@@ -15,6 +15,7 @@
  * Las rutas de la identidad (`rutas-identidad.ts`), la creación (`crear.ts`), el sello con su consulta (`sellar.ts`, paquete
  * D) y lo comprado con el cupón (`comprado.ts`, #552) tienen su lógica. La cabecera de los casos del portero de mentira no se lee acá.
  */
+import { leerRenglon, type RenglonLeido } from "../../../../src/contrato-contacto";
 import { type Config, type Env, leerConfig } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { cors, json, origenPermitido } from "../http";
@@ -24,6 +25,7 @@ import { MAX_CUERPO, PREFIJO_RUTAS, RUTAS, type PedidoDesafio, type PedidosDe, t
 import type { Aviso } from "./aviso-correo";
 import { type DependenciasDeComprado, MANEJADORES_DE_LO_COMPRADO } from "./comprado";
 import type { EnvLlave } from "./config-llave";
+import type { AltaNueva } from "./contactos";
 import { type DependenciasDeCrear, crear } from "./crear";
 import { type DependenciasDeSellar, sellar, sello } from "./sellar";
 import { permiso } from "./permiso";
@@ -57,6 +59,8 @@ export interface PedidoLlave<R extends RutaLlave = RutaLlave> {
    * acepta un campo que no conoce: a ese se le contesta como siempre.
    */
   evento?: true;
+  /** Solo en `entrar`: qué renglón mostró el sitio antes de entrar (issue 861). Sin él no se guarda ni el nombre ni el correo. */
+  leido?: RenglonLeido;
 }
 
 /** El camino del permiso por horas (ruta 15): con `LLAVE_PERMISO` apagado contesta lo mismo que una ruta que no existe. */
@@ -102,6 +106,8 @@ export interface ContextoLlave {
   sellar?: DependenciasDeSellar;
   /** El aviso por correo al crear y al marcar perdida (`LLAVE_AVISO_CORREO`). Sin esto no se avisa. Nunca lanza ni hace esperar. */
   aviso?: Aviso;
+  /** El correo al equipo cuando entra alguien nuevo (`AVISO_DE_ALTA`, `aviso-de-alta.ts`). Sin esto no se avisa. Nunca lanza ni hace esperar. */
+  alEntrarAlguienNuevo?: (alta: AltaNueva) => void;
   /**
    * Lo que unir una cuenta de antes necesita del objeto (18-dic): el proveedor de cuentas, el turno de sus fichas y el freno de
    * intentos. Sin esto (fuera de la red principal, o sin el proveedor), unir contesta 503 `apagado` `pollar`.
@@ -294,6 +300,8 @@ export async function atenderLlave(
     }
     const pedidoLlave: PedidoLlave = { ruta: encabezado.ruta, pedido: cuerpo.pedido, sesion: encabezado.sesion, anfitrion: url.hostname, ip };
     if (encabezado.ruta === "estado" && url.searchParams.get("evento") === "1") pedidoLlave.evento = true;
+    const leido = encabezado.ruta === "entrar" ? leerRenglon(url.searchParams) : null;
+    if (leido) pedidoLlave.leido = leido;
     // Lo que se atiende (14): lo que este nodo recuerda, sin llegar al objeto cada vez.
     const r = encabezado.ruta === "comprado" ? await loCompradoDe(() => objeto()(pedidoLlave), reloj) : await objeto()(pedidoLlave);
     // Si se atiende el permiso por horas, solo a quien lo pregunta: un sitio de antes no acepta un campo que no conoce.

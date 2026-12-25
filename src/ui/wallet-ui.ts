@@ -1748,6 +1748,15 @@ function anunciarEntrada(): void {
   notice(texto, false);
 }
 
+/** Si quedó algo sin mandar de esa cuenta. La clave es la de `ingreso/por-guardar.ts`, que baja recién si hace falta: el celular de quien mira no la trae. */
+function quedoPorGuardar(cuenta: string): boolean {
+  try {
+    return localStorage.getItem("tinkazo.por-guardar")?.includes(cuenta) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Al volver del redirect de Google, la sesión se retoma sola. `alTardar` suelta la cabecera cuando la primera mirada del
  * proveedor vence sin respuesta: la retoma sigue con paciencia y, si la cuenta llega después, se abre sola.
@@ -1781,6 +1790,10 @@ async function restorePollar(alTardar: () => void): Promise<void> {
     };
     laVentana?.cerrar(true);
     if (pollarWallet.label === "Email") anotarQueEntroConCorreo(network.name);
+    // Cerró la página antes de que el servicio contestara que la guardó (issue 861): sale ahora, de fondo.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && network.name === "mainnet" && quedoPorGuardar(address)) {
+      void import("../ingreso/contacto").then((c) => c.seguirGuardando(address, () => (session?.address === address ? pollarWallet.tokenDeSesion() : Promise.resolve(null)))).catch(() => undefined);
+    }
     render();
     refreshFreezeLabel();
     precargarSello();
@@ -2560,7 +2573,15 @@ function formasDeEntrar(conGoogle: boolean, vuelve = false, para: Parameters<typ
                   if (arrepentida) cancelar();
                 });
                 anotarQueEntroConCorreo(network.name);
+                const visto = m.leido?.();
                 await afterConnect(w, pollarWallet, address, "google", m, true);
+                // Leyó que se guardan su nombre y su correo (issue 861): de fondo, ya adentro.
+                if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && visto && network.name === "mainnet") {
+                  void import("../ingreso/contacto").then((c) => {
+                    const leido = c.loLeido(visto);
+                    return leido && c.guardarAlEntrar(address, leido, () => (session?.address === address ? pollarWallet.tokenDeSesion() : Promise.resolve(null)));
+                  }).catch(() => undefined);
+                }
                 return "entro";
               } catch (e) {
                 if (esCancelada(e)) return "cancelo";

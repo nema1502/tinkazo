@@ -91,6 +91,8 @@ interface Open {
   tiendaQr: boolean;
   /** Verificar la cuenta (#849): su lugar, que se vuelve a poner entero en cada pintada. */
   confirmado?: HTMLElement | null;
+  /** El lugar de Avisame de novedades, el mismo mientras el panel esté abierto. */
+  novedades?: HTMLElement;
   /** La lista de aparatos de la llave está abierta (#854): sigue abierta al volver a pintar. */
   aparatosAbiertos?: boolean;
 }
@@ -229,6 +231,18 @@ export function openAccount(view: AccountView): void {
     paint(s);
   });
   void iniciarMonedas(s);
+}
+
+/** Avisame de novedades, con la sesión de su correo. Escondido hasta saber que su correo está guardado. */
+function lasNovedades(idioma: "es" | "en", cuenta: string): HTMLElement {
+  const lugar = document.createElement("div");
+  lugar.className = "in-novedades";
+  lugar.lang = idioma;
+  lugar.hidden = true;
+  void Promise.all([import("../ingreso/novedades"), import("../ingreso/contacto"), import("../stellar/wallet-pollar")])
+    .then(([n, c, w]) => n.ponerNovedades(lugar, "", idioma, c.novedadesConElProveedor(cuenta, () => w.pollarWallet.tokenDeSesion())))
+    .catch(() => undefined);
+  return lugar;
 }
 
 /** Avisó una vez que llegaron los primeros dólares (sin monedas no hay otro lugar donde recordarlo). */
@@ -638,6 +652,7 @@ function paint(s: Open): void {
   const deQuienEsLaLlave = `${getLang()} ${view.address}`;
   const laLlaveYaArmada = [...card.querySelectorAll<HTMLElement>(".ll-panel-lugar")].find((x) => x.dataset.de === deQuienEsLaLlave);
   const focoEnLoSuyo = active instanceof HTMLElement && s.confirmado?.contains(active) ? active : null;
+  const focoEnNovedades = active instanceof HTMLElement && s.novedades?.contains(active) ? active : null;
   const focusKey = active instanceof HTMLElement && card.contains(active) ? active.closest<HTMLElement>("[data-k]") : null;
   const keep = focusKey ? `[data-k="${focusKey.dataset.k}"]${focusKey.dataset.v ? `[data-v="${focusKey.dataset.v}"]` : ""}` : "";
 
@@ -733,6 +748,13 @@ function paint(s: Open): void {
     // Siempre debajo de la llave y de lo que suma sorteos, que pueden llegar después y se ponen más arriba: al repintar no se cruzan.
     if (s.confirmado) (newBody.querySelector(":scope > .acct-sumar") ?? newBody.querySelector(":scope > .ll-panel-lugar") ?? newBody.querySelector(".acct-sec"))?.after(s.confirmado);
     focoEnLoSuyo?.focus({ preventScroll: true });
+  }
+  // Avisame de novedades (issue 861), para quien entró con el código de su correo y quedó guardado: al final, y el mismo al repintar.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && import.meta.env.VITE_LLAVE === "1" && newBody && mainnet && via0 === "email") {
+    const idioma = getLang() === "en" ? "en" : "es";
+    if (s.novedades?.lang !== idioma) s.novedades = lasNovedades(idioma, view.address);
+    newBody.append(s.novedades);
+    focoEnNovedades?.focus({ preventScroll: true });
   }
   // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
