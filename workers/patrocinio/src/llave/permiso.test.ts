@@ -310,6 +310,17 @@ describe("sellar con el permiso", () => {
     expect(await m.llamar(m.cuerpo(m.conHuella()))).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
   });
 
+  it("con el tope de firmas que fallan lleno, el mismo pedido que falló por la sesión de otra persona sella con la suya", async () => {
+    const m = await abierta();
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);
+    m.cuentaDe(BETO_PASSKEY, BETO);
+    const p = m.pedido();
+    const deBeto = await m.sesionDe(BETO);
+    expect(await m.mandar(p, deBeto)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma", razon: "permiso" } });
+    expect(await m.mandar(p, deBeto)).toMatchObject({ estado: 429, cuerpo: { motivo: "ip" } });
+    expect(await m.mandar(p)).toMatchObject({ estado: 200, cuerpo: { estado: "enviado" } });
+  });
+
   it("vencido, por vencer, de otra regla, de otra llave o que dura de más: se rechaza como firma, sin gastar nada", async () => {
     const m = await abierta();
     const rechazo = { estado: 400, cuerpo: { motivo: "firma", razon: "permiso" } };

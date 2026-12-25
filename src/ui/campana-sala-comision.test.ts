@@ -293,7 +293,11 @@ describe("pagar", () => {
     await eligiendo(m, p);
     boton(p, "Pagar 2,40").click();
     await suelta(8);
-    expect(JSON.parse(m.almacen.getItem("tinkazo.comision.evento-uno") ?? "{}")).toEqual({ pagada: "a".repeat(64), umbral: String(d(1.9)) });
+    expect(JSON.parse(m.almacen.getItem("tinkazo.comision.evento-uno") ?? "{}")).toEqual({
+      pagada: "a".repeat(64),
+      umbral: String(d(1.9)),
+      pagos: ["a".repeat(64), "b".repeat(64)],
+    });
     expect(m.almacen.getItem("tinkazo.comision.marca.evento-uno")).toBeNull();
   });
 

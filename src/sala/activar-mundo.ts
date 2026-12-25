@@ -39,7 +39,13 @@ export interface Registro {
   emisor?: string;
   exitoso?: boolean;
   tipo?: string;
+  /** El hash de su transacción; si la mandó envuelta otra cuenta, `interna` es el de adentro. Sin decirlo, uno que sale de su lugar. */
+  hash?: string;
+  interna?: string;
 }
+
+/** Un hash de prueba que sale de un número. */
+export const hashDePrueba = (n: number): string => n.toString(16).padStart(64, "0");
 
 /** Un registro de `payments?join=transactions` tal como lo devuelve Horizon. */
 function registroDe(r: Registro, n: number): Record<string, unknown> {
@@ -49,6 +55,7 @@ function registroDe(r: Registro, n: number): Record<string, unknown> {
     type: r.tipo ?? "payment",
     created_at: new Date(r.cuandoS * 1000).toISOString(),
     transaction_successful: r.exitoso ?? true,
+    transaction_hash: r.hash ?? hashDePrueba(n),
     from: r.from,
     to: r.to ?? CUENTA_DE_COMISION,
     asset_type: "credit_alphanum4",
@@ -67,6 +74,10 @@ export interface HorizonFalso {
   caido: boolean;
   /** Cuántos pedidos de pagos recibió. */
   paginasPedidas: number;
+  /** Los hash de las transacciones que se pidieron por su nombre, en orden. */
+  transaccionesPedidas: string[];
+  /** La lectura de una transacción por su hash no contesta. */
+  transaccionesCaidas: boolean;
   /** De qué cuentas se pidieron los pagos, en orden. */
   cuentasMiradas: string[];
   /** Si los pagos de cualquier cuenta contestan 404 (la cuenta no existe en la red). */
@@ -133,7 +144,7 @@ export async function montarMundoDeActivar(
 ): Promise<MundoDeActivar> {
   const dePersonas = opciones.campana === "personas";
   const mundo = await montarMundo({ ...VARIABLES_DE_ACTIVAR, ...(dePersonas ? PERSONAS_PRENDIDAS : {}), ...extra });
-  const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, cuentasMiradas: [], pagosSinCuenta: false };
+  const horizon: HorizonFalso = { pagos: [], saldo: "1000.0000000", caido: false, paginasPedidas: 0, transaccionesPedidas: [], transaccionesCaidas: false, cuentasMiradas: [], pagosSinCuenta: false };
   const portero: PorteroFalso = { modo: "ok", llamadas: [], devueltos: new Set(), consulta: "ok", consultas: [] };
   const organizadora = personaDePrueba(mundo, 1);
   const delProveedor = globalThis.fetch;
@@ -156,6 +167,17 @@ export async function montarMundoDeActivar(
           .filter((r) => r.from === dePagos || r.to === dePagos)
           .filter((r) => Number(r.paging_token) > desde)
           .slice(0, limite);
+        return new Response(JSON.stringify({ _embedded: { records: filas } }), { status: 200 });
+      }
+      const deTransaccion = /^\/transactions\/([0-9a-f]{64})\/payments$/.exec(ruta)?.[1];
+      if (deTransaccion !== undefined) {
+        horizon.transaccionesPedidas.push(deTransaccion);
+        if (horizon.transaccionesCaidas) return new Response("{}", { status: 503 });
+        const filas = horizon.pagos
+          .map((p, i) => ({ p, fila: registroDe(p, i + 1) }))
+          .filter(({ p, fila }) => fila.transaction_hash === deTransaccion || p.interna === deTransaccion)
+          .map(({ fila }) => fila);
+        if (filas.length === 0) return new Response("{}", { status: 404 });
         return new Response(JSON.stringify({ _embedded: { records: filas } }), { status: 200 });
       }
       const cuenta = /^\/accounts\/(G[A-Z0-9]{55})$/.exec(ruta)?.[1];

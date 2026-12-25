@@ -251,7 +251,44 @@ describe("el freno por dirección de las firmas que fallan", () => {
     expect(await desde(m, "10.4.0.1", deBeto)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
   });
 
-  it("el freno de las firmas que fallan se mira antes de leer la cuenta y de comprobar la firma", async () => {
+  it("quien firma bien sella aunque su cuenta tenga firmas que fallaron desde la misma conexión, con el tope lleno", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.darSorteos(ANA);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "2", T);
+    for (const nonce of [50n, 51n]) {
+      expect((await desde(m, "10.6.0.1", m.cuerpo(m.pedido(ANA_PASSKEY, ana, { nonce, firma: { firmaCon: BETO_PASSKEY } })))).estado).toBe(400);
+    }
+    // Otra firma que falla ya recibe el freno, aunque sea un pedido distinto.
+    const otra = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { nonce: 52n, firma: { firmaCon: BETO_PASSKEY } }));
+    expect(await desde(m, "10.6.0.1", otra)).toEqual({ estado: 429, cuerpo: { motivo: "ip", reintentarEn: T + HORA } });
+    // La de Ana, con su passkey y para el mismo sorteo, sella.
+    expect((await desde(m, "10.6.0.1", m.cuerpo(m.pedido(ANA_PASSKEY, ana, { nonce: 52n })))).estado).toBe(200);
+    await m.libres();
+  });
+
+  it("con el tope lleno, el mismo pedido que ya falló no se comprueba otra vez, y uno distinto sí", async () => {
+    const m = await montarSello();
+    const ana = m.cuentaDe(ANA_PASSKEY, ANA);
+    m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);
+    const verificar = vi.spyOn(crypto.subtle, "verify");
+    try {
+      const mala = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { firma: { firmaCon: BETO_PASSKEY } }));
+      expect((await desde(m, "10.7.0.1", mala)).estado).toBe(400);
+      expect(verificar).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 5; i++) expect((await desde(m, "10.7.0.1", mala)).estado).toBe(429);
+      expect(verificar).toHaveBeenCalledTimes(1);
+      const otra = m.cuerpo(m.pedido(ANA_PASSKEY, ana, { nonce: 60n, firma: { firmaCon: BETO_PASSKEY } }));
+      for (let i = 0; i < 3; i++) expect((await desde(m, "10.7.0.1", otra)).estado).toBe(429);
+      expect(verificar).toHaveBeenCalledTimes(2);
+      // Desde una conexión sin fallos, el mismo pedido recibe el motivo de su firma.
+      expect(await desde(m, "10.8.0.1", mala)).toMatchObject({ estado: 400, cuerpo: { motivo: "firma" } });
+    } finally {
+      verificar.mockRestore();
+    }
+  });
+
+  it("un pedido idéntico a uno que falló se frena antes de leer la cuenta y de comprobar la firma", async () => {
     const m = await montarSello();
     const ana = m.cuentaDe(ANA_PASSKEY, ANA);
     m.cupos.fijarAjuste("llave_sellar_grupo_hora", "1", T);
