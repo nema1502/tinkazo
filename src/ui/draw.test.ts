@@ -253,6 +253,25 @@ describe("la lógica pura de la progresión de lugares", () => {
   });
 });
 
+describe("la pantalla nueva del show, al empezar", () => {
+  it.each([["en un sorteo de siempre", false, true], ["en el de una campaña, donde el premio llega a la cuenta", true, undefined]] as const)("%s sabe si cada quien va a llevar su No está", async (_, deCampana, conNoEsta) => {
+    h.campana = deCampana;
+    await sellarCon(3);
+    const { ponerPantallaDelShow } = await import("./show/enganche"), empieza = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ gente: () => () => true, tarjeta: () => undefined, empieza, termina: () => undefined, resultado: () => false, noEstaba: () => undefined, amigo: () => false });
+    try {
+      const { draw } = await import("./draw");
+      await draw();
+      await vi.waitFor(() => expect(empieza).toHaveBeenCalled());
+      expect(empieza.mock.calls[0]?.[0].conNoEsta).toBe(conNoEsta);
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+});
+
 describe("un sello con tres lugares y un premio por lugar", () => {
   it("la línea del lugar y la tarjeta dicen el premio del lugar que la sala está viendo, del último al primero (issue #630)", async () => {
     await sellarCon(3, "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro");

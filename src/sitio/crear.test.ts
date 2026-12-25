@@ -267,6 +267,19 @@ describe("la ventana de los premios", () => {
 });
 
 describe("la hoja", () => {
+  it("en Las bases, en la compu, el cartel con la marca va al costado, y en el celular el lugar es del texto", async () => {
+    await prender();
+    creador({ nombre: "Café del Prado", paso: 5, visitado: 5, monto: 40 });
+    const paso = document.querySelector('[data-paso="5"]') as HTMLElement;
+    expect(paso.querySelector(".cr-marca")?.textContent).toContain("Café del Prado");
+    expect(paso.querySelector(".cr-marca")?.getAttribute("aria-hidden")).toBe("true");
+    // Va después del texto: en la página sigue siendo lo primero.
+    expect(paso.querySelector(".ccp-cuerpo")?.lastElementChild?.classList.contains("cr-marca")).toBe(true);
+    expect(hoja).toContain('.s-crear [data-paso="5"] .cr-marca { display: none; }');
+    const compu = hoja.slice(hoja.indexOf('.s-crear [data-paso="5"] .cr-marca { display: none; }'));
+    expect(compu).toMatch(/@media \(min-width: 1200px\) and \(min-height: 521px\) \{\s*\.s-crear \[data-paso="5"\] \.ccp-cuerpo \{ position: relative; padding-right:/);
+  });
+
   it("la página mide lo que se ve: la barra con Seguir no queda debajo de la del navegador", () => {
     // `body.sitio` pide 100vh de alto mínimo, que en el celular es más que lo visible, y acá la página no se corre.
     expect(readFileSync("src/sitio/base.css", "utf8")).toMatch(/body\.sitio \{[^}]*min-height: 100vh/);

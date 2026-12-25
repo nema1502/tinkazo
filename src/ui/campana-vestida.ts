@@ -221,12 +221,25 @@ const vestida: CaraDelPanel = {
       });
     }
   },
-  grande(capa, total) {
+  grande(capa, total, campana) {
     if (!conMundo()) return sinDibujos(capa);
     let gente = capa.querySelector<HTMLElement>(".cv-gente");
     if (!gente) {
       gente = dibujo("cv-gente");
       capa.querySelector(".cg-cuenta")?.after(gente);
+    }
+    // Alguien levanta lo que se sortea, al lado de cuántos ya están: se ve de lejos qué se gana. La capa es la misma para la campaña que sigue.
+    const premio = campana ? premioDe(campana) : "";
+    let escena = capa.querySelector<HTMLElement>(".cg-cuenta > .cv-escena");
+    if ((escena?.dataset.firma ?? "") !== premio) {
+      escena?.remove();
+      if (premio) {
+        escena = dibujo("cv-escena");
+        escena.dataset.firma = premio;
+        escena.innerHTML = ganan(1, premio);
+        conSombra(escena);
+        capa.querySelector(".cg-cuenta")?.append(escena);
+      }
     }
     gente.hidden = total === 0;
     juntar(gente, Array.from({ length: Math.min(total, JUNTA) }, (_, i) => ({ n: total - i, de: `Persona ${total - i}`, quien: clave(`Persona ${total - i}`) })));

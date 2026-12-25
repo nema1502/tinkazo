@@ -540,7 +540,7 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
     entro = true;
   };
   tapaDesde = c.mundo ? Infinity : 0;
-  if (c.mundo) festejarTodos(c, () => tabla, ganadores.length, trae !== null, !s.sinResultado);
+  if (c.mundo) festejarTodos(c, () => tabla, ganadores.length, trae !== null, () => !!(dicho ? dicho.noEsta : s.conNoEsta));
   c.raiz.addEventListener("click", () => {
     if (!c.conResultado) skipGame();
   });
@@ -554,14 +554,14 @@ const noEstaDe = (s: ShowQueEmpieza, r: ResultadoParaVer | null): ((k: number) =
   r?.noEsta && !s.turnos ? (k) => (k >= 0 ? botonNoEsta(k, r.noEsta as (k: number) => void) : null) : null;
 
 /**
- * El podio en el mundo del juego, con cada nombre al pie. Vuelve a medir lo que hacía la tabla sola. `conBoton`: con el resultado,
- * cada nombre lleva su No está. Se le guarda el lugar desde el golpe, así la cámara no se corre cuando llega. Con los nombres al pie la
+ * El podio en el mundo del juego, con cada nombre al pie. Vuelve a medir lo que hacía la tabla sola. `conBoton`: si con el resultado
+ * cada nombre lleva su No está. Se le guarda el lugar desde el golpe, así la cámara no se corre cuando llega, y solo si va a llegar. Con los nombres al pie la
  * lista no se mide, que es lo que más tarda y ahí no se ve: alcanza con `altoDeLosBotones`.
  */
-function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, juntos: boolean, conBoton: boolean): void {
+function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, juntos: boolean, conBoton: () => boolean): void {
   const nace = performance.now(), quieta = quieto(), deSiempre = c.medir;
   /** En el celular hay un solo No está para todos, abajo (`quien-falta.ts`): los nombres no guardan lugar para el suyo. */
-  const conSuBoton = (): boolean => conBoton && innerWidth >= 700 && innerHeight > 520;
+  const conSuBoton = (): boolean => conBoton() && innerWidth >= 700 && innerHeight > 520;
   let en = libreParaElPodio(innerWidth, innerHeight, { titulo: 0, botones: innerHeight, alPie: true }), alPie = false, pedido = 0, ultimo = -Infinity, medido = false, caido = false, vez = 0;
   const cuadro = (t: number): void => {
     if (!c.mundo?.cuadro(quieta ? QUIETA_S : t, en)) {
@@ -691,17 +691,27 @@ function botonNoEsta(k: number, alConfirmar: (k: number) => void, alCancelar?: (
     return b;
   };
   pintar();
+  /** Con una sola persona, mientras se pregunta su botón sigue en la fila: ninguno se corre de lugar, y tocarlo otra vez es cancelar. */
+  let queda: HTMLElement | undefined;
   caja.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (caja.closest(".sg-gano")) queda ??= caja.querySelector("button")?.cloneNode(true) as HTMLElement;
     alTocarAusente(e, (cual) => {
       capa?.cerrar();
       avisarMomento("fuera");
       alConfirmar(cual);
     });
     // Al cancelar vuelve el mismo botón, corto y con su dibujo.
-    if (!caja.querySelector("[data-ausente-si]")) (alCancelar ?? (() => pintar()?.focus({ preventScroll: true })))();
+    const no = caja.querySelector<HTMLElement>("[data-ausente-no]");
+    if (!no) {
+      queda?.remove();
+      return (alCancelar ?? (() => pintar()?.focus({ preventScroll: true })))();
+    }
+    queda?.setAttribute("aria-expanded", "true");
+    queda?.addEventListener("click", () => no.click());
+    if (queda) caja.before(queda);
     // En la lista la pregunta ocupa más que el botón: que se vea entera, con sus dos respuestas.
-    else caja.scrollIntoView?.({ block: "nearest" });
+    caja.scrollIntoView?.({ block: "nearest" });
   });
   return caja;
 }
@@ -729,7 +739,9 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
   const propia = ds.stand === "1" ? "#stand-fin" : ds.ensayo === "1" ? "#ensayo-fin" : ds.demo === "1" && r.vistos.length >= (de?.winners.length ?? 0) ? ".demo-fin" : null;
   if (propia) {
     const suyo = document.querySelector(propia);
-    traer(c, abajo, [...(suyo?.querySelectorAll(":scope > .row, :scope > .hero-ctas, :scope > .hero-terminos, :scope > #stand-salir") ?? [])]);
+    traer(c, abajo, [...(suyo?.querySelectorAll(":scope > :is(.row, .hero-ctas, #stand-salir)") ?? [])]);
+    // Los términos entran con su hoja: sin ella, su enlace saldría como otro botón.
+    conElResto(c, () => traer(c, abajo, [suyo?.querySelector(".hero-terminos") ?? null]));
     c.raiz.append(nodo("p", "sg-nota", t(ds.stand === "1" ? "standBanda" : ds.ensayo === "1" ? "ensFinT" : "demoBanner")));
   } else {
     if (op.ultimo) {
@@ -789,6 +801,7 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
     });
   };
   abajo.addEventListener("click", antes, true);
+  if (c.raiz.classList.contains("sg-todos")) conElResto(c, (_, q) => q.siCambiaDeAlto(abajo, c));
 }
 
 /** Pagar, ¿Quién falta?, el Amigo secreto, el QR agrandado y el aviso de Compartir se usan recién con el resultado a la vista: bajan con la página quieta, y no pesan en el show. */

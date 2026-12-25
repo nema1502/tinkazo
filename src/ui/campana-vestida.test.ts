@@ -14,7 +14,7 @@ vi.mock("./mundo/retratos", async (de) => {
 
 import { type CaraDelPanel, caraDelPanel, type DeLaLista, ponerCaraDelPanel } from "../campana/cara-del-panel";
 import { listaYEtiquetas } from "../campana/lista";
-import { leerCampana } from "../campana/modelo";
+import { type Campana, leerCampana } from "../campana/modelo";
 import { ponerPaso, reiniciarElPuente } from "../campana/puente";
 import { clave } from "../personajes/clave";
 import { estaAlistada, quienEsQuien } from "../quien-es-quien";
@@ -22,6 +22,7 @@ import { guardarOrg } from "../sala/campana-org";
 import { type Mundo, type Panel, SALA, abrirInscripcion, alta, archivoDe, boton, campanaDeArchivo, cerrarTodos, elegirArchivo, mundo, nuevoPanel, suelta, vistaDe } from "./campana-sala-mundo";
 import { montarPanelDeCampana } from "./campana-sala";
 import { ponerEntero, ponerPersona } from "./mundo/retratos";
+import { cascada } from "./ventanas/cascada-prueba";
 import "./campana-vestida";
 
 const vestida = caraDelPanel() as CaraDelPanel;
@@ -116,7 +117,7 @@ describe("si el mundo no llega o llega tarde", () => {
     expect(dibujos(p.raiz)).toEqual([]);
     const capa = document.createElement("div");
     capa.innerHTML = '<p class="cg-cuenta"></p>';
-    vestida.grande(capa, 5);
+    vestida.grande(capa, 5, null);
     expect(dibujos(capa)).toEqual([]);
   });
 
@@ -264,14 +265,14 @@ describe("con la cara nueva", () => {
     const capa = document.createElement("div");
     capa.innerHTML = '<p class="cg-cuenta"></p>';
     const hay = (): HTMLElement[] => [...capa.querySelectorAll<HTMLElement>(".cv-p")];
-    vestida.grande(capa, 80);
+    vestida.grande(capa, 80, null);
     const antes = hay();
-    vestida.grande(capa, 81);
+    vestida.grande(capa, 81, null);
     expect(hay()).toHaveLength(60);
     expect(hay().slice(1)).toEqual(antes.slice(0, 59));
     expect(hay().filter((e) => e.classList.contains("cv-llega")).map((e) => e.dataset.de)).toEqual(["Persona 81"]);
     // Si alguien se va, vuelve a entrar al fondo quien no cabía, sin saltar y sin mover a nadie.
-    vestida.grande(capa, 80);
+    vestida.grande(capa, 80, null);
     expect(hay().slice(0, 59)).toEqual(antes.slice(0, 59));
     expect(hay().at(-1)?.dataset.de).toBe("Persona 21");
     expect(hay().some((e) => e.classList.contains("cv-llega"))).toBe(false);
@@ -343,16 +344,79 @@ describe("con la cara nueva", () => {
     expect((await conGente(vestida)).p.raiz.querySelector(".s-oro")).toBeNull();
   });
 
+  /** La capa de la pantalla grande, con lo que mira su figura. */
+  const laGrande = (): HTMLElement => {
+    const capa = document.createElement("div");
+    capa.className = "campana-grande sala";
+    capa.innerHTML = '<div class="cg-lado"><p class="cg-cartel"></p><p class="cg-cuenta"><span class="cg-numero"></span></p></div>';
+    document.body.append(capa);
+    return capa;
+  };
+  const campana = (premio?: string): Campana => {
+    const leida = leerCampana(JSON.parse(JSON.stringify(campanaDeArchivo())));
+    if (!leida.ok) throw new Error(leida.campo);
+    return premio ? { ...leida.campana, premioEnMano: { es: premio, en: premio } } : leida.campana;
+  };
+
+  it("en la pantalla grande alguien levanta lo que se sortea, una sola vez y al lado del número", () => {
+    const capa = laGrande(), una = campana();
+    vestida.grande(capa, 0, una);
+    const escena = capa.querySelector(".cg-cuenta > .cv-escena") as HTMLElement;
+    expect(escena.querySelectorAll(".s-alza")).toHaveLength(1);
+    expect([escena.getAttribute("aria-hidden"), escena.querySelector(".s-oro")]).toEqual(["true", null]);
+    vestida.grande(capa, 12, una);
+    expect(capa.querySelectorAll(".cv-escena")).toHaveLength(1);
+    expect(capa.querySelector(".cv-escena")).toBe(escena);
+    expect(hojaDelPanel()).toContain(".campana-grande .cv-escena { display: none; }");
+  });
+
+  it("si en la misma pantalla sigue otra campaña, levanta el premio de esa y no el de antes", () => {
+    const capa = laGrande(), dibujado = (): string => capa.querySelector(".cv-escena")?.innerHTML ?? "";
+    vestida.grande(capa, 3, campana("Una bici"));
+    const bici = dibujado();
+    vestida.grande(capa, 3, campana("Una pelota"));
+    expect(capa.querySelectorAll(".cv-escena")).toHaveLength(1);
+    expect(dibujado()).not.toBe(bici);
+    vestida.grande(capa, 3, campana("Una bici"));
+    expect(dibujado()).toBe(bici);
+    // Sin saber qué se sortea no se muestra nada.
+    vestida.grande(capa, 3, null);
+    expect(capa.querySelector(".cv-escena")).toBeNull();
+  });
+
+  it.each([[1080, 1920], [1024, 1366], [1200, 1200], [1280, 1024], [1024, 768], [1600, 1200], [1366, 768], [1440, 900], [1920, 1080], [2560, 1080]])("en %i por %i, con la figura al lado, entran un número de cuatro cifras y el cartel", (ancho, alto) => {
+    const capa = laGrande();
+    vestida.grande(capa, 1200, campana());
+    const mira = cascada(["src/campana/campana-sala.css", "src/campana/campana-vestida.css"], { ancho, alto }), de = (e: string, que: string): string => mira(capa.querySelector(e) as Element, que) ?? "";
+    // El ancho de la columna, como lo reparte `campana-sala.css`: lo que deja el código, con su separación y sus bordes.
+    const entre = (a: number, x: number, b: number): number => Math.min(b, Math.max(a, x));
+    const columna = ancho - Math.min(alto - 110, ancho / 2 - 40) - entre(16, ancho * 0.02, 32) - 2 * entre(16, ancho * 0.016, 24);
+    const px = (valor: string): number => Math.min(...[...valor.matchAll(/([\d.]+)(vh|vw|cqi)/g)].map(([, n, en]) => (Number(n) / 100) * (en === "vh" ? alto : en === "vw" ? ancho : columna)));
+    // Cuatro cifras miden 2,15 letras de ancho.
+    const cifras = 2.15 * Math.min(px(de(".cg-numero", "font-size")), 260);
+    const seVe = de(".cv-escena", "display") !== "none";
+    // Parada o casi cuadrada no hay figura, y tampoco se le guarda lugar.
+    expect(seVe).toBe(ancho / alto >= 4 / 3);
+    if (!seVe) {
+      expect([de(".cg-cuenta", "padding-right"), de(".cg-cartel", "padding-right")]).toEqual(["", ""]);
+      return expect(columna).toBeGreaterThan(cifras);
+    }
+    const hueco = px(de(".cg-cuenta", "padding-right"));
+    expect(de(".cg-cartel", "padding-right")).toBe(de(".cg-cuenta", "padding-right"));
+    expect(px(de(".cv-escena", "width"))).toBeLessThan(hueco);
+    expect(columna - hueco).toBeGreaterThan(cifras);
+  });
+
   it("la pantalla grande dibuja cuánta gente hay sin nada que salga de sus nombres", () => {
     const capa = document.createElement("div");
     capa.innerHTML = '<p class="cg-cuenta"></p>';
-    vestida.grande(capa, 0);
+    vestida.grande(capa, 0, null);
     expect(capa.querySelector<HTMLElement>(".cv-gente")?.hidden).toBe(true);
-    vestida.grande(capa, 5);
+    vestida.grande(capa, 5, null);
     expect([...capa.querySelectorAll<HTMLElement>(".cv-p")].map((e) => e.dataset.de)).toEqual([5, 4, 3, 2, 1].map((n) => `Persona ${n}`));
-    vestida.grande(capa, 900);
+    vestida.grande(capa, 900, null);
     expect(capa.querySelectorAll(".cv-p")).toHaveLength(60);
-    expect(readFileSync("src/ui/campana-grande.ts", "utf8")).toContain("caraDelPanel()?.grande(capa, d.total)");
+    expect(readFileSync("src/ui/campana-grande.ts", "utf8")).toContain("caraDelPanel()?.grande(capa, d.total, d.campana)");
   });
 });
 

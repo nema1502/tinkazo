@@ -85,7 +85,11 @@ body[data-mundo] :is(.sg-al-pie .sg-tabla .sg-ausente:not(:has(.ausente-q)) butt
 /* Si no entra, empieza desde el primero: centrada, los de arriba quedaban donde no se llega ni desplazando. */
 @media (min-width: 700px) { .sg-sin-podio.sg-en-el-mundo .sg-tabla { align-content: safe center; } }
 .sg-todos.sg-en-el-mundo.sg-sin-podio::before { background: rgb(23 17 38 / .74); }
-/* Cada renglón ya mide lo que va a medir con su No está. */
+/* Cada renglón ya mide lo que va a medir con su No está, que va al lado del nombre: en otro renglón, la lista crecía al llegar y tapaba el podio. */
+.sg-con-boton .sg-tabla { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(17.5em, 13.7em + 94px)), 1fr)); }
+.sg-con-boton .sg-dice { min-width: 5em; flex-basis: 5em; }
+.sg-con-boton li:not(:has(.sg-ausente))::after { content: ""; width: 94px; }
+.sg-con-boton .sg-ausente button::before { display: none; }
 .sg-con-boton .sg-tabla li { min-height: max(4em, 56px); }
 .sg-con-boton .sg-apretada li { min-height: max(2.6em, 54px); }
 .sg-flash { position: absolute; inset: 0; z-index: 8; background: #fffaf0; pointer-events: none; animation: sg-flash .55s ease-out both; }
@@ -107,9 +111,6 @@ body[data-mundo] :is(.sg-abajo .primary, #_#_) { min-width: min(max(320px, 17vw)
 body[data-mundo] :is(.sg-abajo .primary, #_#_):hover { background: #ff77c0; }
 body[data-mundo] :is(.sg-x, #_#_) { width: max(48px, calc(var(--sg-alto) * .8)); min-width: 48px; height: max(48px, calc(var(--sg-alto) * .8)); min-height: 48px; padding: 0; background: rgb(23 17 38 / .72); }
 .sg-abajo :is([style*="display: none"], [style*="display:none"], [hidden]) { display: none !important; }
-.sg-abajo .hero-terminos { align-self: center; margin: 0; max-width: 24em; font-size: max(16px, calc(var(--sg-alto) * .27)); line-height: 1.3; color: var(--sg-tinta-2); }
-.sg-retrato .sg-abajo .hero-terminos { grid-column: span 2; }
-body[data-mundo] :is(.sg-abajo .hero-terminos a, #_#_#_) { display: inline; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: 0; white-space: normal; text-decoration: underline; }
 .sg-abajo #mas-resultado { position: relative; margin: 0; padding: 0; border: 0; background: none; }
 .sg-abajo #mas-resultado > summary::-webkit-details-marker { display: none; }
 .sg-abajo #mas-resultado[open] > .row { position: absolute; right: 0; bottom: calc(100% + 14px); flex-direction: column; gap: 8px; width: max-content; min-width: 230px; max-width: calc(100vw - 28px); max-height: 62vh; overflow-y: auto; padding: 12px; border-radius: 20px; background: var(--sg-panel); box-shadow: 0 18px 60px rgb(0 0 0 / .55), inset 0 0 0 1.5px #5a4c74; }
@@ -196,10 +197,10 @@ body[data-mundo] :is(.sg-titulo, #_#_) { margin: 0; padding-right: 64px; font: 9
 .sg-tabla .sg-cosa { width: 2.5em; height: 2.5em; }
 .sg-dice { flex: 1 1 7em; min-width: 7em; }
 :is(.sg-al-pie, .sg-turnos) .sg-dice { min-width: 0; }
-:is(.sg-turnos, .sg-dos) .sg-dice { container-type: inline-size; }
+:is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice { container-type: inline-size; }
 body[data-mundo] :is(.sg-dice b, #_#_) { display: block; font-size: 1em; font-weight: 900; line-height: 1.1; letter-spacing: -.015em; overflow-wrap: anywhere; }
-/* En los turnos y con la lista de a dos, una palabra larga achica su letra antes de partirse. */
-body[data-mundo] :is(:is(.sg-turnos, .sg-dos) .sg-dice b, #_#_) { font-size: clamp(12px, 167cqi / var(--largo), 1em); }
+/* En los turnos, con la lista de a dos o con su botón al lado, una palabra larga achica su letra antes de partirse. */
+body[data-mundo] :is(:is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice b, #_#_) { font-size: clamp(12px, 167cqi / var(--largo), 1em); }
 .sg-dice :is(span:not(.sr-only), em) { display: block; margin-top: .16em; font-style: normal; font-size: max(16px, .76em); font-weight: 700; line-height: 1.2; color: var(--sg-tinta-2); }
 .sg-tabla.sg-ya li, .sg-ya-entraron .sg-tabla li { animation: none; }
 .sg-apretada { gap: .3em; margin: .6vh calc(var(--sg-lado) * -.4) .8vh; }

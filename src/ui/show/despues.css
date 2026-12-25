@@ -27,3 +27,13 @@ body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_):hover { ba
 }
 /* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
 #pagos-box { scroll-margin-top: 90px; }
+/* En la compu, con todos juntos, el aviso del ejemplo va al lado del título y no lo baja: llega con el resultado, y con trece le sacaba el lugar al podio.
+   Queda antes de Cerrar y del sonido, que crecen con el alto. En una ventana parada, o con el título largo de los turnos, no entra al lado: va arriba, como siempre. */
+@media (min-width: 1000px) and (min-height: 521px) and (min-aspect-ratio: 4/3) {
+  .sg-todos:not(.sg-de-turnos) .sg-nota { left: auto; right: calc(max(12px, env(safe-area-inset-right, 0px)) + max(48px, var(--sg-alto) * .8) + var(--sg-son, 0px) + 16px); }
+  .sg-todos:not(.sg-de-turnos):has(.sg-nota) .sg-titulo { margin-top: 0 !important; }
+}
+/* Al final del ejemplo, los términos al lado de los botones. */
+.sg-abajo .hero-terminos { align-self: center; margin: 0; max-width: 24em; font-size: max(16px, calc(var(--sg-alto) * .27)); line-height: 1.3; color: var(--sg-tinta-2); }
+.sg-retrato .sg-abajo .hero-terminos { grid-column: span 2; }
+body[data-mundo] :is(.sg-abajo .hero-terminos a, #_#_#_) { display: inline; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: 0; white-space: normal; text-decoration: underline; }

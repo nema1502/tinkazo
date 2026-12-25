@@ -62,3 +62,18 @@ export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta:
   if (alFinal) alFinal.before(sitio);
   else abajo.append(sitio);
 }
+
+/**
+ * Con todos juntos, el video o No está pueden llegar un momento después y pasar a otro renglón: a quienes ganaron les queda menos alto, y se
+ * acomodan otra vez. Sin esto, en una tableta, el premio de los de arriba quedaba encima de entre cuántos salió.
+ */
+export function siCambiaDeAlto(abajo: HTMLElement, c: { pedirMedida: () => unknown; soltar: (() => void)[] }): void {
+  if (typeof ResizeObserver === "undefined") return;
+  // La primera vez se mide siempre: pudo cambiar antes de que esto llegara.
+  let alto = 0;
+  const ojo = new ResizeObserver(() => {
+    if (alto !== (alto = abajo.offsetHeight)) c.pedirMedida();
+  });
+  ojo.observe(abajo);
+  c.soltar.push(() => ojo.disconnect());
+}

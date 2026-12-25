@@ -5,7 +5,7 @@ import { SELECTOR } from "../recomendar";
 import { entorno3D } from "../../games/engine";
 import { fotoDeEdicion } from "../../games/mundo/imagenes";
 import { montarEnVivo, type EnVivo } from "../vitrina/en-vivo";
-import { azar, enLaCompu, enLosDosTemas, monitorGrande, muyAncha, nodo, pantallaFina, parada, quieto } from "./piezas";
+import { azar, enLaCompu, enLosDosTemas, monitorGrande, nodo, pantallaFina, parada, quieto } from "./piezas";
 
 /**
  * El lugar (#773): el juego elegido ocupa el fondo de la herramienta. Primero su imagen y, con la página quieta, el mismo juego en
@@ -65,9 +65,9 @@ const chica = (juego: Game, tema: string): string => `/juegos/${SIN_PORTADA.has(
 
 /**
  * La que baja esta pantalla. La chica, estirada a la pantalla entera, se ve borrosa: va solo con ahorro de datos o una conexión lenta, y en
- * los juegos que salieron del selector. En los demás, la foto nítida con la forma del lugar: las del sitio (`src/sitio/mundos/`), que en la
- * carrera y el Toborochi son una ancha y una alta, o la acostada de `public/juegos/`. En un celular parado de pantalla fina, la de todos los
- * juegos es parada y al doble: la otra se estiraba y se veía borrosa. Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
+ * los juegos que salieron del selector. En los demás, la foto nítida con la forma del lugar (`src/sitio/mundos/`): ancha en la compu y con el
+ * celular acostado, y en un celular parado de pantalla fina, parada y al doble. La casi cuadrada, estirada ahí, se veía borrosa: queda para una
+ * pantalla parada común, salvo en la carrera y el Toborochi, que tienen su alta y su grande. Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
  */
 function imagen(juego: Game, tema: string): string {
   const { ahorroDeDatos, conexion } = entorno3D(), deEdicion = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? fotoDeEdicion(juego) : null;
@@ -75,8 +75,7 @@ function imagen(juego: Game, tema: string): string {
   if (deEdicion) return deEdicion;
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
   const enDosFormas = juego === "race" || juego === "toborochi";
-  if (!enDosFormas && muyAncha()) return `/juegos/${juego}${tema}.webp`;
-  const de = `/mundos/${juego}${parada() && pantallaFina() ? "-nitida" : enDosFormas ? (parada() ? "-alto" : monitorGrande() ? "-grande" : "-ancho") : ""}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
+  const de = `/mundos/${juego}${parada() ? (pantallaFina() ? "-nitida" : enDosFormas ? "-alto" : "") : enDosFormas && monitorGrande() ? "-grande" : "-ancho"}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
   return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
 }
 
