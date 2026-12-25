@@ -645,6 +645,9 @@ describe("un enlace roto", () => {
     expect(dice).toBe(T.es.espEnlaceRoto);
     expect(T.es.espEnlaceRoto).not.toMatch(/\bver\b|en vivo/i);
     expect(T.en.espEnlaceRoto).not.toMatch(/watch|live/i);
+    // El enlace también se manda por mensaje: quien lo recibió en su casa no tiene una pantalla que escanear.
+    expect(T.es.espEnlaceRoto).toMatch(/pedilo de nuevo/i);
+    expect(T.en.espEnlaceRoto).toMatch(/ask for it again/i);
     expect(T.es.espEnlaceRoto).toContain("QR");
     expect(T.en.espEnlaceRoto).toContain("QR");
   });

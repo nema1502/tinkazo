@@ -1280,7 +1280,7 @@ export const T: Record<Lang, Dict> = {
     espEsperaLaSala: "Esperamos a la pantalla de la sala para no adelantarnos.",
     espSinConfirmar: "No podemos saber todavía si la sala ya lo mostró. Mirá la pantalla de la sala mientras seguimos probando.",
     espPonerAlDia: "El sorteo ya empezó. Te ponemos al día.",
-    espEnlaceRoto: "Este enlace llegó incompleto. Escaneá de nuevo el QR de la pantalla.",
+    espEnlaceRoto: "Este enlace llegó incompleto. Pedilo de nuevo o escaneá el QR de la pantalla.",
     espIrALaPagina: "Ir a Tinkazo",
     espFinSiguiente: "¿Otro premio? Escaneá el QR nuevo.",
     // Los premios de a uno (issue 627): el celular muestra solo los lugares que la sala ya mostró. No promete que llegan
@@ -4902,7 +4902,7 @@ export const T: Record<Lang, Dict> = {
     espEsperaLaSala: "We're waiting for the room's screen so we don't get ahead of it.",
     espSinConfirmar: "We can't tell yet if the room already showed it. Watch the screen in the room while we keep trying.",
     espPonerAlDia: "The draw already started. Catching you up.",
-    espEnlaceRoto: "This link arrived incomplete. Scan the QR on the screen again.",
+    espEnlaceRoto: "This link arrived incomplete. Ask for it again or scan the QR on the screen.",
     espIrALaPagina: "Go to Tinkazo",
     espFinSiguiente: "Another prize? Scan the new QR.",
     espFinFaltaUno: "One more prize to go. When the room shows it, you'll see it here or on its screen.",
