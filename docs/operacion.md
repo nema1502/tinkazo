@@ -751,6 +751,8 @@ El 24 de diciembre de 2026 `tinkazo.app/en/` se recargaba sin parar: la página 
 - **El camino de cada dirección, en cada pedido** (`scripts/lib/direcciones-sin-vueltas.test.mjs`). Sigue sin navegador todas las páginas, escritas de cada manera, y falla si una vuelve a pasar por donde ya pasó o da más de tres saltos. Una página nueva entra sola.
 - **Lo armado, en Chrome** (`scripts/check-vueltas.mjs`, en la revisión automática). Abre esas direcciones y cuenta las cargas y los pedidos.
 
+**Las palabras que la gente prueba** (`tinkazo.app/nosotros`, `/prensa`, `/soporte`) van a la página que ya sirve para eso. La lista está en `src/nombre/puertas.ts`: una nueva se suma ahí y se reserva en `src/nombre/reglas.ts`, para que nadie la tome como nombre de un evento. Las pruebas miran que su página y su lugar en la página existan (#775).
+
 **Después de publicar:**
 
 ```bash
@@ -760,6 +762,12 @@ node scripts/check-vueltas.mjs --base https://tinkazo.app
 Abre cada página una vez, con cuatro pestañas, en menos de dos minutos. No hace más de 60 cargas, lo dice al empezar, y cierra en el acto la que da vueltas. Si falla, dice cuál y su camino: se vuelve a la publicación anterior y después se arregla.
 
 **Las pruebas grandes miran un armado propio, nunca el sitio publicado.** Lo que abre muchas páginas, muchas veces o con muchas pestañas gasta los pedidos de la gente y ensucia los números. Se arma el sitio y se sirve en la misma máquina: `node scripts/check-vueltas.mjs --dist dist`, o `pnpm preview` para las demás.
+
+## A quién avisarle de una falla (`/.well-known/security.txt`)
+
+El archivo es `public/.well-known/security.txt` y dice lo mismo que [SECURITY.md](../SECURITY.md): los dos caminos privados, los idiomas y dónde leer la política. Quien busca fallas lo mira ahí por costumbre. Si cambia un contacto, se cambian los dos.
+
+**Vence.** La norma (RFC 9116) pide una fecha de no más de un año: la de ahora es el 24 de diciembre de 2027. Antes de ese día se revisa que los contactos sigan andando y se corre un año. Vencido, quien lo lee no sabe si todavía vale.
 
 ## Las banderas del sitio y su estado en producción
 
@@ -922,7 +930,7 @@ El servicio va primero. El sitio de hoy anda igual con el servicio nuevo, y el s
 2. Anotar la versión que está: `npx wrangler@4 deployments list`, desde `workers/enlaces`.
 3. `npx wrangler@4 deploy`. No hay migración de clases. Las tablas nuevas (`nombres`, `nombre_de`, `cupos_nombres` y `sal_nombres`) nacen solas en los objetos que las usan, y las que ya estaban no cambian. Cada objeto con nombres tiene puesta una alarma, que borra los que vencen.
 4. `node probar.mjs https://c.tinkazo.app` pasa entero, y un enlace de antes abre. La prueba borra lo que crea, también si algo falla en el medio. Gasta unos pocos de los cupos del día de esa conexión: enlaces, nombres pedidos y preguntas.
-5. **El sitio**: `VITE_NOMBRES=1` en Vercel, publicar, y corregir la fila de la tabla de banderas. Comprobar `tinkazo.app/una-que-no-existe` (la página dice que no hay ningún evento), `tinkazo.app/precios` (sigue siendo la suya) y una noche con su nombre desde otro aparato.
+5. **El sitio**: `VITE_NOMBRES=1` en Vercel, publicar, y corregir la fila de la tabla de banderas. Comprobar `tinkazo.app/una-que-no-existe` (la página dice que ese evento no existe), `tinkazo.app/precios` (sigue siendo la suya) y una noche con su nombre desde otro aparato.
 
 ### Cómo se vuelve atrás
 
