@@ -1,4 +1,5 @@
 import type { WebGLRenderer } from "pixi.js";
+import { vigilarContexto } from "../tres/salida-2d";
 
 /**
  * El navegador le quitó la placa al lienzo de los nombres y no se la devolvió (`vigilarContexto`, `../tres/salida-2d.ts`): el 3D ya se arma
@@ -33,4 +34,25 @@ export function pasarAOtroLienzo(renderer: WebGLRenderer, viejo: HTMLCanvasEleme
   r.context.initFromContext(gl);
   viejo.replaceWith(nuevo);
   return nuevo;
+}
+
+/** Cuántas veces se cambia en un show: un aparato que la pierde una y otra vez no va a mejorar. */
+export const CAMBIOS_DE_LIENZO = 2;
+
+/**
+ * Mira `lienzo` y, cuando la placa no vuelve, sigue con el que da `cambiar`: el nuevo también se puede quedar sin ella en el mismo sorteo.
+ * Devuelve con qué dejar de mirar, que va antes de soltar la placa al cerrar.
+ */
+export function cuidarElLienzo(lienzo: HTMLCanvasElement, cambiar: () => HTMLCanvasElement | null, vigilar: (de: HTMLCanvasElement, alPerder: () => void) => () => void = vigilarContexto): () => void {
+  let van = 0, soltar = (): void => undefined;
+  const mirar = (de: HTMLCanvasElement): void => {
+    soltar = vigilar(de, () => {
+      const nuevo = van++ < CAMBIOS_DE_LIENZO ? cambiar() : null;
+      if (!nuevo) return;
+      soltar();
+      mirar(nuevo);
+    });
+  };
+  mirar(lienzo);
+  return () => soltar();
 }

@@ -1,0 +1,32 @@
+import { senalConPlazo } from "../senal-con-plazo";
+
+/**
+ * ¿La que falla es la conexión de este aparato?
+ *
+ * Cuando nadie contesta al sellar puede ser el registro, o puede ser el wifi de la persona. El navegador solo avisa cuando se apaga la
+ * conexión entera (`navigator.onLine`): un wifi sin internet o un celular con poca señal figuran conectados. Acá se le pide al propio
+ * sitio un archivo mínimo, sin caché, y se mira cuánto tarda. Se pregunta solo cuando algo ya falló.
+ *
+ * `mudo`: nadie contestó en todo el plazo. Es lo que hace un wifi con señal y sin salida, donde lo que se manda se pierde, y no una
+ * conexión lenta, que contesta tarde. Quien pregunta decide si con una vez le alcanza.
+ */
+export type Internet = "bien" | "lento" | "mudo" | "sin";
+/** No hay internet con qué seguir: ni salió el pedido, ni nadie lo contestó. */
+export const sinSalida = (como: Internet): boolean => como === "sin" || como === "mudo";
+
+/** Desde cuánto una ida y vuelta al propio sitio es de una conexión lenta. En una normal tarda menos de la mitad. */
+export const LENTO_DESDE_MS = 400;
+/** Lo más que se espera la respuesta: pasado esto, no contesta nadie. */
+export const TOPE_DE_LA_PRUEBA_MS = 4_000;
+
+export async function comoEstaInternet(): Promise<Internet> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return "sin";
+  const senal = senalConPlazo(TOPE_DE_LA_PRUEBA_MS);
+  const desde = performance.now();
+  try {
+    await fetch(`/robots.txt?${Date.now()}`, { method: "HEAD", cache: "no-store", credentials: "omit", signal: senal });
+    return performance.now() - desde >= LENTO_DESDE_MS ? "lento" : "bien";
+  } catch {
+    return senal.aborted ? "mudo" : "sin";
+  }
+}

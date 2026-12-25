@@ -367,6 +367,8 @@
   .red-estado .red-ico { flex: none; width: 1.4em; text-align: center; font-weight: 800; }
   .red-estado .red-sub { margin-top: 10px; gap: 8px; }
   .red-estado :is(.red-sub, .fund-addr) .mini { min-height: 48px; }
+  /* Dejar de esperar a internet: un dedo de aire con la tecla grande, que está justo debajo. */
+  #sello-sin-internet-no { min-height: 48px; margin-bottom: 10px; }
   /* El detalle técnico de un error, plegado debajo del mensaje (detalle-error.ts): para copiarlo y mandarlo. */
   .txdetalle { margin: 2px 0 0 14px; font-size: 16px; color: var(--ink2); }
   .txdetalle summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }

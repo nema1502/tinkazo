@@ -39,6 +39,10 @@ import { precargarQr } from "./qr";
 import { juegoPorDefecto, juegoSiguiente, limiteVisible, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
 import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
+import { isStaleChunkError } from "../version-nueva";
+import { bajarAntes } from "./bajar-antes";
+import { traerElNumero, yaLlegoElNumero } from "./numero-que-llego";
+import { VIDA_DEL_TOQUE_MS, dejarloSiSeCorta, vigilarInternet, type Vuelta } from "./sello-sin-internet";
 import { apartarEnElToque, firmaSinOtroToque, seAbreEnVentana, sinCartel, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import type { OpcionDeJuego } from "./espera";
 import { enNavegadorDeApp } from "../navegador";
@@ -1023,6 +1027,8 @@ function startCountdown(): void {
   let preconectado = false;
   // La ronda ya nació: la cuenta terminó y no tiene que quedar ningún intervalo armado.
   let terminada = false;
+  // El número no llegó en varios minutos: la tecla ofrece volver a probar, que es algo para hacer.
+  let tardaDemasiado = false;
   const tick = (): void => {
     const s = secondsToRound();
     if (s > 0) {
@@ -1067,6 +1073,19 @@ function startCountdown(): void {
     } else {
       // Nació la ronda elegida: se corta el feed y sus cajas quedan vacías, para que el número del sorteo hable solo.
       if (feed) pararFeed();
+      // Con la espera en la página, Ver el juego se ofrece recién con el número acá: hasta entonces se lo trae solo.
+      const suyo = app.frozen;
+      if (suyo && !app.drawn && !enStand() && !espera?.esperaAbierta() && !sorteoEnMarcha(suyo) && !tardaDemasiado && !yaLlegoElNumero(suyo.round)) {
+        if (countdownTimer !== undefined) clearInterval(countdownTimer);
+        countdownTimer = undefined;
+        terminada = true;
+        if (grande) grande.style.display = "none";
+        esperarElNumero(btn, suyo, (demasiado) => {
+          tardaDemasiado = demasiado;
+          tick();
+        });
+        return;
+      }
       // Si el sorteo está en marcha (la espera en grande lo lanzó antes de que naciera el número), el botón es de él y
       // no se enciende. Si una compuerta del modo Oficial lo cortó, ya no está en marcha y se enciende para volver a
       // probar: hasta el 16 de noviembre de 2026 quedaba apagado para siempre.
@@ -1076,7 +1095,10 @@ function startCountdown(): void {
       if (!app.drawn) {
         const enMarcha = sorteoEnMarcha(app.frozen);
         btn.disabled = enMarcha;
-        if (!enMarcha) btn.textContent = t("draw");
+        if (!enMarcha) {
+          btn.dataset.i = tardaDemasiado ? "drawRetry" : "draw";
+          btn.textContent = t(btn.dataset.i);
+        }
         // Se enciende con un pulso suave (que se apaga con `prefers-reduced-motion`)
         // hasta que alguien lo apriete: es lo único que hay que hacer ahora.
         btn.classList.toggle("lista", !enMarcha);
@@ -1117,6 +1139,41 @@ function startCountdown(): void {
 }
 
 /**
+ * El número nació y todavía no llegó a este aparato (`numero-que-llego.ts`): la tecla dice que se lo espera y, si tarda, la línea cuenta que
+ * se sigue probando solo. `seguir`, cuando llegó, o con `true` si ya pasó demasiado.
+ */
+function esperarElNumero(btn: HTMLButtonElement, sello: NonNullable<typeof app.frozen>, seguir: (demasiado: boolean) => void): void {
+  btn.disabled = true;
+  btn.classList.remove("lista");
+  btn.dataset.i = "fetching";
+  btn.textContent = t("fetching");
+  preconectarDrand();
+  const status = document.getElementById("draw-status"), sigue = (): boolean => app.frozen === sello && !app.drawn && !sorteoEnMarcha(sello);
+  const decir = (clave: string, clase: string): void => {
+    if (!status) return;
+    status.style.display = "block";
+    status.className = clase;
+    status.textContent = t(clave);
+  };
+  void traerElNumero(sello.round, {
+    sigue,
+    tarda: () => decir("drandSigo", "txstatus"),
+    tardaDemasiado: () => {
+      decir("drandDown", "txstatus bad");
+      if (status) avisarError("drandDown", "sortear", undefined, status);
+      seguir(true);
+    },
+  }).then((llego) => {
+    if (!llego) return;
+    if (status) {
+      status.style.display = "none";
+      status.className = "txstatus";
+    }
+    seguir(false);
+  });
+}
+
+/**
  * El botón se llama "Sellar la lista", con cuenta y sin ella, como el paso 2
  * ("Sellar"). Hasta el 21 de octubre de 2026 decía "Sellar en Stellar" con
  * cuenta: dos nombres para lo mismo (evaluación crítica de experiencia,
@@ -1146,9 +1203,15 @@ function pintarLaTeclaDeSiempre(): void {
       mirarAntesDelModulo();
     }
   }
+  const btn = $("btn-freeze");
+  // El sello está en marcha: la tecla dice en qué va. Con internet lento, lo que baja después del toque pide pintarla, y volvía a decir
+  // Sortear, apagada y sin contar nada.
+  if (pasoEnLaTecla) {
+    btn.textContent = pasoEnLaTecla;
+    return;
+  }
   // Si la red no deja sellar, el botón lleva la acción del caso (`red.ts`): no se pisa.
   if (hayAccionDeRed()) return;
-  const btn = $("btn-freeze");
   // Faltan nombres: el botón apagado dice qué falta (`participants.ts`), y tampoco se pisa.
   if (diceLoQueFalta(btn)) return;
   btn.dataset.i = enStand() ? "standEmpezar" : claveDeSellar();
@@ -1194,6 +1257,8 @@ function adelantarLoDelToque(): void {
     // Quien verifica el número, con dos personas en la lista: la portada sola no lo baja, y al sellar ya está. Sin conexión no se pide:
     // si no baja no se vuelve a intentar, y la firma se calcularía en la página. Queda para la pintada que sigue, o para el sello.
     if (!enStand() && navigator.onLine !== false && parseNames().length >= 2) prepararFirma();
+    // Y todo lo que sigue hasta guardarlo: si en el medio se publica otra versión, este sorteo se termina igual.
+    if (!enStand() && canAnchor() && !sinGrabar() && parseNames().length >= 2) void bajarAntes();
     // Sin sello (la demo, el ensayo, sin cuenta) no hay chequeo de la red que lea la hora: se pide ahora y el toque no la espera.
     if (!enStand() && (sinGrabar() || !canAnchor())) adelantarLaHora();
     if (network.name !== "mainnet" || sinGrabar() || !canAnchor()) return;
@@ -1439,6 +1504,10 @@ let soltadoEn = -Infinity;
 export const GUARDA_DESPUES_DE_SOLTAR_MS = 700;
 /** Hay un `freeze()` en curso: otro toque de "Sellar la lista" no hace nada hasta que termine (ver `freeze`). */
 let sellandoYa = false;
+/** Lo que dice la tecla mientras espera o se sella: nadie más la pinta hasta que termine. */
+let pasoEnLaTecla = "";
+/** Volvió internet y el sello que sigue solo todavía está en sus preguntas de antes (la cuenta, el acceso): si una lo frena, `seguirTrasElCorte` ordena. */
+let antesDeSeguir = false;
 
 /**
  * El sello va camino a la red: recargar o cerrar la pestaña ahora lo deja sin saber si entró, y la lista vuelve
@@ -1532,7 +1601,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
       lineaDeLaEspera(null, "es");
       const conLlave = llaveDelSello?.sellarConLlave(opciones as { sinLlave?: boolean }, paginaDelSello()) ?? null;
       if (conLlave) {
-        await conLlave;
+        const internet = vigilarInternet(() => false);
+        await conLlave.finally(() => internet.soltar());
         return;
       }
     }
@@ -1779,7 +1849,7 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
   const todaviaNo = en ? "We don't know yet if it was sealed. Try again in a moment." : "Todavía no sabemos si se selló. Probá de nuevo en un momento.";
   delete btn.dataset.i;
   btn.disabled = true;
-  btn.textContent = en ? "Checking..." : "Revisando…";
+  btn.textContent = pasoEnLaTecla = en ? "Checking..." : "Revisando…";
   const comprobando = en ? "Checking if the list was already sealed" : "Comprobando si la lista ya se selló";
   // `seguirSolo`: todavía no se sabe si a esta persona se le ofrece preparar el aparato, y la línea solo dice que se está revisando.
   if (!sinResolver) lineaDeLaEspera(seguirSolo ? "revisando" : "preparando", en ? "en" : "es");
@@ -1810,6 +1880,7 @@ function esperarLaLlaveDelSello(sinResolver: boolean, opciones: OpcionesDeSellad
       return;
     }
     hecho = true;
+    pasoEnLaTecla = "";
     btn.disabled = false;
     btn.dataset.i = claveDeSellar();
     btn.textContent = t(btn.dataset.i);
@@ -2420,8 +2491,18 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
     // Lo que se sella ya se tomó del cuadro: mientras se graba, no se toca.
     cerrarLista(true);
     btn.disabled = true;
+    antesDeSeguir = false;
+    const desdeElToque = opciones.trasElCorte ?? Date.now();
+    // Si internet se corta se dice en la línea de la tecla, y cuando vuelve sigue solo, si para firmar no hace falta la persona: una billetera
+    // que se abre aparte, o que pide aprobar a mano, no aparece sin que nadie la haya tocado.
+    let apruebaEnSuBilletera = false;
+    const sigueSolo = (): boolean => firmaSinOtroToque() && !seAbreEnVentana() && !apruebaEnSuBilletera;
+    const internet = vigilarInternet(sigueSolo);
     const onStep = (step: AnchorStep, detail?: string): void => {
-      btn.textContent = stepLabel(step);
+      internet.paso();
+      // La clave de Sortear se va: con otra cosa escrita, ni la lista ni el cambio de idioma la vuelven a pintar.
+      delete btn.dataset.i;
+      btn.textContent = pasoEnLaTecla = stepLabel(step);
       showTxStatus("seal-status", step, detail);
       // Recién protegida la cuenta: se dice que se sigue, hasta que el sello queda grabado.
       const estado = document.getElementById("seal-status");
@@ -2449,6 +2530,8 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // reemplaza a este botón. Si anda lenta, se avisa y se sigue. Un chequeo que se rompe no frena.
       // Con lo que se midió con la página quieta (#576): el toque no vuelve a mirar la red, que se vigila mientras se arma la lista.
       if (!opciones.saltarChequeo && !(await chequearAntesDeSellar({ conLoSabido: true }))) {
+        internet.soltar();
+        pasoEnLaTecla = "";
         btn.disabled = false;
         // Sin nada mandado, la lista se reabre. Pero si hay un sello de esta lista que se mandó y no se sabe si entró,
         // sigue cerrada: reabrirla dejaría sumar a alguien, la huella cambiaría, el intento guardado no aparecería y
@@ -2461,7 +2544,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // El contador del embudo (src/contar.ts): un intento de sellar, y después cómo terminó. La verdad
       // del sello es la cadena. Un toque que la red frenó antes de mandar nada no es un intento.
       // El reintento de después de proteger la cuenta es el mismo intento de la persona: no suma otro envío.
-      if (!opciones.protegida) contar("seal_sent", { network: network.name });
+      if (!opciones.protegida && !opciones.trasElCorte) contar("seal_sent", { network: network.name });
       // Nunca dos sellos de la misma lista (`sello-seguro.ts`, D-17 en docs/architecture.md):
       // - Si la red tarda, la ronda elegida al hacer clic llega a la cadena con menos de los
       //   30 s que exige el contrato y el sello falla (3 de 11 sellos con el RPC público de
@@ -2472,6 +2555,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // - Si la comisión la paga el portero del patrocinio, la primera ronda nace a 65 s y no a 45:
       //   ese camino hace más llamadas a la red (`MARGEN_CON_PORTERO_S` en sello-seguro.ts).
       const [seguro, extra, conPortero] = await Promise.all([import("./sello-seguro"), margenParaAprobar(), pagaElPortero({ pagarConMiCuenta: !!opciones.pagarConMiCuenta })]);
+      apruebaEnSuBilletera = extra > 0;
       const contrato = network.contractId ?? "";
       const previo = seguro.leerPendiente(session.address, hash, network.name, contrato);
       // Sin un intento pendiente lo próximo es armar la transacción: la ronda se elige
@@ -2488,22 +2572,25 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         {
           sellar: (r) =>
             sinCartel(() =>
-              sealOnChain(
-                {
-                  organizer: session.address,
-                  listHash: listHash(names),
-                  count: names.length,
-                  numWinners,
-                  round: r,
-                  meta: prize || t("defaultMeta"),
-                },
-                onStep,
-                { pagarConMiCuenta: !!opciones.pagarConMiCuenta },
+              dejarloSiSeCorta(internet, onStep, (paso) =>
+                sealOnChain(
+                  {
+                    organizer: session.address,
+                    listHash: listHash(names),
+                    count: names.length,
+                    numWinners,
+                    round: r,
+                    meta: prize || t("defaultMeta"),
+                  },
+                  paso,
+                  { pagarConMiCuenta: !!opciones.pagarConMiCuenta },
+                ),
               ),
             ),
           resolver: (intento) => resolverSelloEnLaRed(intento, onStep),
           rondaNueva,
-          puedeRepetir: firmaSinOtroToque,
+          // Sin internet no se insiste: se espera a que vuelva, más abajo.
+          puedeRepetir: () => firmaSinOtroToque() && !internet.sinAhora(),
           sinGrabar: (e) => {
             if (selloSinGrabar(e)) console.warn("[tinkazo] el sello no entró; se reintenta con otra ronda", e);
             if (conPortero && entroYFalloEnLaCadena(e)) {
@@ -2533,12 +2620,31 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         ponerGanadores(numWinners);
       }
       // Si se supo por la red (se cortó y se averiguó), la línea todavía decía "Revisando…".
+      internet.soltar();
+      pasoEnLaTecla = "";
       showTxStatus("seal-status", "confirmed", sealTx);
       contar("seal_confirmed", { network: network.name, from: origenActual() });
     } catch (e) {
       // La pantalla dice algo que se entiende; el detalle técnico queda plegado
       // debajo y en este navegador (`detalle-error.ts`), y en la consola.
       console.warn("[tinkazo] el sello no se pudo grabar", e);
+      // Fue internet, y para firmar no hace falta otro toque: se espera a que vuelva y sigue solo, con la misma lista. Si el sello de antes
+      // se había mandado, lo primero que hace es averiguar si entró (`sello-seguro.ts`): nunca salen dos. La persona lo puede dejar, y
+      // pasado un rato de su toque ya no sale solo.
+      let trasEsperar: Vuelta | null = null;
+      if (sigueSolo() && (await fueInternet(e)) && (await internet.seCorto())) {
+        btn.textContent = pasoEnLaTecla = t("selloEsperaInternet");
+        hideTxStatus("seal-status");
+        trasEsperar = await internet.cuandoVuelva(desdeElToque + VIDA_DEL_TOQUE_MS);
+        internet.soltar();
+        // La sesión se cerró mientras tanto: sin ella no hay con qué seguir, y sale el error de siempre.
+        if (trasEsperar === "volvio" && currentSession()?.address === session.address && bytesToHex(listHash(parseNames())) === hash) {
+          await seguirTrasElCorte({ ...opciones, saltarChequeo: true, trasElCorte: desdeElToque }, btn, names);
+          return;
+        }
+      }
+      internet.soltar();
+      pasoEnLaTecla = "";
       // Pollar 0.12 (mainnet): la cuenta no firma hasta tener una forma de recuperarla. Se abre "Protegé tu cuenta" y,
       // si la protege, se vuelve solo al sello con la misma lista. Una sola vez por intento: si vuelve a fallar, se dice.
       // Mientras la ventana está abierta la lista sigue cerrada (no se puede tocar lo que se va a sellar) y el intento
@@ -2570,6 +2676,21 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       void import("../stellar/errores")
         .then(async ({ errorKey }) => contar("seal_failed", { network: network.name, error: errorContable(errorKey(e, { patrocinada: await cuentaPatrocinada() }), e) }))
         .catch(() => undefined);
+      // Se dejó de esperar a internet, y no hay ningún sello de esta lista en duda: la tecla ya volvió. Si lo dejó la persona, no hay nada que
+      // decirle. Si pasó demasiado, qué pasó y qué tocar.
+      if ((trasEsperar === "lo-dejo" || trasEsperar === "tarde") && !esSelloSinConfirmar(e)) {
+        if (trasEsperar === "lo-dejo") {
+          hideTxStatus("seal-status");
+          btn.focus({ preventScroll: true });
+          return;
+        }
+        const status = $("seal-status");
+        status.style.display = "block";
+        status.className = "txstatus bad";
+        status.textContent = t("selloSeCorto");
+        verError(status);
+        return;
+      }
       // La puerta del premio frenó la firma: la cuenta puede guardar dinero, o no se pudo comprobar. Su aviso, con sus salidas.
       if (await import("../stellar/errores").then((m) => m.esDelPremio(e)).catch(() => false)) {
         await avisarDelPremio(e, numWinners);
@@ -2625,7 +2746,8 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         return;
       }
       // Un corte del RPC con la red "bien" de hace un momento: se mira de nuevo, y si está caída se dice con su acción.
-      if (await esCorteDelRpc(e)) {
+      // Si se esperó a internet, no: esa caja vuelve a sellar sola, y para eso ya hace falta otro toque.
+      if (trasEsperar === null && (await esCorteDelRpc(e))) {
         if (await verLaRedTrasFallar()) {
           avisarError("rpcDown", "sellar", e);
           hideTxStatus("seal-status");
@@ -2898,6 +3020,39 @@ function alEntrarElSello(hecho: { raffleId: bigint; txHash?: string }, c: Sorteo
     h.renderHistory(c.organizer);
   });
   verSinSello("entro");
+}
+
+/**
+ * Volvió internet: se vuelve a sellar, pasando otra vez por las preguntas de antes (la cuenta, el acceso). Si una lo frena, la tecla y la
+ * lista vuelven a ser de la persona: nadie más lo hace, porque ese camino supone que todavía no se apagó nada.
+ */
+async function seguirTrasElCorte(opciones: OpcionesDeSellado, btn: HTMLButtonElement, names: string[]): Promise<void> {
+  pasoEnLaTecla = "";
+  btn.textContent = stepLabel("starting");
+  antesDeSeguir = true;
+  try {
+    await sellar(opciones);
+  } finally {
+    if (antesDeSeguir) {
+      antesDeSeguir = false;
+      cerrarLista(await hayUnSelloPendiente(names));
+      btn.disabled = false;
+      btn.dataset.i = claveDeSellar();
+      btn.textContent = textoDeLaTecla(btn.dataset.i);
+      marcarSellado(false);
+    }
+  }
+}
+
+/** El sello se cortó por la conexión: nadie contestó, no se supo si entró, o una parte del sitio no llegó a bajar. */
+async function fueInternet(e: unknown): Promise<boolean> {
+  if (esSelloSinConfirmar(e)) return true;
+  try {
+    const { esDeRed } = await import("../stellar/errores");
+    return esDeRed(e) || isStaleChunkError(e);
+  } catch {
+    return true;
+  }
 }
 
 /** El error dice que el RPC no contestó (y no que no hay internet: eso lo cuenta el aviso de siempre). */

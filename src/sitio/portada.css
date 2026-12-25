@@ -1,6 +1,8 @@
 /* La portada. Convive con la hoja de la herramienta: todo va debajo de .s-portada. */
 @import "./guias.css";
 body:not([data-vista="app"]) main { max-width: none; padding: 0; }
+/* Con la cinta de versión nueva (marco.css) la primera pantalla se achica lo que ella mide, y la tecla sigue a la vista. */
+.s-esc.s-hero { min-height: calc(100vh - var(--cinta-cabecera-alto, 0px)); min-height: calc(100svh - var(--cinta-cabecera-alto, 0px)); }
 body[data-vista="app"] .s-solo-portada { display: none; }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: none; }
 .s-cab .wm-llama { border-radius: 11px; border-width: 2px; }

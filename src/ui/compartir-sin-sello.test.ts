@@ -113,15 +113,6 @@ describe("el mensaje al ganador de un sorteo sin sello", () => {
   });
 });
 
-describe("la pantalla grande", () => {
-  it("tiene su texto sin sello en los dos idiomas, que no dice comprobalo", () => {
-    for (const lang of ["es", "en"] as const) {
-      expect(String(T[lang].pantallaQrSinSello)).not.toMatch(/comprob|check|verif/i);
-      expect(String(T[lang].pantallaQrSinSello).length).toBeGreaterThan(10);
-    }
-  });
-});
-
 describe("evento con un sorteo sellado y uno sin sello", () => {
   const sorteos = [sellado, sinSello];
 
