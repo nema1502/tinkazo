@@ -75,6 +75,8 @@ export interface Figurantes {
   preparar?: (plan: Plan) => Promise<void>;
   /** Trae las imágenes de estos premios. Sin esperarla, o si no llegan, sale la silueta de cada uno. */
   premios?: (nombres: readonly string[]) => Promise<void>;
+  /** Los premios que salieron en silueta: cuándo llega la imagen de cada uno, mientras `lugar` siga en la página. */
+  tarde?: (lugar: Node) => Promise<void>[];
 }
 
 /** Un rectángulo con las esquinas redondeadas. Con arcos: los navegadores de hace unos años no traen `roundRect`. */

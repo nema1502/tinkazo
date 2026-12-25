@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Beacon } from "../../state";
+import { SILUETAS } from "../../ui/llama-lanuda-datos";
 import type { Horario } from "../en-hora";
 
 /**
@@ -224,6 +225,104 @@ describe("mundoShow", () => {
     } finally {
       contarLaListaCerrada(() => null);
       banco.hechos.clear();
+    }
+  });
+
+  /** Una página que dibuja y dice que sus imágenes están listas. `falla` dice qué no se puede pintar: ahí lanza, como el navegador. */
+  function conLienzo(falla: (que: unknown) => boolean): { pintado: unknown[]; siluetas: () => number } {
+    const pintado: unknown[] = [], rellenos: unknown[] = [];
+    vi.stubGlobal("Path2D", class { constructor(readonly traza: string) {} });
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(480);
+    HTMLCanvasElement.prototype.getContext = (() => new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => o[k] ?? (k === "drawImage" ? (que: unknown) => {
+        if (falla(que)) throw new DOMException("The HTMLImageElement provided is in the 'broken' state.", "InvalidStateError");
+        pintado.push(que);
+      } : k === "fill" ? (que: unknown) => void rellenos.push(que) : k === "measureText" ? (t: string) => ({ width: t.length * 10 }) : () => undefined),
+      set: (o, k: string, v) => ((o[k] = v), true),
+    })) as never;
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    return { pintado, siluetas: () => rellenos.filter((x) => (x as { traza?: string } | undefined)?.traza === SILUETAS.anima).length };
+  }
+
+  it.each([
+    ["la imagen de la llama rota", "race", (que: unknown) => que instanceof HTMLImageElement],
+    ["la llama y los retratos rotos", "race", () => true],
+    ["los retratos rotos", "sapo", () => true],
+  ] as const)("con %s, el juego llega hasta el final y se ve a quien ganó", async (_, juego, falla) => {
+    const { mundoShow } = await import("./index"), { siluetas } = conLienzo(falla);
+    banco.hechos = new Set((await import("../../quien-es-quien")).clavesDeLasLineas(NOMBRES).map(String));
+    try {
+      let listo = 0, corono = "", figuras = 0;
+      await mundoShow(juego, NOMBRES, [2], beacon, () => listo++);
+      correr(0.5);
+      expect(nombresALaVista()).toEqual(NOMBRES);
+      // En la carrera, cada quien sobre la silueta de su llama.
+      if (juego === "race") expect(siluetas()).toBeGreaterThanOrEqual(NOMBRES.length);
+      for (let t = 0; t < 90 && !listo; t += 0.25) {
+        correr(0.25);
+        corono ||= document.querySelector(".mundo-ganador")?.textContent ?? "";
+        figuras ||= document.querySelectorAll(".mundo-figuras canvas").length;
+      }
+      expect([corono, figuras, listo]).toEqual(["Nora Quispe", 1, 1]);
+    } finally {
+      banco.hechos.clear();
+    }
+  });
+
+  it("la llama y el fondo que no bajaron se piden otra vez, y entran con el juego ya empezado", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pedidas: HTMLImageElement[] = [], Suya = Image;
+      vi.stubGlobal("Image", class { constructor() { const i = new Suya(); pedidas.push(i); return i; } });
+      const { mundoShow } = await import("./index");
+      vi.spyOn(Math, "random").mockReturnValue(0);
+      const { pintado, siluetas } = conLienzo(() => false), ancho = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+      const anotar = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+      await mundoShow("race", NOMBRES, [2], beacon, () => undefined);
+      const llamas = pedidas.filter((i) => i.src.includes("/llama/")), fondo = document.querySelector<HTMLImageElement>(".mundo-fondo") as HTMLImageElement, todas = [...llamas, fondo];
+      expect(llamas).toHaveLength(2);
+      for (const i of todas) i.dispatchEvent(new Event("error"));
+      expect(fondo.style.visibility).toBe("hidden");
+      const antes = siluetas();
+      expect(antes).toBeGreaterThanOrEqual(NOMBRES.length);
+      anotar.mockClear();
+      vi.advanceTimersByTime(2_999);
+      expect(anotar).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(anotar).toHaveBeenCalledTimes(3);
+      // Tampoco bajó: se espera más, o a que vuelva la conexión.
+      for (const i of todas) i.dispatchEvent(new Event("error"));
+      vi.advanceTimersByTime(14_999);
+      expect(anotar).toHaveBeenCalledTimes(3);
+      dispatchEvent(new Event("online"));
+      expect(anotar).toHaveBeenCalledTimes(6);
+      pintado.length = 0;
+      ancho.mockReturnValue(480);
+      for (const i of todas) i.dispatchEvent(new Event("load"));
+      expect(fondo.style.visibility).toBe("");
+      expect(pintado.some((x) => llamas.includes(x as HTMLImageElement))).toBe(true);
+      expect(siluetas()).toBe(antes);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si el juego se cierra con su fondo sin bajar, no lo pide más ni deja la escena guardada", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { crearMundo } = await import("./vista"), m = crearMundo(estadio(), { juego: "sapo", nombres: NOMBRES, ganadores: [2], oscuro: true, semilla: 7 });
+      const fondo = document.querySelector(".mundo-fondo") as HTMLImageElement;
+      fondo.dispatchEvent(new Event("error"));
+      const pedir = vi.spyOn(HTMLImageElement.prototype, "src", "set");
+      m.soltar();
+      // Aunque vuelva a la página: ya nadie se acuerda de él.
+      document.body.append(fondo);
+      vi.advanceTimersByTime(600_000);
+      dispatchEvent(new Event("online"));
+      expect(pedir).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

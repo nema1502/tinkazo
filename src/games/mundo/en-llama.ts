@@ -5,6 +5,7 @@
  * Nada sale del resultado: los colores van por el puesto en la lista, como en la carrera de verdad. No se leen píxeles, porque hay
  * navegadores que los devuelven cambiados: la lana y la manta se tiñen con mezclas del lienzo. Si la imagen no llega, va su silueta.
  */
+import { enUnRato } from "../../otra-vez";
 import { imagenDeLlama, type TamanoDeLlama } from "../../ui/llama-lanuda";
 import { SILUETAS } from "../../ui/llama-lanuda-datos";
 
@@ -52,14 +53,42 @@ const contorno = (c: CanvasRenderingContext2D, puntos: readonly Punto[]): void =
   c.closePath();
 };
 
+/**
+ * Pide una imagen. Si no baja, la pide otra vez en el mismo elemento (`otra-vez.ts`): quien esperaba su `load` se entera igual, aunque tarde. La
+ * que va en la página se deja de pedir cuando sale de ella.
+ */
+export function pedirImagen(src: string, enLaPagina?: HTMLImageElement): HTMLImageElement {
+  const img = enLaPagina ?? new Image();
+  let vez = 0;
+  img.addEventListener("error", () => enUnRato(() => (img.src = src), vez++, enLaPagina));
+  img.decoding = "async";
+  img.src = src;
+  return img;
+}
+
+/**
+ * Pinta algo ya hecho, una imagen o un retrato, y dice si salió. Un lienzo no deja pintar una imagen rota ni un lienzo vacío: lanza, y eso
+ * cortaba el juego entero con la sala mirando. Quien llama pone la silueta o la figura en su lugar.
+ */
+export function sePinto(c: CanvasRenderingContext2D, pintar: () => void): boolean {
+  c.save();
+  try {
+    pintar();
+    return true;
+  } catch (e) {
+    console.warn("[mundo] una imagen no se pudo pintar: va su silueta", e);
+    return false;
+  } finally {
+    c.restore();
+  }
+}
+
 const imagenes = new Map<TamanoDeLlama, HTMLImageElement>();
 /** La imagen de la llama en ese tamaño. Se pide una sola vez por página. */
 export function pedirLlama(tamano: TamanoDeLlama): HTMLImageElement {
   let img = imagenes.get(tamano);
   if (!img) {
-    img = new Image();
-    img.decoding = "async";
-    img.src = imagenDeLlama("anima", tamano);
+    img = pedirImagen(imagenDeLlama("anima", tamano));
     imagenes.set(tamano, img);
   }
   return img;
@@ -139,11 +168,19 @@ export function pintarEnLlama(c: CanvasRenderingContext2D, alto: number, persona
   c.imageSmoothingQuality = "high";
   jinete((JINETE.x - caja.x) * k - lado / 2, (JINETE.y - caja.y) * k - lado, lado);
   const quiere: TamanoDeLlama = CAJA.h * k > ALCANZA_LA_CHICA ? "grande" : "chica", otra: TamanoDeLlama = quiere === "grande" ? "chica" : "grande";
-  const suya = lista(quiere), va = suya ? quiere : otra, img = suya ?? lista(otra), dibujo = img && vestida(va, img, persona);
+  const suya = lista(quiere), va = suya ? quiere : otra, img = suya ?? lista(otra);
+  let salio = false;
+  if (img) {
+    sePinto(c, () => {
+      const dibujo = vestida(va, img, persona);
+      if (!dibujo) return;
+      c.drawImage(dibujo, (CAJA.x - caja.x) * k, (CAJA.y - caja.y) * k, CAJA.w * k, CAJA.h * k);
+      salio = true;
+    });
+  }
   c.save();
-  if (dibujo) c.drawImage(dibujo, (CAJA.x - caja.x) * k, (CAJA.y - caja.y) * k, CAJA.w * k, CAJA.h * k);
   c.setTransform(k, 0, 0, k, -caja.x * k, -caja.y * k);
-  if (!dibujo && typeof Path2D === "function") {
+  if (!salio && typeof Path2D === "function") {
     c.save();
     c.scale(CUADRO / 128, CUADRO / 128);
     c.fillStyle = "#ecdfcb";
