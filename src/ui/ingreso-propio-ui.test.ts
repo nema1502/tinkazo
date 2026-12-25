@@ -639,6 +639,55 @@ describe("con el ingreso propio en Oficial", () => {
   };
   const contesta = (async () => new Response(null)) as typeof fetch;
 
+  it("si la ventana no baja lo dice en el acto, aunque nadie conteste si hay otra versión, y no lo cambia después", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<script type="module" src="/assets/index-VIEJA.js"></script>');
+    try {
+      let cortar: () => void = () => undefined;
+      const p = await sinLaVentana(noBaja, (() => new Promise((_, no) => (cortar = () => no(new TypeError("Failed to fetch"))))) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      cortar();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      expect(document.getElementById("version-nueva")).toBeNull();
+    } finally {
+      document.head.querySelector('script[src*="VIEJA"]')?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si no bajó porque se publicó otra versión, el aviso le deja su lugar a la cinta: se dice una sola vez", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<script type="module" src="/assets/index-VIEJA.js"></script>');
+    try {
+      const p = await sinLaVentana(noBaja, (async () => new Response('<!doctype html><script type="module" src="/assets/index-NUEVA.js"></script>', { headers: { "content-type": "text/html" } })) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(document.getElementById("version-nueva")).not.toBeNull(), { timeout: 5_000 });
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      document.head.querySelector('script[src*="VIEJA"]')?.remove();
+      document.getElementById("version-nueva")?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("cuando vuelve internet el aviso lo dice y deja su botón, con el foco donde estaba", async () => {
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginSinInternet")]), { timeout: 5_000 });
+      p.botones()[0]?.focus();
+      enLinea.mockReturnValue(true);
+      dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginVolvioInternet")]), { timeout: 5_000 });
+      expect(p.botones()[0]?.textContent).toBe(p.t("clProbarDeNuevo"));
+      expect(document.activeElement).toBe(p.botones()[0]);
+    } finally {
+      enLinea.mockRestore();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
   it("con un sorteo en marcha nada recarga la página: ni otro toque en Entrar ni el botón del aviso. El aviso vuelve con el resultado cerrado (#793)", async () => {
     try {
       const p = await sinLaVentana(noBaja, contesta);

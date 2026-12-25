@@ -9,6 +9,7 @@ const NEGOCIO = "Es una regla del servicio y funciona como tiene que funcionar."
 const RED = "El texto dice sin conexión, y con el aparato sin internet el aviso no podría salir.";
 const ACOMPANA = "Acompaña a otro mensaje de la misma pantalla, que ya avisa.";
 const ESPERA = "Es una espera o un reintento que sigue solo: si se agota, avisa el texto del final.";
+const REGISTRO = "Vuelve a probar sola. A la tercera vuelta avisa con el código de su causa, RED-01, y el texto es el mismo.";
 const APARATO = "Es un límite del navegador o del aparato: la persona sigue por otro camino a la vista.";
 const VERIFICACION = "Es lo que encontró la comprobación, no una falla del sitio.";
 const EXPLICA = "Es una explicación de una página de lectura, no un mensaje de error.";
@@ -36,9 +37,10 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
   ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos porteroSinLugar cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
-  ...con(RED, `logoNoAbrio ccMarcaNoAbre jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
+  ...con(RED, `redSinInternet selloSeCorto logoNoAbrio ccMarcaNoAbre jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
   ...con(ACOMPANA, `grabNoSePudo inCerradaNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evSinQuienRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
-  ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
+  ...con(ESPERA, `txRetrying drawTryRed cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
+  ...con(REGISTRO, `redSinRpc`),
   ...con(MISMO_BOTON, `noAbrio`),
   ...con(APARATO, `noGuarda histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),

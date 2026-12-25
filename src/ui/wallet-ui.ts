@@ -93,6 +93,8 @@ import { cerrarAlTocarElFondo } from "./fondo";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { laSalaMira } from "./tapa-la-sala";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
+import { cuandoVuelvaInternet, tuListaSigue } from "./momento-en-la-pagina";
+import { hayVersionNueva, installVersionNotice, showVersionNotice } from "../version-nueva";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 
@@ -943,7 +945,7 @@ function avisarSiTarda(): EsperaDeEntrar {
   let vencio = false;
   const decir = (): void => {
     vencio = true;
-    if (sePuedeDecir(espera.alTocar)) aviso = notice(t("loginLento"), true, () => void volverAEntrar());
+    if (sePuedeDecir(espera.alTocar)) aviso = notice(t("loginLento") + tuListaSigue(), true, () => void volverAEntrar());
   };
   const reloj = setTimeout(decir, TOPE_SIN_DECIR_NADA_MS);
   const espera: EsperaDeEntrar = {
@@ -975,9 +977,26 @@ function decirQueNoBajo(e: unknown, alTocar: MomentoDelSorteo): void {
 /** El aviso, en el primer toque: sin internet dice eso y qué hacer. Lo usan las dos. */
 function avisarQueEntrarNoBajo(e?: unknown, sinInternet = navigator.onLine === false): void {
   soltarElFinal();
-  notice(t(sinInternet ? "loginSinInternet" : "loginAbrirFallo"), true, () => void volverAEntrar(), true, sinInternet ? t("clProbarDeNuevo") : undefined);
-  // Sin internet no es una falla del sitio: no lleva código.
-  if (!sinInternet) avisarError("loginAbrirFallo", "entrar", e, ".wallet-notice.bad p");
+  if (sinInternet) {
+    // Sin internet no es una falla del sitio: no lleva código. Apenas vuelve lo dice, y su botón se queda: es justo cuando hace falta.
+    const aviso = notice(t("loginSinInternet") + tuListaSigue(), true, () => void volverAEntrar(), true, t("clProbarDeNuevo"));
+    cuandoVuelvaInternet(aviso, () => {
+      const frase = aviso.querySelector("p");
+      if (frase) frase.textContent = t("loginVolvioInternet") + tuListaSigue();
+    });
+    return;
+  }
+  // Se dice ya, sin esperar a saber por qué: con un wifi sin salida esa respuesta tarda, y la persona acaba de tocar.
+  const aviso = notice(t("loginAbrirFallo") + tuListaSigue(), true, () => void volverAEntrar());
+  void hayVersionNueva().then((nueva) => {
+    if (!nueva) return avisarError("loginAbrirFallo", "entrar", e, aviso.querySelector("p"));
+    // No bajó porque se publicó otra versión: lo dice la cinta de arriba, una sola vez, y su botón vuelve con la ventana de entrar. Si la
+    // persona ya siguió por otro lado, o empezó un sorteo, no se cambia nada.
+    if (!aviso.isConnected || momentoDelSorteo() !== "libre") return;
+    aviso.remove();
+    installVersionNotice({ reload: () => void volverAEntrar() });
+    showVersionNotice();
+  });
 }
 
 /** Lo que se dijo de este sorteo a quien quiso entrar: que primero lo termine, o que ya puede. */
@@ -1068,7 +1087,7 @@ async function volverAEntrar(): Promise<void> {
   // Mientras miraba empezó un sorteo: no se corta con una recarga ni se le dice nada en el medio.
   if (momentoDelSorteo() !== "libre") return dejarEntrarParaElFinal(false);
   if (contesta === "si") return recargarParaEntrar();
-  if (contesta === "tarda") notice(t("loginLento"), true, () => recargarParaEntrar());
+  if (contesta === "tarda") notice(t("loginLento") + tuListaSigue(), true, () => recargarParaEntrar());
   else avisarQueEntrarNoBajo(undefined, true);
   document.querySelector<HTMLElement>(".wallet-notice.bad button")?.focus({ preventScroll: true });
 }

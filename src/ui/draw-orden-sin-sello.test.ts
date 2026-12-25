@@ -205,13 +205,16 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     expect(String(h.mostrarResultado.mock.calls[0]?.[0])).toContain("verificar.html");
   });
 
-  it("un sorteo común sin sello: la nota de siempre y su enlace", async () => {
+  it("un sorteo común sin sello: la nota de siempre, sin QR, y su enlace para mandarlo", async () => {
     await resultado({ names: nombres(12), winners: [3], prize: "Termo", sinSello: true });
     const nota = $("sin-sello-nota");
     expect(nota.style.display).toBe("block");
     expect(nota.textContent).toBe(T.es.redSinSelloEtiqueta);
     expect(nota.dataset.i).toBe("redSinSelloEtiqueta");
-    expect(h.pintarQr).toHaveBeenCalled();
+    // No hay nada que comprobar: ni QR ni Comprobar.
+    expect($("qr-box").style.display).toBe("none");
+    expect(h.pintarQr).not.toHaveBeenCalled();
+    expect((await import("./draw")).comprobanteDeAhora()).toBe("");
     expect(mensaje()).toContain("verificar.html");
     const { shareProof } = await import("./draw");
     shareProof();
