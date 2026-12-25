@@ -42,20 +42,19 @@ Your project needs Node 22.12 or later.
 
 | | |
 | --- | --- |
-| `Tinkazo.connect({ network, signer, language })` | Gets ready to seal |
+| `Tinkazo.connect({ network, signer, feePayer, language })` | Gets ready to seal |
 | `tinkazo.seal({ what, people, winners })` | Closes the list. Nobody can change it after this |
 | `tinkazo.review({ what, people, winners })` | Throws the error `seal()` would throw for that list and those numbers, and sends nothing. Call it while the list is being written |
 | `sealed.draw()` | Waits for the number, records the result and gives you the winners |
 | `sealed.record()` | Only with a wallet, when `draw()` gave you `recorded: false`. See below |
 | `tinkazo.resume(receipt)` | Picks up a sealed draw after a restart. Save `sealed.receipt` for this |
+| `Tinkazo.finish(receipt, { signer })` | Finishes a draw that somebody else sealed. Any account can do it, and the winners are the same |
 | `tinkazo.earlier(people)` | Recent draws of this same list sealed with this package, from any account |
 | `Tinkazo.verify(receipt)` | Checks a receipt against the network. Needs no account. It takes the whole link, not the short one (`tinkazo.app/c/...`): open that one and copy the address of the page |
 
-`seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice (with `"once"`, the lower `entries` counts). Capital letters, accents, spaces and signs do not make another name: "Ana Paz" and "ana-paz." are the same one. To give someone more entries, pass `{ name: "Ana", entries: 3 }`: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`. Anything else inside a person is an error, so a typo does not change someone's chances.
+`seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice (with `"once"`, the lower `entries` counts). Capital letters, accents, spaces and signs do not make another name: "Ana Paz" and "ana-paz." are the same one. To give someone more entries, pass `{ name: "Ana", entries: 3 }`, from 1 to 10: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`. Anything else inside a person is an error, so a typo does not change someone's chances.
 
 Every error has a stable `code`, a `message` and a `fix` that says what to do. None of them carries a name from your list. If the network fails once the seal was sent, the code is `seal-unconfirmed` and `details.transaction` lets you pick it up with `resume(transaction, { people })`, and with the same `repeated` if you passed one: do that before sealing again, or there will be two draws.
-
-The order of the list changed on 25 December 2026, for names with emoji and a few unusual letters. If you sealed one of those with an older copy of this package, `resume(id, { people })` says `list-mismatch` and `earlier()` does not find it. Pick it up with its receipt. If the seal ended in `seal-unconfirmed` there is no receipt: pick it up with the copy you sealed it with.
 
 One `Tinkazo` sends its transactions one by one, so you can call `seal` for several draws at once. Do not sign with the same account from two programs at the same time: one of them can be turned away.
 
@@ -69,25 +68,53 @@ Call `connect()` when your page opens, never when someone taps to draw: it may a
 
 If your signer signs by itself, like a key service, pass `automaticSigner: true` too. Nobody has to approve, so there is no extra wait, and it records the result as well.
 
+## Inside your app
+
+**Your users, by their id.** A name can be cleaned up or be there twice. An id is sealed exactly as it is, and `aB3xK9` and `ab3xk9` are two people. The winners come back with their `id`, and with their `name` if you gave one.
+
+```js
+const people = rows.filter((r) => r.done > 0).map((r) => ({ id: r.id, name: r.name, entries: Math.min(r.done, 10) }));
+```
+
+Someone with 0 entries is left out by you, and more than 10 is cut by you, because both change the chances: tell your people. An id with a comma, a line break, a single character or an ending like `(1/3)` cannot be sealed as it is. The error says where it is, and `codes: true` takes it. Only a line break or an empty id is never taken.
+
+**Codes instead of names.** With `codes: true` each person gets a code, and the receipt shows codes. After the draw it opens only the ones who came out, alternates too, with what you sealed for them: the id if there was one.
+
+```js
+const sealed = await tinkazo.seal({ what: "A mug", people, winners: 1, codes: true, onTickets: save });
+const { winners } = await sealed.draw(); // [{ place: 1, name: "...", id: "...", code: "..." }]
+```
+
+`sealed.tickets` has the code and the salt of each person. With them, and with `sealed.receipt`, someone can see that they are on the list before the draw. Give each one only to its person. `onTickets` gets them before anything is sent: if your program stops right there, `earlier(tickets)` says if the seal went in, and `resume(id, { tickets })` picks up the draw. They are not in the receipt, on the network, in `console.log` or in JSON, so save them on purpose. If you lose them the draw still counts, and you only see codes.
+
+**Someone else pays the fee.** With `feePayer: keySigner(...)`, the account that seals needs no balance. It has to exist. A wallet that pays the fee by itself works as it is.
+
+**Seal in the browser, finish on your server.** `Tinkazo.finish(receipt, { signer, tickets })` waits for the number and records the result. A browser can seal the same list many times and send you the one it likes. So the moment it arrives, take one per campaign and check it: `resume(receipt, { tickets })` gives what is being drawn, how many win and `drawsAt`, which has to be still ahead. Check that each person is in `tickets` only once, with the entries you agreed. The example does it in `takeOnServer`.
+
+[All of this in one file](examples/your-app.ts).
+
 ## Examples
 
 - [Node](examples/node.mjs), a whole draw in one file
 - [A web page](examples/web.html), with no build tools
 - [A server](examples/server.mjs), to put draws inside your own service
+- [An app that already exists](examples/your-app.ts), with its users, its wallet and its server
 
 ## What it does not do
 
 - **It does not seal on the main network.** Only on the test network, which is erased from time to time, and its draws with it. Do not promise a real prize with one.
-- **It does not limit how many times each person can ask, give out codes, or let someone else pay the network fee.** Whoever signs pays it. That comes in a later version, so if you put this inside a service, the limit is yours to add.
+- **It does not limit how many times each person can ask.** If you put this inside a service, the limit is yours to add.
+- **It does not seal with a contract account**, the kind that starts with C, such as the ones that open with a fingerprint. Seal with an account of your app.
 - **It does not know if your list is right.** It proves the list was closed before the number existed and that the winners come from that number. Not that everyone was on it, and not that the prize was given.
-- **It does not stop you from drawing again.** Another draw of the same list stays visible in your account, and `earlier()` finds it among the latest 98 draws if it was sealed with this package. One of the same people made at tinkazo.app or with another program, in another order, does not show up. A list with one more person is another list.
-- **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. The link carries all the names, so share it with whoever may see them.
+- **It does not stop you from drawing again.** Another draw of the same list stays visible in your account, and `earlier()` finds it among the latest 98 draws if it was sealed with this package. One of the same people made at tinkazo.app or with another program, in another order, does not show up. A list with one more person is another list. **With codes nobody can tell it is the same list**, because the codes are new every time: only the account shows that you sealed more than once. Say beforehand which account it is and how many draws there will be.
+- **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. The link carries all the names, or all the ids, so share it with whoever may see them. With `codes: true` it carries codes. That is not anonymous: you know who each one is, and the link shows how many entries each code has.
+- **The page at tinkazo.app does not show the names of a draw with codes yet.** It says if the draw is genuine, with codes in place of names. If it says that the same list was not sealed again, with codes it cannot know. `Tinkazo.verify` does give the names of the ones who came out.
 - **It does not go past 32 places** in one draw, counting alternates, nor past 5000 entries.
 - **The page at tinkazo.app shows alternates as winners.** It puts everyone who came out in one list, and in the message it helps you share. The text of the draw says where the winners end. Announce with `result.winners`.
 - **It does not mix more entries with several different winners yet.** That page would show as winners people who are not, so `seal()` says no.
 
 ## How it works
 
-The list is turned into a fingerprint (SHA-256) and sealed in a contract together with a future round of [drand](https://drand.love), a public source of random numbers. When the round comes out, the contract checks its signature and picks the places. Anyone can do the math again. The details are in [the protocol](../../docs/protocolo.md), in Spanish.
+The list is turned into a fingerprint (SHA-256) and sealed in a contract together with a future round of [drand](https://drand.love), a public source of random numbers. When the round comes out, the contract checks its signature and picks the places. Anyone can do the math again. The details are in [the protocol](../../docs/protocolo.md) and in [the list with codes](../../docs/lista-con-codigos.md), in Spanish.
 
 MIT

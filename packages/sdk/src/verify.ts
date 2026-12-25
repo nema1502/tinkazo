@@ -9,7 +9,8 @@ import { leerRegistro } from "../../../src/stellar/registro";
 import { RELAY_MS, withDeadline } from "./deadline";
 import { applyRule, readRule } from "./rule";
 import { readReceipt } from "./receipt";
-import type { Verification, VerifyStatus, Winner } from "./types";
+import type { Verification, VerifyStatus } from "./types";
+import { placed, whoIn } from "./who";
 
 /**
  * Comprobar un comprobante, sin cuenta y sin firmar nada. La revisión es la de la página (`src/protocol/verificacion.ts`): si una
@@ -54,7 +55,16 @@ const PROBLEMS: Record<Motivo, readonly [code: string, message: string]> = {
   "registro-incoherente": ["bad-record", "The record on the network does not make sense."],
 };
 
-export const placed = (names: readonly string[]): Winner[] => names.map((name, i) => ({ place: i + 1, name }));
+/** Los nombres de un comprobante con códigos se miran aparte (docs/lista-con-codigos.md, sección 5): no dicen nada del sorteo. */
+const NAME_PROBLEMS = {
+  "name-does-not-match": ["name-does-not-match", "A name in the link does not match its code, so the code is shown instead. The draw itself is not affected."],
+  other: ["bad-names", "The names in the link are not written the way they should be. The draw itself is not affected."],
+} as const;
+
+const nameProblems = (wrong: ReadonlySet<string>): Verification["problems"] => {
+  const kinds = new Set([...wrong].map((k) => (k === "name-does-not-match" ? k : "other")));
+  return [...kinds].map((k) => ({ code: NAME_PROBLEMS[k][0], message: NAME_PROBLEMS[k][1] }));
+};
 
 export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> {
   const proof = await readReceipt(receipt);
@@ -78,19 +88,20 @@ export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fet
   const { winners, alternates } = status === "valid" || status === "not-sealed" ? applyRule(r.nombres, r.ganadores, rule) : { winners: [], alternates: [] };
   const sealedAt = r.registro?.sello?.sealedAt ?? (r.historial?.ok ? r.historial.sello.closedAt : undefined);
   const names = canonicalList(r.nombres.join("\n"));
+  const { who, wrong } = whoIn(proof.opened === undefined ? { names } : { names, opened: proof.opened });
   return {
     status,
     valid: status === "valid",
     summary: SUMMARY[status],
-    problems: r.motivos.map((m) => ({ code: PROBLEMS[m][0], message: PROBLEMS[m][1] })),
+    problems: [...r.motivos.map((m) => ({ code: PROBLEMS[m][0], message: PROBLEMS[m][1] })), ...nameProblems(wrong)],
     what: rule.what,
     network: r.ancla.tipo === "oficial" ? r.ancla.contrato.red : undefined,
     // El historial de la red respalda la transacción y no el número: el mismo sello pasa con cualquiera. La página tampoco lo dice.
     id: r.ancla.tipo === "oficial" && r.fuente !== "historial" ? r.ancla.id : undefined,
     count: contar(names, cierraComoReparto(names)).personas,
     entries: names.length,
-    winners: placed(winners),
-    alternates: placed(alternates),
+    winners: placed(winners, who),
+    alternates: placed(alternates, who),
     sealedAt: sealedAt === undefined ? undefined : new Date(sealedAt * 1000),
   };
 }

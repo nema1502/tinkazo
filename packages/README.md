@@ -13,7 +13,7 @@ Se eligen por su carpeta y no por su nombre: el proyecto entero también se llam
 pnpm --filter "./packages/*" typecheck
 pnpm --filter "./packages/*" build
 pnpm exec vitest run packages       # contra una red de mentira, sin salir a internet
-node packages/check-built.mjs       # lo armado, como lo recibe quien lo instala
+node packages/check-built.mjs       # lo armado, como lo recibe quien lo instala, y el ejemplo para una app
 ```
 
 `pruebas/red-de-mentira.ts` hace de Stellar y de drand, con su propio reloj. `firmas.json` trae firmas de drand de verdad.

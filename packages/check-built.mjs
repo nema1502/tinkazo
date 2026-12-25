@@ -1,6 +1,6 @@
 /**
  * Lo armado, como lo recibe quien lo instala: que se pueda importar, que sortee y compruebe igual que el protocolo, que el servidor
- * conteste por la entrada y la salida estándar, y que los ejemplos estén bien escritos. No sale a la red.
+ * conteste por la entrada y la salida estándar, y que los ejemplos estén bien escritos. El de una app que ya existe, además, corre. No sale a la red.
  *
  *   node packages/check-built.mjs     (después de armar los dos paquetes)
  */
@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { runnerImport } from "vite";
+import { checkExample } from "./check-example.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const at = (...p) => join(here, ...p);
@@ -57,11 +58,13 @@ async function drawsWell(Tinkazo) {
 }
 
 for (const file of ["index.js", "tinkazo.browser.js"]) {
-  const { Tinkazo, TinkazoError, keySigner } = await import(pathToFileURL(at("sdk", "dist", file)).href);
+  const built = await import(pathToFileURL(at("sdk", "dist", file)).href);
+  const { Tinkazo, TinkazoError, keySigner } = built;
   await assert.rejects(Tinkazo.verify("nothing"), (e) => e instanceof TinkazoError && e.code === "receipt-unreadable");
   await assert.rejects(Tinkazo.connect({ network: "mainnet" }), (e) => e.code === "network-not-ready");
   assert.throws(() => keySigner("nothing"), (e) => e.code === "signer-failed");
   await drawsWell(Tinkazo);
+  await checkExample(built, redDeMentira());
 }
 assert.match(readFileSync(at("sdk", "dist", "tinkazo.d.ts"), "utf8"), /^ {4}review\(options: SealOptions\): void;$/m);
 for (const name of ["sdk", "mcp"]) {

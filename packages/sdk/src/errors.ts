@@ -1,3 +1,5 @@
+import type { Ticket } from "./types";
+
 /**
  * Los errores del paquete. Uno solo, con un código que no cambia y qué hacer con él.
  *
@@ -39,6 +41,8 @@ export class TinkazoError extends Error {
   readonly fix: string;
   /** Safe facts about the failure: positions, limits, ids. Never a name from the list, never a key. */
   readonly details: Readonly<Record<string, unknown>>;
+  /** Only when a seal with codes may have gone in: what `resume(transaction, { tickets })` needs. It is not printed with the error. */
+  declare readonly tickets?: readonly Ticket[];
 
   constructor(code: ErrorCode, message: string, fix: string, details: Record<string, unknown> = {}, cause?: unknown) {
     super(message, cause === undefined ? undefined : { cause });
@@ -52,6 +56,9 @@ export class TinkazoError extends Error {
 /** Si es un error de este paquete, también si viene de otra copia del módulo. */
 export const isTinkazoError = (e: unknown): e is TinkazoError =>
   e instanceof TinkazoError || (e instanceof Error && e.name === "TinkazoError" && typeof (e as { code?: unknown }).code === "string");
+
+/** Los papeles llevan nombres y sales: viajan con lo que se devuelve, y no salen en la consola, en un registro ni en un JSON. */
+export const withTickets = <T extends object>(on: T, tickets: readonly Ticket[] | undefined): T => (tickets ? Object.defineProperty(on, "tickets", { value: tickets, enumerable: false }) : on);
 
 export const cancelled = (): TinkazoError =>
   new TinkazoError("cancelled", "The operation was cancelled.", "Nothing to fix. If a list was already sealed, call resume(receipt), or resume(id or transaction, { people }).");

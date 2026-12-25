@@ -249,6 +249,8 @@ export class Session {
       return stored;
     }
     if (!Array.isArray(given)) throw badOption("people is what tinkazo.list() returned, or an array of names.", 'For example people: await tinkazo.list("guests.csv").');
+    // Con identificadores inventados en cada pedido, la misma gente parecería otra.
+    if (given.some((p) => isObject(p) && "id" in p)) throw badOption("Here a person takes only name and entries.", 'For example { name: "Ana", entries: 3 }.');
     return { people: (given as unknown[]).map((p) => (typeof p === "string" ? { name: p } : (p as Person))), rows: new Set(), written: true };
   }
 
@@ -274,7 +276,8 @@ export class Session {
     const what = visibleText(given.what, "what");
     const language = this.languageOf(given.language);
     const repeated = given.repeated as SealOptions["repeated"];
-    const { hashHex, people: ready } = prepare(list, repeated);
+    const prepared = prepare(list, repeated);
+    const { hashHex, people: ready } = prepared;
     const crowd: Crowd = { names: ready.map((p) => readName(p.name)), rows, written };
     const options = { ...given, what, people, language } as unknown as SealOptions & { reason?: unknown };
     delete options.reason;
@@ -300,7 +303,7 @@ export class Session {
     const own = new Set<string>();
     for (const e of onTheNetwork) {
       const open = this.draws.get(e.id);
-      if (open ? !open.stranger : (await this.receiptOf(e, hashHex))?.stranger === false) own.add(e.id);
+      if (open ? !open.stranger : (await this.receiptOf(e, prepared))?.stranger === false) own.add(e.id);
     }
     const before = this.guard.before(crowd, onTheNetwork.map((e) => ({ id: e.id, what: e.what, stranger: !own.has(e.id) })));
     if (before.length) {
@@ -362,10 +365,10 @@ export class Session {
     return this.view(kept, true);
   }
 
-  /** El comprobante de la carpeta que es de ese sello de la red, si hay. */
-  private async receiptOf(e: Pick<EarlierDraw, "id" | "sealedAt">, listHash: string): Promise<SavedReceipt | undefined> {
-    const seal = { contract: officialContract("testnet").contractId, listHash, sealedAt: e.sealedAt.getTime() / 1000 };
-    return (await receiptsOf(this.options.folder, e.id)).find((r) => isOf(r, seal));
+  /** El comprobante de la carpeta que es de ese sello de la red, si hay. Vale también si la lista se selló en el orden de antes. */
+  private async receiptOf(e: Pick<EarlierDraw, "id" | "sealedAt">, { hashHex, older }: PreparedList): Promise<SavedReceipt | undefined> {
+    const seals = [hashHex, ...(older ? [older.hashHex] : [])].map((listHash) => ({ contract: officialContract("testnet").contractId, listHash, sealedAt: e.sealedAt.getTime() / 1000 }));
+    return (await receiptsOf(this.options.folder, e.id)).find((r) => seals.some((seal) => isOf(r, seal)));
   }
 
   /** Averigua qué pasó con lo que se mandó entre esta gente. Si no se puede saber todavía, no se sigue. */
@@ -511,12 +514,12 @@ export class Session {
       const list = this.peopleOf(options.people);
       const { people, rows, written } = list;
       const repeated = options.repeated as SealOptions["repeated"];
-      const { people: ready, hashHex } = prepare(list, repeated);
-      const names = ready.map((p) => readName(p.name));
+      const prepared = prepare(list, repeated);
+      const names = prepared.people.map((p) => readName(p.name));
       // Que coincida o no con lo sellado también dice quién está.
       if (written) this.guard.lookupWritten(names, this.cameOut());
       const sealed = await tinkazo.resume(id, { people, ...(repeated ? { repeated } : {}), signal });
-      const receipt = await this.receiptOf(sealed, hashHex);
+      const receipt = await this.receiptOf(sealed, prepared);
       return this.view(await this.keep(sealed, { names, rows, written }, receipt?.language ?? this.languageOf(undefined), undefined, receipt?.stranger ?? true), false);
     }
     const chain = new Chain(tinkazo.network, this.options.fetch ?? ((...a) => fetch(...a)), this.options.clock ?? systemClock);
