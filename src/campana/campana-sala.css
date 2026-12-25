@@ -72,6 +72,9 @@ body:has(#cpo-panel:is([data-vista="cerrada"], [data-vista="sellada"], [data-vis
 body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #tecla-terminos) {
   display: none !important;
 }
+/* Con la lista cerrada, Sellar solo cede su lugar a un botón del panel que arregla lo que falta de la cuenta, y vuelve cuando está. Si no
+   se pudo mirar, si es del servicio o si hay un sello por confirmar, sigue a la vista: es lo que dice cómo seguir. */
+body:has(#cpo-panel[data-vista="cerrada"] #cpo-preparar + .primary) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #tecla-terminos) { display: none !important; }
 /* Y la barra de abajo tampoco ofrece Entrar para sellar (el paso 2) ahí: ya sellada, lo que sigue es la espera de la ronda (paso 3). */
 body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #siguiente[data-paso="2"] { display: none !important; }
 /* La campaña por activar que dejó crear-campana.html: sin el título Tu sorteo, los pasos, la puerta de la cuenta ni el
@@ -145,6 +148,8 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
     padding: 12px 0 16px;
     background: var(--paper);
   }
+  /* Con varios días para elegir (el de este evento está lleno o ya pasó), los botones siguen al texto y no lo tapan. */
+  .cpo-panel[data-dias] > .cpo-acciones { position: static; background: none; }
   /* En esas tres pantallas la tarjeta Participantes no encierra al panel: sin borde ni relleno de más, a 16 px del borde. */
   body:has(#cpo-panel:is([data-vista="elegir"], [data-vista="previa"], [data-vista="confirmar"], [data-vista="tus"], [data-vista="seguir"])) #sec-participants {
     border: 0;
@@ -280,6 +285,10 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 .cpo-tus-acc .primary { flex: 1 1 100%; }
 .cpo-tus-acc .ghost { flex: 1 1 100%; }
 .cpo-tus-acc .enlace { min-height: 44px; display: inline-flex; align-items: center; }
+/* En la compu también queda a la vista el botón principal con una lista larga: es el de la primera fila. */
+@media (min-width: 700px) {
+  .cpo-panel[data-vista="tus"] > .cpo-acciones { position: sticky; bottom: 0; z-index: 2; padding-bottom: 8px; background: var(--card); }
+}
 /* Hacer otro sorteo, cuando la principal de la barra de abajo es usar una campaña: el enlace del final de la lista. */
 .cpo-tus-otro { padding: 12px 0 0; }
 .cpo-tus-otro .enlace, .cpo-tus-buscar .enlace { min-height: 44px; display: inline-flex; align-items: center; }

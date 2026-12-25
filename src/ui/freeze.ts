@@ -632,6 +632,54 @@ function frenarLaCampana(clave: string, vars: Record<string, string> = {}): void
   verError(status);
 }
 
+/**
+ * Con los precios nuevos, lo que le falta a la cuenta del evento de empresa para sellar (`campana-cuenta-lista.ts`): se prepara al abrir
+ * su panel, y acá solo se comprueba. Si algo falta se dice junto a la tecla, con su botón, y no se abre ninguna ventana. Con `fallo` (el
+ * sello no salió), solo si fue por la cuenta. `true` si no se sigue. Solo detrás del literal de `VITE_PRECIO_EMPRESA`.
+ */
+async function frenarPorLaCuentaDelEvento(btn: HTMLButtonElement, duena: string | null, ganadores: number, fallo?: unknown): Promise<boolean> {
+  const e = { duena, ganadores };
+  btn.disabled = true;
+  btn.textContent = t("clRevisando");
+  try {
+    const m = await import("./campana-cuenta-lista");
+    const delFallo = fallo === undefined ? null : await m.faltaDelFallo(e, fallo);
+    if (fallo !== undefined && delFallo === null) {
+      // El error se dice ya. Por si fue la sesión, que pudo terminar después de la última mirada, se mira de nuevo sin esperar: el panel
+      // ofrece entrar, y el toque siguiente no vuelve a fallar igual.
+      void m.queFaltaParaSellar(e, true);
+      return false;
+    }
+    const falta = (await m.queFaltaParaSellar(e, fallo !== undefined)) ?? delFallo;
+    if (falta === null) return false;
+    const servicio = m.loQueDiceElServicio(falta);
+    if (servicio !== null) {
+      // No es de la cuenta: la caja de la red dice el motivo y cómo seguir, sin abrir nada.
+      hideTxStatus("seal-status");
+      await mostrarSinPatrocinio(servicio);
+      return true;
+    }
+    const status = $("seal-status");
+    m.decirLoQueFalta(status, falta, e, getLang() === "en" ? "en" : "es", {
+      entrar: () => import("./campana-comision-real").then((c) => c.entrarConGoogleReal()),
+      alQuedarLista: () => hideTxStatus("seal-status"),
+    });
+    verError(status);
+    return true;
+  } catch {
+    // No bajó. En Prueba y con una billetera propia no había nada que preparar, y se sella. Con una cuenta de Google o de correo en
+    // Oficial no se sella sin haber mirado: tocar de nuevo no lo arregla, y el aviso ofrece volver a cargar.
+    return fallo === undefined && network.name === "mainnet" && (await frenarSinElPaso());
+  } finally {
+    // Si la caja de la red tomó la tecla, su texto y su acción van juntos: no se pisa.
+    if (!hayAccionDeRed()) {
+      btn.disabled = false;
+      btn.dataset.i = claveDeSellar();
+      btn.textContent = textoDeLaTecla(btn.dataset.i);
+    }
+  }
+}
+
 /** La espera en grande, ya bajada: la cuenta regresiva le avisa cuando nace el número. */
 let espera: typeof import("./espera") | null = null;
 
@@ -1549,8 +1597,10 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // Una billetera que se abre en su propia ventana la aparta en este mismo toque: con el sello ya armado, el navegador no la dejaría. Va sin
     // la pantalla completa, que la ventana corta igual.
     // Seguir sin sello no le pide ninguna firma en este toque: no se abre nada.
-    // La primera vez en Oficial falta contestar una pregunta, y la ventana la taparía: la aparta el toque que la contesta.
-    const preguntaAntes = seAbreEnVentana() && !opciones.sinSello && haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial());
+    // La primera vez en Oficial falta contestar una pregunta, y la ventana la taparía: la aparta el toque que la contesta. El evento de una empresa, con
+    // los precios nuevos, no pregunta nada (`sinVentanas`): la aparta este toque.
+    const preguntaAntes = seAbreEnVentana() && !opciones.sinSello && haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial())
+      && !(import.meta.env.VITE_PRECIO_EMPRESA === "1" && esListaDeCampana(bytesToHex(listHash(parseNames()))));
     if (puedeSellar() && !enStand() && !sinGrabar() && !opciones.sinSello && !preguntaAntes) ventana = apartarEnElToque();
     // Sin sello y con una billetera así, volver a intentarlo es un botón de la página: la espera en grande lo taparía.
     const conBotonEnLaPagina = opciones.sinSello === true && seAbreEnVentana();
@@ -2344,6 +2394,13 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       return;
     }
   }
+  // Con los precios nuevos, el evento de una empresa no abre ninguna ventana desde este toque: lo que su cuenta necesita se preparó al
+  // abrir el panel, y las puertas de abajo (la cuenta lista, el acceso y la primera vez en Oficial) no corren.
+  const sinVentanas = import.meta.env.VITE_PRECIO_EMPRESA === "1" && deLaCampana !== null;
+  if (sinVentanas && !(await hayUnSelloPendiente(names)) && (await frenarPorLaCuentaDelEvento(btn, deLaCampana.organizadora, deLaCampana.premios))) {
+    soltarLoPedido();
+    return;
+  }
   // Seguir sin sello con un sello de esta misma lista que se mandó y no se sabe si entró: el contrato no impide sellar dos
   // veces la misma lista, así que primero se averigua. Si entró, ese es el sello y se sigue anclado, con su ronda. Si no se
   // puede saber, se sigue sin sello pero no se manda ningún sello más de esa lista, ni ahora ni cada 15 segundos.
@@ -2367,20 +2424,20 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // el acceso (el regalo o el cupón), y Volver deja la lista abierta, sin la caja que pide un cupón. Apagada, el orden de
   // siempre.
   const laCuentaPrimero = anchoring && network.name === "mainnet" && cuentaAlSorteo(network.name);
-  if (laCuentaPrimero && !(await cuentaListaParaSellar(btn, opciones.conCupon === true))) {
+  if (!sinVentanas && laCuentaPrimero && !(await cuentaListaParaSellar(btn, opciones.conCupon === true))) {
     soltarLoPedido();
     return;
   }
   // Con el cobro por uso, antes que nada el acceso al modo Oficial y los sorteos que alcancen: sin eso no se firma nada,
   // y el paso de la cuenta, que se abre para conseguirlo, va antes que su compuerta de siempre.
-  if (anchoring && network.name === "mainnet" && cobroPorUso() && !(await hayUnSelloPendiente(names)) && !(await accesoOficialParaSellar(btn, Math.min(ganadoresPedidos(), names.length), opciones.conCupon === true))) {
+  if (!sinVentanas && anchoring && network.name === "mainnet" && cobroPorUso() && !(await hayUnSelloPendiente(names)) && !(await accesoOficialParaSellar(btn, Math.min(ganadoresPedidos(), names.length), opciones.conCupon === true))) {
     soltarLoPedido();
     return;
   }
   // En modo Oficial con una cuenta de Google o de correo, la cuenta tiene que estar activada y protegida antes de sellar:
   // si falta algo, el paso «Dejá tu cuenta lista» a pantalla completa (`cuenta-lista-flujo.ts`). Va antes de la
   // confirmación del primer sello y de cerrar la lista, así sus salidas funcionan. Fuera del modo Oficial no se baja nada.
-  if (anchoring && network.name === "mainnet" && !laCuentaPrimero && !(await cuentaListaParaSellar(btn))) {
+  if (!sinVentanas && anchoring && network.name === "mainnet" && !laCuentaPrimero && !(await cuentaListaParaSellar(btn))) {
     soltarLoPedido();
     return;
   }
@@ -2414,7 +2471,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
 
   // La primera vez que se sella en Oficial en este navegador, una confirmación corta antes de tocar la red. Si la
   // cierra o pasa a Prueba, la pantalla completa que pidió el toque de "Sellar la lista" se suelta: no hay espera.
-  if (anchoring && !(await confirmarPrimerSelloOficial(alConfirmar))) {
+  if (anchoring && !sinVentanas && !(await confirmarPrimerSelloOficial(alConfirmar))) {
     soltarLoPedido();
     return;
   }
@@ -2548,7 +2605,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       // si la protege, se vuelve solo al sello con la misma lista. Una sola vez por intento: si vuelve a fallar, se dice.
       // Mientras la ventana está abierta la lista sigue cerrada (no se puede tocar lo que se va a sellar) y el intento
       // todavía no se cuenta como fallado: se cuenta cómo termina el reintento, o que la persona no la protegió.
-      if (!protegiendoLaCuenta && (await pideProtegerLaCuenta(e))) {
+      if (!sinVentanas && !protegiendoLaCuenta && (await pideProtegerLaCuenta(e))) {
         hideTxStatus("seal-status");
         // El sello no salió: el cambio de modo ya no lo espera, así «Pasar a Prueba» del paso funciona.
         marcarMandandoElSello(false);
@@ -2610,6 +2667,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         verError(status);
         return;
       }
+      if (sinVentanas && (await frenarPorLaCuentaDelEvento(btn, deLaCampana.organizadora, numWinners, e))) return;
       // Con el cobro por uso, el portero (o el candado de antes de la firma) dijo que no quedan sorteos oficiales.
       if (await siSeAcabaronLosSorteos(e, btn)) {
         hideTxStatus("seal-status");

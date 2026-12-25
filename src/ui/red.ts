@@ -34,6 +34,7 @@ import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sella
 import { ingresoPropioEn } from "../ingreso/tecla";
 import { seTocoSellar } from "./logo-a-tiempo";
 import { avisarError } from "../errores/aviso";
+import { salaDeCampanaActiva } from "../campana/en-curso";
 import { practicarEnPrueba } from "./modo-ui";
 
 /**
@@ -502,14 +503,29 @@ function aplicarAlBoton(): void {
   alApretar = vista.tipo === "confirmar" ? () => void seguirSinSello() : () => hacer(accion);
 }
 
+/** Lo de `errAnchor.porteroSinLugar`, sin mandar a Prueba. */
+const SIN_LUGAR_DEL_EVENTO = {
+  es: "Hoy ya hubo muchos sorteos y ahora no entra otro. Probá más tarde.",
+  en: "There were many draws today and there is no room for another one now. Try again later.",
+} as const;
+
+/**
+ * Con la lista de un evento de empresa ya cerrada, la caja no ofrece Prueba: el evento está pagado y pasar de modo lo saca de la vista. Lo
+ * que queda es volver a probar. Solo detrás del literal de `VITE_PRECIO_EMPRESA`.
+ */
+const sinPruebaEnUnEvento = (p: Panel): Panel =>
+  p.principal === "en-prueba" && salaDeCampanaActiva(network.name)?.fase === "cerrada" ? { ...p, principal: "reintentar", secundarias: [] } : p;
+
 /** Una frase con sus huecos: cuándo vuelve el cupo y cuánto saldo falta. */
-const conHuecos = (clave: string, p: Panel): string =>
-  conCuandoVuelve(
+const conHuecos = (clave: string, p: Panel): string => {
+  if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && clave === "errAnchor.porteroSinLugar" && p.principal === "reintentar") return SIN_LUGAR_DEL_EVENTO[getLang() === "en" ? "en" : "es"];
+  return conCuandoVuelve(
     decir(clave, p.faltan !== undefined ? { n: p.faltan.toLocaleString(getLang() === "en" ? "en-US" : "es-BO", { minimumFractionDigits: 1 }) } : {}),
     p.liberaEn,
     getLang(),
     t("errAnchor.cupoPronto"),
   );
+};
 
 /** La caja de fondos ya está a la vista, con la misma dirección (`wallet-ui.ts`). */
 const seVeLaCajaDeFondos = (): boolean => {
@@ -700,7 +716,8 @@ async function contextoDe(d: Diagnostico): Promise<ContextoDelPanel> {
 async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promise<Panel> {
   detenerReloj();
   const contexto = await contextoDe(medido);
-  const p = panelDe(medido, contexto);
+  const deSiempre = panelDe(medido, contexto);
+  const p = import.meta.env.VITE_PRECIO_EMPRESA === "1" ? sinPruebaEnUnEvento(deSiempre) : deSiempre;
   // Con la reserva que se leyó para decidir el panel: su acción de cargar saldo mide con la misma vara.
   const d = contexto.reservaXlm === undefined ? medido : { ...medido, reservaXlm: contexto.reservaXlm };
   if (p.nivel === "verde" && como === "panel") {

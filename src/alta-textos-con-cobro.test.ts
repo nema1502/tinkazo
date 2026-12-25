@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  DIA_DEL_LUGAR,
   DIA_DE_TU_MARCA,
   CAMBIOS_ESTATICOS_CON_COBRO,
   ESTATICOS_CON_COBRO,
@@ -54,7 +55,7 @@ const raiz = new URL("../", import.meta.url);
 const paginas = readdirSync(raiz).filter((f) => f.endsWith(".html"));
 const leer = (f: string): string => readFileSync(new URL(f, raiz), "utf8");
 
-const CON_FECHA = textosConCobro("2026-12-03", "2026-11-30", "2026-11-25", "2026-11-12", null, null);
+const CON_FECHA = textosConCobro("2026-12-03", "2026-11-30", "2026-11-25", "2026-11-12", null, null, null);
 const todos = (): string[] => [
   ...IDIOMAS.flatMap((l) => [...Object.values(CON_FECHA[l]), ...Object.values(TEXTOS_COBRO[l])]),
   ...Object.values(ESTATICOS_CON_COBRO).flat(),
@@ -618,11 +619,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // Lo que se ve al tener sorteos dice su fecha de vencimiento al lado: no promete que vencen este mes.
     expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
     // El gratis por mes se prendió en el sitio el 30 de noviembre de 2026, y la pregunta de si confiaste y el aviso de que
-    // algo falló el 16 de diciembre, el evento que cuenta como uno, el video y Tu marca, después: los términos valen desde el día más nuevo y nombran
+    // algo falló el 16 de diciembre, el evento que cuenta como uno, el video, Tu marca y guardar un evento al preparar su pago, después: los términos valen desde el día más nuevo y nombran
     // lo demás como lo que ya se había sumado.
     expect(FECHA_DEL_GRATIS_MES).toBe("2026-11-30");
-    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 24 de diciembre de 2026, cuando sumamos Tu marca\. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio\. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo\. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\. El 11 de noviembre de 2026/);
-    expect(T.en.tmMore4).toMatch(/^In effect since December 24, 2026, when we added Your brand\. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with\. On December 23, 2026 we had added whole events that count as one\. On December 16, 2026 we had added the question about whether you trusted the result, after checking it\. On December 16, 2026 we had added the report the page sends us by itself when something fails\. On November 30, 2026 we had added free Live draws each month\. On November 11, 2026/);
+    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 25 de diciembre de 2026, cuando sumamos guardar un evento desde que preparás su pago\. El 24 de diciembre de 2026 habíamos sumado Tu marca\. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio\. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo\. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\. El 11 de noviembre de 2026/);
+    expect(T.en.tmMore4).toMatch(/^In effect since December 25, 2026, when we added keeping an event from the moment you get ready to pay for it\. On December 24, 2026 we had added Your brand\. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with\. On December 23, 2026 we had added whole events that count as one\. On December 16, 2026 we had added the question about whether you trusted the result, after checking it\. On December 16, 2026 we had added the report the page sends us by itself when something fails\. On November 30, 2026 we had added free Live draws each month\. On November 11, 2026/);
     // Ningún texto del diccionario dice 3 sorteos gratis, los primeros, ni que se dan una sola vez.
     for (const l of IDIOMAS) {
       for (const [k, v] of Object.entries(T[l])) {
@@ -680,7 +681,9 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   const EL_EVENTO_ES = "el evento entero que cuenta como uno solo";
   const EL_EVENTO_EN = "whole events that count as one";
   const DIA_DEL_EVENTO = fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO) as { es: string; en: string };
-  // Y el video de cada sorteo y Tu marca, que son lo más nuevo.
+  // Y el video de cada sorteo, Tu marca y guardar un evento al preparar su pago, que son lo más nuevo.
+  const EL_LUGAR_ES = "guardar un evento desde que preparás su pago";
+  const EL_DIA_DEL_LUGAR = fechaDeLosTerminos(DIA_DEL_LUGAR) as { es: string; en: string };
   const TU_MARCA_ES = "Tu marca";
   const DIA_DE_LA_MARCA = fechaDeLosTerminos(DIA_DE_TU_MARCA) as { es: string; en: string };
   const EL_VIDEO_ES = "el video de cada sorteo y que tu navegador recuerde con qué juego se vio";
@@ -690,11 +693,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   it("con la fecha del gratis por mes, los términos la nombran, en el diccionario y en la página", () => {
     const terminos = conGratisMes(leer("terminos.html"), "es", 5, "2030-01-15");
     expect(terminos).toContain(
-      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
+      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${EL_DIA_DEL_LUGAR.es} habíamos sumado ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
     );
     expect(conGratisMes(terminos, "es", 5, "2030-01-15")).toBe(terminos);
-    // Sin fecha, o mal escrita, la de hoy, que es la de Tu marca.
-    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${DIA_DE_LA_MARCA.es}, cuando sumamos ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    // Sin fecha, o mal escrita, la de hoy, que es la de guardar un evento al preparar su pago.
+    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${EL_DIA_DEL_LUGAR.es}, cuando sumamos ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
     expect(conGratisMes(leer("terminos.html"), "es", 5, "2026-13-01")).not.toContain("cuando sumamos los sorteos oficiales gratis de cada mes");
     // La frase de antes de la pregunta, que no nombra nada sumado después del modo Oficial, también se cambia.
     const T = {
@@ -711,7 +714,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const aviso = "2026-11-25";
     // Un día de mentira, el más viejo de los cinco: el gratis por mes queda arriba, y la pregunta, el aviso y la compra en medio.
     const evento = "2026-11-12";
-    const conCompra = textosConCobro("2026-11-18", pregunta, aviso, evento, null, null);
+    const conCompra = textosConCobro("2026-11-18", pregunta, aviso, evento, null, null, null);
     const es = conGratisMes(conCompra.es.tmMore4 as string, "es", 5, "2026-12-01");
     const en = conGratisMes(conCompra.en.tmMore4 as string, "en", 5, "2026-12-01");
     expect(es).toMatch(
@@ -740,7 +743,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const aviso = "2026-11-25";
     const evento = "2026-11-12";
     // El gratis por mes y la pregunta de ese día quedan como lo que se había sumado antes, y el mismo día va antes el gratis por mes.
-    const despues = textosConCobro("2026-12-03", pregunta, aviso, evento, null, null);
+    const despues = textosConCobro("2026-12-03", pregunta, aviso, evento, null, null, null);
     const esDespues = conGratisMes(despues.es.tmMore4 as string, "es", 5, "2026-11-30");
     const enDespues = conGratisMes(despues.en.tmMore4 as string, "en", 5, "2026-11-30");
     expect(esDespues).toMatch(
@@ -764,12 +767,12 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const env = { VERCEL_ENV: "production", ...CON_COMPRA, ...CON_NUMERO, VITE_REGALO: "1" };
     expect(problemasDelGratisMes(env, {}, "2026-11-30", "2026-12-03")).toEqual([]);
     // Y si la compra se abre antes que la pregunta, la pregunta es la de arriba.
-    const antes = textosConCobro("2026-11-20", pregunta, aviso, evento, null, null);
+    const antes = textosConCobro("2026-11-20", pregunta, aviso, evento, null, null, null);
     expect(antes.es.tmMore4).toMatch(
       new RegExp(`^Vigentes desde el 30 de noviembre de 2026, cuando sumamos ${LA_PREGUNTA_ES}\\. El 25 de noviembre de 2026 habíamos sumado ${EL_AVISO_ES}\\. El 20 de noviembre de 2026 habíamos sumado la compra de sorteos oficiales\\. El 12 de noviembre de 2026 habíamos sumado ${EL_EVENTO_ES}\\. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`),
     );
     // Con el día de verdad del evento que cuenta como uno, y la compra del mismo día, el evento va arriba.
-    const mismoDia = textosConCobro(DIA_DEL_EVENTO_COMO_UNO, pregunta, aviso, undefined, null, null);
+    const mismoDia = textosConCobro(DIA_DEL_EVENTO_COMO_UNO, pregunta, aviso, undefined, null, null, null);
     expect(mismoDia.es.tmMore4).toContain(`Vigentes desde el ${DIA_DEL_EVENTO.es}, cuando sumamos ${EL_EVENTO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado la compra de sorteos oficiales. El 30 de noviembre de 2026`);
     expect(mismoDia.en.tmMore4).toContain(`In effect since ${DIA_DEL_EVENTO.en}, when we added ${EL_EVENTO_EN}. On ${DIA_DEL_EVENTO.en} we had added buying Live draws. On November 30, 2026`);
     expect(vigenciaDeLosTerminos("es", [])).toBe(VIGENCIA_SOLO_OFICIAL.es);

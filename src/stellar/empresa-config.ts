@@ -108,7 +108,8 @@ export const YA_ESTA = {
   losServiciosCobranAsi: false,
   /** Los eventos que se compran juntos se venden, para tu gente (el producto `mes` del portero) y para una empresa. */
   losPlanesSeVenden: false,
-  /** Los términos y la descripción de la página dicen este cobro. Hoy dicen el porcentaje de los premios y los dos tamaños de evento. */
+  /** Los términos y la descripción de la página dicen este cobro. Hoy dicen el porcentaje de los premios y los dos tamaños de evento,
+   *  y que cambiar el día siempre se paga de nuevo (`tmEventoDia`, y `pnDia` en la página de precios): uno pagado que no llegó a activarse se pasa a otro día con el mismo pago. */
   losTextosDicenLoMismo: false,
 };
 export type LoQueYaEsta = Readonly<Record<keyof typeof YA_ESTA, boolean>>;
