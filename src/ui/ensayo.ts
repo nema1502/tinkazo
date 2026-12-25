@@ -9,6 +9,7 @@ import { elegirOtroJuegoParaVer } from "./draw";
 import { campanaNoSePisa } from "./campana-no-pisa";
 import { llevarATodoListo } from "./momentos/momentos";
 import { esDireccionDeMomento } from "./momentos/direccion";
+import { cumplirElToqueTemprano } from "./toque-temprano";
 
 /**
  * El ensayo, en la página: probar Tinkazo con una lista de ejemplo, haciendo y
@@ -149,6 +150,8 @@ export function initEnsayo(): void {
       entrarAlEnsayo();
     });
   }
+  // Quien lo tocó antes de que esto bajara no tiene que tocarlo de nuevo.
+  void cumplirElToqueTemprano(entrarAlEnsayo);
   // "Probar otro juego": el mismo resultado de ejemplo, contado por otro juego, sin sellar de nuevo ni esperar.
   document.getElementById("ens-otro")?.addEventListener("click", elegirOtroJuegoParaVer);
   document.getElementById("ens-mio")?.addEventListener("click", () => salirDelEnsayo({ conMiLista: true }));

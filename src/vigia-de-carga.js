@@ -14,6 +14,8 @@
 //   que llegue un trozo de la hoja que se pidió de nuevo. Un archivo grande que baja despacio no se ve hasta que termina:
 //   por eso, con la página a la vista, el aviso espera más y es una tarjeta abajo que no tapa nada. Un teléfono dormido no
 //   suma segundos, y un navegador que no sabe mirar la red no avisa por tiempo, solo por un fallo.
+// - Un toque en Probar con un ejemplo antes de que baje el código queda guardado en el botón (`aria-busy`): la página lo cumple
+//   al terminar de armarse (`ui/toque-temprano.ts`). Se olvida si la persona hizo otra cosa, o cuando sale el aviso.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
 (() => {
   const d = document;
@@ -47,11 +49,14 @@
   const [FRASE, BOTON, CARGANDO] =
     lengua === "en" ? ["The page did not finish loading.", "Reload", "Loading..."] : ["La página no terminó de cargar.", "Recargar", "Cargando..."];
 
-  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada.
+  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada ni el pie:
+  // ve tres cuadraditos (styles.css) y, si tarda, la palabra. Solo en su página: otras también llevan `?demo=`
+  // (`/verificar.html?demo=1`), y ahí lo que hay ya se lee.
   const directo =
-    /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
+    /\/(index\.html)?$/.test(location.pathname) &&
+    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
-    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim());
+    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim()));
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
   estilo.textContent = `
@@ -60,8 +65,7 @@
 [data-carga=espera] body{opacity:0!important}
 [data-carga=cruda] body{display:none!important}
 body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-only{display:none!important}
-[data-directo] body:not([data-vista]) main::before{content:"${CARGANDO}";display:block;padding:25vh 20px;text-align:center;font-size:20px;animation:vigia .3s 1.5s both}
-@keyframes vigia{0%{opacity:0}}
+[data-directo] body:not([data-vista])::after{content:"${CARGANDO}"}
 #aviso-carga{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:${PAPEL};color:${TINTA};font:700 20px/1.4 system-ui,sans-serif;text-align:center}
 #aviso-carga.abajo{inset:auto 12px 12px;max-width:560px;margin:auto;flex-flow:wrap;gap:12px 20px;padding:16px 16px 20px;font-size:16px;background:${PANEL};border:2px solid #0000;border-radius:20px;box-shadow:0 6px 30px #0006}
 #aviso-carga p{margin:0}
@@ -151,8 +155,12 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     void Promise.race([Promise.all(limpiar), new Promise((listo) => setTimeout(listo, 4000))]).then(() => location.reload());
   };
 
+  // El toque que llegó antes que el código. Tocar otro botón o irse a otra parte lo olvida.
+  const guardar = (b) => todos("[data-entrar-ensayo]").forEach((x) => x.setAttribute("aria-busy", x === b));
+
   const avisar = () => {
     if (aviso) return;
+    guardar();
     aviso = d.createElement("div");
     aviso.id = "aviso-carga";
     aviso.lang = lengua;
@@ -225,6 +233,11 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   d.addEventListener("load", oir, true);
   d.addEventListener("error", oir, true);
   d.addEventListener("readystatechange", paso);
+  d.addEventListener("click", (e) => {
+    const b = e.target.closest("a,button,summary");
+    if (b && !fin && !aviso) guardar(b);
+  });
+  addEventListener("hashchange", guardar);
 
   /** Llegó todo: el aviso se va, la página vuelve a medir lo suyo y acá no queda nada corriendo. */
   const cerrar = () => {
