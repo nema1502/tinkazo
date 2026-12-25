@@ -250,7 +250,9 @@ function filaVerdad({ corridas, juego, tarjetas, vetos }) {
   else {
     const claves = tarjetas.flatMap((t) => [t.href, t.q, t.a]);
     const malas = lore.fallas.filter((f) => claves.some((k) => `${f.nombre} ${f.detalle ?? ""}`.includes(k)));
-    parteLore = malas.length ? rojo(`tarjeta: ${detalleDe(malas)}`) : verde(`tarjeta: ${tarjetas.length} con fuente viva`);
+    // La que esta vez no contestó no traba, y tampoco se da por viva.
+    const dudosas = tarjetas.filter((t) => lore.datos?.sinComprobar?.includes(t.href));
+    parteLore = malas.length ? rojo(`tarjeta: ${detalleDe(malas)}`) : dudosas.length ? gris(`tarjeta: ${dudosas.length} sin comprobar, el sitio no contestó`) : verde(`tarjeta: ${tarjetas.length} con fuente viva`);
   }
   const pal = deAuditor(corridas, "audit-palabras", juego);
   const vocab = pal ? parteDeAuditor("palabras (vocabulario)", pal, (f) => coincide(f, /^vocabulario/i)) : gris("palabras (vocabulario): sin auditor");
