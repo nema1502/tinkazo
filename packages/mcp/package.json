@@ -1,0 +1,50 @@
+{
+  "name": "tinkazo-mcp",
+  "version": "0.1.0",
+  "description": "A local MCP server so an assistant can run draws anyone can check on Stellar, without showing it the list of names.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://tinkazo.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nema1502/tinkazo.git",
+    "directory": "packages/mcp"
+  },
+  "keywords": [
+    "mcp",
+    "stellar",
+    "draw",
+    "verifiable",
+    "tinkazo"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "tinkazo-mcp": "./dist/tinkazo-mcp.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.es.md"
+  ],
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "quickjs-emscripten-core": "0.32.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "26.6.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7"
+  }
+}

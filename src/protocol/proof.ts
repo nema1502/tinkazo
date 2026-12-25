@@ -11,6 +11,7 @@
  */
 
 import "../version-nueva";
+import { MuyGrande, NavegadorViejo, descomprimir } from "./descomprimir";
 import type { TandasDeLaNoche } from "./noche";
 import { MAX_WINNERS } from "./select";
 
@@ -158,7 +159,7 @@ const toBase64Url = (bytes: Uint8Array): string => {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
-const fromBase64Url = (s: string): Uint8Array => {
+const fromBase64Url = (s: string): Uint8Array<ArrayBuffer> => {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
@@ -198,7 +199,14 @@ export async function encodeFragment(value: unknown): Promise<string> {
   return packed.length < json.length ? "z" + toBase64Url(packed) : "r" + toBase64Url(json);
 }
 
-/** Lo contrario de `encodeFragment`. Lanza si el texto no tiene el formato. */
+/**
+ * Lo que puede ocupar, ya descomprimido, lo que viene después del `#`: el mismo tope que los recibos de la v3 (`TOPES.enlace`). Una lista
+ * de 100.000 nombres con apellido ocupa entre 2 y 5 MB. Sin tope, un enlace de pocas letras armado a propósito se abre a cientos de
+ * megas y cuelga la pestaña de quien lo abre (#840).
+ */
+export const TOPE_DEL_FRAGMENTO = 8_000_000;
+
+/** Lo contrario de `encodeFragment`. Lanza si el texto no tiene el formato, o si al abrirse pasa `TOPE_DEL_FRAGMENTO`. */
 export async function decodeFragment(fragment: string): Promise<unknown> {
   const raw = fragment.replace(/^#/, "");
   if (raw.length < 2) throw new Error("proof-empty");
@@ -207,7 +215,13 @@ export async function decodeFragment(fragment: string): Promise<unknown> {
   let json: Uint8Array;
   if (kind === "z") {
     if (!hasCompression()) throw new Error("proof-no-decompression");
-    json = await through(new Blob([body as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")));
+    try {
+      json = await descomprimir(body, TOPE_DEL_FRAGMENTO);
+    } catch (e) {
+      if (e instanceof MuyGrande) throw new Error("proof-too-big");
+      if (e instanceof NavegadorViejo) throw new Error("proof-no-decompression");
+      throw e;
+    }
   } else if (kind === "r") {
     json = body;
   } else {
