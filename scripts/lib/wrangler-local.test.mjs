@@ -10,6 +10,7 @@ import {
   argumentosDeDev,
   armarEnSeco,
   armarToml,
+  VERSION_DE_WRANGLER,
   buscarWrangler,
   entornoDeWrangler,
   apagarYEsperar,
@@ -21,6 +22,7 @@ import {
   revisarArgumentosDeArmado,
   revisarArgumentosDeDev,
   revisarTomlContra,
+  versionDe,
   revisarTomlDeCorrida,
   seguirProceso,
   textoDevVars,
@@ -966,15 +968,28 @@ describe("qué wrangler", () => {
     expect(buscarWrangler({ raiz: c, entorno: { WRANGLER_JS: js } })).toBe(js);
   });
 
-  it("de la memoria de npx toma la versión 4 más nueva, comparando números y no letras", () => {
+  /** Una versión de wrangler en la memoria de npx de la carpeta `c`. */
+  const ponerEn = (c) => (hash, version) => {
+    const d = join(c, "_npx", hash, "node_modules", "wrangler");
+    mkdirSync(join(d, "bin"), { recursive: true });
+    writeFileSync(join(d, "bin", "wrangler.js"), "");
+    writeFileSync(join(d, "package.json"), JSON.stringify({ version }));
+    return join(d, "bin", "wrangler.js");
+  };
+
+  it("de la memoria de npx toma la versión con que se publica, aunque haya una más nueva", () => {
     const c = temporal();
-    const poner = (hash, version) => {
-      const d = join(c, "_npx", hash, "node_modules", "wrangler");
-      mkdirSync(join(d, "bin"), { recursive: true });
-      writeFileSync(join(d, "bin", "wrangler.js"), "");
-      writeFileSync(join(d, "package.json"), JSON.stringify({ version }));
-      return join(d, "bin", "wrangler.js");
-    };
+    const poner = ponerEn(c);
+    poner("a", "4.999.0");
+    const fijada = poner("b", VERSION_DE_WRANGLER);
+    poner("c", "4.998.0");
+    expect(buscarWrangler({ raiz: join(c, "sin-node-modules"), entorno: { npm_config_cache: c }, casa: join(c, "casa") })).toBe(fijada);
+    expect(versionDe(fijada)).toBe(VERSION_DE_WRANGLER);
+  });
+
+  it("si esa no está, toma la versión 4 más nueva, comparando números y no letras", () => {
+    const c = temporal();
+    const poner = ponerEn(c);
     poner("a", "4.9.0");
     const nueva = poner("b", "4.10.0");
     poner("c", "3.99.0");

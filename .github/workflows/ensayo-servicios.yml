@@ -1,0 +1,77 @@
+# El ensayo del portero y de la sala antes de publicarlos, con un botón: en Actions, El ensayo de los servicios, Run workflow. Corre
+# en la red de prueba con cuentas que nacen y mueren con esta máquina, y en unos quince minutos dice arriba del resumen si esa versión
+# se puede publicar. Cómo se lee y qué no prueba: docs/operacion.md, El ensayo antes de publicar el portero o la sala.
+#
+# No publica nada, no usa ningún secreto y no toca la red principal. Corre solo a mano, y uno a la vez: tarda y pide fondos al grifo de
+# la red de prueba, que se comparte.
+#
+# Solo ensaya commits que están en este repositorio, y corre su código en el ámbito de main. Baja las dependencias sin la memoria de
+# GitHub, que las corridas de main comparten, para no guardar ahí nada de otra rama. Eso baja el riesgo y no lo quita: el código de la
+# rama corre en la misma máquina que las acciones, y algo hecho a propósito podría escribir en esa memoria. Por eso no se ensaya una
+# rama que nadie leyó.
+#
+# Las acciones van fijadas por el SHA completo de su commit, los mismos de ci.yml.
+name: El ensayo de los servicios
+
+run-name: El ensayo de los servicios, ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Qué se ensaya (una rama, una etiqueta o un commit)
+        required: true
+        default: main
+        type: string
+      sala_publicada:
+        description: Si vas a publicar la sala, el commit de la que está publicada
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ensayo-servicios
+  cancel-in-progress: false
+
+jobs:
+  ensayo:
+    name: El ensayo de los servicios
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Con toda la historia: hace falta para encontrar la versión que se pide y para sacar el código de la sala publicada.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Qué commit se ensaya
+        id: elegir
+        env:
+          VERSION: ${{ inputs.version }}
+          SALA_PUBLICADA: ${{ inputs.sala_publicada }}
+        run: node scripts/ensayo-servicios.mjs --elegir
+      - name: Ir a ese commit
+        env:
+          COMMIT: ${{ steps.elegir.outputs.commit }}
+        run: git checkout --detach "$COMMIT"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - run: pnpm install --frozen-lockfile
+      - name: El ensayo
+        env:
+          SALA: ${{ steps.elegir.outputs.sala }}
+        run: node scripts/ensayo-servicios.mjs --sala "$SALA" --minutos 45 --salida "$RUNNER_TEMP/ensayo-servicios"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ensayo-servicios
+          path: ${{ runner.temp }}/ensayo-servicios
+          if-no-files-found: warn
+          retention-days: 14
