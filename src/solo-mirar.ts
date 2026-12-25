@@ -13,3 +13,7 @@ export function setSoloMirar(on: boolean): void {
 }
 
 export const esSoloMirar = (): boolean => soloMirar;
+
+/** Quien miraba desde su enlace pasó a la página sin volver a cargarla: `main.ts` le pone lo que a quien mira no se le pone. */
+export const DEJO_DE_MIRAR = "tinkazo:dejo-de-mirar";
+export const dejoDeMirar = (): void => void document.dispatchEvent(new Event(DEJO_DE_MIRAR));

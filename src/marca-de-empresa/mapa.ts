@@ -5,6 +5,7 @@ import { svgDeLlama, type PoseDeLlama } from "../ui/llama-lanuda";
 import { ESTACIONES, sePuedeEntrar, type Estacion, type EstadoDelCamino } from "./camino";
 import { CALENDARIO, CODIGO, PUESTITO, TILDE } from "./dibujo";
 import { tc, type ClaveDelCamino } from "./textos-camino";
+import { irAPagina } from "../se-va";
 
 /**
  * El mapa de una empresa: cuatro paradas unidas por un camino, como el de un juego, y la llama parada en la que toca. Hay una sola tecla
@@ -122,7 +123,7 @@ export function crearMapa(d: DepsDelMapa): Mapa {
     dice.append(nodo("strong", "", `${i + 1}. ${tc(e)}`), nodo("span", "mapa-elegido", s.dice[e] ?? ""), nodo("span", "sr-only", `. ${tc(hecha ? "hecha" : ahora ? "ahora" : "falta")}`));
     b.append(ficha, dice);
     b.addEventListener("click", () => {
-      if (d.abierta()) return e === "codigo" ? location.assign(d.direccion()) : undefined;
+      if (d.abierta()) return e === "codigo" ? irAPagina(d.direccion()) : undefined;
       if (sePuedeEntrar(d.estado(), e)) return d.entrar(e);
       sigue.textContent = tc("primero", { parada: tc(d.estado().sigue) });
       tecla.classList.remove("mapa-mira");
@@ -171,7 +172,7 @@ export function crearMapa(d: DepsDelMapa): Mapa {
   }
 
   tecla.addEventListener("click", () => {
-    if (d.abierta()) return location.assign(d.direccion());
+    if (d.abierta()) return irAPagina(d.direccion());
     d.entrar(d.estado().sigue);
   });
   return { raiz, pintar, enfocar: () => titulo.focus({ preventScroll: true }) };

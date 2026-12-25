@@ -35,6 +35,7 @@ import { hayModoOficial, network, txUrl } from "./stellar/config";
 import { filaVisible } from "./ui/ganadores-de-la-verificacion";
 import { fechaLarga } from "./ui/agrupar";
 import { esCelular, mandarTexto } from "./ui/mandar";
+import { recargarPagina } from "./se-va";
 
 /**
  * La página que comprueba un evento con varios sorteos (docs/recibo-v3.md, docs/protocolo-v3.md §13).
@@ -133,7 +134,7 @@ function pintar(): void {
   // pudo leer.
   const conBoton = vista.que === "fallo" ? !laCaraNueva() : vista.porque === "mas-nuevo";
   document.getElementById("ev3-otra-vez")?.remove();
-  if (conBoton) $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("volver"), "primary", () => location.reload())));
+  if (conBoton) $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("volver"), "primary", recargarPagina)));
   if (vista.que === "fallo") return escribirVeredicto("partial", decir("kFalta"), decir("sinMirarT"), [decir("sinMirarD")]);
   const titulo = ({ "no-es": "cortado", campo: "cortado", "mas-nuevo": "nuevo", "muy-grande": "grande", "navegador-viejo": "viejo" } as const)[vista.porque];
   escribirVeredicto("bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
@@ -218,7 +219,7 @@ let seVeQuienGano = false;
 function losSorteos(p: ParaLeer, c: Comprobado): Node[] {
   const tarjetas = tarjetasDe(p);
   seVeQuienGano = tarjetas.some((t) => t.orden !== null || t.premios.some((x) => x.quien !== null));
-  const acciones = laCaraNueva() ? [] : [nodo("div", { class: "ev3-acciones" }, $("btn-compartir"), boton(decir("volver"), "ghost", () => location.reload()))];
+  const acciones = laCaraNueva() ? [] : [nodo("div", { class: "ev3-acciones" }, $("btn-compartir"), boton(decir("volver"), "ghost", recargarPagina))];
   if (tarjetas.length === 0) return acciones;
   // El día, una sola vez y si alguien de afuera lo confirma: un enlace reenviado puede ser de hace semanas.
   const dia = tarjetas[0]?.sellada ?? null;

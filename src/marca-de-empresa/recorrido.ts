@@ -13,6 +13,7 @@ import { DIRECCION_DE_SORTEAR, conIdiomaYTema } from "./direcciones";
 import { crearMapa, tiraDelCamino } from "./mapa";
 import { MAXIMO_DEL_NOMBRE } from "./marca";
 import { tc } from "./textos-camino";
+import { irAPagina } from "../se-va";
 
 /**
  * Cómo entra una empresa: por el mapa, y de ahí a cada parada, que es un paso del creador de siempre. El Atrás del teléfono vuelve al mapa y
@@ -25,7 +26,7 @@ const CLAVE_DE_IDA = "tinkazo.empresa.ida";
 const CLAVE_DEL_PREMIO = "tinkazo.empresa.premio";
 
 /** El cambio de dirección vive aparte para que una prueba lo mire. El que ocurre solo pasa por el freno. */
-export const viaje = { reemplazar: irSolo, ir: (a: string): void => location.assign(a) };
+export const viaje = { reemplazar: irSolo, ir: irAPagina };
 
 /** Lo que dice el historial adentro de una parada. `aparte`: con Pedir que te sigan o Leer las bases abierto encima. */
 const enUnaParada = (x: unknown): x is { parada: Estacion; aparte?: boolean } => typeof x === "object" && x !== null && "parada" in x;

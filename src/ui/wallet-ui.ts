@@ -96,6 +96,7 @@ import { laSalaMira } from "./tapa-la-sala";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
+import { irAPagina, recargarPagina } from "../se-va";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1091,11 +1092,11 @@ function recargarParaEntrar(sigue?: Pedido): void {
     // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
     recordarSiVieneDeLaTecla();
     // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
-    if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
+    if (document.body.dataset.vista === "portada") history.replaceState(history.state, "", `${location.pathname}${location.search}#sortear`);
   } catch {
     /* sin almacenamiento, el chip sigue ofreciendo entrar */
   }
-  location.reload();
+  recargarPagina();
 }
 
 /**
@@ -2892,7 +2893,7 @@ function sumarAlProblema(problema: HTMLElement, texto: string, va?: AdondeSeSigu
 }
 
 function irA(va: AdondeSeSigue): void {
-  if (va.antes?.() !== false) location.assign(va.direccion);
+  if (va.antes?.() !== false) irAPagina(va.direccion);
 }
 
 /** Recuerda lo que se dijo de la campaña, y lo saca si entra alguien o empieza un sorteo. */

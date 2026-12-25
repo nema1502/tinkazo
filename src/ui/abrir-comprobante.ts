@@ -1,3 +1,4 @@
+import { irAPagina } from "../se-va";
 /**
  * Abre el comprobante de un sorteo desde la herramienta (issue 588).
  *
@@ -19,7 +20,7 @@ export interface FormasDeAbrir {
 
 const formasDeVerdad: FormasDeAbrir = {
   abrir: (enlace) => window.open(enlace, "_blank"),
-  ir: (enlace) => location.assign(enlace),
+  ir: irAPagina,
   enGrande: () => document.querySelector(".espera") !== null,
 };
 

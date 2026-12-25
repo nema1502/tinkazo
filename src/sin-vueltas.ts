@@ -1,3 +1,4 @@
+import { recargarPagina, reemplazarPagina } from "./se-va";
 /**
  * El freno de los saltos que la página hace sola (#854).
  *
@@ -60,13 +61,13 @@ function sePuede(destino: string): boolean {
 export function irSolo(destino: string): void {
   const va = new URL(destino, location.origin);
   const otra = va.origin === location.origin && va.pathname + va.search !== location.pathname + location.search;
-  if (otra && sePuede(va.href)) location.replace(destino);
+  if (otra && sePuede(va.href)) reemplazarPagina(destino);
   else frenar();
 }
 
 /** Vuelve a cargar esta página sola. Con el mismo tope. */
 export function recargarSolo(): void {
-  if (sePuede(`otra vez ${location.href}`)) location.reload();
+  if (sePuede(`otra vez ${location.href}`)) recargarPagina();
   else frenar();
 }
 
@@ -96,7 +97,7 @@ function frenar(): void {
   const probar = crear("button", otraVez as string, `${boton}margin-bottom:auto;background:#fff;border:2px solid #191919`);
   probar.addEventListener("click", () => {
     laPersonaLoPidio();
-    location.reload();
+    recargarPagina();
   });
   caja.append(crear("h1", dice as string, "margin:auto 0 0;max-width:560px;font:800 26px/1.3 system-ui,sans-serif;text-align:center;text-wrap:balance;color:var(--ink,#191919)"), ir, probar);
   // Lo de atrás no se lee ni se toca: dice que está abriendo, y ya no.

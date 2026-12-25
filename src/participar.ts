@@ -22,6 +22,7 @@ import { servicioDeSala } from "./sala/cliente";
 import { network } from "./stellar/config";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
 import { avisarError } from "./errores/aviso";
+import { irAPagina, recargarPagina } from "./se-va";
 
 const raiz = document.querySelector<HTMLElement>(".cmp");
 const estado = document.querySelector<HTMLElement>("#cmp-estado");
@@ -105,7 +106,7 @@ function salaTerminada(sala: string): (() => void) | null {
     if (!estado) return;
     const comoSeEligio = paraSeguir(texto, recuerdo.comprobante);
     if (recuerdo.resultado !== "gano") pintarAviso(estado, texto("cpTermino"), comoSeEligio);
-    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: () => location.assign(destinoDeRecibir(network.name)) });
+    else if (recuerdo.cuenta !== SIN_CUENTA) pintarAviso(estado, texto("cpTermino"), { texto: texto("cpRecibir"), alHacer: () => irAPagina(destinoDeRecibir(network.name)) });
     else {
       const apoyo = [texto("cpTerminoGanaste")];
       if (recuerdo.premio) apoyo.unshift(premioRecordadoEnIdioma(recuerdo, texto, getLang()));
@@ -160,7 +161,7 @@ function montarVista(campana: Campana, esEjemplo: boolean, enlace: EnlaceConSala
     memoria,
     red: network.name,
     enLinea: () => navigator.onLine !== false,
-    ir: (direccion) => location.assign(direccion),
+    ir: irAPagina,
     enlace: () => location.href,
     origen: () => location.origin,
     ...(typeof navigator.share === "function" ? { compartir: (enlace: string) => navigator.share({ url: enlace }) } : {}),
@@ -233,7 +234,7 @@ async function cargar(): Promise<void> {
   // una vez, y si sigue igual dice a quién avisar (`recarga.ts`).
   mostrarCarga(
     resultado.estado,
-    resultado.fijo ? () => void import("./campana/recarga").then((m) => m.probarOtraVez(sala, cargarConRed), () => location.reload()) : cargarConRed,
+    resultado.fijo ? () => void import("./campana/recarga").then((m) => m.probarOtraVez(sala, cargarConRed), recargarPagina) : cargarConRed,
   );
 }
 

@@ -21,6 +21,7 @@ import { MIRAR_MS, alTocarSellar, enElMomento } from "./linea-fuera-del-sorteo";
 import { type PremioQueEspera, elPaseDe, guardarElPase, guardarLosQueEsperan, losQueEsperanA, olvidarElPase, olvidarElPaseSiSalio, premiosDe, recienDijoQueNo } from "./premio-esperando-guardado";
 import { pideLaVentanaDelPremio } from "./premio-pide";
 import { currentSession } from "./wallet-ui";
+import { irAPagina } from "../se-va";
 
 export const TEXTOS_DEL_QUE_ESPERA: Record<Lang, { titulo: string; da: string; boton: string; falta: string; faltaSinNombre: string; verCodigo: string }> = {
   es: {
@@ -107,7 +108,7 @@ function pintar(): void {
   boton.textContent = hace;
   boton.addEventListener("click", () => {
     if (enElMomento()) return pintar();
-    location.assign(direccionDeRecibir(premio.sala, location.href));
+    irAPagina(direccionDeRecibir(premio.sala, location.href));
   });
   linea.replaceChildren(texto, boton);
   if (puesta) return;

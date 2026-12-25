@@ -2,6 +2,7 @@ import { getLang, onLangChange } from "./idioma";
 import { sabeDescomprimir } from "./sabe-descomprimir";
 import { sigueIgual } from "./sigue-igual";
 import "./pegar-comprobante.css";
+import { irAPagina } from "./se-va";
 
 /**
  * El campo de Comprobar: se pega el enlace del sorteo (o el mensaje entero) y se abre su comprobante. Lo que lee lo pegado
@@ -40,7 +41,7 @@ async function seLeeEntero(ir: string): Promise<boolean> {
 }
 
 /** Engancha el formulario. `ir` abre la página: va por parámetro para probarlo sin salir. */
-export function engancharPegar(form: HTMLFormElement, ir: (a: string) => void = (a) => location.assign(a)): void {
+export function engancharPegar(form: HTMLFormElement, ir: (a: string) => void = irAPagina): void {
   const campo = form.querySelector("input"), aviso = document.createElement("p");
   if (!campo) return;
   // El aviso se arma acá: al abrir la página no hay nada que decir, y así tampoco pesa.

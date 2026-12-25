@@ -13,6 +13,7 @@ import { anotarEntrePremios, esperarElShow, precargarElShow } from "../../ui/sho
 import { abrirJuntos } from "../celular";
 import { vestir } from "./cara";
 import type { Vestibulo } from "./vestibulo";
+import { irAPagina, recargarPagina } from "../../se-va";
 
 /**
  * La noche entera del celular de quien mira (#775): baja después de la entrada (`src/vivo.ts`), y se pone encima sin cambiar de página.
@@ -25,8 +26,8 @@ export function empezar(v: Vestibulo, id: string, fragmento: string): void {
   // Con `.n` al final: entró por el nombre del enlace (`camino.ts`).
   const porNombre = fragmento.endsWith(".n"), clave = porNombre ? fragmento.slice(0, -2) : fragmento;
   setLang(initialLang());
-  const irse = (): void => location.assign("/");
-  const vestido = vestir(v, { irse, recargar: () => location.reload() });
+  const irse = (): void => irAPagina("/");
+  const vestido = vestir(v, { irse, recargar: recargarPagina });
   // El iPhone solo deja sonar lo que arrancó adentro de un toque: el primero que haya ya lo deja listo.
   unlockAudioOnGesture();
   // Ver de nuevo se puede cortar. En el sorteo de verdad el botón no está (`../celular.ts`).

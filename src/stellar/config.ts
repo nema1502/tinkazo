@@ -1,6 +1,7 @@
 import deployments from "./deployments.json";
 import { cuponDelFragmento } from "./cupon-guardado";
 import { parseModeValue, type NetworkName } from "./modo-valor";
+import { irAPagina, recargarPagina } from "../se-va";
 
 /**
  * Configuración de red. El modo se decide una sola vez al cargar la página:
@@ -253,8 +254,8 @@ export function changeMode(target: NetworkName, hash?: string): boolean {
   try {
     if (typeof location === "undefined") return false;
     const next = urlForMode(location.href, target, hash);
-    if (next === location.href) location.reload();
-    else location.assign(next);
+    if (next === location.href) recargarPagina();
+    else irAPagina(next);
   } catch {
     return false;
   }

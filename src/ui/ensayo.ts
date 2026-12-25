@@ -9,6 +9,7 @@ import { elegirOtroJuegoParaVer } from "./draw";
 import { campanaNoSePisa } from "./campana-no-pisa";
 import { llevarATodoListo } from "./momentos/momentos";
 import { esDireccionDeMomento } from "./momentos/direccion";
+import { recargarPagina } from "../se-va";
 import { cumplirElToqueTemprano } from "./toque-temprano";
 
 /**
@@ -138,8 +139,8 @@ export function salirDelEnsayo(o: { conMiLista?: boolean; aTutorial?: boolean } 
       /* sin almacenamiento, la línea de la cuenta tiene su botón */
     }
   }
-  history.replaceState(null, "", `${location.pathname}${location.search}${o.aTutorial ? "#como-se-usa-fin" : "#sortear"}`);
-  location.reload();
+  history.replaceState(history.state, "", `${location.pathname}${location.search}${o.aTutorial ? "#como-se-usa-fin" : "#sortear"}`);
+  recargarPagina();
 }
 
 /** Se llama una vez, con la herramienta y la cuenta ya armadas. */

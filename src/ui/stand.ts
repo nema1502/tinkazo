@@ -12,6 +12,7 @@ import { newDraw } from "./draw";
 import { actualizarPaso } from "./siguiente";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { campanaNoSePisa } from "./campana-no-pisa";
+import { recargarPagina } from "../se-va";
 
 /**
  * El modo stand, en la página: rondas de ejemplo con los nombres de quienes
@@ -233,11 +234,12 @@ export async function salirDelStand(abrirIngreso = false): Promise<void> {
       /* sin almacenamiento, la línea de la cuenta tiene su botón */
     }
   }
-  history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
+  // Con lo que ya decía el historial: si el paso es de la pregunta que se cerró, la página nueva lo reconoce y lo gasta.
+  history.replaceState(history.state, "", `${location.pathname}${location.search}#sortear`);
   // La página nueva arranca arriba. La invitación a entrar solo se deja marcada desde Hacer un sorteo de verdad.
   history.scrollRestoration = "manual";
   scrollTo(0, 0);
-  location.reload();
+  recargarPagina();
 }
 
 /**

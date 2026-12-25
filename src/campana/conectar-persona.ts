@@ -54,6 +54,7 @@ import { sustituir } from "./sustituir";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
 import { VENTANA_RAPIDA_ENCENDIDA } from "./ventana-rapida";
 import type { LugarDeVolver } from "./volver-con-google";
+import { recargarPagina } from "../se-va";
 
 // La página lo pide con esta misma descarga cuando la sala ya no existe: uno aparte lo tendría que nombrar la entrada, que está en su tope.
 export { salaBorrada } from "./sala-borrada";
@@ -295,7 +296,7 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
   /** Otra persona en este celular: lo que recordaba era de quien estaba antes. */
   function empezarDeNuevo(): void {
     borrarMemoria(p.memoria, p.sala);
-    (p.recargar ?? (() => location.reload()))();
+    (p.recargar ?? recargarPagina)();
   }
   /**
    * La nota junto al botón de Google, como quedó pintada: si dice que se guarda el perfil, y si alguna vez cambió con esta página

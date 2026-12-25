@@ -25,7 +25,8 @@ export function entornoDelCupon(): EntornoDelCupon {
     enApp: enNavegadorDeApp(),
     almacen: almacenDeLaPestana(),
     direccion: () => ({ origen: location.origin, ruta: location.pathname, busqueda: location.search, fragmento: location.hash }),
-    reemplazar: (url) => history.replaceState(null, "", url),
+    // Al sacar el cupón con la herramienta a la vista, la dirección dice que es la herramienta: sola es la portada, y ahí llevaría el próximo Atrás.
+    reemplazar: (url) => history.replaceState(history.state, "", document.body.dataset.vista === "app" && !url.includes("#") ? `${url}#sortear` : url),
     sesion: () => {
       const s = currentSession();
       // Google o correo: la cuenta que firma y manda sola. Freighter (a mano) y la cuenta de prueba son billeteras propias.

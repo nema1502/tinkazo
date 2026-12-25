@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { DEJO_DE_MIRAR } from "../solo-mirar";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ParaComprobar } from "../campana/comprobar-panel";
 
@@ -729,8 +730,12 @@ describe("entrar una vez y quedarse", () => {
     expect(texto()).toContain("El sorteo en vivo terminó.");
     expect(ganadores()).toHaveLength(1);
     expect(document.querySelectorAll(".juntos .espera-accion")).toHaveLength(1);
+    // Pasa a la página sin volver a cargarla: se lo dice.
+    const sigue = vi.fn();
+    document.addEventListener(DEJO_DE_MIRAR, sigue, { once: true });
     document.querySelector<HTMLElement>(".juntos .espera-accion")?.click();
     expect(document.querySelector(".juntos")).toBeNull();
+    expect(sigue).toHaveBeenCalledTimes(1);
   });
 
   it("si el servicio contestó mal un rato y la pizarra vuelve, la noche sigue sola", async () => {

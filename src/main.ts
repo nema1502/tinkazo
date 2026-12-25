@@ -86,6 +86,7 @@ import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
 import { aSuPagina } from "./juntos/mundo/camino";
 import { irSolo } from "./sin-vueltas";
+import { DEJO_DE_MIRAR } from "./solo-mirar";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
 
@@ -226,6 +227,10 @@ $("btn-reverify").addEventListener("click", () => void reverify());
 $("btn-replay").addEventListener("click", replayAnimation);
 $("btn-otro-juego").addEventListener("click", elegirOtroJuegoParaVer);
 $("btn-again-sin").addEventListener("click", () => siguientePremio());
+// Atrás cierra lo que está abierto encima, y un toque de más no abre otra cosa (#854). Quien mira desde su celular no tiene nada de esto, hasta que pasa a la página.
+const cuidarLoAbierto = (): void => void cargaOpcional(import("./ui/lo-de-encima").then((m) => m.cuidarLoDeEncima()));
+if (/^#(espectador|participante|juntos)=/.test(location.hash)) document.addEventListener(DEJO_DE_MIRAR, cuidarLoAbierto, { once: true });
+else cuidarLoAbierto();
 // Siguiente premio también con el control de presentación (la flecha derecha y Avance de página), con el resultado quieto.
 void import("./ui/teclas-de-presentacion").then((m) => m.escucharTeclasDePresentacion()).catch(() => undefined);
 // Lo que pasa también se oye, y lo que el juego y el resultado tapan no se alcanza con el teclado (#593).
@@ -460,6 +465,8 @@ function initVistas(): void {
     // Los momentos de la herramienta (`#lista`, `#premios` y `#listo`), solo con su bandera: también son la herramienta.
     else if (body.dataset.ficha === "momentos" && momentoDelHash(h) !== null) setVista("app", "nuevo");
     else if (h === "#mis-sorteos") setVista("app", "historial");
+    // Sin nada, la de siempre: con Atrás hasta la portada, la dirección ya había vuelto y a la vista no cambiaba nada (#854).
+    else if (h === "") setVista(deApp ? "app" : "portada", deApp ? "nuevo" : undefined);
     else if (h === "#portada") setVista("portada");
     else if (h === "#como-se-usa" || h === "#como-se-usa-fin") {
       // "Cómo se usa" del menú "Más", desde cualquier página (o del final de la
@@ -479,6 +486,8 @@ function initVistas(): void {
   // Desde la portada, las hojas de la herramienta empiezan a bajar al pasar por un botón que la abre.
   if (body.dataset.vista !== "app") adelantarLaCarga(undefined, adelantarElMundo);
   addEventListener("hashchange", () => void porHash());
+  // Si además del ancla cambió otra parte de la dirección (el idioma), el navegador avisa solo con este.
+  addEventListener("popstate", () => void porHash());
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());
   });

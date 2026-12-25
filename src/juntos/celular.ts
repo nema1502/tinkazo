@@ -3,7 +3,7 @@ import { conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { LCOLORS, app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, setShowJunto, type Beacon } from "../state";
-import { setSoloMirar } from "../solo-mirar";
+import { dejoDeMirar, setSoloMirar } from "../solo-mirar";
 import { isMuted, silenciarPorAhora } from "../sound";
 import { vibrar } from "../vibrar";
 import { CUENTA_DE_LA_SALA_S, LECTURA_DE_LA_TARJETA_S, arranqueDelShow, lecturaMinimaS } from "../arranque-del-show";
@@ -1217,6 +1217,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       if (vestido) return vestido.irse();
       history.replaceState(null, "", location.pathname + location.search);
       cerrar();
+      dejoDeMirar();
     });
     caras.el.append(ir);
   };

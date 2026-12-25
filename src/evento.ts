@@ -48,6 +48,7 @@ import { enlacesParaVerificar } from "./evento-verificar";
 import { contarLasListasDelEvento } from "./lista-cerrada";
 import { recargarSolo } from "./sin-vueltas";
 import { sabeDescomprimir } from "./sabe-descomprimir";
+import { recargarPagina } from "./se-va";
 
 /**
  * La página de un evento: varios sorteos del mismo día, en un solo enlace.
@@ -838,7 +839,7 @@ async function main(): Promise<void> {
 }
 
 onLangChange(pintar);
-$("ev-otra-vez").addEventListener("click", () => location.reload());
+$("ev-otra-vez").addEventListener("click", recargarPagina);
 enlazarCompartir($<HTMLButtonElement>("ev-compartir"), () => evento?.titulo ?? "");
 enlazarCopiar($<HTMLButtonElement>("ev-copiar"));
 void main();

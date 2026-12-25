@@ -1,3 +1,4 @@
+import { recargarPagina } from "../se-va";
 /**
  * Probar de nuevo cuando la sala guarda una campaña que esta página no sirve (otra red, otro evento o una campaña que no se lee).
  * Pedirla otra vez traería lo mismo, pero una versión vieja de esta página guardada en el navegador sí se arregla recargando. Se
@@ -19,7 +20,7 @@ const CLAVE_DE_LA_RECARGA = "tinkazo-recarga";
 export function probarOtraVez(
   sala: string,
   pedir: () => void,
-  recargar: () => void = () => location.reload(),
+  recargar: () => void = recargarPagina,
   almacen: () => Storage = () => sessionStorage,
 ): void {
   let sePuedeRecargar = false;
