@@ -6,6 +6,7 @@ import { paraElViaje } from "../games/ediciones";
 import { estadoDelShow, ponerseAlDiaAlVolver } from "../games/en-hora";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
+import { roundTime } from "../protocol/quicknet";
 import { losElegidosDe } from "../personajes-elegidos";
 import type { Elegidos } from "../personajes-que-viajan";
 import { VESTIDOR } from "../personajes/clave";
@@ -137,6 +138,20 @@ const DECIRLO_ANTES_S = 7;
  */
 const VALE_TRAS_MS = 3_000;
 
+/**
+ * En la espera, cada cuánto se vuelve a escribir aunque nada haya cambiado: así un celular distingue a quien organiza, que se toma su
+ * tiempo, de una compu que se apagó. Pasado un rato se espacia, para no gastar las escrituras de la conexión, y pasadas unas horas no se
+ * dice más: un sorteo sellado que nadie lanzó no puede escribir toda la noche.
+ */
+const LATIDO_S = 30, LATIDO_LARGO_S = 120, LARGO_TRAS_S = 5 * 60, CALLAR_TRAS_S = 2 * 60 * 60;
+/** Cada cuánto late la espera de un sorteo cuya ronda ya pasó hace `s` segundos (negativo, falta). Pasado un buen rato, nada. */
+const latido = (s: number): { v?: number } => (s > CALLAR_TRAS_S ? {} : { v: s > LARGO_TRAS_S ? LATIDO_LARGO_S : LATIDO_S });
+/** Si dos escrituras cuentan lo mismo, sin mirar cada cuánto se late: decir que la sala sigue ahí no es una novedad de la noche. */
+const cuentanLoMismo = (a: string, b: string): boolean => {
+  const sinLatido = (x: string): string => x.replace(/,"v":\d+/, "");
+  return sinLatido(a) === sinLatido(b);
+};
+
 let guardado: Guardado | null = null;
 let red: Red = {};
 let reloj = 0;
@@ -146,8 +161,8 @@ let reloj = 0;
  * dejó de ir, y ya no se vuelve a decir en este show.
  */
 let show: { sello: object; n: number; t: number; par: number; dudosa: boolean; todos: boolean; fallo?: true } | null = null;
-/** Cuántos shows de este sello ya terminó la sala. */
-let vistos: { sello: object; n: number } | null = null;
+/** Cuántos shows de este sello ya terminó la sala, y cuál es en la cadena (sin número si no se sigue en vivo). */
+let vistos: { sello: object; n: number; k: string; i: string } | null = null;
 /** El sello que la espera en grande iba a lanzar sola: los celulares calculan la hora de su primer show sin esperar aviso. */
 let solo: object | null = null;
 /** La página se recargó con un sorteo a medias, y todavía no hay otro. */
@@ -215,6 +230,8 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   // El ensayo y el stand no tocan la noche: los celulares siguen con lo último.
   if (sinGrabar()) return null;
   const base = { ...paraElViaje(app.game), p: currentPace(), ...espera() };
+  // Lo último que se mostró, si ya se va por otra cosa: quien tuvo el teléfono apagado justo ahí se entera igual de si ganó.
+  const antes = vistos?.i && vistos.sello !== app.frozen ? { t: { k: vistos.k, i: vistos.i, m: vistos.n } } : {};
   const l = lista ? { l: { i: lista.id, k: lista.clave, h: lista.h, ...(lista.c ? { c: lista.c } : {}) } } : {};
   const f = app.frozen;
   if (!f || !seSigue(f)) {
@@ -222,8 +239,8 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
     const z = f ? "" : premioActual();
     const w = Math.max(1, Math.min(enteros(campo("nw")), Math.max(1, nombres.length)));
     // Un Amigo secreto, una campaña o una lista que nadie invitó a mirar no nombran nada: los celulares siguen esperando lo próximo.
-    if (f || !invitada || !laListaSeSigue(nombres, w, z)) return { ...base, x: cortado ? "c" : "e", q: 0, w: 1 };
-    return { ...base, x: cortado ? "c" : "e", q: nombres.length, w, ...(z ? { z } : {}), ...(nombres.length >= 2 ? l : {}) };
+    if (f || !invitada || !laListaSeSigue(nombres, w, z)) return { ...base, x: cortado ? "c" : "e", q: 0, w: 1, ...antes };
+    return { ...base, x: cortado ? "c" : "e", q: nombres.length, w, ...(z ? { z } : {}), ...(nombres.length >= 2 ? l : {}), ...antes };
   }
   if (!lista || lista.h !== f.listHash) return null;
   const w = Math.min(f.numWinners ?? enteros(campo("nw")), f.names.length);
@@ -237,15 +254,16 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
     ...(deAUno ? { o: 1 as const } : {}),
     ...l,
     d: { r: f.round, net: network.name, k: network.contractId ?? "", i: String(f.raffleId) },
+    ...antes,
   };
-  const d = app.drawn;
+  const d = app.drawn, late = latido(horaDeLaRonda() - roundTime(f.round));
   // Con la espera en grande abierta el sorteo sale solo cuando nace el número: el celular abre su tarjeta a la par.
   if (!d) {
     // Con la billetera propia lo lanza quien organiza, con un toque: el celular espera su hora.
     // Si la sala se saltea el show (`skipMotion`, la misma regla de `draw.ts`), los celulares tampoco lanzan uno.
     const sola = !skipMotion() && currentSession()?.aMano !== true && !!document.querySelector(".espera:not(.espectador)") && !document.querySelector(".espera .espera-accion");
     if (sola) solo = f;
-    return { ...sorteo, x: "s", ...(sola ? { u: 1 as const } : {}) };
+    return { ...sorteo, x: "s", ...late, ...(sola ? { u: 1 as const } : {}) };
   }
   const m = vistos?.sello === f ? vistos.n : 0;
   const numero = d.beacon.signature ? { b: d.beacon.signature.toLowerCase() } : {};
@@ -254,7 +272,7 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   const varios = show?.todos === true || (w > 1 && !deAUno && !orden);
   if (show && show.sello === f && show.n > m) return { ...sorteo, x: "j", m, j: { n: show.n, t: show.t, ...(varios ? { f: show.par || 1 } : show.par ? { p: show.par } : {}), ...(show.dudosa ? { d: 1 as const } : {}) }, ...numero };
   // Hay resultado y el show todavía no empezó, o no hay show: se dice recién cuando la sala lo mostró.
-  if (m === 0) return { ...sorteo, x: "s", ...numero };
+  if (m === 0) return { ...sorteo, x: "s", ...late, ...numero };
   // Si los que faltaban salieron juntos, desde cuál: lo sabe ese show o, si el enlace nació después, el resultado.
   const y = show?.sello === f && show.todos ? show.n - 1 : d.juntosDesde;
   return { ...sorteo, x: "m", m, ...(y !== undefined ? { y } : {}), ...numero };
@@ -277,6 +295,8 @@ let avisado = "";
 let borrador = "";
 let borradorDesde = 0;
 let borradorEscrito = Number.NEGATIVE_INFINITY;
+/** Cuándo salió la última escritura de la pizarra (reloj monótono). */
+let ultimoLatido = Number.NEGATIVE_INFINITY;
 
 /** Lo de ahora quedó en el navegador: si después falta, otra pestaña terminó la noche. */
 let enElNavegador = false;
@@ -630,10 +650,12 @@ export async function ponerAlDia(): Promise<void> {
       const que = contenido(guardado.lista);
       if (!que) return;
       const texto = JSON.stringify(que);
+      // En la espera también se escribe sin novedades, para decir que la sala sigue ahí.
+      const late = que.v !== undefined && performance.now() - ultimoLatido >= que.v * 1000;
       // Lo que no salía ya no hace falta: los celulares leen lo de ahora.
-      if (texto === guardado.escrito) salioBien();
+      if (texto === guardado.escrito && !late) salioBien();
       // Se muda también sin novedades: pasadas sus horas ya no se le podría escribir adónde sigue la noche.
-      if ((texto === guardado.escrito || !listo) && !porMudar(guardado.pizarra)) return;
+      if ((texto === guardado.escrito || !listo) && !late && !porMudar(guardado.pizarra)) return;
       if (que.x === "e" || que.x === "c") borradorEscrito = performance.now();
       if (porMudar(guardado.pizarra)) {
         const nueva = await crearHoja(que, red);
@@ -642,14 +664,17 @@ export async function ponerAlDia(): Promise<void> {
           return;
         }
         if (termino(nueva)) return;
-        const cambio = texto !== guardado.escrito;
+        const cambio = !cuentanLoMismo(texto, guardado.escrito);
         guardado.mudar = guardado.pizarra;
         guardado.pizarra = nueva;
         guardado.escrito = texto;
+        ultimoLatido = performance.now();
         if (cambio) anotar(que);
         else guardar();
         continue;
       }
+      // El plazo de la noche corre desde la última novedad: escribir que la sala sigue ahí no lo renueva.
+      const novedad = !cuentanLoMismo(texto, guardado.escrito);
       enCamino = new AbortController();
       const r = await escribir(guardado.pizarra, que, enCamino.signal);
       enCamino = null;
@@ -675,10 +700,12 @@ export async function ponerAlDia(): Promise<void> {
         guardado.pizarra = r.hoja;
         guardado.escrito = texto;
       }
+      ultimoLatido = performance.now();
       salioBien();
       const sobran = guardado.sobran ?? [];
       delete guardado.sobran;
-      anotar(que);
+      if (novedad) anotar(que);
+      else guardar();
       // La pizarra ya nombra la lista nueva: las de antes, con sus nombres, se van.
       if (sobran.length) void borrar(sobran);
     }
@@ -765,7 +792,7 @@ const avisos = {
     // Sin resultado la sala no pudo mostrar a nadie: un sorteo que se cortó y se va a volver a lanzar.
     if (app.frozen !== sello || !app.drawn) return;
     cortado = false;
-    vistos = { sello, n: Math.max(n, vistos?.sello === sello ? vistos.n : 0) };
+    vistos = { sello, n: Math.max(n, vistos?.sello === sello ? vistos.n : 0), k: network.contractId ?? "", i: seSigue(app.frozen) ? String(app.frozen.raffleId) : "" };
     apurar();
   },
 };
@@ -962,7 +989,7 @@ export function pedirElEnlace(op: Red = red, sola = false): Promise<string | nul
     }
     const seFue = van !== salidas, de = seFue ? alNacer : quienEsta();
     guardado = { corto: cortoDe(pizarra), pizarra, lista: { ...lista, ...suya }, escrito: JSON.stringify(que), mudar: null, t: Date.now(), ...(naceInvitada ? { invitada: true } : {}), ...(de.length ? { de } : {}), ...(seFue ? { otra: true } : {}) };
-    borradorEscrito = performance.now();
+    borradorEscrito = ultimoLatido = performance.now();
     anotar(que);
     escuchar();
     // Con la hora medida, la próxima escritura dice cuándo nació la noche aunque esta compu tenga mal la fecha.
@@ -1065,7 +1092,7 @@ export function olvidarLaNoche(o: { soloMemoria?: boolean } = {}): void {
   solo = null;
   borrador = "";
   borradorDesde = 0;
-  borradorEscrito = Number.NEGATIVE_INFINITY;
+  borradorEscrito = ultimoLatido = Number.NEGATIVE_INFINITY;
   red = {};
   if (!o.soloMemoria) {
     localStorage.removeItem(GUARDADO);

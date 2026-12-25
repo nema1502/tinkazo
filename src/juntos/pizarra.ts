@@ -86,6 +86,11 @@ export interface Pizarra {
   l?: { i: string; k: string; h: string; c?: string };
   /** El sorteo sellado: la ronda, la red, el contrato y el número. */
   d?: { r: number; net: NetworkName; k: string; i: string };
+  /**
+   * En la espera, cada cuántos segundos como mucho vuelve a escribir la sala aunque nada haya cambiado: si calla bastante más que eso, su
+   * compu se apagó. Una sala con el sitio de antes no lo dice, y ahí el silencio no quiere decir nada.
+   */
+  v?: number;
   /** 1 si la sala lo lanza sola cuando nace el número. */
   u?: 1;
   j?: Show;
@@ -96,6 +101,11 @@ export interface Pizarra {
    * esto cómo salieron, y su Ver de nuevo repite los mismos shows. Sin esto, cada premio tuvo el suyo.
    */
   y?: number;
+  /**
+   * Con la sala ya en otra cosa, el último sorteo que mostró: su contrato, su número y cuántos de sus shows terminó. El celular que estuvo
+   * apagado o sin internet justo ahí se entera de si ganó. Si la página de la sala se recargó en el medio no se sabe, y no va.
+   */
+  t?: { k: string; i: string; m: number };
   /** El número público con su firma, para el celular que no lo puede traer solo. */
   b?: string;
   /** La noche sigue en otra pizarra: esta llegó a su tope de cambios. */
@@ -147,6 +157,7 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (typeof j.a === "string" && j.a.length <= 20) p.a = j.a;
   if (j.o === 1) p.o = 1;
   if (j.u === 1) p.u = 1;
+  if (entero(j.v, 1, 3_600)) p.v = j.v;
   if (donde(j.n)) p.n = { i: j.n.i, k: j.n.k };
   if (donde(j.l) && ES_HUELLA.test(String((j.l as { h?: unknown }).h))) {
     const { h, c } = j.l as { h?: unknown; c?: unknown };
@@ -155,6 +166,8 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (typeof j.b === "string" && /^[0-9a-f]{96}$/.test(j.b)) p.b = j.b;
   if (entero(j.m, 0, 100_000)) p.m = j.m;
   if (entero(j.y, 0, 100_000)) p.y = j.y;
+  const t = j.t as { k?: unknown; i?: unknown; m?: unknown } | undefined;
+  if (t && typeof t.k === "string" && typeof t.i === "string" && /^[0-9]{1,20}$/.test(t.i) && entero(t.m, 1, 100_000)) p.t = { k: t.k, i: t.i, m: t.m };
   const d = j.d as { r?: unknown; net?: unknown; k?: unknown; i?: unknown } | undefined;
   if (d && entero(d.r, 1) && typeof d.i === "string" && /^[0-9]{1,20}$/.test(d.i) && contratoOficial(d.net, d.k)) {
     p.d = { r: d.r, net: d.net as NetworkName, k: String(d.k), i: d.i };

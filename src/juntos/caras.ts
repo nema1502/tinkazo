@@ -124,8 +124,9 @@ export function crearCaras(el: HTMLElement): Caras {
             ? `<div class="espectador-acc"><button class="ghost" type="button" data-otra-vez data-ico="ver">${esc(t("espVerDeNuevo"))}</button>` +
               `<button class="ghost" type="button" data-compartir data-ico="compartir">${esc(t("cmpBtn"))}</button>` +
               `<button class="ghost" type="button" data-comprobar data-ico="oficial">${esc(t("jvComprobar"))}</button></div>` +
-              `<p class="espectador-aviso" role="alert"></p><div class="jv-soy-lugar"></div>`
-            : ""),
+              `<p class="espectador-aviso" role="alert"></p>`
+            : "") +
+          `<div class="jv-soy-lugar"></div>`,
       );
       if (nueva) {
         uno(".espectador-ganadores")?.append(

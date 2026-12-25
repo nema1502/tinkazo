@@ -19,6 +19,8 @@ export type Fase = "e" | "s" | "j" | "m" | "c";
 export const ATENTO_MS = 3_000;
 /** Lo mismo en Rápido, que no lleva el 3, 2, 1: su show se anuncia solo 3,5 segundos antes. */
 export const ATENTO_RAPIDO_MS = 2_000;
+/** Justo antes de mostrar a quien ganó, cada cuánto pregunta si la sala ya lo mostró. Son unas décimas: va aparte de lo de abajo. */
+export const EN_EL_BORDE_MS = 500;
 /** Entre sorteo y sorteo. */
 export const TRANQUILO_MS = 6_000;
 /** Alrededor del nacimiento del número: ahí la sala escribe la hora del primer show. */

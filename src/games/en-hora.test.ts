@@ -242,6 +242,61 @@ describe("el reloj del show con horario", () => {
     expect(j.t()).toBeLessThan(12 + PASO_S + 1e-9);
   });
 
+  it("con el final ya suelto, espera justo antes de que se vea quién gana hasta que la sala lo mostró, y sigue sin saltar", () => {
+    const j = juego(), espero: boolean[] = [], retuvo = vi.fn();
+    let mostro = false;
+    const r = relojDelShow({ inicio: 0, alcanzar: true, retener: true, sigueSolo: () => true, yaSePuede: () => mostro }, { ritmo: 1, avisos: { alEsperarEnElBorde: (en) => espero.push(en), alRetener: retuvo } });
+    let now = 0;
+    const hasta = (ms: number): void => {
+      while (now < ms) r.cuadro((now += 16), j.paso, () => j.t() >= 6, undefined, () => 8 - j.t() <= PASO_S + 0.01);
+    };
+    hasta(9_000);
+    // Pasó su momento decisivo de largo, y no llegó a los ocho segundos, que es donde se ve.
+    expect(j.t()).toBeGreaterThan(7.9);
+    expect(j.t()).toBeLessThan(8);
+    expect([espero, retuvo.mock.calls.length]).toEqual([[true], 0]);
+    mostro = true;
+    hasta(9_016);
+    expect(j.t()).toBeLessThan(8.05);
+    hasta(10_000);
+    expect(j.t()).toBeCloseTo(8.95, 1);
+    expect(espero).toEqual([true, false]);
+  });
+
+  it("si el momento decisivo y el borde caen en el mismo paso, igual pregunta si la sala va a horario", () => {
+    const j = juego(), sigue = vi.fn(() => true);
+    const r = relojDelShow({ inicio: 0, alcanzar: true, retener: true, sigueSolo: sigue, yaSePuede: () => false }, { ritmo: 1 });
+    for (let now = 0; now <= 9_000; now += 16) r.cuadro(now, j.paso, () => j.t() >= 7.95, undefined, () => 8 - j.t() <= PASO_S + 0.01);
+    expect(sigue).toHaveBeenCalledTimes(1);
+    expect(j.t()).toBeLessThan(8);
+  });
+
+  it("si la sala ya lo mostró, en el borde no frena ni un cuadro", () => {
+    const j = juego(), espero = vi.fn();
+    const r = relojDelShow({ inicio: 0, alcanzar: true, retener: true, sigueSolo: () => true, yaSePuede: () => true }, { ritmo: 1, avisos: { alEsperarEnElBorde: espero } });
+    for (let now = 0; now <= 10_000; now += 16) r.cuadro(now, j.paso, () => j.t() >= 6, undefined, () => 8 - j.t() <= PASO_S + 0.01);
+    expect(j.t()).toBeCloseTo(10, 1);
+    expect(espero).not.toHaveBeenCalled();
+  });
+
+  it("un segundo antes del borde avisa que se acerca, una vez, para que la respuesta ya esté al llegar", () => {
+    const j = juego(), cerca = vi.fn(() => j.t()), r = relojDelShow({ inicio: 0, alcanzar: true, retener: true, sigueSolo: () => true, yaSePuede: () => true }, { ritmo: 1, avisos: { alAcercarse: cerca } });
+    for (let now = 0; now <= 10_000; now += 16) r.cuadro(now, j.paso, () => j.t() >= 6, undefined, (antes = 0) => 8 - j.t() <= PASO_S + 0.01 + antes);
+    expect(cerca).toHaveBeenCalledTimes(1);
+    expect(cerca.mock.results[0]?.value).toBeGreaterThan(6.8);
+    expect(cerca.mock.results[0]?.value).toBeLessThan(7.1);
+  });
+
+  it("al ponerse al día dice cuánto le falta: un tropezón no es llegar tarde", () => {
+    const j = juego(), dice: [boolean, number][] = [];
+    const r = relojDelShow({ inicio: 0, alcanzar: true }, { ritmo: 1, avisos: { alPonerseAlDia: (en, s) => dice.push([en, Math.round(s)]) } });
+    r.cuadro(0, j.paso, () => false);
+    r.cuadro(900, j.paso, () => false);
+    r.cuadro(916, j.paso, () => false);
+    r.cuadro(12_916, j.paso, () => false);
+    expect(dice).toEqual([[true, 1], [false, 0], [true, 12]]);
+  });
+
   it("el 3D dibuja una vez por cuadro: los pasos de en medio no lo dibujan", () => {
     const vistos: boolean[] = [];
     const r = relojDelShow({ inicio: 0 }, { ritmo: 1 });

@@ -11,7 +11,7 @@ import { LCOLORS, anotarGolpe, app as estado, auditaCon, drawAvatar, largoNomina
 import { musicBreath, musicCue, startMusic, stopMusic, type MusicStyle } from "../../music";
 import { beep, callarEfectos, note } from "../../sound";
 import { Cadencia, darLosPasos, Repartidor } from "../cuadros-parejos";
-import { anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
+import { PASO_S, anotarCierre, avisarCorona, relojDelShow, tomarHorario } from "../en-hora";
 import { abrirPrevia, mundoArmado } from "../previa";
 import { contarAlVideo, type FinalParaElVideo } from "../para-el-video";
 import { relevoDelEstadio, type QuienesSiguen } from "../mundo/relevo";
@@ -318,6 +318,11 @@ export interface PixiStage {
    * para el video del sorteo.
    */
   decisivoEn(reloj: () => number, desde: number, video?: FinalParaElVideo): void;
+  /**
+   * Cuándo se ve quién gana (el golpe, la fanfarria y el cartel), en el mismo reloj que `decisivoEn`: el celular de quien mira espera
+   * justo antes a que la sala lo haya mostrado (`en-hora.ts`, `yaSePuede`).
+   */
+  coronaEn?(cuando: () => number): void;
   onResize(fn: () => void): void;
   /** Quiénes siguen en juego ahora, según el plan: lo usa el mundo sin WebGL si tiene que seguir el show a la mitad (`mundo/relevo.ts`). */
   siguen?(fn: QuienesSiguen): void;
@@ -1015,6 +1020,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let enLaEscena = false;
   /** El momento decisivo que dijo el juego (`decisivoEn`), en su propio reloj. */
   let decisivo: { reloj: () => number; desde: number; video?: FinalParaElVideo } | null = null;
+  /** La hora en que se ve quién gana, si el juego la dijo (`coronaEn`). */
+  let coronaCae: (() => number) | null = null;
 
   let rafId = 0;
   let dead = false;
@@ -2026,6 +2033,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
     decisivoEn(reloj, desde, video) {
       decisivo = { reloj, desde, ...(video && { video }) };
     },
+    coronaEn(cuando) {
+      coronaCae = cuando;
+    },
     run(fn) {
       loopFn = fn;
       // Lo que de verdad se ve en este show. Si se pidió el 3D y no arrancó, el mundo sin WebGL desde el primer cuadro.
@@ -2054,6 +2064,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       const enElDecisivo = (): boolean => (decisivo ? decisivo.reloj() >= decisivo.desde : mitad > 0 && tJuego >= mitad);
       /** Cuánto le falta para eso, en segundos de juego. */
       const faltaParaElDecisivo = (): number => (decisivo ? decisivo.desde - decisivo.reloj() : mitad - tJuego);
+      /** El paso que sigue ya mostraría a quien gana, o falta para eso menos de `antes` segundos de reloj. */
+      const alBorde = (antes = 0): boolean => !!decisivo && !!coronaCae && coronaCae() - decisivo.reloj() <= (PASO_S + 0.01 + antes) / pace;
       if (reloj) {
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
@@ -2077,7 +2089,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
             loopFn?.(d, t + antes);
             tJuego += d;
             return !dead;
-          }, enElDecisivo, faltaParaElDecisivo);
+          }, enElDecisivo, faltaParaElDecisivo, alBorde);
           // La hora (del reloj de la página) del segundo 0 del juego: con el horario, la del ancla, no la del cuadro.
           if (primero) mark("arranco", String(Math.round(Date.now() - (performance.now() - reloj.inicioDelJuego()))));
           if (reloj.estado.retenidoS > 0) mark("retenido", reloj.estado.retenidoS.toFixed(2));

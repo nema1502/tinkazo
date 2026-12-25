@@ -951,6 +951,7 @@ export async function wheelPixi(names: string[], winners: readonly number[], bea
   // lo que le falta recorrer sale de la semilla: no se ve dónde para. Con varios premios es el mismo momento: ahí las flechas
   // de más empiezan a correr hasta su lugar.
   S.decisivoEn(() => tAll, momentoDecisivo(T_CREEP), finalDeLaRuleta(primero));
+  S.coronaEn?.(() => tCorona);
   let rot = -primero.startSeg * A;
   let buildTick = 0;
   let cur = personOf(Math.floor(primero.startSeg));
