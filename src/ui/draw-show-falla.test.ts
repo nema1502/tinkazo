@@ -20,7 +20,6 @@ const h = vi.hoisted(() => ({
   drawOnChain: vi.fn(),
   juego: vi.fn(),
   sonido: vi.fn(),
-  remember: vi.fn(),
   sesion: { address: "GAAA", aMano: true } as { address: string; aMano?: boolean },
 }));
 
@@ -65,7 +64,9 @@ vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
-vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
+// Sin fábrica: `draw.ts` pide Mis sorteos dos veces a la vez, y con una fábrica a la segunda Vitest le da el de verdad. Ese le pregunta a la
+// red, y si la respuesta llega con la prueba ya cerrada, la batería entera sale en rojo.
+vi.mock("./history");
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("./pantalla", () => ({ mostrarResultado: async () => undefined }));
 vi.mock("../stellar/monedas-eventos", () => ({ acreditarEnSegundoPlano: () => undefined }));
@@ -89,6 +90,8 @@ const grab = (): HTMLElement => document.getElementById("grab-estado") as HTMLEl
 const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
 
 async function sellar(): Promise<typeof import("../state")> {
+  // Entero antes de sortear: `draw.ts` lo pide dos veces a la vez.
+  await import("./history");
   const state = await import("../state");
   state.app.drawn = null;
   state.app.frozen = { names: [...V.list], listHash: V.list_hash, ts: 1, at: "", prize: "Una pizza", round: V.quicknet.round, numWinners: 3, raffleId: 7n } as never;
@@ -101,7 +104,6 @@ beforeEach(() => {
   sessionStorage.clear();
   h.drawOnChain.mockReset();
   h.juego.mockReset();
-  h.remember.mockReset();
   h.sesion = { address: "GAAA", aMano: true };
   // El show se cae justo después de fijar el resultado: el sonido del juego no se pudo preparar.
   h.sonido.mockReset().mockImplementation(() => {
