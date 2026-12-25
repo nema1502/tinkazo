@@ -185,8 +185,9 @@ export function grabador(cfg = {}) {
         rec.siguen.push([r3(t), ...q]);
       }
     }
+    // Se sabe quién ganó cuando sale el cartel. Con la cara nueva no hay cartel en el estadio: la hora la dice la marca \`corona\`.
     const podio = lasCapas()[4];
-    if (rec.revelado === null && podio && podio.children.some((ch) => ch.visible)) rec.revelado = r3(t);
+    if (rec.revelado === null && (ds.corona !== undefined || (podio && podio.children.some((ch) => ch.visible)))) rec.revelado = r3(t);
     if (cuadro++ % CFG.cada === 0) foto(t);
   }
   const bombear = () => {

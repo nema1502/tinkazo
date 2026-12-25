@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hash } from "../tres/ids";
-import { ASOMAN, CABEN, CON_EL_CARTEL, EN_LA_TIZA, GRANDES, SALTA, SALTO_DE_AFUERA, SE_SUMAN, SUBE, VUELVE, altoDePersona, conNombreEnElFinal, cuandoLoEngancha, cuandoSuben, filasDe, filasDeMas, leFaltaSubir, llegaDesde, losQueLlegan, lugaresDelFinal, paraLosGolpes, radioEnMano, rondaDe, saleDe, salto, sitioDe, sitioDeEntrada, sitioDeMas, terminaConVarios, tiro, vuelo, type Salida } from "./trompo-historia";
+import { ASOMAN, CABEN, CON_EL_CARTEL, EN_LA_TIZA, GRANDES, horaDeSalir, SALTA, SALTO_DE_AFUERA, SE_SUMAN, SUBE, VUELVE, altoDePersona, conNombreEnElFinal, cuandoLoEngancha, cuandoSuben, filasDe, filasDeMas, leFaltaSubir, llegaDesde, losQueLlegan, lugaresDelFinal, paraLosGolpes, radioEnMano, rondaDe, saleDe, salto, sitioDe, sitioDeEntrada, sitioDeMas, terminaConVarios, tiro, vuelo, type Salida } from "./trompo-historia";
 
 /**
  * La historia del trompo, en cuentas: nadie se para encima de nadie, ningún trompo que vuelve a la mano atraviesa a otra persona, y
@@ -243,9 +243,9 @@ describe("con varios premios", () => {
     expect(conNombreEnElFinal(once, cuandoSuben(11, 60), 99)).toEqual([1, 2]);
   });
 
-  it("de quien sale antes con un premio, el relator no dice que perdió el suyo como cualquiera", () => {
+  it("si alguien sale antes con un premio, en esa ronda el relator no nombra a nadie que sale: callar a uno solo lo delataría", () => {
     const juego = readFileSync("src/games/pixi/trompo.ts", "utf8"), sacar = juego.slice(juego.indexOf("  function knockOut("), juego.indexOf("  /** El golpe guionado"));
-    expect(sacar).toMatch(/if \([^\n]*!premiados\.has\(v\.idx\)[^\n]*\) \{\s+lastOutSaid = tAll;\s+pesca = /);
+    expect(sacar).toMatch(/if \([^\n]*!neutra [^\n]*\) \{\s+lastOutSaid = tAll;\s+pesca = /);
     expect(juego.match(/cTroOut\(/g)).toHaveLength(1);
   });
 
@@ -264,5 +264,18 @@ describe("con varios premios", () => {
     // Si ganan todas y entran, llegan todas: no hay nadie de más. Si no entran, los primeros, y otra de las que ganan al lado.
     for (const n of [2, 3, 5, 12]) expect(losQueLlegan(Array.from({ length: n }, (_, i) => i), n)).toHaveLength(n);
     for (const n of [60, 200]) expect(losQueLlegan(Array.from({ length: n }, (_, i) => i), n).length).toBeLessThan(n);
+  });
+});
+
+describe("a qué hora sale cada uno", () => {
+  it("primero muchos juntos y los últimos de a uno, con aire para leer su nombre, y el último a la misma hora de siempre", () => {
+    for (let m = 1; m <= 200; m++) {
+      const dura = Math.min(7.8, 2.6 + m * 0.32) - 0.7, horas = Array.from({ length: m }, (_, i) => horaDeSalir(i, m, 5.3, dura)), pasos = horas.slice(1).map((h, i) => h - (horas[i] as number));
+      expect(horas[0], `${m}`).toBeGreaterThan(5.3);
+      expect(horas.at(-1), `${m}`).toBeCloseTo(5.3 + dura * (m / (m + 1)) ** 0.8, 9);
+      for (const p of pasos) expect(p).toBeGreaterThan(0);
+      for (const p of pasos.slice(-7)) expect(p, `${m}`).toBeGreaterThanOrEqual(0.44);
+      if (m > 20) expect(pasos[5]).toBeLessThan(0.44);
+    }
   });
 });

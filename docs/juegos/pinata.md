@@ -1,6 +1,6 @@
 # Piñata
 
-Adentro de la piñata hay un dulce para cada quien, menos uno. En su lugar hay una estrella. Con cada palo vuelan dulces a las manos de su gente: cada quien salta, ataja el suyo, y se le prende. Nadie se va, y el patio se llena de luces. Cuando faltan dos personas la piñata se abre: la estrella y el último dulce suben al cielo, bajan bailando juntos, y a quien ataja la estrella todos le echan mistura.
+Adentro de la piñata hay un dulce para cada quien, menos uno. En su lugar hay una estrella. Con cada palo vuelan dulces a las manos de su gente: cada quien salta, ataja el suyo, y se le prende. Quien ya tiene el suyo no juega más: se queda en el patio, en penumbra y con su farolito encima. Cuando faltan dos personas la piñata se abre: la estrella y el último dulce suben al cielo, bajan bailando juntos, y a quien ataja la estrella todos le echan mistura.
 
 **Identificador:** `pinata` · **Probalo:** [tinkazo.app/?demo=pinata](https://tinkazo.app/?demo=pinata) · **Agregado:** 28 de septiembre de 2026 · **Contada de nuevo:** 22 de diciembre de 2026 (issues 773 y 775)
 
@@ -20,8 +20,11 @@ En segundos de juego, con 12 personas y sin estirar.
 | 1,3 | Entran los dulces en remolino: uno por persona, menos uno. "¡11 dulces y una estrella!" |
 | 2,3 | Entra la estrella, y la piñata se prende por adentro |
 | 3,5 en adelante | Los palos. Cada dulce sale por el lado de su persona y en 0,55 a 0,7 s está en sus manos. Es de papel crema, igual para todos, y recién ahí toma el color de su dueño y se prende. La piñata pierde flecos, y por las rajaduras sale cada vez más luz |
+| 0,7 antes de cada dulce | La luz cae sobre la persona a la que le toca, con su nombre en grande. Los nombres de quienes siguen no se apagan. Cuando lo ataja se le prende encima un farolito, que queda hasta el final, y su persona queda en penumbra: ya no juega. El relator dice "¡Ana ya tiene su dulce!" ([Cómo sale cada persona](../juegos.md#cómo-sale-cada-persona)) |
+| A quien pega le cae el suyo | Le queda en la cabeza, que con la venda no lo ve venir. Alguien que todavía no tiene su dulce corre a su lado, el palo va de una mano a la otra y la venda pasa con él. Quien pegaba toma su dulce y corre al lugar que quedó libre. El palo siguiente espera 1,8 s, para que se vea entero |
 | Un palo al aire | Quien tiene la cuerda la sube de un tirón: la piñata se escapa |
 | Quedan dos | Salen al frente, cada una por su lado y sin cruzar por donde se mece la piñata |
+| El susto | Después del último palo y antes de la rotura, cuando ya nadie está atajando, un dulce se asoma y no sale. A esa persona le toca como a las demás, con su luz y su ficha, se agarra la cara (si es quien pega, se sube la venda con la otra mano, sin soltar el palo) y, cuando el dulce vuelve a entrar, la ficha se pone verde. En ese arco la rotura espera hasta 2 s más |
 | La rotura | Se abre. La estrella y el último dulce suben por encima del papel picado y las dos personas corren al medio |
 | 0,6 a 0,85 después | Las luces se quedan quietas, y todas las caras miran para arriba. El patio baja apenas, al 80 % |
 | Hasta 1,9 | Bajan bailando una alrededor de la otra |
@@ -30,7 +33,7 @@ En segundos de juego, con 12 personas y sin estirar.
 
 ## Lo que la piñata hace a propósito
 
-**El palo no decide nada.** El orden en que salen los dulces está sembrado con la ronda (`quienesCaen`, en `pinata-plan.ts`). Quien pega es alguien de la lista y sale de los nombres, nunca del resultado: puede ser quien gana, y entonces suelta el palo y corre al medio como cualquiera. Si le toca un dulce, le queda en la cabeza, porque no lo ve venir.
+**El palo no decide nada.** El orden en que salen los dulces está sembrado con la ronda (`quienesCaen`, en `pinata-plan.ts`). Quien pega es alguien de la lista y sale de los nombres, nunca del resultado: puede ser quien gana, y entonces suelta el palo y corre al medio como cualquiera. Si le toca un dulce, le queda en la cabeza, porque no lo ve venir. Queda en penumbra como los demás y, cuando ya se abrió y tiene las manos libres, lo toma y se lo queda.
 
 **No se sabe quién gana hasta el golpe.** Hasta 0,3 s antes, las últimas personas y las luces hacen lo mismo. El contador sigue en 2, porque la del último dulce lo ataja con el golpe y no cuando la piñata se abre. El 3D no recibe quién gana: para quién es cada luz le llega cuando ya baja a sus manos.
 
@@ -69,13 +72,15 @@ Cada muñeco es alguien de la lista, el mismo que tiene en la lista y en el resu
 
 El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últimas personas, entra corriendo.
 
-**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Quien ataja lo conserva 1,25 s más. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
+**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
 
-**Nada atraviesa nada.** Donde barre la piñata no pisa nadie hasta que se abre, y las últimas corren sin tocar a nadie: `pinata-ronda.test.ts` lo recorre con todas las parejas de lugares.
+**Quien pega** sale de los nombres de la lista. Cada vez que le cae su dulce, sigue otra persona, elegida con la misma cuenta (`quienPega`, en `pinata-plan.ts`), que mira solo quiénes faltan y cómo se llaman, que es lo que todos ven. Por eso antes de cada palo quien pega gana tan seguido como cualquiera de las demás que faltan, y quien da el que abre la piñata todavía sigue en juego. Lo comprueban `pinata-plan.test.ts`, con miles de rondas, y la señal `quien-pega` del auditor de delatores. Hasta el 24 de diciembre de 2026 pegaba siempre la misma persona y su dulce era el último: a la vista de todos, y casi seguro que no ganaba.
+
+**Nada atraviesa nada.** Donde barre la piñata no pisa nadie hasta que se abre, y las últimas corren sin tocar a nadie: `pinata-ronda.test.ts` lo recorre con todas las parejas de lugares. También cuando el palo pasa de manos: quien pega se para detrás de la piñata o delante, según con qué mano lo agarra, y quien viene del otro lado le salta por encima (`cambioDePalo`).
 
 ## Los tiempos y la cámara
 
-Entre cinco y nueve palos, según cuánta gente haya, cada vez más seguidos. Con pocos dulces hay un palo al aire antes de cada uno que suelta, y con dos personas dos al aire antes de la rotura. La piñata es un péndulo que se amortigua, y el empujón de cada palo tiene tope.
+Entre cinco y nueve palos, según cuánta gente haya, cada vez más seguidos. Con hasta dieciocho personas cada uno suelta dos dulces como mucho, y los dos últimos, de a uno: en un celular parado entran dos nombres grandes a la vez, y así a cada quien se le ve su luz y se le lee su nombre. Con pocos dulces hay un palo al aire antes de cada uno que suelta, y con dos personas dos al aire antes de la rotura. La piñata es un péndulo que se amortigua, y el empujón de cada palo tiene tope.
 
 La cámara muestra el patio entero y sigue a la piñata un cuarto de su vaivén. Con las dos últimas al frente se abre un poco, mira al cielo mientras suben las luces, y baja con ellas hasta las manos que las esperan. Con más de diez estrellas no se acerca: cada quien está en su lugar.
 

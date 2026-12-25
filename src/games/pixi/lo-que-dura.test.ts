@@ -64,8 +64,8 @@ describe.each([
           for (const p of RITMOS) {
             forzarRitmo(p);
             const dura = segundos * paceFactor() + fijos + TARJETA + (conCuenta(p) ? CUENTA_SECONDS : 0), dice = segundosDelShow(p, cual, n, premios);
-            // Cada ronda cuenta otra historia y las hay un poco más largas: tres segundos es lo que mueven.
-            if (Math.abs(dura - dice) >= 3) lejos.push(`${p}, ${n} personas, ${premios} premios, ronda ${s}: dice ${dice} y dura ${dura.toFixed(1)}`);
+            // Cada ronda cuenta otra historia y las hay un poco más largas: tres segundos es lo que mueven, y dos décimas más si en la Piñata el palo cambia de manos.
+            if (Math.abs(dura - dice) >= 3.2) lejos.push(`${p}, ${n} personas, ${premios} premios, ronda ${s}: dice ${dice} y dura ${dura.toFixed(1)}`);
           }
         }
       }
