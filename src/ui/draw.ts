@@ -93,7 +93,12 @@ import { seguirEnPantallaCompleta } from "../games/overlay";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
 import { contar, contarPractica, errorContable, refDe } from "../contar";
 import { acreditarEnSegundoPlano } from "../stellar/monedas-eventos";
-import { ponerTextoDelSello } from "./sin-sello-textos";
+import { hayVersionNueva, isStaleChunkError, yaSeDijo } from "../version-nueva";
+import { firmaQueLlego } from "./numero-que-llego";
+import { marcarElMomento } from "./momento-en-la-pagina";
+import { comoEstaInternet, sinSalida } from "../stellar/como-esta-internet";
+import { sinSelloAhora } from "./sin-sello-textos";
+import { alRecargarVuelve } from "./quien-repone";
 import { accionDePagarConMiCuenta, noCubreElCosto, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
 import { contarLaListaCerrada } from "../lista-cerrada";
 import { vestirCaras } from "./cara-de-persona";
@@ -139,7 +144,8 @@ async function resolveBeacon(
   // El modo stand nunca toca la red para elegir, con o sin internet: no hay dos caminos ni detección de red que falle en vivo.
   if (enStand()) return faroDeStand(round);
   // Con plazo por pedido: un relay colgado cuenta como uno que falló, y se pasa al siguiente (`pedido-con-plazo.ts`).
-  const { signature } = await fetchRound(round, { ...pedidos, onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
+  // Si la página ya lo trajo antes de ofrecer el juego (`numero-que-llego.ts`), es ese.
+  const signature = firmaQueLlego(round) ?? (await fetchRound(round, { ...pedidos, onAttempt, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) })).signature;
   // En un worker, que la cuenta regresiva levantó: la cortina no se traba.
   if (!(await verifyRoundAsync(round, signature))) throw new Error("bad-signature");
   return { round, randomness: bytesToHex(randomnessOf(signature)), signature };
@@ -2103,6 +2109,7 @@ function alNoCoincidir(g: PorGrabar, esperados: number[], grabados: number[]): v
   yaNoVaASuPagina(g.sello);
   if (!sigueEnPantalla(g) || !app.drawn) return;
   app.drawn.noCoincide = true;
+  marcarElMomento();
   // Issue 624: si el resultado ya se había cerrado, sus ganadores quedaron anotados (`showAgain`). En duda no ganó nadie.
   olvidarQuienesGanaron(quienesSalieron().map(([nombre]) => nombre), selloDeAhora());
   apagarCompartir();
@@ -2248,6 +2255,12 @@ function apagarCompartir(): void {
  * para volver a probar. `o.solo`: lo que falló es el reintento solo de cada minuto, que no se vuelve a contar.
  */
 async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, firmas: number): Promise<"en-el-momento" | void> {
+  // Lo que falta para guardarlo es de una versión que ya no está publicada: probar de nuevo no lo arregla, recargar sí. Tampoco si ya se
+  // volvió a probar con internet andando: el navegador se acuerda de la parte que no bajó, y no la vuelve a pedir.
+  if (isStaleChunkError(error)) {
+    if (await hayVersionNueva()) return alFaltarUnaParte(g, "grabOtraVersion");
+    if ((o.solo || o.aPedido) && !sinSalida(await comoEstaInternet())) return alFaltarUnaParte(g, "grabFaltaRecargar");
+  }
   const { errorKey } = await import("../stellar/errores");
   const caja = cajaDeLaGrabacion();
   const solo = o.solo === true;
@@ -2331,6 +2344,47 @@ async function alNoGuardar(g: PorGrabar, error: unknown, o: IntentoDeGrabar, fir
     return;
   }
   await decirPorQueNoSeGuardo(g, caja, error, conSegunda);
+}
+
+/**
+ * Lo que guarda el sorteo no se puede bajar sin recargar (se publicó otra versión, o el corte lo dejó a medias). No se guarda solo, así que no se dice eso:
+ * con quien ganó en grande, la línea calma de siempre, y al cerrar, qué pasa y Recargar y seguir. Al recargar, el sorteo vuelve a su
+ * lugar con Guardar el sorteo a mano (`retomarElResultado`). Eso lo hace la pantalla del mundo: sin ella, o en la página de una campaña, nadie
+ * lo repone, y se termina en Mis sorteos, que ya lo tiene anotado.
+ */
+function alFaltarUnaParte(g: PorGrabar, clave: "grabOtraVersion" | "grabFaltaRecargar"): void {
+  esperas.delete(g.sello);
+  if (!sigueEnPantalla(g)) {
+    anotarEnMisSorteos(g, { porGrabar: true });
+    return avisarElAnteriorSinGuardar(g);
+  }
+  const caja = cajaDeLaGrabacion();
+  if (enElAnuncio()) decirQueFaltaEnLaPagina(caja);
+  alCerrarElAnuncio(() => {
+    if (!sigueEnPantalla(g) || grabandoAhora.has(g.sello)) return;
+    if (clave === "grabOtraVersion") yaSeDijo();
+    devolverLaVoz(caja);
+    caja.style.display = "block";
+    caja.className = "txstatus bad";
+    caja.dataset.grabacion = "error";
+    const vuelve = alRecargarVuelve() && !g.sello.v3, tecla = vuelve ? "grabRecargar" : "vFinishAbrirMis";
+    caja.textContent = t(vuelve ? clave : "grabDesdeMis");
+    const accion: AccionError = {
+      texto: t(tecla),
+      ejecutar: () => {
+        if (!vuelve) history.replaceState(null, "", `${location.pathname}${location.search}#mis-sorteos`);
+        location.reload();
+      },
+    };
+    recuperacion = { sello: g.sello, accion };
+    const btn = $<HTMLButtonElement>("btn-draw");
+    btn.disabled = false;
+    btn.classList.add("lista");
+    btn.dataset.i = tecla;
+    btn.textContent = accion.texto;
+    verError(caja, accion);
+    enfocarSiEstaLibre(btn);
+  });
 }
 
 /** Mientras la sala mira el show o el resultado en grande, la línea de la grabación que no se pudo guardar: calma y sin botón. */
@@ -3578,7 +3632,7 @@ export interface LoQueSeDeja {
 }
 
 /** El comprobante del resultado a la vista, corto si ya lo hay. Vacío mientras se arma, en duda, o si queda algún premio por ver: nombra a todos. */
-export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() ? "" : cortoLink || proofLink);
+export const comprobanteDeAhora = (): string => (!app.drawn || enDuda() || faltanLugaresPorVer() || esDeAmigo() || sinSelloAhora(app.frozen) ? "" : cortoLink || proofLink);
 
 /** Lo que la pantalla del mundo le pide a la del show para volver a mostrar lo que ya salió. Devuelve si quedó en la escena. */
 function volverALaEscena(lugar: number | null): boolean {
@@ -4110,6 +4164,7 @@ export function siguientePremio(todos = false): void {
     }
     drawn.revelados = revelados;
     if (juntos) drawn.juntosDesde = vistos.length;
+    marcarElMomento();
     reveal(frozen.names, drawn.winners, drawn.beacon, frozen.listHash);
     avisarQueMostro(frozen, revelados);
     // Los celulares que miran con el QR van de a uno, como la sala (issue 627): este lugar se les escribe recién ahora,
@@ -4466,7 +4521,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   if (modo === "ausente" && !ausente) return;
   pantallaDelShow()?.noEstaba(ausente ? { nombre: etiquetaDe(ausente), premio: frozen.prize } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, falto: ausente ? etiquetaDe(ausente) : "", lugar: ausente ? k : -1, enlace: cortoLink || proofLink } }));
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, falto: ausente ? etiquetaDe(ausente) : "", lugar: ausente ? k : -1, enlace: sinSelloAhora(frozen) ? "" : cortoLink || proofLink } }));
   // Cuántos premios se llevaba quien no está: con varias participaciones pudo salir más de una vez, y se va
   // con todas sus líneas, así que todos sus premios se sortean de nuevo. Sin los modos es siempre uno.
   const premiosDelAusente = modo === "ausente" ? drawn.winners.filter((i) => elNombre(frozen.names[i] ?? "") === ausente).length : 0;
@@ -5039,8 +5094,9 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
     const avisoAmigo = document.getElementById("amigo-aviso");
     if (avisoAmigo && sinComprobante) avisoAmigo.style.display = "none";
   }
-  // Y el QR no invita a comprobar lo que no se puede comprobar: dice que no hay sello y qué se ve al escanearlo.
-  ponerTextoDelSello(document.querySelector<HTMLElement>("#qr-box .kicker"), "qrDelResultado", sinSello);
+  // El enlace ya está: quien mira esta caja (`mundo/despues.ts`) se vuelve a pintar, aunque el dibujo del QR tarde o no llegue.
+  const leyenda = document.querySelector<HTMLElement>("#qr-box .kicker");
+  if (leyenda) leyenda.textContent = t("qrCaption");
   // Un comprobante nuevo empieza con su enlace largo; si ya se había compartido, con su corto.
   cortoLink = sinComprobante ? "" : (cortoGuardado(link)?.corto ?? "");
   // Y ahora se completa la fila del historial con el ganador y el comprobante.
@@ -5095,8 +5151,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   if (!sinComprobante && !faltaVerAlgo() && !isSecretSanta(names.length, winners.length, f.prize)) {
     juntarAlEvento(f, link, winners.map((i) => names[i] ?? ""));
   }
-  // Sin comprobante no hay qué escanear: el QR se esconde, y la pantalla grande tampoco lo muestra (`proofLink` vacío).
-  if (sinComprobante) mostrarPieza($("qr-box"), false);
+  // Sin comprobante no hay qué escanear, y sin sello no hay qué comprobar: el QR se esconde, y la pantalla grande tampoco lo muestra.
+  if (sinComprobante || sinSello) mostrarPieza($("qr-box"), false);
   else void paintQr(cortoLink || link);
   return sinComprobante ? "" : link;
 }

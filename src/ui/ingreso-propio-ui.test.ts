@@ -639,6 +639,90 @@ describe("con el ingreso propio en Oficial", () => {
   };
   const contesta = (async () => new Response(null)) as typeof fetch;
 
+  it("si la ventana no baja lo dice en el acto, aunque nadie conteste si hay otra versión, y no lo cambia después", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<script type="module" src="/assets/index-VIEJA.js"></script>');
+    try {
+      let cortar: () => void = () => undefined;
+      const p = await sinLaVentana(noBaja, (() => new Promise((_, no) => (cortar = () => no(new TypeError("Failed to fetch"))))) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]), { timeout: 5_000 });
+      cortar();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
+      expect(document.getElementById("version-nueva")).toBeNull();
+    } finally {
+      document.head.querySelector('script[src*="VIEJA"]')?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("el Recargar de esa cinta vuelve con la ventana de entrar solo mientras sea lo que falta: con un sorteo sin terminar recarga y nada más", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<script type="module" src="/assets/index-VIEJA.js"></script>');
+    try {
+      const p = await sinLaVentana(noBaja, (async () => new Response('<!doctype html><script type="module" src="/assets/index-NUEVA.js"></script>', { headers: { "content-type": "text/html" } })) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(document.getElementById("version-nueva")).not.toBeNull(), { timeout: 5_000 });
+      const recargar = document.querySelector<HTMLButtonElement>("#version-nueva button");
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      p.pedidos.length = 0;
+      recargar?.click();
+      await new Promise((r) => setTimeout(r, 30));
+      // Ni le habla de entrar ni mira si contesta la página: recarga.
+      expect([p.avisos(), p.pedidos, p.recargo()]).toEqual([[], [], false]);
+      p.app.frozen = null;
+      recargar?.click();
+      await vi.waitFor(() => expect(p.recargo()).toBe(true), { timeout: 5_000 });
+    } finally {
+      document.head.querySelector('script[src*="VIEJA"]')?.remove();
+      document.getElementById("version-nueva")?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("si una parte de la página se cortó al bajar lo dice con Recargar y seguir, nunca en un sorteo ni encima de otro aviso", async () => {
+    const p = await sinLaVentana(noBaja, contesta);
+    p.app.frozen = { names: ["Ana", "Beto"] } as never;
+    expect([p.ui.avisarQueFaltaUnaParte(), p.avisos()]).toEqual([false, []]);
+    p.app.frozen = null;
+    expect(p.ui.avisarQueFaltaUnaParte()).toBe(true);
+    expect(p.avisos()).toEqual(["Una parte de la página no llegó. Recargá antes de sortear."]);
+    expect(p.botones()[0]?.textContent).toBe("Recargar y seguir");
+    expect(p.ui.avisarQueFaltaUnaParte()).toBe(false);
+    vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+  });
+
+  it("si no bajó porque se publicó otra versión, el aviso le deja su lugar a la cinta: se dice una sola vez", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<script type="module" src="/assets/index-VIEJA.js"></script>');
+    try {
+      const p = await sinLaVentana(noBaja, (async () => new Response('<!doctype html><script type="module" src="/assets/index-NUEVA.js"></script>', { headers: { "content-type": "text/html" } })) as typeof fetch);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(document.getElementById("version-nueva")).not.toBeNull(), { timeout: 5_000 });
+      expect(p.avisos()).toEqual([]);
+    } finally {
+      document.head.querySelector('script[src*="VIEJA"]')?.remove();
+      document.getElementById("version-nueva")?.remove();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("cuando vuelve internet el aviso lo dice y deja su botón, con el foco donde estaba", async () => {
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginSinInternet")]), { timeout: 5_000 });
+      p.botones()[0]?.focus();
+      enLinea.mockReturnValue(true);
+      dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(p.avisos()).toEqual([p.t("loginVolvioInternet")]), { timeout: 5_000 });
+      expect(p.botones()[0]?.textContent).toBe(p.t("clProbarDeNuevo"));
+      expect(document.activeElement).toBe(p.botones()[0]);
+    } finally {
+      enLinea.mockRestore();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
   it("con un sorteo en marcha nada recarga la página: ni otro toque en Entrar ni el botón del aviso. El aviso vuelve con el resultado cerrado (#793)", async () => {
     try {
       const p = await sinLaVentana(noBaja, contesta);

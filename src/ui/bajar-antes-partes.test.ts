@@ -1,0 +1,64 @@
+// @vitest-environment node
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { expect, it } from "vitest";
+
+/**
+ * Todo lo que piden aparte los archivos que sellan y que guardan un sorteo está en la lista de `bajar-antes.ts`. Si falta una parte, una
+ * pestaña abierta desde antes de publicar no puede sellar, o no puede guardar, y nadie se entera hasta que pasa en un evento.
+ */
+
+const SRC = join(process.cwd(), "src");
+
+/** Los que trabajan entre el toque de Sellar y el sorteo guardado. */
+const DEL_SORTEO = ["ui/anchor", "ui/envio-sdk", "ui/sello-seguro", "ui/sorteo-seguro", "ui/grabar-sorteo", "ui/red", "ui/pantalla", "stellar/envio", "stellar/contract", "stellar/patrocinador", "stellar/acceso-oficial", "stellar/wallet-lite", "stellar/wallet-pollar"];
+
+/** Lo que piden y no hace falta tener antes, con su motivo. */
+const PLATA = "Manda, recibe o carga dinero: no es de sellar ni de guardar.";
+const LA_NOCHE = "El QR de la noche entera: si no baja, la pantalla grande abre el de este sorteo, que sí está.";
+const NO_HACE_FALTA: Readonly<Record<string, string>> = {
+  "juntos/sala": LA_NOCHE,
+  "juntos/invitar": LA_NOCHE,
+  "stellar/pagos-regla": PLATA,
+  "stellar/pago-portero": PLATA,
+  "stellar/costo-vigente": PLATA,
+  "stellar/rampa-pollar": PLATA,
+  "stellar/rampa-regla": PLATA,
+};
+
+const leer = (m: string): string => readFileSync(join(SRC, `${m}.ts`), "utf8");
+/** El módulo que nombra `de`, desde `src` y sin extensión. `null` si no es de acá o no es TypeScript. */
+const resolver = (de: string, que: string): string | null => {
+  const base = resolve(dirname(join(SRC, de)), que);
+  for (const f of [base, join(base, "index")]) if (f.startsWith(SRC) && existsSync(`${f}.ts`)) return f.slice(SRC.length + 1).split("\\").join("/");
+  return null;
+};
+const modulos = (de: string, que: RegExp): string[] => [...leer(de).matchAll(que)].flatMap((m) => resolver(de, m[1] as string) ?? []);
+/** Lo que viaja en el mismo archivo. Los tipos no viajan. */
+const FIJOS = /^(?:import|export)\s+(?!type\b)(?:[^;"]*?\bfrom\s+)?"(\.[^"]+)"/gm;
+/** Lo que se pide aparte. `typeof import("./x")` es un tipo y no pide nada. */
+const APARTE = /(?<!typeof )\bimport\("(\.[^"]+)"\)/g;
+
+/** Un módulo y todo lo que viaja con él. */
+function conLoSuyo(desde: readonly string[]): Set<string> {
+  const van = new Set<string>(), faltan = [...desde];
+  for (let m = faltan.pop(); m !== undefined; m = faltan.pop()) {
+    if (van.has(m)) continue;
+    van.add(m);
+    faltan.push(...modulos(m, FIJOS));
+  }
+  return van;
+}
+
+it("lo que hace falta para sellar y para guardar baja antes del toque", () => {
+  const partes = modulos("ui/bajar-antes", APARTE);
+  expect(partes.length).toBeGreaterThan(25);
+  const estan = conLoSuyo(["main", ...partes]);
+  const faltan = DEL_SORTEO.flatMap((de) => modulos(de, APARTE).filter((m) => !estan.has(m) && !(m in NO_HACE_FALTA)).map((m) => `${m} (lo pide ${de})`));
+  expect([...new Set(faltan)]).toEqual([]);
+});
+
+it("los motivos de lo que queda afuera siguen siendo de algo que se pide aparte", () => {
+  const pedidos = new Set(DEL_SORTEO.flatMap((de) => modulos(de, APARTE)));
+  expect(Object.keys(NO_HACE_FALTA).filter((m) => !pedidos.has(m))).toEqual([]);
+});

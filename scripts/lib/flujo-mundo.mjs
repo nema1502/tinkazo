@@ -644,12 +644,37 @@ export function recorridosDelMundo({ base, outDir, lang, temas, selloMax, check,
     }
   }
 
+  /** Anota lo que se pinta escrito en el lienzo de quien ganó, que no es texto de la página. Corre en la página, antes del juego. */
+  function anotarLoPintado() {
+    const lienzo = CanvasRenderingContext2D.prototype, deSiempre = lienzo.fillText;
+    globalThis.loPintado = new Set();
+    lienzo.fillText = function (texto, ...donde) {
+      if (this.canvas.classList?.contains("sg-lienzo")) globalThis.loPintado.add(String(texto));
+      return deSiempre.call(this, texto, ...donde);
+    };
+  }
+  /**
+   * Lo que se ve escrito en `selector`: sin lo que solo oye un lector de pantalla, y con lo pintado en el lienzo de quien ganó
+   * (`anotarLoPintado`). Corre en la página.
+   */
+  function textoALaVista(selector) {
+    const raiz = document.querySelector(selector);
+    if (!raiz) return "";
+    const partes = raiz.querySelector(".sg-lienzo") ? [...(globalThis.loPintado ?? [])] : [];
+    const nodos = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+    while (nodos.nextNode()) {
+      const de = nodos.currentNode.parentElement;
+      if (de && !de.closest(".sr-only, script, style") && de.getClientRects().length && getComputedStyle(de).visibility !== "hidden") partes.push(nodos.currentNode.data);
+    }
+    return partes.join(" ").replace(/\s+/g, " ").trim();
+  }
+
   /**
    * Seguir sin sello de verdad: lo que se lee mientras se espera, en la espera en grande y, si `completo`, con quien ganó, dice que no hay
    * sello, no dice sellada y no invita a comprobar. No manda nada: el envío está cortado por quien llama.
    */
   async function sinSello(page, { etiqueta, tema }, completo, quien, { honesto, diceSinSello }) {
-    const leer = (sel) => enLaPagina(page, (selector) => (document.querySelector(selector)?.innerText || "").replace(/\s+/g, " ").trim(), sel);
+    const leer = (sel) => enLaPagina(page, textoALaVista, sel);
     const mirar = async (donde, sel, foto) => {
       const dice = await leer(sel);
       check(`${quien}, sin sello, ${donde}: lo dice a la vista`, diceSinSello.test(dice), `"${dice.slice(0, 160)}"`);
@@ -657,11 +682,11 @@ export function recorridosDelMundo({ base, outDir, lang, temas, selloMax, check,
       await page.screenshot(join(outDir, `mundo-${etiqueta}-${tema}-sin-sello-${foto}.png`));
     };
     await tocar(page, "#btn-freeze");
-    const confirma = await page.waitFor("/Seguir igual|Continue anyway/.test(document.getElementById('btn-freeze').textContent)", 10000);
+    const confirma = await page.waitFor("document.querySelector('#red-estado [data-i=redConfirmaSi]')", 10000);
     check(`${quien}, sin sello: pide confirmar`, confirma.ok);
     if (!confirma.ok) return;
     await sleep(1300);
-    await tocar(page, "#btn-freeze");
+    await tocar(page, "#red-estado [data-i=redConfirmaSi]");
     const sigue = await page.waitFor(SELLADA_JS, 30000);
     check(`${quien}, sin sello: la lista queda cerrada`, sigue.ok);
     if (!sigue.ok) return;
@@ -680,6 +705,7 @@ export function recorridosDelMundo({ base, outDir, lang, temas, selloMax, check,
     const nacio = await page.waitFor(`${DICE.numero}.test((document.getElementById('mundo-sigue')?.textContent || '').trim())`, 180000);
     check(`${quien}, sin sello: el número nació`, nacio.ok);
     if (!nacio.ok) return;
+    await enLaPagina(page, anotarLoPintado);
     await tocar(page, "#mundo-sigue");
     await hasta(page, "document.getElementById('stadium').style.display === 'block'", "el juego sin sello", 60000);
     await sleep(1500);
