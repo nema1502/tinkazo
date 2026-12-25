@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
  * La noche en vivo, del lado de la sala (`sala.ts`): un solo enlace para todo el evento, la hora exacta de cada show, y nada
@@ -135,6 +135,97 @@ describe("un enlace para toda la noche", () => {
     } finally {
       poner(null);
     }
+  });
+
+  it("en la espera sigue diciendo que está ahí aunque nada cambie, y con el rato se espacia: así se sabe si la compu se apagó", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    expect(await leida()).toMatchObject({ x: "s", v: 30 });
+    const antes = s.pedidos.PUT ?? 0, cuantas = (): number => (s.pedidos.PUT ?? 0) - antes;
+    await pasar(65_000);
+    expect(cuantas()).toBe(2);
+    await pasar(5 * 60_000);
+    expect(await leida()).toMatchObject({ x: "s", v: 120 });
+    const ya = cuantas();
+    await pasar(10 * 60_000);
+    expect(cuantas() - ya).toBeLessThanOrEqual(6);
+    // Con el juego en marcha ya no hace falta: lo que se escribe es lo que pasa.
+    salieron([0]);
+    avisarQueEmpieza(app.frozen as object, 1, performance.now() + 6_500);
+    await pasar(1_000);
+    expect((await leida()).v).toBeUndefined();
+  });
+
+  it("decir que sigue ahí no alarga la noche: sellada y sin sortear, a las doce horas termina, y a las horas ya no escribe", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    const monotono = performance.now.bind(performance);
+    let corrido = 0;
+    const reloj = vi.spyOn(performance, "now").mockImplementation(() => monotono() + corrido);
+    onTestFinished(() => reloj.mockRestore());
+    const desde = Date.now(), horas = async (n: number): Promise<void> => {
+      // De a dos minutos, que es lo que tarda en latir: cada salto deja escribir. Los dos relojes van juntos.
+      for (const hasta = desde + n * 3_600_000; Date.now() < hasta; ) {
+        vi.setSystemTime(Date.now() + 118_000);
+        corrido += 118_000;
+        await vi.advanceTimersByTimeAsync(2_000);
+        await asentar();
+      }
+    };
+    await horas(1);
+    expect((await leida()).v).toBe(120);
+    await horas(2.2);
+    expect(await leida()).toMatchObject({ x: "s" });
+    expect((await leida()).v).toBeUndefined();
+    const antes = s.pedidos.PUT ?? 0;
+    await horas(5);
+    expect(s.pedidos.PUT ?? 0).toBe(antes);
+    await horas(11.8);
+    expect(enlaceDeLaNoche()).not.toBeNull();
+    await horas(12.2);
+    await seBorro();
+    expect(enlaceDeLaNoche()).toBeNull();
+    expect(s.quedan()).toEqual([]);
+  });
+
+  it("con la sala ya en otra cosa, dice cuál fue el último que mostró: quien tuvo el teléfono apagado se entera igual", async () => {
+    await pedirElEnlace(s);
+    const sello = sellar(NOMBRES);
+    salieron([1]);
+    avisarQueEmpieza(sello, 1, performance.now() + 6_500);
+    await pasar(1_000);
+    // De lo que todavía no se vio no se dice nada, y mientras está a la vista lo dice la pizarra misma.
+    expect((await leida()).t).toBeUndefined();
+    avisarQueMostro(sello, 1);
+    await pasar(1_000);
+    expect(await leida()).toMatchObject({ x: "m", m: 1 });
+    expect((await leida()).t).toBeUndefined();
+    const t = { k: (await leida()).d?.k, i: "7", m: 1 };
+    app.frozen = app.drawn = null;
+    await pasar(3_000);
+    expect(await leida()).toMatchObject({ x: "e", t });
+    const otro = sellar(["Ana", "Nora", "Dani"], 1, { raffleId: 8n });
+    await pasar(3_000);
+    expect(await leida()).toMatchObject({ x: "s", d: { i: "8" }, t });
+    // Con el que sigue ya a la vista, el de antes no hace falta.
+    salieron([0]);
+    avisarQueMostro(otro, 1);
+    await pasar(1_000);
+    expect((await leida()).t).toBeUndefined();
+  });
+
+  it("si en la espera la escritura no sale, avisa que van atrasados como siempre", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    s.sinInternet(true);
+    await pasar(60_000);
+    expect(vanAtrasados()).toBe(true);
+    s.sinInternet(false);
+    await pasar(12_000);
+    expect(vanAtrasados()).toBe(false);
   });
 
   it("antes de sellar dice los mismos premios que después se sellan, y no el primero para todos", async () => {

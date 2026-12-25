@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { Container } from "pixi.js";
+import { tiemposFoco, trasLaCorona } from "../foco";
 import type { PixiStage } from "../stage";
 import type { Anfitrion } from "./anfitrion";
 import { crearJuego } from "./crear";
@@ -15,7 +16,7 @@ vi.mock("./marcador-vista", () => ({ crearMarcadorVista: () => ({ pintar, rearma
 
 const DURACION = 1, SOSTEN = 3, PASO = 0.05;
 
-async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: number[], quieto?: boolean): Promise<{ golpe: number; cierre: number; contador: number; opciones: unknown; sostiene: unknown }> {
+async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: number[], quieto?: boolean, paso = PASO): Promise<{ golpe: number; cierre: number; contador: number; opciones: unknown; sostiene: unknown }> {
   let run: ((dt: number, now: number) => void) | undefined, cerro = false;
   const say = vi.fn(), crown = vi.fn((..._a: unknown[]) => ({ at: vi.fn() })), duracion = vi.fn();
   ocultar.mockClear();
@@ -36,8 +37,8 @@ async function correr(foco: boolean, extra: Partial<Plan<null>>, ganadores: numb
   }, host)(["Ana", "Beto", "Nora", "Luz", "Leo", "Eva"], ganadores, { round: 1, signature: "00".repeat(96), randomness: "00".repeat(32) }, vi.fn());
   let golpe = -1, t = 0;
   while (!cerro && t < 20) {
-    run?.(PASO, t * 1000);
-    t += PASO;
+    run?.(paso, t * 1000);
+    t += paso;
     if (golpe < 0 && say.mock.calls.some((c) => c[0] === "GANAN")) golpe = t;
   }
   return { golpe: golpe - DURACION, cierre: t - DURACION, contador: pintar.mock.calls.at(-1)?.[0] ?? -1, opciones: crown.mock.calls[0]?.[4], sostiene: duracion.mock.calls[0]?.[1] };
@@ -65,6 +66,30 @@ describe("el golpe a la hora que dice el juego", () => {
       expect(r.opciones).toEqual(alCoronar);
     });
   }
+
+  it("a cualquier velocidad de dibujo, el golpe no cae antes de la hora que el juego dijo", async () => {
+    for (const paso of [1 / 24, 1 / 30, 0.035, 0.045]) {
+      const { golpe } = await correr(false, { alCoronar: { golpeEn: 1.7 } }, [2], undefined, paso);
+      expect(golpe, String(paso)).toBeGreaterThan(1.7 - 1e-6);
+      expect(golpe, String(paso)).toBeLessThan(1.7 + paso * 2);
+    }
+  });
+
+  it("el sapo, que lleva su propio reloj, tampoco: caiga donde caiga el paso que cruza la corona", () => {
+    const fuente = readFileSync("src/games/pixi/sapo.ts", "utf8");
+    expect(fuente).toContain("S.coronaEn?.(() => T_CROWN + FOCO.golpe / paceFactor());");
+    expect(fuente).toContain("tHold += trasLaCorona(dt, tAll - T_CROWN) * paceFactor();");
+    for (const arco of ["remontada", "susto", "duelo", "tapada"] as const) for (const ritmo of [0.75, 1, 1.5]) for (const corrido of [0.003, 0.012, 0.027, 0.041, 0.049]) {
+      const { golpe } = tiemposFoco(arco), corona = 1 + corrido;
+      let t = 0, sostenido = 0;
+      while (sostenido < golpe && t < 9) {
+        t += 0.05;
+        if (t >= corona) sostenido += trasLaCorona(0.05, t - corona) * ritmo;
+      }
+      expect(t, `${arco} ${ritmo} ${corrido}`).toBeGreaterThan(corona + golpe / ritmo - 1e-6);
+      expect(t).toBeLessThan(corona + golpe / ritmo + 0.051);
+    }
+  });
 
   it("con el golpe el contador se va, en todas las pantallas, y no vuelve", async () => {
     for (const foco of [true, false]) for (const extra of [{}, { marcadorApagado: 0.5 }]) {

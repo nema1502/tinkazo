@@ -19,13 +19,20 @@ describe("el celular claro cuando alguien se busca de nuevo", () => {
   });
 });
 
+describe("lo que se escribe en ¿Quién sos?", () => {
+  it("el campo se ve solo donde la letra va con su fondo: en la entrada, o con la pregunta tapando lo demás", () => {
+    const seVe = [...css.matchAll(/^([^\n{]*\.jv-soy-lugar[^\n{]*) \{ display: flex;/gm)].map((m) => m[1] ?? "");
+    expect(seVe).toEqual(['#vivo:is([data-cara="quien"], [data-busca]) .jv-soy-lugar']);
+  });
+});
+
 describe("el viaje sin el micro", () => {
   it("la frase de la espera se ve, y sola: si la persona se está buscando, le deja el lugar", () => {
     const regla = /\n(#vivo#vivo\[data-cara="viaje"\]\[data-sin-micro\] > \.espera-reloj) \{([^}]*)\}/.exec(css);
     expect(regla?.[2]).toMatch(/clip-path: none/);
     expect(regla?.[2]).toMatch(/width: auto/);
-    // La que la esconde pide :has: donde no existe, que es donde el micro no se dibuja, la frase tiene que quedar.
-    const esconde = css.split("\n").filter((l) => l.includes("[data-sin-micro]") && l.includes(":has("));
+    // La que la esconde es la de buscarse, y no pide :has: donde no existe es donde el micro no se dibuja, y la frase tiene que quedar.
+    const esconde = css.split("\n").filter((l) => l.includes("[data-sin-micro]") && l.includes("[data-busca]"));
     expect(esconde).toHaveLength(1);
     expect(css.indexOf(esconde[0] ?? "")).toBeGreaterThan(regla?.index ?? Infinity);
   });
@@ -155,7 +162,7 @@ describe("el pie con la letra grande", () => {
   });
 });
 
-describe("con un premio solo, a quien no se buscó", () => {
+describe("a quien no se buscó, con quien ganó a la vista", () => {
   const noche = readFileSync("src/juntos/mundo/noche.css", "utf8");
   /** Lo último que dicen las reglas de fuera de una pantalla chica sobre si se ve Buscarme. */
   const seVe = (botones: string, estado: string, busca = false): boolean => {
@@ -165,11 +172,8 @@ describe("con un premio solo, a quien no se buscó", () => {
   };
   const FIN = '<div class="vv-acciones"><button data-otra-vez></button></div>', VARIOS = '<div class="vv-acciones"><button data-otra-vez></button><button class="vv-ver-todos"></button></div>';
 
-  it("Buscarme queda a la vista debajo de los botones. Con premios por salir, con otros por ver o si ya se encontró, no", () => {
-    expect(seVe(FIN, "mira")).toBe(true);
-    expect(seVe(FIN, "hola")).toBe(false);
-    expect(seVe(VARIOS, "mira")).toBe(false);
-    expect(seVe('<div class="vv-acciones vv-sola"></div>', "mira")).toBe(false);
+  it("Buscarme queda siempre a la vista, también con premios por salir o con otros por ver. Si ya se encontró, no", () => {
+    for (const botones of [FIN, VARIOS, '<div class="vv-acciones vv-sola"></div>']) expect([seVe(botones, "mira"), seVe(botones, "hola")]).toEqual([true, false]);
   });
 
   it("y mientras se busca, el campo se ve, con la foto del lugar atrás y no lo oscuro: la letra ahí es oscura", () => {
@@ -179,6 +183,14 @@ describe("con un premio solo, a quien no se buscó", () => {
     expect(document.querySelector(oscuro[0] as string)).toBeNull();
     seVe(FIN, "mira");
     expect(document.querySelector(oscuro[0] as string)).not.toBeNull();
+  });
+});
+
+describe("Buscarme en la lista con un premio solo", () => {
+  it("va debajo de los botones y entero: nada de cuando iba arriba lo corre de su lugar", () => {
+    const debajo = readFileSync("src/juntos/mundo/noche.css", "utf8").split(/\r?\n/).filter((l) => l.includes(":not(:has(.vv-ver-todos)) .jv-soy-lugar"));
+    expect(debajo).toHaveLength(1);
+    expect(debajo[0]).toMatch(/\{ position: relative; inset: auto;/);
   });
 });
 
@@ -220,6 +232,41 @@ const pone = (cara: string, escena: string, clase = ""): ((sel: string) => Eleme
 };
 const PARADOS = [[360, 640], [390, 844], [360, 520], [320, 568]] as const, ACOSTADOS = [[740, 360], [844, 390], [667, 375], [640, 290], [568, 320]] as const;
 
+describe("la fiesta de quien ganó", () => {
+  it.each(PARADOS)("en %i por %i la cruz no va en el renglón de ¡Ganaste! si el celular es angosto", (ancho, alto) => {
+    const $ = pone("gano", '<button class="vv-cerrar"></button>'), arriba = loQueVale(enPantalla(css + readFileSync("src/juntos/mundo/noche.css", "utf8"), ancho, alto), $(".vv-cerrar"), "top");
+    expect(arriba.includes("56px")).toBe(ancho < 380);
+  });
+});
+
+describe("¡Ganaste! y No soy yo, a la vez", () => {
+  const hojas = css + readFileSync("src/juntos/mundo/noche.css", "utf8");
+  it.each([[206, 392, true], [320, 568, false], [412, 785, false], [568, 320, true], [844, 390, true], [1366, 768, true]] as const)("en el viaje, en %i por %i, uno no tapa al otro", (ancho, alto, baja) => {
+    document.body.innerHTML = '<main id="vivo" class="con-micro" data-cara="viaje"><div class="espera-top"><button class="vv-gane"></button></div><div class="jv-cuerpo"><div class="jv-soy-lugar" data-va></div></div></main>';
+    // Donde van los dos a la derecha, o no entran, No soy yo va en el renglón de abajo.
+    expect(loQueVale(enPantalla(hojas, ancho, alto), document.querySelector(".jv-soy-lugar") as Element, "top").includes("56px")).toBe(baja);
+  });
+
+  it.each([[195, 422], [206, 392], [280, 560]])("en %i por %i, si se corta internet el aviso va debajo de No soy yo, y no tapado por él", (ancho, alto) => {
+    document.body.innerHTML = '<main id="vivo" class="con-micro" data-cara="viaje"><div class="espera-top"><button class="vv-gane"></button><p class="jv-red"></p></div><div class="jv-cuerpo"><div class="jv-soy-lugar" data-va><div class="jv-soy" data-estado="hola"></div></div></div></main>';
+    const hoja = enPantalla(hojas, ancho, alto), baja = (sel: string): string => loQueVale(hoja, document.querySelector(sel) as Element, "top");
+    // Los dos cuentan desde el mismo margen de arriba. El botón mide 48.
+    expect([baja(".jv-soy-lugar").includes("56px"), loQueVale(hoja, document.querySelector(".jv-red") as Element, "position"), baja(".jv-red")]).toEqual([true, "absolute", "112px"]);
+  });
+
+  it.each([[568, 320], [844, 390], [1366, 768]])("acostado en %i por %i, Buscarme en la lista no tapa En vivo", (ancho, alto) => {
+    document.body.innerHTML = '<main id="vivo" class="con-micro" data-cara="viaje"><div class="espera-top"><span class="en-vivo"></span><button class="vv-gane" hidden></button></div><div class="jv-cuerpo"><div class="jv-soy-lugar" data-va><div class="jv-soy" data-estado="mira"></div></div></div></main>';
+    const hoja = enPantalla(hojas, ancho, alto);
+    expect(loQueVale(hoja, document.querySelector(".espera-top") as Element, "justify-content")).toBe("flex-end");
+    expect(loQueVale(hoja, document.querySelector(".jv-soy-lugar") as Element, "top")).toContain("56px");
+  });
+
+  it("adentro de la fiesta, con el zoom al 200 % se sigue leyendo: los demás botones quedan en su dibujo", () => {
+    const $ = pone("todos", '<div class="vv-acciones"><button class="vv-boton" data-no-soy></button><button class="vv-boton" data-otra-vez></button></div>'), hoja = enPantalla(hojas, 206, 392);
+    expect([loQueVale(hoja, $("[data-no-soy]"), "font-size"), loQueVale(hoja, $("[data-otra-vez]"), "font-size")]).toEqual(["16px", "0"]);
+  });
+});
+
 describe("en el celular de quien juega en la sala", () => {
   const hojas = css + readFileSync("src/ui/participante-vestido.css", "utf8");
   const DICE = '<div class="vv-dice-hola"><h1 class="jv-soy-hola corto"></h1><h1 class="jv-soy-hola pv-largo"></h1><details class="pv-lista" open><summary class="vv-boton"></summary><ol class="pv-gente"></ol></details></div>';
@@ -257,6 +304,15 @@ describe("en el celular de quien juega en la sala", () => {
 });
 
 describe("los premios de la espera, en un celular", () => {
+  it.each([...PARADOS, ...ACOSTADOS])("en %i por %i lo que se sortea se lee, con su nombre al lado del dibujo", (ancho, alto) => {
+    const hoja = enPantalla(css + readFileSync("src/juntos/mundo/noche.css", "utf8"), ancho, alto);
+    for (const cara of ["quien", "hola", "mira"]) {
+      const $ = pone(cara, '<ul class="vv-premios"><li><span class="vv-cosa"></span><span class="vv-premio-n"></span></li></ul>'), nombre = $(".vv-premio-n");
+      expect([loQueVale(hoja, nombre, "clip-path"), loQueVale(hoja, nombre, "width"), loQueVale(hoja, $(".vv-premios li"), "display")], cara).toEqual(["", "", "flex"]);
+      expect(loQueVale(hoja, $(".vv-premios"), "display"), cara).not.toBe("none");
+      expect(Number.parseInt(loQueVale(hoja, nombre, "font-size"), 10)).toBeGreaterThanOrEqual(15);
+    }
+  });
   const PREMIOS = '<ul class="vv-premios"><li><span class="vv-cosa"></span></li></ul>', noche = readFileSync("src/juntos/mundo/noche.css", "utf8");
 
   it.each([...PARADOS, ...ACOSTADOS])("en %i por %i van en su fila, debajo de lo que se lee, y no encima de la gente", (ancho, alto) => {
@@ -267,15 +323,61 @@ describe("los premios de la espera, en un celular", () => {
 
   it.each(PARADOS)("en %i por %i el personaje ocupa lo que queda debajo de ellos, y sin premios está donde siempre", (ancho, alto) => {
     const hoja = enPantalla(css + noche, ancho, alto), con = pone("hola", `${PREMIOS}<div class="vv-yo"></div>`)(".vv-yo");
-    expect([loQueVale(hoja, con, "position"), loQueVale(hoja, con, "flex"), loQueVale(hoja, con, "min-height"), loQueVale(hoja, con, "aspect-ratio")]).toEqual(["relative", "0 1 auto", "0", "1"]);
+    expect([loQueVale(hoja, con, "position"), loQueVale(hoja, con, "flex"), loQueVale(hoja, con, "min-height"), loQueVale(hoja, con, "aspect-ratio")]).toEqual(["relative", "0 1 auto", "20vh", "1"]);
     expect(loQueVale(hoja, pone("hola", '<ul class="vv-premios"></ul><div class="vv-yo"></div>')(".vv-yo"), "position")).toBe("absolute");
   });
 
   it.each([[1280, 720], [1366, 768], [1920, 1080]])("en una computadora de %i por %i los cuatro y cuántos más hay entran antes del pie", (ancho, alto) => {
-    const $ = pone("mira", PREMIOS), hoja = enPantalla(css + noche, ancho, alto), [, tope, n] = /^min\((\d+)px, ([\d.]+)vh\)$/.exec(loQueVale(hoja, $(".vv-premios li"), "width")) ?? [];
+    const $ = pone("mira", PREMIOS), hoja = enPantalla(css + noche, ancho, alto), [, tope, n] = /^min\((\d+)px, ([\d.]+)vh\)$/.exec(loQueVale(hoja, $(".vv-premios .vv-cosa"), "width")) ?? [];
     const lado = Math.min(Number(tope), (Number(n) * alto) / 100), arriba = (Number.parseFloat(loQueVale(hoja, $(".vv-premios"), "top")) * alto) / 100;
     expect(lado).toBeGreaterThan(58);
     expect(arriba + 4 * (lado + 8) + 27).toBeLessThan(alto - 82);
+  });
+
+  const MUCHOS = `<ul class="vv-premios">${'<li><span class="vv-cosa"></span><span class="vv-premio-n"></span></li>'.repeat(4)}<li class="vv-mas"></li><li class="vv-mas vv-mas-acostado"></li></ul>`;
+  const seLeen = (hoja: string): boolean[] => [...document.querySelectorAll(".vv-premios li")].map((li) => loQueVale(hoja, li, "clip-path") === "" && loQueVale(hoja, li, "display") !== "none");
+
+  it.each(ACOSTADOS)("acostado en %i por %i se leen dos y cuántos más hay, y ninguno se sale de su lugar", (ancho, alto) => {
+    const hoja = enPantalla(css + noche, ancho, alto), $ = pone("mira", MUCHOS);
+    expect(seLeen(hoja)).toEqual([true, true, false, false, false, true]);
+    expect(loQueVale(hoja, $(".vv-premios li"), "min-width")).toBe("0");
+  });
+
+  it.each([...ACOSTADOS, [800, 360], [932, 430]] as const)("acostado en %i por %i la gente y el personaje empiezan después de los premios", (ancho, alto) => {
+    const hoja = enPantalla(css + noche, ancho, alto), $ = pone("mira", `${MUCHOS}<div class="vv-grupo"></div>`), px = (dice: string, de: number): number => (Number.parseFloat(dice) * de) / 100;
+    const termina = 18 + px(loQueVale(hoja, $(".vv-premios"), "width"), ancho - 36);
+    expect(loQueVale(hoja, $(".vv-premios"), "width")).toMatch(/%$/);
+    expect(px(loQueVale(hoja, $(".vv-grupo"), "left"), ancho)).toBeGreaterThan(termina);
+    const yo = pone("hola", `${MUCHOS}<div class="vv-yo"></div>`)(".vv-yo"), derecha = loQueVale(hoja, yo, "right"), lado = Math.min(alto * 0.76, alto - 90);
+    expect(ancho - (derecha.endsWith("vw") ? px(derecha, ancho) : 0) - lado).toBeGreaterThan(termina);
+  });
+
+  it.each([[1280, 720], [1366, 768], [1920, 1080]])("en una computadora de %i por %i la gente termina antes de donde empiezan", (ancho, alto) => {
+    const hoja = enPantalla(css + noche, ancho, alto), $ = pone("mira", `${PREMIOS}<div class="vv-grupo"></div>`), vw = (sel: string, que: string): number => Number(/^([\d.]+)vw$/.exec(loQueVale(hoja, $(sel), que))?.[1]);
+    expect(vw(".vv-grupo", "right")).toBeGreaterThan(vw(".vv-premios", "right") + vw(".vv-premios li", "max-width"));
+  });
+
+  it.each(ACOSTADOS)("acostado en %i por %i, de dos el de nombre largo no le parte la palabra al corto", (ancho, alto) => {
+    const $ = pone("mira", `<ul class="vv-premios">${'<li><span class="vv-cosa"></span><span class="vv-premio-n"></span></li>'.repeat(2)}</ul>`);
+    expect(loQueVale(enPantalla(css + noche, ancho, alto), $(".vv-premios li"), "min-width")).toBe("100px");
+  });
+
+  it.each([[412, 785, 2, "3"], [1366, 768, 2, "3"], [1366, 768, 4, "2"], [360, 640, 2, "3"], [360, 520, 2, "2"], [844, 390, 2, "2"]] as const)("en %i por %i, de %i premios el nombre largo ocupa hasta %s renglones", (ancho, alto, cuantos, renglones) => {
+    const $ = pone("mira", `<ul class="vv-premios">${'<li><span class="vv-cosa"></span><span class="vv-premio-n"></span></li>'.repeat(cuantos)}</ul>`);
+    expect(loQueVale(enPantalla(css + noche, ancho, alto), $(".vv-premio-n"), "-webkit-line-clamp")).toBe(renglones);
+  });
+
+  it.each(PARADOS)("parado en %i por %i van los cuatro, de a dos por renglón, y al personaje le queda lugar", (ancho, alto) => {
+    const hoja = enPantalla(css + noche, ancho, alto), $ = pone("hola", `${MUCHOS}<div class="vv-yo"></div>`);
+    expect(seLeen(hoja)).toEqual([true, true, true, true, true, false]);
+    expect(loQueVale(hoja, $(".vv-premios li"), "max-width")).toBe("calc(50% - 8px)");
+    expect(loQueVale(hoja, $(".vv-yo"), "min-height")).toBe("20vh");
+  });
+
+  it("en ¿Quién sos? no se tocan, y con algo escrito le dejan el lugar a la respuesta", () => {
+    expect(css).toMatch(/#vivo\[data-cara="quien"\] \.vv-premios \{[^}]*pointer-events: none;/);
+    const esconde = /:has\(([^{]*)\) \.vv-premios \{ display: none; \}/.exec(css)?.[1] ?? "";
+    for (const x of [".jv-soy-ops > *", ".jv-soy-linea:not(:empty)", "input:focus", "input:not(:placeholder-shown)"]) expect(esconde).toContain(x);
   });
 
   it("acostado, sin internet nada baja: el aviso entra en la fila de arriba", () => {

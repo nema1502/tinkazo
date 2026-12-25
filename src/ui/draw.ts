@@ -11,7 +11,7 @@ import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, 
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
-import { avisarQueEmpieza, avisarQueMostro, hayPublico, horaDelShow } from "../juntos/puente";
+import { avisarQueEmpieza, avisarQueMostro, avisarQueSeVe, hayPublico, horaDelShow } from "../juntos/puente";
 import { conTope, topeDel3D } from "../games/tope-del-3d";
 import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
@@ -573,7 +573,7 @@ async function sortear(adelantado = false): Promise<void> {
       const delShow = primero === null ? winners : [winners[primero] as number];
       if (!skipMotion()) avisarQueEmpieza(sello, 1, terminaEn);
       playGame(names, delShow, beacon, finish, orden, tarjeta, {
-        ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar } } } : {}),
+        ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar, alVerse: () => avisarQueSeVe(sello, 1) } } } : {}),
         ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : sello.enUnJuego ? { juntos: winners.map((_, k) => k) } : {}),
       });
     }
@@ -4121,7 +4121,7 @@ export function siguientePremio(todos = false): void {
         .catch(() => undefined);
     }
   }, false, null, {
-    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados) } } } : {}),
+    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados), alVerse: () => avisarQueSeVe(frozen, cual) } } } : {}),
     ...(juntos ? { juntos: lugares } : { lugar: sigue.lugar }),
     anteriores: vistos.map((k) => drawn.winners[k] as number),
     lugares: vistos.map((k) => k + 1),

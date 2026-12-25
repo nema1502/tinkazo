@@ -7,7 +7,7 @@ import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { CONTADOR, medidasContador, CREAM, INK, MONO, YELLOW, mountPixi, type FocoAt, type PixiStage } from "./stage";
 import { AMARILLO, caraDelShow } from "../cara";
 import { cajaDelContador, letraDelContador, textoDelContador } from "../placas";
-import { tiemposFoco } from "./foco";
+import { tiemposFoco, trasLaCorona } from "./foco";
 import { colorDeNombre } from "./foco-vista";
 import { cabe, encuadrar, unir, type Caja, type Zona } from "./encuadre";
 import { sapoEstadoGanador, sapoFinalCloseUp, sapoFinalFrame } from "./sapo-zoom-final";
@@ -832,6 +832,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
   /* ------------------------------------------------------------------ el guion hablado */
   let tAll = 0, tHold = 0, crowned = false, dead = false, introSaid = 0, gota = false, cantaron = 0, lluvia = 0, notaCoro = -1, espera = -1;
   S.decisivoEn(() => tAll, DECISIVO, finalDelSapo(tosses));
+  // La última argolla que entra ya dice de quién es: la corona y su penumbra vienen después.
+  S.coronaEn?.(() => T_LAND);
   const saidWave = new Set<number>();
   /**
    * Los premios que ya tuvieron su casi con nombre. El amague con nombre va una sola vez por premio: el segundo casi del
@@ -1949,7 +1951,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     S.breath(tAll, T_LAND);
     script();
     if (tAll >= T_CROWN) {
-      tHold += dt * paceFactor();
+      tHold += trasLaCorona(dt, tAll - T_CROWN) * paceFactor();
       // El silencio del foco: la fanfarria, el golpe de cámara y el relator esperan al golpe.
       if (tHold >= FOCO.golpe) crown();
     }

@@ -15,6 +15,10 @@ export interface SoyDelMundo extends CajaDeSoy {
   /** El nombre que eligió, si está en la lista. */
   yo: () => string | null;
   clave: (nombre: string) => Clave | null;
+  /** El nombre que eligió, esté o no en la lista de ahora: a quien ganó la suelen sacar de la que sigue. */
+  elegido: () => string | null;
+  /** Algo se movió sin que la persona lo pidiera: un toque de ese instante iba a otra cosa, y no elige nada. */
+  seMovio: () => void;
   /** Cuántas personas de la lista se llaman igual que quien eligió, contándola. */
   iguales: () => number;
   /** `pregunta`: el campo a la vista. `hola`: ya se encontró. `mira`: solo mira, o no lo buscó. */
@@ -28,7 +32,10 @@ export interface SoyDelMundo extends CajaDeSoy {
   hayLista: (si: boolean) => void;
 }
 
-export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: string | null) => void; sePuedeArreglar: () => boolean; alCambiar: () => void; claves: (nombres: readonly string[]) => (nombre: string) => Clave | null; entero?: boolean }): SoyDelMundo {
+/** Lo que tarda en no valer un toque que ya venía en camino cuando algo se movió. */
+const TOQUE_EN_CAMINO_MS = 350;
+
+export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: string | null) => void; sePuedeArreglar: () => boolean; alCambiar: () => void; claves: (nombres: readonly string[]) => (nombre: string) => Clave | null; tambien?: () => ReadonlyMap<string, Clave | null>; entero?: boolean; yaGano?: () => boolean }): SoyDelMundo {
   // Quien entró por el nombre del enlace, que lo adivina cualquiera, tiene que saber a quién busca (`../soy.ts`).
   const busca = o.entero ? porNombreEntero : coincidencias;
   if (o.entero) v.campo.placeholder = t("jvCompletoPh");
@@ -37,15 +44,26 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
   const boton = (cual: string): HTMLButtonElement => el.querySelector<HTMLButtonElement>(`[data-${cual}]`) as HTMLButtonElement;
   let nombres: readonly string[] = [], r = recordado(noche), abierta = false, quieta = false, pregunta = true, hay = false, llego = false;
   let deQuien: (nombre: string) => Clave | null = () => null;
+  let movido = Number.NEGATIVE_INFINITY;
+  const seMovio = (): void => void (movido = performance.now());
+  /** Hace lo que pide un toque, si lo que se tocó ya estaba ahí. */
+  const firme = (hacer: () => void) => (): void => {
+    if (performance.now() - movido >= TOQUE_EN_CAMINO_MS) hacer();
+  };
+  /** Entre quiénes se busca: la lista, y quienes no están en ella y también se pueden buscar (`tambien`), como quien ya ganó. */
+  const entre = (): readonly string[] => [...new Set([...nombres, ...(o.tambien?.().keys() ?? [])])];
+  const claveDe = (n: string): Clave | null => deQuien(n) ?? o.tambien?.().get(n) ?? null;
 
   // Mientras la lista no llega vale lo que este celular recuerda: quien vuelve a entrar ve su nombre desde el principio. Con la lista ya
   // acá, quien no está en ella solo mira.
   const mio = (): string | null => (r?.nombre != null && (!llego || nombres.includes(r.nombre)) ? r.nombre : null);
   const estado = (): "pregunta" | "hola" | "mira" => (abierta ? "pregunta" : mio() !== null ? "hola" : r || !pregunta ? "mira" : "pregunta");
   const pintar = (): void => {
-    const e = estado();
+    // Quien ya ganó no está en la lista que sigue: en lugar de Buscarme tiene No soy yo, por si ese nombre no era el suyo. También con el
+    // sorteo cortado, donde Buscarme queda a mano.
+    const suyo = estado(), gano = suyo === "mira" && !!o.yaGano?.(), e = gano ? "hola" : suyo;
     if (el.dataset.estado !== e) el.dataset.estado = e;
-    el.toggleAttribute("data-quieta", quieta);
+    el.toggleAttribute("data-quieta", quieta && !gano);
   };
   const elegir = (nombre: string | null): void => {
     r = { noche, nombre };
@@ -63,8 +81,8 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
   /** Quienes coinciden con lo escrito. Se arma de nuevo solo si cambió: el lector no lo vuelve a oír. */
   let ofrecido = "";
   function ofrecer(): void {
-    const escrito = v.campo.value.trim(), c = busca(nombres, escrito), completo = !o.entero || escribioEntero(escrito);
-    const nadie = hay && nombres.length > 0 && (c.total === 0 || c.casi === true) && completo && escrito.length >= 3;
+    const todos = entre(), escrito = v.campo.value.trim(), c = busca(todos, escrito), completo = !o.entero || escribioEntero(escrito);
+    const nadie = hay && todos.length > 0 && (c.total === 0 || c.casi === true) && completo && escrito.length >= 3;
     const que = JSON.stringify([c.ofrecer, nadie && o.sePuedeArreglar() ? escrito : ""]);
     if (que !== ofrecido) {
       ofrecido = que;
@@ -73,9 +91,9 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
           const b = nodo("button", "jv-soy-op"), fig = nodo("span", "vv-fig");
           b.type = "button";
           b.setAttribute("aria-label", t("jvEsteSoyYo").replace("{nombre}", () => n));
-          ponerPersona(fig, deQuien(n), { lado: 69 });
+          ponerPersona(fig, claveDe(n), { lado: 69 });
           b.append(fig, nodo("b", "", n));
-          b.addEventListener("click", () => elegir(n));
+          b.addEventListener("click", firme(() => elegir(n)));
           return b;
         }),
       );
@@ -92,7 +110,7 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
       }
       for (const [i, x] of [...ops.children].entries()) void animar(x, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], 180, { delay: i * 40 });
     }
-    const dice = escrito.length < 2 ? "" : !hay ? t("jvAbriendo") : nombres.length === 0 ? t("vvArmando") : c.total === 0 ? t(!o.entero ? "jvNadie" : completo ? "jvNoAsi" : "jvCompleto") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
+    const dice = escrito.length < 2 ? "" : !hay ? t("jvAbriendo") : todos.length === 0 ? t("vvArmando") : c.total === 0 ? t(!o.entero ? "jvNadie" : completo ? "jvNoAsi" : "jvCompleto") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
     if (linea.textContent !== dice) linea.textContent = dice;
   }
 
@@ -101,18 +119,18 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
   v.campo.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    const c = busca(nombres, v.campo.value);
+    const c = busca(entre(), v.campo.value);
     if (c.total === 1 && !c.casi) elegir(c.ofrecer[0] as string);
   });
-  boton("mirar").addEventListener("click", () => elegir(null));
+  boton("mirar").addEventListener("click", firme(() => elegir(null)));
   const abrir = (): void => {
     abierta = true;
     pintar();
     o.alCambiar();
     v.campo.focus();
   };
-  boton("otro").addEventListener("click", abrir);
-  boton("buscar").addEventListener("click", abrir);
+  boton("otro").addEventListener("click", firme(abrir));
+  boton("buscar").addEventListener("click", firme(abrir));
   // Lo tocó antes de que esto bajara.
   if (v.quiereMirar() && !r) queueMicrotask(() => elegir(null));
   ofrecer();
@@ -128,10 +146,12 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
       let puesta: string | null = "";
       v.dibujar((figura, escrito) => {
         // Con uno solo que coincide ya se sabe quién es.
-        const c = busca(nombres, escrito), quien = c.total === 1 && !c.casi ? (c.ofrecer[0] ?? null) : null;
-        if (quien !== puesta) ponerPersona(figura, (puesta = quien) === null ? null : deQuien(quien as string), { lado: 78 });
+        const c = busca(entre(), escrito), quien = c.total === 1 && !c.casi ? (c.ofrecer[0] ?? null) : null;
+        if (quien !== puesta) ponerPersona(figura, (puesta = quien) === null ? null : claveDe(quien as string), { lado: 78 });
       });
+      const antes = ofrecido, habia = ops.childElementCount;
       ofrecer();
+      if (habia && antes !== ofrecido) seMovio();
       pintar();
     },
     encontrado: () => mio() !== null && !abierta,
@@ -141,6 +161,8 @@ export function crearSoy(v: Vestibulo, noche: string, o: { alElegir: (nombre: st
       pintar();
     },
     yo: mio,
+    elegido: () => r?.nombre ?? null,
+    seMovio,
     clave: (n) => deQuien(n) ?? clave(n),
     iguales: () => (mio() === null ? 0 : tocayos(nombres, mio() as string)),
     estado,

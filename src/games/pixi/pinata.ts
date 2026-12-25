@@ -139,6 +139,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
   // El momento decisivo (`decisivo.ts`): un poco antes de que se abra. Hasta ahí falta una persona más que las estrellas, y
   // quien se asoma en el susto es cualquiera de ellas.
   S.decisivoEn(() => tAll, momentoDecisivo(T_BREAK - 0.3));
+  // Con varios premios, la primera estrella que llega a unas manos.
+  S.coronaEn?.(() => Math.min(T_CROWN, ...llegaEstrella));
   let lastCreak = -9, creaks = 0, fallNote = 0;
   let theta = 0.34, omega = 0, peekSaid = false, lastSaid2 = false, crowned = false, brokeDone = false, daleFinal = false, cantaron = false;
   /** Cuántas personas siguen sin su dulce. El último y las estrellas llegan con el golpe: hasta ahí, faltan todas las últimas. */

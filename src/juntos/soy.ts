@@ -22,17 +22,30 @@ const DURA_MS = 12 * 60 * 60_000;
 export interface Recuerdo {
   noche: string;
   nombre: string | null;
-  /** Ese nombre ya salió en un sorteo de esta noche. */
+  /** Ese nombre ya salió en un sorteo de esta noche, y lo que se llevó. */
   salio?: true;
+  premio?: string;
+  /** Que ese premio sea suyo hay que preguntarlo, y por qué: cuántas personas de esa lista se llaman así, o 1 si salió en una lista anterior. */
+  duda?: number;
 }
 
 export function recordado(noche: string): Recuerdo | null {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
     if (!r) return null;
-    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true } : {}) };
+    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true, premio: typeof r.premio === "string" ? r.premio : "", ...(typeof r.duda === "number" && r.duda > 0 ? { duda: r.duda } : {}) } : {}) };
     olvidarQuienSoy();
     return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cuándo eligió ese nombre en esta noche, en el reloj de este celular. Null si no eligió, o si no quedó guardado. */
+export function cuandoEligio(noche: string): number | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
+    return r?.noche === noche && r.nombre !== null && typeof r.t === "number" ? r.t : null;
   } catch {
     return null;
   }
@@ -56,10 +69,10 @@ export function recordar(r: Recuerdo): void {
 }
 
 /** Quien eligió ese nombre ya salió: si después lo sacan de la lista, se le dice eso aunque haya recargado la página. */
-export function anotarQueSalio(noche: string, nombre: string): void {
+export function anotarQueSalio(noche: string, nombre: string, premio = "", duda = 0): void {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
-    if (r?.noche === noche && r.nombre === nombre && !r.salio) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true }));
+    if (r?.noche === noche && r.nombre === nombre && !(r.salio && r.premio === premio && (r.duda ?? 0) === duda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true, premio, duda }));
   } catch {
     /* sin almacenamiento, dura lo que la página */
   }
