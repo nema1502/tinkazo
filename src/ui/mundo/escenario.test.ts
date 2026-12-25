@@ -3,15 +3,24 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SELECTOR } from "../recomendar";
-import { FINA, GRANDE } from "../../sitio/piezas";
+import { FINA, GRANDE, mundo } from "../../sitio/piezas";
 import type { Game } from "../../state";
 import { CATALOGO } from "../../games/pixi/kit/catalogo";
+import { ALTA, ANCHO, BAJA, CORTA, LUGAR } from "../vitrina/cuadro";
+import { cascada } from "../ventanas/cascada-prueba";
 import { montarEscenario, type Escenario } from "./escenario";
 
 /** El 3D no hace falta: acá se mira desde dónde se abre el lugar. */
-vi.mock("../vitrina/en-vivo", () => ({ montarEnVivo: () => ({ mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined }) }));
+const pidio = vi.hoisted(() => ({ op: null as null | { figuras: (w: number, h: number) => { x0: number; y0: number; x1: number; y1: number } } }));
+vi.mock("../vitrina/en-vivo", async (real) => ({ ...(await real<typeof import("../vitrina/en-vivo")>()), montarEnVivo: (_: unknown, op: never) => ((pidio.op = op), { mostrar: () => undefined, mirar: () => undefined, soltar: () => undefined })}));
 const aparato = vi.hoisted(() => ({ ahorroDeDatos: false, conexion: null as string | null }));
 vi.mock("../../games/engine", () => ({ entorno3D: () => aparato }));
+
+/** Si esa consulta le va a una pantalla de `W` por `H`, como la contesta el navegador. `x`: lo que no sale de sus medidas. */
+const leVa = (que: string, W: number, H: number, { dppx = 2, dedo = true }: { dppx?: number; dedo?: boolean } = {}): boolean => que.split(", ").some((una) => una.split(" and ").every((p) => {
+  const [, cual = "", vale = ""] = /^\(([a-z-]+): ([^)]+)\)$/.exec(p) ?? [], [a = 0, b = 1] = vale.split("/").map(Number.parseFloat);
+  return ({ orientation: vale === "portrait" ? H >= W : W > H, "prefers-color-scheme": vale === "dark", pointer: dedo === (vale === "coarse"), "min-resolution": dppx >= a, "max-width": W <= a, "min-width": W >= a, "max-height": H <= a, "min-aspect-ratio": W / H >= a / b, "max-aspect-ratio": W / H <= a / b } as Record<string, boolean>)[cual] ?? false;
+}));
 
 const caja = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, x: left, y: top, right: left + width, bottom: top + height, toJSON: () => null });
 let escenario: Escenario | null = null;
@@ -102,11 +111,13 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     vi.unstubAllGlobals();
     Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
   });
-  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 761px", tele: "min-width: 761px" } as const;
+  /** Ancho, alto y cuántos puntos por punto: una compu sin foto grande, un celular común parado y acostado, una tableta parada, un monitor y un televisor parado. */
+  const FORMAS = { compu: [760, 600, 1], parado: [390, 844, 1], acostado: [740, 360, 1], fino: [700, 1000, 2], grande: [1920, 1080, 1], tele: [1080, 1920, 1] } as const;
   /** Las dos imágenes del fondo, la de noche y la de día, en una pantalla con esa forma. */
   function fotos(juego: Game, forma: keyof typeof FORMAS, x: Partial<typeof aparato> = { conexion: "4g" }): HTMLImageElement[] {
     Object.assign(aparato, x);
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: FORMAS[forma] !== "" && (q.includes(FORMAS[forma]) || ((forma === "fino" || forma === "tele") && q.includes(FORMAS.parado))) }));
+    const [W, H, dppx] = FORMAS[forma];
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: leVa(q, W, H, { dppx }) }));
     escenario?.soltar();
     const fondo = document.createElement("div");
     document.body.append(fondo);
@@ -144,7 +155,7 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     }
   });
 
-  it.each([["un celular de pantalla fina", "fino"], ["un televisor o un monitor parado, aunque su pantalla no sea fina", "tele"]] as const)("en %s, la parada al doble en todos los juegos, y ninguna se estira", (_, forma) => {
+  it.each([["una tableta de pantalla fina", "fino"], ["un televisor o un monitor parado, aunque su pantalla no sea fina", "tele"]] as const)("en %s, la parada al doble en todos los juegos, y ninguna se estira", (_, forma) => {
     for (const juego of SELECTOR) {
       const suyas = pide(juego, forma);
       expect(suyas).toEqual([`/mundos/${juego}-nitida.webp`, `/mundos/${juego}-nitida-light.webp`]);
@@ -175,6 +186,209 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     const [noche, dia] = fotos("sapo", "compu") as [HTMLImageElement, HTMLImageElement];
     for (let i = 0; i < 2; i++) for (const img of [noche, dia]) img.dispatchEvent(new Event("error"));
     expect([noche, dia].map((i) => i.getAttribute("src"))).toEqual(["/juegos/portada/sapo.webp", "/juegos/portada/sapo-light.webp"]);
+  });
+});
+
+describe("el cuadro del juego en un celular parado", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
+  });
+  const visible = { hoja: null as unknown as HTMLElement, abajo: null as unknown as HTMLElement };
+  /** La herramienta en una pantalla parada de `W` por `H`, con los botones del juego hasta `botones`. */
+  function abrir(W: number, H: number, botones: number, juego: Game = "sapo"): { capas: HTMLElement; caja: () => { x: number; y: number; w: number; h: number }; figuras: () => { x0: number; y0: number; x1: number; y1: number }; foto: string } {
+    aparato.conexion = "4g";
+    vi.stubGlobal("innerWidth", W);
+    vi.stubGlobal("innerHeight", H);
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: leVa(q, innerWidth, innerHeight) }));
+    const hoja = document.createElement("div"), fondo = document.createElement("div"), abajo = document.createElement("div");
+    hoja.className = "mu-hoja";
+    abajo.className = "mu-abajo";
+    hoja.append(fondo, abajo);
+    escenario?.soltar();
+    document.body.append(hoja);
+    Object.assign(visible, { hoja, abajo });
+    abajo.getBoundingClientRect = () => caja(0, botones - 44, W, 44);
+    escenario = montarEscenario(fondo, { seVe: () => true });
+    const capas = fondo.querySelector(".mu-capas") as HTMLElement;
+    escenario.mostrar(juego, "ya");
+    const px = (v: string): number => Number.parseFloat(v || "NaN");
+    const suCaja = () => ({ x: px(capas.style.left), y: px(capas.style.top), w: px(capas.style.width), h: px(capas.style.height) });
+    return {
+      capas, caja: suCaja,
+      figuras: () => pidio.op!.figuras(suCaja().w || W, suCaja().h || (W < 700 ? H * LUGAR : H)),
+      foto: fondo.querySelector("img")?.getAttribute("src") ?? "",
+    };
+  }
+  /** Ancho y alto, hasta dónde llegan los botones del juego y desde dónde van los premios, medidos en un navegador, y su foto. */
+  const CELULARES = [
+    [390, 844, 286, 543, ALTA], [430, 932, 286, 631, ALTA], [360, 800, 286, 499, ALTA], [412, 915, 286, 614, ALTA],
+    [412, 785, 286, 484, BAJA], [360, 740, 286, 439, BAJA], [390, 664, 273, 431, BAJA], [393, 660, 273, 427, BAJA], [375, 667, 273, 434, BAJA], [375, 635, 273, 402, BAJA], [360, 640, 273, 407, BAJA],
+    [360, 616, 273, 383, CORTA], [412, 640, 273, 407, CORTA], [320, 568, 273, 335, CORTA], [360, 560, 273, 327, CORTA], [375, 548, 273, 315, CORTA],
+  ] as const;
+
+  it.each(CELULARES)("%i por %i, con los botones hasta %i y los premios desde %i: la foto y el 3D llenan la misma caja, con las figuras enteras y a la vista", (W, H, botones, premios, forma) => {
+    const { capas, caja: c, figuras, foto } = abrir(W, H, botones), { x, y, w, h } = c(), z = figuras();
+    expect(foto).toBe(`/mundos/sapo-largada${forma.foto}.webp`);
+    // La caja tiene la forma de la foto, así ella entra entera y sin estirarse, y cubre el lugar hasta donde se terminó de fundir.
+    expect(w / h).toBeCloseTo(ANCHO / forma.h, 2);
+    expect(w).toBeGreaterThanOrEqual(W - 1);
+    expect(y).toBeLessThanOrEqual(0);
+    // Se funde siempre a la misma altura de la pantalla, por más que la caja empiece más arriba.
+    expect(Number.parseFloat(capas.style.getPropertyValue("--sube"))).toBeCloseTo(-y, 5);
+    expect(y + h).toBeGreaterThanOrEqual(H * 0.71 - 1);
+    expect(x + w / 2).toBeCloseTo(W / 2, -0.5);
+    // Y las figuras van donde están en la foto, con el mismo tamaño.
+    const { x0, y0, y1 } = forma, de = w / ANCHO;
+    for (const [es, va] of [[z.x0, x0], [w - z.x1, x0], [z.y0, y0], [z.y1, y1]] as const) expect(es / de).toBeCloseTo(va, 5);
+    expect(y + z.y0, "debajo de los botones").toBeGreaterThan(botones);
+    expect(x + z.x0, "nadie cortado a la izquierda").toBeGreaterThanOrEqual(-9);
+    // Los premios tapan los pies y nunca las caras, y abajo el lugar todavía no se fundió.
+    expect(y + z.y1 - premios, "los premios").toBeLessThan(30);
+    expect((premios - y - z.y0) / (z.y1 - z.y0), "lo que se ve de ellas").toBeGreaterThan(0.55);
+    expect(y + z.y1, "el fundido").toBeLessThan(H * 0.67);
+  });
+
+  it.each([[390, 844, 326], [390, 664, 312], [390, 664, 326], [360, 640, 326], [430, 932, 360]] as const)("%i por %i, con un aviso que baja los botones hasta %i: las figuras quedan debajo, y ni se funden ni se salen por los costados", (W, H, botones) => {
+    const { caja: c, figuras } = abrir(W, H, botones), { x, y } = c(), z = figuras();
+    expect(y + z.y0).toBeGreaterThan(botones);
+    expect(y + z.y1).toBeLessThan(H * 0.67);
+    expect(z.y1 - z.y0).toBeGreaterThan(80);
+    expect(x + z.x0).toBeGreaterThanOrEqual(-1);
+    expect(x + z.x1).toBeLessThanOrEqual(W + 1);
+  });
+
+  it("donde se funde el lugar está dicho también para un navegador que no entiende dvh", () => {
+    const css = readFileSync("src/ui/mundo/mundo.css", "utf8");
+    expect(css).toMatch(/\n\.mu-capas \{[^}]* mask: linear-gradient\(#000 calc\(60vh \+ var\(--sube, 0px\)\), transparent calc\(71vh \+ var\(--sube, 0px\)\)\); \}/);
+    expect(css).toMatch(/@supports \(height: 1dvh\) \{ \.mu-capas \{ mask: linear-gradient\(#000 calc\(60dvh \+ var\(--sube, 0px\)\), transparent calc\(71dvh \+ var\(--sube, 0px\)\)\); \} \}/);
+  });
+
+  it("en una tableta parada va la foto de siempre, el juego ocupa el lugar entero y tampoco queda debajo de los botones", () => {
+    for (const [W, H] of [[600, 960], [768, 1024], [820, 1180]] as const) {
+      const { capas, figuras, foto } = abrir(W, H, 300);
+      expect(foto).toBe("/mundos/sapo-nitida.webp");
+      expect(capas.style.width).toBe("");
+      expect(figuras().y0).toBeGreaterThan(300);
+      expect(figuras().y1 - figuras().y0).toBeGreaterThan(200);
+    }
+  });
+
+  it("con los botones escondidos (Amigo invisible) o la hoja corrida, el juego sigue en su lugar", () => {
+    const { caja: c } = abrir(390, 844, 326), antes = c();
+    expect(antes.w).toBeGreaterThan(390);
+    visible.abajo.getBoundingClientRect = () => caja(0, 0, 0, 0);
+    escenario?.refrescar();
+    expect(c()).toEqual(antes);
+    // La hoja se corre por dentro y el fondo no: los botones suben en la pantalla.
+    visible.hoja.scrollTop = 120;
+    visible.abajo.getBoundingClientRect = () => caja(0, 326 - 44 - 120, 390, 44);
+    escenario?.refrescar();
+    expect(c()).toEqual(antes);
+    // Y si se mueven de verdad, los sigue.
+    visible.hoja.scrollTop = 0;
+    visible.abajo.getBoundingClientRect = () => caja(0, 246, 390, 44);
+    escenario?.refrescar();
+    expect(c().w).toBe(390);
+  });
+
+  it("al 200 % de zoom la caja no crece hasta dejar el juego afuera", () => {
+    expect(abrir(195, 422, 330).caja().w).toBeLessThan(195 * 1.4);
+  });
+
+  it("si cambia el alto de la pantalla, la foto pasa a ser la de su forma: entra cuando ya bajó, y la del otro tema la pide el navegador", () => {
+    const bajan: HTMLImageElement[] = [];
+    vi.stubGlobal("Image", class { constructor() { const i = document.createElement("img"); bajan.push(i); return i; } });
+    const { capas } = abrir(360, 800, 286), fotos = (): string[] => [...capas.querySelectorAll("img")].map((i) => i.getAttribute("src") ?? "");
+    const noche = "/mundos/sapo-largada.webp", dia = "/mundos/sapo-largada-light.webp";
+    expect(fotos()).toEqual([noche, dia]);
+    const alto = (H: number): void => {
+      vi.stubGlobal("innerHeight", H);
+      dispatchEvent(new Event("resize"));
+    };
+    // La barra del navegador, que se esconde y vuelve, no cambia la forma: no se pide nada.
+    alto(810);
+    expect([bajan.length, fotos()]).toEqual([0, [noche, dia]]);
+    alto(740);
+    alto(738);
+    expect(bajan.map((i) => i.getAttribute("src"))).toEqual(["/mundos/sapo-largada-baja-light.webp"]);
+    expect(fotos()).toEqual(["/mundos/sapo-largada-baja.webp", dia]);
+    bajan[0]?.dispatchEvent(new Event("load"));
+    expect(fotos()).toEqual(["/mundos/sapo-largada-baja.webp", "/mundos/sapo-largada-baja-light.webp"]);
+    // Si vuelve antes de que llegue la otra, esa ya no entra.
+    alto(560);
+    alto(740);
+    bajan[1]?.dispatchEvent(new Event("load"));
+    expect(fotos()[1]).toBe("/mundos/sapo-largada-baja-light.webp");
+  });
+
+  it("mientras se escribe, el teclado achica la pantalla y el lugar queda como estaba: ni otra foto, ni las figuras en otro lado", () => {
+    const bajan: HTMLImageElement[] = [];
+    vi.stubGlobal("Image", class { constructor() { const i = document.createElement("img"); bajan.push(i); return i; } });
+    const { capas, caja: c, figuras } = abrir(390, 844, 286), antes = [c(), figuras()], campo = document.createElement("textarea");
+    visible.hoja.append(campo);
+    campo.focus();
+    const medir = (W: number, H: number): void => {
+      vi.stubGlobal("innerWidth", W);
+      vi.stubGlobal("innerHeight", H);
+      dispatchEvent(new Event("resize"));
+    };
+    // Con el teclado, en uno grande y en uno chico, donde queda más ancha que alta.
+    for (const H of [450, 340]) {
+      medir(390, H);
+      escenario?.refrescar();
+      expect([bajan.length, c(), figuras(), visible.hoja.hasAttribute("data-corta")]).toEqual([0, ...antes, false]);
+    }
+    // Al girarlo sí se acomoda, aunque el campo siga elegido, y al volver también.
+    medir(844, 390);
+    expect(capas.style.width).toBe("");
+    medir(390, 844);
+    expect(c()).toEqual(antes[0]);
+    // Sin nada que escribir, un alto nuevo cambia la forma.
+    campo.blur();
+    medir(390, 560);
+    expect(visible.hoja.hasAttribute("data-corta")).toBe(true);
+  });
+
+  it("en un celular bajo los premios van a la derecha, para no tapar a quienes juegan. Cuando ya salieron, al medio como siempre", () => {
+    const donde = (W: number, H: number, clase = ""): string | null => {
+      abrir(W, H, 273);
+      const lugar = document.createElement("div");
+      lugar.className = "mu-escena";
+      lugar.innerHTML = `<ul class="mu-repisa ${clase}"></ul>`;
+      visible.hoja.append(lugar);
+      return cascada(["src/ui/mundo/mundo.css"], { ancho: W, alto: H })(lugar.firstElementChild as Element, "justify-content");
+    };
+    for (const [W, H] of [[375, 548], [360, 560], [320, 568]] as const) expect(donde(W, H), `${W} por ${H}`).toBe("safe flex-end");
+    expect(donde(375, 548, "mu-salieron")).toBe("safe center");
+    expect(donde(390, 664)).toBe("safe center");
+    expect(donde(390, 844)).toBe("safe center");
+  });
+
+  it.each(["2027-03-10T15:00:00Z", "2026-12-25T15:00:00Z"])("en un celular parado la portada baja la misma foto que después pide la herramienta, en cualquier tamaño, también en Navidad (%s)", (dia) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(dia));
+    const portada = document.createElement("div");
+    portada.innerHTML = mundo("race", { primero: true, enLaHerramienta: true });
+    /** La primera que le va a esa pantalla, como elige el navegador. */
+    const fuentes = [...portada.querySelectorAll("source")].map((s) => [s.media, s.getAttribute("srcset")] as const);
+    const baja = (W: number, H: number): string => fuentes.find(([media]) => leVa(media, W, H))?.[1] ?? "";
+    for (const W of [195, 206, 320, 360, 375, 390, 412, 430, 599, 600]) for (let H = Math.max(W, 390); H <= 960; H += 19)
+      expect(abrir(W, H, 280, "race").foto, `${W} por ${H}`).toBe(baja(W, H));
+  });
+
+  it("en Navidad la foto de la ruleta tiene los mismos adornos que el 3D. La de la carrera es la de la portada, que ya bajó, y las demás son una sola", () => {
+    vi.useFakeTimers();
+    for (const [dia, sufijo] of [["2026-12-25T15:00:00Z", "-navidad"], ["2027-03-10T15:00:00Z", ""]] as const) {
+      vi.setSystemTime(new Date(dia));
+      for (const [H, forma] of [[844, ""], [664, "-baja"], [560, "-corta"]] as const) {
+        const { foto } = abrir(390, H, 276, "wheel");
+        expect(foto).toBe(`/mundos/wheel-largada${forma}${sufijo}.webp`);
+        for (const de of [foto, foto.replace(".webp", "-light.webp")]) expect(existsSync(join(process.cwd(), "src/sitio", de)), de).toBe(true);
+        for (const juego of ["race", "sapo"] as const) expect(abrir(390, H, 276, juego).foto).toBe(`/mundos/${juego}-largada${forma}.webp`);
+      }
+    }
   });
 });
 

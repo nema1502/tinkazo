@@ -2,6 +2,7 @@
 import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { ALTO_DE_ALGUIEN, BAJO, podiosDe, porFilaDe, separaDe, tomaDe } from "./pasos";
+import { disponer } from "../../../ui/show/disposicion";
 import { tribunaDe } from "./tribuna";
 
 /** La pantalla y lo que dejan libre la placa y los botones en cada una. */
@@ -19,7 +20,7 @@ interface Caja { readonly x0: number; readonly x1: number; readonly y0: number; 
 function mirar(pantalla: keyof typeof PANTALLAS, n: number, ganan = 1, cartel: { w: number; h: number } | null = null): { caras: Caja[]; gorros: Caja[]; ganadores: Caja[]; libre: { x: number; y: number; w: number; h: number } } {
   const en = PANTALLAS[pantalla], { W, H, libre } = en, retrato = H > W, separa = separaDe(ganan, retrato), podio = podiosDe(ganan, porFilaDe(ganan, retrato), separa), ventana = H / (libre.h * 0.97);
   const base = Math.max(...podio.map((p) => p.y)) + BAJO + ALTO_DE_ALGUIEN + 24, minimo = ganan === 1 ? 74 : 2 * Math.max(...podio.map((p) => Math.abs(p.x))) + separa + 8;
-  const t = tribunaDe(n - ganan, { base, minimo, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio, conPremio: true, esquina: cartel && { ancho: (cartel.w - libre.x) / libre.w, alto: (cartel.h - libre.y) / libre.h } });
+  const t = tribunaDe(n - ganan, { base, minimo, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio, conPremio: true, esquinas: cartel ? [{ ancho: (cartel.w - libre.x) / libre.w, alto: (cartel.h - libre.y) / libre.h }] : [] });
   const toma = tomaDe(3, en, t, { elevacion: ELEVACION, vuelta: 0 }), c = new PerspectiveCamera((toma.fov * 180) / Math.PI, W / H, 0.5, 4000);
   c.position.set(toma.pos.x, toma.pos.y, toma.pos.z);
   c.lookAt(toma.mira.x, toma.mira.y, toma.mira.z);
@@ -65,6 +66,18 @@ describe("todos los que jugaron se ven en la fiesta", () => {
     expect(mirar("compu", 60).caras.some((c) => c.x0 < 533 && c.y0 < 77)).toBe(true);
   });
 
+  it("en un celular acostado con logo, la gente queda a los dos costados de quien ganó, y pareja si no hay además un aviso ni el nombre del evento", () => {
+    for (const [W, H] of [[844, 390], [667, 375], [915, 412]] as const) for (const [ejemplo, evento, menos] of [[false, "", 0.42], [true, "", 0.15], [false, "Feria", 0.3], [false, "Sorteo del viernes", 0.27], [false, "Encuentro de fin de año de la cooperativa", 0.25]] as const) for (const n of [24, 40, 60]) {
+      const { tarima: libre, esquinas: tapan } = disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, logo: true, ejemplo, evento, premio: { rotulo: "Ganó", nombre: "Termo", cual: "" } }, W, H, (texto, px) => texto.length * px * 0.55), ventana = H / (libre.h * 0.97);
+      const esquinas = tapan.map((x) => ({ ancho: (x.w - libre.x) / libre.w, alto: (x.h - libre.y) / libre.h }));
+      const { lugares } = tribunaDe(n - 1, { base: 91, minimo: 79, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true, esquinas });
+      const izquierda = lugares.filter((l) => l.x < 0).length, dice = `${n} en ${W}x${H}${ejemplo ? " de ejemplo" : evento && `, ${evento}`}: ${izquierda} y ${lugares.length - izquierda}`;
+      expect(lugares, dice).toHaveLength(n - 1);
+      expect(izquierda / (n - 1), dice).toBeGreaterThan(menos);
+      expect(izquierda / (n - 1), dice).toBeLessThan(0.58);
+    }
+  });
+
   it("todos juntos en el podio, los demás también están", () => {
     for (const pantalla of ["compu", "celular"] as const) for (const [n, ganan] of [[12, 3], [24, 3], [24, 8]] as const) {
       const { caras, ganadores } = mirar(pantalla, n, ganan);
@@ -90,7 +103,7 @@ describe("todos los que jugaron se ven en la fiesta", () => {
     let solos = 0, casos = 0;
     for (const [pantalla, carteles] of [["compu", [null, { w: 533, h: 77 }, { w: 533, h: 187 }]], ["tele", [null, { w: 744, h: 103 }, { w: 744, h: 230 }]]] as const) for (const cartel of carteles) for (let n = 14; n <= 80; n++) {
       const en = PANTALLAS[pantalla], { H, libre } = en, ventana = H / (libre.h * 0.97);
-      const { lugares } = tribunaDe(n - 1, { base: 91, minimo: 79, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true, esquina: cartel && { ancho: (cartel.w - libre.x) / libre.w, alto: (cartel.h - libre.y) / libre.h } });
+      const { lugares } = tribunaDe(n - 1, { base: 91, minimo: 79, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio: podiosDe(1), conPremio: true, esquinas: cartel ? [{ ancho: (cartel.w - libre.x) / libre.w, alto: (cartel.h - libre.y) / libre.h }] : [] });
       const fila = lugares.at(-1)?.fila ?? 0, suyos = lugares.filter((l) => l.fila === fila), cada = 33 * (suyos[0]?.talla ?? 1);
       const medio = suyos.filter((l) => Math.abs(l.x) < 25 + cada / 2), lados = suyos.filter((l) => !medio.includes(l)).map((l) => Math.abs(l.x));
       casos++;
@@ -103,14 +116,14 @@ describe("todos los que jugaron se ven en la fiesta", () => {
   it("en un celular parado, con dos o tres que ganan nadie queda solo arriba de sus cabezas", () => {
     const solos: string[] = [];
     // Lo que queda libre con el nombre, el premio y los botones, con el QR arriba a la izquierda y sin él.
-    for (const libre of [{ x: 0, y: 60, w: 390, h: 422 }, { x: 0, y: 60, w: 412, h: 350 }, { x: 0, y: 60, w: 360, h: 250 }]) for (const esquina of [null, { ancho: 0.3, alto: 0.15 }]) for (const ganan of [2, 3]) for (let n = 1; n <= 60; n++) {
+    for (const libre of [{ x: 0, y: 60, w: 390, h: 422 }, { x: 0, y: 60, w: 412, h: 350 }, { x: 0, y: 60, w: 360, h: 250 }]) for (const esquinas of [[], [{ ancho: 0.3, alto: 0.15 }]]) for (const ganan of [2, 3]) for (let n = 1; n <= 60; n++) {
       const H = libre.h * 2, ventana = H / (libre.h * 0.97), podio = podiosDe(ganan, porFilaDe(ganan, true), separaDe(ganan, true)), delMedio = Math.max(...podio.map((p) => Math.abs(p.x)));
-      const { lugares } = tribunaDe(n, { base: Math.max(...podio.map((p) => p.y)) + BAJO + ALTO_DE_ALGUIEN + 24, minimo: 2 * delMedio + separaDe(ganan, true) + 8, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio, conPremio: true, esquina });
+      const { lugares } = tribunaDe(n, { base: Math.max(...podio.map((p) => p.y)) + BAJO + ALTO_DE_ALGUIEN + 24, minimo: 2 * delMedio + separaDe(ganan, true) + 8, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: Infinity, elevacion: ELEVACION, podio, conPremio: true, esquinas });
       const cada = 33 * (lugares[0]?.talla ?? 1);
       for (const fila of new Set(lugares.filter((l) => l.y > 1).map((l) => l.fila))) {
         const grupos: number[][] = [];
         for (const x of lugares.filter((l) => l.fila === fila).map((l) => l.x).sort((a, b) => a - b)) (x - (grupos.at(-1)?.at(-1) ?? -Infinity) < 1.5 * cada ? grupos.at(-1)! : grupos[grupos.push([]) - 1]!).push(x);
-        if (grupos.some((g) => g.length < 4 && g.every((x) => Math.abs(x) < delMedio + 25 + cada / 2))) solos.push(`${ganan} ganan, ${n} más, ${libre.w}x${H}${esquina ? " con QR" : ""}`);
+        if (grupos.some((g) => g.length < 4 && g.every((x) => Math.abs(x) < delMedio + 25 + cada / 2))) solos.push(`${ganan} ganan, ${n} más, ${libre.w}x${H}${esquinas.length ? " con QR" : ""}`);
       }
     }
     expect(solos).toEqual([]);

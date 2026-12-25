@@ -423,14 +423,14 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
   let tribuna: Tribuna | null = null, para = "", quedan: number[] = [];
   const ultimas: number[] = [];
   const laTribuna = (e: Encuadre): Tribuna => {
-    const { W, H, libre, tapa } = e, clave = [W, H, libre.w, libre.h, tapa?.w ?? 0, tapa?.h ?? 0].map(Math.round).join();
+    const { W, H, libre } = e, tapas = e.tapas ?? [], clave = [W, H, libre.w, libre.h, ...tapas.flatMap((x) => [x.w, x.h])].map(Math.round).join();
     if (tribuna && para === clave) return tribuna;
     const ganaron = new Set(festejan.map((f) => f.quien.clave)), esc = mundo ? mundo.lugar.alto / ALTO : 1, { alto, ancho } = delPodio(), ventana = H / (libre.h * 0.97);
     quedan = claves.map((_, i) => i).filter((i) => !ganaron.has(claves[i] ?? null));
     tribuna = tribunaDe(quedan.length, {
       base: alto, minimo: ancho, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: mundo?.ancho ? mundo.ancho / esc : Infinity,
       elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, podio: festejan.map((f) => f.podio), conPremio: festejan.some((f) => f.premio),
-      esquina: tapa ? { ancho: (tapa.w - libre.x) / libre.w, alto: (tapa.h - libre.y) / libre.h } : null,
+      esquinas: tapas.map((x) => ({ ancho: (x.w - libre.x) / libre.w, alto: (x.h - libre.y) / libre.h })),
     });
     if (salen?.size) {
       const deX = (i: number): number => salen?.get(sonDe[i] as number)?.x ?? 0, enX = tribuna.lugares.map((l, j) => ({ j, x: l.x })).sort((a, b) => a.x - b.x || a.j - b.j), filas = [...quedan].sort((a, b) => deX(a) - deX(b) || a - b);

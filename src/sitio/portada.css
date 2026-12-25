@@ -11,6 +11,12 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: non
 /* La hoja de la herramienta (`src/styles.css`) deja las teclas de la portada en 48 px en un celular: acá miden lo que miden en todo el sitio. */
 .s-portada a.s-tecla.cta { min-height: 66px; }
 .s-hero .s-dentro { display: grid; grid-template-rows: auto auto minmax(20px, 1fr); justify-items: start; padding-bottom: 20px; }
+/* En un celular parado, la foto va donde va en la herramienta (`.mu-capas`): quien entra sigue en la misma escena, y no se estira. En uno bajo
+   sube un poco, más abajo en esta hoja. */
+@media (orientation: portrait) and (max-width: 599px) and (min-resolution: 1.5dppx) {
+  .s-hero .s-fondo { background: var(--paper); }
+  .s-hero .s-fondo img { height: 72vh; height: 72svh; mask: linear-gradient(#000 82%, transparent); }
+}
 .s-hero .s-titulo { max-width: 11.5em; }
 .s-hero .s-bajada { margin-top: 16px; max-width: none; }
 .s-escenario { align-self: end; justify-self: center; width: 100%; max-width: 760px; margin-top: 18px; text-align: center; }
@@ -148,6 +154,19 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: non
   .s-hero .s-escenario { margin-top: 6px; }
   .s-portada .s-hero .s-escenario a.s-tecla.cta { min-height: 60px; }
   .s-hero .hero-empresa { gap: 10px; margin-top: 15px; }
+}
+/* En un celular bajo la fila de llamas quedaba entera detrás de la gente. Van dos filas de personas, o una en el más bajo, y la foto sube hasta
+   que las llamas empiezan donde termina el texto. Cada forma de la foto las tiene a su altura (`src/ui/vitrina/cuadro.ts`). */
+@media (orientation: portrait) and (max-width: 599px) and (min-resolution: 1.5dppx) and (min-aspect-ratio: 12/25) { .s-hero .s-fila[data-fila="2"] { display: none; } }
+@media (orientation: portrait) and (min-width: 300px) and (max-width: 599px) and (max-height: 720px) and (min-resolution: 1.5dppx) and (min-aspect-ratio: 12/25) {
+  .s-hero .s-fondo img { height: auto; top: calc(252px - 72.6vw); }
+  .s-hero .s-gente { --f: 74px; }
+  .s-hero .s-flotan .s-premio { top: 262px; }
+}
+@media (orientation: portrait) and (min-width: 300px) and (max-width: 599px) and (max-height: 630px) and (min-resolution: 1.5dppx), (orientation: portrait) and (min-width: 300px) and (max-width: 599px) and (max-height: 720px) and (min-resolution: 1.5dppx) and (min-aspect-ratio: 5/8) { .s-hero .s-fondo img { top: calc(252px - 87.7vw); } }
+@media (orientation: portrait) and (min-width: 300px) and (max-width: 599px) and (max-height: 600px) and (min-resolution: 1.5dppx) {
+  .s-hero .s-fila[data-fila="1"] { display: none; }
+  .s-hero .s-gente { --f: 60px; }
 }
 /* El menú entero, en la fila: el mismo ancho que en marco.css. */
 @media (min-width: 1280px) {

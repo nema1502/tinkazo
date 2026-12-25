@@ -346,6 +346,25 @@ describe("en un celular", () => {
     expect(pasos.size).toBe(0);
   });
 
+  it("si un aviso corre los botones, las figuras los siguen aunque el lugar mida lo mismo y la escena ya esté quieta", async () => {
+    pantalla(true, 412, 785);
+    let y0 = 100;
+    const { v, caja } = await armar({ figuras: (w, h) => ({ x0: 0, y0, x1: w, y1: h }) }), carta = caja.querySelector("figure") as HTMLElement;
+    v.mostrar(carta, "race");
+    await pasar(9000);
+    const l = largadas[0]!, van = l.cuadros.length;
+    expect([l.arriba.at(-1), pasos.size]).toEqual([100, 0]);
+    // Sin nada nuevo no se dibuja.
+    v.mostrar(carta, "race");
+    await pasar(200);
+    expect(l.cuadros).toHaveLength(van);
+    y0 = 140;
+    v.mostrar(carta, "race");
+    await pasar(200);
+    expect(l.arriba.at(-1)).toBe(140);
+    expect(largadas).toHaveLength(1);
+  });
+
   it("con un toque en la pantalla se mueve otro rato, pero primero le contesta al dedo. Pasar el dedo o escribir no la despiertan", async () => {
     pantalla(true, 412, 785);
     const { mostrar } = await armar();

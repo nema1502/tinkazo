@@ -26,11 +26,12 @@ export function moldeDelCielo(tema: Tema): Molde {
   const h = HORAS[tema], m = new Molde(), sol = solEnElCielo(tema);
   const AZ = 40, EL = 22, az0 = -1.25, el0 = -0.05, el1 = 1.1;
   const punto = (i: number, j: number): { p: P3; c: RGB } => {
-    const az = az0 + (i / AZ) * -2 * az0, el = el0 + (el1 - el0) * (j / EL) ** 1.5;
+    // La fila de abajo de todo: con la cámara muy lejos, entre los cerros se veía dónde terminaba la cúpula.
+    const az = az0 + (i / AZ) * -2 * az0, el = j < 0 ? -0.3 : el0 + (el1 - el0) * (j / EL) ** 1.5;
     const p: P3 = [Math.sin(az) * Math.cos(el) * CIELO, Math.sin(el) * CIELO, -Math.cos(az) * Math.cos(el) * CIELO];
     return { p, c: colorDelCielo(h, el, Math.hypot((az - sol.az) * Math.cos(el), el - sol.el)) };
   };
-  for (let i = 0; i < AZ; i++) for (let j = 0; j < EL; j++) {
+  for (let i = 0; i < AZ; i++) for (let j = -1; j < EL; j++) {
     const q = [punto(i, j), punto(i + 1, j), punto(i + 1, j + 1), punto(i, j + 1)];
     m.cara(q.map((x) => x.p), q[0]!.c, { colores: q.map((x) => x.c), propia: true });
   }

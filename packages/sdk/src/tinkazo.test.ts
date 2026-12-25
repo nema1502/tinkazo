@@ -69,7 +69,8 @@ describe("un sorteo de punta a punta", () => {
   it("lo que se manda a la red no lleva ningún nombre", async () => {
     const tinkazo = await conectar();
     await (await tinkazo.seal(PEDIDO)).draw();
-    const mandado = red.pedidos.map((p) => `${p.url} ${p.cuerpo} ${Buffer.from(p.cuerpo.match(/"transaction":"([^"]+)"/)?.[1] ?? "", "base64").toString("latin1")}`).join("\n");
+    // Lo codificado se mira abierto, y una cuenta no se mira: entre letras al azar, cada tanto aparecía un nombre corto.
+    const mandado = red.pedidos.map((p) => `${p.url} ${p.cuerpo}`.replace(/\bG[A-Z2-7]{55}\b/g, "").replace(/"([A-Za-z0-9+/=]{40,})"/g, (_, b: string) => Buffer.from(b, "base64").toString("latin1"))).join("\n");
     expect(mandado).not.toMatch(/quispe|rojas|carla|vega|ruiz/i);
     expect(mandado).toContain("3 entradas para el taller");
   });

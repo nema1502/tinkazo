@@ -6,10 +6,11 @@
  *
  *   pnpm check:imagenes
  *
- * Para rehacerlas: `pnpm build && pnpm fotos <juego>` (la cabecera de `scripts/capturas-del-sitio.mjs`).
+ * Para rehacerlas: `pnpm build && pnpm fotos <juego>` (la cabecera de `scripts/capturas-del-sitio.mjs`). Las `-largada`, que esperan al 3D
+ * en el celular, salen con otra orden y otro armado: la cabecera de `scripts/capturas-largada.mjs`.
  */
 import { spawnSync } from "node:child_process";
-import { imagenesViejas, juegoDeImagen } from "./lib/imagenes-viejas.mjs";
+import { CARPETAS, comoRehacerlas, imagenesViejas, juegoDeImagen } from "./lib/imagenes-viejas.mjs";
 
 const git = (...a) => spawnSync("git", a, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
 const ultimo = (ruta) => Number(git("log", "-1", "--format=%ct", "--", ruta).trim()) || 0;
@@ -22,7 +23,7 @@ const imagenes = git("ls-files", "public/juegos", "src/sitio/mundos")
 // La fecha más nueva de cada archivo de código, en una sola pasada por el historial.
 const t = new Map();
 let actual = 0;
-for (const l of git("log", "--format=@%ct", "--name-only", "--", "src/games").split("\n")) {
+for (const l of git("log", "--format=@%ct", "--name-only", "--", ...CARPETAS).split("\n")) {
   if (l.startsWith("@")) actual = Number(l.slice(1));
   else if (l && !t.has(l)) t.set(l, actual);
 }
@@ -33,4 +34,4 @@ if (!viejas.length) console.log("Las imágenes de los juegos están al día con 
 for (const v of viejas) {
   console.log(`AVISO ${v.juego}: ${v.imagenes.length} imagen(es) más viejas que ${v.codigo}: ${v.imagenes.map((r) => r.replace(/^public\/juegos\/|^src\/sitio\//, "")).join(", ")}`);
 }
-if (viejas.length) console.log("Rehacelas con: pnpm build && pnpm fotos <juego>");
+for (const orden of comoRehacerlas(viejas)) console.log(`Rehacelas con: ${orden}`);

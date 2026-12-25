@@ -4,12 +4,14 @@ import { resolve } from "node:path";
 /**
  * Qué regla gana de verdad, para las pruebas: jsdom aplica las hojas por orden y no mira cuánto pesa cada selector, así que una regla nueva
  * que le gana sin querer a otra se le escapa. Lee las hojas como las baja la página, en ese orden, y contesta el valor que le queda a un
- * elemento. Entiende lo que usan estas hojas: listas, `:is`, `:not`, `:has`, `:where` y los tamaños de `@media`.
+ * elemento. Entiende lo que usan estas hojas: listas, `:is`, `:not`, `:has`, `:where` y, de `@media`, los tamaños, la forma y lo fino de la pantalla.
  */
 
 export interface Pantalla {
   ancho: number;
   alto: number;
+  /** Cuántos puntos de la pantalla hacen uno de la página: 1 si no se dice. */
+  dppx?: number;
 }
 
 interface Regla {
@@ -71,11 +73,13 @@ const CUMPLE: Readonly<Record<string, (px: number, p: Pantalla) => boolean>> = {
   "min-height": (px, p) => p.alto >= px,
   "max-height": (px, p) => p.alto <= px,
   "min-aspect-ratio": (forma, p) => p.ancho / p.alto >= forma,
+  "min-resolution": (dppx, p) => (p.dppx ?? 1) >= dppx,
 };
 /** Lo que no es un tamaño (el movimiento, el tema del aparato) acá no se cumple. */
 const vale = (pregunta: string, p: Pantalla): boolean =>
   cortar(pregunta, ",").some((una) => [...una.matchAll(/\(([^)]*)\)/g)].every(({ 1: x = "" }) => {
     const [que = "", cuanto = ""] = x.split(":").map((y) => y.trim());
+    if (que === "orientation") return (cuanto === "portrait") === (p.alto >= p.ancho);
     const [a = 0, b = 1] = cuanto.split("/").map((n) => Number.parseFloat(n));
     return CUMPLE[que]?.(a / b, p) ?? false;
   }));

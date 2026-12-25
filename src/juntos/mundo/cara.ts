@@ -453,8 +453,14 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       e.acciones?.querySelectorAll(".vv-ver-todos, .jv-sigue").forEach((x) => x.remove());
       if (e.acciones) escena.append(e.acciones);
       ponerLaSalida();
+      // Si no entran todos en un celular parado, cada uno en un renglón bajo: con cinco, el último nombre quedaba cortado (noche.css).
+      const juntarlos = (): void => {
+        donde.classList.remove("vv-juntos");
+        donde.classList.toggle("vv-juntos", (donde.firstElementChild as HTMLElement).offsetHeight > donde.clientHeight + 1);
+      };
       const ponerla = (lista: HTMLElement): void => {
         donde.replaceChildren(lista);
+        juntarlos();
         // Lo suyo, desde arriba: en una pantalla muy baja no entra entero, y el nombre va primero. Por su lugar y no por dónde se la
         // ve: la fila todavía está entrando desde abajo.
         const suyo = lista.querySelector<HTMLElement>(".soy");
@@ -465,6 +471,8 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       };
       // Los nombres ya, escritos. Con sus personajes, en cuanto está el show, que casi siempre ya bajó: ni se llega a ver el cambio.
       ponerla(listaDeTexto(e.s, soy.yo()));
+      // Al girar el celular entran más o menos.
+      if (typeof ResizeObserver === "function") new ResizeObserver(juntarlos).observe(donde);
       void conPaciencia(() => tablaDeTodos(e.s, soy.yo()), () => donde.isConnected).then((tabla) => tabla && donde.isConnected && ponerla(tabla));
     });
     ponerMarca();

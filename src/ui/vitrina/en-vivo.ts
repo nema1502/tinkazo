@@ -123,13 +123,18 @@ const escribiendo = (): boolean => document.activeElement?.matches('textarea, in
 
 const conElDedo = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
+/** Se está escribiendo en una pantalla que se toca: el teclado le saca alto. */
+export const conTeclado = (): boolean => /^(?:INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? "") && conElDedo();
+
 /** Hay algo encima (una ventana abierta), o se está escribiendo en una pantalla que se toca. */
 function algoEncima(): boolean {
   // Una ventana cerrada puede quedar armada en la página: cuenta solo la que ocupa lugar.
   for (const v of document.querySelectorAll('dialog[open], [aria-modal="true"]')) if (v.getClientRects().length > 0) return true;
-  const el = document.activeElement;
-  return !!el && /^(?:INPUT|TEXTAREA)$/.test(el.tagName) && conElDedo();
+  return conTeclado();
 }
+
+/** Los juegos van con sus adornos de Navidad. */
+export const enNavidad = (): boolean => temporadaDe(roundAt(Math.floor(Date.now() / 1000))) === "navidad";
 
 export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let vivo = true;
@@ -228,12 +233,17 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     return { figuras: { x0: costado, y0: arriba, x1: w - costado, y1: pie }, libre: { x0: 6, y0: 4, x1: w - 6, y1: pie }, flechas };
   }
 
+  /** Con qué se acomodaron las figuras: el tamaño del lugar y, si quien lo monta dice dónde van, también eso. */
+  const medir = (): string => {
+    const { w, h } = tamano(), z = op.figuras?.(w, h);
+    return `${w}x${h}${z ? `|${z.x0},${z.y0},${z.x1},${z.y1}` : ""}`;
+  };
   let medida = "";
   let zona: ReturnType<typeof zonas> | null = null;
   function dibujar(): void {
     const { w, h } = tamano();
     if (!largada || !lienzo || w < 40 || h < 40) return;
-    const clave = `${w}x${h}`;
+    const clave = medir();
     if (clave !== medida) medirLaFrase();
     if (clave !== medida || !zona) {
       medida = clave;
@@ -665,7 +675,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     anotarGente();
     largada = modulo.largada({
       caja: lienzo, tema: tema(), personas: gente.length, colores: colores(), nombres: gente,
-      navidad: temporadaDe(roundAt(Math.floor(Date.now() / 1000))) === "navidad",
+      navidad: enNavidad(),
     });
     if (!largada) {
       // La vista 3D no arrancó: con lo mismo a la vista no se vuelve a pedir un contexto.
@@ -771,8 +781,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   /** Cambió el tamaño con la escena en pausa o dormida: se acomoda igual, con un cuadro. Andando, lo hace el cuadro que sigue. */
   const ojoDelTamano = typeof ResizeObserver === "function"
     ? new ResizeObserver(() => {
-        const { w, h } = tamano();
-        if (largada && (quieta || !cuadroPedido) && sePuede() && `${w}x${h}` !== medida) terminar();
+        if (largada && (quieta || !cuadroPedido) && sePuede() && medir() !== medida) terminar();
       })
     : null;
   ojoDelTamano?.observe(caja);
@@ -836,8 +845,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         if (armada !== claveDe(g)) programarPorLaGente(g);
         else {
           anotarGente();
-          // Sin nada nuevo, la que está quieta no se dibuja otra vez.
-          if (!quieta || !zona) redibujar();
+          // Sin nada nuevo, la que está quieta no se dibuja otra vez. Un aviso que corrió los botones también corre a las figuras.
+          if (!quieta || !zona || medir() !== medida) redibujar();
           // Quien no entra en la escena también cuenta para cómo se viste el resto.
           vestirSiHaceFalta();
         }

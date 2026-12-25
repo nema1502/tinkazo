@@ -642,6 +642,8 @@ export function montarMundo(op: Acciones): void {
       const hoja = antes?.offsetHeight ? document.querySelector(".mu-hoja") : null;
       document.body.style.setProperty("--mu-bajo", hoja ? `${antes!.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : "0px");
       document.body.toggleAttribute("data-mu-bajo", !!hoja);
+      // El juego de atrás va debajo de sus botones, que se corrieron.
+      pedir();
     });
     const mirarlos = (): void => {
       for (const id of ["gate", "pendiente", "grab-anterior"]) {

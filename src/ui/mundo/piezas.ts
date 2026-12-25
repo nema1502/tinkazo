@@ -153,7 +153,7 @@ export function alIrse(f: () => void, en: AddEventListenerOptions): void {
   document.addEventListener("visibilitychange", () => { if (document.hidden) f(); }, en);
 }
 
-const pide = (q: string): boolean => typeof matchMedia === "function" && matchMedia(q).matches;
+export const pide = (q: string): boolean => typeof matchMedia === "function" && matchMedia(q).matches;
 /** Se pidió menos movimiento, o la página va sin animaciones. */
 export const quieto = (): boolean => pide("(prefers-reduced-motion: reduce)") || document.documentElement.dataset.mov === "apagado";
 /** La compu: tu gente va siempre a la vista, a la izquierda. */

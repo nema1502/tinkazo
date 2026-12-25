@@ -264,7 +264,7 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
     conQr: seCuenta && hayQueComprobar(),
     ejemplo: sinGrabar(),
     logo: s.sinResultado !== true && logoDelSorteo() !== null,
-    evento: "conNombre" in document.body.dataset,
+    evento: document.body.style.getPropertyValue("--evento"),
     entre: seCuenta && app.frozen ? entreCuantos(app.frozen.names, [linea]) : "",
   };
 }
@@ -449,7 +449,7 @@ function dejarElMundo(c: Capa): void {
   tapaDesde = 0;
 }
 /** Dónde queda libre la pantalla, para la cámara de la fiesta. */
-const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libre: e.donde.tarima, tapa: e.donde.esquina });
+const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libre: e.donde.tarima, tapas: e.donde.esquinas });
 
 /** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
 function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["donde"]["botones"]): void {

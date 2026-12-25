@@ -2502,9 +2502,9 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     // Con su dirección: la abren el final del ejemplo, Mis sorteos vacío y las otras páginas.
     for (const desde of ["end", "menu"] as const) {
       tutorial.abrirTutorial(desde);
-      await turno();
+      // Se arma y se abre en el cuadro que sigue: con la máquina cargada, unos turnos no alcanzaban.
+      await vi.waitFor(() => expect($("mundo-como-se-usa")?.hasAttribute("open"), desde).toBe(true), 10_000);
       const ventana = $("mundo-como-se-usa");
-      expect(ventana.hasAttribute("open"), desde).toBe(true);
       expect(ventana.contains(document.activeElement)).toBe(true);
       // El panel de siempre queda detrás del mundo: se cierra.
       expect($("como-panel").hidden).toBe(true);

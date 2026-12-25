@@ -43,11 +43,11 @@ const FONDO = 27;
 const suma = (de: number, hasta: number, paso: number): number[] => Array.from({ length: Math.max(0, Math.floor((hasta - de) / paso + 1e-6) + 1) }, (_, i) => de + i * paso);
 
 /** Los lugares para `n` con una talla y una distancia de cámara, o `null` si no entran. */
-function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquina }: Pedido): (Tribuna & { readonly solos: boolean }) | null {
+function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquinas = [] }: Pedido): (Tribuna & { readonly solos: boolean }) | null {
   // `lejos`, de la cámara a la tarima.
   const ancho = Math.min(alto * aspecto, tope), lejos = (alto * ventana) / (2 * Math.tan(FOV / 2)), medio = alto / 2 - BAJO, sube = Math.tan(elevacion), techo = alto - BAJO - 3;
-  // Hasta dónde llega el cartel de arriba a la izquierda, sobre el plano de la tarima. La cámara deja un 3 % de aire.
-  const cartel = esquina && esquina.ancho > 0 && esquina.alto > 0 ? { x: ((esquina.ancho - 0.5) * alto * aspecto) / 0.97, y: medio + ((0.5 - esquina.alto) * alto) / 0.97 } : null;
+  // Hasta dónde llegan los carteles de arriba a la izquierda, sobre el plano de la tarima. La cámara deja un 3 % de aire.
+  const carteles = esquinas.filter((e) => e.ancho > 0 && e.alto > 0).map((e) => ({ x: ((e.ancho - 0.5) * alto * aspecto) / 0.97, y: medio + ((0.5 - e.alto) * alto) / 0.97 }));
   const lugares: { x: number; y: number; z: number; giro: number; talla: number; fila: number }[] = [], gradas: Grada[] = [];
   let visto = 0, solos = false;
   for (let fila = 0; lugares.length < n; fila++) {
@@ -56,7 +56,7 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     if (fila) visto += 28 * t;
     if (visto + GORRO * t > techo) return null;
     const cara = [visto + CARA[0] * t, visto + CARA[1] * t] as const, borde = ancho / 2 - LADO * t, cada = 2 * LADO * t;
-    const tapa = (x: number): boolean => (!!cartel && x - MEDIA_CARA * t < cartel.x && cara[1] > cartel.y) || podio.some((p) => {
+    const tapa = (x: number): boolean => carteles.some((c) => x - MEDIA_CARA * t < c.x && cara[1] > c.y) || podio.some((p) => {
       const cruza = (izquierda: number, derecha: number, de: number, a: number): boolean => x - p.x > izquierda - MEDIA_CARA * t && x - p.x < derecha + MEDIA_CARA * t && cara[1] > de && cara[0] < a;
       return cruza(-BRAZOS, BRAZOS, 0, p.y + ALTO_DE_ALGUIEN + 9) || (conPremio && cruza(PREMIO.de, podio.length > 1 ? PREMIO.conVarios : PREMIO.a, p.y + 40, p.y + ALTO_DE_ALGUIEN + 18));
     });
@@ -110,8 +110,8 @@ export interface Pedido {
   readonly elevacion: number;
   readonly podio: readonly Podio[];
   readonly conPremio: boolean;
-  /** Lo que un cartel de la pantalla tapa arriba a la izquierda, en partes del lugar libre: ahí no va la cara de nadie. */
-  readonly esquina?: { readonly ancho: number; readonly alto: number } | null;
+  /** Lo que cada cartel de la pantalla tapa arriba a la izquierda, en partes del lugar libre: ahí no va la cara de nadie. */
+  readonly esquinas?: readonly { readonly ancho: number; readonly alto: number }[];
   /** Lo que ocupa el podio a lo ancho. */
   readonly minimo: number;
 }

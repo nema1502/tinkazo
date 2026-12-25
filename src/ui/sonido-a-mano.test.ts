@@ -134,3 +134,13 @@ describe("el botón del sonido", () => {
     removeEventListener("keydown", tecla);
   });
 });
+
+it("en un teléfono con muesca, el logo baja lo mismo que el aviso del ejemplo, y no queda debajo de él", () => {
+  const css = readFileSync("src/ui/sonido-a-mano.css", "utf8"), aviso = readFileSync("src/ui/show/show.css", "utf8");
+  // El aviso empieza ahí...
+  const suyo = /\.sg-nota \{[^}]*top: (max\([^;]+\));/.exec(aviso)?.[1];
+  expect(suyo).toBe("max(14px, env(safe-area-inset-top, 0px))");
+  // ... y el logo, siempre la misma cantidad más abajo.
+  const logos = [...css.matchAll(/\.sg-retrato:has\(\.sg-nota\) \.sg-logo \{ top: ([^;]+);/g)].map((m) => m[1]);
+  expect(logos).toEqual([`calc(80px + ${suyo})`, `calc(100px + ${suyo})`]);
+});

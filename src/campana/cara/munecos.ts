@@ -43,6 +43,22 @@ export function prepararMunecos(ocupada: () => boolean): void {
   cuandoSePuede(libre, vanLosRetratos, () => false, enLoMinimo);
 }
 
+/**
+ * El muñeco como una dirección que lleva la imagen adentro. Se comprime con `toBlob`, aparte: hacerlo con `toDataURL` frenaba la página un cuarto
+ * de segundo en un celular lento, justo cuando la persona aparece y saluda. Donde `toBlob` no contesta, como antes.
+ */
+const comoDireccion = (r: HTMLCanvasElement): Promise<string> =>
+  new Promise((listo) => {
+    const deUna = (): void => listo(r.toDataURL("image/webp", 0.92));
+    r.toBlob((b) => {
+      if (!b) return deUna();
+      const lee = new FileReader();
+      lee.onload = () => listo(String(lee.result));
+      lee.onerror = deUna;
+      lee.readAsDataURL(b);
+    }, "image/webp", 0.92);
+  });
+
 /** El dibujo de alguien como una dirección que lleva la imagen adentro: se guarda en la pestaña y se cuelga sin pedir nada. */
 const plana = (quien: Clave, gesto: Gesto): string => `data:image/svg+xml,${encodeURIComponent(figuraSvg(quien, "grande", gesto === "quieto" ? undefined : gesto))}`;
 
@@ -58,7 +74,7 @@ export async function traerEntero(quien: Clave, gesto: Gesto, sigue: () => boole
     while (!gana && seDejaron() && !libre() && sigue()) await esperar(400);
     if (!sigue()) break;
     const [r] = await pedirRetratos([quien], { vista: "entero", pose: gesto, hora: gesto === "quieto" ? 0.4 : 0.7, oro: gana, lado: ENTERO, ya: gana || seDejaron() });
-    if (r) return r.toDataURL("image/webp", 0.92);
+    if (r) return comoDireccion(r);
     await otroRato(i);
   }
   return null;
