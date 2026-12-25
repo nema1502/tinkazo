@@ -315,6 +315,8 @@
   /* El error que se queda: la frase y, debajo, los botones en una fila, separados entre sí y del texto. */
   .wallet-notice.bad, .wallet-notice.listo { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; }
   .wallet-notice.bad p, .wallet-notice.listo p { margin: 0; overflow-wrap: anywhere; line-height: 1.35; }
+  /* Con el juego o el resultado en grande, un aviso que ya estaba y tiene botones se guarda y vuelve al cerrarlos (ui/lo-tapado.ts). */
+  .wallet-notice[inert] { visibility: hidden; }
   .wallet-notice-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .wallet-notice-acciones button { min-height: 46px; padding: 4px 14px; border: 0; border-radius: 13px; background: var(--field); color: var(--ink); box-shadow: 0 4px 0 var(--line); font-size: 16px; font-weight: 800; white-space: nowrap; }
   /* Con una ventana abierta (la de ingreso), el aviso de un error va arriba: abajo tapaba el campo del correo y el botón que él mismo recomienda. */

@@ -79,6 +79,27 @@ describe("la barra en el resultado de un Amigo secreto", () => {
     expect(aviso).not.toMatch(/ganador/i);
   });
 
+  it.each([
+    ["Termo", 1, "Ver el juego", "Paso 3 de 4. El número ya salió. Tocá Ver el juego."],
+    ["Amigo secreto", 4, "Ver los enlaces", "Paso 3 de 4. El número ya salió. Tocá Ver los enlaces."],
+    // El número no llegó, o hay que preparar la lista otra vez: el motivo se oye aparte, y acá no se dice que salió.
+    ["Termo", 1, "Reintentar el sorteo", ""],
+    ["Termo", 1, "Volver a preparar la lista", ""],
+  ])("cuando sale el número se oye el nombre de la tecla que toca, y solo si salió: %s con %i y la tecla en %s", async (prize, numWinners, tecla, dice) => {
+    (document.getElementById("winner-box") as HTMLElement).style.display = "none";
+    const { app } = await import("../state");
+    app.frozen = { names: NOMBRES, listHash: "00", ts: 1, at: "", prize, round: 7, raffleId: 5n, numWinners } as never;
+    app.drawn = null;
+    const { initSiguiente, actualizarPaso } = await import("./siguiente");
+    let faltan = 20;
+    initSiguiente({ segundos: () => faltan });
+    actualizarPaso();
+    faltan = 0;
+    (document.getElementById("btn-draw") as HTMLButtonElement).textContent = tecla;
+    actualizarPaso();
+    expect(document.getElementById("sig-aviso")?.textContent).toBe(dice);
+  });
+
   it("en un sorteo común que terminó, la barra sigue ofreciendo «Compartir el resultado»", async () => {
     await conResultado([2], "Termo");
     expect(vigilados.map((el) => el.id)).toContain("btn-proof");

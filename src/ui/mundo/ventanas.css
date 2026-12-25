@@ -124,7 +124,9 @@ body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto #ta { flex:
 .mu-carta img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mu-carta b { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 4px 6px 5px; border-radius: 9px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 17px; font-weight: 900; line-height: 1.15; }
 .mu-carta em { position: absolute; right: 8px; top: 8px; max-width: calc(100% - 16px); padding: 2px 9px 3px; border-radius: 8px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 16px; font-style: normal; font-weight: 900; line-height: 1.2; }
-.mu-carta[aria-current="true"] { box-shadow: 0 0 0 4px var(--mu-tinta), 0 9px 0 var(--mu-canto); }
+/* El elegido lleva su nombre en oscuro y con una tilde. El anillo es solo de quien tiene el foco: los dos juntos no se confunden. */
+.mu-carta[aria-current] b { background: var(--mu-boton); color: var(--mu-boton-letra); }
+.mu-carta[aria-current] b::before { content: "✓ " / ""; }
 .mu-carta[aria-disabled="true"] img { filter: grayscale(.85) brightness(.55); }
 .mu-carta:active { transform: scale(.96); }
 .mu-azulejos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; padding-bottom: 6px; }

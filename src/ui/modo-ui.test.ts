@@ -429,3 +429,26 @@ describe("con el ingreso propio (#557)", () => {
     }
   });
 });
+
+describe("la hoja se queda con el teclado", () => {
+  it("el Tab da la vuelta adentro, también al revés, y no cae en lo que tapa", () => {
+    document.body.innerHTML = `<button id="de-atras">Sortear</button>`;
+    abrirHojaDeModo();
+    const botones = [...document.querySelectorAll<HTMLButtonElement>(".modo-card button:not([disabled])")], ultimo = botones[botones.length - 1];
+    const tab = (shiftKey = false): boolean => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+    expect(botones.length).toBeGreaterThan(1);
+    ultimo?.focus();
+    expect(tab(), "del último al primero").toBe(true);
+    expect(document.activeElement).toBe(botones[0]);
+    expect(tab(true), "del primero al último").toBe(true);
+    expect(document.activeElement).toBe(ultimo);
+    document.getElementById("de-atras")?.focus();
+    expect(tab(), "si el foco se fue afuera, vuelve").toBe(true);
+    expect(document.activeElement).toBe(botones[0]);
+    // En el medio lo mueve el navegador.
+    if (botones.length > 2) {
+      botones[1]?.focus();
+      expect(tab()).toBe(false);
+    }
+  });
+});

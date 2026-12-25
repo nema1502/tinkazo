@@ -416,6 +416,9 @@ function claveDelTitulo(): string {
   return f && isSecretSanta(f.names.length, ganadores, f.prize) ? "espStickerAmigo" : "espSticker";
 }
 
+/** Lo que abre la tecla cuando salió el número: el juego o, en un Amigo secreto, los enlaces. */
+const claveDeLanzar = (): string => (claveDelTitulo() === "espStickerAmigo" ? "amigoHistEnlaces" : "draw");
+
 /**
  * El premio que se lee de los campos: con más de un ganador, los lugares armados en un solo texto (`premioActual` de
  * `premios.ts`). Las pruebas de la red y del sello reemplazan `premios.ts` con lo que usaban antes: ahí, y si el
@@ -1026,6 +1029,8 @@ function startCountdown(): void {
   arrancoSola = false;
   seAdelanto = false;
   const btn = $<HTMLButtonElement>("btn-draw");
+  // La clave de esta lista, y no la del sorteo de antes: un cambio de idioma en la espera escribía Ver los enlaces en un sorteo común.
+  if (!app.drawn) btn.dataset.i = claveDeLanzar();
   const box = document.getElementById("wait-box");
   const num = document.getElementById("wait-round");
   const left = document.getElementById("wait-left");
@@ -1131,7 +1136,7 @@ function startCountdown(): void {
       if (!app.drawn) {
         const enMarcha = sorteoEnMarcha(app.frozen);
         btn.disabled = enMarcha;
-        if (!enMarcha) btn.textContent = t("draw");
+        if (!enMarcha) btn.textContent = t((btn.dataset.i = claveDeLanzar()));
         // Se enciende con un pulso suave (que se apaga con `prefers-reduced-motion`)
         // hasta que alguien lo apriete: es lo único que hay que hacer ahora.
         btn.classList.toggle("lista", !enMarcha);
