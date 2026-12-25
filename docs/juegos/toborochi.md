@@ -79,7 +79,7 @@ Apenas toma de una flor, esa persona se para en ella y festeja de oro, la sala l
 | Remontada | En la última ráfaga, antes de que se suelte ninguna, una de las que siguen baja un tramo y se sienta más abajo |
 | Susto | En la última ráfaga, antes de que se suelte ninguna, una de las que siguen cuelga de un pétalo y trepa |
 | Duelo | Una ráfaga más |
-| Tapada | Las dos últimas quedan sin nombre hasta el cartel |
+| Tapada | El relator no nombra a las dos últimas ("¿Será esta flor?", "¿O será la otra?"). Cada una lleva igual su nombre puesto |
 
 La nombrada se sortea entre **todas** las que siguen en ese instante, las finalistas y las que esa ráfaga se va a llevar: si es de las que caen, el giro pasa y después cae. En esos dos arcos la ola llega 0,65 s más tarde (`T_GIRO`), así cuando se la nombra no cayó ninguna. Además, en la primera ráfaga de los otros arcos, una flor sorteada igual puede colgar de un pétalo y después caer.
 
@@ -102,7 +102,7 @@ La nombrada se sortea entre **todas** las que siguen en ese instante, las finali
 2. En cada calma, hasta ocho de las que quedan (cinco en un celular), y hasta seis durante cada ráfaga (tres en un celular).
 3. Cada flor que cae lleva su nombre desde que se afloja hasta el suelo (hasta diez por ráfaga).
 4. En la ronda, al pie del árbol, cada quien conserva el suyo pegado, arriba de la cabeza o a los pies: primero quien acaba de aterrizar, hasta donde entran sin taparse.
-5. En «quedan dos» y con el colibrí, los nombres de las dos (salvo en la tapada).
+5. En «quedan dos» y con el colibrí, los nombres de las dos, siempre.
 
 La meta de `audit-identidad` es 8 de 8, 17 de 18 y 27 de 30.
 

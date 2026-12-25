@@ -32,7 +32,7 @@ import { INTERLINEA, tarjetaApaisada, tarjetaRetrato, type DisenoTarjeta } from 
 import { relatoQueCede } from "./carrera-relato";
 import { tiemposFoco } from "../pixi/foco";
 import { enLaFoto, encendidosEn, estadoFoto, franjasDeLaFoto, horaDeLaEscena, quienesSeEncienden, type EstadoFoto } from "./foto-de-llegada";
-import { ECHADA_DUR, FONDO_CARTEL, arribaDelCartel, carrilesDe, hudDe, vistaDelCorral, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
+import { ECHADA_DUR, FONDO_CARTEL, arribaDelCartel, bajoDelMarcador, carrilesDe, hudDe, vistaDelCorral, type Carriles, type Forma, type Pantalla } from "./carrera-forma";
 import { formaDelGrupo } from "./carrera-filas";
 import { ANTES_DEL_CARTEL, ECHADA_VISIBLE, LLEGADA_TARDE, apareceTanda, crearCaminata, enTanda, ubicarTandas, type Caminata } from "./carrera-caminata";
 import { BAJA, picnicDe, tendido, type Picnic } from "./carrera-picnic";
@@ -2200,7 +2200,7 @@ const MARGEN_LETRERO_Y = 0.3;
       pasoPostes: 0.2 * P.w, conPorton: d.tandas.length > 0, conPortonesRecta: d.tiempos.echadas.length > 0,
       tAbre: d.tAbre,
       corral: corralAncho,
-      escRecta: carr.esc, rotuloMeta: k.txt("carRotuloMeta"), rotuloSalida: k.txt("carSalida").replace(/[¡!]/g, "").toUpperCase(),
+      escRecta: carr.esc, rotuloMeta: k.txt("carRotuloMeta"), rotuloSalida: k.txt("carSalida").replace(/[¡!]/g, "").toUpperCase(), arribaHay: bajoDelMarcador(P),
       vallas: vallasDelPlan(),
       // La piedrita del tropiezo se mueve: no va con las fijas, el 3D la pone en cada cuadro (`Entrada3D.piedrita`).
       rocas: [...listaRocas(), ...listaPiedritas().filter((_, k) => k !== tropiezoDe()?.piedrita)],
