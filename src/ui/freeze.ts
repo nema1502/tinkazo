@@ -79,7 +79,7 @@ import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-sal
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
-import { logoParaSellar } from "../logo-guardado";
+import { marcaDelSello } from "./logo-del-sello";
 import { contar, errorContable, origenActual } from "../contar";
 import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
 import { tomarLaEleccion as olvidarLaEleccionDePago } from "./sortear-propio";
@@ -1962,7 +1962,7 @@ function paginaDelSello(): PaginaDelSello {
     retomarSellada: (e) => resumeFrozen(e),
     alQuedarSellada: (d) => {
       // Una campaña lleva el logo de la empresa o ninguno, como en el otro camino del sello.
-      const logo = esListaDeCampana(d.hash) ? undefined : logoParaSellar();
+      const { logo, empresa } = marcaDelSello(d.hash, d.soloAnotar ? d.quien : undefined);
       const anotar = (): void => {
         // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
         // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
@@ -1985,6 +1985,7 @@ function paginaDelSello(): PaginaDelSello {
             ...(network.contractId ? { contract: network.contractId } : {}),
             ...(d.sealTx ? { sealTx: d.sealTx } : {}),
             ...(logo ? { logo } : {}),
+            ...(empresa ? { empresa } : {}),
             ...(evento ? { evento } : {}),
             // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
             ...(d.cuenta ? { llave: d.cuenta } : {}),
@@ -2738,9 +2739,9 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // Y lo que cuenta un error del sorteo, si el wifi se cae antes de sortear.
   if (raffleId !== undefined) precargarParaElSorteo();
 
-  // El logo de la comunidad que había al sellar: solo su huella. No es parte del sorteo (logo.ts). Una campaña lleva el logo
-  // de la empresa o ninguno: nunca el de la comunidad que quedó guardado en este navegador.
-  const logo = esListaDeCampana(hash) ? undefined : logoParaSellar();
+  // El logo que había al sellar: solo su huella. No es parte del sorteo (logo.ts). Una campaña lleva el logo de la empresa o
+  // ninguno: nunca el de la comunidad que quedó guardado en este navegador.
+  const { logo, empresa } = marcaDelSello(hash);
   app.frozen = {
     names,
     listHash: hash,
@@ -2795,6 +2796,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         // Sin sello: Mis sorteos lo dice, y no figura como comprobable.
         ...(sinSello ? { sinSello: true } : {}),
         ...(logo ? { logo } : {}),
+        ...(empresa ? { empresa } : {}),
         ...(evento ? { evento } : {}),
       });
       h.renderHistory(who);

@@ -6,13 +6,11 @@ import { describe, expect, it } from "vitest";
  * que quedó guardado en ese navegador: la ventana Tu logo lo vuelve más visible (docs/ux.md, "El logo de la comunidad").
  */
 describe("el logo de la comunidad no entra en una campaña", () => {
-  it("al sellar, una lista de campaña no toma el logo puesto", () => {
-    const freeze = readFileSync("src/ui/freeze.ts", "utf8");
-    expect(freeze).toContain("const logo = esListaDeCampana(hash) ? undefined : logoParaSellar();");
-    // Cada camino que sella (también el de la ficha nueva, cuando la lista queda sellada) pasa por la misma guarda.
-    const usos = [...freeze.matchAll(/^.*logoParaSellar\(\).*$/gm)].map((m) => m[0].trim()).filter((l) => !l.startsWith("import"));
-    expect(usos.length).toBeGreaterThan(0);
-    for (const l of usos) expect(l).toMatch(/esListaDeCampana\([\w.]+\) \? undefined : logoParaSellar\(\);$/);
+  it("al sellar, los dos caminos preguntan qué logo va en un solo lugar, que mira primero si la lista es de una campaña", () => {
+    const freeze = readFileSync("src/ui/freeze.ts", "utf8"), sello = readFileSync("src/ui/logo-del-sello.ts", "utf8");
+    expect(freeze).not.toContain("logoParaSellar");
+    expect([...freeze.matchAll(/= marcaDelSello\(/g)]).toHaveLength(2);
+    expect(sello.indexOf("esListaDeCampana(")).toBeLessThan(sello.indexOf("logoParaSellar()"));
   });
 
   it("soltar y pegar una imagen abren el logo de la comunidad solo en la página del sorteo", () => {

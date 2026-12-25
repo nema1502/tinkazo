@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   nombres: ["Ana", "Beto"] as string[],
   orden: [] as string[],
   sealOnChain: vi.fn(),
+  /** Lo que se anota en Mis sorteos. */
+  anotado: vi.fn(),
   contar: vi.fn(),
   /** Escribir en el cuadro de la lista: si sellar lo llama con una lista de campaña, cambió lo que pasó el panel. */
   setList: vi.fn(),
@@ -132,8 +134,8 @@ vi.mock("./recomendar", () => ({
 }));
 vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
-vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
-vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("../logo-guardado", () => ({ logoParaSellar: () => "el-de-la-comunidad", usarEnUnSorteo: (huella?: string) => huella }));
+vi.mock("./history", () => ({ remember: (e: unknown) => void h.anotado(e), renderHistory: () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 
 function armarPagina(): void {
@@ -159,7 +161,7 @@ const HUELLA_ANA_BETO = async (): Promise<string> => {
 };
 
 /** Una campaña activa en la red principal: la sala cerrada de su evento y la lista que pasó el panel. */
-async function conCampana(cambios: { premios?: number; organizadora?: string | null; huella?: string } = {}): Promise<void> {
+async function conCampana(cambios: { premios?: number; organizadora?: string | null; huella?: string; logo?: string } = {}): Promise<void> {
   const { guardarSorteoDeCampana } = await import("../campana/en-curso");
   const { guardarOrg } = await import("../sala/campana-org");
   guardarOrg(localStorage, {
@@ -182,6 +184,7 @@ async function conCampana(cambios: { premios?: number; organizadora?: string | n
     premios: cambios.premios ?? 2,
     organizadora: cambios.organizadora ?? null,
     pasadaEn: Date.now(),
+    ...(cambios.logo ? { logo: cambios.logo, empresa: { nombre: "Alcancía Andina", color: "verde" as const } } : {}),
   });
 }
 
@@ -197,6 +200,7 @@ beforeEach(() => {
   h.sealOnChain.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
   h.contar.mockReset();
+  h.anotado.mockReset();
   h.setList.mockReset();
   h.cuentaLista.mockReset();
   h.cuentaLista.mockResolvedValue(true);
@@ -339,6 +343,33 @@ describe("sellar la lista de una campaña", () => {
     const { app } = await import("../state");
     expect(app.frozen).toBeNull();
     expect(document.getElementById("seal-status")?.textContent).toBe("Una campaña no sigue sin sello. Sellá la lista de nuevo.");
+  });
+});
+
+describe("el logo de un sorteo de campaña", () => {
+  const LOGO = "AbCdEfGhIjKlMnOpQrSt-_";
+  const sellar = async (): Promise<string | undefined> => {
+    const { freeze } = await import("./freeze");
+    await freeze();
+    await vi.waitFor(() => expect(h.anotado).toHaveBeenCalled(), { timeout: 20_000 });
+    return (await import("../state")).app.frozen?.logo;
+  };
+
+  it("sella con el de la empresa, y Mis sorteos lo anota con su nombre", async () => {
+    await conCampana({ logo: LOGO });
+    expect(await sellar()).toBe(LOGO);
+    expect(h.anotado.mock.calls[0]?.[0]).toMatchObject({ logo: LOGO, empresa: { nombre: "Alcancía Andina", color: "verde" } });
+  });
+
+  it("sin logo de la empresa no va ninguno, aunque este navegador tenga otro puesto", async () => {
+    await conCampana();
+    expect(await sellar()).toBeUndefined();
+    expect(h.anotado.mock.calls[0]?.[0]).not.toHaveProperty("logo");
+  });
+
+  it("fuera de una campaña va el que está puesto", async () => {
+    expect(await sellar()).toBe("el-de-la-comunidad");
+    expect(h.anotado.mock.calls[0]?.[0]).not.toHaveProperty("empresa");
   });
 });
 
