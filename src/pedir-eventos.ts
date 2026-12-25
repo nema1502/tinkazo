@@ -11,11 +11,10 @@
  * El mensaje es siempre el mismo: no lleva el correo, la cuenta ni nada de la persona. Y nunca aparece en el momento del sorteo: lo cuida
  * quien lo pone (docs/ux.md, principio 9).
  */
+import { CORREO, correoEnElNavegador } from "./correo-en-el-navegador";
 import type { Lang } from "./idioma";
 import { cifrasDelNumero } from "./pedir-eventos-en-el-build";
 import { esCelular } from "./ui/mandar";
-
-const CORREO = "hola@tinkazo.app";
 
 export const TEXTOS_DE_PEDIR = {
   es: {
@@ -64,8 +63,7 @@ export function enlaceParaPedir(idioma: Lang, celular = esCelular()): string {
  */
 export function enlacePorCorreo(idioma: Lang, celular = esCelular()): string {
   if (celular && numeroParaPedir() !== null) return enElCorreoDelAparato(idioma);
-  const carta = new URLSearchParams({ view: "cm", fs: "1", to: CORREO, su: textoDePedir("boton", idioma), body: textoDePedir("mensaje", idioma) });
-  return `https://mail.google.com/mail/?${carta.toString()}`;
+  return correoEnElNavegador({ su: textoDePedir("boton", idioma), body: textoDePedir("mensaje", idioma) });
 }
 
 /** Va dentro del toque de la persona, sin esperar nada antes. Lo que es una página, en otra pestaña: la lista de acá no se pierde. */

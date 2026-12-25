@@ -731,17 +731,17 @@ type Valores = { es: Readonly<Record<string, readonly [string, string]>>; en: Re
 
 /**
  * Los textos de la tarjeta Organizar de precios.html con el gratis por mes de `n` sorteos: cambian enteros, solo si dicen
- * exactamente lo de hoy. Así el número grande y su línea dicen lo mismo que `prNote`, sin repetir su frase.
+ * exactamente lo de hoy. Así el número grande y su línea dicen lo mismo que `prNote`, sin repetir su frase. Dicen solo lo que se obtiene: para más está el botón de abajo.
  */
 export function valoresDelGratisMes(n: number): Valores {
   return {
     es: {
       prCardOrganizeFree: ["3 gratis", `${n} gratis por mes`],
-      prCardOrganizeLine: ["Tus primeros sorteos oficiales, y después con un cupón.", "Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app."],
+      prCardOrganizeLine: ["Tus primeros sorteos oficiales, y después con un cupón.", "Sorteos oficiales que pedís cada mes, mientras haya lugar."],
     },
     en: {
       prCardOrganizeFree: ["3 free", `${n} free a month`],
-      prCardOrganizeLine: ["Your first Live draws, and after that with a coupon.", "Live draws you ask for each month, while there's room. For more, write to hola@tinkazo.app for a coupon."],
+      prCardOrganizeLine: ["Your first Live draws, and after that with a coupon.", "Live draws you ask for each month, while there's room."],
     },
   };
 }
