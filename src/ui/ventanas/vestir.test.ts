@@ -607,6 +607,16 @@ describe("el saludo al entrar", () => {
     expect(saludo()).toBeNull();
   });
 
+  it("si algo lo saca de la página antes de que termine, su reloj no busca a dónde saltar", async () => {
+    vestir();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await entro();
+    saludo()?.remove();
+    const busca = vi.spyOn(document, "querySelector");
+    vi.advanceTimersByTime(SALUDA_MS + SE_VA_MS);
+    expect(busca).not.toHaveBeenCalled();
+  });
+
   it("un toque o una tecla lo saltea", async () => {
     vestir();
     await entro();
