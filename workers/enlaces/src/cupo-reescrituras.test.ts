@@ -162,6 +162,16 @@ describe("lo que gasta reescribir un enlace", () => {
     const e = await m.enlace();
     const dicho = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(Almacen.prototype, "devolverReescritura").mockRejectedValue(new Error("sin lugar"));
+    // Las dos apartan su lugar antes de que ninguna escriba. Sin esperarse, la segunda a veces ya ve la versión nueva y no tiene qué devolver.
+    const tomar = Almacen.prototype.tomarReescritura;
+    let faltan = 2;
+    let seguir = (): void => undefined;
+    const juntas = new Promise<void>((listo) => (seguir = listo));
+    vi.spyOn(Almacen.prototype, "tomarReescritura").mockImplementation(async function (this: Almacen, ...a) {
+      if (--faltan === 0) seguir();
+      await juntas;
+      return tomar.apply(this, a);
+    });
     // Dos con la misma versión a la vez: se escribe una, y la otra recibe el 412 de siempre.
     const dos = await Promise.all([m.poner(e.id, e.borrar, { version: '"1"' }), m.poner(e.id, e.borrar, { version: '"1"' })]);
     expect(dos.map((r) => r.status).sort()).toEqual([204, 412]);
