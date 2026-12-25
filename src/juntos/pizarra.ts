@@ -1,6 +1,7 @@
 import { ES_ID, RUTA_JUNTOS, SERVICIO, b64url, cifrar, conEspera, deB64url, descifrar, largoFijo, rellenar } from "../enlace-corto";
 import { listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
+import { delViaje } from "../games/ediciones";
 import { PACES, type Game, type Pace } from "../state";
 import type { NetworkName } from "../stellar/config";
 import { contratoOficial } from "../stellar/oficiales";
@@ -71,6 +72,8 @@ export interface Pizarra {
   /** Cuántos premios se sortean. */
   w: number;
   g: Game;
+  /** Con qué edición de ese juego (`paraElViaje`). Solo al escribirla: al leerla, `g` ya la trae puesta. */
+  s?: Game;
   p: Pace;
   /** Qué se sortea, si tiene nombre. */
   z?: string;
@@ -136,7 +139,7 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (!entero(j.q, 0, 100_000) || !entero(j.w, 1, 100_000)) return null;
   if (typeof j.g !== "string" || !ES_JUEGO.test(j.g)) return null;
   if (typeof j.p !== "string" || !Object.prototype.hasOwnProperty.call(PACES, j.p)) return null;
-  const p: Pizarra = { x: j.x as Fase, q: j.q, w: j.w, g: j.g as Game, p: j.p as Pace };
+  const p: Pizarra = { x: j.x as Fase, q: j.q, w: j.w, g: delViaje(j.g, j.s), p: j.p as Pace };
   if (typeof j.z === "string" && j.z.length <= 400) p.z = j.z;
   if (typeof j.a === "string" && j.a.length <= 20) p.a = j.a;
   if (j.o === 1) p.o = 1;

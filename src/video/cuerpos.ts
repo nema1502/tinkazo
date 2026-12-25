@@ -5,7 +5,7 @@
 
 import { Group, Plane, Vector3, type Material } from "three";
 import { aMedida, traerlas } from "../games/tres/gente/a-medida";
-import { crearMuneco, type Gente } from "../games/tres/gente/gente";
+import { crearGente, type Gente } from "../games/tres/gente/gente";
 import { crearPremio, LADO_DEL_PREMIO } from "../games/tres/premios/premios";
 import type { Clave } from "../personajes/clave";
 import type { Dibujo } from "../premios-vivos/dibujos";
@@ -27,7 +27,7 @@ export interface Cuerpo {
 
 /** Una persona sola, parada en el cero de su grupo. */
 export function armarPersona(p: Plato, clave: Clave | null): Cuerpo {
-  const grupo = new Group(), sala = clave && p.guardar(crearMuneco(clave));
+  const grupo = new Group(), sala = clave && p.guardar(crearGente([clave], { distancia: "cerca", vestuario: p.vestuario }));
   if (sala) {
     sala.poner(0, 0, 0, 0);
     grupo.add(sala.malla);

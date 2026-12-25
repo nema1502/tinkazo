@@ -26,7 +26,7 @@ import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { lugarDelProximoShow, numeroDelPremio, ordenDeMuestra } from "../orden-de-premios";
 import { pintarQrDelComprobante } from "../qr";
-import { SELECTOR } from "../recomendar";
+import { fondoConSuFoto } from "../../games/mundo/imagenes";
 import { cerrarTira } from "./carta-juego";
 import { premioSellado } from "../juego-por-premio";
 import { alTocarAusente, botonAusente } from "../resultado-ganadores";
@@ -1074,8 +1074,8 @@ export function montarElShow(): void {
     },
     tarjeta(el, premio, premios) {
       // Hasta que el mundo en 3D está, sus colores: la misma imagen que tenía de fondo la herramienta, que ya bajó.
-      const juego = el.dataset.juego as Game;
-      if (SELECTOR.includes(juego)) el.style.setProperty("--gc-img", `url("/juegos/portada/${juego}.webp")`);
+      const foto = fondoConSuFoto(el.dataset.juego ?? "");
+      if (foto) el.style.setProperty("--gc-img", foto);
       const lugar = el.querySelector(".gc-premio:not(.gc-orden)");
       // Con varios premios juntos, el dibujo de cada uno, hasta cuatro.
       const cosas = [...new Set(premios ?? [premio])].filter(Boolean).slice(0, 4).map((p) => {

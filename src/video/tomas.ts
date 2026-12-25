@@ -58,15 +58,21 @@ const juntos = (toma: Toma, entran: number): Toma => ({ ...toma, entran });
 /** Acostado entra menos de alto: cuánto más de cerca se mira, si el juego no dice otra cosa. */
 const ACOSTADO = 0.8;
 
+// Al ras del piso, de arriba siguiéndolas y de frente. A cinco segundos de la meta quien gana puede ir en cualquier puesto: más cerca
+// ya va entre las de adelante.
+const CARRERA: Receta = { acostado: 0.72, foto: (j) => j.corona - 5, tramos: [
+  { golpes: 2, antes: 8, velocidad: 1, de: juntos(piso(14, 6, 3.1, 16, [0, 0.08], -2), 4.6), a: { gira: 30 }, nombres: true },
+  { golpes: 2, antes: 5.4, velocidad: 1, de: juntos(piso(56, 24, 6.4, 32, [0, -0.04]), 7.5), a: { gira: 46, cuadro: 5.4 }, nombres: true },
+  { golpes: 2, antes: 2.9, velocidad: 1, de: juntos(piso(70, 7, 3, 32, [0, 0.12], 2), 5), a: { gira: 60, cuadro: 2.6 } },
+  { golpes: 3, antes: 0.6, velocidad: 0.4, de: juntos(piso(48, 5, 2.9, 30, [0, 0.1], 2), 4.6), a: { gira: 40, cuadro: 2.3, cae: 4 } },
+] };
+/** La misma receta sin ladear la cámara. */
+const derecha = (r: Receta): Receta => ({ ...r, tramos: r.tramos.map((t) => ({ ...t, de: t.de && { ...t.de, cae: 0 }, ...(t.a ? { a: { ...t.a, cae: 0 } } : {}) })) });
+
 const RECETAS: Readonly<Record<SaleEnElVideo, Receta>> = {
-  // Al ras del piso, de arriba siguiéndolas y de frente. A cinco segundos de la meta quien gana puede ir en cualquier puesto: más cerca
-  // ya va entre las de adelante.
-  race: { acostado: 0.72, foto: (j) => j.corona - 5, tramos: [
-    { golpes: 2, antes: 8, velocidad: 1, de: juntos(piso(14, 6, 3.1, 16, [0, 0.08], -2), 4.6), a: { gira: 30 }, nombres: true },
-    { golpes: 2, antes: 5.4, velocidad: 1, de: juntos(piso(56, 24, 6.4, 32, [0, -0.04]), 7.5), a: { gira: 46, cuadro: 5.4 }, nombres: true },
-    { golpes: 2, antes: 2.9, velocidad: 1, de: juntos(piso(70, 7, 3, 32, [0, 0.12], 2), 5), a: { gira: 60, cuadro: 2.6 } },
-    { golpes: 3, antes: 0.6, velocidad: 0.4, de: juntos(piso(48, 5, 2.9, 30, [0, 0.1], 2), 4.6), a: { gira: 40, cuadro: 2.3, cae: 4 } },
-  ] },
+  race: CARRERA,
+  // En el Salar el agua es un espejo: con la cámara ladeada, el horizonte y el reflejo no coincidirían.
+  salar: derecha(CARRERA),
   // La última argolla queda en el aire, justo encima del sapo. De costado se ven los dos casi siempre, y nunca adónde cae.
   sapo: { acostado: 1.1, foto: (j) => j.decisivo + 1.9, tramos: [
     { golpes: 2, antes: 8, velocidad: 1, de: show(-34, 20, 0.46, 42), a: { gira: -12, cuadro: 0.38 } },

@@ -37,5 +37,7 @@ describe("el código del mundo", () => {
     const hay = new Set(readdirSync(new URL("../../../public/juegos/mundo/", import.meta.url)));
     for (const j of MUNDOS) for (const oscuro of [true, false]) expect(hay.has(imagenDelMundo(j, oscuro).split("/").pop() as string), `${j} ${oscuro}`).toBe(true);
     expect(imagenDelMundo("tombola", true)).toBe("/juegos/mundo/race.webp");
+    // La carrera de noche es de noche en los dos temas.
+    expect(imagenDelMundo("salar", false)).toBe("/juegos/mundo/salar.webp");
   });
 });

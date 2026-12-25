@@ -60,6 +60,39 @@ function gorra(t: Taller, atras: boolean): void {
 /** El borde de adentro de un gorro, que se ve mirando desde abajo. */
 const ruedo = (t: Taller, c: Silueta, y: number): void => t.superficie((u, v) => { const p = enAltura(c, u, y, -3 * (1 - v)); return [p[0], y + 0.5 * (1 - v), p[2]]; }, 22, 1);
 
+/** El chulo. `giro` es hacia dónde miran las orejeras, en grados desde el frente: un poco hacia adelante, para que se vean de frente. */
+function chulo(t: Taller, s: Craneo, { arriba = TINTA.gorro as number, borde = TINTA.gorro2 as number, dibujo = TINTA.tinta as number, orejas = TINTA.gorro as number, giro = 68 } = {}): void {
+  const c = copa(5, 12.2, 15, 14.3, 2.05), en = (v0: number, v1: number): Forma => tramo(deCopa(c, 5, 12.2, 2.05), 0, 1, v0, v1);
+  t.tinta = borde;
+  t.superficie(en(0, 0.1), 30, 1);
+  ruedo(t, c, 5);
+  guarda(t, en(0.1, 0.42), ZIGZAG, 11, { "#": dibujo });
+  // De lejos el tejido no se ve: el de frío lleva dos rayas en su lugar.
+  if (giro > 90 && !t.fino) {
+    t.tinta = dibujo === TINTA.tinta ? TINTA.blanco : dibujo;
+    for (const v of [0.14, 0.33]) t.superficie(tramo(deCopa(c, 5, 12.2, 2.05, () => 0.35), 0, 1, v, v + 0.06), 24, 1);
+  }
+  t.tinta = arriba;
+  t.superficie(en(0.42, 1), 26, 5);
+  t.tinta = borde;
+  t.superficie((u, v) => { const p = bulto([0, 0, 0], [3.9, 3.5, 3.9])(u, v), k = 1 + 0.09 * Math.sin(p[0] * 2.4) * Math.sin(p[1] * 2.6) * Math.sin(p[2] * 2.4 + 1); return [p[0] * k, 18.6 + p[1] * k, p[2] * k - 0.5]; }, 14, 8);
+  for (const l of LADOS) {
+    // Llevan su guarda de cuadritos, el cordón y la borla.
+    const orejera = (sale: number): Forma => (u, v) => {
+      const y = -7.6 + 14.6 * v, ancho = 5.2 * raiz(1 - (1 - Math.min(1, v / 0.4)) ** 2) + 0.05, g = (giro * Math.PI) / 180 + ((2 * u - 1) * ancho) / 13.6, [a, b] = s.en(Math.max(-5, y));
+      return [(Math.max(12.4, a) + sale) * Math.sin(g), y, (Math.max(11.4, b) + sale) * Math.cos(g)];
+    };
+    t.tinta = orejas;
+    t.superficie(delLado(l, lamina(orejera(2.3), orejera(0.5))), [0, 0.04, 0.115, 0.23, 0.345, 0.46, 0.5, 0.73, 0.96, 1], t.fino ? [0, 0.03, 0.08, 0.16, 0.28, 0.42, 0.7, 1] : [0, 0.1, 0.4, 1]);
+    if (t.fino) t.superficie(delLado(l, tramo(orejera(2.42), 0.08, 0.92, 0.24, 0.46)), parejo(6), parejo(3), (i, j) => ((i + j) % 2 ? (orejas === borde ? arriba : borde) : orejas));
+    t.huesos = cuelga;
+    t.tinta = borde;
+    t.superficie(tubo([[13.4 * l, -6.6, giro > 90 ? -1.4 : 5.6, 0.62], [13.4 * l, -10, giro > 90 ? 3 : 7.4, 0.62], [12.7 * l, -14, 8.6, 0.62]], 1, 0.05), 5, 4);
+    t.superficie(bulto([12.7 * l, -15.6, 8.6], [1.9, 2.1, 1.9]), 9, 6);
+    t.huesos = HUESO.cabeza;
+  }
+}
+
 /** Cada gorro, sobre un cráneo. */
 export const GORROS: Readonly<Record<string, (t: Taller, s: Craneo) => void>> = {
   gorra: (t) => gorra(t, false),
@@ -82,32 +115,10 @@ export const GORROS: Readonly<Record<string, (t: Taller, s: Craneo) => void>> = 
     t.superficie(girada(bulto([1.4, 10.9, -0.8], [16.8, 5.8, 15.8], 0.86), 2, -7, [0, 9, 0]), 30, 10);
     t.superficie(tubo([[1.6, 15.8, -0.8, 0.8], [2, 17.4, -0.8, 0.75], [2.7, 18.6, -0.8, 0.6]], 1, 0.2), 6, 3);
   },
-  chulo: (t, s) => {
-    const c = copa(5, 12.2, 15, 14.3, 2.05), en = (v0: number, v1: number): Forma => tramo(deCopa(c, 5, 12.2, 2.05), 0, 1, v0, v1);
-    t.tinta = TINTA.gorro2;
-    t.superficie(en(0, 0.1), 30, 1);
-    ruedo(t, c, 5);
-    guarda(t, en(0.1, 0.42), ZIGZAG, 11, { "#": TINTA.tinta });
-    t.tinta = TINTA.gorro;
-    t.superficie(en(0.42, 1), 26, 5);
-    t.tinta = TINTA.gorro2;
-    t.superficie((u, v) => { const p = bulto([0, 0, 0], [3.9, 3.5, 3.9])(u, v), k = 1 + 0.09 * Math.sin(p[0] * 2.4) * Math.sin(p[1] * 2.6) * Math.sin(p[2] * 2.4 + 1); return [p[0] * k, 18.6 + p[1] * k, p[2] * k - 0.5]; }, 14, 8);
-    for (const l of LADOS) {
-      // Las orejeras miran un poco hacia adelante, para que se vean de frente. Llevan su guarda de cuadritos, el cordón y la borla.
-      const orejera = (sale: number): Forma => (u, v) => {
-        const y = -7.6 + 14.6 * v, ancho = 5.2 * raiz(1 - (1 - Math.min(1, v / 0.4)) ** 2) + 0.05, g = (68 * Math.PI) / 180 + ((2 * u - 1) * ancho) / 13.6, [a, b] = s.en(Math.max(-5, y));
-        return [(Math.max(12.4, a) + sale) * Math.sin(g), y, (Math.max(11.4, b) + sale) * Math.cos(g)];
-      };
-      t.tinta = TINTA.gorro;
-      t.superficie(delLado(l, lamina(orejera(2.3), orejera(0.5))), [0, 0.04, 0.115, 0.23, 0.345, 0.46, 0.5, 0.73, 0.96, 1], t.fino ? [0, 0.03, 0.08, 0.16, 0.28, 0.42, 0.7, 1] : [0, 0.1, 0.4, 1]);
-      if (t.fino) t.superficie(delLado(l, tramo(orejera(2.42), 0.08, 0.92, 0.24, 0.46)), parejo(6), parejo(3), (i, j) => ((i + j) % 2 ? TINTA.gorro2 : TINTA.gorro));
-      t.huesos = cuelga;
-      t.tinta = TINTA.gorro2;
-      t.superficie(tubo([[13.4 * l, -6.6, 5.6, 0.62], [13.4 * l, -10, 7.4, 0.62], [12.7 * l, -14, 8.6, 0.62]], 1, 0.05), 5, 4);
-      t.superficie(bulto([12.7 * l, -15.6, 8.6], [1.9, 2.1, 1.9]), 9, 6);
-      t.huesos = HUESO.cabeza;
-    }
-  },
+  chulo: (t, s) => chulo(t, s),
+  // Los de una noche de frío (`abrigo.ts`): con las orejeras sobre las orejas, así de costado y de atrás se le ve la cara a quien monta.
+  "chulo de frio": (t, s) => chulo(t, s, { orejas: TINTA.gorro2, giro: 97 }),
+  "chulo de su ropa": (t, s) => chulo(t, s, { arriba: TINTA.ropa, borde: TINTA.gorro, dibujo: TINTA.blanco, orejas: TINTA.gorro, giro: 97 }),
   lana: (t) => {
     const c = copa(4.6, 13, 14.7, 14, 2.5);
     t.tinta = TINTA.gorro;

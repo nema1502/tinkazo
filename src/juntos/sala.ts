@@ -2,6 +2,7 @@ import { app, currentPace } from "../state";
 import { sinGrabar } from "../ensayo-modo";
 import { nombreDelEquipo, etiquetasSonDePersonas } from "../equipos/etiquetas";
 import { conMundo } from "../games/cara";
+import { paraElViaje } from "../games/ediciones";
 import { estadoDelShow, ponerseAlDiaAlVolver } from "../games/en-hora";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
@@ -193,7 +194,7 @@ function hojaDeLaLista(nombres: readonly string[]): Lista {
 export function contenido(lista: (Hoja & { h: string }) | null, invitada = guardado?.invitada === true): Pizarra | null {
   // El ensayo y el stand no tocan la noche: los celulares siguen con lo último.
   if (sinGrabar()) return null;
-  const base = { g: app.game, p: currentPace(), ...espera() };
+  const base = { ...paraElViaje(app.game), p: currentPace(), ...espera() };
   const l = lista ? { l: { i: lista.id, k: lista.clave, h: lista.h } } : {};
   const f = app.frozen;
   if (!f || !seSigue(f)) {

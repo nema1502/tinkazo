@@ -1,3 +1,4 @@
+import { juegoBase } from "./games/ediciones";
 import { getLang } from "./i18n";
 import { paceFactor, type Game } from "./state";
 import { ambiente, decidir, elegirJuego, ganador as ganadorDeArchivo, type Disparo, type Jugada } from "./sonidos/banco";
@@ -533,12 +534,14 @@ export function silenciarPorAhora(si: boolean): void {
  * juega". Sin audio, con ahorro de datos o sin los archivos, suena lo de siempre. `reinicia` es `false` cuando el
  * juego ya fue elegido por el sorteo y solo se asegura que esté (el motor de los juegos lo llama otra vez al arrancar).
  */
-export function sonidoDelJuego(game: Game, reinicia = true): void {
-  avisarJuego(game);
+export function sonidoDelJuego(juego: Game, reinicia = true): void {
+  // Una edición suena como su juego, con su propia música (`sonidos/carrera-eleccion.ts`).
+  const game = juegoBase(juego);
+  avisarJuego(juego);
   try {
     // Con el sonido apagado no se arma ningún contexto de audio.
     elegirJuego(game, audioCtx ?? (muted ? null : contexto()?.ctx) ?? null, reinicia);
-    pistaDelJuego(game, audioCtx);
+    pistaDelJuego(juego, audioCtx);
     if (audioCtx) techoDeLaMezcla(audioCtx, hayCandidatas());
   } catch {
     /* sin audio: suenan los osciladores */

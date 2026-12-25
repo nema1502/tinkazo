@@ -1,5 +1,7 @@
 import { CanvasTexture, type Mesh, type PerspectiveCamera, type Scene } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Vestuario } from "../games/tres/gente/a-medida";
+import { abrigado } from "../games/tres/gente/abrigo";
 import type { Camino, Trabajo } from "./codificar";
 import { DURA } from "./compas";
 import { armarVideo, type SorteoDelVideo } from "./index";
@@ -9,7 +11,7 @@ import { CUADROS_POR_SEGUNDO, type Medida } from "./tipos";
 import type { Toma } from "./trato";
 
 /** Lo que pasó mientras se armaba, y lo que puede este aparato. */
-const van = { camino: "codificador" as Camino, reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [] as number[], tomas: [] as (Toma | null)[], juegoAlEmpezar: [] as number[], cuerposAlEmpezar: 0, avances: [] as number[], falta: false, rompe: 0, senales: [] as AbortSignal[], alPintar: null as (() => void) | null, alAbrir: null as (() => void) | null, abre: 0, seVen: [] as number[] };
+const van = { camino: "codificador" as Camino, reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [] as number[], tomas: [] as (Toma | null)[], juegoAlEmpezar: [] as number[], cuerposAlEmpezar: 0, avances: [] as number[], falta: false, rompe: 0, senales: [] as AbortSignal[], alPintar: null as (() => void) | null, alAbrir: null as (() => void) | null, abre: 0, seVen: [] as number[], ropa: [] as (Vestuario | undefined)[] };
 
 vi.mock("../flags", async (original) => ({ ...(await original<typeof import("../flags")>()), videoDescarga: () => true }));
 vi.mock("../ui/qr", () => ({ qrLienzo: async () => null }));
@@ -25,7 +27,8 @@ vi.mock("./juego", () => ({ abrirElJuego: async () => (van.alAbrir?.(), van.relo
   juego: { decisivo: 14, corona: 19 }, adelantar: async () => undefined, soltar() {},
   cuadro: (hora: number, toma: Toma | null) => { van.horas.push(hora); van.tomas.push(toma); van.reloj += van.tarda; return { lienzo: {}, figuras: [] }; },
 }) }));
-vi.mock("./plato", async (original) => ({ ...(await original<typeof import("./plato")>()), abrirPlato: (medida: Medida) => {
+vi.mock("./plato", async (original) => ({ ...(await original<typeof import("./plato")>()), abrirPlato: (medida: Medida, ropa?: Vestuario) => {
+  van.ropa.push(ropa);
   const p: Plato = {
     medida, aparte: () => p, soltar() {}, guardar: (x) => x, aliviar: () => void van.aliviado++,
     pintar(_: unknown, escena: Scene, camara: PerspectiveCamera) {
@@ -61,7 +64,7 @@ vi.mock("./codificar", async (original) => {
 });
 
 beforeEach(() => {
-  Object.assign(van, { camino: "codificador", reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [], tomas: [], juegoAlEmpezar: [], cuerposAlEmpezar: 0, avances: [], falta: false, rompe: 0, senales: [], alPintar: null, alAbrir: null, abre: 0, seVen: [] });
+  Object.assign(van, { camino: "codificador", reloj: 0, tarda: 0, aliviado: 0, cuerpos: 0, horas: [], tomas: [], juegoAlEmpezar: [], cuerposAlEmpezar: 0, avances: [], falta: false, rompe: 0, senales: [], alPintar: null, alAbrir: null, abre: 0, seVen: [], ropa: [] });
   conLienzosDePrueba();
   vi.stubGlobal("Image", class { decode = async (): Promise<void> => undefined; });
   vi.stubGlobal("performance", { now: () => van.reloj });
@@ -88,6 +91,12 @@ it("la ruleta con varios premios en el mismo juego termina con la rueda entera, 
 it("al sonido se le dice cuánta gente se ve: quien está dos veces en la lista se ve una sola", async () => {
   await armarVideo({ ...sorteo(), participantes: ["Ana", "Beto", "Ana"] }, { juego: "nunca" });
   expect(van.seVen).toEqual([2]);
+});
+
+it("en el video de la carrera de noche la gente va abrigada, como corrió, y en el de los demás juegos no", async () => {
+  await armarVideo({ ...sorteo(), juego: "salar" }, { juego: "nunca" });
+  await armarVideo(sorteo(), { juego: "nunca" });
+  expect(van.ropa).toEqual([abrigado, undefined]);
 });
 
 describe("al grabar en vivo", () => {

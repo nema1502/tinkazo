@@ -3,7 +3,9 @@ import type { Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import { ALTO, ASIENTO, crearGente, moldear, posar, type Distancia, type Gente, type Pose } from "../tres/gente/gente";
 import type { LugarDeFiesta } from "../tres/fiesta";
+import type { Vestuario } from "../tres/gente/a-medida";
 import { hash } from "../tres/ids";
+import { SIN_REFLEJO } from "./carrera-edicion";
 import { DE_PIE, type LugarAlCostado } from "./carrera-3d-costado";
 import type { RigLlama } from "./carrera-3d-llama";
 import { TAM3D, ZC, type Corredora3D, type Quienes3D } from "./carrera-3d-mapa";
@@ -87,9 +89,9 @@ const MUCHOS = 30;
 export const clavesDe = (nombres: readonly string[]): readonly Clave[] => clavesDeLasLineas(nombres).map((c, i) => c ?? (`${i + 1}` as Clave));
 
 /** Moldea a esta gente por partes: una pieza por vuelta, y como mucho ocho personas ya moldeadas. */
-export function* porPartes(claves: readonly Clave[], distancia: Distancia): Generator<void> {
+export function* porPartes(claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): Generator<void> {
   for (let i = 0; i < claves.length; i += 8) {
-    yield* moldear(claves.slice(i, i + 8), distancia);
+    yield* moldear(claves.slice(i, i + 8), distancia, vestuario);
     yield;
   }
 }
@@ -113,8 +115,11 @@ export function comiendo(t: number, persona: number): { come: number; saluda: bo
   return { come: 0, saluda: q > 3.2 };
 }
 
+/** Lo que una edición de la carrera le cambia a la gente: su ropa, y la luz del farol de su llama (`carrera-edicion.ts`). */
+export interface DeEdicion { readonly vestuario?: Vestuario | undefined; readonly farol?: { readonly fuerza: number; readonly x: number; readonly y: number; readonly sentado: number } | undefined }
+
 /** `fijos`: nadie cambia de detalle con la distancia ni se moldea nada de más. Es para la largada de la portada, con su cámara quieta. */
-export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, tejido: { tela: CanvasTexture | null; manta(persona: number): number } = { tela: null, manta: () => 0xf0388f }, fijos = false): Jinetes3D {
+export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, tejido: { tela: CanvasTexture | null; manta(persona: number): number } = { tela: null, manta: () => 0xf0388f }, fijos = false, { vestuario, farol }: DeEdicion = {}): Jinetes3D {
   const claves = clavesDe(q.nombres);
   const salas: Sala[] = [], de = new Map<number, Sala>();
   let justo = liviano, doradas: readonly number[] = [];
@@ -134,7 +139,7 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
 
   /** Las del grupo se ven de lejos y de cerca, hasta el primer plano de quien gana. Las de las tandas, siempre de lejos. */
   function armar(s: Sala): Gente {
-    const suyas = s.quienes.map((p) => claves[p] as Clave), gente = crearGente(suyas, s === salas[0] ? { distancia: suyas.length > MUCHOS ? "muylejos" : "lejos", cambia: !fijos } : { distancia: "muylejos" });
+    const suyas = s.quienes.map((p) => claves[p] as Clave), gente = crearGente(suyas, s === salas[0] ? { distancia: suyas.length > MUCHOS ? "muylejos" : "lejos", cambia: !fijos, vestuario } : { distancia: "muylejos", vestuario });
     s.visto = s.quienes.map(() => NaN);
     s.hay = s.quienes.map(() => true);
     s.cambio = true;
@@ -145,12 +150,12 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
   const falta = (function* () {
     const de = (quienes: readonly number[]): Clave[] => quienes.map((p) => claves[p] as Clave);
     for (const s of salas.slice(1)) {
-      yield* porPartes(de(s.quienes), "muylejos");
+      yield* porPartes(de(s.quienes), "muylejos", vestuario);
       if (!s.gente) armar(s);
       yield;
     }
     // En un equipo justo nadie llega a verse tan grande.
-    for (const d of ["lejos", "muylejos", "cerca"] as const) if (!justo) yield* porPartes(de(salas[0]?.quienes ?? []), d);
+    for (const d of ["lejos", "muylejos", "cerca"] as const) if (!justo) yield* porPartes(de(salas[0]?.quienes ?? []), d, vestuario);
   })();
   let turno = 0;
 
@@ -171,6 +176,10 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
     m.multiply(giro.makeRotationZ(-sigue * cabecea - salta + frena + levanta)).multiply(giro.makeRotationX(MathUtils.clamp(c.andar.vira * 1.4, -0.3, 0.3) + asoma));
     m.multiply(giro.makeRotationY(Math.PI / 2)).multiply(giro.makeScale(TALLA * queda, TALLA * queda, TALLA * queda));
     gente.montar(i, m);
+    if (farol) {
+      p3.set(farol.x, farol.y, 0).applyMatrix4(r.cuerpo.matrixWorld);
+      gente.alumbrar(i, farol.fuerza, [p3.x, p3.y, p3.z]);
+    }
     s.hay[i] = s.cambio = true;
     const tq = compas(e.t, i, justo ? 15 : 60);
     const gana = e.golpe && e.ganan.includes(c.persona), arriba: Pose | undefined = gana ? "gana" : e.golpe ? "aplaude" : kind === "echada" && p > 0.5 ? "saluda" : undefined;
@@ -312,6 +321,8 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
             else {
               s.visto[i] = clave;
               hay = quedarse(gente, i, persona, suyo, a, e, hp, queda);
+              // Sentado, la luz de su merienda le llega de abajo.
+              if (farol) gente.alumbrar(i, farol.sentado);
               s.cambio = true;
             }
           } else if (c) {
@@ -333,6 +344,8 @@ export function crearJinetes(escena: Scene, q: Quienes3D, liviano: boolean, teji
         // Los de una tanda que la cámara no ve no se mandan a la placa, y solo quien monta hace sombra de verdad.
         gente.malla.visible = s.hay.some(Boolean) && (!k || laVen(s, corren, hora, e));
         gente.malla.castShadow = !k || s.quienes.some((p) => corren.has(p));
+        // Donde el piso es un espejo, igual: quienes miran desde los andenes no se reflejan, que con doscientas personas costaba otro tanto.
+        if (farol) gente.malla.layers.set(gente.malla.castShadow ? 0 : SIN_REFLEJO);
         if (!gente.malla.visible) continue;
         if (!k && !fijos) gente.segun(e.camara, e.alto);
         if (s.cambio || !k) gente.fin();

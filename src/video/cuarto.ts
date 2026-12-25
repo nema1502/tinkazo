@@ -33,6 +33,10 @@ const JUEGOS: Readonly<Record<SaleEnElVideo, () => Promise<Lanzador>>> = {
   guajojo: de(() => import("../games/tres/guajojo-3d")),
   toborochi: de(() => import("../games/tres/toborochi-3d")),
   bolillas: de(() => import("../games/tres/bolillas-3d")),
+  salar: async () => {
+    const [carrera, e, vista] = await Promise.all([import("../games/llamas/carrera"), import("../games/llamas/carrera-salar-edicion"), import("../games/llamas/carrera-3d")]);
+    return carrera.carreraDeEdicion(e.EDICION_SALAR, vista.crearVista3D);
+  },
 };
 
 /** Cómo queda la ventana antes de lanzar el juego. */
