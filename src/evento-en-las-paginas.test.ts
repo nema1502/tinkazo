@@ -49,7 +49,7 @@ describe("con el servicio contando por evento", () => {
     expect(await montar({ fetch: servidor(CON_REGLA), url: PORTERO })).toBe(true);
     expect(texto("prNote")).toBe("Organizá 5 eventos gratis cada mes, con todos sus premios, mientras haya lugar. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
     expect(texto("prCardOrganizeFree")).toBe("5 eventos gratis");
-    expect(texto("prCardOrganizeLine")).toBe("Cada mes, con todos sus premios, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
+    expect(texto("prCardOrganizeLine")).toBe("Cada mes, con todos sus premios, mientras haya lugar.");
     expect(evento()).toContain("Un evento dura 12 horas y empieza con tu primer sorteo en el modo Oficial. Todo lo que sorteás en ese tiempo cuenta como uno solo.");
     // Lo mismo que Términos: por el otro camino entran menos.
     expect(evento()).toContain("Entran hasta 8 sorteos si los hacés con la huella, la cara o el PIN que activaste en Tinkazo. Si los hacés de otra forma, entran 2.");

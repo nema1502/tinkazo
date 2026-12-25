@@ -7,18 +7,21 @@
 # es su punta del 26 de octubre de 2026. La única excepción es la acción de
 # StellarExpert de release.yml, que tiene que ir con @main (ver ahí por qué).
 #
-# Cómo está repartido el sitio. La revisión entera en una sola máquina tardaba entre 15 y
-# 24 minutos, así que se divide en trabajos que corren a la vez:
+# Cómo está repartido el sitio. Un pedido espera lo que tarda el trabajo más largo, así que se divide
+# en trabajos que corren a la vez y tardan parecido, cerca de siete minutos cada uno:
 #   - `pruebas`: la batería de Vitest en partes (`--shard=i/n`), una máquina por parte. La
 #     cantidad de partes es el largo de la lista `parte`; el `n` sale de `strategy.job-total`,
 #     así que cambiar la cantidad es agregar o quitar un número ahí. Una parte que falla no
 #     corta a las demás (`fail-fast: false`): se ven todas las fallas en una sola corrida.
-#   - `calidad`: tipos (los del sitio, los de cada servicio de `workers/` y los paquetes), construcción y
-#     las tres comprobaciones (fuentes de las tarjetas, español neutral y páginas de lectura).
+#     Lo mismo vale para `paginas` y `celular`.
+#   - `calidad`: tipos (los del sitio, los de cada servicio de `workers/` y los paquetes), construcción,
+#     peso, fuentes de las tarjetas, español neutral y que ninguna dirección se quede dando vueltas.
+#   - `paginas`: las páginas de lectura en Chrome, repartidas (`check-paginas.mjs --parte i/n`).
+#   - `celular`: los topes de cada juego en un celular, repartidos por juego (`probar-celular.mjs --parte i/n`).
 #   - `sala`: la prueba local del servicio de la sala, solo si el cambio toca `workers/sala`.
 #     Si no lo toca, termina en verde sin correrla.
 #   - `web`, «Sitio (Vite + TypeScript)»: el único nombre que exige la rama principal. No
-#     hace nada propio: da verde solo si `pruebas`, `calidad` y `sala` terminaron en `success`.
+#     hace nada propio: da verde solo si `pruebas`, `calidad`, `paginas`, `sala` y `celular` terminaron en `success`.
 #     Corre siempre (`if: always()`) porque un trabajo salteado cuenta como aprobado para
 #     GitHub: sin eso, una parte que falla dejaría a este saltearse y la rama principal
 #     lo daría por bueno.
@@ -58,6 +61,15 @@ jobs:
           workspaces: |
             . -> target
             contracts/raffle-v3 -> target
+      # Con el Rust que fija rust-toolchain.toml, que rustup instala solo. Las versiones quedan en el registro.
+      - name: Formato de los contratos
+        run: |
+          rustc --version && cargo fmt --version
+          fallo=0
+          for carpeta in . contracts/raffle-v3; do
+            (cd "$carpeta" && cargo fmt --all -- --check) || { echo "::error::El contrato de $carpeta no tiene el formato de rustfmt. Se arregla con cargo fmt --all en esa carpeta."; fallo=1; }
+          done
+          exit "$fallo"
       # El contrato v2, con el kit 27 del espacio de trabajo de la raíz.
       - name: Tests
         run: cargo test --workspace --locked
@@ -106,9 +118,9 @@ jobs:
           stellar contract build --locked
           cargo test --locked
 
-  # La batería de pruebas, repartida. Vitest ordena los archivos por el hash de su ruta y le da
-  # a cada parte un tramo contiguo de esa lista: cada archivo cae en una sola parte, en
-  # cualquier máquina. Cada parte instala por su cuenta (con la caché de pnpm es poco).
+  # La batería de pruebas, repartida por lo que tarda cada archivo (scripts/lib/pruebas-parejas.mjs): cada
+  # uno cae en una sola parte, en cualquier máquina, y las partes tardan parecido. Cada parte instala por
+  # su cuenta (con la caché de pnpm es poco). Un archivo no se puede partir: el más largo pone el piso.
   pruebas:
     name: Pruebas, parte ${{ matrix.parte }} de ${{ strategy.job-total }}
     runs-on: ubuntu-latest
@@ -282,13 +294,6 @@ jobs:
         run: VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost pnpm exec vite build --outDir dist-llave-local
       - name: El armado local con la llave trae su módulo y nada de la red principal
         run: node scripts/check-sin-prueba-de-llave.mjs dist-llave-local --con-llave=prueba
-      # Las páginas de lectura se rompen en silencio: una imagen que no está,
-      # una clave de idioma que falta, un enlace del pie a una página borrada.
-      - name: Páginas de lectura
-        run: |
-          pnpm preview --port 4173 &
-          npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
-          node scripts/check-paginas.mjs --base http://localhost:4173
       # Cada dirección del sitio, como llega de afuera, en Chrome: ninguna se vuelve a cargar sin parar (issue 854). Con la cara nueva
       # entera y los nombres, que es lo que se publica: sin los nombres, la página que decide adónde va una dirección no está.
       - name: Ninguna dirección se queda dando vueltas
@@ -352,13 +357,46 @@ jobs:
           node workers/sala/prueba-local/correr.mjs
           echo "Prueba local de la sala: $((SECONDS - inicio)) s" >> "$GITHUB_STEP_SUMMARY"
 
+  # Las páginas de lectura se rompen en silencio: una imagen que no está, una clave de idioma que falta, un enlace del pie a
+  # una página borrada. Son muchas y se miran en Chrome de a una, así que van repartidas: cada parte mira las suyas.
+  paginas:
+    name: Páginas de lectura, parte ${{ matrix.parte }} de ${{ strategy.job-total }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Armado
+        run: pnpm exec vite build
+      - name: Páginas de lectura
+        run: |
+          pnpm preview --port 4173 &
+          npx wait-on@9.5.1 http://localhost:4173 --timeout 60000
+          node scripts/check-paginas.mjs --base http://localhost:4173 --parte ${{ matrix.parte }}/${{ strategy.job-total }}
+
   # Lo que cada juego le pide a la placa de un celular de gama media y lo que cuesta la espera del sorteo, contra sus topes
   # (docs/motores.md, "Lo que aguanta un celular"). Cuenta trabajo por cuadro y no cuadros por segundo: da lo mismo en cualquier
-  # máquina, y por eso puede vivir acá. Mira el sitio como se publica, con la cara nueva entera.
+  # máquina, y por eso puede vivir acá. Mira el sitio como se publica, con la cara nueva entera. Va repartido por juego, y la espera
+  # del sorteo la mira la primera parte.
   celular:
-    name: Los juegos y la espera en un celular
+    name: Los juegos y la espera en un celular, parte ${{ matrix.parte }} de ${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -372,25 +410,25 @@ jobs:
       - name: Armado con la cara nueva entera
         run: VITE_SITIO_NUEVO=1 VITE_MUNDO=1 VITE_ANOTARSE_NUEVO=1 pnpm exec vite build
       - name: El trabajo de cada juego en un celular
-        run: node scripts/probar-celular.mjs --n 12,40 --topes
+        run: node scripts/probar-celular.mjs --n 12,40 --topes --parte ${{ matrix.parte }}/${{ strategy.job-total }}
       - name: Lo mismo en un celular de 8 GB, que abre con más calidad
         if: ${{ !cancelled() }}
-        run: node scripts/probar-celular.mjs --fuerte --n 12 --topes
+        run: node scripts/probar-celular.mjs --fuerte --n 12 --topes --parte ${{ matrix.parte }}/${{ strategy.job-total }}
       - name: Los programas de la placa, repartidos detrás del título
         if: ${{ !cancelled() }}
-        run: node scripts/probar-celular.mjs --titulo --topes
+        run: node scripts/probar-celular.mjs --titulo --topes --parte ${{ matrix.parte }}/${{ strategy.job-total }}
       - name: La espera del sorteo en un celular
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.parte == 1 }}
         run: node scripts/probar-espera.mjs
 
   # La comprobación que exige la rama principal con este nombre exacto. Resume a las otras
-  # cuatro: solo da verde si las pruebas (todas sus partes), la calidad, la prueba de la sala y
-  # los topes del celular terminaron bien.
+  # cinco: solo da verde si las pruebas, la calidad, las páginas, la prueba de la sala y los
+  # topes del celular terminaron bien, con todas sus partes.
   # `needs.<trabajo>.result` de un trabajo con matriz es `success` solo si TODAS sus partes
   # lo fueron; si alguna falló, se canceló o se salteó, es otra cosa y esto falla.
   web:
     name: Sitio (Vite + TypeScript)
-    needs: [pruebas, calidad, sala, celular]
+    needs: [pruebas, calidad, paginas, sala, celular]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -399,14 +437,16 @@ jobs:
         env:
           PRUEBAS: ${{ needs.pruebas.result }}
           CALIDAD: ${{ needs.calidad.result }}
+          PAGINAS: ${{ needs.paginas.result }}
           SALA: ${{ needs.sala.result }}
           CELULAR: ${{ needs.celular.result }}
         run: |
           echo "Pruebas (todas las partes): $PRUEBAS"
           echo "Tipos, construcción y comprobaciones: $CALIDAD"
+          echo "Páginas de lectura (todas las partes): $PAGINAS"
           echo "Prueba local de la sala: $SALA"
-          echo "Los juegos y la espera en un celular: $CELULAR"
-          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ] || [ "$SALA" != "success" ] || [ "$CELULAR" != "success" ]; then
+          echo "Los juegos y la espera en un celular (todas las partes): $CELULAR"
+          if [ "$PRUEBAS" != "success" ] || [ "$CALIDAD" != "success" ] || [ "$PAGINAS" != "success" ] || [ "$SALA" != "success" ] || [ "$CELULAR" != "success" ]; then
             echo "::error::El sitio no está en verde: alguna parte no terminó bien."
             exit 1
           fi

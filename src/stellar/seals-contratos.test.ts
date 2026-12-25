@@ -208,6 +208,22 @@ describe("sealsOfAccount: cuando un contrato no contesta", () => {
     expect(await sealsOfAccount(ANA, dosAnteriores().slice(0, 2))).toBeNull();
   });
 
+  it("una respuesta sin resultado, o sin el número de ledger, es no haber podido mirar, y no que no hay nada", async () => {
+    // 201 sorteos son dos viajes. El de Ana está en el primero, y el que repite la lista, en el que vuelve vacío.
+    const LISTA = "ab".padStart(64, "0");
+    const red = rpcFalso([{ contractId: VIGENTE, nextId: 202, sellos: [sello(201, 9_000, { listHash: LISTA }), sello(1, 1_000, { listHash: LISTA })] }]);
+    const suyo = { id: "201", organizer: ANA, listHash: LISTA, count: 10, round: 1_000_201, sealedAt: 9_000 };
+    vi.stubGlobal("fetch", red.fetch);
+    expect((await sealsOnChain(ANA, VIGENTE, RPC, suyo))?.raffles.map((r) => r.id)).toEqual(["201", "1"]);
+    for (const vacia of [{}, { result: null }, { result: { entries: [] } }]) {
+      let van = 0;
+      vi.stubGlobal("fetch", async (...x: Parameters<typeof fetch>) => (++van === 3 ? Response.json({ jsonrpc: "2.0", id: 1, ...vacia }) : red.fetch(...x)));
+      expect(await sealsOnChain(ANA, VIGENTE, RPC, suyo), JSON.stringify(vacia)).toBeNull();
+      van = 0;
+      expect(await sealsOfAccount(ANA, [{ contractId: VIGENTE, rpcUrl: RPC }]), JSON.stringify(vacia)).toBeNull();
+    }
+  });
+
   it("un contrato sin instancia viva (se archivó) se salta y los demás se muestran", async () => {
     instalar([
       { contractId: VIGENTE, nextId: 2, sellos: [sello(1, 2_000)] },

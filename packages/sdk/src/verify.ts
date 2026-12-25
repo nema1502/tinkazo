@@ -1,7 +1,8 @@
 import { canonicalList } from "../../../src/protocol/canonical";
 import { verifyRound } from "../../../src/protocol/drand";
 import { fetchRound, roundTime } from "../../../src/protocol/quicknet";
-import { premioDe, revisarComprobante, type Motivo, type Veredicto } from "../../../src/protocol/verificacion";
+import type { Proof } from "../../../src/protocol/proof";
+import { premioDe, revisarComprobante, type Motivo, type Revision, type Veredicto } from "../../../src/protocol/verificacion";
 import { cierraComoReparto, contar } from "../../../src/participaciones";
 import { cuantosGanaron } from "../../../src/ui/varios-sin-sello";
 import { leerHistorial } from "../../../src/stellar/historial";
@@ -56,7 +57,16 @@ const PROBLEMS: Record<Motivo, readonly [code: string, message: string]> = {
 
 export const placed = (names: readonly string[]): Winner[] => names.map((name, i) => ({ place: i + 1, name }));
 
-export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> {
+/** Lo que se comprobó y de dónde sale: con el sello se puede seguir mirando (`packages/check` busca otros con la misma lista). */
+export interface Reviewed {
+  readonly verification: Verification;
+  readonly proof: Proof;
+  readonly revision: Revision;
+}
+
+export const verifyReceipt = async (receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> => (await reviewReceipt(receipt, fetchFn, now)).verification;
+
+export async function reviewReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Reviewed> {
   const proof = await readReceipt(receipt);
   const askInTime = withDeadline(fetchFn, RELAY_MS);
   const deps: Parameters<typeof revisarComprobante>[1] = {
@@ -78,7 +88,7 @@ export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fet
   const { winners, alternates } = status === "valid" || status === "not-sealed" ? applyRule(r.nombres, r.ganadores, rule) : { winners: [], alternates: [] };
   const sealedAt = r.registro?.sello?.sealedAt ?? (r.historial?.ok ? r.historial.sello.closedAt : undefined);
   const names = canonicalList(r.nombres.join("\n"));
-  return {
+  const verification: Verification = {
     status,
     valid: status === "valid",
     summary: SUMMARY[status],
@@ -93,4 +103,5 @@ export async function verifyReceipt(receipt: string, fetchFn: typeof fetch = fet
     alternates: placed(alternates),
     sealedAt: sealedAt === undefined ? undefined : new Date(sealedAt * 1000),
   };
+  return { verification, proof, revision: r };
 }
