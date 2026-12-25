@@ -6,6 +6,7 @@ import {
   type FilaDeGanadora,
   accionesDelPuente,
   alCambiarElPuente,
+  antesDelSello,
   avisosPendientes,
   botonDelPaso,
   lineaDelPaso,
@@ -1119,6 +1120,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     return [...filas.values()].filter((f) => !pendientes.has(f.n) && !enviando.has(f.n)).sort((a, b) => b.n - a.n);
   }
 
+  /** Cuántas personas dijo la sala que había al retomar la campaña: sus nombres llegan después, de a poco o cuando vuelve la conexión. */
+  let totalAlRetomar = 0;
+
+  /** Cuántas personas hay, con las que la sala ya contó y cuyos nombres todavía no llegaron. */
+  function cuantasHay(): number {
+    const seVan = (n: number): boolean => pendientes.has(n) || enviando.has(n);
+    const conocidas = new Set([...llegados, ...quitadas, ...pendientes.keys(), ...enviando.keys()]);
+    return [...llegados].filter((n) => !seVan(n)).length + Math.max(0, totalAlRetomar - conocidas.size);
+  }
+
   /** Con el foco adentro se mira el elemento enfocado y no un aviso de salida: un botón que se saca del DOM no avisa que se fue. */
   const congelada = (): boolean => preguntando.size > 0 || punteroDentro || ulEl.contains(document.activeElement);
 
@@ -1177,6 +1188,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** Deja la lista en blanco, con lo que se estaba por quitar: se vuelve a leer de la sala. */
   function vaciarFilas(): void {
     totalParaReponer = null;
+    totalAlRetomar = 0;
     filas.clear();
     llegados.clear();
     pendientes.clear();
@@ -3346,9 +3358,28 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     grande.pintar();
   }
 
+  /** Lo que se le dice a quien quiere cerrar con menos personas que premios, y dos como mínimo. Vacío si ya alcanza. */
+  function faltaGente(): string {
+    const hacenFalta = Math.max(2, campana?.premios.length ?? 0);
+    if (cuantasHay() >= hacenFalta) return "";
+    // Pasada la hora el QR ya no anota a nadie: la línea dice cómo hacer que entren.
+    if (pasoLaHora()) return fmt("cpoPocosMas15", { n: hacenFalta });
+    return hacenFalta === 2 ? tx("cpoPocos") : fmt("cpoPocosPremios", { n: hacenFalta });
+  }
+
+  /** El aviso de que falta gente sigue a la lista: cuando llega quien faltaba, se va. Pasada la hora lo dice la línea, y no se repite. */
+  let avisoDeFalta = "";
+  function seguirLoQueFalta(): void {
+    if (avisoDeFalta === "") return;
+    const ahora = mensaje === avisoDeFalta && vista === "abierta" && !pasoLaHora() ? faltaGente() : "";
+    if (mensaje === avisoDeFalta) mensaje = ahora;
+    avisoDeFalta = ahora;
+  }
+
   function pedirCerrar(): void {
     mensaje = "";
-    if (visibles().length < 2) return aviso(tx("cpoPocos"));
+    avisoDeFalta = faltaGente();
+    if (avisoDeFalta !== "") return aviso(avisoDeFalta);
     vista = "confirmar";
     entroAConfirmar = deps.ahora();
     pintar();
@@ -3358,6 +3389,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const s = sala;
     if (!s || trabajando) return;
     if (deps.ahora() - entroAConfirmar < GUARDA_DE_CONFIRMAR_MS) return;
+    // Con la pregunta a la vista alguien pudo salir de la lista: si ya no alcanza, la lista sigue abierta.
+    avisoDeFalta = faltaGente();
+    if (avisoDeFalta !== "") {
+      mensaje = avisoDeFalta;
+      return volverAAbierta();
+    }
     trabajando = true;
     mensaje = "";
     pintar();
@@ -3412,6 +3449,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (e === "no-existe") return void sospechaDeBorrada(s);
       if (e === "token") return tomada();
       if (typeof e === "object" && e.total === visibles().length) {
+        totalAlRetomar = 0;
         mensaje = "";
         pasada = true;
         retomada = false;
@@ -3514,6 +3552,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     campana = c;
     pide = null;
     cierraMs = e.cierraMs;
+    totalAlRetomar = e.total;
     mostradas.clear();
     for (const n of g.mostradas ?? []) mostradas.add(n);
     pasada = false;
@@ -3556,6 +3595,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     idEnVista = g.sala.id;
     mirarSiEstaEnElCuadro(g);
     vista = "sin-red";
+    faseSinRed = g.fase;
     mensaje = "";
     reintentar = () => void retomar(g);
     pintar();
@@ -3641,11 +3681,35 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     deps.otroSorteo?.();
   }
 
+  /** En qué fase estaba la campaña cuando no se le pudo preguntar a la sala. */
+  let faseSinRed: FaseDeSala = "lista";
+
+  /**
+   * Cuántas personas se quedan sin sorteo si se deja la campaña ahora: las que hay con la inscripción abierta o la lista cerrada. `null`
+   * es que puede haberlas y no se sabe: sin conexión, y antes de haber leído la lista.
+   */
+  function quienesSePierden(): number | null {
+    const desde = vistaAntes === "sin-red" ? faseSinRed : vistaAntes;
+    if (desde !== "abierta" && (desde !== "cerrada" || pasoDelPuente().paso === "sala-borrada")) return 0;
+    return cuantasHay() || (vistaAntes === "sin-red" ? null : 0);
+  }
+
+  /**
+   * Con la inscripción abierta o la lista cerrada, y gente adentro, dejar la campaña hace que todas esas personas pierdan su lugar:
+   * el botón grande es el de volver. Una vez que lo es, se queda así hasta que se conteste: los botones no cambian de lugar debajo
+   * del dedo si el sello o una baja llegan con la pregunta abierta.
+   */
+  let volverEsLoPrimero = false;
+  function mirarQuienSePierde(): void {
+    if (vista === "olvidar" && quienesSePierden() !== 0) volverEsLoPrimero = true;
+  }
+
   /** Dejar la campaña: pide una confirmación de una línea. Con la sala todavía vacía, además la borra para liberar el archivo. */
   function pedirOlvidar(deArmarOtra = false): void {
     // Solo Armar otra campaña abre el selector al confirmar: cualquier otra pregunta lo apaga, aunque una anterior haya quedado
     // abandonada sin cancelar ni confirmar (por ejemplo, si otra pestaña tomó la campaña mientras se preguntaba).
     armandoOtra = deArmarOtra;
+    volverEsLoPrimero = false;
     vistaAntes = vista;
     vista = "olvidar";
     mensaje = "";
@@ -3864,8 +3928,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   function pintarAcciones(): void {
     const hora = pasoLaHora();
-    const n = visibles().length;
+    const n = cuantasHay();
     const paso = pasoDelPuente();
+    // Pasada la hora y sin la gente que hace falta, cerrar no se puede: lo que sigue es darles tiempo a las que faltan.
+    const sumarTiempo = vista === "abierta" && hora && faltaGente() !== "";
     const enFila = enLaFila();
     /** El resultado de una campaña de personas con premios en dólares: ahí dejar la campaña pregunta siempre. */
     const enDolares = vista === "sorteada" && esResultadoEnDolares(paso, campana);
@@ -3915,6 +3981,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       elegirAntes,
       falta,
       arreglandoLaCuenta,
+      volverEsLoPrimero,
+      sumarTiempo,
     ].join("|");
     if (firma === firmaDeAcciones) return;
     firmaDeAcciones = firma;
@@ -4010,14 +4078,17 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       const cerrar = (): void => pedirCerrar();
       // Lo que falta para poder sellar va apenas debajo de la principal: con tiempo, y a la vista también en un celular chico.
       const deLaCuenta = falta === null ? [] : botonesDeLaCuenta(falta);
-      if (hora) {
+      if (sumarTiempo) {
+        botones.push(principal(tx("cpoMas15"), () => void masQuince(), trabajando), ...deLaCuenta);
+        botones.push(boton(tx("cpoGrande"), "ghost", abrirGrande));
+      } else if (hora) {
         botones.push(principal(tx("cpoCerrar"), cerrar, trabajando), ...deLaCuenta);
         botones.push(boton(tx("cpoGrande"), "ghost", abrirGrande));
       } else {
         botones.push(principal(tx("cpoGrande"), abrirGrande), ...deLaCuenta);
         botones.push(boton(tx("cpoCerrar"), "ghost", cerrar, trabajando));
       }
-      botones.push(boton(tx("cpoMas15"), "ghost", () => void masQuince(), trabajando));
+      if (!sumarTiempo) botones.push(boton(tx("cpoMas15"), "ghost", () => void masQuince(), trabajando));
       botones.push(otroArchivo());
     } else if (vista === "confirmar") {
       // Mientras cierra, la fila viva dice qué pasa y no quedan dos botones apagados.
@@ -4026,16 +4097,24 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         botones.push(boton(tx("cpoSeguirAbierta"), "ghost", () => volverAAbierta(), trabajando));
       }
     } else if (vista === "olvidar") {
-      botones.push(principal(tx("cpoOlvidarSi"), () => void confirmarOlvidar(), trabajando));
-      botones.push(boton(tx("cpoCancelar"), "ghost", () => cancelarOlvidar()));
+      if (volverEsLoPrimero) {
+        botones.push(principal(tx("cpoCancelar"), () => cancelarOlvidar()));
+        botones.push(boton(tx("cpoOlvidarSi"), "ghost", () => void confirmarOlvidar(), trabajando));
+      } else {
+        botones.push(principal(tx("cpoOlvidarSi"), () => void confirmarOlvidar(), trabajando));
+        botones.push(boton(tx("cpoCancelar"), "ghost", () => cancelarOlvidar()));
+      }
     } else if (vista === "cerrada") {
       const delBoton = principalDelPaso();
+      // Falta gente en la lista cerrada (se quitó a alguien): lo único que sigue es volver a abrirla.
+      const pocas = paso.paso === "pocos" && !retomada && !sinLeer && !listaTrabada();
       if (delBoton) botones.push(delBoton);
+      else if (pocas) botones.push(principal(tx("cpoReabrir"), () => void reabrir(), trabajando));
       else if (sinLeer) botones.push(principal(tx("cpoReintentar"), () => void (sala && leerListaCompleta(sala))));
       else if (retomada && !leyendoLaLista) botones.push(principal(tx("cpoPasar"), () => void (sala && leerListaCompleta(sala))));
       else if (falta !== null) botones.push(...botonesDeLaCuenta(falta, principal));
       botones.push(boton(tx("cpoGrande"), "ghost", (b) => grande.abrir(b)));
-      if (!listaTrabada()) botones.push(boton(tx("cpoReabrir"), "enlace", () => void reabrir(), trabajando));
+      if (!listaTrabada() && !pocas) botones.push(boton(tx("cpoReabrir"), "enlace", () => void reabrir(), trabajando));
       // Armar otra campaña en el mismo lugar. La lista cerrada todavía tiene que llegar al sorteo: antes de olvidarla pregunta.
       botones.push(boton(tx("cpoOtroArchivo"), "enlace", () => armarOtra()));
     } else if (vista === "sellada" || vista === "sorteada") {
@@ -4212,6 +4291,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (vista === "tomada") linea = tx("cpoTomadaL");
     if (vista === "tus") linea = tx("cpoTusL");
     if (vista === "seguir") linea = tx("cpoSeguirL");
+    // Pasada la hora y sin la gente que hace falta, la línea dice qué tocar: Cerrar la lista no está.
+    if (vista === "abierta" && pasoLaHora()) linea = faltaGente();
     // La pregunta de dejar la campaña dice, en una sola línea condicional, qué pasa con los celulares que todavía esperan un aviso.
     // Sale con la misma regla que decide si se pregunta por los avisos (la de siempre, avisosPendientes), desde la lista cerrada,
     // sellada o sorteada, y no sale con la sala ya borrada: no queda nadie a quien avisar. Las demás preguntas no la llevan.
@@ -4220,6 +4301,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (paso.paso !== "sala-borrada" && avisosPendientes(paso, vistaAntes === "sorteada")) linea = tx("cpoOlvidarAviso");
       // Con el resultado en mano lo que se pierde son los códigos de entrega: los celulares ven el suyo sin que nadie les avise.
       if (vistaAntes === "sorteada" && seVanLosCodigos(paso)) linea = tx("cpoCodigosAlDejar");
+    }
+    // Sin sellar todavía, dejar la campaña es dejar a esa gente sin sorteo: la pregunta dice cuántas personas hay.
+    if (vista === "olvidar" && !listaTrabada() && (vistaAntes === "abierta" || antesDelSello(pasoDelPuente()))) {
+      const n = quienesSePierden();
+      if (n !== 0) linea = n === null ? tx("cpoOlvidarGente") : n === 1 ? tx("cpoOlvidarGente1") : fmt("cpoOlvidarGenteN", { n });
     }
     const delPaso = vista === "cerrada" || vista === "sellada" || vista === "sorteada" ? lineaDelPaso(pasoDelPuente()) : null;
     // Lo que la fila viva ya dice no se repite en la línea: la fila ocupa su lugar.
@@ -5178,7 +5264,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     li.className = "cpo-fila";
     li.dataset.n = String(f.n);
     const persona = fmt("cpoPersona", { n: f.n });
-    const nombre = f.revisar ? tx("cpoParaRevisar") : f.nombre ?? persona;
+    // Con su número: al copiar la lista, dos nombres tapados con el mismo texto entrarían como una sola persona.
+    const nombre = f.revisar ? `${tx("cpoParaRevisar")} (${persona})` : f.nombre ?? persona;
     const motivoEnVuelo = pendientes.get(f.n)?.motivo ?? enviando.get(f.n);
     if (motivoEnVuelo) {
       const dicho = (f.revisar ? persona : f.nombre ?? persona);
@@ -5262,6 +5349,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   function pintar(): void {
     raiz.dataset.vista = vista;
+    seguirLoQueFalta();
+    mirarQuienSePierde();
     // La campaña por activar (campana-sala.css): en su vista previa lo único en pantalla es el panel.
     raiz.toggleAttribute("data-borrador", esDeBorrador());
     // Con varios días para elegir, o con algo por preparar de la cuenta, los botones no van pegados abajo: en una pantalla chica taparían

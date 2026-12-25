@@ -583,12 +583,12 @@ describe("la lista", () => {
     await abrirInscripcion(m, p);
     await alta(m, 1, "Los pendejos");
     await alta(m, 2, "Los pendejos de abajo");
-    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar", "Para revisar"]));
+    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar (Persona 2)", "Para revisar (Persona 1)"]));
     expect(p.raiz.querySelectorAll("#cpo-nota")).toHaveLength(1);
     expect(texto(p, "#cpo-nota")).toBe("Un nombre tapado: mostralo o quitalo.");
     expect(p.raiz.textContent).not.toContain("pendejos");
     botonDeFila(p, 1, "Mostrar").click();
-    expect(filasDe(p)).toEqual(["Para revisar", "Los pendejos"]);
+    expect(filasDe(p)).toEqual(["Para revisar (Persona 2)", "Los pendejos"]);
   });
 
   it("quien sale desde otra pestaña se va y su espera se cancela", async () => {
@@ -737,6 +737,9 @@ describe("cerrar la lista", () => {
     await elegirArchivo(m, p, archivoDe());
     expect(principales(p)).toHaveLength(1);
     await abrirInscripcion(m, p);
+    await alta(m, 1, "Ana");
+    await alta(m, 2, "Nora");
+    await vi.waitFor(() => expect(filasDe(p)).toHaveLength(2));
     expect(principales(p).map((b) => b.textContent)).toEqual(["Mostrar en grande"]);
     await m.correr(3 * 3_600_000 + 1_000);
     expect(principales(p).map((b) => b.textContent)).toEqual(["Cerrar la lista"]);
@@ -1142,7 +1145,7 @@ describe("retomar después de recargar", () => {
     await alta(m, 1, "Los pendejos");
     await alta(m, 2, "Ana");
     await alta(m, 3, "Nora");
-    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar", "Nora", "Ana"]));
+    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar (Persona 1)", "Nora", "Ana"]));
   });
 
   it("lo que ya se dejó mostrar no vuelve a esconderse", async () => {
@@ -1150,7 +1153,7 @@ describe("retomar después de recargar", () => {
     const p = nuevoPanel(m);
     await abrirInscripcion(m, p);
     await alta(m, 1, "Los pendejos");
-    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar"]));
+    await vi.waitFor(() => expect(filasDe(p)).toEqual(["Para revisar (Persona 1)"]));
     botonDeFila(p, 1, "Mostrar").click();
     p.detener();
     document.body.innerHTML = "";
@@ -1505,7 +1508,8 @@ describe("armar otra campaña con la lista ya cerrada o con avisos pendientes", 
     // Un toque de más no deja a todas las personas sin su resultado: antes pregunta.
     expect(vistaDe(p)).toBe("olvidar");
     expect(texto(p, "#cpo-h")).toBe("¿Dejar esta campaña?");
-    expect(principales(p).map((b) => b.textContent)).toEqual(["Sí, dejarla"]);
+    // Con gente en la lista, el botón grande es el de volver (#744).
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cancelar"]);
     expect(leerOrg(m.almacen, AHORA, "testnet", null)?.fase).toBe("cerrada");
     // Cancelar la deja como estaba.
     boton(p, "Cancelar").click();
@@ -1706,10 +1710,11 @@ describe("armar otra campaña con la lista ya cerrada o con avisos pendientes", 
       return p;
     }
 
-    it("desde la lista cerrada, con cualquier paso, la pregunta abierta lleva la línea", async () => {
+    it("desde la lista cerrada con el sello ya hecho, con cualquier paso, la pregunta abierta lleva la línea", async () => {
       const m = mundo();
       const p = nuevoPanel(m);
       await cerradaConDos(m, p);
+      m.deps.listaBloqueada = () => true;
       for (const paso of [{ paso: "nada" }, { paso: "leyendo" }, { paso: "sin-conexion" }, { paso: "no-avisamos" }, { paso: "boton-avisar" }, { paso: "avisada" }] as const) {
         ponerPaso(paso);
         boton(p, "Elegir otro archivo").click();
@@ -1843,7 +1848,8 @@ describe("armar otra campaña con la lista ya cerrada o con avisos pendientes", 
       for (const idioma of ["es", "en"] as const) {
         const claves = Object.keys(TEXTOS_SALA_CAMPANA[idioma]).filter((k) => k.startsWith("cpoOlvidar"));
         // La de los premios es de las campañas de personas con dólares: ahí lo que falta al dejar la campaña es mandar la plata.
-        expect(claves.sort(), idioma).toEqual(["cpoOlvidarAviso", "cpoOlvidarPremios", "cpoOlvidarSi", "cpoOlvidarT"]);
+        // Las de la gente son de la lista sin sellar: dicen cuántas personas se quedan sin sorteo, o que puede haberlas (#744).
+        expect(claves.sort(), idioma).toEqual(["cpoOlvidarAviso", "cpoOlvidarGente", "cpoOlvidarGente1", "cpoOlvidarGenteN", "cpoOlvidarPremios", "cpoOlvidarSi", "cpoOlvidarT"]);
       }
       for (const vieja of ["cpoOlvidarSello", "cpoOlvidarResultado", "cpoOlvidarGanadora", "avisoQueFalta"]) {
         expect(fuente.includes(vieja), vieja).toBe(false);

@@ -75,6 +75,11 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) :is(#bt
 /* Con la lista cerrada, Sellar solo cede su lugar a un botón del panel que arregla lo que falta de la cuenta, y vuelve cuando está. Si no
    se pudo mirar, si es del servicio o si hay un sello por confirmar, sigue a la vista: es lo que dice cómo seguir. */
 body:has(#cpo-panel[data-vista="cerrada"] #cpo-preparar + .primary) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #tecla-terminos) { display: none !important; }
+/* Ahí tampoco se escriben nombres: mientras la lista no pasó al sorteo, o si falta gente, la tecla que pide nombres no va. Qué pasa lo dice
+   el panel. */
+body:has(#cpo-panel[data-vista="cerrada"]):has(#btn-freeze[data-i^="freezeHint"]) :is(#btn-freeze, #sellar-modo, #sellar-oficial, #tecla-terminos) {
+  display: none !important;
+}
 /* Y la barra de abajo tampoco ofrece Entrar para sellar (el paso 2) ahí: ya sellada, lo que sigue es la espera de la ronda (paso 3). */
 body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #siguiente[data-paso="2"] { display: none !important; }
 /* La campaña por activar que dejó crear-campana.html: sin el título Tu sorteo, los pasos, la puerta de la cuenta ni el
@@ -312,6 +317,9 @@ body:has(#cpo-panel:is([data-vista="sellada"], [data-vista="sorteada"])) #btn-ag
 }
 .cpo-fila:has(.cpo-motivos) { border-left: 6px solid var(--magenta); padding-left: 10px; }
 .cpo-fila button, .cpo-motivos button { min-height: 44px; }
+/* Al copiar la lista del panel para sortear con los nombres pegados van solo los nombres: ni los botones, ni quien salió, ni los motivos, ni
+   las notas. Cada renglón de más entraba como otra persona. */
+.cpo-fila button, #cpo-lista :is(.cpo-salio, .cpo-motivos, .cpo-nota, .cpo-pie, .cpo-quitadas) { -webkit-user-select: none; user-select: none; }
 .cpo-nombre { flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
 .cpo-salio { margin: 0; flex: 1 1 auto; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
 .cpo-motivos { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }

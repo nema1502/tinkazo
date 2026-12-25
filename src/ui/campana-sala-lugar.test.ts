@@ -688,10 +688,21 @@ describe("Tus campañas con lo que no llegó a abrir", () => {
   it("lo que solo se miró no trae la lista sola: sale si la persona la pide", async () => {
     const x = armar();
     conTus(x, [filaDe("b1", { pagado: false })]);
+    // Al abrirse, el panel pide la lista solo. Hasta que esa búsqueda termina el botón está a la vista y apagado: un toque ahí no hace nada.
+    const { listar } = x.m.deps.tus as NonNullable<typeof x.m.deps.tus>;
+    let contestar: () => void = () => undefined;
+    const demorada = vi.fn(async (sesion: string) => {
+      await new Promise<void>((r) => (contestar = r));
+      return listar(sesion);
+    });
+    x.m.deps.tus = { ...(x.m.deps.tus as NonNullable<typeof x.m.deps.tus>), listar: demorada };
     const p = nuevoPanel(x.m);
-    await deNuevo(p, () => textosDe(p).includes("Ver tus campañas"));
-    await suelta(20);
+    await vi.waitFor(() => expect(demorada).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    expect(boton(p, "Ver tus campañas").disabled).toBe(true);
+    contestar();
+    await deNuevo(p, () => !boton(p, "Ver tus campañas").disabled);
     expect(vistaDe(p)).toBe("elegir");
+    x.m.deps.tus.listar = listar;
     boton(p, "Ver tus campañas").click();
     await deNuevo(p, () => vistaDe(p) === "tus");
     expect(p.raiz.textContent).toContain("Si ya lo pagaste, no se paga de nuevo.");

@@ -65,6 +65,12 @@ export function avisosPendientes(p: PasoDelPuente, sorteoHecho: boolean): boolea
   return true;
 }
 
+/** Los pasos de pasar la lista cerrada al sorteo: con cualquiera de estos todavía no se selló nada. */
+const ANTES_DEL_SELLO: ReadonlySet<PasoDelPuente["paso"]> = new Set([
+  "nada", "leyendo", "en-el-sorteo", "no-leyo", "lista-rara", "pocos", "otra-cuenta", "otra-red", "version-distinta", "sin-conexion",
+]);
+export const antesDelSello = (p: PasoDelPuente): boolean => ANTES_DEL_SELLO.has(p.paso);
+
 /**
  * ¿Se pierden códigos de entrega si se deja la campaña ahora? Con el resultado en mano a la vista, sí: el panel es lo único
  * que se los muestra a quien organiza, y los lee con lo que esa compu guarda de la campaña. Marcar a una ganadora como
