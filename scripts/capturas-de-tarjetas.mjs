@@ -3,7 +3,7 @@
  * Las tarjetas que muestra un chat o una red al pegar un enlace del sitio, de 1200 x 630: la de la portada y las páginas
  * (`public/og-juegos.jpg`) y las de la guía de Luma en el blog. Se arman con las fotos que ya están en el sitio (las de
  * `capturas-del-sitio.mjs` y la gente de `retratos-del-sitio.mjs`), así que van después de ellas. También las dos imágenes del
- * README que muestran juegos: los ocho juntos (`partidas`) y la primera pantalla de la portada (`hero`), en los dos idiomas.
+ * README y de `docs/estado.md` que muestran juegos: los ocho juntos (`partidas`) y la primera pantalla de la portada (`hero`), en los dos idiomas.
  *
  *   node scripts/capturas-de-tarjetas.mjs [--raiz <carpeta donde escribe, la del proyecto si no se dice>] [juegos|luma|luma-en|luma-portada|partidas|partidas-es]
  *   VITE_STELLAR_NETWORK=mainnet pnpm build && node scripts/capturas-de-tarjetas.mjs hero hero-es    # estas dos salen del sitio armado, por eso se piden aparte
