@@ -53,6 +53,12 @@ const clave = (s: string): string => stripInvisibles(s).normalize("NFD").replace
 /** Más larga que esto, una palabra es un código o una cuenta. */
 const PALABRA_MAX = 25;
 
+/** ¿Es un estado, un lugar, un grupo o un cargo, y no una persona? Con `solo`, únicamente un estado: «Presente», «Confirmado». */
+export function dicenOtraCosa(crudo: string, solo = false): boolean {
+  const k = clave(crudo).replace(/\.$/, "");
+  return ESTADO.has(k) || (!solo && (LUGAR.has(k) || GRUPO.has(k.split(" ")[0] ?? "")));
+}
+
 /** Lo que acompaña a un apellido, ¿puede ser un nombre? Hasta cuatro palabras de letras que no digan otra cosa. */
 export function pareceNombre(crudo: string): boolean {
   const s = stripInvisibles(crudo).replace(ADORNOS, " ").replace(/\s+/g, " ").trim();

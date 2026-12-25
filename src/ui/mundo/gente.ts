@@ -1,6 +1,7 @@
 import { getLang, t } from "../../i18n";
 import { modesVisible } from "../../modos/bandera";
 import { app } from "../../state";
+import { enPartes, sonVarios } from "../lista-pegada";
 import { claveDeQuienLlega, cuadro, esNombre, LARGO, leerPersonas, pegarTexto, sacarPersona, sePuedeCambiar, sumarPersonas, type Persona } from "./lista";
 import { alIrse, animar, anunciar, boton, campoDe, conElDedo, decir, enLaCompu, lineaConVuelta, nodo, nombrar, pum, reponerLoEscrito, sacudir } from "./piezas";
 import { aSuFigura, esRetrato, ponerPersona } from "./retratos";
@@ -298,7 +299,7 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     }, 700);
   }
 
-  const loEscrito = (): string[] => nombre.value.split(",").map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const loEscrito = (): string[] => enPartes(nombre.value);
   /** Por qué no entra algo de lo escrito, o nada. */
   function porQueNo(partes: readonly string[]): string {
     const no = partes.find((p) => !esNombre(p));
@@ -361,7 +362,7 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
   // Pegar una lista entera en el lugar de un nombre también vale.
   nombre.addEventListener("paste", (e) => {
     const pegado = e.clipboardData?.getData("text/plain") ?? "";
-    if (!/[\n\t]/.test(pegado.trim())) return;
+    if (!sonVarios(pegado)) return;
     e.preventDefault();
     const antes = personas.length;
     pegarTexto(pegado);

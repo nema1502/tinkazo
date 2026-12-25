@@ -341,7 +341,7 @@ function armar(): boolean {
   // registro de equipos, una campaña). Con otro idioma lo escribe `../participants.ts`.
   const ta = hoja.querySelector<HTMLTextAreaElement>("#ta");
   if (ta) {
-    ta.placeholder = t("momOpArchivoL");
+    ta.placeholder = t("momCuadroVacio");
     deshacer.push(() => {
       ta.placeholder = t("placeholder");
     });
