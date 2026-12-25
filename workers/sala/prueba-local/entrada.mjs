@@ -7,11 +7,15 @@
  *
  *  - el proveedor de cuentas: `POST /v3/tokens/verify` contesta según las sesiones que la prueba registre;
  *  - el RPC de la red de Stellar: `getLedgerEntries` contesta el sello que la prueba deje armado;
+ *  - Horizon: los pagos que la prueba registre (`/__prueba/pago`), con la nota de su evento, y un saldo de sobra;
+ *  - el portero: dice que sí, no contesta o dice que hoy no cabe otro evento (`/__prueba/portero`);
  *  - cualquier otra salida a internet se rechaza y se anota, así la prueba comprueba que no sale nada.
  *
  * La prueba arma estas imitaciones con pedidos a `/__prueba/...`, que solo atienden a localhost.
  */
 import { Address, xdr } from "@stellar/stellar-sdk/base";
+import { notaDeLaComision } from "../../../src/campana/comision";
+import { EMISOR_USDC } from "../src/activar.ts";
 import deployments from "../../../src/stellar/deployments.json";
 import { listHash } from "../../../src/protocol/canonical";
 import real, { Cupos, Sala } from "../src/index.ts";
@@ -20,10 +24,15 @@ export { Cupos, Sala };
 
 const HOST_POLLAR = "server.api.pollar.xyz";
 const HOST_RPC = "rpc.prueba.invalid";
+const HOST_HORIZON = "horizon.stellar.org";
+const HOST_PORTERO = "pm.tinkazo.app";
 
 const sesiones = new Map();
 const sellos = new Map();
 const salidas = [];
+const pagos = [];
+/** `ok`, `corte` (no contesta) o `sin-lugar` (hoy no cabe otro evento: a uno ya pagado le da su acceso igual). */
+let portero = "ok";
 let env = null;
 
 const hexa = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -99,10 +108,46 @@ function rpcFalso(init) {
   return json({ jsonrpc: "2.0", id: 1, result: { entries, latestLedger: 1 } });
 }
 
+/** Lo que la sala le pregunta a Horizon: los pagos que salieron de una cuenta y su saldo de dólares. */
+function horizonFalso(url) {
+  const [, , cuenta, que] = url.pathname.split("/");
+  if (!url.pathname.startsWith("/accounts/")) return json({}, 404);
+  const activo = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: EMISOR_USDC };
+  if (que === undefined) return json({ id: cuenta, balances: [{ asset_type: "native", balance: "10.0000000" }, { ...activo, balance: "1000.0000000" }] });
+  const records = pagos
+    .filter((p) => p.cuenta === cuenta)
+    .map((p, i) => ({
+      id: String(i + 1),
+      paging_token: String(i + 1),
+      type: "payment",
+      created_at: `${new Date(p.enMs).toISOString().slice(0, 19)}Z`,
+      transaction_successful: true,
+      transaction_hash: String(i + 1).padStart(64, "0"),
+      from: cuenta,
+      to: env?.COMISION_CUENTA,
+      ...activo,
+      amount: "20.0000000",
+      transaction: { successful: true, memo_type: "id", memo: notaDeLaComision(p.evento) },
+    }));
+  return json({ _embedded: { records } });
+}
+
+/** El portero, solo con lo que la sala le pide: el acceso de quien organiza, la pregunta de antes de cobrar y si se devolvió. */
+function porteroFalso(url, init) {
+  if (portero === "corte") throw new TypeError("sin conexión");
+  if (new Headers(init?.headers).get("x-sala-secreto") !== env?.SALA_SECRETO) return json({ motivo: "secreto" }, 401);
+  if (url.pathname === "/v1/alta/organizadora/devuelto") return json({ devuelto: false });
+  if (url.pathname !== "/v1/alta/organizadora") return json({ motivo: "no-existe" }, 404);
+  if (JSON.parse(String(init?.body ?? "{}")).cuenta !== undefined) return json({ ok: true, ya: false });
+  return portero === "sin-lugar" ? json({ motivo: "apagada", detalle: "sin-lugar" }, 503) : json({ motivo: "forma", lugar: true }, 400);
+}
+
 globalThis.fetch = async (entrada, init) => {
   const url = new URL(typeof entrada === "string" ? entrada : entrada instanceof URL ? entrada.href : entrada.url);
   salidas.push(url.host);
   if (url.host === HOST_POLLAR) return pollarFalso(url, init);
+  if (url.host === HOST_HORIZON) return horizonFalso(url);
+  if (url.host === HOST_PORTERO) return porteroFalso(url, init);
   if (url.host === HOST_RPC) {
     try {
       return rpcFalso(init);
@@ -134,6 +179,8 @@ async function atenderPrueba(req, url) {
     });
     return json({ ok: true });
   }
+  if (url.pathname === "/__prueba/pago") return json({ n: pagos.push({ cuenta: cuerpo.cuenta, evento: cuerpo.evento, enMs: Date.now() }) });
+  if (url.pathname === "/__prueba/portero") return json({ modo: (portero = cuerpo.modo) });
   if (url.pathname === "/__prueba/salidas") return json({ hosts: [...new Set(salidas)] });
   return json({ error: "no-existe" }, 404);
 }

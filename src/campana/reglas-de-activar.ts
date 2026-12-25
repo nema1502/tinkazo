@@ -8,6 +8,11 @@ import { CENTAVO, DOLAR } from "./comision-cuenta";
 
 /** Lo más lejos que puede cerrar la inscripción de una campaña que se activa sola. */
 export const DIAS_PARA_CERRAR = 7;
+/**
+ * Hasta cuántos días después de su cierre se puede seguir, con otro día, un evento que no llegó a abrir. El pago se busca en la red en
+ * los últimos 30 días y se paga hasta 7 antes de cerrar: con más que esto, lo que ya se pagó podría no verse.
+ */
+export const DIAS_PARA_RETOMAR = 21;
 const DIA_MS = 86_400_000;
 /** Cada premio, de 1 a 10.000 dólares digitales en centavos justos, y de 1 a 10 premios. */
 export const PREMIO_MINIMO = DOLAR;

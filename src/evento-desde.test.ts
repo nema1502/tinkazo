@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DIA_DE_TU_MARCA, conGratisMes, fechaDeLosTerminos, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
+import { DIA_DEL_LUGAR, DIA_DE_TU_MARCA, conGratisMes, fechaDeLosTerminos, vigenciaDeLosTerminos } from "./alta-textos-con-cobro";
 import { DIA_DEL_VIDEO } from "./video-desde";
 import { DIA_DEL_EVENTO_COMO_UNO, EVENTO_COMO_UNO_DESDE_S } from "./evento-desde";
 import { T } from "./i18n";
@@ -31,15 +31,16 @@ describe("la hora desde la que un evento entero cuenta como uno", () => {
     expect(fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO)).toEqual({ es: DIA, en });
     const video = fechaDeLosTerminos(DIA_DEL_VIDEO) as { es: string; en: string };
     const marca = fechaDeLosTerminos(DIA_DE_TU_MARCA) as { es: string; en: string };
+    const lugar = fechaDeLosTerminos(DIA_DEL_LUGAR) as { es: string; en: string };
     const primera = {
-      es: `Vigentes desde el ${marca.es}, cuando sumamos Tu marca. El ${video.es} habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El ${DIA} habíamos sumado el evento entero que cuenta como uno solo. El `,
-      en: `In effect since ${marca.en}, when we added Your brand. On ${video.en} we had added the video of each draw and having your browser remember which game it was shown with. On ${en} we had added whole events that count as one. On `,
+      es: `Vigentes desde el ${lugar.es}, cuando sumamos guardar un evento desde que preparás su pago. El ${marca.es} habíamos sumado Tu marca. El ${video.es} habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El ${DIA} habíamos sumado el evento entero que cuenta como uno solo. El `,
+      en: `In effect since ${lugar.en}, when we added keeping an event from the moment you get ready to pay for it. On ${marca.en} we had added Your brand. On ${video.en} we had added the video of each draw and having your browser remember which game it was shown with. On ${en} we had added whole events that count as one. On `,
     };
     const html = readFileSync("terminos.html", "utf8");
     const fuente = readFileSync("src/i18n.ts", "utf8");
     for (const l of ["es", "en"] as const) {
       // La misma frase que arma el sitio cuando se suma otra cosa, en cada lugar donde está escrita.
-      expect(vigenciaDeLosTerminos(l, [{ sumado: "marca", fecha: DIA_DE_TU_MARCA }, { sumado: "video", fecha: DIA_DEL_VIDEO }, { sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO }, { sumado: "errores", fecha: "2026-12-16" }]).startsWith(primera[l]), l).toBe(true);
+      expect(vigenciaDeLosTerminos(l, [{ sumado: "lugar", fecha: DIA_DEL_LUGAR }, { sumado: "marca", fecha: DIA_DE_TU_MARCA }, { sumado: "video", fecha: DIA_DEL_VIDEO }, { sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO }, { sumado: "errores", fecha: "2026-12-16" }]).startsWith(primera[l]), l).toBe(true);
       expect(String(TEXTOS_MODO_OFICIAL[l].tmMore4).startsWith(primera[l]), l).toBe(true);
       expect(fuente, l).toContain(`tmMore4: "${primera[l]}`);
       expect(String(T[l].tmUnoA).startsWith(l === "es" ? `Desde el ${DIA}, un evento es` : `Since ${en}, an event is`), l).toBe(true);

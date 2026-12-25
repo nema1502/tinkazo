@@ -14,6 +14,7 @@ import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
 import { limpiarTexto } from "./correo";
+import { lugaresTomados, tieneLugar } from "./lugares-sql";
 import { atarCelular, cuantasSeAnotaron, personaDelCelular } from "./premio-siete-dias";
 
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
@@ -570,13 +571,17 @@ export interface ReemplazoDeSala {
  * nuevo gasta un lugar del día de todos (`topes.porDia`) y uno de la cuenta que lo organiza (`topes.cuenta`, si el archivo la
  * nombra). Un reemplazo gasta solo del tope de su evento (`REEMPLAZOS_POR_EVENTO`), así cerrar y volver a abrir una sala nunca
  * deja sin lugar a los demás. Si no hay lugar, el evento queda como estaba.
+ *
+ * Con `topes.lugares` (los lugares se apartan antes de cobrar, `lugares-sql.ts`), los que ya pagaron otros eventos también cuentan, y un
+ * evento pagado o con el suyo apartado entra siempre, también por su cuenta: nadie paga y se entera después de que no había. Los
+ * apartados sin pagar no cuentan acá: apartar es gratis y no puede dejar afuera a una campaña que ya está firmada.
  */
 export function reservarEventoSql(
   sql: Ejecutar,
   evento: string,
   ahora: number,
   reemplazo: ReemplazoDeSala | null = null,
-  topes: { cuenta?: string | null; porDia?: number; porCuenta?: number } = {},
+  topes: { cuenta?: string | null; porDia?: number; porCuenta?: number; lugares?: boolean } = {},
 ): ReservaDeEvento {
   crearTablaDeEventos(sql);
   const hay = sql<{ sala: string | null; huella: string | null; en_ms: number }>(
@@ -598,9 +603,10 @@ export function reservarEventoSql(
   const dia = diaUtc(ahora);
   if (hay && hay.sala !== null) {
     if (gastadoHoy(sql, dia, `evento:${evento}`) >= REEMPLAZOS_POR_EVENTO) return { ok: false, motivo: "cupo-evento" };
-  } else {
+  } else if (topes.lugares !== true || !tieneLugar(sql, evento, ahora)) {
     const creadas = sql<{ n: number }>("SELECT n FROM campanas_creadas WHERE dia = ?", dia)[0]?.n ?? 0;
-    if (creadas >= (topes.porDia ?? CAMPANAS_POR_DIA)) return { ok: false, motivo: "cupo-campanas" };
+    const deOtros = topes.lugares === true ? lugaresTomados(sql, { dia, salvo: evento, ahora, soloPagados: true }) : 0;
+    if (creadas + deOtros >= (topes.porDia ?? CAMPANAS_POR_DIA)) return { ok: false, motivo: "cupo-campanas" };
     if (topes.cuenta && gastadoHoy(sql, dia, `cuenta:${topes.cuenta}`) >= (topes.porCuenta ?? CAMPANAS_POR_CUENTA)) return { ok: false, motivo: "cupo-cuenta" };
   }
   const reserva = nuevaReserva();
