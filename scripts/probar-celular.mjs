@@ -8,7 +8,7 @@
  * en `alta`, que es donde abre en todos: con el reloj virtual, el gobernador creería que cada cuadro tarda 50 ms.
  *
  *   node scripts/probar-celular.mjs [--base http://localhost:4173 | --dist dist] [--juegos race,trompo] [--n 2,12,40]
- *     [--pantalla 390x844x3] [--salida medidas.json] [--fotos carpeta] [--topes] [--nivel baja] [--programas] [--fuerte] [--titulo] [--cpu 4]
+ *     [--pantalla 390x844x3] [--salida medidas.json] [--fotos carpeta] [--topes] [--nivel baja] [--programas] [--fuerte] [--titulo] [--cpu 4] [--parte 2/3]
  *
  * Sin `--base` sirve `--dist` solo. `--topes` compara con `lib/topes-celular.json` y sale con error si algo se pasa, si un juego no llega
  * a quien gana o si un cuadro lanza un error.
@@ -24,15 +24,16 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { codigoDe, contadorGL, resumir } from "./lib/contador-gl.mjs";
+import { laParte } from "./lib/partes.mjs";
 import { esUnNumero } from "./lib/topes-celular.mjs";
 import { EDICIONES, SELECTOR } from "./lib/juegos.mjs";
 import { juegoBase } from "../src/games/ediciones.ts";
 
 const args = process.argv.slice(2);
 const opt = (k, def) => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
-// `--parte 3`: solo el tercer juego de la lista, para repartirlos en varias máquinas.
-const PEDIDOS = opt("juegos", [...SELECTOR, ...EDICIONES].join(",")).split(","), PARTE = Number(opt("parte", "0"));
-const JUEGOS = PARTE ? PEDIDOS.slice(PARTE - 1, PARTE) : PEDIDOS, GENTE = opt("n", "2,12,40").split(",").map(Number);
+// `--parte 2/3`: la segunda de tres partes de los juegos, para repartirlos en varias máquinas. `--parte 3`: solo el tercero de la lista.
+const PEDIDOS = opt("juegos", [...SELECTOR, ...EDICIONES].join(",")).split(","), PARTE = opt("parte", "");
+const JUEGOS = laParte(PEDIDOS, /^\d+$/.test(PARTE) ? `${PARTE}/${PEDIDOS.length}` : PARTE), GENTE = opt("n", "2,12,40").split(",").map(Number);
 const [W, H, DPR] = opt("pantalla", "390x844x3").split("x").map(Number);
 const SALIDA = opt("salida", ""), FOTOS = opt("fotos", ""), TITULO = args.includes("--titulo"), FUERTE = args.includes("--fuerte"), TOPE_MS = Number(opt("tope", "420")) * 1000;
 /** Con qué abre cada juego en ese celular (`nivelInicial3D` y `arranqueCarrera3D`). */
