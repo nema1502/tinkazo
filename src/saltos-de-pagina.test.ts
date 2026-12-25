@@ -76,7 +76,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/premio-esperando.ts": [["location.assign(direccionDeRecibir(premio.sala, location.href))", "toque"]],
   "src/ui/premios-sin-mandar.ts": [["location.assign(x)", "toque"]],
   "src/ui/stand.ts": [["location.reload()", "toque"]],
-  "src/ui/wallet-ui.ts": [["location.reload()", "toque"]],
+  // Ver la campaña y Ver Tus campañas, los botones de lo que se dice al salir.
+  "src/ui/wallet-ui.ts": [["location.assign(va.direccion)", "toque"], ["location.reload()", "toque"]],
   "src/verify-v3.ts": [["location.reload()", "toque"], ["location.reload()", "toque"]],
   // Terminar un sorteo pendiente: un segundo después del toque.
   "src/verify.ts": [["location.reload()", "toque"]],

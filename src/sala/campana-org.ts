@@ -9,7 +9,7 @@
  */
 import type { MotivoDeSalida } from "../../workers/sala/src/campana";
 import { seVeDesde } from "../campana/de-quien";
-import { estaAparte, noPisar, sinLaQueEspera } from "../campana/premios-aparte";
+import { dejarAUnCostado, estaAparte, lasDeUnCostado, noPisar, sinLaQueEspera, traerLaQueEspera } from "../campana/premios-aparte";
 import { conAforo } from "../campana/cobro-evento";
 import { type Campana, leerCampana } from "../campana/modelo";
 import { generarClave } from "./cifra";
@@ -828,12 +828,23 @@ const conPlazoDeTus = (dep: DependenciasOrg): DependenciasOrg => ({ ...dep, sena
  * 5xx que no es el 503 apagada, un 429 o un 403 sin motivo, como los de una publicación en curso o un intermediario): en ese
  * caso se puede volver a preguntar.
  */
-export async function salaTieneTusCampanas(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean | null> {
-  const r = await llamar(
-    { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) },
-    `${servicio}/v1/mis-campanas`,
-    pedidoDeTus({}),
-  );
+export function salaTieneTusCampanas(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean | null> {
+  return preguntarSiEsta("mis-campanas", dep, servicio, PLAZO_DE_PREGUNTAR_MS);
+}
+
+/** Lo que espera Salir la respuesta de `salaDevuelveCampanas`: quien sale de una compu prestada ya se está yendo. */
+export const PLAZO_AL_SALIR_MS = 4_000;
+
+/**
+ * Si una campaña que se borra de este aparato se puede volver a tomar desde Tus campañas. Es la misma pregunta, a la ruta que la devuelve:
+ * esa se apaga también cuando no puede salir el aviso por correo, aunque la lista siga. Solo `true` es un sí.
+ */
+export function salaDevuelveCampanas(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean | null> {
+  return preguntarSiEsta("campana/recuperar", dep, servicio, PLAZO_AL_SALIR_MS);
+}
+
+async function preguntarSiEsta(ruta: string, dep: DependenciasOrg, servicio: string, plazoMs: number): Promise<boolean | null> {
+  const r = await llamar({ ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(plazoMs)) }, `${servicio}/v1/${ruta}`, pedidoDeTus({}));
   if (!r) return null;
   const x: unknown = await r.json().catch(() => null);
   const error = esObjeto(x) && typeof x.error === "string" ? x.error : undefined;
@@ -949,6 +960,8 @@ interface IntentoGuardado {
   evento: string;
   firma: string;
   intento: string;
+  /** La sala que pidió la recupera la cuenta desde Tus campañas (`TokenDeEvento.enTusCampanas`). */
+  enTusCampanas?: boolean;
 }
 
 const esCuentaOpcional = (x: unknown): string | undefined => (esCuentaValida(x) ? x : undefined);
@@ -965,7 +978,7 @@ function leerIntentos(a: Almacen): IntentoGuardado[] {
       if (typeof firma !== "string" || firma === "") continue;
       if (typeof intento !== "string" || !ES_TOKEN.test(intento)) continue;
       const cuenta = esCuentaOpcional(e.cuenta);
-      lista.push(cuenta === undefined ? { evento, firma, intento } : { evento, firma, intento, cuenta });
+      lista.push({ evento, firma, intento, ...(cuenta === undefined ? {} : { cuenta }), ...(e.enTusCampanas === true ? { enTusCampanas: true } : {}) });
     }
     return lista;
   } catch {
@@ -1022,6 +1035,11 @@ export interface MemoriaDeOrg {
    * toma salen con su número hasta que vuelven a escanear el QR.
    */
   recuperada?: boolean;
+  /**
+   * La sala la firmó con el pago de la cuenta (activarla, o tomarla ya activada desde Tus campañas), y no a mano desde un archivo. Es la
+   * que después aparece en Tus campañas de esa cuenta.
+   */
+  activada?: boolean;
   /** Las filas que quien organiza ya miró y dejó mostrar (Mostrar), para no volver a esconderlas al recargar. */
   mostradas?: number[];
   /** Las quitas con Deshacer en curso: si se recarga en esos 30 segundos, igual se mandan al volver. */
@@ -1057,6 +1075,7 @@ function leerMemoria(x: unknown, red: RedDeCampana, ahora: number): MemoriaDeOrg
   if (x.cuenta === null) memoria.cuenta = null;
   else if (esCuentaValida(x.cuenta)) memoria.cuenta = x.cuenta;
   if (x.recuperada === true) memoria.recuperada = true;
+  if (x.activada === true) memoria.activada = true;
   if (Array.isArray(x.mostradas)) memoria.mostradas = x.mostradas.filter((n): n is number => esEntero(n) && n >= 1).slice(0, 400);
   if (Array.isArray(x.pendientes)) {
     const lista: QuitaPendiente[] = [];
@@ -1136,9 +1155,11 @@ function recortarLasOtras(lista: unknown[], red: RedDeCampana, ahora: number): u
 
 /**
  * Guarda la sala de su red. La de la otra red no se toca: cada red tiene la suya. Si en esa red hay una sala de otra cuenta, no
- * se pisa: pasa a las de un costado y vuelve cuando esa cuenta la retome. `ahora` decide qué ya venció.
+ * se pisa: pasa a las de un costado y vuelve cuando esa cuenta la retome. `ahora` decide qué ya venció. La que se borró al salir no se
+ * vuelve a guardar (`CLAVE_BORRADAS`).
  */
 export function guardarOrg(a: Almacen | null, m: MemoriaDeOrg, ahora: number = Date.now()): void {
+  if (seBorroDeAca(a, m.sala.id, ahora)) return;
   const todo = leerTodo(a);
   const red = m.sala.red;
   const duenaDeLaActual = cuentaDeLaMemoria(todo[red]);
@@ -1200,8 +1221,19 @@ export function leerOrg(a: Almacen | null, ahora: number, red: RedDeCampana, cue
   return null;
 }
 
+export interface TokenDeEvento {
+  evento: string;
+  token: string;
+  cuenta?: string;
+  /**
+   * La campaña es de Oficial y se activó con la cuenta: Tus campañas la recupera sin este token. Sin la marca puede ser lo único que
+   * vuelve a abrir su sala, así que Salir no lo borra (`campana-al-salir.ts`).
+   */
+  enTusCampanas?: boolean;
+}
+
 /** El token de la última sala creada de cada evento y cuenta. Hasta cinco eventos, el más nuevo primero. */
-export function guardarTokenDeEvento(a: Almacen | null, e: { evento: string; token: string; cuenta?: string }): void {
+export function guardarTokenDeEvento(a: Almacen | null, e: TokenDeEvento): void {
   if (!a) return;
   try {
     const otros = leerEventos(a).filter((x) => !(x.evento === e.evento && x.cuenta === e.cuenta));
@@ -1211,15 +1243,15 @@ export function guardarTokenDeEvento(a: Almacen | null, e: { evento: string; tok
   }
 }
 
-function leerEventos(a: Almacen): { evento: string; token: string; cuenta?: string }[] {
+function leerEventos(a: Almacen): TokenDeEvento[] {
   try {
     const x: unknown = JSON.parse(a.getItem(CLAVE_EVENTOS_ORG) ?? "[]");
     if (!Array.isArray(x)) return [];
-    const lista: { evento: string; token: string; cuenta?: string }[] = [];
+    const lista: TokenDeEvento[] = [];
     for (const e of x) {
       if (esObjeto(e) && typeof e.evento === "string" && ES_EVENTO.test(e.evento) && typeof e.token === "string" && ES_TOKEN.test(e.token)) {
         const cuenta = esCuentaOpcional(e.cuenta);
-        lista.push(cuenta === undefined ? { evento: e.evento, token: e.token } : { evento: e.evento, token: e.token, cuenta });
+        lista.push({ evento: e.evento, token: e.token, ...(cuenta === undefined ? {} : { cuenta }), ...(e.enTusCampanas === true ? { enTusCampanas: true } : {}) });
       }
     }
     return lista;
@@ -1236,4 +1268,106 @@ export function tokenDeEvento(a: Almacen | null, evento: string, cuenta: string 
   if (!a) return null;
   const propio = (e: { cuenta?: string }): boolean => e.cuenta === undefined || e.cuenta === cuenta;
   return leerEventos(a).find((e) => e.evento === evento && propio(e))?.token ?? null;
+}
+
+/* ------------------------------------------------------------ lo que se borra al salir (`campana-al-salir.ts`) */
+
+const REDES: readonly RedDeCampana[] = ["mainnet", "testnet"];
+
+/** Todas las salas de este navegador que siguen vivas, de cualquier cuenta y de las dos redes: la en curso y las de los costados. */
+export function todasLasSalas(a: Almacen | null, ahora: number): MemoriaDeOrg[] {
+  const todo = leerTodo(a);
+  return REDES.flatMap((red) => [todo[red], ...leerLasOtras(todo, red), ...lasDeUnCostado(todo, red)].flatMap((x) => leerMemoria(x, red, ahora) ?? []));
+}
+
+/**
+ * Trae esa sala al lugar de la que se ve al abrir el panel sin cuenta (`leerOrg`). La que estaba ahí pasa a un costado, entera. Si se está
+ * sorteando, o no dice de quién es y no tendría a dónde ir, no se toca nada.
+ */
+export function ponerAlFrente(a: Almacen | null, id: string, ahora: number): void {
+  const m = todasLasSalas(a, ahora).find((x) => x.sala.id === id);
+  if (!m) return;
+  const red = m.sala.red;
+  const todo = leerTodo(a);
+  const hay = leerMemoria(todo[red], red, ahora);
+  if (hay?.sala.id === id) return;
+  if (estaAparte(todo, red, id)) return void traerLaQueEspera(a, red, id, ahora, null);
+  if (hay !== null && (hay.fase === "sellada" || typeof hay.cuenta !== "string" || hay.cuenta === m.cuenta)) return;
+  guardarOrg(a, m, ahora);
+}
+
+/** Saca del navegador las salas que `sale` diga, estén donde estén. `viva` es la sala si todavía sirve: vencida o rota, `null`. */
+export function sacarSalas(a: Almacen | null, ahora: number, sale: (cuenta: string | null, viva: SalaDeCampana | null) => boolean): void {
+  const todo = leerTodo(a);
+  const antes = JSON.stringify(todo);
+  for (const red of REDES) {
+    const queda = (x: unknown): boolean => !sale(cuentaDeLaMemoria(x), leerMemoria(x, red, ahora)?.sala ?? null);
+    if (todo[red] !== undefined && !queda(todo[red])) delete todo[red];
+    ponerLasOtras(todo, red, leerLasOtras(todo, red).filter(queda));
+    dejarAUnCostado(todo, red, queda);
+  }
+  if (JSON.stringify(todo) !== antes) escribirTodo(a, todo);
+}
+
+/** Deja solo los tokens y los intentos sueltos que `queda` diga. */
+export function dejarLosAccesos(a: Almacen | null, queda: (e: { evento: string; cuenta?: string; enTusCampanas?: boolean }) => boolean): void {
+  if (!a) return;
+  const eventos = leerEventos(a);
+  const quedan = eventos.filter(queda);
+  if (quedan.length !== eventos.length) {
+    try {
+      if (quedan.length === 0) a.removeItem(CLAVE_EVENTOS_ORG);
+      else a.setItem(CLAVE_EVENTOS_ORG, JSON.stringify(quedan));
+    } catch {
+      /* sin lugar para escribir: la lista queda como estaba */
+    }
+  }
+  const intentos = leerIntentos(a);
+  const siguen = intentos.filter(queda);
+  if (siguen.length !== intentos.length) escribirIntentos(a, siguen);
+}
+
+/**
+ * Las salas que alguien borró de este navegador al salir, hasta que vencen: solo su id, que es público (va en el QR). Un panel abierto en
+ * otra pestaña todavía las tiene en memoria: así sabe que las tiene que soltar, y `guardarOrg` no las vuelve a guardar.
+ */
+export const CLAVE_BORRADAS = "tinkazo.campana.borradas";
+/** El aviso a esta misma página de que se borró una sala: las otras pestañas lo saben por el almacén. */
+export const AVISO_BORRADA = "tinkazo:campana-borrada";
+interface Borrada {
+  id: string;
+  vence: number;
+}
+
+function leerBorradas(a: Almacen | null, ahora: number): Borrada[] {
+  try {
+    const x: unknown = JSON.parse(a?.getItem(CLAVE_BORRADAS) ?? "[]");
+    if (!Array.isArray(x)) return [];
+    return x.flatMap((e) => (esObjeto(e) && typeof e.id === "string" && typeof e.vence === "number" && e.vence > ahora ? [{ id: e.id, vence: e.vence }] : []));
+  } catch {
+    return [];
+  }
+}
+
+function escribirBorradas(a: Almacen | null, lista: Borrada[]): void {
+  try {
+    if (lista.length === 0) a?.removeItem(CLAVE_BORRADAS);
+    else a?.setItem(CLAVE_BORRADAS, JSON.stringify(lista));
+  } catch {
+    /* sin lugar: lo guardado ya no está, y otra pestaña abierta se entera al recargar */
+  }
+}
+
+/** Anota que esas salas se borraron de acá. */
+export function anotarBorradas(a: Almacen | null, salas: readonly Borrada[], ahora: number): void {
+  const ids = new Set(salas.map((s) => s.id));
+  escribirBorradas(a, [...salas.map(({ id, vence }) => ({ id, vence })), ...leerBorradas(a, ahora).filter((b) => !ids.has(b.id))]);
+}
+
+/** Si esa sala se borró de este navegador al salir. */
+export const seBorroDeAca = (a: Almacen | null, id: string, ahora: number): boolean => leerBorradas(a, ahora).some((b) => b.id === id);
+
+/** Quien organiza la tomó de nuevo en este navegador (Usar en esta compu), con otro token: se puede volver a guardar. */
+export function volverAGuardarla(a: Almacen | null, id: string, ahora: number): void {
+  if (seBorroDeAca(a, id, ahora)) escribirBorradas(a, leerBorradas(a, ahora).filter((b) => b.id !== id));
 }
