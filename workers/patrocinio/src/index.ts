@@ -67,6 +67,8 @@
  *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
  *   POST /v1/admin/llave/unir {correo|huella, usuario}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
  *   (`llave/uniones-a-mano.ts`)
+ *   POST /v1/admin/llave/formas {correo}   POST /v1/admin/llave/soltar {correo, forma}   con qué se entra a la cuenta de un correo
+ *   (`llave/formas-a-mano.ts`)
  *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
@@ -130,6 +132,9 @@ import type { DependenciasDeUnir } from "./llave/rutas-unir";
 import { desunirAMano, unirAMano } from "./llave/uniones-a-mano";
 import { desafiosPorHora } from "./llave/topes-llave";
 import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
+import type { EnvCorreoPropio } from "./llave/codigo-por-correo";
+import { type AccionDeFormas, formasAMano } from "./llave/formas-a-mano";
+import { type PedidoDeCorreo, atenderCorreo, atenderCorreoEnElObjeto, contextoDeCorreo, estadoDelCorreoPropio, exportarLoDelCorreo } from "./llave/rutas-correo";
 import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
 import { Cerrojo, Desplegador } from "./llave/desplegador";
 import { RpcRedLlave } from "./llave/red-llave";
@@ -171,7 +176,7 @@ const ALARMA_MS = 20_000;
 /** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
 const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
-interface EnvPortero extends Env, EnvLlave, EnvQrBanco, EnvIdentidad {
+interface EnvPortero extends Env, EnvLlave, EnvCorreoPropio, EnvQrBanco, EnvIdentidad {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -344,6 +349,16 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(comprado && comprado !== "falla" ? { comprado } : {}),
       ...(compradoConFalla ? { compradoConFalla } : {}),
     });
+  }
+
+  /** Entrar con el correo y un código (`llave/rutas-correo.ts`): con `CORREO_PROPIO` apagado no llega ningún pedido acá. */
+  async correoPropio(pedido: PedidoDeCorreo): Promise<Respuesta> {
+    const cfg = segunSusTablas(leerConfig(this.env), this.cupos.eventos.listos());
+    const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
+    const contexto = contextoDeCorreo(this.env, cfg, () => ({ sql: this.sql, tablas: this.tablasLlave, cfg, reloj: () => Date.now(), cupos: this.cupos, claves, registrar, ...(aviso ? { aviso } : {}) }));
+    const unir = contexto && pedido.ruta === "entrar" ? await this.dependenciasDeUnir() : null;
+    return atenderCorreoEnElObjeto(pedido, contexto && unir ? { ...contexto, unir } : contexto);
   }
 
   /**
@@ -692,6 +707,17 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     if (this.tablasLlave.sinLlaves || !unionesListas(this.tablasLlave)) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
     const d = { sql: this.sql, secretoDelCorreo: this.env.CORREO_SECRETO_V1 ?? "", registrar };
     return accion === "llave-unir" ? unirAMano(d, datos) : desunirAMano(d, datos);
+  }
+
+  /**
+   * `POST /v1/admin/llave/formas` y `/soltar` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): con qué se entra a la
+   * cuenta de un correo, y deshacer una unión equivocada (`llave/formas-a-mano.ts`).
+   */
+  private async formasDeEntrarAMano(accion: AccionDeFormas, datos: unknown): Promise<Respuesta> {
+    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinLlaves) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    const claves = { persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    return formasAMano(accion, { sql: this.sql, cupos: this.cupos, claves, registrar }, datos);
   }
 
   private async obtener(): Promise<Portero> {
@@ -1439,6 +1465,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
       if (accion === "libro-huellas") return await this.rellenarLibro(datos);
       if (accion === "llave-unir" || accion === "llave-desunir") return await this.unionesAMano(accion, datos);
+      if (accion === "llave-formas" || accion === "llave-soltar") return await this.formasDeEntrarAMano(accion, datos);
       if (accion === "llave-devolver") return this.devolverDeLlave(datos);
       if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);
@@ -1587,7 +1614,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         const base = await p.estado();
         const sinDecidir = this.tablasLlave.sinCierre ? 0 : sellosSinDecidir(this.sql, Date.now());
         const passkey = this.estadoPasskey();
-        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}) };
+        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}), ...estadoDelCorreoPropio(this.env, leerConfig(this.env), this.sql, this.cupos, Date.now()) };
         const e = Object.keys(extra).length > 0 ? { ...base, cuerpo: { ...base.cuerpo, ...extra } } : base;
         if (!this.puerta) return e;
         const pagos = this.estadoDePagos();
@@ -1615,9 +1642,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         // exporte incompleto queda en la bitácora. `uso` y `derechos` suman `titular` y `pagador` solo con la llave.
         const llavePrendida = leerConfig(this.env).llave.activa;
         const llave = exportarTablasDeLlave(this.sql, llavePrendida, registrar);
-        if (llave.incompleto.length) registrar("exporte-incompleto", { tablas: llave.incompleto.join(",") });
-        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...exportarQr(this.sql), ...llave.tablas };
-        return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(llave.incompleto.length ? { incompleto: llave.incompleto } : {}) } };
+        const correo = exportarLoDelCorreo(this.sql, registrar);
+        const incompleto = [...llave.incompleto, ...correo.incompleto];
+        if (incompleto.length) registrar("exporte-incompleto", { tablas: incompleto.join(",") });
+        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...exportarQr(this.sql), ...llave.tablas, ...correo.tablas };
+        return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(incompleto.length ? { incompleto } : {}) } };
       }
       default:
         return { estado: 404, cuerpo: { motivo: "accion" } };
@@ -1673,6 +1702,10 @@ export default {
     const url = new URL(request.url);
     const origen = request.headers.get("Origin");
     const objeto = env.PATROCINIO.get(env.PATROCINIO.idFromName(env.RED === "mainnet" ? "mainnet" : "testnet")) as unknown as DurableObjectStub<Patrocinio>;
+
+    // Entrar con el correo y un código: apagado, el pedido sigue de largo.
+    const correo = await atenderCorreo(request, env, (pedido) => objeto.correoPropio(pedido));
+    if (correo) return correo;
 
     // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
     const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));

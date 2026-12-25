@@ -10,6 +10,8 @@ import {
   VIDA_DE_LA_CREACION_MS,
   anotarDesbloqueo,
   anotarHuerfana,
+  anotarUnida,
+  sujetoDeLaCuenta,
   huerfanaAnotada,
   huerfanasAnotadas,
   idDeHuerfana,
@@ -451,6 +453,37 @@ describe("la passkey sin cuenta, por red", () => {
       { hora: 6, codigo: "tarde", sujeto: ANA },
     ]);
     expect(huerfanaAnotada("testnet", a, 7, ANA)?.codigo).toBe("tarde");
+  });
+});
+
+describe("qué cuenta abre un Google, según lo último que dijo el portero", () => {
+  const [GOOGLE, CUENTA, OTRO] = ["1".repeat(64), "2".repeat(64), "3".repeat(64)] as [string, string, string];
+
+  it("sin nada anotado es el suyo. Anotado, el de la cuenta, por red, y si la unión se deshace vuelve al suyo", () => {
+    const a = almacen();
+    expect(sujetoDeLaCuenta("mainnet", GOOGLE, a)).toBe(GOOGLE);
+    expect(sujetoDeLaCuenta("mainnet", null, a)).toBeNull();
+    anotarUnida("mainnet", GOOGLE, undefined, a);
+    expect(a.datos.size).toBe(0);
+    anotarUnida("mainnet", GOOGLE, CUENTA, a);
+    expect(sujetoDeLaCuenta("mainnet", GOOGLE, a)).toBe(CUENTA);
+    expect(sujetoDeLaCuenta("mainnet", OTRO, a)).toBe(OTRO);
+    expect(sujetoDeLaCuenta("testnet", GOOGLE, a)).toBe(GOOGLE);
+    anotarUnida("mainnet", GOOGLE, undefined, a);
+    expect(sujetoDeLaCuenta("mainnet", GOOGLE, a)).toBe(GOOGLE);
+    expect(a.datos.size).toBe(0);
+  });
+
+  it("recuerda doce como mucho, y lo que no tiene la forma se ignora", () => {
+    const a = almacen();
+    const de = (i: number) => i.toString(16).padStart(64, "0");
+    for (let i = 1; i <= 13; i++) anotarUnida("mainnet", de(i), CUENTA, a);
+    expect(sujetoDeLaCuenta("mainnet", de(1), a)).toBe(de(1));
+    expect(sujetoDeLaCuenta("mainnet", de(2), a)).toBe(CUENTA);
+    for (const roto of ["{", "{}", "[1]", JSON.stringify([[GOOGLE, "ana"]])]) {
+      a.datos.set(claveDe("mainnet", "unidas"), roto);
+      expect(sujetoDeLaCuenta("mainnet", GOOGLE, a), roto).toBe(GOOGLE);
+    }
   });
 });
 
