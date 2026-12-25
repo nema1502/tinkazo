@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** El camino de una empresa de punta a punta, con el creador de verdad: el mapa, las cuatro paradas, el código y la vuelta otro día. */
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_DE_LA_SALA } from "../campana/en-curso";
 import { comisionDelArmado } from "../campana/crear/costo";
@@ -11,6 +12,7 @@ import type { Destino } from "../ui/logo-editor";
 import { logoActual, quitarLogo } from "../logo-guardado";
 import { sortearConMiMarca } from "./activa";
 import { marcaDelCreador } from "./en-el-creador";
+import { crearMapa } from "./mapa";
 import { guardarMarca, marcaGuardada } from "./marca";
 import { recorrido, viaje } from "./recorrido";
 
@@ -46,7 +48,7 @@ let idas: string[] = [];
 function entrar(consulta = "", mas: Partial<DepsDelCreador> = {}, recarga = false): ReturnType<typeof recorrido> {
   if (!recarga) history.replaceState(null, "");
   for (const c of montados.splice(0)) c.desmontar();
-  document.body.innerHTML = '<main><div id="ccp"></div></main>';
+  document.body.innerHTML = '<main><div id="ccp"></div></main><footer><a href="mailto:hola@tinkazo.app?subject=Hola%20Tinkazo" data-i="navEscribinos">Escribinos: hola@tinkazo.app</a></footer>';
   const deps: DepsDelCreador = {
     tx: palabra, dic: (l, k) => TEXTOS_CREAR_CAMPANA[l][k] ?? k, idioma: () => h.lang, ahora: () => ahora, zona: "America/La_Paz", almacen: localStorage, demo: false, sufijo: () => "k3f9", consulta,
     achicar: async () => ({ tipo: "image/png", datos: "AAAA" }), leerArchivo: async () => "", validar: async () => ({ ok: true }) as never, descargar: () => undefined, compartir: null, costo: () => null,
@@ -110,6 +112,33 @@ describe("el mapa", () => {
     clic("#mapa-codigo");
     expect(texto("#mapa-sigue")).toBe("Primero va Tu marca.");
     expect(q("#mapa").hidden).toBe(false);
+  });
+
+  it("dice cómo escribirnos en el mapa y en el menú de cada parada: acá el pie no se ve", () => {
+    entrar();
+    const suyo = (donde: string): Array<string | null> => { const a = document.querySelector(`${donde} a[data-i="navEscribinos"]`); return [a?.textContent ?? null, a?.getAttribute("href") ?? null]; };
+    const correo = ["Escribinos: hola@tinkazo.app", "mailto:hola@tinkazo.app?subject=Hola%20Tinkazo"];
+    expect(suyo("#mapa")).toEqual(correo);
+    // Va después del panel y no adentro: el panel queda fijo abajo, y con un renglón más tapaba la última parada en una pantalla baja.
+    expect(suyo("#mapa .mapa-abajo")).toEqual([null, null]);
+    expect(q("#mapa .mapa-abajo").nextElementSibling?.contains(q("#mapa .mapa-correo"))).toBe(true);
+    // La tecla grande sigue siendo una sola, y va antes.
+    expect(teclas()).toEqual(["Empezar"]);
+    clic("#mapa-tecla");
+    expect(suyo(".ccp-mas-lista")).toEqual(correo);
+  });
+
+  it("si la página no trae el correo en el pie, no queda un renglón vacío debajo del panel", () => {
+    document.body.replaceChildren();
+    const nada = (): undefined => undefined, no = (): boolean => false;
+    const mapa = crearMapa({ estado: () => ({ hechas: [], sigue: "marca", nombre: "", logo: null, color: null, dice: {}, cuesta: null }), abierta: no, salio: no, entrar: nada, direccion: () => "", probar: nada, otra: nada, tusHay: no });
+    expect(mapa.raiz.lastElementChild?.className).toBe("mapa-abajo");
+  });
+
+  it("en una compu baja al título se llega siempre", () => {
+    const compu = readFileSync("src/marca-de-empresa/mapa.css", "utf8").split("@media (min-width: 900px) {")[1] ?? "";
+    // Centrado a secas, lo que no entra se corta por arriba y no hay desplazamiento que lo alcance.
+    expect(/^ {2}\.mapa \{[^}]*\}/mu.exec(compu)?.[0]).toContain("justify-content: safe center;");
   });
 
   it("en inglés dice lo mismo", () => {

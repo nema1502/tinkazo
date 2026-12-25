@@ -127,7 +127,7 @@ describe("portada: canonical, hreflang y datos estructurados", () => {
     expect(grafo.find((n) => n["@type"] === "Organization")).toMatchObject({
       name: "Tinkazo",
       url: `${BASE}/`,
-      sameAs: ["https://github.com/nema1502/tinkazo", "https://www.instagram.com/tinkazo.app/"],
+      sameAs: ["https://github.com/nema1502/tinkazo", "https://www.instagram.com/tinkazo.app/", "https://www.linkedin.com/company/tinkazo", "https://x.com/tinkazoapp"],
     });
     expect(grafo.find((n) => n["@type"] === "WebSite")).toMatchObject({ name: "Tinkazo", alternateName: ["tinkazo.app"] });
     expect(grafo.find((n) => n["@type"] === "SoftwareApplication")).toMatchObject({
@@ -347,13 +347,14 @@ describe("cada página pública", () => {
     expect(privadas.filter((f) => !/<meta name="robots" content="[^"]*\bnoindex\b/.test(leer(f)))).toEqual([]);
   });
 
-  it("la página que no existe ofrece el inicio, Juegos, Cómo funciona y Precios, en los dos idiomas", () => {
+  it("la página que no existe ofrece el inicio, Juegos, Cómo funciona, Precios y cómo escribirnos, en los dos idiomas", () => {
     const html = leer("public/404.html");
     const [es = "", en = ""] = html.slice(html.indexOf("<main>")).split('<div class="en" lang="en">');
     for (const [pagina, enEs, enEn] of [["juegos", "Juegos", "Games"], ["como-funciona", "Cómo funciona", "How it works"], ["precios", "Precios", "Pricing"]] as const) {
       expect(es).toContain(`<a href="/${pagina}.html">${enEs}</a>`);
       expect(en).toContain(`<a href="/${pagina}.html?lang=en">${enEn}</a>`);
     }
+    for (const [parte, dice] of [[es, "Escribinos"], [en, "Write to us"]] as const) expect(parte).toContain(`<a href="mailto:hola@tinkazo.app?subject=Hola%20Tinkazo">${dice}: hola@tinkazo.app</a>`);
     expect(html).toContain('<a class="ir" href="/">');
   });
 
