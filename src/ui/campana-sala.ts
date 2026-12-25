@@ -94,6 +94,7 @@ import { generarClave } from "../sala/cifra";
 import { type Escucha, type EquipoDeSala, escucharSala } from "../sala/cliente";
 import { network } from "../stellar/config";
 import type { PremiosQueQuedan } from "../stellar/costo-vigente";
+import type { PremioDeCampana } from "../stellar/pago-portero";
 import { costosDelBuild } from "../stellar/costos-config";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import { activeWallet } from "../stellar/wallet-lite";
@@ -190,9 +191,9 @@ export interface DepsDeMandarPremio {
    * Abre la ventana con lo que tiene que llegar (`llega`, en stroops) y de quién es el premio (`para`). `ocupada` es que hay otro
    * envío en camino, `sin-lectura` que no se pudo leer el saldo y `sin-cuenta` que esta sesión ya no puede mandar (venció, es de
    * otra cuenta o no entró con Google): en los tres casos no se abrió nada. `alSoltar` avisa cuando esa ventana ya no usa la cuenta.
-   * `quedan` son los premios que faltan mandar, con ese, y va solo mientras cambian los costos. `evento` es el de la campaña.
+   * `quedan` son los premios que faltan mandar, con ese, y va solo mientras cambian los costos. `premio` dice de qué evento y de qué puesto es.
    */
-  abrir: (premio: { llega: bigint; para: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; evento?: string; alSoltar?: () => void }) => Promise<ResultadoDeAbrirMandar>;
+  abrir: (premio: { llega: bigint; para: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; premio?: PremioDeCampana; alSoltar?: () => void }) => Promise<ResultadoDeAbrirMandar>;
   /**
    * Cómo sigue quien organiza cuando esta sesión no puede mandar: con la cuenta que quedó guardada o eligiéndola (`campana-premio-cuenta.ts`).
    * Sin esto, la fila dice el monto y no ofrece nada.
@@ -4087,7 +4088,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     }
     const quedan = premiosQueQuedan(puesto);
     const r = await Promise.resolve()
-      .then(() => mandar.abrir({ llega, para, ...(quedan === undefined ? {} : { quedan }), ...(enSala === undefined ? {} : { enSala }), ...(campana === null ? {} : { evento: campana.evento }), ...(soltar === undefined ? {} : { alSoltar: soltar }) }))
+      .then(() => mandar.abrir({ llega, para, ...(quedan === undefined ? {} : { quedan }), ...(enSala === undefined ? {} : { enSala }), ...(campana === null ? {} : { premio: { evento: campana.evento, puesto } }), ...(soltar === undefined ? {} : { alSoltar: soltar }) }))
       .catch((): ResultadoDeAbrirMandar => "sin-lectura");
     abriendoMandar = false;
     if (r !== "abierta") soltar?.();

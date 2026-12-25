@@ -159,16 +159,22 @@ export function leerRespuestaDelPago(http: number, cuerpo: unknown): RespuestaDe
 }
 
 /**
- * Manda el sobre firmado al portero, una vez. Nunca lanza: lo que no contesta es `sin-respuesta`. `evento`: la campaña de la que es el
- * premio, para que el portero sepa que ese ya salió. Uno de antes no lo mira.
+ * De qué evento y de qué puesto es el premio de una campaña. Con esto el portero suelta lo que apartó para él, y sabe cuál es si quien ganó
+ * tiene dos iguales.
  */
-export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string, o: { fetch?: Fetch; evento?: string | undefined } = {}): Promise<RespuestaDelPago> {
+export interface PremioDeCampana {
+  evento: string;
+  puesto: number;
+}
+
+/** Manda el sobre firmado al portero, una vez. Nunca lanza: lo que no contesta es `sin-respuesta`. */
+export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string, o: { fetch?: Fetch; premio?: PremioDeCampana | undefined } = {}): Promise<RespuestaDelPago> {
   const f = o.fetch ?? fetch;
   try {
     const r = await f(`${url}/v1/patrocinio/pago`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ forma, xdr, evento: o.evento }),
+      body: JSON.stringify({ forma, xdr, ...o.premio }),
       signal: senalConPlazo(TOPE_PAGO_MS),
     });
     let cuerpo: unknown = null;
@@ -181,6 +187,20 @@ export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string,
   } catch {
     return { tipo: "sin-respuesta" };
   }
+}
+
+/**
+ * Cómo se manda un sobre al portero, una y otra vez. El premio de una campaña se pide como retiro. Si el portero sabe que quien recibe lo ganó
+ * en un evento de quien paga, contesta `va-como-premio`: se manda el mismo sobre, ya firmado, por la forma premio, y los reenvíos siguen por esa.
+ */
+export function comoSePide(url: string, forma: FormaDelPago, xdr: string, premio?: PremioDeCampana, o: { fetch?: Fetch } = {}): () => Promise<RespuestaDelPago> {
+  let ahora = forma;
+  return async () => {
+    const r = await pedirElPago(url, ahora, xdr, { ...o, premio });
+    if (premio === undefined || ahora === "premio" || r.tipo !== "no" || r.motivo !== "va-como-premio") return r;
+    ahora = "premio";
+    return pedirElPago(url, ahora, xdr, { ...o, premio });
+  };
 }
 
 /**

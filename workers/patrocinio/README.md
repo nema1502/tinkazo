@@ -427,7 +427,7 @@ Solo en mainnet, con `ALTAS = "1"` y cada forma con su variable (`PAGOS_PREMIO`,
 
 ### `POST /v1/patrocinio/pago`
 
-`{"forma":"premio"|"retiro","xdr":"<el sobre firmado, en base64>"}`, sin sesión: la cuenta sale del sobre y la prueba su firma. `xdr` es el sobre tal como lo devolvió la firma sin patrocinio, sin envolver. CORS como `/v1/patrocinio`, con su `OPTIONS` en `204`. Cuerpo de hasta 8 KB. Si el sobre no es de la `forma` que dice, `400 no-permitida`. Con `evento`, el pago es un premio de esa campaña: no cambia nada del pago, y con `APARTAR_PAGADO` suelta lo que se había apartado para él. Uno que no se entiende es como no decirlo.
+`{"forma":"premio"|"retiro","xdr":"<el sobre firmado, en base64>"}`, sin sesión: la cuenta sale del sobre y la prueba su firma. `xdr` es el sobre tal como lo devolvió la firma sin patrocinio, sin envolver. CORS como `/v1/patrocinio`, con su `OPTIONS` en `204`. Cuerpo de hasta 8 KB. Si el sobre no es de la `forma` que dice, `400 no-permitida`. Con `evento` y `puesto`, el pago es ese premio de esa campaña: con `APARTAR_PAGADO` suelta lo que se había apartado para él, y si la sala avisó quién lo ganó va como premio (`va-como-premio`, abajo). Un `evento` que no se entiende es como no decir nada, y sin `puesto`, como lo manda una página de antes, solo suelta lo apartado.
 
 `200 {hash, forma, vence, status, estado}`: `hash` es el de la transacción interna (el que busca el RPC con `getTransaction` y acepta Horizon), `vence` su `maxTime` en segundos, `status` es `PENDING` (la red la acaba de tomar) o `DUPLICATE` (ya la tenía) y `estado` es `en-camino`, `ok` o `fallo` (entró y falló: no se movió ningún dólar y la comisión la pagó el portero). Reenviar el mismo sobre es inofensivo: tiene el mismo hash y el portero lo encuentra sin contarlo dos veces.
 
@@ -442,6 +442,8 @@ Los errores traen `motivo`, y los que salen del objeto traen además `pudoSalir`
 | 403 | `cuenta-ajena` | | Premio desde una cuenta que no está en el libro |
 | 403 | `sorteo-ajeno` | `detalle`: `no-existe` u `otro-organizador` | El sorteo de la nota no existe en el contrato oficial, o lo organizó otra cuenta |
 | 403 | `no-es-nuestro` | | El sello de ese sorteo no lo pagó el portero, o el portero no pagó el `draw` de ese sorteo con ese sello: un sello respalda un solo sorteo, y uno igual sellado por fuera no tiene premios por acá |
+| 409 | `va-como-premio` | | Un retiro que dice de qué premio de una campaña es (`evento` y `puesto` en el pedido), hacia quien lo ganó en un evento de quien paga, con ese monto y el costo de un premio, y que todavía no se mandó: el mismo sobre va con `forma: "premio"`. Con cualquier otra cosa sale como retiro, y también si lo frena un tope que tiene solo la forma `premio` |
+| 403 | `sin-premio` | | Un premio de una campaña que no es de esa persona, es de otro monto o ya se mandó |
 | 409 | `sin-sortear` | | El sorteo todavía no tiene resultado |
 | 409 | `cupo-sorteo` | `max` | Ese sorteo ya tiene todos los premios que se pagan por acá |
 | 409 | `puesto-usado` | `hash`, `estado` | Ese sorteo y puesto ya tiene un pago por esta ruta: `hash` es el de ese pago |
@@ -500,7 +502,7 @@ En el orden del canje de un cupón: la sesión, la cuenta de otro, la cuenta, si
 | 409 | `cuenta-de-otro` | La cuenta es de otra persona, o el alta está atada a otra |
 | 503 | `altas-pausadas` | La pausa a mano (`/v1/admin/altas/pausar`) |
 | 503 | `bienvenida-llena` | Ni siquiera se pudo activar: el piso, lo reservado por las compras con QR cargadas y el lugar de diez altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en `"0"`, como en mainnet, ese lugar es 0) no dejan otra alta, o Pollar sin saldo reciente |
-| 503 | `bienvenida-llena` con `detalle`: `tope-dia`, y `liberaEn` (ms) | Solo con un tope de cuentas nuevas puesto (`ALTAS_GENERAL_DIA` o `altas_general_dia`, hoy sin poner): ya se abrieron todas las del día. Quien ya tenía cuenta no lo mira |
+| 503 | `bienvenida-llena` con `detalle`: `tope-dia`, y `liberaEn` (ms) | Solo con un tope de cuentas nuevas puesto (`ALTAS_GENERAL_DIA` o `altas_general_dia`, hoy sin poner): ya se abrieron todas las del día. Quien ya tenía cuenta no lo mira, y quien ganó en un evento pagado tampoco (`src/ganadoras.ts`) |
 | 401, 403, 502, 429 | `sesion`, `otra-app`, `pollar`, `intentos` | La sesión, como en `/v1/alta/estado` |
 
 **El piso** es el de siempre, el mismo del canje: el regalo pasa si los créditos, menos `CREDITOS_POR_SORTEO` por cada sorteo del regalo, no quedan por debajo del piso (y activar, si los créditos menos `CREDITOS_POR_ALTA`). Con las variables por encima de 0, eso protege a quienes ya tienen sorteos. Con las dos en `"0"`, como en mainnet, el piso es 300 fijo y no guarda nada para quienes ya tienen sorteos. Lo único que frena el regalo nuevo es el margen de abajo, que cuida los créditos que hay, no los sorteos ya dados.
@@ -553,6 +555,18 @@ El acceso automático de quien organiza una campaña. No es una ruta del navegad
 Con el cuerpo vacío (`{}`) contesta `400 forma`, que es como la sala mira, antes de cobrar, si el portero la atiende. Con `APARTAR_PAGADO` contesta `503 apagada` con `detalle: "sin-lugar"` si los créditos o la red no alcanzan para otro evento con sus premios (`{"premios":3}`, o los más que lleva si no se dice): el panel no ofrece pagar. Si alcanzan, el `400 forma` trae `lugar: true`, y la sala no recuerda ese sí.
 
 Las variables, en `[env.mainnet.vars]`: `ORGANIZADORA_SORTEOS` (3, de 1 a 10, y en `wrangler.toml` 1: un pago da un evento), `ORGANIZADORA_DIAS` (7, de 1 a 30) y `ORGANIZADORAS_DIA` (30, de 1 a 300), solo con dígitos; vacías valen lo que está entre paréntesis y mal escritas apagan la ruta y se anotan como `organizadoras`. El secreto va con `npx wrangler@4 secret put SALA_SECRETO --env mainnet` y, igual, en la sala. Sin ese secreto la ruta existe pero contesta `503 apagada`, y todo lo demás del portero queda como estaba. En testnet no existe.
+
+### `POST /v1/alta/ganadora`
+
+La llama la sala, con el mismo secreto en `x-sala-secreto`, para decir quién ganó en un evento pagado (`src/acceso-ganadora.ts` y `src/ganadoras.ts`): `{"evento","puesto","organizadora","cuenta","monto","hasta","mandado"}`, con el monto en diezmillonésimas como texto y `hasta` en ms. Contesta `200 {"ok": true}` y se puede repetir. Con eso `/v1/alta/gratis` le abre la cuenta sin mirar el tope del día ni el piso, y su premio sale por la forma `premio`. Con `"mandado": true` la red ya muestra que el premio le llegó a esa cuenta, y se anota solo eso.
+
+| HTTP | `motivo` | Cuándo |
+| --- | --- | --- |
+| 400 | `forma`, `puesto` o `plazo` | El cuerpo no tiene su forma, el puesto pasa de los 8 que admite un evento, o el plazo ya pasó o es de más de 30 días |
+| 401 | `secreto` | Sin el secreto de la sala, o con otro |
+| 403 | `evento-sin-pagar` | Esa cuenta no pagó ese evento, o Tinkazo le devolvió la inscripción |
+| 409 | `cuentas` | Ese puesto ya tiene sus dos cuentas y Tinkazo ya abrió las dos. La tercera entra con las reglas de siempre. Si alguna no se abrió, la nueva toma su lugar y esto contesta 200 |
+| 503 | `apagada` | Sin las altas, sin `SALA_SECRETO` o sin su tabla |
 
 ### `POST /v1/alta/organizadora/devuelto`
 

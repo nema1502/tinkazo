@@ -328,6 +328,7 @@ import { paseNuevo, perfilDelPase, venceElPase } from "./pase-de-la-persona";
 import { leerPagoArmado } from "./pago-armado";
 import { mirarElPago } from "./pago-en-la-red";
 import type { LoQueSeVio, PagoPorMirar } from "./pago-en-la-red";
+import { type VariablesDelPrecioDeEmpresa, avisaAlPortero, decirleAlPortero, porDecir, quedoDicho } from "./aviso-al-portero";
 import { leerSorteoEnLaRed } from "./cadena";
 import { CABECERA_DE_CACHE, esCacheable, esSinResultado, guardar as guardarEnLaCache, leerGuardada } from "./cache";
 import {
@@ -413,7 +414,7 @@ import {
 import type { DatosDePerfil, PerfilLimpio, VariablesDePerfiles } from "./perfiles";
 import deployments from "../../../src/stellar/deployments.json";
 
-export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles, VariablesDelPremioDeLaPersona {
+export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, VariablesDePersonas, VariablesDePerfiles, VariablesDelPremioDeLaPersona, VariablesDelPrecioDeEmpresa {
   SALA: DurableObjectNamespace<Sala>;
   /**
    * Un solo objeto, "cupos": cuenta las salas nuevas por dirección y por día. Como no se borra con las salas, también lleva la
@@ -1707,11 +1708,42 @@ export class Sala extends DurableObject<Env> {
         registrar("premio-sin-saber", { codigo: "inesperado" });
       }
     }
+    // Antes de borrar nada: después no queda a qué cuenta fue cada uno.
+    await this.decirQuienGano();
     if (this.dato("huella") === null) return;
     const faltan = pendientes(this.sql, ganadorasGuardadas(this.sql));
     if (!quedoLoJusto(this.sql)) return;
     if (faltan.length === 0) await this.borrarTodo("terminada");
     else dejarLoJusto(this.sql, faltan);
+  }
+
+  /**
+   * Le dice al portero quién ganó y qué premio ya llegó, si le falta saber algo (`aviso-al-portero.ts`). Lo que cambia mientras se espera
+   * también se dice, y lo que no contesta queda para la próxima. Lo corren en segundo plano las lecturas del premio. Nunca lanza.
+   *
+   * En una campaña sin los 7 días de espera (`CODIGO_ABRE` apagada, una página de antes, unas bases que dicen que el correo no se guarda) el
+   * premio espera lo que vive la sala: ese es su plazo.
+   */
+  async decirQuienGano(): Promise<void> {
+    if (!avisaAlPortero(this.env) || this.dato("huella") === null || this.red() !== "mainnet") return;
+    const hasta = hastaCuando(this.sql) ?? (await this.ctx.storage.getAlarm());
+    const [evento, organizadora] = [this.dato("evento"), this.dato("organizadora")];
+    if (evento === null || organizadora === null || hasta === null) return;
+    const [ganadoras, montos] = [ganadorasGuardadas(this.sql), datosDeLaCampana(this.dato("campana")).premios];
+    const probados = new Set<string>();
+    for (;;) {
+      const faltan = this.dato("huella") === null ? [] : porDecir(this.sql).filter((f) => !probados.has(JSON.stringify(f)));
+      if (faltan.length === 0) return;
+      await Promise.all(
+        faltan.map(async (f) => {
+          probados.add(JSON.stringify(f));
+          const puesto = ganadoras.indexOf(f.linea);
+          const aviso = { evento, puesto, organizadora, cuenta: f.cuenta, monto: BigInt(montos[puesto] ?? 0).toString(), hasta, mandado: f.mandado === 1 };
+          const dicho = await decirleAlPortero((u, i) => fetch(u, i), this.env, aviso);
+          if (dicho && this.dato("huella") !== null) quedoDicho(this.sql, f);
+        }),
+      );
+    }
   }
 
   /**
@@ -2836,7 +2868,7 @@ async function correoDeLaSesion(env: Env, sesion: string, ip: string): Promise<{
  * acá, con el pase que se le dio esa vez, para cuando vuelve con su sesión abierta, o con su sesión del proveedor de cuentas. Contesta solo
  * los suyos. No recibe nunca un correo escrito: así nadie puede averiguar si otra persona ganó.
  */
-async function misPremios(req: Request, env: Env, h: Record<string, string>): Promise<Response> {
+async function misPremios(req: Request, env: Env, h: Record<string, string>, ctx: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const cuerpo = (await leerJson(req, MAX_CUERPO_TUS_CAMPANAS)) as { google?: unknown; sesion?: unknown; pase?: unknown } | null;
   const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
   let quien: { perfil: string } | { correo: string } | { pase: string };
@@ -2861,7 +2893,9 @@ async function misPremios(req: Request, env: Env, h: Record<string, string>): Pr
   } else return json({ error: "forma" }, 400, h);
   const premios: { sala: string; empresa: string; hasta: number; falta?: "codigo" }[] = [];
   for (const { sala, puesto } of await cupos.premiosDe(quien)) {
-    const premio = await env.SALA.get(env.SALA.idFromName(sala)).premioQueEspera(puesto);
+    const suya = env.SALA.get(env.SALA.idFromName(sala));
+    const premio = await suya.premioQueEspera(puesto);
+    if (avisaAlPortero(env)) trabajoEnSegundoPlano(ctx, () => suya.decirQuienGano());
     if (premio !== null) premios.push({ sala, ...premio });
   }
   return json({ premios, ...(pase === undefined ? {} : { pase }) }, 200, h);
@@ -3024,7 +3058,7 @@ const rutas = {
       if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
       // Apagada, sigue contestando mientras algún premio espere a su persona: las salas que ya pasaron sus 24 horas los guardan igual.
       if (!premioDeLaPersonaPrendido(env) && !(await env.CUPOS.get(env.CUPOS.idFromName("cupos")).hayPremios())) return json({ error: "apagada" }, 503, h);
-      return misPremios(req, env, h);
+      return misPremios(req, env, h, ctx);
     }
 
     // Una campaña nace solo con el texto firmado por Tinkazo. Su cupo no gasta el de las salas comunes.
@@ -3378,10 +3412,15 @@ const rutas = {
         return r.ok ? json({ codigos: r.codigos }, 200, { ...h, "Cache-Control": "no-store" }) : falla(r, { ...h, "Cache-Control": "no-store" });
       }
 
+      // Después de contestar, para que nadie espere: lo que el portero todavía no sabe de quién ganó (aviso-al-portero.ts).
+      const decirQuienGano = (): void => {
+        if (avisaAlPortero(env)) trabajoEnSegundoPlano(ctx, () => salaDe(id).decirQuienGano());
+      };
       // Los premios en dólares (premios.ts): leer cómo van y moverlos es de quien organiza, con el token.
       if (partes[3] === "campana" && partes[4] === "premios" && partes.length === 5 && req.method === "GET") {
         const sinGuardar = { ...h, "Cache-Control": "no-store" };
         const r = await salaDe(id).premiosDeLaCampana(bearer(req));
+        if (r.ok) decirQuienGano();
         return r.ok ? json({ premios: r.premios, desde: r.desde, ...(r.hasta === undefined ? {} : { hasta: r.hasta }) }, 200, sinGuardar) : falla(r, sinGuardar);
       }
       if (partes[3] === "campana" && partes[4] === "premios" && partes.length === 5 && req.method === "POST") {
@@ -3426,10 +3465,12 @@ const rutas = {
           const quien = await correoDeLaSesion(env, cuerpo.sesion, req.headers.get("CF-Connecting-IP") ?? "sin-ip");
           if (!quien.ok) return falla(quien, sinGuardar);
           const r = await salaDe(id).cuentaConCorreo(quien.correo, suLlave, cuerpo.cuenta ?? null);
+          if (r.ok) decirQuienGano();
           return r.ok ? json(r.premio, 200, sinGuardar) : falla(r, sinGuardar);
         }
         if (typeof cuerpo.llave !== "string" || !ES_LLAVE.test(cuerpo.llave)) return json({ error: "forma" }, 400, h);
         const r = await salaDe(id).cuentaDelPremio(cuerpo.llave, cuerpo.cuenta ?? null, url.searchParams.get("con") === "sesion");
+        if (r.ok) decirQuienGano();
         return r.ok ? json(r.premio, 200, sinGuardar) : falla(r, sinGuardar);
       }
 

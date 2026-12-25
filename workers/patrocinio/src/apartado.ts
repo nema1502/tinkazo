@@ -388,9 +388,31 @@ export class Apartado {
     this.sql.exec("DELETE FROM envios_empresa WHERE ms < ?", antes);
   }
 
-  /** Sus tablas para el exporte, también con la llave apagada. Si nunca se crearon, nada, y no las crea. */
+  /**
+   * Olvida qué pagos fueron los premios de los eventos cuyo plazo venció (`hasta`, el de `ganadoras`): los Términos dicen que eso se borra. Los
+   * que ya salieron quedan restados de los anunciados, así no se vuelve a apartar nada para ellos. Sin esas tablas no hay nada que olvidar.
+   */
+  static olvidarEnvios(sql: Sql, hasta: number): void {
+    const vencidos = "evento IN (SELECT evento FROM ganadoras WHERE hasta <= ?)";
+    const salieron =
+      "SELECT COUNT(*) FROM envios_empresa x JOIN pagos_portero p ON p.hash = x.hash JOIN derechos d ON d.cuenta = p.cuenta " +
+      `WHERE x.evento = apartados.evento AND d.ref = 'campana:' || x.evento AND p.estado IN ${VIVOS}`;
+    try {
+      sql.transaccion(() => {
+        sql.exec(`UPDATE apartados SET premios = MAX(0, premios - (${salieron})) WHERE premios IS NOT NULL AND ${vencidos}`, hasta);
+        sql.exec(`DELETE FROM envios_empresa WHERE ${vencidos}`, hasta);
+      });
+    } catch {
+      // Lo que quede se va con lo demás a su hora (`purgar`).
+    }
+  }
+
+  /**
+   * Sus tablas para el exporte, también con la llave apagada. Si nunca se crearon, nada, y no las crea. De los premios va de qué evento salió
+   * cada uno y no con qué pago: una copia lo guardaría más de lo que dicen los Términos.
+   */
   static guardadas(sql: Sql): Record<string, Array<Record<string, unknown>>> {
     const hay = new Set(sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('apartados','sellos_empresa','envios_empresa')").toArray().map((f) => String(f.name)));
-    return Object.fromEntries((["apartados", "sellos_empresa", "envios_empresa"] as const).filter((t) => hay.has(t)).map((t) => [t, sql.exec(`SELECT * FROM ${t} ORDER BY ms`).toArray()]));
+    return Object.fromEntries((["apartados", "sellos_empresa", "envios_empresa"] as const).filter((t) => hay.has(t)).map((t) => [t, sql.exec(`SELECT ${t === "envios_empresa" ? "evento, ms" : "*"} FROM ${t} ORDER BY ms`).toArray()]));
   }
 }

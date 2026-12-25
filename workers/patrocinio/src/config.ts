@@ -170,7 +170,7 @@ export interface Env {
   ALTAS_PREMIO_SOLO_EMPRESA?: string;
   /**
    * Cuántas cuentas nuevas se abren en 24 horas por la puerta general (`/v1/alta/gratis`), entre todos. Vacía o `0`: sin tope. Solo
-   * dígitos. El portero no sabe quién ganó: con un tope puesto, también espera quien ganó y todavía no tiene cuenta.
+   * dígitos. Quien ganó en un evento pagado no lo gasta ni lo espera, si la sala avisa quién ganó (`ganadoras.ts`).
    */
   ALTAS_GENERAL_DIA?: string;
 

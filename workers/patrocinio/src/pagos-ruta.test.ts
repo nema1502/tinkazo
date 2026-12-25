@@ -64,11 +64,19 @@ describe("cuándo existe la ruta", () => {
     expect(e.vistos).toEqual([["retiro", "AAAA"]]);
   });
 
-  it("pasa de qué campaña es el premio, y uno que no se entiende es como no decirlo", async () => {
-    for (const [evento, llega] of [["evento-uno", "evento-uno"], [undefined, null], [7, null], ["Mal Escrito", null], ["a".repeat(60), null]] as const) {
+  it("pasa de qué premio de qué campaña es. Un evento que no se entiende es como no decir nada, y una página de antes no dice el puesto", async () => {
+    const sinPuesto = { evento: "evento-uno", puesto: null };
+    const casos = [
+      [{ evento: "evento-uno", puesto: 2 }, { evento: "evento-uno", puesto: 2 }],
+      [{ evento: "evento-uno", puesto: 0 }, { evento: "evento-uno", puesto: 0 }],
+      [{ evento: "evento-uno" }, sinPuesto],
+      ...[-1, 1.5, "0", null].map((puesto) => [{ evento: "evento-uno", puesto }, sinPuesto] as const),
+      ...[undefined, 7, "Mal Escrito", "a".repeat(60)].map((evento) => [{ evento, puesto: 0 }, null] as const),
+    ] as const;
+    for (const [dice, llega] of casos) {
       const vistos: unknown[] = [];
       const llamar = async (...x: unknown[]): Promise<Respuesta> => (vistos.push(x), { estado: 200, cuerpo: {} });
-      const r = await atenderPagoClasico(pedido(JSON.stringify({ forma: "retiro", xdr: "AAAA", evento })), prendida, new PorIp(), llamar);
+      const r = await atenderPagoClasico(pedido(JSON.stringify({ forma: "retiro", xdr: "AAAA", ...dice })), prendida, new PorIp(), llamar);
       expect(r?.status).toBe(200);
       expect(vistos).toEqual([["retiro", "AAAA", llega]]);
     }

@@ -40,7 +40,7 @@ const PREMIOS_MAXIMO = 10;
 /** Lo más que se acepta de cuerpo: `{"cuenta":"G…","evento":"…"}` pesa unos 150 bytes. */
 const MAX_CUERPO = 1024;
 /** La forma del id de un evento, igual que la que exige el sitio y la sala. */
-const FORMA_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
+export const FORMA_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
 
 /** Lee `{cuenta, evento}`: una cuenta G válida (nunca una M) y un evento con la forma de siempre. Todo lo demás, null. */
 export function leerPedidoDeOrganizadora(cuerpo: unknown): PedidoDeOrganizadora | null {
@@ -76,10 +76,10 @@ export async function esLaSala(dado: string | null, secreto: string | undefined)
 }
 
 /**
- * Lo que las dos rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
+ * Lo que las rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
  * método, el secreto y un cuerpo JSON de poco peso. Devuelve la respuesta que corta, o el cuerpo ya leído.
  */
-async function leerPedidoDeLaSala(
+export async function leerPedidoDeLaSala(
   request: Request,
   cfg: Config,
   secreto: string | undefined,

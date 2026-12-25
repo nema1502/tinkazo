@@ -133,6 +133,8 @@ export type Bienvenida =
  * este camino. Nunca se anota: lleva el id de la persona.
  */
 const PREFIJO_BIENVENIDA = "gratis:";
+/** La referencia del alta de quien ganó en un evento pagado empieza así, y el tope de la puerta general cuenta solo las `gratis:` (`ganadoras.ts`). */
+export const ALTA_DE_QUIEN_GANO = "gano:";
 export const refDeBienvenida = (usuario: string): string => `${PREFIJO_BIENVENIDA}${usuario}`;
 /**
  * La referencia del gratis de un mes siguiente, con el gratis por mes: `mes:<AAAA-MM>:<persona>`, con el mes de Bolivia. La
@@ -345,6 +347,8 @@ export class Altas {
       pausada: boolean;
       mensual?: boolean;
       activar: () => boolean;
+      /** Ganó en un evento pagado (`ganadoras.ts`): si le nace un alta, no cuenta para el tope de la puerta general. */
+      gano?: boolean;
       regalar: (c: { renovado: boolean }) => CausaRegalo | null;
       correo?: CorreoDelRegalo;
       conLlave?: boolean;
@@ -361,7 +365,7 @@ export class Altas {
     if (!entre(p.sorteos, 1, 1000) || !entre(p.dias, 1, 3650)) throw new Error("bienvenida-forma");
     const { usuario, cuenta } = p;
     const mensual = p.mensual === true;
-    // El alta que nace por acá lleva siempre `gratis:<usuario>`, que dice que nació por la bienvenida.
+    // El alta que nace por acá lleva `gratis:<usuario>`, que dice que nació por la bienvenida. La de quien ganó, otra por un día.
     const refAlta = refDeBienvenida(usuario);
     return this.cupos.transaccion((): Bienvenida => {
       if (cuenta && this.cupos.cuentaDeOtro(usuario, cuenta)) return { ok: false, motivo: "cuenta-de-otro" };
@@ -406,7 +410,7 @@ export class Altas {
           "INSERT INTO altas (usuario, motivo, ref, cuenta, pedido, estado, creada, actualizada) " +
             "VALUES (?, 'admin', ?, NULL, NULL, 'autorizada', ?, ?)",
           usuario,
-          refAlta,
+          p.gano === true ? `${ALTA_DE_QUIEN_GANO}${usuario}` : refAlta,
           ahora,
           ahora,
         );
