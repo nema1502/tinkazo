@@ -445,6 +445,7 @@ export interface Dict {
   trCallejon: string[];
   trNoEs: string;
   cSapMissBy: (n: string) => string;
+  cSapAlAgua: (quienes: string) => string;
   /** La ruleta mientras frena: el trinquete y la pregunta de dónde para. */
   cWheelTick: string[];
   cWheelWhere: string[];
@@ -814,7 +815,7 @@ export const T: Record<Lang, Dict> = {
     cTroCount: (n) => (n === 2 ? "¡Dos trompos, mano a mano!" : `¡${n} trompos bailando!`),
     cTroDance: "¡Que bailen!",
     cTroFight: "¡A ver quién aguanta!",
-    cTroOut: (n) => pick([`¡${n} lo pescó!`, `¡De vuelta a la mano de ${n}!`]),
+    cTroOut: (n) => pick([`¡${n} queda afuera!`, `¡De vuelta a la mano de ${n}!`]),
     cTroFew: "¡Quedan pocos bailando!",
     cTroEdge: (n) => pick([`¡${n} casi se sale!`, `¡${n} en el borde!`, `¡${n} rozó la tiza!`]),
     cTroDuel: (a, b) => pick([`¡Mano a mano, ${a} ${yE(b)} ${b}!`, `¡${a} contra ${b}!`, `¡Quedan ${a} ${yE(b)} ${b}!`]),
@@ -833,9 +834,9 @@ export const T: Record<Lang, Dict> = {
     // La palabra de la sala de la piñata: se ve grande en la escena con el primer palo y al entrar al último tramo.
     cPinDale: "¡DALE, DALE, DALE!",
     cPinRain: "¡Lluvia de dulces!",
-    cPinOut: (n) => `¡${n} lo atajó!`,
-    cPinOutMany: (ns) => `¡Dulces para ${joinList(ns, "y")}!`,
-    cPinOutMore: (n, k) => `¡Dulces para ${n} y ${k} más!`,
+    cPinOut: (n) => `¡${n} ya tiene su dulce!`,
+    cPinOutMany: (ns) => `¡${joinList(ns, "y")} ya tienen su dulce!`,
+    cPinOutMore: (n, k) => `¡${n} y ${k} más ya tienen su dulce!`,
     cPinMiss: "¡Uy, se escapó!",
     cPinCrack: "¡Se ve la estrella!",
     cPinAlmost: (n) => `¡Casi lo ataja ${n}!`,
@@ -3241,6 +3242,7 @@ export const T: Record<Lang, Dict> = {
     cTroBoth: (todos) => (todos ? "¡Cabecean todos!" : "¡Cabecean los dos!"),
     // --- Constelación, sapo y ¿Quién es? (7 de octubre de 2026).
     cConstHeading: (n) => pick([`¿Va para ${n}…?`, `¿Se queda en ${n}…?`]),
+    cSapAlAgua: (quienes) => `¡Al agua ${quienes}!`,
     cSapMissBy: (n) => pick([`¡Se agachó la de ${n}!`, `¡Pasó cerca de la de ${n}!`]),
     cWheelTick: ["¡Escuchen la flecha!", "¡Tic, tic, tic!", "¡Cada clic más lento!"],
     cWheelWhere: ["¿Dónde para?", "¿En quién se queda?", "¿A quién le toca?"],
@@ -4490,7 +4492,7 @@ export const T: Record<Lang, Dict> = {
     cTroCount: (n) => (n === 2 ? "Two tops, head to head!" : `${n} tops spinning!`),
     cTroDance: "Keep dancing!",
     cTroFight: "Let's see who lasts!",
-    cTroOut: (n) => pick([`${n} reeled it in!`, `Back in ${n}'s hand!`]),
+    cTroOut: (n) => pick([`${n}'s top is out!`, `Back in ${n}'s hand!`]),
     cTroFew: "Only a few still dancing!",
     cTroEdge: (n) => pick([`${n} almost went out!`, `${n} on the edge!`, `${n} grazed the chalk!`]),
     cTroDuel: (a, b) => pick([`Head to head, ${a} and ${b}!`, `${a} against ${b}!`, `It's ${a} and ${b}!`]),
@@ -4506,9 +4508,9 @@ export const T: Record<Lang, Dict> = {
     },
     cPinDale: "HIT IT, HIT IT, HIT IT!",
     cPinRain: "Candy rain!",
-    cPinOut: (n) => `${n} caught it!`,
-    cPinOutMany: (ns) => `Candies for ${joinList(ns, "and")}!`,
-    cPinOutMore: (n, k) => `Candies for ${n} and ${k} more!`,
+    cPinOut: (n) => `${n} is done, candy in hand!`,
+    cPinOutMany: (ns) => `${joinList(ns, "and")} are done, candy in hand!`,
+    cPinOutMore: (n, k) => `${n} and ${k} more are done, candy in hand!`,
     cPinMiss: "It got away!",
     cPinCrack: "I see the star!",
     cPinAlmost: (n) => `${n} almost got one!`,
@@ -6818,6 +6820,7 @@ export const T: Record<Lang, Dict> = {
     cTroBoth: (todos) => (todos ? "They're all wobbling!" : "Both are wobbling!"),
     // --- Constellation, sapo and Guess Who (7 October 2026).
     cConstHeading: (n) => pick([`Is it going to ${n}…?`, `Is it stopping at ${n}…?`]),
+    cSapAlAgua: (quienes) => `Splash! ${quienes}!`,
     cSapMissBy: (n) => pick([`${n}'s frog ducked!`, `It went right past ${n}'s frog!`]),
     cWheelTick: ["Hear the clicker!", "Tick, tick, tick!", "Every click slower!"],
     cWheelWhere: ["Where will it stop?", "Who will it land on?", "Whose slice will it be?"],

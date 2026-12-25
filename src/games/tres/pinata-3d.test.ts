@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { BUSCA } from "../largadas/pinata";
 import { ajusteGanador } from "../pixi/ganador-altura";
 import { acercaHasta } from "../pixi/pinata-ronda";
+import { EN_PENUMBRA } from "../pixi/salida";
 import { aplicarPose, camaraDeEscena, escala3D, type Pose3D } from "./camara";
 import type { Motor3D } from "./motor";
 import { Basura } from "./motor";
 import { fabricaPinata } from "./pinata-3d";
 import { ELEVACION, Proyector, aPantalla, azimutDe, cajaDePersona, elevacionDe, poseFrontal, proyectar } from "./pinata-3d-mapa";
+import { penumbraDeQuienAtajo } from "./pinata-3d-ronda";
 import type { EntradaPinata } from "./pinata-3d-tipos";
 import type { Camara2D } from "./tipos";
 
@@ -149,6 +151,15 @@ describe("el proyector lleva el 2D al 3D sin perder la posición, a cualquier pr
   });
 });
 
+describe("quien ya atajó su dulce", () => {
+  it("queda en penumbra apenas lo tiene, y con el golpe se lo vuelve a ver", () => {
+    expect(penumbraDeQuienAtajo(-0.1, -9)).toBe(0);
+    expect(penumbraDeQuienAtajo(0.15, -9)).toBe(0);
+    for (const ya of [0.7, 3, 20]) expect(penumbraDeQuienAtajo(ya, -1)).toBeCloseTo(EN_PENUMBRA);
+    expect(penumbraDeQuienAtajo(20, 0.4)).toBe(0);
+  });
+});
+
 describe("el 3D no decide nada ni delata a nadie", () => {
   const archivos = ["pinata-3d.ts", "pinata-3d-mapa.ts", "pinata-3d-patio.ts", "pinata-3d-pina.ts", "pinata-3d-piezas.ts", "pinata-3d-tipos.ts", "pinata-3d-casa.ts", "pinata-3d-ronda.ts", "pinata-3d-lejos.ts", "pinata-3d-molde.ts", "pinata-3d-papel.ts"];
 
@@ -167,7 +178,8 @@ describe("el 3D no decide nada ni delata a nadie", () => {
     expect(src).toContain("faltan: lastSaid2 || brokeDone ? faltan : null");
     expect(src).toContain("corren: brokeDone ? corren() : []");
     // Quien pega sale de los nombres, y las últimas van por su puesto en la lista: ninguna de las dos cosas dice quién gana.
-    expect(src).toMatch(/const pega = n > 0 \? names\.join/);
+    expect(src).toContain("const primera = quienPega(names.map((_, i) => i), names);");
+    expect(src).toContain("pega: primera, pases,");
     expect(src).toContain("const faltan = [...new Set([...premiados, rivalIdx])].sort((a, b) => a - b);");
   });
 
@@ -234,7 +246,7 @@ const DESDE = 14, ABRE = 16, CARTEL = 18.2;
 /** La entrada de un cuadro a la hora `t`: doce personas, pega la primera, y las últimas son la 3 (que se lleva la estrella) y la 8. */
 function entrada(t: number, o: { w?: number; h?: number; estrellas?: number[]; ultima?: number; golpe?: EntradaPinata["chico"]["golpe"]; ollaX?: number; ollaY?: number; pega?: number } = {}): EntradaPinata {
   const { w = 1366, h = 768, estrellas = [3], ultima = 8, pega = 0 } = o, g = geometria(w, h), ks = g.k * (w > h ? 1.2 : 1), quedan = [...estrellas, ultima].sort((a, b) => a - b), abierta = t >= ABRE;
-  const sale = NOMBRES.map((_, i) => (quedan.includes(i) || t < 4 + i * 0.8 ? -1 : 4 + i * 0.8)), llega = sale.map((s) => (s < 0 ? -1 : s + 0.6));
+  const sale = NOMBRES.map((_, i) => (quedan.includes(i) || i === pega || t < 4 + i * 0.8 ? -1 : 4 + i * 0.8)), llega = sale.map((s) => (s < 0 ? -1 : s + 0.6));
   const luz = (estrella: boolean, quien: number, hora: number): EntradaPinata["ronda"]["luces"][number] => ({ estrella, llega: hora, para: t >= hora - 0.3 ? quien : -1 });
   const x = o.ollaX ?? w / 2, y = o.ollaY ?? g.piso - 215 * g.k;
   return {

@@ -1,8 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { AL_FRENTE, AL_FRENTE_PARADA, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, palosDeBase, planPalos, quienesCaen } from "./pinata-plan";
+import { AL_FRENTE, AL_FRENTE_PARADA, ASOMADO, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, horasDelFinal, palosDeBase, PASE, conElPalo, planPalos, quienPega, quienesCaen, turnoDelAsomo, turnosDePegar, type TurnosDePegar } from "./pinata-plan";
+import { writeStory } from "../drama";
+import { TIEMPOS, momentoDe, terminaDe } from "./salida";
 
 const sueltan = (ps: ReturnType<typeof planPalos>): number[] => ps.filter((p) => !p.miss).map((p) => p.take);
 const fallos = (ps: ReturnType<typeof planPalos>): number => ps.filter((p) => p.miss).length;
+
+describe("el dulce que casi sale", () => {
+  it("se asoma cuando ya nadie está atajando, y se esconde antes de que la piñata se abra", () => {
+    for (const n of [2, 3, 5, 12, 24, 60]) {
+      const { palos, fin } = calendarioDePalos(Array.from({ length: n - 2 }, (_, i) => i), palosDeBase(n, n - 2, 1), false, 3), ultimo = palos.at(-1)!.at, { asomo, rotura } = horasDelFinal(ultimo, fin, "susto");
+      const lleno = Math.max(...palos.filter((p) => !p.miss).map((p) => p.at), 0) + 0.7 + TIEMPOS.sigue;
+      expect(asomo, `${n}`).toBeGreaterThan(lleno);
+      expect(asomo + ASOMADO, `${n}`).toBeLessThanOrEqual(rotura);
+      expect(rotura - fin, `${n}`).toBeLessThanOrEqual(2);
+    }
+  });
+  it("a esa persona le toca como a cualquiera, y se ve que se salva antes de que la piñata se abra", () => {
+    const { asomo, rotura } = horasDelFinal(20, 20.75, "susto"), s = turnoDelAsomo(4, asomo), hace = (t: number) => momentoDe(t - s.at, s);
+    expect(s).toMatchObject({ quien: 4, casi: true });
+    expect(hace(asomo - 0.01).luz).toBe(0);
+    expect(hace(asomo + ASOMADO / 2)).toMatchObject({ luz: 1, farol: 0 });
+    // El alivio, entero.
+    expect(s.at + s.llega).toBeLessThan(asomo + ASOMADO);
+    expect(rotura).toBeGreaterThanOrEqual(s.at + terminaDe(s));
+  });
+  it("en los demás arcos la rotura no se mueve", () => {
+    expect(horasDelFinal(10, 11, "duelo").rotura).toBeCloseTo(12.2);
+    for (const arco of ["remontada", "tapada"]) expect(horasDelFinal(10, 11, arco).rotura).toBeCloseTo(11.6);
+  });
+});
 
 describe("planPalos: palos que sueltan y fallos", () => {
   it("reparte todos los caramelos que caen, sin perder ninguno", () => {
@@ -219,5 +246,110 @@ describe("cuándo llega la estrella de cada premio", () => {
     expect(correnAlMedio([5, 4, 3, 2, 1], 6, false)).toEqual([1, 2, 3, 4, 5, 6]);
     // En un celular no entran tantas una al lado de la otra: cada quien en su grada.
     expect(correnAlMedio([5, 4, 3, 2, 1], 6, true)).toEqual([]);
+  });
+});
+
+describe("quien pega", () => {
+  const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Sol", "Mar", "Iris", "Hugo", "Rosa", "Tito", "Elsa", "Omar", "Raúl", "Vera", "Inés", "Teo", "Sara", "Iván", "Rita", "Alma"];
+  interface Ronda { n: number; ganan: number[]; ultima: number; caen: number[]; turnos: TurnosDePegar }
+  /** Una ronda como la arma el juego: `premios` personas que ganan, sorteadas, y el orden de los dulces que sale de la semilla. */
+  const ronda = (n: number, premios: number, semilla: number, orden = (caen: number[], _nombres: string[]): number[] => caen): Ronda => {
+    const { rng } = azar(semilla), nombres = Array.from({ length: n }, (_, i) => NOMBRES[i] ?? `Persona ${i}`), todas = nombres.map((_, i) => i), ganan: number[] = [];
+    while (ganan.length < premios) ganan.push(...todas.splice(Math.floor(rng() * todas.length), 1));
+    const historia = writeStory(rng, n, ganan[0] as number), { caen, ultima } = quienesCaen(n, ganan, historia.rival, rng), van = orden(caen, nombres);
+    return { n, ganan, ultima, caen: van, turnos: turnosDePegar(n, nombres, calendarioDePalos(van, palosDeBase(n, van.length, premios), historia.arc === "remontada", 3)) };
+  };
+  /** Antes de cada palo, y antes del que la abre: quiénes faltan y quién pega. */
+  const momentos = ({ n, turnos }: Ronda): { faltan: number[]; pega: number }[] => {
+    let faltan = Array.from({ length: n }, (_, i) => i);
+    const out = turnos.palos.map((p) => {
+      const antes = faltan;
+      faltan = faltan.filter((i) => !p.drop.includes(i));
+      return { faltan: antes, pega: p.pega };
+    });
+    return [...out, { faltan, pega: turnos.abre }];
+  };
+  /** Cuántas veces gana quien pega contra las que ganaría cualquiera de las que faltan, juntando todos los palos en que faltan `desde` o menos. */
+  const deMas = (n: number, premios: number, desde: number, orden?: (caen: number[], nombres: string[]) => number[], quien?: number): { veces: number; razon: number } => {
+    let gano = 0, azarPuro = 0, veces = 0;
+    for (let s = 1; s <= 3000; s++) {
+      const r = ronda(n, premios, s * 7919 + n, orden);
+      for (const { faltan, pega } of momentos(r)) {
+        const uno = quien ?? pega;
+        if (faltan.length > desde || !faltan.includes(uno)) continue;
+        veces++;
+        azarPuro += premios / faltan.length;
+        if (r.ganan.includes(uno)) gano++;
+      }
+    }
+    return { veces, razon: gano / azarPuro };
+  };
+
+  it.each([[5, 1], [12, 1], [20, 1], [40, 1], [12, 3]])("con %i personas y %i premios, antes de cada palo gana tan seguido como cualquiera de las que faltan", (n, premios) => {
+    for (const desde of [n, Math.ceil(n / 2), premios + 2, premios + 1]) {
+      const { veces, razon } = deMas(n, premios, desde);
+      expect(veces, `${desde}`).toBeGreaterThan(2000);
+      expect(Math.abs(razon - 1), `faltan ${desde} o menos: ${razon.toFixed(3)}`).toBeLessThan(0.08);
+    }
+  });
+
+  it("la cuenta sirve: con quien pega siempre último, como era, casi nunca gana y se nota", () => {
+    // Pegaba siempre la misma persona, y su dulce caía con el último palo.
+    const primera = quienPega(Array.from({ length: 12 }, (_, i) => i), NOMBRES.slice(0, 12)), alFinal = (caen: number[]): number[] => [...caen.filter((i) => i !== primera), ...caen.filter((i) => i === primera)];
+    expect(deMas(12, 1, 3, alFinal, primera).razon).toBeLessThan(0.5);
+  });
+
+  it("nadie pega después de que le cae su dulce, y quien la abre todavía sigue en juego", () => {
+    let pases = 0;
+    for (const [n, k] of [[2, 1], [3, 1], [5, 2], [12, 1], [18, 3], [60, 1], [200, 12]] as const) for (let s = 1; s <= 60; s++) {
+      const r = ronda(n, k, s * 104729);
+      pases += r.turnos.pases.length;
+      for (const { faltan, pega } of momentos(r)) expect(faltan, `${n} personas, ronda ${s}`).toContain(pega);
+      expect([...r.ganan, r.ultima]).toContain(r.turnos.abre);
+    }
+    expect(pases).toBeGreaterThan(100);
+  });
+
+  it("a quién le pasa el palo sale solo de quiénes faltan y de sus nombres", () => {
+    for (let s = 1; s <= 200; s++) {
+      const r = ronda(12, 1, s * 31337), nombres = NOMBRES.slice(0, 12);
+      for (const [j, { faltan, pega }] of momentos(r).entries()) if (j === 0 || !momentos(r)[j - 1]?.faltan.includes(pega) || momentos(r)[j - 1]?.pega !== pega) expect(pega).toBe(quienPega(faltan, nombres));
+    }
+    expect(quienPega([3], NOMBRES)).toBe(3);
+    // Y no siempre a la misma de la fila: ni la primera, ni la última.
+    expect(new Set(Array.from({ length: 12 }, (_, i) => quienPega(Array.from({ length: 12 }, (_, j) => j).filter((j) => j !== i), NOMBRES))).size).toBeGreaterThan(3);
+  });
+
+  it("después de un pase el palo que sigue espera a que se vea entero, y sin pases no cambia ni una hora", () => {
+    let conPase = 0, demora = 0, peor = 0;
+    for (let s = 1; s <= 300; s++) for (const n of [5, 12, 40]) {
+      const r = ronda(n, 1, s * 7907 + n), { turnos: t } = r, de = calendarioDePalos(r.caen, palosDeBase(n, r.caen.length, 1), t.palos.length > planPalos(r.caen.length, palosDeBase(n, r.caen.length, 1), false).length, 3);
+      for (const p of t.pases) {
+        const sigue = t.palos.find((x) => x.at > p.at)?.at ?? t.fin;
+        conPase++;
+        expect(sigue - p.at).toBeGreaterThanOrEqual(PASE.espera - 1e-9);
+        expect(conElPalo(t.palos[0]!.pega, t.pases, p.at + PASE.da - 0.01)).toBe(p.de);
+        expect(conElPalo(t.palos[0]!.pega, t.pases, p.at + PASE.da)).toBe(p.a);
+      }
+      if (!t.pases.length) expect(t.palos.map((p) => p.at)).toEqual(de.palos.map((p) => p.at));
+      demora += (t.fin - de.fin) / 900;
+      peor = Math.max(peor, t.fin - de.fin);
+    }
+    expect(conPase).toBeGreaterThan(300);
+    // Lo que se suma es poco: el selector promete una duración, y la cuenta de `pinata-duracion.ts` no mira los pases.
+    expect(demora, `${demora.toFixed(2)} s`).toBeLessThan(1.5);
+    expect(peor, `${peor.toFixed(2)} s`).toBeLessThan(6);
+  });
+});
+
+describe("con poca gente, cada palo suelta lo que se alcanza a leer", () => {
+  it("hasta dieciocho personas, dos dulces como mucho: en un celular parado entran dos nombres grandes", () => {
+    for (let n = 3; n <= 18; n++) for (const k of [1, 2, 3]) {
+      if (n - k - 1 < 1) continue;
+      const caen = n - k - 1, soltaron = sueltan(planPalos(caen, palosDeBase(n, caen, k), false));
+      expect(Math.max(...soltaron), `${n} personas, ${k} premios`).toBeLessThanOrEqual(2);
+      // Y al final de a uno, si alcanza.
+      expect([...soltaron].sort((a, b) => b - a)).toEqual(soltaron);
+    }
   });
 });

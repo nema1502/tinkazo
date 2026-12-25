@@ -1,4 +1,5 @@
 import { cabezasEn, entradaVacia, type EnLaPantalla, type Noche } from "../tres/guajojo-3d-mapa";
+import { montadas as encima } from "./encuadre";
 import { llenarEntrada } from "./guajojo-entrada";
 import { enPieEn, xDe, type Ciclo, type Datos } from "./guajojo-plan";
 import { SE_LEE, callanTras, horaSinSalidas, salidaEn, sinSalidas } from "./guajojo-salida";
@@ -55,8 +56,6 @@ const CON_MUCHOS = 0.75;
 const ROCE = 0.15;
 /** Cuánto se puede correr una ficha hacia un costado, en lo que mide de ancho: siempre queda pegada a su dueño. */
 const CORRE = [0, -0.2, 0.2, -0.38, 0.38] as const;
-
-const encima = (a: Recuadro, b: Recuadro): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /**
  * De `orden`, hasta `tope` nombres. De quienes todavía no vieron el suyo (`faltan`), uno sale siempre: el que menos tapa. Los demás

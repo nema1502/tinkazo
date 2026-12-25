@@ -7,13 +7,10 @@
  * con otra. Y cada una lleva su color, el mismo del aro que esa persona tiene en su hoja.
  */
 import { CORONILLA, CORONILLA_DORMIDA, DE_PIE } from "../tres/guajojo-3d-mapa";
+import { montadas, type Caja } from "./encuadre";
 
-export interface Caja {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
+export { montadas, type Caja };
+
 /** Una persona en la pantalla: el medio, lo alto de su cabeza, lo que mide hasta los pies, y su ficha. */
 export interface Dueno {
   readonly i: number;
@@ -30,7 +27,6 @@ export interface Dueno {
 export const MARCAS = [0x4fdcff, 0xff7fc4, 0x9df05a, 0xff9345, 0xc9a2ff] as const;
 
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
-export const montadas = (a: Caja, b: Caja): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 type Punta = readonly [x0: number, y0: number, x1: number, y1: number];
 /** De qué punto de la ficha sale la punta, y adónde llega: a la cabeza si la ficha está arriba, y a los pies si está abajo. */

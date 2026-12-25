@@ -9,13 +9,15 @@ import { beep, beepFor, fanfare, hum, note, wind } from "../../sound";
 import { enOrden, writeStory } from "../drama";
 import { WINNER_HOLD, clamp, ease, winnersLabel } from "../overlay";
 import { nombresDelJuego } from "../nombres";
-import { dentro, unir, type Caja, type Zona } from "./encuadre";
+import { dentro, montadas as pisa, unir, type Caja, type Zona } from "./encuadre";
 import { caraDeQuien, nombresDeQuienesGanan, ponerNombres } from "./nombres-de-quienes-ganan";
 import { exponerNino } from "./nino";
+import { LATE, LOS_DEMAS, POCAS, TIEMPOS, aQuienMiran, apurar, carasDeQuienesSiguen, conFicha, conHaz, laLuzQueMas, latido, luzDelContador, type EnLaPantalla, type Sale } from "./salida";
+import { crearSalidas } from "./salida-vista";
 import { lugarDe } from "./kit/respuestas";
 import { pintarMarcas } from "./kit/marcador-vista";
 import { FORMA_TROMPO, respuestasTrompo, type PlanDelTrompo } from "./trompo-nino";
-import { AL_FRENTE, CABECEA, SALE_ANTES, SUBE, VUELVE, acercaAlPrimero, conNombreEnElFinal, cuandoLoEngancha, cuandoSuben, entraEnLaToma, entranEnLaTiza, losQueLlegan, lugaresDelFinal, paraLosGolpes, radioDeTrompo, rondaDe, sitioDeEntrada, terminaConVarios, type Lugar, type Salida } from "./trompo-historia";
+import { AL_FRENTE, CABECEA, SALE_ANTES, SUBE, VUELVE, acercaAlPrimero, conNombreEnElFinal, cuandoLoEngancha, cuandoSuben, entraEnLaToma, entranEnLaTiza, horaDeSalir, losQueLlegan, lugaresDelFinal, paraLosGolpes, radioDeTrompo, rondaDe, sitioDeEntrada, terminaConVarios, type Lugar, type Salida } from "./trompo-historia";
 import { caraDelShow, conMundo } from "../cara";
 import { conPersonas } from "../cara-de-respaldo";
 import { medidasContador, CREAM, INK, MONO, YELLOW, contorno, hash, mountPixi, type PixiStage } from "./stage";
@@ -98,6 +100,8 @@ const SLOW = 0.3;
 const SLOW_DUR = 0.6;
 /** La vista 3D dice dónde está el trompo `id` con `pantallaDe(id)`, y la cara de su persona con `pantallaDe(PERSONA - id)`. */
 const PERSONA = -1;
+/** Lo más que tarda un trompo en volver a la mano: así las fichas grandes que se eligen de antemano entran de verdad. Y cuándo se ve que el que casi sale se queda. */
+const EN_LA_MANO = CABECEA + VUELVE, SE_QUEDA = 0.45;
 /** Lo que cabecea el que se quedó sin cuerda antes de acostarse. */
 const WOBBLE_T = CABECEA;
 /** La gravedad del que sale volando, en radios del ruedo por segundo al cuadrado. */
@@ -270,7 +274,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
   // La tiza de la remontada es parte de la gresca: con dos, el mano a mano no la tiene.
   const edgeHit = story.arc === "remontada" && duo && n > 2;
   /** Cuándo sale el `i`-ésimo de la lista: primero muchos, al final de a uno. */
-  const salidaDe = (i: number): number => fight0 + 0.3 + (fightDur - 0.7) * Math.pow((i + 1) / (victims.length + 1), 0.8);
+  const salidaDe = (i: number): number => horaDeSalir(i, victims.length, fight0 + 0.3, fightDur - 0.7);
   // A quién mandan contra la tiza: uno de los que todavía van a bailar un rato,
   // sorteado (el que gana, la rival y los que salen más tarde). Hasta el 21 de
   // octubre era siempre el que gana, y "¡X casi se sale!" lo anunciaba
@@ -391,6 +395,29 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
 
   /** Cuándo salió cada uno y cuándo se dio cada choque del mano a mano, en la hora del juego: lo lee la prueba del niño (`?auditar=nino`). */
   const salioEn = new Map<number, number>();
+  /**
+   * Quiénes salen, para contarlo en tres tiempos (`salida.ts`). Mientras no pasó, la hora que planeó el juego, y nunca antes de ahora: el golpe
+   * se da cuando se tocan. A quien casi se sale le toca igual que a los demás. Con más premios que lugar en el final, alguien con premio sale antes: ahí
+   * todas las salidas se ven igual y ninguna dice si perdió (`neutra`), porque la que se viera distinta contaría quién gana. Que el trompo ya volvió sí se ve: una luz
+   * del contador, y un farolito blanco igual para todas.
+   */
+  const neutra = victims.some((v) => premiados.has(v));
+  const planeados: Sale[] = [...victims.map((v) => ({ quien: v, at: outAt.get(v) as number, llega: EN_LA_MANO, ...(neutra ? { neutra } : {}) })), ...(edgeHit ? [{ quien: edgeIdx, at: T_EDGE, llega: SE_QUEDA, casi: true }] : [])];
+  // Al final salen de a una y seguidas: cada una se apura lo justo para que entre su nombre.
+  const turnos = { parada: apurar(planeados, 2), ancha: apurar(planeados, 3) }, turnosDeAhora = (): Sale[] => (S.portrait() ? turnos.parada : turnos.ancha);
+  const salenAhora = (): Sale[] => {
+    const out: Sale[] = [];
+    for (const s of turnosDeAhora()) {
+      const q = byIdx.get(s.quien) as Top, fue = s.casi ? (edgeAt >= 0 ? edgeAt : undefined) : salioEn.get(s.quien), at = fue ?? Math.max(s.at, tAll + 0.001);
+      if (tAll < at - TIEMPOS.avisa || (fue === undefined && phase === "duel")) continue;
+      out.push({ ...s, at, llega: !s.casi && q.sale ? cuandoLoEngancha(q.sale) + VUELVE : s.llega });
+    }
+    // Con el cartel ya se sabe quién ganó: el farolito les queda, ahora de su color, solo a quienes no tienen premio.
+    if (neutra && phase === "crown") return [...victims, ...(duo && !todosGanan ? [rivalIdx] : [])].filter((v) => !premiados.has(v)).map((quien) => ({ quien, at: Math.min(T_CROWN, salioEn.get(quien) ?? T_CROWN), llega: 0.3, callada: true }));
+    // Quien queda sin premio en el final no se señala: tiene su farolito cuando su trompo ya volvió, y manda quien gana.
+    if (duo && !todosGanan && !premiados.has(rivalIdx) && tAll >= T_SABE) out.push({ quien: rivalIdx, at: T_SABE, llega: VUELVE, callada: true });
+    return out.sort((a, b) => a.at - b.at || a.quien - b.quien);
+  };
   const choqueEn: number[] = [];
 
   // `?auditar=choques` deja anotado cada golpe para el auditor de choques.
@@ -613,8 +640,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     // grande: de 7 a 14 s salían nueve trompos sin que nadie supiera de quién.
     v.tagOut = !quiet && left <= 40;
     // Se nombran desde que quedan doce (o siempre, en una sala chica), con aire entre uno y otro.
-    // Con más premios que lugar en el final, quien tiene uno puede salir antes: de él no se dice nada, para no contarlo como a cualquiera.
-    if (!quiet && !premiados.has(v.idx) && tAll - lastOutSaid > 1.2 && (left <= 12 || hits.length <= 16)) {
+    // Con más premios que lugar en el final, quien tiene uno puede salir antes: ahí no se nombra a nadie, porque callar a uno solo lo delataría.
+    if (!quiet && !neutra && tAll - lastOutSaid > 1.2 && (left <= 12 || hits.length <= 16)) {
       lastOutSaid = tAll;
       pesca = { v, msg: T[getLang()].cTroOut(cortos[v.idx] ?? ""), heat: 0.45 + 0.2 * (1 - left / n) };
     }
@@ -1218,7 +1245,30 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
   let counterMarcas!: Graphics;
   /** El contador con su fila de marcas: lo que los nombres no pueden tapar. */
   let counterRoot!: Container;
+  /** La caja con el número, que es lo que late: la fila de marcas se queda quieta, para poder contarla, y nunca se sale de la pantalla. */
+  let cifra!: Container;
   let duelText!: ReturnType<PixiStage["text"]>;
+  /** Cómo sale cada quien: la luz de a quién le toca, su ficha grande y su farolito (`salida-vista.ts`). */
+  const salidas = crearSalidas(S, { nombre: (i) => cortos[i] ?? "", entero: (i) => names[i] ?? "", color: (i) => Number.parseInt(colorDePersona(clave(names[i])).slice(1), 16), cara: (i) => suColor(names[i] ?? "") });
+  /** Dónde se ve a alguien: a su persona o, sin el 3D, donde quedó su trompo. */
+  const personaEnPantalla = (i: number): EnLaPantalla | null => {
+    if (v3) {
+      const c = v3.pantallaDe(PERSONA - i);
+      return c ? { x: c.x, arriba: c.y, pie: c.y + 1.74 * c.alto, ancho: c.alto * 1.05 } : null;
+    }
+    // Las mismas personas que se ven en el 3D: con doscientas o con dos mil, un farolito por cabeza no se distingue y traba el juego.
+    return i < enLaRonda || finIdx.includes(i) ? trompoEnPantalla(i) : null;
+  };
+  const trompoEnPantalla = (i: number): EnLaPantalla | null => {
+    const q = byIdx.get(i);
+    if (!q) return null;
+    if (v3) {
+      const c = v3.pantallaDe(i);
+      return c ? { x: c.x, arriba: c.y, pie: c.y + c.alto, ancho: c.alto * 0.9 } : null;
+    }
+    const w = toWorld(q.x, q.y), mide = rn * R() * 1.55, a = cam.toScreen(w.x - mide / 2, w.y - mide, S.sw(), S.sh()), b = cam.toScreen(w.x + mide / 2, w.y, S.sw(), S.sh());
+    return { x: (a.x + b.x) / 2, arriba: a.y, pie: b.y, ancho: b.x - a.x };
+  };
 
   const R = (): number => Math.min(S.sh() * 0.52, S.sw() * 0.34);
   const center = (): { x: number; y: number } => ({ x: S.sw() / 2, y: S.sh() * 0.54 });
@@ -1320,7 +1370,9 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     counter.anchor.set(0.5);
     counterMarcas = new Graphics();
     counterRoot = new Container();
-    counterRoot.addChild(counterBox, counter, counterMarcas);
+    cifra = new Container();
+    cifra.addChild(counterBox, counter);
+    counterRoot.addChild(cifra, counterMarcas);
     counterRoot.position.set(22 * k, S.top() + 10 * k);
     S.hud.addChild(counterRoot);
     chips = new Container();
@@ -1362,6 +1414,9 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
    * llegue. Quien llega al final sin estar ahí entra de un salto cuando empieza el mano a mano, y antes de eso no está en ningún lado.
    */
   const { quienes, enLaRonda } = rondaDe(n, finIdx, varios ? winners : []);
+  /** Quiénes llevan la ficha grande: salen de quienes están alrededor del ruedo desde el principio. A quien no se ve no hay cómo señalarlo. */
+  const seVen = (de: readonly Sale[]): Sale[] => de.filter((s) => s.quien < enLaRonda), enGrande = { parada: conFicha(seVen(turnos.parada), 2), ancha: conFicha(seVen(turnos.ancha), 3) }, conSuFicha = (): Set<number> => (S.portrait() ? enGrande.parada : enGrande.ancha);
+  const enHaz = { parada: conHaz(seVen(turnos.parada), enGrande.parada), ancha: conHaz(seVen(turnos.ancha), enGrande.ancha) };
   const enSuLugar = (id: number): Lugar => sitioDeEntrada(id, finIdx, enLaRonda, S.sw() < S.sh());
   /** Dónde está parada en el final la persona `id`: en la tiza, o en su lugar si son muchos. */
   const enLaTiza = (id: number): Lugar => lugaresDelFinal(finIdx, enSuLugar, entranEnLaTiza(quienes.length)).get(id) ?? enSuLugar(id);
@@ -1683,6 +1738,9 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     }
 
     // Con el 3D: lo que el 2D ya puso en este cuadro, para que lo vista (src/games/tres/trompo-3d.ts).
+    const salen = phase === "crown" ? salenAhora().map((x) => ({ ...x, at: neutra ? x.at : Math.min(x.at, tAll - 9), callada: true })) : salenAhora();
+    /** A quién le toca, y desde hace cuánto: todavía no pasó. */
+    const leToca = new Map(salen.filter((x) => tAll < x.at + (x.casi ? 0.4 : 0) && !x.callada).map((x) => [x.quien, tAll - x.at + TIEMPOS.avisa]));
     if (v3) {
       const trompos: TrompoEntrada[] = tops.map((q) => {
         const v = q.view as Container;
@@ -1698,6 +1756,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
           giro: q.ph + q.rate * tAll,
           cae: { falta: q.land - tAll, x: q.x, z: q.y },
           sale: q.alive ? null : { ...(q.sale ?? { x: q.x, y: q.y, vx: 0, vy: 0, vz: 0, sacado: false }), hace: q.out },
+          toca: leToca.get(q.idx) ?? -1,
+          premio: neutra || premiados.has(q.idx),
           susto: Math.min(tAll - q.casiAt, edgeHit && q === edgeTop && edgeAt >= 0 ? tAll - edgeAt : 99, q === sustoTop && wobbleSaid ? tAll - (T_DUEL + duelDur * 0.5) : 99),
         };
       });
@@ -1713,6 +1773,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
         nombres: names,
         quienes,
         enLaRonda,
+        miran: aQuienMiran(tAll, salen, conSuFicha()),
         finalistas: finIdx,
         duelo: duo ? tAll - T_DUEL : -99,
         cabecean: duo ? tAll - T_CABECEAN : -99,
@@ -1819,7 +1880,25 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     pintarMarcas(counterMarcas, { total: n, quedan: inRing, k, w: S.sw(), ...(S.portrait() ? {} : { anchoMax: S.sw() * 0.27, filasMax: 4 }) });
     // El contador no se tapa: en un celular, con la letra legible, la columna
     // de nombres subía hasta encima de él. Las caras de la gente tampoco.
+    cifra.scale.set(latido(tAll, salen.map((x) => (x.casi ? -9 : x.at))));
     const cont = counterRoot.getBounds(), caras = carasALaVista();
+    const marcas = S.portrait() ? {} : { anchoMax: S.sw() * 0.27, filasMax: 4 }, yaSalieron = [...salioEn.keys()];
+    const grandes = salidas.cuadro({
+      t: tAll, salen, conFicha: conSuFicha(), conHaz: S.portrait() ? enHaz.parada : enHaz.ancha, donde: personaEnPantalla, suCosa: (i) => (byIdx.get(i)?.alive ? trompoEnPantalla(i) : null),
+      luz: (orden) => {
+        const p = luzDelContador(n - 1 - Math.max(0, yaSalieron.indexOf((salen[orden] as Sale).quien)), { total: n, k, w: S.sw(), ancho: bw, ...marcas });
+        return { x: counterRoot.x + p.x, y: counterRoot.y + p.y, d: p.d };
+      },
+      zona: { x0: 8 * k, y0: S.top() + 6 * k, x1: S.sw() - 8 * k, y1: S.sh() - S.bottom() - 6 * k },
+      // Ningún farolito le tapa la cara a quien sigue. Y desde que se sabe, nada a quien gana: en la fiesta, su persona y su trompo. Si alguien con premio salió antes, hasta
+      // el cartel solo cuentan quienes llegaron al final: apagarle el farolito a quien ya volvió diría que ganó.
+      libre: () => [...carasDeQuienesSiguen(n, tAll, salen, personaEnPantalla), ...(tAll < T_SABE ? [] : (neutra && phase !== "crown" ? llegan : winners).flatMap((i): Caja[] => { const c = v3?.pantallaDe(i), q = personaEnPantalla(i); return [...(c && phase === "crown" ? [{ x: c.x - c.alto * 0.4, y: c.y, w: c.alto * 0.8, h: c.alto }] : []), ...(q ? [{ x: q.x - q.ancho * 0.7, y: q.arriba - 0.3 * (q.pie - q.arriba), w: q.ancho * 1.4, h: 1.3 * (q.pie - q.arriba) }] : [])]; }))],
+      contador: { x: cont.x, y: cont.y, w: Math.max(cont.width, bw * LATE), h: Math.max(cont.height, bh * LATE) },
+      // Los trompos que bailan se ven mientras alguien sale: ahí pasa todo.
+      cuida: () => [...caras.map((c) => ({ ...c, peso: 2.5 })), ...tops.flatMap((q) => { const c = q.alive ? trompoEnPantalla(q.idx) : null; return c ? [{ x: c.x - c.ancho / 2, y: c.arriba, w: c.ancho, h: c.pie - c.arriba, peso: 3 }] : []; })],
+    });
+    /** Mientras a alguien le toca, los demás nombres bajan un poco: el que manda es el suyo. Cuando quedan pocos, ni eso. */
+    const bajito = inRing <= POCAS ? 1 : 1 - (1 - LOS_DEMAS) * laLuzQueMas(tAll, salen, grandes);
     // Con el 3D los pone la misma cuenta que después los sigue: al lado de su trompo y sin tapar una cara.
     const aMano = !!v3;
     S.tags(names, aMano ? [] : roll, (i) => {
@@ -1835,10 +1914,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     }, [cont]);
 
     // Los nombres: los que siguen, cuando quedan pocos, y los que acaban de salir.
-    for (const q of tops) {
-      if (q.chip) q.chip.visible = false;
-      if (q.outChip) q.outChip.visible = false;
-    }
+    // Cuáles se ven se resuelve al final y una sola vez: apagarlos y prenderlos en cada cuadro obligaba a armar de nuevo toda la interfaz.
+    const aLaVista = new Set<Container>();
     if ((aMano || !roll.length) && phase !== "crown") {
       // Con hasta 14 personas, todos llevan su nombre mientras bailan, no solo
       // cuando quedan ocho: el que espera su turno ya sabe cuál es su trompo.
@@ -1853,7 +1930,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
       // Los que salen llevan su nombre hasta la mano, de a cuatro como mucho (los más recientes). En la toma final, ninguno: el único
       // nombre en la pantalla justo antes del golpe no puede ser el de quien perdió.
       const OUT_TAG = 1.2;
-      const salen = tops.filter((q) => q.tagOut && tAll < T_SABE && !q.alive && !(v3 ? q.out > 2 : q.gone) && q.out < OUT_TAG && !vivos.includes(q)).sort((a, b) => a.out - b.out).slice(0, 4);
+      const seVan = tops.filter((q) => q.tagOut && !grandes.has(q.idx) && tAll < T_SABE && !q.alive && !(v3 ? q.out > 2 : q.gone) && q.out < OUT_TAG && !vivos.includes(q)).sort((a, b) => a.out - b.out).slice(0, 4);
       // En el mano a mano, grandes: a 8 px de mayúscula no se leían desde el
       // fondo. En un celular, la base legible (CHIP_SCALE) ya alcanza: más
       // grandes tapaban a los dos trompos justo en el choque que decide.
@@ -1869,19 +1946,19 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
         const a = cam.toScreen(w.x - size * 0.5, w.y - up - size * 1.05, W, H), b = cam.toScreen(w.x + size * 0.5, w.y - up, W, H);
         return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
       };
-      const cuerpos = new Map(tops.filter((q) => (q.alive ? tAll >= q.land : vivos.includes(q) || salen.includes(q))).map((q) => [q, cuerpoDe(q)] as const));
-      const at = [...vivos.map((q) => ({ q, out: false })), ...salen.map((q) => ({ q, out: true }))]
+      const cuerpos = new Map(tops.filter((q) => (q.alive ? tAll >= q.land : vivos.includes(q) || seVan.includes(q))).map((q) => [q, cuerpoDe(q)] as const));
+      const at = [...vivos.map((q) => ({ q, out: false })), ...seVan.map((q) => ({ q, out: true }))].filter((o) => !grandes.has(o.q.idx))
         .map((o) => ({ ...o, c: cuerpos.get(o.q) ?? null }))
         // El nombre de uno que ya salió de cuadro no va: pegado al borde engañaba. En el final, cuando la cámara va con el primero, tampoco.
         .filter((o): o is typeof o & { c: Caja } => !!o.c && ((!o.out && !conNombre.length) || (o.c.x + o.c.w > 0 && o.c.x < W && o.c.y + o.c.h > S.top() && o.c.y < H - S.bottom())))
         .sort((a, b) => a.c.y - b.c.y || a.q.idx - b.q.idx);
-      const puestos: Caja[] = [], pisa = (a: Caja, b: Caja): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+      const puestos: Caja[] = [...grandes.values()];
       const contador: Caja = { x: cont.x, y: cont.y, w: cont.width, h: cont.height };
       for (const { q, out, c: suyo } of at) {
         const nm = cortos[q.idx] ?? "", entero = names[q.idx] ?? "";
         const chip = out ? (q.outChip ??= chips.addChild(S.chip(nm, 1, entero, suColor(entero)))) : (q.chip ??= chips.addChild(S.chip(nm, 1, entero, suColor(entero))));
-        chip.alpha = out ? clamp((OUT_TAG - q.out) / 0.3, 0, 1) : 1;
-        chip.visible = true;
+        chip.alpha = out ? clamp((OUT_TAG - q.out) / 0.3, 0, 1) : bajito;
+        aLaVista.add(chip);
         /**
          * Dónde va el nombre a esa escala: a un costado de su trompo, arriba o abajo, donde menos tape. Una cara, otro nombre y el
          * contador pesan mucho más que otro trompo. Si donde estaba en el cuadro de antes sigue sirviendo, se queda: que no salte.
@@ -1920,13 +1997,14 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
         // Si ni así hay lugar, en este cuadro no va: dos nombres encimados no los lee nadie, y el contador se tiene que leer siempre. Y del
         // cuarto premio en adelante, encima de una cara tampoco: son muchos a la vez, y están en el cartel.
         if (pos.pisado > 0.04 || (pos.enCara > 0.12 && conNombre.includes(q.idx) && llegan.indexOf(q.idx) > 2)) {
-          chip.visible = false;
+          aLaVista.delete(chip);
           continue;
         }
         puestos.push(pos.caja);
         chip.position.set(pos.caja.x, pos.caja.y + pos.caja.h / 2);
       }
     }
+    for (const q of tops) for (const c of [q.chip, q.outChip]) if (c) c.visible = aLaVista.has(c);
 
     // Con la cara nueva no va: cuántos choques llevan no dice quién sigue, y el relator los cuenta.
     duelText.text = phase === "duel" && !conMundo() ? `${t("cTroDuelLbl")} ${Math.min(clashHits, clashes.length)}/${clashes.length}` : "";
