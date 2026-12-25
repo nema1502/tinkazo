@@ -44,6 +44,15 @@ describe("los premios que se reponen con «No está»", () => {
     expect(premiosDeLosLugares("4 en orden: Bici, -, Termo x2.", [2])).toEqual([""]);
   });
 
+  it("un lugar sin premio, si se junta con uno que lo tiene, va con su número: si no, el premio de uno se leería como el de los dos", () => {
+    expect(premiosDeLosLugares("4 en orden: Bici, -, Termo x2.", [2, 3], [3, 2])).toEqual(["Premio 3 del sorteo anterior", "Termo"]);
+    // Tres ganadores y el último sin premio: el texto no dice cuántos son, y el número lo da la pantalla.
+    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [2, 3], [2, 1])).toEqual(["Termo", "Premio 1 del sorteo anterior"]);
+    expect(premiosDeLosLugares("1st prize: Bike, 3rd prize: Mug", [1, 2], [3, 2])).toEqual(["Bike", "Prize 2 of the previous draw"]);
+    // Solo sin premio sigue sin premio.
+    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [3], [1])).toEqual([""]);
+  });
+
   it("sin lugares no hay lista: se repone el premio sellado entero", () => {
     expect(premiosDeLosLugares("Una polera", [2])).toBeNull();
   });

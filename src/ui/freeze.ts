@@ -437,7 +437,7 @@ function premioLeido(): string {
 let vecesAnotados = 0;
 
 /** Los nombres enteros de esos premios quedan anotados con su lista (`guardarEnteros`), antes de mandar nada. */
-function anotarLosNombres(premio: string, huella: string): void {
+function anotarLosNombres(premio: string, huella?: string): void {
   vecesAnotados++;
   try {
     premiosModulo.guardarEnteros?.(premio, huella);
@@ -2773,9 +2773,10 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // si el sorteo queda pendiente, igual hay que poder encontrarlo.
   // La demo y el ensayo no son sorteos: no se anotan en Mis sorteos, aunque haya cuenta.
   const who = sinGrabar() ? undefined : currentSession()?.address;
+  // También sin sello: el sorteo queda en Mis sorteos, y sus premios se leen enteros. En un ensayo, sin anotar nada: si después se cambia el
+  // idioma, su pantalla los sigue diciendo enteros.
+  anotarLosNombres(prize, who ? hash : undefined);
   if (who) {
-    // También sin sello: el sorteo queda en Mis sorteos, y sus premios se leen enteros.
-    anotarLosNombres(prize, hash);
     const { evento } = app.frozen;
     void import("./history").then((h) => {
       h.remember({

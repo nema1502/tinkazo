@@ -1254,7 +1254,7 @@ describe("tu gente", () => {
     expect(abierto).toHaveBeenCalledOnce();
   });
 
-  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y abre la de siempre (#854)", async () => {
+  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y dice por qué no se cambia y cuándo sí (#744)", async () => {
     await armar(TRES);
     const cerrada = $("mundo-lista-cerrada"), icono = $("mundo-gente-grande"), abre = vi.fn();
     expect([cerrada.hidden, icono.hidden]).toEqual([true, false]);
@@ -1262,7 +1262,8 @@ describe("tu gente", () => {
     app.frozen = { names: TRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7, numWinners: 1 } as unknown as typeof app.frozen;
     document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
     await turno();
-    expect([cerrada.hidden, icono.hidden]).toEqual([false, true]);
+    // La lista cerrada se puede seguir mostrando en grande a la sala, desde la esquina de siempre.
+    expect([cerrada.hidden, icono.hidden, seVe(icono), icono.getAttribute("aria-label")]).toEqual([false, false, true, "Mostrar la lista en grande"]);
     expect([cerrada.textContent, cerrada.dataset.ico]).toEqual(["Lista cerrada", "candado"]);
     // La hoja que esconde las formas de sumar gente con la lista cerrada la deja a la vista.
     expect(readFileSync(join(process.cwd(), "src/ui/mundo/despues.css"), "utf8")).toContain(".mu-formas > :not(#mundo-lista-cerrada)");
@@ -1270,9 +1271,37 @@ describe("tu gente", () => {
       e.stopImmediatePropagation();
       abre();
     }, true);
+    const porque = document.querySelector(".mu-g-arriba > .mu-linea") as HTMLElement;
+    expect([porque.textContent, porque.getAttribute("role")]).toEqual(["", "status"]);
+    expect(seVe(porque)).toBe(true);
     cerrada.click();
+    // No abre la pantalla con el QR: la gente está ahí mismo, debajo. El QR tiene su propio botón.
+    expect(abre).not.toHaveBeenCalled();
+    expect(porque.textContent).toBe("Se cerró para que nadie la cambie. Al terminar se puede.");
+    expect(seVe($("mundo-renglones"))).toBe(true);
+    expect($("mundo-pantalla-gente").hidden).toBe(false);
+    (await import("../../i18n")).setLang("en");
+    await turno();
+    expect(porque.textContent).toBe("It was closed so nobody can change it. You can once you finish.");
+    (await import("../../i18n")).setLang("es");
+    icono.click();
     expect(abre).toHaveBeenCalledOnce();
+    // Con el sorteo hecho ya no espera a que termine, y tocarla de nuevo muestra la lista en grande: un botón a la vista siempre hace algo.
+    app.drawn = { beacon: { round: 7, randomness: "ab", signature: "" }, winners: [0] };
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(porque.textContent).toBe("");
+    cerrada.click();
+    expect(porque.textContent).toBe("");
+    expect(abre).toHaveBeenCalledTimes(2);
+    app.drawn = null;
+    cerrada.click();
+    expect(porque.textContent).not.toBe("");
+    // Con otra lista por armar ya no vale.
     app.frozen = null;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(porque.textContent).toBe("");
   });
 
   it("Que lo vean en su celular está en Tu gente, con todas sus letras, y en la compu además arriba, en Pantalla", async () => {

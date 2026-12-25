@@ -575,6 +575,7 @@
      temas. Chico, para que no le compita al nombre en el proyector. */
   /* `width: 0` con `min-width: 100%`: toma el ancho de la tarjeta sin agrandarla, así la pregunta no empuja a la de al lado. */
   .ausente { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; width: 0; min-width: 100%; }
+  .ausente[hidden] { display: none; }
   .ausente-q { flex-basis: 100%; font-size: 16px; font-weight: 800; }
   .ausente-btn {
     min-height: 44px; padding: 4px 12px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer;

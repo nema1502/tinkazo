@@ -154,7 +154,7 @@ describe("Mis sorteos con una lista de personas", () => {
  * sorteo sin líneas da el archivo de siempre, letra por letra. Las demás columnas no cambian.
  */
 describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
-  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato"';
+  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato","no_estaban"';
   const celdas = (linea: string): string[] => linea.slice(1, -1).split('","');
   const fila = (csv: string): string[] => celdas(csv.split("\n")[1] ?? "");
 
@@ -198,7 +198,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo",""`,
+        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
       ].join("\n"),
     );
   });
@@ -210,7 +210,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo",""`,
+        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
       ].join("\n"),
     );
   });

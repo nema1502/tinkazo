@@ -145,7 +145,7 @@ export interface Dict {
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
   lugaresFijos: string;
-  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay No está ni Usar otra lista. */
+  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay Usar otra lista, y No está queda marcado para el final. */
   lugaresPrimero: string;
   /** Issue #102: la misma verdad antes de sellar, cuando el sello trae varios lugares de una. */
   fijosAlNacer: string;
@@ -1503,6 +1503,7 @@ export const T: Record<Lang, Dict> = {
     ausenteDe: (nombre, n, cuales) => `¿No está ${nombre}? ${n > 1 ? `Se sortean de nuevo sus ${n} premios` : cuales ? "Se sortea de nuevo" : "Se sortea de nuevo su premio"}${cuales ? `: ${cuales}` : ""}.`,
     ausenteSi: "Sí, sortear de nuevo",
     ausenteNo: "Cancelar",
+    quienVolvio: "¿Quién volvió?",
     ausenteNota: (nombre, n, otros, premios = 1, equipos = cuadroEsDeEquipos()) =>
       `${nombre} no está: ${premios > 1 ? `sus ${premios} premios se sortean` : "su premio se sortea"} de nuevo entre ${equipos ? `los ${n} equipos` : `las ${n} personas`} que quedan${otros ? ", sin quienes ya ganaron" : ""}. Para seguir, tocá Sellar.`,
     salioVarias: (nombre, veces, premios) => {
@@ -3585,6 +3586,7 @@ export const T: Record<Lang, Dict> = {
     momComo3N: "¿Hay proyector? Conectalo antes de sellar.",
     // Nada de lo que había se pierde (#626, parte 7): lo que estaba en Más formas y en Opciones, con su línea chica.
     momMostrarAria: "Mostrar la lista en grande",
+    momPorQueCerrada: "Se cerró para que nadie la cambie. Al terminar se puede.",
     momStandL: "Para quien pasa",
     momCelularesL: "Cada uno juega",
     momMasPremio: "Premio",
@@ -5112,6 +5114,7 @@ export const T: Record<Lang, Dict> = {
     ausenteDe: (nombre, n, cuales) => `Is ${nombre} not here? ${n > 1 ? `Their ${n} prizes are drawn again` : cuales ? "Drawn again" : "Their prize is drawn again"}${cuales ? `: ${cuales}` : ""}.`,
     ausenteSi: "Yes, draw again",
     ausenteNo: "Cancel",
+    quienVolvio: "Who is back?",
     ausenteNota: (nombre, n, otros, premios = 1, equipos = cuadroEsDeEquipos()) =>
       `${nombre} is not here: ${premios > 1 ? `their ${premios} prizes are drawn` : "their prize is drawn"} again among the ${n} ${equipos ? "teams" : "people"} left${otros ? ", without the other winners" : ""}. To go on, tap Seal.`,
     salioVarias: (nombre, veces, premios) => {
@@ -7149,6 +7152,7 @@ export const T: Record<Lang, Dict> = {
     momComo3B: "The screen goes big and the draw starts by itself. At the end, share the result.",
     momComo3N: "Have a projector? Plug it in before you seal.",
     momMostrarAria: "Show the list full screen",
+    momPorQueCerrada: "It was closed so nobody can change it. You can once you finish.",
     momStandL: "For your booth",
     momCelularesL: "Everyone plays",
     momMasPremio: "Prize",

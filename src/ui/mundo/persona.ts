@@ -3,11 +3,12 @@ import { getLang, t } from "../../i18n";
 import { figuraSvg } from "../../personajes/svg";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
-import { comprobanteDeAhora, habraNoEsta, newDraw, quedanSinMostrar, verDeNuevoElLugar } from "../draw";
+import { comprobanteDeAhora, newDraw, quedanSinMostrar, verDeNuevoElLugar } from "../draw";
 import { quedanPremios } from "../lo-que-sigue";
-import { alTocarAusente, botonAusente } from "../resultado-ganadores";
+import { di, loDe, seMarca } from "../quien-no-esta";
+import { preguntaDeNoEsta } from "../resultado-ganadores";
 import { ts } from "../show/textos";
-import { quienPuedeVolver, volvio, type Salida } from "./noche";
+import { quienesPuedenVolver, volvio, type Salida } from "./noche";
 import { boton, dibujar, nodo, unCuadro } from "./piezas";
 import { ponerEntero } from "./retratos";
 import { tx } from "./textos";
@@ -16,7 +17,7 @@ import { crearVentana, type Ventana } from "./ventana";
 /**
  * A quién le tocó (#773): la persona con su premio en alto y lo que se puede hacer con ella. Verlo de nuevo, Mandar, Comprobar, No
  * está y, si fue reemplazada, Volvió, que pregunta antes porque le saca el premio a quien lo tiene. Cada cosa la hace lo que ya existe: el juego de siempre, Compartir, el comprobante y No está,
- * con su misma pregunta en el mismo lugar. Cómo va el guardado se lee acá, corto, de la misma línea de la página (`#grab-estado`).
+ * con su misma pregunta en el mismo lugar o, con varios premios, con un toque que lo marca y otro que lo saca (`../quien-no-esta.ts`). Cómo va el guardado se lee acá, corto, de la misma línea de la página (`#grab-estado`).
  */
 export interface Persona {
   ventana: Ventana;
@@ -42,9 +43,9 @@ export function conSuPremio(s: Salida, nivel: "chico" | "grande", clase: string)
 }
 
 /** Una pregunta en el lugar del botón que la abre (`caja` lo tiene adentro), con el foco en Cancelar: dos toques seguidos no pierden nada. */
-export function preguntarAca(caja: HTMLElement, b: HTMLButtonElement, dice: string, alSi: () => void): void {
+export function preguntarAca(caja: HTMLElement, b: HTMLButtonElement, dice: string, siDice: string, alSi: () => void): void {
   const si = boton("ausente-btn si", "", `${b.id}-si`), no = boton("ausente-btn");
-  si.textContent = tx("volvioSi");
+  si.textContent = siDice;
   no.textContent = t("ausenteNo");
   si.addEventListener("click", alSi);
   no.addEventListener("click", () => {
@@ -59,10 +60,7 @@ export function preguntarAca(caja: HTMLElement, b: HTMLButtonElement, dice: stri
 }
 
 /** El panel para pagar los premios está puesto (`../pagos-resultado.ts`). */
-const hayPagos = (): boolean => {
-  const caja = $("pagos-box");
-  return caja !== null && caja.style.display !== "none";
-};
+const hayPagos = (): boolean => ($("pagos-box")?.style.display ?? "none") !== "none";
 
 /** Lo que se dice corto del guardado, por cómo va. Lo que falta hacer se dice al lado de la tecla. */
 const cortos: Readonly<Record<string, string>> = { guardando: "grabGuardando", guardado: "grabGuardado" };
@@ -87,16 +85,17 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
     // Un ejemplo no se guarda: no hay nada que comprobar ni que mandar.
     const { lugar } = s, ejemplo = sinGrabar(), enlace = ejemplo ? "" : s.anterior ? s.enlace : comprobanteDeAhora();
     const sePuedeMandar = !ejemplo && !s.anterior && $("btn-proof")?.style.display !== "none" && !($("btn-proof") as HTMLButtonElement | null)?.disabled;
-    const seFue = !ejemplo && !s.anterior && document.querySelector(`#winner-cards .ausente[data-k="${lugar}"]`) !== null;
+    const seFue = !ejemplo && !s.anterior && document.querySelector<HTMLElement>(`#winner-cards .ausente[data-k="${lugar}"]:not([hidden]) button:not([hidden])`), linea = s.anterior ? "" : loDe(lugar);
+    // Si faltaban varios tampoco: volver uno les sacaría el premio también a quienes reemplazaron a los demás.
     // Con un premio que se paga desde acá no se ofrece: a quien reemplazó ya se le pudo haber pagado, y se pagaría dos veces. Con
     // premios del reemplazo por salir tampoco: hasta mostrarlos su resultado no se suelta (`newDraw`).
-    const vuelve = !hayPagos() && !quedanSinMostrar() && !s.anterior && s.enLugarDe && s.enLugarDe === quienPuedeVolver() ? s.enLugarDe : "";
+    const vuelve = !hayPagos() && !quedanSinMostrar() && !s.anterior && quienesPuedenVolver().length < 2 ? s.enLugarDe : "";
     const estado = s.anterior ? "" : ($("grab-estado")?.style.display !== "none" && cortos[$("grab-estado")?.dataset.grabacion ?? ""]) || "";
     const faltan = !ejemplo && !s.anterior && !sePuedeMandar && quedanPremios();
-    const dice = [estado ? tx(estado) : "", faltan ? tx(habraNoEsta() ? "todosSalenNoEsta" : "todosSalen") : ""].filter(Boolean).join(". ");
+    const dice = [estado ? tx(estado) : "", linea, faltan && !linea ? tx("todosSalen") : ""].filter(Boolean).join(". ");
     if (nota.textContent !== dice) nota.textContent = dice;
     // Lo que se guarda cambia solo: los botones no se tocan por eso, ni pierden el foco.
-    const ahora = JSON.stringify([getLang(), s.quien.nombre, s.premio, lugar, s.anterior, enlace, sePuedeMandar, seFue, vuelve]);
+    const ahora = JSON.stringify([getLang(), s.quien.nombre, s.premio, lugar, s.anterior, enlace, sePuedeMandar, !!seFue, linea, vuelve]);
     if (ahora === pintada) return;
     pintada = ahora;
     quien.replaceChildren(conSuPremio(s, "grande", "mu-levanta"));
@@ -116,43 +115,20 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
       a.append(nodo("b", "", tx("comprobar")));
       hacer.append(a);
     }
-    if (vuelve) hacer.append(siVolvio(vuelve, s.quien.nombre));
-    if (seFue) hacer.append(noEsta(lugar));
+    // Volvió: quien está a la vista se queda sin el premio.
+    if (vuelve) hacer.append(conPregunta("mundo-volvio", "volver", di("volvioQuien", { nombre: vuelve }), di("volvioPregunta", { nombre: vuelve, otro: s.quien.nombre }), di("volvioSi"), () => { if (!hayPagos()) volvio(vuelve); }));
+    // La marca: lo que dice y lo que hace es del botón de la página (`alTocarGanadores`, `../draw.ts`).
+    if (seFue) hacer.append(seMarca() ? unCuadro("mundo-no-esta", linea ? "volver" : "persona", () => {
+      seFue.click();
+      pintar();
+      $("mundo-no-esta")?.focus({ preventScroll: true });
+    }, seFue.textContent ?? "") : conPregunta("mundo-no-esta", "persona", t("ausenteBtnCorto"), preguntaDeNoEsta(lugar), t("ausenteSi"), () => newDraw("ausente", lugar)));
   }
 
-  /** Volvió, con su pregunta en el mismo lugar: quien está a la vista se queda sin el premio. */
-  function siVolvio(nombre: string, tiene: string): HTMLElement {
-    const caja = nodo("div", "mu-ausente"), b = unCuadro("mundo-volvio", "volver", () => {
-      preguntarAca(caja, b, tx("volvioPregunta", { nombre, otro: tiene }), cerrarY(() => { if (!hayPagos()) volvio(); }));
-    }, tx("volvio", { nombre }));
+  /** Un cuadro que pregunta antes, en su mismo lugar. */
+  function conPregunta(id: string, ico: string, dice: string, pregunta: string, si: string, alSi: () => void): HTMLElement {
+    const caja = nodo("div", "mu-ausente"), b = unCuadro(id, ico, () => preguntarAca(caja, b, pregunta, si, cerrarY(alSi)), dice);
     caja.append(b);
-    return caja;
-  }
-
-  /** No está, con su pregunta en el mismo lugar, como en la página y en la escena de quien ganó. */
-  function noEsta(k: number): HTMLElement {
-    const caja = nodo("div", "ausente mu-ausente");
-    caja.dataset.k = String(k);
-    const poner = (): void => {
-      dibujar(caja, botonAusente(k, true));
-      const b = caja.querySelector("button");
-      if (b) b.dataset.ico = "persona";
-    };
-    poner();
-    caja.addEventListener("click", (e) => {
-      alTocarAusente(e, (cual) => {
-        void ventana.cerrar(true);
-        newDraw("ausente", cual);
-      });
-      const pregunta = caja.querySelector("[data-ausente-si]") !== null;
-      caja.classList.toggle("mu-pregunta", pregunta);
-      if (!pregunta && caja.isConnected) {
-        poner();
-        caja.querySelector("button")?.focus({ preventScroll: true });
-      }
-      // La pregunta ocupa más que el botón: que se vea entera, con sus dos respuestas.
-      if (pregunta) caja.scrollIntoView?.({ block: "nearest" });
-    });
     return caja;
   }
 
