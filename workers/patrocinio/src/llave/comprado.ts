@@ -36,7 +36,7 @@ import type { Respuesta } from "../servicio";
 import { porQueNoSeUne } from "./rutas-unir";
 import { ERRORES, type Motivo, type OrdenDeLaPersona, type PedidoCupon, type PedidoOrden, type PedidoPago, type SorteosDeLaPersona } from "../../../../src/llave/contrato-portero";
 import { huella, normalizar } from "../altas";
-import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
+import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, VIDA_PARA_PAGAR_MS, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
 import { AJUSTE_PAUSA, type Producto } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { buzonDeLaCuenta, delMismoBuzon } from "./cuentas-de-correo";
@@ -207,6 +207,7 @@ const orden: ManejadorLlave = async (p, c) => {
     {
       usuario: persona,
       producto,
+      conVidaMs: c.cfg.pagosCompra ? VIDA_PARA_PAGAR_MS : 0,
       // Solo para una orden nueva: la que ya está abierta se devuelve igual, como en `/v1/alta/orden`.
       freno: () => {
         if (d.fueraDelPiloto()) return "fuera-del-piloto";

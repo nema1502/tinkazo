@@ -235,6 +235,10 @@ interface Ventana {
   /** Un error ocupa el lugar de la línea del paso: se dice en el pie y la línea no se repite arriba. */
   conFallo: boolean;
   accion: (() => void) | null;
+  /** La ventana se cierra porque la persona pasó a otro paso, y no porque la cerró. */
+  sigueEnOtra: boolean;
+  /** Con qué se abrió: al volver de preparar la cuenta se abre igual. */
+  opciones: OpcionesDeSaldo;
   /** Cuánto falta mandar, para decirlo en el título de la dirección. Null si quien abrió no lo sabe. */
   falta: string | null;
   /** Si la ventana mira sola la llegada, y si esa mirada ya está corriendo. */
@@ -320,6 +324,12 @@ function textoDelCostoDelRetiro(v: Ventana): string[] {
 const bloquea = (e: EstadoParaRecibir, red: NetworkName): boolean =>
   e.estado === "solo-oficial" || e.estado === "no-se-sabe" || e.estado === "otra-red" || e.estado === "billetera-nueva" || e.estado === "creandose" || abrePasoDeLaCuenta(e, red);
 
+/** Cierra la ventana porque sigue otra: quien la abrió lo sabe (`alCerrar`). */
+function pasarAOtroPaso(v: Ventana): void {
+  v.sigueEnOtra = true;
+  v.d.cerrar();
+}
+
 function pantallaDe(v: Ventana, e: EstadoParaRecibir): Pantalla {
   const volverAMirar = { texto: t("saldoVolverAMirar"), accion: () => void mirar(v) };
   const cerrar = { texto: t("acctClose"), accion: () => v.d.cerrar() };
@@ -344,7 +354,7 @@ function pantallaDe(v: Ventana, e: EstadoParaRecibir): Pantalla {
         principal: {
           texto: t("modeSwitchToOfficial"),
           accion: () => {
-            v.d.cerrar();
+            pasarAOtroPaso(v);
             v.deps.pasarAOficial();
           },
         },
@@ -356,9 +366,10 @@ function pantallaDe(v: Ventana, e: EstadoParaRecibir): Pantalla {
         principal: {
           texto: t("cargaCuentaPrimeroBtn"),
           accion: () => {
-            v.d.cerrar();
+            pasarAOtroPaso(v);
             void v.deps.dejarLista().then((lista) => {
-              if (lista) abrirSaldo({ address: v.cuenta }, v.deps);
+              // Con lo que falta y a dónde volver, que si no se pierden en el camino.
+              if (lista) abrirSaldo({ address: v.cuenta }, v.deps, import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? { ...v.opciones, dicho: undefined } : {});
             });
           },
         },
@@ -388,7 +399,7 @@ function pantallaDe(v: Ventana, e: EstadoParaRecibir): Pantalla {
               id: "mandar",
               texto: t("saldoMandarBtn"),
               accion: () => {
-                v.d.cerrar();
+                pasarAOtroPaso(v);
                 v.deps.mandar(v.cuenta, stroops);
               },
             },
@@ -525,7 +536,7 @@ function pantallaDelPremio(v: Ventana, e: EstadoParaRecibir): Pantalla {
           id: "mandar",
           texto: t("saldoMandarBtn"),
           accion: () => {
-            v.d.cerrar();
+            pasarAOtroPaso(v);
             v.deps.mandar(v.cuenta, stroops);
           },
         });
@@ -886,8 +897,11 @@ export interface OpcionesDeSaldo {
    * vista no cambia nada: la dirección para cargar llega con la cuenta que organiza con Google.
    */
   vista?: Vista;
-  /** Se llama cuando la ventana se cierra, para que quien la abrió vuelva a leer el saldo. */
-  alCerrar?: () => void;
+  /**
+   * Se llama cuando la ventana se cierra, para que quien la abrió vuelva a leer el saldo. `sigueEnOtra`: no la cerró la persona, pasó a otro paso
+   * (Mandar, dejar la cuenta lista). Ahí todavía no terminó, y no se le abre nada encima.
+   */
+  alCerrar?: (sigueEnOtra: boolean) => void;
   /** Cuánto falta mandar, ya escrito para mostrar (por ejemplo 1,50). Con esto la dirección para cargar lo dice en su título. */
   falta?: string;
   /** Mirar sola si llegaron dólares mientras la dirección está a la vista, sin esperar a que toquen Ya lo mandé. */
@@ -926,6 +940,8 @@ export function abrirSaldo(o: { address: string }, deps: Partial<DepsDeSaldo> = 
     activado: false,
     conFallo: false,
     accion: null,
+    sigueEnOtra: false,
+    opciones,
     falta: opciones.falta ?? null,
     vigilar: opciones.vigilar === true,
     vigilando: false,
@@ -938,7 +954,7 @@ export function abrirSaldo(o: { address: string }, deps: Partial<DepsDeSaldo> = 
     onCerrar: () => {
       v.abierta = false;
       v.fila.detener();
-      opciones.alCerrar?.();
+      opciones.alCerrar?.(v.sigueEnOtra);
     },
   });
   v.d.card.classList.add("dlg-saldo");

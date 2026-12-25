@@ -1,12 +1,13 @@
 /**
- * Lo que el portero guarda de los pagos clásicos que paga: el pago de un premio y el retiro, cada uno con su costo. Son dos
+ * Lo que el portero guarda de los pagos clásicos que paga: el pago de un premio y el retiro, cada uno con su costo, y la compra. Son dos
  * tablas en el mismo SQLite del objeto:
  *
  * - `pagos_portero`: una fila por transacción, con la forma, la cuenta que paga, su estado y lo que se estima y lo que cobró
  *   la red de comisión. Es lo que decide si un pago se puede reservar (los topes) y lo que cierra la alarma. Se purga.
  * - `retiros_cobrados`: el hash de cada pago con costo que se pagó (un retiro o, desde que lleva el suyo, un premio), con la
  *   cuenta y el costo exacto que exigía. Conserva su nombre para no mover datos guardados. No se purga. Es lo que `cobros.ts`
- *   usa para reconocer, por la transacción, el pago del costo que llega a la cuenta de cobros, sin mirar su nota.
+ *   usa para reconocer, por la transacción, el pago del costo que llega a la cuenta de cobros, sin mirar su nota. Una compra no
+ *   se anota nunca acá: es el pago de una orden, y anotada como un costo no se le daría a nadie.
  *
  * Los pagos van en tablas propias y no en `uso` a propósito: `Cupos.reservar` trata todo lo que no es un sello como un sorteo
  * y `gastoDeLaVentana` suma toda la tabla `uso`. Un presupuesto aparte hace que un abuso de pagos no deje sin sellos al
@@ -43,7 +44,17 @@ export const PREMIOS_POR_SORTEO = 50;
 export const PREMIOS_RECHAZADOS_POR_ORGANIZADOR_DIA = 5;
 /** Premios hacia un mismo destino que la red rechazó al aplicarlos en 24 horas: protege a quien organiza de un ganador malicioso. */
 export const PREMIOS_RECHAZADOS_POR_DESTINO_DIA = 2;
-/** Intentos de una cuenta que la red no tomó (devueltos) en 24 horas, sumando las dos formas. */
+/** Compras que acepta una cuenta en 24 horas. */
+export const COMPRAS_POR_CUENTA_DIA = 10;
+/** Compras de una cuenta que la red rechazó al aplicarlas en 24 horas: cada una cuesta una comisión y no trae nada. */
+export const COMPRAS_RECHAZADAS_POR_CUENTA_DIA = 2;
+/**
+ * Pagos de una misma orden que costaron comisión o pudieron costarla y no entraron (la red los aplicó y fallaron, o los tuvo en el aire)
+ * en 24 horas, desde cualquier cuenta: así nadie gasta comisiones repitiendo el de una orden que nunca entra. Los que la red rechazó al
+ * recibirlos no cuentan: no cuestan nada, y con ellos cualquiera que sepa el id de una orden podría frenarle el pago a su dueño.
+ */
+export const COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA = 5;
+/** Intentos de una cuenta que la red no tomó (devueltos) en 24 horas, sumando todas las formas. */
 export const DEVUELTOS_POR_CUENTA_DIA = 10;
 /** Lo que Horizon dice que fallaría, por cuenta y por hora. Lo cuenta el servicio en memoria, antes de ir a Horizon. */
 export const FALLARIA_POR_CUENTA_HORA = 20;
@@ -75,6 +86,11 @@ export const MARGEN_OCUPADO_S = 60;
  * ocupan el mismo lugar. Frena solo a esa cuenta.
  */
 export const EN_EL_AIRE_SIN_ENTRAR_POR_CUENTA_HORA = 2;
+/**
+ * Cuántas firmas explican, como mucho, las compras de una misma orden en la vigilancia: la que entró y las que no
+ * (`COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA`). Una orden con más intentos no tapa firmas que se gastan por otro lado.
+ */
+export const FIRMAS_POR_ORDEN = COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA + 1;
 /** Cuántos pagos en el aire mira la alarma en cada vuelta, como mucho. */
 export const PENDIENTES_POR_VUELTA = 50;
 
@@ -101,6 +117,16 @@ export const AJUSTES_DE_PAUSA = {
   "alta-premio": "altas_premio_pausado",
 } as const;
 
+/** Lo mismo, para la compra. */
+export const AJUSTE_PAUSA_COMPRA = "pagos_compra_pausado";
+
+/** Los topes por cuenta de cada forma en 24 horas: los pagos, los que la red rechazó y cómo se llama el tope en la respuesta. */
+const TOPES_POR_CUENTA = {
+  premio: { dia: PREMIOS_POR_ORGANIZADOR_DIA, rechazados: PREMIOS_RECHAZADOS_POR_ORGANIZADOR_DIA, que: "premios" },
+  retiro: { dia: RETIROS_POR_CUENTA_DIA, rechazados: RETIROS_RECHAZADOS_POR_CUENTA_DIA, que: "retiros" },
+  compra: { dia: COMPRAS_POR_CUENTA_DIA, rechazados: COMPRAS_RECHAZADAS_POR_CUENTA_DIA, que: "compras" },
+} as const;
+
 /** Los estados que gastan presupuesto: lo devuelto (que la red no tomó) no cuenta. */
 const GASTAN = "('reservado','enviado','ok','fallo')";
 /** Los estados en que un pago sigue en el aire. */
@@ -109,6 +135,8 @@ const EN_EL_AIRE = "('reservado','enviado')";
 const OCUPAN_PUESTO = "('reservado','enviado','ok')";
 /** Los premios de un sorteo que cuentan para su tope, y el que ocupa un puesto: el contrato, el número y el puesto. */
 const DEL_SORTEO = `forma = 'premio' AND contrato = ? AND sorteo = ? AND estado IN ${OCUPAN_PUESTO}`;
+/** Las compras de una orden, que va en la columna `sorteo`. */
+const DE_LA_ORDEN = "forma = 'compra' AND sorteo = ?";
 /** Un hash de transacción en hexadecimal minúscula. */
 const HASH = /^[0-9a-f]{64}$/;
 
@@ -155,6 +183,12 @@ const CREACIONES: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["retiros_cobrados_envuelta", "CREATE INDEX IF NOT EXISTS retiros_cobrados_envuelta ON retiros_cobrados (envuelta)"],
 ];
 
+/** Una sola compra por orden en el aire o adentro. Aparte de `CREACIONES`: si no se puede crear, queda apagada solo la compra. */
+const INDICE_DE_COMPRAS = [
+  "CREATE UNIQUE INDEX IF NOT EXISTS pagos_portero_orden ON pagos_portero (sorteo)",
+  "WHERE forma = 'compra' AND estado IN ('reservado','enviado','ok')",
+].join(" ");
+
 /** Un pago guardado, con los nombres del código. */
 export interface FilaDePago {
   /** El hash de la transacción interna, la que firma la persona, en hexadecimal. */
@@ -166,7 +200,7 @@ export interface FilaDePago {
   cuenta: string;
   /** Si la cuenta estaba en el libro al reservar: solo esas firmas se explican en la vigilancia. */
   delLibro: boolean;
-  /** Premio: el contrato oficial de ese momento, y el número y el puesto del sorteo. Null en el retiro. */
+  /** Premio: el contrato oficial de ese momento, y el número y el puesto del sorteo. Null en el retiro. En la compra, `sorteo` es su orden. */
   contrato: string | null;
   sorteo: string | null;
   puesto: number | null;
@@ -199,8 +233,10 @@ export interface PedidoDePago {
   vence: number;
   /** El premio: de qué sorteo y puesto, a quién y cuántos ganadores tiene el sorteo. Obligatorio en el premio. */
   premio: { contrato: string; sorteo: string; puesto: number; destino: string; ganadores: number } | null;
-  /** El costo exacto que exige la segunda operación, en diezmillonésimas de USDC. Obligatorio en las dos formas. */
+  /** El costo exacto que exige la segunda operación, en diezmillonésimas de USDC. Obligatorio en el premio y el retiro, y null en la compra. */
   costo: number | null;
+  /** La compra: el id de su orden. Obligatorio en ella y sin él en las demás. */
+  orden?: string | null;
 }
 
 /** Los topes que se mueven en caliente: los resuelve quien llama (la variable o el ajuste) y siempre con su techo. */
@@ -219,7 +255,9 @@ export type FrenoDePago =
   | { motivo: "puesto-usado"; hash: string; estado: Estado }
   | { motivo: "cupo-sorteo"; max: number }
   | { motivo: "otro-en-curso"; hash: string; vence: number }
-  | { motivo: "cupo-cuenta"; que: "intentos" | "rechazos" | "retiros" | "premios"; liberaEn: number; max: number }
+  | { motivo: "orden-usada"; hash: string; estado: Estado }
+  | { motivo: "cupo-orden"; liberaEn: number; max: number }
+  | { motivo: "cupo-cuenta"; que: "intentos" | "rechazos" | "retiros" | "premios" | "compras"; liberaEn: number; max: number }
   | { motivo: "destino-frenado"; liberaEn: number }
   | { motivo: "fondo"; detalle: "presupuesto" }
   | { motivo: "fondo"; detalle: "rechazos"; liberaEn: number }
@@ -292,17 +330,27 @@ function conTexto(x: unknown): boolean {
  *
  * - Los topes: enteros desde 0. Un tope en 0 frena todo, que es el lado seguro.
  * - El pedido: un hash de verdad (es lo que reconoce el costo), la oferta y el vencimiento enteros y positivos, y un costo
- *   entero y positivo en las dos formas.
+ *   entero y positivo en el premio y el retiro.
  * - El premio: con su contrato y su sorteo, entre 1 y 300 ganadores y un puesto que existe en ese sorteo. El servicio contesta
  *   `puesto` antes de llegar acá: esto es la segunda red.
  * - El retiro: sin premio.
+ * - La compra: con su orden, sin premio y sin costo.
  */
 function revisarPedido(p: PedidoDePago, lim: LimitesDePagos): void {
   if (!entero(lim.topePagos, 0) || !entero(lim.rechazosPorDia, 0)) {
     throw new Error("pago-topes");
   }
   const sobre = HASH.test(p.hash) && (p.envuelta === null || HASH.test(p.envuelta)) && conTexto(p.cuenta);
-  if (!sobre || !entero(p.estimado, 1) || !entero(p.vence, 1) || !entero(p.costo, 1)) {
+  if (!sobre || !entero(p.estimado, 1) || !entero(p.vence, 1)) {
+    throw new Error("pago-forma");
+  }
+  if (p.forma === "compra") {
+    if (!conTexto(p.orden) || p.premio !== null || p.costo !== null) {
+      throw new Error("pago-forma");
+    }
+    return;
+  }
+  if (!entero(p.costo, 1) || conTexto(p.orden)) {
     throw new Error("pago-forma");
   }
   if (p.forma === "premio") {
@@ -364,6 +412,8 @@ interface Conteo {
 export class UsoDePagos {
   /** Lo que no se pudo crear al arrancar, por nombre. */
   private readonly sinCrear: string[] = [];
+  /** Si está el índice de las compras: sin él no se paga ninguna. */
+  private conCompras = false;
   private avisoDeCostoDado = false;
   /** El día UTC (en días desde 1970) del último aviso del freno general de rechazos, por forma. */
   private readonly avisoDeFreno = new Map<FormaDePago, number>();
@@ -395,6 +445,12 @@ export class UsoDePagos {
       }
     }
     this.sumarTomado();
+    try {
+      this.sql.exec(INDICE_DE_COMPRAS);
+      this.conCompras = true;
+    } catch {
+      // Sin su índice, la compra queda apagada y lo demás sigue.
+    }
   }
 
   /**
@@ -418,6 +474,11 @@ export class UsoDePagos {
   /** Si las dos tablas y sus índices están: sin eso no se paga ningún pago. */
   disponible(): boolean {
     return this.sinCrear.length === 0;
+  }
+
+  /** Si se pueden pagar compras: lo de todas las formas y, además, su índice. */
+  disponibleParaCompras(): boolean {
+    return this.disponible() && this.conCompras;
   }
 
   /** Lo que no se pudo crear al arrancar, por nombre. Vacío si está todo. */
@@ -473,7 +534,7 @@ export class UsoDePagos {
    * Si Tinkazo ya conoce a la cuenta que paga: está en el libro, cobró un premio que pagó el portero o ya hizo un pago por el
    * portero que entró bien. Abrir una cuenta nueva en la red no alcanza.
    */
-  private conocida(p: PedidoDePago): boolean {
+  private conocida(p: Pick<PedidoDePago, "cuenta" | "delLibro">): boolean {
     if (p.delLibro) {
       return true;
     }
@@ -496,6 +557,12 @@ export class UsoDePagos {
    */
   puestoUsado(contrato: string, sorteo: string, puesto: number): { hash: string; estado: Estado } | null {
     const f = this.filas(`SELECT hash, estado FROM pagos_portero WHERE ${DEL_SORTEO} AND puesto = ? LIMIT 1`, contrato, sorteo, puesto)[0];
+    return f ? { hash: String(f.hash), estado: String(f.estado) as Estado } : null;
+  }
+
+  /** La compra de esa orden que está en el aire o que ya entró, o null: mientras esté, no se paga otra. */
+  ordenUsada(orden: string): { hash: string; estado: Estado } | null {
+    const f = this.filas(`SELECT hash, estado FROM pagos_portero WHERE ${DE_LA_ORDEN} AND estado IN ${OCUPAN_PUESTO} LIMIT 1`, orden)[0];
     return f ? { hash: String(f.hash), estado: String(f.estado) as Estado } : null;
   }
 
@@ -525,8 +592,8 @@ export class UsoDePagos {
   }
 
   /**
-   * Los topes, en este orden: el puesto y el sorteo, uno en el aire, los de la cuenta, los generales y el presupuesto. Sin
-   * las tablas enteras (una tabla o un índice que no se pudo crear, también el único del puesto) no se reserva nada.
+   * Los topes, en este orden: el puesto y el sorteo, uno en el aire, los de la orden de una compra, los de la cuenta, los
+   * generales y el presupuesto. Sin las tablas enteras (una tabla o un índice que no se pudo crear, también el único del puesto) no se reserva nada.
    */
   private frenar(p: PedidoDePago, ahora: number, lim: LimitesDePagos): FrenoDePago | null {
     if (!this.disponible()) {
@@ -555,26 +622,39 @@ export class UsoDePagos {
       return { motivo: "otro-en-curso", hash: String(otro.hash), vence: Number(otro.vence) };
     }
 
+    if (p.forma === "compra") {
+      const orden = p.orden as string;
+      const usada = this.ordenUsada(orden);
+      if (usada) {
+        return { motivo: "orden-usada", ...usada };
+      }
+      const costaron = "(estado = 'fallo' OR (estado = 'devuelto' AND tomado IS NOT NULL))";
+      const noEntraron = this.contar(`${DE_LA_ORDEN} AND ${costaron} AND creado > ?`, orden, desde);
+      if (noEntraron.n >= COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA) {
+        return { motivo: "cupo-orden", liberaEn: dia(noEntraron), max: COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA };
+      }
+    }
+
     const devueltos = this.contar("cuenta = ? AND estado = 'devuelto' AND creado > ?", p.cuenta, desde);
     if (devueltos.n >= DEVUELTOS_POR_CUENTA_DIA) {
       return { motivo: "cupo-cuenta", que: "intentos", liberaEn: dia(devueltos), max: DEVUELTOS_POR_CUENTA_DIA };
     }
-    // Los que quedaron en el aire y nunca entraron, en la última hora: el pago válido con la secuencia gastada por fuera.
-    const sinEntrar = this.contar("cuenta = ? AND estado = 'devuelto' AND tomado IS NOT NULL AND creado > ?", p.cuenta, ahora - HORA_MS);
+    // Los que quedaron en el aire y nunca entraron, en la última hora: el pago válido con la secuencia gastada por fuera. Las compras
+    // llevan su propia cuenta: dos que no entraron no le frenan a esa cuenta el envío de un premio ni un retiro, y al revés.
+    const deSuClase = p.forma === "compra" ? "forma = 'compra'" : "forma <> 'compra'";
+    const sinEntrar = this.contar(`cuenta = ? AND ${deSuClase} AND estado = 'devuelto' AND tomado IS NOT NULL AND creado > ?`, p.cuenta, ahora - HORA_MS);
     if (sinEntrar.n >= EN_EL_AIRE_SIN_ENTRAR_POR_CUENTA_HORA) {
       const liberaEn = (sinEntrar.masVieja ?? ahora) + HORA_MS;
       return { motivo: "cupo-cuenta", que: "intentos", liberaEn, max: EN_EL_AIRE_SIN_ENTRAR_POR_CUENTA_HORA };
     }
-    const esRetiro = p.forma === "retiro";
-    const rechazadosMax = esRetiro ? RETIROS_RECHAZADOS_POR_CUENTA_DIA : PREMIOS_RECHAZADOS_POR_ORGANIZADOR_DIA;
+    const suyos = TOPES_POR_CUENTA[p.forma];
     const rechazados = this.contar("cuenta = ? AND forma = ? AND estado = 'fallo' AND creado > ?", p.cuenta, p.forma, desde);
-    if (rechazados.n >= rechazadosMax) {
-      return { motivo: "cupo-cuenta", que: "rechazos", liberaEn: dia(rechazados), max: rechazadosMax };
+    if (rechazados.n >= suyos.rechazados) {
+      return { motivo: "cupo-cuenta", que: "rechazos", liberaEn: dia(rechazados), max: suyos.rechazados };
     }
     const delDia = this.contar(`cuenta = ? AND forma = ? AND estado IN ${GASTAN} AND creado > ?`, p.cuenta, p.forma, desde);
-    const delDiaMax = esRetiro ? RETIROS_POR_CUENTA_DIA : PREMIOS_POR_ORGANIZADOR_DIA;
-    if (delDia.n >= delDiaMax) {
-      return { motivo: "cupo-cuenta", que: esRetiro ? "retiros" : "premios", liberaEn: dia(delDia), max: delDiaMax };
+    if (delDia.n >= suyos.dia) {
+      return { motivo: "cupo-cuenta", que: suyos.que, liberaEn: dia(delDia), max: suyos.dia };
     }
     if (p.premio !== null) {
       const alDestino = this.contar(
@@ -618,6 +698,21 @@ export class UsoDePagos {
   }
 
   /**
+   * Si una compra nueva de esa cuenta se toparía con un tope general: el de los fallos del día, con la misma regla que `frenar`, o el
+   * presupuesto. No escribe nada.
+   */
+  compraFrenada(p: Pick<PedidoDePago, "cuenta" | "delLibro" | "estimado">, ahora: number, lim: LimitesDePagos): boolean {
+    if (this.gastoDeLaVentana(ahora) + p.estimado > lim.topePagos) {
+      return true;
+    }
+    if (this.fallosQueSuman("compra", ahora, lim.rechazosPorDia).liberaEn === null) {
+      return false;
+    }
+    const conocida = lim.rechazosPorDia >= 1 && this.conocida(p);
+    return !conocida || this.contar("cuenta = ? AND forma = 'compra' AND estado = 'fallo' AND creado > ?", p.cuenta, ahora - DIA_MS).n > 0;
+  }
+
+  /**
    * Reserva de una vez el puesto, el lugar de la cuenta y el presupuesto, o dice qué lo frena. Síncrono y todo o nada.
    *
    * - Un hash que ya estaba contado (reservado, enviado o cerrado) no se cuenta de nuevo: `yaContado`.
@@ -654,7 +749,7 @@ export class UsoDePagos {
         p.cuenta,
         p.delLibro ? 1 : 0,
         premio ? premio.contrato : null,
-        premio ? premio.sorteo : null,
+        premio ? premio.sorteo : (p.orden ?? null),
         premio ? premio.puesto : null,
         premio ? huellaDeDestino(premio.destino) : null,
         ahora,
@@ -698,8 +793,8 @@ export class UsoDePagos {
    *
    * - Un pago en el aire pasa a `ok` o `fallo`.
    * - Un pago que se dio por devuelto y entró igual también: si fuera un premio y quedara devuelto, su puesto quedaría libre
-   *   con la plata ya pagada, y se podría pagar dos veces. Si ese puesto ya lo ocupa otro pago, entraron los dos: queda
-   *   devuelto con lo que cobró la red y se anota `pago-doble` en la bitácora, sin lanzar.
+   *   con la plata ya pagada, y se podría pagar dos veces. Lo mismo la orden de una compra. Si ese puesto ya lo
+   *   ocupa otro pago, entraron los dos: queda devuelto con lo que cobró la red y se anota `pago-doble` en la bitácora, sin lanzar.
    * - Un pago ya cerrado no cambia de estado: una transacción que entró no cambia de resultado, y un premio pagado que pasara
    *   a `fallo` liberaría su puesto. Solo se anota lo cobrado si todavía no se sabía.
    */
@@ -715,9 +810,11 @@ export class UsoDePagos {
     if (f.estado === "devuelto") {
       const { contrato, sorteo, puesto } = f;
       const conPuesto = estado === "ok" && contrato !== null && sorteo !== null && puesto !== null;
-      const otro = conPuesto ? this.puestoUsado(contrato, sorteo, puesto) : null;
+      const compra = f.forma === "compra" && estado === "ok" && sorteo !== null;
+      const otro = conPuesto ? this.puestoUsado(contrato, sorteo, puesto) : compra ? this.ordenUsada(sorteo) : null;
       if (otro && otro.hash !== hashInterno) {
-        // Otro pago de ese puesto está en el aire o entró: no se pisa a ninguno de los dos (el índice único no lo dejaría).
+        // Otro pago de ese puesto, o de esa orden, está en el aire o entró: no se pisa a ninguno de los dos (el índice único no lo
+        // dejaría).
         this.sql.exec("UPDATE pagos_portero SET real = ? WHERE hash = ? AND estado = 'devuelto'", real, hashInterno);
         this.registrar("error-interno", { donde: "pago-doble", forma: f.forma });
         return;
@@ -779,6 +876,13 @@ export class UsoDePagos {
     return this.filas(consulta, premio.contrato, premio.sorteo, premio.puesto, hashInterno, margenS, ahoraS, max).map(filaDePago);
   }
 
+  /** Lo mismo, para las compras de una orden. Primero las que la red tuvo en el aire, que son las que pueden aparecer. */
+  devueltosDeLaOrden(orden: string, hashInterno: string, ahoraS: number, margenS: number, max: number): FilaDePago[] {
+    const donde = `${DE_LA_ORDEN} AND estado = 'devuelto' AND hash <> ? AND vence + ? >= ?`;
+    const consulta = `SELECT * FROM pagos_portero WHERE ${donde} ORDER BY tomado IS NULL, creado DESC, hash LIMIT ?`;
+    return this.filas(consulta, orden, hashInterno, margenS, ahoraS, max).map(filaDePago);
+  }
+
   /**
    * Lo que sigue en el aire desde antes de `antes` (ms), en orden de creación, a lo sumo `max`: para preguntarle a la red qué fue
    * de cada uno. Con `despuesDe`, desde el que sigue a ese: así la alarma rota y ninguna fila queda sin mirar aunque haya más que
@@ -804,23 +908,43 @@ export class UsoDePagos {
   /**
    * Las firmas de cuentas de Google que explican estos pagos desde `desde` (ms): solo las filas de cuentas que estaban en el
    * libro (las que cobran una firma de 20 créditos), en cualquier estado, también el devuelto: la persona firmó aunque la
-   * red no lo haya tomado. Un retiro de una billetera propia no cuesta créditos y no tapa nada. Solo cifras.
+   * red no lo haya tomado. Un retiro de una billetera propia no cuesta créditos y no tapa nada.
+   *
+   * Las compras de cuentas del libro van igual, y cada orden explica como mucho `FIRMAS_POR_ORDEN`. La cuenta que paga la de una persona de
+   * la llave no está en el libro, y tampoco una billetera de afuera, que no gasta ninguna firma. Por eso de esas cuenta solo la que un ledger
+   * aplicó, y una por orden: lo que la red rechaza al recibirlo es gratis, y con eso se taparían firmas gastadas por otro lado. A una
+   * persona de la llave a la que no le entró le queda esa firma sin explicar. `ComprasQr.firmas` deja afuera las que se cuentan acá, así ninguna explica dos. `compras` viene
+   * solo si hubo alguna. Solo cifras.
    */
-  firmas(desde: number): { premios: number; retiros: number } {
+  firmas(desde: number): { premios: number; retiros: number; compras?: number } {
     const donde = "WHERE del_libro = 1 AND forma = ? AND creado > ?";
     const porForma = (forma: FormaDePago) => this.numero(`SELECT COUNT(*) AS n FROM pagos_portero ${donde}`, forma, desde);
-    return { premios: porForma("premio"), retiros: porForma("retiro") };
+    const porOrden = [
+      "SELECT SUM(del_libro = 1) AS suyas, SUM(del_libro = 0 AND estado IN ('ok','fallo')) AS ajenas",
+      "FROM pagos_portero WHERE forma = 'compra' AND creado > ? GROUP BY sorteo",
+    ].join(" ");
+    const compras = this.numero(`SELECT COALESCE(SUM(MIN(suyas + MIN(ajenas, 1), ${FIRMAS_POR_ORDEN})), 0) AS n FROM (${porOrden})`, desde);
+    return { premios: porForma("premio"), retiros: porForma("retiro"), ...(compras > 0 ? { compras } : {}) };
   }
 
   /** Las sumas del día móvil, sin ninguna cuenta ni sorteo. */
   resumen(ahora: number): ResumenDePagos {
+    const deUna = (forma: FormaDePago) => this.resumenDeUna(forma, ahora);
+    return { gasto24h: this.gastoDeLaVentana(ahora), enElAire: this.enElAire(), premio: deUna("premio"), retiro: deUna("retiro") };
+  }
+
+  /** Lo mismo de las compras, aparte: se muestra solo si están prendidas o hubo alguna. */
+  resumenDeCompra(ahora: number): ResumenDeUnaForma {
+    return this.resumenDeUna("compra", ahora);
+  }
+
+  private resumenDeUna(forma: FormaDePago, ahora: number): ResumenDeUnaForma {
     const desde = ahora - DIA_MS;
-    const deUna = (forma: FormaDePago): ResumenDeUnaForma => ({
+    return {
       enElAire: this.numero(`SELECT COUNT(*) AS n FROM pagos_portero WHERE forma = ? AND estado IN ${EN_EL_AIRE}`, forma),
       ok24h: this.numero("SELECT COUNT(*) AS n FROM pagos_portero WHERE forma = ? AND estado = 'ok' AND creado > ?", forma, desde),
       fallo24h: this.numero("SELECT COUNT(*) AS n FROM pagos_portero WHERE forma = ? AND estado = 'fallo' AND creado > ?", forma, desde),
-    });
-    return { gasto24h: this.gastoDeLaVentana(ahora), enElAire: this.enElAire(), premio: deUna("premio"), retiro: deUna("retiro") };
+    };
   }
 
   // ---------- el costo de un retiro o de un premio, para cobros.ts ----------

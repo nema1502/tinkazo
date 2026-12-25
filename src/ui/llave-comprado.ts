@@ -15,6 +15,7 @@
  *   recordado, o con lo que el portero contestó en la página hace menos de 2 minutos, no espera (la pregunta sigue de fondo).
  *   Si no, espera la respuesta del portero, como mucho un segundo y medio: si no llegó, abre como antes, y la respuesta que llega
  *   después queda para la próxima vez.
+ * - `pagoConLaLlave`: preguntar por una orden que ya se pidió, sin abrir nunca una ventana.
  * - `abrirCuponConLaLlave`: la ventana para escribir el cupón y usarlo con la llave.
  */
 import { esc } from "../dom";
@@ -22,7 +23,7 @@ import { getLang, t } from "../i18n";
 import { cargarLlave } from "../llave/carga";
 import type { LoCompradoDeLaLlave } from "../llave/comprado";
 import { loQueAtiendeRecordado, recordarBolsaUnica, recordarLoQueAtiende } from "../llave/sin-resolver";
-import { textoDelError } from "../stellar/alta-api";
+import { type PagoDeOrden, type ResultadoDeAlta, textoDelError } from "../stellar/alta-api";
 import { network } from "../stellar/config";
 import { normalizar } from "../stellar/cupon-codigo";
 import { cuponGuardado, olvidarCupon } from "../stellar/cupon-guardado";
@@ -138,10 +139,15 @@ export function adelantarLoComprado(): void {
   if (network.name === "mainnet") void conoceLoComprado();
 }
 
-/** Para las pruebas: olvida lo que se supo en la página. */
-export function olvidarLoSabido(): void {
+/** La persona pidió probar de nuevo: lo que se recordaba porque el portero no contestó, o porque no atendía nada, se pregunta otra vez. */
+export function volverAPreguntar(): void {
   sinSaberHasta = 0;
   nadaHasta = 0;
+}
+
+/** Para las pruebas: olvida lo que se supo en la página. */
+export function olvidarLoSabido(): void {
+  volverAPreguntar();
   ultimoSabido = null;
   preguntando = null;
 }
@@ -169,6 +175,34 @@ export async function loCompradoConLaLlave(volverA: HTMLElement | null = null, e
     return { ...llave, ofrece };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Cómo está el pago de una orden de `persona`, con la sesión que ya hay en la pestaña. Corre sola, así que nunca pide confirmar con Google: sin
+ * la sesión contesta `sin-token`. Tampoco depende de lo que el portero ofrezca hoy: con la venta y el cupón en pausa, un pago ya hecho se
+ * sigue viendo. `sigueSiendo` dice si esa persona sigue adentro: con otra en la página no se lee su sesión, porque leerla con otro nombre la
+ * borraría. Nunca lanza.
+ */
+export async function pagoConLaLlave(id: string, persona: string, sigueSiendo: () => boolean): Promise<ResultadoDeAlta<PagoDeOrden>> {
+  const no = (motivo: string, clave: string): ResultadoDeAlta<PagoDeOrden> => ({ ok: false, clave, vars: {}, motivo, estado: 0 });
+  try {
+    const m = await cargarLlave();
+    const lp = laLlave();
+    if (!lp) return no("sin-red", "altaErrServicio");
+    const red = lp.contexto.fila.nombre;
+    const guardada = sigueSiendo() ? m.sesionGuardada(red, Date.now(), undefined, undefined, persona) : null;
+    if (!guardada) return no("sin-token", "clErrSesion");
+    const llave = m.loCompradoConLaSesion(lp.contexto.cliente, {
+      sesion: async () => guardada.sesion,
+      olvidar: (s) => {
+        if (m.sesionGuardada(red, Date.now())?.sesion === s) m.olvidarSesion(red);
+      },
+      idioma: getLang,
+    });
+    return await llave.pago(id);
+  } catch {
+    return no("sin-red", "altaErrServicio");
   }
 }
 

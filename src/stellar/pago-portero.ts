@@ -4,7 +4,7 @@ import { TOPE_CUPO_MS, TOPE_PAGO_MS } from "./patrocinador";
 
 /**
  * El cliente del servicio de comisiones para los pagos que hace una cuenta de Google: el pago del premio de un sorteo y
- * el retiro, cada uno con su costo. La cuenta firma sin el patrocinio del proveedor de cuentas y lo firmado se manda acá, al
+ * el retiro, cada uno con su costo, y la compra de una orden, que no lleva costo. La cuenta firma sin el patrocinio del proveedor de cuentas y lo firmado se manda acá, al
  * portero, que paga la comisión de la red con su propia cuenta. Nunca vuelve al envío del proveedor.
  *
  * Tres pedidos al portero y uno a la red:
@@ -22,8 +22,10 @@ import { TOPE_CUPO_MS, TOPE_PAGO_MS } from "./patrocinador";
 
 type Fetch = typeof fetch;
 
-/** Las dos formas de pago que paga el portero. */
-export type FormaDelPago = "premio" | "retiro";
+/** Las formas de pago que paga el portero. */
+export type FormaDelPago = "premio" | "retiro" | "compra";
+/** Las que llevan su costo en un segundo pago. */
+export type FormaConCosto = Exclude<FormaDelPago, "compra">;
 
 /* ------------------------------------------------------------------ lo que dice el cupo */
 
@@ -33,6 +35,8 @@ export interface PagosDelPortero {
   premio: boolean;
   /** Si atendería ahora un retiro. */
   retiro: boolean;
+  /** Si atendería ahora una compra. No viene si el portero no la tiene prendida: entonces no se ofrece. */
+  compra?: boolean;
   /** El costo del retiro que exige, en stroops, o `null` si no está configurado. */
   costoRetiro: bigint | null;
   /**
@@ -44,7 +48,7 @@ export interface PagosDelPortero {
    * Los costos que acepta en cada forma, con el de ahora primero. Solo viene mientras dura un cambio de costos: entonces los dos
    * campos de arriba dicen el de antes, que es el que comparan las páginas abiertas desde antes (`costo-vigente.ts`).
    */
-  costos?: Readonly<Record<FormaDelPago, readonly bigint[]>>;
+  costos?: Readonly<Record<FormaConCosto, readonly bigint[]>>;
   /** El pago de esta cuenta que sigue en el aire, si hay uno: su hash, su forma y hasta cuándo puede entrar (segundos). */
   enCurso: { hash: string; forma: FormaDelPago; vence: number } | null;
 }
@@ -54,7 +58,7 @@ export type LecturaDePagos = { tipo: "pagos"; pagos: PagosDelPortero } | { tipo:
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 const esHash = (x: unknown): x is string => typeof x === "string" && /^[0-9a-f]{64}$/i.test(x);
-const esForma = (x: unknown): x is FormaDelPago => x === "premio" || x === "retiro";
+const esForma = (x: unknown): x is FormaDelPago => x === "premio" || x === "retiro" || x === "compra";
 
 /** El costo que dice el portero: `null` si no hay, o un número entero y positivo de stroops. `undefined` si no se entiende. */
 function costoDelCupo(x: unknown): bigint | null | undefined {
@@ -65,7 +69,7 @@ function costoDelCupo(x: unknown): bigint | null | undefined {
 }
 
 /** Los costos que acepta en cada forma. `undefined` si no se entienden: ante la duda no se pide ninguna firma. */
-function costosDelCupo(x: unknown): Record<FormaDelPago, bigint[]> | undefined {
+function costosDelCupo(x: unknown): Record<FormaConCosto, bigint[]> | undefined {
   if (!esObjeto(x) || !Array.isArray(x.premio) || !Array.isArray(x.retiro)) return undefined;
   const leer = (lista: unknown[]): bigint[] | undefined => {
     const montos = lista.map(costoDelCupo).filter((m) => typeof m === "bigint");
@@ -99,7 +103,7 @@ export function leerPagosDelCupo(estado: number, cuerpo: unknown): LecturaDePago
   const costoPremio = p.costoPremio === undefined ? null : costoDelCupo(p.costoPremio);
   const enCurso = enCursoDelCupo(p.enCurso);
   if (costoRetiro === undefined || costoPremio === undefined || enCurso === undefined) return { tipo: "sin-pagos" };
-  const pagos: PagosDelPortero = { premio: p.premio, retiro: p.retiro, costoRetiro, costoPremio, enCurso };
+  const pagos: PagosDelPortero = { premio: p.premio, retiro: p.retiro, costoRetiro, costoPremio, enCurso, ...(typeof p.compra === "boolean" ? { compra: p.compra } : {}) };
   if (p.costos === undefined) return { tipo: "pagos", pagos };
   const costos = costosDelCupo(p.costos);
   return costos === undefined ? { tipo: "sin-pagos" } : { tipo: "pagos", pagos: { ...pagos, costos } };

@@ -93,7 +93,7 @@ const deLaPagina = (enElMomento: () => boolean): LoQueAbre => ({
   sumarConLaPropia: async (sigue) => {
     if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
     // Lo que abre la acción ya está bajado cuando se la llama: entre mirar que no hay un sorteo y la ventana no pasa nada.
-    await Promise.all([import("./llave-sello"), cargarLlave()]);
+    await Promise.all([import("./llave-sello"), cargarLlave(), import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? import("./comprar-flujo").catch(() => null) : null]);
     if (sigue()) hacerDeLaTecla("abrir-sumar");
   },
   elegirElModo: () => import("./modo-ui").then((m) => {

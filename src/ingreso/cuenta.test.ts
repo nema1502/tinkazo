@@ -818,3 +818,76 @@ describe("Quiero más eventos (#775)", () => {
     }
   });
 });
+
+describe("comprar con Mis dólares (#725)", () => {
+  const prender = (): void => {
+    for (const [k, v] of Object.entries({ VITE_COMPRA_CON_DOLARES: "1", VITE_ALTA: "1", VITE_ALTA_PAGO: "1", VITE_VENTA_ABIERTA: "1", VITE_VOTO_POR_CONTENIDO: "1", VITE_RETIRO_CUENTA: "GDALL7OBL7A44KEXQJPQPKUFMS4A56UXWLTHNB3VIARSEJ65ILAZCFIT", VITE_PATROCINIO_URL_MAINNET: "https://portero.example.org", VITE_STELLAR_NETWORK: "mainnet" })) vi.stubEnv(k, v);
+    vi.doMock("../stellar/config", async (orig) => ({ ...(await orig<typeof import("../stellar/config")>()), network: { name: "mainnet" } }));
+  };
+  afterEach(() => vi.doUnmock("../stellar/config"));
+
+  it("quien todavía tiene también puede sumar, y con la bandera apagada no", async () => {
+    servicio.respuestas = [sabido()];
+    await conLaLlaveDeAca();
+    await abrir();
+    await yaPregunto();
+    expect(elBoton()).toBeNull();
+    document.body.innerHTML = "";
+    vi.resetModules();
+    prender();
+    const pedidos: string[] = [];
+    const tecla = await import("./tecla");
+    tecla.ponerAcciones({ "abrir-sumar": () => pedidos.push(uno(".in-cuenta") ? "con Tu cuenta abierta" : "sumar") });
+    await abrir();
+    await yaPregunto(2);
+    expect(elBoton()?.textContent).toBe("Sumar sorteos");
+    elBoton()?.click();
+    expect(pedidos).toEqual(["sumar"]);
+  });
+
+  it("quien se quedó sin ninguno sigue pudiendo pedir más gratis, y al lado tiene Sumar", async () => {
+    prender();
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    servicio.respuestas = [sabido({ quedan: 0 })];
+    const pedidos: string[] = [];
+    const tecla = await import("./tecla");
+    tecla.ponerAcciones({ "abrir-sumar": () => pedidos.push(uno(".in-cuenta") ? "con Tu cuenta abierta" : "sumar") });
+    await abrir();
+    await yaPregunto();
+    const botones = [...document.querySelectorAll<HTMLButtonElement>(".in-eventos-boton button")];
+    expect(botones.map((b) => b.textContent)).toEqual(["Quiero más eventos", "Sumar sorteos"]);
+    botones[1]?.click();
+    expect(pedidos).toEqual(["sumar"]);
+  });
+
+  it("con una cuenta de dólares ya abierta acá no dice que es la de Google, que puede no serlo", async () => {
+    prender();
+    localStorage.setItem("pollar:abc:session", "{}");
+    localStorage.setItem("tinkazo.pollar.intent.mainnet", "email");
+    servicio.respuestas = [sabido()];
+    await abrir();
+    await yaPregunto();
+    uno("#in-mi-plata")?.click();
+    expect(uno(".in-plata")).toBeNull();
+    expect(dice()).toContain("Al cerrarlos volvés acá, a tu cuenta.");
+    expect(dice()).not.toContain("Google");
+    expect(uno(".dlg-pie .dlg-main")?.textContent).toBe("Ver mis dólares");
+  });
+
+  it("Mis dólares dice que se vuelve solo, sin pedir salir y entrar de nuevo, y las campañas tienen su botón", async () => {
+    prender();
+    servicio.respuestas = [sabido()];
+    await abrir();
+    await yaPregunto();
+    uno("#in-mi-plata")?.click();
+    expect(dice()).toContain("Al cerrarlos volvés acá, a tu cuenta.");
+    expect(dice()).toContain("ana@example.org");
+    expect(dice()).not.toContain("entrá de nuevo");
+    expect(uno(".dlg-pie .dlg-main")?.textContent).toBe("Entrar con Google");
+    const orden: string[] = [];
+    const tecla = await import("./tecla");
+    tecla.ponerAcciones({ "abrir-proveedor": () => orden.push("proveedor") });
+    uno(".in-plata-campanas")?.click();
+    expect(orden).toEqual(["proveedor"]);
+  });
+});

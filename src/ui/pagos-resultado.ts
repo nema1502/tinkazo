@@ -19,7 +19,7 @@ import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
 import { textoDelIngreso } from "../ingreso/textos";
 import { loDeAntes } from "../ingreso/las-de-antes";
 import { numeroEnLaV2 } from "../sorteo-clave";
-import { esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
+import { deVisitaEnLosDolares, esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
 
 /**
  * El panel de ganadores en la pantalla del resultado, para quien organiza.
@@ -214,6 +214,8 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
     const ahora = currentSession();
     const mismo = numeroEnLaV2(app.frozen) === raffleId && app.drawn === drawn;
     if (mismo && (!ahora || esSesionPropia(ahora))) return;
+    // La cuenta de los dólares está de visita (#725): no vino a pagar premios. El panel queda como está, y la visita vuelve sola.
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && mismo && deVisitaEnLosDolares()) return;
     // La cuenta retomada que llega tarde para las filas que tardaron: la abren ellas, sin volver a pintar el panel.
     if (mismo && ahora && esLaRetomadaParaPagar(ahora.address) && lasQueTardan().length > 0) return;
     document.removeEventListener("tinkazo:sesion", alEntrar);
