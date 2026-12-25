@@ -322,6 +322,8 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
   // El momento decisivo (`decisivo.ts`): el amague del último choque del mano a mano. Antes, en cada embestida cabecea
   // uno de los dos al azar, y los otros premios salen sembrados con todos: nada nombra a nadie que gane.
   S.decisivoEn(() => tAll, momentoDecisivo(duo ? T_DUEL + (clashes.at(-1) as number) - D_WIND : T_CROWN));
+  // En el mano a mano, cuando uno se acuesta. Con varios premios, el primero que sube a una palma.
+  S.coronaEn?.(() => Math.min(T_CROWN, duo ? T_SABE : T_CROWN, ...subeEn));
   let lastTick = -9, lastOutSaid = -9, lastBoom = -9, lastSpark = -9, edgeAt = -9;
   let stop = 0, slowUntil = -1, flashAt = -9, flashPow = 0;
   let clashIdx = 0, clashHits = 0;

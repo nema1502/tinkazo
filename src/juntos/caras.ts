@@ -38,7 +38,7 @@ export interface Caras {
   /** Lo que salió. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
   salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean }) => boolean;
   /** El festejo propio, arriba de lo que salió. */
-  mio: (o: { titulo: string; premio: string; linea: string }) => void;
+  mio: (o: { titulo: string; premio: string; linea: string } | null) => void;
   aviso: (texto: string) => void;
 }
 
@@ -89,7 +89,7 @@ export function crearCaras(el: HTMLElement): Caras {
       poner(
         "espera",
         String(o.cortada),
-        `<p class="jv-t" role="status">${esc(t(o.cortada ? "jvCorte" : "jvEspera"))}</p>` +
+        `<div class="jv-mio" role="alert"></div><p class="jv-t" role="status">${esc(t(o.cortada ? "jvCorte" : "jvEspera"))}</p>` +
           `<p class="espera-t">${esc(t(o.cortada ? "jvCorteB" : "jvEsperaB"))}</p>` +
           `<div class="jv-que"></div><div class="jv-soy-lugar"></div><div class="espera-nombres"></div>`,
       );
@@ -97,7 +97,7 @@ export function crearCaras(el: HTMLElement): Caras {
       ponerCintas(o.nombres);
     },
     cuenta: (o) => {
-      poner("cuenta", o.clave, `<div class="jv-que"></div><div class="espera-reloj"></div><div class="jv-soy-lugar"></div><div class="espera-nombres"></div>`);
+      poner("cuenta", o.clave, `<div class="jv-mio" role="alert"></div><div class="jv-que"></div><div class="espera-reloj"></div><div class="jv-soy-lugar"></div><div class="espera-nombres"></div>`);
       ponerQue(o.seSortea, o.orden, 0);
       ponerCintas(o.nombres);
       const reloj = uno(".espera-reloj");
@@ -124,8 +124,9 @@ export function crearCaras(el: HTMLElement): Caras {
             ? `<div class="espectador-acc"><button class="ghost" type="button" data-otra-vez data-ico="ver">${esc(t("espVerDeNuevo"))}</button>` +
               `<button class="ghost" type="button" data-compartir data-ico="compartir">${esc(t("cmpBtn"))}</button>` +
               `<button class="ghost" type="button" data-comprobar data-ico="oficial">${esc(t("jvComprobar"))}</button></div>` +
-              `<p class="espectador-aviso" role="alert"></p><div class="jv-soy-lugar"></div>`
-            : ""),
+              `<p class="espectador-aviso" role="alert"></p>`
+            : "") +
+          `<div class="jv-soy-lugar"></div>`,
       );
       if (nueva) {
         uno(".espectador-ganadores")?.append(
@@ -148,8 +149,11 @@ export function crearCaras(el: HTMLElement): Caras {
       return nueva;
     },
     mio: (o) => {
-      const caja = uno(".jv-mio");
-      if (!caja) return;
+      const caja = uno(".jv-mio"), dice = o ? JSON.stringify(o) : "";
+      // La espera lo pide varias veces por segundo: el lector lo oye una sola.
+      if (!caja || (caja.dataset.dice ?? "") === dice) return;
+      caja.dataset.dice = dice;
+      if (!o) return caja.replaceChildren();
       const b = document.createElement("b");
       b.textContent = o.titulo;
       caja.replaceChildren(b);

@@ -315,6 +315,8 @@ function fueraAlT3(p: PlanFinal, soloLaGanadora = false): boolean {
 
 /** Desde cuántos segundos antes de la meta la ganadora deja de ser una más: una de las cuatro de adelante. */
 export const ANTES_DEL_CRUCE = 3;
+/** Y cuándo ya se ve quién la cruza: un momento antes de tocar la cinta. */
+const ANTES_DE_TOCARLA = 0.3;
 
 /**
  * Las salidas de la carrera, en orden, con quiénes siguen después de cada una: cada tanda desde que empieza (las que pasan
@@ -1014,6 +1016,8 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   return {
     duracion: tCrown,
     decisivo,
+    // Con el hocico a un paso de la cinta ya se sabe: la foto de llegada, que la enciende, viene después.
+    seVe: tCrown - ANTES_DE_TOCARLA,
     arco,
     sentido: "derecha",
     normal: normalDe(n),

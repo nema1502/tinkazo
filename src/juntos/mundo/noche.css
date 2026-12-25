@@ -2,10 +2,10 @@
    con la noche (`noche.ts`), después de la entrada, y sigue a `vivo.css`: lo primero que se ve pesa poco. */
 @media (max-width: 379px) { #vivo#vivo[data-cara="gano"] .en-vivo { display: none; } }
 /* Buscarme en la lista y No soy yo van arriba, al lado del parlante: en uno angosto el cartel les deja el lugar. */
-@media (max-width: 399px) { #vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .en-vivo { display: none; } }
+@media (max-width: 399px) { #vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .en-vivo, #vivo#vivo[data-cara="viaje"]:has(.jv-soy-lugar[data-va] > [data-estado="mira"]) .en-vivo { display: none; } }
 /* Sin internet, el aviso va en su renglón y lo demás baja. Acostado entra arriba, en la misma fila: ahí lo que falta es alto. */
 @media (max-width: 559px), (min-height: 561px) {
-  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .jv-red { position: absolute; left: 0; top: 56px; }
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"]) .jv-red, #vivo#vivo:is([data-cara="viaje"], [data-cara="gano"]):has(.jv-soy-lugar[data-va] > [data-estado="mira"]) .jv-red, #vivo#vivo[data-cara="viaje"]:has(.vv-gane:not([hidden])) .jv-red { position: absolute; left: 0; top: 56px; }
   #vivo#vivo:is([data-cara="hola"], [data-cara="mira"]):has(.jv-red:not([hidden])) > .jv-cuerpo { padding-top: calc(max(12px, env(safe-area-inset-top, 0px)) + 112px); }
 }
 /* ---------- Lo que salió ---------- */
@@ -34,13 +34,45 @@
 #vivo .espectador-aviso:empty { display: none; }
 #vivo[data-cara="gano"] .vv-acciones { margin-top: auto; }
 /* Con varios premios, lo demás espera a que se vean todos: acá la fiesta es de una persona y nada le tapa el nombre. */
-#vivo#vivo[data-cara="gano"] .vv-acciones:has(.vv-ver-todos) > .vv-boton:not(.vv-ver-todos) { display: none; }
+#vivo#vivo[data-cara="gano"] .vv-acciones:has(.vv-ver-todos) > .vv-boton:not(.vv-ver-todos, [data-no-soy]) { display: none; }
 #vivo#vivo .vv-acciones > :is(.vv-ver-todos, .vv-boton[data-irse]) { flex-direction: row; gap: 8px; font-size: 18px; }
 #vivo[data-cara="gano"] .vv-acciones.vv-sola { margin-bottom: var(--reserva-abajo, 84px); }
+/* Quien no se buscó tiene Buscarme arriba, al lado del parlante, igual que en la espera: también con premios por salir. */
 #vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar { display: none; }
-/* Con un premio solo no se llega a ver a todos: quien no se buscó antes, se busca acá. */
-#vivo[data-cara="gano"]:not([data-busca]):has([data-otra-vez]):not(:has(.vv-ver-todos)) .jv-soy-lugar[data-va]:has([data-estado="mira"]) { position: relative; z-index: 2; display: flex; width: 100%; max-width: 620px; margin: 0 auto; }
-#vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar .vv-boton { width: 100%; }
+#vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar[data-va]:has([data-estado="mira"]) { position: fixed; z-index: 76; top: max(12px, env(safe-area-inset-top, 0px)); right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px); display: block; width: auto; max-width: none; margin: 0; }
+#vivo#vivo[data-cara="gano"]:not([data-busca]) .jv-soy { width: auto; }
+#vivo#vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar .vv-boton { width: 100%; min-height: 48px; padding: 4px 12px 5px; border-radius: 14px; font-size: 16px; }
+/* Con un premio solo no se llega a ver a todos: ahí va debajo de los botones. */
+#vivo[data-cara="gano"]:not([data-busca]):has([data-otra-vez]):not(:has(.vv-ver-todos)) .jv-soy-lugar[data-va]:has([data-estado="mira"]) { position: relative; inset: auto; z-index: 2; display: flex; width: 100%; max-width: 620px; margin: 0 auto; }
+#vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar > .jv-soy { flex: 1; }
+/* ---------- ¡Ganaste!, a mano toda la noche (mi-premio.ts) ---------- */
+#vivo#vivo .vv-cerrar { position: fixed; z-index: 3; top: max(12px, env(safe-area-inset-top, 0px)); right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px); width: 48px; min-width: 48px; min-height: 48px; padding: 0; border-radius: 14px; background: #171126; color: #f6efe2; box-shadow: none; --ico-lado: 24px; }
+#vivo#vivo:has(.vv-escena > .vv-cerrar) .jv-red { margin-right: 56px; }
+/* En uno angosto ¡Ganaste! ocupa todo lo de arriba: la cruz va debajo del parlante, y no le tapa la última letra. */
+@media (max-width: 379px) and (max-aspect-ratio: 1/1) {
+  #vivo#vivo .vv-escena > .vv-cerrar { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(14px, env(safe-area-inset-right, 0px)); }
+  #vivo#vivo:has(.vv-escena > .vv-cerrar) .jv-red { margin-right: 0; }
+}
+#vivo#vivo .vv-gane { flex: none; min-height: 48px; padding: 3px 14px 6px; border: 0; border-radius: 14px; background: #ffd24d; color: #171126; box-shadow: none; font: 900 18px/1.1 var(--vv-letra); cursor: pointer; pointer-events: auto; }
+#vivo#vivo .espera-top:has(.vv-gane:not([hidden])) .en-vivo { display: none; }
+/* Acostado, en el viaje, lo de arriba va a la derecha, y con el zoom al 200 % no entran los dos: No soy yo baja a su renglón, y no la tapa. */
+@media (min-width: 560px) and (min-aspect-ratio: 1/1), (max-width: 299px) {
+  #vivo#vivo[data-cara="viaje"]:not([data-busca]):has(.vv-gane:not([hidden])) .jv-soy-lugar[data-va] { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(14px, env(safe-area-inset-right, 0px)); }
+}
+/* Con el zoom al 200 % el aviso de que no hay internet va un renglón más abajo: en el suyo está No soy yo, que lo tapaba. */
+@media (max-width: 299px) { #vivo#vivo[data-cara="viaje"]:not([data-busca]):has(.vv-gane:not([hidden])):has(.jv-soy-lugar[data-va]) .jv-red { top: 112px; } }
+/* Y acostado Buscarme baja a ese mismo renglón: arriba, al lado del parlante, está En vivo. */
+@media (min-width: 560px) and (min-aspect-ratio: 1/1) {
+  #vivo#vivo.con-micro[data-cara="viaje"]:not([data-busca]) .jv-soy-lugar[data-va]:has([data-estado="mira"]) { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(14px, env(safe-area-inset-right, 0px)); }
+}
+/* Durante el juego no aparece nada: lo que es suyo ya lo dice el pie. */
+#vivo.detras .vv-gane, body.pagina-viva:has(.game-card) .vv-gane { visibility: hidden; }
+#vivo > .vv-premio { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: calc(max(12px, env(safe-area-inset-top, 0px)) + 64px) max(18px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); border: 0; background: #171126; color: #f6efe2; overflow: hidden auto; --vv-tinta: #f6efe2; --vv-suave: #322843; --vv-canto: #0f0a1c; }
+#vivo > .vv-premio[open] { display: flex; flex-direction: column; gap: 14px; }
+#vivo#vivo > .vv-premio .vv-cerrar { right: max(14px, env(safe-area-inset-right, 0px)); }
+#vivo > .vv-premio .vv-acciones { margin-top: auto; }
+#vivo > .vv-premio .vv-yo { bottom: 120px; }
+#vivo#vivo .vv-acciones > [data-no-soy] { flex: 1 0 auto; padding-inline: 16px; white-space: nowrap; }
 #vivo[data-cara="todos"] .vv-t { width: 100%; margin: 0 auto; font-size: clamp(34px, 11vw, 60px); }
 #vivo .vv-tabla { flex: 1 1 0; min-height: 190px; width: 100%; max-width: 980px; margin: 0 auto; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
 #vivo#vivo .vv-tabla .sg-tabla { position: static; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-content: stretch; justify-items: stretch; width: 100%; max-width: none; margin: 0; padding: 10px 4px 12px; overflow: visible; font-size: clamp(18px, 5vw, 24px); --l: 1em; }
@@ -89,7 +121,9 @@ html[lang^="en"] .pagina-viva .mi-gente[data-yo]::after { content: "You"; }
 .pagina-viva .mi-gente[data-yo][data-hola]::after { opacity: 0; }
 @keyframes vv-salta { 50% { transform: translateY(-4px); } }
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) {
-  #vivo#vivo[data-cara="todos"]:not([data-busca]) .jv-soy-lugar { display: none; }
+  /* El alto es de los nombres: Buscarme va arriba, al lado del parlante. */
+  #vivo#vivo[data-cara="todos"]:not([data-busca]) .jv-soy-lugar { position: fixed; z-index: 76; top: max(12px, env(safe-area-inset-top, 0px)); right: calc(max(14px, env(safe-area-inset-right, 0px)) + 56px); width: auto; margin: 0; }
+  #vivo#vivo[data-cara="todos"]:not([data-busca], [data-corrige]) .jv-soy-lugar:not(:has([data-estado="mira"])) { display: none; }
   #vivo#vivo .vv-acciones { display: flex; justify-content: center; max-width: none; }
   #vivo#vivo .vv-acciones > .vv-tecla { flex: 0 1 auto; width: auto; min-width: 190px; min-height: 48px; font-size: 18px; }
   #vivo#vivo .vv-acciones .vv-boton { flex-direction: row; min-height: 48px; padding-inline: 12px; }
@@ -146,8 +180,10 @@ html[lang^="en"] .pagina-viva .mi-gente[data-yo]::after { content: "You"; }
   #vivo:is([data-cara="hola"], [data-cara="mira"]):has(.jv-red:not([hidden])) :is(.vv-nota:not([role]), .vv-yo) { display: none; }
   #vivo#vivo[data-cara="todos"]:not([data-busca]) .en-vivo { display: none; }
   #vivo#vivo .vv-acciones > .vv-boton:not(.vv-ver-todos), #vivo#vivo[data-cara="todos"] .vv-acciones > .vv-tecla[data-compartir] { flex: 1 1 44px; padding: 8px 0 10px; font-size: 0; gap: 0; }
-  /* La salida va sola en su renglón: ahí la palabra entra. */
-  #vivo#vivo .vv-acciones > .vv-boton[data-irse] { min-height: 46px; padding: 4px 6px 6px; font-size: 16px; }
+  /* La salida y No soy yo van solas en su renglón: ahí la palabra entra. */
+  #vivo#vivo .vv-acciones > .vv-boton:is([data-irse], [data-no-soy]) { min-height: 46px; padding: 4px 6px 6px; font-size: 16px; }
+  /* Acá No soy yo le tapaba el nombre a quien ganó: está al cerrar la fiesta, en ¡Ganaste!. */
+  #vivo#vivo[data-cara="gano"] .vv-acciones:not(:has(.vv-ver-todos)) > [data-no-soy] { display: none; }
   /* La fiesta es de quien ganó: lo de abajo se aprieta para que se vea con su premio. */
   #vivo .vv-acciones > .vv-suyo { padding: 4px 6px 5px; font-size: 15px; }
   #vivo .vv-acciones > .jv-sigue { padding: 3px 6px 4px; font-size: 14px; line-height: 1.12; }
@@ -161,3 +197,31 @@ html[lang^="en"] .pagina-viva .mi-gente[data-yo]::after { content: "You"; }
   #vivo#vivo .vv-acciones .vv-tecla { padding-inline: 6px; gap: 0; font-size: 18px; --ico-lado: 0px; }
 }
 @media (min-width: 261px) and (max-width: 379px) { #vivo#vivo .vv-acciones > .vv-boton:not(.vv-ver-todos) { padding-inline: 3px; } }
+/* ---------- Con lo que salió a la vista, y al llegar tarde ---------- */
+/* Quien se eligió mal y no ganó lo corrige arriba, al lado del parlante, como en la espera. */
+#vivo#vivo[data-corrige]:not([data-busca]) .jv-soy-lugar[data-va] { position: fixed; z-index: 76; inset: max(12px, env(safe-area-inset-top, 0px)) calc(max(14px, env(safe-area-inset-right, 0px)) + 56px) auto auto; display: block; width: auto; max-width: none; margin: 0; }
+#vivo#vivo[data-corrige]:not([data-busca]) .jv-soy { width: auto; }
+#vivo#vivo[data-corrige]:not([data-busca]) .jv-soy-lugar .vv-boton { width: auto; min-height: 48px; padding: 4px 12px 5px; border-radius: 14px; background: #171126; box-shadow: none; font-size: 16px; }
+@media (max-width: 399px) { #vivo#vivo[data-corrige] .en-vivo { display: none; } }
+@media (max-width: 559px), (min-height: 561px) { #vivo#vivo[data-corrige]:not([data-busca]) .jv-red { position: absolute; left: 0; top: 56px; } }
+/* Entre un premio y otro, los nombres terminan antes de su pie. */
+#vivo#vivo[data-cara="todos"]:not([data-busca]):has(> .vv-pie:not([hidden])) > .jv-cuerpo { padding-bottom: calc(var(--reserva-abajo, 84px) + 14px); }
+/* El en vivo terminó, y lo que ganó sigue a mano. */
+#vivo#vivo[data-cara="aviso"][data-gane] > .espera-top { display: flex; }
+/* Quien dejó su nombre a medio escribir lee que la lista se cerró y cuánto falta, en el lugar de En vivo: nada se le mueve. Sin internet, el
+   lugar es de ese aviso. */
+#vivo#vivo[data-cara="quien"]:not(:has(.jv-red:not([hidden]))) > .espera-reloj:not(:empty) { z-index: 75; inset: max(12px, env(safe-area-inset-top, 0px)) calc(max(14px, env(safe-area-inset-right, 0px)) + 58px) auto max(14px, env(safe-area-inset-left, 0px)); display: block; width: fit-content; height: auto; margin: 0; padding: 5px 12px 6px; border-radius: 12px; background: #171126; color: #f6efe2; overflow: visible; clip-path: none; white-space: normal; font: 800 16px/1.2 var(--vv-letra); pointer-events: none; }
+#vivo#vivo[data-cara="quien"]:has(> .espera-reloj:not(:empty)) .en-vivo { display: none; }
+/* Con el zoom al 200 % entra solo cuánto falta: que se cerró lo dice el lector. */
+@media (max-width: 299px) { #vivo[data-cara="quien"] > .espera-reloj > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* Acostado, sin internet y con ¡Ganaste!, la fila de arriba se llena: No soy yo baja a su renglón, del lado del personaje. */
+@media (min-aspect-ratio: 1/1) and (max-height: 560px) and (max-width: 720px) {
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"])[data-gane]:has(.jv-red:not([hidden])) .jv-soy-lugar[data-va] { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(14px, env(safe-area-inset-right, 0px)); }
+}
+/* En la espera que sigue, ¡Ganaste! y No soy yo no entran los dos en uno angosto: No soy yo baja a su renglón, y lo que se lee empieza después. */
+@media (max-width: 339px) {
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"])[data-gane] .jv-soy-lugar[data-va] { top: calc(max(12px, env(safe-area-inset-top, 0px)) + 56px); right: max(14px, env(safe-area-inset-right, 0px)); }
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"])[data-gane] .jv-red { top: 112px; }
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"])[data-gane] > .jv-cuerpo { padding-top: calc(max(12px, env(safe-area-inset-top, 0px)) + 112px); }
+  #vivo#vivo:is([data-cara="hola"], [data-cara="mira"])[data-gane]:has(.jv-red:not([hidden])) > .jv-cuerpo { padding-top: calc(max(12px, env(safe-area-inset-top, 0px)) + 172px); }
+}

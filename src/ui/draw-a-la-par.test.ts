@@ -236,9 +236,10 @@ describe("con la cara nueva y las animaciones del sistema apagadas", () => {
 });
 
 describe("con el enlace de la noche, cada show va a una hora que se les dice a los celulares", () => {
-  const avisos = { empieza: vi.fn(), mostro: vi.fn() };
+  const avisos = { empieza: vi.fn(), seVe: vi.fn(), mostro: vi.fn() };
   const conNoche = async (): Promise<void> => {
     avisos.empieza.mockReset();
+    avisos.seVe.mockReset();
     avisos.mostro.mockReset();
     (await import("../juntos/puente")).escucharAlSorteo(avisos);
   };
@@ -250,6 +251,11 @@ describe("con el enlace de la noche, cada show va a una hora que se les dice a l
     const sorteo = draw({ adelantado: true });
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalled());
     expect(avisos.empieza).toHaveBeenCalledWith(app.frozen, 1, 54_400);
+    expect(avisos.mostro).not.toHaveBeenCalled();
+    // El estadio dice que se está por ver quién gana: a los celulares se les avisa antes del cartel.
+    expect(avisos.seVe).not.toHaveBeenCalled();
+    (h.horario.mock.calls.at(-1)?.[1] as { alVerse: () => void }).alVerse();
+    expect(avisos.seVe).toHaveBeenCalledWith(app.frozen, 1);
     expect(avisos.mostro).not.toHaveBeenCalled();
     h.fin?.();
     await vi.waitFor(() => expect(avisos.mostro).toHaveBeenCalledWith(app.frozen, 1));
@@ -302,6 +308,8 @@ describe("con el enlace de la noche, cada show va a una hora que se les dice a l
     expect(inicio - antes).toBeLessThan(7_500);
     expect(h.horario).toHaveBeenLastCalledWith({ inicio }, expect.objectContaining({ alCoronar: expect.any(Function) }));
     await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    (h.horario.mock.calls.at(-1)?.[1] as { alVerse: () => void }).alVerse();
+    expect(avisos.seVe).toHaveBeenLastCalledWith(app.frozen, 2);
     expect(avisos.mostro).not.toHaveBeenCalledWith(app.frozen, 2);
     h.fin?.();
     expect(avisos.mostro).toHaveBeenLastCalledWith(app.frozen, 2);

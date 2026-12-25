@@ -22,6 +22,8 @@ export function servicioDeMentira(): {
   cupo: (n: number) => void;
   /** Con esto prendido, el servicio entero llegó a su tope del día. */
   topeDelDia: (si: boolean) => void;
+  /** Con esto prendido no deja crear más enlaces, y los que hay se siguen reescribiendo. */
+  sinNuevas: (si: boolean) => void;
 } {
   const filas = new Map<string, FilaQueCambia & { datos: ArrayBuffer }>();
   const pedidos: Record<string, number> = { POST: 0, GET: 0, PUT: 0, DELETE: 0 };
@@ -31,7 +33,7 @@ export function servicioDeMentira(): {
   let siguiente = 0;
   let porHora = Number.POSITIVE_INFINITY;
   let hora = { vence: 0, n: 0 };
-  let lleno = false;
+  let lleno = false, sinAltas = false;
   const contestar = (cuerpo: BodyInit | null, estado: number, cabeceras: Record<string, string> = {}): Response => new Response(cuerpo, { status: estado, headers: cabeceras });
   const falso = async (entrada: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     if (cortado) throw new TypeError("Failed to fetch");
@@ -41,6 +43,7 @@ export function servicioDeMentira(): {
     const id = u.pathname.split("/")[2] ?? "";
     const cuerpo = async (): Promise<ArrayBuffer> => (await new Response(init.body).arrayBuffer());
     if (metodo === "POST") {
+      if (sinAltas) return contestar(JSON.stringify({ error: "cupo-ip" }), 429);
       const nuevo = `Hoja${String(++siguiente).padStart(4, "0")}`;
       filas.set(nuevo, { borrar: `permiso-${nuevo}`, cambia: 1, version: 1, cambios: 0, creado: Date.now(), datos: await cuerpo() });
       return contestar(JSON.stringify({ id: nuevo, borrar: `permiso-${nuevo}`, cambia: true, version: etiqueta(1) }), 201);
@@ -91,6 +94,7 @@ export function servicioDeMentira(): {
     quedan: () => [...filas.keys()],
     cupo: (n) => (porHora = n),
     topeDelDia: (si) => (lleno = si),
+    sinNuevas: (si) => (sinAltas = si),
   };
 }
 
