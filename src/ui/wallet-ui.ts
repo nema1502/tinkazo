@@ -78,20 +78,22 @@ import { anotarLaOferta } from "./oferta-de-entrada";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { alSalirDeLaCuenta } from "./noche-guardada";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
+import { type AdondeSeSigue, anotarLasQueCambian, prepararLaPreguntaDeLaCampana, preguntarPorLaCampana, tomarLasQueCambiaron } from "./salir-campana-carga";
+import { loDeAntes } from "../ingreso/las-de-antes";
 import { enfocarLaTecla } from "./momentos/foco";
 import { AVISO_MOMENTO, AVISO_QUIETA, ETIQUETA_PROPIA, enElMomento, ingresoPropioEn, tocoSellar } from "../ingreso/tecla";
 import { crearRepintado } from "./repintar-despues";
 import { filaDeDireccion } from "./fila-de-direccion";
 import { claveDeLaSesionPropia, clavePersona, eraVencida, sesionPropia, type SesionPropia } from "../ingreso/sesion-propia";
-import { anotarLaCuentaDelProveedor, anotarPorElProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
+import { anotarLaCuentaDelProveedor, anotarPorElProveedor, laCuentaDelProveedor, olvidarPorElProveedor, porElProveedor } from "../ingreso/por-el-proveedor";
 import { leerPremio, soltarPremio } from "../campana/invitada";
 import { desplazamiento } from "./desplazamiento";
 import { colgarDeLaVentana, colgarElAviso } from "./donde-avisar";
 import { cerrarAlTocarElFondo } from "./fondo";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { laSalaMira } from "./tapa-la-sala";
-import { seTocoSellar } from "./logo-a-tiempo";
-import { hayToqueQueEspera } from "./toque-que-espera";
+import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
+import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
 
 /**
@@ -1930,6 +1932,7 @@ function pintarCuenta(): void {
 /** Abre el panel con todo lo de la cuenta: quién sos, red, saldo, sorteos. */
 async function showAccount(): Promise<void> {
   if (!session) return;
+  prepararLaPreguntaDeLaCampana(lasCuentasQueSalen());
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laCuentaYaSalio()) {
     // En pleno sorteo o en el show nada cambia, ni al tocarla: la cabecera se tapa sola cuando termina.
     if (sorteandoAhora() && !selladaEnReposo()) return;
@@ -2745,6 +2748,11 @@ async function disconnect(paraCambiar = false): Promise<void> {
   // todas queden libres. Queda anotado en el navegador y lo cumple cualquier pestaña, aunque esta se cierre (`pollar-guardado.ts`).
   const pendiente = salirDelProveedor && otraPestanaOcupada() && anotarSalirPendiente().length > 0;
   const enLaPagina = session?.address ?? null;
+  // Las cuentas con que pudo armar su campaña, antes de que el cierre de abajo olvide cuáles eran (#845).
+  const salen = lasCuentasQueSalen();
+  // Al entrar con otra no se pregunta: queda anotada, y el próximo Salir pregunta también por la suya. Quien sale puede ser otra persona.
+  if (paraCambiar) anotarLasQueCambian(salen);
+  const deAntes = paraCambiar ? [] : tomarLasQueCambiaron();
   // Salir de la sesión propia: se olvida en este navegador (las dos redes). La llave queda en el aparato.
   const eraPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro();
   // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio, o que se retomó para pagar un premio: sale también
@@ -2807,7 +2815,99 @@ async function disconnect(paraCambiar = false): Promise<void> {
   if (dejo) avisarQueQuedoElNavegador();
   if (pendiente) avisarQueSeCierraDespues();
   else if (delProveedor) void delProveedor.cierre.then(alCerrarElProveedor);
+  // En una compu prestada, la campaña de quien sale no queda en manos de quien venga después: se ofrece borrarla (#845).
+  if (delProveedor?.cuenta) salen.push(delProveedor.cuenta);
+  if (paraCambiar || salen.length + deAntes.length === 0) return;
+  // En el momento del sorteo espera a que termine, y con otra ventana encima, a que se cierre. Si mientras tanto entró alguien, ya no se
+  // pregunta.
+  const cuandoSePueda = (f: () => void): void => cuandoTermine(algoEncima, () => session || f());
+  cuandoTermine(enElSorteo, () => void preguntarPorLaCampana([...new Set(salen)], { cuandoSePueda, ocupada: () => pendiente || otraPestanaOcupada(), decir: decirDeLaCampana, deAntes }));
 }
+
+/** Hace `f` cuando deja de pasar `espera`. Sin avisos que oír: una ventana que se cierra no dice nada, y mirar cada medio segundo alcanza. */
+function cuandoTermine(espera: () => boolean, f: () => void): void {
+  if (!espera()) return f();
+  setTimeout(() => typeof document !== "undefined" && cuandoTermine(espera, f), ESPERA_ENTRE_MIRADAS_MS);
+}
+
+/**
+ * Las cuentas que salen con esta: la de la página y, con la sesión propia, las del proveedor que son de la misma persona o que este
+ * navegador tenía abiertas. La campaña queda guardada con la del proveedor, que es con la que se armó.
+ */
+function lasCuentasQueSalen(): string[] {
+  const suya = session?.address ?? null;
+  const delProveedor = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto" ? [laCuentaDelProveedor("mainnet"), laCuentaDelProveedor("testnet"), ...loDeAntes(suya).cuentas] : [];
+  return [suya, ...delProveedor].filter((c) => c !== null);
+}
+
+/** La página está en el momento del sorteo (`docs/ux.md`, principio 9): nada de la campaña aparece. */
+const enElSorteo = (): boolean =>
+  !session && (momentoDelSorteo() !== "libre" || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && noEstaQuieta()));
+
+/** Lo de la campaña le caería encima a algo: la página no está quieta o tiene una ventana abierta. Si ya entró alguien no hay qué esperar. */
+const algoEncima = (): boolean =>
+  !session && (conectando || enElSorteo() || document.querySelector(".modal-back, .ent-velo, .cuenta-lista, dialog[open]") !== null);
+
+/** Lo que se dijo de la campaña al salir, mientras siga a la vista: el aviso donde está, y con qué se saca solo eso. */
+let deLaCampana: { el: HTMLElement; texto: string; va: AdondeSeSigue | undefined; quitar: () => void } | null = null;
+
+/**
+ * Qué pasó con la campaña al salir. Queda hasta que se cierra, con el botón que lleva a ella, y se va solo si entra alguien o empieza un
+ * sorteo. Con otro aviso a la vista se dicen los dos: el de un problema la suma a su frase y a sus botones, y el de Salir con otra
+ * pestaña ocupada queda arriba, en el mismo cuadro. Un lector de pantalla lo oye una vez.
+ */
+function decirDeLaCampana(texto: string, va?: AdondeSeSigue, bien = false): void {
+  if (deLaCampana?.el.isConnected) deLaCampana.quitar();
+  const problema = document.querySelector<HTMLElement>(".wallet-notice.bad");
+  if (problema) return sumarAlProblema(problema, texto, va);
+  const espera = lineaDeEspera?.isConnected ? lineaDeEspera : null;
+  const el = notice(texto, bien ? "listo" : true, va && (() => irA(va)), false, va?.rotulo);
+  recordarLoDicho(el, texto, va, () => el.remove());
+  if (espera) {
+    espera.className = "";
+    el.prepend(espera);
+  }
+  // Lo lee la región viva, después de que se cerró la sesión. El aviso no lo repite.
+  const vivo = document.getElementById("cuenta-aviso");
+  if (!vivo) return;
+  el.removeAttribute("role");
+  vivo.textContent = `${t("cuentaSalio")} ${texto}`;
+}
+
+/** Suma lo de la campaña a un aviso de problema, con su botón. Ese aviso ya se lee solo: se le pide que lea nada más que lo nuevo. */
+function sumarAlProblema(problema: HTMLElement, texto: string, va?: AdondeSeSigue): void {
+  problema.setAttribute("aria-atomic", "false");
+  const dicho = document.createTextNode(` ${texto}`);
+  problema.querySelector("p")?.append(dicho);
+  const boton = va && button(va.rotulo, "ghost", () => irA(va));
+  if (boton) problema.querySelector(".wallet-notice-acciones")?.prepend(boton);
+  recordarLoDicho(problema, texto, va, () => {
+    dicho.remove();
+    boton?.remove();
+  });
+}
+
+function irA(va: AdondeSeSigue): void {
+  if (va.antes?.() !== false) location.assign(va.direccion);
+}
+
+/** Recuerda lo que se dijo de la campaña, y lo saca si entra alguien o empieza un sorteo. */
+function recordarLoDicho(el: HTMLElement, texto: string, va: AdondeSeSigue | undefined, sacar: () => void): void {
+  const irse = (): void => {
+    dejarDeOir.forEach((dejar) => dejar());
+    document.removeEventListener("tinkazo:sesion", alEntrar);
+    sacar();
+  };
+  deLaCampana = { el, texto, va, quitar: irse };
+  const alEntrar = (e: Event): void => {
+    if (!el.isConnected || (e as CustomEvent<string | null>).detail) irse();
+  };
+  const dejarDeOir = [alCambiarElToqueDeSellar(irse), alCambiarLaEsperaDelToque(irse)];
+  document.addEventListener("tinkazo:sesion", alEntrar);
+}
+
+/** La línea de Salir con otra pestaña ocupada. */
+let lineaDeEspera: HTMLElement | null = null;
 
 /**
  * Salir con otra pestaña ocupada: esta ya salió, y lo guardado del proveedor se cierra cuando la otra termine. Lo dice en una línea, que
@@ -2817,6 +2917,7 @@ async function disconnect(paraCambiar = false): Promise<void> {
 function avisarQueSeCierraDespues(): void {
   const sesiones = salirPendiente();
   const linea = notice(t("salirEsperaOtraPestana"), false, undefined, false, undefined, true);
+  lineaDeEspera = linea;
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = t("salirEsperaOtraPestana");
   const quitar = (): void => {
@@ -2862,7 +2963,11 @@ function marcarLaPestanaOcupada(): void {
 /** La cuenta del proveedor no pudo sacar este navegador al cerrar sesión (otro celular u otra compu): se dice. */
 function avisarQueQuedoElNavegador(): void {
   const celular = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  notice(t(celular ? "clNoSeSacoCel" : "clNoSeSacoCompu"), true, undefined, false);
+  // Lo que se acaba de decir de la campaña no se pierde: va en el mismo aviso, con su botón.
+  const c = deLaCampana?.el.isConnected ? deLaCampana : null;
+  c?.quitar();
+  const problema = notice(t(celular ? "clNoSeSacoCel" : "clNoSeSacoCompu"), true, undefined, false);
+  if (c) sumarAlProblema(problema, c.texto, c.va);
 }
 
 /**

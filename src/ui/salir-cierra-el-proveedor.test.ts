@@ -1902,3 +1902,309 @@ describe("un Salir anotado que se cumple en esta pestaña", () => {
     }
   });
 });
+
+describe("Salir con la campaña de esa cuenta guardada en este aparato (#845)", () => {
+  const TOKEN = "A".repeat(22);
+  const guardado = (): string => `${localStorage.getItem("tinkazo.campana.org")}${localStorage.getItem("tinkazo.campana.eventos")}`;
+  /** Una campaña de Oficial, activada con su pago desde esa cuenta, como la deja el panel. */
+  async function conSuCampana(cuenta: string, fase: "abierta" | "sellada" = "abierta"): Promise<void> {
+    const org = await import("../sala/campana-org");
+    const sala = { id: "AnaSa001", token: TOKEN, clave: "C".repeat(22), vence: Date.now() + 86_400_000, servicio: "https://s.tinkazo.app", evento: "evento-ana", red: "mainnet" as const };
+    org.guardarOrg(localStorage, { sala, cuenta, fase, activada: true });
+    org.guardarTokenDeEvento(localStorage, { evento: "evento-ana", token: TOKEN, cuenta });
+  }
+  /** La página con la cuenta del proveedor adentro, a la que se siguió desde la sesión propia. */
+  async function conLaDelProveedor(): Promise<Ui> {
+    const ui = await conLasDos();
+    void h.puente?.entrarConElProveedor();
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G));
+    await calma();
+    return ui;
+  }
+  const pregunta = (): HTMLElement | null => document.querySelector<HTMLElement>(".salir-campana");
+  const dice = (): string => [...document.querySelectorAll(".wallet-notice")].map((x) => x.textContent).join(" ");
+  const QUEDA = "Queda una campaña en este aparato. Quien venga después puede manejarla.";
+  const BORRADA = "Tu campaña se borró de aquí.";
+  const botones = (): string[] => [...document.querySelectorAll(".wallet-notice button")].map((b) => b.textContent ?? "");
+  const borrarla = (): void => [...(pregunta()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Borrarla")?.click();
+  /** Lo que se pregunta ya bajó, como en el sitio al abrir Tu cuenta: lo que no aparece en este rato no aparece. */
+  const conTodoBajado = async (): Promise<void> => {
+    await import("./salir-campana");
+    await calma();
+  };
+  /** Si la sala devuelve las campañas de una cuenta: así contesta la de verdad a un pedido sin nada adentro. */
+  let laSala: () => Response = () => new Response(null, { status: 500 });
+  beforeEach(async () => {
+    document.querySelectorAll<HTMLElement>('[data-dlg="x"]').forEach((x) => x.click());
+    sessionStorage.removeItem("tinkazo.campana.cambiadas");
+    // La billetera simulada es una sola para todo el archivo, y una prueba de arriba le dejó prendida esta marca.
+    ((await import("../stellar/wallet-pollar")).pollarWallet as unknown as { ultimoCierreDejoNavegador: boolean }).ultimoCierreDejoNavegador = false;
+    laSala = () => new Response(JSON.stringify({ error: "forma", campo: "sesion" }), { status: 400 });
+    vi.stubGlobal("fetch", async (u: unknown) => (String(u).endsWith("/v1/campana/recuperar") ? laSala() : new Response(null, { status: 200 })));
+  });
+
+  it("Salir termina igual y después pregunta: Borrarla no deja el token en el navegador", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    await ui.cerrarSesion();
+    expect(ui.currentSession()).toBeNull();
+    expect(localStorage.getItem(CLAVE_PROPIA)).toBeNull();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+    expect(guardado()).toContain(TOKEN);
+    borrarla();
+    expect(guardado()).not.toContain(TOKEN);
+    expect(dice()).toContain(BORRADA);
+    expect(botones()).toEqual(["Ver Tus campañas", "Cerrar"]);
+    expect(document.getElementById("cuenta-aviso")?.textContent).toBe("Cerraste tu sesión. Tu campaña se borró de aquí.");
+  });
+
+  it("con la página en la sesión propia pregunta por la que se armó con una cuenta de antes suya", async () => {
+    const ui = await conLasDos();
+    const { ponerLoDeAntes } = await import("../ingreso/las-de-antes");
+    ponerLoDeAntes(`tk:${"a".repeat(64)}`, { cuentas: [G], marcas: [] });
+    await conSuCampana(G);
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+  });
+
+  it("y por la de la cuenta del proveedor anotada en este navegador, en cualquiera de las dos redes", async () => {
+    const ui = await conLasDos();
+    h.abierta = false;
+    const m = await import("../ingreso/por-el-proveedor");
+    m.anotarPorElProveedor("testnet");
+    m.anotarLaCuentaDelProveedor("testnet", G);
+    await conSuCampana(G);
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+  });
+
+  it("la que no se puede retomar queda, y se dice hasta que se cierra", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    expect(pregunta()).toBeNull();
+    expect(guardado()).toContain(TOKEN);
+    expect(botones()).toEqual(["Ver la campaña", "Cerrar"]);
+    // Un toque en otro lado no se la lleva: la persona se está por levantar de una compu prestada.
+    await calma();
+    document.body.click();
+    expect(dice()).toContain(QUEDA);
+    [...document.querySelectorAll<HTMLButtonElement>(".wallet-notice button")].find((b) => b.textContent === "Cerrar")?.click();
+    expect(dice()).toBe("");
+  });
+
+  it.each([
+    ["entra alguien", async () => h.puente?.ponerSesion(sesionDe("Beto", "b"))],
+    ["empieza un sorteo", async () => (await import("./logo-a-tiempo")).marcarTocoSellar(true)],
+  ])("lo que se dijo de la campaña se va si %s", async (_cual, pasa) => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: null }));
+    expect(dice()).toContain(QUEDA);
+    await pasa();
+    expect(dice()).not.toContain(QUEDA);
+  });
+
+  it("si después no se pudo sacar el navegador, el aviso dice las dos cosas y conserva el botón", async () => {
+    const { t } = await import("../i18n");
+    let soltar: (dejo: boolean) => void = () => undefined;
+    h.alCerrar = () => new Promise<boolean>((r) => (soltar = r));
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    soltar(true);
+    await vi.waitFor(() => expect(dice()).toContain(t("clNoSeSacoCompu")));
+    expect(dice()).toContain(QUEDA);
+    expect(botones()).toEqual(["Ver la campaña", "Cerrar"]);
+  });
+
+  it("con un aviso de un problema ya a la vista, la campaña se suma ahí con su botón, y se va sola sin llevárselo", async () => {
+    const { t } = await import("../i18n");
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    let soltar: (dejo: boolean) => void = () => undefined;
+    h.alCerrar = () => new Promise<boolean>((r) => (soltar = r));
+    // Con una ventana abierta lo de la campaña espera, y mientras tanto se dice el problema.
+    document.body.insertAdjacentHTML("beforeend", '<div class="modal-back"></div>');
+    await ui.cerrarSesion();
+    soltar(true);
+    await vi.waitFor(() => expect(dice()).toContain(t("clNoSeSacoCompu")));
+    await conTodoBajado();
+    expect(dice()).not.toContain(QUEDA);
+    document.querySelector(".modal-back")?.remove();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    expect(dice()).toContain(t("clNoSeSacoCompu"));
+    expect(botones()).toEqual(["Ver la campaña", "Cerrar"]);
+    // El aviso ya se lee solo: la región viva no lo repite.
+    expect(document.querySelector(".wallet-notice")?.getAttribute("role")).toBe("alert");
+    expect(document.querySelector(".wallet-notice")?.getAttribute("aria-atomic")).toBe("false");
+    expect(document.getElementById("cuenta-aviso")?.textContent).toBe("Cerraste tu sesión.");
+    h.puente?.ponerSesion(sesionDe("Beto", "b"));
+    expect(dice()).not.toContain(QUEDA);
+    expect(dice()).toContain(t("clNoSeSacoCompu"));
+    expect(botones()).toEqual(["Cerrar"]);
+  });
+
+  it("solo, lo dice una vez: lo lee la región viva, y el aviso no lo repite", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    expect(document.querySelector(".wallet-notice")?.hasAttribute("role")).toBe(false);
+    expect(document.getElementById("cuenta-aviso")?.textContent).toBe(`Cerraste tu sesión. ${QUEDA}`);
+  });
+
+  it("con una ventana abierta la pregunta espera, y sale cuando se cierra", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    document.body.insertAdjacentHTML("beforeend", '<div class="modal-back" id="otra"></div>');
+    await ui.cerrarSesion();
+    await conTodoBajado();
+    expect(pregunta()).toBeNull();
+    document.getElementById("otra")?.remove();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+  });
+
+  it("si la sala no puede devolver la campaña no se ofrece borrarla: queda, y se dice", async () => {
+    laSala = () => new Response(JSON.stringify({ error: "apagada" }), { status: 503 });
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    expect(pregunta()).toBeNull();
+    expect(guardado()).toContain(TOKEN);
+  });
+
+  it("si antes cambió de cuenta en esta pestaña, Salir pregunta también por la campaña de la primera, y dice que es de otra cuenta", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    await ui.cerrarSesion({ paraCambiar: true });
+    await conTodoBajado();
+    expect(pregunta()).toBeNull();
+    h.puente?.ponerSesion(sesionDe("Beto", "b"));
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+    expect(pregunta()?.querySelector("h2")?.textContent).toBe("¿Borrar de aquí la campaña de otra cuenta?");
+    expect(pregunta()?.textContent).toContain(`Es de la cuenta que termina en ${G.slice(-4)}.`);
+    [...(pregunta()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Dejarla")?.click();
+    // Ya se preguntó: el Salir de quien venga después no habla de esa campaña.
+    h.puente?.ponerSesion(sesionDe("Nora", "c"));
+    await ui.cerrarSesion();
+    await conTodoBajado();
+    expect(pregunta()).toBeNull();
+    expect(dice()).not.toContain(QUEDA);
+  });
+
+  it("y al borrarla, el aviso no trae el botón de Tus campañas: en la cuenta que salió no está", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    await ui.cerrarSesion({ paraCambiar: true });
+    h.puente?.ponerSesion(sesionDe("Beto", "b"));
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+    borrarla();
+    expect(guardado()).not.toContain(TOKEN);
+    expect(dice()).toContain("La campaña se borró de aquí.");
+    expect(botones()).toEqual(["Cerrar"]);
+    expect(document.querySelector(".wallet-notice")?.className).toContain("listo");
+  });
+
+  /** Adónde lleva la página, sin irse de verdad. */
+  function sinIrse(): string[] {
+    const idas: string[] = [];
+    const { href, origin, hostname, host, pathname, search, hash, protocol } = location;
+    vi.stubGlobal("location", { href, origin, hostname, host, pathname, search, hash, protocol, assign: (x: string) => void idas.push(x), reload: () => undefined });
+    return idas;
+  }
+
+  it("Ver la campaña lleva a su panel, en su modo", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(botones()).toEqual(["Ver la campaña", "Cerrar"]));
+    const idas = sinIrse();
+    document.querySelector<HTMLButtonElement>(".wallet-notice button")?.click();
+    expect(idas).toEqual(["/?campana&red=oficial"]);
+  });
+
+  it("si la campaña no se puede traer al frente, el toque no lleva a la de otra persona", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G, "sellada");
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(botones()).toEqual(["Ver la campaña", "Cerrar"]));
+    // Mientras tanto, en otra pestaña se selló la campaña de otra cuenta.
+    const { cuentaDePrueba } = await import("../campana/cuentas-de-prueba");
+    const x = JSON.parse(localStorage.getItem("tinkazo.campana.org") ?? "{}") as { mainnet: { sala: object } };
+    localStorage.setItem("tinkazo.campana.org", JSON.stringify({ mainnet: { ...x.mainnet, cuenta: cuentaDePrueba(5), sala: { ...x.mainnet.sala, id: "OtraSala" } }, otras: { mainnet: [x.mainnet] } }));
+    const idas = sinIrse();
+    document.querySelector<HTMLButtonElement>(".wallet-notice button")?.click();
+    expect(idas).toEqual([]);
+    expect(dice()).toContain(QUEDA);
+    expect(botones()).toEqual(["Cerrar"]);
+  });
+
+  it("para entrar con otra cuenta no pregunta nada y la campaña queda", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    await ui.cerrarSesion({ paraCambiar: true });
+    await conTodoBajado();
+    expect(pregunta()).toBeNull();
+    expect(dice()).not.toContain(QUEDA);
+    expect(guardado()).toContain(TOKEN);
+  });
+
+  it("mientras otra pestaña está sorteando con esa cuenta no pregunta: dice que queda, junto con lo que espera", async () => {
+    const { t } = await import("../i18n");
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    const OCUPADA = "tinkazo.pollar.ocupada.otra";
+    localStorage.setItem(OCUPADA, String(Date.now()));
+    await ui.cerrarSesion();
+    await vi.waitFor(() => expect(dice()).toContain(QUEDA));
+    expect(pregunta()).toBeNull();
+    expect(dice()).toContain(t("salirEsperaOtraPestana"));
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+    expect(guardado()).toContain(TOKEN);
+    // La otra termina: se va su línea, y lo de la campaña sigue.
+    localStorage.removeItem(OCUPADA);
+    window.dispatchEvent(new StorageEvent("storage", { key: OCUPADA, newValue: null }));
+    await vi.waitFor(() => expect(dice()).not.toContain(t("salirEsperaOtraPestana")));
+    expect(dice()).toContain(QUEDA);
+  });
+
+  it("si la página no está quieta no sale, y sale cuando termina ese momento", async () => {
+    const { AVISO_QUIETA } = await import("../ingreso/tecla");
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    h.momento = true;
+    await ui.cerrarSesion();
+    await conTodoBajado();
+    expect(pregunta()).toBeNull();
+    h.momento = false;
+    document.dispatchEvent(new Event(AVISO_QUIETA));
+    await vi.waitFor(() => expect(pregunta()).not.toBeNull());
+  });
+
+  it("si cuando está lista ya entró alguien, no sale", async () => {
+    const ui = await conLaDelProveedor();
+    await conSuCampana(G);
+    const saliendo = ui.cerrarSesion();
+    await saliendo;
+    h.puente?.ponerSesion(sesionDe("Beto", "b"));
+    await conTodoBajado();
+    expect(ui.currentSession()?.name).toBe("Beto");
+    expect(pregunta()).toBeNull();
+  });
+
+  it("sin nada de una campaña en el navegador, Salir no pregunta nada", async () => {
+    const ui = await conLasDos();
+    await ui.cerrarSesion();
+    await conTodoBajado();
+    expect(ui.currentSession()).toBeNull();
+    expect(pregunta()).toBeNull();
+  });
+});
