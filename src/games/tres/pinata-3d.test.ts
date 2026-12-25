@@ -3,10 +3,12 @@ import { Color, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3, type 
 import { describe, expect, it, vi } from "vitest";
 import { BUSCA } from "../largadas/pinata";
 import { ajusteGanador } from "../pixi/ganador-altura";
-import { acercaHasta } from "../pixi/pinata-ronda";
+import { acercaHasta, lugaresDe } from "../pixi/pinata-ronda";
 import { EN_PENUMBRA } from "../pixi/salida";
 import { aplicarPose, camaraDeEscena, escala3D, type Pose3D } from "./camara";
 import type { Motor3D } from "./motor";
+import { DE_FIESTA } from "./fiesta";
+import { ALTO_DE_ALGUIEN, tomaDe } from "./fiesta/pasos";
 import { Basura } from "./motor";
 import { fabricaPinata } from "./pinata-3d";
 import { ELEVACION, Proyector, aPantalla, azimutDe, cajaDePersona, elevacionDe, poseFrontal, proyectar } from "./pinata-3d-mapa";
@@ -524,6 +526,26 @@ describe("el final se mide sobre quien tiene la estrella", () => {
   });
 });
 
+describe("el papel que cae", () => {
+  it("mientras bajan las estrellas no pasa ninguna tira por delante de una cara, y sigue habiendo papel arriba y en el piso", () => {
+    const caras = lugaresDe(false).filter((l) => l.fila < 2).map((l) => [l.y + 30 * l.esc, l.y + 55 * l.esc] as const), abajo = Math.min(...caras.map((c) => c[0])), arriba = Math.max(...caras.map((c) => c[1])), k = geometria(1366, 768).k, m = new Matrix4(), p = new Vector3(), tam = new Vector3();
+    for (const edad of [0.5, 0.9, 1.3, 1.7, 2.1]) {
+      const { motor } = puesta(entrada(ABRE + edad));
+      let tapan = 0, seVen = 0;
+      motor.escena.traverse((o) => {
+        if (!(o instanceof InstancedMesh) || o.name !== "papel" || !o.visible) return;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          const y = p.setFromMatrixPosition(m).y / k, largo = tam.setFromMatrixScale(m).y / k;
+          if (largo > 6) y > abajo && y < arriba ? tapan++ : seVen++;
+        }
+      });
+      expect(tapan, `a los ${edad} s`).toBe(0);
+      expect(seVen, `a los ${edad} s`).toBeGreaterThan(25);
+    }
+  });
+});
+
 describe("la fiesta, en el patio", () => {
   const conFiesta = (retrato = false) => {
     const e = entrada(CARTEL + 0.02, retrato ? { w: 390, h: 844 } : {}), motor = motorDePrueba(), vista = fabricaPinata(motor, { tema: "claro", auditar: false });
@@ -553,6 +575,34 @@ describe("la fiesta, en el patio", () => {
         // Nadie adelante, y al costado, solo más atrás.
         expect(p.z, `${retrato} ${i}`).toBeLessThan(l.z - 0.6 * l.alto);
       });
+    }
+  });
+
+  it("quien se quedó con el último dulce no le tapa la cara a nadie, y se le ve la suya mientras dura la fiesta", () => {
+    for (const retrato of [false, true]) {
+      const { e, vista, mundo } = conFiesta(retrato), l = mundo.lugar, u = l.alto / ALTO_DE_ALGUIEN, [W, H] = [e.w, e.h], libre = { x: 0, y: 8, w: W, h: H * (retrato ? 0.52 : 0.56) };
+      mundo.gente!.sacar(3);
+      for (let t = 0; t <= 2; t += 0.1) vista.frame({ ...e, t: e.t + t });
+      for (const tau of [1.5, 4, 7]) {
+        const toma = tomaDe(tau, { W, H, libre }, { alto: 102, ancho: 79 }, { elevacion: mundo.elevacion ?? DE_FIESTA.elevacion, vuelta: mundo.vuelta ?? DE_FIESTA.vuelta }), cam = new PerspectiveCamera((toma.fov * 180) / Math.PI, W / H, 1, 9999);
+        cam.position.set(toma.pos.x, toma.pos.y, toma.pos.z);
+        cam.lookAt(toma.mira.x, toma.mira.y, toma.mira.z);
+        cam.updateMatrixWorld();
+        // Lo que ocupa en la pantalla algo de alguien, en las medidas de su muñeco, y a qué distancia está.
+        const caja = (i: number, medio: number, de: number, a: number) => {
+          const q = mundo.gente!.donde(i)!, m = q.alto / ALTO_DE_ALGUIEN, en = (x: number, y: number): Vector3 => new Vector3((q.x + x * m - l.x) / u, (q.y + y * m - l.y) / u, (q.z - l.z) / u).project(cam), p = en(-medio, de), r = en(medio, a);
+          return { x0: p.x, y0: p.y, x1: r.x, y1: r.y, z: p.z };
+        }, suya = caja(8, 15, 28, 58);
+        expect(Math.max(-suya.x0, suya.x1), `${retrato} a los ${tau} s`).toBeLessThan(1);
+        // El puño en alto de quien ganó, del lado sin premio, no le llega a la cara.
+        const cara = caja(8, 11, 30, 55), puno = [new Vector3(-26, 52, 0).project(cam), new Vector3(-16, 64, 0).project(cam)] as const;
+        expect(cara.x1 < puno[0].x || cara.y1 < puno[0].y, `el puño, ${retrato} a los ${tau} s`).toBe(true);
+        for (let i = 0; i < NOMBRES.length; i++) {
+          if (i === 3 || i === 8 || !mundo.gente!.donde(i)) continue;
+          const c = caja(i, 11, 30, 55), tapa = (Math.max(0, Math.min(c.x1, suya.x1) - Math.max(c.x0, suya.x0)) * Math.max(0, Math.min(c.y1, suya.y1) - Math.max(c.y0, suya.y0))) / ((c.x1 - c.x0) * (c.y1 - c.y0));
+          if (c.z > suya.z) expect(tapa, `${retrato}: a ${i}, a los ${tau} s`).toBeLessThan(0.3);
+        }
+      }
     }
   });
 

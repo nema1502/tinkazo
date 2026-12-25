@@ -15,6 +15,13 @@ import { crearPremio, LADO_DEL_PREMIO } from "../premios/premios";
 import { crearFiesta, type FiestaDelMundo } from "./escena";
 import { aLasGradas, PASOS, podiosDe, porFilaDe } from "./pasos";
 
+// Cuántas veces se busca la altura, con las cuentas de verdad.
+const pruebas = vi.hoisted(() => ({ van: 0 }));
+vi.mock("./mirada", async (de) => {
+  const deVerdad = await de<typeof import("./mirada")>();
+  return { ...deVerdad, buscarAltura: (...lo: Parameters<typeof deVerdad.buscarAltura>) => ((busca) => () => (pruebas.van++, busca()))(deVerdad.buscarAltura(...lo)) };
+});
+
 const NOMBRES = ["Ana", "Beto", "Nora", "Luz", "Iván", "Olga"].map((n) => clave(n) as Clave);
 const POSE: Pose3D = { pos: [0, 10, 30], mira: [0, 2, 0], fov: 0.6, giro: 0.1 };
 const EN = { W: 1366, H: 768, libre: { x: 20, y: 10, w: 1326, h: 430 } };
@@ -693,6 +700,71 @@ describe("la fiesta en el mundo del juego", () => {
         // La cara llega a once de su medio.
         const medio = gana.position.x + (puntos(gana, (h) => h === HUESO.cabeza).reduce((m, a) => [Math.min(m[0]!, a.x), Math.max(m[1]!, a.x)], [Infinity, -Infinity]) as number[]).reduce((x, y) => x + y) / 2;
         malos.push(...(caja.min.x - medio <= 10 ? [`${cual}: a ${(caja.min.x - medio).toFixed(1)} de la cara`] : []));
+      }
+      fiesta.soltar();
+    }
+    expect(malos).toEqual([]);
+  });
+
+  it("un juego con su gente que lo pide se mira desde la altura en que se ven más caras, la misma en toda la fiesta, y con varios que ganan, desde la suya", () => {
+    // Dos filas bajas y lejos: desde la altura de siempre, el premio cae justo sobre la de atrás.
+    const donde = (i: number) => ({ x: (i % 3) * 34 - 6, y: 0, z: -200 - 90 * Math.floor(i / 3), giro: 0, alto: 50 }), vista = (buscaLaAltura: boolean): ConFiesta => ({ conSuGente: true, fiesta: () => ({ lugar: { x: 0, y: 0, z: 0, giro: 0, alto: 56 }, buscaLaAltura, gente: { donde, sacar: () => undefined } }) });
+    const alturas = (busca: boolean, ganan: number): number[] => {
+      const { fiesta, camara, pinta } = sala(vista(busca));
+      fiesta.preparar(NOMBRES, ["tele"]);
+      fiesta.empezar(NOMBRES.slice(0, ganan).map((c, persona) => ({ persona, clave: c, premio: "tele" as Dibujo })), "trompo");
+      return [1.5, 3, 6].map((t) => (pinta(t), Math.atan2(camara.position.y - 40, Math.hypot(camara.position.x, camara.position.z))));
+    };
+    const siempre = alturas(false, 1), busca = alturas(true, 1);
+    expect(Math.abs(busca[0]! - siempre[0]!)).toBeGreaterThan(0.05);
+    // La cámara respira apenas (`tomaDe`), y la diferencia no cambia.
+    busca.forEach((a, i) => expect(a - siempre[i]!).toBeCloseTo(busca[0]! - siempre[0]!, 1));
+    expect(alturas(true, 3)).toEqual(alturas(false, 3));
+  });
+  it("esa altura se busca de a poco, nada en el cuadro del golpe, y la cámara va hacia ella sin saltos", () => {
+    const donde = (i: number) => ({ x: (i % 3) * 34 - 6, y: 0, z: -200 - 90 * Math.floor(i / 3), giro: 0, alto: 50 }), vista: ConFiesta = { conSuGente: true, fiesta: () => ({ lugar: { x: 0, y: 0, z: 0, giro: 0, alto: 56 }, buscaLaAltura: true, gente: { donde, sacar: () => undefined } }) };
+    const abrir = (): ReturnType<typeof sala> => {
+      const s = sala(vista);
+      s.fiesta.preparar(NOMBRES, ["tele"]);
+      s.fiesta.empezar([{ persona: 0, clave: NOMBRES[0]!, premio: "tele" }], "trompo");
+      pruebas.van = 0;
+      return s;
+    };
+    const { camara, pinta } = abrir(), porCuadro: number[] = [], pasos: number[] = [];
+    let antes = camara.position.clone();
+    for (let i = 0; i < 180; i++) {
+      const van = pruebas.van;
+      pinta(i / 60);
+      porCuadro.push(pruebas.van - van);
+      if (i) pasos.push(camara.position.distanceTo(antes));
+      antes = camara.position.clone();
+    }
+    expect(porCuadro.slice(0, 15)).toEqual([0, ...Array(12).fill(1), 0, 0]);
+    expect(pruebas.van).toBe(12);
+    expect(Math.max(...pasos)).toBeLessThan(pasos.reduce((a, b) => a + b) * 0.08);
+    // Con el movimiento apagado hay un solo cuadro: ahí va todo, y mira desde el mismo lugar.
+    const quieta = abrir();
+    quieta.pinta(179 / 60);
+    expect(pruebas.van).toBe(12);
+    expect(quieta.camara.position.distanceTo(camara.position)).toBeLessThan(1e-6);
+  });
+  it("cuando gira para mostrarse a los dos lados, el premio más ancho no le pasa por delante de la cabeza", () => {
+    const malos: string[] = [];
+    for (const premio of ["bici", "tele", "usdc"] as Dibujo[]) {
+      const { fiesta, pinta, suyo, arma } = sala(), c = NOMBRES[0]!;
+      fiesta.preparar([c], [premio]);
+      arma();
+      const antes = new Set(suyo().children);
+      fiesta.empezar([{ persona: 0, clave: c, premio }], "sapo");
+      for (let t = PASOS.baila + 4.1; t < PASOS.baila + 5.3; t += 0.08) {
+        pinta(t);
+        const gana = suyo().children.find((o) => !antes.has(o)) as Mesh, cosa = suyo().children.find((o) => antes.has(o) && o.visible && (o as Mesh).geometry?.hasAttribute("hueso") && o.position.y > 40) as Mesh;
+        cosa.updateMatrix();
+        const p = cosa.geometry.getAttribute("position"), suyos = Array.from({ length: p.count }, (_, i) => new Vector3().fromBufferAttribute(p, i).applyMatrix4(cosa.matrix)), cara = puntos(gana, (h) => h === HUESO.cabeza);
+        const medio = new Box3().setFromPoints(cara).getCenter(new Vector3());
+        // Solo lo que está delante de su cabeza: por detrás no le tapa nada. La cara llega a once de su medio, y la cabeza, a trece.
+        const tapa = suyos.filter((q) => q.z > medio.z).reduce((m, q) => Math.min(m, q.x - medio.x), Infinity);
+        if (tapa < 13) malos.push(`${premio} a los ${(t - PASOS.baila).toFixed(2)}: a ${tapa.toFixed(1)}`);
       }
       fiesta.soltar();
     }

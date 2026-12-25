@@ -14,6 +14,7 @@ import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
 import { crearBotonesDelKit } from "./ui/botones-kit";
+import { demoQueAbre } from "./games/permite3d";
 import { JUEGOS } from "./games/pixi/kit/catalogo";
 import { initPlegables } from "./ui/plegable";
 import { iniciarCupo } from "./ui/cupo-patrocinio";
@@ -635,7 +636,7 @@ function avisarQueYaEntro(): void {
 // Constelación (21 de octubre), y De pie y El Trueque (26 de octubre).
 const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", "salar", ...JUEGOS.map((j): Game => j.id)])];
 
-const elDeLaDemo = (mode: string): Game => GAMES.find((g) => g === mode) ?? "race";
+const elDeLaDemo = (mode: string): Game => demoQueAbre(GAMES.find((g) => g === mode) ?? "race", params, location.hostname);
 
 async function autoDemo(mode: string): Promise<void> {
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con

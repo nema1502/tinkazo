@@ -207,14 +207,15 @@ describe("la ronda de gente", () => {
   });
 
   it("el trompo de quien gana se apoya en su palma en alto, al lado de la cabeza y sin tocarla", () => {
-    const claves = clavesDeLista(Array.from({ length: 60 }, (_, i) => `Persona ${i}`)) as Clave[], b = new Basura(), ronda = armarRonda(b, claves, claves.map((_, i) => i), "muylejos"), g = ronda.gente, m = new Matrix4();
+    const claves = clavesDeLista(Array.from({ length: 600 }, (_, i) => `Persona ${i}`)) as Clave[], b = new Basura(), ronda = armarRonda(b, claves, claves.map((_, i) => i), "muylejos"), g = ronda.gente, m = new Matrix4();
     ronda.cuadro(momento({ duelo: 3, cabecean: 1 }), () => baila());
+    // Cada quien en otro momento del festejo: una de cada trescientas lo tenía casi en la frente, y con sesenta no salía.
     claves.forEach((_, i) => posar(g, "gana", 0.4 + i * 0.13, i));
     claves.forEach((k, i) => {
       const e = ronda.escala, pua = ronda.palmas(i, new Vector3()), palma = new Vector3().setFromMatrixPosition(g.agarre(i, "habil", m)), cabeza = new Vector3().setFromMatrixPosition(g.agarre(i, "cabeza", m));
       expect(pua.distanceTo(palma) / e, k).toBeLessThan(4);
       // De costado, por arriba o por delante, según en qué momento del festejo está. La cabeza mide 13 para cada lado.
-      expect(pua.distanceTo(cabeza) / e, k).toBeGreaterThan(17);
+      expect(pua.distanceTo(cabeza) / e, k).toBeGreaterThan(24);
       expect((pua.y - ronda.lugares[i]!.y) / e, k).toBeGreaterThan(38);
     });
     b.vaciar();

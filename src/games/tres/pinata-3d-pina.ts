@@ -280,6 +280,14 @@ export function vueloDelConfite(t: number, y0: number, vy: number, g: number, pi
   return { y: piso, anda };
 }
 
+/** A qué altura están las caras en el patio, de las de adelante a las de la grada, y en cuánto se achica una tira antes de llegar. */
+const CARAS = { de: 52, a: 192, borde: 16 } as const;
+/** El papel cae por toda la escena, y una tira que pasa por delante de una cara la tapa: a esa altura no se ve ninguna. `y`, en unidades del patio. Da de 0 a 1. */
+export function lejosDeLasCaras(y: number): number {
+  const f = Math.max(0, Math.min(1, Math.max(CARAS.de - y, y - CARAS.a) / CARAS.borde));
+  return f * f * (3 - 2 * f);
+}
+
 export function crearRotura(c: Ctx, r: Relojes): Rotura {
   const { B, tema, escenario } = c;
   const picos = coloresPicos(tema), [mag, nar, tur, ama] = ACENTOS[tema];
@@ -320,6 +328,7 @@ export function crearRotura(c: Ctx, r: Relojes): Rotura {
   for (let i = 0; i < PAPEL_MAX; i++) papel.setColorAt(i, col.setHex(picos[i % 7] as number));
   const sueltas = new InstancedMesh(geoTira, matTira, GOLPES * TIRAS_POR_GOLPE);
   for (let i = 0; i < GOLPES * TIRAS_POR_GOLPE; i++) sueltas.setColorAt(i, col.setHex(picos[(i * 3) % 7] as number));
+  papel.name = sueltas.name = "papel";
   // Los confites: chiquitos, redondos y sin cara. Los caramelos con nombre son los de siempre.
   const confites = new InstancedMesh(B.add(new IcosahedronGeometry(1, 1)), B.add(new MeshLambertMaterial({ emissive: 0xffffff, emissiveIntensity: 0.08 })), CONFITES_MAX);
   for (let i = 0; i < CONFITES_MAX; i++) confites.setColorAt(i, col.setHex(i % 6 === 5 ? 0xfff6e2 : (picos[(i * 2) % 7] as number)));
@@ -351,7 +360,8 @@ export function crearRotura(c: Ctx, r: Relojes): Rotura {
             R * 0.7 + (hash(i, s + 4) - 0.25) * 260 * k * freno,
           );
           d.rotation.set(i + g.edad * (4 + 7 * hash(i, s + 5)), i * 2 + g.edad * 3, i * 1.3);
-          d.scale.set(7 * k * chico, 21 * k * chico, 12 * k * chico);
+          const ve = chico * lejosDeLasCaras(d.position.y / k);
+          d.scale.set(7 * k * ve, 21 * k * ve, 12 * k * ve);
           d.updateMatrix();
           sueltas.setMatrixAt(n++, d.matrix);
         }
@@ -410,7 +420,8 @@ export function crearRotura(c: Ctx, r: Relojes): Rotura {
           oz + (hash(i, 55) - 0.3) * 520 * k * freno,
         );
         d.rotation.set(hash(i, 53) * 6 + edad * (3 + hash(i, 54) * 6), hash(i, 59) * 6 + edad * 2, hash(i, 60) * 6);
-        d.scale.set(8.5 * k * resto, 25 * k * resto, 14 * k * resto);
+        const ve = resto * lejosDeLasCaras(d.position.y / k);
+        d.scale.set(8.5 * k * ve, 25 * k * ve, 14 * k * ve);
         d.updateMatrix();
         papel.setMatrixAt(i, d.matrix);
       }
