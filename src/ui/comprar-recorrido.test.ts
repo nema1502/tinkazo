@@ -332,8 +332,7 @@ describe("la compra en camino", () => {
     expect(h.compras).toHaveLength(1);
     await cerrarLaCompra();
     h.pagada = true;
-    await vi.waitFor(() => expect(releer).toHaveBeenCalled(), { timeout: 10_000 });
-    expect(localStorage.getItem("tinkazo.pago-compra.tk:o:7KQ2M9XA")).toBeNull();
+    await vi.waitFor(() => expect([releer.mock.calls.length > 0, localStorage.getItem("tinkazo.pago-compra.tk:o:7KQ2M9XA")]).toEqual([true, null]), { timeout: 10_000 });
     hacerDeLaTecla("abrir-sumar");
     await vi.waitFor(() => expect(tecla()?.textContent).toContain("Pagar US$ 2,45"), { timeout: 10_000 });
     expect(hoja("sumar")?.textContent).not.toContain("en camino");
@@ -346,8 +345,8 @@ describe("la compra en camino", () => {
     ponerAcciones({ "abrir-sumar": () => void sumarConLaPropia(), releer });
     hacerDeLaTecla("abrir-sumar");
     await lista();
-    await vi.waitFor(() => expect(releer).toHaveBeenCalled(), { timeout: 10_000 });
-    expect(localStorage.getItem("tinkazo.pago-compra.tk:o:7KQ2M9XC")).toBeNull();
+    // Las dos juntas: lo que la prueba de antes dejó mirando de fondo también relee, y puede llegar primero.
+    await vi.waitFor(() => expect([releer.mock.calls.length > 0, localStorage.getItem("tinkazo.pago-compra.tk:o:7KQ2M9XC")]).toEqual([true, null]), { timeout: 10_000 });
   });
 
   it("si ya se pagó cuando se abre la hoja, la línea no llega a salir y la página se entera", async () => {
