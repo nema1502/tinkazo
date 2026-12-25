@@ -1,0 +1,56 @@
+{
+  "name": "tinkazo",
+  "version": "0.1.0",
+  "description": "Draws anyone can check: seal a list on Stellar before the number that decides exists, draw the winners, and get a receipt.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://tinkazo.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nema1502/tinkazo.git",
+    "directory": "packages/sdk"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "draw",
+    "verifiable",
+    "randomness",
+    "drand"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/tinkazo.browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.es.md"
+  ],
+  "scripts": {
+    "build": "vite build && vite build --mode browser && node types.mjs",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7"
+  }
+}
