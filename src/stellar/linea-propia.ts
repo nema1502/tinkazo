@@ -1,3 +1,4 @@
+import { firmoOtra } from "./billeteras/comparar";
 import type { NetworkName } from "./config";
 import { passphraseDe } from "./oficiales";
 import { type OpcionesDeEnvio, mandarPago } from "./pagos-envio";
@@ -27,6 +28,8 @@ export type ResultadoDeLinea =
   /** Se mandó y todavía no se ve: hay que volver a mirar. La misma no entra dos veces (lleva la secuencia). */
   | "enviada"
   | "no-aprobada"
+  /** La billetera firmó con otra cuenta: no se mandó. */
+  | "firmo-otra"
   /** No alcanza el XLM libre, o la cuenta todavía no existe. */
   | "sin-xlm"
   | "otra-red"
@@ -102,8 +105,8 @@ export async function activarLineaPropia(red: NetworkName, cuenta: string, w: Bi
     let firmado: string;
     try {
       firmado = (await w.signTransaction(xdr, { networkPassphrase: frase, address: cuenta })).signedTxXdr;
-    } catch {
-      return "no-aprobada";
+    } catch (e) {
+      return firmoOtra(e) ? "firmo-otra" : "no-aprobada";
     }
     const env = await mandarPago(red, firmado, op);
     if (env.ok || env.rechazo === "sin-respuesta") return (await esperarLinea(red, cuenta, op)) ? "activada" : "enviada";

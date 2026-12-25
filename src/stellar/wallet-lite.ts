@@ -3,6 +3,7 @@ import freighter from "@stellar/freighter-api";
 import { esDireccionG } from "./direccion-g";
 import { HORIZON_URLS, network } from "./config";
 import { grifoApagado } from "./grifo";
+import { ponerEnElToque, type EnElToque } from "./billeteras/en-el-toque";
 
 /**
  * Lo de las wallets que no necesita el SDK de Stellar.
@@ -41,12 +42,18 @@ export interface WalletAdapter {
     xdr: string,
     opts?: { networkPassphrase?: string; address?: string },
   ): Promise<SignedTx>;
+  /** La ventana que hay que apartar en el toque de sellar, si esta billetera se abre en una. */
+  readonly enElToque?: EnElToque | undefined;
 }
 
 /** Errores que la interfaz distingue para mostrar el mensaje correcto. */
 export const WALLET_ERRORS = {
   notInstalled: "wallet-not-installed",
   rejected: "wallet-rejected",
+  /** La billetera falló, sin que la persona dijera que no. */
+  fallo: "wallet-fallo",
+  /** El navegador no dejó abrir la ventana de la billetera, y en ese momento no se puede pedir otro toque. */
+  sinVentana: "wallet-sin-ventana",
   guestTestnetOnly: "guest-testnet-only",
   guestNotConnected: "guest-not-connected",
   friendbot: "friendbot-failed",
@@ -130,11 +137,13 @@ class FreighterWallet implements WalletAdapter {
     xdr: string,
     opts?: { networkPassphrase?: string; address?: string },
   ): Promise<SignedTx> {
+    const passphrase = opts?.networkPassphrase ?? network.networkPassphrase, cuenta = opts?.address ?? this.address;
     const { signedTxXdr, signerAddress, error } = await freighter.signTransaction(xdr, {
-      networkPassphrase: opts?.networkPassphrase ?? network.networkPassphrase,
+      networkPassphrase: passphrase,
       ...(opts?.address ? { address: opts.address } : {}),
     });
     if (error) throw new Error(WALLET_ERRORS.rejected, { cause: error });
+    if (cuenta) await (await import("./billeteras/comparar")).exigirLoPedido(xdr, signedTxXdr, passphrase, cuenta);
     return { signedTxXdr, signerAddress };
   }
 }
@@ -280,6 +289,7 @@ export const activeWallet = (): WalletAdapter | null => active;
 
 export function setActiveWallet(w: WalletAdapter | null): void {
   active = w;
+  ponerEnElToque(w?.enElToque);
 }
 
 export const freighterAllowed = (): Promise<boolean> => FreighterWallet.allowed();

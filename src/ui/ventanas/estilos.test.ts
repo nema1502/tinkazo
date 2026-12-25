@@ -41,6 +41,19 @@ describe("quién gana", () => {
   });
 });
 
+describe("los avisos en el mundo", () => {
+  it("con una ventana abierta, también la de entrar, van arriba. Sin ninguna, arriba de la tecla", () => {
+    document.body.dataset.mundoVivo = "";
+    try {
+      const de = en(CELULAR), abajo = (html: string): string | null => (poner(`<div class="wallet-notice bad">Aviso</div>${html}`), de(el(".wallet-notice"), "bottom"));
+      expect(abajo("")).toBe("104px");
+      for (const clase of ["modal-back", "ent-velo"]) expect(abajo(`<div class="${clase}"></div>`), clase).toBe("auto");
+    } finally {
+      delete document.body.dataset.mundoVivo;
+    }
+  });
+});
+
 describe("las ventanas de la plata", () => {
   it("el monto elegido se distingue de los demás, también con el dedo encima", () => {
     poner(ventana("dlg-mandar", '<div class="saldo-montos"><button class="mini" aria-pressed="true">Todo</button><button class="mini" aria-pressed="false">La mitad</button></div>'));
@@ -241,9 +254,9 @@ describe("lo apagado se ve apagado", () => {
   });
 
   it("con el dedo o el mouse encima, un botón lleno sigue lleno y se lee", () => {
-    poner(ventana("", '<button class="login-opt login-google con-dedo">Google</button><button class="mini solid con-dedo">Conseguir</button><div class="acct-pref"><button class="mini acct-snd on con-dedo">Sonido</button></div><button class="mini con-dedo">Otra</button>'));
+    poner(ventana("", '<button class="mini solid con-dedo">Conseguir</button><div class="acct-pref"><button class="mini acct-snd on con-dedo">Sonido</button></div><button class="mini con-dedo">Otra</button>'));
     const de = en(COMPU);
-    for (const q of [".login-google", ".solid", ".acct-snd"]) expect([de(el(q), "background"), de(el(q), "color")], q).toEqual(["var(--vn-boton)", "var(--vn-boton-letra)"]);
+    for (const q of [".solid", ".acct-snd"]) expect([de(el(q), "background"), de(el(q), "color")], q).toEqual(["var(--vn-boton)", "var(--vn-boton-letra)"]);
     expect(de(el(".mini.con-dedo:not(.solid, .on)"), "background")).toBe("var(--vn-suave-2)");
   });
 });

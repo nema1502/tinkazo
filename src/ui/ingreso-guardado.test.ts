@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_DEL_PILOTO_DEL_INGRESO, VIDA_DEL_PILOTO_DEL_INGRESO_MS } from "../ingreso/bandera";
 import { MARGEN_PARA_USARLA_MS, claveDeLaSesionPropia, sesionPropia } from "../ingreso/sesion-propia";
-import * as guardado from "./ingreso-guardado";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 
 /** Las páginas de lectura saben, sin bajar nada, si quien entró con el ingreso propio sigue adentro en este navegador (#557). */
@@ -108,35 +107,5 @@ describe("la sesión propia guardada, vista desde una página de lectura", () =>
     const { resolve } = await import("node:path");
     const pagina = readFileSync(resolve(process.cwd(), "src/pagina.ts"), "utf8");
     expect(pagina).toMatch(/VITE_INGRESO_PROPIO === "1" \|\| import\.meta\.env\.VITE_INGRESO_PROPIO === "piloto"\) && hayIngresoPropioGuardado\(network\.name\)\) return "google"/);
-  });
-});
-
-describe("el botón de entrar del final de las páginas de lectura", () => {
-  const claveSinPrometerGoogle = (red: string, clave: "ctaGo" | "ctaGoogle" | "ctaHero"): string =>
-    (guardado as unknown as { claveSinPrometerGoogle: (r: string, c: string) => string }).claveSinPrometerGoogle(red, clave);
-
-  it("con el ingreso propio a la vista no promete Google ni lleva la G: abre la ventana de entrar de Tinkazo", () => {
-    vi.stubEnv("VITE_LLAVE", "1");
-    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
-    expect(claveSinPrometerGoogle("mainnet", "ctaGoogle")).toBe("ctaHero");
-    // Ir a sortear y el texto de siempre quedan.
-    expect(claveSinPrometerGoogle("mainnet", "ctaGo")).toBe("ctaGo");
-    expect(claveSinPrometerGoogle("mainnet", "ctaHero")).toBe("ctaHero");
-    // En la otra red, como siempre.
-    expect(claveSinPrometerGoogle("testnet", "ctaGoogle")).toBe("ctaGoogle");
-  });
-
-  it("en piloto, solo con la marca del piloto en este navegador", () => {
-    vi.stubEnv("VITE_LLAVE", "1");
-    vi.stubEnv("VITE_INGRESO_PROPIO", "piloto");
-    expect(claveSinPrometerGoogle("mainnet", "ctaGoogle")).toBe("ctaGoogle");
-    localStorage.setItem(CLAVE_DEL_PILOTO_DEL_INGRESO, String(Date.now()));
-    expect(claveSinPrometerGoogle("mainnet", "ctaGoogle")).toBe("ctaHero");
-  });
-
-  it("la página lo usa detrás del literal de la bandera, sin tocar la línea de siempre", async () => {
-    const { readFileSync } = await import("node:fs");
-    const pagina = readFileSync("src/pagina.ts", "utf8");
-    expect(pagina).toMatch(/import\.meta\.env\.VITE_INGRESO_PROPIO === "1" \|\| import\.meta\.env\.VITE_INGRESO_PROPIO === "piloto"\)\) pintarLaCtaDeLaPagina\(document, claveSinPrometerGoogle\(/u);
   });
 });

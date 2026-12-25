@@ -3,8 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ATENCION_PRENDIDA,
-  animarEntradaIngreso,
-  animarSalidaIngreso,
   atencionPrendida,
   destrabarCtas,
   forzarAtencion,
@@ -43,17 +41,6 @@ function armarPortadaJuegos(): void {
   document.body.innerHTML = ["race", "sapo"]
     .map((g) => `<a href="/?demo=${g}" class="tarjeta"><img class="pj-img" src="/juegos/portada/${g}.webp" alt="" /></a>`)
     .join("");
-}
-
-/** La ventana de ingreso, como la arma `wallet-ui.ts` (`showModal`). */
-function armarModal(): { back: HTMLElement; card: HTMLElement } {
-  const back = document.createElement("div");
-  back.className = "modal-back";
-  const card = document.createElement("div");
-  card.className = "modal-card login";
-  back.appendChild(card);
-  document.body.appendChild(back);
-  return { back, card };
 }
 
 beforeEach(() => {
@@ -679,41 +666,6 @@ describe("el CSS del hover vivo", () => {
   });
 });
 
-describe("la entrada y la salida de la ventana de ingreso", () => {
-  it("al abrir, el fondo entra con fade y el panel sube (clases que conecta el CSS)", () => {
-    const { back, card } = armarModal();
-    animarEntradaIngreso(back);
-    expect(back.classList.contains("ingreso-entra")).toBe(true);
-    // El panel es el que sube: la clase del fondo es la que engancha la animación de la tarjeta.
-    expect(back.contains(card)).toBe(true);
-    expect(card.className).toContain("modal-card login");
-  });
-
-  it("al cerrar, sale más corto y el nodo se quita después; una segunda llamada no lo duplica", () => {
-    const { back } = armarModal();
-    animarSalidaIngreso(back);
-    expect(back.classList.contains("ingreso-sale")).toBe(true);
-    expect(back.isConnected).toBe(true);
-    animarSalidaIngreso(back);
-    vi.advanceTimersByTime(149);
-    expect(back.isConnected).toBe(true);
-    vi.advanceTimersByTime(1);
-    expect(back.isConnected).toBe(false);
-    // Cerrar una capa ya quitada no rompe nada.
-    animarSalidaIngreso(back);
-  });
-
-  it("con movimiento reducido no hay transición: el nodo se quita al instante", () => {
-    h.reduce = true;
-    const { back } = armarModal();
-    animarEntradaIngreso(back);
-    expect(back.classList.contains("ingreso-entra")).toBe(false);
-    animarSalidaIngreso(back);
-    expect(back.isConnected).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-});
-
 describe("el FOUC de la recarga de la portada", () => {
   it("el JS destraba el texto de sesión del botón grande cuando ya lo decidió", () => {
     armarHero();
@@ -740,9 +692,8 @@ describe("el FOUC de la recarga de la portada", () => {
       ".espera-juegos.pase .espera-juego-op { transition: none; }",
       ".hero-ctas .temblor { animation: none; }",
       "[data-i=\"footR\"].destello::after { animation: none; content: none; }",
-      ".modal-back.ingreso-entra, .modal-back.ingreso-entra .modal-card.login,",
     ]) expect(css).toContain(clave);
-    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion", "@keyframes ingreso-entra-fondo", "@keyframes ingreso-entra-panel"]) {
+    for (const clave of ["@keyframes temblor-atencion", "@keyframes destello-atencion"]) {
       expect(css).toContain(clave);
     }
   });

@@ -103,7 +103,7 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import {
   accionDeLugaresCorrecta,
   distanciasDeLoQueSigue,
@@ -508,15 +508,10 @@ async function conectarCuentaDePrueba(page) {
   await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
   await sleep(500);
   await page.eval(TOCAR_ENTRAR_JS);
-  const ventana = await page.waitFor("document.querySelector('.login-opt')", 15000);
+  const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
   hayFalla(!ventana.ok, "no se abrió la ventana de ingreso");
-  // La cuenta de prueba está detrás de Otras formas de entrar: se despliega antes de buscarla.
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
-  await sleep(300);
-  const i = await page.eval(`String([...document.querySelectorAll('.login-opt')].findIndex((e) => /prueba|Test account/.test(e.textContent)))`);
-  hayFalla(i === "-1", "la ventana de ingreso no ofrece la cuenta de prueba");
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click(); true`);
-  const entro = await page.waitFor("!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120000);
+  hayFalla(!(await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS)), "la ventana de ingreso no ofrece la cuenta de prueba");
+  const entro = await page.waitFor(YA_ENTRO_JS, 120000);
   hayFalla(!entro.ok, "la cuenta de prueba no quedó conectada");
   await sleep(900);
 }
@@ -785,19 +780,18 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
     const chip = await page.waitFor(`!!document.querySelector(${JSON.stringify(SELECTOR_CHIP_ENTRAR)})`, 20000);
     hayFalla(!chip.ok, "no apareció el botón de entrar de la cabecera");
     await page.eval(`document.querySelector(${JSON.stringify(SELECTOR_CHIP_ENTRAR)}).click(); true`);
-    const ventana = await page.waitFor("document.querySelector('.modal-card.login')", 15000);
+    const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
     hayFalla(!ventana.ok, "no se abrió la ventana de ingreso");
-    if ((await page.eval("String(!!document.querySelector('#login-mail'))")) !== "true") {
+    if ((await page.eval("String(!document.querySelector('.ent-velo [data-ir=\"correo\"]').hidden)")) !== "true") {
       info(`${quien}: este build no tiene la llave del proveedor en Oficial, se saltea`);
       return;
     }
-    // El correo está detrás de Otras formas de entrar.
-    await page.eval(ABRIR_OTRAS_FORMAS_JS);
     await page.eval(`(() => {
-      const m = document.querySelector('#login-mail');
+      document.querySelector('.ent-velo [data-ir="correo"]').click();
+      const m = document.querySelector('.ent-campo');
       m.value = 'prueba@example.org';
       m.dispatchEvent(new Event('input', { bubbles: true }));
-      m.closest('form').requestSubmit();
+      document.querySelector('.ent-velo [data-p="tecla"]').click();
       return true;
     })()`);
     const ofrece = await page.waitFor("!!document.querySelector('button[data-salida=\"practicar\"]')", 45000);
@@ -810,7 +804,7 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
     await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-7-ingreso-cortado-en-oficial.png`));
     await page.eval("document.querySelector('button[data-salida=\"practicar\"]').click(); true");
     const enPrueba = "sessionStorage.getItem('tinkazo.red') === 'prueba'";
-    const adentro = `${enPrueba} && !document.querySelector('.modal-card.login') && !!document.querySelector('#wallet-box .hello')`;
+    const adentro = `${enPrueba} && ${YA_ENTRO_JS}`;
     const entro = await page.waitFor(adentro, 120000);
     const cuanto = entro.ok ? `en ${(entro.elapsed / 1000).toFixed(0)} s` : "no entró en 120 s";
     check(`${quien}: pasa a Prueba y entra solo con la cuenta de prueba`, entro.ok, cuanto);

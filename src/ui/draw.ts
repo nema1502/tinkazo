@@ -27,6 +27,7 @@ import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
 import { avisarQueTarda } from "./numero-tarda";
+import { apartarEnElToque, seAbreEnVentana, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { PROOF_VERSION, type Proof, proofUrl } from "../protocol/proof";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
@@ -221,7 +222,9 @@ export async function draw(opciones: { adelantado?: boolean } = {}): Promise<voi
   // El sorteo ya se jugó y falta grabarlo (falló, quedó por guardar o la billetera no lo aprobó): el botón vuelve a
   // probar, sin otro show. Es un toque de la persona: si a la cuenta le falta un paso, se le abre (`preguntarAntesDeGrabar`).
   if (porGrabar && porGrabar.sello === app.frozen && app.drawn) {
-    await grabarAparte({ ...porGrabar, pagarConMiCuenta: tomarLaEleccion() }, null, { aPedido: true });
+    // Una billetera que se abre en su ventana la aparta en este mismo toque, como al sellar: así no hace falta otro.
+    const ventana = apartarEnElToque();
+    await grabarAparte({ ...porGrabar, pagarConMiCuenta: tomarLaEleccion() }, null, { aPedido: true }).finally(() => soltarLoApartado(ventana));
     return;
   }
   if (!app.frozen || app.drawn || sorteoEnMarcha(app.frozen)) return;
@@ -1812,7 +1815,13 @@ function pagarloDesdeElAviso(g: PorGrabar, principal: HTMLButtonElement): void {
 async function guardarDesdeElAviso(g: PorGrabar, pagarConMiCuenta = false): Promise<void> {
   ponerEstado(g, "guardando");
   g.pagarConMiCuenta = pagarConMiCuenta;
-  if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });
+  // En el mismo toque, como Guardar el sorteo: una billetera que se abre en su ventana no necesita otro.
+  const ventana = grabandoAhora.has(g.sello) ? 0 : apartarEnElToque();
+  try {
+    if (!grabandoAhora.has(g.sello)) await grabarAparte(g, null, { aPedido: true, desdeElAviso: true });
+  } finally {
+    soltarLoApartado(ventana);
+  }
   // Se frenó porque arrancó otro sorteo, sin pedir ni abrir nada: espera a que termine ese momento, vuelve a mirar y sigue. Si
   // ya no corresponde (quedó guardado, salió del aviso, o lo está grabando otro intento), el aviso dice lo que sigue.
   while (comoTermino.get(g.sello)?.estado === "en-el-momento" && (await cuandoTermineElMomento()) && sigueElPedidoDelAviso(g)) {
@@ -1821,9 +1830,12 @@ async function guardarDesdeElAviso(g: PorGrabar, pagarConMiCuenta = false): Prom
   await decirComoTermino(g);
 }
 
-/** Lo que pidió el aviso todavía corresponde: su sorteo sigue en el aviso sin resolver, dice Guardando y nadie más lo graba. */
+/**
+ * Lo que pidió el aviso todavía corresponde: su sorteo sigue en el aviso sin resolver, dice Guardando y nadie más lo graba. Con una billetera
+ * que se abre en su ventana no: necesita otro toque, y sola taparía la página con su cartel. Queda el aviso con su botón.
+ */
 function sigueElPedidoDelAviso(g: PorGrabar): boolean {
-  return colaDelAviso.includes(g) && sigueSinResolver(g) && estadosDelAviso.get(g.sello) === "guardando" && !grabandoAhora.has(g.sello);
+  return !seAbreEnVentana() && colaDelAviso.includes(g) && sigueSinResolver(g) && estadosDelAviso.get(g.sello) === "guardando" && !grabandoAhora.has(g.sello);
 }
 
 /**

@@ -132,95 +132,66 @@ const conMarcaDelOtroModo = (): void => {
   localStorage.setItem("tinkazo.pollar.intent.mainnet", "google");
 };
 
-/** La ventana de entrar, abierta desde el chip de la cabecera: el botón para ir al otro modo, si lo hay. */
-async function ventanaDesdeElChip(): Promise<HTMLButtonElement | null> {
+const ventana = (): Element | null => document.querySelector(".ent-velo.in-ventana");
+/** La ventana de entrar, abierta desde el chip de la cabecera. */
+async function ventanaDesdeElChip(): Promise<Element | null> {
   document.querySelector<HTMLButtonElement>('#wallet-box [data-estado="fuera"]')?.click();
-  await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull());
-  return document.querySelector<HTMLButtonElement>(".modal-card.login .login-modo");
+  await vi.waitFor(() => expect(ventana()).not.toBeNull());
+  return ventana();
+}
+/** Entrar por la ventana con Google, como desde la portada. */
+async function conGoogle(ui: Ui): Promise<void> {
+  await ui.entrar({ conTerminos: true });
+  await vi.waitFor(() => expect(document.querySelector(".login-google")).not.toBeNull());
+  document.querySelector<HTMLButtonElement>(".login-google")?.click();
 }
 
-describe("la cuenta abierta en el otro modo: la ofrece la ventana de entrar, no una línea en la ficha", () => {
-  it("en Prueba con la cuenta de Oficial guardada, la ficha no dice nada y la ventana ofrece Ir a Oficial", async () => {
+describe("la cuenta abierta en el otro modo: pasar de modo es de la hoja del modo, y la ventana de entrar no lo mezcla", () => {
+  it("en Prueba con la cuenta de Oficial guardada, la ficha no dice nada y la ventana solo ofrece entrar", async () => {
     conMarcaDelOtroModo();
     const { t } = await alAbrir();
     expect(puerta().texto).toBe("");
     expect(puerta().botones).toEqual([]);
-    const ir = await ventanaDesdeElChip();
-    expect(ir?.textContent).toBe(t("cuentaOtroModoIr").replace("{modo}", t("netMain")));
-    ir?.click();
-    await vi.waitFor(() => expect(h.pasar).toHaveBeenCalledWith("mainnet"));
-  });
-
-  it("también vale la marca de sesión guardada del otro modo, sin importar de qué vía era", async () => {
-    localStorage.setItem("tinkazo.session.kind.mainnet", "guest");
-    const { t } = await alAbrir();
-    expect((await ventanaDesdeElChip())?.textContent).toBe(t("cuentaOtroModoIr").replace("{modo}", t("netMain")));
-  });
-
-  it("en Oficial con la cuenta de Prueba guardada, la ventana no la ofrece: la salida es solo hacia una cuenta de Oficial", async () => {
-    h.red = "mainnet";
-    localStorage.setItem("tinkazo.session.kind.testnet", "guest");
-    await alAbrir();
-    expect(puerta().texto).toBe("");
-    expect(await ventanaDesdeElChip()).toBeNull();
+    expect((await ventanaDesdeElChip())?.textContent).not.toContain(t("netMain"));
     expect(h.pasar).not.toHaveBeenCalled();
   });
 
-  it("quien pasó a Oficial para entrar ve Entrar con el foco, aunque quede la cuenta de Prueba guardada", async () => {
-    // Pasar a Oficial deja la marca de entrar y, al recargar, la página llama a pedirEntrar (main.ts).
+  it("quien pasó de modo para entrar ve la ventana abrirse sola, aunque quede la otra cuenta guardada", async () => {
+    // Pasar de modo deja la marca de entrar y, al recargar, la página llama a pedirEntrar (main.ts).
     h.red = "mainnet";
     h.pollar = true;
     localStorage.setItem("tinkazo.session.kind.testnet", "google");
     const { ui, t } = await alAbrir();
     ui.pedirEntrar();
-    await vi.waitFor(() => expect(puerta().botones).toEqual([t("cuentaPideEntrar")]));
-    expect(puerta().texto).toContain(t("cuentaPideGoogle"));
-    expect(document.activeElement?.textContent).toBe(t("cuentaPideEntrar"));
+    await vi.waitFor(() => expect(ventana()).not.toBeNull());
+    expect(puerta().botones).toEqual([]);
     expect(chip().texto).toContain(t("cuentaEntrar"));
     expect(chip().texto).not.toContain(t("netTest"));
   });
 
-  it("Entrar va directo a Google aunque quede una cuenta guardada en el otro modo, sin la ventana de formas", async () => {
-    conMarcaDelOtroModo();
-    const { ui } = await alAbrir();
-    expect(ui.entraConGoogle()).toBe(true);
-    // Que termine de mirar si había sesión: recién ahí se toca Entrar.
-    await new Promise((listo) => setTimeout(listo, 50));
-    void ui.entrar();
-    await vi.waitFor(() => expect(h.conectar).toHaveBeenCalledTimes(1));
-    expect(document.querySelector(".modal-card.login")).toBeNull();
+  it("en los dos modos Entrar abre la ventana, y Google sale recién del toque en su botón", async () => {
+    for (const red of ["testnet", "mainnet"] as const) {
+      h.red = red;
+      h.pollar = true;
+      h.conectar.mockClear();
+      vi.resetModules();
+      const { ui } = await alAbrir();
+      await ui.entrar();
+      await vi.waitFor(() => expect(ventana()).not.toBeNull());
+      expect(h.conectar).not.toHaveBeenCalled();
+      document.querySelector<HTMLButtonElement>(".login-google")?.click();
+      await vi.waitFor(() => expect(h.conectar).toHaveBeenCalledTimes(1));
+      ventana()?.remove();
+    }
   });
 
-  it("en Oficial, Entrar va directo a Google aunque quede una cuenta de Prueba guardada", async () => {
+  it("en Oficial la ventana lleva los términos que se aceptan al entrar, y en Prueba no hay nada que aceptar", async () => {
     h.red = "mainnet";
     h.pollar = true;
-    localStorage.setItem("tinkazo.session.kind.testnet", "google");
-    const { ui } = await alAbrir();
-    await new Promise((listo) => setTimeout(listo, 50));
-    void ui.entrar();
-    await vi.waitFor(() => expect(h.conectar).toHaveBeenCalledTimes(1));
-    expect(document.querySelector(".modal-card.login")).toBeNull();
-  });
-
-  it("quien pasó de modo para entrar no vuelve a ver la ventana: Entrar sigue directo a Google", async () => {
-    h.red = "mainnet";
-    h.pollar = true;
-    localStorage.setItem("tinkazo.session.kind.testnet", "google");
-    const { ui, t } = await alAbrir();
-    ui.pedirEntrar();
-    await vi.waitFor(() => expect(puerta().botones).toEqual([t("cuentaPideEntrar")]));
-    document.querySelector<HTMLButtonElement>("#gate button")?.click();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(document.querySelector(".modal-card.login")).toBeNull();
-  });
-
-  it("en Oficial, la puerta que va directo a Google lleva los términos que se aceptan al entrar", async () => {
-    h.red = "mainnet";
-    h.pollar = true;
-    const { ui, t } = await alAbrir();
-    ui.pedirEntrar();
-    await vi.waitFor(() => expect(puerta().botones).toEqual([t("cuentaPideEntrar")]));
-    expect(document.querySelector("#gate .login-terminos a")?.getAttribute("href")).toBe("/terminos.html");
+    await alAbrir();
+    const deOficial = await ventanaDesdeElChip();
+    expect(deOficial?.querySelector(".ent-legal a")?.getAttribute("href")).toBe("/terminos.html");
+    expect(deOficial?.querySelector<HTMLElement>(".ent-legal")?.hidden).toBe(false);
   });
 
   it("sin cuenta guardada en el otro modo, la puerta no aparece y la cabecera pide entrar, como siempre", async () => {
@@ -228,11 +199,6 @@ describe("la cuenta abierta en el otro modo: la ofrece la ventana de entrar, no 
     expect(puerta().texto).toBe("");
     expect(puerta().botones).toEqual([]);
     expect(chip().texto).toContain(t("cuentaEntrar"));
-  });
-
-  it("sin cuenta en el otro modo, la ventana no ofrece ir a ninguno", async () => {
-    await alAbrir();
-    expect(await ventanaDesdeElChip()).toBeNull();
   });
 
   it("sin modo Oficial para ofrecer, la puerta y la cabecera se quedan como siempre", async () => {
@@ -289,7 +255,7 @@ describe("la cabecera con la cuenta abierta en el otro modo", () => {
     expect(chip().texto).toContain(t("cuentaEntrar"));
     expect(chip().aria).toBe(t("cuentaEntrarAria"));
     document.querySelector<HTMLButtonElement>('#wallet-box [data-estado="fuera"]')?.click();
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull());
+    await vi.waitFor(() => expect(ventana()).not.toBeNull());
     expect(h.pasar).not.toHaveBeenCalled();
   });
 
@@ -299,24 +265,9 @@ describe("la cabecera con la cuenta abierta en el otro modo", () => {
     const { t } = await alAbrir();
     expect(chip().texto).toContain(t("cuentaEntrar"));
     document.querySelector<HTMLButtonElement>('#wallet-box [data-estado="fuera"]')?.click();
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull());
+    await vi.waitFor(() => expect(ventana()).not.toBeNull());
     expect(h.pasar).not.toHaveBeenCalled();
   });
-
-  it("en los dos idiomas, la ventana ofrece ir al modo donde quedó la cuenta", async () => {
-    conMarcaDelOtroModo();
-    await alAbrir();
-    // En español (el de la carga).
-    expect((await ventanaDesdeElChip())?.textContent).toBe("Ir a Oficial");
-    // En inglés, la página se repinta entera.
-    vi.resetModules();
-    document.body.innerHTML = `<div><div id="gate"></div></div><div id="wallet-box"></div><div id="fund-box"></div><button id="btn-freeze"></button><div id="cuenta-aviso"></div><section id="sec-history"></section>`;
-    const i18n = await import("../i18n");
-    i18n.setLang("en");
-    await alAbrir();
-    expect((await ventanaDesdeElChip())?.textContent).toBe("Go to Live");
-  });
-
 });
 
 describe("los términos quedan aceptados solo donde la línea estaba a la vista", () => {
@@ -337,35 +288,25 @@ describe("los términos quedan aceptados solo donde la línea estaba a la vista"
   it("Entrar sin la línea a la vista (una campaña, entrar de nuevo) no los anota", async () => {
     conCuentaNueva();
     const { ui } = await abiertaYQuieta();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     expect(ui.currentSession()?.address).toBe(DIR);
     expect(aceptados()).toBe(false);
   });
 
-  it("Entrar desde un botón con la línea debajo (la portada, la franja del cupón) los anota", async () => {
+  it("Entrar por la ventana, que lleva la línea en Oficial, los anota", async () => {
     conCuentaNueva();
     const { ui } = await abiertaYQuieta();
-    await ui.entrar({ conTerminos: true });
-    expect(ui.currentSession()?.address).toBe(DIR);
-    expect(aceptados()).toBe(true);
-  });
-
-  it("Entrar desde la puerta, que lleva la línea en Oficial, los anota", async () => {
-    conCuentaNueva();
-    const { ui, t } = await alAbrir();
-    ui.pedirEntrar();
-    await vi.waitFor(() => expect(puerta().botones).toEqual([t("cuentaPideEntrar")]));
-    document.querySelector<HTMLButtonElement>("#gate button")?.click();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(DIR));
-    await vi.waitFor(() => expect(aceptados()).toBe(true));
+    expect(aceptados()).toBe(true);
   });
 
   it("en Prueba no hay nada que aceptar: entrar no anota nada", async () => {
     h.pollar = true;
     h.conectar.mockImplementation(async () => DIR);
     const { ui } = await abiertaYQuieta();
-    await ui.entrar({ conTerminos: true });
-    expect(ui.currentSession()?.address).toBe(DIR);
+    await conGoogle(ui);
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(DIR));
     expect(aceptados()).toBe(false);
   });
 });

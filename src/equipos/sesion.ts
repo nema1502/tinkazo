@@ -20,6 +20,8 @@ export interface FuentesDeSesion {
   google: () => Promise<string | null>;
   /** La cuenta de Freighter, solo si este sitio ya tiene permiso (nunca abre la extensión). */
   freighter: () => Promise<string | null>;
+  /** La cuenta de otra billetera propia, que quedó anotada al entrar. */
+  billetera?: () => string;
   /** La cuenta de prueba guardada en este navegador (solo en la red de pruebas). */
   prueba: () => Promise<string | null>;
   /** Cuánto se espera a cada vía antes de seguir con la siguiente, en milisegundos (por defecto, `ESPERA_MAXIMA_MS`, y `ESPERA_GOOGLE_MS` para Google). */
@@ -66,6 +68,10 @@ export async function cuentaDeLaSesion(f: FuentesDeSesion): Promise<string | nul
   if (f.tipo === "freighter") {
     const c = await valida(f.freighter, espera);
     if (c) return c;
+  }
+  if (f.tipo === "billetera") {
+    const c = f.billetera?.();
+    if (esCuenta(c)) return c;
   }
   if (f.tipo === "guest") {
     const c = await valida(f.prueba, espera);

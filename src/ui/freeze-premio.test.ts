@@ -169,6 +169,8 @@ beforeEach(() => {
   h.conPollar = true;
   h.cobro = true;
   h.pendiente = null;
+  // En la compu: ahí hay una billetera que ofrecer.
+  vi.stubGlobal("matchMedia", (m: string) => ({ matches: m.includes("hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubEnv("VITE_RAMPA", "premios");
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
@@ -229,6 +231,25 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     expect((h.verError.mock.calls.at(-1) as unknown[])[0]).toBe(estado());
   });
 
+  it("en un celular, donde no anda ninguna billetera, no ofrece la billetera: cerraría la sesión para nada", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await conPremioGuardado();
+    await vi.waitFor(() => expect(boton("premio-otra-cuenta")).not.toBeNull());
+    expect(boton("premio-billetera")).toBeNull();
+    expect(estado().querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("en el navegador de una app tampoco: la ventana de entrar no tiene ninguna ahí", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Instagram 300.0");
+    try {
+      await conPremioGuardado();
+      await vi.waitFor(() => expect(boton("premio-otra-cuenta")).not.toBeNull());
+      expect(boton("premio-billetera")).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it.each([
     ["premio-otra-cuenta", "premioMotivoOtra"],
     ["premio-billetera", "premioMotivoBilletera"],
@@ -240,7 +261,7 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     expect(h.cerrarSesion).toHaveBeenCalledTimes(1);
     // Es para entrar con otra cuenta, no Salir: lo demás que el proveedor guardó en el navegador queda.
     expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true });
-    expect(h.openPicker).toHaveBeenCalledWith({ motivo: T.es[motivo], volverA: document.getElementById("btn-freeze"), otras: true });
+    expect(h.openPicker).toHaveBeenCalledWith({ motivo: T.es.loginParaSellar, detalle: T.es[motivo], volverA: document.getElementById("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" } : {}) });
     // Primero se cierra la sesión y después se abre la ventana.
     expect(h.cerrarSesion.mock.invocationCallOrder[0]).toBeLessThan(h.openPicker.mock.invocationCallOrder[0] as number);
   });
@@ -248,7 +269,7 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
   it("las acciones de la espera en grande hacen lo mismo que los botones", async () => {
     await conPremioGuardado();
     ultimaAccion(2)?.ejecutar();
-    const pedido = { motivo: T.es.premioMotivoBilletera, volverA: document.getElementById("btn-freeze"), otras: true };
+    const pedido = { motivo: T.es.loginParaSellar, detalle: T.es.premioMotivoBilletera, volverA: document.getElementById("btn-freeze"), paso: "billetera" };
     await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledWith(pedido));
   });
 

@@ -35,7 +35,7 @@ function qr(t: Textos): string {
 }
 
 /** El botón de entrar, con las marcas que usa el código de siempre. */
-const entrar = (t: Textos): string => `<div class="hero-ctas"><a class="primary cta cta-entrar s-tecla" href="#sortear" data-cta-entrar><span class="g-ico" aria-hidden="true"></span>${tx(t, "span", "ctaHero", "cta-t")}</a></div>`;
+const entrar = (t: Textos): string => `<div class="hero-ctas"><a class="primary cta cta-entrar s-tecla" href="#sortear" data-cta-entrar>${tx(t, "span", "ctaHero", "cta-t")}</a></div>`;
 const terminos = (t: Textos): string => txHtml(t, "p", "entrarTerminos", "hero-terminos");
 
 /** Quien ganó en una pantalla chica: la de la sala y la del celular muestran lo mismo. */
@@ -64,8 +64,7 @@ export function portada(html: string, c: Contexto): string {
       <div class="s-escenario">
         ${gente([8, 9, 8])}
         ${entrar(t)}
-        <p class="hero-otras"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a>
-        ${tx(t, "button", "ctaOtras", "enlace s-chico", ' type="button" data-otras-formas')}</p>
+        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a></p>
         ${terminos(t)}
         ${hechoConStellar(t, "", false)}
       </div>

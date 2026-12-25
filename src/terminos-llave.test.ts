@@ -372,8 +372,6 @@ describe("lo demás que dice el sitio de quién guarda tu llave", () => {
     expect(texto("es", "histWhy")).toContain("Si los sellaste con otro aparato preparado, tocá Buscarlo.");
     expect(texto("en", "histWhy")).toContain("If you sealed them with another device you set up, tap Find it.");
     expect(texto("es", "cfGuardaB")).not.toContain("lo ves desde cualquier equipo");
-    expect(texto("es", "byPollar")).toContain("esa llave queda entre sus contraseñas");
-    expect(texto("en", "byPollar")).toContain("that key stays among its passwords");
   });
 
   it("las páginas traen en el HTML los textos que cambiaron", () => {

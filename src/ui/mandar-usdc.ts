@@ -1,5 +1,7 @@
 import { esc } from "../dom";
 import { getLang, t } from "../i18n";
+import { firmoOtra } from "../stellar/billeteras/comparar";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { type NetworkName, network } from "../stellar/config";
 import { type ModoDeRampa, modoDeRampa, votoPorContenido } from "../stellar/cuenta-config";
 import { esDeRed } from "../stellar/errores";
@@ -299,11 +301,11 @@ export async function prepararEnvio(d: DatosDelEnvio, mirar: (cuenta: string) =>
 }
 
 /**
- * Cómo terminó: mandado, se está mandando (no se sabe todavía), no lo aprobó en su billetera, no salió, o no se mandó nada
+ * Cómo terminó: mandado, se está mandando (no se sabe todavía), no lo aprobó en su billetera, firmó con otra cuenta, no salió, o no se mandó nada
  * porque no se pudo comprobar que fuera el envío preparado (`no-coincide`, y `no-coincide-tope` cuando ya no se vuelve a
  * intentar desde esta pestaña).
  */
-export type ResultadoDelEnvio = "listo" | "en-curso" | "no-aprobado" | "no-salio" | "no-coincide" | "no-coincide-tope";
+export type ResultadoDelEnvio = "listo" | "en-curso" | "no-aprobado" | "firmo-otra" | "no-salio" | "no-coincide" | "no-coincide-tope";
 
 /** La billetera de Google, vista desde Mandar: lo que hace falta para retirar por el servicio de comisiones. */
 type BilleteraQueRetira = Pick<SubmittingWallet, "retirar">;
@@ -462,8 +464,8 @@ export function depsDelSitio(): DepsDeMandar {
       let firmado: string;
       try {
         firmado = (await w.signTransaction(xdr, { networkPassphrase: passphraseDe(network.name), address: origen })).signedTxXdr;
-      } catch {
-        return "no-aprobado";
+      } catch (e) {
+        return firmoOtra(e) ? "firmo-otra" : "no-aprobado";
       }
       const env = await mandarPago(network.name, firmado);
       if (env.ok) return "listo";
@@ -994,6 +996,8 @@ export function abrirMandar(
     const costo = costoVigente();
     let cambio = false;
     mandando = true;
+    // Una billetera que se abre en su ventana la aparta en el toque, antes de cualquier espera.
+    const ventana = apartarEnElToque();
     try {
       // Con el premio puesto se mandan varios seguidos. Si el anterior todavía puede entrar, este no se prepara ni se manda:
       // así un premio nunca se da por mandado con el resultado de otro. El botón queda para probar más tarde.
@@ -1004,6 +1008,7 @@ export function abrirMandar(
     } finally {
       estado.enviando = false;
       mandando = false;
+      soltarLoApartado(ventana);
       if (!estado.abierta) o.alSoltar?.();
     }
     if (cambio && estado.abierta) return mostrarElCambio();
@@ -1118,7 +1123,7 @@ export function abrirMandar(
       avisarError("saldoMandarNoCoincide", "premio", undefined, linea);
       return;
     }
-    const clave = r === "no-aprobado" ? "saldoActivarNoAprobado" : "saldoMandarNoSalio";
+    const clave = r === "no-aprobado" ? "saldoActivarNoAprobado" : r === "firmo-otra" ? "errAnchor.walletOtra" : "saldoMandarNoSalio";
     decir(t(clave), true);
     avisarError(clave, "premio", undefined, linea);
   }

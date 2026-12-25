@@ -105,7 +105,7 @@ const seVe = (): boolean => armado !== null && !hayVentana() && !document.hidden
 /** Se está sellando: el lugar no se mueve ni se vuelve a pintar. */
 const seSella = (): boolean => document.body.hasAttribute("data-mundo-sella");
 /** Una ventana está abierta, del mundo o de la página. */
-const hayAlgoEncima = (): boolean => !!document.querySelector("dialog[open], .modal-back");
+const hayAlgoEncima = (): boolean => !!document.querySelector("dialog[open], .modal-back, .ent-velo");
 /** Se ve, nada lo tapa, no se está sellando y alguien lo mira: solo entonces se mueve algo solo. */
 const nadaLoTapa = (): boolean => seVe() && !laSalaMira() && !seSella() && !document.body.hasAttribute("data-mundo-dormido") && !hayAlgoEncima();
 

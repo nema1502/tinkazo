@@ -12,7 +12,7 @@ export const MAXIMO = 30;
 
 /** Las páginas del sitio y sus carpetas. Una prueba lee los archivos y pide sumar acá la que nazca. */
 export const PAGINAS_DE_HOY: readonly string[] = [
-  "index", "404", "assets", "banderas", "blog", "blog-en", "confirmar", "como-funciona", "costos", "crear-campana", "en", "emblemas", "equipos", "errores",
+  "index", "404", "assets", "banderas", "blog", "blog-en", "confirmar", "como-funciona", "costos", "crear-campana", "en", "entrada", "emblemas", "equipos", "errores",
   "escucha", "evento", "historia", "juegos", "figuras", "kit-clips", "kit-organizador", "lista", "marca", "mundos", "participar", "precios", "prueba", "robots",
   "ruleta-de-nombres", "seguridad", "sitemap", "sonidos", "sorteo-en-clase", "sorteo-para-eventos", "sorteo-para-meetup", "sorteo-verificable",
   "terceros", "terminos", "verificado", "verificar", "videos", "vivo", "cosas", "gente", "iconos", "llama", "lugares", "micro", "premios-grandes", "manifest", "favicon", "icon", "icon-96", "icon-192", "icon-512", "apple-touch-icon", "og-enlace",

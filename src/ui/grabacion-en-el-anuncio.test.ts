@@ -1029,12 +1029,18 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
     d.siguientePremio();
     const ir = await botonDelAviso(T.es.grabAnteriorIr);
     h.drawOnChain.mockResolvedValue(GUARDADO);
+    // Una billetera que se abre en su ventana la aparta en este mismo toque, y al terminar no queda ninguna abierta.
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
     ir.focus();
     ir.click();
+    expect([apartar.mock.calls.length, soltar.mock.calls.length]).toEqual([1, 0]);
     expect(ir.textContent).toBe(T.es.grabGuardando);
     expect(ir.getAttribute("aria-disabled")).toBe("true");
     expect(aviso()?.textContent).toContain(T.es.grabAnterior);
     await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+    expect(soltar).toHaveBeenCalledTimes(1);
+    ponerEnElToque(undefined);
     expect(aviso()?.textContent).toContain(T.es.grabAnteriorGuardado);
     expect(ir.textContent).toBe(T.es.grabAnteriorListo);
     expect(document.activeElement).toBe(ir);
@@ -1312,6 +1318,34 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
       mirarElMomento();
       await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
       expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+    });
+
+    it("con una billetera que se abre en su ventana, no se lo pide sola cuando termina el otro: queda el aviso con su botón", async () => {
+      const d = await conErrorEnLaPagina();
+      d.newDraw("otraLista");
+      const ir = await botonDelAviso(T.es.grabAnteriorIr);
+      const marcha = await import("./sorteo-en-marcha"), { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque");
+      ponerEnElToque({ apartar: () => 1, apartada: () => false, soltar: () => undefined });
+      const otro = {};
+      h.drawOnChain.mockResolvedValue(GUARDADO);
+      try {
+        ir.click();
+        marcha.marcarEnMarcha(otro);
+        for (let i = 0; i < 5; i++) await dejarCorrer();
+        mirarElMomento();
+        marcha.soltarLaMarcha(otro);
+        await vi.waitFor(() => expect(aLaVista()).toBe(true));
+        mirarElMomento();
+        await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("ofrece"));
+        expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+        // Con el toque de la persona, sí.
+        ir.click();
+        await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+        expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+      } finally {
+        marcha.soltarLaMarcha(otro);
+        ponerEnElToque(undefined);
+      }
     });
 
     it("con dos sorteos sin guardar, el aviso habla del más viejo y, cuando queda guardado, del siguiente", async () => {

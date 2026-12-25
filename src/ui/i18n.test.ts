@@ -126,8 +126,8 @@ describe("los textos de la lista con una lista común (sin equipos)", () => {
   });
 
   it("el motivo para entrar habla de la lista de personas, en los dos idiomas", () => {
-    expect(T.es.loginParaSellar).toBe("Entrá para sellar tus {n} nombres");
-    expect(T.en.loginParaSellar).toBe("Sign in to seal your {n} names");
+    expect(T.es.loginParaSellar).toBe("Entrá para sellar tu lista");
+    expect(T.en.loginParaSellar).toBe("Sign in to seal your list");
   });
 
   it("la cuenta de junto al cuadro cuenta personas, en los dos idiomas", () => {
@@ -202,9 +202,9 @@ describe("los textos de la lista cuando el cuadro tiene la lista de los equipos 
 
   it("el motivo para entrar habla de la lista de equipos, en los dos idiomas", () => {
     conEquipos();
-    expect(T.es.loginParaSellar).toBe("Entrá para sellar tus {n} equipos");
+    expect(T.es.loginParaSellar).toBe("Entrá para sellar tus equipos");
     expect(T.es.loginParaSellar).not.toContain("personas");
-    expect(T.en.loginParaSellar).toBe("Sign in to seal your {n} teams");
+    expect(T.en.loginParaSellar).toBe("Sign in to seal your teams");
     expect(T.en.loginParaSellar).not.toContain("people");
   });
 

@@ -13,6 +13,7 @@ const CON_FIGURA: Readonly<Record<string, string>> = {
   "campana/cara/munecos.ts": "quien participa y la lista para buscarse, donde no hay WebGL",
   "foto/figurantes.ts": "si el aparato no puede con los muñecos",
   "games/mundo/vista.ts": "el mundo sin WebGL",
+  "ingreso/escena/escena.ts": "tu personaje, al renovar y al entrar, si su muñeco no se puede",
   "juntos/figura.ts": "quien mira, en la ventana de comprobar, si su muñeco no está hecho",
   "juntos/mundo/cara.ts": "quien mira, de cuerpo entero, si su muñeco no se puede",
   "sitio/munecos.ts": "la lista de la página de comprobar, si el aparato no puede con los muñecos",

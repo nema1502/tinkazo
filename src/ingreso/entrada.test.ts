@@ -160,10 +160,10 @@ function puente(): Puente & { sesion: unknown; repintadas: number; proveedor: nu
     persona: () => (actual === id && p.sesion ? `tk:${p.sesion.sujeto}` : null),
     repintar: () => void p.repintadas++,
     entrarConElProveedor: () => void p.proveedor++,
-    otrasFormas: () => undefined,
+    entrarConLaDeSiempre: () => undefined,
+    formas: () => ({}),
     anotarTerminos: () => undefined,
     enApp: () => false,
-    oscuro: () => false,
   };
   return p as unknown as ReturnType<typeof puente>;
 }
@@ -442,26 +442,26 @@ describe("la cuenta de siempre se abre con todas sus formas", () => {
   it("Elegir mi cuenta de siempre abre la ventana con Google y el correo: esa cuenta pudo ser de correo", async () => {
     const p = puente();
     let otras = 0;
-    (p as { otrasFormas: () => void }).otrasFormas = () => void otras++;
+    (p as { entrarConLaDeSiempre: () => void }).entrarConLaDeSiempre = () => void otras++;
     await entrar(p);
     tecla.hacerDeLaTecla("abrir-de-siempre");
     expect(otras).toBe(1);
     expect(p.proveedor).toBe(0);
   });
 
-  it("con todas sus formas, también Google; Más formas desde la ventana de entrar, sin otro Google ni otra línea legal", async () => {
-    const p = puente();
-    const pedidos: unknown[] = [];
-    (p as { otrasFormas: (desde?: boolean) => void }).otrasFormas = (desde?: boolean) => void pedidos.push(desde ?? false);
+  it("desde la tecla la ventana dice para qué, con el correo y la billetera del aparato, y el foco vuelve a la tecla", async () => {
+    document.body.innerHTML = '<button id="btn-freeze"></button>';
+    const p = puente(), formas = { correo: { mandar: async () => "mandado", verificar: async () => "entro" } };
+    (p as unknown as { formas: () => unknown }).formas = () => formas;
     await entrar(p);
-    tecla.hacerDeLaTecla("abrir-de-siempre");
-    expect(pedidos).toEqual([false]);
-    const q = puente();
-    (q as { otrasFormas: (desde?: boolean) => void }).otrasFormas = (desde?: boolean) => void pedidos.push(desde ?? false);
-    e.abrirLaVentana(q);
+    p.ponerSesion(null);
+    document.querySelector(".in-ventana")?.remove();
+    tecla.hacerDeLaTecla("abrir-entrar");
     await calma();
-    (h.opciones as unknown as { otrasFormas: () => void }).otrasFormas();
-    expect(pedidos).toEqual([false, true]);
+    const o = h.opciones as unknown as { motivo?: string; volverA?: HTMLElement; formas?: { correo?: unknown } };
+    expect(o.motivo).toBe("Entrá para sellar tu lista");
+    expect(o.volverA?.id).toBe("btn-freeze");
+    expect(o.formas?.correo).toBeDefined();
   });
 });
 
@@ -1558,13 +1558,21 @@ describe("las cuentas de antes sin unir", () => {
 });
 
 describe("Este sorteo cuenta no se pregunta al sellar", () => {
-  it("quien sigue por Más formas desde la ventana de entrar ya leyó que el sorteo cuenta: no se le pregunta al sellar", async () => {
+  it("quien entra con su correo o su billetera ya leyó que el sorteo se guarda: no se le pregunta al sellar", async () => {
     const p = puente();
+    let entra = false;
+    const salio = async (): Promise<string> => (entra ? "entro" : "codigo-mal");
+    (p as unknown as { formas: () => unknown }).formas = () => ({ correo: { mandar: async () => "mandado", verificar: salio }, billeteras: async () => [{ nombre: "Varial", entrar: salio }] });
     e.abrirLaVentana(p);
     await calma();
+    const { formas } = h.opciones as unknown as { formas: { correo: { verificar: () => Promise<string> }; billeteras: () => Promise<{ entrar: () => Promise<string> }[]> } };
+    expect(await formas.correo.verificar()).toBe("codigo-mal");
     expect(h.primerOficial).not.toHaveBeenCalled();
-    (h.opciones as unknown as { otrasFormas: () => void }).otrasFormas();
+    entra = true;
+    expect(await formas.correo.verificar()).toBe("entro");
     expect(h.primerOficial).toHaveBeenCalledTimes(1);
+    expect(await (await formas.billeteras())[0]?.entrar()).toBe("entro");
+    expect(h.primerOficial).toHaveBeenCalledTimes(2);
   });
 
   it("quien entra con Google ya lo aceptó, y también vale si después sigue por la cuenta del proveedor", async () => {

@@ -5,6 +5,7 @@ import { changeMode, hayModoOficial, modeNameKey, network, type NetworkName } fr
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuponDelFragmento } from "../stellar/cupon-guardado";
 import { limpiarPasoDelCupon } from "../stellar/cupon-paso-guardado";
+import { aparatoDeAca, esBilletera, seOfrecen } from "../stellar/billeteras/catalogo";
 import { activeWallet } from "../stellar/wallet-lite";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
@@ -56,6 +57,12 @@ function cuentaParaElModo(): CuentaParaElModo {
   return (w as unknown as { submitsItself?: unknown }).submitsItself === true ? "sitio" : "propia";
 }
 
+/** Entró con una billetera que en el otro modo no se ofrece, y allá no tiene ninguna cuenta guardada: hay que entrar de nuevo. */
+function laBilleteraNoSigue(target: NetworkName): boolean {
+  const nombre = activeWallet()?.label ?? "";
+  return cuentaParaElModo() === "propia" && esBilletera(nombre) && !hayCuentaGuardada(target) && !seOfrecen(aparatoDeAca(), target).some((f) => f.nombre === nombre);
+}
+
 /** El aviso de que cada modo retoma su propia cuenta, con los nombres visibles del idioma vigente. */
 export function textoCuentaAlCambiar(actual: NetworkName, otro: NetworkName): string {
   return t("modeSwitchAccount").replace("{otro}", t(modeNameKey(otro))).replace("{actual}", t(modeNameKey(actual)));
@@ -85,9 +92,9 @@ export function pasarAModo(target: NetworkName, o: { cupon?: boolean } = {}): bo
   if (!cambia) return false;
   if (target === "testnet") limpiarPasoDelCupon();
   const cuenta = cuentaParaElModo();
-  // Sin cuenta abierta sigue la puerta de siempre. Una billetera propia sirve en los dos modos y no la necesita.
+  // Sin cuenta abierta sigue la puerta de siempre. Una billetera propia no la necesita, salvo la que allá no se ofrece.
   // La Cuenta de prueba solo la necesita al pasar a Oficial, donde hay que entrar con Google o con correo.
-  const porLaCuenta = cuenta === null || cuenta === "sitio" || (cuenta === "prueba" && target === "mainnet");
+  const porLaCuenta = cuenta === null || cuenta === "sitio" || (cuenta === "prueba" && target === "mainnet") || laBilleteraNoSigue(target);
   const ingresar = porLaCuenta && !cuentaEnDestino && !conservarCupon;
   if (conCupon) pedirPasoDelCupon(ingresar);
   else if (ingresar) pedirIngresar();
@@ -154,9 +161,10 @@ export function marcarPrimerOficial(): void {
 
 /**
  * La confirmación de la primera vez que se sella en Oficial en este navegador.
- * Devuelve verdadero si la persona elige sellar; si pasa a Prueba o cierra, falso.
+ * Devuelve verdadero si la persona elige sellar; si pasa a Prueba o cierra, falso. `enElToque`: corre en el mismo toque de Sellar, para lo
+ * que el navegador solo deja hacer ahí.
  */
-export function confirmarPrimerSelloOficial(): Promise<boolean> {
+export function confirmarPrimerSelloOficial(enElToque?: () => void): Promise<boolean> {
   if (!haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial())) {
     // Con la mesa por momentos, sellar con la ficha Oficial a la vista es el sí: queda anotado, y sin la mesa no se vuelve a preguntar.
     if (network.name === "mainnet" && laMesaManda()) marcarPrimerOficial();
@@ -176,6 +184,7 @@ export function confirmarPrimerSelloOficial(): Promise<boolean> {
     const sellarBtn = botonPrincipal(t("firstOfficialSeal"));
     sellarBtn.addEventListener("click", () => {
       marcarPrimerOficial();
+      enElToque?.();
       terminar(true);
       dlg.cerrar();
     });
@@ -273,7 +282,7 @@ export function abrirHojaDeModo(): void {
   card.appendChild(boton);
 
   const cuenta = cuentaParaElModo();
-  if (cuenta === "sitio" || (cuenta === "prueba" && network.name === "testnet" && otro === "mainnet")) {
+  if (cuenta === "sitio" || laBilleteraNoSigue(otro) || (cuenta === "prueba" && network.name === "testnet" && otro === "mainnet")) {
     const aviso = document.createElement("p");
     aviso.className = "modo-cuenta";
     aviso.textContent = cuenta === "prueba" ? t("modeSwitchGuestAccount") : textoCuentaAlCambiar(network.name, otro);

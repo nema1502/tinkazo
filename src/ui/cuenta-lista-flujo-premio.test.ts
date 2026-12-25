@@ -23,6 +23,9 @@ const h = vi.hoisted(() => ({
   estado: vi.fn(),
   sesion: "GAAA",
   entradas: [] as string[],
+  /** Por dónde entró la cuenta del proveedor, y qué se le pidió a la ventana de entrar. */
+  label: "Google",
+  pedido: undefined as unknown,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -38,13 +41,16 @@ vi.mock("../ensayo-modo", () => ({ sinGrabar: () => h.sinGrabar, enPractica: () 
 vi.mock("../state", () => ({ app: h.app }));
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => h.billetera }));
 vi.mock("./cuenta-lista", () => ({ abrirCuentaLista: (...a: unknown[]) => h.abrir(...a) }));
-vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { label: "Google" }, puedeUsarDesbloqueo: async () => false }));
+vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { get label() { return h.label; } }, puedeUsarDesbloqueo: async () => false }));
 vi.mock("./wallet-ui", () => ({
   currentSession: () => ({ address: h.sesion, mail: "ana@example.org" }),
   estadoDeLaCuenta: () => ({ estado: "dentro", via: "google", nombre: "Ana", inicial: "A", foto: "", direccion: "GAAA" }),
   cerrarSesion: async () => undefined,
   entrar: async () => void h.entradas.push("entrar"),
-  openPicker: async () => void h.entradas.push("ventana"),
+  openPicker: async (pedido?: unknown) => {
+    h.pedido = pedido;
+    h.entradas.push("ventana");
+  },
 }));
 vi.mock("./modo-ui", () => ({
   pasarAModo: () => true,
@@ -81,6 +87,8 @@ beforeEach(() => {
   h.practica = false;
   h.sesion = "GAAA";
   h.entradas = [];
+  h.label = "Google";
+  h.pedido = undefined;
   h.app.frozen = null;
   h.app.drawn = null;
   h.nombres = [];
@@ -389,6 +397,15 @@ describe("el permiso del premio", () => {
     h.sesion = "GAAA";
     await salidas.entrarDeNuevo();
     expect(h.entradas).toEqual(["ventana", "entrar"]);
+  });
+
+  it("si la cuenta que venció era de correo, se vuelve a entrar en ella: la del proveedor, con el correo a la vista", async () => {
+    h.label = "Email";
+    const f = await flujo();
+    f.permitirPasoDelPremio("GAAA");
+    await f.abrirDesdeTusDolares();
+    await (h.abrir.mock.calls[0]?.[1] as { entrarDeNuevo: () => Promise<void> }).entrarDeNuevo();
+    expect(h.pedido).toEqual({ paso: "correo", cuenta: "proveedor" });
   });
 
   it("en la ventana de Google ya atendida, el paso de quien organiza no se abre, ni con la marca de invitada borrada", async () => {

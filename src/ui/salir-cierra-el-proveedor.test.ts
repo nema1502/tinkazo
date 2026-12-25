@@ -262,6 +262,8 @@ afterEach(() => {
   for (const [tipo, oyente] of oyentes.splice(0)) globalThis.removeEventListener(tipo, oyente);
   for (const [tipo, oyente] of oyentesDelDocumento.splice(0)) document.removeEventListener(tipo, oyente);
   EventTarget.prototype.addEventListener = agregarDeSiempre;
+  // Un aviso que se va solo a los cuatro segundos no queda esperando después de la última prueba.
+  document.querySelectorAll(".wallet-notice").forEach((e) => e.remove());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();

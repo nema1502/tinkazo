@@ -25,6 +25,8 @@ const h = vi.hoisted(() => ({
   previos: [] as unknown[],
   sellarSinDuplicar: null as null | ((inicial: { round: number; ts: number }, o: unknown, previo: unknown) => Promise<unknown>),
   chequeo: vi.fn(),
+  /** Lo que hace Volver a intentar el sello. */
+  otraVez: undefined as undefined | (() => void),
   /** Lo que `leerPendiente` encuentra guardado en el navegador. */
   pendiente: null as null | { intento: unknown; premio: string },
 }));
@@ -73,7 +75,7 @@ vi.mock("./wallet-ui", () => ({
   currentSession: () => ({ address: "GAAA" }),
   frenarPorOtraRed: async () => false,
 }));
-vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: async () => true, marcarSellandoAhora: () => undefined }));
+vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: async () => true, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarSellandoAhora: () => undefined }));
 vi.mock("./participants", () => ({
   cerrarLista: (...a: unknown[]) => void h.orden.push(`cerrarLista:${String(a[0])}`),
   olvidarBorrador: () => undefined,
@@ -90,7 +92,10 @@ vi.mock("./red", () => ({
   mostrarSinSaldo: async () => undefined,
   patrocinioDelError: () => null,
   verLaRedTrasFallar: async () => false,
-  verSinSello: (estado: string) => void h.orden.push(`verSinSello:${estado}`),
+  verSinSello: (estado: string, otraVez?: () => void) => {
+    h.orden.push(`verSinSello:${estado}`);
+    h.otraVez = otraVez;
+  },
 }));
 vi.mock("./siguiente", () => ({ actualizarPaso: () => undefined, barraActiva: () => false, verError: () => undefined }));
 vi.mock("./qr", () => ({ precargarQr: async () => undefined }));
@@ -206,6 +211,48 @@ describe("Seguir sin sello con un sello de esta lista que no se sabe si entró",
     expect(h.resolver).not.toHaveBeenCalled();
     expect(app.frozen?.sinSello).toBe(true);
     expect(h.reintentarSello).toHaveBeenCalledTimes(1);
+  });
+
+  it("al sellar, el lazo sabe si puede firmar otra vez sin un toque: con la ventana ya usada, no", async () => {
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque");
+    let queda = true;
+    const puede: unknown[] = [];
+    h.sellarSinDuplicar = async (inicial, o) => {
+      const { puedeRepetir } = o as { puedeRepetir?: () => boolean };
+      puede.push(puedeRepetir?.());
+      queda = false;
+      puede.push(puedeRepetir?.());
+      ponerEnElToque(undefined);
+      puede.push(puedeRepetir?.());
+      return { raffleId: 1n, txHash: "H", round: inicial.round, ts: inicial.ts };
+    };
+    ponerEnElToque({ apartar: () => 1, apartada: () => queda, soltar: () => undefined });
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(puede).toEqual([true, false, true]);
+  });
+
+  it("una billetera que se abre en su ventana no se vuelve a pedir sola: el botón la aparta en su toque", async () => {
+    const { ponerEnElToque, puedeHaberCartel } = await import("../stellar/billeteras/en-el-toque");
+    const apartar = vi.fn(() => 1), soltar = vi.fn(), reintentarYa = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    h.reintentarSello.mockImplementation(() => ({ fin: new Promise(() => undefined), reintentarYa, cancelar: () => undefined, enCurso: () => false }));
+    const { freeze } = await import("./freeze");
+    await freeze({ sinSello: true, saltarChequeo: true });
+    expect(h.orden.at(-1)).toBe("verSinSello:con-un-toque");
+    const params = h.reintentarSello.mock.calls[0]?.[0] as { soloConUnToque?: boolean; round: number; sellar: (r: number) => Promise<unknown> };
+    expect(params.soloConUnToque).toBe(true);
+    apartar.mockClear();
+    soltar.mockClear();
+    h.otraVez?.();
+    expect(apartar).toHaveBeenCalledTimes(1);
+    expect(apartar.mock.invocationCallOrder[0]).toBeLessThan(reintentarYa.mock.invocationCallOrder[0] as number);
+    // Mientras se sella, sin carteles. Y lo que no se usó se cierra.
+    const conCartel: boolean[] = [];
+    h.sealOnChain.mockImplementation(async () => (conCartel.push(puedeHaberCartel()), { raffleId: 1n, txHash: "H" }));
+    await params.sellar(params.round);
+    expect([conCartel, puedeHaberCartel()]).toEqual([[false], true]);
+    expect(soltar).toHaveBeenCalledTimes(1);
   });
 
   it("cada intento de sellar de después también deja guardado el suyo antes de mandarlo", async () => {

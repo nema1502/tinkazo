@@ -319,6 +319,15 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(botonCon(caja, "Cerrar")).toBeDefined();
   });
 
+  it("la billetera que se abre en su ventana la aparta en el mismo toque, y al terminar no queda ninguna abierta", async () => {
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    enviar(abrir(armar()).form);
+    expect([apartar.mock.calls.length, soltar.mock.calls.length]).toEqual([1, 0]);
+    await vi.waitFor(() => expect(soltar).toHaveBeenCalledTimes(1));
+    ponerEnElToque(undefined);
+  });
+
   it("el monto propuesto sale de un único número pegado a la moneda, entero o con uno o dos decimales", () => {
     const buenos: [string, string][] = [
       ["1000 USD", "1000"],
