@@ -205,13 +205,16 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     expect(String(h.mostrarResultado.mock.calls[0]?.[0])).toContain("verificar.html");
   });
 
-  it("un sorteo común sin sello: la nota de siempre y su enlace", async () => {
+  it("un sorteo común sin sello: la nota de siempre, sin QR, y su enlace para mandarlo", async () => {
     await resultado({ names: nombres(12), winners: [3], prize: "Termo", sinSello: true });
     const nota = $("sin-sello-nota");
     expect(nota.style.display).toBe("block");
     expect(nota.textContent).toBe(T.es.redSinSelloEtiqueta);
     expect(nota.dataset.i).toBe("redSinSelloEtiqueta");
-    expect(h.pintarQr).toHaveBeenCalled();
+    // No hay nada que comprobar: ni QR ni Comprobar.
+    expect($("qr-box").style.display).toBe("none");
+    expect(h.pintarQr).not.toHaveBeenCalled();
+    expect((await import("./draw")).comprobanteDeAhora()).toBe("");
     expect(mensaje()).toContain("verificar.html");
     const { shareProof } = await import("./draw");
     shareProof();
@@ -220,6 +223,18 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     // Y Mis sorteos lo guarda con su enlace de verificación, como siempre.
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalled());
     expect((h.remember.mock.calls[0]?.[0] as { proof: string }).proof).toContain("verificar.html");
+  });
+});
+
+describe("quien no está de un sorteo ya mostrado", () => {
+  it.each([["sin sello no lleva con qué comprobar", true], ["con sello, sí", false]] as const)("%s", async (_, sinSello) => {
+    await resultado({ names: nombres(12), winners: [3], prize: "Termo", ...(sinSello ? { sinSello } : { raffleId: 5n }) });
+    const seDeja = vi.fn(), oir = (e: Event): void => void seDeja((e as CustomEvent<{ enlace: string }>).detail.enlace);
+    document.addEventListener("tinkazo:se-deja", oir);
+    const { newDraw } = await import("./draw");
+    newDraw("ausente", 0);
+    document.removeEventListener("tinkazo:se-deja", oir);
+    expect(seDeja.mock.calls).toEqual([[sinSello ? "" : expect.stringContaining("verificar.html")]]);
   });
 });
 

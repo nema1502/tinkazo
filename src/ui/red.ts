@@ -2,9 +2,10 @@ import { $ } from "../dom";
 import { getLang, onLangChange, t } from "../i18n";
 import { enStand, sinGrabar } from "../ensayo-modo";
 import { app } from "../state";
-import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, conElTopeDelPortero, crearChequeo, grabaLaCuentaPorCosto, llamarRpc, simularConRpc, umbralesDe } from "../stellar/chequeo-red";
+import { type DetalleDelPatrocinio, type Diagnostico, type FuentesDelChequeo, chequearRed, conElTopeDelPortero, crearChequeo, grabaLaCuentaPorCosto, llamarRpc, simularConRpc, sinInternetConLaCaja, umbralesDe } from "../stellar/chequeo-red";
 import { network } from "../stellar/config";
 import { esNoQueBloquea } from "../stellar/errores";
+import { comoEstaInternet } from "../stellar/como-esta-internet";
 import { ahoraEnLaRed, anotarLaHora, elRelojSalto, seSabeLaHora, simularConLaHora } from "../stellar/hora-de-la-red";
 import { grifoDisponible } from "../stellar/grifo";
 import { type EstadoDelPatrocinio, estadoDelPatrocinio, ultimoEstado } from "../stellar/patrocinador";
@@ -34,6 +35,8 @@ import { AVISO_ALCANZAN, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sella
 import { ingresoPropioEn } from "../ingreso/tecla";
 import { seTocoSellar } from "./logo-a-tiempo";
 import { avisarError } from "../errores/aviso";
+import { VIDA_DEL_TOQUE_MS } from "./sello-sin-internet";
+import { seAbreEnVentana } from "../stellar/billeteras/en-el-toque";
 import { practicarEnPrueba } from "./modo-ui";
 
 /**
@@ -64,11 +67,15 @@ export interface OpcionesDeSellado {
   pagarConMiCuenta?: boolean;
   /** Es el reintento de después de proteger la cuenta (`proteger-cuenta.ts`): el mismo intento de la persona, no otro. */
   protegida?: boolean;
+  /** Volvió internet y sigue solo (`sello-sin-internet.ts`): cuándo fue el toque. Es el mismo intento de la persona, no otro. */
+  trasElCorte?: number;
   /** «Usar un cupón» de la caja de la red: si a la cuenta le falta el acceso, el paso abre en el campo del cupón. */
   conCupon?: boolean;
 }
 
 let sellarFn: ((o: OpcionesDeSellado) => Promise<void>) | null = null;
+/** Para firmar no hace falta la persona: ni se aprueba a mano ni se abre una ventana aparte. Lo pone `main.ts`, con `sellarFn`. */
+let firmaSola: () => boolean = () => true;
 
 /* ------------------------------------------------------------ el chequeo */
 
@@ -127,6 +134,7 @@ async function fuentes(): Promise<FuentesDelChequeo> {
     horaDeLaRed: () => ahoraEnLaRed() * 1000,
     ...(propio && direccion ? { fondos: () => fondosDeLaCuenta(direccion, lite.xlmBalance) } : {}),
     sinInternet: () => typeof navigator !== "undefined" && navigator.onLine === false,
+    internet: comoEstaInternet,
     saturacionReciente: () => saturacionReciente(),
     elegir: (_url, motivo) => void rpc.cambiar(motivo),
   };
@@ -213,11 +221,21 @@ function rigePollar(direccion: string): boolean {
 }
 
 /**
+ * La caja ya decía que nadie contesta y ahora el navegador se enteró de que no hay internet: es el mismo corte. La caja se queda, sigue
+ * probando, y el toque de Sellar que esperaba no sale sin internet.
+ */
+function sigueElCorte(d: Diagnostico): Diagnostico {
+  const p = vista.tipo === "panel" || vista.tipo === "ocupado" ? vista.p : null;
+  return d.sinInternet && p?.caso === "rpc-caido" && p.nivel === "rojo" ? sinInternetConLaCaja(d) : d;
+}
+
+/**
  * Lo que se sabe de la recarga, sobre lo medido: no carga nada ni pregunta a la red (usa el saldo que leyó la última
  * recarga). Con Pollar, si la última recarga no anduvo o no supo, y el saldo no alcanza para el sello y la grabación (o
  * no se sabe), el aviso amarillo de `sinSaldoParaGrabar`.
  */
-function conAvisoDeSaldo(d: Diagnostico): Diagnostico {
+function conAvisoDeSaldo(medido: Diagnostico): Diagnostico {
+  const d = sigueElCorte(medido);
   if (!enPruebaConGrifo(d) || d.pagador !== "patrocinado" || d.nivel === "rojo") return d;
   const s = currentSession();
   if (!s || !rigePollar(s.address)) return d;
@@ -229,6 +247,12 @@ function conAvisoDeSaldo(d: Diagnostico): Diagnostico {
   if (saldo !== null && saldo >= saldoParaSellarYGrabar(d.costoXlm)) return d;
   return sinSaldoParaGrabar(d, saldo);
 }
+
+/**
+ * Lo mismo, con la página quieta y la lista para sellar: sin internet la caja lo dice antes del toque y vuelve a probar sola. El toque no
+ * pasa por acá: si se corta justo ahí, lo dice la línea del sello (`sello-sin-internet.ts`).
+ */
+const antesDelToque = (medido: Diagnostico): Diagnostico => conAvisoDeSaldo(medido.sinInternet ? sinInternetConLaCaja(medido) : medido);
 
 /**
  * Desde el toque de Sellar hasta que termina no se pinta nada nuevo (docs/ux.md, principio 9). Desde el toque mismo, no desde
@@ -412,21 +436,37 @@ type Vista =
   | { tipo: "sin-sello"; estado: EstadoSinSello; reintentar?: () => void };
 
 let vista: Vista = { tipo: "nada" };
-/** Después de un RPC caído: cuántas veces se volvió a probar. */
-let intentos = 0;
 /** La acción que lleva el botón de sellar mientras la del caso lo reemplaza. */
 let alApretar: (() => void) | null = null;
 /** Se está sellando de verdad: el botón es de `freeze.ts`. */
 let sellando = false;
 /** Quién pidió mirar: si fue "Sellar la lista" y la red vuelve, se sigue sellando. */
 let origen: "sellar" | "chequeo" | "boton" = "chequeo";
+/** Cuándo tocó. Pasado `VIDA_DEL_TOQUE_MS`, que la red vuelva ya no sella sola: la tecla vuelve a decir Sellar y decide la persona. */
+let quisoSellarEn = -Infinity;
+/** Cuántas vueltas seguidas nadie contestó con internet andando: a la tercera se avisa, con su código (`avisarElCaso`). */
+let vueltasSinRegistro = 0;
+const VUELTAS_ANTES_DE_AVISAR = 3;
 /** La lista que había cuando la red frenó el sello: si la persona la cambia mientras espera, no se sella otra a sus espaldas. */
 let listaAlFrenar = "";
 const listaDeAhora = (): string => document.getElementById("names")?.textContent ?? "";
+/** El toque de Sellar venció esperando a la red: cuando la caja se vaya, se dice que la lista no se cerró. */
+let elToqueVencio = false;
 /** La persona apretó "Sellar la lista" y la red no dejó: si vuelve, se sigue con esa lista. */
 function queriaSellar(): void {
   origen = "sellar";
+  elToqueVencio = false;
+  quisoSellarEn = Date.now();
   listaAlFrenar = listaDeAhora();
+}
+/**
+ * Ese toque ya no vale: la persona dejó de esperar (acá o en la línea del sello, `freeze.ts`), o ya se le dijo que no se cerró. Sin esto
+ * la caja podía sellar sola después de un No sortear ahora, y un sello no se deshace.
+ */
+export function soltarElToque(): void {
+  if (origen === "sellar") origen = "chequeo";
+  quisoSellarEn = -Infinity;
+  elToqueVencio = false;
 }
 /** El caso rojo que ya se llevó a la pantalla: una cuenta atrás de reintentos no vuelve a mover la página cada vez. */
 let ultimaRoja = "";
@@ -435,6 +475,8 @@ let ultimaRoja = "";
  * sello", y un doble toque nervioso la contestaba sin leerla (como los 700 ms de "Siguiente premio" en freeze.ts).
  */
 let preguntadaEn = -Infinity;
+/** Si lo que falla es la conexión de la persona se vuelve a probar antes: el registro está bien, y la próxima puede entrar. */
+export const REINTENTO_CON_LENTO_S = 5;
 export const GUARDA_DE_LA_PREGUNTA_MS = 800;
 let reloj: ReturnType<typeof setInterval> | undefined;
 let restan = 0;
@@ -476,8 +518,9 @@ function aplicarAlBoton(): void {
   if (vista.tipo === "panel" || vista.tipo === "respuesta") {
     if (vista.p.bloquea) accion = vista.p.principal;
   } else if (vista.tipo === "confirmar") {
-    accion = "seguir-sin-sello";
-    clave = "redConfirmaSi";
+    // La grande de la pregunta es esperar: un sorteo que nadie va a poder comprobar se elige con el botón chico, a propósito.
+    accion = "reintentar";
+    clave = "redConfirmaNo";
   }
   // El número del paso (el mapa del tutorial) es de "Sellar la lista", no de la acción de la red.
   btn.classList.toggle("red-accion", accion !== "sellar");
@@ -499,7 +542,7 @@ function aplicarAlBoton(): void {
   // En el modo «Orden de turnos», con una lista que la red no admite, «Seguir sin sello» tampoco se aprieta:
   // un orden incompleto no se sella de otra manera, ni un Amigo secreto donde alguien se puede regalar a sí mismo.
   btn.disabled = accion === "seguir-sin-sello" && (ordenNoCabe() || !!amigoRepetidoEnElCuadro());
-  alApretar = vista.tipo === "confirmar" ? () => void seguirSinSello() : () => hacer(accion);
+  alApretar = () => hacer(accion);
 }
 
 /** Una frase con sus huecos: cuándo vuelve el cupo y cuánto saldo falta. */
@@ -526,9 +569,34 @@ function frase(p: Panel, d: Diagnostico, modo: "panel" | "respuesta"): string {
   }
   return `${fraseDelCaso(p)}${p.aparte ? ` ${t(p.aparte)}` : ""}`;
 }
+/** Apenas la red vuelva se sella sin otro toque: con esa lista, dentro de lo que vale el toque, y si para firmar no hace falta la persona. */
+const vaASeguirSola = (): boolean => origen === "sellar" && siguePidiendoSellar() && firmaSola() && listaDeAhora() === listaAlFrenar;
+/** La caja dice que sigue sola. Si deja de ser verdad, se vuelve a dibujar. */
+let diceQueSigue = false;
+
+/** No sortear ahora: la caja se queda, porque la red sigue igual, y ya no sella sola. */
+function noSortearAhora(): void {
+  soltarElToque();
+  pintar();
+  botonDeSellar().focus({ preventScroll: true });
+}
+
+/** La red volvió, pero el toque había vencido: la lista no se cerró, y la tecla queda para tocarla. */
+function decirQueNoSeCerro(): void {
+  if (!elToqueVencio) return;
+  elToqueVencio = false;
+  const linea = document.getElementById("seal-status");
+  if (!linea || sellando || app.frozen) return;
+  linea.style.display = "block";
+  linea.className = "txstatus bad";
+  linea.textContent = t("redNoSeCerro");
+}
+
+/** Las frases que dicen en cuánto se vuelve a probar. */
+const cuentaAtras = (p: Panel): boolean => p.frase === "redSinRpc" || p.frase === "redConexionLenta" || p.frase === "redSinInternet";
 function fraseDelCaso(p: Panel): string {
   // El mismo texto cuenta atrás cuando la app vuelve a probar sola.
-  return p.frase === "redSinRpc" ? decir("redSinRpc", { t: mmss(restan) }) : conHuecos(p.frase, p);
+  return cuentaAtras(p) ? decir(p.frase, { t: mmss(restan) }) : conHuecos(p.frase, p);
 }
 
 const ICONO = { verde: "✓", amarillo: "!", rojo: "✕" } as const;
@@ -550,10 +618,15 @@ function ponerCuenta(texto: HTMLElement): void {
   texto.replaceChildren(todo.slice(0, i), span, todo.slice(i + cuenta.length));
 }
 
+/** En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Que el registro no conteste, recién a la tercera vuelta. */
+const avisarElCaso = (p: Panel, texto: HTMLElement): void =>
+  avisarError(p.frase === "redSinRpc" && vueltasSinRegistro >= VUELTAS_ANTES_DE_AVISAR ? "rpcDown" : p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
+
 function pintar(): void {
   const caja = document.getElementById("red-estado");
   if (!caja) return;
   limpiarDetalle("red-estado");
+  diceQueSigue = vista.tipo === "panel" && vista.p.reintentaSola && vaASeguirSola();
   if (vista.tipo === "nada") {
     caja.style.display = "none";
     caja.replaceChildren();
@@ -582,6 +655,8 @@ function pintar(): void {
     b.dataset.i = clave ?? TEXTO_DE_ACCION(a, network.name);
     b.textContent = t(b.dataset.i);
     b.addEventListener("click", () => hacer(a));
+    // Un orden incompleto, o un Amigo secreto donde alguien se puede regalar a sí mismo, tampoco se sigue sin sello.
+    b.disabled = a === "seguir-sin-sello" && (ordenNoCabe() || !!amigoRepetidoEnElCuadro());
     fila.append(b);
   };
 
@@ -593,9 +668,20 @@ function pintar(): void {
       texto.textContent = vista.p.nivel === "verde" && vista.tipo === "respuesta" ? t("redVerde") : frase(vista.p, vista.d, vista.tipo);
       // Falta saldo y hay una carga en camino: el aviso sigue, y dice que la carga viene.
       if (vista.p.caso === "sin-saldo" && cargaEnCamino()) texto.append(` ${t("redCargaSigue")}`);
-      // En rojo no se puede sellar: si la causa es nuestra o de la red, lleva su código. Repintar no repite el aviso.
-      if (vista.p.nivel === "rojo") avisarError(vista.p.frase.replace("errAnchor.", ""), "sellar", undefined, texto);
-      if (vista.p.frase === "redSinRpc") ponerCuenta(texto);
+      // Ya se tocó Sortear: que va a salir solo se dice, y se puede dejar.
+      if (diceQueSigue) {
+        texto.append(` ${t("redSigoSolo")}`);
+        const no = document.createElement("button");
+        no.type = "button";
+        no.className = "ghost mini";
+        no.dataset.i = "selloNoAhora";
+        no.textContent = t("selloNoAhora");
+        no.addEventListener("click", noSortearAhora);
+        fila.append(no);
+      }
+      if (cuentaAtras(vista.p)) ponerCuenta(texto);
+      // Repintar no repite el aviso.
+      if (vista.p.nivel === "rojo") avisarElCaso(vista.p, texto);
       // Falta saldo en Oficial: la dirección a la vista, para cargarla desde donde la persona lo tenga.
       const direccion = vista.p.faltan !== undefined && !laCuentaEstaTapada() ? currentSession()?.address : undefined;
       if (direccion && !seVeLaCajaDeFondos()) caja.append(filaDeDireccion(direccion, true));
@@ -606,7 +692,7 @@ function pintar(): void {
     case "confirmar": {
       nivel = "rojo";
       texto.textContent = t("redConfirma");
-      sub("reintentar", "redConfirmaNo");
+      sub("seguir-sin-sello", "redConfirmaSi");
       break;
     }
     case "ocupado": {
@@ -693,7 +779,7 @@ async function contextoDe(d: Diagnostico): Promise<ContextoDelPanel> {
       }
     }
   }
-  return { red: network.name, intentos, grifo: grifoDisponible(), saldoXlm, ...(reservaXlm !== undefined ? { reservaXlm } : {}), costoXlm: d.costoXlm ?? (network.name === "mainnet" ? 0.2 : 1), sinPagoPropio: redPrincipalConPollar(), cobroPorUso: cobroPorUso() };
+  return { red: network.name, grifo: grifoDisponible(), saldoXlm, ...(reservaXlm !== undefined ? { reservaXlm } : {}), costoXlm: d.costoXlm ?? (network.name === "mainnet" ? 0.2 : 1), sinPagoPropio: redPrincipalConPollar(), cobroPorUso: cobroPorUso() };
 }
 
 /** Pone en pantalla lo que dice un diagnóstico y arma lo que sigue. */
@@ -703,13 +789,23 @@ async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promis
   const p = panelDe(medido, contexto);
   // Con la reserva que se leyó para decidir el panel: su acción de cargar saldo mide con la misma vara.
   const d = contexto.reservaXlm === undefined ? medido : { ...medido, reservaXlm: contexto.reservaXlm };
+  if (p.nivel !== "rojo") decirQueNoSeCerro();
   if (p.nivel === "verde" && como === "panel") {
-    intentos = 0;
     ver({ tipo: "nada" });
     return p;
   }
-  if (!(d.caso === "rpc-caido" && d.nivel === "rojo")) intentos = 0;
-  restan = umbralesDe(network.name).comun.reintentarCadaS;
+  restan = d.conexionLenta || d.sinSalida ? REINTENTO_CON_LENTO_S : umbralesDe(network.name).comun.reintentarCadaS;
+  // Sigue igual que en la vuelta de antes: solo vuelve la cuenta atrás. Volver a dibujar la caja le sacaría el foco a quien está en ella,
+  // cerraría el detalle abierto y un lector de pantalla la leería entera cada vez.
+  if (p.reintentaSola && como === "panel" && vista.tipo === "panel" && vista.p.frase === p.frase && diceQueSigue === vaASeguirSola()) {
+    vista = { tipo: "panel", d, p };
+    const cuenta = document.querySelector("#red-estado .red-cuenta");
+    if (cuenta) cuenta.textContent = mmss(restan);
+    const texto = document.querySelector<HTMLElement>("#red-estado .red-texto");
+    if (texto && vueltasSinRegistro === VUELTAS_ANTES_DE_AVISAR) avisarElCaso(p, texto);
+    empezarReloj(d);
+    return p;
+  }
   const roja = p.nivel === "rojo" ? (p.caso ?? "rojo") : "";
   const nueva = roja !== "" && roja !== ultimaRoja;
   ultimaRoja = roja;
@@ -733,7 +829,7 @@ function empezarReloj(d: Diagnostico): void {
   reloj = setInterval(() => {
     restan = Math.max(0, restan - 1);
     const cuenta = document.querySelector("#red-estado .red-cuenta");
-    if (cuenta && (vista.tipo === "panel" || vista.tipo === "respuesta") && vista.p.frase === "redSinRpc") cuenta.textContent = mmss(restan);
+    if (cuenta && (vista.tipo === "panel" || vista.tipo === "respuesta") && cuentaAtras(vista.p)) cuenta.textContent = mmss(restan);
     if (restan <= 0) {
       detenerReloj();
       void volverAMirar("automatico", d);
@@ -741,17 +837,35 @@ function empezarReloj(d: Diagnostico): void {
   }, 1000);
 }
 
+const siguePidiendoSellar = (): boolean => Date.now() - quisoSellarEn <= VIDA_DEL_TOQUE_MS;
+
 /** Vuelve a mirar la red (de verdad, sin caché) y sigue según lo que encuentre. */
 async function volverAMirar(como: "automatico" | "manual", _antes?: Diagnostico): Promise<void> {
   detenerReloj();
-  ver({ tipo: "ocupado", texto: t("redBtnBusy"), p: vista.tipo === "panel" || vista.tipo === "respuesta" ? vista.p : null });
+  // Volver a tocar mientras el primer toque sigue valiendo es insistir con lo mismo.
+  if (como === "manual" && origen === "sellar" && siguePidiendoSellar()) quisoSellarEn = Date.now();
+  // La vuelta sola no cambia la tecla ni la caja: Probar ahora sigue ahí. Con un toque, la tecla dice que está mirando.
+  const cuenta = document.querySelector("#red-estado .red-cuenta");
+  if (como === "automatico" && cuenta) cuenta.textContent = t("redCuentaYa");
+  else ver({ tipo: "ocupado", texto: t("redBtnBusy"), p: vista.tipo === "panel" || vista.tipo === "respuesta" || vista.tipo === "confirmar" ? vista.p : null });
   const d = await chequeo.verificar({ forzar: true });
-  if (d.caso === "rpc-caido" && d.nivel === "rojo") intentos++;
+  // Mientras se miraba, la persona pasó a la pregunta de Seguir sin sello, o ya siguió: lo que ella está leyendo no se le cambia.
+  if (como === "automatico" && (tipoDeVista() === "confirmar" || tipoDeVista() === "sin-sello" || app.frozen)) return;
   anotarChequeo("reintento", d, { accion: como === "automatico" ? "probar-solo" : "probar-ahora" });
-  const p = await mostrar(conAvisoDeSaldo(d), "panel");
+  const visto = conAvisoDeSaldo(d);
+  vueltasSinRegistro = visto.caso === "rpc-caido" && visto.nivel === "rojo" && !visto.conexionLenta && !visto.sinSalida ? vueltasSinRegistro + 1 : 0;
+  // El toque fue hace rato: la caja se va igual, y la tecla vuelve a decir Sellar.
+  if (origen === "sellar" && !siguePidiendoSellar()) {
+    soltarElToque();
+    elToqueVencio = true;
+  }
+  const p = await mostrar(visto, "panel");
   // Volvió la red y la persona había apretado "Sellar la lista": se sigue sellando, sin otro toque.
   if (p.nivel !== "rojo" && origen === "sellar" && sellarFn) {
     origen = "chequeo";
+    // Si firmar necesita a la persona (aprobar a mano, o una ventana que el navegador solo abre con un toque), la tecla queda para que la
+    // toque: nada aparece solo frente a la sala. Quien tocó Probar ahora ya está ahí para aprobar.
+    if (como === "manual" ? seAbreEnVentana() : !firmaSola()) return;
     // Si cambió la lista mientras se esperaba, la persona decide: no se sella otra a sus espaldas.
     if (listaDeAhora() === listaAlFrenar) void sellarFn({ saltarChequeo: true });
   }
@@ -800,11 +914,8 @@ function hacer(a: AccionRed): void {
       void sellarFn?.({ saltarChequeo: true, conCupon: true });
       return;
     case "reintentar":
-      // Desde "Esperar a la red" se vuelve a empezar la cuenta de intentos, y la red queda vigilada: esperar es esperar.
-      if (actual?.tipo === "confirmar") {
-        intentos = 0;
-        vigilar();
-      }
+      // Desde Esperar, la red queda vigilada: esperar es esperar.
+      if (actual?.tipo === "confirmar") vigilar();
       void volverAMirar("manual");
       return;
     case "cargar-saldo":
@@ -860,7 +971,7 @@ function hacer(a: AccionRed): void {
         ver({ tipo: "confirmar", d: actual.d, p: actual.p });
         botonDeSellar().focus({ preventScroll: true });
         llevarALaVista();
-      }
+      } else if (actual && performance.now() - preguntadaEn >= GUARDA_DE_LA_PREGUNTA_MS) void seguirSinSello();
       return;
   }
 }
@@ -1044,7 +1155,8 @@ export function limpiarRed(): void {
   const s = currentSession();
   if (s) recargador.olvidar(s.address);
   sinSaberSeguidos = 0;
-  intentos = 0;
+  vueltasSinRegistro = 0;
+  soltarElToque();
   origen = "chequeo";
   if (vista.tipo !== "sin-sello") ver({ tipo: "nada" });
   mostrarElBoton();
@@ -1140,7 +1252,7 @@ function programar(forzar = false): void {
       if (await recargarAntes(d)) return;
       // Si mientras tanto se tocó Sellar, no se pinta nada nuevo (docs/ux.md, principio 9).
       if (enElMomento()) return;
-      const conAviso = conAvisoDeSaldo(d);
+      const conAviso = antesDelToque(d);
       // Solo se muestra si no es verde; el "está bien" es del botón.
       if (conAviso.nivel === "verde" && tipoDeVista() === "respuesta") return;
       await mostrar(conAviso, "panel");
@@ -1178,7 +1290,7 @@ function vigilar(porPedido = true): void {
       if (enElMomento()) return;
       if (await recargarAntes(medido)) return;
       if (enElMomento()) return;
-      const nuevo = conAvisoDeSaldo(medido);
+      const nuevo = antesDelToque(medido);
       if (nuevo.nivel !== "verde") {
         verdesSeguidos = 0;
         // Le sigue faltando lo mismo: la caja ya lo dice, y un lector de pantalla no lo repite cada minuto.
@@ -1186,6 +1298,7 @@ function vigilar(porPedido = true): void {
         void mostrar(nuevo, "panel");
         return;
       }
+      decirQueNoSeCerro();
       if (vista.tipo === "panel") ver({ tipo: "nada" });
       verdesSeguidos++;
       if (!vigilaPorPedido && verdesSeguidos >= VERDES_ANTES_DE_DESCANSAR && vigilando !== undefined) {
@@ -1221,8 +1334,9 @@ async function preguntar(): Promise<void> {
 }
 
 /** Se llama una vez, con la herramienta ya armada. */
-export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void> }): void {
+export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>; firmaSola?: () => boolean }): void {
   sellarFn = o.sellar;
+  if (o.firmaSola) firmaSola = o.firmaSola;
   document.getElementById("btn-red")?.addEventListener("click", () => void preguntar());
   // Cambió la cuenta: lo medido era de otra.
   let cuenta: string | null | undefined;
@@ -1258,6 +1372,9 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
   });
   const names = document.getElementById("names");
   if (names) new MutationObserver(() => programar()).observe(names, { childList: true });
+  // Con quien ganó a la vista, que quedó sin sello lo dice el resultado: esta caja sobra, y en un celular tapaba su nombre.
+  const resultado = document.getElementById("winner-box");
+  if (resultado) new MutationObserver(() => vista.tipo === "sin-sello" && app.drawn && ver({ tipo: "nada" })).observe(resultado, { attributes: true, attributeFilter: ["style"] });
   // Volver a la pestaña, o que la conexión se corte o vuelva: se mide enseguida, así la tecla lo dice antes del toque (#576).
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") programar(true);
@@ -1266,7 +1383,9 @@ export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>
     // Lo medido es de antes del cambio: el toque que llegue antes de la mirada nueva mide, no usa lo de antes.
     const cambioLaConexion = (): void => {
       chequeo.olvidar();
-      programar(true);
+      // Con un toque que espera a que la red vuelva, la mirada es la que lo sigue: la otra solo sacaría la caja.
+      if (origen === "sellar" && vista.tipo === "panel" && vista.p.reintentaSola) void volverAMirar("automatico");
+      else programar(true);
     };
     window.addEventListener("online", cambioLaConexion);
     window.addEventListener("offline", cambioLaConexion);
