@@ -6,11 +6,13 @@ import { tiemposDelGolpe } from "../pixi/foco";
 import type { Plan } from "../pixi/kit";
 import { tamanoLetra } from "../pixi/kit/nombres";
 import {
+  acercaEnLaPista, cercaALaHora, correnPorSegundo,
   ACERCA_FINAL_2D, ALTO_FESTEJO, DUR_ACERCA_2D, CORRE_FOTO, LLEGADA_ANTES, GIRO_MAX, GIRO_PICO, RAMPA_CARTEL, ZOOM_MAX, ZOOM_PICO,
   ampliacionDe, anguloEntre, cajaEnPantalla, cajaFinal2D, crearCamara3D, ejeDe, proyectar, zoomDeCaja, zoomFinal2D, type Plano, type Puesto,
 } from "./carrera-camara";
 import { PANTALLAS, correr, pantallaDe, puestosDe, type Corrida, type Cuadro, type Hueco } from "./carrera-camara-prueba";
-import { TAM3D, ZC, camara3D, escala3D, type Pose3D } from "./carrera-3d-mapa";
+import { TAM3D, ZC, camara3D, corrimientoLider, escala3D, type Pose3D } from "./carrera-3d-mapa";
+import { geometriaDe } from "./carrera-caminata-datos";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TARJETA } from "./carrera-base";
 import { LLAMA_HOCICO, carrilesDe } from "./carrera-forma";
@@ -776,5 +778,62 @@ describe("el 2D en los últimos 3 s: se acerca al grupo de punta 1,8 veces, desp
       expect(g.y).toBeGreaterThanOrEqual(caja.y);
       expect(g.y + g.h).toBeLessThanOrEqual(caja.y + caja.h);
     }
+  });
+});
+
+describe("en un celular parado, la pista de más cerca", () => {
+  type P = ReturnType<typeof pantallaDe>;
+  const arriba = (P: P): number => P.top + 90 * P.u;
+  const con = (n: number, P: P, semilla = 3) => {
+    const d = planCarrera(ctxDe(n, semilla)).datos, { forma, tr, cuerpo } = geometriaDe(d, P), horas = correnPorSegundo(d, cuerpo, (p) => forma.yPie(tr.filaDe(p)));
+    return { d, forma, horas, van: acercaEnLaPista(P, forma, horas, 0.72, arriba(P), P.bottom) };
+  };
+  const mira = (P: P, forma: { esc: number }, { k, baja }: { k: number; baja: number }): Pose3D => camara3D({ x: 0, y: P.h / 2 + baja, zoom: k, rot: 0 }, P.w, P.h, P.u, forma.esc);
+
+  it("con dieciocho cada llama se ve bastante más grande desde el principio, y la primera y la última fila entran enteras", () => {
+    for (const [w, h] of [[390, 844], [360, 640], [414, 896]] as const) {
+      const P = pantallaDe(w, h), { forma, van } = con(18, P), pose = mira(P, forma, van[0]!);
+      expect(van[0]!.k, `${w}x${h}`).toBeGreaterThan(1.2);
+      for (const f of [0, forma.filas - 1]) {
+        const c = cajaEnPantalla(pose, w, h, P.u, { persona: 0, x: 0.22 * w, y: forma.yPie(f), esc: forma.esc });
+        expect(c.y).toBeGreaterThanOrEqual(arriba(P) - 1);
+        expect(c.y + c.alto).toBeLessThanOrEqual(P.bottom + 1);
+      }
+    }
+  });
+  it("con veinticuatro y con treinta también se acerca, a medida que se quedan, sin dejar afuera a nadie que de lejos se veía", () => {
+    const P = pantallaDe(390, 844);
+    for (const n of [24, 30]) for (const semilla of [1, 2, 3]) {
+      const { forma, horas, van } = con(n, P, semilla), cual = `${n}, ronda ${semilla}`;
+      // Antes de la mitad ya mira de más cerca, y nunca vuelve atrás.
+      expect(van[Math.floor(van.length / 2)]!.k, cual).toBeGreaterThan(1.2);
+      van.forEach((c, i) => i && expect(c.k, cual).toBeGreaterThanOrEqual(van[i - 1]!.k));
+// Como en la escena: si la que va adelante no entra, la imagen se corre con ella.
+      const afuera = (pose: Pose3D, s: number): number => {
+        const cs = horas[s]!.map((q) => cajaEnPantalla(pose, P.w, P.h, P.u, { persona: 0, x: 0.22 * P.w + q.x, y: q.y, esc: forma.esc }));
+        const va = cs[horas[s]!.map((q) => q.x).reduce((m, x, i, xs) => (x > xs[m]! ? i : m), 0)]!, corre = Math.max(0, corrimientoLider(va.x - 0.45 * va.alto, va.x + 0.45 * va.alto, P.w, P.h)) / va.alto;
+        return cs.filter((c) => c.x - corre * c.alto < 0 || c.x - corre * c.alto > P.w).length;
+      };
+      horas.forEach((_, s) => expect(afuera(mira(P, forma, van[s]!), s), `${cual}, a los ${s}`).toBeLessThanOrEqual(afuera(mira(P, forma, { k: 1, baja: 0 }), s)));
+    }
+  });
+  it("arranca en la salida desde donde estaba, va sin tirones y nunca más cerca de lo que ya se puede", () => {
+    const { van } = con(24, pantallaDe(390, 844), 2);
+    expect(cercaALaHora(van, 0)).toEqual({ k: 1, baja: 0 });
+    let antes = 1;
+    for (let i = 1; i < van.length * 60; i++) {
+      const { k } = cercaALaHora(van, i / 60);
+      expect(Math.abs(k - antes)).toBeLessThan(0.006);
+      expect(k).toBeLessThanOrEqual(van[Math.floor(i / 60)]!.k + 1e-9);
+      antes = k;
+    }
+  });
+  it("con cualquier cantidad nadie queda debajo del relator, y en una pantalla acostada no cambia nada", () => {
+    const P = pantallaDe(390, 844);
+    for (const n of [2, 3, 5, 8, 12, 24, 30]) {
+      const { forma, van } = con(n, P);
+      for (const c of van) if (c.k > 1) expect(((u) => u.y + u.alto)(cajaEnPantalla(mira(P, forma, c), P.w, P.h, P.u, { persona: 0, x: 0.22 * P.w, y: forma.yPie(forma.filas - 1), esc: forma.esc })), `${n}`).toBeLessThanOrEqual(P.bottom + 1);
+    }
+    for (const [w, h] of [[1366, 768], [844, 390]] as const) expect(con(18, pantallaDe(w, h)).van.every((c) => c.k === 1 && c.baja === 0)).toBe(true);
   });
 });

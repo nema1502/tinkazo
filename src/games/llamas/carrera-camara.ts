@@ -39,7 +39,7 @@
  */
 
 import { LLAMA_ALTO, LLAMA_COLA, LLAMA_HOCICO } from "./carrera-forma";
-import { TAM3D, ZC, escala3D, type Pose3D } from "./carrera-3d-mapa";
+import { AIRE_LIDER, HOLGURA_LIDER, TAM3D, ZC, camara3D, escala3D, type Pose3D } from "./carrera-3d-mapa";
 import { cabe, crecer, unir, type Caja, type Zona } from "../pixi/encuadre";
 import { PASOS_POR_SEGUNDO, pasoDe } from "./carrera-fichas-mov";
 import { CUERPO, PUESTOS_AL_90 } from "./carrera-marcha";
@@ -238,6 +238,84 @@ export function cajaEnPantalla(pose: Pose3D, W: number, H: number, u: number, c:
 /** ¿El centro de la caja de la llama (de la cabeza al pie) está adentro de la pantalla? Igual que `aLaVista` de `scripts/lib/escala-carrera.mjs`. */
 export function aLaVistaPx(c: { x: number; y: number; alto: number; prof: number }, W: number, H: number): boolean {
   return c.prof > 0 && c.x >= 0 && c.x <= W && c.y + c.alto / 2 >= 0 && c.y + c.alto / 2 <= H;
+}
+
+/** Hasta cuánto se acerca la cámara en la pista, en un celular parado, y cada cuánto se prueba. */
+const ACERCA_PISTA = 1.4, PASO_PISTA = 0.05;
+/** En cuántos segundos llega a lo que puede, y con cuántas miradas hacia atrás se suaviza. */
+const LLEGA_PISTA_S = 3, MIRADAS = 16;
+/** Cuántas veces más cerca, y cuánto baja lo que mira, en píxeles del mundo 2D: así la última fila sube y no queda debajo del relator. */
+export interface CercaDeLaPista { k: number; baja: number }
+/** Dónde pisa una que corre: `x` en píxeles del mundo 2D desde el frente del grupo, e `y`, la de su fila. */
+export interface EnLaPista { x: number; y: number }
+const DE_LEJOS: CercaDeLaPista = { k: 1, baja: 0 };
+
+/** Dónde pisan las que siguen corriendo, segundo a segundo, de la salida a la recta. */
+export function correnPorSegundo(d: { gente: readonly number[]; tSalida: number; tAbre: number; tiempos: { cae: ReadonlyMap<number, number> }; orden: { puntaje(persona: number, t: number): number } }, cuerpo: number, y: (persona: number) => number): EnLaPista[][] {
+  return Array.from({ length: Math.max(1, Math.ceil(d.tAbre - d.tSalida)) }, (_, s) => {
+    const t = d.tSalida + s;
+    return d.gente.filter((p) => (d.tiempos.cae.get(p) ?? Infinity) > t).map((p) => ({ x: d.orden.puntaje(p, t) * cuerpo, y: y(p) }));
+  });
+}
+
+/**
+ * En un celular parado, con mucha gente, el director del 2D mira de tan lejos que cada llama medía 31 px y media pantalla era cielo. La cámara
+ * del 3D se acerca lo que dejan las filas, que la primera y la última entren enteras entre `arriba` y `abajo`, y lo que deja el grupo a lo
+ * ancho, con su frente donde el director lo pone (`frente`, en anchos de pantalla).
+ *
+ * `horas` dice dónde pisan, segundo a segundo, las que siguen corriendo, y la respuesta es una por segundo: con treinta el grupo es más ancho
+ * que la pantalla y se angosta a medida que se quedan, así que la cámara se acerca con él y nunca vuelve atrás. **No deja afuera a nadie que
+ * de lejos se veía.** Mira dónde pisan todas, nunca quién es cada una. En las demás pantallas no cambia nada.
+ */
+export function acercaEnLaPista(P: { w: number; h: number; u: number }, forma: { esc: number; filas: number; yPie(fila: number): number }, horas: readonly (readonly EnLaPista[])[], frente: number, arriba: number, abajo: number): CercaDeLaPista[] {
+  if (P.w >= P.h) return horas.map(() => DE_LEJOS);
+  const mira = (c: CercaDeLaPista): Pose3D => camara3D({ x: 0, y: P.h / 2 + c.baja, zoom: c.k, rot: 0 }, P.w, P.h, P.u, forma.esc);
+  const caja = (pose: Pose3D, q: EnLaPista): ReturnType<typeof cajaEnPantalla> => cajaEnPantalla(pose, P.w, P.h, P.u, { persona: 0, x: (frente - 0.5) * P.w + q.x, y: q.y, esc: forma.esc });
+  const filas = [0, forma.filas - 1].map((f) => ({ x: 0, y: forma.yPie(f) })), pasos = [DE_LEJOS];
+  for (let k = 1 + PASO_PISTA; k < ACERCA_PISTA + 1e-6; k += PASO_PISTA) {
+    let baja = pasos.at(-1)!.baja, sobra = Infinity, sube = 0;
+    // Baja lo justo para que la última fila quede arriba del relator. Con la perspectiva no es una cuenta sola: en unas pocas vueltas llega.
+    for (let v = 0; v < 6 && sobra > 0.5; v++) {
+      const pose = mira({ k, baja }), cs = filas.map((q) => caja(pose, q));
+      sobra = Math.max(...cs.map((c) => c.y + c.alto)) - abajo;
+      sube = Math.min(...cs.map((c) => c.y));
+      if (sobra > 0.5) baja += sobra / k;
+    }
+    if (sobra > 0.5 || sube < arriba) break;
+    pasos.push({ k, baja });
+  }
+  const poses = pasos.map(mira);
+  /** Cuántas quedan afuera de lado. Si la que va adelante no entra, la cámara se corre con ella (`corrimientoLider`) y las de atrás se van más. */
+  const afuera = (pose: Pose3D, corren: readonly EnLaPista[]): number => {
+    const cs = corren.map((q) => caja(pose, q)), va = cs[corren.reduce((a, q, i) => (q.x > corren[a]!.x ? i : a), 0)];
+    if (!va) return 0;
+    const corre = Math.max(0, va.x + 0.45 * va.alto - (P.w - AIRE_LIDER - HOLGURA_LIDER)) / va.alto;
+    return cs.filter((c) => c.x - corre * c.alto < 0 || c.x - corre * c.alto > P.w).length;
+  };
+  let hasta = pasos.length - 1;
+  // De atrás para adelante: lo que se acerca en un segundo tiene que servir también para todos los que siguen.
+  return [...horas].reverse().map((corren) => {
+    const deLejos = afuera(poses[0]!, corren);
+    let i = 0;
+    while (i < hasta && afuera(poses[i + 1]!, corren) <= deLejos) i++;
+    return pasos[(hasta = i)]!;
+  }).reverse();
+}
+
+/** Cuánto se acerca `s` segundos después de la salida: un promedio de lo que ya podía, así va sin tirones y no se adelanta a lo que entra. */
+export function cercaALaHora(cercas: readonly CercaDeLaPista[], s: number): CercaDeLaPista {
+  const de = [DE_LEJOS, ...cercas], en = (x: number, que: "k" | "baja"): number => {
+    const i = Math.max(0, Math.min(x, de.length - 1)), antes = de[Math.floor(i)]![que];
+    return antes + (de[Math.ceil(i)]![que] - antes) * (i % 1);
+  };
+  let k = 0, baja = 0, peso = 0;
+  for (let i = 0; i < MIRADAS; i++) {
+    const u = (i + 0.5) / MIRADAS, w = u * (1 - u), x = s - u * LLEGA_PISTA_S;
+    k += w * en(x, "k");
+    baja += w * en(x, "baja");
+    peso += w;
+  }
+  return { k: k / peso, baja: baja / peso };
 }
 
 /* ----------------------------------------------------------------- las órbitas */

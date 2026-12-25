@@ -120,17 +120,42 @@ describe("la lista", () => {
     expect([conMuneco(filas), pedidos.length, planas()]).toEqual([10, 3, 0]);
   });
 
-  it("si no llegan se insiste cada vez más espaciado, y queda la sombra", async () => {
+  it("si no llegan se insiste cada vez más espaciado con la sombra puesta, y si al final no llegó ninguno va la figura de cada quien", async () => {
     m.yaSeVio();
     const filas = armar(NOMBRES);
     for (const x of filas) mirones[0]?.ve(x, true);
     await pasar(400);
     for (let i = 0; i < 30; i++) {
+      if (i === 23) expect(filas.map(cara)).toEqual(NOMBRES.map(() => sombra));
       pedidos.at(-1)?.llega(false);
       await pasar(5_000);
     }
     expect(pedidos).toHaveLength(24);
-    expect(filas.map(cara)).toEqual(NOMBRES.map(() => sombra));
+    // Hay placa y nunca dibujó: con la sombra para siempre no se sabía quién es quién.
+    expect(filas.map(cara)).toEqual(NOMBRES.map((n) => comoEnLaPagina(figuraSvg(de(n), "chico"))));
+  });
+
+  it("si ya se dibujó a alguien y la placa falla un rato largo, nadie pierde su muñeco, los demás van con su figura, y se piden otra vez al seguir la lista", async () => {
+    m.yaSeVio();
+    const filas = armar(NOMBRES);
+    mirones[0]?.ve(filas[0] as Element, true);
+    await pasar(400);
+    pedidos[0]?.llega(true);
+    await pasar();
+    mirones[0]?.ve(filas[1] as Element, true);
+    await pasar();
+    for (let i = 0; i < 30; i++) {
+      pedidos.at(-1)?.llega(false);
+      await pasar(5_000);
+    }
+    // En una lista corta no hay próximo renglón: quien falta no se queda en sombras.
+    expect([pedidos.length, conMuneco(filas), planas(), cara(filas[1])]).toEqual([25, 1, 1, comoEnLaPagina(figuraSvg(de(NOMBRES[1]!), "chico"))]);
+    mirones[0]?.ve(filas[2] as Element, true);
+    await pasar();
+    expect(pedidos[25]?.claves).toEqual([de(NOMBRES[1]!), de(NOMBRES[2]!)]);
+    pedidos[25]?.llega(true);
+    await pasar();
+    expect([conMuneco(filas), planas()]).toEqual([3, 0]);
   });
 
   it("si la placa dice que no se le pregunta de nuevo, y recién ahí va la figura de cada quien", async () => {
@@ -227,6 +252,36 @@ describe("quienes ganaron", () => {
     sigue = false;
     await pasar(60_000);
     expect([pedidos.length, planas()]).toEqual([2, 0]);
+  });
+
+  it("si hay placa y al final no llegó ninguno, van con su figura", async () => {
+    m.yaSeVio();
+    void poner(true);
+    await pasar(400);
+    for (let i = 0; i < 30; i++) {
+      if (i === 23) expect(planas()).toBe(0);
+      pedidos.at(-1)?.llega(false);
+      await pasar(5_000);
+    }
+    expect(pedidos).toHaveLength(24);
+    expect(lugar.innerHTML).toBe(comoEnLaPagina(f.ganadores(NOMBRES, ["termo", "bici", "polera"] as never, true, de)));
+  });
+
+  it("si ya se los veía y lo que no llega es su dorado, se quedan con el muñeco que tienen", async () => {
+    m.yaSeVio();
+    void poner(false);
+    await pasar(400);
+    pedidos[0]?.llega(true);
+    await pasar();
+    const antes = [...lugar.querySelectorAll("canvas")];
+    void poner(true);
+    await pasar();
+    for (let i = 0; i < 30; i++) {
+      pedidos.at(-1)?.llega(false);
+      await pasar(5_000);
+    }
+    expect([pedidos.length, munecos(), planas()]).toEqual([25, 3, 0]);
+    expect([...lugar.querySelectorAll("canvas")]).toEqual(antes);
   });
 
   it("a quien no tiene nombre no se le inventa una cara: queda su premio", async () => {

@@ -769,6 +769,7 @@ const fabrica: Fabrica3D<EntradaTrompo> = (motor, o) => {
         lugar: { x, y: 0, z: z + TARIMA_Z * r, giro: 0, alto },
         // Con varias personas en el podio, la ronda deja su lugar y hay más ancho.
         ancho: (ganadores.length > 1 ? 5.4 : 3.4) * r,
+        buscaLaAltura: true,
         esperaLaTarima: ganadores.length > 1 ? ESPERA_LA_TARIMA : 0,
         // Al juntar a los de todos los premios, o al girar el celular, el podio se arma otra vez: se vuelve a decidir si van las cintas.
         alArmarPodio(podios) {

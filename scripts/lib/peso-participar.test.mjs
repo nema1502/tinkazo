@@ -172,11 +172,16 @@ describe("la prueba de peso de la página del celular", () => {
     /** La entrada como la deja el armado: la lista de archivos y, en cada import(), cuáles bajan con él. */
     const entradaCon = (cuales) => 'm.f=["assets/otro.js","assets/cara-n.js","assets/figuras-f.js","assets/cara-h.css","assets/comun.js"]' + `import("./otro.js"),__vite__mapDeps([0]);import(\`./cara-n.js\`).then(f),__vite__mapDeps(${cuales})`;
     /** El sitio armado con la variable: la página lo dice, pide `comun.js` al abrir y la cara baja después. */
-    function conCara({ cuales = "[1,2,3,4]", figuras = 1_000, precargada = false } = {}) {
+    function conCara({ cuales = "[1,2,3,4]", figuras = 1_000, precargada = false, munecos = losMunecos() } = {}) {
       const cara = { nombre: "cara-n.js", codigo: ruido(200), fuentes: ["../src/campana/cara/cara.ts"] };
       const trozos = [{ nombre: "participar-a.js", codigo: entradaCon(cuales), fuentes: ["../src/participar.ts"] }, { nombre: "comun.js", codigo: ruido(9_000), fuentes: ["../src/idioma.ts"] }];
-      return armarDist(precargada ? [...trozos, cara] : trozos, undefined, [despuesAparte(), ...(precargada ? [] : [cara]), { nombre: "figuras-f.js", codigo: ruido(figuras) }, { nombre: "cara-h.css", codigo: ".cara{color:red}" }], ' lang="es" data-cara="1"');
+      return armarDist(precargada ? [...trozos, cara] : trozos, undefined, [despuesAparte(), ...(precargada ? [] : [cara]), { nombre: "figuras-f.js", codigo: ruido(figuras) }, { nombre: "cara-h.css", codigo: ".cara{color:red}" }, ...munecos], ' lang="es" data-cara="1"');
     }
+    /** Lo que dibuja a los muñecos: su trozo trae otros con un import de los de siempre, y uno de esos la página ya lo tenía. */
+    const losMunecos = (moldes = 4_000) => [
+      { nombre: "estudio-m.js", codigo: `import{a as e}from"./three-t.js";import"./moldes-g.js";import{x}from"./comun.js";const pide=()=>import("./a-medida-z.js");${ruido(50)}`, fuentes: ["../src/games/tres/gente/estudio.ts"] },
+      { nombre: "three-t.js", codigo: ruido(9_000) }, { nombre: "moldes-g.js", codigo: `import{b}from"./three-t.js";${ruido(moldes)}` }, { nombre: "a-medida-z.js", codigo: ruido(5_000) },
+    ];
 
     it("cuenta la cara con todo lo que baja con ella, y no lo que la página ya había pedido", () => {
       const medida = medir(conCara(), { conLaCara: true });
@@ -185,6 +190,24 @@ describe("la prueba de peso de la página del celular", () => {
       expect(medida.cara).toBe(medida.trozosDeLaCara.reduce((suma, t) => suma + t.comprimido, 0));
       expect(excesos(medida)).toEqual([]);
       expect(informe(medida)).toContain("La gente y los premios dibujados");
+    });
+
+    it("cuenta aparte los muñecos, con todo lo que traen, sin lo que la página ya tenía ni lo que baja a pedido", () => {
+      const medida = medir(conCara(), { conLaCara: true });
+      expect(medida.trozosDeLosMunecos.map((t) => t.ruta)).toEqual(["/assets/estudio-m.js", "/assets/three-t.js", "/assets/moldes-g.js"]);
+      expect(medida.munecos).toBe(medida.trozosDeLosMunecos.reduce((suma, t) => suma + t.comprimido, 0));
+      expect(informe(medida)).toContain("Los muñecos, que bajan al final");
+      // Con una foto, entra como pesa: ya viene comprimida.
+      const dist = conCara();
+      mkdirSync(join(dist, "gente"));
+      writeFileSync(join(dist, "gente", "grupo.webp"), "x".repeat(30_000));
+      expect(medir(dist).munecos).toBe(medida.munecos + 30_000);
+      const pesados = medir(conCara({ munecos: losMunecos(200_000) }), { conLaCara: true });
+      expect(excesos(pesados).map((e) => e.nombre)).toEqual(["munecos"]);
+    });
+
+    it("avisa si no encuentra lo que dibuja a los muñecos", () => {
+      expect(medir(conCara({ munecos: [] })).problemas[0]).toContain("estudio.ts tiene que estar en un solo trozo");
     });
 
     it("si las figuras crecen pasa su tope, y solo el suyo", () => {

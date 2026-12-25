@@ -16,6 +16,8 @@ const CEDE = 0.2, SALTA = [0.16, 0.54] as const, CAE = [0.52, 0.76] as const;
 export const ALTO_DE_ALGUIEN = 56, FOV = (30 * Math.PI) / 180;
 /** Cada cuánto salta y gira a un lado y al otro, desde la primera vez, y cuánto le lleva. Nunca da la espalda: es cuando le sacan la foto. */
 const VUELTA = { desde: 4.2, cada: 7.5, dura: 0.9 } as const;
+/** Cuánto gira a cada lado, en radianes. Hacia el de lo que levanta, menos: con el brazo largo le pasaba por delante del costado de la cabeza. */
+const GIRA = [1.1, 0.66] as const;
 /** Cuánto sube en ese salto: con el premio en alto sigue entrando en la pantalla. */
 const SALTITO = 7;
 
@@ -44,9 +46,10 @@ export interface Paso extends Lugar {
 
 /**
  * Quien ganó: corre desde `de`, salta a su podio en `a`, se pone de oro, ataja su premio y baila. `tarde`, cuánto después que el primero.
- * Con `de.salta` hay algo en el medio: va de un solo salto, así de alto, y le pasa por arriba.
+ * Con `de.salta` hay algo en el medio: va de un solo salto, así de alto, y le pasa por arriba. `lado`, de cuál levanta lo suyo: 1 a la
+ * derecha de la pantalla y -1 a la izquierda.
  */
-export function pasoDeQuienGana(tau: number, de: Lugar & { readonly giro: number; readonly salta?: number | undefined }, a: Lugar, tarde = 0): Paso {
+export function pasoDeQuienGana(tau: number, de: Lugar & { readonly giro: number; readonly salta?: number | undefined }, a: Lugar, tarde = 0, lado = 1): Paso {
   const t = tau - tarde, hacia = Math.atan2(a.x - de.x, a.z - de.z), lejos = Math.hypot(a.x - de.x, a.z - de.z);
   const oro = t >= PASOS.oro, premio = 1 - va(t, PASOS.oro - 0.24, PASOS.ataja), vuelta = premio * 9;
   // Corre hasta el borde y salta desde ahí: el salto cubre siempre lo mismo.
@@ -66,7 +69,7 @@ export function pasoDeQuienGana(tau: number, de: Lugar & { readonly giro: number
   return {
     x: a.x, z: a.z, oro, premio, vuelta, peso, pose: "gana", desde: "festeja", k: va(t, PASOS.cae, PASOS.cae + 0.2),
     y: a.y + entra * 2.6 * Math.abs(Math.sin(s * 5.6)) * (gira ? 0 : 1) + SALTITO * 4 * (gira * (1 - gira) + sube * (1 - sube)),
-    giro: entra * 0.2 * Math.sin(s * 1.9) + 1.1 * Math.sin(Math.PI * 2 * gira) * Math.sin(Math.PI * gira),
+    giro: entra * 0.2 * Math.sin(s * 1.9) + GIRA[gira > 0.5 === lado > 0 ? 1 : 0] * Math.sin(Math.PI * 2 * gira) * Math.sin(Math.PI * gira),
   };
 }
 

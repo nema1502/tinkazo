@@ -1,7 +1,7 @@
 /**
  * Lo que pesa la página del celular de quien participa (participar.html), comprimido como lo recibe el navegador.
  *
- * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números, y dos más con la cara nueva:
+ * La página la abren 150 celulares con datos, así que lo que se le suma tiene tope. Se mide sobre `dist/` con cinco números, y tres más con la cara nueva:
  *
  *  - `entrada`: el trozo de código de la página (participar-*.js), lo que baja un celular antes de mostrar nada. Trae lo de la
  *    primera pintura (la vista previa, anotarse y la espera) y lo que decide qué pantalla se pinta.
@@ -20,6 +20,9 @@
  *  - `cara`: solo en el sitio armado con `VITE_ANOTARSE_NUEVO=1`. La gente y los premios dibujados (`src/campana/cara/cara.ts`)
  *    con todo lo que traen y no estaba ya: su código, sus figuras y sus hojas. Bajan una vez, con la página pintada y el botón ya
  *    listo. Los otros cinco números tienen el mismo tope con la cara nueva o sin ella.
+ *  - `munecos`: solo con la cara nueva. Lo que hace falta para que cada persona se vea con su muñeco (`src/games/tres/gente/estudio.ts`) y
+ *    no estaba ya: el 3D, los moldes y la foto de la gente de atrás. Baja al final, con la página quieta, y nadie lo espera, pero lo
+ *    paga cada celular con sus datos, y es lo que más tarda en uno flojo: cuánto, lo dice `scripts/medir-munecos.mjs`.
  *
  * Lo demás que se baja con `import()` (la tarjeta de confirmar el correo, la pantalla encendida) no cuenta: se baja solo
  * cuando hace falta. Sin red ni navegador.
@@ -99,6 +102,9 @@ const KB = 1024;
  * peor. Casi todo son las figuras y los premios, que ya eran del sitio. Se baja después de pintar y nunca le gana al botón, pero
  * lo baja todo celular con sus datos: lo que se le sume reemplaza a algo que salga. El de las demás hojas de esa cara, 1,9 KB medidos y
  * 2,1 de tope, es para que la de la herramienta, que pesa más de 30 KB comprimida, no vuelva sin que nadie se entere.
+ *
+ * El de los muñecos nació con sus 207 KB medidos y un 3 % de margen. Hasta ese día no lo contaba nadie: 133 son de three.js, 29 de la foto de la
+ * gente de atrás y el resto, los moldes. No frenan nada de lo que se toca, pero una pieza nueva de ropa la paga cada celular.
  */
 export const TOPES = {
   entrada: 15.8 * KB,
@@ -108,6 +114,7 @@ export const TOPES = {
   hoja: 5 * KB,
   comun: 2.1 * KB,
   cara: 23 * KB,
+  munecos: 213 * KB,
 };
 
 /** El módulo de las pantallas de después del sorteo, que baja en su propio trozo (ver `despues` arriba). */
@@ -115,6 +122,10 @@ export const MODULO_DE_DESPUES = "src/campana/despues.ts";
 
 /** La gente y los premios dibujados de la cara nueva, que bajan con la página ya pintada (ver `cara` arriba). */
 export const MODULO_DE_LA_CARA = "src/campana/cara/cara.ts";
+
+/** Lo que dibuja a los muñecos, y la foto de los de atrás (ver `munecos` arriba). */
+export const MODULO_DE_LOS_MUNECOS = "src/games/tres/gente/estudio.ts";
+const FOTO_DEL_GRUPO = "/gente/grupo.webp";
 
 /** Si la página salió con la cara nueva: el armado se lo deja escrito (`src/campana/cara/en-el-build.ts`). */
 export const tieneLaCaraNueva = (html) => /<html\b[^>]*\sdata-cara="1"/u.test(html);
@@ -227,6 +238,18 @@ function loDeLaCara(dist, html, js) {
   return { cara: trozosDeLaCara.reduce((suma, t) => suma + t.comprimido, 0), trozosDeLaCara, problemas: [] };
 }
 
+/** Lo que cada celular baja al final para ver a la gente con su muñeco: el trozo que los dibuja, todo lo que trae, y la foto del grupo. `ya`, lo que la página bajó antes. */
+function loDeLosMunecos(dist, ya) {
+  const trozos = trozosQueTraen(dist, MODULO_DE_LOS_MUNECOS);
+  if (trozos.length !== 1) return { munecos: 0, trozosDeLosMunecos: [], problemas: [`${MODULO_DE_LOS_MUNECOS} tiene que estar en un solo trozo y está en ${trozos.length}.`] };
+  const van = [trozos[0]], leer = (ruta) => readFileSync(join(dist, ruta.replace(/^\//u, "")));
+  // Los que trae con un import de los de siempre. Lo que baja con `import()` es lo hecho a medida de unas pocas personas.
+  for (const ruta of van) for (const [, otro] of leer(ruta).toString("utf8").matchAll(/(?:from|import)\s*["'`]\.\/([^"'`]+\.js)["'`]/gu)) if (!van.includes(`/assets/${otro}`)) van.push(`/assets/${otro}`);
+  const foto = existsSync(join(dist, FOTO_DEL_GRUPO.slice(1))) ? [FOTO_DEL_GRUPO] : [];
+  const trozosDeLosMunecos = [...van.filter((ruta) => !ya.has(ruta)), ...foto].map((ruta) => ({ ruta, comprimido: ruta.endsWith(".js") ? comprimido(leer(ruta)) : leer(ruta).length }));
+  return { munecos: trozosDeLosMunecos.reduce((suma, t) => suma + t.comprimido, 0), trozosDeLosMunecos, problemas: [] };
+}
+
 /** El SDK de Stellar en las rutas de un mapa: casi 700 KB sin comprimir, que ninguna página baja al abrir. */
 const ES_DEL_SDK = /node_modules\/@stellar\/stellar-(?:sdk|base)\//u;
 
@@ -279,6 +302,7 @@ export function medir(dist, { conLaCara = false } = {}) {
   }
   const laCara = conCara ? loDeLaCara(dist, html.toString("utf8"), js) : { cara: 0, trozosDeLaCara: [], problemas: [] };
   if (conLaCara && !conCara) laCara.problemas.push("participar.html salió sin la cara nueva: se arma con VITE_ANOTARSE_NUEVO=1.");
+  const deLosMunecos = conCara && laCara.trozosDeLaCara.length ? loDeLosMunecos(dist, new Set([...js, ...laCara.trozosDeLaCara.map((t) => t.ruta)])) : { munecos: 0, trozosDeLosMunecos: [], problemas: [] };
   return {
     entrada: propios.find((d) => d.ruta === entrada)?.comprimido ?? 0,
     celular: propios.reduce((suma, d) => suma + d.comprimido, 0),
@@ -291,13 +315,15 @@ export function medir(dist, { conLaCara = false } = {}) {
     conCara,
     cara: laCara.cara,
     trozosDeLaCara: laCara.trozosDeLaCara,
-    problemas: [...despues.problemas, ...laCara.problemas, ...sdkAlAbrir(dist)],
+    munecos: deLosMunecos.munecos,
+    trozosDeLosMunecos: deLosMunecos.trozosDeLosMunecos,
+    problemas: [...despues.problemas, ...laCara.problemas, ...deLosMunecos.problemas, ...sdkAlAbrir(dist)],
   };
 }
 
 /** Qué números pasan de su tope. Lista vacía si todo entra. */
 export function excesos(medida, topes = TOPES) {
-  return ["entrada", "celular", "despues", "html", "hoja", "comun", "cara"]
+  return ["entrada", "celular", "despues", "html", "hoja", "comun", "cara", "munecos"]
     .filter((nombre) => medida[nombre] > topes[nombre])
     .map((nombre) => ({ nombre, medida: medida[nombre], tope: topes[nombre] }));
 }
@@ -313,11 +339,11 @@ export function informe(medida, topes = TOPES) {
     `participar.html con sus textos: ${enKb(medida.html)} de ${enKb(topes.html)}`,
     `Hoja de estilos de la campaña: ${enKb(medida.hoja)} de ${enKb(topes.hoja)}`,
     ...(medida.conCara ? [`Las demás hojas que pide el HTML: ${enKb(medida.comun)} de ${enKb(topes.comun)}`] : []),
-    ...(medida.conCara ? [`La gente y los premios dibujados, que bajan después de pintar: ${enKb(medida.cara)} de ${enKb(topes.cara)}`] : []),
+    ...(medida.conCara ? [`La gente y los premios dibujados, que bajan después de pintar: ${enKb(medida.cara)} de ${enKb(topes.cara)}`, `Los muñecos, que bajan al final: ${enKb(medida.munecos)} de ${enKb(topes.munecos)}`] : []),
     "",
     "Trozos del celular:",
     ...medida.detalle.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}  (${enKb(d.crudo)} sin comprimir)`),
-    ...(medida.conCara ? ["Después de pintar:", ...medida.trozosDeLaCara.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}`)] : []),
+    ...(medida.conCara ? ["Después de pintar:", ...medida.trozosDeLaCara.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}`), "Al final, los muñecos:", ...medida.trozosDeLosMunecos.map((d) => `  ${d.ruta}  ${enKb(d.comprimido)}`)] : []),
   ];
   for (const e of excesos(medida, topes)) renglones.push("", `PASA EL TOPE: ${e.nombre} pesa ${enKb(e.medida)} y el tope es ${enKb(e.tope)} (${e.medida} bytes contra ${Math.round(e.tope)}).`);
   for (const p of medida.problemas ?? []) renglones.push("", `EL ARMADO CAMBIÓ: ${p}`);
