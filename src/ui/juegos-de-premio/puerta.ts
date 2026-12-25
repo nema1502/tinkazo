@@ -7,6 +7,8 @@
 export interface QuienLosAbre {
   /** Lo último que se supo. Contesta en el acto, sin preguntarle a nadie. */
   tiene(): boolean;
+  /** Si a esta persona `abrir` la lleva a algún lado. Sin decirlo, sí. */
+  puede?(): boolean;
   /** Lo que va según cómo está la persona: entrar, verificar la cuenta o seguir esperando. */
   abrir(): unknown;
 }
@@ -22,8 +24,8 @@ export function conectarLosDePremio(q: QuienLosAbre | null): void {
 }
 
 export const tieneLosDePremio = (): boolean => quien?.tiene() ?? false;
-/** Hay cómo abrirlos en este sitio. */
-export const sePuedenAbrir = (): boolean => quien !== null;
+/** Hay cómo abrirlos en este sitio, y a esta persona. */
+export const sePuedenAbrir = (): boolean => quien !== null && (quien.puede?.() ?? true);
 export async function abrirLosDePremio(): Promise<void> {
   await quien?.abrir();
 }

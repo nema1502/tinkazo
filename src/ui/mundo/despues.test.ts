@@ -310,8 +310,8 @@ describe("recargar vuelve al mismo lugar", () => {
     // Hasta que cierre no se nombra a nadie, y recargar otra vez no lo pierde.
     expect(app.drawn).toBeNull();
     expect(document.querySelector("#mundo-salieron .mu-salio")).toBeNull();
-    expect(document.querySelector(".mu-nota")?.textContent).toBe("Este sorteo ya salió. Lo estamos comprobando.");
-    expect($("sig-aviso").textContent).toBe("Este sorteo ya salió. Lo estamos comprobando.");
+    expect(document.querySelector(".mu-nota")?.textContent).toBe("Ya salió. Lo estamos comprobando.");
+    expect($("sig-aviso").textContent).toBe("Ya salió. Lo estamos comprobando.");
     expect([anotado().firma, anotado().drawn?.revelados]).toEqual([quicknet.signature, 3]);
     contestar(true);
     await hasta(() => expect(salieron()).toEqual([`${TERCERO}: Termo`, `${SEGUNDO}: Polera`, `${PRIMERO}: Bici`]));
@@ -321,7 +321,7 @@ describe("recargar vuelve al mismo lugar", () => {
 
   it("si al final el número no cierra, se suelta: queda la lista sellada, y se sortea como siempre", () => comprobarTarda(async (contestar) => {
     const { app } = await armar();
-    await hasta(() => expect(document.querySelector(".mu-nota")?.textContent).toBe("Este sorteo ya salió. Lo estamos comprobando."));
+    await hasta(() => expect(document.querySelector(".mu-nota")?.textContent).toBe("Ya salió. Lo estamos comprobando."));
     contestar(false);
     // Vuelve a decir lo de antes de sortear: acá se sigue sin cuenta.
     await hasta(() => expect(document.querySelector(".mu-nota")?.textContent).toBe("Estás sin cuenta. Lo que sortees no queda a tu nombre."));

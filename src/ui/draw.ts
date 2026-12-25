@@ -49,7 +49,7 @@ import { quedaAlgoDeEste } from "./lo-que-sigue";
 import { esperaGuardarse, noSePudoGuardar, ponerBotonQueGuarda, yaNoEsperaGuardarse } from "./grabacion-en-curso";
 import { usePixi } from "../games/engine";
 import { alElegirDespuesDelResultado, irAlSelectorParaOtro, juegoParaVerDeNuevo, marcarShow, pintarNotaDelJuego, rotarJuego, secondsToRound, unfreeze } from "./freeze";
-import { listaVinoDeLuma, setList } from "./participants";
+import { guardarBorrador, guardarLosQueQuedan, listaVinoDeLuma, setList } from "./participants";
 import { anotarQuienesGanaron, cuentaParaYaGanaron, olvidarQuienesGanaron } from "./ya-ganaron";
 import { alSoltarElCambio, mostrarListaNueva, quedoDeCambiarLaLista, sinSoltarElCambio } from "./lista-nueva";
 import { decirElCambio, enfocarConLaNota, enfocarTrasCambiar, enfocarTrasEmpezar, soltarLaNota } from "./tras-cambiar";
@@ -3851,9 +3851,12 @@ export function showDelEspectador(grabado: Promise<void> | null): ShowDelEspecta
   };
 }
 
+/** El resultado a la vista se puede ver de nuevo con otro juego. El de un Amigo secreto no: salen todos. */
+export const sePuedeVerConOtro = (): boolean => !esDeAmigo();
+
 /** Un toque en "Probar otro juego" o en "Ver de nuevo con otro juego": al selector, con el foco en otro juego. */
 export function elegirOtroJuegoParaVer(): void {
-  if (!app.drawn || replaying || esDeAmigo()) return;
+  if (!app.drawn || replaying || !sePuedeVerConOtro()) return;
   irAlSelectorParaOtro();
   // Con la herramienta nueva el selector de siempre no se ve: los juegos se eligen en su ventana, y sin abrirla el toque no hacía nada.
   if (!document.body.hasAttribute("data-mundo-vivo")) return;
@@ -3880,6 +3883,15 @@ function sinGanadores(): string[] {
   if (!frozen || !drawn) return [];
   // Sin la bandera de los modos ni `?modo=`, se saca por línea, como siempre.
   return sinLasPersonasQueSalieron(frozen.names, drawn.winners, modesVisible());
+}
+
+/**
+ * Antes de irse a otra página. Con la lista a medio armar es el borrador de siempre. Con un resultado a la vista, al volver espera la lista
+ * sin quienes ganaron y sin el premio que ya se entregó, la misma que deja Cambiar la lista. En un reparto entero, en el stand o en duda no hay nada que reponer.
+ */
+export function guardarAntesDeIrse(): void {
+  if (!app.frozen || !app.drawn) return guardarBorrador();
+  if (!esDeAmigo() && !esDeTurnos() && !enDuda() && !enStand()) guardarLosQueQuedan(sinGanadores());
 }
 
 /**

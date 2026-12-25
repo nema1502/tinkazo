@@ -6,7 +6,7 @@
  */
 // Los tres últimos no los dice Didit. Salió bien, y en un día la persona no volvió al sitio (`no-volviste`), volvió desde otra conexión
 // (`otra-conexion`), o volvió y no se pudo saber si era de ahí (`sin-comparar`).
-export const MOTIVOS = ["menor", "vencido", "otro-nombre", "cara", "no-se-leyo", "abandono", "no-volviste", "otra-conexion", "sin-comparar"] as const;
+export const MOTIVOS = ["menor", "vencido", "otro-nombre", "cara", "movida", "otro-documento", "no-se-leyo", "abandono", "no-volviste", "otra-conexion", "sin-comparar"] as const;
 export type Motivo = (typeof MOTIVOS)[number];
 
 /** De un código de Didit al motivo que se le dice a la persona. */
@@ -30,12 +30,15 @@ export const MOTIVO_DE_RIESGO: Readonly<Record<string, Motivo>> = Object.freeze(
   LOW_FACE_LUMINANCE: "cara",
   HIGH_FACE_LUMINANCE: "cara",
   HIGH_FACE_OCCLUSION: "cara",
-  // El documento no se leyó, no se acepta o no parece uno en la mano.
+  // La foto salió movida: es el único código que lo dice, así que es el único del que se puede decir.
+  IMAGE_TOO_BLURRY: "movida",
+  // Ese documento no se acepta, con la mejor foto tampoco.
+  DOCUMENT_NOT_SUPPORTED_FOR_APPLICATION: "otro-documento",
+  DOCUMENT_TYPE_NOT_ALLOWED: "otro-documento",
+  COUNTRY_NOT_ALLOWED: "otro-documento",
+  // El documento no se leyó o no parece uno en la mano.
   COULD_NOT_RECOGNIZE_DOCUMENT: "no-se-leyo",
   COULD_NOT_DETECT_DOCUMENT_TYPE: "no-se-leyo",
-  DOCUMENT_NOT_SUPPORTED_FOR_APPLICATION: "no-se-leyo",
-  DOCUMENT_TYPE_NOT_ALLOWED: "no-se-leyo",
-  COUNTRY_NOT_ALLOWED: "no-se-leyo",
   NAME_NOT_DETECTED: "no-se-leyo",
   DATE_OF_BIRTH_NOT_DETECTED: "no-se-leyo",
   EXPIRATION_DATE_NOT_DETECTED: "no-se-leyo",
@@ -57,7 +60,6 @@ export const MOTIVO_DE_RIESGO: Readonly<Record<string, Motivo>> = Object.freeze(
   INCONSISTENT_DATA: "no-se-leyo",
   DOCUMENT_SIDES_MISMATCH: "no-se-leyo",
   INVALID_DATE: "no-se-leyo",
-  IMAGE_TOO_BLURRY: "no-se-leyo",
   CRITICAL_FIELD_OCCLUSION_DETECTED: "no-se-leyo",
   UNPARSED_ADDRESS: "no-se-leyo",
   PRINTED_COPY_DETECTED: "no-se-leyo",

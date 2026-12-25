@@ -694,6 +694,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_V3_CONTRATO` | sin red de repuesto, solo en localhost | `sin definir` | La dirección del contrato v3 en esa red local |
 | `VITE_MUSICA` | pistas prendidas, solo `sintetizada` las apaga | `sin definir` | La música de los juegos: pistas o sintetizada |
 | `VITE_NOMBRES` | apagada, solo con `1` | `1` | Un enlace puede llevar el nombre del evento (`tinkazo.app/devfest`) y quien organiza ve cuántos ya entraron (#535, #751). Va después del servicio de enlaces: ver Los nombres de los enlaces. Prendida desde el 23 de diciembre de 2026 (`banderas.json` del sitio publicado, leído ese día) |
+| `VITE_IDENTIDAD` | apagada, solo con `1` | `sin definir` | Verificar la cuenta de quien organiza (#849, [ux.md](ux.md)): la tarjeta en Tu cuenta, su ventana, la fiesta y el renglón de después del resultado. Con cualquier otro valor no se dibuja ni se pregunta nada, y de `src/confirmado/` no baja ni un byte ni se publica ninguna imagen. Va con `VITE_INGRESO_PROPIO` en `1`: sin él, el renglón de después del resultado no sale. El portero tiene la suya aparte (`IDENTIDAD`) y va antes. Qué tiene que estar antes de prenderla: Verificar la cuenta, qué falta para prenderla |
 | `VITE_JUEGOS_DE_PREMIO` | apagada, solo con `1` | `sin definir` | La fila de los juegos que se abren al verificar la cuenta, debajo de los ocho (#849, [juegos.md](juegos.md#la-fila-de-las-ediciones)). Con cualquier otro valor la ventana de los juegos queda como siempre y no baja nada de `src/ui/juegos-de-premio/`. La carrera de noche abre igual con `?demo=salar`. No depende de otra: sin quien verifique la cuenta, los juegos se pueden probar y nada más |
 | `VITE_VIDEO_DESCARGA` | prendida, solo `0` la apaga | `sin definir` | Ver el video, al lado de Compartir ([video.md](video.md)). Con `0` el armado no trae nada del video. Con `enlace` viaja y lo ve solo quien abre el sitio con `?video=1`. Otro valor frena el armado |
 | `VITE_INGRESO_PLAN_B` | apagada, solo con `1` | `1` | El plan B del ingreso. Solo se aplica en el modo Prueba: en Oficial no se ve |
@@ -759,6 +760,15 @@ Con `VITE_PRECIOS_LOCALES=1`, la página de precios nueva, la ventana de sumar y
 - **Dos clases de precio.** Lo que se paga con dólares digitales va en dólares y lleva al lado el `unos`, porque ese cambio lo pone la app con que se paga. Lo que se cobra en una moneda va solo, con el número del servicio. Lo decide `precioEnTuMoneda`, en `src/precios/en-tu-moneda.ts`.
 - **Ponerlo al día.** Los cambios están en `src/precios/cambios.ts`, un renglón por moneda con su fecha y su rango. El de Bolivia es el renglón `BOB`. A los 45 días de su fecha una moneda deja de mostrarse y queda solo el dólar. Desde 10 días antes, `src/precios/en-tu-moneda.test.ts` lo avisa en cada corrida de las pruebas, sin frenarla.
 - **Qué moneda.** La que esa persona ya usó, la de la zona horaria de su aparato o, si nada sirve, solo dólares. No se pregunta. Abajo está el botón Ver en otra moneda, y lo elegido queda en ese navegador (`tinkazo.moneda`).
+
+**Verificar la cuenta, qué falta para prenderla.** `VITE_IDENTIDAD` no se prende hasta que estén las cuatro cosas, porque la pantalla ya las promete:
+
+1. La fila de los juegos, con `VITE_JUEGOS_DE_PREMIO` en `1`. Ya está unida en `main.ts`: sin esa llave la pantalla anda igual y no nombra ningún juego.
+2. El nombre a la vista en el comprobante. La ventana muestra cómo se va a ver, y hoy ninguna página lo muestra.
+3. En `terminos.html`, qué recibe Didit (la foto del documento, la selfie y datos de la conexión), que se compara desde qué conexión se hizo, qué se guarda y cómo se borra. Con eso publicado, la pantalla de la casilla lleva un botón a los términos.
+4. El servicio de cuentas con sus rutas prendidas y el vale de la conexión andando.
+
+**El vale de la conexión, para verificar la cuenta.** El sitio lleva una sola función propia, `GET /api/conexion` (`api/conexion.mjs`). Devuelve firmada la dirección IPv4 con que llega la persona, y la página la manda al servicio de cuentas al abrir la revisión y al volver: el servicio compara desde dónde se la vio, y a quien sale por IPv6 le faltaría la otra. El secreto con que firma es `IDENTIDAD_VALE_SECRETO`, de 32 letras o más, el mismo en el sitio y en el portero. En el sitio va como variable del servidor, nunca con `VITE_` adelante. Sin ella la función contesta `404` y todo sigue igual. Se comprueba con `curl -s https://tinkazo.app/api/conexion`: tiene que dar `{"vale":"..."}`, y `{"vale":null}` si se llegó por IPv6.
 
 ### La llave con dos pestañas a la vez
 
@@ -1876,7 +1886,7 @@ Lo resuelve el sitio publicado, que hoy contesta solo por IPv4. Una función suy
 - contesta sin caché (`Cache-Control: no-store`) y no la deja leer desde otro sitio (sin cabeceras de CORS),
 - sin el secreto no existe (`404`), y con una dirección IPv6 contesta `{"vale": null}`.
 
-**La función va con la pantalla y todavía no está.** Hasta que esté publicada, `revisar-didit.mjs` falla y no se prende. Si algún día el sitio pasa a contestar también por IPv6, el guion lo nota solo desde una conexión que la tenga: ese día hay que darle otro nombre que sea solo IPv4.
+**La función va con la pantalla** (`api/conexion.mjs`, arriba, en El vale de la conexión). Hasta que esté publicada y con su secreto, `revisar-didit.mjs` falla y no se prende. Si algún día el sitio pasa a contestar también por IPv6, el guion lo nota solo desde una conexión que la tenga: ese día hay que darle otro nombre que sea solo IPv4.
 
 ### Si la gente queda sin confirmar
 

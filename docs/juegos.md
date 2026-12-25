@@ -1087,7 +1087,7 @@ La carrera por dentro es la misma. `carrera-show.ts`, los tiempos, los obstácul
 
 Con `VITE_JUEGOS_DE_PREMIO=1`, la ventana de los juegos lleva una fila aparte debajo de los ocho (`src/ui/juegos-de-premio/`). Es lo que se abre al verificar la cuenta.
 
-- **Cerrada**, la tarjeta va a todo color, con Probarla y Abrirla. Probarla lleva a la demostración, que no graba nada, y la lista a medio armar vuelve al terminar. No se muestra con la lista sellada, con el resultado puesto, ni en la demostración, el ensayo o el stand.
+- **Cerrada**, la tarjeta va a todo color, con Probarla y Abrirla. A quien entró solo con una billetera, o con el servicio apagado, le queda Probarla. Probarla lleva a la demostración, que no graba nada, y la lista a medio armar vuelve al terminar. No se muestra con la lista sellada, con el resultado puesto, ni en la demostración, el ensayo o el stand.
 - **Abierta**, es una carta más. El toque lo atiende la misma ventana, con las mismas reglas que las ocho: una edición va con la lista si va su juego (`juegoBase`), y si no, dice por qué.
 - **Quién la abre** se conecta en `main.ts` con `conectarLosDePremio` (`puerta.ts`): `tiene()` contesta en el acto y `abrir()` hace lo que haga falta. Cuando cambia, `tinkazo:confirmado` en `document` vuelve a dibujar la fila. Sin nadie conectado se prueba y nada más.
 - **Lo que no hace.** Las flechas, Sorprendeme y el juego que se pone solo nunca llegan a una edición. La elige la persona, vuelve al recargar con la lista guardada, y el premio que sigue sale con otro juego.
