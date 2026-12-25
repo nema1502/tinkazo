@@ -139,11 +139,19 @@ body.sitio.s-crear { min-height: 0; }
 /* Paso 3: cuándo, dónde y cuánta gente */
 .s-crear .ccp-dias { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
 .s-crear .ccp-horas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Tres horas en un celular: cada una en su columna, y se toca en cualquier parte para elegirla. */
+.s-crear .ccp-horas > .ccp-campo { grid-template-columns: minmax(0, 1fr); }
+.s-crear .ccp-horas .ccp-entrada { box-sizing: border-box; width: 100%; min-width: 0; }
+@media (max-width: 599px) {
+  .s-crear .ccp-horas .ccp-entrada { position: relative; }
+  .s-crear .ccp-horas .ccp-entrada::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; }
+}
 .s-crear .ccp-dia { min-height: 58px; font-size: 18px; }
 .s-crear .ccp-horas .ccp-rotulo { align-self: end; }
 .s-crear .ccp .ccp-horas .ccp-entrada { padding: 8px 6px; font-size: 18px; text-align: center; }
 @media (max-width: 379px) {
   .s-crear .ccp .ccp-horas .ccp-entrada { padding: 8px 2px; font-size: 16px; }
+  .s-crear .ccp-horas .ccp-rotulo { font-size: 16px; letter-spacing: -.02em; }
   .s-crear .ccp-dia { font-size: 16px; }
 }
 @media (max-width: 479px) { .s-crear .ccp-pestanas-bases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -373,3 +381,11 @@ body.sitio.s-crear { min-height: 0; }
   .s-crear :is([aria-pressed="true"], [aria-selected="true"], .ccp-actual) { outline: 4px solid Highlight; }
   .s-crear .ccp-color { forced-color-adjust: none; }
 }
+/* Muy angosto (un celular con la letra al 200 %): lo de abajo no queda fijo, así no tapa lo que hay que llenar, y va de a uno. */
+@media (max-width: 289px) {
+  .s-crear .ccp-accion { position: static; }
+  .s-crear .ccp-accion .ccp-botones, .s-crear .ccp-botones:has(> .ccp-ver-vista) { flex: 1 1 100%; flex-direction: column; }
+  .s-crear .ccp-accion .ccp-botones > * { flex: none; order: 0; }
+}
+/* La cabecera dice que ya se está en Soy una empresa. */
+body .s-cab a.s-soy.s-soy.s-soy[aria-current="page"] { box-shadow: 0 0 0 3px var(--s-titulo); }

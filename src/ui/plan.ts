@@ -20,7 +20,7 @@ import { avisarError } from "../errores/aviso";
  *
  * Lo que dice el texto público es lo que hace el código hoy: el plan queda anotado en la cuenta por 30 días, regala 50
  * monedas y sube el cupo del portero a 50 sellos por mes (`workers/patrocinio` lo averigua en `workers/cuenta`; el
- * panel muestra "te quedan N" con ese cupo). El logo ya se puede poner gratis, y el nombre del equipo en el show figura
+ * panel muestra "te quedan N" con ese cupo). El logo ya se puede poner, y el nombre del equipo en el show figura
  * como "próximamente": no se promete lo que el código no hace.
  */
 

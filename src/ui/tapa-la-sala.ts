@@ -4,7 +4,7 @@
  * muestra con su estilo, y lo mira `laSalaMira`.
  *
  * Una sola lista para todo el sitio: lo que no se abre solo encima de la sala (`cuenta-lista-flujo.ts`), lo que cierra Tu
- * logo (`logo-ventana.ts`) y lo que espera a que se cierre el anuncio (`al-cerrar-el-anuncio.ts`) miran lo mismo.
+ * logo (`logo-editor.ts`) y lo que espera a que se cierre el anuncio (`al-cerrar-el-anuncio.ts`) miran lo mismo.
  *
  * El cuerpo con `data-sala-en-camino` también cuenta: el resultado en grande ya se pidió y su módulo todavía baja
  * (`capaEnCamino`). Con wifi lento eso tarda más que la espera de la página quieta, y lo que espera al cierre del anuncio

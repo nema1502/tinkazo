@@ -21,6 +21,7 @@ const NOCHE_VEREDICTO =
 const EVENTO_SIN_LEER = "Comprobar un evento queda en amarillo y dice qué no se pudo mirar. Al comprobar de nuevo se vuelve a leer.";
 const CON_SU_CAUSA = "Avisa con el código de su causa, que se pasa aparte: el mismo texto sale por causas distintas.";
 const RELECTURA = "La tecla pasa a Probar de nuevo, que vuelve a leer: la lectura se repite al volver a la pestaña y avisar cada vez sería ruido.";
+const DIRECCION_DEL_EVENTO = "Los sorteos se juntan igual y la dirección se vuelve a pedir sola unas veces. Al lado está Probar de nuevo.";
 
 const con = (motivo: string, claves: string): Record<string, string> => Object.fromEntries(claves.trim().split(/\s+/).map((k) => [k, motivo]));
 
@@ -34,10 +35,10 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
   ...con(NEGOCIO, `deUnEvento porteroCupoSellos porteroCupoSorteos porteroSinLugar cupoPronto jiErrNoDisponible jiPErrLlena altaErrIntentos altaErrIntentos1 altaRegaloEspera altaRegaloEspera1 cpErrLlena cpErrTopePersona eqpErrLlena eqpErrRapido llErrBloqueada llErrEspera llRegaloLleno llRegaloYa llRegaloYaUno llRegaloOtro llRegaloOtroMes`),
-  ...con(RED, `logoNoAbrio jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
+  ...con(RED, `logoNoAbrio ccMarcaNoAbre jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
   ...con(ACOMPANA, `grabNoSePudo inCerradaNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evSinQuienRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
-  ...con(APARATO, `histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
+  ...con(APARATO, `noGuarda histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
@@ -49,4 +50,6 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),
   ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
   ...con(RELECTURA, `inNoLeimos inNoVimos llPanelFaltan`),
+  // La dirección del evento con su nombre (#854).
+  ...con(DIRECCION_DEL_EVENTO, `dirNoSePudo`),
 };

@@ -10,8 +10,8 @@
 .mu-sale[aria-pressed="true"] { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
 .mu-sale-dibujo { flex: none; display: flex; gap: 5px; width: 72px; height: 60px; }
 .mu-pantallita { position: relative; flex: 1; min-width: 0; height: 50px; }
-.mu-pantallita img { width: 100%; height: 100%; border-radius: 9px; object-fit: cover; }
-.mu-pantallita + .mu-pantallita img, .mu-pantallita:has(+ .mu-pantallita) > :is(.cj-osc, .cj-cla) { border-radius: 6px; }
+.mu-pantallita img { width: 100%; height: 100%; border-radius: var(--r, 9px); object-fit: cover; }
+.mu-pantallita + .mu-pantallita, .mu-pantallita:has(+ .mu-pantallita) { --r: 6px; }
 .mu-pantallita-p { position: absolute; inset: auto -4px -10px; display: flex; justify-content: center; }
 .mu-pantallita-p .mu-cosa { flex: none; width: 25px; height: 25px; margin: 0 -1px; }
 .mu-sale-dice { flex: 1; min-width: min-content; display: grid; gap: 4px; }
@@ -22,6 +22,15 @@
 @media (max-width: 389px) { .mu-sale { gap: 7px; } .mu-sale-dibujo { width: 44px; } .mu-pantallita-p .mu-cosa { width: 20px; height: 20px; margin: 0 -4px; } }
 @media (max-width: 359px) { .mu-salen { gap: 6px; margin-inline: -10px; padding-inline: 6px; } .mu-sale { gap: 6px; padding-inline: 6px; } .mu-sale-dice small { --ico-lado: 14px; gap: 3px; letter-spacing: -.03em; } }
 @media (max-height: 480px) { .mu-salen { min-height: 56px; margin-bottom: 2px; padding-top: 6px; } .mu-sale { min-height: 52px; padding-block: 4px 5px; } .mu-sale-dibujo { height: 44px; } .mu-pantallita { height: 36px; } }
+/* En la pantalla, debajo de los premios: el dibujo dice la diferencia y el título la nombra. Los tiempos están en la ventana. */
+.mu-salen.mu-cortas { width: 100%; max-width: 520px; min-height: 0; margin: 2px 0 8px; padding: 0 0 4px; gap: 8px; border: 0; overflow: visible; }
+.mu-cortas .mu-sale { min-height: 52px; padding: 3px 8px 4px 5px; }
+.mu-cortas .mu-sale-dibujo { width: 58px; height: 42px; gap: 3px; }
+.mu-cortas .mu-pantallita { height: 36px; }
+.mu-cortas .mu-pantallita-p { bottom: -6px; }
+.mu-cortas .mu-pantallita-p .mu-cosa { width: 18px; height: 18px; margin: 0 -2px; }
+.mu-cortas :is(small, .mu-salen-que) { display: none; }
+.mu-escena:not([data-modo="sorteo"]) .mu-cortas, body[data-mundo-despues] .mu-cortas { display: none; }
 @media (forced-colors: active) { .mu-sale[aria-pressed="true"] { outline: 3px solid; } }
 /* En una pantalla muy baja la tecla de Ayuda va al lado del título: con todas sus palabras, en un renglón. */
 @media (max-height: 480px) and (min-width: 560px) { #mundo-como-ejemplo#mundo-como-ejemplo { width: auto; padding: 0 16px; } }

@@ -937,6 +937,8 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data
 /* En el mundo (src/ui/mundo) la ficha del modo va en la cabecera y dice solo Oficial: en la compu lo demás taparía los modos, y en el
    celular la ficha es solo su dibujo. Ahí la línea se lee entera junto a la tecla: cuántos quedan, si este sorteo entra en el evento de hoy
    y si abre otro. El lector sigue oyendo las dos. */
+/* Para empresas, mientras baja su ventana (marca-de-empresa/traer.ts). */
+#mundo-empresas[aria-busy="true"] { opacity: .6; }
 body[data-mundo-vivo] header #mesa-ficha-modo.es-oficial small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body[data-mundo-vivo][data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha] { position: static; width: auto; height: auto; padding: 5px 12px; overflow: visible; clip-path: none; white-space: normal; }
 body[data-mundo-vivo][data-vista="app"][data-tab="nuevo"] main #sec-participants .ficha-hoja[data-momento] .tecla-cupo > #cupo-linea[data-corta][data-en-la-ficha]::before { content: attr(data-corta); }

@@ -10,6 +10,8 @@ import { network } from "../../stellar/config";
  * ganó sale siempre de la cuenta de siempre, con la lista y el número público de `docs/vectors.json`.
  */
 vi.mock("../../games/webgl", () => ({ hasWebGL: () => true }));
+const baja = vi.hoisted(() => vi.fn());
+vi.mock("../../games/engine", async (orig) => ({ ...(await orig<typeof import("../../games/engine")>()), preloadGame: baja }));
 vi.mock("../sin-cuenta", async (orig) => ({ ...(await orig<typeof import("../sin-cuenta")>()), sinCuentaElegido: () => true }));
 
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
@@ -389,6 +391,84 @@ describe("el juego elegido, al recargar", () => {
     const { app } = await armar();
     await hasta(() => expect(tecla()).toBe("Ver el juego"));
     expect(app.game).not.toBe("rockets");
+  });
+});
+
+describe("cambiar el juego del premio que sigue (#854)", () => {
+  it("entre un premio y otro el lugar muestra el juego del que viene, y Cambiar juego lo cambia sin repetir el que ya salió", async () => {
+    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 1, juego: "trompo" }, juego: "sapo" });
+    const { app } = await armar();
+    await hasta(() => expect(tecla()).toBe("El que sigue: Polera"));
+    const cambiar = $<HTMLButtonElement>("mundo-cambiar-juego"), foto = (): string => new URL((cambiar.querySelector("img") as HTMLImageElement).src).pathname;
+    expect([cambiar.hidden, cambiar.disabled, foto()]).toEqual([false, false, "/juegos/carta/sapo.webp"]);
+    cambiar.click();
+    const ruleta = document.querySelector<HTMLElement>('#mundo-juegos .mu-carta[data-juego="wheel"]');
+    baja.mockClear();
+    ruleta?.click();
+    // Baja con el toque: Siguiente no lo espera con la sala mirando.
+    expect(baja).toHaveBeenCalledWith("wheel", LISTA.length, 3);
+    await hasta(() => expect(foto()).toBe("/juegos/carta/wheel.webp"));
+    const { elQueSigue } = await import("../el-que-sigue"), { juegoDelPremio } = await import("../juego-por-premio"), sigue = elQueSigue();
+    expect(sigue?.premio).toBe("Polera");
+    expect(sigue && juegoDelPremio(sigue.premio, sigue.gente)).toBe("wheel");
+    // No se vuelve a mostrar nada, y el que ya salió sigue siendo con el suyo.
+    expect(elegir).not.toHaveBeenCalled();
+    expect([app.game, app.drawn?.revelados]).toEqual(["trompo", 1]);
+  });
+
+  it("Otro juego vuelve a mostrar el que ya salió con el que se elija, y el del que viene queda como estaba", async () => {
+    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 1, juego: "trompo" }, juego: "sapo" });
+    const { app } = await armar(), carta = (g: string) => document.querySelector<HTMLElement>(`#mundo-juegos .mu-carta[data-juego="${g}"]`);
+    await hasta(() => expect(tecla()).toBe("El que sigue: Polera"));
+    const repite = vi.fn(), { elQueSigue, juegoDelQueSigue } = await import("../el-que-sigue");
+    (await import("../freeze")).alElegirDespuesDelResultado(repite);
+    (await import("../draw")).elegirOtroJuegoParaVer();
+    expect($("mundo-juegos").hasAttribute("open")).toBe(true);
+    // El de ahora es el que se vio, y no el que viene.
+    expect(document.querySelector<HTMLElement>("#mundo-juegos [aria-current]")?.dataset.juego).toBe("trompo");
+    carta("wheel")?.click();
+    expect(repite).toHaveBeenCalledWith("wheel");
+    expect([$("mundo-juegos").hasAttribute("open"), elQueSigue()?.premio, juegoDelQueSigue()]).toEqual([false, "Polera", "sapo"]);
+    // Y al revés: abierta y cerrada así, Cambiar juego sigue siendo para el que viene.
+    (await import("../draw")).elegirOtroJuegoParaVer();
+    document.querySelector<HTMLElement>("#mundo-juegos .mu-cerrar")?.click();
+    await hasta(() => expect($("mundo-juegos").hasAttribute("open")).toBe(false));
+    $("mundo-cambiar-juego").click();
+    expect(document.querySelector<HTMLElement>("#mundo-juegos [aria-current]")?.dataset.juego).toBe("sapo");
+    carta("wheel")?.click();
+    expect([repite.mock.calls.length, juegoDelQueSigue(), app.drawn?.revelados]).toEqual([1, "wheel", 1]);
+  });
+
+  it("si para el último premio queda una sola persona, gana sin jugar: no se ofrece cambiar un juego que nadie va a ver", async () => {
+    const tres = LISTA.slice(0, 3), [{ listHash }, { bytesToHex }] = await Promise.all([import("../../protocol/canonical"), import("../../protocol/quicknet")]);
+    const con = (revelados: number): void => guardar({ sello: sello({ names: tres, listHash: bytesToHex(listHash(tres)) }), firma: quicknet.signature, drawn: { revelados, juego: "trompo" }, juego: "sapo" });
+    const mira = (): boolean[] => [$("mundo-cambiar-juego").hidden === true, $("mundo-juego").getAttribute("aria-disabled") === "true"];
+    con(1);
+    await armar();
+    await hasta(() => expect(tecla()).toBe("El que sigue: Polera"));
+    expect(mira()).toEqual([false, false]);
+    for (const f of soltar) f();
+    con(2);
+    await armar();
+    await hasta(() => expect(tecla()).toBe("El que sigue: Bici"));
+    expect(mira()).toEqual([true, true]);
+    $("mundo-juego").click();
+    expect($("mundo-juegos").hasAttribute("open")).toBe(false);
+    // Otro juego es para lo que ya salió: abre igual, y al cerrar el teclado queda en el nombre.
+    const repite = vi.fn();
+    (await import("../freeze")).alElegirDespuesDelResultado(repite);
+    (await import("../draw")).elegirOtroJuegoParaVer();
+    expect($("mundo-juegos").hasAttribute("open")).toBe(true);
+    document.querySelector<HTMLElement>('#mundo-juegos .mu-carta[data-juego="wheel"]')?.click();
+    expect(repite).toHaveBeenCalledWith("wheel");
+    expect(document.activeElement?.id).toBe("mundo-juego");
+  });
+
+  it("con todos a la vista no queda juego por cambiar", async () => {
+    guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+    await armar();
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
+    expect($("mundo-cambiar-juego").hidden).toBe(true);
   });
 });
 

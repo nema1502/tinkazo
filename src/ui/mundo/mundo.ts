@@ -11,6 +11,7 @@ import { prepararRetratosDe, soltarElEstudio } from "../../personajes/retrato";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO, seVe as seVeEnLaPagina } from "../foco-a-la-vista";
 import { momentoActual, refrescarMomentos } from "../momentos/momentos";
 import { elegirJuego } from "../freeze";
+import { paraVerOtraVez } from "../juego-por-premio";
 import { alCambiarLaMarcha, sorteoEnMarcha } from "../sorteo-en-marcha";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { laSalaMira, SALA_EN_CAMINO } from "../tapa-la-sala";
@@ -28,17 +29,18 @@ import { esDeUnaCampana } from "./de-campana";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 import { montarParada } from "./parada";
 import { DORMIR_MS } from "../vitrina/en-vivo";
+import { engancharElEvento } from "../../evento-ahora/enganche";
 import { ANCHA, boton, decir, delPie, enElStand, enLaCompu, nodo, olvidarLosTextos, pum, unCuadro, volverAEscribir } from "./piezas";
 import { montarPremios, type Premios } from "./premios";
 import { montarPublico, type Publico } from "./publico";
 import { esperaElegida } from "../espera-viva/eleccion";
 import { pedirElPrimero, pedirLosDe } from "../espera-viva/micro/imagenes";
-import { huellasGuardadas } from "../../logo-guardado";
 import { logoDeLaLista } from "../logo-sorteo";
 import { prepararRetratos } from "./retratos";
 import type { DelStand } from "./stand";
 import { tx } from "./textos";
 import { fundirPremios } from "../../premios-vivos/vivos";
+import { hayLogoDeEmpresa, seAbrioDetalles, traerElLogo } from "../../marca-de-empresa/traer";
 import { crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
 
 /** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
@@ -201,7 +203,7 @@ function armar(op: Acciones): Armado | null {
   soltar.push(parada);
   const despues: Despues = montarDespues({
     hoja, escena, repisa, tecla: teclaDeSiempre, mover, pedir,
-    otroJuego: () => juegos.ventana.abrir(),
+    otroJuego: () => paraVerOtraVez(() => juegos.ventana.abrir()),
     festejar: () => publico.festejar(24, 120),
     sinEscena: quedaLaPagina,
     stand: delStand?.DESPUES_EN_EL_STAND,
@@ -262,7 +264,10 @@ function armar(op: Acciones): Armado | null {
   $("ta")?.addEventListener(PREGUNTAR_POR_LAS_COMAS, abrirEn("lista-cuidado"), { signal: oido.signal });
 
   /* ------------------------------------------------------------------ arriba */
-  const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => pintarDetalles() });
+  const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => {
+    pintarDetalles();
+    seAbrioDetalles();
+  } });
   ventanas.push(detalles);
   sumar(detalles.caja, hoja);
   // Cuatro botones, siempre los mismos: sonido, idioma, ayuda y empresas (#854). Lo demás está donde se usa (`en-su-lugar.ts`).
@@ -286,10 +291,9 @@ function armar(op: Acciones): Armado | null {
   empresas.id = "mundo-empresas";
   empresas.className = "mu-azulejo";
   empresas.dataset.ico = "campana";
-  // El logo es de las empresas: va ahí adentro (`como-marca.ts`), y solo si hay una marca puesta o alguna en Tus logos. Así quien ya subió la
-  // suya la cambia, la vuelve a poner o la borra, que es lo que prometen los Términos. También sigue mientras su botón tenga algo que decir:
-  // Deshacer recién sacado, que el navegador lo borró o que no abrió. Sin nada de eso, Para empresas lleva directo a su página.
-  const conMarca = (): boolean => !delStand && !despues.sellado() && $("mesa-ficha-logo")?.hidden === false && ($("logo-poner")?.dataset.iAria !== "logoPonerAria" || huellasGuardadas().some((g) => !g.oculto));
+  // El logo es de las empresas: va ahí adentro (`como-marca.ts`), y solo con una marca puesta o alguna en Tus logos. Así quien ya subió la
+  // suya la cambia, la vuelve a poner o la borra, que es lo que prometen los Términos. Sin eso, Para empresas lleva directo a su página.
+  const conMarca = (): boolean => !delStand && hayLogoDeEmpresa();
   const alLado = (v: Ventana): Ventana => {
     ventanas.push(v);
     sumar(v.caja, hoja);
@@ -300,11 +304,7 @@ function armar(op: Acciones): Armado | null {
   empresas.addEventListener("click", (e) => {
     if (!conMarca()) return;
     e.preventDefault();
-    void bajarLaMarca().then((m) => { if (!oido.signal.aborted) seguirEn((marca ??= alLado(m.ventanaDeLaMarca(mover)))); }, () => {
-      // No bajó: el logo se abre igual, con su propio botón, que dice si tampoco pudo.
-      void detalles.cerrar(true);
-      $("logo-poner")?.click();
-    });
+    void traerElLogo(empresas, bajarLaMarca, detalles).then((m) => { if (m) seguirEn((marca ??= alLado(m.ventanaDeLaMarca(mover)))); });
   });
   // La franja del ejemplo no va: que es un ejemplo se dice arriba de la tecla, y se sale por acá.
   const salirDelEjemplo = unCuadro("mundo-salir-del-ejemplo", "cerrar", () => {
@@ -379,6 +379,7 @@ function armar(op: Acciones): Armado | null {
   // Las ventanas de las fichas viven en la mesa, que sin dos personas no está.
   for (const id of ["mesa-modo-ventana", "mesa-bases"]) mover($(id), hoja);
 
+  soltar.push(engancharElEvento(escena, hoja, ventanas));
   hoja.classList.add("mu-hoja");
   deshacer.push(() => hoja.classList.remove("mu-hoja"));
   oirLasVentanas(() => {

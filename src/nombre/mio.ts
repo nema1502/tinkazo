@@ -19,6 +19,8 @@ export interface Mio extends Pick<Enlace, "vence" | "sorteos"> {
   t: number;
   /** El enlace al que había que llevarlo y no se pudo: se vuelve a probar. */
   falta?: string;
+  /** Es la de un evento, de cuando todavía no cambiaban solas (#854): lleva lo nuevo recién al mandarla o con Ponerlo al día. */
+  aMano?: true;
   /** Es de una marca y Tinkazo se la dio. */
   marca?: true;
 }
@@ -151,6 +153,22 @@ function anotar(de: string, m: Mio | null, perdido = false): void {
   guardar(x, perdido && antes ? { de, dir: antes.dir } : undefined);
 }
 
+/** El primero que cumple, por lo que es y lo que tiene anotado, o null. */
+export const elQueCumple = (vale: (de: string, m: Mio) => boolean): string | null => Object.entries(todos()).find(([de, m]) => vale(de, m))?.[0] ?? null;
+/** El mismo nombre, anotado de otra manera: sigue abriendo lo mismo, y cambia recién cuando se manda. */
+export function mudar(de: string, a: string): void {
+  const x = mios.leer(), m = x[de];
+  if (!m || x[a]) return;
+  delete x[de];
+  guardar({ ...x, [a]: { ...m, aMano: true } });
+}
+/** Deja de ser de `de` en este navegador, y devuelve cuál era. Al servicio se le dice aparte (`dejarLaDeAntes`). */
+export function apartar(de: string): string {
+  const m = anotado(de);
+  if (m) anotar(de, null);
+  return m?.dir ?? "";
+}
+
 /** El permiso de un nombre no anda más: no se ofrece como suyo. */
 function olvidar(dir: string): void {
   const de = deQueEs(dir);
@@ -211,7 +229,7 @@ async function llevarlo(de: string, e: Enlace, red: Red): Promise<Siguio> {
   // Mientras tanto le pusieron otro nombre: lo que haya pasado con este ya no importa.
   const ahora = anotado(de);
   if (ahora?.dir !== m.dir) return "nada";
-  if (r === "listo") anotar(de, alDia(m.dir, m.permiso, e, m.marca));
+  if (r === "listo") anotar(de, { ...alDia(m.dir, m.permiso, e, m.marca), ...(m.aMano ? { aMano: true as const } : {}) });
   // Pasó su plazo o lo sacó Tinkazo: ya no se ofrece como si anduviera.
   else if (r === "perdido") anotar(de, null, true);
   else guardar({ ...mios.leer(), [de]: { ...ahora, falta: e.id } });
@@ -240,4 +258,9 @@ export async function dejarNombre(de: string, red: Red = {}): Promise<boolean> {
   if (!(await dejar(m.dir, m.permiso, red))) return false;
   anotar(de, null);
   return true;
+}
+/** Deja una que ya no lleva nada de este navegador. True si dejó de abrir, o si volvió a usarse y entonces no hay nada que dejar. */
+export async function dejarLaDeAntes(dir: string, red: Red = {}): Promise<boolean> {
+  const m = deAntes.leer()[paraBuscar(dir)];
+  return !m || deQueEs(dir) !== null || dejar(m.dir, m.permiso, red);
 }

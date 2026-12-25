@@ -170,6 +170,12 @@ describe("la cabecera con la letra al 200 %", () => {
     expect(cascada(["src/sitio/piezas.css", "src/sitio/puertas.css", "src/sitio/marco.css"], { ancho: 195, alto: 422 })(titulo, "overflow-wrap")).toBe("anywhere");
   });
 
+  it("en la tecla Soy una empresa el puestito va arriba, así la palabra empresa entra entera", () => {
+    const tecla = poner('<div class="s-portada"><a class="s-boton s-soy-hero" data-este></a></div>');
+    expect(cascada(SITIO, { ancho: 195, alto: 422 })(tecla, "flex-direction")).toBe("column");
+    expect(cascada(SITIO, CELULAR)(tecla, "flex-direction")).toBeNull();
+  });
+
   const CHICA: Pantalla = { ancho: 195, alto: 422 };
   const cab = (cual: string): Element => poner(`<header class="s-cab"><div class="bar"><nav class="topnav"><button class="mas-btn" ${cual === "mas" ? "data-este" : ""}></button></nav><nav class="langs"><button ${cual === "idioma" ? "data-este" : ""}></button></nav><a class="cuenta-chip" ${cual === "cuenta" ? "data-este" : ""}></a></div></header>`);
 
@@ -180,6 +186,23 @@ describe("la cabecera con la letra al 200 %", () => {
     expect(cascada(["src/sitio/marco.css"], CHICA)(poner('<header class="s-cab" data-este></header>'), "max-width")).toBe("100vw");
     // Con la letra de siempre, las palabras siguen.
     expect(cascada(["src/sitio/marco.css"], CELULAR)(cab("mas"), "font-size", "font")).not.toBe("0");
+  });
+
+  it("con Soy una empresa en la fila, el idioma conserva su globo, que ahí es lo único que se ve, y los bordes siguen siendo los más finos", () => {
+    const conSoy = (): Element => poner('<header class="s-cab"><div class="bar"><a class="s-soy"></a><nav class="langs"><button data-este></button></nav></div></header>');
+    const mirar = (ancho: number): (string | null)[] => {
+      const p = { ancho, alto: 422 }, boton = conSoy(), fila = boton.closest(".bar") as Element, de = cascada(["src/sitio/marco.css"], p);
+      return [cascada(["src/sitio/marco.css"], p, "::before")(boton, "width"), de(fila, "padding"), de(fila, "gap")];
+    };
+    // Los cinco juntos piden 238 px: por debajo, Soy una empresa está en Más.
+    for (const ancho of [180, 195, 230, 238]) {
+      expect(mirar(ancho), String(ancho)).toEqual(["20px", "0 2px", "0"]);
+      expect(cascada(["src/sitio/marco.css"], { ancho, alto: 422 })(conSoy().closest(".bar")!.querySelector(".s-soy") as Element, "display"), String(ancho)).toBe("none");
+    }
+    for (const ancho of [240, 270, 289]) expect(mirar(ancho), String(ancho)).toEqual(["20px", "0 4px", "2px"]);
+    // Desde 290 px están sus letras: el globo cede su lugar a la palabra Tinkazo.
+    for (const ancho of [290, 390, 529]) expect(mirar(ancho), String(ancho)).toEqual(["0", "0 6px", "3px"]);
+    expect(mirar(530)[0]).toBe("15px");
   });
 });
 

@@ -25,7 +25,14 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/errores/avisar.ts": [["(location,", "queda"]],
   // Comprobar de nuevo, el botón del cartel cuando faltó leer algo de la red.
   "src/evento.ts": [["location.reload()", "toque"]],
+  "src/evento-de-ahora.ts": [["location.assign(dir)", "toque"], ["location.reload()", "toque"]],
   "src/juntos/mundo/noche.ts": [['location.assign("/")', "toque"], ["location.reload()", "toque"]],
+  "src/marca-de-empresa/en-el-creador.ts": [["location.assign(d)", "toque"]],
+  "src/marca-de-empresa/en-la-cuenta.ts": [["location.assign(d)", "toque"]],
+  "src/marca-de-empresa/en-la-herramienta.ts": [["location.assign(conIdiomaYTema(DIRECCION_DE_CREAR, location.search))", "toque"]],
+  "src/marca-de-empresa/mapa.ts": [["location.assign(d.direccion())", "toque"], ["location.assign(d.direccion())", "toque"]],
+  "src/marca-de-empresa/recorrido.ts": [["history.back()", "queda"], ["history.go(-pasos)", "queda"], ["history.go(x.aparte ? -2 : -1)", "queda"], ["location.assign(a)", "toque"]],
+  "src/marca-de-empresa/traer.ts": [["history.back()", "queda"]],
   "src/n.ts": [["location.assign(`/${encodeURIComponent(otra)}${location.search}`)", "toque"]],
   "src/participar.ts": [
     ["location.assign(destinoDeRecibir(network.name))", "toque"],
@@ -45,6 +52,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/stellar/wallet-pollar.ts": [["location.href = url", "toque"]],
   "src/ui/abrir-afuera.ts": [["location.assign(enlace)", "toque"]],
   "src/ui/abrir-comprobante.ts": [["location.assign(enlace)", "toque"]],
+  "src/ui/atras-cierra.ts": [["history.back()", "queda"]],
   "src/ui/aviso-no-cargo.ts": [["location.reload()", "toque"]],
   "src/ui/campana-pendiente.ts": [["location.assign(direccion)", "toque"]],
   "src/ui/campana-sala.ts": [["location.assign(direccion)", "toque"]],

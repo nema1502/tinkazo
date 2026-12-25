@@ -1,5 +1,5 @@
-import { AIRE, BLANCO, MEDIO, OSCURO, aHex, aRGB, ceñir, contraste, lin, luz, luzDe, mirarLogo, mirarTinta, oklab, olvidarVisto, placaDe, proporcionLibre, salva, type Caja, type Cubo, type Imagen, type RGB, type Tinta } from "./logo-apoyo";
-export { AIRE, BLANCO, MEDIO, OSCURO, aHex, aRGB, apoyo, ceñir, contraste, luz, luzDe, mirarTinta, oklab, placaDe, salva } from "./logo-apoyo";
+import { AIRE, BLANCO, ESQUINA_MAXIMA, MEDIO, OSCURO, aHex, aRGB, ceñir, contraste, lin, luz, luzDe, mirarLogo, mirarTinta, oklab, olvidarVisto, placaDe, proporcionLibre, salva, type Caja, type Cubo, type Imagen, type RGB, type Tinta } from "./logo-apoyo";
+export { AIRE, BLANCO, ESQUINA_MAXIMA, MEDIO, OSCURO, aHex, aRGB, apoyo, ceñir, contraste, luz, luzDe, mirarTinta, oklab, placaDe, salva } from "./logo-apoyo";
 export type { Caja, Cubo, Imagen, Tinta } from "./logo-apoyo";
 import { LUGARES, optico, type Lugar } from "./logo-lugares";
 import { LOGO_LADO, LOGO_MAX_BYTES, LOGO_PROPORCION } from "./logo";
@@ -58,7 +58,16 @@ export interface Receta {
   zoom: number;
   x: number;
   y: number;
+  /** El aire alrededor del logo, en partes del lado corto de su placa. Sin decirlo, `AIRE`. */
+  aire?: number;
+  /** Lo redondo de las esquinas de la placa, en partes de su lado corto. Sin decirlo, `ESQUINAS`: la pone cada pantalla. */
+  esquinas?: number;
 }
+/** Entre cuánto y cuánto aire se elige. */
+export const AIRES = { min: 0.04, max: 0.3 } as const;
+/** Las esquinas de siempre, y entre cuáles se elige. La más recta lleva una punta mínima: así cada pantalla sabe que se eligió. */
+export const ESQUINAS = 0.12;
+export const LAS_ESQUINAS = { min: 0.03, max: ESQUINA_MAXIMA } as const;
 export type TipoDeImagen = "foto" | "transparente" | "cuadricula" | "recuadro" | "liso";
 
 /** La imagen acomodada: todo lo que hace falta para editarla y dibujarla. */
@@ -638,16 +647,16 @@ export function foco({ d, w, h }: Imagen, lado = 0.62): { cx: number; cy: number
 /* ------------------------------------------------------------- geometría: la forma, el aire y el tamaño que se ve */
 
 const CHICA = 1 / LOGO_PROPORCION, GRANDE = LOGO_PROPORCION;
-export const proporcion = (forma: Forma, r: number, lleno: boolean): number => (forma === "libre" || forma === "simbolo" ? proporcionLibre(r, lleno) : 1);
-interface OpcionesDeCaber { lleno?: boolean; densidad?: number; radio?: number; sin?: boolean }
+export const proporcion = (forma: Forma, r: number, lleno: boolean, aire = AIRE): number => (forma === "libre" || forma === "simbolo" ? proporcionLibre(r, lleno, aire) : 1);
+interface OpcionesDeCaber { lleno?: boolean; densidad?: number; radio?: number; sin?: boolean; aire?: number }
 /** Cuánto mide el logo adentro de una placa de W x H con el zoom en 1. `radio` es el de la tinta, en anchos del logo. */
-export function caber(forma: Forma, r: number, W: number, H: number, { lleno, densidad = 0.5, radio = 0.6, sin }: OpcionesDeCaber = {}): { w: number; h: number } {
+export function caber(forma: Forma, r: number, W: number, H: number, { lleno, densidad = 0.5, radio = 0.6, sin, aire = AIRE }: OpcionesDeCaber = {}): { w: number; h: number } {
   if (lleno) { const e = Math.max(W / r, H); return { w: e * r, h: e }; }
   // Sin fondo el círculo no tiene placa que pintar: un escudo redondo ocupa casi todo su lugar, como en Como es.
-  if (forma === "circulo") { const w = ((Math.min(W, H) / 2) * (sin ? 0.97 : densidad > 0.74 ? 0.9 : 0.84)) / radio; return { w, h: w / r }; }
+  if (forma === "circulo") { const w = ((Math.min(W, H) / 2) * (sin ? 0.97 : Math.min(0.98, (densidad > 0.74 ? 0.9 : 0.84) * ((1 - 2 * aire) / (1 - 2 * AIRE))))) / radio; return { w, h: w / r }; }
   // Un logo macizo se achica hasta 6 % y uno de trazo fino crece hasta 4 %: a la vista pesan igual. Crecer nunca come el
   // aire: un apaisado que ya llena el ancho de su placa queda con el mismo aire a los costados que arriba y abajo.
-  const m = (sin ? 0.03 : AIRE) * Math.min(W, H), peso = sin ? 1 : ceñir(1.03 - (densidad - 0.35) * 0.14, 0.94, 1.04);
+  const m = (sin ? 0.03 : aire) * Math.min(W, H), peso = sin ? 1 : ceñir(1.03 - (densidad - 0.35) * 0.14, 0.94, 1.04);
   const e = Math.min(Math.min((W - 2 * m) / r, H - 2 * m) * peso, (W - 2 * m) / r, H - 2 * m);
   return { w: e * r, h: e };
 }
@@ -757,8 +766,8 @@ export function plano<C extends ConMedidas>(p: Preparado<C>, s: Receta): { f: C;
   const sim = s.forma === "simbolo" && p.simbolo ? p.simbolo : null, lleno = s.fondo === "vino" && !sim;
   const f = sim ? sim.tinta : lleno ? p.entera : p.tinta, r0 = f.width / f.height, r = s.giro % 2 ? 1 / r0 : r0;
   const info = sim ? sim.info : p.info, radio = lleno ? 0.7 : info.radio * (s.giro % 2 ? r0 : 1), libre = s.forma === "libre" || !!sim;
-  const sin = s.fondo === "sin";
-  return { f, r, lleno, sim: !!sim, sin, op: { lleno, densidad: info.densidad, radio, sin }, p: sin && libre ? ceñir(r, CHICA, GRANDE) : proporcion(libre ? "libre" : s.forma, r, lleno) };
+  const sin = s.fondo === "sin", aire = s.aire ?? AIRE;
+  return { f, r, lleno, sim: !!sim, sin, op: { lleno, densidad: info.densidad, radio, sin, aire }, p: sin && libre ? ceñir(r, CHICA, GRANDE) : proporcion(libre ? "libre" : s.forma, r, lleno, aire) };
 }
 /** Dónde cae el logo en una placa de W x H: centro y medidas, ya con el zoom y lo que se movió. */
 export function lugar<C extends ConMedidas>(p: Preparado<C>, s: Receta, W: number, H: number): ReturnType<typeof plano<C>> & { w: number; h: number; cx: number; cy: number } {
@@ -771,7 +780,7 @@ export function lugar<C extends ConMedidas>(p: Preparado<C>, s: Receta, W: numbe
  * de acercar: ahí llega hasta el borde, y si es más grande que la placa, hasta no dejar un hueco.
  */
 export function tope(p: Preparado, s: Receta, z0 = 1): { x: number; y: number } {
-  const q = plano(p, s).p, W = q >= 1 ? q : 1, H = q >= 1 ? 1 : 1 / q, g = lugar(p, { ...s, x: 0, y: 0 }, W, H), u = Math.min(W, H), aire = g.lleno ? 0 : AIRE * u;
+  const q = plano(p, s).p, W = q >= 1 ? q : 1, H = q >= 1 ? 1 : 1 / q, g = lugar(p, { ...s, x: 0, y: 0 }, W, H), u = Math.min(W, H), aire = g.lleno ? 0 : (s.aire ?? AIRE) * u;
   const guarda = !g.lleno && s.zoom <= z0 + 1e-3 ? 0.04 * u : 0;
   // En un círculo manda el punto de la tinta más lejos del centro, no la caja.
   if (guarda && s.forma === "circulo") { const m = Math.max(0, u / 2 - guarda - (g.op.radio ?? 0.6) * g.w) / u; return { x: m, y: m }; }
@@ -870,13 +879,18 @@ export function nuevo(p: Preparado): Receta {
 }
 /** La letra más chica que se lee en el show de una laptop al proyector, que está todo el sorteo, en puntos. */
 export const LETRA_LEGIBLE = 7;
-/** Si una receta es igual a otra. */
-export const igual = (a: Receta, b: Receta): boolean => (Object.keys(a) as Array<keyof Receta>).every((k) => a[k] === b[k]);
+/** Si una receta es igual a otra. El aire y las esquinas sin decir son los de siempre. */
+export const igual = (a: Receta, b: Receta): boolean =>
+  (["forma", "fondo", "giro", "zoom", "x", "y"] as const).every((k) => a[k] === b[k]) && (a.aire ?? AIRE) === (b.aire ?? AIRE) && (a.esquinas ?? ESQUINAS) === (b.esquinas ?? ESQUINAS);
+/** Si esta receta tiene una placa a la que ponerle aire: sin fondo, o con la imagen entera, no hay. */
+export const conAire = (s: Pick<Receta, "fondo" | "forma">): boolean => s.fondo !== "sin" && !(s.fondo === "vino" && s.forma !== "simbolo");
+/** Si las esquinas de esta receta se eligen: un círculo no tiene, y sin fondo no hay placa. */
+export const conEsquinas = (s: Pick<Receta, "fondo" | "forma">): boolean => s.fondo !== "sin" && s.forma !== "circulo";
 
 /* ------------------------------------------------------------- con el navegador: abrir, acomodar, dibujar y exportar */
 
 /** Por qué no se pudo: la ventana lo dice con un ícono y dos palabras. `tarde` es que llegó otra imagen. */
-export type Motivo = "no-abre" | "pesada" | "vacia" | "tarde";
+export type Motivo = "no-abre" | "pesada" | "vacia" | "tarde" | "pdf";
 export class LogoError extends Error {
   constructor(readonly motivo: Motivo) {
     super(`logo-${motivo}`);
@@ -1445,7 +1459,8 @@ export function placa(p: Preparado<Lienzo>, s: Receta, W: number, H: number, esc
   x.clearRect(0, 0, c.width, c.height);
   x.save();
   x.scale(esc, esc);
-  if (s.forma === "circulo" || !recta) { redondear(x, 0, 0, W, H, s.forma, g.sin ? 0 : 0.12); x.clip(); }
+  // En el archivo las esquinas van rectas y cada pantalla las redondea. Las que se eligieron a mano van dibujadas.
+  if (s.forma === "circulo" || !recta || (!g.sin && (s.esquinas ?? ESQUINAS) !== ESQUINAS)) { redondear(x, 0, 0, W, H, s.forma, g.sin ? 0 : s.esquinas ?? ESQUINAS); x.clip(); }
   if (!g.sin) { x.fillStyle = g.lleno ? BLANCO : s.fondo === "vino" ? (p.fondoOriginal ?? BLANCO) : s.fondo; x.fillRect(0, 0, W, H); }
   pintarLogo(x, g, s.giro);
   x.restore();

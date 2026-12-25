@@ -1,5 +1,5 @@
 import { deBase64 } from "../logo";
-import { logoClaro, type MarcaDeEmpresa } from "./marca";
+import { LADO_DE_LECTURA, logoClaro, necesitaLaOscura, type MarcaDeEmpresa } from "./marca";
 
 /** El logo de una empresa como lo guarda su campaña. */
 export interface LogoDeEmpresa {
@@ -7,11 +7,11 @@ export interface LogoDeEmpresa {
   datos: string;
 }
 
-/** Cuánto mide, como mucho, el lado del lienzo donde se lee el logo: alcanza para saber si es claro y no traba nada. */
-const LADO_DE_LECTURA = 128;
-
-/** Si un logo ya abierto es claro y va sobre la placa oscura (`logoClaro`). Si no se puede leer, no lo es. */
-function esClaro(logo: ImageBitmap): boolean {
+/**
+ * Si un logo ya abierto va sobre la placa oscura, con la misma decisión de su campaña (`necesitaLaOscura`). Si no se puede leer, no va. Si no
+ * bajó lo que mira su forma, alcanza con que sea claro: la foto sale igual y el logo se ve.
+ */
+async function vaSobreLaOscura(logo: ImageBitmap): Promise<boolean> {
   try {
     const e = Math.min(1, LADO_DE_LECTURA / Math.max(logo.width, logo.height));
     const lienzo = document.createElement("canvas");
@@ -20,7 +20,8 @@ function esClaro(logo: ImageBitmap): boolean {
     const c = lienzo.getContext("2d", { willReadFrequently: true });
     if (!c) return false;
     c.drawImage(logo, 0, 0, lienzo.width, lienzo.height);
-    return logoClaro(c.getImageData(0, 0, lienzo.width, lienzo.height).data);
+    const leido = c.getImageData(0, 0, lienzo.width, lienzo.height);
+    return await necesitaLaOscura(leido).catch(() => logoClaro(leido.data));
   } catch {
     return false;
   }
@@ -32,7 +33,7 @@ export async function abrirLogoDeEmpresa(logo: LogoDeEmpresa | null): Promise<{ 
   if (!logo || !bytes) return null;
   try {
     const imagen = await createImageBitmap(new Blob([bytes], { type: logo.tipo }));
-    if (imagen.width > 0 && imagen.height > 0) return { imagen, medidas: { proporcion: imagen.width / imagen.height, claro: esClaro(imagen) } };
+    if (imagen.width > 0 && imagen.height > 0) return { imagen, medidas: { proporcion: imagen.width / imagen.height, claro: await vaSobreLaOscura(imagen) } };
     imagen.close();
     return null;
   } catch {

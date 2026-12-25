@@ -49,11 +49,13 @@ import {
   reducir,
   type Accion,
   type FormularioDeCampana,
+  type LogoDelFormulario,
   type NumeroDePaso,
   type TipoDeLogo,
 } from "./estado";
 import { hoyEn, instantesDe, nombreCortoDeZona, sumarDias } from "./horas";
 import { blobDeLogo, logoConPlaca, logoEsClaro, type LogoAchicado } from "./logo";
+import { guardarElSuelto, leerElSuelto } from "./logo-suelto";
 import {
   GANAN_MAXIMO_CON_ENVIO,
   modoDelFormulario,
@@ -67,6 +69,10 @@ import { textosDeLaTarjeta } from "./tarjeta";
 import { avisarError } from "../../errores/aviso";
 import { cargaOpcional } from "../../carga-opcional";
 import type { ParaCompartir } from "../../ui/pantalla-compartir";
+import type { MarcaDelCreador } from "../../marca-de-empresa/en-el-creador";
+import { crearAtrasCierra, type AtrasCierra } from "../../ui/atras-cierra";
+import { entraEnUnaCampana, type Marca } from "../../marca-de-empresa/marca";
+import { avanceDe, esAparte, estacionDe, pasoDe, type Estacion, type EstadoDelCamino, type LoQueCuesta } from "../../marca-de-empresa/camino";
 
 /** Lo que la página necesita de afuera: todo se inyecta para probarla sin navegador de verdad. */
 export interface DepsDelCreador {
@@ -84,6 +90,16 @@ export interface DepsDelCreador {
   achicar: (archivo: Blob, o: { blanco: boolean; oscuro?: boolean }) => Promise<LogoAchicado | null>;
   /** Si un logo es claro y va sobre la placa oscura en la tarjeta chica (por defecto, la lectura de `./logo`). */
   logoClaro?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
+  /**
+   * Tu marca (`marca-de-empresa/en-el-creador.ts`): con qué empieza una campaña nueva, el editor del logo y la ventana de la marca. Sin
+   * esto, el logo se achica solo y la campaña empieza en blanco.
+   */
+  marca?: MarcaDelCreador;
+  /**
+   * El camino de cuatro paradas (`marca-de-empresa/mapa.ts`): arriba va su tira en lugar de los seis pasos, de Cuándo y dónde se pasa al
+   * código, y Tus redes y Las bases se abren desde ahí. Sin esto, los seis pasos de siempre.
+   */
+  camino?: CaminoDelCreador;
   /** Si ya trae su placa de noche puesta (por defecto, la lectura de `./logo`). */
   logoConPlaca?: (logo: { tipo: TipoDeLogo; datos: string }) => Promise<boolean>;
   leerArchivo: (archivo: Blob) => Promise<string>;
@@ -163,11 +179,42 @@ export interface DepsDelCreador {
   escala: (caja: HTMLElement, alCambiar: (escala: number) => void) => () => void;
 }
 
+/** Lo que el camino pone adentro del creador: lo que se ve arriba y lo que se dice en cada parada. */
+export interface CaminoDelCreador {
+  /** La tira de arriba, con la llama en la parada de ahora. */
+  tira: (estado: EstadoDelCamino, ahora: Estacion, ir: (e: Estacion) => void) => HTMLElement;
+  /** El título de la última parada, los nombres de sus botones y el de la barra. */
+  dice: (que: "titulo-codigo" | "titulo-cuando" | "sacar-codigo" | "listo" | "pedir" | "bases") => string;
+  /** Qué pasa después de esta parada, en una frase, con lo que se paga. `dia` va vacío si abre hoy. */
+  despues: (e: Estacion, c: { cuesta: LoQueCuesta | null; enMano: boolean; abre: string; dia: string }) => string;
+  /** Se abrió o se cerró Pedir que te sigan o Leer las bases: el Atrás del teléfono vuelve de ahí a la última parada. */
+  aparte?: (abierto: boolean) => void;
+  /** El logo cambió sin que nadie lo toque: terminó de achicarse, o de ponerse sobre su placa. */
+  cambioElLogo?: () => void;
+}
+
 export interface Creador {
+  /** Cómo va el camino, con lo ya elegido escrito en el idioma de la página. */
+  camino: () => EstadoDelCamino;
+  /** Entra a una parada. */
+  irA: (e: Estacion) => void;
+  /** Un logo como se va a ver en la campaña: uno claro, sobre su placa de noche. */
+  vestirElLogo: (logo: LogoDelFormulario) => Promise<LogoDelFormulario>;
+  /** El logo de verdad detrás de uno que se vistió: el que abre el editor. */
+  suelto: (logo: LogoDelFormulario | null) => LogoDelFormulario | null;
+  /**
+   * Pone el nombre y el logo que se probaron en el mapa, y Tu marca los toma como si se escribieran acá. `soloAca`: se cerró la prueba sin seguir, y solo completa lo que
+   * la campaña todavía no tenía. Lo que ya estaba no se toca, y Tu marca tampoco.
+   */
+  ponerMarca: (nombre: string, logo: LogoDelFormulario | null, soloAca?: boolean) => void;
+  /** Empieza otra campaña, con la marca puesta, si lo cargado es lo de la que ya se abrió (`evento`). Una nueva a medio armar sigue. */
+  empezarOtra: (evento: string) => void;
   /** Dibuja todo de nuevo (por ejemplo al cambiar el idioma). */
   pintar: () => void;
   /** El formulario de ahora, para las pruebas. */
   formulario: () => FormularioDeCampana;
+  /** Abre Tu marca, si la página la tiene. */
+  tuMarca: () => void;
   desmontar: () => void;
 }
 
@@ -345,9 +392,18 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const { premioEnMano: _quitado, ...resto } = acotado;
     return resto;
   };
+  /** Una campaña con el nombre, el logo y el color de la marca guardada. Un logo que ya tenía es de ella y se queda. Las redes y las bases las suma cada paso. */
+  const conMiMarca = (g: FormularioDeCampana): FormularioDeCampana => {
+    const m = deps.marca?.leer();
+    if (!m) return g;
+    // Uno que pesa más de lo que acepta una campaña no se pone así: `traerMiLogo` lo achica.
+    const logo = !g.logo && m.logo && entraEnUnaCampana(m.logo) ? { tipo: m.logo.t, datos: m.logo.b } : null;
+    return { ...g, nombre: m.nombre.trim() || g.nombre, color: m.color ?? g.color, ...(logo ? { logo, blanco: false } : {}) };
+  };
+  const retomada = deps.demo ? null : leerDelAlmacen(deps.almacen);
   const inicial: FormularioDeCampana = deps.demo
     ? formularioDeDemostracion(manana(), deps.zona)
-    : leerDelAlmacen(deps.almacen) ?? formularioInicial(deps.zona, deps.sufijo());
+    : retomada ?? conMiMarca(formularioInicial(deps.zona, deps.sufijo()));
   let f: FormularioDeCampana = alModo(inicial);
   let pestanaManual: PantallaDeVista | null = null;
   let festejar = false;
@@ -362,11 +418,37 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   let confirmandoBorrar = false;
   let verOtroDia = false;
   let vistaAbierta = false;
+  /** El Atrás del teléfono cierra la vista a pantalla completa y deja en el mismo paso. */
+  let atrasDeLaVista: AtrasCierra | null = null;
   let preparandoLogo = false;
   let logoFallo = false;
   let logoOriginal: Blob | null = null;
   /** Cada vez que se elige un logo o se quita: prepararlo tarda, y vale lo último que se tocó. */
   let turnoDelLogo = 0;
+  /**
+   * De qué logo salió cada uno que se achicó o se puso sobre su placa de noche para verse en la campaña. Es el mismo logo: no cuenta como un
+   * cambio, y al editor y a Tu marca va el de verdad.
+   */
+  const sueltos = new Map<string, LogoDelFormulario>();
+  const suelto = <L extends LogoDelFormulario | null>(l: L): L | LogoDelFormulario => (l && sueltos.get(l.datos)) ?? l;
+  const anotarSuelto = (puesto: string, de: LogoDelFormulario): void => {
+    const verdadero = suelto(de);
+    if (puesto !== verdadero.datos) sueltos.set(puesto, verdadero);
+  };
+  // Al volver otro día también: sin esto, el editor lo abría con la placa pegada y Tu marca no lo reconocía.
+  const deAntes = retomada?.logo ? leerElSuelto(deps.almacen, retomada.logo) : null;
+  if (retomada?.logo && deAntes) anotarSuelto(retomada.logo.datos, deAntes);
+  /** Si el logo de la campaña es este de una marca, o todavía no tiene. */
+  const esElDe = (datos: string | undefined): boolean => f.logo === null || f.logo.datos === datos || suelto(f.logo).datos === datos;
+  /** Lo que se cambió de la marca en esta campaña y todavía no se guardó en Tu marca. */
+  const tocado = new Set<"nombre" | "logo" | "color">();
+  /** Lo que se pone ahora no se le devuelve a Tu marca: vino de ella, o es una prueba. */
+  let sinDevolver = false;
+  const cambiarSoloAca = (a: Accion, repintar = true): void => {
+    sinDevolver = true;
+    cambiar(a, repintar);
+    sinDevolver = false;
+  };
   let revisados = new Set<number>();
   let envioAgendado = false;
   let cancelarGuardado: (() => void) | null = null;
@@ -454,6 +536,26 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     } catch {
       /* sin almacenamiento la página sigue: solo no recuerda */
     }
+    guardarElSuelto(deps.almacen, f.logo, suelto(f.logo));
+    guardarMiMarca();
+  }
+
+  /** Si la campaña es de quien la arma: la de un archivo abierto puede ser de otra empresa, y no toca la marca guardada. */
+  const esPropia = (): boolean => f.origen === null && f.conservado === null;
+  /**
+   * El nombre y el color que se cambian en la campaña quedan también en Tu marca: es la misma empresa. Del logo va solo el primero de quien
+   * todavía no tiene marca, con lo que se le corrija en esta campaña (`en-el-creador.ts`): otro puede ser el de un cliente, y quitarlo o
+   * cambiarlo acá no toca los demás sorteos.
+   */
+  function guardarMiMarca(): void {
+    if (tocado.size === 0) return;
+    const nombre = f.nombre.trim();
+    deps.marca?.guardar?.({
+      ...(tocado.has("nombre") && nombre ? { nombre } : {}),
+      ...(tocado.has("color") && f.color ? { color: f.color } : {}),
+      ...(tocado.has("logo") && f.logo ? { logo: suelto(f.logo) } : {}),
+    }, f.sufijo);
+    tocado.clear();
   }
 
   function guardarPronto(): void {
@@ -637,6 +739,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     return boton(tx("ccVerComoQueda"), "ccp-secundario ccp-ver-vista", () => {
       vistaAbierta = true;
       pintarVista();
+      atrasDeLaVista ??= crearAtrasCierra("ccpVista", () => {
+        cerrarVista();
+        return false;
+      });
+      atrasDeLaVista.abrir();
       // La columna del botón se oculta: el foco pasa a la vista para que el teclado y el lector de pantalla no se pierdan.
       volver.focus();
     }, "ccp-ver-vista");
@@ -655,7 +762,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /** Suma un pedido de esa red, lo lleva a la vista y deja el cursor en su campo para pegar el enlace. */
   function agregarRed(tipo: TipoDePaso): void {
+    const suya = f.pasos.some((p) => p.tipo === tipo) ? undefined : deps.marca?.leer()?.redes.find((r) => r.tipo === tipo)?.url;
     cambiar({ t: "sumar-paso", tipo });
+    // La red que ya está en Tu marca viene escrita.
+    if (suya) cambiar({ t: "paso-url", indice: f.pasos.length - 1, valor: suya });
     const nuevo = document.getElementById(`ccp-pedido-${f.pasos.length - 1}`);
     if (!(nuevo instanceof HTMLElement)) return;
     nuevo.focus({ preventScroll: true });
@@ -687,10 +797,44 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (yaTengo && !raiz.querySelector("#ccp-tus")) yaTengo.after(cuadro(enlaceDeTusCampanas("ccp-cuadro ccp-tus", "ccp-tus"), "historial"));
   }
 
+  /* --- el camino de cuatro paradas --- */
+
+  /** Lo que se paga al abrirla, con lo elegido hasta ahora. Mientras falte algo que lo cambia, el menor: por eso dice desde. */
+  function loQueCuesta(): LoQueCuesta | null {
+    if (sinCobro()) return null;
+    const sinTamano = pideAforo(f) && cobraEvento(f).tipo !== "evento";
+    const evento = sinTamano && cobroDelEvento ? Number(cobroDelEvento.precios[AFOROS_CON_PRECIO[0]]) / Number(UNIDADES_POR_DOLAR) : eventoEnDolares(f);
+    const enMano = f.premioEnMano !== undefined;
+    const comision = enMano ? 0 : (deps.comision?.({ monto: f.monto ?? MONTOS[0], ganan: f.ganan })?.dolares ?? null);
+    if (comision === null || comision + evento <= 0) return null;
+    return { servicio: dinero(comision + evento), desde: sinTamano || (!enMano && f.monto === null) };
+  }
+
+  function camino(): EstadoDelCamino {
+    const automaticas = automaticasDe(f);
+    const avance = avanceDe((paso) => faltasDelPaso(f, paso, deps.ahora(), automaticas, pideAforo(f), maximoDeGanan(f)).length > 0);
+    const t = instantesDe(f), idioma = deps.idioma();
+    const dice: EstadoDelCamino["dice"] = {};
+    if (avance.hechas.includes("marca")) dice.marca = f.nombre.trim();
+    if (avance.hechas.includes("premio")) dice.premio = premioDeLaTarjeta().texto;
+    if (avance.hechas.includes("cuando") && t) dice.cuando = `${fechaTexto(t.sorteoMs, f.zona, idioma)}, ${horaTexto(t.sorteoMs, f.zona, idioma)}`;
+    return { ...avance, nombre: f.nombre.trim(), logo: f.logo, color: f.color, dice, cuesta: loQueCuesta() };
+  }
+
+  function irA(e: Estacion): void {
+    cambiar({ t: "llegar", paso: pasoDe(e) });
+    enfocarTitulo();
+  }
+
   /* --- arriba: en qué paso está --- */
 
   function pintarArriba(): void {
     arriba.replaceChildren();
+    if (deps.camino) {
+      arriba.setAttribute("aria-label", deps.tx("ccTituloPagina"));
+      arriba.append(deps.camino.tira(camino(), estacionDe(f.paso), irA), menuDeMas());
+      return;
+    }
     arriba.setAttribute("aria-label", fmt("ccPasoDe", { n: String(f.paso) }));
     const pasos = el("ol", "ccp-circulos");
     for (const n of [1, 2, 3, 4, 5, 6] as const) {
@@ -704,7 +848,11 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       li.append(b);
       pasos.append(li);
     }
-    const dicho = el("span", "ccp-paso-de", fmt("ccPasoDe", { n: String(f.paso) }));
+    arriba.append(el("span", "ccp-paso-de", fmt("ccPasoDe", { n: String(f.paso) })), pasos, menuDeMas());
+  }
+
+  /** Lo que se usa poco: abrir una campaña, bajar lo que llevo, Tu marca, empezar de nuevo, Tus campañas y los Términos. */
+  function menuDeMas(): HTMLElement {
     const mas = el("details", "ccp-mas");
     const resumen = el("summary", "ccp-mas-boton");
     resumen.setAttribute("aria-label", tx("navMas"));
@@ -716,6 +864,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       boton(tx("ccAbrir"), "ccp-enlace", () => entradaDeArchivo.click(), "ccp-abrir"),
       boton(tx("ccBajarLoQueLlevo"), "ccp-enlace", bajarLoQueLlevo, "ccp-bajar-borrador"),
     );
+    if (deps.marca?.abrir) lista.append(boton(tx("ccTuMarca"), "ccp-enlace", tuMarca, "ccp-tu-marca"));
     const terminos = el("a", "ccp-enlace", tx("navTerminos"));
     terminos.href = "/terminos.html";
     terminos.id = "ccp-terminos";
@@ -740,9 +889,17 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       );
     }
     if (tusHay) lista.append(enlaceDeTusCampanas("ccp-enlace", "ccp-tus-mas"));
+    // En el camino la última parada tiene una sola tecla: bajar el archivo, que casi nadie usa, queda acá.
+    if (deps.camino && f.paso === 6 && puedeActivar()) lista.append(boton(tx("ccDescargar"), "ccp-enlace", () => void descargarCampana(), "ccp-descargar"));
+    if (deps.camino && equiposActivo()) {
+      const equipos = el("a", "ccp-enlace", tx("ccEquipos"));
+      equipos.id = "btn-equipos";
+      equipos.href = direccionDeEquipos(deps.consulta ?? "");
+      lista.append(equipos);
+    }
     lista.append(terminos);
     mas.append(lista);
-    arriba.append(dicho, pasos, mas);
+    return mas;
   }
 
   /* --- los pasos --- */
@@ -756,12 +913,13 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const logo = el("div", "ccp-logo");
     const archivo = el("input");
     archivo.type = "file";
-    archivo.accept = "image/*";
+    // Con el editor se puede elegir también un PDF: ahí se dice cómo sacarle el logo.
+    archivo.accept = deps.marca ? "image/*,.svg,.pdf" : "image/*";
     archivo.hidden = true;
     archivo.id = "ccp-logo-archivo";
     archivo.addEventListener("change", () => {
       const elegido = archivo.files?.[0];
-      if (elegido) void subirLogo(elegido);
+      if (elegido) void editarLogo(elegido);
       archivo.value = "";
     });
     logo.append(archivo);
@@ -782,8 +940,10 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       logo.append(
         claro,
         oscuro,
-        boton(tx("ccLogoOtro"), "ccp-secundario", () => archivo.click(), "ccp-logo-otro"),
-        ...(f.placa ? [] : [blanco]),
+        // Con el editor, un solo botón: adentro se cambia la imagen, el fondo y todo lo demás.
+        ...(deps.marca
+          ? [boton(tx("ccLogoEditar"), "ccp-secundario", () => void editarLogo(), "ccp-logo-editar")]
+          : [boton(tx("ccLogoOtro"), "ccp-secundario", () => archivo.click(), "ccp-logo-otro"), ...(f.placa ? [] : [blanco])]),
         boton(tx("ccQuitar"), "ccp-enlace", () => {
           soltarElLogo();
           cambiar({ t: "logo", valor: null, blanco: false });
@@ -807,9 +967,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       colores.append(boton1);
     }
     b.append(colores);
-    if (f.nombre === "" && f.logo === null && f.monto === null && f.pasos.length === 0 && f.origen === null) {
+    // En el camino, estas salidas están en el mapa y en el menú de arriba: acá queda solo la marca.
+    if (!deps.camino && sinEmpezar() && f.monto === null && f.pasos.length === 0 && f.origen === null) {
       // Las salidas de quien no viene a armar una campaña nueva: tres cuadros con su ícono, antes de la barra de Seguir.
       const salidas = el("div", "ccp-cuadros");
+      // Una empresa que no quiere una campaña, solo sortear ahora con su logo.
+      if (deps.marca?.abrir) salidas.append(cuadro(boton(tx("ccSortearMarca"), "ccp-cuadro ccp-sortear-marca", tuMarca, "ccp-sortear-marca"), "jugar"));
       salidas.append(cuadro(boton(tx("ccYaTenes"), "ccp-cuadro ccp-ya-tengo", () => entradaDeArchivo.click(), "ccp-ya-tengo"), "carpeta"));
       // Quien llega a otra compu: sus campañas ya activadas se piden desde el panel, con la misma cuenta.
       if (tusHay) salidas.append(cuadro(enlaceDeTusCampanas("ccp-cuadro ccp-tus", "ccp-tus"), "historial"));
@@ -1155,6 +1318,26 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     area.value = bases[idiomaDeBases];
     area.addEventListener("input", () => cambiar({ t: "bases", idioma: idiomaDeBases, valor: area.value, automaticas: automaticasDe(f) }, false));
     b.append(idiomas, area);
+    const guardadas = deps.marca?.leer()?.bases, propias = f.bases.es !== null || f.bases.en !== null;
+    // Las bases que se guardaron con la marca se ponen con un toque, a la vista para revisarlas. Las que se escriben acá se guardan igual.
+    if (deps.marca?.guardarBases && propias) {
+      const yaEstan = guardadas?.es === f.bases.es && guardadas.en === f.bases.en;
+      const guardar = boton(tx(yaEstan ? "ccBasesGuardadas" : "ccBasesGuardar"), "ccp-secundario", () => {
+        guardar.textContent = tx(deps.marca?.guardarBases?.({ ...f.bases }) ? "ccBasesGuardadas" : "ccLogoNoGuarda");
+      }, "ccp-bases-guardar");
+      guardar.setAttribute("aria-live", "polite");
+      b.append(guardar);
+    } else if (guardadas) {
+      b.append(boton(tx("ccBasesMias"), "ccp-secundario", () => {
+        // Entran con las automáticas de la campaña en que se escribieron: si el premio o la fecha son otros, el paso lo dice y no deja seguir
+        // sin mirarlas.
+        const escritas = { es: guardadas.moldeEs ?? "", en: guardadas.moldeEn ?? "" };
+        for (const idioma of ["es", "en"] as const) {
+          const valor = guardadas[idioma];
+          if (valor !== null) cambiar({ t: "bases", idioma, valor, automaticas: escritas });
+        }
+      }, "ccp-bases-mias"));
+    }
     return b;
   }
 
@@ -1236,6 +1419,19 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     // Con dólares, que quien organiza sepa antes de pagar que después del sorteo manda cada premio.
     else if (conDolares(f)) {
       b.append(el("div", "ccp-resumen ccp-resumen-modo", aforo ? fmt("ccResumenConGoogleTamano", aforo) : tx("ccResumenConGoogle")));
+    }
+    // En el camino, lo que no hace falta para tener el código se abre desde acá y vuelve acá.
+    const enCamino = deps.camino;
+    if (enCamino) {
+      const aparte = el("div", "ccp-aparte");
+      for (const [paso, que, id] of [[4, "pedir", "ccp-pedir"], [5, "bases", "ccp-leer-bases"]] as const) {
+        aparte.append(boton(enCamino.dice(que), "ccp-secundario", () => {
+          // Con lo mismo que las paradas: queda guardado, y si el celular recarga la página se vuelve acá.
+          cambiar({ t: "llegar", paso });
+          enfocarTitulo();
+        }, id));
+      }
+      b.append(aparte);
     }
     b.append(botonVerVista());
     return b;
@@ -1458,12 +1654,16 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
    * y de la pantalla grande: viaja con su placa de noche, y así se lee en todos lados.
    */
   async function achicarParaVerse(archivo: Blob, blanco: boolean): Promise<{ logo: LogoAchicado; claro: boolean } | null> {
-    const suelto = await deps.achicar(archivo, { blanco: false });
-    if (!suelto || desmontado) return suelto && { logo: suelto, claro: false };
+    const chico = await deps.achicar(archivo, { blanco: false });
+    if (!chico || desmontado) return chico && { logo: chico, claro: false };
     // Leerlo es un adorno: si tarda, el logo sube igual.
-    const claro = await Promise.race([esClaro(suelto), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]);
-    if (claro) return { logo: (await deps.achicar(archivo, { blanco: false, oscuro: true })) ?? suelto, claro };
-    const logo = blanco ? await deps.achicar(archivo, { blanco }) : suelto;
+    const claro = await Promise.race([esClaro(chico), new Promise<boolean>((r) => setTimeout(() => r(false), 3_000))]);
+    if (claro) {
+      const conPlaca = (await deps.achicar(archivo, { blanco: false, oscuro: true })) ?? chico;
+      anotarSuelto(conPlaca.datos, chico);
+      return { logo: conPlaca, claro };
+    }
+    const logo = blanco ? await deps.achicar(archivo, { blanco }) : chico;
     return logo && { logo, claro };
   }
 
@@ -1473,6 +1673,129 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     preparandoLogo = false;
     logoFallo = false;
     logoOriginal = null;
+  }
+
+  /**
+   * Pone un logo elegido en otro lado. El que pesa más de lo que acepta una campaña se achica antes, y uno claro termina sobre su placa de
+   * noche, como el que se sube acá. Devuelve si quedó.
+   */
+  async function ponerLogo(logo: LogoDelFormulario, poner: (l: LogoDelFormulario, placa: boolean) => void): Promise<boolean> {
+    if (entraEnUnaCampana({ t: "image/png", b: logo.datos })) {
+      soltarElLogo();
+      poner(logo, false);
+      void mirarElLogoDeAntes();
+      return true;
+    }
+    const turno = ++turnoDelLogo, grande = blobDeLogo(logo);
+    preparandoLogo = true;
+    logoFallo = false;
+    pintarPaso();
+    const chico = grande && (await achicarParaVerse(grande, false));
+    if (desmontado || turno !== turnoDelLogo) return false;
+    preparandoLogo = false;
+    logoFallo = !chico;
+    if (chico) {
+      anotarSuelto(chico.logo.datos, logo);
+      poner(chico.logo, chico.claro);
+      void mirarElLogoDeAntes();
+    } else pintarPaso();
+    return chico !== null;
+  }
+  /** El logo de la marca de una campaña que recién empieza: achicado si no entró tal cual, y listo para verse. */
+  function traerMiLogo(): void {
+    if (deps.demo) return;
+    const l = deps.marca?.leer()?.logo;
+    if (f.logo || !l || entraEnUnaCampana(l)) return void mirarElLogoDeAntes();
+    void ponerLogo({ tipo: l.t, datos: l.b }, ponerSinGuardar);
+  }
+  /** Lo que se pone solo y no lo tocó nadie: se ve ya, y se guarda con lo primero que se cambie. */
+  function ponerSinGuardar(logo: LogoDelFormulario, placa: boolean): void {
+    f = reducir(f, { t: "logo", valor: logo, blanco: false, placa });
+    agendarEnvio();
+    pintarTodo();
+    deps.camino?.cambioElLogo?.();
+  }
+
+  /** Si todavía no se tocó nada: ni el nombre ni el logo son de otra que la marca guardada. */
+  function sinEmpezar(): boolean {
+    const m = deps.marca?.leer();
+    return (f.nombre === "" || f.nombre === m?.nombre.trim()) && esElDe(m?.logo?.b);
+  }
+
+  /**
+   * Se cerró Tu marca: el nombre, el logo y el color que se cambiaron ahí quedan también en la campaña propia que se está armando. Un logo que
+   * era solo de esta campaña no se cambia.
+   */
+  function traerLoDeTuMarca(antes: Marca | null): void {
+    const m = deps.marca?.leer();
+    if (desmontado || !m || !esPropia()) return;
+    const nombre = m.nombre.trim(), logo = m.logo, eraElSuyo = esElDe(antes?.logo?.b);
+    if (nombre && nombre !== antes?.nombre.trim() && nombre !== f.nombre) cambiarSoloAca({ t: "nombre", valor: nombre });
+    if (m.color && m.color !== antes?.color && m.color !== f.color) cambiarSoloAca({ t: "color", valor: m.color });
+    if (logo && eraElSuyo && logo.b !== antes?.logo?.b && logo.b !== suelto(f.logo)?.datos) {
+      void ponerLogo({ tipo: logo.t, datos: logo.b }, (l, placa) => cambiarSoloAca({ t: "logo", valor: l, blanco: false, placa }));
+    } else if (!logo && antes?.logo && f.logo && eraElSuyo) {
+      soltarElLogo();
+      cambiarSoloAca({ t: "logo", valor: null, blanco: false });
+    }
+  }
+
+  /** Tu marca: de ahí se sale a sortear ahora, o se sigue con esta campaña con la marca puesta. */
+  function tuMarca(): void {
+    // Tu marca abre con lo que se acaba de escribir acá.
+    guardarYa();
+    const antes = deps.marca?.leer() ?? null;
+    void deps.marca?.abrir?.(() => {
+      // Un archivo ya firmado no cambia de marca solo.
+      if (f.origen === null) {
+        cambiar({ t: "abrir", estado: conMiMarca(f) });
+        traerMiLogo();
+      }
+      ir(1);
+    }, () => traerLoDeTuMarca(antes)).catch((e: unknown) => {
+      if (desmontado) return;
+      avisarError("ccNoSalio", "abrir", e, ".ccp-error");
+      aviso = tx("ccMarcaNoAbre");
+      pintarAccion();
+    });
+  }
+
+  /** El editor del logo, con una imagen recién elegida o con el que ya está. Si no baja, la imagen se achica sola, como siempre. */
+  async function editarLogo(imagen?: Blob): Promise<void> {
+    if (!deps.marca) return imagen && subirLogo(imagen);
+    const turno = ++turnoDelLogo;
+    preparandoLogo = true;
+    logoFallo = false;
+    pintarPaso();
+    const sigue = (): boolean => !desmontado && turno === turnoDelLogo;
+    try {
+      await deps.marca.editar({
+        ...(imagen ? { imagen } : {}),
+        logo: suelto(f.logo),
+        propia: esPropia(),
+        campana: f.sufijo,
+        listo: (logo) => {
+          if (desmontado) return;
+          soltarElLogo();
+          cambiar({ t: "logo", valor: logo, blanco: false });
+          void mirarElLogoDeAntes();
+        },
+        // El botón que lo abrió se dibujó de nuevo mientras tanto: el foco va al que está ahora en su lugar.
+        cerrado: () => (document.getElementById("ccp-logo-editar") ?? document.getElementById("ccp-logo-subir"))?.focus({ preventScroll: true }),
+      });
+      if (!sigue()) return;
+      preparandoLogo = false;
+      pintarPaso();
+      // Abrirlo cortó lo que se estuviera haciendo con el que ya estaba.
+      void mirarElLogoDeAntes();
+    } catch {
+      if (!sigue()) return;
+      preparandoLogo = false;
+      if (imagen) return void subirLogo(imagen);
+      logoFallo = true;
+      pintarPaso();
+      void mirarElLogoDeAntes();
+    }
   }
 
   async function subirLogo(archivo: Blob): Promise<void> {
@@ -1493,20 +1816,43 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   }
 
   /**
-   * Un logo que ya venía puesto. Si trae su placa de noche, no se le ofrece fondo blanco. Si es claro y no la trae (se guardó antes de que la
-   * llevara), se rehace con ella: sobre blanco no se veía. El de una campaña ya activada no se toca, ni al abrirla ni al recargar: habría que
-   * activarla de nuevo.
+   * El logo como se tiene que ver en una campaña: el que ya trae su placa de noche, y el oscuro, quedan igual. Uno claro que no la trae se
+   * rehace con ella.
+   */
+  async function vestirElLogo(logo: LogoDelFormulario): Promise<{ logo: LogoDelFormulario; placa: boolean }> {
+    if (await (deps.logoConPlaca ?? logoConPlaca)(logo)) return { logo, placa: true };
+    const fuente = (await esClaro(logo)) ? blobDeLogo(logo) : null;
+    const listo = fuente && (await deps.achicar(fuente, { blanco: false, oscuro: true }).catch(() => null));
+    if (!listo) return { logo, placa: false };
+    anotarSuelto(listo.datos, logo);
+    return { logo: listo, placa: true };
+  }
+
+  /** Si es el logo que vino en un archivo firmado. Uno que se elige después de abrirlo es como cualquier otro. */
+  function esElFirmado(logo: LogoDelFormulario): boolean {
+    if (!f.origen?.firma) return false;
+    try {
+      const archivo = JSON.parse(f.origen.texto) as { empresa?: { logo?: { datos?: unknown } | null } | null } | null;
+      return archivo?.empresa?.logo?.datos === logo.datos;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * El logo que ya está puesto: el de una campaña guardada, el de Tu marca o el que salió del editor. Si trae su placa de noche, no se le
+   * ofrece fondo blanco. Si es claro y no la trae, se rehace con ella: sobre blanco no se veía. El de una campaña ya activada no se toca, ni
+   * al abrirla ni al recargar: habría que activarla de nuevo. El que se elige en su lugar, sí.
    */
   async function mirarElLogoDeAntes(): Promise<void> {
     const logo = f.logo, turno = turnoDelLogo, sigue = (): boolean => !desmontado && turno === turnoDelLogo && f.logo?.datos === logo?.datos;
     if (!logo || f.placa || f.blanco) return;
-    if (await (deps.logoConPlaca ?? logoConPlaca)(logo)) {
-      if (sigue()) cambiar({ t: "logo", valor: logo, blanco: false, placa: true });
-      return;
-    }
-    const fuente = !f.origen?.firma && (await esClaro(logo)) && sigue() ? blobDeLogo(logo) : null;
-    const listo = fuente && (await deps.achicar(fuente, { blanco: false, oscuro: true }));
-    if (listo && sigue()) cambiar({ t: "logo", valor: listo, blanco: false, placa: true });
+    const hecho = esElFirmado(logo) ? { logo, placa: await (deps.logoConPlaca ?? logoConPlaca)(logo) } : await vestirElLogo(logo);
+    if (!hecho.placa || !sigue()) return;
+    const deMiMarca = esPropia() && esElDe(deps.marca?.leer()?.logo?.b);
+    if (deMiMarca && !pendienteDeGuardar) return ponerSinGuardar(hecho.logo, true);
+    cambiarSoloAca({ t: "logo", valor: hecho.logo, blanco: false, placa: true });
+    deps.camino?.cambioElLogo?.();
   }
 
   /** Vuelve a dibujar el logo con o sin fondo blanco. Sin el original (se recargó la página) solo se puede poner. */
@@ -1574,15 +1920,25 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     } catch {
       /* sin almacenamiento no hay nada que borrar */
     }
+    guardarElSuelto(deps.almacen, null, null);
     soltarElLogo();
     revisados = new Set();
     confirmandoBorrar = false;
-    const nuevo = deps.demo ? formularioDeDemostracion(manana(), deps.zona) : formularioInicial(deps.zona, deps.sufijo());
+    const nuevo = deps.demo ? formularioDeDemostracion(manana(), deps.zona) : conMiMarca(formularioInicial(deps.zona, deps.sufijo()));
     cambiar({ t: "abrir", estado: nuevo });
+    traerMiLogo();
     // Lo recién borrado no se vuelve a guardar hasta que haya algo nuevo que guardar.
     cancelarGuardado?.();
     cancelarGuardado = null;
     pendienteDeGuardar = false;
+  }
+
+  function empezarOtra(evento: string): void {
+    // Quien ya empezó la siguiente y volvió otro día no la pierde: lo cargado es de la abierta solo si comparte su nombre de evento.
+    if (f.origen?.evento !== evento && !evento.split("-").includes(f.sufijo)) return;
+    guardarYa();
+    if (esPropia()) deps.marca?.conservar?.();
+    empezarDeNuevo();
   }
 
   /* --- la barra de abajo --- */
@@ -1610,23 +1966,30 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       if (!hayError && descargada) dicho.push({ texto: tx("ccDescargada"), error: false });
       else if (!hayError && t) {
         const clave = puedeActivar() ? "ccListoLineaActivar" : "ccListoLinea";
-        dicho.push({ texto: fmt(clave, { abre: horaTexto(t.abreMs, f.zona, deps.idioma()) }), error: false });
+        const abre = horaTexto(t.abreMs, f.zona, deps.idioma());
+        const cuesta = puedeActivar() ? loQueCuesta() : null;
+        const dia = f.fecha === hoyEn(deps.ahora(), f.zona) ? "" : fechaTexto(t.abreMs, f.zona, deps.idioma());
+        dicho.push({ texto: cuesta && deps.camino ? deps.camino.despues("codigo", { cuesta, enMano: f.premioEnMano !== undefined, abre, dia }) : fmt(clave, { abre }), error: false });
       }
+    } else if (deps.camino && !esAparte(f.paso) && dicho.length === 0) {
+      dicho.push({ texto: deps.camino.despues(estacionDe(f.paso), { cuesta: loQueCuesta(), enMano: f.premioEnMano !== undefined, abre: "", dia: "" }), error: false });
     }
     for (const linea of dicho) lineas.append(el("p", linea.error ? "ccp-error" : "ccp-linea", linea.texto));
     barra.append(lineas);
     // Los botones van apilados: el principal arriba y a lo ancho, y debajo Ver cómo queda o su alternativa.
     const fila = el("div", "ccp-botones");
     if (f.paso < 6) {
-      fila.append(boton(tx("ccSeguir"), "primary", seguirPaso, "ccp-seguir"), botonVerVista());
+      const dice = deps.camino && esAparte(f.paso) ? deps.camino.dice("listo") : tx("ccSeguir");
+      fila.append(boton(dice, "primary", seguirPaso, "ccp-seguir"), botonVerVista());
       barra.append(fila);
       return;
     }
     let correo: HTMLAnchorElement | null = null;
     const acciones = accionesDelFinal({ compartir: puedeCompartir(), activar: puedeActivar(), descargada: descargada !== null });
     for (const accion of acciones) {
+      if (deps.camino && puedeActivar() && !accion.principal) continue;
       const clase = accion.principal ? "primary" : "ccp-secundario";
-      if (accion.id === "activar") fila.append(boton(tx("ccActivar"), clase, () => void activarCampana(), "ccp-activar"));
+      if (accion.id === "activar") fila.append(boton(deps.camino?.dice("sacar-codigo") ?? tx("ccActivar"), clase, () => void activarCampana(), "ccp-activar"));
       if (accion.id === "descargar") fila.append(boton(tx("ccDescargar"), clase, () => void descargarCampana(), "ccp-descargar"));
       if (accion.id === "compartir") fila.append(boton(tx(envio || "ccCompartir"), clase, () => void compartirCampana(), "ccp-compartir"));
       if (accion.id === "mandar") {
@@ -1656,7 +2019,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       mostrar(falta);
       return;
     }
-    cambiar({ t: "seguir" });
+    // En el camino, de Cuándo y dónde se pasa al código, y lo que se abrió desde ahí vuelve ahí.
+    if (deps.camino && f.paso >= 3) cambiar({ t: "llegar", paso: 6 });
+    else cambiar({ t: "seguir" });
     enfocarTitulo();
   }
 
@@ -1740,6 +2105,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function cerrarVista(): void {
     vistaAbierta = false;
     pintarVista();
+    atrasDeLaVista?.cerrar();
     document.getElementById("ccp-ver-vista")?.focus();
   }
 
@@ -1754,6 +2120,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const teniaElFoco = vista.contains(document.activeElement);
     vistaAbierta = false;
     pintarVista();
+    atrasDeLaVista?.cerrar();
     if (teniaElFoco) pestanas.querySelector<HTMLElement>('.ccp-pestana[aria-selected="true"]')?.focus();
   }
   consultaDeLaptop?.addEventListener("change", alCambiarLaConsulta);
@@ -1871,13 +2238,14 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   function pintarPaso(): void {
     conservarFoco(() => {
       seccion.replaceChildren();
-      const titulo = el("h1", "ccp-titulo", tx(clavePaso(f.paso)));
+      const enCamino = deps.camino && (f.paso === 3 ? deps.camino.dice("titulo-cuando") : f.paso === 6 && puedeActivar() ? deps.camino.dice("titulo-codigo") : "");
+      const titulo = el("h1", "ccp-titulo", enCamino || tx(clavePaso(f.paso)));
       titulo.id = "ccp-titulo";
       titulo.tabIndex = -1;
       const cuerpo = [paso1, paso2, paso3, paso4, paso5, paso6][f.paso - 1]?.() ?? el("div");
       seccion.append(titulo);
       // Lo primero que lee una empresa que recién llega: qué es esto. Pegado al título y no en el cuerpo, que en la compu ya entra justo.
-      if (f.paso === 1) seccion.append(el("p", "ccp-linea ccp-que-es", tx("ccQueEs")));
+      if (f.paso === 1 && !deps.camino) seccion.append(el("p", "ccp-linea ccp-que-es", tx("ccQueEs")));
       seccion.append(cuerpo);
       const montos = seccion.querySelector<HTMLElement>(".ccp-montos:not(.ccp-agregar):not(.ccp-pestanas-bases)");
       if (montos) {
@@ -1904,8 +2272,12 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     if (a.t === "abrir") {
       ajustoGanan = bajoDeGanan(f);
       f = conLosMoldesDeHoy(alModo(f));
+      tocado.clear();
     } else if (f.ganan !== antes.ganan) ajustoGanan = false;
-    if (a.t !== "seguir" && a.t !== "ir") descargada = null;
+    if (!sinDevolver && (a.t === "nombre" || a.t === "logo" || a.t === "color") && esPropia() && f[a.t] !== antes[a.t]) tocado.add(a.t);
+    // Lo que se abre desde la última parada tiene su propio Atrás.
+    if (deps.camino && esAparte(f.paso) !== esAparte(antes.paso)) deps.camino.aparte?.(esAparte(f.paso));
+    if (a.t !== "seguir" && a.t !== "ir" && a.t !== "llegar") descargada = null;
     if (f.paso !== antes.paso || a.t === "abrir") pestanaManual = null;
     faltaVisible = null;
     aviso = a.t === "fecha" && f.abre !== antes.abre ? fmt("ccHoraAjustada", { hora: f.abre }) : "";
@@ -1931,7 +2303,8 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   // La vista avisa cuando está lista y recién ahí se le manda el estado: antes de eso no hay quién escuche.
   pintarTodo();
-  if (!deps.demo) void mirarElLogoDeAntes();
+  if (retomada) void mirarElLogoDeAntes();
+  else traerMiLogo();
   dejarDeMedir = deps.escala(caja, (escala) => caja.style.setProperty("--ccp-escala", String(escala)));
   if (deps.tusDisponible) {
     void deps
@@ -1947,6 +2320,31 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       agendarEnvio();
     },
     formulario: () => f,
+    camino,
+    irA,
+    vestirElLogo: async (logo) => (await vestirElLogo(logo)).logo,
+    suelto,
+    ponerMarca: (nombre, logo, soloAca = false) => {
+      if (soloAca) {
+        // Lo que se cambió antes acá sí va a Tu marca.
+        guardarYa();
+        if (nombre && !f.nombre.trim()) cambiarSoloAca({ t: "nombre", valor: nombre }, false);
+        if (!logo || f.logo) return pintarTodo();
+        return void ponerLogo(logo, (l, placa) => cambiarSoloAca({ t: "logo", valor: l, blanco: false, placa }));
+      }
+      // Lo que se probó se ofrece también a Tu marca, aunque la campaña ya lo tuviera de una prueba que se cerró.
+      if (nombre && nombre !== f.nombre) cambiar({ t: "nombre", valor: nombre }, false);
+      else if (nombre && esPropia()) tocado.add("nombre");
+      if (logo && logo.datos !== f.logo?.datos) return void ponerLogo(logo, (l, placa) => cambiar({ t: "logo", valor: l, blanco: false, placa }));
+      if (!logo && f.logo) {
+        soltarElLogo();
+        cambiar({ t: "logo", valor: null, blanco: false });
+      } else if (logo && esPropia()) tocado.add("logo");
+      guardarPronto();
+      pintarTodo();
+    },
+    empezarOtra,
+    tuMarca,
     desmontar: () => {
       guardarYa();
       desmontado = true;

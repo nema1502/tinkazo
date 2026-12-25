@@ -3,7 +3,8 @@ import "../i18n";
 import { fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
 import type { DatosDeFoto } from "../ui/foto";
 import { planCampanaCuadrada, planCampanaVertical } from "./campana";
-import { type Caso, casosDeCampana, casosDeResultado, DE_45_LETRAS, type Extras, PALABRA_LARGA } from "./casos-de-prueba";
+import { type Caso, casosDeCampana, casosDeResultado, DE_45_LETRAS, EVENTO_DE_60, type Extras, PALABRA_LARGA } from "./casos-de-prueba";
+import { logoEnLaCuadrada, PISO_DEL_LOGO } from "./lugar-del-logo";
 import { medidorDePrueba } from "./letra-de-prueba";
 import { colorDeLaMarca } from "./marca";
 import { LUGAR, medidas } from "../personajes/figuras";
@@ -195,6 +196,29 @@ describe.each(LETRAS)("con %s", (_letra, medir) => {
         }
       }
     });
+  });
+});
+
+describe("el nombre del evento en la foto de un sorteo (#854)", () => {
+  const medir = medidorDePrueba(), casos = casosDeResultado("es", EXTRAS);
+  const pie = (p: Plan): Pieza[] => p.piezas.filter((x) => x.tipo === "logo" || (x.tipo === "texto" && x.que === "fecha"));
+
+  it("va entero arriba, y el logo y la fecha quedan como sin él, con cualquier logo", () => {
+    for (const [caso, evento] of [["con-evento-y-logo", "Sorteo del 24 de diciembre"], ["con-evento-largo-y-logo", EVENTO_DE_60]] as const) for (const proporcion of [...LOGOS, 1, 4]) {
+      const { evento: _nombre, ...sin } = (casos[caso] as Caso).foto, f = medida((casos[caso] as Caso).foto, proporcion), otra = medida(sin, proporcion);
+      for (const plan of [(x: Foto) => planCuadrada(medir, x, true), (x: Foto) => planVertical(medir, x)]) {
+        expect(textos(plan(f)).filter((t) => t.que === "titulo").map((t) => t.texto).join(" ")).toContain(evento);
+        expect(pie(plan(f))).toEqual(pie(plan(otra)));
+      }
+    }
+  });
+
+  it("el logo no baja de su piso, por poco lugar que dejen la fecha y entre cuántos", () => {
+    for (const proporcion of [...LOGOS, 1, 4]) for (const tope of [-80, 0, 20]) {
+      const l = logoEnLaCuadrada(proporcion, tope);
+      expect(l.h, `${proporcion} con ${tope}`).toBeGreaterThanOrEqual(PISO_DEL_LOGO - 1);
+      expect(Math.abs(l.w / l.h / proporcion - 1)).toBeLessThan(0.05);
+    }
   });
 });
 

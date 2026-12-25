@@ -87,6 +87,22 @@ describe("con varias participaciones por persona, la foto dice cuántas personas
   });
 });
 
+describe("el nombre del evento en la foto (#854)", () => {
+  const d = { ganadores: ["Ana"], total: 5, premio: "Pizza", enlace, fecha: Date.UTC(2026, 11, 23, 16) / 1000 };
+  const foto = (mas: object) => fotoDeSorteo("es", { ...d, ...mas });
+
+  it("va entero y aparte, y la fecha es la de siempre", () => {
+    const larga = "Feria de ciencias del colegio San Martin de los Andes";
+    expect(foto({ evento: ` ${larga.replace(" ", "  ")} ` })).toEqual({ ...foto({}), evento: larga });
+    expect(foto({ evento: "  " })).toEqual(foto({}));
+  });
+
+  it("con el logo de una empresa no va", () => {
+    const empresa = { nombre: "Cafe Nora", color: null, logo: null };
+    expect(foto({ evento: "Feria", empresa })).toEqual(foto({ empresa }));
+  });
+});
+
 describe("quien salió más de una vez, junto por persona", () => {
   // Lo que llega de la herramienta y de la verificación: los nombres ya sin la marca de la línea sellada.
   const d = { ganadores: ["Ana", "Beto", "Ana"], total: 3, personas: 2, premio: "Pizza", enlace };
@@ -478,6 +494,8 @@ describe("lo que va en la foto", () => {
     expect(altDeLaFoto("en", fotoDeSorteo("en", { ...tres, premio: lugares("TV", "Mug", "Book") }))).toBe(
       "Photo: Winners: Ana Quispe (TV), Beto Mamani (Mug), Nora Paz (Book). Dec 16, 2026, out of 18 people. In the drawing, their characters lift the prizes with both arms.",
     );
+    // El nombre del evento va arriba en la foto: también se dice, y primero.
+    expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, premio: "Una mochila", evento: "Feria de ciencias" }))).toMatch(/^Foto: Feria de ciencias\. Ganó una mochila: Ana\. /);
     const muchos = Array.from({ length: 24 }, (_, i) => `Persona ${i + 1}`);
     expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, ganadores: muchos, total: 600 }))).toMatch(/^Foto: Ganaron 24 personas: Persona 1, .*Persona 10 y 14 más\. Polera\./);
     expect(altDeLaFoto("es", fotoDeSorteo("es", { ...uno, ganadores: ["Ana", "Beto"], total: 2, premio: "Turnos" }))).toMatch(/^Foto: Orden de turnos: Ana, Beto\. .* sus personajes saludan\.$/);

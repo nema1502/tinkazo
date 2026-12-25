@@ -23,6 +23,7 @@ export const TEXTOS_SITIO_PT: Readonly<Record<string, string>> = {
   sComoFunciona: "Como funciona, passo a passo",
   sSorteoReal: "Veja um sorteio real",
   sParaT: "Para quando é a sua vez de presentear",
+  sSoyEmpresa: "Sou uma empresa",
   sEmpresaT: "Empresas",
   sEmpresaB: "A sua marca, o seu QR e prêmios em dólares digitais para o seu público.",
   sFinT: "Quem ganha hoje?",

@@ -89,6 +89,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   empresa?: Empresa;
   /** La lista entera en su orden, con cada nombre como se muestra: de ahí salen los personajes de la foto. */
   gente?: readonly string[];
+  /** El nombre del evento, si tiene: va arriba en la foto. */
+  evento?: string;
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -215,10 +217,11 @@ function quienYQue(lang: Lang, d: DatosSorteo, juntar: boolean): Pick<DatosDeFot
 /** Lo que va en la foto de un sorteo. */
 export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
   // Los nombres ya llegan sin la marca de la línea sellada cuando la lista se lee por persona (`DatosSorteo.ganadores`).
-  const personas = d.personas ?? d.total;
+  const personas = d.personas ?? d.total, evento = d.empresa ? "" : (d.evento ?? "").trim().replace(/\s+/g, " ");
   const comun = {
     mas: cad(lang, "fotoMas"),
     fecha: fechaCorta(lang, d.fecha),
+    ...(evento ? { evento } : {}),
     ...(d.sinSello ? { etiqueta: cad(lang, "fotoSinSello") } : d.red === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {}),
     ...(d.empresa ? { empresa: d.empresa } : d.logo ? { logo: d.logo } : {}),
     idioma: lang,
@@ -397,7 +400,7 @@ export const nombresALaVista = (lineas: readonly string[]): number => {
 /** Lo que dice y lo que muestra la foto, para quien no la ve: quién ganó qué, cuándo, entre cuántos y si es de prueba, y el dibujo. */
 export function altDeLaFoto(lang: Lang, f: DatosDeFoto): string {
   const vistas = f.filas.slice(0, A_LA_VISTA), resto = f.filas.length - vistas.length;
-  const unoSolo = f.filas.length === 1, evento = f.rotulo ? [f.titulo] : [];
+  const unoSolo = f.filas.length === 1, evento = f.rotulo ? [f.titulo] : f.evento ? [f.evento] : [];
   const nombres = vistas.map((x) => (x.premio && !f.frase ? `${x.nombre} (${x.premio})` : x.nombre));
   const gano = `${f.frase ?? f.rotulo ?? (resto ? (f.tituloDeMuchos ?? f.titulo) : f.titulo)}: ${nombres.join(", ")}${resto ? ` ${resto === 1 && f.masDeUno ? f.masDeUno : rellenar(f.mas, { n: resto })}` : ""}`;
   const m = [...(f.empresa ? [f.empresa.nombre] : []), ...evento, gano, ...(f.premio && !f.frase ? [f.premio] : []), [f.fecha, f.entre].filter(Boolean).join(", "), f.etiqueta ?? ""].filter(Boolean).join(". ");
@@ -668,6 +671,8 @@ interface DondeSeAbrio {
   otras?: readonly SorteoDeOtraParte[] | undefined;
   /** Lo abrió cualquiera con el enlace: ponerle un nombre es de quien organiza, y no se ofrece. */
   sinNombre?: boolean | undefined;
+  /** De cuál de Mis sorteos es, para que la dirección sea la suya (`../nombre/de-evento.ts`). */
+  de?: string | undefined;
 }
 
 /**
@@ -704,7 +709,8 @@ export async function prepararEvento(
       const m = await import("../nombre/en-compartir").catch(() => null);
       const sinNada = { ...comun, mensaje: mensajeDelEvento(lang, titulo, sorteos, c.corto), enlace: c.corto, conQr };
       if (!m) return sinNada;
-      const nombre: NombreDelEvento = { de: `evento:${titulo}`, sugerido: titulo, enlace: { id: c.id, clave, permiso: c.borrar, sorteos: sorteos.map(m.cualEs) } };
+      const nombre: NombreDelEvento = { de: op.de ?? `evento:${titulo}`, sugerido: titulo, enlace: { id: c.id, clave, permiso: c.borrar, sorteos: sorteos.map(m.cualEs) } };
+      m.heredar(nombre);
       const dir = m.direccionDelEvento(nombre);
       return { ...sinNada, ...(dir ? { mensaje: mensajeDelEvento(lang, titulo, sorteos, dir), enlaces: dir } : {}), nombre, alMandar: () => m.alMandarElEvento(nombre) };
     }

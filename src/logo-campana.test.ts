@@ -16,7 +16,8 @@ describe("el logo de la comunidad no entra en una campaña", () => {
   });
 
   it("soltar y pegar una imagen abren el logo de la comunidad solo en la página del sorteo", () => {
-    expect(readFileSync("src/main.ts", "utf8")).toContain("iniciarSoltar();");
-    for (const f of ["src/crear-campana.ts", "src/campana/crear/panel.ts"]) expect(readFileSync(f, "utf8"), f).not.toMatch(/logo-soltar|iniciarSoltar/);
+    expect(readFileSync("src/marca-de-empresa/cuadro.ts", "utf8")).toContain("iniciarSoltar();");
+    expect(readFileSync("src/main.ts", "utf8")).toContain("iniciarLaMarcaSiHay();");
+    for (const f of ["src/crear-campana.ts", "src/campana/crear/panel.ts", "src/marca-de-empresa/en-el-creador.ts"]) expect(readFileSync(f, "utf8"), f).not.toMatch(/logo-soltar|iniciarSoltar|\/cuadro"/);
   });
 });

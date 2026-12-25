@@ -100,9 +100,9 @@ function reglas(css: string, p: Pantalla, van: Regla[]): void {
 
 /**
  * Lee las hojas (desde la raíz del repositorio) y devuelve quién pregunta. Los estados que jsdom no tiene se piden con una clase:
- * `con-dedo` por `:hover`, `con-foco` por `:focus-visible`.
+ * `con-dedo` por `:hover`, `con-foco` por `:focus-visible`. Con `pieza` (`::before`) contesta por ese dibujo del elemento.
  */
-export function cascada(hojas: readonly string[], pantalla: Pantalla): (el: Element, ...propiedades: string[]) => string | null {
+export function cascada(hojas: readonly string[], pantalla: Pantalla, pieza: "" | "::before" | "::after" = ""): (el: Element, ...propiedades: string[]) => string | null {
   const van: Regla[] = [];
   for (const hoja of hojas) {
     const css = readFileSync(resolve(process.cwd(), hoja), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split(":hover").join(".con-dedo").split(":focus-visible").join(".con-foco");
@@ -110,7 +110,7 @@ export function cascada(hojas: readonly string[], pantalla: Pantalla): (el: Elem
   }
   const toca = (el: Element, selector: string): boolean => {
     try {
-      return !selector.includes("::") && el.matches(selector);
+      return pieza ? selector.endsWith(pieza) && el.matches(selector.slice(0, -pieza.length)) : !selector.includes("::") && el.matches(selector);
     } catch {
       return false;
     }

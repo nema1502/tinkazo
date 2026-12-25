@@ -115,7 +115,7 @@ export function comoDireccion(texto: string): string {
 const DE_RELLENO = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "of", "the", "and", "for", "para"]);
 
 /** Una dirección en `tope` letras: entera si entra, y si no, sin las palabras de relleno y sin las del final. Una sola palabra queda como es. */
-function acortar(dir: string, tope: number): string {
+export function acortar(dir: string, tope: number): string {
   if (dir.length <= tope) return dir;
   const palabras = dir.split("-").filter((p) => !DE_RELLENO.has(p));
   while (palabras.length > 1 && palabras.join("-").length > tope) palabras.pop();

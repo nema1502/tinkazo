@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -64,6 +65,20 @@ describe("una imagen nueva en pleno arrastre", () => {
   });
 });
 
+describe("el navegador se queda con el gesto para deslizar la ventana", () => {
+  it("el logo vuelve a donde estaba: deslizar no es editar. Levantar el dedo sí lo deja donde se llevó", () => {
+    const { lienzo, m } = marcoDePrueba();
+    m.cargar(prep(), null);
+    for (const [fin, queda] of [["pointercancel", false], ["pointerup", true]] as const) {
+      puntero(lienzo, "pointerdown", 1, 0, 0);
+      puntero(lienzo, "pointermove", 1, 3, 30);
+      expect(m.s!.y).not.toBe(0);
+      puntero(lienzo, fin, 1, 3, 30);
+      expect(m.s!.y !== 0, fin).toBe(queda);
+    }
+  });
+});
+
 describe("dos dedos que no se mueven", () => {
   it("apoyar y levantar dos dedos es un toque: no cuenta como mover y prende las flechas", () => {
     const { zona, lienzo, alMover, m } = marcoDePrueba();
@@ -115,5 +130,27 @@ describe("una receta guardada con valores raros", () => {
     const { m } = marcoDePrueba();
     m.cargar(prep(), { forma: "libre", fondo: "#ffffff", giro: 6, zoom: 1, x: 0, y: 0 });
     expect(m.s?.giro).toBe(2);
+  });
+});
+
+describe("dónde van las herramientas", () => {
+  /** Las marcas que la hoja de estilos usa para acomodarlas, según lo que mide el lugar del logo. */
+  const como = (ancho: number, alto: number): string[] => {
+    const { zona, m } = marcoDePrueba();
+    Object.defineProperties(zona, { clientWidth: { value: ancho }, clientHeight: { value: alto } });
+    m.cargar(prep(), null);
+    return ["alta", "dos"].filter((c) => zona.classList.contains(c));
+  };
+
+  it("en un celular bajo van a los costados, con lugar abajo, y con la letra al 200 % abajo en dos renglones", () => {
+    expect(como(328, 170)).toEqual([]);
+    expect(como(328, 270)).toEqual(["alta"]);
+    expect(como(148, 270)).toEqual(["alta", "dos"]);
+  });
+
+  it("con la letra al 200 % la hoja le da al lugar del logo el alto que piden los dos renglones", () => {
+    const hoja = readFileSync("src/ui/logo-ventana.css", "utf8"), angosta = hoja.slice(hoja.lastIndexOf("@media (max-width: 289px)"));
+    const alto = Number(/\.lv\[data-fase="lista"\] \.lv-zona \{[^}]*height: (\d+)px/.exec(angosta)?.[1]);
+    expect(como(148, alto)).toEqual(["alta", "dos"]);
   });
 });

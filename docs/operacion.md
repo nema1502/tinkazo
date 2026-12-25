@@ -663,7 +663,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_LLAVE_DESPLEGADOR` | sin desplegador | `sin definir` | La cuenta G que crea las cuentas de la llave en la red de prueba, la de cada corrida local. Solo se mira con la llave prendida: si no es una cuenta G con su suma de control o es el desplegador compartido del kit, frena el armado. En la red principal la variable no hace falta: el desplegador es el escrito en `src/llave/fila-principal.ts`. Con `VITE_LLAVE=1`, una variable distinta de esa cuenta frena el armado |
 | `VITE_PERMISO` | apagada, solo con `1` | `sin definir` | El permiso por horas de la llave (issue 850): una huella al abrir la herramienta y ninguna al sortear. Pide `VITE_LLAVE` y `VITE_INGRESO_PROPIO`: sin ellas, o con otro valor, el armado frena. Se prende después del portero (El permiso por horas, en La llave de quien organiza) |
 | `VITE_INGRESO_PROPIO` | apagada, solo con `piloto` o `1` | `1` | Quien organiza entra en Oficial con el Google de Tinkazo y sella con la llave del aparato, sin el proveedor de cuentas al entrar. Prendida para todos desde el 20 de diciembre de 2026 a las 09:27 de Bolivia (`banderas.json` del sitio publicado, leído ese día). Con `piloto` lo ve solo el navegador que abrió el sitio con `?piloto=ingreso`. Pide `VITE_LLAVE` y `VITE_GOOGLE_CLIENT_ID`, y va después del servicio desplegado. Apagada, el sitio queda igual byte por byte. Los límites vigentes, en El ingreso propio de quien organiza |
-| `VITE_CAMPANAS` | apagada, con `1` o `true` | `1` | La campaña de una empresa: panel, página del celular y entrada de quien ganó |
+| `VITE_CAMPANAS` | apagada, con `1` o `true` | `1` | La campaña de una empresa: panel, página del celular y entrada de quien ganó. Apagarla apaga también Tu marca, que se abre desde Crear campaña: nadie puede poner un logo nuevo, y quien ya tenía uno lo conserva. Precios, Términos y el plan lo siguen ofreciendo, así que se cambian en el mismo paso |
 | `VITE_CAMPANAS_CON_GOOGLE` | apagada, solo con `1` | `1` | El armador arma de personas y con premio en dólares toda campaña nueva. Pide `VITE_ANOTARSE_SIN_BILLETERA` en `1` |
 | `VITE_ANOTARSE_SIN_BILLETERA` | apagada, solo con `1` | `1` | Las campañas de personas: la página del celular las abre y el armador las ofrece con `?identidad=persona` |
 | `VITE_GOOGLE_CLIENT_ID` | sin identificador | `definida` | El identificador de cliente de Google con que se abre el botón de las campañas de personas. Es público. Con `VITE_LLAVE` prendida es también el del botón de Google de la llave: sin él no se ofrece preparar un aparato |
@@ -767,6 +767,8 @@ Los sorteos de una cuenta de sellar que no aparecen en Mis sorteos de la persona
 ## Los nombres de los enlaces (`VITE_NOMBRES`, #535 y #751)
 
 Qué guardan, qué no cubren y sus topes: [workers/enlaces/README.md](../workers/enlaces/README.md), Los nombres y Cuántos ya entraron.
+
+Con la pantalla del mundo, el nombre también se pone arriba de la herramienta y es el del evento (#854, [ux.md](ux.md), Un nombre para tu evento). Cada sorteo que termina arma un enlace corto nuevo con todos los del evento y mueve la dirección a él: por sorteo son un enlace y un cambio de nombre, dos si después se guarda en la red. Los enlaces de antes no se borran solos: son los mismos que pudo llevar una foto o un mensaje ya mandado, y sin ellos eso deja de abrir. A pedido se borra el que mandan, y con la dirección sola se llega al último. No pide nada nuevo al servicio ni cambia sus topes.
 
 ### Cómo se despliega
 

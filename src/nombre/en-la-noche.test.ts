@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // El nombre en las pantallas que se proyectan: se ofrece antes de sellar, y durante el sorteo solo se ve el que ya había.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { conQuienOrganiza } from "../evento-ahora/cual";
 import { app } from "../state";
 
 const h = vi.hoisted(() => ({ hoja: { id: "Abcd1234", clave: "B".repeat(22), permiso: "C".repeat(22) } }));
@@ -59,6 +60,22 @@ describe("el nombre en la invitación", () => {
     expect(document.querySelector<HTMLInputElement>(".nom input")?.value).toBe("DevFest La Paz");
     expect(p.controles().length).toBeGreaterThan(1);
     expect(document.querySelector(".lugar .nom-cuantos")).toBeTruthy();
+  });
+
+  it("el que se empezó en la herramienta otro día y quedó vacío no se propone, y el que se está usando sí", async () => {
+    const evento = (id: string, nombre: string) => ({ id, nombre, organizer: "", sorteos: [] }), propuesto = (): string | undefined => {
+      quitar = ponerEnInvitar(invitar()).quitar;
+      document.querySelector<HTMLButtonElement>("[data-nom-poner]")?.click();
+      return document.querySelector<HTMLInputElement>(".nom input")?.value;
+    };
+    localStorage.setItem("tinkazo.eventos.testnet", JSON.stringify([evento("1", "Sorteo del jueves")]));
+    localStorage.setItem("tinkazo.evento-de-ahora.testnet", JSON.stringify({ ahora: { id: "1", nombre: "Sorteo del jueves", cuenta: "", t: Date.now() - 7 * 86_400_000 } }));
+    expect(propuesto()).toBe("");
+    quitar();
+    document.body.replaceChildren();
+    localStorage.setItem("tinkazo.evento-de-ahora.testnet", JSON.stringify({ ahora: { id: "1", nombre: "Sorteo del jueves", cuenta: "", t: Date.now() } }));
+    conQuienOrganiza(() => "");
+    expect(propuesto()).toBe("Sorteo del jueves");
   });
 
   it.each([

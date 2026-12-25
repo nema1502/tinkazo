@@ -141,18 +141,22 @@ export const PARA_MAS_CON_COBRO: { es: readonly [string, string]; en: readonly [
   en: ["For more, use a coupon.", "For more, you pay for each draw you run."],
 };
 
+/** El día en que salió Tu marca (AAAA-MM-DD). */
+export const DIA_DE_TU_MARCA = "2026-12-24";
+
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son seis: el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
+ * que es el piso de la frase. Son siete: Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
  * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
- * cuatro ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
+ * cinco ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
+export type Sumado = "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
+    marca: "Tu marca",
     video: "el video de cada sorteo y que tu navegador recuerde con qué juego se vio",
     evento: "el evento entero que cuenta como uno solo",
     pregunta: "la pregunta de si confiaste en el resultado, después de comprobarlo",
@@ -161,6 +165,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
     compra: "la compra de sorteos oficiales",
   },
   en: {
+    marca: "Your brand",
     video: "the video of each draw and having your browser remember which game it was shown with",
     evento: "whole events that count as one",
     pregunta: "the question about whether you trusted the result, after checking it",
@@ -171,7 +176,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["video", "evento", "gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -256,8 +261,8 @@ function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
  * fecha de los términos, con la compra, el evento entero que cuenta como uno, la pregunta de si confiaste en el resultado y
  * el aviso de que algo falló, cada una con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos
- * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso`, `fechaDelEvento` y `fechaDelVideo` son los días de las otras cuatro, para
- * probar el orden con otros, o sin el video con `null`.
+ * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso`, `fechaDelEvento`, `fechaDelVideo` y `fechaDeTuMarca` son los días de las
+ * otras cinco, para probar el orden con otros, o sin el video o sin Tu marca con `null`.
  */
 export function textosConCobro(
   fecha: string | null = FECHA_DEL_COBRO,
@@ -265,6 +270,7 @@ export function textosConCobro(
   fechaDelAviso: string = FECHA_DEL_AVISO_DE_ERRORES,
   fechaDelEvento: string = DIA_DEL_EVENTO_COMO_UNO,
   fechaDelVideo: string | null = DIA_DEL_VIDEO,
+  fechaDeTuMarca: string | null = DIA_DE_TU_MARCA,
 ): Textos {
   const f = fechaDeLosTerminos(fecha);
   const vigencia = (idioma: "es" | "en"): string =>
@@ -272,6 +278,7 @@ export function textosConCobro(
       { sumado: "pregunta", fecha: fechaDeLaPregunta },
       { sumado: "errores", fecha: fechaDelAviso },
       { sumado: "evento", fecha: fechaDelEvento },
+      ...(fechaDeTuMarca ? [{ sumado: "marca" as const, fecha: fechaDeTuMarca }] : []),
       ...(fechaDelVideo ? [{ sumado: "video" as const, fecha: fechaDelVideo }] : []),
       { sumado: "compra", fecha: fecha as string },
     ]) + COLA_DE_LA_VIGENCIA[idioma];
