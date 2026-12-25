@@ -21,7 +21,7 @@ const aviso = (): string => ($("csv-aviso").style.display === "none" ? "" : ($("
 /** Lo que dice el aviso de debajo del cuadro, o vacío si no se ve. */
 const cuidado = (): string => ($("lista-cuidado")?.hidden === false ? ($("lista-cuidado-texto").textContent ?? "") : "");
 
-const boton = (cual: "si" | "no" | "ceros" | "deshacer"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
+const boton = (cual: "si" | "no" | "varias" | "ceros" | "deshacer"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
 const PREGUNTA = "¿Es Mamani Quispe Juan?";
 
 type Participantes = typeof import("./participants");
@@ -418,11 +418,11 @@ describe("los nombres repetidos", () => {
     expect(cuidado()).toBe("Ana se repite: entra una vez.");
   });
 
-  it("un renglón con varias comas dice qué es lo único que entra", async () => {
+  it("un renglón con varias comas dice qué es lo único que entra, y con un toque son varias personas", async () => {
     await montar();
     escribir("Ana, Nora, Beto\nCarla Flores");
     salir();
-    expect(cuidado()).toBe("Entra solo Ana. Poné un nombre por renglón.");
+    expect(cuidado()).toBe("Entra solo Ana.");
     expect(ta().value).toBe("Ana, Nora, Beto\nCarla Flores");
   });
 

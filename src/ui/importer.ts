@@ -1,4 +1,5 @@
 import { filtroDeBusqueda } from "../buscar";
+import "./importer.css";
 import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { caraHtml, conPersonas, vestirCaras } from "./cara-de-persona";
@@ -12,16 +13,20 @@ import {
   cleanName,
   detectSource,
   emailColumn,
+  esEncabezado,
   filterChoices,
   filterRows,
   mailNotes,
   maskEmail,
   nameKey,
+  nombreDeFila,
   presentColumn,
   presets,
   rowPasses,
   statusColumn,
 } from "./csv";
+import { cadaCelda, personaPorColumna } from "./lista-pegada";
+import { textosDeListaPegada } from "./lista-pegada-textos";
 
 /**
  * La ventana de importar una lista.
@@ -36,6 +41,10 @@ import {
  * Todo pasa en el navegador: el archivo no se sube a ningún lado, y de él solo
  * salen nombres. Los correos se usan nada más para distinguir a dos personas
  * con el mismo nombre, enmascarados.
+ *
+ * También muestra lo que se entendió de un chat o de un texto cualquiera (`lista-pegada.ts`): los nombres marcados y, al final y
+ * sin marcar, lo que no se da por bueno. Un toque suma a los que pueden ser personas, y lo demás se marca de a uno. En el celular los nombres y Usar quedan a la vista sin bajar:
+ * lo que hay que decidir va arriba, y lo demás se pliega en Ajustes (importer.css).
  */
 
 /** Lo que la ventana recuerda entre una apertura y la siguiente. */
@@ -62,6 +71,8 @@ export interface ImportResult {
   mode: ImportState["mode"];
   hand: number;
   source: "luma" | null;
+  /** Se pegó, y no vino en un archivo. */
+  pegado?: boolean;
   /** Cuántas filas del archivo no se pudieron leer. */
   skipped: number;
   /** De cuántos nombres se sacaron caracteres que no se ven. */
@@ -80,11 +91,12 @@ export const listOpts = (s: ImportState): { fixCase: boolean; numberDupes: Reado
  */
 export function initialState(table: Table, fileName: string, atajo?: Preset): ImportState {
   const first = atajo ?? (presets(table)[0] as Preset);
+  const entra = (r: string[], i: number): boolean => !table.aparte?.has(i) && (!first.filter || rowPasses(r, first.filter));
   return {
     table,
     fileName,
     nameCol: table.suggested,
-    picked: table.rows.map((r) => (first.filter ? rowPasses(r, first.filter) : true)),
+    picked: table.rows.map(entra),
     mode: first.id,
     filter: first.filter,
     hand: 0,
@@ -95,6 +107,9 @@ export function initialState(table: Table, fileName: string, atajo?: Preset): Im
 
 /** Más filas que esto y no se dibujan los emblemas. Las personas sí: cada una se dibuja recién cuando su fila está por verse. */
 const MAX_FACES = 400;
+
+/** Con estas filas o menos, en el celular no hace falta buscar: el lugar es de los nombres. */
+const POCAS = 12;
 
 /** Los estados de inscripción de Luma, con su traducción. */
 const STATUS_KEY: Record<string, string> = {
@@ -113,6 +128,16 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const scol = statusColumn(tb);
   const ecol = emailColumn(tb);
   const ps = presets(tb);
+  /** Lo que se entendió de un chat o de un texto: una sola columna, sin filtros, y lo que no se dio por bueno. */
+  const x = textosDeListaPegada(), apartes = [...(tb.aparte?.keys() ?? [])];
+  /** Los que un toque suma juntos: quien escribió, y quien sale con su teléfono. Un premio o un correo entran solo si se los marca. */
+  const sumables = apartes.filter((i) => tb.aparte?.get(i) === "telefono" || tb.aparte?.get(i) === "autor");
+  /** Quien estaba en una copia anterior de la lista del chat, y en la última no: con su propio toque. */
+  const anteriores = apartes.filter((i) => tb.aparte?.get(i) === "anterior");
+  /** Con quién alcanza: una planilla con una sola persona, o un chat, también se suma a los que ya están. Si su encabezado no lo parece, puede ser alguien: no se sigue sin él. */
+  const minimo = tb.suelta || (tb.rows.length < 2 && (!tb.headerDetected || tb.columns.some(esEncabezado))) ? 1 : 2;
+  /** Con un nombre en cada celda se pregunta cuántas personas son. Con dos columnas de nombres, si van juntas (`partes`). */
+  const porColumna = !tb.partes?.length && personaPorColumna(tb);
   let search = "";
   let built: Built = buildList(tb, s.nameCol, s.picked, listOpts(s));
   // Las filas que no se pudieron leer, en la cabecera, con lo demás que se
@@ -128,7 +153,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const back = document.createElement("div");
   back.className = "modal-back imp-back";
   const card = document.createElement("div");
-  card.className = "modal-card importer";
+  card.className = `modal-card importer${tb.suelta ? " imp-suelta" : ""}${ps.length < 2 ? " imp-todos" : ""}${tb.rows.length <= POCAS ? " imp-pocas" : ""}${porColumna ? " imp-personas" : ""}`;
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-modal", "true");
   card.setAttribute("aria-labelledby", "imp-title");
@@ -136,24 +161,29 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   card.innerHTML = `
     <div class="imp-head">
       <div class="imp-title">
-        <span class="kicker">${esc(source === "luma" ? t("impLuma") : t("impFile"))}</span>
+        <span class="kicker">${esc(source === "luma" ? t("impLuma") : tb.suelta ? x[tb.suelta] : t("impFile"))}</span>
         <h3 id="imp-title">${esc(s.fileName || t("impPasted"))}</h3>
-        <p class="note">${esc(L.impShape(tb.rows.length, tb.columns.length - (tb.unida !== undefined ? 1 : 0)))}</p>
+        ${tb.suelta ? "" : `<p class="note">${esc(L.impShape(tb.rows.length, tb.columns.length - (tb.unida !== undefined ? 1 : 0)))}</p>`}
         ${skippedNote}
       </div>
       <button class="imp-x" type="button" aria-label="${esc(t("impClose"))}">×</button>
     </div>
     <div class="imp-body">
       <aside class="imp-side">
-        <label class="imp-field"><span class="kicker">${esc(t("impNameCol"))}</span><select class="imp-col"></select></label>
+        <div class="imp-pide"></div>
         <fieldset class="imp-who">
           <legend class="kicker">${esc(t("impWho"))}</legend>
           <div class="imp-opts"></div>
-          <details class="imp-more"><summary>${esc(t("impOther"))}</summary><select class="imp-filter"></select></details>
         </fieldset>
-        <div class="imp-out" aria-live="polite"></div>
-        <div class="imp-fix"></div>
-        <p class="note imp-priv">${esc(t("impPriv"))}</p>
+        <div class="imp-fix imp-rep"></div>
+        <div class="imp-aparte" role="group" hidden><b></b><button type="button" class="mini"></button><button type="button" class="mini imp-anteriores"></button></div>
+        <details class="imp-mas"><summary>${esc(x.ajustes)}</summary>
+          <label class="imp-field"><span class="kicker">${esc(t("impNameCol"))}</span><select class="imp-col"></select></label>
+          <details class="imp-more"><summary>${esc(t("impOther"))}</summary><select class="imp-filter"></select></details>
+          <div class="imp-out" aria-live="polite"></div>
+          <div class="imp-fix imp-letras"></div>
+          <p class="note imp-priv">${esc(t("impPriv"))}</p>
+        </details>
       </aside>
       <section class="imp-list">
         <div class="imp-tools">
@@ -166,7 +196,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       </section>
     </div>
     <div class="imp-foot">
-      <span class="note imp-need"></span>
+      <span class="note imp-need" role="status"></span>
       <button type="button" class="ghost imp-cancel">${esc(t("cancel"))}</button>
       <button type="button" class="primary imp-use"></button>
     </div>`;
@@ -177,7 +207,15 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   const more = q<HTMLDetailsElement>(".imp-more");
   const filterSel = q<HTMLSelectElement>(".imp-filter");
   const out = q<HTMLDivElement>(".imp-out");
-  const fix = q<HTMLDivElement>(".imp-fix");
+  const fix = q<HTMLDivElement>(".imp-letras");
+  const rep = q<HTMLDivElement>(".imp-rep");
+  const pide = q<HTMLDivElement>(".imp-pide");
+  const mas = q<HTMLDetailsElement>(".imp-mas");
+  const bloque = q<HTMLDivElement>(".imp-aparte");
+  const sumarAparte = q<HTMLButtonElement>(".imp-aparte button");
+  const sumarAnteriores = q<HTMLButtonElement>(".imp-anteriores");
+  // Al lado de la lista entra todo. Apilada, en el celular, se abre con un toque.
+  mas.open = typeof matchMedia !== "function" || !matchMedia("(max-width: 760px)").matches;
   const list = q<HTMLUListElement>(".imp-rows");
   const count = q<HTMLSpanElement>(".imp-count");
   const use = q<HTMLButtonElement>(".imp-use");
@@ -231,7 +269,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     s.mode = mode;
     s.filter = f;
     s.hand = 0;
-    s.picked = tb.rows.map((r) => (f ? rowPasses(r, f) : true));
+    s.picked = tb.rows.map((r, i) => (f ? rowPasses(r, f) : !tb.aparte?.has(i)));
     render();
   };
 
@@ -246,13 +284,13 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
 
   /** Lo que se busca en una fila: el nombre como vino y como queda. Lo que se ve al buscar es lo mismo que marcan los botones. */
   const textoDeLaFila = (r: readonly string[], i: number): string => {
-    const raw = cleanName(r[s.nameCol] ?? "");
+    const raw = nombreDeFila(tb, r[s.nameCol] ?? "");
     return `${raw} ${built.final[i] || raw}`;
   };
 
   const renderRows = (): void => {
     const faces = conPersonas() || tb.rows.length <= MAX_FACES;
-    const rep = dupeRows();
+    const repetidas = dupeRows();
     const notes = mailNotes(tb, ecol, built.dupes);
     const needle = filtroDeBusqueda(search);
     const html: string[] = [];
@@ -260,7 +298,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     // con su título. El orden sale del filtro y no de las casillas: marcar a
     // mano no mueve la fila de lugar.
     const f = s.filter;
-    const pass = tb.rows.map((r) => (f ? rowPasses(r, f) : true));
+    const pass = tb.rows.map((r, i) => (f ? rowPasses(r, f) : !tb.aparte?.has(i)));
     const order = [...tb.rows.keys()].sort((a, b) => Number(pass[b]) - Number(pass[a]) || a - b);
     const nIn = pass.filter(Boolean).length;
     const [hIn, hOut] = s.mode === "came" ? [L.impGrpCame(nIn), L.impGrpNoCame(tb.rows.length - nIn)]
@@ -269,11 +307,12 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     let group = -1;
     order.forEach((i) => {
       const r = tb.rows[i] as string[];
-      if (f && !needle && Number(!pass[i]) !== group) {
+      if ((f || apartes.length) && !needle && Number(!pass[i]) !== group) {
         group = Number(!pass[i]);
-        html.push(`<li class="imp-group kicker">${esc(group === 0 ? hIn : hOut)}</li>`);
+        // De un chat o de un texto, el título ya dice qué son los primeros.
+        if (f || group === 1) html.push(`<li class="imp-group kicker">${esc(f ? (group === 0 ? hIn : hOut) : x.grupo)}</li>`);
       }
-      const raw = cleanName(r[s.nameCol] ?? "");
+      const raw = nombreDeFila(tb, r[s.nameCol] ?? "");
       const shown = built.final[i] || raw;
       if (needle && !needle(textoDeLaFila(r, i))) return;
       const on = !!s.picked[i];
@@ -283,12 +322,13 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       if (c === false) badges.push(`<span class="imp-badge nope">${esc(t("impNoShow"))}</span>`);
       const st = statusOf(i);
       if (st && st !== "approved") badges.push(`<span class="imp-badge st">${esc(STATUS_KEY[st] ? t(STATUS_KEY[st] as string) : st)}</span>`);
-      if (on && rep.has(i)) badges.push(`<span class="imp-badge rep">${esc(t("impRepeated"))}</span>`);
-      const was = on && built.final[i] && built.final[i] !== raw && !rep.has(i)
-        ? `<small class="imp-was">${esc(L.impWas(raw))}</small>` : "";
+      const motivo = tb.aparte?.get(i);
+      if (on && repetidas.has(i)) badges.push(`<span class="imp-badge rep">${esc(t("impRepeated"))}</span>`);
+      const was = on && built.final[i] && built.final[i] !== raw && !repetidas.has(i)
+        ? `<small class="imp-was">${esc(L.impWas(raw))}</small>` : motivo ? `<small class="imp-was">${esc(x.motivo[motivo])}</small>` : "";
       // Con el mismo correo enmascarado, si el completo es el mismo u otro.
       // Adelante: en el celular el correo se corta con puntos suspensivos.
-      const masked = rep.has(i) && ecol >= 0 ? maskEmail(r[ecol] ?? "") : "";
+      const masked = repetidas.has(i) && ecol >= 0 ? maskEmail(r[ecol] ?? "") : "";
       const note = notes.get(i);
       const mail = masked
         ? `<small class="imp-was">${note ? `${esc(t(note === "same" ? "impMailSame" : "impMailOther"))}: ` : ""}` +
@@ -296,7 +336,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
         : "";
       const face = faces && shown.length >= 2 ? caraHtml(shown, 36) : `<i class="imp-noface"></i>`;
       html.push(
-        `<li class="${on ? "on" : "off"}"><label><input type="checkbox" data-row="${i}"${on ? " checked" : ""} />` +
+        `<li class="${on ? "on" : "off"}${motivo ? " imp-duda" : ""}"><label><input type="checkbox" data-row="${i}"${on ? " checked" : ""} />` +
         `${face}<span class="imp-name"><span class="n">${esc(shown || "—")}</span>${was}${mail}</span>` +
         `<span class="imp-badges">${badges.join("")}</span></label></li>`,
       );
@@ -354,32 +394,41 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
    * Un apellido al lado de un nombre se lee igual que un nombre al lado de un estado o de un grupo. Elegir mal deja gente
    * afuera o publica un dato que no es el nombre: se pregunta, con un ejemplo, y hasta que responda no se usa la lista.
    */
-  const faltaLaOtra = (): boolean => otra >= 0 && !s.juntasDicho;
+  const faltaLaOtra = (): boolean => (otra >= 0 || porColumna) && !s.juntasDicho;
   const preguntaDeColumnas = (): string => {
+    const opcion = (valor: "si" | "no" | "otra", marcada: boolean, label: string): string =>
+      `<label class="imp-check"><input type="radio" class="imp-junta" name="imp-junta" value="${valor}"${marcada ? " checked" : ""} /><span>${esc(label)}</span></label>`;
+    if (porColumna || tb.columnas) {
+      // Con el número de personas y los primeros nombres se entiende sin saber qué es una columna.
+      const todas = cadaCelda(tb.columnas ?? tb), nombres = todas.rows.flatMap((r, i) => (todas.aparte?.has(i) ? [] : [r[0] ?? ""]));
+      const son = x.sonPersonas(nombres.length), ejemplo = nombres.slice(0, 4).join(", ") + (nombres.length > 4 ? "…" : "");
+      return `<div class="imp-dupes" role="radiogroup" aria-label="${esc(son)}"><b>${esc(son)}</b><small>${esc(ejemplo)}</small>${opcion("otra", !!tb.columnas, t("pegSi"))}${opcion("no", porColumna && !!s.juntasDicho, x.unaPorFila)}</div>`;
+    }
     if (otra < 0) return "";
     const fila = tb.rows.find((r) => partes.every((c) => (r[c] ?? "").trim())) ?? [];
     const pregunta = t("impJuntar").replace("{n}", String(otra + 1));
-    const opt = (si: boolean, label: string): string =>
-      `<label class="imp-check"><input type="radio" class="imp-junta" name="imp-junta" value="${si ? "si" : "no"}"` +
-      `${s.juntasDicho && (s.nameCol === unida) === si ? " checked" : ""} /><span>${esc(label)}</span></label>`;
+    const opt = (si: boolean, label: string): string => opcion(si ? "si" : "no", !!s.juntasDicho && (s.nameCol === unida) === si, label);
     return `<div class="imp-dupes" role="radiogroup" aria-label="${esc(pregunta)}"><b>${esc(pregunta)}</b>` +
-      `<small>${esc(L.impFixCaseEx(cleanName(fila[sola] ?? ""), cleanName(fila[unida] ?? "")))}</small>${opt(true, t("pegSi"))}${opt(false, t("pegNo"))}</div>`;
+      `<small>${esc(L.impFixCaseEx(cleanName(fila[sola] ?? ""), cleanName(fila[unida] ?? "")))}</small>${opt(true, t("pegSi"))}${opt(false, t("pegNo"))}${opcion("otra", false, x.otraPersona)}</div>`;
   };
 
   /* ------------------------------------------------ arreglos */
   const renderFix = (): void => {
-    const parts: string[] = [preguntaDeColumnas()].filter(Boolean);
+    pide.innerHTML = preguntaDeColumnas();
+    const parts: string[] = [];
     // Cuántos cambiaría el arreglo de mayúsculas, aunque esté apagado.
     const withCase = buildList(tb, s.nameCol, s.picked, { ...listOpts(s), fixCase: true });
     if (withCase.cased > 0) {
-      const ex = tb.rows.findIndex((r, i) => s.picked[i] && withCase.final[i] && withCase.final[i] !== cleanName(r[s.nameCol] ?? ""));
-      const before = ex >= 0 ? cleanName(tb.rows[ex]?.[s.nameCol] ?? "") : "";
+      const ex = tb.rows.findIndex((r, i) => s.picked[i] && withCase.final[i] && withCase.final[i] !== nombreDeFila(tb, r[s.nameCol] ?? ""));
+      const before = ex >= 0 ? nombreDeFila(tb, tb.rows[ex]?.[s.nameCol] ?? "") : "";
       const after = ex >= 0 ? (withCase.final[ex] ?? "").replace(/ \(\d+\)$/, "") : "";
       parts.push(
         `<label class="imp-check"><input type="checkbox" class="imp-case"${s.fixCase ? " checked" : ""} />` +
         `<span><b>${esc(L.impFixCase(withCase.cased))}</b>${ex >= 0 ? `<small>${esc(L.impFixCaseEx(before, after))}</small>` : ""}</span></label>`,
       );
     }
+    // Si dos iguales son la misma persona hay que decidirlo: queda a la vista, también en el celular, y no en Ajustes.
+    let repetidos = "";
     // Con la pregunta de las columnas sin responder, dos apellidos iguales todavía no son un nombre repetido.
     if (built.dupes.length && !faltaLaOtra()) {
       // Cada nombre se decide aparte: dos "Diego Rojas" pueden ser dos personas
@@ -397,10 +446,27 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
         return `<div role="radiogroup" aria-label="${esc(name)}"><span>${esc(name)} ×${g.length}</span>` +
           opt("one", !num, t("impDupesOne")) + opt("num", num, t("impDupesNum")) + `</div>`;
       });
-      parts.push(`<div class="imp-dupes"><b>${esc(L.impDupes(built.dupes.length))}</b>${groups.join("")}</div>`);
+      repetidos = `<div class="imp-dupes"><b>${esc(L.impDupes(built.dupes.length))}</b>${groups.join("")}</div>`;
     }
     fix.innerHTML = parts.join("");
     fix.style.display = parts.length ? "" : "none";
+    rep.innerHTML = repetidos;
+    rep.hidden = !repetidos;
+    mas.hidden = !!tb.suelta && !parts.length;
+    const faltan = sumables.filter((i) => !s.picked[i]), faltanAnteriores = anteriores.filter((i) => !s.picked[i]);
+    bloque.hidden = !apartes.length;
+    const cuantos = bloque.querySelector("b");
+    if (cuantos) cuantos.textContent = x.aparte(apartes.filter((i) => !s.picked[i]).length);
+    sumarAparte.hidden = !sumables.length;
+    sumarAparte.textContent = !sumables.length ? "" : faltan.length ? x.sumar(faltan.length, faltan.every((i) => tb.aparte?.get(i) === "telefono")) : x.dejar;
+    sumarAnteriores.hidden = !anteriores.length;
+    sumarAnteriores.textContent = !anteriores.length ? "" : faltanAnteriores.length ? x.sumarAnteriores(faltanAnteriores.length) : x.dejar;
+  };
+
+  /** Un teléfono o un correo marcado entra entero a la lista, que es pública: se dice antes de usarla. */
+  const loPrivado = (): string => {
+    const cual = apartes.find((i) => s.picked[i] && ["telefono", "correo"].includes(tb.aparte?.get(i) ?? ""));
+    return cual === undefined ? "" : x.aLaVista[tb.aparte?.get(cual) === "correo" ? "correo" : "telefono"];
   };
 
   const renderFoot = (): void => {
@@ -408,8 +474,8 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     const marked = s.picked.filter(Boolean).length;
     count.textContent = L.impCount(marked, tb.rows.length) + (s.hand ? `, ${L.impHand(s.hand)}` : "");
     use.textContent = L.impUse(n);
-    use.disabled = n < 2 || faltaLaOtra();
-    need.textContent = faltaLaOtra() ? t("impFaltaJuntar").replace("{n}", String(otra + 1)) : n < 2 ? t("impNeed") : "";
+    use.disabled = n < minimo || faltaLaOtra();
+    need.textContent = faltaLaOtra() ? porColumna ? x.respondeColumnas : t("impFaltaJuntar").replace("{n}", String(otra + 1)) : n < minimo ? (minimo > 1 ? t("impNeed") : x.falta) : loPrivado();
   };
 
   function render(): void {
@@ -457,13 +523,27 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     renderFix();
     renderFoot();
   });
-  fix.addEventListener("change", (e) => {
-    const el = e.target as HTMLInputElement;
-    if (el.classList.contains("imp-junta")) {
-      usarColumna(el.value === "si" ? unida : sola);
-      fix.querySelector<HTMLInputElement>(".imp-junta:checked")?.focus();
-      return;
+  pide.addEventListener("change", (e) => {
+    const dijo = (e.target as HTMLInputElement).value;
+    // Cada celda es alguien: la misma ventana, con todos en una sola lista. Con No vuelve a las columnas.
+    const otraTabla = dijo === "otra" ? (tb.columnas ? null : cadaCelda(tb)) : tb.columnas;
+    if (otraTabla) {
+      close();
+      Object.assign(s, initialState(otraTabla, s.fileName), { juntasDicho: dijo === "no" && otraTabla.unida === undefined });
+      return openImporter(s, onApply);
     }
+    if (tb.columnas) return;
+    usarColumna(dijo === "si" ? unida : porColumna ? s.nameCol : sola);
+    pide.querySelector<HTMLInputElement>(".imp-junta:checked")?.focus();
+  });
+  for (const [boton, cuales] of [[sumarAparte, sumables], [sumarAnteriores, anteriores]] as const) boton.addEventListener("click", () => {
+    const si = cuales.some((i) => !s.picked[i]);
+    for (const i of cuales) s.picked[i] = si;
+    s.hand++;
+    render();
+  });
+  const alArreglar = (e: Event): void => {
+    const el = e.target as HTMLInputElement;
     if (el.classList.contains("imp-case")) s.fixCase = el.checked;
     const key = el.classList.contains("imp-dup") ? (el.dataset.key ?? "") : null;
     if (key !== null) {
@@ -472,8 +552,10 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
     }
     render();
     // El panel se redibuja entero: el foco vuelve a la opción que se tocó.
-    if (key !== null) fix.querySelector<HTMLInputElement>(`input[name="${CSS.escape(el.name)}"][value="${el.value}"]`)?.focus();
-  });
+    if (key !== null) rep.querySelector<HTMLInputElement>(`input[name="${CSS.escape(el.name)}"][value="${el.value}"]`)?.focus();
+  };
+  fix.addEventListener("change", alArreglar);
+  rep.addEventListener("change", alArreglar);
   const search_ = q<HTMLInputElement>(".imp-search");
   search_.addEventListener("input", () => {
     search = search_.value;
@@ -523,7 +605,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   q<HTMLButtonElement>(".imp-cancel").addEventListener("click", close);
   cerrarAlTocarElFondo(back, close);
   use.addEventListener("click", () => {
-    if (built.names.length < 2 || faltaLaOtra()) return;
+    if (built.names.length < minimo || faltaLaOtra()) return;
     onApply({
       names: built.names,
       picked: built.names.length,
@@ -531,6 +613,7 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
       mode: s.mode,
       hand: s.hand,
       source,
+      pegado: !s.fileName,
       skipped: tb.skipped.length,
       invisibles: built.invisibles,
     });
@@ -543,5 +626,6 @@ export function openImporter(s: ImportState, onApply: (r: ImportResult) => void)
   document.addEventListener("keydown", onKey, true);
   document.body.classList.add("imp-open");
   document.body.appendChild(back);
-  (q<HTMLInputElement>(".imp-opts input:checked") ?? use).focus();
+  // Con una sola manera de elegir no hay nada que decidir ahí: el foco va a Usar, que ya se puede tocar.
+  ((ps.length > 1 ? q<HTMLInputElement>(".imp-opts input:checked") : null) ?? (use.disabled ? pide.querySelector<HTMLInputElement>("input") : null) ?? use).focus();
 }

@@ -137,6 +137,51 @@ describe("rearmar el comprobante con un archivo elegido", () => {
   });
 });
 
+describe("rearmar con lo que se pegó sin acomodar", () => {
+  const CHAT = "[10:21, 24/12/2026] María Quispe: yo quiero\n[10:22, 24/12/2026] Jorge Mamani: yo\n[10:23, 24/12/2026] Lucía Flores: anotame";
+  it.each([
+    ["los nombres en un renglón", "María Quispe, Jorge Mamani y Lucía Flores"],
+    ["un chat", CHAT],
+    ["el texto de una página", `Leer más\n${LISTA}\nhttps://example.org`],
+    ["lo que se separó con un toque", "María Quispe, Jorge Mamani\nLucía Flores"],
+    ["un texto de una página con el apellido detrás de la coma", "Leer más\nMaría, Quispe\nJorge, Mamani\nLucía Flores"],
+    ["un texto de una página con varias personas en un renglón", "Leer más\nMaría Quispe, Jorge Mamani\nLucía Flores"],
+    ["una persona en cada columna", "María Quispe;Jorge Mamani\nLucía Flores;"],
+  ])("%s coincide con lo sellado, pegado o en un archivo", async (_que, texto) => {
+    expect((await rearmar(fila(), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(fila(), texto, BASE, true)).ok).toBe(true);
+  });
+
+  it("si se sumó lo que había quedado aparte, también la encuentra", async () => {
+    const nombres = [...canonicalList(LISTA), "+591 700 12345"];
+    const r = await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: 4 }), `${CHAT}\n[10:24, 24/12/2026] +591 700 12345: yo`, BASE);
+    expect(r.ok).toBe(true);
+    // Con Sumar el teléfono entra él, y la lista de premios sigue aparte.
+    const conPremios = await rearmar(fila({ listHash: bytesToHex(listHash(nombres)), count: 4 }), `${CHAT}\n[10:24, 24/12/2026] +591 700 12345: Premios:\n1. Licuadora\n2. Plancha`, BASE);
+    expect(conPremios.ok).toBe(true);
+  });
+
+  it("si se marcó a mano solo uno de los apartados, o se destildó a alguien, también la encuentra", async () => {
+    const texto = `${CHAT}\n[10:24, 24/12/2026] Dani: se suman\nAna Paz\nCarla Roca`;
+    const sellada = (nombres: string[]): Entry => fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length });
+    const propuestos = [...LISTA.split("\n"), "Dani"];
+    expect((await rearmar(sellada([...propuestos, "Ana Paz"]), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(sellada([...propuestos, "Carla Roca"]), texto, BASE)).ok).toBe(true);
+    expect((await rearmar(sellada(propuestos.slice(1)), texto, BASE)).ok).toBe(true);
+  });
+
+  it("con muchos apartados no dice que es otra lista si quedaron mezclas sin probar", async () => {
+    const texto = `${CHAT}\n[10:24, 24/12/2026] Dani: se suman\n${"ABCDEFGHIJKL".split("").map((l) => `Ana ${l}${l.toLowerCase()}`).join("\n")}`;
+    const nombres = [...LISTA.split("\n"), "Dani", "Ana Aa", "Ana Cc"];
+    expect(await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: nombres.length }), texto, BASE)).toEqual({ ok: false, motivo: "sinComprobar" });
+  });
+
+  it("los renglones de nombres con distinta cantidad, separados con un toque, también", async () => {
+    const nombres = ["Ana Paz", "Beto Rojas", "Eva Vega", "Carla", "Dani"];
+    expect((await rearmar(fila({ listHash: bytesToHex(listHash(canonicalList(nombres.join("\n")))), count: 5 }), "Ana Paz, Beto Rojas, Eva Vega\nCarla, Dani", BASE)).ok).toBe(true);
+  });
+});
+
 describe("rearmar una lista con varias participaciones por persona", () => {
   /** La fila de un sorteo sellado después de tocar Sí, usarlos con ese texto en el cuadro. */
   const selladaConSi = (cuadro: string): Entry => {
