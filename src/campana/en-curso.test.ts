@@ -12,6 +12,7 @@ import {
   type SorteoDeCampana,
   campanaDeLaLista,
   cuentaConectada,
+  entradaDeLaLista,
   entradaDelEvento,
   esListaDeCampana,
   esSorteoDeCampana,
@@ -170,6 +171,30 @@ describe("la lista que pasó el panel", () => {
     ponerSala("cerrada");
     guardarSorteoDeCampana(entrada({ contrato: "CTRATODISTINTO" }));
     expect(campanaDeLaLista(HUELLA, AHORA)).toBeNull();
+  });
+});
+
+describe("la marca de la empresa en la entrada", () => {
+  const LOGO = "AbCdEfGhIjKlMnOpQrSt-_";
+  const EMPRESA = { nombre: "Alcancía Andina", color: "verde" as const };
+
+  it("se guarda y se lee con la lista de esa campaña", () => {
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada({ logo: LOGO, empresa: EMPRESA }));
+    expect(entradaDeLaLista(HUELLA, AHORA)).toMatchObject({ logo: LOGO, empresa: EMPRESA });
+    expect(entradaDeLaLista("cd".repeat(32), AHORA)).toBeNull();
+  });
+
+  it("una entrada de antes, sin marca, se lee igual que siempre", () => {
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada());
+    expect(entradaDeLaLista(HUELLA, AHORA)).toEqual(entrada());
+  });
+
+  it("una marca que no se entiende se descarta, y la entrada vale", () => {
+    ponerSala("cerrada");
+    guardarSorteoDeCampana(entrada({ logo: 7, empresa: { nombre: 7, color: "verde" } } as never));
+    expect(entradaDeLaLista(HUELLA, AHORA)).toEqual(entrada());
   });
 });
 

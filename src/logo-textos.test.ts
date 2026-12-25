@@ -61,9 +61,9 @@ describe("textos del logo", () => {
   });
 
   it("precios dice dónde se ve el logo de una empresa, y nada que ese sorteo no muestre (#854)", () => {
-    // Una campaña se sella sin logo (`logo-campana.test.ts`): su juego no lo lleva. Sortear con mi marca sí, con la leyenda al lado.
-    expect(String(T.es.prLogoNota)).toContain("En una campaña se ve en la página para anotarse y en la foto del resultado. Si sorteás con tu marca, también en el juego, con Hecho con Tinkazo al lado.");
-    expect(String(T.en.prLogoNota)).toContain("In a campaign, people see it on the sign-up page and in the result photo. If you draw with your brand, it's also in the game, with Made with Tinkazo beside it.");
+    // Una campaña se sella con el logo de su empresa (`ui/logo-del-sello.ts`), igual que Sortear con mi marca, con la leyenda al lado.
+    expect(String(T.es.prLogoNota)).toContain("En una campaña se ve en la página para anotarse, en la espera, en el juego, cuando sale quien gana y en la foto del resultado. Si sorteás con tu marca, también en el juego y en la foto. En el juego va con Hecho con Tinkazo al lado.");
+    expect(String(T.en.prLogoNota)).toContain("In a campaign, people see it on the sign-up page, during the wait, in the game, when the winner comes out and in the result photo. If you draw with your brand, it's also in the game and in the photo. In the game it goes with Made with Tinkazo beside it.");
   });
 
   it("lo de una empresa no se ofrece gratis: ni su logo ni armar su campaña, en los dos idiomas", () => {

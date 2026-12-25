@@ -15,6 +15,7 @@ import { listHash } from "../protocol/canonical";
 import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
+import { logoParaElSorteo } from "./campana-logo";
 import { sacarDelCuadro } from "./cuadro-al-salir";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
 import { listaBloqueada, olvidarBorrador, parseNames, setList } from "./participants";
@@ -81,6 +82,7 @@ export function depsDelPasoReales(): DepsDelPaso {
     persona: (n) => (TEXTOS_SALA_CAMPANA[getLang()].cpoPersona ?? "").replace("{n}", String(n)),
     botonDeSellar: () => t(claveDeSellar()),
     premioEnEspanol: premioParaElCuadro,
+    logoDeLaEmpresa: logoParaElSorteo,
     esperar: (ms) => new Promise<void>((seguir) => void setTimeout(seguir, ms)),
     poner: ponerPaso,
   };

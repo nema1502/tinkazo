@@ -25,6 +25,10 @@ import { leerPersonas, sePuedeCambiar, type Persona } from "./lista";
 import { faltaResponderLasComas, hayComasPorResponder, PREGUNTAR_POR_LAS_COMAS } from "../pregunta-comas";
 import { AVISO_SALIO } from "../noche-guardada";
 import { currentSession } from "../wallet-ui";
+import { hayCampanaActiva } from "../../campana/en-curso";
+import { listHash } from "../../protocol/canonical";
+import { bytesToHex } from "../../protocol/quicknet";
+import { parseNames } from "../participants";
 import { esDeUnaCampana } from "./de-campana";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 import { montarParada } from "./parada";
@@ -527,7 +531,9 @@ function prepararALaGente(): void {
   if (personas !== retratados) prepararRetratosDe((retratados = personas).map((p) => p.clave));
   // Y los micros en los que van a ir: se bajan mientras se arma la lista, así al tocar Sellar o Sortear ya no baja nada. Quien juega varias
   // veces ocupa varios asientos. Las placas van solo con un logo, y con otra espera alcanza con el micro de la parada.
-  const asientos = personas.reduce((suma, p) => suma + p.veces, 0), van = esperaElegida() === "micro" ? `${asientos}${logoDeLaLista() ? " con logo" : ""}` : "la parada";
+  // La lista de una campaña lleva el de su empresa: se reconoce por su huella, que se saca solo si hay una.
+  const suHuella = !app.frozen && hayCampanaActiva() ? bytesToHex(listHash(parseNames())) : undefined;
+  const asientos = personas.reduce((suma, p) => suma + p.veces, 0), van = esperaElegida() === "micro" ? `${asientos}${logoDeLaLista(suHuella) ? " con logo" : ""}` : "la parada";
   if (!asientos || van === microsDe) return;
   microsDe = van;
   if (van === "la parada") void pedirElPrimero();

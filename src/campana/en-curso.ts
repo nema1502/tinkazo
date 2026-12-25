@@ -10,6 +10,7 @@
 import { network } from "../stellar/config";
 import { activeWallet } from "../stellar/wallet-lite";
 import { campanasActivo } from "./bandera";
+import type { ColorDeCampana } from "./modelo";
 import { seVeDesde } from "./de-quien";
 
 export const CLAVE_SORTEOS = "tinkazo.campana.sorteos";
@@ -33,6 +34,12 @@ export interface EstadoDeAltaPremio {
   estado: "puede" | "apagado" | "fallo";
   motivo?: string;
   final?: boolean;
+}
+
+/** Cómo se llama la empresa y su color: lo que hace falta para compartir el sorteo cuando la sala ya no está. Su logo va aparte. */
+export interface EmpresaDelSorteo {
+  nombre: string;
+  color: ColorDeCampana | null;
 }
 
 export interface SorteoDeCampana {
@@ -63,6 +70,9 @@ export interface SorteoDeCampana {
   /** Las cuentas ganadoras de la lista sellada, en orden de puesto, y lo que dijo el servicio del acceso de cada una. */
   ganadoras?: string[];
   altas?: Record<string, EstadoDeAltaPremio>;
+  /** La huella del logo de la empresa (`ui/campana-logo.ts`), si la campaña tiene uno. Es con el que se sella. Las entradas de antes no la traen. */
+  logo?: string;
+  empresa?: EmpresaDelSorteo;
 }
 
 type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -105,6 +115,8 @@ function leerEntrada(x: unknown): SorteoDeCampana | null {
     }
     e.altas = altas;
   }
+  if (esTexto(x.logo)) e.logo = x.logo;
+  if (esObjeto(x.empresa) && esTexto(x.empresa.nombre)) e.empresa = x.empresa as unknown as EmpresaDelSorteo;
   return e;
 }
 
@@ -228,22 +240,33 @@ export function campanaDeLaLista(hash: string, ahora: number = Date.now(), a: Al
 }
 
 /**
- * Si `hash` es la huella de la lista que pasó el panel de una campaña que todavía no sorteó, tenga o no un sorteo mandado sin
- * respuesta. Es lo que decide que esa lista nunca se sortee sin sello ni sin cuenta: un sello dudoso no la convierte en una
- * lista común. A diferencia de `campanaDeLaLista`, no pregunta si el sello de ahora todavía serviría para la sala.
+ * La entrada de la campaña que pasó esta lista (`hash`, su huella) y que todavía no sorteó, tenga o no un sorteo mandado sin
+ * respuesta, o `null`. A diferencia de `campanaDeLaLista`, no pregunta si el sello de ahora todavía serviría para la sala.
  */
-export function esListaDeCampana(hash: string, ahora: number = Date.now(), a: Almacen | null = almacenLocal()): boolean {
-  if (!campanasActivo()) return false;
+export function entradaDeLaLista(
+  hash: string,
+  ahora: number = Date.now(),
+  a: Almacen | null = almacenLocal(),
+  cuenta: string | null = cuentaConectada(),
+): SorteoDeCampana | null {
+  if (!campanasActivo()) return null;
   try {
-    const sala = salaDeCampanaActiva(network.name, ahora, a);
-    if (!sala || (sala.fase !== "cerrada" && sala.fase !== "sellada")) return false;
-    const e = entradaDelEvento(network.name, sala.evento, a);
-    if (!e || e.huella !== hash || e.contrato !== contratoDeAhora()) return false;
-    return ahora - e.pasadaEn < VIDA_CAMPANA_MS;
+    const sala = salaDeCampanaActiva(network.name, ahora, a, cuenta);
+    if (!sala || (sala.fase !== "cerrada" && sala.fase !== "sellada")) return null;
+    const e = entradaDelEvento(network.name, sala.evento, a, cuenta);
+    if (!e || e.huella !== hash || e.contrato !== contratoDeAhora()) return null;
+    return ahora - e.pasadaEn < VIDA_CAMPANA_MS ? e : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/**
+ * Si esta lista es la de una campaña que todavía no sorteó. Es lo que decide que nunca se sortee sin sello ni sin cuenta: un sello
+ * dudoso no la convierte en una lista común.
+ */
+export const esListaDeCampana = (hash: string, ahora: number = Date.now(), a: Almacen | null = almacenLocal(), cuenta: string | null = cuentaConectada()): boolean =>
+  entradaDeLaLista(hash, ahora, a, cuenta) !== null;
 
 /**
  * Si el cuadro del sorteo dejó de tener la lista que el panel pasó: la sala de una campaña está en `cerrada`, la entrada
