@@ -2,7 +2,7 @@
 
 import { horaTexto, textoDelPremio } from "./formato";
 import { leerCampana, type Campana } from "./modelo";
-import { accionDeCarga, caja, conDestacado, pintarAviso } from "./piezas";
+import { accionDeCarga, boton, caja, conDestacado, parrafo, pintarAviso } from "./piezas";
 import { sustituir } from "./sustituir";
 import type {
   DepsDelCelular,
@@ -55,24 +55,6 @@ function limpiar(raiz: HTMLElement): void {
 function seccion(raiz: HTMLElement, selector: string): HTMLElement | null {
   if (raiz.matches(selector)) return raiz;
   return raiz.querySelector<HTMLElement>(selector);
-}
-
-function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
-  const elemento = document.createElement("button");
-  elemento.type = "button";
-  elemento.className = clase;
-  elemento.textContent = texto;
-  elemento.addEventListener("click", alHacer);
-  raiz.append(elemento);
-  return elemento;
-}
-
-function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
-  const p = document.createElement("p");
-  if (clase) p.className = clase;
-  p.textContent = texto;
-  raiz.append(p);
-  return p;
 }
 
 /**

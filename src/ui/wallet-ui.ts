@@ -1002,6 +1002,9 @@ function decirAlFinal(): void {
   else avisoDelFinal = notice(t("loginYaSePuede"), "listo", () => void entrar(), true, t("cuentaEntrar"));
 }
 
+/** El aviso que está a la vista. La línea que lleva de vuelta a un premio (`cobro.ts`) no es un aviso: es el único camino a su código. */
+const AVISO = ".wallet-notice:not([data-cobro])";
+
 /**
  * Con un sorteo en marcha la página no se recarga (`docs/ux.md`, principio 9): se cortaría. El aviso de Entrar, con su botón, sale con el
  * resultado ya cerrado. `decir`: la persona acaba de tocar, y se le contesta que primero termine este sorteo.
@@ -1015,7 +1018,7 @@ function dejarEntrarParaElFinal(decir: boolean): void {
     const ahora = momentoDelSorteo();
     // Lo que se le contestó con la lista sellada ya cumplió: no queda encima del show ni de quien gana.
     if (ahora === "corre" || ahora === "show") avisoDelFinal?.remove();
-    const otro = document.querySelector(".wallet-notice");
+    const otro = document.querySelector(AVISO);
     const quieta = ahora === "libre" && estabaLibre;
     estabaLibre = ahora === "libre";
     // No tapa el aviso de otra cosa.
@@ -1155,13 +1158,13 @@ export async function frenarPorOtraRed(): Promise<boolean> {
  */
 function avisarOtraRed(): void {
   const etiqueta = t(network.name === "mainnet" ? "walletNetLabelMain" : "walletNetLabelTest");
-  notice(`${t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))} ${t("otraRedComoCambiar").replace("{etiqueta}", etiqueta)}`, true, undefined, false);
+  const aviso = notice(`${t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))} ${t("otraRedComoCambiar").replace("{etiqueta}", etiqueta)}`, true, undefined, false);
   // Marcado, para que se vaya solo en cuanto la billetera esté en la red del modo (`render`).
-  document.querySelector(".wallet-notice")?.classList.add("otra-red");
+  aviso.classList.add("otra-red");
   const destino = networkOfPassphrase(fraseDeLaBilletera);
   if (!destino || destino === network.name) return;
   const pasar = button(t(destino === "mainnet" ? "modeSwitchToOfficial" : "modeSwitchToTest"), "ghost", () => void import("./modo-ui").then((m) => m.pasarAModo(destino)));
-  document.querySelector(".wallet-notice .wallet-notice-acciones")?.prepend(pasar);
+  aviso.querySelector(".wallet-notice-acciones")?.prepend(pasar);
 }
 
 /** Vuelve a pintar la puerta: al entrar al ensayo, que no pide cuenta. */
@@ -1543,7 +1546,7 @@ async function sePuedePracticar(): Promise<boolean> {
 /** Va a practicar: el aviso y la ventana se van, y la página recarga en Prueba con la cuenta de prueba. Con cuenta abierta, nada. */
 function irAPracticar(cerrarVentana?: () => void): void {
   if (session) return;
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   cerrarVentana?.();
   void import("./modo-ui").then((m) => m.practicarEnPrueba());
 }
@@ -2327,7 +2330,7 @@ async function salidaDe(e: unknown, paso: PasoDelIngreso, cerrarVentana?: () => 
 function seguirSinCuenta(cerrarVentana?: () => void): void {
   if (!elegirSinCuenta(session !== null)) return;
   anunciarFranja();
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   cerrarVentana?.();
   // Desde la portada ("Entrar con Google y sortear") la herramienta todavía no está a la vista.
   if (document.body.dataset.vista !== "app") {
@@ -2943,7 +2946,7 @@ async function walletErrorText(e: unknown, soloGoogle = false, donde = ".wallet-
  * el primer toque o tecla.
  */
 function notice(text: string, bad: boolean | "listo", reintentar?: () => void, otraVia = true, rotuloDeReintento?: string, seQueda = false): HTMLElement {
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice ${bad === "listo" ? "listo" : bad ? "bad" : "arriba"}`;
   if (bad) {

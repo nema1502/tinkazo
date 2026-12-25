@@ -13,6 +13,12 @@ import { CLAVE_PASO_CUPON } from "../stellar/cupon-paso-guardado";
 const avisos = vi.hoisted(() => [] as [string, string][]);
 vi.mock("../errores/aviso", () => ({ avisarError: (clave: string, lugar: string) => void avisos.push([clave, lugar]) }));
 
+/** El guion de Google de mentira, y con qué token se preguntó por los premios que esperan. */
+const laVentanaDeGoogle = vi.hoisted(() => ({ initialize: (_o: { callback: (r: { credential?: unknown }) => void }): void => undefined, renderButton: (): void => undefined }));
+vi.mock("../campana/google", () => ({ cargarElGuionDeGoogle: async () => laVentanaDeGoogle }));
+const preguntas = vi.hoisted(() => [] as unknown[]);
+vi.mock("../ui/premio-esperando", () => ({ preguntarConGoogle: async (...de: unknown[]) => void preguntas.push(de) }));
+
 /**
  * Entrar con el Google de Tinkazo en la ventana de entrar (`escena/ventana.ts`, que tiene sus pruebas): qué se monta, qué se entrega al
  * entrar y qué se dice cuando algo no sale. En el navegador de una app dice cómo salir.
@@ -153,6 +159,26 @@ describe("la ventana de entrar", () => {
     f.opciones().alListo(sesion());
     expect(entradas).toEqual([{ sesion: "tk1.a.b", vence: 9, sujeto: "a".repeat(64), perfil: { nombre: "Ana", foto: "", correo: "" } }]);
     expect(document.querySelector(".in-ventana")).toBeNull();
+  });
+
+  it("al entrar pregunta con el token que dio Google si tiene un premio esperando, y no antes de que la entrada salga bien (issue 848)", async () => {
+    let entrega: (r: { credential?: unknown }) => void = () => undefined;
+    laVentanaDeGoogle.initialize = (o) => void (entrega = o.callback);
+    for (const prendida of ["0", "1"]) {
+      vi.stubEnv("VITE_CUENTA_DEL_PREMIO", prendida);
+      preguntas.length = 0;
+      const f = llaveFalsa();
+      await abrir(f);
+      const google = await f.opciones().google!();
+      google.initialize({ callback: () => undefined } as never);
+      entrega({ credential: TOKEN });
+      expect(preguntas).toEqual([]);
+      f.opciones().alListo(sesion());
+      if (prendida === "1") await vi.waitFor(() => expect(preguntas).toEqual([[TOKEN, "a".repeat(64)]]));
+      await vi.dynamicImportSettled();
+      expect(preguntas).toEqual(prendida === "1" ? [[TOKEN, "a".repeat(64)]] : []);
+    }
+    vi.unstubAllEnvs();
   });
 
   it("sin el resumen de la cuenta no entra: dice que no se pudo, con su código", async () => {

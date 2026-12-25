@@ -256,7 +256,8 @@ describe("contando el evento entero como uno", () => {
     expect(visible()).toBe(false);
     h.estado = conEvento(false);
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: CUENTA, estado: h.estado } }));
-    await vi.waitFor(() => expect(visible()).toBe(true), { timeout: 4000, interval: 20 });
+    // Las páginas de las pruebas de antes pintan en la misma caja, y pueden llegar primero: se espera a que la acción sea de esta.
+    await vi.waitFor(() => expect([visible(), r.hayAccionDeRed()]).toEqual([true, true]), { timeout: 4000, interval: 20 });
     expect(caja().textContent).toContain("Hoy ya hubo muchos sorteos y ahora no entra otro.");
     expect(boton().textContent).toContain("Sortear en Prueba");
     expect(r.alApretarSellar()).toBe(true);

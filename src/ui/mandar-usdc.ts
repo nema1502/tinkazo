@@ -1033,7 +1033,7 @@ export function abrirMandar(
    */
   function sinApartar(r: Exclude<Apartado, "ok">): void {
     if (r === "en-camino" || r === "mandado") cerrarElEnvio(t(r === "mandado" ? "saldoMandarYaSalio" : "saldoMandarEnCurso"), true);
-    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : r === "sobre" ? "saldoMandarServicio" : "saldoMandarSinSala"), true);
+    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : r === "sobre" ? "saldoMandarServicio" : r === "falta-codigo" ? "saldoMandarFaltaCodigo" : "saldoMandarSinSala"), true);
     if (r === "sobre") avisarError("saldoMandarServicio", "premio", undefined, linea);
   }
 

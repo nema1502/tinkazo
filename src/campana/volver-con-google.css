@@ -1,0 +1,19 @@
+/* Entrar de nuevo con la lista cerrada (volver-con-google.ts): baja con su módulo, aparte de la hoja de la página. */
+.cmp-volver { display: flex; flex-direction: column; align-items: center; gap: 8px; box-sizing: border-box; margin: 0 -16px; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); text-align: center; }
+/* Lo de entrar, adentro de la barra: su lugar no se dibuja. */
+.cmp-volver-entrada { display: contents; }
+/* Llega hasta los bordes. Los costados de la página miden distinto en cada cara: lo que sobra no la ensancha. */
+.cmp:has(> .cmp-volver) { overflow-x: clip; }
+.cmp-volver-abajo { position: sticky; bottom: 0; z-index: 6; border-top: var(--bw) solid var(--ink); background: var(--card); }
+.cmp-volver p { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.35; text-wrap: balance; }
+.cmp-volver .cmp-volver-paso { font-size: 16px; font-weight: 400; }
+.cmp-volver .cmp-volver-paso:empty { display: none; }
+.cmp-volver button { min-height: 48px; }
+.cmp-volver-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.cmp-volver .cmp-otra-cuenta { background: var(--boton, var(--card)); text-decoration: none; }
+/* A todo el ancho: Google pregunta cuánto lugar tiene para dibujar su botón. */
+.cmp-volver .cmp-google { width: 100%; }
+/* Con la barra a la vista, lo que hay que hacer es entrar: la línea que manda a preguntar en el stand sobra. */
+#cmp-estado:has(~ .cmp-volver-abajo) .cmp-hero > .cmp-apoyo:last-child { display: none; }
+.cmp-volver .cmp-google-espera { font-size: 16px; }
+@media (min-width: 900px), (orientation: landscape) and (min-width: 640px) { .cmp-volver { width: min(100%, 880px); margin-inline: auto; border-top: 0; } }

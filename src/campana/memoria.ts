@@ -37,8 +37,33 @@ export interface MemoriaDeCampana {
   premioDatos?: PremioRecordado;
 }
 
+/** El almacenamiento de esta pestaña o el del navegador, o null si lo bloquea. */
+export function leerAlmacen(cual: "localStorage" | "sessionStorage"): Storage | null {
+  try {
+    return window[cual];
+  } catch {
+    return null;
+  }
+}
+
+/** Un solo pedido a la vez entre las pestañas de este celular, si el navegador tiene cómo. */
+export const conCandado = (): { bloquear?: <T>(nombre: string, trabajo: () => Promise<T>) => Promise<T> } =>
+  typeof navigator.locks?.request === "function" ? { bloquear: (nombre, trabajo) => navigator.locks.request(nombre, trabajo) } : {};
+
+/** Si en este celular alguien volvió a entrar alguna vez a esa sala con su Google (`celular-prestado.ts`, que una prueba ata con esto). */
+export function alguienVolvio(sala: string): boolean {
+  try {
+    return localStorage.getItem(`tinkazo.volvio.${sala}`) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export const VIDA_MEMORIA_MS = 7 * 24 * 3_600_000;
-/** En una campaña de personas el celular recuerda lo que vive la sala, que se borra a las 24 horas, y no más. */
+/**
+ * En una campaña de personas el celular recuerda lo que vive la sala, que se borra a las 24 horas, y no más. Quien ganó un premio en dólares
+ * lo recuerda los 7 días que ese premio la espera (issue 848): con él, el enlace para comprobar el sorteo, que la sala ya no tiene.
+ */
 export const VIDA_MEMORIA_PERSONA_MS = 24 * 3_600_000;
 export const claveDeMemoria = (sala: string): string => `tinkazo.campana.${sala}`;
 
@@ -89,7 +114,7 @@ export function leerMemoria(almacen: Storage | null, sala: string, ahora: number
       return null;
     }
     if (!esMemoria(valor)) return null;
-    if (ahora - valor.guardado > (valor.cuenta === SIN_CUENTA ? VIDA_MEMORIA_PERSONA_MS : VIDA_MEMORIA_MS)) {
+    if (ahora - valor.guardado > (valor.cuenta === SIN_CUENTA && !(valor.resultado === "gano" && valor.premioDatos?.monto) ? VIDA_MEMORIA_PERSONA_MS : VIDA_MEMORIA_MS)) {
       almacen.removeItem(claveDeMemoria(sala));
       return null;
     }

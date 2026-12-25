@@ -54,6 +54,17 @@ CORREO_MARCA = "0"
 # Quien ganó un premio en dólares en una campaña de personas deja su cuenta en la sala (POST campana/cuenta). Nace apagada en el
 # código: solo con "1" atiende. Va prendida antes que VITE_CUENTA_DEL_PREMIO en el sitio, y para apagarla va primero el sitio.
 CUENTA_DEL_PREMIO = "1"
+# En una campaña de personas con premios en dólares, el código que muestra quien ganó abre su premio: quien organiza lo escribe y sin eso
+# no se manda nada. Vale para las campañas que se crean con "1" desde un sitio que lo pide ("codigo" en POST /v1/campana), con
+# PREMIO_DE_LA_PERSONA y PERFILES también en "1": si quien ganó no puede volver a entrar con su Google, perder el celular sería perder el
+# premio. Es un freno: con "0" en esta o en PREMIO_DE_LA_PERSONA, también las que ya nacieron así terminan con el camino de antes.
+CODIGO_ABRE = "1"
+# En esas mismas campañas, el premio es de la persona y la espera siete días desde el sorteo: la sala anota de quién es cada premio (el
+# perfil de quien ganó, nada de quien no ganó), quien entra con el mismo Google en otro celular ve su premio, y a las 24 horas se borra
+# todo menos lo justo de los premios que faltan mandar. Pide además PERFILES, porque sin perfil no hay de quién. Se decide al crear la
+# campaña. Con "0" se apaga también en las que ya nacieron así: vuelve el camino de antes, y a las 24 horas se borra todo. Las que ya
+# pasaron sus 24 horas siguen guardando los premios que faltan hasta su plazo, y el panel los manda sin código.
+PREMIO_DE_LA_PERSONA = "1"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
 # verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID
 # vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de cliente de Google

@@ -178,6 +178,28 @@ describe("la lista de una cuenta", () => {
     ]);
   });
 
+  it("una ya sorteada no tapa a la que está por empezar, y sigue antes que las terminadas", async () => {
+    const poner3 = (evento: string, abre: number, cierra: number): void =>
+      void m.mundo.ejecutar(
+        "cupos",
+        "INSERT INTO campanas_de_cuenta (cuenta, evento, texto, firma, empresa, zona, abre_ms, cierra_ms, sorteo_ms, en_ms, hasta_ms) VALUES (?, ?, 't', 'f', 'E', 'America/La_Paz', ?, ?, ?, ?, ?)",
+        m.organizadora.cuenta,
+        evento,
+        abre,
+        cierra,
+        cierra + HORA,
+        AHORA,
+        AHORA + 30 * DIA,
+      );
+    poner3("activada", AHORA + 2 * HORA, AHORA + 8 * HORA);
+    poner3("terminada", AHORA - 5 * HORA, AHORA - 4 * HORA);
+    const sala = await crearSala();
+    poner(sala.id, "sorteada");
+    expect((await delListado(m.organizadora.token)).map((c) => c.evento)).toEqual(["activada", EVENTO, "terminada"]);
+    poner(sala.id, "sellada");
+    expect((await delListado(m.organizadora.token)).map((c) => c.evento)).toEqual([EVENTO, "activada", "terminada"]);
+  });
+
   it("trae hasta 20 campañas", async () => {
     for (let i = 0; i < 25; i++) {
       m.mundo.ejecutar(
@@ -195,6 +217,26 @@ describe("la lista de una cuenta", () => {
     const lista = await delListado(m.organizadora.token);
     expect(lista).toHaveLength(MAX_CAMPANAS_EN_LA_LISTA);
     expect(lista[0]?.evento).toBe("evento-00");
+  });
+
+  it("una sorteada que espera un premio sale aunque se hayan creado más de 20 salas después, y aunque haya 20 por delante", async () => {
+    const sala = await crearSala();
+    poner(sala.id, "sorteada");
+    m.mundo.ejecutar("cupos", "UPDATE campanas_de_cuenta SET cierra_ms = ?", AHORA - HORA);
+    // Seis días después: su premio todavía espera. En el medio la misma cuenta creó 25 salas más, que no tienen a nadie.
+    vi.setSystemTime(AHORA + 6 * DIA);
+    for (let i = 0; i < 25; i++) {
+      const evento = `evento-${String(i).padStart(2, "0")}`;
+      m.mundo.ejecutar(
+        "cupos",
+        "INSERT INTO campanas_de_cuenta (cuenta, evento, texto, firma, empresa, zona, abre_ms, cierra_ms, sorteo_ms, en_ms, hasta_ms) VALUES (?, ?, 't', 'f', 'E', 'America/La_Paz', ?, ?, ?, ?, ?)",
+        m.organizadora.cuenta, evento, AHORA + 6 * DIA + i * 1000, AHORA + 7 * DIA, AHORA + 8 * DIA, AHORA, AHORA + 40 * DIA,
+      );
+      m.mundo.ejecutar("cupos", "INSERT INTO eventos_campana (evento, dia, sala, reserva, en_ms) VALUES (?, '2026-12-24', ?, 'r', ?)", evento, `sala${String(i).padStart(4, "0")}`, AHORA + 5 * DIA + i);
+    }
+    const lista = await delListado(m.organizadora.token);
+    expect(lista.find((c) => c.evento === EVENTO)).toMatchObject({ estado: "viva", fase: "sorteada" });
+    expect(lista).toHaveLength(MAX_CAMPANAS_EN_LA_LISTA + 1);
   });
 });
 

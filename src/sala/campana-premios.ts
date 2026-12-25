@@ -18,6 +18,8 @@ export interface PremioEnSala {
   tx?: string;
   /** El pago apartado ya venció: quien organiza puede decir que lo pagó por otro lado. */
   vencio?: true;
+  /** Si ya se escribió el código de quien ganó. Falta en una campaña donde el código no abre el premio: ahí se manda como siempre. */
+  abierta?: boolean;
 }
 
 /**
@@ -38,11 +40,12 @@ const ES_HUELLA = /^[0-9a-f]{64}$/;
 /** Lo que se entiende de un premio, o `null` si no tiene su forma: con uno que no se entiende no se lee ninguno. */
 function premioDe(x: unknown): PremioEnSala | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
-  const { cuenta, dejada, letras, estado, destino, tx, vencio } = x as Record<string, unknown>;
+  const { cuenta, dejada, letras, estado, destino, tx, vencio, abierta } = x as Record<string, unknown>;
   if (cuenta !== undefined && !esCuentaValida(cuenta)) return null;
   if (dejada !== undefined && (typeof dejada !== "number" || !Number.isSafeInteger(dejada) || dejada <= 0)) return null;
   if (letras !== undefined && (typeof letras !== "string" || !/^[A-Z]{4}$/.test(letras))) return null;
   if (destino !== undefined && !esCuentaValida(destino)) return null;
+  if (abierta !== undefined && typeof abierta !== "boolean") return null;
   if (estado !== undefined && estado !== "apartado" && estado !== "mandado") return null;
   if (tx !== undefined && (typeof tx !== "string" || !ES_HUELLA.test(tx))) return null;
   return {
@@ -53,21 +56,32 @@ function premioDe(x: unknown): PremioEnSala | null {
     ...(destino === undefined ? {} : { destino }),
     ...(tx === undefined ? {} : { tx }),
     ...(estado === "apartado" && vencio === true ? { vencio } : {}),
+    ...(abierta === undefined ? {} : { abierta }),
   };
 }
 
+/** Lo que la sala dice de toda la campaña junto con los premios: cuándo empezó y, si esperan a su persona, hasta cuándo (Unix, milisegundos). */
+export interface PlazoDeLosPremios {
+  desde?: number | undefined;
+  hasta?: number | undefined;
+}
+
+const horaDe = (x: unknown): number | undefined => (typeof x === "number" && Number.isSafeInteger(x) && x > 0 ? x : undefined);
+
 /**
  * Los premios de la campaña, en orden de puesto, o `red` si no se pudo saber: sin saber cómo van no se ofrece mandar ninguno. `sin-ruta`
- * es una sala de antes, que contesta que eso no existe: no lleva los premios.
+ * es una sala de antes, que contesta que eso no existe: no lleva los premios. `alSaber` recibe el plazo que vino en la misma respuesta.
  */
-export async function leerPremios(s: Sala, dep: DependenciasOrg = {}): Promise<PremioEnSala[] | "red" | "sin-ruta"> {
+export async function leerPremios(s: Sala, dep: DependenciasOrg = {}, alSaber?: (plazo: PlazoDeLosPremios) => void): Promise<PremioEnSala[] | "red" | "sin-ruta"> {
   const r = await llamar(dep, rutaDe(s, "/campana/premios"), { headers: auth(s), cache: "no-store" });
   if (r?.status === 404) return (await motivoDe(r)) === "no-existe" ? "sin-ruta" : "red";
   if (!r?.ok) return "red";
-  const x = (await r.json().catch(() => null)) as { premios?: unknown } | null;
+  const x = (await r.json().catch(() => null)) as { premios?: unknown; desde?: unknown; hasta?: unknown } | null;
   if (!x || !Array.isArray(x.premios)) return "red";
   const premios = (x.premios as unknown[]).map(premioDe);
-  return premios.every((p) => p !== null) ? premios : "red";
+  if (!premios.every((p) => p !== null)) return "red";
+  alSaber?.({ desde: horaDe(x.desde), hasta: horaDe(x.hasta) });
+  return premios;
 }
 
 /** Cuántas veces se pide un paso antes de darse por vencido. Repetirlo con la misma huella nunca cambia nada de más. */
@@ -86,10 +100,10 @@ async function pedirElPaso(s: Sala, cuerpo: object, dep: DependenciasOrg): Promi
 /**
  * Cómo terminó apartar un premio. Solo con `ok` se firma. Con `de-otro` (ese pago ya es el de otro premio), `cambio` (la cuenta de quien
  * ganó ya no es la que se vio), `ocupada` (el pago de otro premio todavía puede entrar), `reloj` (la hora del aparato que lo armó está
- * corrida) y `sobre` (lo armado no es el pago de ese premio) el premio sigue libre.
+ * corrida), `sobre` (lo armado no es el pago de ese premio) y `falta-codigo` (nadie escribió el código de quien ganó) el premio sigue libre.
  */
-export type Apartado = "ok" | "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "reloj" | "sobre" | "red";
-const MOTIVOS: readonly unknown[] = ["en-camino", "mandado", "de-otro", "cambio", "ocupada", "reloj", "sobre"];
+export type Apartado = "ok" | "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "reloj" | "sobre" | "falta-codigo" | "red";
+const MOTIVOS: readonly unknown[] = ["falta-codigo", "en-camino", "mandado", "de-otro", "cambio", "ocupada", "reloj", "sobre"];
 
 /** Lo que contestó la sala a un paso que puede tener un motivo. `red`: no se sabe. */
 async function comoTermino(r: Response | null): Promise<Apartado> {
@@ -110,6 +124,29 @@ export async function apartarPremio(s: Sala, puesto: number, p: PagoArmadoDelPre
   const r = await comoTermino(contesto);
   if (r === "red") await soltarPremio(s, puesto, p, dep);
   return r;
+}
+
+/**
+ * Lo que contestó la sala a un código: de qué puesto es (esa fila queda abierta), que no es de nadie (`no-es`) o en cuántos segundos se
+ * puede probar otro, después de varios mal seguidos. `sin-ruta`: en esta campaña el código no abre nada. `red`: no se sabe.
+ */
+export type CodigoProbado = { puesto: number } | { esperaS: number } | "no-es" | "sin-ruta" | "red";
+
+/**
+ * Quien organiza escribió las cuatro cifras que le muestra quien ganó. No dice de qué puesto son: lo contesta la sala. Va una sola vez:
+ * uno mal que se repite solo contaría dos veces, y si no hubo respuesta lo repite quien lo escribió. El código no va en la dirección.
+ */
+export async function abrirConCodigo(s: Sala, codigo: string, dep: DependenciasOrg = {}): Promise<CodigoProbado> {
+  const r = await llamar(dep, rutaDe(s, "/campana/premios"), { method: "POST", headers: conCuerpo(s), body: JSON.stringify({ paso: "codigo", codigo }), cache: "no-store" });
+  if (r?.status === 400) return "sin-ruta";
+  if (r?.status === 429) {
+    const esperaS = Number(r.headers.get("Retry-After"));
+    return { esperaS: Number.isSafeInteger(esperaS) && esperaS > 0 ? esperaS : 60 };
+  }
+  if (r?.status === 409) return (await motivoDe(r)) === "codigo-no-es" ? "no-es" : "red";
+  if (!r?.ok) return "red";
+  const puesto = ((await r.json().catch(() => null)) as { puesto?: unknown } | null)?.puesto;
+  return typeof puesto === "number" && Number.isSafeInteger(puesto) && puesto >= 0 ? { puesto } : "red";
 }
 
 /** Quien organiza ya lo pagó por fuera: el premio queda mandado y no sale nada. Con `null` no se sabe cuál fue el pago. */

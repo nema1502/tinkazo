@@ -1324,7 +1324,7 @@ describe("tu gente", () => {
     await mandar(campo, "a".repeat(121));
     expect(renglones()).toEqual(TRES);
     expect(campo.value).toHaveLength(121);
-    expect(linea()).toBe("Eso es muy largo para un nombre.");
+    expect(linea()).toBe("Es muy largo para un nombre.");
   });
 
   it("lo que no es un nombre dice por qué no entró, y el siguiente nombre borra ese aviso", async () => {
@@ -1431,7 +1431,7 @@ describe("tu gente", () => {
     escribiendo("Nora Paz, X");
     expect(linea()).toBe("");
     escribiendo(`Nora Paz, ${"a".repeat(121)}`);
-    expect(linea()).toBe("Eso es muy largo para un nombre.");
+    expect(linea()).toBe("Es muy largo para un nombre.");
     escribiendo("Nora Paz");
     expect(linea()).toBe("");
   });
@@ -1479,7 +1479,7 @@ describe("tu gente", () => {
     await mandar(campo, "Diego Flores, Nora Paz");
     expect([linea(), volver.hidden]).toEqual(["Entraron 2 nombres", false]);
     escribiendo("a".repeat(121));
-    expect([linea(), volver.hidden]).toEqual(["Entraron 2 nombres. Eso es muy largo para un nombre.", false]);
+    expect([linea(), volver.hidden]).toEqual(["Entraron 2 nombres. Es muy largo para un nombre.", false]);
     // Tampoco al intentar sumarlo, ni con uno que ya está.
     await mandar(campo, "X");
     expect([linea(), volver.hidden]).toEqual(["Entraron 2 nombres. Un nombre lleva al menos 2 letras.", false]);
@@ -1492,7 +1492,7 @@ describe("tu gente", () => {
     await mandar(campo, "Eva Luna");
     expect([linea(), volver.hidden]).toEqual(["", true]);
     escribiendo("a".repeat(121));
-    expect(linea()).toBe("Eso es muy largo para un nombre.");
+    expect(linea()).toBe("Es muy largo para un nombre.");
   });
 
   it("lo que se estaba escribiendo se guarda también cuando la página queda atrás: el celular la puede cerrar ahí sin avisar", async () => {

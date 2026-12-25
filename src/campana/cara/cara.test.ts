@@ -363,6 +363,20 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "saluda"));
   });
 
+  it("quien vuelve a entrar después del sorteo se ve, y su nombre no queda en la pestaña", async () => {
+    await sinNadie();
+    sessionStorage.setItem("tinkazo.cara2.demo.vuelve", "Beto Rojas");
+    vi.resetModules();
+    const otra = await import("./cara");
+    const { raiz } = await montar(gano);
+    estado.nombre = null;
+    cara(raiz)?.remove();
+    otra.vestir(raiz);
+    await asentar();
+    expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "gana"));
+    expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/Beto|vuelve/);
+  });
+
   it("la figura dibujada, de donde no hay WebGL, no queda guardada: al recargar se vuelve a mirar si ya hay", async () => {
     await sinNadie();
     contesta = async () => "data:image/svg+xml,%3Csvg%3E";

@@ -47,6 +47,11 @@ export interface MiPremio {
   estado?: string;
   destino?: string;
   d?: string;
+  /** Donde el código abre el premio y nadie lo escribió todavía: cuál es, y quién tiene que verlo. */
+  codigo?: string;
+  empresa?: string;
+  /** Ya salió, la red lo mostró, y la sala olvidó a qué cuenta fue. */
+  salio?: true;
 }
 
 /**
@@ -59,41 +64,90 @@ export interface HayQueEsperar {
   esperaS: number;
 }
 
+/**
+ * Con la sesión con que entró: el correo no es el de quien se anotó, y no se guardó nada. `con` es el correo con que se anotó, tapado: la
+ * sala lo dice solo si el pedido trae la llave del celular que ganó.
+ */
+export interface OtroCorreo {
+  otroCorreo: true;
+  con?: string;
+}
+
 /** Cuánto se espera a la sala antes de dar el pedido por perdido. */
 const TOPE_MS = 10_000;
 
 /** Lo que la sala contestó del premio, o `null` si no se entiende. */
 function miPremioDe(x: unknown): MiPremio | null {
   if (!x || typeof x !== "object" || Array.isArray(x)) return null;
-  const { cuenta, letras, dejada, estado, destino, d } = x as Record<string, unknown>;
-  if ([cuenta, letras, estado, destino, d].some((v) => v !== undefined && typeof v !== "string")) return null;
+  const { cuenta, letras, dejada, estado, destino, d, codigo, empresa } = x as Record<string, unknown>;
+  if ([cuenta, letras, estado, destino, d, codigo, empresa].some((v) => v !== undefined && typeof v !== "string")) return null;
   if (dejada !== undefined && !(Number.isSafeInteger(dejada) && (dejada as number) > 0)) return null;
   return x as MiPremio;
 }
 
-/**
- * El premio de quien se anotó con `llave`. Con `cuenta` la deja, o la cambia por esa: repetirlo con la misma contesta que sí. Con `null`
- * solo lo mira.
- */
-export async function miPremio(servicio: string, sala: string, llave: string, cuenta: string | null, pedir: typeof fetch = fetch): Promise<MiPremio | HayQueEsperar | NoSeDejo> {
+/** El pedido de siempre, con lo que la sala contestó: el premio, o el motivo con su respuesta. */
+async function pedirMiPremio(servicio: string, sala: string, cuerpo: object, pedir: typeof fetch): Promise<MiPremio | "red" | { motivo: unknown; r: Response; x: unknown }> {
   let r: Response;
   try {
-    r = await pedir(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/cuenta`, {
+    // `con=sesion`: esta página sabe qué hacer si para dejar la cuenta hay que entrar con el correo de quien se anotó.
+    r = await pedir(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/cuenta?con=sesion`, {
       // Sin tipo de contenido: un pedido simple no pide permiso antes al servicio.
       method: "POST",
-      body: JSON.stringify(cuenta === null ? { llave } : { llave, cuenta }),
+      body: JSON.stringify(cuerpo),
       signal: senalConPlazo(TOPE_MS),
     });
   } catch {
     return "red";
   }
   const x = (await r.json().catch(() => null)) as unknown;
-  if (r.ok) return miPremioDe(x) ?? "red";
-  const motivo = (x as { error?: unknown } | null)?.error;
+  return r.ok ? (miPremioDe(x) ?? "red") : { motivo: (x as { error?: unknown } | null)?.error, r, x };
+}
+
+/** El correo de la sesión no es el de quien se anotó, o hace falta entrar con ese para dejar la cuenta. `null` si el motivo es otro. */
+function conOtroCorreo(p: { motivo: unknown; x: unknown }): OtroCorreo | null {
+  if (p.motivo !== "otro-correo") return null;
+  const con = (p.x as { con?: unknown }).con;
+  return typeof con === "string" && con !== "" ? { otroCorreo: true, con } : { otroCorreo: true };
+}
+
+/** Lo que dicen igual los dos caminos: ya se está mandando, o hay que esperar. `null` si el motivo es otro. */
+function noTodavia(motivo: unknown, r: Response): "en-camino" | HayQueEsperar | null {
   if (motivo === "en-camino") return motivo;
-  if (motivo === "muchos-cambios") {
-    const esperaS = Number(r.headers.get("Retry-After"));
-    return { esperaS: Number.isSafeInteger(esperaS) && esperaS > 0 ? esperaS : 60 };
-  }
-  return motivo === "no-gano" || motivo === "no-existe" || motivo === "forma" || motivo === "apagada" ? "no-llega" : "red";
+  if (motivo !== "muchos-cambios") return null;
+  const esperaS = Number(r.headers.get("Retry-After"));
+  return { esperaS: Number.isSafeInteger(esperaS) && esperaS > 0 ? esperaS : 60 };
+}
+
+/**
+ * El premio de quien se anotó con `llave`. Con `cuenta` la deja, o la cambia por esa: repetirlo con la misma contesta que sí. Con `null`
+ * solo lo mira.
+ */
+export async function miPremio(servicio: string, sala: string, llave: string, cuenta: string | null, pedir: typeof fetch = fetch): Promise<MiPremio | HayQueEsperar | OtroCorreo | NoSeDejo> {
+  const p = await pedirMiPremio(servicio, sala, cuenta === null ? { llave } : { llave, cuenta }, pedir);
+  if (p === "red" || !("motivo" in p)) return p;
+  const { motivo } = p;
+  return conOtroCorreo(p) ?? noTodavia(motivo, p.r) ?? (motivo === "no-gano" || motivo === "no-existe" || motivo === "forma" || motivo === "apagada" ? "no-llega" : "red");
+}
+
+/** Los motivos por los que la sala no sabe de quién es ese premio, o no lo atiende así: queda el camino de la llave del celular. */
+const SIN_DUENO = new Set<unknown>(["sin-dueno", "apagada", "forma", "no-existe", "no-gano", "fase"]);
+/** Los motivos por los que no se pudo saber con qué correo entró: ni que sea otro, ni que sea el suyo. Queda el camino de la llave. */
+const SIN_CORREO = new Set<unknown>(["sin-correo", "sin-pollar", "pollar", "sesion", "rechazos", "cupo-conexion"]);
+
+/**
+ * Lo mismo con la sesión con que entró, sin la llave de ningún celular (issue 848): la sala guarda la cuenta solo si el correo de esa sesión
+ * es el de quien se anotó y ganó. `llave` va si este navegador la tiene, y solo sirve para decir con qué correo entrar. `sin-dueno`: así no
+ * se puede, y queda el camino de siempre. `sin-correo`: no se pudo saber qué correo tiene esa sesión.
+ */
+export async function miPremioConSesion(
+  servicio: string,
+  sala: string,
+  sesion: string,
+  llave: string | null,
+  cuenta: string | null,
+  pedir: typeof fetch = fetch,
+): Promise<MiPremio | HayQueEsperar | OtroCorreo | "en-camino" | "sin-dueno" | "sin-correo" | "red"> {
+  const p = await pedirMiPremio(servicio, sala, { sesion, ...(cuenta === null ? {} : { cuenta }), ...(llave === null ? {} : { celular: llave }) }, pedir);
+  if (p === "red" || !("motivo" in p)) return p;
+  return conOtroCorreo(p) ?? noTodavia(p.motivo, p.r) ?? (SIN_DUENO.has(p.motivo) ? "sin-dueno" : SIN_CORREO.has(p.motivo) ? "sin-correo" : "red");
 }

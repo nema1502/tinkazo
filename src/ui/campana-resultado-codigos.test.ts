@@ -114,6 +114,49 @@ describe("campaña de personas: los códigos de entrega", () => {
     expect(m.pedidosDeCodigos).toHaveLength(3);
   });
 
+  it("si la sala no da los códigos porque el código abre el premio, el panel lo sabe y no los pide más", async () => {
+    m.respuestasALosCodigos = ["se-escribe"];
+    await revelar();
+    const paso = pasoDelPuente();
+    expect(paso.paso === "resultado" && paso.seEscribe).toBe(true);
+    expect(filas().every((f) => !("codigo" in f))).toBe(true);
+    expect(sinCodigos()).toBe(false);
+    await m.avanzar(60_000);
+    expect(m.pedidosDeCodigos).toHaveLength(1);
+  });
+
+  it("si la sala deja de pedirlo escrito, al volver a preguntar llegan los códigos de siempre", async () => {
+    m.respuestasALosCodigos = ["se-escribe"];
+    registrarLasAcciones(m.d);
+    await revelar();
+    // Todavía se escribe, y sin conexión tampoco se sabe: el campo sigue.
+    m.respuestasALosCodigos = ["se-escribe"];
+    expect(await accionesDelPuente().codigosDeNuevo?.()).toBe(false);
+    m.respuestasALosCodigos = ["red", "red", "red"];
+    const sinRed = accionesDelPuente().codigosDeNuevo?.();
+    await m.avanzar(4_000);
+    expect(await sinRed).toBe(false);
+    const paso = pasoDelPuente();
+    expect(paso.paso === "resultado" && paso.seEscribe).toBe(true);
+    expect(sinCodigos()).toBe(false);
+    // Ya no: las filas quedan con su código, y no se vuelve a preguntar.
+    m.respuestasALosCodigos = [["0421", "7310"]];
+    const n = m.pedidosDeCodigos.length;
+    expect(await accionesDelPuente().codigosDeNuevo?.()).toBe(true);
+    const despues = pasoDelPuente();
+    expect(despues.paso === "resultado" && despues.seEscribe).toBeFalsy();
+    expect(filas().every((f) => "codigo" in f)).toBe(true);
+    expect(m.pedidosDeCodigos).toHaveLength(n + 1);
+    // Y si la sala los vuelve a pedir, el panel los suelta y pasa a escribirlos.
+    m.respuestasALosCodigos = [["0421", "7310"]];
+    expect(await accionesDelPuente().codigosDeNuevo?.()).toBe(false);
+    m.respuestasALosCodigos = ["se-escribe"];
+    expect(await accionesDelPuente().codigosDeNuevo?.()).toBe(true);
+    const deNuevo = pasoDelPuente();
+    expect(deNuevo.paso === "resultado" && deNuevo.seEscribe).toBe(true);
+    expect(filas().some((f) => "codigo" in f)).toBe(false);
+  });
+
   it("un pedido que nunca contesta se corta a los diez segundos y todo termina a los 34", async () => {
     const t0 = m.ahora;
     const colgado = (): Promise<string[]> => new Promise<string[]>(() => undefined);

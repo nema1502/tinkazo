@@ -184,6 +184,7 @@ export async function estadoPublico(
     correo: c.correo === true,
     // Solo el true exacto: sin el campo, o con otra cosa, la sala no guarda perfiles y el estado queda como siempre.
     ...(c.perfil === true ? { perfil: true } : {}),
+    ...(c.vuelve ? { vuelve: c.vuelve as true | "premio" } : {}),
     ...datosDeLaRonda(c, c.fase, r.horaSala),
   };
 }
