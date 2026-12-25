@@ -1,4 +1,6 @@
+import { comasPorJuntar, pareceNombre } from "../../comas";
 import { canonicalList } from "../../protocol/canonical";
+import { conVariasComas } from "../cuidado-lista";
 
 /**
  * Agregar más suma, nunca pisa (#626, parte 5). Con la herramienta por momentos, un archivo o la lista de Luma que llegan con
@@ -21,15 +23,35 @@ export const cargaQueSuma = (): boolean => regla();
 
 /**
  * La lista `antes` con los renglones de `nueva` que traen a alguien que todavía no está, al final y en su orden. Se compara como
- * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. Devuelve también cuántos
- * se sumaron. Sin nada nuevo, la lista queda tal cual.
+ * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. «Mamani, Juan» y «Mamani,
+ * Rosa» no son la misma: entran los dos renglones, y por la coma pregunta el cuadro. Tampoco «Ana» y «Ana, Beto, Carla». Devuelve también cuántos se sumaron. Sin nada
+ * nuevo, la lista queda tal cual.
  */
 export function sumarALaLista(antes: string, nueva: string): { texto: string; sumados: number } {
   const ya = new Set(canonicalList(antes));
   const nuevas: string[] = [];
+  /** «Ana, Beto, Carla»: detrás de la coma hay más gente. El renglón entra entero, y el cuadro pregunta. «Ana, Equipo Rojo, Capitana» es Ana. */
+  const deVarias = (renglon: string): boolean => conVariasComas(renglon).length > 0 && renglon.split(",").slice(1).filter((p) => p.trim()).every(pareceNombre);
+  const enteros = new Set<string>();
+  /** Los renglones de «Apellido, Nombre» que ya están, por su apellido. */
+  const conComa = new Map<string, Set<string>>();
+  const anotar = (renglon: string): boolean => {
+    const [antesDeLaComa] = canonicalList(renglon);
+    if (deVarias(renglon)) {
+      const todo = renglon.replace(/\s+/g, " ").trim(), esNuevo = !enteros.has(todo);
+      enteros.add(todo);
+      return esNuevo;
+    }
+    if (!antesDeLaComa || !renglon.includes(",") || !comasPorJuntar(renglon).renglones.length) return false;
+    const otros = conComa.get(antesDeLaComa), entero = renglon.replace(/\s+/g, " ").trim();
+    const esOtro = !!otros && !otros.has(entero);
+    conComa.set(antesDeLaComa, (otros ?? new Set<string>()).add(entero));
+    return esOtro;
+  };
+  for (const renglon of antes.split(/\r?\n/)) anotar(renglon);
   for (const renglon of nueva.split(/\r?\n/)) {
-    const [nombre] = canonicalList(renglon);
-    if (!nombre || ya.has(nombre)) continue;
+    const [nombre] = canonicalList(renglon), esOtro = anotar(renglon);
+    if (!nombre || (ya.has(nombre) && !esOtro)) continue;
     ya.add(nombre);
     nuevas.push(renglon.trim());
   }
