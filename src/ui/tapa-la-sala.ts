@@ -15,6 +15,9 @@ export const TAPA_LA_SALA = ".espera, .game-card, .cortina, .sala, .vp, .stand-s
 /** La marca del cuerpo mientras una capa para la sala viene en camino (`capaEnCamino`). */
 export const SALA_EN_CAMINO = "data-sala-en-camino";
 
+/** Se lo dice a la tarjeta del juego quien vuelve a la página con Atrás (`lo-de-encima.ts`): se aparta y devuelve la página, sin cortar el sorteo. */
+export const APARTAR = "tinkazo:apartar";
+
 /** Lo más que dura la marca: si el módulo nunca contesta, la página no queda tapada para siempre. */
 export const EN_CAMINO_MAX_MS = 20_000;
 

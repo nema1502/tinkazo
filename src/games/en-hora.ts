@@ -136,15 +136,15 @@ export function tomarHorario(): { horario: Horario; avisos: Avisos } | null {
 let cierre: (() => void) | null = null;
 /** Se pidió cerrar un show que todavía se está armando: se cierra apenas se arme, sin que se llegue a ver. */
 let porCerrar = false;
-/** El estadio que corre con horario se anota para que lo puedan cerrar (`cerrarElShow`). */
+/** El estadio que corre se anota para que lo puedan cerrar (`cerrarElShow`), con horario o sin él. */
 export function anotarCierre(fn: (() => void) | null): void {
   cierre = fn;
   // Después de que el estadio termine de anotar lo suyo, y antes de que empiece.
   if (fn && porCerrar) queueMicrotask(cerrarElShow);
 }
 /**
- * Cierra el show con horario sin soltar su final: el celular que vio que lo grabado no es lo que calculó. Como el final
- * nunca se soltó, no mostró quién gana. Si el juego todavía baja o se arma, se cierra en cuanto esté.
+ * Cierra el show sin soltar su final: el celular que vio que lo grabado no es lo que calculó, y Atrás en la sala. Como el final
+ * nunca se soltó, no mostró quién gana. Si tiene horario y el juego todavía baja o se arma, se cierra en cuanto esté.
  */
 export function cerrarElShow(): void {
   const c = cierre;

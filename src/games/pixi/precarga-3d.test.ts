@@ -74,6 +74,12 @@ describe("el show en 3D, o nada", () => {
     expect(m.lanzados).toEqual([]);
   });
 
+  it("si el show terminó sin él mientras bajaba, no se arma, y nadie lo reemplaza con el mundo", async () => {
+    const { playPixi } = await import("./index");
+    await expect(playPixi("race", ["Ana", "Nora"], [0], beacon, () => undefined, 8000, () => false)).resolves.toBe(true);
+    expect(m.lanzados).toEqual([]);
+  });
+
   it("con ?motor=2d, que solo usan los auditores, el dibujo en dos dimensiones, sin tope", async () => {
     m.usa3D = false;
     await expect(jugar("toborochi")).resolves.toBe(true);

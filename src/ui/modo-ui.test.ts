@@ -15,6 +15,7 @@ import {
   practicarEnPrueba,
   puedeCambiarDeModo,
 } from "./modo-ui";
+import { SE_VA } from "../se-va";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
 
 const h = vi.hoisted(() => ({
@@ -127,6 +128,18 @@ describe("la guarda del cambio de modo, en un solo lugar", () => {
     // Y si el botón se tocara igual (el foco, un lector de pantalla), la guarda no deja pasar.
     boton?.dispatchEvent(new Event("click"));
     expect(h.cambios).toEqual([]);
+  });
+
+  it("avisa que la página se va, que la ventana que lo pidió se cierra en ese toque, y si no se pudo no lo dice", () => {
+    const seVa = vi.fn();
+    document.addEventListener(SE_VA, seVa);
+    h.cambia = false;
+    expect(pasarAModo("mainnet")).toBe(false);
+    expect(seVa).not.toHaveBeenCalled();
+    h.cambia = true;
+    expect(pasarAModo("mainnet")).toBe(true);
+    expect(seVa).toHaveBeenCalledTimes(1);
+    document.removeEventListener(SE_VA, seVa);
   });
 
   it("terminado el sello o ya sorteado, se cambia", () => {

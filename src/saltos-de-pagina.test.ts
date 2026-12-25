@@ -60,7 +60,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/stellar/wallet-pollar.ts": [["location.href = url", "toque"]],
   "src/ui/abrir-afuera.ts": [["location.assign(enlace)", "toque"]],
   "src/ui/abrir-comprobante.ts": [["location.assign(enlace)", "toque"]],
-  "src/ui/atras-cierra.ts": [["history.back()", "queda"]],
+  "src/ui/atras-cierra.ts": [["history.back()", "queda"], ["history.forward()", "queda"]],
   "src/ui/aviso-no-cargo.ts": [["location.reload()", "toque"]],
   "src/ui/campana-lista-a-tiempo.ts": [["location.assign(`mailto:${ESCRIBIR_A}?subject=${encodeURIComponent(tx.asunto)}`)", "toque"]],
   "src/ui/campana-pasar-real.ts": [["location.reload()", "toque"]],

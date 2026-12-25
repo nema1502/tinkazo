@@ -10,6 +10,9 @@
 
 let sello: object | null = null;
 
+/** La persona volvió a la página con Atrás mientras el sorteo sigue en marcha (`volverDelSorteo`). */
+let volvio = false;
+
 /** Quienes quieren saber cuándo cambia la marca (`alCambiarLaMarcha`). */
 const oyentes = new Set<() => void>();
 
@@ -38,6 +41,7 @@ export function sorteoEnMarcha(de?: object | null): boolean {
 /** El sorteo de este sello arrancó. */
 export function marcarEnMarcha(de: object): void {
   sello = de;
+  volvio = false;
   avisar();
   if (typeof document !== "undefined") document.dispatchEvent(new Event(AVISO_EN_MARCHA));
 }
@@ -46,5 +50,16 @@ export function marcarEnMarcha(de: object): void {
 export function soltarLaMarcha(de: object): void {
   if (sello !== de) return;
   sello = null;
+  volvio = false;
   avisar();
 }
+
+/**
+ * La persona volvió a la página con el sorteo en marcha (`lo-de-encima.ts`), o con `false` lo volvió a pedir. Vale para este sorteo: si el
+ * número llega tarde, el juego no se abre encima de lo que está haciendo (`draw.ts`). Quién ganó queda en la página.
+ */
+export function volverDelSorteo(si: boolean): void {
+  volvio = si && sello !== null;
+}
+/** Si volvió del sorteo de este sello, que sigue en marcha. */
+export const seVolvioDelSorteo = (de: object | null): boolean => volvio && de !== null && sello === de;

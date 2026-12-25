@@ -14,6 +14,7 @@ import { cerrarAlTocarElFondo } from "./fondo";
 import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
 import { laMesaManda } from "./momentos/en-la-mesa";
+import { seVaDeLaPagina } from "../se-va";
 import { seEstaSellando } from "./sellando";
 
 export { marcarSellandoAhora, seEstaSellando } from "./sellando";
@@ -90,6 +91,7 @@ export function pasarAModo(target: NetworkName, o: { cupon?: boolean } = {}): bo
   const destino = conservarCupon ? undefined : conCupon || !cuentaEnDestino ? "sortear" : undefined;
   const cambia = changeMode(target, destino);
   if (!cambia) return false;
+  seVaDeLaPagina();
   if (target === "testnet") limpiarPasoDelCupon();
   const cuenta = cuentaParaElModo();
   // Sin cuenta abierta sigue la puerta de siempre. Una billetera propia no la necesita, salvo la que allá no se ofrece.

@@ -68,8 +68,9 @@ export const hasPixi = (game: Game): boolean => game in PIXI;
 /**
  * Lanza el juego. Devuelve `false` si no hay, si el motor no arrancó en este equipo o si se ve en 3D y el 3D no llegó a
  * bajar en `tope` ms (`topeDel3D`): ahí el show es el mundo sin WebGL (`../mundo/`), nunca el dibujo en dos dimensiones.
+ * `seArma` se pregunta cuando ya bajó y antes de armar nada: con `false` no se arma, porque el show ya terminó sin él.
  */
-export async function playPixi(game: Game, names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tope: number = TOPE_DEL_3D): Promise<boolean> {
+export async function playPixi(game: Game, names: string[], winners: readonly number[], beacon: Beacon, done: () => void, tope: number = TOPE_DEL_3D, seArma: () => boolean = () => true): Promise<boolean> {
   // La misma sustitución que hace el sorteo, también acá: si el juego no
   // aguanta esa lista, la carrera. Así ningún camino (la escena fija, una
   // repetición) le pasa a un juego más nombres de los que sabe contar.
@@ -92,6 +93,7 @@ export async function playPixi(game: Game, names: string[], winners: readonly nu
     return false;
   }
   if (!launch) return false;
+  if (!seArma()) return true;
   document.getElementById("stadium")?.setAttribute("data-juego", game);
   try {
     await launch(names, winners, beacon, done);
