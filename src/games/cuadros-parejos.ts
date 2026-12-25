@@ -30,13 +30,21 @@ export class Cadencia {
 
 /** Un hueco suelto más largo que esto no es un cuadro lento: es la pestaña que estuvo escondida o la compu que se durmió. */
 export const HUECO_MS = 1000;
-/** Con el cuadro anterior también así de largo y la pestaña a la vista, es un equipo muy lento. Más que esto, un hueco siempre. */
+/** En un equipo muy lento (`Repartidor`) un cuadro así de largo también se reparte. Más que esto, un hueco siempre. */
 export const HUECO_SEGURO_MS = 4000;
+/** Con esta cantidad de cuadros largos seguidos y la pestaña a la vista, es un equipo muy lento. Uno o dos son trabas sueltas. */
+export const LARGOS_DE_UN_EQUIPO_LENTO = 3;
+/**
+ * Lo que entrega como mucho el primer cuadro largo que se reparte. Tres trabas de tres segundos y después nada se ven como un salto
+ * de 1,5 s y no de 3, apenas más que el segundo que ya puede traer un cuadro cualquiera (`HUECO_MS`). Un equipo que dibuja cada
+ * 1,3 s no pierde nada acá. Del siguiente en adelante, cada cuadro entrega todo lo que tardó.
+ */
+export const TOPE_AL_EMPEZAR_MS = 1500;
 
 /**
  * Los pasos del juego, en segundos de reloj, para un cuadro que llegó `ms` después del anterior. Uno solo si entra en un paso.
- * Con un hueco (`HUECO_MS`), uno solo también: el show sigue donde estaba y no salta. `seguido`: el cuadro anterior también pasó
- * de `HUECO_MS`, y entonces no es un hueco (`Repartidor`).
+ * Con un hueco (`HUECO_MS`), uno solo también: el show sigue donde estaba y no salta. `seguido`: los anteriores también
+ * pasaron de `HUECO_MS`, y entonces no es un hueco (`Repartidor`).
  */
 export function pasosDelCuadro(ms: number, seguido = false): number[] {
   if (!(ms > 0)) return [0];
@@ -49,18 +57,26 @@ export function pasosDelCuadro(ms: number, seguido = false): number[] {
 }
 
 /**
- * `pasosDelCuadro` para los cuadros de un show, uno atrás del otro. La pestaña que vuelve o la compu que se despierta dejan un
- * solo cuadro larguísimo. Un equipo que de verdad dibuja a menos de uno por segundo los deja todos así, y si cada uno contara
- * como un hueco, el show duraría veinte veces más.
+ * `pasosDelCuadro` para los cuadros de un show sin hora fija, uno atrás del otro (con hora fija manda la de la sala: `en-hora.ts`).
+ * La pestaña que vuelve, la compu que se despierta o la que se traba dejan uno o dos cuadros larguísimos, y el show sigue donde
+ * estaba. Un equipo que de verdad dibuja a menos de uno por segundo los deja todos así, y si cada uno contara como un hueco, el
+ * show duraría veinte veces más: desde el tercero seguido se reparten. Un cuadro normal vuelve la cuenta a cero, así que quien
+ * alterna uno de 900 ms y uno de 1.100 pierde los largos.
  */
 export class Repartidor {
-  private largo = false;
+  /** Los cuadros largos que van seguidos. */
+  private largos = 0;
+  /** Ya se repartió uno de los largos que van seguidos. */
+  private reparte = false;
 
   /** `oculta`: la pestaña está escondida, y ahí el show espera. */
   pasos(ms: number, oculta = false): number[] {
-    const p = pasosDelCuadro(ms, this.largo && !oculta);
-    this.largo = ms > HUECO_MS && !oculta;
-    return p;
+    this.largos = ms > HUECO_MS && !oculta ? this.largos + 1 : 0;
+    if (this.largos === 0) this.reparte = false;
+    if (this.largos < LARGOS_DE_UN_EQUIPO_LENTO || ms > HUECO_SEGURO_MS) return pasosDelCuadro(ms);
+    const entrega = this.reparte ? ms : Math.min(ms, TOPE_AL_EMPEZAR_MS);
+    this.reparte = true;
+    return pasosDelCuadro(entrega, true);
   }
 }
 
