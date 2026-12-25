@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { campanaDeEjemplo } from "../campana/ejemplo";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
+import { cuidarLoTapado } from "./lo-tapado";
 import { conDosColumnas, crearPantallaGrande, ladoDelQr, rellenar } from "./campana-grande";
 
 it("permite copiar con el teclado el mismo enlace del QR grande solo mientras está vigente", async () => {
@@ -121,8 +122,38 @@ it("después de abrir WhatsApp, salir de la pantalla completa no cierra la panta
   }
 });
 
-/** Las medidas de la pantalla grande: el QR tan grande como entre en cada tamaño de ventana. */
+it("al cerrarla, el foco vuelve al botón que la abrió, que ya no está apagado", async () => {
+  const ahora = Date.now();
+  document.body.innerHTML = `<main id="pagina"><button id="en-grande">En grande</button></main>`;
+  const boton = document.getElementById("en-grande") as HTMLButtonElement, pagina = document.getElementById("pagina") as HTMLElement;
+  const soltar = cuidarLoTapado();
+  const grande = crearPantallaGrande({
+    tx: (clave) => TEXTOS_SALA_CAMPANA.es[clave] ?? String(T.es[clave]),
+    idioma: () => "es",
+    datos: () => ({ campana: campanaDeEjemplo(ahora), enlace: "", paraMandar: null, qrVigente: false, total: 4, cierraMs: ahora + 600_000, cerrada: false }),
+    qr: async () => true,
+    ahora: () => ahora,
+    esperar: () => () => undefined,
+    pantallaCompleta: async () => undefined,
+    ventana: () => ({ ancho: 1366, alto: 768 }),
+  });
+  try {
+    grande.abrir(boton);
+    await vi.waitFor(() => expect(pagina.hasAttribute("inert")).toBe(true));
+    // El navegador no enfoca nada adentro de lo apagado, y acá sí: se mira cómo estaba la página en el momento del foco.
+    const apagada: boolean[] = [];
+    boton.addEventListener("focus", () => apagada.push(boton.closest("[inert]") !== null));
+    grande.cerrar();
+    expect(apagada).toEqual([false]);
+    expect(document.activeElement).toBe(boton);
+  } finally {
+    grande.cerrar();
+    soltar();
+    document.body.replaceChildren();
+  }
+});
 
+/** Las medidas de la pantalla grande: el QR tan grande como entre en cada tamaño de ventana. */
 describe("el lado del QR de la pantalla grande", () => {
   it("en un proyector de 1920 por 1080 llega a 920 px", () => {
     expect(ladoDelQr(1920, 1080)).toBe(920);

@@ -427,6 +427,32 @@ describe("del panel al show, sin ninguna ventana", () => {
   });
 
   it.each([
+    ["en la línea de la tecla", () => void (h.token = null), "Todavía no se selló nada."],
+    ["en la caja de la red", () => void (h.acceso = { que: "cerrado", motivo: "sin-lugar" }), "Hoy ya hubo muchos sorteos"],
+  ])("lo que falta, dicho %s, también se oye: una vez, sin el nombre del botón, y el foco vuelve a la tecla", async (_caso, falla, dice) => {
+    falla();
+    const { cerrar } = await hastaCerrarLaLista();
+    await cerrar();
+    const casa = document.createElement("div"), voz = document.createElement("p"), dichos: string[] = [];
+    casa.className = "tecla";
+    tecla().before(casa);
+    casa.append(tecla());
+    voz.id = "sig-aviso";
+    document.body.append(voz);
+    const oye = new MutationObserver(() => dichos.push(voz.textContent ?? ""));
+    oye.observe(voz, { childList: true });
+    const soltar = (await import("./se-oye")).queSeOiga();
+    tecla().focus();
+    await sellar();
+    await vi.waitFor(() => expect(voz.textContent).toContain(dice));
+    await vi.waitFor(() => expect(document.activeElement).toBe(tecla()));
+    soltar();
+    oye.disconnect();
+    expect(dichos.filter((d) => d.includes(dice))).toHaveLength(1);
+    for (const b of document.querySelectorAll("#seal-status button, #red-estado button")) expect(voz.textContent).not.toContain(b.textContent);
+  });
+
+  it.each([
     ["le pide proteger la cuenta", () => new Error("recovery")],
     ["dice que no quedan sorteos", () => Object.assign(new Error("no"), { name: "ErrorPortero", motivo: "sin-sorteos" })],
   ])("si el sello no sale porque el servicio %s, se dice en una línea y nada se abre", async (_caso, error) => {

@@ -141,7 +141,7 @@ describe("lo pasajero se vuelve a pedir", () => {
     const { errorKey } = await import("../stellar/errores");
     expect(errorKey((fin as { error: unknown }).error)).toBe("unknown");
     expect(await textoAlNoGuardar((fin as { error: unknown }).error, "es")).toBe(MAS_TARDE);
-    expect(await textoAlNoGuardar((fin as { error: unknown }).error, "en")).toBe("The winner is out and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.");
+    expect(await textoAlNoGuardar((fin as { error: unknown }).error, "en")).toBe("The winner is set and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.");
   });
 });
 

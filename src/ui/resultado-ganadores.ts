@@ -193,3 +193,15 @@ export function htmlDeGanadores(d: DatosDeGanadores): string {
     varias
   );
 }
+
+/** Cuántos nombres dice el lector al abrirse la lista de quienes ganaron. Los demás se recorren en ella. */
+const SE_DICEN = 10;
+
+/**
+ * Lo que el lector dice al abrirse la escena de quien ganó, todo en su nombre: qué pasó, quiénes son y lo demás. La lista no se lee sola,
+ * y en la página de atrás, que está tapada (`lo-tapado.ts`), ya no se oye nada.
+ */
+export function decirEscena(raiz: HTMLElement, que: string, quienes: readonly string[], ...ademas: (string | null | undefined)[]): void {
+  const faltan = quienes.length - SE_DICEN;
+  raiz.setAttribute("aria-label", [que, ...quienes.slice(0, SE_DICEN), faltan > 0 && t("standYMas").replace("{n}", String(faltan)), ...ademas].filter(Boolean).join(", "));
+}

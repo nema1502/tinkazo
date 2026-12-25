@@ -45,6 +45,7 @@ import { pasarAOtroLienzo } from "./otro-lienzo";
 import { watchRecovery } from "./recover";
 import { vigilarContexto } from "../tres/salida-2d";
 import { cuadroOCierre } from "./cuadro-seguro";
+import { sinBotonDelMotor } from "./sin-boton-del-motor";
 
 /**
  * El andamiaje de los juegos en PixiJS: lo mismo que `overlay.ts` hace para
@@ -646,6 +647,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       preserveDrawingBuffer: como.preserveDrawingBuffer,
       preference: "webgl",
     });
+    sinBotonDelMotor(app.renderer);
   } catch (err) {
     // Sin motor no se muestra nada: todo queda como estaba y el sorteo sigue
     // con el motor de siempre.
