@@ -257,6 +257,8 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     abierto = false;
     // Fuera del DOM y no escondida: `.sala` en la página frena el paso de la cuenta y el scroll.
     capa.remove();
+    // La página de atrás deja de estar apagada ya (`lo-tapado.ts`): el foco vuelve a ella en este mismo instante.
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     enlaceQr.pintar(null);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", alCambiarTamano);

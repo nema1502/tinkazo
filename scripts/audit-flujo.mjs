@@ -832,7 +832,7 @@ const PORTERO_OFICIAL = opt("--portero", "https://pm.tinkazo.app").replace(/\/$/
 /** Una cuenta de ejemplo de la red principal (la de la documentación de Stellar): la sesión inventada es de ella. */
 const CUENTA_DE_EJEMPLO = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 /** La línea calma del sorteo que quedó por guardar (`grabPendiente`), en los dos idiomas. */
-const LINEA_CALMA = /El ganador ya salió y no cambia\. Se guarda solo en cuanto se pueda\.|The winner is out and won't change\. It gets saved automatically as soon as possible\./;
+const LINEA_CALMA = /El ganador ya salió y no cambia\. Se guarda solo en cuanto se pueda\.|The winner is set and won't change\. It gets saved automatically as soon as possible\./;
 
 async function porteroCalladoAlSortear(browser, vista, tema, completo) {
   const [etiqueta, ancho, alto, dpr, celular] = vista;
@@ -1247,7 +1247,7 @@ async function recorrer(browser, vista, tema, caso) {
     await sleep(500);
     await quieto(page);
     const lista = await paso(page, ctx, 3, "ronda lista", { paso: 3, real: REAL.ronda });
-    check(`${quien} · 3 ronda lista: el botón está encendido y dice qué hace`, !!lista.m.real && !lista.m.real.off && /Lanzar|Run the draw/.test(lista.m.real.texto), lista.m.real ? `"${lista.m.real.texto}"` : "");
+    check(`${quien} · 3 ronda lista: el botón está encendido y dice qué hace`, !!lista.m.real && !lista.m.real.off && /Ver el juego|Watch the game/.test(lista.m.real.texto), lista.m.real ? `"${lista.m.real.texto}"` : "");
     check(`${quien} · 3 ronda lista: se enciende con un pulso`, !!lista.m.real && /\blista\b/.test(lista.m.real.clases) && lista.m.real.anim !== "none", lista.m.real ? `animación ${lista.m.real.anim}` : "");
     // Con el movimiento reducido el pulso se apaga y el aro queda quieto.
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -1260,7 +1260,7 @@ async function recorrer(browser, vista, tema, caso) {
     await sleep(900);
     const fuera = await medir(page, REAL.ronda);
     const barraEnc = !!(fuera.barra.existe && fuera.barra.on && fuera.barra.btn && !fuera.barra.btn.off);
-    check(`${quien} · 3 ronda lista: con el botón fuera la barra lo ofrece encendido`, barraEnc && /Lanzar|Run the draw/.test(fuera.barra.btn.texto), fuera.barra.existe ? `"${fuera.barra.btn?.texto ?? ""}"` : "no hay barra");
+    check(`${quien} · 3 ronda lista: con el botón fuera la barra lo ofrece encendido`, barraEnc && /Ver el juego|Watch the game/.test(fuera.barra.btn.texto), fuera.barra.existe ? `"${fuera.barra.btn?.texto ?? ""}"` : "no hay barra");
     check(`${quien} · 3 ronda lista: el pulso también está en la barra`, barraEnc && fuera.barra.btn.anim !== "none", barraEnc ? `animación ${fuera.barra.btn.anim}` : "");
     check(`${quien} · 3 ronda lista: la barra lleva la línea del paso`, barraEnc && /3.*4/.test(fuera.barra.paso), fuera.barra.paso);
     const viaBarraSorteo = await pulsar(page, ctx, REAL.ronda, "lanzar el sorteo");

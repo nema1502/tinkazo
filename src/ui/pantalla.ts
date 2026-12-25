@@ -264,6 +264,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     if (cerrada) return;
     cerrada = true;
     back.remove();
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     grabacion.soltar();
     ojoDeLosPagos.disconnect();
     document.removeEventListener("tinkazo:comprobante", alComprobante);

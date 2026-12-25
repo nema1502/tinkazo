@@ -67,7 +67,7 @@ describe("de qué se trata cada paso", () => {
 
   it("el lugar que salió se dice con su número y el total, en los dos idiomas", () => {
     expect(T.es.sigLugarSalio).toBe("Ya salió el lugar {lugar} de {total}");
-    expect(T.en.sigLugarSalio).toBe("Place {lugar} of {total} is out");
+    expect(T.en.sigLugarSalio).toBe("Place {lugar} of {total} has a winner");
   });
 
   it("todos esos textos existen en los dos idiomas", () => {

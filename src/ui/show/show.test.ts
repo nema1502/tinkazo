@@ -180,7 +180,7 @@ describe("el golpe", () => {
     expect(avisos).toEqual([]);
     golpe();
     expect(escena()?.querySelector("h2")?.textContent).toBe("Beto Ríos");
-    expect(escena()?.getAttribute("aria-label")).toBe("Ganó Beto Ríos");
+    expect(escena()?.getAttribute("aria-label")).toMatch(/^Ganó Beto Ríos, Termo/);
     // La sala todavía no lo leyó: el lector tampoco lo encuentra.
     expect(escena()?.getAttribute("aria-hidden")).toBe("true");
     expect(avisos).toEqual([{ momento: "golpe", nombres: ["Beto Ríos"] }]);
@@ -236,7 +236,7 @@ describe("el golpe", () => {
     sortear("Termo", [1, 3, 4], 1);
     pantallaDelShow()?.empieza(show({ total: 3, sinResultado: true }));
     expect(golpe()).toBe(true);
-    expect(escena()?.querySelector("p.sr-only")?.textContent).toBe("Ganó, Termo, 1 de 3");
+    expect(escena()?.getAttribute("aria-label")).toMatch(/^Ganó [^,]+, Termo, 1 de 3$/);
     expect(escena()?.dataset.entre).toBe("");
   });
 
@@ -399,8 +399,22 @@ describe("para todos: el teclado, el lector y la voz", () => {
 
   it("el lector oye también qué se lleva y entre cuántos salió", () => {
     abrir();
-    const id = escena()?.getAttribute("aria-describedby") ?? "";
-    expect(document.getElementById(id)?.textContent).toBe("Ganó, Termo, Salió entre 5 personas");
+    // Va todo en el nombre de la escena: que ganó no se dice dos veces.
+    expect(escena()?.getAttribute("aria-label")).toBe("Ganó Beto Ríos, Termo, Salió entre 5 personas");
+    expect(escena()?.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("con varios ganadores el lector oye también quiénes son, y si son muchos, los primeros y cuántos más", () => {
+    const seOye = (): string | null | undefined => escena()?.getAttribute("aria-label");
+    sortear("Termo", [1, 0]);
+    pantallaDelShow()?.resultado(show({ ganadores: [1, 0], total: 2 }), resultado({ vistos: [0, 1], recien: 1 }));
+    expect(seOye()).toMatch(/Beto Ríos, Ana Paz(, |$)/);
+    const muchos = Array.from({ length: 14 }, (_, i) => `Nora ${String.fromCharCode(65 + i)}`), todos = muchos.map((_, i) => i);
+    sortear("Turnos", todos);
+    if (app.frozen) app.frozen.names = muchos;
+    pantallaDelShow()?.resultado(show({ nombres: muchos, ganadores: todos, premio: "Turnos", total: 14, turnos: true }), resultado({ vistos: todos, recien: 13 }));
+    expect(seOye()).toContain(`, ${muchos.slice(0, 10).join(", ")}, y 4 más`);
+    expect(seOye()).not.toContain(muchos[10]);
   });
 
   it("el QR se llama como lo que se lee al lado", () => {
@@ -736,7 +750,7 @@ describe("el resultado se queda en la escena", () => {
     sortear("Termo", [1]);
     pantallaDelShow()?.resultado(show(), resultado());
     expect(escena()?.querySelector(".sg-qr-letra")?.textContent).toBe("Salió entre 5 personasComprobalo");
-    expect(escena()?.querySelector("p.sr-only")?.textContent).toBe("Ganó, Termo, Salió entre 5 personas");
+    expect(escena()?.getAttribute("aria-label")).toBe("Ganó Beto Ríos, Termo, Salió entre 5 personas");
   });
 
   it("el QR tiene su lugar desde que salen los botones: cuando llega el enlace no aparece nada nuevo (#705)", async () => {

@@ -380,6 +380,16 @@ function lineaQueEntra(s: Toca & { premio: NonNullable<Toca["premio"]> }, p: HTM
 }
 
 /**
+ * Que el número ya salió, con el nombre de la tecla que toca ahora: lo que se oye es lo que dice el botón (#593). Con la tecla en
+ * otra cosa (Reintentar, Volver a preparar la lista) todavía no se sabe si salió: null, y de lo que pasó habla su motivo (`se-oye.ts`).
+ */
+function elNumeroYaSalio(): string | null {
+  const amigo = !!app.frozen && esAmigoSecreto(app.frozen, app.frozen.names.length, app.frozen.numWinners ?? 1);
+  if (document.getElementById("btn-draw")?.textContent?.trim() !== t(amigo ? "amigoHistEnlaces" : "draw")) return null;
+  return t(amigo ? "sigAvisoRondaAmigo" : "sigAvisoRonda");
+}
+
+/**
  * El cambio de paso, dicho con calma (`role="status"`, polite). Solo cuando
  * cambia de qué se trata, nunca con cada segundo de la cuenta: un lector de
  * pantalla leyendo el reloj cuatro veces por segundo no deja escuchar nada.
@@ -395,8 +405,11 @@ function anunciar(s: Toca): void {
   // no dice otro paso ni vacía ese anuncio. Después, dice lo que pasa sin número de paso.
   const momento = momentoActual();
   if (momento !== null && s.paso <= 2) return;
+  const numero = s.clave === "sigRonda" ? elNumeroYaSalio() : null;
+  if (s.clave === "sigRonda" && numero === null && !enStand()) return;
   if (momento !== null && s.clave) {
-    $("sig-aviso").textContent = s.clave === "sigRonda" ? t("sigAvisoRonda") : `${conMayuscula(s.detalle)}.`;
+    // En el ejemplo lo dice su guía (`ensayo.ts`): no se oye dos veces.
+    $("sig-aviso").textContent = s.clave === "sigRonda" && enEnsayo() ? "" : (numero ?? `${conMayuscula(s.detalle)}.`);
     return;
   }
   // Sin texto (el paso 1) se vacía el aviso: volver al mismo paso con las mismas palabras tiene que ser un cambio
@@ -409,7 +422,7 @@ function anunciar(s: Toca): void {
     $("sig-aviso").textContent = s.detalle;
     return;
   }
-  $("sig-aviso").textContent = s.clave === "sigRonda" ? `${t("sigPaso").replace("{n}", String(s.paso))}. ${t("sigAvisoRonda")}` : `${t("sigPaso").replace("{n}", String(s.paso))}. ${s.detalle}.`;
+  $("sig-aviso").textContent = `${t("sigPaso").replace("{n}", String(s.paso))}. ${numero ?? `${s.detalle}.`}`;
 }
 
 function pintarBarra(s: Toca, mostrar: boolean): void {

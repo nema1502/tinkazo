@@ -92,3 +92,14 @@ describe("la línea bajo el reloj de la página", () => {
     expect(linea()?.dataset.i).toBe("waitLineSinSello");
   });
 });
+
+describe("la tecla de la página cuando salió el número", () => {
+  it.each([["Amigo secreto", NOMBRES.length, "amigoHistEnlaces"], ["Una pizza", 1, "draw"]] as const)("%s: dice lo que abre", async (premio, ganan, clave) => {
+    await sellar(premio, ganan);
+    await vi.advanceTimersByTimeAsync(12_000);
+    const tecla = document.getElementById("btn-draw") as HTMLButtonElement;
+    expect(tecla.disabled).toBe(false);
+    expect(tecla.textContent).toBe(T.es[clave]);
+    expect(tecla.dataset.i).toBe(clave);
+  });
+});

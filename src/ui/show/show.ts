@@ -32,7 +32,7 @@ import { SELECTOR } from "../recomendar";
 import { fondoConSuFoto } from "../../games/mundo/imagenes";
 import { cerrarTira } from "./carta-juego";
 import { premioSellado } from "../juego-por-premio";
-import { alTocarAusente, botonAusente } from "../resultado-ganadores";
+import { alTocarAusente, botonAusente, decirEscena } from "../resultado-ganadores";
 import { claveDelSello, sinSelloAhora } from "../sin-sello-textos";
 import { marcarSiguienteEnGrande } from "../siguiente-en-grande";
 import { pasarEnCuadritos } from "./cuadritos";
@@ -202,6 +202,7 @@ function abrirCapa(clase: string): Capa {
     const teniaElFoco = raiz.contains(document.activeElement);
     for (const f of suya.soltar.reverse()) f();
     raiz.remove();
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     // El teclado y el lector siguen desde donde estaban. Quien la cierra lo puede llevar después a otro lado.
     if (teniaElFoco) {
       if (antes instanceof HTMLElement && antes.isConnected && antes !== document.body && seVe(antes)) antes.focus({ preventScroll: true });
@@ -320,12 +321,9 @@ function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolp
   const ellos = delFinal ?? munecosDelFinal(datosDeGano(s, ganador).clave);
   const datos = (): DatosDeGano => ({ ...datosDeGano(s, ganador), munecos: ellos }), { nombre } = datos();
   delFinal = null;
-  const c = abrirCapa("sg-gano"), lienzo = nodo("canvas", "sg-lienzo"), titulo = nodo("h2", "sr-only pantalla-nombre", nombre), que = nodo("p", "sr-only");
+  const c = abrirCapa("sg-gano"), lienzo = nodo("canvas", "sg-lienzo"), titulo = nodo("h2", "sr-only pantalla-nombre", nombre);
   lienzo.setAttribute("aria-hidden", "true");
-  // Qué se lleva, cuál de los iguales es y entre cuántos salió: el lector lo dice después del nombre.
-  que.id = "sg-que";
-  c.raiz.setAttribute("aria-describedby", que.id);
-  c.raiz.append(lienzo, titulo, que);
+  c.raiz.append(lienzo, titulo);
   // Sigue en el mundo del juego si está en 3D. Si no, en cuadritos.
   let mundo: FiestaAbierta | null = op.hace === Infinity ? null : seguirEnElMundo(c, s, [elUnico(s, ganador)]);
   const quieta = quieto() || op.hace === Infinity, cuadro = lienzo.getContext("2d", { alpha: true });
@@ -377,9 +375,9 @@ function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolp
       return placa.y + placa.h + canto;
     };
     c.tarimaCon = (hueco) => dondeVa(d, W, innerHeight - hueco, medirTexto).tarima.h;
-    c.raiz.setAttribute("aria-label", `${d.titular ?? d.rotulo} ${nombre}`);
+    // Quién ganó y, después, qué se lleva, cuál de los iguales es y entre cuántos salió.
+    decirEscena(c.raiz, `${d.titular ?? d.rotulo} ${nombre}`, [], d.premio?.nombre, d.cual, d.entre);
     c.raiz.dataset.entre = d.entre;
-    que.textContent = [d.rotulo, d.premio?.nombre, d.cual, d.entre].filter(Boolean).join(", ");
     // Los botones no se mueven aunque la escena les haga lugar a otros.
     ubicar(c.raiz, e, d, c.hueco ? dondeVa(d, W, innerHeight, medirTexto).botones : e.donde.botones);
     pintar(quieta ? 0 : Math.max(0, (performance.now() - nace) / 1000));
@@ -480,8 +478,6 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
   const trae = conElMundo ? (capa?.mundo ?? null) : null;
   if (trae && capa) capa.mundo = null;
   const c = abrirCapa(`sg-todos${s.turnos ? " sg-de-turnos" : ""}`), titulo = nodo("h2", "sg-titulo");
-  titulo.id = "sg-titulo";
-  c.raiz.setAttribute("aria-labelledby", titulo.id);
   // El QR llega con el resultado: tiene su lugar desde el principio, y el título y la lista ya se miden con él.
   c.raiz.classList.toggle("sg-con-qr", !s.sinResultado && hayQueComprobar());
   // Si el mundo del juego sigue vivo, el podio es ahí: el que abrió el golpe, o el que trae la escena del último premio.
@@ -509,11 +505,12 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
   c.llenar = (quienes, res) => {
     dicen = quienes;
     dicho = res;
-    titulo.textContent = ts(s.turnos ? ("turnsResultTitle" as "ganaron") : s.stand ? "salieron" : "ganaron");
+    const queEs = (titulo.textContent = ts(s.turnos ? ("turnsResultTitle" as "ganaron") : s.stand ? "salieron" : "ganaron"));
     // Entre cuántos salió, como en la foto del sorteo: un orden de turnos no lo lleva. Tampoco si alguien no estaba: quienes ya tenían su
     // premio salieron de otra lista, con más gente, y una sola cuenta no vale para todos. Que no tiene sello se dice siempre.
     const entre = !app.frozen ? "" : sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : s.turnos || quienes.some((g) => g.lugar < 0) ? "" : entreCuantos(app.frozen.names, quienes.map((g) => g.nombre));
     if (entre) titulo.append(nodo("small", "sg-entre", entre));
+    decirEscena(c.raiz, queEs, quienes.map((g) => g.nombre), entre);
     // Si son los mismos, siguen los que ya subieron: una tabla nueva cortaría su entrada.
     if (tabla.childElementCount !== quienes.length || quienes.some((g, i) => (tabla.children[i] as HTMLElement).dataset.k !== String(g.lugar) || tabla.children[i]?.querySelector(".pantalla-nombre")?.textContent !== g.nombre)) escribir();
     ponerNoEsta(tabla, noEstaDe(s, res));
@@ -1189,8 +1186,7 @@ export function montarElShow(): void {
       const c = abrirCapa("sg-todos sg-amigo"), titulo = nodo("h2", "sg-titulo", t("amigoResultadoT"));
       // Si su hoja no bajó al montar, se vuelve a pedir.
       conElResto(c, () => 0);
-      titulo.id = "sg-titulo";
-      c.raiz.setAttribute("aria-labelledby", titulo.id);
+      decirEscena(c.raiz, titulo.textContent, []);
       c.raiz.append(titulo);
       // La lista es la de la página, con su Mandar en cada persona: dice a quién le falta su enlace y nunca a quién le toca quién.
       traer(c, c.raiz, [tarjetas, $("amigo-aviso")]);

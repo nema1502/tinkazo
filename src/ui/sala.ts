@@ -11,6 +11,7 @@ import { app } from "../state";
 import { parseNames } from "./participants";
 import { pintarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
+import { tabAdentro } from "./tab-adentro";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { contar } from "../contar";
 import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from "../participaciones";
@@ -143,6 +144,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
 
   const cerrar = (): void => {
     back.remove();
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
@@ -151,7 +153,9 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     (abrio?.isConnected ? abrio : document.getElementById("btn-sala"))?.focus({ preventScroll: true });
   };
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") cerrar();
+    if (e.key === "Escape") return cerrar();
+    // Con el código agrandado encima, el teclado es de él.
+    if (!document.querySelector("dialog[open]")) tabAdentro(e, back);
   };
   addEventListener("keydown", tecla);
   back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);

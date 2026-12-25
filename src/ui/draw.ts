@@ -2999,6 +2999,8 @@ function playGame(
     // Si el juego no llegó a montarse, la música de la tarjeta queda sonando.
     stopMusic();
     pantallaDelShow()?.termina();
+    // El juego se esconde y avisa en el mismo instante: lo que sigue puede llevar el foco a la página, que ya no está tapada.
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     finish();
   };
   // El motor anterior, solo con `?motor=clasico` (los auditores). Arranca recién cuando termina la tarjeta: muestra el estadio
@@ -3524,7 +3526,11 @@ export function verDeNuevo(juego?: Game): void {
     replaying = false;
     if (btn) btn.disabled = false;
     forceMotion(false);
-    if (volverA && volverA.isConnected && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
+    // La escena de quien ganó se cierra un instante después del juego, y hasta ahí la página sigue apagada (`lo-tapado.ts`): el foco no cae.
+    queueMicrotask(() => {
+      document.dispatchEvent(new Event("tinkazo:destapar"));
+      if (volverA && volverA.isConnected && volverA.offsetParent !== null) volverA.focus({ preventScroll: true });
+    });
   };
   // Con premios distintos y de a uno (issue #630), como los vio la sala: un show por lugar, del último al primero.
   // También si los que faltaban salieron todos juntos: los de antes de a uno, y después ese juego.

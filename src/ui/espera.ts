@@ -839,6 +839,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     document.removeEventListener("tinkazo:juntos-enlace", alMudar);
     document.removeEventListener("tinkazo:juntos-aviso", alMudar);
     back.remove();
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     if (abierta === yo) abierta = null;
     if (alShow) return;
     soltarPantallaCompleta();
@@ -1237,7 +1238,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       if (fase !== "cuenta") return;
       // Con Freighter la persona aprueba el sorteo en su ventana. Con Pollar (o la cuenta de prueba) no hay otra
       // aprobación: el clic en "Sellar la lista" ya cubre el sorteo de esa lista y se lanza solo cuando nace la ronda.
-      if (sorteo.aMano()) accion("lanzar", t("espAprobar"), t("draw"));
+      if (sorteo.aMano()) accion("lanzar", t("espAprobar"), t(amigo ? "amigoHistEnlaces" : "draw"));
       else sortear();
     },
   };

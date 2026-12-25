@@ -169,8 +169,11 @@ function canonico(x: unknown): string {
 
 const huella = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 32);
 
-/** Lo que se ve de una escena: la vista y su portada. */
-const loQueSeVe = (v: Vista): string => canonico({ v, p: portadaDe(v) });
+/**
+ * Lo que se ve de una escena: la vista y su portada. Lo único que cambió desde la foto es el nombre de la tecla del final del sorteo
+ * (`grabReintentar`, que dice lo que hace): se compara con el de entonces, y su prueba está más abajo.
+ */
+const loQueSeVe = (v: Vista): string => canonico({ v, p: portadaDe(v) }).replaceAll('"grabReintentar"', '"draw"');
 
 function fotoDeAhora(): Record<string, { n: number; huella: string }> {
   const grupos = new Map<string, string[]>();
@@ -458,10 +461,10 @@ describe("con aPedido: sorteo, cada estado del paso abierto para sellar", () => 
     expect(p).toMatchObject({ titulo: "csListo", linea: { clave: "clAparatoListoCel" } });
   });
 
-  it("el final para lanzar un sorteo ya sellado: Listo y Lanzar el sorteo", () => {
+  it("el final para guardar un sorteo que ya salió: Listo y Guardar el sorteo", () => {
     const { v, p } = ver({ activacion: "lista", proteccion: "lista", para: "sorteo" });
     expect(p.titulo).toBe("csListo");
-    expect(v.principal?.clave).toBe("draw");
+    expect(v.principal?.clave).toBe("grabReintentar");
   });
 });
 

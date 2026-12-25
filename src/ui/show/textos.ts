@@ -32,7 +32,7 @@ export const TEXTOS = {
     verPremios: "Ver los premios",
   },
   en: {
-    gano: "Wins",
+    gano: "Winner",
     ganaste: "You won",
     ganasteYa: "You won!",
     salio: "Picked",
