@@ -3,6 +3,7 @@ import { anotarGolpe } from "./state";
 import { MARGEN_BASE, adelgazadoPrendido, horizonteDeMusica, margenMusica, seguirLaGracia } from "./music-margen";
 import { ACORDES, curvaDeTecho, PERFIL_BASE, VUELTAS_PENTATONICAS, type AcordeId, type Golpe, type PerfilMusica } from "./sonidos/carrera";
 import { bomboYBajoChico, festejoPropio, golpePropio, musicaPropia, perfilDeMusica } from "./sonidos/carrera-eleccion";
+import { ritmoPedido } from "./ritmos/eleccion";
 import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pistaRetener, pistaSuena, pistaTension } from "./sonidos/pistas-enganche";
 import { soltarAlTerminar } from "./sonidos/suelta";
 import { empiezaElJuego, suenaCon, terminaElJuego } from "./musica/como-sono";
@@ -270,6 +271,16 @@ interface Session {
   perfil: PerfilMusica | null;
   /** `true` si el bombo y el bajo suenan con la mezcla para parlante chico (`MEZCLA_GRAVE_PARLANTE_CHICO`) y no con la de hoy. */
   parlanteChico: boolean;
+  /** Los pasos de un compás y de un pulso: ocho y cuatro, y en un ritmo de seis por ocho doce y seis. */
+  porCompas: number;
+  porPulso: number;
+  /** El arreglo propio que toca `playStepCarrera`, si lo hay: el de una edición o el que eligió la ronda en un ritmo. */
+  paso: PerfilMusica["paso"] | null;
+  /** En qué compás va un ritmo y con qué tensión empezó: sus capas entran solo en el uno. */
+  compas: number;
+  nivelDelCompas: number;
+  /** Hasta qué hora del audio está contada la tensión de un ritmo (`tensar`). */
+  tensada: number;
   /** El volumen del bus: 0,3, y más si la música de la carrera lo pide para llegar a −18 LUFS. */
   vol: number;
   /** Los golpes por minuto de la música de la carrera: cambian solo al empezar un compás. */
@@ -328,6 +339,7 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   if (viene === "yo") return;
   cur = armarSesion(ctx, destinoDeMezcla(ctx), seed, style, perfil, viene === null ? 0.6 : 0.02);
   if (viene !== null) cur.level = cur.target = cur.piso = viene;
+  if (perfil?.deLaRonda) cur.tensada = ctx.currentTime;
   // La pista de archivo del juego, si la hay y está prendida: reemplaza al secuenciador (`src/sonidos/pistas-enganche.ts`).
   // Si venía sonando la espera, entra en su próximo uno: hasta ahí sigue la de antes.
   const uno = viene === null ? 0 : (acompanante?.uno(ctx) ?? 0);
@@ -406,7 +418,9 @@ function armarSesion(
   // La melodía de la chovena sale del mismo azar, después de lo del andino: los otros
   // juegos suenan igual que antes de que existiera la chovena.
   const cho = style === "chovena" ? writeChovena(rng) : null;
-  const elegida = perfil ? perfil.vueltas[Math.floor(rng() * perfil.vueltas.length)] : undefined;
+  // Un ritmo elige sus acordes y su melodía con su propio azar, así suena la misma música en cualquier aparato.
+  const ronda = perfil?.deLaRonda?.(seed);
+  const elegida = ronda ? ronda.vuelta : perfil ? perfil.vueltas[Math.floor(rng() * perfil.vueltas.length)] : undefined;
   return {
     ctx,
     bus,
@@ -438,6 +452,12 @@ function armarSesion(
     cho,
     perfil,
     parlanteChico: parlanteChico ?? (perfil !== null || bomboYBajoChico()),
+    porCompas: perfil?.pasosPorCompas ?? 8,
+    porPulso: perfil?.pasosPorPulso ?? 4,
+    paso: ronda?.paso ?? perfil?.paso ?? null,
+    compas: -1,
+    nivelDelCompas: 0,
+    tensada: Infinity,
     vol,
     bpm: perfil ? perfil.bpm[0] : 96,
     vuelta: elegida ? elegida.map(acorde) : prog,
@@ -510,7 +530,7 @@ export function musicHold(on: boolean): void {
   }
   s.bus.gain.linearRampToValueAtTime(s.vol, t + 0.03);
   s.next = t + 0.03;
-  s.step = Math.ceil(s.step / 8) * 8;
+  s.step = Math.ceil(s.step / s.porCompas) * s.porCompas;
 }
 
 /**
@@ -540,6 +560,7 @@ export function musicCue(heat: number): void {
   acompanante?.tension(heat);
   if (!s && heat >= 0.99) acompanante?.remata(0, null);
   if (!s || s.won) return;
+  tensar(s, s.ctx.currentTime);
   if (heat >= 0.99) {
     s.won = true;
     if (s.esperaA >= 0) {
@@ -596,10 +617,29 @@ export function musicCue(heat: number): void {
 const beatLength = (s: Session): number =>
   s.style === "chovena" ? 60 / (CHO_BPM * s.tempo) : s.perfil ? 60 / (s.bpm * s.tempo) : 60 / ((96 + 36 * s.level) * s.tempo);
 
+/** Lo que dura un paso: una semicorchea. */
+const pasoLargo = (s: Session): number => beatLength(s) / s.porPulso;
+
 /** Cuánto antes de la hora del audio puede quedar un paso y sonar igual: más que eso es un atraso y se salta. */
 const ATRASO_MAXIMO = 0.04;
 /** Cuánto en el pasado puede quedar una nota ya armada antes de que no suene (segundos del reloj del audio). */
 const NOTA_ATRASADA_S = 0.15;
+
+/** Un paso de la tensión: sube de a poco hacia lo que pide el relator, con un piso que crece con el tiempo. */
+function subirLaTension(s: Pick<Session, "level" | "target" | "piso">, haceQueSuena: number): void {
+  const piso = Math.max(s.piso, Math.min(0.55, 0.12 + haceQueSuena / 50));
+  s.level += (Math.max(s.target, piso) - s.level) * 0.06;
+  s.target = Math.max(piso, s.target - 0.004);
+}
+
+/**
+ * La tensión de un ritmo a una hora del audio. Cuenta los mismos 40 ms en cualquier aparato, corran los avisos del temporizador que corran:
+ * en la música de siempre va una vez por aviso, y un celular lento sube más despacio.
+ */
+function tensar(s: Pick<Session, "level" | "target" | "piso" | "started" | "tensada">, hasta: number): number {
+  for (; s.tensada + 0.04 <= hasta; s.tensada += 0.04) subirLaTension(s, s.tensada - s.started);
+  return s.level;
+}
 
 function tick(): void {
   const s = cur;
@@ -627,11 +667,8 @@ function tick(): void {
   s.ultimoTick = ahora;
   // La tensión sube de a poco aunque el relator no diga nada: el piso crece
   // con el tiempo, así que la música siempre va de menos a más.
-  const elapsed = s.ctx.currentTime - s.started;
-  const floor = Math.max(s.piso, Math.min(0.55, 0.12 + elapsed / 50));
-  const want = Math.max(s.target, floor);
-  s.level += (want - s.level) * 0.06;
-  s.target = Math.max(floor, s.target - 0.004);
+  if (s.perfil?.deLaRonda) tensar(s, s.ctx.currentTime);
+  else subirLaTension(s, s.ctx.currentTime - s.started);
   if (s.won) return;
   if (s.esperaA < 0 && s.ctx.state === "running") suenaCon(pistaSuena() ? "pista" : "armada");
   // Con la pista sonando, el secuenciador no arma nada. Si llegó tarde, lo que venía sonando le deja el lugar: no van las dos juntas.
@@ -653,12 +690,12 @@ function tick(): void {
   // los pasos que quedaron atrás no se tocan de golpe al volver, todos encimados: se pasan en silencio, sin perder
   // el compás, y la música retoma en el paso que corresponde a la hora.
   while (s.next < s.ctx.currentTime - ATRASO_MAXIMO) {
-    s.next += beatLength(s) / 4;
+    s.next += pasoLargo(s);
     s.step++;
   }
 
   while (s.next < s.ctx.currentTime + (s.adelgazar && !escondida ? horizonteDeMusica(s.margen, intervalo) : s.margen)) {
-    const sixteenth = beatLength(s) / 4;
+    const sixteenth = pasoLargo(s);
     // Durante el corte de una sorpresa no suena nada.
     if (s.style === "chovena") playStepChovena(s, s.next, s.step);
     else if (s.next >= s.breakUntil) (s.perfil && !s.perfil.legado ? playStepCarrera : playStep)(s, s.next, s.step);
@@ -685,7 +722,7 @@ function tomarLaPosta(s: Session, tardanza: number, escondida: boolean): void {
     return;
   }
   s.sanos = tardanza < 120 ? s.sanos + 1 : 0;
-  if (a && s.sanos < 8) {
+  if (a && s.sanos < 8 && !(vinoAEscuchar(s) && t - s.esperaA > 3)) {
     // Nunca anda parejo: en este aparato sigue la grabada.
     if (t - s.esperaA > 9) {
       s.tardes = TARDES;
@@ -702,19 +739,22 @@ function tomarLaPosta(s: Session, tardanza: number, escondida: boolean): void {
 /** El último principio de compás que ya está armado y todavía no sonó. Si no queda ninguno, el de un tiempo o de medio, y si no, ya. */
 function unoCerca(s: Session): number {
   const ya = s.ctx.currentTime + 0.12;
-  for (const pasos of [8, 4, 2]) {
-    const t = s.next - ((s.step % pasos) * beatLength(s)) / 4;
+  for (const pasos of [s.porCompas, s.porPulso, s.porPulso / 2]) {
+    const t = s.next - ((s.step % pasos) * beatLength(s)) / s.porPulso;
     if (t >= ya) return t;
   }
   return ya;
 }
+
+/** Alguien pidió este ritmo en la dirección para escucharlo: en un aparato lento suena igual, y no la grabada, que es otra música. */
+const vinoAEscuchar = (s: Session): boolean => !!s.perfil?.deLaRonda && ritmoPedido("") !== null;
 
 /** Desde cuántos ms un tick llega tarde, y cuántos hacen falta para no insistir. */
 const TICK_TARDE_MS = 170;
 const TARDES = 5;
 function relevar(s: Session, intervalo: number): boolean {
   s.tardes = intervalo > TICK_TARDE_MS ? s.tardes + 1 : Math.max(0, s.tardes - 0.2);
-  if (s.tardes < TARDES || s.style === "chovena" || s.hold) return false;
+  if (s.tardes < TARDES || s.style === "chovena" || s.hold || vinoAEscuchar(s)) return false;
   s.tardes = 0;
   const en = acompanante?.releva(s.ctx as AudioContext, unoCerca(s)) ?? null;
   if (en === null) return false;
@@ -796,8 +836,8 @@ function playStep(s: Session, t: number, step: number): void {
 function playStepCarrera(s: Session, t: number, step: number): void {
   const p = s.perfil as PerfilMusica;
   const L = s.level;
-  const inBar = step % 8;
-  const bar = Math.floor(step / 8);
+  const inBar = step % s.porCompas;
+  const bar = Math.floor(step / s.porCompas);
   const chord = s.vuelta[bar % s.vuelta.length] as Chord;
   const c = p.capas;
   if (inBar === 0) s.bpm = L < p.umbrales[0] ? p.bpm[0] : L < p.umbrales[1] ? p.bpm[1] : p.bpm[2];
@@ -807,9 +847,12 @@ function playStepCarrera(s: Session, t: number, step: number): void {
     pasoDelFinal(s, t, step);
     return;
   }
-  // Una edición trae su propio arreglo.
-  if (p.paso) {
-    for (const g of p.paso({ nivel: L, paso: step, dura: beatLength(s) / 4, raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(s, g, t + g.t);
+  // Una edición o un ritmo traen su propio arreglo.
+  if (s.paso) {
+    // La de la hora en que empieza el compás, y no la de cuando se arma: un aparato lento los arma con más adelanto.
+    if (bar !== s.compas) s.nivelDelCompas = tensar({ ...s }, t);
+    s.compas = bar;
+    for (const g of s.paso({ nivel: p.deLaRonda ? s.nivelDelCompas : L, paso: step, dura: pasoLargo(s), raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(s, g, t + g.t);
     return;
   }
 
@@ -869,7 +912,7 @@ function playStepCarrera(s: Session, t: number, step: number): void {
 
 /** Los últimos tres segundos de la música: solo el bombo, al pulso y cada vez más fuerte. */
 function pasoDelFinal(s: Session, t: number, step: number): void {
-  if (step % 4 === 0) bombo(s, t, 0.45 + 0.65 * Math.min(1, Math.max(0, (t - s.soloBombo) / 3)));
+  if (step % s.porPulso === 0) bombo(s, t, 0.45 + 0.65 * Math.min(1, Math.max(0, (t - s.soloBombo) / 3)));
 }
 
 /** La caja de la comparsa: un golpe seco de ruido, con un cuerpo corto que cae de tono para que se oiga en un parlante chico. */
@@ -926,7 +969,7 @@ export function musicaPorPartes(ctx: BaseAudioContext, destino: AudioNode, o: Pe
     while (s.next < Math.min(fin, hasta)) {
       s.level = o.nivel(s.next);
       if (o.soloBomboDesde !== undefined && s.next >= o.soloBomboDesde && s.soloBombo < 0) s.soloBombo = s.next;
-      const sixteenth = beatLength(s) / 4;
+      const sixteenth = pasoLargo(s);
       if (s.soloBombo >= 0) pasoDelFinal(s, s.next, s.step);
       else if (s.perfil && !s.perfil.legado) playStepCarrera(s, s.next, s.step);
       else playStep(s, s.next, s.step);
@@ -1118,6 +1161,7 @@ export function tocarEnBanda(b: Banda, g: Golpe, t: number): void {
       b.bus.gain.setValueAtTime(b.vol, t);
       break;
     default:
+      b.perfil?.percusion?.(b, g, t);
       break;
   }
 }
@@ -1175,7 +1219,7 @@ function env(ctx: BaseAudioContext, t: number, peak: number, attack: number, dec
  * Conecta la salida de una nota al bus (y a la sala, con `conSala`) y la anota para soltarla cuando terminó de sonar. `fin` es la hora de
  * la última parada de sus fuentes. Todo instrumento pasa por acá: lo vigila `sonidos/suelta-todo.test.ts`.
  */
-function alBus(s: Session, nodo: AudioNode, fin: number, conSala = false): void {
+export function alBus(s: Session, nodo: AudioNode, fin: number, conSala = false): void {
   nodo.connect(s.bus);
   if (conSala) nodo.connect(s.wet);
   soltarAlTerminar(s.ctx, nodo, fin);
@@ -1434,6 +1478,8 @@ function siku(s: Session, t: number, semis: number, len: number, pan: number, v:
 function finale(s: Session, t: number): void {
   // Si se eligió un golpe y un festejo para la carrera, lo que suena es eso (`src/sonidos/carrera-uso.ts`): acá no.
   const golpeMio = golpePropio(), festejoMio = festejoPropio();
+  // Un ritmo lleva su propio volumen: el golpe de quien gana suena tan fuerte como con la música de siempre.
+  if (s.perfil?.deLaRonda) s.bus.gain.setValueAtTime((s.vol = 0.3), t);
   if (!golpeMio) {
     bombo(s, t, 1.2);
     kick(s, t);
