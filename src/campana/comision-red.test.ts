@@ -33,11 +33,13 @@ interface Cambios {
   ok?: boolean;
   creado?: string;
   ficha?: string;
+  id?: string;
 }
 
 /** Un registro de `payments?join=transactions` de Horizon con lo que importa. */
 function pago(c: Cambios = {}): Record<string, unknown> {
   return {
+    ...(c.id === undefined ? {} : { id: c.id }),
     type: c.type ?? "payment",
     transaction_successful: c.ok ?? true,
     to: c.to ?? CUENTA,
@@ -247,6 +249,31 @@ describe("mirar los pagos de la cuenta que recibe", () => {
 });
 
 describe("la mirada completa", () => {
+  it("con el pago de esta compu lee esa transacción y no recorre ninguna historia", async () => {
+    const hash = "ab".repeat(32);
+    const r = red([{ cuerpo: pagina([pago({ id: "1" })]) }]);
+    expect(await mirarLaComisionEnLaRed({ ...BUSQUEDA, origen: ORIGEN, pagos: [hash] }, UMBRAL, { fetch: r.fetch })).toEqual({ tipo: "pagada", suma: 19_000_000n });
+    expect(r.pedidos).toHaveLength(1);
+    expect(new URL(r.pedidos[0] ?? "").pathname).toBe(`/transactions/${hash}/payments`);
+  });
+
+  it("dos pagos de esta compu suman, y una operación que viene dos veces cuenta una", async () => {
+    const mitad = (id: string) => ({ cuerpo: pagina([pago({ id, amount: "0.9500000" })]) });
+    const dos = { ...BUSQUEDA, origen: ORIGEN, pagos: ["ab".repeat(32), "cd".repeat(32)] };
+    expect(await mirarLaComisionEnLaRed(dos, UMBRAL, { fetch: red([mitad("1"), mitad("2")]).fetch })).toEqual({ tipo: "pagada", suma: 19_000_000n });
+    const repetida = red([mitad("1"), mitad("1"), { cuerpo: pagina([]) }]);
+    expect(await mirarLaComisionEnLaRed(dos, UMBRAL, { fetch: repetida.fetch })).toEqual({ tipo: "no-pagada", suma: 9_500_000n });
+  });
+
+  it("un pago de esta compu con otra nota, de otra cuenta, viejo o que no se pudo leer no cuenta, y sigue la mirada de siempre", async () => {
+    for (const malo of [{ memo: "1" }, { from: OTRA }, { creado: "2020-01-01T00:00:00Z" }, { ok: false }]) {
+      const r = red([{ cuerpo: pagina([pago({ id: "1", ...malo })]) }, { cuerpo: pagina([]) }]);
+      expect(await mirarLaComisionEnLaRed({ ...BUSQUEDA, origen: ORIGEN, pagos: ["ab".repeat(32)] }, UMBRAL, { fetch: r.fetch }), JSON.stringify(malo)).toEqual({ tipo: "no-pagada", suma: 0n });
+    }
+    const caida = red([{ estado: 500 }, { cuerpo: pagina([pago()]) }]);
+    expect(await mirarLaComisionEnLaRed({ ...BUSQUEDA, origen: ORIGEN, pagos: ["ab".repeat(32)] }, UMBRAL, { fetch: caida.fetch })).toEqual({ tipo: "pagada", suma: 19_000_000n });
+  });
+
   it("si la propia historia lo muestra pagado, no pide más", async () => {
     const r = red([{ cuerpo: pagina([pago()]) }]);
     expect(await mirarLaComisionEnLaRed({ ...BUSQUEDA, origen: ORIGEN }, UMBRAL, { fetch: r.fetch })).toEqual({ tipo: "pagada", suma: 19_000_000n });

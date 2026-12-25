@@ -762,6 +762,8 @@ describe("un pago sirve a un solo evento", () => {
         formaDeLaNota: async () => null,
         // Estos topes de mentira no hablan de la lista de Tus campañas: el evento es libre y guardarla siempre sale bien.
         eventoLibre: async () => true,
+        guardada: async () => null,
+        horario: async () => true,
         guardarCampana: async () => ({ ok: true }),
       },
     });

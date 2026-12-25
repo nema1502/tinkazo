@@ -17,7 +17,8 @@ import type { CampanaFirmada, ReemplazoDeSala, ReservaDeEvento } from "./campana
 
 /** Lo que se le pide al objeto de cupos. */
 export interface PuertoDeCupos {
-  reservarCampana(evento: string, reemplazo: ReemplazoDeSala | null): Promise<ReservaDeEvento>;
+  /** `cuenta` es la que nombra el archivo firmado, o null: un evento nuevo gasta también de su tope. */
+  reservarCampana(evento: string, reemplazo: ReemplazoDeSala | null, cuenta: string | null): Promise<ReservaDeEvento>;
   /** Confirma la sala creada. Con el archivo firmado: de él salen la dueña del evento y la fila de Tus campañas. */
   confirmarCampana(evento: string, reserva: string, sala: string, huella: string, c: CampanaFirmada): Promise<boolean>;
   /** La sala confirmada del evento si su token tiene esta huella, con el instante en que se reservó. */
@@ -35,7 +36,7 @@ export interface PuertoDeSalas {
 
 export type CreacionDeCampana =
   | { ok: true; id: string; /** Si ya estaba creada: cuándo, para que `vence` sea el de esa sala y no uno nuevo. */ creadaEn: number | null }
-  | { ok: false; motivo: "ya-existe" | "cupo-campanas" | "ocupado" };
+  | { ok: false; motivo: "ya-existe" | "cupo-campanas" | "cupo-evento" | "cupo-cuenta" | "ocupado" };
 
 /** Ids distintos que se prueban antes de rendirse: uno ocupado es rarísimo, cinco seguidos es un problema. */
 export const INTENTOS_DE_ID = 5;
@@ -54,7 +55,7 @@ export async function crearSalaDeCampana(a: {
   huellaDe: (token: string) => Promise<string>;
   nuevoId: () => string;
 }): Promise<CreacionDeCampana> {
-  let permiso = await a.cupos.reservarCampana(a.c.evento, null);
+  let permiso = await a.cupos.reservarCampana(a.c.evento, null, a.c.organizadora);
   if (!permiso.ok && permiso.motivo === "ya-existe" && permiso.sala !== null && a.propio) {
     // El pedido de antes sí creó la sala y la respuesta no llegó: con el mismo token, es la misma persona y la misma sala.
     const previa = await a.cupos.salaDelIntento(a.c.evento, await a.huellaDe(a.token));
@@ -65,7 +66,7 @@ export async function crearSalaDeCampana(a: {
     // mira: la respuesta es la misma que con la sala viva y no dice nada de ella.
     if (!(await a.salas.viva(permiso.sala))) {
       const reemplazo = { sala: permiso.sala, huella: await a.huellaDe(a.anterior) };
-      permiso = await a.cupos.reservarCampana(a.c.evento, reemplazo);
+      permiso = await a.cupos.reservarCampana(a.c.evento, reemplazo, a.c.organizadora);
     }
   }
   if (!permiso.ok) return { ok: false, motivo: permiso.motivo };

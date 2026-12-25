@@ -113,6 +113,8 @@ describe("crear la campaña", () => {
       [409, { error: "ya-existe" }, "ya-existe"],
       [400, { error: "forma" }, "forma"],
       [429, { error: "cupo-campanas" }, "cupo-campanas"],
+      [429, { error: "cupo-evento" }, "cupo-evento"],
+      [429, { error: "cupo-cuenta" }, "cupo-cuenta"],
       [503, { error: "sin-llave" }, "red"],
       [503, { error: "ocupado" }, "red"],
       [500, undefined, "red"],

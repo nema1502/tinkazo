@@ -46,6 +46,7 @@ import {
   type CampanaDeCuenta,
   type EstadoDeSala,
   type FallaAlCrear,
+  type PedidoDeActivar,
   type FallaDeSala,
   type FaseDeSala,
   MOTIVOS,
@@ -289,7 +290,7 @@ export interface DepsDelPanelDeCampana {
    * Le pide a la sala que firme el borrador de una campaña (`POST /v1/activar`) con la sesión de quien organiza. Sin esto, o sin
    * `sesion`, un borrador no se puede activar y el panel lo dice.
    */
-  activar?: (pedido: { texto: string; sesion: string }) => Promise<ResultadoDeActivar>;
+  activar?: (pedido: PedidoDeActivar) => Promise<ResultadoDeActivar>;
   /**
    * Si la sala puede activar ahora (ella y el portero, prendidos y con sus llaves). Se pregunta al tomar un borrador, antes de
    * ofrecer el pago: con un no, no se cobra. Sin esto se da por sí.
@@ -574,6 +575,8 @@ const TEXTO_DE_FALLA_AL_CREAR: Record<FallaAlCrear, string> = {
   "ya-existe": "cpoYaExiste",
   vencida: "cpoVencida",
   "cupo-campanas": "cpoMuchas",
+  "cupo-evento": "cpoMuchasEvento",
+  "cupo-cuenta": "cpoMuchasCuenta",
   origen: "cpoSinConexion",
   // No es una falta de conexión: repetir el pedido no lo arregla. Al abrir la inscripción lo dicen el título y la línea.
   "personas-apagadas": "cpoPersonasNoL",
@@ -2116,7 +2119,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const token = await deps.sesion();
     if (borrador !== b) return;
     if (token === null || token === "") return fallo("sesion");
-    const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token });
+    // Con qué transacciones pagó esta compu: la sala lee esas antes que la historia de la cuenta.
+    const pagos = cm?.pagos() ?? [];
+    const r = await deps.activar({ texto: JSON.stringify({ ...b, organizadora: cuenta }), sesion: token, ...(pagos.length > 0 ? { pagos } : {}) });
     if (borrador !== b) return;
     if (!r.ok) return fallo(r.motivo, r.campo, r.falta);
     // Lo que la sala firmó se lee con el mismo lector de siempre: si no se entiende, no se sigue.
@@ -2316,6 +2321,14 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // y sin texto en `campanas_de_cuenta`. No se ofrece armarla de nuevo, que soltaría el borrador: se dice a quién escribir
         // y con qué nota.
         return pagoDeCuentas(null);
+      case "otra-hora":
+        // Este evento ya se activó con otro horario. Armarla de nuevo soltaría el borrador con el evento que identifica el pago: se
+        // ofrece escribir, con la nota.
+        return {
+          titulo: tx("cpoAcOtraHoraT"),
+          linea: fmt("cpoAcOtraHoraL", { nota: campana !== null ? notaDeLaComision(campana.evento) : "" }),
+          principal: { texto: tx("cpoAcEscribir"), accion: "escribir", apagado: false },
+        };
       case "evento-devuelto":
         // Tinkazo devolvió la inscripción de este evento: reintentar no la reabre, así que no se reintenta ni sola ni a mano. Se
         // ofrece armar la campaña con el día nuevo, que es otro evento.

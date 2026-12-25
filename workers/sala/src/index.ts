@@ -218,6 +218,8 @@ import {
   avisarGanadora as avisarEnCampana,
   cambioValido,
   cierreValido,
+  campanasPorCuenta,
+  campanasPorDia,
   confirmarEventoSql,
   conexionDePersonasApurada,
   contarRechazo,
@@ -363,8 +365,10 @@ import {
   cupoDeCuenta,
   duenaDelEvento,
   eventoLibre,
+  firmaGuardada,
   formaDeLaNota,
   guardarCampanaDeCuenta,
+  horarioDelEvento,
   leerCorteDeCuentas,
   marcarEventoSellado,
   motivoDeCorteDescartado,
@@ -380,6 +384,7 @@ import type {
   CampanaParaGuardar,
   FichaDeCampana,
   FilaDeLaLista,
+  HorarioParaActivar,
   PreparacionDeToma,
   PuertoDeBarrido,
   TipoDeTope,
@@ -455,6 +460,10 @@ export interface Env extends VariablesDeActivar, VariablesDeLlaveAuto, Variables
    * los premios no depende de esto: los de una campaña en curso se terminan igual.
    */
   CUENTA_DEL_PREMIO?: string;
+  /** Cuántos eventos nuevos abren su sala por día entre todos, en cifras. Sin ella, o mal escrita, 20 (`campanasPorDia`). */
+  CAMPANAS_POR_DIA?: string;
+  /** De esos, cuántos puede abrir una misma cuenta, en cifras. Sin ella, o mal escrita, 10 (`campanasPorCuenta`). */
+  CAMPANAS_POR_CUENTA_DIA?: string;
   /**
    * En una campaña de personas con premios en dólares, el código que muestra quien ganó abre su premio (`premios.ts`): solo con "1", y si
    * el sitio que crea la sala lo pide, y donde quien ganó puede volver a entrar con su Google (`PREMIO_DE_LA_PERSONA` y `PERFILES`). Se
@@ -715,6 +724,16 @@ export class Cupos extends DurableObject<Env> {
     return guardarCampanaDeCuenta(this.sql, { ...c, ahora: Date.now() });
   }
 
+  /** Si el evento se puede activar con estas horas y, con `fijar`, las deja anotadas (ver `horarioDelEvento`). */
+  async activarHorario(h: HorarioParaActivar, fijar: boolean): Promise<boolean> {
+    return horarioDelEvento(this.sql, { ...h, fijar, ahora: Date.now() });
+  }
+
+  /** La firma que ya tiene esta cuenta para este mismo texto del evento, o null (ver `firmaGuardada`). */
+  async activarGuardada(cuenta: string, evento: string, texto: string): Promise<string | null> {
+    return firmaGuardada(this.sql, { cuenta, evento, texto });
+  }
+
   /** El primer paso de pasar una campaña a otra compu: dueña, pausa de 60 segundos y generación nueva (ver `prepararToma`). */
   async prepararToma(cuenta: string, evento: string, huellaNueva: string): Promise<PreparacionDeToma> {
     return prepararToma(this.sql, { cuenta, evento, huellaNueva, ahora: Date.now() });
@@ -794,10 +813,12 @@ export class Cupos extends DurableObject<Env> {
   /**
    * Reserva el evento de una campaña firmada, con su propio cupo fuera de las salas de todos los días. `reemplazo` es la
    * sala que tenía el evento, que quien llama comprobó que ya no existe, con la huella del token de esa sala que presentó:
-   * así el evento se vuelve a usar con el mismo archivo, pero solo en manos de quien lo organizaba.
+   * así el evento se vuelve a usar con el mismo archivo, pero solo en manos de quien lo organizaba. `cuenta` es la que nombra
+   * el archivo firmado: un evento nuevo gasta también de su tope.
    */
-  async reservarCampana(evento: string, reemplazo: ReemplazoDeSala | null): Promise<ReservaDeEvento> {
-    return reservarEventoSql(this.sql, evento, Date.now(), reemplazo);
+  async reservarCampana(evento: string, reemplazo: ReemplazoDeSala | null, cuenta: string | null = null): Promise<ReservaDeEvento> {
+    const topes = { cuenta, porDia: campanasPorDia(this.env.CAMPANAS_POR_DIA), porCuenta: campanasPorCuenta(this.env.CAMPANAS_POR_CUENTA_DIA) };
+    return reservarEventoSql(this.sql, evento, Date.now(), reemplazo, topes);
   }
 
   /**
@@ -3061,7 +3082,10 @@ const rutas = {
       if (!creada.ok) {
         // Con la sala viva solo se dice que ya existe: el token de quien organiza es de quien la creó.
         const estado = creada.motivo === "ya-existe" ? 409 : creada.motivo === "ocupado" ? 503 : 429;
-        const extra = creada.motivo === "cupo-campanas" ? { ...h, "Retry-After": "86400" } : h;
+        // Los topes son del día UTC. El de todos dice un día entero, como siempre, y los propios, lo que falta para la medianoche.
+        const propio = creada.motivo === "cupo-evento" || creada.motivo === "cupo-cuenta";
+        const espera = propio ? Math.max(1, Math.ceil((86_400_000 - (Date.now() % 86_400_000)) / 1000)) : 86_400;
+        const extra = estado === 429 ? { ...h, "Retry-After": String(espera) } : h;
         return json({ error: creada.motivo }, estado, extra);
       }
       return json({ id: creada.id, token, vence: (creada.creadaEn ?? Date.now()) + vida }, 201, h);
@@ -3094,6 +3118,8 @@ const rutas = {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));
             return cupos.eventoLibre(cuenta, evento);
           },
+          horario: (h, fijar) => cupos.activarHorario(h, fijar),
+          guardada: (cuenta, evento, texto) => cupos.activarGuardada(cuenta, evento, texto),
           guardarCampana: (campana) => cupos.guardarCampana(campana),
         },
         registrar,

@@ -46,6 +46,9 @@ export type FallaAlCrear =
   | "ya-existe"
   | "vencida"
   | "cupo-campanas"
+  /** La sala de ese evento ya se volvió a crear todas las veces de hoy, o esa cuenta ya abrió todos sus eventos de hoy. */
+  | "cupo-evento"
+  | "cupo-cuenta"
   | "origen"
   | "personas-apagadas"
   /** Tinkazo devolvió la inscripción de ese evento: no se crea su sala, y se arma la campaña con el día nuevo. */
@@ -118,6 +121,8 @@ const DE_LA_SALA: Record<string, FallaAlCrear> = {
   "ya-existe": "ya-existe",
   vencida: "vencida",
   "cupo-campanas": "cupo-campanas",
+  "cupo-evento": "cupo-evento",
+  "cupo-cuenta": "cupo-cuenta",
   origen: "origen",
   "personas-apagadas": "personas-apagadas",
   "personas-configuracion": "personas-apagadas",
@@ -214,6 +219,8 @@ export type MotivoDeActivar =
   | "sin-pollar"
   | "sin-respuesta"
   | "cuentas-con-dolares"
+  /** Ese evento ya se activó con otra hora de abrir (`409 evento-otra-hora`): con el mismo pago no se cambia. */
+  | "otra-hora"
   /** Tinkazo devolvió la inscripción de ese evento (`409 evento-devuelto`): no se reintenta, y se arma la campaña con el día nuevo. */
   | "evento-devuelto";
 
@@ -247,6 +254,8 @@ const DE_ACTIVAR: Record<string, MotivoDeActivar> = {
   "503:personas-apagadas": "apagada",
   // Una campaña de cuentas con premios en dólares: la sala ya no la activa sola. Reintentar no la arregla.
   "409:cuentas-con-dolares": "cuentas-con-dolares",
+  // Ya se activó con otro horario: reintentar no lo cambia.
+  "409:evento-otra-hora": "otra-hora",
   // Tinkazo devolvió la inscripción de ese evento: reintentar no la reabre.
   "409:evento-devuelto": "evento-devuelto",
 };
@@ -272,6 +281,13 @@ export async function salaPuedeActivar(dep: DependenciasOrg = {}, servicio = ser
 }
 const ES_FIRMA_ACTIVADA = /^(?:[0-9a-f]{128}|[A-Za-z0-9_-]{86})$/u;
 
+/** Lo que se le manda a la sala para activar. `pagos` son los hash de las transacciones con que esta compu pagó, si los conoce. */
+export interface PedidoDeActivar {
+  texto: string;
+  sesion: string;
+  pagos?: readonly string[];
+}
+
 /**
  * Le pide a la sala que firme y deje lista la campaña de un borrador, con la sesión de Google de quien organiza. La sala
  * comprueba en la red que la comisión se pagó desde esa cuenta y que hay fondos, y recién entonces firma: el sitio no manda
@@ -279,7 +295,7 @@ const ES_FIRMA_ACTIVADA = /^(?:[0-9a-f]{128}|[A-Za-z0-9_-]{86})$/u;
  * Con la respuesta buena el archivo es el de siempre: sigue el camino de crear la sala.
  */
 export async function activarCampana(
-  pedido: { texto: string; sesion: string },
+  pedido: PedidoDeActivar,
   dep: DependenciasOrg = {},
   servicio = servicioDeSala(),
 ): Promise<ResultadoDeActivar> {
@@ -287,7 +303,8 @@ export async function activarCampana(
   const r = await llamar(conPlazo, `${servicio}/v1/activar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texto: pedido.texto, sesion: pedido.sesion }),
+    // Una sala que todavía no conoce `pagos` no lo mira.
+    body: JSON.stringify({ texto: pedido.texto, sesion: pedido.sesion, ...(pedido.pagos?.length ? { pagos: pedido.pagos } : {}) }),
   });
   if (!r) return { ok: false, motivo: "sin-respuesta" };
   const x = (await r.json().catch(() => null)) as Record<string, unknown> | null;

@@ -118,7 +118,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 
 | Pedido | Qué hace | Límite o permiso |
 | --- | --- | --- |
-| `POST /v1/campana` | Crea la sala: `201 {"id","token","vence"}` | Una sala viva por evento y 20 creadas por día UTC, fuera del cupo general |
+| `POST /v1/campana` | Crea la sala: `201 {"id","token","vence"}` | Una sala viva por evento, y los topes del día que se explican abajo, fuera del cupo general |
 | `GET /v1/sala/<id>/campana` | Devuelve `{"texto","firma"}`, exactamente como llegaron | Sin token |
 | `GET /v1/sala/<id>/campana/estado?p=P` | Devuelve `{"fase","total","cierraMs","pase","quitadas","correo"}`. Con la lista sellada o sorteada suma `"sorteo"` (el número) y `"ronda"` (la del sello, si la sala la guardó). Con un token suma `"tuya"`: verdadero si es el vigente, falso si otra compu ya tomó la campaña. En una campaña de personas con `PERFILES` prendida suma `"perfil": true` (apagada, el campo no existe), y donde el premio es de la persona, `"vuelve": true`: con la lista cerrada, quien se anotó vuelve a lo suyo con su Google. Pasadas las 24 horas, si queda algún premio sin mandar, dice `"vuelve": "premio"`: la lista ya se borró y vuelve solo quien tiene el suyo pendiente | Sin token. Sin pase y sin token se recuerda 2 segundos en el borde |
 | `GET /v1/sala/<id>/campana/pase` | Devuelve `{"p","hasta"}` para la pantalla | Con el token |
@@ -146,11 +146,23 @@ token. Si la reserva nunca llegó a confirmarse, el mismo archivo vuelve a servi
 el mismo archivo firmado vuelve a servir solo con `Authorization: Bearer <token de esa sala>`: el archivo es público desde que
 la sala existe (`GET campana`), y sin ese token cualquiera que lo copió se quedaría con el evento y con un token nuevo apenas
 quien organiza cierra. Sin el token, o con otro, contesta el mismo `409 {"error":"ya-existe"}`. Si el token se perdió con la
-sala, hace falta otro archivo con otro `evento`. El cupo de 20 por día cuenta solo las salas que de verdad se crearon, aunque
-después se cierren; si ya están las 20, contesta `429 {"error":"cupo-campanas"}` con `Retry-After: 86400`. La sala vive
+sala, hace falta otro archivo con otro `evento`. La sala vive
 **24 horas** y su alarma borra todo al vencer, menos lo justo de los premios en dólares que esperan a su persona (El premio es de la
 persona, más abajo). Un ensayo con el mismo evento ya no quema el evento del sábado: alcanza con cerrar
 la sala del ensayo y crear la nueva con su token.
+
+Los topes son por día UTC y cuentan solo las salas que de verdad se crearon, aunque después se cierren:
+
+- **Los eventos nuevos de todos**: 20, o lo que diga la variable `CAMPANAS_POR_DIA` (de 1 a 1000). Pasado eso,
+  `429 {"error":"cupo-campanas"}` con `Retry-After: 86400`.
+- **Los eventos nuevos de una cuenta**, la que nombra el archivo firmado: 10, o lo que diga la variable `CAMPANAS_POR_CUENTA_DIA` (de 1
+  a 1000). Son más que las 5 que activa por día, porque lo activado en días distintos puede abrir el mismo. Pasado eso,
+  `429 {"error":"cupo-cuenta"}`.
+- **Volver a crear la sala de un evento** que se cerró o venció: 5 veces por evento. No gasta de los otros dos, así un ensayo nunca
+  le quita lugar a otra empresa, y se puede aunque el cupo de todos esté lleno. Pasado eso, `429 {"error":"cupo-evento"}`.
+
+Los dos últimos traen en `Retry-After` lo que falta para la medianoche UTC. Un sitio que no conoce esos dos motivos dice que no hay
+conexión y deja probar de nuevo.
 
 Las fases posibles son `lista`, `abierta`, `cerrada`, `sellada` y `sorteada`. Quien organiza puede abrir una lista, cerrar una
 campaña abierta, volver a abrirla o correr el cierre mientras está abierta. Un cierre nuevo tiene que quedar entre un minuto y
@@ -665,7 +677,9 @@ comisión del evento se pagó desde la cuenta de quien organiza. La llave de sie
 acepta lo que firme cualquiera de las dos (la pública de la segunda se deriva en el momento del secreto: no se escribe en el código).
 
 Pedido, desde un origen permitido, JSON de hasta 24.000 bytes con `Content-Length`:
-`{"texto": <el JSON de la campaña>, "sesion": <la sesión de quien organiza>}`. Contesta `200`
+`{"texto": <el JSON de la campaña>, "sesion": <la sesión de quien organiza>, "pagos"?: [<hash>]}`. `pagos` son los hash de las
+transacciones con que la compu de quien organiza pagó, hasta 4: un sitio de antes no los manda, y lo que no tiene la forma se
+ignora. Contesta `200`
 `{"texto","firma","evento","organizadora"}`: `texto` es el JSON compacto que se firmó y `firma` es Ed25519 en hexadecimal (128
 caracteres). `POST /v1/campana` acepta esa firma, y también la de siempre en base64url. Ed25519 es determinista: repetir el mismo
 pedido da la misma firma.
@@ -742,12 +756,26 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    en `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
 4b. El evento tiene una sola dueña (ver Tus campañas, abajo): si ya es de otra cuenta, `409 {"error":"evento-ajeno"}` sin mirar
    la red.
-5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta), en la historia
-   de la cuenta de la sesión (la de Tinkazo la puede llenar cualquiera con pagos chicos): pagos de USDC de Circle a
+   Y abre una sola vez: si ya se activó con otra hora de abrir, `409 {"error":"evento-otra-hora"}`, también sin mirar la red. La hora
+   del sorteo sí se corre con el mismo pago, hasta 12 horas después de abrir y mientras el evento no esté sellado: más allá, o si no
+   se sabe la hora de abrir, es el mismo `409`. Las horas de antes las dice la campaña guardada en Tus campañas y, si no está, las
+   columnas `abre_ms` y `sorteo_ms` de `activar_nota`.
+   Las horas quedan fijas recién al entregar la firma: si la activación falló antes, se pueden cambiar. Cambiar otra cosa (los
+   premios, el lugar, la hora de cierre) no pasa por acá, y el nombre del evento no se compara con las horas: uno sin el día en el
+   nombre vale igual. Los archivos ya firmados siguen creando su sala. Un sitio que no conoce este motivo dice que no hay conexión.
+4c. El mismo texto otra vez: si la cuenta ya tiene guardada en Tus campañas la firma de este mismo texto, y es la que la sala haría
+   hoy, no se busca el pago, que ya se vio la primera vez, ni se gasta el tope por cuenta. Los fondos de los premios sí se miran: si ya
+   no están, `402 sin-fondos` antes de abrir la inscripción, y si la red no contesta se entrega la firma igual. El acceso del portero
+   (paso 8) se pide siempre: un evento devuelto no se entrega de nuevo.
+5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta). Primero, las
+   transacciones que dice `pagos` (`/transactions/<hash>/payments?join=transactions`), que se encuentran
+   de una vez por más larga que sea la historia de la cuenta. Decir un hash no prueba nada: cada pago pasa por las mismas comprobaciones, y una operación
+   cuenta una sola vez. Si no alcanzan, no se pudieron leer o no vinieron, la historia de la cuenta de la sesión, que trae lo que
+   esa cuenta mandó y también lo que recibió. En los dos casos cuentan los pagos de USDC de Circle a
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
    (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200. Si Horizon no contesta o
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). De la historia mira hasta 3 páginas de 200. Si Horizon no contesta o
    quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
    `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no

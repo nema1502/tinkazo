@@ -1,3 +1,4 @@
+import { hashesDePagos } from "../campana/comision-pagos";
 import { eventoDeLaCampana, servicioDeLaCampana, type CobroDelEvento } from "../campana/cobro-evento";
 import { enlaceDePago, notaDeLaComision, totalDePremios, umbralPagado } from "../campana/comision";
 import { costoQueSeDescuenta } from "../campana/comision-cuenta";
@@ -184,6 +185,8 @@ export interface ControlDeComision {
   datosDelPlegado: () => { cuenta: string; monto: bigint; nota: string; enlace: string } | null;
   /** Lo que la red ya vio llegar con la nota del evento, aunque no alcance: 0 si todavía no se miró o no se pudo ver. */
   llegado: () => bigint;
+  /** Los hash de los pagos de esta campaña que mandó esta compu, para que la sala lea esas transacciones. */
+  pagos: () => string[];
 }
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -212,6 +215,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
   let epoca = 0;
   /** La marca cuando el almacén no deja guardar: vive lo que vive la pestaña. */
   let marcaEnMemoria: Marca | null = null;
+  /** Los pagos de esta compu, para cuando el almacén no deja guardar. */
+  let pagosEnMemoria: { evento: string; hashes: string[] } | null = null;
   let pararEspera: (() => void) | null = null;
   let pararDuda: (() => void) | null = null;
   let etapaDelPago: "armando" | "mandado" | null = null;
@@ -267,9 +272,25 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     }
   }
 
-  function guardarPagado(evento: string, hash: string | null, umbral: bigint): void {
+  /** Los hash de los pagos de este evento que mandó esta compu, el más nuevo primero: el que está en el aire y los guardados. */
+  function pagosDe(evento: string): string[] {
+    let guardado: unknown = null;
     try {
-      ctx.almacen?.setItem(claveDeLoPagado(evento), JSON.stringify({ pagada: hash ?? "", umbral: umbral.toString() }));
+      const t = ctx.almacen?.getItem(claveDeLoPagado(evento));
+      guardado = t ? JSON.parse(t) : null;
+    } catch {
+      guardado = null;
+    }
+    const x = esObjeto(guardado) ? guardado : {};
+    const deAntes = pagosEnMemoria?.evento === evento ? pagosEnMemoria.hashes : [];
+    return hashesDePagos([leerMarca(evento)?.hash, x.pagada, ...(Array.isArray(x.pagos) ? (x.pagos as unknown[]) : []), ...deAntes]);
+  }
+
+  function guardarPagado(evento: string, hash: string | null, umbral: bigint): void {
+    const pagos = hashesDePagos([hash, ...pagosDe(evento)]);
+    pagosEnMemoria = { evento, hashes: pagos };
+    try {
+      ctx.almacen?.setItem(claveDeLoPagado(evento), JSON.stringify({ pagada: hash ?? "", umbral: umbral.toString(), pagos }));
     } catch {
       /* sin almacenamiento: la próxima vez se vuelve a mirar la red */
     }
@@ -441,8 +462,9 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     // la frena antes de ofrecer cargar o pagar (`solo-google`).
     const origen = billetera !== "otra" ? cuenta : null;
     const marca = leerMarca(c.evento);
+    const pagos = pagosDe(c.evento);
     const [lectura, elSaldo, elPortero] = await Promise.all([
-      deps.mirarRed({ cuenta: cfg.cuenta, nota: n.nota, desde: n.desde, origen }, n.umbral),
+      deps.mirarRed({ cuenta: cfg.cuenta, nota: n.nota, desde: n.desde, origen, ...(pagos.length > 0 ? { pagos } : {}) }, n.umbral),
       origen !== null ? deps.saldo(origen) : Promise.resolve(null),
       origen !== null ? deps.portero(origen, cfg.costo) : Promise.resolve(null),
     ]);
@@ -873,5 +895,9 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     },
     datosDelPlegado,
     llegado,
+    pagos: () => {
+      const c = ctx.campana();
+      return c ? pagosDe(c.evento) : [];
+    },
   };
 }
