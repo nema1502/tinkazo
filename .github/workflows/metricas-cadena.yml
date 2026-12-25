@@ -55,18 +55,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Contar
+        shell: bash
         env:
           RED: ${{ inputs.red }}
           LEDGER: ${{ inputs.hasta_ledger }}
         run: |
           args=(--red "$RED" --totales "$RUNNER_TEMP/totales.json")
           if [ -n "$LEDGER" ]; then args+=(--hasta-ledger "$LEDGER"); fi
-          node scripts/metricas-cadena.mjs "${args[@]}" | tee "$RUNNER_TEMP/resumen.txt"
+          # Con `shell: bash` el error del guion no se pierde en el tee: el resumen se escribe igual y el paso sale en rojo.
+          codigo=0
+          node scripts/metricas-cadena.mjs "${args[@]}" | tee "$RUNNER_TEMP/resumen.txt" || codigo=$?
           {
             echo '```'
             cat "$RUNNER_TEMP/resumen.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$codigo"
       - name: Comparar con lo versionado
         env:
           RED: ${{ inputs.red }}

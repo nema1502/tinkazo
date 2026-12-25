@@ -4,8 +4,8 @@
  * Hay dos caminos para sellar, y se distinguen sin preguntarle a nadie:
  *
  * - `passkey`: la organizadora del sello es una dirección de contrato (empieza con C) cuyo código es el de la cuenta de
- *   la llave del aparato, y la transacción salió de una de las cuentas selladoras del servicio. No pasa por el
- *   proveedor de billeteras: no cuesta créditos.
+ *   la llave del aparato, la transacción salió de una de las cuentas selladoras del servicio y la comisión la pagó la
+ *   cuenta de comisiones con un aumento de comisión (fee bump). No pasa por el proveedor de billeteras: no cuesta créditos.
  * - `firma-de-hoy`: la organizadora es una cuenta común (empieza con G), la transacción es suya y la comisión la pagó
  *   la cuenta de comisiones del servicio con un aumento de comisión (fee bump). La cuenta tiene la cofirma del proveedor,
  *   que no se ve en la cadena: el camino se define por esas tres cosas juntas y lo que cuesta sale de una regla
@@ -100,6 +100,9 @@ export function clasificarCamino(sello, config) {
     if (!codigoDeLaOrganizadora) return sin("codigo-sin-leer");
     if (codigoDeLaOrganizadora !== config.codigoDeLaCuenta) return sin("codigo-distinto");
     if (!config.selladoras.includes(String(cuentaFuente))) return sin("origen-no-es-selladora");
+    // Una selladora no paga nunca: si el sello no lo pagó la cuenta de comisiones, no es de este camino.
+    if (!conAumento) return sin("sin-aumento-de-comision");
+    if (cuentaQuePaga !== config.cuentaDeComisiones) return sin("paga-otra-cuenta");
     return { camino: CAMINOS.passkey, motivo: "cuenta-de-contrato-desde-selladora" };
   }
   if (esCuenta(organizadora)) {

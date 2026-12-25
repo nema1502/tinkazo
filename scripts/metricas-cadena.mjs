@@ -33,15 +33,16 @@
  *                               principal): docs/metricas/costos-<red>.json. Ver docs/metricas/README.md
  *       [--archivo-costos ruta] dónde escribir ese archivo. Con una comprobación en mal no se pisa: sale con 1 y escribe al
  *                               lado, con .fallido.json. --costos pide --red explícita y rechaza --desde-crudos, --crudos,
- *                               --totales y --concurrencia, que no usa. El corte reproducible (--hasta-ledger) solo vale
- *                               mientras no haya sellos nuevos: el next_id de hoy no cuadra con los sellos de un día anterior
+ *                               --totales y --concurrencia, que no usa. Con --hasta-ledger y el corte de un archivo
+ *                               sale lo mismo que ese día, aunque después haya habido más sorteos
  *       [--linea-de-base]       guarda lo que costaba un sorteo en la red principal antes del primer sello con la llave, en
  *                               docs/metricas/linea-de-base-mainnet.json. Va sola y sirve una vez: si el archivo existe, error
  *       [--comprobar-linea-de-base] rehace ese archivo desde Horizon hasta su corte y lo compara sorteo por sorteo. Va sola,
  *                               no escribe nada y sigue sirviendo cuando haya sellos nuevos
  *
  * Sale con 1 si una comprobación falla (huecos en los números de sorteo, un total que no
- * cuadra con `next_id`, un evento que no coincide con su transacción).
+ * cuadra con `next_id`, un evento que no coincide con su transacción), y también, sin leer nada ni
+ * escribir, si la red principal tiene un contrato que no sabe leer y no es de ensayo.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -95,6 +96,29 @@ export function contratosDe(despliegues, red) {
     { contractId: d.contractId, vigente: true },
     ...(d.anteriores ?? []).map((a) => ({ contractId: a.contractId, vigente: false, ultimoId: a.ultimoId })),
   ];
+}
+
+/**
+ * Los contratos del sorteo de una red que este guion no sabe leer: los que están en `deployments.json` fuera del vigente y los
+ * anteriores (el `v3`), menos los de ensayo. Lo que se sorteó en ellos no está en ninguna cuenta de acá.
+ */
+export function contratosSinLeer(despliegues, red, contratos = contratosDe(despliegues, red)) {
+  const leidos = new Set(contratos.map((c) => c.contractId));
+  return Object.values(despliegues[red] ?? {})
+    .filter((x) => typeof x?.contractId === "string" && x.ensayo !== true && !leidos.has(x.contractId))
+    .map((x) => x.contractId);
+}
+
+/**
+ * En la red principal, un contrato que no se sabe leer frena el guion antes de empezar: sin él, el archivo saldría incompleto y
+ * parecería entero. En la red de prueba no frena, porque ahí ya hay uno. Devuelve los que quedan sin contar, para avisarlo.
+ */
+export function frenarSiFaltaLeer(despliegues, red, contratos = contratosDe(despliegues, red)) {
+  const faltan = contratosSinLeer(despliegues, red, contratos);
+  if (faltan.length && red === "mainnet") {
+    throw new Error(`el contrato ${faltan.join(", ")} está en la red principal (src/stellar/deployments.json) y este guion todavía no sabe leer sus sorteos. No se escribió nada: hay que sumarlo antes de volver a contar`);
+  }
+  return faltan;
 }
 
 /** Las huellas de las listas de ejemplo del sitio (la de ahora y la de antes): lo que sellan las pruebas. */
@@ -195,6 +219,7 @@ async function principal() {
     process.exit(2);
   }
   const log = (...x) => console.error(...x);
+  for (const c of frenarSiFaltaLeer(despliegues, a.red, contratos)) log(`-- ${c.slice(0, 8)}… no se cuenta: este guion todavía no sabe leer sus sorteos`);
 
   if (a.costos) {
     const caminos = leerJson(join(RAIZ, "docs/metricas/caminos.json"));
@@ -212,6 +237,8 @@ async function principal() {
         if (g.sorteos) console.log(`    sorteo por ${quien}: ${g.sorteos} sorteos, comisión del sello ${g.medianaComisionSelloStroops} stroops, del sorteo ${g.medianaComisionSorteoStroops ?? "sin datos"}, créditos ${g.medianaCreditos ?? "sin datos"}`);
       }
     }
+    const { cuantos, comisionStroops } = archivo.intentosFallidos;
+    console.log(`  intentos que fallaron: ${cuantos}, comisión ${comisionStroops} stroops, fuera de las medianas`);
     if (a.escribir) {
       // Con una comprobación en mal, el archivo bueno que ya está versionado no se pisa: lo que salió va al lado, con .fallido.
       const pedida = resolve(a.archivoCostos ?? join(RAIZ, "docs/metricas", `costos-${a.red}.json`));

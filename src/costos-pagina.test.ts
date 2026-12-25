@@ -88,7 +88,7 @@ describe("costos.html entra al sitio solo con la llave, sin enlaces y sin que lo
       expect(codigo, f).not.toMatch(/prueba-llave/);
       expect(codigo, f).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon/);
     }
-    expect(leer("src/costos.ts")).toContain('"../docs/metricas/costos-mainnet.json"');
+    for (const archivo of ["costos-mainnet", "linea-de-base-mainnet", "medicion"]) expect(leer("src/costos.ts")).toContain(`"../docs/metricas/${archivo}.json"`);
   });
 
   it("no tiene imágenes (nada que se pueda romper) ni hashes escritos a mano", () => {
@@ -175,22 +175,51 @@ describe("los textos de costos", () => {
     const todo = claves.flatMap((k) => [D.es[k] as string, D.en[k] as string]).join("\n");
     expect(todo).not.toMatch(/\b(dejar|dejamos|dejás|abandon\w*|reemplaz\w*|sustitu\w*|sin el proveedor)\b/i);
     expect(todo).not.toMatch(/\b(leave|leaving|drop|dropping|replace\w*|without the (wallet )?provider)\b/i);
-    expect(D.es.cosHoyB).toMatch(/proveedor de billeteras/);
-    expect(D.en.cosHoyB).toMatch(/wallet provider/);
+    // El proveedor confirma el sello y nada más: el sorteo lo manda el servicio.
+    expect(D.es.cosHoyB).toMatch(/proveedor de billeteras confirma el sello y el sorteo lo manda Tinkazo/);
+    expect(D.en.cosHoyB).toMatch(/wallet provider confirms the seal and Tinkazo sends the draw/);
   });
 
   it("cada cifra va con su fecha, se dice que se midió y que los créditos son un máximo", () => {
     expect(D.es.cosLead).toMatch(/medidas/);
     for (const l of ["es", "en"] as const) {
       expect(D[l].cosFecha).toContain("{fecha}");
-      expect(D[l].cosComo1).toContain("{fecha}");
+      // Con el día solo no alcanza para recalcular: hace falta el ledger del corte. Sin él no se promete que dé lo mismo.
+      expect(D[l].cosComo1).toMatch(/\{fecha\}.*\{ledger\}/);
+      expect(D[l].cosComo1SinFecha).not.toMatch(/lo mismo|same result/);
       expect(D[l].cosComo1SinFecha).not.toContain("{fecha}");
       expect(D[l].cosPeriodo).toMatch(/\{desde\}.*\{hasta\}/);
     }
+    // La comparación dice desde cuándo se mide, de cuándo es el precio, que hay un solo sorteo si es uno y en qué hora están las fechas.
+    for (const l of ["es", "en"] as const) {
+      expect(D[l].cosDesde).toContain("{desde}");
+      expect(D[l].cosPrecio).toMatch(/\{precio\}.*\{fecha\}/);
+      for (const k of ["cosMenos", "cosMas"]) expect(D[l][k]).toContain("{p}");
+    }
+    expect(D.es.cosHora).toMatch(/hora de Bolivia/);
+    expect(D.en.cosHora).toMatch(/Bolivia time/);
     expect(D.es.cosComo3).toMatch(/no es un precio fijo ni una promesa/);
     expect(D.en.cosComo3).toMatch(/not a fixed price or a promise/);
     expect(D.es.cosMaximo).toMatch(/cobraría el proveedor.*Pueden ser menos/);
     expect(D.en.cosMaximo).toMatch(/would charge.*can be less/i);
+  });
+
+  it("no promete de más ni dice de menos: la cuenta de la llave sigue pagando, y cada camino y cada sorteo se nombran como son", () => {
+    // La red cobra por mantener la cuenta: crearla se paga una vez, pero no es lo último que se paga.
+    expect(D.es.cosCrearB).toMatch(/Crearla se paga una vez\..*la red cobra .*no está en estas cifras/);
+    expect(D.en.cosCrearB).toMatch(/Creating it is paid once\..*the network charges .*not in these figures/);
+    for (const k of claves) {
+      expect(D.es[k], `es.${k}`).not.toMatch(/no se paga más|nunca más|único camino|nada medido/i);
+      expect(D.en[k], `en.${k}`).not.toMatch(/never again|only path|nothing has been measured/i);
+    }
+    // Con cantidad par no hay una del medio.
+    expect(D.es.cosMediana).toMatch(/promedio de las dos del medio/);
+    expect(D.en.cosMediana).toMatch(/average of the two middle ones/);
+    // Un sorteo que terminó, pero lo mandó quien organiza, tampoco entra: los tres motivos se dicen.
+    for (const k of ["cosFuera1", "cosFuera", "cosFueraOtras1", "cosFueraOtras"]) {
+      expect(D.es[k], `es.${k}`).toMatch(/no termin(ó|aron), no l[oa]s? sorteó el servicio de Tinkazo o no se sabe/);
+      expect(D.en[k], `en.${k}`).toMatch(/did not finish, the Tinkazo service did not run (it|them), or it is not known/);
+    }
   });
 
   it("el texto de cada elemento del HTML es el de la clave, en español", () => {

@@ -448,7 +448,7 @@ node scripts/deploy-v3.mjs mainnet <identidad> --wasm tinkazo-raffle-v3.wasm --s
 node scripts/deploy-v3.mjs mainnet <identidad> --wasm tinkazo-raffle-v3.wasm --sha256 <huella del release> --first-room 10001
 ```
 
-La cuenta que muestra el ensayo tiene que ser la misma que se pasó al prevuelo. Después se mira lo mismo que en la de prueba, con `--red mainnet`, y se hace el commit de los tres archivos. Desde ese commit, la vigilancia diaria avisa cuando a la instancia o al código del v3 les quedan menos de 60 días.
+La cuenta que muestra el ensayo tiene que ser la misma que se pasó al prevuelo. Después se mira lo mismo que en la de prueba, con `--red mainnet`, y se hace el commit de los tres archivos. Desde ese commit, la vigilancia diaria avisa cuando a la instancia o al código del v3 les quedan menos de 60 días. También desde ese commit, `pnpm metricas:costos` sale con error en la red principal hasta que ese guion sepa leer el v3, y los totales de `scripts/metricas-cadena.mjs` igual: contar sin esos sorteos daría un archivo incompleto que parece entero. No frena el despliegue ni el sitio.
 
 ### Qué hace, en orden
 

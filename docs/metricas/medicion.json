@@ -1,0 +1,16 @@
+{
+  "queEs": "Lo que puede cambiar de la comparación de la página de costos: qué días se miden, a cuánto se toma el XLM y la cuota del proveedor que se nombra aparte. Todo lo demás sale de costos-mainnet.json y de linea-de-base-mainnet.json. Cómo se actualiza: docs/metricas/README.md.",
+  "desde": "2027-01-11T00:00:00-04:00",
+  "hasta": null,
+  "aclaracionDeLasFechas": "Cuenta la hora en que se selló cada sorteo. Las dos fechas llevan su huso, el de Bolivia (-04:00), y las dos entran. Con hasta en null la medición sigue abierta: para cerrarla se escribe el último segundo del último día, siempre con T23:59:59-04:00.",
+  "precioDelXlm": {
+    "dolares": 0.1182,
+    "cuando": "2026-12-25T17:00:00Z",
+    "deDondeSalio": "Kraken, par XLM/USD: el precio medio de lo que se cambió en los cinco minutos hasta esa hora, redondeado a cuatro decimales.",
+    "provisorio": true
+  },
+  "cuotaMensual": {
+    "creditosPorCuenta": 10,
+    "aclaracion": "Lo que cobra el proveedor de billeteras por cada cuenta que firmó en el mes, según su lista. No depende de cuántos sorteos hizo esa cuenta, así que no entra en el costo de un sorteo."
+  }
+}
