@@ -1,0 +1,2702 @@
+{
+ "description": "Casos del libro numerado (docs/libro-numerado.md). Los escribe scripts/vectores-libro.mjs y los rehace scripts/rehacer-libro.mjs, hecho aparte desde la norma. Una lista larga va como reglas: de `from` a `to`, con `width` cifras, su grupo y sus participaciones, y después en el orden único. Un resultado largo va como el SHA-256 de sus renglones unidos por comas, o de `renglón,persona,destino` unidos por saltos de línea, con el destino vacío si no tiene.",
+ "series": [
+  {
+   "raw": "Bonos 2027",
+   "name": "Bonos 2027",
+   "number": 1,
+   "key": "10517f833dceec3feddc9d6734dadd58a0aecdb96db8c9ed817bdc38854561ea"
+  },
+  {
+   "raw": "Bonos 2027",
+   "name": "Bonos 2027",
+   "number": 10,
+   "key": "ddaa2e9e4045054b85cb48c49ca95385746b9bd6c84d3b8032aebc7d9678815e"
+  },
+  {
+   "raw": "Bonos 2027",
+   "name": "Bonos 2027",
+   "number": 4294967295,
+   "key": "0685263b9628eddc556bc761e6829da3f4253e344249ed7fe4f479f36b488321"
+  },
+  {
+   "raw": " Bonos 2027 ",
+   "name": "Bonos 2027",
+   "number": 1,
+   "key": "10517f833dceec3feddc9d6734dadd58a0aecdb96db8c9ed817bdc38854561ea"
+  },
+  {
+   "raw": " Bonos 2027 ",
+   "name": "Bonos 2027",
+   "number": 10,
+   "key": "ddaa2e9e4045054b85cb48c49ca95385746b9bd6c84d3b8032aebc7d9678815e"
+  },
+  {
+   "raw": " Bonos 2027 ",
+   "name": "Bonos 2027",
+   "number": 4294967295,
+   "key": "0685263b9628eddc556bc761e6829da3f4253e344249ed7fe4f479f36b488321"
+  },
+  {
+   "raw": "Atención 2027",
+   "name": "Atención 2027",
+   "number": 1,
+   "key": "fed411c57ebada6b544f191f9bb8d14b45894b14679b404ed3015f51ad8ca38f"
+  },
+  {
+   "raw": "Atención 2027",
+   "name": "Atención 2027",
+   "number": 10,
+   "key": "7e746d3316fc63a8bac0413634789e40fc0c511b12cfce6c7d23f03551a4e889"
+  },
+  {
+   "raw": "Atención 2027",
+   "name": "Atención 2027",
+   "number": 4294967295,
+   "key": "98dcde90f30630047c2d1caa01710e575183bfec99da678358698b1dfc31e3b3"
+  },
+  {
+   "raw": "Premios 🎁",
+   "name": "Premios 🎁",
+   "number": 1,
+   "key": "a69ae0feee245a3ecbd55160d24bc199db4fb8d11f65fe35672ab40335c3a733"
+  },
+  {
+   "raw": "Premios 🎁",
+   "name": "Premios 🎁",
+   "number": 10,
+   "key": "bb148a5be32a5765efd1a2d62278856615612e9b95470f0898f27d38ac545a85"
+  },
+  {
+   "raw": "Premios 🎁",
+   "name": "Premios 🎁",
+   "number": 4294967295,
+   "key": "586366907eb167a4bdd7a3a41692e9c944f25fc0bb2570865dd1e8e79e7e33c6"
+  },
+  {
+   "raw": "ññññññññññññññññññññññññññññññññññññññññ",
+   "name": "ññññññññññññññññññññññññññññññññññññññññ",
+   "number": 1,
+   "key": "5a4fca53af6431ad086aca7ddae3eb0b7c575b4745ff975946d4f9b813eef6cb"
+  },
+  {
+   "raw": "ññññññññññññññññññññññññññññññññññññññññ",
+   "name": "ññññññññññññññññññññññññññññññññññññññññ",
+   "number": 10,
+   "key": "4bc3e190661e1e1fe16f970df6d25d1ee8e7933afc3fcf07be56b199849e8d80"
+  },
+  {
+   "raw": "ññññññññññññññññññññññññññññññññññññññññ",
+   "name": "ññññññññññññññññññññññññññññññññññññññññ",
+   "number": 4294967295,
+   "key": "6df9e7fb733dd7009d31bce8a6fd5d195412e9e45bd370cd082aff693060150d"
+  }
+ ],
+ "bad_series": [
+  {
+   "raw": "",
+   "error": "bad-series"
+  },
+  {
+   "raw": " ",
+   "error": "bad-series"
+  },
+  {
+   "raw": "a\nb",
+   "error": "bad-series"
+  },
+  {
+   "raw": "a\rb",
+   "error": "bad-series"
+  },
+  {
+   "raw": "a b",
+   "error": "bad-series"
+  },
+  {
+   "raw": "ab",
+   "error": "bad-series"
+  },
+  {
+   "raw": "a\tb",
+   "error": "bad-series"
+  },
+  {
+   "raw": "ñññññññññññññññññññññññññññññññññññññññññ",
+   "error": "bad-series"
+  }
+ ],
+ "event_id": [
+  {
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "series": "Bonos 2027",
+   "number": 1,
+   "event_id": "c985b934bc5348b0516c0f421a077185367f3473e1042520b1ddc3f34ac8de6b"
+  },
+  {
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "series": "Bonos 2027",
+   "number": 2,
+   "event_id": "2a6bbed3e548ff6721960e302b8b2a19fd4500ce9ba586223c7b1af2e90ac6cc"
+  },
+  {
+   "organizer": "CDSBG27X4HTMX77XHXDIXIQYRX7IVPESHKOIRHN7ROUD3IB3D5KTWWAV",
+   "series": "Bonos 2027",
+   "number": 1,
+   "event_id": "784c4223bb09f7a0d3f85b6e94a1f0b1cc42cd2db38956ae9d0a4aee16c5715b"
+  },
+  {
+   "organizer": "CDSBG27X4HTMX77XHXDIXIQYRX7IVPESHKOIRHN7ROUD3IB3D5KTWWAV",
+   "series": "Bonos 2027",
+   "number": 2,
+   "event_id": "235a1c573257a65341946162fbb8da3f060dc10e73c2db1ad7915911be97471b"
+  }
+ ],
+ "list_order": [
+  {
+   "lines": [
+    "Ana (10/10)",
+    "Ana (2/10)",
+    "Ana (1/10)",
+    "Ana (3/10)",
+    "Ana (4/10)",
+    "Ana (5/10)",
+    "Ana (6/10)",
+    "Ana (7/10)",
+    "Ana (8/10)",
+    "Ana (9/10)"
+   ],
+   "ordered": [
+    "Ana (1/10)",
+    "Ana (2/10)",
+    "Ana (3/10)",
+    "Ana (4/10)",
+    "Ana (5/10)",
+    "Ana (6/10)",
+    "Ana (7/10)",
+    "Ana (8/10)",
+    "Ana (9/10)",
+    "Ana (10/10)"
+   ]
+  },
+  {
+   "lines": [
+    "Ana B",
+    "Ana (2/2)",
+    "Ana !",
+    "Ana (1/2)"
+   ],
+   "ordered": [
+    "Ana (1/2)",
+    "Ana (2/2)",
+    "Ana !",
+    "Ana B"
+   ]
+  },
+  {
+   "lines": [
+    "😀n",
+    "ﬁn",
+    "Zoe",
+    "ana",
+    "Ñandú",
+    "Óscar",
+    "zoe"
+   ],
+   "ordered": [
+    "Zoe",
+    "ana",
+    "zoe",
+    "Ñandú",
+    "Óscar",
+    "ﬁn",
+    "😀n"
+   ]
+  },
+  {
+   "lines": [
+    "07 [b] (2/2)",
+    "07 [a]",
+    "07 [b] (1/2)",
+    "07"
+   ],
+   "ordered": [
+    "07",
+    "07 [a]",
+    "07 [b] (1/2)",
+    "07 [b] (2/2)"
+   ]
+  }
+ ],
+ "bad_lists": [
+  {
+   "lines": [
+    "Ana"
+   ],
+   "trouble": "too-few"
+  },
+  {
+   "lines": [
+    "Ana",
+    "Ana"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "Ana, La Paz",
+    "Beto"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "Ana ",
+    "Beto"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "Aná",
+    "Beto"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "A",
+    "Beto"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "07 (1/2) [h]",
+    "07 (2/2) [h]"
+   ],
+   "trouble": "bad-entries"
+  },
+  {
+   "lines": [
+    "Ana (1/11)",
+    "Beto"
+   ],
+   "trouble": "bad-entries"
+  },
+  {
+   "lines": [
+    "Ana (3/2)",
+    "Beto"
+   ],
+   "trouble": "bad-entries"
+  },
+  {
+   "lines": [
+    "Ana (1/2)",
+    "Beto"
+   ],
+   "trouble": "missing-entries"
+  },
+  {
+   "lines": [
+    "Ana (1/1)",
+    "Beto"
+   ],
+   "trouble": "missing-entries"
+  },
+  {
+   "lines": [
+    "Ana",
+    "Ana (1/2)",
+    "Ana (2/2)"
+   ],
+   "trouble": "missing-entries"
+  },
+  {
+   "lines": [
+    "Ana\tBeto",
+    "Carla"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "AnaBeto",
+    "Carla"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "Ana Beto",
+    "Carla"
+   ],
+   "trouble": "not-clean"
+  },
+  {
+   "lines": [
+    "Beto",
+    "Ana"
+   ],
+   "trouble": "not-in-order"
+  },
+  {
+   "lines": [
+    "Ana (2/2)",
+    "Ana (1/2)"
+   ],
+   "trouble": "not-in-order"
+  }
+ ],
+ "bad_rules": [
+  {
+   "rule": {
+    "name": "pick",
+    "places": 0
+   },
+   "lines": [
+    "Ana",
+    "Beto"
+   ],
+   "problem": "bad-places"
+  },
+  {
+   "rule": {
+    "name": "pick",
+    "places": 3
+   },
+   "lines": [
+    "Ana (1/2)",
+    "Ana (2/2)",
+    "Beto"
+   ],
+   "problem": "more-places-than-people"
+  },
+  {
+   "rule": {
+    "name": "split",
+    "into": [
+     "Sala 1"
+    ]
+   },
+   "lines": [
+    "Ana",
+    "Beto"
+   ],
+   "problem": "bad-rooms"
+  },
+  {
+   "rule": {
+    "name": "split",
+    "into": [
+     "Sala 1",
+     "Sala 1"
+    ]
+   },
+   "lines": [
+    "Ana",
+    "Beto"
+   ],
+   "problem": "bad-rooms"
+  },
+  {
+   "rule": {
+    "name": "split",
+    "into": [
+     "Sala 1, Sala 2",
+     "Sala 3"
+    ]
+   },
+   "lines": [
+    "Ana",
+    "Beto",
+    "Carla"
+   ],
+   "problem": "bad-rooms"
+  },
+  {
+   "rule": {
+    "name": "split",
+    "into": [
+     "1",
+     "2",
+     "3"
+    ]
+   },
+   "lines": [
+    "Ana",
+    "Beto"
+   ],
+   "problem": "more-places-than-people"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": []
+   },
+   "lines": [
+    "Ana [h]",
+    "Beto"
+   ],
+   "problem": "bad-reserves"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 2
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Beto"
+   ],
+   "problem": "bad-reserves"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 2,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     },
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Beto"
+   ],
+   "problem": "bad-reserves"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Beto[h]"
+   ],
+   "problem": "bad-group-on-the-list"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Beto [h ]"
+   ],
+   "problem": "bad-group-on-the-list"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana  [h]",
+    "Ana [h]"
+   ],
+   "problem": "bad-group-on-the-list"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Ana [z] [h]"
+   ],
+   "problem": "bad-group-on-the-list"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [h]",
+    "Ana [z]"
+   ],
+   "problem": "person-in-two-groups"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana",
+    "Ana [h]"
+   ],
+   "problem": "person-in-two-groups"
+  },
+  {
+   "rule": {
+    "name": "seats",
+    "places": 1,
+    "reserved": [
+     {
+      "group": "h",
+      "places": 1
+     }
+    ]
+   },
+   "lines": [
+    "Ana [H]",
+    "Beto"
+   ],
+   "problem": "group-not-on-the-list"
+  }
+ ],
+ "notes": [
+  {
+   "series": "Bonos 2027",
+   "kind": "void",
+   "number": 3,
+   "reason": "La lista no tenía a todos",
+   "replaced_by": 4,
+   "text": "{\n  \"tag\": \"tinkazo-book-note/1\",\n  \"kind\": \"void\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"reason\": \"La lista no tenía a todos\",\n  \"replaced_by\": 4\n}",
+   "hash": "c3992b769ab841391441fdf1a08b2808e678dbb4569c1d13b50a3ff14e1bd3dc"
+  },
+  {
+   "series": "Bonos 2027",
+   "kind": "correction",
+   "number": 12,
+   "reason": "El nombre de la sala estaba mal escrito: decía \"Sala 1\"",
+   "replaced_by": null,
+   "text": "{\n  \"tag\": \"tinkazo-book-note/1\",\n  \"kind\": \"correction\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 12,\n  \"reason\": \"El nombre de la sala estaba mal escrito: decía \\\"Sala 1\\\"\",\n  \"replaced_by\": null\n}",
+   "hash": "4e25908f8a39f6a789b54957a2678a259eb94eb0954314f1060f73a5d6186261"
+  }
+ ],
+ "bad_bases": [
+  {
+   "name": "un renglón de más al final",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}\n",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "sin espacios",
+   "text": "{\"v\":1,\"lang\":\"es\",\"series\":\"Bonos 2027\",\"number\":3,\"what\":\"Un bono\",\"register\":{\"total\":2,\"left_out\":[]},\"people\":2,\"lines\":2,\"order\":{\"name\":\"whole-order\",\"words\":\"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"},\"rule\":{\"name\":\"pick\",\"places\":1,\"words\":\"Sale el primero del orden. Si no puede, entra el que sigue.\"},\"repeats\":{\"name\":\"one-per-person\",\"words\":\"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"},\"if_no_number\":{\"name\":\"void\",\"wait_days\":7,\"words\":\"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"},\"notes\":[]}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "un campo repetido",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 9,\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "un campo de más",
+   "text": "{\n  \"v\": 1,\n  \"x\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "palabras que dicen otra cosa que la regla",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el último del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "otra cantidad de personas",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 3,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "un idioma que no es",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"pt\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"A person is selected only once. If another of their entries comes up, it is skipped and the draw goes on.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-text"
+  },
+  {
+   "name": "el número cero",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 0,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-number"
+  },
+  {
+   "name": "un motivo con cero personas",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": [\n      {\n        \"why\": \"Fuera de plazo\",\n        \"count\": 0\n      }\n    ]\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-register"
+  },
+  {
+   "name": "un motivo de más de 1.000 bytes",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 3,\n    \"left_out\": [\n      {\n        \"why\": \"ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ\",\n        \"count\": 1\n      }\n    ]\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-register"
+  },
+  {
+   "name": "una sola persona",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 1,\n    \"left_out\": []\n  },\n  \"people\": 1,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-register"
+  },
+  {
+   "name": "menos renglones que personas",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 1,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-register"
+  },
+  {
+   "name": "lo que se reparte vacío",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-text"
+  },
+  {
+   "name": "la serie sin recortar",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027 \",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bases-not-as-written"
+  },
+  {
+   "name": "una sala con una coma",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"split\",\n    \"into\": [\n      \"Sala 1, Sala 2\",\n      \"Sala 3\"\n    ],\n    \"words\": \"Todos se reparten por turno, siguiendo el orden, entre: Sala 1, Sala 2, Sala 3. Si alguien no puede, nadie cambia de lugar.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-rule"
+  },
+  {
+   "name": "seats sin ninguna reserva",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 1,\n    \"reserved\": [],\n    \"words\": \"Lugares: 1. Primero se llenan los reservados, siguiendo el orden: . El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+   "error": "bad-rule"
+  },
+  {
+   "name": "una nota de un número posterior",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": [\n    {\n      \"kind\": \"void\",\n      \"number\": 5,\n      \"reason\": \"Faltaba gente\",\n      \"replaced_by\": null,\n      \"hash\": \"c609496a06d94c86002fb4fb8c9fb8bc2a147813d43d24b393834a2a749312dd\"\n    }\n  ]\n}",
+   "error": "bad-note"
+  },
+  {
+   "name": "una nota con el motivo de más de 1.000 bytes",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": [\n    {\n      \"kind\": \"void\",\n      \"number\": 1,\n      \"reason\": \"ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ\",\n      \"replaced_by\": null,\n      \"hash\": \"44946ccbe60ac110a0090651faf571bf237cf6b6a4b1cfa915dc1ede861d7e10\"\n    }\n  ]\n}",
+   "error": "bad-note"
+  },
+  {
+   "name": "más notas que las que entran en el anuncio",
+   "text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 2000000,\n  \"what\": \"Un bono\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": [\n    {\n      \"kind\": \"void\",\n      \"number\": 1000000,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"3046dd7d696584c670e89b41e78e21593103a88c7ae1598d4e3989894d380158\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000001,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"5bf3aa83f4ebfdbbeef36febd3591a396ff51bd874e313043c208be384cb121a\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000002,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"0c10cd889a7458c1bafe78dab1d27f273028cac48cec40ebce56c8f1be7056a6\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000003,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"7b17c8d0ffe2182a00f64f54f247c713d51890d150e93b11a1ccfa558983a642\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000004,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"67c430d4c49b5405f0baed781f092834581c43edde5d8d29c902b8e04b636f2e\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000005,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"e51cc17b4cb1e176cdc5b0f040f69aa5a471134fe36690579f07eea301e96923\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000006,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"87e38e8b6113f36b3f77663e8cde001f7286323940141f169651aabcf9f6fdd5\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000007,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"762c6111f15c82856edc7f92d1e130ddf8966903d437470970332af0ebf2fee7\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000008,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"0a35c62735f72d2d42e6d864b99c71b362ecc68435e87a856dcb1c1e0e5041fc\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000009,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"47d1afef3db8ff336448981574bf82c1c64457d897f25257eccdf2e88fc27eb1\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000010,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"a52677b142336bb085683fb4f6c853cae8c145022cf7387356e060ca1b77503d\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000011,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"3eecaa966bbadeb66192f9fe8d75676fbacfcf6bcfad4d4254c2ac4cf647e741\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000012,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"7076e26aca58eb7eca23eb40edd39f8b3b6c8df11fd59f2f869e31b5a1829c21\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000013,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"326390c2d7e1b7cdc6e1872891c2b08454820ba086cf176dd66ebd2fa16edafe\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000014,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"8711abeffec796ed51fae9243c173ca61cdba0d779187cefcc910894ab7de2c1\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000015,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"d283a0a16269cfda506151cdce89503f5cd33ba840e85979626fdf49d3ad7625\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000016,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"5afbec68f0ad293f21551e0d36da57a3d9dc554be05b9229c856bc48b84c22e1\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000017,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"1e5a6f3ff43fbb7c6ff83bf33430cec0f60f6519668ab1613f7b664eafff7887\"\n    },\n    {\n      \"kind\": \"void\",\n      \"number\": 1000018,\n      \"reason\": \"x\",\n      \"replaced_by\": null,\n      \"hash\": \"4521d0ffab880ef3c656f36bd898e21397b32ba8b8d5b30e88bb3cb89d914a3e\"\n    }\n  ]\n}",
+   "error": "bad-note"
+  }
+ ],
+ "draws": [
+  {
+   "name": "dos personas, sale una",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "Ana",
+    "Beto"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 1,
+    "what": "Caso 1: dos personas, sale una",
+    "register": {
+     "total": 2,
+     "left_out": []
+    },
+    "lines": 2,
+    "rule": {
+     "name": "pick",
+     "places": 1
+    },
+    "notes": []
+   },
+   "sealed_at": 1789568235,
+   "round": 32254977,
+   "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 1,\n  \"what\": \"Caso 1: dos personas, sale una\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "1f69a7125907ff3dfebde577287f68229308ff9ab344b08b9e5dff52f997a66a",
+    "key": "10517f833dceec3feddc9d6734dadd58a0aecdb96db8c9ed817bdc38854561ea",
+    "event_id": "c985b934bc5348b0516c0f421a077185367f3473e1042520b1ddc3f34ac8de6b",
+    "meta": "Bonos 2027 #1",
+    "list_hash": "8db0d4ddb4bb12fc886f339750613e2972a77b1c176b2ec97993013bb1244478",
+    "count": 2,
+    "people": 2,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "f3d20b50c150945279aae188d5f6010e9864cfc96eb671d2a052ef55d65043ff",
+    "order": {
+     "all": [
+      1,
+      0
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 1,
+       "person": "Beto",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      0
+     ]
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "dos personas, una por sala",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "Ana",
+    "Beto"
+   ],
+   "bases": {
+    "lang": "en",
+    "series": "Bonos 2027",
+    "number": 2,
+    "what": "Caso 2: dos personas, una por sala",
+    "register": {
+     "total": 2,
+     "left_out": []
+    },
+    "lines": 2,
+    "rule": {
+     "name": "split",
+     "into": [
+      "Sala 1",
+      "Sala 2"
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1789570785,
+   "round": 32255827,
+   "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"en\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 2,\n  \"what\": \"Caso 2: dos personas, una por sala\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"The receipt shows the full order of the list, and that order is not the result yet. The result comes from reading it with the rule.\"\n  },\n  \"rule\": {\n    \"name\": \"split\",\n    \"into\": [\n      \"Sala 1\",\n      \"Sala 2\"\n    ],\n    \"words\": \"Everyone is shared out in turn, following the order, among: Sala 1, Sala 2. If someone cannot, nobody changes place.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"A person is selected only once. If another of their entries comes up, it is skipped and the draw goes on.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"If the public number does not come out within 7 days, this number of the book is voided with a note in another one opened later. With that note it stays void even if the public number appears afterwards.\"\n  },\n  \"notes\": []\n}",
+    "terms": "1e6294a553062c26489215729277c534e8ace7f1398b80bd38c1dd1c6cca190d",
+    "key": "4b40cc992b47bda99148eb36b6601599410b7506980c073cb0f247db70b53ae4",
+    "event_id": "2a6bbed3e548ff6721960e302b8b2a19fd4500ce9ba586223c7b1af2e90ac6cc",
+    "meta": "Bonos 2027 #2",
+    "list_hash": "8db0d4ddb4bb12fc886f339750613e2972a77b1c176b2ec97993013bb1244478",
+    "count": 2,
+    "people": 2,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "416522a8207485087eb085b075cdd4ca72778769212c708e0e04b40d862d9e22",
+    "order": {
+     "all": [
+      1,
+      0
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 1,
+       "person": "Beto",
+       "to": "Sala 1"
+      },
+      {
+       "line": 0,
+       "person": "Ana",
+       "to": "Sala 2"
+      }
+     ]
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "dos personas, un lugar reservado",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "Ana [hermanos]",
+    "Beto"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 3,
+    "what": "Caso 3: dos personas, un lugar reservado",
+    "register": {
+     "total": 2,
+     "left_out": []
+    },
+    "lines": 2,
+    "rule": {
+     "name": "seats",
+     "places": 1,
+     "reserved": [
+      {
+       "group": "hermanos",
+       "places": 1
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792930932,
+   "round": 33375876,
+   "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 3,\n  \"what\": \"Caso 3: dos personas, un lugar reservado\",\n  \"register\": {\n    \"total\": 2,\n    \"left_out\": []\n  },\n  \"people\": 2,\n  \"lines\": 2,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 1,\n    \"reserved\": [\n      {\n        \"group\": \"hermanos\",\n        \"places\": 1\n      }\n    ],\n    \"words\": \"Lugares: 1. Primero se llenan los reservados, siguiendo el orden: 1 para hermanos. El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "bf096dc072fd839df8af98cc3333678580c8801f8f90b275cc95f1cf9b06061d",
+    "key": "3dd3007e80104405ba6da0ea94f7421d683fed2cf43ee3d7db093c317d6ebb5f",
+    "event_id": "c516b401a445995b1f4f69828c2718d7ff7bbed39bb46997d73bfda3b2563593",
+    "meta": "Bonos 2027 #3",
+    "list_hash": "0c38d31396aaf6b3d226fb8797915bf27adc0f923d7929448fc8b6d85b761fc0",
+    "count": 2,
+    "people": 2,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "71ce7c0934995a60aa451cb226974118746da627dc5476211226a75cff6d56d1",
+    "order": {
+     "all": [
+      0,
+      1
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 0,
+       "person": "Ana [hermanos]",
+       "to": "hermanos"
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      1
+     ]
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "pick con participaciones",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 4,
+    "what": "Caso 4: pick con participaciones",
+    "register": {
+     "total": 12,
+     "left_out": [
+      {
+       "why": "Fuera de plazo",
+       "count": 4
+      },
+      {
+       "why": "Repetidos en el registro",
+       "count": 1
+      }
+     ]
+    },
+    "lines": 10,
+    "rule": {
+     "name": "pick",
+     "places": 3
+    },
+    "notes": []
+   },
+   "sealed_at": 1789568235,
+   "round": 32254977,
+   "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 4,\n  \"what\": \"Caso 4: pick con participaciones\",\n  \"register\": {\n    \"total\": 12,\n    \"left_out\": [\n      {\n        \"why\": \"Fuera de plazo\",\n        \"count\": 4\n      },\n      {\n        \"why\": \"Repetidos en el registro\",\n        \"count\": 1\n      }\n    ]\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 3,\n    \"words\": \"Salen los primeros 3 del orden. Si alguien no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "ca8a5c4229b03a0e3773cde959c0e4c6d92992b9c783fe446612547308f71008",
+    "key": "60978affe8b487d3afe7942771c3b6fdcd4b021a2667473478e7ee623a1c0e6d",
+    "event_id": "4d83dda19cccb50b2d4709d9f3cd64829a4c1e1252103a0d3ad6ae67fccbc60c",
+    "meta": "Bonos 2027 #4",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "06be5601532241ea026be95251e9c1c61dd8bcd39aaad2ab02d74797490bbfcf",
+    "order": {
+     "all": [
+      5,
+      7,
+      9,
+      1,
+      0,
+      8,
+      3,
+      6,
+      2,
+      4
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 5,
+       "person": "0420",
+       "to": null
+      },
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": null
+      },
+      {
+       "line": 9,
+       "person": "Ñandú 😀",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      1,
+      8,
+      3,
+      2
+     ]
+    },
+    "repeated": {
+     "all": [
+      0,
+      6,
+      4
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "pick con dos que no pueden",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 5,
+    "what": "Caso 5: pick con dos que no pueden",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "pick",
+     "places": 3
+    },
+    "notes": []
+   },
+   "sealed_at": 1789568235,
+   "round": 32254977,
+   "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+   "unable": [
+    "0420",
+    "0419"
+   ],
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 5,\n  \"what\": \"Caso 5: pick con dos que no pueden\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 3,\n    \"words\": \"Salen los primeros 3 del orden. Si alguien no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "cef5dda32e0c712301c3454fdbf4433d453f96f7ca689a83743d5448804eeb79",
+    "key": "af8c199767b731cea2a932d78d227cd1fbce19d1fd2149b7c08a767e52831c4b",
+    "event_id": "8c5d24f3a60c8900568f8ff463a17414c189556aecf2fa28214ac246ef3f6645",
+    "meta": "Bonos 2027 #5",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "383f87b4113188711f38f1debe43ada6ea54c39af6c2b566c6ad9d2bb4202dda",
+    "order": {
+     "all": [
+      2,
+      7,
+      0,
+      1,
+      4,
+      9,
+      6,
+      8,
+      3,
+      5
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 2,
+       "person": "0418 [hermanos]",
+       "to": null
+      },
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": null
+      },
+      {
+       "line": 0,
+       "person": "0417 [hermanos]",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      9,
+      8
+     ]
+    },
+    "repeated": {
+     "all": [
+      1,
+      6,
+      5
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "split con participaciones",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 6,
+    "what": "Caso 6: split con participaciones",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "split",
+     "into": [
+      "Sala A",
+      "Sala B",
+      "Sala C"
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792934238,
+   "round": 33376978,
+   "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 6,\n  \"what\": \"Caso 6: split con participaciones\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"split\",\n    \"into\": [\n      \"Sala A\",\n      \"Sala B\",\n      \"Sala C\"\n    ],\n    \"words\": \"Todos se reparten por turno, siguiendo el orden, entre: Sala A, Sala B, Sala C. Si alguien no puede, nadie cambia de lugar.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "0986b6b99d10536aa49ddbc33df839a7c4825f36de22d7f8198bef6d51a934e3",
+    "key": "c26b4679ff6f41c5503b96b364bd04eadd022586519cd6d9e68670dce7354344",
+    "event_id": "e6ae44cd40eda11f7d54b2620cc5424b8e9035e0c44b62d0558faa4fa6d2dc74",
+    "meta": "Bonos 2027 #6",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "aecc4ada8a8db4bc367ed5272747eae9125b88978a68ea8185b9946480263369",
+    "order": {
+     "all": [
+      7,
+      9,
+      1,
+      5,
+      2,
+      8,
+      3,
+      4,
+      6,
+      0
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": "Sala A"
+      },
+      {
+       "line": 9,
+       "person": "Ñandú 😀",
+       "to": "Sala B"
+      },
+      {
+       "line": 1,
+       "person": "0417 [hermanos]",
+       "to": "Sala C"
+      },
+      {
+       "line": 5,
+       "person": "0420",
+       "to": "Sala A"
+      },
+      {
+       "line": 2,
+       "person": "0418 [hermanos]",
+       "to": "Sala B"
+      },
+      {
+       "line": 8,
+       "person": "0422",
+       "to": "Sala C"
+      },
+      {
+       "line": 3,
+       "person": "0419",
+       "to": "Sala A"
+      }
+     ]
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": [
+      4,
+      6,
+      0
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "split con una que no puede",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 7,
+    "what": "Caso 7: split con una que no puede",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "split",
+     "into": [
+      "Sala A",
+      "Sala B",
+      "Sala C"
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792934238,
+   "round": 33376978,
+   "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
+   "unable": [
+    "0422"
+   ],
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 7,\n  \"what\": \"Caso 7: split con una que no puede\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"split\",\n    \"into\": [\n      \"Sala A\",\n      \"Sala B\",\n      \"Sala C\"\n    ],\n    \"words\": \"Todos se reparten por turno, siguiendo el orden, entre: Sala A, Sala B, Sala C. Si alguien no puede, nadie cambia de lugar.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "83e80e875473d2c6f93b54a80103662a7978d9c5e5d5bd206a5cf6d4d3cab6b0",
+    "key": "ed88798b6b23f9f7346b12754cd7c6019d3e5d0971dc8a3193557fbcadbedc66",
+    "event_id": "240e16e2490f4b99fe1e2bda0c59dc520a6af3e70a519d21d81a672b58156cd2",
+    "meta": "Bonos 2027 #7",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "9e7cd2a79a8000b59cf4ed4d2ad2356c5710c99a1b71777c899f1f2dacde4db9",
+    "order": {
+     "all": [
+      5,
+      0,
+      8,
+      4,
+      3,
+      6,
+      7,
+      2,
+      9,
+      1
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 5,
+       "person": "0420",
+       "to": "Sala A"
+      },
+      {
+       "line": 0,
+       "person": "0417 [hermanos]",
+       "to": "Sala B"
+      },
+      {
+       "line": 3,
+       "person": "0419",
+       "to": "Sala A"
+      },
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": "Sala B"
+      },
+      {
+       "line": 2,
+       "person": "0418 [hermanos]",
+       "to": "Sala C"
+      },
+      {
+       "line": 9,
+       "person": "Ñandú 😀",
+       "to": "Sala A"
+      }
+     ]
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": [
+      4,
+      6,
+      1
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "seats con dos grupos",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "en",
+    "series": "Bonos 2027",
+    "number": 8,
+    "what": "Caso 8: seats con dos grupos",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "seats",
+     "places": 4,
+     "reserved": [
+      {
+       "group": "hermanos",
+       "places": 1
+      },
+      {
+       "group": "traslado",
+       "places": 1
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1793868813,
+   "round": 33688503,
+   "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"en\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 8,\n  \"what\": \"Caso 8: seats con dos grupos\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"The receipt shows the full order of the list, and that order is not the result yet. The result comes from reading it with the rule.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 4,\n    \"reserved\": [\n      {\n        \"group\": \"hermanos\",\n        \"places\": 1\n      },\n      {\n        \"group\": \"traslado\",\n        \"places\": 1\n      }\n    ],\n    \"words\": \"Places: 4. The reserved ones are filled first, following the order: 1 for hermanos, 1 for traslado. The rest go to whoever comes next, with or without a group. A reserved place left over joins the rest. If someone cannot, they are taken out and the order is read again. A reserved place passes to the next one of that group, even if they already have one of the rest. One of the rest that becomes free passes to the next one in the order, with or without a group.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"A person is selected only once. If another of their entries comes up, it is skipped and the draw goes on.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"If the public number does not come out within 7 days, this number of the book is voided with a note in another one opened later. With that note it stays void even if the public number appears afterwards.\"\n  },\n  \"notes\": []\n}",
+    "terms": "7e2f165a3064e9ce39587bf8cd24c19a9aad1b57256d113d737c8d94ea8acbf2",
+    "key": "dc716a11bee5ecdc2550963744a6101e7b6693a6f9d8a91e0f62b14579e9f6bc",
+    "event_id": "898284fa3f71ee0904c8febaa2a3a271afb12e8a52c638e6f93293c11fd3113d",
+    "meta": "Bonos 2027 #8",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "974bd7c24e14c1821d25f907d76f144835acfadbf57c1f0d4301a0b0ec355661",
+    "order": {
+     "all": [
+      2,
+      6,
+      7,
+      9,
+      4,
+      1,
+      3,
+      0,
+      8,
+      5
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 2,
+       "person": "0418 [hermanos]",
+       "to": "hermanos"
+      },
+      {
+       "line": 6,
+       "person": "0420",
+       "to": null
+      },
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": "traslado"
+      },
+      {
+       "line": 9,
+       "person": "Ñandú 😀",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      1,
+      3,
+      8
+     ]
+    },
+    "repeated": {
+     "all": [
+      4,
+      0,
+      5
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "seats con una reserva que sobra",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 9,
+    "what": "Caso 9: seats con una reserva que sobra",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "seats",
+     "places": 5,
+     "reserved": [
+      {
+       "group": "traslado",
+       "places": 3
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1793868813,
+   "round": 33688503,
+   "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 9,\n  \"what\": \"Caso 9: seats con una reserva que sobra\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 5,\n    \"reserved\": [\n      {\n        \"group\": \"traslado\",\n        \"places\": 3\n      }\n    ],\n    \"words\": \"Lugares: 5. Primero se llenan los reservados, siguiendo el orden: 3 para traslado. El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "ab2fe1f7997715b87ae4ec993987b7e13852b2741d00dfdd87a84fa55d32ca39",
+    "key": "8b8364a66290dcbe069f2b355ce5a8b467851cf43e3a83188f4b2fa71fdfeaaf",
+    "event_id": "1bdf7cde362020737dbda02dd63b84c3fd7839199a031d35e63feff466ec2fa4",
+    "meta": "Bonos 2027 #9",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [
+     "hermanos"
+    ],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "76e26299151264053eb15a5ad740c4ad629d2037767dfe08d93a145ac2899857",
+    "order": {
+     "all": [
+      2,
+      3,
+      1,
+      5,
+      0,
+      7,
+      6,
+      4,
+      8,
+      9
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 2,
+       "person": "0418 [hermanos]",
+       "to": null
+      },
+      {
+       "line": 3,
+       "person": "0419",
+       "to": null
+      },
+      {
+       "line": 1,
+       "person": "0417 [hermanos]",
+       "to": null
+      },
+      {
+       "line": 5,
+       "person": "0420",
+       "to": null
+      },
+      {
+       "line": 7,
+       "person": "0421 [traslado]",
+       "to": "traslado"
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      8,
+      9
+     ]
+    },
+    "repeated": {
+     "all": [
+      0,
+      6,
+      4
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "seats con quien entró por la reserva y no puede",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos] (1/2)",
+    "0417 [hermanos] (2/2)",
+    "0418 [hermanos]",
+    "0419",
+    "0420 (1/3)",
+    "0420 (2/3)",
+    "0420 (3/3)",
+    "0421 [traslado]",
+    "0422",
+    "Ñandú 😀"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 10,
+    "what": "Caso 10: seats con quien entró por la reserva y no puede",
+    "register": {
+     "total": 7,
+     "left_out": []
+    },
+    "lines": 10,
+    "rule": {
+     "name": "seats",
+     "places": 4,
+     "reserved": [
+      {
+       "group": "hermanos",
+       "places": 1
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1793868813,
+   "round": 33688503,
+   "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
+   "unable": [
+    "0418 [hermanos]"
+   ],
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 10,\n  \"what\": \"Caso 10: seats con quien entró por la reserva y no puede\",\n  \"register\": {\n    \"total\": 7,\n    \"left_out\": []\n  },\n  \"people\": 7,\n  \"lines\": 10,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 4,\n    \"reserved\": [\n      {\n        \"group\": \"hermanos\",\n        \"places\": 1\n      }\n    ],\n    \"words\": \"Lugares: 4. Primero se llenan los reservados, siguiendo el orden: 1 para hermanos. El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "9bbf346e96a7cfb56669a138607e65f53d0fdcc03ceee1427e5afae01c97fd8c",
+    "key": "ddaa2e9e4045054b85cb48c49ca95385746b9bd6c84d3b8032aebc7d9678815e",
+    "event_id": "c7f116330dab3d77df8cbd619f2616a9eb910f45512285372fb8ae7d30b21e0e",
+    "meta": "Bonos 2027 #10",
+    "list_hash": "d4ea971b0e6cad5af2d7823d02ca4b8c4f0d16fc4c51eeb1277b492da44de31a",
+    "count": 10,
+    "people": 7,
+    "groups_without_reserve": [
+     "traslado"
+    ],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "817834f9fd7f5c5f25b30014874e6375b44997a169a1ec0f8b30e4e41e0fd7c1",
+    "order": {
+     "all": [
+      9,
+      8,
+      4,
+      7,
+      2,
+      3,
+      0,
+      5,
+      6,
+      1
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 9,
+       "person": "Ñandú 😀",
+       "to": null
+      },
+      {
+       "line": 8,
+       "person": "0422",
+       "to": null
+      },
+      {
+       "line": 4,
+       "person": "0420",
+       "to": null
+      },
+      {
+       "line": 0,
+       "person": "0417 [hermanos]",
+       "to": "hermanos"
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      7,
+      3
+     ]
+    },
+    "repeated": {
+     "all": [
+      5,
+      6,
+      1
+     ]
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "organiza un contrato, y anula y corrige",
+   "organizer": "CDSBG27X4HTMX77XHXDIXIQYRX7IVPESHKOIRHN7ROUD3IB3D5KTWWAV",
+   "list": [
+    "Ana",
+    "Beto",
+    "Carla"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 11,
+    "what": "Caso 11: organiza un contrato, y anula y corrige",
+    "register": {
+     "total": 3,
+     "left_out": []
+    },
+    "lines": 3,
+    "rule": {
+     "name": "pick",
+     "places": 1
+    },
+    "notes": [
+     {
+      "kind": "void",
+      "number": 1,
+      "reason": "Faltaba gente en la lista",
+      "replaced_by": 3
+     },
+     {
+      "kind": "correction",
+      "number": 2,
+      "reason": "Decía dos bonos y era uno",
+      "replaced_by": null
+     }
+    ]
+   },
+   "sealed_at": 1792930932,
+   "round": 33375876,
+   "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 11,\n  \"what\": \"Caso 11: organiza un contrato, y anula y corrige\",\n  \"register\": {\n    \"total\": 3,\n    \"left_out\": []\n  },\n  \"people\": 3,\n  \"lines\": 3,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 1,\n    \"words\": \"Sale el primero del orden. Si no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": [\n    {\n      \"kind\": \"void\",\n      \"number\": 1,\n      \"reason\": \"Faltaba gente en la lista\",\n      \"replaced_by\": 3,\n      \"hash\": \"2537264fbcd15f8c23b35c583dc8893c2a58ce6a3538b5a29f7ac2c5d75ed34f\"\n    },\n    {\n      \"kind\": \"correction\",\n      \"number\": 2,\n      \"reason\": \"Decía dos bonos y era uno\",\n      \"replaced_by\": null,\n      \"hash\": \"219aa1496b00a3cd78a4de27d076177b815f8e8084c91693b262da3b110a45c3\"\n    }\n  ]\n}",
+    "terms": "b10a39f12e7d031678fe4f03d6b51aa6ed8be8da2e92fca43a7a1ce481c96086",
+    "key": "2b9d374041591b1566c4c5bf44a30cfc3bb71292777fe257ce21b0df5230c131",
+    "event_id": "0a58462021f1197e6a2e348a1ffaba44875f5f37188b9ba06898d7e35800ef50",
+    "meta": "Bonos 2027 #11 anula 1 corrige 2",
+    "list_hash": "5b2ac2fdb5a93434af524a5731d189af1df853fb9c364433faf2252bc60e8378",
+    "count": 3,
+    "people": 3,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "8e3a7dd30ae073f6b95b5710cadd0a3f7d3bcf9dd1c6901ad4ed5238881edd18",
+    "order": {
+     "all": [
+      2,
+      1,
+      0
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 2,
+       "person": "Carla",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      1,
+      0
+     ]
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "300 renglones, pick",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 240,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     },
+     {
+      "prefix": "Q-",
+      "from": 1,
+      "to": 6,
+      "width": 4,
+      "entries": 10,
+      "group": null
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 12,
+    "what": "Caso 12: 300 renglones, pick",
+    "register": {
+     "total": 246,
+     "left_out": []
+    },
+    "lines": 300,
+    "rule": {
+     "name": "pick",
+     "places": 25
+    },
+    "notes": []
+   },
+   "sealed_at": 1789570785,
+   "round": 32255827,
+   "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
+   "expect": {
+    "terms": "1c1bdd5a3250042cd401feaa186911e1cec41e50cbe3cb958ed38739462e5de0",
+    "key": "de5ee8fbc6cfbe0d5c1fc0efd64b4e4bdceb757c3cbf5c216cd5615feb006250",
+    "event_id": "236b58efebd507fdec774b2efed087617cfb17cf2683f2cc4e8eeebaaedf9d6f",
+    "meta": "Bonos 2027 #12",
+    "list_hash": "8547e3157ab48231ecdb1d6bbe84725707ebf41695dc7d89a13ca439a76f9d4e",
+    "count": 300,
+    "people": 246,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "6884a1b1d5c30fb95ebfffb04c845719f9b3082b5800f4b86e19cb0f1a870d50",
+    "order": {
+     "count": 300,
+     "first": [
+      70,
+      159,
+      207,
+      154,
+      260
+     ],
+     "last": [
+      117,
+      158,
+      201,
+      73,
+      71
+     ],
+     "sha256": "57d709b5e1cb7d5967a20045dd896a797a15f6b2a0364cbb94a5be369465e4ed"
+    },
+    "assigned": {
+     "count": 25,
+     "sha256": "e89354246c5a28feff88b628fd2a501b8eb0f9e34b525e219a904a06e57b16c6"
+    },
+    "waiting": {
+     "count": 221,
+     "first": [
+      78,
+      5,
+      273,
+      67,
+      153
+     ],
+     "last": [
+      117,
+      158,
+      201,
+      73,
+      71
+     ],
+     "sha256": "18859f41064c7031ce41f8bd5b4f2335fa519c4452ac492f9f8aff1d59e798a9"
+    },
+    "repeated": {
+     "count": 54,
+     "first": [
+      266,
+      288,
+      280,
+      262,
+      271
+     ],
+     "last": [
+      257,
+      295,
+      264,
+      296,
+      241
+     ],
+     "sha256": "b8618e8ba17edaa363957b32b8c6cafadf2c47416a042f08f00bada3be56980c"
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "300 renglones, split",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 300,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 13,
+    "what": "Caso 13: 300 renglones, split",
+    "register": {
+     "total": 300,
+     "left_out": []
+    },
+    "lines": 300,
+    "rule": {
+     "name": "split",
+     "into": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7"
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792930932,
+   "round": 33375876,
+   "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+   "expect": {
+    "terms": "28266f20d18bd35deb87308ad92dadd5809097bd4d0d4301acb5cc5ec8cc6212",
+    "key": "96a721903a9de0a51e9cdd3ac5de37128a675b891c1c285d7f012e5f47d289ac",
+    "event_id": "dc2922b466200e1284010a26ca248325c8d1cd9df6049d4039784af70018f36c",
+    "meta": "Bonos 2027 #13",
+    "list_hash": "04cce52a38313499a2cf3a705951179cdd88cfd9b33d77291a657b52bde1548e",
+    "count": 300,
+    "people": 300,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "940c79c53d3c6aa10217f8fefe537b3e98f93c480e5da35e48ebe2f710081f53",
+    "order": {
+     "count": 300,
+     "first": [
+      2,
+      173,
+      1,
+      108,
+      221
+     ],
+     "last": [
+      183,
+      273,
+      164,
+      292,
+      140
+     ],
+     "sha256": "39ee259b347aa3746f8c1c65f47db58ac12951277e52cc4df5cee9b4be4c5e4c"
+    },
+    "assigned": {
+     "count": 300,
+     "sha256": "69b6ccf3683f3bca6b3986dd6906b24313a7c356930032ce40eb4618c85e6d6e"
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "300 renglones, seats",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 150,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     },
+     {
+      "prefix": "R-",
+      "from": 1,
+      "to": 50,
+      "width": 4,
+      "entries": 2,
+      "group": "hermanos"
+     },
+     {
+      "prefix": "S-",
+      "from": 1,
+      "to": 50,
+      "width": 4,
+      "entries": 1,
+      "group": "traslado"
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 14,
+    "what": "Caso 14: 300 renglones, seats",
+    "register": {
+     "total": 250,
+     "left_out": []
+    },
+    "lines": 300,
+    "rule": {
+     "name": "seats",
+     "places": 60,
+     "reserved": [
+      {
+       "group": "hermanos",
+       "places": 20
+      },
+      {
+       "group": "traslado",
+       "places": 5
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792934238,
+   "round": 33376978,
+   "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
+   "expect": {
+    "terms": "97d1f56ff3b9ffd4682bf49063134d10d897f4a402ffc4cad178f9f2834cff59",
+    "key": "6e69a1ec6ddb76342eac1bcb792a81b6233a5f2801d56c39e2a4155b6e85edc3",
+    "event_id": "7090b7db243771a643623eb77ff1dd8cce698103ec7c38fd54d36442f9d09a07",
+    "meta": "Bonos 2027 #14",
+    "list_hash": "9864b52dbbd82083fdb72caa29e8aac60368651dca15819f8ec7d07f301b7b90",
+    "count": 300,
+    "people": 250,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "0d3b6aa11001a9e18097945e23e68c00fa96c385469014f5534a40ea7e3564ac",
+    "order": {
+     "count": 300,
+     "first": [
+      204,
+      165,
+      137,
+      80,
+      299
+     ],
+     "last": [
+      220,
+      34,
+      99,
+      6,
+      141
+     ],
+     "sha256": "a22d01a29cc0bd2fe1696aa7546187f3e945d0fb8222942b26cc05387343bd0e"
+    },
+    "assigned": {
+     "count": 60,
+     "sha256": "12d512bb04f2d58597945493935cd3a8a4f343e13314fe89b9a9f3489290ac3c"
+    },
+    "waiting": {
+     "count": 190,
+     "first": [
+      76,
+      66,
+      13,
+      272,
+      198
+     ],
+     "last": [
+      50,
+      34,
+      99,
+      6,
+      141
+     ],
+     "sha256": "59b9b26ee08764ee69a0418cdec4484c99880dbe1d2af25a81061eb3ddb6698b"
+    },
+    "repeated": {
+     "count": 50,
+     "first": [
+      190,
+      205,
+      169,
+      228,
+      152
+     ],
+     "last": [
+      188,
+      236,
+      184,
+      211,
+      220
+     ],
+     "sha256": "9a0fc6426648bccf363258540d561cbec3bd2b1d170a345f520b8d2a357899b3"
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "301 renglones, pick con todos",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 301,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 15,
+    "what": "Caso 15: 301 renglones, pick con todos",
+    "register": {
+     "total": 301,
+     "left_out": []
+    },
+    "lines": 301,
+    "rule": {
+     "name": "pick",
+     "places": 301
+    },
+    "notes": []
+   },
+   "sealed_at": 1793868813,
+   "round": 33688503,
+   "signature": "a85b437eb49559dbb8e8fb7c4d4a62e8e61d72907492c386ff053785efc233d895ddfa00cf0b99c254852d45900b26be",
+   "expect": {
+    "terms": "6a0f01cbad79c32858e308462520f17a346de721cc9a3d18010a4b5655088a1b",
+    "key": "66950d5ac3b06a52aab697d451246fe3350fb9223935bcc1b027028492424f5b",
+    "event_id": "210116f55050e93b2063d062fecd1aceadb121963c50490268add9082cbe3b05",
+    "meta": "Bonos 2027 #15",
+    "list_hash": "d9f211f3c5789b95f28f95454bdbef1d5ddc6e06c22cb39e87c0dce98bae3d48",
+    "count": 301,
+    "people": 301,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "034d98744a6d6d3435d60a7164fe6f012dccf0460e00dbf4d8a271b349d5c3e9",
+    "order": {
+     "count": 301,
+     "first": [
+      104,
+      129,
+      101,
+      244,
+      275
+     ],
+     "last": [
+      268,
+      114,
+      142,
+      61,
+      200
+     ],
+     "sha256": "1752026e2027f8ae54f30a8f8391c6fad1885b8d29c63c1bb8a6f0cb238fdbee"
+    },
+    "assigned": {
+     "count": 301,
+     "sha256": "1d338f9e2bcbb2454a67cc808129c8383fc8cca39c62c074532a3a1012f8c2e4"
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "1.000 renglones, pick",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 400,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     },
+     {
+      "prefix": "Q-",
+      "from": 1,
+      "to": 200,
+      "width": 4,
+      "entries": 3,
+      "group": null
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 16,
+    "what": "Caso 16: 1.000 renglones, pick",
+    "register": {
+     "total": 600,
+     "left_out": []
+    },
+    "lines": 1000,
+    "rule": {
+     "name": "pick",
+     "places": 100
+    },
+    "notes": []
+   },
+   "sealed_at": 1789568235,
+   "round": 32254977,
+   "signature": "a77a689daae687c7b16e6f9388d4ebbb7b368d09d7a6c33ad1dfd75d32e4114cfbdcf3e2cc54f4fee659abf2ac7ef9ac",
+   "unable": [
+    "P-0001",
+    "Q-0007"
+   ],
+   "expect": {
+    "terms": "22dfb6a28c91f5c3883c8e92ced6395826f2142c1eefaa7a4b3cddb7f7483295",
+    "key": "809baafc2316135c4d21abf220b61bdeb77e10ddf65c9d896d50d1561e21b861",
+    "event_id": "549096bae31913cf495b34201706724356519ef8aaa3996c65ff74d3e1b4749a",
+    "meta": "Bonos 2027 #16",
+    "list_hash": "0e2746512f30b6004393b3f536c7f1ee91bc1aa0b845608e87553077303aca57",
+    "count": 1000,
+    "people": 600,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "7b2bb88ed70c760579c7673abcd98c2c40a4fab4292c48a3f4a7baa9c8a8c96b",
+    "order": {
+     "count": 1000,
+     "first": [
+      703,
+      525,
+      443,
+      655,
+      792
+     ],
+     "last": [
+      344,
+      335,
+      740,
+      514,
+      786
+     ],
+     "sha256": "522c9d2fdc53c75dbc27e15b3fb920b140d0c8bb891adb24c1976c50a9d70b5b"
+    },
+    "assigned": {
+     "count": 100,
+     "sha256": "02977b3044e25d7f00f07c228bcdf635b073a116982b95894b7dacccd413a644"
+    },
+    "waiting": {
+     "count": 498,
+     "first": [
+      421,
+      734,
+      355,
+      778,
+      300
+     ],
+     "last": [
+      73,
+      165,
+      56,
+      344,
+      335
+     ],
+     "sha256": "63be4f01a23d6ce20f2bdfcd1e99c6477ae4a7b6e803b487c0d03fe12ee75333"
+    },
+    "repeated": {
+     "count": 400,
+     "first": [
+      470,
+      685,
+      758,
+      488,
+      990
+     ],
+     "last": [
+      969,
+      770,
+      740,
+      514,
+      786
+     ],
+     "sha256": "bb81a16676071fd8b20b07ca41b9360b973609433ad5d382e175a48ab0d7d7b5"
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "1.000 renglones, split",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 1000,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     }
+    ]
+   },
+   "bases": {
+    "lang": "en",
+    "series": "Bonos 2027",
+    "number": 17,
+    "what": "Caso 17: 1.000 renglones, split",
+    "register": {
+     "total": 1000,
+     "left_out": []
+    },
+    "lines": 1000,
+    "rule": {
+     "name": "split",
+     "into": [
+      "Mesa 1",
+      "Mesa 2",
+      "Mesa 3",
+      "Mesa 4",
+      "Mesa 5",
+      "Mesa 6",
+      "Mesa 7",
+      "Mesa 8",
+      "Mesa 9",
+      "Mesa 10",
+      "Mesa 11",
+      "Mesa 12"
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792934238,
+   "round": 33376978,
+   "signature": "a841bea33b52e82b497b8d632e655cd4b82978e567bb1958f54e103a6ef184460163e84783f08fc8fe0b3c620fbe84d3",
+   "expect": {
+    "terms": "f8d1386765285baa8ca278d4f2cd9e63d0ee244804434cfcb6e56fe48a72a53e",
+    "key": "253c0a75e35b60bfad08c44d71503dfecf2d9db320a2cfee6302ee6e2a528a43",
+    "event_id": "1d5132dcbba1bbd0514411a8541cb7460ac99cd0c1321a041a3d1d79f200ec60",
+    "meta": "Bonos 2027 #17",
+    "list_hash": "1b8bbaea2c9a20e52a7a70f6679c72f21528da18a3df47708ca1f59e150fa68c",
+    "count": 1000,
+    "people": 1000,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "25d14ba1ffb5a11e9e8541fdfd7bc055a76631ab523a95e5701fb037b450a707",
+    "order": {
+     "count": 1000,
+     "first": [
+      849,
+      767,
+      923,
+      457,
+      665
+     ],
+     "last": [
+      966,
+      433,
+      195,
+      816,
+      757
+     ],
+     "sha256": "39312b2ff255805afe29f5948fb6f5ab2f784f39ba94a50a95425f65f4d5c315"
+    },
+    "assigned": {
+     "count": 1000,
+     "sha256": "eb8bb010016bb2a3b02c08f657143f5cc53e30dff8e5f74d19e3fafd72233e6e"
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "1.000 renglones, seats",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": {
+    "runs": [
+     {
+      "prefix": "P-",
+      "from": 1,
+      "to": 600,
+      "width": 4,
+      "entries": 1,
+      "group": null
+     },
+     {
+      "prefix": "R-",
+      "from": 1,
+      "to": 150,
+      "width": 4,
+      "entries": 2,
+      "group": "hermanos"
+     },
+     {
+      "prefix": "S-",
+      "from": 1,
+      "to": 20,
+      "width": 4,
+      "entries": 5,
+      "group": "traslado"
+     }
+    ]
+   },
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 18,
+    "what": "Caso 18: 1.000 renglones, seats",
+    "register": {
+     "total": 770,
+     "left_out": []
+    },
+    "lines": 1000,
+    "rule": {
+     "name": "seats",
+     "places": 200,
+     "reserved": [
+      {
+       "group": "traslado",
+       "places": 30
+      },
+      {
+       "group": "hermanos",
+       "places": 40
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1789570785,
+   "round": 32255827,
+   "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
+   "expect": {
+    "terms": "57b87bb2e7b1911d18f2b2a93a68b4207ea4e35924a688507a21b1894d19820d",
+    "key": "a28ff4e34051aad23349292c3d7efed31e3eac403067464ce3433dbc75d31536",
+    "event_id": "5b4e6dded62806b7879305915f07f7ab5353cd00173c538555cc93dd2a3f2688",
+    "meta": "Bonos 2027 #18",
+    "list_hash": "2ec234b1414d6a7c03fffb0643e4686e28e9f7dae8cdd517313ce881d6264d62",
+    "count": 1000,
+    "people": 770,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "a7c4073706b9d5ff5c98b5330e9d442d642192ec74db31f040f10ccf38a959b5",
+    "order": {
+     "count": 1000,
+     "first": [
+      669,
+      909,
+      155,
+      29,
+      391
+     ],
+     "last": [
+      940,
+      270,
+      47,
+      116,
+      947
+     ],
+     "sha256": "841231362e78f3476aaf20b41dc898e313326e824645856d5f871e40dbb6da3b"
+    },
+    "assigned": {
+     "count": 200,
+     "sha256": "bc174ada2dc67352df5ae60871ac44925257d4a8eb402ad0e2ef4f89d9f95e05"
+    },
+    "waiting": {
+     "count": 570,
+     "first": [
+      549,
+      556,
+      687,
+      290,
+      367
+     ],
+     "last": [
+      268,
+      55,
+      270,
+      47,
+      116
+     ],
+     "sha256": "be9293ae8d0cdd10e6083fc4dbba390ad4cae60cb9ddede7996dd347b8484141"
+    },
+    "repeated": {
+     "count": 230,
+     "first": [
+      943,
+      971,
+      726,
+      933,
+      974
+     ],
+     "last": [
+      678,
+      709,
+      600,
+      940,
+      947
+     ],
+     "sha256": "d2da2da2cfb18e08192221c19c196ef8556b2cd311c297a9d6c212365255fcbd"
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "seats con un lugar del grupo que pasa al que ya tenía, y entra otro",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "0417 [hermanos]",
+    "0418 [hermanos]",
+    "0419 [hermanos]",
+    "0420",
+    "0421"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 19,
+    "what": "Caso 19: seats con un lugar del grupo que pasa al que ya tenía, y entra otro",
+    "register": {
+     "total": 5,
+     "left_out": []
+    },
+    "lines": 5,
+    "rule": {
+     "name": "seats",
+     "places": 2,
+     "reserved": [
+      {
+       "group": "hermanos",
+       "places": 1
+      }
+     ]
+    },
+    "notes": []
+   },
+   "sealed_at": 1792930932,
+   "round": 33375876,
+   "signature": "99168536f5dcc602ef7acd40001b0fae216c9a8b1fa099a8e53ad2863058d83e5bef26a8338dcecc810511cb848d4bd5",
+   "unable": [
+    "0417 [hermanos]"
+   ],
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 19,\n  \"what\": \"Caso 19: seats con un lugar del grupo que pasa al que ya tenía, y entra otro\",\n  \"register\": {\n    \"total\": 5,\n    \"left_out\": []\n  },\n  \"people\": 5,\n  \"lines\": 5,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"seats\",\n    \"places\": 2,\n    \"reserved\": [\n      {\n        \"group\": \"hermanos\",\n        \"places\": 1\n      }\n    ],\n    \"words\": \"Lugares: 2. Primero se llenan los reservados, siguiendo el orden: 1 para hermanos. El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "c8eb30dc5216fb411036543769e1165762651c30b797b23699c55e13f7f8ed5b",
+    "key": "43fde06a38025a6cc0062971ec97ac23ad8f321856cadabc55b5b0c69e7283aa",
+    "event_id": "a41b06333823f7801010303caca037db0ecc856c1067e743ca43cf6c168ee9b6",
+    "meta": "Bonos 2027 #19",
+    "list_hash": "905dc38790e13658588df9d256122a8971b46e7eeebbc717ce02da0340b431b9",
+    "count": 5,
+    "people": 5,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "52e9eb7da7585f305d7f5099e3f77799ca77f191ac1c767c33ba2583ddacf0eb",
+    "order": {
+     "all": [
+      0,
+      2,
+      3,
+      1,
+      4
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 2,
+       "person": "0419 [hermanos]",
+       "to": "hermanos"
+      },
+      {
+       "line": 3,
+       "person": "0420",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": [
+      1,
+      4
+     ]
+    },
+    "repeated": {
+     "all": []
+    },
+    "vacant": 0
+   }
+  },
+  {
+   "name": "no alcanza la gente y queda un lugar vacío",
+   "organizer": "GB6LHH6XV7SHZCLBLTQJB3TQZJWMM2JQGPEL44HEDXGNVYZ5QC5DXXGY",
+   "list": [
+    "Ana (1/2)",
+    "Ana (2/2)",
+    "Beto",
+    "Carla"
+   ],
+   "bases": {
+    "lang": "es",
+    "series": "Bonos 2027",
+    "number": 20,
+    "what": "Caso 20: no alcanza la gente y queda un lugar vacío",
+    "register": {
+     "total": 3,
+     "left_out": []
+    },
+    "lines": 4,
+    "rule": {
+     "name": "pick",
+     "places": 3
+    },
+    "notes": []
+   },
+   "sealed_at": 1789570785,
+   "round": 32255827,
+   "signature": "8ad29156f585b9c5bf998dff09709fc7f367a33d9e059f7f592b6b56b272b884913d12d4e999238c839e0987b719cea6",
+   "unable": [
+    "Ana"
+   ],
+   "expect": {
+    "bases_text": "{\n  \"v\": 1,\n  \"lang\": \"es\",\n  \"series\": \"Bonos 2027\",\n  \"number\": 20,\n  \"what\": \"Caso 20: no alcanza la gente y queda un lugar vacío\",\n  \"register\": {\n    \"total\": 3,\n    \"left_out\": []\n  },\n  \"people\": 3,\n  \"lines\": 4,\n  \"order\": {\n    \"name\": \"whole-order\",\n    \"words\": \"El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla.\"\n  },\n  \"rule\": {\n    \"name\": \"pick\",\n    \"places\": 3,\n    \"words\": \"Salen los primeros 3 del orden. Si alguien no puede, entra el que sigue.\"\n  },\n  \"repeats\": {\n    \"name\": \"one-per-person\",\n    \"words\": \"Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue.\"\n  },\n  \"if_no_number\": {\n    \"name\": \"void\",\n    \"wait_days\": 7,\n    \"words\": \"Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde.\"\n  },\n  \"notes\": []\n}",
+    "terms": "2273cac08bd169e051bfc707ab4ea118770f5341d615811c3166cf6bb3af8935",
+    "key": "0678c0a2009793bc77793cf37cc834be25a1d2aeffff41026d1bab9d9d438429",
+    "event_id": "cda66b1a0244310072489f0c4d501b536743e7dea9de37e20a77acb109ee9d40",
+    "meta": "Bonos 2027 #20",
+    "list_hash": "9d4b3a30cb3b37bca15ef06b92d0cc270f9d50d99896d44350e05f01bb909598",
+    "count": 4,
+    "people": 3,
+    "groups_without_reserve": [],
+    "prizes": 1,
+    "program": "8044067b914eec611237869bc0fda80b83095787da58115b6e920e5347ba3c68",
+    "draw_hash": "ea92a3aec1acb02c2a297e80c8b641599e99a1cf8cbd9d92cb723659609b8de0",
+    "order": {
+     "all": [
+      3,
+      2,
+      0,
+      1
+     ]
+    },
+    "assigned": {
+     "all": [
+      {
+       "line": 3,
+       "person": "Carla",
+       "to": null
+      },
+      {
+       "line": 2,
+       "person": "Beto",
+       "to": null
+      }
+     ]
+    },
+    "waiting": {
+     "all": []
+    },
+    "repeated": {
+     "all": [
+      1
+     ]
+    },
+    "vacant": 1
+   }
+  }
+ ]
+}
