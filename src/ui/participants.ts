@@ -7,7 +7,7 @@ import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
 import { textoDelArchivo } from "./archivo-de-lista";
-import { dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
+import { type Table, dropListHeader, esEncabezado, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
 import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresIguales, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
 import { amigoRepetidoEnElCuadro } from "./turnos";
 import { comasPorJuntar } from "../comas";
@@ -23,6 +23,8 @@ import { isSecretSanta } from "../modos/amigo";
 import { modesVisible, modoVigente, recordarModo } from "../modos/bandera";
 import { TOPE_POR_PERSONA, ajustarAlTope, contar, cuentaParaMostrar as cuentaParaMostrarSinSellar, nombreDePersona, personasDelCuadro, ponerParticipaciones, repartir, seCuentaPorPersona, terminaEnNumero } from "../participaciones";
 import { CAMPANA_FIJA, bloquearGanadores, fijoPorCampana, ganadoresPedidos, lineasDeLaLista, ponerGanadores } from "./ganadores";
+import { enRenglones, leerLista, puedenSerVarias, separarPersonas, unRenglonDeVarias } from "./lista-pegada";
+import { textosDeListaPegada } from "./lista-pegada-textos";
 import { AVISO_ALCANZAN, anotarLaCuenta, claveDeLoQueFalta, diceLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { amigoRepetido, bloquearTurnos, modoAmigoActivo, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos, seguirLaLista } from "./turnos";
@@ -406,7 +408,7 @@ export function loadSample(): void {
  * El último archivo importado, con lo que se eligió en la ventana: así
  * "Editar selección" la vuelve a abrir como quedó.
  */
-let imported: ImportState | null = null;
+let imported: (ImportState & { alAceptar: () => void }) | null = null;
 let lastResult: ImportResult | null = null;
 
 export function bindParticipants(): void {
@@ -447,6 +449,8 @@ export function bindParticipants(): void {
   $("lista-cuidado-si").addEventListener("click", () => corregirCuadro(comasPorJuntar(ta.value, (r) => !preguntados.includes(r)).texto));
   // En un celular no hay Ctrl+Z: el mismo lugar ofrece volver a lo de antes.
   $("lista-cuidado-deshacer").addEventListener("click", () => corregirCuadro(deshacer ?? ta.value, true));
+  // Varias personas en un renglón: cada una pasa al suyo solo con este toque.
+  $("lista-cuidado-varias").addEventListener("click", () => corregirCuadro(separarPersonas(ta.value, (r) => !sinLosDejados(r))));
   $("lista-cuidado-no").addEventListener("click", () => {
     dejarLasComas(preguntados);
     tecleando = false;
@@ -574,8 +578,9 @@ export function bindParticipants(): void {
   // caracteres que no se ven y sin la numeración de una lista de WhatsApp
   // (`quitarNumeracion`), y si traía algo de eso, o repetidos, lo dice.
   ta.addEventListener("paste", (e) => {
-    const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (listaCerrada() || !text.trim()) return;
+    const crudo = e.clipboardData?.getData("text/plain") ?? "";
+    if (listaCerrada() || !crudo.trim()) return;
+    const text = enSusRenglones(ta, crudo);
     if (pegarComoOtraLista(ta, text)) {
       e.preventDefault();
       return;
@@ -587,7 +592,7 @@ export function bindParticipants(): void {
     const { pegar, avisos } = limpiarPegado(ta, text);
     // Issue 644: si se suma a la lista que dejó Cambiar lista, se pega por acá para poder decirlo.
     const suma = avisoSiSumaALaQueQuedo(ta, pegar);
-    if (pegar === text && !suma) return;
+    if (pegar === crudo && !suma) return;
     e.preventDefault();
     insertar(ta, pegar);
     // Lo pegado no es una tecla: la línea de quienes ya ganaron se dice ya.
@@ -621,14 +626,15 @@ export function bindParticipants(): void {
     // En escritorio el foco no abre ningún teclado: va enseguida, como siempre, y Ctrl+V anda mientras se pide el permiso.
     if (!tactil()) aMano();
     const antes = ta.value;
-    void leerPortapapeles().then((text) => {
+    void leerPortapapeles().then((crudo) => {
       // Si mientras tanto se pegó a mano (el permiso tarda lo que tarde la persona), no se pega dos veces.
       if (listaCerrada() || ta.value !== antes) return;
-      if (!text?.trim()) {
+      if (!crudo?.trim()) {
         if (tactil()) aMano();
         return;
       }
       donde();
+      const text = enSusRenglones(ta, crudo);
       if (pegarComoOtraLista(ta, text)) return;
       if (pegarTabla(ta, text)) return;
       const { pegar, avisos } = limpiarPegado(ta, text);
@@ -677,7 +683,11 @@ export function bindParticipants(): void {
     });
   }
   $("csv-edit").addEventListener("click", () => {
-    if (imported && !listaCerrada()) openImporter(imported, (r) => apply(r, true));
+    const { alAceptar } = imported ?? {};
+    if (imported && !listaCerrada()) openImporter(imported, (r) => {
+      alAceptar?.();
+      apply(r, true);
+    });
   });
 
   // Soltar el archivo sobre la sección, que es lo primero que se intenta.
@@ -773,13 +783,19 @@ function contarLista(): void {
  * Un archivo sin nombres (vacío, o solo el encabezado) no toca la lista que
  * había: la borraba sin decir nada.
  *
- * `fileName` vacío es texto pegado.
+ * `fileName` vacío es texto pegado. Con `suma`, lo que entra se agrega a quienes ya están.
  */
-export function loadFile(raw: string, fileName = "lista.csv"): void {
+export function loadFile(crudo: string, fileName = "lista.csv", suma = false): void {
   if (listaCerrada()) return;
   callarAviso();
+  // Los nombres en un renglón, un chat o el texto de una página no vienen acomodados: se entienden acá (`lista-pegada.ts`).
+  const { texto: raw, tabla } = leerLista(crudo);
+  if (tabla) {
+    elegir(tabla, fileName, suma);
+    return;
+  }
   const parsed = parseTable(raw);
-  if (parsed && parsed.columns.length > 1) {
+  if (paraElegir(parsed, raw)) {
     if (parsed.rows.length === 0) {
       avisarFalla((L) => L.impNoNames(fileName));
       return;
@@ -789,13 +805,13 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
     // vista no se mira: la ventana de importar, como siempre.
     const participaciones = variasALaVista() ? textoDeParticipaciones(parsed) : null;
     if (participaciones !== null) {
+      sumaLoPegado = suma;
       setListGuardando(participaciones);
       anotarOrigen(origenArchivo, true);
       avisarCarga([]);
       return;
     }
-    imported = initialState(parsed, fileName);
-    openImporter(imported, apply);
+    elegir(parsed, fileName, suma);
     return;
   }
   const { text, header } = dropListHeader(raw);
@@ -807,6 +823,7 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
     avisarFalla((L) => L.impNoNames(fileName));
     return;
   }
+  sumaLoPegado = suma;
   setListGuardando(num.text);
   anotarOrigen(origenArchivo, true);
   avisarCarga([
@@ -814,6 +831,24 @@ export function loadFile(raw: string, fileName = "lista.csv"): void {
     ...(limpio.lines ? [(L: Dict) => L.impInvisibles(limpio.lines)] : []),
     ...avisosDeNumeracion(num),
   ]);
+}
+
+/**
+ * Abre la ventana de importar. Recién con Usar pasa a ser la carga que se puede volver a editar, con su manera de entrar a la lista:
+ * si se cancela, Editar selección sigue siendo de la de antes.
+ */
+function elegir(tabla: Table, fileName: string, suma: boolean): void {
+  const origen = origenArchivo;
+  const alAceptar = (): void => {
+    sumaLoPegado = suma;
+    origenArchivo = origen;
+  };
+  const estado = { ...initialState(tabla, fileName), alAceptar };
+  openImporter(estado, (r) => {
+    imported = estado;
+    alAceptar();
+    apply(r);
+  });
 }
 
 /** Lo que dice el aviso de una lista que llegó numerada: cuántas líneas, cómo quedó la primera y las que no tenían número. */
@@ -957,6 +992,8 @@ function corregirCuadro(nuevo: string, volver = false): void {
   }
   ta.scrollTop = arriba;
   deshacer = volver || nuevo === antes ? null : antes;
+  // Lo que vino de un texto o de un chat ya no dice lo mismo: volver a editar su selección traería a esas personas otra vez.
+  if (nuevo !== antes && imported?.table.suelta) hideSummary();
   pintarCuidado("nuevo");
 }
 
@@ -1002,7 +1039,11 @@ function pintarCuidado(por: "tecla" | "nuevo" | "palabras" = "tecla"): void {
   if (!preguntados.length && numeros && numeros.style.display !== "none") dice = "";
   urge = !!dice && (!!pregunta || !!afuera);
   if (linea.textContent !== dice) linea.textContent = dice;
-  caja.hidden = !dice && deshacer === null;
+  const varias = $("lista-cuidado-varias");
+  const [conComas] = dice ? conVariasComas(texto) : [];
+  varias.hidden = !(puedenSerVarias(preguntados, texto) || (conComas && dice === L.pegVariasComas(corto(conComas))) || (por !== "tecla" && !dice && unRenglonDeVarias(texto)));
+  varias.textContent = varias.hidden ? "" : textosDeListaPegada().varias;
+  caja.hidden = !dice && deshacer === null && varias.hidden;
   botonSi.hidden = $("lista-cuidado-no").hidden = !preguntados.length;
   // Los botones escondidos quedan sin texto: la región se lee entera.
   botonSi.textContent = preguntados.length ? si : "";
@@ -1020,10 +1061,29 @@ function loDemas(texto: string, L: Dict): string {
   return juntar(avisosDeRepetidos(texto, true), L) || (conTextoTrasLaComa(sinLosDejados(texto)).length ? t("pegTrasComa") : "");
 }
 
-/** ¿Lo pegado es una tabla o trae el encabezado de la columna? Si no, se pega como siempre. */
-function pideImportar(text: string): boolean {
-  const parsed = parseTable(text);
-  return (parsed !== null && parsed.columns.length > 1) || dropListHeader(text).header !== null;
+/** La carga en curso se agrega a quienes ya están: se pegó con la lista empezada. */
+let sumaLoPegado = false;
+
+/**
+ * Lo pegado, con cada nombre en su renglón si venían varios en uno (`lista-pegada.ts`). En medio de un renglón ya escrito queda
+ * tal cual: ahí se está corrigiendo un nombre.
+ */
+function enSusRenglones(ta: HTMLTextAreaElement, crudo: string): string {
+  const antes = ta.value[ta.selectionStart - 1] ?? "\n", despues = ta.value[ta.selectionEnd] ?? "\n";
+  return antes !== "\n" && despues !== "\n" ? crudo : enRenglones(crudo);
+}
+
+/** Una tabla para elegir quiénes entran. «Mamani, Juan» solo es un renglón de la lista: por su coma se pregunta debajo del cuadro. */
+const paraElegir = (t: Table | null, text: string): t is Table =>
+  t !== null && t.columns.length > 1 && (t.rows.length !== 1 || (t.headerDetected && t.columns.some(esEncabezado)) || /[\t;]/.test(text));
+
+/** ¿Lo pegado se muestra en la ventana de importar antes de sumarlo? Una tabla, un chat, o un texto con algo que no parece un nombre. */
+const seMuestraAntes = (text: string): boolean => leerLista(text).tabla !== null || paraElegir(parseTable(text), text);
+
+/** Con gente ya cargada, «Apellido, Nombre» y «Nombre, 3» entran al cuadro como están: lo que falta saber se pregunta debajo. */
+function sePreguntaDebajo(text: string): boolean {
+  const t = parseTable(text);
+  return !!t && leerLista(text).tabla === null && ((t.partes !== undefined && t.columns.length === 3) || textoDeParticipaciones(t) !== null);
 }
 
 /**
@@ -1055,14 +1115,14 @@ function avisoSiSumaALaQueQuedo(ta: HTMLTextAreaElement, pegar: string): ((L: Di
 
 /**
  * Pegar una tabla entera es lo mismo que subirla: abre la ventana de importar.
- * Solo cuando lo pegado es toda la lista (el cuadro vacío, o todo marcado).
- * Devuelve si la tomó.
+ * Si es toda la lista (el cuadro vacío, o todo marcado), queda en su lugar. Con la lista empezada se suma al final. Devuelve si
+ * la tomó.
  */
 function pegarTabla(ta: HTMLTextAreaElement, text: string): boolean {
   const toda = !ta.value.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length);
-  if (!toda || !pideImportar(text)) return false;
+  if (toda ? !seMuestraAntes(text) && dropListHeader(text).header === null : ta.selectionStart !== ta.selectionEnd || !seMuestraAntes(text) || sePreguntaDebajo(text)) return false;
   origenArchivo = "paste";
-  loadFile(text, "");
+  loadFile(text, "", !toda);
   return true;
 }
 
@@ -1073,11 +1133,16 @@ function pegarTabla(ta: HTMLTextAreaElement, text: string): boolean {
  * ("Luis MamaniCarla Flores").
  */
 function limpiarPegado(ta: HTMLTextAreaElement, text: string): { pegar: string; avisos: Array<(L: Dict) => string> } {
-  const limpio = stripInvisiblesByLine(text);
+  // El encabezado de una columna copiada no es una persona, tampoco con la lista empezada.
+  const columna = dropListHeader(text), header = columna.text.trim() ? columna.header : null;
+  const limpio = stripInvisiblesByLine(header === null ? text : columna.text);
   const num = quitarNumeracion(limpio.text);
-  const alFinal = ta.selectionStart === ta.value.length && ta.selectionEnd === ta.value.length && /\S[ \t]*$/.test(ta.value);
-  const pegar = alFinal && /\n/.test(num.text.trim()) ? `\n${num.text}` : num.text;
-  return { pegar, avisos: [...(limpio.lines ? [(L: Dict) => L.impInvisibles(limpio.lines)] : []), ...avisosDeNumeracion(num)] };
+  // Al final de un renglón con alguien escrito, lo pegado empieza en el siguiente. Y delante de alguien, termina en el suyo.
+  const varios = /\n/.test(num.text.trim());
+  const renglon = ta.value.slice(ta.value.lastIndexOf("\n", ta.selectionStart - 1) + 1, ta.selectionStart);
+  const resto = ta.value[ta.selectionEnd] ?? "\n";
+  const pegar = !varios ? num.text : resto === "\n" && renglon.trim() ? `\n${num.text}` : resto !== "\n" && !renglon.trim() && !num.text.endsWith("\n") ? `${num.text}\n` : num.text;
+  return { pegar, avisos: [...(header === null ? [] : [(L: Dict) => L.impHeaderOut(stripInvisibles(header))]), ...(limpio.lines ? [(L: Dict) => L.impInvisibles(limpio.lines)] : []), ...avisosDeNumeracion(num)] };
 }
 
 /** El texto del portapapeles, si el navegador lo da. Sin permiso, sin portapapeles o con un error: null. */
@@ -1121,7 +1186,7 @@ const variasALaVista = (): boolean => modesVisible();
 const refreshPlaceholder = (): void => {
   const ta = document.getElementById("ta") as HTMLTextAreaElement | null;
   // Con la mesa por momentos armada, uno corto. Al armarla y al desarmarla lo pone ella (`momentos/momentos.ts`).
-  if (ta) ta.placeholder = t(laMesaManda() ? "momOpArchivoL" : "placeholder");
+  if (ta) ta.placeholder = t(laMesaManda() ? "momCuadroVacio" : "placeholder");
 };
 
 /** ¿El panel de contadores está abierto? Lo abren el botón de debajo de la cuenta y el «Sí» de la pregunta. */
@@ -1351,6 +1416,16 @@ function apply(r: ImportResult, otraVez = false): void {
   // `setList` calla los avisos: cuántos se sumaron y el de los invisibles van después.
   const partes = [...avisoDeSumados(), ...(r.invisibles ? [(L: Dict) => L.impInvisibles(r.invisibles)] : [])];
   if (partes.length) avisar((L) => juntar(partes, L));
+  // Lo que vino de un texto trae sus comas, y por ellas se pregunta como con cualquier lista pegada.
+  if (r.names.some((n) => n.includes(","))) {
+    tecleando = false;
+    pintarCuidado("nuevo");
+    // Después de que la ventana devuelva el foco: en un celular la pregunta queda más abajo que la pantalla.
+    window.setTimeout(() => {
+      const caja = document.getElementById("lista-cuidado");
+      if (caja && !caja.hidden) caja.scrollIntoView?.({ block: "center" });
+    });
+  }
 }
 
 /**
@@ -1428,7 +1503,7 @@ function setListGuardando(text: string, clearSummary = true, mismaAnterior = fal
   // Con la herramienta por momentos, Agregar más suma y nunca pisa: el archivo se agrega a los nombres que ya había, sin
   // repetir a nadie (`momentos/sumar-lista.ts`). Recuperar la lista anterior sigue sirviendo para deshacerlo. Una tabla pegada
   // sobre toda la lista marcada no es un archivo: quien la pegó eligió reemplazar. Sin la bandera, `suma` es siempre falso.
-  const suma = cargaQueSuma() && origenArchivo !== "paste";
+  const suma = sumaLoPegado || (cargaQueSuma() && origenArchivo !== "paste");
   // Volver a editar la selección del mismo archivo trabaja sobre lo que hay ahora en el cuadro: sale lo que esa carga había
   // sumado y entra la selección nueva. Así destildar a alguien lo saca, y nunca se borra a quien estaba antes del archivo ni lo
   // que se escribió a mano después (#626, partes 7 y 8).
@@ -1532,7 +1607,7 @@ function showSummary(): void {
   const L = T[getLang()];
   const r = lastResult;
   // Las filas que no se pudieron leer siguen a la vista después de cerrar la ventana.
-  $("csv-note").textContent = L.impSummary(r.source === "luma", r.picked, r.total, r.mode, r.hand) +
+  $("csv-note").textContent = L.impSummary(r.source ?? (r.pegado ? "pegado" : "archivo"), r.picked, r.total, r.mode, r.hand) +
     (r.skipped ? `, ${L.impSkippedShort(r.skipped)}` : "");
   $("csv-pick").style.display = "";
 }
