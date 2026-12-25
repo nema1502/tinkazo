@@ -58,7 +58,7 @@ export type MetodoRpc = "getNetwork" | "getLatestLedger" | "getFeeStats";
  * red cambia su objetivo. Las explicaciones largas van acá y no en el archivo, que baja entero con la portada.
  *
  * - `topePollarXlm`: lo más que paga la app de Pollar por transacción. En Prueba 100 XLM, el máximo que deja su panel. En Oficial, 1 XLM.
- * - `estadoMb`, el estado vivo de Soroban. En Prueba (objetivo 11.000 MB), un solo nivel, el rojo a 9.400. En Oficial (objetivo 3.000),
+ * - `estadoMb`, el estado vivo de Soroban. En Prueba (objetivo 13.000 MB), un solo nivel, el rojo a 11.050. En Oficial (objetivo 3.000),
  *   amarillo a 2.000 (dos tercios, donde la renta deja el piso), naranja a 2.500 y rojo a 2.850 (quedan 150).
  */
 export interface UmbralesDeRed {
