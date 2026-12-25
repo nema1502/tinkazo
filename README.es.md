@@ -16,7 +16,7 @@ Tinkazo es una página para sortear en eventos, y cualquiera en la sala comprueb
 
 **Ya está en vivo.** Abrí [este sorteo](https://tinkazo.app/verificar.html?lang=es#zLY5NbtswEIWvQsxaC5IS_7Rz7Pw1dpHEid206GJEUg4LmUwpqyhS9BQ9QZZZdBH0CLpYIbe7efPmfW9-wDeoeQER976H-hOsMI-_kdwMoX_yUMC7lHeerHCPMUABy8FO9lmXsu-hgDnmLvVk_pi-DtP5LCLZYN7hZC6C3yVym74c1WnnI5J5ii7lCXWNTZfI-XAI42vO_hkKWKd2os92Q-gwQwG3yeWwS-Taj28IBWyw8zkguUv_E6uwG3xHZtn64zf70CFZD-PLP3sWXR5fe7IJXWfxWJo6JCsfXXqe9FnGaBO5bMaX8e0YWWAMvkMyz8Mkx1-9xUyWYY_2McDnAnIaooO6rBinhpYFPOXw7KGGhd-n_pDRhvFPhAJ6j513swPUTBnBpKSsKiD6A9SwxxCnqQCb4pSZlvPZ-5vl_ebu4eHj9uKOL5XYLLZczbf3fHm1PZGnJ1d8drFeXZxfLm7n4sP6jJ9uluUVFBAc1CCn0rCLeBjy9FAjPVOl1Z4pY50oHas8YsW4VVq1rEFljaeKCSM1bzlzprRGUy-NKl3jmKAtldaUlpaeaWGl4w5N2QitqFOymeoO36EGo13TypaiKLXlvKy45o0wSjJjtPGN86ZRlrMJJpzkluvWImdCMKV0ZaAAdwQ1inpeOaa0l23Z2NZpV2kpFKW-skwxWrZNhYYjM84yJqhruddaaoNKthZ-_gU), hecho con una lista de ejemplo, y tu celular lo rehace. Para comprobar no hace falta registrarse ni instalar nada.
 
-Participar en un sorteo es gratis, siempre. Para hacer el tuyo entrás con Google. Quien participa en un sorteo común no necesita cuenta.
+Participar en un sorteo es gratis, siempre. Para hacer el tuyo entrás con Google, con tu correo o con una billetera de Stellar. Quien participa en un sorteo común no necesita cuenta.
 
 Tinkazo no es para apuestas, y los [términos](https://tinkazo.app/terminos.html?lang=es) no permiten sorteos que cobren la entrada. Quien organiza pone el premio y responde por las reglas de su país.
 
@@ -57,7 +57,7 @@ Del [primer commit](https://github.com/nema1502/tinkazo/commit/e0c530dda430cf19d
 - **Quien reparte algo que no alcanza para todos,** como turnos para hablar o lugares en un taller. Hoy Tinkazo solo elige. Todavía no maneja prioridades ni listas de espera.
 
 <div align="center">
-<a href="https://tinkazo.app/?demo=race&lang=es"><img src="docs/capturas/readme/partidas-es.webp" alt="Los ocho juegos que muestran el resultado de un sorteo en la pantalla grande: Carrera de llamas, Sapo, Trompo, Piñata, Ruleta, Guajojó, El Toborochi y Bolillas" width="860"></a>
+<a href="https://tinkazo.app/juegos.html?lang=es"><img src="docs/capturas/readme/partidas-es.webp" alt="Los ocho juegos que muestran el resultado de un sorteo en la pantalla grande: Carrera de llamas, Sapo, Trompo, Piñata, Ruleta, Guajojó, El Toborochi y Bolillas" width="860"></a>
 <br>
 <sub>Vos elegís el juego que muestra quién ganó.</sub>
 </div>
@@ -88,7 +88,7 @@ También hay un [servidor para asistentes](packages/mcp/README.es.md) que habla 
 
 Participar, comprobar un sorteo y recibir un premio son gratis, siempre. Pasar dólares digitales de una cuenta de Tinkazo a otra cuenta tiene un costo fijo chico, que se ve antes de confirmar.
 
-Quien organiza tiene eventos gratis cada mes, hasta que se acaben los gratis de ese mes. Si una empresa regala premios en dólares digitales, paga el costo del servicio. Se suma al premio y nunca sale de él. Mirá los [precios de hoy](https://tinkazo.app/precios.html?lang=es).
+Quien organiza tiene 5 eventos gratis cada mes, mientras haya lugar. Si una empresa regala premios en dólares digitales, paga el costo del servicio. Se suma al premio y nunca sale de él. Mirá los [precios de hoy](https://tinkazo.app/precios.html?lang=es).
 
 ## Seguridad
 

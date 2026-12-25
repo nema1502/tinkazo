@@ -8,7 +8,7 @@
 
 <a href="https://tinkazo.app/verificar.html?lang=en#zLY5NbtswEIWvQsxaC5IS_7Rz7Pw1dpHEid206GJEUg4LmUwpqyhS9BQ9QZZZdBH0CLpYIbe7efPmfW9-wDeoeQER976H-hOsMI-_kdwMoX_yUMC7lHeerHCPMUABy8FO9lmXsu-hgDnmLvVk_pi-DtP5LCLZYN7hZC6C3yVym74c1WnnI5J5ii7lCXWNTZfI-XAI42vO_hkKWKd2os92Q-gwQwG3yeWwS-Taj28IBWyw8zkguUv_E6uwG3xHZtn64zf70CFZD-PLP3sWXR5fe7IJXWfxWJo6JCsfXXqe9FnGaBO5bMaX8e0YWWAMvkMyz8Mkx1-9xUyWYY_2McDnAnIaooO6rBinhpYFPOXw7KGGhd-n_pDRhvFPhAJ6j513swPUTBnBpKSsKiD6A9SwxxCnqQCb4pSZlvPZ-5vl_ebu4eHj9uKOL5XYLLZczbf3fHm1PZGnJ1d8drFeXZxfLm7n4sP6jJ9uluUVFBAc1CCn0rCLeBjy9FAjPVOl1Z4pY50oHas8YsW4VVq1rEFljaeKCSM1bzlzprRGUy-NKl3jmKAtldaUlpaeaWGl4w5N2QitqFOymeoO36EGo13TypaiKLXlvKy45o0wSjJjtPGN86ZRlrMJJpzkluvWImdCMKV0ZaAAdwQ1inpeOaa0l23Z2NZpV2kpFKW-skwxWrZNhYYjM84yJqhruddaaoNKthZ-_gU"><img src="docs/capturas/readme/verificar.webp" alt="The page that checks a draw, on a phone: the winner, the message that the draw checks out, and three green checks. The list closed first, the randomness is public, and your device redid it and it matches" width="320"></a>
 <br>
-<sub>A sample draw on the live network. Open the picture to check it yourself.</sub>
+<sub>A sample draw on the live network. Its prize, "Demostración", is Spanish for demo. Open the picture to check it yourself.</sub>
 
 </div>
 
@@ -16,7 +16,7 @@ Tinkazo is a web app for running prize draws at live events, and anyone in the r
 
 **It's live.** Open [this draw](https://tinkazo.app/verificar.html?lang=en#zLY5NbtswEIWvQsxaC5IS_7Rz7Pw1dpHEid206GJEUg4LmUwpqyhS9BQ9QZZZdBH0CLpYIbe7efPmfW9-wDeoeQER976H-hOsMI-_kdwMoX_yUMC7lHeerHCPMUABy8FO9lmXsu-hgDnmLvVk_pi-DtP5LCLZYN7hZC6C3yVym74c1WnnI5J5ii7lCXWNTZfI-XAI42vO_hkKWKd2os92Q-gwQwG3yeWwS-Taj28IBWyw8zkguUv_E6uwG3xHZtn64zf70CFZD-PLP3sWXR5fe7IJXWfxWJo6JCsfXXqe9FnGaBO5bMaX8e0YWWAMvkMyz8Mkx1-9xUyWYY_2McDnAnIaooO6rBinhpYFPOXw7KGGhd-n_pDRhvFPhAJ6j513swPUTBnBpKSsKiD6A9SwxxCnqQCb4pSZlvPZ-5vl_ebu4eHj9uKOL5XYLLZczbf3fHm1PZGnJ1d8drFeXZxfLm7n4sP6jJ9uluUVFBAc1CCn0rCLeBjy9FAjPVOl1Z4pY50oHas8YsW4VVq1rEFljaeKCSM1bzlzprRGUy-NKl3jmKAtldaUlpaeaWGl4w5N2QitqFOymeoO36EGo13TypaiKLXlvKy45o0wSjJjtPGN86ZRlrMJJpzkluvWImdCMKV0ZaAAdwQ1inpeOaa0l23Z2NZpV2kpFKW-skwxWrZNhYYjM84yJqhruddaaoNKthZ-_gU), run with a sample list, and your phone redoes it. There's nothing to sign up for or install to check it.
 
-Entering a draw is always free. To run your own, you sign in with Google. People who take part in a normal draw don't need an account.
+Entering a draw is always free. To run your own, you sign in with Google, your email or a Stellar wallet. People who take part in a normal draw don't need an account.
 
 Tinkazo isn't for gambling, and our [terms](https://tinkazo.app/terminos.html?lang=en) don't allow draws that charge people to enter. Whoever runs the draw provides the prize and is responsible for following local rules.
 
@@ -57,7 +57,7 @@ It took 56 days to get from the [first commit](https://github.com/nema1502/tinka
 - **Anyone handing out something scarce,** like speaking slots or places at a workshop. Today Tinkazo only picks. It doesn't handle priorities or waitlists yet.
 
 <div align="center">
-<a href="https://tinkazo.app/?demo=race&lang=en"><img src="docs/capturas/readme/partidas.webp" alt="The eight games that show the result of a draw on the big screen: Llama Race, Sapo, Spinning Tops, Pinata, Wheel, Guajojo, The Toborochi and Bolillas" width="860"></a>
+<a href="https://tinkazo.app/juegos.html?lang=en"><img src="docs/capturas/readme/partidas.webp" alt="The eight games that show the result of a draw on the big screen: Llama Race, Sapo, Spinning Tops, Pinata, Wheel, Guajojo, The Toborochi and Bolillas" width="860"></a>
 <br>
 <sub>You choose the game that shows who won.</sub>
 </div>
@@ -88,7 +88,7 @@ There is also a [server for AI assistants](packages/mcp/README.md) that speaks M
 
 Entering a draw, checking it and receiving a prize are free, always. Moving digital dollars from a Tinkazo account to another account has a small fixed fee, shown before you confirm.
 
-Organizers get free events every month, until that month's free ones run out. If a company gives away prizes in digital dollars, it pays a service fee, added on top of the prize and never taken out of it. See the [current prices](https://tinkazo.app/precios.html?lang=en).
+Organizers get 5 free events a month, while there's room that month. If a company gives away prizes in digital dollars, it pays a service fee, added on top of the prize and never taken out of it. See the [current prices](https://tinkazo.app/precios.html?lang=en).
 
 ## Security
 
