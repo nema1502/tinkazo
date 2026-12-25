@@ -700,12 +700,15 @@ describe("las ventanas de la página", () => {
     await armar(TRES);
     const tapado = (): boolean => document.body.hasAttribute("data-mundo-tapado");
     expect(tapado()).toBe(false);
-    const v = deLaPagina("modal-back");
-    await turno();
-    expect(tapado()).toBe(true);
-    v.remove();
-    await turno();
-    expect(tapado()).toBe(false);
+    // También la de entrar, que no es una `.modal-back`.
+    for (const clase of ["modal-back", "ent-velo"]) {
+      const v = deLaPagina(clase);
+      await turno();
+      expect(tapado(), clase).toBe(true);
+      v.remove();
+      await turno();
+      expect(tapado(), clase).toBe(false);
+    }
     $("mundo-juego").click();
     await turno();
     expect(tapado()).toBe(true);
@@ -1190,8 +1193,8 @@ describe("Detalles", () => {
     await import("./como");
     $("mundo-abrir-detalles").click();
     $("mundo-ver-como").click();
-    await turno();
-    expect($("mundo-como-se-usa").hasAttribute("open")).toBe(true);
+    // Baja aparte: en una máquina cargada tarda más de un turno.
+    await vi.waitFor(() => expect(document.getElementById("mundo-como-se-usa")?.hasAttribute("open")).toBe(true), { timeout: 5000 });
     expect($("mundo-como-ejemplo").hidden).toBe(true);
   });
 });

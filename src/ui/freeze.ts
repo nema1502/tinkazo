@@ -39,7 +39,9 @@ import { precargarQr } from "./qr";
 import { juegoPorDefecto, juegoSiguiente, limiteVisible, rangoParaLeer, rangoVisible, recomendar } from "./recomendar";
 import { entornoDeAhora, grandeAlSellar } from "./vista-grande";
 import { pedirPantallaCompleta, soltarPantallaCompleta } from "./pantalla-completa";
+import { apartarEnElToque, firmaSinOtroToque, seAbreEnVentana, sinCartel, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import type { OpcionDeJuego } from "./espera";
+import { enNavegadorDeApp } from "../navegador";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
 import { CUENTA_TAPADA, laCuentaEstaTapada, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { pintarLaTeclaCerrada } from "./tecla-cerrada";
@@ -80,8 +82,8 @@ import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, 
 import { tomarLaEleccion as olvidarLaEleccionDePago } from "./sortear-propio";
 import { type Reintento, reintentarSello } from "./sin-sello";
 import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-textos";
-import { viaDe } from "./cuenta-estado";
-import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
+import { viaDe } from "./cuenta-abierta";
+import { confirmarPrimerSelloOficial, haceFaltaConfirmar, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { juegoBase } from "../games/ediciones";
 import { conectarJuegoDelBorrador } from "./juego-del-borrador";
@@ -1469,6 +1471,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
   // soltaba el bloqueo del cambio de modo mientras el primero seguía sellando).
   if (sellandoYa) return;
   let sigue = false;
+  /** El permiso de la ventana de la billetera que se apartó en este toque. */
+  let ventana = 0;
   try {
     // «Mamani, Juan» y «Mamani, Rosa» entran como una sola persona: antes de sellar, que no se deshace, se responde si lo de
     // después de la coma es parte del nombre. La pregunta queda a la vista, debajo del cuadro.
@@ -1536,20 +1540,29 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // el gesto ya no vale). Si la niega o no la ofrece (el iPhone), la vista grande se abre igual cuando el sello
     // esté. En el ensayo no (4 de noviembre de 2026): ahí se prueba, y la página hace falta para elegir y cambiar de
     // juego mientras llega el número; "Mostrar la espera en grande" queda a mano. Sin gesto (la red volvió sola, la demo), solo la vista.
+    // Una billetera que se abre en su propia ventana la aparta en este mismo toque: con el sello ya armado, el navegador no la dejaría. Va sin
+    // la pantalla completa, que la ventana corta igual.
+    // Seguir sin sello no le pide ninguna firma en este toque: no se abre nada.
+    // La primera vez en Oficial falta contestar una pregunta, y la ventana la taparía: la aparta el toque que la contesta.
+    const preguntaAntes = seAbreEnVentana() && !opciones.sinSello && haceFaltaConfirmar(network.name, yaConfirmoPrimerOficial());
+    if (puedeSellar() && !enStand() && !sinGrabar() && !opciones.sinSello && !preguntaAntes) ventana = apartarEnElToque();
+    // Sin sello y con una billetera así, volver a intentarlo es un botón de la página: la espera en grande lo taparía.
+    const conBotonEnLaPagina = opciones.sinSello === true && seAbreEnVentana();
     if (puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) {
       // Con el ingreso propio, la llave no tomó el toque: la sesión propia no sella por otro camino, y saltar a grande para mostrar la
       // pantalla de su salida no sirve (#656).
-      if (!((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laPropiaNoSellaPorAca(opciones))) {
-        pedirPantallaCompleta();
+      if (!conBotonEnLaPagina && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laPropiaNoSellaPorAca(opciones))) {
+        if (!ventana && !preguntaAntes) pedirPantallaCompleta();
         grandePendiente = true;
       }
     }
-    await sellar(opciones);
+    await sellar(opciones, () => void (ventana ||= apartarEnElToque()));
   } finally {
     // Si no se selló (un error, la red, un clic de más), no queda nada pedido para la próxima lista. Y la pantalla
     // completa que pidió el toque se suelta: el proyector no se queda en grande mostrando la página con el error.
     // Si se selló, la espera en grande ya la tomó (`startCountdown`) y esto no suelta nada.
     soltarLoPedido();
+    soltarLoApartado(ventana);
     // Terminó de sellar, bien o mal: el cambio de modo ya no lo espera (`modo-ui.ts`). Si quedó sellado, lo bloquea el sorteo.
     marcarMandandoElSello(false);
     // Un sorteo sellado puede terminar con un premio guardado en la cuenta: la puerta leída antes no vale para el siguiente.
@@ -2182,12 +2195,14 @@ async function avisarDelPremio(e: unknown, numWinners: number): Promise<void> {
   const salir = (motivo: string) => (): void => {
     void cerrarSesion({ paraCambiar: true })
       .catch(() => undefined)
-      // Otra cuenta de correo o una billetera propia: la ventana abre con Otras formas de entrar desplegadas.
-      .then(() => openPicker({ motivo: t(motivo), volverA: $("btn-freeze"), otras: true }));
+      // Otra cuenta de correo o una billetera propia: la ventana de entrar, con su motivo.
+      .then(() => openPicker({ motivo: t("loginParaSellar"), detalle: t(motivo), volverA: $("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" as const } : {}) }));
   };
+  // Donde no anda ninguna billetera (el celular, por ahora, y el navegador de una app) no se la ofrece: cerraba la sesión para nada.
+  const conBilletera = !enNavegadorDeApp(navigator.userAgent) && await import("../stellar/billeteras/catalogo").then((m) => m.seOfrecen(m.aparatoDeAca(), network.name).length > 0).catch(() => false);
   const salidas: Array<{ id: string; clave: string; motivo: string }> = [
     { id: "premio-otra-cuenta", clave: "premioOtraCuenta", motivo: "premioMotivoOtra" },
-    { id: "premio-billetera", clave: "premioBilletera", motivo: "premioMotivoBilletera" },
+    ...(conBilletera ? [{ id: "premio-billetera", clave: "premioBilletera", motivo: "premioMotivoBilletera" }] : []),
   ];
   const acciones: AccionError[] = salidas.map((s) => ({ texto: t(s.clave), ejecutar: salir(s.motivo) }));
   // Para la espera en grande, primero el aviso; los botones se suman después, para que su texto no entre en él.
@@ -2251,7 +2266,7 @@ async function siSeAcabaronLosSorteos(e: unknown, btn: HTMLButtonElement): Promi
   }
 }
 
-async function sellar(opciones: OpcionesDeSellado): Promise<void> {
+async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Promise<void> {
   renumerarLaLista();
   const names = parseNames();
   if (!puedeSellar()) {
@@ -2393,7 +2408,7 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
 
   // La primera vez que se sella en Oficial en este navegador, una confirmación corta antes de tocar la red. Si la
   // cierra o pasa a Prueba, la pantalla completa que pidió el toque de "Sellar la lista" se suelta: no hay espera.
-  if (anchoring && !(await confirmarPrimerSelloOficial())) {
+  if (anchoring && !(await confirmarPrimerSelloOficial(alConfirmar))) {
     soltarLoPedido();
     return;
   }
@@ -2471,20 +2486,23 @@ async function sellar(opciones: OpcionesDeSellado): Promise<void> {
         { round, ts },
         {
           sellar: (r) =>
-            sealOnChain(
-              {
-                organizer: session.address,
-                listHash: listHash(names),
-                count: names.length,
-                numWinners,
-                round: r,
-                meta: prize || t("defaultMeta"),
-              },
-              onStep,
-              { pagarConMiCuenta: !!opciones.pagarConMiCuenta },
+            sinCartel(() =>
+              sealOnChain(
+                {
+                  organizer: session.address,
+                  listHash: listHash(names),
+                  count: names.length,
+                  numWinners,
+                  round: r,
+                  meta: prize || t("defaultMeta"),
+                },
+                onStep,
+                { pagarConMiCuenta: !!opciones.pagarConMiCuenta },
+              ),
             ),
           resolver: (intento) => resolverSelloEnLaRed(intento, onStep),
           rondaNueva,
+          puedeRepetir: firmaSinOtroToque,
           sinGrabar: (e) => {
             if (selloSinGrabar(e)) console.warn("[tinkazo] el sello no entró; se reintenta con otra ronda", e);
             if (conPortero && entroYFalloEnLaCadena(e)) {
@@ -2781,19 +2799,31 @@ const sigueSiendo = (c: SorteoSinSello): boolean => app.frozen?.round === c.roun
  * MISMA lista con la MISMA ronda, cada 15 segundos o cuando se toca "Volver a intentar el
  * sello". Si entra, el sorteo queda anclado y el ganador es el mismo; si no, queda sin
  * sello. Nunca se sella otra ronda: sería otro sorteo (ver `sin-sello.ts`).
+ *
+ * Una billetera que se abre en su propia ventana la necesita en un toque: ahí no se reintenta solo, y el botón lo dice.
  */
 function seguirIntentandoElSello(c: SorteoSinSello): void {
   reintentoActual?.cancelar();
   const contrato = network.contractId ?? "";
   const seguroListo = import("./sello-seguro");
+  const conUnToque = seAbreEnVentana();
+  const espera = conUnToque ? "con-un-toque" : "esperando";
+  let ventana = 0;
+  const otraVez = (): void => {
+    if (conUnToque) ventana = apartarEnElToque();
+    reintento.reintentarYa();
+  };
   const reintento = reintentarSello({
     round: c.round,
     ts: c.ts,
+    soloConUnToque: conUnToque,
     sellar: (r) =>
-      sealOnChain(
-        { organizer: c.organizer, listHash: listHash(c.names), count: c.names.length, numWinners: c.numWinners, round: r, meta: c.prize || t("defaultMeta") },
-        () => undefined,
-      ),
+      sinCartel(() =>
+        sealOnChain(
+          { organizer: c.organizer, listHash: listHash(c.names), count: c.names.length, numWinners: c.numWinners, round: r, meta: c.prize || t("defaultMeta") },
+          () => undefined,
+        ),
+      ).finally(() => soltarLoApartado(ventana)),
     resolver: (intento) => resolverSelloEnLaRed(intento),
     sinGrabar: selloSinGrabar,
     // Un solo `import()`: lo que se guarda y lo que se borra pasa en el orden en que se pidió.
@@ -2806,12 +2836,12 @@ function seguirIntentandoElSello(c: SorteoSinSello): void {
     },
     alFallar: (n, e) => {
       if (!sigueSiendo(c)) return;
-      verSinSello("esperando", () => reintento.reintentarYa());
+      verSinSello(espera, otraVez);
       void import("../stellar/errores").then((m) => anotar({ red: network.name, paso: "reintento", final: `intento ${n}: ${esCostoAlto(e) ? "costo-alto" : m.errorKey(e)}` }));
     },
   });
   reintentoActual = reintento;
-  verSinSello("esperando", () => reintento.reintentarYa());
+  verSinSello(espera, otraVez);
   void reintento.fin.then((fin) => {
     if (reintentoActual === reintento) reintentoActual = null;
     if (fin.estado === "cancelado" || !sigueSiendo(c)) return;

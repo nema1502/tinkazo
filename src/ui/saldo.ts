@@ -2,6 +2,7 @@ import { type Lectura, type Pago, pagosEntrantes } from "../../workers/cuenta/sr
 import { costoDelRetiroTexto, minimoDelRetiroTexto } from "../costo-del-retiro";
 import { esc } from "../dom";
 import { getLang, t } from "../i18n";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { contextoHorizon, revisarCarga } from "../stellar/carga";
 import { type ResultadoDeLinea, activarLineaPropia } from "../stellar/linea-propia";
 import type { ResultadoDeActivarUsdc } from "../stellar/wallet-pollar";
@@ -138,11 +139,16 @@ function depsDelSitio(): DepsDeSaldo {
     },
     pagos: (cuenta, parar) => pagosEntrantes(cuenta, contextoHorizon(), parar),
     async activar() {
-      const [{ activeWallet }, { submitsItself, pollarWallet }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
-      const w = activeWallet();
-      if (!w?.address) return "sin-red";
-      if (submitsItself(w)) return pollarWallet.activarUsdc();
-      return activarLineaPropia(network.name, w.address, w);
+      // Una billetera que se abre en su ventana la aparta en el toque, antes de cualquier espera.
+      const ventana = apartarEnElToque();
+      try {
+        const [{ activeWallet }, { submitsItself, pollarWallet }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
+        const w = activeWallet();
+        if (!w?.address) return "sin-red";
+        return await (submitsItself(w) ? pollarWallet.activarUsdc() : activarLineaPropia(network.name, w.address, w));
+      } finally {
+        soltarLoApartado(ventana);
+      }
     },
     pausa: (ms) => new Promise((r) => setTimeout(r, ms)),
     monedas: urlDeCuenta(),
@@ -692,9 +698,9 @@ async function activar(v: Ventana): Promise<void> {
   v.fila.revisando(t(v.billetera?.tipo === "propia" ? "saldoActivarAprobar" : "saldoActivando"));
   const r: ResultadoDeActivacion = await v.deps.activar().catch(() => "no-salio" as const);
   if (!v.abierta) return;
-  if (r === "no-aprobada" || r === "ahora-no") {
+  if (r === "no-aprobada" || r === "firmo-otra" || r === "ahora-no") {
     // No se pidió nada que siga vivo: se puede probar de nuevo.
-    fallar(v, t(r === "no-aprobada" ? "saldoActivarNoAprobado" : "saldoActivarAhoraNo"));
+    fallar(v, t(r === "no-aprobada" ? "saldoActivarNoAprobado" : r === "firmo-otra" ? "errAnchor.walletOtra" : "saldoActivarAhoraNo"));
     return;
   }
   if (r === "no-coincide" || r === "no-coincide-tope") {

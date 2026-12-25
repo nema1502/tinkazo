@@ -282,6 +282,8 @@ export interface OpcionesDelIngreso {
   idioma: () => "es" | "en";
   /** Si la página está en tema oscuro: el botón cambia de colores. */
   oscuro?: () => boolean;
+  /** El botón a todo el ancho de su lugar, para la ventana de entrar (`src/campana/google.ts`). */
+  enGrande?: boolean;
   /** La línea que queda en el lugar del botón mientras aparece. */
   textoDeEspera?: () => string;
   alListo: (r: IngresoListo) => void;
@@ -430,6 +432,7 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
       clienteId: o.clienteDeGoogle,
       idioma: o.idioma,
       ...(o.oscuro ? { oscuro: o.oscuro } : {}),
+      ...(o.enGrande ? { enGrande: true } : {}),
       cargar: () => cargar().then((google) => conNonce(google, desafio.desafio)),
     });
     sacarBoton = boton.montar(

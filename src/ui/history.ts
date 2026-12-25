@@ -5,6 +5,7 @@ import { isSecretSanta } from "../modos/amigo";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
 import { avisarError } from "../errores/aviso";
 import { filaDeLaLlave, misCuentas } from "../llave/sin-resolver";
@@ -953,6 +954,12 @@ async function claveDeLaPuertaDelPremio(error: unknown): Promise<"premioGuardado
   }
 }
 
+/** El toque de guardar: una billetera que se abre en su ventana la aparta acá, antes de cualquier espera. */
+function guardarEnElToque(fila: Entry & { id: string }, boton: HTMLButtonElement, pagarConMiCuenta = false): void {
+  const ventana = apartarEnElToque();
+  void grabarLoQueFalta(fila, boton, pagarConMiCuenta).finally(() => soltarLoApartado(ventana));
+}
+
 /**
  * Termina de guardar un sorteo desde Mis sorteos (`terminarDeGrabar`) y dice cómo salió, junto al botón. Igual que el
  * sorteo en la pantalla: con la billetera propia dice que hay que aprobarlo en su ventana, y si el servicio que cubre el
@@ -1028,7 +1035,7 @@ async function grabarLoQueFalta(fila: Entry & { id: string }, boton: HTMLButtonE
   propio.className = caro ? "primary mini" : "ghost mini";
   propio.dataset.grabarPropio = "1";
   propio.textContent = t("grabarPropio");
-  propio.addEventListener("click", () => void grabarLoQueFalta(fila, boton, true));
+  propio.addEventListener("click", () => guardarEnElToque(fila, boton, true));
   nota.insertAdjacentElement("afterend", propio);
   // Con la red de prueba llena (#716), volver a probar con el portero no lo arregla: lo destacado es pagar con la cuenta.
   if (caro) boton.classList.replace("primary", "ghost");
@@ -1066,7 +1073,7 @@ async function ofrecerLaCuentaDeAntes(boton: HTMLButtonElement): Promise<void> {
   abrir.className = "ghost mini";
   abrir.dataset.grabarCuentaDeAntes = "1";
   abrir.textContent = textoDelIngreso("inAbrirLaDeAntes", idioma);
-  // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
+  // Esa cuenta pudo ser de Google o de correo: la ventana de entrar trae las dos.
   abrir.addEventListener("click", () => hacerDeLaTecla("abrir-de-siempre"));
   nota.insertAdjacentElement("afterend", abrir);
 }
@@ -1131,7 +1138,7 @@ function enlazarRearmado(): void {
     const g = el.closest<HTMLButtonElement>("[data-grabar]");
     if (g) {
       const fila = pintadas[Number(g.dataset.grabar)];
-      if (fila && falteGrabar(fila)) void grabarLoQueFalta(fila, g);
+      if (fila && falteGrabar(fila)) guardarEnElToque(fila, g);
       return;
     }
     const comparte = el.closest<HTMLButtonElement>("[data-evento]");

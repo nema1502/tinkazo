@@ -20,13 +20,13 @@ import { anchorErrorText, cuentaPatrocinada, type PasoDelError } from "./anchor"
 export const CLAVE_ERRORES = "tinkazo.errores";
 const CUANTOS = 5;
 
-/** Qué tipo de cuenta firmaba, sin decir cuál: Pollar, Freighter o la de prueba. */
+/** Qué tipo de cuenta firmaba, sin decir cuál: Pollar, Varial (`freighter`), otra billetera por su nombre, o la de prueba. */
 async function tipoDeCuenta(): Promise<string> {
   try {
     const [{ activeWallet }, { submitsItself }] = await Promise.all([import("../stellar/wallet-lite"), import("../stellar/wallet-pollar")]);
     const w = activeWallet();
     if (!w) return "sin-cuenta";
-    return submitsItself(w) ? "pollar" : w.kind === "guest" ? "prueba" : "freighter";
+    return submitsItself(w) ? "pollar" : w.kind === "guest" ? "prueba" : w.label === "Varial" ? "freighter" : w.label.toLowerCase();
   } catch {
     return "?";
   }

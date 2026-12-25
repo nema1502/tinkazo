@@ -1,10 +1,5 @@
 /* La ventana de entrar del ingreso propio (#557) y Tu cuenta. Viaja solo con la bandera, en el trozo de la ventana. */
 .in-ventana .in-linea { margin: 0 0 4px; }
-/* El botón de Google, centrado y con su alto reservado mientras baja: el de Google, sin pintar encima. */
-.in-ventana .in-google { display: flex; justify-content: center; align-items: center; min-height: 44px; margin: 12px 0 4px; }
-.in-ventana .in-estado { margin: 4px 0 0; text-align: center; }
-/* Vacío queda en la página sin ocupar lugar: una región que se anuncia y sale de oculta pierde su primer mensaje. */
-.in-ventana .in-estado:empty { margin: 0; }
 .in-ventana .login-terminos { margin: 8px 0 0; text-align: center; }
 .dlg-card:has(.in-ventana) .dlg-pie .login-modo, .dlg-card:has(.in-cuenta) .dlg-pie .login-modo { min-height: 44px; }
 /* Otra forma de sellar (#694): con poca altura (el zoom al 200 % en el celular, o acostado) los tres botones no le dejaban lugar al texto,
@@ -70,7 +65,6 @@ body[data-ventanas] .modal-back .in-aparato > .mini.solid { padding-inline: 9px;
   .dlg-card:has(.in-cuenta) > .acct-head { position: sticky; z-index: 2; top: 0; background: var(--card); }
   .dlg-card:has(.in-cuenta) > .dlg-cuerpo { flex: none; overflow: visible; }
 }
-
 /* Con la cara nueva, la persona entra en grande: su muñeco llega hasta el borde y el título queda para quien lo oye. Con poca altura no hay
    muñeco (ventanas.css), y vuelve el título de siempre. */
 body[data-ventanas] .in-quien { text-align: center; }

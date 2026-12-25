@@ -3,8 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpcionesDelIngreso } from "../llave/ingreso";
 import { abrirVentanaDeEntrar, type Entrada, type LlaveParaLaVentana } from "./ventana";
+import { TARDA_MS } from "./escena/ventana";
 import { conOido, perfilDelToken } from "./perfil";
 import type { EntornoDeAbrir } from "../ui/abrir-afuera";
+import type { FormasDeEntrar } from "./escena/ventana";
 import { CLAVE_PASO_CUPON } from "../stellar/cupon-paso-guardado";
 
 /** Los avisos con código de soporte que pidió la ventana: la clave y el lugar. */
@@ -12,21 +14,26 @@ const avisos = vi.hoisted(() => [] as [string, string][]);
 vi.mock("../errores/aviso", () => ({ avisarError: (clave: string, lugar: string) => void avisos.push([clave, lugar]) }));
 
 /**
- * La ventana de entrar del ingreso propio: un título, una línea, el botón de Google (lo arma el ingreso de la llave), la línea de
- * los términos y Más formas. Al entrar entrega la sesión con el perfil del token, y en el navegador de una app dice cómo salir.
+ * Entrar con el Google de Tinkazo en la ventana de entrar (`escena/ventana.ts`, que tiene sus pruebas): qué se monta, qué se entrega al
+ * entrar y qué se dice cuando algo no sale. En el navegador de una app dice cómo salir.
  */
 
 const b64 = (o: unknown): string => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const TOKEN = `x.${b64({ sub: "1", name: "Ana Flores", email: "Ana@Example.org", picture: "https://lh3.googleusercontent.com/a/b" })}.y`;
 
 /** Un ingreso de la llave de mentira: guarda sus opciones para que la prueba diga qué entrega Google. */
-function llaveFalsa(): { llave: LlaveParaLaVentana; opciones: () => OpcionesDelIngreso } {
+function llaveFalsa(): { llave: LlaveParaLaVentana; opciones: () => OpcionesDelIngreso; reintentos: () => number; lugar: () => HTMLElement } {
+  let reintentos = 0;
   let guardadas: OpcionesDelIngreso | null = null;
+  let donde: HTMLElement | null = null;
   return {
+    lugar: () => donde as HTMLElement,
+    reintentos: () => reintentos,
     llave: {
-      montarIngreso: (_lugar, o) => {
+      montarIngreso: (lugar, o) => {
         guardadas = o;
-        return { sacar: () => undefined, reintentar: () => undefined, repintar: () => undefined };
+        donde = lugar;
+        return { sacar: () => undefined, reintentar: () => void reintentos++, repintar: () => undefined };
       },
       cliente: { desafio: async () => ({ tipo: "sin-respuesta", detalle: "corte" }), entrar: async () => ({ tipo: "sin-respuesta", detalle: "corte" }) },
       clienteDeGoogle: "x.apps.googleusercontent.com",
@@ -48,101 +55,179 @@ function entornoDeAbrir(o: { salio?: boolean; copia?: boolean } = {}): EntornoDe
   };
 }
 
+const q = <T extends HTMLElement = HTMLElement>(s: string): T => document.querySelector(s) as T;
+const titulo = (): string => q("#ent-titulo").textContent ?? "";
+const linea = (): string => q("#ent-linea").textContent ?? "";
+const paso = (): string | undefined => q(".ent-vt").dataset.paso;
+const formas: FormasDeEntrar = { correo: { mandar: async () => "mandado", verificar: async () => "entro" } };
+/** Lo que se ve de lo que se toca, en su orden. */
+const seVe = (): string[] => [...document.querySelectorAll<HTMLElement>(".ent-cuerpo > [data-p]")].filter((e) => !e.hidden).map((e) => e.dataset.p ?? "");
+/** Abre la ventana y espera a que el botón de Google se monte en su lugar. */
+const abrir = async (f: ReturnType<typeof llaveFalsa>, o: Partial<Parameters<typeof abrirVentanaDeEntrar>[0]> = {}): Promise<{ cerrar: () => void }> => {
+  const v = abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: () => undefined, formas, ...o });
+  await vi.waitFor(() => expect(f.opciones()).not.toBeNull());
+  return v;
+};
+const sesion = (sujeto: string | null = "a".repeat(64), nombre: string | null = "Ana") => ({ tipo: "sesion" as const, sesion: { sesion: "tk1.a.b", vence: 9, sujeto }, nombre, guardada: true });
+
 beforeEach(() => {
   document.body.innerHTML = "";
   avisos.length = 0;
 });
 
 describe("la ventana de entrar", () => {
-  it("lleva el título, la línea, la línea de los términos con su enlace y Más formas, y pide entrar con Google", () => {
+  it("monta el botón de Google en su lugar, claro y en grande, con el correo y los términos a la vista", async () => {
     const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-    expect(document.querySelector(".dlg-h")?.textContent).toBe("Entrá con tu cuenta de Google");
-    expect(document.querySelector(".login-terminos")?.textContent).toBe("Al continuar aceptás los términos.");
-    expect(document.querySelector(".login-terminos a")?.getAttribute("href")).toBe("/terminos.html");
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Más formas de entrar"]);
+    await abrir(f);
+    expect(titulo()).toBe("Entrá y conocé a tu personaje");
+    expect(seVe()).toEqual(["trio", "google", "par", "legal"]);
     expect(f.opciones().proposito).toBe("entrar");
+    expect(f.opciones().enGrande).toBe(true);
+    // Sin decir que es de noche, Google lo dibuja claro.
+    expect(f.opciones().oscuro).toBeUndefined();
   });
 
   it("si se tocó Tengo un cupón, dice para qué se entra", () => {
     sessionStorage.setItem(CLAVE_PASO_CUPON, "1");
-    const titulo = (modo: "entrar" | "renovar"): string => {
-      const v = abrirVentanaDeEntrar({ modo, llave: llaveFalsa().llave, alEntrar: () => undefined, otrasFormas: () => undefined }), dice = document.querySelector(".dlg-h")?.textContent ?? "";
+    const dice = (modo: "entrar" | "renovar"): string => {
+      const v = abrirVentanaDeEntrar({ modo, llave: llaveFalsa().llave, alEntrar: () => undefined }), t = titulo();
+      v.cerrar();
+      return t;
+    };
+    expect(dice("entrar")).toBe("Entrá y usá tu cupón");
+    expect(dice("renovar")).toBe("Confirmá que sos vos");
+    sessionStorage.removeItem(CLAVE_PASO_CUPON);
+    expect(dice("entrar")).toBe("Entrá y conocé a tu personaje");
+  });
+
+  it("con el cupón de un enlace dice para qué se entra, y no ofrece la billetera", () => {
+    vi.stubGlobal("matchMedia", (m: string) => ({ matches: m.includes("hover") }));
+    const billetera = (): boolean => !q('[data-ir="billetera"]').closest("[hidden]"), conBilletera = { ...formas, billeteras: async () => [] };
+    const v = abrirVentanaDeEntrar({ modo: "entrar", llave: llaveFalsa().llave, alEntrar: () => undefined, formas: conBilletera });
+    expect(billetera()).toBe(true);
+    v.cerrar();
+    abrirVentanaDeEntrar({ modo: "entrar", llave: llaveFalsa().llave, alEntrar: () => undefined, formas: conBilletera, cupon: true });
+    expect(titulo()).toBe("Entrá y usá tu cupón");
+    expect(billetera()).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("con un cupón guardado de su enlace, también por la puerta de siempre. En Prueba, o si ya eligió con qué entra, no", async () => {
+    vi.stubGlobal("matchMedia", (m: string) => ({ matches: m.includes("hover") }));
+    const { network } = await import("../stellar/config"), { CLAVE_CUPON } = await import("../stellar/cupon-guardado");
+    const conBilletera = { ...formas, billeteras: async () => [] };
+    const abre = (red: "mainnet" | "testnet", paso?: "correo"): string => {
+      vi.spyOn(network, "name", "get").mockReturnValue(red);
+      const v = abrirVentanaDeEntrar({ modo: "entrar", llave: llaveFalsa().llave, alEntrar: () => undefined, formas: conBilletera, ...(paso ? { paso } : {}) }), dice = titulo();
       v.cerrar();
       return dice;
     };
-    expect(titulo("entrar")).toBe("Entrá para usar tu cupón");
-    expect(titulo("renovar")).toBe("Confirmá que sos vos");
-    sessionStorage.removeItem(CLAVE_PASO_CUPON);
-    expect(titulo("entrar")).toBe("Entrá con tu cuenta de Google");
+    sessionStorage.setItem(CLAVE_CUPON, "K7M29QXA4HTR");
+    expect(abre("mainnet")).toBe("Entrá y usá tu cupón");
+    expect(abre("mainnet", "correo")).toBe("Con tu correo");
+    expect(abre("testnet")).toBe("Entrá y conocé a tu personaje");
+    sessionStorage.removeItem(CLAVE_CUPON);
+    expect(abre("mainnet")).toBe("Entrá y conocé a tu personaje");
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  it("al entrar entrega la sesión, con el nombre que dio Google si el token no se leyó, y se cierra", () => {
+  it("si se cierra porque la persona ya entró por otro lado, lo que venía a guardar sigue anotado. Si se arrepintió, no", async () => {
+    const { esperarAlAviso, marcarQueEntraParaElAviso } = await import("../ui/aviso-anterior-a-la-vista");
+    const anterior = document.createElement("aside");
+    anterior.id = "grab-anterior";
+    for (const entro of [true, false]) {
+      document.body.append(anterior);
+      marcarQueEntraParaElAviso();
+      abrirVentanaDeEntrar({ modo: "entrar", llave: llaveFalsa().llave, alEntrar: () => undefined, formas }).cerrar(entro);
+      expect(esperarAlAviso(() => undefined), String(entro)).toBe(entro);
+    }
+  });
+
+  it("al entrar entrega la sesión, con el nombre que dio Google si el token no se leyó, y se cierra", async () => {
     const f = llaveFalsa();
     const entradas: Entrada[] = [];
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: (e) => entradas.push(e), otrasFormas: () => undefined });
-    expect(typeof f.opciones().google).toBe("function");
-    f.opciones().alListo({ tipo: "sesion", sesion: { sesion: "tk1.a.b", vence: 9, sujeto: "a".repeat(64) }, nombre: "Ana", guardada: true });
+    await abrir(f, { alEntrar: (e) => entradas.push(e) });
+    f.opciones().alCambiar?.("confirmando");
+    expect(paso()).toBe("entrando");
+    f.opciones().alListo(sesion());
     expect(entradas).toEqual([{ sesion: "tk1.a.b", vence: 9, sujeto: "a".repeat(64), perfil: { nombre: "Ana", foto: "", correo: "" } }]);
     expect(document.querySelector(".in-ventana")).toBeNull();
   });
 
-  it("sin el resumen de la cuenta no entra: dice que no se pudo", () => {
+  it("sin el resumen de la cuenta no entra: dice que no se pudo, con su código", async () => {
     const f = llaveFalsa();
     const entradas: Entrada[] = [];
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: (e) => entradas.push(e), otrasFormas: () => undefined });
-    f.opciones().alListo({ tipo: "sesion", sesion: { sesion: "tk1.a.b", vence: 9, sujeto: null }, nombre: null, guardada: true });
+    await abrir(f, { alEntrar: (e) => entradas.push(e) });
+    f.opciones().alListo(sesion(null, null));
     expect(entradas).toEqual([]);
-    expect(document.querySelector(".in-estado")?.textContent).toBe("No pudimos entrar. Probá de nuevo.");
-    // Con el código de su causa, como las otras salidas de No pudimos entrar.
+    expect(titulo()).toBe("No pudimos entrar");
     expect(avisos).toEqual([["llErrServicio", "entrar"]]);
   });
 
-  it("si lo de la llave todavía baja, la ventana ya está abierta y dice Un momento, y el botón de Google se monta al llegar", async () => {
+  it("si lo de la llave todavía baja, la ventana ya está abierta, dice Un momento en el lugar de Google, y Correo ya anda", async () => {
     const f = llaveFalsa();
     let llegar: (l: LlaveParaLaVentana | null) => void = () => undefined;
-    const llave = new Promise<LlaveParaLaVentana | null>((r) => (llegar = r));
-    abrirVentanaDeEntrar({ modo: "entrar", llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-    expect(document.querySelector(".dlg-h")?.textContent).toBe("Entrá con tu cuenta de Google");
-    expect(document.querySelector(".in-estado")?.textContent).toBe("Un momento…");
-    expect(document.querySelector(".in-google")?.getAttribute("aria-busy")).toBe("true");
-    // Más formas ya se puede tocar mientras tanto.
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Más formas de entrar"]);
+    abrirVentanaDeEntrar({ modo: "entrar", llave: new Promise((r) => (llegar = r)), alEntrar: () => undefined, formas });
+    await vi.waitFor(() => expect(q(".ent-vt").dataset.google).toBe("espera"));
+    expect(q(".ent-goo-espera").textContent).toBe("Un momento…");
+    q('[data-ir="correo"]').click();
+    expect(paso()).toBe("correo");
     llegar(f.llave);
     await vi.waitFor(() => expect(f.opciones()?.proposito).toBe("entrar"));
-    expect(document.querySelector(".in-estado")?.textContent).toBe("");
-    expect(document.querySelector(".in-google")?.hasAttribute("aria-busy")).toBe(false);
+    f.opciones().alCambiar?.("boton");
+    // El botón se pidió, pero Google todavía no lo dibujó: se sigue esperando, y un lector de pantalla lo sabe.
+    expect(q(".ent-vt").dataset.google).toBe("espera");
+    const marco = document.createElement("iframe");
+    f.lugar().append(marco);
+    marco.dispatchEvent(new Event("load"));
+    await vi.waitFor(() => expect(q(".ent-vt").dataset.google).toBeUndefined());
+    // Y no saca a nadie de lo que estaba escribiendo.
+    expect(paso()).toBe("correo");
   });
 
-  it("si lo de la llave no llega, la ventana abierta dice que no se pudo y deja Más formas", async () => {
-    abrirVentanaDeEntrar({ modo: "entrar", llave: Promise.resolve(null), alEntrar: () => undefined, otrasFormas: () => undefined });
-    await vi.waitFor(() => expect(document.querySelector(".in-estado")?.textContent).toBe("No pudimos entrar. Probá de nuevo."));
-  });
-
-  it("sin internet lo dice, con qué hacer: si no bajó lo de la llave y si Google no contestó (#793)", async () => {
+  it("sin internet lo dice, con qué hacer, y al probar de nuevo vuelve a pedir lo que faltaba (#793)", async () => {
     const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     try {
       const f = llaveFalsa();
-      abrirVentanaDeEntrar({ modo: "entrar", llave: null, otraVezLaLlave: async () => f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-      const linea = (): string => document.querySelector(".in-estado")?.textContent ?? "";
-      const botones = (): (string | null)[] => [...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent);
-      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá Probar de nuevo.");
-      expect(botones()).toEqual(["Probar de nuevo", "Más formas de entrar"]);
-      document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
+      abrirVentanaDeEntrar({ modo: "entrar", llave: null, otraVezLaLlave: async () => f.llave, alEntrar: () => undefined, formas });
+      expect(titulo()).toBe("No hay internet");
+      expect(seVe()).toEqual(["linea", "tecla"]);
+      // Que la falla de cuando no había red llegue antes de que vuelva.
+      await new Promise((r) => setTimeout(r, 0));
+      enLinea.mockReturnValue(true);
+      q('[data-p="tecla"]').click();
       await vi.waitFor(() => expect(f.opciones()).not.toBeNull());
-      f.opciones().alFallar({ motivo: "google", salida: "reintentar", rearmado: false });
-      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá Probar de nuevo.");
-      expect(botones()).toEqual(["Probar de nuevo", "Más formas de entrar"]);
-      // Si Google ya quedó armado otra vez y no hay Probar de nuevo, nombra el botón que sí está.
-      document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
-      f.opciones().alFallar({ motivo: "google", salida: "reintentar", rearmado: true });
-      expect(botones()).toEqual(["Más formas de entrar"]);
-      expect(linea()).toBe("No tenés internet. Cuando vuelva, tocá otra vez Continuar con Google.");
-      // Sin cómo pedir otra vez lo de la llave tampoco nombra un botón que no está.
-      document.body.innerHTML = "";
-      abrirVentanaDeEntrar({ modo: "entrar", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined });
-      expect(botones()).toEqual(["Más formas de entrar"]);
-      expect(linea()).toBe("No pudimos entrar. Probá de nuevo.");
+      expect(paso()).toBe("entrar");
+    } finally {
+      enLinea.mockRestore();
+    }
+  });
+
+  it("si lo de la llave no llegó, ir a Correo y volver lo pide otra vez: no queda un Un momento para siempre", async () => {
+    const f = llaveFalsa();
+    abrirVentanaDeEntrar({ modo: "entrar", llave: null, otraVezLaLlave: async () => f.llave, alEntrar: () => undefined, formas });
+    await vi.waitFor(() => expect(titulo()).toBe("No pudimos entrar"));
+    expect(q(".ent-vt").dataset.google).toBeUndefined();
+    q('[data-ir="correo"]').click();
+    q(".ent-volver").click();
+    expect(paso()).toBe("entrar");
+    await vi.waitFor(() => expect(f.opciones()).not.toBeNull());
+    expect(paso()).toBe("entrar");
+  });
+
+  it("lo que contesta un pedido viejo no cambia lo del nuevo", async () => {
+    const f = llaveFalsa();
+    const enLinea = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      let vieja: (l: LlaveParaLaVentana | null) => void = () => undefined;
+      abrirVentanaDeEntrar({ modo: "entrar", llave: new Promise((r) => (vieja = r)), otraVezLaLlave: async () => f.llave, alEntrar: () => undefined, formas });
+      enLinea.mockReturnValue(true);
+      dispatchEvent(new Event("online"));
+      await vi.waitFor(() => expect(f.opciones()).not.toBeNull());
+      vieja(null);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(paso()).toBe("entrar");
     } finally {
       enLinea.mockRestore();
     }
@@ -151,62 +236,63 @@ describe("la ventana de entrar", () => {
   it("si la persona cierra la ventana antes de que llegue lo de la llave, no se monta nada", async () => {
     const f = llaveFalsa();
     let llegar: (l: LlaveParaLaVentana | null) => void = () => undefined;
-    const v = abrirVentanaDeEntrar({ modo: "entrar", llave: new Promise((r) => (llegar = r)), alEntrar: () => undefined, otrasFormas: () => undefined });
+    const v = abrirVentanaDeEntrar({ modo: "entrar", llave: new Promise((r) => (llegar = r)), alEntrar: () => undefined });
     v.cerrar();
     llegar(f.llave);
     await new Promise((r) => setTimeout(r, 0));
     expect(f.opciones()).toBeNull();
   });
 
-  it("en el navegador de una app, Abrir en el navegador es la principal, con su icono, y Más formas, sin el botón de Google", () => {
+  it("si tarda, Cancelar vuelve a la entrada y lo que conteste después ya no entra", async () => {
     const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: entornoDeAbrir() });
-    expect(document.querySelector(".dlg-h")?.textContent).toBe("Abrí Tinkazo en tu navegador");
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Abrir en el navegador", "Más formas de entrar"]);
-    const principal = document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main");
-    expect(principal?.textContent).toBe("Abrir en el navegador");
-    expect(principal?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-    expect(document.querySelector(".in-linea")?.textContent).not.toMatch(/cop/iu);
-    expect(() => f.opciones()).not.toThrow();
+    await abrir(f);
+    const vieja = f.opciones();
+    vi.useFakeTimers();
+    try {
+      vieja.alCambiar?.("confirmando");
+      vi.advanceTimersByTime(TARDA_MS);
+      q('[data-p="cancelar"]').click();
+      expect(paso()).toBe("entrar");
+    } finally {
+      vi.useRealTimers();
+    }
+    await vi.waitFor(() => expect(f.opciones()).not.toBe(vieja));
+  });
+
+  it("en el navegador de una app, Abrir en el navegador es la principal, con su icono, y el correo va enseguida, sin Google", () => {
+    const f = llaveFalsa();
+    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, formas, entornoParaAbrir: entornoDeAbrir() });
+    expect(titulo()).toBe("Abrí Tinkazo en tu navegador");
+    expect(seVe()).toEqual(["linea", "afuera", "solo", "legal"]);
+    const principal = q(".ent-afuera button");
+    expect(principal.textContent).toBe("Abrir en el navegador");
+    expect(principal.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(f.opciones()).toBeNull();
+    q('[data-p="solo"]').click();
+    expect(paso()).toBe("correo");
   });
 
-  it("en el navegador de una app con correo, el correo va enseguida de Abrir en el navegador y lleva a las otras formas", () => {
-    const f = llaveFalsa();
-    const otras = vi.fn();
-    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: otras, conCorreo: true, entornoParaAbrir: entornoDeAbrir() });
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Abrir en el navegador", "Con mi correo"]);
-    expect(document.querySelector(".in-linea")?.textContent).toContain("correo");
-    [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")][1]?.click();
-    expect(otras).toHaveBeenCalledOnce();
-    expect(document.querySelector(".in-ventana")).toBeNull();
-  });
-
-  it("en el navegador de una app, tocar Abrir en el navegador va al otro navegador con la dirección de la página", async () => {
-    const f = llaveFalsa();
+  it("en el navegador de una app, tocar Abrir en el navegador va al otro navegador con la dirección de la página", () => {
     const e = entornoDeAbrir();
-    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: e });
-    document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main")?.click();
+    abrirVentanaDeEntrar({ modo: "app", llave: null, alEntrar: () => undefined, entornoParaAbrir: e });
+    q(".ent-afuera button").click();
     expect(e.idas).toHaveLength(1);
     expect(new URL(e.idas[0] ?? "").protocol).toBe("intent:");
     expect(new URL(e.idas[0] ?? "").host).toBe(location.host);
   });
 
   it("en el navegador de una app, si no se abrió y no se puede copiar, el enlace queda en un campo con su nombre, elegido para copiarlo", async () => {
-    const f = llaveFalsa();
-    const e = entornoDeAbrir({ salio: false, copia: false });
-    abrirVentanaDeEntrar({ modo: "app", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, entornoParaAbrir: e });
-    const principal = document.querySelector<HTMLButtonElement>(".dlg-pie .dlg-main");
-    principal?.click();
-    await vi.waitFor(() => expect(principal?.textContent).toBe("Copiar el enlace"));
-    principal?.click();
-    await vi.waitFor(() => expect(document.querySelector(".in-ventana input[data-abrir-enlace]")).not.toBeNull());
-    expect(document.querySelector(".in-estado")?.textContent).toBe("No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.");
-    expect(document.querySelector(".in-estado")?.textContent).not.toContain("http");
-    const campo = document.querySelector<HTMLInputElement>(".in-ventana input[data-abrir-enlace]");
-    expect(campo?.readOnly).toBe(true);
-    expect(campo?.value).toBe(location.href);
-    expect(campo?.getAttribute("aria-label")).toBe("El enlace de esta página");
+    abrirVentanaDeEntrar({ modo: "app", llave: null, alEntrar: () => undefined, entornoParaAbrir: entornoDeAbrir({ salio: false, copia: false }) });
+    const principal = q(".ent-afuera button");
+    principal.click();
+    await vi.waitFor(() => expect(principal.textContent).toBe("Copiar el enlace"));
+    principal.click();
+    await vi.waitFor(() => expect(document.querySelector(".ent-afuera input[data-abrir-enlace]")).not.toBeNull());
+    expect(q(".ent-afuera .ent-linea").textContent).toBe("No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.");
+    const campo = q<HTMLInputElement>(".ent-afuera input[data-abrir-enlace]");
+    expect(campo.readOnly).toBe(true);
+    expect(campo.value).toBe(location.href);
+    expect(campo.getAttribute("aria-label")).toBe("El enlace de esta página");
     expect(document.activeElement).toBe(campo);
   });
 
@@ -217,7 +303,6 @@ describe("la ventana de entrar", () => {
       modo: "proveedor",
       llave: null,
       alEntrar: () => undefined,
-      otrasFormas: () => undefined,
       alProveedor: () => void orden.push("proveedor"),
       ...(aparato ? { preparar: { aparato, alTocar: () => void orden.push(document.querySelector(".in-ventana") ? "preparar con la ventana" : "preparar") } } : {}),
     });
@@ -293,79 +378,51 @@ describe("la ventana de entrar", () => {
 
   it("la cuenta del proveedor: Ahora no solo cierra", () => {
     let abierta = 0;
-    abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined, alProveedor: () => void abierta++ });
+    abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, alProveedor: () => void abierta++ });
     [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")].find((b) => b.textContent === "Ahora no")?.click();
     expect(abierta).toBe(0);
     expect(document.querySelector(".in-ventana")).toBeNull();
   });
 
-  it("al renovar, Ahora no en lugar de Más formas, y sin la línea de los términos", () => {
-    const f = llaveFalsa();
-    let salteada = false;
-    abrirVentanaDeEntrar({ modo: "renovar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alSaltear: () => void (salteada = true) });
-    expect(document.querySelector(".login-terminos")).toBeNull();
-    const ahoraNo = [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")].find((b) => b.textContent === "Ahora no");
-    ahoraNo?.click();
-    expect(salteada).toBe(true);
-  });
-
-  it("al renovar, cerrar con la X también cuenta como Ahora no, una sola vez, y entrar no", () => {
-    const f = llaveFalsa();
+  it("al renovar: Google y Ahora no, sin otra forma ni la línea de los términos", async () => {
     let salteadas = 0;
-    abrirVentanaDeEntrar({ modo: "renovar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alSaltear: () => void salteadas++ });
-    document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+    const f = llaveFalsa();
+    await abrir(f, { modo: "renovar", alSaltear: () => void salteadas++ });
+    expect(seVe()).toEqual(["linea", "google", "solo"]);
+    q('[data-p="solo"]').click();
     expect(salteadas).toBe(1);
-    const g = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "renovar", llave: g.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alSaltear: () => void salteadas++ });
-    [...document.querySelectorAll<HTMLButtonElement>(".dlg-pie button")].find((b) => b.textContent === "Ahora no")?.click();
-    expect(salteadas).toBe(2);
+  });
+
+  it("al renovar, cerrar con la X también cuenta como Ahora no, una sola vez, y entrar no", async () => {
+    let salteadas = 0;
+    await abrir(llaveFalsa(), { modo: "renovar", alSaltear: () => void salteadas++ });
+    q(".ent-x").click();
+    expect(salteadas).toBe(1);
     const k = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "renovar", llave: k.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alSaltear: () => void salteadas++ });
-    k.opciones().alListo({ tipo: "sesion", sesion: { sesion: "tk1.a.b", vence: 9, sujeto: "a".repeat(64) }, nombre: "Ana", guardada: true });
-    expect(salteadas).toBe(2);
-  });
-
-  it("si falla, Probar de nuevo va con los botones, fuera de la línea que se anuncia", () => {
-    const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-    f.opciones().alFallar({ motivo: "red", rearmado: false } as never);
-    expect(document.querySelector('[role="status"] button')).toBeNull();
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Probar de nuevo", "Más formas de entrar"]);
-    // Otra falla no suma otro botón.
-    f.opciones().alFallar({ motivo: "red", rearmado: false } as never);
-    expect(document.querySelectorAll(".dlg-pie button")).toHaveLength(2);
-  });
-});
-
-describe("sin sacar a la persona del camino", () => {
-  it("los términos se abren en otra pestaña, y el lector de pantalla lo dice", () => {
-    const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
-    const a = document.querySelector<HTMLAnchorElement>(".login-terminos a");
-    expect(a?.target).toBe("_blank");
-    expect(a?.rel).toBe("noopener");
-    expect(a?.getAttribute("aria-label")).toBe("Términos, en otra pestaña");
+    await abrir(k, { modo: "renovar", alSaltear: () => void salteadas++ });
+    k.opciones().alListo(sesion());
+    expect(salteadas).toBe(1);
   });
 });
 
 describe("renovar es con la misma cuenta", () => {
-  it("el ingreso de Google compara con el correo de la sesión", () => {
+  it("el ingreso de Google compara con el correo de la sesión", async () => {
     const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "renovar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined, alSaltear: () => undefined, correoDeLaSesion: () => "ana@example.org", sujetoDeLaSesion: "a".repeat(64) });
+    await abrir(f, { modo: "renovar", correoDeLaSesion: () => "ana@example.org", sujetoDeLaSesion: "a".repeat(64) });
     expect(f.opciones().correoDeLaSesion?.()).toBe("ana@example.org");
   });
 
-  it("otra cuenta no entra: lo dice, deja probar de nuevo y la ventana sigue abierta", () => {
+  it("otra cuenta no entra: lo dice, Google se arma otra vez y la ventana sigue abierta", async () => {
     const f = llaveFalsa();
     const entradas: Entrada[] = [];
-    abrirVentanaDeEntrar({ modo: "renovar", llave: f.llave, alEntrar: (e) => entradas.push(e), otrasFormas: () => undefined, alSaltear: () => undefined, sujetoDeLaSesion: "a".repeat(64) });
-    f.opciones().alListo({ tipo: "sesion", sesion: { sesion: "tk1.a.b", vence: 9, sujeto: "b".repeat(64) }, nombre: "Beto", guardada: true });
+    await abrir(f, { modo: "renovar", alEntrar: (e) => entradas.push(e), sujetoDeLaSesion: "a".repeat(64) });
+    f.opciones().alListo(sesion("b".repeat(64), "Beto"));
     expect(entradas).toEqual([]);
-    expect(document.querySelector(".in-ventana")).not.toBeNull();
-    expect(document.querySelector(".in-estado")?.textContent).toBe("Esa no es la cuenta con la que entraste. Elegí la misma.");
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toContain("Probar de nuevo");
+    expect(linea()).toBe("Esa no es tu cuenta. Elegí la misma.");
+    expect(seVe()).toEqual(["linea", "google", "solo"]);
+    expect(f.reintentos()).toBe(1);
     // La misma cuenta, sí.
-    f.opciones().alListo({ tipo: "sesion", sesion: { sesion: "tk1.a.b", vence: 9, sujeto: "a".repeat(64) }, nombre: "Ana", guardada: true });
+    f.opciones().alListo(sesion());
     expect(entradas).toHaveLength(1);
   });
 });
@@ -391,40 +448,36 @@ describe("el perfil del token", () => {
 });
 
 describe("cuando algo no sale al entrar", () => {
-  it("si lo de la llave no llega, Probar de nuevo lo vuelve a pedir y monta el botón de Google, con Más formas como segunda salida", async () => {
+  it("si lo de la llave no llega, Probar de nuevo lo vuelve a pedir y monta el botón de Google, con Correo como segunda salida", async () => {
     const f = llaveFalsa();
     let pedidos = 0;
-    abrirVentanaDeEntrar({
-      modo: "entrar",
-      llave: Promise.resolve(null),
-      otraVezLaLlave: async () => (pedidos++, f.llave),
-      alEntrar: () => undefined,
-      otrasFormas: () => undefined,
-    });
-    await vi.waitFor(() => expect(document.querySelector(".in-estado")?.textContent).toBe("No pudimos entrar. Probá de nuevo."));
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Probar de nuevo", "Más formas de entrar"]);
+    abrirVentanaDeEntrar({ modo: "entrar", llave: Promise.resolve(null), otraVezLaLlave: async () => (++pedidos < 2 ? null : f.llave), alEntrar: () => undefined, formas });
+    await vi.waitFor(() => expect(titulo()).toBe("No pudimos entrar"));
+    expect(seVe()).toEqual(["linea", "tecla", "par"]);
     // Con su código de soporte: la falla es nuestra.
     expect(avisos).toEqual([["SITIO-04", "entrar"]]);
-    document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
-    await vi.waitFor(() => expect(f.opciones()?.proposito).toBe("entrar"));
-    expect(pedidos).toBe(1);
-    expect(document.querySelector(".in-estado")?.textContent).toBe("");
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Más formas de entrar"]);
-  });
-
-  it("si al pedirlo otra vez tampoco llega, lo dice de nuevo y deja Probar de nuevo otra vez", async () => {
-    let pedidos = 0;
-    abrirVentanaDeEntrar({ modo: "entrar", llave: Promise.resolve(null), otraVezLaLlave: async () => (pedidos++, null), alEntrar: () => undefined, otrasFormas: () => undefined });
-    await vi.waitFor(() => expect(document.querySelector(".dlg-pie button")?.textContent).toBe("Probar de nuevo"));
-    document.querySelector<HTMLButtonElement>(".dlg-pie button")?.click();
+    q('[data-p="tecla"]').click();
     await vi.waitFor(() => expect(pedidos).toBe(1));
-    await vi.waitFor(() => expect(document.querySelector(".in-estado")?.textContent).toBe("No pudimos entrar. Probá de nuevo."));
-    expect([...document.querySelectorAll(".dlg-pie button")].map((b) => b.textContent)).toEqual(["Probar de nuevo", "Más formas de entrar"]);
+    await vi.waitFor(() => expect(titulo()).toBe("No pudimos entrar"));
+    q('[data-p="tecla"]').click();
+    await vi.waitFor(() => expect(f.opciones()?.proposito).toBe("entrar"));
+    expect(paso()).toBe("entrar");
   });
 
-  it("una falla al entrar avisa con el código de su causa, y lo de la persona también lleva su clave", () => {
+  it("si Google se armó otra vez, se dice ahí y se toca ese mismo botón", async () => {
     const f = llaveFalsa();
-    abrirVentanaDeEntrar({ modo: "entrar", llave: f.llave, alEntrar: () => undefined, otrasFormas: () => undefined });
+    await abrir(f);
+    f.opciones().alCambiar?.("confirmando");
+    f.opciones().alFallar({ motivo: "otra-vez", salida: "reintentar", rearmado: true });
+    expect(linea()).toBe("No pudimos entrar. Probá de nuevo.");
+    expect(seVe()).toEqual(["linea", "google", "par", "legal"]);
+    f.opciones().alTocar?.();
+    expect(seVe()).toEqual(["trio", "google", "par", "legal"]);
+  });
+
+  it("una falla al entrar avisa con el código de su causa, y lo de la persona también lleva su clave", async () => {
+    const f = llaveFalsa();
+    await abrir(f);
     f.opciones().alFallar({ motivo: "servicio", rearmado: false } as never);
     f.opciones().alFallar({ motivo: "otra-persona", rearmado: false } as never);
     expect(avisos).toEqual([
@@ -433,17 +486,8 @@ describe("cuando algo no sale al entrar", () => {
     ]);
   });
 
-  it("la línea que se anuncia no se esconde cuando está vacía: un lector de pantalla oye su primer mensaje", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
-    const css = readFileSync(resolve(process.cwd(), "src/ingreso/ingreso.css"), "utf8");
-    const reglas = [...css.matchAll(/([^{}]*\.in-estado[^{}]*)\{([^}]*)\}/gu)];
-    expect(reglas.length).toBeGreaterThan(0);
-    for (const [, selector, cuerpo] of reglas) expect(`${selector}{${cuerpo}}`).not.toMatch(/display:\s*none|visibility:\s*hidden/u);
-  });
-
   it("la otra forma de sellar se recorre entera y deja la principal a la vista con el zoom al 200 % (#694)", async () => {
-    abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, otrasFormas: () => undefined, preparar: { aparato: "celular", alTocar: () => undefined } });
+    abrirVentanaDeEntrar({ modo: "proveedor", llave: null, alEntrar: () => undefined, preparar: { aparato: "celular", alTocar: () => undefined } });
     const tarjeta = document.querySelector(".dlg-card") as HTMLElement;
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");

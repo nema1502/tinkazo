@@ -45,7 +45,7 @@ let esperando: MutationObserver | null = null;
  * Lo que va a pantalla completa por encima de la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla
  * grande en camino) y las ventanas. Con alguna a la vista la cinta espera: no se mete en el show ni en lo que mira la sala.
  */
-const CAPAS = `${TAPA_LA_SALA}, .modal-back, dialog[open]`;
+const CAPAS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, dialog[open]`;
 
 function hayCapa(): boolean {
   return document.getElementById("stadium")?.style.display === "block" || document.querySelector(CAPAS) !== null;

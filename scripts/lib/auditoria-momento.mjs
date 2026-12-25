@@ -39,7 +39,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { enLaPagina, launch, sleep } from "./browser.mjs";
-import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./entrar.mjs";
+import { SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR } from "./entrar.mjs";
 import {
   ESCRIBE_EL_SHOW,
   DEL_RESULTADO,
@@ -319,17 +319,16 @@ async function conectarCuentaDePrueba(page) {
   };
   await esperar(page, "el botón de entrar", hayBoton, 60_000, [SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR]);
   await enLaPagina(page, tocarBoton, SELECTOR_BOTON_DEL_CUADRO, SELECTOR_CHIP_ENTRAR);
-  await esperar(page, "la ventana de ingreso", () => !!document.querySelector(".login-opt"));
-  await tocar(page, SELECTOR_OTRAS_FORMAS_CERRADO);
+  await esperar(page, "la ventana de ingreso", () => !!document.querySelector(".ent-velo.in-ventana"));
   await sleep(300);
   const tocada = await enLaPagina(page, () => {
-    const e = [...document.querySelectorAll(".login-opt")].find((x) => /prueba|Test account/.test(x.textContent));
-    if (!e) return false;
+    const e = document.querySelector("[data-cuenta-de-prueba]");
+    if (!e || e.closest("[hidden]")) return false;
     e.click();
     return true;
   });
   if (!tocada) throw new Error("la ventana de ingreso no ofrece la cuenta de prueba");
-  await esperar(page, "conectar la cuenta de prueba", () => !document.querySelector(".modal-back") && !!document.querySelector("#wallet-box .hello"), 120_000);
+  await esperar(page, "conectar la cuenta de prueba", () => !document.querySelector(".modal-back, .ent-velo") && !!document.querySelector("#wallet-box .hello"), 120_000);
 }
 
 /**

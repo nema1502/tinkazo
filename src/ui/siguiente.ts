@@ -64,7 +64,7 @@ interface Toca {
 }
 
 /** Lo que tapa toda la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y lo suyo. */
-const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .cuenta-lista`;
+const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, .cuenta-lista`;
 
 let segundos: () => number = () => 0;
 let listo = false;

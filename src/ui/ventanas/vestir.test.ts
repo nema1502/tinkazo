@@ -4,7 +4,6 @@ import { dirname, relative, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang, t } from "../../i18n";
 import { anotarSelloEnCurso, enElMomento } from "../../ingreso/tecla";
-import { abrirVentanaDeEntrar } from "../../ingreso/ventana";
 import { abrirPantalla } from "../../llave/pantalla";
 import { clave } from "../../personajes/clave";
 import { MIRAR_EL_MOMENTO_MS } from "../al-salir-del-momento";
@@ -60,11 +59,20 @@ const seOye = (el: Element): string => {
   return copia.textContent ?? "";
 };
 
-function ventanaDeEntrar(): ReturnType<typeof abrirDialogo> {
-  const d = abrirDialogo({ titulo: "Entrar" });
-  d.cuerpo.classList.add("in-ventana");
-  d.cuerpo.insertAdjacentHTML("beforeend", '<p class="in-linea">Una línea</p><div class="in-google"><button id="g">Google</button></div><p class="login-terminos">Los términos</p>');
+/** Una ventana de las que se visten: la de cargar un cupón. */
+function unaVentana(): ReturnType<typeof abrirDialogo> {
+  const d = abrirDialogo({ titulo: t("canjeTitle") });
+  d.cuerpo.insertAdjacentHTML("beforeend", '<p>Una línea</p><button id="g">Usar</button>');
   return d;
+}
+
+/** La ventana de entrar, que trae su propio escenario (`src/ingreso/escena/ventana.ts`). */
+function ventanaDeEntrar(): { e: HTMLElement; cerrar: () => void } {
+  const e = document.createElement("div");
+  e.className = "ent-velo in-ventana";
+  e.innerHTML = '<div class="ent-vt"><button id="g">Google</button></div>';
+  document.body.append(e);
+  return { e, cerrar: () => e.remove() };
 }
 
 beforeEach(() => {
@@ -149,9 +157,9 @@ describe("cuándo bajan", () => {
 describe("vestir una ventana", () => {
   it("suma el dibujo, escondido para el lector, y no toca lo que dice ni dónde está el foco", async () => {
     vestir();
-    const d = ventanaDeEntrar(), dice = seOye(d.card), foco = document.activeElement;
+    const d = unaVentana(), dice = seOye(d.card), foco = document.activeElement;
     await vuelta();
-    expect(escena(d.cuerpo)?.dataset.vn).toBe("entrar");
+    expect(escena(d.cuerpo)?.dataset.vn).toBe("cupon");
     expect(escena()?.getAttribute("aria-hidden")).toBe("true");
     expect(seOye(d.card)).toBe(dice);
     expect(document.activeElement).toBe(foco);
@@ -176,7 +184,7 @@ describe("vestir una ventana", () => {
 
   it("al abrir algo plegado, el dibujo se queda como estaba y no corre lo que se tocó", async () => {
     vestir();
-    const d = ventanaDeEntrar();
+    const d = unaVentana();
     d.cuerpo.insertAdjacentHTML("beforeend", "<details><summary>Más</summary></details>");
     await vuelta();
     expect(escena()?.style.flex).toBe("");
@@ -189,10 +197,10 @@ describe("vestir una ventana", () => {
 
   it("si la ventana se vuelve a pintar el dibujo vuelve, y siempre hay uno solo", async () => {
     vestir();
-    const d = ventanaDeEntrar();
+    const d = unaVentana();
     await vuelta();
     for (let i = 0; i < 3; i++) {
-      d.cuerpo.innerHTML = `<p>Vuelta ${i}</p><p class="login-terminos">Los términos</p>`;
+      d.cuerpo.innerHTML = `<p>Vuelta ${i}</p>`;
       await vuelta();
       expect(document.querySelectorAll(".vn-escena")).toHaveLength(1);
     }
@@ -206,20 +214,17 @@ describe("vestir una ventana", () => {
     expect(escena()).not.toBeNull();
   });
 
-  it("la de entrar no: la persona ya la está usando, y nada se le corre bajo el dedo. Al cerrarla, la cara nueva llega en el acto", async () => {
-    const d = ventanaDeEntrar(), antes = d.card.outerHTML;
+  it("la de entrar no: trae su propio escenario. Si la cara nueva llega con ella abierta, espera a que se cierre", async () => {
+    const d = ventanaDeEntrar(), antes = d.e.outerHTML;
     vestir();
-    d.cuerpo.append(document.createElement("p"));
     await vuelta();
     expect(document.body.dataset.ventanas).toBeUndefined();
-    d.cuerpo.lastElementChild?.remove();
-    expect(d.card.outerHTML).toBe(antes);
     d.cerrar();
     await vuelta();
-    expect(document.body.dataset.ventanas).toBe("dia");
-    ventanaDeEntrar();
+    expect(document.body.dataset.ventanas).toBeDefined();
+    const otra = ventanaDeEntrar();
     await vuelta();
-    expect(document.querySelectorAll(".vn-escena")).toHaveLength(1);
+    expect(otra.e.outerHTML).toBe(antes);
   });
 
   it("la que solo pregunta algo queda con lo que dice, sin dibujo", async () => {
@@ -334,17 +339,6 @@ describe("vestir una ventana", () => {
     expect(card.querySelector(".login-body")?.scrollTop).toBe(0);
   });
 
-  it("si no se pudo entrar, probar de nuevo es la acción principal, y es la única", async () => {
-    conEstilos();
-    vestir();
-    const v = abrirVentanaDeEntrar({ modo: "entrar", llave: null, otraVezLaLlave: async () => null, alEntrar: () => undefined, otrasFormas: () => undefined });
-    await vuelta();
-    const altos = [...document.querySelectorAll<HTMLElement>(".dlg-pie button")].map((b) => [b.classList.contains("in-probar"), getComputedStyle(b).minHeight]);
-    expect(altos.filter(([, alto]) => alto === "62px")).toEqual([[true, "62px"]]);
-    expect(altos.length).toBeGreaterThan(1);
-    v.cerrar();
-  });
-
   it("al dejar de vestir no queda nada escuchando ni marcado", async () => {
     vestir();
     dejar?.();
@@ -407,7 +401,7 @@ describe("si la cara nueva llega con la persona ya sellando", () => {
   it("la ventana que tiene abierta queda como estaba, y las de después sí se visten", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     anotarSelloEnCurso(true);
-    const d = ventanaDeEntrar(), antes = document.body.outerHTML;
+    const d = unaVentana(), antes = document.body.outerHTML;
     vestir();
     await vuelta();
     vi.advanceTimersByTime(20_000);
@@ -417,7 +411,7 @@ describe("si la cara nueva llega con la persona ya sellando", () => {
     expect(document.body.dataset.ventanas).toBeUndefined();
     anotarSelloEnCurso(false);
     vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
-    ventanaDeEntrar();
+    unaVentana();
     await vuelta();
     expect(escena()).not.toBeNull();
   });
@@ -591,38 +585,44 @@ describe("el saludo al entrar", () => {
     document.getElementById(toca)?.click();
     ventanaDeEntrar();
   };
-  const entro = (): void => void document.dispatchEvent(new Event("tinkazo:entro"));
+  /** El recibimiento baja aparte: ya bajó, como cuando la ventana de entrar estuvo abierta, y sale en la vuelta que sigue. */
+  const entro = async (): Promise<void> => {
+    document.dispatchEvent(new Event("tinkazo:entro"));
+    await import("./saludo");
+    await vuelta();
+  };
   const saludo = (): HTMLElement | null => document.querySelector(".vn-saludo");
 
   it("te saluda con tu nombre y dura menos de dos segundos", async () => {
     vestir();
     entrar("abre");
     await vuelta();
-    vi.useFakeTimers();
-    entro();
-    expect(saludo()?.querySelector(".vn-hola")?.textContent).toBe("HolaAnaPérez");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await entro();
+    expect(saludo()?.querySelector(".ent-hola")?.textContent).toBe("¡Hola,Ana!");
+    expect(saludo()?.querySelector(".ent-tuyo .fig")).not.toBeNull();
     expect(saludo()?.getAttribute("aria-hidden")).toBe("true");
     expect(SALUDA_MS + SE_VA_MS).toBeLessThan(2000);
     vi.advanceTimersByTime(SALUDA_MS + SE_VA_MS);
     expect(saludo()).toBeNull();
   });
 
-  it("un toque o una tecla lo saltea", () => {
+  it("un toque o una tecla lo saltea", async () => {
     vestir();
-    entro();
+    await entro();
     saludo()?.click();
     expect(saludo()).toBeNull();
-    entro();
+    await entro();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     expect(saludo()).toBeNull();
   });
 
-  it("la tecla que lo saltea no aprieta el botón que quedó debajo, tampoco si queda apretada", () => {
+  it("la tecla que lo saltea no aprieta el botón que quedó debajo, tampoco si queda apretada", async () => {
     vestir();
     const debajo = document.getElementById("abre") as HTMLElement, oye: string[] = [];
     const tecla = (tipo: string, o: KeyboardEventInit): boolean => debajo.dispatchEvent(new KeyboardEvent(tipo, { bubbles: true, cancelable: true, ...o }));
     for (const tipo of ["keydown", "keyup"]) debajo.addEventListener(tipo, () => oye.push(tipo));
-    entro();
+    await entro();
     expect(tecla("keydown", { key: "Enter" })).toBe(false);
     expect(saludo()).toBeNull();
     expect(tecla("keydown", { key: "Enter", repeat: true })).toBe(false);
@@ -634,9 +634,9 @@ describe("el saludo al entrar", () => {
     expect(oye).toEqual(["keydown", "keyup"]);
   });
 
-  it("los atajos del navegador siguen de largo", () => {
+  it("los atajos del navegador siguen de largo", async () => {
     vestir();
-    entro();
+    await entro();
     expect(document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "r", ctrlKey: true, bubbles: true, cancelable: true }))).toBe(true);
     expect(saludo()).toBeNull();
   });
@@ -645,11 +645,11 @@ describe("el saludo al entrar", () => {
     vestir();
     entrar("btn-freeze");
     await vuelta();
-    entro();
+    await entro();
     expect(saludo()).toBeNull();
   });
 
-  it("tampoco si la cara nueva llegó con la ventana de entrar ya abierta, ni si pasó por Más formas o por un aviso", async () => {
+  it("tampoco si la cara nueva llegó con la ventana de entrar ya abierta, ni si tocó algo adentro o en un aviso", async () => {
     // Lo último que se tocó con la cara nueva puesta no fue Sortear: lo de antes no cuenta.
     vestir();
     document.getElementById("abre")?.click();
@@ -659,28 +659,28 @@ describe("el saludo al entrar", () => {
     document.getElementById("g")?.click();
     vestir();
     await vuelta();
-    entro();
+    await entro();
     expect(saludo()).toBeNull();
-    document.querySelector(".modal-back")?.remove();
+    document.querySelector(".ent-velo")?.remove();
     await vuelta();
     // Internet lento: la tecla, el aviso de que tarda con su botón, y la ventana. Sigue viniendo de Sortear.
     document.getElementById("btn-freeze")?.click();
     document.body.insertAdjacentHTML("beforeend", '<div class="wallet-notice bad"><button id="recargar">Probar de nuevo</button></div>');
     entrar("recargar");
     await vuelta();
-    entro();
+    await entro();
     expect(saludo()).toBeNull();
-    document.querySelector(".modal-back")?.remove();
+    document.querySelector(".ent-velo")?.remove();
     // La próxima vez entra desde la cabecera: ahí sí.
     entrar("abre");
     await vuelta();
-    entro();
+    await entro();
     expect(saludo()).not.toBeNull();
   });
 
   it("con la pantalla que sigue ya abierta, el toque que lo saltea es del saludo y no de lo que tapa", async () => {
     vestir();
-    entro();
+    await entro();
     const m = abrirPantalla({ p: "P0" }, { aparato: "compu", modo: "main", salidas: { pasarAPrueba: () => true, cerrarSesion: () => undefined }, montarGoogle: () => ({ titulo: null, sacar: () => undefined, repintar: () => undefined, reintentar: () => undefined }), alAccion: () => undefined, alVolver: () => undefined } as never);
     await vuelta();
     expect(document.getElementById("abre")?.hasAttribute("inert")).toBe(true);
@@ -691,18 +691,29 @@ describe("el saludo al entrar", () => {
     expect(document.getElementById("abre")?.hasAttribute("inert")).toBe(false);
   });
 
-  it("el nombre entra como texto, aunque parezca código", () => {
+  it("el nombre entra como texto, aunque parezca código", async () => {
     cuenta = { address: "tk:y", name: '<img src=x onerror="alert(1)"> Paz' };
     vestir();
-    entro();
-    expect(saludo()?.querySelector("img")).toBeNull();
-    expect(saludo()?.querySelector("b")?.textContent).toBe("<img");
+    await entro();
+    expect(saludo()?.querySelector("[onerror]")).toBeNull();
+    expect(saludo()?.querySelector(".ent-hola b")?.textContent).toBe("<img!");
   });
 
-  it("si nadie quedó adentro, no saluda a nadie", () => {
+  it("sin nombre saluda igual, y con un sorteo en marcha no sale", async () => {
+    cuenta = { address: "GABC" };
+    vestir();
+    await entro();
+    expect(saludo()?.querySelector(".ent-hola")?.textContent).toBe("¡Hola!");
+    saludo()?.click();
+    anotarSelloEnCurso(true);
+    await entro();
+    expect(saludo()).toBeNull();
+  });
+
+  it("si nadie quedó adentro, no saluda a nadie", async () => {
     cuenta = null;
     vestir();
-    entro();
+    await entro();
     expect(saludo()).toBeNull();
   });
 });

@@ -39,11 +39,12 @@
 
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { medirAlcance } from "./lib/alcance.mjs";
 import { enLaPagina, launch } from "./lib/browser.mjs";
 import { BOTON_APAGADO_JS } from "./lib/juegos.mjs";
 import { ABRIR_COMO_SE_USA_JS, A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
 import { elegirIdioma, mirarLaLista } from "./lib/idioma.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
@@ -175,72 +176,7 @@ const PROBE = `(() => {
 })()`;
 
 /**
- * Mide una ventana abierta: si entra entera en la pantalla, si todo lo que se
- * puede tocar se alcanza (a la vista, o con scroll adentro de la ventana o del
- * fondo), si algo se corta de costado y qué blancos de toque son chicos.
- *
- * La regla (docs/marca.md): una ventana siempre entra o se recorre. Lo que está
- * fuera de la pantalla y no hay scroll que lo traiga es lo que el panel de la
- * cuenta tenía: "Salir" y "Cancelar" al pie de una tarjeta de 679 px en una
- * pantalla de 632. Un control adentro de un `<details>` cerrado no se cuenta.
- */
-const ALCANCE = (sel) => `(() => {
-  const dlg = document.querySelector(${JSON.stringify(sel)});
-  if (!dlg) return JSON.stringify(null);
-  const back = dlg.closest('.modal-back');
-  const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
-  const r0 = dlg.getBoundingClientRect();
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    let top = r.top, bottom = r.bottom, left = r.left, right = r.right;
-    for (let p = el.parentElement; p; p = p.parentElement) {
-      const cs = getComputedStyle(p);
-      if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') {
-        const pr = p.getBoundingClientRect();
-        top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); left = Math.max(left, pr.left); right = Math.min(right, pr.right);
-      }
-    }
-    top = Math.max(top, 0); left = Math.max(left, 0); bottom = Math.min(bottom, vh); right = Math.min(right, vw);
-    return r.height > 0 && bottom - top >= r.height - 1 && right - left >= r.width - 1;
-  };
-  const todos = [...dlg.querySelectorAll('button, a[href], select, input:not([type=hidden]), summary')].filter((e) => {
-    const c = getComputedStyle(e);
-    if (c.display === 'none' || c.visibility === 'hidden' || e.getBoundingClientRect().height === 0) return false;
-    if (e.classList.contains('sr-only')) return false;
-    const d = e.closest('details:not([open])');
-    return !d || e.tagName === 'SUMMARY';
-  });
-  const nombre = (e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().replace(/\\s+/g, ' ').slice(0, 28);
-  const inalcanzables = [];
-  for (const e of todos) {
-    if (visible(e)) continue;
-    e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    if (!visible(e)) inalcanzables.push(nombre(e));
-  }
-  // Los blancos de toque: botones, selectores y enlaces que no van adentro de un renglón de texto.
-  const chicos = todos
-    .filter((e) => /^(BUTTON|SELECT)$/.test(e.tagName) || (e.tagName === 'A' && getComputedStyle(e).display !== 'inline'))
-    .filter((e) => e.getBoundingClientRect().height < 43.5)
-    .map((e) => nombre(e) + ' ' + Math.round(e.getBoundingClientRect().height) + 'px');
-  for (const s of [back, dlg, ...dlg.querySelectorAll('*')]) { if (s && s.scrollTop) s.scrollTop = 0; }
-  const de = document.documentElement;
-  return JSON.stringify({
-    vista: [vw, vh],
-    card: { top: Math.round(r0.top), bottom: Math.round(r0.bottom), left: Math.round(r0.left), right: Math.round(r0.right), h: Math.round(r0.height) },
-    entra: r0.top >= -0.5 && r0.bottom <= vh + 0.5 && r0.left >= -0.5 && r0.right <= vw + 0.5,
-    // No se corta: arranca adentro de la pantalla, arriba y de costado (lo que hacía el fondo centrado, con la tarjeta más alta).
-    sinCortar: r0.top >= -0.5 && r0.left >= -0.5 && r0.right <= vw + 0.5,
-    // Se recorre: la ventana o el fondo tienen scroll y algo que recorrer.
-    recorre: [back, dlg, ...dlg.querySelectorAll('*')].some((s) => s && /(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight + 1),
-    inalcanzables, chicos,
-    scrollH: de.scrollWidth > de.clientWidth + 1,
-    cardScrollW: dlg.scrollWidth > dlg.clientWidth + 1,
-    n: todos.length,
-  });
-})()`;
-
-/**
- * Pasa lo que midió `ALCANCE` a comprobaciones.
+ * Pasa lo que midió `medirAlcance` (`lib/alcance.mjs`) a comprobaciones.
  *
  * La regla es "entra o se recorre". Las ventanas con alto máximo y cuerpo que se
  * recorre (la cuenta, el ingreso, el paso de fondos) tienen que **entrar**:
@@ -256,6 +192,7 @@ function chequearVentana(pre, m, movil, { entra = true } = {}) {
   const donde = `tarjeta de ${m.card.top} a ${m.card.bottom} en una pantalla de ${m.vista[1]} px de alto, y de ${m.card.left} a ${m.card.right} de ${m.vista[0]} de ancho`;
   if (entra) check(`${pre}: entra en la pantalla`, m.entra, donde);
   else check(`${pre}: entra en la pantalla o se recorre, sin cortarse`, m.sinCortar && (m.entra || m.recorre), `${donde}; ${m.recorre ? "se recorre" : "no se recorre"}`);
+  check(`${pre}: lo de adentro no queda cortado`, m.cortado === 0, `${m.cortado} px que no se ven y no se recorren`);
   check(`${pre}: todo lo que se toca se alcanza`, m.inalcanzables.length === 0, m.inalcanzables.slice(0, 3).join(" | "));
   check(`${pre}: sin scroll horizontal`, !m.scrollH && !m.cardScrollW);
   if (movil) check(`${pre}: blancos de toque de 44 px`, m.chicos.length === 0, m.chicos.slice(0, 3).join(" | "));
@@ -315,20 +252,19 @@ async function sembrarHistorial(page) {
 
 /**
  * Conecta con la cuenta de prueba, que es la única que no necesita a nadie.
- * Antes mide la ventana de ingreso, que desde el 8 de octubre de 2026 tiene la
- * forma de la de Pollar: el correo, Google, la wallet y la cuenta de prueba.
+ * Antes mide la ventana de entrar.
  */
 async function connect(page, p, tema) {
   const etiqueta = p.etiqueta;
   await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
   await sleep(500);
   await page.eval(TOCAR_ENTRAR_JS);
-  const abrio = await page.waitFor(`document.querySelector('.login-opt')`, 15000);
+  const abrio = await page.waitFor(HAY_VENTANA_JS, 15000);
   check(`${etiqueta} ${tema}: se abre la ventana de ingreso`, abrio.ok);
   if (!abrio.ok) return false;
   await sleep(400);
   const v = JSON.parse(await page.eval(PROBE));
-  chequearVentana(`${etiqueta} ${tema}: la ventana de ingreso`, JSON.parse(await page.eval(ALCANCE(".modal-card.login"))), p.movil);
+  chequearVentana(`${etiqueta} ${tema}: la ventana de ingreso`, await enLaPagina(page, medirAlcance, ".ent-vt"), p.movil);
   check(
     `${etiqueta} ${tema}: la ventana de ingreso sin texto recortado`,
     v.desbordes.length === 0,
@@ -340,14 +276,8 @@ async function connect(page, p, tema) {
     v.texto.slice(0, 3).map((x) => `"${x.t}" ${x.r}<${x.need}`).join(" | "),
   );
   await page.screenshot(join(outDir, `ui-ingreso-${etiqueta}-${tema}.png`));
-  // La cuenta de prueba está detrás de Otras formas de entrar: se despliega antes de buscarla.
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
-  const i = await page.eval(
-    `String([...document.querySelectorAll('.login-opt')].findIndex(e => /prueba|Test account/.test(e.textContent)))`,
-  );
-  if (i === "-1") return false;
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click()`);
-  const cerro = await page.waitFor(`!document.querySelector('.modal-back')`, 90000);
+  if (!(await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS))) return false;
+  const cerro = await page.waitFor(`!document.querySelector('.modal-back, .ent-velo')`, 90000);
   await sleep(600);
   return cerro.ok;
 }
@@ -372,23 +302,25 @@ async function pasoDeFondos(browser, p, tema) {
     await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
     await sleep(600);
     await page.eval(TOCAR_ENTRAR_JS);
-    await page.waitFor(`document.querySelector('.login-opt')`, 15000);
+    await page.waitFor(HAY_VENTANA_JS, 15000);
     await sleep(500);
-    // La billetera está detrás de Otras formas de entrar, salvo que este navegador ya la use.
-    await page.eval(ABRIR_OTRAS_FORMAS_JS);
-    const i = await page.eval(
-      `String([...document.querySelectorAll('.login-opt')].findIndex(e => /Varial/.test(e.textContent) && !/instalar|install/.test(e.textContent)))`,
-    );
-    if (i === "-1") {
+    // Billetera sale solo en la compu: en el celular no hay ninguna que ande. En la compu, que falte es una falla.
+    if (await page.eval(`!document.querySelector('.ent-velo [data-ir="billetera"]') || !!document.querySelector('.ent-velo [data-ir="billetera"]').closest("[hidden]")`)) {
+      if (p.movil) console.log(`  (${pre}: sin Billetera en el celular, el paso de fondos no se mide)`);
+      else check(`${pre}: Billetera se ofrece en la compu`, false, "el botón está escondido");
+      return;
+    }
+    await page.eval(`document.querySelector('.ent-velo [data-ir="billetera"]').click(); true`);
+    if (!(await page.waitFor(`document.querySelector('.ent-grupo') && document.querySelector('[data-billetera="Varial"]')`, 5000)).ok) {
       check(`${pre}: el paso de fondos se abre`, false, "la billetera Varial de mentira no aparece instalada");
       return;
     }
-    await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click()`);
+    await page.eval(`document.querySelector('[data-billetera="Varial"]').click(); true`);
     const ok = await page.waitFor(`document.querySelector('.modal-card .fund')`, 25000);
     check(`${pre}: el paso de fondos se abre`, ok.ok);
     if (!ok.ok) return;
     await sleep(600);
-    chequearVentana(`${pre}: el paso de fondos`, JSON.parse(await page.eval(ALCANCE(".modal-card.login"))), p.movil);
+    chequearVentana(`${pre}: el paso de fondos`, await enLaPagina(page, medirAlcance, ".modal-card.login"), p.movil);
     await page.screenshot(join(outDir, `ui-fondos-${p.etiqueta}-${tema}.png`));
   } finally {
     try {
@@ -464,7 +396,7 @@ async function panelDeLaCuenta(page, p, tema, primera) {
     g.masAlto ? `el cuerpo mide ${g.cuerpo[1]} y se ve ${g.cuerpo[0]}` : "todo cabe sin recorrer",
   );
 
-  const m = JSON.parse(await page.eval(ALCANCE(".acct-card")));
+  const m = await enLaPagina(page, medirAlcance, ".acct-card");
   chequearVentana(`${pre}: el panel de la cuenta`, m, p.movil);
   check(
     `${pre}: sin scroll horizontal`,
@@ -563,7 +495,7 @@ async function variantesDelPanel(page, p, tema) {
     );
     check(`${pre}: con Google y menos de 1 XLM el panel no muestra el saldo ni el grifo`, !g.saldo && !g.grifo, JSON.stringify(g));
     check(`${pre}: sin sorteos el panel dice algo amable`, g.vacio);
-    chequearVentana(`${pre}: el panel de una cuenta de Google con nombre largo`, JSON.parse(await page.eval(ALCANCE(".acct-card"))), p.movil);
+    chequearVentana(`${pre}: el panel de una cuenta de Google con nombre largo`, await enLaPagina(page, medirAlcance, ".acct-card"), p.movil);
     await page.screenshot(join(outDir, `ui-cuenta-google-${p.etiqueta}-${tema}.png`));
   } else check(`${pre}: se abre el panel de una cuenta de Google`, false);
 
@@ -572,7 +504,7 @@ async function variantesDelPanel(page, p, tema) {
       await page.eval(`JSON.stringify({ saldo: !!document.querySelector('.acct-badge:not(.net)'), grifo: !!document.querySelector('[data-k=fund]') })`),
     );
     check(`${pre}: con Varial y 5 XLM el panel muestra el saldo y el grifo`, f.saldo && f.grifo, JSON.stringify(f));
-    chequearVentana(`${pre}: el panel de una cuenta de Varial con poco saldo`, JSON.parse(await page.eval(ALCANCE(".acct-card"))), p.movil);
+    chequearVentana(`${pre}: el panel de una cuenta de Varial con poco saldo`, await enLaPagina(page, medirAlcance, ".acct-card"), p.movil);
     await page.screenshot(join(outDir, `ui-cuenta-freighter-${p.etiqueta}-${tema}.png`));
   } else check(`${pre}: se abre el panel de una cuenta de Varial`, false);
   await cerrar();
@@ -596,7 +528,7 @@ async function ventanaDeRearmar(page, p, tema) {
   check(`${pre}: se abre la ventana de rearmar`, ok.ok);
   if (ok.ok) {
     await sleep(500);
-    chequearVentana(`${pre}: la ventana de rearmar un comprobante`, JSON.parse(await page.eval(ALCANCE(".modal-back .modal-card"))), p.movil, { entra: false });
+    chequearVentana(`${pre}: la ventana de rearmar un comprobante`, await enLaPagina(page, medirAlcance, ".modal-back .modal-card"), p.movil, { entra: false });
     await tecla(page, "Escape");
     check(`${pre}: Esc cierra la ventana de rearmar`, (await page.eval(`!document.querySelector('.modal-back')`)) === true);
   }

@@ -288,7 +288,7 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     relojCierre = window.setTimeout(() => {
       const n = personas.length - antes;
       // Quien ya está escribiendo a otra persona sigue en lo suyo.
-      if (personas.length < 2 || n <= 0 || nombre.value.trim() || !ventana.abierta() || document.querySelector(".modal-back")) return;
+      if (personas.length < 2 || n <= 0 || nombre.value.trim() || !ventana.abierta() || document.querySelector(".modal-back, .ent-velo")) return;
       const aviso = [...seccion.querySelectorAll<HTMLElement>("#csv-aviso, #lista-nueva, #lista-cuidado, #participaciones-aviso, #ya-ganaron")].some((a) => a.getClientRects().length > 0 && a.textContent?.trim());
       if (aviso) return;
       void ventana.cerrar().then(() => {

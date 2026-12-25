@@ -100,24 +100,22 @@ describe("Tu cuenta, con el ingreso propio", () => {
 
 describe("la ventana de entrar del ingreso propio", () => {
   const llave = { montarIngreso: () => ({ sacar: () => undefined, reintentar: () => undefined, repintar: () => undefined }), cliente: {}, clienteDeGoogle: "x.apps.googleusercontent.com", red: "mainnet" } as unknown as LlaveParaLaVentana;
-  async function abrir(otrasFormas = vi.fn()): Promise<typeof otrasFormas> {
+  async function abrir(): Promise<void> {
     const { abrirVentanaDeEntrar } = await import("../ingreso/ventana");
-    abrirVentanaDeEntrar({ modo: "entrar", llave, alEntrar: () => undefined, otrasFormas });
-    return otrasFormas;
+    abrirVentanaDeEntrar({ modo: "entrar", llave, alEntrar: () => undefined, formas: { correo: { mandar: async () => "mandado", verificar: async () => "entro" } } });
   }
 
   it("cerrarla sin entrar borra lo anotado", async () => {
     const marca = await conLaMarca();
     await abrir();
-    tocar('.dlg-card [data-dlg="x"]');
+    tocar(".ent-x");
     expect(marca.sigue()).toBe(false);
   });
 
-  it("Más formas de entrar sigue el camino: lo anotado queda", async () => {
+  it("seguir por Correo es el mismo camino: lo anotado queda", async () => {
     const marca = await conLaMarca();
-    const otras = await abrir();
-    tocar(".dlg-pie .login-modo");
-    expect(otras).toHaveBeenCalledTimes(1);
+    await abrir();
+    tocar('[data-ir="correo"]');
     expect(marca.sigue()).toBe(true);
   });
 });

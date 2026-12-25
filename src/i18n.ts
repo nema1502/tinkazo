@@ -1529,8 +1529,6 @@ export const T: Record<Lang, Dict> = {
     // --- El primer sorteo, "¿Cómo se usa?" y el ensayo (onboarding, 22 de octubre
     //     de 2026; la regla, en docs/ux.md, "El primer sorteo y el tutorial"). Sin
     //     tecnicismos: ni ronda, ni faro, ni transacción.
-    ctaGoogle: "Entrar con Google y sortear gratis",
-    ctaOtras: "Otras formas de entrar",
     ctaEnsayo: "Probar con un ejemplo",
     ctaStand: "Probarlo en mi stand",
     comoBtn: "¿Cómo se usa?",
@@ -1562,16 +1560,9 @@ export const T: Record<Lang, Dict> = {
         (k > 1 ? ` ${FIJOS_AL_NACER_ES}` : "")
       );
     },
-    loginCorreoO: "o con tu correo",
-    loginGoogle: "Entrar con Google",
-    loginMas: "Más formas de entrar",
     // El renglón que pliega el correo, la billetera y la cuenta de prueba debajo de Entrar con Google (src/ui/wallet-ui.ts).
-    loginOtras: "Otras formas de entrar",
-    loginEnApp: "Desde esta app, Google no deja entrar. Usá tu correo, o abrí la página en el navegador.",
     // Junto al aviso de arriba: copia la dirección de la página para pegarla en el navegador (src/ui/wallet-ui.ts).
-    loginCopiarEnlace: "Copiar el enlace",
     // En Oficial, debajo de las formas de entrar: pasa a Prueba y entra solo con la cuenta de prueba (practicarEnPrueba).
-    loginPracticar: "Sortear en Prueba",
     // En Oficial, un ingreso que falló por el proveedor ofrece practicar en Prueba (src/ui/ingreso-plan-b.ts).
     ingresoPracticar: "Sortear en Prueba",
     ingresoPracticarLinea: "En Prueba sale igual de justo, pero el registro se borra cada tanto.",
@@ -2113,7 +2104,7 @@ export const T: Record<Lang, Dict> = {
     cfG3b: "En tu equipo y en el comprobante que compartís: nunca en la cadena",
     cfG3c: "Quien tenga el enlace",
     cfG4a: "Tu llave",
-    cfG4b: "Con Google, la guarda Pollar. Con Varial (antes Freighter), tu extensión. Con la cuenta de prueba, tu navegador",
+    cfG4b: "Con Google, la guarda Pollar. Con Varial (antes Freighter), tu extensión. Con otra billetera tuya, como Albedo, ella misma. Con la cuenta de prueba, tu navegador",
     cfG4c: "Nadie más",
     cfG5a: "La copia del enlace corto, al compartir o mostrar en grande",
     cfG5b: "En Cloudflare, sin vencimiento, para que el sorteo se pueda volver a comprobar. Se borra si lo pedís a hola@tinkazo.app",
@@ -2620,7 +2611,7 @@ export const T: Record<Lang, Dict> = {
     tmQ3Lista: "Los nombres nunca suben a la cadena. Suben la huella de la lista, la cantidad de entradas, cuántos ganadores, la ronda, la hora del sello y su número de bloque, el premio o título que escribiste, la dirección de quien organiza y el número del sorteo. Al sortear se suman la prueba que publicó la ronda, el número que decidió la ronda, la hora del sorteo, si ya se sorteó, su número de bloque y las posiciones de los ganadores.",
     tmQ3C: "El comprobante lleva los nombres en la parte de la dirección que el navegador no le manda a ningún servidor. Por eso quien comparte el enlace comparte la lista, y si avisás por WhatsApp, el enlace con la lista pasa por WhatsApp. El QR y las caras se dibujan acá mismo. Al compartir o al mostrar el resultado en grande, además, queda una copia en Cloudflare para el enlace corto: lo contamos abajo, en la sección El enlace corto.",
     tmQ4T: "Lo que queda guardado",
-    tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, los nombres cortos que les pusiste, con lo que hace falta para cambiarlos o sacarlos, la marca al azar del último sorteo en vivo que miraste, con qué juego se vio cada sorteo, para armar su video, tu logo, si subiste uno, la campaña que estás armando, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
+    tmQ4B: "Si conectás una cuenta, su dirección pública queda registrada como la de quien organizó el sorteo: es pública a propósito, para que cada sorteo tenga dueño. Si entrás con Google, Pollar recibe tu nombre, tu correo y tu foto, y guarda la llave. Tinkazo nunca la ve. Si entrás con Varial o con Albedo, la llave queda ahí, y este navegador recuerda con cuál entraste y su dirección pública hasta que cerrás sesión. Albedo se abre en su propia página, albedo.link. En este navegador quedan tus preferencias, como el idioma, el sonido y el ritmo del show. También quedan el historial de tus sorteos con sus listas, que se borra desde el sitio, y la lista que estás armando, solo en esa pestaña y hasta que la sellás. Por último, quedan los enlaces cortos que armaste o abriste acá, los nombres cortos que les pusiste, con lo que hace falta para cambiarlos o sacarlos, la marca al azar del último sorteo en vivo que miraste, con qué juego se vio cada sorteo, para armar su video, tu logo, si subiste uno, la campaña que estás armando, que se borra con Empezar de nuevo, la marca de qué sorteos ya respondiste en la pregunta de si confiaste en el resultado, sin tu respuesta, y la llave de la cuenta de prueba si la usás.",
     tmCortoT: "El enlace corto",
     tmCortoB: "Al compartir un sorteo o mostrar su resultado en grande, también el que aparece solo al final de un sorteo que arrancó desde la espera en grande, se arma un enlace corto. Queda en Cloudflare una copia del comprobante, con la lista entera y tu logo, si subiste uno, protegida con una clave que va solo en el enlace: Tinkazo no la puede leer, y la abre quien tenga el enlace o su QR. Cuando se abre la espera de un sorteo sellado, o si invitás a verlo en vivo, queda igual una copia de la lista para que la vean los celulares, protegida de la misma forma: quien abre ese enlace ve los nombres. Si invitaste, o si mostraste la lista en grande con el en vivo abierto, ve también las listas que armes después. Sin un en vivo abierto, la lista en grande no deja ninguna copia: su enlace lleva los nombres adentro. La copia para los celulares la borra la página donde se hizo el sorteo: cuando tocás Terminar el en vivo, o a las doce horas del último sorteo, o del último cambio si no sorteaste. Si para entonces está cerrada, la borra la próxima vez que abras Tinkazo en ese navegador. Si no volvés, queda hasta que nos pidas borrarla. Si el en vivo no se pudo abrir, la espera usa un enlace de ese sorteo solo, y esa copia no vence. El nombre que cada quien elige en su celular para que le avise si sale no se manda a ningún lado. En un evento con dirección, cada sorteo deja sola otra copia con todas las listas, y sacar la dirección no la borra. La copia del comprobante o del evento no vence, para que el sorteo se pueda volver a comprobar. Para borrarla, por ejemplo porque alguien de la lista lo pide, escribinos a hola@tinkazo.app con el enlace y la borramos. Con la dirección del evento, solo la última copia: para las anteriores hace falta el enlace de cada una. Alcanza con lo que va antes del #, y sin el resto ni nosotros podemos abrirla. Al borrarla, el enlace deja de abrir, y no le quita la lista a quien ya la abrió. Si le ponés un nombre corto al enlace, como tinkazo.app/tu-evento, quien lo escriba o lo adivine ve la lista entera. En Cloudflare queda adónde lleva, protegido con una clave que sale del mismo nombre: uno fácil se encuentra probando palabras. Eso se borra cuando lo sacás, o a los 30 días sin que entre nadie, y por 30 días más queda solo de qué enlace era. Cloudflare puede tener respaldos de lo borrado hasta 30 días. Para que entre solo quien querés, mandá el QR o el enlace largo.",
     tmMoreT: "Y además",
@@ -2876,7 +2867,9 @@ export const T: Record<Lang, Dict> = {
     // Transacciones (21-oct): qué pasó, cuando no fue el contrato.
     "errAnchor.offline": "Estás sin internet. Conectate y probá de nuevo.",
     "errAnchor.unconfirmed": "Lo mandamos, pero no pudimos confirmar si entró. Revisá tu conexión y apretá de nuevo: no se va a grabar dos veces.",
-    "errAnchor.wallet": "La extensión de tu navegador no aprobó la operación. Abrila y probá de nuevo.",
+    "errAnchor.wallet": "Tu billetera no aprobó la operación. Abrila y probá de nuevo.",
+    "errAnchor.walletVentana": "Tu billetera no se abrió. Dejá que tu navegador abra ventanas y probá de nuevo.",
+    "errAnchor.walletOtra": "Tu billetera firmó con otra cuenta. Abrí en ella la cuenta con la que entraste y probá de nuevo.",
     txVerifying: "Revisando si quedó grabado…",
     txRetrying: "La red no contestó. Probando de nuevo…",
     txOtraRonda: "No quedó grabado a tiempo. Volvemos a probar un poco más adelante…",
@@ -3088,41 +3081,17 @@ export const T: Record<Lang, Dict> = {
     evVariasCuentas: "Ojo: estos sorteos los sellaron {n} cuentas distintas. Puede ser un evento con varios organizadores, o sorteos juntados de otros lados.",
     evDetalleOkTest: "Todos cuadran con lo que quedó sellado en Stellar: la lista, el número público y el ganador. Están en testnet, la red de pruebas de Stellar, que se borra entera cada tanto.",
     disconnect: "Salir", cancel: "Cancelar", connecting: "Conectando…",
-    freighterHint: "Varial (antes Freighter), la billetera del navegador. Aprobás vos, nadie más.",
     freighterInstall: "No tenés la billetera Varial (antes Freighter). Bajala de varialwallet.com ↗",
-    googleHint: "En dos pasos y sin instalar nada. Es lo más rápido.",
-    byPollar: "Con Google o con tu correo, Pollar protege tu cuenta. Con Varial la protege tu extensión, y con la cuenta de prueba, este navegador. Si preparás tu aparato para sellar, esa llave queda entre sus contraseñas. Tinkazo nunca ve ninguna.",
     // Donde se sigue sin la llave: antes de abrir la ventana de Google del proveedor, que tiene otro dominio (#694).
     conLaCuentaDelProveedor: "Seguís con tu cuenta de Pollar, en su propia ventana de Google.",
-    // La ventana de ingreso, con la forma de la de Pollar (8 de octubre de 2026).
-    loginTitle: "Entrá o creá tu cuenta",
-    // Desde Tengo un cupón, sin cuenta: para qué se entra.
-    loginConCupon: "Entrá para usar tu cupón",
     // Desde "Sellar la lista", sin cuenta (evaluación crítica de experiencia, hallazgo 7).
     // La palabra la pone la lista del cuadro: si es de equipos con cupón, dice equipos (src/equipos/etiquetas.ts).
     get loginParaSellar() {
-      return cuadroEsDeEquipos()
-        ? "Entrá para sellar tus {n} equipos"
-        : "Entrá para sellar tus {n} nombres";
+      return cuadroEsDeEquipos() ? "Entrá para sellar tus equipos" : "Entrá para sellar tu lista";
     },
-    loginMailLabel: "Tu correo",
-    loginMailPh: "Tu correo",
-    loginMailGo: "Seguir con el correo",
-    loginOr: "o seguí con",
-    loginWallet: "Billetera",
-    loginInstall: "instalar",
     loginTestnet: "testnet",
     loginClose: "Cerrar",
-    loginSending: "Mandando el código…",
-    loginCodeTitle: "Revisá tu correo",
-    loginCodeLead: "Te mandamos un código a {mail}. Escribilo acá.",
-    loginCodeLabel: "Código",
-    loginCodeGo: "Entrar",
     loginChecking: "Revisando…",
-    loginResend: "Mandar otro código",
-    loginResent: "Listo, te mandamos otro.",
-    loginOtherMail: "Usar otro correo",
-    loginBadMail: "A ese correo le falta algo.",
     loginBadCode: "Ese código no es. Fijate en el último correo.",
     loginExpired: "El código venció. Pedí otro.",
     loginAbrirFallo: "No pudimos cargar las formas de entrar. Tu lista se conserva.",
@@ -3150,9 +3119,7 @@ export const T: Record<Lang, Dict> = {
     drawConsultar: "Ver este sorteo",
     drawAusente: "Ese sorteo no existe. Podés preparar la lista de nuevo: no se sella hasta que vos lo pidas.",
     drawSinConfirmar: "No pudimos confirmar qué pasó con este sorteo. Miralo en otra página antes de preparar otro sello.",
-    loginProtected: "Protegido por",
     guestWallet: "Cuenta de prueba",
-    guestHint: "El navegador te arma una cuenta de testnet y le pone fondos. No instalás nada.",
     guestReady: "Cuenta de prueba lista",
     guestTestnetOnly: "La cuenta de prueba solo vive en testnet.",
     walletRejected: "Cancelaste la conexión en la billetera.",
@@ -3715,6 +3682,7 @@ export const T: Record<Lang, Dict> = {
     redConfirmaSi: "Seguir igual",
     redConfirmaNo: "Esperar a la red",
     redSinSelloEspera: "Sin sello por ahora. Sigo intentando sellar hasta unos segundos antes de que nazca el número.",
+    redSinSelloConToque: "Sin sello por ahora. Para sellar hace falta tu billetera: tocá el botón y aprobá ahí, antes de que nazca el número.",
     redSinSelloReintento: "Volver a intentar el sello",
     redSinSelloIntentando: "Intentando sellar…",
     redSinSelloEntro: "Entró el sello: este sorteo sí se puede comprobar.",
@@ -3761,12 +3729,9 @@ export const T: Record<Lang, Dict> = {
     cuentaSinSesionSoloGoogle: "No pudimos abrir la entrada con Google. Probá de nuevo.",
     loginProbarGoogle: "Probar de nuevo con Google",
     cuentaCerrada: "Cerraste la ventana de Google antes de entrar. Podés probar de nuevo.",
-    cuentaPideGoogle: "Para sortear con tu lista, entrá con Google: es gratis y tu cuenta se crea sola.",
-    cuentaPideEntrar: "Entrar con Google",
     // La cuenta ya quedó abierta en el otro modo (nema1502/tinkazo#90): la puerta y la cabecera dicen dónde está y
     // ponen el botón para ir, en vez de pedir entrar como si nunca hubiera entrado.
     cuentaOtroModo: "Tu cuenta está abierta en el modo {modo}.",
-    cuentaOtroModoIr: "Ir a {modo}",
     acctCargando: "Leyendo el saldo…",
     cuentaSinSesion: "No pudimos abrir la entrada con Google. Probá de nuevo o entrá con tu correo.",
     cuentaViaPruebaC: "Invitado",
@@ -3794,7 +3759,6 @@ export const T: Record<Lang, Dict> = {
     rulesNotePreMandar: "Mandalas al grupo donde avisaste del sorteo antes de empezar. Dicen cómo se elige y cuándo se publica el número del sorteo.",
     turnsRulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige el orden antes de que se sepa.",
     amigoRulesNoteMandar: "Mandalas al grupo donde avisaste del sorteo. Dicen cómo se elige quién regala a quién antes de que se sepa.",
-    ctaGoogleCorto: "Entrar con Google",
     // El logo de la comunidad (2 de noviembre de 2026): src/logo.ts, src/ui/logo-ficha.ts y la ventana Tu logo
     logoHecho: "Hecho con Tinkazo",
     logoHechoCon: "Hecho con",
@@ -5146,8 +5110,6 @@ export const T: Record<Lang, Dict> = {
     imgGanaron: "Winners",
     imgPieVarios: "Nobody picked these names: the list was locked before the number that decided them existed.",
     // --- The first draw, "How to use it" and the rehearsal (onboarding, October 22, 2026).
-    ctaGoogle: "Sign in with Google and draw for free",
-    ctaOtras: "Other ways to sign in",
     ctaEnsayo: "Try it with a sample",
     ctaStand: "Try it at my booth",
     comoBtn: "How to use it",
@@ -5180,13 +5142,6 @@ export const T: Record<Lang, Dict> = {
         (k > 1 ? ` ${FIJOS_AL_NACER_EN}` : "")
       );
     },
-    loginCorreoO: "or with your email",
-    loginGoogle: "Sign in with Google",
-    loginMas: "More ways to sign in",
-    loginOtras: "Other ways to sign in",
-    loginEnApp: "Google sign-in doesn't work inside this app. Use your email, or open the page in your browser.",
-    loginCopiarEnlace: "Copy the link",
-    loginPracticar: "Run it in Test",
     ingresoPracticar: "Run it in Test",
     ingresoPracticarLinea: "In Test it is just as fair, but the record gets wiped from time to time.",
     comoT: "How to use it, in 4 steps",
@@ -5718,7 +5673,7 @@ export const T: Record<Lang, Dict> = {
     cfG3b: "On your device and in the receipt you share: never on the chain",
     cfG3c: "Whoever has the link",
     cfG4a: "Your key",
-    cfG4b: "With Google, Pollar keeps it. With Varial (formerly Freighter), your extension. With the test account, your browser",
+    cfG4b: "With Google, Pollar keeps it. With Varial (formerly Freighter), your extension. With another wallet of yours, like Albedo, the wallet itself. With the test account, your browser",
     cfG4c: "Nobody else",
     cfG5a: "The short link's copy, when you share or show it big",
     cfG5b: "On Cloudflare, with no expiry, so the draw can be checked again. Deleted if you ask at hola@tinkazo.app",
@@ -6220,7 +6175,7 @@ export const T: Record<Lang, Dict> = {
     tmQ3Lista: "Names never go on chain. What goes on chain is the list's fingerprint, the number of entries, how many winners, the round, the seal's time and block number, the prize or title you wrote, the organizer's address and the draw's number. Running the draw adds the proof the round published, the number the round decided, the draw's time, whether it has been drawn, its block number and the winners' positions.",
     tmQ3C: "The receipt carries the names in the part of the address the browser never sends to any server. That is why sharing the link shares the list, and if you notify by WhatsApp, the link with the list goes through WhatsApp. The QR code and the faces are drawn right here. Sharing or showing the result big also keeps a copy on Cloudflare for the short link: more below, under The short link.",
     tmQ4T: "What gets stored",
-    tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, the short names you gave them, with what it takes to change or remove them, the random mark of the last live draw you watched, which game each draw was shown with, to make its video, your logo, if you uploaded one, the campaign you are putting together, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
+    tmQ4B: "If you connect an account, its public address is recorded as the organizer of the draw: public on purpose, so every draw has an owner. If you sign in with Google, Pollar receives your name, email and photo, and holds the key. Tinkazo never sees it. If you sign in with Varial or Albedo, the key stays there, and this browser remembers which one you used and its public address until you sign out. Albedo opens on its own page, albedo.link. This browser keeps your preferences, like language, sound and the show's pace. It also keeps the history of your draws with their lists, which you can delete from the site, and the list you're putting together, only in that tab and until you seal it. Finally, it keeps the short links you made or opened here, the short names you gave them, with what it takes to change or remove them, the random mark of the last live draw you watched, which game each draw was shown with, to make its video, your logo, if you uploaded one, the campaign you are putting together, which is cleared with Start over, the mark of which draws you already answered in the question about whether you trusted the result, without your answer, and the key of the test account if you use it.",
     tmCortoT: "The short link",
     tmCortoB: "Sharing a draw or showing its result big, including the one that appears on its own at the end of a draw started from the wait on the big screen, makes a short link. Cloudflare keeps a copy of the receipt, with the whole list and your logo, if you uploaded one, locked with a key that travels only in the link: Tinkazo can't read it, and anyone with the link or its QR code can open it. When the wait of a sealed draw opens, or if you invite people to watch live, a copy of the list is also kept so phones can show it, protected the same way: whoever opens that link sees the names. If you invited people, or showed the list full screen with the live view open, they also see the lists you make later. With no live view open, showing the list full screen keeps no copy: its link carries the names inside. The copy for phones is deleted by the page where the draw was made: when you tap End the live view, or twelve hours after the last draw, or after the last change if you haven't drawn. If it's closed by then, it deletes it the next time you open Tinkazo in that browser. If you never do, it stays until you ask us to delete it. If the live view could not open, the wait uses a link for that draw only, and that copy doesn't expire. The name each person picks on their phone, so it tells them if they come up, isn't sent anywhere. In an event with an address, each draw leaves another copy on its own with all the lists, and removing the address doesn't delete it. The copy of the receipt or of the event doesn't expire, so the draw can be checked again. To delete it, for example because someone on the list asks, write to hola@tinkazo.app with the link and we delete it. With the event's address, only the latest copy: for the earlier ones we need the link of each. The part before the # is enough, and without the rest not even we can open it. Once deleted, the link stops opening, and it doesn't take the list back from those who already opened it. If you give the link a short name, like tinkazo.app/your-event, anyone who types it or guesses it sees the whole list. Cloudflare keeps where it leads, locked with a key made from the name itself: an easy one is found by trying words. That is deleted when you remove it, or after 30 days with nobody coming in, and for 30 more days only which link it was stays. Cloudflare may keep backups of what was deleted for up to 30 days. To let in only the people you choose, send the QR code or the long link.",
     tmMoreT: "Also",
@@ -6466,7 +6421,9 @@ export const T: Record<Lang, Dict> = {
     // Transactions (Oct 21): what happened, when it wasn't the contract.
     "errAnchor.offline": "You're offline. Reconnect and try again.",
     "errAnchor.unconfirmed": "We sent it but couldn't confirm it went through. Check your connection and press again: it won't be recorded twice.",
-    "errAnchor.wallet": "Your browser extension didn't approve the operation. Open it and try again.",
+    "errAnchor.wallet": "Your wallet didn't approve the operation. Open it and try again.",
+    "errAnchor.walletVentana": "Your wallet didn't open. Let your browser open windows and try again.",
+    "errAnchor.walletOtra": "Your wallet signed with another account. Open the account you signed in with there, and try again.",
     txVerifying: "Checking whether it was recorded…",
     txRetrying: "The network didn't answer. Trying again…",
     txOtraRonda: "It wasn't recorded in time. We'll try again a little later…",
@@ -6676,38 +6633,16 @@ export const T: Record<Lang, Dict> = {
     evVariasCuentas: "Note: {n} different accounts sealed these draws. It may be an event with several organizers, or draws gathered from elsewhere.",
     evDetalleOkTest: "All of them match what was sealed on Stellar: the list, the public number and the winner. They are on testnet, Stellar's test network, which gets wiped from time to time.",
     disconnect: "Sign out", cancel: "Cancel", connecting: "Connecting…",
-    freighterHint: "Varial (formerly Freighter), the browser wallet. You approve it, nobody else.",
     freighterInstall: "You don't have the Varial (formerly Freighter) wallet. Get it at varialwallet.com ↗",
-    googleHint: "Two taps, nothing to install. It's the quickest way.",
-    byPollar: "With Google or your email, Pollar keeps your account safe. With Varial, your extension keeps it safe, and with the test account, this browser does. If you set up your device to seal, that key stays among its passwords. Tinkazo never sees any of them.",
     conLaCuentaDelProveedor: "You continue with your Pollar account, in its own Google window.",
     // The sign-in window, shaped like Pollar's (8 October 2026).
-    loginTitle: "Sign in or create your account",
-    loginConCupon: "Sign in to use your coupon",
     // The word follows the list in the box: a list of coupon teams says teams (src/equipos/etiquetas.ts).
     get loginParaSellar() {
-      return cuadroEsDeEquipos()
-        ? "Sign in to seal your {n} teams"
-        : "Sign in to seal your {n} names";
+      return cuadroEsDeEquipos() ? "Sign in to seal your teams" : "Sign in to seal your list";
     },
-    loginMailLabel: "Your email",
-    loginMailPh: "Your email",
-    loginMailGo: "Continue with email",
-    loginOr: "or continue with",
-    loginWallet: "Wallet",
-    loginInstall: "install",
     loginTestnet: "testnet",
     loginClose: "Close",
-    loginSending: "Sending the code…",
-    loginCodeTitle: "Check your email",
-    loginCodeLead: "We sent a code to {mail}. Type it here.",
-    loginCodeLabel: "Code",
-    loginCodeGo: "Sign in",
     loginChecking: "Checking…",
-    loginResend: "Send another code",
-    loginResent: "Done, we sent another one.",
-    loginOtherMail: "Use another email",
-    loginBadMail: "That email is missing something.",
     loginBadCode: "That code isn't right. Check the latest email.",
     loginExpired: "The code expired. Ask for another one.",
     loginAbrirFallo: "We couldn't load the sign-in options. Your list is kept.",
@@ -6734,9 +6669,7 @@ export const T: Record<Lang, Dict> = {
     drawConsultar: "Check this draw",
     drawAusente: "That draw doesn't exist. You can prepare the list again: nothing is sealed until you ask.",
     drawSinConfirmar: "We couldn't confirm what happened with this draw. Look at it on another page before preparing another seal.",
-    loginProtected: "Protected by",
     guestWallet: "Test account",
-    guestHint: "The browser makes you a testnet account and funds it. Nothing to install.",
     guestReady: "Test account ready",
     guestTestnetOnly: "The test account only lives on testnet.",
     walletRejected: "You cancelled the connection in the wallet.",
@@ -7288,6 +7221,7 @@ export const T: Record<Lang, Dict> = {
     redConfirmaSi: "Continue anyway",
     redConfirmaNo: "Wait for the network",
     redSinSelloEspera: "No seal for now. I keep trying to seal until a few seconds before the number comes out.",
+    redSinSelloConToque: "No seal for now. Sealing needs your wallet: tap the button and approve there, before the number comes out.",
     redSinSelloReintento: "Try the seal again",
     redSinSelloIntentando: "Trying to seal…",
     redSinSelloEntro: "The seal went through: this draw can be checked.",
@@ -7332,10 +7266,7 @@ export const T: Record<Lang, Dict> = {
     cuentaSinSesionSoloGoogle: "We couldn't start the Google sign-in. Try again.",
     loginProbarGoogle: "Try Google again",
     cuentaCerrada: "You closed Google's window before signing in. You can try again.",
-    cuentaPideGoogle: "To draw with your list, sign in with Google: it's free and your account is created for you.",
-    cuentaPideEntrar: "Sign in with Google",
     cuentaOtroModo: "Your account is open in {modo}.",
-    cuentaOtroModoIr: "Go to {modo}",
     acctCargando: "Reading the balance…",
     cuentaSinSesion: "We couldn't start the Google sign-in. Try again or sign in with your email.",
     cuentaViaPruebaC: "Guest",
@@ -7361,7 +7292,6 @@ export const T: Record<Lang, Dict> = {
     rulesNotePreMandar: "Send them to the group where you announce the draw before you start. They say how it is chosen and when the draw's number is published.",
     turnsRulesNoteMandar: "Send them to the group where you announced the draw. They say how the order is chosen before anyone knows it.",
     amigoRulesNoteMandar: "Send them to the group where you announced the draw. They say how the gift exchange is chosen before anyone knows it.",
-    ctaGoogleCorto: "Sign in with Google",
     // The community logo (November 2, 2026): src/logo.ts, src/ui/logo-ficha.ts and the Your logo window
     logoHecho: "Made with Tinkazo",
     logoHechoCon: "Made with",
@@ -7838,17 +7768,10 @@ T.es.pagoMemoNumUso = "Si tu app pide solo números, usá esta nota en vez de la
 T.en.pagoMemoNumRotulo = "Numeric memo";
 T.en.pagoMemoNumUso = "If your app only takes numbers, use this memo instead of the other one.";
 // Con el modo Oficial a la vista, los nombres Prueba y Oficial reemplazan al de siempre, y las páginas de lectura dicen
-// que los primeros 3 sorteos oficiales son gratis y que para más se usa un cupón (`i18n-modo-oficial.ts`). La puerta es la excepción: el diccionario
-// existe en los dos modos, pero su frase sobre dejar la cuenta lista solo vale cuando la persona está en Oficial.
+// que los primeros 3 sorteos oficiales son gratis y que para más se usa un cupón (`i18n-modo-oficial.ts`).
 if (HAY_MODO_OFICIAL) {
-  const { cuentaPideGoogle: puertaOficialEs, ...textosOficialesEs } = TEXTOS_MODO_OFICIAL.es;
-  const { cuentaPideGoogle: puertaOficialEn, ...textosOficialesEn } = TEXTOS_MODO_OFICIAL.en;
-  Object.assign(T.es, textosOficialesEs);
-  Object.assign(T.en, textosOficialesEn);
-  if (network.name === "mainnet") {
-    T.es.cuentaPideGoogle = puertaOficialEs!;
-    T.en.cuentaPideGoogle = puertaOficialEn!;
-  }
+  Object.assign(T.es, TEXTOS_MODO_OFICIAL.es);
+  Object.assign(T.en, TEXTOS_MODO_OFICIAL.en);
 }
 
 // Sin la comisión configurada, la descripción de Precios, la ruleta y la respuesta de la portada del modo Oficial no anuncian

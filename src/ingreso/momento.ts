@@ -14,7 +14,7 @@
  * - En la demo, el ensayo y el stand, que no graban nada: la tecla de siempre.
  * - Con el navegador diciendo que no hay red: la tecla sigue igual y se intenta. Ese aviso falla (un portal de wifi, una red privada,
  *   un navegador que no avisa que volvió), y el error de verdad es el que frena. Lo dice una línea junto a la tecla (`entrada.ts`).
- * - Con una cuenta del proveedor (Más formas, el correo): la tecla de siempre, y su toque sella por el camino que ya tiene, sin
+ * - Con una cuenta del proveedor (el correo): la tecla de siempre, y su toque sella por el camino que ya tiene, sin
  *   ofrecer preparar el aparato. Se le ofrece con la página quieta, como al abrir la herramienta (`ofrecerConCalma` en
  *   `src/ui/llave-sello.ts`). Ofrecerlo en el resultado queda escrito (`ofertaEnElResultado`) pero no se muestra.
  *

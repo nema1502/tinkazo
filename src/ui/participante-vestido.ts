@@ -15,6 +15,7 @@ import { type LoQueSalio, pintarAQuienGano } from "../juntos/mundo/gano";
 import { abrirVestibulo, type Vestibulo } from "../juntos/mundo/vestibulo";
 import { nombreDePersona } from "../participaciones";
 import { clave } from "../personajes/clave";
+import { despierta } from "../personajes/despierta";
 import { hayRetratos, prepararRetratosDe } from "../personajes/retrato";
 import { figuraSvg } from "../personajes/svg";
 import { alistarLaGente, quienEsQuien } from "../quien-es-quien";
@@ -190,7 +191,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       yo.setAttribute("aria-hidden", "true");
       dibujar(yo, figuraSvg(k, "grande", "saluda"));
       escena.insertBefore(yo, barra);
-      ponerEntero(yo, k, { pose: "saluda", lado: yo.clientHeight || 260 });
+      ponerEntero(yo, k, { pose: "saluda", hora: k ? despierta(k) : 0, lado: yo.clientHeight || 260 });
     }
     // El lugar de atrás va oscuro en los dos temas.
     grupo = crearGrupo(g, { noche: () => true });

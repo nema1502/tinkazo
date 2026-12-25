@@ -181,8 +181,8 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
 });
 
 describe("Soy una empresa, debajo de la tecla de la portada", () => {
-  it("se ve también con la sesión abierta. Lo que se va es Otras formas de entrar", () => {
-    const reglas = ["src/styles.css", "src/sitio/portada.css"].flatMap((f) => readFileSync(f, "utf8").split("\n")).filter((r) => /hero-otras|s-soy-hero|data-otras-formas/.test(r) && /\{[^{}]*\}\s*$/.test(r));
+  it("se ve sin cuenta y también con la sesión abierta", () => {
+    const reglas = ["src/styles.css", "src/sitio/portada.css"].flatMap((f) => readFileSync(f, "utf8").split("\n")).filter((r) => /hero-empresa|s-soy-hero|hero-ctas/.test(r) && /\{[^{}]*\}\s*$/.test(r));
     // La página de prueba aplica las reglas en su orden, sin mirar cuál es más precisa: se las ordena antes.
     const precisa = (r: string): number => (r.split("{")[0] ?? "").split(/(?=[.[])|\s+/).reduce((n, x) => n + (/^[.[]/.test(x) ? 10 : /^[a-z]/.test(x) ? 1 : 0), 0);
     reglas.sort((a, b) => precisa(a) - precisa(b));
@@ -196,12 +196,12 @@ describe("Soy una empresa, debajo de la tecla de la portada", () => {
     };
     const vistas = (["no", "si"] as const).map((sesion) => {
       document.body.dataset.sesion = sesion;
-      return [seVe(".s-soy-hero"), seVe(".s-hero [data-otras-formas]")];
+      return seVe(".s-soy-hero");
     });
     delete document.body.dataset.sesion;
     document.body.replaceChildren();
     hoja.remove();
-    expect(vistas).toEqual([[true, true], [true, false]]);
+    expect(vistas).toEqual([true, true]);
   });
 });
 
@@ -233,7 +233,7 @@ describe("lo que no se pierde", () => {
   it("la portada conserva sus anclas, los ocho juegos con su nombre y todo lo que la herramienta busca", () => {
     const doc = leer(nueva("index.html")), hoy = leer(deHoy("index.html"));
     for (const id of ["juegos", "confiar", "para-quien", "preguntas"]) expect(doc.querySelector(`.s-portada #${id}`), id).not.toBeNull();
-    for (const marca of ["[data-cta-entrar]", "[data-otras-formas]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
+    for (const marca of ["[data-cta-entrar]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
       expect(doc.querySelector(marca), marca).not.toBeNull();
     }
     const demos = (d: Document): string[] => [...d.querySelectorAll('#juegos a[href^="/?demo="]')].map((a) => a.getAttribute("href") ?? "").sort();

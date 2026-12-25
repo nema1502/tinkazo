@@ -206,6 +206,17 @@ describe("la ventana de Mandar", () => {
     expect(m.enviados).toHaveLength(1);
   });
 
+  it("la billetera que se abre en su ventana la aparta en el mismo toque, y al terminar no queda ninguna abierta", async () => {
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    await conDestino(mundo());
+    expect(apartar).not.toHaveBeenCalled();
+    principal().click();
+    expect([apartar.mock.calls.length, soltar.mock.calls.length]).toEqual([1, 0]);
+    await vi.waitFor(() => expect(soltar).toHaveBeenCalledTimes(1));
+    ponerEnElToque(undefined);
+  });
+
   it("mientras se manda no se cambia nada, y el mensaje dice lo que se mandó", async () => {
     const m = mundo();
     let terminar: (r: "listo") => void = () => undefined;
@@ -780,6 +791,8 @@ describe("el modo premios: Mandar no existe", () => {
     vi.stubEnv("VITE_RAMPA", "recibir");
     expect(await depsDelSitio().enviar("XDR", YO)).toBe("no-aprobado");
     expect(firmar).toHaveBeenCalledOnce();
+    firmar.mockRejectedValueOnce(new Error("wallet-firmo-otra"));
+    expect(await depsDelSitio().enviar("XDR", YO)).toBe("firmo-otra");
     billetera.activa = null;
   });
 

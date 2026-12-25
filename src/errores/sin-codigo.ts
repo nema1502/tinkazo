@@ -28,9 +28,9 @@ const con = (motivo: string, claves: string): Record<string, string> => Object.f
 export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(
     PERSONA,
-    `alreadyDrawn noFunds userRejected recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
+    `alreadyDrawn noFunds userRejected walletOtra walletVentana recoveryRequired deviceNotEnrolled porteroAjenaPropia premioGuardado premioGuardadoSorteo porteroSinAlta porteroSinSorteos
      jiPErrRepetido altaErrForma altaErrNoExiste altaErrVencido altaErrAnulado altaErrUsado altaErrLote altaErrLoteLlave
-     cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEntrarConLaCuenta eqErrConGoogle eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada
+     cpErrVentana cpErrCerrada cpErrPase cpErrSesion cpErrSoloGoogle eqErrCuenta eqErrCuentaCopiada eqErrEntrarConLaCuenta eqErrConGoogle eqErrCuentaEvento eqErrSinSaldo eqErrSinDestino eqErrOtraRed eqErrCancelada eqErrFirmoOtra
      eqpErrCuenta eqpErrCuentaCopiada eqpErrVentana eqpErrCerroVentana eqpErrNombre eqpErrPocos eqpErrLargo eqpErrEnlace eqpErrAjena eqpErrCupon eqpErrOcupada
      clErrSesion ccLogoNo compraRechazoAviso compraRechazoTitulo llErrOtraVez llErrOtraPersona`,
   ),
@@ -38,7 +38,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(RED, `logoNoAbrio ccMarcaNoAbre jiPErrRed standSalaErrRed clErrRed clSinRedEspera cpErrRed cpSinRed saldoVigilaSinRed compraSinRed eqErrRedCrear eqErrRed eqpRed cRedT inSinRedLinea cpoPremioSinLeer jvSinRed jvComprobarFallo nRedT`),
   ...con(ACOMPANA, `grabNoSePudo inCerradaNoSePudo selloTardeSinSorteos cargaEtapaNoSalio compraFalloTitulo evKickerSinRed evDetalleSinRed evSinQuienRed evTituloFalta pgDetSinConsulta pgDudaSinRed pgGoogleDudaSinRed cpoAcRedT cpErrOtro cpErrWifi cpErrCuentas cpErrGoogle cpMal cpErrEspera standSalaErrSalir`),
   ...con(ESPERA, `txRetrying drawTryRed redSinRpc cpErrMucha cpErrCreando cpoNoAvisamos cpoNoComprobo cpoDepSinLectura cpoCmSinMirarL`),
-  ...con(APARATO, `noGuarda histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado inAppNoCopio cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
+  ...con(APARATO, `noGuarda histRebuildFileBad llEnlaceNoCopiado espCompartirFallo maError crNoCopio eqNoSeCopio canjeCamara cmpSinFoto maCopiado cpNoSeCopio noCopio pagoSinQrAviso noSeMando llPmNoSeQuito`),
   ...con(VERIFICACION, `vTechSelloFallo nocheSinSaber histRebuildNoSe grabAnteriorVer sP1Mal sP2Mal sP3Mal cpoPremioFallo cpoPremioNoSalio`),
   ...con(EXPLICA, `tmMore2 tmErrores tmCortoB tmCompraDevolver sgLimit4 cosSinClasificar1`),
   ...con(PRUEBA_INTERNA, `noApareceLinea noSeComproboTitulo sinFondosLinea noSeArmoTitulo noSeSelloTitulo enviadoLineaNotaSinDato noRecibeTitulo saldoSinLeerTitulo`),
@@ -48,7 +48,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(NOCHE_VEREDICTO, `evTituloNocheSinMirar evDetalleNocheSinMirar`),
   // La página que comprueba un evento con varios sorteos (#763).
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),
-  ...con(CON_SU_CAUSA, `inNoSePudo inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
+  ...con(CON_SU_CAUSA, `tFallo noSalio inNoBajo inNoAbrio inRegaloNoSalio histRebuildFail`),
   ...con(RELECTURA, `inNoLeimos inNoVimos llPanelFaltan`),
   // La dirección del evento con su nombre (#854).
   ...con(DIRECCION_DEL_EVENTO, `dirNoSePudo`),

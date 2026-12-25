@@ -29,16 +29,16 @@ import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
 import { MAX_WINNERS } from "./protocol/select";
 import { network } from "./stellar/config";
 import { enElMomento, ingresoPropioEn } from "./ingreso/tecla";
-import { direccionAlEntrar, portadaSinPrometerGoogle } from "./ingreso/portada";
+import { portadaSinTerminos } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
 import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
-import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
+import { MARCA_INGRESAR, billeteraEnOtraRed, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
-import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
@@ -142,8 +142,7 @@ $("btn-freeze").addEventListener("click", () => {
   if (faltaDecirQuienesYaGanaron()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
-    const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));
-    void openPicker({ motivo, volverA: $("btn-freeze") });
+    void openPicker({ motivo: t("loginParaSellar"), volverA: $("btn-freeze") });
     return;
   }
   // Si la red no deja sellar, la acción del caso reemplaza a "Sellar la lista" y este clic es de ella.
@@ -444,9 +443,7 @@ function initVistas(): void {
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());
   });
-  // El botón grande: a la herramienta y, si no hay cuenta, directo a Google
-  // (sin la ventana de cuatro caminos); sin Pollar o desde el navegador de una
-  // app, la ventana. "Otras formas de entrar" abre la ventana de siempre.
+  // El botón grande: a la herramienta y, si no hay cuenta, la ventana de entrar.
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a.cta[href="#sortear"]')) {
     a.addEventListener("click", (e) => {
       // Desde el ensayo, primero se sale de él: al volver, se sortea con la lista propia.
@@ -466,18 +463,7 @@ function initVistas(): void {
       // quien tocaba "Entrar con Google" aterrizaba en el sorteo sin que Pollar se hubiera abierto (26 de octubre
       // de 2026). Al entrar, la página abre la herramienta sola (más abajo, `tinkazo:sesion`).
       e.preventDefault();
-      // Los dos botones de la portada llevan la línea de los términos debajo: entrar por ellos los acepta.
-      void entrar({ conTerminos: true }).then(() => {
-        if (currentSession()) history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
-      });
-    });
-  }
-  for (const b of document.querySelectorAll<HTMLElement>("[data-otras-formas]")) {
-    b.addEventListener("click", () => {
-      history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
-      setVista("app", "nuevo");
-      // Las pidió: la ventana abre con Otras formas de entrar desplegadas.
-      void openPicker({ otras: true });
+      void entrar({ conTerminos: true });
     });
   }
   // El mismo botón al final de la demo navega (sale de `?demo=`), y caía en la
@@ -497,14 +483,12 @@ function initVistas(): void {
       }
     });
   }
-  // La G de Google en el botón grande, solo cuando va de verdad a Google (styles.css).
-  body.dataset.google = entraConGoogle() ? "1" : "0";
-  // Con el ingreso propio el botón grande abre la ventana de entrar de Tinkazo: no promete Google ni lleva la línea de los términos.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
+  // Con el ingreso propio, la única línea de los términos es la de la ventana de entrar.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinTerminos(document);
   /**
-   * El botón grande dice lo que va a pasar: con la cuenta abierta, "Ir a sortear"; sin ella, adónde va ("Entrar con
-   * Google y sortear", o el de siempre sin Pollar); y mientras Google abre su ventana o la sesión guardada vuelve,
-   * "Conectando…" o "Retomando tu cuenta…", sin la G y sin invitar a tocar otra vez. Lo mismo dice la cabecera.
+   * El botón grande dice lo que va a pasar: con la cuenta abierta, "Ir a sortear"; sin ella, "Entrar y sortear gratis", que abre la
+   * ventana de entrar y por eso no nombra a Google; y mientras Google abre su ventana o la sesión guardada vuelve, "Conectando…" o
+   * "Retomando tu cuenta…", sin invitar a tocar otra vez. Lo mismo dice la cabecera.
    */
   const pintarCta = (): void => {
     const cuenta = estadoDeLaCuenta();
@@ -512,19 +496,19 @@ function initVistas(): void {
     const ocupado = estado === "conectando" || estado === "retomando";
     // Con la ventana de Google ya cerrada y la cuenta creándose, dice "Terminando de entrar…", como la cabecera.
     const conectandoDice = cuenta.estado === "conectando" && cuenta.terminando ? "loginTerminando" : "connecting";
-    const clave = estado === "conectando" ? conectandoDice : estado === "retomando" ? "gateRetomando" : currentSession() ? "ctaGo" : entraConGoogle() ? "ctaGoogle" : "ctaHero";
+    const clave = estado === "conectando" ? conectandoDice : estado === "retomando" ? "gateRetomando" : currentSession() ? "ctaGo" : "ctaHero";
     for (const el of document.querySelectorAll<HTMLElement>("[data-cta-entrar] .cta-t")) {
       const boton = el.closest<HTMLElement>("[data-cta-entrar]");
       // El botón no se achica mientras dice "Conectando…": lo que tiene al lado ("Probar con un ejemplo") no salta de
-      // lugar y vuelve a saltar al terminar (en el celular "Entrar con Google y sortear" ocupa dos renglones y
+      // lugar y vuelve a saltar al terminar (en el celular "Entrar y sortear gratis" puede ocupar dos renglones y
       // "Conectando…" uno). Se mide antes de cambiar el texto, con el tamaño de siempre.
       if (boton && ocupado && !boton.style.minWidth) {
         const r = boton.getBoundingClientRect();
         boton.style.minWidth = `${Math.ceil(r.width)}px`;
         boton.style.minHeight = `${Math.ceil(r.height)}px`;
       }
-      // En el recuadro del final de la demo (angosto) va la versión corta: "Entrar con Google y sortear" se partía en tres renglones.
-      const k = clave === "ctaGoogle" && boton?.hasAttribute("data-cta-corto") ? "ctaGoogleCorto" : clave;
+      // En el recuadro del final de la demo, que es angosto, va la versión corta.
+      const k = clave === "ctaHero" && boton?.hasAttribute("data-cta-corto") ? "cuentaEntrar" : clave;
       el.dataset.i = k;
       el.textContent = t(k, el);
       if (!boton) continue;
@@ -535,9 +519,6 @@ function initVistas(): void {
         boton.style.minHeight = "";
       }
     }
-    // Terminando de entrar, debajo del botón grande va Cancelar: la puerta con el suyo está en la herramienta y acá no se ve.
-    pintarCancelarEnPortada(document, { terminando: cuenta.estado === "conectando" && cuenta.terminando === true, cancelar: cancelarLaEntrada, tx: t });
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
     // El estado está pintado: el texto del botón grande puede verse (contra el FOUC de la recarga, estilos-atencion.ts).
     destrabarCtas();
   };
@@ -554,12 +535,8 @@ function initVistas(): void {
     } catch {
       /* sin almacenamiento, la portada */
     }
-    // Con el ingreso propio, entrar desde la portada no espera a Google en el botón (abre la ventana): la dirección pasa a la
-    // herramienta acá, al entrar, y recargar no devuelve a la portada.
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && a && pidio) {
-      const destino = direccionAlEntrar(location.hash, ingresoPropioEn(network.name));
-      if (destino) history.replaceState(null, "", `${location.pathname}${location.search}${destino}`);
-    }
+    // Se entra en la ventana, con la portada debajo: la dirección pasa a la herramienta acá, y recargar no devuelve a la portada.
+    if (a && pidio && location.hash === "") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
     if (a && pidio) {
       setVista("app");
       avisarQueYaEntro();
@@ -567,11 +544,7 @@ function initVistas(): void {
   });
 }
 
-/**
- * Llegó desde el final de la demo o del ensayo sin cuenta: la entrada. Una sola vez. Con la ventana de la propia
- * página se abre sola; con Google no puede: sin un toque en esta página el navegador bloquea la ventana, así que la
- * puerta dice lo que hay que hacer y deja un solo botón con el foco (`pedirEntrar`).
- */
+/** Llegó desde el final de la demo o del ensayo sin cuenta: la ventana de entrar se abre sola, una sola vez. */
 function ingresarSiLoPidio(): void {
   let pidio = false;
   try {
@@ -580,6 +553,9 @@ function ingresarSiLoPidio(): void {
   } catch {
     return;
   }
+  // Volvió de instalar su billetera: la ventana se abre donde estaba, en la parte de la herramienta que sea.
+  const sigue = tomarLoQuePedia();
+  if (pidio && sigue && !params.has("demo") && !enPractica()) return pedirEntrar(sigue);
   if (pidio && location.hash === "#sortear" && !params.has("demo") && !enPractica() && !currentSession()) pedirEntrar();
 }
 
@@ -606,7 +582,7 @@ function avisarQueYaEntro(): void {
   // línea de la cuenta, el foco volvía a un botón que ya no está.
   const hasta = Date.now() + 60_000;
   const enfocar = (): void => {
-    if (document.querySelector(".modal-back, .cuenta-lista")) {
+    if (document.querySelector(".modal-back, .ent-velo, .cuenta-lista")) {
       if (Date.now() < hasta) setTimeout(enfocar, 200);
       return;
     }

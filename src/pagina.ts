@@ -4,10 +4,9 @@ import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaP
 import { cargaLaPlata, ponerLaPlata } from "./plata-en-la-pagina";
 import { contractUrl, network } from "./stellar/config";
 import { enlazarContrato } from "./enlace-contrato";
-import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
-import { enNavegadorDeApp } from "./navegador";
+import { leerMarcaPollar } from "./stellar/pollar-config";
 import { claveDeLaCta, pintarLaCtaDeLaPagina } from "./cta-de-la-pagina";
-import { loadSessionKind } from "./stellar/session-store";
+import { loadBilletera, loadSessionKind } from "./stellar/session-store";
 import { crearChip } from "./ui/cuenta-chip";
 import { MARCA_INGRESAR, viaDeLaSesionGuardada } from "./ui/cuenta-estado";
 import { iniciarFeedback } from "./feedback";
@@ -16,7 +15,7 @@ import { banderasDeAlta } from "./stellar/alta-config";
 import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
-import { claveSinPrometerGoogle, hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
+import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -79,7 +78,7 @@ function montarLaCuenta(): void {
   }
   const via = viaGuardada();
   const chip = via
-    ? crearChip({ estado: "dentro", via, nombre: "", inicial: "", foto: "", direccion: "" }, { tx: texto, enlace: "/#mis-sorteos", titulo: texto("navCuenta") })
+    ? crearChip({ estado: "dentro", via, nombre: "", inicial: "", foto: "", direccion: "", marca: loadBilletera(network.name)[0] }, { tx: texto, enlace: "/#mis-sorteos", titulo: texto("navCuenta") })
     : crearChip({ estado: "fuera" }, { tx: texto, enlace: "/#sortear" });
   chip.classList.add("pg-auth");
   // "Entrar": la herramienta se abre en otra página y, sin un toque ahí, el navegador bloquearía la ventana de Google; la marca
@@ -105,13 +104,7 @@ iniciarFeedback();
 if (cargaLaPlata(document)) ponerLaPlata(document, cargaOpcional(import("./plata-de-la-pagina")));
 setLang(initialLang());
 // El botón de entrar del final dice lo mismo que el de la portada (`cta-de-la-pagina.ts`).
-pintarLaCtaDeLaPagina(
-  document,
-  claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) }),
-  texto,
-);
-// Con el ingreso propio (#557), el botón abre la ventana de entrar de Tinkazo, como el de la portada: no promete Google ni lleva la G.
-if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaCtaDeLaPagina(document, claveSinPrometerGoogle(network.name, claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) })), texto);
+pintarLaCtaDeLaPagina(document, claveDeLaCta(viaGuardada() !== null), texto);
 // El enlace al contrato sigue el modo de la pestaña (`?red=` o lo guardado): en Prueba es el de siempre, el que trae el
 // HTML. Nunca se fija a mano al de la red principal: los sorteos de Prueba siguen comprobándose ahí hasta que esa red se
 // borre.

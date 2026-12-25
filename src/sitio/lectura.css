@@ -81,8 +81,6 @@ details .linea > li { box-shadow: none; background: var(--field); }
 .portada-fin { padding: 40px 22px 44px; border-radius: 30px; background: var(--s-panel); box-shadow: 0 9px 0 var(--s-canto); text-align: center; }
 .portada-fin h2 { margin: 0 auto; }
 .portada-fin .hero-ctas { display: grid; justify-items: center; gap: 6px; max-width: 620px; margin: 26px auto 0; }
-.portada-fin .g-ico { display: none; }
-.cta-pagina[data-g="1"] .g-ico { display: block; flex: none; width: 26px; height: 26px; border-radius: 7px; background: #fff var(--g-de-google) center / 18px no-repeat; }
 
 @media (min-width: 900px) {
   .s-entrada .s-dentro { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 60px; }

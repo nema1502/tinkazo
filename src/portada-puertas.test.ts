@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { campanasActivo } from "./campana/bandera";
 import { TEXTOS_SALA_CAMPANA } from "./campana/textos-sala";
 import { T, t } from "./i18n";
-import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 
 /**
  * La portada de tres puertas (25 de noviembre de 2026): sortear con tu lista, tengo un stand y soy una empresa. Cada una
@@ -55,8 +54,8 @@ describe("las tres puertas de la portada", () => {
     expect(hero.querySelectorAll(".primary")).toHaveLength(1);
     const entrar = hero.querySelector<HTMLElement>(".hero-ctas [data-cta-entrar]");
     expect(entrar?.classList.contains("primary")).toBe(true);
-    // Y lo que viene justo después es el renglón de Otras formas de entrar, como antes.
-    expect(hero.querySelector(".hero-ctas")?.nextElementSibling?.matches("p.hero-otras")).toBe(true);
+    // Con qué se entra se elige en la ventana: en la portada no hay otra forma suelta.
+    expect(hero.querySelector("[data-otras-formas]")).toBeNull();
   });
 
   it("el stand y el ensayo conservan sus marcas dentro del hero, donde los buscan los guiones", () => {
@@ -338,35 +337,18 @@ describe("la portada en el celular y en la laptop", () => {
     expect(css).toMatch(/\.puerta-ico \{ display: none; \}/);
   });
 
-  it("el orden del HTML es el que se ve en el celular: botón, renglón de otras formas de entrar y después las puertas", () => {
+  it("el orden del HTML es el que se ve en el celular: el botón, y después las puertas", () => {
     const copia = document.querySelector(".hero-portada .hero-copy")!;
     const hijos = [...copia.children].map((e) => e.className || e.tagName.toLowerCase());
-    expect(hijos.slice(0, 4)).toEqual(["h1", "lead", "hero-ctas", "hero-otras"]);
-    const ctas = document.querySelector(".hero-portada .hero-ctas")!;
+    expect(hijos.slice(0, 3)).toEqual(["h1", "lead", "hero-ctas"]);
     const puertas = document.querySelector(".hero-portada .puertas")!;
-    expect(ctas.nextElementSibling?.matches("p.hero-otras")).toBe(true);
-    // Las puertas vienen después de todo el texto del hero, nunca entre el botón y su renglón.
+    // Las puertas vienen después de todo el texto del hero.
     expect(copia.compareDocumentPosition(puertas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("mientras se termina de entrar, el renglón que lleva Cancelar es el hermano siguiente del botón y viene antes de las puertas", () => {
-    pintarCancelarEnPortada(document, { terminando: true, cancelar: () => undefined, tx: t });
-    const cancelar = document.querySelector<HTMLElement>(".hero-portada button[data-cancelar-entrada]")!;
-    expect(cancelar).not.toBeNull();
-    const ctas = document.querySelector(".hero-portada .hero-ctas")!;
-    const puertas = document.querySelector(".hero-portada .puertas")!;
-    const renglon = cancelar.closest("p")!;
-    expect(ctas.nextElementSibling).toBe(renglon);
-    expect(ctas.compareDocumentPosition(cancelar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(cancelar.compareDocumentPosition(puertas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Ni la nota ni la firma de la red se interponen entre el botón y su renglón.
-    expect(document.querySelector(".hero-portada .hero-note")!.compareDocumentPosition(renglon) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-  });
-
-  it("el CSS del celular no reordena el texto del hero ni las puertas: ni order, ni display: contents, ni una regla para Cancelar", () => {
+  it("el CSS del celular no reordena el texto del hero ni las puertas: ni order ni display: contents", () => {
     expect(css).not.toMatch(/\.hero-portada \.hero-copy \{ display: contents; \}/);
-    expect(css).not.toMatch(/\.hero-portada \.(puertas|hero-otras|hero-note|built-on)[^{]*\{[^}]*order:/);
-    expect(css).not.toContain("[data-cancelar-entrada]");
+    expect(css).not.toMatch(/\.hero-portada \.(puertas|hero-note|built-on)[^{]*\{[^}]*order:/);
   });
 
   it("en un celular bajo el espacio entre título, línea y botón baja a 12 px como en la rama principal, y la grilla también", () => {

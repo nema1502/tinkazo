@@ -15,12 +15,8 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: non
 .s-hero .s-bajada { margin-top: 16px; max-width: none; }
 .s-escenario { align-self: end; justify-self: center; width: 100%; max-width: 760px; margin-top: 18px; text-align: center; }
 .s-escenario .hero-ctas, .s-cierre .hero-ctas { display: block; margin: 0; }
-.s-portada .cta-entrar .g-ico { width: 26px; height: 26px; }
-/* Soy una empresa y Otras formas de entrar, debajo de la tecla: una sobre otra en el celular y lado a lado desde que entran. */
-.s-portada .hero-otras { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 14px; margin: 18px 0 0; }
-/* Con la sesión abierta, la hoja de la herramienta esconde el renglón entero: acá se va solo Otras formas de entrar. */
-body[data-sesion="si"] .s-portada .hero-otras { display: flex; }
-body[data-sesion="si"] .s-portada [data-otras-formas] { display: none; }
+/* Soy una empresa, debajo de la tecla. */
+.s-portada .hero-empresa { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 14px; margin: 18px 0 0; }
 .s-portada .s-soy-hero { min-height: 56px; font-size: 20px; font-weight: 900; }
 .s-soy-hero .puestito { width: 34px; height: 34px; }
 .s-portada .s-chico { min-height: 46px; padding: 0 16px; border: 0; border-radius: 13px; background: rgba(var(--s-velo), .86); color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; text-decoration: none; cursor: pointer; }
@@ -137,8 +133,8 @@ body[data-sesion="si"] .s-portada [data-otras-formas] { display: none; }
   .s-hero .s-gente { --f: min(11.6vh, 92px); }
   .s-hero .s-escenario { margin-top: 8px; }
   .s-portada .s-hero .s-escenario a.s-tecla.cta { min-height: 68px; font-size: 28px; }
-  .s-hero .hero-otras { margin-top: 13px; }
-  .s-portada .s-hero .hero-otras > * { min-height: 46px; padding-block: 4px; }
+  .s-hero .hero-empresa { margin-top: 13px; }
+  .s-portada .s-hero .hero-empresa > * { min-height: 46px; padding-block: 4px; }
   .s-soy-hero .puestito { width: 28px; height: 28px; }
   .s-hero .hero-terminos { margin-top: 5px; }
   .s-hero .s-stellar { margin-top: 5px; padding: 2px 14px; }
@@ -151,7 +147,7 @@ body[data-sesion="si"] .s-portada [data-otras-formas] { display: none; }
   .s-hero .s-gente { --f: min(15vh, 92px); }
   .s-hero .s-escenario { margin-top: 6px; }
   .s-portada .s-hero .s-escenario a.s-tecla.cta { min-height: 60px; }
-  .s-hero .hero-otras { gap: 10px; margin-top: 15px; }
+  .s-hero .hero-empresa { gap: 10px; margin-top: 15px; }
 }
 /* El menú entero, en la fila: el mismo ancho que en marco.css. */
 @media (min-width: 1280px) {

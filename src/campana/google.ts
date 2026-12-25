@@ -28,7 +28,7 @@ interface OpcionesDelBoton {
   size: "large";
   text: "continue_with";
   shape: "pill";
-  logo_alignment: "left";
+  logo_alignment: "left" | "center";
   width: number;
   locale: string;
   /** Lo que Google llama cuando la persona toca el botón, antes de abrir su ventana. */
@@ -136,6 +136,8 @@ export function botonDeGoogle(o: {
   idioma: () => Lang;
   /** Si la página está en tema oscuro: el botón cambia de colores. */
   oscuro?: () => boolean;
+  /** En la ventana de entrar va a todo el ancho de su lugar, con el logo al medio. */
+  enGrande?: boolean;
   /** Para probar sin el guion de verdad. */
   cargar?: () => Promise<GoogleId>;
 }): BotonDeGoogleDeVerdad {
@@ -208,9 +210,9 @@ export function botonDeGoogle(o: {
             size: "large",
             text: "continue_with",
             shape: "pill",
-            logo_alignment: "left",
+            logo_alignment: o.enGrande ? "center" : "left",
             // Google acepta de 200 a 400 píxeles.
-            width: Math.max(200, Math.min(320, contenedor.clientWidth || 280)),
+            width: Math.max(200, Math.min(o.enGrande ? 400 : 320, contenedor.clientWidth || 280)),
             locale: o.idioma(),
             // El toque de la persona, antes de que se abra la ventana de Google: lo que tenía a la vista en ese instante es lo que vale.
             ...(alTocar

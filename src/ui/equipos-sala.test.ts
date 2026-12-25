@@ -1495,6 +1495,17 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     expect(crear).not.toHaveBeenCalled();
   });
 
+  it("en un aparato donde no anda ninguna billetera no se ofrece entrar con ella: se dice que es desde una compu, y queda Prueba", () => {
+    const { m } = conGoogleEnOficial();
+    m.deps.hayBilletera = () => false;
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    p.raiz.hidden = false;
+    expect(aLaVista($q(p, "#eq-billetera"))).toBe(false);
+    expect($q(p, "#eq-google").textContent).toBe(t("eqGoogleOficialCel"));
+    expect(aLaVista($q(p, "#eq-prueba"))).toBe(true);
+  });
+
   it("en Oficial, con la cuenta de Google, Entrar con Varial abre la ventana de entrar en las billeteras y el foco vuelve a ese botón", () => {
     const { m, entrar } = conGoogleEnOficial();
     const p = crearPanelDeEquipos(m.deps);
@@ -1621,6 +1632,31 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     expect(m.deps.entrar).not.toHaveBeenCalled();
   });
 
+  it.each(["testnet", "mainnet"] as const)("sin ninguna cuenta (%s), Abrir va al primer paso, con todas las formas a la vista", (red) => {
+    h.red = red;
+    const m = mundo(), entrar = vi.fn();
+    Object.assign(m.deps, { entrar, cuentaDeLaSesion: () => null, cuentaDeGoogle: () => false });
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    const abrir = $q<HTMLButtonElement>(p, "#eq-abrir");
+    abrir.click();
+    expect(entrar).toHaveBeenCalledWith(abrir, false);
+  });
+
+  it("la ventana de entrar recibe para qué se entra, y el paso de las billeteras solo cuando se pidió", async () => {
+    const openPicker = vi.fn(async () => undefined);
+    vi.doMock("./wallet-ui", () => ({ openPicker }));
+    try {
+      const b = document.createElement("button"), { entrar } = depsReales();
+      entrar?.(b, false);
+      await vi.waitFor(() => expect(openPicker).toHaveBeenLastCalledWith({ volverA: b, conDireccion: true, motivo: t("eqEntrarParaAbrir") }));
+      entrar?.(b, true);
+      await vi.waitFor(() => expect(openPicker).toHaveBeenLastCalledWith({ volverA: b, conDireccion: true, paso: "billetera" }));
+    } finally {
+      vi.doUnmock("./wallet-ui");
+    }
+  });
+
   it("con la sesión propia en Oficial, Abrir sin cuenta lleva directo a las billeteras", () => {
     h.red = "mainnet";
     const m = mundo();
@@ -1635,6 +1671,28 @@ describe("dar los cupones en un toque, con la cuenta con que se entró (issue 58
     abrir.click();
     expect(entrar).toHaveBeenCalledWith(abrir, true);
     expect(crear).not.toHaveBeenCalled();
+  });
+
+  it("con la sesión propia en Oficial y sin ninguna billetera que ande, Abrir no abre la ventana de entrar: trae a la vista lo que sí se puede, con el foco en Prueba", () => {
+    const { m, entrar } = conGoogleEnOficial();
+    Object.assign(m.deps, { cuentaDeLaSesion: () => null, hayBilletera: () => false });
+    const p = crearPanelDeEquipos(m.deps);
+    document.body.append(p.raiz);
+    p.raiz.hidden = false;
+    const caja = $q(p, "#eq-google-caja"), traer = vi.fn();
+    caja.scrollIntoView = traer;
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    expect(entrar).not.toHaveBeenCalled();
+    expect(traer).toHaveBeenCalledTimes(1);
+    expect($q(p, "#eq-google").textContent).toBe(t("eqGoogleOficialCel"));
+    const prueba = $q<HTMLButtonElement>(p, "#eq-prueba");
+    expect(document.activeElement).toBe(prueba);
+    expect(prueba.getAttribute("aria-describedby")).toBe("eq-google");
+    // Si ahora no se puede cambiar de modo, el foco va a la nota, que dice por qué.
+    m.deps.puedePasarAPrueba = () => false;
+    p.pintar();
+    $q<HTMLButtonElement>(p, "#eq-abrir").click();
+    expect(document.activeElement).toBe($q(p, "#eq-google"));
   });
 
   it("con la sesión propia en Oficial, Dar cupones espera y dice antes qué hacer, con sus dos salidas a la vista", async () => {

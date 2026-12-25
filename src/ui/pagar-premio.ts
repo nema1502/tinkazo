@@ -1,4 +1,5 @@
 import { getLang } from "../idioma";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { passphraseDe } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { network, shortAddress, txUrl } from "../stellar/config";
@@ -1298,6 +1299,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       cargarPorMensaje = false;
       progreso = null;
       pintarSola();
+      // Una billetera que se abre en su ventana la aparta en el toque, antes de cualquier espera. Lo que se paga afuera no le pide nada.
+      const ventana = fuera ? 0 : apartarEnElToque();
       try {
         const deps = await preparar();
         // El formulario pasó a ser el de la cuenta que paga sola mientras se tocaba: lo que la persona vio no era esto. No se paga nada.
@@ -1384,6 +1387,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         }
       } finally {
         ocupado = false;
+        soltarLoApartado(ventana);
         pintarSola();
         pintarAcciones();
         // El formulario se cerró mientras se pagaba: el panel se entera de que el pago terminó, aunque no haya salido.

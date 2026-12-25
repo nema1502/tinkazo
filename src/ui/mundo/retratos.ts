@@ -152,6 +152,8 @@ export interface DeCuerpoEntero {
   readonly lado: number;
   /** En dorado: solo quien ganó, con el resultado a la vista. */
   readonly oro?: boolean;
+  /** A qué segundo de su pose se lo retrata. A quien saluda, con los ojos abiertos (`personajes/despierta.ts`). */
+  readonly hora?: number;
   /** Alguien lo está mirando un momento: no espera turno. */
   readonly ya?: boolean;
   /** Acaba de ganar, y su lugar se ve cuando se cierre el anuncio: se hace con la fiesta ya andada, o apenas se cierra. */
@@ -166,7 +168,7 @@ const trasElAnuncio = (hace: () => void, hasta = enLoMinimo() ? Infinity : perfo
  * Pone a alguien de cuerpo entero en `caja`, en el lugar de la figura que haya. Mientras su muñeco viene, de esa figura se ve la sombra, y
  * si al final acá no se pudo, vuelve. Lo demás que haya ahí, como el premio, no se toca.
  */
-export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado, oro = false, ya = false, recien = false }: DeCuerpoEntero): void {
+export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado, oro = false, hora = 0.7, ya = false, recien = false }: DeCuerpoEntero): void {
   const figura = caja.querySelector<SVGElement>(":scope > .fig");
   if (clave === null || !puedeLlegar()) return;
   // Pocos tamaños, así el mismo sirve en la fila y en su ventana.
@@ -181,7 +183,7 @@ export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado
   const hecho = ENTEROS.pedir(llave, () => null, () => Infinity);
   if (hecho) return poner(hecho, true);
   if (figura) figura.style.filter = "brightness(0) opacity(.22)";
-  const pedir = async (sinTurno: boolean): Promise<HTMLCanvasElement | null> => (await pedirRetratos([clave], { vista: "entero", pose, hora: 0.7, oro, lado: mide, ya: sinTurno }))[0] ?? null;
+  const pedir = async (sinTurno: boolean): Promise<HTMLCanvasElement | null> => (await pedirRetratos([clave], { vista: "entero", pose, hora, oro, lado: mide, ya: sinTurno }))[0] ?? null;
   const llega = (r: HTMLCanvasElement | null, quedan = INSISTE): void => {
     if (r) ENTEROS.pedir(llave, () => r, () => mide * mide * 4);
     // Mientras tanto ese lugar pudo cambiar.

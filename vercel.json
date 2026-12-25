@@ -53,7 +53,7 @@
       ]
     },
     {
-      "source": "/(mundos|gente|llama|lugares|micro|premios|premios-grandes|iconos)/(.*)",
+      "source": "/(mundos|gente|llama|lugares|micro|premios|premios-grandes|iconos|entrada)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

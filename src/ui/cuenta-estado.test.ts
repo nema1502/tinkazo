@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CLAVES_DE_VIA, MARCA_INGRESAR, claveDelAviso, esCorreo, estadoCuenta, inicialDe, nombreCorto, ocultarCorreo, tituloDelChip, viaDe, viaDeLaSesionGuardada, type SesionVista } from "./cuenta-estado";
+import { claveDelAviso, estadoCuenta, inicialDe, viaDe } from "./cuenta-abierta";
+import { CLAVES_DE_VIA, MARCA_INGRESAR, esCorreo, nombreCorto, ocultarCorreo, tituloDelChip, viaDeLaSesionGuardada, type SesionVista } from "./cuenta-estado";
 
 /**
  * La cuenta, siempre a la vista (26 de octubre de 2026): los tres estados de la cabecera, el nombre sin el correo

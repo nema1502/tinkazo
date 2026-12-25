@@ -20,7 +20,7 @@ const html = document.documentElement;
 const abierta = (): boolean => html.classList.contains("lv-abierta");
 
 /** Lo que tapa la ficha: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y las ventanas. */
-const TAPAS = `${TAPA_LA_SALA}, .modal-back, dialog[open]`;
+const TAPAS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, dialog[open]`;
 /**
  * Si ahora se puede poner un logo: el cuadro Tu logo está en la página, nada lo tapa y el sorteo no está en marcha (se tocó
  * Sellar y todavía no salió quien gana: la espera y el show nacerían debajo de la ventana).

@@ -10,7 +10,8 @@ import { PACES, currentPace, setPace, type Pace } from "../state";
 import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
 import { PERSONA } from "./cuenta-chip";
-import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
+import { viaDe } from "./cuenta-abierta";
+import { CLAVES_DE_VIA, ocultarCorreo } from "./cuenta-estado";
 import { duracionDicha } from "./duracion";
 import { conMundo } from "./espera-viva/eleccion";
 import type { Entry } from "./history";
@@ -652,7 +653,7 @@ function paint(s: Open): void {
   // Por dónde entró, y el correo tapado: "Entraste con Google, n•••@gmail.com". La cuenta de prueba y Freighter ya se
   // llaman así arriba: no se repite.
   const correo = ocultarCorreo(view.mail);
-  const porDonde = t(CLAVES_DE_VIA[viaDe(view.label)].larga);
+  const via0 = viaDe(view.label), porDonde = via0 === "freighter" && view.label !== "Freighter" ? view.label : t(CLAVES_DE_VIA[via0].larga);
   const linea = correo ? `${porDonde}, ${correo}` : porDonde;
   const via = linea === title ? "" : `<p class="acct-via" title="${esc(linea)}">${esc(linea)}</p>`;
   // `?grifo=0`: que el panel también lo diga, además de la insignia de la cabecera.

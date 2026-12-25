@@ -48,6 +48,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/respuestas-confianza.ts": [["(location,", "queda"]],
   "src/sin-vueltas.ts": [["location.reload()", "freno"], ["location.reload()", "toque"], ["location.replace(destino)", "freno"]],
   "src/sitio/comprobar.ts": [["location.reload()", "toque"]],
+  // No es esta página: es la ventana de la billetera, que se apartó en el toque de sellar.
+  "src/stellar/billeteras/ventana.ts": [["location.replace(direccion)", "toque"]],
   "src/stellar/config.ts": [["location.assign(next)", "toque"], ["location.reload()", "toque"]],
   "src/stellar/wallet-pollar.ts": [["location.href = url", "toque"]],
   "src/ui/abrir-afuera.ts": [["location.assign(enlace)", "toque"]],

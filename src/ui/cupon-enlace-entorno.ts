@@ -4,7 +4,7 @@ import { ingresoPropioEn } from "../ingreso/tecla";
 import { ponerBajoLaCabecera } from "./bajo-la-cabecera";
 import { copiarTexto } from "./copiar-texto";
 import { type EntornoDelCupon, iniciarCuponDelEnlace } from "./cupon-enlace";
-import { currentSession, enNavegadorDeApp, entraConGoogle, entrar, estadoDeLaCuenta } from "./wallet-ui";
+import { currentSession, enNavegadorDeApp, entrar, estadoDeLaCuenta } from "./wallet-ui";
 
 /**
  * El entorno de verdad del cupón del enlace (`cupon-enlace.ts`): la dirección de la página, el almacén de la pestaña y
@@ -35,9 +35,10 @@ export function entornoDelCupon(): EntornoDelCupon {
       const e = estadoDeLaCuenta().estado;
       return e === "retomando" || e === "conectando";
     },
-    entrar: () => void entrar({ conTerminos: true }),
+    entrar: () => void entrar({ conTerminos: true, cupon: true }),
     conTerminos: () => network.name === "mainnet",
-    claveDeEntrar: () => (entraConGoogle() ? "ctaGoogle" : "ctaHero"),
+    // Abre la ventana de entrar: no nombra a Google, que es una de las formas.
+    claveDeEntrar: () => "ctaHero",
     copiar: copiarTexto,
     insertar: ponerBajoLaCabecera,
   };
@@ -45,10 +46,9 @@ export function entornoDelCupon(): EntornoDelCupon {
 
 /** Arranca el cupón del enlace en la página. Sin el acceso por cupón a la vista no hace nada. */
 export function iniciarCupon(): void {
-  // Con el ingreso propio, Entrar abre la ventana de entrar de Tinkazo, con su línea de los términos junto al botón de Google: la franja
-  // no promete Google ni repite la línea.
+  // Con el ingreso propio, la ventana de entrar lleva su línea de los términos junto al botón de Google: la franja no la repite.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) {
-    iniciarCuponDelEnlace({ ...entornoDelCupon(), conTerminos: () => false, claveDeEntrar: () => "ctaHero" });
+    iniciarCuponDelEnlace({ ...entornoDelCupon(), conTerminos: () => false });
     return;
   }
   iniciarCuponDelEnlace(entornoDelCupon());

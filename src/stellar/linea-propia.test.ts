@@ -101,6 +101,12 @@ describe("activarLineaPropia", () => {
     expect(h.mandados).toEqual([]);
   });
 
+  it("si firmó con otra cuenta se dice eso, que no es lo mismo que no aprobar", async () => {
+    const h = horizon(), w = { ...billetera(), signTransaction: async () => Promise.reject(new Error("wallet-firmo-otra")) };
+    await expect(activarLineaPropia("mainnet", YO, w, { fetch: h.fetch, ...rapido })).resolves.toBe("firmo-otra");
+    expect(h.mandados).toEqual([]);
+  });
+
   it("sin XLM libre para la reserva, la red la rechaza y se dice", async () => {
     const h = horizon({ envios: [{ status: 400, cuerpo: { extras: { result_codes: { transaction: "tx_failed", operations: ["op_low_reserve"] } } } }] });
     await expect(activarLineaPropia("mainnet", YO, billetera(), { fetch: h.fetch, ...rapido })).resolves.toBe("sin-xlm");
