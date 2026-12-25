@@ -23,6 +23,11 @@ describe("sumar un archivo a la lista que ya hay", () => {
     });
   });
 
+  it("dos con el mismo apellido y su nombre detrás de la coma son dos, y el mismo renglón no se repite", () => {
+    expect(sumarALaLista("Ana Rojas", "Mamani, Juan\nMamani, Rosa\nMamani,  Juan\nAna Rojas, Listo\nBeto, 3\nBeto, 2")).toEqual({ texto: "Ana Rojas\nMamani, Juan\nMamani, Rosa\nBeto, 3", sumados: 3 });
+    expect(sumarALaLista("Mamani, Juan", "Mamani, Rosa\nMamani, Juan").texto).toBe("Mamani, Juan\nMamani, Rosa");
+  });
+
   it("con la lista vacía es el archivo", () => {
     expect(sumarALaLista("", "Carla Suarez\nDiego Flores")).toEqual({ texto: "Carla Suarez\nDiego Flores", sumados: 2 });
   });

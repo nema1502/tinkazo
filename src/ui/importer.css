@@ -1,0 +1,67 @@
+/*
+ * La ventana de importar: lo que se entendió de un chat o de un texto (`lista-pegada.ts`), y el celular. Lo demás está en
+ * styles.css y en ventanas/contenido.css. En una pantalla angosta los nombres y Usar tienen que verse sin bajar (#593): arriba va
+ * solo lo que hay que decidir, y lo demás se pliega en Ajustes.
+ */
+.imp-pide:empty, .imp-aparte[hidden], .imp-aparte button[hidden], .imp-mas[hidden], .imp-rep[hidden] { display: none; }
+/* Si se pregunta cuántas personas son, cuántas filas y columnas trae no ayuda a responder. */
+.imp-personas .imp-title .note:not(.imp-skip) { display: none; }
+/* La pregunta, con sus respuestas una al lado de la otra. */
+.imp-pide .imp-dupes { flex-flow: row wrap; gap: 0 22px; }
+.imp-pide .imp-dupes > :is(b, small) { flex: 1 0 100%; }
+.imp-aparte { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--vn-suave, var(--paper)); font-size: 16px; }
+.imp-aparte button { min-height: 44px; }
+.imp-mas { display: flex; flex-direction: column; }
+.imp-mas > summary { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; list-style: none; font-size: 16px; font-weight: 800; }
+.imp-mas > summary::-webkit-details-marker { display: none; }
+.imp-mas > summary::after { content: ""; width: 9px; height: 9px; margin: -5px 4px 0 0; border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.imp-mas[open] > summary::after { margin-top: 5px; transform: rotate(225deg); }
+.imp-mas > :not(summary) + * { margin-top: 14px; }
+/* Con el lugar de la compu está todo a la vista: no hay nada que plegar. */
+@media (min-width: 761px) { body .modal-back .modal-card.importer .imp-mas[open] > summary { display: none; } }
+
+/* Lo que quedó aparte se lee entero: hay que poder ver qué es. */
+.importer .imp-duda .n { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+/* De un chat o de un texto hay una sola cosa para mirar: los nombres. */
+.imp-suelta :is(.imp-field, .imp-who, .imp-more, .imp-out, .imp-priv) { display: none; }
+body .modal-back > .modal-card.modal-card.importer.imp-suelta.imp-suelta { width: min(620px, 100%); }
+.modal-card.imp-suelta .imp-body { display: flex; flex-direction: column; overflow: hidden; }
+.modal-card.imp-suelta .imp-side { flex: 0 1 auto; max-height: 45%; padding-bottom: 8px; border: 0; background: none; overflow: auto; }
+/* Con los repetidos y lo que quedó aparte a la vez no entra todo: se recorre junto, y ninguno se aplasta. */
+.modal-card.imp-suelta .imp-side > * { flex: none; }
+.modal-card.imp-suelta .imp-list { flex: 1 1 0; }
+.modal-card.imp-suelta .imp-rows { overflow: auto; }
+/* La ventana es angosta: el buscador se lee entero y lo que no entra al lado baja. */
+.modal-card.imp-suelta .imp-search { flex: 1 0 240px; }
+
+@media (max-width: 760px) {
+  body .modal-card.importer .imp-head .kicker { display: none; }
+  body .modal-card.importer .imp-side { gap: 8px; padding: 0 14px 8px; border: 0; }
+  body .modal-card.importer .imp-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body .modal-card.importer .imp-tools { position: relative; padding: 0 14px 8px; }
+  body .modal-card.importer.imp-pocas .imp-tools { display: none; }
+  .imp-todos .imp-who { display: none; }
+  body .modal-card.importer .imp-who > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .imp-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  body .modal-card.importer .imp-opt { position: relative; justify-content: center; min-height: 48px; padding: 4px 6px; gap: 6px; text-align: center; }
+  body .modal-card.importer .imp-opt:focus-within { outline: 3px solid currentColor; outline-offset: -6px; }
+  /* Sin el círculo, la elegida se ve por su fondo, que necesita :has. Un navegador que no lo conoce deja el círculo. */
+  @supports selector(:has(*)) { .imp-opt input { position: absolute; opacity: 0; } }
+  .imp-opt span { flex: 0 1 auto; }
+  .imp-opt small { display: none; }
+  body .modal-card.importer .imp-opt :is(b, em) { font-size: 16px; line-height: 1.1; }
+  body .modal-card.importer .imp-foot { padding-top: 8px; }
+  /* Con muchos repetidos la pregunta se recorre adentro: los nombres y Usar siguen a la vista. */
+  body .modal-card.importer .imp-rep { max-height: 34vh; max-height: 34dvh; overflow: auto; }
+  body .modal-card.importer .imp-rep > .imp-dupes > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+  body .modal-card.importer .imp-rep > .imp-dupes > div > span { flex: 1 0 100%; }
+  .imp-need:empty { display: none; }
+}
+/* Acostado o con la letra muy grande no entra todo: se recorre junto, y Usar queda abajo. */
+@media (max-height: 480px) {
+  .modal-card.imp-suelta .imp-body { display: block; overflow: auto; }
+  .modal-card.imp-suelta .imp-side { max-height: none; }
+  .modal-card.imp-suelta .imp-rows { overflow: visible; }
+  body .modal-card.importer.imp-pocas .imp-tools, body .modal-card.imp-suelta .imp-head .kicker { display: none; }
+}

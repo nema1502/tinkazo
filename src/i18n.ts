@@ -406,7 +406,7 @@ export interface Dict {
   impCount: (a: number, b: number) => string;
   impHand: (n: number) => string;
   impUse: (n: number) => string;
-  impSummary: (luma: boolean, n: number, total: number, mode: string, hand: number) => string;
+  impSummary: (de: "luma" | "archivo" | "pegado", n: number, total: number, mode: string, hand: number) => string;
   impGrpCame: (n: number) => string;
   impGrpNoCame: (n: number) => string;
   impGrpApproved: (n: number) => string;
@@ -717,8 +717,8 @@ export const T: Record<Lang, Dict> = {
     impGrpRest: (n) => `El resto: ${n}`,
     impGrpIn: (n) => `Pasan el filtro: ${n}`,
     impGrpOut: (n) => `No lo pasan: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "De Luma" : "Del archivo"}: ${n} de ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "De Luma", archivo: "Del archivo", pegado: "De lo que pegaste" }[de]}: ${n} de ${total}` +
       (mode === "came" ? ", los que vinieron" : mode === "approved" ? ", los aprobados" : mode === "other" ? ", con un filtro" : "") +
       (hand ? ` (${hand === 1 ? "1 cambio" : `${hand} cambios`} a mano)` : ""),
     // Cuando el archivo no viene limpio (QA, 16 de octubre de 2026).
@@ -737,7 +737,7 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Sí, los {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} está en ${r} renglones: entra una vez.`,
-    pegVariasComas: (ej) => `Entra solo ${ej}. Poné un nombre por renglón.`,
+    pegVariasComas: (ej) => `Entra solo ${ej}.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} no entra: es muy corto.` : `${cuales} no entran: son muy cortos.`),
     pegTrasComa: "Entra solo lo de antes de la coma.",
     pegCeros: "Cambiar a {n}",
@@ -3555,7 +3555,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Pegar",
     momOpPegarL: "De WhatsApp",
     momOpArchivo: "Un archivo",
-    momOpArchivoL: "Un nombre por renglón",
+    momOpArchivoL: "Excel, CSV o texto",
+    momCuadroVacio: "Escribí o pegá los nombres",
     momOpLumaL: "Los inscritos",
     momOpLumaD: "2 pasos",
     // Los premios: cómo se sortea, el texto de ayuda del renglón, la tecla sin nombres y la línea de Deshacer.
@@ -4386,8 +4387,8 @@ export const T: Record<Lang, Dict> = {
     impGrpRest: (n) => `The rest: ${n}`,
     impGrpIn: (n) => `Pass the filter: ${n}`,
     impGrpOut: (n) => `Don't pass: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "From Luma" : "From the file"}: ${n} of ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "From Luma", archivo: "From the file", pegado: "From what you pasted" }[de]}: ${n} of ${total}` +
       (mode === "came" ? ", those who came" : mode === "approved" ? ", the approved ones" : mode === "other" ? ", with a filter" : "") +
       (hand ? ` (${hand === 1 ? "1 change" : `${hand} changes`} by hand)` : ""),
     impNoNames: (f) => (f ? `The file ${f} has no names: the list was left as it was.` : "What you pasted has no names: the list was left as it was."),
@@ -4405,7 +4406,7 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Yes, all {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} is on ${r} lines: counts once.`,
-    pegVariasComas: (ej) => `Only ${ej} goes in. One name per line.`,
+    pegVariasComas: (ej) => `Only ${ej} goes in.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} is too short to go in.` : `${cuales} are too short to go in.`),
     pegTrasComa: "Only what comes before the comma goes in.",
     pegCeros: "Change to {n}",
@@ -7119,7 +7120,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Paste",
     momOpPegarL: "From WhatsApp",
     momOpArchivo: "A file",
-    momOpArchivoL: "One name per line",
+    momOpArchivoL: "Excel, CSV or text",
+    momCuadroVacio: "Type or paste the names",
     momOpLumaL: "Your guest list",
     momOpLumaD: "2 steps",
     // The prizes: how to draw, the row hint, the button with no names and the Undo line.
