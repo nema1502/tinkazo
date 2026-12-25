@@ -1,0 +1,41 @@
+// Un sorteo entero en Prueba con una compu que organiza y un celular que mira. Muestra cómo se usa base.mjs y comprueba que anda.
+import { GENTE, arrancar, dormir, s, sinClave } from "./base.mjs";
+const nav = await arrancar();
+let mal = 0;
+try {
+  const compu = await nav.persona("la compu", { aparato: "compu" });
+  await compu.herramienta();
+  console.log(s(), "herramienta abierta");
+  await compu.foto("ejemplo-1-herramienta");
+  await compu.entrar();
+  console.log(s(), "adentro con la cuenta de prueba");
+  await compu.cargar(GENTE.slice(0, 8));
+  await compu.premios(["Termo", "Polera"]);
+  await compu.foto("ejemplo-2-lista");
+  const enlace = await compu.enVivo();
+  console.log(s(), "en vivo", sinClave(enlace));
+  const cel = await nav.persona("el celular", { aparato: "suyo" });
+  await cel.ir(enlace, 4000);
+  await cel.esperar("la espera del en vivo", "document.querySelector('#jv-soy-q')?.offsetParent", 60);
+  await cel.foto("ejemplo-3-celular");
+  console.log(s(), "el celular entró. Se ve:", (await cel.texto()).slice(0, 14).join(" / "));
+  console.log(s(), "sellado en", await compu.sortear(), "s");
+  await dormir(3000);
+  await compu.foto("ejemplo-4-espera");
+  await cel.foto("ejemplo-4-espera-celular");
+  const uno = await compu.quienGano();
+  await compu.foto("ejemplo-5-gano");
+  console.log(s(), "ganó", uno.join(", "));
+  await cel.llega(`document.body.innerText.includes(${JSON.stringify(uno[0])})`, 40);
+  await dormir(1500);
+  await cel.foto("ejemplo-5-gano-celular");
+  await compu.siguiente();
+  const dos = await compu.quienGano();
+  console.log(s(), "ganó", dos.join(", "));
+  await compu.foto("ejemplo-6-gano-el-segundo");
+  console.log(s(), "encimado en la compu:", JSON.stringify(await compu.encimado()));
+  console.log(s(), "lo que oye un lector:", (await compu.oido()).slice(0, 20).join(" | "));
+} catch (e) { mal = 1; console.log(s(), "MAL", e.message); }
+console.log("roto:", JSON.stringify(nav.roto(), null, 1));
+await nav.cerrar();
+process.exit(mal);

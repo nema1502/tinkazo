@@ -1,0 +1,8 @@
+error during build:
+Error: Las banderas del cobro por uso están a medio poner:
+- VITE_ALTA=1 necesita VITE_PATROCINIO_URL_MAINNET: sin el portero de la red principal, el acceso por cupón no tiene a quién preguntar.
+    at BasicMinimalPluginContext.config (file:///D:/a/tinkazo/tinkazo/node_modules/.vite-temp/vite.config.ts.timestamp-1798195891331-f11322ac5faaf.mjs:4407:32)
+    at runConfigHook (file:///D:/a/tinkazo/tinkazo/node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:38176:42)
+    at async resolveConfig (file:///D:/a/tinkazo/tinkazo/node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:37582:11)
+    at async createBuilder (file:///D:/a/tinkazo/tinkazo/node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/chunks/node.js:35160:17)
+    at async CAC.<anonymous> (file:///D:/a/tinkazo/tinkazo/node_modules/.pnpm/vite@8.3.7_@types+node@26.6.2/node_modules/vite/dist/node/cli.js:778:19)
