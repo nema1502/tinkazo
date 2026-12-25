@@ -52,12 +52,42 @@ describe("el acceso de quien organiza una campaña", () => {
     const m = montarAltas();
     const cuenta = cuentaNueva();
     await pide(m, cuenta);
-    const antes = JSON.stringify([filas(m, "altas"), filas(m, "derechos")]);
+    const sinElVencimiento = () => JSON.stringify([filas(m, "altas"), filas(m, "derechos").map((d) => ({ ...d, vence: 0 }))]);
+    const antes = sinElVencimiento();
     m.mover(5000);
     expect(await pide(m, cuenta)).toEqual({ estado: 200, cuerpo: { ok: true, ya: true } });
-    expect(JSON.stringify([filas(m, "altas"), filas(m, "derechos")])).toBe(antes);
+    expect(sinElVencimiento()).toBe(antes);
     expect(filas(m, "cuenta_app")).toHaveLength(1);
     expect(m.cupos.quedan({ cuenta }, m.hora()).quedan).toBe(3);
+  });
+
+  it("un evento pagado que se pasa a otro día llega con sus sorteos, también si ya habían vencido, y nunca con más", async () => {
+    const m = montarAltas({ ORGANIZADORA_DIAS: "10" });
+    const cuenta = cuentaNueva();
+    await pide(m, cuenta);
+    m.sql.exec("UPDATE derechos SET usados = 1");
+    // Todavía valen, pero no hasta el día nuevo.
+    m.mover(8 * DIA_MS);
+    await pide(m, cuenta);
+    m.mover(8 * DIA_MS);
+    expect(m.cupos.quedan({ cuenta }, m.hora()).quedan).toBe(2);
+    // Ya vencidos: tres semanas después de su día se retoma igual.
+    m.mover(20 * DIA_MS);
+    expect(m.cupos.quedan({ cuenta }, m.hora()).quedan).toBe(0);
+    expect(await pide(m, cuenta)).toEqual({ estado: 200, cuerpo: { ok: true, ya: true } });
+    expect(m.cupos.quedan({ cuenta }, m.hora())).toMatchObject({ quedan: 2, proximoVence: { fecha: m.hora() + 10 * DIA_MS, cuantos: 2 } });
+    expect(filas(m, "derechos")).toHaveLength(1);
+  });
+
+  it("volver a activar nunca acorta lo que valen, y otro evento de la cuenta queda como estaba", async () => {
+    const m = montarAltas();
+    const cuenta = cuentaNueva();
+    await pide(m, cuenta, "campana-uno-aaaa");
+    await pide(m, cuenta, "campana-dos-bbbb");
+    m.sql.exec("UPDATE derechos SET vence = ? WHERE ref = 'campana:campana-uno-aaaa'", T0 + 90 * DIA_MS);
+    m.mover(DIA_MS);
+    await pide(m, cuenta, "campana-uno-aaaa");
+    expect(filas(m, "derechos").map((d) => d.vence)).toEqual([T0 + 90 * DIA_MS, T0 + 7 * DIA_MS]);
   });
 
   it("el mismo evento con otra cuenta da 409 evento-usado y no escribe nada", async () => {

@@ -722,7 +722,7 @@ describe("el enlace corto (tinkazo.app/c/<id>) se sirve, no se indexa y se revis
     expect(T.en.cTitulo).not.toBe(T.es.cTitulo);
   });
 
-  it.each(["c.html", "verificar.html", "evento.html", "lista.html", "equipos.html", "confirmar.html", "crear-campana.html"])("%s tiene su tarjeta para el chat: título, texto y la imagen de los enlaces, que es solo la marca y lo dice", (archivo) => {
+  it.each(["c.html", "verificar.html", "evento.html", "lista.html", "equipos.html", "confirmar.html", "participar.html", "crear-campana.html"])("%s tiene su tarjeta para el chat: título, texto y la imagen de los enlaces, que es solo la marca y lo dice", (archivo) => {
     const html = leer(archivo);
     expect(html).toContain('<meta property="og:image:alt" content="Tinkazo" />');
     for (const p of ["og:title", "og:description"]) expect(html.match(new RegExp(`<meta property="${p}" content="([^"]+)"`))?.[1], p).toBeTruthy();

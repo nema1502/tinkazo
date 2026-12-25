@@ -58,6 +58,16 @@ export function leerBorrador(almacen: Almacen | null, cuenta: string | null): st
   }
 }
 
+/** De qué evento es el borrador guardado, sea de la cuenta que sea, o `null` si no hay ninguno o no se entiende. */
+export function eventoDelBorrador(almacen: Almacen | null): string | null {
+  try {
+    const x = JSON.parse(almacen?.getItem(CLAVE_DEL_BORRADOR) ?? "null") as { evento?: unknown } | null;
+    return typeof x?.evento === "string" ? x.evento : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Si el borrador guardado está anotado a otra cuenta que la conectada. Sin borrador o sin dueña anotada, no. */
 export function borradorEsDeOtra(almacen: Almacen | null, cuenta: string | null): boolean {
   if (!almacen) return false;

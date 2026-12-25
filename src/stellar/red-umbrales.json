@@ -5,7 +5,7 @@
     "rojoXlm": 33,
     "amarilloXlm": 5,
     "topePorteroXlm": 0.9,
-    "estadoMb": [{ "name": "rojo", "mb": 9400 }]
+    "estadoMb": [{ "name": "rojo", "mb": 11050 }]
   },
   "mainnet": {
     "topePollarXlm": 1,
