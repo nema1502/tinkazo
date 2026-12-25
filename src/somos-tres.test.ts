@@ -21,18 +21,11 @@ const enIdioma = (e: Element, de: Record<string, unknown>): string => [...e.quer
 describe.each(caras("historia.html"))("quién lo hace, en la página %s", (_, d) => {
   const quien = parte(d, "quien");
 
-  it("son tres, cada uno con su nombre, lo que cuida y su perfil público", () => {
-    const tres = [...quien.querySelectorAll(".nota")].map((x) => [llano(x.querySelector("h3")), x.querySelector("a")?.getAttribute("href")]);
-    expect(tres).toEqual([["Nicolás", "https://github.com/nema1502"], ["Guido", "https://github.com/GuidoSV7"], ["Moisés", "https://github.com/muimui69"]]);
-    // Son los mismos que dice la guía para colaborar.
-    for (const [, perfil] of tres) expect(leer("CONTRIBUTING.md")).toContain(`(${perfil})`);
-    for (const p of quien.querySelectorAll(".nota [data-i]")) expect([llano(p), en[p.getAttribute("data-i") ?? ""]]).toEqual([es[p.getAttribute("data-i") ?? ""], expect.stringMatching(/^[\x20-\x7e]+$/)]);
-  });
-
-  it("cada perfil es un botón que se distingue de los otros al escucharlo, y abre aparte", () => {
+  it("no nombra a nadie y lleva al código, con un botón que abre aparte", () => {
     const enlaces = [...quien.querySelectorAll("a")];
-    expect(enlaces.map(llano)).toEqual(["GitHub: nema1502", "GitHub: GuidoSV7", "GitHub: muimui69"]);
-    for (const a of enlaces) expect([a.className, a.getAttribute("target"), a.getAttribute("rel")]).toEqual(["mini", "_blank", "noopener"]);
+    expect(enlaces.map((a) => [llano(a), a.getAttribute("href"), a.className, a.getAttribute("target"), a.getAttribute("rel")])).toEqual([[es["hiVerCodigo"], "https://github.com/nema1502/tinkazo", "mini", "_blank", "noopener"]]);
+    expect(llano(quien)).not.toMatch(/Nicol|Guido|Mois/);
+    expect(en["hiVerCodigo"]).toMatch(/^[\x20-\x7e]+$/);
   });
 
   it("no lo cuenta uno solo, ni dice cargos ni que haya una empresa", () => {

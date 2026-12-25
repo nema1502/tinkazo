@@ -36,7 +36,7 @@
 .nota { padding: 26px 22px 28px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
 .nota p { margin-top: 11px; overflow-wrap: anywhere; }
 .nota ul { margin-top: 12px; }
-#quien .notas { margin-top: 26px; }
+#quien .row { margin-top: 22px; }
 .s-con-llama > .llg-svg { display: block; width: min(78%, 270px); height: auto; margin: -30px auto -6px; overflow: visible; }
 .nota details.s-panel { padding: 0; box-shadow: none; }
 .nota details.s-panel > summary { min-height: 54px; padding: 8px 0; font-size: 18px; }
@@ -92,7 +92,6 @@ details .linea > li { box-shadow: none; background: var(--field); }
   .s-contenido > section { margin-top: 96px; }
   .notas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
   .s-historia .notas { align-items: start; }
-  #quien .notas { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
   .s-con-llama { grid-column: 1 / -1; display: grid; grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: 30px; }
   .s-con-llama > .llg-svg { grid-row: 1 / -1; width: 100%; margin: -60px 0 -18px; }
   .s-con-llama > h3 { grid-row: 2; }
