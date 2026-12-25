@@ -11,7 +11,7 @@ const linea = (id: string): HTMLElement => Object.assign(document.createElement(
 
 beforeEach(() => {
   document.body.removeAttribute("data-mundo-vivo");
-  document.body.innerHTML = '<header class="s-cab"></header><main><div id="tecla"><p class="mu-nota"></p></div></main>';
+  document.body.innerHTML = '<header class="s-cab"></header><main><div class="mu-hoja"><div class="mu-escena"></div><section id="momento-mesa"><div id="tecla"><p class="mu-nota"></p></div></section></div></main>';
 });
 
 describe("una línea debajo de la cabecera", () => {
@@ -20,24 +20,25 @@ describe("una línea debajo de la cabecera", () => {
     expect(document.querySelector("header")?.nextElementSibling?.id).toBe("una");
   });
 
-  it("en la herramienta, que tapa la página entera, va arriba de la tecla, y se muda sola en los dos sentidos sin soltar el foco", async () => {
+  it("en la herramienta, que tapa la página entera, va en la hoja y no con la tecla, que queda pegada: ahí tapaba cómo salen los premios. Se muda sola en los dos sentidos sin soltar el foco", async () => {
     const una = linea("una");
     ponerBajoLaCabecera(una);
     una.querySelector("button")?.focus();
     document.body.setAttribute("data-mundo-vivo", "");
     await turno();
-    expect(document.getElementById("tecla")?.firstElementChild).toBe(una);
+    expect(una.closest(".mu-lineas")?.parentElement?.className).toBe("mu-hoja");
+    expect(una.closest("#momento-mesa")).toBeNull();
     expect(una.contains(document.activeElement)).toBe(true);
     document.body.removeAttribute("data-mundo-vivo");
     await turno();
     expect(document.querySelector("header")?.nextElementSibling).toBe(una);
   });
 
-  it("con la lista vacía la tecla está escondida: va en la hoja, y pasa arriba de la tecla cuando la mesa aparece", async () => {
+  it("la que sale con el resultado va con la tecla. Con la lista vacía esa está escondida: va en la hoja, y pasa arriba de la tecla cuando la mesa aparece", async () => {
     document.body.innerHTML = '<header class="s-cab"></header><main><div class="mu-hoja"><button class="mu-tecla"></button><section id="momento-mesa" hidden><div id="tecla"></div></section></div></main>';
     document.body.setAttribute("data-mundo-vivo", "");
     const una = linea("una"), hoja = document.querySelector(".mu-hoja"), mesa = document.getElementById("momento-mesa") as HTMLElement;
-    ponerBajoLaCabecera(una);
+    ponerBajoLaCabecera(una, true);
     const lugar = hoja?.querySelector(":scope > .mu-lineas");
     expect(una.parentElement).toBe(lugar);
     // Otra línea va al mismo lugar, una debajo de la otra: ninguna tapa a la otra.
@@ -89,9 +90,23 @@ describe("la cabecera fija deja lugar", () => {
     for (const f of ["src/ui/cupon-enlace-entorno.ts", "src/ingreso/premio.ts", "src/ui/premio-esperando.ts"]) expect(leer(f), f).toMatch(/insertar: ponerBajoLaCabecera\b|\bponerBajoLaCabecera\(/);
   });
 
-  it("en la herramienta la línea del cupón se ve arriba de la tecla", () => {
-    expect(leer("src/ui/cupon-franja.css")).toContain(":is(#tecla#tecla, .mu-lineas) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar)");
-    // Con la lista vacía comparten un lugar que las apila, y la escena les deja el alto que de verdad tienen.
+  it("en la herramienta la línea del cupón se ve al pie de la escena, y con gente no queda pegada", () => {
+    expect(leer("src/ui/cupon-franja.css")).toContain(".mu-lineas:has(~ #momento-mesa:not([hidden])) { position: relative;");
+    expect(leer("src/ui/cupon-franja.css")).toContain(":is(.mu-lineas, #_#_) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar)");
+    // En una compu suben delante de la gente y entran con la tecla. En un celular la gente les deja su lugar: encima taparían cómo salen los premios.
+    expect(leer("src/ui/cupon-franja.css")).toMatch(/@media \(max-width: 699px\) \{ body\[data-mundo-vivo\]:not\(\[data-mundo-despues\]\) \.mu-hoja:has\(> \.mu-lineas > \*\):has\(> #momento-mesa:not\(\[hidden\]\)\) \.mu-publico \{ display: none; \} \}/);
+    expect(leer("src/ui/cupon-franja.css")).toMatch(/@media \(min-width: 700px\) and \(min-height: 481px\) \{\s+body[^{]*\.mu-publico \{ margin-bottom: -76px; \}/);
+    // El aviso de los premios que van con su número también sube con ella: la gente lo tapaba.
+    expect(leer("src/ui/cupon-franja.css")).toContain(".mu-hoja:has(> .mu-lineas > *) > .mu-escena > :is(.mu-junto, .mu-nota) { position: relative; z-index: 95; }");
+    // El cupón que pide entrar va en el lugar de Estás sin cuenta, y de ninguna otra nota. Al lado de otra línea puede quedar escondido: ahí la nota sigue.
+    const esconde = leer("src/ui/cupon-franja.css").split("\n").find((l) => l.includes(".mu-nota[data-sin-cuenta]"))?.split(" {")[0] ?? "nada";
+    document.body.innerHTML = '<div class="mu-hoja"><div class="mu-lineas"><aside data-modo="entrar"></aside></div><div class="mu-escena"><p class="mu-nota">Es un ejemplo: no se guarda</p></div></div>';
+    expect(document.querySelector(esconde)).toBeNull();
+    document.querySelector(".mu-nota")?.setAttribute("data-sin-cuenta", "");
+    expect(document.querySelector(esconde)).not.toBeNull();
+    document.querySelector(".mu-lineas")?.append(linea("premio-espera"));
+    expect(document.querySelector(esconde)).toBeNull();
+    // Comparten un lugar que las apila, y la escena les deja el alto que de verdad tienen.
     expect(leer("src/ui/cupon-franja.css")).toMatch(/\.mu-lineas \{[^}]*flex-direction: column/);
     expect(leer("src/ui/cupon-franja.css")).toContain("padding-bottom: calc(var(--mu-lineas");
   });

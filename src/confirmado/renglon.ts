@@ -78,5 +78,5 @@ export async function ofrecerElRenglon(q: Quien): Promise<void> {
   oir();
   puesto = { sorteo: app.frozen, persona: q.persona, escribir };
   marcar(q.persona, { veces: (marcasDe(q.persona).veces ?? 0) + 1, ultima: Date.now() });
-  ponerBajoLaCabecera(linea);
+  ponerBajoLaCabecera(linea, true);
 }

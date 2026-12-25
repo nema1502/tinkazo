@@ -69,6 +69,8 @@ function pintar(): void {
   const [titulo, detalle] = TEXTOS[estado];
   $("n").dataset.estado = estado;
   $("n-titulo").textContent = t(titulo);
+  // La pestaña dice lo mismo que la página: con un evento que no existe, no puede seguir diciendo Entrar a un evento.
+  document.title = t(estado === "abriendo" ? "nTitulo" : titulo);
   $("n-detalle").textContent = detalle ? t(detalle) : "";
   $("n-form").hidden = estado !== "no-existe";
   $("n-acciones").hidden = estado === "abriendo";

@@ -163,14 +163,20 @@ body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mesa-ficha-b
   body[data-mundo-vivo] main #sec-participants #momento-lista.mu-texto .ficha-lista { max-height: none; padding-bottom: 18px; }
   .mu-renglones { padding: 0 12px 12px 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--mu-borde) transparent; }
 }
-/* En 320 px el nombre del premio va entero, con su contador debajo y el dibujo a lo alto de los dos. */
-@media (max-width: 359px) {
+/* En el celular el nombre del premio tiene su renglón, con su contador debajo y el dibujo a lo alto de los dos. */
+@media (max-width: 699px) {
   .mu-tarjeta { grid-template-columns: 44px 58px minmax(0, 1fr); row-gap: 0; }
   .mu-tarjeta > :is(.mu-asa, .mu-cosa) { grid-row: 1 / span 2; }
   .mu-tarjeta > .mu-cosa { width: 56px; height: 56px; }
   .mu-tarjeta > input { height: 44px; }
   .mu-cont { grid-column: 3; padding-bottom: 3px; }
   .mu-cont button { height: 44px; }
+}
+@media (max-width: 359px) {
+  /* El nombre usa el renglón entero, y el dibujo va al lado del contador. */
+  .mu-tarjeta { grid-template-columns: 44px 46px minmax(0, 1fr); }
+  .mu-tarjeta > input { grid-column: 2 / -1; padding: 0 4px; font-size: 17px; }
+  .mu-tarjeta > .mu-cosa { grid-row: 2; width: 44px; height: 44px; }
   .mu-cosas, .mu-estantes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mu-ventana h2 { font-size: 21px; }
   .mu-sumar::before { display: none; }
@@ -180,6 +186,8 @@ body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mesa-ficha-b
   #mundo-gente.mu-ventana h2 { font-size: 21px; line-height: 1; }
   #mundo-gente .mu-v-cab > .mu-num { min-width: 28px; height: 28px; margin-right: 100px; padding: 0 6px; }
 }
+/* En uno angosto el título va en dos renglones: si no, el lápiz tapaba cuántas son. */
+@media (max-width: 359px) { #mundo-gente.mu-ventana h2 { width: min-content; } }
 @media (max-height: 860px) and (min-width: 700px) {
   .mu-v-cab { min-height: 50px; }
   .mu-orden { gap: 8px; }

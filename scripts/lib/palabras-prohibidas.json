@@ -173,6 +173,20 @@
       "fecha": "2026-11-02"
     },
     {
+      "archivo": "src/i18n.ts",
+      "clave": "maPrDatos",
+      "regla": "apuesta",
+      "motivo": "el texto para la prensa niega que sea una apuesta: dice lo que Tinkazo no es",
+      "fecha": "2026-12-25"
+    },
+    {
+      "archivo": "marca.html",
+      "regla": "apuesta",
+      "contiene": "No es una lotería ni un sitio de apuestas",
+      "motivo": "el texto para la prensa niega que sea una apuesta: dice lo que Tinkazo no es",
+      "fecha": "2026-12-25"
+    },
+    {
       "archivo": "src/games/pixi/rotulo.ts",
       "regla": "stand-relator",
       "motivo": "el cartel de quien gana ya tiene su rama de stand (SALIO / PICKED); estas son las del sorteo de verdad",
