@@ -1,0 +1,379 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/bases-de-un-sorteo-portada.jpg",
+  "mundo": "trompo",
+  "desde": ["sorteo-para-eventos", "sorteo-verificable"],
+  "hermanas": ["sorteo-en-instagram", "sorteo-justo"],
+  "es": {
+    "titulo": "Bases de un sorteo: modelo corto para copiar y pegar",
+    "descripcion": "Modelo de bases y condiciones para un sorteo: llenás lo amarillo, copiás y pegás. Gratis y sin registro, con la línea que piden Instagram y Facebook.",
+    "nombre": "Las bases de tu sorteo, listas para copiar",
+    "resumen": "Llenás lo amarillo, copiás y pegás. También se imprimen.",
+    "imagen": "/blog/bases-de-un-sorteo.jpg"
+  },
+  "en": {
+    "ruta": "giveaway-rules-template",
+    "titulo": "Giveaway rules template: short, free, copy and paste",
+    "descripcion": "A short giveaway rules template in plain words: fill in the yellow parts, copy and paste. Free, no sign-up, with the line Instagram and Facebook ask for.",
+    "nombre": "Giveaway rules, ready to copy",
+    "resumen": "Fill in the yellow parts, copy and paste. You can print them too.",
+    "imagen": "/blog/bases-de-un-sorteo-en.jpg"
+  }
+}
+</script>
+
+<style>
+  /* Quien gana va corrido a un costado. Sin esto, la silueta de la gente asoma por el otro. */
+  .fig:has(> .premio) > path { display: none; }
+  /* La primera pantalla: la gente levanta el cartel con las bases. Todo se mide con el alto de la pantalla, para que la tecla se vea sin bajar. */
+  .ba-escena { --hoja: calc(var(--ancho) * 3.3); --w: calc(var(--hoja) * .5); align-items: flex-end; }
+  .bl-gente > .ba-cartel { flex: none; width: var(--hoja); }
+  .ba-hoja { width: 100%; height: auto; }
+  .ba-hoja text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 900; font-size: 34px; fill: #171126; }
+  .ba-hoja .grande { font-size: 52px; letter-spacing: -1px; }
+  /* Las manos agarran el borde de abajo, por delante de la hoja, y las caras quedan enteras. */
+  .ba-levantan { position: relative; z-index: 1; display: flex; justify-content: space-between; margin-top: calc(var(--w) * -.4); padding: 0 1%; }
+  .ba-levantan img { display: block; flex: none; width: var(--w); height: auto; margin-inline: calc(var(--w) * -.24); }
+  /* El modelo, con la hoja ya impresa al costado en la compu y debajo en el celular. */
+  #modelo { scroll-margin-top: 10px; }
+  #modelo .bl-copiar { max-width: 860px; }
+  .ba-imprimir { margin-top: 24px; }
+  .ba-foto { position: relative; margin: 0; padding-top: 128px; }
+  .ba-foto > img:first-child { position: relative; z-index: 1; display: block; width: 100%; height: auto; border-radius: 24px; box-shadow: 0 7px 0 var(--s-canto); }
+  .ba-foto > .ba-asoma { position: absolute; top: 0; right: 9%; width: 196px; height: auto; }
+  .ba-imprimir p { margin-top: 22px; font-size: 20px; font-weight: 700; line-height: 1.4; }
+  .ba-imprimir .bl-boton { margin: 14px 0 5px; }
+  /* La persona que gana y la que queda de suplente. */
+  .ba-dos { position: relative; display: grid; grid-template-columns: 1.5fr 1fr; align-items: end; align-self: end; padding: 3% 5% 0; }
+  .ba-dos > div { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .ba-dos .fig { width: 100%; height: auto; }
+  .ba-dos .oro .fig { width: 124%; margin: 0 -12% -1%; }
+  .ba-dos b { position: relative; z-index: 1; width: 100%; padding: 14px 8px 18px; border-radius: 18px 18px 0 0; background: #fff6e9; color: #171126; box-shadow: inset 0 5px 0 #fff; text-align: center; font-size: clamp(18px, 2vw, 27px); font-weight: 900; line-height: 1.1; }
+  .ba-dos .oro b { padding-block: 26px 34px; background: #ffd24d; box-shadow: inset 0 5px 0 #ffe79a; }
+  /* La ley: dos cajas claras, sin nada que se mueva. */
+  .ba-leyes { display: grid; gap: 20px; margin-top: 26px; align-items: start; }
+  .ba-leyes > div { padding: 26px 24px 32px; border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .ba-leyes h3 { font-size: 25px; font-weight: 900; letter-spacing: -.02em; line-height: 1.15; }
+  .ba-leyes p { margin-top: 10px; color: var(--ink2); font-size: 19px; line-height: 1.5; }
+  .ba-paises { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 20px; }
+  .ba-leyes .ba-paises ~ p { margin: 28px 0 16px; }
+  .bl-fuente + .bl-fuente { margin-top: 18px; }
+  .bl-gente > .ba-oro { z-index: 1; width: clamp(260px, 26vw, 340px); margin-inline: -20px; }
+  .bl-gente > .ba-oro > .fig { clip-path: inset(-10% -10% 0); }
+  .ba-fin > .bl-llama { margin-inline: calc(var(--ancho) * -.42); }
+  @media (max-width: 639px) {
+    #portada .ba-escena { --hoja: min(88vw, 45svh); }
+    .bl-gente.ba-fin { --ancho: 23vw; } .bl-gente > .ba-oro { width: 60vw; margin-inline: -9vw; }
+    .ba-fin > .bl-llama { width: 40vw; margin-inline: -9vw -11vw; }
+  }
+  /* En un celular chico el cartel se achica hasta que la tecla entra. */
+  @media (max-width: 639px) and (max-height: 700px) { #portada h1 { font-size: 33px; } #portada > p { font-size: 17px; margin-top: 10px; } #portada .ba-escena { --hoja: min(88vw, 33svh); padding-top: 12px; } }
+  @media (min-width: 900px) and (max-height: 800px) { #portada { --arriba: 126px; } }
+  /* En la compu, el cartel ocupa lo que dejan el titulo, el texto y la tecla: con la pantalla baja la tecla se ve sin bajar. */
+  @media (min-width: 900px) and (min-height: 481px) { #portada .ba-escena { --ancho: min(150px, (100svh - var(--arriba) - 2 * clamp(50px, 5.2vw, 84px) - 207px) / 2.75); } }
+  /* Con la cabecera de siempre, que ocupa mas alto, todo se achica un poco para que la tecla se vea sin bajar. */
+  @media (min-width: 900px) and (min-height: 481px) { body:not(.s-blog) #portada h1 { font-size: min(8svh, 5.2vw, 84px); } body:not(.s-blog) #portada .ba-escena { --ancho: min(9vw, 12svh, 130px); --hoja: min(34svh, 429px); } }
+  @media (max-width: 639px) and (min-height: 701px) { body:not(.s-blog) #portada h1 { font-size: 34px; } body:not(.s-blog) #portada > p { font-size: 18px; } }
+  @media (max-width: 639px) and (max-height: 700px) { body:not(.s-blog) #portada h1 { font-size: 30px; } body:not(.s-blog) #portada > p { font-size: 16px; } body:not(.s-blog) #portada .ba-escena { --hoja: min(80vw, 28svh); } }
+  @media (max-height: 480px) { #portada .ba-escena { --hoja: 170px; } }
+  @media (min-width: 1000px) {
+    #modelo { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: 32px; align-items: start; }
+    #modelo > * { grid-column: 1; }
+    #modelo > .ba-imprimir { grid-column: 2; grid-row: 3 / span 3; position: sticky; top: 24px; }
+    .ba-leyes { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .bl-escena g:where(:not(.ll-cuerpo)) { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .ba-escena > .ba-cartel { animation: ba-sube .8s var(--rebote) both; }
+    .viva .ba-hoja .hueco { transform-box: fill-box; transform-origin: 0 50%; animation: ba-llena .45s var(--llega) calc(.7s + var(--i) * .4s) both; }
+    .viva .ba-hoja .dice { animation: ba-aparece .3s ease-out calc(.95s + var(--i) * .4s) both; }
+    .viva .ba-levantan img { transform-origin: 50% 100%; animation: ba-aguanta 1.5s ease-in-out calc(.8s + var(--i) * .12s) 2; }
+    .viva .fila { animation: ba-entra .5s var(--llega) calc(.2s + var(--i) * 200ms) both; }
+    .viva .ba-dos .oro .fig { transform-origin: 50% 100%; animation: ba-baila .5s ease-in-out .4s 6; }
+    .viva .ba-fin > .ba-oro > .fig { transform-origin: 50% 100%; animation: ba-baila .5s ease-in-out .8s 6; }
+  }
+  @keyframes ba-sube { from { transform: translateY(70%); } }
+  @keyframes ba-llena { from { transform: scaleX(0); } }
+  @keyframes ba-aparece { from { opacity: 0; } }
+  @keyframes ba-aguanta { 50% { transform: scaleY(.975); } }
+  @keyframes ba-entra { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes ba-baila { 50% { transform: translateY(-3%) rotate(1.4deg); } }
+  /* Al imprimir sale una sola cosa: las bases, en una hoja. Donde falta llenar va una raya, para escribir a mano. */
+  @page { margin: 14mm; }
+  @media print {
+    html, body, body.sitio, .blog { display: block !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; max-width: none !important; background: #fff !important; }
+    body > :not(main), .blog > :not(#modelo), #modelo > :not(.bl-copiar), #modelo > .bl-copiar ~ .bl-copiar, #modelo button, #modelo .bl-copiado, #modelo .bl-a-mano { display: none !important; }
+    #modelo { display: block; width: auto; margin: 0; padding: 0; }
+    #modelo .bl-copiar { max-width: none; margin: 0; padding: 0; background: none; color: #000; border-radius: 0; box-shadow: none; }
+    #modelo .bl-copiar p { color: #000; font-size: 14.5pt; line-height: 1.55; }
+    #modelo .bl-copiar p:first-child { font-size: 23pt; line-height: 1.25; margin-bottom: 5mm; }
+    #modelo .bl-copiar p + p { margin-top: 2.2mm; }
+    #modelo .bl-copiar input.bl-hueco { min-height: 0; margin: 0; padding: 0 1mm; background: none; border: 0; border-bottom: 1.2pt solid #000; border-radius: 0; box-shadow: none; color: #000; outline: none; }
+    #modelo .bl-copiar input.bl-hueco:placeholder-shown { min-width: 50mm; }
+    #modelo .bl-copiar input.bl-hueco::placeholder { color: transparent; }
+  }
+  /* La foto para compartir es esta misma pantalla, a 1200 por 630 (scripts/fotos-del-blog.mjs). */
+  @media (width: 1200px) and (height: 630px) {
+    #portada h1 { font-size: 72px; }
+    #portada .ba-escena { --hoja: 352px; --en-la-foto: 118px; --en-la-portada: 150px; padding-top: 0; }
+    #portada.sin-letras .ba-escena { --hoja: 570px; }
+  }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Las bases de tu sorteo, listas para copiar</h1>
+  <h1 lang="en">Giveaway rules, ready to copy</h1>
+  <p>Llená lo amarillo, copiá y pegá. Es gratis y no te pedimos ni el correo.</p>
+  <p lang="en">Fill in the yellow parts, copy and paste. It is free and we do not even ask for your email.</p>
+  <div class="bl-gente ba-escena" aria-hidden="true">
+    <span class="extra" style="--i:3"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <div class="ba-cartel">
+      <svg class="ba-hoja" viewBox="0 0 640 342">
+        <rect x="6" y="24" width="628" height="316" rx="34" fill="#171126" fill-opacity=".42"/><rect x="6" y="6" width="628" height="318" rx="34" fill="#fff6e9"/>
+        <text class="grande" x="42" y="76">Bases del sorteo</text><text lang="en">Giveaway rules</text>
+        <text x="42" y="146">El premio</text><text lang="en">The prize</text>
+        <rect class="hueco" style="--i:0" x="250" y="110" width="350" height="54" rx="14" fill="#ffd24d"/><text class="dice" style="--i:0" x="270" y="148">una bici</text><text lang="en">a bike</text>
+        <text x="42" y="212">Se cierra</text><text lang="en">It closes</text>
+        <rect class="hueco" style="--i:1" x="250" y="176" width="350" height="54" rx="14" fill="#ffd24d"/><text class="dice" style="--i:1" x="270" y="214">viernes a las 8</text><text lang="en">Friday at 8</text>
+        <text x="42" y="278">Entrar es</text><text lang="en">Entry is</text>
+        <rect class="hueco" style="--i:2" x="250" y="242" width="350" height="54" rx="14" fill="#ffd24d"/><text class="dice" style="--i:2" x="270" y="280">gratis</text><text lang="en">free</text>
+      </svg>
+      <div class="ba-levantan">
+        <img style="--i:0" src="/gente/hugo-choque-levanta.webp" width="480" height="480" alt="">
+        <img style="--i:1" src="/gente/lucia-paredes-levanta.webp" width="480" height="480" alt="">
+        <img style="--i:2" src="/gente/beto-rojas-levanta.webp" width="480" height="480" alt="">
+      </div>
+    </div>
+    <span class="otra" style="--i:2"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:4"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" href="#modelo">Ver el modelo</a><a lang="en">See the template</a>
+</section>
+
+<section class="bl-sec" id="modelo">
+  <h2>El modelo de bases</h2>
+  <h2 lang="en">The rules template</h2>
+  <p>Tocá lo amarillo y escribí lo tuyo. Lo que dejes vacío lo podés llenar después.</p>
+  <p lang="en">Tap the yellow parts and type yours. Anything you leave empty can be filled in later.</p>
+  <div class="bl-copiar" data-copiar>
+    <p><b>Bases del sorteo: [premio]</b></p>
+    <p lang="en"><b>Giveaway rules: [prize]</b></p>
+    <p><b>1. Quién lo hace:</b> [tu nombre o marca]. Preguntas a [tu contacto].</p>
+    <p lang="en"><b>1. Who runs it:</b> [your name or brand]. Questions to [your contact].</p>
+    <p><b>2. El premio:</b> [qué es y cuántos hay]. Se entrega [dónde y cuándo]. No cobramos nada por entregarlo.</p>
+    <p lang="en"><b>2. The prize:</b> [what it is and how many], worth about [value]. Handed over [where and when]. We charge nothing to hand it over.</p>
+    <p><b>3. Quién puede participar:</b> personas de [18] años o más que viven en [país o ciudad]. No entran quien organiza ni su familia.</p>
+    <p lang="en"><b>3. Who can enter:</b> people aged [18] or over who live in [country or city]. The organizer and their family cannot enter.</p>
+    <p><b>4. Cómo se entra:</b> [enlace o lugar]. Es gratis, sin obligación de compra. Una vez por persona.</p>
+    <p lang="en"><b>4. How to enter:</b> [link or place]. It is free, no purchase necessary. Once per person.</p>
+    <p><b>5. Cuándo:</b> empieza el [día en que empieza] y se cierra el [día y hora del cierre], hora de [tu ciudad].</p>
+    <p lang="en"><b>5. When:</b> it opens on [opening day] and closes on [closing day and time], [your city] time.</p>
+    <p><b>6. El sorteo:</b> [día y hora del sorteo]. Se ve en [tu página o tu negocio].</p>
+    <p lang="en"><b>6. The draw:</b> [draw day and time]. Where to watch: [your page or your shop].</p>
+    <p><b>7. Cómo se elige:</b> al azar, entre todas las personas de la lista, con [papelitos o una página]. La lista se cierra antes y ya no se cambia.</p>
+    <p lang="en"><b>7. How the winner is chosen:</b> at random, among everyone on the list, with [paper slips or a page]. The list is closed first and does not change after that.</p>
+    <p><b>8. Cómo avisamos:</b> publicamos el nombre en el mismo lugar del sorteo y le escribimos ese día. Para entregar un premio nunca pedimos dinero, claves ni los datos de tu tarjeta.</p>
+    <p lang="en"><b>8. How we tell the winner:</b> we post the name in the same place as the draw and write to them that day. We never ask for money, passwords or card details to hand over a prize.</p>
+    <p><b>9. Si no contesta:</b> tiene [3] días. Después, el premio pasa al suplente, que sale en el mismo sorteo.</p>
+    <p lang="en"><b>9. If they do not answer:</b> they have [3] days. After that, the prize goes to the alternate, who is drawn at the same time.</p>
+    <p><b>10. Tus datos:</b> usamos tu nombre y tu contacto solo para este sorteo. Tu nombre se ve en la lista. Tu contacto, no, y lo borramos a los [30] días. Para salir antes o preguntar por tus datos, escribinos.</p>
+    <p lang="en"><b>10. Your data:</b> we use your name and contact for this draw only. Your name shows on the list. Your contact does not, and we delete it after [30] days. To leave sooner or ask about your data, write to us.</p>
+    <p><b>11.</b> Quien se anota acepta estas bases.</p>
+    <p lang="en"><b>11.</b> Anyone who signs up accepts these rules.</p>
+    <button type="button" class="bl-boton">Copiar las bases</button>
+    <button lang="en">Copy the rules</button>
+    <p class="bl-copiado" hidden>Listo. Pegalas donde quieras.</p>
+    <p lang="en">Done. Paste them anywhere.</p>
+  </div>
+  <div class="ba-imprimir">
+    <figure class="ba-foto"><img src="/blog/bases-de-un-sorteo-impresas.webp" width="1200" height="800" loading="lazy" alt="Las bases de un sorteo de una bici, impresas en una sola hoja, con once puntos cortos"><img class="ba-asoma" src="/gente/omar-ortiz-levanta.webp" width="480" height="480" loading="lazy" alt=""></figure><figure lang="en"><img src="/blog/giveaway-rules-printed.webp" width="1200" height="800" loading="lazy" alt="The rules of a bike giveaway printed on a single sheet, in eleven short points"><img class="ba-asoma" src="/gente/omar-ortiz-levanta.webp" width="480" height="480" loading="lazy" alt=""></figure>
+    <p>¿El sorteo es en tu negocio? Imprimilas y pegalas al lado de la caja.</p>
+    <p lang="en">Is the draw in your shop? Print them and put them up next to the till.</p>
+    <button type="button" class="bl-boton" data-imprimir>Imprimir</button>
+    <button lang="en">Print</button>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Si lo anunciás en redes, sumá esta línea</h3>
+    <h3 lang="en">If you announce it on social media, add this line</h3>
+    <p><b>12.</b> Este sorteo lo hace [tu nombre o marca]. Instagram, Facebook, Meta y TikTok no lo patrocinan, no lo avalan, no lo administran y no tienen relación con él. Al participar los liberás de toda responsabilidad.</p>
+    <p lang="en"><b>12.</b> [your name or brand] runs this giveaway. Instagram, Facebook, Meta and TikTok do not sponsor, endorse or administer it and are not associated with it. By entering, you release them from all liability.</p>
+    <button type="button" class="bl-boton">Copiar la línea</button>
+    <button lang="en">Copy the line</button>
+    <p class="bl-copiado" hidden>Copiada. Va al final de las bases.</p>
+    <p lang="en">Copied. It goes at the end of the rules.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>La versión corta, para WhatsApp</h3>
+    <h3 lang="en">The short version, for WhatsApp</h3>
+    <p>Sorteo gratis, sin obligación de compra: [premio]</p>
+    <p lang="en">Free giveaway, no purchase necessary: [prize]</p>
+    <p>Anotate en [enlace o lugar], una vez por persona, hasta el [día y hora del cierre]. Las bases están ahí mismo.</p>
+    <p lang="en">Sign up at [link or place], once per person, until [closing day and time]. The rules are there too.</p>
+    <p>Sorteamos el [día y hora del sorteo], al azar y a la vista de todos. Se ve en [tu página o tu negocio].</p>
+    <p lang="en">The draw is [draw day and time], at random and in front of everyone. Where to watch: [your page or your shop].</p>
+    <p>A quien gana le escribimos ese día. Nunca pedimos dinero ni claves para entregar un premio.</p>
+    <p lang="en">We write to the winner that day. We never ask for money or passwords to hand over a prize.</p>
+    <p>Lo hace [tu nombre o marca]. Preguntas a [tu contacto].</p>
+    <p lang="en">Run by [your name or brand]. Any questions, ask [your contact].</p>
+    <button type="button" class="bl-boton" data-mandar>Mandar</button>
+    <button lang="en">Send</button>
+    <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+    <p lang="en">Copied. Paste it in your group.</p>
+  </div>
+</section>
+
+<section class="bl-dudas" id="por-que">
+  <h2>Por qué va cada cosa</h2>
+  <h2 lang="en">Why each line is there</h2>
+  <ul>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" alt=""><h3>Quién puede participar</h3><h3 lang="en">Who can enter</h3>
+      <p>Si solo entregás en tu ciudad, decilo antes. Si entran menores, que los anote su mamá, su papá o quien los cuida.</p><p lang="en">If you only deliver in your city, say it first. If children can enter, have a parent or guardian sign them up.</p></li>
+    <li><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" alt=""><h3>Que entrar es gratis</h3><h3 lang="en">Entry is free</h3>
+      <p>Si hay que pagar para entrar, la ley lo mira de otra forma.</p><p lang="en">If people have to pay to enter, the law sees it differently.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" alt=""><h3>La hora y el país</h3><h3 lang="en">The time and the country</h3>
+      <p>En internet te leen de todos lados. Las ocho no son las ocho para todos.</p><p lang="en">People read you from everywhere. Eight o'clock is not the same for everyone.</p></li>
+    <li><img class="jug" src="/premios/libreta.webp" width="256" height="256" loading="lazy" alt=""><h3>La lista se cierra antes</h3><h3 lang="en">The list closes first</h3>
+      <p>Así nadie puede decir que sumaste a alguien después.</p><p lang="en">That way nobody can say you added someone later.</p></li>
+    <li><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" alt=""><h3>Nunca pedimos dinero</h3><h3 lang="en">We never ask for money</h3>
+      <p>Hay estafas que piden dinero para entregar un premio. Así tu gente sabe que vos no.</p><p lang="en">Some scams ask for money to hand over a prize. This tells your people that you never will.</p></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" alt=""><h3>Qué pasa con sus datos</h3><h3 lang="en">What happens to their data</h3>
+      <p>La gente deja su teléfono más tranquila si sabe para qué es y cuándo lo borrás.</p><p lang="en">People share their number more easily when they know why you ask and when you delete it.</p></li>
+  </ul>
+</section>
+
+<section class="bl-paso" id="suplente">
+  <div>
+    <h2>Sacá también un suplente</h2>
+    <h2 lang="en">Draw an alternate too</h2>
+    <p>Quien gana puede no contestar. Con un suplente ya elegido, no hay que sortear otra vez.</p>
+    <p lang="en">The winner may not answer. With an alternate already chosen, you do not have to draw again.</p>
+    <p><b>Con papelitos:</b> sacá uno más y leelo en voz alta. Es el suplente.</p>
+    <p lang="en"><b>With paper slips:</b> draw one more and read it out loud. That is the alternate.</p>
+    <p><b>En Tinkazo:</b> poné dos premios, primero Suplente y después el tuyo. Quien gana sale al final.</p>
+    <p lang="en"><b>In Tinkazo:</b> add two prizes, first Alternate and then yours. The winner comes last.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <div class="ba-dos">
+      <div class="oro"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona><b>Una bici</b><b lang="en">A bike</b></div>
+      <div><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona><b>Suplente</b><b lang="en">Alternate</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-sec" id="ley">
+  <h2>¿Y la ley?</h2>
+  <h2 lang="en">What about the law?</h2>
+  <p>Esto es un modelo, no un consejo legal. Cada país tiene sus reglas.</p>
+  <p lang="en">This is a template, not legal advice. Every country has its own rules.</p>
+  <div class="ba-leyes">
+    <div>
+      <h3>En tu país</h3>
+      <h3 lang="en">In your country</h3>
+      <p>En algunos, como Brasil, Colombia o México, hasta un sorteo gratis pide permiso. En España no, pero se paga un impuesto por los premios.</p>
+      <p lang="en">In some, like Brazil, Colombia or Mexico, even a free draw needs a permit. In Spain it does not, but there is a tax on the prizes.</p>
+      <p>Mirá la página oficial del tuyo. Si no está, preguntá en la oficina que defiende a los consumidores.</p>
+      <p lang="en">Check the official page for yours. If it is not here, ask your consumer protection office.</p>
+      <div class="ba-paises">
+        <a class="bl-boton" href="https://www.boletinoficial.gob.ar/pdf/aviso/primera/175226/20171127" target="_blank" rel="noopener">Argentina</a>
+        <a class="bl-boton" href="https://www.nsw.gov.au/money-and-taxes/community-gaming/trade-promotions" target="_blank" rel="noopener">Australia (NSW)</a>
+        <a class="bl-boton" href="https://www.gov.br/pt-br/servicos/obter-autorizacao-para-atividades-de-distribuicao-gratuita-de-premios-a-titulo-de-propaganda-ou-de-captacao-de-poupanca-popular" target="_blank" rel="noopener">Brasil</a><a lang="en">Brazil</a>
+        <a class="bl-boton" href="https://competition-bureau.canada.ca/en/deceptive-marketing-practices/types-deceptive-marketing-practices/promotional-contests" target="_blank" rel="noopener">Canadá</a><a lang="en">Canada</a>
+        <a class="bl-boton" href="https://www.bcn.cl/leychile/navegar?idNorma=1160403&amp;idParte=10239879" target="_blank" rel="noopener">Chile</a>
+        <a class="bl-boton" href="https://www.coljuegos.gov.co/publicaciones/306332/boletin-no-24-concursos-sorteos-o-giveaways-que-tengan-suerte-y-azar-en-las-redes-sociales-deben-tener-permiso-de-coljuegos/" target="_blank" rel="noopener">Colombia</a>
+        <a class="bl-boton" href="https://www.ordenacionjuego.es/operadores-juego/rifa-juego-ocasional/combinaciones-aleatorias-fines-publicitarios-o-promocionales" target="_blank" rel="noopener">España</a><a lang="en">Spain</a>
+        <a class="bl-boton" href="https://www.usa.gov/state-consumer" target="_blank" rel="noopener">Estados Unidos</a><a lang="en">United States</a>
+        <a class="bl-boton" href="https://www.gob.mx/segob/acciones-y-programas/requisitos-para-sorteos" target="_blank" rel="noopener">México</a><a lang="en">Mexico</a>
+        <a class="bl-boton" href="https://www.elperuano.pe/noticia/231360-tienes-un-emprendimiento-conoce-como-comunicar-promociones-y-sorteos-para-evitar-reclamos" target="_blank" rel="noopener">Perú</a><a lang="en">Peru</a>
+        <a class="bl-boton" href="https://www.asa.org.uk/advice-online/promotional-marketing-prize-draws.html" target="_blank" rel="noopener">Reino Unido</a><a lang="en">United Kingdom</a>
+      </div>
+      <p>En Canadá, además, quien sale en el sorteo suele tener que contestar bien una pregunta antes de recibir el premio, como una cuenta corta. Si sorteás ahí, ponelo en tus bases.</p>
+      <p lang="en">In Canada, the person drawn also usually has to answer a question correctly before getting the prize, like a short math problem. If your draw is there, put it in your rules.</p>
+      <a class="bl-boton" href="https://gowlingwlg.com/en/insights-resources/articles/2023/demystifying-contest-laws-in-canada" target="_blank" rel="noopener">Leer qué dicen unos abogados de ahí</a><a lang="en">Read what lawyers there say</a>
+    </div>
+    <div>
+      <h3>En Bolivia</h3>
+      <h3 lang="en">In Bolivia</h3>
+      <p>Desde mayo de 2026, un sorteo para promocionar tu negocio ya no necesita el permiso de antes ni paga el Impuesto al Juego. Entrar tiene que ser gratis.</p>
+      <p lang="en">Since May 2026, a draw to promote your business no longer needs the old permit or pays the gaming tax. Entry has to be free.</p>
+      <div class="ba-paises">
+        <a class="bl-boton" href="https://www.aj.gob.bo/wp-content/uploads/2026/05/ARTE-COMUNICADO-ley-1733.png" target="_blank" rel="noopener">Ver el aviso oficial</a><a lang="en">See the official notice</a>
+        <a class="bl-boton" href="https://www.impuestos.gob.bo/wp-content/uploads/2026/07/TEXTO-ALIVIO-TRIBUTARIO.pdf#page=13" target="_blank" rel="noopener">Ver el de Impuestos</a><a lang="en">See the tax office's</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="una-parte">
+  <div>
+    <h2>Con Tinkazo, una parte se escribe sola</h2>
+    <h2 lang="en">With Tinkazo, part of it writes itself</h2>
+    <p>Cuando cierres la lista, ponela en Tinkazo con tu premio. Tocá el premio y, en la ventana <b>Premios</b>, tocá <b>Bases</b>. Ahí dice cuántas personas hay, cuántas ganan, cómo se elige y dónde comprobarlo.</p>
+    <p lang="en">When you close the list, add it to Tinkazo with your prize. Tap the prize and, in the <b>Prizes</b> window, tap <b>Rules</b>. It says how many people are in, how many win, how the winner is chosen and where to check it.</p>
+    <p>Mandalo junto con tus bases. Quién sos, quién puede entrar, hasta cuándo y cómo avisás lo ponés vos.</p>
+    <p lang="en">Send it along with your rules. Who you are, who can enter, the closing date and how you tell the winner are up to you.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="24" y="28" width="432" height="356" rx="26"/><rect class="v" x="24" y="18" width="432" height="356" rx="26"/>
+      <g class="fila" style="--i:0"><circle cx="64" cy="54" r="17" fill="#0b7f72"/><path d="M56 54l6 7 11-14" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="94" y="62">Cuántas personas hay</text><text lang="en">How many people</text></g>
+      <g class="fila" style="--i:1"><circle cx="64" cy="104" r="17" fill="#0b7f72"/><path d="M56 104l6 7 11-14" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="94" y="112">Cuántas ganan</text><text lang="en">How many win</text></g>
+      <g class="fila" style="--i:2"><circle cx="64" cy="154" r="17" fill="#0b7f72"/><path d="M56 154l6 7 11-14" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="94" y="162">Cómo se elige</text><text lang="en">How it is chosen</text></g>
+      <g class="fila" style="--i:3"><circle cx="64" cy="204" r="17" fill="#0b7f72"/><path d="M56 204l6 7 11-14" fill="none" stroke="#fff6e9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><text x="94" y="212">Dónde comprobarlo</text><text lang="en">Where to check it</text></g>
+      <dibujo-llama pose="espera" x="300" y="82" width="184" height="184"></dibujo-llama>
+      <g class="fila" style="--i:4"><rect x="42" y="256" width="396" height="104" rx="20" fill="#a87b12"/><rect x="42" y="248" width="396" height="104" rx="20" fill="#ffd24d"/><text x="62" y="292">Quién sos y hasta cuándo</text><text lang="en">Who runs it and when</text><text x="62" y="326" style="font-size:19px;font-weight:800">Esto lo ponés vos, una vez.</text><text lang="en">You add this, once.</text><dibujo-cosa cual="lapicera" x="346" y="254" width="100" height="100"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Preguntas que quedan</h2>
+  <h2 lang="en">Other questions</h2>
+  <ul>
+    <li><img class="jug" src="/premios/libro.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Bases legales o bases y condiciones?</h3><h3 lang="en">Official rules or terms and conditions?</h3>
+      <p>Es lo mismo: las reglas de tu sorteo, escritas antes de empezar.</p><p lang="en">Same thing: how your giveaway works, written down before it starts.</p></li>
+    <li><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Tienen que ser largas?</h3><h3 lang="en">Do they have to be long?</h3>
+      <p>No. Lo que importa es que estén a la vista antes de que alguien se anote.</p><p lang="en">No. What matters is that people can see them before they sign up.</p></li>
+    <li><img class="jug" src="/premios/stickers.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Dónde las pongo?</h3><h3 lang="en">Where do I put them?</h3>
+      <p>Donde la gente se anota, antes del botón. En la publicación va la versión corta, y en tu negocio, impresas al lado de la caja.</p><p lang="en">Where people sign up, above the button. The short version goes in your post, and in your shop, printed next to the till.</p></li>
+    <li><img class="jug" src="/premios/llavero.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Las puedo cambiar después?</h3><h3 lang="en">Can I change them later?</h3>
+      <p>Mejor no. Quien ya se anotó aceptó otras reglas.</p><p lang="en">Better not. People who already signed up agreed to other rules.</p></li>
+    <li><img class="jug" src="/premios/foto.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Puede participar mi familia?</h3><h3 lang="en">Can my family enter?</h3>
+      <p>Mejor no. Aunque gane de verdad, nadie te lo va a creer.</p><p lang="en">Better not. Even if they win fair and square, nobody will believe it.</p></li>
+    <li><img class="jug" src="/premios/mentoria.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Sirven para una empresa?</h3><h3 lang="en">Are they good for a company?</h3>
+      <p>Sirven para empezar. Si el premio es grande, que las lea alguien que sepa de leyes en tu país.</p><p lang="en">They are a good start. If the prize is big, have someone who knows the law in your country read them.</p></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>¿El sorteo es en Instagram, Facebook o TikTok? Mirá qué podés pedir en cada una y cómo hacerlo en vivo.</p>
+    <p lang="en">Is your giveaway on Instagram, Facebook or TikTok? See what each one lets you ask for and how to do it live.</p>
+    <a class="bl-boton" href="/blog/sorteo-en-instagram">Ver esa guía</a><a lang="en">See that guide</a>
+  </div>
+  <div class="bl-fuente">
+    <p>Miramos las fuentes oficiales el 24 de diciembre de 2026.</p>
+    <p lang="en">We checked the official sources on December 24, 2026.</p>
+    <a class="bl-boton" href="https://help.instagram.com/179379842258600" target="_blank" rel="noopener">Reglas de Instagram</a><a lang="en">Instagram rules</a>
+    <a class="bl-boton" href="https://www.facebook.com/policies_center/pages_groups_events/" target="_blank" rel="noopener">Reglas de Facebook</a><a lang="en">Facebook rules</a>
+  </div>
+</section>
+
+<section class="bl-mundo" data-escena id="cierre">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>¿Ya están? Hacé el sorteo</h2>
+  <h2 lang="en">All set? Run the draw</h2>
+  <p>Pegá los nombres, elegí un juego y que lo vean todos. Participar es gratis, siempre.</p>
+  <p lang="en">Paste the names, pick a game and let everyone watch. Entering is free, always.</p>
+  <div class="bl-gente ba-fin" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span class="otra" style="--i:2"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span class="ba-oro" style="--i:3"><dibujo-persona nombre="Rosa" gesto="gana" premio="bici"></dibujo-persona></span>
+    <span style="--i:4"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span class="otra" style="--i:5"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="extra" style="--i:6"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Ir a sortear</a><a lang="en">Go to the draw</a>
+</section>

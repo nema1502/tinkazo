@@ -32,13 +32,23 @@ export function traerElCerro(): void {
   img.src = CAMINO;
 }
 
+/** Mueve algo durante todo el paso, y lo suelta al final. */
+export type Mover = (el: Element | null | undefined, cuadros: Keyframe[]) => void;
+/**
+ * De una punta a la otra entre dos partes del paso, y quieto antes y después. Lo que se mueve en un paso dura el paso entero, con su demora
+ * adentro: cada cosa que arranca o termina por su cuenta le cuesta al navegador entre tres y cinco cuadros más, y en cada uno vuelve a
+ * calcular todo lo que se está moviendo (#854).
+ */
+export const entre = (de: Keyframe, a: Keyframe, desde: number, hasta: number, easing = "linear"): Keyframe[] => [de, { ...de, offset: desde, easing }, { ...a, offset: hasta }, a];
+/** Aparece o se va entre dos partes del paso. */
+export const fundido = (de: number, a: number, desde = 0, hasta = 1, easing?: string): Keyframe[] => entre({ opacity: de }, { opacity: a }, desde, hasta, easing);
+
 export interface Medidas {
   /** El de la pantalla, en píxeles. */
   readonly ancho: number;
   /** Las unidades del micro y del paisaje, en píxeles. */
   readonly u: number;
   readonly e: number;
-  readonly dura: number;
   /** Sin nada que cruce la pantalla. */
   readonly simple: boolean;
 }
@@ -47,15 +57,9 @@ export interface Medidas {
  * Pasa de un lugar al otro, los dos ya puestos en la página. Devuelve cómo dejarlo terminado: se llama al final, o antes si cambió el
  * tamaño de la pantalla. Lo del lugar que se va lo saca quien lo puso.
  */
-export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement, ruedas: Iterable<Element>, { ancho, u, e, dura, simple }: Medidas): () => void {
-  const van: Animation[] = [];
-  const mover = (el: Element | null, cuadros: Keyframe[], mas: KeyframeAnimationOptions = {}): void => {
-    if (el?.animate) van.push(el.animate(cuadros, { duration: dura, easing: AVANZA, fill: "both", ...mas }));
-  };
-  const corre = (el: Element | null, de: number, a: number): void => mover(el, [{ translate: `${de}px 0` }, { translate: `${a}px 0` }]);
-  /** Aparece o se va entre dos partes del paso. */
-  const funde = (el: Element | null, de: number, a: number, desde: number, hasta: number): void =>
-    mover(el, [{ opacity: de }, { opacity: de, offset: desde }, { opacity: a, offset: hasta }, { opacity: a }], { easing: "linear" });
+export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement, ruedas: Iterable<Element>, { ancho, u, e, simple }: Medidas, mover: Mover): () => void {
+  const corre = (el: Element | null, de: number, a: number): void => mover(el, [de, a].map((x) => ({ translate: `${x}px 0px`, easing: AVANZA })));
+  const funde = (el: Element | null, ...como: Parameters<typeof fundido>): void => mover(el, fundido(...como));
   const pieza = (de: HTMLElement, cual: string): Element | null => de.querySelector(`.mi-${cual}`);
 
   funde(pieza(nuevo, "cielo"), 0, 1, 0.08, 0.92);
@@ -63,6 +67,8 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
   funde(pieza(nuevo, "lejos"), 0, 1, 0.26, 0.64);
   funde(pieza(viejo, "lejos"), 1, 0, 0.5, 0.84);
   funde(pieza(nuevo, "calle"), 0, 1, 0.2, 0.8);
+  // Hasta lo mismo que dice `micro.css`.
+  funde(pieza(nuevo, "rayas"), 0, 0.75, 0.2, 0.8);
   // El ancho se sabe apenas empieza a bajar: a medio bajar, el cerro no tapa nada.
   const tapa = !simple && cerro?.complete && cerro.naturalWidth ? cerro : null;
   if (!tapa) {
@@ -76,11 +82,8 @@ export function pasar(lugares: HTMLElement, viejo: HTMLElement, nuevo: HTMLEleme
     corre(pieza(nuevo, "cerca"), todo, 0);
     lugares.prepend(tapa);
     corre(tapa, 0, -todo);
-    for (const l of [viejo, nuevo]) mover(pieza(l, "calle"), [{ translate: "0 0" }, { translate: `${-RAYAS * RAYA * u}px 0` }], { pseudoElement: "::after" });
-    for (const r of ruedas) mover(r, [{ rotate: "0deg" }, { rotate: `${VUELTAS * 360}deg` }]);
+    for (const l of [viejo, nuevo]) corre(pieza(l, "rayas"), 0, -RAYAS * RAYA * u);
+    for (const r of ruedas) mover(r, [{ rotate: "0deg", easing: AVANZA }, { rotate: `${VUELTAS * 360}deg` }]);
   }
-  return () => {
-    for (const a of van) a.cancel();
-    tapa?.remove();
-  };
+  return () => tapa?.remove();
 }

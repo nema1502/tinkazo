@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { p256 } from "@noble/curves/nist.js";
 import { describe, expect, it } from "vitest";
+import { TABLA_DE_BANDERAS, permisoPrendidoEn } from "../scripts/lib/renta.mjs";
 import { SESION_MS } from "../workers/patrocinio/src/llave/sesion";
 import { conGratisMes } from "./alta-textos-con-cobro";
 import { T } from "./i18n";
@@ -32,6 +33,40 @@ const loPromete = (correo: string): boolean => /marcar ese aparato como perdido|
 const prometeSinPoder = (toml: string, admin: string, correo: string): boolean =>
   variablesDelPorteroEnElToml(toml, ["LLAVE_AVISO_CORREO"]).LLAVE_AVISO_CORREO === "1" && loPromete(correo) && !alguienLoMarca(admin);
 
+/** Lo que tienen que decir los Términos del permiso por horas (issue 850) antes de prenderlo en el sitio, y todavía no dicen. */
+function faltaDelPermiso(dice: (idioma: Idioma, clave: string) => string): string[] {
+  const pide: Array<[string, RegExp, RegExp]> = [
+    ["tmLlavePerdido", /12 horas/u, /12 hours/u],
+    ["tmLlaveSesion", /12 horas/u, /12 hours/u],
+    ["tmLlaveSesion", /permiso/u, /permission/u],
+    ["tmLlaveGuarda", /permiso/u, /permission/u],
+  ];
+  const faltan = pide.flatMap(([k, es, en]) => [...(es.test(dice("es", k)) ? [] : [`es ${k} ${es.source}`]), ...(en.test(dice("en", k)) ? [] : [`en ${k} ${en.source}`])]);
+  // Con el permiso, sellar sí usa la confirmación con Google.
+  if (dice("es", "tmLlaveSesion").includes("Sellar no la necesita.")) faltan.push("es tmLlaveSesion");
+  if (dice("en", "tmLlaveSesion").includes("Sealing doesn't need it.")) faltan.push("en tmLlaveSesion");
+  return faltan;
+}
+
+/**
+ * Lo que los Términos tienen que decir el día que se prenda entrar con el correo y un código (`CORREO_PROPIO` en `1` o en `cuentas`): que
+ * se manda el código, que se cuentan por conexión con un código y no con la dirección, qué formas abren la cuenta, lo que queda en el
+ * navegador y desde qué correo se escribe para borrar lo suyo. Devuelve lo que falta. `dice` da el texto de una clave.
+ */
+const faltaDelCorreoPropio = (dice: (l: Idioma, k: string) => string): string[] => {
+  const pide: Array<[string, RegExp, RegExp]> = [
+    ["tmLlaveDatos", /código de 6 números/u, /6-digit code/u],
+    ["tmLlaveDatos", /con Google o con (un|ese) código/u, /with Google or with (a|that) code/u],
+    ["tmLlaveGuarda", /cuántos códigos se piden[^.]*conexión/u, /how many codes are requested[^.]*connection/u],
+    ["tmLlaveGuarda", /códigos equivocados/u, /wrong codes/u],
+    ["tmLlaveSesion", /90 días/u, /90 days/u],
+    ["tmLlaveBorrar", /el correo con el que entrás/u, /the email you sign in with/u],
+  ];
+  return pide.flatMap(([k, es, en]) => [...(es.test(dice("es", k)) ? [] : [`es ${k} ${es.source}`]), ...(en.test(dice("en", k)) ? [] : [`en ${k} ${en.source}`])]);
+};
+/** Si el archivo del portero prende entrar con el correo y un código. */
+const correoPropioPrendidoEn = (toml: string): boolean => ["1", "cuentas"].includes(String(variablesDelPorteroEnElToml(toml, ["CORREO_PROPIO"]).CORREO_PROPIO));
+
 const A_LA_VISTA = ["tmLlaveA", "tmLlaveB", "tmLlavePerdido", "tmLlaveOtro", "tmLlaveBorraste"];
 /** Los que nombran un botón van con su nombre en negrita, así que en el HTML llevan `data-i-html`. */
 const CON_UN_BOTON = ["tmLlavePerdido", "tmLlaveBorraste"];
@@ -50,8 +85,10 @@ const SOLO_UNA_VEZ = /para sellar (son|se dan) una sola vez|para sellar, es una 
  * Las columnas de una tabla de la llave, por su nombre. Se leen del texto del archivo: traerlo acá arrastra los tipos del Worker,
  * que el sitio no tiene.
  */
-function columnas(tabla: string): string[] {
-  const fuente = leer("workers/patrocinio/src/llave/tablas-llave.ts").replace(/",\s*"/gu, " ");
+function columnas(tabla: string, archivo = "tablas-llave.ts"): string[] {
+  const crudo = leer(`workers/patrocinio/src/llave/${archivo}`);
+  // En `tablas-llave.ts` una tabla va en varios renglones. En las demás, cada texto es una entera.
+  const fuente = archivo === "tablas-llave.ts" ? crudo.replace(/",\s*"/gu, " ") : crudo;
   const desde = fuente.indexOf(`CREATE TABLE IF NOT EXISTS ${tabla} (`);
   expect(desde, tabla).toBeGreaterThan(-1);
   const cuerpo = fuente.slice(fuente.indexOf("(", desde) + 1, fuente.indexOf('"', desde)).replace(/PRIMARY KEY \([^)]*\)/u, "").replace(/\)\s*$/u, "");
@@ -118,13 +155,51 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     expect(texto("en", "tmLlaveGuarda")).toContain("when you signed in for the first and the last time");
   });
 
+  it("el permiso por horas no se prende en el sitio sin que los Términos digan qué queda en el navegador, cuánto dura y qué se guarda", () => {
+    const tabla = leer(TABLA_DE_BANDERAS);
+    if (permisoPrendidoEn(tabla)) expect(faltaDelPermiso(texto)).toEqual([]);
+    // La guarda frena de verdad: con los textos de antes del permiso no pasa.
+    const deAntes = (l: Idioma, k: string): string => (k !== "tmLlaveSesion" ? "" : l === "es" ? "Sellar no la necesita." : "Sealing doesn't need it.");
+    expect(faltaDelPermiso(deAntes)).toHaveLength(10);
+    const fila = tabla.split("\n").find((l) => l.startsWith("| `VITE_PERMISO` |")) ?? "";
+    expect(permisoPrendidoEn(tabla.replace(fila, fila.replace("`sin definir`", "`1`")))).toBe(true);
+  });
+
+  it("entrar con el correo y un código no se prende sin que los Términos digan qué se manda, qué se guarda y qué queda en el navegador", () => {
+    const toml = leer("workers/patrocinio/wrangler.toml");
+    if (correoPropioPrendidoEn(toml)) expect(faltaDelCorreoPropio(texto)).toEqual([]);
+    // La guarda frena de verdad: con los textos de hoy no pasa, y con los dos valores que lo prenden se entera.
+    expect(faltaDelCorreoPropio(() => "")).toHaveLength(12);
+    if (!correoPropioPrendidoEn(toml)) expect(faltaDelCorreoPropio(texto).length).toBeGreaterThan(0);
+    expect(toml).toContain('CORREO_PROPIO = "0"');
+    for (const valor of ["1", "cuentas"]) expect(correoPropioPrendidoEn(toml.replace('CORREO_PROPIO = "0"', `CORREO_PROPIO = "${valor}"`)), valor).toBe(true);
+  });
+
+  it("lo que guarda entrar con el correo está nombrado, tabla por tabla, en los pasos para prenderlo: una nueva o una columna más se dice en el mismo cambio", () => {
+    const tablas: Record<string, string[]> = {};
+    for (const archivo of ["codigo-por-correo.ts", "formas-de-entrar.ts", "cuentas-de-correo.ts"]) {
+      for (const [, tabla = ""] of leer(`workers/patrocinio/src/llave/${archivo}`).matchAll(/CREATE TABLE IF NOT EXISTS (\w+) \(/gu)) tablas[tabla] = columnas(tabla, archivo);
+    }
+    expect(tablas).toEqual({
+      codigos_de_correo: ["id", "huella", "ventana", "para", "resumen", "buzon", "grupo", "creado", "vence", "intentos", "usado", "no_salio"],
+      frenos_de_correo: ["clave", "dia", "van"],
+      formas_de_entrar: ["forma", "persona", "sujeto", "creado"],
+      formas_sueltas: ["forma", "persona", "creado"],
+      cuentas_de_correo: ["persona", "buzon", "dominio", "creado", "regalo"],
+      cuentas_miradas: ["usuario", "creado"],
+    });
+    const paso = leer("workers/patrocinio/README.md").split("\n").find((l) => l.startsWith("  3. Mandarse un código")) ?? "";
+    for (const tabla of Object.keys(tablas)) expect(paso, tabla).toContain(`\`${tabla}\``);
+    expect(leer("workers/patrocinio/src/llave/codigo-por-correo.ts")).toContain("export const MARCA_VIVE_MS = 90 * DIA_MS;");
+  });
+
   it("los plazos son los del código: 30 días la confirmación, 35 días el registro de los sellos, y los topes de aparatos", () => {
     expect(SESION_MS).toBe(30 * 24 * 3_600_000);
     expect(leer("workers/patrocinio/src/llave/sellar.ts")).toContain("export const PURGA_SELLOS_MS = 35 * DIA_MS;");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_DIA = 2;");
     expect(leer("workers/patrocinio/src/llave/personas.ts")).toContain("export const CREAR_POR_30_DIAS = 3;");
-    expect(texto("es", "tmLlaveSesion")).toContain("dura como mucho 30 días en el aparato donde la hiciste, y se borra cuando cerrás sesión");
-    expect(texto("en", "tmLlaveSesion")).toContain("lasts 30 days at most on the device where you did it, and it's cleared when you sign out");
+    expect(texto("es", "tmLlaveSesion")).toContain("vale 30 días en el aparato donde la hiciste. Se borra cuando cerrás sesión o, ya vencida, cuando volvés a la herramienta");
+    expect(texto("en", "tmLlaveSesion")).toContain("works for 30 days on the device where you did it. It's cleared when you sign out or, once expired, when you come back to the tool");
     // Las cuentas de antes (18-dic): qué se guarda para reconocerlas, y que el correo no.
     expect(texto("es", "tmLlaveDatos")).toContain("guardamos cuál es: el identificador que le da Pollar y su dirección pública");
     expect(texto("en", "tmLlaveDatos")).toContain("keep which one it is: the identifier Pollar gives it and its public address");
@@ -339,15 +414,13 @@ describe("lo demás que dice el sitio de quién guarda tu llave", () => {
     for (const l of IDIOMAS) expect(TEXTOS_MODO_OFICIAL[l].tmMore1, l).toContain(texto(l, "tmLlaveT"));
     expect(TEXTOS_MODO_OFICIAL.es.cfG4b).toContain("Si preparaste tu celular o tu compu para sellar, la llave de esos sellos queda entre las contraseñas de ese aparato.");
     expect(TEXTOS_MODO_OFICIAL.en.cfG4b).toContain("If you set up your phone or computer to seal, the key for those seals stays among that device's passwords.");
-    expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain("Si sellás con un aparato que preparaste, queda la dirección de la cuenta de ese aparato.");
+    expect(TEXTOS_MODO_OFICIAL.es.tmQ4B).toContain("Si sellás con un aparato que preparaste, es la de ese aparato.");
   });
 
   it("Mis sorteos no promete que lo sellado con otro aparato llega solo: nombra Buscarlo", () => {
     expect(texto("es", "histWhy")).toContain("Si los sellaste con otro aparato preparado, tocá Buscarlo.");
     expect(texto("en", "histWhy")).toContain("If you sealed them with another device you set up, tap Find it.");
     expect(texto("es", "cfGuardaB")).not.toContain("lo ves desde cualquier equipo");
-    expect(texto("es", "byPollar")).toContain("esa llave queda entre sus contraseñas");
-    expect(texto("en", "byPollar")).toContain("that key stays among its passwords");
   });
 
   it("las páginas traen en el HTML los textos que cambiaron", () => {

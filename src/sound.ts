@@ -1,10 +1,10 @@
+import { juegoBase } from "./games/ediciones";
 import { getLang } from "./i18n";
 import { paceFactor, type Game } from "./state";
 import { ambiente, decidir, elegirJuego, ganador as ganadorDeArchivo, type Disparo, type Jugada } from "./sonidos/banco";
 import { curvaDeTecho } from "./sonidos/carrera";
 import { avisarJuego, festejoPropio, golpePropio, hayCandidatas } from "./sonidos/carrera-eleccion";
 import { pistaCallar, pistaDelJuego, pistaRemata, pistasConContexto } from "./sonidos/pistas-enganche";
-import { adelgazadoPrendido } from "./music-margen";
 
 /* Sonido con WebAudio: osciladores, y archivos cuando el banco (`src/sonidos/banco.ts`) los tiene. */
 
@@ -18,7 +18,8 @@ let audioCtx: AudioContext | null = null;
  */
 export function reanudarSiHaceFalta(ctx: AudioContext): void {
   const estado = ctx.state as string;
-  if (estado === "suspended" || estado === "interrupted") void ctx.resume();
+  // Si no lo deja sin un toque, el pedido falla callado: el próximo toque lo vuelve a intentar.
+  if (estado === "suspended" || estado === "interrupted") void ctx.resume()?.catch(() => undefined);
 }
 
 const MUTE_KEY = "tinkazo.muted";
@@ -37,8 +38,13 @@ let muted = initialMute();
  * (`games/en-hora.ts`), los efectos de los segundos que se saltan no suenan todos de golpe. La música sigue.
  */
 let callados = false;
+/** El golpe de quien ganó cayó con los efectos callados: suena apenas vuelven. */
+let golpeQueFalta = false;
 export function callarEfectos(c: boolean): void {
   callados = c;
+  if (c || !golpeQueFalta) return;
+  golpeQueFalta = false;
+  fanfare();
 }
 /** Si los efectos no suenan ahora: silenciado, o callados mientras el show se pone al día. */
 const sinEfectos = (): boolean => muted || callados;
@@ -65,7 +71,10 @@ function contexto(): { ctx: AudioContext; out: GainNode } | null {
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   const ctx = audioCtx ?? new Ctor();
-  if (!audioCtx) pistasConContexto(ctx);
+  if (!audioCtx) {
+    pistasConContexto(ctx);
+    cuidarElContexto(ctx);
+  }
   audioCtx = ctx;
   if (!master) master = cadenaDeEfectos(ctx);
   return { ctx, out: master };
@@ -124,31 +133,39 @@ function techoDeLaMezcla(ctx: BaseAudioContext, prendido: boolean): void {
 function chain(): { ctx: AudioContext; out: GainNode } | null {
   const c = contexto();
   // El contexto nace suspendido si el primer sonido no salió de un clic. Sin esto el sorteo entero corre en
-  // silencio y nadie entiende por qué. El iPhone además deja el suyo interrumpido después de una llamada: esa
-  // reanudación es parte del interruptor del adelgazado (`?musicagracia=1`), apagado hasta que alguien la escuche.
-  if (c) {
-    if (adelgazadoPrendido()) reanudarSiHaceFalta(c.ctx);
-    else if (c.ctx.state === "suspended") void c.ctx.resume();
-  }
+  // silencio y nadie entiende por qué. El iPhone además deja el suyo interrumpido después de una llamada.
+  if (c) reanudarSiHaceFalta(c.ctx);
   return c;
 }
 
 /** Si la persona ya tocó la página: solo entonces el navegador deja reanudar el audio sin que se lo pida un gesto. */
 let huboGesto = false;
+/** También si tocó antes de que la página terminara de bajar: ese toque no lo vio nadie de acá, pero el navegador lo cuenta. */
+export const yaTocaron = (): boolean => huboGesto || (typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive === true);
 
 /**
- * Cuando la pestaña vuelve a la vista, el contexto puede haber quedado suspendido o interrumpido (el iPhone lo
- * corta al esconder la página, o con una llamada): se reanuda acá, en un solo lugar, para que la música y los
- * efectos vuelvan donde estaban y nada suene roto. Es parte del interruptor del adelgazado: apagado no hace nada,
- * como en producción. Y solo reanuda si la persona ya tocó la página: un contexto armado de antemano, que nunca
- * vio un toque, se queda quieto hasta el primero.
+ * El teléfono corta el audio cada vez que otra cosa pide la pantalla o el parlante: la huella, el bloqueo, una llamada, los
+ * auriculares, otra pestaña. Antes nada lo volvía a prender y el resto del sorteo corría mudo (#852). Ahora se reanuda solo apenas la
+ * página vuelve, y si el navegador no lo deja, con el primer toque (`unlockAudioOnGesture`). Sin carteles. Solo si la persona ya tocó
+ * la página: un contexto armado de antemano, que nunca vio un toque, se queda quieto hasta el primero. Con el sonido apagado, nada.
  */
-function alVolverALaVista(): void {
-  if (!adelgazadoPrendido()) return;
-  if (document.visibilityState !== "visible") return;
-  if (audioCtx && huboGesto) reanudarSiHaceFalta(audioCtx);
+function despertar(): void {
+  if (audioCtx && yaTocaron() && !muted && document.visibilityState === "visible") reanudarSiHaceFalta(audioCtx);
 }
-if (typeof document !== "undefined") document.addEventListener("visibilitychange", alVolverALaVista);
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", despertar);
+  for (const e of ["pageshow", "focus"]) addEventListener(e, despertar);
+}
+/** Lo que corta el audio sin esconder la página avisa por acá: una llamada, los auriculares que se sacan. */
+function cuidarElContexto(ctx: AudioContext): void {
+  ctx.addEventListener?.("statechange", () => void setTimeout(despertar, 250));
+  try {
+    navigator.mediaDevices?.addEventListener?.("devicechange", despertar);
+  } catch {
+    /* sin permiso para saberlo: queda el toque */
+  }
+}
 
 /**
  * Hace sonar un archivo del banco por el mismo bus que los osciladores (el techo, el paso bajo y el silenciador
@@ -412,8 +429,13 @@ export function note(degree: number, octaveShift = 0): number {
 }
 
 export function fanfare(): void {
-  // Mientras el show se pone al día no suena el remate de un golpe que ya pasó.
-  if (callados) return;
+  // En un aparato justo el juego corre a los saltos con los efectos callados, y el golpe podía caer en uno de esos pasos: no se
+  // oía nunca. Quien gana tiene su golpe siempre (#852): espera a que termine el cuadro y suena una vez.
+  if (callados) {
+    golpeQueFalta = true;
+    return;
+  }
+  ultimaFanfarria = performance.now();
   // Con la pista de música de archivo, el golpe y el festejo son los de la pista: un solo final (`src/sonidos/pistas-enganche.ts`).
   if (pistaRemata()) return;
   // Con archivo, el remate del ganador es uno solo (la tribuna, el golpe): el acorde de osciladores no suena encima.
@@ -438,6 +460,10 @@ export function fanfare(): void {
       setTimeout(() => oscilador(note(d), 0.26, "triangle", 0.05), 90 + i * 110),
     );
 }
+
+let ultimaFanfarria = -Infinity;
+/** Hace cuántos ms sonó el golpe de alguien. */
+export const hacePocoGanaron = (): number => performance.now() - ultimaFanfarria;
 
 /** Quién toca el golpe y el festejo elegidos de la carrera: lo registra `carrera-uso.ts` al cargarse (así `sound.ts` no depende de la música). */
 let fanfarriaDeLaCarrera: (() => void) | null = null;
@@ -470,6 +496,25 @@ export function toggleSound(): void {
   if (muted) pistaCallar();
   // La voz del narrador es parte del sonido: un solo botón las apaga a las dos.
   soundLabel();
+  cambioElSonido();
+}
+
+const oyentes = new Set<() => void>();
+/** Avisa cuando se prende o se apaga el sonido, con cualquiera de sus botones. */
+export function alCambiarElSonido(fn: () => void): () => void {
+  oyentes.add(fn);
+  return () => void oyentes.delete(fn);
+}
+/** Prenderlo es un toque: el contexto se arma ahí mismo, que es cuando el navegador lo deja sonar. */
+function cambioElSonido(): void {
+  if (!muted && yaTocaron()) {
+    try {
+      chain();
+    } catch {
+      /* sin audio */
+    }
+  }
+  for (const fn of [...oyentes]) fn();
 }
 
 /**
@@ -477,9 +522,11 @@ export function toggleSound(): void {
  * en una sala con parlante, cien teléfonos sonando medio segundo detrás son un eco (`juntos/celular.ts`).
  */
 export function silenciarPorAhora(si: boolean): void {
+  if (muted === si) return soundLabel();
   muted = si;
   if (muted) pistaCallar();
   soundLabel();
+  cambioElSonido();
 }
 
 /**
@@ -487,11 +534,14 @@ export function silenciarPorAhora(si: boolean): void {
  * juega". Sin audio, con ahorro de datos o sin los archivos, suena lo de siempre. `reinicia` es `false` cuando el
  * juego ya fue elegido por el sorteo y solo se asegura que esté (el motor de los juegos lo llama otra vez al arrancar).
  */
-export function sonidoDelJuego(game: Game, reinicia = true): void {
-  avisarJuego(game);
+export function sonidoDelJuego(juego: Game, reinicia = true): void {
+  // Una edición suena como su juego, con su propia música (`sonidos/carrera-eleccion.ts`).
+  const game = juegoBase(juego);
+  avisarJuego(juego);
   try {
-    elegirJuego(game, audioCtx ?? contexto()?.ctx ?? null, reinicia);
-    pistaDelJuego(game, audioCtx);
+    // Con el sonido apagado no se arma ningún contexto de audio.
+    elegirJuego(game, audioCtx ?? (muted ? null : contexto()?.ctx) ?? null, reinicia);
+    pistaDelJuego(juego, audioCtx);
     if (audioCtx) techoDeLaMezcla(audioCtx, hayCandidatas());
   } catch {
     /* sin audio: suenan los osciladores */
@@ -516,12 +566,13 @@ export function audio(): AudioContext | null {
  * reanudó dentro de un toque. El primer sonido del sorteo sale después de
  * esperar la ronda, ya fuera del toque, y el sorteo corría mudo. Al primer
  * toque de la página se arma el contexto ahí mismo y se hace sonar un
- * silencio; cuando el contexto queda andando, se deja de escuchar.
+ * silencio. Se sigue escuchando después: si el teléfono lo cortó y no lo dejó volver solo, el toque que sigue lo despierta (#852).
  */
 export function unlockAudioOnGesture(): void {
   const events = ["pointerdown", "touchend", "keydown"] as const;
   const unlock = (): void => {
     huboGesto = true;
+    if (muted || audioCtx?.state === "running") return;
     try {
       const c = chain();
       if (!c) return;
@@ -529,7 +580,6 @@ export function unlockAudioOnGesture(): void {
       src.buffer = c.ctx.createBuffer(1, 1, 22050);
       src.connect(c.ctx.destination);
       src.start(0);
-      if (c.ctx.state === "running") for (const e of events) removeEventListener(e, unlock, true);
     } catch {
       /* sin audio: el sorteo sigue igual */
     }

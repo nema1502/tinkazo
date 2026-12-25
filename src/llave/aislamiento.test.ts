@@ -307,6 +307,13 @@ describe("las reglas del armado de la llave", () => {
       expect(problemas[0], mala).toContain("0 o false (apagada)");
       expect(problemas[0], mala).toContain("ponela en 0");
     }
+    // El permiso por horas (issue 850): 1 o nada, y solo con la llave.
+    for (const nada of ["", "0", "false"]) expect(reglas({ VITE_LLAVE: "1", VITE_PERMISO: nada })).toEqual([]);
+    for (const ingreso of ["1", "piloto"]) expect(reglas({ VITE_LLAVE: "1", VITE_INGRESO_PROPIO: ingreso, VITE_PERMISO: "1" })).toEqual([]);
+    expect(reglas({ VITE_PERMISO: "1" })).toHaveLength(1);
+    // Sin el ingreso propio frenaba igual, más tarde y sin decir por qué.
+    for (const ingreso of [undefined, "", "0"]) expect(reglas({ VITE_LLAVE: "1", VITE_INGRESO_PROPIO: ingreso, VITE_PERMISO: "1" })).toEqual([expect.stringContaining("VITE_INGRESO_PROPIO")]);
+    expect(reglas({ VITE_LLAVE: "1", VITE_PERMISO: "si" })).toHaveLength(1);
     expect(llaveEnElArmado({ VITE_LLAVE: "1" })).toBe(true);
     expect(llaveEnElArmado({ VITE_LLAVE: "prueba" })).toBe(true);
     expect(llaveEnElArmado({ VITE_LLAVE: "x" })).toBe(false);

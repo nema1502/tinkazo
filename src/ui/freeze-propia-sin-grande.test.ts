@@ -30,7 +30,9 @@ const h = vi.hoisted(() => {
     conLlave,
     /** La llave toma el toque (sella) o lo deja al camino de hoy. */
     porLaLlave: true,
-    confirmar: vi.fn(async () => true),
+    confirmar: vi.fn(async (_enElToque?: () => void) => true),
+    /** Falta la pregunta del primer sello en Oficial. */
+    faltaConfirmar: false,
     /** La cuenta del proveedor, para quien eligió Sellar de otra forma. */
     proveedor: vi.fn(),
     /** Los pedidos de pantalla completa. */
@@ -48,6 +50,7 @@ const h = vi.hoisted(() => {
       accionesSinLista: (volverA: unknown) => ({ sellar: () => undefined, otraForma: () => undefined, volverA, modo: "test", salidas: {} }),
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
@@ -108,7 +111,7 @@ vi.mock("./wallet-ui", () => ({
   cerrarSesion: () => undefined,
   openPicker: () => undefined,
 }));
-vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: () => h.confirmar(), marcarSellandoAhora: () => undefined, pasarAModo: () => true, puedeCambiarDeModo: () => true }));
+vi.mock("./modo-ui", () => ({ confirmarPrimerSelloOficial: (f?: () => void) => h.confirmar(f), haceFaltaConfirmar: () => h.faltaConfirmar, yaConfirmoPrimerOficial: () => !h.faltaConfirmar, marcarSellandoAhora: () => undefined, pasarAModo: () => true, puedeCambiarDeModo: () => true }));
 vi.mock("./participants", () => ({ cerrarLista: () => undefined, olvidarBorrador: () => undefined, parseNames: () => ["Ana", "Beto"], setList: () => undefined }));
 vi.mock("./red", () => ({
   cajaDeLaRevisionPrevia: () => h.cajaPrevia,
@@ -239,6 +242,45 @@ describe("la pantalla completa con el ingreso propio", () => {
     const { f } = await preparar();
     await f.freeze().catch(() => undefined);
     expect(h.pedirGrande).toHaveBeenCalledTimes(1);
+  });
+
+  it("con una billetera de ventana, sellar la aparta en el toque. Seguir sin sello no abre nada, y no tapa con la pantalla completa el botón que hay que tocar", async () => {
+    h.sesion = { address: "GSESION", label: "Albedo" };
+    h.porLaLlave = false;
+    const apartar = vi.fn(() => 1);
+    for (const sinSello of [false, true]) {
+      apartar.mockClear();
+      h.pedirGrande.mockReset();
+      vi.resetModules();
+      armarPagina();
+      (await import("../stellar/billeteras/en-el-toque")).ponerEnElToque({ apartar, apartada: () => true, soltar: () => undefined });
+      const { f } = await preparar();
+      await f.freeze({ sinSello, saltarChequeo: true } as Parameters<typeof f.freeze>[0]).catch(() => undefined);
+      expect([apartar.mock.calls.length, h.pedirGrande.mock.calls.length], String(sinSello)).toEqual(sinSello ? [0, 0] : [1, 0]);
+    }
+  });
+
+  it("con la pregunta del primer sello en Oficial por contestar, la ventana de la billetera no la tapa: la aparta el toque que contesta", async () => {
+    h.sesion = { address: "GSESION", label: "Albedo" };
+    h.porLaLlave = false;
+    h.faltaConfirmar = true;
+    try {
+      const apartar = vi.fn(() => 1), soltar = vi.fn(), alPreguntar: number[] = [];
+      h.confirmar.mockImplementation(async (enElToque) => {
+        alPreguntar.push(apartar.mock.calls.length);
+        enElToque?.();
+        return false;
+      });
+      vi.resetModules();
+      armarPagina();
+      (await import("../stellar/billeteras/en-el-toque")).ponerEnElToque({ apartar, apartada: () => true, soltar });
+      const { f } = await preparar();
+      await f.freeze({ saltarChequeo: true } as Parameters<typeof f.freeze>[0]).catch(() => undefined);
+      expect([alPreguntar, apartar.mock.calls.length, h.pedirGrande.mock.calls.length]).toEqual([[0], 1, 0]);
+      expect(soltar).toHaveBeenCalledWith(1);
+    } finally {
+      h.faltaConfirmar = false;
+    }
   });
 
   it("con la bandera apagada, como hoy: la pide", async () => {

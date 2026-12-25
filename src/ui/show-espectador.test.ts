@@ -238,6 +238,23 @@ describe("el show de la vista de espectador", () => {
     expect(salio).toBe(true);
   });
 
+  it("si la tarjeta se va sin juego, la pantalla del show se entera: no queda como si estuviera entrando", async () => {
+    await prepararEstado();
+    const { ponerPantallaDelShow } = await import("./show/enganche"), { showALaPar, showDelEspectador } = await import("./draw");
+    const termina = vi.fn();
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({ empieza: () => undefined, termina, tarjeta: () => undefined } as never);
+    try {
+      showDelEspectador(new Promise(() => undefined))?.cancelar();
+      expect(termina).toHaveBeenCalledTimes(1);
+      await showALaPar({ personas: 3, premios: 1, orden: false, resultado: new Promise(() => undefined) }).cancelar();
+      expect(termina).toHaveBeenCalledTimes(2);
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("sin lista ni resultado no hay show", async () => {
     const { app } = await import("../state");
     app.frozen = null;

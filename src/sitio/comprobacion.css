@@ -20,8 +20,12 @@ details.tecnico:not(.s-panel) > summary { display: inline-flex; align-items: cen
 .entity { margin-top: 10px; font: 500 16px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--ink2); overflow-wrap: anywhere; }
 .marca-prueba { background: #ff8b3d !important; color: #191919 !important; }
 .head .kicker.marca-prueba { padding: 3px 10px 5px; border-radius: 9px; }
-/* Un sorteo de Prueba lo dice en el rótulo de su veredicto, también con todo bien: lo escribe la comprobación. */
-.verdict .kicker.marca-prueba { --cc: #a8531c; }
+/* Un sorteo de Prueba lo dice en el rótulo de su veredicto con sus palabras. El color es del veredicto: en naranja, uno que cuadra se veía igual que uno que no. */
+.verdict .kicker.marca-prueba { background: var(--c) !important; }
+.verdict.working .kicker.marca-prueba { color: #fff !important; }
+/* Lo que se puede hacer desde el mismo cartel: ver el otro sorteo, rehacerlo o pegar otro enlace. */
+#verdict-otros, .verdict > .s-tecla { margin-top: 16px; }
+.verdict > .s-tecla { width: 100%; }
 
 .checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 2px 12px; padding: 11px 14px 11px 11px; border-radius: 14px; background: var(--field); }

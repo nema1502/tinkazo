@@ -48,4 +48,15 @@ describe("el lienzo de una caja", () => {
     caja.renderer.setSize(360, 250, false);
     expect(recibido.pop()).toEqual([360, 250, 2]);
   });
+
+  it("la que se dibuja una vez en un celular va con todos los puntos de su pantalla, con su propio tope", async () => {
+    const { crearCaja3D, PIXELES_DE_LA_QUIETA } = await import("./caja");
+    const caja = crearCaja3D(2.88, true);
+    if (!caja) throw new Error("no se armó");
+    caja.renderer.setSize(412, 518, false);
+    expect(recibido.pop()).toEqual([412, 518, 2.88]);
+    caja.renderer.setSize(480, 700, false);
+    const [w, h, densidad] = recibido.pop() ?? [0, 0, 0];
+    expect(Math.abs(w * h * densidad ** 2 - PIXELES_DE_LA_QUIETA)).toBeLessThan(10);
+  });
 });

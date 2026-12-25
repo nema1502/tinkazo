@@ -339,7 +339,7 @@ describe("la línea del paso 4 con los lugares de a uno", () => {
     initSiguiente({ segundos: () => 0 });
   }
 
-  it("con Compartir el resultado como principal de la página, la barra repite ese y no Otro premio", async () => {
+  it("con Compartir el resultado como principal de la página, la barra repite ese y no Otro sorteo", async () => {
     await conResultado(3);
     byId("btn-proof").className = "primary";
     byId("btn-proof").textContent = "Compartir el resultado";

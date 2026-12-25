@@ -916,6 +916,38 @@ describe("por dónde entró la sesión", () => {
   });
 });
 
+describe("cancelar mientras se comprueba el código del correo", () => {
+  const MARCA = "tinkazo.pollar.intent.testnet", DIR_CORREO = "GCORREOABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQ";
+  it("la persona queda afuera: el proveedor deja de esperar, y la cuenta que llega tarde no se toma", async () => {
+    const datos = almacen();
+    const { pollarWallet } = await modulo();
+    await pollarWallet.sendEmailCode("ana@example.org");
+    const cliente = h.cliente as unknown as { verifyEmailCode: () => void; cancelLogin: ReturnType<typeof vi.fn>; wallet: unknown; oyentes: Set<(s: { step: string }) => void> };
+    cliente.verifyEmailCode = vi.fn();
+    let cancelar: () => void = () => undefined;
+    const entrada = pollarWallet.verifyEmailCode("123456", (f) => void (cancelar = f));
+    const fin = expect(entrada).rejects.toThrow("login-cancelled");
+    await vi.waitFor(() => expect(cliente.verifyEmailCode).toHaveBeenCalledTimes(1));
+    cancelar();
+    await fin;
+    expect(cliente.cancelLogin).toHaveBeenCalledTimes(1);
+    cliente.wallet = { address: DIR_CORREO };
+    for (const f of [...cliente.oyentes]) f({ step: "authenticated" });
+    await Promise.resolve();
+    expect([pollarWallet.address, datos.has(MARCA)]).toEqual([null, false]);
+  });
+
+  it("si se cancela antes de pedir nada, el código no se manda a comprobar", async () => {
+    almacen();
+    const { pollarWallet } = await modulo();
+    await pollarWallet.sendEmailCode("ana@example.org");
+    const cliente = h.cliente as unknown as { verifyEmailCode: () => void };
+    cliente.verifyEmailCode = vi.fn();
+    await expect(pollarWallet.verifyEmailCode("123456", (cancelar) => cancelar())).rejects.toThrow("login-cancelled");
+    expect(cliente.verifyEmailCode).not.toHaveBeenCalled();
+  });
+});
+
 describe("bajar el SDK con la página quieta", () => {
   it("con Pollar configurado lo baja, y sin la llave no hace nada", async () => {
     const { precargarSdk } = await modulo();

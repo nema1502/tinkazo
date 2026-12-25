@@ -18,8 +18,9 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
-import { BOTON_APAGADO_JS, detalleDelBoton } from "./lib/juegos.mjs";
+import { BOTON_APAGADO_JS, comprobarEdicion, detalleDelBoton } from "./lib/juegos.mjs";
 import { SAMPLE } from "../src/ejemplo.ts";
+import { juegoBase } from "../src/games/ediciones.ts";
 
 const args = process.argv.slice(2);
 const game = args.find((a) => !a.startsWith("--"));
@@ -59,6 +60,7 @@ const READ_STATE = `JSON.stringify({
     // Apagado: el botón está pero oculto (él mismo, no el paso que lo contiene); la misma definición que audit-ui.
     apagado: ${BOTON_APAGADO_JS}(b),
   })),
+  actual: (document.getElementById('juego-actual')?.textContent || '').trim(),
   drandLink: document.getElementById('drand-link')?.getAttribute('href') || '',
   whatsapp: document.getElementById('btn-whatsapp')?.getAttribute('href') || '',
   stadiumVisible: getComputedStyle(document.getElementById('stadium')).display !== 'none',
@@ -121,7 +123,9 @@ async function run() {
     // ------------------------------------- 5. el juego aparece en el selector
     const option = s.options.find((o) => o.id === `g-${game}`);
     // El resultado depende solo de que el botón exista; si está oculto, el detalle dice "apagado".
-    check("el juego tiene su botón en el selector", !!option, detalleDelBoton(option, game));
+    // Una edición no lo tiene a propósito: se mira que su enlace la abra a ella (`comprobarEdicion`), cuando ya se sabe su nombre en inglés.
+    const esEdicion = juegoBase(game) !== game;
+    if (!esEdicion) check("el juego tiene su botón en el selector", !!option, detalleDelBoton(option, game));
 
     // ------------------------------------------------ 6. sin errores de JS
     check(
@@ -341,7 +345,11 @@ async function run() {
     const key = option?.key || "";
     const dict = await readFile("src/i18n.ts", "utf8").catch(() => "");
     const times = key ? dict.split(`${key}:`).length - 1 : 0;
-    check(
+    if (esEdicion) {
+      const { abre, nombre } = comprobarEdicion(game, { opcion: option, actual: { es: s.actual, en: enState.actual }, cartas: await readFile("src/ui/gamecard.ts", "utf8").catch(() => ""), diccionario: dict });
+      check("la edición se abre con su enlace, y no ocupa un lugar en el selector", abre.ok, abre.detalle);
+      check("el nombre del juego está en los dos diccionarios", nombre.ok, nombre.detalle);
+    } else check(
       "el nombre del juego está en los dos diccionarios",
       !!enOption && times >= 2,
       key ? `${key} aparece ${times} vez/veces · en inglés "${enOption?.text.trim() ?? "?"}"` : "sin data-i",

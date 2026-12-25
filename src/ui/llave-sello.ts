@@ -31,10 +31,11 @@ import { leerPendiente as pendienteDelCaminoDeHoy } from "./sello-seguro";
 import { pedirPantallaCompleta } from "./pantalla-completa";
 import { sinGrabar } from "../ensayo-modo";
 import { network } from "../stellar/config";
+import { cuponGuardado } from "../stellar/cupon-guardado";
 import { configDelPortero } from "../stellar/patrocinio-config";
 import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
-import { viaDe } from "./cuenta-estado";
+import { viaDe } from "./cuenta-abierta";
 import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
@@ -51,7 +52,13 @@ import { AVISO_QUIETA, ETIQUETA_PROPIA, anotarToqueQueEspera, decirJuntoALaTecla
 import { porElProveedor } from "../ingreso/por-el-proveedor";
 import { clavePersona, hastaCuandoCreaConLaSesion, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
 import { conSalida } from "../carga-con-salida";
-import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
+import { alCerrarElAnuncio } from "./al-cerrar-el-anuncio";
+import { acompanarLaHuella, anotarHuellaUsada, avisarLaHuella, dibujoDelPermiso } from "./huella";
+import { ponerElDelResultado, sacarElDelResultado } from "./huella-despues";
+import { llego, mirarLaLlegada, recienLlego, yaEmpezo } from "./recien-llegada";
+import { TECLA_QUE_NO_SELLA } from "./siguiente-huella";
+import { laSalaMira } from "./tapa-la-sala";
+import { VIDA_DEL_PENDIENTE_MS, VIDA_DE_LO_QUE_ATIENDE_MS, ahoraNoVigente, anotarMisCuentas, bolsaUnicaRecordada, recordarBolsaUnica, unidaPorLaBolsa, unionPendiente, anotarSelladoConLlave, claveDeLasCuentas, claveDeMisSorteos, claveDePermisosCortados, claveDelPermisoCerrado, enDescanso, filaDeLaLlave, hayAlgoSinResolver, hayCuentaGuardada, pestanaGuardada, selladoConLlave } from "../llave/sin-resolver";
 
 /** Lo que `freeze.ts` le da a la llave: lo que sabe de la lista y lo que sabe hacer con ella. */
 export interface PaginaDelSello {
@@ -251,6 +258,9 @@ function oirSellos(alCambiar: () => void): void {
       seFueLaCuentaEnOtraPestana(e.oldValue, alCambiar);
       return;
     }
+    // Otra pestaña cortó el permiso por horas (issue 850): la tecla de esta vuelve a avisar la huella antes del toque.
+    const red = network.name === "mainnet" ? "mainnet" : "testnet";
+    if (import.meta.env.VITE_PERMISO === "1" && (e.key === claveDePermisosCortados(red) || e.key === claveDelPermisoCerrado(red))) return alCambiar();
     if (e.key !== claveDeMisSorteos(network.name)) return;
     mirarMisSorteos();
     alCambiar();
@@ -491,6 +501,8 @@ export function accionesSinLista(volverA: HTMLElement | null): AccionesDeLaPagin
       ...(network.name === "mainnet" ? { pasarAPrueba: () => pasarAModo("testnet"), puedePasarAPrueba: () => puedeCambiarDeModo() } : {}),
       cerrarSesion: () => cerrarSesion(),
     },
+    // El permiso por horas se pide al abrir la herramienta y también desde Tu cuenta: la misma pantalla y el mismo Listo.
+    ...(import.meta.env.VITE_PERMISO === "1" ? loDelPermiso() : {}),
   };
 }
 
@@ -761,9 +773,11 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   };
   repintarElBoton = repintar;
   if (selloEnCurso) return tomaElBoton();
+  if (import.meta.env.VITE_PERMISO === "1") mirarLaLlegada();
   mirarLaListaDeEntrada();
   // La línea de la llave perdida se va cuando este aparato vuelve a tener su cuenta, se haya preparado por donde sea (la línea, la
   // tecla, Tu cuenta u otra pestaña), o cuando otro sello ya la reemplazó.
+  if (sinHuellaDe !== null && sinHuellaDe !== listaDeAhora()) soltarLineaSinHuella();
   if (lineaDePerdida !== null && (hayCuentaGuardada(network.name === "mainnet" ? "mainnet" : "testnet", almacenDelNavegador(), persona()) || document.getElementById("seal-status")?.firstChild?.textContent !== lineaDePerdida)) soltarLineaDePerdida();
   leerDeFondo(repintar);
   const datos = datosDeLaPagina();
@@ -798,6 +812,9 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
     delete btn.dataset.llaveCamino;
     return false;
   }
+  // La línea de la huella que no salió sigue el idioma de la página, como la tecla.
+  const cancelada = sinHuellaDe === null ? null : document.getElementById("seal-status-motivo");
+  if (cancelada && cancelada.textContent !== lp.texto(sinHuellaDice)) cancelada.textContent = lp.texto(sinHuellaDice);
   lp.vigilar(datosDeLaPagina, repintar);
   leerElEstadoDeLaLlave(lp);
   // La unión de su cuenta de siempre quedó pendiente (#570): se pide otra vez de fondo, y si sale, el camino pasa a la llave.
@@ -810,8 +827,107 @@ export function caminoDelBoton(btn: HTMLButtonElement, repintarDeVerdad: () => v
   // Con la mesa por momentos (#626) el toque tampoco lo ofrece, haya o no ingreso propio en esta red: se ofrece igual, con calma.
   else if (btn.dataset.llaveCamino === "pedir-aparato" && laMesaManda() && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && currentSession()?.label === ETIQUETA_PROPIA)) ofrecerConCalma(lp, btn, quietaEnLaMesa);
   if (btn.dataset.llaveCamino === "llave") adelantarLoComprado();
+  if (import.meta.env.VITE_PERMISO === "1" && btn.dataset.llaveCamino === "llave") ofrecerElPermiso(lp, btn);
   return tomaElBoton();
 }
+
+/** A quién ya se le ofreció el permiso por horas en esta página. */
+let permisoOfrecido: string | null = null;
+
+/** Una pantalla encima de la página que no es una ventana de las de siempre: la sala con el QR de anotarse, la del stand. */
+const hayOtraPantalla = (): boolean => [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some((e) => !e.closest("[hidden]"));
+
+/** La página está quieta para ofrecer el permiso: la herramienta abierta, ninguna otra ventana ni un cupón por usar, sin una lista a medio armar ni un sorteo. */
+const quietaParaElPermiso = (): boolean =>
+  document.body.dataset.vista === "app" && !document.querySelector(".in-ventana, .modal-back, .cuenta-lista, dialog[open]") && !hayOtraPantalla() && cuponGuardado() === null && app.frozen === null && app.drawn === null && quietaEnLaMesa() && quietaConElIngreso();
+
+/**
+ * El permiso por horas (issue 850): una huella al entrar o al abrir la herramienta, y ninguna al sortear. Se ofrece solo una vez por página,
+ * con la página quieta y mientras la persona recién llega (`recien-llegada.ts`). Si ya tocó algo, si lo que hay que saber tardó o si ya
+ * sorteó, no se le pone nada encima: sella con la huella, y queda a mano en el resultado (`ofrecerloEnElResultado`) y en Tu cuenta.
+ */
+function ofrecerElPermiso(lp: LlaveDeLaPagina, btn: HTMLButtonElement): void {
+  const quien = persona();
+  if (quien === null || permisoOfrecido === quien || !recienLlego() || !lp.permiso?.seOfrece() || !quietaParaElPermiso()) {
+    // Con la portada a la vista espera a que se abra la herramienta.
+    if (quien !== null && permisoOfrecido !== quien && document.body.dataset.vista !== "app") repintarAlAbrirLaHerramienta();
+    return;
+  }
+  permisoOfrecido = quien;
+  void lp.permiso.pedir(accionesSinLista(btn), () => persona() === quien && recienLlego() && quietaParaElPermiso()).then((abrio) => {
+    // Todavía no tiene sorteos, o llegó tarde: la próxima vez que entre o deje listo este aparato se le ofrece.
+    if (!abrio && permisoOfrecido === quien) permisoOfrecido = null;
+  });
+}
+
+/** El resultado ya se vio entero y la sala dejó de mirarlo: ahí va lo que se ofrece después. */
+const elResultadoEstaCerrado = (): boolean => app.frozen !== null && app.drawn !== null && !enPlenoMomento() && !laSalaMira();
+
+/** El botón del resultado ya se tocó, y su pantalla se está preparando. */
+let abriendoDesdeElResultado = false;
+/** Ya se mira cuándo se cierra el resultado. */
+let mirandoElResultado = false;
+/** El resultado del que se espera a que la sala deje de mirarlo, y el que ya se cerró una vez, con la página quieta. */
+let esperandoElDe: object | null = null;
+let cerradoElDe: object | null = null;
+
+/**
+ * El permiso en el resultado, ya cerrado: a quien selló poniendo la huella, un botón para que sea la última del evento. También si el de
+ * antes venció en el medio. Nada se abre solo, y con premios por mostrar o la sala mirando no está.
+ */
+function ofrecerloEnElResultado(): void {
+  const lp = laLlave();
+  const quien = persona();
+  const { drawn } = app;
+  if (drawn !== null && drawn !== cerradoElDe) {
+    // Entre el juego y el resultado en grande hay un hueco sin nada encima: no alcanza con mirar una vez.
+    if (esperandoElDe !== drawn) {
+      esperandoElDe = drawn;
+      alCerrarElAnuncio(() => {
+        if (esperandoElDe === drawn) esperandoElDe = null;
+        cerradoElDe = drawn;
+        ofrecerloEnElResultado();
+      });
+    }
+    return sacarElDelResultado();
+  }
+  const cerrado = app.frozen?.selladaConLlave === true && elResultadoEstaCerrado();
+  if (!lp?.permiso || quien === null || !cerrado || sellaSinHuella(lp) || (!abriendoDesdeElResultado && !lp.permiso.seOfrece())) return sacarElDelResultado();
+  ponerElDelResultado(lp.permiso.boton(abriendoDesdeElResultado), abriendoDesdeElResultado, () => {
+    abriendoDesdeElResultado = true;
+    ofrecerloEnElResultado();
+    const listo = (): void => {
+      abriendoDesdeElResultado = false;
+      ofrecerloEnElResultado();
+    };
+    const acciones = accionesSinLista(document.querySelector<HTMLElement>("#huella-despues button"));
+    void lp.permiso?.pedir(acciones, () => persona() === quien && elResultadoEstaCerrado()).then(listo, listo);
+  });
+}
+
+/** Después de un sello con la llave: desde acá el permiso no se ofrece solo, y se mira cuándo se cierra el resultado. */
+function mirarElResultado(): void {
+  if (mirandoElResultado) return;
+  mirandoElResultado = true;
+  document.addEventListener("tinkazo:paso", ofrecerloEnElResultado);
+}
+
+/** El dibujo de su pantalla, y lo que se ve cuando la persona ya lo dio. */
+function loDelPermiso(): Pick<AccionesDeLaPagina, "dibujo" | "alDarElPermiso"> {
+  return {
+    dibujo: dibujoDelPermiso,
+    alDarElPermiso: (titulo, linea) => {
+      // Si cerró la pantalla y selló antes de que el servicio contestara, no cae encima de la espera ni del show.
+      if (selloEnCurso || ((app.frozen !== null || app.drawn !== null) && !elResultadoEstaCerrado())) return;
+      ofrecerloEnElResultado();
+      acompanarLaHuella("lista", { titulo, linea });
+      anunciarEnLaPagina(`${titulo}. ${linea}`);
+    },
+  };
+}
+
+/** Si el toque de ahora sella con el permiso por horas: no va a aparecer ninguna ventana. */
+const sellaSinHuella = (lp: LlaveDeLaPagina | null): boolean => import.meta.env.VITE_PERMISO === "1" && lp?.permiso?.sinHuella() === true;
 
 /** Con el ingreso propio: ya se espera a que se abra la herramienta para volver a pintar la tecla. */
 let esperandoLaHerramienta = false;
@@ -862,7 +978,7 @@ function seTocoLaListaEnLaMesa(): boolean {
 
 /** Con el ingreso propio, la página está quieta: sin el momento del sorteo, sin una lista a medio armar y sin otra ventana. */
 const quietaConElIngreso = (): boolean =>
-  !selloEnCurso && !enElMomento() && !(laMesaManda() ? seTocoLaListaEnLaMesa() : seEstaArmandoLaLista()) && !document.querySelector(".modal-back") && !porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  !selloEnCurso && !enElMomento() && !(laMesaManda() ? seTocoLaListaEnLaMesa() : seEstaArmandoLaLista()) && !document.querySelector(".modal-back, .ent-velo.in-ventana") && !porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
 
 /**
  * Lo mismo con la mesa por momentos sin el ingreso propio, que en ese armado no viaja: ni un sello, ni un toque que espera, ni una
@@ -871,7 +987,7 @@ const quietaConElIngreso = (): boolean =>
 function quietaEnLaMesa(): boolean {
   if (selloEnCurso || toqueEnEspera !== null || app.frozen !== null || app.drawn !== null || sinGrabar()) return false;
   if (seTocoLaListaEnLaMesa()) return false;
-  return !document.querySelector(".modal-back, dialog[open]");
+  return !document.querySelector(".modal-back, .ent-velo, dialog[open]");
 }
 
 /**
@@ -898,7 +1014,11 @@ function ofrecerConCalma(lp: LlaveDeLaPagina, btn: HTMLButtonElement, quieta: ()
       repintarElBoton?.();
       btn.focus();
     };
-    lp.abrirAparato({ ...accionesSinLista(btn), sellar: volver, alQuedarListo: volver });
+    const listo = (): void => {
+      if (import.meta.env.VITE_PERMISO === "1") llego();
+      volver();
+    };
+    lp.abrirAparato({ ...accionesSinLista(btn), sellar: volver, alQuedarListo: listo });
   }, 0);
 }
 
@@ -931,6 +1051,68 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
   else soltarRevisando(btn);
   if (lp) seguirElToque(btn, lp);
 }
+
+/**
+ * Si esta lista no se sella con la llave aunque el camino sea ese: la de una campaña (o la que se cambió después de pasarla), que se
+ * sella con la cuenta que la campaña pide, y la que tiene un sello del camino de hoy que no se sabe si entró. Lo miran el toque y la
+ * tecla, así la tecla nunca anuncia algo que no va a pasar.
+ */
+function vaPorElCaminoDeHoy(huellaHex: string): boolean {
+  if (esListaDeCampana(huellaHex) || listaCambiadaDeLaCampana(huellaHex)) return true;
+  const sesion = currentSession();
+  return sesion !== null && !!network.contractId && pendienteDelCaminoDeHoy(sesion.address, huellaHex, network.name, network.contractId) !== null;
+}
+
+/** Si queda algo sin resolver de esa lista (un sello guardado que pudo salir, u otra pestaña firmándola): el toque solo pregunta. */
+const quedoSinResolver = (huellaHex: string): boolean =>
+  hayAlgoSinResolver(network.name === "mainnet" ? "mainnet" : "testnet", huellaHex, Date.now(), almacenDelNavegador(), pestanaGuardada(almacenDeLaPestana()), persona());
+
+/** Si con la lista que está en la página el toque no pide la huella: va por el camino de hoy, o solo pregunta. */
+function laDeAhoraNoPideLaHuella(): boolean {
+  try {
+    const huellaHex = bytesToHex(listHash(parseNames()));
+    return vaPorElCaminoDeHoy(huellaHex) || quedoSinResolver(huellaHex);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * La huella no sorprende (#850): si el toque de ahora la va a pedir, la tecla lo dice antes. Va al final de cada pintada, cuando ya se sabe
+ * qué hace el toque (`src/ingreso/tecla.ts` escribe después que `pintarElBoton`): si prepara, recibe o solo pregunta por un sello en duda,
+ * no la nombra. Tampoco si la revisión no contestó: ese toque lo dice, sin huella. Mientras revisa queda puesta (la esconde la hoja con la
+ * tecla apagada), así no parpadea.
+ */
+export function avisarQuePideLaHuella(btn: HTMLButtonElement): void {
+  if (selloEnCurso) return;
+  const lp = laLlave();
+  const laPide = lp !== null && btn.dataset.llaveCamino === "llave" && btn.dataset.momento === undefined && !cuponEnCamino && !estadoSinResolver && !sellaSinHuella(lp) && !lp.sinRevision() && !laDeAhoraNoPideLaHuella();
+  teclaSinHuella = lp !== null && btn.dataset.llaveCamino === "llave" && sellaSinHuella(lp);
+  // Apagada (sin lista, revisando), en rojo o frenada por la mesa, ese toque no sella: las líneas no se ven y el lector tampoco las oye.
+  avisarLaHuella(btn, laPide ? { tecla: lp.texto("llHuellaTecla"), porQue: paraQueEsLaHuella(lp) } : null, almacenDelNavegador(), !btn.matches(TECLA_QUE_NO_SELLA));
+  mirarSiSeApaga(btn);
+  if (import.meta.env.VITE_PERMISO === "1" && mirandoElResultado) ofrecerloEnElResultado();
+}
+
+/** La tecla que ya se mira. Lo que la apaga, la pone en rojo o la frena lo escriben otros, sin volver a pintarla por acá. */
+let teclaMirada: HTMLButtonElement | null = null;
+function mirarSiSeApaga(btn: HTMLButtonElement): void {
+  if (teclaMirada === btn || typeof MutationObserver === "undefined") return;
+  teclaMirada = btn;
+  let sella = !btn.matches(TECLA_QUE_NO_SELLA);
+  new MutationObserver(() => {
+    const ahora = !btn.matches(TECLA_QUE_NO_SELLA);
+    if (ahora === sella) return;
+    sella = ahora;
+    avisarQuePideLaHuella(btn);
+  }).observe(btn, { attributes: true, attributeFilter: ["disabled", "class", "data-momento", "data-freno-mesa"] });
+}
+
+/** La tecla está pintada sin el aviso porque el permiso por horas alcanzaba (issue 850). El toque se lleva lo que ella mostraba. */
+let teclaSinHuella = false;
+
+/** Para qué es la huella, con el nombre de este aparato. */
+const paraQueEsLaHuella = (lp: LlaveDeLaPagina): string => lp.texto(cache.aparato?.tipo === "compu" ? "llHuellaPorQueCompu" : "llHuellaPorQueCelular");
 
 /**
  * Si el botón de sellar va por la llave (su camino es la llave o preparar el aparato): la caja de la red de hoy no lo toma
@@ -1317,11 +1499,9 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   // `sellar` antes de firmar es de la cuenta del proveedor (la otra red, la puerta del premio, la cuenta lista, el acceso por
   // uso): la llave no la usa, y su propia cuenta de sorteos oficiales la lleva el portero (F8). La primera vez en Oficial va más
   // abajo, con su confirmación.
-  if (!sinResolver && (esListaDeCampana(huellaHex) || listaCambiadaDeLaCampana(huellaHex))) return null;
   // Y al revés: si el camino de hoy dejó un sello de esta lista que no se sabe si entró (`sello-seguro.ts`), lo averigua él antes
   // de nada. La llave no firma otro de la misma lista (serían dos sellos, uno con cada cuenta).
-  const sesion = currentSession();
-  if (!sinResolver && sesion && network.contractId && pendienteDelCaminoDeHoy(sesion.address, huellaHex, network.name, network.contractId)) return null;
+  if (!sinResolver && vaPorElCaminoDeHoy(huellaHex)) return null;
   const acciones = accionesDe(p);
   const camino = lp.camino(datos);
   // Con algo sin resolver de esta lista, el toque pregunta por eso (la ruta 9), sea cual sea el camino de ahora.
@@ -1370,10 +1550,26 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   // Lo primero que espera algo es el desbloqueo (adentro de `tocarSellar`). Si no hay nada que desbloquear (un sello de esta
   // lista que pudo salir, u otra pestaña firmándola), el toque solo pregunta, y la pantalla dice eso.
   let soloPregunta = false;
+  if (import.meta.env.VITE_PERMISO === "1") {
+    yaEmpezo();
+    mirarElResultado();
+  }
+  /** Va con el permiso por horas (issue 850): nada de la huella a la vista. */
+  const sinAvisar = teclaSinHuella;
+  // Lo que mostraba la tecla vale para este toque y nada más: si el permiso ya no alcanza, el siguiente pide la huella.
+  teclaSinHuella = false;
+  const sinHuella = sinAvisar || sellaSinHuella(lp);
   grandeSinGesto = false;
+  // Lo que quedara a la vista de antes (el Listo del permiso por horas) se va con el toque.
+  acompanarLaHuella(null);
   const toque = lp.tocarSellar(
     lista,
     () => {
+      // La persona ya puso su huella (#850): lo que acompañaba se va, y la próxima vez no se vuelve a explicar para qué es.
+      if (!sinHuella) {
+        anotarHuellaUsada(almacenDelNavegador());
+        acompanarLaHuella(null);
+      }
       pasos("sending");
       p.marcarMandando(true);
       // Si la pantalla completa no quedó puesta al tocar (el navegador la negó, o el gesto ya no valía), con el gesto vivo se pide
@@ -1391,6 +1587,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     // desbloqueo no: la pantalla completa gasta el gesto (medido en Chrome) y en Safari la llave puede necesitarlo. Pedir la llave
     // no lo gasta en Chrome (medido).
     () => p.pedirLaGrande(true),
+    sinAvisar,
   );
   if (!toque) {
     // Lo que quedaba sin resolver se resolvió entre la lectura y el toque: el toque siguiente sigue su camino.
@@ -1407,12 +1604,18 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   p.marcarSellado(true);
   delete btn.dataset.i;
   btn.disabled = true;
-  btn.textContent = lp.texto(soloPregunta ? "llRevisando" : "llDesbloquea");
+  btn.textContent = sinHuella && !soloPregunta ? stepLabel("sending") : lp.texto(soloPregunta ? "llRevisando" : "llDesbloquea");
+  soltarLineaSinHuella();
+  // Con la ventana del sistema abierta (#850) no aparece nada encima del sorteo, ni la primera vez: para qué es la huella ya lo dijo la tecla
+  // antes del toque. Queda solo la marca con la que la gente de atrás sigue moviéndose.
+  if (!soloPregunta && !sinHuella) acompanarLaHuella("espera");
   const estado = document.getElementById("seal-status");
   if (estado) {
     estado.style.display = "block";
     estado.className = "txstatus";
-    estado.textContent = lp.texto(soloPregunta ? "llComprobandoSello" : "llEsperandoDesbloqueo");
+    // La tecla ya lo dice: la línea queda para el lector de pantalla, como los pasos que siguen.
+    if (!soloPregunta) estado.classList.add("es-paso");
+    estado.textContent = sinHuella && !soloPregunta ? stepLabel("sending") : lp.texto(soloPregunta ? "llComprobandoSello" : "llEsperandoDesbloqueo");
   }
   return seguir(toque, lista, names, prize, numWinners, ts, lp, acciones, p, btn, soloPregunta, quien);
 }
@@ -1489,6 +1692,8 @@ function pintarSinResolver(btn: HTMLButtonElement, lp: LlaveDeLaPagina, e: { fal
     estado.className = "txstatus";
     estado.textContent = lp.lineaSinResolver(e.fallo, e.hasta);
   }
+  // Ese toque solo pregunta por el sello que pudo salir: la tecla deja de nombrar la huella.
+  avisarQuePideLaHuella(btn);
 }
 
 /** El desbloqueo de este toque terminó sin la pantalla completa puesta y sin gesto para pedirla. */
@@ -1600,6 +1805,7 @@ async function seguir(
     const r = await toque;
     fin = await lp.seguirSello(r, lista, (intento) => {
       clearTimeout(tarda);
+      acompanarLaHuella(null);
       tarda = setTimeout(() => decirQueTarda(btn, lp), TARDA_EN_REVISAR_MS);
       return resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step)));
     });
@@ -1610,6 +1816,7 @@ async function seguir(
     // Termine como termine: lo que la tecla diga después no se pisa.
     clearTimeout(tarda);
     selloEnCurso = false;
+    acompanarLaHuella(null);
   }
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
   // sellada, queda anotada en Mis sorteos de quien la selló. Si no se sabe, el sello guardado es suyo y lo sigue cuando vuelva.
@@ -1664,6 +1871,14 @@ async function seguir(
     pintarRevisando(btn, lp);
     return;
   }
+  // El permiso por horas no alcanzó y nada salió (issue 850): la ventana de la huella no sale sin aviso. Vuelve a su lista como estaba, la
+  // tecla ya avisa la huella y la pide el toque siguiente.
+  if (fin.tipo === "otro-toque") {
+    estadoSinResolver = null;
+    p.cerrarLista(false);
+    decirSinHuella(lp, btn, "llHuellaOtroToque");
+    return;
+  }
   contarEnElEmbudo("seal_failed", { network: network.name === "mainnet" ? "mainnet" : "testnet", error: errorContable(errorDelFallo(fin.fallo)) });
   if (fin.fallo === "F3-incierto" || fin.fallo === "ajeno") {
     // Si entró, figura en el contrato a nombre de esta cuenta: con ella anotada, Mis sorteos lo encuentra al volver a abrir la página,
@@ -1682,6 +1897,12 @@ async function seguir(
   // de la tecla, con su acción, y nunca en una pantalla encima de la sala que espera.
   if (fin.fallo === "F5b-perdida") {
     decirLlavePerdida(lp, acciones, btn, quien);
+    return;
+  }
+  // La persona canceló la huella, o no salió (#850): la primera vez vuelve a su lista como estaba, con una línea. Desde la segunda seguida,
+  // la pantalla con Probar de nuevo y las otras salidas (#792).
+  if (fin.fallo === "F1" && lp.primeraVezSinHuella()) {
+    decirSinHuella(lp, btn);
     return;
   }
   // El tope de la persona se llenó desde otro aparato: la tecla lo vuelve a leer, y al volver a la lista ya dice Sortear en Prueba. Con el
@@ -1751,6 +1972,48 @@ function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, bt
   // persona ya lo puso en otro lado, queda ahí.
   const activo = document.activeElement;
   if (!activo || activo === document.body || activo === btn) foco.focus({ preventScroll: true });
+}
+
+/** La lista con la que la huella no salió, mientras la línea que lo dice está arriba de la tecla. null sin ella. */
+let sinHuellaDe: string | null = null;
+/** Lo que dice esa línea. */
+type LineaSinHuella = "llHuellaCancelada" | "llHuellaOtroToque";
+let sinHuellaDice: LineaSinHuella = "llHuellaCancelada";
+const listaDeAhora = (): string => parseNames().join("\n");
+
+/**
+ * La huella no salió: la lista no se selló, quedó como estaba, y la tecla sigue ahí para probar de nuevo. Una línea arriba de la tecla que
+ * también se oye, sin otra pantalla encima. Se va con el toque siguiente o si cambia la lista.
+ */
+function decirSinHuella(lp: LlaveDeLaPagina, btn: HTMLButtonElement, dice: LineaSinHuella = "llHuellaCancelada"): void {
+  repintarElBoton?.();
+  const estado = document.getElementById("seal-status");
+  if (!estado) return;
+  sinHuellaDice = dice;
+  const motivo = lp.texto(dice);
+  const texto = document.createElement("span");
+  texto.id = "seal-status-motivo";
+  texto.textContent = motivo;
+  estado.style.display = "block";
+  estado.className = "txstatus";
+  estado.replaceChildren(texto);
+  sinHuellaDe = listaDeAhora();
+  describirLaTeclaConLaLinea(btn, true);
+  anunciarEnLaPagina(motivo);
+  // Durante el sello la tecla estuvo apagada y el foco se cayó. Si la persona ya lo puso en otro lado, queda ahí.
+  const activo = document.activeElement;
+  if (!activo || activo === document.body) btn.focus({ preventScroll: true });
+}
+
+function soltarLineaSinHuella(): void {
+  if (sinHuellaDe === null) return;
+  sinHuellaDe = null;
+  const btn = document.getElementById("btn-freeze");
+  if (btn) describirLaTeclaConLaLinea(btn, false);
+  const estado = document.getElementById("seal-status");
+  if (!estado?.querySelector("#seal-status-motivo")) return;
+  estado.textContent = "";
+  estado.style.display = "none";
 }
 
 /** El motivo de la línea de la llave perdida que está a la vista arriba de la tecla (#608), o null sin ella. */

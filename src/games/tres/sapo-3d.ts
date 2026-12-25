@@ -13,10 +13,11 @@ import { aplicarPose, perfilFiel, poseCamara, type Mapa, type PerfilMapa, type P
 import { ajustes3D, entornoDelEquipo3D, nivelInicial3D, type Nivel3D } from "./calidad";
 import type { ConFiesta } from "./fiesta";
 import { guardarMoldes } from "./gente/gente";
-import { Basura, definir3D, type Motor3D } from "./motor";
+import { Basura, compilarYa, definir3D, type Motor3D } from "./motor";
 import { bulto, CABLE_Z, esculpir, fundir, Fusion, inflar, lienzo, Lustres, luzEn, tubo } from "./sapo-3d-luz";
 import { AGUA_Y, armarFuente, BORDE_Y } from "./sapo-3d-fuente";
 import { armarPublico, SALTA_LA_MESA, lucesDeLaGente, moldearPublico, type ListaDelPatio, type Publico } from "./sapo-3d-gente";
+import { deUnaPasada, unaPorPrograma } from "./armado";
 import { camaraDeLaFiesta, caraDePersona, lugaresDeLaFiesta, type ZonaLibre } from "./sapo-3d-final";
 import { FIESTA, JUNTO_A_LA_PILA, medioDelFondo } from "./sapo-3d-lugares";
 import { armarLluvia, type CuantoLlueve, type Onda } from "./sapo-3d-lluvia";
@@ -53,6 +54,10 @@ export interface Puente {
   aPantalla?: (p: PuntoMesa, alto?: number) => { x: number; y: number } | null;
   /** Dónde está en la pantalla la cara de cada persona del patio, quieta en su lugar: una ficha no se la tapa. */
   caras?: () => { x0: number; y0: number; x1: number; y1: number }[];
+  /** Dónde está ahora en la pantalla la persona `i` de la lista: el medio, lo de arriba de su cabeza, sus pies y lo ancho. */
+  persona?: (i: number) => { x: number; arriba: number; pie: number; ancho: number } | null;
+  /** Dónde está ahora en la pantalla la ranita que salió en el lugar `k` hacia la fuente, mientras va por el aire. */
+  enElAire?: (k: number) => { x: number; arriba: number; pie: number; ancho: number } | null;
 }
 
 export type EstadoArgolla = "mano" | "vuelo" | "rueda" | "baile" | "hunde" | "boca-entra" | "boca-sale" | "corona" | "oculta";
@@ -136,7 +141,7 @@ export interface CoroSapo {
   fuente: readonly RanitaDeLaFuente[];
   total: number;
   /** La gente: la lista entera, desde cuándo cantan las ranitas ahora (-1, si están calladas) y cuándo vuelan las doce a la mesa. */
-  publico: (ListaDelPatio & { canta: number; vuelan: number }) | null;
+  publico: (ListaDelPatio & { canta: number; vuelan: number; ultima?: number }) | null;
   /** Cada croar de una ranita con su corona: cuál y cuándo. */
   croares: readonly { agujero: number; t: number }[];
   cielo: CuantoLlueve;
@@ -867,7 +872,7 @@ export const detalleEnLaFuente = (n: Nivel3D, total: number): Detalle => (total 
 
 /** Lo que hace falta saber para armar la escena antes de dibujarla: la gente, y cuántas ranitas van a ir a la fuente. */
 export interface LoQueSeArma {
-  publico: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan"> | null;
+  publico: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan" | "casi"> | null;
   total: number;
 }
 export interface VistaSapo extends Vista3D<EntradaSapo>, ConFiesta {
@@ -924,7 +929,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
   patio.grupo.add(luces.cielo, luces.foco, luces.foco.target);
   // Los muñecos se arman con la primera lista que llega, y la de un show no cambia.
   let publico: Publico | null = null;
-  const llegaLaGente = (lista: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan">): Publico => {
+  const llegaLaGente = (lista: Pick<ListaDelPatio, "nombres" | "mesa" | "saltan" | "casi">): Publico => {
     const ellas = armarPublico(motor, lista, tema, PISO_Y, texVeta, luces);
     patio.grupo.add(ellas.grupo);
     return ellas;
@@ -943,15 +948,16 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
   };
   /** Todo lo que el primer cuadro haría junto: la gente, los programas de la placa y las texturas. */
   function* antesDelPrimero(e: LoQueSeArma): Generator<unknown> {
-    const nuevas: Object3D[] = [];
+    compilado = true;
     if (e.publico && !publico) {
       yield* moldearPublico(e.publico, motor.ajustes.nivel);
-      nuevas.push((publico = llegaLaGente(e.publico)).grupo);
+      publico = llegaLaGente(e.publico);
       yield;
     }
-    if (e.total && !enFuente) nuevas.push(ranitasDeLaFuente(e.total).malla);
-    // Solo lo nuevo, con las luces de toda la escena: lo demás ya se compiló al armarla.
-    for (const x of nuevas) {
+    if (e.total && !enFuente) ranitasDeLaFuente(e.total);
+    // De a uno, y también los de lo que todavía no se ve: la lluvia y el arcoíris aparecen con la corona.
+    deUnaPasada(motor.escena);
+    for (const x of unaPorPrograma(motor.escena)) {
       motor.renderer.compile(x, motor.camara, motor.escena);
       yield;
     }
@@ -972,6 +978,8 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
     }
   }
   let vive = true;
+  /** Ya se pidieron los programas de la placa: antes de empezar, de a uno, o en el primer cuadro si nadie preparó nada. */
+  let compilado = false;
   /** Los materiales de la mesa, que se apagan con el golpe junto con el patio, y su color de siempre. */
   const apagables: { color: Color; base: Color }[] = [];
   const apaga = <M extends MeshBasicMaterial>(m: M): M => {
@@ -1261,6 +1269,8 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
 
   /** Dónde está el patio en el mundo, para la fiesta. */
   let zDelPatio = 0;
+  /** Las ranitas que ahora van por el aire hacia la fuente, por su lugar en la salida: dónde y de qué tamaño, en las medidas del patio. */
+  const volando = new Map<number, readonly [number, number, number, number]>();
   const vista: VistaSapo = {
     conSuGente: true,
     /**
@@ -1394,6 +1404,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
         // Con la gente está siempre: ahí saltan las que salen, y la toma del final la muestra en cualquier pantalla.
         fuente.grupo.visible = !!coro.publico || aLoAncho > (parado ? 2.5 : 4.6);
         fuente.cuadro(e.t, luz, Math.min(1, cantan * 1.6));
+        volando.clear();
         if (coro.fuente.length) {
           const cantoras = ranitasDeLaFuente(coro.total);
           const suTam = tamDeLaFuente(coro.total) * pila.r;
@@ -1433,6 +1444,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
               crece = "agujero" in f.desde ? 1 + (Math.min(1.6, R / suTam) - 1) * (1 - u) : (0.35 + 0.65 * suave(x / 0.14)) * (1 + 0.5 * (1 - u));
               inclina = -0.35 + 0.95 * u;
               estira = Math.sin(Math.PI * u);
+              volando.set(k, [v.x, v.y, v.z, suTam * crece]);
             } else if (l.donde === "agua" && x < SALTO_A_LA_FUENTE + 0.8) {
               // Plop.
               const q = (x - SALTO_A_LA_FUENTE) / 0.8;
@@ -1469,7 +1481,7 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
         if (coro.publico) {
           publico ??= llegaLaGente(coro.publico);
           const sigue = e.argollas.find((a) => a.estado !== "mano" && a.estado !== "oculta");
-          publico.cuadro({ t: e.t, golpes: e.golpes, canta: coro.publico.canta, adentro: e.adentro, vuelan: coro.publico.vuelan, golpe: e.golpe >= 0 ? e.t - e.golpe : -1 }, { parado, medio: medioDelFondo(aLoAncho, parado) },
+          publico.cuadro({ t: e.t, golpes: e.golpes, canta: coro.publico.canta, adentro: e.adentro, vuelan: coro.publico.vuelan, ultima: coro.publico.ultima, golpe: e.golpe >= 0 ? e.t - e.golpe : -1 }, { parado, medio: medioDelFondo(aLoAncho, parado) },
             sigue ? [sigue.suelo.x, 0.2 + sigue.alto, sigue.suelo.y * hondo - zPared] : [0, 0.3, -zPared], luz);
         }
 
@@ -1585,11 +1597,27 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
         // El horizonte va siempre derecho: la inclinación del director no pasa al patio.
         pose.giro = 0;
         borde = [px, K * (TAPIA_Y + 0.13), pz + K * zPared];
+        if (!compilado) {
+          compilado = true;
+          compilarYa(motor, o.caja);
+        }
       });
       // Lo que el 2D usa para anclar sus nombres, medallas y el foco a lo que la cámara 3D ve. En la toma de la fiesta, lo que quedara
       // detrás de la cámara va fuera de la pantalla y no vuelve al lugar de la cámara 2D.
       const cerca = enLaToma > 0;
       e.puente.aPantalla = (p, alto = 0) => motor.proyectar(px + K * p.x, K * alto, pz + Kz * p.y) ?? (cerca ? FUERA : null);
+      e.puente.persona = (i) => {
+        const p = publico?.donde(i);
+        if (!p) return null;
+        const pisa = PISO_Y + p.banca + p.salta, a = motor.proyectar(px + K * p.x, K * (pisa + p.alto), pz + K * (zDelPatio + p.z)), b = motor.proyectar(px + K * p.x, K * pisa, pz + K * (zDelPatio + p.z));
+        return a && b ? { x: a.x, arriba: a.y, pie: b.y, ancho: 0.55 * (b.y - a.y) } : null;
+      };
+      e.puente.enElAire = (k) => {
+        const p = volando.get(k);
+        if (!p) return null;
+        const a = motor.proyectar(px + K * p[0], K * (p[1] + 0.9 * p[3]), pz + K * (zDelPatio + p[2])), b = motor.proyectar(px + K * p[0], K * (p[1] - 0.5 * p[3]), pz + K * (zDelPatio + p[2]));
+        return a && b ? { x: a.x, arriba: a.y, pie: b.y, ancho: b.y - a.y } : null;
+      };
       e.puente.caras = () => {
         const donde = publico?.lugares();
         return donde ? donde.a.flatMap((l) => {
@@ -1613,13 +1641,6 @@ export const fabricaSapo = (motor: Motor3D, o: OpcionesVista): VistaSapo => {
       motor.escena.remove(mundo, patio.cielo);
     },
   };
-  // Los programas de la placa se arman ahora, también los de lo que todavía no se ve: la lluvia y el arcoíris aparecen con la corona, y
-  // armarlos ahí se veía como un tirón.
-  try {
-    motor.renderer.compile(motor.escena, motor.camara);
-  } catch {
-    // Si no puede, se arman al dibujar.
-  }
   return vista;
 };
 

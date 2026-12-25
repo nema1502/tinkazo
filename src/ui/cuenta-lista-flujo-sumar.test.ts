@@ -342,3 +342,72 @@ describe("abrirSumarSorteos abre la hoja y hace lo que se eligió", () => {
     expect(h.hojas).toEqual([]);
   });
 });
+
+describe("Quiero más eventos en la hoja (#775)", () => {
+  it("prendido va desde la ficha y desde Tu cuenta, y nunca desde el sello ni con una lista sellada sin sortear", async () => {
+    const { app } = await import("../state");
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    for (const desde of ["ficha", "cuenta"] as const) {
+      await flujo.abrirSumarSorteos({ desde });
+      expect(h.hojas.at(-1)?.pedir?.puede(), desde).toBe(true);
+    }
+    await flujo.abrirSumarSorteos({ desde: "sello" });
+    expect(h.hojas.at(-1)).not.toHaveProperty("pedir");
+    const abierta = async (): Promise<FuentesDeLaHoja["pedir"]> => {
+      await flujo.abrirSumarSorteos({ desde: "ficha" });
+      return h.hojas.at(-1)?.pedir;
+    };
+    const antes = await abierta();
+    app.frozen = {} as never;
+    try {
+      expect(await abierta()).toBeUndefined();
+      // La que ya estaba abierta tampoco lo deja tocar.
+      expect(antes?.puede()).toBe(false);
+      // Entre un premio y el siguiente el sorteo no terminó, tampoco con el resultado en grande a la vista.
+      app.drawn = { winners: [{}, {}], revelados: 1 } as never;
+      expect(await abierta()).toBeUndefined();
+      app.drawn = { winners: [{}, {}], revelados: 2 } as never;
+      document.body.insertAdjacentHTML("beforeend", '<div class="sala"></div>');
+      expect(await abierta()).toBeUndefined();
+      document.querySelector(".sala")?.remove();
+      expect((await abierta())?.puede()).toBe(true);
+    } finally {
+      app.frozen = null;
+      app.drawn = null;
+    }
+    // En un aparato que sella con la llave, lo que queda es de la otra cuenta: acá no se sabe.
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    expect(await abierta()).toBeUndefined();
+  });
+
+  it("apagado no va", async () => {
+    await flujo.abrirSumarSorteos({ desde: "ficha" });
+    expect(h.hojas.at(-1)).not.toHaveProperty("pedir");
+  });
+});
+
+describe("si la ventana no baja, pedida desde el enlace de sumar eventos", () => {
+  it("con el sorteo ya empezado no se avisa nada, y con la página quieta sí", async () => {
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.resetModules();
+    vi.doMock("./sumar-sorteos", () => {
+      throw new Error("sin red");
+    });
+    try {
+      const otra = await import("./cuenta-lista-flujo");
+      await expect(otra.abrirSumarSorteos({ sigue: () => false })).resolves.toBe(false);
+      expect(h.noCargo).toBe(0);
+      await expect(otra.abrirSumarSorteos({ sigue: () => true })).resolves.toBe(false);
+      expect(h.noCargo).toBe(1);
+      // Un toque en Sumar, que no trae la pregunta, se contesta siempre.
+      await otra.abrirSumarSorteos();
+      expect(h.noCargo).toBe(2);
+      expect(h.hojas).toEqual([]);
+    } finally {
+      vi.doUnmock("./sumar-sorteos");
+      vi.resetModules();
+    }
+  });
+});

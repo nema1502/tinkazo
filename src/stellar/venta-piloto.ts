@@ -87,10 +87,25 @@ export function entornoDelBuild(): Entorno {
       VITE_COMISION_CUENTA: import.meta.env.VITE_COMISION_CUENTA,
       VITE_RETIRO_COSTO: import.meta.env.VITE_RETIRO_COSTO,
       VITE_RETIRO_CUENTA: import.meta.env.VITE_RETIRO_CUENTA,
+      VITE_PREMIO_COSTO: import.meta.env.VITE_PREMIO_COSTO,
+      VITE_RETIRO_COSTO_ANTES: import.meta.env.VITE_RETIRO_COSTO_ANTES,
       VITE_EVENTO_AL_PAGAR: import.meta.env.VITE_EVENTO_AL_PAGAR,
       VITE_EVENTO_CON_DOLARES: import.meta.env.VITE_EVENTO_CON_DOLARES,
       VITE_EVENTO_PRECIO_CHICO: import.meta.env.VITE_EVENTO_PRECIO_CHICO,
       VITE_EVENTO_PRECIO_GRANDE: import.meta.env.VITE_EVENTO_PRECIO_GRANDE,
+      // Lo de los precios nuevos (`empresa-config.ts`) viaja solo con su llave: sin ella, el armado queda igual que siempre.
+      ...(import.meta.env.VITE_PRECIO_EMPRESA === "1" ? {
+        VITE_PRECIO_EMPRESA: import.meta.env.VITE_PRECIO_EMPRESA,
+        VITE_EVENTO_EMPRESA_PRECIO: import.meta.env.VITE_EVENTO_EMPRESA_PRECIO,
+        VITE_EVENTO_EMPRESA_PERSONAS: import.meta.env.VITE_EVENTO_EMPRESA_PERSONAS,
+        VITE_COSTO_PREMIO: import.meta.env.VITE_COSTO_PREMIO,
+        VITE_PREMIO_MINIMO: import.meta.env.VITE_PREMIO_MINIMO,
+      } : {}),
+      ...(import.meta.env.VITE_PLANES === "1" ? {
+        VITE_PLANES: import.meta.env.VITE_PLANES,
+        VITE_PRECIOS: import.meta.env.VITE_PRECIOS,
+        VITE_PLAN_EMPRESA: import.meta.env.VITE_PLAN_EMPRESA,
+      } : {}),
     };
   } catch {
     // Fuera de Vite no hay entorno: vacío.

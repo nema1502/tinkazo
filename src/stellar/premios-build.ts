@@ -281,6 +281,8 @@ export interface OpcionesDeLaComision {
   cuentasDelPortero: string[] | null;
   /** El `COSTO_RETIRO` del portero en stroops, o `null` si no se pudo leer. */
   costoDelPortero: bigint | null;
+  /** El `COSTO_RETIRO_ANTES` del portero en stroops: mientras dura un cambio, también lo acepta. Sin él, o `null`, vale uno solo. */
+  costoDeAntesDelPortero?: bigint | null;
   /** Si el portero atiende retiros (`RETIROS` en `1`), o `null` si no se pudo leer. */
   retirosDelPortero: boolean | null;
 }
@@ -344,7 +346,7 @@ export function problemasDeLaComision(env: Record<string, string | undefined>, o
     if (opciones.costoDelPortero === null || opciones.retirosDelPortero === null) {
       problemas.push("No se pudo leer COSTO_RETIRO ni RETIROS de workers/patrocinio/wrangler.toml: sin ellos no se puede comprobar que el portero atienda el cobro.");
     } else {
-      if (opciones.costoDelPortero !== costoCobrado) {
+      if (opciones.costoDelPortero !== costoCobrado && (opciones.costoDeAntesDelPortero ?? null) !== costoCobrado) {
         problemas.push("El costo del retiro del sitio no es el COSTO_RETIRO del portero (workers/patrocinio/wrangler.toml): el portero rechazaría el cobro.");
       }
       if (!opciones.retirosDelPortero) {

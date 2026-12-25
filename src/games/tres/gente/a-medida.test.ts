@@ -1,15 +1,18 @@
 import { Matrix4, Ray, Triangle, Vector3 } from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { clave, SEPARADOR, type Clave } from "../../../personajes/clave";
+import { clave, claveSola, SEPARADOR, VESTIDOR, type Clave } from "../../../personajes/clave";
 import { elegir, PIEZAS } from "../../../personajes/motor";
 import { semilla } from "../../../personajes/semilla";
+import { CATALOGO, enchufe, escribir, NADA } from "../../../vestidor/codigo";
 import { ladosDe } from "../guajojo-3d-gente";
 import { aMedida, elegirMuneco, HECHOS, suyas, traerlas, type AMedida } from "./a-medida";
+import { abrigado } from "./abrigo";
 import { CENTRO, craneo } from "./cabeza";
 import { paleta } from "./colores";
 import { HUESO, TINTA } from "./cosas";
 import { crearGente as crear, moldesGuardados, posar, POSES, type Distancia, type Gente } from "./gente";
 import { Taller } from "./malla";
+import { moldearPelo } from "./pelos";
 import { crearRamo } from "./utileria";
 import { FILA } from "./vinilo";
 
@@ -103,6 +106,41 @@ describe("los personajes hechos a medida", () => {
   it("pesan más que los demás, pero tienen un tope en cada distancia", async () => {
     await traerlas();
     for (const n of DE_MENTIRA) for (const [distancia, tope] of [["cerca", 26_000], ["lejos", 2100], ["muylejos", 1300]] as const) expect(crearGente([k(n)], { distancia }).malla.geometry.drawRange.count / 3, `${n} ${distancia}`).toBeLessThan(tope);
+  });
+
+  it("de noche los lentes oscuros se quedan en casa, también los elegidos en el vestidor: queda su gesto, y los de leer siguen", () => {
+    const sola = claveSola("Beto Rojas")!, antes = { ...VESTIDOR };
+    const cara = (gesto: string, lentes: string): string => {
+      Object.assign(VESTIDOR, enchufe(sola, escribir({ ...NADA, gesto: CATALOGO.gesto.indexOf(gesto) + 1, lentes: CATALOGO.lentes.indexOf(lentes) + 1 })));
+      return elegirMuneco(VESTIDOR.viste<string>(sola, sola) as Clave, abrigado).cara;
+    };
+    try {
+      for (const gesto of CATALOGO.gesto) expect(CATALOGO.lentes.map((l) => cara(gesto, l)), gesto).toEqual(CATALOGO.lentes.map((l) => (/^(?:nada|sol|aviador)$/.test(l) ? gesto : `${gesto} ${l}`)));
+    } finally {
+      Object.assign(VESTIDOR, antes);
+    }
+  });
+
+  it("abrigados siguen siendo ellos: a nadie le crece el pelo, y cada uno lleva lo suyo encima del gorro", async () => {
+    await traerlas();
+    const van = DE_MENTIRA.map((n) => [elegirMuneco(k(n)), elegirMuneco(k(n), abrigado)] as const);
+    for (const [de, va] of van) {
+      expect(va.suelto).toBe(de.suelto);
+      expect(va.cara).toBe(de.cara);
+    }
+    expect(new Set(van.map(([, va]) => va.pelo)).size).toBe(3);
+    /** Los puntos de una tinta que lleva de más contra quien va con el gorro solo. */
+    const puntos = (pelo: string): [x: number, y: number, tinta: number][] => { const t = new Taller(0); moldearPelo(t, craneo("redonda"), pelo, "nada"); return Array.from({ length: t.dat.length / 4 }, (_, i) => [t.pos[3 * i]!, t.pos[3 * i + 1]!, t.dat[4 * i + 3]!]); };
+    const solo = puntos("chulo de su ropa");
+    const [flores, rodetes, flor] = van.map(([, va]) => puntos(va.pelo).slice(solo.length)) as [ReturnType<typeof puntos>, ReturnType<typeof puntos>, ReturnType<typeof puntos>];
+    // Las flores blancas de un lado, la grande del otro, y los dos rodetes arriba, uno a cada lado.
+    expect(flores.length > 100 && flores.every(([x]) => x > 0)).toBe(true);
+    expect(flores.some(([, , tinta]) => tinta === TINTA.blanco)).toBe(true);
+    expect(flor.length > 100 && flor.every(([x]) => x < 0)).toBe(true);
+    const pelo = rodetes.filter(([, , tinta]) => tinta === TINTA.pelo);
+    for (const l of [1, -1]) expect(Math.max(...pelo.filter(([x]) => x * l > 0).map(([, y]) => y))).toBeGreaterThan(16);
+    // El poncho y el gorro suman unos pocos de lejos.
+    for (const n of DE_MENTIRA) for (const [distancia, tope] of [["cerca", 26_000], ["lejos", 2250], ["muylejos", 1400]] as const) expect(crearGente([k(n)], { distancia, vestuario: abrigado }).malla.geometry.drawRange.count / 3, `${n} ${distancia}`).toBeLessThan(tope);
   });
 
   it("con la misma ropa, la cadenita la lleva solo quien la tiene", async () => {

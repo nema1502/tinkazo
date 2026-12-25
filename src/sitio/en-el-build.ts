@@ -9,10 +9,12 @@
  * nuevas no la bajan.
  */
 import { comisionTexto, conLaComision } from "../comision-texto";
+import { costoDelEnvioTexto } from "../costo-del-envio";
 import { conElCostoDelRetiro, costoDelRetiroTexto } from "../costo-del-retiro";
 import { conElEvento, eventoTexto } from "../evento-texto";
 import { cobroEnElBuild } from "../alta-textos-con-cobro";
 import { conLaCuentaDelPremio } from "../cuenta-en-terminos";
+import { type MontosDeLaPagina, montosEnTuMoneda } from "../precios/en-el-build";
 import { ventaAbiertaATodos } from "../stellar/venta-piloto";
 import { cabecera, cabeceraSuelta, pie, type Aqui, type Textos } from "./piezas";
 import { comprobar } from "./paginas/comprobar";
@@ -24,7 +26,7 @@ import { crearCampana } from "./paginas/crear-campana";
 import { evento } from "./paginas/evento";
 import { LECTURA } from "./paginas/lectura";
 import { portada } from "./paginas/portada";
-import { precios } from "./paginas/precios";
+import { precios } from "./paginas/precios-nueva";
 import { PUERTAS } from "./paginas/puertas";
 import type { Entorno } from "./prendido";
 import { sinFlecha } from "./textos";
@@ -34,9 +36,13 @@ export interface Contexto {
   readonly t: Textos;
   readonly comision: { readonly hay: boolean; readonly poner: (texto: string) => string };
   readonly retiro: { readonly hay: boolean; readonly poner: (texto: string) => string };
+  /** Lo que cuesta mandar un premio: los mismos textos y el mismo marcador, con su costo. */
+  readonly envio: { readonly poner: (texto: string) => string };
   readonly evento: { readonly hay: boolean; readonly conDolares: boolean; readonly poner: (texto: string) => string };
   /** La compra de sorteos, abierta para todos. */
   readonly conCompra: boolean;
+  /** Los precios que se dicen también en la moneda de cada persona, o nada con eso apagado. */
+  readonly montos?: MontosDeLaPagina | null;
   /** El cuerpo de hoy, sin tocar. */
   readonly deHoy: string;
 }
@@ -55,6 +61,8 @@ export interface PaginaArmada {
   readonly titulo?: string;
   /** Una mesa de trabajo, a la que nada lleva: va con su nombre arriba y nada más, sin menú ni pie. */
   readonly suelta?: boolean;
+  /** Sin la sangría del archivo, que en una página larga pesa y no se ve. Cada renglón sigue siendo un renglón: ningún texto se junta. */
+  readonly sinSangria?: boolean;
 }
 export type Pagina = (c: Contexto) => PaginaArmada;
 
@@ -65,7 +73,7 @@ export const PAGINAS: Readonly<Record<string, Pagina>> = { "precios.html": preci
 export const tieneCaraNueva = (archivo: string): boolean => archivo === "index.html" || archivo in PAGINAS;
 
 export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>, deHoy: string): Contexto {
-  const comision = comisionTexto("es", env), retiro = costoDelRetiroTexto("es", env), evento = eventoTexto("es", env);
+  const comision = comisionTexto("es", env), retiro = costoDelRetiroTexto("es", env), envio = costoDelEnvioTexto("es", env), evento = eventoTexto("es", env);
   return {
     t: (k) => {
       const v = textos[k];
@@ -74,8 +82,10 @@ export function contexto(env: Entorno, textos: Readonly<Record<string, unknown>>
     },
     comision: { hay: comision !== null, poner: (v) => (comision ? conLaComision(v, comision) : v) },
     retiro: { hay: retiro !== null, poner: (v) => (retiro ? conElCostoDelRetiro(v, retiro) : v) },
+    envio: { poner: (v) => (envio ? conElCostoDelRetiro(v, envio) : v) },
     evento: { hay: evento !== null, conDolares: evento !== null && evento.x !== null, poner: (v) => (evento ? conElEvento(v, evento) : v) },
     conCompra: cobroEnElBuild(env) && ventaAbiertaATodos(env),
+    montos: montosEnTuMoneda(env),
     deHoy,
   };
 }
@@ -110,6 +120,9 @@ function sinEstilos(cabeza: string): string {
 /** Las que se abren desde un enlace, para anotarse o comprobar: ahí no va ninguna salida al blog. Las mismas que mira `blog` en `vite.config.ts`. */
 const SE_ABRE_DESDE_UN_ENLACE = /^s-(?:comprobar|evento|equipos|confirmar|escucha)\b/;
 
+/** La hoja esconde lo de empresas según este atributo, que el armado llena con su variable (`src/campana/bandera.ts`): la página que no lo traía lo suma. */
+const diceSiHayCampanas = (cabeza: string): string => (cabeza.includes("data-campanas=") ? cabeza : cabeza.replace("<html ", '<html data-campanas="%VITE_CAMPANAS%" '));
+
 /** Una página entera con la cara nueva, o `null` si esa página todavía no la tiene. */
 export function paginaNueva(archivo: string, original: string, env: Entorno, textos: Readonly<Record<string, unknown>>): string | null {
   // El bloque de los Términos que depende de su bandera va entre dos comentarios: se resuelve antes de sacarlos.
@@ -124,17 +137,18 @@ export function paginaNueva(archivo: string, original: string, env: Entorno, tex
   const c = contexto(env, textos, html.slice(cuerpo, fin)), p = armar(c);
   const suya = p.sinSusEstilos ? sinEstilos(html.slice(0, cuerpo)) : html.slice(0, cuerpo), conTitulo = p.titulo ? suya.replace('<html lang="es"', () => `<html lang="es" data-titulo-clave="${p.titulo ?? ""}"`) : suya;
   const cabeza = conTitulo.replace("</head>", () => `${[...HOJAS, ...p.hojas].map(hoja).join("\n")}\n${DEL_GRUPO}\n</head>`);
-  // La entrada de las empresas va donde ya iba: esas páginas dicen en `data-campanas` si las campañas están abiertas, y las demás no.
-  const conEmpresas = c.deHoy.includes("data-campana-enlace");
-  return `${cabeza}<body class="sitio ${p.clase}">
-${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", conEmpresas)}
+  // Soy una empresa va en la cabecera de todas, también adentro de Crear campaña. En el pie, donde ya iba.
+  const conEmpresas = c.deHoy.includes("data-campana-enlace"), desdeUnEnlace = SE_ABRE_DESDE_UN_ENLACE.test(p.clase);
+  const pagina = `<body class="sitio ${p.clase}">
+${p.suelta ? cabeceraSuelta() : cabecera(c.t, p.aqui, "", { enLaFila: !desdeUnEnlace, enEmpresas: archivo === "crear-campana.html" })}
 <main>${p.main}
 </main>
-${p.suelta ? "" : pie(c.t, p.aqui, conEmpresas, SE_ABRE_DESDE_UN_ENLACE.test(p.clase) ? false : null)}
+${p.suelta ? "" : pie(c.t, p.aqui, conEmpresas, desdeUnEnlace ? false : null)}
 ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
 </body>
 </html>
 `;
+  return (p.suelta ? cabeza : diceSiHayCampanas(cabeza)) + (p.sinSangria ? pagina.replace(/\n +/g, "\n") : pagina);
 }
 
 /**

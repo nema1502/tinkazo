@@ -4,7 +4,8 @@ import { planQualifier } from "./qualifier";
 import { SAPO_MAX, optsForArc, planThrows, type ArcName } from "./sapo-plan";
 import { FORMA_SAPO, SENTIDO_SAPO, respuestasSapo, type PlanDelSapo } from "./sapo-nino";
 import { AL_AGUA } from "./sapo-coro";
-import { Q_FLY, Q_SHOW, Q_WAVE, tiemposDeTiros } from "./sapo-tiempos";
+import { BOCA_FLY, BOCA_SPIT, Q_FLY, Q_SHOW, Q_WAVE, tiemposDeTiros } from "./sapo-tiempos";
+import { cuandoSalta, mesaDelSapo } from "./sapo-sustos";
 import { assignSlots } from "./slots";
 
 /** Un azar sembrado (mulberry32). */
@@ -29,15 +30,17 @@ function sapo(n: number, premios: number, semilla: number, arco: ArcName): { pla
   const Q = planQualifier(n, prizesAll, SAPO_MAX, rng);
   const fin = Q.finalists;
   const asig = assignSlots(fin.length, Q.finalWinners, rng);
-  const throws = planThrows(fin.length, asig.winnerSlots, rng, optsForArc(arco), true);
+  const { throws, sustos } = mesaDelSapo(planThrows(fin.length, asig.winnerSlots, rng, optsForArc(arco), true), fin.length, asig.winnerSlots, azar(semilla + 1));
   const tFly = Q_SHOW + Q.waves.length * Q_WAVE;
   const linea = tiemposDeTiros(throws, Q.finalWinners.length - 1, tFly + Q_FLY);
   const whoAt = (s: number): number => fin[asig.nameAt[s] as number] as number;
   // Con la última corona puesta, las que no tienen una saltan a la fuente de a una.
   const cae = Math.max(...throws.flatMap((th, i) => (th.kind === "hit" ? [(linea.tiros[i] as { land: number }).land] : []))), sobran = Array.from({ length: fin.length }, (_, s) => s).filter((s) => !asig.winnerSlots.includes(s));
+  // Y antes, con cada argolla que pega en la madera, las que se asustan.
+  const saltan = new Map(sustos.flatMap((x) => x.saltan.map((s, j) => [s, cuandoSalta((linea.tiros[x.tiro] as { land: number }).land + (throws[x.tiro]?.boca ? BOCA_SPIT + BOCA_FLY : 0), j)] as const)));
   const plan: PlanDelSapo = {
     n,
-    alAgua: sobran.map((s, j) => ({ persona: whoAt(s), at: cae + AL_AGUA[0] + (0.6 * j) / Math.max(1, sobran.length - 1) })),
+    alAgua: sobran.map((s, j) => ({ persona: whoAt(s), at: saltan.get(s) ?? cae + AL_AGUA[0] + (0.6 * j) / Math.max(1, sobran.length - 1) })),
     oleadas: Q.waves.map((w, wi) => w.map((persona, j) => ({ persona, at: Q_SHOW + wi * Q_WAVE + 0.1 + (j / Math.max(1, w.length)) * 0.45 }))),
     tFly,
     tiros: throws.map((th, i) => ({
@@ -126,11 +129,13 @@ describe("las respuestas del sapo", () => {
     // La que sigue cae menos de medio segundo después, y todavía no cuenta.
     expect((hits[1] as (typeof hits)[number]).land - primero.land).toBeLessThan(0.5);
     const antes = respuestasSapo(plan, primero.land - 0.1).adelante.quienes;
-    expect(antes).toHaveLength(12);
+    // Las que asustó cada argolla ya están en la fuente, y quedan más que premios.
+    expect(antes).toHaveLength(12 - plan.alAgua.filter((x) => x.at < primero.land).length);
+    expect(antes.length).toBeGreaterThanOrEqual(6);
     // Lo que se ve: la coronada se queda en la mesa, y cuando cayó la última saltan a la fuente las que no tienen corona.
     const ultima = Math.max(...hits.map((h) => h.land));
     for (let t = primero.land; t < ultima + AL_AGUA[0]; t += 0.05) expect(respuestasSapo(plan, t).adelante.quienes).toEqual(antes);
-    let quedaban = 12;
+    let quedaban = antes.length;
     for (let t = ultima; t < plan.duracion - 1e-6; t += 0.05) {
       const quienes = respuestasSapo(plan, t).adelante.quienes;
       for (const h of hits) expect(quienes).toContain(h.persona);

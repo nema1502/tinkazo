@@ -75,6 +75,21 @@ export function logoClaro(rgba: ArrayLike<number>): boolean {
   return transparentes > total * 0.02 && opacos > 0 && oscuros < opacos * OSCUROS_MAXIMO && claros > opacos * CLAROS_MINIMO;
 }
 
+/**
+ * Lo mismo, con los píxeles leídos en chico y su forma. Uno que ya trae su propia placa, blanca y con las esquinas redondas o en círculo, se
+ * lee en todos lados y no necesita otra. Es la decisión de la campaña (`campana/crear/logo.ts`) y la de la foto para compartir
+ * (`logo-de-empresa.ts`): si no, el mismo logo saldría de dos formas. Lo que mira la forma baja recién con uno claro.
+ */
+export async function necesitaLaOscura({ data, width, height }: Pick<ImageData, "data" | "width" | "height">): Promise<boolean> {
+  if (!logoClaro(data)) return false;
+  // Con la punta transparente, la forma se compara punto por punto: no es un dibujo claro con huecos.
+  if ((data[(width + 1) * 4 + 3] ?? 0) > 127) return true;
+  const { formaDe } = await import("../logo-apoyo");
+  return formaDe({ d: data, w: width, h: height }) === "suelto";
+}
+/** El lado del lienzo donde se lee un logo para decidir su placa, el mismo en los dos: alcanza para ver sus píxeles y no traba nada. */
+export const LADO_DE_LECTURA = 64;
+
 /** Las palabras que no cuentan para las iniciales: Banco de la Plaza es BP. */
 const UNIONES = new Set(["de", "del", "la", "las", "los", "el", "y", "e", "o", "en", "the", "of", "and", "&"]);
 

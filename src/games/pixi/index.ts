@@ -1,6 +1,7 @@
 import { playableGame, type Beacon, type Game } from "../../state";
 import { sonidoDelJuego } from "../../sound";
 import { usa3D } from "../engine";
+import { juegoBase } from "../ediciones";
 import { conTope, TOPE_DEL_3D } from "../tope-del-3d";
 import { JUEGOS } from "./kit/catalogo";
 import { PixiInitError, warmPixi } from "./stage";
@@ -21,6 +22,11 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
     if (!usa3D("race")) return (await import("../llamas/carrera")).carreraPixi;
     const [carrera, v] = await Promise.all([import("../llamas/carrera"), import("../llamas/carrera-3d")]);
     return carrera.carreraPixi3D(v.crearVista3D);
+  },
+  // La carrera de noche: el mismo juego con el lugar, la luz y la ropa de su edición, que bajan solo acá.
+  salar: async () => {
+    const [carrera, e, v] = await Promise.all([import("../llamas/carrera"), import("../llamas/carrera-salar-edicion"), usa3D("salar") ? import("../llamas/carrera-3d") : null]);
+    return carrera.carreraDeEdicion(e.EDICION_SALAR, v?.crearVista3D ?? null);
   },
   wheel: async () => (await import("./wheel")).wheelPixi,
   tombola: async () => (await import("./tombola")).tombolaPixi,
@@ -52,7 +58,7 @@ const PIXI: Partial<Record<Game, () => Promise<Launch>>> = {
  */
 export async function preloadPixi(game: Game, nombres?: readonly string[]): Promise<void> {
   // Si el juego se ve en 3D, también baja su módulo (three.js viaja en un trozo propio que se comparte entre juegos).
-  const tres = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game, undefined, nombres)) : undefined;
+  const tres = usa3D(game) && juegoBase(game) !== "race" ? import("../tres/registro").then((m) => m.precargar3D(game, undefined, nombres)) : undefined;
   await Promise.all([PIXI[game]?.(), warmPixi(), tres]);
 }
 
@@ -80,7 +86,7 @@ export async function playPixi(game: Game, names: string[], winners: readonly nu
   // Si algo no baja (el wifi del evento se cortó justo), todavía no se montó nada: quien llama sigue con el mundo.
   let launch: Launch | null;
   try {
-    const pedido = usa3D(game) && game !== "race" ? import("../tres/registro").then((m) => m.lanzador3D(game)) : load();
+    const pedido = usa3D(game) && juegoBase(game) !== "race" ? import("../tres/registro").then((m) => m.lanzador3D(game)) : load();
     launch = await conTope<Launch | null>(pedido, usa3D(game) ? tope : null, null);
   } catch {
     return false;

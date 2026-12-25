@@ -32,7 +32,7 @@ const LA_TECLA = "#tecla, #btn-freeze, #siguiente";
 
 /**
  * Si la persona venía de tocar Sortear cuando se abrió Entrar: ahí sigue lo suyo, sin saludo. Vale lo último que tocó en la página, sin
- * contar lo de adentro de una ventana ni un aviso, que son parte del mismo camino. Se anota desde el arranque: lo que viste las ventanas
+ * contar lo de adentro de una ventana, ni un aviso, ni el error del sello con sus botones, que son parte del mismo camino. Se anota desde el arranque: lo que viste las ventanas
  * puede llegar cuando Entrar ya está abierta.
  */
 export const vieneDeLaTecla = (): boolean => (toque ? toque.closest(LA_TECLA) !== null : deLaPaginaAnterior);
@@ -57,11 +57,13 @@ export function oirLosToques(): void {
     /* sin almacenamiento, saluda */
   }
   document.addEventListener("click", (e) => {
-    if (e.target instanceof Element && !e.target.closest(".modal-back, .cuenta-lista, .wallet-notice")) toque = e.target;
+    if (e.target instanceof Element && !e.target.closest(".modal-back, .ent-velo, .cuenta-lista, .wallet-notice, #seal-status")) toque = e.target;
   }, true);
 }
 
 export interface SorteoParaDibujar {
+  /** Lo que se lleva cada uno de `ganaron`, en su mismo orden. Sin esto, `premio` es de todos. */
+  premios?: readonly string[];
   premio: string;
   /** Quienes ganaron, si se saben y se pueden mostrar. Vacío en un sorteo sin hacer, en Turnos y en Amigo secreto. */
   ganaron: readonly string[];

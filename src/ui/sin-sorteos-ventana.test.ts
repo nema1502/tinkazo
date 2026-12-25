@@ -256,3 +256,18 @@ describe("quien nunca tuvo sorteos oficiales", () => {
     expect(titulo()).toBe("Se te acabaron los sorteos oficiales");
   });
 });
+
+describe("en el toque de Sellar no aparece nada nuevo (#775)", () => {
+  it("con Quiero más eventos prendido, Se te acabaron es la misma ventana", async () => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    try {
+      const m = await cargar();
+      void m.ventana.abrirSeAcabaron({ oferta: async () => SIN_NADA });
+      await soltar();
+      expect(principales().map((b) => b.textContent)).toEqual(["Sortear en Prueba"]);
+      expect(dlg().textContent).not.toContain("Quiero más eventos");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

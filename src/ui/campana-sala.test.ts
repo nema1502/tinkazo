@@ -228,6 +228,8 @@ describe("abrir la inscripción", () => {
       ["ya-existe", "Ya se abrió. Pedile otro archivo a Tinkazo."],
       ["vencida", "Esta campaña ya terminó."],
       ["cupo-campanas", "Cupo de hoy lleno. Avisale a Tinkazo."],
+      ["cupo-evento", "Hoy ya abriste esta campaña muchas veces. Probá mañana. Si es para hoy, escribinos a hola@tinkazo.app."],
+      ["cupo-cuenta", "Hoy ya abriste muchas campañas. Probá mañana. Si es para hoy, escribinos a hola@tinkazo.app."],
       ["forma", "Este archivo no es una campaña."],
       ["origen", "Sin conexión. Probá de nuevo."],
       ["evento-devuelto", "Este evento se devolvió. Si cambió el día, armá la campaña con el día nuevo."],

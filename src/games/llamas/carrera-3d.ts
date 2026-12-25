@@ -5,8 +5,9 @@ import {
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { guirnalda } from "../navidad";
+import { armadoPorPartes, deUnaPasada } from "../tres/armado";
 import { Gobernador3D, ajustes3D, arranqueCarrera3D, entornoDelEquipo3D, type Ajustes3D } from "../tres/calidad";
-import type { ConFiesta } from "../tres/fiesta";
+import type { ConFiesta, MundoDeFiesta } from "../tres/fiesta";
 import { crearFiesta } from "../tres/fiesta/escena";
 import { ALTO_DE_ALGUIEN, SEPARA } from "../tres/fiesta/pasos";
 import { esconderSinPlaca, medirCuadros, vigilarContexto, type MotivoSalida } from "../tres/salida-2d";
@@ -29,7 +30,10 @@ import {
 import { sinAzarDeTres } from "./carrera-3d-ids";
 import { crearEfectos3D } from "./carrera-3d-obstaculos";
 import { crearLider3D, modoLider } from "./carrera-3d-lider";
+import { crearSale } from "./carrera-3d-sale";
+import { ROSADO } from "./carrera-salida";
 import { crearFoto3D, type Foto3D } from "./foto-de-llegada-3d";
+import { SIN_REFLEJO, sinReflejo, type Horizonte, type LlamaEnElCuadro } from "./carrera-edicion";
 import { luzDe } from "./carrera-luz";
 import { motionReduced } from "../../state";
 import type { Momento } from "./llama";
@@ -192,8 +196,8 @@ const MARCA_COLOR = 0xf3ead8;
 const MARCA_LUGAR = { x: 60, y: 92 };
 
 /** El aviso de los sustos ("!", "?!"), siempre mirando a la cámara. */
-function crearAviso(raiz: Group): { aviso: Sprite; avisoMat: SpriteMaterial } {
-  const avisoMat = new SpriteMaterial({ map: null, transparent: true, depthTest: false, fog: false });
+function crearAviso(raiz: Group, map: Texture | null): { aviso: Sprite; avisoMat: SpriteMaterial } {
+  const avisoMat = new SpriteMaterial({ map, transparent: true, depthTest: false, fog: false });
   const aviso = new Sprite(avisoMat);
   aviso.position.set(MARCA_LUGAR.x, MARCA_LUGAR.y, 0);
   aviso.scale.set(MARCA_ALTO, MARCA_ALTO, 1);
@@ -223,8 +227,8 @@ function poner(r: LlamaRig, P: Piezas, c: Corredora3D, t: number): void {
   const aviso = avisoDe(c.momento), tex = aviso ? P.avisos[aviso] : null;
   r.aviso.visible = !!tex;
   if (tex) {
+    // Cambiar de dibujo no cambia el programa. Pedirlo en cada cuadro lo volvía a buscar por cada llama con su marca puesta.
     r.avisoMat.map = tex;
-    r.avisoMat.needsUpdate = true;
     r.aviso.scale.set(aviso === "!" ? 30 : 44, MARCA_ALTO, 1);
   }
 }
@@ -321,7 +325,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // El árbol, las luces de la tribuna y la nieve (`carrera-navidad-3d.ts`): detrás de la pista, donde no corre nadie.
   const fiesta = o.navidad ? crearNavidad3D(escena, basura, o.tema === "claro") : null;
   // La luz del tema (`carrera-luz.ts`): el día en el claro, el atardecer de siempre en el oscuro.
-  const luz = luzDe(o.tema);
+  const luz = o.edicion?.luz ?? luzDe(o.tema);
   // El color del horizonte: donde el cielo y la niebla se juntan.
   const HORIZONTE = new Color(luz.horizonte);
   escena.fog = new Fog(HORIZONTE, NIEBLA[0], NIEBLA[1]);
@@ -332,12 +336,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   sol.position.set(...solDesde);
   escena.add(sol);
   escena.add(sol.target);
-  const telon = crearTelon3D(basura, o.tema);
-  camara.add(telon.grupo);
-  const polvo = crearPolvo(basura, o.tema);
-  escena.add(...polvo.puntos);
   /** La hora del juego, para lo que se mece con el viento. Con movimiento reducido, nada se mece. */
   const viento = { value: 0 }, quieto = motionReduced();
+  // Otro lugar y otra hora (`carrera-edicion.ts`): pone su cielo, su piso y lo que hay alrededor. La carrera es la misma.
+  const lugar = o.edicion?.mundo3D({ escena, camara, renderer, guarda: basura, ajustes: () => ajustes, quieto, color: (p) => o.colores(p).manta }) ?? null;
+  const telon = lugar ? null : crearTelon3D(basura, o.tema);
+  if (telon) camara.add(telon.grupo);
+  const polvo = crearPolvo(basura, o.tema, lugar ? { polvo: 0xa9bdf2, brillos: 0xffd9a0 } : undefined);
+  escena.add(...polvo.puntos);
+  if (lugar) for (const x of polvo.puntos) x.layers.set(SIN_REFLEJO);
 
   let fijo: Group | null = null;
   let fijoBasura = new Basura();
@@ -364,12 +371,13 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   grupoLlamas.matrixWorldAutoUpdate = false;
   escena.add(grupoLlamas);
   const [solX, solY, solZ] = solDesde, alRas = Math.hypot(solX, solZ);
-  const tropilla = crearTropilla(basura, { dx: -solX / alRas, dz: -solZ / alRas, largo: Math.min(1.5, alRas / solY), fuerza: o.tema === "claro" ? 0.3 : 0.36 }, piezas.gorro, ajustes.particulas <= 0.25);
+  const tropilla = crearTropilla(basura, { dx: -solX / alRas, dz: -solZ / alRas, largo: Math.min(1.5, alRas / solY), fuerza: lugar ? 0.3 : o.tema === "claro" ? 0.3 : 0.36 }, piezas.gorro, ajustes.particulas <= 0.25);
   escena.add(tropilla.grupo);
-  const conGente = (quienes: Quienes3D): Jinetes3D => crearJinetes(escena, quienes, ajustes.particulas <= 0.25, { tela: tropilla.tela, manta: (p) => o.colores(p).manta }, !!o.chica);
+  const conGente = (quienes: Quienes3D): Jinetes3D => crearJinetes(escena, quienes, ajustes.particulas <= 0.25, { tela: tropilla.tela, manta: (p) => o.colores(p).manta }, !!o.chica, { vestuario: o.edicion?.vestuario, farol: lugar?.farol });
   let jinetes = o.quienes ? conGente(o.quienes) : null;
   aplicarAjustes = () => {
-    const mapa = !caja && ajustes.sombras === "mapa";
+    // En una edición con agua, el lugar de la sombra de verdad es del reflejo.
+    const mapa = !caja && !lugar && ajustes.sombras === "mapa";
     renderer.shadowMap.enabled = mapa;
     renderer.shadowMap.type = PCFShadowMap;
     sol.castShadow = mapa;
@@ -380,14 +388,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       sol.shadow.bias = -0.0006;
       sol.shadow.intensity = o.tema === "claro" ? 0.62 : 0.72;
     } else sol.shadow.map?.dispose();
-    tropilla.sombraDeVerdad(mapa);
+    tropilla.sombraDeVerdad(mapa || !!lugar);
     tropilla.liviana(ajustes.particulas <= 0.25);
     jinetes?.liviana(ajustes.particulas <= 0.25);
     campo?.densidad(poblado(ajustes.particulas));
+    lugar?.alCambiarNivel();
   };
   aplicarAjustes();
   // Los obstáculos de la recta que se mueven: piedras, polvo, rayas de viento y pasto (`carrera-3d-obstaculos.ts`).
-  const efectos3D = crearEfectos3D(escena, basura);
+  const efectos3D = crearEfectos3D(escena, basura, lugar?.colores.efectos);
   // La piedrita del tropiezo, que sale despedida: una pieza aparte que se pone en cada cuadro, apoyada en el piso como las fijas.
   const piedritaTropiezo = new Mesh(basura.add(geoRoca()), basura.add(new MeshLambertMaterial({ color: 0xc9b2a6, vertexColors: true })));
   piedritaTropiezo.visible = false;
@@ -495,7 +504,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     const X = (px: number): number => px * s;
     const Z = (py: number): number => py * s * ZC;
     const mat = (c: number, extra: { flat?: boolean } = {}): MeshLambertMaterial => B.add(new MeshLambertMaterial({ color: c, flatShading: extra.flat ?? true }));
-    const cajas = new Cajas();
+    const cajas = new Cajas(), rayas = lugar ? new Cajas() : cajas;
     /** Una caja que va junto con las demás, en un solo dibujo. */
     const caja = (c: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void => cajas.caja(c, x0, x1, y0, y1, z0, z1);
     const geoPalo = B.add(new CylinderGeometry(1, 1, 1, 8, 1));
@@ -516,11 +525,12 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     jinetes?.acomodar(lugares);
     // La iglesia del pueblo, al lado de donde se junta la gente y sin taparla.
     const xIglesia = meta ? meta.x0 - 6 : X(g.metaX) - 5;
-    campo = armarCampo(fijo, B, g, { tema: o.tema, zTop, zBot, andenes: andenes.filter((a) => a.pisos).map((a) => ({ x0: a.x0, x1: a.x1, fondo: fondoDe(a, zTop) })), ocupado: (x, z) => Math.abs(x - xIglesia) < 5.4 || andenes.some((a) => !a.pisos && ocupa(a, x, z)), reloj: viento, chico: !!o.chica });
+    const comoCampo = { tema: o.tema, zTop, zBot, andenes: andenes.filter((a) => a.pisos).map((a) => ({ x0: a.x0, x1: a.x1, fondo: fondoDe(a, zTop) })), ocupado: (x: number, z: number) => Math.abs(x - xIglesia) < 5.4 || andenes.some((a) => !a.pisos && ocupa(a, x, z)), reloj: viento, chico: !!o.chica };
+    campo = lugar ? lugar.armar(fijo, B, g, comoCampo) : armarCampo(fijo, B, g, comoCampo);
     campo.densidad(poblado(ajustes.particulas));
 
     // Lo que decora el lodo y el viento sale de un hash del lugar; las rocas y las matas vienen en la lista (`g.rocas`).
-    {
+    if (!lugar) {
       const lista: Record<string, { x: number; z: number; r: number }[]> = { barro: [], viento: [] };
       const T = 150 * u;
       g.zonas.forEach((z, zi) => {
@@ -537,15 +547,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       for (const it of lista.viento ?? []) caja(0xffffff, it.x - 0.9 - it.r * 1.3, it.x + 0.9 + it.r * 1.3, 0.07 + it.r * 0.2, 0.13 + it.r * 0.2, it.z - 0.05, it.z + 0.05);
     }
 
-    armarIglesia(fijo, B, o.tema, xIglesia, campo.altura(xIglesia, campo.borde(xIglesia) + 2.6), campo.borde(xIglesia) + 2.6);
+    if (!lugar) armarIglesia(fijo, B, o.tema, xIglesia, campo.altura(xIglesia, campo.borde(xIglesia) + 2.6), campo.borde(xIglesia) + 2.6);
 
     // Los carriles de la recta: el camino de tierra marcado con cal, desde un poco antes de los portones hasta la meta.
-    const cal = o.tema === "claro" ? 0xfffaf0 : 0xf4e4d6;
+    const cal = lugar?.colores.cal ?? (o.tema === "claro" ? 0xfffaf0 : 0xf4e4d6);
     {
       const aR = X(Math.max(g.Xs - 160 * u, g.F0)), bR = X(g.metaX);
       const alto = (g.carY1 - g.carY0) / Math.max(1, g.carN);
       for (let j = 0; j <= g.carN; j++) {
-        rayaDeCal(cajas, cal, aR, bR, Z(g.carY0 + j * alto), j * 7);
+        rayaDeCal(rayas, cal, aR, bR, Z(g.carY0 + j * alto), j * 7);
       }
     }
 
@@ -562,19 +572,19 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     }
 
     // Los postes del borde de atrás, uno cada 0,2 anchos de pantalla, con la soga y sus banderines.
-    armarBanderines(fijo, B, g, zTop - 0.05, viento, g.rotuloSalida && g.w >= g.h ? LETRERO + 1.4 : -Infinity);
+    if (!lugar) armarBanderines(fijo, B, g, zTop - 0.05, viento, g.rotuloSalida && g.w >= g.h ? LETRERO + 1.4 : -Infinity);
 
     /** El arco de la meta pasa por encima de la llama más alta, también cuando la que gana salta debajo. */
     const alturaDelArco = Math.max(153 * u, g.altoLlama + 30 * u) * s;
     // La salida: una raya de cal y, atrás, el corral con su cerca.
     {
       const zA = Z(g.bordeCorral.arriba), zB = Z(g.bordeCorral.abajo);
-      calDeLadoALado(cajas, cal, -0.2, 0.4, zA, zB, 1);
+      calDeLadoALado(rayas, lugar?.colores.meta ?? cal, -0.2, 0.4, zA, zB, 1);
       const x0 = X(-g.corral);
       // Atrás, un muro de pirca. Adelante, apenas una hilera de piedras: algo más alto se vería cruzado delante de las llamas de esa fila,
       // aunque no las toque.
-      armarPirca(fijo, B, o.tema, x0, 0, zA, 1.45, 0.3, !!o.chica);
-      armarPirca(fijo, B, o.tema, x0, 0, zB, 0.42, 0.3, !!o.chica);
+      armarPirca(fijo, B, o.tema, x0, 0, zA, 1.45, 0.3, !!o.chica, lugar?.colores.piedra);
+      armarPirca(fijo, B, o.tema, x0, 0, zB, 0.42, 0.3, !!o.chica, lugar?.colores.piedra);
       if (g.conPorton) {
         const x = X(g.gateX);
         for (const [z, alto] of [[zA, 2.2], [zB, 0.8]] as const) caja(0x6b4a2c, x - 0.2, x + 0.2, 0, alto, z - 0.2, z + 0.2);
@@ -612,11 +622,11 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     {
       const xm = X(g.metaX);
       const zA = Z(g.bordeMeta.arriba), zB = Z(g.bordeMeta.abajo);
-      calDeLadoALado(cajas, cal, xm, 0.42, zA, zB, 2);
+      calDeLadoALado(rayas, lugar?.colores.meta ?? cal, xm, 0.42, zA, zB, 2);
       const alto = alturaDelArco + 1.1;
       // Los postes van finos: en la llegada la cámara mira la línea de costado desde su mismo plano, y el poste de este lado, ancho, quedaba
       // justo sobre la línea en la pantalla y tapaba la nariz que la cruzaba. En el instante del cruce además se apagan un poco.
-      const antes = fijo.children.length, suyo = armarArco(fijo, B, xm, zB - zA + 1, !!o.chica);
+      const antes = fijo.children.length, suyo = lugar ? lugar.arco(fijo, B, xm, zB - zA + 1) : armarArco(fijo, B, xm, zB - zA + 1, !!o.chica);
       postesMeta = suyo.materiales;
       // En crema: el amarillo es de quien gana.
       const letrero = rotulo(g.rotuloMeta, 0xfff3df, xm, alto + 1.8, (zA + zB) / 2, Math.max(7, (zB - zA) * 0.5), 2.2);
@@ -628,7 +638,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     }
 
     // Los andenes de tierra y piedra: ahí se sientan, en su aguayo, quienes ya no corren.
-    for (const a of andenes) armarAndenes(cajas, a, { tierra: luz.tribuna, piedra: o.tema === "claro" ? 0xa79f97 : 0x9a8189 });
+    for (const a of andenes) armarAndenes(cajas, a, { tierra: lugar?.colores.tierra ?? luz.tribuna, piedra: lugar?.colores.piedra ?? (o.tema === "claro" ? 0xa79f97 : 0x9a8189) });
     andenesMundo = { x0: 0, x1: 0, z: 0, y: 0 };
     if (meta) {
       const xm = X(g.metaX), { x0, x1, pisos, frente: baseZ, alto, sube, hondo } = meta;
@@ -652,6 +662,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     }
 
     cajas.armar(fijo, B);
+    lugar?.pintarCal(rayas, fijo, B);
 
     /* -- ayudas de arriba -- */
     function rotulo(txt: string, color: number, x: number, y: number, z: number, ancho: number, alto: number): Mesh | null {
@@ -690,10 +701,13 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   const cinta = crearCinta(escena, basura, !!o.chica);
   // En el video el arco no se ve, y la cinta quedaría atada a nada.
   for (const x of cinta.mallas) x.userData.fueraDelVideo = true;
-  const lider = crearLider3D(modoLider(), {
+  const sinLasMarcas = escena.children.length, lider = crearLider3D(modoLider(), {
     escena, basura, tinta: piezas.tinta,
     duenia: (persona) => llamas.get(persona)?.rig,
   });
+  const sale = o.chica ? null : crearSale(escena, basura, ROSADO); // en la portada nadie se queda
+  // Las marcas de quien va adelante y de quien se queda están en el piso: en el agua se veían dos veces.
+  if (lugar) for (const x of escena.children.slice(sinLasMarcas)) sinReflejo(x);
 
   /** La fiesta de quien ganó, en este mundo (`tres/fiesta.ts`): si ya empezó y a qué hora. */
   let enFiesta = false, desdeFiesta: number | null = null;
@@ -701,10 +715,10 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   let pasandoLaMeta = 3.6;
   // Sin `conSuGente`: la fiesta pone a todos alrededor de quien ganó, con la cara a la vista, y acá cada uno deja su llama o su aguayo (`seQuedaAca`).
   const suFiesta: ConFiesta = {
+    vestuario: o.edicion?.vestuario,
     fiesta() {
       enFiesta = true;
-      const alto = 3;
-      return {
+      const alto = 3, enLaMeta: MundoDeFiesta = {
         // Pasando la meta, en el medio de la pista: atrás quedan los andenes, el arco y la montaña. La meta cambia de lugar si se gira el
         // celular con el estadio abierto: la tarima va con ella.
         get lugar() {
@@ -720,8 +734,10 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
         // Quien gana no lleva nada en la cabeza: la cinta de la meta, atada como vincha, quedaba debajo del sombrero o del pelo y se veía como una
         // mancha. Del cielo no cae nada: el papel picado es de la piñata.
         cae: "nada",
+        ...lugar?.fiesta(() => enLaMeta.lugar),
         ...(jinetes ? { gente: { donde: (persona) => jinetes?.donde(persona, llamas.get(persona)?.rig) ?? null, sacar: (persona) => jinetes?.sacar(persona) } } : {}),
       };
+      return enLaMeta;
     },
   };
   // La arma la misma pieza que en los demás juegos (`tres/fiesta/`). En una caja de la página nadie gana.
@@ -741,6 +757,9 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   // Sin suavizado en un equipo justo: la foto sale con grano, y son cuatro veces menos memoria.
   const nuevaFoto = (): Foto3D => crearFoto3D(renderer, !!renderer.getContextAttributes()?.antialias && ajustes.particulas > 0.25);
   let enCalma = false;
+  const armada = armadoPorPartes(renderer, escena, camara, undefined, o.caja, lugar?.aparte);
+  /** El mundo se arma otra vez cuando cambia la pantalla. */
+  let mirado: Group | null = null;
 
   function frame(e: Entrada3D): void {
     sinAzarDeTres(() => cuadro(e));
@@ -779,7 +798,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     // Las llamas: se crean cuando aparecen y se tiran cuando se van.
     const vistas = new Set<number>();
     let escSum = 0;
-    const corren: Corre[] = [], hocicos: Hocico[] = [], lados = e.angosta ? ladosDeFrente(e.gente.filter((c) => c.momento?.kind !== "echada")) : null;
+    const corren: Corre[] = [], enCuadro: LlamaEnElCuadro[] = [], hocicos: Hocico[] = [], lados = e.angosta ? ladosDeFrente(e.gente.filter((c) => c.momento?.kind !== "echada")) : null;
     // En la foto la primera es la que se ve primera: el hocico dibujado, que sube y baja con el paso, llega justo adonde dice la cuenta.
     const acomoda = MathUtils.smoothstep(e.corona, ...SE_ACOMODA), delPaso = acomoda * (1 - MathUtils.smoothstep(e.corona, 0, 0.5));
     // Quienes ya se encendieron en la foto llevan su walqa. Hasta ese momento nadie la tiene a la vista.
@@ -789,7 +808,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       let l = llamas.get(c.persona);
       if (!l) {
         const huesos = tropilla.crear(o.colores(c.persona));
-        const rig: LlamaRig = { ...huesos, ...crearAviso(huesos.raiz), postura: nuevaPostura() };
+        const rig: LlamaRig = { ...huesos, ...crearAviso(huesos.raiz, piezas.avisos["!"]), postura: nuevaPostura() };
+        if (lugar) rig.aviso.layers.set(SIN_REFLEJO);
         grupoLlamas.add(rig.raiz);
         l = { rig, cabeza: new Vector3(), pie: new Vector3(), vista: false };
         llamas.set(c.persona, l);
@@ -829,6 +849,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       l.cabeza.set(p.x + 6 * p.escala, p.y + LLAMA_ALTO * p.escala, p.z);
       escSum += c.esc;
       corren.push({ persona: c.persona, x: p.x, y: p.y, z: p.z, escala: p.escala, velocidad: c.momento?.kind === "echada" ? 0 : c.velocidad });
+      if (lugar) enCuadro.push({ persona: c.persona, rig: l.rig, andar: c.andar, velocidad: c.momento?.kind === "echada" ? 0 : c.velocidad, escala: p.escala, pisa: c.andar.zancada * c.esc * s, echada: c.momento?.kind === "echada" });
     }
     for (const [persona, l] of [...llamas]) {
       if (vistas.has(persona)) continue;
@@ -839,6 +860,8 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
 
     // Quien va adelante en este momento: la marca que se eligió con `?lider=` (por defecto, el aro dorado).
     lider.frame(e, s);
+    const seQueda = e.sale ? llamas.get(e.sale.persona) : undefined;
+    sale?.cuadro(e.t, seQueda?.rig.raiz, e.sale?.k ?? 0);
 
     efectos3D.frame(e.efectos, e.u);
     piedritaTropiezo.visible = !!e.piedrita;
@@ -926,15 +949,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     const t3 = quieto ? 0 : e.t;
     viento.value = t3;
     tropilla.hora(t3);
-    telon.cuadro(t3, camara, dondeTerminaElCampo(giro), giro, metaMundo > 0 ? Math.max(0, Math.min(1, camara.position.x / metaMundo)) : 0);
+    telon?.cuadro(t3, camara, dondeTerminaElCampo(giro), giro, avanceDe());
     // El polvo de los que llegan cubre el cambio de un grupo por otro.
     const relevo = geometriaDeAhora.relevos?.find((r) => e.t > r.t - 1 && e.t < r.entran + 1) ?? null;
-    polvo.cuadro(t3, (H * renderer.getPixelRatio()) / (2 * Math.tan((camara.fov * Math.PI) / 360)), pose.mira, corren, ajustes.particulas, relevo && { tau: e.t < relevo.t ? e.t - relevo.t : Math.max(0, e.t - relevo.entran), x0: relevo.x0 * s, x1: relevo.x1 * s, z0: relevo.y0 * s * ZC, z1: relevo.y1 * s * ZC });
+    polvo.cuadro(t3, (H * renderer.getPixelRatio()) / (2 * Math.tan((camara.fov * Math.PI) / 360)), pose.mira, lugar ? [] : corren, ajustes.particulas, relevo && { tau: e.t < relevo.t ? e.t - relevo.t : Math.max(0, e.t - relevo.entran), x0: relevo.x0 * s, x1: relevo.x1 * s, z0: relevo.y0 * s * ZC, z1: relevo.y1 * s * ZC });
     grupoLlamas.updateMatrixWorld(true);
     for (const [persona, l] of llamas) l.rig.sinAguayo = jinetes?.tendio(persona, e.t) ?? false;
     tropilla.volcar([...llamas.values()].map((l) => l.rig));
     jinetes?.cuadro({
-      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
+      t: t3, hora: e.t, corren: e.gente, rig: (persona) => llamas.get(persona)?.rig, ganan: encendidas, golpe: e.corona > 0 || tauDeFiesta >= 0, desdeElGolpe: tauDeFiesta >= 0 ? Infinity : e.corona, ...(tauDeFiesta >= 0 ? { fiesta: tauDeFiesta } : {}), miran: e.sale && seQueda ? { persona: e.sale.persona, x: seQueda.cabeza.x, y: seQueda.cabeza.y, z: seQueda.cabeza.z, k: e.sale.k } : null, angosta: e.angosta ?? null, camara, alto: H * renderer.getPixelRatio(),
     });
     sol.target.position.set(pose.mira[0], 0, pose.mira[2]);
     sol.position.set(pose.mira[0] + solDesde[0], solDesde[1], pose.mira[2] + solDesde[2]);
@@ -942,9 +965,21 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     fiesta?.cuadro(e.t, camara);
     // La fiesta pone lo suyo antes de elegir cómo se pinta: acá se entera el juego de que ya empezó.
     const deshacer = festejo?.cuadro(pose);
+    if (lugar) {
+      // Con la cámara ya en su lugar, también en la fiesta.
+      camara.updateMatrixWorld();
+      lugar.cuadro({
+        tropilla: tropilla.grupo, t: t3, hora: e.t, llamas: enCuadro, horizonte: elHorizonte, foto: !!e.foto && !enFiesta,
+        boca: (persona) => {
+          const q = jinetes?.donde(persona, llamas.get(persona)?.rig);
+          return q ? { x: q.x + 0.24 * q.alto, y: q.y + 0.68 * q.alto, z: q.z, alto: q.alto } : null;
+        },
+      });
+    }
     // La fiesta es a todo color: la foto termina con el golpe.
     if (e.foto && !enFiesta) {
       foto3D ??= nuevaFoto();
+      lugar?.reflejar();
       const ganan = encendidas.flatMap((persona) => llamas.get(persona)?.rig ?? []);
       foto3D.pintar(escena, camara, e.foto, ganan.length ? {
         piezas: [tropilla.grupo, ...(jinetes?.mallas ?? [])],
@@ -955,10 +990,17 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       if (e.angosta) (foto3D ??= nuevaFoto()).preparar(escena, camara);
       else {
         foto3D?.olvidar();
-        // Con la final ya largada y lejos de la recta, los programas de la foto se arman de a uno, cada pocos cuadros.
-        if (e.t >= (e.horas[0] ?? Infinity) && ++cuadrosTranquilos % 4 === 0) (foto3D ??= nuevaFoto()).adelantar(escena, camara);
+        // Con la final ya largada y lejos de la recta, los programas de la foto se arman de a uno, cuadro por medio.
+        if (e.t >= (e.horas[0] ?? Infinity) && ++cuadrosTranquilos % 2 === 0) (foto3D ??= nuevaFoto()).adelantar(escena, camara);
       }
-      renderer.render(escena, camara);
+      if (mirado !== fijo) {
+        mirado = fijo;
+        deUnaPasada(escena);
+      }
+      if (armada()) {
+        lugar?.reflejar();
+        renderer.render(escena, camara);
+      }
     }
     velo?.pintado();
     deshacer?.();
@@ -989,6 +1031,16 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       }
       auditoria.puestos = e.gente.map((c) => ({ persona: c.persona, x: colocar(c, e.u).x, z: colocar(c, e.u).z }));
     }
+  }
+
+  /** Cuánto va de la carrera, por dónde está la cámara. */
+  const avanceDe = (): number => (metaMundo > 0 ? Math.max(0, Math.min(1, camara.position.x / metaMundo)) : 0);
+
+  /** Lo que una edición necesita saber de la cámara, como está en este momento. */
+  function elHorizonte(): Horizonte {
+    camara.getWorldDirection(v);
+    const giro = Math.atan2(-v.x, -v.z);
+    return { base: dondeTerminaElCampo(giro), giro, avance: avanceDe() };
   }
 
   /** A qué altura de la pantalla (de -1 a 1) se termina el campo delante de la cámara: ahí se apoya el telón. */
@@ -1099,7 +1151,9 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       jinetes?.destruir();
       llamas.clear();
       lider.destruir();
+      sale?.destruir();
       foto3D?.destruir();
+      lugar?.soltar();
       fijoBasura.vaciar();
       basura.vaciar();
       if (caja) {

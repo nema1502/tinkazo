@@ -124,15 +124,17 @@ export type Estado = "reservado" | "enviado" | "ok" | "fallo" | "devuelto";
  * cuenta y la extensión de su renta (`reservarGasto`: una fila en `uso` y nada más). Los `v3-…` son de los eventos del contrato v3
  * (`reservarV3`), que cuentan por evento.
  */
-export type Metodo = "seal" | "draw" | "crear" | "extender" | MetodoDeEvento;
+export type Metodo = "seal" | "draw" | "crear" | "extender" | "permiso" | MetodoDeEvento;
 /** Lo que pasa por `reservar`: lo que cuenta en el cupo del mes. */
 export type MetodoDeSorteo = "seal" | "draw";
 /** Lo que pasa por `reservarGasto`: lo de la llave que no es un sello ni un sorteo. */
-export type MetodoDeGasto = "crear" | "extender";
+export type MetodoDeGasto = "crear" | "extender" | "permiso";
+/** De qué bolsa sale cada uno. */
+const BOLSA_DEL_GASTO: Readonly<Record<MetodoDeGasto, Exclude<Bolsa, "sello">>> = { crear: "crear", extender: "renta", permiso: "permiso" };
 /** Quién paga los sorteos de un derecho (`derechos.pagador`). Sin decir nada, el proveedor, como siempre. */
 export type Pagador = "proveedor" | "portero";
 /** Las bolsas de 24 horas de la llave (`gastoDeBolsa`): cada una con su techo en el código (`llave/topes-llave.ts`). */
-export type Bolsa = "crear" | "sello" | "renta";
+export type Bolsa = "crear" | "sello" | "renta" | "permiso";
 
 export interface FilaUso {
   hash: string;
@@ -395,6 +397,7 @@ export class Cupos {
     this.crearSorteosDevueltos();
     this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
+    this.crearIndiceDeSueltos();
     this.eventos = new Eventos(sql);
     this.eventosV3 = new EventosV3(sql);
   }
@@ -450,6 +453,18 @@ export class Cupos {
       this.sql.exec("CREATE TABLE IF NOT EXISTS devoluciones_a_mano (hash TEXT PRIMARY KEY, persona TEXT NOT NULL, motivo TEXT NOT NULL, ref TEXT NOT NULL, sorteos INTEGER NOT NULL, ms INTEGER NOT NULL)");
     } catch {
       this.sinDevolucionesAMano = true;
+    }
+  }
+
+  /**
+   * El índice con el que se cuentan los pagos sueltos de una orden (`Cobros`). Con su propio try/catch: sin él, esa cuenta
+   * recorre la tabla una vez por orden y por vuelta de lectura, más lento y con el mismo resultado.
+   */
+  private crearIndiceDeSueltos(): void {
+    try {
+      this.sql.exec("CREATE INDEX IF NOT EXISTS pagos_sueltos_orden ON pagos_sueltos (orden) WHERE orden IS NOT NULL");
+    } catch {
+      // Todo sigue igual sin el índice.
     }
   }
 
@@ -629,7 +644,7 @@ export class Cupos {
 
   /**
    * Lo gastado en las últimas 24 h de una bolsa de la llave, en stroops (lo real si se sabe, lo estimado si no; lo devuelto
-   * no cuenta). `crear`: las creaciones. `renta`: las extensiones. `sello`: los sellos y los sorteos con titular, más lo
+   * no cuenta). `crear`: las creaciones. `renta`: las extensiones. `permiso`: los permisos por horas. `sello`: los sellos y los sorteos con titular, más lo
    * guardado para el sorteo de cada sello con llave que todavía no sorteó. Sin `uso.titular` no hay nada de la llave: 0.
    */
   gastoDeBolsa(bolsa: Bolsa, ahora: number): number {
@@ -638,6 +653,7 @@ export class Cupos {
     const suma = (donde: string) => this.numero(`SELECT COALESCE(SUM(COALESCE(real, estimado)), 0) AS n FROM uso WHERE creado > ? AND estado IN ${ESTADOS_QUE_GASTAN} AND ${donde}`, desde);
     if (bolsa === "crear") return suma("metodo = 'crear'");
     if (bolsa === "renta") return suma("metodo = 'extender'");
+    if (bolsa === "permiso") return suma("metodo = 'permiso'");
     const guardado = this.numero(
       "SELECT COALESCE(SUM(r.stroops), 0) AS n FROM reserva r JOIN uso u ON u.hash = r.hash WHERE r.usada IS NULL AND r.creado > ? AND u.titular IS NOT NULL",
       ahora - RESERVA_SORTEO_MS,
@@ -1080,8 +1096,8 @@ export class Cupos {
 
   /**
    * El gasto de la llave que no es un sello ni un sorteo: la creación de una cuenta (`crear`, de la bolsa de crear) y la
-   * extensión de su renta (`extender`, de la bolsa de renta). Escribe una sola fila en `uso`, con su titular si lo hay, y no
-   * toca `cuentas`, `reserva` ni `sellos_portero`. `bolsa` es el tope de su bolsa en 24 horas, en stroops: si lo gastado más
+   * extensión de su renta (`extender`, de la bolsa de renta), y abrir o renovar un permiso por horas (`permiso`, de la suya).
+   * Escribe una sola fila en `uso`, con su titular si lo hay, y no toca `cuentas`, `reserva` ni `sellos_portero`. `bolsa` es el tope de su bolsa en 24 horas, en stroops: si lo gastado más
    * este estimado lo pasa, `bolsa` sin escribir nada. Síncrono, como `reservar`. Sin `uso.titular` lanza: lo de la llave
    * nunca se anota sin poder separarlo del tope de las G. Un hash ya reservado y no devuelto no se cuenta dos veces.
    */
@@ -1091,12 +1107,12 @@ export class Cupos {
     bolsa: number,
   ): { ok: true; yaContado: boolean } | { ok: false; motivo: "bolsa" } {
     if (!this.hayTitular) throw new Error("gasto-sin-titular");
-    if (p.metodo !== "crear" && p.metodo !== "extender") throw new Error("gasto-metodo");
+    if (!Object.hasOwn(BOLSA_DEL_GASTO, p.metodo)) throw new Error("gasto-metodo");
     if (p.titular !== null && !ES_PERSONA.test(p.titular)) throw new Error("gasto-titular");
     if (!entre(p.estimado, 0, Number.MAX_SAFE_INTEGER) || !entre(bolsa, 0, Number.MAX_SAFE_INTEGER)) throw new Error("gasto-forma");
     const previa = this.buscar(p.hash);
     if (previa && previa.estado !== "devuelto") return { ok: true, yaContado: true };
-    const gastado = this.gastoDeBolsa(p.metodo === "crear" ? "crear" : "renta", ahora);
+    const gastado = this.gastoDeBolsa(BOLSA_DEL_GASTO[p.metodo], ahora);
     if (gastado + p.estimado > bolsa) return { ok: false, motivo: "bolsa" };
     this.sql.exec(
       "INSERT INTO uso (hash, cuenta, metodo, mes, creado, estado, estimado, real, vence, titular) VALUES (?, ?, ?, ?, ?, 'reservado', ?, NULL, ?, ?) ON CONFLICT(hash) DO UPDATE SET cuenta = excluded.cuenta, metodo = excluded.metodo, mes = excluded.mes, creado = excluded.creado, estado = 'reservado', estimado = excluded.estimado, real = NULL, vence = excluded.vence, titular = excluded.titular",
@@ -1157,8 +1173,8 @@ export class Cupos {
     const f = this.buscar(hash);
     if (!f || f.estado === "devuelto") return;
     if (esMetodoDeEvento(f.metodo)) return this.devolverV3(f, ahora);
-    // Una creación o una extensión de la llave no tocó el cupo, lo guardado ni los derechos: solo vuelve su fila.
-    if (f.metodo === "crear" || f.metodo === "extender") {
+    // Una creación, una extensión o un permiso de la llave no tocó el cupo, lo guardado ni los derechos: solo vuelve su fila.
+    if (f.metodo === "crear" || f.metodo === "extender" || f.metodo === "permiso") {
       this.sql.exec("UPDATE uso SET estado = 'devuelto' WHERE hash = ?", hash);
       return;
     }

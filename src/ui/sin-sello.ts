@@ -56,6 +56,8 @@ export interface ParametrosDelReintento {
   /** Cada intento que no entró, con su error: va al registro. */
   alFallar?: (n: number, e: unknown) => void;
   cadaMs?: number;
+  /** Cada intento necesita un toque de la persona (`reintentarYa`), también el primero: su billetera se abre en una ventana. */
+  soloConUnToque?: boolean;
   /** Hasta cuándo, en segundos Unix. Por defecto, 40 s antes de la ronda. */
   hastaS?: number;
   /** Reloj en milisegundos. Por defecto, la hora de la red (`hora-de-la-red.ts`). */
@@ -88,8 +90,15 @@ export function reintentarSello(p: ParametrosDelReintento): Reintento {
   let ocupado = false;
   let despertar: (() => void) | null = null;
 
+  /** Hasta `ms`, o hasta que alguien lo despierte. */
+  const esperar = async (ms: number): Promise<void> => {
+    await Promise.race([dormir(ms), new Promise<void>((r) => (despertar = r))]);
+    despertar = null;
+  };
+
   const fin = (async (): Promise<FinDelReintento> => {
     for (let n = 1; ; n++) {
+      if (p.soloConUnToque && !cancelado) await esperar(Math.max(0, hastaS * 1000 - ahora()));
       if (cancelado) return { estado: "cancelado" };
       if (ahora() / 1000 >= hastaS) return { estado: "vencio" };
       p.alIntento?.(n);
@@ -122,8 +131,7 @@ export function reintentarSello(p: ParametrosDelReintento): Reintento {
       if (cancelado) return { estado: "cancelado" };
       const falta = Math.max(0, hastaS * 1000 - ahora());
       if (falta <= 0) return { estado: "vencio" };
-      await Promise.race([dormir(Math.min(cadaMs, falta)), new Promise<void>((r) => (despertar = r))]);
-      despertar = null;
+      if (!p.soloConUnToque) await esperar(Math.min(cadaMs, falta));
     }
   })();
 

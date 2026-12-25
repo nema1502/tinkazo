@@ -9,10 +9,12 @@
  * textos viven en `textos.ts` y su prueba los vigila.
  */
 import { cuandoVuelve } from "../evento-cuando";
+import { lineaParaPedir, textoDePedir } from "../pedir-eventos";
 import type { AvisoDeHuerfana, TopeDePreparar } from "./aparato";
 import type { Proposito } from "./contrato-portero";
 import type { TipoDeAparato } from "./dispositivo";
 import { FALLOS, type AccionDelFallo, type Fallo, type LaLista } from "./fallos";
+import { vistaDelPermiso, type PantallaDelPermiso } from "./permiso-vista";
 import type { AvisoDelRegalo } from "./regalo";
 import { textoDeLaLlave, type ClaveDeLaLlave } from "./textos";
 
@@ -66,6 +68,12 @@ export type Pantalla =
       /** F8 por el botón Sumar sorteos: nadie intentó sellar, y dice cómo conseguir más. `delMes`: en este sitio hay gratis cada mes. */
       sumar?: "delMes" | "cupon";
       /**
+       * F8 sin un toque de sellar de por medio (#775): la principal es Quiero más eventos. `mes`: el de los gratis que ya recibió, si se
+       * sabe. `sinNinguno`: no le queda ninguno. `tocado`: ya se abrió el mensaje, y se dice a dónde escribir si no se abrió,
+       * con el botón que lo manda por correo.
+       */
+      pedir?: { mes: string | null; sinNinguno?: boolean; tocado?: true };
+      /**
        * F2a: Copiar el enlace en vez de Abrir en el navegador. `solo`: este aparato no tiene otro camino. `no-abrio`: se tocó Abrir en
        * el navegador y la página siguió a la vista, y se dice.
        */
@@ -87,7 +95,9 @@ export type Pantalla =
    * Sacar un aparato (Tu cuenta): confirmar con Google, hecho, o lo que salió mal (sin lista de por medio: no conectó y se prueba de
    * nuevo, o escribirnos). `otro`: no es este. `cual`: su nombre y desde cuándo, como en la lista que esta pantalla tapa.
    */
-  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string };
+  | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string }
+  /** Dar el permiso por horas (issue 850), solo con `VITE_PERMISO`: ver `permiso-vista.ts`. */
+  | PantallaDelPermiso;
 
 /** Lo que hace cada botón. `cerrar`: Ahora no que solo cierra, sin anotar nada ni pasar a otra forma de sellar (#694). */
 export type Accion =
@@ -102,7 +112,10 @@ export type Accion =
   | "sellar"
   | "recibir"
   | "ya-la-borre"
-  | "buscar-otra-vez";
+  | "buscar-otra-vez"
+  | "dar-permiso"
+  | "pedir-eventos"
+  | "pedir-por-correo";
 
 export interface Boton {
   accion: Accion;
@@ -333,6 +346,20 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
         return { ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] };
       }
+      // Se quedó sin eventos y no está sellando: Quiero más eventos, con el cupón más chico. Si los gratis están para pedir, van primero.
+      if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && pantalla.fallo === "F8" && pantalla.pedir && pantalla.regalo !== "listo" && pantalla.regalo !== "corre" && pantalla.regalo !== "error") {
+        const { mes, sinNinguno, tocado } = pantalla.pedir;
+        const cupon: Boton = { accion: "cupon", texto: tx(TEXTO_DE_LA_ACCION.cupon) };
+        return {
+          ...v,
+          titulo: tx(pantalla.sumar && !sinNinguno ? "llSumarTitulo" : "llF8Titulo"),
+          lineas: [lineaParaPedir(idioma, mes)],
+          lista: null,
+          principal: { accion: "pedir-eventos", texto: textoDePedir("boton", idioma) },
+          ...(tocado ? { medio: { accion: "pedir-por-correo", texto: textoDePedir("porCorreo", idioma) }, secundario: cupon } : pantalla.sumar ? { medio: cupon, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } } : { secundario: cupon }),
+          estado: tocado ? textoDePedir("noSeAbrio", idioma) : pantalla.regalo ? tx(TEXTO_DEL_AVISO[pantalla.regalo]) : null,
+        };
+      }
       // Sumar sorteos: lo tocó la persona, no falló nada. Quien no tiene un cupón sale con Ahora no.
       if (pantalla.fallo === "F8" && pantalla.sumar)
         return { ...v, titulo: tx("llSumarTitulo"), lineas: [tx(pantalla.sumar === "delMes" ? "llSumarLineaDelMes" : "llSumarLinea")], lista: null, secundario: { accion: "cerrar", texto: tx("llAhoraNo") } };
@@ -385,6 +412,8 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fase === "ayuda")
         return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
       return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llListo") } };
+    case "permiso":
+      return import.meta.env.VITE_PERMISO === "1" ? vistaDelPermiso(pantalla, idioma, aparato, tx("llAhoraNo"), tx("llProbarDeNuevo")) : base;
   }
 }
 

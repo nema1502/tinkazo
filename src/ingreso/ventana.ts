@@ -1,14 +1,13 @@
 /**
- * La ventana de entrar del ingreso propio (#557): un título, una línea, el botón de Google (el de Google, sin pintar encima), la
- * línea de los términos y Más formas de entrar. Es la única línea legal, y aceptar es seguir: no hay otra pregunta después, ni al
- * sellar.
+ * Entrar con el Google de Tinkazo (#557): arma la ventana de entrar (`escena/ventana.ts`) con el botón que dibuja Google, y entrega la sesión
+ * al seguir. Aceptar los términos es seguir: no hay otra pregunta después, ni al sellar.
  *
- * - En el navegador de una app, donde Google no deja entrar, la misma ventana dice cómo salir: Abrir en el navegador, en un toque
- *   (`src/ui/abrir-afuera.ts`). Enseguida va el correo, que dentro de una app sí anda, o Más formas si no hay correo.
+ * - En el navegador de una app, donde Google no deja entrar, la misma ventana dice cómo salir: Abrir en el navegador, en un toque. Enseguida
+ *   va el correo, que ahí sí anda.
  * - Para renovar la sesión que vence pronto, al abrir la herramienta: Confirmá que sos vos, con Google y Ahora no.
- * - Al entrar, en un aparato que no guarda la llave o después de Ahora no: la cuenta para sellar de otra forma, con su propio botón y
- *   Ahora no. Así su ventana de Google sale de un toque al entrar, nunca del toque de Sellar. Un solo texto y el botón nombran al
- *   proveedor. Si este aparato se puede preparar, esa es la principal y la cuenta del proveedor va segunda (#694).
+ * - Al entrar, en un aparato que no guarda la llave o después de Ahora no: la cuenta para sellar de otra forma, en un diálogo aparte, con su
+ *   propio botón y Ahora no. Así su ventana de Google sale de un toque al entrar, nunca del toque de Sellar. Un solo texto y el botón nombran
+ *   al proveedor. Si este aparato se puede preparar, esa es la principal y la cuenta del proveedor va segunda (#694).
  *
  * El botón lo arma el ingreso de la llave (`montarIngreso`, propósito `entrar`), con el desafío del servicio como `nonce`. Lo que
  * entrega Google pasa también por `conOido`, que lee el nombre, la foto y el correo para mostrar la cuenta. El token no se guarda.
@@ -16,9 +15,12 @@
 import "./ingreso.css";
 import { getLang, t } from "../i18n";
 import { abrirDialogo, botonPrincipal } from "../ui/dialogo";
-import { montarAbrirAfuera, type ClaveDeAbrir, type EntornoDeAbrir } from "../ui/abrir-afuera";
-import { textoDeAbrir } from "../ui/abrir-afuera-textos";
-import { hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
+import type { EntornoDeAbrir } from "../ui/abrir-afuera";
+import { traeUnCupon } from "../ui/cupon-paso";
+import { network } from "../stellar/config";
+import type { Clave } from "../personajes/clave";
+import { abrirEntrada, type FormasDeEntrar, type VentanaDeEntrar } from "./escena/ventana";
+import { conSuAncho, cuandoHayBoton } from "./boton-de-google";
 import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
@@ -47,13 +49,22 @@ export interface Entrada {
 export interface OpcionesDeLaVentana {
   modo: ModoDeLaVentana;
   /**
-   * El módulo de la llave, o null si no bajó: la ventana dice que no se pudo y deja Más formas. Si todavía baja (una promesa), la
-   * ventana se abre igual, dice Un momento, y monta el botón de Google cuando llega.
+   * El módulo de la llave, o null si no bajó: la ventana dice que no se pudo y deja Correo y Billetera. Si todavía baja (una promesa), la
+   * ventana se abre igual, dice Un momento en el lugar del botón, y lo monta cuando llega.
    */
   llave: LlaveParaLaVentana | null | Promise<LlaveParaLaVentana | null>;
   alEntrar: (e: Entrada) => void;
-  /** Más formas de entrar: la ventana de siempre con el correo y la billetera. */
-  otrasFormas: () => void;
+  /** Con qué más se entra en este aparato: el correo y la billetera (`src/ui/wallet-ui.ts`). */
+  formas?: FormasDeEntrar;
+  /** Para qué se entra, el paso con que se abre y a dónde vuelve el foco. */
+  motivo?: string;
+  detalle?: string;
+  paso?: "correo" | "billetera";
+  /** Entra para usar el cupón que trajo un enlace: sin billetera, que no lo puede usar. */
+  cupon?: boolean;
+  volverA?: HTMLElement;
+  /** Quién renueva: su personaje espera en el medio. */
+  quien?: { de: Clave; nombre: string };
   /** Ahora no (solo al renovar). */
   alSaltear?: () => void;
   /** Si lo de la llave no llegó: cómo pedirlo otra vez, para Probar de nuevo. */
@@ -71,9 +82,6 @@ export interface OpcionesDeLaVentana {
    */
   correoDeLaSesion?: () => string | null;
   sujetoDeLaSesion?: string;
-  oscuro?: () => boolean;
-  /** En la de la app: si hay entrada con el correo. Con correo, el segundo botón es Con mi correo, y lleva a las otras formas. */
-  conCorreo?: boolean;
   /** En la de la app: el navegador para Abrir en el navegador. Solo las pruebas lo cambian. */
   entornoParaAbrir?: EntornoDeAbrir;
 }
@@ -95,43 +103,6 @@ const CLAVE_DEL_AVISO: Readonly<Record<FallaDelIngreso, string>> = {
   cuenta: "llErrCuenta",
   "otra-persona": "llErrOtraPersona",
   bloqueada: "llErrBloqueada",
-};
-
-/** Por qué no se pudo entrar, para quien lo lee: sin internet es eso, nombrando el botón que tiene a la vista. Todo lo demás se dice igual. */
-const claveDelFallo = (sinInternet: ClaveDelIngreso): ClaveDelIngreso => (typeof navigator !== "undefined" && navigator.onLine === false ? sinInternet : "inNoSePudo");
-
-/**
- * La línea de los términos, con su enlace como un texto subrayado de la línea (la única línea legal de la ventana). Se abren en otra
- * pestaña: leerlos no saca a la persona de la ventana de entrar.
- */
-function lineaDeTerminos(): HTMLParagraphElement {
-  const p = document.createElement("p");
-  p.className = "login-terminos";
-  const [antes, despues] = tx("inTerminos").split("{terminos}");
-  const a = document.createElement("a");
-  a.href = "/terminos.html";
-  a.target = "_blank";
-  a.rel = "noopener";
-  a.setAttribute("aria-label", tx("inTerminosEnlaceAria"));
-  a.textContent = tx("inTerminosEnlace");
-  p.append(antes ?? "", a, despues ?? "");
-  return p;
-}
-
-/**
- * Los textos de Abrir en el navegador en la ventana de la app: los de copiar son los de esta ventana, y abrir y su línea, los del
- * ayudante.
- */
-const DE_LA_VENTANA: Partial<Record<ClaveDeAbrir, ClaveDelIngreso>> = {
-  copiar: "inAppCopiar",
-  copiado: "inAppCopiado",
-  noCopio: "inAppNoCopio",
-  enlace: "inAppEnlace",
-};
-
-const txDeAbrir = (c: ClaveDeAbrir): string => {
-  const propia = DE_LA_VENTANA[c];
-  return propia ? tx(propia) : textoDeAbrir(c, getLang() === "en" ? "en" : "es");
 };
 
 /**
@@ -163,186 +134,113 @@ function pintarOtraForma(dlg: ReturnType<typeof abrirDialogo>, linea: HTMLElemen
   (dePreparar ?? delProveedor).focus({ preventScroll: true });
 }
 
-/** Abre la ventana. Devuelve cómo cerrarla. */
-export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => void } {
-  const titulo: ClaveDelIngreso = o.modo === "app" ? "inAppTitulo" : o.modo === "renovar" ? "inRenovarTitulo" : o.modo === "proveedor" ? "inProveedorTitulo" : "inTitulo";
-  /** Entró: cerrar la ventana no es Ahora no. */
-  let entro = false;
-  /** Siguió por Más formas: la entrada no terminó, sigue en la otra ventana. */
-  let sigueEnOtra = false;
+/** Abre la ventana. Devuelve cómo cerrarla: con `entro`, porque la persona ya está adentro. */
+export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?: boolean) => void } {
+  if (o.modo === "proveedor") {
+    const dlg = abrirDialogo({ titulo: tx("inProveedorTitulo") }), linea = document.createElement("p");
+    dlg.cuerpo.classList.add("in-ventana");
+    linea.className = "in-linea";
+    dlg.cuerpo.append(linea);
+    pintarOtraForma(dlg, linea, o);
+    return { cerrar: () => dlg.cerrar() };
+  }
+  const { modo } = o;
   /** Se cerró: lo que llegue después no monta nada. */
   let cerrada = false;
-  // Al renovar, cerrarla de cualquier forma (Ahora no, la X, Esc o el fondo) es Ahora no: no se vuelve a ofrecer hasta mañana.
-  const dlg = abrirDialogo({
-    // Quien tocó Tengo un cupón sin cuenta lee para qué entra.
-    titulo: o.modo === "entrar" && hayPedidoDePasoDelCupon() ? t("loginConCupon") : tx(titulo),
-    onCerrar: () => {
+  let montado: { sacar(): void; reintentar(): void } | null = null;
+  let lugar: HTMLElement | null = null;
+  let llave: LlaveParaLaVentana | null = null;
+  /** Cuántas veces se pidió lo de la llave: lo que contesta un pedido viejo no cambia nada. */
+  let pedido = 0;
+  let dejarDeMirar: () => void = () => undefined;
+  const v: VentanaDeEntrar = abrirEntrada({
+    modo,
+    formas: modo === "renovar" ? {} : (o.formas ?? {}),
+    cupon: modo !== "renovar" && (o.cupon === true || (!o.paso && traeUnCupon(network.name))),
+    ...(modo === "app" ? {} : { google: { montar: (l) => montar((lugar = l)), reintentar: () => reintentar() } }),
+    ...(o.motivo ? { motivo: o.motivo } : {}),
+    ...(o.detalle ? { detalle: o.detalle } : {}),
+    ...(o.paso ? { paso: o.paso } : {}),
+    ...(o.volverA ? { volverA: o.volverA } : {}),
+    ...(o.quien ? { quien: o.quien } : {}),
+    ...(o.entornoParaAbrir ? { entornoParaAbrir: o.entornoParaAbrir } : {}),
+    alCerrar: (entro) => {
       cerrada = true;
+      dejarDeMirar();
       montado?.sacar();
-      if (o.modo === "renovar" && !entro) o.alSaltear?.();
+      // Al renovar, cerrarla de cualquier forma (Ahora no, la X, Esc o el fondo) es Ahora no: no se vuelve a ofrecer hasta mañana.
+      if (modo === "renovar" && !entro) o.alSaltear?.();
       // Se cerró sin entrar: quien entre después por otro lado no entra para guardar el sorteo de antes (issue 740).
-      if ((o.modo === "entrar" || o.modo === "app") && !entro && !sigueEnOtra) olvidarQueEntraParaElAviso();
+      if (modo !== "renovar" && !entro) olvidarQueEntraParaElAviso();
     },
   });
-  dlg.cuerpo.classList.add("in-ventana");
-  let montado: { sacar(): void; reintentar(): void } | null = null;
+  return { cerrar: (entro = false) => v.cerrar(entro) };
 
-  const linea = document.createElement("p");
-  linea.className = "in-linea";
-  linea.textContent = tx(o.modo === "app" ? (o.conCorreo ? "inAppLineaCorreo" : "inAppLinea") : o.modo === "renovar" ? "inRenovarLinea" : "inLinea");
-  dlg.cuerpo.append(linea);
-
-  const masFormas = document.createElement("button");
-  masFormas.type = "button";
-  masFormas.className = "login-modo";
-  masFormas.textContent = tx("inMasFormas");
-  masFormas.addEventListener("click", () => {
-    sigueEnOtra = true;
-    dlg.cerrar();
-    o.otrasFormas();
-  });
-
-  if (o.modo === "proveedor") {
-    pintarOtraForma(dlg, linea, o);
-    return { cerrar: dlg.cerrar };
-  }
-
-  if (o.modo === "app") {
-    const abrir = botonPrincipal("");
-    const estado = document.createElement("p");
-    estado.className = "in-estado";
-    estado.setAttribute("role", "status");
-    dlg.cuerpo.append(estado);
-    montarAbrirAfuera({
-      boton: abrir,
-      estado,
-      lugar: dlg.cuerpo,
-      tx: txDeAbrir,
-      ...(o.entornoParaAbrir ? { entorno: o.entornoParaAbrir } : {}),
-    });
-    // Dentro de una app el correo sí anda: va enseguida, a la vista, y no detrás de Más formas.
-    if (o.conCorreo) masFormas.textContent = tx("inAppConCorreo");
-    dlg.pie.append(abrir, masFormas);
-    return { cerrar: dlg.cerrar };
-  }
-
-  const lugar = document.createElement("div");
-  lugar.className = "in-google";
-  const aviso = document.createElement("p");
-  aviso.className = "in-estado";
-  aviso.setAttribute("role", "status");
-  dlg.cuerpo.append(lugar, aviso);
-  if (o.modo === "entrar") dlg.cuerpo.append(lineaDeTerminos());
-  if (o.modo === "renovar" && o.alSaltear) {
-    const ahoraNo = document.createElement("button");
-    ahoraNo.type = "button";
-    ahoraNo.className = "login-modo";
-    ahoraNo.textContent = tx("inAhoraNo");
-    ahoraNo.addEventListener("click", () => dlg.cerrar());
-    dlg.pie.append(ahoraNo);
-  } else dlg.pie.append(masFormas);
-
-  if (o.llave instanceof Promise) {
-    // Lo de la llave todavía baja: la ventana ya está a la vista y lo dice, y el botón de Google se monta al llegar.
-    aviso.textContent = tx("inEspera");
-    lugar.setAttribute("aria-busy", "true");
-    void o.llave
+  /** Su lugar ya se ve, y Correo y Billetera ya andan: lo de la llave puede estar bajando. */
+  function montar(l: HTMLElement, de = o.llave): void {
+    const este = ++pedido;
+    avisarQueEspera();
+    void Promise.resolve(de)
       .catch(() => null)
-      .then((llave) => {
-        if (cerrada) return;
-        lugar.removeAttribute("aria-busy");
-        aviso.textContent = "";
-        montarElBoton(llave);
+      .then((x) => {
+        if (cerrada || este !== pedido) return;
+        llave = x;
+        if (x) return montarElBoton(l, x);
+        v.fallo(reintentar, (linea) => avisarError("SITIO-04", "entrar", undefined, linea));
       });
-  } else montarElBoton(o.llave);
-  return { cerrar: dlg.cerrar };
+  }
+  /** Probar de nuevo: el botón otra vez, o si lo de la llave no había llegado, pedirla. */
+  function reintentar(): void {
+    if (montado) montado.reintentar();
+    else if (lugar) montar(lugar, llave ?? o.otraVezLaLlave?.() ?? o.llave);
+  }
+  /** La ventana avisa que se ve el lugar de Google mientras se arma: ahí `v` todavía no está. */
+  function avisarQueEspera(): void {
+    queueMicrotask(() => cerrada || v.esperandoGoogle(true));
+  }
 
-  /**
-   * El botón de Google en su lugar, o que no se pudo si lo de la llave no llegó: con Probar de nuevo, que lo vuelve a pedir, y Más
-   * formas como segunda salida.
-   */
-  function montarElBoton(llave: LlaveParaLaVentana | null): void {
-    if (!llave) {
-      aviso.textContent = tx(claveDelFallo(o.otraVezLaLlave ? "inSinInternet" : "inNoSePudo"));
-      avisarError("SITIO-04", "entrar", undefined, aviso);
-      if (o.otraVezLaLlave) {
-        const otraVez = o.otraVezLaLlave;
-        const probar = document.createElement("button");
-        probar.type = "button";
-        probar.className = "login-modo in-probar";
-        probar.textContent = tx("inProbar");
-        probar.addEventListener("click", () => {
-          probar.remove();
-          aviso.textContent = tx("inEspera");
-          lugar.setAttribute("aria-busy", "true");
-          void otraVez()
-            .catch(() => null)
-            .then((l) => {
-              if (cerrada) return;
-              lugar.removeAttribute("aria-busy");
-              aviso.textContent = "";
-              montarElBoton(l);
-            });
-        });
-        dlg.pie.prepend(probar);
-      }
-      return;
-    }
+  function montarElBoton(l: HTMLElement, x: LlaveParaLaVentana): void {
     /** El perfil del último token que entregó Google en esta ventana. */
     let perfil: PerfilDeGoogle | null = null;
-    // Probar de nuevo va con los botones, fuera de la línea que se anuncia, y uno solo.
-    const otra = document.createElement("button");
-    otra.type = "button";
-    otra.className = "login-modo in-probar";
-    otra.textContent = tx("inProbar");
-    const probar = (): void => {
-      aviso.replaceChildren();
-      otra.remove();
-      montado?.reintentar();
-    };
-    otra.addEventListener("click", probar);
-    montado = llave.montarIngreso(lugar, {
+    /** Ese token, solo hasta que entra: con él la sala dice si tiene un premio esperando (`src/ui/premio-esperando.ts`). */
+    let recien: unknown = null;
+    montado = x.montarIngreso(l, {
       proposito: "entrar",
-      cliente: llave.cliente,
-      clienteDeGoogle: llave.clienteDeGoogle,
-      red: llave.red,
+      cliente: x.cliente,
+      clienteDeGoogle: x.clienteDeGoogle,
+      red: x.red,
       idioma: () => (getLang() === "en" ? "en" : "es"),
-      ...(o.oscuro ? { oscuro: o.oscuro } : {}),
+      // Claro siempre, también de noche: es el que se ve, y va sobre nuestra base.
+      enGrande: true,
       ...(o.correoDeLaSesion ? { correoDeLaSesion: o.correoDeLaSesion } : {}),
-      textoDeEspera: () => tx("inEspera"),
       google: () =>
         import("../campana/google").then((m) =>
           m.cargarElGuionDeGoogle().then((g) =>
-            conOido(g, (token) => {
+            conOido(conSuAncho(g), (token) => {
               perfil = perfilDelToken(token);
+              if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") recien = token;
             }),
           ),
         ),
       alCambiar: (fase) => {
-        if (fase === "confirmando") aviso.textContent = tx("inEntrando");
+        if (fase === "pidiendo") v.esperandoGoogle(true);
+        // El ingreso avisa al pedir el botón, y Google tarda en dibujarlo: se espera hasta que de verdad se puede tocar.
+        if (fase === "boton") {
+          dejarDeMirar();
+          dejarDeMirar = cuandoHayBoton(l, () => v.esperandoGoogle(false));
+        }
+        if (fase === "confirmando") v.entrando(cancelar);
       },
-      // La ventana de Google no se abrió: qué hacer, con su botón a la vista para tocarlo otra vez. Con ese toque, la línea se va.
-      alNoAbrir: () => {
-        aviso.textContent = tx("inGoogleNoAbre");
-        // Con poca altura (el zoom al 200 %) la línea cae debajo de lo que se ve: el cuerpo de la ventana se corre lo justo.
-        aviso.scrollIntoView?.({ block: "nearest" });
-      },
-      alTocar: () => {
-        if (aviso.textContent === tx("inGoogleNoAbre")) aviso.textContent = "";
-      },
+      // La ventana de Google no se abrió: qué hacer, con su botón a la vista para tocarlo otra vez. Con ese toque, el cartel se va.
+      alNoAbrir: () => v.nota("noAbre"),
+      alTocar: () => v.nota(null),
       alListo: (r: IngresoListo) => {
         if (r.tipo !== "sesion" || !r.sesion.sujeto) {
-          aviso.textContent = tx("inNoSePudo");
           // El servicio no devolvió una sesión completa: con su código, como las otras salidas de No pudimos entrar.
-          avisarError("llErrServicio", "entrar", undefined, aviso);
-          return;
+          return v.fallo(reintentar, (linea) => avisarError("llErrServicio", "entrar", undefined, linea));
         }
         // Al renovar, otra cuenta no entra: la ventana sigue abierta y deja elegir la misma.
-        if (o.sujetoDeLaSesion && r.sesion.sujeto !== o.sujetoDeLaSesion) {
-          aviso.textContent = tx("inOtraCuenta");
-          if (!otra.isConnected) dlg.pie.prepend(otra);
-          return;
-        }
+        if (o.sujetoDeLaSesion && r.sesion.sujeto !== o.sujetoDeLaSesion) return otraCuenta();
         const datos: Entrada = {
           sesion: r.sesion.sesion,
           vence: r.sesion.vence,
@@ -350,18 +248,38 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: () => vo
           perfil: { nombre: perfil?.nombre || r.nombre || "", foto: perfil?.foto ?? "", correo: perfil?.correo ?? "" },
         };
         montado = null;
-        entro = true;
-        dlg.cerrar();
+        v.cerrar(true);
         o.alEntrar(datos);
+        if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") {
+          const token = recien;
+          recien = null;
+          void import("../ui/premio-esperando").then((m) => m.preguntarConGoogle(token, datos.sujeto)).catch(() => undefined);
+        }
       },
       alFallar: (f) => {
-        // Con el botón de Google ya armado otra vez no hay Probar de nuevo: se nombra el que sí está.
-        const conProbar = !f.rearmado || otra.isConnected;
-        aviso.textContent = tx(f.motivo === "otra-persona" ? "inOtraCuenta" : claveDelFallo(conProbar ? "inSinInternet" : "inSinInternetGoogle"));
         // Con su código si es nuestro, como en el ingreso de la llave. Lo de la persona (otra cuenta, mucho tiempo) no lleva.
-        avisarError(CLAVE_DEL_AVISO[f.motivo] ?? "llErrServicio", "entrar", undefined, aviso);
-        if (!f.rearmado && !otra.isConnected) dlg.pie.prepend(otra);
+        const avisar = (linea?: HTMLElement): void => void avisarError(CLAVE_DEL_AVISO[f.motivo] ?? "llErrServicio", "entrar", undefined, linea);
+        if (f.motivo === "otra-persona") {
+          otraCuenta(f.rearmado);
+          return avisar();
+        }
+        if (!f.rearmado) return v.fallo(reintentar, avisar);
+        // El botón de Google ya está armado otra vez: se dice, y se toca ese.
+        v.volver();
+        v.nota("noSalio");
+        avisar();
       },
     });
+  }
+  function otraCuenta(rearmado = false): void {
+    v.volver();
+    v.nota("renovarOtra");
+    if (!rearmado) montado?.reintentar();
+  }
+  /** Tardaba y la persona no quiso esperar: lo que conteste ya no entra, y el botón se arma otra vez. */
+  function cancelar(): void {
+    montado?.sacar();
+    montado = null;
+    if (lugar) montar(lugar, llave);
   }
 }

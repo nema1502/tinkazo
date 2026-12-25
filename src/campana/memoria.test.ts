@@ -58,6 +58,20 @@ describe("la memoria de una campaña", () => {
     expect(valores.getItem(claveDeMemoria(SALA))).toBeNull();
   });
 
+  it("quien ganó un premio en dólares lo recuerda los siete días que ese premio la espera, con el enlace para comprobar", () => {
+    const valores = almacen();
+    const gano = { ...recuerdo(), cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: "/verificar.html?x=1", premio: "5 dólares" } as const;
+    const enDolares = { ...gano, premioDatos: { empresa: "Café Andino", monto: "50000000" } };
+    guardarMemoria(valores, SALA, enDolares);
+    expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_MS)?.comprobante).toBe("/verificar.html?x=1");
+    expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_MS + 1)).toBeNull();
+    // Con premio en mano, o sin haber ganado, son las 24 horas de siempre.
+    for (const otro of [{ ...gano, premioDatos: { empresa: "Café Andino", premioEnMano: { es: "Auriculares", en: "Headphones" } } }, { ...enDolares, resultado: "otra" as const }]) {
+      guardarMemoria(valores, SALA, otro);
+      expect(leerMemoria(valores, SALA, AHORA + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
+    }
+  });
+
   it("una campaña de cuentas sigue recordando siete días aunque pasen 24 horas", () => {
     const valores = almacen();
     guardarMemoria(valores, SALA, recuerdo());

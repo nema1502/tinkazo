@@ -32,15 +32,6 @@ export function ingresoPropioEnLaPagina(red: string, ahora = Date.now()): boolea
 }
 
 /**
- * La clave del botón de entrar del final de las páginas de lectura (`cta-de-la-pagina.ts`) con el ingreso propio a la vista en `red`:
- * no promete Google ni lleva la G, porque abre la ventana de entrar de Tinkazo, como el botón de la portada. Ir a sortear y el texto de
- * siempre quedan como están.
- */
-export function claveSinPrometerGoogle<C extends string>(red: string, clave: C): C | "ctaHero" {
-  return clave === "ctaGoogle" && ingresoPropioEnLaPagina(red) ? "ctaHero" : clave;
-}
-
-/**
  * La red de la llave de este armado, como `redDeLaLlave` de `src/llave/bandera.ts`: copiada porque las páginas de lectura no alcanzan
  * `src/llave/` (`aislamiento.test.ts`). Su prueba las ata.
  */

@@ -34,6 +34,8 @@ describe("compartir el evento", () => {
     expect(mensajeDelEvento("Feria", "https://tinkazo.app/evento.html#x", "es")).toContain("https://tinkazo.app/evento.html#x");
     expect(mensajeDelEvento("", "https://tinkazo.app/evento.html#x", "en")).toContain("https://tinkazo.app/evento.html#x");
     expect(mensajeDelEvento("", "u", "es")).not.toContain("{titulo}");
+    // En un orden de turnos nadie gana: el mensaje sirve para los dos.
+    for (const l of ["es", "en"] as const) for (const x of ["Feria", ""]) expect(mensajeDelEvento(x, "u", l)).not.toMatch(/gan[óo]|\bwon\b/i);
   });
 
   it("un título con la marca del enlace no la reemplaza: el mensaje lleva el enlace verdadero", async () => {
@@ -45,6 +47,20 @@ describe("compartir el evento", () => {
     expect(texto).toContain("{enlace}");
     expect(texto).toContain(enlace);
     expect(texto.endsWith(enlace)).toBe(true);
+  });
+
+  it("si se entró por la dirección con nombre, manda la página que se ve, con sus comprobantes, y no la dirección, que puede cambiar", async () => {
+    history.replaceState(null, "", "/evento.html?lang=es&o=short&n=feria#zABC");
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    const texto = new URL(abiertas[0] as string).searchParams.get("text") ?? "";
+    expect(texto.endsWith(`${location.origin}/evento.html?lang=es&o=short&n=feria#zABC`)).toBe(true);
+    history.replaceState(null, "", "/");
   });
 
   it("al tocarlo, en la compu abre WhatsApp Web con el mensaje y el enlace de la página", async () => {
@@ -90,6 +106,75 @@ describe("compartir el evento", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("no")) } });
     b.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
+  });
+
+  it("manda el enlace corto si este aparato ya lo tiene, y abrir la página no le pide nada a nadie", async () => {
+    const pedidos = vi.fn(async () => new Response("", { status: 503 }));
+    vi.stubGlobal("fetch", pedidos);
+    const antes = location.href;
+    history.replaceState(null, "", "/evento.html?lang=es#abc");
+    const corto = "https://tinkazo.app/c/Ab3dE6gH";
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const enlaces = await import("./enlace-corto");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    try {
+      enlazarCompartir(b, () => "Feria");
+      expect(pedidos).not.toHaveBeenCalled();
+      vi.spyOn(enlaces, "cortoGuardado").mockReturnValue({ corto } as never);
+      b.click();
+      await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+      const texto = decodeURIComponent(abiertas[0]?.split("?text=")[1] ?? "");
+      expect(texto.endsWith(` ${corto}`)).toBe(true);
+      expect(texto).not.toContain("evento.html");
+    } finally {
+      history.replaceState(null, "", antes);
+    }
+  });
+
+  it("el corto de quien entró por la dirección con nombre la lleva anotada, y sigue siendo el corto de estos sorteos", async () => {
+    history.replaceState(null, "", "/evento.html?lang=es&n=feria#zABC");
+    const { enlazarCompartir } = await import("./evento-compartir");
+    vi.spyOn(await import("./enlace-corto"), "cortoGuardado").mockReturnValue({ corto: "https://tinkazo.app/c/Ab3dE6gH#clave" } as never);
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    expect((new URL(abiertas[0] as string).searchParams.get("text") ?? "").endsWith(" https://tinkazo.app/c/Ab3dE6gH?n=feria#clave")).toBe(true);
+    vi.restoreAllMocks();
+    history.replaceState(null, "", "/");
+  });
+
+  it("el corto se arma recién al tocar: ni el mouse, ni el dedo que pasa, ni el foco mandan la lista a ningún lado", async () => {
+    const pedidos = vi.fn(async () => new Response("", { status: 503 }));
+    vi.stubGlobal("fetch", pedidos);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+    const antes = location.href;
+    history.replaceState(null, "", "/evento.html?lang=es#abc");
+    document.body.innerHTML = '<div><button id="ev-compartir"></button><button id="ev-copiar"></button></div>';
+    const { enlazarCompartir, enlazarCopiar } = await import("./evento-compartir");
+    const acortar = vi.spyOn(await import("./enlace-corto"), "acortar").mockResolvedValue(null);
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const botones = [document.getElementById("ev-compartir"), document.getElementById("ev-copiar")] as HTMLButtonElement[];
+    try {
+      enlazarCompartir(botones[0] as HTMLButtonElement, () => "Feria");
+      enlazarCopiar(botones[1] as HTMLButtonElement);
+      for (const b of botones) for (const que of ["pointerenter", "pointerover", "pointerdown", "touchstart", "mouseenter", "focus"]) b.dispatchEvent(new Event(que, { bubbles: true }));
+      expect(acortar).not.toHaveBeenCalled();
+      expect(pedidos).not.toHaveBeenCalled();
+      botones.forEach((b, i) => {
+        b.click();
+        // Si no sale no avisa nada: lo que se mandó sirve igual.
+        expect(acortar.mock.calls).toEqual(Array.from({ length: i + 1 }, () => [location.href, { callado: true }]));
+      });
+    } finally {
+      acortar.mockRestore();
+      history.replaceState(null, "", antes);
+    }
   });
 
   it("con la noche apagada, Compartir y Copiar enlace mandan la dirección sin ese parámetro y con todo lo demás", async () => {

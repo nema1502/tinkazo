@@ -10,6 +10,7 @@ import { siguePudiendo } from "../juntos/a-tiempo";
 import { app } from "../state";
 import { parseNames } from "./participants";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
 import { contar } from "../contar";
 import { contar as contarPersonas, cuentaParaMostrar, seCuentaPorPersona } from "../participaciones";
@@ -189,6 +190,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   });
   back.dataset.url = url;
   const img = back.querySelector<HTMLImageElement>(".sala-qr img");
+  seAgranda(img, "lista");
   const listo = img ? await pintarQr(img, url, Math.min(260, innerWidth * 0.2)) : false;
   // El enlace de la noche (`juntos/`) reemplaza al de la lista en cuanto está: en el mismo enlace cada quien se busca y
   // después ve el sorteo. Uno solo para mandar y para escanear. Si no sale, queda el de la lista, como siempre.
@@ -230,6 +232,7 @@ async function ponerElDeLaNoche(back: HTMLElement, alCambiar: (url: string) => v
     const lado = Math.max(200, Math.min(innerWidth * 0.24, innerHeight * 0.44));
     if (!(await pintarQr(img, enlace, lado))) return;
     pie.textContent = t("jvSalaQr");
+    seAgranda(img, "seguir");
     back.dataset.url = enlace;
     alCambiar(enlace);
     // La dirección con nombre para quien la escribe a mano, y cuántos ya entraron (`nombre/en-la-noche.ts`).

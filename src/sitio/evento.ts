@@ -7,6 +7,7 @@ import { texto } from "../idioma";
 import { listaDelSorteo } from "../lista-cerrada";
 import { icono } from "./iconos";
 import "./movimiento";
+import { ofrecerPegarOtro } from "./pegar-otro";
 import { sinFlecha } from "./textos";
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
@@ -37,17 +38,24 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   const repetido = avisos.some((a) => a.textContent?.includes(texto("evRepetido")));
   const estado = repetido ? "bad" : estadoDeLaTarjeta([...(lista?.children ?? [])].map((li) => li.className), avisos.length > 0 || cuerpo.querySelector(":scope > .sin-sello") !== null);
   tarjeta.dataset.estado = estado;
-  const nombres = [...(gana?.querySelectorAll("b bdi") ?? [])].map((b) => b.textContent ?? "").filter(Boolean);
+  // Se dibujan tres. Con un premio por persona los renglones van del último lugar al primero: los que se ven son los tres primeros lugares.
+  // Quien ganó más de uno se dibuja una vez, con el de su lugar más alto, que es su último renglón.
+  const todos = [...(gana?.querySelectorAll("b bdi") ?? [])].filter((b) => b.textContent), suUltimo = new Map(todos.map((b) => [b.textContent, b]));
+  const seVen = gana?.querySelector(".ev-cada-uno") ? todos.filter((b) => suUltimo.get(b.textContent) === b).slice(-3) : todos;
+  const nombres = seVen.map((b) => b.textContent ?? "");
   const figuras = document.createElement("div");
   figuras.className = "s-ganadores";
   figuras.setAttribute("aria-hidden", "true");
-  figuras.dataset.cuantos = String(Math.min(3, nombres.length));
+  // Mientras se mira no hay a quién dibujar: se le guarda el lugar.
+  figuras.dataset.cuantos = String(Math.min(3, nombres.length || Number(gana?.dataset.van ?? 0)));
   // Los dibujos bajan recién con una tarjeta a la vista. Todo sale de la casa: el nombre y el premio solo eligen cuáles.
+  // Con un premio por persona, cada una lleva el que dice su renglón.
   const premio = cabeza.querySelector("h2")?.textContent ?? "";
+  const premios = seVen.map((b) => { const suya = b.closest("li"); return suya ? (suya.querySelector(".ev-premio")?.textContent ?? "") : premio; });
   const deLaLista = listaDelSorteo(lugar) ?? nombres;
   if (nombres.length) void conSalida(import("./figuras"), async (f) => {
     const de = await f.conLaLista(deLaLista);
-    await f.ponerGanadores(figuras, nombres, nombres.map(() => f.dibujoDelPremio(premio)), estado === "ok", de, () => figuras.isConnected);
+    await f.ponerGanadores(figuras, nombres, premios.map(f.dibujoDelPremio), estado === "ok", de, () => figuras.isConnected);
   }, () => void (figuras.dataset.cuantos = "0"));
   const marca = document.createElement("span");
   marca.className = "s-estado";
@@ -88,6 +96,12 @@ function pintar(): void {
   tarjetas.forEach(vestir);
   const escena = $("s-escena"), caja = $("ev-veredicto"), dicho = ["ok", "partial", "bad"].find((e) => caja?.classList.contains(e));
   if (escena && caja) escena.dataset.estado = dicho ?? "working";
+  // Un enlace que no trae ningún sorteo: se puede pegar otro ahí nomás. Si el que no puede es el navegador, pegarlo de nuevo da lo mismo.
+  ofrecerPegarOtro(dicho === "partial" && !tarjetas.length && !caja?.hasAttribute("data-otro-navegador"));
+  // Con algo sin comprobar, lo primero es volver a intentar: Mandar sigue ahí, sin ser la tecla de la página.
+  const mandar = $("ev-compartir"), falta = $("ev-otra-vez")?.hidden === false;
+  for (const c of ["primary", "s-tecla"]) mandar?.classList.toggle(c, !falta);
+  mandar?.classList.toggle("s-boton", falta);
   // Los muñecos bajan recién con el veredicto dicho: lo que se comprueba no espera a nadie.
   if (dicho && tarjetas.length) traerlos();
   else if (tarjetas.length && tarjetas.every((x) => x.dataset.estado !== "working")) tope ||= window.setTimeout(traerlos, TOPE_DEL_VEREDICTO_MS);

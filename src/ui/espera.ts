@@ -1,3 +1,4 @@
+import { losElegidosDe } from "../personajes-elegidos";
 import { esc } from "../dom";
 import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
@@ -12,6 +13,7 @@ import { enEnsayo, sinGrabar } from "../ensayo-modo";
 import { pieDeLaEspera, pieSinGanador, sinSelloAhora } from "./sin-sello-textos";
 import { claveDeLaEspera } from "./pasos";
 import { alLlegarLaEspera, esperaElegida, pintarEspera, puntosDeEspera, vestirEspera } from "./espera-viva/index";
+import { compas } from "./espera-viva/compas";
 import { logoDelMicro } from "./espera-viva/logo-del-micro";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { rechazarGrande } from "./vista-grande";
@@ -20,7 +22,8 @@ import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostr
 import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
-import { presentarTeaser } from "./games-teaser";
+import { elNombreDelEvento } from "../evento-ahora/nombre";
+import { capturaDe, esEdicion, presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml, ponerQrEnLaEspera } from "./espectador-enlace";
 import { esAmigoSecreto } from "../modos/amigo";
 import { esOrdenDeTurnos } from "../modos/turnos";
@@ -264,7 +267,7 @@ function panelDeJuegosHtml(juegos: OpcionDeJuego[], personas: number): string {
 }
 
 /** La pareja de capturas de un juego, la misma del selector (`botones-kit.ts`): una por tema, oscura y clara. */
-const capturasDe = (game: string): string[] => ["", "-light"].map((tema) => `/juegos/selector/${game}${tema}.webp`);
+const capturasDe = (game: string): string[] => [false, true].map((claro) => capturaDe(game, claro));
 
 /**
  * ¿Hay captura del juego? Se sabe por el catálogo y no por el markup del selector, que cambia de forma (botones, tarjetas)
@@ -272,6 +275,7 @@ const capturasDe = (game: string): string[] => ["", "-light"].map((tema) => `/ju
  * la página y los del kit no se encienden sin ella (`captura` en `kit/catalogo.ts`). Los que salieron del selector, no.
  */
 export function tieneCaptura(game: string): boolean {
+  if (esEdicion(game)) return true;
   if (!SELECTOR.includes(game as Game)) return false;
   return entradaDe(game)?.captura ?? true;
 }
@@ -613,6 +617,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   back.innerHTML =
     `<div class="espera-top">` +
     `<span class="sticker">${esc(t(claveDelCartel))}</span>` +
+    // El nombre del evento, si se le puso uno (#854).
+    (elNombreDelEvento(f) ? `<b class="espera-evento">${esc(elNombreDelEvento(f))}</b>` : "") +
     // En Prueba, la sala entera ve en qué modo está el sorteo; en Oficial, nada.
     (hayModoOficial && network.name === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
     `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-ico="volver" data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
@@ -658,7 +664,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   if (logo) back.querySelector(".espera-top")?.prepend(logo);
   vestirCaras(back.querySelector(".espera-nombres"), () => paraMostrar(f.names));
   // El viaje en micro (`?espera=micro`, #773) va detrás de esta capa. Con otra versión de la espera, o sin ninguna, nada.
-  vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro() }));
+  vestirEspera(back, () => ({ ronda: f.round, nombres: paraMostrar(f.names), equipos: nombresDeLosEquipos(), premio: f.prize, logo: logoDelMicro(), compas }));
   /** Salió el QR de este sorteo: queda hasta que se sortea. La sala ya lo está escaneando, y el de la noche va en el que sigue. */
   let quedaElDelSorteo = false;
   /** El plazo de la noche que todavía no existe: se cuenta una sola vez, desde el primer QR que se pide. */
@@ -728,6 +734,7 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
       red: network.name,
       contrato: network.contractId,
       equipo: nombreDelEquipo,
+      personaje: losElegidosDe(app.frozen.names),
       personas: etiquetasSonDePersonas(),
       // Una campaña muestra todos sus premios en un solo show (`draw.ts`, deCampana), y un sorteo con todos en un juego también
       // (`como-salen.ts`): el celular hace lo mismo.
@@ -871,7 +878,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     const premios = sorteo.premios();
     return sorteo
       .juegos()
-      .filter((j) => cabenLosPremios(j.game as Game, premios))
+      // Una edición no sale nunca sola: se la elige.
+      .filter((j) => !esEdicion(j.game) && cabenLosPremios(j.game as Game, premios))
       .map((j) => ({ game: j.game, rango: RANGOS[j.game as Game] ?? {} }));
   };
   const personasAhora = (): number => app.frozen?.names.length ?? 0;

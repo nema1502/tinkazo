@@ -10,18 +10,16 @@ const html = readFileSync("como-funciona.html", "utf8");
 const boton = /<a [^>]*data-cta-pagina[^>]*>[\s\S]*?<\/a>/u.exec(html)?.[0] ?? "";
 
 describe("la clave del botón de entrar de las páginas de lectura", () => {
-  it("con Google a mano dice Entrar con Google, con una sesión guardada Ir a sortear, y sin nada el texto de siempre", () => {
-    expect(claveDeLaCta({ conSesion: false, conGoogle: true })).toBe("ctaGoogle");
-    expect(claveDeLaCta({ conSesion: true, conGoogle: true })).toBe("ctaGo");
-    expect(claveDeLaCta({ conSesion: true, conGoogle: false })).toBe("ctaGo");
-    expect(claveDeLaCta({ conSesion: false, conGoogle: false })).toBe("ctaHero");
+  it("con una sesión guardada dice Ir a sortear, y si no el texto de siempre, que no nombra a Google: abre la ventana de entrar", () => {
+    expect(claveDeLaCta(true)).toBe("ctaGo");
+    expect(claveDeLaCta(false)).toBe("ctaHero");
   });
 });
 
 describe("como-funciona.html", () => {
-  it("trae el botón con el texto de siempre y la G escondida, sin el atributo que mueve la portada", () => {
+  it("trae el botón con el texto de siempre, sin la G ni el atributo que mueve la portada", () => {
     expect(boton).toContain('<span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span>');
-    expect(boton).toContain('class="g-ico"');
+    expect(boton).not.toContain("g-ico");
     expect(boton).not.toContain("data-cta-entrar");
   });
 });
@@ -31,21 +29,14 @@ describe("pintar el botón", () => {
     document.body.innerHTML = boton;
   });
 
-  it("con Google: el texto de la portada, en cada idioma, y la G a la vista", () => {
-    for (const idioma of ["es", "en"] as const) {
-      pintarLaCtaDeLaPagina(document, "ctaGoogle", (k) => String(T[idioma][k]));
-      const enlace = document.querySelector<HTMLElement>("[data-cta-pagina]");
-      expect(enlace?.dataset.g).toBe("1");
-      expect(enlace?.textContent).toBe(T[idioma].ctaGoogle);
-      expect(enlace?.querySelector<HTMLElement>(".cta-t")?.dataset.i).toBe("ctaGoogle");
-    }
-  });
-
-  it("sin Google: el texto de siempre y la G escondida", () => {
-    pintarLaCtaDeLaPagina(document, "ctaHero", (k) => String(T.es[k]));
-    const enlace = document.querySelector<HTMLElement>("[data-cta-pagina]");
-    expect(enlace?.dataset.g).toBe("0");
-    expect(enlace?.textContent).toBe("Entrar y sortear gratis");
+  it("lleva el texto de la portada, en cada idioma", () => {
+    for (const idioma of ["es", "en"] as const)
+      for (const clave of ["ctaHero", "ctaGo"] as const) {
+        pintarLaCtaDeLaPagina(document, clave, (k) => String((T[idioma] as Record<string, unknown>)[k]));
+        const enlace = document.querySelector<HTMLElement>("[data-cta-pagina]");
+        expect(enlace?.textContent).toBe(T[idioma][clave]);
+        expect(enlace?.querySelector<HTMLElement>(".cta-t")?.dataset.i).toBe(clave);
+      }
   });
 });
 

@@ -50,7 +50,7 @@ describe("el presupuesto de texto", () => {
   });
 
   it("la sonda marca los textos del renglón de los términos", () => {
-    expect(sonda()).toContain("terminos: !!el.closest('.hero-terminos, .login-terminos')");
+    expect(sonda()).toContain("terminos: !!el.closest('.hero-terminos, .login-terminos, .ent-legal')");
   });
 
   it("avisa una barra violeta de cualquier lado o un contorno violeta, no solo el borde de arriba", () => {

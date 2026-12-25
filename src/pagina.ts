@@ -1,15 +1,12 @@
 import "./styles.css";
 import { cargaOpcional } from "./version-nueva";
 import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
-import { pintarElCostoDelRetiro } from "./costo-del-retiro";
-import { pintarLaComision } from "./comision-texto";
-import { cargaElEvento } from "./evento-en-la-pagina";
+import { cargaLaPlata, ponerLaPlata } from "./plata-en-la-pagina";
 import { contractUrl, network } from "./stellar/config";
 import { enlazarContrato } from "./enlace-contrato";
-import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
-import { enNavegadorDeApp } from "./navegador";
+import { leerMarcaPollar } from "./stellar/pollar-config";
 import { claveDeLaCta, pintarLaCtaDeLaPagina } from "./cta-de-la-pagina";
-import { loadSessionKind } from "./stellar/session-store";
+import { loadBilletera, loadSessionKind } from "./stellar/session-store";
 import { crearChip } from "./ui/cuenta-chip";
 import { MARCA_INGRESAR, viaDeLaSesionGuardada } from "./ui/cuenta-estado";
 import { iniciarFeedback } from "./feedback";
@@ -17,9 +14,8 @@ import { initMenuMas } from "./ui/menu";
 import { banderasDeAlta } from "./stellar/alta-config";
 import { cargaElCobro } from "./cobro-en-la-pagina";
 import { fijarElTema } from "./tema-forzado";
-import { iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
 import { esconderLaEntradaDeEquipos } from "./equipos/entrada-en-pagina";
-import { claveSinPrometerGoogle, hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
+import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ui/ingreso-guardado";
 
 /**
  * Las páginas de lectura: precios, juegos, historia y seguridad.
@@ -82,7 +78,7 @@ function montarLaCuenta(): void {
   }
   const via = viaGuardada();
   const chip = via
-    ? crearChip({ estado: "dentro", via, nombre: "", inicial: "", foto: "", direccion: "" }, { tx: texto, enlace: "/#mis-sorteos", titulo: texto("navCuenta") })
+    ? crearChip({ estado: "dentro", via, nombre: "", inicial: "", foto: "", direccion: "", marca: loadBilletera(network.name)[0] }, { tx: texto, enlace: "/#mis-sorteos", titulo: texto("navCuenta") })
     : crearChip({ estado: "fuera" }, { tx: texto, enlace: "/#sortear" });
   chip.classList.add("pg-auth");
   // "Entrar": la herramienta se abre en otra página y, sin un toque ahí, el navegador bloquearía la ventana de Google; la marca
@@ -102,27 +98,13 @@ initMenuMas();
 // Con el registro de equipos apagado, Sorteo para eventos no ofrece su botón.
 esconderLaEntradaDeEquipos(document);
 iniciarFeedback();
-// El costo de retirar va en precios y en términos, dentro de un molde que solo se abre con el costo configurado (hoy no
-// lo está, y la página queda como estaba). Se pone después de cada `setLang`, que escribe el texto con su marcador.
-onLangChange(() => pintarElCostoDelRetiro(document));
-// Lo que cobra Tinkazo a una campaña de empresa, igual: dentro de un molde que solo se abre con la comisión configurada (src/comision-texto.ts).
-onLangChange(() => pintarLaComision(document));
-// La inscripción en tu evento, igual y después de la comisión: solo con el cobro del evento prendido (src/evento-texto.ts). Se baja
-// con import() y solo en las páginas que traen su bloque (precios y términos): la del celular de quien se anota, que también
-// importa este archivo, no carga nada del cobro del evento. Sin el archivo (falla la carga) la página queda como estaba.
-if (cargaElEvento(document)) {
-  const evento = cargaOpcional(import("./evento-texto"));
-  onLangChange(() => void evento.then((m) => m?.pintarElEvento(document)));
-}
+// Lo que cuesta retirar, mandar un premio, una campaña de empresa y la inscripción en tu evento va en precios y en términos, dentro de
+// un molde que solo se abre con lo suyo configurado. Se baja con import() y solo en las páginas que traen esos bloques: la del celular
+// de quien se anota, que también importa este archivo, no carga nada de eso. Sin el archivo (falla la carga) la página queda como estaba.
+if (cargaLaPlata(document)) ponerLaPlata(document, cargaOpcional(import("./plata-de-la-pagina")));
 setLang(initialLang());
 // El botón de entrar del final dice lo mismo que el de la portada (`cta-de-la-pagina.ts`).
-pintarLaCtaDeLaPagina(
-  document,
-  claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) }),
-  texto,
-);
-// Con el ingreso propio (#557), el botón abre la ventana de entrar de Tinkazo, como el de la portada: no promete Google ni lleva la G.
-if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) pintarLaCtaDeLaPagina(document, claveSinPrometerGoogle(network.name, claveDeLaCta({ conSesion: viaGuardada() !== null, conGoogle: hasPollarKey(network.name) && !enNavegadorDeApp(navigator.userAgent) })), texto);
+pintarLaCtaDeLaPagina(document, claveDeLaCta(viaGuardada() !== null), texto);
 // El enlace al contrato sigue el modo de la pestaña (`?red=` o lo guardado): en Prueba es el de siempre, el que trae el
 // HTML. Nunca se fija a mano al de la red principal: los sorteos de Prueba siguen comprobándose ahí hasta que esa red se
 // borre.
@@ -130,9 +112,16 @@ enlazarContrato(document, network.contractId ? contractUrl() : null);
 // Las animaciones de atención (estilos-atencion.ts): el destello periódico del
 // pie y el hover vivo en las capturas de la página de juegos. Ninguna decide
 // nada del sorteo, y las dos corren desde que se arreglaron (issue 70): su
-// interruptor está en ATENCION_PRENDIDA.
-iniciarDestelloPie();
-iniciarHoverVivo(".juego");
+// interruptor está en ATENCION_PRENDIDA. Son adorno y solo con mouse: bajan
+// después de la página, y un celular ni las pide.
+if (typeof matchMedia !== "function" || matchMedia("(hover: hover)").matches) {
+  void cargaOpcional(
+    import("./estilos-atencion").then((m) => {
+      m.iniciarDestelloPie();
+      m.iniciarHoverVivo(".juego");
+    }),
+  );
+}
 montarLaCuenta();
 onLangChange(montarLaCuenta);
 // La compra de sorteos oficiales (precios y términos): entra solo con VITE_ALTA_PAGO en el build y la venta a la vista

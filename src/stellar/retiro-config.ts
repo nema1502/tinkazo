@@ -96,6 +96,12 @@ export function montoEnTexto(stroops: bigint, idioma: "es" | "en"): string {
   return `${enteros}${idioma === "es" ? "," : "."}${decimales}`;
 }
 
+/** El costo de un retiro como se escribe en un idioma (`0,50` o `0.50`), o `null` si no se cobra. */
+export function costoEnTexto(idioma: "es" | "en", env: Entorno): string | null {
+  const stroops = costoDelRetiro(env);
+  return stroops === null ? null : montoEnTexto(stroops, idioma);
+}
+
 /**
  * El monto dicho como se dice de palabra: `50 centavos` cuando es menos de un dólar y de centavos justos, y el monto
  * con su unidad en los demás casos (`1,25 dólares digitales`).

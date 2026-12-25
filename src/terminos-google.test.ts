@@ -5,7 +5,7 @@ import { VIDA_CAMPANA_MS } from "../workers/sala/src/campana";
 import { codigosDeEntrega, lineaDePersona } from "../workers/sala/src/linea-persona";
 import { crearTablaDePerfiles, guardarPerfil } from "../workers/sala/src/perfiles";
 import type { Ejecutar, ValorSql } from "../workers/sala/src/registro";
-import { SIN_CUENTA, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
+import { SIN_CUENTA, VIDA_MEMORIA_MS, VIDA_MEMORIA_PERSONA_MS, guardarMemoria, leerMemoria } from "./campana/memoria";
 import { TEXTOS_DEL_PERFIL } from "./campana/textos-perfil";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
@@ -119,8 +119,8 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
   it("dice para qué se usa, qué recibe quien organiza, dónde queda y cómo pedir que se borre, con el correo de contacto de la página", () => {
     const es = texto("es", "tmGoogleB");
     const en = texto("en", "tmGoogleB");
-    expect(es).toContain("Lo usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio.");
-    expect(en).toContain("We use it to know who uses Tinkazo and to write to you about your draws or about news of the service.");
+    expect(es).toContain("Lo usamos para saber quiénes usan Tinkazo, para darte tu premio si ganás y para escribirte por tus sorteos o por novedades del servicio.");
+    expect(en).toContain("We use it to know who uses Tinkazo, to give you your prize if you win and to write to you about your draws or about news of the service.");
     // El nombre de la cuenta de Google viaja cifrado con la clave del enlace y quien organiza lo ve en la pantalla del evento.
     expect(es).toContain(
       "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
@@ -172,11 +172,11 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     expect((await codigosDeEntrega(sal, [ganadora]))[0]).toMatch(/^\d{4}$/u);
     expect(texto("es", "tmGoogleB")).toContain(
       "Si ganás, lo ves al abrir la página desde tu celular, con un código para mostrarle a quien organiza, que te entrega el premio. " +
-        "Si el premio es en dólares digitales, te los manda a la cuenta que le indiques después de ver tu código.",
+        "Si el premio es en dólares digitales, te los manda a tu cuenta después de ver tu código.",
     );
     expect(texto("en", "tmGoogleB")).toContain(
       "If you win, you see it when you open the page on your phone, with a code to show the organizer, who gives you the prize. " +
-        "If the prize is in digital dollars, they send it to the account you give them after checking your code.",
+        "If the prize is in digital dollars, they send it to your account after checking your code.",
     );
     for (const idioma of IDIOMAS) expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/en persona|in person/iu);
   });
@@ -198,11 +198,12 @@ describe("los Términos: el recuadro de quien se anota con su cuenta de Google",
     });
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS)).toMatchObject({ resultado: "gano", premio: "Auriculares de Casa Andina" });
     expect(leerMemoria(almacen, "sala-de-prueba", guardadoMs + VIDA_MEMORIA_PERSONA_MS + 1)).toBeNull();
+    expect(VIDA_MEMORIA_MS).toBe(7 * 24 * 3_600_000);
     expect(texto("es", "tmGoogleB")).toMatch(
-      /La sala de la campaña vive 24 horas como máximo: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular te lo sigue mostrando con el premio hasta un día después de la última vez que la página habló con la sala\.$/u,
+      /La sala de la campaña vive 24 horas como máximo, o 7 días si te falta recibir dólares digitales: pasado ese tiempo ya no puede darte tu código\. Si ya viste que ganaste, tu celular lo recuerda un día desde la última vez que la página habló con la sala, o 7 con dólares digitales\.$/u,
     );
     expect(texto("en", "tmGoogleB")).toMatch(
-      /The campaign room lives 24 hours at most: after that it can no longer give you your code\. If you already saw that you won, your phone keeps showing it with the prize until a day after the last time the page talked to the room\.$/u,
+      /The campaign room lives 24 hours at most, or 7 days if you still have digital dollars to receive: after that it can no longer give you your code\. If you already saw that you won, your phone remembers it for a day from the last time the page talked to the room, or 7 with digital dollars\.$/u,
     );
     for (const idioma of IDIOMAS) {
       expect(texto(idioma, "tmGoogleB"), idioma).not.toMatch(/salvo que|unless you had/iu);

@@ -83,5 +83,10 @@ describe("el peso de la pantalla del mundo", () => {
     expect(css).toContain("mu-salen-que");
     console.info(`cómo se usa y cómo salen: ${pesaJs} bytes de código y ${pesaCss} de estilos, comprimido`);
     expect(pesaJs + pesaCss, `pesa ${((pesaJs + pesaCss) / 1024).toFixed(1)} KB de ${TOPE_DE_COMO}`).toBeLessThan(TOPE_DE_COMO * 1024);
+    // La ventana del logo baja sola, y solo para quien ya puso su marca.
+    expect(js).not.toContain("mundo-armar-campana");
+    const marca = await pesar("./como-marca.ts", DEL_COMO);
+    expect(marca.js).toContain("mundo-armar-campana");
+    expect(marca.pesaJs + marca.pesaCss).toBeLessThan(1024);
   }, 60_000);
 });

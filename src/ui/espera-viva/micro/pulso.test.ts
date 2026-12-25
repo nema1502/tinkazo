@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FOTO, hastaQueToque, inicioDeLaFrase, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
+import { corrido, FOTO, hastaQueToque, inicioDeLaFrase, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
 import { PRIMERO_S, TRAMO_S, turnoDe } from "./ruta";
 
 const ritmo = (c: Partial<Compas> = {}): Ritmo => ritmoDe({ desde: 1_000, pulsoMs: 500, pulsosPorFrase: 8, ...c }) as Ritmo;
@@ -23,6 +23,10 @@ describe("lo que suena, en números", () => {
       expect(veces).toBeCloseTo(Math.round(veces));
       expect(frases).toBeCloseTo(Math.round(frases));
     }
+  });
+
+  it("dos horas en el mismo pulso no están corridas, venga de donde venga", () => {
+    expect([corrido(4_000, 500), corrido(4_009, 500), corrido(3_990, 500), corrido(-1_250, 500)]).toEqual([0, 9, 10, 250]);
   });
 
   it("sabe cuándo empezó la frase y cuánto falta para el pulso, también antes de su principio", () => {

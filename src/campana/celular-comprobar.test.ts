@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../idioma";
+import { TEXTOS_JUNTOS } from "../juntos/textos";
 import { asentar, CUENTA, OTRA_CUENTA, prepararCelular, propio, SESION } from "./celular-falso";
 import { BAJAR_MS, cerrarLaComprobacion } from "./comprobar-abrir";
 import type { ParaComprobar } from "./comprobar-panel";
+import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_COMPROBAR } from "./textos-comprobar";
+
+/** La hoja de la ventana llega adentro del módulo: en las pruebas, una de mentira. */
+vi.mock("./comprobar-panel.css?inline", () => ({ default: ".cyo { color: teal }" }));
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
@@ -108,4 +114,64 @@ it("con un comprobante que no trae la lista queda el enlace de siempre, y sin co
   const sin = await preparar(true, null);
   expect(sin.boton()).toBeNull();
   sin.vista.desmontar();
+});
+
+it.each([true, false])("Comprobar yo va donde estaba el enlace: la acción principal queda igual y en su lugar (ganó: %s)", async (gano) => {
+  // Las medidas en 320 y 360 px con el navegador están en docs/ux.md. Esto cuida lo que las hace valer: la misma casilla.
+  const lugar = (e: Element | null | undefined) => e && { padre: e.parentElement?.className, en: [...(e.parentElement?.children ?? [])].indexOf(e) };
+  const conEnlace = await preparar(gano, "/verificar.html?demo=1");
+  const enlace = conEnlace.raiz.querySelector('#cmp-estado a[href="/verificar.html?demo=1"]');
+  const antes = { lugar: lugar(enlace), principal: conEnlace.raiz.querySelector("#cmp-estado .cmp-accion")?.outerHTML ?? null };
+  conEnlace.vista.desmontar();
+  const conBoton = await preparar(gano);
+  expect(lugar(conBoton.boton())).toEqual(antes.lugar);
+  if (gano) {
+    // En Ganaste va en el bloque de arriba, y Recibir mi premio sigue sola abajo, igual que con el enlace.
+    expect(conBoton.boton()?.closest(".cmp-hero") && !conBoton.boton()?.closest(".cmp-accion")).toBe(true);
+    expect(conBoton.raiz.querySelector("#cmp-estado .cmp-accion")?.outerHTML ?? null).toBe(antes.principal);
+  } else {
+    // A quien no salió el enlace era la principal: el botón la reemplaza, en la misma casilla y con el mismo color.
+    expect(conBoton.raiz.querySelector("#cmp-estado .cmp-accion .primary")).toBe(conBoton.boton());
+  }
+  conBoton.vista.desmontar();
+});
+
+describe("si la red falla al comprobar", () => {
+  /** Lo que diría que la persona no está en la lista, que no ganó o que perdió. Una falla de la red no dice nada de eso. */
+  const VEREDICTO = /no est[áa]s|no est[áa] en|not on|isn't on|no (te )?toc[óo]|perdi|lost|no ganaste|didn't win|otra persona|someone else/iu;
+
+  it.each(["es", "en"] as const)("la ventana lo dice sin veredicto y deja probar de nuevo, en %s", async (idioma) => {
+    const panel = await import("./comprobar-panel");
+    const comprobar = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+    const m = await preparar(false);
+    const deVerdad = vi.fn((para: ParaComprobar, b: HTMLElement) => panel.abrirPanel({ ...para, comprobar }, b));
+    m.cargar.mockImplementation(async () => ({ abrirPanel: deVerdad as unknown as typeof m.abrirPanel }));
+    setLang(idioma);
+    m.vista.pintar();
+    m.boton()!.click();
+    await asentar();
+    const ventana = document.querySelector("dialog.cyo");
+    const texto = TEXTOS_COMPROBAR[idioma];
+    expect(ventana?.querySelector("h2")?.textContent).toBe(texto.sinLeer);
+    expect(ventana?.textContent).toContain(texto.sinLeerB);
+    expect(ventana?.textContent).not.toMatch(VEREDICTO);
+    const otraVez = [...(ventana?.querySelectorAll<HTMLButtonElement>(".cyo-acc button") ?? [])].find((b) => b.textContent === texto.denuevo);
+    expect(otraVez?.classList.contains("primary")).toBe(true);
+    otraVez!.click();
+    await asentar();
+    expect(comprobar).toHaveBeenCalledTimes(2);
+    setLang("es");
+    m.vista.desmontar();
+  });
+
+  it("ninguna palabra de una falla, en la ventana ni en el botón, dice que no está o que no ganó", () => {
+    const deFalla = ["leyendo", "leyendoB", "sinLeer", "sinLeerB", "sinDatosB", "pendienteB", "selloDuda", "cuentaDuda", "nombreDuda", "listaDuda", "resultadoDuda", "denuevo", "detalles", "cerrar"] as const;
+    for (const idioma of ["es", "en"] as const) {
+      for (const clave of deFalla) expect(TEXTOS_COMPROBAR[idioma][clave]).not.toMatch(VEREDICTO);
+      for (const clave of ["cpSinRed", "cpProbarDeNuevo"] as const) expect(TEXTOS_CAMPANA[idioma][clave]).not.toMatch(VEREDICTO);
+      expect(TEXTOS_JUNTOS[idioma].jvComprobarFallo).not.toMatch(VEREDICTO);
+      // La regla atrapa lo que dice quien de verdad no está en la lista.
+      expect(TEXTOS_COMPROBAR[idioma].fuera).toMatch(VEREDICTO);
+    }
+  });
 });

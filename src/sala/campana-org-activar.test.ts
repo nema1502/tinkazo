@@ -40,6 +40,17 @@ describe("activar la campaña", () => {
     expect(JSON.stringify(x.llamadas[0]?.init.headers)).not.toContain(SESION);
   });
 
+  it("suma los pagos que conoce esta compu, y sin ninguno el cuerpo es el de siempre", async () => {
+    const x = conRespuesta(200, buena);
+    const pagos = ["a".repeat(64), "b".repeat(64)];
+    await activarCampana({ texto: TEXTO, sesion: SESION, pagos }, { fetch: x.fetch }, SERVICIO);
+    await activarCampana({ texto: TEXTO, sesion: SESION, pagos: [] }, { fetch: x.fetch }, SERVICIO);
+    expect(x.llamadas.map((l) => JSON.parse(String(l.init.body)) as unknown)).toEqual([
+      { texto: TEXTO, sesion: SESION, pagos },
+      { texto: TEXTO, sesion: SESION },
+    ]);
+  });
+
   it("con la respuesta buena devuelve el archivo firmado, el evento y la cuenta", async () => {
     const x = conRespuesta(200, buena);
     const r = await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO);
@@ -68,6 +79,7 @@ describe("activar la campaña", () => {
     [503, "sin-pollar", "sin-pollar"],
     [409, "cuentas-con-dolares", "cuentas-con-dolares"],
     [409, "evento-devuelto", "evento-devuelto"],
+    [409, "evento-otra-hora", "otra-hora"],
   ])("el %i con %s se cuenta como %s", async (estado, error, motivo) => {
     const x = conRespuesta(estado, { error });
     expect(await activarCampana({ texto: TEXTO, sesion: SESION }, { fetch: x.fetch }, SERVICIO)).toEqual({ ok: false, motivo });

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** La página de una dirección con nombre (`n.ts`): adónde va cada una, y qué dice cuando no hay nada. Sin red. */
@@ -53,7 +53,7 @@ describe("una dirección con nombre", () => {
   it("la de un evento va a su página, con su logo, y la de una campaña a la suya", async () => {
     h.abrir.mockResolvedValue({ ruta: "/evento.html#zABC", logo: { t: "image/webp", b: "x" } });
     await abrirEn("/devfest");
-    expect(idas).toEqual(["/evento.html?o=short#zABC"]);
+    expect(idas).toEqual(["/evento.html?o=short&n=devfest#zABC"]);
     expect(h.logo).toHaveBeenCalledWith("/evento.html#zABC", { t: "image/webp", b: "x" });
     h.nombre.mockResolvedValue({ ...DONDE, campana: "/participar.html?c=cafe-k7m2&s=aB3dE6gH&p=Zx8Qw2Er5Ty1#clave" });
     await abrirEn("/cafe", "?lang=en");
@@ -77,6 +77,17 @@ describe("una dirección con nombre", () => {
     expect(h.nombre).not.toHaveBeenCalled();
   });
 
+  it("lo que alguien escribe para comprobar abre donde se pega el enlace, como en la redirección", async () => {
+    const { redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string; destination: string }[] };
+    const van = redirects.filter((r) => r.destination === "/sorteo-verificable.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
+    expect(van).toEqual(["comprobar", "comprobante", "verificacion"]);
+    for (const p of [...van.map((x) => `/${x}/`), "/Comprobar", "/VERIFICACI%C3%93N"]) {
+      await abrirEn(p, "?lang=en");
+      expect(idas, p).toEqual(["/sorteo-verificable.html?lang=en"]);
+    }
+    expect(h.nombre).not.toHaveBeenCalled();
+  });
+
   it("/en y /es van a la portada en ese idioma, con lo demás que traían, y nunca a sí mismas", async () => {
     for (const [ruta, va] of [["/en", "/?lang=en"], ["/En/", "/?lang=en"], ["/es/", "/?lang=es"]] as const) {
       await abrirEn(ruta);
@@ -93,6 +104,65 @@ describe("una dirección con nombre", () => {
     for (const p of sin) {
       await abrirEn(`/${p}/`);
       expect(idas, p).toEqual([`/${p}.html`]);
+    }
+  });
+
+  it("en y las palabras que la gente escribe van a su página, también con barra o mayúsculas, y conservan lo que traía la dirección", async () => {
+    for (const ruta of ["/en", "/en/", "/EN", "/EN/", "/en."]) {
+      await abrirEn(ruta);
+      expect(idas, ruta).toEqual(["/?lang=en"]);
+    }
+    for (const [ruta, busca, va] of [
+      ["/en", "?theme=dark&lang=es", "/?lang=en&theme=dark"],
+      ["/es/", "", "/?lang=es"],
+      ["/pt", "", "/?lang=pt"],
+      ["/pt/", "?theme=dark", "/?lang=pt&theme=dark"],
+      ["/empresas", "", "/crear-campana.html"],
+      ["/Empresas/", "?lang=en", "/crear-campana.html?lang=en"],
+      ["/ayuda", "", "/#preguntas"],
+      ["/contacto", "?lang=en", "/terminos.html?lang=en#contacto"],
+      ["/privacidad", "", "/terminos.html#privacidad"],
+      ["/terms", "", "/terminos.html"],
+      ["/pricing", "", "/precios.html"],
+    ] as const) {
+      await abrirEn(ruta, busca);
+      expect(idas, ruta).toEqual([va]);
+    }
+    expect(h.nombre).not.toHaveBeenCalled();
+    // Una palabra que JavaScript ya conoce no es una de estas.
+    h.nombre.mockResolvedValue({ error: "no-existe" });
+    await abrirEn("/constructor");
+    expect([idas, estado()]).toEqual([[], "no-existe"]);
+  });
+
+  it("ningún destino vuelve a caer en esta página, y cada uno existe con su ancla", async () => {
+    const { rewrites, redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as Record<"rewrites" | "redirects", { source: string; destination: string }[]>;
+    /** Lo que sirve el sitio en esa ruta: un archivo que existe o, si no, la primera reescritura que le toca. */
+    const sirve = (ruta: string): string | undefined => {
+      const archivo = ruta === "/" ? "/index.html" : ruta;
+      if (/\.html$/.test(archivo) && existsSync(`.${archivo}`)) return archivo;
+      return rewrites.find((r) => new RegExp(`^${r.source.replace(/:\w+(\([^)]*\))?/g, (_, forma?: string) => forma ?? "[^/]+")}$`).test(ruta))?.destination;
+    };
+    // Así se cazaba el problema: /en/ la sirve esta misma página, y se recargaba sin parar.
+    expect(sirve("/en/")).toBe("/n.html");
+    const sin = redirects.filter((r) => r.destination === "/:pagina.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
+    const { PUERTAS } = await import("./nombre/puertas");
+    for (const palabra of [...sin, "blog", ...PUERTAS.keys()]) {
+      await abrirEn(`/${palabra}/`);
+      expect(idas, palabra).toHaveLength(1);
+      const va = new URL(idas[0] as string, "https://tinkazo.app");
+      const archivo = sirve(va.pathname);
+      expect(archivo, `${palabra} va a ${idas[0]}`).toBeDefined();
+      expect(archivo, `${palabra} va a ${idas[0]}`).not.toBe("/n.html");
+      if (va.hash) expect(readFileSync(`.${archivo}`, "utf8"), palabra).toContain(`id="${va.hash.slice(1)}"`);
+    }
+  });
+
+  it("esas palabras no se pueden elegir como nombre de un evento", async () => {
+    const [{ PUERTAS }, { motivoDe, seLee }] = await Promise.all([import("./nombre/puertas"), import("./nombre/reglas")]);
+    for (const palabra of PUERTAS.keys()) {
+      expect(motivoDe(palabra), palabra).toBe(palabra.length < 3 ? "corta" : "no");
+      expect(seLee(palabra), palabra).toBe(false);
     }
   });
 

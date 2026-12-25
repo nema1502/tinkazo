@@ -1,6 +1,7 @@
 import "../../premios-vivos/premios-vivos.css";
 import "./pantalla.css";
 import { nombresDeLosEquipos, paraMostrar } from "../../equipos/etiquetas";
+import { nombreDelEvento } from "../../evento-ahora/cual";
 import { getLang, t } from "../../i18n";
 import { isTurnOrder } from "../../modos/turnos";
 import { clave } from "../../personajes/clave";
@@ -17,6 +18,7 @@ import { animar, boton, dibujar, nodo, nombrar, pum } from "../../ui/mundo/pieza
 import { parseNames } from "../../ui/participants";
 import { premioActual } from "../../ui/premios";
 import { pintarQr } from "../../ui/qr";
+import { seAgranda } from "../../ui/qr-tocar";
 import { pasarEnCuadritos } from "../../ui/show/cuadritos";
 import { mismoSorteo, yaSeTocoSortear } from "../a-tiempo";
 import { loQueHayQueDecir } from "../invitar";
@@ -58,20 +60,34 @@ const laNoche = (): string | null => {
   const enlace = enlaceDeLaNoche();
   return enlace === null ? null : new URL(enlace).pathname;
 };
-/** El nombre del evento, si es de esta noche o de hace un rato: el de otro día no se proyecta delante de otra gente. */
+/**
+ * El nombre del evento, si es de esta noche o de hace un rato: el de otro día no se proyecta delante de otra gente. Sin uno, el que se puso
+ * arriba de la herramienta (#854). El que se borró acá no vuelve solo, pase el tiempo que pase: queda dicho cuál era, y uno distinto sí se
+ * propone. Con ese evento en pausa no hay ninguno arriba, y se sigue sabiendo.
+ */
 function leerElEvento(): string {
+  const deArriba = nombreDelEvento().slice(0, EVENTO_LARGO);
   try {
-    const g = JSON.parse(localStorage.getItem(EVENTO) ?? "null") as { nombre?: unknown; noche?: unknown; t?: unknown } | null, noche = laNoche();
-    if (typeof g?.nombre === "string" && ((noche !== null && g.noche === noche) || (typeof g.t === "number" && Math.abs(Date.now() - g.t) < VIVE_MS))) return g.nombre.slice(0, EVENTO_LARGO);
+    const g = JSON.parse(localStorage.getItem(EVENTO) ?? "null") as { nombre?: unknown; noche?: unknown; t?: unknown; borrado?: unknown } | null, noche = laNoche();
+    if (g?.nombre === "" && typeof g.borrado === "string" && (!deArriba || g.borrado === deArriba)) return "";
+    if (typeof g?.nombre === "string" && g.nombre && ((noche !== null && g.noche === noche) || (typeof g.t === "number" && Math.abs(Date.now() - g.t) < VIVE_MS))) return g.nombre.slice(0, EVENTO_LARGO);
   } catch {
     // Lo que no se entiende, o lo que guardaba antes sin fecha: no se sabe de cuándo es.
   }
-  guardarElEvento("");
-  return "";
+  olvidarElEvento();
+  return deArriba;
+}
+function olvidarElEvento(): void {
+  try {
+    localStorage.removeItem(EVENTO);
+  } catch {
+    /* sin almacenamiento, no quedó nada */
+  }
 }
 function guardarElEvento(nombre: string): void {
   try {
-    if (nombre.trim()) localStorage.setItem(EVENTO, JSON.stringify({ nombre: nombre.trim(), noche: laNoche(), t: Date.now() }));
+    const borrado = nombre.trim() ? "" : nombreDelEvento().slice(0, EVENTO_LARGO);
+    if (nombre.trim() || borrado) localStorage.setItem(EVENTO, JSON.stringify({ nombre: nombre.trim(), noche: laNoche(), t: Date.now(), ...(borrado ? { borrado } : {}) }));
     else localStorage.removeItem(EVENTO);
   } catch {
     /* sin almacenamiento, dura lo que la pantalla */
@@ -140,7 +156,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   dice.append(nota, arriba, titulo, laLista?.el ?? premios);
   capa.toggleAttribute("data-lista", laLista !== null);
 
-  const lado = nodo("div", "vp-qr"), qr = nodo("img"), pie = nodo("p"), escrito = boton("vp-enlace"), estado = nodo("p", "vp-estado");
+  const lado = nodo("div", "vp-qr"), qr = nodo("img", "vp-codigo"), pie = nodo("p", "vp-lema"), escrito = boton("vp-enlace"), estado = nodo("p", "vp-estado");
   qr.hidden = true;
   escrito.hidden = true;
   estado.setAttribute("role", "status");
@@ -293,6 +309,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
     const mide = acomodarElQr();
     // Una lista muy larga no entra en un QR: Mandar al grupo se queda, que es la otra forma de llegar.
     qr.hidden = !(await pintarQr(qr, url, laLista ? Math.max(150, Math.min(mide, Math.floor(innerWidth * 0.24))) : mide));
+    seAgranda(qr, deLaNoche ? "seguir" : "lista");
     lado.toggleAttribute("data-sin-qr", qr.hidden);
     mandar.disabled = false;
   };
@@ -435,8 +452,8 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
       return laLista ? abrirElEnVivo(abrirLaMia) : void preparar(abrirLaMia);
     }
     void terminarLaNoche();
-    // El evento terminó: su nombre no aparece en el que sigue.
-    guardarElEvento("");
+    // El evento terminó: el nombre escrito acá no aparece en el que sigue. Si se había borrado el de arriba de la herramienta, sigue borrado.
+    if (evento.value.trim()) olvidarElEvento();
     cerrar();
   }, en);
   dejarlo.addEventListener("click", () => preguntar(false), en);
@@ -469,7 +486,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
     dejarDeMirar.forEach((f) => f());
     capa.remove();
     // A quien la abrió, si se ve. En un celular fue un cuadro de Detalles, que ya se cerró: vuelve a su botón.
-    [abrio, ...["mundo-pantalla", "mundo-abrir-detalles"].map((id) => document.getElementById(id))].find((b) => b?.isConnected && b.getClientRects().length > 0)?.focus({ preventScroll: true });
+    [abrio, ...["mundo-pantalla", "mundo-cuantas", "mundo-abrir-detalles"].map((id) => document.getElementById(id))].find((b) => b?.isConnected && b.getClientRects().length > 0)?.focus({ preventScroll: true });
   };
   cerrarLaDeAntes = cerrar;
   salir.addEventListener("click", cerrar, en);

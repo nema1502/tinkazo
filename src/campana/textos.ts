@@ -84,7 +84,7 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
     cpPremioDe: "{premio} de {empresa}",
     cpParaRecibir: "Para recibirlo, dejá tu cuenta lista. Vas a necesitar abrir tu correo.",
     cpEntregaL: "Acercate a quien atiende el stand y mostrale esta pantalla.",
-    cpTuCodigo: "Mostrale este código a quien organiza: {codigo}",
+    cpTuCodigo: "Este código es para {empresa}. Mostráselo: {codigo}",
     cpPersonaNoAbre: "Este sorteo todavía no se puede abrir desde acá. Avisale a quien atiende el stand.",
     cpRecibir: "Recibir mi premio",
     cpTeEsperan: "Te esperan en el stand",
@@ -112,7 +112,7 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
     cpSiFueError: "Si fue un error, avisale a quien atiende el stand.",
     cpTermino: "Este sorteo ya terminó",
     cpPreguntaEnStand: "Si te anotaste, preguntá en el stand cómo salió.",
-    cpTerminoGanaste: "Este sorteo ya terminó. Hablá con quien organiza para recibir tu premio.",
+    cpTerminoGanaste: "Este sorteo ya terminó. Si tu premio no te llegó, hablá con quien organiza.",
     cpNoAbierta: "Las campañas de empresas todavía no están abiertas.",
     cpNoEsta: "Este QR no es el del stand o la campaña ya terminó.",
     cpPaseVencido: "Este QR ya cambió. Escaneá el que está en la pantalla del stand.",
@@ -134,9 +134,8 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
       "bases y responde por ellas. Participar es gratis y no hace falta comprar nada. Seguir a la empresa " +
       "en sus redes es un pedido y no cambia quién gana.",
     tmCampanaB:
-      "Para anotarte entrás con Google y Tinkazo te crea una cuenta, gratis. Antes de sellar la " +
-      "lista, quien organiza la revisa y saca, con su motivo, lo que no cumple. El premio llega a la cuenta " +
-      "con la que te anotaste, y recibirlo es gratis.",
+      "Para anotarte entrás con Google, gratis. Antes de sellar la lista, quien organiza la revisa y saca, " +
+      "con su motivo, lo que no cumple. El premio te lo da quien organiza, y recibirlo es gratis.",
   },
   en: {
     ...TEXTOS_DEL_PREMIO.en,
@@ -215,7 +214,7 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
     cpPremioDe: "{premio} from {empresa}",
     cpParaRecibir: "To receive it, get your account ready. You'll need to open your email.",
     cpEntregaL: "Go to whoever is running the booth and show them this screen.",
-    cpTuCodigo: "Show this code to the organizer: {codigo}",
+    cpTuCodigo: "This code is for {empresa}. Show it to them: {codigo}",
     cpPersonaNoAbre: "This draw can't be opened from here yet. Let the people at the booth know.",
     cpRecibir: "Get my prize",
     cpTeEsperan: "They're waiting for you at the booth",
@@ -243,7 +242,7 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
     cpSiFueError: "If it's a mistake, tell the booth staff.",
     cpTermino: "This draw is over",
     cpPreguntaEnStand: "If you signed up, ask at the booth how it went.",
-    cpTerminoGanaste: "This draw is over. Talk to the organizer to get your prize.",
+    cpTerminoGanaste: "This draw is over. If you did not get your prize, talk to the organizer.",
     cpNoAbierta: "Company campaigns aren't open yet.",
     cpNoEsta: "This isn't the booth QR, or the campaign is over.",
     cpPaseVencido: "This QR has changed. Scan the one on the booth screen.",
@@ -265,8 +264,8 @@ export const TEXTOS_CAMPANA: { es: Record<string, string>; en: Record<string, st
       "is responsible for them. Taking part is free and you don't need to buy anything. Following the " +
       "company on social media is a request and doesn't change who wins.",
     tmCampanaB:
-      "To sign up you sign in with Google and Tinkazo creates an account for you, for free. " +
+      "To sign up you sign in with Google, for free. " +
       "Before sealing the list, the organizer checks it and removes, with a reason, anything that doesn't " +
-      "comply. The prize goes to the account you signed up with, and receiving it is free.",
+      "comply. The prize comes from the organizer, and receiving it is free.",
   },
 };

@@ -118,10 +118,10 @@ describe("la lista de los equipos con cupón", () => {
     e.ponerEtiquetas(etiquetas());
     p.setList([CONDORES, VICUNAS].join("\n"));
     // Lo que main.ts lee al tocar la tecla sin cuenta, y lo que dice la propia tecla.
-    expect(i.t("loginParaSellar").replace("{n}", "2")).toBe("Entrá para sellar tus 2 equipos");
+    expect(i.t("loginParaSellar")).toBe("Entrá para sellar tus equipos");
     expect(document.getElementById("btn-freeze")?.textContent).toBe("Sellar los 2 equipos");
     p.setList(["Ana", "Beto"].join("\n"));
-    expect(i.t("loginParaSellar").replace("{n}", "2")).toBe("Entrá para sellar tus 2 nombres");
+    expect(i.t("loginParaSellar")).toBe("Entrá para sellar tu lista");
     expect(document.getElementById("btn-freeze")?.textContent).toBe("Sellar los 2 nombres");
   });
 });

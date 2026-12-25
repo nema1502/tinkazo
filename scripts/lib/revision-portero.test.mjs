@@ -104,6 +104,24 @@ describe("las devoluciones de sellos a mano (devolucionesAMano)", () => {
   });
 });
 
+describe("la bolsa del permiso por horas (passkey.bolsas.permiso)", () => {
+  const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
+  const conBolsa = (gastado, tope) => puro.revisarPortero({ ...bien, passkey: { gasto24h: { permiso: gastado }, bolsas: { permiso: tope }, renta: { mantenidas: 1, miradas24h: 1 } } });
+
+  it("pasado el 80 % de su tope avisa, sin cifras, y antes no", () => {
+    expect(conBolsa(24_000_000, 30_000_000).claves).toEqual([]);
+    for (const gastado of [24_000_001, 30_000_000]) {
+      const r = conBolsa(gastado, 30_000_000);
+      expect(r.claves).toEqual(["permiso-cerca-del-tope"]);
+      expect(r.problemas[0]).not.toMatch(/\d/);
+    }
+  });
+
+  it("con el permiso apagado el estado no trae su bolsa, y no dice nada", () => {
+    expect(conBolsa(undefined, undefined).claves).toEqual([]);
+  });
+});
+
 describe("la renta de las cuentas de la llave (passkey.renta)", () => {
   const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
   const conRenta = (renta) => puro.revisarPortero({ ...bien, passkey: { renta } });

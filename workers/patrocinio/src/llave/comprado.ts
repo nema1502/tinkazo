@@ -39,10 +39,12 @@ import { huella, normalizar } from "../altas";
 import { AJUSTE_VENTA_PAUSADA, type Cobros, type FilaOrden, enlaceDePago, estaCerrada, memoIdDe, normalizarOrden, notaDe, productoPorUnidad, puedeHonrarse, usdcTexto } from "../cobros";
 import { AJUSTE_PAUSA, type Producto } from "../config";
 import type { Cupos, Sql } from "../cupos";
+import { buzonDeLaCuenta, delMismoBuzon } from "./cuentas-de-correo";
 import type { ContextoLlave, ManejadorLlave } from "./index-llave";
 import { algunoCanjeoElLote, delMismoCorreo } from "./mismo-correo";
 import { Personas } from "./personas";
 import { personaVigente, sesionDe } from "./rutas-identidad";
+import { permisoSeAtiende, permisoSinLugar } from "./permiso-prendido";
 import { limitesDeTitular, llaveEnPausa } from "./topes-llave";
 
 /** El freno de intentos del cupón: el mismo de `/v1/alta/cupon`, por persona y por conexión. */
@@ -121,7 +123,9 @@ export function canjearParaLaPersona(sql: Sql, cupos: Cupos, p: { huella: string
     const lote = String(c.lote);
     if (filas("SELECT 1 AS n FROM canjes WHERE lote = ? AND usuario = ?", lote, p.persona).length) return { ok: false, motivo: "lote-usado" };
     // La misma persona con su cuenta del proveedor (por la huella de su correo): un lote es uno por persona en los dos caminos.
-    if (algunoCanjeoElLote(sql, lote, delMismoCorreo(sql, p.persona))) return { ok: false, motivo: "lote-usado" };
+    // Y las que entran con un código cuentan por buzón: `ana+1@` y `ana+2@` son una sola para un cupón (`cuentas-de-correo.ts`).
+    const buzon = buzonDeLaCuenta(sql, p.persona)?.buzon;
+    if (algunoCanjeoElLote(sql, lote, [...delMismoCorreo(sql, p.persona, buzon ? [buzon] : []), ...delMismoBuzon(sql, p.persona)])) return { ok: false, motivo: "lote-usado" };
     const sorteos = Number(c.sorteos);
     sql.exec("UPDATE cupones SET usos = usos + 1 WHERE huella = ?", p.huella);
     sql.exec("INSERT INTO canjes (huella, usuario, lote, creado) VALUES (?, ?, ?, ?)", p.huella, p.persona, lote, ahora);
@@ -281,7 +285,7 @@ const comprado: ManejadorLlave = (_p, c) => {
   // bolsa) y sin la llave ni las altas en pausa: con eso el sitio ofrece la llave también a quien ya usaba su cuenta del
   // proveedor, sin que pierda nada. Sin el aviso, todo como antes. Un portero de antes no lo dice.
   const bolsa = porQueNoSeUne(c) === null && c.cupos.hayPagador && !enPausa(c);
-  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}) } };
+  return { estado: 200, cuerpo: { cupon, venta, ...(bolsa ? { bolsa: true } : {}), ...(permisoSeAtiende(c) ? { permiso: true, ...(permisoSinLugar(c) ? { permisoSinLugar: true } : {}) } : {}) } };
 };
 
 /** Los manejadores de lo comprado con la llave, por ruta. */

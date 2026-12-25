@@ -271,12 +271,7 @@
   .wallet-row:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
   .wallet-row b { display: block; font-size: 16px; font-weight: 800; }
   .wallet-row span { display: block; font-size: 14px; color: var(--ink2); margin-top: 3px; }
-  /* La ventana de ingreso, con la forma de la de Pollar (8 de octubre de 2026):
-     redonda, limpia y centrada, con los colores de Tinkazo. Es la única
-     tarjeta redonda del sitio a propósito: se lee como el momento de entrar,
-     no como una parte más de la página. */
-  /* Anclada arriba y no centrada: al desplegar Otras formas de entrar la lista crece hacia abajo, y lo de arriba (Google y
-     el renglón que se tocó) se queda quieto debajo del dedo. Centrada, toda la ventana subía unos 100 px. */
+  /* La ventana de cargar una cuenta vacía, que sigue a la de entrar. */
   .modal-card.login {
     --login-arriba: min(6vh, 64px);
     position: relative; max-width: min(420px, calc(100vw - 28px)); margin: var(--login-arriba) auto auto;
@@ -291,110 +286,22 @@
   }
   .login-x:hover { color: var(--ink); border-color: var(--ink2); }
   .login-x svg { width: 18px; height: 18px; }
-  .login-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-bottom: 22px; }
-  .login-logo {
-    width: 64px; height: 64px; display: grid; place-items: center; margin-bottom: 8px;
-    background: var(--yellow); color: #191919; border-radius: 18px; box-shadow: 4px 4px 0 var(--magenta);
-  }
-  .login-logo svg { width: 38px; height: 38px; fill: currentColor; }
-  .login-head h3 { font-size: 21px; font-weight: 800; }
-  .login-head p { font-size: 16px; color: var(--ink2); line-height: 1.45; overflow-wrap: anywhere; }
-  .login-form { display: flex; flex-direction: column; gap: 10px; }
-  .login-form input {
-    min-height: 48px; width: 100%; box-sizing: border-box; padding: 0 16px;
-    background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
-    font-family: inherit; font-size: 16px;
-  }
-  .login-form input::placeholder { color: var(--muted); }
-  .login-form input.login-code { text-align: center; letter-spacing: 0.4em; font-family: ui-monospace, Consolas, monospace; font-size: 22px; }
-  .login-go {
-    min-height: 48px; border: 0; border-radius: 12px; cursor: pointer;
-    background: var(--magenta); color: var(--on-accent); font-family: inherit; font-size: 17px; font-weight: 800;
-  }
-  /* Apagado: gris con letra del color de lo secundario, sin transparencia (rosa a medias con letra oscura quedaba por debajo de 4,5:1). */
-  .login-go:disabled { opacity: 1; cursor: default; background: var(--field); color: var(--ink2); border: 1px solid var(--line); }
-  .login-err { font-size: 16px; font-weight: 700; color: var(--magenta-ink); text-align: center; }
-  .login-err.ok { color: var(--teal-ink); }
-  .login-note { margin: -2px 0 0; font-size: 16px; color: var(--ink2); text-align: center; line-height: 1.4; }
-  /* Una nota que avisa, no una falla en rojo: en su caja, apartada del texto de ayuda para que no parezcan un solo párrafo. */
-  .login-note.login-aviso { margin: 12px 0 0; padding: 10px 12px; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 12px; }
-  .login-or { display: flex; align-items: center; gap: 12px; margin: 22px 0 14px; font-size: 16px; font-weight: 600; color: var(--muted); }
-  .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
-  .login-opts { display: flex; flex-direction: column; gap: 10px; }
-  .login-opt {
-    display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px;
-    background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
-    font-family: inherit; font-size: 16px; font-weight: 700; text-decoration: none; cursor: pointer;
-    transition: border-color 0.12s, background 0.12s;
-  }
-  .login-opt:hover { border-color: var(--ink2); background: var(--card); }
-  .login-opt:disabled { opacity: 0.45; cursor: default; }
-  .login-opt svg { width: 20px; height: 20px; flex: 0 0 auto; }
-  .login-opt small { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-  /* Google primero y grande: es lo que va a tomar casi todo el mundo (diseño del onboarding). */
-  /* Ancho completo, como las demás filas: un botón no se estira solo y fuera de `.login-opts` quedaba de 218 px, pegado a la izquierda. */
-  .login-opt.login-google { width: 100%; box-sizing: border-box; min-height: 56px; font-size: 17px; font-weight: 800; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); }
-  .login-opt.login-google svg { width: 22px; height: 22px; }
   /* El botón de Google es un cuadro de su servicio, dibujado en claro. Con la página en oscuro, el navegador le pinta un fondo
      opaco a un cuadro de otro esquema de color, y el botón salía dentro de un rectángulo blanco (#653). En claro no cambia nada. */
   iframe[src*="accounts.google.com/gsi"] { color-scheme: light; }
-  /* La billetera y la cuenta de prueba, plegadas: casi nadie las necesita. */
-  .login-mas { margin-top: 18px; }
-  /* Como Otras formas de entrar: un renglón que se abre, con su flecha. Lo único subrayado del producto es la palabra términos. */
-  .login-mas > summary {
-    display: flex; align-items: center; justify-content: center; min-height: 48px; cursor: pointer; list-style: none;
-    color: var(--ink2); font-size: 16px; font-weight: 700; text-decoration: none;
-  }
-  .login-mas > summary::-webkit-details-marker { display: none; }
-  .login-mas > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
-  .login-mas[open] > summary::after { transform: translateY(2px) rotate(225deg); }
-  .login-mas[open] > summary { margin-bottom: 10px; }
-  /* Otras formas de entrar: un solo renglón debajo de Google que despliega el correo, la billetera y la cuenta de prueba. */
-  .login-otras {
-    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 18px; padding: 0;
-    background: none; border: 0; cursor: pointer; font-family: inherit;
-    color: var(--ink2); font-size: 16px; font-weight: 700; text-decoration: none;
-  }
-  .login-otras::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-3px) rotate(45deg); }
-  .login-otras[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-  .login-otras[aria-expanded="true"] { margin-bottom: 10px; }
-  .login-otras-lista { display: flex; flex-direction: column; gap: 10px; }
-  .login-otras-lista[hidden] { display: none; }
-  /* Lo que este navegador ya usa, a la vista debajo de Google. */
-  .login-recordadas { margin-top: 10px; }
-  /* Desde el navegador de una app: por qué el correo va primero. */
-  .login-app { margin: 0 0 14px; padding: 10px 12px; border-left: 6px solid var(--orange); background: var(--field); font-size: 16px; font-weight: 600; color: var(--ink); line-height: 1.45; }
-  .login-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }
   .login-link {
     min-height: 48px; padding: 0 14px; background: var(--field); border: 0; border-radius: 12px; cursor: pointer;
     color: var(--ink); font-family: inherit; font-size: 16px; font-weight: 700; text-decoration: none;
   }
   .login-link:hover:not(:disabled) { background: var(--line); }
   .login-link:disabled { opacity: 0.5; cursor: default; }
-  /* Copiar el enlace, pegado al aviso del navegador de una app, y Practicar sin cuenta, debajo de las formas de entrar. */
-  .login-copiar { display: flex; justify-content: center; margin: -8px 0 6px; }
-  /* Abrir en el navegador, la acción principal desde una app: del ancho de la ventana, con su icono, y su línea debajo. */
-  div.login-copiar { flex-direction: column; align-items: stretch; gap: 6px; margin: 0 0 12px; }
-  div.login-copiar .login-go { display: flex; align-items: center; justify-content: center; padding: 0 16px; }
-  .login-copiar-estado { margin: 0; font-size: 15px; text-align: center; color: var(--ink); }
-  .login-copiar input[data-abrir-enlace] { min-height: 44px; padding: 0 10px; font: inherit; font-size: 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink); }
-  /* Ir al otro modo (Sortear en Prueba) es la salida de quien no entra acá: un botón de tono, del ancho de los de arriba. */
-  .login-practicar { display: flex; justify-content: center; margin-top: 20px; }
   .login-modo {
     display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; box-sizing: border-box; min-height: 52px; padding: 0 16px;
     background: var(--field); color: var(--ink); border: 1px solid transparent; border-radius: 12px; font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer;
   }
   .login-modo:hover { border-color: var(--ink2); }
-  /* Si un fallo ya ofrece el botón Practicar en Prueba, el enlace hace lo mismo: se va mientras el botón está y vuelve con él. */
-  .modal-card.login:has([data-salida="practicar"]) .login-practicar { display: none; }
   /* Tengo un cupón, el enlace chico de Se te acabaron: centrado debajo de los botones del pie. */
   .dlg-pie > .sin-sorteos-enlace { align-self: center; }
-  .login-foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
-  .login-by { display: inline-flex; align-items: center; gap: 6px; }
-  .login-by svg { width: 15px; height: 15px; color: currentColor; }
-  .login-by b { color: var(--ink); font-weight: 800; }
-  .login-foot summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; color: var(--ink2); }
-  .login-foot details p { color: var(--ink2); line-height: 1.5; padding-bottom: 6px; }
   @media (max-width: 420px) {
     .modal-card.login { padding: 30px 20px 12px; border-radius: 18px; }
   }
@@ -410,14 +317,8 @@
   .wallet-notice.bad p, .wallet-notice.listo p { margin: 0; overflow-wrap: anywhere; line-height: 1.35; }
   .wallet-notice-acciones { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .wallet-notice-acciones button { min-height: 46px; padding: 4px 14px; border: 0; border-radius: 13px; background: var(--field); color: var(--ink); box-shadow: 0 4px 0 var(--line); font-size: 16px; font-weight: 800; white-space: nowrap; }
-  /* Dentro de la tarjeta de ingreso (wallet-ui.ts): en el flujo, debajo de la X, sin flotar. */
-  .wallet-notice.bad.en-tarjeta {
-    position: static; transform: none; width: auto; max-width: none; z-index: auto;
-    margin: 28px 0 16px; box-shadow: inset 0 0 0 3px #ff8b3d;
-  }
   /* Con una ventana abierta (la de ingreso), el aviso de un error va arriba: abajo tapaba el campo del correo y el botón que él mismo recomienda. */
-  .wallet-notice.bad.en-tarjeta.bajo-boton { margin: 10px 0 0; }
-  body:has(.modal-back) .wallet-notice:not(.arriba):not(.en-tarjeta) { bottom: auto; top: max(12px, env(safe-area-inset-top, 0px)); }
+  body:has(.modal-back, .ent-velo) .wallet-notice:not(.arriba) { bottom: auto; top: max(12px, env(safe-area-inset-top, 0px)); }
   /* El que salió bien, dentro de la página (arriba de la lista): no tapa ningún control (wallet-ui.ts). */
   .wallet-notice.arriba {
     position: static; transform: none; width: auto; max-width: none; margin: 0 0 14px; z-index: auto;
@@ -426,8 +327,6 @@
   /* El plan B del ingreso (wallet-ui.ts): el título y la línea del aviso, y la salida debajo del error del correo. */
   .ingreso-salida-t { font-size: 18px; font-weight: 800; }
   .ingreso-salida-l { font-weight: 600; }
-  .login-err .ingreso-salida-t, .login-err .ingreso-salida-l { display: block; }
-  .login-err .ingreso-salida-l { margin-top: 4px; }
   .login-salida { display: flex; justify-content: center; }
   .login-salida-b { min-height: 48px; }
   /* La línea permanente de quien siguió sin cuenta (sin-cuenta-franja.ts): discreta, debajo de la cabecera, con el botón para entrar. */
@@ -899,6 +798,7 @@
   .st-brand { display: inline-flex; align-items: center; gap: 9px; background: var(--card); border: 2px solid var(--ink); box-shadow: var(--sh-sm); padding: 4px 12px 4px 6px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; font-size: clamp(14px, 1.3vw, 20px); }
   .st-brand .wm-llama { width: 26px; height: 26px; border-width: 2px; box-shadow: 2px 2px 0 var(--magenta); }
   .st-brand .wm-llama svg { width: 17px; height: 18px; animation: none; }
+  body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
   .st-brand b { color: var(--magenta); }
   /* El número de ronda es el dato que hace verificable el sorteo. A diez
      píxeles fijos no se lee desde el fondo de la sala, así que escala con la
@@ -1380,34 +1280,18 @@
 
   /* --- El primer sorteo (diseño del onboarding, 22 de octubre de 2026). --- */
 
-  /* La portada: "Entrar con Google y sortear" con la G, "Probar con un ejemplo"
-     al lado y "Otras formas de entrar" debajo, chico. La G solo cuando el botón
-     va de verdad a Google (main.ts): con Pollar, sin sesión y fuera del
-     navegador de una app. */
+  /* La portada: "Entrar y sortear gratis", con "Probar con un ejemplo" al lado. */
   .cta-entrar { display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-align: center; }
   /* A 360 px el texto se parte en dos renglones: si queda a la izquierda parece
      otro elemento y no el mismo botón. Centrado, con el balance que ya lleva. */
   .cta-entrar .cta-t { text-align: center; }
-  .cta-entrar .g-ico { display: none; }
-  body[data-google="1"][data-sesion="no"] .cta-entrar .g-ico {
-    display: inline-block; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink);
-    background: #fff var(--g-de-google) center / 16px 16px no-repeat;
-  }
-  /* El botón de entrar del final de las páginas de lectura (cta-de-la-pagina.ts): la misma G, sin esperar a la herramienta. */
+  /* El botón de entrar del final de las páginas de lectura (cta-de-la-pagina.ts). */
   .cta-pagina { display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-align: center; }
-  .cta-pagina .g-ico { display: none; }
-  .cta-pagina[data-g="1"] .g-ico {
-    display: inline-block; flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--ink);
-    background: #fff var(--g-de-google) center / 16px 16px no-repeat;
-  }
   .hero-ctas button.ghost { min-height: 52px; font-size: 16px; padding: 0 22px; }
   /* Los términos se aceptan al entrar: una línea chica en gris, debajo del botón de la portada y del de la ventana. */
   .hero-terminos, .login-terminos { margin: 10px 0 0; font-size: 16px; line-height: 1.4; color: var(--muted); }
   .login-terminos { text-align: center; }
   .hero-terminos a, .login-terminos a { display: inline-block; padding: 12px 0; margin: -12px 0; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-  .hero-otras { margin-top: 2px; }
-  /* Con la sesión abierta no hay otra forma de entrar que ofrecer. */
-  body[data-sesion="si"] .hero-otras { display: none; }
   /* Sobre el morado del final de la portada y de la demo, el enlace va del color de la letra de ahí. */
   .demo-fin .hero-ctas .enlace, .portada-fin .enlace, .ensayo-fin .enlace:hover,
   .demo-fin .hero-ctas .enlace:hover, .portada-fin .enlace:hover { color: var(--on-purple); }
@@ -1869,9 +1753,6 @@
   .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 6px; }
   .hero-ctas .ghost { min-height: 52px; font-size: 16px; padding: 0 22px; display: inline-flex; align-items: center; text-decoration: none; }
   .hero-note { margin-top: 10px; }
-  /* Los dos enlaces de la portada ("Otras formas de entrar" y "¿Cómo sé que es justo?") quedaban a 80 px uno del otro,
-     con un hueco donde antes había una nota: se juntan sin achicar el blanco de toque de ninguno. */
-  .hero-portada .hero-note { margin-top: -28px; }
   /* "Hecho con" y el logo oficial de Stellar: una firma, nunca un titular. Va al final del bloque de texto, debajo de los botones, así que
      no mueve el botón principal en ninguna pantalla. El enlace mide 44 px de alto para tocarlo cómodo en el celular; el logo, 20 px y el ancho sale solo de su proporción: sin recortar,
      sin estirar y sin filtros (el negro es para el tema claro y el blanco para el oscuro, dos archivos oficiales). */
@@ -2129,8 +2010,7 @@
   .hero-shot .mascot svg { width: 104px; height: 90px; }
   @media (max-width: 700px) {
     .hero-portada { grid-template-columns: 1fr; gap: 18px; padding-top: 20px; }
-    /* En el celular el orden es el del HTML: el título, la línea, el botón de entrar, su renglón de Otras formas de entrar (que
-       mientras se entra lleva Cancelar) y después las puertas. La imagen es lo único que se mueve, y es un enlace repetido de
+    /* En el celular el orden es el del HTML: el título, la línea, el botón de entrar y después las puertas. La imagen es lo único que se mueve, y es un enlace repetido de
        la puerta de Mirá cómo es: por defecto va al final, después de las puertas, para que el botón principal quede arriba. */
     .hero-portada .hero-shot { order: 2; margin-top: 6px; }
   }
@@ -2691,7 +2571,7 @@
     .dlg-saldo .saldo-lead { font-size: 18px; }
     .dlg-saldo .saldo-titulo { font-size: 22px; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 32px; align-items: start; }
-    .dlg-saldo .saldo-paso:has(.saldo-qr) > * { grid-column: 1 / -1; }
+    .dlg-saldo .saldo-paso:has(.saldo-qr) > :is(.saldo-titulo, .saldo-lead, .saldo-datos, .saldo-ultimo, .saldo-otras, .saldo-mas) { grid-column: 1 / -1; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-qr { grid-column: 1; grid-row: 3; align-self: center; }
     .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-datos { grid-column: 2; grid-row: 3; align-self: center; }
   }
@@ -2844,7 +2724,7 @@
     background: var(--field, var(--paper)); color: var(--ink); border: 2px solid var(--ink);
   }
   /* Retirar: lo que llega es el número que más pesa. */
-  .dlg-mandar .saldo-dato:has([data-mandar="llega"]) b { font-size: 24px; font-weight: 800; }
+  .dlg-mandar .saldo-dato b[data-mandar="llega"] { font-size: 24px; font-weight: 800; }
   .saldo-dato .saldo-pista { margin-top: 6px; font-size: 15px; line-height: 1.4; color: var(--ink2); }
   .saldo-montos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
   .saldo-montos .mini { min-height: 44px; min-width: 56px; }
@@ -3560,8 +3440,8 @@
 
   /* El resultado en grande: "Siguiente premio" es el único botón de color, grande y a la vista de la sala. */
   .pantalla .sala-top { align-items: center; }
-  .pantalla .pantalla-sig { margin-left: auto; font-size: clamp(20px, 2.4vw, 38px); min-height: 64px; padding: 10px 32px; max-width: 100%; text-wrap: balance; }
-  @media (max-width: 700px) { .pantalla .pantalla-sig { margin-left: 0; width: 100%; } }
+  .pantalla :is(.pantalla-sig, .pantalla-otro) { margin-left: auto; font-size: clamp(20px, 2.4vw, 38px); min-height: 64px; padding: 10px 32px; max-width: 100%; text-wrap: balance; }
+  @media (max-width: 700px) { .pantalla :is(.pantalla-sig, .pantalla-otro) { margin-left: 0; width: 100%; } }
 
   /* El volumen: el navegador no sabe si el celular está en silencio, así que, solo en pantallas táctiles, se recuerda.
      Tiene su fila al final de la caja: sin ella, al esconderse Empieza en el aviso subía a ese lugar, arriba de todo. */
@@ -3784,7 +3664,6 @@
     button.cuenta-chip:hover, a.cuenta-chip:hover { transform: none; }
   }
   /* El botón grande de la portada mientras Google abre su ventana o la sesión vuelve: sin la G, y apagado. */
-  .cta-entrar[aria-busy="true"] .g-ico { display: none !important; }
   .cta-entrar[aria-busy="true"] { cursor: progress; }
   /* Y la misma ruedita que la cabecera: sin ella, "Conectando…" parecía un botón que no responde. */
   .cta-entrar[aria-busy="true"] .cta-t::before {
@@ -3908,7 +3787,7 @@
     .gan-pagar, .gan-form > .primary, .gan-google > button { justify-self: stretch; }
     /* El cuadro usa todo el ancho de la fila: sin una caja más adentro. */
     .gan-fila:has(.gan-pago:not(:empty)) { padding-inline: 0; border-inline-width: 0; }
-    .gan-fila:has(.gan-pago:not(:empty)) > :not(.gan-pago) { margin-inline: 10px; }
+    .gan-fila:has(.gan-pago:not(:empty)) > :is(.gan-n, .gan-quien, .gan-est, .gan-det, .gan-pagar) { margin-inline: 10px; }
     .gan-form { padding: 10px 0 0; border-width: 2px 0 0; }
     .gan-form > .row { margin-top: 0; }
     /* Lo que dice la pantalla va justo arriba de los botones, a la vista; lo plegable, abajo. */
@@ -4328,23 +4207,6 @@
     .portada-juegos .pj-img { border-width: 0; width: calc(100% + 2px); margin: -1px; }
     .portada-juegos .pj-img, .juego img { transform-origin: 40% 35%; transition: transform 0.6s ease-out; }
     .portada-juegos a.hover-vivo .pj-img, .juego.hover-vivo img { transform: scale(1.06); transition-duration: 7s; transition-timing-function: ease-in-out; }
-  }
-
-  /* --- La entrada de la ventana de ingreso (estilos-atencion.ts, wallet-ui.ts):
-     el fondo hace fade y el panel sube con una escala leve; al cerrar, sale más
-     corto antes de quitar el nodo. La ventana no es un <dialog> nativo; si pasa
-     a serlo, estas mismas animaciones valen con ::backdrop. --- */
-  @keyframes ingreso-entra-fondo { from { opacity: 0; } }
-  @keyframes ingreso-entra-panel { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
-  @keyframes ingreso-sale-fondo { to { opacity: 0; } }
-  @keyframes ingreso-sale-panel { to { opacity: 0; transform: translateY(6px) scale(0.98); } }
-  .modal-back.ingreso-entra { animation: ingreso-entra-fondo 0.18s ease-out; }
-  .modal-back.ingreso-entra .modal-card.login { animation: ingreso-entra-panel 0.22s ease-out; }
-  .modal-back.ingreso-sale { animation: ingreso-sale-fondo 0.15s ease-in forwards; }
-  .modal-back.ingreso-sale .modal-card.login { animation: ingreso-sale-panel 0.15s ease-in forwards; }
-  @media (prefers-reduced-motion: reduce) {
-    .modal-back.ingreso-entra, .modal-back.ingreso-entra .modal-card.login,
-    .modal-back.ingreso-sale, .modal-back.ingreso-sale .modal-card.login { animation: none; }
   }
 
   /* La fila viva (src/ui/fila-viva.ts): lo que se espera, en el lugar de la línea de estado. La ruedita es la de siempre

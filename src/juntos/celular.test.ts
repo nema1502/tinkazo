@@ -25,6 +25,9 @@ vi.mock("../games/overlay", async (orig) => ({ ...(await orig<typeof import("../
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async (_r: number, f: string) => f === h.firma }));
 vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
 
+import { quienEsQuien } from "../quien-es-quien";
+import { escribir, NADA } from "../vestidor/codigo";
+import { poner } from "../vestidor/registro";
 import { app, hayCadenaEnElShow, paceSeconds, segundosDelShow, setShowJunto } from "../state";
 import { listHash } from "../protocol/canonical";
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../protocol/quicknet";
@@ -255,6 +258,63 @@ describe("la marca con que se cuenta a este celular", () => {
     abrir({ leer: async (d, _red, marca) => (marcas.push(marca ?? ""), leer(d)) });
     await pasar(1_000);
     expect(new Set(marcas)).toEqual(new Set([""]));
+  });
+});
+
+describe("quien eligió su personaje (#849)", () => {
+  it("se ve igual que en la pantalla de la sala desde que aparece la lista, cambia si la sala lo cambia, y en la que sigue ya no va", async () => {
+    const [RULOS, PIEL] = [escribir({ ...NADA, peinado: 8 }), escribir({ ...NADA, piel: 6 })], deBeto = (): string | null => quienEsQuien(NOMBRES).clave("Beto");
+    const enLaSala = (codigo: string): string | null => {
+      poner({ address: "GBETO", name: "Beto" }, codigo);
+      const suya = deBeto();
+      poner(null);
+      return suya;
+    };
+    const conRulos = enLaSala(RULOS), conPiel = enLaSala(PIEL), elDeSuNombre = deBeto();
+    expect(new Set([conRulos, conPiel, elDeSuNombre]).size).toBe(3);
+    const l = { ...L, i: "Lista002", c: "a".repeat(16) }, alEmpezar: (string | null)[] = [];
+    otras[l.i] = { n: NOMBRES, m: [[1, RULOS]] };
+    escribe({ ...base(), l });
+    abrir();
+    await vi.dynamicImportSettled();
+    await pasar(1_000);
+    expect(deBeto()).toBe(conRulos);
+    otras[l.i] = { n: NOMBRES, m: [[1, PIEL]] };
+    aviso.viene.mockImplementation(() => void alEmpezar.push(deBeto()));
+    escribe(sellada({ l: { ...l, c: "b".repeat(16) } }));
+    await pasar(12_000);
+    // Antes de que se prepare el juego ya van vestidos.
+    expect(alEmpezar).toEqual([conPiel]);
+    aviso.viene.mockReset();
+    escribe({ ...base(), l: L });
+    await pasar(12_000);
+    expect(deBeto()).toBe(elDeSuNombre);
+  });
+
+  it("si la hoja con el cambio no se puede leer, el sorteo sigue con los que ya había", async () => {
+    escribe(base());
+    abrir();
+    await pasar(1_000);
+    escribe(sellada({ l: { ...L, i: "Perdida1", k: L.k, c: "a".repeat(16) } }));
+    otras.Perdida1 = { n: ["Otra", "Lista"] };
+    await pasar(12_000);
+    expect(cara()).toBe("cuenta");
+  });
+
+  it("si lo que los viste no baja, la noche sigue y cada quien va con el de su nombre", async () => {
+    vi.doMock("../vestidor/registro", () => { throw new Error("sin red"); });
+    try {
+      const antes = quienEsQuien(NOMBRES).clave("Beto");
+      otras.Lista002 = { n: NOMBRES, m: [[1, escribir({ ...NADA, piel: 6 })]] };
+      escribe({ ...base(), l: { ...L, i: "Lista002", c: "a".repeat(16) } });
+      vi.resetModules();
+      abrir();
+      await pasar(3_000);
+      expect(texto()).toContain("Un termo");
+      expect(quienEsQuien(NOMBRES).clave("Beto")).toBe(antes);
+    } finally {
+      vi.doUnmock("../vestidor/registro");
+    }
   });
 });
 
@@ -669,6 +729,35 @@ describe("entrar una vez y quedarse", () => {
     expect(texto()).not.toContain("El sorteo en vivo terminó.");
     expect(document.querySelector(".juntos .en-vivo")).not.toBeNull();
     expect(document.querySelector<HTMLElement>(".juntos .jv-sonido")?.hidden).toBe(false);
+  });
+
+  it("al terminar la noche nunca queda sonando algo sin su botón: con lo que salió a la vista sigue ahí, y sin nada se calla", async () => {
+    const boton = (): HTMLButtonElement => document.querySelector(".juntos .jv-sonido") as HTMLButtonElement;
+    for (const conResultado of [true, false]) {
+      escribe(base());
+      despues();
+      let borrada = false;
+      abrir({ leer: async (d) => (borrada ? "no-esta" : leer(d)) });
+      await pasar(500);
+      if (conResultado) {
+        escribe(sellada({ x: "m", w: 3, o: 1, m: 1 }));
+        await pasar(7_000);
+      }
+      if (isMuted()) boton().click();
+      expect(isMuted()).toBe(false);
+      borrada = true;
+      await pasar(15_000);
+      expect(texto()).toContain("El sorteo en vivo terminó.");
+      expect([boton().hidden, isMuted()]).toEqual(conResultado ? [false, false] : [true, true]);
+      if (!conResultado) {
+        // Era un rato del servicio: vuelve la noche, y vuelve lo que sonaba.
+        borrada = false;
+        escribe(sellada({ x: "m", m: 1 }));
+        await pasar(21_000);
+        expect([boton().hidden, isMuted()]).toEqual([false, false]);
+      }
+      cerrarJuntos();
+    }
   });
 
   it("una página del wifi en el medio es como no tener internet: no termina la noche ni rompe el enlace", async () => {
@@ -1157,6 +1246,17 @@ describe("nunca se adelanta a la sala", () => {
       document.body.append(capa);
       return { capa, caras: crearCaras, soy: cajaDeSoy, alLeer: () => undefined, lista: () => undefined, alVerseElJuego: () => undefined, ponerSoy: () => undefined, roto: () => undefined, irse: () => undefined };
     };
+    it("si la noche ya se había borrado al abrir, su aviso no tiene botón de sonido: queda callado", async () => {
+      for (const r of ["no-esta", "no-se-entiende"] as const) {
+        silenciarPorAhora(false);
+        const roto = vi.fn(() => expect([isMuted(), document.querySelector(".juntos")]).toEqual([true, null]));
+        abrir({ leer: async () => r, vestido: { ...conOtraCara(), roto } });
+        await pasar(15_000);
+        expect(roto).toHaveBeenCalledWith(r);
+        expect(isMuted()).toBe(true);
+      }
+      silenciarPorAhora(false);
+    });
     it("con la cara del mundo no se corta: va medio segundo detrás, y lo mejor está por verse", async () => {
       const t = await enMarcha({}, { vestido: conOtraCara() });
       await hasta(t + 10_000);

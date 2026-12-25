@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Keypair } from "@stellar/stellar-sdk";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { network } from "../stellar/config";
 import type { LecturaDePago } from "../stellar/pagos";
 import type { Preparacion } from "../stellar/pagos-envio";
 import { type CuentaMirada, type LecturaDeCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
@@ -248,5 +249,59 @@ describe("el saldo de la cuenta que paga", () => {
     const ajeno = { code: "USDC", issuer: Keypair.random().publicKey(), saldo: "99.0000000", limite: "1", autorizada: true, patrocinador: null };
     const otro: CuentaMirada = { ...conLinea("99.0000000"), saldos: [ajeno] };
     expect(await saldoDeLaCuenta("mainnet", ORG, lee(otro))).toBe(0n);
+  });
+});
+
+describe("mientras cambian los costos", () => {
+  const antes = { monto: 5_000_000 };
+  const CUPO = { red: "mainnet", pagos: { premio: true, retiro: true, costoRetiro: antes, costoPremio: antes, enCurso: null } };
+  const pedir = vi.fn(async (_url: unknown) => new Response(JSON.stringify(CUPO), { status: 200 }));
+  const redDeSiempre = network.name;
+  beforeEach(() => {
+    (network as { name: string }).name = "mainnet";
+    pedir.mockClear();
+    vi.stubGlobal("fetch", pedir);
+    vi.stubEnv("VITE_RETIRO_CUENTA", COBROS);
+    vi.stubEnv("VITE_RETIRO_COSTO", "0.30");
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_PATROCINIO_URL_MAINNET", "https://portero.example.org");
+    activa.w = deGoogle();
+  });
+  afterEach(() => {
+    (network as { name: string }).name = redDeSiempre;
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const armar = () => billeteraActiva({ red: "mainnet", pagarConGoogle: prendida, saldo: saldo100 });
+
+  it("armar la billetera no le pregunta nada al servicio: mirar si hay un pago en camino sale al instante", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    marcas.set(`tinkazo.pago-premio.${NOTA}`, Math.floor(Date.now() / 1000) + 60);
+    const b = await armar();
+    expect(b?.mandaSola?.enCamino?.(NOTA)).toBe(true);
+    expect(pedir).not.toHaveBeenCalled();
+    // El costo que vale se pregunta aparte, cuando el formulario lo pide.
+    expect(b?.mandaSola?.costo).toEqual({ stroops: 12_000_000n, destino: COBROS });
+    expect(await b?.mandaSola?.confirmarCosto?.()).toEqual({ stroops: 5_000_000n, destino: COBROS });
+    expect(pedir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el servicio no contesta, contesta mal o no toma ninguno de los dos, no lo da por confirmado", async () => {
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const b = await armar();
+    pedir.mockRejectedValueOnce(new Error("corte"));
+    expect(await b?.mandaSola?.confirmarCosto?.()).toBeNull();
+    pedir.mockResolvedValueOnce(new Response("no", { status: 502 }));
+    expect(await b?.mandaSola?.confirmarCosto?.()).toBeNull();
+    const otro = { monto: 7_000_000 };
+    pedir.mockResolvedValueOnce(new Response(JSON.stringify({ ...CUPO, pagos: { ...CUPO.pagos, costoRetiro: otro, costoPremio: otro } }), { status: 200 }));
+    expect(await b?.mandaSola?.confirmarCosto?.()).toBeNull();
+    expect(await b?.mandaSola?.confirmarCosto?.()).toEqual({ stroops: 5_000_000n, destino: COBROS });
+  });
+
+  it("sin un costo de antes no hay nada que preguntar", async () => {
+    const b = await armar();
+    expect(b?.mandaSola?.costo.stroops).toBe(12_000_000n);
+    expect(b?.mandaSola).not.toHaveProperty("confirmarCosto");
   });
 });

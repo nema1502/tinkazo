@@ -233,13 +233,13 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     const suyas = todas.length <= tope ? personas : van.map((_, i) => personas[Math.floor((i * todas.length) / tope)] as number);
     // Desde ya se sabe quiénes van: la cámara y las gradas les guardan el lugar aunque lleguen después del golpe.
     if (!vieja) [claves, sonDe] = [van, suyas];
-    anotar("gente", ...piezasQueFaltan(van, distancia), () => {
+    anotar("gente", ...piezasQueFaltan(van, distancia, vista.vestuario), () => {
       if (vieja) {
         vieja.destruir();
         sueltan.delete(vieja);
       }
       [claves, sonDe] = [van, suyas];
-      gente = guardar(crearGente(van, { distancia }));
+      gente = guardar(crearGente(van, { distancia, vestuario: vista.vestuario }));
       grupo.add(gente.malla);
       if (!mundo) return;
       // Si se la vio faltar, entra ahora. A quien abre la fiesta ya empezada, o con el movimiento apagado, se la muestra en su lugar.
@@ -280,8 +280,8 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     if (!todas.length || vista.conSuGente) anotar("podio previo", calienta);
     // Y las piezas con que cualquiera de la lista subiría al podio. Son las mismas gane quien gane. Las de cerca cuestan cuatro veces
     // más y casi ninguna se usa: solo en un aparato que va sobrado, y en sus ratos libres. En los demás, después del golpe.
-    anotar("piezas", ...piezasQueFaltan(todas, "lejos").slice(0, TOPE_DE_PIEZAS));
-    if (mesa.ajustes.nivel === "alta" && suben <= DE_CERCA) sobran = piezasQueFaltan(todas, "cerca").slice(0, TOPE_DE_PIEZAS);
+    anotar("piezas", ...piezasQueFaltan(todas, "lejos", vista.vestuario).slice(0, TOPE_DE_PIEZAS));
+    if (mesa.ajustes.nivel === "alta" && suben <= DE_CERCA) sobran = piezasQueFaltan(todas, "cerca", vista.vestuario).slice(0, TOPE_DE_PIEZAS);
     enRatosLibres();
   };
   const sinRatosLibres = (): void => {
@@ -328,7 +328,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       quienes.destruir();
       sueltan.delete(quienes);
     }
-    const suyos = quienes = guardar(crearGente(festejan.map((f) => f.quien.clave ?? HUECO), { distancia }));
+    const suyos = quienes = guardar(crearGente(festejan.map((f) => f.quien.clave ?? HUECO), { distancia, vestuario: vista.vestuario }));
     grupo.add(suyos.malla);
     festejan.forEach(({ obsequio, alPiso }, i) => {
       // Lo que deja a sus pies lo mueve la fiesta. Lo demás sigue a quien lo lleva.
@@ -400,10 +400,10 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       return { quien, podio, de, deOro, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, obsequio, alPiso, tarima };
     });
     // Con todo el detalle si sus piezas ya están. Si no, entran con menos y se cambian en los cuadros que siguen: el del golpe no espera.
-    const suyas = festejan.map((f) => f.quien.clave ?? HUECO), detalle = mesa.ajustes.nivel !== "baja" && van.length <= DE_CERCA, ya = yaMoldeada(suyas, "cerca"), otras = tareas.filter((t) => t.de !== "podio");
+    const suyas = festejan.map((f) => f.quien.clave ?? HUECO), detalle = mesa.ajustes.nivel !== "baja" && van.length <= DE_CERCA, ya = yaMoldeada(suyas, "cerca", vista.vestuario), otras = tareas.filter((t) => t.de !== "podio");
     vestirElPodio(detalle && ya ? "cerca" : "lejos");
     tareas = [];
-    if (detalle && !ya) anotar("podio", ...piezasQueFaltan(suyas, "cerca"), () => vestirElPodio("cerca"));
+    if (detalle && !ya) anotar("podio", ...piezasQueFaltan(suyas, "cerca", vista.vestuario), () => vestirElPodio("cerca"));
     tareas.push(...otras);
     tribuna = null;
     focos?.poner(festejan.flatMap((f) => (f.tarima ? [{ ...f.podio, radio: solo ? 31 : 20.5 }] : [])));
@@ -617,7 +617,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       const toma = camaraDe(t, en);
       ponerAQuienGana(ponerLaGente(en));
       const entra = suave(Math.min(1, Math.max(0, (t - 0.1) / 0.9)));
-      haces?.pintar(t, entra, n().haces);
+      haces?.pintar(t, mundo.sinHaces ? 0 : entra, mundo.sinHaces ? 0 : n().haces);
       if (mundo.cae === "mistura") papeles?.pintar(t, Math.min(560, laTribuna(en).ancho * 1.25), n().papeles);
       if (typeof mundo.cae === "function") mundo.cae(tau);
       const primero = festejan[0];

@@ -62,6 +62,11 @@ describe("leerTabla", () => {
     expect(leerTabla(repetida).problemas.join(" ")).toContain("VITE_PAGOS está dos veces");
   });
 
+  it("la tabla real nombra cada variable reservada: una que falte hace fallar la vigilancia el día que se define", () => {
+    const filas = new Set(leerTabla(readFileSync(resolve(aqui, "../../docs/operacion.md"), "utf8")).filas.map((f) => f.variable));
+    expect([...RESERVADAS].filter((v) => !filas.has(v))).toEqual([]);
+  });
+
   it("lee la tabla real de docs/operacion.md sin problemas", () => {
     const md = readFileSync(resolve(aqui, "../../docs/operacion.md"), "utf8");
     const t = leerTabla(md);
@@ -199,9 +204,11 @@ describe("comparar", () => {
       "VITE_COMISION_CUENTA",
       "VITE_COMISION_MINIMO",
       "VITE_COMISION_PB",
+      "VITE_COSTO_PREMIO",
       "VITE_CUENTA_PLANES",
       "VITE_CUENTA_URL",
       "VITE_ENLACES",
+      "VITE_EVENTO_EMPRESA_PRECIO",
       "VITE_EVENTO_PRECIO_CHICO",
       "VITE_EVENTO_PRECIO_GRANDE",
       "VITE_PAGOS_ACTIVO",
@@ -209,15 +216,21 @@ describe("comparar", () => {
       "VITE_PATROCINIO_URL",
       "VITE_PATROCINIO_URL_MAINNET",
       "VITE_PATROCINIO_URL_TESTNET",
+      "VITE_PLAN_EMPRESA",
       "VITE_POLLAR_PUBLISHABLE_KEY",
       "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
       "VITE_POLLAR_PUBLISHABLE_KEY_TESTNET",
+      "VITE_PRECIOS",
+      "VITE_PREMIO_COSTO",
+      "VITE_PREMIO_MINIMO",
       "VITE_RAMPA_CUENTAS",
       "VITE_RAMPA_MINIMO",
       "VITE_RETIRO_COSTO",
+      "VITE_RETIRO_COSTO_ANTES",
       "VITE_RETIRO_CUENTA",
       "VITE_V3_CONTRATO",
       "VITE_V3_RPC",
+      "VITE_WHATSAPP_EVENTOS",
     ]);
   });
 

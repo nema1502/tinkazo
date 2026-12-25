@@ -116,9 +116,10 @@ describe("una sesión vencida no frena un sello", () => {
   });
 
   it("el contrato: sellar y preguntar por un sello no piden la sesión", () => {
-    expect(RUTAS.sellar.sesion).toBe(false);
+    // `si-viene` (issue 850): sellar la toma si está y nunca rechaza un pedido por no traerla. El motivo `sesion` es solo de un
+    // sello firmado con el permiso por horas, que el sitio repite con la huella (`permiso-sello.test.ts`).
+    expect(RUTAS.sellar.sesion).toBe("si-viene");
     expect(RUTAS.sello.sesion).toBe(false);
-    expect(RUTAS.sellar.errores).not.toContain("sesion");
     expect(RUTAS.sello.errores).not.toContain("sesion");
   });
 

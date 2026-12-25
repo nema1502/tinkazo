@@ -458,6 +458,22 @@ describe("lo que la guardia ve", () => {
     await calma();
     expect(g.soltar().map((a) => a.que)).toEqual(["aviso-en-grande", "aviso-en-grande"]);
   });
+
+  it("en el resultado en grande, de los códigos que llegan tarde vale solo el de comprobar (#854)", async () => {
+    const { seAgranda } = await import("./qr-tocar");
+    const g = abrir({ parteDelShow: ".pantalla", grande: ".pantalla" });
+    document.body.innerHTML = `<div class="pantalla" role="dialog"><button data-cerrar>Cerrar</button></div>`;
+    await calma();
+    const llega = async (para: Parameters<typeof seAgranda>[1]): Promise<number> => {
+      const img = document.createElement("img");
+      seAgranda(img, para);
+      document.querySelector(".pantalla")?.append(img);
+      await calma();
+      return g.apariciones.length;
+    };
+    expect([await llega("comprobar"), await llega("pagar"), await llega("anotarse")]).toEqual([0, 1, 2]);
+    expect(g.soltar().map((a) => a.que)).toEqual(["aviso-en-grande", "aviso-en-grande"]);
+  });
 });
 
 describe("la lista de lo que hoy no cumple", () => {

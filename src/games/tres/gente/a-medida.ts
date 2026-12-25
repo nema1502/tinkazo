@@ -6,7 +6,7 @@
  * El nombre no está escrito acá: se guarda su marca, el número que da `semilla("a medida " + nombre)`. La marca evita que se
  * lea, pero no es un secreto. Por eso acá no se cuenta nada de nadie: ni de dónde sale su muñeco ni a quién se parece.
  */
-import { SEPARADOR, type Clave } from "../../../personajes/clave";
+import { SEPARADOR, VESTIDOR, type Clave } from "../../../personajes/clave";
 import { elegir, type Eleccion } from "../../../personajes/motor";
 import { semilla } from "../../../personajes/semilla";
 import type { Craneo } from "./cabeza";
@@ -19,6 +19,13 @@ export interface Muneco extends Omit<Eleccion, "suelto"> {
   readonly suma: string;
   /** Si está hecho a medida. */
   readonly hecho: boolean;
+  /** Cómo se mueve al ganar, si eligió (`festejos.ts`). */
+  readonly festejo?: string;
+  /** Las medias y los zapatos, si eligió unos que no son los de todos. */
+  readonly pies?: string;
+  /** Si lleva alguna de las piezas que bajan aparte (`ropero-piezas.ts`), y de qué color va lo que tenga de Stellar. */
+  readonly nuevo?: boolean;
+  readonly stellar?: string;
 }
 export interface AMedida {
   readonly piezas: Partial<Omit<Muneco, "hecho">>;
@@ -61,10 +68,16 @@ export const aMedida = (clave: Clave): AMedida | undefined => {
   return HECHOS[TAMBIEN[marca] ?? marca];
 };
 
+/** Con qué ropa va alguien en un juego que viste a todos: cambia lo que lleva puesto, y nunca su cara ni sus lentes. */
+export type Vestuario = (p: Muneco) => Muneco;
+
 /** Las piezas de alguien. Las pestañas largas van solo cuando el nombre se lee de mujer sin dudas, igual que el pelo largo. */
-export function elegirMuneco(clave: Clave): Muneco {
-  const p = elegir(clave), suyo = aMedida(clave);
-  return { ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo };
+export function elegirMuneco(clave: Clave, vestuario?: Vestuario): Muneco {
+  // Con lo elegido puesto, las piezas de abajo son las de su nombre, o las que le tocaron en su lista: lo que no tocó queda como estaba.
+  const [sola, vuelta, puesto] = clave.split(SEPARADOR), p = elegir(puesto ? ([sola, vuelta].join(SEPARADOR) as Clave) : clave), suyo = aMedida(clave);
+  // Lo que alguien eligió va encima de todo, también de lo hecho a medida. La ropa de un juego que viste a todos, encima de eso.
+  const m = VESTIDOR.viste<Muneco>({ ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo }, clave);
+  return vestuario ? vestuario(m) : m;
 }
 
 /** Las formas que solo llevan ellos. Hasta que llegan, el muñeco sale con la pieza de la lista que más se le parece y con sus colores. */
@@ -85,4 +98,25 @@ export const traerlas = async (): Promise<boolean> => {
     // Queda como estaba.
   }
   return !!llegaron;
+};
+
+/** Las piezas del vestidor que bajan aparte. En su nombre, la primera palabra es la de la lista que más se le parece: con esa sale mientras no llegan. */
+type DelRopero = typeof import("./ropero-piezas");
+let delRopero: DelRopero | undefined;
+export const nuevas = (): DelRopero | undefined => delRopero;
+/** Una prenda de esas, si está. Las que llevan logo esperan a su dibujo: mientras tanto va la que más se les parece, y nunca una con el parche vacío. */
+export const suyaNueva = (de: "gorros" | "ropas" | "detalles", cual: string): ((t: Taller) => void) | undefined => (cual.endsWith("stellar") && !delRopero?.hayLogos() ? undefined : delRopero?.[de][cual]);
+/** Si a alguien todavía no le llegaron todas sus formas. */
+export const leFalta = (p: Muneco): boolean => (p.hecho && !llegaron) || (!!p.nuevo && !(delRopero && (!p.stellar || delRopero.hayLogos())));
+/** Trae lo que les falte a estas personas, y dice si a alguna ya le llegó todo. */
+export const traerLasDe = async (quienes: readonly Muneco[]): Promise<boolean> => {
+  const van = quienes.filter(leFalta);
+  if (van.some((p) => p.hecho)) await traerlas();
+  if (van.some((p) => p.nuevo)) try {
+    delRopero = await import("./ropero-piezas");
+    if (van.some((p) => p.stellar)) await delRopero.traerLogos();
+  } catch {
+    // Sin red siguen con las parecidas.
+  }
+  return van.some((p) => !leFalta(p));
 };

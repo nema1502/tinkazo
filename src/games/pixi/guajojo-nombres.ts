@@ -1,6 +1,8 @@
 import { cabezasEn, entradaVacia, type EnLaPantalla, type Noche } from "../tres/guajojo-3d-mapa";
+import { montadas as encima } from "./encuadre";
 import { llenarEntrada } from "./guajojo-entrada";
 import { enPieEn, xDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { SE_LEE, callanTras, horaSinSalidas, salidaEn, sinSalidas } from "./guajojo-salida";
 
 /**
  * Qué nombres se muestran mientras se juega, para que a cada persona se le lea el suyo y ninguno le tape la cara a otra. Puro: se
@@ -48,12 +50,12 @@ export interface Turno {
 
 /** Lo que dura un turno, en segundos. */
 export const DURA_TURNO = 0.9;
+/** Con mucha gente, un poco menos: así, con los ratos en que se callan, a tantas personas como antes les toca ver el suyo. */
+const CON_MUCHOS = 0.75;
 /** Cuánto de una cara puede rozar una ficha. */
 const ROCE = 0.15;
 /** Cuánto se puede correr una ficha hacia un costado, en lo que mide de ancho: siempre queda pegada a su dueño. */
 const CORRE = [0, -0.2, 0.2, -0.38, 0.38] as const;
-
-const encima = (a: Recuadro, b: Recuadro): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /**
  * De `orden`, hasta `tope` nombres. De quienes todavía no vieron el suyo (`faltan`), uno sale siempre: el que menos tapa. Los demás
@@ -108,6 +110,25 @@ export class TurnosDeNombres {
   }
 }
 
+/**
+ * Los nombres de la noche cuando no se mira a quién tapa cada uno: con mucha gente, o en el dibujo de respaldo. Hasta `tope` por turno,
+ * primero quien hace más que no ve el suyo. El turno corre solo mientras se leen: si alguien sale en el medio, sigue después. Con el turno
+ * por el lugar en la fila, que cambia con cada salida, a muchos les tocaba dos veces y a otros ninguna.
+ */
+export function turnosDeMuchos(d: Datos, tope: number): (t: number) => readonly number[] {
+  const empieza = (d.ciclos[0] as Ciclo).t0, lee = callanTras(d.n), dura = lee < SE_LEE ? CON_MUCHOS : DURA_TURNO, hechos: number[][] = [], ultimaVez = new Map<number, number>();
+  return (t) => {
+    const cual = Math.max(0, Math.floor((sinSalidas(d, t, lee) - empieza) / dura + 1e-9));
+    for (let k = hechos.length; k <= cual; k++) {
+      const hace = (i: number): number => ultimaVez.get(i) ?? -1;
+      const van = enPieEn(d, horaSinSalidas(d, empieza + k * dura, lee)).sort((a, b) => hace(a) - hace(b) || a - b).slice(0, tope);
+      for (const i of van) ultimaVez.set(i, k);
+      hechos.push(van);
+    }
+    return hechos[cual]!;
+  };
+}
+
 /** La pantalla donde van: su tamaño, la unidad de las letras, y el lugar del contador. */
 export interface PantallaDeNombres {
   readonly w: number;
@@ -128,7 +149,9 @@ export const cajaDeCara = (q: EnLaPantalla, enVela: boolean): Recuadro =>
 export function turnosDeLaNoche(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): TurnosDeNombres {
   const e = entradaVacia(d.n, [], [], d.ciclos.length);
   return new TurnosDeNombres(Math.floor((d.ciclos[0] as Ciclo).t0 / DURA_TURNO), p.tope, (turno) => {
-    const t = turno * DURA_TURNO, vivos = enPieEn(d, t), siguen = new Set(vivos);
+    const t = turno * DURA_TURNO, siguen = new Set(enPieEn(d, t));
+    // Mientras alguien se duerme se lee su nombre y ninguno más: ese turno no le toca a nadie, si no se llegaría a leer medio segundo.
+    const seLee = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].filter((u) => !salidaEn(d, t + u)).length / 10, vivos = seLee >= 0.5 ? [...siguen] : [];
     llenarEntrada(e, d, t, -1, (i) => xDe(d, i, t));
     const { gente, ave } = cabezasEn(e, noche, p.w, p.h);
     return {

@@ -15,10 +15,8 @@ import { GUEST_KEY, WALLET_ERRORS, fundWithFriendbot, type SignedTx, type Wallet
  *
  * Los participantes de un sorteo nunca pasan por acá: no necesitan cuenta.
  *
- * Agregar más wallets (xBull, Lobstr, Albedo…) es escribir otra clase que
- * cumpla `WalletAdapter`. Se evaluó Stellar Wallets Kit y se descartó por ahora:
- * arrastra WalletConnect y dependencias nativas que rompen la instalación en CI
- * para un sitio estático que no las necesita.
+ * Las demás billeteras propias (Albedo, xBull, LOBSTR, Rabet, OneKey) viven en
+ * `billeteras/`, cada una en su clase, y bajan recién cuando alguien las elige.
  */
 
 // Freighter, el saldo, el grifo, los errores y la wallet activa no necesitan el

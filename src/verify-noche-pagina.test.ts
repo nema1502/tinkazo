@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import config from "../vite.config";
 import { TEXTOS_DE_LA_NOCHE } from "./noche-textos";
+import { TEXTOS_DE_OTRO_SORTEO } from "./otro-sorteo-textos";
 import type { Proof } from "./protocol/proof";
 import type { Revision } from "./protocol/verificacion";
 import type { ChainRaffle } from "./stellar/seals";
 import { contratosOficiales } from "./stellar/oficiales";
 import { HORIZON_URLS } from "./stellar/config";
+import { LOGO_DE_PRUEBA } from "./logo-guardado";
 
 /**
  * Comprobar de verdad (verificar.html con los textos del armado y `verify.ts`), con y sin la noche completa a la vista.
@@ -20,14 +22,34 @@ import { HORIZON_URLS } from "./stellar/config";
 const h = vi.hoisted(() => ({
   /** Los sellos de la cuenta que lee Comprobar. */
   sellos: [] as unknown[],
+  /** Los que selló otra cuenta con la misma lista. */
+  deOtra: [] as unknown[],
+  /** Lo que la revisión cambia del sorteo 5 de siempre. */
+  cambios: {} as Record<string, unknown>,
   /** El contrato ya no guarda el sorteo: lo atestigua el historial de la transacción de su sello. */
   delHistorial: false,
+  /** Lo que el contrato todavía guarda, visto desde un sorteo que atestigua el historial, y por cuál sello se preguntó. */
+  delContrato: null as unknown,
+  preguntados: [] as unknown[],
+  /** Lo que se mandó con Compartir. */
+  mandados: [] as { logo?: unknown }[],
+  /** Los otros sellos no llegan hasta que la prueba los suelta. */
+  demora: null as Promise<void> | null,
 }));
 
 vi.mock("./stellar/seals", async (orig) => ({
   ...(await orig<typeof import("./stellar/seals")>()),
-  sealsOf: async () => ({ raffles: h.sellos, truncated: false }),
+  sealsOf: async () => {
+    await h.demora;
+    return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra };
+  },
+  sealsDelHistorial: async (...x: unknown[]) => {
+    h.preguntados.push(x);
+    await h.demora;
+    return h.delContrato;
+  },
 }));
+vi.mock("./ui/compartir", async (orig) => ({ ...(await orig<object>()), abrirSorteo: (d: { logo?: unknown }) => void h.mandados.push(d) }));
 const OFICIAL = contratosOficiales("testnet").find((c) => c.vigente);
 const CONTRATO = OFICIAL?.contractId as string;
 const ANA = "GDHRH6TSWXSO7BJNOSOZPODFNJVCAE3QB7EKCFEAZ5AFZBNE6V27W6VU";
@@ -61,7 +83,7 @@ vi.mock("./protocol/verificacion", async (orig) => {
       return { ...comun, registro: null, fuente: "historial", historial: { ok: true, sello: { ...testigo, hash: "e".repeat(64), hashInterior: "e".repeat(64) } } };
     }
     const sello = { id: "5", count: p.names.length, numWinners: 1, meta: "", drawn: true, ...s };
-    return { ...comun, registro: { wasm: null, siguiente: null, sello, resultado: null }, fuente: "estado", historial: null };
+    return { ...comun, registro: { wasm: null, siguiente: null, sello, resultado: null }, fuente: "estado", historial: null, ...h.cambios };
   };
   return { ...real, revisarComprobante: revisar };
 });
@@ -109,7 +131,7 @@ async function montarPagina(f: string): Promise<void> {
 let pedidos: string[] = [];
 
 /** Abre Comprobar con el sorteo 5 y, si se le dan, sus tandas hermanas. */
-async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean }): Promise<void> {
+async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean; antes?: () => Promise<void> }): Promise<void> {
   h.sellos = o.sellos ?? [];
   h.delHistorial = o.delHistorial === true;
   const { encodeProof } = await import("./protocol/proof");
@@ -126,6 +148,7 @@ async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainR
     ...(o.delHistorial ? { stx: "e".repeat(64) } : {}),
   };
   history.replaceState(null, "", `/verificar.html${o.consulta}#${await encodeProof(proof)}`);
+  await o.antes?.();
   await montarPagina("verificar.html");
   await import("./verify");
 }
@@ -204,6 +227,196 @@ describe("Comprobar con la noche a la vista", () => {
     setLang("en");
     await vi.waitFor(() => expect(noche().textContent).toContain("Draw 2 of 3 of this event"), { timeout: 20_000 });
     expect(noche().textContent).toContain(TEXTOS_DE_LA_NOCHE.en.nocheTitulo);
+  });
+});
+
+describe("otro sorteo con la misma lista", () => {
+  const titular = (): string => document.getElementById("verdict-title")?.textContent ?? "";
+  const detalle = (): string => document.getElementById("verdict-detail")?.textContent ?? "";
+  const otra = (id: number, en: number, mas: Partial<ChainRaffle> = {}): ChainRaffle => ({ ...raffle(id, en), listHash: huella(5), prize: "Termo", ...mas });
+  let ojo: MutationObserver | null = null;
+  /** Todos los colores por los que pasó el cartel. */
+  function colores(): string[] {
+    const vistos: string[] = [];
+    ojo = new MutationObserver(() => vistos.push(clase()));
+    ojo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    return vistos;
+  }
+  afterEach(() => {
+    h.demora = null;
+    h.deOtra = [];
+    h.delContrato = null;
+    h.preguntados = [];
+    h.mandados = [];
+    ojo?.disconnect();
+  });
+
+  it("el cartel nunca dice que cuadra todo para desdecirse después, y cuenta qué se sorteó en el otro, con un botón para verlo", async () => {
+    const vistos = colores();
+    let soltar = (): void => undefined;
+    h.demora = new Promise<void>((s) => (soltar = s));
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600)] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toBe(T.es.vMirandoOtros), { timeout: 20_000 });
+    expect(clase()).toBe("verdict working");
+    soltar();
+    await vi.waitFor(() => expect(clase()).toBe("verdict partial"));
+    expect(vistos).not.toContain("verdict ok");
+    expect(titular()).toBe(T.es.vVerdictSealedAgain);
+    expect(detalle()).toContain("Premio: Termo, para 1 persona");
+    const boton = await vi.waitFor(() => { const a = document.querySelector<HTMLAnchorElement>("#verdict-otros a"); expect(a).not.toBeNull(); return a as HTMLAnchorElement; });
+    expect(boton.textContent).toBe(String(TEXTOS_DE_OTRO_SORTEO.es.otroVer).replace("{id}", "6"));
+    const { decodeProof } = await import("./protocol/proof");
+    expect(await decodeProof(new URL(boton.href).hash)).toMatchObject({ id: "6", names: NOMBRES, prize: "Termo", round: 30_000_006 });
+  });
+
+  it("si el otro fue un Amigo secreto, lo dice y no da su comprobante: es el reparto entero", async () => {
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600, { prize: "Amigo secreto", numWinners: NOMBRES.length, count: NOMBRES.length })] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toContain("Fue un Amigo secreto"), { timeout: 20_000 });
+    // Es uno solo: el botón no promete varios.
+    await vi.waitFor(() => expect(document.querySelector("#verdict-otros button")?.textContent).toBe(String(TEXTOS_DE_OTRO_SORTEO.es.otroVerDatos).replace("{id}", "6")));
+    expect(document.querySelector("#verdict-otros a")).toBeNull();
+  });
+
+  it("uno que se cerró y no se sorteó no se cuenta como un premio que alguien ganó", async () => {
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600, { drawn: false })] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroSorteoSinSalir).split("{f}")[0]), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroUno).replace("{id}", "6"));
+    expect(detalle()).not.toMatch(/Termo|para 1 persona/);
+  });
+
+  it("si al sorteo lo atestigua el historial, el verde también espera a los otros sellos de la lista y no sale si hay otro", async () => {
+    const vistos = colores();
+    let soltar = (): void => undefined;
+    h.demora = new Promise<void>((s) => (soltar = s));
+    // El suyo sigue en el contrato con el 9: el número del enlace lo escribió quien lo mandó.
+    h.delContrato = { raffles: [{ ...otra(6, 600) }, { ...raffle(9, 0), listHash: huella(5) }], truncated: false, elsewhere: [], cercanos: [], suNumero: "9" };
+    await abrir({ consulta: "?noche=0", delHistorial: true });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toBe(T.es.vMirandoOtros), { timeout: 20_000 });
+    soltar();
+    await vi.waitFor(() => expect(clase()).toBe("verdict partial"));
+    expect(vistos).not.toContain("verdict ok");
+    expect(titular()).toBe(T.es.vVerdictSealedAgain);
+    // Habla del otro, y no del suyo.
+    expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroUno).replace("{id}", "6"));
+    await vi.waitFor(() => expect(document.querySelector("#verdict-otros a")?.textContent).toBe(String(TEXTOS_DE_OTRO_SORTEO.es.otroVer).replace("{id}", "6")));
+    expect(h.preguntados).toMatchObject([[{ organizer: ANA, listHash: huella(5), round: 30_000_005, closedAt: T0, contractId: CONTRATO }, "testnet"]]);
+  });
+
+  it("con el historial de testigo, uno de otra cuenta también cuenta. Sin ninguno sale en verde, y no afirma que haya uno solo", async () => {
+    const suyo = { ...raffle(9, 0), listHash: huella(5) }, nada = { raffles: [suyo], truncated: false, elsewhere: [], cercanos: [], suNumero: "9" };
+    const { T } = await import("./i18n");
+    h.delContrato = { ...nada, raffles: [], suNumero: undefined, elsewhere: [otra(6, 600, { organizer: `G${"B".repeat(55)}` })] };
+    await abrir({ consulta: "?noche=0", delHistorial: true });
+    await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroAjeno).replace("{id}", "6")), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    for (const x of [nada, null]) {
+      vi.resetModules();
+      h.delContrato = x;
+      await abrir({ consulta: "?noche=0", delHistorial: true });
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+      expect(document.body.dataset.sellos).toBe("mirados");
+      expect(document.getElementById("sec-seals")?.style.display).toBe("none");
+    }
+  });
+
+  it("Mandar lleva el logo de la empresa también mientras se miran los otros sellos", async () => {
+    h.demora = new Promise<void>(() => undefined);
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)], antes: async () => (await import("./enlace-corto")).dejarLogoEntrante(location.pathname + location.hash, LOGO_DE_PRUEBA) });
+    await vi.waitFor(() => expect(document.body.dataset.sellos).toBe("mirando"), { timeout: 20_000 });
+    expect(clase()).toBe("verdict working");
+    document.getElementById("btn-compartir")?.click();
+    expect(h.mandados).toMatchObject([{ logo: LOGO_DE_PRUEBA }]);
+  });
+
+  it("lo que escribió otra cuenta en su sello no entra en el cartel ni en un comprobante que abra desde acá", async () => {
+    h.deOtra = [otra(6, 600, { prize: "Entrá a premios.example.org", organizer: `G${"B".repeat(55)}` })];
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroAjeno).replace("{id}", "6")), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    expect(detalle()).toContain("Fue para 1 persona");
+    await vi.waitFor(() => expect(document.querySelector("#verdict-otros button")).not.toBeNull());
+    expect(document.querySelector("#verdict-otros a")).toBeNull();
+    expect(document.querySelector("main")?.textContent).not.toContain("example.org");
+  });
+
+  it("con varios, dice cuántos y el botón lleva a la lista de todos", async () => {
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(6, 600), otra(7, 900)] });
+    const { T } = await import("./i18n");
+    await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroVarios).replace("{n}", "2")), { timeout: 20_000 });
+    await vi.waitFor(() => expect(document.querySelector("#verdict-otros button")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroVerTodos));
+    expect(document.querySelector("#verdict-otros a")).toBeNull();
+  });
+
+  it("si los otros sellos no llegan, no se queda esperando: a los dos segundos y medio dice lo comprobado", async () => {
+    h.demora = new Promise<void>(() => undefined);
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict working"), { timeout: 20_000 });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 6_000 });
+    expect(document.body.dataset.sellos).toBe("vencidos");
+  });
+});
+
+describe("lo que dice el cartel cuando algo no está bien", () => {
+  const texto = (id: string): string => document.getElementById(id)?.textContent ?? "";
+  afterEach(() => void (h.cambios = {}));
+
+  it("un rojo por lo sellado manda a preguntar qué pasó, y uno por el enlace, a pedirlo de nuevo", async () => {
+    const { T } = await import("./i18n");
+    for (const [motivo, dice, noDice] of [["ronda-temprana", T.es.vQuePaso, T.es.vQueHacer], ["lista-cambiada", T.es.vQueHacer, T.es.vQuePaso]] as const) {
+      vi.resetModules();
+      h.cambios = { veredicto: "mal", motivos: [motivo] };
+      await abrir({ consulta: "?noche=0" });
+      await vi.waitFor(() => expect(clase(), motivo).toBe("verdict bad"), { timeout: 20_000 });
+      expect(texto("verdict-detail"), motivo).toContain(dice);
+      expect(texto("verdict-detail"), motivo).not.toContain(noDice);
+    }
+  });
+
+  it("si el número no se pudo traer, esa comprobación queda pendiente aunque el rojo sea por otra cosa", async () => {
+    const { T } = await import("./i18n");
+    const estado = (): string => [...document.querySelectorAll("#checks > .check")].find((li) => li.querySelector("b")?.textContent === T.es.vCheckRound)?.className ?? "";
+    h.cambios = { veredicto: "mal", motivos: ["lista-cambiada"], falta: "sin-ronda", firma: null, firmaOk: false, semilla: null, ganadores: [] };
+    await abrir({ consulta: "?noche=0" });
+    await vi.waitFor(() => expect(clase()).toBe("verdict bad"), { timeout: 20_000 });
+    expect(estado()).toBe("check pending");
+    // Un número que sí vino cambiado sigue en rojo.
+    vi.resetModules();
+    h.cambios = { veredicto: "mal", motivos: ["firma"], firma: null, firmaOk: false, semilla: null, ganadores: [] };
+    await abrir({ consulta: "?noche=0" });
+    await vi.waitFor(() => expect(clase()).toBe("verdict bad"), { timeout: 20_000 });
+    expect(estado()).toBe("check bad");
+  });
+
+  it("la dirección sola dice que falta el enlace. Uno que llegó roto, que está incompleto", async () => {
+    const { T } = await import("./i18n");
+    for (const [hash, titulo, detalle] of [["", T.es.vSinEnlace, T.es.vSinEnlaceDetail], ["#zH4sIAAAA", T.es.vNoProof, T.es.vNoProofDetail]] as const) {
+      vi.resetModules();
+      history.replaceState(null, "", `/verificar.html${hash}`);
+      await montarPagina("verificar.html");
+      await import("./verify");
+      await vi.waitFor(() => expect(texto("verdict-title")).toBe(titulo), { timeout: 20_000 });
+      expect([clase(), texto("verdict-detail")]).toEqual(["verdict partial", detalle]);
+    }
+  });
+
+  it("y si se cambia de idioma con ese cartel a la vista, cambia entero", async () => {
+    const { T } = await import("./i18n");
+    for (const [hash, clave] of [["", "vSinEnlace"], ["#zH4sIAAAA", "vNoProof"]] as const) {
+      vi.resetModules();
+      history.replaceState(null, "", `/verificar.html${hash}`);
+      await montarPagina("verificar.html");
+      await import("./verify");
+      const cartel = (): string[] => ["verdict-title", "verdict-detail", "verdict-kicker"].map(texto);
+      await vi.waitFor(() => expect(cartel()).toEqual([T.es[clave], T.es[`${clave}Detail`], T.es.vEventoRotulo]), { timeout: 20_000 });
+      (await import("./idioma")).setLang("en");
+      expect(cartel()).toEqual([T.en[clave], T.en[`${clave}Detail`], T.en.vEventoRotulo]);
+    }
   });
 });
 

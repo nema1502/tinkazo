@@ -1,18 +1,19 @@
+import { crearEscena, esDeNoche, sinMovimiento } from "../../ingreso/escena/escena";
+import { tx } from "../../ingreso/escena/textos";
 import type { Clave } from "../../personajes/clave";
-import { hola } from "./textos";
-import { alguien, PERSONA_NUEVA, ponerMunecos } from "./dibujos";
+import { beep, isMuted, note } from "../../sound";
+import { PERSONA_NUEVA } from "./dibujos";
 
 /**
- * Tu personaje te saluda en grande con tu nombre apenas entrás, y salta a su lugar: la ventana que siguió, o el botón de la cuenta,
- * donde queda como tu foto. Dura menos de dos segundos y un toque o una tecla lo saltea. No frena nada: lo que sigue a entrar ya está
- * corriendo debajo. Nunca sale si la persona venía de tocar Sortear (docs/ux.md, principio 9), y eso lo mira quien lo llama.
+ * El recibimiento (#854), en el mismo escenario de la ventana de entrar: se apaga la luz, cae tu personaje, entra tu nombre letra por letra
+ * y la llama salta al lado. Después tu personaje salta a su lugar: la ventana que siguió, o el botón de la cuenta, donde queda como tu foto.
+ * Dura menos de dos segundos y un toque o una tecla lo saltea. No frena nada: lo que sigue a entrar ya está corriendo debajo. Nunca sale si la
+ * persona venía de tocar Sortear (docs/ux.md, principio 9), y eso lo mira quien lo llama. Baja aparte, al abrirse la ventana de entrar.
  */
 
 /** Cuánto se queda saludando, con la entrada incluida, y cuánto tarda en irse. */
 export const SALUDA_MS = 1250;
 export const SE_VA_MS = 460;
-
-const quieto = (): boolean => (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) || document.documentElement.dataset.mov === "apagado";
 
 /** A dónde salta: a la misma figura en la ventana que siguió, o al botón de la cuenta. */
 function destino(): DOMRect | null {
@@ -43,26 +44,39 @@ let terminarElDeAhora: (() => void) | null = null;
 
 export function saludar(nombre: string, de: Clave | null): Promise<void> {
   terminarElDeAhora?.();
-  const capa = document.createElement("div");
-  capa.className = "vn-saludo";
+  const quieto = sinMovimiento(), capa = document.createElement("div");
+  capa.className = "ent-velo vn-saludo";
   capa.setAttribute("aria-hidden", "true");
-  capa.innerHTML = `<div class="vn-foco"></div>${alguien(de ?? PERSONA_NUEVA)}<p class="vn-hola"><span></span><b></b><strong></strong></p>`;
-  const [primero = "", ...resto] = nombre.split(/\s+/);
-  const poner = (q: string, texto: string): void => {
-    const e = capa.querySelector(q);
-    if (e) e.textContent = texto;
-  };
-  poner(".vn-hola span", hola());
-  poner(".vn-hola b", primero);
-  poner(".vn-hola strong", resto.join(" "));
-  // Un nombre largo entra entero, y uno corto se ve enorme.
-  capa.style.setProperty("--largo", String(Math.max(3, primero.length)));
+  capa.dataset.tema = esDeNoche() ? "noche" : "dia";
+  capa.toggleAttribute("data-quieto", quieto);
+  capa.innerHTML = '<div class="ent-vt" data-paso="hola"><div class="ent-cielo"></div><p class="ent-hola"><span></span><b></b></p><div class="ent-apaga ent-ya"></div></div>';
+  const escena = crearEscena();
+  capa.querySelector(".ent-cielo")?.after(escena.e);
+  // Solo el primero: enorme si es corto, y entero si es largo. Quien entra con su correo o su billetera puede no tener nombre.
+  const primero = nombre.trim().split(/\s+/)[0] ?? "", grande = [...(primero ? primero + tx("fin") : tx("holaSola"))];
+  const antes = capa.querySelector(".ent-hola span") as HTMLElement, letras = capa.querySelector(".ent-hola b") as HTMLElement;
+  if (primero) antes.textContent = tx("hola");
+  else antes.remove();
+  letras.append(...grande.map((l, i) => {
+    const x = document.createElement("i");
+    x.textContent = x.dataset.l = l;
+    x.style.setProperty("--i", String(i));
+    return x;
+  }));
+  capa.style.setProperty("--largo", String(Math.max(4, grande.length)));
   document.body.append(capa);
-  ponerMunecos(capa, true);
+  const quien = (de ?? PERSONA_NUEVA) as Clave;
+  escena.poner({ de: quien, nombre: primero }, "festeja");
+  escena.festejar();
+  if (!isMuted()) {
+    // Cae, y la llama salta: dos notas cortas, de la misma escala que lo demás.
+    beep(note(0), 0.1, "triangle", 0.05);
+    setTimeout(() => capa.isConnected && beep(note(4), 0.16, "triangle", 0.05), 420);
+  }
   // La pantalla que sigue (preparar el aparato, el paso de la cuenta) deja inerte todo lo que no es suyo. El saludo la está tapando: si
   // quedara inerte, el toque que lo saltea caería en un botón que no se ve.
   const despierto = new MutationObserver(() => {
-    if (capa.hasAttribute("inert")) capa.removeAttribute("inert");
+    capa.removeAttribute("inert");
   });
   despierto.observe(capa, { attributeFilter: ["inert"] });
   return new Promise((listo) => {
@@ -71,16 +85,16 @@ export function saludar(nombre: string, de: Clave | null): Promise<void> {
     const sacar = (): void => {
       fuera.abort();
       despierto.disconnect();
+      escena.soltar();
       capa.remove();
       if (terminarElDeAhora === sacar) terminarElDeAhora = null;
       listo();
     };
     terminarElDeAhora = sacar;
     const irse = (): void => {
-      if (ido) return;
       ido = true;
-      const figura = capa.querySelector<HTMLElement>(".vn-persona"), a = destino();
-      if (quieto() || !figura || typeof figura.animate !== "function") return sacar();
+      const figura = capa.querySelector<HTMLElement>(".ent-tuyo"), a = destino();
+      if (quieto || !figura || typeof figura.animate !== "function") return sacar();
       capa.classList.add("vn-se-va");
       const o = figura.getBoundingClientRect();
       const hasta = a ? `translate(${a.left + a.width / 2 - o.left - o.width / 2}px, ${a.bottom - o.bottom}px) scale(${a.width / o.width})` : "translateY(30%) scale(.8)";

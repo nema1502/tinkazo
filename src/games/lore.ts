@@ -1,4 +1,5 @@
 import type { Beacon, Game } from "../state";
+import { juegoBase } from "./ediciones";
 import { entradaDe } from "./pixi/kit/catalogo";
 
 /**
@@ -325,7 +326,8 @@ function historiaDelKit(game: Game): Lore[] {
  * La tarjeta de este sorteo. Sale de la ronda, así que es parte del
  * comprobante: quien rehace el sorteo ve la misma.
  */
-export function loreFor(game: Game, beacon: Beacon): Lore | null {
+export function loreFor(juego: Game, beacon: Beacon): Lore | null {
+  const game = juegoBase(juego);
   const pool = [...(LORE[game] ?? []), ...historiaDelKit(game), ...(LORE.any ?? [])].filter((l) => !l.tecnica);
   if (!pool.length) return null;
   const k = parseInt(beacon.randomness.slice(-4), 16) % pool.length;

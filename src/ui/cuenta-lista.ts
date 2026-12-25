@@ -3185,8 +3185,8 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
 
   /* ------------------------------------------------ abrir */
 
-  // Lo de atrás no existe mientras el paso está abierto.
-  document.querySelectorAll(".wallet-notice").forEach((n) => n.remove());
+  // Lo de atrás no existe mientras el paso está abierto. La línea que lleva de vuelta a un premio (`cobro.ts`) queda tapada, y sigue al cerrarlo.
+  document.querySelectorAll(".wallet-notice:not([data-cobro])").forEach((n) => n.remove());
   for (const el of [...document.body.children]) {
     if (el instanceof HTMLElement && el !== raiz && !el.inert && !el.hasAttribute("inert")) {
       el.inert = true;

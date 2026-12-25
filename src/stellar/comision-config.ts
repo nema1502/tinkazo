@@ -1,4 +1,5 @@
 import { CENTAVO, DOLAR, LLEGA_MINIMO_DEL_RETIRO } from "../campana/comision-cuenta";
+import { costoDeAntes, costoDelPremio } from "./costos-config";
 import { costoDelRetiro, cuentaDelRetiro, leerLaCuenta } from "./retiro-config";
 
 /**
@@ -60,6 +61,12 @@ export interface ConfigDeComision {
   cuenta: string;
   costo: bigint;
   cobros: string;
+  /** Lo que cuesta mandar cada premio, si no es lo mismo que retirar (`costos-config.ts`). */
+  costoPremio?: bigint;
+  /** El costo del retiro que había antes de un cambio, mientras dura: un evento que se pagó con él también está pagado. */
+  costoAntes?: bigint;
+  /** El costo de mandar un premio que había antes de un cambio, mientras dura: con lo cargado para ese alcanza para mandarlos. */
+  costoPremioAntes?: bigint;
 }
 
 /** Lo menos que puede valer el mínimo: el costo del retiro más lo que tiene que llegar. */
@@ -79,14 +86,27 @@ export function comisionDelBuild(env: Entorno): ConfigDeComision | null {
   const cobros = cuentaDelRetiro(env);
   if (costo === null || cobros === null || cuenta.cuenta === cobros) return null;
   if (minimo.valor < minimoPosible(costo)) return null;
-  return { pb: pb.valor, minimo: minimo.valor, cuenta: cuenta.cuenta, costo, cobros };
+  const premio = costoDelPremio(env);
+  // Mandar un premio con un costo que no se entiende: el cobro queda apagado, como con cualquier otra cosa rara.
+  if (premio === null) return null;
+  const antes = costoDeAntes(env);
+  return {
+    pb: pb.valor,
+    minimo: minimo.valor,
+    cuenta: cuenta.cuenta,
+    costo,
+    cobros,
+    ...(premio !== costo ? { costoPremio: premio } : {}),
+    ...(antes !== null && antes !== costo ? { costoAntes: antes } : {}),
+    ...(antes !== null && antes !== premio ? { costoPremioAntes: antes } : {}),
+  };
 }
 
 /**
  * Los valores de la sección `[env.mainnet.vars]` de `workers/patrocinio/wrangler.toml` que se piden, leídos del texto. Solo
- * lee: no escribe ni toca el archivo. Lo que no está queda fuera.
+ * lee: no escribe ni toca el archivo. Lo que no está queda fuera. La sala tiene los suyos en otra sección, `vars`.
  */
-export function variablesDelPorteroEnElToml(toml: string, nombres: readonly string[]): Record<string, string> {
+export function variablesDelPorteroEnElToml(toml: string, nombres: readonly string[], deLaSeccion = "env.mainnet.vars"): Record<string, string> {
   const salida: Record<string, string> = {};
   let seccion = "";
   for (const linea of toml.split(/\r?\n/)) {
@@ -95,7 +115,7 @@ export function variablesDelPorteroEnElToml(toml: string, nombres: readonly stri
       seccion = (encabezado[1] ?? "").trim();
       continue;
     }
-    if (seccion !== "env.mainnet.vars") continue;
+    if (seccion !== deLaSeccion) continue;
     const valor = /^\s*([A-Z0-9_]+)\s*=\s*"([^"]*)"/.exec(linea);
     const nombre = valor?.[1];
     if (valor && nombre !== undefined && nombres.includes(nombre)) salida[nombre] = (valor[2] ?? "").trim();

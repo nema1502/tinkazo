@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
 import { abrirVentanaDeEntrar } from "../ingreso/ventana";
-import { TEXTOS_DEL_INGRESO } from "../ingreso/textos";
+import { TEXTOS_DE_LA_ENTRADA } from "../ingreso/escena/textos";
 import { aBase64url } from "./contrato-portero";
 import { TOPE_SIN_GOOGLE_MS, vigilarQueAbraGoogle } from "./google-no-abre";
 import { montarIngreso } from "./ingreso";
@@ -99,11 +99,11 @@ describe("la ventana de entrar", () => {
       modo: "entrar",
       llave: { montarIngreso: (lugar, o) => montarIngreso(lugar, { ...o, google: async () => g.api, botonDeLasCampanas: async () => botonDeLasCampanas }), cliente, clienteDeGoogle: "x.example.org", red: "testnet" },
       alEntrar: () => undefined,
-      otrasFormas: () => undefined,
     });
     await pasar(0);
-    expect(document.querySelector(".in-google .boton-de-google")).not.toBeNull();
-    return { g, cerrar: v.cerrar, linea: () => document.querySelector(".in-estado")?.textContent ?? "(sin línea)" };
+    expect(document.querySelector(".ent-goo-lugar .boton-de-google")).not.toBeNull();
+    // La línea se ve solo cuando tiene algo que decir.
+    return { g, cerrar: v.cerrar, linea: () => document.querySelector("#ent-linea:not([hidden])")?.textContent ?? "" };
   };
 
   it("si Google no abre, a los ocho segundos dice qué hacer con su botón a la vista, sin abrir nada ni mover el foco", async () => {
@@ -117,9 +117,9 @@ describe("la ventana de entrar", () => {
     await pasar(7_000);
     expect(linea()).toBe("");
     await pasar(1_000);
-    expect(linea()).toBe(TEXTOS_DEL_INGRESO.es.inGoogleNoAbre);
-    expect(document.querySelector(".in-estado")?.getAttribute("role")).toBe("status");
-    expect(document.querySelector(".in-google .boton-de-google")).not.toBeNull();
+    expect(linea()).toBe(TEXTOS_DE_LA_ENTRADA.es.noAbre);
+    expect(document.querySelector("#ent-linea")?.getAttribute("role")).toBe("status");
+    expect(document.querySelector(".ent-goo-lugar .boton-de-google")).not.toBeNull();
     expect(document.activeElement).toBe(foco);
     expect(ventanas).not.toHaveBeenCalled();
   });
@@ -135,7 +135,7 @@ describe("la ventana de entrar", () => {
     g.elegir();
     adelante = true;
     await pasar(20_000);
-    expect(linea()).toBe(TEXTOS_DEL_INGRESO.es.inEntrando);
+    expect(document.querySelector(".ent-espera:not([hidden])")?.textContent).toBe(TEXTOS_DE_LA_ENTRADA.es.tarda);
   });
 
   it("cerrada la ventana de entrar, no queda nada contando", async () => {

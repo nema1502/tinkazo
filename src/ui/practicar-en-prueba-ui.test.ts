@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  *
  * - La marca que deja Practicar en Prueba se consume una sola vez al cargar y entra con la cuenta de prueba, sin ventana.
  * - Sin la marca no pasa nada.
- * - La ventana de entrar ofrece Practicar sin cuenta solo en Oficial, fuera de la demo y con el cambio de modo abierto.
+ * - En Prueba la cuenta de prueba está a la vista en la ventana de entrar. Pasar de modo no: su lugar es la hoja del modo.
  * - En Oficial, un ingreso que falla por el proveedor ofrece Practicar en Prueba. Uno que falla por la persona, no.
  * - Desde el navegador de una app, junto al aviso, Abrir en el navegador abre la página afuera, y copia solo si no hay otro camino.
  */
@@ -151,9 +151,8 @@ type Ui = typeof import("./wallet-ui");
 
 /** Lo que hay en la página, para que una falla diga qué se veía. */
 const volcado = (): string => document.body.innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>").slice(0, 1800);
-const aviso = (): HTMLElement | null => document.querySelector(".wallet-notice.bad");
+const aviso = (): HTMLElement | null => document.querySelector<HTMLElement>("#ent-linea") ?? document.querySelector(".wallet-notice.bad");
 const practicar = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('button[data-salida="practicar"]')];
-const enlace = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(".login-practicar button");
 const esperar = { timeout: 5000 };
 /** Deja pasar un rato de verdad, para afirmar que algo NO pasa: lo que tenía que pasar ya pasó. */
 const asentar = (ms = 40): Promise<void> => new Promise((listo) => setTimeout(listo, ms));
@@ -208,7 +207,7 @@ describe("la marca de Practicar en Prueba, al cargar en Prueba", () => {
     await vi.waitFor(() => expect(ui.currentSession()?.kind, volcado()).toBe("guest"), esperar);
     expect(h.conexiones).toBe(1);
     expect(sessionStorage.getItem("tinkazo.entrar.prueba")).toBeNull();
-    expect(document.querySelector(".modal-card.login")).toBeNull();
+    expect(document.querySelector(".ent-velo")).toBeNull();
     // La carga siguiente ya no la encuentra: no entra otra vez.
     vi.resetModules();
     await cargar();
@@ -244,42 +243,37 @@ describe("la marca de Practicar en Prueba, al cargar en Prueba", () => {
   });
 });
 
-describe("el enlace chico de la ventana de entrar", () => {
-  it("en Prueba no aparece", async () => {
-    const { ui } = await cargar();
-    await ui.openPicker();
-    expect(document.querySelector(".modal-card.login"), volcado()).not.toBeNull();
-    expect(enlace()).toBeNull();
-  });
-
-  it("en Oficial aparece debajo de las formas de entrar y lleva a practicar", async () => {
+describe("la ventana de entrar", () => {
+  it("practicar en el otro modo no está ahí: su lugar es la hoja del modo", async () => {
     h.red = "mainnet";
     const { ui, t } = await cargar();
     await ui.openPicker();
-    const b = enlace();
-    expect(b?.textContent, volcado()).toBe(t("loginPracticar"));
-    // Es lo último de la ventana antes del pie: debajo de todas las formas de entrar.
-    expect(document.querySelector(".login-body")?.lastElementChild?.classList.contains("login-practicar")).toBe(true);
+    expect(document.querySelector(".ent-velo"), volcado()).not.toBeNull();
+    expect(document.querySelector(".ent-velo")?.textContent).not.toContain(t("ingresoPracticar"));
+    expect(document.querySelector("[data-cuenta-de-prueba]")?.closest("[hidden]"), volcado()).not.toBeNull();
+  });
+
+  it("en Prueba, la cuenta de prueba está a la vista, y entrar con ella cierra la ventana y saluda", async () => {
+    const saluda = vi.fn();
+    document.addEventListener("tinkazo:entro", saluda);
+    const { ui } = await cargar();
+    await ui.openPicker();
+    const b = document.querySelector<HTMLButtonElement>("[data-cuenta-de-prueba]");
+    expect(b?.closest("[hidden]"), volcado()).toBeNull();
     b?.click();
-    await vi.waitFor(() => expect(h.practicar).toBe(1), esperar);
-  });
-
-  it("en Oficial, con un sorteo sellado esperando su número, no aparece", async () => {
-    h.red = "mainnet";
-    h.puede = false;
-    const { ui } = await cargar();
-    await ui.openPicker();
-    expect(enlace(), volcado()).toBeNull();
-  });
-
-  it("en Oficial, en la demo, el ensayo o el stand, no aparece", async () => {
-    h.red = "mainnet";
-    h.sinGrabar = true;
-    const { ui } = await cargar();
-    await ui.openPicker();
-    expect(enlace(), volcado()).toBeNull();
+    await vi.waitFor(() => expect(ui.currentSession()?.kind, volcado()).toBe("guest"), esperar);
+    await vi.waitFor(() => expect(document.querySelector(".ent-velo"), volcado()).toBeNull(), esperar);
+    expect(saluda).toHaveBeenCalledTimes(1);
+    document.removeEventListener("tinkazo:entro", saluda);
   });
 });
+
+/** Entra por el botón grande: la ventana de entrar, y en ella Google. Vuelve cuando esa entrada terminó, bien o mal. */
+async function conGoogle(ui: Ui): Promise<void> {
+  await ui.entrar();
+  document.querySelector<HTMLButtonElement>(".login-google")?.click();
+  await vi.waitFor(() => expect(document.querySelector<HTMLElement>(".ent-vt")?.dataset.paso, volcado()).not.toBe("entrando"), esperar);
+}
 
 describe("en Oficial, un ingreso que falla", () => {
   beforeEach(() => {
@@ -289,21 +283,25 @@ describe("en Oficial, un ingreso que falla", () => {
   it("por el proveedor, con Google, ofrece Practicar en Prueba en el aviso", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(practicar(), volcado()).toHaveLength(1), esperar);
     expect(aviso()?.textContent).toContain(t("ingresoCaidoTitulo"));
     expect(aviso()?.textContent).toContain(t("ingresoPracticarLinea"));
-    const botones = [...(aviso()?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-    expect(botones).toEqual([t("loginOtraVia"), t("ingresoPracticar"), t("loginClose")]);
+    expect(practicar()[0]?.textContent).toBe(t("ingresoPracticar"));
   });
 
   it("por el proveedor, elegir Practicar en Prueba cierra el aviso y pide el cambio", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(practicar(), volcado()).toHaveLength(1), esperar);
+    // La línea que lleva a quien ganó a su código no es el aviso, aunque esté antes en la página: se queda.
+    const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+    linea.dataset.cobro = "oferta";
+    document.body.prepend(linea);
     (practicar()[0] as HTMLButtonElement).click();
     expect(aviso()).toBeNull();
+    expect(linea.isConnected).toBe(true);
     await vi.waitFor(() => expect(h.practicar).toBe(1), esperar);
   });
 
@@ -311,21 +309,21 @@ describe("en Oficial, un ingreso que falla", () => {
     h.alEnviar = "SESSION_CREATE_FAILED";
     const { ui, t } = await cargar();
     await ui.openPicker();
-    const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
+    document.querySelector<HTMLButtonElement>('[data-ir="correo"]')?.click();
+    const mail = document.querySelector<HTMLInputElement>(".ent-campo") as HTMLInputElement;
     mail.value = "ana@example.org";
     mail.dispatchEvent(new Event("input", { bubbles: true }));
-    const form = mail.closest("form") as HTMLFormElement;
-    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    document.querySelector<HTMLButtonElement>('[data-p="tecla"]')?.click();
     await vi.waitFor(() => expect(practicar(), volcado()).toHaveLength(1), esperar);
-    expect(form.querySelector(".login-err")?.textContent).toContain(t("ingresoPracticarLinea"));
+    expect(aviso()?.textContent).toContain(t("ingresoPracticarLinea"));
   });
 
   it("por la persona (la ventana de Google bloqueada) no lo ofrece", async () => {
     vi.stubGlobal("open", () => null);
-    const { ui, t } = await cargar();
-    await ui.entrar();
+    const { ui } = await cargar();
+    await conGoogle(ui);
     await asentar();
-    expect(aviso()?.textContent, volcado()).toContain(t("cuentaBloqueada"));
+    expect(aviso()?.textContent, volcado()).toBe("No se abrió la ventana de Google. Permití las ventanas emergentes de este sitio, o entrá con tu correo.");
     expect(practicar()).toHaveLength(0);
   });
 
@@ -333,7 +331,7 @@ describe("en Oficial, un ingreso que falla", () => {
     h.google = "sin-sesion";
     h.puede = false;
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await asentar();
     expect(aviso(), volcado()).not.toBeNull();
     expect(practicar()).toHaveLength(0);
@@ -344,7 +342,7 @@ describe("en Prueba, un ingreso que falla por el proveedor", () => {
   it("no ofrece Practicar en Prueba: ya está en Prueba", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await asentar();
     expect(aviso(), volcado()).not.toBeNull();
     expect(practicar()).toHaveLength(0);
@@ -362,10 +360,9 @@ describe("desde el navegador de una app", () => {
     try {
       const { ui } = await cargar();
       await ui.openPicker();
-      const fila = document.querySelector(".login-app")?.nextElementSibling;
-      const b = fila?.querySelector<HTMLButtonElement>("button");
+      const b = document.querySelector<HTMLButtonElement>(".ent-afuera button");
+      expect(b?.closest("[hidden]"), volcado()).toBeNull();
       expect(b?.textContent, volcado()).toBe("Abrir en el navegador");
-      expect(b?.className).toBe("login-go");
       expect(b?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
       b?.click();
       await vi.waitFor(() => expect(compartido).toHaveLength(1), esperar);
@@ -379,21 +376,20 @@ describe("desde el navegador de una app", () => {
     const copiado: string[] = [];
     const portapapeles = { writeText: async (s: string): Promise<void> => void copiado.push(s) };
     Object.defineProperty(navigator, "clipboard", { value: portapapeles, configurable: true });
-    const { ui, t } = await cargar();
+    const { ui } = await cargar();
     await ui.openPicker();
-    const fila = document.querySelector(".login-app")?.nextElementSibling;
-    const b = fila?.querySelector<HTMLButtonElement>("button");
-    expect(b?.textContent, volcado()).toBe(t("loginCopiarEnlace"));
+    const b = document.querySelector<HTMLButtonElement>(".ent-afuera button");
+    expect(b?.textContent, volcado()).toBe("Copiar el enlace");
     b?.click();
     await vi.waitFor(() => expect(copiado).toHaveLength(1), esperar);
     expect(new URL(copiado[0] as string).searchParams.get("red")).toBe("prueba");
-    await vi.waitFor(() => expect(document.querySelector(".login-copiar [role=status]")?.textContent).toBe("Listo, copiado. Pegalo en Chrome o Safari."), esperar);
+    await vi.waitFor(() => expect(document.querySelector(".ent-afuera [role=status]")?.textContent).toBe("Listo, copiado. Pegalo en Chrome o Safari."), esperar);
   });
 
   it("fuera de una app, el botón no está", async () => {
     Object.defineProperty(navigator, "userAgent", { value: UA_DE_SIEMPRE, configurable: true });
     const { ui } = await cargar();
     await ui.openPicker();
-    expect(document.querySelector(".login-copiar"), volcado()).toBeNull();
+    expect(document.querySelector(".ent-afuera")?.closest("[hidden]"), volcado()).not.toBeNull();
   });
 });

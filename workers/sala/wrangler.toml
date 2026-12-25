@@ -54,6 +54,22 @@ CORREO_MARCA = "0"
 # Quien ganó un premio en dólares en una campaña de personas deja su cuenta en la sala (POST campana/cuenta). Nace apagada en el
 # código: solo con "1" atiende. Va prendida antes que VITE_CUENTA_DEL_PREMIO en el sitio, y para apagarla va primero el sitio.
 CUENTA_DEL_PREMIO = "1"
+# Cuántos eventos nuevos abren su sala por día UTC entre todos, de 1 a 1000. Volver a crear la sala de un evento no gasta de acá:
+# tiene su propio tope. Mal escrita o vacía, son 20. Subirla es cambiar este número y publicar la sala.
+CAMPANAS_POR_DIA = "20"
+# De esos, cuántos puede abrir una misma cuenta por día, también de 1 a 1000. Mal escrita o vacía, son 10.
+CAMPANAS_POR_CUENTA_DIA = "10"
+# En una campaña de personas con premios en dólares, el código que muestra quien ganó abre su premio: quien organiza lo escribe y sin eso
+# no se manda nada. Vale para las campañas que se crean con "1" desde un sitio que lo pide ("codigo" en POST /v1/campana), con
+# PREMIO_DE_LA_PERSONA y PERFILES también en "1": si quien ganó no puede volver a entrar con su Google, perder el celular sería perder el
+# premio. Es un freno: con "0" en esta o en PREMIO_DE_LA_PERSONA, también las que ya nacieron así terminan con el camino de antes.
+CODIGO_ABRE = "1"
+# En esas mismas campañas, el premio es de la persona y la espera siete días desde el sorteo: la sala anota de quién es cada premio (el
+# perfil de quien ganó, nada de quien no ganó), quien entra con el mismo Google en otro celular ve su premio, y a las 24 horas se borra
+# todo menos lo justo de los premios que faltan mandar. Pide además PERFILES, porque sin perfil no hay de quién. Se decide al crear la
+# campaña. Con "0" se apaga también en las que ya nacieron así: vuelve el camino de antes, y a las 24 horas se borra todo. Las que ya
+# pasaron sus 24 horas siguen guardando los premios que faltan hasta su plazo, y el panel los manda sin código.
+PREMIO_DE_LA_PERSONA = "1"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
 # verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID
 # vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de cliente de Google
@@ -78,11 +94,16 @@ CORREO_TOMA = "1"
 # La activación al pagar (POST /v1/activar, ver README.md): la sala firma sola el archivo de una campaña cuando comprueba en la red
 # que la comisión del evento se pagó desde la cuenta de Google de quien organiza. Solo con "1" está prendida.
 ACTIVAR_AL_PAGAR = "1"
-# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO). COSTO_RETIRO es también
-# lo más que puede llevar de costo el pago de un premio: con más, la sala no lo aparta.
+# Lo que se cobra: los mismos números que el sitio (VITE_COMISION_PB, VITE_COMISION_MINIMO, VITE_RETIRO_COSTO, VITE_PREMIO_COSTO). COSTO_RETIRO es
+# también lo más que puede llevar de costo el pago de un premio, salvo que sea, exacto, COSTO_PREMIO: con otro número la sala no lo
+# aparta. COSTO_PREMIO es lo que hay que tener para mandar cada premio, y vacío es lo mismo que el retiro. COSTO_RETIRO_ANTES es el que había antes de un cambio: con valor, un
+# evento que se pagó con él también abre. Es el mismo número que en el portero, y se vacía acá antes que allá (docs/operacion.md, Cambiar
+# un costo).
 COMISION_PB = "200"
 COMISION_MINIMO = "1.50"
 COSTO_RETIRO = "0.50"
+COSTO_PREMIO = ""
+COSTO_RETIRO_ANTES = ""
 # La cuenta que recibe la comisión: la misma de VITE_COMISION_CUENTA del sitio, que ya es pública en sus páginas. Vacía, la
 # activación queda apagada (503 apagada): nunca mira pagos a una cuenta que no es la que cobra. Escribirla no prende nada por
 # sí sola: sin los secretos CAMPANAS_LLAVE_AUTO y SALA_SECRETO la ruta sigue en 503 sin-llave.

@@ -255,6 +255,30 @@ describe("cada una en su lugar", () => {
     expect(e(2.1)).toEqual(["Ana", "Beto", "Rosa"]);
   });
 
+  it("en la escena quieta de un celular, donde la hora no corre, el nombre nuevo del Guajojó entra en el acto", async () => {
+    const l = (await cargar("guajojo"))({ caja: { ...CAJA, quieta: true }, tema: "oscuro", personas: 3, nombres: ["Ana", "Beto", "Nora"], colores: COLORES }) as Largada;
+    l.cuadro(1, 360, 250, ZONA);
+    l.gente?.(["Ana", "Beto", "Rosa"]);
+    l.cuadro(1, 360, 250, ZONA);
+    expect(recibido.at(-1)!.nombres).toEqual(["Ana", "Beto", "Rosa"]);
+  });
+
+  it("donde hay saltos o parpadeos se sabe a qué hora no hay ninguno, y siempre llega una en menos de ocho segundos", async () => {
+    for (const [juego, gestos] of [["carrera", (e: Record<string, unknown>) => (e.gente as { momento: unknown }[]).some((g) => g.momento !== null)], ["sapo", (e: Record<string, unknown>) => (e.rana as { ojo: number }).ojo < 1], ["guajojo", (e: Record<string, unknown>) => (e.ojos as number) < 0.95]] as const) for (const n of [2, 9, 12]) {
+      const l = await armar(juego, n);
+      let desde = 0, calmas = 0;
+      for (let t = 0; t < 200; t += 0.05) {
+        l.cuadro(t, 360, 250, ZONA);
+        const calma = l.enCalma?.(t);
+        expect(calma, `${juego} con ${n} a la hora ${t}`).toBe(!gestos(recibido.at(-1)!));
+        if (calma) [desde, calmas] = [t, calmas + 1];
+        expect(t - desde, `${juego} con ${n}`).toBeLessThan(8);
+      }
+      expect(calmas).toBeGreaterThan(100);
+      recibido = [];
+    }
+  });
+
   it("al Guajojó con la lista vacía le sigue la gente de muestra", async () => {
     const vacia = await armar("guajojo", 0), e = (t: number): string[] => { vacia.cuadro(t, 360, 250, ZONA); return recibido.at(-1)!.nombres as string[]; }, deMuestra = e(1);
     vacia.gente?.(["Ana"]);
@@ -531,6 +555,8 @@ describe("la ruleta", () => {
     l.gente?.(conNora);
     cuadro(l);
     expect([recibido.length, recibido.at(-1)?.gente, pedidas.at(-1)]).toEqual([2, nombres, claves(conNora).slice(3)]);
+    // Y dice que le falta: en un celular nadie vuelve a dibujarla si no.
+    expect(l.falta?.()).toBe(true);
     hechos.add(claves(conNora)[3] as string);
     cuadro(l);
     expect([recibido.length, recibido.at(-1)?.gente, l.falta?.()]).toEqual([3, conNora, false]);

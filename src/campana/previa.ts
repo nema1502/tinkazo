@@ -2,7 +2,7 @@
 
 import { horaTexto, textoDelPremio } from "./formato";
 import { leerCampana, type Campana } from "./modelo";
-import { caja, conDestacado, pintarAviso } from "./piezas";
+import { accionDeCarga, boton, caja, conDestacado, parrafo, pintarAviso } from "./piezas";
 import { sustituir } from "./sustituir";
 import type {
   DepsDelCelular,
@@ -55,24 +55,6 @@ function limpiar(raiz: HTMLElement): void {
 function seccion(raiz: HTMLElement, selector: string): HTMLElement | null {
   if (raiz.matches(selector)) return raiz;
   return raiz.querySelector<HTMLElement>(selector);
-}
-
-function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
-  const elemento = document.createElement("button");
-  elemento.type = "button";
-  elemento.className = clase;
-  elemento.textContent = texto;
-  elemento.addEventListener("click", alHacer);
-  raiz.append(elemento);
-  return elemento;
-}
-
-function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
-  const p = document.createElement("p");
-  if (clase) p.className = clase;
-  p.textContent = texto;
-  raiz.append(p);
-  return p;
 }
 
 /**
@@ -355,7 +337,7 @@ function escribirElContador(contador: HTMLElement, deps: DepsDelCelular, total: 
 
 /**
  * Pinta un estado de carga antes de que exista una sesión o una respuesta de la sala. `reintentar` es el botón de sin-red y de mal.
- * Un mal sin `reintentar` no lleva botón: un Probar de nuevo que no hace nada sería peor que ninguno.
+ * Un mal sin `reintentar` no lo lleva: un Probar de nuevo que no hace nada sería peor que ninguno. El botón lo decide `accionDeCarga`.
  */
 export function pintarEstadoDeCarga(
   raiz: HTMLElement,
@@ -363,9 +345,7 @@ export function pintarEstadoDeCarga(
   estado: EstadoDeCarga,
   reintentar?: () => void,
 ): void {
-  const accion = estado === "sin-red" || (estado === "mal" && reintentar) ? { texto: tx("cpProbarDeNuevo"), alHacer: reintentar } : null;
-  const problema = estado !== "cerrada";
-  pintarAviso(raiz, tx(CLAVES_DE_CARGA[estado]), accion, problema);
+  pintarAviso(raiz, tx(CLAVES_DE_CARGA[estado]), accionDeCarga(tx, estado, reintentar), estado !== "cerrada");
 }
 
 /** Valida la respuesta del servicio y distingue los errores que puede mostrar la página. */

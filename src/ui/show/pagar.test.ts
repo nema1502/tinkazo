@@ -35,7 +35,7 @@ async function pantallaCompleta(si: boolean): Promise<void> {
 
 beforeEach(async () => {
   document.body.innerHTML = `<div id="winner-box"><div id="winner-cards"></div><p id="grab-estado" style="display:none"></p>
-    <div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro premio</button></div>
+    <div class="row" id="again-acciones"><button class="primary" id="btn-proof">Compartir</button><button class="ghost" id="btn-again-sin">Otro sorteo</button></div>
     <section id="pagos-box" style="display:none"></section>
     <details id="mas-resultado"><summary>Más</summary><div class="row"><button id="btn-again-nueva">Cambiar lista</button></div></details></div>`;
   document.body.dataset.mundo = "1";
@@ -135,10 +135,9 @@ describe("pagar los premios desde la escena de quien ganó", () => {
   it("si el panel vive en su propia ventana, la abre", async () => {
     pantallaDelShow()?.resultado(show(), resultado());
     await panel("pendiente");
-    const ventana = document.createElement("dialog"), abrir = document.createElement("button"), alAbrir = vi.fn();
-    abrir.id = "mundo-ver-pagos";
-    abrir.addEventListener("click", alAbrir);
-    document.body.append(abrir, ventana);
+    const ventana = document.createElement("dialog"), alAbrir = vi.fn();
+    document.addEventListener("tinkazo:ver-pagos", alAbrir, { once: true });
+    document.body.append(ventana);
     ventana.append($("pagos-box"));
     pagar()?.click();
     expect(escena()).toBeNull();

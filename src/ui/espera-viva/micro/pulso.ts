@@ -27,6 +27,8 @@ export const PASO_MS = 3200;
 export const FOTO = POR_TRAMO;
 
 const resto = (n: number, m: number): number => ((n % m) + m) % m;
+/** A cuánto queda del múltiplo más cercano: dos horas que caen en el mismo pulso no están corridas. */
+export const corrido = (n: number, m: number): number => Math.min(resto(n, m), m - resto(n, m));
 /** El doble o la mitad, tantas veces como haga falta para que entre. Entre los dos bordes hay más del doble, así que siempre entra. */
 function entre(ms: number, menos: number, mas: number): number {
   while (ms > mas) ms /= 2;

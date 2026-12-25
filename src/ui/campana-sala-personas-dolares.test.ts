@@ -17,6 +17,7 @@ vi.mock("../stellar/config", async (original) => {
 });
 vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 
+import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
 import { CENTAVO } from "../campana/comision";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba, lineaDePrueba } from "../campana/cuentas-de-prueba";
@@ -26,6 +27,7 @@ import { type ResultadoDeActivar, guardarOrg } from "../sala/campana-org";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import type { SaldoDeDolares } from "../stellar/saldo-dolares";
 import type { DepsDeComision } from "./campana-comision";
+import { premioChicoSinPagar } from "./campana-premio-chico";
 import {
   $,
   SALA,
@@ -62,7 +64,7 @@ const EN_MANO = { identidad: "persona", premios: ["0", "0", "0"], premio_en_mano
 const DE_CUENTAS = { premios: TRES_DE_40 };
 
 const SIN_CODIGOS = "Esperá a ver los códigos antes de mandar un premio.";
-const CON_CODIGOS = "Mirá el código en el celular de quien ganó y mandale su premio a la dirección que te pase.";
+const CON_CODIGOS = "Mirá el código en el celular de quien ganó y mandale su premio.";
 const AL_DEJAR = "Si la dejás ahora, ya no ves a quién le falta su premio.";
 const AL_DEJAR_CON_AVISOS = "Si la dejás ahora, los celulares que todavía no recibieron su aviso se quedan sin verlo.";
 
@@ -105,7 +107,7 @@ interface Mandar {
   /** Lo que contesta si esta sesión puede mandar. */
   puede: boolean;
   preguntas: number;
-  abiertas: { llega: bigint; para: string }[];
+  abiertas: { llega: bigint; para: string; quedan?: { total: bigint; cuantos: number } }[];
   /** Lo que contesta abrir la próxima vez, en orden. Sin nada, se abre. */
   respuestas: (Abierta | "falla")[];
   /** Si no es null, abrir espera a que la prueba lo suelte. */
@@ -271,6 +273,22 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     await suelta(3);
     expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., lugar 3" });
     expect(texto(p, "#cpo-aviso")).toBe("");
+  });
+
+  // El costo del retiro queda como estaba y cambia solo el de mandar un premio: también es un cambio. Y va sin la comisión configurada.
+  it.each(["0.30", "0.50"])("mientras cambia lo que cuesta mandar un premio, la ventana recibe cuánto suman los que quedan (retiro en %s)", async (retiro) => {
+    vi.stubEnv("VITE_RETIRO_COSTO", retiro);
+    vi.stubEnv("VITE_RETIRO_CUENTA", cuentaDePrueba(1));
+    vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+    vi.stubEnv("VITE_RETIRO_COSTO_ANTES", "0.50");
+    const m = mundo();
+    const mandar = conMandar(m);
+    const p = await enSorteada(m, { identidad: "persona", premios: ["400000000", "250000000", "105000000"] });
+    ponerPaso(resultado(TRES_CON_CODIGO()));
+    await suelta(3);
+    botonDeLaFila(p, 1, "Mandar 25,00").click();
+    await suelta(3);
+    expect(mandar.abiertas).toEqual([{ llega: 250_000_000n, para: "Ganadora 2, lugar 2", quedan: { total: 755_000_000n, cuantos: 3 } }]);
   });
 
   // La ventana tapa la lista: lo que dice de quién es el premio tiene que alcanzar para no confundir dos puestos.
@@ -499,7 +517,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(texto(p, "#cpo-linea")).toBe("Wait until you see the codes before sending a prize.");
     ponerPaso(resultado([fila(L1, "Ana P.", { codigo: "0421", avisada: true }), fila(L2, "Winner 2", { codigo: "7310" })]));
     await suelta(3);
-    expect(texto(p, "#cpo-linea")).toBe("Check the code on the winner's phone and send their prize to the address they give you.");
+    expect(texto(p, "#cpo-linea")).toBe("Check the code on the winner's phone and send their prize.");
     expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marked as notified.", "Show code", "40.00 digital dollars", "Send 40.00"]);
     botonDeLaFila(p, 1, "Send 40.00").click();
     await suelta(3);
@@ -1063,6 +1081,77 @@ describe("antes de cobrar un borrador de personas", () => {
     expect(texto(p, "#cpo-linea")).toBe("2,00 de premio, 1,00 de envío y 1,50 del servicio de Tinkazo.");
   });
 
+  describe("con el piso de los precios nuevos", () => {
+    const CHICO = { identidad: "persona", premios: ["29900000", "29900000"] }, JUSTO = { identidad: "persona", premios: ["30000000", "30000000"] };
+    const FRASE = "Cada premio en dólares tiene que ser de US$ 3,00 o más. Armala de nuevo con premios más grandes.";
+    beforeEach(() => {
+      const PRECIOS = { VITE_PRECIO_EMPRESA: "1", VITE_EVENTO_EMPRESA_PRECIO: "8.25", VITE_EVENTO_EMPRESA_PERSONAS: "180", VITE_COSTO_PREMIO: "1.10", VITE_PREMIO_MINIMO: "3", VITE_RETIRO_COSTO: "0.50", VITE_RETIRO_CUENTA: cuentaDePrueba(1) };
+      for (const [k, v] of Object.entries(PRECIOS)) vi.stubEnv(k, v);
+    });
+
+    it("uno menor no se ofrece pagar ni cargar, y dice cuánto tiene que ser. El justo sigue", async () => {
+      for (const saldo of [0n, d(1000)]) {
+        const m = mundo(), c = conCobro(m, { saldo }), p = nuevoPanel(m);
+        await eligiendo(m, p, borradorDe(CHICO));
+        expect(texto(p, "#cpo-h")).toBe("Revisá tu campaña");
+        expect(texto(p, "#cpo-linea")).toBe(FRASE);
+        expect(principales(p).map((b) => b.textContent)).toEqual(["Armarla de nuevo"]);
+        expect(botonesDe(p).join("|")).not.toMatch(/Pagar|Cargar/u);
+        expect(c.hecho).toEqual([]);
+        cerrarTodos();
+        document.body.innerHTML = "";
+      }
+      const m = mundo();
+      conCobro(m, { saldo: 0n });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(JUSTO));
+      expect(texto(p, "#cpo-h")).toMatch(/^Cargá /u);
+    });
+
+    it("una que ya se pagó con el piso de antes se activa como siempre", async () => {
+      const m = mundo(), c = conCobro(m, { red: { tipo: "pagada", suma: d(1.9) } }), p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      await vi.waitFor(() => expect(c.hecho).toEqual(["activar"]));
+      expect(texto(p, "#cpo-linea")).not.toBe(FRASE);
+    });
+
+    it("al volver a la página su borrador no se borra, pagado o sin poder ver la red", async () => {
+      for (const red of [{ tipo: "pagada", suma: d(1.9) }, { tipo: "sin-consulta" }] as LecturaDeComision[]) {
+        const m = mundo(), c = conCobro(m, { red });
+        // La sala no contesta: el borrador es lo único que queda para seguir.
+        c.respuestas.push({ ok: false, motivo: "red" });
+        m.almacen.setItem(CLAVE_DEL_BORRADOR, borradorDe(CHICO));
+        const p = nuevoPanel(m);
+        await suelta(10);
+        expect(vistaDe(p), red.tipo).toBe("previa");
+        expect(texto(p, "#cpo-linea"), red.tipo).not.toBe(FRASE);
+        expect(m.almacen.getItem(CLAVE_DEL_BORRADOR), red.tipo).not.toBeNull();
+        cerrarTodos();
+        document.body.innerHTML = "";
+      }
+    });
+
+    it("con una parte ya pagada no se le dice que la arme de nuevo, y sin cuenta adentro tampoco", async () => {
+      const m = mundo();
+      conCobro(m, { red: { tipo: "no-pagada", suma: d(0.2) } });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      expect(texto(p, "#cpo-linea")).not.toBe(FRASE);
+      expect(botonesDe(p)).not.toContain("Armarla de nuevo");
+      expect(premioChicoSinPagar(campanaLeida(CHICO), { tipo: "otra-billetera", monto: d(1.5), entrar: true }, 0n, "es")).toBeNull();
+    });
+
+    it("en inglés dice lo mismo, y con la llave apagada no dice nada", async () => {
+      expect(premioChicoSinPagar(campanaLeida(CHICO), { tipo: "lista", sale: d(1.5), saldo: d(9) }, 0n, "en")).toBe("Each prize in dollars has to be US$ 3.00 or more. Build it again with bigger prizes.");
+      vi.stubEnv("VITE_PRECIO_EMPRESA", "");
+      const m = mundo();
+      conCobro(m, { saldo: 0n });
+      const p = nuevoPanel(m);
+      await eligiendo(m, p, borradorDe(CHICO));
+      expect(texto(p, "#cpo-h")).toMatch(/^Cargá /u);
+    });
+  });
+
   it("un borrador de cuentas con 10 premios se toma, pero dice que ya no se activa solo", async () => {
     const m = mundo();
     conCobro(m, { saldo: 0n });
@@ -1155,11 +1244,12 @@ describe("la línea del premio en la cuenta, con el envío", () => {
   const linea = (p: Panel): string => p.raiz.querySelector("#cpo-deposito")?.textContent ?? "";
 
   /** La vista previa de un archivo firmado, en el modo oficial, con el servicio ya pagado y un saldo que se lee. */
-  async function previaPagada(cambios: Record<string, unknown>, saldo: string): Promise<Panel> {
+  async function previaPagada(cambios: Record<string, unknown>, saldo: string, costos: Partial<ConfigDeComision> = {}): Promise<Panel> {
     h.red = "mainnet";
     const m = mundo();
     m.red = "mainnet";
     conCobro(m, { red: { tipo: "pagada", suma: d(1.9) } });
+    if (m.deps.comision) m.deps.comision.comision = () => ({ ...CONFIG, ...costos });
     m.deps.deposito = { leer: async (): Promise<SaldoDeDolares> => ({ tipo: "saldo", saldo }) };
     const p = nuevoPanel(m);
     await suelta(4);
@@ -1177,6 +1267,16 @@ describe("la línea del premio en la cuenta, con el envío", () => {
   it("con los premios y el envío dice que el premio está", async () => {
     const p = await previaPagada(CON_DOLARES, "121.5000000");
     expect(linea(p)).toBe("Los dólares del premio ya están en tu cuenta.");
+  });
+
+  it("con un costo nuevo dice lo que falta con ese, y mientras dura el cambio alcanza con el de antes", async () => {
+    const nuevo = { costoPremio: d(1.2) };
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", nuevo))).toBe("Faltan 2,10 dólares digitales en tu cuenta.");
+    const enElCambio = { ...nuevo, costoPremioAntes: d(0.5) };
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", enElCambio))).toBe("Los dólares del premio ya están en tu cuenta.");
+    expect(linea(await previaPagada(CON_DOLARES, "121.0000000", enElCambio))).toBe("Faltan 0,50 dólares digitales en tu cuenta.");
+    // Si el costo baja, vale el de ahora.
+    expect(linea(await previaPagada(CON_DOLARES, "121.5000000", { costoPremio: d(0.5), costoPremioAntes: d(1.2) }))).toBe("Los dólares del premio ya están en tu cuenta.");
   });
 
   it("una campaña de cuentas con los premios justos dice que el premio está, como siempre", async () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { Group, Matrix4, Vector3, type Material, type Mesh } from "three";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { clavesDeLista } from "../../personajes/lista";
 import type { Clave } from "../../personajes/clave";
 import { writeStory } from "../drama";
@@ -11,11 +11,25 @@ import { disposicion, enElPiso, geoDe, puntoDe, ramitaDe, rondaDe, type Pant } f
 import { ALTO, ASIENTO, moldesGuardados } from "./gente/gente";
 import { HUESOS } from "./gente/cosas";
 import { FILA } from "./gente/vinilo";
-import { DE_SOMBRERO, crearGenteDelArbol } from "./toborochi-3d-gente";
+import { DE_SOMBRERO, apenaEn, crearGenteDelArbol } from "./toborochi-3d-gente";
 import { capasDeFlores, frutosDe } from "./toborochi-3d-copa";
 import { bajada, distanciaDe, entradaVacia, fiestaEn, type EntradaToborochi } from "./toborochi-3d-mapa";
 import { tomarMoldes, type Moldes } from "./toborochi-3d-moldes";
 import type { Motor3D } from "./motor";
+
+/** Hacia dónde miró cada muñeco la última vez que se lo posó, y con cuántas ganas. */
+const miradas = vi.hoisted(() => new Map<number, { mira: number[] | null; atento: number }>());
+/** Con qué pose se lo posó, y qué cara y qué cabeza le puso el juego encima. */
+const poses = vi.hoisted(() => new Map<number, { pose: string; cabeza: number; boca: number; ojos: number }>());
+const conSuCara = vi.hoisted(() => (pose: string, arregla?: (s: never) => void): { pose: string; cabeza: number; boca: number; ojos: number } => {
+  const s = { pecho: [0, 0, 0], cabeza: [0, 0, 0], estira: 1, ojos: 0, boca: 0 };
+  if (pose === "quieto") arregla?.(s as never);
+  return { pose, cabeza: s.cabeza[0]!, boca: s.boca, ojos: s.ojos };
+});
+vi.mock("./gente/gente", async (original) => {
+  const real = await original<typeof import("./gente/gente")>();
+  return { ...real, posar: (...a: Parameters<typeof real.posar>) => (poses.set(a[3] ?? 0, conSuCara(a[1], a[4]?.arregla as never)), miradas.set(a[3] ?? 0, { mira: a[4]?.mira ? [...a[4].mira] : null, atento: a[4]?.mira ? (a[4].atento ?? 1) : 0 }), real.posar(...a)) };
+});
 
 /**
  * La gente del Toborochi: cada persona de la lista en su flor, en el aire y en la ronda. Que nadie desaparezca, que nadie se hunda
@@ -115,6 +129,30 @@ describe("la bajada", () => {
   });
 });
 
+describe("ya en el pasto", () => {
+  it("se le cae la cabeza y después se queda quieto: nunca con los brazos en alto hasta que alguien gana", () => {
+    const { e, cuadro } = armar(12), f = e.flores[4]!, lugar = rondaDe(e.geo, 10)[0]!;
+    e.tau = -1;
+    Object.assign(f, { px: lugar.x, py: lugar.y, cae: 1, suelo: true, escala: 0.82 });
+    /** La cara y la cabeza con que queda a los `hace` segundos de pisar el pasto. */
+    const cara = (hace: number): ReturnType<typeof conSuCara> => {
+      e.t = 5 + hace;
+      f.hace = hace;
+      cuadro();
+      return poses.get(4)!;
+    };
+    for (const hace of [0.02, 0.3, 1, 2, 5, 9]) expect(cara(hace).pose, `a los ${hace} s`).toBe("quieto");
+    // La boca para abajo y los ojos cerrados, por más de un segundo.
+    for (const hace of [0.5, 1, 1.6]) expect(cara(hace)).toMatchObject({ boca: 3, ojos: 1 });
+    expect(cara(1).cabeza).toBeGreaterThan(0.25);
+    expect(cara(3)).toMatchObject({ cabeza: 0, boca: 0, ojos: 0 });
+    // De a poco, sin saltar.
+    for (let h = 0; h < 3; h += 1 / 60) expect(Math.abs(apenaEn(h + 1 / 60) - apenaEn(h))).toBeLessThan(0.1);
+    e.tau = 1.6;
+    expect(cara(4).pose).toBe("festeja");
+  });
+});
+
 describe("quien baja no atraviesa a nadie", () => {
   it("sale para adelante y baja por delante de quienes siguen sentados y de quienes ya llegaron", () => {
     for (const p of PANTALLAS) for (const n of [12, 30, 60]) {
@@ -188,6 +226,35 @@ describe("quienes bajan a la vez no se cruzan", () => {
   });
 });
 
+describe("la mirada de los demás", () => {
+  it("va de quien se soltó antes a quien se suelta ahora, y vuelve a la copa, sin saltar", () => {
+    const { e, gente, cuadro } = armar(12), g = e.geo, ls = rondaDe(g, 11), sale = [1, 1.45, 2.6], DURA = 1.4;
+    // Una que ya está en el pasto, y tres que se sueltan: la segunda mientras baja la primera, y la tercera cuando ya no baja nadie.
+    Object.assign(e.flores[0]!, { px: ls[0]!.x, py: ls[0]!.y, cae: 1, suelo: true, hace: 5, solto: 9 });
+    let antes: Map<number, { mira: number[] | null; atento: number }> | null = null, masQuiere = 0;
+    for (let k = 0; k <= 260; k++) {
+      const t = 0.5 + k / 60;
+      e.t = t;
+      sale.forEach((s, j) => {
+        const cae = Math.max(0, Math.min(1, (t - s) / DURA));
+        Object.assign(e.flores[j + 1]!, { px: ls[j + 1]!.x, py: ls[j + 1]!.y, solto: t >= s ? t - s : -1, cae, suelo: cae >= 1, hace: Math.max(0, t - s - DURA) });
+      });
+      miradas.clear();
+      cuadro();
+      for (const i of [0, 6, 9]) {
+        const a = antes?.get(i), b = miradas.get(i);
+        if (!a || !b) continue;
+        masQuiere = Math.max(masQuiere, b.atento);
+        expect(Math.abs(a.atento - b.atento), `${i} a los ${t.toFixed(2)}`).toBeLessThan(0.08);
+        if (a.mira && b.mira && Math.min(a.atento, b.atento) > 0.05) expect(Math.hypot(...a.mira.map((v, q) => v - b.mira![q]!)) / g.r, `${i} a los ${t.toFixed(2)}`).toBeLessThan(2.2);
+      }
+      antes = new Map(miradas);
+    }
+    expect(masQuiere).toBeGreaterThan(0.5);
+    expect(gente.donde(1)).not.toBeNull();
+  });
+});
+
 describe("la flor de sombrero", () => {
   it("se apoya arriba de la cabeza, echada para atrás, y no llega a la cara", () => {
     const { e, gente, flores, cuadro } = armar(12), g = e.geo, lugar = rondaDe(g, 10)[4]!, f = e.flores[4]!;
@@ -202,7 +269,8 @@ describe("la flor de sombrero", () => {
     const q = gente.donde(4)!, m = flores[4]!, mide = new Vector3().setFromMatrixScale(m).x, medio = new Vector3().setFromMatrixPosition(m), mira = new Vector3(0, 0, 1).transformDirection(m);
     expect(enElMedio).toBeLessThan(0.82 * asiento);
     expect(enElMedio).toBeGreaterThan(mide * 1.05);
-    expect((2 * mide) / q.alto).toBeCloseTo((2 * DE_SOMBRERO.radio) / ALTO, 2);
+    // Va con el pecho, que al respirar se ensancha hasta un 1,2 %, y cada persona respira a su ritmo.
+    expect(Math.abs((mide * ALTO) / (q.alto * DE_SOMBRERO.radio) - 1)).toBeLessThan(0.013);
     // Es un sombrero: más ancho que la cabeza y bastante más chico que quien lo lleva.
     expect((2 * mide) / q.alto).toBeLessThan(0.75);
     expect((2 * mide) / q.alto).toBeGreaterThan(0.55);

@@ -1,3 +1,4 @@
+import "./quieta.css";
 import { LCOLORS, auditaCon, elMotor, type Game } from "../../state";
 import { entorno3D } from "../../games/engine";
 import { formasDeNombres } from "../../games/formas-de-nombre";
@@ -9,7 +10,7 @@ import type { Caja3D } from "../../games/tres/caja";
 import { entornoDelEquipo3D, nivelInicial3D } from "../../games/tres/calidad";
 import { ofrece3D } from "../../games/tres/ofrecidos";
 import { roundAt } from "../../protocol/quicknet-hora";
-import { CUADRO_MS, RitmoDeLaVitrina, esBateriaBaja, porQueLaImagen, type AparatoDeLaVitrina } from "./cuando";
+import { CUADRO_DE_VIDA_MS, CUADRO_MS, FrenoDeLaVida, PRIMERO_EL_DEDO_MS, RitmoDeLaVitrina, VIDA_MS, esBateriaBaja, esCelular, porQueLaImagen, vaQuieta, type AparatoDeLaVitrina } from "./cuando";
 import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
 
 /**
@@ -24,6 +25,9 @@ import { LETRA_DEL_NOMBRE, fichasDeNombres } from "./nombres-en-la-carta";
  * - **Un solo lienzo** para toda la vitrina, que pasa de un juego a otro. Al cambiar, el último cuadro se va con su carta.
  * - **Se pausa** con la página escondida, fuera de la vista, con una ventana abierta, mientras se escribe en una
  *   pantalla que se toca, y al minuto sin tocar nada, con la última imagen puesta.
+ * - **En un celular descansa** (`vaQuieta`): se arma una vez y se dibuja con los puntos de la pantalla. Se mueve unos segundos al aparecer y al
+ *   tocar la pantalla, a pocos cuadros, y después no pide más: queda en un momento de reposo, y la cámara la pasea `quieta.css`. Si moverla
+ *   frena a la página, ese juego queda quieto del todo.
  * - **Se suelta en el toque de Sellar** (docs/ux.md, principio 9): en el mismo toque se para todo y deja de bajar, y en el turno
  *   siguiente, sin esperar al sello, se devuelve el contexto de WebGL: así no demora la pantalla completa, que se pide en ese
  *   gesto. Lo que terminó de bajar después no se monta. El toque dura también mientras la tecla dice Revisando, y si ya estaba en
@@ -63,6 +67,8 @@ export interface EnVivo {
 
 /** Lo que tarda en irse la carta anterior: el 3D del juego nuevo espera a que termine de pasar. */
 const DESPUES_DEL_CAMBIO_MS = 480;
+/** En un celular se espera a que se deje de pasar de un juego a otro: armar cada uno frenaría el paseo. */
+const QUIETA_DESPUES_DEL_CAMBIO_MS = 1500;
 /** Lo que se espera desde la última letra escrita para rearmar la largada con la gente nueva. */
 const DESPUES_DE_ESCRIBIR_MS = 500;
 /**
@@ -79,6 +85,10 @@ export const DORMIR_MS = 60_000;
 
 /** Ya se vio que en esta página el 3D anda lento: queda la imagen hasta recargar. No se anota en el navegador. */
 let noAlcanza = false;
+/** Los juegos que, al moverse, frenan la página en este celular: quedan quietos hasta recargar. */
+const cansan = new Set<Game>();
+/** Lo más que se sigue, pasada su hora, para terminar un gesto que quedó por la mitad (`Largada.enCalma`). */
+const TERMINA_EL_GESTO_MS = 8000;
 
 interface Bateria {
   level: number;
@@ -111,12 +121,14 @@ function colores(): number[] {
 /** El cursor está en un lugar donde se escribe. */
 const escribiendo = (): boolean => document.activeElement?.matches('textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"])') ?? false;
 
+const conElDedo = (): boolean => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 /** Hay algo encima (una ventana abierta), o se está escribiendo en una pantalla que se toca. */
 function algoEncima(): boolean {
   // Una ventana cerrada puede quedar armada en la página: cuenta solo la que ocupa lugar.
   for (const v of document.querySelectorAll('dialog[open], [aria-modal="true"]')) if (v.getClientRects().length > 0) return true;
   const el = document.activeElement;
-  return !!el && /^(?:INPUT|TEXTAREA)$/.test(el.tagName) && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  return !!el && /^(?:INPUT|TEXTAREA)$/.test(el.tagName) && conElDedo();
 }
 
 export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
@@ -155,6 +167,15 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   let conNombres = "";
   /** Si arriba de las figuras queda lugar para los nombres: con esta gente entran, o todavía no se sabe. */
   let lugarParaNombres = true;
+  /** En este aparato la escena se mueve de a ratos y queda así, hasta que se toca la pantalla o cambia la gente, el tema o el tamaño. */
+  let quieta = false;
+  /** Hasta cuándo se mueve la escena quieta, si tiene algo nuevo que mostrar aunque no se mueva, y si el cuadro anterior dibujó. */
+  let vidaHasta = 0;
+  let debe = false;
+  let recien = false;
+  const freno = new FrenoDeLaVida();
+  /** La vuelta que termina de armar una escena en pausa. */
+  let terminando = 0;
   /** Hay un montaje pedido que todavía no terminó. */
   let enCamino = false;
   /** Con qué gente se pidió el último montaje. */
@@ -281,13 +302,20 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   function parar(): void {
     cancelAnimationFrame(cuadroPedido);
+    cancelAnimationFrame(terminando);
     clearTimeout(mirada);
     cuadroPedido = 0;
+    terminando = 0;
     mirada = 0;
   }
 
   function seguir(): void {
     if (cuadroPedido || mirada || !largada || !sePuede() || !op.seVe() || dormida()) return;
+    if (quieta) {
+      // Al volver a la página se dibuja aunque no se mueva, por si el navegador soltó lo dibujado.
+      debe = true;
+      return revivir();
+    }
     ultimo = 0;
     ritmo.pausa();
     cuadroPedido = requestAnimationFrame(paso);
@@ -327,7 +355,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   /** Si a la escena todavía le falta un pedazo. La que no se pudo armar se suelta, y queda la imagen. */
   function leFalta(): boolean {
     try {
-      return largada?.falta?.() ?? false;
+      return (largada?.falta?.() ?? false) || lienzo?.armando === true;
     } catch (err) {
       console.warn("[vitrina] queda la imagen", err);
       dejarLaImagen();
@@ -348,12 +376,83 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       if (caja.classList.contains("vit-viva")) sobre.classList.add("listo");
     });
   }
-  /** Con la escena quieta (en pausa o dormida), termina de armarla igual, de a un cuadro. */
+  /** Con la escena en pausa o dormida, termina de armarla igual, de a un cuadro. */
   function terminar(): void {
-    if (!largada || cuadroPedido || !sePuede()) return;
+    if (!largada || !sePuede()) return;
+    if (quieta) {
+      debe = true;
+      cuadroPedido ||= requestAnimationFrame(pasoQuieto);
+      return;
+    }
+    if (cuadroPedido) return;
     dibujar();
-    if (leFalta()) requestAnimationFrame(terminar);
-    else aparecer();
+    if (!leFalta()) aparecer();
+    else if (largada) terminando ||= requestAnimationFrame(() => {
+      terminando = 0;
+      terminar();
+    });
+  }
+
+  /* ------------------------------------------------- en un celular, de a ratos */
+  const enCalma = (): boolean => largada?.enCalma?.(t) ?? true;
+  /** Adelanta la hora hasta que nadie esté a mitad de un gesto: es como queda la escena mientras no se mueve. */
+  function irALaCalma(): void {
+    for (let k = 0; k < 400 && !enCalma(); k++) t += 0.05;
+  }
+  /** La escena se mueve otro rato. */
+  function revivir(): void {
+    vidaHasta = performance.now() + VIDA_MS;
+    if (cuadroPedido) return;
+    freno.vuelve();
+    recien = false;
+    // Lo primero que mira es si hay algo encima.
+    cuentaDePasos = 11;
+    cuadroPedido = requestAnimationFrame(pasoQuieto);
+  }
+  const seMueve = (ahora: number): boolean =>
+    !mirada && juego !== null && !cansan.has(juego) && (ahora < vidaHasta || (ahora < vidaHasta + TERMINA_EL_GESTO_MS && !enCalma()));
+
+  /** Un solo bucle para armarla, ponerla al día y moverla. Cuando no queda nada de eso, no pide más cuadros. */
+  function pasoQuieto(ahora: number): void {
+    cuadroPedido = 0;
+    if (!largada || !juego || !carta?.isConnected || !sePuede()) return;
+    const otro = (): void => void (cuadroPedido = requestAnimationFrame(pasoQuieto));
+    const entre = ahora - ultimo, aLaVista = caja.classList.contains("vit-viva") && !foto;
+    if (aLaVista) {
+      if (recien && freno.cuadro(entre)) {
+        cansan.add(juego);
+        irALaCalma();
+        debe = true;
+      }
+      recien = false;
+      const vive = seMueve(ahora);
+      if (!debe) {
+        const falta = leFalta();
+        if (!largada || (!vive && !falta)) return;
+        if (!falta && ++cuentaDePasos % 12 === 0 && algoEncima()) {
+          mirada = window.setTimeout(volverAMirar, MIRAR_MS);
+          return;
+        }
+        if (entre < CUADRO_DE_VIDA_MS - 4 || performance.now() - ultimoToque < PRIMERO_EL_DEDO_MS) return otro();
+      }
+      if (vive) t += Math.min(entre, CUADRO_DE_VIDA_MS) / 1000;
+      recien = vive;
+    }
+    debe = false;
+    ultimo = ahora;
+    cuadros++;
+    dibujar();
+    if (!leFalta() && !aLaVista) {
+      aparecer();
+      vidaHasta = ahora + VIDA_MS;
+    }
+    if (largada) otro();
+  }
+  /** Pone al día lo que se ve, con la escena en pausa. */
+  function redibujar(): void {
+    if (!op.seVe()) return;
+    if (quieta) terminar();
+    else if (!cuadroPedido) dibujar();
   }
   function volverAMirar(): void {
     mirada = 0;
@@ -368,7 +467,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
    */
   function sacarLaFoto(): void {
     if (!caja.classList.contains("vit-viva") || sobre.parentElement !== carta) return quitarLaFoto();
-    if (foto || !lienzo || !largada?.falta) return;
+    if (foto || !lienzo || !(quieta || largada?.falta)) return;
     const c = document.createElement("canvas"), pinta = c.getContext("2d");
     c.width = lienzo.canvas.width;
     c.height = lienzo.canvas.height;
@@ -444,13 +543,15 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
 
   /** Cambió la gente de la escena que se ve. */
   function programarPorLaGente(g: Game): void {
+    // En un celular rearmar frena la página más que en una compu: se espera a que se termine de sumar gente.
+    const conPaciencia = escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS;
     if (escenaArmada !== escenaDe(g)) {
-      programar(DESPUES_DE_ESCRIBIR_MS);
+      programar(quieta ? conPaciencia : DESPUES_DE_ESCRIBIR_MS);
       return;
     }
     anotarGente();
-    if (!cuadroPedido && op.seVe()) dibujar();
-    if (!enCamino || pedida !== claveDe(g)) programar(escribiendo() ? CORRIGIENDO_MS : DESPUES_DE_UN_NOMBRE_MS);
+    if (!quieta || !zona) redibujar();
+    if (!enCamino || pedida !== claveDe(g)) programar(conPaciencia);
   }
 
   /** La gente de la escena quedó vestida con otra lista: se viste otra vez, si no se está haciendo ya. */
@@ -483,7 +584,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   }
 
   function aparato(baja: boolean): AparatoDeLaVitrina {
-    return { ...entorno3D(), reducido: op.reducido(), nivel: nivelInicial3D(entornoDelEquipo3D()).nivel, bateriaBaja: baja, motor: elMotor() };
+    const equipo = entornoDelEquipo3D();
+    return { ...entorno3D(), reducido: op.reducido(), celular: esCelular(conElDedo(), screen.width, screen.height), nivel: nivelInicial3D(equipo).nivel, bateriaBaja: baja, motor: elMotor() };
   }
 
   async function montar(mio: number): Promise<void> {
@@ -492,11 +594,13 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     const cargar = cargaDeLaLargada(g);
     const baja = await bateriaBaja();
     if (mio !== pedido || !sePuede()) return;
-    if (!cargar || porQueLaImagen(aparato(baja), { ofrecido: ofrece3D(g), conLargada: true }) !== null) {
+    const como = aparato(baja);
+    if (!cargar || porQueLaImagen(como, { ofrecido: ofrece3D(g), conLargada: true }) !== null) {
       quedoLaImagen = claveDe(g);
       desarmar();
       return;
     }
+    quieta = vaQuieta(como);
     const [{ crearCaja3D }, modulo] = await Promise.all([import("../../games/tres/caja"), cargar()]);
     if (mio !== pedido || !sePuede()) return;
     // Lo pesado se hace de a poco, con la imagen puesta: de una vez trababa la página medio segundo.
@@ -521,7 +625,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         gente = op.nombres();
       }
     }
-    const seVenIgual = !!lista && !!largada && lista.viste === suGente?.viste && escenaArmada === escenaDe(g);
+    const seVenIgual = !!lista && !!largada && lienzo?.quieta === quieta && lista.viste === suGente?.viste && escenaArmada === escenaDe(g);
     if (mio !== pedido || !sePuede() || !carta || seVenIgual) {
       lista?.soltar();
       if (seVenIgual && mio === pedido) {
@@ -535,8 +639,14 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     soltarLaLargada();
     suGente?.soltar();
     suGente = lista;
+    // Un plegable que se abrió, o se cerró: el lienzo de antes se arma y se dibuja de la otra manera.
+    if (lienzo && lienzo.quieta !== quieta) {
+      const viejo = lienzo;
+      lienzo = null;
+      soltarSinFrenar(viejo);
+    }
     if (!lienzo) {
-      lienzo = crearCaja3D(window.devicePixelRatio || 1);
+      lienzo = crearCaja3D(window.devicePixelRatio || 1, quieta);
       if (!lienzo) {
         // El navegador no dio un contexto. Puede ser de un momento (la placa ocupada): al cambiar algo se prueba otra vez.
         quedoLaImagen = claveDe(g);
@@ -578,8 +688,12 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       sobre.classList.remove("listo");
       caja.classList.remove("vit-viva");
     }
-    dibujar();
-    aparecer();
+    caja.classList.toggle("vit-parada", quieta);
+    if (quieta) irALaCalma();
+    else {
+      dibujar();
+      aparecer();
+    }
     ultimoToque = performance.now();
     seguir();
   }
@@ -588,14 +702,16 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   function pasarLaGente(enElActo = false): void {
     clearTimeout(relojDeLaGente);
     if (!largada?.gente) return;
-    if (enElActo && !sellando) return largada.gente(gente);
+    // En un celular cada letra es otra persona que moldear: se espera a que se deje de escribir.
+    if (enElActo && !sellando && !quieta) return largada.gente(gente);
     relojDeLaGente = window.setTimeout(() => {
       // Con Sellar en curso no se trabaja: si el toque termina sin sello, se hace después.
       if (sellando) return pasarLaGente();
       largada?.gente?.(gente);
-      if (!cuadroPedido && op.seVe()) dibujar();
+      redibujar();
       // Lo que tardó en armarse no es que el aparato no alcance.
       ultimo = 0;
+      recien = false;
       ritmo.pausa();
     }, DESPUES_DE_ESCRIBIR_MS);
   }
@@ -638,9 +754,10 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
     else if (!quedaLaImagen()) programar(DESPUES_DEL_CAMBIO_MS);
   };
   const dejarDeOir = op.alSellar?.(alTocarSellar);
-  const toque = (): void => {
+  const toque = (ev: Event): void => {
     const estaba = dormida();
     ultimoToque = performance.now();
+    if (quieta && ev.type === "pointerdown" && largada && juego && !mirada && !cansan.has(juego) && sePuede() && op.seVe()) revivir();
     if (!estaba) return;
     seguir();
     void mirarLaBateria();
@@ -655,7 +772,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
   const ojoDelTamano = typeof ResizeObserver === "function"
     ? new ResizeObserver(() => {
         const { w, h } = tamano();
-        if (largada && !cuadroPedido && sePuede() && `${w}x${h}` !== medida) terminar();
+        if (largada && (quieta || !cuadroPedido) && sePuede() && `${w}x${h}` !== medida) terminar();
       })
     : null;
   ojoDelTamano?.observe(caja);
@@ -719,7 +836,8 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
         if (armada !== claveDe(g)) programarPorLaGente(g);
         else {
           anotarGente();
-          if (!cuadroPedido && op.seVe()) dibujar();
+          // Sin nada nuevo, la que está quieta no se dibuja otra vez.
+          if (!quieta || !zona) redibujar();
           // Quien no entra en la escena también cuenta para cómo se viste el resto.
           vestirSiHaceFalta();
         }
@@ -733,7 +851,7 @@ export function montarEnVivo(caja: HTMLElement, op: OpcionesEnVivo): EnVivo {
       armada = "";
       caja.classList.remove("vit-viva");
       ponerLaFrase();
-      programar(DESPUES_DEL_CAMBIO_MS);
+      programar(quieta ? QUIETA_DESPUES_DEL_CAMBIO_MS : DESPUES_DEL_CAMBIO_MS);
     },
     mirar() {
       if (!vivo) return;

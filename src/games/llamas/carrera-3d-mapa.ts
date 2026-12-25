@@ -23,6 +23,7 @@ import type { Nivel3D } from "../tres/calidad";
 import type { Picnic } from "./carrera-picnic";
 import type { Roca } from "./carrera-rocas";
 import type { EstadoFoto } from "./foto-de-llegada";
+import type { Edicion } from "./carrera-edicion";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
 import type { Andar } from "./llama-marcha";
@@ -171,6 +172,8 @@ export interface Entrada3D {
   pose?: Pose3D | null;
   gente: Corredora3D[];
   borla: Borla3D | null;
+  /** A quién se señala porque se queda en el camino (`carrera-salida.ts`), y cuánto, de 0 a 1: su aro, y quienes la miran. */
+  sale?: { persona: number; k: number } | null;
   campeona: number;
   /** Segundos desde que la ganadora cruza la meta (negativo antes). */
   corona: number;
@@ -310,6 +313,8 @@ export interface Vista3D extends ConFiesta {
 
 export interface OpcionesFabrica3D {
   navidad?: boolean;
+  /** La misma carrera en otro lugar (`carrera-edicion.ts`). Sin decirlo, la de siempre. */
+  edicion?: Edicion | null | undefined;
   /** El lienzo de PixiJS: el 3D va justo debajo. */
   lienzoPixi: HTMLCanvasElement;
   geometria: () => Geometria3D;

@@ -36,9 +36,11 @@ export const RESERVADAS = new Set([
   "VITE_COMISION_CUENTA",
   "VITE_COMISION_MINIMO",
   "VITE_COMISION_PB",
+  "VITE_COSTO_PREMIO",
   "VITE_CUENTA_PLANES",
   "VITE_CUENTA_URL",
   "VITE_ENLACES",
+  "VITE_EVENTO_EMPRESA_PRECIO",
   "VITE_EVENTO_PRECIO_CHICO",
   "VITE_EVENTO_PRECIO_GRANDE",
   "VITE_PAGOS_ACTIVO",
@@ -46,15 +48,21 @@ export const RESERVADAS = new Set([
   "VITE_PATROCINIO_URL",
   "VITE_PATROCINIO_URL_MAINNET",
   "VITE_PATROCINIO_URL_TESTNET",
+  "VITE_PLAN_EMPRESA",
   "VITE_POLLAR_PUBLISHABLE_KEY",
   "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET",
   "VITE_POLLAR_PUBLISHABLE_KEY_TESTNET",
+  "VITE_PRECIOS",
+  "VITE_PREMIO_COSTO",
+  "VITE_PREMIO_MINIMO",
   "VITE_RAMPA_CUENTAS",
   "VITE_RAMPA_MINIMO",
   "VITE_RETIRO_COSTO",
+  "VITE_RETIRO_COSTO_ANTES",
   "VITE_RETIRO_CUENTA",
   "VITE_V3_CONTRATO",
   "VITE_V3_RPC",
+  "VITE_WHATSAPP_EVENTOS",
 ]);
 
 /** Los únicos valores del sitio que un informe puede escribir en un desajuste de una bandera común. */
@@ -64,7 +72,10 @@ const VALORES_QUE_SE_ESCRIBEN = new Set(["", "0", "1", "true", "false", "mainnet
  * Las variables no reservadas cuyo valor es un número público (se lee en las páginas) y entonces también se puede escribir.
  * Es la única forma de que la tabla diga `5` de `VITE_GRATIS_MES_SORTEOS` y la lectura de banderas.json lo pueda comprobar.
  */
-const NUMEROS_PUBLICOS = new Map([["VITE_GRATIS_MES_SORTEOS", /^(?:[1-9]|10)$/]]);
+const NUMEROS_PUBLICOS = new Map([
+  ["VITE_GRATIS_MES_SORTEOS", /^(?:[1-9]|10)$/],
+  ["VITE_EVENTO_EMPRESA_PERSONAS", /^\d{1,4}$/],
+]);
 
 /** Las variables que pone el sistema de publicación: no son banderas y no se leen ni se muestran. */
 export const esDelSistema = (nombre) => nombre.startsWith("VITE_VERCEL_");

@@ -23,6 +23,26 @@ import type { Dependencias } from "./cliente";
  * correo, el nombre y la foto solo con ese permiso y con su propio interruptor prendido.
  */
 
+/**
+ * Si quien organiza ya escribió el código de este celular, que ganó. `null`: no hay nada que esperar (en esta campaña el código no se
+ * escribe, no ganó o la campaña terminó). `red`: no se sabe, se puede preguntar de nuevo.
+ */
+export async function miCodigoVisto(servicio: string, sala: string, llave: string, dep: Dependencias = {}): Promise<boolean | "red" | null> {
+  // Con su propio reloj: el ayudante que comparten las demás páginas sería otro pedazo que la entrada del celular tiene que nombrar.
+  const corta = new AbortController();
+  const reloj = setTimeout(() => corta.abort(), 8_000);
+  try {
+    const r = await (dep.fetch ?? fetch)(`${servicio}/v1/sala/${encodeURIComponent(sala)}/campana/yo`, { method: "POST", body: JSON.stringify({ llave }), signal: corta.signal });
+    if (r.status === 404 || r.status === 400) return null;
+    const x: unknown = r.ok ? await r.json() : null;
+    return esObjeto(x) ? (typeof x.visto === "boolean" ? x.visto : null) : "red";
+  } catch {
+    return "red";
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
 /** Una línea de persona, con su única escritura posible: 26 letras y la última con los dos bits de sobra en cero. */
 export function esLineaDePersona(x: unknown): x is string {
   return typeof x === "string" && /^p1:[a-z2-7]{25}[aeimquy4]$/u.test(x);

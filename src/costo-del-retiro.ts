@@ -1,5 +1,5 @@
 import { type Lang, getLang, textos } from "./idioma";
-import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoDelRetiro, minimoDelRetiro, montoEnTexto } from "./stellar/retiro-config";
+import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoEnTexto, minimoDelRetiro, montoEnTexto } from "./stellar/retiro-config";
 import { entornoDelBuild } from "./stellar/venta-piloto";
 
 /**
@@ -30,8 +30,7 @@ export function montoDelRetiro(idioma: Lang, stroops: bigint): string {
  * lugares que lo dicen quedan como si no existiera. Sin entorno, el de este sitio.
  */
 export function costoDelRetiroTexto(idioma: Lang = getLang(), env: Record<string, unknown> = entornoDelBuild()): string | null {
-  const stroops = costoDelRetiro(env);
-  return stroops === null ? null : montoDelRetiro(idioma, stroops);
+  return costoEnTexto(idioma, env);
 }
 
 /** Un monto escrito como lo escribe `montoDelRetiro` (`0,50` o `0.50`): de acá sale el idioma y los stroops. */

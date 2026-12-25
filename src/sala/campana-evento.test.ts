@@ -1,5 +1,6 @@
+import { Keypair } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CAMPANAS_POR_DIA, ESPERA_RESERVA_MS } from "../../workers/sala/src/campana";
+import { CAMPANAS_POR_CUENTA, CAMPANAS_POR_DIA, ESPERA_RESERVA_MS, REEMPLAZOS_POR_EVENTO } from "../../workers/sala/src/campana";
 import { firmarParaLaPrueba, montarMundo, type MundoDeSala } from "./mundo-sala";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
@@ -184,5 +185,42 @@ describe("un evento firmado no queda quemado", () => {
       await mundo.pedir(`/v1/sala/${sala.id}`, { metodo: "DELETE", cabeceras: { Authorization: `Bearer ${sala.token}` } });
     }
     expect((await crear(mundo, campana({ evento: "evento-nuevo" }))).status).toBe(429);
+  });
+
+  it("cerrar y volver a crear la misma sala tiene su propio tope, y las demás campañas siguen abriendo", async () => {
+    let sala = await creada(mundo);
+    for (let i = 0; i < REEMPLAZOS_POR_EVENTO; i++) {
+      await cerrar(mundo, sala);
+      sala = await creada(mundo, campana(), sala.token);
+    }
+    await cerrar(mundo, sala);
+    const demas = await crear(mundo, campana(), sala.token);
+    expect(demas.status).toBe(429);
+    // Hasta la medianoche UTC: son las 15.
+    expect(demas.headers.get("Retry-After")).toBe(String(9 * 3_600));
+    expect(await demas.json()).toEqual({ error: "cupo-evento" });
+    for (let i = 1; i < CAMPANAS_POR_DIA; i++) await creada(mundo, campana({ evento: `evento-${i}` }));
+  });
+
+  it("el tope de cada cuenta se cambia con CAMPANAS_POR_CUENTA_DIA", async () => {
+    const organizadora = Keypair.random().publicKey();
+    const chico = await montarMundo({ CAMPANAS_POR_CUENTA_DIA: "1" });
+    await creada(chico, campana({ evento: "evento-uno", organizadora }));
+    expect(await (await crear(chico, campana({ evento: "evento-dos", organizadora }))).json()).toEqual({ error: "cupo-cuenta" });
+  });
+
+  it("la cuenta que nombra el archivo abre hasta 10 eventos nuevos por día", async () => {
+    const organizadora = Keypair.random().publicKey();
+    for (let i = 0; i < CAMPANAS_POR_CUENTA; i++) await creada(mundo, campana({ evento: `evento-${i}`, organizadora }));
+    const demas = await crear(mundo, campana({ evento: "evento-de-mas", organizadora }));
+    expect(demas.status).toBe(429);
+    expect(await demas.json()).toEqual({ error: "cupo-cuenta" });
+    await creada(mundo, campana({ evento: "evento-de-otra", organizadora: Keypair.random().publicKey() }));
+  });
+
+  it("el cupo del día se cambia con CAMPANAS_POR_DIA", async () => {
+    const chico = await montarMundo({ CAMPANAS_POR_DIA: "1" });
+    await creada(chico);
+    expect((await crear(chico, campana({ evento: "evento-de-mas" }))).status).toBe(429);
   });
 });

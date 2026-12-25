@@ -55,6 +55,13 @@ describe("qué juegos tienen captura, por el catálogo", () => {
     for (const game of ["chovena", "teleferico", "oruro", "quien", "trueque", "tombola", "fantasma", ""]) expect(tieneCaptura(game), game).toBe(false);
   });
 
+  it("la carrera de noche lleva la suya, que no es la del selector", () => {
+    expect(tieneCaptura("salar")).toBe(true);
+    const imgs = [...opcionesDe([fila({ game: "salar" })]).querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    expect(imgs).toEqual(["/juegos/portada/salar-360.webp", "/juegos/portada/salar-360-light.webp"]);
+    for (const src of imgs) expect(existsSync(`public${src}`), `${src}`).toBe(true);
+  });
+
   it("no mira la página: sale igual sin selector, con los botones de siempre o con las tarjetas nuevas", () => {
     const escenas: Record<string, string> = {
       "sin selector": "",

@@ -575,7 +575,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   tandas.forEach((h, i) => {
     if (i > 0) decir(4, h.t0 + 0.8, { texto: () => ctx.txt("carTanda"), calor: 0.25 });
     h.pasan.forEach((p, j) => decir(5, h.salidas[j] as number, { texto: () => ctx.txt("carPasa", nom(p)), calor: 0.3, hecho: { tipo: "adelante", quien: p }, hacer: (k) => k.sonido.tono(9, "evento", { dur: 0.1, vol: 0.045 }) }));
-    if (h.noPasan.length) decir(5, h.tCierra, { texto: () => ctx.txt("carCierraTanda"), calor: 0.3, hecho: { tipo: "salio", quien: h.noPasan[0] as number }, hacer: (k) => k.sonido.salida() });
+    if (h.noPasan.length) decir(5, h.tCierra, { texto: () => ctx.txt(i < tandas.length - 1 ? "carCierraGrupo" : "carCierraTanda"), calor: 0.3, hecho: { tipo: "salio", quien: h.noPasan[0] as number }, hacer: (k) => k.sonido.salida() });
     // Los aguayos de todos, que se tienden en una ola cuando se cierra el portón (`carrera-picnic.ts`).
     if (h.noPasan.length) sonar(h.tCierra + 0.45, (k) => k.sonido.viento(0.9, 0.3, i));
   });
@@ -1024,6 +1024,7 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
     // color vuelve de una: sin penumbra, sin destello y sin papel picado, que es de la piñata.
     alCoronar: nueva ? { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true } : { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, golpeEn: horasFoto.golpe, sinPenumbra: true, destello: 0, sinPapelitos: true, ...(premiadas.length > 1 ? { renglonesJuntos: true } : {}) },
     marcador,
+    marcadorSalta: true,
     ...(premiadas.length > 1 && !nueva ? { quedanAlFinal: premiadas.length } : {}),
     // Las ocho corren hasta la meta: el contador no pasa de 8 a 1 de golpe. Se apaga desde T-3, cuando las fichas quedan iguales, y ya no vuelve.
     marcadorApagado: tCrown - CINTA_SIN_SENALAR,

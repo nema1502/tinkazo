@@ -134,9 +134,12 @@ type Ui = typeof import("./wallet-ui");
 /** Lo que hay en la página, para que una falla diga qué se veía. */
 const volcado = (): string => document.body.innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>").slice(0, 1800);
 
-/** El botón de seguir sin cuenta: el mismo en el aviso flotante y en la ventana de ingreso. */
+/** El botón de seguir sin cuenta: el mismo en el aviso flotante y en la ventana de entrar. */
 const salida = (de: ParentNode = document): HTMLButtonElement[] => [...de.querySelectorAll<HTMLButtonElement>('button[data-salida="sin-cuenta"]')];
-const aviso = (): HTMLElement | null => document.querySelector(".wallet-notice.bad");
+/** Lo que dice de la falla: la línea de la ventana de entrar o, sin ella (una campaña que solo acepta Google), el aviso. */
+const aviso = (): HTMLElement | null => document.querySelector<HTMLElement>("#ent-linea") ?? document.querySelector(".wallet-notice.bad");
+const ventana = (): HTMLElement | null => document.querySelector<HTMLElement>(".ent-velo.in-ventana");
+const paso = (): string | undefined => document.querySelector<HTMLElement>(".ent-vt")?.dataset.paso;
 const esperar = { timeout: 5000 };
 
 /** Una ventana que se puede abrir y cerrar, y no es ninguna: para la entrada con Google. */
@@ -182,29 +185,37 @@ async function cargar(): Promise<{ ui: Ui; t: (k: string) => string }> {
   return { ui, t };
 }
 
-/** Abre la ventana de ingreso y manda el correo, para ver qué pasa cuando pedir el código falla. */
+/** Entra por el botón grande: la ventana de entrar, y en ella Google. Vuelve cuando esa entrada terminó, bien o mal. */
+async function conGoogle(ui: Ui): Promise<void> {
+  await ui.entrar();
+  await vi.waitFor(() => expect(document.querySelector(".login-google"), volcado()).not.toBeNull(), esperar);
+  document.querySelector<HTMLButtonElement>(".login-google")?.click();
+  await vi.waitFor(() => expect(paso(), volcado()).not.toBe("entrando"), esperar);
+}
+
+/** Abre la ventana de entrar y manda el correo, para ver qué pasa cuando pedir el código falla. */
 async function pedirCodigo(ui: Ui): Promise<HTMLElement> {
-  await ui.openPicker();
-  expect(document.querySelector("#login-mail"), volcado()).not.toBeNull();
-  const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
-  mail.value = "ana@example.org";
-  mail.dispatchEvent(new Event("input", { bubbles: true }));
-  (mail.closest("form") as HTMLFormElement).dispatchEvent(new Event("submit", { cancelable: true }));
-  return (mail.closest("form") as HTMLFormElement).querySelector(".login-err") as HTMLElement;
+  if (!ventana()) await ui.openPicker();
+  document.querySelector<HTMLButtonElement>('[data-ir="correo"]')?.click();
+  escribir(".ent-campo", "ana@example.org");
+  document.querySelector<HTMLButtonElement>('[data-p="tecla"]')?.click();
+  return document.querySelector("#ent-linea") as HTMLElement;
 }
+function escribir(donde: string, texto: string): void {
+  const campo = document.querySelector<HTMLInputElement>(donde) as HTMLInputElement;
+  campo.value = texto;
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+}
+const enElCodigo = (): Promise<void> => vi.waitFor(() => expect(paso(), volcado()).toBe("codigo"), esperar);
 
-/** Sigue hasta el segundo paso, el del código, y lo manda. */
+/** Sigue hasta el segundo paso, el del código, y lo pone. */
 async function mandarCodigo(): Promise<HTMLElement> {
-  await vi.waitFor(() => expect(document.querySelector("#login-code"), volcado()).not.toBeNull(), esperar);
-  const codigo = document.querySelector<HTMLInputElement>("#login-code") as HTMLInputElement;
-  codigo.value = "123456";
-  codigo.dispatchEvent(new Event("input", { bubbles: true }));
-  const form = codigo.closest("form") as HTMLFormElement;
-  form.dispatchEvent(new Event("submit", { cancelable: true }));
-  return form.querySelector(".login-err") as HTMLElement;
+  await enElCodigo();
+  escribir(".ent-codigo", "123456");
+  return document.querySelector("#ent-linea") as HTMLElement;
 }
 
-const esperarError = async (err: HTMLElement): Promise<void> => vi.waitFor(() => expect(err.hidden, volcado()).toBe(false), esperar);
+const esperarError = async (err: HTMLElement): Promise<void> => vi.waitFor(() => expect(["fallo", "codigoMal", "codigoVencido"], volcado()).toContain(err.dataset.dice), esperar);
 
 /** Espera a que la salida aparezca: se suma cuando contesta el chequeo de internet, un rato después del error. */
 const esperarSalida = async (): Promise<void> => vi.waitFor(() => expect(salida(), volcado()).toHaveLength(1), esperar);
@@ -253,7 +264,7 @@ describe("con la bandera apagada, nada cambia", () => {
   it("un ingreso con Google que falla muestra el aviso de siempre, sin la salida", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await asentar();
     expect(h.logins, volcado()).toBe(1);
     expect(aviso()?.textContent, volcado()).toContain(t("cuentaSinSesion"));
@@ -274,7 +285,7 @@ describe("con la bandera apagada, nada cambia", () => {
     vi.stubGlobal("fetch", pedidos);
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await asentar();
     expect(pedidos).not.toHaveBeenCalled();
   });
@@ -289,7 +300,7 @@ describe("con la bandera apagada, nada cambia", () => {
     const deshacer = espiarAlmacenamiento(llamadas);
     try {
       const { ui } = await cargar();
-      await ui.entrar();
+      await conGoogle(ui);
       await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
       await asentar();
       expect(llamadas.filter((l) => l.endsWith(":tinkazo.sin-cuenta")), llamadas.join(" ")).toEqual([]);
@@ -329,16 +340,16 @@ describe.each(["", "1"])("el ingreso por correo muestra el código del error, pa
   it("al pedir otro, y se va cuando el siguiente sale bien", async () => {
     const { ui, t } = await cargar();
     await pedirCodigo(ui);
-    await vi.waitFor(() => expect(document.querySelector("#login-code"), volcado()).not.toBeNull(), esperar);
+    await enElCodigo();
     h.alEnviar = "EMAIL_SEND_FAILED";
-    const otro = document.querySelectorAll<HTMLButtonElement>(".login-link")[0] as HTMLButtonElement;
+    const otro = document.querySelector('[data-p="dos"] button') as HTMLButtonElement;
     otro.click();
-    const err = document.querySelector(".login-err") as HTMLElement;
+    const err = document.querySelector("#ent-linea") as HTMLElement;
     await seVe(err);
     h.alEnviar = "ok";
     await vi.waitFor(() => expect(otro.disabled).toBe(false), esperar);
     otro.click();
-    await vi.waitFor(() => expect(err.textContent).toBe(t("loginResent")), esperar);
+    await vi.waitFor(() => expect(err.dataset.dice).toBe("codigoOtro"), esperar);
     await asentar();
     expect(conCodigo(err), volcado()).toEqual([]);
   });
@@ -350,7 +361,7 @@ describe.each(["", "1"])("el ingreso por correo muestra el código del error, pa
     const err = await mandarCodigo();
     await esperarError(err);
     await asentar();
-    expect(err.textContent).toBe(t("loginBadCode"));
+    expect(err.dataset.dice).toBe("codigoMal");
     expect(conCodigo(err)).toEqual([]);
   });
 
@@ -359,7 +370,7 @@ describe.each(["", "1"])("el ingreso por correo muestra el código del error, pa
     const { ui } = await cargar();
     // Ya bajado por un error de antes: el código llega primero que la salida.
     await import("../errores/avisar");
-    await ui.entrar();
+    await conGoogle(ui);
     if (plan) await esperarSalida();
     await vi.waitFor(() => expect(conCodigo(aviso()), volcado()).toEqual(["Código ENTRAR 01"]), esperar);
     await asentar();
@@ -373,15 +384,15 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
   it("Google: el proveedor no arma la entrada", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     expect(h.logins, volcado()).toBe(1);
     await esperarSalida();
     expect(aviso()?.textContent, volcado()).toContain(t("ingresoCaidoTitulo"));
     expect(aviso()?.textContent).toContain(t("ingresoCaidoLinea"));
     expect(salida()[0]?.textContent).toBe(t("sinCuentaBoton"));
-    // La salida es una más: reintentar (Otra forma de entrar) y cerrar siguen ahí, en ese orden.
-    const botones = [...(aviso()?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-    expect(botones).toEqual([t("loginOtraVia"), t("sinCuentaBoton"), t("loginClose")]);
+    // La salida es una más: Probar de nuevo y Correo siguen ahí.
+    const botones = [...document.querySelectorAll<HTMLElement>(".ent-cuerpo button")].filter((b) => !b.closest("[hidden]")).map((b) => b.textContent);
+    expect(botones).toEqual([t("sinCuentaBoton"), "Probar de nuevo", "Correo"]);
   });
 
   it.each([
@@ -391,7 +402,7 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
   ])("Google: el proveedor contesta con un error, y se dice enseguida, con el título que lo señala: %s", async (_que, codigo) => {
     h.google = `error:${codigo}`;
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     expect(h.logins, volcado()).toBe(1);
     await esperarSalida();
     expect(aviso()?.textContent, volcado()).toContain(t("ingresoCaidoTitulo"));
@@ -401,7 +412,7 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
   it("Google: el plazo venció sin que nada contestara. La salida está, y el aviso no culpa al proveedor", async () => {
     h.google = "error:LOGIN_TIMEOUT";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     expect(aviso()?.textContent, volcado()).toContain(t("ingresoPlazoTitulo"));
     expect(aviso()?.textContent).not.toContain(t("ingresoCaidoTitulo"));
@@ -422,7 +433,7 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
     expect(err.textContent, volcado()).toContain(t("ingresoCaidoTitulo"));
     expect(err.textContent).toContain(t("ingresoCaidoLinea"));
     // El botón principal sigue ahí, listo para reintentar.
-    expect(document.querySelector<HTMLButtonElement>(".login-go")?.disabled).toBe(false);
+    expect(document.querySelector<HTMLButtonElement>('[data-p="tecla"]')?.disabled).toBe(false);
   });
 
   it("correo, al pedir el código: el proveedor no contesta en el tiempo que corresponde. Título neutro", async () => {
@@ -432,13 +443,8 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
     // Los módulos se cargan antes de parar el reloj: bajarlos no depende de él.
     await import("@pollar/core");
     vi.useFakeTimers();
-    const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
-    mail.value = "ana@example.org";
-    mail.dispatchEvent(new Event("input", { bubbles: true }));
-    const form = mail.closest("form") as HTMLFormElement;
-    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    const err = await pedirCodigo(ui);
     await vi.advanceTimersByTimeAsync(31_000);
-    const err = form.querySelector(".login-err") as HTMLElement;
     await esperarError(err);
     await vi.advanceTimersByTimeAsync(100);
     expect(salida(), volcado()).toHaveLength(1);
@@ -463,10 +469,10 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
   it("correo, al mandar otro código: también", async () => {
     const { ui, t } = await cargar();
     await pedirCodigo(ui);
-    await vi.waitFor(() => expect(document.querySelector("#login-code"), volcado()).not.toBeNull(), esperar);
+    await enElCodigo();
     h.alEnviar = "EMAIL_SEND_FAILED";
-    (document.querySelectorAll<HTMLButtonElement>(".login-link")[0] as HTMLButtonElement).click();
-    const err = document.querySelector(".login-err") as HTMLElement;
+    (document.querySelector('[data-p="dos"] button') as HTMLButtonElement).click();
+    const err = document.querySelector("#ent-linea") as HTMLElement;
     await esperarError(err);
     await esperarSalida();
     expect(err.textContent, volcado()).toContain(t("ingresoCaidoTitulo"));
@@ -478,10 +484,8 @@ describe("con la bandera prendida, en Prueba, una falla del proveedor ofrece seg
     const err = await pedirCodigo(ui);
     await esperarError(err);
     await esperarSalida();
-    const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
-    mail.value = "beto@example.org";
-    mail.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(err.hidden).toBe(true);
+    escribir(".ent-campo", "beto@example.org");
+    expect(err.dataset.dice).toBe("llega");
     expect(salida(), volcado()).toHaveLength(0);
   });
 });
@@ -511,13 +515,11 @@ describe("el error llega primero y la salida se suma cuando contesta el chequeo 
     const err = await pedirCodigo(ui);
     await esperarError(err);
     await vi.waitFor(() => expect(internet.pedidos()).toBe(1), esperar);
-    const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
-    mail.value = "beto@example.org";
-    mail.dispatchEvent(new Event("input", { bubbles: true }));
+    escribir(".ent-campo", "beto@example.org");
     internet.contestar();
     await asentar();
     expect(salida(), volcado()).toHaveLength(0);
-    expect(err.hidden).toBe(true);
+    expect(err.dataset.dice).toBe("llega");
   });
 
   it("correo: si mientras tanto la persona volvió a mandar, la salida del primer error no se suma al segundo", async () => {
@@ -528,7 +530,7 @@ describe("el error llega primero y la salida se suma cuando contesta el chequeo 
     await esperarError(err);
     await vi.waitFor(() => expect(internet.pedidos()).toBe(1), esperar);
     // Vuelve a mandar: sale otro error, con su propio chequeo.
-    (document.querySelector("#login-mail")?.closest("form") as HTMLFormElement).dispatchEvent(new Event("submit", { cancelable: true }));
+    (document.querySelector('[data-p="tecla"]') as HTMLButtonElement).click();
     await vi.waitFor(() => expect(internet.pedidos()).toBe(2), esperar);
     internet.contestar(0);
     await asentar();
@@ -541,7 +543,7 @@ describe("el error llega primero y la salida se suma cuando contesta el chequeo 
     h.google = "sin-sesion";
     const internet = internetManual();
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(internet.pedidos()).toBe(1), esperar);
     expect(aviso()?.textContent, volcado()).toContain(t("cuentaSinSesion"));
     expect(salida(), volcado()).toHaveLength(0);
@@ -551,14 +553,13 @@ describe("el error llega primero y la salida se suma cuando contesta el chequeo 
     expect(aviso()?.textContent).not.toContain(t("cuentaSinSesion"));
   });
 
-  it("Google: si la persona cerró el aviso mientras tanto, no se suma nada", async () => {
+  it("Google: si la persona cerró la ventana mientras tanto, no se suma nada", async () => {
     h.google = "sin-sesion";
     const internet = internetManual();
-    const { ui, t } = await cargar();
-    await ui.entrar();
+    const { ui } = await cargar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(internet.pedidos()).toBe(1), esperar);
-    const cerrar = [...(aviso()?.querySelectorAll("button") ?? [])].find((b) => b.textContent === t("loginClose"));
-    cerrar?.click();
+    document.querySelector<HTMLButtonElement>(".ent-x")?.click();
     expect(aviso()).toBeNull();
     internet.contestar();
     await asentar();
@@ -572,10 +573,10 @@ describe("con la bandera prendida, una falla de la persona no la ofrece", () => 
 
   it("Google: el navegador bloqueó la ventana", async () => {
     vi.stubGlobal("open", () => null);
-    const { ui, t } = await cargar();
-    await ui.entrar();
+    const { ui } = await cargar();
+    await conGoogle(ui);
     await asentar();
-    expect(aviso()?.textContent, volcado()).toContain(t("cuentaBloqueada"));
+    expect(aviso()?.textContent, volcado()).toBe("No se abrió la ventana de Google. Permití las ventanas emergentes de este sitio, o entrá con tu correo.");
     expect(salida(), volcado()).toHaveLength(0);
   });
 
@@ -601,16 +602,6 @@ describe("con la bandera prendida, una falla de la persona no la ofrece", () => 
     expect(document.querySelector(".wallet-notice.bad"), volcado()).toBeNull();
   });
 
-  it("Google sin el parámetro de la campaña: el aviso sigue siendo el de siempre", async () => {
-    vi.stubGlobal("open", () => null);
-    const { ui, t } = await cargar();
-    await ui.entrar();
-    await asentar();
-    const botones = [...(aviso()?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-    expect(botones).toContain(t("loginOtraVia"));
-    expect(botones).not.toContain(t("loginProbarGoogle"));
-  });
-
   it.each([
     ["el código estaba mal", "EMAIL_CODE_INVALID"],
     ["el código venció", "EMAIL_CODE_EXPIRED"],
@@ -631,14 +622,13 @@ describe("con la bandera prendida, una falla de la persona no la ofrece", () => 
     });
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     expect(h.logins, volcado()).toBe(1);
     await asentar();
     expect(aviso(), volcado()).not.toBeNull();
     expect(salida(), volcado()).toHaveLength(0);
     // Y con el correo, lo mismo.
     h.alEnviar = "SESSION_CREATE_FAILED";
-    document.querySelector(".wallet-notice")?.remove();
     const err = await pedirCodigo(ui);
     await esperarError(err);
     await asentar();
@@ -650,7 +640,7 @@ describe("con la bandera prendida, una falla de la persona no la ofrece", () => 
     try {
       h.google = "sin-sesion";
       const { ui } = await cargar();
-      await ui.entrar();
+      await conGoogle(ui);
       await asentar();
       expect(salida(), volcado()).toHaveLength(0);
     } finally {
@@ -668,7 +658,7 @@ describe("en Oficial, nunca", () => {
   it("un ingreso con Google que falla por el proveedor no la ofrece", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     expect(h.logins, volcado()).toBe(1);
     await asentar();
     expect(aviso(), volcado()).not.toBeNull();
@@ -696,7 +686,7 @@ describe("elegir seguir sin cuenta", () => {
   it("desde el aviso de Google: cierra el aviso, deja sellar sin entrar y pone la línea para entrar después", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     expect(ui.claveDeSellar()).toBe("sigEntrarSellar");
     (salida()[0] as HTMLButtonElement).click();
@@ -716,8 +706,7 @@ describe("elegir seguir sin cuenta", () => {
     await esperarError(err);
     await esperarSalida();
     (salida()[0] as HTMLButtonElement).click();
-    // La ventana sale con su animación corta (~150 ms, estilos-atencion.ts) y el nodo se quita después.
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).toBeNull(), esperar);
+    expect(ventana()).toBeNull();
     expect(ui.claveDeSellar()).toBe("freeze");
     expect(document.getElementById("sin-cuenta-franja")).not.toBeNull();
   });
@@ -725,10 +714,10 @@ describe("elegir seguir sin cuenta", () => {
   it("ya sin cuenta, un ingreso que vuelve a fallar no ofrece la salida otra vez", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     (salida()[0] as HTMLButtonElement).click();
-    await ui.entrar();
+    await conGoogle(ui);
     await asentar();
     expect(aviso()?.textContent, volcado()).toContain(t("cuentaSinSesion"));
     expect(salida(), volcado()).toHaveLength(0);
@@ -738,7 +727,7 @@ describe("elegir seguir sin cuenta", () => {
   it("la franja es una sola y se traduce con el idioma", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     (salida()[0] as HTMLButtonElement).click();
     expect(document.querySelectorAll("#sin-cuenta-franja")).toHaveLength(1);
@@ -752,7 +741,7 @@ describe("elegir seguir sin cuenta", () => {
   it("la franja se anuncia una sola vez, al elegir: los repintados no la repiten", async () => {
     h.google = "sin-sesion";
     const { ui, t } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     let cambios = 0;
     const mo = new MutationObserver((lista) => void (cambios += lista.length));
@@ -774,23 +763,23 @@ describe("elegir seguir sin cuenta", () => {
   it("la franja ofrece entrar: abre la ventana de ingreso, y la elección sigue hasta que entre una cuenta", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     (salida()[0] as HTMLButtonElement).click();
     (document.querySelector("#sin-cuenta-franja button") as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login"), volcado()).not.toBeNull(), esperar);
+    await vi.waitFor(() => expect(ventana(), volcado()).not.toBeNull(), esperar);
     expect(ui.claveDeSellar()).toBe("freeze");
   });
 
   it("entrar con una cuenta después borra la elección y la línea", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     (salida()[0] as HTMLButtonElement).click();
     expect(document.getElementById("sin-cuenta-franja")).not.toBeNull();
     h.google = "ok";
-    await ui.entrar();
+    await conGoogle(ui);
     expect(h.logins, volcado()).toBe(2);
     await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
     expect(document.getElementById("sin-cuenta-franja")).toBeNull();
@@ -815,11 +804,11 @@ describe("un aviso viejo con la salida, después de entrar con una cuenta por ot
   it("el aviso de Google se va al entrar, y su botón, si alguien lo toca, no hace nada", async () => {
     h.google = "sin-sesion";
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await esperarSalida();
     const viejo = salida()[0] as HTMLButtonElement;
     h.google = "ok";
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
     expect(aviso(), volcado()).toBeNull();
     expect(salida(), volcado()).toHaveLength(0);
@@ -837,10 +826,11 @@ describe("un aviso viejo con la salida, después de entrar con una cuenta por ot
     await esperarSalida();
     const viejo = salida()[0] as HTMLButtonElement;
     h.google = "ok";
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
     expect(salida(), volcado()).toHaveLength(0);
-    expect(err.hidden).toBe(true);
+    expect(ventana(), volcado()).toBeNull();
+    expect(err.isConnected).toBe(false);
     viejo.click();
     expect(document.getElementById("sin-cuenta-franja")).toBeNull();
     expect(sessionStorage.getItem("tinkazo.sin-cuenta")).toBeNull();
@@ -850,10 +840,10 @@ describe("un aviso viejo con la salida, después de entrar con una cuenta por ot
     h.google = "sin-sesion";
     const internet = internetManual();
     const { ui } = await cargar();
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(internet.pedidos()).toBe(1), esperar);
     h.google = "ok";
-    await ui.entrar();
+    await conGoogle(ui);
     await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
     internet.contestar();
     await asentar();

@@ -32,6 +32,7 @@ const h = vi.hoisted(() => {
     moduloDeLaLlave: () => ({
       caminoDelBoton: (): boolean => h.tomaElBoton,
       pintarElBoton: () => undefined,
+      avisarQuePideLaHuella: () => undefined,
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
@@ -162,6 +163,16 @@ describe("la lista sellada con la llave", () => {
     expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
   });
 
+  it("la fila guarda de qué evento con nombre era al sellar, y sin evento no dice nada (#854)", async () => {
+    const { app } = await import("../state"), enUno = (): void => void (app.frozen && (app.frozen.evento = "e1"));
+    document.addEventListener("tinkazo:sellado", enUno);
+    await sellarConLaLlave();
+    document.removeEventListener("tinkazo:sellado", enUno);
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ evento: "e1" });
+    await sellarConLaLlave();
+    expect(h.remember.mock.calls.at(-1)?.[0]).not.toHaveProperty("evento");
+  });
+
   it("si mientras se mandaba entró otra persona, queda a nombre de quien lo pidió", async () => {
     h.quien = "GOTRA";
     await sellarConLaLlave();
@@ -290,7 +301,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     expect(h.conLlave).not.toHaveBeenCalled();
     expect(boton()).toBe("Revisando…");
     // El toque no queda mudo: la línea dice qué está pasando.
-    expect(linea()).toBe("Preparando tu desbloqueo. Un momento…");
+    expect(linea()).toBe("Un momento. Enseguida confirmás que sos vos.");
     // Bajó: el botón vuelve, la llave se queda con ese toque para seguirlo, y uno nuevo sigue con la llave.
     for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
     expect(boton()).not.toBe("Revisando…");

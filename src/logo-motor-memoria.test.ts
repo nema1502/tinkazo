@@ -157,7 +157,7 @@ describe("la copia para volver a editar, con la imagen ya cerrada", () => {
   });
 
   it("la ventana no deja la copia como un rechazo que Listo espera", () => {
-    const ventana = readFileSync("src/ui/logo-ventana.ts", "utf8");
+    const ventana = readFileSync("src/ui/logo-editor.ts", "utf8");
     expect(ventana).toMatch(/Motor\.reducirOriginal\(a, f\)\.catch\(\(\) => null\)/);
   });
 });
@@ -174,7 +174,7 @@ describe("los lienzos de una imagen que se reemplaza", () => {
   it("el marco suelta la imagen anterior al cargar otra o al vaciarse, y la miniatura se dibuja antes", () => {
     const marco = readFileSync("src/ui/logo-marco.ts", "utf8");
     expect(marco).toMatch(/if \(p && p !== nueva\) Motor\.soltarPreparado\(p\);\s*\n\s*p = nueva;/);
-    const ventana = readFileSync("src/ui/logo-ventana.ts", "utf8");
+    const ventana = readFileSync("src/ui/logo-editor.ts", "utf8");
     // La miniatura de Tus logos se dibuja apenas se acomoda: si llega otra imagen antes de guardar, la anterior ya se soltó.
     expect(ventana).toMatch(/const r = Motor\.nuevo\(p\), mini = enMini\(p, r\);\s*\n\s*void guardar\.then/);
   });

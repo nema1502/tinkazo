@@ -152,6 +152,8 @@ export interface Plan<P> {
   marcador(t: number): number;
   /** El número del contador en el golpe, cuando se va, si no es 1: con varios premios en un juego donde quienes ganan siguen en escena, cuántos ganan. */
   quedanAlFinal?: number;
+  /** El número da un salto cada vez que baja: que se note que quedan menos. */
+  marcadorSalta?: boolean;
   /**
    * Desde qué segundo el contador se apaga (en 0,3 s), y ya no vuelve. Para el juego cuyo final no saca de a una: en la carrera las
    * ocho corren hasta la meta y el número pasaba de 8 a 1 de golpe. Sin decir, el contador se ve hasta el golpe.

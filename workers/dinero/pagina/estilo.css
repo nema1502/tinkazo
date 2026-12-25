@@ -1,0 +1,29 @@
+:root {
+  --papel: #fff6e9; --tarjeta: #ffffff; --tinta: #191919; --tinta2: #4b4437; --linea: #d9cdb8; --magenta: #e93d9c; --amarillo: #ffc629;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --papel: #171126; --tarjeta: #221a33; --tinta: #f6efe2; --tinta2: #cfc6b4; --linea: #4a3f61; --magenta: #ff5cb3; --amarillo: #ffd24d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--papel); color: var(--tinta); font: 1.125rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; overflow-wrap: break-word; }
+main, noscript { display: block; max-width: 30rem; margin: 0 auto; padding: 1rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
+.marca { font-size: 1.375rem; font-weight: 800; }
+.marca b { color: var(--magenta); }
+section { display: flex; flex-direction: column; gap: .875rem; padding: 1.25rem; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 18px; }
+h1 { margin: 0; font-size: 1.625rem; line-height: 1.25; text-wrap: balance; }
+h1:focus, .fallo:focus { outline: none; }
+p { margin: 0; }
+button { min-height: 3rem; padding: .625rem 1.125rem; font: inherit; font-weight: 700; color: var(--tinta); background: transparent; border: 1px solid var(--tinta2); border-radius: 12px; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--tinta); outline-offset: 2px; }
+button:disabled { cursor: progress; opacity: .7; }
+.principal { min-height: 3.5rem; font-size: 1.25rem; font-weight: 800; color: #191919; background: var(--magenta); border: 0; box-shadow: 0 4px 0 #191919; }
+.idioma { font-weight: 600; font-size: 1rem; }
+.letras { display: flex; flex-direction: column; align-items: center; padding: .75rem; border: 1px solid var(--linea); border-radius: 12px; }
+.letras span, .chico { color: var(--tinta2); font-size: 1rem; }
+.letras strong { font: 800 2.125rem/1.3 ui-monospace, Consolas, monospace; letter-spacing: .14em; margin-right: -.14em; }
+.fallo { padding: .75rem; border: 2px solid var(--amarillo); border-radius: 12px; font-weight: 600; }
+.aviso { margin-top: .875rem; font-weight: 600; text-align: center; }
+pre:empty { display: none; }
+pre { margin: .875rem 0 0; padding: .75rem; white-space: pre-wrap; font: inherit; border: 1px solid var(--linea); border-radius: 12px; user-select: all; }

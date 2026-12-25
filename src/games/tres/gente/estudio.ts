@@ -11,8 +11,9 @@ import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRend
 import type { Clave } from "../../../personajes/clave";
 import type { Vista } from "../../../personajes/retrato";
 import { sinAzarDeTres } from "../ids";
-import { aMedida, suyas, traerlas } from "./a-medida";
+import { elegirMuneco, traerLasDe } from "./a-medida";
 import { crearGente, posar, type Gente, type Pose } from "./gente";
+import { sinPestanear } from "./poses";
 
 /** Un retrato por hacer. */
 export interface Encargo {
@@ -23,6 +24,17 @@ export interface Encargo {
   readonly hora: number;
   /** En dorado. Es de quien ganó y de nadie más: lo pide quien dibuja, con el resultado a la vista. */
   readonly oro: boolean;
+  /** Con algo puesto encima. En dorado no va: quien ganó es otra cosa. */
+  readonly encima?: Encima | null;
+}
+
+/**
+ * Algo que se le pone a alguien ya posado, solo para un retrato, y que se suelta al terminar. No es parte de la persona: quien lo pide lo trae, y
+ * acá no se sabe qué es. `llave`: con qué nombre se guarda ese retrato, aparte del de siempre.
+ */
+export interface Encima {
+  readonly llave: string;
+  poner(g: ReturnType<typeof crearGente>, i: number): { destruir(): void };
 }
 
 export interface Estudio {
@@ -86,7 +98,7 @@ export function abrirEstudio(): Estudio | null {
       if (!sala) poner(sinAzarDeTres(() => crearGente(["a" as Clave], { distancia: "muylejos" })));
       await placa.compileAsync(escena, camara);
     },
-    traer: async (claves) => (!suyas() && claves.some((c) => aMedida(c)) ? traerlas() : null),
+    traer: (claves) => traerLasDe(claves.map((c) => elegirMuneco(c))),
     moldear: (clave, fino) => sinAzarDeTres(() => crearGente([clave], { distancia: fino ? "cerca" : "lejos" })).destruir(),
     retratar(encargos, lado, fino = true) {
       const { lado: mide, abajo } = ENCUADRE[encargos[0]?.vista ?? "cara"], px = lado * alDoble(lado), n = encargos.length;
@@ -95,10 +107,11 @@ export function abrirEstudio(): Estudio | null {
       poner(g);
       encargos.forEach((e, i) => {
         g.poner(i, (i - (n - 1) / 2) * mide, 0, 0, e.pose === "gana" ? 0 : GIRO);
-        posar(g, e.pose, e.hora, i, { lado: 1 });
+        posar(g, e.pose, e.hora, i, { lado: 1, ...(e.pose === "quieto" || e.pose === "saluda" ? { arregla: sinPestanear } : {}) });
         if (e.oro) g.ganar(i);
       });
       g.fin();
+      const puestos = encargos.flatMap(({ encima, oro }, i) => (encima && !oro ? [sinAzarDeTres(() => encima.poner(g, i))] : []));
       Object.assign(camara, { left: (-n * mide) / 2, right: (n * mide) / 2, bottom: abajo, top: abajo + mide });
       camara.updateProjectionMatrix();
       placa.setSize(n * px, px, false);
@@ -112,7 +125,9 @@ export function abrirEstudio(): Estudio | null {
         return encargos.every((_, i) => (pincel.getImageData(i * px + (px >> 1), px >> 1, 1, 1).data[3] ?? 0) > 200);
       };
       // Una placa que no puede con el vinilo lo cambia por otro material recién después del primer cuadro (`vinilo.ts`).
-      if (!salieron() && !salieron()) return encargos.map(() => null);
+      const salio = salieron() || salieron();
+      for (const p of puestos) p.destruir();
+      if (!salio) return encargos.map(() => null);
       return encargos.map((_, i) => {
         const c = document.createElement("canvas"), suyo = ((c.width = c.height = lado), c.getContext("2d"));
         if (!suyo) return null;

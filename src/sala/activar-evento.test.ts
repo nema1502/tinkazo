@@ -186,7 +186,8 @@ describe("activar un premio en mano", () => {
     for (const saldo of ["0.0000000", null]) {
       m.horizon.saldo = saldo;
       pedidas = [];
-      expect((await m.activar(pedido({ ...EN_MANO, aforo: 150 }))).status, String(saldo)).toBe(200);
+      // Un texto distinto cada vez: el mismo devuelve su firma guardada sin mirar la red.
+      expect((await m.activar(pedido({ ...EN_MANO, aforo: 150, lugar: { es: `Sala ${saldo}`, en: `Room ${saldo}` } }))).status, String(saldo)).toBe(200);
       const deHorizon = pedidas.filter((u) => u.startsWith("https://horizon.stellar.org/"));
       expect(deHorizon.length).toBeGreaterThan(0);
       expect(deHorizon.every((u) => new URL(u).pathname.endsWith("/payments")), deHorizon.join(" ")).toBe(true);

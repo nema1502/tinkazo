@@ -20,5 +20,6 @@ export const BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA: Readonly<Record<string, readonly
   // En la del evento, además, la pantalla de compartir que abre Ver el video, con el nombre que se le puede poner al enlace.
   "src/evento.ts": ["src/ui/logo-franja.ts", "src/ui/compartir.ts", "src/nombre/en-compartir.ts"],
   // La pantalla de compartir, que la página para armar una campaña baja al tocar Compartir la foto.
-  "src/crear-campana.ts": ["src/ui/pantalla-compartir.ts"],
+  // Y el editor del logo, que baja al tocarlo: sus muestras dibujan la foto que se comparte.
+  "src/crear-campana.ts": ["src/ui/pantalla-compartir.ts", "src/ui/logo-editor.ts"],
 };

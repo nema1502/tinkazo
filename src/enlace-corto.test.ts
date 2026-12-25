@@ -22,6 +22,9 @@ import { T } from "./i18n";
 import { eventoUrl } from "./protocol/evento";
 import { PROOF_VERSION, decodeProof, proofUrl, type Proof } from "./protocol/proof";
 
+const avisos = vi.hoisted(() => ({ avisarError: vi.fn() }));
+vi.mock("./errores/aviso", () => avisos);
+
 const ORIGEN = "https://tinkazo.app";
 
 /** Un `localStorage` de mentira: el de Node no está sin una bandera. */
@@ -207,6 +210,8 @@ describe("enlace corto: solo lleva a un comprobante o a un evento de este sitio"
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=turnos&lang=en#rXy")).toBe("/verificar.html?modo=turnos#rXy");
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=varias#rXy")).toBe("/verificar.html?modo=varias#rXy");
     expect(rutaDe("https://tinkazo.app/verificar.html?modo=otro#rXy")).toBe("/verificar.html#rXy");
+    // El Amigo secreto abre la herramienta y no cambia cómo se verifica: el enlace corto sale igual, sin él.
+    expect(rutaDe("https://tinkazo.app/verificar.html?modo=amigo#rXy")).toBe("/verificar.html#rXy");
     expect(esRuta("/verificar.html?modo=turnos#rXy")).toBe(true);
     expect(esRuta("/verificar.html?modo=otro#rXy")).toBe(false);
   });
@@ -316,7 +321,15 @@ describe("enlace corto: si el servicio falla, se comparte el largo", () => {
     const caido = (async () => {
       throw new TypeError("Failed to fetch");
     }) as typeof fetch;
-    await expect(acortar(largo, { fetch: caido, origen: ORIGEN })).resolves.toBeNull();
+    const raro = (async () => new Response("{}", { status: 201 })) as typeof fetch;
+    for (const falla of [caido, raro]) {
+      // Si nadie lo estaba esperando, no se avisa que no salió. Si alguien lo pidió, sí.
+      avisos.avisarError.mockClear();
+      await expect(acortar(largo, { fetch: falla, origen: ORIGEN, callado: true })).resolves.toBeNull();
+      expect(avisos.avisarError).not.toHaveBeenCalled();
+      await expect(acortar(largo, { fetch: falla, origen: ORIGEN })).resolves.toBeNull();
+      expect(avisos.avisarError).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("si tarda más que la espera, da null a tiempo", async () => {
@@ -540,6 +553,15 @@ describe("enlace corto: el QR del resultado en grande", () => {
     expect(T.es.tmCortoB).toContain("al final de un sorteo que arrancó desde la espera en grande");
     expect(T.en.tmCortoB).toContain("at the end of a draw started from the wait on the big screen");
     expect(readFileSync("terminos.html", "utf8")).toContain("al final de un sorteo que arrancó desde la espera en grande");
+  });
+
+  it("los términos dicen que un evento con dirección deja copias solas y que no vencen, y al aceptar la dirección también se lee (#854)", () => {
+    expect(T.es.tmCortoB).toContain("En un evento con dirección, cada sorteo deja sola otra copia con todas las listas, y sacar la dirección no la borra. La copia del comprobante o del evento no vence");
+    // Se borra con su enlace, y con la dirección se llega solo a la última.
+    expect(T.es.tmCortoB).toContain("con el enlace y la borramos. Con la dirección del evento, solo la última copia: para las anteriores hace falta el enlace de cada una.");
+    expect(T.en.tmCortoB).toContain("In an event with an address, each draw leaves another copy on its own with all the lists, and removing the address doesn't delete it. The copy of the receipt or of the event doesn't expire");
+    expect(T.en.tmCortoB).toContain("with the link and we delete it. With the event's address, only the latest copy: for the earlier ones we need the link of each.");
+    expect([T.es.nomSabeEvento, T.en.nomSabeEvento]).toEqual([expect.stringContaining("la copia de la lista no"), expect.stringContaining("the copy of the list doesn't")]);
   });
 
   it("los términos dicen qué copia de la lista queda para los celulares: la de la espera y la de invitar, y no la de la lista en grande", () => {

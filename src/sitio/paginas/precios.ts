@@ -3,10 +3,10 @@ import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Pagina } from "../en-el-build";
 import { conPremio, mundoAtras, premio, tx } from "../piezas";
 
-export const precios: Pagina = ({ t, comision, retiro, evento, conCompra }) => {
+export const precios: Pagina = ({ t, comision, retiro, envio, evento, conCompra }) => {
   /** Un texto de un bloque con números: ya escritos en el HTML, y con su clave para que el código los rehaga al cambiar de idioma. */
   const con = (poner: (texto: string) => string) => (k: string, etiqueta = "p", clase = "precios-texto", mas = ""): string => tx((c) => poner(t(c)), etiqueta, k, clase, mas);
-  const conComision = con((v) => evento.poner(comision.poner(v))), conRetiro = con(retiro.poner), conEvento = con(evento.poner);
+  const conComision = con((v) => evento.poner(comision.poner(v))), conRetiro = con(retiro.poner), conEnvio = con(envio.poner), conEvento = con(evento.poner);
   const linea = evento.conDolares ? "prCardCompanyLineEvento" : "prCardCompanyLine", detalle = evento.conDolares ? "prComisionEvento" : "prComision";
   const podio = (clase: string, figura: string, texto: string, mas = ""): string => `<article class="s-podio ${clase}"${mas}><div class="s-encima">${figura}</div><div class="s-base">${texto}</div></article>`;
   const panel = (texto: string, mas = ""): string => `<section class="s-panel precios-seccion"${mas}>${texto}</section>`;
@@ -16,7 +16,7 @@ export const precios: Pagina = ({ t, comision, retiro, evento, conCompra }) => {
     conCompra && `<section id="paquetes" class="s-panel precios-seccion">${tx(t, "h2", "prPaqT")}${tx(t, "p", "prPaqAyuda", "precios-texto")}<ul class="notas precios-paquetes" data-paquetes></ul><p class="precios-texto" data-paquetes-nota hidden></p>${tx(t, "a", "prPaqTerminos", "s-boton", ' href="/terminos.html#compras"')}</section>`,
     comision.hay && panel(conComision("prComisionT", "h2", "") + conComision(detalle, "p", "precios-texto", ' data-i-con-evento="prComisionEvento"'), " data-comision"),
     retiro.hay && panel(conRetiro("prRetiroT", "h2", "") + conRetiro("prRetiro"), " data-retiro"),
-    retiro.hay && panel(conRetiro("prEnvioT", "h2", "") + conRetiro("prEnvio"), " data-retiro"),
+    retiro.hay && panel(conEnvio("prEnvioT", "h2", "") + conEnvio("prEnvio"), " data-retiro"),
   ].filter(Boolean);
   return {
     aqui: "precios",

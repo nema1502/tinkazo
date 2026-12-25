@@ -1,9 +1,11 @@
 import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { claveSola, SEPARADOR, VESTIDOR, type Clave } from "../../personajes/clave";
 import { clavesDeLista } from "../../personajes/lista";
+import { CATALOGO, enchufe, escribir, NADA } from "../../vestidor/codigo";
 import { geoFlor, geoVictoria } from "./guajojo-3d-agua";
 import { OJO, armarAve, geoPluma } from "./guajojo-3d-ave";
-import { corteDe, crearFiguras, geoFigura } from "./guajojo-3d-figura";
+import { corteDe, crearFiguras, geoFigura, tipoDe } from "./guajojo-3d-figura";
 import { armarFiguras, armarGente, clavesDeLaGente, gestoDeSueno, type PersonaPuesta } from "./guajojo-3d-gente";
 import { ALTO } from "./gente/gente";
 import { crearLuces, texturaDeRuido } from "./guajojo-3d-luz";
@@ -44,6 +46,24 @@ function puntos(grupo: Group, nombre: string, hace: (p: Vector3) => void): numbe
   });
   return n;
 }
+
+describe("la figura de lejos", () => {
+  it("lleva los lentes que la persona eligió, con cualquier gesto: oscuros los de sol y los de aviador, y claros los demás", () => {
+    const sola = claveSola("Ana Quispe")!, antes = { ...VESTIDOR };
+    const conLentes = (cual: string, gesto: string): number => {
+      Object.assign(VESTIDOR, enchufe(sola, escribir({ ...NADA, gesto: CATALOGO.gesto.indexOf(gesto) + 1, lentes: CATALOGO.lentes.indexOf(cual) + 1 })));
+      return Math.floor(tipoDe(VESTIDOR.viste<string>(sola, sola) as Clave) / 16) % 4;
+    };
+    try {
+      for (const gesto of CATALOGO.gesto) {
+        const van = Object.fromEntries(CATALOGO.lentes.map((l) => [l, conLentes(l, gesto)]));
+        expect(van, gesto).toEqual(Object.fromEntries(CATALOGO.lentes.map((l) => [l, l === "nada" ? 0 : /sol|aviador/.test(l) ? 2 : 1])));
+      }
+    } finally {
+      Object.assign(VESTIDOR, antes);
+    }
+  });
+});
 
 describe("el monte y la orilla", () => {
   for (const [cual, aspecto] of PANTALLAS) {
@@ -299,6 +319,22 @@ describe("el ave", () => {
     }
   });
 
+  it("en su rama cierra los ojos con sus párpados de plumas, también con las alas todavía abiertas", () => {
+    const ave = armarAve(crearLuces(1), basura()), enSuRama = { ...vueloDe(0), alas: 0.5, posada: true };
+    const parpados = (): number => {
+      const ojos: Mesh[] = [];
+      ave.grupo.traverse((o) => { if (o instanceof Mesh && "uAbre" in ((o.material as { uniforms?: object }).uniforms ?? {})) ojos.push(o); });
+      return ojos[0]!.parent!.children.filter((o) => o.visible && o.scale.x === 1 && o.scale.y > 0.4 && o.scale.y < 0.6).length;
+    };
+    ave.poner(3, 0.5, 0, 0);
+    const cerradas = parpados();
+    expect(cerradas).toBeGreaterThan(0);
+    ave.poner(3, 0.5, 0, 0, enSuRama);
+    expect(parpados()).toBe(cerradas);
+    ave.poner(3, 0.5, 0, 0, vueloDe(0.65));
+    expect(parpados()).toBe(0);
+  });
+
   it("toda la noche es una rama: las alas aparecen recién cuando amanece, y abiertas miden más del doble que ella", () => {
     const ave = armarAve(crearLuces(1), basura());
     ave.poner(3, 0, 0, 0);
@@ -329,7 +365,7 @@ describe("la gente", () => {
   });
 
   it("con mucha gente quieta casi nadie se vuelve a posar en cada cuadro, y quien se mueve sí", () => {
-    const quieta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 6, giro: 0, aire: -1, cabecea: 0, sueno: 1, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, n = 40;
+    const quieta: PersonaPuesta = { x: 0, y: 0, z: 0, alto: 6, giro: 0, aire: -1, cabecea: 0, susto: 0, alivio: 0, busca: 0, alerta: false, sueno: 1, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, n = 40;
     const posadasEn = (cuantas: number, p: PersonaPuesta): number => {
       const B = new Basura(), g = armarGente(new Group(), clavesDeLaGente(Array.from({ length: cuantas }, (_, i) => `Persona ${i + 1}`), cuantas), "muylejos", B);
       for (let k = 0; k < 60; k++) for (let i = 0; i < cuantas; i++) g.poner(i, p, 5 + k / 60);
@@ -372,8 +408,24 @@ describe("la gente", () => {
     expect(de("pinta", 1)).toBe(otra);
   });
 
+  it("quien eligió el pelo atado no lo lleva suelto en la figura liviana, y quien lo eligió largo sí", () => {
+    const antes = VESTIDOR.viste, sola = claveSola("Ana Vargas")!;
+    const cae = (peinado: string): number => {
+      const codigo = escribir({ ...NADA, gorro: CATALOGO.gorro.indexOf("gorra") + 1, peinado: CATALOGO.peinado.indexOf(peinado) + 1 });
+      Object.assign(VESTIDOR, enchufe(sola, codigo));
+      const f = crearFiguras([[sola, "", codigo].join(SEPARADOR) as Clave], [1], crearLuces(1), basura());
+      return Math.floor((f.malla.geometry.getAttribute("pinta2").array as Float32Array)[3]! / 256) % 4;
+    };
+    try {
+      expect(cae("atado")).toBe(0);
+      expect(cae("largo")).toBe(2);
+    } finally {
+      Object.assign(VESTIDOR, { viste: antes, lista: undefined });
+    }
+  });
+
   it("con la figura liviana también se duerme de costado, y la llama queda en su mecha", () => {
-    const g = armarFiguras(new Group(), clavesDeLaGente(["Ana", "Beto"], 2), crearLuces(1), basura()), p: PersonaPuesta = { x: 3, y: 1, z: 2, alto: 6, giro: 0, aire: -1, cabecea: 0, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, v = new Vector3(), m = new Matrix4();
+    const g = armarFiguras(new Group(), clavesDeLaGente(["Ana", "Beto"], 2), crearLuces(1), basura()), p: PersonaPuesta = { x: 3, y: 1, z: 2, alto: 6, giro: 0, aire: -1, cabecea: 0, susto: 0, alivio: 0, busca: 0, alerta: false, sueno: 0, duerme: 0, festeja: 0, gana: 0, luz: 0, penumbra: 0 }, v = new Vector3(), m = new Matrix4();
     g.poner(0, p, 3);
     g.mecha(0, v);
     // La vela, en las manos: adelante del pecho.

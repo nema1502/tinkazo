@@ -3,7 +3,7 @@
  * que alguien se encuentre sin leer su nombre.
  */
 import { CARAS } from "../../../personajes/dibujos";
-import { suyas } from "./a-medida";
+import { nuevas, suyas } from "./a-medida";
 import { moldearLentes, moldearRasgo, moldearRasgosFijos } from "./cara";
 import { HUESO, TINTA } from "./cosas";
 import { alFrente, bulto, enAltura, LADOS, pot, suave, TAU, tramo, type Forma, type P3, type Reparto, type Silueta, type Taller } from "./malla";
@@ -79,6 +79,8 @@ export function moldearCabeza(t: Taller, s: Craneo, cara: string, orejas = true,
     t.huesos = hueso;
     moldearRasgo(t, s, hueso < HUESO.boca, cual, suma);
   }
-  moldearLentes(t, s, cara);
+  const aparte = nuevas();
+  (aparte?.lentes[cara.split(" ")[1]!] ?? moldearLentes)(t, s, cara);
   if (suma) suyas()?.adornarCabeza(t, s, suma);
+  aparte?.barba(t, s, suma);
 }

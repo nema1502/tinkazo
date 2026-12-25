@@ -605,7 +605,7 @@ export async function auditarLaLlave(o) {
       "primer-toque": async (ctx) => {
         const { page } = await abrir(ctx.vista, ctx.tema, { sembrada: true, sinEsperar: true, demoraDelModulo: 1500 });
         await tocar(page, "#btn-freeze");
-        const linea = await page.waitFor("/Preparando tu desbloqueo/.test(document.getElementById('llave-espera')?.textContent ?? '')", 5000);
+        const linea = await page.waitFor("/Enseguida confirmás que sos vos/.test(document.getElementById('llave-espera')?.textContent ?? '')", 5000);
         const seVe = await page.eval("(() => { const l = document.getElementById('llave-espera')?.getBoundingClientRect(); return !!l && l.height > 0 && l.top >= 0 && l.bottom <= innerHeight; })()");
         check(`${ctx.quien}: el toque dice qué está pasando, a la vista sin bajar`, linea.ok && seVe, await page.eval("document.getElementById('llave-espera')?.textContent ?? ''"));
         await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-primer-toque.png`));
@@ -719,6 +719,14 @@ export async function auditarLaLlave(o) {
       check(`${ctx.quien}: con la cuenta sembrada el camino es la llave`, camino === "llave", camino);
       if (caso.cancelar && autenticador) await page.send("WebAuthn.setUserVerified", { authenticatorId: autenticador, isUserVerified: false });
       await tocar(page, "#btn-freeze");
+      if (fallo === "F1") {
+        // La primera cancelada (#850): ninguna pantalla encima. Una línea junto a la tecla, y la lista queda abierta como estaba.
+        const linea = await page.waitFor("(document.getElementById('seal-status-motivo')?.textContent ?? '').length > 0", 30000);
+        const b = JSON.parse(await page.eval("JSON.stringify({ pantalla: !!document.querySelector('.ll-aparato'), linea: document.getElementById('seal-status-motivo')?.textContent ?? '', sellada: document.getElementById('sec-frozen')?.style.display === 'block', apagado: document.getElementById('btn-freeze').disabled, lista: document.getElementById('ta')?.disabled })"));
+        check(`${ctx.quien} F1: la primera vez lo dice una línea, sin pantalla encima y con la lista abierta`, linea.ok && !b.pantalla && /La lista no se selló|The list wasn't sealed/.test(b.linea) && !b.sellada && !b.apagado && b.lista === false, JSON.stringify(b));
+        await page.screenshot(join(o.out, `llave-${ctx.etiqueta}-${ctx.tema}-F1-linea.png`));
+        await tocar(page, "#btn-freeze");
+      }
       // F3-incierto y ajeno preguntan a la red hasta 20 s antes de decirlo.
       await esperarPantalla(page, fallo, fallo === "F3-incierto" || fallo === "ajeno" ? 60000 : 30000);
       const m = await mirar(page, `${ctx.quien} ${fallo}`, ctx, fallo, captura);
@@ -755,12 +763,9 @@ export async function auditarLaLlave(o) {
         }
       }
       if (fallo === "F1") {
-        // Al segundo seguido, Sellar de otra forma.
-        await tocar(page, ".ll-aparato .cl-principal");
-        await esperarPantalla(page, "F1", 30000);
-        await sleep(500);
-        const otra = JSON.parse(await page.eval(MEDIR));
-        check(`${ctx.quien} F1: al segundo seguido la principal es Sellar de otra forma`, otra.principal?.texto === "Sellar de otra forma", otra.principal?.texto ?? "");
+        // La segunda seguida es la pantalla: Probar de nuevo sigue siendo la principal, y Sellar de otra forma va de texto (#792).
+        const otra = await page.eval("document.querySelector('.ll-aparato .ll-secundario')?.textContent ?? ''");
+        check(`${ctx.quien} F1: al segundo seguido la principal es Probar de nuevo, con Sellar de otra forma de texto`, m.principal?.texto === "Probar de nuevo" && otra === "Sellar de otra forma", `${m.principal?.texto}, ${otra}`);
       }
       void mundo;
       void m;
@@ -849,9 +854,9 @@ export async function auditarLaLlave(o) {
       {
         const { page } = await abrir(vista, tema, { sembrada: true, guion: { sellar: [] } , passkey: "lento" });
         await tocar(page, "#btn-freeze");
-        await page.waitFor("document.getElementById('btn-freeze')?.textContent === 'Desbloqueá para sellar'", 10000);
+        await page.waitFor("document.getElementById('btn-freeze')?.textContent === 'Confirmá que sos vos'", 10000);
         const espera = await page.eval("document.getElementById('seal-status')?.textContent ?? ''");
-        check("autenticador lento: el botón dice Desbloqueá para sellar y la línea Esperando tu desbloqueo", /Esperando tu desbloqueo/.test(espera), espera);
+        check("autenticador lento: el botón dice Confirmá que sos vos y la línea, a quién se espera", /Esperando tu huella/.test(espera), espera);
         const sellada = await page.waitFor("document.getElementById('sec-frozen')?.style.display === 'block'", 60000);
         const lento = Number(await page.eval("localStorage.getItem('tinkazo.llave.testnet.desbloqueo') ?? '0'"));
         check("autenticador lento: sella igual y el aparato queda anotado como lento (más margen la próxima)", sellada.ok && lento > 20000, `${lento} ms`);

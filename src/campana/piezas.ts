@@ -7,6 +7,26 @@ export function caja(clase: string): HTMLDivElement {
   return elemento;
 }
 
+/** Un renglón al final de `raiz`. */
+export function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
+  const p = document.createElement("p");
+  if (clase) p.className = clase;
+  p.textContent = texto;
+  raiz.append(p);
+  return p;
+}
+
+/** Un botón al final de `raiz`. */
+export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
+  const elemento = document.createElement("button");
+  elemento.type = "button";
+  elemento.className = clase;
+  elemento.textContent = texto;
+  elemento.addEventListener("click", alHacer);
+  raiz.append(elemento);
+  return elemento;
+}
+
 /**
  * Escribe una plantilla con un dato en su propio elemento, para que el número o la hora se vean más grandes.
  * El texto completo sigue siendo el mismo: quien usa un lector de pantalla oye la frase entera.
@@ -71,6 +91,15 @@ export interface AccionDeAviso {
 /** A dónde seguir cuando el sorteo no es para esta persona: a comprobarlo si ya salió, o a ver cómo funciona. Nadie queda sin salida. */
 export const paraSeguir = (tx: (clave: string) => string, comprobante: string | null): { texto: string; enlace: string } =>
   ({ texto: tx(comprobante ? "cpComoSeEligio" : "navComo"), enlace: comprobante ?? "/como-funciona.html" });
+
+/**
+ * El botón de un estado de carga (`pintarEstadoDeCarga`): probar de nuevo donde sirve, y si no, a dónde seguir. Un QR que ya cambió
+ * se arregla escaneando el de la pantalla, y lo dice el aviso: un botón a otra página alejaría a la persona de anotarse.
+ */
+export function accionDeCarga(tx: (clave: string) => string, estado: string, reintentar?: () => void): AccionDeAviso | null {
+  if (estado === "sin-red" || (estado === "mal" && reintentar)) return { texto: tx("cpProbarDeNuevo"), alHacer: reintentar };
+  return estado === "pase-vencido" ? null : paraSeguir(tx, null);
+}
 
 /**
  * Un aviso a pantalla completa: el mensaje grande y centrado en el alto, y abajo su botón si lo tiene.

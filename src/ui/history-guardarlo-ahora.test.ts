@@ -68,6 +68,19 @@ describe("Guardarlo ahora, en Mis sorteos", () => {
     await vi.waitFor(() => expect(tarjeta()).toContain(T.es.txSigning));
   });
 
+  it("la billetera que se abre en su ventana la aparta en el mismo toque, y si no la usó se cierra", async () => {
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    h.terminar.mockResolvedValue({ estado: "fallo", error: new Error("no") });
+    await pintar();
+    guardar()?.click();
+    // Sin esperar nada: después el navegador ya no la deja.
+    expect(apartar).toHaveBeenCalledTimes(1);
+    expect(soltar).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(soltar).toHaveBeenCalledTimes(1));
+    ponerEnElToque(undefined);
+  });
+
   it("si el servicio que cubre el costo no pudo, ofrece guardarlo pagando con la cuenta propia", async () => {
     h.terminar.mockResolvedValueOnce({ estado: "fallo", error: new Error("el servicio no pudo") }).mockReturnValue(new Promise(() => undefined));
     await pintar();

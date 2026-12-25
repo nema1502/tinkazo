@@ -244,13 +244,20 @@ describe("si el cuadro ya no tiene la lista que pasó el panel", () => {
 });
 
 describe("lo que se recuerda por evento", () => {
-  it("guarda hasta cinco eventos, el más nuevo primero, y cambiar uno lo reemplaza", () => {
-    for (let i = 1; i <= 7; i++) guardarSorteoDeCampana(entrada({ evento: `evento-${i}` }));
-    expect(leerSorteosDeCampana().map((e) => e.evento)).toEqual(["evento-7", "evento-6", "evento-5", "evento-4", "evento-3"]);
-    expect(leerSorteosDeCampana()).toHaveLength(MAX_SORTEOS);
+  it("guarda hasta el tope, el más nuevo primero, y cambiar uno lo reemplaza", () => {
+    const eventos = (): string[] => leerSorteosDeCampana().map((e) => e.evento);
+    for (let i = 1; i <= MAX_SORTEOS + 2; i++) guardarSorteoDeCampana(entrada({ evento: `evento-${i}` }));
+    expect(eventos()).toHaveLength(MAX_SORTEOS);
+    expect([eventos()[0], eventos().at(-1)]).toEqual([`evento-${MAX_SORTEOS + 2}`, "evento-3"]);
     guardarSorteoDeCampana(entrada({ evento: "evento-4", sorteo: "9" }));
-    expect(leerSorteosDeCampana().map((e) => e.evento)).toEqual(["evento-4", "evento-7", "evento-6", "evento-5", "evento-3"]);
+    expect([eventos()[0], eventos()[1], eventos().at(-1)]).toEqual(["evento-4", `evento-${MAX_SORTEOS + 2}`, "evento-3"]);
     expect(entradaDelEvento(network.name, "evento-4")?.sorteo).toBe("9");
+  });
+
+  it("quien espera mandar un premio no pierde su resultado aunque después haga otros diez sorteos", () => {
+    guardarSorteoDeCampana(entrada({ evento: "el-que-espera", sorteo: "777" }));
+    for (let i = 1; i <= 10; i++) guardarSorteoDeCampana(entrada({ evento: `evento-${i}` }));
+    expect(entradaDelEvento(network.name, "el-que-espera")?.sorteo).toBe("777");
   });
 
   it("borrar la sala de quien organiza no borra lo que se recuerda del sorteo", () => {
@@ -289,6 +296,16 @@ describe("la campaña activa", () => {
 
   it.each(["abierta", "cerrada", "sellada", "sorteada"] as const)("con la sala en %s hay campaña activa", (fase) => {
     ponerSala(fase);
+    expect(hayCampanaActiva(AHORA)).toBe(true);
+  });
+
+  it("ya sorteada y pasado su primer día, la que solo espera que alguien reciba su premio no traba el próximo sorteo", () => {
+    const conPremios = { ...sala(), vence: AHORA + 6 * VIDA_CAMPANA_MS, venceSinEspera: AHORA };
+    guardarOrg(localStorage, { sala: conPremios, fase: "sorteada" }, AHORA);
+    expect(hayCampanaActiva(AHORA - 1)).toBe(true);
+    expect(hayCampanaActiva(AHORA)).toBe(false);
+    // Una que no sorteó sigue activa, y ninguna se borra.
+    guardarOrg(localStorage, { sala: conPremios, fase: "sellada" }, AHORA);
     expect(hayCampanaActiva(AHORA)).toBe(true);
   });
 

@@ -2,13 +2,9 @@
 
 /* ---------------------------------------------------------------- entrar */
 body[data-ventanas] .in-ventana .in-linea { margin: 0; color: var(--vn-tinta-2); font-size: 19px; font-weight: 700; line-height: 1.35; text-align: center; text-wrap: balance; }
-body[data-ventanas] .in-ventana .in-google { min-height: 56px; margin: 10px 0 2px; }
-/* Si no se pudo entrar, el lugar del botón de Google que no llegó no empuja lo que hay que leer. */
-body[data-ventanas] .in-ventana:has(.in-estado:not(:empty)) .in-google:empty:not([aria-busy]) { min-height: 0; margin: 0; }
-body[data-ventanas] .in-ventana .in-estado:not(:empty) { padding: 10px 14px; border-radius: 14px; background: var(--vn-suave); font-weight: 700; }
+
 body[data-ventanas] :is(.login-terminos, .in-ventana .login-terminos) { margin: 6px 0 0; color: var(--vn-tinta-2); font-size: 16px; text-align: center; }
 body[data-ventanas] .modal-card.login { overflow: hidden; }
-body[data-ventanas] .modal-card.login > .login-body { display: flex; flex-direction: column; margin-top: 66px; }
 /* Cargar la cuenta de prueba: lo suyo es el cuerpo que se recorre, con Cargar de principal. Lo que lleva !important está puesto en el elemento. */
 body[data-ventanas] .modal-card.login > .fund { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; margin-top: 66px !important; padding: 0 18px 4px !important; background: none; overflow: hidden auto; scroll-padding-bottom: 80px; }
 body[data-ventanas] .modal-card.login > .fund > :not(.vn-escena) { flex: none; }
@@ -19,16 +15,6 @@ body[data-ventanas] .modal-card.login > .fund > .row > .mini.solid { position: s
 body[data-ventanas] .modal-card.login > .fund > .vn-escena { margin-bottom: 10px; }
 body[data-ventanas] .modal-card.login > .fund ~ .mini { flex: none; margin: 0 18px max(18px, env(safe-area-inset-bottom)); }
 body[data-ventanas] .modal-card.login h3 { font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
-body[data-ventanas] .login-logo { display: none; }
-body[data-ventanas] .login-head { gap: 6px; margin: 0; }
-body[data-ventanas] .login-head h3 { font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; text-wrap: balance; }
-body[data-ventanas] .login-head p { font-size: 17px; }
-body[data-ventanas] .modal-back .login-opt.login-google { width: 100%; min-height: 62px; background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 6px 0 var(--vn-boton-canto); font-size: 20px; }
-body[data-ventanas] .login-or { margin: 4px 0; font-size: 16px; }
-body[data-ventanas] .login-otras-lista:not([hidden]) { padding-bottom: 8px; }
-body[data-ventanas] .login-practicar { margin-top: 0; }
-body[data-ventanas] .login-app { border: 0; border-radius: 14px; background: var(--vn-suave); }
-body[data-ventanas] .login-foot { flex: none; margin: 0; padding: 0 18px 8px; border: 0; }
 
 /* ---------------------------------------------------------------- tu cuenta */
 body[data-ventanas] :is(.acct-face, .in-quien > img) { display: none; }
@@ -208,10 +194,6 @@ body[data-ventanas] .wallet-notice.listo { background: #17c3b2; color: #191919; 
 body[data-ventanas] .wallet-notice.bad { background: var(--vn-panel); color: var(--vn-tinta); box-shadow: inset 0 0 0 3px #ff8b3d, 0 10px 34px rgb(0 0 0 / .34); }
 body[data-ventanas] .wallet-notice button { min-height: 46px; padding: 4px 16px; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); font-size: 16px; font-weight: 800; }
 
-/* En el mundo la tecla vive en el borde de abajo: el aviso va arriba de ella, y no la tapa. */
-body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back)) .wallet-notice:not(.arriba, .en-tarjeta) { bottom: 104px; }
-@media (min-width: 1600px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back)) .wallet-notice:not(.arriba, .en-tarjeta) { bottom: 132px; } }
-
 /* ---------------------------------------------------------------- tu personaje en el botón de la cuenta */
 .cuenta-chip .cc-cara.con-vn > .hello-face { display: none; }
 .cuenta-chip .cc-cara > .vn-cara { width: 34px; height: 34px; }
@@ -219,8 +201,6 @@ body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back)) .wallet-notice:not(.
 /* ---------------------------------------------------------------- Mis sorteos */
 body[data-ventanas][data-tab="historial"] :is(#sec-history, #hist-vacio) { --paper: var(--vn-panel); --card: var(--vn-panel); --ink: var(--vn-tinta); --ink2: var(--vn-tinta-2); --bw: 0px; --sh: none; --sh-sm: none; }
 body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: stretch; }
-body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-grupo { grid-column: 1 / -1; grid-template-columns: inherit; gap: 18px; }
-body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-evento { grid-column: 1 / -1; border: 0; }
 body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-card { position: relative; display: flex; flex-direction: column; padding: 12px 14px 16px; border: 0; border-radius: 24px; background: var(--vn-panel); color: var(--vn-tinta); box-shadow: 0 7px 0 var(--vn-canto); }
 .hist-card > .vn-escena { height: 188px; margin: 0 0 12px; }
 .hist-card > .vn-escena > .vn-persona { height: 100%; }
@@ -259,7 +239,7 @@ body[data-ventanas][data-tab="historial"]:not([data-sesion="si"]) .sin-cuenta-fr
    en cualquier alto, y la dirección queda debajo. */
 body[data-ventanas] .dlg-mandar .saldo-datos { display: flex; flex-direction: column; align-items: stretch; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: 10px 14px; align-items: start; }
-body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > * { grid-column: 1 / -1; grid-row: auto; align-self: stretch; }
+body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > :is(.saldo-titulo, .saldo-lead, .saldo-datos, .saldo-ultimo, .saldo-otras, .saldo-mas) { grid-column: 1 / -1; grid-row: auto; align-self: stretch; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-titulo { grid-area: 1 / 1; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-lead:not([data-saldo]) { grid-area: 2 / 1; }
 body[data-ventanas] .dlg-saldo .saldo-paso:has(.saldo-qr) > .saldo-qr { grid-area: 1 / 2 / 3; align-self: start; }
@@ -274,7 +254,6 @@ body[data-ventanas] .modal-back .acct-body p { font-size: 17px; }
 body[data-ventanas] .modal-back .acct-body p:is(.acct-addr, .acct-via, .note) { font-size: 16px; }
 body[data-ventanas] .modal-back details > summary { box-sizing: border-box; width: fit-content; min-height: 48px; padding: 6px 16px; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta); font-size: 17px; font-weight: 800; text-decoration: none; display: flex; align-items: center; }
 body[data-ventanas] .modal-back .imp-more > summary { background: none; padding: 0; }
-body[data-ventanas] .modal-back .login-foot summary { width: auto; justify-content: center; background: none; font-size: 16px; }
 body[data-ventanas] .saldo-practica { border: 0; border-radius: 14px; background: var(--vn-suave); }
 body[data-ventanas] :is(.saldo-dir, .pago-valor, .modal-back .fund-addr code) { border: 0; border-radius: 13px; background: var(--vn-hundido); box-shadow: inset 0 0 0 2px var(--vn-linea); }
 body[data-ventanas] .pago-contador-boton { min-width: 58px; min-height: 54px; border: 0; border-radius: 14px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }

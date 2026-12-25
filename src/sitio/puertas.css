@@ -2,6 +2,7 @@
   Las puertas de entrada: quien buscó un sorteo cae acá. En el celular la foto del juego va arriba, de borde a borde, con alguien parado
   adelante, y debajo el titular y su botón. En la compu, el texto a un lado y el juego en su ventana al otro. Las reglas de la entrada van con sus dos clases: comparten hoja con las demás de lectura y tienen que ganarle.
 */
+@import "./guias.css";
 .s-entrada.s-puerta { min-height: min(94svh, 900px); }
 .s-entrada.s-puerta .s-dentro { display: flex; flex-direction: column; padding-top: min(33svh, 285px); padding-bottom: 40px; }
 .s-entrada.s-puerta .s-dice { display: flex; flex-direction: column; align-items: flex-start; }

@@ -57,8 +57,14 @@ export const largada: ArmarLargada = (o) => {
     gente: (nombres) => {
       cambian = deQuienes(nombres);
       desde = null;
+      // En la escena quieta de un celular la hora puede no correr. Ahí ya se esperó a que se deje de escribir (`en-vivo.ts`).
+      if (o.caja.quieta) {
+        e.nombres = cambian;
+        cambian = null;
+      }
     },
     falta: () => e.falta,
+    enCalma: (t) => ojosDelAve(t) >= 0.95,
     soltar: () => vista.destruir(),
   };
 };

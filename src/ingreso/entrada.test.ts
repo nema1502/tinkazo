@@ -160,10 +160,10 @@ function puente(): Puente & { sesion: unknown; repintadas: number; proveedor: nu
     persona: () => (actual === id && p.sesion ? `tk:${p.sesion.sujeto}` : null),
     repintar: () => void p.repintadas++,
     entrarConElProveedor: () => void p.proveedor++,
-    otrasFormas: () => undefined,
+    entrarConLaDeSiempre: () => undefined,
+    formas: () => ({}),
     anotarTerminos: () => undefined,
     enApp: () => false,
-    oscuro: () => false,
   };
   return p as unknown as ReturnType<typeof puente>;
 }
@@ -442,26 +442,26 @@ describe("la cuenta de siempre se abre con todas sus formas", () => {
   it("Elegir mi cuenta de siempre abre la ventana con Google y el correo: esa cuenta pudo ser de correo", async () => {
     const p = puente();
     let otras = 0;
-    (p as { otrasFormas: () => void }).otrasFormas = () => void otras++;
+    (p as { entrarConLaDeSiempre: () => void }).entrarConLaDeSiempre = () => void otras++;
     await entrar(p);
     tecla.hacerDeLaTecla("abrir-de-siempre");
     expect(otras).toBe(1);
     expect(p.proveedor).toBe(0);
   });
 
-  it("con todas sus formas, también Google; Más formas desde la ventana de entrar, sin otro Google ni otra línea legal", async () => {
-    const p = puente();
-    const pedidos: unknown[] = [];
-    (p as { otrasFormas: (desde?: boolean) => void }).otrasFormas = (desde?: boolean) => void pedidos.push(desde ?? false);
+  it("desde la tecla la ventana dice para qué, con el correo y la billetera del aparato, y el foco vuelve a la tecla", async () => {
+    document.body.innerHTML = '<button id="btn-freeze"></button>';
+    const p = puente(), formas = { correo: { mandar: async () => "mandado", verificar: async () => "entro" } };
+    (p as unknown as { formas: () => unknown }).formas = () => formas;
     await entrar(p);
-    tecla.hacerDeLaTecla("abrir-de-siempre");
-    expect(pedidos).toEqual([false]);
-    const q = puente();
-    (q as { otrasFormas: (desde?: boolean) => void }).otrasFormas = (desde?: boolean) => void pedidos.push(desde ?? false);
-    e.abrirLaVentana(q);
+    p.ponerSesion(null);
+    document.querySelector(".in-ventana")?.remove();
+    tecla.hacerDeLaTecla("abrir-entrar");
     await calma();
-    (h.opciones as unknown as { otrasFormas: () => void }).otrasFormas();
-    expect(pedidos).toEqual([false, true]);
+    const o = h.opciones as unknown as { motivo?: string; volverA?: HTMLElement; formas?: { correo?: unknown } };
+    expect(o.motivo).toBe("Entrá para sellar tu lista");
+    expect(o.volverA?.id).toBe("btn-freeze");
+    expect(o.formas?.correo).toBeDefined();
   });
 });
 
@@ -898,6 +898,29 @@ describe("el momento del sorteo no se interrumpe", () => {
     }
   });
 
+  it("anota que ya ofreció lo que va al entrar recién después de ofrecerlo, y solo con la página de precios nueva", async () => {
+    const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
+    await entrar(puente());
+    expect(h.preparar).toHaveBeenCalledTimes(1);
+    expect(yaSeOfrecio()).toBe(false);
+    document.querySelectorAll(".in-ventana, .modal-back").forEach((x) => x.remove());
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    const alPreparar: boolean[] = [];
+    h.preparar.mockImplementation(() => void alPreparar.push(yaSeOfrecio()));
+    await entrar(puente());
+    await vi.waitFor(() => expect(yaSeOfrecio()).toBe(true));
+    expect(alPreparar).toEqual([false]);
+  });
+
+  it("con la sesión guardada también: empieza al retomarla y termina cuando ofreció lo que va al abrir la herramienta", async () => {
+    const { yaSeOfrecio } = await import("../ui/ya-se-ofrecio");
+    vi.stubEnv("VITE_PRECIO_EMPRESA", "1");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    expect(e.retomar(puente())).toBe(true);
+    expect(yaSeOfrecio()).toBe(false);
+    await vi.waitFor(() => expect(yaSeOfrecio()).toBe(true));
+  });
+
   it("una lectura durante el sello no saca ni repinta: espera a la lista siguiente", async () => {
     const p = puente();
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
@@ -928,6 +951,43 @@ describe("el momento del sorteo no se interrumpe", () => {
     document.dispatchEvent(new CustomEvent("tinkazo:paso", { detail: { paso: 1 } }));
     await calma();
     expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+  });
+
+  it("quien llega a traer el archivo de Luma recibe primero preparar el aparato, y los pasos esperan a que se cierre", async () => {
+    const { cuandoTermineLaOferta } = await import("../ui/oferta-de-entrada");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const archivo = Object.assign(document.createElement("input"), { type: "file" });
+    document.body.append(archivo);
+    const ventana = Object.assign(document.createElement("div"), { className: "modal-back" });
+    h.abrirAparato.mockImplementation(() => document.body.append(ventana));
+    e.retomar(puente());
+    const siguio = vi.fn(() => archivo.focus());
+    void cuandoTermineLaOferta().then(siguio);
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    expect(siguio).not.toHaveBeenCalled();
+    ventana.remove();
+    await calma();
+    expect(siguio).toHaveBeenCalledTimes(1);
+  });
+
+  it("y renovar la sesión también va primero, aunque lo de la llave tarde en bajar", async () => {
+    const { cuandoTermineLaOferta } = await import("../ui/oferta-de-entrada");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify({ ...SESION, vence: Date.now() + 86_400_000 }));
+    let baja = (): void => undefined;
+    e.retomar(puente());
+    h.pausa = new Promise<void>((r) => (baja = r));
+    const siguio = vi.fn();
+    void cuandoTermineLaOferta().then(siguio);
+    await calma();
+    expect(siguio).not.toHaveBeenCalled();
+    baja();
+    await calma();
+    expect(h.ventanas).toEqual(["renovar"]);
+    expect(siguio).not.toHaveBeenCalled();
+    document.querySelector(".in-ventana")?.remove();
+    await calma();
+    expect(siguio).toHaveBeenCalledTimes(1);
   });
 
   it("renovar la sesión no cae durante el show", async () => {
@@ -1498,13 +1558,21 @@ describe("las cuentas de antes sin unir", () => {
 });
 
 describe("Este sorteo cuenta no se pregunta al sellar", () => {
-  it("quien sigue por Más formas desde la ventana de entrar ya leyó que el sorteo cuenta: no se le pregunta al sellar", async () => {
+  it("quien entra con su correo o su billetera ya leyó que el sorteo se guarda: no se le pregunta al sellar", async () => {
     const p = puente();
+    let entra = false;
+    const salio = async (): Promise<string> => (entra ? "entro" : "codigo-mal");
+    (p as unknown as { formas: () => unknown }).formas = () => ({ correo: { mandar: async () => "mandado", verificar: salio }, billeteras: async () => [{ nombre: "Varial", entrar: salio }] });
     e.abrirLaVentana(p);
     await calma();
+    const { formas } = h.opciones as unknown as { formas: { correo: { verificar: () => Promise<string> }; billeteras: () => Promise<{ entrar: () => Promise<string> }[]> } };
+    expect(await formas.correo.verificar()).toBe("codigo-mal");
     expect(h.primerOficial).not.toHaveBeenCalled();
-    (h.opciones as unknown as { otrasFormas: () => void }).otrasFormas();
+    entra = true;
+    expect(await formas.correo.verificar()).toBe("entro");
     expect(h.primerOficial).toHaveBeenCalledTimes(1);
+    expect(await (await formas.billeteras())[0]?.entrar()).toBe("entro");
+    expect(h.primerOficial).toHaveBeenCalledTimes(2);
   });
 
   it("quien entra con Google ya lo aceptó, y también vale si después sigue por la cuenta del proveedor", async () => {
@@ -1615,6 +1683,31 @@ describe("el cupón del enlace con la sesión propia", () => {
     await calma();
     expect(h.cupones).toEqual([]);
     tecla.anotarSelloEnCurso(false);
+  });
+
+  it("con Quiero más eventos, Usar un cupón de Tu cuenta abre su caja apenas se cierra el resultado, con la lista sellada todavía a la vista (#775)", async () => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    const { app } = await import("../state");
+    await entrar(puente());
+    app.frozen = { names: ["Ana"], listHash: "aa", ts: 0, at: "-", prize: "", round: 1 } as unknown as typeof app.frozen;
+    try {
+      // Sellada y sin sortear, o con premios sin mostrar: sigue siendo el momento.
+      for (const drawn of [null, { winners: [{}, {}], revelados: 1 }]) {
+        app.drawn = drawn as unknown as typeof app.drawn;
+        tecla.hacerDeLaTecla("abrir-cupon");
+        await calma();
+        expect(h.cupones).toEqual([]);
+      }
+      app.drawn = { winners: [{}] } as unknown as typeof app.drawn;
+      expect(tecla.enElMomento()).toBe(true);
+      tecla.hacerDeLaTecla("abrir-cupon");
+      await calma();
+      expect(h.cupones).toEqual([1]);
+    } finally {
+      app.frozen = null;
+      app.drawn = null;
+      vi.stubEnv("VITE_PEDIR_EVENTOS", "");
+    }
   });
 
   it("nunca en el momento del sorteo: con un sello en curso, espera a la lista siguiente", async () => {
@@ -2096,5 +2189,96 @@ describe("la ventana de la otra forma de sellar, siempre a un toque (#694)", () 
     await calma();
     expect(h.ventanas).toEqual(["proveedor"]);
     expect(p.proveedor).toBe(0);
+  });
+});
+
+describe("quien llega desde la guía de Luma (?traer=archivo) con su sesión guardada", () => {
+  /** La página ya retomó la sesión: lo que el ingreso ofrezca queda anotado desde ahí. */
+  let retomada: () => void = () => undefined;
+  const retomar = (p: ReturnType<typeof puente>): void => {
+    e.retomar(p);
+    retomada();
+  };
+  /** La herramienta de verdad, con la dirección de la guía. Con una sesión guardada, lo que se abre solo espera al ingreso. */
+  const llegar = async (sesion: object | null = SESION): Promise<ReturnType<typeof puente>> => {
+    // La red se elige al cargar los módulos: se cargan otra vez, en Oficial.
+    vi.stubEnv("VITE_STELLAR_NETWORK", "mainnet");
+    vi.resetModules();
+    e = await import("./entrada");
+    tecla = await import("./tecla");
+    vi.doMock("../ui/siguiente", () => ({ actualizarPaso: () => undefined }));
+    const { readFileSync } = await import("node:fs");
+    document.body.innerHTML = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html").body.innerHTML;
+    if (sesion) localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(sesion));
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    if (sesion) (await import("../ui/oferta-de-entrada")).anotarLaOferta(new Promise<void>((r) => (retomada = r)));
+    (await import("../ui/luma-ayuda")).initLumaAyuda();
+    await (await import("../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+    await calma();
+    return puente();
+  };
+  const archivo = (): HTMLElement => document.getElementById("csv-luma") as HTMLElement;
+  /** La pantalla de preparar, como la de verdad: una ventana encima de la página. */
+  const conPantallaDePreparar = (): void => {
+    h.abrirAparato.mockImplementation(() => {
+      const d = document.createElement("div");
+      d.className = "modal-back";
+      document.body.append(d);
+    });
+  };
+  afterEach(() => {
+    vi.doUnmock("../ui/siguiente");
+    history.replaceState(null, "", "/");
+  });
+
+  it("primero se le ofrece preparar el aparato, y los pasos de Luma toman el foco al cerrar esa ventana", async () => {
+    conPantallaDePreparar();
+    const p = await llegar();
+    expect(document.activeElement).not.toBe(archivo());
+    retomar(p);
+    await vi.waitFor(() => expect(h.abrirAparato).toHaveBeenCalledTimes(1));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".modal-back")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("renovar la sesión que vence también va primero, aunque lo de la llave tarde en bajar", async () => {
+    let soltar: () => void = () => undefined;
+    h.pausa = new Promise<void>((r) => (soltar = r));
+    const p = await llegar({ ...SESION, vence: Date.now() + 86_400_000 });
+    retomar(p);
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    soltar();
+    await vi.waitFor(() => expect(h.ventanas).toEqual(["renovar"]));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".in-ventana")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("si no hay nada que ofrecerle, los pasos salen igual", async () => {
+    h.aparato = { enApp: false, puedeSellar: false, tipo: "compu" };
+    const p = await llegar();
+    retomar(p);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si ya se sabe que no hay nada que ofrecerle, los pasos no esperan a que conteste el servicio", async () => {
+    // Con su llave en el aparato y la sesión lejos de vencer. La lectura de su cuenta no contesta nunca.
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: C, dueno: marcaPara(TK) }]));
+    h.estadoTarda = new Promise<void>(() => undefined);
+    const p = await llegar();
+    retomar(p);
+    await calma();
+    expect(document.activeElement).toBe(archivo());
+  });
+
+  it("sin una sesión guardada no espera a nadie", async () => {
+    await llegar(null);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
   });
 });

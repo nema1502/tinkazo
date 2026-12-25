@@ -8,6 +8,7 @@ import { initialLang } from "../../idioma";
 import { cargaOpcional } from "../../carga-opcional";
 import { skipGame } from "../../games/overlay";
 import { unlockAudioOnGesture } from "../../sound";
+import { acompanarAlTocar, seEstaMirando } from "../../musica/al-tocar";
 import { anotarEntrePremios, esperarElShow, precargarElShow } from "../../ui/show/enganche";
 import { abrirJuntos } from "../celular";
 import { vestir } from "./cara";
@@ -53,6 +54,9 @@ export function empezar(v: Vestibulo, id: string, fragmento: string): void {
     return m;
   };
   abrirJuntos(donde, getLang(), { vestido, show });
+  // La vista nace callada: la música llega cuando la persona prende el sonido, y la acompaña hasta el final (#852). Con un enlace roto no
+  // hay vista ni botón, y no suena nada.
+  acompanarAlTocar(seEstaMirando, { mira: true });
   // El contador va aparte y después, como en las demás páginas.
   void cargaOpcional(import("../../analytics").then((m) => m.countVisits()));
 }

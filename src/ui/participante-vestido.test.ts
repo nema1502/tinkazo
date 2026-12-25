@@ -127,6 +127,15 @@ describe("anotarse", () => {
     expect(lista()).toEqual(["Beto"]);
   });
 
+  it("un nombre que en grande se partiría al medio va más chico", async () => {
+    for (const [nombre, chico] of [["Mia Montenegro", true], ["Mia Rojas Paz", false]] as const) {
+      document.getElementById("vivo")?.remove();
+      abrirParticipanteVestido({ ...P, id: chico ? "IjKl1234" : "IjKl5678" });
+      await suma(nombre);
+      expect(capa().querySelector(".jv-soy-hola")!.classList.contains("pv-largo"), nombre).toBe(chico);
+    }
+  });
+
   it("un nombre con enlace no se manda, y uno muy largo se acorta a la vista: el segundo toque lo manda", async () => {
     abrirParticipanteVestido(P);
     await suma("mira malo.xyz");

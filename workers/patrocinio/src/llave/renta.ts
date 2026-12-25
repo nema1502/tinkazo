@@ -1457,7 +1457,7 @@ export async function vueltaDeRenta(d: DependenciasDeRenta): Promise<VueltaDeRen
       return;
     }
     try {
-      m.control = await controlEnVivo(c.red, { cuenta: m.fila.cuenta, passphrase: d.cfg.passphrase, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, llave, credencial });
+      m.control = await controlEnVivo(c.red, { cuenta: m.fila.cuenta, passphrase: d.cfg.passphrase, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, contrato: fila.contrato, verificadorPermiso: fila.verificadorPermiso, otrosContratos: fila.otrosContratos, otrosVerificadoresPermiso: fila.otrosVerificadoresPermiso, llave, credencial });
     } catch (e) {
       m.excepcion = nombreDelError(e);
     }

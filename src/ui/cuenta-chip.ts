@@ -146,7 +146,7 @@ export function crearChip(e: EstadoCuenta, o: OpcionesDelChip): HTMLElement {
           : e.via === "email"
             ? tx("cuentaCorreo")
             : tx("cuentaTuya");
-  const larga = tx(via.larga);
+  const larga = e.marca || tx(via.larga), corta = e.marca || tx(via.corta);
   // La cuenta de prueba y Freighter ya se llaman por su vía: no se repite debajo.
   const repite = nombre === larga;
   el.appendChild(cara(e, o.dibujo));
@@ -155,9 +155,9 @@ export function crearChip(e: EstadoCuenta, o: OpcionesDelChip): HTMLElement {
   // Cuando el nombre es la propia vía ("Cuenta de prueba") lleva las dos versiones, la larga y la corta ("Prueba"), y el CSS
   // muestra la que entra en cada ancho: la entera se cortaba a "Cuenta …" en la fila de una línea.
   txt.innerHTML = repite
-    ? `<b class="cc-nombre"><span class="cc-via-l">${esc(larga)}</span><span class="cc-via-c">${esc(tx(via.corta))}</span></b>`
+    ? `<b class="cc-nombre"><span class="cc-via-l">${esc(larga)}</span><span class="cc-via-c">${esc(corta)}</span></b>`
     : `<b class="cc-nombre">${esc(nombre)}</b>` +
-      `<small class="cc-via"><span class="cc-via-l">${esc(larga)}</span><span class="cc-via-c">${esc(tx(via.corta))}</span></small>`;
+      `<small class="cc-via"><span class="cc-via-l">${esc(larga)}</span><span class="cc-via-c">${esc(corta)}</span></small>`;
   el.appendChild(txt);
   // Un botón dice qué es y qué hace; un enlace ya se lee por su texto.
   // Sin repetir: "Tu cuenta: Cuenta de prueba. Cuenta de prueba." se leía dos veces.

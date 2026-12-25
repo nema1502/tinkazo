@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AJUSTE_PAGOS_CHICOS,
   AJUSTE_RECLASIFICAR,
+  CHICOS_POR_ORDEN,
   Cobros,
   LectorDeCobros,
   PAGINAS,
@@ -15,6 +16,7 @@ import {
   VIGILAR_PRIMERO_MS,
   VigilanteDeCobros,
   minimoDe,
+  usdcTexto,
 } from "./cobros";
 import { COBROS, PRECIOS_POR_UNIDAD, montarPagos } from "./cobros-prueba";
 import { type PedidoDePago, UsoDePagos } from "./pagos-uso";
@@ -207,6 +209,170 @@ describe("ponerse al día y los pagos chicos", () => {
     m.h.sumar({ monto: "0.1000000", nota: `tk:o:${ana.id}` });
     expect(await m.pago(ana.token, ana.id)).toMatchObject({ cuerpo: { recibido: "0.1" } });
     expect(m.cobros.pagosChicosHoy(m.hora())).toBe(0);
+  });
+
+  /** Las filas atadas a una orden, en los pagos y en los sueltos. */
+  const filasDe = (m: M, id: string) =>
+    m.filasDePagos().filter((f) => f.orden === id).length + m.sueltos().filter((f) => f.orden === id).length;
+
+  it(`una orden escribe ${CHICOS_POR_ORDEN} pagos chicos y los demás solo se cuentan: el pago de verdad se acredita igual`, async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const nota = `tk:o:${ana.id}`;
+    for (let i = 0; i < 4999; i++) m.h.sumar({ monto: "0.0000001", nota });
+    m.h.sumar({ monto: "10.0000000", nota });
+    // Cuántas veces se suma lo de la orden: una por vuelta de lectura, y no una por pago.
+    const sumas = { pagos: 0, derechos: 0 };
+    const exec = m.sql.exec;
+    m.sql.exec = (consulta, ...enlaces) => {
+      if (/SUM\(monto\).* FROM pagos WHERE orden/.test(consulta)) sumas.pagos += 1;
+      if (/SUM\(sorteos\).* FROM derechos WHERE ref/.test(consulta)) sumas.derechos += 1;
+      return exec(consulta, ...enlaces);
+    };
+    await m.lector.leer();
+    expect(filasDe(m, ana.id)).toBe(CHICOS_POR_ORDEN);
+    m.mover(60_001);
+    await m.lector.leer();
+    m.sql.exec = exec;
+    const vueltas = 5000 / (PAGINAS * POR_PAGINA);
+    expect(sumas.pagos).toBeLessThanOrEqual(vueltas);
+    expect(sumas.derechos).toBeLessThanOrEqual(vueltas);
+    expect(quedan(m)).toBe(10);
+    expect(m.cobros.orden(ana.id)?.pagada).not.toBeNull();
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(4999 - CHICOS_POR_ORDEN);
+    // El sobrante del pago de verdad: lo que ya habían sumado los chicos.
+    expect(m.sueltos()).toMatchObject([{ motivo: "sobrante", monto: CHICOS_POR_ORDEN, orden: ana.id }]);
+  });
+
+  it("con el tope lleno, los pagos de 0,01 o más suman en la misma vuelta y no se cuentan dos veces", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const nota = `tk:o:${ana.id}`;
+    for (let i = 0; i < 30; i++) m.h.sumar({ monto: "0.0050000", nota });
+    m.h.sumar({ monto: "0.0099999", nota }, { monto: "0.0100000", nota }, { monto: "0.0900000", nota }, { monto: "0.8000000", nota }, { monto: "2.0000000", nota });
+    await m.lector.leer();
+    // 20 de 0,005, y los cuatro de 0,01 o más: 3 sorteos enteros.
+    expect(usdcTexto(m.cobros.recibido(ana.id))).toBe("3");
+    expect(m.cobros.dadosDeOrden(ana.id)).toBe(3);
+    expect(quedan(m)).toBe(3);
+    m.h.sumar({ monto: "7.0000000", nota });
+    await m.lector.leer();
+    expect(quedan(m)).toBe(10);
+    expect(m.cobros.recibido(ana.id)).toBe(100_000_000);
+  });
+
+  /** Veinte pagos ínfimos de otra cuenta con la nota de la orden: el tope de filas queda lleno. */
+  const llenarElTope = (m: M, nota: string) => {
+    const otra = Keypair.random().publicKey();
+    for (let i = 0; i < CHICOS_POR_ORDEN + 5; i++) m.h.sumar({ monto: "0.0000001", nota, de: otra });
+  };
+
+  it("con el tope lleno por otra cuenta, el pago chico que completa la orden la deja pagada", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const nota = `tk:o:${ana.id}`;
+    m.h.sumar({ monto: "9.4500000", nota });
+    llenarElTope(m, nota);
+    m.h.sumar({ monto: "0.0500000", nota });
+    await m.lector.leer();
+    expect(m.cobros.orden(ana.id)?.pagada).not.toBeNull();
+    expect(quedan(m)).toBe(10);
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(5);
+  });
+
+  it("también si lo que faltaba era menos de 0,01, y si ese pago solo da un sorteo más", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const beto = await conOrden(m, 10, "usr_beto");
+    m.h.sumar({ monto: "9.4950000", nota: `tk:o:${ana.id}` }, { monto: "2.9950000", nota: `tk:o:${beto.id}` });
+    for (const id of [ana.id, beto.id]) llenarElTope(m, `tk:o:${id}`);
+    await m.lector.leer();
+    expect([quedan(m), quedan(m, "usr_beto")]).toEqual([9, 2]);
+    m.h.sumar({ monto: "0.0050000", nota: `tk:o:${ana.id}` }, { monto: "0.0050000", nota: `tk:o:${beto.id}` });
+    // Ya dado ese sorteo, otro pago ínfimo no hace avanzar nada y solo se cuenta.
+    m.h.sumar({ monto: "0.0050000", nota: `tk:o:${beto.id}` });
+    await m.lector.leer();
+    expect([quedan(m), quedan(m, "usr_beto")]).toEqual([10, 3]);
+    expect(m.cobros.orden(ana.id)?.pagada).not.toBeNull();
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(11);
+  });
+
+  it("con el tope lleno, completar de a 0,05 en varios pagos también llega", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const nota = `tk:o:${ana.id}`;
+    m.h.sumar({ monto: "9.3000000", nota });
+    llenarElTope(m, nota);
+    for (let i = 0; i < 4; i++) m.h.sumar({ monto: "0.0500000", nota });
+    await m.lector.leer();
+    expect(m.cobros.orden(ana.id)?.pagada).not.toBeNull();
+    expect(quedan(m)).toBe(10);
+  });
+
+  it("sin la venta por unidad, el pago chico que completa la orden la deja pagada con el tope lleno", async () => {
+    const m = montarPagos();
+    const ana = m.persona("usr_ana");
+    const id = idDe(await m.orden(ana.token, "alta"));
+    const monto = m.cobros.orden(id)?.monto ?? 0;
+    const nota = `tk:o:${id}`;
+    m.h.sumar({ monto: comoHorizon(minimoDe(monto) - 50_000), nota });
+    llenarElTope(m as M, nota);
+    await m.lector.leer();
+    expect(m.cobros.orden(id)?.pagada).toBeNull();
+    m.h.sumar({ monto: "0.0050000", nota });
+    await m.lector.leer();
+    expect(m.cobros.orden(id)?.pagada).not.toBeNull();
+  });
+
+  it("los pagos chicos a una orden pagada o cerrada tienen el mismo tope, y el repetido de verdad queda para devolver", async () => {
+    const m = montar();
+    const ana = await conOrden(m, 10);
+    const beto = await conOrden(m, 5, "usr_beto");
+    m.h.sumar({ monto: "10.0000000", nota: `tk:o:${ana.id}` }, { monto: "0.5000000", nota: `tk:o:${beto.id}` });
+    await m.lector.leer();
+    expect(m.cobros.cerrar({ orden: beto.id, ref: "devolucion-0001" })).toMatchObject({ ok: true });
+    for (let i = 0; i < 300; i++) m.h.sumar({ monto: "0.0000001", nota: `tk:o:${ana.id}` }, { monto: "0.0000001", nota: `tk:o:${beto.id}` });
+    const [repetido, cerrada] = m.h.sumar({ monto: "0.0100000", nota: `tk:o:${ana.id}` }, { monto: "0.0100000", nota: `tk:o:${beto.id}` });
+    await m.lector.leer();
+    const de = (id: string) => m.sueltos().filter((s) => s.orden === id);
+    expect(de(ana.id)).toHaveLength(CHICOS_POR_ORDEN + 1);
+    expect(de(beto.id)).toHaveLength(CHICOS_POR_ORDEN + 1);
+    expect(de(ana.id).find((s) => s.operacion === repetido)).toMatchObject({ motivo: "repetido", monto: 100_000 });
+    expect(de(beto.id).find((s) => s.operacion === cerrada)).toMatchObject({ motivo: "cerrada", monto: 100_000 });
+    expect(m.cobros.pagosChicosHoy(m.hora())).toBe(600 - 2 * CHICOS_POR_ORDEN);
+  });
+
+  it("una orden que ya tenía muchos pagos chicos guardados sigue con su suma y no escribe más", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const nota = `tk:o:${ana.id}`;
+    for (let i = 0; i < 500; i++) m.sql.exec("INSERT INTO pagos (operacion, paging_token, tx, orden, de, monto, ms) VALUES (?, ?, '', ?, 'G', 10000, 1)", String(i + 1), String(i + 1), ana.id);
+    m.h.sumar({ monto: "0.0010000", nota }, { monto: "9.5000000", nota });
+    await m.lector.leer();
+    expect(m.filasDePagos()).toHaveLength(501);
+    expect(quedan(m)).toBe(10);
+    expect(m.cobros.recibido(ana.id)).toBe(100_000_000);
+  });
+
+  it("lo que dio una orden y sus pagos chicos se buscan por un índice, sin recorrer las tablas", async () => {
+    const m = montar();
+    const ana = await conOrden(m);
+    const vistas: string[] = [];
+    const exec = m.sql.exec;
+    m.sql.exec = (consulta, ...enlaces) => {
+      if (/FROM derechos (d )?WHERE|FROM pagos_sueltos WHERE orden/.test(consulta)) {
+        for (const f of exec(`EXPLAIN QUERY PLAN ${consulta}`, ...enlaces).toArray()) vistas.push(String(f.detail));
+      }
+      return exec(consulta, ...enlaces);
+    };
+    m.cobros.dadosDeOrden(ana.id);
+    m.cobros.sorteosEnOrdenesVivas(m.hora());
+    m.h.sumar({ monto: "0.0000001", nota: `tk:o:${ana.id}` });
+    await m.lector.leer();
+    m.sql.exec = exec;
+    const deLasTablas = vistas.filter((d) => /derechos|pagos_sueltos|\bd\b/.test(d));
+    expect(deLasTablas.length).toBeGreaterThanOrEqual(3);
+    for (const d of deLasTablas) expect(d).toMatch(/^SEARCH .* USING .*INDEX/);
   });
 
   it("el contador de los pagos chicos es del día: al otro día empieza de cero", async () => {

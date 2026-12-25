@@ -4,7 +4,7 @@ import { leerConfigLlave } from "./config-llave";
 import { REDES_DE_LLAVE } from "./redes";
 
 /**
- * Las variables de la llave del portero de la red principal, en `wrangler.toml`: las nueve, en su orden, con la llave apagada en
+ * Las variables de la llave del portero de la red principal, en `wrangler.toml`: las diez, en su orden, con la llave apagada en
  * el archivo (se prende solo en el Worker al desplegar), el desplegador escrito en el código y el cliente de Google del sitio.
  */
 
@@ -12,7 +12,7 @@ import { REDES_DE_LLAVE } from "./redes";
 const DESPLEGADOR_PRINCIPAL = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66";
 const CLIENTE_DE_GOOGLE = "598437741222-uo9cl251jvqs9s18iblafpr76luopkm8.apps.googleusercontent.com";
 
-const LAS_NUEVE: ReadonlyArray<readonly [string, string]> = [
+const LAS_DIEZ: ReadonlyArray<readonly [string, string]> = [
   ["LLAVE", "0"],
   ["LLAVE_MAINNET", "0"],
   ["GOOGLE_CLIENT_ID", CLIENTE_DE_GOOGLE],
@@ -22,6 +22,7 @@ const LAS_NUEVE: ReadonlyArray<readonly [string, string]> = [
   ["CUENTAS_SELLADORAS", ""],
   ["CUENTA_RENTA", ""],
   ["LLAVE_AVISO_CORREO", "0"],
+  ["LLAVE_PERMISO", "0"],
 ];
 
 /** Las variables de una tabla de un TOML, en su orden y sin comentarios. */
@@ -50,12 +51,12 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
   const deMainnet = variablesDe(portero, "env.mainnet.vars");
   const nombres = deMainnet.map(([n]) => n);
 
-  it("las nueve variables, exactas, juntas y en su orden", () => {
+  it("las diez variables, exactas, juntas y en su orden", () => {
     const desde = nombres.indexOf("LLAVE");
     expect(desde).toBeGreaterThanOrEqual(0);
-    expect(deMainnet.slice(desde, desde + LAS_NUEVE.length)).toEqual(LAS_NUEVE);
+    expect(deMainnet.slice(desde, desde + LAS_DIEZ.length)).toEqual(LAS_DIEZ);
     // Cada una una sola vez: una repetida pisaría a la de arriba.
-    for (const [n] of LAS_NUEVE) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
+    for (const [n] of LAS_DIEZ) expect(nombres.filter((x) => x === n), n).toHaveLength(1);
   });
 
   it("con un comentario encima que dice que nace apagada y se prende solo en el Worker al desplegar", () => {
@@ -83,7 +84,7 @@ describe("wrangler.toml: la llave en el portero de la red principal", () => {
 
   it("el portero de la red de prueba no las trae: lo de arriba no cambia", () => {
     const deArriba = variablesDe(portero, "vars").map(([n]) => n);
-    for (const [n] of LAS_NUEVE) expect(deArriba, n).not.toContain(n);
+    for (const [n] of LAS_DIEZ) expect(deArriba, n).not.toContain(n);
   });
 
   it("con el archivo tal cual, la llave queda apagada y no se lee nada", () => {

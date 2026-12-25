@@ -67,7 +67,7 @@ export function pintarPorUnir(o: { red: string; persona: string | null; idioma: 
   boton.dataset.porUnir = "1";
   boton.textContent = textoDelIngreso("inAbrirLaDeAntes", o.idioma);
   boton.addEventListener("click", () => {
-    // Esa cuenta pudo ser de Google o de correo: la ventana de siempre, con todas sus formas.
+    // Esa cuenta pudo ser de Google o de correo: la ventana de entrar trae las dos.
     hacerDeLaTecla("abrir-de-siempre");
   });
   linea.append(boton);

@@ -3,10 +3,11 @@ import { network } from "./config";
 import { compraQrActiva } from "./alta-config";
 import type { DepsDelDesenlace, Desenlace, EnvioDelKit, EstadoDelEnvio, IntencionDeFirma } from "./cofirma-regla";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa, pagarConGoogle, votoPorContenido } from "./cuenta-config";
+import type { LoQueCuesta } from "./costo-vigente";
 import type { DesenlaceDelPago, FormaDelPago } from "./pago-portero";
 import type { NotaDelPago, PagoArmado } from "./pagos-regla";
 import { configDelPortero } from "./patrocinio-config";
-import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, costoDelRetiro, cuentaDelRetiro } from "./retiro-config";
+import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, cuentaDelRetiro } from "./retiro-config";
 import { entornoDelBuild } from "./venta-piloto";
 import { errorKey, esDeRed } from "./errores";
 import { ACTIVACION_TARDA, type FinDelIntento, IntentoDeActivar, VOTO_EN_VUELO_MS, relojDelNavegador } from "./activacion-intento";
@@ -199,6 +200,11 @@ const TARDIAS: readonly string[] = [ENTRADA_CERRADA, ENTRADA_DEMORADA];
 /** Lo que la entrada con Google le cuenta a la pantalla mientras pasa. */
 export interface AvisosDeEntrada {
   /**
+   * Desde ahora se puede cortar, también con la ventana de Google abierta. `cancelar` la cierra y corta la entrada con `ENTRADA_CANCELADA`.
+   * Se llama una vez por entrada, antes de abrir la ventana.
+   */
+  empezo?: (cancelar: () => void) => void;
+  /**
    * La ventana de Google se cerró y el ingreso ya está en camino: puede tardar (una cuenta nueva se crea en ese
    * momento). La pantalla dice que se está terminando de entrar y ofrece `cancelar`, que corta la entrada con
    * `ENTRADA_CANCELADA`. Se llama una vez por entrada, y solo si la espera pasa de `AVISO_TERMINANDO_MS` desde el cierre.
@@ -390,6 +396,8 @@ export interface PedidoDeRetiro {
   destino: string;
   sale: bigint;
   nota: NotaDelPago;
+  /** Es el premio de una campaña: cuesta lo que cuesta mandar un premio, y no lo de un retiro (`costo-vigente.ts`). */
+  envio?: true;
 }
 
 /**
@@ -2603,6 +2611,16 @@ class PollarWallet implements SubmittingWallet {
     });
     cortada.catch(() => undefined);
     this.#falla = rechazar;
+    let cancelada = false;
+    avisos.empezo?.(() => {
+      cancelada = true;
+      try {
+        this.#ventana?.close();
+      } catch {
+        /* la ventana ya no es nuestra */
+      }
+      rechazar(new Error(ENTRADA_CANCELADA));
+    });
     /** Desde cuándo se ve cerrada la ventana, para el contador (`contarVentanaDeGoogle`). */
     let cerradaDesde = 0;
     const cerrada = (): boolean => {
@@ -2679,6 +2697,7 @@ class PollarWallet implements SubmittingWallet {
       if (!gracia) gracia = window.setTimeout(() => (enCamino ? esperarAlIngreso() : rechazar(new Error(ENTRADA_CERRADA))), GRACIA_CIERRE_MS);
     }, 500);
     try {
+      if (cancelada) throw new Error(ENTRADA_CANCELADA);
       client.login({ provider: "google" });
       const wallet = await Promise.race([ready, cortada]);
       return entro(wallet.address);
@@ -2760,16 +2779,33 @@ class PollarWallet implements SubmittingWallet {
   /**
    * Paso 2: el código que llegó al correo. Resuelve con la dirección cuando la
    * cuenta está lista. Con un código equivocado o vencido falla con
-   * `EMAIL_CODE_INVALID` o `EMAIL_CODE_EXPIRED`, y se puede volver a intentar.
+   * `EMAIL_CODE_INVALID` o `EMAIL_CODE_EXPIRED`, y se puede volver a intentar. `empezo` recibe cómo cancelar: la persona queda afuera,
+   * como al cancelar con Google, y la cuenta que llegue tarde no se toma.
    */
-  async verifyEmailCode(code: string): Promise<string> {
+  async verifyEmailCode(code: string, empezo?: (cancelar: () => void) => void): Promise<string> {
     if (this.#esperaUnSalir()) throw new Error(ENTRADA_ESPERA_UN_SALIR);
     this.#ultimoPasoDelCodigo = Date.now();
     if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
     const client = await this.#ensureClient();
+    let cancelada = false, cortar: (e: Error) => void = () => undefined;
+    const corte = new Promise<never>((_, no) => (cortar = no));
+    corte.catch(() => undefined);
+    empezo?.(() => {
+      if (cancelada) return;
+      cancelada = true;
+      cortar(new Error(ENTRADA_CANCELADA));
+    });
+    if (cancelada) throw new Error(ENTRADA_CANCELADA);
     const lista = waitForWallet(client, 60_000, true);
+    lista.catch(() => undefined);
     client.verifyEmailCode(code);
-    const wallet = await lista;
+    const wallet = await Promise.race([lista, corte]).catch((e: unknown) => {
+      if (cancelada) {
+        client.cancelLogin();
+        this.#quedarAfuera(client);
+      }
+      throw e;
+    });
     // Salir soltó este cliente mientras se verificaba el código: la cuenta que llega no es de esta página, y queda cancelada.
     if (soltadosPorSalir.has(client)) throw new Error("account-wait-cancelled");
     recordarLaSesion(client);
@@ -3329,16 +3365,17 @@ class PollarWallet implements SubmittingWallet {
     const ahora = (): number => Math.floor(Date.now() / 1000);
     const enVuelo = leerMarcaDeLaCuenta(marca);
     if (enVuelo !== null && enVuelo > ahora()) return this.#volverAMirar(marca);
-    const [regla, cofirma, portero] = await Promise.all([import("./pagos-regla"), import("./cofirma-regla"), import("./pago-portero")]);
-    const deLaRegla = this.#reglaDelPago(regla, p, cuenta);
-    if ("no" in deLaRegla) return deLaRegla.no;
+    const [regla, cofirma, portero, vigente] = await Promise.all([import("./pagos-regla"), import("./cofirma-regla"), import("./pago-portero"), import("./costo-vigente")]);
     const passphrase = network.networkPassphrase;
     const leido = await regla.leerPagoArmado(p.xdr, passphrase);
+    const que = p.forma === "retiro" && p.pedido.envio ? "envio" : p.forma;
+    const deLaRegla = this.#reglaDelPago(regla, p, cuenta, vigente.costoDeLoArmado(entornoDelBuild(), que, leido));
+    if ("no" in deLaRegla) return deLaRegla.no;
     const motivo = deLaRegla.revisar(leido, ahora());
     if (motivo !== null || !leido?.vence) return porLaRegla(motivo ?? "sin vencimiento");
     const armada = await cofirma.leerLaArmada(p.xdr, passphrase);
     if (!armada || armada.cuenta !== cuenta) return porLaRegla("la armada");
-    const antes = await this.#antesDePagar(portero, url, cuenta, p.forma, deLaRegla.costo);
+    const antes = await this.#antesDePagar(portero, vigente, url, cuenta, p.forma, que, deLaRegla.costo);
     if (antes) return antes;
     // La marca dura lo más que la regla deja vivir un pago, contado desde ahora, más el margen (decisión 18): así cubre
     // también un reloj adelantado, con el que lo armado puede entrar en la red hasta un minuto más tarde de lo que parece.
@@ -3364,8 +3401,8 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
-   * La regla de este pago, con lo que rige por configuración. Las dos formas cobran el mismo costo, a la misma cuenta, y sin
-   * ellos no hay pago: el servicio de comisiones no paga ninguna forma sin su costo. Del premio: la cuenta del pedido es la de
+   * La regla de este pago, con lo que rige por configuración. Cada forma cobra su costo (`stroops`, de `costoDeLoArmado` en `costo-vigente.ts`), a la misma
+   * cuenta, y sin ellos no hay pago: el servicio de comisiones no paga ninguna forma sin su costo. Del premio: la cuenta del pedido es la de
    * la sesión, el destino no es la cuenta de cobros, el premio es de 1 dólar digital o más (lo menos que llega con un envío,
    * como en una campaña) y lo armado es el premio entero y después el costo. Del retiro: el destino no es la cuenta de cobros,
    * llega al menos 1 dólar digital y, sin nota pedida, lleva la nota fija del retiro.
@@ -3374,10 +3411,10 @@ class PollarWallet implements SubmittingWallet {
     regla: typeof import("./pagos-regla"),
     p: PagoConLaCuenta,
     cuenta: string,
+    stroops: bigint | null,
   ): { revisar: (leido: PagoArmado | null, ahora: number) => string | null; costo: bigint | null } | { no: ResultadoDelRetiro } {
     const entorno = entornoDelBuild();
     const cobros = cuentaDelRetiro(entorno);
-    const stroops = costoDelRetiro(entorno);
     if (p.forma === "premio") {
       const { destino, monto, nota } = p.pedido;
       if (p.pedido.cuenta !== cuenta) return { no: porLaRegla("otra cuenta") };
@@ -3408,9 +3445,11 @@ class PollarWallet implements SubmittingWallet {
    */
   async #antesDePagar(
     portero: typeof import("./pago-portero"),
+    vigente: typeof import("./costo-vigente"),
     url: string,
     cuenta: string,
     forma: FormaDelPago,
+    que: LoQueCuesta,
     costo: bigint | null,
   ): Promise<ResultadoDelRetiro | null> {
     const lectura = await portero.mirarPagos(url, cuenta);
@@ -3418,8 +3457,7 @@ class PollarWallet implements SubmittingWallet {
     if (lectura.tipo === "sin-pagos") return ahoraNo("el servicio no atiende pagos");
     const { pagos } = lectura;
     if (!pagos[forma]) return ahoraNo("el servicio no atiende esta forma");
-    if (forma === "retiro" && pagos.costoRetiro !== costo) return ahoraNo("otro costo del retiro");
-    if (forma === "premio" && pagos.costoPremio !== costo) return ahoraNo("otro costo del premio");
+    if (!vigente.aceptaElCosto(pagos, que, costo)) return ahoraNo(`otro costo del ${que}`);
     if (pagos.enCurso !== null) {
       const e = await portero.estadoEnLaRed("mainnet", pagos.enCurso.hash);
       if (e !== "entro" && e !== "fallo") return ahoraNo("otro pago en camino");

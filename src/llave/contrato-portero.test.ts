@@ -79,6 +79,7 @@ const CUERPOS: Record<RutaLlave, unknown> = {
   orden: { producto: "p10" },
   pago: { orden: "ABCD2345" },
   comprado: null,
+  permiso: { cuenta: C, func: FUNC, auth: AUTH },
 };
 
 describe("los formatos", () => {
@@ -174,12 +175,18 @@ describe("lo que piden las rutas", () => {
     expect(validarConsultaSello({ cuenta: C, nonce: "1" }).ok).toBe(true);
   });
 
-  it("las rutas: catorce, en su orden, con su método y su sesión", () => {
-    // El orden es el de su número: unir es la 10, el cupón, la orden y el pago la 11 a la 13, y lo que se atiende la 14.
-    expect(NOMBRES_DE_RUTAS).toEqual(["desafio", "entrar", "estado", "regalo", "crear", "perdida", "cerrar-sesiones", "sellar", "sello", "unir", "cupon", "orden", "pago", "comprado"]);
+  it("las rutas: quince, en su orden, con su método y su sesión", () => {
+    // El orden es el de su número: unir es la 10, el cupón, la orden y el pago la 11 a la 13, lo que se atiende la 14 y el permiso por horas la 15.
+    expect(NOMBRES_DE_RUTAS).toEqual(["desafio", "entrar", "estado", "regalo", "crear", "perdida", "cerrar-sesiones", "sellar", "sello", "unir", "cupon", "orden", "pago", "comprado", "permiso"]);
     expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].metodo === "GET").sort()).toEqual(["comprado", "estado", "sello"]);
-    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === true).sort()).toEqual(["cerrar-sesiones", "cupon", "estado", "orden", "pago", "regalo", "unir"]);
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === true).sort()).toEqual(["cerrar-sesiones", "cupon", "estado", "orden", "pago", "permiso", "regalo", "unir"]);
     expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === "opcional")).toEqual(["crear"]);
+    // Issue 850: sellar no exige sesión ni rechaza una rara. Solo la usa un sello firmado con el permiso por horas.
+    expect(NOMBRES_DE_RUTAS.filter((r) => RUTAS[r].sesion === "si-viene")).toEqual(["sellar"]);
+    const conCabecera = (autorizacion: string | null) => revisarEncabezado({ metodo: "POST", camino: "/v1/llave/sellar", origen: SITIO, autorizacion, largoDeclarado: null }, () => true);
+    expect(conCabecera(null)).toEqual({ ok: true, ruta: "sellar", sesion: null });
+    expect(conCabecera("Bearer otra-cosa")).toEqual({ ok: true, ruta: "sellar", sesion: null });
+    expect(conCabecera(`Bearer ${SESION}`)).toEqual({ ok: true, ruta: "sellar", sesion: SESION });
     expect(rutaDeCamino("/v1/llave/crear")).toBe("crear");
     for (const malo of ["/v1/llave/", "/v1/llave/crear/", "/v1/llave/toString", "/v1/llave/__proto__", "/v1/alta/crear"]) expect(rutaDeCamino(malo), malo).toBeNull();
   });
@@ -206,6 +213,7 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
   ajena: 403,
   "sin-llave": 404,
   creando: 409,
+  "falta-codigo": 409,
   "no-permitida": 400,
   "de-otra-persona": 409,
   "tope-persona": 429,
@@ -244,14 +252,14 @@ const ESTADO_EN_EL_CONTRATO: Record<Motivo, number> = {
 };
 const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   desafio: [],
-  entrar: ["token", "bloqueada", "google"],
+  entrar: ["token", "bloqueada", "google", "falta-codigo"],
   estado: ["sesion"],
   regalo: ["freno", "sesion"],
-  crear: ["sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red"],
-  perdida: ["token", "google", "ajena", "sin-llave", "bloqueada", "creando"],
+  crear: ["sesion", "no-permitida", "token", "google", "bloqueada", "de-otra-persona", "tope-persona", "tope-crear", "bolsa", "archivado", "ocupado", "red", "fallo-en-red", "falta-codigo"],
+  perdida: ["token", "google", "ajena", "sin-llave", "bloqueada", "creando", "falta-codigo"],
   "cerrar-sesiones": ["sesion"],
   // 9-dic (paquete D): `bloqueada`, la persona dueña de la cuenta está bloqueada.
-  sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "bolsa", "ocupado", "archivado", "red", "bloqueada"],
+  sellar: ["no-permitida", "vencimiento", "firma", "fallaria", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "firma-vieja", "ronda-cerca", "nonce-repetido", "en-curso", "cupo-mes", "bolsa", "ocupado", "archivado", "red", "bloqueada", "sesion"],
   sello: [],
   unir: ["sesion", "otra-cuenta", "union-ocupada", "pollar", "freno"],
   // 18-dic (#552): lo comprado y el cupón con la llave.
@@ -259,6 +267,8 @@ const PROPIOS_EN_EL_CONTRATO: Record<RutaLlave, Motivo[]> = {
   orden: ["sesion", "producto", "venta-pausada", "fuera-del-piloto", "bolsa"],
   pago: ["sesion", "orden", "orden-cerrada", "red"],
   comprado: [],
+  // Issue 850: el permiso por horas.
+  permiso: ["sesion", "ajena", "no-permitida", "vencimiento", "firma", "firma-vieja", "sin-sorteos", "llave-desconocida", "llave-perdida", "cuenta-alterada", "bloqueada", "tope-persona", "bolsa", "ocupado", "archivado", "red", "fallo-en-red"],
 };
 const COMUNES: Motivo[] = ["cuerpo", "forma", "no-existe", "metodo", "origen", "ip", "apagado", "interno"];
 
@@ -274,7 +284,7 @@ describe("la tabla ERRORES", () => {
     expect(MOTIVOS.filter((m) => !usados.has(m))).toEqual([]);
   });
 
-  it("pudo salir: la intención en curso y la falla interna por motivo, y en las dos rutas que mandan, lo que dice el contrato", () => {
+  it("pudo salir: la intención en curso y la falla interna por motivo, y en las tres rutas que mandan, lo que dice el contrato", () => {
     expect(MOTIVOS.filter((m) => ERRORES[m].pudoSalir).sort()).toEqual(["en-curso", "interno"]);
     expect(pudoSalir("crear", 202, {})).toBe(true);
     expect(pudoSalir("crear", 200, {})).toBe(false);
@@ -290,7 +300,8 @@ describe("la tabla ERRORES", () => {
     expect(pudoSalir("sellar", 500, { motivo: "interno" })).toBe(true);
     expect(pudoSalir("crear", 500, { motivo: "interno" })).toBe(true);
     expect(pudoSalir("crear", 503, { motivo: "interno" })).toBe(false);
-    for (const ruta of NOMBRES_DE_RUTAS.filter((r) => r !== "crear" && r !== "sellar")) {
+    expect([pudoSalir("permiso", 200, {}), pudoSalir("permiso", 500, { motivo: "interno" }), pudoSalir("permiso", 502, { motivo: "red", detalle: "sin-saber" }), pudoSalir("permiso", 502, { motivo: "red", detalle: "control" })]).toEqual([true, true, true, false]);
+    for (const ruta of NOMBRES_DE_RUTAS.filter((r) => r !== "crear" && r !== "sellar" && r !== "permiso")) {
       expect(pudoSalir(ruta, 200, {}), ruta).toBe(false);
       expect(pudoSalir(ruta, 500, { motivo: "interno" }), ruta).toBe(false);
     }
@@ -321,6 +332,27 @@ describe("las respuestas, a mano", () => {
     expect(problemaDeRespuesta("crear", 202, { estado: "creando", credentialId: CREDENCIAL, cuenta: C, reintentarEn: 5, sesion: "tk1.malo", vence: 10 })).not.toBeNull();
     expect(problemaDeRespuesta("crear", 200, { estado: "creando", reintentarEn: 5, ...base })).not.toBeNull();
     expect(problemaDeRespuesta("sellar", 202, { estado: "enviado", hash: "a".repeat(64), nonce: "1" })).toBe("202-fuera-de-crear");
+  });
+
+  it("entrar: con el sujeto solo si viene bien escrito, y nada más", () => {
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1 })).toBeNull();
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1, sujeto: "a".repeat(64) })).toBeNull();
+    expect(problemaDeRespuesta("entrar", 200, { sesion: SESION, vence: 1, sujeto: "ana" })).toBe("sesion");
+    expect(problemaDeRespuesta("entrar", 409, { motivo: "falta-codigo" })).toBeNull();
+  });
+
+  it("crear y perdida: el sujeto va solo con la sesión y bien escrito", () => {
+    const sujeto = "a".repeat(64);
+    const creando = { estado: "creando", credentialId: CREDENCIAL, cuenta: C, reintentarEn: 5 };
+    const activa200 = { estado: "activa", credentialId: CREDENCIAL, cuenta: C, publicKey: LLAVE, nacimiento };
+    for (const [estado, base, falla] of [[202, creando, "crear-creando"], [200, activa200, "crear-activa"]] as const) {
+      expect(problemaDeRespuesta("crear", estado, { ...base, sesion: SESION, vence: 10, sujeto })).toBeNull();
+      expect(problemaDeRespuesta("crear", estado, { ...base, sesion: SESION, vence: 10, sujeto: "ana" })).toBe(falla);
+      expect(problemaDeRespuesta("crear", estado, { ...base, sujeto })).toBe(falla);
+    }
+    const perdida = { estado: "perdida", sesion: SESION, vence: 10 };
+    expect(problemaDeRespuesta("perdida", 200, { ...perdida, sujeto })).toBeNull();
+    expect(problemaDeRespuesta("perdida", 200, { ...perdida, sujeto: "ana" })).toBe("perdida");
   });
 
   it("el estado: una activa con nacimiento, una que se crea sin él", () => {
@@ -544,6 +576,7 @@ describe("la tanda del contrato contra el portero de mentira", () => {
       const esperado: Record<string, string[]> = {
         crear: ["creando", "red:sin-saber", "interno"],
         sellar: ["ok", "repetido", "en-curso:reservado", "en-curso:enviado", "en-curso:ok", "en-curso:ajeno", "red:sin-saber", "interno"],
+        permiso: ["ok", "enviado", "red:sin-saber", "interno"],
       };
       expect(conPudoSalir.sort(), ruta).toEqual((esperado[ruta] ?? []).sort());
       expect(falso.llamadas).toHaveLength(casosDe(ruta).length);

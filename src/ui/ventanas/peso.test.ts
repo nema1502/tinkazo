@@ -37,7 +37,7 @@ async function pesar(adentro: RegExp): Promise<{ js: string; css: string; peso: 
   expect(js).toContain("vn-escena");
   // Y con el dibujo de Mis sorteos, que quien arma saca si nadie lo pide.
   expect(js).toContain("data-cuantos");
-  expect(css).toContain("vn-saludo");
+  expect(css).toContain("vn-persona");
   return { js, css, peso: gzipSync(js, { level: 9 }).length + gzipSync(css, { level: 9 }).length };
 }
 

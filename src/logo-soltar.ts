@@ -1,10 +1,11 @@
-import { sorteoSinTerminar } from "./ui/logo-a-tiempo";
+import { elDeLogo, esDeLogo, esTipoDeLogo, traeArchivos } from "./logo-soltado";
 import { pedirVentana, traerImagen } from "./ui/logo-ficha";
+import { sorteoSinTerminar } from "./ui/en-marcha-para-el-logo";
 import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
 
 /**
- * Soltar o pegar una imagen en cualquier parte de la página del sorteo abre la ventana Tu logo con esa imagen. Un texto o
- * un CSV siguen siendo la lista. Lo registra solo `main.ts`: armar una campaña es otra página, y una imagen pegada ahí no
+ * Con una marca puesta, soltar o pegar una imagen en cualquier parte de la página del sorteo abre la ventana Tu logo con esa
+ * imagen. En un sorteo común no abre nada: el cuadro Tu logo no está (`sePuede`). Un texto o un CSV siguen siendo la lista. Lo registra solo la herramienta (`marca-de-empresa/cuadro.ts`): armar una campaña es otra página, y una imagen pegada ahí no
  * abre el logo de la comunidad.
  *
  * Soltar va en la captura, antes que la zona de la lista: una imagen no le llega (antes la leía como CSV). Mientras se
@@ -15,12 +16,11 @@ import { TAPA_LA_SALA } from "./ui/tapa-la-sala";
  */
 
 const html = document.documentElement;
-const esImagen = (f: File): boolean => /^image\//.test(f.type) || /\.(svg|heic|heif|avif|webp)$/i.test(f.name);
 /** La ventana marca la página mientras está abierta: así se sabe sin bajarla. */
 const abierta = (): boolean => html.classList.contains("lv-abierta");
 
 /** Lo que tapa la ficha: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y las ventanas. */
-const TAPAS = `${TAPA_LA_SALA}, .modal-back, dialog[open]`;
+const TAPAS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, dialog[open]`;
 /**
  * Si ahora se puede poner un logo: el cuadro Tu logo está en la página, nada lo tapa y el sorteo no está en marcha (se tocó
  * Sellar y todavía no salió quien gana: la espera y el show nacerían debajo de la ventana).
@@ -29,6 +29,8 @@ function sePuede(): boolean {
   if (abierta()) return true;
   const b = document.getElementById("logo-poner");
   if (!b || sorteoSinTerminar() || document.querySelector(TAPAS) || document.getElementById("stadium")?.style.display === "block") return false;
+  // En el mundo el cuadro de siempre está guardado y el logo se pone desde Detalles: ahí alcanza con que se ofrezca.
+  if (document.body.hasAttribute("data-mundo-vivo")) return !b.hidden && html.dataset.modoLista !== "amigo";
   for (let n: HTMLElement | null = b; n && n !== document.body; n = n.parentElement) if (n.hidden || getComputedStyle(n).display === "none") return false;
   return true;
 }
@@ -38,9 +40,9 @@ function sePuede(): boolean {
  * imagen, o lo primero que venga.
  */
 const imagenDe = (d: DataTransfer | null): File | null => {
+  if (abierta()) return elDeLogo(d);
   const L = [...(d?.files ?? [])];
-  if (abierta()) return L.find(esImagen) ?? L[0] ?? null;
-  return L.length > 0 && L.every(esImagen) ? (L[0] ?? null) : null;
+  return L.length > 0 && L.every(esDeLogo) ? (L[0] ?? null) : null;
 };
 /**
  * ¿Lo que viene arrastrado es una imagen? Chrome lo dice antes de soltar, por el tipo: `si`. Un archivo sin tipo (un HEIC o un
@@ -51,11 +53,11 @@ const imagenDe = (d: DataTransfer | null): File | null => {
 const traeImagen = (dt: DataTransfer | null): "si" | "quizas" | false => {
   const it = [...(dt?.items ?? [])].filter((i) => i.kind === "file");
   if (it.length) {
-    const tipo = (i: DataTransferItem): "si" | "quizas" | false => (/^image\//.test(i.type) ? "si" : i.type ? false : "quizas");
+    const tipo = (i: DataTransferItem): "si" | "quizas" | false => (esTipoDeLogo(i.type) ? "si" : i.type ? false : "quizas");
     if (abierta()) return it.some((i) => tipo(i)) ? "si" : false;
     return it.length === 1 ? tipo(it[0]!) : it.every((i) => tipo(i) === "si") ? "si" : false;
   }
-  return [...(dt?.types ?? [])].includes("Files") ? "quizas" : false;
+  return traeArchivos(dt) ? "quizas" : false;
 };
 
 let sobre = 0;
@@ -93,17 +95,6 @@ export function iniciarSoltar(): void {
     e.stopPropagation();
     traer(f);
   }, true);
-  // Un archivo que nadie toma (soltado afuera de la lista, sobre la espera o el show, o con el sorteo en marcha): el
-  // navegador lo abriría y saldría del sorteo. Se queda en la página, y el puntero dice antes de soltar que ahí no va. Corre
-  // después de las zonas que sí lo aceptan y de Tu logo: lo que ya tomaron no se toca.
-  addEventListener("dragover", (e) => {
-    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "none";
-  });
-  addEventListener("drop", (e) => {
-    if (!e.defaultPrevented && e.dataTransfer?.types.includes("Files")) e.preventDefault();
-  });
   addEventListener("paste", (e) => {
     if (e.defaultPrevented || !sePuede()) return;
     // Pegar en la lista de nombres o en otro campo es para ese campo: una captura pegada ahí no abre Tu logo.

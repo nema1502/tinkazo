@@ -49,6 +49,10 @@ GRATIS_MES = "0"
 GRATIS_MES_TOPE = "100"
 # Los eventos del contrato v3, como en mainnet (más abajo).
 CONTRATO_V3 = "0"
+# Mostrar que uno es quien dice, como en mainnet (más abajo), con la parte de prueba de Didit.
+IDENTIDAD = "0"
+DIDIT_FLUJO = ""
+IDENTIDAD_TOPE_MES = "30"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
 # `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
@@ -178,6 +182,14 @@ CARGA_MINIMO_BS = "0"
 # escrito, la compra con QR no se abre. El precio decidido: 4 la primera vez (el primer paquete por QR sale 8) y 0,50
 # las siguientes.
 RECARGO_QR = "4:0.50"
+# El cobro de un evento con el QR de un banco (src/qr-banco/). Nace apagado: solo "1" lo prende, y pide además tres secretos
+# (QR_BANCO_CLAVE, QR_BANCO_SECRETO y QR_BANCO_URL) y los precios en bolivianos, producto:monto separados por coma, de productos
+# que estén en PRECIOS. QR_BANCO_DIA son los sorteos por día (UTC) que se venden así. QR_BANCO_PILOTO, quiénes pueden comprar
+# mientras se prueba (cuentas G… o personas v1:…, separadas por coma). Vacía, cualquiera. Ver docs/operacion.md.
+QR_BANCO = "0"
+QR_BANCO_PRECIOS = ""
+QR_BANCO_DIA = "100"
+QR_BANCO_PILOTO = ""
 # Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR (las líneas y
 # los envíos de cuentas co-firmadas). La lista rige con la venta, los pagos de premios, los retiros o las altas de
 # premio prendidos, y sponsor_trustlines paga la línea del USDC de las cuentas de Google. Van antes de prenderlas en
@@ -205,10 +217,16 @@ PAGOS_PREMIO = "1"
 RETIROS = "1"
 # Quien organiza deja entrar a su cuenta a quien ganó un puesto de su sorteo, sin cupón y sin sorteos, para que active y cobre.
 ALTAS_PREMIO = "1"
-# Lo que cuesta cada envío, en USDC con punto, de 0,01 a 5: 50 centavos fijos. Es el mismo para el retiro y para el pago de un
-# premio, va en la segunda operación de los dos y manda sobre el del sitio. Vacío o mal escrito, no se prenden ni el retiro ni
-# el premio, y se anota.
+# Lo que cuesta un retiro, en USDC con punto, de 0,01 a 5: 50 centavos fijos. Va en la segunda operación y manda sobre el del
+# sitio. Vacío o mal escrito, no se prende, y se anota.
 COSTO_RETIRO = "0.50"
+# Lo que cuesta mandar un premio, escrito igual. Vacío, lo mismo que el retiro. Mal escrito, el premio no se prende, y se anota. Es
+# también lo que lleva el premio de una campaña, que sale por la forma del retiro.
+COSTO_PREMIO = ""
+# El costo que había antes de cambiarlo, escrito igual. Con valor, se acepta también en las dos formas, para las páginas que siguen
+# abiertas con él, y /cupo lo sigue diciendo en sus campos de siempre. Vacío, vale uno solo por forma. El orden para cambiar un costo y
+# cuándo se vacía están en docs/operacion.md (Cambiar un costo).
+COSTO_RETIRO_ANTES = ""
 # El presupuesto de las comisiones de los pagos en 24 horas, en stroops (2 XLM), aparte del de los sellos. Solo dígitos.
 TOPE_PAGOS_STROOPS = "20000000"
 # Cuántos pagos por forma que la red rechazó al aplicarlos se aceptan en 24 horas, entre todas las cuentas (del libro o no).
@@ -274,6 +292,13 @@ ORGANIZADORAS_DIA = "30"
 # de 1 a 1000; 0 vuelve a 25). El remitente es una dirección del dominio habilitado para el envío, como el de la sala.
 CORREO_BIENVENIDA = "0"
 CORREO_DE = "hola@tinkazo.app"
+# Entrar con el correo y un código de 6 números (/v1/llave/correo/*, README, Entrar con el correo y un código). Nace apagado: solo el
+# "1" exacto lo prende, con la llave prendida y desplegando con la palabra de quien mantiene el proyecto. Una vez prendido no vuelve a
+# "0", ni el Worker a una versión que no lea formas_de_entrar: con "cuentas" no nacen cuentas nuevas y las que hay siguen entrando, que
+# no tienen otra puerta. Por eso se prende en un despliegue aparte del que trae este código. CORREO_PROPIO_DIA son los
+# correos por día (UTC), de 1 a 1000: salen de la misma cuota que el aviso a quien gana, así que se deja una parte para ese aviso.
+CORREO_PROPIO = "0"
+CORREO_PROPIO_DIA = "100"
 # La llave de quien organiza (la passkey para sellar). En este archivo nace apagada: se prende solo en el Worker al desplegar,
 # con la palabra de quien mantiene el proyecto (README, El orden para prender la llave). El desplegador es el escrito en
 # src/llave/fila-principal.ts. Las selladoras y la cuenta de la renta las pone el Worker al desplegar. Como acá va apagada, un
@@ -287,3 +312,15 @@ CUENTA_DESPLEGADOR = "GAQYOFGLTRFHXKQ3RNJMC64XFULFB4ZYD2C3LBF7WZCG4FWKMSK5XQ66"
 CUENTAS_SELLADORAS = ""
 CUENTA_RENTA = ""
 LLAVE_AVISO_CORREO = "0"
+# El permiso por horas (issue 850): una huella al abrir la herramienta y ninguna al sortear. Nace apagado, y prenderlo pide
+# desplegar con la palabra de quien mantiene el proyecto, en el orden de docs/operacion.md. En caliente: llave_permiso en 1 lo
+# apaga sin desplegar, y los sorteos siguen con la huella.
+LLAVE_PERMISO = "0"
+# Mostrar que uno es quien dice (/v1/identidad*): solo "1" lo prende, y solo con los secretos DIDIT_CLAVE, DIDIT_AVISO_SECRETO e
+# IDENTIDAD_VALE_SECRETO y el flujo publicado en Didit (su identificador, que es público). Apagado, sus rutas no existen, pero con la clave
+# puesta se siguen pidiendo los borrados pendientes. IDENTIDAD_TOPE_MES es cuántas revisiones se abren por mes entre todas las personas (de 0
+# a 1000). Cómo se prende, qué se ajusta en la consola de Didit y qué hacer con un borrado pendiente: docs/operacion.md, Mostrar que uno es
+# quien dice.
+IDENTIDAD = "0"
+DIDIT_FLUJO = ""
+IDENTIDAD_TOPE_MES = "30"

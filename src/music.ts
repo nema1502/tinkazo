@@ -2,7 +2,7 @@ import { audio, destinoDeMezcla, isMuted } from "./sound";
 import { anotarGolpe } from "./state";
 import { MARGEN_BASE, adelgazadoPrendido, horizonteDeMusica, margenMusica, seguirLaGracia } from "./music-margen";
 import { ACORDES, curvaDeTecho, PERFIL_BASE, VUELTAS_PENTATONICAS, type AcordeId, type Golpe, type PerfilMusica } from "./sonidos/carrera";
-import { bomboYBajoChico, festejoPropio, golpePropio, perfilDeMusica } from "./sonidos/carrera-eleccion";
+import { bomboYBajoChico, festejoPropio, golpePropio, musicaPropia, perfilDeMusica } from "./sonidos/carrera-eleccion";
 import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pistaRetener, pistaSuena, pistaTension } from "./sonidos/pistas-enganche";
 
 /**
@@ -50,6 +50,47 @@ function load(): boolean {
 }
 
 let enabled = load();
+
+/**
+ * Lo que suena alrededor del juego (`musica/acompanar.ts`, #852): la espera, el festejo y el resultado. Baja aparte, así que hasta que
+ * llega, o donde no va, la música del juego es la de siempre.
+ */
+export interface AcompananteDeLaMusica {
+  /** El juego pide su música. Devuelve la tensión con la que venía, `"yo"` si la toca el acompañante (un aparato justo), o `null` si no sonaba nada. */
+  entra(): number | "yo" | null;
+  /** El próximo uno de lo que suena, en la hora del contexto: ahí entra la del juego, en el mismo compás. */
+  uno(ctx: AudioContext): number;
+  /** La música del juego entra a esta hora: lo de antes termina ahí. */
+  cede(en: number): void;
+  /** La tensión del relato, siempre, aunque la música sea la del juego. */
+  tension(heat: number): void;
+  /** El juego calla la banda, o la suelta. */
+  retiene(on: boolean): void;
+  /** Una sorpresa: la banda calla un tiempo, de una hora a la otra. */
+  sorprende(desde: number, hasta: number): void;
+  /** Alguien ganó y el golpe cae a esta hora: con la banda, con la pista de archivo o, con `null`, con nadie. */
+  remata(en: number, con: "banda" | "pista" | null): void;
+  /** El juego terminó. `true` si sigue con el festejo: la cola de la pista se calla. */
+  termina(): boolean;
+  /** El aparato no llega a armar la música nota por nota. `uno`: dónde entraría a compás. Con la hora en que sigue él, o `null` si no puede. */
+  releva(ctx: AudioContext, uno: number): number | null;
+  /** Se prendió o se apagó la música o el sonido. */
+  cambio(): void;
+  /** Llegó con la música del juego ya sonando. `gano`: y con quien ganó ya dicho. */
+  encuentra(gano: boolean): void;
+}
+let acompanante: AcompananteDeLaMusica | null = null;
+export function ponerAcompanante(a: AcompananteDeLaMusica | null): void {
+  acompanante = a;
+  if (a && cur) a.encuentra(cur.won);
+}
+/** Si la música del juego está sonando, armada nota por nota o de archivo. */
+export const suenaLaDelJuego = (): boolean => cur !== null;
+/** La del juego ya se armó, y hasta que entre sigue sonando lo de antes. */
+export const esperaSuLugar = (): boolean => cur !== null && cur.esperaA >= 0;
+let retenida = false;
+/** Si el juego tiene callada la música en este momento, la toque quien la toque: también si se prende recién ahora. */
+export const musicaRetenida = (): boolean => retenida;
 // Las pistas de archivo (`src/sonidos/pistas-enganche.ts`) bajan solo con la música y el sonido prendidos.
 permitirPistas(() => enabled && !isMuted());
 
@@ -62,7 +103,8 @@ export function toggleMusic(): void {
   } catch {
     /* que no se guarde no rompe nada */
   }
-  if (!enabled) stopMusic();
+  if (!enabled) cortarLaMusica();
+  acompanante?.cambio();
 }
 
 /**
@@ -232,6 +274,14 @@ interface Session {
   vuelta: Chord[];
   /** Desde cuándo (hora del contexto) suena solo el bombo, cada vez más fuerte: los últimos tres segundos. -1 si no. */
   soloBombo: number;
+  /** La tensión de la que no baja: la que traía lo que sonaba antes (`AcompananteDeLaMusica`). 0 si arrancó sola. */
+  piso: number;
+  /** Desde cuándo espera que el juego termine de armarse para tomar la posta (hora del contexto). -1 si ya la tiene. */
+  esperaA: number;
+  /** Cuántos ticks seguidos llegaron a tiempo mientras espera. */
+  sanos: number;
+  /** Cuántos ticks llegaron tarde, contando que los que llegan a tiempo los van borrando. */
+  tardes: number;
 }
 
 /** El andino de siempre, o la chovena, la música chiquitana del juego de la rueda. */
@@ -258,7 +308,8 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   // Con la tarjeta de "cómo se juega" la música ya suena cuando el juego la
   // pide: volver a empezarla desde el primer compás se oía como un corte.
   if (cur && cur.seed === seed && cur.style === style) return;
-  stopMusic();
+  retenida = false;
+  cortarLaMusica();
   // La cola del festejo del sorteo anterior no se queda debajo de este, tenga pista el juego o no.
   pistaCallar();
   if (!enabled || isMuted()) return;
@@ -266,9 +317,17 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   if (!ctx) return;
   // La carrera puede tener su propia música (una de las candidatas que se eligieron escuchando). Las demás, la de siempre.
   const perfil = style === "andino" ? perfilDeMusica() : null;
-  cur = armarSesion(ctx, destinoDeMezcla(ctx), seed, style, perfil, 0.6);
+  // Si venía sonando la espera, la del juego entra en su próximo compás y con la fuerza que traía: es la misma música que sigue.
+  const viene = acompanante?.entra() ?? null;
+  if (viene === "yo") return;
+  cur = armarSesion(ctx, destinoDeMezcla(ctx), seed, style, perfil, viene === null ? 0.6 : 0.02);
+  if (viene !== null) cur.level = cur.target = cur.piso = viene;
   // La pista de archivo del juego, si la hay y está prendida: reemplaza al secuenciador (`src/sonidos/pistas-enganche.ts`).
-  if (style === "andino" && !perfil) pistaArrancar(ctx, destinoDeMezcla(ctx), cur.bus, cur.vol);
+  // Si venía sonando la espera, entra en su próximo uno: hasta ahí sigue la de antes.
+  const uno = viene === null ? 0 : (acompanante?.uno(ctx) ?? 0);
+  const conPista = style === "andino" && !perfil && pistaArrancar(ctx, destinoDeMezcla(ctx), cur.bus, cur.vol, uno);
+  if (viene === null || conPista) acompanante?.cede(Math.max(uno, ctx.currentTime + 0.05));
+  else cur.esperaA = ctx.currentTime;
   cur.timer = window.setInterval(tick, 40);
   tick();
 }
@@ -376,6 +435,10 @@ function armarSesion(
     bpm: perfil ? perfil.bpm[0] : 96,
     vuelta: elegida ? elegida.map(acorde) : prog,
     soloBombo: -1,
+    piso: 0,
+    esperaA: -1,
+    sanos: 0,
+    tardes: 0,
   };
 }
 
@@ -384,6 +447,12 @@ const acorde = (id: AcordeId): Chord => ({ root: ACORDES[id].raiz, strings: [...
 
 /** La corta con un fundido corto. Se llama al desmontar el estadio. */
 export function stopMusic(): void {
+  retenida = false;
+  cortarLaMusica();
+  if (acompanante?.termina()) pistaCallar();
+}
+
+function cortarLaMusica(): void {
   // La pista: en el festejo se apaga sola, salvo que se haya apagado la música o el sonido: entonces se calla ya, también la
   // cola de un festejo que venía sonando de un show que ya había terminado.
   const callada = !enabled || isMuted();
@@ -408,6 +477,8 @@ export function stopMusic(): void {
  */
 export function musicHold(on: boolean): void {
   const s = cur;
+  retenida = on;
+  if (!s || (!s.won && s.hold !== on && s.style !== "chovena")) acompanante?.retiene(on);
   if (!s || s.won || s.hold === on) return;
   s.hold = on;
   pistaRetener(on);
@@ -450,9 +521,18 @@ export function musicTempo(mul: number): void {
  */
 export function musicCue(heat: number): void {
   const s = cur;
+  if (heat >= 0.99) retenida = false;
+  acompanante?.tension(heat);
+  if (!s && heat >= 0.99) acompanante?.remata(0, null);
   if (!s || s.won) return;
   if (heat >= 0.99) {
     s.won = true;
+    if (s.esperaA >= 0) {
+      // Ganó alguien antes de que el juego tomara la posta: el remate la toma.
+      s.next = s.ctx.currentTime;
+      s.esperaA = -1;
+      acompanante?.cede(s.ctx.currentTime + 0.03);
+    }
     // Con el adelgazado, un equipo frenado deja lo programado hasta dos segundos por delante: el golpe no espera a
     // todo eso, entra a lo sumo en el margen de siempre (un segundo) y lo que queda programado detrás pasa a ser fondo.
     const tope = s.adelgazar ? s.ctx.currentTime + s.margen : Infinity;
@@ -469,7 +549,11 @@ export function musicCue(heat: number): void {
       }
     }
     // Con la pista, el golpe y el festejo son los suyos.
-    if (pistaRemata()) return;
+    if (pistaRemata()) {
+      acompanante?.remata(s.ctx.currentTime, "pista");
+      return;
+    }
+    acompanante?.remata(at, "banda");
     if (s.style === "chovena") finaleChovena(s, at);
     else finale(s, at);
     // El remate suena entero pase lo que pase: la gracia solo alcanza mientras el show corre.
@@ -484,6 +568,7 @@ export function musicCue(heat: number): void {
     const beat = beatLength(s);
     s.breakUntil = s.next + beat;
     s.crashAt = s.breakUntil;
+    if (s.esperaA < 0) acompanante?.sorprende(s.next, s.breakUntil);
   }
   s.target = Math.max(heat, s.target * 0.5);
 }
@@ -505,11 +590,12 @@ function tick(): void {
   const s = cur;
   if (!s) return;
   if (isMuted()) {
-    stopMusic();
+    cortarLaMusica();
     return;
   }
   const ahora = performance.now();
   let intervalo = ahora - s.ultimoTick;
+  const tardanza = intervalo;
   const escondida = document.hidden;
   // Con el adelgazado prendido, el procesador frenado baja las capas y adelanta lo programado hasta el próximo tick.
   // Un tropiezo suelto y la vuelta de la pestaña escondida no cuentan como equipo frenado (`seguirLaGracia`).
@@ -527,13 +613,20 @@ function tick(): void {
   // La tensión sube de a poco aunque el relator no diga nada: el piso crece
   // con el tiempo, así que la música siempre va de menos a más.
   const elapsed = s.ctx.currentTime - s.started;
-  const floor = Math.min(0.55, 0.12 + elapsed / 50);
+  const floor = Math.max(s.piso, Math.min(0.55, 0.12 + elapsed / 50));
   const want = Math.max(s.target, floor);
   s.level += (want - s.level) * 0.06;
   s.target = Math.max(floor, s.target - 0.004);
   if (s.won) return;
-  // Con la pista sonando, el secuenciador no arma nada.
-  if (pistaSuena()) return;
+  // Con la pista sonando, el secuenciador no arma nada. Si llegó tarde, lo que venía sonando le deja el lugar: no van las dos juntas.
+  if (pistaSuena()) {
+    if (s.esperaA >= 0) acompanante?.cede(s.ctx.currentTime + 0.05);
+    s.esperaA = -1;
+    return;
+  }
+  if (s.esperaA >= 0) return tomarLaPosta(s, tardanza, escondida);
+  // Si el aparato no llega a armarla nota por nota, sigue la que ya está grabada, que no le cuesta nada (#852).
+  if (!escondida && acompanante && relevar(s, tardanza)) return;
   // Cortada por el juego: no se arma nada, y al volver arranca desde ahora.
   if (s.hold) {
     s.next = Math.max(s.next, s.ctx.currentTime);
@@ -561,6 +654,61 @@ function tick(): void {
     s.next += sixteenth;
     s.step++;
   }
+}
+
+/**
+ * Armar el juego frena la página uno o dos segundos, y una música que se programa de a poco se cortaba justo ahí. Mientras tanto sigue
+ * lo de antes, que ya está grabado, y la del juego entra en el próximo uno cuando el reloj de la página anda parejo.
+ */
+function tomarLaPosta(s: Session, tardanza: number, escondida: boolean): void {
+  const t = s.ctx.currentTime, a = acompanante;
+  // Con la página escondida los avisos llegan de a uno por segundo en cualquier aparato: no dice nada de este. Se mide al volver.
+  if (escondida) {
+    s.esperaA = t;
+    s.sanos = 0;
+    return;
+  }
+  s.sanos = tardanza < 120 ? s.sanos + 1 : 0;
+  if (a && s.sanos < 8) {
+    // Nunca anda parejo: en este aparato sigue la grabada.
+    if (t - s.esperaA > 9) {
+      s.tardes = TARDES;
+      s.esperaA = relevar(s, Infinity) ? -1 : t;
+    }
+    return;
+  }
+  const en = a?.uno(s.ctx as AudioContext) ?? t + 0.05;
+  s.next = s.started = s.crashAt = en;
+  s.esperaA = -1;
+  a?.cede(en);
+}
+
+/** El último principio de compás que ya está armado y todavía no sonó. Si no queda ninguno, el de un tiempo o de medio, y si no, ya. */
+function unoCerca(s: Session): number {
+  const ya = s.ctx.currentTime + 0.12;
+  for (const pasos of [8, 4, 2]) {
+    const t = s.next - ((s.step % pasos) * beatLength(s)) / 4;
+    if (t >= ya) return t;
+  }
+  return ya;
+}
+
+/** Desde cuántos ms un tick llega tarde, y cuántos hacen falta para no insistir. */
+const TICK_TARDE_MS = 170;
+const TARDES = 5;
+function relevar(s: Session, intervalo: number): boolean {
+  s.tardes = intervalo > TICK_TARDE_MS ? s.tardes + 1 : Math.max(0, s.tardes - 0.2);
+  if (s.tardes < TARDES || s.style === "chovena" || s.hold) return false;
+  s.tardes = 0;
+  const en = acompanante?.releva(s.ctx as AudioContext, unoCerca(s)) ?? null;
+  if (en === null) return false;
+  cur = null;
+  clearInterval(s.timer);
+  // Lo que ya está programado suena hasta el uno, que es donde entra la otra.
+  s.bus.gain.setValueAtTime(s.vol, en);
+  s.bus.gain.linearRampToValueAtTime(0, en + 0.06);
+  setTimeout(() => s.bus.disconnect(), (en - s.ctx.currentTime + 0.5) * 1000);
+  return true;
 }
 
 /** Lo que suena en una semicorchea. Ocho por compás de dos por cuatro. */
@@ -592,17 +740,19 @@ function playStep(s: Session, t: number, step: number): void {
   // El beat: bombo electrónico en cada tiempo, platillo cerrado a contratiempo,
   // palmas en el dos, y con toda la tensión el platillo en semicorcheas. Con
   // gracia (procesador frenado) es lo primero que cae.
+  // Si viene de la espera (`piso`), las palmas y la zampoña ya estaban: siguen, y la melodía no se corta al entrar al juego.
+  const viene = s.piso > 0;
   if (L > 0.4 && s.gracia < 0.5) {
     if (inBar % 4 === 0) kick(s, t);
     if (inBar % 4 === 2) hat(s, t, 0.9);
     if (L > 0.75 && s.gracia < 0.5 && inBar % 2 === 1) hat(s, t, 0.45);
-    if (L > 0.55 && s.gracia < 0.75 && inBar === 4) clap(s, t);
+    if ((viene || L > 0.55) && s.gracia < 0.75 && inBar === 4) clap(s, t);
   }
 
   // La zampoña: el motivo de la ronda, repartido entre dos cañas que se
   // contestan, como tocan los sikuris (una fila empieza, la otra termina).
   // La octava de arriba es lo segundo que cae con gracia, después el beat.
-  if (L > 0.6 + 0.3 * s.gracia) {
+  if (L > (viene ? 0.4 : 0.6) + 0.3 * s.gracia) {
     const d = s.motif[step % s.motif.length] as number;
     if (d >= 0) {
       const len = holdOf(s.motif, step % s.motif.length) * (beatLength(s) / 4);
@@ -636,6 +786,11 @@ function playStepCarrera(s: Session, t: number, step: number): void {
   // Los últimos tres segundos: se cae todo menos el bombo, al pulso y cada vez más fuerte.
   if (s.soloBombo >= 0 && t >= s.soloBombo) {
     pasoDelFinal(s, t, step);
+    return;
+  }
+  // Una edición trae su propio arreglo.
+  if (p.paso) {
+    for (const g of p.paso({ nivel: L, paso: step, dura: beatLength(s) / 4, raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(s, g, t + g.t);
     return;
   }
 
@@ -865,6 +1020,8 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
   toborochi: { juego: "toborochi", bpm: [92, 104, 118], umbrales: [0.32, 0.62], capas: { bombo: 0.8, bajo: 0.8, charango: 1.1, zampona: 0.8, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.5, vueltas: vueltas(2, 4), ritmos: ["taquirari", "chovena"], instrumentos: ["guitarra", "charango", "quena"] },
   // Bolillas: el patio de las canicas, con la caja y las palmas de un juego de chicos. Es una candidata, como las demás.
   bolillas: { juego: "bolillas", bpm: [96, 108, 122], umbrales: [0.32, 0.62], capas: { bombo: 0.9, bajo: 0.9, charango: 0.9, zampona: 0.7, caja: 1, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.56, vueltas: vueltas(0, 2), ritmos: ["taquirari"], instrumentos: ["guitarra", "charango", "bombo"] },
+  // La carrera de noche: la misma banda, de lejos y despacio. Lo que toca en cada compás está en `sonidos/noche-del-salar.ts`.
+  salar: { juego: "salar", bpm: [84, 94, 108], umbrales: [0.32, 0.62], capas: { bombo: 0.7, bajo: 0.6, charango: 0.8, zampona: 1, caja: 0, palmas: 0.3 }, charango: "esparcido", zamponaDesde: 0.18, vueltas: vueltas(1, 3), ritmos: ["huayño"], instrumentos: ["charango", "zampoña", "bombo"] },
   chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
   teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
   oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
@@ -882,10 +1039,10 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
 /**
  * El perfil que las confía al secuenciador: la misma forma que toca `playStepCarrera`, sin el arreglo "legado"
  * (así se oye la identidad, no el arreglo de hoy) y con el volumen medido de la base, pendiente de recalibrar por
- * candidata cuando se las escoja escuchando.
+ * candidata cuando se las escoja escuchando. Si la música del juego ya bajó (una edición trae la suya), es esa.
  */
 export function perfilDeIdentidad(i: IdentidadDelJuego): PerfilMusica {
-  return {
+  return musicaPropia(i.juego) ?? {
     bpm: i.bpm,
     umbrales: i.umbrales,
     capas: i.capas,
@@ -909,7 +1066,14 @@ export function armarBanda(ctx: BaseAudioContext, destino: AudioNode, seed: numb
 export function tocarEnBanda(b: Banda, g: Golpe, t: number): void {
   switch (g.k) {
     case "bombo":
-      bombo(b, t, g.v);
+      if (g.lejos) bomboLejano(b, t, g.v, g.lejos);
+      else bombo(b, t, g.v);
+      break;
+    case "cuerda":
+      cuerda(b, t, g.semis, g.v);
+      break;
+    case "bajo":
+      bass(b, t, g.semis, g.v);
       break;
     case "charango":
       strum(b, t, acorde(g.acorde), g.abajo, g.v);
@@ -1004,6 +1168,17 @@ function bombo(s: Session, t: number, v: number): void {
   o.stop(t + 0.6);
   noiseHit(s, t, 0.18 * v, 0.05, "lowpass", 900);
   cuerpo(s, t, 190, m.bomboCuerpo * v);
+}
+
+/** El bombo que llega de lejos: el mismo golpe detrás de un filtro que le saca el brillo, y con más sala cuanto más lejos. */
+function bomboLejano(s: Session, t: number, v: number, lejos: number): void {
+  const { ctx } = s, junta = ctx.createGain(), f = ctx.createBiquadFilter(), sala = ctx.createGain();
+  f.type = "lowpass";
+  f.frequency.value = 2400 * (1 - lejos) + 420 * lejos;
+  sala.gain.value = 0.9 * lejos;
+  junta.connect(f).connect(s.bus);
+  f.connect(sala).connect(s.wet);
+  bombo({ ...s, bus: junta }, t, v);
 }
 
 /**
@@ -1143,6 +1318,26 @@ function strum(s: Session, t: number, chord: Chord, down: boolean, v: number): v
     g.connect(s.bus);
     g.connect(s.wet);
   });
+}
+
+/** Una cuerda del charango punteada con la yema: el mismo sonido del rasgueo, más redondo y más largo. */
+function cuerda(s: Session, t: number, semis: number, v: number): void {
+  const { ctx } = s, f = ctx.createBiquadFilter(), g = env(ctx, t, 0.13 * v, 0.004, 0.7);
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(3400, t);
+  f.frequency.exponentialRampToValueAtTime(900, t + 0.45);
+  for (const [type, mul, lvl] of [["triangle", 1, 1], ["sawtooth", 1.002, 0.22]] as const) {
+    const o = tag(ctx.createOscillator()), lg = ctx.createGain();
+    o.type = type;
+    o.frequency.value = hz(semis) * mul;
+    lg.gain.value = lvl;
+    o.connect(lg).connect(f);
+    o.start(t);
+    o.stop(t + 0.75);
+  }
+  f.connect(g);
+  g.connect(s.bus);
+  g.connect(s.wet);
 }
 
 /**

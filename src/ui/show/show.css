@@ -52,12 +52,9 @@ body[data-mundo] .stadium { background: var(--sg-noche); font-family: var(--sg-l
 body[data-mundo] :is(.st-brand, .st-round) { border: 0; border-radius: 12px; background: rgb(23 17 38 / .9); color: var(--sg-tinta); box-shadow: none; }
 /* En el ensayo y en el stand la ronda dice lo suyo sin amarillo, que es de quien ganó. */
 body[data-mundo] #st-round#st-round::after { border: 0; border-radius: 12px; background: rgb(23 17 38 / .9); color: var(--sg-tinta); box-shadow: none; font-family: var(--sg-letra); letter-spacing: 0; text-transform: none; }
-body[data-mundo] .st-brand .wm-llama { border: 0; border-radius: 9px; box-shadow: none; }
-body[data-mundo] :is(.st-actions button, .gc-saltar) { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgb(50 40 67 / .96); color: var(--sg-tinta); box-shadow: 0 4px 0 rgb(15 10 28 / .9); font: 800 clamp(16px, 2.3vh, 34px)/1.1 var(--sg-letra); text-transform: none; }
+body[data-mundo] :is(.st-actions button, .gc-saltar) { min-height: 48px; padding: 0 18px; border: 0; border-radius: 14px; background: rgb(50 40 67 / .96); color: var(--sg-tinta); box-shadow: 0 4px 0 rgb(15 10 28 / .9); font: 800 clamp(16px, 2.6vh, 44px)/1.1 var(--sg-letra); text-transform: none; }
 body[data-mundo] :is(.st-actions button, .gc-saltar):active { transform: translateY(4px); box-shadow: none; }
-body[data-mundo] #st-sound { display: inline-block; text-transform: lowercase; }
-body[data-mundo] #st-sound::first-letter { text-transform: uppercase; }
-body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-family: var(--sg-letra); font-weight: 800; letter-spacing: -.015em; }
+body[data-mundo] .commentary { border: 0; border-radius: .62em; background: rgb(23 17 38 / .94); color: var(--sg-tinta); box-shadow: inset 0 0 0 1.5px #5a4c74; padding: .34em .9em .4em; font-weight: 800; letter-spacing: -.015em; }
 
 /* ---------- La escena ---------- */
 body[data-mundo] :is(.sala.sg, #_#_) { z-index: 62; display: block; padding: env(safe-area-inset-top, 0px) 0 0; overflow: hidden; background: none; color: var(--sg-tinta); font-family: var(--sg-letra); outline: none; cursor: default; user-select: none; -webkit-user-select: none; }
@@ -119,7 +116,9 @@ body[data-mundo] :is(.sg-abajo .hero-terminos a, #_#_#_) { display: inline; min-
 body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_) { justify-content: flex-start; width: 100%; min-height: 48px; box-shadow: none; }
 .sg-abajo summary::after { content: none !important; }
 /* Lo que sigue ya lleva su premio dibujado: el regalo de siempre sobra. */
-.sg-abajo #mas-resultado .again-sigue, .sg-abajo #btn-again-sin:has(.sg-cosa)::before { display: none; }
+.sg-abajo #btn-again-sin:has(.sg-cosa)::before { display: none; }
+/* Aparte de la de arriba: un navegador sin :has descarta la regla entera. */
+.sg-abajo #mas-resultado .again-sigue { display: none; }
 .sg-cual { font: inherit; font-size: .72em; font-weight: 700; white-space: nowrap; }
 .sg .sg-ausente { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; width: auto; min-width: 0; margin: 0; }
 /* La pregunta de si no está sale encima de los botones, como lo que abre Más: no corre a nadie de lugar. */
@@ -144,7 +143,7 @@ body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; ins
 .sg-qr-viene > img, .sg-qr-letra { display: none; }
 .sg-qr-letra > * { display: block; font: inherit; }
 .sg-qr-letra small { font-weight: 700; }
-.sg-con-letra .sg-qr:not(.sg-grande) .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
+.sg-con-letra .sg-qr .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
@@ -222,8 +221,8 @@ body[data-mundo] :is(.sg-tabla .sg-ausente button, #_#_) { min-height: 48px; pad
   /* Lo que abre Más sale de la fila entera: con Más a la izquierda se cortaba contra el borde. */
   .sg-abajo #mas-resultado { position: static; }
   .sg-abajo #mas-resultado[open] > .row { right: 0; bottom: calc(100% + 10px); }
-  .sg-abajo:not(:has(.sg-ausente)) #mas-resultado { grid-column: 1 / -1; }
-  .sg-abajo:not(:has(.sg-ausente)):has(#btn-again-sin.ghost:not([data-fuera])) #mas-resultado { grid-column: auto; }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)) #mas-resultado { grid-column: 1 / -1; }
+  .sg-abajo:not(:has(.sg-ausente, .sg-falta)):has(:is(#btn-proof, #btn-again-sin).ghost:not([data-fuera])) #mas-resultado { grid-column: 2 / -1; }
   body[data-mundo] .gc-premio { font-size: clamp(22px, 6vw, 30px); }
   .sg-tabla { align-content: start; }
   /* El título no le deja lugar al lado: el logo va en su renglón, arriba. */

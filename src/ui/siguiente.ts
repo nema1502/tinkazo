@@ -19,7 +19,9 @@ import { premioDelResumen, premiosEscritos } from "./premios-escritos";
 import { botonDelMomento, loQueFaltaEnLaMesa, modoEnLaBarra, momentoActual } from "./momentos/momentos";
 import { numeroDe, TITULO_DE } from "./momentos/regla";
 import { lugarRecienVisto, numeroDelPremio } from "./orden-de-premios";
+import { avisoDeLaHuellaEnLaBarra } from "./siguiente-huella";
 import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./tapa-la-sala";
+import { apagar, ponerAtributo, ponerTexto } from "./solo-si-cambia";
 
 /**
  * Lo que sigue: que en cada paso se vea cuál es la acción principal.
@@ -62,7 +64,7 @@ interface Toca {
 }
 
 /** Lo que tapa toda la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y lo suyo. */
-const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .cuenta-lista`;
+const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, .cuenta-lista`;
 
 let segundos: () => number = () => 0;
 let listo = false;
@@ -142,8 +144,8 @@ export const barraActiva = (): boolean => listo && activa();
 
 /**
  * El botón de verdad que hace avanzar cada paso. En el 1, "Pegar lista". En el
- * 4, "Siguiente premio" si quedan lugares de este sorteo y, si no, "Compartir el
- * resultado" (`draw.ts` le pone a uno el color de la principal); en el ensayo, "Probar otro juego",
+ * 4, "Siguiente premio" si quedan lugares de este sorteo y, si no, "Otro
+ * sorteo" (`draw.ts` le pone a uno el color de la principal); en el ensayo, "Probar otro juego",
  * que es su final.
  *
  * Sin cuenta también: "Sellar la lista" abre la ventana para entrar, con su
@@ -162,14 +164,12 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
       // «Compartir el resultado» no va (llevaría el reparto). Se decide por lo sellado y no por lo que se ve.
       const f = app.frozen;
       if (f && app.drawn && esAmigoSecreto(f, f.names.length, app.drawn.winners.length)) return null;
-      const sin = $<HTMLButtonElement>("btn-again-sin");
-      const comprobante = $<HTMLButtonElement>("btn-proof");
-      // Compartir primero si ya salieron todos: `draw.ts` (`showAgain`) le pone el color de la acción principal.
-      if (comprobante.classList.contains("primary")) return comprobante;
-      const sigue = $("again-row").style.display !== "none" && sin.style.display !== "none";
-      // Una tanda de un evento de la v3 todavía no se comparte: sin otro premio, la principal es mostrarla en grande, la misma que
-      // devuelve `showAgain` (`draw.ts`).
-      return sigue ? sin : esDeUnEvento(f) ? $<HTMLButtonElement>("btn-grande") : comprobante;
+      // Siguiente premio u Otro sorteo: `draw.ts` (`showAgain`) le pone el color de la principal a uno. Sin gente para otro premio, Otro
+      // sorteo es el que vuelve a la lista.
+      const principal = [$<HTMLButtonElement>("btn-again-sin"), document.getElementById("btn-again-nueva") as HTMLButtonElement | null].find((b) => b?.classList.contains("primary") && b.style.display !== "none");
+      if (principal && $("again-row").style.display !== "none") return principal;
+      // Una tanda de un evento de la v3 todavía no se comparte.
+      return $<HTMLButtonElement>(esDeUnEvento(f) ? "btn-grande" : "btn-proof");
     }
     case 3:
       return $<HTMLButtonElement>("btn-draw");
@@ -323,12 +323,9 @@ function pintarPasos(paso: Paso): void {
     const estado = final || n < paso ? "hecho" : n === paso ? "actual" : "falta";
     li.classList.toggle("hecho", estado === "hecho");
     li.classList.toggle("actual", estado === "actual");
-    if (estado === "actual") li.setAttribute("aria-current", "step");
-    else li.removeAttribute("aria-current");
-    const marca = li.querySelector(".p-n");
-    if (marca) marca.textContent = estado === "hecho" ? "✓" : "";
-    const e = li.querySelector(".p-e");
-    if (e) e.textContent = estado === "hecho" ? t("pasoHecho") : estado === "actual" ? t("pasoActual") : "";
+    ponerAtributo(li, "aria-current", estado === "actual" ? "step" : null);
+    ponerTexto(li.querySelector(".p-n"), estado === "hecho" ? "✓" : "");
+    ponerTexto(li.querySelector(".p-e"), estado === "hecho" ? t("pasoHecho") : estado === "actual" ? t("pasoActual") : "");
   }
 }
 
@@ -418,7 +415,7 @@ function anunciar(s: Toca): void {
 function pintarBarra(s: Toca, mostrar: boolean): void {
   const bar = $("siguiente");
   // El paso queda a la vista de la hoja de estilos: con el panel de una campaña en la página, el paso 1 no se ofrece (campana-sala.css).
-  bar.dataset.paso = String(s.paso);
+  ponerAtributo(bar, "data-paso", String(s.paso));
   const btn = $<HTMLButtonElement>("sig-btn");
   if (s.boton) {
     // Sin cuenta, el botón de verdad ya dice "Entrar para sellar" (wallet-ui.ts): la barra copia lo que dice.
@@ -431,18 +428,14 @@ function pintarBarra(s: Toca, mostrar: boolean): void {
     // Con algo que frena en los premios, lo que falta se lee arriba de la tecla de la barra y no solo en el lector (src/ficha.css).
     // Si frena, la tecla de la barra se ve apagada. Si lo que faltó fueron sorteos, no: su toque los consigue.
     const falta = s.paso === 2 ? loQueFaltaEnLaMesa() : null;
-    if (falta !== null) bar.dataset.falta = falta.frena ? "1" : "sorteos";
-    else delete bar.dataset.falta;
+    ponerAtributo(bar, "data-falta", falta === null ? null : falta.frena ? "1" : "sorteos");
     // Con la mesa por momentos, la barra lleva el modo en que se va a sellar (src/ficha.css): la ficha que lo dice quedó fuera.
     const modo = s.paso === 2 ? modoEnLaBarra() : null;
-    if (modo) {
-      btn.dataset.modo = modo.texto;
-      btn.dataset.modoEs = modo.oficial ? "oficial" : "prueba";
-    } else if (btn.dataset.modo !== undefined) {
-      delete btn.dataset.modo;
-      delete btn.dataset.modoEs;
-    }
-    btn.disabled = s.boton.disabled;
+    ponerAtributo(btn, "data-modo", modo ? modo.texto : null);
+    ponerAtributo(btn, "data-modo-es", modo ? (modo.oficial ? "oficial" : "prueba") : null);
+    apagar(btn, s.boton.disabled);
+    // Si la tecla de verdad avisa que va a pedir la huella, la de la barra también: hace lo mismo (issue 850).
+    avisoDeLaHuellaEnLaBarra(s.boton, btn);
     btn.classList.toggle("lista", s.boton.classList.contains("lista"));
     const p = $("sig-paso");
     // Con las dos cuentas, hasta dos renglones en el celular (styles.css): sin reparto, un solo renglón como siempre.
@@ -457,7 +450,7 @@ function pintarBarra(s: Toca, mostrar: boolean): void {
   if (!mostrar && s.boton && bar.contains(document.activeElement)) s.boton.focus({ preventScroll: true });
   bar.classList.toggle("on", mostrar);
   // Escondida de verdad: ni el foco ni el lector la encuentran.
-  bar.inert = !mostrar;
+  if (bar.inert !== !mostrar) bar.inert = !mostrar;
   document.body.classList.toggle("con-siguiente", mostrar);
   if (entra) medirBarra();
 }
@@ -470,7 +463,7 @@ function render(): void {
   else soltarDespierta("sorteo");
   const s = calcular();
   // El paso, a la vista de la hoja de estilos: con la lista cerrada la ficha se va, y con el resultado, la espera (ficha.css).
-  document.body.dataset.paso = String(s.paso);
+  ponerAtributo(document.body, "data-paso", String(s.paso));
   pintarPasos(s.paso);
   anunciar(s);
   avisarPaso(s);
@@ -508,7 +501,7 @@ function vigilar(boton: HTMLButtonElement | null): void {
   alVista = !$("siguiente").classList.contains("on");
   if (!boton) return;
   io?.observe(boton);
-  moBoton?.observe(boton, { attributes: true, attributeFilter: ["disabled", "aria-disabled", "class", "style"], childList: true, characterData: true, subtree: true });
+  moBoton?.observe(boton, { attributes: true, attributeFilter: ["disabled", "aria-disabled", "aria-describedby", "class", "style"], childList: true, characterData: true, subtree: true });
 }
 
 /**

@@ -8,6 +8,7 @@ import { textos } from "../idioma";
 import { USDC_MAINNET } from "../stellar/pagos";
 import type { CostoDelRetiro } from "../stellar/pagos-regla";
 import type { CuentaMirada, LecturaDeCuenta } from "../stellar/usdc-cuenta";
+import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import {
   type DatosDelEnvio,
   type DepsDeMandar,
@@ -72,6 +73,23 @@ describe("lo que se pega y lo que se elige", () => {
     expect(leerDireccion(`${OTRA.slice(0, -1)}${OTRA.endsWith("A") ? "B" : "A"}`)).toBeNull();
     expect(leerDireccion(`M${OTRA.slice(1)}`)).toBeNull();
     expect(leerDireccion("hola")).toBeNull();
+  });
+
+  it("el mensaje entero de quien ganó también sirve, como lo copia un celular, en los dos idiomas", () => {
+    for (const aviso of Object.values(AVISO_DE_QUIEN_GANO)) {
+      expect(leerDireccion(aviso.replace("{cuenta}", OTRA))).toBe(OTRA);
+      expect(leerDireccion(`\n ${aviso.replace("{cuenta}", OTRA).replace(". ", ".\n")} `)).toBe(OTRA);
+      // Mal copiada, o con algo más escrito: no se adivina.
+      expect(leerDireccion(aviso.replace("{cuenta}", OTRA.slice(0, -1)))).toBeNull();
+      expect(leerDireccion(aviso.replace("{cuenta}", `${OTRA} o ${YO}`))).toBeNull();
+      expect(leerDireccion(`${aviso.replace("{cuenta}", OTRA)} Memo: 12345`)).toBeNull();
+    }
+  });
+
+  it("de otro texto no saca la cuenta: puede traer la nota que pide otra app, y se perdería sin aviso", () => {
+    for (const pegado of [`Dirección: ${OTRA}\nMemo: 12345`, `${OTRA} 12345`, `web+stellar:pay?destination=${OTRA}&memo=12345`, `Mandalo a ${OTRA}`, ""]) {
+      expect(leerDireccion(pegado), pegado).toBeNull();
+    }
   });
 
   it("Todo, La mitad y de a 1 dólar, sin pasarse de lo que hay ni bajar de 1 dólar", () => {
@@ -179,6 +197,16 @@ describe("la ventana de Mandar", () => {
     expect(principal().disabled).toBe(true);
   });
 
+  it("una dirección pegada junto con su nota no se toma: hay que pegar cada una, y nada sale sin la nota que pide la otra app", async () => {
+    const m = mundo({ portapapeles: `Dirección: ${OTRA}\nMemo: 12345` });
+    abrir(m);
+    tocar("pegar-dir");
+    await vi.waitFor(() => expect(estado()).toBe(t("saldoMandarNoRecibe")));
+    expect(principal().disabled).toBe(true);
+    principal().click();
+    expect(m.enviados).toEqual([]);
+  });
+
   it("La mitad y de a 1 dólar cambian el monto, y el resumen lo sigue", async () => {
     await conDestino(mundo());
     tocar("mitad");
@@ -204,6 +232,17 @@ describe("la ventana de Mandar", () => {
     principal().click();
     expect(dialogo()).toBeNull();
     expect(m.enviados).toHaveLength(1);
+  });
+
+  it("la billetera que se abre en su ventana la aparta en el mismo toque, y al terminar no queda ninguna abierta", async () => {
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    await conDestino(mundo());
+    expect(apartar).not.toHaveBeenCalled();
+    principal().click();
+    expect([apartar.mock.calls.length, soltar.mock.calls.length]).toEqual([1, 0]);
+    await vi.waitFor(() => expect(soltar).toHaveBeenCalledTimes(1));
+    ponerEnElToque(undefined);
   });
 
   it("mientras se manda no se cambia nada, y el mensaje dice lo que se mandó", async () => {
@@ -780,6 +819,8 @@ describe("el modo premios: Mandar no existe", () => {
     vi.stubEnv("VITE_RAMPA", "recibir");
     expect(await depsDelSitio().enviar("XDR", YO)).toBe("no-aprobado");
     expect(firmar).toHaveBeenCalledOnce();
+    firmar.mockRejectedValueOnce(new Error("wallet-firmo-otra"));
+    expect(await depsDelSitio().enviar("XDR", YO)).toBe("firmo-otra");
     billetera.activa = null;
   });
 

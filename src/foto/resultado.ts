@@ -29,6 +29,8 @@ export interface Fila {
   breves: string[];
   /** Su premio, debajo del nombre. */
   premio?: string;
+  /** El dibujo que va adelante del renglón, si no es lo que levanta su persona: quien ganó dos premios levanta el mayor en los dos. */
+  icono?: string;
   /** Adelante de su premio, en una caja: Sin sello, en el sorteo de un evento que no se selló. */
   etiqueta?: string;
   /** Las personas de este renglón que se dibujan. */
@@ -44,9 +46,13 @@ export interface Foto {
   frase?: string;
   /** Arriba a la derecha: De prueba, o Sin sello. */
   etiqueta?: string;
+  /** El nombre del evento de este sorteo: va arriba de todo, entero. */
+  evento?: string;
   /** Arriba del nombre: Ganaron, o Ganó. Lo lleva la foto de un evento, cuyo título es el nombre del evento y va arriba de todo. */
   rotulo?: string;
   filas: Fila[];
+  /** En un evento con un renglón por persona, los mismos sorteos con uno cada uno: van si no se ven todas (`mas` cuenta sorteos). */
+  porSorteo?: Fila[];
   /** Cada fila lleva adelante su número: los turnos, y los premios que no se sabe de quién son. */
   numeradas?: boolean;
   /** Es un orden de turnos: se ven los primeros ocho aunque entren más. */
@@ -228,7 +234,7 @@ function enColumnas(medir: Medidor, f: Foto, vistas: number, columnas: number, m
       const [cx, y] = donde(i), nx = cx + sangria, linea = base(y, tam, RENGLON);
       const fila = filas[i] as Fila;
       if (f.numeradas) salida.push(suelto(medir, "numero", String(i + 1), cx, linea, tam, NOMBRE, COLOR.tinta));
-      else if (conDibujo && fila.premio) salida.push({ tipo: "premio", x: cx - Math.round(tam * 0.06), y: Math.round(y - tam * 0.12), lado: Math.round(tam * 1.24), premio: fila.quienes?.[0]?.premio ?? fila.premio });
+      else if (conDibujo && fila.premio) salida.push({ tipo: "premio", x: cx - Math.round(tam * 0.06), y: Math.round(y - tam * 0.12), lado: Math.round(tam * 1.24), premio: fila.icono ?? fila.quienes?.[0]?.premio ?? fila.premio });
       if (c.nombre.renglones.length === 1) salida.push(suelto(medir, "nombre", c.nombre.renglones[0] ?? "", nx, linea, c.nombre.tam, NOMBRE, COLOR.tinta));
       else salida.push(...renglones(medir, "nombre", c.nombre, nx, y, 1, NOMBRE, COLOR.tinta));
       if (!c.premio.length && !c.etiqueta) return;
@@ -302,10 +308,10 @@ function losQueSeVen(f: Foto, vistas: number): Quien[] {
 }
 
 /** El medio de la foto: la gente y la placa. Las dos se reparten el alto, así el nombre se lee de lejos y quien ganó se ve grande. */
-function elMedio(medir: Medidor, f: Foto, m: Medidas, W: number, { techo, piso }: Alturas): { figuras: Figura[]; placa: Pieza[]; arriba: number } {
+function elMedio(medir: Medidor, f: Foto, m: Medidas, W: number, { techo, piso }: Alturas): { figuras: Figura[]; placa: Pieza[]; arriba: number; vistas: number } {
   const una = f.filas.length === 1, todo = piso - techo - CANTO;
   const conPremio = losQueSeVen(f, f.filas.length).every((q) => q.premio);
-  const cerrar = (dentro: Bloque[], vistas: number): { figuras: Figura[]; placa: Pieza[]; arriba: number } => {
+  const cerrar = (dentro: Bloque[], vistas: number): { figuras: Figura[]; placa: Pieza[]; arriba: number; vistas: number } => {
     const alto = Math.ceil(m.aire + dentro.reduce((n, b) => n + b.alto, 0) + m.abajo), arriba = piso - CANTO - alto;
     const [color, canto] = f.enCrema ? [COLOR.crema, COLOR.cantoCrema] : [COLOR.oro, COLOR.cantoOro];
     let y = arriba + m.aire;
@@ -316,6 +322,7 @@ function elMedio(medir: Medidor, f: Foto, m: Medidas, W: number, { techo, piso }
     });
     return {
       arriba,
+      vistas,
       figuras: ponerGente(losQueSeVen(f, vistas), { x0: 10, x1: W - 10, techo, base: arriba }, f.enCrema ? "claro" : "gana"),
       placa: [{ tipo: "caja", x: 0, y: arriba, w: W, h: alto + CANTO, color: canto }, { tipo: "caja", x: 0, y: arriba, w: W, h: alto, color }, ...textos],
     };
@@ -373,8 +380,8 @@ function encabezado(medir: Medidor, f: Foto, x: number, w: number, y: number, la
     const suya = marca(lado);
     // Un nombre largo al lado de la etiqueta usa un renglón más antes que una letra que no se lee.
     piezas.push(...(suya.some((p) => p.tipo === "texto" && p.que === "marca" && p.tam < PISO) ? marca(Math.round(lado * 1.8)) : suya));
-  } else if (f.rotulo) {
-    const c = encajar(medir, f.titulo, libre, Infinity, { tope: Math.round(lado * 0.6), piso: 40, maximo: 2, alto: 1.04, letra: TITULO });
+  } else if (f.evento || f.rotulo) {
+    const c = encajar(medir, f.evento || f.titulo, libre, Infinity, { tope: Math.round(lado * 0.6), piso: 40, maximo: 2, alto: 1.04, letra: TITULO });
     piezas.push(...renglones(medir, "titulo", c, x, y, 1.04, TITULO, COLOR.crema));
   }
   return piezas;
@@ -392,7 +399,12 @@ function escenaEntera(medir: Medidor, f: Foto, m: Medidas, W: number, H: number,
   const cajas = cajasDe(cabeza), cerca = Math.min(...cajas.map((c) => Math.max(c.x - W / 2, W / 2 - c.x - c.w)));
   const entra = !cajas.length || (losQueSeVen(f, f.filas.length).length === 1 && cerca >= LIBRE_AL_MEDIO);
   const techo = entra ? a.techo : Math.max(...cajas.map((c) => c.y + c.h));
-  const { figuras, placa, arriba } = elMedio(medir, f, m, W, { ...a, techo });
+  const { figuras, placa, arriba, vistas } = elMedio(medir, f, m, W, { ...a, techo });
+  // Un renglón por persona vale si se ven todas: contar a las que faltan como sorteos diría que hubo más sorteos.
+  if (f.porSorteo && vistas < f.filas.length) {
+    const { porSorteo: filas, ...resto } = f;
+    return escenaEntera(medir, { ...resto, filas }, m, W, H, a, cabeza);
+  }
   const [primera] = figuras, sola = figuras.length === 1 && primera?.nivel === "grande" ? primera : null;
   const marco = primera ? MARCO[primera.nivel][primera.gesto === "gana" ? "gana" : "quieta"] : null;
   const medio = primera && marco ? Math.round(primera.y - marco.alto * primera.celda * 0.62) : arriba - 200;

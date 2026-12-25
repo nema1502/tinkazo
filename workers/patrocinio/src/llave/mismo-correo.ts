@@ -16,8 +16,8 @@
  * Con esa huella se buscan los del otro camino. Si el portero todavía no conoce el correo de alguno (un regalo sin conciliar, una
  * ficha que no se pudo leer en ese momento), no se ven: ese canje sale como antes, y el que no se pudo leer queda anotado.
  *
- * Solo lee, sin esperas: se llama adentro de la transacción del canje. Las tablas opcionales (`canjes_correo`, `uniones` y
- * `huellas_del_libro`) se leen cada una por su lado: si una falta, los otros lazos siguen. Si una de las de siempre no se puede
+ * Solo lee, sin esperas: se llama adentro de la transacción del canje. Las tablas opcionales (`canjes_correo`, `uniones`,
+ * `huellas_del_libro` y `cuentas_de_correo`) se leen cada una por su lado: si una falta, los otros lazos siguen. Si una de las de siempre no se puede
  * leer, no ata a nadie y el canje es el de siempre. Los prefijos van escritos acá (son los de `personas.ts`, que importa
  * `altas.ts`): una prueba comprueba que son los mismos.
  */
@@ -35,7 +35,7 @@ const REF_DEL_REGALO_DEL_PROVEEDOR = "gratis:";
 const SIN_CORREO_DEL_LIBRO = "sin-correo";
 
 /**
- * Las filas de una consulta a una tabla opcional de la llave (`canjes_correo`, `uniones` o `huellas_del_libro`), o ninguna si la
+ * Las filas de una consulta a una tabla opcional (`canjes_correo`, `uniones`, `huellas_del_libro` o `cuentas_de_correo`), o ninguna si la
  * tabla falta o no se puede leer (`TABLAS_OPCIONALES_DE_LLAVE`): sin ella, los demás lazos siguen.
  */
 function filasOpcionales(sql: Sql, q: string, ...a: unknown[]): Array<Record<string, unknown>> {
@@ -74,7 +74,7 @@ function huellasDe(sql: Sql, usuario: string, conocidas: readonly string[]): Set
 /**
  * Quiénes son `usuario` en el otro camino, por la huella de su correo o por su unión: de una persona de la llave, los usuarios
  * del proveedor con ese correo (por su regalo, por un canje anotado o por el índice del libro) y los unidos a ella; de un usuario
- * del proveedor, las personas de la llave con ese correo y la persona a la que está unido.
+ * del proveedor, las personas de la llave con ese correo o nacidas con un código en ese buzón, y la persona a la que está unido.
  * `conocidas` son huellas de `usuario` que ya se saben (la de su ficha, recién leída). Nunca él mismo. Sin nada que los ate, o si
  * algo no se puede leer, ninguno. Nunca lanza.
  */
@@ -95,6 +95,8 @@ export function delMismoCorreo(sql: Sql, usuario: string, conocidas: readonly st
         for (const f of filasOpcionales(sql, "SELECT usuario FROM huellas_del_libro WHERE huella = ?", h)) otros.add(String(f.usuario));
       } else {
         for (const f of filas("SELECT persona FROM personas WHERE huella_correo = ?", h)) otros.add(String(f.persona));
+        // Las que nacieron con un código en ese buzón, también con una etiqueta: su propia huella es otra (`cuentas-de-correo.ts`).
+        for (const f of filasOpcionales(sql, "SELECT persona FROM cuentas_de_correo WHERE buzon = ?", h)) otros.add(String(f.persona));
         const u = filas("SELECT camino, quien FROM regalos_unicos WHERE huella = ?", h)[0];
         if (u && esDeLaLlave(u.camino)) otros.add(String(u.quien));
       }

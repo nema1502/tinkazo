@@ -1,0 +1,54 @@
+/* El botón del sonido, el mismo en todos lados (#852): arriba a la derecha, con el parlante y si está prendido. Va adonde está la
+   persona (`sonido-a-mano.ts`): la barra de la herramienta, la espera, la tarjeta del juego, el juego y el resultado. */
+body[data-mundo] #st-sound#st-sound {
+  --ico-lado: 24px;
+  display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-width: 48px; min-height: 48px; margin: 0; padding: 0 12px; border: 0; border-radius: 14px;
+  background: rgb(23 17 38 / .72); color: #f6efe2; box-shadow: none; font: 800 16px/1 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; letter-spacing: 0; text-transform: none; white-space: nowrap; cursor: pointer;
+}
+body[data-mundo] #st-sound#st-sound:hover { background: rgb(50 40 67 / .96); }
+body[data-mundo] #st-sound#st-sound:active { transform: translateY(2px); }
+body[data-mundo] #st-sound#st-sound:focus-visible { outline: 3px solid #f6efe2; outline-offset: 3px; }
+/* Apagado se nota sin leer: el parlante tachado y el borde. */
+body[data-mundo] #st-sound#st-sound[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #ffb3dd; color: #ffd9ee; }
+
+/* En la barra de la herramienta, como los que tiene al lado: solo el parlante. */
+body[data-mundo] header #st-sound#st-sound { min-width: 44px; min-height: 44px; padding: 0; border-radius: 12px; background: var(--mu-panel, #fffaf0); color: var(--mu-tinta, #191919); box-shadow: 0 3px 0 var(--mu-sombra, rgb(0 0 0 / .18)); }
+body[data-mundo] header #st-sound#st-sound:focus-visible { outline-color: var(--mu-tinta, #191919); }
+body[data-mundo] header #st-sound#st-sound > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body[data-mundo] header #st-sound#st-sound[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #c2247c; color: #a01463; }
+
+body[data-mundo] :is(.game-card, .sg) > #st-sound#st-sound { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
+/* En el resultado, al lado de cerrar y del mismo tamaño, solo con el parlante. Desde el golpe, cuando cerrar todavía no está: así no
+   aparece justo donde alguien va a tocar el sonido. --sg-son es lo que ocupa: el logo de quien organiza, el
+   título y el aviso del ejemplo se corren eso, sobre las medidas de show.css, y nada queda tapado. */
+.sg:has(> #st-sound) { --sg-lado-x: max(48px, calc(var(--sg-alto, 56px) * .8)); --sg-son: calc(var(--sg-lado-x) + 8px); }
+body[data-mundo] .sg > #st-sound#st-sound { right: calc(max(12px, env(safe-area-inset-right, 0px)) + var(--sg-son)); width: var(--sg-lado-x); min-height: var(--sg-lado-x); padding: 0; }
+body[data-mundo] .sg > #st-sound#st-sound > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body[data-mundo] .sg:is(.sg-retrato, .sg-todos) .sg-nota { max-width: calc(100vw - 96px - var(--sg-son, 0px)); }
+body[data-mundo] :is(.sg:has(> #st-sound) .sg-titulo, #_#_#_) { padding-right: calc(64px + var(--sg-son, 0px)); }
+body[data-mundo] .sg-retrato .sg-logo { max-width: calc(100vw - 94px - 92px * var(--sg-escala) - var(--sg-son, 0px)); margin-right: var(--sg-son, 0px); }
+body[data-mundo] .sg-todos .sg-logo { margin-right: var(--sg-son, 0px); }
+@media (max-width: 699px) { body[data-mundo] .sg-todos .sg-logo { max-width: calc(100% - var(--sg-lq) - 80px - var(--sg-son, 0px)); margin-right: calc(62px + var(--sg-son, 0px)); } }
+/* En el celular parado el aviso del ejemplo le deja lugar a los dos y baja en tres o cuatro renglones: el logo va debajo. */
+body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 94px; }
+@media (max-width: 339px) { body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 114px; } body[data-mundo] .sg-todos:has(.sg-nota) .sg-logo { margin-top: 68px; } }
+/* Con el QR al otro lado, en el más angosto la firma del logo no entra en un renglón: va en dos, y el QR no la tapa. */
+@media (max-width: 359px) { body[data-mundo] .sg-retrato:has(.sg-qr:not([hidden])) .sg-logo .logo-hecho .logo-firma { display: block; } }
+/* Con todos juntos en un celular parado, al lado de cerrar está el título: va debajo de cerrar, en su misma columna. */
+@media (max-width: 699px) and (min-height: 521px) {
+  .sg-todos:is(.sg-con-qr, :has(.sg-nota)):has(> #st-sound) { --sg-son: 0px; }
+  body[data-mundo] .sg-todos:is(.sg-con-qr, :has(.sg-nota)) > #st-sound#st-sound { top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--sg-lado-x) + 8px); }
+}
+
+/* En el juego los demás botones se van solos para dejar ver. Este queda: apagar el sonido no se busca. */
+body[data-mundo] .stadium:not(.st-vivo) .st-actions:has(> #st-sound) { opacity: 1; pointer-events: none; }
+body[data-mundo] .stadium .st-actions:has(> #st-sound) > button { transition: opacity .35s ease; }
+body[data-mundo] .stadium:not(.st-vivo) .st-actions:not(:focus-within):has(> #st-sound) > button:not(#st-sound) { opacity: 0; }
+body[data-mundo] .stadium .st-actions > #st-sound#st-sound { order: 2; pointer-events: auto; }
+@media (min-width: 900px) {
+  body[data-mundo] :is(.stadium, .sg, .game-card, .espera) #st-sound#st-sound { --ico-lado: max(24px, 2.6vh); font-size: max(16px, 2vh); }
+  /* En el juego se lee desde el fondo de la sala, igual que Saltar (docs/ux.md, Los umbrales). */
+  body[data-mundo] :is(.stadium, .game-card) #st-sound#st-sound { font-size: clamp(16px, 2.6vh, 44px); }
+}
+/* En un celular angosto y con cuenta no entran todos con el nombre: queda la llama. */
+@media (max-width: 400px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header:has(#mesa-ficha-modo:not([hidden])) .wm-text { display: none; } }

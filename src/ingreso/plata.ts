@@ -48,7 +48,7 @@ export function abrirLaPlataAlEntrar(ahora: () => number = Date.now): void {
     if (!/^G[A-Z2-7]{55}$/.test(quien) || ahora() > hasta || modoDeRampa() === "apagada") return;
     void import("../ui/saldo")
       .then((m) => {
-        if (!enPlenoMomento() && !document.querySelector(".modal-back, .cuenta-lista")) m.abrirSaldo({ address: quien });
+        if (!enPlenoMomento() && !document.querySelector(".modal-back, .ent-velo, .cuenta-lista")) m.abrirSaldo({ address: quien });
       })
       .catch(() => undefined);
   };

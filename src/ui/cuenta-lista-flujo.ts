@@ -1,5 +1,6 @@
 import { app } from "../state";
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
+import { sePuedePedir } from "../pedir-eventos";
 import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { campanasActivo } from "../campana/bandera";
 import { VIDA_PREMIO_MS, esInvitada, leerPremio, marcarPremio, soltarInvitada, soltarPremio } from "../campana/invitada";
@@ -534,9 +535,9 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         pasarAPrueba: () => modo.pasarAModo("testnet"),
         practicarEnPrueba: () => modo.practicarEnPrueba(),
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),
-        // Con el correo, la ventana abre con el correo a la vista (detrás de Otras formas de entrar, desplegado).
+        // Con el correo, la ventana abre con el correo a la vista, y es la del proveedor: su cuenta, con sus dólares, está ahí.
         // Quien venía de su sesión de Tinkazo volvió a ella al cerrar esa cuenta: ahí `entrar` no abriría nada, y la ventana sigue a Google.
-        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ otras: true }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
+        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
         recargar: () => recargarElPaso(),
       },
       {
@@ -928,9 +929,10 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
  * persona sigue acá: pagar abre la ventana de los paquetes (`pago-paquete.ts`) con el producto y la cantidad, el cupón
  * abre su campo en «Dejá tu cuenta lista» (como al entrar, salvo desde el sello) y Prueba pasa a Prueba. Devuelve `true`
  * si sumó sorteos, por el pago, el cupón o el regalo. Con la cuenta de quien ya salió en otra pestaña no abre nada y lo dice (#718):
- * esa cuenta queda solo para terminar el sorteo ya sellado. Nunca lanza.
+ * esa cuenta queda solo para terminar el sorteo ya sellado. Con `sigue`, como en `ParaGrabar`: si dice que no cuando ya bajó, no se
+ * abre, y si no bajó, no se avisa. Nunca lanza.
  */
-export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja } = {}): Promise<boolean> {
+export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja; sigue?: () => boolean } = {}): Promise<boolean> {
   if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const desde = o.desde ?? "ficha";
   const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -959,6 +961,8 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     );
   } catch (e) {
     console.warn("[tinkazo] no se pudo bajar la ventana de sumar sorteos", e);
+    // Desde el enlace de sumar eventos nadie tocó nada en esta página: con el sorteo ya empezado, esto no lo frena y no se dice.
+    if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && o.sigue && !o.sigue()) return false;
     avisarQueNoCargo();
     return false;
   }
@@ -977,12 +981,16 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     const venta = conAcceso?.oferta && compra ? { oferta: conAcceso.oferta, orden: compra.orden, pago: compra.pago, saldo: conAcceso.saldo } : null;
     // La compra con QR, solo con su bandera en el build: apagada, no se baja nada ni se pregunta nada. Con la llave, no.
     const qr = venta && conAcceso && !conLlave && compraQrActiva() ? await compraConQr(wp, ui, sesion, { oferta: venta.oferta, refrescarCupo: () => conAcceso.refrescarCupo() }) : null;
+    if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && o.sigue && !o.sigue()) return false;
     // Con una compra con QR ya cargada el dinero puede estar en camino: Tu compra la retoma donde quedó.
     const enCurso = qr?.compraQr.abierta?.cargada ? qr.compraQr.abierta.producto : null;
     if (qr && enCurso) {
       qr.alQr(enCurso);
       return false;
     }
+    // Quiero más eventos (#775): nunca desde el sello ni con un sorteo sin terminar. En un aparato que sella con la llave tampoco: lo que le
+    // queda es de su cuenta de Tinkazo, y ahí lo ofrecen Tu cuenta y la pantalla de la llave. Si no bajó lo que mira el sorteo, no va.
+    const momento = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && sePuedePedir() && desde !== "sello" && !conLlave ? await import("./sorteo-sin-terminar").catch(() => null) : null;
     const eleccion = await hoja.abrirHojaDeSumar({
       desde,
       venta: venta !== null,
@@ -1001,6 +1009,7 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
       // Con la llave no hace falta un acceso de la cuenta de Google: lo de la llave es de la persona.
       acceso: desde === "cuenta" && !llave ? () => accesoDeLaCuenta(cuenta) : async () => true,
       recibir: () => recibirRegalo(),
+      ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && momento && !momento.sorteoSinTerminar() ? { pedir: { leer: () => loQueSePuedePedir(cuenta), puede: () => !momento.sorteoSinTerminar() } } : {}),
     });
     switch (eleccion.que) {
       case "regalo":
@@ -1059,6 +1068,18 @@ async function accesoDeLaCuenta(cuenta: string | null): Promise<boolean | null> 
 }
 
 /**
+ * Quiero más eventos (#775) es para quien se quedó sin ninguno: el mes de los gratis que ya recibió, o `null` si le queda alguno, si tiene
+ * uno abierto hoy o si no se pudo leer. Con cualquier duda no se ofrece, porque el mensaje dice que se le acabaron.
+ */
+async function loQueSePuedePedir(cuenta: string | null): Promise<{ mes: string | null } | null> {
+  if (!cuenta) return null;
+  const [regalo, e] = await Promise.all([leerElRegalo(), import("../stellar/patrocinador").then((m) => m.estadoDelPatrocinio(cuenta))]);
+  if (!regalo.leido || e.rige === "cerrado" || !e.oficial?.acceso || e.oficial.sorteos?.quedan !== 0) return null;
+  const abierto = e.oficial.evento?.abierto;
+  return abierto && abierto.quedan > 0 && abierto.termina > Date.now() ? null : { mes: regalo.mesRecibido ?? null };
+}
+
+/**
  * El acceso del servidor con la sesión de ahora, solo si sabe pedir el regalo; si no, `null`. Fuera de Oficial con una
  * cuenta de Google o de correo, o si no se pudo bajar, también `null`. Nunca lanza.
  */
@@ -1090,6 +1111,10 @@ export interface LecturaDelRegalo {
    * para el servidor). Sin el campo, vale toda la carga.
    */
   hasta?: number;
+  /** El mes del regalo para el servidor (`AAAA-MM`), si ya lo recibió: el que viene tiene más (#775). */
+  mesRecibido?: string;
+  /** El servidor contestó si hay un regalo para pedir (#775). Sin el campo, `disponible` en `null` puede ser que no se supo. */
+  leido?: true;
 }
 
 const SIN_LECTURA: LecturaDelRegalo = { disponible: null, nuncaTuvo: null };
@@ -1151,7 +1176,7 @@ export async function leerElRegalo(): Promise<LecturaDelRegalo> {
     const b = r.datos.bienvenida;
     // Sin el gratis por mes en el sitio, los sorteos de un mes siguiente no se ofrecen: el sitio promete un solo regalo.
     const seOfrece = b?.estado === "lista" && (sabido.hasta !== null || b.renovacion !== true);
-    return { disponible: seOfrece && b ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b), ...plazo };
+    return { disponible: seOfrece && b ? b.sorteos : null, nuncaTuvo: nuncaTuvoSorteos(r.datos.acceso, b), ...plazo, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && g && !b && sabido.hasta !== null ? { mesRecibido: g.mes } : {}), ...(import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS ? { leido: true as const } : {}) };
   }, olvidar);
   regaloSabido = sabido;
   return sabido.promesa;
@@ -1206,10 +1231,12 @@ export async function recibirRegalo(): Promise<ReciboDelRegalo> {
   }
   if (r?.ok) {
     const { regalo, sorteos } = r.datos;
+    // Contestó: ya no hay un regalo para pedir, y se sabe.
+    if (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) pedido.promesa = pedido.promesa.then((l) => ({ ...l, leido: true as const }));
     const conSorteos = sorteos.quedan > 0;
     // Tuvo sorteos: ya no se dice que nunca los tuvo.
     const tuvo = (): void => {
-      if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false, ...plazo });
+      if (regaloSabido === pedido) pedido.promesa = Promise.resolve({ disponible: null, nuncaTuvo: false, ...plazo, ...(import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS ? { leido: true as const } : {}) });
     };
     // Sin el gratis por mes en el sitio, como siempre: con sorteos en la cuenta llegó y el sello sigue, sin ellos no.
     if (hasta === null) {
@@ -1290,7 +1317,7 @@ async function compraConQr(
 
 /** Lo que sigue fuera de Tu compra: entrar de nuevo, proteger la cuenta o usar un cupón. Lo demás solo cierra. */
 async function afueraDeLaCompra(accion: import("./compra-qr").AccionDeAfuera, wp: typeof import("../stellar/wallet-pollar"), ui: typeof import("./wallet-ui")): Promise<void> {
-  if (accion === "entrar") return void (wp.pollarWallet.label === "Email" ? ui.openPicker({ otras: true }) : ui.entrar());
+  if (accion === "entrar") return void (wp.pollarWallet.label === "Email" ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.entrar());
   if (accion === "proteger") return void (await abrirDesdeTusDolares());
   if (accion === "usar-cupon") return void (await abrirParaElError("sello", null, { cupon: "escribir" }));
 }

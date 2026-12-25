@@ -122,7 +122,7 @@ export const sonda = (noCuenta = NO_CUENTA) => `(() => {
     const raya = subrayado(el, window);
     const enlace = el.closest('a');
     const maquina = !!enlace && /mono/i.test(getComputedStyle(enlace).fontFamily + ' ' + enlace.className);
-    salida.push({ noCuenta: !!el.closest(NO_CUENTA), donde: camino(el), texto: texto.trim().replace(/\\s+/g, ' '), color: estilo.color, borde: estilo.borderTopWidth !== '0px' ? estilo.borderTopColor : '', bordes: bordesDe(el, estilo), subrayado: raya, maquina, ficha: !!el.closest('#sec-participants'), terminos: !!el.closest('.hero-terminos, .login-terminos') });
+    salida.push({ noCuenta: !!el.closest(NO_CUENTA), donde: camino(el), texto: texto.trim().replace(/\\s+/g, ' '), color: estilo.color, borde: estilo.borderTopWidth !== '0px' ? estilo.borderTopColor : '', bordes: bordesDe(el, estilo), subrayado: raya, maquina, ficha: !!el.closest('#sec-participants'), terminos: !!el.closest('.hero-terminos, .login-terminos, .ent-legal') });
   };
   // Un título que se anima letra por letra se lee entero: la primera letra lleva la palabra y las demás no se cuentan de nuevo.
   const letra = (el) => el.children.length === 0 && [...el.textContent.trim()].length <= 1;

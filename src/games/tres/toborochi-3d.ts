@@ -1,6 +1,6 @@
 import {
   BackSide, BufferAttribute, BufferGeometry, CircleGeometry, Color, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute,
-  Fog, FrontSide, Group, HemisphereLight, type InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SphereGeometry,
+  Fog, FrontSide, Group, HemisphereLight, type InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, RingGeometry, SphereGeometry,
   Object3D, RepeatWrapping, Vector3, type Material,
 } from "three";
 import { hashDe } from "../pixi/kit/azar";
@@ -11,18 +11,18 @@ import { entornoDelEquipo3D, nivelInicial3D } from "./calidad";
 import { CIELOS, SombrasDeContacto, esparcirPorHash } from "./escena";
 import { Instancias } from "./figuras";
 import { hash, sinAzarDeTres } from "./ids";
-import { Basura, definir3D } from "./motor";
+import { Basura, compilarYa, definir3D } from "./motor";
 import type { Motor3D } from "./motor";
 import { crearAve } from "./toborochi-3d-ave";
 import type { ConFiesta, LugarDeFiesta, MundoDeFiesta } from "./fiesta";
 import { crearFiesta } from "./toborochi-3d-fiesta";
 import { DE_SOMBRERO, crearGenteDelArbol } from "./toborochi-3d-gente";
 import { prepararGente, tomarMoldes, usarLoPreparado, type Moldes } from "./toborochi-3d-moldes";
-import { aMundo, camaraParaMotor, distanciaDe, fiestaEn, perfilEn, porLaMirada, profMax, suave, type EntradaToborochi, type PantallaFlor } from "./toborochi-3d-mapa";
+import { aMundo, camaraParaMotor, distanciaDe, fiestaEn, perfilEn, porLaMirada, profMax, suave, type EntradaToborochi, type PantallaFlor, type FlorE } from "./toborochi-3d-mapa";
 import { APLASTE, capasDeFlores, copaDe, fondoDelTronco, panzaDe } from "./toborochi-3d-copa";
 import { geoCorazon, geoEspina, geoFlor, geoFlorChica, geoMata, geoPetalo, geoRacimo, geoRamas, geoTronco, radioDelTronco, type MedidasTronco, type RamaFija } from "./toborochi-3d-piezas";
 import { escala3D } from "./camara";
-import type { Fabrica3D, Lanzador, Vista3D } from "./tipos";
+import type { OpcionesVista, Fabrica3D, Lanzador, Vista3D } from "./tipos";
 
 export type { EntradaToborochi, FlorE, PantallaFlor } from "./toborochi-3d-mapa";
 
@@ -116,6 +116,10 @@ const SUELTAS = 110;
 const TRAMOS_RAYA = 30;
 /** Cuánto baja la luz de todo lo demás en el silencio, y cuánto enciende el golpe a la copa. */
 const PENUMBRA = 0.62;
+/** Lo que mide el hueco de quien se fue, contra su flor, lo que queda vacío adentro, y de qué color es. Es un aro: con la forma de la flor parecía una más. */
+const HUECO = 0.7, VACIO = 0.7, HUECO_NOCHE = 0x7a2a5c, HUECO_DIA = 0x9a3f74;
+/** Cuántos pétalos saltan cuando alguien se suelta. */
+const ESTALLA = 9;
 const LUZ_COPA = [1.14, 0.98, 0.8] as const;
 /** Hasta cuántas flores llevan el contorno fino; con más, uno de menos caras. Todas lo llevan: es lo que las distingue de las de adorno. */
 const CONTORNO_FINO = 60;
@@ -304,7 +308,7 @@ export const fabrica: Fabrica3D<EntradaToborochi> = (motor, o) => {
 
 /* ----------------------------------------------------------- el armado del mundo */
 
-function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0: EntradaToborochi, moldes: Moldes | null): Armado {
+function armar(delShow: Motor3D, o: Pick<OpcionesVista, "tema" | "caja">, P: Paleta, e0: EntradaToborochi, moldes: Moldes | null): Armado {
   // Todo lo que se arma acá se anota en una bolsa propia, también lo que arman la gente, el colibrí y la fiesta: al cambiar el tamaño
   // de la pantalla el mundo se arma otra vez, y el de antes se tiene que ir entero. Lo demás del motor es el de siempre.
   const basura = new Basura(), motor = Object.create(delShow, { basura: { value: basura } }) as Motor3D;
@@ -612,6 +616,11 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
   const petalos = new Instancias(florGeo, matPetalo, n, basura);
   const matBorde = basico(BLANCO, { side: FrontSide });
   const contornos = new Instancias(reg(n <= CONTORNO_FINO ? geoFlor(0.065) : geoFlor(0.13, 3)), matBorde, n, basura);
+  // Donde alguien se soltó queda su lugar vacío: un aro.
+  const huecos = new Instancias(reg(new RingGeometry(VACIO, 1, n <= CONTORNO_FINO ? 28 : 14)), basico(BLANCO, { side: FrontSide }), n, basura);
+  huecos.malla.userData.figura = "hueco";
+  huecos.malla.renderOrder = -6;
+  agregar(huecos.malla);
   const estambres = new Instancias(reg(geoCorazon()), basico(BLANCO, { vertexColors: true, side: DoubleSide }), n, basura);
   for (const x of [contornos, petalos, estambres]) {
     x.malla.userData.figura = "flor";
@@ -629,6 +638,11 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
   const rosaDe = (i: number): number => mezcla(ROSAS[Math.floor(hashDe(i, 5) * 3)] as number, 0xffffff, P.rosaMezcla);
   const clave = new Int16Array(n).fill(-1);
   const colorTmp = new Color();
+  const HUECO_DE = noche ? HUECO_NOCHE : HUECO_DIA;
+  const ponerHueco = (en: number, f: FlorE, plano: number): void => {
+    const q = mundoAD(f.ox, f.oy, (capas.get(`${f.u}|${f.v}`) ?? 0) * plano), r = g.r * HUECO * suave(f.solto / 0.18);
+    huecos.poner(en, q.X, q.Y - 0.1 * g.r, q.Z - 0.06 * g.r, r, r, r, 0);
+  };
 
   // La profundidad de cada flor sale de su lugar en la copa: dos que se pisan en la pantalla van en capas distintas.
   const capas = new Map<string, number>();
@@ -729,9 +743,15 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
       }
       petalos.ponerMatriz(i, flor);
       estambres.ponerMatriz(i, flor);
-      contornos.ponerMatriz(i, mP.multiplyMatrices(flor, brilla ? locBordeOro : locBorde));
+      // La flor de sombrero va sin contorno.
+      contornos.ponerMatriz(i, f.solto >= 0 && f.suelo ? cero : mP.multiplyMatrices(flor, brilla ? locBordeOro : locBorde));
     });
-    for (const x of [petalos, estambres, contornos]) x.fin();
+    // Cuando alguien se suelta su lugar no se cierra: queda su aro vacío, que de lejos dice cuántos faltan. Todos son del mismo color.
+    let hay = 0;
+    for (const f of e.flores) if (f && f.solto >= 0) ponerHueco(hay++, f, plano);
+    (huecos.malla.material as MeshBasicMaterial).color.setHex(HUECO_DE).multiplyScalar(1 - PENUMBRA * e.apaga);
+    huecos.usar(hay);
+    for (const x of [petalos, estambres, contornos, huecos]) x.fin();
 
     /* ----------------------------------------------------------------- el colibrí */
     const cb = e.colibri;
@@ -814,6 +834,19 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
           petalo(np++, x, Math.max(2, g.suelo - y), DZ + g.r * (1.4 + 1.6 * hash(m, 43)) + Math.sin(an) * g.r, tPet * 1.15, tPet * 1.15, u * 10 + m, m % 4 ? 0xff97c6 : 0xffc9de);
         }
       }
+      // Al soltarse, un estallido de pétalos donde estaba su flor, y otro más chico donde pisa. En un equipo justo, con la mitad.
+      const cadaUna = motor.ajustes.nivel === "baja" || motor.ajustes.nivel === "minima" ? 5 : ESTALLA;
+      if (tau < 0) for (let i = 0; i < n; i++) {
+        const f = e.flores[i];
+        if (!f || f.solto < 0) continue;
+        const pisa = f.suelo && f.hace < 0.5, u = pisa ? f.hace / 0.5 : f.solto / 0.6;
+        if (u >= 1) continue;
+        const Q = mundoAD(pisa ? f.px : f.ox, pisa ? f.py : f.oy, 0), cuantos = pisa ? Math.ceil(cadaUna / 2) : cadaUna;
+        for (let m = 0; m < cuantos && np < CAEN[0] + AIRE + REMOLINO_MAX; m++) {
+          const an = 6.28 * (m + hash(i * 13 + m, 56)) / cuantos, lejos = g.r * (0.5 + 1.7 * Math.sqrt(u)) * (0.7 + 0.5 * hash(i * 13 + m, 57)), mide = g.r * 0.26 * (1 - 0.7 * u * u);
+          petalo(np++, Q.X + Math.cos(an) * lejos + e.viento * g.r * u, Math.max(2, Q.Y + Math.sin(an) * lejos * (pisa ? 0.35 : 0.9) + (pisa ? 0.3 : 0.2 - 1.1 * u * u) * g.r), 4 * g.r + 0.3 * lejos, mide, mide, an + u * 5, m % 3 ? 0xff6fb0 : 0xffffff);
+        }
+      }
       if (tau >= 0 && tau < 3.2 && e.ganador >= 0) {
         const q = e.flores[e.ganador];
         if (q) {
@@ -894,11 +927,7 @@ function armar(delShow: Motor3D, o: { tema: "claro" | "oscuro" }, P: Paleta, e0:
     const viaAve = ave.grupo.visible, viaRayas = rayas.visible;
     ave.grupo.visible = true;
     rayas.visible = true;
-    try {
-      motor.renderer.compile(motor.escena, motor.camara);
-    } catch {
-      // Si no puede, compila al dibujar el primer cuadro.
-    }
+    compilarYa(motor, o.caja);
     ave.grupo.visible = viaAve;
     rayas.visible = viaRayas;
   }

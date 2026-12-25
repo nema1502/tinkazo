@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   destinos: [] as (string | undefined)[],
   cambia: true,
   tipo: "sin" as "sin" | "propia" | "sitio" | "prueba",
+  billetera: "Varial",
 }));
 
 /** Cuántos sorteos de regalo dice el servidor que da hoy (`regaloAbierto`, de los precios). */
@@ -62,10 +63,13 @@ vi.mock("../stellar/wallet-lite", () => ({
       : {
           address: "GAAA",
           kind: h.tipo === "prueba" ? "guest" : "external",
-          label: h.tipo === "prueba" ? "Cuenta de prueba" : h.tipo === "propia" ? "Varial" : "Google",
+          label: h.tipo === "prueba" ? "Cuenta de prueba" : h.tipo === "propia" ? h.billetera : "Google",
           ...(h.tipo === "sitio" ? { submitsItself: true } : {}),
         },
 }));
+
+// En una compu, donde anda Varial.
+vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("hover: hover") }));
 
 describe("la hoja para cambiar de modo", () => {
   it("un sorteo sellado esperando su número bloquea el cambio", () => {
@@ -218,6 +222,24 @@ describe("la guarda del cambio de modo, en un solo lugar", () => {
     setLang(lang);
     abrirHojaDeModo();
     expect(document.querySelector(".modo-cuenta")?.textContent).toBe(texto);
+  });
+
+  it("con una billetera que en Oficial no se ofrece, la hoja dice que allá se entra de nuevo, y al pasar se pide entrar", () => {
+    h.tipo = "propia";
+    h.billetera = "Albedo";
+    try {
+      abrirHojaDeModo();
+      expect(document.querySelector(".modo-cuenta")?.textContent).toBe("En Oficial entrás de nuevo. Tu cuenta de Prueba te espera.");
+      expect(pasarAModo("mainnet")).toBe(true);
+      expect([h.destinos, sessionStorage.getItem(MARCA_INGRESAR)]).toEqual([["sortear"], "1"]);
+      // Con una cuenta guardada allá, esa la espera.
+      sessionStorage.clear();
+      saveSessionKind("google", "mainnet");
+      expect(pasarAModo("mainnet")).toBe(true);
+      expect(sessionStorage.getItem(MARCA_INGRESAR)).toBeNull();
+    } finally {
+      h.billetera = "Varial";
+    }
   });
 
   it("con una billetera propia no avisa de otra cuenta en ninguno de los dos sentidos", () => {

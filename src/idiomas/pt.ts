@@ -59,9 +59,7 @@ export const PT: Readonly<Record<string, string>> = {
   h1: 'Sorteios <span class="hl"><span class="hl-t">justos</span></span>, no telão.',
   lead: "Cole a sua lista e veja quem ganha.",
   ctaHero: "Entrar e sortear grátis",
-  ctaGoogle: "Entrar com o Google e sortear grátis",
   ctaGo: "Ir para o sorteio",
-  ctaOtras: "Outras formas de entrar",
   entrarTerminos: 'Ao entrar, você aceita os <a href="/terminos.html">termos</a>.',
   ctaJusto: "Como sei que é justo?",
   ctaDemo: "Ver uma demo",
@@ -192,6 +190,10 @@ export const FRASES_DEL_COSTO: Readonly<Record<string, string>> = {
     "Se a sua empresa sorteia prêmios em dólares digitais, paga 2% dos prêmios, com um mínimo de 1,50 dólares digitais, e 50 centavos por prêmio enviado pelo Tinkazo a quem ganha.",
   "Participar, comprobar y recibir un premio son gratis siempre.": "Participar, conferir e receber um prêmio são grátis, sempre.",
   "Retirar cuesta 50 centavos.": "Sacar custa 50 centavos.",
+  // Con un costo propio para mandar un premio, los dos vienen con su moneda y el número pasa tal cual (`textosPt`).
+  "Si tu empresa sortea premios en dólares digitales, paga 2 % de los premios, con un mínimo de 1,50 dólares digitales, y US$ {n} por cada premio que se manda desde Tinkazo a quien gana.":
+    "Se a sua empresa sorteia prêmios em dólares digitais, paga 2% dos prêmios, com um mínimo de 1,50 dólares digitais, e US$ {n} por prêmio enviado pelo Tinkazo a quem ganha.",
+  "Retirar cuesta US$ {n}.": "Sacar custa US$ {n}.",
 };
 
 /** Cada frase por su traducción, o `null` si falta la de alguna. Un punto adentro de un número no corta la frase. */
@@ -204,10 +206,16 @@ export function porFrases(es: string, frases: Readonly<Record<string, string>>):
   return salida.every((f) => f !== undefined) ? salida.join(" ") : null;
 }
 
-/** Los textos en portugués para la página, con la respuesta del costo si se puede decir entera. */
+/**
+ * Los textos en portugués para la página, con la respuesta del costo si se puede decir entera. Los montos con su moneda (`US$ 1,25`)
+ * se dejan como están en español, en el mismo orden: acá no se escribe ninguno ni se lee la configuración.
+ */
 export function textosPt(es: Textos): Textos {
-  const costo = typeof es.faq3a === "string" ? porFrases(es.faq3a, FRASES_DEL_COSTO) : null;
-  return costo === null ? PT : { ...PT, faq3a: costo };
+  const conMoneda = /US\$ (\d+(?:,\d+)?)/g;
+  const enEspanol = typeof es.faq3a === "string" ? es.faq3a : "";
+  const montos = [...enEspanol.matchAll(conMoneda)].map((m) => m[1] ?? "");
+  const costo = porFrases(enEspanol.replace(conMoneda, "US$$ {n}"), FRASES_DEL_COSTO);
+  return costo === null ? PT : { ...PT, faq3a: costo.replace(/\{n\}/g, () => montos.shift() ?? "") };
 }
 
 const PORTUGUES = "pt-BR";

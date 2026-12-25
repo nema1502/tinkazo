@@ -28,6 +28,7 @@ const h = vi.hoisted(() => ({
   verError: vi.fn(),
   cerrarSesion: vi.fn(),
   openPicker: vi.fn(),
+  remember: vi.fn(),
   revisar: vi.fn(),
   mostrarCostoAlto: vi.fn(),
   mostrarSinPatrocinio: vi.fn(),
@@ -139,7 +140,7 @@ vi.mock("./recomendar", () => ({ juegoPorDefecto: () => "race", juegoSiguiente: 
 vi.mock("./gamecard", () => ({ claveNombre: () => "" }));
 vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
-vi.mock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
 
 /** El error que lanza la puerta de la firma, con la forma de `PremioGuardado`. */
@@ -156,7 +157,7 @@ beforeEach(() => {
   vi.resetModules();
   h.red = "mainnet";
   h.orden = [];
-  for (const f of [h.sealOnChain, h.contar, h.pedir, h.soltar, h.confirmar, h.acceso, h.cuentaLista, h.cerrarLista, h.verError, h.cerrarSesion, h.openPicker, h.revisar, h.mostrarCostoAlto, h.mostrarSinPatrocinio, h.mostrarSinSaldo, h.verLaRedTrasFallar]) f.mockReset();
+  for (const f of [h.sealOnChain, h.contar, h.pedir, h.soltar, h.confirmar, h.acceso, h.cuentaLista, h.cerrarLista, h.verError, h.cerrarSesion, h.openPicker, h.remember, h.revisar, h.mostrarCostoAlto, h.mostrarSinPatrocinio, h.mostrarSinSaldo, h.verLaRedTrasFallar]) f.mockReset();
   h.sealOnChain.mockResolvedValue({ raffleId: 1n, txHash: "H" });
   h.confirmar.mockResolvedValue(true);
   h.acceso.mockResolvedValue(true);
@@ -168,6 +169,8 @@ beforeEach(() => {
   h.conPollar = true;
   h.cobro = true;
   h.pendiente = null;
+  // En la compu: ahí hay una billetera que ofrecer.
+  vi.stubGlobal("matchMedia", (m: string) => ({ matches: m.includes("hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubEnv("VITE_RAMPA", "premios");
   armarPagina();
   vi.spyOn(performance, "now").mockReturnValue(10_000);
@@ -185,6 +188,15 @@ const sellar = async (): Promise<void> => {
   await freeze().catch(() => undefined);
 };
 const ultimaAccion = (cual: 1 | 2): { texto: string; ejecutar: () => void } | undefined => (h.verError.mock.calls.at(-1) as unknown[] | undefined)?.[cual] as { texto: string; ejecutar: () => void } | undefined;
+
+it("la fila de Mis sorteos guarda de qué evento con nombre era al sellar (#854)", async () => {
+  const { app } = await import("../state"), enUno = (): void => void (app.frozen && (app.frozen.evento = "e1"));
+  document.addEventListener("tinkazo:sellado", enUno);
+  await sellar();
+  document.removeEventListener("tinkazo:sellado", enUno);
+  await vi.waitFor(() => expect(h.remember).toHaveBeenCalled());
+  expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GAAA", evento: "e1" });
+});
 
 describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
   async function conPremioGuardado(): Promise<void> {
@@ -219,6 +231,25 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     expect((h.verError.mock.calls.at(-1) as unknown[])[0]).toBe(estado());
   });
 
+  it("en un celular, donde no anda ninguna billetera, no ofrece la billetera: cerraría la sesión para nada", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await conPremioGuardado();
+    await vi.waitFor(() => expect(boton("premio-otra-cuenta")).not.toBeNull());
+    expect(boton("premio-billetera")).toBeNull();
+    expect(estado().querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("en el navegador de una app tampoco: la ventana de entrar no tiene ninguna ahí", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Instagram 300.0");
+    try {
+      await conPremioGuardado();
+      await vi.waitFor(() => expect(boton("premio-otra-cuenta")).not.toBeNull());
+      expect(boton("premio-billetera")).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it.each([
     ["premio-otra-cuenta", "premioMotivoOtra"],
     ["premio-billetera", "premioMotivoBilletera"],
@@ -230,7 +261,7 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
     expect(h.cerrarSesion).toHaveBeenCalledTimes(1);
     // Es para entrar con otra cuenta, no Salir: lo demás que el proveedor guardó en el navegador queda.
     expect(h.cerrarSesion).toHaveBeenCalledWith({ paraCambiar: true });
-    expect(h.openPicker).toHaveBeenCalledWith({ motivo: T.es[motivo], volverA: document.getElementById("btn-freeze"), otras: true });
+    expect(h.openPicker).toHaveBeenCalledWith({ motivo: T.es.loginParaSellar, detalle: T.es[motivo], volverA: document.getElementById("btn-freeze"), ...(motivo === "premioMotivoBilletera" ? { paso: "billetera" } : {}) });
     // Primero se cierra la sesión y después se abre la ventana.
     expect(h.cerrarSesion.mock.invocationCallOrder[0]).toBeLessThan(h.openPicker.mock.invocationCallOrder[0] as number);
   });
@@ -238,7 +269,7 @@ describe("el sello frenado por la puerta de la firma (premioGuardado)", () => {
   it("las acciones de la espera en grande hacen lo mismo que los botones", async () => {
     await conPremioGuardado();
     ultimaAccion(2)?.ejecutar();
-    const pedido = { motivo: T.es.premioMotivoBilletera, volverA: document.getElementById("btn-freeze"), otras: true };
+    const pedido = { motivo: T.es.loginParaSellar, detalle: T.es.premioMotivoBilletera, volverA: document.getElementById("btn-freeze"), paso: "billetera" };
     await vi.waitFor(() => expect(h.openPicker).toHaveBeenCalledWith(pedido));
   });
 

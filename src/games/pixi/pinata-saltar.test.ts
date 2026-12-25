@@ -26,9 +26,9 @@ function estadio(semilla: number): unknown {
   return {
     rng: () => (x = (x * 16807) % 2147483647) / 2147483647,
     cam: new Camera(), dark: true, bg: new Container(), scene: new Container(), hud: new Container(), palabra,
-    sw: () => 1280, sh: () => 720, u: () => 1, portrait: () => false, top: () => 60, bottom: () => 60, color: () => 0xe93d9c,
+    sw: () => 1280, sh: () => 720, u: () => 1, portrait: () => false, top: () => 60, bottom: () => 60, piso: () => 660, color: () => 0xe93d9c,
     text: texto, chip: () => new Container(), face: () => Texture.EMPTY, crown: () => ({ at: nada }),
-    mark: nada, decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onResize: nada, ganadorEn: nada,
+    mark: nada, decisivoEn: nada, breath: nada, despejarGanador: nada, cleanup: nada, onCleanup: nada, onResize: nada, ganadorEn: nada,
     say: (s: string) => void h.dichos.push(s),
     run: (f: typeof h.cuadro) => void (h.cuadro = f),
   };
@@ -52,8 +52,8 @@ describe("las marcas de la piñata", () => {
     h.estadio = Object.assign(estadio(7) as object, { hud, sw: () => w, sh: () => hAlto, u: () => k, portrait: () => parada });
     await pinataPixi(gente, [2], { randomness: "ab".repeat(32) } as unknown as Beacon, () => undefined);
     corre(1);
-    // El contador es lo único con tres partes: su caja, el texto y la fila de marcas.
-    const marcas = hud.children.find((c) => c.children.length === 3)?.children[2]?.getLocalBounds();
+    // El contador: su caja, el texto y la fila de marcas.
+    const marcas = hud.getChildByLabel("contador")?.children.at(-1)?.getLocalBounds();
     expect(marcas?.width, "la fila está").toBeGreaterThan(0);
     if (parada) expect(marcas?.width).toBeGreaterThan(w * 0.5);
     else expect(marcas?.width).toBeLessThan(w * 0.28);

@@ -104,8 +104,18 @@ export function enSuBaranda(p: Pick<Cabeza, "y" | "alto">, letra: number, renglo
   return { y, y0: y - letra * (1.02 * renglones + 0.43), y1: y - letra * 0.14 };
 }
 
+/** Dónde termina la cara, con la sonrisa entera, contra el alto de la persona. */
+const PERA = 0.5;
 /** Lo que un nombre puede rozar una boca o unos ojos, contra la letra: menos de un píxel en un celular. La cámara los corre eso mientras se alza. */
 export const ROZA = 0.06;
+/**
+ * Lo mismo con la letra más grande, la de quien tiene la luz: crece para abajo, así nunca le tapa su propia cara. `hasta` es dónde empiezan los
+ * ojos de quien está adelante: si no llega a librar toda la sonrisa de su dueña, sube hasta el borde de su cara.
+ */
+export function grandeEnSuBaranda(p: Cabeza, letra: number, renglones: number, hasta = Infinity): { y: number; y0: number; y1: number } {
+  const va = enSuBaranda(p, letra, renglones), baja = Math.max(caraDe(p).y1 - ROZA * letra - va.y0, Math.min(Math.max(0, p.y + PERA * p.alto - va.y0), hasta - va.y1));
+  return { y: va.y + baja, y0: va.y0 + baja, y1: va.y1 + baja };
+}
 
 /**
  * Cuántos renglones le entran a los nombres de la baranda: que empiecen debajo de la boca de su dueña y terminen antes de los ojos de
@@ -121,16 +131,65 @@ export function renglonesDeLaBaranda(cabezas: readonly Cabeza[], letra: number, 
   return entran(2) ? 2 : entran(1) ? 1 : 0;
 }
 
+/** Un nombre encendido: de quién es, lo que mide de ancho a su tamaño de siempre y en cuántos renglones va. */
+export interface Encendido {
+  p: Cabeza;
+  ancho: number;
+  renglones: number;
+}
+/** Dónde va cada nombre encendido, con la caja de su placa, y cuánto más grande que los demás. */
+export interface NombresEncendidos {
+  crece: number;
+  cajas: (Caja & { x: number; y: number })[];
+}
+/**
+ * Los nombres de quienes tienen la luz: hasta `pide` veces más grandes, todos iguales, y nunca menos que los demás. Crecen lo que entra sin que
+ * una placa pise a otra ni le tape los ojos o la boca a nadie, ni adelante ni al lado (`gente`, todas las cabezas). `aire` es lo que la placa le saca al nombre de
+ * cada lado: si ni a su tamaño de siempre entran dos vecinas, la placa se ajusta al nombre.
+ */
+export function nombresEncendidos(quienes: readonly Encendido[], gente: readonly Cabeza[], o: { letra: number; pide: number; sw: number; aire: number }): NombresEncendidos {
+  const { letra, pide, sw } = o;
+  // De los ojos a la boca de los demás. `frente`: dónde empiezan los de quien está justo adelante, debajo del nombre.
+  const deLosDemas = quienes.map(({ p }) => gente.filter((b) => b.x !== p.x || b.y !== p.y).map((b): Caja => ({ ...caraDe(b), y0: b.y + OJOS * b.alto + ROZA * letra })));
+  const frente = quienes.map(({ p, ancho }, i) => Math.min(...(deLosDemas[i] as Caja[]).filter((c) => c.y0 > p.y + PERA * p.alto && c.x0 < p.x + ancho / 2 && c.x1 > p.x - ancho / 2).map((c) => c.y0)));
+  const con = (crece: number, aire: number): NombresEncendidos["cajas"] => quienes.map(({ p, ancho, renglones }, i) => {
+    const medio = Math.min((ancho * crece) / 2 + aire, sw / 2), x = Math.max(medio, Math.min(sw - medio, p.x)), va = grandeEnSuBaranda(p, letra * crece, renglones, frente[i]);
+    return { x, x0: x - medio, x1: x + medio, ...va };
+  });
+  const entran = (cajas: NombresEncendidos["cajas"]): boolean => cajas.every((a, i) => !(deLosDemas[i] as Caja[]).some((c) => a.y1 > c.y0 + 1e-6 && chocan(a, c)) && !cajas.some((b, j) => j > i && chocan(a, b)));
+  let cajas = con(pide, o.aire);
+  if (entran(cajas)) return { crece: pide, cajas };
+  // Lo más grande que entra, entre el tamaño de siempre y el que se pide.
+  let [si, no] = [1, pide];
+  for (let k = 0; k < 12; k++) {
+    const m = (si + no) / 2;
+    if (entran(con(m, o.aire))) si = m;
+    else no = m;
+  }
+  cajas = con(si, o.aire);
+  return { crece: si, cajas: si > 1 || entran(cajas) ? cajas : con(1, 0) };
+}
+
 const chocan = (a: Caja, b: Caja): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
-/** Lo que tarda en apagarse el nombre que tapa a quien gana, desde que la rueda se queda, en segundos. */
+/** Lo que tardan en apagarse los nombres de quienes no ganaron, desde que la rueda se queda, en segundos. */
 const SE_APAGA_EN = 0.2;
 /**
- * Cuánto se ve el nombre de la baranda de alguien que no ganó, de 0 a 1, a los `desdeLaTraba` segundos de quedarse la rueda: el que cae
- * sobre alguien que ganó se apaga. Antes de la traba, todos enteros: apagar uno diría quién va a ganar.
+ * Cuánto se ve el nombre de la baranda de alguien que no ganó, de 0 a 1, a los `desdeLaTraba` segundos de quedarse la rueda: se apagan todos y
+ * queda uno solo, el de quien tiene la luz. Antes de la traba, todos: apagar uno diría quién va a ganar.
  */
-export const seVeSuNombre = (nombre: Caja, ganan: readonly Cabeza[], desdeLaTraba: number): number =>
-  desdeLaTraba <= 0 || !ganan.some((p) => chocan(nombre, siluetaDe(p))) ? 1 : Math.max(0, 1 - desdeLaTraba / SE_APAGA_EN);
+export const seVeSuNombre = (desdeLaTraba: number): number => (desdeLaTraba <= 0 ? 1 : Math.max(0, 1 - desdeLaTraba / SE_APAGA_EN));
+
+/** Cuánto más grande va el nombre de quien tiene la luz, y el de quien se quedó con ella, si entra (`nombresEncendidos`). */
+export const CON_LUZ = 1.35, SE_QUEDO = 1.7;
+/** Cuánto se ven los nombres de los demás mientras la luz está en alguien. */
+export const SIN_LUZ = 0.62;
+/**
+ * El de quien no tiene la luz, en cualquier momento: más tenue mientras otra persona la tiene, y nunca borrado antes de que la rueda se quede. Sin
+ * nombre parecía que ya había quedado afuera. Si cae sobre la placa encendida, la placa va encima. Al trabarse la rueda se apaga desde como
+ * estaba: ninguno vuelve a prenderse justo en el golpe. `desdeLaTraba` es negativo hasta que la rueda se queda.
+ */
+export const nombreDeLosDemas = (hayLuz: boolean, desdeLaTraba: number): number => (hayLuz ? SIN_LUZ : 1) * seVeSuNombre(desdeLaTraba);
 
 /** Hasta dónde se aleja un cartelito de la cara de su dueño, contra el alto de la persona o el del cartelito: del borde de la cara al del cartelito. */
 export const SE_ALEJA = { persona: 0.8, cartelito: 1.3 } as const;

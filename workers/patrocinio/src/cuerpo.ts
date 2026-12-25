@@ -5,7 +5,13 @@
  * Sin Cloudflare, para que las rutas se prueben en Node.
  */
 export async function leerCuerpoConTope(request: Request, tope: number): Promise<string | null> {
-  if (!request.body) return "";
+  const bytes = await leerBytesConTope(request, tope);
+  return bytes === null ? null : new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+}
+
+/** Lo mismo, con los bytes tal como llegaron: para comprobar una firma sobre el cuerpo antes de leerlo. */
+export async function leerBytesConTope(request: Request, tope: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!request.body) return new Uint8Array(0);
   const lector = request.body.getReader();
   const partes: Uint8Array[] = [];
   let total = 0;
@@ -30,7 +36,7 @@ export async function leerCuerpoConTope(request: Request, tope: number): Promise
     bytes.set(p, desde);
     desde += p.byteLength;
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  return bytes;
 }
 
 /** El largo declarado en `Content-Length`, o null si falta o no es un entero. Sirve para cortar antes de leer. */

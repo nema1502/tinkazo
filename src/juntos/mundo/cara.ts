@@ -4,10 +4,12 @@ import { formasDeNombres } from "../../games/formas-de-nombre";
 import { isTurnOrder } from "../../modos/turnos";
 import { nombreDePersona } from "../../participaciones";
 import type { Clave } from "../../personajes/clave";
+import { despierta } from "../../personajes/despierta";
 import { figuraSvg } from "../../personajes/svg";
 import { premioSvg } from "../../premios-vivos/svg";
 import { quienEsQuien } from "../../quien-es-quien";
 import { app } from "../../state";
+import { compas } from "../../ui/espera-viva/compas";
 import { esperaElegida, llegarAlJuego, pintarEspera, vestirEspera } from "../../ui/espera-viva/index";
 import { caravanaDe, cualMicro, pasajerosDe } from "../../ui/espera-viva/micro/ruta";
 import { claveDeLaEspera } from "../../ui/pasos";
@@ -313,12 +315,12 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   };
   /** Con la lista a mano su figura puede cambiar, para que no haya dos iguales. */
   function figurar(f: HTMLElement, yo: string): void {
-    const k = String(soy.clave(yo));
+    const suya = soy.clave(yo), k = String(suya);
     if (f.dataset.clave === k) return;
     f.dataset.clave = k;
-    dibujar(f, figuraSvg(soy.clave(yo), "grande", "saluda"));
+    dibujar(f, figuraSvg(suya, "grande", "saluda"));
     // Y en cuanto está hecho, su muñeco.
-    ponerEntero(f, soy.clave(yo), { pose: "saluda", lado: f.clientHeight || 360 });
+    ponerEntero(f, suya, { pose: "saluda", hora: suya ? despierta(suya) : 0, lado: f.clientHeight || 360 });
   }
 
   const saludar = (h: HTMLElement, yo: string): void => {
@@ -633,6 +635,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
             ...(o.nombres ? {} : { caras: quienes().map(soy.clave) }),
             equipos: nombresDeLosEquipos(),
             premio: pizarra?.z ?? "",
+            compas,
           })),
         };
         armarElMicro();

@@ -14,6 +14,7 @@ import { ALG_ES256 } from "./ceremonia";
 import { aBase64url } from "./contrato-portero";
 import { FILA_DE_PRUEBA } from "./fila-de-prueba";
 import { argumentosDelConstructor, direccionDeLaLlave, salDeLaLlave } from "./nacimiento";
+import { firmanteDelPermiso } from "./permiso";
 import type { RedDeLlave } from "./red-base";
 
 const texto = (s: string): Uint8Array => new TextEncoder().encode(s);
@@ -143,6 +144,8 @@ export interface CuentaNacida {
   instancia: string;
   cantidad: string;
   regla: string;
+  /** Las reglas de más, desde la 1: los permisos por horas (`reglaDePermiso`). */
+  permisos?: string[];
 }
 
 /** La creación de la cuenta de `llave` y `credencial` con el desplegador de prueba, y la cuenta como la ve la red. */
@@ -201,6 +204,22 @@ export function cuentaNacida(fila: Pick<RedDeLlave, "passphrase" | "codigoCuenta
     cantidad: xdr.ScVal.scvU32(cambios.reglas ?? 1).toXdr("base64"),
     regla,
   };
+}
+
+/** Lo que contesta la red de una regla de permiso por horas (el XDR de `get_context_rule(regla)`), con los campos que se cambien. */
+export function reglaDePermiso(fila: Pick<RedDeLlave, "contrato" | "verificadorPermiso">, o: { regla: number; llave: Uint8Array; vence: number; campos?: Record<string, xdr.ScVal> }): string {
+  const campos: Record<string, xdr.ScVal> = {
+    context_type: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("CallContract"), xdr.ScVal.scvAddress(Address.fromString(fila.contrato).toScAddress())]),
+    id: xdr.ScVal.scvU32(o.regla),
+    name: xdr.ScVal.scvString("tinkazo"),
+    policies: xdr.ScVal.scvVec([]),
+    policy_ids: xdr.ScVal.scvVec([]),
+    signer_ids: xdr.ScVal.scvVec([xdr.ScVal.scvU32(o.regla)]),
+    signers: xdr.ScVal.scvVec([firmanteDelPermiso(fila.verificadorPermiso, o.llave)]),
+    valid_until: xdr.ScVal.scvU32(o.vence),
+    ...o.campos,
+  };
+  return xdr.ScVal.scvMap(Object.entries(campos).map(([k, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val }))).toXdr("base64");
 }
 
 // ---------- la red de mentira: RPC y Horizon ----------
@@ -275,7 +294,11 @@ export function redDeMentira(cuentas: CuentaNacida[] = [], o: { ultimoLedger?: n
         const c = red.cuentas.get(Address.fromScAddress(func.invokeContract.contractAddress).toString());
         if (!c) return resultado({ error: "HostError: Error(Storage, MissingValue)", latestLedger: red.ultimoLedger });
         const nombre = String(func.invokeContract.functionName);
-        const ret = nombre === "get_context_rules_count" ? c.cantidad : nombre === "get_context_rule" ? c.regla : null;
+        const deMas = c.permisos ?? [];
+        const pedida = func.invokeContract.args[0];
+        const cual = pedida?.type === "scvU32" ? pedida.u32 : 0;
+        const ret =
+          nombre === "get_context_rules_count" ? (deMas.length ? xdr.ScVal.scvU32(deMas.length + 1).toXdr("base64") : c.cantidad) : nombre === "get_context_rule" ? (cual === 0 || !deMas.length ? c.regla : (deMas[cual - 1] ?? null)) : null;
         return resultado(ret ? { results: [{ xdr: ret, auth: [] }], latestLedger: red.ultimoLedger } : { error: "función desconocida" });
       }
     }

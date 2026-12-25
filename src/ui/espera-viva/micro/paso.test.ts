@@ -28,6 +28,12 @@ const sigue = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
 /** Las que mueven algo que cumple con ese selector. */
 const de = (s: string): Va[] => van.filter((v) => v.el.matches(s));
 const lados = (v: Va): number[] => v.cuadros.map((c) => parseFloat(String(c.translate)));
+/** Qué cambia, y desde y hasta cuándo, en milésimos del paso: la demora va adentro de los cuadros. */
+const cambio = (v: Va | undefined): { opacidad: unknown[]; desde: number; hasta: number } => {
+  const [de, sale, llega, a] = v?.cuadros ?? [], en = (c: Keyframe | undefined): number => Number(v?.opciones.delay ?? 0) + Number(c?.offset) * Number(v?.opciones.duration);
+  expect([sale?.opacity, llega?.opacity]).toEqual([de?.opacity, a?.opacity]);
+  return { opacidad: [de?.opacity, a?.opacity], desde: en(sale), hasta: en(llega) };
+};
 
 /** Monta el viaje con `tramos` lugares por delante. */
 function montar(tramos = 2, compas?: () => Compas | null, ronda = RONDA): void {
@@ -100,14 +106,15 @@ describe("el paso de un lugar a otro", () => {
   it("se mueve solo lo que el navegador mueve sin trabarse", async () => {
     await enPlenoPaso();
     const mueven = new Set(van.flatMap((v) => v.cuadros.flatMap((c) => Object.keys(c))));
-    mueven.delete("offset");
+    // Cuándo y con qué curva no es algo que se mueva.
+    for (const como of ["offset", "easing"]) mueven.delete(como);
     expect([...mueven].sort()).toEqual(["opacity", "rotate", "translate"]);
   });
 
   it("el micro no frena ni salta: su fila no se toca, y la calle y las ruedas terminan donde estaban", async () => {
     await enPlenoPaso();
     expect(de(".mi-fila, .mi-micro, .mi-brinco")).toEqual([]);
-    const u = parseFloat(uno(".mi")?.style.getPropertyValue("--u") ?? ""), rayas = van.filter((v) => v.opciones.pseudoElement === "::after"), ruedas = de(".mi-gira");
+    const u = parseFloat(uno(".mi")?.style.getPropertyValue("--u") ?? ""), rayas = de(".mi-rayas").filter((v) => "translate" in (v.cuadros[0] ?? {})), ruedas = de(".mi-gira");
     // Las rayas se repiten cada 28 unidades del micro, y una rueda cada vuelta entera.
     expect(rayas).toHaveLength(2);
     for (const r of rayas) expect((-(lados(r)[1] ?? NaN) / (28 * u)) % 1).toBeCloseTo(0);
@@ -115,6 +122,54 @@ describe("el paso de un lugar a otro", () => {
     for (const r of ruedas) expect(parseFloat(String(r.cuadros[1]?.rotate)) % 360).toBe(0);
     // La calle avanza lo mismo que la goma: dos rayas por vuelta.
     expect(-(lados(rayas[0] as Va)[1] ?? NaN) / (28 * u) / (parseFloat(String(ruedas[0]?.cuadros[1]?.rotate)) / 360)).toBe(2);
+  });
+
+  it("nada que se mueva solo va adentro de algo que se funde: la página lo haría a mano, sesenta veces por segundo", async () => {
+    await enPlenoPaso();
+    const css = readFileSync("src/ui/espera-viva/micro/micro.css", "utf8");
+    // La calle se funde lisa. Sus rayas van al lado, y se funden aparte hasta lo mismo que dice la hoja.
+    expect(css).not.toMatch(/\.mi-calle::(before|after)/);
+    expect(todos(".mi-calle").map((c) => c.childElementCount)).toEqual([0, 0]);
+    expect(todos(".mi-calle + .mi-rayas")).toHaveLength(2);
+    const enLaHoja = [...css.matchAll(/\.mi-rayas \{[^}]*[; ]opacity: ([.\d]+)/g)].map((m) => Number(m[1]));
+    expect(enLaHoja).toEqual([0.75]);
+    const seFunden = de(".mi-rayas").filter((v) => "opacity" in (v.cuadros[0] ?? {}));
+    expect(seFunden.map((v) => v.cuadros.at(-1)?.opacity)).toEqual(enLaHoja);
+  });
+
+  it("lo que se corre dice sus dos puntas en píxeles, también los nombres de los lugares", async () => {
+    await enPlenoPaso();
+    const corren = van.filter((v) => v.cuadros.some((c) => "translate" in c));
+    expect(corren.some((v) => v.el.matches(".mi-nombre"))).toBe(true);
+    for (const v of corren) for (const c of v.cuadros) expect(String(c.translate), v.el.className).toMatch(/^-?[\d.]+px -?[\d.]+px$/);
+  });
+
+  it("todo lo del paso arranca y termina con él: lo que va por su cuenta le cuesta varios cuadros más a un celular", async () => {
+    for (const tramo of [-1, -2]) for (const lugar of ["uyuni", "acolman"]) {
+      // Con agua y sin ella, y de noche a día: ahí se mueven también el reflejo y los faros.
+      await enPlenoPaso(Array.from({ length: 199 }, (_, i) => RONDA + i).find((r) => lugarDe(rutaDe(r), tramo) === lugar) as number);
+      expect(van.length).toBeGreaterThan(15);
+      for (const v of van) expect([v.el.className, v.opciones.delay ?? 0, v.opciones.duration]).toEqual([v.el.className, 0, PASO]);
+      viaje?.soltar();
+    }
+    // Y lo que cambia con el lugar no se anima por la hoja, que lo haría con su propio reloj.
+    const css = readFileSync("src/ui/espera-viva/micro/micro.css", "utf8");
+    for (const que of ["luz", "aire", "reflejo", "nombre"]) for (const [, regla] of css.matchAll(new RegExp(`(?:^|\\n)\\.mi-${que} \\{([^}]*)\\}`, "g"))) expect(regla, que).not.toContain("transition");
+  });
+
+  it("los faros se apagan de a poco al llegar a un lugar de día, y donde sigue siendo de noche no se tocan", async () => {
+    const dia = (r: number, tramo: number): boolean => !!lugares.LUGAR[lugarDe(rutaDe(r), tramo)].dia, busca = (antes: boolean, despues: boolean): number =>
+      Array.from({ length: 199 }, (_, i) => RONDA + i).find((r) => dia(r, -2) === antes && dia(r, -1) === despues) as number;
+    for (const [antes, despues, opacidad] of [[false, true, [1, 0]], [true, false, [0, 1]]] as const) {
+      await enPlenoPaso(busca(antes, despues));
+      const luces = de(".mi-luz");
+      expect(luces.length).toBeGreaterThan(0);
+      for (const l of luces) expect(cambio(l)).toEqual({ opacidad, desde: 500, hasta: 2_300 });
+      expect(uno("[data-cerca]")?.style.getPropertyValue("--faros")).toBe(despues ? "0" : "1");
+      viaje?.soltar();
+    }
+    await enPlenoPaso(busca(false, false));
+    expect(de(".mi-luz")).toEqual([]);
   });
 
   it("la luz del lugar acompaña al micro: la de antes se va mientras llega la nueva", async () => {
@@ -129,12 +184,12 @@ describe("el paso de un lugar a otro", () => {
     const conAgua = (tramo: number): number => Array.from({ length: 99 }, (_, i) => RONDA + i).find((r) => lugarDe(rutaDe(r), tramo) === "uyuni") as number;
     await enPlenoPaso(conAgua(-1));
     const [llega] = de("[data-cerca] > .mi-reflejo");
-    expect(llega?.cuadros.map((c) => c.opacity)).toEqual([0, 0.34]);
-    expect(Number(llega?.opciones.delay)).toBeGreaterThan(PASO * 0.4);
+    expect(cambio(llega).opacidad).toEqual([0, 0.34]);
+    expect(cambio(llega).desde).toBeGreaterThan(PASO * 0.4);
     viaje?.soltar();
     await enPlenoPaso(conAgua(-2));
     expect(todos("[data-cerca] > .mi-reflejo")).toHaveLength(1);
-    expect(de("[data-cerca] > .mi-reflejo")[0]?.cuadros.map((c) => c.opacity)).toEqual([0.34, 0]);
+    expect(cambio(de("[data-cerca] > .mi-reflejo")[0]).opacidad).toEqual([0.34, 0]);
     await sigue(PASO);
     expect(todos(".mi-reflejo")).toHaveLength(0);
   });
@@ -248,8 +303,8 @@ describe("el nombre del lugar", () => {
   it("el de antes se va primero, y recién después entra el nuevo", async () => {
     await enPlenoPaso();
     const [antes, nuevo] = todos(".mi-nombre").reverse().map((el) => van.filter((v) => v.el === el).at(-1) as Va);
-    expect(Number(antes?.opciones.delay) + Number(antes?.opciones.duration)).toBeLessThan(Number(nuevo?.opciones.delay));
-    expect(nuevo?.cuadros.map((c) => c.opacity)).toEqual([0, 1]);
+    expect(cambio(antes).hasta).toBeLessThan(cambio(nuevo).desde);
+    expect(cambio(nuevo).opacidad).toEqual([0, 1]);
   });
 });
 
@@ -336,6 +391,29 @@ describe("al compás de la música", () => {
     for (const c of ids) expect(tarde(c, desde, FRASE)).toBeLessThanOrEqual(50);
     expect(saludos.length).toBeGreaterThanOrEqual(12);
     for (const c of saludos) expect(tarde(c, desde, PULSO)).toBeLessThanOrEqual(50);
+  });
+
+  it("si la música cambia de lugar, el micro y su gente se acomodan ya, y por unos milésimos no se toca nada", async () => {
+    // Con un saludo se acomoda siempre: acá se mira el rato entre uno y otro.
+    const brinca = { animationName: "mi-brinco", startTime: 0 }, respira = { animationName: "mi-respira", startTime: 0 }, nube = { animationName: "mi-anda", startTime: 0 };
+    Object.assign(Element.prototype, { getAnimations: () => [brinca, respira, nube] });
+    try {
+      for (const [salto, seAcomoda] of [[PULSO * 16 + 9, false], [PULSO * 16 + 200, true]] as const) {
+        let desde = performance.now();
+        montar(2, () => ({ desde, pulsoMs: PULSO, pulsosPorFrase: 8 }));
+        // Recién saludó alguien: el que sigue está a dos pulsos.
+        for (const antes = uno(".mi-globo"); uno(".mi-globo") === antes || !uno(".mi-globo");) await sigue(10);
+        const estaba = desde, saluda = uno(".mi-globo");
+        expect([brinca.startTime, respira.startTime, nube.startTime]).toEqual([estaba, estaba, 0]);
+        desde += salto;
+        await sigue(PULSO + 20);
+        expect(uno(".mi-globo")).toBe(saluda);
+        expect([brinca.startTime, respira.startTime]).toEqual(seAcomoda ? [desde, desde] : [estaba, estaba]);
+        viaje?.soltar();
+      }
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+    }
   });
 
   it("ningún paso queda a medias cuando sale el juego", async () => {

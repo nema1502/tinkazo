@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type ContratoALeer, SCAN_MAX, escanearContrato, sealsOfAccount, sealsOnChain } from "./seals";
+import { type ContratoALeer, SCAN_MAX, escanearContrato, sealsDelHistorial, sealsOfAccount, sealsOnChain } from "./seals";
 import { type ContratoFalso, type SelloFalso, rpcFalso } from "./rpc-falso";
 
 /**
@@ -236,6 +236,34 @@ describe("sealsOfAccount: cuando un contrato no contesta", () => {
     }
     expect(pedidos.llamadas).toBe(0);
     await expect(escanearContrato(ANTERIOR, RPC, -1)).rejects.toThrow("ultimo-id-invalido");
+  });
+});
+
+describe("sealsDelHistorial: los otros sellos de un sorteo que se leyó de su transacción", () => {
+  const LISTA = "ab".padStart(64, "0");
+  /** El sello como lo cuenta el historial: con todo menos el número que le dio el contrato. */
+  const leido = { hash: "e".repeat(64), hashInterior: "e".repeat(64), contractId: VIGENTE, organizer: ANA, listHash: LISTA, count: 10, numWinners: 1, round: 1_000_007, meta: "", closedAt: 7_000, ledger: 9 };
+
+  it("si el contrato todavía lo guarda, lo reconoce por lo que dice y no lo cuenta como otro", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 9, sellos: [sello(7, 7_000, { listHash: LISTA }), sello(8, 8_000, { listHash: LISTA }), sello(5, 5_000, { organizer: BETO, listHash: LISTA })] }]);
+    const got = await sealsDelHistorial(leido, "testnet");
+    expect(got?.suNumero).toBe("7");
+    expect(got?.raffles.map((r) => r.id)).toEqual(["8", "7"]);
+    expect(got?.elsewhere?.map((r) => r.id)).toEqual(["5"]);
+  });
+
+  it("si ya no lo guarda, trae igual los que quedaron con la misma lista, sin inventarle un número", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 9, sellos: [sello(8, 8_000, { listHash: LISTA }), sello(6, 7_000)] }]);
+    const got = await sealsDelHistorial(leido, "testnet");
+    expect(got).not.toHaveProperty("suNumero");
+    expect(got?.raffles.filter((r) => r.listHash === LISTA).map((r) => r.id)).toEqual(["8"]);
+    expect(got?.elsewhere).toEqual([]);
+  });
+
+  it("sin poder leer el contrato, o en una red que no conoce, no dice nada", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 9, sellos: [], falla: true }]);
+    expect(await sealsDelHistorial(leido, "testnet")).toBeNull();
+    expect(await sealsDelHistorial(leido, "otra")).toBeNull();
   });
 });
 

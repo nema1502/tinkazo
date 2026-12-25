@@ -186,6 +186,38 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     }
   });
 
+  it("el nombre del evento tiene su lugar y nunca va encima de la persona, de su cabeza ni del premio que levanta", () => {
+    for (const [cual, W, H] of [...PANTALLAS, ["celular grande", 412, 915]] as const) for (const o of [{}, { logo: true }, { enElMundo: true }, { enElMundo: true, logo: true }, { muesca: 47, enElMundo: true }]) for (const conQr of [true, false]) {
+      const de = (evento: boolean) => disponer({ nombre: "Ana Lucía Quispe Rojas", conQr, pie: "Salió entre 18 personas", premio: { rotulo: "Ganó", nombre: "Termo", cual: "" }, ...o, evento }, W, H, medir);
+      const d = de(true), { evento: e, tarima, figura } = d, dice = `${cual}, ${JSON.stringify(o)}`;
+      expect(de(false).evento, dice).toBeLessThan(-60);
+      expect(e, dice).toBeGreaterThan(0);
+      // Lo que mide y hasta dónde llega acostado, como en su hoja (`../../evento-ahora/cinta.css`).
+      const abajo = e + 1.9 * Math.min(30, Math.max(16, W * 0.015)), termina = W / 2 - H * 0.29 - 12;
+      expect(figura, dice).toBeGreaterThan(0.9);
+      if (d.retrato) {
+        // Debajo del QR y de Cerrar, y la persona empieza debajo de él.
+        expect(e, dice).toBeGreaterThanOrEqual(Math.max(12, ("muesca" in o && o.muesca) || 0) + 92 * d.escala);
+        // En cuadritos lo pintado llega a 0,66 de su alto, y bailando un poco más (medido en scripts/probar-evento.mjs).
+        expect(tarima.y + tarima.h - figura * 92 * ("enElMundo" in o ? 1 : 0.72), dice).toBeGreaterThanOrEqual(abajo);
+        expect(d.placa, dice).toEqual(de(false).placa);
+      } else {
+        // A la izquierda, y termina antes de donde empieza ella, que mide lo mismo que sin él.
+        expect(termina, dice).toBeLessThan(W / 2 - (figura * 76) / 2);
+        expect(termina - 14, dice).toBeGreaterThan(150);
+        expect(abajo, dice).toBeLessThan(d.placa.y);
+        expect(tarima, dice).toEqual(de(false).tarima);
+        if ("logo" in o) expect(e, dice).toBeGreaterThan(14 + altoDelLogo(H) + 17);
+        // En el mundo del juego, atrás de él no va la cara de nadie.
+        if ("enElMundo" in o) expect(d.esquina!.h, dice).toBeGreaterThanOrEqual(abajo);
+      }
+    }
+    // Si lo que se abre abajo la deja sin lugar, el alto es de ella y el nombre no va.
+    const apretada = (evento: boolean) => disponer({ nombre: "Ana Paz", conQr: false, abajo: 340, evento }, 360, 640, medir);
+    expect(apretada(true).evento).toBeLessThan(-60);
+    expect(apretada(true).tarima).toEqual(apretada(false).tarima);
+  });
+
   it("lo que se le dice en grande a quien ganó entra entero, arriba de la persona y sin pisar lo de los costados", () => {
     const celulares: [string, number, number][] = [["chico", 320, 568], ["común", 390, 844], ["grande", 412, 915], ["al doble", 195, 422], ["acostado", 568, 320], ["acostado común", 844, 390], ["tableta", 820, 1180]];
     for (const [cual, W, H] of celulares) for (const titular of ["¡Ganaste!", "You won!"]) for (const nombre of NOMBRES) for (const abajo of [0, H * 0.35, H * 0.52]) {

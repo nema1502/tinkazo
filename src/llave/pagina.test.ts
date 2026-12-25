@@ -1,26 +1,30 @@
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { Address, xdr } from "@stellar/stellar-sdk/base";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
 import { hablarDeEventos } from "../evento-textos";
 import { guardarSesionPropia, sesionPropia, tomarLaSesionDeCrear } from "../ingreso/sesion-propia";
-import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
+import { DESPLEGADOR_DE_PRUEBA, HORIZON_DE_MENTIRA, RPC_DE_MENTIRA, autenticadorDePrograma, cuentaNacida, redDeMentira, reglaDePermiso, type Autenticador, type OpcionesDelAutenticador } from "./ayuda-de-pruebas";
 import type { Camino } from "./camino";
 import { aBase64url, deBase64url, type LlaveDeEstado } from "./contrato-portero";
 import type { Aparato } from "./dispositivo";
 import { marcaPara } from "./dueno";
-import { sembrarCuenta, type AlmacenLocal } from "./estado";
+import { claveDe, sembrarCuenta, type AlmacenLocal } from "./estado";
 import type { ContextoDeLaLlave } from "./modulo";
 import { crearLlaveDeLaPagina, type AccionesDeLaPagina, type DatosDeLaPagina, type LlaveDeLaPagina } from "./pagina";
 import { pantallaAbierta } from "./pantalla";
-import { cierreDeAhora, guardarSesion } from "./sesion";
+import { cierreDeAhora, guardarSesion, olvidarSesiones } from "./sesion";
 import { guardarPendiente, pendienteDe, pendienteDeLaLista } from "./pendiente";
+import { MAX_PERMISOS_ABIERTOS, VIDA_DEL_PERMISO_LEDGERS, leerLlamadaDePermiso, leerReglaDePermiso, reglaDeLaFirmaEnXdr } from "./permiso";
+import { guardaDelPermiso } from "./permiso-aparato";
+import { PAUSA_PARA_PREGUNTAR_MS, PAUSA_TRAS_UN_RECHAZO_MS, TOPE_PARA_SABERLO_MS, VOLVER_A_MIRAR_MS } from "./permiso-pagina";
+import { textoDelPermiso } from "./permiso-textos";
 import { crearClientePortero } from "./portero-llave";
 import { REDES_DE_LLAVE } from "./redes";
 import type { RpDeLaLlave } from "./rp";
 import { crearLlamadorRpc } from "./rpc-llave";
-import { DESCANSO_MS, ahoraNoVigente, enDescanso, misCuentas } from "./sin-resolver";
+import { DESCANSO_MS, ahoraNoVigente, claveDeAtiendeElPermiso, claveDelPermisoCerrado, enDescanso, misCuentas } from "./sin-resolver";
 
 /**
  * La llave en la página (paquete F), de punta a punta y sin red de verdad: un portero y una red de mentira, un autenticador
@@ -166,7 +170,7 @@ interface OpcionesDelMundo {
   /** Lo que le toca es el de un mes siguiente al primero. */
   renovacion?: boolean;
   /** Cada cuánto se relee el ledger y cuánto se espera para revisar otra vez (para no esperar 20 s de verdad). */
-  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number };
+  tiempos?: { releerMs?: number; revisarOtraVezMs?: number; topeDeRevisandoMs?: number; graciaAlVolverMs?: number; topeDeLaUnionMs?: number; topeDeLasLlavesMs?: number; esperasDelPermisoMs?: readonly number[] };
   /** Claves que el almacén no deja guardar. */
   noGuarda?: (clave: string) => boolean;
   /** Lo mismo con el almacén de la pestaña (`sessionStorage`). */
@@ -181,14 +185,20 @@ interface OpcionesDelMundo {
   tokenColgado?: boolean;
   /** Lo que recibe la página con la sesión que devolvió crear con el Google de crear (#656). */
   alSesionDeCrear?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["alSesionDeCrear"];
+  /** De quién es la cuenta, si el Google de la persona abre la de un correo (#854): lo dicen crear y marcar perdida. */
+  sujetoUnido?: string;
   /** El navegador todavía no contestó qué aparato es (`revisarAparato`). */
   aparatoSinMirar?: boolean;
   /** Lo que el servicio dice de los topes de preparar aparatos. */
   topes?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
   /** Lo que el servicio dice del evento de hoy, si cuenta el evento entero como uno. */
   evento?: Record<string, unknown>;
+  /** Con el gratis por mes: el mes del regalo según el servicio. */
+  gratisMes?: { mes: string; faltaMs: number };
   /** La sesión con la que la persona acaba de entrar, si todavía sirve para crear (#792). */
   sesionReciente?: NonNullable<Parameters<typeof crearLlaveDeLaPagina>[1]>["sesionReciente"];
+  /** El servicio atiende el permiso por horas (issue 850). */
+  permiso?: boolean;
 }
 
 /** El portero, la red, el autenticador, Google y la llave de la página, con un contador de todo pedido de red. */
@@ -205,6 +215,14 @@ function mundo(o: OpcionesDelMundo = {}) {
     return red.fetch(entrada, init);
   }) as typeof fetch;
   const pedidos: Array<{ ruta: string; cuerpo: string }> = [];
+  /** La sesión que llevó cada pedido de sellar y del permiso por horas, o null. */
+  const conSesion: Array<{ ruta: string; sesion: string | null }> = [];
+  /** Las llaves del navegador para el permiso (issue 850). */
+  const cajon = new Map<string, unknown>();
+  /** El navegador no deja borrar esa llave. */
+  const cajonRoto: { borrar: boolean; guardar: boolean; leer: Promise<void> | null } = { borrar: false, guardar: false, leer: null };
+  /** La llave del permiso no firma: el navegador rechaza. */
+  const firmaRota = { si: false };
   /** Las uniones que el portero no contestó todavía (`colgada`). */
   const unionColgada: Array<() => void> = [];
   const soltarUnion = (): void => {
@@ -218,12 +236,14 @@ function mundo(o: OpcionesDelMundo = {}) {
   /** El servicio lento: el estado espera a esto antes de contestar. */
   const lento: { estado: Promise<void> | null } = { estado: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
+  const unido = o.sujetoUnido ? { sujeto: o.sujetoUnido } : {};
   const portero = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
     red2.n++;
     const url = new URL(String(entrada));
     const ruta = url.pathname.slice("/v1/llave/".length);
     const cuerpo = typeof init?.body === "string" ? init.body : "";
     pedidos.push({ ruta, cuerpo });
+    if (ruta === "sellar" || ruta === "permiso") conSesion.push({ ruta, sesion: new Headers(init?.headers).get("Authorization") });
     const caso = guion[ruta]?.shift();
     if (caso === "corte") throw new TypeError("fetch failed");
     switch (ruta) {
@@ -244,6 +264,7 @@ function mundo(o: OpcionesDelMundo = {}) {
         return json({ cuentas: [] });
       case "estado": {
         if (lento.estado) await lento.estado;
+        if (caso === "cortada") return json({ motivo: "sesion", razon: "cortada" }, 401);
         const lista = [...llaves.values()];
         return json({
           llaves: lista,
@@ -252,6 +273,7 @@ function mundo(o: OpcionesDelMundo = {}) {
           regalo: { estado: libro.regalo, ...(libro.renovacion ? { renovacion: true } : {}) },
           topes: { activas: lista.length, maxActivas: 4, puedeCrear: true, proximaEn: null, ...libro.topes },
           ...(o.evento ? { evento: o.evento } : {}),
+          ...(o.gratisMes ? { gratisMes: o.gratisMes } : {}),
         });
       }
       case "regalo":
@@ -265,11 +287,12 @@ function mundo(o: OpcionesDelMundo = {}) {
       case "perdida": {
         if (caso === "ajena") return json({ motivo: "ajena" }, 403);
         if (caso === "sin-llave") return json({ motivo: "sin-llave" }, 404);
+        if (caso === "falta-codigo") return json({ motivo: "falta-codigo" }, 409);
         if (caso === "token-viejo") return json({ motivo: "token", razon: "viejo" }, 401);
         if (caso === "token-del-sitio") return json({ motivo: "token", razon: "audiencia" }, 401);
         const p = JSON.parse(cuerpo) as { cuenta: string };
         for (const [id, l] of llaves) if (l.cuenta === p.cuenta) llaves.set(id, { ...l, estado: "perdida" });
-        return json({ estado: "perdida", sesion: SESION, vence: T0 + 43_200_000 });
+        return json({ estado: "perdida", sesion: SESION, vence: T0 + 43_200_000, ...unido });
       }
       case "crear": {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: T0 + 1 }, 429);
@@ -286,11 +309,13 @@ function mundo(o: OpcionesDelMundo = {}) {
         red.cuentas.set(nacida.cuenta, nacida);
         const nacimiento = { hash: nacida.hash, hashInterno: nacida.hashInterno, ledger: nacida.ledger, sobre: nacida.sobre };
         llaves.set(p.credentialId, { credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, rpId: RP.rpId, estado: "activa", etiqueta: p.etiqueta, creada: T0, nacimiento });
-        return json({ estado: "activa", credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, nacimiento, sesion: SESION, vence: T0 + 43_200_000 });
+        return json({ estado: "activa", credentialId: p.credentialId, cuenta: nacida.cuenta, publicKey: p.publicKey, nacimiento, sesion: SESION, vence: T0 + 43_200_000, ...unido });
       }
       case "sellar": {
         const p = JSON.parse(cuerpo) as { auth: string };
         const nonce = nonceDe(p.auth);
+        if (caso === "firma") return json({ motivo: "firma", razon: "permiso" }, 400);
+        if (caso === "sesion") return json({ motivo: "sesion", razon: "cortada" }, 401);
         if (caso === "ronda-cerca") return json({ motivo: "ronda-cerca" }, 409);
         if (caso === "sin-sorteos") return json({ motivo: "sin-sorteos", vencieron: 0 }, 402);
         if (caso === "sin-sorteos-con-regalo") return json({ motivo: "sin-sorteos", vencieron: 0, regalo: true }, 402);
@@ -316,6 +341,29 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "ajeno-con-numero") return json({ estado: "ajeno", sorteo: "9", venceLedger: 1_000_000 });
         if (caso === "corte-sello") throw new TypeError("fetch failed");
         return json({ estado: "ok", hash: HASH, sorteo: "42", venceLedger: 1_000_000 });
+    }
+    if (ruta === "comprado" && caso === "pausa") return json({ motivo: "apagado", detalle: "pausa" }, 503);
+    if (ruta === "comprado" && caso === "no-atiende") return json({ cupon: true, venta: true });
+    if (ruta === "comprado" && caso === "colgado") return new Promise<Response>(() => undefined);
+    if (ruta === "comprado" && caso === "sin-lugar") return json({ cupon: true, venta: true, permiso: true, permisoSinLugar: true });
+    if (ruta === "comprado" && o.permiso) return json({ cupon: true, venta: true, permiso: true });
+    if (ruta === "permiso" && o.permiso) {
+      if (caso === "lleno") return json({ motivo: "no-permitida", razon: "lleno" }, 400);
+      if (caso === "no-llego") return json({ motivo: "red", detalle: "sin-saber" }, 502);
+      const p = JSON.parse(cuerpo) as { cuenta: string; func: string };
+      const func = xdr.HostFunction.fromXdr(p.func, "base64");
+      const pide = func.type === "hostFunctionTypeInvokeContract" ? leerLlamadaDePermiso(fila, p.cuenta, func.invokeContract) : null;
+      const nacida = red.cuentas.get(p.cuenta);
+      if (!pide || !nacida) return json({ motivo: "no-permitida", razon: "funcion" }, 400);
+      nacida.permisos ??= [];
+      if (pide.que === "abrir") nacida.permisos.push(reglaDePermiso(fila, { regla: nacida.permisos.length + 1, llave: pide.llave, vence: pide.hasta }));
+      else {
+        const vieja = leerReglaDePermiso(nacida.permisos[pide.regla - 1] ?? "", pide.regla, fila);
+        if (!("permiso" in vieja)) return json({ motivo: "no-permitida", razon: "regla" }, 400);
+        nacida.permisos[pide.regla - 1] = reglaDePermiso(fila, { ...vieja.permiso, vence: pide.hasta });
+      }
+      if (caso === "entro-sin-avisar") throw new TypeError("fetch failed");
+      return json({ estado: "abierto", hash: HASH });
     }
     return json({ motivo: "no-existe" }, 404);
   }) as typeof fetch;
@@ -392,6 +440,32 @@ function mundo(o: OpcionesDelMundo = {}) {
     ...(o.usaLaCuentaDelProveedor !== undefined ? { usaLaCuentaDelProveedor: () => o.usaLaCuentaDelProveedor === true } : {}),
     ...(o.alSesionDeCrear ? { alSesionDeCrear: o.alSesionDeCrear } : {}),
     ...(o.sesionReciente ? { sesionReciente: o.sesionReciente } : {}),
+    guardaDelPermiso: guardaDelPermiso({
+      subtle: {
+        generateKey: webcrypto.subtle.generateKey.bind(webcrypto.subtle),
+        exportKey: webcrypto.subtle.exportKey.bind(webcrypto.subtle),
+        importKey: webcrypto.subtle.importKey.bind(webcrypto.subtle),
+        verify: webcrypto.subtle.verify.bind(webcrypto.subtle),
+        sign: async (...a: Parameters<typeof webcrypto.subtle.sign>) => {
+          if (firmaRota.si) throw new Error("no firmó");
+          return webcrypto.subtle.sign(...a);
+        },
+      } as unknown as SubtleCrypto,
+      cajon: {
+        leer: async (k) => {
+          await cajonRoto.leer;
+          return cajon.get(k);
+        },
+        guardar: async (k, v) => {
+          if (cajonRoto.guardar) throw new Error("no se pudo guardar");
+          cajon.set(k, v);
+        },
+        borrar: async (k) => {
+          if (cajonRoto.borrar) throw new Error("no se pudo borrar");
+          cajon.delete(k);
+        },
+      },
+    }),
     extra: {
       fuentes: { rpc: [RPC_DE_MENTIRA], horizon: HORIZON_DE_MENTIRA, fetch: redContada },
       credenciales,
@@ -430,7 +504,7 @@ function mundo(o: OpcionesDelMundo = {}) {
     marca.t = 2_000;
     inicios.at(-1)?.callback({ credential: jwtCon({ nonce: desafios.at(-1), sub, name: "Ana Pérez", email }) });
   };
-  return { libro, lento, enUso, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
+  return { libro, lento, enUso, autenticador, red, redContada, red2, rpcCaida, colgar, soltarColgados, soltarUnion, guion, pedidos, conSesion, cajon, cajonRoto, firmaRota, llaves, lp, ctx, acciones, sellados, otras, entregar, enElPedido, reloj, almacen: a, pestana, otraPestana, recargada, adentro };
 }
 
 type Mundo = ReturnType<typeof mundo>;
@@ -823,6 +897,16 @@ describe("el sello con la llave y sus finales", () => {
     expect(m.otras).toEqual([]);
   });
 
+  it("la primera huella que no sale se dice en una línea y cuenta: la segunda seguida abre la pantalla con sus salidas (#850)", async () => {
+    const { m } = await sellado({ autenticador: { falla: { get: "NotAllowedError" } } });
+    expect(m.lp.primeraVezSinHuella()).toBe(true);
+    expect(armazon()).toBeNull();
+    expect(m.lp.primeraVezSinHuella()).toBe(false);
+    m.lp.mostrarFallo("F1", m.acciones);
+    expect(principal()?.textContent).toBe("Probar de nuevo");
+    expect(armazon()?.querySelector<HTMLButtonElement>(".ll-secundario")?.hidden).toBe(false);
+  });
+
   it("cancelar una vez con otra lista, o al preparar, no cuenta como la segunda seguida (#792)", async () => {
     const { m } = await sellado({ autenticador: { falla: { get: "NotAllowedError" } } });
     m.lp.mostrarFallo("F1", m.acciones);
@@ -880,7 +964,7 @@ describe("el sello con la llave y sus finales", () => {
     );
     expect(otro).not.toBeNull();
     expect(m.enElPedido.filter((p) => p.que === "get")).toHaveLength(gets);
-    // La pantalla sabe que solo pregunta: no dice Desbloqueá para sellar.
+    // La pantalla sabe que solo pregunta: no espera la huella.
     expect(preguntas).toBe(1);
     const fin2 = await m.lp.seguirSello((await otro) as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
     expect(fin2).toMatchObject({ tipo: "fallo", fallo: "F3-incierto" });
@@ -1405,9 +1489,12 @@ describe("la revisión previa al sello", () => {
     await hasta(() => m.lp.estadoDelBoton() === "listo");
     // La red deja de contestar y la lectura envejece.
     m.rpcCaida.si = true;
+    expect(m.lp.sinRevision()).toBe(false);
     m.reloj.t += 61_000;
     expect(m.lp.estadoDelBoton()).toBe("revisando");
     await hasta(() => m.lp.estadoDelBoton() === "listo");
+    // Encendida para decirlo, no para pedir la huella: la tecla no la anuncia.
+    expect(m.lp.sinRevision()).toBe(true);
     const r = await m.lp.tocarSellar(LISTA, () => undefined);
     const fin = await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }));
     expect(fin).toEqual({ tipo: "fallo", fallo: "F3" });
@@ -2986,6 +3073,62 @@ describe("la segunda compu te reconoce (#792)", () => {
     lugar.remove();
   });
 
+  it("con un Google que abre la cuenta de un correo, sacar un aparato y prepararlo dejan la sesión a nombre de esa cuenta (#854)", async () => {
+    vi.stubEnv("VITE_INGRESO_PROPIO", "1");
+    try {
+      const deLaCuenta = "c".repeat(64);
+      const nueva = vi.fn();
+      const m = mundo({ alSesionDeCrear: nueva, sujetoUnido: deLaCuenta });
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      conSesion(m);
+      otraLlave(m, "compu");
+      m.lp.pintarAparatos(lugar, m.acciones);
+      await calma();
+      lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
+      await calma();
+      m.entregar();
+      await calma();
+      pantallaAbierta()?.cerrar();
+      lugar.remove();
+      expect(nueva.mock.calls.map((x) => x[1])).toMatchObject([{ sesion: SESION, sujeto: deLaCuenta }]);
+      // Quien está adentro tiene la sesión de esa cuenta: la nueva la reemplaza, en lugar de quedar con una cortada.
+      const guardado = new Map<string, string>();
+      const almacenPropio = { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v), removeItem: (k: string) => void guardado.delete(k) };
+      guardarSesionPropia("testnet", { sesion: "tk1.vieja.vieja", vence: T0 + 3_600_000, sujeto: deLaCuenta, google: T0 - 1, acepto: T0 - 1, nombre: "Ana", foto: "", correo: "ana@example.org" }, almacenPropio);
+      const [red, s] = nueva.mock.calls[0] as Parameters<NonNullable<OpcionesDelMundo["alSesionDeCrear"]>>;
+      expect(tomarLaSesionDeCrear(red, s, T0, almacenPropio)).toBe(true);
+      // Y crear, con el Google de crear.
+      const crear = vi.fn();
+      const p = mundo({ alSesionDeCrear: crear, sujetoUnido: deLaCuenta, semilla: "unida-crear" });
+      await hastaP3(p);
+      expect(crear.mock.calls.map((x) => x[1])).toMatchObject([{ sesion: SESION, sujeto: deLaCuenta }]);
+    } finally {
+      pantallaAbierta()?.cerrar();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("al sacar un aparato, si falta el código, ese Google ya no abre la cuenta de antes: se borra la marca de este navegador (#854)", async () => {
+    const m = mundo({ guion: { perdida: ["falta-codigo"] }, semilla: "falta-codigo" });
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    conSesion(m);
+    otraLlave(m, "compu");
+    const sujetoDeAna = createHash("sha256").update(`tinkazo.llave.sujeto.v1:${SUB_ANA}`).digest("hex");
+    m.almacen.setItem(claveDe("testnet", "unidas"), JSON.stringify([[sujetoDeAna, "c".repeat(64)]]));
+    m.lp.pintarAparatos(lugar, m.acciones);
+    await calma();
+    lugar.querySelector<HTMLButtonElement>(".ll-ya-no-uso")?.dispatchEvent(clic());
+    await calma();
+    m.entregar();
+    await calma();
+    expect(m.pedidos.filter((p) => p.ruta === "perdida")).toHaveLength(1);
+    expect(m.almacen.getItem(claveDe("testnet", "unidas"))).toBeNull();
+    pantallaAbierta()?.cerrar();
+    lugar.remove();
+  });
+
   it("sacar un aparato corta las demás sesiones: la nueva queda como la propia, también con la pantalla ya cerrada (#854)", async () => {
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
     try {
@@ -3275,5 +3418,827 @@ describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
     expect(m.otras).toEqual([]);
     expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(vieja.cuenta);
     expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+});
+
+describe("el permiso por horas (issue 850)", () => {
+  beforeEach(() => vi.stubEnv("VITE_PERMISO", "1"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  const secundario = (): HTMLButtonElement | null => armazon()?.querySelector<HTMLButtonElement>(".ll-secundario") ?? null;
+  const pedidosDe = (m: Mundo, que: "get" | "create"): number => m.enElPedido.filter((p) => p.que === que).length;
+  const selloDe = (m: Mundo, i: number): { auth: string } => JSON.parse(m.pedidos.filter((p) => p.ruta === "sellar")[i]?.cuerpo ?? "{}") as { auth: string };
+
+  /** El aparato preparado, con la sesión en la pestaña y la herramienta abierta, sin el permiso todavía. */
+  async function adentro(o: OpcionesDelMundo = {}): Promise<Mundo> {
+    const m = mundo({ permiso: true, ...o });
+    await hastaP3(m);
+    await calma(100);
+    pantallaAbierta()?.cerrar();
+    return m;
+  }
+
+  /** Lo mismo, con el permiso ya dado. */
+  async function conPermiso(o: OpcionesDelMundo = {}): Promise<Mundo> {
+    const m = await adentro(o);
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => m.lp.permiso?.sinHuella() === true);
+    return m;
+  }
+
+  it("con la bandera apagada no existe: nadie pregunta nada, y se sella con la huella y sin sesión", async () => {
+    vi.stubEnv("VITE_PERMISO", "");
+    const m = await adentro();
+    expect(m.lp.permiso).toBeUndefined();
+    await m.lp.tocarSellar(LISTA, () => undefined);
+    expect(pedidosDe(m, "get")).toBe(1);
+    expect(m.pedidos.map((p) => p.ruta)).not.toContain("comprado");
+    expect(m.conSesion).toEqual([{ ruta: "sellar", sesion: null }]);
+  });
+
+  it("si el servicio no lo atiende, no se ofrece y se sella con la huella", async () => {
+    const m = await adentro({ permiso: false });
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+    await m.lp.tocarSellar(LISTA, () => undefined);
+    expect(pedidosDe(m, "get")).toBe(1);
+    expect(m.conSesion).toEqual([{ ruta: "sellar", sesion: null }]);
+  });
+
+  it("una pantalla dice para qué es, y recién su botón pide la huella, sin ningún pedido de red antes", async () => {
+    const m = await adentro();
+    expect(m.lp.permiso?.seOfrece()).toBe(true);
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    expect(pantalla()).toBe("permiso");
+    expect(armazon()?.textContent).toContain("Con tu huella, tu cara o tu clave sabemos que sos vos. No sale de tu celular y no mueve tu dinero.");
+    expect(armazon()?.textContent).toContain("Vale por 12 horas en este celular. Se corta si cerrás sesión.");
+    expect(pedidosDe(m, "get")).toBe(0);
+    const antesDelClic = m.red2.n;
+    principal()?.dispatchEvent(clic());
+    expect(m.enElPedido.at(-1)).toEqual({ que: "get", red: antesDelClic });
+    await hasta(() => m.lp.permiso?.sinHuella() === true);
+    expect(armazon()).toBeNull();
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+  });
+
+  it("con el permiso, sellar dos listas no pide nada, y cada sello lleva la sesión y la regla del permiso", async () => {
+    const m = await conPermiso();
+    const antesDeSellar = pedidosDe(m, "get");
+    const grande = vi.fn();
+    const toque = m.lp.tocarSellar(LISTA, () => undefined, undefined, grande);
+    // La pantalla completa se pide en el mismo turno del toque.
+    expect(grande).toHaveBeenCalledTimes(1);
+    expect(await toque).toMatchObject({ tipo: "enviado" });
+    expect(await m.lp.tocarSellar({ ...LISTA, huella: new Uint8Array(32).fill(8), huellaHex: "08".repeat(32) }, () => undefined)).toMatchObject({ tipo: "enviado" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+    expect(m.conSesion.filter((p) => p.ruta === "sellar")).toEqual(Array(2).fill({ ruta: "sellar", sesion: `Bearer ${SESION}` }));
+    expect(reglaDeLaFirmaEnXdr(selloDe(m, 0).auth)).toBe(1);
+  });
+
+  it.each(["firma", "sesion"])("si el servicio no toma el permiso (%s), la huella no sale sin aviso: la pide el toque siguiente, y el sorteo sale", async (caso) => {
+    const m = await conPermiso({ guion: { sellar: [caso] } });
+    const antesDeSellar = pedidosDe(m, "get");
+    const r = await m.lp.tocarSellar(LISTA, () => undefined);
+    expect(r).toEqual({ tipo: "otro-toque" });
+    expect(await m.lp.seguirSello(r as never, LISTA, async () => ({ estado: "no-se-sabe", error: null }))).toEqual({ tipo: "otro-toque" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+    // Nada salió: no queda ningún sello en duda, y desde acá la tecla vuelve a avisar.
+    const cuenta = m.lp.cuentaDeEsteAparato()?.cuenta ?? "";
+    expect(pendienteDe("testnet", cuenta, LISTA.huellaHex, m.reloj.t, m.almacen)).toBeNull();
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "enviado" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar + 1);
+    // El segundo es otra firma, de la huella y sin sesión. Guardado queda solo ese.
+    expect(m.conSesion.filter((p) => p.ruta === "sellar").map((p) => p.sesion)).toEqual([`Bearer ${SESION}`, null]);
+    expect(reglaDeLaFirmaEnXdr(selloDe(m, 1).auth)).toBeNull();
+    expect(pendienteDe("testnet", cuenta, LISTA.huellaHex, m.reloj.t, m.almacen)?.nonce).toBe(nonceDe(selloDe(m, 1).auth));
+  });
+
+  it("si la llave de este navegador no firma, no sale nada y el toque siguiente sella: el candado de la lista no queda tomado", async () => {
+    expect(globalThis.navigator.locks).toBeDefined();
+    const m = await conPermiso();
+    const antesDeSellar = pedidosDe(m, "get");
+    m.firmaRota.si = true;
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toEqual({ tipo: "otro-toque" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+    expect(m.conSesion.filter((p) => p.ruta === "sellar")).toEqual([]);
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "enviado" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar + 1);
+  });
+
+  it.each([
+    ["el servicio lo apaga en medio del evento", "comprado", "no-atiende"],
+    ["la sesión se cerró desde otro aparato", "estado", "cortada"],
+  ] as const)("si %s, la tecla vuelve a avisar sola, antes del toque", async (_que, ruta, caso) => {
+    const m = await conPermiso({ tiempos: { releerMs: 15 } });
+    let pintadas = 0;
+    m.lp.vigilar(() => DATOS_LLAVE, () => void pintadas++);
+    await calma(100);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    m.guion[ruta] = [caso];
+    pintadas = 0;
+    m.reloj.t += VOLVER_A_MIRAR_MS;
+    await hasta(() => m.lp.permiso?.sinHuella() === false && pintadas > 0);
+    m.lp.vigilar(() => null, () => undefined);
+  });
+
+  it("si no se sabe si salió, nunca firma otra: sigue como cualquier sello en duda", async () => {
+    const m = await conPermiso({ guion: { sellar: ["corte"], sello: ["corte-sello"] } });
+    const antesDeSellar = pedidosDe(m, "get");
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "incierto" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+    // El toque siguiente pregunta por ese mismo sello.
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "sellado", sorteo: "42" });
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
+  });
+
+  it("sin sorteos o con otro rechazo que no es del permiso, no pide la huella: diría lo mismo", async () => {
+    const m = await conPermiso({ guion: { sellar: ["sin-sorteos"] } });
+    const antesDeSellar = pedidosDe(m, "get");
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "rechazado", motivo: "sin-sorteos" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+  });
+
+  it("vencido, o sin la sesión, la tecla vuelve a avisar y se sella con la huella", async () => {
+    const m = await conPermiso();
+    m.pestana.removeItem("tinkazo.llave.testnet.sesion");
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    guardarSesion("testnet", { sesion: SESION, vence: T0 + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    m.red.ultimoLedger += VIDA_DEL_PERMISO_LEDGERS;
+    m.reloj.t += 61_000;
+    m.lp.tocarSellar(LISTA, () => undefined);
+    await calma(100);
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    expect(m.lp.permiso?.seOfrece()).toBe(true);
+    const antesDeSellar = pedidosDe(m, "get");
+    await m.lp.tocarSellar(LISTA, () => undefined);
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar + 1);
+    // Al darlo otra vez se renueva la misma regla: no abre otra.
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => m.pedidos.filter((p) => p.ruta === "permiso").length === 2);
+    const func = xdr.HostFunction.fromXdr((JSON.parse(m.pedidos.filter((p) => p.ruta === "permiso")[1]?.cuerpo ?? "{}") as { func: string }).func, "base64");
+    if (func.type !== "hostFunctionTypeInvokeContract") throw new Error("otra función");
+    expect(String(func.invokeContract.functionName)).toBe("update_context_rule_valid_until");
+  });
+
+  it("sin sorteos para usar no se le pide la huella para nada, y cuando los tiene se ofrece", async () => {
+    const m = await adentro();
+    m.libro.quedan = 0;
+    await m.lp.refrescarMisCuentas();
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+    expect(await m.lp.permiso?.pedir(m.acciones, () => true)).toBe(false);
+    expect(armazon()).toBeNull();
+    m.libro.quedan = 3;
+    m.reloj.t += 61_000;
+    expect(m.lp.permiso?.seOfrece()).toBe(true);
+    expect(await m.lp.permiso?.pedir(m.acciones, () => true)).toBe(true);
+    expect(pantalla()).toBe("permiso");
+  });
+
+  it("Ahora no la cierra, no se abre sola otra vez, y todo sigue con la huella", async () => {
+    const m = await adentro();
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    expect(secundario()?.textContent).toBe("Ahora no");
+    secundario()?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+    expect(m.recargada().permiso?.seOfrece()).toBe(false);
+    m.reloj.t += 13 * 3_600_000;
+    guardarSesion("testnet", { sesion: SESION, vence: m.reloj.t + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    expect(m.lp.permiso?.seOfrece()).toBe(true);
+  });
+
+  it("si cierra la ventana del sistema, o el servicio no lo abre, dice que no pasa nada y se puede seguir", async () => {
+    const m = await adentro({ guion: { permiso: ["lleno"] } });
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => pantalla() === "permiso-no-salio");
+    expect(principal()?.textContent).toBe("Seguir");
+    principal()?.dispatchEvent(clic());
+    expect(armazon()).toBeNull();
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "enviado" });
+  });
+
+  it("si mientras nacía la llave la persona empezó otra cosa, la pantalla no se abre", async () => {
+    const m = await adentro();
+    await m.lp.permiso?.pedir(m.acciones, () => false);
+    expect(armazon()).toBeNull();
+  });
+
+  it("en Tu cuenta dice hasta qué hora, y un toque lo corta en este aparato, sin mandar nada", async () => {
+    const m = await conPermiso();
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    m.lp.pintarAparatos(lugar, m.acciones);
+    const linea = lugar.querySelector<HTMLElement>(".ll-panel-permiso");
+    const boton = lugar.querySelector<HTMLButtonElement>(".ll-permiso");
+    expect(linea?.textContent).toMatch(/^Sorteás sin volver a confirmar hasta las \d\d:\d\d( de mañana)?\.$/);
+    expect(boton?.textContent).toBe("Volver a confirmar en cada sorteo");
+    const antesDelToque = m.pedidos.length;
+    boton?.dispatchEvent(clic());
+    await calma();
+    expect(linea?.textContent).toBe("Listo. Desde ahora confirmás en cada sorteo.");
+    expect(boton?.hidden).toBe(true);
+    expect(m.cajon.size).toBe(0);
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    expect(m.pedidos.slice(antesDelToque).map((p) => p.ruta).filter((r) => r !== "estado")).toEqual([]);
+    lugar.remove();
+  });
+
+  it("con un sorteo sin terminar, Tu cuenta no ofrece pedirlo, y si empezó con la lista a la vista el botón se va", async () => {
+    const m = await adentro();
+    let enSorteo = true;
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    const boton = (): HTMLButtonElement | null => lugar.querySelector<HTMLButtonElement>(".ll-permiso");
+    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => enSorteo });
+    expect(boton()?.hidden).toBe(true);
+    enSorteo = false;
+    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => enSorteo });
+    expect(boton()?.hidden).toBe(false);
+    expect(boton()?.textContent).toBe(textoDelPermiso("llPmPedir", "es"));
+    enSorteo = true;
+    boton()?.dispatchEvent(clic());
+    await calma();
+    expect(armazon()).toBeNull();
+    expect(boton()?.hidden).toBe(true);
+    expect(dom.window.document.activeElement).toBe(lugar.querySelector(".ll-aparatos"));
+    lugar.remove();
+  });
+
+  it.each(["corte", "pausa"])("si la pregunta al servicio no llegó a contestarse (%s), se repite: el permiso no queda perdido hasta recargar", async (caso) => {
+    const m = await conPermiso({ tiempos: { releerMs: 15 } });
+    m.guion.comprado = [caso];
+    // Este navegador no recuerda qué dijo la última vez.
+    m.almacen.removeItem(claveDeAtiendeElPermiso("testnet"));
+    const antes = m.pedidos.filter((p) => p.ruta === "comprado").length;
+    const preguntas = (): number => m.pedidos.filter((p) => p.ruta === "comprado").length - antes;
+    const lp = m.recargada();
+    lp.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => preguntas() === 1);
+    await calma(100);
+    // Sin saberlo se sella con la huella, y no se vuelve a preguntar en el acto.
+    expect(lp.permiso?.sinHuella()).toBe(false);
+    expect(preguntas()).toBe(1);
+    m.reloj.t += PAUSA_PARA_PREGUNTAR_MS;
+    await hasta(() => lp.permiso?.sinHuella() === true);
+    expect(preguntas()).toBe(2);
+  });
+
+  it("cortarlo en una pestaña lo corta en las otras en el acto, también si el navegador no lo pudo borrar", async () => {
+    for (const noBorra of [false, true]) {
+      const m = await conPermiso({ semilla: `corta-${noBorra}` });
+      const otra = m.recargada();
+      await hasta(() => (otra.vigilar(() => DATOS_LLAVE, () => undefined), otra.permiso?.sinHuella() === true));
+      m.cajonRoto.borrar = noBorra;
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.body.append(lugar);
+      m.lp.pintarAparatos(lugar, m.acciones);
+      lugar.querySelector<HTMLButtonElement>(".ll-permiso")?.dispatchEvent(clic());
+      expect(otra.permiso?.sinHuella()).toBe(false);
+      await calma();
+      expect(lugar.querySelector(".ll-panel-permiso")?.textContent).toBe(textoDelPermiso("llPmQuitado", "es"));
+      // Tampoco vuelve al recargar, aunque la llave siga guardada.
+      const despues = m.recargada();
+      despues.vigilar(() => DATOS_LLAVE, () => undefined);
+      await calma(200);
+      expect(despues.permiso?.sinHuella()).toBe(false);
+      lugar.remove();
+    }
+  });
+
+  it("si no se pudo cortar de ninguna forma, no dice Listo y el botón sigue ahí", async () => {
+    const m = await conPermiso({ noGuarda: (k) => k.endsWith("permiso-cortados") });
+    m.cajonRoto.borrar = true;
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    m.lp.pintarAparatos(lugar, m.acciones);
+    const boton = lugar.querySelector<HTMLButtonElement>(".ll-permiso");
+    boton?.dispatchEvent(clic());
+    await calma();
+    expect(lugar.querySelector(".ll-panel-permiso")?.textContent).toBe(textoDelPermiso("llPmNoSeQuito", "es"));
+    expect(boton?.hidden).toBe(false);
+    expect(boton?.textContent).toBe(textoDelPermiso("llPmQuitar", "es"));
+    lugar.remove();
+  });
+
+  it("si otra pestaña ya lo dio, esta usa esa llave: no la pisa ni gasta otro de los permisos de la cuenta", async () => {
+    const m = await adentro();
+    const otra = m.recargada();
+    otra.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => otra.permiso?.seOfrece() === true);
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => m.lp.permiso?.sinHuella() === true);
+    const guardada = [...m.cajon.values()];
+    expect(await otra.permiso?.pedir(m.acciones, () => true)).toBe(false);
+    expect(armazon()).toBeNull();
+    expect([...m.cajon.values()]).toEqual(guardada);
+    expect(otra.permiso?.sinHuella()).toBe(true);
+    expect(m.pedidos.filter((p) => p.ruta === "permiso")).toHaveLength(1);
+  });
+
+  it("si este navegador no puede guardarlo, el botón de Tu cuenta no queda mudo: lo dice en su lugar, con el foco ahí", async () => {
+    const m = await adentro();
+    m.cajonRoto.guardar = true;
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    m.lp.pintarAparatos(lugar, m.acciones);
+    const linea = lugar.querySelector<HTMLElement>(".ll-panel-permiso");
+    const boton = lugar.querySelector<HTMLButtonElement>(".ll-permiso");
+    expect(boton?.hidden).toBe(false);
+    boton?.dispatchEvent(clic());
+    // Mientras lo prepara lo dice, y otro toque no junta otro pedido.
+    expect(boton?.textContent).toBe(textoDelPermiso("llPmMomento", "es"));
+    expect(boton?.getAttribute("aria-disabled")).toBe("true");
+    boton?.dispatchEvent(clic());
+    await hasta(() => linea?.textContent === textoDelPermiso("llPmNoPuedeCelular", "es"));
+    expect(boton?.hidden).toBe(true);
+    expect(dom.window.document.activeElement).toBe(linea);
+    expect(armazon()).toBeNull();
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "enviado" });
+    lugar.remove();
+  });
+
+  it("cuando la cuenta ya no puede abrir otro, Tu cuenta lo dice en lugar de callarse", async () => {
+    const m = await conPermiso();
+    const cuenta = m.lp.cuentaDeEsteAparato()?.cuenta ?? "";
+    const nacida = m.red.cuentas.get(cuenta);
+    while (nacida?.permisos && nacida.permisos.length < MAX_PERMISOS_ABIERTOS) nacida.permisos.push(reglaDePermiso(fila, { regla: nacida.permisos.length + 1, llave: new Uint8Array(32).fill(nacida.permisos.length), vence: 900_000 }));
+    m.cajon.clear();
+    const lp = m.recargada();
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.body.append(lugar);
+    lp.pintarAparatos(lugar, m.acciones);
+    await hasta(() => lugar.querySelector(".ll-panel-permiso")?.textContent === textoDelPermiso("llPmLleno", "es"));
+    expect(lugar.querySelector<HTMLButtonElement>(".ll-permiso")?.hidden).toBe(true);
+    lugar.remove();
+  });
+
+  /** El reloj y la red avanzan estos ledgers, y la página vuelve a leer la cuenta. */
+  async function pasan(m: Mundo, ledgers: number): Promise<void> {
+    m.red.ultimoLedger += ledgers;
+    m.reloj.t += ledgers * 5_000;
+    guardarSesion("testnet", { sesion: SESION, vence: m.reloj.t + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    void m.lp.tocarSellar(LISTA, () => undefined, undefined, undefined, true);
+    await calma(200);
+  }
+
+  it("si la tecla no avisó la huella y en el toque el permiso ya no está, no la pide: la avisa y la pide el toque siguiente", async () => {
+    const m = await conPermiso();
+    const antesDeSellar = pedidosDe(m, "get");
+    // Se cortó justo entre la pintada y el toque.
+    m.almacen.setItem("tinkazo.llave.testnet.permiso-cortados", JSON.stringify([aBase64url((([...m.cajon.values()][0]) as { publica: Uint8Array }).publica)]));
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    const grande = vi.fn();
+    expect(await m.lp.tocarSellar(LISTA, () => undefined, undefined, grande, true)).toEqual({ tipo: "otro-toque" });
+    expect(grande).not.toHaveBeenCalled();
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar);
+    expect(m.conSesion.filter((p) => p.ruta === "sellar")).toEqual([]);
+    // El toque siguiente, ya avisado, la pide.
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toMatchObject({ tipo: "enviado" });
+    expect(pedidosDe(m, "get")).toBe(antesDeSellar + 1);
+  });
+
+  it("al abrir se ofrece renovarlo si lo que queda no cubre un evento largo, y con seis horas o más no", async () => {
+    const m = await conPermiso();
+    await pasan(m, VIDA_DEL_PERMISO_LEDGERS - 4_330);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    expect(m.lp.permiso?.seOfrece()).toBe(false);
+    await pasan(m, 20);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    expect(m.lp.permiso?.seOfrece()).toBe(true);
+    // Renovado antes de vencer, la página lo sabe enseguida: no espera a que venza el de antes para volver a leer.
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => m.pedidos.filter((p) => p.ruta === "permiso").length === 2);
+    await hasta(() => m.lp.permiso?.seOfrece() === false);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+  });
+
+  it("si la sesión se cierra con la ventana de la huella abierta, el permiso no se manda", async () => {
+    const m = await adentro();
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    m.colgar.get = true;
+    principal()?.dispatchEvent(clic());
+    olvidarSesiones(m.pestana);
+    guardarSesion("testnet", { sesion: SESION, vence: T0 + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    m.soltarColgados();
+    await hasta(() => pantalla() === "permiso-no-salio");
+    expect(m.pedidos.filter((p) => p.ruta === "permiso")).toEqual([]);
+  });
+
+  it("con el permiso apagado por el servicio, o rechazado una vez, Tu cuenta igual deja cortarlo", async () => {
+    for (const como of ["apagado", "rechazado"] as const) {
+      const m = await conPermiso({ semilla: `cortable-${como}`, tiempos: { releerMs: 15 }, ...(como === "rechazado" ? { guion: { sellar: ["firma"] } } : {}) });
+      if (como === "rechazado") expect(await m.lp.tocarSellar(LISTA, () => undefined)).toEqual({ tipo: "otro-toque" });
+      else {
+        m.lp.vigilar(() => DATOS_LLAVE, () => undefined);
+        m.guion.comprado = ["no-atiende"];
+        m.reloj.t += VOLVER_A_MIRAR_MS;
+        await hasta(() => m.lp.permiso?.sinHuella() === false);
+        m.lp.vigilar(() => null, () => undefined);
+      }
+      expect(m.lp.permiso?.sinHuella()).toBe(false);
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.body.append(lugar);
+      m.lp.pintarAparatos(lugar, m.acciones);
+      const linea = lugar.querySelector<HTMLElement>(".ll-panel-permiso");
+      const boton = lugar.querySelector<HTMLButtonElement>(".ll-permiso");
+      expect(linea?.textContent, como).toBe(textoDelPermiso("llPmPausa", "es"));
+      expect(boton?.hidden, como).toBe(false);
+      expect(boton?.textContent, como).toBe(textoDelPermiso("llPmQuitar", "es"));
+      boton?.dispatchEvent(clic());
+      await calma();
+      expect(m.cajon.size, como).toBe(0);
+      expect(linea?.textContent, como).toBe(textoDelPermiso("llPmQuitado", "es"));
+      lugar.remove();
+    }
+  });
+
+  it("si cambió el contrato del sorteo, el permiso de antes no se usa y se ofrece uno nuevo, con la misma llave", async () => {
+    const m = await conPermiso();
+    const nacida = m.red.cuentas.get(m.lp.cuentaDeEsteAparato()?.cuenta ?? "");
+    const vieja = leerReglaDePermiso(nacida?.permisos?.[0] ?? "", 1, fila);
+    if (!nacida || !("permiso" in vieja)) throw new Error("sin permiso");
+    nacida.permisos = [reglaDePermiso({ ...fila, contrato: fila.otrosContratos[0] as string }, vieja.permiso)];
+    const lp = m.recargada();
+    lp.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => lp.permiso?.seOfrece() === true);
+    expect(lp.permiso?.sinHuella()).toBe(false);
+    await lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => lp.permiso?.sinHuella() === true);
+    expect(nacida.permisos).toHaveLength(2);
+    expect(leerReglaDePermiso(nacida.permisos[1] ?? "", 2, fila)).toMatchObject({ permiso: { regla: 2, llave: vieja.permiso.llave } });
+  });
+
+  it("al cerrar la sesión lo que quedaba en memoria no sirve más, aunque vuelva a entrar la misma persona", async () => {
+    const m = await conPermiso();
+    olvidarSesiones(m.pestana);
+    m.cajon.clear();
+    guardarSesion("testnet", { sesion: SESION, vence: T0 + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+  });
+
+  /** Cierra la sesión como el sitio, y vuelve a entrar la misma persona. */
+  function salirYEntrar(m: Mundo): void {
+    m.reloj.t += 1_000;
+    m.almacen.setItem(claveDelPermisoCerrado("testnet"), String(m.reloj.t));
+    olvidarSesiones(m.pestana);
+    guardarSesion("testnet", { sesion: SESION, vence: m.reloj.t + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    m.reloj.t += 1_000;
+  }
+
+  it("al volver a entrar confirma una vez y se renueva el mismo permiso: cerrar sesión no gasta otro de los pocos que tiene la cuenta", async () => {
+    const m = await conPermiso();
+    const llaves = [...m.cajon.values()];
+    for (const vez of [1, 2, 3]) {
+      salirYEntrar(m);
+      // Con la llave guardada todavía, no sella sin preguntar: hace falta confirmar otra vez.
+      const lp = m.recargada();
+      lp.vigilar(() => DATOS_LLAVE, () => undefined);
+      await hasta(() => lp.permiso?.seOfrece() === true);
+      expect(lp.permiso?.sinHuella(), `vez ${vez}`).toBe(false);
+      const antes = pedidosDe(m, "get");
+      await lp.permiso?.pedir(m.acciones, () => true);
+      principal()?.dispatchEvent(clic());
+      await hasta(() => lp.permiso?.sinHuella() === true);
+      expect(pedidosDe(m, "get")).toBe(antes + 1);
+      lp.vigilar(() => null, () => undefined);
+    }
+    expect([...m.cajon.values()]).toEqual(llaves);
+    expect(m.red.cuentas.get(m.lp.cuentaDeEsteAparato()?.cuenta ?? "")?.permisos).toHaveLength(1);
+  });
+
+  it("si la sesión se venció, al volver a entrar el permiso sigue sirviendo: no se pide otra huella", async () => {
+    const m = await conPermiso({ guion: { sellar: ["sesion"] } });
+    // El servicio no contesta si la sesión sigue: con esa misma no se vuelve a probar, por más que pase un rato.
+    m.guion.estado = ["corte", "corte", "corte", "corte"];
+    expect(await m.lp.tocarSellar(LISTA, () => undefined)).toEqual({ tipo: "otro-toque" });
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    m.reloj.t += PAUSA_TRAS_UN_RECHAZO_MS + 1_000;
+    void m.lp.tocarSellar(LISTA, () => undefined, undefined, undefined, true);
+    await calma(100);
+    expect(m.lp.estadoDelBoton()).toBe("listo");
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    guardarSesion("testnet", { sesion: `${SESION.slice(0, -43)}${"n".repeat(43)}`, vence: T0 + 90_000_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion);
+    // Mientras lee otra vez la llave de este navegador la tecla dice Revisando, y después sella sin preguntar.
+    await hasta(() => m.lp.estadoDelBoton() === "listo" && m.lp.permiso?.sinHuella() === true);
+  });
+
+  it("un rechazo suelto pasa en un minuto, y dos seguidos lo dejan de usar en esta página", async () => {
+    const m = await conPermiso({ guion: { sellar: ["firma", "", "firma", "firma"] } });
+    const sellar = async (n: number): Promise<unknown> => m.lp.tocarSellar({ ...LISTA, huella: new Uint8Array(32).fill(n), huellaHex: n.toString(16).padStart(2, "0").repeat(32) }, () => undefined);
+    /** Pasa ese rato, con la lectura de la red al día. */
+    const pasa = async (ms: number): Promise<void> => {
+      m.reloj.t += ms;
+      void m.lp.tocarSellar(LISTA, () => undefined, undefined, undefined, true);
+      await calma(100);
+    };
+    expect(await sellar(1)).toEqual({ tipo: "otro-toque" });
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+    await pasa(PAUSA_TRAS_UN_RECHAZO_MS + 1_000);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    // Sale, así que el rechazo de antes era pasajero: el que sigue vuelve a ser el primero.
+    expect(await sellar(2)).toMatchObject({ tipo: "enviado" });
+    expect(await sellar(3)).toEqual({ tipo: "otro-toque" });
+    await pasa(PAUSA_TRAS_UN_RECHAZO_MS + 1_000);
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+    expect(await sellar(4)).toEqual({ tipo: "otro-toque" });
+    await pasa(PAUSA_TRAS_UN_RECHAZO_MS * 10);
+    expect(m.lp.permiso?.sinHuella()).toBe(false);
+  });
+
+  it("si no se sabe si el permiso entró, lo dice la cuenta: si está, dice Listo y se usa", async () => {
+    const m = await adentro({ guion: { permiso: ["entro-sin-avisar"] } });
+    const listo = vi.fn();
+    await m.lp.permiso?.pedir({ ...m.acciones, alDarElPermiso: listo }, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => listo.mock.calls.length === 1);
+    expect(armazon()).toBeNull();
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+  });
+
+  it("si no aparece, dice que confirma en cada sorteo, y es verdad aunque entre después", async () => {
+    const m = await adentro({ guion: { permiso: ["no-llego"] }, tiempos: { esperasDelPermisoMs: [0, 1] } });
+    await m.lp.permiso?.pedir(m.acciones, () => true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => pantalla() === "permiso-no-salio");
+    expect(armazon()?.textContent).toContain(textoDelPermiso("llPmNoLinea", "es"));
+    // Entra tarde, con la llave que quedó en este navegador.
+    const pide = JSON.parse(m.pedidos.filter((p) => p.ruta === "permiso")[0]?.cuerpo ?? "{}") as { cuenta: string; func: string };
+    const func = xdr.HostFunction.fromXdr(pide.func, "base64");
+    const leido = func.type === "hostFunctionTypeInvokeContract" ? leerLlamadaDePermiso(fila, pide.cuenta, func.invokeContract) : null;
+    if (leido?.que !== "abrir") throw new Error("no abre");
+    const nacida = m.red.cuentas.get(pide.cuenta);
+    if (nacida) nacida.permisos = [reglaDePermiso(fila, { regla: 1, llave: leido.llave, vence: leido.hasta })];
+    const lp = m.recargada();
+    lp.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => lp.estadoDelBoton() === "listo");
+    await calma(200);
+    expect(lp.permiso?.sinHuella()).toBe(false);
+    lp.vigilar(() => null, () => undefined);
+  });
+
+  it("al renovar, si no sale y el de antes todavía vale, dice hasta qué hora: no que confirma en cada sorteo", async () => {
+    const m = await conPermiso();
+    await pasan(m, VIDA_DEL_PERMISO_LEDGERS - 4_000);
+    m.guion.permiso = ["lleno"];
+    expect(await m.lp.permiso?.pedir(m.acciones, () => true)).toBe(true);
+    principal()?.dispatchEvent(clic());
+    await hasta(() => pantalla() === "permiso-no-salio");
+    expect(armazon()?.textContent).toMatch(/Sorteás sin volver a confirmar hasta las \d\d:\d\d/);
+    expect(armazon()?.textContent).not.toContain(textoDelPermiso("llPmNoLinea", "es"));
+    expect(m.lp.permiso?.sinHuella()).toBe(true);
+  });
+
+  it("al recargar con el servicio lento, el permiso vale desde el principio: alcanza con lo último que dijo", async () => {
+    const m = await conPermiso();
+    m.guion.comprado = ["colgado"];
+    const lp = m.recargada();
+    lp.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => lp.permiso?.sinHuella() === true);
+    lp.vigilar(() => null, () => undefined);
+  });
+
+  it("mientras se lee la llave de este navegador la tecla dice Revisando, con un tope: no pide una huella que no hace falta", async () => {
+    const m = await conPermiso();
+    let soltar = (): void => undefined;
+    m.cajonRoto.leer = new Promise((r) => (soltar = r));
+    const lp = m.recargada();
+    let pintadas = 0;
+    lp.vigilar(() => DATOS_LLAVE, () => void pintadas++);
+    await calma(300);
+    expect(lp.estadoDelBoton()).toBe("revisando");
+    m.reloj.t += TOPE_PARA_SABERLO_MS;
+    expect(lp.estadoDelBoton()).toBe("listo");
+    m.reloj.t -= TOPE_PARA_SABERLO_MS;
+    soltar();
+    await hasta(() => lp.permiso?.sinHuella() === true);
+    expect(lp.estadoDelBoton()).toBe("listo");
+    expect(pintadas).toBeGreaterThan(0);
+    lp.vigilar(() => null, () => undefined);
+    // Quien nunca dio uno acá no espera nada.
+    const otra = await adentro({ semilla: "nunca" });
+    otra.cajonRoto.leer = new Promise(() => undefined);
+    const suya = otra.recargada();
+    suya.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => suya.estadoDelBoton() === "listo");
+    suya.vigilar(() => null, () => undefined);
+  });
+
+  it("después de un sorteo, con la última lectura vieja, la pantalla se abre lista: alcanza con un toque", async () => {
+    const m = await adentro();
+    // Nadie renueva la lectura con la lista sellada.
+    m.reloj.t += 10 * 60_000;
+    expect(await m.lp.permiso?.pedir(m.acciones, () => true)).toBe(true);
+    principal()?.dispatchEvent(clic());
+    expect(pedidosDe(m, "get")).toBe(1);
+    await hasta(() => m.lp.permiso?.sinHuella() === true);
+  });
+
+  it("sin lugar hoy para otro permiso no se ofrece ni se pide la huella, y el que ya está sigue sellando", async () => {
+    const m = await conPermiso();
+    m.guion.comprado = ["sin-lugar"];
+    const lp = m.recargada();
+    lp.vigilar(() => DATOS_LLAVE, () => undefined);
+    await hasta(() => lp.permiso?.sinHuella() === true);
+    salirYEntrar(m);
+    await hasta(() => lp.estadoDelBoton() === "listo");
+    await calma(100);
+    expect(lp.permiso?.sinHuella()).toBe(false);
+    expect(lp.permiso?.seOfrece()).toBe(false);
+    expect(await lp.permiso?.pedir(m.acciones, () => true)).toBe(false);
+    lp.vigilar(() => null, () => undefined);
+  });
+});
+
+describe("Quiero más eventos (#775)", () => {
+  const DEL_MES = { mes: "2027-01", faltaMs: 1_000_000 };
+  const medio = (): HTMLButtonElement | null => armazon()?.querySelector<HTMLButtonElement>(".ll-medio:not([hidden])") ?? null;
+  const secundario = (): HTMLButtonElement | null => armazon()?.querySelector<HTMLButtonElement>(".ll-secundario:not([hidden])") ?? null;
+  const bajada = (): string | null | undefined => armazon()?.querySelector(".cl-bajada")?.textContent;
+  const abiertos: string[] = [];
+  beforeEach(() => {
+    vi.stubEnv("VITE_PEDIR_EVENTOS", "1");
+    vi.stubEnv("VITE_GRATIS_MES", "1");
+    vi.stubEnv("VITE_GRATIS_MES_SORTEOS", "5");
+    hablarDeEventos(true);
+    abiertos.length = 0;
+    const doc = dom.window.document;
+    const crear = doc.createElement.bind(doc);
+    vi.spyOn(doc, "createElement").mockImplementation(((etiqueta: string) => {
+      const x = crear(etiqueta);
+      if (etiqueta === "a") x.click = () => void abiertos.push((x as HTMLAnchorElement).href);
+      return x;
+    }) as typeof doc.createElement);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    hablarDeEventos(false);
+  });
+  /** Con el aparato listo y la pantalla cerrada, y ya sin ningún evento. */
+  async function sinEventos(o: OpcionesDelMundo = {}): Promise<Mundo> {
+    const m = mundo({ quedan: 1, evento: { ...EVENTO_ABIERTO, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], abierto: null, cortesia: 0 }, gratisMes: DEL_MES, ...o });
+    await hastaP3(m);
+    await calma(100);
+    armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    m.libro.quedan = 0;
+    return m;
+  }
+
+  it("por la tecla: el título, cuándo tiene más, el botón que abre el mensaje, el cupón más chico y Ahora no", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+    await calma();
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Te quedaste sin eventos");
+    expect(bajada()).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+    expect([principal()?.textContent, medio()?.textContent, secundario()?.textContent]).toEqual(["Quiero más eventos", "Usar un cupón", "Ahora no"]);
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("");
+    principal()?.focus();
+    principal()?.dispatchEvent(clic());
+    expect(abiertos).toHaveLength(1);
+    expect(new URL(abiertos[0] as string).pathname).toBe("hola@tinkazo.app");
+    for (const suyo of [ANA.correo, ANA.sub, ANA.direccion, m.lp.cuentaDeEsteAparato()?.cuenta as string]) expect(decodeURIComponent(abiertos[0] as string)).not.toContain(suyo);
+    // Sigue en la pantalla, con el foco en el botón, y dice a dónde escribir si no se abrió nada.
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("¿No se abrió? Escribinos a hola@tinkazo.app.");
+    expect(dom.window.document.activeElement).toBe(principal());
+    // Y el mismo mensaje sale por correo con otro botón, sin copiar nada. El cupón sigue ahí.
+    expect([medio()?.textContent, secundario()?.textContent]).toEqual(["Mandarlo por correo", "Usar un cupón"]);
+    medio()?.dispatchEvent(clic());
+    expect(abiertos).toHaveLength(2);
+    expect(new URL(abiertos[1] as string).searchParams.get("to")).toBe("hola@tinkazo.app");
+    expect(pantalla()).toBe("F8");
+    secundario()?.dispatchEvent(clic());
+    expect(m.otras).toEqual([{ cupon: true }]);
+  });
+
+  it("si todavía no se sabe la fecha, la línea va sin ella y la suma cuando el servicio contesta", async () => {
+    const m = await sinEventos();
+    m.adentro.quien = BETO;
+    m.adentro.quien = ANA;
+    m.reloj.t += DEL_MES.faltaMs + 1;
+    let soltar: () => void = () => undefined;
+    m.lento.estado = new Promise<void>((r) => (soltar = r));
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+    await calma();
+    expect(bajada()).toBe("Si los necesitás ahora, escribinos.");
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+    soltar();
+    await calma();
+    expect(bajada()).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+  });
+
+  it("a quien los gratis le llegan por otra cuenta, o este mes no le tocaron, no se le promete una fecha", async () => {
+    for (const regalo of ["otro-camino", "freno", "cerrado"]) {
+      const m = await sinEventos({ regalo });
+      m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+      await calma();
+      expect(bajada(), regalo).toBe("Si los necesitás ahora, escribinos.");
+      secundario()?.dispatchEvent(clic());
+      expect(armazon(), regalo).toBeNull();
+    }
+  });
+
+  it("con uno que no alcanza, no dice que se quedó sin ninguno", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones, { sumar: true });
+    expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Sumar eventos");
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+  });
+
+  it("en el toque de sellar no aparece: la pantalla es la de siempre", async () => {
+    const m = await sinEventos();
+    m.lp.mostrarFallo("F8", m.acciones);
+    expect(principal()?.textContent).toBe("Usar un cupón");
+    expect(bajada()).toBe("La lista no se selló. Podés usar un cupón.");
+    expect(armazon()?.textContent).not.toContain("Quiero más eventos");
+    // Con los gratis para pedir desde el sello, y si no llegan, tampoco.
+    m.guion.regalo = ["ya"];
+    m.lp.mostrarFallo("F8", m.acciones, { regalo: true });
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(armazon()?.textContent).not.toContain("Quiero más eventos");
+  });
+
+  it("al terminar de preparar el aparato: sin una lista está el botón, y con una lista que espera, la de siempre", async () => {
+    for (const [sinLista, texto] of [[true, "Quiero más eventos"], [false, "Usar un cupón"]] as const) {
+      const m = mundo({ semilla: `sin-lista-${sinLista}`, quedan: 0, regalo: "dado", gratisMes: DEL_MES });
+      m.lp.abrirAparato({ ...m.acciones, ...(sinLista ? { sinLista } : {}) });
+      await calma();
+      m.entregar();
+      await calma();
+      principal()?.dispatchEvent(clic());
+      await calma(200);
+      expect(pantalla()).toBe("F8");
+      expect(principal()?.textContent).toBe(texto);
+      armazon()?.querySelector<HTMLButtonElement>(".cl-volver")?.dispatchEvent(clic());
+    }
+  });
+
+  it("los gratis van primero si están para pedir, y si no llegan queda Quiero más eventos con lo que pasó", async () => {
+    const m = mundo({ quedan: 0, regalo: "disponible", renovacion: true, guion: { regalo: ["freno"] } });
+    m.lp.abrirAparato({ ...m.acciones, sinLista: true });
+    await calma();
+    m.entregar();
+    await calma();
+    principal()?.dispatchEvent(clic());
+    await calma(200);
+    expect(principal()?.textContent).toBe("Recibir mis eventos gratis");
+    principal()?.dispatchEvent(clic());
+    await calma();
+    expect(principal()?.textContent).toBe("Quiero más eventos");
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("Ahora no hay eventos gratis para dar.");
+  });
+
+  it("en el panel de la cuenta, solo cuando dice que no le quedan, y nunca con un sorteo sin terminar", async () => {
+    const m = await sinEventos();
+    const conPanel = async (quedan: number, enElMomento = false): Promise<HTMLElement> => {
+      m.libro.quedan = quedan;
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      m.lp.panel(lugar, m.acciones, { enElMomento: () => enElMomento });
+      await calma();
+      return lugar;
+    };
+    const sin = await conPanel(0);
+    expect(sin.querySelector(".ll-panel-sorteos")?.textContent).toBe("No te quedan eventos.");
+    expect(sin.querySelector(".pedir-eventos p")?.textContent).toBe("El 1 de febrero podés pedir 5 más, mientras haya lugar. Si los necesitás ahora, escribinos.");
+    expect(sin.querySelector(".pedir-eventos button")?.textContent).toBe("Quiero más eventos");
+    expect((await conPanel(2)).querySelector(".pedir-eventos")).toBeNull();
+    expect((await conPanel(0, true)).querySelector(".pedir-eventos")).toBeNull();
+    // Si el sorteo empezó con el panel a la vista, el toque no abre nada.
+    let empezo = false;
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    m.lp.panel(lugar, m.acciones, { enElMomento: () => empezo });
+    await calma();
+    empezo = true;
+    lugar.querySelector(".pedir-eventos button")?.dispatchEvent(clic());
+    expect(abiertos).toEqual([]);
+    expect(lugar.querySelector(".pedir-eventos")).toBeNull();
+  });
+
+  it("apagado, o con un número mal escrito, todo es lo de siempre", async () => {
+    for (const numero of ["", "no-es-un-numero"]) {
+      vi.stubEnv("VITE_PEDIR_EVENTOS", "");
+      vi.stubEnv("VITE_WHATSAPP_EVENTOS", numero);
+      const m = await sinEventos();
+      m.lp.mostrarFallo("F8", m.acciones, { sumar: true, sinNinguno: true });
+      await calma();
+      expect(armazon()?.querySelector(".cl-titulo")?.textContent).toBe("Sumar eventos");
+      expect([principal()?.textContent, medio(), secundario()?.textContent]).toEqual(["Usar un cupón", null, "Ahora no"]);
+      secundario()?.dispatchEvent(clic());
+      const lugar = dom.window.document.createElement("div");
+      dom.window.document.getElementById("pagina")?.append(lugar);
+      m.lp.panel(lugar, m.acciones);
+      await calma();
+      expect(lugar.querySelector(".pedir-eventos")).toBeNull();
+    }
   });
 });

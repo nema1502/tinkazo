@@ -13,6 +13,7 @@ import {
   DOLAR,
   LLEGA_MINIMO_DEL_RETIRO,
   notaDeLaComision,
+  costoQueSeDescuenta,
   umbralPagado,
 } from "../../../src/campana/comision";
 import { eventoDeLaCampana, servicioDeLaCampana } from "../../../src/campana/cobro-evento";
@@ -20,10 +21,10 @@ import type { CobroDelEvento } from "../../../src/campana/cobro-evento";
 import { esDeCuentasConDolares, reglaQueFalla } from "../../../src/campana/reglas-de-activar";
 import { leerMinimo, leerPb, minimoPosible } from "../../../src/stellar/comision-config";
 import { leerElCobroDelEvento } from "../../../src/stellar/evento-config";
-import { leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
+import { TOPE_DEL_COSTO, leerElCosto, leerLaCuenta } from "../../../src/stellar/retiro-config";
 import { formaDeToken } from "../../patrocinio/src/pollar";
 import type { Pollar } from "../../patrocinio/src/pollar";
-import type { AntesDeActivar, CampanaParaGuardar, TipoDeTope } from "./activar-cupos";
+import type { AntesDeActivar, CampanaParaGuardar, HorarioParaActivar, TipoDeTope } from "./activar-cupos";
 import { leerDatosDeLista, leerTextoDeCampana, viaPermitida } from "./campana";
 import type { Registrar } from "./correo";
 import type { LecturaDeLista } from "./campana";
@@ -69,6 +70,8 @@ export const MAX_RESPUESTA_RED = 1_000_000;
 /** Páginas de pagos que se miran como mucho, y pagos por página (el máximo de Horizon). */
 export const PAGINAS_DE_PAGOS = 3;
 export const PAGOS_POR_PAGINA = 200;
+/** Las transacciones que se leen por su hash en un pedido, como mucho: el pago, y lo que se haya sumado después. */
+export const PAGOS_DICHOS_MAXIMOS = 4;
 /** Lo más corto que puede ser el secreto compartido con el portero: el mismo mínimo que exige el portero. */
 export const SALA_SECRETO_MINIMO = 32;
 /** Hasta cuándo atrás cuenta un pago de la comisión. */
@@ -84,6 +87,10 @@ export interface VariablesDeActivar {
   COMISION_MINIMO?: string;
   /** El costo fijo del retiro por el que viaja el cobro, en dólares digitales. */
   COSTO_RETIRO?: string;
+  /** Lo que cuesta mandar cada premio, en dólares digitales. Vacía: lo mismo que el retiro. */
+  COSTO_PREMIO?: string;
+  /** El costo del retiro que había antes de un cambio. Con valor, un evento que se pagó con él también abre. Vacía, no hay cambio. */
+  COSTO_RETIRO_ANTES?: string;
   /** La cuenta de Tinkazo que recibe la comisión. */
   COMISION_CUENTA?: string;
   /** La dirección del portero, que le da acceso a quien organiza. */
@@ -110,8 +117,40 @@ export interface ConfigDeActivar {
   pb: bigint;
   minimo: bigint;
   costo: bigint;
+  /** Lo que tiene que haber en la cuenta para mandar cada premio (`costoDeCadaEnvio`). */
+  envio: bigint;
+  /** El costo de antes de un cambio, o null si no se está cambiando nada. */
+  antes: bigint | null;
   cuenta: string;
   portero: string;
+}
+
+/** Los tres costos de la sala, con los mismos lectores que el sitio. `premio` es null si está mal escrito o no hay ninguno. */
+export function costosDeLaSala(env: VariablesDeActivar): { retiro: bigint | null; premio: bigint | null; antes: bigint | null } {
+  const leer = (x: string | undefined): bigint | null => {
+    const l = leerElCosto(x);
+    return l.tipo === "valido" && l.stroops > 0n ? l.stroops : null;
+  };
+  const retiro = leer(env.COSTO_RETIRO);
+  return { retiro, premio: (env.COSTO_PREMIO ?? "").trim() === "" ? retiro : leer(env.COSTO_PREMIO), antes: leer(env.COSTO_RETIRO_ANTES) };
+}
+
+/**
+ * Lo que se pide tener para mandar cada premio. Mientras dura un cambio, quien pagó desde una página abierta antes dejó en su cuenta
+ * lo que esa página le dijo: vale el menor de los dos, así un evento pagado abre igual.
+ */
+const costoDeCadaEnvio = (premio: bigint, antes: bigint | null): bigint => (antes !== null && antes < premio ? antes : premio);
+
+/**
+ * Lo más que puede llevar de costo el pago de un premio que la sala aparta: el del retiro, o el de antes mientras dura un cambio. Aparte
+ * vale, exacto, el de mandar un premio (`costosDeLaSala`). Con otro número, adentro podría ir otro premio. Sin un costo escrito, el
+ * tope del sitio.
+ */
+export function costoMaximoAlApartar(env: VariablesDeActivar): bigint {
+  const retiro = leerElCosto(env.COSTO_RETIRO);
+  if (retiro.tipo !== "valido") return TOPE_DEL_COSTO;
+  const { antes } = costosDeLaSala(env);
+  return antes !== null && antes > retiro.stroops ? antes : retiro.stroops;
 }
 
 /**
@@ -126,9 +165,11 @@ export function configDeActivar(env: VariablesDeActivar): ConfigDeActivar | null
   const cuenta = leerLaCuenta(env.COMISION_CUENTA);
   if (pb.tipo !== "valido" || minimo.tipo !== "valido" || costo.tipo !== "valido" || cuenta.tipo !== "valida") return null;
   if (costo.stroops === 0n || minimo.valor < minimoPosible(costo.stroops)) return null;
+  const { premio, antes } = costosDeLaSala(env);
+  if (premio === null) return null;
   const portero = (env.PORTERO_URL ?? "").trim().replace(/\/+$/, "");
   if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(portero)) return null;
-  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, cuenta: cuenta.cuenta, portero };
+  return { pb: pb.valor, minimo: minimo.valor, costo: costo.stroops, envio: costoDeCadaEnvio(premio, antes), antes, cuenta: cuenta.cuenta, portero };
 }
 
 /**
@@ -261,6 +302,7 @@ const ES_MONTO = /^\d{1,13}(\.\d{1,7})?$/;
 const ES_HORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/;
 const ES_FICHA = /^\d{1,30}$/;
 const ES_NOTA = /^\d{1,20}$/;
+const ES_HASH = /^[0-9a-f]{64}$/;
 
 const stroopsDe = (monto: string): bigint => {
   const [enteros = "0", decimales = ""] = monto.split(".");
@@ -358,6 +400,48 @@ export async function sumarLaComision(f: Pedir, b: BusquedaDeComision): Promise<
   }
   // Quedaron páginas sin mirar y la suma no llegó: no se puede decir que no está pagada, ni darla por pagada.
   return { tipo: "red" };
+}
+
+/** Los hash de los pagos que dice el panel: sin repetir, hasta `PAGOS_DICHOS_MAXIMOS`. Lo que no tiene la forma se ignora. */
+export function pagosDichos(x: unknown): string[] {
+  if (!Array.isArray(x)) return [];
+  const hashes = x.slice(0, 20).filter((h): h is string => typeof h === "string" && ES_HASH.test(h));
+  return [...new Set(hashes)].slice(0, PAGOS_DICHOS_MAXIMOS);
+}
+
+/**
+ * Lo que suman las transacciones que nombra el panel, leídas una por una. Decir un hash no prueba nada: cada pago pasa por las mismas
+ * comprobaciones que en la historia (`aporteDelPago` y la fecha). Una operación cuenta una sola vez aunque su transacción venga
+ * nombrada por fuera y por dentro. Lo que no se pudo leer no suma, y entonces decide la historia.
+ */
+async function sumarLosPagosDichos(f: Pedir, b: BusquedaDeComision, hashes: readonly string[]): Promise<bigint> {
+  const lecturas = await Promise.all(hashes.map((h) => leerHorizon(f, `/transactions/${h}/payments?join=transactions&limit=${PAGOS_POR_PAGINA}`)));
+  const vistas = new Set<string>();
+  let suma = 0n;
+  for (const json of lecturas) {
+    if (!esObjeto(json) || !esObjeto(json._embedded) || !Array.isArray(json._embedded.records)) continue;
+    for (const rec of json._embedded.records as unknown[]) {
+      if (!esObjeto(rec) || typeof rec.id !== "string" || vistas.has(rec.id)) continue;
+      vistas.add(rec.id);
+      const creado = horaDe(rec.created_at);
+      if (creado === null || creado < b.desdeS) continue;
+      suma += aporteDelPago(rec, b) ?? 0n;
+    }
+  }
+  return suma;
+}
+
+/**
+ * Si la comisión está pagada: primero con las transacciones que dice el panel, que se encuentran de una vez por más larga que sea la
+ * historia de la cuenta. Si no alcanzan o no se pudieron leer, y con un sitio que no las manda, con la historia
+ * (`sumarLaComision`). La historia ya incluye esas transacciones, así que las dos sumas nunca se juntan: vale la más grande.
+ */
+export async function mirarElPagoDeLaComision(f: Pedir, b: BusquedaDeComision, hashes: readonly string[]): Promise<LecturaDelPago> {
+  const dicha = hashes.length > 0 ? await sumarLosPagosDichos(f, b, hashes) : 0n;
+  if (dicha >= b.umbral) return { tipo: "ok", suma: dicha };
+  const historia = await sumarLaComision(f, b);
+  if (historia.tipo === "red") return historia;
+  return { tipo: "ok", suma: historia.suma > dicha ? historia.suma : dicha };
 }
 
 export type LecturaDelSaldo = { tipo: "ok"; saldo: bigint } | { tipo: "red" };
@@ -554,6 +638,10 @@ export interface TopesDeActivar {
   formaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
+  /** Si el evento se puede activar con estas horas: no, si ya se activó con otra hora de abrir. Con `fijar` las anota (ver `horarioDelEvento`). */
+  horario(h: HorarioParaActivar, fijar: boolean): Promise<boolean>;
+  /** La firma que ya tiene guardada esta cuenta para este mismo texto del evento, o null (ver `firmaGuardada`). */
+  guardada(cuenta: string, evento: string, texto: string): Promise<string | null>;
   /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
   guardarCampana(campana: Omit<CampanaParaGuardar, "ahora">): Promise<{ ok: true } | { ok: false; motivo: "ajeno" }>;
 }
@@ -690,6 +778,34 @@ export async function verificarCuentaDeCampanas(
 }
 
 /**
+ * Cuánto falta en la cuenta para los premios que se van a pagar: 0 si alcanza, o `red` si no se pudo leer el saldo. En una campaña de
+ * personas va además el costo de mandar cada uno: lo pone quien organiza, y así a quien gana le llega el premio entero. Con premio en
+ * mano no hay nada que mandar y no se mira el saldo.
+ */
+async function faltaParaLosPremios(
+  f: Pedir,
+  cuenta: string,
+  c: { premios: readonly bigint[]; identidad?: "persona"; enMano?: true },
+  envio: bigint,
+): Promise<bigint | "red"> {
+  if (c.enMano === true) return 0n;
+  const saldo = await saldoDeDolares(f, cuenta);
+  if (saldo.tipo === "red") return "red";
+  const premios = c.premios.reduce((a, p) => a + p, 0n);
+  const fondos = c.identidad === "persona" ? premios + envio * BigInt(c.premios.length) : premios;
+  return saldo.saldo < fondos ? fondos - saldo.saldo : 0n;
+}
+
+/** Le pide el acceso al portero (`darAcceso`): null si lo dio, o lo que contesta la activación. */
+async function pedirElAcceso(d: DepsDeActivar, portero: string, secreto: string, cuenta: string, evento: string): Promise<RespuestaDeActivar | null> {
+  const acceso = await darAcceso(d.f, { portero, secreto, cuenta, evento, ahora: d.ahora });
+  if (acceso.tipo === "dado") return null;
+  if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
+  // Tinkazo devolvió la inscripción de este evento: no se firma, y reintentar no lo arregla. Es un 409, no un 502 que se reintenta solo.
+  return acceso.tipo === "devuelto" ? error(409, "evento-devuelto") : error(502, "acceso");
+}
+
+/**
  * Activa una campaña: comprueba la sesión, el texto, el pago de la comisión y los fondos, le da acceso a quien organiza en el
  * portero y recién entonces firma. El orden va del más barato al más caro, y nada se firma si algún paso duda.
  *
@@ -703,6 +819,11 @@ export async function verificarCuentaDeCampanas(
  * tener las campañas de personas prendidas (si no, `503 personas-apagadas`, porque después no podría crear su sala) y en la
  * cuenta de quien organiza tienen que estar los premios más el costo de mandar cada uno, que pone quien organiza para que el
  * premio llegue entero. No se pide el acceso de ninguna ganadora: en esas campañas nadie recibe una cuenta al anotarse.
+ *
+ * El panel puede decir con qué transacciones pagó (`pagos`): se leen esas antes que la historia. Y activar otra vez el mismo texto
+ * que esta sala ya firmó para la cuenta devuelve esa firma sin buscar el pago, que ya se vio la primera vez. Los fondos de los premios
+ * sí se miran, porque pudieron salir de la cuenta desde entonces: si no están se dice antes de abrir la inscripción, y si la red no
+ * contesta se entrega la firma igual. El portero se mira siempre, así un evento devuelto no se entrega de nuevo.
  */
 export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise<RespuestaDeActivar> {
   const config = configDeActivar(d.env);
@@ -749,6 +870,21 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Un evento tiene una sola dueña: si ya es de otra cuenta, ni se mira la red. Con la misma respuesta aunque la sala no exista.
   if (!(await d.topes.eventoLibre(cuenta, campana.evento))) return error(409, "evento-ajeno");
 
+  // Un evento que ya se activó con otra hora de abrir no se activa de nuevo con ese pago: es otra campaña. El sorteo sí se corre, en
+  // las 12 horas después de abrir.
+  const horario = { nota, evento: campana.evento, abreMs: campana.lista.ok ? campana.lista.abreMs : null, sorteoMs: campana.sorteoMs };
+  if (!(await d.topes.horario(horario, false))) return error(409, "evento-otra-hora");
+
+  // El mismo texto que ya se firmó para esta cuenta: vale si la firma guardada es la que esta sala haría hoy. Una fila con la firma
+  // de otra llave (hecha a mano, o de antes de cambiarla) sigue el camino entero.
+  const firmada = await d.topes.guardada(cuenta, campana.evento, campana.compacto);
+  if (firmada !== null && firmada === firmarConLlaveAuto(d.env, campana.compacto)) {
+    const falta = await faltaParaLosPremios(d.f, cuenta, campana, config.envio);
+    if (typeof falta === "bigint" && falta > 0n) return error(402, "sin-fondos", { falta: falta.toString() });
+    const otraVez = await pedirElAcceso(d, config.portero, secreto, cuenta, campana.evento);
+    return otraVez ?? { estado: 200, cuerpo: { texto: campana.compacto, firma: firmada, evento: campana.evento, organizadora: cuenta } };
+  }
+
   // El tope por cuenta va antes de mirar la red. La campaña de cuentas que no va a abrir ya salió con su 409, sin gastar este
   // tope ni pedirle páginas a Horizon.
   const cupo = await d.topes.cuenta(cuenta, campana.evento);
@@ -758,33 +894,25 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Viaja en un solo pago, con la misma nota y a la misma cuenta.
   const enMano = campana.enMano === true;
   const servicio = servicioDeLaCampana({ premios: campana.premios, enMano }, config.pb, config.minimo, campana.precioDelEvento ?? 0n);
-  const umbral = umbralPagado(servicio, config.costo);
-  const pagos = await sumarLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS });
+  const umbral = umbralPagado(servicio, costoQueSeDescuenta(servicio, config.costo, config.antes));
+  const pagos = await mirarElPagoDeLaComision(d.f, { cuenta: config.cuenta, origen: cuenta, nota, umbral, desdeS }, pagosDichos(cuerpo.pagos));
   if (pagos.tipo === "red") return error(502, "red");
   if (pagos.suma < umbral) return error(402, "no-pagada", { falta: (umbral - pagos.suma).toString(), nota });
 
-  // Los premios que se van a pagar tienen que estar en la cuenta. En una campaña de personas, además, el costo de mandar cada
-  // uno: lo pone quien organiza, y así a quien gana le llega el premio entero. Con premio en mano no hay nada que mandar y no se
-  // mira el saldo.
-  if (!enMano) {
-    const saldo = await saldoDeDolares(d.f, cuenta);
-    if (saldo.tipo === "red") return error(502, "red");
-    const premios = campana.premios.reduce((a, p) => a + p, 0n);
-    const fondos = dePersonas ? premios + config.costo * BigInt(campana.premios.length) : premios;
-    if (saldo.saldo < fondos) return error(402, "sin-fondos", { falta: (fondos - saldo.saldo).toString() });
-  }
+  const falta = await faltaParaLosPremios(d.f, cuenta, campana, config.envio);
+  if (falta === "red") return error(502, "red");
+  if (falta > 0n) return error(402, "sin-fondos", { falta: falta.toString() });
 
   // Un pago sirve a un solo evento: si otro evento con la misma nota ya se activó con ella, para este no hay pago.
   if (!(await d.topes.nota(nota, campana.evento, deCuentas))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
 
-  const acceso = await darAcceso(d.f, { portero: config.portero, secreto, cuenta, evento: campana.evento, ahora: d.ahora });
-  if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
-  // Tinkazo devolvió la inscripción de este evento: no se firma, y reintentar no lo arregla. Es un 409, no un 502 que se reintenta solo.
-  if (acceso.tipo === "devuelto") return error(409, "evento-devuelto");
-  if (acceso.tipo !== "dado") return error(502, "acceso");
+  const sinAcceso = await pedirElAcceso(d, config.portero, secreto, cuenta, campana.evento);
+  if (sinAcceso !== null) return sinAcceso;
 
   const firma = firmarConLlaveAuto(d.env, campana.compacto);
   if (firma === null) return error(503, "sin-llave");
+  // Las horas quedan fijas recién acá, con la firma por entregar: si algo de lo anterior falla, todavía se pueden cambiar.
+  if (!(await d.topes.horario(horario, true))) return error(409, "evento-otra-hora");
   // La campaña queda guardada para Tus campañas. Si el texto no trae algo de lo que la lista necesita, se firma igual y solo no
   // aparece en ella. Si la escritura falla, el panel reintenta: activar de nuevo es gratis.
   if (campana.lista.ok) {

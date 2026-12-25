@@ -1,4 +1,5 @@
 import { CLAVE_PASO_CUPON } from "../stellar/cupon-paso-guardado";
+import { cuponGuardado } from "../stellar/cupon-guardado";
 import { MARCA_INGRESAR } from "./cuenta-estado";
 
 /**
@@ -31,6 +32,9 @@ export function hayPedidoDePasoDelCupon(): boolean {
     return false;
   }
 }
+
+/** Quien entra trae un cupón: eligió usarlo, o llegó en su enlace y espera guardado. El guardado es siempre del modo Oficial. */
+export const traeUnCupon = (red: string): boolean => hayPedidoDePasoDelCupon() || (red === "mainnet" && cuponGuardado() !== null);
 
 /** El paso abrió: la elección y cualquier pedido de entrar ya cumplieron. */
 export function consumirPasoDelCupon(): void {

@@ -92,6 +92,20 @@ describe("la confirmación del primer sello en Oficial", () => {
     expect(h.cambios).toEqual([]);
   });
 
+  it("lo que necesita un toque corre en el de Sellar, y no al cerrar", async () => {
+    const enElToque = vi.fn(), p = confirmarPrimerSelloOficial(enElToque);
+    expect(enElToque).not.toHaveBeenCalled();
+    boton(T.es.firstOfficialSeal as string).click();
+    // Antes de cualquier espera: después el navegador ya no deja abrir una ventana.
+    expect(enElToque).toHaveBeenCalledTimes(1);
+    expect(await p).toBe(true);
+    localStorage.clear();
+    const otra = confirmarPrimerSelloOficial(enElToque);
+    boton(T.es.firstOfficialToTest as string).click();
+    expect(await otra).toBe(false);
+    expect(enElToque).toHaveBeenCalledTimes(1);
+  });
+
   it("ya confirmada en este navegador, sella sin preguntar", async () => {
     localStorage.setItem(FIRST_OFFICIAL_KEY, "1");
     expect(await confirmarPrimerSelloOficial()).toBe(true);

@@ -29,17 +29,18 @@ import { abrirConElModoPedido, montarTurnos } from "./ui/turnos";
 import { MAX_WINNERS } from "./protocol/select";
 import { network } from "./stellar/config";
 import { enElMomento, ingresoPropioEn } from "./ingreso/tecla";
-import { direccionAlEntrar, portadaSinPrometerGoogle } from "./ingreso/portada";
+import { portadaSinTerminos } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
-import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
+import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, guardarAntesDeIrse, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, sePuedeVerConOtro, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
-import { MARCA_INGRESAR, billeteraEnOtraRed, cancelarLaEntrada, currentSession, entraConGoogle, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
-import { pintarCancelarEnPortada } from "./ui/cancelar-en-portada";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
+import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -64,8 +65,7 @@ import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-a
 import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
-import { iniciarLogo } from "./ui/logo-ficha";
-import { iniciarSoltar } from "./logo-soltar";
+import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
@@ -74,10 +74,13 @@ import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
 import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
+import { cuidarElPersonaje, DE_LA_LISTA } from "./vestidor/puesto";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
 import { ofrecerEnElShow } from "./ui/video/en-el-show";
 import { ESCENA_LISTA, ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
 import { iniciarMovimiento } from "./ui/movimiento";
+import { avisarQueNoCargo } from "./ui/aviso-no-cargo";
+import { conSalida } from "./carga-con-salida";
 import { esperarAlAviso } from "./ui/aviso-anterior-a-la-vista";
 import { hayNocheGuardada } from "./juntos/carga";
 import { aSuPagina } from "./juntos/mundo/camino";
@@ -105,12 +108,24 @@ const juegaDesdeSuCelular = conMundo && location.hash.startsWith("#participante=
 if (juegaDesdeSuCelular) correrLaPagina();
 // Baja aparte, solo con su bandera y al abrirse la herramienta: se arma más abajo, con la mesa lista.
 const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;
+// El botón del sonido va adonde está la persona (#852). Viene con el mundo: no hay herramienta con música y sin dónde apagarla.
+if (elMundo) void elMundo.then((m) => m.sonidoAMano()).catch(() => undefined);
 // Desde el toque de Sellar hasta la lista siguiente, lo que está a la vista no cambia de cara ni aparece nada nuevo (docs/ux.md, principio 9).
 const enPlenoSorteo = (): boolean => app.frozen !== null || seTocoSellar() || hayToqueQueEspera() || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && enElMomento());
 // Las ventanas con la cara nueva (#773): con el mundo, o con la portada nueva (`src/sitio/paginas/portada.ts`). En la portada también se
 // abre Entrar, así que bajan apenas la página queda en calma. Si no llegan, son las de siempre.
 if (conMundo || document.querySelector(".s-portada")) {
-  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo })), entraDirecto(location.search, location.hash));
+  // Quien eligió su personaje lo ve en todos lados (#849).
+  cuidarElPersonaje(currentSession, enPlenoSorteo);
+  // Cambiar mi personaje baja recién con Tu cuenta abierta. Si no llega, Tu cuenta es la de siempre.
+  const tuCuenta = (card: Element): void => void import("./vestidor/entrada").then((m) => m.ponerLaEntrada(card, currentSession)).catch(() => undefined);
+  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), entraDirecto(location.search, location.hash));
+  // Los personajes de quienes se anotaron a una campaña, si la pestaña se recargó con su lista puesta.
+  try {
+    if (sessionStorage.getItem(DE_LA_LISTA)) void import("./vestidor/en-la-pantalla").then((m) => m.reponerlos(parseNames)).catch(() => undefined);
+  } catch {
+    /* sin almacenamiento no hay nada que reponer */
+  }
 }
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
@@ -139,8 +154,7 @@ $("btn-freeze").addEventListener("click", () => {
   if (faltaDecirQuienesYaGanaron()) return;
   if ($("btn-freeze").getAttribute("aria-disabled") === "true") {
     // La ventana dice para qué: sellar esta lista, que la espera acá. Al entrar, el foco vuelve a "Sellar la lista".
-    const motivo = t("loginParaSellar").replace("{n}", String(parseNames().length));
-    void openPicker({ motivo, volverA: $("btn-freeze") });
+    void openPicker({ motivo: t("loginParaSellar"), volverA: $("btn-freeze") });
     return;
   }
   // Si la red no deja sellar, la acción del caso reemplaza a "Sellar la lista" y este clic es de ella.
@@ -172,11 +186,12 @@ $("btn-hist-csv").addEventListener("click", () => {
   });
 });
 $("btn-hist-clear").addEventListener("click", () => {
-  if (!confirm(t("histConfirm"))) return;
   void import("./ui/history").then(async (h) => {
     const { currentSession } = await import("./ui/wallet-ui");
     const a = currentSession()?.address;
     if (!a) return;
+    const deja = await h.queDejaDeAbrir(a);
+    if (!confirm(`${deja} ${t("histConfirm")}`.trim())) return;
     h.forget(a);
     h.renderHistory(a);
   });
@@ -282,9 +297,8 @@ if (vibracionDisponible()) {
 $("st-skip").addEventListener("click", skipGame);
 // Los botones del estadio se esconden solos: en el proyector no son parte del juego.
 iniciarControlesDelEstadio();
-// El logo de la comunidad: el cuadro Tu logo, soltar o pegar una imagen en la página, y la pieza del estadio (no es parte del sorteo).
-iniciarLogo();
-iniciarSoltar();
+// Tu marca, si hay una, con el cuadro de su logo, y la pieza del estadio (no es parte del sorteo).
+iniciarLaMarcaSiHay();
 iniciarLogoEnElEstadio();
 bindParticipants();
 montarPremios();
@@ -297,7 +311,7 @@ montarTurnos();
 if (cerrarSalidaDelStand()) history.scrollRestoration = "auto";
 // La lista que se estaba armando en esta pestaña, si se recargó o se volvió de entrar con Google.
 reponerBorrador();
-// Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, después del borrador: lo que pide la dirección manda.
+// Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, y con ?modo=amigo con Amigo secreto, después del borrador: lo que pide la dirección manda.
 abrirConElModoPedido();
 initVistas();
 // Sortear y Mis sorteos de la cabecera no pierden ?lang= ni ?theme= (enlaces-cabecera.ts).
@@ -325,6 +339,8 @@ iniciarCupo();
 // El campo del cupón pertenece a Oficial: al arrancar en Prueba se olvida un pedido que no se llegó a usar.
 if (network.name === "testnet") limpiarPasoDelCupon();
 ingresarSiLoPidio();
+// Sumar eventos, desde la página de precios (`ui/sumar-desde-un-enlace.ts`).
+if (import.meta.env.VITE_PRECIO_EMPRESA === "1" && params.has("sumar")) void conSalida(import("./ui/sumar-desde-un-enlace"), (m) => m.sumarDesdeUnEnlace(enPlenoSorteo), () => (enPlenoSorteo() ? undefined : avisarQueNoCargo()));
 initMenuMas();
 iniciarFeedback(
   () => app.game,
@@ -336,6 +352,23 @@ initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
+/** Lo que verifica la cuenta (#849), una vez que bajó. Se la nombra solo detrás de su llave: apagada, el armado borra todo esto. */
+let laCuenta: typeof import("./confirmado/arranque") | null = null;
+async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> {
+  const m = (laCuenta = await import("./confirmado/arranque"));
+  void m.arrancar({
+    sesion: currentSession,
+    retomando: () => estadoDeLaCuenta().estado === "retomando",
+    red: network.name,
+    guardar: guardarAntesDeIrse,
+    entrar: () => void openPicker(),
+    cambiarDeCuenta: () => void cerrarSesion({ paraCambiar: true }).catch(() => undefined).then(() => (currentSession() ? undefined : openPicker())),
+    elegirJuego: () => document.getElementById("mundo-juego")?.click(),
+    // Sin la pantalla del mundo no hay dónde elegir los que se ganan: no se nombran.
+    ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && elMundo ? { abrirJuego: (id: string) => verUnJuego(id as Game, { elegir: elegirJuegoSinMas, verConOtro: elegirOtroJuegoParaVer }), sePuedeVer: sePuedeVerConOtro } : {}),
+  }).catch(() => undefined);
+  return m;
+}
 conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
@@ -361,6 +394,15 @@ if (elMundo) {
     // Con el registro de equipos por verse, la herramienta aparece cuando ya está puesto: antes se alcanzaba a ver la mesa.
     .finally(() => losEquipos)
     .finally(mundoListo);
+  // Los juegos que se abren al verificar la cuenta (#849), en su fila debajo de los ocho. Oye cuando se abre esa ventana, así que no depende
+  // de cuándo llegue el mundo. Con su llave apagada, el armado borra esto.
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") void elMundo.then(() => cargaOpcional(import("./ui/juegos-de-premio/fila").then((f) => f.ponerLaFila(import.meta.env.VITE_IDENTIDAD === "1" ? losAbreLaCuenta(() => laCuenta, traerLaCuenta) : null))), () => undefined);
+}
+// Verificar la cuenta (#849), con su llave: baja aparte cuando hay alguien adentro, o al volver de Didit. En el celular de quien se anota o mira
+// el sorteo de otra persona, nunca.
+if (import.meta.env.VITE_IDENTIDAD === "1" && !/^#(juntos|espectador|participante)=/.test(location.hash)) {
+  if (currentSession() || params.has("verificationSessionId")) void cargaOpcional(traerLaCuenta());
+  document.addEventListener("tinkazo:sesion", (e) => (e as CustomEvent<string | null>).detail && void cargaOpcional(traerLaCuenta()));
 }
 // Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
@@ -386,7 +428,7 @@ if (params.has("compra-demo")) void import("./ui/compra-demo").then((m) => m.mon
 function initVistas(): void {
   type Tab = "nuevo" | "historial";
   const body = document.body;
-  // `?modo=turnos` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
+  // `?modo=turnos`, `?modo=amigo` y `?modo=varias` abren la herramienta directo: es el enlace que se publica en un grupo (src/modos/bandera.ts).
   // `?equipos` también: es el botón de Para empresas y de Sorteo para eventos (src/ui/equipos-sala.ts).
   const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();
   const marcar = (): void => {
@@ -436,9 +478,7 @@ function initVistas(): void {
   $("hist-entrar").addEventListener("click", () => {
     void import("./ui/wallet-ui").then((w) => void w.openPicker());
   });
-  // El botón grande: a la herramienta y, si no hay cuenta, directo a Google
-  // (sin la ventana de cuatro caminos); sin Pollar o desde el navegador de una
-  // app, la ventana. "Otras formas de entrar" abre la ventana de siempre.
+  // El botón grande: a la herramienta y, si no hay cuenta, la ventana de entrar.
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a.cta[href="#sortear"]')) {
     a.addEventListener("click", (e) => {
       // Desde el ensayo, primero se sale de él: al volver, se sortea con la lista propia.
@@ -458,18 +498,7 @@ function initVistas(): void {
       // quien tocaba "Entrar con Google" aterrizaba en el sorteo sin que Pollar se hubiera abierto (26 de octubre
       // de 2026). Al entrar, la página abre la herramienta sola (más abajo, `tinkazo:sesion`).
       e.preventDefault();
-      // Los dos botones de la portada llevan la línea de los términos debajo: entrar por ellos los acepta.
-      void entrar({ conTerminos: true }).then(() => {
-        if (currentSession()) history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
-      });
-    });
-  }
-  for (const b of document.querySelectorAll<HTMLElement>("[data-otras-formas]")) {
-    b.addEventListener("click", () => {
-      history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
-      setVista("app", "nuevo");
-      // Las pidió: la ventana abre con Otras formas de entrar desplegadas.
-      void openPicker({ otras: true });
+      void entrar({ conTerminos: true });
     });
   }
   // El mismo botón al final de la demo navega (sale de `?demo=`), y caía en la
@@ -489,14 +518,12 @@ function initVistas(): void {
       }
     });
   }
-  // La G de Google en el botón grande, solo cuando va de verdad a Google (styles.css).
-  body.dataset.google = entraConGoogle() ? "1" : "0";
-  // Con el ingreso propio el botón grande abre la ventana de entrar de Tinkazo: no promete Google ni lleva la línea de los términos.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
+  // Con el ingreso propio, la única línea de los términos es la de la ventana de entrar.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinTerminos(document);
   /**
-   * El botón grande dice lo que va a pasar: con la cuenta abierta, "Ir a sortear"; sin ella, adónde va ("Entrar con
-   * Google y sortear", o el de siempre sin Pollar); y mientras Google abre su ventana o la sesión guardada vuelve,
-   * "Conectando…" o "Retomando tu cuenta…", sin la G y sin invitar a tocar otra vez. Lo mismo dice la cabecera.
+   * El botón grande dice lo que va a pasar: con la cuenta abierta, "Ir a sortear"; sin ella, "Entrar y sortear gratis", que abre la
+   * ventana de entrar y por eso no nombra a Google; y mientras Google abre su ventana o la sesión guardada vuelve, "Conectando…" o
+   * "Retomando tu cuenta…", sin invitar a tocar otra vez. Lo mismo dice la cabecera.
    */
   const pintarCta = (): void => {
     const cuenta = estadoDeLaCuenta();
@@ -504,19 +531,19 @@ function initVistas(): void {
     const ocupado = estado === "conectando" || estado === "retomando";
     // Con la ventana de Google ya cerrada y la cuenta creándose, dice "Terminando de entrar…", como la cabecera.
     const conectandoDice = cuenta.estado === "conectando" && cuenta.terminando ? "loginTerminando" : "connecting";
-    const clave = estado === "conectando" ? conectandoDice : estado === "retomando" ? "gateRetomando" : currentSession() ? "ctaGo" : entraConGoogle() ? "ctaGoogle" : "ctaHero";
+    const clave = estado === "conectando" ? conectandoDice : estado === "retomando" ? "gateRetomando" : currentSession() ? "ctaGo" : "ctaHero";
     for (const el of document.querySelectorAll<HTMLElement>("[data-cta-entrar] .cta-t")) {
       const boton = el.closest<HTMLElement>("[data-cta-entrar]");
       // El botón no se achica mientras dice "Conectando…": lo que tiene al lado ("Probar con un ejemplo") no salta de
-      // lugar y vuelve a saltar al terminar (en el celular "Entrar con Google y sortear" ocupa dos renglones y
+      // lugar y vuelve a saltar al terminar (en el celular "Entrar y sortear gratis" puede ocupar dos renglones y
       // "Conectando…" uno). Se mide antes de cambiar el texto, con el tamaño de siempre.
       if (boton && ocupado && !boton.style.minWidth) {
         const r = boton.getBoundingClientRect();
         boton.style.minWidth = `${Math.ceil(r.width)}px`;
         boton.style.minHeight = `${Math.ceil(r.height)}px`;
       }
-      // En el recuadro del final de la demo (angosto) va la versión corta: "Entrar con Google y sortear" se partía en tres renglones.
-      const k = clave === "ctaGoogle" && boton?.hasAttribute("data-cta-corto") ? "ctaGoogleCorto" : clave;
+      // En el recuadro del final de la demo, que es angosto, va la versión corta.
+      const k = clave === "ctaHero" && boton?.hasAttribute("data-cta-corto") ? "cuentaEntrar" : clave;
       el.dataset.i = k;
       el.textContent = t(k, el);
       if (!boton) continue;
@@ -527,9 +554,6 @@ function initVistas(): void {
         boton.style.minHeight = "";
       }
     }
-    // Terminando de entrar, debajo del botón grande va Cancelar: la puerta con el suyo está en la herramienta y acá no se ve.
-    pintarCancelarEnPortada(document, { terminando: cuenta.estado === "conectando" && cuenta.terminando === true, cancelar: cancelarLaEntrada, tx: t });
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name)) portadaSinPrometerGoogle(document, t);
     // El estado está pintado: el texto del botón grande puede verse (contra el FOUC de la recarga, estilos-atencion.ts).
     destrabarCtas();
   };
@@ -546,12 +570,8 @@ function initVistas(): void {
     } catch {
       /* sin almacenamiento, la portada */
     }
-    // Con el ingreso propio, entrar desde la portada no espera a Google en el botón (abre la ventana): la dirección pasa a la
-    // herramienta acá, al entrar, y recargar no devuelve a la portada.
-    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && a && pidio) {
-      const destino = direccionAlEntrar(location.hash, ingresoPropioEn(network.name));
-      if (destino) history.replaceState(null, "", `${location.pathname}${location.search}${destino}`);
-    }
+    // Se entra en la ventana, con la portada debajo: la dirección pasa a la herramienta acá, y recargar no devuelve a la portada.
+    if (a && pidio && location.hash === "") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
     if (a && pidio) {
       setVista("app");
       avisarQueYaEntro();
@@ -559,11 +579,7 @@ function initVistas(): void {
   });
 }
 
-/**
- * Llegó desde el final de la demo o del ensayo sin cuenta: la entrada. Una sola vez. Con la ventana de la propia
- * página se abre sola; con Google no puede: sin un toque en esta página el navegador bloquea la ventana, así que la
- * puerta dice lo que hay que hacer y deja un solo botón con el foco (`pedirEntrar`).
- */
+/** Llegó desde el final de la demo o del ensayo sin cuenta: la ventana de entrar se abre sola, una sola vez. */
 function ingresarSiLoPidio(): void {
   let pidio = false;
   try {
@@ -572,6 +588,9 @@ function ingresarSiLoPidio(): void {
   } catch {
     return;
   }
+  // Volvió de instalar su billetera: la ventana se abre donde estaba, en la parte de la herramienta que sea.
+  const sigue = tomarLoQuePedia();
+  if (pidio && sigue && !params.has("demo") && !enPractica()) return pedirEntrar(sigue);
   if (pidio && location.hash === "#sortear" && !params.has("demo") && !enPractica() && !currentSession()) pedirEntrar();
 }
 
@@ -598,7 +617,7 @@ function avisarQueYaEntro(): void {
   // línea de la cuenta, el foco volvía a un botón que ya no está.
   const hasta = Date.now() + 60_000;
   const enfocar = (): void => {
-    if (document.querySelector(".modal-back, .cuenta-lista")) {
+    if (document.querySelector(".modal-back, .ent-velo, .cuenta-lista")) {
       if (Date.now() < hasta) setTimeout(enfocar, 200);
       return;
     }
@@ -614,7 +633,7 @@ function avisarQueYaEntro(): void {
 // carrera de cohetes y las balsas de totora (30 de septiembre de 2026), luz
 // roja, luz verde (5 de octubre), la tómbola (20 de octubre), el Aguayo y la
 // Constelación (21 de octubre), y De pie y El Trueque (26 de octubre).
-const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", ...JUEGOS.map((j): Game => j.id)])];
+const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", "salar", ...JUEGOS.map((j): Game => j.id)])];
 
 const elDeLaDemo = (mode: string): Game => GAMES.find((g) => g === mode) ?? "race";
 
@@ -754,6 +773,9 @@ $("nw").addEventListener("change", bajarElJuego);
 
 renderNames();
 unlockAudioOnGesture();
+// Aparte, para no pesar al abrir. Si la persona ya tocó algo cuando llega, lo sabe y no le pide otro toque.
+const elEnlace = location.hash;
+void cargaOpcional(import("./musica/al-tocar").then((m) => m.laMusicaDeLaPagina(elEnlace, conMundo)));
 // Siempre se aplica el diccionario al cargar, también en español: si no, el
 // texto que se ve sale del markup y los dos archivos se separan sin que se note.
 arrancarIdioma();
@@ -790,7 +812,7 @@ if (params.get("pose")) setTimeout(() => void poseScene(), 300);
 if (location.hash.startsWith("#espectador=")) {
   void import("./ui/espectador").then((m) => {
     const datos = m.datosDelEnlace(location.hash);
-    if (datos) m.abrirEspectador(datos, getLang());
+    if (datos) m.abrirEspectador(datos, getLang(), { vestidos: m.vestirALosDelEnlace(datos) });
     else m.avisarEnlaceRoto(getLang());
   });
 }

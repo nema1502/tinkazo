@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * El cuadro Logo vive en Opciones de la ficha, que a todos sus cuadros les saca la sombra con una regla de mucho peso
- * (`ficha.css`). El aro que marca Deshacer, Reintentar y una imagen arrastrada (`logo.css`) tiene que ganarle: si no, el
+ * (`ficha.css`). El aro que marca Deshacer, Reintentar y una imagen arrastrada (`ui/logo-cuadro.css`) tiene que ganarle: si no, el
  * cuadro cambia de estado sin que se vea.
  */
 
@@ -88,7 +88,7 @@ function reglasCon(hoja: string, propiedad: RegExp): string[] {
 }
 
 const ficha = readFileSync("src/ficha.css", "utf8");
-const logo = readFileSync("src/logo.css", "utf8");
+const logo = readFileSync("src/ui/logo-cuadro.css", "utf8");
 
 describe("el aro del cuadro Logo le gana a la ficha", () => {
   const quitaSombra = reglasCon(ficha, /box-shadow:\s*none/).filter((s) => s.includes(".cuadro-op"));

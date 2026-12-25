@@ -11,9 +11,12 @@ import { hastaDondeLlega } from "../../estiramiento";
 /** Los segundos que no se estiran: el cartel de quien gana y la tarjeta de cómo se juega. */
 const FIJOS = 3 + 3.5;
 
-/** Lo que dura sin estirar y hasta el cartel, en la mitad de lo que mueven los arcos: la colgada, los palos (`planPalos`), la rotura y el baile de las luces. */
+/**
+ * Lo que dura sin estirar y hasta el cartel, en la mitad de lo que mueven los arcos: la colgada, los palos (`planPalos`), la rotura y el baile de las luces.
+ * Cuando el palo cambia de manos se suma a lo más un par de segundos, y casi siempre nada: no se cuenta.
+ */
 function duracionBase(n: number, premios: number): number {
-  const caen = Math.max(0, n - premios - 1), todos = Math.min(9, 5 + Math.floor(n / 6));
+  const caen = Math.max(0, n - premios - 1), todos = Math.max(Math.min(9, 5 + Math.floor(n / 6)), n <= 18 ? Math.ceil(caen / 2) + 1 : 0);
   const base = premios > 1 && caen > 3 ? Math.min(todos, caen) : todos, golpes = Math.min(base, caen);
   // Con menos dulces que palos, uno al aire antes de cada golpe. Sin ninguno, dos.
   let palos = golpes === 0 ? 2.2 : caen < base ? golpes * 1.1 : 0;

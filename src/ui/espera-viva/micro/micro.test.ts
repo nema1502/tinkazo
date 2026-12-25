@@ -9,6 +9,7 @@ import { clavesDeLista } from "../../../personajes/lista";
 import { figuraSvg } from "../../../personajes/svg";
 import { A_LA_VISTA, ALTO, ANCHO, CABLE, COPIAS, filaDe, hojaDe, LUGAR, paisaje, SALE, siluetaDe } from "./lugares";
 import { LETRERO } from "./medidas";
+import { MARGEN } from "./paso";
 import { FINAL_S, LUGARES, TRAMO_S } from "./ruta";
 
 /** El viaje en micro, montado de verdad: qué hay en la página en cada momento y qué queda cuando se va. Acá no hay 3D: cada quien va con su figura. */
@@ -455,6 +456,40 @@ describe("los ocho lugares", () => {
     expect(document.querySelectorAll(".mi-medio > svg path")).toHaveLength(COPIAS);
     const css = readFileSync("src/ui/espera-viva/micro/micro.css", "utf8");
     for (const que of ["svg", "b"]) expect(new RegExp(`\\.mi-plano > ${que} \\{[^}]*width: ${COPIAS * 50}%`).test(css)).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("en una pantalla parada no se mueve lo de la tercera tira, que ahí no llega a verse nunca", () => {
+    const [, ancho, alto, escondida] = /@media \(max-aspect-ratio: (\d+)\/(\d+)\) \{ (\.mi-plano > \.mi-vivo[^{]*) \{ display: none; \} \}/.exec(readFileSync("src/ui/espera-viva/micro/micro.css", "utf8")) ?? [];
+    // Cuánto paisaje se ve, en la más ancha de cada alto y en las demás: una tableta parada, un celular, una ventana muy chica.
+    let masSeVe = 0;
+    for (let h = 260; h <= 1500; h += 62) for (const parte of [1, 0.75, 0.5]) {
+      const w = Math.floor((h * Number(ancho) * parte) / Number(alto));
+      vi.stubGlobal("innerWidth", w);
+      vi.stubGlobal("innerHeight", h);
+      montar(gente(8));
+      masSeVe = Math.max(masSeVe, w / parseFloat(uno(".mi")?.style.getPropertyValue("--e") ?? ""));
+      viaje?.soltar();
+    }
+    expect(masSeVe).toBeGreaterThan(90);
+    // Lo que se lee abajo puede llegar a media pantalla (`medir`), y entonces el paisaje es más bajo y se ve más a lo ancho.
+    masSeVe = Math.max(masSeVe, (Number(ancho) / Number(alto) / (0.5 - (17 * 0.95 * Number(ancho)) / 128 / Number(alto))) * A_LA_VISTA);
+    // Lo más a la derecha que se llega a ver: la tira corre una vez entera, con su margen a los dos costados.
+    const seVeHasta = ANCHO + masSeVe + 2 * MARGEN;
+    let escondidas = 0;
+    for (const id of LUGARES) {
+      const caja = document.createElement("div");
+      caja.innerHTML = paisaje(id);
+      const dondeVa = (el: Element): number => Number(/left:calc\(var\(--e\)\*(-?[\d.]+)\)/.exec(el.getAttribute("style") ?? "")?.[1]);
+      for (const el of caja.querySelectorAll(".mi-vivo")) {
+        if (!el.matches(escondida as string)) continue;
+        escondidas += 1;
+        // Con lo que se hamaca de más, que no llega a diez.
+        expect(dondeVa(el) - 10, id).toBeGreaterThan(seVeHasta);
+      }
+      expect(caja.querySelectorAll(`.mi-plano > .mi-vivo:not(${escondida})`).length, id).toBe((caja.querySelectorAll(".mi-plano > .mi-vivo").length / COPIAS) * 2);
+    }
+    expect(escondidas).toBeGreaterThan(10);
     vi.unstubAllGlobals();
   });
 

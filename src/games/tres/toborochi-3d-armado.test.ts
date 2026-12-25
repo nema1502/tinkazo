@@ -1,4 +1,4 @@
-import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Texture, Vector3, type Material, type Object3D, type ShaderMaterial } from "three";
+import { Color, Group, type InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Raycaster, Scene, Texture, Vector3, type Material, type Object3D, type ShaderMaterial } from "three";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Clave } from "../../personajes/clave";
@@ -6,6 +6,8 @@ import { clavesDeLista } from "../../personajes/lista";
 import { clavesDePersonas } from "../../quien-es-quien";
 import { disposicion, geoDe, puntoDe } from "../pixi/toborochi-arbol";
 import { personas, prepararPersonas } from "../pixi/toborochi-personas";
+import { abrirPrevia } from "../previa";
+import { unaPorPrograma } from "./armado";
 import { aplicarPose, crearMapa, type PerfilMapa, type Pose3D } from "./camara";
 import { moldesGuardados } from "./gente/gente";
 import { Basura, type Motor3D } from "./motor";
@@ -186,6 +188,56 @@ describe("con la lista cerrada, la gente se prepara antes del sorteo", () => {
     expect(moldesGuardados()).toBeGreaterThan(0);
     fabrica(motorDePrueba("baja"), { tema: "oscuro", auditar: false }).destruir();
     expect(moldesGuardados()).toBe(0);
+  });
+});
+
+describe("los programas de la placa", () => {
+  it("con el título arriba no se piden todos juntos, y en los que se arman de a uno está también lo que todavía no se ve", () => {
+    const seVe = (o: Object3D | null): boolean => !o || (o.visible && seVe(o.parent));
+    const con = (titulo: boolean): { veces: number; escondidas: number } => {
+      const motor = motorDePrueba("media"), compile = vi.fn();
+      Object.assign(motor.renderer, { compile });
+      abrirPrevia(titulo);
+      const vista = fabrica(motor, { tema: "oscuro", auditar: false });
+      vista.frame(entradaDe(1366, 768));
+      abrirPrevia(false);
+      const escondidas = unaPorPrograma(motor.escena).filter((o) => !seVe(o)).length;
+      vista.destruir();
+      return { veces: compile.mock.calls.length, escondidas };
+    };
+    expect(con(false).veces).toBe(1);
+    const { veces, escondidas } = con(true);
+    expect(veces).toBe(0);
+    // El colibrí y las rayas del viento recién salen a mitad del show.
+    expect(escondidas).toBeGreaterThan(1);
+  });
+});
+
+describe("el lugar de quien se fue", () => {
+  it("queda marcado en la copa desde que se suelta y para siempre, con un aro vacío y no con otra flor", () => {
+    const motor = motorDePrueba("baja"), vista = fabrica(motor, { tema: "oscuro", auditar: false }), e = entradaDe(390, 844);
+    vista.frame(e);
+    let aros: InstancedMesh | null = null;
+    motor.escena.traverse((o) => void (o.userData.figura === "hueco" && (aros = o as InstancedMesh)));
+    const m = aros as unknown as InstancedMesh, pos = m.geometry.getAttribute("position"), lugar = (i: number): number[] => {
+      const q = new Matrix4();
+      m.getMatrixAt(i, q);
+      return [q.elements[12]!, q.elements[13]!].map((v) => Math.round(v * 10) / 10);
+    };
+    // Nadie se fue: no hay ninguno. Y en el medio no tiene nada.
+    expect(m.count).toBe(0);
+    for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i), pos.getY(i))).toBeGreaterThan(0.6);
+    const f = e.flores[4]!;
+    Object.assign(f, { cae: 0.5, solto: 0.6, y: f.y + 80, px: f.x, py: f.y + 160 });
+    vista.frame(e);
+    expect(m.count).toBe(1);
+    const hueco = lugar(0);
+    // Ya en el pasto: el mismo, en el mismo lugar.
+    Object.assign(f, { cae: 1, suelo: true, solto: 1.6, hace: 0.3, x: f.px, y: f.py });
+    vista.frame(e);
+    expect(m.count).toBe(1);
+    expect(lugar(0)).toEqual(hueco);
+    vista.destruir();
   });
 });
 

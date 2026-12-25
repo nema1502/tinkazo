@@ -2,11 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Con datos y un teléfono viejo, primero lo que hace falta: la pizarra y la lista. El show baja después. */
-const h = vi.hoisted(() => ({ show: vi.fn(async () => undefined), espera: vi.fn(async () => undefined), entrePremios: vi.fn(), audio: vi.fn(), saltar: vi.fn(), abrir: vi.fn(), leer: vi.fn(), roto: vi.fn() }));
+const h = vi.hoisted(() => ({ show: vi.fn(async () => undefined), espera: vi.fn(async () => undefined), entrePremios: vi.fn(), audio: vi.fn(), saltar: vi.fn(), abrir: vi.fn(), leer: vi.fn(), roto: vi.fn(), musica: vi.fn(), orden: [] as string[] }));
 vi.mock("../../ui/show/enganche", () => ({ precargarElShow: h.show, esperarElShow: h.espera, anotarEntrePremios: h.entrePremios }));
 vi.mock("../../ui/draw", () => ({ showALaPar: "el show" }));
 vi.mock("../../games/overlay", () => ({ skipGame: h.saltar }));
 vi.mock("../../sound", async (orig) => ({ ...(await orig<typeof import("../../sound")>()), unlockAudioOnGesture: h.audio }));
+vi.mock("../../musica/al-tocar", () => ({ acompanarAlTocar: h.musica, seEstaMirando: () => true }));
 vi.mock("../celular", () => ({ abrirJuntos: h.abrir }));
 vi.mock("./cara", () => ({ vestir: () => ({ alLeer: h.leer, roto: h.roto }) }));
 vi.mock("../../analytics", () => ({ countVisits: () => undefined }));
@@ -23,7 +24,10 @@ const oyen: EventListener[] = [];
 beforeEach(() => {
   quieta = [];
   vi.stubGlobal("requestIdleCallback", (f: () => void) => quieta.push(f));
-  for (const f of [h.show, h.espera, h.entrePremios, h.audio, h.saltar, h.abrir, h.leer, h.roto]) f.mockClear();
+  for (const f of [h.show, h.espera, h.entrePremios, h.audio, h.saltar, h.abrir, h.leer, h.roto, h.musica]) f.mockClear();
+  h.orden.length = 0;
+  h.abrir.mockImplementation(() => void h.orden.push("la vista"));
+  h.musica.mockImplementation(() => void h.orden.push("la musica"));
   const oir = window.addEventListener.bind(window);
   vi.spyOn(window, "addEventListener").mockImplementation((que: string, f: unknown) => {
     if (que === "online") oyen.push(f as EventListener);
@@ -47,6 +51,13 @@ describe("lo que la noche deja listo", () => {
   it("un enlace cortado lo dice como tal", () => {
     empezar({} as Vestibulo, "incompleto", "");
     expect(h.roto).toHaveBeenCalledWith("incompleto");
+  });
+
+  it("la música se engancha con la vista ya abierta, que nace callada, y con un enlace cortado nunca: ahí no hay con qué apagarla", () => {
+    expect(h.orden).toEqual(["la vista", "la musica"]);
+    h.musica.mockClear();
+    empezar({} as Vestibulo, "incompleto", "");
+    expect(h.musica).not.toHaveBeenCalled();
   });
 
   it("el juego que sale mientras la pantalla nueva baja la espera un momento, también entre premio y premio. Abrir la noche, no", async () => {

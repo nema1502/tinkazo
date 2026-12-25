@@ -145,9 +145,25 @@ function armarBotonAmigo(): HTMLButtonElement | null {
   return b;
 }
 
+/**
+ * Quien elige otro modo con un toque se queda con ese: la dirección deja de pedir el suyo. Si no, al recargar un sorteo de premios
+ * que empezó desde la guía de Amigo secreto volvía a ser un Amigo secreto. Ese parámetro es también el que abre la herramienta: el
+ * enlace que se manda a un grupo (`/?modo=turnos`) no trae `#sortear`, y sin ninguno de los dos recargar llevaba a la portada.
+ */
+function dejarDePedirElModo(): void {
+  const pedido = requestedMode();
+  if (pedido !== "turnos" && pedido !== "amigo") return;
+  const resto = new URLSearchParams(location.search);
+  resto.delete("modo");
+  const quedan = resto.toString();
+  const lugar = location.hash || (document.body.dataset.vista === "app" ? "#sortear" : "");
+  history.replaceState(history.state, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${lugar}`);
+}
+
 /** Tocar «Amigo secreto»: prende el modo con la lista que sigue, salvo que ya esté elegido. */
 function elegirAmigo(desde: HTMLButtonElement): void {
   if (desde.disabled || (encendido && amigo)) return;
+  dejarDePedirElModo();
   ponerModoAmigo(true);
 }
 
@@ -428,6 +444,7 @@ export function montarTurnos(): void {
   const elegir = (modo: "turnos" | "amigo", desde: HTMLButtonElement): void => {
     if (desde.disabled) return;
     if (modo === "turnos" ? encendido && !amigo : encendido && amigo) return;
+    dejarDePedirElModo();
     if (modo === "turnos") ponerModoTurnos(true);
     else ponerModoAmigo(true);
   };
@@ -435,6 +452,7 @@ export function montarTurnos(): void {
   const sorteo = $id<HTMLButtonElement>("btn-modo-sorteo");
   sorteo?.addEventListener("click", () => {
     if (sorteo.disabled || !encendido) return;
+    dejarDePedirElModo();
     ponerModoTurnos(false);
   });
   // Al salir del nombre, si no empieza con la frase del modo, se le pone por delante. Y un nombre que empieza con la
@@ -466,7 +484,9 @@ export function montarTurnos(): void {
   });
 }
 
-/** Si la dirección pide `?modo=turnos`, la herramienta abre con la opción ya elegida. */
+/** Si la dirección pide `?modo=turnos` o `?modo=amigo`, la herramienta abre con la opción ya elegida. */
 export function abrirConElModoPedido(): void {
-  if (requestedMode() === "turnos") ponerModoTurnos(true);
+  const pedido = requestedMode();
+  if (pedido === "turnos") ponerModoTurnos(true);
+  else if (pedido === "amigo") ponerModoAmigo(true);
 }

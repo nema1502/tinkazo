@@ -3,8 +3,8 @@
  * el selector de modos es parte del producto, y una variable solo para apagarlo (`VITE_MODOS=0` al construir) queda
  * para un repliegue de emergencia.
  *
- * Hoy hay dos modos previstos en la dirección: `turnos` (el orden de turnos, que sortea a todas las personas de la
- * lista en orden) y `varias` (el reparto de participaciones, `src/participaciones.ts`).
+ * Hoy hay tres modos previstos en la dirección: `turnos` (el orden de turnos, que sortea a todas las personas de la
+ * lista en orden), `amigo` (el Amigo secreto) y `varias` (el reparto de participaciones, `src/participaciones.ts`).
  *
  * Los modos están a la vista en tres casos: por defecto (el sitio se construye con ellos), si la dirección trae
  * `?modo=turnos` (o `?modo=varias`), o si en esta pestaña ya se eligió un modo y quedó recordado (`recordarModo`).
@@ -13,14 +13,11 @@
  * No importa `state.ts` a propósito: ese módulo lee la dirección al cargar y esta bandera tiene que poder probarse sola.
  */
 
-/** Los modos que conoce el código, incluso los que todavía no tienen pantalla. */
+/** Los modos que conoce el código. */
 export type ModeName = "turnos" | "varias" | "amigo";
 
-/**
- * Los modos que la dirección puede pedir. Amigo secreto queda afuera a propósito hasta que tenga pantalla: sumarlo acá
- * haría que `?modo=amigo` abriera la herramienta y mostrara los modos que sí existen, sin ofrecer todavía el modo pedido.
- */
-const MODES: readonly ModeName[] = ["turnos", "varias"];
+/** Los modos que la dirección puede pedir. `amigo` es el del botón de la guía de Amigo secreto. */
+const MODES: readonly ModeName[] = ["turnos", "varias", "amigo"];
 
 /** La parte de la dirección que trae los parámetros (`?modo=turnos`), o vacía si no hay dirección (pruebas). */
 const currentSearch = (): string => (typeof location === "undefined" ? "" : location.search);
@@ -38,7 +35,7 @@ export function requestedMode(search: string = currentSearch()): ModeName | null
 
 /**
  * ¿La dirección pide un modo, y por eso la herramienta abre directo y no la portada? Es el enlace que se publica en un
- * grupo: `?modo=turnos` o `?modo=varias`. Cualquiera de los dos.
+ * grupo o el de una guía: `?modo=turnos`, `?modo=amigo` o `?modo=varias`. Cualquiera de los tres.
  */
 export const abreLaHerramienta = (search: string = currentSearch()): boolean => requestedMode(search) !== null;
 

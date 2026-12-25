@@ -209,10 +209,10 @@ describe("participar.html: antes de la sala", () => {
   it("con la bandera apagada muestra el aviso y lo traduce sin pedir nada", async () => {
     h.activa = false;
     await abrir();
-    expect(texto("#cmp-estado")).toBe("Las campañas de empresas todavía no están abiertas.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Las campañas de empresas todavía no están abiertas.");
     expect(llamadas).toHaveLength(0);
     cambiarAIngles();
-    expect(texto("#cmp-estado")).toBe("Company campaigns aren't open yet.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Company campaigns aren't open yet.");
   });
 
   it("con la bandera apagada no se toca la billetera de Google ni se escribe la llave del celular", async () => {
@@ -254,27 +254,27 @@ describe("participar.html: antes de la sala", () => {
   it("un enlace sin evento válido muestra que la campaña no existe, sin pedir nada", async () => {
     await abrir("?c=NO");
     expect(llamadas).toHaveLength(0);
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
   });
 
   it("un enlace sin s muestra que la campaña no existe, sin pedir nada", async () => {
     await abrir(`?c=evento-ejemplo&p=${PASE}#${CLAVE}`);
     expect(llamadas).toHaveLength(0);
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
   });
 
   it("un enlace sin clave muestra que la campaña no existe, sin pedir nada", async () => {
     await abrir(`?c=evento-ejemplo&s=ABCDEFGH&p=${PASE}`);
     expect(llamadas).toHaveLength(0);
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
   });
 
   it("una sala sin campaña muestra su mensaje y lo traduce", async () => {
     ponerSala({ campana: [noEsta] });
     await abrir();
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
     cambiarAIngles();
-    expect(texto("#cmp-estado")).toBe("This isn't the booth QR, or the campaign is over.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("This isn't the booth QR, or the campaign is over.");
   });
 
   // Lo que la sala guarda y no sirve acá no cambia pidiéndolo de nuevo, pero una versión vieja de esta página guardada en el
@@ -453,7 +453,9 @@ describe("participar.html: con la sala", () => {
   it("la sala que ya no existe sin ningún recuerdo muestra que el QR no es del stand", async () => {
     ponerSala({ campana: [noEsta] });
     await abrir();
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    // Y deja una salida: antes la persona se quedaba ahí, sin nada que tocar.
+    expect(document.querySelector("#cmp-estado a.primary")?.getAttribute("href")).toBe("/como-funciona.html");
   });
 
   it("con la llave del proveedor y fuera de una aplicación baja Google enseguida, sin esperar un momento ocioso", async () => {
@@ -680,7 +682,7 @@ describe("participar.html: el modo vista", () => {
   it("con vista=previa fuera de un marco la página sigue como siempre y dice que la campaña no está", async () => {
     await abrir("?vista=previa");
     expect(document.body.classList.contains("cmp-vista")).toBe(false);
-    expect(texto("#cmp-estado")).toBe("Este QR no es el del stand o la campaña ya terminó.");
+    expect(texto("#cmp-estado .cmp-grande")).toBe("Este QR no es el del stand o la campaña ya terminó.");
   });
 
   it("con vista=previa dentro de un marco avisa que está lista, no pide nada y monta lo que le mandan", async () => {

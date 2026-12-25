@@ -154,12 +154,12 @@ describe("la ventana de entrar que abrió Cambiar de cuenta del sorteo de antes 
     m.marcarQueEntraParaElAviso();
     return { sigue: () => m.esperarAlAviso(() => undefined) };
   }
-  const ventanaAbierta = (): Element | null => document.querySelector(".modal-card.login");
+  const ventanaAbierta = (): Element | null => document.querySelector(".ent-velo.in-ventana");
 
   it("cerrarla sin entrar borra lo anotado: quien entra después por otro lado ve la línea como siempre", async () => {
     const { ui } = await cargar();
     const marca = await conLaMarca();
-    await ui.openPicker({ otras: true });
+    await ui.openPicker();
     expect(ventanaAbierta(), volcado()).not.toBeNull();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(marca.sigue()).toBe(false);
@@ -176,34 +176,32 @@ describe("la ventana de entrar que abrió Cambiar de cuenta del sorteo de antes 
   it("mientras está abierta, lo anotado sigue", async () => {
     const { ui } = await cargar();
     const marca = await conLaMarca();
-    await ui.openPicker({ otras: true });
+    await ui.openPicker();
     expect(marca.sigue()).toBe(true);
   });
 });
 
 describe("la ventana de entrar después de Tengo un cupón", () => {
-  const titulo = (): string => document.querySelector(".modal-card.login")?.textContent ?? "";
+  const titulo = (): string => document.querySelector("#ent-titulo")?.textContent ?? "";
   it("dice para qué se entra", async () => {
-    const { ui, t } = await cargar();
+    const { ui } = await cargar();
     (await import("./cupon-paso")).pedirPasoDelCupon(true);
-    await ui.openPicker({ otras: true });
-    expect(titulo()).toContain("Entrá para usar tu cupón");
-    expect(titulo()).not.toContain(t("loginTitle"));
+    await ui.openPicker();
+    expect(titulo()).toBe("Entrá y usá tu cupón");
   });
 
   it("sin ese pedido dice lo de siempre", async () => {
-    const { ui, t } = await cargar();
+    const { ui } = await cargar();
     (await import("./cupon-paso")).consumirPasoDelCupon();
-    await ui.openPicker({ otras: true });
-    expect(titulo()).toContain(t("loginTitle"));
-    expect(titulo()).not.toContain("Entrá para usar tu cupón");
+    await ui.openPicker();
+    expect(titulo()).toBe("Entrá y conocé a tu personaje");
   });
 });
 
 describe("la puerta mientras se termina de entrar", () => {
   it("dice Terminando de entrar y ofrece Cancelar. Cancelar para al SDK y la puerta vuelve a como estaba, sin error", async () => {
     const { ui, t } = await cargar();
-    const fin = ui.entrar();
+    const fin = ui.entrar({ soloGoogle: true });
     await terminaEnGoogle();
     await vi.waitFor(() => expect(document.querySelector("#gate p")?.textContent, volcado()).toBe(t("loginTerminando")), esperar);
     expect(document.querySelector("#wallet-box .cuenta-chip")?.textContent, volcado()).toContain(t("loginTerminando"));
@@ -221,7 +219,7 @@ describe("la puerta mientras se termina de entrar", () => {
 
   it("si la cuenta llega mientras tanto, entra sin pedir nada más", async () => {
     const { ui, t } = await cargar();
-    const fin = ui.entrar();
+    const fin = ui.entrar({ soloGoogle: true });
     await terminaEnGoogle();
     await vi.waitFor(() => expect(document.querySelector("#gate p")?.textContent, volcado()).toBe(t("loginTerminando")), esperar);
     h.billetera = { address: DIR };
@@ -259,53 +257,72 @@ describe("la puerta mientras se termina de entrar", () => {
   });
 });
 
-/** La ventana de opciones abierta y su botón de Google tocado, con el foco en él (como desde el teclado). */
+/** La ventana de entrar abierta y su botón de Google tocado, con el foco en él (como desde el teclado). */
 async function entrarDesdeLaVentana(ui: Awaited<ReturnType<typeof cargar>>["ui"]): Promise<HTMLButtonElement> {
-  await ui.openPicker();
+  await ui.entrar();
   const google = document.querySelector<HTMLButtonElement>(".login-google");
   expect(google, volcado()).not.toBeNull();
   google?.focus();
   google?.click();
   return google as HTMLButtonElement;
 }
+const paso = (): string | undefined => document.querySelector<HTMLElement>(".ent-vt")?.dataset.paso;
 
-describe("en la ventana de opciones", () => {
-  it("después de Cancelar, la puerta no queda diciendo Conectando sin ningún botón", async () => {
+describe("en la ventana de entrar", () => {
+  it("al cancelar mientras termina de entrar, la ventana vuelve al principio y nada queda diciendo Conectando", async () => {
     const { ui, t } = await cargar();
-    const google = await entrarDesdeLaVentana(ui);
+    await entrarDesdeLaVentana(ui);
+    expect(paso()).toBe("entrando");
     await terminaEnGoogle();
-    await vi.waitFor(() => expect(google.textContent, volcado()).toBe(t("loginTerminando")), esperar);
-    document.querySelector<HTMLButtonElement>(".login-links .login-link")?.click();
-    await vi.waitFor(() => expect(google.textContent, volcado()).toContain(t("loginGoogle")), esperar);
+    await vi.waitFor(() => expect(document.querySelector("#gate p")?.textContent, volcado()).toBe(t("loginTerminando")), esperar);
+    // El foco es de la ventana: Cancelar de la puerta, que está debajo, no se lo lleva.
+    expect(document.querySelector(".ent-velo")?.contains(document.activeElement), volcado()).toBe(true);
+    document.querySelector<HTMLButtonElement>("#gate button")?.click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("entrar"), esperar);
     expect(h.cancelados).toBe(1);
     expect(aviso(), volcado()).toBeNull();
-    expect(document.querySelector(".login-links"), volcado()).toBeNull();
-    // La puerta vuelve a como estaba antes de entrar.
     expect(document.getElementById("gate")?.style.display, volcado()).toBe("none");
     expect(document.querySelector("#wallet-box .cuenta-chip")?.getAttribute("data-estado"), volcado()).toBe("fuera");
   });
 
-  it("tocar otra vez Google mientras termina de entrar no empieza otra entrada: sigue la que está en curso", async () => {
-    const { ui, t } = await cargar();
-    const google = await entrarDesdeLaVentana(ui);
-    await terminaEnGoogle();
-    await vi.waitFor(() => expect(google.textContent, volcado()).toBe(t("loginTerminando")), esperar);
-    google.click();
-    await new Promise((r) => setTimeout(r, 50));
-    expect(google.textContent, volcado()).toBe(t("loginTerminando"));
-    expect(document.querySelectorAll(".login-links"), volcado()).toHaveLength(1);
-    h.billetera = { address: DIR };
-    h.paso = "authenticated";
-    for (const f of [...h.oyentes]) f({ step: "authenticated" });
-    await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
-    expect(h.cancelados).toBe(0);
+  it("cerrarla con la de Google todavía abierta la cierra también, y Entrar vuelve a contestar", async () => {
+    const { ui } = await cargar();
+    const cierra = vi.spyOn(ventana, "close");
+    await entrarDesdeLaVentana(ui);
+    await vi.waitFor(() => expect(h.miradores.length, volcado()).toBe(1), esperar);
+    document.querySelector<HTMLButtonElement>(".ent-x")?.click();
+    await vi.waitFor(() => expect(document.querySelector("#wallet-box .cuenta-chip")?.getAttribute("data-estado"), volcado()).toBe("fuera"), esperar);
+    expect(cierra).toHaveBeenCalled();
+    expect(h.cancelados).toBe(1);
+    expect(aviso(), volcado()).toBeNull();
+    await ui.openPicker();
+    expect(paso(), volcado()).toBe("entrar");
+  });
+
+  it("si la cuenta llega, la ventana se cierra y el personaje saluda: una entrada nueva, con cualquier forma", async () => {
+    const saluda = vi.fn();
+    document.addEventListener("tinkazo:entro", saluda);
+    try {
+      const { ui } = await cargar();
+      await entrarDesdeLaVentana(ui);
+      await terminaEnGoogle();
+      h.billetera = { address: DIR };
+      h.paso = "authenticated";
+      for (const f of [...h.oyentes]) f({ step: "authenticated" });
+      await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(DIR), esperar);
+      await vi.waitFor(() => expect(document.querySelector(".ent-velo"), volcado()).toBeNull(), esperar);
+      expect(saluda).toHaveBeenCalledTimes(1);
+      expect(h.cancelados).toBe(0);
+    } finally {
+      document.removeEventListener("tinkazo:entro", saluda);
+    }
   });
 });
 
 describe("Terminando de entrar se anuncia y el foco no se pierde", () => {
   it("se anuncia en la región viva de la cabecera, y sin foco en ningún lado Cancelar de la puerta lo recibe", async () => {
     const { ui, t } = await cargar();
-    const fin = ui.entrar();
+    const fin = ui.entrar({ soloGoogle: true });
     await terminaEnGoogle();
     const vivo = document.getElementById("cuenta-aviso") as HTMLElement;
     await vi.waitFor(() => expect(vivo.textContent, volcado()).toBe(t("loginTerminando")), esperar);
@@ -316,43 +333,12 @@ describe("Terminando de entrar se anuncia y el foco no se pierde", () => {
     // Cancelado, la región viva no queda diciendo algo que ya no pasa.
     expect(vivo.textContent).toBe("");
   });
-
-  it("en la ventana de opciones el foco pasa de Google a Cancelar, y al cancelar vuelve a Google", async () => {
-    const { ui, t } = await cargar();
-    const google = await entrarDesdeLaVentana(ui);
-    expect(document.activeElement).toBe(google);
-    await terminaEnGoogle();
-    await vi.waitFor(() => expect(document.querySelector(".login-links .login-link"), volcado()).not.toBeNull(), esperar);
-    const cancelar = document.querySelector<HTMLButtonElement>(".login-links .login-link") as HTMLButtonElement;
-    expect(document.activeElement, volcado()).toBe(cancelar);
-    expect(document.getElementById("cuenta-aviso")?.textContent).toBe(t("loginTerminando"));
-    cancelar.click();
-    await vi.waitFor(() => expect(google.textContent, volcado()).toContain(t("loginGoogle")), esperar);
-    expect(document.activeElement, volcado()).toBe(google);
-  });
-});
-
-describe("Cancelar desde la portada", () => {
-  it("la portada puede cancelar la entrada que se está terminando, igual que la puerta", async () => {
-    const { ui } = await cargar();
-    const fin = ui.entrar();
-    await terminaEnGoogle();
-    await vi.waitFor(() => expect(ui.estadoDeLaCuenta(), volcado()).toEqual({ estado: "conectando", terminando: true }), esperar);
-    ui.cancelarLaEntrada();
-    await fin;
-    expect(h.cancelados).toBe(1);
-    expect(aviso(), volcado()).toBeNull();
-    expect(ui.estadoDeLaCuenta()).toEqual({ estado: "fuera" });
-    // Sin una entrada en curso no hace nada.
-    expect(() => ui.cancelarLaEntrada()).not.toThrow();
-    expect(h.cancelados).toBe(1);
-  });
 });
 
 describe("Cancelar es quedar afuera", () => {
   it("si la cuenta llega justo al cancelar, no se toma: se cierra esa sesión y se olvida la marca de Google", async () => {
     const { ui } = await cargar();
-    const fin = ui.entrar();
+    const fin = ui.entrar({ soloGoogle: true });
     await terminaEnGoogle();
     await vi.waitFor(() => expect(document.querySelector("#gate button"), volcado()).not.toBeNull(), esperar);
     expect(localStorage.getItem("tinkazo.pollar.intent.testnet")).toBe("google");

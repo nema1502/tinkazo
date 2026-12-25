@@ -23,6 +23,9 @@ import { UNIDADES_POR_DOLAR } from "./campana/crear/constantes";
 import { depsDelEvento, pedidoDeModo } from "./campana/crear/modo";
 import { eventoDelBuild } from "./stellar/evento-config";
 import { network } from "./stellar/config";
+import { marcaDelCreador } from "./marca-de-empresa/en-el-creador";
+import { recorridoDelCreador } from "./campana/crear/cara";
+import { frenarLoSoltado } from "./logo-soltado";
 
 const raiz = document.querySelector<HTMLElement>("#ccp");
 const aviso = document.querySelector<HTMLElement>("#ccp-aviso");
@@ -96,6 +99,8 @@ function depsReales(): DepsDelCreador {
     demo,
     sufijo: sufijoNuevo,
     achicar: (archivo, opciones) => achicarLogo(archivo, depsDelNavegador(), opciones),
+    // Tu marca: la campaña empieza con ella, y el logo se edita en la misma ventana que en la herramienta.
+    marca: marcaDelCreador({ demo }),
     leerArchivo: async (archivo) => {
       if (archivo.size > MAXIMO_DEL_ARCHIVO_A_ABRIR) throw new Error("grande");
       return archivo.text();
@@ -128,12 +133,12 @@ function depsReales(): DepsDelCreador {
     // Anotarse sin billetera: solo con el interruptor del sitio y el parámetro en la dirección. Sin los dos, la campaña de siempre.
     ...(persona ? { identidad: "persona" as const } : {}),
     // Con las campañas con Google el panel recibe qué pide la dirección (nada, o `identidad=persona` para el premio en mano: una
-    // campaña nueva ya no se arma de cuentas) y lo que cuesta mandar cada premio, que es el costo del retiro del sitio:
+    // campaña nueva ya no se arma de cuentas) y lo que cuesta mandar cada premio (el suyo o, sin uno propio, el del retiro):
     // el mismo número que exige la sala al activar. Sin los dos interruptores estas dos claves no van y el panel es el de siempre.
     ...(conGoogle
       ? {
           modo: pedidoDeModo({ sinBilletera: anotarseSinBilleteraActivo(), conGoogle, identidad: parametros.get("identidad") }),
-          envio: cobro === null ? null : Number(cobro.costo) / Number(UNIDADES_POR_DOLAR),
+          envio: cobro === null ? null : Number(cobro.costoPremio ?? cobro.costo) / Number(UNIDADES_POR_DOLAR),
         }
       : {}),
     // El costo del evento de una campaña de personas: el cobro del sitio y, con el del premio en mano, los enlaces para pasar de
@@ -191,8 +196,14 @@ function abrir(): void {
     const etiqueta = document.querySelector<HTMLElement>("#cmp-ejemplo");
     if (etiqueta) etiqueta.hidden = false;
   }
-  const creador = montarCreador(raiz, depsReales());
+  // Se entra por el mapa de cuatro paradas, que guarda por dónde iba. La demostración sigue abriendo en el primer paso.
+  const recorrido = demo ? null : recorridoDelCreador();
+  const creador = recorrido ? recorrido({ raiz, deps: depsReales(), montar: montarCreador }) : montarCreador(raiz, depsReales());
   onLangChange(() => creador.pintar());
+  // `?marca=1` llega derecho a Tu marca: es el enlace de quien quiere sortear ya con su logo.
+  if (parametros.get("marca") === "1") creador.tuMarca();
 }
 
 abrir();
+// Con Tu marca, la prueba y el editor a la vista, un logo soltado afuera de su lugar no se lleva a la persona de la página.
+frenarLoSoltado();

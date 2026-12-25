@@ -23,7 +23,7 @@ export function sqlDePrueba(db: DatabaseSync = new DatabaseSync(":memory:")): Sq
     db,
     exec(consulta, ...enlaces) {
       const st = db.prepare(consulta);
-      const filas = /^\s*(select|with|pragma)/i.test(consulta) ? (st.all(...(enlaces as never[])) as Array<Record<string, unknown>>) : (st.run(...(enlaces as never[])), []);
+      const filas = /^\s*(select|with|pragma|explain)/i.test(consulta) ? (st.all(...(enlaces as never[])) as Array<Record<string, unknown>>) : (st.run(...(enlaces as never[])), []);
       return { toArray: () => filas };
     },
     transaccion<T>(fn: () => T): T {

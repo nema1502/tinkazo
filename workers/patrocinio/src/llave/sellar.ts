@@ -14,11 +14,14 @@
  *  c. La mirada por (C, nonce): el mismo pedido otra vez contesta su estado sin gastar nada (antes que el estado de la cuenta:
  *     un sello que ya salió se contesta aunque la cuenta se haya marcado perdida después). Con otra raíz, 409 `nonce-repetido`.
  *     Uno `devuelto` (no entró ni puede entrar) se vuelve a mandar con la misma entrada, bajo la misma fila, como uno nuevo.
- *     La pausa (`llave_pausa`) frena todo lo que sigue. Después, el freno de las firmas que fallan, sin leer la base ni
- *     comprobar nada: si la conexión llegó al tope de firmas que fallan en la hora (`llave_sellar_grupo_hora`) y esta cuenta ya
- *     falló en la hora, 429 `ip` {reintentarEn}. Una cuenta sin fallos sigue, y su firma mala recibe su motivo.
+ *     La pausa (`llave_pausa`) frena todo lo que sigue. Después, solo si la conexión llegó al tope de firmas que fallan en la
+ *     hora (`llave_sellar_grupo_hora`), el pedido idéntico a uno que ya falló: 429 `ip` {reintentarEn} sin leer la cuenta.
  *  b. La cuenta: sin fila o sin crear, 403 `llave-desconocida`; perdida, 403; alterada, 409; la persona bloqueada, 403.
- *  d. La firma de la passkey, con WebCrypto y sin red (`firma-webauthn.ts`).
+ *  d. La firma de la passkey, con WebCrypto y sin red (`firma-webauthn.ts`). Con el permiso por horas prendido (`LLAVE_PERMISO`,
+ *     issue 850), también la de la llave del navegador, con la sesión de la persona: `firmaConPermiso`. Todo lo demás es igual
+ *     para los dos: la lista blanca, los topes, los frenos, el control en vivo, la simulación y una sola vez cada entrada. La
+ *     firma se comprueba siempre, y recién si falla se mira el freno: con la conexión en su tope y una cuenta que ya había
+ *     fallado en la hora, 429 `ip` {reintentarEn}. Si no, 400 `firma` con su razón. Quien firma bien nunca lo nota.
  *  e. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
  *  f. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada.
  *  g. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
@@ -84,9 +87,9 @@
  *
  * Nada de lo que se anota lleva la persona, la cuenta, un hash ni nada del pedido: solo motivos fijos.
  */
-import { Account, Operation, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
+import { Account, Operation, TransactionBuilder, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import deployments from "../../../../src/stellar/deployments.json";
-import { type ConsultaSello, ERRORES, type EstadoSelloRepetido, type EstadoVivo, type Motivo, type PedidoSellar, SIN_SABER, deBase64url } from "../../../../src/llave/contrato-portero";
+import { type ConsultaSello, ERRORES, type EstadoSelloRepetido, type EstadoVivo, type Motivo, type PedidoSellar, SIN_SABER, aBase64url, deBase64url } from "../../../../src/llave/contrato-portero";
 import { DIA_MS } from "../config";
 import type { Cupos, Limites, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
@@ -114,6 +117,9 @@ import { CODIGO_DEL_VERIFICADOR } from "./lista-blanca-crear";
 import { Personas } from "./personas";
 import type { ConsultaLlave, EnvioLlave, LecturaDeEntradas, RedLlave, SimulacionLlave } from "./red-llave";
 import { redDelPortero } from "./redes";
+import { type FirmaDePermisoLeida, comprobarFirmaDePermiso, permisoUsable, reglaDeLaFirma } from "../../../../src/llave/permiso";
+import { CODIGO_DEL_VERIFICADOR_DEL_PERMISO, permisoSeAtiende } from "./permiso-prendido";
+import { personaVigente, sesionDe } from "./rutas-identidad";
 import { type GrupoDeSelladoras, MARGEN_SELLADORA_S, type Selladora, type TurnosDeSobres, anotarPendiente, soltarPendiente } from "./selladoras";
 import { claveDeLaInstancia, clavesDeLaVentana, juzgarHaciaAtras, juzgarVentana, siguienteDelContrato, sorteoDelSobre, ventanaHaciaAtras } from "./sorteo-sellado";
 import { regaloParaElSello } from "./regalo-del-mes";
@@ -125,14 +131,22 @@ export const FIRMA_VIEJA_LEDGERS = 20;
 /** La memoria del freno por dirección de las firmas que fallan, en la memoria del objeto: uno solo para todos. */
 const fallosPorIp = new FrenoPorIp();
 /**
- * Las cuentas del sello con alguna firma que falló en la última hora, en la memoria del objeto. El freno de las firmas que fallan
- * solo se aplica a una cuenta que ya falló: a quien no tuvo fallos se le comprueba la firma y, si falla, se le dice por qué.
+ * Las cuentas del sello con alguna firma que falló en la última hora, en la memoria del objeto. Solo decide qué se le contesta a una
+ * firma que falla: a la primera de una cuenta se le dice por qué.
  */
 const fallosPorCuenta = new FrenoPorHora();
+/**
+ * Los pedidos cuya firma falló en la última hora, por su huella, en la memoria del objeto. Solo los que van a fallar siempre: la
+ * misma entrada contra la misma llave guardada. Uno que falló por la sesión no se anota, porque con otra sesión puede valer.
+ */
+const pedidosFallidos = new FrenoPorHora();
+/** Lo que hace idéntico a un pedido: la cuenta, la llamada, la entrada con su firma y si se la lee con el permiso por horas. */
+const huellaDelPedido = (p: PedidoSellar, conPermiso: boolean): string => aBase64url(hash(JSON.stringify([p.cuenta, p.func, p.auth, conPermiso])));
 /** Deja en cero los frenos de las firmas que fallan. Solo para las pruebas. */
 export const reiniciarFrenosDeSellar = (): void => {
   fallosPorIp.reiniciar();
   fallosPorCuenta.reiniciar();
+  pedidosFallidos.reiniciar();
 };
 /** Lo más que se acepta de vida de la firma, en ledgers (400 `vencimiento`). */
 export const VENCIMIENTO_MAX_LEDGERS = 120;
@@ -197,6 +211,9 @@ const error = (motivo: Motivo, extra: Record<string, unknown> = {}): Respuesta =
 const noPermitida = (razon: RazonDeSello): Respuesta => error("no-permitida", { razon });
 const anotar = (c: Pick<ContextoLlave, "registrar">, datos: Record<string, string | number>): void => c.registrar?.("llave-sellar", datos);
 const dormir = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** Cuánto se espera para volver a mirar una cuenta que todavía no muestra el permiso con el que se firmó: lo que se atrasa un nodo. */
+export const OTRA_MIRADA_AL_PERMISO_MS = 2_000;
+const iguales = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 const hex = (b: Uint8Array): string => Array.from(b, (n) => n.toString(16).padStart(2, "0")).join("");
 
 /** Un rechazo dentro del tramo que escribe: lanzarlo deshace todo lo escrito en el tramo. */
@@ -375,13 +392,13 @@ interface CuentaDeSello {
   rpId: string;
 }
 
-function cuentaDeSello(sql: Sql, cuenta: string): CuentaDeSello | null {
+export function cuentaDeSello(sql: Sql, cuenta: string): CuentaDeSello | null {
   const f = sql.exec("SELECT persona, estado, credencial, pub, rp_id FROM cuentas_llave WHERE cuenta = ?", cuenta).toArray()[0];
   return f ? { persona: String(f.persona), estado: String(f.estado), credencial: String(f.credencial), pub: String(f.pub), rpId: String(f.rp_id) } : null;
 }
 
 /** El rechazo por el estado de la cuenta, o null si puede sellar (activa). */
-function rechazoDeLaCuenta(cuenta: CuentaDeSello | null): Respuesta | null {
+export function rechazoDeLaCuenta(cuenta: CuentaDeSello | null): Respuesta | null {
   if (!cuenta) return error("llave-desconocida");
   if (cuenta.estado === "perdida") return error("llave-perdida");
   if (cuenta.estado === "alterada") return error("cuenta-alterada");
@@ -427,7 +444,7 @@ async function hashAjeno(cuenta: string, nonce: string): Promise<string> {
 }
 
 /** La interna del sello: desde la selladora con la secuencia `actual + 1`, la llamada y la entrada tal cual, y sus datos. */
-function armarInterna(o: { passphrase: string; selladora: string; actual: bigint; func: xdr.HostFunction; entrada: xdr.SorobanAuthorizationEntry; maxTime: number; datos: xdr.SorobanTransactionData | null }): Transaction {
+export function armarInterna(o: { passphrase: string; selladora: string; actual: bigint; func: xdr.HostFunction; entrada: xdr.SorobanAuthorizationEntry; maxTime: number; datos: xdr.SorobanTransactionData | null }): Transaction {
   const b = new TransactionBuilder(new Account(o.selladora, o.actual.toString()), { fee: String(INCLUSION_INTERNA), networkPassphrase: o.passphrase }).addOperation(
     Operation.invokeHostFunction({ func: o.func, auth: [o.entrada] }),
   );
@@ -436,7 +453,7 @@ function armarInterna(o: { passphrase: string; selladora: string; actual: bigint
 }
 
 /** Los datos de la simulación con los recursos que pone el portero. */
-function conRecursos(datos: string, recursos: number): xdr.SorobanTransactionData {
+export function conRecursos(datos: string, recursos: number): xdr.SorobanTransactionData {
   const d = xdr.SorobanTransactionData.fromXdr(datos, "base64");
   return new xdr.SorobanTransactionData({ ext: d.ext, resources: d.resources, resourceFee: BigInt(recursos) });
 }
@@ -1049,6 +1066,8 @@ interface Sello {
   lim: Limites;
   contrato: string;
   codigoContrato: string;
+  /** Quién comprueba la firma en la red: el verificador de la passkey o, con el permiso por horas, el de la llave del navegador. */
+  verificador: { contrato: string; codigo: string };
 }
 
 /** 8. Sellar con la llave (ver el comentario del archivo). */
@@ -1085,15 +1104,16 @@ export const sellar: ManejadorLlave = async (p, c) => {
     c.registrar?.("error-config", { faltaLlave: "sellar" });
     return error("interno");
   }
-  // El freno de las firmas que fallan, antes de leer la cuenta y de comprobar la firma, que es el trabajo que ahorra. Frena solo
-  // si la conexión llegó a su tope de firmas que fallan y esta cuenta ya falló en la hora: una cuenta sin fallos sigue y, si su
-  // firma falla, recibe su motivo. La respuesta dice hasta cuándo, que es cuando se suelta el primero de los dos.
+  // Con el permiso por horas prendido, una firma que nombra una regla que no es la 0 se comprueba como lo que es.
+  const conPermiso = permisoSeAtiende(c) ? reglaDeLaFirma(s.entrada) !== null : false;
+  // Con la conexión en su tope de firmas que fallan, el pedido idéntico a uno que ya falló no se comprueba otra vez: va a fallar
+  // igual. Cualquier otro sigue, porque puede ser una firma buena.
   const topeDeFallos = sellarPorHora(ajuste).grupo;
   const conexionLlena = fallosPorIp.lleno(p.ip, topeDeFallos, c.reloj());
-  const cuentaFallo = conexionLlena === null ? null : fallosPorCuenta.lleno(s.cuenta, 1, c.reloj());
-  if (conexionLlena !== null && cuentaFallo !== null) {
+  const yaFallo = conexionLlena === null ? null : pedidosFallidos.lleno(huellaDelPedido(pedido, conPermiso), 1, c.reloj());
+  if (conexionLlena !== null && yaFallo !== null) {
     anotar(c, { resultado: "freno-ip" });
-    return error("ip", { reintentarEn: Math.min(conexionLlena, cuentaFallo) });
+    return error("ip", { reintentarEn: Math.min(conexionLlena, yaFallo) });
   }
   // b. La cuenta y su persona.
   const cuenta = cuentaDeSello(c.sql, s.cuenta);
@@ -1111,18 +1131,29 @@ export const sellar: ManejadorLlave = async (p, c) => {
     c.registrar?.("error-interno", { donde: "sellar-cuenta" });
     return error("interno");
   }
-  // d. La firma de la passkey, sin red.
-  const firma = await comprobarFirmaDelSello(
+  // d. La firma, sin red: la del permiso (`firmaConPermiso`) o la de la passkey. Con el permiso apagado, una firma hecha con él cae
+  // en la de la passkey y se rechaza por su forma, como siempre.
+  const conElPermiso = conPermiso ? await firmaConPermiso(p.sesion, c, s, cuenta.persona) : null;
+  if (conElPermiso && "respuesta" in conElPermiso) return conElPermiso.respuesta;
+  const firma = conElPermiso ?? (await comprobarFirmaDelSello(
     s.entrada,
     { vence: s.vence, passphrase: c.cfg.passphrase, verificador: fila.verificador, llave, credencial, rpId: cuenta.rpId, origenes: c.cfg.llave.origenes },
     d.subtle,
-  );
+  ));
   if (!firma.ok) {
     // Solo las firmas que fallan cuentan para este freno, por conexión y por cuenta: la firma buena tiene el suyo, por persona y
-    // conexión. Esta respuesta es siempre el motivo de la firma: el freno se mira en el pedido siguiente, antes de comprobarla. El
-    // tope sale del ajuste en caliente (`llave_sellar_grupo_hora`), no de una constante.
-    fallosPorIp.toca(p.ip, topeDeFallos, c.reloj());
-    fallosPorCuenta.toca(s.cuenta, 1, c.reloj());
+    // conexión. Con la conexión en su tope y una cuenta que ya había fallado, se contesta que espere. Si no, el motivo de la firma.
+    // El tope sale del ajuste en caliente (`llave_sellar_grupo_hora`), no de una constante.
+    const ahora = c.reloj();
+    if (firma.razon !== "permiso") pedidosFallidos.toca(huellaDelPedido(pedido, conPermiso), 1, ahora);
+    const llena = fallosPorIp.lleno(p.ip, topeDeFallos, ahora);
+    const cuentaFallo = llena === null ? null : fallosPorCuenta.lleno(s.cuenta, 1, ahora);
+    if (llena !== null && cuentaFallo !== null) {
+      anotar(c, { resultado: "freno-ip" });
+      return error("ip", { reintentarEn: Math.min(llena, cuentaFallo) });
+    }
+    fallosPorIp.toca(p.ip, topeDeFallos, ahora);
+    fallosPorCuenta.toca(s.cuenta, 1, ahora);
     anotar(c, { resultado: `firma-${firma.razon}`, motivo: firma.motivo });
     return error("firma", { razon: firma.razon });
   }
@@ -1173,7 +1204,19 @@ export const sellar: ManejadorLlave = async (p, c) => {
     return error("ronda-cerca");
   }
   // i. El control en vivo de la cuenta.
-  const control = await controlEnVivo(d.red, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, llave, credencial });
+  const controlar = () => controlEnVivo(d.red, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, codigoCuenta: fila.codigoCuenta, verificador: fila.verificador, contrato: fila.contrato, verificadorPermiso: fila.verificadorPermiso, otrosContratos: fila.otrosContratos, otrosVerificadoresPermiso: fila.otrosVerificadoresPermiso, llave, credencial });
+  let control = await controlar();
+  /** El permiso con el que se firmó, como está en la cuenta. */
+  const suPermiso = () => {
+    if (!conElPermiso?.ok || (control.estado !== "ok" && control.estado !== "archivada")) return undefined;
+    const { regla, llave: delNavegador } = conElPermiso.permiso;
+    return control.permisos?.find((x) => x.regla === regla && iguales(x.llave, delNavegador));
+  };
+  // Un nodo atrasado todavía no ve la regla recién abierta: se mira una vez más, un momento después, antes de decir que no está.
+  if (conElPermiso?.ok && (control.estado === "ok" || control.estado === "archivada") && !suPermiso()) {
+    await (d.esperar ?? dormir)(OTRA_MIRADA_AL_PERMISO_MS);
+    control = await controlar();
+  }
   if (control.estado === "alterada") {
     c.sql.exec("UPDATE cuentas_llave SET estado = 'alterada', actualizada = ? WHERE cuenta = ? AND estado = 'activa'", c.reloj(), s.cuenta);
     c.registrar?.("llave-alterada", { motivo: control.motivo });
@@ -1183,8 +1226,17 @@ export const sellar: ManejadorLlave = async (p, c) => {
     anotar(c, { resultado: "red-control", detalle: control.detalle });
     return error("red", { detalle: "control" });
   }
+  // Firmado con el permiso: la cuenta tiene que tener esa regla, con esa llave, viva y sin pasarse de lo que dura una.
+  if (conElPermiso?.ok) {
+    const enLaCuenta = suPermiso();
+    if (!enLaCuenta || !permisoUsable(enLaCuenta, ultimo.secuencia, ultimo.secuencia + FIRMA_VIEJA_LEDGERS)) {
+      anotar(c, { resultado: "firma-permiso", motivo: enLaCuenta ? "vencido" : "sin-regla" });
+      return error("firma", { razon: "permiso" });
+    }
+  }
+  const verificador = conElPermiso ? { contrato: fila.verificadorPermiso, codigo: CODIGO_DEL_VERIFICADOR_DEL_PERMISO } : { contrato: fila.verificador, codigo: CODIGO_DEL_VERIFICADOR };
   // j. Una selladora libre.
-  const x: Sello = { c, d, s, persona: cuenta.persona, cierreS, horaRonda, lim, contrato, codigoContrato };
+  const x: Sello = { c, d, s, persona: cuenta.persona, cierreS, horaRonda, lim, contrato, codigoContrato, verificador };
   const trabajo = d.selladoras.tomar(c.reloj(), (selladora, retener) => sellarCon(x, selladora, retener));
   if (trabajo) return trabajo;
   // Todas tomadas. Un pedido igual pudo dejar su fila mientras tanto: entonces se contesta su estado.
@@ -1193,6 +1245,26 @@ export const sellar: ManejadorLlave = async (p, c) => {
   anotar(c, { resultado: "ocupado" });
   return error("ocupado", { reintentarEn: c.reloj() + REINTENTAR_EN_MS });
 };
+
+/**
+ * La firma de un sello hecha con el permiso por horas, sin red: la sesión de la persona de esa cuenta, viva (cerrar las sesiones en
+ * todos los aparatos corta también sus permisos acá), y la firma Ed25519 sobre esta entrada. Que esa llave tenga el permiso en la
+ * cuenta se mira en el control en vivo.
+ */
+async function firmaConPermiso(
+  sesion: string | null,
+  c: ContextoLlave,
+  s: PedidoDeSelloLeido,
+  persona: string,
+): Promise<{ ok: true; permiso: FirmaDePermisoLeida } | { ok: false; razon: "permiso" | "curva"; motivo: string } | { respuesta: Respuesta }> {
+  const leida = await sesionDe(sesion, c);
+  if (!leida.ok) return leida;
+  const v = personaVigente(leida.carga, new Personas(c.sql, c.cupos), c.reloj());
+  if (!v.ok) return v;
+  if (v.fila.persona !== persona) return { ok: false, razon: "permiso", motivo: "de-otra-persona" };
+  const f = comprobarFirmaDePermiso(s.entrada, { cuenta: s.cuenta, passphrase: c.cfg.passphrase, verificador: redDelPortero(c.cfg.red).verificadorPermiso });
+  return f.ok ? { ok: true, permiso: f.firma } : { ok: false, razon: "curva", motivo: `permiso-${f.motivo}` };
+}
 
 /** Los derechos, el cupo del mes y la bolsa de la persona, sin escribir nada: el rechazo, o null si puede seguir. */
 function mirarTopes(c: ContextoLlave, persona: string, ganadores: number, lim: Limites): Respuesta | null {
@@ -1389,6 +1461,7 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
   // siguiente no sale con una secuencia usada (la red diría `txBadSeq`, que no prueba nada y deja el sello sin saber).
   const usada = ultimaSecuenciaUsada(c.sql, selladora.cuenta);
   if (usada !== null && usada > actual) actual = usada;
+  actual = d.selladoras.alDia(selladora.cuenta, actual);
   const maxTime = Math.min(x.cierreS + VENTANA_SELLO_S, x.horaRonda - ANTES_DE_LA_RONDA_S);
   // k. La simulación, con la autorización exigida: la red corre la cuenta con la firma de la passkey.
   let sim: SimulacionLlave;
@@ -1435,8 +1508,8 @@ async function sellarCon(x: Sello, selladora: Selladora, retener: (p: Promise<un
     codigoContrato: x.codigoContrato,
     cuenta: s.cuenta,
     codigoCuenta: fila.codigoCuenta,
-    verificador: fila.verificador,
-    codigoVerificador: CODIGO_DEL_VERIFICADOR,
+    verificador: x.verificador.contrato,
+    codigoVerificador: x.verificador.codigo,
   });
   if (!revisada.ok) {
     c.registrar?.("error-lista-blanca-sello", { razon: revisada.razon });

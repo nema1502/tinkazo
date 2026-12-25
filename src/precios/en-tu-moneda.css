@@ -1,0 +1,17 @@
+/* El precio en la moneda de cada persona y el botón de verlo en otra. Toma el color de donde está: sirve en los dos temas y en la tarjeta dorada. */
+.tm-renglon { display: block; font-size: 17px; font-weight: 700; line-height: 1.3; }
+.tm-renglon:empty { display: none; }
+/* En la hoja de sumar, debajo del precio, y en un panel, separado de su botón. */
+.opciones .tm-renglon { padding: 0 18px; text-align: right; }
+.ccp-moneda, .cpo-moneda { display: grid; gap: 8px; }
+.tm-elegir { display: grid; gap: 8px; justify-items: start; }
+.tm-elegir button { min-height: 44px; padding: 6px 14px; border: 2px solid currentColor; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 16px; font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
+.tm-elegir button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.tm-lista { display: flex; flex-wrap: wrap; gap: 8px; }
+.tm-lista[hidden] { display: none; }
+.tm-elegir [aria-pressed="true"] { border-width: 4px; padding: 4px 12px; font-weight: 900; }
+/* En la página, su lugar está guardado desde el principio: nada se mueve al llegar. */
+.px-local { min-height: 1.3em; font-size: 18px; font-weight: 700; line-height: 1.3; }
+.px-precio .px-local { margin-top: 8px; }
+.px-moneda { display: grid; justify-items: center; min-height: 44px; margin: 14px 0 0; }
+.px-moneda .tm-elegir, .px-moneda .tm-lista { justify-items: center; justify-content: center; }

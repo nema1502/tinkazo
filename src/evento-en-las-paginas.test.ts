@@ -50,16 +50,18 @@ describe("con el servicio contando por evento", () => {
     expect(texto("prNote")).toBe("Organizá 5 eventos gratis cada mes, con todos sus premios, mientras haya lugar. Para más, usá un cupón. Participar y comprobar es gratis, siempre.");
     expect(texto("prCardOrganizeFree")).toBe("5 eventos gratis");
     expect(texto("prCardOrganizeLine")).toBe("Cada mes, con todos sus premios, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
-    expect(evento()).toContain("Un evento es todo lo que sorteás en las 12 horas desde tu primer sello.");
+    expect(evento()).toContain("Un evento dura 12 horas y empieza con tu primer sorteo en el modo Oficial. Todo lo que sorteás en ese tiempo cuenta como uno solo.");
     // Lo mismo que Términos: por el otro camino entran menos.
-    expect(evento()).toContain("Entran hasta 8 sorteos si sellás con un aparato preparado, y 2 si sellás de otra forma.");
+    expect(evento()).toContain("Entran hasta 8 sorteos si los hacés con la huella, la cara o el PIN que activaste en Tinkazo. Si los hacés de otra forma, entran 2.");
     // Quien paga la inscripción de una campaña lee acá lo mismo que en Términos y en la herramienta.
-    expect(evento()).toContain("También entran hasta 8 en el primer evento en que usás lo que trae la inscripción paga de una campaña, aunque no sea el de esa campaña.");
-    expect(evento()).toContain("Entran hasta 50 premios, contando los suplentes.");
+    expect(evento()).toContain("¿Pagaste para que la gente se anote sola en tu evento? En el primer evento que uses de ese pago entran hasta 8, los hagas como los hagas.");
+    expect(evento()).toContain("Entran hasta 50 premios, contando los suplentes. Con más premios, cuenta como 2 eventos.");
+    expect(evento()).toContain("Si un sorteo no entra, cuenta como otro evento, y te lo decimos antes.");
     setLang("en");
     expect(texto("prNote")).toContain("Run 5 events free every month, with all their prizes, while there's room.");
-    expect(evento()).toContain("An event is everything you draw within 12 hours");
-    expect(evento()).toContain("Up to 8 also fit in the first event where you use what a campaign's paid sign-up brings, even if it is not that campaign's event.");
+    expect(evento()).toContain("An event lasts 12 hours and starts with your first draw in Live mode.");
+    expect(evento()).toContain("It fits up to 8 draws if you run them with the fingerprint, face or PIN you turned on in Tinkazo. If you run them another way, it fits 2.");
+    expect(evento()).toContain("Did you pay so people can sign up on their own at your event? The first event you use from that payment fits up to 8, however you run them.");
     expect(document.querySelectorAll("#un-evento")).toHaveLength(1);
   });
 
@@ -284,6 +286,11 @@ describe("las frases que no le preguntan nada al servicio", () => {
     expect(enEventos("Organizers can run them for free 5 times a month, while there's room. For more, use a coupon.", "en", { usdc: null })).toBe("Organizers run 5 events free every month, with all their prizes, while there's room. For more, use a coupon.");
     expect(enEventos("Organizers can run them for free up to 5 times a month, and campaigns with prizes pay a fee.", "en", { usdc: null })).toBe("Organizers get up to 5 free events a month, and campaigns with prizes pay a fee.");
   });
+});
+
+it("Precios lo dice con palabras de todos los días: sin sellos, sin aparatos preparados y sin nombrar algo que no se explicó (#854)", () => {
+  for (const x of LO_QUE_ES_UN_EVENTO.es.precios) expect(x).not.toMatch(/sell[oaá]|aparato|preparad|inscripción|campaña/i);
+  for (const x of LO_QUE_ES_UN_EVENTO.en.precios) expect(x).not.toMatch(/\bseal|device|set up|sign-up|campaign/i);
 });
 
 it("los textos nuevos cumplen las reglas en los dos idiomas", () => {

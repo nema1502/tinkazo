@@ -24,6 +24,7 @@ async function abrir(i: Idioma, { navegador = "es-BO", elegido = "", consulta = 
   textos.textContent = JSON.stringify({ es: {}, en: {}, [i]: suyos });
   document.body.append(textos);
   localStorage.clear();
+  sessionStorage.clear();
   if (elegido) localStorage.setItem("tinkazo.lang", elegido);
   vi.spyOn(navigator, "language", "get").mockReturnValue(navegador);
   history.replaceState(null, "", `${i === "en" ? "/en" : ""}/blog/luma${consulta}`);
@@ -64,6 +65,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
   localStorage.clear();
+  sessionStorage.clear();
   document.body.innerHTML = "";
   for (const a of [...document.documentElement.attributes]) document.documentElement.removeAttribute(a.name);
   history.replaceState(null, "", "/");

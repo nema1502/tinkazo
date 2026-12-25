@@ -1,6 +1,7 @@
 import { getLang, T, t as frase } from "../../i18n";
 import type { Beacon, Game } from "../../state";
 import { writeStory } from "../drama";
+import { juegoBase } from "../ediciones";
 import { azarDe, semillaDe } from "../pixi/kit/azar";
 import type { Datos as DatosDeBolillas } from "../pixi/bolillas-plan";
 import type { Contexto, Plan, Textos } from "../pixi/kit/tipos";
@@ -28,9 +29,15 @@ const PLANES = new Map<Game, () => Promise<ConPlan>>([
     const [m, x] = await Promise.all([import("../llamas/carrera-show"), import("../llamas/carrera-textos")]);
     return { plan: (ctx) => m.planCarrera(ctx), textos: x.TEXTOS_CARRERA };
   }],
+  // Una edición es la misma carrera, con lo que su relator dice a su manera.
+  ["salar", async () => {
+    const [m, x, s] = await Promise.all([import("../llamas/carrera-show"), import("../llamas/carrera-textos"), import("../llamas/carrera-salar"), import("../../sonidos/noche-del-salar")]);
+    return { plan: (ctx) => m.planCarrera(ctx), textos: { es: { ...x.TEXTOS_CARRERA.es, ...s.TEXTOS_SALAR.es }, en: { ...x.TEXTOS_CARRERA.en, ...s.TEXTOS_SALAR.en } } };
+  }],
   ["guajojo", async () => {
-    const [m, x] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos")]);
-    return { plan: m.planGuajojo, textos: x.TEXTOS, duermen: true };
+    const [m, x, s] = await Promise.all([import("../pixi/guajojo-plan"), import("../pixi/guajojo-textos"), import("../pixi/guajojo-salida")]);
+    // Acá el ave no tiene rayo ni nadie lleva una marca: lo que se dice de a quién mira no señalaría a nadie.
+    return { plan: (ctx) => s.conLaFraseALaVista(m.planGuajojo(ctx), ctx, false), textos: x.TEXTOS, duermen: true };
   }],
   ["toborochi", async () => {
     const [m, x] = await Promise.all([import("../pixi/toborochi-plan"), import("../pixi/toborochi-textos")]);
@@ -108,7 +115,7 @@ export async function rondaDelJuego(game: Game, nombres: string[], ganadores: re
   try {
     const m = await conTope(traer(), tope, null);
     if (!m) return propia();
-    const ctx = contexto(game, m.textos, nombres, ganadores, beacon, rng), plan = m.plan(ctx);
+    const ctx = contexto(juegoBase(game), m.textos, nombres, ganadores, beacon, rng), plan = m.plan(ctx);
     const carrera = plan.siguen !== undefined;
     // Las dos últimas horas preguntadas: en cada cuadro se pregunta por ahora y por un rato después (`dudanEn`).
     const vistos = new Map<number, readonly number[]>();

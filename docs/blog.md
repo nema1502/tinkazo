@@ -33,10 +33,12 @@ El archivo empieza con sus datos y sigue con el contenido:
 
 | Dato | Qué es |
 |---|---|
-| `publicado` | El día en que se publica |
+| `publicado` | El día en que se publica. Con hora también vale, `2026-12-24T18:30:00-04:00`: sirve para poner en orden dos guías del mismo día |
 | `actualizado` | El día del último cambio de lo que dice. Va al mapa del sitio y a los datos para buscadores, así que se cambia solo si cambió el contenido |
 | `portada` | El dibujo de su tarjeta en la lista, de 1200 por 630 y sin letras |
 | `mundo` | El juego de su fondo con la cara nueva: `bolillas`, `trompo`, `guajojo`, `sapo`, `toborochi` o `race`. Se elige uno distinto del de la guía anterior. Sus fotos salen con ese fondo, así que si se cambia se rehacen. Sin este dato le toca uno por su fecha, y puede cambiarle cuando entra otra guía |
+| `desde` | Opcional: las páginas del sitio que la muestran en su bloque Guías, por su nombre: `index` (la portada), `ruleta-de-nombres`, `sorteo-para-eventos`, `sorteo-para-meetup`, `sorteo-en-clase`, `sorteo-verificable`, `juegos` o `como-funciona`. Entran las más nuevas: tres en la portada y cuatro en las demás |
+| `ruta`, adentro de `en` | Opcional: su nombre en la dirección en inglés. `amigo-secreto` se lee en `/en/blog/secret-santa`. Se elige antes de publicar y no se cambia más |
 | `titulo` | Para buscadores, de 50 a 60 caracteres |
 | `descripcion` | Para buscadores, de 140 a 160 caracteres |
 | `nombre` y `resumen` | Lo que dice la lista |
@@ -65,9 +67,15 @@ Con `VITE_SITIO_NUEVO=1` el blog sale con la cara del sitio nuevo, y sin la vari
 | La foto del fondo de la primera pantalla | El juego que dice la guía en `mundo`, de noche o de día |
 | El fondo de cada escena | El mundo de su color: `azul`, `selva`, `tarde` o `rosa`. Donde el archivo dice `<dibujo-paisaje>` va esa foto |
 | La lista | Las tarjetas salen de los datos: la foto, el `nombre`, el `resumen` y la fecha. Son tres por fila en la compu, dos en la tableta y una en el celular, y con cualquier cantidad la fila queda llena |
-| Seguí con | Las guías de `hermanas`, después de la última parte |
+| Seguí con | Las guías de `hermanas`, después de la última parte, y un botón a la primera página de su `desde` que no sea la portada |
+
+El bloque **Guías** lo pone el armado en las páginas de `desde`, antes de la última parte (`conLasGuias`, en `src/blog/en-el-build.ts`). Sus enlaces ya vienen escritos en la página, uno por idioma, así los sigue también quien no corre código. Con la cara de siempre no sale.
 
 Lo que se ve al abrir baja enseguida. Los dibujos de más abajo se piden al acercarse (`src/blog/al-acercarse.ts`), y mientras tanto se ve su silueta en el mismo lugar, así nada se corre.
+
+## El canal y el mapa
+
+El armado escribe un canal para lectores de noticias en cada idioma (`/blog/feed.xml` y `/en/blog/feed.xml`), con todas las guías y su foto, y suma cada guía al mapa del sitio con su fecha. Una página que muestra guías nuevas cambia de fecha con ellas. Los dos mapas y los dos canales están en `public/robots.txt`. Para avisarles a los buscadores está `scripts/avisar-buscadores.mjs` (`docs/operacion.md`).
 
 ## Los dibujos
 
@@ -94,6 +102,10 @@ Todos los dibujos de una página se piden al abrirla, así que juntos pesan meno
 | `lupa` | Una lupa | Algo que no aparece |
 | `silla` | Una silla vacía | Alguien que no vino |
 | `aplauso` | Dos manos que aplauden | Que salió bien |
+| `papelito` | Un papelito con su renglón | Un nombre que se saca de una bolsa |
+| `tijera` | Una tijera | Lo que se recorta |
+| `candado` | Un candado cerrado | Algo que ya no se cambia, una cuenta privada |
+| `canica` | Una bolita de vidrio con su remolino | La carrera de canicas, una bolita que se saca |
 | `celular`, `reloj`, `sorpresa` (el regalo) y todos los demás premios menos `usdc` | Los de `docs/premios-vivos.md` | Lo que haga falta |
 
 Una guía nueva se arma con eso y con la gente y la llama, sin dibujar nada. Si de verdad falta una cosa, se suma su molde en `src/games/tres/cosas/moldes.ts`, con el mismo taller de los premios, y se corre `node scripts/cosas-a-imagen.mjs`, que deja su imagen en `public/cosas/`. Una prueba avisa si un molde cambió y su imagen no. No se dibuja nada plano ni con cuadritos.
@@ -102,9 +114,65 @@ Una guía nueva se arma con eso y con la gente y la llama, sin dibujar nada. Si 
 
 Las cinco de `public/blog/` salen de la primera pantalla de la guía ya armada: `VITE_SITIO_NUEVO=1 pnpm build && node scripts/fotos-del-blog.mjs <nombre>`. Son la de compartir en cada idioma (`<nombre>.jpg` y `<nombre>-en.jpg`), la de su tarjeta sin letras (`<nombre>-portada.jpg` y `.webp`) y la misma en chico (`<nombre>-chica.webp`, de menos de 25 KB), que es la que baja un celular. Se rehacen si cambia su título, su gente o la llama. La primera pantalla lleva sí o sí su `h1`, su `bl-gente` y una `bl-tecla`: el guion escribe la dirección de la guía en la tecla, y si algo de eso falta se frena y dice qué.
 
+Una primera pantalla con mucha gente se acomoda a la foto con dos medidas en su `bl-gente`, `--en-la-foto` y `--en-la-portada` (el ancho de cada persona), y quien lleva la clase `sin-foto` no sale en la de la tarjeta. Las de la lista del blog (`blog.jpg` y `blog-en.jpg`) salen con `node scripts/fotos-del-blog.mjs index`.
+
 ## Las piezas
 
 Las de todas las entradas viven en `src/blog/cara-nueva.css`, que es la hoja de la cara nueva. `src/blog/blog.css` es solo la de la cara anterior y con `VITE_SITIO_NUEVO=1` no se carga: lo que se sume o se ajuste ahí no se ve en el sitio nuevo. Son `bl-mundo` (la pantalla entera con el paisaje), `bl-paso` (un paso con su texto y su `bl-escena`), `bl-tecla` (la única acción), `bl-boton` y `bl-dudas`. Una escena cambia de colores con `azul`, `selva`, `tarde` o `rosa`. Lo que sea de una sola entrada va en su `<style>`.
+
+### Las que comparten varias guías
+
+Están en `src/blog/piezas.css`, que traen las dos hojas. Se escriben igual en todas las guías, y cada texto con su par en inglés.
+
+| Se escribe | Qué es |
+|---|---|
+| `<section class="bl-sec">` | Una parte con su título, su texto y sus botones, fuera de los pasos |
+| `<section class="bl-franja">` | Un renglón con su botón debajo de la primera pantalla, para quien venía por otra cosa |
+| `<ul class="bl-fichas">` | Una lista de fichas con su fondo y su canto. Cómo se acomodan lo dice la guía en su `<style>` |
+| `<ol class="bl-numeros"><li><span>...</span></li></ol>` | Pasos cortos con su número. El `<span>` lleva el texto y, pegado, su par en inglés |
+| `<span class="bl-oro">` adentro de `bl-gente` | Quien gana, más grande que los demás de su fila |
+| `<img class="jug" src="/premios/planta-120.webp" alt="" width="74" height="74" loading="lazy">` | La foto de un premio. Se ve el cuadro de arriba, porque abajo están los ojos cerrados. En `bl-dudas` va antes del título, con el texto en un `<div>` y el botón después |
+| `<table class="bl-tabla">` | Una tabla. Con `bl-tabla tarjetas`, en el celular cada renglón es una tarjeta, y cada celda dice el nombre de su columna en un `<small class="bl-col">` |
+| `<figure class="bl-foto"><img ...></figure>` | Una foto de verdad, suelta o en el lugar de la escena de un paso. Si cambia con el idioma, va un `<figure>` por idioma |
+| `<video class="bl-video" ...>` | Un video corto, sin sonido y con su `poster` |
+| `<button type="button" class="bl-boton" data-imprimir>` | Abre la ventana de imprimir. La guía dice en su `<style>` qué sale, con `@media print` |
+| `<div class="bl-baja"><a ...></a></div>` | Un archivo para bajar que cambia con el idioma. El inglés va en su propio `<div lang="en">`, porque dos enlaces pegados bajarían el mismo |
+
+Las cuatro fotos de los juegos con toda su gente están en `public/blog/juegos/` (`wheel`, `sapo`, `bolillas` y `trompo`), en 1280 por 720 y, con `-640`, en la mitad.
+
+**Los archivos para bajar** viven en `public/descargas/`, nunca adentro de `/blog/`. No salen en los buscadores (`vercel.json`): el que tiene que salir es la guía. Una prueba mira que cada uno exista y que ninguno quede sin su guía. Uno de varias hojas pide a la impresora una sola cara (`/Duplex /Simplex` en su `/ViewerPreferences`), y su guía lo dice.
+
+### Los textos para copiar y mandar
+
+Una caja lleva sus renglones comunes, con los huecos entre corchetes. Sin código se lee y se copia a mano. Con `src/blog/copiar.ts`, que baja solo si la guía tiene una caja, cada hueco es un campo que se llena ahí mismo.
+
+```html
+<div class="bl-copiar" data-copiar>
+  <h3>Para tu grupo</h3>
+  <h3 lang="en">For your group</h3>
+  <p>Sorteamos [premio]. Hay [24] horas para anotarse.</p>
+  <p lang="en">We are giving away [prize]. You have [24] hours to join.</p>
+  <button type="button" class="bl-boton">Copiar</button>
+  <button type="button" lang="en">Copy</button>
+  <p class="bl-copiado" hidden>Copiado.</p>
+  <p lang="en">Copied.</p>
+</div>
+```
+
+| Se escribe | Qué hace |
+|---|---|
+| `[premio]` | Un campo. El mismo hueco en otra caja se llena solo. Uno que quedó vacío se copia con sus corchetes |
+| `[24]` | Un número que ya viene propuesto. Cada uno se cambia por separado |
+| `<p data-lista>[los nombres]</p>` | Un cuadro de varios renglones, que se numera al salir de él |
+| `data-mandar` en un botón | Manda el texto en vez de copiarlo (`src/ui/mandar.ts`): el menú de compartir en el celular y WhatsApp en la compu |
+| `<code>` | Se copia solo eso: una fórmula, sin su explicación |
+| `data-con-titulos` en la caja | Los `<h3>` también se copian, con un renglón vacío antes |
+
+Si el navegador no deja copiar, el texto queda en un cuadro y ya elegido. Lo que se escribe no sale del aparato ni se guarda.
+
+### Los papelitos con nombres
+
+Una parte con `data-papelitos` toma los nombres que se pegan y arma una hoja en PDF para recortar, ahí mismo y sin mandar nada (`src/blog/papelitos.ts`). Lleva un `<textarea>` con su `<label>`, un `<canvas role="img">` con la vista de la primera hoja, un `<a data-bajar href="/descargas/...">` y un `<p data-estado role="status">`. Sin código la tecla baja la hoja en blanco. Lee la lista como la herramienta: uno por renglón o con comas, y saca los números si vino numerada. Quien después toca un botón que abre la herramienta (`data-a-la-herramienta`) la encuentra con esos nombres ya puestos, sin salir de su aparato, salvo que ahí ya estuviera armando otra lista.
 
 Un elemento con `data-escena` se mueve cuando aparece en la pantalla: tiene la clase `viva`, y la de la primera escena va escrita en el archivo. El movimiento cuelga de esa clase, dentro de `prefers-reduced-motion: no-preference`, usa solo `transform` y `opacity`, y termina en menos de cinco segundos. Sin movimiento, el dibujo tiene que contar lo mismo.
 
@@ -116,4 +184,4 @@ El botón de una guía puede llevar a la herramienta lista para traer el archivo
 
 ## Comprobar
 
-`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico, que la tecla de la primera pantalla de una guía se vea entera sin bajar y se pueda tocar en toda su cara, y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas y los enlaces, `src/blog/cara-nueva.test.ts`, la cara nueva, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.
+`pnpm check:paginas` mira la lista y cada entrada como a las demás páginas de lectura, y además que la luna no pase por detrás de las letras en un celular chico, que la tecla de la primera pantalla de una guía se vea entera sin bajar y se pueda tocar en toda su cara, y que la imagen de cada tarjeta se vea con toda su gente. `pnpm check:escritura` y `pnpm check:glosario` leen sus textos, `src/blog/blog.test.ts` cuida los datos, los dos idiomas, los enlaces y los archivos para bajar, `src/blog/copiar.test.ts` y `src/blog/papelitos.test.ts`, las piezas, `src/blog/cara-nueva.test.ts`, la cara nueva, y `src/blog/en-su-idioma.test.ts`, que cada página se lea en el suyo y lleve a la otra.

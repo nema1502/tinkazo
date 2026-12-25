@@ -7,6 +7,8 @@ import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
+import { precioDeEmpresaPrendido, problemasDelPrecioConLosServicios, VARIABLES_DE_LA_SALA_DEL_PRECIO, VARIABLES_DEL_PORTERO_DEL_PRECIO } from "./src/stellar/empresa-config";
+import { VARIABLES_DE_LOS_COSTOS, costosDelPortero, problemasDeLosDosCostos } from "./src/stellar/costos-config";
 import { cuentaDeCobrosDelPortero } from "./src/stellar/retiro-config";
 import { ES_LA_LISTA, sinElSobreDeLaCreacion } from "./src/stellar/lista-en-el-build";
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
@@ -38,12 +40,15 @@ import { esDeLaLlaveFueraDeLaCarpeta, esDelModuloDeLaLlave, esModuloDeLaLlave, l
 import { FILA_PRINCIPAL } from "./src/llave/fila-principal";
 import { esModuloDelIngreso, ingresoEnElArmado, problemasDelIngreso } from "./src/ingreso/en-el-build";
 import { problemasDelVideo, videoEnElArmado } from "./src/video/en-el-build";
+import { pedirEnElArmado, pedirQueViajo, problemasDePedir } from "./src/pedir-eventos-en-el-build";
 import { BAJAN_CON_LOS_TEXTOS_DE_LA_PAGINA } from "./src/campana/partes-del-celular";
 import { caraNuevaEnElArmado, enLugarDe, paginaConLaCara, problemasDeLaCaraNueva } from "./src/campana/cara/en-el-build";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./src/noche-textos";
+import { TEXTOS_DE_OTRO_SORTEO } from "./src/otro-sorteo-textos";
+import { clavesDeOtrasPaginas, ES_EL_DICCIONARIO, lasQueLoBajanSinEstar, leerElSitio, sinEsasClaves } from "./src/textos-de-la-herramienta-en-el-build";
 import { conElEntorno, problemasDelSitioNuevo, problemasDeLasTres, sitioNuevoEnElArmado } from "./src/sitio/prendido";
 import { comoSeLeen, TEXTOS_SITIO } from "./src/sitio/textos";
-import { conElEnlaceAlBlog, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
+import { canalDelBlog, conElEnlaceAlBlog, conLasGuias, direccionDelCanal, estaEnIngles, entradasDelArmado, idiomaDelBlog, leerElBlog, mapaConElBlog, paginaDelBlog } from "./src/blog/en-el-build";
 
 type Dict = Record<string, unknown>;
 
@@ -67,8 +72,9 @@ type Dict = Record<string, unknown>;
  * las pantallas de después del sorteo del celular bajan en su propio trozo y
  * sus textos siguen llegando con la página.
  *
- * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario
- * entero, porque los juegos lo usan con `T[getLang()]` y `t()`.
+ * La herramienta (`index.html`) importa `i18n.ts` y sigue con el diccionario,
+ * porque los juegos lo usan con `T[getLang()]` y `t()`. Le llega sin los textos
+ * que son solo de otras páginas (`textosDeLaHerramienta`).
  *
  * Acá se escriben también los números de precios y términos (`src/numeros-en-las-paginas-build.ts`), en el HTML y en estos
  * textos: lo prendido sale con su número y lo apagado no viaja. Van juntos porque los dos salen del mismo diccionario. Son dos
@@ -95,8 +101,13 @@ function textosPorPagina(): Plugin[] {
       const cargar = () => runnerImport<{ T: Record<"es" | "en", Dict> }>(i18n, { configFile: false, logLevel: "silent" });
       const { module } = await (sitioNuevoEnElArmado(entorno) ? conElEntorno(entorno, process.env, cargar) : cargar());
       const extra = await runnerImport<{ TEXTOS_COSTOS: Record<"es" | "en", Dict> }>(textosDeCostos, { configFile: false, logLevel: "silent" });
-      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l]);
+      for (const l of ["es", "en"] as const) Object.assign(module.T[l], extra.module.TEXTOS_COSTOS[l], TEXTOS_SIN_LA_NOCHE[l], TEXTOS_DE_OTRO_SORTEO[l]);
       if (sitioNuevoEnElArmado(entorno)) for (const l of ["es", "en"] as const) Object.assign(module.T[l], TEXTOS_SITIO[l]);
+      if (precioDeEmpresaPrendido(entorno)) {
+        const nuevos = await runnerImport<typeof import("./src/sitio/precios-nueva-textos")>(resolve(raiz, "src/sitio/precios-nueva-textos.ts"), { configFile: false, logLevel: "silent" });
+        const textos = nuevos.module.textosDePreciosNueva(entorno);
+        for (const l of ["es", "en"] as const) Object.assign(module.T[l], textos?.[l]);
+      }
       // El diccionario ya lo trae si el entorno llegó a la importación. Si no, se pone acá: aplicarlo dos veces no cambia nada.
       // Primero la compra y después el gratis por mes, en el mismo orden que `i18n.ts`. Sin la venta abierta, nada.
       aplicarCobroAlDiccionario(module.T, entorno);
@@ -387,6 +398,9 @@ const DICCIONARIOS_DEL_REGALO = ["src/i18n.ts", "src/i18n-modo-oficial.ts", "src
  * mismo archivo, todavía no vende por unidad: `PRECIOS` tiene que ser el producto por unidad solo y `ALTAS_PAGO` tiene que ser
  * `"1"` (`problemasDeLaVentaConElPortero`). Ese freno lee el archivo del repositorio, no el portero que está desplegado: lo que
  * asegura que el portero ya vende es el orden de despliegue de `docs/operacion.md` (primero el portero y después el sitio).
+ *
+ * Con la página de precios nueva (`VITE_PRECIO_EMPRESA=1`) la publicación de producción tampoco sale si el portero o la sala, como
+ * están en sus archivos, no dicen los mismos números que la página (`problemasDelPrecioConLosServicios`).
  */
 function validarPaginasConCobro(): Plugin {
   return {
@@ -424,6 +438,13 @@ function validarPaginasConCobro(): Plugin {
       const delPorteroVenta = toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DE_LA_VENTA);
       const venta = problemasDeLaVentaConElPortero(envGratisMes, delPorteroVenta);
       if (venta.length) throw new Error(`La venta por unidad está a medio poner:\n- ${venta.join("\n- ")}`);
+      const sala = wranglerDeLaSala();
+      const precio = problemasDelPrecioConLosServicios(
+        entorno,
+        toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DEL_PORTERO_DEL_PRECIO),
+        sala === null ? null : variablesDelPorteroEnElToml(sala, VARIABLES_DE_LA_SALA_DEL_PRECIO, "vars"),
+      );
+      if (precio.length) throw new Error(`La página de precios y los servicios no dicen lo mismo:\n- ${precio.join("\n- ")}`);
     },
   };
 }
@@ -485,7 +506,8 @@ function cuentaDeCobrosDelWrangler(): string | null {
 /**
  * El build no sale con el costo del retiro a medio poner (`VITE_RETIRO_COSTO` y `VITE_RETIRO_CUENTA`): una de las dos
  * mal escrita, la cuenta sin el costo, o un costo que se cobra sin las demás piezas que lo sostienen
- * (`src/stellar/premios-build.ts`). La publicación de producción con el costo prendido tampoco sale mientras la portada
+ * (`src/stellar/premios-build.ts`), o los dos costos sin que el portero los acepte (`src/stellar/costos-config.ts`). La publicación
+ * de producción con el costo prendido tampoco sale mientras la portada
  * diga que Tinkazo no cobra nada (`src/costo-del-retiro-portada.ts`). Con el costo puesto y sin la cuenta el build sale,
  * no cobra nada, y lo deja dicho en la bitácora. Falla antes de armar nada y sin escribir los valores de las variables.
  * Solo al construir: `pnpm dev` y las pruebas no se frenan.
@@ -502,8 +524,10 @@ function validarCostoDelRetiro(): Plugin {
       // comisión no puede parar una publicación.
       const conLaCompra = paginaConCobro(env, readFileSync(resolve(__dirname, "index.html"), "utf8"));
       const portada = { "index.html": sinLaComisionEnLaPagina(env, "index.html", conLaCompra).html };
+      const toml = wranglerDelPortero();
       const problemas = [
         ...problemasDelRetiro(env, { cuentaDeCobros: cuentaDeCobrosDelWrangler() }),
+        ...problemasDeLosDosCostos(env, toml === null ? null : variablesDelPorteroEnElToml(toml, VARIABLES_DE_LOS_COSTOS)),
         ...problemasDeLaPortadaConRetiro(env, portada),
       ];
       if (problemas.length) throw new Error(`El costo del retiro está a medio poner:\n- ${problemas.join("\n- ")}`);
@@ -519,6 +543,15 @@ function validarCostoDelRetiro(): Plugin {
 function wranglerDelPortero(): string | null {
   try {
     return readFileSync(resolve(__dirname, "workers/patrocinio/wrangler.toml"), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** El `wrangler.toml` de la sala, o `null` si no se pudo leer. */
+function wranglerDeLaSala(): string | null {
+  try {
+    return readFileSync(resolve(__dirname, "workers/sala/wrangler.toml"), "utf8");
   } catch {
     return null;
   }
@@ -543,11 +576,15 @@ function validarComision(): Plugin {
       const problemas = problemasDeLaComision(env, {
         cuentasDelPortero: toml === null ? null : cuentasDelPorteroEnElToml(toml),
         costoDelPortero: toml === null ? null : costoDelRetiroDelToml(toml),
+        // Mientras dura un cambio, el portero acepta también el de antes: un sitio que todavía no cambió sale igual.
+        costoDeAntesDelPortero: toml === null ? null : (costosDelPortero(variablesDelPorteroEnElToml(toml, VARIABLES_DE_LOS_COSTOS)).retiro[1] ?? null),
         retirosDelPortero: toml === null ? null : retirosDelToml(toml),
       });
       if (problemas.length) throw new Error(`La comisión de las campañas está a medio poner:\n- ${problemas.join("\n- ")}`);
       const c = comisionDelBuild(env);
-      publicar = c ? { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo) } : null;
+      publicar = c
+        ? { pb: String(c.pb), minimo: String(c.minimo), cuenta: c.cuenta, costo: String(c.costo), ...(c.costoPremio === undefined ? {} : { costoPremio: String(c.costoPremio) }), ...(c.costoAntes === undefined ? {} : { costoAntes: String(c.costoAntes) }) }
+        : null;
     },
     generateBundle() {
       if (publicar) this.emitFile({ type: "asset", fileName: "comision.json", source: `${JSON.stringify(publicar)}\n` });
@@ -985,8 +1022,8 @@ function direccionesConNombre(): Plugin {
 
 /**
  * El blog (`src/blog/en-el-build.ts`): cada archivo de `blog/` son dos páginas, una por idioma, sin nombrarlas en ningún lado. Le
- * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura, y cada dirección
- * al mapa del sitio. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
+ * pone a cada una lo que es igual en todas, suma el enlace al blog en Más y en el pie de las páginas de lectura y sus guías en las que
+ * cada una nombra, cada dirección al mapa del sitio, y arma el canal de cada idioma. `/blog/<entrada>` y `/en/blog/<entrada>` los sirve la reescritura de `vercel.json`, y acá es lo mismo para
  * `pnpm dev` y `pnpm preview`. Lo demás de `/en` no existe todavía: contesta 404 y no la herramienta.
  */
 function blog(): Plugin {
@@ -1006,7 +1043,7 @@ function blog(): Plugin {
     const m = /^(\/en)?\/blog(?:\/([a-z0-9-]+))?\/?$/.exec(ruta);
     if (m) req.url = [`${m[1] ?? ""}/blog/${m[2] ?? "index"}.html`, ...consulta].join("?");
     const enIngles = /^\/en(?:\/|$)/.test(ruta);
-    if (enIngles && !idiomaDelBlog(__dirname, resolve(__dirname, `.${(req.url ?? "").split("?")[0]}`))) noEsta(res);
+    if (enIngles && !estaEnIngles(__dirname, (req.url ?? "").split("?")[0] ?? "")) noEsta(res);
     else next();
   };
   return {
@@ -1036,12 +1073,15 @@ function blog(): Plugin {
         if (/<body class="sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(html)) return html;
         // Con la cara nueva la página del blog llega entera, con su enlace puesto.
         if (suya && sitioNuevoEnElArmado(entorno)) return paginaArmadaDelBlog(ctx.filename, entorno, await textosParaLaCaraNueva());
-        return conElEnlaceAlBlog(suya ? paginaDelBlog(__dirname, ctx.filename, await leerTextos()) : html, suya);
+        if (suya) return conElEnlaceAlBlog(paginaDelBlog(__dirname, ctx.filename, await leerTextos()), suya);
+        return conLasGuias(conElEnlaceAlBlog(html), basename(ctx.filename, ".html"), leerElBlog(__dirname));
       },
     },
     generateBundle() {
       const mapa = readFileSync(resolve(__dirname, "public/sitemap.xml"), "utf8");
-      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, leerElBlog(__dirname)) });
+      const entradas = leerElBlog(__dirname);
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: mapaConElBlog(mapa, entradas) });
+      for (const i of ["es", "en"] as const) this.emitFile({ type: "asset", fileName: direccionDelCanal(i).slice(1), source: canalDelBlog(entradas, i) });
     },
   };
 }
@@ -1153,6 +1193,26 @@ function videoDelSorteo(): Plugin {
   };
 }
 
+/** Quiero más eventos (#775), apagado por defecto. Las reglas están en `src/pedir-eventos-en-el-build.ts`. */
+function pedirMasEventos(): Plugin {
+  let prendido = false;
+  return {
+    name: "tinkazo:pedir-eventos",
+    apply: "build",
+    config(_config, { mode }) {
+      const env = loadEnv(mode, __dirname, ["VITE_"]);
+      const problemas = problemasDePedir(env);
+      if (problemas.length) throw new Error(`Quiero más eventos está mal puesto:\n- ${problemas.join("\n- ")}`);
+      prendido = pedirEnElArmado(env);
+    },
+    generateBundle(_salida, bundle) {
+      const trozos = Object.values(bundle).flatMap((t) => (t.type === "chunk" ? [{ fileName: t.fileName, modulos: Object.entries(t.modules).map(([id, m]) => ({ id, largo: m.renderedLength })) }] : []));
+      const conCodigo = pedirQueViajo(trozos, prendido);
+      if (conCodigo.length) this.error(`Quiero más eventos viajó en un armado sin VITE_PEDIR_EVENTOS ni VITE_WHATSAPP_EVENTOS: ${conCodigo.slice(0, 3).join(", ")}`);
+    },
+  };
+}
+
 /** La lista de contratos sin lo que ninguna página usa. El porqué está en `src/stellar/lista-en-el-build.ts`. */
 function listaDeContratos(): Plugin {
   return {
@@ -1163,6 +1223,26 @@ function listaDeContratos(): Plugin {
   };
 }
 
+/** El diccionario que baja la herramienta, sin los textos que son solo de otras páginas (`src/textos-de-la-herramienta-en-el-build.ts`). */
+function textosDeLaHerramienta(): Plugin {
+  return {
+    name: "tinkazo:textos-de-la-herramienta",
+    apply: "build",
+    enforce: "pre",
+    transform: {
+      filter: { id: ES_EL_DICCIONARIO },
+      handler: (codigo) => {
+        const { paginas, codigo: fuentes } = leerElSitio(__dirname);
+        return { code: sinEsasClaves(codigo, clavesDeOtrasPaginas(paginas, fuentes)), map: null };
+      },
+    },
+    generateBundle(_salida, bundle) {
+      const faltan = lasQueLoBajanSinEstar(bundle, (id) => rutaNormal(relative(__dirname, id)));
+      if (faltan.length) this.error(`${faltan.join(", ")} ahora baja el diccionario de la herramienta, que va sin los textos que son solo de otras páginas. Sumala a CON_EL_DICCIONARIO, en src/textos-de-la-herramienta-en-el-build.ts.`);
+    },
+  };
+}
+
 /**
  * Los trozos con nombre propio.
  *
@@ -1170,6 +1250,8 @@ function listaDeContratos(): Plugin {
  *  - El dibujo de la gente y el de los premios: siempre bajan juntas todas sus piezas, y sueltas son cinco archivos que se comprimen
  *    peor. Los lleva la página del celular, que tiene su tope (scripts/lib/peso-participar.mjs).
  *  - Lo que limpia un nombre: lo usan todas las páginas al abrir, y sin nombre propio se iba adentro del de la gente.
+ *  - Lo que se cobra al retirar y al mandar un premio, con la comprobación de una dirección: bajan juntas, y sueltas sumaban archivos
+ *    chicos a la portada y a la entrada del celular.
  *  - La bandera de campañas (0,1 KB) viaja con los formatos: suelta, la entrada del celular de quien se anota suma un archivo más.
  */
 function trozoConNombre(id: string): string | undefined {
@@ -1177,6 +1259,7 @@ function trozoConNombre(id: string): string | undefined {
   if (ruta.includes("/node_modules/three/")) return "three";
   if (ruta.endsWith("/src/invisibles.ts")) return "invisibles";
   if (/\/src\/campana\/(?:bandera|formato)\.ts$/.test(ruta)) return "formato";
+  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g)\.ts$/.test(ruta)) return "retiro";
   if (/\/src\/personajes\/(?:celdas|dibujos|figuras|genero|lienzo|memoria|motor|paleta|partes|piezas|poses|semilla|tonos)\.ts$/.test(ruta)) return "personas";
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }
@@ -1186,8 +1269,10 @@ export default defineConfig({
     pruebaDeLlave(),
     llaveDelSitio(),
     listaDeContratos(),
+    textosDeLaHerramienta(),
     ingresoDelSitio(),
     videoDelSorteo(),
+    pedirMasEventos(),
     caraDeQuienParticipa(),
     validarBanderasDeAlta(),
     validarModoPremios(),

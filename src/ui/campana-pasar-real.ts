@@ -16,7 +16,8 @@ import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sa
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
-import { listaBloqueada, parseNames, setList } from "./participants";
+import { listaBloqueada, olvidarBorrador, parseNames, setList } from "./participants";
+import { CLAVE_DE_LA_NOCHE } from "./noche-guardada";
 import { actualizarLugares, ponerPremio } from "./premios";
 import { modoTurnosActivo, ponerModoTurnos } from "./turnos";
 import { claveDeSellar, currentSession } from "./wallet-ui";
@@ -91,10 +92,15 @@ export function pasoReal(): PasoDeLaCampana {
   return pasoUnico;
 }
 
+/** Los personajes que eligieron en su celular (#849). Bajan aparte y sin que nadie los espere: si no llegan, cada quien sale con el de su nombre. */
+const conLosPersonajes = (hacer: (m: typeof import("../vestidor/en-la-pantalla")) => unknown): void =>
+  void import("../vestidor/en-la-pantalla").then(hacer).catch(() => undefined);
+
 /** Lo que llama el panel al cerrar y con cada cambio de la lista. Sin contexto (otras pruebas), no hace nada. */
 export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: ContextoDelPaso): Promise<void> {
   if (!ctx) return;
-  await pasoReal().correr(s, ctx);
+  if (!listaBloqueada()) conLosPersonajes((m) => m.adelantarlos(s));
+  if ((await pasoReal().correr(s, ctx)) === "pasada" && !listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
 }
 
 /**
@@ -103,6 +109,12 @@ export async function alCerrarReal(s: SalaDeCampana, _filas: unknown, ctx?: Cont
  */
 export function reponerEtiquetasReal(s: SalaDeCampana, filas: readonly FilaParaReponer[]): void {
   reponerLasEtiquetas({ ...depsDelPasoReales(), hayEtiquetas }, s, filas);
+  if (!listaBloqueada()) conLosPersonajes((m) => m.traerlos(s, parseNames));
+}
+
+/** Al retomar una campaña ya sellada: sus personajes, si esta pestaña no los tiene. */
+export function alRetomarSelladaReal(s: SalaDeCampana): void {
+  if (app.frozen) conLosPersonajes((m) => m.traerlosYaSellada(s, parseNames));
 }
 
 /** La lista que hubiera en el cuadro sin sellar ya no es la de la campaña: se vacía y su entrada pierde la huella. */
@@ -115,6 +127,7 @@ function soltarLaListaDelCuadro(): void {
 
 /** Quien organiza volvió a abrir la inscripción: se corta el paso en curso y se vacía lo que había pasado. */
 export function alReabrirReal(): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
   soltarLaListaDelCuadro();
@@ -126,14 +139,32 @@ export function alReabrirReal(): void {
  * sala, su token y lo recordado del sorteo) no se toca: al volver la cuenta dueña se retoma.
  */
 export function alApartarReal(s: SalaDeCampana): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
   const e = entradaDelEvento(s.red, s.evento, undefined, null);
   if (e !== null && e.huella !== "" && e.huella === huellaDe(parseNames()) && !listaBloqueada()) setList("");
 }
 
+/** Hacer otro sorteo: la herramienta de siempre se abre de nuevo, sin la lista, el premio ni el resultado de la campaña que se apartó. */
+export function otroSorteoReal(): void {
+  olvidarBorrador();
+  try {
+    sessionStorage.removeItem(CLAVE_DE_LA_NOCHE);
+  } catch {
+    /* sin almacenamiento no había nada guardado */
+  }
+  const u = new URL(location.href);
+  u.searchParams.delete("campana");
+  u.hash = "sortear";
+  // Cambiar solo lo que sigue al numeral no carga la página de nuevo.
+  history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
+  location.reload();
+}
+
 /** Se dejó la campaña: el cuadro es el de siempre y la cantidad de ganadoras se puede cambiar. */
 export function alOlvidarReal(): void {
+  conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
 }

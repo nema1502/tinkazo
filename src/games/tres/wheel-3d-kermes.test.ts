@@ -389,10 +389,28 @@ describe.each(["claro", "oscuro"] as const)("la kermés armada, con el tema %s",
     // Antes de frenar es pareja para todas, también mientras arranca despacio.
     const arranca = filas({ t: 1.5, angulo: -4.4 * A }).map(penumbra);
     expect(Math.max(...arranca) - Math.min(...arranca)).toBeLessThan(1e-6);
-    // Con el golpe todas saltan: a cada una se la ve más arriba que quieta en algún momento.
-    const alto = (f: Float32Array): number => f[7] as number, quietas = filas({ t: 13 }).map(alto), arriba = quietas.map(() => -Infinity);
+    // Quien tiene la luz se alza de su asiento, y nadie más. Con el golpe todas saltan: a cada una se la ve más arriba que quieta en algún momento.
+    const alto = (f: Float32Array): number => f[7] as number, unas = filas({ t: 13 }).map(alto), otras = filas({ t: 13, angulo: -4.4 * A }).map(alto), quietas = unas.map((y, i) => Math.min(y, otras[i] as number)), arriba = quietas.map(() => -Infinity);
+    expect(otras.flatMap((y, i) => (y - (unas[i] as number) > 0.01 ? [i] : []))).toEqual([4]);
     for (let t = T_CROWN + 0.6; t < T_CROWN + 2; t += 0.05) filas({ t, premiados: [{ persona: 4, tinkazo: T_TINC }] }).forEach((f, i) => (arriba[i] = Math.max(arriba[i] as number, alto(f))));
     arriba.forEach((y, i) => expect(y, `${i}`).toBeGreaterThan((quietas[i] as number) + 0.02));
+  });
+
+  it("cuando la rueda se queda, quien gana sube desde donde estaba alzada: ni baja ni se achica en el golpe", () => {
+    const { motor, vista } = montar(tema), A = (Math.PI * 2) / 24;
+    /** La altura y el tamaño de la quinta persona, la que tiene la luz. */
+    const suya = (t: number): { y: number; mide: number } => {
+      vista.frame(conLuz({ t, real: 0, angulo: -4.5 * A, premiados: t >= T_LOCK ? [{ persona: 4, tinkazo: T_TINC }] : null }));
+      const d = datosDeLaGente(motor.escena)[0] as Float32Array, k = d.length / 12, f = d.slice(4 * k, 5 * k);
+      return { y: f[7] as number, mide: Math.hypot(f[0] as number, f[4] as number, f[8] as number) };
+    };
+    const horas = Array.from({ length: 20 }, (_, i) => T_LOCK + (i - 2) / 60), va = horas.map(suya), sentada = (vista.frame(conLuz({ t: 13, real: 0, angulo: -9.5 * A })), datosDeLaGente(motor.escena)[0] as Float32Array);
+    const base = sentada[(4 * sentada.length) / 12 + 7] as number, alzada = (va[1] as { y: number }).y - base;
+    expect(alzada).toBeGreaterThan(0.01);
+    va.slice(1).forEach((x, i) => {
+      expect(x.y - (va[i] as { y: number }).y, `cuadro ${i}`).toBeGreaterThan(-0.15 * alzada);
+      expect(x.mide / (va[i] as { mide: number }).mide, `cuadro ${i}`).toBeGreaterThan(0.98);
+    });
   });
 
   it("toda la lista está en una sola malla, y quien no entraba en las gradas aparece en el lugar de su gajo si gana", () => {

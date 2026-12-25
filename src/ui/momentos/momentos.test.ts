@@ -867,7 +867,7 @@ describe("lo que acompaña a la mesa", () => {
   it("los dibujos que suma la mesa no los baja la portada: van en una hoja que llega con la herramienta", () => {
     const comun = leer("src/iconos.css");
     const mesa = leer("src/iconos-mesa.css");
-    for (const n of ["sala", "ordenar", "arriba", "abajo", "orden", "derecha", "qr", "prueba", "cuenta", "idioma", "edificio", "billete"]) {
+    for (const n of ["sala", "ordenar", "arriba", "abajo", "orden", "derecha", "qr", "prueba", "cuenta", "idioma", "edificio", "billete", "mezclar"]) {
       expect(comun, n).not.toContain(`[data-ico="${n}"]`);
       expect(mesa, n).toContain(`[data-ico="${n}"] {`);
     }

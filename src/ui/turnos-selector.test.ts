@@ -279,6 +279,59 @@ describe("elegir el modo con un toque", () => {
   });
 });
 
+describe("con ?modo=amigo, el botón de la guía de Amigo secreto", () => {
+  it("abre con Amigo secreto elegido, y la lista que ya estaba sigue", async () => {
+    history.replaceState(null, "", "/?modo=amigo&lang=es#sortear");
+    const { turnos: m } = await montar(5);
+    m.abrirConElModoPedido();
+    await unMomento();
+    expect(m.modoAmigoActivo()).toBe(true);
+    expect([$("btn-amigo"), turnos(), sorteo()].map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    expect(($("prize") as HTMLInputElement).value).toBe("Amigo secreto");
+    expect(($("ta") as HTMLTextAreaElement).value.trim().split("\n")).toHaveLength(5);
+  });
+
+  it.each([["Premios", "btn-modo-sorteo", "sorteo"], ["Turnos", "btn-turnos", "turnos"]])("quien después toca %s se queda con eso al recargar: la dirección ya no pide el otro", async (_n, id, queda) => {
+    history.replaceState(null, "", "/?modo=amigo&lang=es#sortear");
+    const { turnos: m } = await montar(5);
+    m.abrirConElModoPedido();
+    $(id).click();
+    expect(location.search + location.hash).toBe("?lang=es#sortear");
+    m.abrirConElModoPedido();
+    expect($("modo-botones").dataset.modo).toBe(queda);
+  });
+
+  it.each([["turnos", "btn-modo-sorteo"], ["amigo", "btn-turnos"]])("quien llegó con ?modo=%s sin # y elige otro sigue en la herramienta al recargar: la dirección lo dice", async (modo, id) => {
+    history.replaceState(null, "", `/?modo=${modo}&lang=es`);
+    const { turnos: m } = await montar(5);
+    document.body.dataset.vista = "app";
+    m.abrirConElModoPedido();
+    $(id).click();
+    expect(location.search + location.hash).toBe("?lang=es#sortear");
+  });
+
+  it.each([["Premios", "btn-modo-sorteo"], ["Amigo secreto", "btn-amigo"]])("con el enlace del grupo, sin # al final, después de tocar %s recargar sigue en la herramienta", async (_n, id) => {
+    history.replaceState({ momento: "mesa" }, "", "/?modo=turnos");
+    const { turnos: m } = await montar(5);
+    document.body.dataset.vista = "app";
+    m.abrirConElModoPedido();
+    $(id).click();
+    expect(location.search + location.hash).toBe("#sortear");
+    // El momento de la herramienta y de dónde se vino están en el historial: siguen ahí.
+    expect(history.state).toEqual({ momento: "mesa" });
+  });
+
+  it("y quien llega con ?modo=turnos y toca Amigo secreto, también", async () => {
+    history.replaceState(null, "", "/?modo=turnos#sortear");
+    const { turnos: m } = await montar(5);
+    m.abrirConElModoPedido();
+    $("btn-amigo").click();
+    expect(location.search + location.hash).toBe("#sortear");
+    m.abrirConElModoPedido();
+    expect($("modo-botones").dataset.modo).toBe("amigo");
+  });
+});
+
 describe("con la lista cerrada el modo ya no se cambia", () => {
   it("los dos botones se apagan, el selector se queda donde está y el modo no cambia", async () => {
     vi.stubEnv("VITE_MODOS", "1");

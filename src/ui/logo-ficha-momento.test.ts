@@ -14,7 +14,9 @@ const h = vi.hoisted(() => ({
   guardadas: [] as Array<{ huella: string; oculto: boolean; u: number }>,
 }));
 vi.mock("./logo-ventana", () => ({ abrir: () => void h.abiertas++, traer: () => void h.abiertas++ }));
-vi.mock("./logo-a-tiempo", () => ({ sorteoSinTerminar: () => h.marcha }));
+vi.mock("./en-marcha-para-el-logo", () => ({ sorteoSinTerminar: () => h.marcha }));
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/puesta", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
 vi.mock("../logo-guardado", () => ({
   logoActual: () => h.actual,
   puestoPerdido: () => false,
@@ -27,7 +29,7 @@ vi.mock("../logo-guardado", () => ({
 const armar = (): HTMLButtonElement => {
   document.body.innerHTML =
     '<details class="mas" id="mas-opciones"><summary>Opciones</summary>' +
-    '<button class="cuadro-op" type="button" id="logo-poner" data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu comunidad, para el sorteo"><span data-i="logoPoner">Logo</span></button>' +
+    '<button class="cuadro-op" type="button" id="logo-poner" data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu marca, para el sorteo"><span data-i="logoPoner">Logo</span></button>' +
     '<input id="logo-input" type="file" class="sr-only" /></details>';
   return document.getElementById("logo-poner") as HTMLButtonElement;
 };
@@ -76,7 +78,7 @@ describe("el toque de Logo con el sorteo en marcha", () => {
     vi.advanceTimersByTime(4000);
     expect(b.textContent).toBe("Logo");
     expect(b.classList.contains("despues")).toBe(false);
-    expect(b.getAttribute("aria-label")).toBe("Logo of your community, for the draw");
+    expect(b.getAttribute("aria-label")).toBe("Logo of your brand, for the draw");
     setLang("es");
     vi.useRealTimers();
   });
@@ -166,9 +168,9 @@ describe("el lector de pantalla oye que hay un logo puesto", () => {
     const b = armar();
     const { iniciarLogo } = await import("./logo-ficha");
     iniciarLogo();
-    expect(b.getAttribute("aria-label")).toBe("Logo de tu comunidad, para el sorteo");
+    expect(b.getAttribute("aria-label")).toBe("Logo de tu marca, para el sorteo");
     setLang("en");
-    expect(b.getAttribute("aria-label")).toBe("Logo of your community, for the draw");
+    expect(b.getAttribute("aria-label")).toBe("Logo of your brand, for the draw");
     setLang("es");
   });
 
@@ -185,7 +187,7 @@ describe("el lector de pantalla oye que hay un logo puesto", () => {
     h.actual = null;
     setLang("en");
     setLang("es");
-    expect(b.getAttribute("aria-label")).toBe("Logo de tu comunidad, para el sorteo");
+    expect(b.getAttribute("aria-label")).toBe("Logo de tu marca, para el sorteo");
   });
 });
 

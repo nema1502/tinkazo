@@ -66,6 +66,8 @@ export interface FichaPedida {
   deGolpe?: boolean;
   /** Dónde va el centro de la ficha respecto de la cabeza, si no es encima (al costado, en el cierre apaisado). */
   casa?: { dx: number; dy: number };
+  /** Cuántos renglones se puede alejar de su lugar, si son menos que `FICHA3D.renglones`. */
+  renglones?: number;
   /** Cajas que solo ella tiene que esquivar (el cuerpo de su propia llama en el cierre). */
   evita?: readonly CajaF[];
 }
@@ -124,9 +126,11 @@ export const PESO_MANDA = 3e6;
 const PESO_PRIMERA = 2.8e6;
 /** El de la que lleva la marca de aviso: el relator la está nombrando. */
 export const PESO_MARCADA = 2.5e6;
-/** Cuánto manda una ficha, por lo que se ve en la pista: la amarilla (o la dorada, después del cruce), la que lleva la marca, la que se acaba de echar y el resto. */
-export const pesoDeFicha = (o: { amarilla: boolean; dorada: boolean; marcada: boolean; reciente: boolean }): number =>
-  o.amarilla || o.dorada ? PESO_MANDA : o.marcada ? PESO_MARCADA : o.reciente ? 2e6 : 1e6;
+/** El de quien se queda en el camino, mientras se la señala: su nombre va pegado a su llama y las demás le hacen lugar. */
+export const PESO_SALE = 3.2e6;
+/** Cuánto manda una ficha, por lo que se ve en la pista: la de quien se queda, la amarilla (o la dorada, después del cruce), la que lleva la marca, la que se acaba de echar y el resto. */
+export const pesoDeFicha = (o: { amarilla: boolean; dorada: boolean; marcada: boolean; reciente: boolean; sale?: boolean }): number =>
+  o.sale ? PESO_SALE : o.amarilla || o.dorada ? PESO_MANDA : o.marcada ? PESO_MARCADA : o.reciente ? 2e6 : 1e6;
 /**
  * Lo mismo con el orden de la pista: entre las que mandan igual, primero la que va más adelante (`nariz`, dónde va su hocico, en anchos de pantalla desde la salida).
  * `primera` es la que va adelante en la pista (`seguirPrimera`), o -1.
@@ -333,7 +337,7 @@ export function crearFichas3D() {
           (dx, dy) => cabe(corrida(c0, dx, dy)),
           paso,
           w,
-          FICHA3D.renglones,
+          f.renglones ?? FICHA3D.renglones,
           FICHA3D.lados,
         );
         return l ? { x: casa.x + l.dx, y: casa.y + l.dy } : null;

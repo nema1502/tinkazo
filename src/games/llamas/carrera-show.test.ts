@@ -504,3 +504,16 @@ describe("el relator nombra a quien le pasa un obstáculo", () => {
     }
   });
 });
+
+describe("con el portón, el relator dice quiénes se quedan sin adelantarse", () => {
+  it("«los demás» recién en el último grupo: antes queda gente que todavía no corrió", () => {
+    for (const n of [31, 40, 100, 200]) for (const s of [1, 2]) {
+      const { guion, datos: d } = planCarrera(ctxDe(n, s));
+      const dicha = (h: number): string => guion.filter((l) => l.texto !== undefined && Math.abs(l.t - h) < 1e-6).map((l) => (typeof l.texto === "function" ? l.texto() : (l.texto as string))).join(" / ");
+      const cierran = d.tandas.filter((h) => h.noPasan.length);
+      expect(cierran.length).toBeGreaterThan(1);
+      for (const h of cierran) expect(dicha(h.tCierra), `${n} personas, ronda ${s}`).toBe(TEXTOS_CARRERA.es[h === d.tandas.at(-1) ? "carCierraTanda" : "carCierraGrupo"]);
+    }
+    for (const l of ["es", "en"] as const) expect(TEXTOS_CARRERA[l].carCierraGrupo).not.toBe(TEXTOS_CARRERA[l].carCierraTanda);
+  });
+});

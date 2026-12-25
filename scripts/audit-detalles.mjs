@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { elegirIdioma } from "./lib/idioma.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -133,11 +133,9 @@ async function pegar(page, texto) {
 async function cuentaDePrueba(page) {
   await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
   await page.eval(TOCAR_ENTRAR_JS);
-  await page.waitFor("document.querySelector('.login-opt')", 15000);
-  // La cuenta de prueba está detrás de Otras formas de entrar: se despliega antes de buscarla.
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
-  await page.eval("[...document.querySelectorAll('.login-opt')].find((e) => /prueba|Test account/.test(e.textContent))?.click(); true");
-  const entro = await page.waitFor("!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 60000);
+  await page.waitFor(HAY_VENTANA_JS, 15000);
+  await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS);
+  const entro = await page.waitFor(YA_ENTRO_JS, 60000);
   if (!entro.ok) throw new Error("no entró la cuenta de prueba");
   await page.eval("document.querySelector('#wallet-box .hello').click(); true");
   const panel = await page.waitFor("document.querySelector('.acct-short[title]')", 15000);
@@ -355,7 +353,7 @@ const DETALLES = {
         // Cambiar de idioma vuelve a pintar la puerta: el modo libre se arma de nuevo.
         await libre(page);
         // El siguiente premio: la caja vuelve a contar, y si el foco ya está en algo, no se lo quita.
-        // "Sellar" no responde los primeros 700 ms después de "Otro premio" (freeze.ts): un doble toque no sella.
+        // "Sellar" no responde los primeros 700 ms después de "Otro sorteo" (freeze.ts): un doble toque no sella.
         await page.eval("document.getElementById('btn-again-sin').click(); true");
         await sleep(900);
         await sellar(page);
@@ -521,7 +519,7 @@ const DETALLES = {
         await captura(page, "D17", v, tema, "fin-de-la-demo");
         await page.eval("document.querySelector('.demo-fin a.cta').click(); true");
         await page.waitFor("location.search === '' && location.hash === '#sortear' && document.readyState === 'complete'", 20000);
-        const ventana = await page.waitFor("document.querySelector('.modal-card.login')", 15000);
+        const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
         check(`${quien} · lleva a la herramienta con la ventana para elegir una cuenta`, ventana.ok, ventana.ok ? `a los ${ventana.elapsed} ms` : "llegó a la puerta sin la ventana");
         await sleep(600);
         await captura(page, "D17", v, tema, "ventana");
@@ -529,7 +527,7 @@ const DETALLES = {
         await page.send("Page.reload");
         await page.waitFor("document.readyState === 'complete'", 20000);
         await sleep(2500);
-        check(`${quien} · y una sola vez: al recargar no vuelve a abrirse`, !(await page.eval("!!document.querySelector('.modal-card.login')")));
+        check(`${quien} · y una sola vez: al recargar no vuelve a abrirse`, !(await page.eval(HAY_VENTANA_JS)));
       } finally {
         await page.send("Page.close").catch(() => undefined);
       }

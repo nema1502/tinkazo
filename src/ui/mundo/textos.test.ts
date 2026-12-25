@@ -52,8 +52,8 @@ describe("la hoja de estilos del mundo", () => {
       const suyos = pausa.split(/,\s*\n|, (?=body)/).filter((s) => s.includes(de)).map((s) => s.trim());
       expect(suyos.map((s) => s.split(" ").at(-1)), de).toEqual(["*", "::before", "::after"]);
     }
-    // Una ventana de la página también tapa.
-    expect(pausa).toContain(":has(dialog[open], .modal-back)");
+    // La marca de tapado vale también para una ventana de la página (mundo.test.ts): un `:has()` acá rehacía la página con cada texto.
+    expect(pausa).not.toContain(":has(");
   });
 
   it("el lugar del juego se ve nítido en todos los tamaños: borroso no se lucía, y le costaba a la placa en cada cuadro", () => {
@@ -85,6 +85,6 @@ describe("la hoja de estilos del mundo", () => {
     const sinCuadros = cuadros.reduce((s, [todo]) => s.split(todo).join(""), css);
     const selectores = (sinCuadros.match(/[^{};]+(?=\{)/g) ?? []).map((s) => s.trim()).filter((s) => s && !s.startsWith("@"));
     expect(selectores.length).toBeGreaterThan(150);
-    expect(selectores.filter((s) => !/\.mu-|\[data-mundo|\[data-mu-|\[data-ico="mezclar"\]/.test(s))).toEqual([]);
+    expect(selectores.filter((s) => !/\.mu-|\[data-mundo|\[data-mu-/.test(s))).toEqual([]);
   });
 });

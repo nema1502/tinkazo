@@ -7,8 +7,7 @@
  * y cuenta toques, scrolls y segundos hasta el ganador, y en cada paso qué
  * acciones principales se ven y qué palabras técnicas hay a la vista:
  *
- * - `cuenta`: la portada → "Otras formas de entrar" → "Más formas de entrar" →
- *   la cuenta de prueba → "Pegar lista" → un premio → "Sellar la lista" →
+ * - `cuenta`: la portada → "Entrar y sortear gratis" → la cuenta de prueba → "Pegar lista" → un premio → "Sellar la lista" →
  *   esperar el número → "Lanzar el sorteo" → el ganador. Sella y sortea de
  *   verdad en testnet (con Google serían el botón de la portada y elegir la
  *   cuenta, que un robot no puede hacer).
@@ -33,7 +32,7 @@
 import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { SELECTOR_CHIP_ENTRAR, SELECTOR_OTRAS_FORMAS_CERRADO } from "./lib/entrar.mjs";
+import { HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, SELECTOR_CUENTA_DE_PRUEBA, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { teclaConNombres } from "./lib/textos-de-la-tecla.mjs";
 
 const args = process.argv.slice(2);
@@ -225,23 +224,12 @@ const sinJergaBasica = (s, quien) => {
   check(`${quien}: sin "ronda", "faro" ni "transacción" a la vista`, j.length === 0, JSON.stringify(j));
 };
 
-/**
- * La cuenta de prueba desde la ventana de ingreso: "Otras formas de entrar" (el renglón debajo de Google, si está
- * cerrado), o "Más formas de entrar" desde el navegador de una app, y la opción.
- */
+/** La cuenta de prueba, a la vista en la ventana de entrar. */
 async function cuentaDePrueba(m, page) {
-  await page.waitFor("document.querySelector('.login-opt')", 20000);
+  if (!(await page.waitFor(HAY_VENTANA_JS, 20000)).ok) throw new Error("no se abrió la ventana de entrar");
   await sleep(500);
-  const cerrada = await page.eval(`!!document.querySelector(${JSON.stringify(SELECTOR_OTRAS_FORMAS_CERRADO)})`);
-  if (cerrada) await m.tocar(SELECTOR_OTRAS_FORMAS_CERRADO, "Otras formas de entrar");
-  const plegada = await page.eval("!!document.querySelector('.login-mas') && !document.querySelector('.login-mas').open");
-  if (plegada) await m.tocar(".login-mas > summary", "Más formas de entrar");
-  await sleep(300);
-  const i = await page.eval(`String([...document.querySelectorAll('.login-opt')].findIndex((e) => /prueba|Test account/.test(e.textContent)))`);
-  if (i === "-1") throw new Error("la ventana no ofrece la cuenta de prueba");
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].setAttribute('data-prueba', '1'); true`);
-  await m.tocar("[data-prueba='1']", "Cuenta de prueba");
-  const entro = await page.waitFor("!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120000);
+  await m.tocar(SELECTOR_CUENTA_DE_PRUEBA, "Cuenta de prueba");
+  const entro = await page.waitFor(YA_ENTRO_JS, 120000);
   if (!entro.ok) throw new Error("la cuenta de prueba no quedó conectada");
 }
 
@@ -274,7 +262,7 @@ async function flujoCuenta(browser, vista, tema) {
     await sleep(1200);
     const portada = await m.foto("portada");
     unaPrincipal(portada, `${nombre} · portada`);
-    await m.tocar(".hero [data-otras-formas]", "Otras formas de entrar");
+    await m.tocar(".hero [data-cta-entrar]", "Entrar y sortear gratis");
     await cuentaDePrueba(m, page);
     await sleep(1500);
     const entro = await m.foto("con-cuenta");
@@ -346,13 +334,13 @@ async function flujoSinCuenta(browser, vista, tema) {
     const pegada = await m.foto("pegada");
     unaPrincipal(pegada, `${nombre} · lista pegada sin cuenta`, teclaConNombres(undefined, { entera: false }));
     const via = await m.tocar("#btn-freeze", "Sellar la lista (sin cuenta)", { barra: true });
-    await page.waitFor("document.querySelector('.login-opt')", 20000);
+    await page.waitFor(HAY_VENTANA_JS, 20000);
     await sleep(600);
     const ventana = await m.foto("ventana-motivo");
-    const motivo = await page.eval("document.querySelector('.login-head h3')?.textContent || ''");
-    check(`${nombre} · la ventana dice para qué`, /20/.test(motivo), motivo);
+    const motivo = await page.eval("document.getElementById('ent-titulo')?.textContent || ''");
+    check(`${nombre} · la ventana dice para qué`, /sellar|seal/i.test(motivo), motivo);
     const enfoco = await page.eval("document.activeElement && (document.activeElement.id || document.activeElement.className)");
-    check(`${nombre} · la ventana no deja el foco en el correo`, !/login-mail/.test(String(enfoco)), String(enfoco));
+    check(`${nombre} · la ventana no deja el foco en el correo`, !/ent-campo/.test(String(enfoco)), String(enfoco));
     void ventana;
     await cuentaDePrueba(m, page);
     await sleep(1500);
@@ -383,7 +371,7 @@ async function flujoEnsayo(browser, vista, tema, conCuenta) {
     let historiaAntes = "[]";
     if (conCuenta) {
       // Con la cuenta de prueba abierta, como quien entró y quiere probar antes de su evento.
-      await m.tocar(".hero [data-otras-formas]", "Otras formas de entrar");
+      await m.tocar(".hero [data-cta-entrar]", "Entrar y sortear gratis");
       await cuentaDePrueba(m, page);
       await sleep(1500);
       historiaAntes = await page.eval("localStorage.getItem('tinkazo.history.testnet') || '[]'");

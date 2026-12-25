@@ -247,6 +247,7 @@ export function falloDePreparar(r: ResultadoDePreparar): Fallo | null {
 export function falloDelToque(r: ResultadoDelToque): Fallo | null {
   switch (r.tipo) {
     case "revisando":
+    case "otro-toque":
     case "sellado":
     case "enviado":
     case "en-curso":

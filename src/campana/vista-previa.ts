@@ -4,8 +4,9 @@
  * sin Google y sin guardar nada. Solo se carga con `?vista=previa` y dentro de un marco (ver participar.ts).
  */
 
-import { costoDelRetiroTexto } from "../costo-del-retiro";
 import type { Lang } from "../idioma";
+import { costoEnTexto } from "../stellar/retiro-config";
+import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { BaseDelCelular } from "./conectar";
 import { montarCelular, type BotonDeGoogle, type DepsDelCelular, type VistaDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
@@ -148,7 +149,7 @@ export function montarVistaPrevia(o: OpcionesDeLaVista): () => void {
         ? deLaPersona(demostracion)
         : {
             ...demostracion,
-            costoDelRetiro: () => (o.costoDelRetiro ?? ((l: Lang) => costoDelRetiroTexto(l)))(o.base.idioma()),
+            costoDelRetiro: () => (o.costoDelRetiro ?? ((l: Lang) => costoEnTexto(l, entornoDelBuild())))(o.base.idioma()),
           },
     );
     mostrarLaEtiqueta();

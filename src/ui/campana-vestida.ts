@@ -14,7 +14,7 @@ import { laListaCerrada } from "../lista-cerrada";
 import { clave, type Clave } from "../personajes/clave";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { alistarLaGente, estaAlistada, quienEsQuien, type QuienEsQuien } from "../quien-es-quien";
+import { alistarLaGente, estaAlistada, quienEsQuien, versionDeLaGente, type QuienEsQuien } from "../quien-es-quien";
 import { ganan, papelitos } from "../sitio/piezas";
 import { conSombra } from "../sitio/sombra";
 import { ponerEntero, ponerPersona, prepararRetratos } from "./mundo/retratos";
@@ -67,7 +67,7 @@ async function armar(): Promise<void> {
   }
 }
 function leerla(lista: readonly DeLaLista[]): Leida {
-  const cual = JSON.stringify([getLang(), laListaCerrada()?.length ?? 0, lista]);
+  const cual = JSON.stringify([getLang(), laListaCerrada()?.length ?? 0, versionDeLaGente(), lista]);
   if (leidaAntes?.cual !== cual) leidaAntes = { cual, ...comoEnElSorteo(lista) };
   const { de, listas } = leidaAntes;
   // Una lista corta queda armada acá mismo.
@@ -211,7 +211,9 @@ const vestida: CaraDelPanel = {
     const ganaron = [...raiz.querySelectorAll<HTMLElement>("#cpo-ganadoras > .cpo-fila")].filter((f) => f.querySelector(".cpo-nombre"));
     if (ganaron.length) {
       const quienes = d.ganadoras();
-      ganaron.forEach((fila, i) => {
+      ganaron.forEach((fila, orden) => {
+        // La fila que se acaba de abrir va primera: su puesto lo dice ella.
+        const i = Number(fila.dataset.puesto ?? orden);
         if (quienes[i] === undefined) return;
         const quien = leida().clave(quienes[i]), cara = fila.querySelector<HTMLElement>(".cv-cara");
         if (cara) vestirDe(cara, quien);
@@ -232,6 +234,10 @@ const vestida: CaraDelPanel = {
 };
 prepararRetratos();
 ponerCaraDelPanel(vestida);
+// Llegaron los personajes que eligieron en sus celulares, o cambió uno (`CAMBIO`, en `src/vestidor/registro.ts`): las caras de la lista también.
+document.addEventListener("tinkazo:personaje", () => {
+  if (ultimo?.raiz.isConnected && caraDelPanel() === vestida) vestida.panel(ultimo.raiz, ultimo.d);
+});
 // El mundo se fue o volvió con el panel a la vista: se pinta de nuevo, sin los dibujos o con ellos.
 new MutationObserver(() => {
   if (caraDelPanel() === vestida) ponerCaraDelPanel(vestida);

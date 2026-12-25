@@ -6,8 +6,9 @@
  *
  * JavaScript sin dependencias, para Vitest y Node.
  */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PUERTAS as PALABRAS } from "../../src/nombre/puertas.ts";
 
 const deLaCarpeta = (carpeta) =>
   readdirSync(carpeta)
@@ -15,17 +16,25 @@ const deLaCarpeta = (carpeta) =>
     .map((f) => f.slice(0, -".html".length))
     .sort();
 
+/** El nombre de una guía en inglés: el `ruta` de sus datos, adentro de `en`, o el de su archivo si no dice otro (`docs/blog.md`). */
+function nombreEnIngles(raiz, nombre) {
+  const guia = readFileSync(join(raiz, "blog", `${nombre}.html`), "utf8");
+  return JSON.parse(guia.slice(guia.indexOf(">") + 1, guia.indexOf("</script>"))).en.ruta ?? nombre;
+}
+
+/** Las páginas del blog, sin la extensión: cada guía en español y, con su nombre en inglés, en inglés. */
+export const paginasDelBlog = (raiz) => deLaCarpeta(join(raiz, "blog")).flatMap((p) => [`blog/${p}`, `en/blog/${nombreEnIngles(raiz, p)}`]);
+
 /** Los archivos `.html` que se publican, sin la extensión: las páginas de la raíz, las sueltas de `public/` y el blog en los dos idiomas. */
 export function paginasDelSitio(raiz) {
-  const blog = deLaCarpeta(join(raiz, "blog"));
   return {
     sueltas: [...new Set([...deLaCarpeta(raiz), ...deLaCarpeta(join(raiz, "public"))])].sort(),
-    blog: ["blog", "en/blog"].flatMap((carpeta) => blog.map((p) => `${carpeta}/${p}`)),
+    blog: paginasDelBlog(raiz),
   };
 }
 
-/** Las direcciones de siempre de cada idioma, y las que no son de ninguna página: ahí también se llega. */
-const PUERTAS = ["/", "/en", "/en/", "/es", "/es/", "/pt", "/pt/", "/una-que-no-existe", "/una-que-no-existe/", "/no/existe", "/en/no-existe", "/no-existe.html"];
+/** Las direcciones de siempre de cada idioma, las palabras que la gente prueba (`src/nombre/puertas.ts`) y las que no son de ninguna página: ahí también se llega. */
+const PUERTAS = ["/", ...[...PALABRAS.keys()].flatMap((p) => [`/${p}`, `/${p}/`]), "/una-que-no-existe", "/una-que-no-existe/", "/no/existe", "/en/no-existe", "/no-existe.html"];
 
 /**
  * Las maneras de escribir una página: con y sin barra, con el punto que le queda de una frase, en mayúsculas y pidiendo el inglés. Del

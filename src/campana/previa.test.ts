@@ -323,9 +323,10 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
     "usan Tinkazo y escribirte por tus sorteos o novedades.";
   const REGLA_CON_PERFIL =
     "Qué guardamos: tu correo, tu nombre y tu foto de Google, en un registro que no es una cuenta para entrar, hasta que pidas borrarlos. " +
-    "Los usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. " +
+    "Los usamos para saber quiénes usan Tinkazo, para darte tu premio si ganás y para escribirte por tus sorteos o por novedades del servicio. " +
     "Quien organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. " +
-    "En la lista del sorteo queda un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana.";
+    "En la lista del sorteo queda un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana, " +
+    "o hasta 7 días si ganaste un premio en dólares digitales y falta mandártelo.";
 
   const prender = (): void => {
     vi.stubEnv("VITE_ANOTARSE_SIN_BILLETERA", "1");
@@ -378,9 +379,10 @@ describe("una campaña de personas: lo que la pantalla dice que se guarda", () =
     const reglas = raiz.querySelector(".cmp-reglas")?.textContent ?? "";
     expect(reglas).toContain(
       "What we keep: your Google email, name and photo, in a record that isn't an account you can sign in to, until you ask us to delete them. " +
-        "We use them to know who uses Tinkazo and to write to you about your draws or about news of the service. " +
+        "We use them to know who uses Tinkazo, to give you your prize if you win and to write to you about your draws or about news of the service. " +
         "The organizer doesn't get your email or your photo. Your name may show on the event screen. " +
-        "The draw list only holds a code that doesn't say who you are. The name you show up with on the screen stays until tomorrow.",
+        "The draw list only holds a code that doesn't say who you are. The name you show up with on the screen stays until tomorrow, " +
+        "or up to 7 days if you won a prize in digital dollars that is still to be sent.",
     );
     expect(raiz.textContent).not.toContain("we don't keep your email");
     expect(raiz.textContent).not.toContain("We don't create any account");
@@ -617,7 +619,7 @@ describe("las reglas y los estados de carga", () => {
     expect(seccion.querySelector(":scope > .cmp-accion > .primary")?.textContent).toBe("Probar de nuevo");
     pintarEstadoDeCarga(seccion, texto, "cerrada", () => undefined);
     expect(seccion.querySelector(".cmp-alerta")).toBeNull();
-    expect(seccion.querySelector(".cmp-accion")).toBeNull();
+    expect(seccion.querySelectorAll(":scope > .cmp-accion > .primary")).toHaveLength(1);
   });
 
   it.each([
@@ -626,6 +628,7 @@ describe("las reglas y los estados de carga", () => {
     ["sin-red", "cpSinRed"],
     ["mal", "cpMal"],
     ["pase-vencido", "cpPaseVencido"],
+    ["persona-apagada", "cpPersonaNoAbre"],
   ] as const)("pinta %s con su clave bilingüe", (estado: EstadoDeCarga, clave) => {
     const { raiz } = preparar();
     const seccion = raiz.querySelector<HTMLElement>("#cmp-estado") as HTMLElement;
@@ -641,6 +644,14 @@ describe("las reglas y los estados de carga", () => {
     } else {
       expect(boton).toBeNull();
     }
+    // Una campaña que terminó, un QR que no es o una que no abre dejan una salida (#854). Un QR que ya cambió se arregla escaneando el
+    // de la pantalla: un botón que se lleva a la persona a otra página la alejaría de anotarse.
+    const salida = seccion.querySelector<HTMLAnchorElement>(".cmp-accion > a.primary");
+    if (estado === "cerrada" || estado === "no-esta" || estado === "persona-apagada") {
+      expect([salida?.textContent, salida?.getAttribute("href")]).toEqual([texto("navComo"), "/como-funciona.html"]);
+    } else {
+      expect(salida).toBeNull();
+    }
   });
 
   it("un mal sin nada que reintentar no pinta un Probar de nuevo que no hace nada", () => {
@@ -649,5 +660,6 @@ describe("las reglas y los estados de carga", () => {
     pintarEstadoDeCarga(seccion, texto, "mal");
     expect(seccion.textContent).toContain(TEXTOS_CAMPANA.es.cpMal);
     expect(seccion.querySelector("button")).toBeNull();
+    expect(seccion.querySelector(".cmp-accion > a.primary")?.getAttribute("href")).toBe("/como-funciona.html");
   });
 });

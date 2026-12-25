@@ -631,6 +631,22 @@ describe("una campaña de personas: el resultado", () => {
     expect(leerMemoria(memoria, SALA, AHORA)?.resultado).toBe("gano");
   });
 
+  it("quien ganó y vuelve a la pestaña más de un día después conserva el enlace para comprobar, aunque la sala ya no lo tenga", async () => {
+    for (const gano of [true, false]) {
+      const memoria = almacenFalso();
+      let comprobante: string | null = "/verificar.html?demo=1";
+      guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "abierta", resultado: null, comprobante: null, guardado: Date.now() });
+      const { mundo } = await montarPersona({ ...sorteada(gano), ahora: () => Date.now(), resultado: async () => ({ ganadoras: [], comprobante }) }, memoria);
+      const enlace = (): string | null | undefined => mundo.raiz.querySelector("#cmp-estado a")?.getAttribute("href");
+      expect(enlace()).toBe(comprobante);
+      comprobante = null;
+      vi.setSystemTime(Date.now() + 25 * 3_600_000);
+      await mundo.volver();
+      expect(enlace(), String(gano)).toBe("/verificar.html?demo=1");
+      if (gano) expect(leerMemoria(memoria, SALA, Date.now())?.comprobante).toBe("/verificar.html?demo=1");
+    }
+  });
+
   it("quien ganó y vuelve a abrir el enlace ve de nuevo Ganaste por lo que recuerda, sin pedir Google", async () => {
     const memoria = almacenFalso();
     guardarMemoria(memoria, SALA, { cuenta: SIN_CUENTA, fase: "sorteada", resultado: "gano", comprobante: null, guardado: AHORA });

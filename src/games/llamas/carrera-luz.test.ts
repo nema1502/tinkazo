@@ -86,7 +86,7 @@ describe("el contraste de lo que se lee, con y sin la pantalla lavada de un proy
         expect(lavado(CREAM, placa)).toBeGreaterThanOrEqual(4.5);
       });
     }
-    it(`${tema}: la ficha de quien se echó (gris oscuro con letra crema) se lee a 4,5 a 1 sobre cada piso, lavada también`, () => {
+    it(`${tema}: la ficha de quien se echó (rosado hondo con letra crema) se lee a 4,5 a 1 sobre cada piso, lavada también`, () => {
       for (const z of ZONAS) {
         const placa = sobre(FICHA_ECHADA, luz.fichaEchadaAlfa, luz.terreno[z]);
         expect(contraste(CREAM, placa)).toBeGreaterThanOrEqual(4.5);

@@ -150,11 +150,8 @@ export function depsDelNavegador(): DepsDelLogo<CanvasImageSource> {
   };
 }
 
-/** El lado del lienzo donde se lee un logo para decidir su placa: alcanza para ver sus píxeles y no traba nada. */
-const LADO_DE_LECTURA = 64;
-
-/** Los píxeles de un logo, en chico salvo que se pida otro lado. Null si no se puede leer. */
-async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado = LADO_DE_LECTURA): Promise<ImageData | null> {
+/** Los píxeles de un logo, con su lado mayor de `lado` como mucho. Null si no se puede leer. */
+async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado: number): Promise<ImageData | null> {
   const imagen = new Image();
   imagen.src = ["data:", logo.tipo, ";base64,", logo.datos].join("");
   await imagen.decode();
@@ -171,12 +168,12 @@ async function pixelesDe(logo: { tipo: TipoDeLogo; datos: string }, lado = LADO_
 
 /**
  * Si el logo es claro sobre transparente y por eso va sobre la placa oscura, con la misma decisión de la foto para compartir
- * (`logoClaro`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
+ * (`necesitaLaOscura`). Si no se puede leer, no lo es: va sobre la placa blanca. Ese módulo se trae recién ahora.
  */
 export async function logoEsClaro(logo: { tipo: TipoDeLogo; datos: string }): Promise<boolean> {
   try {
-    const { logoClaro } = await import("../../foto/marca"), leido = await pixelesDe(logo);
-    return leido !== null && logoClaro(leido.data);
+    const { LADO_DE_LECTURA, necesitaLaOscura } = await import("../../foto/marca"), leido = await pixelesDe(logo, LADO_DE_LECTURA);
+    return leido !== null && (await necesitaLaOscura(leido));
   } catch {
     return false;
   }

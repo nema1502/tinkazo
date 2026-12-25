@@ -341,7 +341,7 @@ describe("sin la cuenta que paga a mano, un solo botón la elige, junto a la lí
     h.red = "testnet";
     const c = await resultado();
     expect(rotulos(c, 0)).toEqual(["Ver código"]);
-    expect(linea(c)).toBe("Mirá el código en el celular de quien ganó y mandale su premio a la dirección que te pase.");
+    expect(linea(c)).toBe("Mirá el código en el celular de quien ganó y mandale su premio.");
   });
 });
 

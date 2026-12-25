@@ -4,10 +4,11 @@ import { figuraSvg } from "../../personajes/svg";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
 import { comprobanteDeAhora, habraNoEsta, newDraw, quedanSinMostrar, verDeNuevoElLugar } from "../draw";
+import { quedanPremios } from "../lo-que-sigue";
 import { alTocarAusente, botonAusente } from "../resultado-ganadores";
 import { ts } from "../show/textos";
 import { quienPuedeVolver, volvio, type Salida } from "./noche";
-import { boton, dibujar, nodo } from "./piezas";
+import { boton, dibujar, nodo, unCuadro } from "./piezas";
 import { ponerEntero } from "./retratos";
 import { tx } from "./textos";
 import { crearVentana, type Ventana } from "./ventana";
@@ -74,12 +75,6 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
   hoja.append(ventana.caja);
   let esta: Salida | null = null, pintada = "";
 
-  const azulejo = (id: string, ico: string, dice: string, alTocar: () => void): HTMLButtonElement => {
-    const b = boton("mu-azulejo", ico, id);
-    b.append(nodo("b", "", dice));
-    b.addEventListener("click", alTocar);
-    return b;
-  };
   /** Cierra y sigue en el mismo toque: lo que se abre después pide la pantalla completa o una ventana. */
   const cerrarY = (f: () => void) => (): void => {
     void ventana.cerrar(true);
@@ -97,7 +92,7 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
     // premios del reemplazo por salir tampoco: hasta mostrarlos su resultado no se suelta (`newDraw`).
     const vuelve = !hayPagos() && !quedanSinMostrar() && !s.anterior && s.enLugarDe && s.enLugarDe === quienPuedeVolver() ? s.enLugarDe : "";
     const estado = s.anterior ? "" : ($("grab-estado")?.style.display !== "none" && cortos[$("grab-estado")?.dataset.grabacion ?? ""]) || "";
-    const faltan = !ejemplo && !s.anterior && !sePuedeMandar && $("btn-again-sin")?.classList.contains("primary") === true;
+    const faltan = !ejemplo && !s.anterior && !sePuedeMandar && quedanPremios();
     const dice = [estado ? tx(estado) : "", faltan ? tx(habraNoEsta() ? "todosSalenNoEsta" : "todosSalen") : ""].filter(Boolean).join(". ");
     if (nota.textContent !== dice) nota.textContent = dice;
     // Lo que se guarda cambia solo: los botones no se tocan por eso, ni pierden el foco.
@@ -109,8 +104,8 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
     const cual = [s.premio, s.de > 1 && !s.anterior ? ts("cual", { n: s.va, total: s.de }) : ""].filter(Boolean).join(", ");
     premio.textContent = [cual, s.enLugarDe ? ts("enLugarDe", { nombre: s.enLugarDe }) : ""].filter(Boolean).join(". ");
     hacer.replaceChildren();
-    if (!s.anterior) hacer.append(azulejo("mundo-de-nuevo", "ver", tx("deNuevo"), cerrarY(() => verDeNuevoElLugar(lugar))));
-    if (sePuedeMandar) hacer.append(azulejo("mundo-persona-mandar", "compartir", t("cmpMandar"), cerrarY(op.mandar)));
+    if (!s.anterior) hacer.append(unCuadro("mundo-de-nuevo", "ver", cerrarY(() => verDeNuevoElLugar(lugar)), tx("deNuevo")));
+    if (sePuedeMandar) hacer.append(unCuadro("mundo-persona-mandar", "compartir", cerrarY(op.mandar), t("cmpMandar")));
     if (enlace) {
       const a = nodo("a", "mu-azulejo");
       a.id = "mundo-comprobar";
@@ -127,9 +122,9 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
 
   /** Volvió, con su pregunta en el mismo lugar: quien está a la vista se queda sin el premio. */
   function siVolvio(nombre: string, tiene: string): HTMLElement {
-    const caja = nodo("div", "mu-ausente"), b = azulejo("mundo-volvio", "volver", tx("volvio", { nombre }), () => {
+    const caja = nodo("div", "mu-ausente"), b = unCuadro("mundo-volvio", "volver", () => {
       preguntarAca(caja, b, tx("volvioPregunta", { nombre, otro: tiene }), cerrarY(() => { if (!hayPagos()) volvio(); }));
-    });
+    }, tx("volvio", { nombre }));
     caja.append(b);
     return caja;
   }

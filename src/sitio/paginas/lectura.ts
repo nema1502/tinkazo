@@ -4,6 +4,8 @@
  * sin querer.
  */
 import type { Dibujo } from "../../premios-vivos/dibujos";
+import { esDelEnvio } from "../../costo-del-envio";
+import { clavesDe } from "../../numeros-en-las-paginas-build";
 import type { Contexto, Pagina } from "../en-el-build";
 import { conPremio, deVinilo, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
 import { svgDeLlama } from "../../ui/llama-lanuda";
@@ -27,7 +29,8 @@ export function claveDe(html: string, marca: string): string {
 
 /**
  * Los bloques que dependen de lo que está prendido, resueltos al armar: el que va sale escrito con sus números, y el que no va no viaja.
- * El de la compra queda como está, porque también se abre en un piloto.
+ * Un bloque del envío va con lo que cuesta mandar un premio, y no con el costo del retiro. El de la compra queda como está, porque
+ * también se abre en un piloto.
  */
 export function abrirMoldes(html: string, c: Contexto): string {
   let salida = html;
@@ -36,7 +39,9 @@ export function abrirMoldes(html: string, c: Contexto): string {
     for (let a = salida.indexOf(abre); a >= 0; a = salida.indexOf(abre)) {
       const b = salida.indexOf(cierra, a);
       if (b < 0) throw new Error(`Un ${abre} no se cierra`);
-      salida = salida.slice(0, a) + (cual.hay ? cual.poner(salida.slice(a + abre.length, b)) : "") + salida.slice(b + cierra.length);
+      const adentro = salida.slice(a + abre.length, b);
+      const { poner } = cual === c.retiro && clavesDe(adentro).some(esDelEnvio) ? c.envio : cual;
+      salida = salida.slice(0, a) + (cual.hay ? poner(adentro) : "") + salida.slice(b + cierra.length);
     }
   }
   return salida;
@@ -62,9 +67,12 @@ interface Cara {
   readonly arreglo?: (html: string, t: Textos) => string;
   /** Su código, si no es el de todas las de lectura. */
   readonly guiones?: readonly string[];
+  readonly sinSangria?: boolean;
+  /** Si al final muestra guías del blog: su hoja las trae. */
+  readonly conGuias?: boolean;
 }
 
-export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"] }: Cara): Pagina => (c) => {
+export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => h, guiones = ["/src/sitio/lectura.ts"], sinSangria = false, conGuias = false }: Cara): Pagina => (c) => {
   const { t, deHoy } = c;
   return {
     aqui,
@@ -75,7 +83,8 @@ export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => 
   </section>
   <div class="s-contenido">${arreglo(contenido(c), t)}</div>`,
     guiones,
-    hojas: ["/src/sitio/lectura.css"],
+    sinSangria,
+    hojas: [conGuias ? "/src/sitio/lectura-con-guias.css" : "/src/sitio/lectura.css"],
   };
 };
 
@@ -96,9 +105,9 @@ function conLaLlama(html: string): string {
 }
 
 export const LECTURA: Readonly<Record<string, Pagina>> = {
-  "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundo("toborochi", { primero: true }), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos }),
-  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella") }),
+  "juegos.html": lectura("juegos", { aqui: "juegos", fondo: mundo("toborochi", { primero: true }), figura: quien("Carla Vargas", "pelota"), arreglo: losJuegos, conGuias: true }),
+  "como-funciona.html": lectura("como", { aqui: "como", fondo: mundoAtras("trompo"), figura: deVinilo("estrella"), conGuias: true }),
   "seguridad.html": lectura("seguridad", { aqui: "seguridad", fondo: mundoAtras("sapo"), figura: deVinilo("candado") }),
   "historia.html": lectura("historia", { aqui: "historia", fondo: mundo("race", { primero: true }), figura: "", arreglo: conLaLlama }),
-  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"] }),
+  "terminos.html": lectura("terminos", { aqui: "terminos", fondo: mundoAtras("toborochi"), figura: quien("Nora Salazar", "libro"), guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"], sinSangria: true }),
 };

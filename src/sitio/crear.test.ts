@@ -53,7 +53,7 @@ afterEach(() => {
 });
 /** Prende la cara. El módulo se registra al cargar, y acá se carga una vez por prueba. */
 async function prender(): Promise<void> {
-  vi.doMock("../campana/crear/cara", () => ({ ponerCaraDelCreador, caraDelCreador }));
+  vi.doMock("../campana/crear/cara", () => ({ ponerCaraDelCreador, caraDelCreador, ponerRecorridoDelCreador: () => undefined }));
   const { usarTextos } = await import("../idioma");
   usarTextos({ es: { ...T.es, ...TEXTOS_SITIO.es }, en: { ...T.en, ...TEXTOS_SITIO.en } });
   await import("./crear");
@@ -190,7 +190,7 @@ describe("lo que una empresa entiende al entrar", () => {
   it("donde se elige el premio dice que son dólares digitales y qué es uno", () => {
     creador();
     expect($("#cr-ventana-t").textContent).toBe("Cada persona que gana se lleva, en dólares digitales");
-    expect($(".ccp-dolar").textContent).toBe("Un dólar digital equivale a un dólar. Quien gana lo recibe en su cuenta de Tinkazo o en otra app.");
+    expect($(".ccp-dolar").textContent).toBe("Un dólar digital equivale a un dólar. Quien gana lo recibe en su cuenta de Tinkazo.");
     $("#ccp-monto-40").click();
     expect($("#cr-elegir").textContent).toContain("Cada persona que gana se lleva40 dólares digitales");
   });

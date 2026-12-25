@@ -30,7 +30,7 @@
 import type { GoogleId } from "../campana/google";
 import { correoDelToken, sujetoDelToken } from "./aparato";
 import { RAZONES_TOKEN, deBase64url, type Proposito, type Salida } from "./contrato-portero";
-import type { AlmacenLocal } from "./estado";
+import { anotarUnida, olvidarUnida, type AlmacenLocal } from "./estado";
 import { vigilarQueAbraGoogle } from "./google-no-abre";
 import type { ClientePortero, RespuestaDelPortero } from "./portero-llave";
 import type { NombreDeRed } from "./red-base";
@@ -282,6 +282,8 @@ export interface OpcionesDelIngreso {
   idioma: () => "es" | "en";
   /** Si la página está en tema oscuro: el botón cambia de colores. */
   oscuro?: () => boolean;
+  /** El botón a todo el ancho de su lugar, para la ventana de entrar (`src/campana/google.ts`). */
+  enGrande?: boolean;
   /** La línea que queda en el lugar del botón mientras aparece. */
   textoDeEspera?: () => string;
   alListo: (r: IngresoListo) => void;
@@ -302,6 +304,8 @@ export interface OpcionesDelIngreso {
   documento?: DocumentoDelIngreso | null;
   /** El almacén de la pestaña para la sesión (por defecto `sessionStorage`). */
   pestana?: AlmacenLocal | null;
+  /** El almacén de este aparato, para recordar qué cuenta abre un Google (`anotarUnida`, por defecto `localStorage`). */
+  almacen?: AlmacenLocal | null;
   /** Quién está adentro del sitio (la dirección de su sesión): la sesión del portero queda a su nombre. */
   persona?: () => string | null;
   /**
@@ -430,6 +434,7 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
       clienteId: o.clienteDeGoogle,
       idioma: o.idioma,
       ...(o.oscuro ? { oscuro: o.oscuro } : {}),
+      ...(o.enGrande ? { enGrande: true } : {}),
       cargar: () => cargar().then((google) => conNonce(google, desafio.desafio)),
     });
     sacarBoton = boton.montar(
@@ -577,14 +582,18 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
     const alResponder = (r: RespuestaDelPortero<"entrar">): void => {
       entrando = false;
       if (r.tipo === "ok") {
+        // Si ese Google abre la cuenta de un correo, de quién es lo dice el portero, no el token.
+        const suyo = r.cuerpo.sujeto ?? sujeto;
+        anotarUnida(o.red, sujeto, r.cuerpo.sujeto, o.almacen);
         // La sesión es de la persona aunque la pantalla ya no esté: se guarda igual, salvo que en el medio se haya cerrado la
         // sesión del sitio.
-        const guardada = guardarSesion(o.red, r.cuerpo, sujeto, desde, o.pestana, persona);
+        const guardada = guardarSesion(o.red, r.cuerpo, suyo, desde, o.pestana, persona);
         if (!vivo) return;
         o.alCambiar?.("listo");
-        o.alListo({ tipo: "sesion", sesion: { sesion: r.cuerpo.sesion, vence: r.cuerpo.vence, sujeto }, nombre, guardada });
+        o.alListo({ tipo: "sesion", sesion: { sesion: r.cuerpo.sesion, vence: r.cuerpo.vence, sujeto: suyo }, nombre, guardada });
         return;
       }
+      if (r.tipo === "error" && r.motivo === "falta-codigo") olvidarUnida(o.red, sujeto, o.almacen);
       if (!vivo) return;
       const f = fallaDe(r);
       if (r.tipo === "error") firmasSeguidas = f.razon === "firma" ? firmasSeguidas + 1 : 0;

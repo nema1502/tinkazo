@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { writeStory } from "../drama";
 import { Noche, cabezasEn, entradaVacia, ordenDeLlegada, plazaDe } from "../tres/guajojo-3d-mapa";
 import { corridaDe, llenarEntrada } from "./guajojo-entrada";
-import { DURA_TURNO, cajaDeCara, elAveSeTapa, nombresDelTurno, turnosDeLaNoche, type Recuadro, type Turno, type TurnosDeNombres } from "./guajojo-nombres";
+import { DURA_TURNO, cajaDeCara, elAveSeTapa, nombresDelTurno, turnosDeLaNoche, turnosDeMuchos, type Recuadro, type Turno, type TurnosDeNombres } from "./guajojo-nombres";
 import { enPieEn, faseDe, planGuajojo, xDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { callanTras, salidaEn } from "./guajojo-salida";
 import { azarDe, sembrar } from "./kit/azar";
 import type { Contexto } from "./kit/tipos";
 
@@ -111,6 +112,35 @@ describe("los nombres de la noche en vela", () => {
         expect(tapan.length, `${cuantas} personas, semilla ${s}, turno ${k}`).toBeLessThanOrEqual(falta ? 1 : 0);
       }
     }
+  });
+
+  it("con mucha gente, a menos personas que antes se les pasa la noche sin ver su nombre, y ninguno sale mientras a alguien se le apaga la vela", () => {
+    for (const cuantas of [30, 40, 69, 100, 200]) for (const tope of [5, 8]) {
+      let sin = 0, antes = 0;
+      for (let s = 1; s <= 8; s++) {
+        const d = nocheDe(cuantas, [3], s), en = turnosDeMuchos(d, tope), desde = (d.ciclos[0] as Ciclo).t0, hasta = (d.ciclos.at(-1) as Ciclo).t0;
+        const seLeyo = new Map<number, number>(), conLaFila = new Map<number, number>();
+        for (let t = desde; t < hasta; t += 0.05) {
+          const vivos = enPieEn(d, t), van = salidaEn(d, t, callanTras(cuantas)) ? [] : en(t).filter((i) => vivos.includes(i)), B = Math.max(1, Math.ceil(vivos.length / tope));
+          expect(van.length).toBeLessThanOrEqual(tope);
+          for (const i of van) seLeyo.set(i, (seLeyo.get(i) ?? 0) + 0.05);
+          // Como era: por el lugar en la fila, sin parar nunca.
+          vivos.forEach((i, j) => void (j % B === Math.floor(t / DURA_TURNO) % B && conLaFila.set(i, (conLaFila.get(i) ?? 0) + 0.05)));
+        }
+        // Se cuenta a quien lo tuvo a la vista medio segundo.
+        const faltan = (m: Map<number, number>): number => Array.from({ length: cuantas }, (_, i) => i).filter((i) => (m.get(i) ?? 0) < 0.5).length;
+        sin += faltan(seLeyo);
+        antes += faltan(conLaFila);
+      }
+      expect.soft(sin, `con ${cuantas}, de a ${tope}: antes ${antes} de ${8 * cuantas}`).toBeLessThanOrEqual(antes);
+    }
+  });
+
+  it("los turnos con mucha gente son los mismos aunque no se dibuje cada cuadro", () => {
+    const d = nocheDe(69, [3], 2), seguido = turnosDeMuchos(d, 8), t = (d.ciclos.at(-1) as Ciclo).t0 - 1;
+    for (let u = (d.ciclos[0] as Ciclo).t0; u < t; u += 0.1) seguido(u);
+    expect(turnosDeMuchos(d, 8)(t)).toEqual(seguido(t));
+    expect(seguido(t).length).toBeGreaterThan(0);
   });
 
   it("los nombres de un turno son los mismos aunque los de antes no se hayan dibujado", () => {

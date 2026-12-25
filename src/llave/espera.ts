@@ -9,13 +9,16 @@
 
 const ID = "llave-espera";
 
-/** Las líneas: `revisando` mientras todavía no se sabe si a la persona se le ofrece algo, y `preparando` cuando sí. */
+/**
+ * Las líneas: `revisando` mientras todavía no se sabe si a la persona se le ofrece algo, y `preparando` cuando sí. Esta avisa lo que sigue: el
+ * toque puede seguir solo, y la ventana del sistema no sale sin que la página la haya nombrado antes.
+ */
 export type LineaDeLaEspera = "revisando" | "preparando" | "otraVez" | "comoSiempre";
 
 export function textosDeLaEspera(): Record<LineaDeLaEspera, { es: string; en: string }> {
   return {
     revisando: { es: "Revisando tu cuenta. Un momento…", en: "Checking your account. One moment..." },
-    preparando: { es: "Preparando tu desbloqueo. Un momento…", en: "Getting your unlock ready. One moment..." },
+    preparando: { es: "Un momento. Enseguida confirmás que sos vos.", en: "One moment. Next you confirm it's you." },
     otraVez: { es: "Ya está. Tocá Sellar otra vez.", en: "Ready. Tap Seal again." },
     comoSiempre: { es: "No pudimos preparar tu desbloqueo. Tocá Sellar y sellás como siempre.", en: "We couldn't get your unlock ready. Tap Seal to seal as usual." },
   };

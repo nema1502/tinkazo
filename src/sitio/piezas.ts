@@ -170,15 +170,30 @@ export const MENU: readonly (readonly [string, string, Aqui])[] = [
   ["/precios.html", "navPrecios", "precios"], ["/sorteo-verificable.html", "sComprobar", "verificable"],
 ];
 
-/** La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. Sin `conEmpresas`, igual que el pie. */
-export function cabecera(t: Textos, aqui: Aqui, lado = "", conEmpresas = true): string {
+const A_EMPRESAS = "/crear-campana.html";
+
+/**
+ * Soy una empresa, a la vista en la fila de la cabecera, con el puestito que le pone `marco.css`: en un celular angosto va solo el dibujo y
+ * desde que hay lugar, con su nombre. `actual`: la página de armar la campaña, que es a donde lleva.
+ */
+export const soyEmpresa = (t: Textos, actual = false): string =>
+  `<a class="s-soy" href="${A_EMPRESAS}"${actual ? ' aria-current="page"' : ""} data-campana-enlace data-i="sSoyEmpresa">${seguro(t("sSoyEmpresa"))}</a>`;
+/** El mismo, como un renglón más de Más, con su nombre siempre a la vista. */
+export const soyEmpresaEnMas = (t: Textos, actual = false): string =>
+  `<a class="s-soy-fila" href="${A_EMPRESAS}"${actual ? ' aria-current="page"' : ""} data-campana-enlace data-i="sSoyEmpresa">${seguro(t("sSoyEmpresa"))}</a>`;
+
+/**
+ * La cabecera de todas las páginas. `lado` es lo que la herramienta pone a la derecha, con su cuenta. `enLaFila`: con Soy una empresa a la
+ * vista. Donde la gente llega por un enlace a anotarse o a comprobar va solo adentro de Más, para que nadie se vaya de lo suyo sin querer.
+ */
+export function cabecera(t: Textos, aqui: Aqui, lado = "", { enLaFila = true, enEmpresas = false }: { enLaFila?: boolean; enEmpresas?: boolean } = {}): string {
   // Un solo botón, el mismo de las demás páginas: `iniciarSelector` lo busca por su id y la lista baja al tocarlo.
   const idiomas = `<nav class="langs" aria-label="idioma"><button id="l-btn" class="s-idioma" type="button" aria-haspopup="menu" aria-expanded="false" data-i-aria="langBtn" aria-label="${seguro(t("langBtn"))}">es</button></nav>`;
-  return `<header class="s-cab"><div class="bar">${marca()}
+  return `<header class="s-cab"><div class="bar">${marca()}${enLaFila ? soyEmpresa(t, enEmpresas) : ""}
     <nav class="topnav" aria-label="páginas"><div class="mas">${tx(t, "button", "navMas", "mas-btn", ' type="button" aria-expanded="false" aria-controls="mas-lista"')}
       <div class="mas-lista" id="mas-lista">
         ${MENU.map(([href, k, cual]) => enlace(t, href, k, cual !== "" && cual === aqui)).join("\n        ")}
-        ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresasC", false, " data-campana-enlace") : ""}
+        ${soyEmpresaEnMas(t, enEmpresas)}
       </div></div></nav>
     ${lado ? `<div class="header-lado">${idiomas}${lado}</div>` : idiomas}
   </div></header>`;

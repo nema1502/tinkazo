@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
-import { viaDe } from "./ui/cuenta-estado";
+import { viaDe } from "./ui/cuenta-abierta";
 
 /**
  * La billetera del navegador se llama Varial desde el 29 de octubre de 2026. Lo que lee la persona dice Varial, y el nombre
@@ -43,12 +43,22 @@ describe("el nombre de la billetera en los textos", () => {
     expect(repetidos).toEqual([]);
   });
 
-  it("la lista de entrar y la página de ayuda dicen Varial (antes Freighter) en los dos idiomas", () => {
+  it("el aviso de que falta y la página de ayuda dicen Varial (antes Freighter) en los dos idiomas", () => {
     for (const lang of ["es", "en"] as const) {
-      expect(String(T[lang].freighterHint)).toContain(AYUDA[lang]);
       expect(String(T[lang].freighterInstall)).toContain(AYUDA[lang]);
       expect(String(T[lang].cfG4b)).toContain(AYUDA[lang]);
       expect(String(TEXTOS_MODO_OFICIAL[lang].cfG4b)).toContain(AYUDA[lang]);
+    }
+  });
+
+  it("Términos y Cómo funciona dicen quién guarda la llave con otra billetera, y qué recuerda este navegador", () => {
+    const dice = { es: { tm: "este navegador recuerda con cuál entraste y su dirección pública hasta que cerrás sesión", cf: "Con otra billetera tuya, como Albedo, ella misma." }, en: { tm: "this browser remembers which one you used and its public address until you sign out", cf: "With another wallet of yours, like Albedo, the wallet itself." } } as const;
+    for (const lang of ["es", "en"] as const) {
+      for (const dic of [T[lang], TEXTOS_MODO_OFICIAL[lang]] as Record<string, unknown>[]) {
+        expect(String(dic.tmQ4B)).toContain(dice[lang].tm);
+        expect(String(dic.tmQ4B)).toContain("albedo.link");
+        expect(String(dic.cfG4b)).toContain(dice[lang].cf);
+      }
     }
   });
 

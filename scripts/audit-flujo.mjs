@@ -103,13 +103,14 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import {
   accionDeLugaresCorrecta,
   distanciasDeLoQueSigue,
   leerLugaresDelResultado,
   motivoDeLugarIncorrecto,
   motivoDeTarjetasIncorrectas,
+  soloUnaPrincipal,
 } from "./lib/flujo-lugares.mjs";
 import { A_LA_MESA_JS, fichaPedida, pedirFicha } from "./lib/ficha.mjs";
 import { SELLADA_JS, recorridosDelMundo } from "./lib/flujo-mundo.mjs";
@@ -129,7 +130,7 @@ const outDir = opt("--out", "docs/capturas/flujo");
 const lang = opt("--lang", "es");
 const quieren = opt("--vistas", "").split(",").filter(Boolean);
 const temas = opt("--temas", "dark").split(",").filter(Boolean);
-// El caso en que no queda nadie sin premio ("Compartir el resultado" es la
+// El caso en que no queda nadie sin premio ("Otro sorteo" vuelve a la lista, y es la
 // acción principal) es otro sorteo entero: se mira en las pantallas más justas.
 const sinResto = opt("--sin-resto", "laptop-100,celular-h").split(",").filter(Boolean);
 const selloMax = Number(opt("--sello-max", "240")) * 1000;
@@ -215,7 +216,9 @@ const REAL = {
   espera: conMundo ? "#mundo-sigue" : "#btn-draw",
   ronda: conMundo ? "#mundo-sigue" : "#btn-draw",
   resultado: "#btn-again-sin",
-  comprobante: "#btn-proof",
+  // Con todos los lugares a la vista: Otro sorteo, y si no queda con quién sortear, el que vuelve a la lista.
+  otroSorteo: "#btn-again-sin.primary",
+  otraLista: "#btn-again-nueva.primary",
   siguiente: "#btn-freeze",
 };
 
@@ -505,15 +508,10 @@ async function conectarCuentaDePrueba(page) {
   await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
   await sleep(500);
   await page.eval(TOCAR_ENTRAR_JS);
-  const ventana = await page.waitFor("document.querySelector('.login-opt')", 15000);
+  const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
   hayFalla(!ventana.ok, "no se abrió la ventana de ingreso");
-  // La cuenta de prueba está detrás de Otras formas de entrar: se despliega antes de buscarla.
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
-  await sleep(300);
-  const i = await page.eval(`String([...document.querySelectorAll('.login-opt')].findIndex((e) => /prueba|Test account/.test(e.textContent)))`);
-  hayFalla(i === "-1", "la ventana de ingreso no ofrece la cuenta de prueba");
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click(); true`);
-  const entro = await page.waitFor("!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120000);
+  hayFalla(!(await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS)), "la ventana de ingreso no ofrece la cuenta de prueba");
+  const entro = await page.waitFor(YA_ENTRO_JS, 120000);
   hayFalla(!entro.ok, "la cuenta de prueba no quedó conectada");
   await sleep(900);
 }
@@ -782,19 +780,18 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
     const chip = await page.waitFor(`!!document.querySelector(${JSON.stringify(SELECTOR_CHIP_ENTRAR)})`, 20000);
     hayFalla(!chip.ok, "no apareció el botón de entrar de la cabecera");
     await page.eval(`document.querySelector(${JSON.stringify(SELECTOR_CHIP_ENTRAR)}).click(); true`);
-    const ventana = await page.waitFor("document.querySelector('.modal-card.login')", 15000);
+    const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
     hayFalla(!ventana.ok, "no se abrió la ventana de ingreso");
-    if ((await page.eval("String(!!document.querySelector('#login-mail'))")) !== "true") {
+    if ((await page.eval("String(!document.querySelector('.ent-velo [data-ir=\"correo\"]').hidden)")) !== "true") {
       info(`${quien}: este build no tiene la llave del proveedor en Oficial, se saltea`);
       return;
     }
-    // El correo está detrás de Otras formas de entrar.
-    await page.eval(ABRIR_OTRAS_FORMAS_JS);
     await page.eval(`(() => {
-      const m = document.querySelector('#login-mail');
+      document.querySelector('.ent-velo [data-ir="correo"]').click();
+      const m = document.querySelector('.ent-campo');
       m.value = 'prueba@example.org';
       m.dispatchEvent(new Event('input', { bubbles: true }));
-      m.closest('form').requestSubmit();
+      document.querySelector('.ent-velo [data-p="tecla"]').click();
       return true;
     })()`);
     const ofrece = await page.waitFor("!!document.querySelector('button[data-salida=\"practicar\"]')", 45000);
@@ -807,7 +804,7 @@ async function ingresoCortadoEnOficial(browser, vista, tema) {
     await page.screenshot(join(outDir, `flujo-${etiqueta}-${tema}-7-ingreso-cortado-en-oficial.png`));
     await page.eval("document.querySelector('button[data-salida=\"practicar\"]').click(); true");
     const enPrueba = "sessionStorage.getItem('tinkazo.red') === 'prueba'";
-    const adentro = `${enPrueba} && !document.querySelector('.modal-card.login') && !!document.querySelector('#wallet-box .hello')`;
+    const adentro = `${enPrueba} && ${YA_ENTRO_JS}`;
     const entro = await page.waitFor(adentro, 120000);
     const cuanto = entro.ok ? `en ${(entro.elapsed / 1000).toFixed(0)} s` : "no entró en 120 s";
     check(`${quien}: pasa a Prueba y entra solo con la cuenta de prueba`, entro.ok, cuanto);
@@ -1279,11 +1276,11 @@ async function recorrer(browser, vista, tema, caso) {
     hayFalla(!sale.ok, "no apareció el resultado");
     await sleep(900);
     await quieto(page, 1200, 6000);
-    /** Al terminar los lugares del mismo sello, la acción principal pasa a ser compartir. */
+    /** Al terminar los lugares del mismo sello, la acción principal pasa a ser Otro sorteo (#854). */
     const medirPasoResultado = async (lugar) => {
       const visible = await medir(page, REAL.resultado);
       const estado = leerLugaresDelResultado({ contador: visible.lugarActual ? visible.lugarTexto : "", boton: visible.real?.texto, lang });
-      const real = estado?.pendientes ? REAL.resultado : REAL.comprobante;
+      const real = estado?.pendientes ? REAL.resultado : caso === "sin-resto" ? REAL.otraLista : REAL.otroSorteo;
       const base = caso === "sin-resto" ? "resultado, no queda nadie" : "resultado";
       // Cada lugar lleva su número en el nombre: así su captura no pisa la del anterior.
       return paso(page, ctx, 4, lugar === 1 ? base : `${base}, lugar ${lugar}`, { paso: 4, real, importante: ["el primer ganador"] });
@@ -1333,12 +1330,12 @@ async function recorrer(browser, vista, tema, caso) {
       );
       const accionEsperada = lugares?.pendientes
         ? '"Siguiente premio" con el lugar que sigue'
-        : '"Compartir"';
+        : '"Otro sorteo"';
       check(
         `${quien} · 4 resultado${sufijo}: la acción principal es ${accionEsperada}`,
         lugares?.pendientes
           ? accionDeLugaresCorrecta({ lugares, boton: t4, linea: actual.m.againLeft, lang })
-          : /^(Compartir|Share)$/.test(t4),
+          : /^(Otro sorteo|Another draw)$/.test(t4),
         `"${t4}" / "${actual.m.againLeft}"`,
       );
       // Lo demás es secundario: el comprobante y "usar otra lista" no llevan el color de la acción principal.
@@ -1347,12 +1344,9 @@ async function recorrer(browser, vista, tema, caso) {
         prueba: document.getElementById('btn-proof').className,
         otra: document.getElementById('btn-again-nueva').className,
       })`));
-      const esPrimario = (c) => /\bprimary\b/.test(c);
       check(
         `${quien} · 4 resultado${sufijo}: lo demás es secundario`,
-        !lugares?.pendientes
-          ? esPrimario(clases.prueba) && !esPrimario(clases.sin) && !esPrimario(clases.otra)
-          : esPrimario(clases.sin) && !esPrimario(clases.prueba) && !esPrimario(clases.otra),
+        soloUnaPrincipal({ clases, pendientes: !!lugares?.pendientes, sinResto: caso === "sin-resto" }),
         `siguiente: ${clases.sin || "sin clase"} | comprobante: ${clases.prueba || "sin clase"} | otra lista: ${clases.otra || "sin clase"}`,
       );
       // Con el contador o las tarjetas rotos el recorrido no sigue: lo que venga después no se puede creer.
@@ -1365,7 +1359,7 @@ async function recorrer(browser, vista, tema, caso) {
     let lugares = revision.lugares;
 
     // Mientras la pantalla anuncie otro lugar del mismo sello, se muestra ese lugar y se vuelve a comprobar.
-    // La vuelta a la lista se espera recién cuando el último contador y el botón Otro premio lo indican.
+    // La vuelta a la lista se espera recién cuando el último contador y el botón Otro sorteo lo indican.
     let lugaresMostrados = 1;
     while (lugares.pendientes) {
       // El sello tiene LUGARES_DEL_SELLO lugares: si después del último la pantalla anuncia otro, está rota.
@@ -1394,16 +1388,16 @@ async function recorrer(browser, vista, tema, caso) {
     }
     hayFalla(lugaresMostrados !== LUGARES_DEL_SELLO, `el recorrido mostró ${lugaresMostrados} lugares y el sello tiene ${LUGARES_DEL_SELLO}`);
     if (caso === "sin-resto") {
-      info("sin siguiente premio: queda compartir el resultado");
+      info("sin siguiente premio: Otro sorteo vuelve a la lista");
       return { ok: true, page };
     }
 
-    // 5. Otro premio, ya sin lugares del mismo sello: es el botón de al lado, no el principal, así que la barra no lo repite.
+    // 5. Otro sorteo, ya sin lugares del mismo sello: es la acción principal.
     const textoOtro = await page.eval("(document.getElementById('btn-again-sin').textContent || '').trim()");
-    check(`${quien} · 4 resultado: al lado queda Otro premio, que es otro sorteo`, accionDeLugaresCorrecta({ lugares, boton: textoOtro, linea: res.m.againLeft, lang }), `"${textoOtro}" / "${res.m.againLeft}"`);
+    check(`${quien} · 4 resultado: el botón grande es Otro sorteo`, accionDeLugaresCorrecta({ lugares, boton: textoOtro, linea: res.m.againLeft, lang }), `"${textoOtro}" / "${res.m.againLeft}"`);
     await page.eval("document.getElementById('btn-again-sin').click(); true");
     const volvio = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display === 'none' && getComputedStyle(document.getElementById('again-note')).display !== 'none'", 20000);
-    hayFalla(!volvio.ok, "Otro premio no devolvió a la lista");
+    hayFalla(!volvio.ok, "Otro sorteo no devolvió a la lista");
     await sleep(500);
     await quieto(page, 900, 5000);
     await paso(page, ctx, 5, "siguiente premio", { paso: 2, real: REAL.siguiente });
