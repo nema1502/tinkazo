@@ -354,10 +354,117 @@ describe("el vigía de la carga", () => {
     const directo = async (resto) => (await abrir({ url: `https://tinkazo.app/${resto}` })).d.documentElement.hasAttribute("data-directo");
     for (const r of ["#sortear", "#mis-sorteos", "#ta", "#como-se-usa", "?demo=race", "?pose=1", "?instant=1", "?equipos", "?modo=turnos", "?modo=Varias", "?modo=amigo"]) expect(await directo(r), r).toBe(true);
     for (const r of ["", "#confiar", "#portada", "?lang=en", "?modo=otro"]) expect(await directo(r), r).toBe(false);
+    // Otras páginas también llevan `?demo=`, y ahí no hay herramienta que esperar: lo suyo y su pie se leen desde el principio.
+    for (const r of ["verificar.html?demo=1", "verificar?demo=1", "crear-campana.html?demo=1", "crear-campana?demo=1"]) expect(await directo(r), r).toBe(false);
+    for (const r of ["index.html?demo=race", "en/?demo=race"]) expect(await directo(r), r).toBe(true);
     // Las mismas direcciones que abren la herramienta en `initVistas`.
     const main = readFileSync(resolve(raiz, "src/main.ts"), "utf8");
     expect(main).toContain('const deApp = ["demo", "pose", "instant", "equipos"].some((k) => params.has(k)) || abreLaHerramienta();');
     expect(readFileSync(resolve(raiz, "src/modos/bandera.ts"), "utf8")).toContain('const MODES: readonly ModeName[] = ["turnos", "varias", "amigo"];');
+  });
+
+  it("quien llega directo ve tres cuadraditos que laten en el medio y la palabra abajo, quietos para quien pide menos movimiento", async () => {
+    const espera = "[data-directo] body:not([data-vista])";
+    const { d } = await abrir({ url: "https://tinkazo.app/#sortear" });
+    expect(d.head.querySelector("style").textContent).toContain(`${espera}::after{content:"Cargando..."}`);
+    const { d: en } = await abrir({ url: "https://tinkazo.app/?lang=en#sortear" });
+    expect(en.head.querySelector("style").textContent).toContain(`${espera}::after{content:"Loading..."}`);
+    // Los cuadraditos van en la hoja de la página, que ya bajó cuando el cuerpo se ve: el guion en línea no carga con ellos.
+    const hoja = readFileSync(resolve(raiz, "src/styles.css"), "utf8");
+    expect(hoja).toMatch(/\[data-directo\] body:not\(\[data-vista\]\)::before \{ content: "";[^}]*box-shadow: -28px 0, 28px 0;[^}]*animation: mundo-viene/);
+    expect(hoja).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \[data-directo\] body:not\(\[data-vista\]\)::before \{ animation: none; opacity: \.5; \} \}/);
+  });
+
+  /** La portada con sus hojas puestas y el código todavía bajando: se ve y se toca, y nadie más escucha. */
+  const portadaSinCodigo = async (op) => {
+    const botones =
+      '<span id="toque-aviso" role="status"></span><a id="entrar" href="#sortear" data-cta-entrar><b>Entrar</b></a><button id="uno" data-entrar-ensayo><span>Probar con un ejemplo</span></button><button id="dos" data-entrar-ensayo>Otro</button><a id="otro" href="#confiar"><b>Por qué es justo</b></a><p id="nada">Texto</p>';
+    const p = await abrir({ html: PAGINA.replace("</h1>", `</h1>${botones}`), ...op });
+    await p.llega(...HOJAS.map((h) => `${h}.css`));
+    // Dice si el navegador sigue con lo suyo: un enlace que se va, por ejemplo.
+    const tocar = (q) => p.d.querySelector(q).dispatchEvent(new p.w.MouseEvent("click", { bubbles: true, cancelable: true }));
+    const voz = p.d.getElementById("toque-aviso");
+    return { ...p, tocar, voz, tocados: () => [...p.d.querySelectorAll("[data-tocado]")].map((b) => b.id) };
+  };
+
+  it("un toque en Probar con un ejemplo antes de que baje el código queda guardado en el botón, en el acto y una sola vez", async () => {
+    const p = await portadaSinCodigo();
+    expect(p.tocados()).toEqual([]);
+    p.tocar("#uno span");
+    expect(p.tocados()).toEqual(["uno"]);
+    p.tocar("#uno");
+    expect(p.tocados()).toEqual(["uno"]);
+    p.tocar("#dos");
+    expect(p.tocados()).toEqual(["dos"]);
+    // Tocar donde no hay nada no es hacer otra cosa.
+    p.tocar("#nada");
+    expect(p.tocados()).toEqual(["dos"]);
+    // Con la página armada, el vigía ya no guarda: del toque se ocupa ella, también si todavía falta que el vigía se apague.
+    p.d.body.dataset.vista = "portada";
+    p.d.querySelector("#dos").removeAttribute("data-tocado");
+    p.tocar("#uno");
+    expect(p.tocar("#entrar b")).toBe(true);
+    expect(p.tocados()).toEqual([]);
+    await p.llega("index.js");
+    p.tocar("#uno");
+    expect(p.tocados()).toEqual([]);
+  });
+
+  it("un toque temprano en Entrar se guarda igual y no se va a la herramienta: primero se entra", async () => {
+    const p = await portadaSinCodigo();
+    expect(p.tocar("#entrar b")).toBe(false);
+    expect(p.tocados()).toEqual(["entrar"]);
+    // Los demás enlaces andan como siempre, y lo olvidan.
+    expect(p.tocar("#otro b")).toBe(true);
+    expect(p.tocados()).toEqual([]);
+  });
+
+  it("el toque guardado se dice a los lectores de pantalla, en el idioma de la persona, y se calla al olvidarse", async () => {
+    const p = await portadaSinCodigo();
+    expect(p.voz.textContent).toBe("");
+    p.tocar("#uno");
+    expect([p.voz.lang, p.voz.textContent]).toEqual(["es", "Cargando..."]);
+    p.tocar("#otro");
+    expect(p.voz.textContent).toBe("");
+    const en = await portadaSinCodigo({ idioma: "en-US" });
+    en.tocar("#entrar");
+    expect([en.voz.lang, en.voz.textContent]).toEqual(["en", "Loading..."]);
+    // La región está en la página desde el principio, también en la portada: una que aparece con su texto no siempre se lee.
+    expect(readFileSync(resolve(raiz, "index.html"), "utf8")).toContain('<span class="sr-only" id="toque-aviso" role="status"></span>');
+  });
+
+  it("la ruedita de los dos botones no gira para quien pide menos movimiento", () => {
+    const hoja = readFileSync(resolve(raiz, "src/styles.css"), "utf8").replaceAll("\r\n", "\n");
+    const quienes = '.cta-entrar:is([aria-busy="true"], [data-tocado]) .cta-t::before, [data-entrar-ensayo][data-tocado]::before {';
+    // Las dos reglas pesan lo mismo: gana la que va después.
+    const gira = hoja.indexOf(`  ${quienes}\n`);
+    const quieta = hoja.indexOf(`@media (prefers-reduced-motion: reduce) { ${quienes} animation: none; } }`);
+    expect(gira).toBeGreaterThan(0);
+    expect(quieta).toBeGreaterThan(gira);
+  });
+
+  it("si después hizo otra cosa, o un archivo falló, el toque guardado se olvida. Que tarde no lo olvida", async () => {
+    const p = await portadaSinCodigo();
+    p.tocar("#uno");
+    p.w.dispatchEvent(new p.w.Event("hashchange"));
+    expect(p.tocados()).toEqual([]);
+    // La tarjeta de abajo solo dice que tarda y deja la portada a la vista: el toque sigue en pie, y uno nuevo también se guarda.
+    p.tocar("#uno");
+    await p.segundos(25);
+    expect(p.aviso()?.className).toBe("abajo");
+    expect(p.tocados()).toEqual(["uno"]);
+    expect(p.tocar("#entrar")).toBe(false);
+    await p.segundos(5);
+    expect(p.tocados()).toEqual(["entrar"]);
+    // Un archivo que falla lo suelta en el acto, con la tarjeta puesta o sin ella.
+    await p.falla("index.js");
+    expect(p.aviso()?.className).toBe("");
+    expect(p.tocados()).toEqual([]);
+    expect(p.voz.textContent).toBe("");
+    const q = await portadaSinCodigo();
+    q.tocar("#uno");
+    await q.falla("index.js");
+    expect(q.tocados()).toEqual([]);
   });
 
   it("Recargar limpia de la caché los archivos que quedaron guardados con error, y recién ahí recarga, una sola vez", async () => {

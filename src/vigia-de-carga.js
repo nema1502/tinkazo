@@ -14,6 +14,9 @@
 //   que llegue un trozo de la hoja que se pidió de nuevo. Un archivo grande que baja despacio no se ve hasta que termina:
 //   por eso, con la página a la vista, el aviso espera más y es una tarjeta abajo que no tapa nada. Un teléfono dormido no
 //   suma segundos, y un navegador que no sabe mirar la red no avisa por tiempo, solo por un fallo.
+// - Un toque en Entrar o en Probar con un ejemplo antes de que baje el código queda guardado en el botón (`data-tocado`, con su
+//   ruedita) y se dice a los lectores de pantalla. La página lo cumple al terminar de armarse (`ui/toque-temprano.ts`). Se olvida
+//   si la persona tocó otra cosa o si algo falló. Que tarde no lo olvida.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
 (() => {
   const d = document;
@@ -47,11 +50,14 @@
   const [FRASE, BOTON, CARGANDO] =
     lengua === "en" ? ["The page did not finish loading.", "Reload", "Loading..."] : ["La página no terminó de cargar.", "Recargar", "Cargando..."];
 
-  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada.
+  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada ni el pie:
+  // ve tres cuadraditos (styles.css) y, si tarda, la palabra. Solo en su página: otras también llevan `?demo=`
+  // (`/verificar.html?demo=1`), y ahí lo que hay ya se lee.
   const directo =
-    /^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
+    /\/(index\.html)?$/.test(location.pathname) &&
+    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
     ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
-    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim());
+    /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim()));
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
   estilo.textContent = `
@@ -60,8 +66,7 @@
 [data-carga=espera] body{opacity:0!important}
 [data-carga=cruda] body{display:none!important}
 body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-only{display:none!important}
-[data-directo] body:not([data-vista]) main::before{content:"${CARGANDO}";display:block;padding:25vh 20px;text-align:center;font-size:20px;animation:vigia .3s 1.5s both}
-@keyframes vigia{0%{opacity:0}}
+[data-directo] body:not([data-vista])::after{content:"${CARGANDO}"}
 #aviso-carga{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;background:${PAPEL};color:${TINTA};font:700 20px/1.4 system-ui,sans-serif;text-align:center}
 #aviso-carga.abajo{inset:auto 12px 12px;max-width:560px;margin:auto;flex-flow:wrap;gap:12px 20px;padding:16px 16px 20px;font-size:16px;background:${PANEL};border:2px solid #0000;border-radius:20px;box-shadow:0 6px 30px #0006}
 #aviso-carga p{margin:0}
@@ -106,7 +111,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     l.after(pedidas[u]);
     fetch(u, { cache: "reload" })
       .then((r) => {
-        if (!r.ok || !/css/.test(r.headers.get("content-type"))) return Promise.reject();
+        if (!r.ok || !/css/.test(r.headers.get("content-type"))) throw 0;
         // Cada trozo que llega es red que se mueve, aunque la hoja todavía no termine.
         const T = window.TransformStream;
         return r.body && T ? new Response(r.body.pipeThrough(new T({ transform: (c, s) => { quieta = 0; s.enqueue(c); } }))).text() : r.text();
@@ -120,7 +125,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
       })
       .catch(() => {
         // Si la primera sigue en camino, todavía puede llegar.
-        va[u] = va[u] === 2 ? 3 : va[u];
+        if (va[u] === 2) va[u] = 3;
         pedidas[u].fallo = true;
       })
       .then(paso);
@@ -138,8 +143,8 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     });
   };
 
-  const recargar = (boton) => {
-    boton.disabled = true;
+  const recargar = (e) => {
+    e.target.disabled = true;
     // Un archivo que dio 404 queda guardado un año con ese error (las cabeceras de /assets/ valen también para el 404), y
     // recargar lo volvería a leer de la caché. Antes de recargar se vuelven a pedir los que quedaron guardados así.
     const limpiar = todos(`link[rel=modulepreload],${HOJA},${GUION}`).map((e) => {
@@ -148,7 +153,16 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
         .then((r) => r.ok || fetch(u, { cache: "reload" }))
         .catch(() => 0);
     });
-    void Promise.race([Promise.all(limpiar), new Promise((listo) => setTimeout(listo, 4000))]).then(() => location.reload());
+    Promise.race([Promise.all(limpiar), new Promise((listo) => setTimeout(listo, 4000))]).then(() => location.reload());
+  };
+
+  // El toque que llegó antes que el código. Tocar otro botón o irse a otra parte lo olvida. Con la página armada, ya es de ella.
+  const guardar = (b) => {
+    const voz = d.getElementById("toque-aviso");
+    if (!voz || d.body.dataset.vista) return;
+    voz.lang = lengua;
+    voz.textContent = "";
+    todos("[data-entrar-ensayo],[data-cta-entrar]").forEach((x) => x.toggleAttribute("data-tocado", x === b) && (voz.textContent = CARGANDO));
   };
 
   const avisar = () => {
@@ -157,13 +171,9 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     aviso.id = "aviso-carga";
     aviso.lang = lengua;
     aviso.setAttribute("role", "alert");
-    const frase = d.createElement("p");
-    frase.textContent = FRASE;
-    const boton = d.createElement("button");
-    boton.type = "button";
-    boton.textContent = BOTON;
-    boton.onclick = () => recargar(boton);
-    aviso.append(frase, boton);
+    // Los dos textos son los de arriba, nunca algo de la dirección.
+    aviso.innerHTML = `<p>${FRASE}</p><button>${BOTON}</button>`;
+    aviso.lastChild.onclick = recargar;
     raiz.insertBefore(aviso, d.body);
   };
 
@@ -177,6 +187,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     if (vestida && corrio && !trunca) return cerrar();
     // Un fallo avisa en el acto. Lo que solo tarda espera la red quieta, y más si la página ya se ve.
     const grave = trunca || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
+    if (grave) guardar();
     if (grave || quieta >= (vestida ? AVISAR_ABAJO : AVISAR)) avisar();
     // Tapa si no hay nada que mirar, o si la herramienta ya no va a arrancar. Si solo tarda, es una tarjeta abajo.
     const tapa = aviso && !(vestida && (lectura || !grave));
@@ -206,7 +217,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     paso();
   };
   // Sin forma de mirar la red, la cuenta no corre: avisa solo un fallo.
-  let red = null;
+  let red;
   try {
     red = new PerformanceObserver(() => {
       quieta = 0;
@@ -225,6 +236,13 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   d.addEventListener("load", oir, true);
   d.addEventListener("error", oir, true);
   d.addEventListener("readystatechange", paso);
+  d.addEventListener("click", (e) => {
+    const b = e.target.closest("a,button,summary");
+    if (b) guardar(b);
+    // Entrar es un enlace a la herramienta: con el toque guardado no se va, porque primero se entra.
+    if (b && "tocado" in b.dataset) e.preventDefault();
+  });
+  addEventListener("hashchange", guardar);
 
   /** Llegó todo: el aviso se va, la página vuelve a medir lo suyo y acá no queda nada corriendo. */
   const cerrar = () => {

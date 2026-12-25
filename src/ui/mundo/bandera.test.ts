@@ -96,6 +96,42 @@ describe("la bandera del mundo", () => {
     expect(hoja).toContain("[data-directo] body:not([data-vista]) > footer { visibility: hidden; }");
   });
 
+  it("a quien llega directo la espera le sigue igual: los cuadraditos no arrancan de cero y la palabra no se va", () => {
+    vi.useFakeTimers();
+    const raiz = document.documentElement, hoja = readFileSync(join(RAIZ, "src/styles.css"), "utf8");
+    const esperando = 'body[data-mundo="1"][data-vista="app"]:not([data-mundo-listo])', directo = "[data-directo] body:not([data-vista])";
+    // Un navegador no vuelve a empezar una animación mientras la regla nueva la nombre igual, con los mismos tiempos.
+    const anima = (css: string, cual: string): string | undefined => css.split("\n").map((r) => r.trim()).find((r) => r.startsWith(`${cual} {`))?.match(/animation: ([^;]+);/)?.[1];
+    const laEspera = (): string => {
+      document.head.innerHTML = "";
+      aplicarMundo("1", "");
+      return document.head.querySelector("style")?.textContent ?? "";
+    };
+    const puntos = `:is(${esperando}, body[data-mundo-viene])::before`;
+    raiz.setAttribute("data-directo", "");
+    try {
+      const espera = laEspera();
+      expect(anima(espera, puntos)).toBe("mundo-viene 1s ease-in-out .3s infinite backwards");
+      expect(anima(hoja, `${directo}::before`)).toBe(anima(espera, puntos));
+      expect(anima(espera, `${esperando}::after`)).toBe("algo-tarda .3s 1.5s backwards");
+      expect(anima(hoja, `${directo}::after`)).toBe(anima(espera, `${esperando}::after`));
+      expect(hoja).toContain("@keyframes algo-tarda {");
+      // Los mismos cuadros en las dos hojas: si una cambia, el latido salta.
+      const cuadros = /@keyframes mundo-viene \{ .+ \}/.exec(espera)?.[0];
+      expect(cuadros).toBeTruthy();
+      expect(hoja).toContain(cuadros);
+      // Quietos para quien pide menos movimiento: ya estaban a la vista, y no se apagan ni un momento.
+      expect(espera).toContain(`@media (prefers-reduced-motion: reduce) { ${esperando}::before { animation: none; } }`);
+      expect(espera).toContain(`html[data-mov="apagado"] ${esperando}::before { animation: none; }`);
+    } finally {
+      raiz.removeAttribute("data-directo");
+    }
+    // Desde la portada no había nada a la vista: la palabra sale recién si se hace largo.
+    const desdeLaPortada = laEspera();
+    expect(anima(desdeLaPortada, `${esperando}::after`)).toBe("mundo-esta 1ms 5s backwards");
+    expect(desdeLaPortada).not.toContain("animation: none");
+  });
+
   it("mientras baja, la cabecera y la cuenta se ven: solo espera la herramienta", () => {
     vi.useFakeTimers();
     document.body.dataset.vista = "app";
