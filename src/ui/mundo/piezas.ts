@@ -99,7 +99,8 @@ export function lineaConVuelta(id: string): { linea: HTMLElement; volver: HTMLBu
     linea,
     volver,
     avisar(dice, conVuelta = false) {
-      texto.textContent = dice;
+      // Solo si cambió: el lugar mira lo que pasa acá, y sin esto se volvía a pintar sin parar.
+      if (texto.textContent !== dice) texto.textContent = dice;
       volver.hidden = !conVuelta;
       if (conVuelta) volver.textContent = t("standDeshacer");
     },

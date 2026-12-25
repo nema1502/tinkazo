@@ -188,6 +188,8 @@ interface Sorteo {
   jugado: number;
   /** Cuántos premios propios ya se festejaron. */
   festejado: number;
+  /** En la última lectura, la sala tenía marcado a quien mira como que no está. */
+  marcado?: boolean;
   /** La sala lo soltó o se cortó con él a medias: si lo retoma, el juego sale con su aviso y no por las suyas. */
   seCorto: boolean;
   /** Lo sellado no es lo que dice la pizarra. */
@@ -432,6 +434,16 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (campo?.isConnected && document.activeElement !== campo) campo.focus({ preventScroll: true });
   };
 
+  /** La sala marcó que quien mira no está: puede estar ahí, y todavía llega. */
+  const meMarcaron = (): boolean => yo !== null && (pizarra?.r ?? []).includes(yo);
+  /** Quienes ganaron y no estaban, según la sala, y que su premio se sortea de nuevo. Vacío si están todos. A quien mira se le habla de vos. */
+  const quienFalto = (faltanPremios: boolean): string => {
+    const r = pizarra?.r ?? [], ultimo = r[r.length - 1];
+    if (ultimo === undefined) return "";
+    if (meMarcaron()) return t("jvNoEstas");
+    const quien = r.length > 1 ? `${r.slice(0, -1).join(", ")} ${t("jvY")} ${ultimo}` : ultimo;
+    return t(`${faltanPremios ? "jvNoEsta" : "jvNoEstaba"}${r.length > 1 ? "n" : ""}`).replace("{quien}", () => quien);
+  };
   /** Lo que salió: lo que la sala ya mostró de este sorteo, y qué sigue. */
   const verLoQueSalio = (s: Sorteo): void => {
     const r = s.resultado;
@@ -441,14 +453,19 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const faltan = total - vistos;
     const lugares = s.deAUno ? lugaresVistos(s.datos.w, vistos, s.datos.z ?? "") : r.winners.map((_, k) => k);
     if (s.deAUno && app.drawn) app.drawn.revelados = vistos;
+    const falto = terminada ? "" : quienFalto(faltan > 0);
+    // El reemplazo empieza solo recién cuando quien organiza lo pide. Con el resultado todavía a la vista de la sala, no se promete.
+    const loPidieron = falto !== "" && pizarra?.x !== "m";
     const nombres = nombresDeGanadores(s.datos, r.winners), enElJuego = paraMostrar(s.datos.n);
     const premioDe = (k: number): string => (s.orden ? "" : (premioDeLugarEn(s.datos.z ?? "", k + 1) ?? ""));
     const nueva = caras.salio({
       clave: `${s.clave}:${vistos}`,
       quienes: lugares.map((k) => ({ nombre: nombres[k] ?? "", quien: enElJuego[r.winners[k] ?? -1], premio: premioDe(k) })),
       // Si la sala se recargó a mitad de los premios, los que faltan ya no salen acá.
-      sigue: terminada ? t("jvTermino") : faltan <= 0 ? t("jvOtro") : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
+      sigue: terminada ? t("jvTermino") : faltan <= 0 ? (falto && meMarcaron() ? "" : t(loPidieron ? "jvEmpieza" : "jvOtro")) : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
       terminado: faltan <= 0,
+      falto,
+      meMarcaron: falto !== "" && meMarcaron(),
     });
     // Con todo mostrado, quien no se buscó antes se puede buscar para el sorteo que sigue.
     if (faltan <= 0) {
@@ -459,6 +476,9 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       const paso = !!pizarra && (pizarra.x === "e" || pizarra.x === "c") && !hayDondeBuscarse(pizarra);
       ponerSoy(!terminada && (soy.el.isConnected || !soy.encontrado()) && (!paso || soy.encontrado() || soy.escribiendo()));
     }
+    // Lo marcaron, o ya no, con su festejo a la vista: deja de mandarlo a buscar su premio, o lo vuelve a mandar.
+    if (!nueva && (s.marcado ?? false) !== meMarcaron()) festejarLoQueSeVe();
+    s.marcado = meMarcaron();
     if (!nueva) return;
     festejarLoQueSeVe = () => festejar(s, lugares, premioDe);
     festejarLoQueSeVe();
@@ -553,7 +573,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     }
     yaSalieron.add(yo);
     anotarQueSalio(noche, yo);
-    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (s.datos.z ?? ""), linea: t("jvSalisteB") });
+    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (s.datos.z ?? ""), linea: meMarcaron() ? "" : t("jvSalisteB") });
     if (vestido || mios.length <= s.festejado) return true;
     s.festejado = mios.length;
     vibrar("cartel");

@@ -93,6 +93,8 @@ body[data-mundo-despues] .mu-pocos .mu-premio:not(.mu-salio) { width: auto; min-
 body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: min(14dvh, (min(100vw, 760px) - 24px) / var(--son) * .98); }
 body[data-mundo-despues] .mu-pocos .mu-levanta { width: var(--lev); height: var(--lev); }
 body[data-mundo-despues] .mu-pocos .mu-letrero { position: relative; z-index: 1; width: 86%; min-height: 58px; justify-content: center; padding: 8px 4px 9px; border-radius: 12px 12px 0 0; background: linear-gradient(var(--mu-gano), #e0a32a 92%); box-shadow: inset 0 5px 0 #fff1b8, 0 0 44px rgb(255 210 77 / .3); color: var(--mu-gano-letra); }
+/* No está: al lado de su nombre, y su premio se sortea de nuevo al final. */
+.mu-falta { padding: 1px 8px !important; background: #191919 !important; color: #fff6e9 !important; }
 body[data-mundo-despues] .mu-pocos .mu-letrero > span { margin: 0; padding: 0; background: none; color: inherit; white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.12; text-wrap: balance; }
 /* Una palabra larga achica su letra antes de partirse: --largo son las letras de la más larga (piezas.ts), y cada una mide .6 em. */
 body[data-mundo-despues] .mu-pocos .mu-salio .mu-n { font-size: clamp(12px, (var(--lev) * 1.46 - 13px) / var(--largo), clamp(17px, var(--lev) * .088, 27px)); font-weight: 900; }
@@ -123,7 +125,7 @@ body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { d
 @media (min-width: 1100px) { body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { padding: 78px 0 0 18px; } }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-g-arriba { display: block !important; }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-renglones { display: block !important; }
-body[data-mundo-despues] #momento-lista :is(.mu-formas > :not(#mundo-lista-cerrada), .mu-escribe, #mundo-gente-texto, .mu-linea) { display: none; }
+body[data-mundo-despues] #momento-lista :is(.mu-formas > :not(#mundo-lista-cerrada), .mu-escribe, #mundo-gente-texto) { display: none; }
 body[data-mundo-despues] #momento-lista #btn-recuperar#btn-recuperar { display: none; }
 
 /* ---------------------------------------------------------------- las ventanas */

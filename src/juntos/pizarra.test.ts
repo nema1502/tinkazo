@@ -154,3 +154,11 @@ describe("lo que el celular acepta", () => {
     expect(listaDe({ n: NOMBRES, e: [["Ana", " Las Wawas "], ["Quien", "Nadie"]], q: 0 }, L.h)?.e).toEqual([["Ana", "Las Wawas"]]);
   });
 });
+
+describe("quien ganó y no estaba (#744)", () => {
+  it("sus nombres viajan en la pizarra, y lo que no es un nombre no se lee", () => {
+    expect(pizarraDe({ ...SELLADO, x: "m", m: 1, r: ["Ana", "", 7, "Beto"] })?.r).toEqual(["Ana", "Beto"]);
+    for (const r of [undefined, "Ana", [], [null]]) expect(pizarraDe({ ...SELLADO, r })).not.toHaveProperty("r");
+    expect(pizarraDe({ ...SELLADO, r: Array.from({ length: 40 }, () => "A".repeat(200)) })?.r).toEqual(Array.from({ length: 12 }, () => "A".repeat(80)));
+  });
+});

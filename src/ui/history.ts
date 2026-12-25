@@ -47,6 +47,7 @@ import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
+import { di } from "./quien-no-esta-textos";
 import { deSuDireccion } from "./textos-de-su-direccion";
 import { ponerVerElVideo } from "./video/puerta";
 import type { SorteosDe } from "./video/ver";
@@ -113,6 +114,8 @@ export interface Entry {
    * muestran como quedaron.
    */
   winnerSpots?: number[];
+  /** Los lugares de quienes no estaban cuando salió su nombre (`quien-no-esta.ts`): su premio se sorteó, o se va a sortear, de nuevo. */
+  ausentes?: number[];
   /** Este equipo no lo conocía: lo trajo la cadena. */
   fromChain?: boolean;
   /** El enlace del comprobante. Es lo único que hace falta para rehacerlo. */
@@ -230,6 +233,21 @@ function completarLaDeAntes(list: Entry[], entry: Entry): boolean {
   if (fila.sealedAt <= borradoHasta(network.name, entry.organizer)) return false;
   list[i] = sinLineasCrudas({ ...fila, ...entry, organizer: fila.organizer });
   return true;
+}
+
+/** Anota en su fila quiénes no estaban, o que aparecieron. Sin su fila todavía no hay dónde: la marca sigue con el resultado. */
+export function anotarQuienNoEsta(listHash: string, round: number, ausentes: readonly number[]): void {
+  const list = readAll();
+  let hay = false;
+  for (const e of list) {
+    if (e.listHash !== listHash || e.round !== round) continue;
+    hay = true;
+    if (ausentes.length) e.ausentes = [...ausentes];
+    else delete e.ausentes;
+  }
+  if (!hay) return;
+  writeAll(list);
+  if (shown) paint(shown);
 }
 
 /** Mis sorteos todavía tiene por guardar el sorteo de esta lista y esta ronda (el aviso del sorteo de antes, `draw.ts`). */
@@ -1691,8 +1709,10 @@ let eventoDe = new Map<Entry, number>();
 
 /** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
 function quienesYQue(e: Entry): string {
-  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length);
-  return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${premio ? ` (${premio})` : ""}`).join(", ") : winnerLabel(e);
+  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length) ?? (e.ausentes?.length ? nombres.map((_, lugar) => ({ lugar, premio: "" })) : null);
+  // Al lado de su nombre, quien no estaba: su premio lo tiene otra persona, en otro sorteo.
+  const dice = (lugar: number, premio: string): string => [premio, e.ausentes?.includes(lugar) ? di("noEstaba") : ""].filter(Boolean).join(", ");
+  return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${dice(lugar, premio) ? ` (${dice(lugar, premio)})` : ""}`).join(", ") : winnerLabel(e);
 }
 
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */

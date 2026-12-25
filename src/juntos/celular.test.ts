@@ -1876,3 +1876,62 @@ describe("Comprobar yo, cuando ya salió", () => {
     expect(v.cerrar).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("quien ganó y no estaba (#744)", () => {
+  const sigue = (): string => document.querySelector(".juntos .jv-sigue")?.textContent ?? "";
+
+  it("con premios por salir dice que se sortea de nuevo al final, y si aparece deja de decirlo", async () => {
+    despues();
+    const tres = { w: 3, o: 1 as const, z: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Taza" };
+    escribe(sellada({ ...tres, x: "m", m: 1 }));
+    abrir();
+    await pasar(3_000);
+    expect(sigue()).toBe("Faltan 2 premios. Quedate, empiezan solos.");
+    const [,, gano = ""] = salen(3);
+    escribe(sellada({ ...tres, x: "m", m: 1, r: [gano] }));
+    await pasar(6_000);
+    expect(sigue()).toBe(`${gano} no está. Su premio se sortea de nuevo al final. Faltan 2 premios. Quedate, empiezan solos.`);
+    escribe(sellada({ ...tres, x: "m", m: 1 }));
+    await pasar(6_000);
+    expect(sigue()).toBe("Faltan 2 premios. Quedate, empiezan solos.");
+  });
+
+  it("mientras se arma el reemplazo no dice que es otro sorteo: dice que no estaba y que se sortea de nuevo", async () => {
+    despues();
+    escribe(sellada({ x: "m", m: 1 }));
+    abrir();
+    await pasar(3_000);
+    expect(sigue()).toBe("Si hay otro sorteo, aparece acá solo.");
+    // Marcada, con el resultado todavía a la vista de la sala: nadie pidió el reemplazo, y no se promete que empieza.
+    escribe(sellada({ x: "m", m: 1, r: ["Ana"] }));
+    await pasar(6_000);
+    expect(sigue()).toBe("Ana no estaba. Su premio se sortea de nuevo. Si hay otro sorteo, aparece acá solo.");
+    escribe({ ...base(), q: 5, r: ["Ana"] });
+    await pasar(6_000);
+    expect(cara()).toBe("salio");
+    expect(sigue()).toBe("Ana no estaba. Su premio se sortea de nuevo. Quedate, empieza solo.");
+    escribe({ ...base(), q: 5, r: ["Ana", "Beto", "Cami"] });
+    await pasar(6_000);
+    expect(sigue()).toBe("Ana, Beto y Cami no estaban. Sus premios se sortean de nuevo. Quedate, empieza solo.");
+  });
+
+  it("a quien marcaron le habla de vos, y no le dice además que vaya a buscar su premio", async () => {
+    despues();
+    const [gana = ""] = salen(1), mio = (): string => document.querySelector(".juntos .jv-mio")?.textContent ?? "";
+    localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre: gana, t: Date.now() }));
+    escribe(sellada({ x: "m", m: 1 }));
+    abrir();
+    await pasar(3_000);
+    expect(mio()).toContain("Acercate a quien organiza.");
+    escribe(sellada({ x: "m", m: 1, r: [gana] }));
+    await pasar(6_000);
+    expect(sigue()).toBe("Te marcaron como que no estás. Si estás, acercate ya a quien organiza.");
+    expect(mio()).toContain("¡Salió tu nombre!");
+    expect(mio()).not.toContain("Acercate");
+    // Llegó a tiempo.
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(6_000);
+    expect(mio()).toContain("Acercate a quien organiza.");
+    expect(sigue()).toBe("Si hay otro sorteo, aparece acá solo.");
+  });
+});

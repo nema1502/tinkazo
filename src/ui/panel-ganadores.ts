@@ -62,6 +62,13 @@ export interface OpcionesDeGanadores {
   /** Sin el título "Ganadores y premios": la página ya lo trae. */
   sinTitulo?: boolean;
   /**
+   * Quien ganó ese puesto no está y su premio se sortea de nuevo (`quien-no-esta.ts`): su fila no se ve, así no se paga dos veces. Una fila ya
+   * pagada, en duda o pagándose se ve igual. Se vuelve a preguntar con `repasar`, sin tocar las demás filas.
+   */
+  fuera?: (puesto: number) => boolean;
+  /** Queda, o no, alguna fila con cuenta a la vista. */
+  alRepasar?: (quedan: boolean) => void;
+  /**
    * Para quien organiza: arma el pago de una fila dentro de `caja`. Llama a `alTerminar` cuando el pago salió, para
    * que la fila vuelva a mirar la red (con `yaEstaba`, el pago ya estaba en la red: se mira al instante). Sin esto, el
    * panel es de solo lectura.
@@ -86,6 +93,8 @@ export type ManejadorDePagar = ((fila: FilaPagable, caja: HTMLElement, alTermina
 export interface PanelDeGanadores {
   /** Vuelve a mirar la red, para todas las filas. */
   actualizar(): Promise<void>;
+  /** Vuelve a mirar qué filas no van (`fuera`). Las que siguen quedan como estaban, con su formulario. */
+  repasar(): void;
   /** Cómo está cada premio ahora, por puesto. */
   estados(): ReadonlyMap<number, EstadoDeFila>;
 }
@@ -294,14 +303,14 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     titulo.textContent = tx("pgTitulo");
     premio.textContent = op.premio ? tx("pgPremio", { premio: op.premio }) : "";
     premio.hidden = !op.premio;
-    const pagados = conCuenta.filter((f) => f.estado.tipo === "pagado").length;
-    resumen.textContent = conCuenta.length ? tx("pgResumen", { p: pagados, n: conCuenta.length }) : "";
+    const van = conCuenta.filter((f) => !noVa(f)), pagados = van.filter((f) => f.estado.tipo === "pagado").length;
+    resumen.textContent = van.length ? tx("pgResumen", { p: pagados, n: van.length }) : "";
     buscador.placeholder = tx("pgBuscar");
     buscador.setAttribute("aria-label", tx("pgBuscar"));
     actualizarBtn.textContent = actualizando ? tx("pgActualizando") : tx("pgActualizar");
     actualizarBtn.disabled = actualizando;
     actualizarBtn.hidden = conCuenta.length === 0;
-    verTodos.textContent = expandido ? tx("pgVerMenos") : tx("pgVerTodos", { n: filas.length });
+    verTodos.textContent = expandido ? tx("pgVerMenos") : tx("pgVerTodos", { n: filas.filter((f) => !noVa(f)).length });
     nadie.textContent = tx("pgNadie");
     nota.textContent = conCuenta.length ? tx("pgNotaLeer") : "";
   }
@@ -311,17 +320,45 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     for (const f of filas) pintarFila(f);
   }
 
+  /** Su premio se sortea de nuevo, y acá no hay nada pagado ni en camino que contar. */
+  function noVa(f: Fila): boolean {
+    if (!op.fuera?.(f.g.puesto) || f.estado.tipo === "pagado" || f.sinConfirmar) return false;
+    const fila = filaPagableDe(f);
+    return !fila || op.pagar?.enUso?.(fila) !== true;
+  }
+
+  /** Saca de la lista las filas que no van, con su formulario cerrado, y vuelve a poner en su lugar las que sí. Las demás no se mueven. */
+  function ponerLasQueVan(): Fila[] {
+    const van = filas.filter((f) => !noVa(f));
+    for (const f of filas) {
+      if (van.includes(f)) continue;
+      f.caja.replaceChildren();
+      f.li.remove();
+    }
+    van.forEach((f, i) => {
+      if (f.li.parentElement !== lista) lista.insertBefore(f.li, lista.children[i] ?? null);
+    });
+    return van;
+  }
+
   /** Cuáles filas se ven: las primeras diez, todas con "Ver los N", o las que coinciden con lo que se busca. */
   function aplicarVisibilidad(): void {
-    const q = filtroDeBusqueda(buscador.value);
+    const q = filtroDeBusqueda(buscador.value), van = ponerLasQueVan();
     let vistas = 0;
-    filas.forEach((f, i) => {
+    van.forEach((f, i) => {
       const dentro = q ? q(f.texto) : expandido || i < FILAS_A_LA_VISTA;
       f.li.hidden = !dentro;
       if (dentro) vistas++;
     });
     nadie.hidden = !(q !== null && vistas === 0);
-    verTodos.hidden = filas.length <= FILAS_A_LA_VISTA || q !== null;
+    verTodos.hidden = van.length <= FILAS_A_LA_VISTA || q !== null;
+    op.alRepasar?.(van.some((f) => f.cuenta !== null));
+  }
+
+  function repasar(): void {
+    if (!op.fuera) return;
+    pintarCabecera();
+    aplicarVisibilidad();
   }
 
   /* ---- la red */
@@ -354,6 +391,8 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
     f.sinConfirmar = f.estado.tipo !== "pagado" && (await leerSinConfirmar(f));
     pintarFila(f);
     pintarCabecera();
+    // Quien no está y ya cobró vuelve a la lista: eso se tiene que ver.
+    repasar();
   }
 
   /** Lo que el formulario de pago necesita saber de una fila, o `null` si no hay cuenta o la nota no sale. */
@@ -380,9 +419,11 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
   /** El formulario avisó que el pago pasó a estar en duda o en camino, o dejó de estarlo: se vuelve a preguntar y se repinta la fila. */
   async function releerSinConfirmar(f: Fila): Promise<void> {
     const si = f.estado.tipo !== "pagado" && (await leerSinConfirmar(f));
-    if (si === f.sinConfirmar) return;
-    f.sinConfirmar = si;
-    pintarFila(f);
+    if (si !== f.sinConfirmar) {
+      f.sinConfirmar = si;
+      pintarFila(f);
+    }
+    repasar();
   }
 
   async function consultarTodas(forzar: boolean): Promise<void> {
@@ -445,6 +486,7 @@ export function montarGanadores(raiz: HTMLElement, op: OpcionesDeGanadores): Pan
 
   return {
     actualizar,
+    repasar,
     estados: () => new Map(filas.map((f) => [f.g.puesto, f.estado])),
   };
 }

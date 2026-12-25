@@ -37,6 +37,8 @@
 #vivo#vivo[data-cara="gano"] .vv-acciones:has(.vv-ver-todos) > .vv-boton:not(.vv-ver-todos) { display: none; }
 #vivo#vivo .vv-acciones > :is(.vv-ver-todos, .vv-boton[data-irse]) { flex-direction: row; gap: 8px; font-size: 18px; }
 #vivo[data-cara="gano"] .vv-acciones.vv-sola { margin-bottom: var(--reserva-abajo, 84px); }
+/* El pie de quien no dijo su nombre no guarda lugar: con una línea escrita, sí, o la tapa. */
+#vivo[data-cara="gano"] .vv-acciones.vv-sola:has(.jv-sigue) { margin-bottom: max(84px, var(--reserva-abajo, 84px)); }
 #vivo[data-cara="gano"]:not([data-busca]) .jv-soy-lugar { display: none; }
 /* Con un premio solo no se llega a ver a todos: quien no se buscó antes, se busca acá. */
 #vivo[data-cara="gano"]:not([data-busca]):has([data-otra-vez]):not(:has(.vv-ver-todos)) .jv-soy-lugar[data-va]:has([data-estado="mira"]) { position: relative; z-index: 2; display: flex; width: 100%; max-width: 620px; margin: 0 auto; }
@@ -98,6 +100,7 @@ html[lang^="en"] .pagina-viva .mi-gente[data-yo]::after { content: "You"; }
   #vivo#vivo[data-cara="gano"] .vv-acciones { gap: 9px 8px; }
   #vivo .vv-acciones > .vv-suyo { flex: 1 1 260px; align-self: center; padding: 5px 12px 6px; font-size: 17px; }
   #vivo[data-cara="gano"] .vv-acciones.vv-sola { margin-bottom: calc(var(--reserva-abajo, 84px) - 28px); }
+  #vivo[data-cara="gano"] .vv-acciones.vv-sola:has(.jv-sigue) { margin-bottom: calc(max(84px, var(--reserva-abajo, 84px)) - 28px); }
 }
 /* Acostado: qué hacer y la tecla arriba, lo de siempre abajo. Solo en uno muy ancho entra todo en una fila. */
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) and (max-width: 960px) {

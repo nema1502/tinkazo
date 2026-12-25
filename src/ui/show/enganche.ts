@@ -42,6 +42,8 @@ export interface ResultadoParaVer {
   readonly recien: number;
   /** No está, para el lugar `k`. Sin función, no se ofrece. */
   readonly noEsta: ((k: number) => void) | null;
+  /** Con varios premios No está es una marca, que se pone y se saca con un toque (`../quien-no-esta.ts`). Con uno solo pregunta y llama a `noEsta`. */
+  readonly seMarca?: boolean;
   /** Los lugares que salieron juntos en el último juego, si antes ya se habían visto otros: primero ellos, y después todos. */
   readonly juntos?: readonly number[];
   /** Saca en un solo juego los premios que faltan, si son dos o más. */
@@ -60,8 +62,8 @@ export interface PantallaDelShow {
   termina(): void;
   /** Deja el resultado en la escena. `false` si no lo puede mostrar: va el de siempre. */
   resultado(s: ShowQueEmpieza, r: ResultadoParaVer): boolean;
-  /** Alguien no estaba y su premio se sortea de nuevo. Con `null`, empieza otro sorteo. */
-  noEstaba(quien: { nombre: string; premio: string } | null): void;
+  /** Alguien no estaba y su premio se sortea de nuevo: `nombres`, uno por premio, en su orden. Con `null`, empieza otro sorteo. */
+  noEstaba(quienes: { nombres: readonly string[]; premio: string } | null): void;
   /** El resultado de un Amigo secreto: la lista de personas con su enlace, sin decir a quién le toca quién. */
   amigo(volverA: HTMLButtonElement): boolean;
 }

@@ -1226,7 +1226,7 @@ describe("tu gente", () => {
     expect(abierto).toHaveBeenCalledOnce();
   });
 
-  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y abre la de siempre (#854)", async () => {
+  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y dice por qué no se cambia y cuándo sí (#744)", async () => {
     await armar(TRES);
     const cerrada = $("mundo-lista-cerrada"), icono = $("mundo-gente-grande"), abre = vi.fn();
     expect([cerrada.hidden, icono.hidden]).toEqual([true, false]);
@@ -1242,9 +1242,24 @@ describe("tu gente", () => {
       e.stopImmediatePropagation();
       abre();
     }, true);
+    const porque = document.querySelector(".mu-g-arriba > .mu-linea") as HTMLElement;
+    expect([porque.textContent, porque.getAttribute("role")]).toEqual(["", "status"]);
+    expect(seVe(porque)).toBe(true);
     cerrada.click();
-    expect(abre).toHaveBeenCalledOnce();
+    // No abre la pantalla con el QR: la gente está ahí mismo, debajo. El QR tiene su propio botón.
+    expect(abre).not.toHaveBeenCalled();
+    expect(porque.textContent).toBe("Se cerró con sus premios para que nadie la cambie. Al terminar se puede.");
+    expect(seVe($("mundo-renglones"))).toBe(true);
+    expect($("mundo-pantalla-gente").hidden).toBe(false);
+    (await import("../../i18n")).setLang("en");
+    await turno();
+    expect(porque.textContent).toBe("It was closed with its prizes so nobody can change it. You can once you finish.");
+    (await import("../../i18n")).setLang("es");
+    // Con otra lista por armar ya no vale.
     app.frozen = null;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(porque.textContent).toBe("");
   });
 
   it("Que lo vean en su celular está en Tu gente, con todas sus letras, y en la compu además arriba, en Pantalla", async () => {

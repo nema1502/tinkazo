@@ -80,7 +80,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   let cambiando = 0;
   /** El último golpe del show: cuándo fue (reloj monótono) y de quiénes. */
   let golpe: { t: number; nombres: readonly string[] } | null = null;
-  let salida: { clave: string; s: LoQueSalio; k: number | null; terminado: boolean; sigue: string; acciones: HTMLElement | null } | null = null;
+  let salida: { clave: string; s: LoQueSalio; k: number | null; terminado: boolean; sigue: string; falto: string; meMarcaron: boolean; acciones: HTMLElement | null } | null = null;
   let relojDeTodos = 0;
   /** Lo que salió, si es del sorteo que corre ahora: el que sigue puede empezar con el resultado de antes todavía a la vista. */
   const salidaDeAhora = (): typeof salida => (salida && salida.s.ganadores === app.drawn?.winners ? salida : null);
@@ -435,6 +435,8 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   const loQueQueda = (s: LoQueSalio): string => {
     const mios = losMios(s), faltan = s.total - s.vistos.length, turno = miTurno(s);
     if (turno !== null) return t("jvTurno").replace("{n}", String(turno));
+    // La sala marcó que no está: la línea de al lado le dice que se acerque ya, y nada le dice que el premio es suyo.
+    if (mios.length && salida?.meMarcaron) return "";
     if (salida?.k !== null && salida?.k !== undefined && mios.includes(salida.k)) return t("vvTuyo");
     if (mios.length) return t("vvYaGanaste");
     if (faltan > 0 && salida && seCorto(salida)) return soy.yo() !== null && salida.sigue === t("jvTermino") ? t("vvGracias") : "";
@@ -446,7 +448,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
     const e = salida;
     if (!e) return;
     poner("todos", e.clave, () => {
-      const h = nodo("h1", "vv-t", e.s.turnos ? t("turnsResultTitle") : ts("ganaron")), donde = nodo("div", "vv-tabla"), sigue = nodo("p", "jv-sigue", e.sigue);
+      const h = nodo("h1", "vv-t", e.s.turnos ? t("turnsResultTitle") : ts("ganaron")), donde = nodo("div", "vv-tabla"), sigue = nodo("p", "jv-sigue", loQueSigue(e));
       sigue.setAttribute("role", "status");
       donde.tabIndex = 0;
       escena.append(h, donde, sigue);
@@ -493,12 +495,14 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   };
   /** La noche terminó, o la página de la sala se recargó a mitad de los premios: los que faltan ya no salen acá. */
   const seCorto = (e: NonNullable<typeof salida>): boolean => e.sigue === t("jvTermino") || e.sigue === t("espFinFaltanSala");
-  /** Con quien ganó a la vista, lo que sigue lo dice el pie. Que se cortó va escrito, al lado de los botones. */
+  const loQueSigue = (e: NonNullable<typeof salida>): string => [e.falto, e.sigue].filter(Boolean).join(" ");
+  /** Con quien ganó a la vista, lo que sigue lo dice el pie. Que se cortó, o que no estaba, va escrito al lado de los botones. */
   function ponerQueSeCorto(): void {
     const e = salida, caja = cara === "gano" ? escena.querySelector<HTMLElement>(".vv-acciones") : null;
     if (!e || !caja) return;
     let linea = caja.querySelector<HTMLElement>(".jv-sigue");
-    if (!seCorto(e)) return linea?.remove();
+    const dice = seCorto(e) || (e.falto && e.sigue === t("jvEmpieza")) ? loQueSigue(e) : e.falto;
+    if (!dice) return linea?.remove();
     if (!linea) {
       linea = nodo("p", "jv-sigue");
       linea.setAttribute("role", "status");
@@ -506,7 +510,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       if (suyo) suyo.after(linea);
       else caja.prepend(linea);
     }
-    if (linea.textContent !== e.sigue) linea.textContent = e.sigue;
+    if (linea.textContent !== dice) linea.textContent = dice;
   }
 
   /**
@@ -667,8 +671,10 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       const otraVez = salida?.clave === o.clave;
       if (salida && otraVez && /^(?:gano|todos):/.test(puesta)) {
         salida.sigue = o.sigue;
-        const linea = cara === "todos" ? escena.querySelector(".jv-sigue") : null;
-        if (linea && linea.textContent !== o.sigue) linea.textContent = o.sigue;
+        salida.falto = o.falto;
+        salida.meMarcaron = o.meMarcaron;
+        const linea = cara === "todos" ? escena.querySelector(".jv-sigue") : null, dice = loQueSigue(salida);
+        if (linea && linea.textContent !== dice) linea.textContent = dice;
         ponerQueSeCorto();
         ponerLaSalida();
         ponerElPie(loQueQueda(salida.s));
@@ -679,7 +685,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
       soy.dejar();
       delete capa.dataset.busca;
       const recien = elGolpeDe(s);
-      const e = (salida = { clave: o.clave, s, k: s.recien, terminado: o.terminado, sigue: o.sigue, acciones: null as HTMLElement | null });
+      const e = (salida = { clave: o.clave, s, k: s.recien, terminado: o.terminado, sigue: o.sigue, falto: o.falto, meMarcaron: o.meMarcaron, acciones: null as HTMLElement | null });
       if (o.terminado) e.acciones = armarAcciones(losMios(s).length ? s : null);
       // De a uno se ve a quien acaba de ganar. Con todo terminado hace rato, o si salieron juntos, a todos.
       if (s.recien !== null && (s.total === 1 || !o.terminado || recien !== null)) verGano(e, s.recien, recien);

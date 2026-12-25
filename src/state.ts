@@ -143,6 +143,11 @@ export interface Drawn {
    * mismos shows. Sin esto, cada lugar tuvo el suyo.
    */
   juntosDesde?: number;
+  /**
+   * Los lugares de quienes no estaban cuando salió su nombre, marcados en el momento (`ui/quien-no-esta.ts`). Sus premios se sortean de
+   * nuevo al final, con otro sello. No cambia este sorteo ni su comprobante.
+   */
+  ausentes?: number[];
 }
 
 /** Estado de la pantalla principal. Un solo sorteo por carga de página. */

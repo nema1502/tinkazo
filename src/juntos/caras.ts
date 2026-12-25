@@ -35,8 +35,8 @@ export interface Caras {
   /** `sinLista`: la de ahora todavía no llegó, y no hay dónde buscarse. */
   espera: (o: { cortada: boolean; sinLista: boolean; seSortea: string | null; orden: boolean; personas: number; nombres: { h: string; n: readonly string[] } | null }) => void;
   cuenta: (o: { clave: string; seSortea: string | null; orden: boolean; falta: number | null; ronda: number; juego: string; loLanzaAMano: boolean; nombres: { h: string; n: readonly string[] } | null }) => void;
-  /** Lo que salió. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
-  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean }) => boolean;
+  /** Lo que salió. `falto`: quien ganó y no estaba, si alguien, y `meMarcaron`, si es quien mira. Devuelve si la cara es nueva: entonces hay que conectar sus botones. `quien`: cómo se leyó a cada uno en el juego. */
+  salio: (o: { clave: string; quienes: { nombre: string; quien?: string | undefined; premio: string }[]; sigue: string; terminado: boolean; falto: string; meMarcaron: boolean }) => boolean;
   /** El festejo propio, arriba de lo que salió. */
   mio: (o: { titulo: string; premio: string; linea: string }) => void;
   aviso: (texto: string) => void;
@@ -144,7 +144,7 @@ export function crearCaras(el: HTMLElement): Caras {
         );
         vestirCaras(uno(".espectador-ganadores"), () => paraMostrar(app.frozen?.names ?? []));
       }
-      escribir(uno(".jv-sigue"), o.sigue);
+      escribir(uno(".jv-sigue"), [o.falto, o.sigue].filter(Boolean).join(" "));
       return nueva;
     },
     mio: (o) => {

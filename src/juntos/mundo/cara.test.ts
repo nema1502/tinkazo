@@ -742,6 +742,27 @@ describe("lo que salió", () => {
     expect($(".vv-oir").textContent).toBe("Es tuyo. Acercate a quien organiza.");
   });
 
+  it("a quien marcaron como que no está no le dice que el premio es suyo: le dice que se acerque ya (#744)", async () => {
+    escribe({ ...sellada(), w: 1, z: "Bici" });
+    const [unico = ""] = select(randomnessOf(h.firma), listHash(NOMBRES), NOMBRES.length, 1).map((i) => NOMBRES[i] as string);
+    despues();
+    abrir(unico);
+    await pasar(1_000);
+    golpe(unico);
+    escribe({ ...sellada({ x: "m", m: 1 }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($("#vivo").textContent).toContain("Es tuyo");
+    escribe({ ...sellada({ x: "m", m: 1, r: [unico] }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($("#vivo").textContent).not.toMatch(/Es tuyo|Ya ganaste/);
+    expect($(".vv-acciones .jv-sigue").textContent).toBe("Te marcaron como que no estás. Si estás, acercate ya a quien organiza.");
+    // Apareció: vuelve a ser suyo.
+    escribe({ ...sellada({ x: "m", m: 1 }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($(".vv-acciones .vv-suyo").textContent).toBe("Es tuyo. Acercate a quien organiza.");
+    expect(document.querySelector(".vv-acciones .jv-sigue")).toBeNull();
+  });
+
   it("a quien no le tocó, con todo a la vista se ve con su nombre y que esta vez no, y nada le dice que es suyo", async () => {
     despues();
     abrir(nadie);

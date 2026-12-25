@@ -902,7 +902,7 @@ describe("varios premios", () => {
     expect(noEsta).not.toHaveBeenCalled();
     // En la lista la pregunta puede quedar abajo de lo que se ve: se corre hasta mostrarla entera.
     expect(caja.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: POR_LUGAR });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: POR_LUGAR });
     caja.querySelector<HTMLButtonElement>("[data-ausente-si]")?.click();
     expect(noEsta).toHaveBeenCalledWith(0);
     expect(escena()).toBeNull();
@@ -1110,7 +1110,7 @@ describe("varios premios en un solo show", () => {
 
   it("quien ya tenía su premio sigue en la tabla desde el golpe, y se ve a quién reemplazan los demás", () => {
     sortear("Termo", [1, 3, 4]);
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos", "Beto Ríos"], premio: "Termo" });
     sortear("Termo", [0, 2]);
     const s = show({ ...JUNTOS, ganadores: [0, 2] }), todos = ["Diego LunaTermo", "Eva NinaTermo", "Ana PazTermoEn lugar de Beto Ríos", "Carla SotoTermoEn lugar de Beto Ríos"];
     pantallaDelShow()?.empieza(s);
@@ -1165,7 +1165,7 @@ describe("varios premios en un solo juego (#809)", () => {
 
   it("si alguien no estaba y sus dos premios salen juntos, cada No está es del suyo, y quienes ya habían ganado siguen", async () => {
     sortear("Termo", [1, 3, 4]);
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos", "Beto Ríos"], premio: "Termo" });
     sortear("Termo", [2, 0]);
     const s = show({ ganadores: [2, 0], lugares: [0, 1], total: 2 }), noEsta = vi.fn();
     pantallaDelShow()?.empieza(s);
@@ -1371,7 +1371,7 @@ describe("todos juntos en el mundo del juego", () => {
       pantallaDelShow()?.termina();
       pantallaDelShow()?.resultado(s, resultado({ vistos: [0, 1, 2] }));
       escena()?.querySelector<HTMLButtonElement>(".sg-x")?.click();
-      pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+      pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: "Termo" });
       sortear("Termo", [0, 2]);
       const otro = show({ ganadores: [0, 2], total: 2 });
       pantallaDelShow()?.empieza(otro);
@@ -1407,7 +1407,7 @@ describe("todos juntos en el mundo del juego", () => {
     const m = mundo();
     try {
       sortear("Termo", [1, 3, 4]);
-      pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+      pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: "Termo" });
       sortear("Termo", [0, 2]);
       pantallaDelShow()?.empieza(show({ ganadores: [0, 2], total: 2 }));
       caraDelShow()?.arranca();

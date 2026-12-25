@@ -46,3 +46,33 @@ body[data-mundo] :is(.sg-abajo .ausente-q ~ .ausente-btn, #_#_#_) { padding-inli
 @media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {
   body[data-mundo] :is(.sg.sg:has(.sg-falta-panel) :is(.sg-qr, .sg-x), #_#_#_) { visibility: hidden; }
 }
+/* La marca de quien no está (marcas.ts): al lado de su nombre, con la línea de qué premio se sortea de nuevo. */
+.sg :is(.sg-dice em, .sg-falta-lista small).sg-falto { width: fit-content; white-space: nowrap; padding: .06em .5em .14em; border-radius: .45em; background: #fff6e9; color: #191919; font-size: max(16px, min(2.6vh, 1.6vw)); font-weight: 800; }
+.sg.sg-al-pie .sg-dice em.sg-falto { margin-inline: auto; background: #191919; color: #fff6e9; }
+.sg-falta-dice { margin: 0; color: var(--sg-tinta); font: 700 max(16px, min(3.2vh, 2.2vw))/1.25 var(--sg-letra); text-wrap: balance; }
+/* Con una sola persona, sobre el borde de su cartel. */
+.sg-gano .sg-falta-dice { position: absolute; z-index: 5; left: calc(var(--sg-px) + 10px); top: var(--sg-py); max-width: calc(100vw - var(--sg-px) * 2 - 20px); translate: 0 calc(-100% + 6px); text-wrap: wrap; }
+.sg-gano .sg-falta-dice:not(:empty) { padding: .4em .8em .5em; border-radius: 14px; background: #fff6e9; color: #191919; box-shadow: 0 4px 0 rgb(15 10 28 / .6); }
+/* Con todos juntos, su propio renglón arriba de los botones. */
+.sg-todos .sg-falta-dice { flex: 1 0 100%; grid-column: 1 / -1; text-shadow: var(--sg-borde); }
+.sg-todos .sg-falta-dice:empty { position: absolute; }
+/* En el celular parado, con premios por mostrar: la carta del juego, No está y Más en un renglón. Antes de ver a todos, a lo ancho. */
+.sg-retrato .sg-abajo:has(.cj-carta):has(.sg-marca:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1.2fr)) repeat(2, minmax(0, .8fr)); }
+.sg-retrato .sg-abajo:has(.sg-marca:not([hidden])) .cj-cambia { display: none; }
+@media (max-width: 359px) {
+  .sg-retrato .sg-abajo:has(.sg-marca:not([hidden])) { --sg-foto: none; }
+  .sg-abajo .cj-carta img { display: var(--sg-foto, block); }
+}
+@media (max-width: 699px) and (max-height: 700px) { body[data-mundo] :is(.sg-retrato .sg-abajo:has(.cj-carta) .sg-marca > button, #_#_#_) { gap: 2px; padding: 4px 1px; line-height: 1; } }
+/* A lo ancho no se achica: si no entra, cede la fila de los premios que quedan (que-sigue.ts). */
+.sg-gano:not(.sg-retrato) .sg-abajo > .sg-marca { flex: none; }
+/* Acostado o con el zoom al doble: No está sin su dibujo, la carta sin su signo, y con todos juntos la línea queda para el lector: lo dicen los
+   cartelitos y el botón, y su renglón sacaba a los demás de la pantalla. */
+@media (max-height: 520px) and (min-width: 480px) {
+  .sg-gano .sg-abajo:has(.sg-marca:not([hidden])) .cj-cambia { display: none; }
+  body[data-mundo] :is(.sg-gano .sg-abajo .sg-marca > button, #_#_#_) { padding: 0 10px; }
+  body[data-mundo] :is(.sg-gano .sg-abajo .sg-marca > button, #_#_#_)::before { display: none; }
+  .sg-todos .sg-falta-dice { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.sg-retrato .sg-abajo:has(#sg-ver-todos) .sg-marca { grid-column: 1 / -1; }
+.sg-marca[hidden] { display: none; }

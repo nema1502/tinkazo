@@ -1324,3 +1324,36 @@ describe("el enlace que puede llevar un nombre (#535)", () => {
     expect(hojaDelEnlace()).toMatchObject(dondeEs(corto as string));
   });
 });
+
+describe("quien ganó y no estaba (#744)", () => {
+  it("los celulares se enteran cuando se marca y mientras se arma el reemplazo, y dejan de decirlo si aparece", async () => {
+    const { marcarQuienNoEsta, seVaAReemplazar } = await import("../ui/quien-no-esta");
+    try {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES, 2, { prize: "1.er premio: Bici, 2.º premio: Termo" });
+      salieron([0, 1], 1);
+      avisarQueMostro(f, 1);
+      await pasar(1_500);
+      expect(await leida()).not.toHaveProperty("r");
+      marcarQuienNoEsta(1);
+      await pasar(1_500);
+      expect(await leida()).toMatchObject({ x: "m", m: 1, r: ["Beto"] });
+      marcarQuienNoEsta(1);
+      await pasar(1_500);
+      expect(await leida()).not.toHaveProperty("r");
+      // Se tocó Sortear de nuevo: la lista está sin sellar.
+      seVaAReemplazar(["Beto"]);
+      app.frozen = app.drawn = null;
+      h.nombres = ["Nora", "Dani"];
+      await pasar(4_000);
+      expect(await leida()).toMatchObject({ x: "e", r: ["Beto"] });
+      // Con el reemplazo sellado ya no: es un sorteo como los demás.
+      sellar(["Nora", "Dani"], 1, { raffleId: 8n });
+      await pasar(4_000);
+      const p = await leida();
+      expect([p.x, p.r]).toEqual(["s", undefined]);
+    } finally {
+      seVaAReemplazar([]);
+    }
+  });
+});

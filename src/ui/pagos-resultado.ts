@@ -11,7 +11,7 @@ import {
   pagosActivos,
 } from "../stellar/pagos";
 import { crearLectorDePagos } from "../stellar/pagos-red";
-import { hayCuentas, montarGanadores, type FilaPagable, type ManejadorDePagar } from "./panel-ganadores";
+import { hayCuentas, montarGanadores, type FilaPagable, type ManejadorDePagar, type PanelDeGanadores } from "./panel-ganadores";
 import { pagarPremioEn } from "./pagar-premio";
 import { currentSession, entrar } from "./wallet-ui";
 import { laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
@@ -19,6 +19,7 @@ import { esSesionPropia, hacerDeLaTecla } from "../ingreso/tecla";
 import { textoDelIngreso } from "../ingreso/textos";
 import { loDeAntes } from "../ingreso/las-de-antes";
 import { numeroEnLaV2 } from "../sorteo-clave";
+import { noEsta } from "./quien-no-esta";
 import { deVisitaEnLosDolares, esLaRetomadaParaPagar, hayLaQuePaga, retomarLaQuePaga, volverALaPropia } from "./cuenta-que-paga";
 
 /**
@@ -45,6 +46,26 @@ export function destinoDeLaLista(raffleId: string, puesto: number): string | nul
   if (indice === undefined) return null;
   const entrada = frozen.names[indice];
   return typeof entrada === "string" && esDireccionG(entrada) ? entrada : null;
+}
+
+/** El panel a la vista, y de qué resultado es. */
+let elPanel: { drawn: typeof app.drawn; panel: PanelDeGanadores } | null = null;
+/** El premio de quien no está se sortea de nuevo, y pagarlo acá sería pagarlo dos veces. Sin nadie más a quien pagarle, el panel no se ve. */
+const sinQuienesNoEstan = (caja: HTMLElement): { fuera: (puesto: number) => boolean; alRepasar: (quedan: boolean) => void } => {
+  const { drawn } = app;
+  return {
+    fuera: (puesto) => app.drawn === drawn && noEsta(puesto),
+    alRepasar: (quedan) => {
+      if (app.drawn === drawn) caja.style.display = quedan ? "block" : "none";
+    },
+  };
+};
+/**
+ * Marcaron que alguien no está, o apareció: su fila sale del panel, o vuelve. El panel no se arma de nuevo: otra fila puede tener el pago
+ * abierto, con su monto escrito, o estar pagando.
+ */
+export function mirarQuienesNoEstan(): void {
+  if (elPanel && elPanel.drawn === app.drawn) elPanel.panel.repasar();
 }
 
 export function mostrarPagosDelResultado(): void {
@@ -78,7 +99,9 @@ export function mostrarPagosDelResultado(): void {
   const destinoDe = (puesto: number): string | null => destinoDeLaLista(raffleId, puesto);
   // Con la cuenta de quien ya salió en otra pestaña no se paga nada (#718): el panel muestra el estado y dice cómo seguir.
   const yaSalio = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesion !== null && laCuentaYaSalio();
-  montarGanadores(caja, {
+  caja.style.display = "block";
+  const panel = montarGanadores(caja, {
+    ...sinQuienesNoEstan(caja),
     red: network.name,
     raffleId,
     premio: frozen.prize,
@@ -90,6 +113,7 @@ export function mostrarPagosDelResultado(): void {
     lector,
     ...(sesion && !yaSalio ? { pagar: pagarPremioEn({ red: network.name, raffleId, premio: frozen.prize, activo, pagadoras, desde, destinoDe }) } : {}),
   });
+  elPanel = { drawn, panel };
   // Un typo en la lista de cuentas que pagan no se paga solo: si la bandera está prendida y la
   // configuración trae algo que no es una dirección, se dice en el panel (montarGanadores rellena
   // la caja: el aviso va después, para que no lo borre). Avisa también cuando se descarta solo una de varias.
@@ -102,7 +126,6 @@ export function mostrarPagosDelResultado(): void {
     caja.append(aviso);
   }
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && yaSalio) caja.append(comoPagarSiYaSalio(drawn));
-  caja.style.display = "block";
 }
 
 /** Deja de esperar a que alguien entre para pagar (`comoPagarSiYaSalio`): el panel se vuelve a pintar, o ya es de otro sorteo. */
@@ -447,6 +470,14 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
     };
     void conTope(retoma).then((cuenta) => {
       if (!esperando.delete(cajaDeLaFila)) return;
+      if (noEsta(fila.puesto)) {
+        // Marcaron que no está mientras esperaba: su premio se sortea de nuevo, y esta fila ya no paga.
+        cajaDeLaFila.replaceChildren();
+        if (esperando.size > 0) return;
+        if (cuenta === "tope") volverAOir();
+        else llegoSinNadie(cuenta);
+        return;
+      }
       if (cuenta === "tope") {
         // Sin ninguna fila esperando, el panel vuelve a oír la cuenta que entra: con Elegir mi cuenta de Google se pinta con Pagar premio.
         if (esperando.size === 0) volverAOir();
@@ -482,9 +513,12 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
   };
   const pagar: ManejadorDePagar = Object.assign(pagarLaFila, {
     sinConfirmar: async (fila: FilaPagable): Promise<boolean> => (real?.sinConfirmar ? real.sinConfirmar(fila) : false),
+    enUso: (fila: FilaPagable): boolean => real?.enUso?.(fila) === true,
   });
 
-  montarGanadores(caja, {
+  caja.style.display = "block";
+  const panel = montarGanadores(caja, {
+    ...sinQuienesNoEstan(caja),
     red: network.name,
     raffleId: String(raffleId),
     premio: frozen.prize,
@@ -496,8 +530,8 @@ function pagosConLaSesionPropia(caja: HTMLElement): void {
     lector,
     ...(conLaGuardada ? { pagar } : {}),
   });
+  elPanel = { drawn, panel };
   if (!conLaGuardada) caja.append(comoSeguir());
-  caja.style.display = "block";
   delPanel = caja.firstElementChild;
   vigia.observe(caja, { childList: true });
 }
