@@ -6,6 +6,7 @@ import {
   FICHA_PASAJERA,
   MEMORIA_CREDITOS_MS,
   MEMORIA_SESION_MS,
+  PAUSA_CREDITOS_MS,
   Pollar,
   ULTIMO_CREDITOS_MS,
   VIA_DE_LA_SESION,
@@ -381,6 +382,20 @@ describe("creditos", () => {
     expect(await p.creditos()).toMatchObject({ ok: true, disponibles: 5000 });
     mover(2);
     expect(await p.creditos()).toEqual({ ok: false });
+  });
+
+  it("para contestar enseguida no espera a Pollar más de lo dicho, y con él caído hace rato da el último saldo que se supo, marcado", async () => {
+    let como: "bien" | "caido" | "colgado" = "caido";
+    const { p, mover } = montar(() => (como === "bien" ? saldo(5000) : como === "caido" ? error(500, "X") : new Promise<Response>(() => undefined)));
+    expect(await p.creditosPronto(1_000)).toEqual({ ok: false });
+    como = "bien";
+    mover(PAUSA_CREDITOS_MS + 1);
+    const { leido } = (await p.creditosPronto(1_000)) as { leido: number };
+    como = "colgado";
+    mover(MEMORIA_CREDITOS_MS + 1);
+    expect(await p.creditosPronto(1)).toEqual({ ok: true, disponibles: 5000, leido, viejo: false });
+    mover(86_400_000);
+    expect(await p.creditosPronto(1)).toEqual({ ok: true, disponibles: 5000, leido, viejo: true });
   });
 
   it("sin ninguna lectura buena no hay valor, y una respuesta rota no cuenta como lectura", async () => {

@@ -90,6 +90,8 @@ export interface PorteroFalso {
    * inscripción del evento (`409 evento-devuelto` al pedir el acceso).
    */
   modo: "ok" | "rechaza" | "corte" | "apagado" | "cupo" | "devuelto";
+  /** Con lo apartado para quien pagó: si hoy cabe otro evento. Sin decirlo, el portero no lo mira. */
+  lugar?: boolean;
   /** Los pedidos de acceso (`POST /v1/alta/organizadora`), con la pregunta del panel. No incluye la pregunta de solo lectura. */
   llamadas: { cabeceras: Record<string, string>; cuerpo: unknown }[];
   /** Los eventos que la pregunta de solo lectura (`POST /v1/alta/organizadora/devuelto`) dice que se devolvieron. */
@@ -213,7 +215,10 @@ export async function montarMundoDeActivar(
       if (portero.modo === "rechaza") return responder(401, { motivo: "secreto" });
       if (portero.modo === "apagado") return responder(503, { motivo: "apagada" });
       // Como el portero de verdad: con el secreto bien, un cuerpo sin cuenta es 400 forma y no escribe nada.
-      if (typeof cuerpo !== "object" || cuerpo === null || !("cuenta" in cuerpo)) return responder(400, { motivo: "forma" });
+      if (typeof cuerpo !== "object" || cuerpo === null || !("cuenta" in cuerpo)) {
+        if (portero.lugar === false) return responder(503, { motivo: "apagada", detalle: "sin-lugar" });
+        return responder(400, { motivo: "forma", ...(portero.lugar ? { lugar: true } : {}) });
+      }
       if (portero.modo === "devuelto") return responder(409, { motivo: "evento-devuelto" });
       if (portero.modo === "cupo") return responder(429, { motivo: "cupo", liberaEn: Date.now() + 2 * 3_600_000 });
       return responder(200, { ok: true, ya: false });

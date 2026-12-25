@@ -99,6 +99,11 @@ export interface EventoParaElSitio {
   cortesia: number;
   /** En falso, a la bolsa del día no le queda lugar para un sello más de esta persona: se dice antes del toque. */
   lugar: boolean;
+  /**
+   * Con lo apartado para quien pagó (`apartado.ts`), y solo si esta cuenta tiene un evento de empresa pagado, en curso o sin usar: cuántas
+   * veces más se puede cerrar la lista en él, y qué le falta al servicio para esa noche, si falta algo. Se dice al abrir el panel.
+   */
+  empresa?: { cierres: number; falta?: "creditos" | "red" };
   /** Cuántos sellos más deja el tope de la persona, su número y, sin ninguno, en cuánto vuelve. */
   tope: { quedan: number; max: number; faltaMs: number | null };
 }
@@ -218,11 +223,11 @@ export class Eventos {
 
   /**
    * Anota el sello en su evento, en la transacción que lo reserva. Uno suelto no se anota. `propios`: los eventos que su dueño ya tenía
-   * abiertos. Si abre otro, esos le ceden lo que apartaban: lo apartado es para una noche, y no una vez por cada sorteo que tenga.
+   * abiertos. `cierres`: cuántas tandas por el proveedor da la inscripción de la campaña, si no son las de siempre. Si abre otro, esos le ceden lo que apartaban: lo apartado es para una noche, y no una vez por cada sorteo que tenga.
    */
   anotar(
     plan: Plan,
-    p: { hash: string; dueno: Dueno; llave: boolean; ganadores: number | null | undefined; deCampana: boolean; aparta: number; reserva: number; propios?: readonly number[] },
+    p: { hash: string; dueno: Dueno; llave: boolean; ganadores: number | null | undefined; deCampana: boolean; cierres?: number; aparta: number; reserva: number; propios?: readonly number[] },
     ahora: number,
   ): void {
     if (this.sinTablas || plan.que === "suelto") return;
@@ -234,7 +239,7 @@ export class Eventos {
         p.dueno.cuenta,
         ahora,
         p.llave ? 1 : 0,
-        p.deCampana ? TANDAS_CON_LLAVE : TANDAS_SIN_LLAVE,
+        p.deCampana ? (p.cierres ?? TANDAS_CON_LLAVE) : TANDAS_SIN_LLAVE,
         p.hash,
         p.aparta,
         p.reserva,
@@ -244,7 +249,7 @@ export class Eventos {
     } else {
       evento = plan.evento;
       // Al agrandarse gastó lo que trae la inscripción de una campaña: recibe sus tandas, como si lo hubiera abierto.
-      if (p.deCampana) this.sql.exec("UPDATE eventos SET max_sin_llave = ? WHERE id = ?", TANDAS_CON_LLAVE, evento);
+      if (p.deCampana) this.sql.exec("UPDATE eventos SET max_sin_llave = ? WHERE id = ?", p.cierres ?? TANDAS_CON_LLAVE, evento);
     }
     this.sql.exec(
       "INSERT OR REPLACE INTO eventos_tandas (hash, evento, llave, premios, cortesia, ms) VALUES (?, ?, ?, ?, ?, ?)",
@@ -429,7 +434,7 @@ export class Eventos {
   }
 
   /** Lo que se le dice al sitio, con lo abierto y lo que gastaría cada tanda. */
-  paraElSitio(abiertos: readonly Abierto[], p: { llave: boolean; prendida: boolean; campana: { uno: boolean; dos: boolean; alAgrandar: boolean }; lugar: boolean; tope: EventoParaElSitio["tope"] }, ahora: number): EventoParaElSitio {
+  paraElSitio(abiertos: readonly Abierto[], p: { llave: boolean; prendida: boolean; campana: { uno: boolean; dos: boolean; alAgrandar: boolean; cierres?: number }; lugar: boolean; tope: EventoParaElSitio["tope"]; empresa?: EventoParaElSitio["empresa"] }, ahora: number): EventoParaElSitio {
     const usa: EventoParaElSitio["usa"] = [];
     for (let premios = 1; premios <= PREMIOS_MAXIMO; premios++) {
       const { cuantos } = planDe(abiertos, premios, p.llave, p.prendida);
@@ -443,7 +448,7 @@ export class Eventos {
     return {
       prendida: p.prendida,
       horas: EVENTO_MS / 3_600_000,
-      tandas: p.llave || p.campana.uno ? TANDAS_CON_LLAVE : TANDAS_SIN_LLAVE,
+      tandas: p.llave ? TANDAS_CON_LLAVE : p.campana.uno ? (p.campana.cierres ?? TANDAS_CON_LLAVE) : TANDAS_SIN_LLAVE,
       premios: 50,
       ...(p.campana.uno && p.prendida ? { deCampana: true as const } : {}),
       ...(p.campana.dos && p.prendida ? { deCampanaConDos: true as const } : {}),
@@ -452,6 +457,7 @@ export class Eventos {
       usa,
       cortesia: p.prendida ? (cortesiaDe(abiertos, p.llave)?.quedan ?? 0) : 0,
       lugar: p.lugar,
+      ...(p.empresa ? { empresa: p.empresa } : {}),
       tope: p.tope,
     };
   }

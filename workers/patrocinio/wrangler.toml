@@ -146,7 +146,7 @@ PRECIOS = "sorteo:0.49:1:365"
 # - Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el
 #   proveedor por abrirla.
 # - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
-# - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la
+# - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 1 sorteo): 40, más 30 si la
 #   cuenta es nueva.
 # - Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de
 #   2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.
@@ -282,9 +282,24 @@ EVENTO_CUENTA_UNO = "1"
 # cuentas se admiten en 24 horas entre todas. Sin SALA_SECRETO cargado la ruta contesta 503 apagada. Los días son 10 y no 7: una
 # campaña que se activa sola cierra hasta 7 días después y sortea hasta un día más tarde, y los sorteos tienen que llegar vivos
 # a ese día con margen (una prueba lo exige). Con las variables vacías valen 3 sorteos, 7 días y 30 cuentas.
-ORGANIZADORA_SORTEOS = "3"
+# Un pago da un evento: `ORGANIZADORA_SORTEOS` en 1. Lo pagado antes conserva los sorteos que ya recibió.
+ORGANIZADORA_SORTEOS = "1"
 ORGANIZADORA_DIAS = "10"
 ORGANIZADORAS_DIA = "30"
+# Apartar lo de quien pagó su evento (src/apartado.ts): solo "1" lo prende, con EVENTO_CUENTA_UNO en "1" y las seis de abajo bien
+# escritas. Prendido, lo gratis usa solo los créditos del proveedor que sobran de lo apartado, y los eventos de empresa tienen su propia
+# bolsa de red. Apagado, todo sale de la misma bolsa, como siempre. Cómo se prende: docs/operacion.md, Lo apartado para quien pagó.
+APARTAR_PAGADO = "0"
+# Los créditos que aparta cada evento de empresa (cuatro cierres de lista y uno de margen), cada premio en dólares anunciado y cada evento
+# que alguien compró para su gente (dos cierres), y los que gasta una firma.
+CREDITOS_POR_EVENTO_PAGADO = "100"
+CREDITOS_POR_PREMIO_PAGADO = "88"
+CREDITOS_POR_EVENTO_DE_GENTE = "40"
+CREDITOS_POR_FIRMA = "20"
+# Cuántas veces se puede cerrar la lista por el proveedor en un evento de empresa: la suya y tres por si alguien no aparece.
+CIERRES_POR_EVENTO = "4"
+# La bolsa de red de los eventos de empresa en 24 horas, en stroops: 15 XLM. En caliente: tope_empresa_stroops.
+TOPE_EMPRESA_STROOPS = "150000000"
 # El correo de bienvenida: uno solo por persona, unos 20 minutos después de recibir el regalo, desde la alarma del objeto. Nace
 # apagado: solo "1" lo prende, y prenderlo pide desplegar con la palabra de quien mantiene el proyecto, después de una prueba a
 # una casilla propia y con el renglón de los términos ya publicado. La dirección se lee de la ficha de la persona y no se guarda.

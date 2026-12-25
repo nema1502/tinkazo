@@ -752,10 +752,10 @@ describe("el premio de una campaña cuesta lo de mandar un premio, y no lo de un
 
   it("al mandar, la billetera sabe que es el premio de una campaña", async () => {
     conLaHoraFija();
-    const datos = envio(NUEVO);
+    const datos: DatosDelEnvio = { ...envio(NUEVO), evento: "evento-uno" };
     const xdr = await armarEnvio(datos, "500");
     expect(await depsDelSitio().enviar(xdr, YO, datos)).toBe("listo");
-    expect(retirar).toHaveBeenCalledExactlyOnceWith(xdr, { destino: OTRA, sale: PREMIO.llega + 12_000_000n, nota: datos.nota, envio: true });
+    expect(retirar).toHaveBeenCalledExactlyOnceWith(xdr, { destino: OTRA, sale: PREMIO.llega + 12_000_000n, nota: datos.nota, envio: true, evento: "evento-uno" });
   });
 
   it("(ataque) con el costo de un retiro no se manda un premio, ni un retiro con el de un premio", async () => {

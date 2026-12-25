@@ -158,14 +158,17 @@ export function leerRespuestaDelPago(http: number, cuerpo: unknown): RespuestaDe
   return { tipo: "no", http, motivo, pudoSalir, hash, detalle: textoCorto(cuerpo.detalle), reintentarEn };
 }
 
-/** Manda el sobre firmado al portero, una vez. Nunca lanza: lo que no contesta es `sin-respuesta`. */
-export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string, o: { fetch?: Fetch } = {}): Promise<RespuestaDelPago> {
+/**
+ * Manda el sobre firmado al portero, una vez. Nunca lanza: lo que no contesta es `sin-respuesta`. `evento`: la campaña de la que es el
+ * premio, para que el portero sepa que ese ya salió. Uno de antes no lo mira.
+ */
+export async function pedirElPago(url: string, forma: FormaDelPago, xdr: string, o: { fetch?: Fetch; evento?: string | undefined } = {}): Promise<RespuestaDelPago> {
   const f = o.fetch ?? fetch;
   try {
     const r = await f(`${url}/v1/patrocinio/pago`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ forma, xdr }),
+      body: JSON.stringify({ forma, xdr, evento: o.evento }),
       signal: senalConPlazo(TOPE_PAGO_MS),
     });
     let cuerpo: unknown = null;

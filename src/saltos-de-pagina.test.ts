@@ -62,6 +62,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/abrir-comprobante.ts": [["location.assign(enlace)", "toque"]],
   "src/ui/atras-cierra.ts": [["history.back()", "queda"]],
   "src/ui/aviso-no-cargo.ts": [["location.reload()", "toque"]],
+  "src/ui/campana-lista-a-tiempo.ts": [["location.assign(`mailto:${ESCRIBIR_A}?subject=${encodeURIComponent(tx.asunto)}`)", "toque"]],
   "src/ui/campana-pasar-real.ts": [["location.reload()", "toque"]],
   "src/ui/campana-pendiente.ts": [["location.assign(direccion)", "toque"]],
   "src/ui/campana-sala.ts": [["location.assign(direccion)", "toque"]],

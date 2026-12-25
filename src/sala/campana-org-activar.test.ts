@@ -196,6 +196,12 @@ describe("preguntar antes de cobrar si la sala puede activar", () => {
     expect(x.llamadas[0]?.init.body).toBe("{}");
   });
 
+  it("manda los premios de la campaña si se dicen, y sin lugar para otro evento lo cuenta aparte", async () => {
+    const x = conRespuesta(503, { error: "sin-lugar" });
+    expect(await salaPuedeActivar({ fetch: x.fetch }, SERVICIO, 3)).toBe("sin-lugar");
+    expect(x.llamadas[0]?.init.body).toBe('{"premios":3}');
+  });
+
   it.each<[number, unknown]>([
     [503, { error: "apagada" }],
     [503, { error: "sin-llave" }],

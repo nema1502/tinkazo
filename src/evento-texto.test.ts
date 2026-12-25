@@ -334,23 +334,20 @@ describe.each([
 });
 
 describe("Términos y la devolución si cambia el día", () => {
-  it("dice qué pasa si se cambia el día o la hora, con la devolución menos lo usado y que lo no usado se quita", () => {
+  it("dice qué pasa si se cambia el día o la hora, con la devolución entera si no se selló la lista, y que el evento se quita", () => {
     document.body.innerHTML = cuerpo("terminos.html");
     entorno = AMBOS;
     setLang("en");
     setLang("es");
     const t = dicho(document.querySelector("#inscripcion"));
     expect(t).toContain("Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo");
-    expect(t).toContain("te devolvemos el pago anterior");
-    expect(t).toContain("menos la parte del pago que corresponde a los sorteos que ya usaste");
+    expect(t).toContain("te devolvemos entero el pago anterior si no sellaste su lista");
     expect(t).not.toContain("que esa inscripción te dio");
-    expect(t).toContain("Los que no usaste se quitan");
     expect(t).toContain("nunca paga quien participa");
     setLang("en");
     const e = dicho(document.querySelector("#inscripcion"));
     expect(e).toContain("it is a different event and you pay again");
-    expect(e).toContain("we refund the earlier payment");
-    expect(e).toContain("minus the part of the payment that corresponds to the Live draws you already used");
+    expect(e).toContain("we refund the earlier payment in full if you did not seal its list");
     expect(e).toContain("people taking part never pay");
   });
 });
@@ -486,6 +483,12 @@ describe("los textos nuevos", () => {
       expect(String(T.es[k]), `es.${k}`).toContain("La inscripción incluye los sorteos oficiales de ese evento");
       expect(String(T.en[k]), `en.${k}`).toContain("The sign-up includes the Live draws for that event");
     }
+  });
+
+  it("lo que se devuelve al cambiar el día: entero si no se selló la lista del evento, y una prueba no cuenta", () => {
+    expect(String(T.es.tmEventoDia)).toContain("te devolvemos entero el pago anterior si no sellaste su lista. Una prueba no cuenta. Ese evento se quita.");
+    expect(String(T.en.tmEventoDia)).toContain("we refund the earlier payment in full if you did not seal its list. A test does not count. That event is removed.");
+    expect(readFileSync(resolve("terminos.html"), "utf8")).toContain(String(T.es.tmEventoDia));
   });
 
   it("voseo, sin tuteo", () => {

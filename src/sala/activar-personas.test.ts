@@ -95,7 +95,7 @@ describe("activar una campaña de personas con premios en dólares", () => {
     expect((await m.activar(pedido())).status).toBe(200);
     expect(m.portero.llamadas).toHaveLength(1);
     expect(m.portero.llamadas[0]?.cabeceras["x-sala-secreto"]).toBe(SECRETO_DE_SALA);
-    expect(m.portero.llamadas[0]?.cuerpo).toEqual({ cuenta: m.organizadora.cuenta, evento: EVENTO });
+    expect(m.portero.llamadas[0]?.cuerpo).toEqual({ cuenta: m.organizadora.cuenta, evento: EVENTO, premios: 2, sorteo: HORA_DE_LA_PRUEBA + 7_200_000 });
   });
 
   it("repetir el mismo pedido da la misma firma", async () => {

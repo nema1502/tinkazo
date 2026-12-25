@@ -150,7 +150,7 @@ describe("ningún renglón queda contando sorteos oficiales", () => {
       expect(en, `en ${k}`).not.toMatch(/\bdraws?\b/i);
     }
     if (o.venta) expect(String(textos.es.tmCompraDatos)).toContain("(cuántos eventos, el monto, la nota y cuándo vence)");
-    expect(String(textos.es.tmEventoDia)).toContain("corresponde a lo que ya usaste. Lo que no usaste se quita.");
+    expect(String(textos.es.tmEventoDia)).toContain("Una prueba no cuenta. Ese evento se quita.");
     expect(String(textos.es.tmPatrocinio)).toContain(o.porMes ? "La primera vez, tus 5 eventos gratis valen 60 días." : "Los 3 eventos gratis se dan una sola vez por persona");
     expect(String(textos.es.tmLlaveOtro)).toContain("los eventos que te quedan siguen con tu cuenta de Google");
     expect(String(textos.en.tmLlaveGuarda)).toContain("how many events you have left");
@@ -162,8 +162,8 @@ describe("ningún renglón queda contando sorteos oficiales", () => {
     expect(`${String(textos.es.tmMore1)} ${String(textos.en.tmMore1)}`).not.toMatch(/comprás sorteos|los sorteos de un mismo evento|buy draws|the draws of the same event/);
     // La inscripción no promete todos los sorteos de su evento: lleva a lo que entra en cada uno, con el nombre que tiene en la página.
     for (const k of ["tmEventoB", "tmEventoBDolares"]) {
-      expect(String(textos.es[k])).toContain(`La inscripción trae eventos para sortear. Cuántos sorteos entran en cada uno está en esta página, en ${LO_QUE_ES_UN_EVENTO.es.titulo}.`);
-      expect(String(textos.en[k])).toContain(`The sign-up comes with events for your draws. How many draws fit in each one is on this page, under ${LO_QUE_ES_UN_EVENTO.en.titulo}.`);
+      expect(String(textos.es[k])).toContain(`La inscripción trae un evento para sortear. Cuántos sorteos entran está en esta página, en ${LO_QUE_ES_UN_EVENTO.es.titulo}.`);
+      expect(String(textos.en[k])).toContain(`The sign-up comes with one event for your draws. How many draws fit is on this page, under ${LO_QUE_ES_UN_EVENTO.en.titulo}.`);
       expect(`${String(textos.es[k])} ${String(textos.en[k])}`).not.toMatch(/todos los sorteos|all the draws/);
     }
   });
@@ -242,6 +242,11 @@ it("lo que está escrito en Términos es lo mismo que manda el servicio, con los
   const numero = (nombre: string): number => Number(new RegExp(`export const ${nombre} = (\\d+)`).exec(codigo)?.[1]);
   const regla = { horas: numero("EVENTO_MS"), tandas: numero("TANDAS_CON_LLAVE"), tandasSinLlave: numero("TANDAS_SIN_LLAVE"), premios: 50 };
   expect(regla).toEqual({ horas: 12, tandas: 8, tandasSinLlave: 2, premios: 50 });
+  // El evento de una campaña recibe esos mismos 8 con `APARTAR_PAGADO` apagada, y los de `CIERRES_POR_EVENTO` prendida: el día que se prende,
+  // estos textos cambian con ella (docs/operacion.md, Lo apartado para quien pagó).
+  const prendida = /^APARTAR_PAGADO = "1"$/m.test(readFileSync(resolve(process.cwd(), "workers/patrocinio/wrangler.toml"), "utf8"));
+  expect(LO_QUE_ES_UN_EVENTO.es.terminos[0]?.includes("con un aparato preparado o si es el primer evento en que usás lo que trae la inscripción paga")).toBe(!prendida);
+  expect(LO_QUE_ES_UN_EVENTO.es.precios[2]?.includes("{tandas}")).toBe(!prendida);
   const html = readFileSync(resolve(process.cwd(), "terminos.html"), "utf8");
   for (const l of ["es", "en"] as const) {
     const [a, c] = LO_QUE_ES_UN_EVENTO[l].terminos.map((x) => conNumeros(x, regla, l));

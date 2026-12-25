@@ -403,8 +403,11 @@ async function revisarCosto(tx: TxArmada, opciones: OpcionesDeSello): Promise<vo
   const [{ mandaSola }, { CostoAlto, nivelDelCosto, rojoDelPatrocinio }, { anotar }] = await Promise.all([quienFirma(), import("../stellar/chequeo-red"), import("../stellar/registro-red")]);
   // Con el portero, en Prueba, su tope (#716): por encima, el portero diría que no después de firmar.
   const conPortero = await conElTopeDelPorteroAlSellar(mandaSola, opciones);
-  const nivel = nivelDelCosto(costoXlm, mandaSola ? "patrocinado" : "propio", network.name, conPortero);
-  anotar({ red: network.name, paso: "sellar", nivel, costoXlm, umbralXlm: rojoDelPatrocinio(network.name, conPortero), ...(opciones.pagarConMiCuenta ? { accion: "pagar-con-mi-cuenta" } : {}) });
+  let nivel = nivelDelCosto(costoXlm, mandaSola ? "patrocinado" : "propio", network.name, conPortero);
+  // Una noche cara en Oficial: solo ahí se mira si el evento es de una empresa que lo pagó, con lo mismo que ya se sabe de la cuenta.
+  const pagado = mandaSola && nivel === "rojo" && !conPortero && (await import("../stellar/evento-pagado").then((m) => m.pagaUnEventoDeEmpresa((saber) => pagaElPortero(opciones, saber))).catch(() => false));
+  if (pagado) nivel = nivelDelCosto(costoXlm, "patrocinado", network.name, true, true);
+  anotar({ red: network.name, paso: "sellar", nivel, costoXlm, umbralXlm: rojoDelPatrocinio(network.name, conPortero || pagado, pagado), ...(opciones.pagarConMiCuenta ? { accion: "pagar-con-mi-cuenta" } : {}) });
   if (mandaSola && !opciones.pagarConMiCuenta && nivel === "rojo") throw new CostoAlto(costoXlm);
 }
 

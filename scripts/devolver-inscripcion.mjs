@@ -4,7 +4,7 @@
  * no firma nada y no lee archivos de entorno.
  *
  *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --mirar [--cuenta G...] [--json]
- *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --ref devolucion-0001 [--cuenta G...] [--base <portero>] [--json]
+ *   node scripts/devolver-inscripcion.mjs <archivo de campaña> --ref devolucion-0001 --lista sellada|sin-sellar [--varios] [--cuenta G...] [--base <portero>] [--json]
  *
  * El archivo es el firmado (`{ texto, firma }`, se toma `texto`) o la campaña suelta, con su `evento` y su `organizadora`.
  * `--cuenta` es la cuenta de Tinkazo que recibe el pago (`VITE_COMISION_CUENTA` si no viene).
@@ -15,12 +15,16 @@
  * - Con `--ref`, primero mira la red: si no hay ningún pago de ese evento (el archivo o la cuenta no son los que van) o la lectura
  *   quedó a medias, sale sin tocar el portero, porque marcarlo no se deshace. Con los pagos a la vista le pide al portero que quite
  *   los sorteos sin usar que dio el acceso de esa campaña (`POST /v1/admin/campanas/devolver`, con la clave de cupones de
- *   `TINKAZO_CUPONES_TOKEN`) y que no vuelva a darlo, y después dice cuánto devolver de cada pago: lo pagado menos la parte de los
- *   sorteos ya usados (con 3 dados y 1 usado, dos tercios), menos lo que ya salió de la cuenta que cobra hacia quien pagó con la
+ *   `TINKAZO_CUPONES_TOKEN`) y que no vuelva a darlo, y después dice cuánto devolver de cada pago, menos lo que ya salió de la cuenta que cobra hacia quien pagó con la
  *   misma nota. Repetirlo da los mismos números del portero y descuenta lo ya devuelto: dice cuánto falta. Las salidas hacia quien
  *   pagó sin esa nota se listan aparte, sin restarlas. Lo que salió con la nota hacia una cuenta que no figura entre quienes
  *   pagaron se avisa con ATENCIÓN y tampoco se resta (solo con la lectura entera y con pagos a la vista). La plata la devuelve
  *   a mano quien tiene la llave de la cuenta que recibe.
+ * - Con `--ref` va siempre `--lista`: si la lista de esa campaña se selló o no, mirado antes. El portero no lo puede saber: el evento pagado
+ *   se pudo gastar en una prueba, y la lista se pudo sellar con otro sorteo de la cuenta. Es la regla de los términos (`tmEventoDia`):
+ *   `sin-sellar` se devuelve entero, y `sellada` no se devuelve ni se toca el portero, porque marcarlo no se deshace.
+ * - `--varios`, solo con `--lista sellada`, es para un pago de antes, que dio varios eventos: se devuelve la parte de los que quedan sin usar
+ *   (con 3 dados y 1 usado, dos tercios).
  * - Nunca dice un monto a devolver si la lectura de la red quedó incompleta o el portero contestó números que no se pueden calcular.
  *
  * Salida: 0 listo, 1 uso, archivo malo o ningún pago de ese evento con `--ref`, 2 no se pudo mirar toda la red, el portero no
@@ -40,22 +44,19 @@ const ES_REF = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const DIAS_DE_PAGOS = 60;
 const DOLAR = 10_000_000n;
 const CENTAVO = 100_000n;
-/**
- * Lo que el portero no puede saber: sus `usados` son solo los sorteos del acceso de ESTE evento. Un evento que sorteó con sorteos de
- * otro derecho de la cuenta (un paquete, un cupón, el gratis del mes) sale con 0 usados y se devolvería entero. Por eso, antes de
- * devolver, se mira que el evento no haya sorteado.
- */
+/** Lo que el portero no puede saber: sus `usados` son los sorteos del acceso de ESTE evento, no si su lista se selló ni con qué sorteo. */
 export const AVISO_DE_USADOS =
-  "El portero cuenta como usados solo los sorteos del acceso de este evento. Antes de devolver con --ref, mirá que el evento no haya sorteado: si sorteó con sorteos de otro derecho de la cuenta, el portero dice 0 usados y se devolvería de más.";
+  "Antes de devolver con --ref, mirá que la lista de esta campaña no se haya sellado. El portero cuenta solo los sorteos del acceso de este evento: una lista sellada con otro sorteo de la cuenta sale con 0 usados, y se devolvería de más.";
 
 /** Lee los argumentos. Devuelve las opciones o `{ error }`, sin escribir ningún valor. */
 export function leerOpciones(argv, env = {}) {
-  const o = { archivo: null, mirar: false, json: false, ref: null, cuenta: "", base: PORTERO };
+  const o = { archivo: null, mirar: false, json: false, ref: null, lista: null, varios: false, cuenta: "", base: PORTERO };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--mirar") o.mirar = true;
     else if (a === "--json") o.json = true;
-    else if (a === "--ref" || a === "--cuenta" || a === "--base") {
+    else if (a === "--varios") o.varios = true;
+    else if (a === "--ref" || a === "--lista" || a === "--cuenta" || a === "--base") {
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) return { error: `a ${a} le falta el valor` };
       o[a.slice(2)] = v;
@@ -68,6 +69,9 @@ export function leerOpciones(argv, env = {}) {
   if (!ES_CUENTA.test(o.cuenta)) return { error: "falta la cuenta que recibe (--cuenta o VITE_COMISION_CUENTA)" };
   if (o.mirar === (o.ref !== null)) return { error: "va --mirar o --ref, uno solo" };
   if (o.ref !== null && !ES_REF.test(o.ref)) return { error: "--ref va con letras, números, punto, guion o guion bajo" };
+  if (o.lista !== null && o.lista !== "sellada" && o.lista !== "sin-sellar") return { error: "--lista va con sellada o sin-sellar" };
+  if (o.ref !== null && o.lista === null) return { error: "con --ref va --lista: mirá si la lista de esa campaña se selló, y decilo con sellada o sin-sellar" };
+  if (o.varios && o.lista !== "sellada") return { error: "--varios va solo con --lista sellada: sin sellar se devuelve entero" };
   o.base = o.base.trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[A-Za-z0-9.:-]+$/.test(o.base)) return { error: "--base no es una dirección" };
   return o;
@@ -89,11 +93,12 @@ export function leerCampana(crudo) {
 }
 
 /**
- * Lo que se devuelve de un pago: la parte de los sorteos sin usar, al centavo y hacia abajo. Sin sorteos dados (la sala nunca dio
- * el acceso), el pago entero.
+ * Lo que se devuelve de un pago según `lista`, si se selló la de esa campaña: sin sellar, entero. Sellada, la parte de los sorteos sin usar,
+ * al centavo y hacia abajo, si el pago dio más de uno. Con uno solo, o ninguno, nada.
  */
-export function aDevolver(monto, dados, usados) {
-  if (dados <= 0) return monto;
+export function aDevolver(monto, dados, usados, lista) {
+  if (lista === "sin-sellar") return monto;
+  if (dados <= 1) return 0n;
   const sinUsar = BigInt(Math.max(0, dados - Math.min(usados, dados)));
   return ((monto * sinUsar) / BigInt(dados) / CENTAVO) * CENTAVO;
 }
@@ -169,8 +174,10 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
       problema: "no llegó ningún pago con la nota de ese evento: revisá el archivo y la cuenta que recibe (--cuenta). No se tocó el portero",
     };
   }
+  // Sellada y de un solo evento: no hay nada que devolver, y marcarlo le sacaría a quien pagó lo que le queda de su noche.
+  const nadaQueDevolver = !o.mirar && o.lista === "sellada" && !o.varios;
   let portero = null;
-  if (!o.mirar) {
+  if (!o.mirar && !nadaQueDevolver) {
     let r;
     try {
       r = await pedirPortero("/v1/admin/campanas/devolver", { cuenta: campana.organizadora, evento: campana.evento, ref: o.ref });
@@ -211,18 +218,16 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
     }
     portero = { dados: cuerpo.dados, usados: cuerpo.usados, quitados: cuerpo.quitados, repetido: cuerpo.repetido === true };
   }
-  const pagos = lectura.pagos.map((p) => ({
-    ...p,
-    devolver: portero === null ? null : aDevolver(p.monto, portero.dados, portero.usados),
-  }));
-  const devolver = portero === null ? null : pagos.reduce((a, p) => a + (p.devolver ?? 0n), 0n);
+  const conMonto = portero !== null || nadaQueDevolver;
+  const pagos = lectura.pagos.map((p) => ({ ...p, devolver: conMonto ? aDevolver(p.monto, portero?.dados ?? 1, portero?.usados ?? 0, o.lista) : null }));
+  const devolver = conMonto ? pagos.reduce((a, p) => a + p.devolver, 0n) : null;
   // Lo que ya salió hacia cada cuenta que pagó se resta de lo que le toca: repetir la herramienta dice cuánto falta, no vuelve a decir el total.
   let yaDevuelto = null;
   let falta = null;
   let deMas = null;
   let porCuenta = null;
-  if (portero !== null) {
-    const toca = sumarPorCuenta(pagos.map((p) => ({ de: p.de, monto: p.devolver ?? 0n })), "de");
+  if (conMonto) {
+    const toca = sumarPorCuenta(pagos.map((p) => ({ de: p.de, monto: p.devolver })), "de");
     const salio = sumarPorCuenta(lectura.devueltos, "a");
     porCuenta = [...toca].map(([de, aDevolverA]) => {
       const ya = salio.get(de) ?? 0n;
@@ -247,6 +252,7 @@ export async function informe(o, campana, { modulos: m, pedirPortero, fetch: fet
     deMas,
     completa: true,
     salida: SALIDA.listo,
+    ...(nadaQueDevolver ? { problema: "la lista se selló y ese pago dio un solo evento: no se devuelve nada. No se tocó el portero" } : {}),
   };
 }
 
@@ -312,7 +318,7 @@ const aTexto = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.to
 async function principal() {
   const o = leerOpciones(process.argv.slice(2), process.env);
   if (o.error) {
-    console.error(`${o.error}. Uso: node scripts/devolver-inscripcion.mjs <archivo de campaña> (--mirar | --ref <ref>) [--cuenta G...] [--base url] [--json]`);
+    console.error(`${o.error}. Uso: node scripts/devolver-inscripcion.mjs <archivo de campaña> (--mirar | --ref <ref> --lista sellada|sin-sellar [--varios]) [--cuenta G...] [--base url] [--json]`);
     return SALIDA.uso;
   }
   let campana = null;

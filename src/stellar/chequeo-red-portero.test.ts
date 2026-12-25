@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { type Diagnostico, conElTopeDelPortero, costoAltoDelPortero, esCostoAlto, nivelDelCosto, topeDelPorteroXlm } from "./chequeo-red";
-import { ErrorPortero, errorDeRespuesta } from "./patrocinador";
+import { describe, expect, it, vi } from "vitest";
+import { type Diagnostico, conElTopeDelPortero, costoAltoDelPortero, esCostoAlto, nivelDelCosto, rojoDelPatrocinio, topeDelPorteroXlm } from "./chequeo-red";
+import { ESPERA_SI_PAGO_MS, conElEventoPagado, loSalvaUnEventoPagado, pagaUnEventoDeEmpresa, siLoPago } from "./evento-pagado";
+import { ErrorPortero, type EstadoDelPatrocinio, errorDeRespuesta, estadoDelPatrocinio, olvidarElEstado } from "./patrocinador";
 
 /**
  * La red de prueba llena (#716). Cuando el estado de la red pasa su objetivo, sellar en Prueba sube de unos centavos a más
@@ -63,6 +64,91 @@ describe("el tope del portero, solo en Prueba", () => {
       expect(nivelDelCosto(0.25, "patrocinado", "mainnet", conPortero)).toBe("verde");
       expect(nivelDelCosto(0.3, "patrocinado", "mainnet", conPortero)).toBe("amarillo");
       expect(nivelDelCosto(0.34, "patrocinado", "mainnet", conPortero)).toBe("rojo");
+    }
+  });
+});
+
+describe("una noche cara, con un evento de empresa pagado", () => {
+  const caro = (o: Partial<Diagnostico> = {}) => diag({ red: "mainnet", rojoXlm: 0.33, costoXlm: 0.6, nivel: "rojo", caso: "costo-alto", casos: [{ caso: "costo-alto", nivel: "rojo" }], ...o });
+
+  it("con el portero llega hasta 0,9 y no más, y lo gratis se corta donde siempre", () => {
+    expect([rojoDelPatrocinio("mainnet", true, true), rojoDelPatrocinio("mainnet", true), rojoDelPatrocinio("mainnet")]).toEqual([0.9, 0.33, 0.33]);
+    expect(nivelDelCosto(0.9, "patrocinado", "mainnet", true, true)).toBe("amarillo");
+    expect(nivelDelCosto(0.91, "patrocinado", "mainnet", true, true)).toBe("rojo");
+    expect(nivelDelCosto(0.34, "patrocinado", "mainnet", true, false)).toBe("rojo");
+    // Si paga Pollar, manda su tope: haber pagado no lo mueve. Y en Prueba no hay eventos pagados.
+    expect(nivelDelCosto(0.34, "patrocinado", "mainnet", false, true)).toBe("rojo");
+    expect(rojoDelPatrocinio("testnet", true, true)).toBe(0.9);
+  });
+
+  it("la caja roja pasa a aviso y deja sellar, y con otro problema a la vista no", () => {
+    expect(conElEventoPagado(caro(), true)).toMatchObject({ nivel: "amarillo", caso: "costo-alto", rojoXlm: 0.9 });
+    for (const d of [caro({ costoXlm: 0.95 }), caro({ restaurar: true }), caro({ pagador: "propio" }), caro({ caso: "rpc-caido", casos: [{ caso: "rpc-caido", nivel: "rojo" }] })]) {
+      expect(loSalvaUnEventoPagado(d)).toBe(false);
+      expect(conElEventoPagado(d, true)).toBe(d);
+    }
+    const d = caro();
+    expect(conElEventoPagado(d, false)).toBe(d);
+  });
+
+  it("al sellar vale lo que se supo antes del toque, aunque el portero ya no conteste: a quien pagó no se le corta por una pregunta de más", async () => {
+    const cuenta = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+    const evento = { prendida: true, horas: 12, tandas: 4, premios: 50, abierto: null, usa: [{ hasta: 300, usa: 1 }], cortesia: 0, lugar: true, tope: { quedan: 9, max: 12, faltaMs: null }, empresa: { cierres: 4 } };
+    const cupo = { prendido: true, rige: "portero", mes: "2026-12", sellos: { usados: 0, max: 20, quedan: 1 }, sorteos: { usados: 0, max: 40, quedan: 40 }, liberaEn: Date.UTC(2027, 0, 1), oficial: { acceso: true, sorteos: { quedan: 1, proximoVence: null }, evento } };
+    const caido = vi.fn(async () => Promise.reject(new Error("corte")));
+    vi.stubGlobal("fetch", caido);
+    const rige = async (saber: (g: string) => Promise<EstadoDelPatrocinio>) => (await saber(cuenta)).rige === "portero";
+    try {
+      olvidarElEstado();
+      // Hace una hora: ya pasó lo que vale una respuesta para no preguntar de nuevo.
+      const antes = await estadoDelPatrocinio(cuenta, { url: "https://pm.example.org", ahora: () => Date.now() - 3_600_000, fetch: async () => new Response(JSON.stringify(cupo), { status: 200 }) });
+      expect(antes.rige).toBe("portero");
+      expect(await pagaUnEventoDeEmpresa(rige)).toBe(true);
+      expect(caido).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+      olvidarElEstado();
+    }
+  });
+
+  it("la caja no espera la respuesta del servicio: vale lo último que se supo y, sin saber nada, hay un tope corto", async () => {
+    const cuenta = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
+    const evento = { prendida: true, horas: 12, tandas: 4, premios: 50, abierto: null, usa: [{ hasta: 300, usa: 1 }], cortesia: 0, lugar: true, tope: { quedan: 9, max: 12, faltaMs: null }, empresa: { cierres: 4 } };
+    const cupo = { prendido: true, rige: "portero", mes: "2026-12", sellos: { usados: 0, max: 20, quedan: 1 }, sorteos: { usados: 0, max: 40, quedan: 40 }, liberaEn: Date.UTC(2027, 0, 1), oficial: { acceso: true, sorteos: { quedan: 1, proximoVence: null }, evento } };
+    const colgado = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubEnv("VITE_PATROCINIO_URL_TESTNET", "https://pm.example.org");
+    vi.stubGlobal("fetch", colgado);
+    vi.useFakeTimers();
+    try {
+      olvidarElEstado();
+      await estadoDelPatrocinio(cuenta, { url: "https://pm.example.org", ahora: () => Date.now() - 3_600_000, fetch: async () => new Response(JSON.stringify(cupo), { status: 200 }) });
+      // En el toque no pregunta nada.
+      expect(await siLoPago(caro(), cuenta)).toMatchObject({ nivel: "amarillo" });
+      expect(colgado).not.toHaveBeenCalled();
+      // Con la página quieta tampoco espera, y se pone al día de fondo.
+      expect(await siLoPago(caro(), cuenta, () => undefined)).toMatchObject({ nivel: "amarillo" });
+      expect(colgado).toHaveBeenCalledTimes(1);
+      olvidarElEstado();
+      const d = caro();
+      const espera = siLoPago(d, cuenta);
+      await vi.advanceTimersByTimeAsync(ESPERA_SI_PAGO_MS);
+      expect(await espera).toBe(d);
+      // Lo que se sabía cambió: contesta de fondo que ahora sí lo pagó, y avisa una vez. Con otra cuenta: la pregunta de antes sigue colgada.
+      const otra = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
+      const gratis = { ...cupo, oficial: { ...cupo.oficial, evento: { ...evento, empresa: undefined } } };
+      olvidarElEstado();
+      await estadoDelPatrocinio(otra, { url: "https://pm.example.org", ahora: () => Date.now() - 3_600_000, fetch: async () => new Response(JSON.stringify(gratis), { status: 200 }) });
+      vi.stubGlobal("fetch", async () => new Response(JSON.stringify(cupo), { status: 200 }));
+      const alSaberse = vi.fn();
+      expect((await siLoPago(caro(), otra, alSaberse)).nivel).toBe("rojo");
+      await vi.waitFor(() => expect(alSaberse).toHaveBeenCalledTimes(1));
+      expect((await siLoPago(caro(), otra, alSaberse)).nivel).toBe("amarillo");
+      expect(alSaberse).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      olvidarElEstado();
     }
   });
 });
