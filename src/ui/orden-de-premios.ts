@@ -43,6 +43,16 @@ export function seCuentaComoSalen(sello: object | null): boolean {
 /** El número de un premio, contando desde uno: `va` es el orden en que sale, y `lugar`, el suyo en lo sellado. */
 export const numeroDelPremio = (sello: object | null, va: number, lugar: number): number => (seCuentaComoSalen(sello) ? va : lugar);
 
+/**
+ * Los lugares (desde cero) como se los ve a todos juntos: el primero va al medio del podio y en lo más alto. Con todos los premios en un
+ * juego (`Frozen.enUnJuego`) nadie los vio salir de a uno, así que manda el número de la ventana de los premios: ahí el 1 es el mayor, y en
+ * lo sellado ocupa el último lugar. De a uno, el mayor es el que salió al final, el lugar 1. Quién ganó qué no cambia.
+ */
+export const porSuNumero = (enUnJuego: boolean | undefined, lugares: readonly number[], prize: string): number[] => {
+  const alReves = enUnJuego && premiosDistintos(prize);
+  return [...lugares].sort((a, b) => (alReves ? b - a : a - b));
+};
+
 const cuantosSon = (grupos: readonly Iguales[]): number => grupos.reduce((s, g) => s + g.son, 0);
 const enLinea = (premios: readonly string[], mas: number, idioma: string): string =>
   new Intl.ListFormat(idioma, { type: "conjunction" }).format(mas ? [...premios, `${mas} ${idioma === "es" ? "más" : "more"}`] : premios);

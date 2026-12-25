@@ -9,7 +9,8 @@ const armar = vi.hoisted(() => vi.fn((_d: object) => ({})));
 vi.mock("../../ui/show/escena", () => ({ armarEscena: armar, pintarGano: () => undefined }));
 vi.mock("../../ui/show/ganaron", () => ({}));
 
-import { mandarMiFoto, pintarAQuienGano, type LoQueSalio } from "./gano";
+import { app } from "../../state";
+import { listaDeTexto, mandarMiFoto, pintarAQuienGano, type LoQueSalio } from "./gano";
 
 const s: LoQueSalio = { nombres: ["Ana Quispe", "Beto Rojas"], ganadores: [0], vistos: [0], recien: 0, total: 2, turnos: false, premio: "Bici" };
 beforeEach(() => abre.mockReset());
@@ -27,6 +28,24 @@ describe("mandar mi foto", () => {
     sigue = false;
     await va;
     expect(abre).not.toHaveBeenCalled();
+  });
+});
+
+describe("todos los que salieron, en el celular", () => {
+  it("van como en la pantalla grande: con todos en un juego, el premio 1 primero, y si no, como siempre", () => {
+    const poner = (enUnJuego: boolean): void => void (app.frozen = { enUnJuego } as unknown as typeof app.frozen);
+    poner(true);
+    const dice = (premio: string, vistos = [0, 1, 2]): (string | null)[] => [...listaDeTexto({ nombres: ["Ana Quispe", "Beto Rojas", "Nora Flores"], ganadores: [1, 2, 0], vistos, recien: null, total: 3, turnos: false, premio }, null).children].map((li) => li.textContent);
+    try {
+      // En lo sellado el premio 1 ocupa el último lugar (`orden-de-premios.ts`).
+      const tres = "1.er premio: Termo, 2.º premio: Polera, 3.er premio: Bici";
+      expect(dice(tres)).toEqual(["Ana Quispe Bici", "Nora Flores Polera", "Beto Rojas Termo"]);
+      expect(dice("Termo")).toEqual(["Beto Rojas Termo", "Nora Flores Termo", "Ana Quispe Termo"]);
+      poner(false);
+      expect(dice(tres)).toEqual(["Beto Rojas Termo", "Nora Flores Polera", "Ana Quispe Bici"]);
+    } finally {
+      app.frozen = null;
+    }
   });
 });
 

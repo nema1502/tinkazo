@@ -4,7 +4,7 @@ import { getLang } from "../../i18n";
 import { isTurnOrder } from "../../modos/turnos";
 import { nombreDePersona } from "../../participaciones";
 import { app } from "../../state";
-import { lugaresVistos, lugarRecienVisto } from "../../ui/orden-de-premios";
+import { lugaresVistos, lugarRecienVisto, porSuNumero } from "../../ui/orden-de-premios";
 import { premioDeLugarEn } from "../../ui/lugares-de-meta";
 import { nodo, quieto } from "../../ui/mundo/piezas";
 import type { Ganador } from "../../ui/show/ganaron";
@@ -148,10 +148,13 @@ export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: numb
   document.addEventListener("visibilitychange", () => document.hidden || baile.volver(), { signal: fin.signal });
 }
 
+/** Los que ya salieron, en el mismo orden que en la pantalla grande. */
+const enOrden = (s: LoQueSalio): number[] => porSuNumero(app.frozen?.enUnJuego, s.vistos, s.premio);
+
 /** Lo mismo que la tabla de abajo, escrito y sin bajar nada: quién ganó se sabe aunque el show no haya llegado. */
 export function listaDeTexto(s: LoQueSalio, yo: string | null): HTMLOListElement {
   const lista = nodo("ol", "vv-llana espectador-ganadores");
-  for (const k of s.vistos) {
+  for (const k of enOrden(s)) {
     const nombre = nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? ""), premio = premioDe(s, k), li = nodo("li", nombre === yo ? "soy" : "");
     li.append(nodo("b", "", s.turnos ? `${k + 1}. ${nombre}` : nombre));
     if (premio) li.append(" ", nodo("span", "", premio));
@@ -164,7 +167,7 @@ export function listaDeTexto(s: LoQueSalio, yo: string | null): HTMLOListElement
 export async function tablaDeTodos(s: LoQueSalio, yo: string | null): Promise<HTMLOListElement> {
   const [{ gentioDe, munecosEnLaTabla }, , { tablaDeGanadores }] = await bajarLaEscena();
   const g = gentioDe(s.nombres);
-  const ganadores = s.vistos.map((k): Ganador => {
+  const ganadores = enOrden(s).map((k): Ganador => {
     const linea = s.nombres[s.ganadores[k] ?? -1] ?? "";
     return { nombre: g.persona(linea), clave: g.clave(linea), premio: premioDe(s, k), lugar: k };
   });

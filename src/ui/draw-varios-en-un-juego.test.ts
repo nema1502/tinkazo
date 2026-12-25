@@ -198,6 +198,19 @@ it("todos en un juego se repite en un juego, y la tarjeta dice cuántos ganan y 
   expect((await juega(1)).ganan).toEqual(["Carla", "Ana", "Eva", "Beto", "Hugo"]);
 });
 
+it("con premios distintos en un juego la tarjeta los dice como la ventana: el 1, que en lo sellado va último, primero", async () => {
+  const { state, draw } = await noche(undefined, CINCO, true);
+  draw.verDeNuevo();
+  expect(tarjeta()).toContain("Gorra, Libro, Taza y 2 más");
+  // El juego y quién gana qué no cambian.
+  expect((await juega(1)).ganan).toEqual(["Carla", "Ana", "Eva", "Beto", "Hugo"]);
+  // El celular de quien mira dice lo mismo, también antes de tener el sello.
+  state.app.frozen = state.app.drawn = null;
+  document.querySelectorAll(".game-card").forEach((x) => x.remove());
+  void draw.showALaPar({ personas: 8, premios: 5, orden: false, resultado: Promise.resolve(undefined), deAUno: false, todos: true, premio: CINCO }).cancelar();
+  expect(tarjeta()).toContain("Gorra, Libro, Taza y 2 más");
+});
+
 it("la ruleta con los que faltan gira una sola vez con una flecha por premio, no lleva a quienes ya ganaron y promete lo que dura", async () => {
   const { state, draw } = await noche(2);
   state.app.game = "wheel";

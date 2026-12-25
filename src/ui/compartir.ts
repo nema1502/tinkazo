@@ -16,7 +16,7 @@ import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
-import { premiosEnLaFoto } from "./orden-de-premios";
+import { porSuNumero, premiosEnLaFoto } from "./orden-de-premios";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
@@ -91,6 +91,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   gente?: readonly string[];
   /** El nombre del evento, si tiene: va arriba en la foto. */
   evento?: string;
+  /** Salieron todos en un juego (`como-salen.ts`): la foto los pone como el podio, el premio 1 primero. */
+  enUnJuego?: boolean;
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -188,12 +190,13 @@ const dibujada = (fila: Fila, nombre: string, premio: string, gente?: readonly s
  * - varias y un solo texto que no dice de quién es: los nombres con su número de lugar y el texto como se escribió. En el sorteo de
  *   una empresa sí se sabe: todos los premios son iguales.
  */
-function quienYQue(lang: Lang, d: DatosSorteo, juntar: boolean): Pick<DatosDeFoto, "filas" | "premio" | "numeradas"> {
+function quienYQue(lang: Lang, dados: DatosSorteo, juntar: boolean): Pick<DatosDeFoto, "filas" | "premio" | "numeradas"> {
+  const orden = porSuNumero(dados.enUnJuego, [...dados.ganadores.keys()], dados.premio), d = { ...dados, ganadores: orden.map((k) => dados.ganadores[k] ?? "") };
   const personas = juntar ? [...new Set(d.ganadores)] : d.ganadores;
   const conDibujo = (filas: Fila[], suyo: (i: number) => string, de: readonly string[] = personas): Fila[] => filas.map((fila, i) => dibujada(fila, de[i] ?? fila.nombre, suyo(i), d.gente));
   const filas = filasDe(lang, d.ganadores, juntar, !d.equipos);
   const lugares = lugaresDeMeta(d.premio);
-  const deLugar = lugares ? d.ganadores.map((_, i) => premioDeLugarEn(d.premio, i + 1) ?? "") : null;
+  const deLugar = lugares ? orden.map((k) => premioDeLugarEn(d.premio, k + 1) ?? "") : null;
   if (filas.length === 1) {
     const suyos = deLugar ? [...new Set(deLugar.filter(Boolean))] : [d.premio];
     return { filas: conDibujo(filas, () => suyos[0] ?? ""), premio: deLugar ? premiosALaVista(lang, suyos) : d.premio };

@@ -430,7 +430,7 @@ describe("en un evento con varias listas", () => {
     await abrir({ ganan: [2, 2], premio: "1.er premio: Bici, 2.º premio: Termo" }, { alAbrir: "video" });
     await calma();
     const suyos = [...document.querySelectorAll<HTMLButtonElement>(".vd-cual")].slice(1);
-    expect(suyos.map((b) => b.textContent)).toEqual(["Carla Soto, Bici", "Carla Soto, Termo"]);
+    expect(suyos.map((b) => b.textContent)).toEqual(["Carla Soto, Termo", "Carla Soto, Bici"]);
     for (const b of suyos) {
       b.click();
       await calma();

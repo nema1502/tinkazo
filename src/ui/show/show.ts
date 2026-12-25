@@ -25,7 +25,7 @@ import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
 import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
-import { lugarDelProximoShow, numeroDelPremio, ordenDeMuestra } from "../orden-de-premios";
+import { lugarDelProximoShow, numeroDelPremio, ordenDeMuestra, porSuNumero } from "../orden-de-premios";
 import { pintarQrDelComprobante } from "../qr";
 import { seAgranda } from "../qr-tocar";
 import { SELECTOR } from "../recomendar";
@@ -39,7 +39,7 @@ import { pasarEnCuadritos } from "./cuadritos";
 import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
 import { esQuienMira, ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { armarEscena, dondeVa, LETRA, losQueSeVen, MOMENTOS, pedazosDeLaEscena, pintarGano, TAPA_S, type DatosDeGano, type Escena } from "./escena";
-import { acomodarLaTabla, ADELANTE, ponerNoEsta, subirAlEscenario, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import { acomodarLaTabla, ADELANTE, pisoDeLaLista, ponerNoEsta, subirAlEscenario, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
 import { figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
@@ -99,8 +99,8 @@ let munecos = false;
 let capa: Capa | null = null;
 /** Los muñecos de la escena de este show, que se copian mientras corre el juego. */
 let delFinal: MunecosDelFinal | null = null;
-/** El sorteo anterior de este premio, si alguien no estaba: quiénes siguen y a quién se reemplaza. */
-let previos: { ganadores: Ganador[]; falto: string } | null = null;
+/** El sorteo anterior de este premio, si alguien no estaba: quiénes siguen, a quién se reemplaza y en qué puesto se lo veía. */
+let previos: { ganadores: Ganador[]; falto: string; hueco: number } | null = null;
 let tapaDesde = Infinity;
 
 export const gentioDe = (nombres: readonly string[]): Gentio => (gentio = laGenteDe(nombres));
@@ -471,9 +471,6 @@ function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["d
 }
 
 /* ------------------------------------------------------------ todos juntos */
-/** La letra más chica que se lee desde lejos en la lista de quienes ganaron. */
-const pisoDeLaLista = (): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * 0.026)));
-
 const altoDeLosBotones = ({ raiz }: Capa): void => raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
 function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: ResultadoParaVer | null, conElMundo = false): Capa {
   // El mundo de la escena que se cierra pasa a esta.
@@ -620,7 +617,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, junto
     acomodar();
     // Si en ese cuadro se armó el podio, o el mundo se cayó, ya se volvió a medir adentro: con esa alcanza.
     if (!c.mundo || !medido || vez !== esta) return;
-    const letra = alPie ? letraAlPie(tabla(), c.mundo.podios(true), botones - 8, Math.round(Math.min(innerHeight * 0.05, 56)), pisoDeLaLista(), retrato ? 4 : cuantos > 3 ? 2 : 3) : null;
+    const piso = pisoDeLaLista(cuantos), letra = alPie ? letraAlPie(tabla(), c.mundo.podios(true), botones - 8, Math.round(Math.min(innerHeight * 0.05, 56)), piso, retrato ? 4 : cuantos > 3 ? 2 : 3) : null;
     if (letra !== null) return void tabla().style.setProperty("--l", `${letra}px`);
     if (alPie) {
       alPie = false;
@@ -633,7 +630,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, junto
     const titulo = arriba ? arriba.offsetTop + arriba.offsetHeight : 0, lista = tabla();
     c.raiz.classList.toggle("sg-con-boton", conSuBoton());
     lista.classList.remove("sg-dos");
-    lista.style.setProperty("--l", `${pisoDeLaLista()}px`);
+    lista.style.setProperty("--l", `${piso}px`);
     const pide = Math.min(...[false, true].map((apretada) => {
       lista.classList.toggle("sg-apretada", apretada);
       return altoDeLaLista(lista);
@@ -647,10 +644,10 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, junto
       en = { ...en, libre: { ...en.libre, h: (alto ?? pie) - en.libre.y } };
       deSiempre();
     };
-    const alto = altoConLista(innerHeight, { titulo, botones: pie, pide: pide + loQueRodeaLaLista(pisoDeLaLista(), innerHeight, separacion(c.raiz)), quiere: en.libre.y + en.libre.h, conElDedo });
+    const alto = altoConLista(innerHeight, { titulo, botones: pie, pide: pide + loQueRodeaLaLista(piso, innerHeight, separacion(c.raiz)), quiere: en.libre.y + en.libre.h, conElDedo });
     repartir(alto);
     // Donde la mira toda la sala nadie la recorre: si aun así no entró, o entró con una letra que no se lee, el alto es todo de ella.
-    if (alto !== null && !conElDedo && (lista.scrollHeight > lista.clientHeight + 1 || parseFloat(lista.style.getPropertyValue("--l")) < pisoDeLaLista())) repartir(null);
+    if (alto !== null && !conElDedo && (lista.scrollHeight > lista.clientHeight + 1 || parseFloat(lista.style.getPropertyValue("--l")) < piso)) repartir(null);
     cuadro(hora());
   };
   if (juntos && !quieta) {
@@ -802,7 +799,7 @@ function ponerLosBotones(c: Capa, r: ResultadoParaVer, op: { ultimo: (() => void
   if (c.raiz.classList.contains("sg-todos")) conElResto(c, (_, q) => q.siCambiaDeAlto(abajo, c));
 }
 
-/** Pagar, ¿Quién falta?, el Amigo secreto, el QR agrandado y el aviso de Compartir se usan recién con el resultado a la vista: bajan con la página quieta, y no pesan en el show. */
+/** Pagar, ¿Quién falta?, el Amigo secreto, el QR agrandado, el enlace corto que tarda y el aviso de Compartir se usan recién con el resultado a la vista: bajan con la página quieta, y no pesan en el show. */
 let resto: [typeof import("./pagar"), typeof import("./quien-falta"), unknown, unknown] | null = null;
 const prepararElResto = async (): Promise<NonNullable<typeof resto>> => (resto = await conTodosSusEstilos(Promise.all([import("./pagar"), import("./quien-falta"), import("./despues.css"), import.meta.env.VITE_VIDEO_DESCARGA === "0" ? null : import("../video/en-el-show.css")])));
 /**
@@ -955,6 +952,7 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
     }
     // El enlace largo de una lista grande no entra en un QR: su lugar espera al corto, y si no llega se va.
     if (!entra && mia === vuelta) sinQr();
+    if (r.corto && enlace === link) conElResto(c, (_, q) => q.insistirConElCorto(c, link, sigue, (otro) => ((enlace = otro), pintar())));
   };
   const medir = c.medir;
   c.medir = () => {
@@ -974,27 +972,29 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   });
 }
 
-/** Quiénes ganaron los lugares `lugares`, y quienes ya tenían su premio cuando alguien no estaba. `ganadores`: por lugar. */
+/** Quiénes ganaron los lugares `lugares`, y quienes ya tenían su premio cuando alguien no estaba. El premio mayor va primero, que en el podio es al medio y arriba. `ganadores`: por lugar. */
 function ganadoresDe(s: ShowQueEmpieza, lugares: readonly number[], ganadores: readonly number[] = app.drawn?.winners ?? []): Ganador[] {
   const g = gentioDe(s.nombres), antes = s.sinResultado ? null : previos;
-  const deAhora = [...lugares].sort((a, b) => a - b).map((k): Ganador => {
+  const deAhora = porSuNumero(app.frozen?.enUnJuego, lugares, s.premio).map((k): Ganador => {
     const linea = s.nombres[ganadores[k] ?? -1] ?? "";
-    return { nombre: g.persona(linea), clave: g.clave(linea), premio: s.stand ? "" : premioDe(s, k), lugar: k, persona: ganadores[k] ?? -1, ...(antes ? { enLugarDe: antes.falto, mayor: k === 0 && !antes.ganadores.some((p) => p.mayor) } : { mayor: k === 0 }) };
+    return { nombre: g.persona(linea), clave: g.clave(linea), premio: s.stand ? "" : premioDe(s, k), lugar: k, persona: ganadores[k] ?? -1, enLugarDe: antes?.falto };
   });
-  // Quienes ya habían ganado cuando alguien no estaba: su lugar es del sorteo anterior, y desde acá no se tocan.
-  return [...(antes?.ganadores ?? []).map((p) => ({ ...p, lugar: -1, persona: s.nombres.indexOf(p.nombre) })), ...deAhora];
+  // Quienes ya habían ganado cuando alguien no estaba: su lugar es del sorteo anterior, y desde acá no se tocan. Quien reemplaza va en el puesto que quedó libre.
+  const van = (antes?.ganadores ?? []).map((p): Ganador => ({ ...p, lugar: -1, persona: s.nombres.indexOf(p.nombre) }));
+  van.splice(antes?.hueco ?? 0, 0, ...deAhora);
+  return van;
 }
 
 /** El personaje de un nombre del show o, para la escena fija de las capturas, el de su nombre a secas. */
 const claveDe = (nombre: string): Clave | null => gentio?.clave(nombre) ?? clave(nombre);
 
-/** La escena fija (`?pose=`) no pasa por `draw.ts`: quiénes y cuántos salen de lo que dejó puesto. */
-const deLaEscenaFija = (): ShowQueEmpieza | null =>
+/** El sorteo que está puesto, con todos sus premios. La escena fija (`?pose=`) no pasa por `draw.ts`: quiénes y cuántos salen de acá. */
+const elQueEsta = (): ShowQueEmpieza | null =>
   app.frozen && app.drawn
-    ? { nombres: app.frozen.names, ganadores: app.drawn.winners, premio: app.frozen.prize, vistos: [], total: app.drawn.winners.length, turnos: false, stand: false }
+    ? { nombres: paraMostrar(app.frozen.names), ganadores: app.drawn.winners, premio: app.frozen.prize, vistos: [], total: app.drawn.winners.length, turnos: false, stand: false }
     : null;
 
-const enLaEscenaFija = (): ShowQueEmpieza | null => (new URLSearchParams(location.search).has("pose") ? deLaEscenaFija() : null);
+const enLaEscenaFija = (): ShowQueEmpieza | null => (new URLSearchParams(location.search).has("pose") ? elQueEsta() : null);
 
 /** Lo de la fiesta que es igual para todos, mientras la sala lee el título: la gente de la lista y los premios. La segunda vez no hace nada. */
 function prepararLaFiesta(): void {
@@ -1171,30 +1171,24 @@ export function montarElShow(): void {
         previos = null;
         return;
       }
-      const { drawn, frozen } = app;
-      if (!drawn || !frozen) return;
-      const s = { nombres: paraMostrar(frozen.names), ganadores: drawn.winners, premio: frozen.prize, vistos: [], total: drawn.winners.length, turnos: false, stand: false };
-      previos = { falto: quien.nombre, ganadores: ganadoresDe(s, drawn.winners.map((_, k) => k)).filter((g) => g.nombre !== quien.nombre) };
+      const s = elQueEsta();
+      if (!s) return;
+      const eran = ganadoresDe(s, s.ganadores.map((_, k) => k)), ganadores = eran.filter((g) => g.nombre !== quien.nombre), hueco = eran.findIndex((g) => g.nombre === quien.nombre);
+      // Con el mismo premio para todos no hay puesto que cuidar: quien reemplaza va al final.
+      previos = { falto: quien.nombre, ganadores, hueco: eran.some((g) => g.premio !== eran[0]?.premio) ? hueco : ganadores.length };
     },
     amigo(volverA) {
       const { frozen } = app, tarjetas = $("winner-cards");
       if (!frozen || !tarjetas) return false;
-      const nombres = paraMostrar(frozen.names), g = gentioDe(nombres), van = vanLosMunecos(g.todos.map((q) => q.clave));
-      tarjetas.querySelectorAll(".amigo-lista > li").forEach((li, i) => {
-        const cara = nodo("span", "sg-quien"), suya = g.clave(nombres[i] ?? ""), muneco = van ? copiaDelRetrato(suya) : null;
-        if (muneco) cara.append(muneco);
-        else cara.classList.add("sg-vacio");
-        li.prepend(cara);
-      });
+      const nombres = paraMostrar(frozen.names), g = gentioDe(nombres);
       const c = abrirCapa("sg-todos sg-amigo"), titulo = nodo("h2", "sg-titulo", t("amigoResultadoT"));
-      // Si su hoja no bajó al montar, se vuelve a pedir.
-      conElResto(c, () => 0);
+      // Las caras y su hoja. Si no bajaron al montar, se vuelven a pedir.
+      conElResto(c, (_, q) => q.carasDelAmigo(c, tarjetas, nombres.map((n) => g.clave(n))));
       titulo.id = "sg-titulo";
       c.raiz.setAttribute("aria-labelledby", titulo.id);
       c.raiz.append(titulo);
       // La lista es la de la página, con su Mandar en cada persona: dice a quién le falta su enlace y nunca a quién le toca quién.
       traer(c, c.raiz, [tarjetas, $("amigo-aviso")]);
-      c.soltar.push(munecosEnLaTabla(tarjetas, nombres.map((n) => g.clave(n)), 0, false));
       const r: ResultadoParaVer = { enlace: Promise.resolve(""), corto: false, volverA, vistos: [], recien: 0, noEsta: null };
       vestir(c, r);
       ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });

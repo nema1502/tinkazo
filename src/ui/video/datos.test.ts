@@ -44,6 +44,14 @@ describe("los videos de un sorteo", () => {
     expect(uno?.sorteo.ganaron).toEqual([{ persona: 3, premio: "Gorra" }]);
   });
 
+  it("todos en un solo show con premios distintos: el 1 de la ventana de los premios va primero, y el juego se cuenta como pasó", () => {
+    const todos = videosDe(visto({ ganan: [3, 0, 4], premio: TRES }));
+    expect(todos.map((v) => v.quienes.map((q) => `${q.nombre}: ${q.premio}`))).toEqual([
+      ["Eva Nina: Polera", "Ana Paz: Termo", "Diego Luna: Bici"], ["Eva Nina: Polera"], ["Ana Paz: Termo"], ["Diego Luna: Bici"],
+    ]);
+    expect(todos.map((v) => v.sorteo.seJugo)).toEqual(todos.map(() => ({ ganan: [3, 0, 4] })));
+  });
+
   it("en la ruleta quien ya ganó sigue en la rueda", () => {
     expect(videosDe(visto({ ganan: [3, 0], premio: "Gorra", jugado: { "0": "wheel", "1": "wheel" } }))[0]?.sorteo.seJugo).toEqual({ ganan: [0] });
   });

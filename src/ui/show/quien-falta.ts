@@ -1,8 +1,16 @@
 import "./quien-falta.css";
 import { boton, nodo } from "../mundo/piezas";
-import { t } from "../../i18n";
+import { getLang, t } from "../../i18n";
 import { ponerElLogoConElAviso } from "./logo-y-aviso";
-import { ts } from "./textos";
+
+export { carasDelAmigo } from "./amigo";
+export { insistirConElCorto } from "./otro-corto";
+
+/** Van acá y no con los del show: se usan recién con el resultado a la vista. */
+const TEXTOS = {
+  es: { noEsta: "No está", quienNoEsta: "¿Quién no está?" },
+  en: { noEsta: "Not here", quienNoEsta: "Who is not here?" },
+} as const;
 
 /**
  * No está, con todos los que ganaron arriba del escenario (#775). En la compu, en una sola fila, cada quien lleva el suyo a la vista.
@@ -13,7 +21,7 @@ import { ts } from "./textos";
  */
 export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta: (k: number, alCancelar: () => void) => HTMLElement): void {
   const sitio = nodo("div", "sg-falta"), abre = boton("ghost", "persona", "sg-falta-abre");
-  abre.textContent = ts("noEsta");
+  abre.textContent = TEXTOS[getLang()].noEsta;
   abre.setAttribute("aria-expanded", "false");
   let panel: HTMLElement | null = null;
   const cerrar = (conFoco = false): void => {
@@ -32,7 +40,7 @@ export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta:
     const mas = abajo.querySelector<HTMLDetailsElement>("#mas-resultado"), quienes = [...raiz.querySelectorAll<HTMLElement>(".sg-tabla > li")].filter((li) => li.querySelector(".sg-ausente"));
     if (mas) mas.open = false;
     panel = nodo("div", "sg-falta-panel");
-    const titulo = nodo("p", "sg-falta-t", ts("quienNoEsta")), lista = nodo("div", "sg-falta-lista"), no = boton("ghost sg-falta-no");
+    const titulo = nodo("p", "sg-falta-t", TEXTOS[getLang()].quienNoEsta), lista = nodo("div", "sg-falta-lista"), no = boton("ghost sg-falta-no");
     titulo.id = "sg-falta-t";
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-labelledby", titulo.id);

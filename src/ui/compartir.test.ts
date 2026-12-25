@@ -509,6 +509,12 @@ describe("lo que va en la foto", () => {
     expect(fotoDeSorteo("es", { ...tres, premio: lugares("Televisor", "Termo") }).filas.map((x) => x.premio)).toEqual(["Televisor", "Termo", undefined]);
   });
 
+  it("si salieron todos en un juego, el premio 1 va primero, como en el podio, y a cada quien el suyo", () => {
+    const quien = (premio: string): string[] => fotoDeSorteo("es", { ...tres, premio, enUnJuego: true }).filas.map((x) => `${x.nombre}: ${x.premio ?? ""}`);
+    expect(quien(lugares("Televisor", "Termo", "Libro"))).toEqual(["Nora Paz: Libro", "Beto Mamani: Termo", "Ana Quispe: Televisor"]);
+    expect(quien(lugares("Termo", "Termo", "Termo"))).toEqual(["Ana Quispe: ", "Beto Mamani: ", "Nora Paz: "]);
+  });
+
   it("varios con el mismo premio en cada lugar: una sola vez, para cada uno", () => {
     const premio = lugares("Una mochila", "Una mochila", "Una mochila");
     const f = fotoDeSorteo("es", { ...tres, premio });

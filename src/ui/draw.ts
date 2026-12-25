@@ -61,7 +61,7 @@ import { actualizarPaso, verError } from "./siguiente";
 import { marcarSalio, olvidarSalieron, ponerPremio } from "./premios";
 import * as premiosModulo from "./premios";
 import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
-import { lugarDelProximoShow, lugarRecienVisto, lugaresDelProximoShow, lugaresEnElOrdenVisto, lugaresVistos, numeroDelPremio, ordenDeMuestra, premiosDistintos, showsVistos } from "./orden-de-premios";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresDelProximoShow, lugaresEnElOrdenVisto, lugaresVistos, numeroDelPremio, ordenDeMuestra, porSuNumero, premiosDistintos, showsVistos } from "./orden-de-premios";
 import { reponerComoSalen } from "./como-salen";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
 import { showSinGanadores } from "./show-sin-ganadores";
@@ -2838,9 +2838,9 @@ const selloDeAmigo = (): boolean => {
   return esAmigoSecreto(f, f.names.length, n);
 };
 
-/** Con todos los premios en un juego (`como-salen.ts`), lo que la tarjeta dice de ellos. */
+/** Con todos los premios en un juego (`como-salen.ts`), lo que la tarjeta dice de ellos, como en la ventana de los premios: el 1 primero. */
 const todosEnUnJuego = (sello: Frozen, total: number): { total: number; yaGanaron: string[]; juntos: number[] } | undefined =>
-  sello.enUnJuego ? { total, yaGanaron: [], juntos: ordenDeMuestra(total, "") } : undefined;
+  sello.enUnJuego ? { total, yaGanaron: [], juntos: ordenDeMuestra(total, sello.prize) } : undefined;
 
 /**
  * La tarjeta de "cómo se juega", grande para la sala. Sus segundos salen del
@@ -2965,7 +2965,7 @@ function playGame(
     ? previa.card
     : extra.espectador
       ? null
-      : abrirTarjeta(game, delShow.names.length, winners.length, orden, undefined, undefined, extra.lugar, app.drawn ? { total: app.drawn.winners.length, ...placaYa, juntos: extra.juntos, va: anteriores.length + 1 } : undefined);
+      : abrirTarjeta(game, delShow.names.length, winners.length, orden, undefined, undefined, extra.lugar, app.drawn ? { total: app.drawn.winners.length, ...placaYa, juntos: extra.juntos && porSuNumero(app.frozen?.enUnJuego, extra.juntos, app.frozen?.prize ?? ""), va: anteriores.length + 1 } : undefined);
   setCardSeconds(card || extra.espectador ? CARD_SECONDS : 0);
   // Si la sala ya contó con la tarjeta, el juego no vuelve a contar.
   setYaContaron(card !== null && cuenta > 0);
@@ -3737,7 +3737,7 @@ export function showALaPar(o: { personas: number; premios: number; orden: boolea
   // Como la tarjeta de la sala (`sortear`): habla de un premio, el del lugar que se juega, con su placa.
   const card = o.conTarjeta === false
     ? null
-    : abrirTarjeta(juego, enElShow, juntos ? juntos.length : deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null || juntos ? { total: o.premios, ...quienes, ...(juntos ? { juntos } : { va: antes + 1 }) } : undefined, o.premio);
+    : abrirTarjeta(juego, enElShow, juntos ? juntos.length : deAUno ? 1 : o.premios, o.orden, o.resultado, "cortinaNumero", primero !== null ? primero + 1 : undefined, primero !== null || juntos ? { total: o.premios, ...quienes, ...(juntos ? { juntos: deAUno ? juntos : ordenDeMuestra(o.premios, o.premio ?? "") } : { va: antes + 1 }) } : undefined, o.premio);
   let tarjeta: Previa | null = card ? { card, game: juego } : null;
   let jugado = false;
   let alCerrarse: () => void = () => undefined;
@@ -5137,6 +5137,7 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
     // Con una lista de equipos, el mensaje y la foto cuentan equipos y no personas (lo dice la lista sellada).
     ...(esListaDeEquipos(f.names) ? { equipos: true } : {}),
     premio: f.prize,
+    ...(f.enUnJuego ? { enUnJuego: true } : {}),
     fecha: f.ts,
     ...(f.raffleId !== undefined ? { numero: String(f.raffleId) } : {}),
     // La red dice si es de Prueba: sin el modo Oficial no hay qué distinguir, como en las bases (`bases-de-prueba.ts`).

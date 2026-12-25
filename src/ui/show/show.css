@@ -102,11 +102,9 @@ body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-
   display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-width: 48px; min-height: max(48px, calc(var(--sg-alto) * .96)); margin: 0; padding: 0 calc(var(--sg-alto) * .32); border: 0; border-radius: calc(var(--sg-alto) * .24);
   background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 calc(var(--sg-alto) * .09) 0 var(--sg-canto); font: 800 max(16px, calc(var(--sg-alto) * .3))/1.1 var(--sg-letra); letter-spacing: -.01em; text-transform: none; text-decoration: none; white-space: nowrap; cursor: pointer; transform: none; transition: transform 80ms linear, box-shadow 80ms linear;
 }
-body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_):hover { background: var(--sg-suave-2); }
 body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_):active { transform: translateY(calc(var(--sg-alto) * .08)); box-shadow: none; }
 body[data-mundo] :is(.sg :is(button, a, summary), .st-actions button, .gc-saltar, #_#_):focus-visible { outline: 3px solid var(--sg-tinta); outline-offset: 3px; }
 body[data-mundo] :is(.sg-abajo .primary, #_#_) { min-width: min(max(320px, 17vw), 28vw); background: var(--sg-magenta); color: #0f0a1c; box-shadow: 0 calc(var(--sg-alto) * .12) 0 var(--sg-magenta-canto), 0 14px 36px rgb(255 92 179 / .3); font-size: max(20px, calc(var(--sg-alto) * .4)); font-weight: 900; white-space: normal; text-wrap: balance; }
-body[data-mundo] :is(.sg-abajo .primary, #_#_):hover { background: #ff77c0; }
 body[data-mundo] :is(.sg-x, #_#_) { width: max(48px, calc(var(--sg-alto) * .8)); min-width: 48px; height: max(48px, calc(var(--sg-alto) * .8)); min-height: 48px; padding: 0; background: rgb(23 17 38 / .72); }
 .sg-abajo :is([style*="display: none"], [style*="display:none"], [hidden]) { display: none !important; }
 .sg-abajo .hero-terminos { align-self: center; margin: 0; color: var(--sg-tinta-2); }

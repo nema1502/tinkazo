@@ -6,6 +6,7 @@ import { loQueDice } from "../qr-dicho";
 vi.mock("../qr", () => ({ pintarQrDelComprobante: vi.fn(async (img: HTMLImageElement, enlace: string) => {
   img.dataset.enlace = enlace;
   loQueDice.set(img, enlace);
+  img.src = `data:,${enlace.length}`;
   return true;
 }) }));
 vi.mock("../../enlace-corto", async (de) => {
@@ -28,6 +29,7 @@ import { caraDelShow } from "../../games/cara";
 import { skipGame } from "../../games/overlay";
 import { cargarPremios } from "../../premios-vivos/lienzo";
 import { anotarFiesta, anotarMundo, type Encuadre, type EnPantalla, type FiestaAbierta, type MundoAnotado, type QuienFesteja } from "../../games/tres/fiesta/puente";
+import { podiosDe, type Podio } from "../../games/tres/fiesta/pasos";
 import { app, juegoQueSeJuega, type Beacon } from "../../state";
 import { alTocarAusente } from "../resultado-ganadores";
 import { setLang } from "../../i18n";
@@ -61,8 +63,8 @@ function pagina(): void {
     <details id="mas-resultado"><summary>Más</summary><div class="row"><button id="btn-again-nueva">Cambiar lista</button><button id="btn-copy">Copiar</button></div></details></div>`;
   document.body.dataset.mundo = "1";
 }
-function sortear(premio: string, winners: number[], revelados?: number): void {
-  app.frozen = { names: NOMBRES, listHash: "ab", ts: 0, at: "-", prize: premio, round: 7 } as unknown as typeof app.frozen;
+function sortear(premio: string, winners: number[], revelados?: number, enUnJuego = false): void {
+  app.frozen = { names: NOMBRES, listHash: "ab", ts: 0, at: "-", prize: premio, round: 7, enUnJuego } as unknown as typeof app.frozen;
   app.drawn = { beacon: baliza, winners, ...(revelados ? { revelados } : {}) } as typeof app.drawn;
 }
 const show = (mas: Partial<ShowQueEmpieza> = {}): ShowQueEmpieza => ({ nombres: NOMBRES, ganadores: [1], premio: "Termo", vistos: [], total: 1, turnos: false, stand: false, ...mas });
@@ -789,6 +791,85 @@ describe("el resultado se queda en la escena", () => {
     }
   });
 
+  describe("si el enlace corto no llega a tiempo", () => {
+    const CORTO = { corto: "https://tinkazo.app/c/AbCdEfGh#clave", id: "AbCdEfGh", borrar: "x" }, DIEZ_S = 10_000;
+    const elDelQr = (): string | undefined => escena()?.querySelector<HTMLElement>(".sg-qr img")?.dataset.enlace;
+    const cerrar = (): void => escena()?.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
+    /** El resultado a la vista con su enlace largo, con el reloj en la mano de la prueba. Devuelve lo que pide enlaces cortos. */
+    async function conElLargo(mas: Partial<ResultadoParaVer> = {}): Promise<ReturnType<typeof vi.mocked<typeof import("../../enlace-corto").acortar>>> {
+      const pide = vi.mocked((await import("../../enlace-corto")).acortar);
+      // Lo que baja aparte ya está, como en una página que estuvo quieta.
+      await vi.dynamicImportSettled();
+      pide.mockReset().mockResolvedValue(null);
+      sortear("Termo", [1]);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      pantallaDelShow()?.resultado(show(), resultado({ corto: true, ...mas }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(elDelQr()).toBe("https://tinkazo.app/verificar.html#x");
+      return pide;
+    }
+    afterEach(() => void vi.useRealTimers());
+
+    it("se lo vuelve a pedir cada diez segundos y, cuando llega, el QR cambia por el que se lee de lejos", async () => {
+      const pide = await conElLargo();
+      expect(pide).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      expect([pide.mock.calls.length, elDelQr()]).toEqual([2, "https://tinkazo.app/verificar.html#x"]);
+      pide.mockResolvedValue(CORTO);
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      expect([pide.mock.calls.length, elDelQr()]).toEqual([3, CORTO.corto]);
+      // Ya está: no se pide ninguno más, y siempre fue el mismo enlace.
+      await vi.advanceTimersByTimeAsync(6 * DIEZ_S);
+      expect(pide).toHaveBeenCalledTimes(3);
+      expect(new Set(pide.mock.calls.map(([largo]) => largo))).toEqual(new Set(["https://tinkazo.app/verificar.html#x"]));
+    });
+
+    it("si el QR está agrandado cuando llega, el grande también cambia", async () => {
+      await import("../qr-grande");
+      const pide = await conElLargo();
+      escena()?.querySelector<HTMLButtonElement>(".sg-qr")?.click();
+      await vi.waitFor(() => expect(qrGrande()).not.toBeNull());
+      const grande = (): string | undefined => qrGrande()?.querySelector("img")?.dataset.enlace;
+      expect(grande()).toBe("https://tinkazo.app/verificar.html#x");
+      pide.mockResolvedValue(CORTO);
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      await vi.waitFor(() => expect(grande()).toBe(CORTO.corto));
+      qrGrande()?.close();
+    });
+
+    it("al cerrar el resultado se deja de pedir, también si había uno en camino", async () => {
+      const pide = await conElLargo();
+      cerrar();
+      await vi.advanceTimersByTimeAsync(3 * DIEZ_S);
+      expect(pide).toHaveBeenCalledTimes(1);
+      let llega: (c: null) => void = () => undefined;
+      const otro = await conElLargo();
+      otro.mockImplementation(() => new Promise((r) => void (llega = r)));
+      await vi.advanceTimersByTimeAsync(DIEZ_S);
+      expect(otro).toHaveBeenCalledTimes(2);
+      cerrar();
+      llega(null);
+      await vi.advanceTimersByTimeAsync(3 * DIEZ_S);
+      expect(otro).toHaveBeenCalledTimes(2);
+    });
+
+    it("si mientras tanto llega otro comprobante, el de antes no se pide más ni pisa al nuevo", async () => {
+      const pide = await conElLargo(), nuevo = "https://tinkazo.app/verificar.html#y";
+      document.dispatchEvent(new CustomEvent("tinkazo:comprobante", { detail: nuevo }));
+      await vi.advanceTimersByTimeAsync(0);
+      pide.mockClear();
+      await vi.advanceTimersByTimeAsync(2 * DIEZ_S);
+      expect(pide.mock.calls.map(([largo]) => largo)).toEqual([nuevo, nuevo]);
+      expect(elDelQr()).toBe(nuevo);
+    });
+
+    it("donde no se pide el corto no se insiste", async () => {
+      const pide = await conElLargo({ corto: false });
+      await vi.advanceTimersByTimeAsync(3 * DIEZ_S);
+      expect(pide).not.toHaveBeenCalled();
+    });
+  });
+
   it("sin sello lo dice a la vista, con una persona o con varias, y con sello no", () => {
     for (const sinSello of [true, false]) {
       for (const lugares of [[1], [1, 2]]) {
@@ -1186,6 +1267,39 @@ describe("varios premios en un solo juego (#809)", () => {
     expect(noEsta).toHaveBeenCalledWith(1);
   });
 
+  // En la ventana de los premios la bici es la primera, y en lo sellado ocupa el último lugar (`orden-de-premios.ts`).
+  const TRES = "1.er premio: Termo, 2.º premio: Audífonos, 3.er premio: Bici";
+  it("con tres premios distintos en un juego, el 1 va primero, y cada No está es del suyo", async () => {
+    sortear(TRES, [1, 3, 4], undefined, true);
+    const s = show({ premio: TRES, ganadores: [1, 3, 4], lugares: [0, 1, 2], total: 3 }), noEsta = vi.fn(), todos = ["Eva NinaBici", "Diego LunaAudífonos", "Beto RíosTermo"];
+    pantallaDelShow()?.empieza(s);
+    golpe();
+    expect(filas()).toEqual(todos);
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.resultado(s, resultado({ vistos: [0, 1, 2], recien: 0, noEsta }));
+    await paso();
+    expect(filas()).toEqual(todos);
+    const lis = [...(escena()?.querySelectorAll<HTMLElement>(".sg-tabla > li") ?? [])];
+    expect(lis.map((li) => li.dataset.mayor !== undefined)).toEqual([true, false, false]);
+    // Quién ganó qué no cambia: su lugar en lo sellado sigue siendo el suyo.
+    expect(lis.map((li) => li.querySelector<HTMLElement>(".sg-ausente")?.dataset.k)).toEqual(["2", "1", "0"]);
+  });
+
+  it("si no estaba quien ganó el premio 1, quien lo reemplaza ocupa su lugar, al medio y arriba", async () => {
+    sortear(TRES, [1, 3, 4], undefined, true);
+    pantallaDelShow()?.noEstaba({ nombre: "Eva Nina", premio: "Bici" });
+    sortear("Bici", [0]);
+    const s = show({ premio: "Bici", ganadores: [0] });
+    pantallaDelShow()?.empieza(s);
+    golpe();
+    pantallaDelShow()?.termina();
+    pantallaDelShow()?.resultado(s, resultado());
+    escena()?.querySelector<HTMLButtonElement>("#sg-ver-todos")?.click();
+    await vi.waitFor(() => expect(filas()).toHaveLength(3));
+    expect(filas()).toEqual(["Ana PazBiciEn lugar de Eva Nina", "Diego LunaAudífonos", "Beto RíosTermo"]);
+    expect([...(escena()?.querySelectorAll<HTMLElement>(".sg-tabla > li") ?? [])].map((li) => li.dataset.mayor !== undefined)).toEqual([true, false, false]);
+  });
+
   it("la tarjeta lleva el dibujo de cada premio, hasta cuatro", () => {
     const el = document.createElement("div");
     el.dataset.juego = "race";
@@ -1417,6 +1531,26 @@ describe("todos juntos en el mundo del juego", () => {
       expect(m.abierta[0]?.map((g) => g.persona)).toEqual([3, 4, 0, 2]);
       // Y sus cuatro premios ya estaban armados.
       expect(m.preparar.mock.calls.at(-1)?.[1]).toHaveLength(4);
+    } finally {
+      m.soltar();
+    }
+  });
+
+  it("en 3D, con todos en un juego, el premio 1 va al medio y en lo más alto, el 2 a un lado y el 3 al otro. Con premios iguales, o de a uno, como siempre", async () => {
+    const m = mundo(), distintos = "1.er premio: Termo, 2.º premio: Audífonos, 3.er premio: Bici";
+    try {
+      for (const [premio, enUnJuego, orden] of [[distintos, true, [4, 3, 1]], ["Termo", true, [1, 3, 4]], [distintos, false, [1, 3, 4]]] as const) {
+        sortear(premio, [1, 3, 4], undefined, enUnJuego);
+        pantallaDelShow()?.empieza(show({ premio, ganadores: [1, 3, 4], total: 3 }));
+        caraDelShow()?.arranca();
+        golpe();
+        expect(m.abierta.at(-1)?.map((g) => g.persona), premio).toEqual(orden);
+        pantallaDelShow()?.termina();
+        await paso();
+      }
+      const [uno, dos, tres] = podiosDe(3) as [Podio, Podio, Podio];
+      expect([uno.x, Math.sign(dos.x), Math.sign(tres.x)]).toEqual([0, -1, 1]);
+      expect(uno.y).toBeGreaterThan(Math.max(dos.y, tres.y));
     } finally {
       m.soltar();
     }
@@ -1672,7 +1806,8 @@ describe("todos juntos en el mundo del juego", () => {
   });
 
   it("con todos juntos, si falta algo por guardar, la línea tiene su lugar arriba de los botones y la lista se acomoda sola", async () => {
-    const p = queMide(1366, 768), m = mundo(() => [{ x: 700, y: 500, ancho: 200 }]);
+    // Ancha: con ocho y la letra que se lee desde el fondo, todavía queda lugar para el podio.
+    const p = queMide(2560, 1080), m = mundo(() => [{ x: 700, y: 500, ancho: 200 }]);
     try {
       const nombres = Array.from({ length: 40 }, (_, i) => `Persona ${i}`), ganadores = [0, 1, 2, 3, 4, 5, 6, 7];
       sortear("Termo", ganadores);

@@ -76,13 +76,14 @@ export function videosDe(s: SorteoVisto): VideoPosible[] {
   const { ganan, participantes, premio } = s, total = ganan.length;
   if (!hayAQuienFestejar(participantes.length, total, premio) || ganan.some((i) => participantes[i] === undefined)) return [];
   const caras = carasDe(participantes), deAUno = total > 1 && Object.keys(s.jugado).some((k) => k !== JUNTOS);
-  const orden = deAUno ? ordenDeMuestra(total, premio) : ganan.map((_, k) => k);
+  // Con todos en un juego, el premio 1 también va primero: en el podio del video, al medio.
+  const orden = deAUno || JUNTOS in s.jugado ? ordenDeMuestra(total, premio) : ganan.map((_, k) => k);
   const ganaron = orden.map((k) => ({ persona: ganan[k] as number, premio: (premioDeLugarEn(premio, k + 1) ?? premio).trim() }));
   const repartida = s.personas !== undefined && s.personas < participantes.length && new Set(participantes).size < participantes.length;
   const uno = (quienes: typeof ganaron, show: number): VideoPosible => {
     // De a uno, el show de ese premio: ganaba una persona y las de antes ya no jugaban. En la ruleta siguen a la vista.
     const juego = s.jugado[deAUno ? String(orden[show]) : JUNTOS], antes = ganaron.slice(0, show).map((g) => g.persona);
-    const afuera = juego === "wheel" ? [] : antes, seJugo = deAUno ? { ganan: [ganaron[show]?.persona ?? 0], ...(afuera.length ? { afuera } : {}) } : { ganan: ganaron.map((g) => g.persona) };
+    const afuera = juego === "wheel" ? [] : antes, seJugo = deAUno ? { ganan: [ganaron[show]?.persona ?? 0], ...(afuera.length ? { afuera } : {}) } : { ganan: [...ganan] };
     const conJuego = juego !== undefined && participantes.length - afuera.length >= 2;
     const sorteo: VideoPosible["sorteo"] = {
       evento: s.evento, participantes, ganaron: quienes, juego: juego ?? "race", ronda: s.ronda, oficial: s.oficial,
