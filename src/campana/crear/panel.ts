@@ -67,6 +67,7 @@ import {
 import { TIPOS_EN_ORDEN, TOPE_DE_PEDIDOS } from "./redes";
 import { textosDeLaTarjeta } from "./tarjeta";
 import { avisarError } from "../../errores/aviso";
+import { escribinos } from "../../escribinos";
 import { cargaOpcional } from "../../carga-opcional";
 import type { ParaCompartir } from "../../ui/pantalla-compartir";
 import type { MarcaDelCreador } from "../../marca-de-empresa/en-el-creador";
@@ -864,7 +865,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     arriba.append(el("span", "ccp-paso-de", fmt("ccPasoDe", { n: String(f.paso) })), pasos, menuDeMas());
   }
 
-  /** Lo que se usa poco: abrir una campaña, bajar lo que llevo, Tu marca, empezar de nuevo, Tus campañas y los Términos. */
+  /** Lo que se usa poco: abrir una campaña, bajar lo que llevo, Tu marca, empezar de nuevo, Tus campañas, los Términos y cómo escribirnos. */
   function menuDeMas(): HTMLElement {
     const mas = el("details", "ccp-mas");
     const resumen = el("summary", "ccp-mas-boton");
@@ -910,7 +911,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
       equipos.href = direccionDeEquipos(deps.consulta ?? "");
       lista.append(equipos);
     }
-    lista.append(terminos);
+    lista.append(terminos, ...escribinos("ccp-enlace"));
     mas.append(lista);
     return mas;
   }

@@ -328,7 +328,7 @@ function armar(op: Acciones): Armado | null {
   // Si no baja, lo que se lee aparte queda ahí mismo, en Detalles: el toque nunca termina en nada.
   const aMano = nodo("div", "mu-enlaces");
   const sinAyuda = (): void => {
-    aMano.replaceChildren(...(currentSession() ? [] : [mios]), ...delPie("navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
+    aMano.replaceChildren(...(currentSession() ? [] : [mios]), ...delPie("navEscribinos", "navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
     detalles.cuerpo.append(aMano);
     aMano.querySelector("a")?.focus();
   };

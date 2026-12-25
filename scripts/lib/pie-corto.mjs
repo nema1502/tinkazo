@@ -1,11 +1,11 @@
 // El pie corto de las páginas (issue 266), para scripts/check-paginas.mjs. A la vista van Juegos, Cómo funciona, Precios,
-// Para empresas (solo con las campañas abiertas), Términos y Contanos qué mejorar, y el resto va plegado en un <details>
+// Para empresas (solo con las campañas abiertas), Términos, Escribinos y Contanos qué mejorar, y el resto va plegado en un <details>
 // titulado Más páginas. Esta pieza mide el pie en la página dos veces, con el plegado cerrado, que es lo que ve casi todo
 // el mundo, y abierto, como lo abre quien busca una página, y decide sin navegador si está bien. Su prueba es
 // scripts/lib/pie-corto.test.mjs.
 
-/** Lo que se ve con el plegado cerrado sin contar Para empresas: Juegos, Cómo funciona, Precios, Términos y la opinión. */
-export const A_LA_VISTA = 5;
+/** Lo que se ve con el plegado cerrado sin contar Para empresas: Juegos, Cómo funciona, Precios, Términos, Escribinos y la opinión. */
+export const A_LA_VISTA = 6;
 
 /**
  * Se evalúa en la página. Mide primero la página actual tal como abre (si su enlace va adentro de un plegado cerrado, no se
@@ -104,8 +104,8 @@ export function soloAlFinal(medida) {
 /**
  * Evalúa lo medido y devuelve las comprobaciones, cada una con su nombre y su detalle. Un pie sin plegado, como el de un
  * solo enlace de participar, solo se mira en el blanco de toque del celular: el resto de las comprobaciones son del pie
- * corto. Con el plegado se exige uno solo, con algo adentro, y a la vista seis enlaces con las campañas abiertas y cinco
- * con ellas cerradas (el pie que no lleva Para empresas, cinco siempre). Con la cara nueva el blog también va a la vista y suma uno. La opinión va a la vista con el pie cerrado, la
+ * corto. Con el plegado se exige uno solo, con algo adentro, y a la vista siete enlaces con las campañas abiertas y seis
+ * con ellas cerradas (el pie que no lleva Para empresas, seis siempre). Con la cara nueva el blog también va a la vista y suma uno. La opinión va a la vista con el pie cerrado, la
  * página actual no queda escondida, y cerrado y abierto el pie no se sale de la pantalla.
  *
  * Las dos últimas son avisos y nunca fallan: si la última fila de lo que se ve cerrado, o de lo de adentro del plegado
@@ -136,7 +136,7 @@ export function evaluarPieCorto(m, { celular }) {
   const checks = [
     {
       ok: m.plegados === 1 && m.enlacesPlegados > 0 && vistos === esperados,
-      que: `${["cinco", "seis", "siete"][esperados - A_LA_VISTA]} enlaces a la vista y el resto plegado`,
+      que: `${["seis", "siete", "ocho"][esperados - A_LA_VISTA]} enlaces a la vista y el resto plegado`,
       detalle: `${vistos} a la vista (${lista(m.cerrado.aLaVista)}), ${m.plegados} plegado con ${m.enlacesPlegados} adentro`,
     },
     {

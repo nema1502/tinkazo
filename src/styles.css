@@ -1456,7 +1456,7 @@
     display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px;
   }
   .pies a:hover { color: var(--ink); text-decoration: underline; }
-  /* El pie corto (issue 266): cinco enlaces a la vista, seis con las campañas abiertas, y el resto plegado en Más
+  /* El pie corto (issue 266): seis enlaces a la vista, siete con las campañas abiertas, y el resto plegado en Más
      páginas. Todo lo nuevo va acotado al pie que lleva el plegado, marcado con la clase pies-corto, así el pie de un
      solo enlace de crear-campana y participar queda como estaba. La clase no depende de :has(): los enlaces a la vista,
      el resumen y los de adentro van en la misma letra en cualquier navegador. Es la letra del texto, sin versalitas:

@@ -3,11 +3,11 @@ import { HREF_EMPRESAS } from "./entrada-empresas.mjs";
 import { evaluarEnlacesDelPie } from "./enlaces-del-pie.mjs";
 
 const PAGINAS = ["juegos", "precios"];
-const PIE = ["/juegos.html", "/precios.html", HREF_EMPRESAS, "/blog", "/en/blog", "https://example.org/codigo", "https://example.org/fotos", "https://example.org/opinion"];
+const PIE = ["/juegos.html", "/precios.html", HREF_EMPRESAS, "/blog", "/en/blog", "https://example.org/codigo", "https://example.org/fotos", "https://example.org/opinion", "mailto:hola@example.org", "https://example.org/empleos", "https://example.org/avisos"];
 
 describe("los enlaces del pie, para check-paginas", () => {
-  it("pasa con cada página, el blog y los tres de siempre, una vez cada uno", () => {
-    expect(evaluarEnlacesDelPie(PIE, PAGINAS)).toEqual({ ok: true, detalle: "7 enlaces y 1 a la campaña" });
+  it("pasa con cada página, el blog y los seis de siempre, una vez cada uno", () => {
+    expect(evaluarEnlacesDelPie(PIE, PAGINAS)).toEqual({ ok: true, detalle: "10 enlaces y 1 a la campaña" });
   });
 
   it("una página del blog lleva solo el de su idioma", () => {

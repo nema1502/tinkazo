@@ -56,6 +56,9 @@
 .mapa .mapa-otra:active { transform: translateY(4px); box-shadow: none; }
 .mapa-otra-dibujo { flex: none; width: 28px; height: 28px; }
 .mapa-otra-dibujo svg { display: block; width: 100%; height: 100%; }
+/* Sigue al panel sin quedar fijo con él: donde no entra todo, está al final y no le quita lugar al camino. */
+.mapa-escribir { position: relative; z-index: 2; flex: none; padding: 0 16px 14px; background: var(--s-panel, var(--card)); }
+.mapa .mapa-correo { min-height: 46px; text-align: center; }
 /* Con tres, el dibujo va arriba: los nombres entran en un celular angosto. */
 .mapa-otras:has(> :nth-child(3)) .mapa-otra { flex-direction: column; gap: 2px; text-align: center; }
 @media (max-width: 899px) and (max-height: 700px) {
@@ -63,18 +66,20 @@
   .mapa-sigue { font-size: 17px; }
   .mapa-abajo { gap: 4px; padding-top: 9px; }
   .mapa-otras:has(> :nth-child(3)) .mapa-otra-dibujo { display: none; }
+  .mapa .mapa-correo { min-height: 44px; }
 }
 
 /* Un celular acostado: el camino de un lado y la tecla del otro. */
 @media (min-width: 560px) and (max-width: 899px) and (max-height: 520px) {
-  .mapa { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(270px, 44%); column-gap: 14px; }
+  .mapa { display: grid; grid-template: auto minmax(min-content, 1fr) auto / minmax(0, 1fr) minmax(270px, 44%); column-gap: 14px; }
   .mapa .mapa-titulo { font-size: 25px; text-align: left; }
-  .mapa-abajo { grid-area: 1 / 2 / 3 / 3; align-self: center; top: 0; bottom: auto; margin: 6px 10px 6px 0; padding-bottom: 14px; border-radius: 24px; box-shadow: 0 6px 0 var(--s-canto, rgba(20, 12, 34, .3)); }
+  .mapa-abajo { grid-area: 1 / 2 / 4 / 3; align-self: center; top: 0; bottom: auto; margin: 6px 10px 6px 0; padding-bottom: 14px; border-radius: 24px; box-shadow: 0 6px 0 var(--s-canto, rgba(20, 12, 34, .3)); }
+  .mapa-escribir { background: none; }
 }
 
 /* En la compu el camino va a lo ancho, con el nombre debajo de cada ficha y la llama arriba de la suya. */
 @media (min-width: 900px) {
-  .mapa { --ficha: clamp(84px, 13svh, 124px); align-items: center; justify-content: center; gap: 10px; padding: 0 34px 26px; }
+  .mapa { --ficha: clamp(84px, 13svh, 124px); align-items: center; justify-content: center; justify-content: safe center; gap: 10px; padding: 0 34px 26px; }
   .mapa .mapa-titulo { font-size: clamp(42px, 4.4vw, 68px); }
   .mapa-tablero { --y-baja: 60%; --y-alta: 40%; flex: 0 1 400px; max-width: 1180px; min-height: 300px; }
   .mapa-camino-alto { display: none; }
@@ -95,7 +100,20 @@
   .mapa-cuesta { font-size: 18px; }
   .mapa .mapa-tecla { font-size: 26px; }
   .mapa .mapa-otra { flex-direction: row !important; text-align: left; font-size: 17px; }
+  .mapa-escribir { padding: 8px 0 0; background: none; }
+  .mapa .mapa-correo { padding: 5px 18px; text-align: center; }
 }
+/* En una compu baja el título y el panel son más chicos: así el camino entra entero. */
+@media (min-width: 900px) and (max-height: 760px) {
+  .mapa { gap: 6px; padding-bottom: 14px; }
+  .mapa .mapa-titulo { font-size: clamp(32px, 3.4vw, 44px); }
+  .mapa-abajo { gap: 3px; padding: 10px 22px 13px; }
+  .mapa-sigue { font-size: 20px; }
+  .mapa-cuesta { font-size: 16px; }
+  .mapa .mapa-tecla { min-height: 54px; font-size: 24px; }
+}
+/* Al lado del panel hay lugar para verlo siempre. */
+@media (min-width: 1280px) { .mapa-escribir { position: fixed; right: 14px; bottom: 18px; padding: 0; } .mapa .mapa-correo { padding: 5px 13px; font-size: 16px; } }
 /* Con la letra al 200 % el celular queda en 180 px: la llama no tapa los nombres y lo de abajo va de a uno. */
 @media (max-width: 289px) {
   .mapa-llama { display: none; }
@@ -111,6 +129,7 @@
   .mapa-abajo > p { margin-block: 0 8px; text-align: center; }
   .mapa-abajo .mapa-tecla { position: sticky; bottom: 12px; z-index: 2; width: auto; min-height: 54px; }
   .mapa-otras { grid-auto-flow: row; padding-bottom: 12px; }
+  .mapa-escribir { padding: 0 10px 12px; }
   .mapa { --ficha: 46px; }
 }
 

@@ -122,6 +122,9 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-pie summary { background: #322
   /* Al lado del logo de Stellar no queda lugar para una palabra: el logo baja de renglón. */
   .s-stellar .built-on-link { flex-wrap: wrap; justify-content: center; overflow-wrap: normal; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { gap: 2px; padding: 0 4px; }
+  /* La dirección para escribirnos se lee entera, sin empujar la página. */
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-pie { padding-inline: 4px; }
+  body:not([data-vista="app"][data-tab="nuevo"]) .s-pie .pies a { padding-inline: 2px; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab :is(.mas-btn, .langs button) { justify-content: center; min-width: 44px; padding: 0; font-size: 0; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .mas-btn::after { width: 20px; height: 15px; margin: 0; border: 0; background: linear-gradient(currentColor 0 0) top / 100% 3px no-repeat, linear-gradient(currentColor 0 0) center / 100% 3px no-repeat, linear-gradient(currentColor 0 0) bottom / 100% 3px no-repeat; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .langs button::before { width: 20px; height: 20px; margin: 0; }

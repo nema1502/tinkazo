@@ -35,7 +35,7 @@
   a:active { transform: translateY(6px); box-shadow: none; }
   a:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
   .volver { min-height: 62px; margin-top: 24px; padding: 8px 20px; border-radius: 18px; background: var(--magenta); color: #191919; box-shadow: 0 7px 0 var(--canto-magenta); font-size: 21px; font-weight: 900; }
-  .pies { display: flex; justify-content: center; }
+  .pies { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
   .pies a { min-height: 50px; padding: 6px 18px; border-radius: 15px; background: var(--suave); color: var(--ink); box-shadow: 0 5px 0 var(--canto); font-size: 17px; font-weight: 800; }
 </style>
 </head>
@@ -47,7 +47,7 @@
   <p id="texto">Volvé a la página de Tinkazo y tocá <strong>Ya terminé</strong>.</p>
   <a class="volver" id="volver" href="/">Volver a Tinkazo</a>
 </main>
-<nav class="pies" aria-label="Tinkazo"><a id="terminos" href="/terminos.html">Términos y privacidad</a></nav>
+<nav class="pies" aria-label="Tinkazo"><a id="terminos" href="/terminos.html">Términos y privacidad</a><a id="escribinos" href="mailto:hola@tinkazo.app?subject=Hola%20Tinkazo">Escribinos: hola@tinkazo.app</a></nav>
 <script src="/verificado.js"></script>
 </body>
 </html>
