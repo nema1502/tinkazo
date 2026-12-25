@@ -162,7 +162,7 @@ export interface Datos {
   /** Con varios premios, cuándo se enciende cada una. Infinito para el primer lugar, que se enciende con el golpe, y para quien no gana. */
   tPremio: number[];
   arco: Arc;
-  /** La tapada: las dos últimas se quedan sin nombre. */
+  /** La tapada: el relator no nombra a las dos últimas. Cada una lleva igual su nombre puesto. */
   sinNombres: boolean;
   dis: Disposicion;
   /** El lugar de cada persona en la copa. */
@@ -795,10 +795,10 @@ const NOMBRES_AL_FINAL = 10;
 /**
  * A quiénes se nombra desde «quedan dos». Hasta diez, a todas las que quedan, hasta el golpe: el nombre no se apaga cuando el colibrí
  * levanta vuelo. Primero va la de recién, que es la que más lugar tiene. Con más de diez, solo a quienes él ya encontró. En un final
- * tapado con un premio, a ninguna.
+ * tapado también: el que no las nombra es el relator.
  */
-export function nombradasAlFinal(d: Pick<Datos, "arriba" | "ganan" | "sinNombres" | "visitas" | "tPico">, t: number): readonly number[] {
-  if (d.ganan.length < 2) return d.sinNombres ? [] : d.arriba;
+export function nombradasAlFinal(d: Pick<Datos, "arriba" | "ganan" | "visitas" | "tPico">, t: number): readonly number[] {
+  if (d.ganan.length < 2) return d.arriba;
   const van = halladasEn(d, t);
   // Las que esperan van en el orden de la lista: en el de los premios, la del primero se hacía lugar antes que las demás.
   return d.arriba.length > NOMBRES_AL_FINAL ? van : [...van, ...d.arriba.filter((q) => !van.includes(q)).sort((a, b) => a - b)];

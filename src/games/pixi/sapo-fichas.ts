@@ -50,6 +50,25 @@ export function apartarDelMedio(fichas: readonly (Point & { ax: number; ay: numb
   });
 }
 
+/** En cuántas columnas van `n` nombres de `cw` por `ch` para que entren todos en `w` por `h` lo más grandes que se pueda, y a qué escala. */
+export function grillaDeNombres(n: number, w: number, h: number, cw: number, ch: number): { cols: number; escala: number } {
+  let mejor = { cols: 1, escala: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const escala = Math.min(1.2, w / (cols * cw), h / (Math.ceil(n / cols) * ch));
+    if (escala > mejor.escala) mejor = { cols, escala };
+  }
+  return mejor;
+}
+
+/**
+ * Dónde va «¡Casi!»: arriba de la ranita, que tiene la argolla en su borde, con el aire de lo que se inclina. Encima le tapaba la cara justo cuando
+ * todos la miran. Mide `w` por `h`.
+ */
+export const lugarDelCasi = (rana: Lugar, w: number, h: number, k: number): Lugar => {
+  const x = (rana.x0 + rana.x1) / 2, y1 = rana.y0 - 0.05 * w - 2 * k;
+  return { x0: x - w / 2, x1: x + w / 2, y0: y1 - h, y1 };
+};
+
 /* ============================================================================ las de las coronadas */
 
 export interface Lugar {

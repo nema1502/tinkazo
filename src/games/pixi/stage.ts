@@ -169,6 +169,16 @@ export { CHIP_SCALE, escalaChipLegible } from "./letra";
  */
 export { altoCartelDe, centroCartel, filasCorona, filasEnCartel, nombresEnCartel } from "./stage-cartel";
 
+/** Dónde va el nombre de alguien (`tags`): el punto sobre su cabeza. */
+export interface LugarDeEtiqueta {
+  readonly x: number;
+  readonly y: number;
+  /** El color de su borde. */
+  readonly color?: number;
+  /** De qué punto de su ficha sale una punta de ese color, y adónde llega, o null si no lleva. */
+  readonly punta?: (caja: { x: number; y: number; w: number; h: number }) => readonly [x0: number, y0: number, x1: number, y1: number] | null;
+}
+
 export interface PixiStage {
   app: Application;
   view: HTMLCanvasElement;
@@ -242,7 +252,9 @@ export interface PixiStage {
    * se ve. Se llama en cada cuadro con la lista de ese momento (vacía, para
    * sacarlos).
    */
-  tags(names: string[], who: readonly number[], at: (i: number) => { x: number; y: number } | null, avoid?: readonly { x: number; y: number; width: number; height: number }[]): void;
+  tags(names: string[], who: readonly number[], at: (i: number) => LugarDeEtiqueta | null, avoid?: readonly { x: number; y: number; width: number; height: number }[]): void;
+  /** Cuánto mide la ficha que `tags` pone para esa persona, en píxeles: un nombre largo va en dos o tres renglones. */
+  tagSize(names: string[], i: number): { w: number; h: number };
   /**
    * El contador de arriba a la izquierda (y su fila de marcas) avisa dónde está, en píxeles de la pantalla, o `null` si
    * se esconde. Los juegos del kit lo hacen: con eso prendido, la última guardia de los nombres separa los que se pisan
@@ -1675,27 +1687,49 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   let tagChips = new Map<number, Container>();
   let tagK = 0;
   let tagNombres: { de: string[]; textos: string[] } | null = null;
-  const tags = (names: string[], who: readonly number[], at: (i: number) => { x: number; y: number } | null, avoid: readonly { x: number; y: number; width: number; height: number }[] = []): void => {
+  /** Los bordes de color y las puntas de los nombres que los piden, debajo de todas las fichas. */
+  let tagMarcos: Graphics | null = null;
+  /** Las fichas son de un tamaño de pantalla: si cambia, se hacen de nuevo. */
+  const fichasDeEsteTamano = (): void => {
     const k = u();
-    if (k !== tagK) {
-      tagLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-      tagChips = new Map();
-      tagK = k;
+    if (k === tagK) return;
+    tagLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    tagChips = new Map();
+    tagMarcos = null;
+    tagK = k;
+  };
+  /** La ficha de alguien. Nace escondida: la muestra `tags`. */
+  const fichaDe = (names: string[], i: number): Container => {
+    let c = tagChips.get(i);
+    if (!c) {
+      // Sin el 0,9 de antes en el celular: con él la letra quedaba en 15 px, debajo de la regla (docs/marca.md, "La letra").
+      if (tagNombres?.de !== names) tagNombres = { de: names, textos: nombresDelJuego(names) };
+      c = chip(tagNombres.textos[i] ?? "", 1, names[i] ?? "");
+      c.visible = false;
+      tagChips.set(i, c);
+      tagLayer.addChild(c);
     }
+    return c;
+  };
+  const tagSize = (names: string[], i: number): { w: number; h: number } => {
+    fichasDeEsteTamano();
+    const { width: w, height: h } = fichaDe(names, i);
+    return { w, h };
+  };
+  const tags = (names: string[], who: readonly number[], at: (i: number) => LugarDeEtiqueta | null, avoid: readonly { x: number; y: number; width: number; height: number }[] = []): void => {
+    const k = u();
+    fichasDeEsteTamano();
+    tagMarcos?.clear();
+    const conBorde: { caja: { x: number; y: number; w: number; h: number }; p: LugarDeEtiqueta; color: number }[] = [];
     for (const c of tagChips.values()) c.visible = false;
-    vedasDelCuadro = avoid.filter((r) => r.width > 0 && r.height > 0).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
-    const placed: { x: number; y: number; w: number; h: number }[] = avoid.map((r) => ({ x: r.x, y: r.y + r.height / 2, w: r.width, h: r.height }));
+    // Lo que mide cero no tapa nada: el ave del Guajojó, cuando vuela, empujaba lejos los nombres que se le cruzaban.
+    const duras = avoid.filter((r) => r.width > 0 && r.height > 0);
+    vedasDelCuadro = duras.map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
+    const placed: { x: number; y: number; w: number; h: number }[] = duras.map((r) => ({ x: r.x, y: r.y + r.height / 2, w: r.width, h: r.height }));
     const W = sw(), H = sh();
-    const pts = who.map((i) => ({ i, p: at(i) })).filter((a): a is { i: number; p: { x: number; y: number } } => !!a.p).sort((a, b) => a.p.y - b.p.y);
+    const pts = who.map((i) => ({ i, p: at(i) })).filter((a): a is { i: number; p: LugarDeEtiqueta } => !!a.p).sort((a, b) => a.p.y - b.p.y);
     for (const { i, p } of pts) {
-      let c = tagChips.get(i);
-      if (!c) {
-        // Sin el 0,9 de antes en el celular: con él la letra quedaba en 15 px, debajo de la regla (docs/marca.md, "La letra").
-        if (tagNombres?.de !== names) tagNombres = { de: names, textos: nombresDelJuego(names) };
-        c = chip(tagNombres.textos[i] ?? "", 1, names[i] ?? "");
-        tagChips.set(i, c);
-        tagLayer.addChild(c);
-      }
+      const c = fichaDe(names, i);
       c.visible = true;
       // El alto de verdad, con la sombra: con los 24 de antes escritos a mano,
       // los chips de letra legible se encimaban al apilarse (16 de octubre de 2026).
@@ -1708,7 +1742,9 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       let y = cy(p.y - ch / 2);
       // Primero encima, después a los costados: apilados en escalera quedaban
       // lejos de su dueño (lo vio la revisión visual en el trompo, en celular).
-      const libre = ([[x, y], [x - cw * 0.62, y], [x + cw * 0.62, y]] as const).map(([a, b]) => [cx(a), cy(b)] as const).find(([a, b]) => !choca(a, b));
+      // Con color, su lugar lo eligió el juego sabiendo cuánto mide y dónde van los demás: ahí se queda, y siempre se ve.
+      const elegido = p.color !== undefined;
+      const libre = elegido ? ([x, y] as const) : ([[x, y], [x - cw * 0.62, y], [x + cw * 0.62, y]] as const).map(([a, b]) => [cx(a), cy(b)] as const).find(([a, b]) => !choca(a, b));
       const golpe = (a: number, b: number): { x: number; y: number; w: number; h: number } | undefined =>
         placed.find((r) => a < r.x + r.w && a + cw > r.x && b - ch / 2 < r.y + r.h / 2 && b + ch / 2 > r.y - r.h / 2);
       // Si no, apilado hacia arriba en su columna; y si la columna llega al
@@ -1744,7 +1780,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       // una ficha tapada del todo no se lee y tapa a la de abajo (el trompo, al pasar lista, dejaba un nombre entero
       // debajo de otro); vuelve a salir cuando hay lugar o en la tanda siguiente.
       // Un roce no la esconde: solo si le tapa más de un tercio de su área a otra ficha o a lo que no se tapa.
-      const tapa = placed.some((r) => {
+      const tapa = !elegido && placed.some((r) => {
         const w = Math.min(x + cw, r.x + r.w) - Math.max(x, r.x);
         const h = Math.min(y + ch / 2, r.y + r.h / 2) - Math.max(y - ch / 2, r.y - r.h / 2);
         return w > 0 && h > 0 && (w * h) / Math.min(cw * ch, r.w * r.h) > 1 / 3;
@@ -1755,7 +1791,22 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       }
       placed.push({ x, y, w: cw, h: ch });
       c.position.set(x, y);
+      // La última guardia tampoco lo corre de su borde.
+      if (p.color !== undefined) conBorde.push({ caja: { x, y: y - ch / 2, w: cw, h: ch }, p, color: p.color });
+      if (p.color !== undefined) c.label = NOMBRE_PUESTO;
+      else if (c.label === NOMBRE_PUESTO) c.label = "";
     }
+    if (!conBorde.length) return;
+    if (!tagMarcos) tagLayer.addChildAt((tagMarcos = new Graphics()), 0);
+    const b = 3 * k, tinta = { width: 1.5 * k, color: INK, join: "round" } as const;
+    for (const { caja, p, color } of conBorde) {
+      const punta = p.punta?.(caja);
+      if (!punta) continue;
+      // No termina en un punto: con el borde oscuro, la última parte se perdía sobre la gente.
+      const [x0, y0, x1, y1] = punta, base = 4.5 * k, fin = 1.6 * k, y = y0 + (y1 > y0 ? -b : b);
+      tagMarcos.poly([x0 - base, y, x0 + base, y, x1 + fin, y1, x1 - fin, y1]).fill(color).stroke({ ...tinta, width: k });
+    }
+    for (const { caja: q, color } of conBorde) tagMarcos.roundRect(q.x - b, q.y - b, q.w + 2 * b, q.h + 2 * b, 8 * k).fill(color).stroke(tinta);
   };
   /* ------------------------------------------------------------ la palabra de la sala */
   // Su capa va última, después del cartel: así las capas de siempre conservan su lugar (los auditores leen la escena, la
@@ -2004,7 +2055,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       focoTres = false;
       for (const f of focosTres) f.usar2D();
     },
-    face, figura: figuraDelRotulo, text, chip, tags, batch, breath, mark, crown, palabra,
+    face, figura: figuraDelRotulo, text, chip, tags, tagSize, batch, breath, mark, crown, palabra,
     onResize: (fn) => resizers.push(fn),
     rearmar: () => repaint(true),
     onCleanup: (fn) => cleaners.push(fn),

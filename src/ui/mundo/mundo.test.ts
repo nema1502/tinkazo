@@ -2145,6 +2145,28 @@ describe("el juego de cada premio", () => {
     expect([...document.querySelectorAll('#mundo-como-salen [data-modo="deAUno"] .mu-osc')].map((i) => i.getAttribute("src"))).toEqual(["/juegos/carta/race.webp", "/juegos/carta/trompo.webp"]);
   });
 
+  it("la foto que se ve se pide enseguida, y sigue así después de elegir otro juego", async () => {
+    const mide = vi.spyOn(HTMLImageElement.prototype, "getClientRects").mockImplementation(function (this: HTMLImageElement) {
+      return (this.isConnected && this.classList.contains("cj-osc") ? [{}] : []) as unknown as DOMRectList;
+    });
+    // jsdom no pasa `loading` al atributo, como hace un navegador.
+    Object.defineProperty(HTMLImageElement.prototype, "loading", { configurable: true, get(this: Element) { return this.getAttribute("loading") ?? "eager"; }, set(this: Element, v: string) { this.setAttribute("loading", v); } });
+    try {
+      await cuatro();
+      for (const p of ["Termo", "Bici"]) await sumar(p);
+      const foto = (): HTMLImageElement => cartas()[1]?.querySelector(".cj-osc") as HTMLImageElement;
+      await vi.waitFor(() => expect(foto().getAttribute("loading")).toBe("eager"));
+      cartas()[1]?.click();
+      op("sapo")?.click();
+      expect(foto().getAttribute("src")).toBe("/juegos/carta/sapo.webp");
+      expect(foto().getAttribute("loading")).toBe("eager");
+      expect(cartas()[1]?.querySelector(".cj-cla")?.getAttribute("loading")).toBe("lazy");
+    } finally {
+      mide.mockRestore();
+      Reflect.deleteProperty(HTMLImageElement.prototype, "loading");
+    }
+  });
+
   it("Escape cierra la tira y no la ventana", async () => {
     await cuatro();
     for (const p of ["Termo", "Bici"]) await sumar(p);
