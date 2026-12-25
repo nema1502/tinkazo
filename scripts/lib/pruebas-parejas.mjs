@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { repartir } from "./partes.mjs";
 
 /**
@@ -10,10 +11,12 @@ import { repartir } from "./partes.mjs";
  * La tabla no hace falta tenerla al día: lo que no está pesa medio segundo, lo que ya no existe no molesta, y cada archivo cae siempre en
  * una sola parte. Si con el tiempo una parte vuelve a tardar mucho más que las otras, se rehace con los tiempos de una corrida.
  */
-const SEGUNDOS = JSON.parse(readFileSync(new URL("./segundos-de-las-pruebas.json", import.meta.url), "utf8"));
+let segundos;
+/** Se lee recién al repartir: `vite.config.ts` trae este archivo también para armar el sitio, y ahí no hace falta. */
+const tabla = () => (segundos ??= JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "segundos-de-las-pruebas.json"), "utf8")));
 
 /** Lo que tarda un archivo, por su dirección desde la raíz. */
-export const pesoDe = (ruta) => SEGUNDOS[ruta] ?? 0.5;
+export const pesoDe = (ruta) => tabla()[ruta] ?? 0.5;
 
 export class PruebasParejas {
   constructor(vitest) {
