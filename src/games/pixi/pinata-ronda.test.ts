@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
-  repartir, seTocan, vueloDe, type Lugar, type Punto,
+  ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, cambioDePalo, AL_LADO, DE_PEGAR, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
+  repartir, seTocan, suave, vueloDe, type Lugar, type Punto,
 } from "./pinata-ronda";
+import { PASE } from "./pinata-plan";
 
 /** Lo que una persona ocupa de costado: su cabeza, sin contar un gorro ancho ni los brazos abiertos. */
 const radio = (esc: number): number => MEDIO * esc * 0.95;
@@ -132,6 +133,54 @@ describe("el golpe", () => {
       expect(papelEnElAire(0.7, azar, 0.5)).not.toBeNull();
       expect(papelEnElAire(0.7 + cadaCuanto(azar), azar, 0.5)?.k).toBeCloseTo(papelEnElAire(0.7, azar, 0.5)!.k, 9);
       expect(papelEnElAire(0.7 + cadaCuanto(azar), azar, 0.5)?.salio).toBeCloseTo(papelEnElAire(0.7, azar, 0.5)!.salio + cadaCuanto(azar), 9);
+    }
+  });
+});
+
+describe("el palo pasa de manos sin que nadie atraviese a nadie", () => {
+  /** Los roces de más de dos centésimas: menos que eso no llega a un cuadro. */
+  const roces = (): { anota: (quien: string, t: number) => void; largos: () => string[] } => {
+    const van = new Map<string, number>();
+    return { anota: (quien) => void van.set(quien, (van.get(quien) ?? 0) + 1), largos: () => [...van].filter(([, veces]) => veces > 2).map(([quien, veces]) => `${quien}, ${veces} centésimas`) };
+  };
+  it.each([[false, 2.72], [true, 2.27]] as const)("con la pantalla parada: %s", (parada, escDePegar) => {
+    const ls = lugaresDe(parada), r = roces();
+    [...ls, null].forEach((l, q) => {
+      const { viene, vuelve } = cambioDePalo(l, parada, 10, PASE), de = parada ? DE_PEGAR.parada : DE_PEGAR.ancha, lado = parada ? AL_LADO.parada : AL_LADO.ancha, esc0 = l?.esc ?? 2.6;
+      expect(viene.a(10)).toMatchObject(l ? { x: l.x, y: l.y, z: l.z } : { y: 0 });
+      expect(viene.a(10 + PASE.llega)).toMatchObject({ x: lado.x, z: lado.z });
+      const fin = vuelve.a(10 + PASE.enSuLugar);
+      if (l) for (const e of ["x", "y", "z"] as const) expect(fin[e]).toBeCloseTo(l[e], 6);
+      for (let t = 10; t <= 10 + PASE.enSuLugar; t += 0.01) {
+        const a = viene.a(t), b = vuelve.a(t), ea = esc0 + (escDePegar - esc0) * suave(a.k, 0, 1), eb = escDePegar + (esc0 - escDePegar) * suave(b.k, 0, 1);
+        // Quien toma el palo se arrima cuando la otra ya se corrió.
+        const k = suave(t, 10 + PASE.seArrima, 10 + PASE.arrima), va = { x: a.x + (de.x - a.x) * k, y: a.y, z: a.z + (de.z - a.z) * k };
+        if (seTocan(va, ea, b, eb)) r.anota(`desde ${q}: entre ellas`, t);
+        ls.forEach((o, i) => {
+          if (o === l) return;
+          if (seTocan(va, ea, o, o.esc)) r.anota(`desde ${q}: quien viene con ${i}`, t);
+          if (seTocan(b, eb, o, o.esc)) r.anota(`desde ${q}: quien se va con ${i}`, t);
+        });
+      }
+    });
+    expect(r.largos()).toEqual([]);
+  });
+
+  it("mientras las últimas salen al frente, tampoco las tocan", () => {
+    const ls = lugaresDe(false), r = roces();
+    for (let a = 0; a < 26; a++) for (let b = 0; b < 26; b++) {
+      if (a === b) continue;
+      const { viene, vuelve } = cambioDePalo(ls[a] as Lugar, false, 10, PASE), otra = alFrente([ls[b] as Lugar], 10.12, 1.18, [viene, vuelve])[0] as Viaje;
+      for (let t = 10; t < 12.4; t += 0.01) for (const [cual, v] of [["viene", viene], ["vuelve", vuelve]] as const) if (seTocan(v.a(t), 2.6, otra.a(t), 2.6)) r.anota(`toma ${a}, al frente ${b}: ${cual}`, t);
+    }
+    expect(r.largos()).toEqual([]);
+  });
+
+  it("quien espera al lado y quien pega no pisan donde barre la piñata más que lo que ya pisaba quien pega", () => {
+    for (const parada of PANTALLAS) {
+      const lado = parada ? AL_LADO.parada : AL_LADO.ancha, de = parada ? DE_PEGAR.parada : DE_PEGAR.ancha;
+      expect(lado.x).toBeLessThan(de.x);
+      expect(lejos(lado, de)).toBeGreaterThan(2 * radio(parada ? 2.27 : 2.72) * 0.86);
     }
   });
 });

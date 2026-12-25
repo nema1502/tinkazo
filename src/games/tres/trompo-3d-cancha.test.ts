@@ -5,13 +5,14 @@ import { cajaDeTodos, mirarATodos } from "../largadas/trompo";
 import { colorDePersona } from "../../personajes/color";
 import { clavesDeLista } from "../../personajes/lista";
 import { clave, type Clave } from "../../personajes/clave";
-import { altoDePersona, rondaDe, sitioDe } from "../pixi/trompo-historia";
-import { ALTO, posar } from "./gente/gente";
+import { VUELVE, altoDePersona, cuandoLoEngancha, rondaDe, sitioDe } from "../pixi/trompo-historia";
+import { EN_PENUMBRA } from "../pixi/salida";
+import { ALTO, ATRAPA, posar } from "./gente/gente";
 import { aplicarPose, poseCamara } from "./camara";
 import { Basura } from "./motor";
 import { compararPuestos, type Puesto2D } from "./prueba";
 import { alturaIllimani, alturaLadera, haciaElSol } from "./trompo-3d-barrio";
-import { armarRonda, clavesDeLaRonda, colorDe, queHace, type Momento, type TrompoDeAlguien } from "./trompo-3d-gente";
+import { armarRonda, clavesDeLaRonda, colorDe, penumbraDe, queHace, type Momento, type TrompoDeAlguien } from "./trompo-3d-gente";
 import { AL_FINAL, HORAS, horaDe } from "./trompo-3d-hora";
 import { ALTO_TROMPO, APLASTADO_2D, CUERPO, ESTIRADO, LIM_RUEDO, PERFIL_TROMPO, enPantalla, horizonte, miradaTrompo } from "./trompo-3d-mira";
 import { MARGEN, PINTAS, PINTA_DE_ANCHO, geoTrompo, masBajo, pinturaEn, pixelesDePintura } from "./trompo-3d-piezas";
@@ -297,10 +298,50 @@ describe("la ronda de gente", () => {
   });
 
   it("nadie festeja antes del golpe, y nadie se queda con la pena", () => {
-    for (let hace = 0; hace < 12; hace += 0.05) expect(["sostiene", "alienta"]).toContain(queHace(salio(hace), momento(), false).pose);
+    for (let hace = 0; hace < 12; hace += 0.05) expect(["lamenta", "ataja", "alienta"]).toContain(queHace(salio(hace), momento(), false).pose);
+    for (let hace = 2; hace < 12; hace += 0.05) expect(queHace(salio(hace), momento(), false).pose).toBe("alienta");
     expect(queHace(salio(5), momento({ golpe: 0.3 }), false).pose).toBe("festeja");
     expect(queHace(baila({ susto: 0.2 }), momento(), false).pose).toBe("lamenta");
     expect(queHace(baila({ susto: 0.6 }), momento(), false).pose).toBe("sostiene");
+  });
+
+  it("a quien le toca se agarra la cara, el que casi sale hace lo mismo, y el suyo lo ataja cuando le llega a la mano", () => {
+    expect(queHace(baila({ toca: 0.3 }), momento(), false)).toMatchObject({ pose: "lamenta", k: 1 });
+    // Hasta el golpe, igual quien sale que quien casi. Y sin saltos: el susto sigue desde donde estaba.
+    expect(queHace(baila({ toca: 0.71, susto: 0.01 }), momento(), false)).toMatchObject({ pose: "lamenta", k: 1 });
+    const llega = cuandoLoEngancha(salio(0).sale!) + VUELVE;
+    expect(queHace(salio(0), momento(), false)).toMatchObject({ pose: "lamenta" });
+    expect(queHace(salio(llega), momento(), false).pose).toBe("ataja");
+    expect(queHace(salio(llega), momento(), false).avance).toBeCloseTo(ATRAPA, 6);
+  });
+
+  it("quien tiene premio y sale antes del final no pone cara de perder, y no queda en penumbra", () => {
+    for (let hace = 0; hace < 4; hace += 0.05) {
+      const t = { ...salio(hace), premio: true };
+      expect(queHace(t, momento(), false)).toMatchObject({ pose: "alienta" });
+      expect(queHace(t, momento(), false).animo).toBeUndefined();
+      expect(penumbraDe(t, momento(), false)).toBe(0);
+    }
+  });
+
+  it("quien salió queda en penumbra cuando ya tiene el suyo, y con el golpe se lo vuelve a ver", () => {
+    expect(penumbraDe(baila(), momento(), false)).toBe(0);
+    expect(penumbraDe(salio(0.5), momento(), false)).toBe(0);
+    expect(penumbraDe(salio(3), momento(), false)).toBeCloseTo(EN_PENUMBRA);
+    expect(penumbraDe(salio(3), momento({ golpe: 0.5 }), false)).toBe(0);
+    // En el final no: ahí manda quien gana.
+    expect(penumbraDe(salio(3), momento(), true)).toBe(0);
+  });
+
+  it("todos miran a quien le toca", () => {
+    const b = new Basura(), nombres = LISTA.slice(0, 6), quienes = nombres.map((_, i) => i), ronda = armarRonda(b, clavesDeLaRonda(nombres, 6), quienes, "muylejos");
+    const cabezas = (miran: Momento["miran"]): string[] => {
+      ronda.cuadro(momento({ t: 1, ...(miran ? { miran } : {}) }), () => baila());
+      return quienes.map((i) => JSON.stringify(ronda.gente.agarre(i, "cabeza", new Matrix4()).elements.map((v) => Math.round(v * 1e4))));
+    };
+    const antes = cabezas(undefined), mirando = cabezas([{ id: 2, cuanto: 1 }]);
+    quienes.forEach((i) => (i === 2 ? expect(mirando[i]).toBe(antes[i]) : expect(mirando[i]).not.toBe(antes[i])));
+    b.vaciar();
   });
 
   it("el trompo sale de la mano justo cuando se abre, medio segundo antes de caer", () => {

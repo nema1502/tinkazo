@@ -9,6 +9,8 @@
  * veces antes de la rotura.
  */
 
+import { TIEMPOS, terminaDe, type Sale } from "./salida";
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /** Cuántas personas dice la cuenta que faltan: baja también con cada estrella que llega, y nunca llega a cero. */
@@ -49,8 +51,10 @@ export function planPalos(caen: number, base: number, remontada: boolean): Palo[
   const wsum = weights.reduce((a, b) => a + b, 0);
   // Cada palo suelta uno como mínimo; el resto, con peso decreciente, y lo que
   // sobra del redondeo va al último.
-  const extra = weights.map((w) => Math.floor((spare * w) / wsum));
+  let extra = weights.map((w) => Math.floor((spare * w) / wsum));
   if (nHits > 0) extra[nHits - 1] = (extra[nHits - 1] as number) + spare - extra.reduce((a, b) => a + b, 0);
+  // Mientras alcance, de a dos: en un celular parado entran dos nombres grandes a la vez, y así cada persona tiene su luz y el suyo.
+  if (nHits > 0 && spare <= nHits) extra = weights.map((_, i) => (i < spare ? 1 : 0));
   const out: Palo[] = [];
   for (let i = 0; i < nHits; i++) {
     if (remontada && i === nHits - 2) {
@@ -91,6 +95,23 @@ export function calendarioDePalos(orden: readonly number[], base: number, remont
     tH += p.wait;
   }
   return { palos, fin: tH };
+}
+
+/** Cuánto espera el dulce que casi sale después del último palo, y cuánto dura asomado. */
+const HASTA_EL_ASOMO = 1;
+export const ASOMADO = 1.2;
+/**
+ * A quién casi le sale su dulce le toca igual que a los demás: la luz le cae cuando se asoma, y al volver a entrar se ve que sigue.
+ */
+export const turnoDelAsomo = (quien: number, asomo: number): Sale => ({ quien, at: asomo + TIEMPOS.avisa, llega: ASOMADO - TIEMPOS.avisa - 0.1, casi: true });
+/**
+ * A qué hora se abre la piñata, y a qué hora se asoma el dulce que casi sale. `ultimo` es la hora del último palo y `fin`, la del que seguiría. El
+ * asomo va en la espera de antes de la rotura: ya nadie está atajando, las últimas personas están al frente con su nombre, y se mira solo eso. Y espera a que se vea que
+ * esa persona se salvó.
+ */
+export function horasDelFinal(ultimo: number, fin: number, arco: string): { rotura: number; asomo: number } {
+  const asomo = ultimo + HASTA_EL_ASOMO, rotura = fin + (arco === "duelo" ? 1.2 : 0.6);
+  return { asomo, rotura: arco === "susto" ? Math.max(rotura, turnoDelAsomo(0, asomo).at + terminaDe(turnoDelAsomo(0, asomo))) : rotura };
 }
 
 /** La primera palabra sale con más tiempo: la sala la lee sola y ya la está gritando cuando pega el palo. */
@@ -143,11 +164,58 @@ export function quienesCaen(n: number, premiados: readonly number[], rival: numb
 }
 
 /**
+ * Quién pega, entre quienes todavía no tienen su dulce (`faltan`, por su puesto en la lista): sale de esa lista y de sus nombres, que todos ven, y de
+ * nada más. Por eso quien pega gana tan seguido como cualquiera de las que faltan.
+ */
+export function quienPega(faltan: readonly number[], nombres: readonly string[]): number {
+  let a = 7;
+  faltan.forEach((i, k) => {
+    for (const ch of `${k ? "|" : ""}${nombres[i] ?? ""}`) a = (Math.imul(a, 31) + ch.charCodeAt(0)) >>> 0;
+  });
+  return faltan[a % Math.max(1, faltan.length)] ?? 0;
+}
+
+/** El palo pasa de manos: a quien pegaba (`de`) le cayó su dulce con el palo que dio a la hora `at`, y sigue `a`. */
+export interface Pase { at: number; de: number; a: number }
+/**
+ * Los tiempos de un pase, en segundos desde el palo: quien sigue sale de su lugar, llega al lado, y ahí, con el dulce ya en las manos de quien pegó, le da
+ * el palo. Se corre, y quien sigue se arrima a la piñata. `espera` es lo menos que tarda el palo siguiente: que se vea entero.
+ */
+export const PASE = { sale: 0.12, llega: 0.95, da: 1, toma: 1.15, seVa: 1.2, seArrima: 1.3, arrima: 1.56, enSuLugar: 1.95, espera: 1.73 } as const;
+
+/** Los palos con quién da cada uno, los pases, y quién da el que la abre (`abre`). */
+export interface TurnosDePegar { palos: (PaloConHora & { pega: number })[]; pases: Pase[]; abre: number; fin: number }
+/**
+ * Quién da cada palo. Quien pega sigue hasta que le cae su dulce: ahí le pasa el palo a alguien que todavía no lo tiene, y el palo siguiente espera lo que
+ * tarda el pase. Así nadie pega después de salir, y quien abre la piñata sigue en juego.
+ */
+export function turnosDePegar(n: number, nombres: readonly string[], { palos, fin }: { palos: readonly PaloConHora[]; fin: number }): TurnosDePegar {
+  let faltan = Array.from({ length: n }, (_, i) => i), pega = quienPega(faltan, nombres), corre = 0;
+  const pases: Pase[] = [], out = palos.map((p, i) => {
+    const at = p.at + corre, da = pega;
+    if (p.drop.length) {
+      const caen = new Set(p.drop);
+      faltan = faltan.filter((x) => !caen.has(x));
+    }
+    if (p.drop.includes(pega) && faltan.length) {
+      pases.push({ at, de: pega, a: (pega = quienPega(faltan, nombres)) });
+      corre += Math.max(0, PASE.espera - ((palos[i + 1]?.at ?? fin) - p.at));
+    }
+    return { ...p, at, pega: da };
+  });
+  return { palos: out, pases, abre: pega, fin: fin + corre };
+}
+/** Quién tiene el palo a la hora `t`. */
+export const conElPalo = (primera: number, pases: readonly Pase[], t: number): number => pases.reduce((q, p) => (t >= p.at + PASE.da ? p.a : q), primera);
+
+/** Hasta cuántas personas ningún palo suelta más de dos dulces, y los dos últimos, de a uno: así a cada quien se le ve su luz y se le lee su nombre. */
+export const HASTA_DE_A_DOS = 18;
+/**
  * Cuántos palos sueltan con mucha gente. Con varias estrellas caen menos dulces, y si alcanzan para tantos palos no se suma ninguno al
  * aire: así el juego nunca dura más que con una sola.
  */
 export function palosDeBase(n: number, caen: number, estrellas: number): number {
-  const base = clamp(5 + Math.floor(n / 6), 5, 9);
+  const base = Math.max(clamp(5 + Math.floor(n / 6), 5, 9), n <= HASTA_DE_A_DOS ? Math.ceil(caen / 2) + 1 : 0);
   return estrellas > 1 && caen > 3 ? Math.min(base, caen) : base;
 }
 
