@@ -52,6 +52,7 @@ import { paraSeguir } from "./piezas";
 import { permisoDePerfil } from "./persona-bandera";
 import { sustituir } from "./sustituir";
 import { TEXTOS_DEL_PERFIL, claveConPerfil, enlaceALosTerminos } from "./textos-perfil";
+import { VENTANA_RAPIDA_ENCENDIDA } from "./ventana-rapida";
 import type { LugarDeVolver } from "./volver-con-google";
 
 // La página lo pide con esta misma descarga cuando la sala ya no existe: uno aparte lo tendría que nombrar la entrada, que está en su tope.
@@ -510,6 +511,8 @@ export function depsDePersona(p: PiezasDeLaPersona): DepsDelCelular {
       bloquear(`tinkazo.campana.alta.${p.sala}`, () => anotarEnLaSala(nombre, alReintentar, ahora())),
     yo: () => loPropio(),
     llaveGuardada: () => hayLlaveDelCelular(p.sala, almacenDeLlaves),
+    // La ventana rápida del resultado, como en `conectar.ts`: con su interruptor y con el azar que reparte el primer pedido.
+    ...(VENTANA_RAPIDA_ENCENDIDA ? { ventanaRapida: true } : {}),
     azar,
     resultado: async () => {
       const r = await resultadoDeCampanaDePersona(p.servicio, p.sala, dep);

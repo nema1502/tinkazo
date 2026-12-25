@@ -1,6 +1,6 @@
 /**
- * La ventana rápida del resultado con su interruptor ENCENDIDO (se simula acá: en el código está apagado). Con él, las
- * dependencias dicen que la página mire el resultado cada pocos segundos.
+ * La ventana rápida del resultado con su interruptor ENCENDIDO, como está en el código (acá se fija, para que estas pruebas no
+ * dependan de él). Con él, las dependencias dicen que la página mire el resultado cada pocos segundos.
  */
 
 import { describe, expect, it, vi } from "vitest";

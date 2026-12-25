@@ -68,7 +68,7 @@ async function montar(o: { estado?: () => EstadoPropio; resultado?: () => unknow
     const reloj = setInterval(f, ms);
     return () => clearInterval(reloj);
   };
-  // La ventana rápida va encendida (en el código está apagada) y sin retraso al azar: así cada tramo arranca justo al empezar.
+  // La ventana rápida va encendida, como en el código, y sin retraso al azar: así cada tramo arranca justo al empezar.
   const mundo = await prepararCelular({ sesion: async () => SESION, yo, resultado: resultado as never, cada, ventanaRapida: true, azar: () => 0, ...o.cambios }, true);
   await asentarTodo();
   return { mundo, registro, yo, resultado };
@@ -287,7 +287,7 @@ describe("cuándo consulta la página", () => {
     expect(new Set(primeros).size).toBe(5);
   });
 
-  it("apagada la ventana rápida (como está en el código), la cuenta regresiva sale igual y la página sigue con la consulta propia", async () => {
+  it("apagada la ventana rápida, la cuenta regresiva sale igual y la página sigue con la consulta propia", async () => {
     hasta(INICIO + 1_000);
     const { mundo, registro, resultado, yo } = await montar({ cambios: { ventanaRapida: undefined } });
     expect(adentro(mundo.raiz).querySelector(".cmp-cuenta-regresiva")).not.toBeNull();

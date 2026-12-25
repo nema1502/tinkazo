@@ -251,8 +251,13 @@ describe("depsDePersona", () => {
     expect(deps.cuenta).toBeUndefined();
     expect(deps.soltarSesion).toBeUndefined();
     expect(deps.nombreTardio).toBeUndefined();
-    expect(deps.ventanaRapida).toBeUndefined();
     expect(deps.costoDelRetiro()).toBeNull();
+  });
+
+  it("la ventana rápida del resultado va encendida, con el azar que reparte el primer pedido", () => {
+    const { deps } = montar({});
+    expect(deps.ventanaRapida).toBe(true);
+    expect(deps.azar?.()).toBe(0.5);
   });
 
   it("lo público se pide a la sala con el pase", async () => {
