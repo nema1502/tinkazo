@@ -1,0 +1,76 @@
+{
+  "de": "Guardados con Excel en español (Bolivia) desde lo que escribe organizerFile. En bytes_ansi cada letra es un byte.",
+  "people": [
+    {
+      "name": "3-4",
+      "code": "3ZSGMW1A8M8PS3XW9NAX26MK93AVDYW9",
+      "salt": "b20f14e9e049bea4a2b9e606f0cf117d",
+      "chances": 1
+    },
+    {
+      "name": "=1+1",
+      "code": "59RBEZPFVD2ZZK4CJRP9X3FVE27947ZH",
+      "salt": "0d1cc35b79850e39696027d625d019ab",
+      "chances": 3
+    },
+    {
+      "name": "'=cmd",
+      "code": "63P3N2JN78ZVW2YSBH6FSDWQ7VKE78GZ",
+      "salt": "3f671126fa8f6a03651a936a016abb9b",
+      "chances": 1
+    },
+    {
+      "name": "María Peña",
+      "code": "9H5MMNJN197R0FWPBQSMJKGA4A3X5F8X",
+      "salt": "2023e2a2bdddbef9a10946b9ff20248e",
+      "chances": 2
+    },
+    {
+      "name": "VERDADERO",
+      "code": "BAJER8FXQFPMA7SEW14FBSZW9D193QZ4",
+      "salt": "f71a6461c26e2fcfee893f523e024e2e",
+      "chances": 2
+    },
+    {
+      "name": "00123",
+      "code": "CBWSNG19WNBTKD082775SN39RHP1D6JK",
+      "salt": "f5a58d5a2512ee93bdcae721db1bf80c",
+      "chances": 2
+    },
+    {
+      "name": "Julio 2",
+      "code": "P58P2ZE06BFEWJ4QBFFDZTC4A8BXDGQ2",
+      "salt": "594164f9c355b32af02415a072039e07",
+      "chances": 3
+    },
+    {
+      "name": "Beto 🎈",
+      "code": "Q6N2DSH5M267395MPES012XCT65Q400F",
+      "salt": "a887554a191d97be75d6f90b60b89290",
+      "chances": 1
+    },
+    {
+      "name": "Rojas, Ana \"Anita\"",
+      "code": "QJ5TN3R3EDD9Y6RTJS0EGCM24K556VRY",
+      "salt": "f7ca164eddb1c05c84d6bb4b081ae8d7",
+      "chances": 1
+    },
+    {
+      "name": "Nora O’Neil; Paz",
+      "code": "YFY9ZD1ZV165DVH7MTNMG9Y3G44Y7GBQ",
+      "salt": "1d3c2d105ee55c68405c343448671cb0",
+      "chances": 3
+    }
+  ],
+  "saved": [
+    {
+      "what": "el archivo en español, abierto en cuatro columnas y guardado como CSV UTF-8",
+      "text": "﻿nombre;código;sal;chances\r\n'3-4;3ZSGMW1A8M8PS3XW9NAX26MK93AVDYW9;b20f14e9e049bea4a2b9e606f0cf117d;1\r\n'=1+1;59RBEZPFVD2ZZK4CJRP9X3FVE27947ZH;0d1cc35b79850e39696027d625d019ab;3\r\n''=cmd;63P3N2JN78ZVW2YSBH6FSDWQ7VKE78GZ;3f671126fa8f6a03651a936a016abb9b;1\r\nMaría Peña;9H5MMNJN197R0FWPBQSMJKGA4A3X5F8X;2023e2a2bdddbef9a10946b9ff20248e;2\r\n'VERDADERO;BAJER8FXQFPMA7SEW14FBSZW9D193QZ4;f71a6461c26e2fcfee893f523e024e2e;2\r\n'00123;CBWSNG19WNBTKD082775SN39RHP1D6JK;f5a58d5a2512ee93bdcae721db1bf80c;2\r\n'Julio 2;P58P2ZE06BFEWJ4QBFFDZTC4A8BXDGQ2;594164f9c355b32af02415a072039e07;3\r\nBeto 🎈;Q6N2DSH5M267395MPES012XCT65Q400F;a887554a191d97be75d6f90b60b89290;1\r\n\"Rojas, Ana \"\"Anita\"\"\";QJ5TN3R3EDD9Y6RTJS0EGCM24K556VRY;f7ca164eddb1c05c84d6bb4b081ae8d7;1\r\n\"Nora O’Neil; Paz\";YFY9ZD1ZV165DVH7MTNMG9Y3G44Y7GBQ;1d3c2d105ee55c68405c343448671cb0;3\r\n"
+    },
+    {
+      "what": "el archivo en inglés, que cae entero en la primera columna, guardado como CSV UTF-8",
+      "text": "﻿\"name,\"\"code\"\",\"\"salt\"\",\"\"chances\"\"\"\r\n\"'3-4,\"\"3ZSGMW1A8M8PS3XW9NAX26MK93AVDYW9\"\",\"\"b20f14e9e049bea4a2b9e606f0cf117d\"\",\"\"1\"\"\"\r\n\"'=1+1,\"\"59RBEZPFVD2ZZK4CJRP9X3FVE27947ZH\"\",\"\"0d1cc35b79850e39696027d625d019ab\"\",\"\"3\"\"\"\r\n\"''=cmd,\"\"63P3N2JN78ZVW2YSBH6FSDWQ7VKE78GZ\"\",\"\"3f671126fa8f6a03651a936a016abb9b\"\",\"\"1\"\"\"\r\n\"María Peña,\"\"9H5MMNJN197R0FWPBQSMJKGA4A3X5F8X\"\",\"\"2023e2a2bdddbef9a10946b9ff20248e\"\",\"\"2\"\"\"\r\n\"'VERDADERO,\"\"BAJER8FXQFPMA7SEW14FBSZW9D193QZ4\"\",\"\"f71a6461c26e2fcfee893f523e024e2e\"\",\"\"2\"\"\"\r\n\"'00123,\"\"CBWSNG19WNBTKD082775SN39RHP1D6JK\"\",\"\"f5a58d5a2512ee93bdcae721db1bf80c\"\",\"\"2\"\"\"\r\n\"'Julio 2,\"\"P58P2ZE06BFEWJ4QBFFDZTC4A8BXDGQ2\"\",\"\"594164f9c355b32af02415a072039e07\"\",\"\"3\"\"\"\r\n\"Beto 🎈,\"\"Q6N2DSH5M267395MPES012XCT65Q400F\"\",\"\"a887554a191d97be75d6f90b60b89290\"\",\"\"1\"\"\"\r\n\"Rojas, Ana \"\"Anita\"\",\"\"QJ5TN3R3EDD9Y6RTJS0EGCM24K556VRY\"\",\"\"f7ca164eddb1c05c84d6bb4b081ae8d7\"\",\"\"1\"\"\"\r\n\"Nora O’Neil; Paz,\"\"YFY9ZD1ZV165DVH7MTNMG9Y3G44Y7GBQ\"\",\"\"1d3c2d105ee55c68405c343448671cb0\"\",\"\"3\"\"\"\r\n"
+    }
+  ],
+  "bytes_ansi": "nombre;código;sal;chances\r\n'3-4;3ZSGMW1A8M8PS3XW9NAX26MK93AVDYW9;b20f14e9e049bea4a2b9e606f0cf117d;1\r\n'=1+1;59RBEZPFVD2ZZK4CJRP9X3FVE27947ZH;0d1cc35b79850e39696027d625d019ab;3\r\n''=cmd;63P3N2JN78ZVW2YSBH6FSDWQ7VKE78GZ;3f671126fa8f6a03651a936a016abb9b;1\r\nMaría Peña;9H5MMNJN197R0FWPBQSMJKGA4A3X5F8X;2023e2a2bdddbef9a10946b9ff20248e;2\r\n'VERDADERO;BAJER8FXQFPMA7SEW14FBSZW9D193QZ4;f71a6461c26e2fcfee893f523e024e2e;2\r\n'00123;CBWSNG19WNBTKD082775SN39RHP1D6JK;f5a58d5a2512ee93bdcae721db1bf80c;2\r\n'Julio 2;P58P2ZE06BFEWJ4QBFFDZTC4A8BXDGQ2;594164f9c355b32af02415a072039e07;3\r\nBeto ??;Q6N2DSH5M267395MPES012XCT65Q400F;a887554a191d97be75d6f90b60b89290;1\r\n\"Rojas, Ana \"\"Anita\"\"\";QJ5TN3R3EDD9Y6RTJS0EGCM24K556VRY;f7ca164eddb1c05c84d6bb4b081ae8d7;1\r\n\"Nora ONeil; Paz\";YFY9ZD1ZV165DVH7MTNMG9Y3G44Y7GBQ;1d3c2d105ee55c68405c343448671cb0;3\r\n"
+}

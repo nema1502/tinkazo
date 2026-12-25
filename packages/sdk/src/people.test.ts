@@ -21,6 +21,11 @@ describe("la lista que se sella", () => {
     expect(a.lines).toEqual(["Ana Quispe (1/2)", "Ana Quispe (2/2)", "Beto Rojas", "Nora Paz"]);
   });
 
+  it("el orden es por los bytes del nombre, también con un emoji, y las chances van por número", () => {
+    const { lines } = preparePeople(["🎈 Fiesta", "Ａna Paz", "Zoe Ríos", { name: "Beto Rojas", entries: 10 }]);
+    expect(lines).toEqual([...Array.from({ length: 10 }, (_, k) => `Beto Rojas (${k + 1}/10)`), "Zoe Ríos", "Ａna Paz", "🎈 Fiesta"]);
+  });
+
   it("la misma gente con las tildes escritas de otra forma da la misma huella", () => {
     const gente = ["María Peña", "Sebastián Núñez", "Ana Quispe"];
     const partida = gente.map((n) => n.normalize("NFD"));

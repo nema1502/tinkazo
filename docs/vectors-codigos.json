@@ -1,0 +1,1937 @@
+{
+  "norm": "docs/lista-con-codigos.md",
+  "tag": "tinkazo-codigo/1",
+  "generated_salt": "los primeros 16 bytes de SHA-256(seed LF número de la persona, desde 1), con el nombre 'Persona N' y 1 + ((N - 1) mod chances_up_to) chances",
+  "codes": [
+    {
+      "what": "un nombre común",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q"
+    },
+    {
+      "what": "una sal en ceros",
+      "name": "Ana Quispe",
+      "salt": "00000000000000000000000000000000",
+      "code": "NZN38YAEPPC31ZGQTZ2X8HYB0KDF7CX9"
+    },
+    {
+      "what": "una sal toda en unos",
+      "name": "Ana Quispe",
+      "salt": "ffffffffffffffffffffffffffffffff",
+      "code": "SAPECZBSFH6WNPAKK5W2FPKX0D0FY56P"
+    },
+    {
+      "what": "tildes, compuestas (NFC)",
+      "name": "María Peña",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "1Y4ZKS4ADYXB70EC4A7ENJGGD9R62KB9"
+    },
+    {
+      "what": "las mismas tildes, sueltas (NFD): el mismo código",
+      "name": "María Peña",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "1Y4ZKS4ADYXB70EC4A7ENJGGD9R62KB9"
+    },
+    {
+      "what": "espacios de más en las puntas: el mismo código",
+      "name": " \t María Peña  ",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "1Y4ZKS4ADYXB70EC4A7ENJGGD9R62KB9"
+    },
+    {
+      "what": "un espacio de más en el medio: es otro nombre",
+      "name": "María  Peña",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "PQ6KRREB2R9C31EGJ4JTWN4XWXRDNM6C"
+    },
+    {
+      "what": "minúsculas: es otro nombre",
+      "name": "maría peña",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "RGYH0H6G9NZNNX982X7HMRER8329K0C2"
+    },
+    {
+      "what": "ñ y diéresis",
+      "name": "Ñusta Güemes Ibáñez",
+      "salt": "20479f550dfeea0747d1dbe3367bab44",
+      "code": "2N48MN2Z72TRHRSRHC34CBZQEAYEJS8P"
+    },
+    {
+      "what": "una coma adentro",
+      "name": "Quispe, Ana",
+      "salt": "0c6c92126e69b3197f8d629f20842d73",
+      "code": "D8WYHJE03GMB34QEX5RC71K14KQ517XZ"
+    },
+    {
+      "what": "comillas y punto y coma",
+      "name": "Ana \"Anita\"; Paz",
+      "salt": "f80a3d86744dc68db9df762cb6978664",
+      "code": "78H69QPB9TBSY6TNWPKDY1EFB9R57DP1"
+    },
+    {
+      "what": "termina como una participación, y es parte del nombre",
+      "name": "Ana Quispe (2/3)",
+      "salt": "67979a07944c9ec08c4b73b8c07ea87d",
+      "code": "S5B9DJW9193H1BVJSS04YQWJ0AT0WK29"
+    },
+    {
+      "what": "un emoji compuesto",
+      "name": "Ana 👩🏽‍🚀",
+      "salt": "7895c9080deb38fe922aab3f95a0b068",
+      "code": "RG45Y9C5HBV75HHY23V0ZB4KY70DKYHQ"
+    },
+    {
+      "what": "una sola letra",
+      "name": "Ñ",
+      "salt": "206bba0db3c8c09edca7ffdf9900677f",
+      "code": "Q2N9790YHKKDHCCNZA1FB3QEWJ13NTPJ"
+    },
+    {
+      "what": "otros alfabetos",
+      "name": "Ольга 李 محمد",
+      "salt": "6608ad8271bb80dfb3d737c7ffac55f6",
+      "code": "ZSGQHTBBPSRVQFQYWH30ZVK7NQFGMNCA"
+    },
+    {
+      "what": "marcas que se reordenan al pasar a NFC",
+      "name": "q̣̇",
+      "salt": "de15970e01e19f48cd48c0c8b6f3d769",
+      "code": "4B58GD2Q8JDB3E56S6M3T99YDAZQ8QQF"
+    },
+    {
+      "what": "120 letras",
+      "name": "Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispe Ana Quispz",
+      "salt": "3b09065637d5e14c16543ba0b90f1163",
+      "code": "1MGF8MRGRMYTGYY6EZB5PJS1SPFMXS83"
+    },
+    {
+      "what": "una letra que Unicode 16 sumó, de una sola pieza",
+      "name": "𐗉",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "QJN7QYHN84ZDE6XP27PXGS44QZS2STRY"
+    },
+    {
+      "what": "la misma en dos piezas: con una versión anterior de Unicode no se juntan y da otro código",
+      "name": "𐗉",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "code": "QJN7QYHN84ZDE6XP27PXGS44QZS2STRY"
+    }
+  ],
+  "invalid": [
+    {
+      "what": "vacío",
+      "name": "",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "empty-name"
+    },
+    {
+      "what": "solo espacios",
+      "name": " 　\t",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "empty-name"
+    },
+    {
+      "what": "un salto de línea adentro",
+      "name": "Ana\nQuispe",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "line-break"
+    },
+    {
+      "what": "un retorno de carro al final",
+      "name": "Ana Quispe\r",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "line-break"
+    },
+    {
+      "what": "una sal corta",
+      "name": "Ana Quispe",
+      "salt": "ababababababababababababababab",
+      "reason": "bad-salt"
+    },
+    {
+      "what": "una sal en mayúsculas",
+      "name": "Ana Quispe",
+      "salt": "ABABABABABABABABABABABABABABABAB",
+      "reason": "bad-salt"
+    },
+    {
+      "what": "la primera mitad de un emoji, al final",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "broken-text",
+      "name_utf16": [
+        65,
+        110,
+        97,
+        32,
+        55356
+      ]
+    },
+    {
+      "what": "la segunda mitad de un emoji, al principio",
+      "salt": "803cd7419933f09421438cc2b060bf40",
+      "reason": "broken-text",
+      "name_utf16": [
+        57224,
+        32,
+        65,
+        110,
+        97
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "what": "dos personas",
+      "coded": true,
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 1,
+          "salt": "41fc41e9cad4ee5841f64eea55817469"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "a37b15b648c6c48c80507ee354a48566"
+        }
+      ],
+      "lines": [
+        "NMQ5NCX9P15TG5JJPJP6WDBFZKF5CXQ2",
+        "XJNS9HXBY85HQCHG2GY6TM9G9DCEFBBT"
+      ],
+      "hash": "3ab9409ca1d0192142d7e6c88f41648e7bf5b082ef31ab0ae84efeb2e3b83039"
+    },
+    {
+      "what": "una con diez chances: van por número, la 10 después de la 9",
+      "coded": true,
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 10,
+          "salt": "a044644e088f464a13bf2b5b2498d080"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "766b32b4c2b7adbc4054b62f835d87a8"
+        }
+      ],
+      "lines": [
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (1/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (2/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (3/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (4/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (5/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (6/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (7/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (8/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (9/10)",
+        "GRE74K93DPX69HE2SRJBW8MK0V8YF2WE (10/10)",
+        "KCN8ZT118T0NSQYAX6N2MHSPFKT0C9VJ"
+      ],
+      "hash": "532a7780d2500782d5f788c7f05547dba23c573dd4dd82d04c88c981138a31a9"
+    },
+    {
+      "what": "chances distintas, una coma y un emoji",
+      "coded": true,
+      "correcting": true,
+      "people": [
+        {
+          "name": "Quispe, Ana",
+          "chances": 3,
+          "salt": "47045064d9eead3c0133b52df3913839"
+        },
+        {
+          "name": "Beto 🎈",
+          "chances": 1,
+          "salt": "ba5e1a27a9eedc4d868cf41fede8c803"
+        },
+        {
+          "name": "María Peña",
+          "chances": 2,
+          "salt": "cc709ba8b121e68dc7f3033af231c5ef"
+        },
+        {
+          "name": "Nora Paz",
+          "chances": 5,
+          "salt": "3e7c476ea8d9bfe12c78e0a8127b3991"
+        }
+      ],
+      "lines": [
+        "DFV1GCS3DYPH14AM98ZK577QB8B7PTER (1/2)",
+        "DFV1GCS3DYPH14AM98ZK577QB8B7PTER (2/2)",
+        "NC4A5F6NY93FTA9EF795ZC4HR2KDTJGE",
+        "NNRJWBP0F6KNC2WK2RHWSDPWEF16BSSR (1/5)",
+        "NNRJWBP0F6KNC2WK2RHWSDPWEF16BSSR (2/5)",
+        "NNRJWBP0F6KNC2WK2RHWSDPWEF16BSSR (3/5)",
+        "NNRJWBP0F6KNC2WK2RHWSDPWEF16BSSR (4/5)",
+        "NNRJWBP0F6KNC2WK2RHWSDPWEF16BSSR (5/5)",
+        "Y7TF1K51J277C58DKNV0D3ZEH2KVW9P9 (1/3)",
+        "Y7TF1K51J277C58DKNV0D3ZEH2KVW9P9 (2/3)",
+        "Y7TF1K51J277C58DKNV0D3ZEH2KVW9P9 (3/3)"
+      ],
+      "hash": "8dc7c39e99721df77ce1523c7fa48b7ec4c38542c0cd87df2ae77951ad585e53"
+    },
+    {
+      "what": "dos personas que se llaman igual",
+      "coded": true,
+      "correcting": true,
+      "sameName": "two-people",
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 2,
+          "salt": "e87c73b20caec5ec53b4db724048fa49"
+        },
+        {
+          "name": "Ana Quispe",
+          "chances": 1,
+          "salt": "eaa9bd3f7b1655bd74de9bc9d18e3daa"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "defabe27c881f4e6c3244374e2ab4c30"
+        }
+      ],
+      "lines": [
+        "26KYHDFVRA6BYX4DC2JW14WTJPR1691W",
+        "ETV8MRF0R4XJVB2RKVT2VWNTRPEZPQ1H",
+        "Y9CFCERGZF4G52CY44EEJVN0JWPD4TPT (1/2)",
+        "Y9CFCERGZF4G52CY44EEJVN0JWPD4TPT (2/2)"
+      ],
+      "hash": "56024ca24e7072cbbd3a4ed8841e961665dbf47c9dddaf154da5f696409d7fe6"
+    },
+    {
+      "what": "nombres de puros emojis, cada uno con su selector que no se ve: son tres personas",
+      "coded": true,
+      "correcting": true,
+      "people": [
+        {
+          "name": "❤️",
+          "chances": 1,
+          "salt": "dd2519e57d9a85624806ba42afea9aee"
+        },
+        {
+          "name": "✌️",
+          "chances": 1,
+          "salt": "7bdc34b3e2364341184274f3e31a0a63"
+        },
+        {
+          "name": "☀️",
+          "chances": 2,
+          "salt": "b98646fe9c12518b8e3062f83408bfcf"
+        }
+      ],
+      "lines": [
+        "CP26G954TJFT2KBDMXYR18NJ53N5CMN5 (1/2)",
+        "CP26G954TJFT2KBDMXYR18NJ53N5CMN5 (2/2)",
+        "TGM8NS8RJ0508C6CQ1CNCGB6F2M221KG",
+        "X3Q864EYQ4XEQ5G8354FB5YYF8A3BRHC"
+      ],
+      "hash": "952c5ff11d3ee2f7802fc0330296d53fd998382a29c790a256463a56260afb3c"
+    },
+    {
+      "what": "con nombres: dos que JavaScript ordena al revés que los bytes",
+      "coded": false,
+      "people": [
+        {
+          "name": "🎈 Ana",
+          "chances": 1
+        },
+        {
+          "name": "Ａna",
+          "chances": 1
+        },
+        {
+          "name": "Zoe",
+          "chances": 1
+        },
+        {
+          "name": "Ana Paz",
+          "chances": 1
+        }
+      ],
+      "lines": [
+        "Ana Paz",
+        "Zoe",
+        "Ａna",
+        "🎈 Ana"
+      ],
+      "hash": "426abfc58c13c4ff3d67ee7878465ea9d7eaa4d1760a797ec53c94dbd015622a"
+    },
+    {
+      "what": "con nombres: la persona primero y después las chances",
+      "coded": false,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 10
+        },
+        {
+          "name": "Ana",
+          "chances": 2
+        },
+        {
+          "name": "Ana Paz",
+          "chances": 1
+        },
+        {
+          "name": "ñandú",
+          "chances": 1
+        },
+        {
+          "name": "Zoe",
+          "chances": 1
+        }
+      ],
+      "lines": [
+        "Ana (1/2)",
+        "Ana (2/2)",
+        "Ana Paz",
+        "Ana Quispe (1/10)",
+        "Ana Quispe (2/10)",
+        "Ana Quispe (3/10)",
+        "Ana Quispe (4/10)",
+        "Ana Quispe (5/10)",
+        "Ana Quispe (6/10)",
+        "Ana Quispe (7/10)",
+        "Ana Quispe (8/10)",
+        "Ana Quispe (9/10)",
+        "Ana Quispe (10/10)",
+        "Zoe",
+        "ñandú"
+      ],
+      "hash": "2f68752b1176b790e69b11959f14eab84dadeded249b9ee17917e1ff424c6d2b"
+    },
+    {
+      "what": "con nombres: dos iguales, con una y con dos chances: primero la que va sin número",
+      "coded": false,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 2
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1
+        },
+        {
+          "name": "Ana Quispe",
+          "chances": 1
+        }
+      ],
+      "lines": [
+        "Ana Quispe",
+        "Ana Quispe (1/2)",
+        "Ana Quispe (2/2)",
+        "Beto Rojas"
+      ],
+      "hash": "a265cccebfa5703118c69cc2e79c3e24637a31f82dba3f99f5d13fb7fe97516b"
+    },
+    {
+      "what": "con nombres: dos iguales, con dos y con tres chances: con el mismo k, primero el m menor",
+      "coded": false,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 3
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1
+        },
+        {
+          "name": "Ana Quispe",
+          "chances": 2
+        }
+      ],
+      "lines": [
+        "Ana Quispe (1/2)",
+        "Ana Quispe (1/3)",
+        "Ana Quispe (2/2)",
+        "Ana Quispe (2/3)",
+        "Ana Quispe (3/3)",
+        "Beto Rojas"
+      ],
+      "hash": "2d588f7507dbf361dd960def81769c2b8826636955753e92d9bc475a8a6dc5d0"
+    },
+    {
+      "what": "entre dos números queda un espacio, aunque ahí hubiera varios signos seguidos: son tres personas",
+      "coded": true,
+      "correcting": true,
+      "people": [
+        {
+          "name": "Mesa 1 - 12",
+          "chances": 1,
+          "salt": "22fd25b4f592dc035ef0ef473170defb"
+        },
+        {
+          "name": "Mesa 112",
+          "chances": 1,
+          "salt": "1d2233f92fec046ea2ce77487e3ef662"
+        },
+        {
+          "name": "Mesa 11 - 2",
+          "chances": 1,
+          "salt": "8041afd34ee730618cb41044ffd92155"
+        }
+      ],
+      "lines": [
+        "0548STX0SEXX85C455WG77NPJQ4F8Q88",
+        "DQ05G1RT7KQWCEAZ59TRS2PETTPTJEQV",
+        "PZ6HZARMEAXMY36Y0D6YPX9M65Y69D99"
+      ],
+      "hash": "1ccc1a9e0436095b605c8f042eb75cd18834b99afc1cd48a23462b0b3d16a1a4"
+    }
+  ],
+  "rejected": [
+    {
+      "what": "el mismo nombre dos veces, con las tildes escritas de dos formas",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "María Peña",
+          "chances": 1,
+          "salt": "b0c87e94908ecd530fc3fa4ea7acd405"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "0c63d9fe49a02efb4cb61b465b9d2fe5"
+        },
+        {
+          "name": "María Peña",
+          "chances": 1,
+          "salt": "60762987e700b2600a00c0c389e72287"
+        }
+      ]
+    },
+    {
+      "what": "el mismo nombre con un espacio al final",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "María Peña",
+          "chances": 1,
+          "salt": "23860772a88ceae93afd0a55797fdcfd"
+        },
+        {
+          "name": "María Peña ",
+          "chances": 1,
+          "salt": "9f1d859b612d80917ba5c138920734dd"
+        }
+      ]
+    },
+    {
+      "what": "el mismo nombre sin mayúsculas, tildes ni espacios de más",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "María  Peña",
+          "chances": 1,
+          "salt": "1298df299a5f2ac2980909a8184095e7"
+        },
+        {
+          "name": "maria pena.",
+          "chances": 2,
+          "salt": "07842dc2ba8eb92209360cb91f9654a6"
+        }
+      ]
+    },
+    {
+      "what": "el mismo nombre, uno con un corazón que lleva un selector que no se ve",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana",
+          "chances": 1,
+          "salt": "497d97aeb122cbfd288f109402ae846f"
+        },
+        {
+          "name": "Ana ❤️",
+          "chances": 1,
+          "salt": "3088c83b36beefd8c10db95c8670a7a5"
+        }
+      ]
+    },
+    {
+      "what": "el mismo emoji solo, con y sin su selector",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "❤",
+          "chances": 1,
+          "salt": "5bd46d33c41e5f896f86a7b1875e5a93"
+        },
+        {
+          "name": "❤️",
+          "chances": 1,
+          "salt": "996da3bd0864c34686cd3dc7bbb44e07"
+        }
+      ]
+    },
+    {
+      "what": "la misma sal para dos personas",
+      "reason": "same-salt",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 1,
+          "salt": "803cd7419933f09421438cc2b060bf40"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "803cd7419933f09421438cc2b060bf40"
+        }
+      ]
+    },
+    {
+      "what": "once chances",
+      "reason": "bad-chances",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 11,
+          "salt": "706430766301b1327950b098183f0b56"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "ac8bf7ffc19ebbae932922b42e22197d"
+        }
+      ]
+    },
+    {
+      "what": "ninguna chance",
+      "reason": "bad-chances",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 0,
+          "salt": "fcac0b676db5d09e7fa9c27ed1c3c49c"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "31fd8077ba3bb083a59b8d217479cfd9"
+        }
+      ]
+    },
+    {
+      "what": "una sola persona",
+      "reason": "too-few",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 3,
+          "salt": "247abb39045f086a53fc4fb6172fdb8e"
+        }
+      ]
+    },
+    {
+      "what": "el mismo apellido con la eszett mayúscula y con la minúscula",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana GROẞ",
+          "chances": 1,
+          "salt": "5fa9f3006171eebe7a6fec45d785ec4b"
+        },
+        {
+          "name": "Ana Groß",
+          "chances": 1,
+          "salt": "ee3bb8ea4736d731e0780109162b4e28"
+        }
+      ]
+    },
+    {
+      "what": "el mismo apellido con la eszett mayúscula y con dos eses",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Ana GROẞ",
+          "chances": 1,
+          "salt": "8e99741fbb336206c106e96dc941bcdc"
+        },
+        {
+          "name": "Ana Gross",
+          "chances": 1,
+          "salt": "205527089dbc5bb2e152e4f500242058"
+        }
+      ]
+    },
+    {
+      "what": "el mismo nombre, con uno y con tres signos seguidos entre dos números",
+      "reason": "same-name",
+      "correcting": true,
+      "people": [
+        {
+          "name": "Mesa 1-12",
+          "chances": 1,
+          "salt": "eba2e8ddd8b0847a2ad22a2e6984b88f"
+        },
+        {
+          "name": "Mesa 1 - 12",
+          "chances": 1,
+          "salt": "14b66e1a1cf0a6dd3970bad97c979ce4"
+        }
+      ]
+    },
+    {
+      "what": "traen su sal y nadie pidió corregir la lista",
+      "reason": "salt-given",
+      "people": [
+        {
+          "name": "Ana Quispe",
+          "chances": 1,
+          "salt": "b3308e2a9dbb167a8c555a555ee29b58"
+        },
+        {
+          "name": "Beto Rojas",
+          "chances": 1,
+          "salt": "6d0d468fa7750bd9b53aa1f8fada8026"
+        }
+      ]
+    }
+  ],
+  "generated": [
+    {
+      "what": "300 personas con 1 a 10 chances",
+      "people": 300,
+      "chances_up_to": 10,
+      "seed": "trescientas",
+      "lines": 1650,
+      "first": "009P2H3NXE916YESEECXTEGJQ5JPCR9C (1/10)",
+      "last": "ZWYQA3ADEBFXWZSMAF2PZVRSG2HYNTXE (6/6)",
+      "hash": "1f51a79e2ef59d54b7e0b387b75677034dcb78805b76f547c5f3ff6d0aa393d4"
+    },
+    {
+      "what": "5.000 personas con una chance",
+      "people": 5000,
+      "chances_up_to": 1,
+      "seed": "cinco mil",
+      "lines": 5000,
+      "first": "007209V1DS6HVFNSTS8DF9FSKTY6NA9D",
+      "last": "ZZXT55F82YBGJX0J99D98CTF5SV4BD2T",
+      "hash": "2e44457e09d51c1ce87343ad113121f2f4a3307aa368e7e75e9dd51f35e7eba8"
+    },
+    {
+      "what": "5.000 personas con 1 a 3 chances",
+      "people": 5000,
+      "chances_up_to": 3,
+      "seed": "cinco mil con chances",
+      "lines": 9999,
+      "first": "002KPXHMT804QN3B28FS4MDV7W5BS430 (1/3)",
+      "last": "ZZPTZA1PKSJXAS4YQXREDDCEX7VAWJ0W (2/2)",
+      "hash": "788b7242e5fd01b5b11b3fa13dd426840b7a125e35cd75c896e08d035c8006db"
+    }
+  ],
+  "openings": [
+    {
+      "what": "el nombre, la sal y el código de esa persona",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q",
+      "opens": true
+    },
+    {
+      "what": "con espacios en las puntas",
+      "name": " Ana Quispe ",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q",
+      "opens": true
+    },
+    {
+      "what": "una letra del nombre cambiada",
+      "name": "Ana Quispa",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q",
+      "opens": false
+    },
+    {
+      "what": "una letra de la sal cambiada",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc8",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q",
+      "opens": false
+    },
+    {
+      "what": "la última letra del código cambiada",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX207",
+      "opens": false
+    },
+    {
+      "what": "el código en minúsculas",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "hczy62s4zj028khvcmqnbvef12vhx20q",
+      "opens": false
+    },
+    {
+      "what": "las primeras ocho letras",
+      "name": "Ana Quispe",
+      "salt": "732d6fcd4bd70cad16db9033c9faccc7",
+      "code": "HCZY62S4",
+      "opens": false
+    },
+    {
+      "what": "la sal con mayúsculas",
+      "name": "Ana Quispe",
+      "salt": "732D6FCD4BD70CAD16DB9033C9FACCC7",
+      "code": "HCZY62S4ZJ028KHVCMQNBVEF12VHX20Q",
+      "opens": false
+    }
+  ],
+  "receipts": [
+    {
+      "what": "quien salió, abierto en todos sus renglones",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+          "name": "Ana Quispe",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        }
+      ],
+      "drawn": [
+        5
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        }
+      ],
+      "problems": [],
+      "notices": []
+    },
+    {
+      "what": "una buena y después una mala de la misma persona: la mala tapa a la buena",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+          "name": "Ana Quispe",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        },
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)",
+          "name": "Beto Rojas",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        }
+      ],
+      "drawn": [
+        5,
+        6
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "name-does-not-match",
+          "at": 1,
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "una mala y después una buena de la misma persona: lo mismo",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+          "name": "Beto Rojas",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        },
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)",
+          "name": "Ana Quispe",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        }
+      ],
+      "drawn": [
+        5,
+        6
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "name-does-not-match",
+          "at": 0,
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)"
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "abre un renglón que es un nombre a la vista",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)",
+        "Zoe Aguilar"
+      ],
+      "opened": [
+        {
+          "line": "Zoe Aguilar",
+          "name": "Zoe Aguilar",
+          "salt": "803cd7419933f09421438cc2b060bf40"
+        }
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "name",
+          "name": "Zoe Aguilar"
+        }
+      ],
+      "problems": [
+        {
+          "kind": "not-in-list",
+          "at": 0,
+          "line": "Zoe Aguilar"
+        }
+      ],
+      "notices": [
+        {
+          "kind": "name-in-sight",
+          "line": "Zoe Aguilar"
+        }
+      ]
+    },
+    {
+      "what": "abre un renglón que no está",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW (1/2)",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        }
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "not-in-list",
+          "at": 0,
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW (1/2)"
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "abre a quien no salió y deja cerrado a quien sí",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        }
+      ],
+      "drawn": [
+        2
+      ],
+      "lines": [
+        {
+          "state": "open",
+          "name": "Beto Rojas"
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "did-not-come-out",
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+        },
+        {
+          "kind": "still-closed",
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)"
+        }
+      ]
+    },
+    {
+      "what": "dos personas que se llaman igual, las dos abiertas",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+          "name": "Ana Quispe",
+          "salt": "53434061f673792c25f75eed315ec5d2"
+        },
+        {
+          "line": "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+          "name": "ana quispe",
+          "salt": "06d8e92497d258be75808ddd8a27882d"
+        }
+      ],
+      "drawn": [
+        5,
+        1
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "open",
+          "name": "ana quispe"
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "same-name",
+          "line": "6CFQHK6N4AYSFZ9S93QEPCHW91153N88"
+        }
+      ]
+    },
+    {
+      "what": "tres personas que se llaman igual, abiertas al revés de la lista: un aviso por cada una después de la primera que se abre",
+      "names": [
+        "2QASNBZ5PKS5PNES4ASK89A47Z3H93F4 (1/2)",
+        "2QASNBZ5PKS5PNES4ASK89A47Z3H93F4 (2/2)",
+        "BP6PQT9JTXB9BC0GDH0E9Q6DM0486MYN (1/2)",
+        "BP6PQT9JTXB9BC0GDH0E9Q6DM0486MYN (2/2)",
+        "Y8JGF9RQ91F1EVDHYCR7V63NQ71738XK (1/2)",
+        "Y8JGF9RQ91F1EVDHYCR7V63NQ71738XK (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "Y8JGF9RQ91F1EVDHYCR7V63NQ71738XK (2/2)",
+          "name": "Ana Quispe",
+          "salt": "e5996472cc9e8977264f45a87ad2d531"
+        },
+        {
+          "line": "BP6PQT9JTXB9BC0GDH0E9Q6DM0486MYN (1/2)",
+          "name": "ANA QUISPE.",
+          "salt": "bc862b97bfd4a6ce34b2386e9f741e8b"
+        },
+        {
+          "line": "2QASNBZ5PKS5PNES4ASK89A47Z3H93F4 (1/2)",
+          "name": "ana quispe",
+          "salt": "42a5195da872bc585634ab266af3307b"
+        }
+      ],
+      "lines": [
+        {
+          "state": "open",
+          "name": "ana quispe"
+        },
+        {
+          "state": "open",
+          "name": "ana quispe"
+        },
+        {
+          "state": "open",
+          "name": "ANA QUISPE."
+        },
+        {
+          "state": "open",
+          "name": "ANA QUISPE."
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        },
+        {
+          "state": "open",
+          "name": "Ana Quispe"
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "same-name",
+          "line": "BP6PQT9JTXB9BC0GDH0E9Q6DM0486MYN"
+        },
+        {
+          "kind": "same-name",
+          "line": "2QASNBZ5PKS5PNES4ASK89A47Z3H93F4"
+        }
+      ]
+    },
+    {
+      "what": "abre dos renglones de quien no salió: un aviso por cada uno",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+          "name": "Nora Paz",
+          "salt": "3b6b979ef6004e400136f52a3071b41e"
+        },
+        {
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+          "name": "Nora Paz",
+          "salt": "3b6b979ef6004e400136f52a3071b41e"
+        }
+      ],
+      "drawn": [
+        0
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "open",
+          "name": "Nora Paz"
+        },
+        {
+          "state": "open",
+          "name": "Nora Paz"
+        },
+        {
+          "state": "open",
+          "name": "Nora Paz"
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "did-not-come-out",
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)"
+        },
+        {
+          "kind": "did-not-come-out",
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)"
+        },
+        {
+          "kind": "still-closed",
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+        }
+      ]
+    },
+    {
+      "what": "un código con (1/1): es un código, se abre, y avisa que las chances no van así",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW (1/1)",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW (1/1)",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        }
+      ],
+      "lines": [
+        {
+          "state": "open",
+          "name": "Beto Rojas"
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "odd-chances",
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+        }
+      ]
+    },
+    {
+      "what": "una sal mal escrita y un nombre vacío",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "zz"
+        },
+        {
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+          "name": " ",
+          "salt": "3b6b979ef6004e400136f52a3071b41e"
+        }
+      ],
+      "lines": [
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "wrong",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "bad-salt",
+          "at": 0,
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+        },
+        {
+          "kind": "empty-name",
+          "at": 1,
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)"
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "más aperturas que renglones",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        }
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "too-many",
+          "at": null,
+          "line": null
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "otro orden, y a una persona le falta una chance",
+      "names": [
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+      ],
+      "opened": [],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "out-of-order",
+          "line": null
+        },
+        {
+          "kind": "odd-chances",
+          "line": "CETXD951D703C8DQQDJZGZHCPWCTAJR6"
+        }
+      ]
+    },
+    {
+      "what": "una lista de nombres: no hay nada que abrir",
+      "names": [
+        "Ana Paz",
+        "Beto Rojas"
+      ],
+      "opened": [],
+      "drawn": [
+        0
+      ],
+      "lines": [
+        {
+          "state": "name",
+          "name": "Ana Paz"
+        },
+        {
+          "state": "name",
+          "name": "Beto Rojas"
+        }
+      ],
+      "problems": [],
+      "notices": []
+    },
+    {
+      "what": "el nombre viene con la eñe en dos piezas y con espacios en las puntas: se devuelve como queda después de la sección 1",
+      "names": [
+        "D00Y99G5JF21XD2GEGMCK619VYF90DFK",
+        "Y9C92ARPEAG4ADZAEWDXX5TTHJC9T96V"
+      ],
+      "opened": [
+        {
+          "line": "D00Y99G5JF21XD2GEGMCK619VYF90DFK",
+          "name": " Nora Peña ",
+          "salt": "d91fba9f690c05fcc547ec2125c31354"
+        }
+      ],
+      "lines": [
+        {
+          "state": "open",
+          "name": "Nora Peña"
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": []
+    },
+    {
+      "what": "entradas sin forma, y una buena al final",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [
+        null,
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas"
+        },
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": 7,
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        },
+        "x",
+        {
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+          "name": "Beto Rojas",
+          "salt": "60fbdeedfa4e2e81f487fa92cf7ef019"
+        }
+      ],
+      "drawn": [
+        0
+      ],
+      "lines": [
+        {
+          "state": "open",
+          "name": "Beto Rojas"
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "malformed",
+          "at": 0,
+          "line": null
+        },
+        {
+          "kind": "malformed",
+          "at": 1,
+          "line": null
+        },
+        {
+          "kind": "malformed",
+          "at": 2,
+          "line": null
+        },
+        {
+          "kind": "malformed",
+          "at": 3,
+          "line": null
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "el campo entero no es un arreglo",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": "x",
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [
+        {
+          "kind": "malformed",
+          "at": null,
+          "line": null
+        }
+      ],
+      "notices": []
+    },
+    {
+      "what": "sin el campo: no es un error, y quien salió queda cerrado",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "drawn": [
+        0
+      ],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "still-closed",
+          "line": "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW"
+        }
+      ]
+    },
+    {
+      "what": "un código sin número al lado de todas sus chances con número",
+      "names": [
+        "5KZRS90S1D6AJFQ3VADCHQEYXMNTPDJW",
+        "6CFQHK6N4AYSFZ9S93QEPCHW91153N88",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (1/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (2/3)",
+        "CETXD951D703C8DQQDJZGZHCPWCTAJR6 (3/3)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (1/2)",
+        "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX (2/2)"
+      ],
+      "opened": [],
+      "lines": [
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        },
+        {
+          "state": "closed",
+          "name": null
+        }
+      ],
+      "problems": [],
+      "notices": [
+        {
+          "kind": "odd-chances",
+          "line": "QNSMP64PPFF52B41N7XSW4P7QG8TC2PX"
+        }
+      ]
+    }
+  ]
+}
