@@ -63,7 +63,8 @@ const cuandoSeVeaLaLista = (): Promise<void> =>
   });
 
 /** Si ya hay otra ventana a la vista, como la de dejar listo el aparato o la de la cuenta. La de la lista la taparía y la dejaría sin responder. */
-const hayOtraVentana = (): boolean => document.querySelector(".in-ventana, .modal-back, .cuenta-lista") !== null;
+const OTRAS_VENTANAS = ".in-ventana, .modal-back, .cuenta-lista";
+const hayOtraVentana = (): boolean => document.querySelector(OTRAS_VENTANAS) !== null;
 
 /**
  * En la herramienta nueva los pasos de Luma están en el menú de "Luma o archivo" (`momentos.ts`), y en el celular ese menú está
@@ -139,19 +140,30 @@ export function initLumaAyuda(): void {
   poner(true);
   const lista = (): string => (document.getElementById("ta") as HTMLTextAreaElement | null)?.value ?? "";
   const alLlegar = lista();
+  // Si la persona tocó algo de la página mientras se esperaba, afuera de esas ventanas: la que se abrió pudo abrirla ella.
+  let toco = false;
+  const alTocar = (e: Event): void => {
+    if (!(e.target instanceof Element && e.target.closest(OTRAS_VENTANAS))) toco = true;
+  };
   // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro. Y lo de una sola vez que se
   // ofrece al entrar, como preparar el aparato, va primero.
-  void cuandoSeVeaLaLista().then(() => cargarEstilosDeLaHerramienta().catch(() => undefined)).then(cuandoTermineLaOferta).then((decidida) => {
+  void cuandoSeVeaLaLista().then(() => {
+    document.addEventListener("click", alTocar, true);
+    return cargarEstilosDeLaHerramienta().catch(() => undefined);
+  }).then(cuandoTermineLaOferta).then((decidida) => {
+    document.removeEventListener("click", alTocar, true);
     // Con la red lenta la oferta todavía puede llegar, y se abriría detrás de estas ventanas: los pasos quedan a un toque, en su lugar.
     if (!decidida) return;
     const archivo = document.getElementById("csv-luma");
     // Mientras se esperaba pudo pasar de todo: volvió a la portada, entró a practicar, repitió una lista o se abrió otra ventana.
     if (panel.hidden || !archivo || !listaALaVista() || sinGrabar() || listaBloqueada() || hayOtraVentana()) return;
-    // O empezó la lista por su cuenta, o abrió una de las ventanas de la herramienta: los pasos quedan en Luma o archivo, sin abrirse solos.
-    if (lista() !== alLlegar || document.querySelector("dialog[open]")) return;
+    // O empezó la lista por su cuenta, o abrió una de las ventanas de la herramienta: los pasos quedan en Luma o archivo, sin abrirse
+    // solos. Las dos de la lista no cuentan: los pasos están ahí.
+    if (lista() !== alLlegar || document.querySelector("dialog[open]:not(#mundo-gente):not(#momento-agregar-menu)")) return;
     if (!llega && !seguiaTrayendo()) return poner(false);
-    // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
-    if (!llega && document.activeElement !== document.body) return;
+    // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí. Si
+    // se ofreció algo, el foco lo dejó esa ventana al cerrarse, salvo que la haya abierto la persona con un toque.
+    if (!llega && (decidida !== "cerrada" || toco) && document.activeElement !== document.body) return;
     abrirSuMenu(panel);
     archivo.focus({ preventScroll: true });
     document.getElementById("luma-chip")?.scrollIntoView?.({ block: "center" });

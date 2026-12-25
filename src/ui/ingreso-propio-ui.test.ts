@@ -551,6 +551,19 @@ describe("con el ingreso propio en Oficial", () => {
     expect(h.ventanas).toEqual([]);
   });
 
+  it("si el ingreso no baja, lo que esperaba a que ofreciera lo suyo (los pasos de Luma) sigue sin él", async () => {
+    vi.doMock("../ingreso/entrada", () => {
+      throw new Error("no bajó");
+    });
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    try {
+      await cargar();
+      expect(await (await import("./oferta-de-entrada")).cuandoTermineLaOferta()).toBe(true);
+    } finally {
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
   it("sin internet, el primer toque en Entrar lo dice con qué hacer. Con internet otra vez, el toque siguiente vuelve solo a la ventana (#793)", async () => {
     vi.doMock("../ingreso/entrada", () => {
       throw new Error("no bajó");

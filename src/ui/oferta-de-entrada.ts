@@ -26,9 +26,10 @@ const hayVentana = (): boolean => document.querySelector(".in-ventana, .modal-ba
 
 /**
  * Espera a que se decida qué ofrecer, con tope, y si se abrió una ventana, a que la persona la cierre. Devuelve `false` si no se llegó a
- * decidir: la oferta todavía puede llegar, y lo que se abre solo no se abre, porque la taparía.
+ * decidir: la oferta todavía puede llegar, y lo que se abre solo no se abre, porque la taparía. Y `"cerrada"` si hubo una ventana: el
+ * foco de ahora lo dejó ella al cerrarse. No sabe quién la abrió: pudo ser la persona, y eso lo mira quien espera (`luma-ayuda.ts`).
  */
-export async function cuandoTermineLaOferta(): Promise<boolean> {
+export async function cuandoTermineLaOferta(): Promise<boolean | "cerrada"> {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   const aTiempo = await Promise.race([decidida().then(() => true), new Promise<false>((r) => (reloj = setTimeout(() => r(false), TOPE_DE_LA_OFERTA_MS)))]);
   clearTimeout(reloj);
@@ -41,5 +42,5 @@ export async function cuandoTermineLaOferta(): Promise<boolean> {
     });
     mira.observe(document.body, { childList: true, subtree: true });
   });
-  return aTiempo;
+  return aTiempo && "cerrada";
 }

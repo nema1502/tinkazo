@@ -41,7 +41,7 @@ import type { DelStand } from "./stand";
 import { tx } from "./textos";
 import { fundirPremios } from "../../premios-vivos/vivos";
 import { hayLogoDeEmpresa, seAbrioDetalles, traerElLogo } from "../../marca-de-empresa/traer";
-import { crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
+import { cerrarLumaOArchivo, crearVentana, dejarPasar, hayVentana, oirLasVentanas, type Ventana } from "./ventana";
 
 /** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
 export { sonidoAMano } from "../sonido-a-mano";
@@ -486,6 +486,8 @@ function desarmar(): void {
     }
   };
   o.deshacer.forEach(soltar);
+  // La página volvió a la portada o a Mis sorteos: una ventana abierta que no se ve la dejaría sin responder.
+  soltar(cerrarLumaOArchivo);
   for (const v of o.ventanas) void v.cerrar(true);
   // Si la mesa ya se desarmó, sus piezas volvieron solas y la marca quedó afuera de la página.
   for (const [marca, pieza] of [...o.lugares].reverse()) {

@@ -1,0 +1,313 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/sorteo-justo-portada.jpg",
+  "mundo": "race",
+  "desde": ["ruleta-de-nombres", "sorteo-verificable"],
+  "hermanas": ["excel", "bases-de-un-sorteo"],
+  "es": {
+    "titulo": "¿La ruleta está trucada? Cómo hacer un sorteo transparente",
+    "descripcion": "Probamos cinco maneras de sortear para ver qué puede comprobar tu gente después. Con una receta gratis y dos mensajes para copiar, antes y después.",
+    "nombre": "Que nadie dude de tu sorteo",
+    "resumen": "Probamos cinco maneras. Con una receta gratis y dos mensajes para copiar.",
+    "imagen": "/blog/sorteo-justo.jpg"
+  },
+  "en": {
+    "ruta": "prove-your-giveaway-is-fair",
+    "titulo": "Is Wheel of Names rigged? How to prove a giveaway is fair",
+    "descripcion": "Its own help page says no. The hard part is checking a spin that already happened. We tested five ways to draw, and here is a free one anyone can redo.",
+    "nombre": "Prove your giveaway was fair",
+    "resumen": "We tested five ways. With a free recipe and two messages to copy.",
+    "imagen": "/blog/sorteo-justo-en.jpg"
+  }
+}
+</script>
+<style>
+  /* La primera pantalla: la llama revisa la lista ya cerrada, y la gente asoma por el borde del papel. */
+  #portada .bl-gente > .ju-hoja { position: relative; z-index: 1; width: calc(var(--ancho) * 3.1); margin-inline: 0 calc(var(--ancho) * -.36); }
+  .ju-hoja > svg { overflow: visible; }
+  .bl-escena .ju-pantalla { position: relative; padding: 9% 6% 4%; }
+  .ju-pantalla figure { margin: 0; }
+  .ju-pantalla img { display: block; width: 100%; height: auto; border: 9px solid #171126; border-radius: 22px; box-shadow: 0 9px 0 rgba(23, 17, 38, .5); }
+  .ju-pantalla figcaption { width: fit-content; margin: 24px auto 0; padding: 7px 16px 9px; border-radius: 13px; background: #fff6e9; color: #171126; font-size: 18px; font-weight: 800; }
+  .ju-echada { position: relative; z-index: 1; width: 46%; margin: -8% 0 -8.5% 6%; }
+  .ju-corre { width: 46%; margin: -1% 0 0 27%; }
+  .ju-echada > svg, .ju-corre > svg, .ju-echada > noscript > svg, .ju-corre > noscript > svg { width: 100%; height: auto; }
+  .bl-sec > p.ju-chico { margin-top: 26px; font-size: 18px; }
+  .bl-sec > .bl-boton, .bl-paso .bl-boton { margin-top: 24px; }
+  /* La tabla de la prueba: el color nunca va solo, siempre con su palabra. */
+  .ju-prueba { margin-top: 26px; border-collapse: separate; border-spacing: 0 14px; }
+  .ju-prueba th, .ju-prueba td { padding: 20px 22px; font-size: 19px; line-height: 1.42; vertical-align: middle; }
+  .ju-prueba thead th { padding-block: 0; color: var(--ink2); font-size: 17px; font-weight: 800; white-space: nowrap; }
+  .ju-prueba tbody tr { border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .ju-prueba tbody th { width: 27%; border-radius: 24px 0 0 24px; font-size: 23px; letter-spacing: -.02em; line-height: 1.16; }
+  .ju-prueba tbody td:last-child { border-radius: 0 24px 24px 0; }
+  .ju-v { display: inline-block; min-width: 5.2em; padding: 8px 14px 9px; border-radius: 13px; color: #191919; text-align: center; font-weight: 900; line-height: 1.2; white-space: nowrap; }
+  .ju-v.no { background: #ffb39c; } .ju-v.medio { background: #ffd24d; } .ju-v.si { background: #5fe0c9; }
+  @media (max-width: 760px) {
+    .ju-prueba { margin-top: 24px; }
+    .bl-tabla.ju-prueba tbody tr { padding: 20px 22px 24px; }
+    .bl-tabla.ju-prueba tbody tr + tr { margin-top: 20px; }
+    .bl-tabla.ju-prueba tbody :is(th, td) { width: auto; padding: 0; }
+    .bl-tabla.ju-prueba tbody td { margin-top: 12px; }
+    .ju-prueba small.bl-col { margin-bottom: 4px; }
+  }
+  /* Tres cosas, con su juguete. */
+  .ju-tres { display: grid; gap: 20px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .ju-tres > li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 20px 22px 22px 16px; border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .ju-tres > li > .jug, .ju-tres > li > svg, .ju-tres > li > noscript > svg { grid-row: 1 / span 2; width: 96px; height: auto; }
+  .ju-tres h3 { align-self: end; font-size: 23px; font-weight: 900; letter-spacing: -.02em; line-height: 1.14; }
+  .ju-tres p { align-self: start; color: var(--ink2); font-size: 18px; line-height: 1.42; }
+  /* La receta: los pasos de un lado y el ejemplo del otro. */
+  .bl-numeros { display: grid; gap: 16px; }
+  .bl-numeros > li { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 16px; font-size: 20px; line-height: 1.45; counter-increment: n; }
+  .bl-numeros > li::before { content: counter(n); display: grid; place-items: center; width: 50px; height: 50px; border-radius: 15px; background: var(--ink); color: var(--paper); font-size: 27px; font-weight: 900; transform: rotate(-4deg); }
+  .bl-numeros b { font-weight: 900; }
+  .ju-receta { display: grid; gap: 30px; align-items: start; margin-top: 26px; }
+  .ju-receta > .bl-numeros { margin: 0; }
+  .ju-ejemplo { position: relative; padding-top: 92px; }
+  .ju-ejemplo > .fig, .ju-ejemplo > noscript > .fig { position: absolute; top: 0; right: 34px; width: 132px; height: auto; }
+  .ju-lista { position: relative; padding: 24px 26px 28px; border-radius: 20px; background: #fffdf8; color: #191919; box-shadow: 0 9px 0 #cdbd9f, 0 24px 44px rgba(23, 17, 38, .2); transform: rotate(.6deg); }
+  .ju-lista h3 { font-size: 25px; font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+  .ju-lista p { margin-top: 6px; font-size: 18px; line-height: 1.4; }
+  .ju-lista b { white-space: nowrap; }
+  .ju-lista ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(6, auto); gap: 4px 14px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: l; }
+  .ju-lista ol > li { display: flex; gap: 8px; padding: 6px 8px; border-radius: 9px; font-size: 17px; font-weight: 700; line-height: 1.2; counter-increment: l; }
+  .ju-lista ol > li::before { content: counter(l); flex: none; min-width: 1.5em; text-align: right; font-weight: 900; }
+  .ju-lista .gana { background: #ffd24d; box-shadow: 0 4px 0 #dd9a22; }
+  .ju-lista .sigue { background: #efe4cd; }
+  .bl-fuente + .bl-fuente { margin-top: 18px; }
+  @media (max-width: 400px) { .ju-lista { padding: 20px 12px 24px; } .ju-lista ol { gap: 4px; } .ju-lista ol > li { gap: 6px; padding: 6px 2px; font-size: 16px; } .ju-lista ol > li::before { min-width: 1.3em; } }
+  @media (max-width: 639px) {
+    #portada > p { font-size: 18px; }
+    #portada .bl-gente > .ju-hoja { width: min(86vw, 37svh); margin-inline: 0; }
+  }
+  /* En un celular chico el papel se achica hasta que la tecla entra. */
+  @media (max-width: 639px) and (max-height: 700px) { #portada h1 { font-size: 34px; } #portada > p { margin-top: 10px; font-size: 16px; } #portada .bl-gente { padding-top: 8px; } #portada .bl-gente > .ju-hoja { width: min(86vw, 29svh); } }
+  @media (min-width: 640px) and (max-height: 800px) { #portada .bl-gente { --ancho: min(14vw, 12.4svh); } }
+  /* Con la cabecera de siempre, que ocupa mas alto, todo se achica un poco para que la tecla se vea sin bajar. */
+  @media (min-width: 900px) { body:not(.s-blog) #portada h1 { font-size: min(8svh, 5.2vw, 84px); } body:not(.s-blog) #portada .bl-gente { --ancho: min(9vw, 12svh, 130px); } body:not(.s-blog) #portada .bl-gente > .ju-hoja { width: min(33svh, 403px); } }
+  @media (max-width: 639px) and (max-height: 700px) { body:not(.s-blog) #portada h1 { font-size: 29px; } body:not(.s-blog) #portada .bl-gente > .ju-hoja { width: 22svh; } body:not(.s-blog) #portada .bl-tecla { font-size: 21px; } }
+  @media (max-height: 480px) { #portada .bl-gente > .ju-hoja { width: 150px; } }
+  @media (min-width: 900px) { .ju-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ju-receta { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 52px; } .ju-ejemplo { margin-top: -40px; } }
+  @media (min-width: 1000px) { #mensajes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; } #mensajes > :not(.bl-copiar) { grid-column: 1 / -1; justify-self: start; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .ju-lupa { animation: ju-revisa 2.4s ease-in-out .9s both; }
+    .viva .ju-candado { transform-box: fill-box; transform-origin: 50% 0; animation: ju-cierra .7s var(--rebote) .5s both; }
+    .viva .ju-arriba { animation: ju-sube .6s var(--rebote) .7s both; }
+    .viva .ju-echada .ll-cuerpo { animation: ju-acomoda .6s ease-in-out .5s 2; }
+    .viva .ju-corre .ll-cuerpo { animation: bl-salto .42s ease-in-out .4s 5; }
+  }
+  @keyframes ju-revisa { 25% { transform: translate(26px, 0); } 50% { transform: translate(6px, 62px); } 75% { transform: translate(34px, 78px); } }
+  @keyframes ju-cierra { from { opacity: 0; transform: translateY(-70px) rotate(-14deg); } }
+  @keyframes ju-sube { from { transform: translateY(90px); } }
+  @keyframes ju-acomoda { 50% { transform: scale(1.03, .96); } }
+  /* La foto para compartir es esta misma pantalla, a 1200 por 630 (scripts/fotos-del-blog.mjs). */
+  @media (width: 1200px) and (height: 630px) {
+    #portada .bl-gente { --en-la-foto: 106px; padding-top: 0; }
+    #portada .bl-tecla { font-size: 33px !important; }
+  }
+</style>
+
+<section class="bl-mundo viva" data-escena id="portada">
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Que nadie dude de tu sorteo</h1>
+  <h1 lang="en">Prove your giveaway was fair</h1>
+  <p>Probamos cinco maneras de sortear. Mirá cuál puede comprobar tu gente, y copiá los dos mensajes que hacen falta.</p>
+  <p lang="en">We tried five ways to draw a winner. See which ones your people can check, and copy the two messages you need.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="ju-hoja" style="--i:0"><svg viewBox="0 -92 576 488">
+      <g class="ju-arriba"><dibujo-persona nombre="Omar" x="352" y="-92" width="176" height="176"></dibujo-persona></g>
+      <dibujo-cosa cual="lista" x="222" y="0" width="406" height="406"></dibujo-cosa>
+      <dibujo-llama pose="saluda" x="-126" y="18" width="410" height="410"></dibujo-llama>
+      <g class="ju-lupa"><g transform="translate(576 0) scale(-1 1)"><dibujo-cosa cual="lupa" x="196" y="146" width="164" height="164"></dibujo-cosa></g></g>
+      <g class="ju-candado"><dibujo-cosa cual="candado" x="424" y="236" width="160" height="160"></dibujo-cosa></g>
+    </svg></span>
+    <span class="otra" style="--i:1"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+    <span class="otra" style="--i:2"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Hacer un sorteo que se puede comprobar</a><a lang="en">Run a draw anyone can check</a>
+</section>
+
+<section class="bl-paso" id="ruleta">
+  <div>
+    <h2>¿La ruleta está trucada?</h2>
+    <h2 lang="en">Is Wheel of Names rigged?</h2>
+    <p>Wheel of Names dice en su ayuda que no, y te deja probarla con 10.000 giros de una vez.</p>
+    <p lang="en">Its own help page says no, and it lets you test the wheel with 10,000 spins at once.</p>
+    <p>Si alguien tiene más posibilidades, se ve: su pedazo es más grande.</p>
+    <p lang="en">If someone has better odds, you can see it: their slice is bigger.</p>
+    <p>Lo difícil viene después. La giramos, y quedó el nombre, sin la hora, en una lista que se puede borrar. No encontramos cómo comprobar un giro que ya pasó.</p>
+    <p lang="en">The hard part comes later. We spun it, and what stayed was the name, with no time, on a list that can be cleared. We found no way to check a spin that already happened.</p>
+    <a class="bl-boton" href="/ruleta-de-nombres.html">Ver la ruleta de Tinkazo</a><a lang="en">See Tinkazo's wheel</a>
+  </div>
+  <div class="bl-escena tarde" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <div class="ju-pantalla"><div class="ju-echada" aria-hidden="true"><dibujo-llama pose="espera"></dibujo-llama></div><figure><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 900px) 88vw, 600px" width="1280" height="720" loading="lazy" alt="Una ruleta con dieciocho nombres en una feria, con la gente mirando a los dos lados"><figcaption>Esta es la ruleta de Tinkazo.</figcaption></figure><figure lang="en"><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 900px) 88vw, 600px" width="1280" height="720" loading="lazy" alt="A wheel with eighteen names at a street fair, with people watching on both sides"><figcaption>This one is Tinkazo's wheel.</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="bl-sec" id="prueba">
+  <h2>Qué puede comprobar tu gente después</h2>
+  <h2 lang="en">What your people can check later</h2>
+  <p>Lo probamos en diciembre de 2026, con nombres inventados.</p>
+  <p lang="en">We tried all five in December 2026, with made-up names.</p>
+  <table class="bl-tabla tarjetas ju-prueba" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Cómo se sortea</th><th lang="en">How you draw</th><th role="columnheader" scope="col">¿Se comprueba?</th><th lang="en">Can they check?</th><th role="columnheader" scope="col">Qué vimos</th><th lang="en">What we saw</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th role="rowheader" scope="row">Una ruleta común</th><th lang="en">A regular wheel</th>
+        <td role="cell"><small class="bl-col">¿Se comprueba?</small><small lang="en">Can they check?</small> <span class="ju-v no">No</span></td>
+        <td role="cell"><small class="bl-col">Qué vimos</small><small lang="en">What we saw</small> <span>Quedó el nombre en la pantalla de quien la giró, sin la hora.</span><span lang="en">The name stayed on the screen of whoever spun it, with no time.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">En vivo o en video</th><th lang="en">Live or on video</th>
+        <td role="cell"><small class="bl-col">¿Se comprueba?</small><small lang="en">Can they check?</small> <span class="ju-v medio">A medias</span><span lang="en">Partly</span></td>
+        <td role="cell"><small class="bl-col">Qué vimos</small><small lang="en">What we saw</small> <span>Giramos cuatro veces y grabamos solo la última. En el video parece la primera. Tampoco se ve si la página era la de verdad.</span><span lang="en">We spun four times and filmed only the last one. On video it looks like the first. You also cannot tell if the page was the real one.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Excel, con la fórmula de siempre</th><th lang="en">Excel, with the usual formula</th>
+        <td role="cell"><small class="bl-col">¿Se comprueba?</small><small lang="en">Can they check?</small> <span class="ju-v no">No</span></td>
+        <td role="cell"><small class="bl-col">Qué vimos</small><small lang="en">What we saw</small> <span>El nombre cambia solo cada vez que se toca la hoja. Con 12 cambios salieron 7 personas distintas.</span><span lang="en">The name changes by itself every time the sheet is touched. With 12 changes we got 7 different people.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">random.org, gratis</th><th lang="en">random.org, for free</th>
+        <td role="cell"><small class="bl-col">¿Se comprueba?</small><small lang="en">Can they check?</small> <span class="ju-v medio">Depende</span><span lang="en">It depends</span></td>
+        <td role="cell"><small class="bl-col">Qué vimos</small><small lang="en">What we saw</small> <span>Su lista de nombres, no, y ellos mismos lo avisan. El número de su portada, sí: mandan un informe gratis por correo.</span><span lang="en">Their name list, no, and they say so themselves. The number on their home page, yes: they email you a free report.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Tinkazo</th>
+        <td role="cell"><small class="bl-col">¿Se comprueba?</small><small lang="en">Can they check?</small> <span class="ju-v si">Sí</span><span lang="en">Yes</span></td>
+        <td role="cell"><small class="bl-col">Qué vimos</small><small lang="en">What we saw</small> <span>Rehicimos un sorteo con otro programa y salió la misma persona. Lo que no muestra es si a la lista le falta alguien.</span><span lang="en">We redid a draw with a different program and got the same person. What it does not show is whether someone is missing from the list.</span></td></tr>
+    </tbody>
+  </table>
+  <p class="ju-chico">Hay más herramientas que dan una prueba, y random.org tiene un servicio pago para sorteos. Todas sirven si cumplen tres cosas.</p>
+  <p lang="en">Other tools give proof too, and random.org has a paid service for draws. Any of them works if three things are true.</p>
+  <ul class="ju-tres">
+    <li><dibujo-cosa cual="lista"></dibujo-cosa><h3>La lista se cierra antes</h3><h3 lang="en">The list closes first</h3><p>Todos la ven y se buscan.</p><p lang="en">Everyone sees it and finds their name.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" alt=""><h3>El número no lo elige nadie</h3><h3 lang="en">Nobody picks the number</h3><p>Sale de un lugar público, con la lista ya cerrada.</p><p lang="en">It comes from a public place, once the list is closed.</p></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" alt=""><h3>Cualquiera lo puede repetir</h3><h3 lang="en">Anyone can repeat it</h3><p>Y le tiene que dar lo mismo.</p><p lang="en">And it has to come out the same.</p></li>
+  </ul>
+</section>
+
+<section class="bl-sec" id="receta">
+  <h2>Cómo hacerlo gratis y a mano</h2>
+  <h2 lang="en">How to prove it for free, by hand</h2>
+  <p>Para tu grupo, tu clase o tu familia. random.org publica números al azar para cada día, y con la misma fecha le salen los mismos a todo el mundo.</p>
+  <p lang="en">For your group, your class or your family. random.org publishes random numbers for each day, and with the same date everyone gets the same ones.</p>
+  <div class="ju-receta">
+    <ol class="bl-numeros">
+      <li><span><b>Hoy,</b> mandá la lista, con un número para cada persona. El primer mensaje de abajo la numera solo. Se cierra mañana a mediodía, y el número va a ser el de pasado mañana.</span><span lang="en"><b>Today,</b> send the list, with a number for each person. The first message below adds the numbers for you. It closes tomorrow at noon, and the number will be the one for the day after tomorrow.</span></li>
+      <li><span><b>Ese día,</b> entrá a random.org. En <b>Numbers</b> tocá <b>Sequence Generator</b>, y después <b>Switch to Advanced Mode</b>.</span><span lang="en"><b>That day,</b> go to random.org. Under <b>Numbers</b> tap <b>Sequence Generator</b>, and then <b>Switch to Advanced Mode</b>.</span></li>
+      <li><span>En <b>Largest value</b> poné cuántos son. En <b>Part 3</b> marcá <b>Use pregenerated randomization from</b> y elegí la fecha. Tocá <b>Get Sequence</b>.</span><span lang="en">In <b>Largest value</b> enter how many people there are. In <b>Part 3</b> mark <b>Use pregenerated randomization from</b> and choose the date. Tap <b>Get Sequence</b>.</span></li>
+      <li><span>El primer número gana. Los que siguen son los suplentes, en orden.</span><span lang="en">The first number wins. The ones after it are the backups, in order.</span></li>
+    </ol>
+    <div class="ju-ejemplo"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona>
+    <div class="ju-lista">
+      <h3>Probalo ahora</h3>
+      <h3 lang="en">Try it now</h3>
+      <p>Son 12 personas y la fecha es <b>2026-12-22</b>. El primero tiene que ser el 7, y gana Elena.</p>
+      <p lang="en">There are 12 people and the date is <b>2026-12-22</b>. The first one has to be 7, so Elena wins.</p>
+      <ol><li>Rosa Mamani</li><li class="sigue">Luis Vaca</li><li>Carla Rojas</li><li>Pedro Quispe</li><li>Ana Vargas</li><li>Marco Arce</li><li class="gana">Elena Choque</li><li>Diego Flores</li><li>Nora Paz</li><li>Hugo Torrez</li><li class="sigue">Paola Cruz</li><li>Mateo Condori</li></ol>
+    </div>
+    </div>
+  </div>
+  <p class="ju-chico">¿Por qué pasado mañana? Porque el número de mañana puede salir esta misma noche. Primero la lista, después el número.</p>
+  <p lang="en">Why the day after tomorrow? Because tomorrow's number can come out tonight. First the list, then the number.</p>
+  <p class="ju-chico">Lo gratis de random.org es para uso personal. Si el sorteo es de un negocio, su servicio pago guarda el resultado.</p>
+  <p lang="en">The free part of random.org is for personal use. If a business runs the draw, their paid service keeps the result.</p>
+  <a class="bl-boton" href="https://www.random.org/" target="_blank" rel="noopener">Abrir random.org</a><a lang="en">Open random.org</a>
+</section>
+
+<section class="bl-sec" id="mensajes">
+  <h2>Dos mensajes para copiar</h2>
+  <h2 lang="en">Two messages to copy</h2>
+  <p>Tocá lo amarillo y escribí lo tuyo. Los nombres se numeran solos, y no salen de tu aparato hasta que los mandes.</p>
+  <p lang="en">Tap the yellow parts and type yours. The names get their numbers by themselves, and stay on your device until you send them.</p>
+  <div class="bl-copiar" data-copiar>
+    <h3>Antes, con la lista</h3>
+    <h3 lang="en">Before, with the list</h3>
+    <p>Sorteo de [premio]. Participar es gratis.</p>
+    <p lang="en">Giveaway: [prize]. It is free to enter.</p>
+    <p>Esta es la lista, con el número de cada uno:</p>
+    <p lang="en">Here is the list, with everyone's number:</p>
+    <p data-lista>[pegá los nombres, uno en cada renglón]</p>
+    <p lang="en">[paste the names, one on each line]</p>
+    <p>¿Falta alguien o hay un nombre repetido? Avisen hasta mañana a mediodía. Después ya no se cambia.</p>
+    <p lang="en">Is anyone missing, or on it twice? Tell me before noon tomorrow. After that it does not change.</p>
+    <p>El número que gana sale de random.org, con la fecha [fecha del sorteo]. Hoy todavía no existe, así que nadie lo sabe.</p>
+    <p lang="en">The winning number comes from random.org, for the date [draw date]. It does not exist yet, so nobody knows it.</p>
+    <p>Gana el primero que salga. Si no contesta en [24] horas, sigue el segundo.</p>
+    <p lang="en">The first one out wins. If they do not answer in [24] hours, the second one is next.</p>
+    <button type="button" class="bl-boton" data-mandar>Mandar</button>
+    <button lang="en">Send</button>
+    <button type="button" class="bl-boton">Copiar</button>
+    <button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+    <p lang="en">Copied. Paste it in your group.</p>
+  </div>
+  <div class="bl-copiar" data-copiar>
+    <h3>Después, con el resultado</h3>
+    <h3 lang="en">After, with the result</h3>
+    <p>Salió el número [número ganador] y gana [quién ganó]. Suplentes: [segundo y tercero].</p>
+    <p lang="en">The number was [winning number] and [who won] wins. Backups: [second and third].</p>
+    <p>No me crean a mí, compruébenlo. Entren a random.org, toquen Sequence Generator y después Switch to Advanced Mode.</p>
+    <p lang="en">Do not take my word for it, check it. Go to random.org, tap Sequence Generator and then Switch to Advanced Mode.</p>
+    <p>En Largest value pongan [cuántos son]. En Part 3 marquen Use pregenerated randomization from, elijan la fecha [fecha del sorteo] y toquen Get Sequence. A todos les tiene que dar lo mismo.</p>
+    <p lang="en">In Largest value enter [how many people]. In Part 3 mark Use pregenerated randomization from, choose the date [draw date] and tap Get Sequence. Everyone has to get the same result.</p>
+    <button type="button" class="bl-boton" data-mandar>Mandar</button>
+    <button lang="en">Send</button>
+    <button type="button" class="bl-boton">Copiar</button>
+    <button lang="en">Copy</button>
+    <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+    <p lang="en">Copied. Paste it in your group.</p>
+  </div>
+  <a class="bl-boton" href="/blog/whatsapp">Mensajes listos para tu grupo de WhatsApp</a><a lang="en">Ready-made messages for your WhatsApp group</a>
+</section>
+
+<section class="bl-paso" id="tinkazo">
+  <div>
+    <h2>Lo mismo, con un juego y sin esperar dos días</h2>
+    <h2 lang="en">The same, with a game and no two-day wait</h2>
+    <ol class="bl-numeros">
+      <li><span>Entrá en Tinkazo con tu cuenta de Google y pegá los nombres. En el celular, después tocá el botón con el número de personas: ahí está tu lista.</span><span lang="en">Sign in to Tinkazo with your Google account and paste the names. On a phone, then tap the button with the number of people: your list is there.</span></li>
+      <li><span>Tocá la pantallita que está arriba de tu lista y después <b>Mandar al grupo</b>, para que cada uno se busque.</span><span lang="en">Tap the little screen above your list and then <b>Send to the group</b>, so everyone can find their name.</span></li>
+      <li><span>Tocá <b>Sortear</b>. La lista se cierra, y recién después sale un número público.</span><span lang="en">Tap <b>Draw</b>. The list closes, and only then does a public number come out.</span></li>
+      <li><span>Miren el juego. No decide nada: quién gana sale de ese número.</span><span lang="en">Watch the game. It decides nothing: the winner comes from that number.</span></li>
+      <li><span>Mandá el resultado. Quien lo abre toca <b>Quiero comprobarlo</b>, sin cuenta.</span><span lang="en">Send the result. Whoever opens it taps <b>I want to check it</b>, with no account.</span></li>
+    </ol>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear con mi gente</a><a lang="en">Draw with my people</a>
+    <p class="bl-dato">Participar es gratis, siempre, y sin cuenta.</p>
+    <p lang="en">Entering is free, always, with no account.</p>
+    <a class="bl-boton" href="/precios.html">Ver precios</a><a lang="en">See prices</a>
+  </div>
+  <div class="bl-escena azul" data-escena><dibujo-paisaje></dibujo-paisaje>
+    <div class="ju-pantalla"><figure><img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 900px) 88vw, 600px" width="1280" height="720" loading="lazy" alt="El juego del sapo: un sapo verde con doce ranitas de colores alrededor, y la gente mirando"></figure><figure lang="en"><img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 900px) 88vw, 600px" width="1280" height="720" loading="lazy" alt="The frog game: a green toad with twelve colorful little frogs around it, and people watching"></figure><div class="ju-corre" aria-hidden="true"><dibujo-llama pose="anima"></dibujo-llama></div></div>
+  </div>
+</section>
+
+<section class="bl-sec" id="limites">
+  <h2>Lo que ninguna prueba arregla</h2>
+  <h2 lang="en">What no proof can fix</h2>
+  <ul class="ju-tres">
+    <li><dibujo-cosa cual="silla"></dibujo-cosa><h3>Que falte alguien</h3><h3 lang="en">Someone missing</h3><p>Por eso la lista se manda antes.</p><p lang="en">That is why the list goes out first.</p></li>
+    <li><img class="jug" src="/premios/sorpresa.webp" width="256" height="256" loading="lazy" alt=""><h3>Que el premio no llegue</h3><h3 lang="en">A prize that never arrives</h3><p>Contale a tu gente cuándo lo entregaste.</p><p lang="en">Tell your people when you handed it over.</p></li>
+    <li><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" alt=""><h3>Que se muestre el que conviene</h3><h3 lang="en">Showing only the one you like</h3><p>Alguien puede sortear varias veces. En Tinkazo, si la misma lista se cerró más de una vez, la página lo avisa.</p><p lang="en">Someone can draw several times. In Tinkazo, if the same list was closed more than once, the page says so.</p></li>
+  </ul>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Preguntas que te van a hacer</h2>
+  <h2 lang="en">Questions people will ask you</h2>
+  <ul>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Sirve un certificado de sorteo?</h3><h3 lang="en">Is a draw certificate worth it?</h3>
+      <p>Vale lo que se pueda comprobar con él. Tiene que decir cuándo se cerró la lista y dejarte repetir el sorteo. Si solamente lo firma quien organiza, es su palabra.</p><p lang="en">It is worth what you can check with it. It should say when the list closed and let you repeat the draw. If only the organizer signs it, it is just their word.</p></li>
+    <li><img class="jug" src="/premios/camara.webp" width="256" height="256" loading="lazy" alt=""><h3>Me mostraron una captura de random.org</h3><h3 lang="en">They showed me a random.org screenshot</h3>
+      <p>Si es el cuadro de números de su portada, se comprueba gratis. Abajo dice <b>Verify past results</b>: copiá lo que dice la captura y te mandan un informe. Puede tardar 36 horas.</p><p lang="en">If it is the number box on their home page, you can check it for free. Below it says <b>Verify past results</b>: type in what the screenshot says and they email you a report. It can take 36 hours.</p></li>
+    <li><img class="jug" src="/premios/lapicera.webp" width="256" height="256" loading="lazy" alt=""><h3>¿Hace falta un notario?</h3><h3 lang="en">Do I need a notary or a witness?</h3>
+      <p>Un notario cuenta lo que vio. Si tu ley lo pide, sí. Con un premio grande, conviene. Entre conocidos alcanza con que cualquiera lo pueda repetir.</p><p lang="en">They tell others what they saw. If your law asks for one, yes. With a big prize, it helps. Among people you know, it is enough that anyone can repeat it.</p></li>
+    <li><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" alt=""><h3>Me dicen que gané y me piden dinero</h3><h3 lang="en">They say I won and want money</h3>
+      <p>Eso es una estafa. Un premio de verdad no se paga.</p><p lang="en">That is a scam. You never pay for a real prize.</p></li>
+  </ul>
+  <div class="bl-fuente">
+    <p>Para quien quiera saber más: en Tinkazo la lista se cierra con su huella, el número es de drand, que es público, y el resultado queda en Stellar.</p>
+    <p lang="en">For the curious: in Tinkazo the list closes with its fingerprint, the number comes from drand, which is public, and the result stays on Stellar.</p>
+    <a class="bl-boton" href="/sorteo-verificable.html">Comprobar un sorteo con su enlace</a><a lang="en">Check a draw with its link</a>
+  </div>
+  <div class="bl-fuente">
+    <p>Leímos la ayuda de Wheel of Names, de random.org y de Excel el 24 de diciembre de 2026. Son de otros equipos, sin relación con Tinkazo.</p>
+    <p lang="en">We read the help pages of Wheel of Names, random.org and Excel on December 24, 2026. They are made by other teams, with no connection to Tinkazo.</p>
+    <a class="bl-boton" href="https://wheelofnames.com/faq" target="_blank" rel="noopener">Ver la ayuda de Wheel of Names</a><a lang="en">See the Wheel of Names help page</a>
+  </div>
+</section>

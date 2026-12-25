@@ -2191,3 +2191,94 @@ describe("la ventana de la otra forma de sellar, siempre a un toque (#694)", () 
     expect(p.proveedor).toBe(0);
   });
 });
+
+describe("quien llega desde la guía de Luma (?traer=archivo) con su sesión guardada", () => {
+  /** La página ya retomó la sesión: lo que el ingreso ofrezca queda anotado desde ahí. */
+  let retomada: () => void = () => undefined;
+  const retomar = (p: ReturnType<typeof puente>): void => {
+    e.retomar(p);
+    retomada();
+  };
+  /** La herramienta de verdad, con la dirección de la guía. Con una sesión guardada, lo que se abre solo espera al ingreso. */
+  const llegar = async (sesion: object | null = SESION): Promise<ReturnType<typeof puente>> => {
+    // La red se elige al cargar los módulos: se cargan otra vez, en Oficial.
+    vi.stubEnv("VITE_STELLAR_NETWORK", "mainnet");
+    vi.resetModules();
+    e = await import("./entrada");
+    tecla = await import("./tecla");
+    vi.doMock("../ui/siguiente", () => ({ actualizarPaso: () => undefined }));
+    const { readFileSync } = await import("node:fs");
+    document.body.innerHTML = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html").body.innerHTML;
+    if (sesion) localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(sesion));
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    if (sesion) (await import("../ui/oferta-de-entrada")).anotarLaOferta(new Promise<void>((r) => (retomada = r)));
+    (await import("../ui/luma-ayuda")).initLumaAyuda();
+    await (await import("../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+    await calma();
+    return puente();
+  };
+  const archivo = (): HTMLElement => document.getElementById("csv-luma") as HTMLElement;
+  /** La pantalla de preparar, como la de verdad: una ventana encima de la página. */
+  const conPantallaDePreparar = (): void => {
+    h.abrirAparato.mockImplementation(() => {
+      const d = document.createElement("div");
+      d.className = "modal-back";
+      document.body.append(d);
+    });
+  };
+  afterEach(() => {
+    vi.doUnmock("../ui/siguiente");
+    history.replaceState(null, "", "/");
+  });
+
+  it("primero se le ofrece preparar el aparato, y los pasos de Luma toman el foco al cerrar esa ventana", async () => {
+    conPantallaDePreparar();
+    const p = await llegar();
+    expect(document.activeElement).not.toBe(archivo());
+    retomar(p);
+    await vi.waitFor(() => expect(h.abrirAparato).toHaveBeenCalledTimes(1));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".modal-back")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("renovar la sesión que vence también va primero, aunque lo de la llave tarde en bajar", async () => {
+    let soltar: () => void = () => undefined;
+    h.pausa = new Promise<void>((r) => (soltar = r));
+    const p = await llegar({ ...SESION, vence: Date.now() + 86_400_000 });
+    retomar(p);
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    soltar();
+    await vi.waitFor(() => expect(h.ventanas).toEqual(["renovar"]));
+    await calma();
+    expect(document.activeElement).not.toBe(archivo());
+    document.querySelector(".in-ventana")?.remove();
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+
+  it("si no hay nada que ofrecerle, los pasos salen igual", async () => {
+    h.aparato = { enApp: false, puedeSellar: false, tipo: "compu" };
+    const p = await llegar();
+    retomar(p);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+    expect(h.abrirAparato).not.toHaveBeenCalled();
+  });
+
+  it("si ya se sabe que no hay nada que ofrecerle, los pasos no esperan a que conteste el servicio", async () => {
+    // Con su llave en el aparato y la sesión lejos de vencer. La lectura de su cuenta no contesta nunca.
+    const { marcaPara } = await import("../llave/dueno");
+    localStorage.setItem("tinkazo.llave.mainnet.cuentas", JSON.stringify([{ cuenta: C, dueno: marcaPara(TK) }]));
+    h.estadoTarda = new Promise<void>(() => undefined);
+    const p = await llegar();
+    retomar(p);
+    await calma();
+    expect(document.activeElement).toBe(archivo());
+  });
+
+  it("sin una sesión guardada no espera a nadie", async () => {
+    await llegar(null);
+    await vi.waitFor(() => expect(document.activeElement).toBe(archivo()));
+  });
+});
