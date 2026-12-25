@@ -105,6 +105,9 @@ export function aplicarMundo(valor?: unknown, search?: string): boolean {
   // (`data-mundo-viene`, mundo.ts). Van en esta misma hoja: pedidos aparte llegaban cuando el mundo ya casi estaba. Cuelgan de la página y no de
   // la herramienta, que sin sus hojas está transparente. Con menos movimiento, o con las animaciones apagadas, aparecen igual y quedan quietos.
   const puntos = `:is(${esperando}, body[data-mundo-viene])::before`, quietos = "{ opacity: .5; animation: mundo-esta 1ms .3s backwards; }";
+  // Quien llega directo ya mira esos cuadraditos y, si tarda, la palabra (`[data-directo]` en styles.css, que el vigía todavía no sacó). Con el
+  // mismo nombre y los mismos tiempos de allá, el navegador sigue la animación donde iba en vez de empezarla de cero. Los quietos, quietos.
+  const yaEsperaba = document.documentElement.hasAttribute("data-directo"), sigue = `${esperando}::before { animation: none; }`;
   espera.textContent = `${esperando} { overflow: hidden; }
 ${esperando} main, body[data-mundo-viene] main { visibility: hidden; }
 ${esperando} :is(.mesa-vitrina, .ficha-escena), ${esperando} > :is(#siguiente, #sin-cuenta-franja, footer) { display: none !important; }
@@ -122,10 +125,12 @@ ${cab} #wallet-box .cuenta-chip { min-width: 46px; min-height: 46px; margin: 0; 
 @keyframes mundo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
 @keyframes mundo-esta { 0%, 100% { opacity: 0; } }
 ${puntos} { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: mundo-viene 1s ease-in-out .3s infinite backwards; }
-${esperando}::after { content: "Cargando..."; position: fixed; left: 0; right: 0; top: calc(45% + 34px); text-align: center; font-size: 18px; font-weight: 800; animation: mundo-esta 1ms 5s backwards; }
+${esperando}::after { content: "Cargando..."; position: fixed; left: 0; right: 0; top: calc(45% + 34px); text-align: center; font-size: 18px; font-weight: 800; animation: ${yaEsperaba ? "algo-tarda .3s 1.5s" : "mundo-esta 1ms 5s"} backwards; }
 html[lang="en"] ${esperando}::after { content: "Loading..."; }
 @media (prefers-reduced-motion: reduce) { ${puntos} ${quietos} }
-html[data-mov="apagado"] ${puntos} ${quietos}`;
+html[data-mov="apagado"] ${puntos} ${quietos}${yaEsperaba ? `
+@media (prefers-reduced-motion: reduce) { ${sigue} }
+html[data-mov="apagado"] ${sigue}` : ""}`;
   document.head.append(espera);
   tarda = false;
   // La espera corre desde que se abre la herramienta: leyendo la portada no se espera nada.

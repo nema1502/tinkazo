@@ -713,6 +713,14 @@
   footer { border-top: var(--bw) solid var(--ink); margin-top: 44px; }
   /* Quien llega directo a la herramienta o a un juego no ve el pie de la portada mientras baja lo suyo (`vigia-de-carga.js`). */
   [data-directo] body:not([data-vista]) > footer { visibility: hidden; }
+  /* Y ve que algo viene: los mismos tres cuadraditos, en el mismo lugar, que siguen mientras baja el mundo (`ui/mundo/bandera.ts`):
+     las animaciones se llaman igual y duran lo mismo en las dos hojas, y así no arrancan de cero al pasar de una a la otra. */
+  [data-directo] body:not([data-vista])::before { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: mundo-viene 1s ease-in-out .3s infinite backwards; }
+  @keyframes mundo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
+  /* La palabra la pone el vigía, en el idioma de la persona, y sale recién si tarda. */
+  [data-directo] body:not([data-vista])::after { position: fixed; inset: calc(45% + 34px) 0 auto; text-align: center; font-size: 18px; font-weight: 800; animation: algo-tarda .3s 1.5s backwards; }
+  @keyframes algo-tarda { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { [data-directo] body:not([data-vista])::before { animation: none; opacity: .5; } }
   footer .bar { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
   /* El pie lleva emoji, y en versalitas con mucho espaciado quedan feos. */
   footer .bar [data-i="footR"] { text-transform: none; letter-spacing: 0.04em; font-size: 16px; }
@@ -3660,17 +3668,19 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .cc-gira { animation: none; border-top-color: var(--ink2); }
-    .cta-entrar[aria-busy="true"] .cta-t::before { animation: none; }
     .cuenta-chip.recien { animation: none; box-shadow: 0 0 0 4px var(--teal); }
     button.cuenta-chip:hover, a.cuenta-chip:hover { transform: none; }
   }
   /* El botón grande de la portada mientras Google abre su ventana o la sesión vuelve: sin la G, y apagado. */
-  .cta-entrar[aria-busy="true"] { cursor: progress; }
-  /* Y la misma ruedita que la cabecera: sin ella, "Conectando…" parecía un botón que no responde. */
-  .cta-entrar[aria-busy="true"] .cta-t::before {
-    content: ""; display: inline-block; vertical-align: -0.12em; width: 0.8em; height: 0.8em; margin-right: 0.5em; box-sizing: border-box;
+  .cta-entrar[aria-busy="true"], [data-tocado] { cursor: progress; }
+  /* Y la misma ruedita que la cabecera: sin ella, "Conectando…" parecía un botón que no responde. También en Entrar y en Probar con un
+     ejemplo tocados antes de que baje el código (`data-tocado`, de `vigia-de-carga.js`): dice que se los escuchó. */
+  .cta-entrar:is([aria-busy="true"], [data-tocado]) .cta-t::before, [data-entrar-ensayo][data-tocado]::before {
+    content: ""; flex: none; display: inline-block; vertical-align: -0.12em; width: 0.8em; height: 0.8em; margin-right: 0.5em; box-sizing: border-box;
     border: 3px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
   }
+  /* Va después de la de arriba: antes, con el mismo peso, no le ganaba y la ruedita giraba igual. */
+  @media (prefers-reduced-motion: reduce) { .cta-entrar:is([aria-busy="true"], [data-tocado]) .cta-t::before, [data-entrar-ensayo][data-tocado]::before { animation: none; } }
 
   /* Luma a la vista y su "?" (src/ui/luma-ayuda.ts, 2 de noviembre de 2026): un origen más, sin el color de la casa ni el de la acción del paso. */
   #origenes label.chip.luma-chip, #origenes button.chip.luma-q {

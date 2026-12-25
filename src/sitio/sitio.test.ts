@@ -243,7 +243,7 @@ describe("lo que no se pierde", () => {
   it("la portada conserva sus anclas, los ocho juegos con su nombre y todo lo que la herramienta busca", () => {
     const doc = leer(nueva("index.html")), hoy = leer(deHoy("index.html"));
     for (const id of ["juegos", "confiar", "para-quien", "preguntas"]) expect(doc.querySelector(`.s-portada #${id}`), id).not.toBeNull();
-    for (const marca of ["[data-cta-entrar]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
+    for (const marca of ["#toque-aviso", "[data-cta-entrar]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
       expect(doc.querySelector(marca), marca).not.toBeNull();
     }
     const demos = (d: Document): string[] => [...d.querySelectorAll('#juegos a[href^="/?demo="]')].map((a) => a.getAttribute("href") ?? "").sort();
