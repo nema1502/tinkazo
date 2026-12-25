@@ -27,6 +27,20 @@ vi.mock("../contar", () => ({
 }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => undefined }));
 
+const internet = vi.hoisted(() => ({ como: "bien" as "bien" | "mudo" | "sin" }));
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => internet.como }));
+
+/** El número de la ronda, que llega cuando la prueba dice. */
+const numero = vi.hoisted(() => ({ llego: true, o: null as null | { sigue(): boolean; tarda(): void; tardaDemasiado(): void }, llega: (_: boolean): void => undefined }));
+vi.mock("./numero-que-llego", () => ({
+  yaLlegoElNumero: () => numero.llego,
+  firmaQueLlego: () => null,
+  traerElNumero: (_: number, o: { sigue(): boolean; tarda(): void; tardaDemasiado(): void }) => {
+    numero.o = o;
+    return new Promise<boolean>((r) => (numero.llega = r));
+  },
+}));
+
 /** Sella una lista con la ronda a unos quince segundos, por el mismo camino que retoma un sorteo de Mis sorteos. */
 const sellar = async (nombres: string[]): Promise<void> => {
   const freeze = await import("./freeze");
@@ -43,6 +57,8 @@ const caja = (): string => document.getElementById("wait-left")?.textContent ?? 
 const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
 
 beforeEach(() => {
+  internet.como = "bien";
+  numero.llego = true;
   vi.useFakeTimers({ now: new Date("2026-11-21T20:00:00Z") });
   history.replaceState(null, "", "/?lang=es");
   const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
@@ -80,6 +96,55 @@ describe("la espera en la página, sin reloj", () => {
     expect([...visto].join(" ")).not.toMatch(/\d/);
     expect(caja()).toBe(T.es.waitNow);
     expect(boton().textContent).toBe(T.es.draw);
+  });
+
+  it("con la hora cumplida y sin el número, no ofrece ver el juego: lo espera, lo cuenta si tarda, y lo ofrece cuando llega", async () => {
+    numero.llego = false;
+    await sellar(["Ana", "Beto", "Caro"]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const linea = document.getElementById("draw-status") as HTMLElement;
+    expect([boton().textContent, boton().disabled, boton().classList.contains("lista")]).toEqual([T.es.fetching, true, false]);
+    expect(caja()).not.toBe(T.es.waitNow);
+    expect(numero.o?.sigue()).toBe(true);
+    numero.o?.tarda();
+    expect([linea.textContent, linea.style.display]).toEqual([T.es.drandSigo, "block"]);
+    numero.llego = true;
+    numero.llega(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([boton().textContent, boton().disabled]).toEqual([T.es.draw, false]);
+    expect(boton().dataset.i).toBe("draw");
+    expect(linea.style.display).toBe("none");
+    expect(caja()).toBe(T.es.waitNow);
+  });
+
+  it("si el número no llega porque se cortó internet, lo dice, y deja de decirlo cuando vuelve", async () => {
+    numero.llego = false;
+    await sellar(["Ana", "Beto", "Caro"]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const linea = document.getElementById("draw-status") as HTMLElement;
+    internet.como = "mudo";
+    numero.o?.tarda();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(linea.textContent).toBe(T.es.selloSinInternetSolo);
+    internet.como = "bien";
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(linea.textContent).toBe(T.es.drandSigo);
+    numero.llego = true;
+    numero.llega(true);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(linea.style.display).toBe("none");
+  });
+
+  it("si pasó demasiado, ofrece volver a probar, y si llega después vuelve a ofrecer el juego", async () => {
+    numero.llego = false;
+    await sellar(["Ana", "Beto", "Caro"]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    numero.o?.tardaDemasiado();
+    expect([boton().textContent, boton().disabled]).toEqual([T.es.drawRetry, false]);
+    numero.llego = true;
+    numero.llega(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([boton().textContent, boton().disabled]).toEqual([T.es.draw, false]);
   });
 
   it("vuelve a empezar al sellar otra lista", async () => {

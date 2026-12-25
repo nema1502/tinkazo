@@ -125,6 +125,23 @@ it("la medalla de cada premio lleva el número de la tarjeta: el primero que sal
   expect(await juega(3)).toMatchObject({ ganan: ["Carla", "Ana"], numeros: [5, 4] });
 });
 
+it("la página deja de estar sorteando cuando sale el último premio, y no antes: el aviso de versión nueva espera por eso", async () => {
+  const { draw } = await noche(1);
+  const { iniciarElMomento } = await import("./momento-en-la-pagina");
+  const { EN_EL_MOMENTO } = await import("./tapa-la-sala");
+  const sorteando = (): boolean => document.body.hasAttribute(EN_EL_MOMENTO);
+  iniciarElMomento();
+  expect(sorteando()).toBe(true);
+  draw.siguientePremio();
+  await juega(1);
+  h.terminar();
+  expect(sorteando()).toBe(true);
+  draw.siguientePremio(true);
+  await juega(2);
+  h.terminar();
+  expect(sorteando()).toBe(false);
+});
+
 it("la primera tarjeta del celular dice qué se sortea, aunque la página todavía no tenga el sello", async () => {
   const { state, draw } = await noche(undefined);
   state.app.frozen = state.app.drawn = null;
