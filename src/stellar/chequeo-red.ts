@@ -92,7 +92,6 @@ export interface UmbralesComunes {
   margenDeSaldo: number;
   cacheS: number;
   repetirCadaS: number;
-  reintentosAntesDeSinSello: number;
   reintentarCadaS: number;
 }
 export interface Umbrales {
@@ -139,6 +138,8 @@ export interface FuentesDelChequeo {
    */
   fondos?(): Promise<FondosDeLaCuenta>;
   sinInternet?(): boolean;
+  /** Ningún RPC contestó: si la que falla es la conexión de este aparato (`como-esta-internet.ts`). Se pregunta solo en ese caso. */
+  internet?(): Promise<"bien" | "lento" | "sin">;
   /** Hubo un `TRY_AGAIN_LATER` hace poco: la red no tomó una transacción por estar llena. */
   saturacionReciente?(): boolean;
   ahora?(): number;
@@ -185,6 +186,8 @@ export interface Diagnostico {
   restaurar: boolean;
   /** Sin internet: lo cuenta el aviso de siempre, no un caso de la red. */
   sinInternet: boolean;
+  /** Ningún RPC contestó a tiempo, y es porque la conexión de este aparato anda lenta: la frase no culpa al registro. */
+  conexionLenta?: true;
   /** El chequeo mismo no pudo correr: no frena nada. */
   sinChequeo: boolean;
   /** Para el registro, en una línea y sin datos de nadie. */
@@ -417,8 +420,13 @@ export async function chequearRed(f: FuentesDelChequeo): Promise<Diagnostico> {
     elegida ??= sondas.find((s) => s.salud === "viejo");
     const razones = sondas.filter((s) => s.salud !== "ok").map((s) => `${new URL(s.url).hostname}: ${s.razon ?? s.salud}`);
     if (!elegida) {
+      const internet = await f.internet?.().catch(() => "bien" as const);
+      if (internet === "sin") return { ...base, sinInternet: true, motivo: "sin-internet" };
+      // Lento es solo si los dos se cortaron por tiempo: uno que contesta enseguida que no puede está caído de verdad.
+      const lenta = internet === "lento" && sondas.every((s) => s.salud === "error" && s.ms >= u.comun.topeDeLlamadaMs * 0.9);
       return {
         ...base,
+        ...(lenta ? { conexionLenta: true as const } : {}),
         nivel: "rojo",
         caso: "rpc-caido",
         casos: [{ caso: "rpc-caido", nivel: "rojo" }],

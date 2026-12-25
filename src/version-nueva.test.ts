@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "./i18n";
-import { cargaOpcional, installVersionNotice, isStaleChunkError, resetVersionNotice, showVersionNotice } from "./version-nueva";
+import { QUIETA_MS, cargaOpcional, installVersionNotice, isStaleChunkError, resetVersionNotice, showVersionNotice } from "./version-nueva";
 
 /**
  * El aviso de versión nueva: una pestaña abierta desde antes de publicar
@@ -292,6 +292,38 @@ describe("no tapa nada y se puede cerrar", () => {
     expect(cinta()).toBeNull();
     document.getElementById("stand-sala")?.classList.remove("grande");
     await vi.waitFor(() => expect(cinta()).not.toBeNull());
+  });
+
+  it("con el sorteo en marcha espera, aunque nada tape la página, y sale recién con la página quieta", async () => {
+    document.body.innerHTML = `<main></main><div class="stadium" id="stadium" style="display:none"></div>`;
+    document.body.setAttribute("data-sorteando", "");
+    hayOtra();
+    fallaVite();
+    await asentar();
+    expect(cinta()).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // El juego terminó y lo que sigue, quien ganó en grande, se abre un instante después: en ese hueco no sale.
+      document.body.removeAttribute("data-sorteando");
+      await vi.advanceTimersByTimeAsync(QUIETA_MS / 2);
+      document.body.insertAdjacentHTML("beforeend", '<div class="sala pantalla"></div>');
+      await vi.advanceTimersByTimeAsync(QUIETA_MS * 3);
+      expect(cinta()).toBeNull();
+      document.querySelector(".sala")?.remove();
+      await vi.advanceTimersByTimeAsync(QUIETA_MS + 10);
+      expect(cinta()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("dice lo que le suma la página: en la herramienta, que la lista se conserva", async () => {
+    installVersionNotice({ ademas: () => " Tu lista se conserva." });
+    try {
+      expect(showVersionNotice().querySelector("span")?.textContent).toBe("Hay una versión nueva de Tinkazo. Recargá la página para seguir. Tu lista se conserva.");
+    } finally {
+      installVersionNotice({ ademas: () => "" });
+    }
   });
 
   it("con la pantalla grande en camino espera, y aparece cuando se cierra el hueco", async () => {

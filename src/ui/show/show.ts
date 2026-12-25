@@ -33,7 +33,7 @@ import { fondoConSuFoto } from "../../games/mundo/imagenes";
 import { cerrarTira } from "./carta-juego";
 import { premioSellado } from "../juego-por-premio";
 import { alTocarAusente, botonAusente } from "../resultado-ganadores";
-import { claveDelSello, sinSelloAhora } from "../sin-sello-textos";
+import { sinSelloAhora } from "../sin-sello-textos";
 import { marcarSiguienteEnGrande } from "../siguiente-en-grande";
 import { pasarEnCuadritos } from "./cuadritos";
 import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
@@ -265,7 +265,7 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
     ejemplo: sinGrabar(),
     logo: s.sinResultado !== true && logoDelSorteo() !== null,
     evento: "conNombre" in document.body.dataset,
-    entre: seCuenta && app.frozen ? entreCuantos(app.frozen.names, [linea]) : "",
+    entre: seCuenta && app.frozen ? (sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : entreCuantos(app.frozen.names, [linea])) : "",
   };
 }
 
@@ -898,15 +898,14 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
 
 /** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda (`../qr-tocar.ts`). */
 function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
-  const b = boton("sg-qr"), img = nodo("img"), letra = nodo("span", "sg-qr-letra"), sinSello = sinSelloAhora(app.frozen);
-  // Sin sello no se puede comprobar, y lo dice con las mismas palabras de siempre.
-  const invita = sinSello ? t(claveDelSello("qrEnGrande", true)) : "", entre = !c.raiz.classList.contains("sg-gano") ? "" : sinSello ? t("redSinSelloEtiqueta") : c.raiz.dataset.entre;
+  const b = boton("sg-qr"), img = nodo("img"), letra = nodo("span", "sg-qr-letra");
+  const entre = c.raiz.classList.contains("sg-gano") ? c.raiz.dataset.entre : "";
   if (entre) letra.append(nodo("small", "", entre));
-  letra.append(nodo("b", "", invita || ts("comprobalo")));
+  letra.append(nodo("b", "", ts("comprobalo")));
   b.classList.add("pantalla-qr");
   img.alt = "";
   // Su nombre es lo que se lee al lado, y después lo que hace: quien maneja con la voz dice lo que ve.
-  b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), ts("agrandar")].filter(Boolean).join(". "));
+  b.setAttribute("aria-label", [entre, ts("comprobalo"), ts("agrandar")].filter(Boolean).join(". "));
   b.append(img, letra);
   seAgranda(b, "comprobar");
   // Su lugar está desde que salen los botones, y el dibujo llega cuando está el enlace: nada aparece ni se corre después (#705).
@@ -930,7 +929,7 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   const lado = (): number => Math.round(img.parentElement?.clientHeight || 120);
   const pintar = async (): Promise<boolean> => {
     // Con módulos enteros y a su medida: achicado por el navegador no lo lee ningún celular.
-    if (!enlace || !(await pintarQrDelComprobante(img, enlace, Math.max(96, lado()))) || enDuda()) return false;
+    if (!enlace || !(await pintarQrDelComprobante(img, enlace, Math.max(96, lado())).catch(() => false)) || enDuda()) return false;
     b.hidden = false;
     guardarleElLugar(true);
     b.classList.remove("sg-qr-viene");
@@ -1208,5 +1207,5 @@ export function montarElShow(): void {
 /** La escena que abrió el golpe de este show y todavía no tiene el resultado. */
 const enCurso = (): Capa | null => (capa && !capa.conResultado ? capa : null);
 const sinShow = (): boolean => new URLSearchParams(location.search).has("instant");
-/** Un ejemplo (la demo, el ensayo, el stand) no se graba: no hay nada que comprobar y no lleva QR. */
-const hayQueComprobar = (): boolean => app.frozen !== null && !sinGrabar();
+/** Un ejemplo (la demo, el ensayo, el stand) no se graba, y sin sello no quedó anotado en ningún lado: no hay nada que comprobar y no llevan QR. */
+const hayQueComprobar = (): boolean => app.frozen !== null && !sinGrabar() && !sinSelloAhora(app.frozen);

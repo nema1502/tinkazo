@@ -136,11 +136,10 @@ function filas(red: "mainnet" | "testnet", sinPagoPropio: boolean | undefined) {
       for (const patrocinio of PATROCINIOS)
         for (const saldoXlm of [null, 0, 1_000])
           for (const grifo of [false, true])
-            for (const intentos of [0, 5])
               for (const pagador of ["patrocinado", "propio"] as const)
                 out.push({
                   d: diag(caso, nivel, { red, pagador, ...(patrocinio ? { patrocinio } : {}) }),
-                  c: { red, intentos, grifo, saldoXlm, costoXlm: 0.2, ...(sinPagoPropio === undefined ? {} : { sinPagoPropio }) },
+                  c: { red, grifo, saldoXlm, costoXlm: 0.2, ...(sinPagoPropio === undefined ? {} : { sinPagoPropio }) },
                 });
   return out;
 }
@@ -158,7 +157,7 @@ describe("la caja de la red, sin pagar con mi cuenta", () => {
   });
 
   it("con el cobro por uso, una cuenta que el portero no cubre oye que todavía no tiene acceso al modo Oficial", () => {
-    const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio: { motivo: "ajena" } }), { red: "mainnet", intentos: 0, grifo: false, saldoXlm: 1_000, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: true });
+    const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio: { motivo: "ajena" } }), { red: "mainnet", grifo: false, saldoXlm: 1_000, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: true });
     expect(p.frase).toBe("errAnchor.porteroSinAlta");
     // Hay otra cosa que hacer antes que seguir sin sello (docs/ux.md): usar un cupón, que abre el paso de la cuenta.
     expect(p.principal).toBe("usar-cupon");
@@ -176,13 +175,13 @@ describe("la caja de la red, sin pagar con mi cuenta", () => {
         }
       }
     for (const patrocinio of [{ motivo: "cerrado" as const }, { motivo: "fondo" as const }, { motivo: "cupo-cuenta" as const, que: "sellos" as const }]) {
-      const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio }), { red: "mainnet", intentos: 0, grifo: false, saldoXlm: null, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: true });
+      const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio }), { red: "mainnet", grifo: false, saldoXlm: null, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: true });
       expect(p.principal).not.toBe("usar-cupon");
     }
   });
 
   it("con la bandera apagada, la misma cuenta oye la frase de siempre, sin «podés sellar pagando con tu cuenta»", () => {
-    const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio: { motivo: "ajena" } }), { red: "mainnet", intentos: 0, grifo: false, saldoXlm: 1_000, costoXlm: 0.2, sinPagoPropio: true });
+    const p = panelDe(diag("sin-patrocinio", "rojo", { patrocinio: { motivo: "ajena" } }), { red: "mainnet", grifo: false, saldoXlm: 1_000, costoXlm: 0.2, sinPagoPropio: true });
     expect(p.frase).toBe("errAnchor.porteroAjena");
     expect(p.principal).toBe("seguir-sin-sello");
     expect(p.secundarias).not.toContain("sellar-con-mi-cuenta");

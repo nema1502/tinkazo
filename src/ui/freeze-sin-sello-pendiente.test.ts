@@ -33,6 +33,8 @@ const h = vi.hoisted(() => ({
 
 const INTENTO = { organizer: "GAAA", listHash: "ab".repeat(32), round: 1000, count: 2, numWinners: 1, meta: "Una pizza", desde: 900 };
 
+// La página está conectada: que internet se corte tiene su prueba (`freeze-sin-internet.test.ts`).
+vi.mock("../stellar/como-esta-internet", () => ({ comoEstaInternet: async () => "bien" }));
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
   cuentaPatrocinada: async () => true,

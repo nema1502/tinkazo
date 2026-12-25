@@ -186,6 +186,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("lo que guarda el sorteo ya no se puede bajar", () => {
+  const nueva = vi.fn(async () => true), yaSeDijo = vi.fn();
+  beforeEach(() => {
+    vi.doMock("../version-nueva", async (orig) => ({ ...(await orig<typeof import("../version-nueva")>()), hayVersionNueva: nueva, yaSeDijo }));
+    h.drawOnChain.mockReset().mockRejectedValue(new TypeError("Failed to fetch dynamically imported module: /assets/sorteo-seguro.js"));
+    nueva.mockClear().mockResolvedValue(true);
+    yaSeDijo.mockClear();
+  });
+  afterEach(() => vi.doUnmock("../version-nueva"));
+
+  it("porque se publicó otra versión: no dice que se guarda solo, ofrece recargar, y lo dice una sola vez", async () => {
+    await sortearHasta("error");
+    expect(grab().textContent).toBe(T.es.grabOtraVersion);
+    expect([boton().textContent, boton().disabled]).toEqual([T.es.grabRecargar, false]);
+    expect(yaSeDijo).toHaveBeenCalled();
+    // Queda por guardar en Mis sorteos, y al recargar se lo encuentra.
+    expect(h.remember).toHaveBeenCalledWith(expect.objectContaining({ id: "7", porGrabar: true }));
+  });
+
+  it("porque se cortó internet: es lo de siempre, se guarda solo", async () => {
+    nueva.mockResolvedValue(false);
+    await sortearHasta("pendiente");
+    expect(grab().textContent).toBe(T.es.grabPendiente);
+    expect(yaSeDijo).not.toHaveBeenCalled();
+  });
+});
+
 describe("un sorteo ya grabado por otro", () => {
   it("si leerlo todavía no contesta, queda por guardar con la línea calma, sin error ni otra página", async () => {
     await sortearHasta("pendiente");

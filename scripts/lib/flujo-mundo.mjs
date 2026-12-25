@@ -657,11 +657,11 @@ export function recorridosDelMundo({ base, outDir, lang, temas, selloMax, check,
       await page.screenshot(join(outDir, `mundo-${etiqueta}-${tema}-sin-sello-${foto}.png`));
     };
     await tocar(page, "#btn-freeze");
-    const confirma = await page.waitFor("/Seguir igual|Continue anyway/.test(document.getElementById('btn-freeze').textContent)", 10000);
+    const confirma = await page.waitFor("document.querySelector('#red-estado [data-i=redConfirmaSi]')", 10000);
     check(`${quien}, sin sello: pide confirmar`, confirma.ok);
     if (!confirma.ok) return;
     await sleep(1300);
-    await tocar(page, "#btn-freeze");
+    await tocar(page, "#red-estado [data-i=redConfirmaSi]");
     const sigue = await page.waitFor(SELLADA_JS, 30000);
     check(`${quien}, sin sello: la lista queda cerrada`, sigue.ok);
     if (!sigue.ok) return;
