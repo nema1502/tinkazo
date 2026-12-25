@@ -13,7 +13,7 @@ Todas están en `src/sitio/piezas.ts` y devuelven texto. Ninguna página copia u
 | `cabecera` y `pie` | Los mismos en todas las páginas. El pie lleva a todas las públicas, y al blog en el idioma de la página |
 | `tx` y `txHtml` | Un texto del diccionario en su etiqueta, que cambia de idioma solo |
 | `mundo`, `mundoAtras` y `fotoDelMundo` | La foto de un juego en 3D: a pantalla completa, un paso atrás o en una tarjeta. De noche y de día |
-| `gente` | Un grupo en filas, con los muñecos de muestra (`muestras.ts`). Son una sola imagen, `public/gente/grupo.webp` |
+| `gente` | Un grupo en filas, con los muñecos de muestra (`muestras.ts`). Son una sola imagen, `public/gente/grupo.webp`. La página del celular usa la misma al doble, `grupo-fino.webp`, en una pantalla de tres puntos por píxel |
 | `conPremio` | Alguien con lo suyo en alto. `oro` es de quien ganó y de nadie más. Con `muestra` va el muñeco, en una imagen: `"más abajo"` baja al acercarse, y `"a la vista"`, con la página. Una persona de un sorteo, en la página de comprobar, en la del evento y en la del Amigo secreto, aparece con su muñeco (`munecos.ts`): con `solo` se ve su premio mientras llega, y su figura va solo donde no hay 3D. Las imágenes las hace `node scripts/retratos-del-sitio.mjs` |
 | `ganan` | Cuántas personas se llevan el premio, de una a diez, cada una con lo suyo |
 | `premio`, `deVinilo`, `icono` | Los dibujos sueltos: un premio, un icono de vinilo ([premios-vivos.md](premios-vivos.md), Los iconos) y una línea de la interfaz |

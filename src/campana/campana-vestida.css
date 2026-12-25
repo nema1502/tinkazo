@@ -158,13 +158,22 @@ body[data-mundo] .campana-grande button.cg-volver:not(#_#_) { margin-bottom: 7px
 body[data-mundo] .campana-grande .cpo-enlace-qr button:not(#_#_) { min-height: 50px; margin-bottom: 5px; padding: 6px 16px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; transform: none; }
 body[data-mundo] .campana-grande .cpo-enlace-qr button:not(#_#_):active { transform: translateY(4px); box-shadow: none; }
 .campana-grande .cv-gente { --f: 9vh; justify-content: flex-start; max-height: var(--f); }
+/* Alguien levanta lo que se sortea, en el lugar que sobra a la derecha del número. Su lugar sale del ancho de la columna, y con la
+   pantalla parada o casi cuadrada no va: ahí ese ancho es todo del número y del cartel. */
+.campana-grande .cv-escena { display: none; }
+@media (min-width: 1000px) and (min-height: 600px) and (min-aspect-ratio: 4/3) {
+  .campana-grande .cg-lado { container-type: inline-size; }
+  .campana-grande .cg-lado:has(.cv-escena) > :is(.cg-cartel, .cg-cuenta) { position: relative; padding-right: min(27vh, 30cqi); }
+  .campana-grande .cg-cuenta > .cv-escena { position: absolute; right: 0; bottom: 0; display: block; width: min(25vh, 28cqi); margin: 0; overflow: visible; border-radius: 0; }
+  .campana-grande .cv-escena .s-ganan { --alto: min(25vh, 28cqi); }
+}
 /* En el celular se corre, y Volver se queda. */
 @media (max-width: 639px), (orientation: portrait) and (max-width: 899px) {
   body[data-mundo] .campana-grande button.cg-volver:not(#_#_) { position: sticky; bottom: 9px; z-index: 1; box-shadow: 0 7px 0 var(--s-canto-tecla), 0 12px 0 14px var(--s-panel); }
   .campana-grande .cv-gente { --f: 56px; max-height: calc(var(--f) * 2); }
 }
 @media (min-width: 900px) {
-  .campana-grande .cg-lado:has(.cv-gente:not([hidden])) .cg-numero { font-size: clamp(64px, 19vh, 260px); }
+  .campana-grande .cg-lado:has(.cv-gente:not([hidden])) .cg-numero { font-size: clamp(64px, min(19vh, 21vw), 260px); }
   .campana-grande .cg-lado:has(.cv-gente:not([hidden])):has(.cpo-enlace-qr:not([hidden])) .cg-numero { font-size: clamp(56px, 13vh, 200px); }
 }
 /* En un celular chico el premio y su línea ya llenan la vista previa: alguien asomado detrás de la barra estorba. */

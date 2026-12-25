@@ -27,3 +27,16 @@ body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_):hover { ba
 }
 /* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
 #pagos-box { scroll-margin-top: 90px; }
+/* En la compu, con todos juntos, el aviso del ejemplo va al lado del título y no lo baja: llega con el resultado, y con trece le sacaba el lugar al podio.
+   Queda antes de Cerrar y del sonido, que crecen con el alto. En una ventana parada, o con el título largo de los turnos y del Amigo secreto, no entra al lado: va arriba, como siempre. */
+@media (min-width: 1000px) and (min-height: 521px) and (min-aspect-ratio: 4/3) {
+  .sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-nota { left: auto; right: calc(max(12px, env(safe-area-inset-right, 0px)) + max(48px, var(--sg-alto) * .8) + var(--sg-son, 0px) + 16px); }
+  .sg-todos:not(.sg-de-turnos, .sg-amigo):has(.sg-nota) .sg-titulo { margin-top: 0 !important; }
+}
+/* En una pantalla grande el aviso crece con el alto y pasaba por encima del logo de quien organiza: el logo baja lo que mide el aviso. Con todos juntos, si entra va
+   al costado, y si no el título le guarda su alto (logo-y-aviso.ts). */
+@media (min-width: 1000px) and (min-height: 521px) {
+  .sg-gano:not(.sg-retrato):has(.sg-nota) .sg-logo, .sg-todos:has(.sg-nota) .sg-logo { top: max(84px, calc(max(14px, env(safe-area-inset-top, 0px)) + 2.15 * max(16px, min(2.4vh, 1.6vw)) + 10px)); }
+}
+/* Al final del ejemplo, los términos al lado de los botones. Lo demás está en show.css: entran con Entrar aunque esta hoja no baje. */
+.sg-abajo .hero-terminos { max-width: 24em; font-size: max(16px, calc(var(--sg-alto) * .27)); line-height: 1.3; }

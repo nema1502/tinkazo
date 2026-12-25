@@ -168,7 +168,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cierre.hidden = d.cerrada;
     pintarReloj(d);
     pintarQr(d);
-    caraDelPanel()?.grande(capa, d.total);
+    caraDelPanel()?.grande(capa, d.total, d.campana);
   }
 
   /** El número salta un poco al subir. Sacar y volver a poner la clase, con una lectura en el medio, reinicia la animación. */
