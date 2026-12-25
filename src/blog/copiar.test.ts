@@ -86,6 +86,13 @@ describe("los textos para copiar", () => {
     expect(copiado).toEqual(["=INDICE(A2:A[9];1)"]);
   });
 
+  it("el botón con otro separador copia la fórmula entera con ese, y el otro la deja como se ve", async () => {
+    const otro = `<button type="button" data-otro-separador>Con el otro</button>`;
+    const d = await pagina(caja(`<code>=INDICE(A2:A51;<wbr>SECUENCIA(3;1))</code>${otro}`) + caja(`<code>=INDEX(A2:A51,<wbr>SEQUENCE(3,1))</code>${otro}`));
+    for (const b of d.querySelectorAll("button")) await tocar(b);
+    expect(copiado).toEqual(["=INDICE(A2:A51,SECUENCIA(3,1))", "=INDICE(A2:A51;SECUENCIA(3;1))", "=INDEX(A2:A51;SEQUENCE(3;1))", "=INDEX(A2:A51,SEQUENCE(3,1))"]);
+  });
+
   it("los títulos entran solo si la caja lo pide, con un renglón vacío antes", async () => {
     const texto = "<h3>Quiénes</h3><p>Todos</p><h3>Cuándo</h3><p>Hoy</p>";
     const d = await pagina(caja(texto) + caja(texto, "data-con-titulos"));

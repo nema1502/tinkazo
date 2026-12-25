@@ -2625,6 +2625,14 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       expect(abiertas().sort()).toEqual(["momento-agregar-menu", "mundo-gente"]);
     });
 
+    it.each([["la portada", { vista: "portada" }], ["Mis sorteos", { tab: "historial" }]])("ya abiertos, si la página vuelve a %s no quedan abiertos sin que se vean", async (_n, a) => {
+      await recargar({});
+      await vi.waitFor(() => expect(abiertas().sort()).toEqual(["momento-agregar-menu", "mundo-gente"]));
+      Object.assign(document.body.dataset, a);
+      await calma();
+      expect(abiertas()).toEqual([]);
+    });
+
     it("si la herramienta se abre para practicar, no se ponen encima", async () => {
       await recargar({ vista: "portada" });
       const { marcarEnsayo } = await import("../../ensayo-modo");
@@ -2644,6 +2652,37 @@ describe("lo que el mundo esconde tiene su puerta", () => {
       await calma();
       expect(abiertas()).toEqual([]);
       expect(document.activeElement).not.toBe($("csv-luma"));
+    });
+
+    /** Desde la guía, con la herramienta a la vista y los pasos todavía por salir: la persona toca `boton` mientras tanto. */
+    const tocarMientrasSeEspera = async (boton: string): Promise<void> => {
+      ancho = 390;
+      history.replaceState(null, "", "/?traer=archivo#sortear");
+      const m = await armar([], false);
+      (await import("../luma-ayuda")).initLumaAyuda();
+      m.montarMundo(NADA);
+      $(boton).click();
+    };
+
+    it.each([["mundo-abrir-detalles", "mundo-detalles"], ["mundo-juego", "mundo-juegos"]])("si mientras se esperaba la persona abrió otra ventana (%s), no se ponen encima ni le sacan el foco", async (boton, ventana) => {
+      await tocarMientrasSeEspera(boton);
+      expect(abiertas()).toEqual([ventana]);
+      const foco = document.activeElement;
+      document.body.dataset.mundoListo = "1";
+      await calma();
+      expect(abiertas()).toEqual([ventana]);
+      expect(document.activeElement).toBe(foco);
+      // No se pierden: siguen a la vista adentro de Luma o archivo.
+      expect($("luma-ayuda").hidden).toBe(false);
+      expect(sessionStorage.getItem("tinkazo.traer")).toBe("1");
+    });
+
+    it("si lo que abrió es Tu gente, los pasos salen ahí", async () => {
+      await tocarMientrasSeEspera("mundo-cuantas");
+      expect(abiertas()).toEqual(["mundo-gente"]);
+      document.body.dataset.mundoListo = "1";
+      await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+      expect(abiertas().sort()).toEqual(["momento-agregar-menu", "mundo-gente"]);
     });
   });
 

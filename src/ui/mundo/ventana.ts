@@ -53,7 +53,7 @@ const deLaPagina = (): HTMLElement | null =>
  * El menú Luma o archivo es un `<dialog>` que no es del mundo y en el celular vive adentro de Tu gente. Se cierra con su propio botón:
  * abierto taparía a la que llega, y escondido con Tu gente dejaría la página entera sin responder.
  */
-function cerrarLumaOArchivo(): boolean {
+export function cerrarLumaOArchivo(): boolean {
   if (!document.getElementById("momento-agregar-menu")?.hasAttribute("open")) return false;
   document.getElementById("momento-agregar-cerrar")?.click();
   return true;

@@ -136,6 +136,61 @@ describe("traer el archivo desde la guía", () => {
       expect(document.activeElement).toBe(document.body);
     });
 
+    /** La página recargada con la sesión guardada y los pasos sin terminar. Mientras se decide qué ofrecer, el foco pasa a otro botón. */
+    const recargarConSesion = async (): Promise<{ decidir: () => void; otro: HTMLElement }> => {
+      await llegarDeLaGuia();
+      let decidir = (): void => undefined;
+      vi.resetModules();
+      (await import("./oferta-de-entrada")).anotarLaOferta(new Promise<void>((r) => (decidir = r)));
+      await cargar({ mismaCarga: true });
+      await calma();
+      const otro = $("btn-mas-formas");
+      otro.focus();
+      return { decidir, otro };
+    };
+
+    it("al recargar, si no se ofreció nada y la persona ya tocó otra cosa, los pasos no se le ponen encima", async () => {
+      const { decidir, otro } = await recargarConSesion();
+      decidir();
+      await calma();
+      expect(document.activeElement).toBe(otro);
+      expect(aLaVista()).toBe(true);
+    });
+
+    it("al recargar, si hubo una ventana, el foco lo dejó ella al cerrarse y los pasos salen", async () => {
+      const { decidir } = await recargarConSesion();
+      const v = oferta();
+      decidir();
+      await calma();
+      v.remove();
+      await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+    });
+
+    it("al recargar, si la ventana la abrió la persona con un toque, al cerrarla los pasos no se le ponen encima", async () => {
+      const { decidir, otro } = await recargarConSesion();
+      otro.addEventListener("click", oferta, { once: true });
+      otro.click();
+      const v = document.querySelector<HTMLElement>(".modal-back");
+      decidir();
+      await calma();
+      // Cierra con un toque adentro, y la ventana devuelve el foco al botón que la abrió.
+      v?.click();
+      v?.remove();
+      await calma();
+      expect(document.activeElement).toBe(otro);
+      expect(aLaVista()).toBe(true);
+    });
+
+    it("al recargar, tocar adentro de la ventana que se ofreció no cuenta como haber tocado otra cosa", async () => {
+      const { decidir } = await recargarConSesion();
+      const v = oferta();
+      decidir();
+      await calma();
+      v.click();
+      v.remove();
+      await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
+    });
+
     it("si no llegó a decidirse, los pasos quedan en su lugar y nada se abre ni toma el foco: la oferta todavía puede llegar", async () => {
       vi.doMock("./oferta-de-entrada", async (original) => ({ ...(await original<typeof import("./oferta-de-entrada")>()), cuandoTermineLaOferta: () => Promise.resolve(false) }));
       try {

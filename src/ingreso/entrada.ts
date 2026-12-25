@@ -1002,6 +1002,16 @@ function prepararEnLaVentana(p: PuenteDelSitio): { preparar?: { aparato: "celula
 }
 
 /**
+ * Si ya se sabe, sin preguntarle a nadie, que al abrir la herramienta no hay nada que ofrecerle (`ofrecerAlAbrir`): ni un cupón, ni
+ * renovar la sesión, ni preparar el aparato. Lo que espera a que se le ofrezca sigue enseguida.
+ */
+function nadaQueOfrecer(red: RedDelIngreso, s: SesionPropia, ahora: number): boolean {
+  if (cuponGuardado() !== null || hayPedidoDePasoDelCupon() || (porVencer(s, ahora) && !renovarSaltado(s, ahora))) return false;
+  const persona = clavePersona(s);
+  return hayCuentaGuardada(red, almacen(), persona) || ahoraNoVigente(red, ahora, persona, almacen());
+}
+
+/**
  * Retoma la sesión guardada, sin esperar a nadie. Devuelve si había una. `sinOfrecer`: la página vuelve a la sesión propia después de
  * pagar un premio (#647), y lo que se ofrece al abrir la herramienta (renovar, preparar el aparato, el cupón) no se repite entre premios.
  */
@@ -1013,8 +1023,9 @@ export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = 
   // Lo de antes que este navegador ya sabía de la persona, antes de que la página la tome: su llave se ve desde la primera pintada.
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   p.ponerSesion(s);
+  const nada = opciones.sinOfrecer === true || (import.meta.env.VITE_PERMISO !== "1" && nadaQueOfrecer(p.red(), s, Date.now()));
   const ofrecido = despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
-  anotarLaOferta(ofrecido);
+  anotarLaOferta(nada ? Promise.resolve() : ofrecido);
   if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
   return true;
 }
