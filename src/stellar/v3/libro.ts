@@ -1,0 +1,96 @@
+import { Account, Contract, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { fetchRound } from "../../protocol/quicknet";
+import type { Seen, SeenBatch, SeenEvent } from "../../protocol/v3/auditoria-del-libro";
+import { deUnEvento, leerAvisos, type AvisoV3, type OpcionesDeAvisos } from "./avisos";
+import { escribir, leer } from "./codigo";
+import { pedirRpc, type RedV3 } from "./contrato";
+import { leerEvento, type LecturaDeEvento } from "./lecturas";
+
+/**
+ * Mira en la red un número del libro (docs/libro-numerado.md §8), para `auditBook`. Todo o nada: si algo no contesta, lanza, y la
+ * auditoría dice que no se pudo mirar.
+ *
+ * Primero el evento y su tanda, que la red guarda unas semanas. Si ya no están, la marca de la clave durable dice si ese número se
+ * abrió, y los avisos, que duran unos 7 días, qué pasó. Más allá hace falta el recibo.
+ */
+
+/** Una cuenta cualquiera: una simulación no firma, no gasta y no mira si existe. */
+const NADIE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
+
+/** La hora del último bloque que cerró, en segundos. */
+async function horaDeLaRed(red: RedV3): Promise<bigint> {
+  const { closeTime } = await pedirRpc(red, "getLatestLedger");
+  if (typeof closeTime !== "string" || !/^[1-9]\d{0,15}$/.test(closeTime)) throw new Error("rpc-sin-respuesta: el bloque no dice su hora");
+  return BigInt(closeTime);
+}
+
+/**
+ * Si ese número durable ya se abrió. Se le pregunta al contrato simulando `durable_key_used`, que contesta que sí también con la marca
+ * archivada (docs/protocolo-v3.md §9.4). Leer la entrada suelta puede no encontrarla, y daría por libre un número gastado.
+ */
+export async function numeroUsado(red: RedV3, id: string): Promise<boolean> {
+  const tx = new TransactionBuilder(new Account(NADIE, "0"), { fee: "100", networkPassphrase: red.passphrase })
+    .addOperation(new Contract(red.contractId).call("durable_key_used", escribir("huella", id)))
+    .setTimeout(0)
+    .build();
+  const r = (await pedirRpc(red, "simulateTransaction", { transaction: tx.toXDR() })) as { results?: { xdr?: unknown }[]; error?: unknown };
+  const valor = r.results?.[0]?.xdr;
+  const usada = typeof valor === "string" ? leer("siNo", xdr.ScVal.fromXDR(valor, "base64")) : undefined;
+  if (usada === undefined) throw new Error("rpc-sin-respuesta: la marca de la clave no se pudo leer");
+  return usada;
+}
+
+/** Que no falte ningún campo: uno desconocido no se completa. */
+function enteros<T extends object>(campos: T): { [K in keyof T]-?: Exclude<T[K], undefined> } {
+  for (const [campo, valor] of Object.entries(campos)) if (valor === undefined) throw new Error(`v3-ilegible: falta ${campo}`);
+  return campos as { [K in keyof T]-?: Exclude<T[K], undefined> };
+}
+
+function delEstado({ evento, tandas }: LecturaDeEvento): SeenEvent | null {
+  if (!evento) return null;
+  const t = tandas.find((x) => x.batch === 1);
+  const e = enteros({ openedAt: evento.openedAt, flags: evento.flags, maxBatches: evento.maxBatches, devices: evento.devices, endsAt: evento.endsAt, terms: evento.terms, listLock: evento.listLock, batches: evento.batches, closed: evento.closed });
+  const first: SeenBatch | null = t
+    ? enteros({ round: t.round, count: t.count, commitment: t.commitment, prizes: t.prizes, alternates: t.alternates, randomness: t.randomness, selected: t.selected })
+    : null;
+  return { ...e, absent: null, first };
+}
+
+type Aviso<N extends AvisoV3["name"]> = Extract<AvisoV3, { name: N }>;
+const deTipo = <N extends AvisoV3["name"]>(avisos: readonly AvisoV3[], name: N): Aviso<N>[] => avisos.filter((a): a is Aviso<N> => a.name === name);
+
+/** Lo mismo, armado con los avisos. Sin el de la apertura no se sabe cuántas tandas admitía, y es como no tener nada. */
+export function delHistorial(avisos: readonly AvisoV3[]): SeenEvent | null {
+  const [a] = deTipo(avisos, "opened");
+  if (!a) return null;
+  const sellos = deTipo(avisos, "sealed");
+  const uno = sellos.find((s) => s.batch === 1);
+  const salio = deTipo(avisos, "drawn").find((d) => d.batch === 1);
+  const [cierre] = deTipo(avisos, "closed");
+  const e = enteros({ openedAt: a.opened_at, flags: a.flags, maxBatches: a.max_batches, devices: a.devices, endsAt: a.ends_at, terms: a.terms, listLock: a.list_lock });
+  const grabada = salio ? enteros({ randomness: salio.randomness, selected: salio.selected }) : { randomness: null, selected: null };
+  const first: SeenBatch | null = uno ? { ...enteros({ round: uno.round, count: uno.count, commitment: uno.commitment, prizes: uno.prizes, alternates: uno.alternates }), ...grabada } : null;
+  const fin = cierre ? enteros({ batches: cierre.batches, absent: cierre.absent }) : null;
+  return { ...e, batches: Math.max(sellos.length, fin?.batches ?? 0), closed: fin !== null, absent: fin?.absent ?? null, first };
+}
+
+/** La función que mira un número, para `auditBook({ look })`. */
+export const mirarElLibro =
+  (red: RedV3, opciones: Pick<OpcionesDeAvisos, "dormir"> = {}) =>
+  async (id: string): Promise<Seen> => {
+    // La hora va primero: si a esa hora el número público ya había nacido y después el evento no lo tiene, nadie lo grabó.
+    const time = await horaDeLaRed(red);
+    const event = delEstado(await leerEvento(red, id));
+    if (event && (event.batches === 0 || event.first)) return { time, used: true, event };
+    if (!event && !(await numeroUsado(red, id))) return { time, used: false, event: null };
+    // Se abrió y falta algo: lo que quede está en los avisos.
+    return { time, used: true, event: delHistorial((await leerAvisos(red, deUnEvento(id), opciones)).avisos) ?? event };
+  };
+
+/** La firma de una ronda, para `auditBook({ signatureOf })`. Null si ningún servidor de drand la dio. */
+export async function firmaDeLaRonda(round: bigint): Promise<string | null> {
+  if (round > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return fetchRound(Number(round), { attempts: 4, delayMs: 500 })
+    .then((r) => r.signature)
+    .catch(() => null);
+}

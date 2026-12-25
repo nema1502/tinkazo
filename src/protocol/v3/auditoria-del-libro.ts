@@ -1,0 +1,351 @@
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { listHash } from "../canonical";
+import { checkSignature, uncompressG1 } from "./firma";
+import { BookError, MAX_LINES, anyoneClosesAt, basesHash, bookId, listTrouble, peopleLeft, readBases, recipeProblems, seriesName, type Bases, type Note, type RecipeProblem } from "./libro";
+import { applyRule, peopleByLine, ruleProblem, type Outcome } from "./reglas";
+import { roundTimeOf } from "./ronda";
+import { drawHash, fullOrder, walk } from "./seleccion";
+
+/**
+ * Recorre un libro y dice qué pasó con cada número (docs/libro-numerado.md §8). No usa la red: la mira la función que recibe.
+ *
+ * Tres cosas que no se negocian:
+ * - **La marca sola no alcanza.** Que un número esté usado no quiere decir que se sorteó: se pudo abrir sin sellar nada, o sellar y no
+ *   grabar. Se mira el evento y su tanda.
+ * - **Un resultado que nadie grabó existe igual** y se muestra. «No hay resultado» le sirve justo a quien no le gustó lo que salió.
+ * - **Lo que no se pudo mirar es `unknown`,** y nunca se convierte en otro estado.
+ */
+export type NumberState =
+  | "free"
+  | "opened-not-sealed"
+  | "sealed-waiting"
+  | "sealed-not-recorded"
+  | "drawn-not-closed"
+  | "drawn-once"
+  | "could-draw-more"
+  | "unknown";
+
+/** `none` es de lo que no se pudo mirar: no es ni bueno ni malo. */
+export type BookColor = "green" | "yellow" | "red" | "grey" | "none";
+
+/** Lo que se vio de un número en la red, todo o nada: si faltó una parte, quien mira lanza. */
+export interface Seen {
+  /** La hora del último bloque, tomada antes de mirar el evento. */
+  readonly time: bigint;
+  /** Si ese número ya se abrió alguna vez. La marca no se borra nunca. */
+  readonly used: boolean;
+  /** El evento, o null si la red ya no lo tiene ni en el estado ni en los avisos. */
+  readonly event: SeenEvent | null;
+}
+export interface SeenEvent {
+  readonly openedAt: bigint;
+  readonly flags: number;
+  /** De 1 a 64, como lo publica el contrato. */
+  readonly maxBatches: number;
+  readonly devices: readonly string[];
+  readonly endsAt: bigint;
+  readonly terms: string;
+  readonly listLock: { readonly hash: string; readonly count: number } | null;
+  /** Cuántas tandas selló. */
+  readonly batches: number;
+  readonly closed: boolean;
+  /** Los lugares declarados ausentes en el cierre, si se vio su aviso. El estado no los guarda. */
+  readonly absent: readonly number[] | null;
+  /** La tanda 1, o null si no está. Con `batches` en 1 o más, null quiere decir que la red ya no la tiene. */
+  readonly first: SeenBatch | null;
+}
+export interface SeenBatch {
+  readonly round: bigint;
+  readonly count: number;
+  readonly commitment: string;
+  readonly prizes: number;
+  readonly alternates: number;
+  /** La semilla y los elegidos, o null los dos si nadie la grabó. */
+  readonly randomness: string | null;
+  readonly selected: readonly number[] | null;
+}
+
+/** Lo que se publicó de un número: sus bases y, si se tiene, su lista. */
+export interface Papers {
+  readonly bases?: string | Uint8Array;
+  readonly lines?: readonly string[];
+}
+
+export interface AuditOptions {
+  readonly organizer: string;
+  readonly series: string;
+  /** Hasta qué número. Conviene pasarse: los libres del final no cuentan como huecos. */
+  readonly upTo: number;
+  /** Mira un número en la red por el id de su evento. Si algo no se pudo mirar, lanza. */
+  readonly look: (id: string) => Promise<Seen>;
+  /** La firma de una ronda que ya nació, 48 bytes en hexadecimal, o null si no se consiguió. */
+  readonly signatureOf: (round: bigint) => Promise<string | null>;
+  readonly papersOf?: (number: number) => Promise<Papers | null>;
+  /** De a cuántos números a la vez. */
+  readonly atOnce?: number;
+}
+
+export type WhyUnknown =
+  /** La red no contestó. */
+  | "could-not-look"
+  /** El número se usó y la red ya borró el evento o su tanda: hace falta el recibo. */
+  | "already-gone"
+  /** Lo que contestó no cuadra consigo mismo. */
+  | "does-not-add-up";
+
+export interface BookResult {
+  /** Los renglones que elige el contrato: todos si la lista es de 300 o menos, y si no, el primero. */
+  readonly selected: readonly number[];
+  /** El orden completo y lo que da la regla, si se tienen la lista y las bases que se sellaron. */
+  readonly order: readonly number[] | null;
+  readonly outcome: Outcome | null;
+}
+
+export interface VoidMark {
+  /** El número cuyas bases lo anulan, y desde cuándo. */
+  readonly by: number;
+  readonly at: bigint;
+  readonly reason: string;
+  readonly replacedBy: number | null;
+  /** Se anuló cuando su número público ya había nacido: quien lo anuló podía saber qué salió. */
+  readonly afterItsNumber: boolean;
+}
+
+export interface NumberReport {
+  readonly number: number;
+  /** El número de su evento en la red. */
+  readonly id: string;
+  readonly state: NumberState;
+  readonly color: BookColor;
+  readonly why?: WhyUnknown;
+  /** Si se abrió alguna vez, aunque del resto no se sepa. Null si ni eso se pudo mirar. */
+  readonly used: boolean | null;
+  readonly openedAt: bigint | null;
+  /** Cuándo nace o nació su número público, si selló. */
+  readonly numberAt: bigint | null;
+  readonly closed: boolean | null;
+  /** Cuántas tandas selló. Más de una solo en `could-draw-more`, y entonces `result` es el de la primera. */
+  readonly batches: number | null;
+  /** Desde cuándo lo puede cerrar cualquiera, si falta cerrar. */
+  readonly anyoneClosesAt: bigint | null;
+  /** Abierto sin sellar, y todavía a tiempo de sellar. */
+  readonly canStillSeal: boolean;
+  /** Quiénes salieron. En `sealed-not-recorded`, null quiere decir que no se consiguió el número público, no que no haya resultado. */
+  readonly result: BookResult | null;
+  readonly recipe: readonly RecipeProblem[];
+  readonly bases: "ok" | "missing" | "not-the-sealed-ones" | "unreadable" | "of-another-number";
+  readonly list: "ok" | "missing" | "not-the-sealed-one";
+  /** Un hueco: libre, con otro usado después. Pide una explicación. */
+  readonly needsExplaining: boolean;
+  /** Este número se abrió después que ese otro, que es mayor: el libro no se usó en orden. */
+  readonly openedAfter: number | null;
+  /** Los números anteriores que sellaron esta misma lista. No es una falta: es para mirar. */
+  readonly sameListAs: readonly number[];
+  /** Una marca encima del estado. Si además hay resultado, valen los dos datos y manda la anulación. */
+  readonly void: VoidMark | null;
+  readonly corrections: readonly { readonly by: number; readonly at: bigint; readonly reason: string; readonly replacedBy: number | null }[];
+  /** Falta leer las bases de un número posterior: podría estar anulado o corregido y no saberse. */
+  readonly mayHaveNotes: boolean;
+}
+
+export interface BookReport {
+  readonly organizer: string;
+  readonly series: string;
+  readonly upTo: number;
+  readonly numbers: readonly NumberReport[];
+  /** Libres con otro usado después. */
+  readonly holes: readonly number[];
+  /** Libres que serían un hueco si se usó alguno de los que no se pudieron mirar. */
+  readonly maybeHoles: readonly number[];
+}
+
+const MAX_NUMBERS = 1_000;
+const COLOR: { readonly [S in NumberState]: BookColor } = {
+  free: "grey",
+  "opened-not-sealed": "yellow",
+  "sealed-waiting": "grey",
+  "sealed-not-recorded": "yellow",
+  "drawn-not-closed": "yellow",
+  "drawn-once": "green",
+  "could-draw-more": "red",
+  unknown: "none",
+};
+
+/** Lo que se supo de un número mirándolo solo, antes de compararlo con los demás. */
+type Alone = Omit<NumberReport, "color" | "needsExplaining" | "openedAfter" | "sameListAs" | "void" | "corrections" | "mayHaveNotes"> & {
+  readonly commitment: string | null;
+  readonly notes: readonly Note[];
+};
+
+const nothing = { openedAt: null, numberAt: null, closed: null, batches: null, anyoneClosesAt: null, canStillSeal: false, result: null, recipe: [], bases: "missing", list: "missing", commitment: null, notes: [] } as const;
+
+export async function auditBook(o: AuditOptions): Promise<BookReport> {
+  if (!Number.isInteger(o.upTo) || o.upTo < 1 || o.upTo > MAX_NUMBERS) throw new RangeError(`se recorren de 1 a ${MAX_NUMBERS} números`);
+  const series = seriesName(o.series);
+  const alone = new Array<Alone>(o.upTo);
+  let next = 1;
+  const worker = async (): Promise<void> => {
+    while (next <= o.upTo) {
+      const number = next++;
+      alone[number - 1] = await lookAt(o, series, number);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(o.atOnce ?? 4, o.upTo)) }, worker));
+  return together(o.organizer, series, alone);
+}
+
+async function lookAt(o: AuditOptions, series: string, number: number): Promise<Alone> {
+  const id = bookId(o.organizer, series, number);
+  const unknown = (why: WhyUnknown, used: boolean | null): Alone => ({ ...nothing, number, id, state: "unknown", why, used });
+  let seen: Seen;
+  try {
+    seen = await o.look(id);
+  } catch {
+    return unknown("could-not-look", null);
+  }
+  const { event } = seen;
+  if (!seen.used) return event ? unknown("does-not-add-up", null) : { ...nothing, number, id, state: "free", used: false };
+  if (!event) return unknown("already-gone", true);
+  if (event.batches > 0 && !event.first) return unknown("already-gone", true);
+  if (event.batches > event.maxBatches || (event.batches === 0 && event.first)) return unknown("does-not-add-up", true);
+
+  try {
+    return await readEvent(o, series, number, id, seen.time, event);
+  } catch {
+    // Datos que no tienen la forma de los del contrato: no se inventa un estado con ellos.
+    return unknown("does-not-add-up", true);
+  }
+}
+
+async function readEvent(o: AuditOptions, series: string, number: number, id: string, now: bigint, event: SeenEvent): Promise<Alone> {
+  const { first } = event;
+  const papers = (await quietly(async () => o.papersOf?.(number))) ?? null;
+  const published = checkBases(papers, event.terms, series, number);
+  const sealed = first ?? event.listLock;
+  const list = checkList(papers, sealed && { hash: first ? first.commitment : (event.listLock?.hash ?? ""), count: sealed.count });
+  const recipe: RecipeProblem[] = recipeProblems({ ...event, first });
+  if (event.absent && event.absent.length > 0) recipe.push("absences");
+  if (published.bases && sealed && !fits(published.bases, sealed.count, list.lines)) recipe.push("bases-do-not-fit-the-list");
+
+  const seedOf = async (b: SeenBatch): Promise<Uint8Array | null> => {
+    if (b.randomness !== null) return hexToBytes(b.randomness);
+    if (now < roundTimeOf(b.round)) return null;
+    const signature = (await quietly(() => o.signatureOf(b.round))) ?? null;
+    const point = signature !== null && /^[0-9a-f]{96}$/.test(signature) ? uncompressG1(hexToBytes(signature)) : null;
+    const checked = point && checkSignature(b.round, point);
+    return checked?.status === "valid" ? checked.randomness : null;
+  };
+  // La cantidad la dijo quien abrió, y el contrato acepta cualquiera: no se arma una cuenta de miles de millones de renglones.
+  const countable = first !== null && first.count <= MAX_LINES;
+  const seed = countable ? await seedOf(first) : null;
+  const result = first && seed ? resultOf(id, first, seed, list.lines, published.bases) : null;
+  // Lo grabado tiene que ser lo que da la cuenta. Si no, quien contestó no es de fiar.
+  if (countable && first.selected && (!result || result.selected.length !== first.selected.length || result.selected.some((l, i) => l !== first.selected?.[i]))) {
+    throw new RangeError("lo grabado no es lo que da la semilla");
+  }
+
+  const state = stateOf(event, now);
+  return {
+    number,
+    id,
+    state,
+    used: true,
+    openedAt: event.openedAt,
+    numberAt: first ? roundTimeOf(first.round) : null,
+    closed: event.closed,
+    batches: event.batches,
+    anyoneClosesAt: event.closed ? null : anyoneClosesAt(event.endsAt, first?.round ?? null),
+    canStillSeal: event.batches < event.maxBatches && !event.closed && now <= event.endsAt,
+    result,
+    recipe,
+    bases: published.state,
+    list: list.state,
+    commitment: first?.commitment ?? null,
+    notes: published.bases?.notes ?? [],
+  };
+}
+
+/** Una falla de quien trae los papeles o el número público no es una falla de la red. */
+async function quietly<T>(ask: () => Promise<T>): Promise<T | null> {
+  try {
+    return await ask();
+  } catch {
+    return null;
+  }
+}
+
+/** Si lo que dicen las bases de la lista es lo que se selló. Con la lista a la vista se mira también la gente y la regla. */
+function fits(bases: Bases, count: number, lines: readonly string[] | null): boolean {
+  if (bases.lines !== count) return false;
+  return !lines || (listTrouble(lines) === null && peopleLeft(bases) === new Set(peopleByLine(lines)).size && ruleProblem(bases.rule, lines) === null);
+}
+
+function stateOf(e: SeenEvent, now: bigint): NumberState {
+  if (e.maxBatches !== 1) return "could-draw-more";
+  if (!e.first) return "opened-not-sealed";
+  if (e.first.selected) return e.closed ? "drawn-once" : "drawn-not-closed";
+  return now < roundTimeOf(e.first.round) ? "sealed-waiting" : "sealed-not-recorded";
+}
+
+function resultOf(id: string, b: SeenBatch, seed: Uint8Array, lines: readonly string[] | null, bases: Bases | null): BookResult {
+  const hash = drawHash(id, 1, hexToBytes(b.commitment));
+  const selected = walk(seed, hash, b.count, b.prizes + b.alternates);
+  // El orden entero, solo con la lista a la vista: sin ella, la cantidad es la que dijo quien abrió y puede ser enorme.
+  const order = lines ? fullOrder(seed, hash, lines.length) : null;
+  const outcome = order && lines && bases && ruleProblem(bases.rule, lines) === null ? applyRule(bases.rule, lines, order) : null;
+  return { selected, order, outcome };
+}
+
+function checkBases(papers: Papers | null, terms: string, series: string, number: number): { state: NumberReport["bases"]; bases: Required<Bases> | null } {
+  if (papers?.bases === undefined) return { state: "missing", bases: null };
+  if (basesHash(papers.bases) !== terms) return { state: "not-the-sealed-ones", bases: null };
+  try {
+    const bases = readBases(papers.bases);
+    return bases.series === series && bases.number === number ? { state: "ok", bases } : { state: "of-another-number", bases: null };
+  } catch (e) {
+    if (e instanceof BookError) return { state: "unreadable", bases: null };
+    throw e;
+  }
+}
+
+function checkList(papers: Papers | null, sealed: { readonly hash: string; readonly count: number } | null): { state: NumberReport["list"]; lines: readonly string[] | null } {
+  if (papers?.lines === undefined || !sealed) return { state: "missing", lines: null };
+  const { lines } = papers;
+  return lines.length === sealed.count && bytesToHex(listHash([...lines])) === sealed.hash ? { state: "ok", lines } : { state: "not-the-sealed-one", lines: null };
+}
+
+const SEVERITY: readonly BookColor[] = ["green", "grey", "yellow", "red"];
+const worse = (a: BookColor, b: BookColor): BookColor => (SEVERITY.indexOf(a) >= SEVERITY.indexOf(b) ? a : b);
+
+function colorOf(n: Alone): BookColor {
+  if (n.state === "unknown") return "none";
+  let color = COLOR[n.state];
+  if (n.recipe.length > 0) color = worse(color, "yellow");
+  if (["not-the-sealed-ones", "of-another-number"].includes(n.bases) || n.list === "not-the-sealed-one") color = worse(color, "red");
+  if (n.bases === "unreadable") color = worse(color, "yellow");
+  return color;
+}
+
+/** Lo que solo se ve con todos los números juntos: los huecos, el orden en que se abrieron, las listas repetidas y las notas. */
+function together(organizer: string, series: string, alone: readonly Alone[]): BookReport {
+  const numbers = alone.map(({ commitment, notes: _notes, ...n }, i): NumberReport => {
+    const later = alone.slice(i + 1);
+    const notes = later.flatMap((l) => l.notes.filter((x) => x.number === n.number).map((x) => ({ ...x, by: l.number, at: l.openedAt as bigint })));
+    // Vale la primera: anular dos veces no cambia nada, y anular después el número que lo anuló tampoco lo revive.
+    const voided = notes.find((x) => x.kind === "void");
+    const earlier = later.find((l) => l.openedAt !== null && n.openedAt !== null && l.openedAt < n.openedAt);
+    return {
+      ...n,
+      color: colorOf(alone[i] as Alone),
+      needsExplaining: n.state === "free" && later.some((l) => l.used === true),
+      openedAfter: earlier?.number ?? null,
+      sameListAs: commitment === null ? [] : alone.slice(0, i).filter((l) => l.commitment === commitment).map((l) => l.number),
+      void: voided ? { by: voided.by, at: voided.at, reason: voided.reason, replacedBy: voided.replacedBy, afterItsNumber: n.numberAt !== null && voided.at >= n.numberAt } : null,
+      corrections: notes.filter((x) => x.kind === "correction").map(({ by, at, reason, replacedBy }) => ({ by, at, reason, replacedBy })),
+      mayHaveNotes: later.some((l) => l.used !== false && l.bases !== "ok"),
+    };
+  });
+  const holes = numbers.filter((n) => n.needsExplaining).map((n) => n.number);
+  const maybeHoles = numbers.filter((n, i) => n.state === "free" && !n.needsExplaining && numbers.slice(i + 1).some((l) => l.used === null)).map((n) => n.number);
+  return { organizer, series, upTo: alone.length, numbers, holes, maybeHoles };
+}

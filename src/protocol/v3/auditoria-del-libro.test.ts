@@ -1,0 +1,269 @@
+import { describe, expect, it } from "vitest";
+import { auditBook, type AuditOptions, type BookReport, type NumberReport, type Seen } from "./auditoria-del-libro";
+import { BookInMemory, CLOSER, FOUR, NUMBER_AT, ORGANIZER, PICK, SEALED_AT, SIGNATURE_48, SIGNATURE_96, basesOf } from "./ayuda-del-libro";
+import { basesText, openingOf, type Note } from "./libro";
+import { recount } from "./rehacer-del-libro";
+
+const audit = (book: BookInMemory, upTo: number, more: Partial<AuditOptions> = {}): Promise<BookReport> => auditBook({ ...book.audit, upTo, ...more });
+const states = (r: BookReport): string[] => r.numbers.map((n) => n.state);
+const at = (r: BookReport, n: number): NumberReport => r.numbers[n - 1] as NumberReport;
+
+/** Un libro con un número en cada estado, menos el que no se puede mirar. */
+function oneOfEach(): BookInMemory {
+  const book = new BookInMemory();
+  // El 1 queda libre, y es un hueco.
+  book.open(2, { change: { first: null } });
+  book.open(3);
+  book.open(4);
+  book.open(5);
+  book.open(6, { change: { maxBatches: 64 } });
+  book.now = NUMBER_AT + 5n;
+  book.record(4);
+  book.record(5);
+  book.close(5);
+  return book;
+}
+
+describe("un número en cada estado", () => {
+  it("los nombra bien, con su color", async () => {
+    const book = oneOfEach();
+    const r = await audit(book, 7);
+    expect(r.numbers.map((n) => [n.state, n.color])).toEqual([
+      ["free", "grey"],
+      ["opened-not-sealed", "yellow"],
+      ["sealed-not-recorded", "yellow"],
+      ["drawn-not-closed", "yellow"],
+      ["drawn-once", "green"],
+      ["could-draw-more", "red"],
+      ["free", "grey"],
+    ]);
+    expect(r.holes).toEqual([1]);
+    expect(r.numbers.map((n) => n.needsExplaining)).toEqual([true, false, false, false, false, false, false]);
+    expect(r.maybeHoles).toEqual([]);
+  });
+
+  it("antes del número público, sellado y esperando. Ahí no hay resultado que mostrar", async () => {
+    const book = new BookInMemory();
+    book.open(1);
+    book.now = NUMBER_AT - 1n;
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "sealed-waiting", color: "grey", result: null, numberAt: NUMBER_AT });
+    book.now = NUMBER_AT;
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "sealed-not-recorded" });
+  });
+
+  it("lo que nadie grabó tiene resultado, y es el que habría grabado el contrato", async () => {
+    const book = oneOfEach();
+    const { result, id } = at(await audit(book, 3), 3);
+    const got = book.contract.draw(id, { batch: 1, time: book.now, signature: SIGNATURE_96 });
+    expect(got.ok && got.selected).toEqual(result?.selected);
+    expect(result?.outcome?.assigned.map((a) => a.person)).toEqual(result?.order?.slice(0, 2).map((l) => FOUR[l]));
+  });
+
+  it("si no se consigue el número público, lo dice y no afirma que no haya resultado", async () => {
+    const book = oneOfEach();
+    for (const signatureOf of [async () => null, async () => "ab".repeat(48), () => Promise.reject(new Error("sin red")), () => { throw new Error("roto"); }]) {
+      expect(at(await audit(book, 3, { signatureOf }), 3)).toMatchObject({ state: "sealed-not-recorded", result: null });
+    }
+  });
+
+  it("dice desde cuándo lo puede cerrar cualquiera", async () => {
+    const book = oneOfEach();
+    const r = await audit(book, 6);
+    expect(at(r, 4).anyoneClosesAt).toBe(NUMBER_AT + 1_800n);
+    expect(at(r, 5).anyoneClosesAt).toBeNull();
+    book.now = NUMBER_AT + 1_799n;
+    expect(() => book.close(4, CLOSER)).toThrow("NotOperator");
+    book.now = NUMBER_AT + 1_800n;
+    book.close(4, CLOSER);
+    expect(at(await audit(book, 4), 4)).toMatchObject({ state: "drawn-once", color: "green" });
+  });
+
+  it("cerrado antes del número, por el contrato que abre y cierra junto: espera, y después falta grabar", async () => {
+    const book = new BookInMemory();
+    book.open(1, { closer: CLOSER });
+    book.close(1, CLOSER);
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "sealed-waiting", closed: true, recipe: [], anyoneClosesAt: null });
+    book.now = NUMBER_AT;
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "sealed-not-recorded", closed: true });
+    book.record(1);
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "drawn-once", color: "green" });
+  });
+});
+
+/** Los dos agujeros de una auditoría que solo mira la marca: los dos números figuran usados. */
+describe("la marca sola no alcanza", () => {
+  it("abierto sin sellar y abierto con 64 tandas no se dan por sorteados", async () => {
+    const book = new BookInMemory();
+    expect(book.open(1)).toMatchObject({ ok: true });
+    expect(book.open(2, { change: { first: null } })).toMatchObject({ ok: true });
+    expect(book.open(3, { change: { maxBatches: 64 } })).toMatchObject({ ok: true });
+    expect([1, 2, 3, 4].map((n) => book.contract.durableKeyUsed(book.id(n)))).toEqual([true, true, true, false]);
+    expect(states(await audit(book, 4))).toEqual(["sealed-waiting", "opened-not-sealed", "could-draw-more", "free"]);
+  });
+  it("un tope de cero son 64, y sigue en rojo aunque se haya cerrado con una sola", async () => {
+    const book = new BookInMemory();
+    book.open(1, { change: { maxBatches: 0 } });
+    book.now = NUMBER_AT;
+    book.record(1);
+    book.close(1);
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "could-draw-more", color: "red", closed: true, batches: 1 });
+  });
+  it("abierto sin sellar dice si todavía está a tiempo", async () => {
+    const book = new BookInMemory();
+    book.open(1, { change: { first: null } });
+    expect(at(await audit(book, 1), 1).canStillSeal).toBe(true);
+    book.now += 301n;
+    expect(at(await audit(book, 1), 1)).toMatchObject({ state: "opened-not-sealed", canStillSeal: false });
+  });
+});
+
+describe("lo que no se pudo mirar", () => {
+  it("con la red cortada a mitad de la recorrida, los que faltan quedan sin saber", async () => {
+    const book = oneOfEach();
+    let looks = 0;
+    const look = async (id: string): Promise<Seen> => {
+      if (++looks > 3) throw new Error("sin red");
+      return book.look(id);
+    };
+    const r = await audit(book, 6, { look, atOnce: 1 });
+    expect(states(r)).toEqual(["free", "opened-not-sealed", "sealed-not-recorded", "unknown", "unknown", "unknown"]);
+    expect(at(r, 5)).toMatchObject({ color: "none", why: "could-not-look", used: null, result: null });
+    expect(r.numbers.slice(3).every((n) => n.color === "none")).toBe(true);
+  });
+  it("un libre seguido solo de números sin mirar es un hueco posible, no uno seguro", async () => {
+    const book = new BookInMemory();
+    const look = async (id: string): Promise<Seen> => (id === book.id(2) ? Promise.reject(new Error("sin red")) : book.look(id));
+    const r = await audit(book, 3, { look });
+    expect(r).toMatchObject({ holes: [], maybeHoles: [1] });
+  });
+  it("si la red ya borró el evento, se sabe que se usó y nada más", async () => {
+    const book = oneOfEach();
+    for (const n of [2, 5]) book.contract.expire(book.id(n));
+    const r = await audit(book, 5);
+    for (const n of [2, 5]) expect(at(r, n)).toMatchObject({ state: "unknown", why: "already-gone", used: true });
+    expect(r.holes).toEqual([1]);
+  });
+  it("si queda el evento y no su tanda, tampoco se inventa que no selló", async () => {
+    const book = oneOfEach();
+    const look = async (id: string): Promise<Seen> => {
+      const s = await book.look(id);
+      return s.event ? { ...s, event: { ...s.event, first: null } } : s;
+    };
+    expect(states(await audit(book, 5, { look }))).toEqual(["free", "opened-not-sealed", "unknown", "unknown", "unknown"]);
+  });
+  it("si lo grabado no es lo que da la cuenta, quien contestó no es de fiar", async () => {
+    const book = oneOfEach();
+    const look = async (id: string): Promise<Seen> => {
+      const s = await book.look(id);
+      const first = s.event?.first;
+      return s.event && first?.selected ? { ...s, event: { ...s.event, first: { ...first, selected: [...first.selected].reverse() } } } : s;
+    };
+    expect(at(await audit(book, 5, { look }), 5)).toMatchObject({ state: "unknown", why: "does-not-add-up" });
+  });
+  it("una lista de miles de millones de renglones no traba a quien audita", async () => {
+    const book = new BookInMemory();
+    const huge = 4_294_967_295;
+    const first = { addCount: huge, addHash: "ab".repeat(32), retire: [], absent: [], prizes: 1, alternates: 0, pool: "remaining", when: { now: 60 }, program: "cd".repeat(32), meta: "" } as const;
+    expect(book.open(1, { change: { listLock: { hash: "ab".repeat(32), count: huge }, first } })).toMatchObject({ ok: true });
+    book.now = NUMBER_AT;
+    expect(at(await audit(book, 1, { papersOf: async () => null }), 1)).toMatchObject({ state: "sealed-not-recorded", color: "yellow", result: null, recipe: ["too-many-lines"] });
+  });
+});
+
+describe("lo publicado contra lo sellado", () => {
+  it("sin papeles da igual el estado, y dice que faltan", async () => {
+    const book = oneOfEach();
+    expect(at(await audit(book, 5, { papersOf: async () => null }), 5)).toMatchObject({ state: "drawn-once", color: "green", bases: "missing", list: "missing", result: { order: null, outcome: null } });
+  });
+  it("con otras bases o con otra lista es rojo", async () => {
+    const book = oneOfEach();
+    const own = book.papers.get(5) as { bases: string; lines: readonly string[] };
+    const other = basesText(basesOf(5, FOUR, { rule: { name: "pick", places: 1 } }));
+    expect(at(await audit(book, 5, { papersOf: async () => ({ ...own, bases: other }) }), 5)).toMatchObject({ state: "drawn-once", color: "red", bases: "not-the-sealed-ones" });
+    expect(at(await audit(book, 5, { papersOf: async () => ({ ...own, lines: [...FOUR].reverse() }) }), 5)).toMatchObject({ color: "red", list: "not-the-sealed-one" });
+  });
+  it("lo que se apartó de la receta baja el verde a amarillo", async () => {
+    const book = new BookInMemory();
+    const first = { addCount: 4, addHash: "ab".repeat(32), retire: [], absent: [], prizes: 3, alternates: 1, pool: "remaining", when: { now: 60 }, program: "cd".repeat(32), meta: "" } as const;
+    book.open(1, { change: { flags: 2, listLock: null, devices: ["GDR6XOP6EGZSVRVE6O7OHZSPYPCWRMDECMGPVFXCXW3CGJ5FERYP5DFP"], first } });
+    book.now = NUMBER_AT;
+    book.record(1);
+    book.close(1);
+    expect(at(await audit(book, 1, { papersOf: async () => null }), 1)).toMatchObject({
+      state: "drawn-once",
+      color: "yellow",
+      recipe: ["list-can-grow", "list-not-announced", "devices", "alternates", "not-the-whole-order"],
+    });
+  });
+});
+
+describe("anular y corregir", () => {
+  const voids3: Note = { kind: "void", number: 3, reason: "Faltaba gente en la lista", replacedBy: 5 };
+  function voided(when: bigint): BookInMemory {
+    const book = new BookInMemory();
+    for (const n of [1, 2, 3, 4]) book.open(n);
+    book.now = when;
+    book.open(5, { bases: { notes: [voids3, { kind: "correction", number: 1, reason: "Decía dos bonos y era uno", replacedBy: null }] } });
+    book.now = NUMBER_AT + 100n;
+    return book;
+  }
+  it("es una marca encima: si el número tuvo resultado, se ven los dos datos", async () => {
+    const book = voided(SEALED_AT + 10n);
+    const n = at(await audit(book, 5), 3);
+    expect(n).toMatchObject({ state: "sealed-not-recorded", void: { by: 5, at: SEALED_AT + 10n, reason: voids3.reason, replacedBy: 5, afterItsNumber: false } });
+    expect(n.result?.outcome?.assigned).toHaveLength(2);
+    // Aunque alguien lo grabe después, sigue anulado.
+    book.record(3);
+    book.close(3);
+    expect(at(await audit(book, 5), 3)).toMatchObject({ state: "drawn-once", void: { by: 5 } });
+  });
+  it("dice si se anuló cuando ya se podía saber qué salió", async () => {
+    expect(at(await audit(voided(NUMBER_AT), 5), 3).void?.afterItsNumber).toBe(true);
+  });
+  it("una corrección no anula", async () => {
+    expect(at(await audit(voided(NUMBER_AT), 5), 1)).toMatchObject({ void: null, corrections: [{ by: 5, reason: "Decía dos bonos y era uno", replacedBy: null }] });
+  });
+  it("una nota en unas bases que no se sellaron no vale, y sin leer las de después queda dicho", async () => {
+    const book = voided(NUMBER_AT);
+    const papersOf = async (n: number): Promise<{ bases: string } | null> => (n === 5 ? null : (book.papers.get(n) ?? null));
+    expect(at(await audit(book, 5, { papersOf }), 3)).toMatchObject({ void: null, mayHaveNotes: true });
+    const fake = basesText(basesOf(5, FOUR, { notes: [{ ...voids3, number: 2 }] }));
+    const r = await audit(book, 5, { papersOf: async (n) => (n === 5 ? { bases: fake } : (book.papers.get(n) ?? null)) });
+    expect(at(r, 2)).toMatchObject({ void: null, mayHaveNotes: true });
+    expect(at(await audit(book, 5), 3).mayHaveNotes).toBe(false);
+  });
+});
+
+describe("lo que solo se ve con todos juntos", () => {
+  it("un hueco que se llenó más tarde queda señalado", async () => {
+    const book = new BookInMemory();
+    book.open(1);
+    book.open(3);
+    book.now += 20n;
+    book.open(2, { lines: ["B-1", "B-2", "B-3"] });
+    const r = await audit(book, 3);
+    expect(r.numbers.map((n) => n.openedAfter)).toEqual([null, 3, null]);
+  });
+  it("la misma lista en otro número se ve, sin acusar", async () => {
+    const book = new BookInMemory();
+    book.open(1);
+    book.open(2, { lines: ["B-1", "B-2"] });
+    book.open(3);
+    expect((await audit(book, 3)).numbers.map((n) => n.sameListAs)).toEqual([[], [], [1]]);
+  });
+  it("otra serie u otra cuenta son otro libro", async () => {
+    const book = oneOfEach();
+    expect(states(await audit(book, 6, { series: "Bonos 2028" }))).toEqual(Array(6).fill("free"));
+    expect(states(await audit(book, 6, { organizer: "GDR6XOP6EGZSVRVE6O7OHZSPYPCWRMDECMGPVFXCXW3CGJ5FERYP5DFP" }))).toEqual(Array(6).fill("free"));
+  });
+  it("lo rehecho sin red y lo auditado dan lo mismo", async () => {
+    const book = oneOfEach();
+    const { result } = at(await audit(book, 5), 5);
+    const papers = book.papers.get(5) as { bases: string; lines: readonly string[] };
+    const r = recount({ ...papers, opening: openingOf({ organizer: ORGANIZER, bases: basesOf(5, FOUR, { rule: PICK }), lines: FOUR, now: SEALED_AT }), claimedSealedAt: SEALED_AT, signature: SIGNATURE_48 });
+    expect(r.says === "adds-up" && r.outcome).toEqual(result?.outcome);
+  });
+  it.each([0, 1.5, 1_001])("no recorre hasta %d", async (upTo) => {
+    await expect(audit(new BookInMemory(), upTo)).rejects.toThrow(RangeError);
+  });
+});
