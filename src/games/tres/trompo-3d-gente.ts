@@ -2,8 +2,9 @@ import { Matrix4, Vector3 } from "three";
 import { colorDePersona } from "../../personajes/color";
 import { clave, type Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
-import { CABECEA, SALTA, SALTO, SALTO_DE_AFUERA, TIRO, altoDePersona, cuandoLoEngancha, entranEnLaTiza, leFaltaSubir, lugaresDelFinal, saleDe, salto, sitioDeEntrada, sitioDeMas, type Lugar, type Salida, type Sitio } from "../pixi/trompo-historia";
-import { ALTO, crearGente, posar, type Distancia, type Gente, type Pose } from "./gente/gente";
+import { CABECEA, SALTA, SALTO, SALTO_DE_AFUERA, TIRO, altoDePersona, cuandoLoEngancha, VUELVE, entranEnLaTiza, leFaltaSubir, lugaresDelFinal, saleDe, salto, sitioDeEntrada, sitioDeMas, type Lugar, type Salida, type Sitio } from "../pixi/trompo-historia";
+import { EN_PENUMBRA } from "../pixi/salida";
+import { ALTO, ATRAPA, crearGente, posar, type Distancia, type Gente, type Pose } from "./gente/gente";
 import type { Basura } from "./motor";
 
 /**
@@ -34,6 +35,10 @@ export interface TrompoDeAlguien {
   sale: (Salida & { hace: number }) | null;
   /** Hace cuánto casi se cae. */
   susto: number;
+  /** Hace cuánto le toca salir, si todavía no pasó. Negativo o sin decirlo, no le toca. */
+  toca?: number;
+  /** Tiene premio, aunque salga antes del final. */
+  premio?: boolean;
   /** Dónde está ahora, en radios del ruedo. */
   x: number;
   y: number;
@@ -53,6 +58,8 @@ export interface Momento {
   cabecean: number;
   /** Hace cuánto cayó el golpe. */
   golpe: number;
+  /** A quiénes les toca ahora y cuánto los miran los demás. */
+  miran?: readonly { id: number; cuanto: number }[];
 }
 
 export interface Ronda {
@@ -82,6 +89,8 @@ const c01 = (v: number): number => Math.max(0, Math.min(1, v));
 const suave = (a: number, b: number, v: number): number => { const k = c01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 /** Lo que dura el gesto de tirar, y lo que se agarra la cara quien casi lo pierde. */
 const GESTO = 0.8, SUSTO = 0.4;
+/** Atajar el suyo: cuánto antes estira las manos y cuánto tarda en llevarlo al pecho. */
+const ESTIRA = 0.35, GUARDA = 0.36;
 
 /** Lo que hace alguien: la pose, de cuál viene y cuánto falta para llegar. */
 export interface QueHace {
@@ -89,15 +98,15 @@ export interface QueHace {
   desde?: Pose;
   k?: number;
   avance?: number;
-  animo?: "fiesta";
+  animo?: "fiesta" | "triste";
 }
 
 /**
  * Qué hace la persona en este momento, por lo que le pasa a su trompo. `final`: es de quienes llegaron al final. Es lo mismo para
  * todas: recién cuando uno se va a la mano y el otro no, cada quien hace lo suyo.
  */
-export function queHace(t: Pick<TrompoDeAlguien, "cae" | "sale" | "susto">, m: Momento, final: boolean): QueHace {
-  const tira = 0.5 + (TIRO - t.cae.falta) / GESTO;
+export function queHace(t: Pick<TrompoDeAlguien, "cae" | "sale" | "susto" | "toca" | "premio">, m: Momento, final: boolean): QueHace {
+  const leToca = t.toca ?? -1, tira = 0.5 + (TIRO - t.cae.falta) / GESTO;
   if (tira < 1) return { pose: "tira", desde: "sostiene", k: 1 - suave(0.76, 1, tira), avance: c01(tira) };
   if (final && m.cabecean >= 0) {
     if (m.cabecean < CABECEA) return { pose: "lamenta", desde: "sostiene", k: c01(m.cabecean / 0.16), animo: "fiesta" };
@@ -106,10 +115,28 @@ export function queHace(t: Pick<TrompoDeAlguien, "cae" | "sale" | "susto">, m: M
     // Con los brazos en alto, como los demás: aplaudiendo, la cinta que sale de su mano le cruzaba los ojos.
     return m.golpe > 0.1 ? { pose: "festeja", desde: "alienta", k: c01((m.golpe - 0.1) / 0.3) } : { pose: "alienta", desde: "lamenta", k: c01(h / 0.26) };
   }
-  if (t.sale) return m.golpe > 0 ? { pose: "festeja", desde: "alienta", k: c01(m.golpe / 0.2) } : { pose: "alienta", desde: "sostiene", k: c01((t.sale.hace - 0.04) / 0.34) };
+  if (t.sale) {
+    if (m.golpe > 0) return { pose: "festeja", desde: "alienta", k: c01(m.golpe / 0.2) };
+    // Quien tiene premio no pierde nada: alienta desde que sale, sin pena.
+    if (t.premio) return { pose: "alienta", desde: "sostiene", k: c01((t.sale.hace - 0.04) / 0.34) };
+    // Se le va: las manos a la cara. Cuando vuelve, salta, lo ataja y queda alentando a los que siguen.
+    const y = t.sale.hace - cuandoLoEngancha(t.sale) - VUELVE;
+    if (y < -ESTIRA) return { pose: "lamenta", desde: "sostiene", k: c01((t.sale.hace + 0.3) / 0.34), animo: "triste" };
+    if (y < GUARDA) return { pose: "ataja", desde: "lamenta", k: c01((y + ESTIRA) / 0.16), avance: y < 0 ? ATRAPA * (1 + y / ESTIRA) : ATRAPA + ((1 - ATRAPA) * y) / GUARDA };
+    return { pose: "alienta", desde: "ataja", k: c01((y - GUARDA) / 0.3), avance: 1 };
+  }
   if (final && m.duelo > 0 && m.duelo < SALTA) return { pose: "corre", desde: "sostiene", k: Math.min(1, m.duelo / 0.1, (SALTA - m.duelo) / 0.12) };
-  if (t.susto >= 0 && t.susto < SUSTO + 0.14) return { pose: "lamenta", desde: "sostiene", k: Math.min(c01(t.susto / 0.1), c01((SUSTO + 0.14 - t.susto) / 0.14)), animo: "fiesta" };
+  // Le toca, o casi: se agarra la cara. Se ve igual en los dos, así hasta el golpe nadie sabe si se queda.
+  const asustado = t.susto >= 0 && t.susto < SUSTO + 0.14 ? Math.min(c01(t.susto / 0.1), c01((SUSTO + 0.14 - t.susto) / 0.14)) : 0, k = Math.max(asustado, leToca >= 0 ? c01(leToca / 0.2) : 0);
+  if (k > 0) return { pose: "lamenta", desde: "sostiene", k, animo: "fiesta" };
   return { pose: "sostiene" };
+}
+
+/** Cuánto queda en penumbra: quien ya tiene el suyo de vuelta y no juega más. En el final manda quien gana, y con el golpe se vuelven a ver todos. */
+export function penumbraDe(t: Pick<TrompoDeAlguien, "sale" | "premio">, m: Pick<Momento, "golpe">, final: boolean): number {
+  if (!t.sale || t.premio || final) return 0;
+  const llego = cuandoLoEngancha(t.sale) + VUELVE;
+  return EN_PENUMBRA * suave(llego + 0.1, llego + 0.55, t.sale.hace) * (1 - suave(0, 0.3, m.golpe));
 }
 
 /**
@@ -153,9 +180,16 @@ export function armarRonda(b: Basura, claves: readonly Clave[], quienes: readonl
         gente.poner(i, l.x, l.y, l.z, 0.55 * Math.atan2(-l.x, -l.z), escala * (suyo.tam ?? 1));
         // Quien entró con el cartel ya sabe lo que festeja: su postura la pone el golpe.
         if (deMas.has(i)) return;
-        const { pose, ...como } = queHace(t, m, final), baila = !t.sale || t.sale.hace < cuandoLoEngancha(t.sale);
+        gente.oscurecer(i, penumbraDe(t, m, final));
+        const { pose, ...como } = queHace(t, m, final), baila = !t.sale || t.sale.hace < cuandoLoEngancha(t.sale) + VUELVE + 0.1;
         // Sigue al suyo mientras baila. Cuando ya lo tiene, a los que quedan.
-        posar(gente, pose, m.t * m.ritmo, i, { ...como, mira: baila ? [t.x, t.y + 0.05, t.z] : [0, 0.1, 0.1], atento: m.golpe > 0 ? 0.3 : 0.9 });
+        const mira: [number, number, number] = baila ? [t.x, t.y + 0.05, t.z] : [0, 0.1, 0.1];
+        // Y todos se dan vuelta a mirar a quien le toca.
+        for (const o of m.miran ?? []) {
+          const j = puesto.get(o.id), el = j === undefined || j === i ? null : (lugares[j] as Sitio);
+          if (el) [el.x, el.y + 0.8 * alto, el.z].forEach((v, eje) => (mira[eje as 0] += (v - (mira[eje as 0] as number)) * o.cuanto));
+        }
+        posar(gente, pose, m.t * m.ritmo, i, { ...como, mira, atento: m.golpe > 0 ? 0.3 : 0.9 });
       });
     },
     sacar: (i) => void sacadas.add(i),

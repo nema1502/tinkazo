@@ -62,8 +62,8 @@ async function jugar(n: number, ganan: readonly number[], { donde, abajo = 50, m
   for (let i = 1; i <= 4000 && !termino; i++) {
     tic(1 / 60, (i * 1000) / 60);
     if (!mirar || termino) continue;
-    // El contador tiene tres partes y va corrido del borde: así no se lo confunde con la capa de los nombres cuando hay tres.
-    const contador = hud.children.find((c) => c.children.length === 3 && c.x > 0 && c.visible);
+    // El contador tiene dos partes, la cifra y la fila de marcas, y va corrido del borde: así no se lo confunde con la capa de los nombres cuando hay dos.
+    const contador = hud.children.find((c) => c.children.length === 2 && c.x > 0 && c.visible);
     mirar(chips.filter((c) => c.chip.visible && c.chip.parent).map((c) => ({ nombre: c.nombre, caja: c.chip.getBounds().rectangle })), contador?.getBounds().rectangle ?? null, seSabe);
   }
   expect(termino).toBe(true);

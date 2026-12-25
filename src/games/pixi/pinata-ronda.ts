@@ -148,14 +148,14 @@ export const seTocan = (a: Punto, ea: number, b: Punto, eb: number): boolean =>
   Math.hypot(a.x - b.x, a.z - b.z) < 0.82 * MEDIO * (ea + eb) && a.y < b.y + ALTO * eb * 0.9 && b.y < a.y + ALTO * ea * 0.9;
 
 /** El mismo viaje, saliendo un poco después si hace falta para no tocar a quienes ya salieron: `con(espera)` lo arma. */
-function sinTocar(con: (espera: number) => Viaje, esc: number, antes: readonly { v: Viaje; esc: number }[], hasta: number): Viaje {
-  for (let espera = 0; espera < 0.5; espera += 0.04) {
+function sinTocar(con: (espera: number) => Viaje, esc: number, antes: readonly { v: Viaje; esc: number }[], hasta: number, espera1 = 0.5): Viaje {
+  for (let espera = 0; espera < espera1; espera += 0.04) {
     const v = con(espera);
     let libre = true;
     for (let t = hasta - 1.75; libre && t <= hasta; t += 0.02) libre = !antes.some((o) => seTocan(v.a(t), esc, o.v.a(t), o.esc));
     if (libre) return v;
   }
-  return con(0.5);
+  return con(espera1);
 }
 
 /** Dónde esperan las últimas personas en una pantalla ancha, al frente y de su lado: de adentro hacia afuera. */
@@ -167,10 +167,10 @@ export const TOPE_DE_LA_OLA = 10;
 
 /**
  * Cuando quedan las últimas personas, salen al frente por afuera, sin cruzar por donde se mece la piñata. Cada una de su lado. `lugares`
- * dice de dónde sale cada una (`null` si no se la veía: entra desde el costado). Se llama una sola vez, con todas.
+ * dice de dónde sale cada una (`null` si no se la veía: entra desde el costado), y `andan`, quiénes ya van por el patio. Se llama una sola vez, con todas.
  */
-export function alFrente(lugares: readonly (Lugar | null)[], desde: number, dura: number): Viaje[] {
-  const out: Viaje[] = [], ya: { v: Viaje; esc: number }[] = [], fuera = 392, hasta = desde + dura, lado = lugares.map((l, i) => (l ? Math.sign(l.x) || 1 : i % 2 ? -1 : 1));
+export function alFrente(lugares: readonly (Lugar | null)[], desde: number, dura: number, andan: readonly Viaje[] = []): Viaje[] {
+  const out: Viaje[] = [], ya: { v: Viaje; esc: number }[] = andan.map((v) => ({ v, esc: ANCHA.esc })), fuera = 392, hasta = desde + dura, lado = lugares.map((l, i) => (l ? Math.sign(l.x) || 1 : i % 2 ? -1 : 1));
   for (const s of [-1, 1]) {
     // La que ya está más afuera va primera y entra más adentro: nadie pasa a nadie.
     const suyas = lugares.map((l, i) => ({ i, l, x: l ? Math.abs(l.x) : 9999 })).filter((q) => lado[q.i] === s).sort((a, b) => b.x - a.x || a.i - b.i);
@@ -188,12 +188,43 @@ export function alFrente(lugares: readonly (Lugar | null)[], desde: number, dura
       else tramos.push({ a: { x: l.x, y: 0, z: pasillo }, salto: l.fila === 1 ? 215 : 235, peso: l.fila === 1 ? 260 : 430 });
       if (x < fuera) tramos.push({ a: { x: s * fuera, y: 0, z: pasillo } });
       tramos.push({ a: { x: s * fuera, y: 0, z: 62 } }, { a });
-      out[i] = sinTocar((espera) => new Viaje(l, tramos, desde + espera, dura), ANCHA.esc, ya, hasta + 0.5);
+      out[i] = sinTocar((espera) => new Viaje(l, tramos, desde + espera, dura), ANCHA.esc, ya, hasta + 0.5, andan.length ? 0.8 : 0.5);
       ya.push({ v: out[i] as Viaje, esc: ANCHA.esc });
     });
   }
   return out;
 }
+
+/**
+ * Dónde se para quien pega, más o menos: detrás de la piñata o delante, según con qué mano agarra el palo, porque la punta tiene que caer en la olla. Y al lado
+ * de quién espera quien viene a tomarlo: a un paso, sin quedar en el camino por donde esa persona se va.
+ */
+export const DE_PEGAR = { ancha: { atras: { x: -51, y: 0, z: -117 }, adelante: { x: -177, y: 0, z: 58 } }, parada: { atras: { x: -24, y: 0, z: -96 }, adelante: { x: -128, y: 0, z: 50 } } } as const;
+export const AL_LADO = { ancha: { atras: { x: -130, y: 0, z: -42 }, adelante: { x: -262, y: 0, z: 42 } }, parada: { atras: { x: -92, y: 0, z: -8 }, adelante: { x: -166, y: 0, z: -22 } } } as const;
+/** Por dónde se va y se vuelve de los lugares: entre la primera fila y donde barre la piñata. Y cuánto se salta desde cada fila, por encima de las de adelante. */
+const PASILLO = { ancha: -112, parada: -66 } as const, SALTO = { ancha: [0, 240, 340, 380, 540], parada: [0, 210, 260, 290] } as const;
+/**
+ * Un pase del palo: por dónde viene quien lo toma, hasta quedar al lado de quien pegó, y por dónde se va quien pegó, al lugar que quedó libre.
+ * `lugar` es el de quien lo toma, o `null` si no se la veía: entra por el costado, y por ahí se va la otra. `at` es la hora del palo, y `deAtras`, si quien
+ * pegó está detrás de la piñata: ahí, a quien viene del otro lado le queda en el medio, y le pasa saltando por encima.
+ */
+export function cambioDePalo(lugar: Lugar | null, parada: boolean, at: number, tiempos: { sale: number; llega: number; seVa: number; enSuLugar: number }, deAtras: boolean): { viene: Viaje; vuelve: Viaje } {
+  const como = parada ? "parada" : "ancha", cual = deAtras ? "atras" : "adelante", de = DE_PEGAR[como][cual], lado = AL_LADO[como][cual], z = PASILLO[como], afuera = { x: parada ? -290 : -800, y: 0, z };
+  const salto = lugar ? (SALTO[como][lugar.fila] as number) : 0, alPasillo = lugar ? { x: lugar.x, y: 0, z } : afuera,
+    // Quien baja justo donde está parado quien pegó, cae a su izquierda.
+    baja = deAtras && lugar && Math.abs(lugar.x - de.x) < POR_ENCIMA[como].desde ? { x: de.x - POR_ENCIMA[como].desde, y: 0, z } : alPasillo, peso = salto ? { salto, peso: 1.3 * salto } : {};
+  const dura = tiempos.llega - tiempos.sale, vuelta = tiempos.enSuLugar - tiempos.seVa, delOtroLado = deAtras && !!lugar && lugar.x - de.x >= POR_ENCIMA[como].desde;
+  const llega: Tramo[] = delOtroLado ? [{ a: { x: de.x + POR_ENCIMA[como].desde, y: 0, z } }, { a: lado, salto: POR_ENCIMA[como].salto, peso: POR_ENCIMA[como].peso }] : [{ a: { x: lado.x, y: 0, z } }, { a: lado }];
+  const sale: Tramo[] = [{ a: parada && !deAtras ? { x: -84, y: 0, z: -8 } : { x: de.x, y: 0, z } }];
+  // En una pantalla parada, a los lugares de la izquierda se va de un salto: por el piso no entran las dos.
+  const deUnSalto = parada && !(lugar && lugar.x > 0), hasta = lugar ? { x: lugar.x, y: lugar.y, z: lugar.z } : afuera;
+  return {
+    viene: new Viaje(lugar ?? afuera, [...(lugar ? [{ a: baja, ...peso }] : []), ...llega], at + tiempos.sale, dura),
+    vuelve: new Viaje(de, deUnSalto ? [...(deAtras ? [] : [{ a: { x: -88, y: 0, z: 6 } }]), { a: hasta, salto: 270, peso: 260 }] : [...sale, { a: alPasillo }, ...(lugar ? [{ a: hasta, ...peso }] : [])], at + tiempos.seVa, vuelta),
+  };
+}
+/** Desde dónde, contado desde quien pegó, y cuánto salta quien viene del otro lado. */
+const POR_ENCIMA = { ancha: { desde: 135, salto: 290, peso: 300 }, parada: { desde: 112, salto: 250, peso: 230 } } as const;
 
 /** Los lugares del medio, con la piñata ya abierta, de izquierda a derecha, y a qué escala. */
 export function enElMedio(m: number, parada: boolean): { xs: number[]; z: number; esc: number; ancho: number } {
