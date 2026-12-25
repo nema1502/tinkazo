@@ -1,0 +1,28 @@
+{
+  "name": "tinkazo-check",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A button for any web page: tap it and see, right there, if a Tinkazo draw matches what the network holds.",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://tinkazo.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nema1502/tinkazo.git",
+    "directory": "packages/check"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.es.md"
+  ],
+  "scripts": {
+    "build": "vite build --mode more && vite build",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "26.6.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7"
+  }
+}

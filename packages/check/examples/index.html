@@ -1,0 +1,57 @@
+<!doctype html>
+<!--
+  The button in a web page, with no build tools. Build the package, serve the packages/check folder with any static server and open
+  examples/index.html:
+    pnpm --filter "./packages/check" build
+    npx serve packages/check
+  The page only loads tinkazo-check.js. The rest is in tinkazo-check-more.js, right next to it, and comes when someone taps.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinkazo</title>
+<style>
+:root{color-scheme:light dark}
+body{font:1.125rem/1.5 system-ui,sans-serif;max-width:36rem;margin:0 auto;padding:2rem 1.25rem}
+section{margin-top:2.5rem}
+</style>
+</head>
+<body>
+<h1 data-t="title"></h1>
+<section>
+  <h2 data-t="good"></h2>
+  <p data-t="goodText"></p>
+  <tinkazo-check receipt="https://tinkazo.app/verificar.html#zLY5NbtswEIWvQsxaC5IS_7Rz7Pw1dpHEid206GJEUg4LmUwpqyhS9BQ9QZZZdBH0CLpYIbe7efPmfW9-wDeoeQER976H-hOsMI-_kdwMoX_yUMC7lHeerHCPMUABy8FO9lmXsu-hgDnmLvVk_pi-DtP5LCLZYN7hZC6C3yVym74c1WnnI5J5ii7lCXWNTZfI-XAI42vO_hkKWKd2os92Q-gwQwG3yeWwS-Taj28IBWyw8zkguUv_E6uwG3xHZtn64zf70CFZD-PLP3sWXR5fe7IJXWfxWJo6JCsfXXqe9FnGaBO5bMaX8e0YWWAMvkMyz8Mkx1-9xUyWYY_2McDnAnIaooO6rBinhpYFPOXw7KGGhd-n_pDRhvFPhAJ6j513swPUTBnBpKSsKiD6A9SwxxCnqQCb4pSZlvPZ-5vl_ebu4eHj9uKOL5XYLLZczbf3fHm1PZGnJ1d8drFeXZxfLm7n4sP6jJ9uluUVFBAc1CCn0rCLeBjy9FAjPVOl1Z4pY50oHas8YsW4VVq1rEFljaeKCSM1bzlzprRGUy-NKl3jmKAtldaUlpaeaWGl4w5N2QitqFOymeoO36EGo13TypaiKLXlvKy45o0wSjJjtPGN86ZRlrMJJpzkluvWImdCMKV0ZaAAdwQ1inpeOaa0l23Z2NZpV2kpFKW-skwxWrZNhYYjM84yJqhruddaaoNKthZ-_gU"></tinkazo-check>
+</section>
+<section>
+  <h2 data-t="broken"></h2>
+  <p data-t="brokenText"></p>
+  <tinkazo-check receipt="https://tinkazo.app/verificar.html#zLU5LbtswEL0KMWstSEr8aafYSRzELtI4kZsWXYxIymEhiyllFUWKnqInyDKLLoIeQRcr5HY3b973B3yDkmfQ48EPUH6CDabpN5L3YxiePGSwGveR1GgRMliPduYuupj8ABksMHVxIIvH-HWctVWPpMa0x5lcBr-P5DZ-OaHzzvdIFrF3MQXI4AabLpLL8Rim15T8M2Swje2cXu3H0GGCDG6jS2EfyY2f3ub6GjufApK7-N-xCfvRd6RK1p_WHEKHZDtOL__oqndpeh1IHbrutP8GY4dk43sXn2d8kbC3kVw108v0drIssQ--Q7JI4wynX4PFRNbhgPYxwOcMUhx7B2VeME4NzTN4SuHZQwlLf4jDMaEN058eMhg8dt5VRyiZMoJJSVmRQe-PUMIBQz9fGdjYz575uajevV_f13cPDx93qzu-VqJe7rha7O75-np3Js_Prnm12m5Wl1fL24X4sL3g5_U6v4YMgoMS5Fwa9j0exzQPaqRnKrfaM2WsE7ljhUcsGLdKq5Y1qKzxVDFhpOYtZ87k1mjqpVG5axwTtKXSmtzS3DMtrHTcockboRV1SjZz3fE7lGC0a1rZUhS5tpznBde8EUZJZow2vnHeNMpyNocJJ7nlurXImRBMKV0YyMCdghpFPS8cU9rLNm9s67QrtBSKUl9YphjN26ZAw5EZZxkT1LXcay21QSVbCz__Ag"></tinkazo-check>
+</section>
+<script type="module">
+const T = {
+  en: {
+    title: "The draw was held",
+    good: "A real draw",
+    goodText: "It was done on the main network of Stellar, with made-up names. Tap to check it.",
+    broken: "The same one, with a name changed",
+    brokenText: "Someone changed a person in the link after the draw. Tap to see if it shows.",
+  },
+  es: {
+    title: "Ya se hizo el sorteo",
+    good: "Un sorteo de verdad",
+    goodText: "Se hizo en la red principal de Stellar, con nombres inventados. Tocá para comprobarlo.",
+    broken: "El mismo, con un nombre cambiado",
+    brokenText: "Alguien cambió a una persona en el enlace después del sorteo. Tocá para ver si se nota.",
+  },
+};
+const language = navigator.language.startsWith("es") ? "es" : "en";
+document.documentElement.lang = language;
+for (const e of document.querySelectorAll("[data-t]")) e.textContent = T[language][e.dataset.t];
+// The page can do its own thing with the result.
+document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status));
+</script>
+<script type="module" src="../dist/tinkazo-check.js"></script>
+</body>
+</html>
