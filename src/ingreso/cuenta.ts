@@ -467,7 +467,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
           lugar.append(boton("mini ghost ll-otra-vez", tx("inProbar"), () => ver("aparatos")));
           return;
         }
-        ll.lp.pintarAparatos(lugar, ll.acciones, { dibujo: (tipo) => (tipo === "compu" ? premioSvg("laptop") : premioSvg("celular")), alCambiar: () => void preguntar(), enElMomento: enPlenoMomento });
+        ll.lp.pintarAparatos(lugar, ll.acciones, { dibujo: (tipo) => (tipo === "compu" ? premioSvg("laptop") : premioSvg("celular")), alCambiar: () => void preguntar(), enElMomento: enPlenoMomento, salir: () => salir.click() });
       });
     }
     // Quien no ve la pantalla oye el título nuevo.

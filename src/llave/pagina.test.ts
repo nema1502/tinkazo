@@ -191,6 +191,8 @@ interface OpcionesDelMundo {
   aparatoSinMirar?: boolean;
   /** Lo que el servicio dice de los topes de preparar aparatos. */
   topes?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
+  /** Y lo que dice después de sacar uno. */
+  topesAlSacar?: Partial<{ activas: number; puedeCrear: boolean; proximaEn: number }>;
   /** Lo que el servicio dice del evento de hoy, si cuenta el evento entero como uno. */
   evento?: Record<string, unknown>;
   /** Con el gratis por mes: el mes del regalo según el servicio. */
@@ -234,7 +236,7 @@ function mundo(o: OpcionesDelMundo = {}) {
   /** Los sorteos oficiales de la persona y sus gratis, que cambian cuando los pide. */
   const libro = { quedan: o.quedan ?? 3, regalo: o.regalo ?? "dado", renovacion: o.renovacion === true, topes: o.topes ?? {} };
   /** El servicio lento: el estado espera a esto antes de contestar. */
-  const lento: { estado: Promise<void> | null } = { estado: null };
+  const lento: { estado: Promise<void> | null; cerrar: Promise<void> | null } = { estado: null, cerrar: null };
   const json = (cuerpo: unknown, estado = 200) => new Response(JSON.stringify(cuerpo), { status: estado });
   const unido = o.sujetoUnido ? { sujeto: o.sujetoUnido } : {};
   const portero = (async (entrada: RequestInfo | URL, init?: RequestInit) => {
@@ -292,8 +294,14 @@ function mundo(o: OpcionesDelMundo = {}) {
         if (caso === "token-del-sitio") return json({ motivo: "token", razon: "audiencia" }, 401);
         const p = JSON.parse(cuerpo) as { cuenta: string };
         for (const [id, l] of llaves) if (l.cuenta === p.cuenta) llaves.set(id, { ...l, estado: "perdida" });
+        libro.topes = o.topesAlSacar ?? libro.topes;
         return json({ estado: "perdida", sesion: SESION, vence: T0 + 43_200_000, ...unido });
       }
+      case "cerrar-sesiones":
+        if (caso === "cortada") return json({ motivo: "sesion", razon: "cortada" }, 401);
+        if (caso === "interno") return json({ motivo: "interno" }, 500);
+        if (lento.cerrar) await lento.cerrar;
+        return json({});
       case "crear": {
         if (caso === "tope-activas") return json({ motivo: "tope-persona", que: "activas", liberaEn: T0 + 1 }, 429);
         if (caso === "tope-dia") return json({ motivo: "tope-persona", que: "dia", liberaEn: T0 + 20 * 3600_000 }, 429);
@@ -1175,7 +1183,7 @@ describe("los fallos al preparar el aparato", () => {
     }
   });
 
-  it("varios aparatos (F4c) y el tope del día (F4a): una sola principal, Sellar de otra forma", async () => {
+  it("varios aparatos (F4c) y el tope del día (F4a): una sola principal, y Sellar de otra forma siempre está", async () => {
     for (const [caso, fallo] of [
       ["tope-activas", "F4c"],
       ["tope-dia", "F4a"],
@@ -1184,8 +1192,11 @@ describe("los fallos al preparar el aparato", () => {
       expect(pantalla(), caso).toBe(fallo);
       // El del día dice la causa y cuánto falta, con la hora que dio el servicio.
       if (caso === "tope-dia") expect(armazon()?.textContent).toContain("Vas a poder preparar otro en 20 horas.");
-      expect(principal()?.textContent, caso).toBe("Sellar de otra forma");
-      principal()?.dispatchEvent(clic());
+      // Con los lugares llenos lo que lo arregla es sacar uno (#754), y Sellar de otra forma queda de texto. Sin la lista de sus llaves no
+      // se promete que alcance.
+      if (caso === "tope-activas") expect(armazon()?.textContent).toContain("Podés sacar uno que ya no uses.");
+      expect(principal()?.textContent, caso).toBe(caso === "tope-activas" ? "Ver mis aparatos" : "Sellar de otra forma");
+      (caso === "tope-activas" ? armazon()?.querySelector(".ll-secundario") : principal())?.dispatchEvent(clic());
       expect(m.otras, caso).toEqual([undefined]);
       expect(armazon(), caso).toBeNull();
     }
@@ -3063,7 +3074,7 @@ describe("la segunda compu te reconoce (#792)", () => {
     expect(pantalla()).toBe("ya-no-usa");
     // Dice cuál se saca, como en la lista que tapa, y lo que va a pasar con ese aparato, no con este.
     expect(linea()).toMatch(/^Otra compu, desde el \d+ de [a-z]+\.$/u);
-    expect(armazon()?.querySelector(".cl-nota")?.textContent).toBe("Elegí tu cuenta de Google. Ese aparato no va a sortear más. Tus sorteos ya hechos no cambian. En tus otros aparatos vas a tener que entrar de nuevo.");
+    expect(armazon()?.querySelector(".cl-nota")?.textContent).toBe("Elegí tu cuenta de Google. Ese aparato no va a sortear más, ni otro que use su misma llave. Tus sorteos ya hechos no cambian. En tus otros aparatos vas a tener que entrar de nuevo.");
     m.entregar();
     await calma();
     expect(m.pedidos.filter((p) => p.ruta === "perdida")).toHaveLength(1);
@@ -3359,7 +3370,7 @@ describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
   it("si por ahora no puede preparar otra, lo dice antes de pedirle nada", async () => {
     for (const [topes, donde, dice] of [
       [{ puedeCrear: false, proximaEn: T0 + 20 * 3600_000 }, "F4a", "Vas a poder preparar otro en 20 horas."],
-      [{ puedeCrear: false, activas: 4 }, "F4c", "Usá uno de ellos."],
+      [{ puedeCrear: false, activas: 4 }, "F4c", "Sacá uno que ya no uses y prepará este."],
     ] as const) {
       const { m } = await dosFallos({ semilla: `tope-${donde}`, topes });
       otraVez()?.dispatchEvent(clic());
@@ -3418,6 +3429,342 @@ describe("si la llave ya no está, se hace otra ahí mismo (#792)", () => {
     expect(m.otras).toEqual([]);
     expect(m.lp.cuentaDeEsteAparato()?.cuenta).toBe(vieja.cuenta);
     expect(ahoraNoVigente("testnet", m.reloj.t, ANA.direccion, m.almacen)).toBe(false);
+  });
+});
+
+describe("con los aparatos llenos (#754)", () => {
+  const DIA = 86_400_000;
+  /** Otro aparato de la persona, que este navegador no conoce, preparado hace tantos días. Devuelve su autenticador. */
+  function otro(m: Mundo, semilla: string, haceDias: number, etiqueta: "celular" | "compu" = "compu"): Autenticador {
+    const a = autenticadorDePrograma({ semilla, rpId: RP.rpId, origen: RP.origenes[0] as string });
+    const n = cuentaNacida(fila, a.llave, a.credencial);
+    m.red.cuentas.set(n.cuenta, n);
+    const credentialId = aBase64url(a.credencial);
+    m.llaves.set(credentialId, { credentialId, cuenta: n.cuenta, publicKey: aBase64url(a.llave), rpId: RP.rpId, estado: "activa", etiqueta, creada: T0 - haceDias * DIA, nacimiento: { hash: n.hash, hashInterno: n.hashInterno, ledger: n.ledger, sobre: n.sobre } });
+    return a;
+  }
+  /** De quién es la sesión: el mismo resumen que sale del token de Google de Ana. */
+  const SUJETO = createHash("sha256").update(`tinkazo.llave.sujeto.v1:${SUB_ANA}`).digest("hex");
+  const LLENO = { activas: 4, puedeCrear: false };
+  const LIBRE = { activas: 3, puedeCrear: true };
+  const VIEJOS = [90, 80, 70, 60];
+  const boton = (clase: string): HTMLButtonElement | null => {
+    const b = armazon()?.querySelector<HTMLButtonElement>(clase);
+    return b && !b.hidden ? b : null;
+  };
+  const tocar = async (b: Element | null | undefined): Promise<void> => {
+    expect(b).toBeTruthy();
+    b?.dispatchEvent(clic());
+    await calma(100);
+  };
+  const filas = (): Array<string | null> => [...(armazon()?.querySelectorAll(".ll-aparato-fila b") ?? [])].map((x) => x.textContent);
+  const pedidosDe = (m: Mundo, que: "create" | "get"): number => [...m.autenticador.pedidos, ...(m.enUso.a === m.autenticador ? [] : m.enUso.a.pedidos)].filter((p) => p.que === que).length;
+  /** La pantalla de preparar abierta con el ingreso propio, sin otro Google, y el servicio ya contestó. Devuelve los autenticadores. */
+  async function preparando(o: OpcionesDelMundo & { dias?: number[]; antes?: (m: Mundo, otros: Autenticador[]) => void } = {}) {
+    const m = mundo({ topes: LLENO, topesAlSacar: LIBRE, sesionReciente: () => ({ sesion: SESION, sujeto: SUJETO, nombre: "Ana", sirveHasta: T0 + 135_000 }), ...o });
+    expect(guardarSesion("testnet", { sesion: SESION, vence: T0 + 43_200_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion)).toBe(true);
+    const otros = (o.dias ?? VIEJOS).map((d, i) => otro(m, `aparato-${i}`, d));
+    o.antes?.(m, otros);
+    m.lp.abrirAparato(m.acciones);
+    await calma();
+    expect(pantalla()).toBe("P0");
+    return { m, otros };
+  }
+
+  beforeEach(() => vi.stubEnv("VITE_INGRESO_PROPIO", "1"));
+  afterEach(() => {
+    pantallaAbierta()?.cerrar();
+    vi.unstubAllEnvs();
+  });
+
+  it("lo dice en el toque de Preparar, antes de pedir nada, y deja usar primero la llave que ya tiene", async () => {
+    const { m } = await preparando();
+    // La pantalla no cambió sola.
+    expect(principal()?.textContent).toBe("Preparar este celular");
+    await tocar(principal());
+    expect(pantalla()).toBe("F4c");
+    expect(pedidosDe(m, "create") + pedidosDe(m, "get")).toBe(0);
+    expect(armazon()?.textContent).toContain("Si tu llave ya está acá, usá esa misma. Si no, sacá uno que ya no uses y prepará este.");
+    expect(armazon()?.dataset.sello).toBeUndefined();
+    expect([principal()?.textContent, boton(".ll-medio")?.textContent, boton(".ll-secundario")?.textContent]).toEqual(["Usar mi llave", "Ver mis aparatos", "Sellar de otra forma"]);
+  });
+
+  it("quien tiene su llave en este aparato, porque viajó sola, la usa sin sacar ni crear nada", async () => {
+    const { m } = await preparando({ antes: (m, otros) => void (m.enUso.a = otros[2] as Autenticador) });
+    await tocar(principal());
+    await tocar(principal());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(m.pedidos.filter((p) => ["crear", "perdida"].includes(p.ruta))).toEqual([]);
+    expect(pedidosDe(m, "create")).toBe(0);
+    expect(m.lp.cuentaDeEsteAparato()?.credentialId).toBe(aBase64url((m.enUso.a as Autenticador).credencial));
+  });
+
+  it("si la llave no está acá, lo dice, el botón pasa a Ver mis aparatos y se puede probar otra vez", async () => {
+    const { m } = await preparando({ autenticador: { falla: { get: "NotAllowedError" } } });
+    await tocar(principal());
+    principal()?.dispatchEvent(clic());
+    expect(principal()?.disabled).toBe(true);
+    expect(pantalla()).toBe("F4c");
+    await calma(100);
+    expect(pantalla()).toBe("F4c");
+    expect(armazon()?.querySelector(".cl-estado")?.textContent).toBe("No salió. Puede que tu llave no esté en este aparato.");
+    expect([principal()?.textContent, boton(".ll-medio")?.textContent, boton(".ll-secundario")?.textContent]).toEqual(["Ver mis aparatos", "Usar mi llave", "Sellar de otra forma"]);
+    await tocar(boton(".ll-medio"));
+    expect(pedidosDe(m, "get")).toBe(2);
+    await tocar(boton(".ll-secundario"));
+    expect(m.otras).toEqual([undefined]);
+  });
+
+  it("sacar uno ahí mismo y seguir preparando este, hasta que queda listo", async () => {
+    const { m } = await preparando();
+    await tocar(principal());
+    await tocar(boton(".ll-medio"));
+    expect(pantalla()).toBe("aparatos");
+    expect(armazon()?.textContent).toContain("Sacá uno que ya no uses y prepará este.");
+    expect(filas()).toEqual(["Otra compu", "Otra compu", "Otra compu", "Otra compu"]);
+    expect(armazon()?.querySelector(".ll-salir-todos")).toBeNull();
+    // Volver sin confirmar deja la lista a la vista: no lo saca del camino.
+    await tocar(armazon()?.querySelector(".ll-ya-no-uso"));
+    expect(pantalla()).toBe("ya-no-usa");
+    await tocar(boton(".cl-volver"));
+    expect(pantalla()).toBe("aparatos");
+    expect(filas()).toHaveLength(4);
+    await tocar(armazon()?.querySelector(".ll-ya-no-uso"));
+    m.entregar();
+    await calma(100);
+    expect(pantalla()).toBe("ya-no-usa-hecho");
+    await tocar(principal());
+    expect(pantalla()).toBe("P0");
+    await tocar(principal());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(m.pedidos.filter((p) => ["crear", "perdida"].includes(p.ruta)).map((p) => p.ruta)).toEqual(["perdida", "crear"]);
+  });
+
+  it("si lo saca con la pantalla ya cerrada, la lista que ve se pone al día y ofrece preparar este", async () => {
+    const { m } = await preparando();
+    await tocar(principal());
+    await tocar(boton(".ll-medio"));
+    await tocar(armazon()?.querySelector(".ll-ya-no-uso"));
+    m.entregar();
+    boton(".cl-volver")?.dispatchEvent(clic());
+    await calma(200);
+    expect(pantalla()).toBe("aparatos");
+    expect(filas()).toHaveLength(3);
+    expect(principal()?.textContent).toBe("Preparar este celular");
+    await tocar(principal());
+    expect(pantalla()).toBe("P0");
+  });
+
+  it("con tres preparados en el último mes no promete que sacar alcance: dice cuándo va a poder", async () => {
+    const { m } = await preparando({ dias: [90, 20, 10, 5], autenticador: { falla: { get: "NotAllowedError" } } });
+    await tocar(principal());
+    expect(pantalla()).toBe("F4a");
+    expect(armazon()?.textContent).toContain("Si tu llave ya está acá, usá esa misma.");
+    expect(armazon()?.textContent).toContain("Vas a poder preparar otro en 10 días.");
+    expect(armazon()?.textContent).not.toMatch(/Sacá uno|sacá uno/u);
+    expect(principal()?.textContent).toBe("Usar mi llave");
+    await tocar(principal());
+    expect([principal()?.textContent, boton(".ll-medio")?.textContent, boton(".ll-secundario")]).toEqual(["Sellar de otra forma", "Usar mi llave", null]);
+    expect(pedidosDe(m, "create")).toBe(0);
+  });
+
+  it("con el tope del día dice cuándo, también a quien tiene un solo aparato, y su llave se puede usar", async () => {
+    const { m } = await preparando({ dias: [1], topes: { puedeCrear: false, proximaEn: T0 + 20 * 3_600_000 } });
+    await tocar(principal());
+    expect(pantalla()).toBe("F4a");
+    expect(armazon()?.textContent).toContain("Vas a poder preparar otro en 20 horas.");
+    expect(principal()?.textContent).toBe("Usar mi llave");
+    expect(pedidosDe(m, "create") + pedidosDe(m, "get")).toBe(0);
+  });
+
+  it("si después de sacar uno sigue sin poder, lo dice en lugar de ofrecer Preparar", async () => {
+    // Sacó otro antes: el servicio pudo perdonar una de las del mes, o no. No se promete.
+    const { m } = await preparando({
+      dias: [90, 20, 10, 5],
+      topesAlSacar: { activas: 3, puedeCrear: false, proximaEn: T0 + 10 * DIA },
+      antes: (m) => {
+        otro(m, "sacada-antes", 60);
+        const ultima = [...m.llaves.entries()].at(-1);
+        if (ultima) m.llaves.set(ultima[0], { ...ultima[1], estado: "perdida" });
+      },
+    });
+    await tocar(principal());
+    expect(pantalla()).toBe("F4c");
+    expect(armazon()?.textContent).toContain("Después te decimos si ya podés preparar este.");
+    expect(armazon()?.textContent).not.toContain("y prepará este");
+    await tocar(boton(".ll-medio"));
+    await tocar(armazon()?.querySelector(".ll-ya-no-uso"));
+    m.entregar();
+    await calma(100);
+    await tocar(principal());
+    expect(pantalla()).toBe("F4a");
+    expect(armazon()?.textContent).toContain("Vas a poder preparar otro en 10 días.");
+    expect(pedidosDe(m, "create")).toBe(0);
+  });
+
+  it("si el servicio no contesta, sigue como siempre: no crea a ciegas ni habla del tope", async () => {
+    const { m } = await preparando({ guion: { estado: ["corte", "corte"] } });
+    await tocar(principal());
+    expect(pantalla()).toBe("F3");
+    expect(pedidosDe(m, "create")).toBe(0);
+    // Y cuando contesta, el toque siguiente lo dice.
+    await tocar(principal());
+    expect(pantalla()).toBe("F4c");
+  });
+
+  it("una creación a medias sigue: ya tiene su lugar", async () => {
+    // El primer Preparar sale y su respuesta se corta. Al recargar, el servicio la cuenta y dice que están llenos.
+    const { m } = await preparando({ topes: LIBRE, dias: [90, 80, 70], guion: { crear: ["corte"] } });
+    await tocar(principal());
+    await calma(200);
+    expect(pantalla()).toBe("P2");
+    pantallaAbierta()?.cerrar();
+    m.libro.topes = LLENO;
+    const lp = m.recargada();
+    lp.abrirAparato(m.acciones);
+    await calma();
+    await tocar(principal());
+    // Pide Google porque la respuesta no llegó, y no habla de ningún tope. Con eso termina, sin otra llave.
+    expect(pantalla()).toBe("F7");
+    m.entregar();
+    await calma();
+    await tocar(principal());
+    await calma(200);
+    expect(pantalla()).toBe("P3");
+    expect(pedidosDe(m, "create")).toBe(1);
+  });
+
+  it("si en la lista falta la sesión, dice que hay que entrar, y al entrar vuelve a la lista", async () => {
+    const { m } = await preparando();
+    await tocar(principal());
+    m.guion.estado = ["cortada"];
+    await tocar(boton(".ll-medio"));
+    const lugar = armazon()?.querySelector(".cl-pasos");
+    expect(lugar?.querySelector(".ll-panel-aviso")?.textContent).toBe("Entrá de nuevo para ver tus aparatos.");
+    expect(lugar?.querySelector(".ll-otra-vez")?.textContent).toBe("Entrar con Google");
+    await tocar(lugar?.querySelector(".ll-otra-vez"));
+    expect(pantalla()).toBe("buscar");
+    m.entregar();
+    await calma(100);
+    expect(pantalla()).toBe("aparatos");
+    expect(filas()).toHaveLength(4);
+  });
+});
+
+describe("Salir en todos (#754)", () => {
+  /** La lista de Tu cuenta, con el Salir de siempre. */
+  async function enTuCuenta(o: OpcionesDelMundo = {}, conSalir = true) {
+    const m = mundo(o);
+    expect(guardarSesion("testnet", { sesion: SESION, vence: T0 + 43_200_000 }, null, cierreDeAhora(), m.pestana, ANA.direccion)).toBe(true);
+    const lugar = dom.window.document.createElement("div");
+    dom.window.document.getElementById("pagina")?.append(lugar);
+    const salir = vi.fn();
+    const estado = { momento: false };
+    m.lp.pintarAparatos(lugar, m.acciones, { enElMomento: () => estado.momento, ...(conSalir ? { salir } : {}) });
+    await calma();
+    const b = (clase: string): HTMLButtonElement | null => {
+      const x = lugar.querySelector<HTMLButtonElement>(clase);
+      return x && !x.hidden && !x.closest("[hidden]") ? x : null;
+    };
+    const linea = (): string => lugar.querySelector(".ll-salir-todos p:not([hidden])")?.textContent ?? "";
+    const cierres = (): number => m.pedidos.filter((p) => p.ruta === "cerrar-sesiones").length;
+    const tocar = async (clase: string): Promise<void> => {
+      expect(b(clase), clase).not.toBeNull();
+      b(clase)?.dispatchEvent(clic());
+      await calma();
+    };
+    return { m, lugar, salir, estado, b, linea, cierres, tocar };
+  }
+
+  afterEach(() => {
+    pantallaAbierta()?.cerrar();
+    dom.window.document.querySelectorAll("#pagina > div").forEach((x) => x.remove());
+  });
+
+  it("pregunta una vez, con Ahora no primero, y al confirmar cierra todas y sale por el Salir de siempre", async () => {
+    const { salir, b, linea, cierres, tocar, lugar } = await enTuCuenta();
+    expect(b(".ll-salir-abrir")?.textContent).toBe("Salir en todos");
+    expect(linea()).toBe("");
+    await tocar(".ll-salir-abrir");
+    expect(linea()).toBe("Vas a tener que entrar de nuevo en cada aparato. Si perdiste uno, tocá Sacar.");
+    expect(dom.window.document.activeElement?.textContent).toBe(linea());
+    expect([...lugar.querySelectorAll<HTMLButtonElement>(".ll-salir-todos button")].filter((x) => !x.hidden).map((x) => x.textContent)).toEqual(["Ahora no", "Salir en todos"]);
+    await tocar(".ll-salir-no");
+    expect(dom.window.document.activeElement).toBe(b(".ll-salir-abrir"));
+    expect(cierres()).toBe(0);
+    await tocar(".ll-salir-abrir");
+    await tocar(".ll-salir-si");
+    expect(cierres()).toBe(1);
+    expect(salir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el servicio no contesta o falla, lo dice, no sale de acá y deja probar de nuevo", async () => {
+    for (const caso of ["corte", "interno"]) {
+      const { m, salir, b, linea, cierres, tocar, lugar } = await enTuCuenta({ guion: { "cerrar-sesiones": [caso] } });
+      await tocar(".ll-salir-abrir");
+      await tocar(".ll-salir-si");
+      expect(salir, caso).not.toHaveBeenCalled();
+      expect(linea(), caso).toMatch(/^No pudimos conectarnos\. Probá de nuevo en un momento\./u);
+      expect(b(".ll-salir-si")?.textContent, caso).toBe("Probar de nuevo");
+      // La sesión de acá sigue: no se cerró a medias.
+      expect(m.pestana.datos.size, caso).toBeGreaterThan(0);
+      await tocar(".ll-salir-si");
+      expect(cierres(), caso).toBe(2);
+      expect(salir, caso).toHaveBeenCalledTimes(1);
+      lugar.remove();
+    }
+  });
+
+  it("si la primera vez salió y la respuesta se perdió, el segundo toque termina de salir", async () => {
+    const { salir, tocar } = await enTuCuenta({ guion: { "cerrar-sesiones": ["corte", "cortada"] } });
+    await tocar(".ll-salir-abrir");
+    await tocar(".ll-salir-si");
+    await tocar(".ll-salir-si");
+    expect(salir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la sesión de acá ya estaba cortada, no dice que salió en todos: pide entrar", async () => {
+    const { salir, tocar, b, lugar } = await enTuCuenta({ guion: { "cerrar-sesiones": ["cortada"], estado: ["", "cortada"] } });
+    await tocar(".ll-salir-abrir");
+    await tocar(".ll-salir-si");
+    expect(salir).not.toHaveBeenCalled();
+    expect(lugar.querySelector(".ll-panel-aviso")?.textContent).toBe("Entrá de nuevo para ver tus aparatos.");
+    expect(b(".ll-otra-vez")?.textContent).toBe("Entrar con Google");
+    expect(b(".ll-salir-abrir")).toBeNull();
+  });
+
+  it("dos toques seguidos piden una sola vez, y si mientras tanto entró otra persona no la saca a ella", async () => {
+    const { m, salir, b, cierres, tocar } = await enTuCuenta();
+    let soltar: () => void = () => undefined;
+    m.lento.cerrar = new Promise<void>((r) => (soltar = r));
+    await tocar(".ll-salir-abrir");
+    await tocar(".ll-salir-si");
+    expect(b(".ll-salir-si")?.getAttribute("aria-busy")).toBe("true");
+    expect(b(".ll-salir-no")).toBeNull();
+    await tocar(".ll-salir-si");
+    expect(cierres()).toBe(1);
+    m.adentro.quien = BETO;
+    soltar();
+    await calma();
+    expect(salir).not.toHaveBeenCalled();
+  });
+
+  it("con un sorteo sin terminar no está, y si empezó con la pregunta a la vista el toque no hace nada", async () => {
+    const { estado, salir, b, cierres, tocar, lugar } = await enTuCuenta();
+    await tocar(".ll-salir-abrir");
+    estado.momento = true;
+    await tocar(".ll-salir-si");
+    expect(cierres()).toBe(0);
+    expect(salir).not.toHaveBeenCalled();
+    expect(b(".ll-salir-abrir")).toBeNull();
+    expect(lugar.contains(dom.window.document.activeElement)).toBe(true);
+  });
+
+  it("sin el Salir de Tu cuenta no se ofrece, y si no se pudo leer la lista tampoco", async () => {
+    expect((await enTuCuenta({}, false)).lugar.querySelector(".ll-salir-todos")).toBeNull();
+    expect((await enTuCuenta({ guion: { estado: ["corte"] } })).b(".ll-salir-abrir")).toBeNull();
   });
 });
 

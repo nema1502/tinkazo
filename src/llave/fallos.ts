@@ -76,9 +76,9 @@ export type LaLista = "no-sellada" | "no-se-sabe" | "pudo-quedar";
 /**
  * La acción principal de un fallo. `probar-de-nuevo` repite lo último que hizo la persona (otro toque de sellar, o preparar
  * de nuevo con el mismo par), `preguntar` solo pregunta (nunca firma), `otra-forma` cierra y sigue por el camino de hoy,
- * `cupon` lo mismo con la caja del cupón, `google` es el botón de Google (F7).
+ * `cupon` lo mismo con la caja del cupón, `google` es el botón de Google (F7), `ver-aparatos` abre la lista para sacar uno (F4c).
  */
-export type AccionDelFallo = "probar-de-nuevo" | "preguntar" | "otra-forma" | "cupon" | "abrir-afuera" | "copiar-enlace" | "volver-a-la-lista" | "google" | "preparar-aparato";
+export type AccionDelFallo = "probar-de-nuevo" | "preguntar" | "otra-forma" | "cupon" | "abrir-afuera" | "copiar-enlace" | "volver-a-la-lista" | "google" | "preparar-aparato" | "ver-aparatos";
 
 export interface DefinicionDeFallo {
   lista: LaLista;
@@ -101,7 +101,8 @@ export const FALLOS: Readonly<Record<Fallo, DefinicionDeFallo>> = {
   F4a: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   F4b: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   "F4b-mes": { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
-  F4c: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
+  // Con los aparatos llenos, sacar uno es lo que lo arregla (#754).
+  F4c: { lista: "no-sellada", principal: "ver-aparatos", otraForma: "siempre" },
   F5: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   F5b: { lista: "no-sellada", principal: "otra-forma", otraForma: "no" },
   "F5b-perdida": { lista: "no-sellada", principal: "preparar-aparato", otraForma: "siempre" },

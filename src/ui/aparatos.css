@@ -15,6 +15,12 @@ body[data-ventanas] .ll-aparato-fila > .mini.ll-ya-no-uso { background: var(--vn
 /* El permiso por horas de este aparato (issue 850): hasta qué hora vale, y su botón. */
 .ll-panel-permiso { margin: 14px 0 8px; line-height: 1.35; text-align: center; text-wrap: balance; outline: 0; }
 .ll-permiso { min-height: 44px; }
+/* Salir en todos (#754): un botón de texto debajo de la lista, y su pregunta en el mismo lugar. */
+.ll-salir-todos { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+.ll-salir-todos[hidden] { display: none; }
+.ll-salir-todos > p { flex: 1 0 100%; margin: 0; line-height: 1.35; text-align: center; text-wrap: balance; outline: 0; }
+.ll-salir-todos > button { min-height: 44px; }
+.ll-salir-abrir { padding: 4px 14px; border: 0; border-radius: 13px; background: none; color: var(--ink2); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
 /* Vacío no ocupa lugar, pero sigue en la página: escondido, el lector perdería su primer mensaje. */
 .ll-panel-aviso:empty { position: absolute; margin: 0; }
 @media (max-width: 300px) { .ll-aparato-fila { flex-wrap: wrap; } }

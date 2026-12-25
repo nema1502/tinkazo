@@ -366,12 +366,39 @@ describe("lo que dicen F2b, F2c, F4c y F5b-perdida", () => {
       }
   });
 
-  it("F4c no promete marcar un aparato desde la cuenta (desde acá no se puede): usá uno de ellos o sellá de otra forma", () => {
+  it("F4c lleva a sacar uno ahí mismo, y Sellar de otra forma queda de texto (#754)", () => {
     for (const l of IDIOMAS) {
-      const v = vistaDe({ p: "fallo", fallo: "F4c", repetido: false }, l, "celular");
-      expect(v.lineas.join(" ")).not.toMatch(/marc|mark|tu cuenta|your account/iu);
-      expect(v.principal?.accion).toBe("otra-forma");
+      const v = vistaDe({ p: "fallo", fallo: "F4c", repetido: false, sinLista: true }, l, "celular");
+      expect(v.lineas).toEqual([l === "es" ? "Sacá uno que ya no uses y prepará este." : "Remove one you no longer use and set up this one."]);
+      expect(v.principal).toEqual({ accion: "ver-aparatos", texto: l === "es" ? "Ver mis aparatos" : "See my devices" });
+      expect(v.secundario?.accion).toBe("otra-forma");
+      // Si no se sabe que alcance, no lo promete.
+      expect(vistaDe({ p: "fallo", fallo: "F4c", repetido: false, sinLista: true, quizas: true }, l, "celular").lineas.join(" ")).toMatch(l === "es" ? /te decimos si ya podés/u : /tell you if you can/u);
     }
+  });
+
+  it("con cualquier tope, quien tiene su llave acá la usa antes de sacar nada, y si no salió queda de texto (#754)", () => {
+    for (const l of IDIOMAS)
+      for (const [f, debajo] of [["F4c", "ver-aparatos"], ["F4a", null]] as const) {
+        const de = (llave: "primero" | "corre" | "otra-vez") => vistaDe({ p: "fallo", fallo: f, repetido: false, sinLista: true, llave, ...(f === "F4a" ? { faltaMs: 20 * 3_600_000 } : {}) }, l, "compu");
+        const primero = de("primero");
+        expect(primero.lineas.join(" ")).toMatch(l === "es" ? /^Si tu llave ya está acá, usá esa misma\./u : /^If your key is already here, use that one\./u);
+        expect([primero.principal?.accion, primero.medio?.accion ?? null, primero.secundario?.accion]).toEqual(["usar-llave", debajo, "otra-forma"]);
+        expect(de("corre").principal).toMatchObject({ accion: "usar-llave", ocupado: true, apagado: true });
+        const otra = de("otra-vez");
+        expect([otra.principal?.accion, otra.medio?.accion]).toEqual([debajo ?? "otra-forma", "usar-llave"]);
+        expect(otra.secundario?.accion ?? null).toBe(debajo ? "otra-forma" : null);
+        expect(otra.estado).toMatch(l === "es" ? /^No salió\./u : /^It didn't work\./u);
+      }
+  });
+
+  it("al sacar un aparato dice que la misma llave tampoco sirve en otro, sin sumar otra frase (#754)", () => {
+    for (const l of IDIOMAS)
+      for (const otro of [false, true]) {
+        const linea = vistaDe({ p: "ya-no-usa", fase: "confirmar", ...(otro ? { otro: true as const } : {}) }, l, "celular").lineas.at(-1) ?? "";
+        expect(linea).toMatch(l === "es" ? /ni otro que use su misma llave/u : /another one that uses the same key/u);
+        expect(linea.match(/\./gu)).toHaveLength(4);
+      }
   });
 
   it("F5b-perdida ofrece preparar este aparato otra vez, con Sellar de otra forma de texto", () => {

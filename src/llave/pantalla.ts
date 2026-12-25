@@ -50,7 +50,7 @@ export interface OpcionesDeLaPantalla {
   volverA?: HTMLElement | null;
   /** Si el clic lo hizo la persona. Por defecto, `isTrusted`. */
   confiar?: (evento: Event) => boolean;
-  /** El dibujo de la pantalla del permiso por horas (issue 850), que arma la página. Las demás no llevan. */
+  /** Lo que arma la página adentro de la pantalla: el dibujo del permiso por horas (issue 850) o la lista de los aparatos (#754). */
   dibujo?: () => HTMLElement;
 }
 
@@ -222,8 +222,11 @@ export function abrirPantalla(inicial: Pantalla, o: OpcionesDeLaPantalla): Panta
       raiz.dataset.principal = "google";
     } else {
       sacarGoogle();
-      pasos.replaceChildren();
-      if (import.meta.env.VITE_PERMISO === "1" && p.p === "permiso" && o.dibujo) pasos.append((elDibujo ??= o.dibujo()));
+      const conDibujo = p.p === "aparatos" || (import.meta.env.VITE_PERMISO === "1" && p.p === "permiso");
+      if (conDibujo && o.dibujo) elDibujo ??= o.dibujo();
+      // El que ya está queda como está: sacarlo y ponerlo de nuevo le quitaría el foco a lo de adentro.
+      if (!conDibujo || !elDibujo) pasos.replaceChildren();
+      else if (pasos.firstChild !== elDibujo) pasos.replaceChildren(elDibujo);
       delete raiz.dataset.principal;
     }
     lugarGoogle.hidden = !v.google;

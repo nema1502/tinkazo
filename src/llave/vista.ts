@@ -81,6 +81,13 @@ export type Pantalla =
       sinLista?: true;
       /** F1 al preparar: la persona tiene su llave en otro aparato, que sigue sellando. */
       otra?: OtraLlave;
+      /**
+       * F4a y F4c al preparar (#754): la persona tiene otra llave que pudo llegar sola a este aparato, y se prueba antes de sacar nada.
+       * `primero`: es el botón grande. `corre`: se está probando. `otra-vez`: no salió, y queda de texto.
+       */
+      llave?: "primero" | "corre" | "otra-vez";
+      /** F4c: sacar uno puede no alcanzar para preparar este (`topes.ts`), y no se promete. */
+      quizas?: true;
       /** F1 al sellar: acá se puede preparar este aparato otra vez, desde el segundo seguido. */
       rehacer?: true;
     }
@@ -96,6 +103,11 @@ export type Pantalla =
    * nuevo, o escribirnos). `otro`: no es este. `cual`: su nombre y desde cuándo, como en la lista que esta pantalla tapa.
    */
   | { p: "ya-no-usa"; fase: "confirmar" | "hecho" | "sin-conexion" | "ayuda"; otro?: true; cual?: string }
+  /**
+   * Sus aparatos, para sacar uno sin irse de preparar este (#754). La lista la pinta la página. `hayLugar`: ya se puede preparar.
+   * `quizas`: como en F4c.
+   */
+  | { p: "aparatos"; hayLugar?: true; quizas?: true }
   /** Dar el permiso por horas (issue 850), solo con `VITE_PERMISO`: ver `permiso-vista.ts`. */
   | PantallaDelPermiso;
 
@@ -210,6 +222,7 @@ const TEXTO_DE_LA_ACCION: Readonly<Record<Exclude<AccionDelFallo, "google">, Cla
   // Con el texto de cada aparato (Preparar este celular o esta compu): `vistaDelFallo` lo cambia.
   "preparar-aparato": "llP0BotonCelular",
   "volver-a-la-lista": "llVolverALaLista",
+  "ver-aparatos": "llVerAparatos",
 };
 
 /** Lo que se dice cuando los sorteos gratis no llegaron: en F8 y en el panel de la cuenta. */
@@ -344,7 +357,11 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       // F4a con su causa y, si se sabe, cuánto falta.
       if (pantalla.fallo === "F4a") {
         const t = textosDelTope(pantalla.tope, pantalla.faltaMs, idioma);
-        return { ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] };
+        return conLaQueYaTiene({ ...v, titulo: tx(t.titulo), lineas: [sinLista ? t.linea : `${tx("llNoSeSello")} ${t.linea}`] }, pantalla.llave, tx);
+      }
+      if (pantalla.fallo === "F4c") {
+        const linea = tx(pantalla.quizas ? "llF4cQuizas" : pantalla.llave === "primero" || pantalla.llave === "corre" ? "llF4cLlave" : "llF4cLinea");
+        return conLaQueYaTiene({ ...v, lineas: [sinLista ? linea : `${tx("llNoSeSello")} ${linea}`] }, pantalla.llave, tx, !pantalla.quizas);
       }
       // Se quedó sin eventos y no está sellando: Quiero más eventos, con el cupón más chico. Si los gratis están para pedir, van primero.
       if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && pantalla.fallo === "F8" && pantalla.pedir && pantalla.regalo !== "listo" && pantalla.regalo !== "corre" && pantalla.regalo !== "error") {
@@ -412,6 +429,13 @@ export function vistaDe(pantalla: Pantalla, idioma: Idioma, aparato: TipoDeApara
       if (pantalla.fase === "ayuda")
         return { ...base, pantalla: "ya-no-usa-ayuda", titulo: tx("llAyudaTitulo"), lineas: [tx("llAyudaLinea")], principal: { accion: "volver-a-la-lista", texto: tx("llVolverALaLista") } };
       return { ...base, pantalla: "ya-no-usa-hecho", titulo: tx("llYaNoUsoHecho"), principal: { accion: "volver-a-la-lista", texto: tx("llListo") } };
+    case "aparatos":
+      return {
+        ...base,
+        titulo: tx("llPanelAparatos"),
+        lineas: pantalla.hayLugar ? [] : [tx(pantalla.quizas ? "llF4cQuizas" : "llF4cLinea")],
+        principal: pantalla.hayLugar ? { accion: "preparar-aparato", texto: deAparato("p0Boton") } : null,
+      };
     case "permiso":
       return import.meta.env.VITE_PERMISO === "1" ? vistaDelPermiso(pantalla, idioma, aparato, tx("llAhoraNo"), tx("llProbarDeNuevo")) : base;
   }
@@ -436,6 +460,25 @@ function googleOtraVez(pantalla: string, proposito: Proposito, linea: ClaveDeLaL
     medio: null,
     secundario: proposito === "crear" ? { accion: "ahora-no", texto: tx("llAhoraNo") } : null,
     estado: tx(linea),
+  };
+}
+
+/**
+ * Un tope de preparar, para quien tiene una llave que pudo llegar sola a este aparato (#754): primero se prueba esa, y lo que era el botón
+ * queda debajo. Si no salió, al revés, con la línea que lo dice. `yaLoDice`: la línea de la pantalla ya la nombra.
+ */
+function conLaQueYaTiene(v: Vista, llave: "primero" | "corre" | "otra-vez" | undefined, tx: (c: ClaveDeLaLlave) => string, yaLoDice = false): Vista {
+  if (!llave) return v;
+  const usar: Boton = { accion: "usar-llave", texto: tx("llUsarMiLlave") };
+  const otraForma: Boton = { accion: "otra-forma", texto: tx("llOtraForma") };
+  const debajo = v.principal?.accion === "otra-forma" ? null : v.principal;
+  if (llave === "otra-vez") return { ...v, medio: usar, secundario: debajo ? otraForma : null, estado: tx("llUsarNoSalio") };
+  return {
+    ...v,
+    lineas: yaLoDice ? v.lineas : [tx("llTopeLlave"), ...v.lineas],
+    principal: llave === "corre" ? { ...usar, texto: tx("llP0aEspera"), ocupado: true, apagado: true } : usar,
+    medio: debajo,
+    secundario: otraForma,
   };
 }
 
