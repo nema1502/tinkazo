@@ -72,6 +72,12 @@ describe("con la variable", () => {
     expect(despues).not.toContain("topnav");
   });
 
+  it.each(["participar.html", "lista.html"])("%s conserva su cabecera entera: es lo que lee un chat para armar la tarjeta", (pagina) => {
+    const cabecera = (html: string): string => html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+    expect(cabecera(leer(pagina))).toContain('property="og:image"');
+    expect(cabecera(paginaConLaCara(leer(pagina), pagina))).toBe(cabecera(leer(pagina)));
+  });
+
   it("la lista conserva sus lugares y no dice nada que no dijera", () => {
     const antes = leer("lista.html"), despues = paginaConLaCara(antes, "lista.html");
     const lugares = [...antes.matchAll(/\bid="(l-[^"]+)"/g)].map((m) => m[1]).sort();
