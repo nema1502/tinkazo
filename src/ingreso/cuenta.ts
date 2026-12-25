@@ -229,8 +229,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : v.quedan === 0 && !v.sigueAbierto ? ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? "pedir" : "sumar")
       : import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva() ? "sumar"
       : null;
-    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando && !(que === "pedir" && cuando.dataset.tocado)) {
-      delete cuando.dataset.tocado;
+    if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando && !(que === "pedir" && cuando.dataset.pedido)) {
+      delete cuando.dataset.pedido;
       porCorreo?.remove();
       const linea = que === "pedir" ? lineaParaPedir(idioma, mesRecibido(persona, Date.now())) : "";
       if (cuando.textContent !== linea) cuando.textContent = linea;
@@ -250,7 +250,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && que === "pedir" ? boton("mini solid", textoDePedir("boton", idioma), () => fueraDelMomento(() => {
           abrirElPedido(idioma);
           if (!cuando) return;
-          cuando.dataset.tocado = "1";
+          cuando.dataset.pedido = "1";
           cuando.textContent = textoDePedir("noSeAbrio", idioma);
           if (porCorreo) cuando.after(porCorreo);
         }))

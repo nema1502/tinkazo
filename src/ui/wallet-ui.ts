@@ -1273,6 +1273,8 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
   // tiene dirección: se sigue por ella con la sesión propia guardada, y no queda un botón que no hace nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && opciones.soloGoogle === true && !conectando) return seguirPorElProveedor(true);
   if (session || conectando) return;
+  // Quien entra va a sortear: al terminar, o si vuelve su sesión guardada, la página abre la herramienta (main.ts).
+  marcarQueVaASortear();
   // Con el ingreso propio, la ventana de entrar de Tinkazo. Por el proveedor solo si lo pidió el ingreso propio.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !entrarPorElProveedor && opciones.soloGoogle !== true && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
@@ -1286,8 +1288,6 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
   entrarPorElProveedor = false;
   // Va directo a Google aunque quede una cuenta guardada en el otro modo (18 de diciembre de 2026): ir a ella es un botón
   // secundario de la ventana de entrar, fuera de este camino.
-  // Quien entra va a sortear: al terminar, la página abre la herramienta (main.ts).
-  marcarQueVaASortear();
   await esperarLaRetoma();
   if (session || conectando) return;
   if (!directo || !entraConGoogle()) {
