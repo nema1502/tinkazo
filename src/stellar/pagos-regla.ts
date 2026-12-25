@@ -11,12 +11,13 @@ import { TOPE_DEL_COSTO } from "./retiro-config";
  *
  * - `motivoContraElPremio`: ¿es exactamente el pago del premio, y nada más?
  * - `motivoContraElRetiro`: ¿es exactamente un retiro, y nada más?
+ * - `motivoContraLaCompra`: ¿es exactamente el pago de la orden recién creada, y nada más?
  *
- * Las dos devuelven `null` cuando la transacción es la esperada y, si no, un motivo corto en palabras fijas, sin
+ * Las tres devuelven `null` cuando la transacción es la esperada y, si no, un motivo corto en palabras fijas, sin
  * cuentas, notas ni montos (va a la consola). Quien llama pasa la regla antes de firmar y no firma nada que no
  * la pase. Lo que se compara es lo que armó la propia página, nunca lo que diga otra parte.
  *
- * Qué es "exactamente" en los dos casos:
+ * Qué es "exactamente" en los tres casos:
  *
  * - Una transacción común, no envuelta en otra, de la red principal y de la cuenta de la persona.
  * - Operaciones de pago en USDC de Circle y sin cuenta propia (la de la transacción es la única que mueve plata).
@@ -24,6 +25,7 @@ import { TOPE_DEL_COSTO } from "./retiro-config";
  * - Comisión de 1000 por operación y solo una condición de tiempo: vence más adelante y como mucho a los 300 segundos.
  * - El premio es el pago al puesto por el premio entero, con la nota del premio. El retiro es el pago a la persona por lo
  *   que llega. En los dos, si hay costo, un segundo pago por el costo exacto a la cuenta del costo, en ese orden y nada más.
+ * - La compra es un solo pago a la cuenta de cobros por el monto exacto de la orden, con su nota. No lleva costo.
  */
 
 /** Cuánto vive un pago armado, en segundos: lo justo para firmarlo y mandarlo. */
@@ -393,4 +395,41 @@ export function motivoContraElRetiro(leido: PagoArmado | null, pedido: PedidoDel
     if (delCosto) return delCosto;
   }
   return esLaNotaPedida(leido.nota, pedido.nota) ? null : "otra nota";
+}
+
+/* ----------------------------------------------------------------------- la compra */
+
+/** La nota de una orden de la venta, escrita exacta: el prefijo y el id de ocho letras y números (`ID_ORDEN` de `alta-api.ts`). */
+const FORMA_DE_LA_NOTA_DE_LA_ORDEN = /^tk:o:[0-9A-HJKMNP-TV-Z]{8}$/;
+
+/**
+ * La compra que se pide ver. La cuenta es la de la sesión. `destino`, `monto` y `nota` son los de la orden recién creada, tal cual los
+ * mandó el servidor. `cobros` es la cuenta de cobros de la configuración del build: el destino de la orden tiene que ser esa y ninguna
+ * otra, diga lo que diga la respuesta.
+ */
+export interface PedidoDeLaCompra {
+  cuenta: string;
+  destino: string;
+  monto: string;
+  nota: string;
+  cobros: string;
+}
+
+/**
+ * ¿Es exactamente el pago de una orden, y nada más? Un solo pago de esta cuenta, en el USDC de Circle, a la cuenta de cobros, por el
+ * monto exacto de la orden y con su nota. `null` si lo es, el motivo si no.
+ */
+export function motivoContraLaCompra(leido: PagoArmado | null, pedido: PedidoDeLaCompra, o: OpcionesDeLaRegla): MotivoDeLaRegla | null {
+  const { cuenta, destino, cobros, nota } = pedido;
+  const monto = typeof pedido.monto === "string" ? stroopsDelMonto(pedido.monto) : null;
+  if (monto === null || !esDireccionG(cuenta) || !esDireccionG(cobros) || cuenta === cobros || destino !== cobros) return "pedido";
+  if (typeof nota !== "string" || !FORMA_DE_LA_NOTA_DE_LA_ORDEN.test(nota)) return "pedido";
+  if (!leido) return "no se lee";
+  const delSobre = motivoDelSobre(leido, cuenta, 1, o.ahora);
+  if (delSobre) return delSobre;
+  const [pago] = leido.operaciones;
+  if (!pago) return "operaciones de menos";
+  const delPago = motivoDelPago(pago, { destino: cobros, monto }, false);
+  if (delPago) return delPago;
+  return leido.nota.tipo === "texto" && leido.nota.valor === nota ? null : "otra nota";
 }

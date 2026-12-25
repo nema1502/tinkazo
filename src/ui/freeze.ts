@@ -43,6 +43,7 @@ import { apartarEnElToque, firmaSinOtroToque, seAbreEnVentana, sinCartel, soltar
 import type { OpcionDeJuego } from "./espera";
 import { enNavegadorDeApp } from "../navegador";
 import { apruebaAMano, billeteraEnOtraRed, canAnchor, cerrarSesion, claveDeSellar, currentSession, estadoDeLaCuenta, frenarPorOtraRed, openPicker } from "./wallet-ui";
+import { deVisitaEnLosDolares } from "./cuenta-que-paga";
 import { CUENTA_TAPADA, laCuentaEstaTapada, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { pintarLaTeclaCerrada } from "./tecla-cerrada";
 import { AVISO_POR_GUARDAR } from "./grabacion-en-curso";
@@ -1238,10 +1239,12 @@ function laHoraDelToque(): Promise<void> {
  * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
  */
 function datosDeLaTecla(): DatosDeLaTecla {
+  // Con la cuenta de los dólares de visita (#725) la tecla dice que retoma: se sella con la de siempre, que ya vuelve.
+  const deVisita = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deVisitaEnLosDolares();
   return {
     red: network.name,
-    sesion: currentSession(),
-    retomando: estadoDeLaCuenta().estado === "retomando",
+    sesion: deVisita ? null : currentSession(),
+    retomando: deVisita || estadoDeLaCuenta().estado === "retomando",
     llave: hayLaLlaveDeQuienEsta(),
     ganadores: Math.min(ganadoresPedidos(), Math.max(1, parseNames().length)),
     sinGrabar: sinGrabar(),
@@ -1482,6 +1485,8 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // que ya esperaba para seguir solo no se lo corta. La tecla ya lo dijo antes (`tecla-cerrada.ts`): esto es el respaldo. El ensayo, el
     // stand y la demo no graban nada ni usan la cuenta: siguen andando.
     if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !sinGrabar() && !hayToqueQueEspera() && tocaronLaCuentaQueSalio()) return;
+    // Con la cuenta de los dólares de visita no se sella, tampoco una lista que quedó en duda: la de siempre ya vuelve (#725).
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deVisitaEnLosDolares()) return decirJuntoALaTecla("inRetomandoLinea", getLang() === "en" ? "en" : "es");
     // Con el ingreso propio, si la tecla dice otra cosa que Sellar (Dejá tu cuenta lista, los sorteos del mes, Sumar sorteos), su
     // toque hace eso, que es lo que la persona leyó antes de tocar. Nada nuevo aparece al sellar.
     // Con un sello de esta lista en duda, el toque pregunta por él primero (la ruta 9): la tecla tampoco dice otra cosa.

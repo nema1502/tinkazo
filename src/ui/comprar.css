@@ -1,0 +1,20 @@
+/* La ventana de comprar eventos con Mis dólares (comprar.ts). Cuelga de la hoja (hoja.css). */
+.comprar-hoja > .dlg-cuerpo { align-items: center; justify-content: center; padding-block: 20px 24px; text-align: center; }
+.compra-dibujo { display: grid; place-items: center; flex: none; width: 72px; height: 72px; margin-inline: auto; border-radius: 50%; background: var(--f-tono); color: var(--ink); --ico-lado: 38px; }
+.compra-espera::before { content: ""; box-sizing: border-box; width: 38px; height: 38px; border: 5px solid var(--f-linea); border-top-color: var(--magenta); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .compra-espera::before { animation: compra-gira 1s linear infinite; }
+  @keyframes compra-gira { to { transform: rotate(360deg); } }
+}
+.compra-dice { display: grid; gap: 8px; }
+.compra-dice strong { font-size: 24px; font-weight: 900; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+.compra-dice p { margin: 0; font-size: 18px; line-height: 1.4; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+@media (max-height: 480px) { .comprar-hoja > .dlg-cuerpo { justify-content: flex-start; padding-block: 8px 12px; } .compra-dibujo { width: 48px; height: 48px; --ico-lado: 26px; } .compra-espera::before { width: 26px; height: 26px; border-width: 4px; } .compra-dice strong { font-size: 20px; } }
+
+/* Con Mis dólares mientras no se sabe si se puede: guarda su lugar, apagada. */
+.hoja .opcion[data-en-camino] { cursor: default; opacity: 0.6; }
+.hoja label.opcion[data-en-camino]:hover { background: none; }
+
+/* En la hoja de sumar: lo que tiene y lo que le queda, debajo de los más y menos. */
+.hoja .opcion-detalle { margin: 0; padding-inline: 14px; font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--ink); text-wrap: balance; }
+.hoja .tecla-antes { margin: 0; font-size: 16px; line-height: 1.35; color: var(--ink); text-align: center; overflow-wrap: anywhere; }

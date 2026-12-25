@@ -113,7 +113,7 @@ Durante el evento no se toca Pollar ni ninguna bandera del sitio o del portero, 
 
 ## Cómo cortar, de menos a más
 
-1. **Pausar una forma de pago o el alta de quien ganó**: solo frena lo nuevo de esa forma, sin desplegar. Los sellos, los sorteos, los cupones y el reenvío de un pago ya reservado siguen. `forma` es `premio`, `retiro`, `alta-premio` o `todas`.
+1. **Pausar una forma de pago o el alta de quien ganó**: solo frena lo nuevo de esa forma, sin desplegar. Los sellos, los sorteos, los cupones y el reenvío de un pago ya reservado siguen. `forma` es `premio`, `retiro`, `compra`, `alta-premio` o `todas`.
    `curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"retiro"}' $P/v1/admin/pagos/pausar`
 2. **Pausar las altas**: nadie canjea un cupón nuevo; quien ya canjeó sigue sellando y sorteando. También frena el alta de quien ganó.
    `curl -fsS -X POST -H "Authorization: Bearer $T" $P/v1/admin/altas/pausar`
@@ -238,7 +238,7 @@ Las dos nacen apagadas en el código. En `[env.mainnet.vars]` de `workers/patroc
 | `ORDEN_USDC_TODOS` | no está | Solo `"1"` deja que `"todos"` en `ORDEN_USDC_PILOTO` abra la orden a cualquier cuenta. Es la confirmación explícita de abrir la orden a todos |
 | `CARGA_MINIMO_BS` | `"0"` | Lo mínimo en bolivianos de una carga, para que el sitio no cotice menos. `"0"` mientras no se sepa |
 | `RECARGO_QR` | `"4:0.50"` | Lo que suma pagar con QR, en USDC: la primera vez de cada persona (su verificación y su primera carga) y las siguientes. Mal escrito, la compra con QR no se abre y el registro dice `faltaAltas: ["recargo-qr"]` |
-| `PATROCINIO_PERMITIDO` | `"sponsor_transfer_cosigned,sponsor_trustlines"` | Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR, las líneas y los envíos de cuentas co-firmadas. Solo cambia lo que espera la vigilancia, no lo que paga el portero. Lo demás prendido sigue dando aviso. Vacía, se espera todo apagado. Vale con `CARGAS` o `COMPRAS_QR` en `"1"`, o con alguna forma de pago prendida (`PAGOS_PREMIO`, `RETIROS` o `ALTAS_PREMIO` en `"1"` y bien configurada): con la venta cerrada y los pagos apagados se espera todo apagado aunque la lista esté puesta, así que las banderas de la venta se prenden en Pollar después del despliegue que la abre y se apagan antes del que la cierra |
+| `PATROCINIO_PERMITIDO` | `"sponsor_transfer_cosigned,sponsor_trustlines"` | Las banderas del patrocinio de Pollar que la vigilancia acepta prendidas: las dos que pide la compra con QR, las líneas y los envíos de cuentas co-firmadas. Solo cambia lo que espera la vigilancia, no lo que paga el portero. Lo demás prendido sigue dando aviso. Vacía, se espera todo apagado. Vale con `CARGAS` o `COMPRAS_QR` en `"1"`, o con alguna forma de pago prendida (`PAGOS_PREMIO`, `RETIROS`, `PAGOS_COMPRA` o `ALTAS_PREMIO` en `"1"` y bien configurada): con la venta cerrada y los pagos apagados se espera todo apagado aunque la lista esté puesta, así que las banderas de la venta se prenden en Pollar después del despliegue que la abre y se apagan antes del que la cierra |
 
 Antes de desplegar con `CUENTA_COBROS` cargada, mirar en la red principal que esa cuenta exista, tenga la línea del USDC de Circle (emisor `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`) autorizada y no sea ninguna de las cuentas del portero. Sin la línea, la app de quien paga rechaza el envío.
 
@@ -503,6 +503,7 @@ La comisión de la red la paga la cuenta que paga los sellos, con un presupuesto
 |---|---|---|
 | `PAGOS_PREMIO` | `"1"` | Con `"1"`, el pago de un premio con su costo. Pide `ALTAS = "1"`, el contrato oficial, `CUENTA_COBROS` propia y su costo bien escrito (`COSTO_PREMIO` o, vacía, `COSTO_RETIRO`). Si falta algo, `faltaAltas` dice `pagos-premio`, `costo-premio` o `costo-retiro` y queda apagada |
 | `RETIROS` | `"1"` | Con `"1"`, el retiro con su costo. Pide `ALTAS = "1"`, `CUENTA_COBROS` propia y `COSTO_RETIRO` bien escrito. Si falta algo, `faltaAltas` dice `retiros` o `costo-retiro` |
+| `PAGOS_COMPRA` | `"0"` | Con `"1"` exacto, la compra de una orden de la venta. Pide `ALTAS = "1"` y `CUENTA_COBROS` propia. Si falta algo, `faltaAltas` dice `pagos-compra` y queda apagada. Ver La compra con un toque, más abajo |
 | `ALTAS_PREMIO` | `"1"` | Con `"1"`, el alta de quien ganó. Pide `ALTAS = "1"` y el contrato oficial. Sin `ALTAS`, `faltaAltas` dice `alta-premio` |
 | `COSTO_RETIRO` | `"0.50"` | El costo exacto del retiro, y el del pago de un premio mientras `COSTO_PREMIO` esté vacía, en USDC con punto, de 0,01 a 5. Manda sobre el del sitio: si no son iguales, el portero rechaza el pago y nunca cobra de más. Vacío, en 0, en 6, con coma o con letras, no se prenden ni el retiro ni el premio y `faltaAltas` dice `costo-retiro` |
 | `COSTO_PREMIO` | `""` | El costo exacto del pago de un premio, escrito igual. Vacía, el mismo del retiro. Mal escrita, el premio no se prende, el retiro sigue y `faltaAltas` dice `costo-premio` |
@@ -521,6 +522,8 @@ Los topes que se cambian pidiendo un despliegue (están en el código) y los que
 | Pagos rechazados por la red, por forma y entre todos, en 24 horas | 20 | `PAGOS_RECHAZADOS_DIA`, o en caliente hasta 100 |
 | Altas de quien ganó entre todos, en 24 horas | 100 | `ALTAS_PREMIO_DIA`, o en caliente hasta 300 |
 | Retiros por cuenta, en 24 horas | 10, y 2 los que la red rechazó | el código |
+| Compras por cuenta, en 24 horas | 10, y 2 las que la red rechazó | el código |
+| Compras de una misma orden que costaron comisión o quedaron en el aire y no entraron, en 24 horas | 5 | el código |
 | Premios por quien organiza, en 24 horas | 60, y 5 los que la red rechazó | el código |
 | Premios por sorteo | el menor entre los ganadores y 50 | el código |
 | Premios que la red rechazó hacia una misma cuenta, en 24 horas | 2 | el código |
@@ -537,7 +540,7 @@ Los topes que se cambian pidiendo un despliegue (están en el código) y los que
 
 **Qué mirar en `estado`.** El bloque `pagos`, que aparece con alguna forma prendida, con algún pago o alta en el día o con alguna pausa: `premio`, `retiro` y `altaPremio`, cada uno con si está prendido y pausado y, además, `enElAire`, `ok24h` y `fallo24h` en los dos pagos y `hoy` y `cercaDelTope` en el alta (`true` cuando las altas del día llegaron al 80 por ciento de `altasPremioDia`: se sube el tope en caliente o se mira quién las pide, y la bitácora lo anota una vez con `alerta-altas-premio`), y también `gasto24h` contra `topeStroops`, `rechazosPorDia`, `altasPremioDia`, y `costosRetiro24h` y `cobradoRetiros24h`, que cuentan los costos que reconoció la cuenta de cobros: los de los retiros y, desde que el premio lleva el suyo, también los de los premios (`premio.costo` y `retiro.costo` dicen el que se exige). Aparte de `firmas` va `firmasPagos`: las firmas de Pollar que explican los premios y los retiros pagados a cuentas del libro, así `firmasSinExplicar` sigue midiendo solo lo que alguien firma por fuera. Si aparece `faltaAltas`, lo que nombra quedó apagado.
 
-**Pausar y reanudar.** Cada forma se frena sin desplegar, con la clave de operar. `forma` es `premio`, `retiro`, `alta-premio` o `todas`, y la respuesta dice cuáles quedan pausadas. La pausa es un ajuste, no una variable: anda también con las variables apagadas y sobrevive a un despliegue. Frena lo nuevo (`503 apagado` con `detalle: "pausado"`) y deja pasar el reenvío de un pago ya reservado.
+**Pausar y reanudar.** Cada forma se frena sin desplegar, con la clave de operar. `forma` es `premio`, `retiro`, `compra`, `alta-premio` o `todas`, y la respuesta dice cuáles quedan pausadas (`compra`, si está prendida o si se la nombró). La pausa es un ajuste, no una variable: anda también con las variables apagadas y sobrevive a un despliegue. Frena lo nuevo (`503 apagado` con `detalle: "pausado"`) y deja pasar el reenvío de un pago ya reservado.
 
 ```bash
 curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"retiro"}' $P/v1/admin/pagos/pausar
@@ -622,7 +625,55 @@ Mientras dura el cambio, la sala pide tener por cada premio el menor de los dos 
 **Si quien organiza no tiene la cuenta de Google.** Con una billetera propia no hay sesión y `POST /v1/alta/premio` no sirve. El respaldo es el de siempre, a mano por cada cuenta nueva que ganó, con un sorteo (con `CREDITOS_POR_SORTEO` en `"0"` no sube el piso):
 `node scripts/cupones.mjs admitir --cuenta G... --sorteos 1 --dias 30 --ref premio-<sorteo>-<puesto>`
 
-**Volver atrás.** Durante el evento, solo pausar: no se despliega. Para volver a una versión anterior, primero pausar las tres formas y esperar a que `pagos.premio.enElAire` y `pagos.retiro.enElAire` lleguen a 0 (hasta unos 15 minutos), correr `node scripts/cupones.mjs sueltos` para que ningún costo de retiro quede sin leer, guardar el exporte y recién entonces volver. La versión de antes no ve las tablas nuevas: un costo que leyera con la nota numérica de una orden abierta se ataría a esa orden, y eso no se reclasifica. Las altas de quien ganó siguen en el libro y la versión de antes las lee igual.
+**Volver atrás.** Durante el evento, solo pausar: no se despliega. Para volver a una versión anterior, primero sacar `VITE_COMPRA_CON_DOLARES` del sitio si estaba prendida, pausar todo (`forma` en `todas`, que incluye la compra) y esperar a que `pagos.premio.enElAire`, `pagos.retiro.enElAire` y, si figura, `pagos.compra.enElAire` lleguen a 0 (hasta unos 15 minutos), correr `node scripts/cupones.mjs sueltos` para que ningún costo de retiro quede sin leer, guardar el exporte y recién entonces volver. La versión de antes no ve las tablas nuevas: un costo que leyera con la nota numérica de una orden abierta se ataría a esa orden, y eso no se reclasifica. Las altas de quien ganó siguen en el libro y la versión de antes las lee igual.
+
+### La compra con un toque
+
+Con `PAGOS_COMPRA = "1"`, quien tiene dólares digitales en su cuenta paga una orden de la venta sin mandar nada a mano: el sitio arma el pago, la persona lo confirma y el portero pone la comisión de la red. Nace apagada (`"0"` en `[env.mainnet.vars]`), y apagada todo queda como antes: `/cupo` y `estado` no la nombran y `forma: "compra"` da `400 cuerpo`, o `404 no-existe` si las otras formas también están apagadas.
+
+**Qué acepta.** Un solo pago de USDC de Circle, a `CUENTA_COBROS`, con la nota de texto `tk:o:<id>` escrita exacta y por el monto exacto que le falta a esa orden. Con cualquier otra cosa contesta `400 no-permitida`, no paga nada y dice por qué:
+
+| `razon` | Cuándo |
+|---|---|
+| `nota` | Sin nota, con otra, o con `detalle: "numerica"` si es la nota numérica de la orden. A mano esa sigue valiendo |
+| `orden` | `detalle` dice `no-existe`, `vencida`, `cerrada` (reemplazada, cerrada para devolver o de las que se pagan por otro medio) o `pagada` |
+| `monto` | No es justo lo que falta (`detalle: "orden"`), aunque sea de más. Si ya llegó una parte, lo que falta es el resto |
+| `destino-cobros`, `operaciones`, `activo` | Va a otra cuenta, trae más de un pago o es otra moneda |
+| `sobre`, `origen-de-operacion` | Viene envuelto, o una operación sale de otra cuenta que la que paga |
+
+**A quién le caen los eventos.** A quien pidió la orden, se pague desde la cuenta que se pague. Ninguna respuesta dice de quién es la orden, y a quien quiere pagar una que ya se está pagando se le contesta `409 orden-usada`, sin el hash del otro pago.
+
+**Cómo se acredita.** Por donde siempre: la lectura de `CUENTA_COBROS` ve la nota y da lo de la orden. El portero no la da al mandar el pago. Por eso un pago que entró con el servicio caído, o con la compra ya apagada o pausada, se acredita igual en la primera lectura.
+
+**Los topes.** El presupuesto es el mismo de los premios y los retiros (`TOPE_PAGOS_STROOPS`), igual que el tope de pagos rechazados, el de pagos en el aire y el de pedidos por dirección. Los propios están en el código: 10 compras por cuenta en 24 horas y 2 de las que la red rechazó, una sola compra por orden en el aire o ya entrada, y 5 pagos de una misma orden que la red aplicó y fallaron, o que tuvo en el aire y no entraron, en 24 horas y desde cualquier cuenta (`429 cupo-orden` con `liberaEn`). Los que la red rechaza al recibirlos no cuestan nada y no cuentan para la orden: cuentan solo para la cuenta que los mandó. El tope por hora de lo que quedó en el aire va aparte para las compras: dos que no entraron no le frenan a esa cuenta un premio ni un retiro. La orden no se pierde: se puede pagar a mano como siempre. Con el tope general de rechazados o el presupuesto llenos, `/cupo` contesta `compra: false` a las cuentas que frenarían, así el sitio no les pide una firma que termina en un no.
+
+**La lectura antes de pagar.** Una orden que no existe, venció, se cerró o ya está pagada, o un monto que no es el que le falta, se contestan con lo ya anotado, sin leer nada. Si todo coincide, antes de reservar hace falta una lectura de `CUENTA_COBROS` que haya empezado después del pedido. Esa lectura espera los 5 segundos entre una y otra y no pasa de 20 páginas por minuto: sin lugar se contesta `502 red` con `cobros`, y no se paga.
+
+**La orden que se devuelve.** Con la compra prendida, a la orden abierta que le quedan menos de 10 minutos se le dan otras 72 horas cuando la persona la vuelve a pedir, así alcanza para pagarla. Si no recibió nada, solo si cuesta lo mismo que hoy y si una nueva podría nacer ahora.
+
+**La vigilancia de firmas.** Cada compra de una cuenta del libro que pasó por el portero, haya entrado o no, explica una firma y sale en `firmasPagos.compras` cuando hubo alguna, hasta 6 por orden. La cuenta que paga por una persona de la llave no está en el libro, y tampoco una billetera de afuera: de esas explica solo la compra que un ledger aplicó, y una por orden. Lo que la red rechaza al recibirlo es gratis, y con eso se podrían tapar firmas gastadas por otro lado. Si a una persona de la llave no le entró, esa firma queda sin explicar. `firmas.pagosConSaldo` cuenta solo los pagos con el saldo que se mandaron por otro lado.
+
+**Cómo se prende.** Con la palabra de quien mantiene el proyecto, fuera de evento, y primero el portero y después el sitio:
+
+1. El portero con el código nuevo y `PAGOS_COMPRA = "0"`. Se comprueba que `/cupo` y `estado` digan lo mismo que antes.
+2. Pausarla antes de prenderla, con `{"forma":"compra"}` en `pagos/pausar`. Contesta `compra: true` en `pausadas`, y la pausa sobrevive al despliegue.
+3. El portero con `PAGOS_COMPRA = "1"`. Pide `ALTAS = "1"` y `CUENTA_COBROS` propia: si falta algo, `faltaAltas` dice `pagos-compra` y queda apagada.
+4. Reanudarla y hacer el ensayo de abajo.
+5. Los términos: las frases del pago y de lo que guarda el navegador se suman solas al construir con `VITE_COMPRA_CON_DOLARES=1`, en los dos idiomas (`CON_MIS_DOLARES` en `src/paginas-con-cobro-build.ts`). A mano queda solo la fecha de ese día en `tmMore4`, en el mismo cambio que prende el sitio.
+6. Recién entonces el sitio, que ofrece pagar así solo si `/cupo` dice `compra: true`.
+
+**Del lado del sitio** (`VITE_COMPRA_CON_DOLARES=1`). Sumar eventos ofrece primero Mis dólares, y con la cuenta de Tinkazo se abre desde Tu cuenta. La página no cambia de cuenta: la de Google, donde están los dólares, se abre aparte y tiene que ser una de las suyas o la del mismo correo, tanto para pagar como para ver el saldo o cargar: con otra no se muestra nada y se dice cuál elegir. La hoja dice antes de pagar cuánto vale lo que se compra. Si la orden ya tenía una parte pagada, se dice cuánto falta y se paga solo eso. La billetera firma solo un pago a `VITE_RETIRO_CUENTA`, con la nota y el monto de la orden recién creada (`motivoContraLaCompra`). Nunca se paga más de lo que la persona vio: una orden que quedó abierta antes de que subiera el precio se paga al suyo, y todo botón que paga dice el monto. Antes de firmar queda en el navegador una marca por orden, con su número y hasta cuándo puede entrar el pago, y nada más (`src/stellar/compra-en-camino.ts`). Se borra apenas se ve que se pagó, con la ventana abierta o cerrada, y si no vence sola un minuto después de que el pago ya no puede entrar. Mientras vive, la hoja de sumar dice en una línea que hay una compra en camino y deja seguir. Volver a pagar esa misma orden no firma otra vez: mira la que está en camino. Con otra orden, el portero frena un segundo pago de la misma cuenta hasta que se sepa del primero. Listo se dice cuando `/v1/alta/pago` o la ruta de la llave contestan que está pagada, y que no salió, solo cuando el pago ya no puede entrar y el portero dice que no llegó nada. Para eso se espera lo mismo que el portero, que tiene en camino un pago hasta 10 minutos después de vencer: con el pago en duda son unos 16 minutos, y recién ahí se ofrece pagar de nuevo. Sin respuesta, la ventana sigue mirando mientras esté abierta. Si la orden se cerró, o la red dijo que el pago entró y pasado ese tiempo el portero no lo ve, se dice que no se pudo confirmar, con el número de la compra y el monto a la vista y con Escribirnos, que abre el correo ya escrito. Con la ventana cerrada nada vuelve a abrirse solo: lo comprado aparece en la cuenta. Sumar abre su hoja en el acto y pregunta adentro: con la forma en pausa la fila se va, y quedan el cupón y una línea que dice dónde se piden los gratis. Si no se pudo saber, la fila queda, dice que no hubo respuesta y ofrece Probar de nuevo, con la cuenta de Tinkazo y con la de Google. Mis dólares abre la cuenta aparte, la comprueba y recién ahí la pone en la página. Mientras está, la tecla dice que retoma la cuenta y no se sella, y al cerrar el saldo vuelve la de siempre en el acto. Si había ido a cargar para una compra, ahí se abre otra vez la hoja con lo elegido, pero no si del saldo pasó a Mandar o dejó su cuenta a medio preparar. Si algo no sale, la página nunca cambió de cuenta. La cuenta guardada en el navegador se cierra solo si se leyó su correo y es de otra persona: si la cuenta o su correo no llegan, se dice que no hubo respuesta y Probar de nuevo la vuelve a pedir. El proveedor manda el correo una sola vez, al retomar la sesión, y no lo manda si tuvo que renovarla: por eso, si falta, la billetera se arma otra vez sin cerrar la sesión (`pedirElCorreoOtraVez`). La cuenta de Google que usa otra pestaña no se cierra: se dice que termine ahí. No aparece desde el sello ni en el momento del sorteo.
+
+**Cómo se comprueba.** `/cupo?cuenta=G...` trae `pagos.compra`: `true` si la atiende ahora y `false` si está pausada o le falta algo. `estado` trae `pagos.compra` con `prendido`, `pausado`, `enElAire`, `ok24h` y `fallo24h`. El ensayo, con una orden propia del paquete más chico y una vista previa del sitio que la pague: contesta `200` con `PENDING`. En Horizon, `fee_account` es la cuenta que paga las comisiones, y el pago a cobros lleva la nota de la orden. En el minuto siguiente la orden figura pagada y los eventos están en la cuenta de quien la pidió. `node scripts/cupones.mjs sueltos` no muestra nada nuevo. El mismo sobre otra vez da `DUPLICATE` y otro pago de esa orden, `400` con `orden` y `pagada`, o `409 orden-usada`.
+
+**Cómo se pausa.** Con la clave de operar y sin desplegar. Frena lo nuevo y deja pasar el reenvío de lo ya reservado. `todas` la incluye. Si algo no contesta durante ese reenvío, la respuesta es `502 red` con `sin-confirmar`, y el sitio vuelve a mandar el mismo sobre.
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"compra"}' $P/v1/admin/pagos/pausar
+curl -fsS -X POST -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{"forma":"compra"}' $P/v1/admin/pagos/reanudar
+```
+
+Pausar la venta (`ventas/pausar`) es otra cosa: frena las órdenes nuevas, y las que ya están abiertas se siguen pagando, también con un toque. Para apagarla del todo, primero el sitio y después el portero con `"0"`, con `pagos.compra.enElAire` en 0.
 
 ### El ensayo con plata de verdad
 
@@ -728,6 +779,7 @@ Las funciones del sitio se prenden con variables `VITE_` que se leen al construi
 | `VITE_ALTA_PAGO` | apagada, solo con `1` | `1` | La compra de sorteos. Sin `VITE_VENTA_ABIERTA` queda en piloto: la ve solo el navegador que abrió el sitio con `?piloto=compra` |
 | `VITE_PAGO_CON_SALDO` | apagada, solo con `1` | `sin definir` | Pagar un paquete con el saldo de la cuenta |
 | `VITE_COMPRA_QR` | apagada, solo con `1` | `sin definir` | Comprar un paquete con el QR del banco |
+| `VITE_COMPRA_CON_DOLARES` | apagada, solo con `1` | `sin definir` | Comprar eventos con Mis dólares, sin salir de la cuenta (#725). Pide la venta a la vista y que el portero diga `compra: true` en `/cupo`. Exige `VITE_ALTA`, `VITE_ALTA_PAGO`, `VITE_RAMPA=premios`, `VITE_VOTO_POR_CONTENIDO`, `VITE_PAGAR_CON_GOOGLE`, `VITE_RETIRO_CUENTA` y el portero oficial: sin alguna, o con otro valor, el armado no sale. Ver La compra con un toque |
 | `VITE_VENTA_ABIERTA` | apagada, solo con `1` | `sin definir` | La venta a la vista de todos. Sin ella, las tres anteriores valen solo en el piloto |
 | `VITE_SORTEO_SERVIDOR` | apagada, solo con `1` | `1` | El sorteo lo manda el servidor. Corre desde el 30 de noviembre de 2026, con el servicio de la red principal desplegado desde la rama principal y `SORTEO_SERVIDOR` en `"1"`. Se saca después de apagar el servicio, nunca antes: al revés, los sorteos firmados por la persona saltan en la vigilancia de firmas (El sorteo por el servicio, en el sitio) |
 | `VITE_REGALO` | apagada, solo con `1` | `1` | Los primeros 3 sorteos oficiales gratis |

@@ -215,6 +215,9 @@ PAGOS_PREMIO = "1"
 # El portero paga la comisión de un retiro: dos pagos de USDC, el primero a la persona y el segundo, el costo, a CUENTA_COBROS.
 # Pide CUENTA_COBROS propia y COSTO_RETIRO bien escrito.
 RETIROS = "1"
+# El portero paga la comisión de la compra de una orden de la venta: un solo pago de USDC a CUENTA_COBROS, con la nota de la orden y por
+# lo que le falta, exacto. Pide CUENTA_COBROS propia. Nace apagada. Cómo se prende: docs/operacion.md, La compra con un toque.
+PAGOS_COMPRA = "0"
 # Quien organiza deja entrar a su cuenta a quien ganó un puesto de su sorteo, sin cupón y sin sorteos, para que active y cobre.
 ALTAS_PREMIO = "1"
 # Lo que cuesta un retiro, en USDC con punto, de 0,01 a 5: 50 centavos fijos. Va en la segunda operación y manda sobre el del

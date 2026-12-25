@@ -5,7 +5,7 @@ import { basename, dirname, relative, resolve } from "node:path";
 import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
-import { avisosDelRetiro, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
+import { avisosDelRetiro, problemasDeComprarConDolares, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
 import { comisionDelBuild, costoDelRetiroDelToml, cuentasDelPorteroEnElToml, retirosDelToml, variablesDelPorteroEnElToml } from "./src/stellar/comision-config";
 import { precioDeEmpresaPrendido, problemasDelPrecioConLosServicios, VARIABLES_DE_LA_SALA_DEL_PRECIO, VARIABLES_DEL_PORTERO_DEL_PRECIO } from "./src/stellar/empresa-config";
 import { VARIABLES_DE_LOS_COSTOS, costosDelPortero, problemasDeLosDosCostos } from "./src/stellar/costos-config";
@@ -354,7 +354,8 @@ function validarBanderasDeAlta(): Plugin {
  * Con la misma lectura del entorno frena también el voto por contenido (`VITE_VOTO_POR_CONTENIDO`, issue 180): un valor
  * que no es 1 ni 0, o el 1 junto con el pago con el saldo, la compra con QR o la carga con bolivianos. Y pagar con Google
  * (`VITE_PAGAR_CON_GOOGLE`): un valor que no es 1 ni 0, o el 1 sin el voto por contenido, sin el modo premios, sin los premios
- * pagados, sin el portero de la red principal o junto con la venta que paga con el saldo o con QR.
+ * pagados, sin el portero de la red principal o junto con la venta que paga con el saldo o con QR. Y comprar eventos con Mis dólares
+ * (`VITE_COMPRA_CON_DOLARES`), con un valor que no es 1 ni 0 o sin lo que su regla necesita.
  */
 function validarModoPremios(): Plugin {
   return {
@@ -362,7 +363,7 @@ function validarModoPremios(): Plugin {
     apply: "build",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_"]);
-      const problemas = [...problemasDePremios(env), ...problemasDelVoto(env), ...problemasDePagarConGoogle(env)];
+      const problemas = [...problemasDePremios(env), ...problemasDelVoto(env), ...problemasDePagarConGoogle(env), ...problemasDeComprarConDolares(env)];
       const dicen = "Hay banderas del modo premios, del voto por contenido o de pagar con Google que no van juntas";
       if (problemas.length) throw new Error(`${dicen}:\n- ${problemas.join("\n- ")}`);
     },

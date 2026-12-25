@@ -229,7 +229,7 @@ describe("apagado no viaja, y el número no se escribe en el repositorio", () =>
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
       .map((f) => ({ f: f.replace(/\\/g, "/"), codigo: readFileSync(join(src, f), "utf8") }))
       .filter(({ codigo }) => /from "[./]+pedir-eventos"/.test(codigo));
-    expect(importan.map((x) => x.f).sort()).toEqual(["ingreso/cuenta.ts", "llave/pagina.ts", "llave/vista.ts", "ui/cuenta-lista-flujo.ts", "ui/sumar-sorteos.ts"]);
+    expect(importan.map((x) => x.f).sort()).toEqual(["ingreso/cuenta.ts", "llave/pagina.ts", "llave/vista.ts", "ui/comprar-flujo.ts", "ui/cuenta-lista-flujo.ts", "ui/sumar-sorteos.ts"]);
     for (const { f, codigo } of importan) expect(codigo.includes(LITERAL), f).toBe(true);
   });
 

@@ -618,6 +618,25 @@ async function cuponConElResultadoCerrado(p: PuenteDelSitio): Promise<void> {
   await conLaLlave((ls) => (m.enPlenoMomento() ? undefined : accionesDeLaTecla(ls, p).otraForma({ cupon: true })));
 }
 
+/** Sumar sorteos sin comprar: los del mes o un cupón, en la pantalla de la llave. */
+const mostrarSumar = (p: PuenteDelSitio, ls: LlaveDelSello, lp: LlaveDeLaPagina): void =>
+  lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loQueLeQueda(p.persona() ?? "") === 0 ? { sinNinguno: true } : {}) });
+
+/**
+ * Sumar sorteos con la compra con Mis dólares prendida (#725): su hoja, y si acá no corresponde (la venta cerrada) o no bajó, la pantalla de
+ * siempre. En el momento del sorteo no se abre nada: se mira acá y otra vez cuando bajó.
+ */
+async function sumarOFallo(p: PuenteDelSitio): Promise<void> {
+  if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1") {
+    const tecla = document.getElementById("btn-freeze");
+    tecla?.setAttribute("aria-busy", "true");
+    const m = await import("../ui/comprar-flujo").catch(() => null);
+    tecla?.removeAttribute("aria-busy");
+    if (m && (await m.sumarConLaPropia()) !== null) return;
+  }
+  await conLaLlave((ls, lp) => mostrarSumar(p, ls, lp));
+}
+
 /** Las acciones de la tecla cuando dice otra cosa que Sellar (`tecla.ts`). */
 function ponerLasAcciones(p: PuenteDelSitio): void {
   ponerAcciones({
@@ -633,7 +652,7 @@ function ponerLasAcciones(p: PuenteDelSitio): void {
     // La cuenta de siempre de quien ya tenía cuenta pudo ser de Google o de correo: la ventana de entrar trae las dos.
     "abrir-de-siempre": () => p.entrarConLaDeSiempre(),
     "recibir-del-mes": () => recibirDelMes(p),
-    "abrir-sumar": () => void conLaLlave((ls, lp) => lp.mostrarFallo("F8", accionesDeLaTecla(ls, p), { sumar: true, ...((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && loQueLeQueda(p.persona() ?? "") === 0 ? { sinNinguno: true } : {}) })),
+    "abrir-sumar": () => void (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? sumarOFallo(p) : conLaLlave((ls, lp) => mostrarSumar(p, ls, lp))),
     // El tope de sorteos lleno: a Prueba, con la lista puesta. Si no se pudo pasar, la línea lo dice.
     "abrir-prueba": () => void (practicarEnPrueba() ? undefined : decirJuntoALaTecla("inNoAbrio", idioma())),
     // Tengo un cupón de la ventana Oficial o Prueba. Nunca en el momento del sorteo: se mira al tocar y otra vez cuando bajó la llave.

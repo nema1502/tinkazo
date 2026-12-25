@@ -139,6 +139,11 @@ export interface Env {
   PAGOS_PREMIO?: string;
   /** Con `1` (y con `ALTAS`, la cuenta de cobros y `COSTO_RETIRO`), el portero paga la comisión de un retiro con su costo. Apagada por defecto. */
   RETIROS?: string;
+  /**
+   * Con `1` (y con `ALTAS` y la cuenta de cobros), el portero paga la comisión de la compra de una orden de la venta desde la cuenta
+   * de quien la paga. Apagada por defecto.
+   */
+  PAGOS_COMPRA?: string;
   /** Con `1` (y con `ALTAS` y el contrato), quien organiza puede dar de alta la cuenta de quien ganó. Apagada por defecto. */
   ALTAS_PREMIO?: string;
   /**
@@ -380,6 +385,11 @@ export interface Config {
    * bien escrito y los topes de los pagos bien escritos. Nace apagada: solo `RETIROS=1` la prende.
    */
   retiros: boolean;
+  /**
+   * El portero paga la comisión de una compra: solo en mainnet con `ALTAS=1`, la cuenta de cobros propia y los topes de los pagos
+   * bien escritos. Nace apagada: solo `PAGOS_COMPRA=1` la prende.
+   */
+  pagosCompra: boolean;
   /** Quien organiza da de alta la cuenta de quien ganó: solo en mainnet con `ALTAS=1`, el contrato y el tope del día bien escrito. */
   altasPremio: boolean;
   /**
@@ -868,6 +878,7 @@ export function leerConfig(env: Partial<Env>): Config {
   const contratoV3 = pideV3 && v3 !== null && v3 !== contractId && StrKey.isValidContract(v3) ? v3 : null;
   const pidePremio = prende(env.PAGOS_PREMIO);
   const pideRetiros = prende(env.RETIROS);
+  const pideCompra = prende(env.PAGOS_COMPRA);
   const pideAltaPremio = prende(env.ALTAS_PREMIO);
   const costoTexto = (env.COSTO_RETIRO ?? "").trim();
   const costoRetiro = enMainnet ? leerCostoRetiro(costoTexto) : null;
@@ -901,6 +912,7 @@ export function leerConfig(env: Partial<Env>): Config {
   // El premio y el retiro cobran cada uno su costo, a la misma cuenta de cobros: sin la cuenta o sin el suyo, no se prenden.
   const pagosPremio = altas && pidePremio && contractId !== null && cuentaCobros !== null && costoPremio !== null && pagosBienEscritos;
   const retiros = altas && pideRetiros && cuentaCobros !== null && costoRetiro !== null && pagosBienEscritos;
+  const pagosCompra = altas && pideCompra && cuentaCobros !== null && pagosBienEscritos;
   const altasPremio = altas && pideAltaPremio && contractId !== null && !altasDia.mal;
   const anotar = (cuando: boolean, nombre: string): void => {
     if (cuando) {
@@ -909,6 +921,7 @@ export function leerConfig(env: Partial<Env>): Config {
   };
   anotar(pidePremio && (!altas || contractId === null || cuentaCobros === null), "pagos-premio");
   anotar(pideRetiros && (!altas || cuentaCobros === null), "retiros");
+  anotar(pideCompra && (!altas || cuentaCobros === null), "pagos-compra");
   anotar(altas && (costoMal || ((pideRetiros || (pidePremio && premioTexto === "")) && costoRetiro === null)), "costo-retiro");
   anotar(altas && premioTexto !== "" && costoPremio === null, "costo-premio");
   anotar(altas && antesTexto !== "" && costoAntes === null, "costo-retiro-antes");
@@ -997,10 +1010,11 @@ export function leerConfig(env: Partial<Env>): Config {
     ordenUsdcTodos: pilotoOrden?.todos ?? false,
     ordenUsdcEnVariable: !enMainnet || lista(env.ORDEN_USDC_PILOTO).length === 0 || pilotoOrden?.todos ? "ninguna" : pilotoOrden === null ? "mal" : "lista",
     cargaMinimoBs: entero(env.CARGA_MINIMO_BS, 0),
-    patrocinioPermitido: enMainnet && permitidoBien && (conVenta || pagosPremio || retiros || altasPremio) ? [...new Set(permitido)].sort() : [],
+    patrocinioPermitido: enMainnet && permitidoBien && (conVenta || pagosPremio || retiros || pagosCompra || altasPremio) ? [...new Set(permitido)].sort() : [],
     recargoQr,
     pagosPremio,
     retiros,
+    pagosCompra,
     altasPremio,
     costoRetiro,
     costoPremio,

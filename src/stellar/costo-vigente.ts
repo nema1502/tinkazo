@@ -1,5 +1,5 @@
 import { costosDelBuild } from "./costos-config";
-import type { FormaDelPago, PagosDelPortero } from "./pago-portero";
+import type { FormaConCosto, PagosDelPortero } from "./pago-portero";
 import type { PagoArmado } from "./pagos-regla";
 
 /**
@@ -15,7 +15,7 @@ import type { PagoArmado } from "./pagos-regla";
  * Por qué se cobra: pagar el premio de un sorteo, retirar o `envio`, el premio que se manda desde el resultado de una campaña. Ese
  * envío sale por la forma `retiro` y cuesta lo mismo que un premio.
  */
-export type LoQueCuesta = FormaDelPago | "envio";
+export type LoQueCuesta = FormaConCosto | "envio";
 
 const costosPara = (env: Record<string, unknown>, que: LoQueCuesta): bigint[] => costosDelBuild(env, que === "retiro" ? "retiro" : "premio");
 

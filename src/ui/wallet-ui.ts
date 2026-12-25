@@ -21,6 +21,7 @@ import {
   anotarSalirPendiente,
   cerrarElProveedorDeEsteNavegador,
   cumplirElSalirCuandoSePueda,
+  haySesionDelKitGuardada,
   laHerramientaOyeElCierre,
   laPaginaTieneAbierta,
   mirarSiLaPaginaEstaQuieta,
@@ -191,7 +192,7 @@ export const currentSession = (): Session | null => session;
 // Con el ingreso propio (#557), quien decide si graba el sorteo el servicio sabe leer la sesión sin bajar esta página.
 if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) mirarLaSesionCon(currentSession, () => liteMod?.activeWallet() ?? null);
 // Y el panel de pagos del resultado sabe retomar, sin ventana, la cuenta del proveedor que paga (`cuenta-que-paga.ts`).
-if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana, volver: volverALaPropiaTrasPagar, soltar: soltarLaGuardadaParaElegir, esLaRetomada: (cuenta) => retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta, deQuien: (cuenta) => (retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta ? retomadaParaPagar.persona : null) });
+if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) retomarLaQuePagaCon({ hay: () => sesionPropiaAdentro() && !conectando && hasPollarKey(network.name) && quedoElGoogleDelProveedor(), retomar: retomarLaQuePagaSinVentana, volver: volverALaPropiaTrasPagar, soltar: soltarLaGuardadaParaElegir, ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? { deVisita: () => retomadaParaPagar?.deVisita === true && session?.address === retomadaParaPagar.cuenta } : {}), esLaRetomada: (cuenta) => retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta, deQuien: (cuenta) => (retomadaParaPagar?.cuenta === cuenta && session?.address === cuenta ? retomadaParaPagar.persona : null) });
 
 /**
  * El ingreso propio (`VITE_INGRESO_PROPIO`, #557), detrás del literal de la bandera: apagada, el armado borra todo esto y el sitio
@@ -266,7 +267,8 @@ function alPremioPorElProveedor(): boolean {
  * espera, no se pone. Tampoco se anota que se siguió por el proveedor: es solo para pagar, y al recargar entra la sesión propia.
  */
 async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean, para?: ParaLaQuePaga): Promise<string | null> {
-  if (!sesionPropiaAdentro() || conectando || !hasPollarKey(network.name) || !quedoElGoogleDelProveedor()) return null;
+  // Para ver los dólares ya viene abierta y comprobada (`src/ingreso/mis-dolares.ts`), también si es de correo: solo falta ponerla.
+  if (!sesionPropiaAdentro() || conectando || !hasPollarKey(network.name) || (!(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && para?.yaAbierta) && !quedoElGoogleDelProveedor())) return null;
   const persona = session?.address ?? null;
   if (persona === null) return null;
   const sigueIgual = (): boolean => sesionPropiaAdentro() && !conectando && session?.address === persona && (para === undefined || (para.sigue() && sinSorteoEnMarcha(para)));
@@ -275,7 +277,7 @@ async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean, p
   try {
     const { pollarConfigured, pollarWallet } = await import("../stellar/wallet-pollar");
     if (!pollarConfigured()) return null;
-    const address = await pollarWallet.restore();
+    const address = (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" ? para?.yaAbierta : undefined) ?? (await pollarWallet.restore());
     // Mientras se retomaba pudo salir, entrar otra persona, abrirse otra cuenta, empezar otro sorteo o dejar de esperarla: entonces no
     // se toca nada.
     if (!address || !esSuya(address) || !sigueIgual()) return null;
@@ -286,7 +288,7 @@ async function retomarLaQuePagaSinVentana(esSuya: (cuenta: string) => boolean, p
     saveSessionKind("google", network.name);
     const prof = pollarWallet.profile();
     session = { kind: "external", label: pollarWallet.label, address, ...(prof ? { name: prof.name, avatar: prof.avatar, mail: prof.mail } : {}), aMano: false };
-    retomadaParaPagar = { cuenta: address, persona, ...(para ? { esElResultado: () => para.esElResultado() } : {}) };
+    retomadaParaPagar = { cuenta: address, persona, ...(para ? { esElResultado: () => para.esElResultado() } : {}), ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && para?.yaAbierta ? { deVisita: true } : {}) };
     render();
     refreshFreezeLabel();
     precargarSello();
@@ -309,7 +311,7 @@ const sinSorteoEnMarcha = (para: Pick<ParaLaQuePaga, "esElResultado"> | undefine
  * La cuenta del proveedor que se retomó sin ventana para pagar un premio (`retomarLaQuePagaSinVentana`), mientras sigue en la página:
  * cuál es, de qué persona de la sesión propia (su clave) y cómo saber si el sorteo de la página sigue siendo el del panel que pagó.
  */
-let retomadaParaPagar: { cuenta: string; persona: string; esElResultado?: () => boolean } | null = null;
+let retomadaParaPagar: { cuenta: string; persona: string; esElResultado?: () => boolean; deVisita?: boolean } | null = null;
 
 /** La vuelta espera a que la página quede quieta (`volverALaPropiaTrasPagar`). */
 let volverAlQuedarQuieta = false;
@@ -403,9 +405,11 @@ function volverALaPropiaTrasPagar(): void {
  *
  * Solo detrás del literal de `VITE_INGRESO_PROPIO`.
  */
-function soltarLaGuardadaParaElegir(): void {
+function soltarLaGuardadaParaElegir(soloSiEstaLibre?: boolean): boolean | void {
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return;
   if (laCuentaYaSalio() || conectando || retomando || (liteMod?.activeWallet() as { submitsItself?: unknown } | null | undefined)?.submitsItself === true) return;
+  // Para comprar o ver los dólares no se sale de nada (#725): si otra pestaña la está usando no se toca, y quien llama lo dice.
+  if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && soloSiEstaLibre && haySesionDelKitGuardada() && (estaOcupada() || otraPestanaOcupada())) return false;
   if ((estaOcupada() || otraPestanaOcupada()) && anotarSalirPendiente().length > 0) return;
   for (const red of ["mainnet", "testnet"] as const) if (loadSessionKind(red) === "google") clearSessionKind(red);
   cerrarElProveedorDeEsteNavegador();

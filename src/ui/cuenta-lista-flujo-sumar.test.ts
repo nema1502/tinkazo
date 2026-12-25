@@ -30,6 +30,14 @@ const h = vi.hoisted(() => ({
   cuponConLlave: true,
   /** Cuántas veces se dijo que no se pudo cargar. */
   noCargo: 0,
+  /** Comprar con Mis dólares (#725): lo que recibió, y con cuántos se probó de nuevo. */
+  compra: null as null | { pago: (id: string) => unknown },
+  deNuevo: [] as (number | null)[],
+  deFondo: [] as unknown[][],
+  activa: null as unknown,
+  /** Se está en el momento del sorteo, y si se toca Sellar mientras la hoja se prepara. */
+  momento: false,
+  tocaSellar: false,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -46,7 +54,7 @@ vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false, enPractica: () => fal
 vi.mock("../stellar/cuenta-al-sorteo", () => ({ cuentaAlSorteo: () => false }));
 vi.mock("../stellar/alta-config", async (orig) => ({ ...(await orig<typeof import("../stellar/alta-config")>()), altaActiva: () => true, compraQrActiva: () => false }));
 vi.mock("../stellar/wallet-lite", () => ({
-  activeWallet: () => ({ submitsItself: true, address: "GAAA", label: "Google", estadoOficialLocal: () => ({}), estadoOficial: async () => ({}) }),
+  activeWallet: () => h.activa ?? ({ submitsItself: true, address: "GAAA", label: "Google", estadoOficialLocal: () => ({}), estadoOficial: async () => ({}) }),
 }));
 vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { label: "Google", tokenDeSesion: async () => "t", sesionViva: () => true }, puedeUsarDesbloqueo: () => false }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA", mail: "ana@example.org" }), cerrarSesion: vi.fn(), entrar: vi.fn(), openPicker: vi.fn() }));
@@ -58,6 +66,7 @@ vi.mock("./modo-ui", () => ({
   yaConfirmoPrimerOficial: () => true,
   marcarPrimerOficial: vi.fn(),
 }));
+vi.mock("../ingreso/tecla", async (orig) => ({ ...(await orig<typeof import("../ingreso/tecla")>()), enElMomento: () => h.momento }));
 vi.mock("./cuenta-lista-acceso", () => ({
   fuenteDelAcceso: () => ({
     estado: async () => ({ ok: false, clave: "x", vars: {}, motivo: "x", estado: 0 }),
@@ -94,8 +103,18 @@ vi.mock("./aviso-no-cargo", async (orig) => ({
   ...(await orig<typeof import("./aviso-no-cargo")>()),
   avisarQueNoCargo: () => void h.noCargo++,
 }));
+vi.mock("./comprar-flujo", () => ({
+  misDolaresDeLaPagina: (o: { pago: (id: string) => unknown }) => {
+    h.compra = o;
+    return { fuente: { leer: async () => null }, quien: { deNuevo: async (n: number | null) => h.deNuevo.push(n) > 0 } };
+  },
+}));
 vi.mock("./llave-comprado", () => ({
-  loCompradoConLaLlave: async () => h.loComprado,
+  pagoConLaLlave: async (id: string, persona: string, sigue: () => boolean) => void h.deFondo.push([id, persona, sigue()]),
+  loCompradoConLaLlave: async () => {
+    if (h.tocaSellar) h.momento = true;
+    return h.loComprado;
+  },
   abrirCuponConLaLlave: async (l: unknown) => {
     h.cuponesConLlave.push(l);
     return h.cuponConLlave;
@@ -126,6 +145,7 @@ beforeEach(() => {
   h.loComprado = null;
   h.cuponesConLlave = [];
   h.cuponConLlave = true;
+  Object.assign(h, { compra: null, deNuevo: [], deFondo: [], activa: null, momento: false, tocaSellar: false });
   h.noCargo = 0;
   vi.unstubAllEnvs();
 });
@@ -384,6 +404,56 @@ describe("Quiero más eventos en la hoja (#775)", () => {
   it("apagado no va", async () => {
     await flujo.abrirSumarSorteos({ desde: "ficha" });
     expect(h.hojas.at(-1)).not.toHaveProperty("pedir");
+  });
+});
+
+describe("comprar con Mis dólares con la cuenta de siempre (#725)", () => {
+  const conLaCompra = async (): Promise<void> => {
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    h.activa = Object.assign((await import("../stellar/wallet-pollar")).pollarWallet, { submitsItself: true, address: "GAAA", estadoOficialLocal: () => ({}), estadoOficial: async () => ({}) });
+  };
+
+  it("en un aparato que sella con la llave, lo que se mira de fondo no pide confirmar con Google ni toca la sesión de nadie", async () => {
+    await conLaCompra();
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    const queAbreGoogle = vi.fn();
+    h.loComprado = { canjear: vi.fn(), orden: vi.fn(), pago: queAbreGoogle, ofrece: { cupon: true, venta: true } };
+    await flujo.abrirSumarSorteos({ desde: "cuenta" });
+    await h.compra?.pago("7KQ2M9XA");
+    expect(h.deFondo).toEqual([["7KQ2M9XA", "GAAA", true]]);
+    expect(queAbreGoogle).not.toHaveBeenCalled();
+  });
+
+  it("si toca Sellar mientras la hoja se prepara, no se abre encima del sorteo. Con el sorteo ya a la vista, su toque la abre", async () => {
+    await conLaCompra();
+    vi.stubEnv("VITE_LLAVE", "1");
+    h.llave = true;
+    h.loComprado = { canjear: vi.fn(), orden: vi.fn(), pago: vi.fn(), ofrece: { cupon: true, venta: true } };
+    h.tocaSellar = true;
+    expect(await flujo.abrirSumarSorteos({ desde: "cuenta" })).toBe(false);
+    expect(h.hojas).toHaveLength(0);
+    // La lista sellada sigue en pantalla y la persona la pide a propósito: como siempre.
+    await flujo.abrirSumarSorteos({ desde: "cuenta" });
+    expect(h.hojas).toHaveLength(1);
+    // Desde el sello también: ahí la hoja es parte de lo que tocó.
+    h.momento = false;
+    await flujo.abrirSumarSorteos({ desde: "sello" });
+    expect(h.hojas).toHaveLength(2);
+  });
+
+  it("la hoja va entera, también con las otras formas de pagar", async () => {
+    await conLaCompra();
+    await flujo.abrirSumarSorteos({ desde: "cuenta" });
+    expect(h.hojas[0]).toMatchObject({ venta: true, cupon: true });
+    expect(h.hojas[0]?.misDolares).toBeDefined();
+  });
+
+  it("Probar de nuevo vuelve a preguntar, con lo elegido", async () => {
+    await conLaCompra();
+    h.eleccion = { que: "de-nuevo", cantidad: 8 };
+    await expect(flujo.abrirSumarSorteos({ desde: "cuenta" })).resolves.toBe(true);
+    expect(h.deNuevo).toEqual([8]);
   });
 });
 

@@ -75,6 +75,7 @@ import {
   type Cobros,
   type FilaOrden,
   type LectorDeCobros,
+  VIDA_PARA_PAGAR_MS,
   enlaceDePago,
   estaCerrada,
   memoIdDe,
@@ -889,9 +890,10 @@ export class PuertaAltas {
     const e = cupos.firmasExplicadas(desde, { sorteos: !cfg.sorteoServidor });
     // La compra con QR: hasta 9 firmas por compra con movimiento en el día y una por cada pago con el saldo propio.
     const q = this.d.compras?.firmas(desde) ?? { compras: 0, pagosConSaldo: 0 };
-    // Los premios y los retiros que pagó el portero a cuentas del libro: cada uno es una firma de Pollar que se explica.
+    // Los premios y los retiros que pagó el portero a cuentas del libro, y las compras: cada uno es una firma de Pollar que se explica.
     const pg = this.firmasDePagos(desde);
-    const explicadas = e.sellos + e.sorteos + e.activaciones + (e.eventos ?? 0) + FIRMAS_POR_COMPRA * q.compras + q.pagosConSaldo + pg.premios + pg.retiros;
+    const comprasDelPortero = pg.compras ?? 0;
+    const explicadas = e.sellos + e.sorteos + e.activaciones + (e.eventos ?? 0) + FIRMAS_POR_COMPRA * q.compras + q.pagosConSaldo + pg.premios + pg.retiros + comprasDelPortero;
     const cobradas = mov.ok ? contarFirmas(mov.movimientos, desde) : null;
     const sinExplicar = cobradas ? Math.max(0, cobradas.firmas - explicadas) : null;
     let patrocinio: (ReturnType<typeof patrocinioEsperado> & { aceptados?: string[]; motivo?: string | null }) | null = null;
@@ -915,13 +917,13 @@ export class PuertaAltas {
       // las rondas de cuentas que pasan el umbral. Si no se pudo contar, null: nunca un cero.
       cuentas: cue.ok ? { minutos: VENTANA_CUENTAS_MINUTOS, nuevas: cue.nuevas, activaciones: cue.activaciones } : null,
       // Aparte de `firmas`, y solo con los pagos prendidos o con alguno en el día: sin ellos, la vigilancia es la de siempre.
-      ...(pagosPrendidos(cfg) || pg.premios + pg.retiros > 0 ? { firmasPagos: pg } : {}),
+      ...(pagosPrendidos(cfg) || pg.premios + pg.retiros + comprasDelPortero > 0 ? { firmasPagos: pg } : {}),
       patrocinioPollar: patrocinio,
     };
   }
 
-  /** Las firmas de premios y retiros de las últimas 24 horas. Sin las tablas, o si no se pueden leer, cero: nunca hace fallar la vigilancia. */
-  private firmasDePagos(desde: number): { premios: number; retiros: number } {
+  /** Las firmas de premios, retiros y compras de las últimas 24 horas. Sin las tablas, o si no se pueden leer, cero: nunca hace fallar la vigilancia. */
+  private firmasDePagos(desde: number): { premios: number; retiros: number; compras?: number } {
     const sin = { premios: 0, retiros: 0 };
     try {
       return this.d.pagos?.disponible() ? this.d.pagos.firmas(desde) : sin;
@@ -2221,6 +2223,7 @@ export class PuertaAltas {
       {
         usuario,
         producto,
+        conVidaMs: cfg.pagosCompra ? VIDA_PARA_PAGAR_MS : 0,
         freno: (x) => {
           if (fuera) return "fuera-del-piloto";
           const costo = this.creditosPorComprado() * x.sorteos + (x.altaNueva ? cfg.creditosPorAlta : 0);

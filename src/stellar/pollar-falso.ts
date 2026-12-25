@@ -289,7 +289,7 @@ export function clienteFalso(h: EstadoPollarFalso): new (config: Record<string, 
       return llamar("getCosignState", () => h.cofirma, []);
     }
     getUserProfile(): unknown {
-      return null;
+      return h.impl.getUserProfile?.() ?? null;
     }
     logout = async (...args: unknown[]): Promise<unknown> => {
       this.#desdeAca("logout");

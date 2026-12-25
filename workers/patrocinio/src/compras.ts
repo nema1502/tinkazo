@@ -449,6 +449,8 @@ export class ComprasQr {
    * renovaron, se cargaron, o una orden atada se creó o se pagó) más las cargadas sin pagar de la última semana, que
    * pueden pedir aprobaciones cualquier día; y cuántos pagos con el saldo de la propia cuenta de la persona llegaron
    * fuera de una compra con QR. Sin cuentas: solo cifras.
+   *
+   * Los pagos con el saldo que mandó el portero (`PAGOS_COMPRA`) no van: los cuenta `UsoDePagos.firmas`.
    */
   firmas(desde: number): { compras: number; pagosConSaldo: number } {
     // Solo las cargadas gastan firmas, una vez por persona en la ventana y con techo: las cerradas por cambio o las
@@ -464,10 +466,22 @@ export class ComprasQr {
       desde - PERMISO_RESERVA_MS + DIA_MS,
     );
     const compras = Math.min(personas, TECHO_PERSONAS_FIRMAS);
-    const pagosConSaldo = this.numero(
-      "SELECT COUNT(*) AS n FROM pagos p JOIN ordenes o ON o.id = p.orden JOIN altas a ON a.usuario = o.usuario AND a.cuenta = p.de WHERE p.ms > ? AND NOT EXISTS (SELECT 1 FROM compras_qr_ordenes l WHERE l.orden = o.id)",
+    const delPortero = " AND NOT EXISTS (SELECT 1 FROM pagos_portero t WHERE t.forma = 'compra' AND (t.envuelta = p.tx OR t.hash = p.tx))";
+    let pagosConSaldo: number;
+    try {
+      pagosConSaldo = this.conSaldo(desde, delPortero);
+    } catch {
+      // Sin la tabla de los pagos del portero no mandó ninguno: van todos.
+      pagosConSaldo = this.conSaldo(desde);
+    }
+    return { compras, pagosConSaldo };
+  }
+
+  /** Los pagos con el saldo de la propia cuenta que llegaron fuera de una compra con QR, menos los que cumplan `salvo` (un texto fijo). */
+  private conSaldo(desde: number, salvo = ""): number {
+    return this.numero(
+      `SELECT COUNT(*) AS n FROM pagos p JOIN ordenes o ON o.id = p.orden JOIN altas a ON a.usuario = o.usuario AND a.cuenta = p.de WHERE p.ms > ? AND NOT EXISTS (SELECT 1 FROM compras_qr_ordenes l WHERE l.orden = o.id)${salvo}`,
       desde,
     );
-    return { compras, pagosConSaldo };
   }
 }

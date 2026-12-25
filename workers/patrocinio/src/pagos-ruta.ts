@@ -1,17 +1,19 @@
 /**
  * La puerta del Worker para los pagos clásicos, sin Cloudflare (se prueba en Node):
  *
- *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro", "xdr": "<el sobre firmado, en base64>", "evento"?: "<la campaña>", "puesto"?: n}
+ *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro" | "compra", "xdr": "<el sobre firmado, en base64>", "evento"?: "<la campaña>", "puesto"?: n}
  *        `evento` y `puesto`: el pago es ese premio de esa campaña. Suelta lo que se apartó para él (`apartado.ts`) y, si la sala avisó
  *        quién lo ganó, sale como premio (`PorteroDePagos.elDeCampana`). Un evento que no se entiende es como no decir nada.
  *        200 {hash, forma, vence, status, estado}
  *        503 {motivo:"apagado"|"fondo"}   400 {motivo:"cuerpo"|"no-permitida"|"fallaria"|"rechazada"}
  *        403 {motivo:"origen"|"cuenta-ajena"|"sorteo-ajeno"|"no-es-nuestro"|"destino-frenado"|"sin-premio"}
- *        409 {motivo:"va-como-premio"|"sin-sortear"|"cupo-sorteo"|"puesto-usado"|"otro-en-curso"}
- *        429 {motivo:"cupo-ip"|"cupo-cuenta"}   502 {motivo:"red"}   405 {motivo:"metodo"}
+ *        409 {motivo:"va-como-premio"|"sin-sortear"|"cupo-sorteo"|"puesto-usado"|"orden-usada"|"otro-en-curso"}
+ *        429 {motivo:"cupo-ip"|"cupo-cuenta"|"cupo-orden"}   502 {motivo:"red"}   405 {motivo:"metodo"}
  *
- * Solo en la red principal y con alguna de las dos formas prendida (`PAGOS_PREMIO` o `RETIROS`): fuera de eso devuelve null y la
+ * Solo en la red principal y con alguna de las formas prendida (`PAGOS_PREMIO`, `RETIROS` o `PAGOS_COMPRA`): fuera de eso devuelve null y la
  * ruta no existe, como si nunca la hubiéramos puesto (el pedido sigue de largo hasta el 404 del final del Worker).
+ *
+ * Con `PAGOS_COMPRA` apagada, `compra` es una forma desconocida (400 `cuerpo`), como antes de que existiera.
  *
  * No lleva sesión: la cuenta sale del sobre y la prueba su firma. Abierta desde los orígenes del sitio con CORS como
  * `/v1/patrocinio`. Tiene su propio contador de pedidos por dirección, aparte del de los sellos: gastar uno no le gasta al otro.
@@ -46,7 +48,7 @@ export async function atenderPagoClasico(
   porIp: PorIp,
   llamar: (forma: FormaDePago, xdr: string, campana: PremioDicho | null) => Promise<Respuesta>,
 ): Promise<Response | null> {
-  if (cfg.red !== "mainnet" || !(cfg.pagosPremio || cfg.retiros)) {
+  if (cfg.red !== "mainnet" || !(cfg.pagosPremio || cfg.retiros || cfg.pagosCompra)) {
     return null;
   }
   const origen = request.headers.get("Origin");
@@ -82,7 +84,8 @@ export async function atenderPagoClasico(
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
   const { forma, xdr } = cuerpo as { forma?: unknown; xdr?: unknown };
-  if ((forma !== "premio" && forma !== "retiro") || typeof xdr !== "string" || xdr.length === 0) {
+  const conocida = forma === "premio" || forma === "retiro" || (forma === "compra" && cfg.pagosCompra);
+  if (!conocida || typeof xdr !== "string" || xdr.length === 0) {
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
   // Cualquier excepción que se nos escape sale como 500 con cuerpo y CORS, no como el error pelado de Cloudflare.

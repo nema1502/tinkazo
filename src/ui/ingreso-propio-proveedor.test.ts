@@ -542,6 +542,110 @@ describe("pagar un premio con la cuenta del proveedor guardada en el navegador",
     expect(h.activa).toBeNull();
   });
 
+  describe("de visita, para ver o cargar los dólares (#725)", () => {
+    const VISITA = { yaAbierta: G, sigue: () => true, esElResultado: () => true };
+
+    it("la cuenta que ya se abrió aparte se pone sin preguntar nada, también si es de correo, y vuelve sola", async () => {
+      vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+      localStorage.setItem("tinkazo.pollar.intent.mainnet", "email");
+      const ui = await cargar();
+      const paga = await import("./cuenta-que-paga");
+      expect(await paga.retomarLaQuePaga((g) => g === G, VISITA)).toBe(G);
+      expect(ui.currentSession()?.address).toBe(G);
+      expect(paga.deVisitaEnLosDolares()).toBe(true);
+      // Es ir y volver: al recargar en el medio entra la propia.
+      expect(localStorage.getItem(MARCA)).toBeNull();
+      paga.volverALaPropia();
+      await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+      expect(paga.deVisitaEnLosDolares()).toBe(false);
+      expect(h.retomaCon).toEqual({ sinOfrecer: true });
+    });
+
+    it("con un sorteo terminado y su resultado cerrado también vuelve en el acto", async () => {
+      vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+      const ui = await cargar();
+      const paga = await import("./cuenta-que-paga");
+      const { mirarLaListaCon } = await import("../ingreso/tecla");
+      mirarLaListaCon(() => true);
+      try {
+        expect(await paga.retomarLaQuePaga((g) => g === G, VISITA)).toBe(G);
+        paga.volverALaPropia();
+        await vi.waitFor(() => expect(ui.currentSession()?.label).toBe("Tinkazo"), { timeout: 5_000 });
+      } finally {
+        mirarLaListaCon(() => false);
+      }
+    });
+
+    it("con el panel de ganadores en pantalla se abren igual: el panel no se pinta de nuevo ni devuelve la página antes", async () => {
+      for (const [k, v] of Object.entries({ VITE_COMPRA_CON_DOLARES: "1", VITE_RAMPA: "premios", VITE_PAGOS: "1" })) vi.stubEnv(k, v);
+      const montados: { pagar?: unknown }[] = [];
+      const saldos: unknown[] = [];
+      vi.doMock("./panel-ganadores", () => ({ hayCuentas: () => true, montarGanadores: (caja: HTMLElement, o: { pagar?: unknown }) => { montados.push(o); caja.replaceChildren(document.createElement("ul")); } }));
+      vi.doMock("./pagar-premio", () => ({ pagarPremioEn: () => () => undefined }));
+      vi.doMock("./saldo", () => ({
+        // Lo mira y lo cierra.
+        abrirSaldo: (o: unknown, _deps: unknown, op: { alCerrar: (sigueEnOtra: boolean) => void }) => {
+          saldos.push(o);
+          setTimeout(() => op.alCerrar(false));
+        },
+      }));
+      vi.doMock("./mandar-usdc", () => ({}));
+      try {
+        const ui = await conLaPropiaYLaGuardada();
+        localStorage.setItem("pollar:abc:session", "{}");
+        const persona = ui.currentSession()?.address ?? "";
+        (await import("../ingreso/las-de-antes")).ponerLoDeAntes(persona, { cuentas: [G], marcas: [] });
+        const { app } = await import("../state");
+        app.frozen = { names: [G], listHash: "ab".repeat(32), ts: 1_793_000_000, at: "", prize: "50", round: 100, raffleId: 777n } as NonNullable<typeof app.frozen>;
+        app.drawn = { beacon: { round: 100, randomness: "cd".repeat(32), signature: "ef".repeat(48) }, winners: [0] };
+        document.body.insertAdjacentHTML("beforeend", '<section class="pagos" id="pagos-box"></section>');
+        (await import("./pagos-resultado")).mostrarPagosDelResultado();
+        expect(montados).toHaveLength(1);
+        const alVolver = vi.fn();
+        await (await import("../ingreso/plata")).irAMisDolares({ alVolver }, () => new Promise((r) => setTimeout(r)));
+        expect(saldos).toEqual([{ address: G }]);
+        expect(ui.currentSession()?.address).toBe(persona);
+        expect(alVolver).toHaveBeenCalledTimes(1);
+        expect(montados).toHaveLength(1);
+      } finally {
+        for (const m of ["./panel-ganadores", "./pagar-premio", "./saldo", "./mandar-usdc"]) vi.doUnmock(m);
+      }
+    });
+
+    it("si ya nadie la espera no se pone, y con la compra apagada tampoco", async () => {
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+      const apagada = await cargar();
+      expect(await (await import("./cuenta-que-paga")).retomarLaQuePaga((g) => g === G, VISITA)).toBeNull();
+      expect(apagada.currentSession()?.label).toBe("Tinkazo");
+      vi.resetModules();
+      vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+      const ui = await cargar();
+      const paga = await import("./cuenta-que-paga");
+      expect(await paga.retomarLaQuePaga((g) => g === G, { ...VISITA, sigue: () => false })).toBeNull();
+      expect(ui.currentSession()?.label).toBe("Tinkazo");
+    });
+
+    it("la que usa otra pestaña no se cierra ni queda anotada para cerrarse. Con nada guardado no hay nada que esperar", async () => {
+      vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+      localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
+      await cargar();
+      const paga = await import("./cuenta-que-paga");
+      const { MARCA_OCUPADA } = await import("../stellar/pollar-ocupada");
+      localStorage.setItem(`${MARCA_OCUPADA}otra`, String(Date.now()));
+      expect(paga.soltarLaGuardadaSiEstaLibre()).toBe(true);
+      const fila = JSON.stringify({ sessionId: "s1", accessToken: "x" });
+      localStorage.setItem("pollar:abc:session", fila);
+      expect(paga.soltarLaGuardadaSiEstaLibre()).toBe(false);
+      expect(localStorage.getItem("pollar:abc:session")).toBe(fila);
+      expect(localStorage.getItem("tinkazo.pollar.salir-pendiente")).toBeNull();
+      localStorage.removeItem(`${MARCA_OCUPADA}otra`);
+      expect(paga.soltarLaGuardadaSiEstaLibre()).toBe(true);
+      expect(localStorage.getItem("pollar:abc:session")).toBeNull();
+    });
+  });
+
   it("sin la cuenta del proveedor guardada no hay nada que retomar", async () => {
     localStorage.setItem(CLAVE_PROPIA, JSON.stringify(SESION));
     const ui = await cargar();

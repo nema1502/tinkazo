@@ -32,6 +32,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   // Comprobar de nuevo, el botón del cartel cuando faltó leer algo de la red.
   "src/evento.ts": [["location.reload()", "toque"]],
   "src/evento-de-ahora.ts": [["location.assign(dir)", "toque"], ["location.reload()", "toque"]],
+  "src/ingreso/plata.ts": [["location.reload()", "toque"]],
   "src/juntos/mundo/noche.ts": [['location.assign("/")', "toque"], ["location.reload()", "toque"]],
   "src/marca-de-empresa/en-el-creador.ts": [["location.assign(d)", "toque"]],
   "src/marca-de-empresa/en-la-cuenta.ts": [["location.assign(d)", "toque"]],

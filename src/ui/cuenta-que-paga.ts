@@ -19,6 +19,11 @@ export interface ParaLaQuePaga {
   sigue(): boolean;
   /** El sorteo de la página sigue siendo el del panel (su resultado). Con otro sorteo en marcha la cuenta no cambia. */
   esElResultado(): boolean;
+  /**
+   * La cuenta ya se abrió aparte y se comprobó que es suya (`src/ingreso/mis-dolares.ts`): solo se pone en la página, para ver o cargar sus
+   * dólares (#725). Es una visita: mientras dura no se sella, y la vuelta la trae `volver`.
+   */
+  yaAbierta?: string;
 }
 
 export interface LaQuePaga {
@@ -35,6 +40,8 @@ export interface LaQuePaga {
    * marcha espera a que la página quede quieta, y solo pone la sesión propia guardada si es de la misma persona que pagó.
    */
   volver?(): void;
+  /** La cuenta de la página está de visita (`ParaLaQuePaga.yaAbierta`): con ella no se sella. */
+  deVisita?(): boolean;
   /** La cuenta de la página es esta, retomada para pagar y no elegida por la persona. */
   esLaRetomada?(cuenta: string): boolean;
   /** Si la cuenta de la página es esta, retomada para pagar: de qué persona de la sesión propia (su clave). Si no, null. */
@@ -42,8 +49,9 @@ export interface LaQuePaga {
   /**
    * La persona va a elegir su cuenta en Google: la que quedó guardada en este navegador se cierra antes. Si no, el proveedor devuelve
    * esa misma cuenta sin preguntar, y en una compu compartida puede ser de otra persona. La cuenta que está en la página no se toca.
+   * `soloSiEstaLibre`: si otra pestaña la está usando no se cierra ni queda anotado para después, y devuelve `false` (#725).
    */
-  soltar?(): void;
+  soltar?(soloSiEstaLibre?: boolean): boolean | void;
 }
 
 let laQuePaga: LaQuePaga = { hay: () => false, retomar: async () => null };
@@ -68,6 +76,24 @@ export function volverALaPropia(): void {
     laQuePaga.volver?.();
   } catch {
     /* queda la cuenta que paga, como antes */
+  }
+}
+
+/** La cuenta de la página está de visita, para ver o cargar los dólares (`LaQuePaga.deVisita`). Nunca lanza. */
+export function deVisitaEnLosDolares(): boolean {
+  try {
+    return laQuePaga.deVisita?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Como `soltarLaGuardada`, pero sin tocar la que usa otra pestaña: entonces devuelve `false`. Nunca lanza. */
+export function soltarLaGuardadaSiEstaLibre(): boolean {
+  try {
+    return laQuePaga.soltar?.(true) !== false;
+  } catch {
+    return true;
   }
 }
 

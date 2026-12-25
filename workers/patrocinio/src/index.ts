@@ -27,10 +27,11 @@
  * Solo en mainnet con ALTAS=1 y SORTEO_SERVIDOR=1, abierta desde el sitio, ver `sorteadora.ts`:
  *   POST /v1/sorteo {"sorteo","firma"}   el `draw` de un sello del portero, mandado desde la cuenta sorteadora
  *
- * Solo en mainnet con ALTAS=1 y PAGOS_PREMIO=1 o RETIROS=1, abierta desde el sitio y sin sesión, ver `pagos-ruta.ts`:
- *   POST /v1/patrocinio/pago {"forma":"premio"|"retiro","xdr"}   la comisión de un pago de premio o de un retiro, cada uno con su costo
+ * Solo en mainnet con ALTAS=1 y PAGOS_PREMIO=1, RETIROS=1 o PAGOS_COMPRA=1, abierta desde el sitio y sin sesión, ver `pagos-ruta.ts`:
+ *   POST /v1/patrocinio/pago {"forma":"premio"|"retiro"|"compra","xdr"}   la comisión de un pago de premio o de un retiro, cada uno con su
+ *        costo, o de la compra de una orden
  *        200 {hash, forma, vence, status, estado}   Sus errores traen `pudoSalir`. Lo que paga y lo que mira: `pagos-servicio.ts`.
- *   Con alguna de las dos prendida, `GET /v1/patrocinio/cupo` suma el bloque `pagos` y `/estado` el suyo.
+ *   Con alguna prendida, `GET /v1/patrocinio/cupo` suma el bloque `pagos` y `/estado` el suyo.
  *
  * Solo en mainnet con ALTAS=1 y ALTAS_PREMIO=1, con la sesión de Google de quien organiza, ver `altas-premio.ts` y `rutas-altas.ts`:
  *   POST /v1/alta/premio {"sorteo","puesto","cuenta"}   quien organiza deja entrar a la cuenta de quien ganó un puesto de su sorteo
@@ -109,7 +110,7 @@ import { cors, json, origenPermitido } from "./http";
 import { llamaA } from "./lista-blanca";
 import type { FormaDePago } from "./pagos-lista";
 import { atenderPagoClasico } from "./pagos-ruta";
-import { type PorteroDePagos, armarPorteroDePagos, pagosPrendidos, vueltaDeAlarma } from "./pagos-servicio";
+import { type OrdenesDeCompra, type PorteroDePagos, armarPorteroDePagos, pagosPrendidos, vueltaDeAlarma } from "./pagos-servicio";
 import { UsoDePagos } from "./pagos-uso";
 import { Planes } from "./plan";
 import { ESPERA_CREDITOS_MS, type Pollar, pollarDe } from "./pollar";
@@ -1052,11 +1053,18 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         firmante: this.firmante,
         cuentaPatrocinadora: cuentaPatrocinadoraDe(this.env),
         modo: () => portero.modo(),
+        ordenes: () => this.ordenesDeCompra(),
         alQuedarEnElAire: () => void this.programar(),
         registrar,
       }),
       registrar,
     );
+  }
+
+  /** Lo que mira la compra de las órdenes: el mismo lector y las mismas tablas que la venta. null sin la cuenta de cobros. */
+  private ordenesDeCompra(): OrdenesDeCompra | null {
+    const { cobros, lector } = this;
+    return cobros && lector ? { leer: (desde) => lector.leerDesde(desde), ver: (id, ahora) => cobros.ordenDeCompra(id, ahora) } : null;
   }
 
   /**
@@ -1371,8 +1379,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   }
 
   /**
-   * `POST /v1/patrocinio/pago` (solo mainnet): la comisión de la red de un pago de premio o de un retiro. Cualquier error que se
-   * escape sale como 500 `interno`, con `pudoSalir` según el hash del sobre: verdadero solo si ese pago sigue reservado o enviado.
+   * `POST /v1/patrocinio/pago` (solo mainnet): la comisión de la red de un pago de premio, de un retiro o de una compra. Cualquier
+   * error que se escape sale como 500 `interno`, con `pudoSalir` según el hash del sobre: verdadero solo si ese pago sigue reservado o enviado.
    */
   async pagoClasico(forma: FormaDePago, xdr: string, campana: PremioDicho | null = null): Promise<Respuesta> {
     try {

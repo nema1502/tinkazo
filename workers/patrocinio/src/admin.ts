@@ -22,7 +22,8 @@
  *     POST /v1/admin/compras/cerrar   {compra, ref} | {usuario, ref}       200 {ok, repetido, compra, producto, motivo, cargada, reemplazadas}
  *     POST /v1/admin/compras/soltar   {ref}                                200 {ok, soltadas, reserva}
  *          404 compra   409 orden-con-pago | compra-pagada   502 red   (anula una compra con QR que no se pagó)
- *     POST /v1/admin/pagos/pausar | reanudar  {forma:"premio"|"retiro"|"alta-premio"|"todas"}   200 {pausadas:{premio, retiro, "alta-premio"}}
+ *     POST /v1/admin/pagos/pausar | reanudar  {forma:"premio"|"retiro"|"compra"|"alta-premio"|"todas"}
+ *          200 {pausadas:{premio, retiro, "alta-premio", compra?}}
  *          (pausa lo nuevo de esa forma sin desplegar: no corta sellos, sorteos ni el reenvío de lo ya reservado. Anda también con
  *          las variables de los pagos apagadas: la pausa queda en los ajustes y sobrevive a un despliegue)
  *     POST /v1/admin/pagos/tope  {presupuestoXlm?, rechazosPorDia?, altasPremioDia?}   200 {topeStroops, rechazosPorDia, altasPremioDia}
@@ -57,7 +58,15 @@ import { type Config, TECHO_ALTAS_PREMIO_DIA, TECHO_PAGOS_RECHAZADOS_DIA, TECHO_
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { type Cupos, entre } from "./cupos";
 import { json } from "./http";
-import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTE_RECHAZOS_DIA, AJUSTE_TOPE_PAGOS, AJUSTES_DE_PAUSA, limitesDePagos, topeEnCaliente } from "./pagos-uso";
+import {
+  AJUSTE_ALTAS_PREMIO_DIA,
+  AJUSTE_PAUSA_COMPRA,
+  AJUSTE_RECHAZOS_DIA,
+  AJUSTE_TOPE_PAGOS,
+  AJUSTES_DE_PAUSA,
+  limitesDePagos,
+  topeEnCaliente,
+} from "./pagos-uso";
 import type { Red } from "./red";
 import { AJUSTE_PAUSA } from "./rutas-altas";
 import type { Respuesta } from "./servicio";
@@ -67,7 +76,8 @@ export const TECHO_ALTAS_DIA = 50;
 /** Sorteos oficiales dados a mano por día (UTC). */
 export const TECHO_SORTEOS_DIA = 500;
 /** Las formas que se pausan con `pagos/pausar`. `todas` las junta. */
-const FORMAS_DE_PAUSA = ["premio", "retiro", "alta-premio"] as const;
+const FORMAS_DE_PAUSA = ["premio", "retiro", "alta-premio", "compra"] as const;
+const AJUSTE_DE = { ...AJUSTES_DE_PAUSA, compra: AJUSTE_PAUSA_COMPRA };
 const STROOPS_POR_XLM = 10_000_000;
 /** Lo más corto que se acepta de una clave de administración. */
 export const CLAVE_MINIMA = 32;
@@ -205,10 +215,11 @@ export class Administracion {
   }
 
   /**
-   * `POST /v1/admin/pagos/pausar` y `reanudar` `{forma}`: pausa o reanuda lo nuevo de una forma de pago (`premio`, `retiro` o
-   * `alta-premio`) o de las tres a la vez (`todas`). Es un ajuste, no una variable: anda sin desplegar y también con las variables
+   * `POST /v1/admin/pagos/pausar` y `reanudar` `{forma}`: pausa o reanuda lo nuevo de una forma de pago (`premio`, `retiro`,
+   * `compra` o `alta-premio`) o de todas a la vez (`todas`). Es un ajuste, no una variable: anda sin desplegar y también con las variables
    * de los pagos apagadas, así el portero puede quedar pausado antes de prender nada. No corta los sellos, los sorteos ni el
-   * reenvío de lo que ya está reservado. Otra vez es lo mismo. La bitácora lleva la forma y nada más.
+   * reenvío de lo que ya está reservado. Otra vez es lo mismo. La respuesta nombra la compra
+   * si está prendida o si se pidió por su nombre. La bitácora lleva la forma y nada más.
    */
   private pausarPagos(pausar: boolean, o: Record<string, unknown>): Respuesta {
     const { forma } = o;
@@ -216,11 +227,12 @@ export class Administracion {
     if (formas.length === 0) return r(400, { motivo: "cuerpo" });
     const ahora = this.reloj();
     this.d.cupos.transaccion(() => {
-      for (const f of formas) this.d.cupos.fijarAjuste(AJUSTES_DE_PAUSA[f], pausar ? "1" : "0", ahora);
+      for (const f of formas) this.d.cupos.fijarAjuste(AJUSTE_DE[f], pausar ? "1" : "0", ahora);
     });
     this.registrar("pagos-pausa", { forma: String(forma), pausada: pausar ? 1 : 0 });
-    const hoy = (f: (typeof FORMAS_DE_PAUSA)[number]) => this.d.cupos.ajuste(AJUSTES_DE_PAUSA[f]) === "1";
-    return r(200, { pausadas: { premio: hoy("premio"), retiro: hoy("retiro"), "alta-premio": hoy("alta-premio") } });
+    const hoy = (f: (typeof FORMAS_DE_PAUSA)[number]) => this.d.cupos.ajuste(AJUSTE_DE[f]) === "1";
+    const compra = this.d.cfg.pagosCompra || forma === "compra" ? { compra: hoy("compra") } : {};
+    return r(200, { pausadas: { premio: hoy("premio"), retiro: hoy("retiro"), "alta-premio": hoy("alta-premio"), ...compra } });
   }
 
   /**
