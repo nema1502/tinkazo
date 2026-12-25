@@ -213,6 +213,7 @@ export function crearPieza(logo: Logo, op: OpcionesPieza, alAbrir?: () => void):
     a.dataset.i = "logoHechoCon";
     a.textContent = t("logoHechoCon");
     const b = document.createElement("b");
+    b.className = "logo-firma";
     b.textContent = "Tinkazo";
     hecho.append(a, " ", b);
     pieza.append(hecho);

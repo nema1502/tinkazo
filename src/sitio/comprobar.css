@@ -70,7 +70,9 @@
 #v-hash { overflow-wrap: anywhere; }
 @media (max-width: 359px) { .s-acciones { grid-template-columns: minmax(0, 1fr); } }
 /* Con `.sitio` adelante: la hoja de la propia pregunta (`src/ui/confianza.css`) llega después y la dejaba pegada al borde izquierdo. */
-.sitio #confianza { max-width: 1164px; margin: 24px auto 0; border-radius: 18px; }
+.sitio #confianza { max-width: 1164px; margin: 24px auto 0; padding: 18px 20px; border: 0; border-radius: 18px; background: var(--s-panel); }
+.sitio .confianza-form legend { margin-bottom: 10px; font-size: 20px; font-weight: 900; }
+.sitio .confianza-form .note { margin-top: 10px; font-size: 16px; }
 @media (max-width: 1200px) { .sitio #confianza { width: calc(100% - 36px); } }
 
 /* Los premios que se pagan (`src/ui/panel-ganadores.ts`): cada quien con su premio y cómo está el pago. */
@@ -101,7 +103,10 @@
 #s-buscado { flex: none; width: 66px; height: 66px; margin-left: 10px; }
 #s-buscado > *, .s-carita > * { display: block; width: 100%; height: 100%; }
 .s-campo input { flex: 1; min-width: 0; height: 76px; padding: 0 16px; border: 0; background: none; font-size: 23px; font-weight: 800; outline: 0; -webkit-appearance: none; appearance: none; }
+/* El borde de quien se está usando lo lleva el campo entero: con el de la página, quedaba una raya entre la figura y el texto. */
+.s-campo input:focus-visible { outline: 0; }
 .s-campo input::placeholder { color: var(--muted); opacity: 1; }
+@media (max-width: 359px) { .s-campo input { padding: 0 10px; font-size: 19px; } }
 .buscar-out { min-height: 32px; margin-top: 14px; font-size: 21px; font-weight: 800; line-height: 1.3; }
 .s-lista-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-top: 26px; }
 .s-lista-t h3 { font-size: 24px; font-weight: 900; letter-spacing: -.03em; }
@@ -115,6 +120,9 @@
 .s-tecnicos { display: grid; justify-items: start; gap: 26px; padding-bottom: 90px !important; }
 .s-tecnicos > details { width: 100%; }
 #s-tecnico > * { max-width: none; }
+#s-avanzado { margin-top: 10px; }
+/* El número de la ronda está en lo que se comprobó. Al lado de quien ganó no le dice nada a nadie. */
+.s-placa-t #v-round { display: none; }
 .s-tecnico { padding: 24px 0; border-top: 2px solid var(--line); }
 .steps-code { max-width: 100%; padding: 16px; border-radius: 14px; background: #171126; color: #f6efe2; font: 500 16px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 

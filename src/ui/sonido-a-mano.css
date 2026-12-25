@@ -33,7 +33,7 @@ body[data-mundo] .sg-todos .sg-logo { margin-right: var(--sg-son, 0px); }
 body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 94px; }
 @media (max-width: 339px) { body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: 114px; } body[data-mundo] .sg-todos:has(.sg-nota) .sg-logo { margin-top: 68px; } }
 /* Con el QR al otro lado, en el más angosto la firma del logo no entra en un renglón: va en dos, y el QR no la tapa. */
-@media (max-width: 359px) { body[data-mundo] .sg-retrato:has(.sg-qr:not([hidden])) .sg-logo .logo-hecho b { display: block; } }
+@media (max-width: 359px) { body[data-mundo] .sg-retrato:has(.sg-qr:not([hidden])) .sg-logo .logo-hecho .logo-firma { display: block; } }
 /* Con todos juntos en un celular parado, al lado de cerrar está el título: va debajo de cerrar, en su misma columna. */
 @media (max-width: 699px) and (min-height: 521px) {
   .sg-todos:is(.sg-con-qr, :has(.sg-nota)):has(> #st-sound) { --sg-son: 0px; }

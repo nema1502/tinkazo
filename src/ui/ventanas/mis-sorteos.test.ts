@@ -5,6 +5,8 @@ import { ponerEtiquetas } from "../../equipos/etiquetas";
 import { clave, type Clave } from "../../personajes/clave";
 import { figuraSvg } from "../../personajes/svg";
 import { clavesDeLaGente, quienEsQuien } from "../../quien-es-quien";
+import { cualPremio } from "../../premios-vivos/cual";
+import { premioSvg } from "../../premios-vivos/svg";
 import { alguien } from "./dibujos";
 import { ponerLaGente, suGenteDe } from "../como-se-leyo";
 import { CARA_DE_MIS_SORTEOS } from "./mis-sorteos";
@@ -47,6 +49,18 @@ describe("quien ganó", () => {
     expect(l.querySelector("[data-falta]")).toBeNull();
     // El dibujo entero, con su premio en alto.
     expect(l.querySelector(".vn-persona.vn-alza.vn-oro .vn-lleva")).not.toBeNull();
+  });
+
+  it("con un premio por persona, cada una levanta el suyo, en el orden en que salieron", async () => {
+    const premio = "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo", cosas = ["Bici", "Polera", "Termo"], gano = ["Ana Quispe", "Beto Rojas", "Nora Paz"];
+    document.body.innerHTML = `<div id="l"><article class="hist-card">${CARA_DE_MIS_SORTEOS.dibujar({ premio, premios: cosas, ganaron: gano, suGente: suGenteDe(fila(LISTA, gano)) })}</article></div>`;
+    const l = document.getElementById("l") as HTMLElement;
+    ponerLaGente(l);
+    await vi.waitFor(() => expect(l.querySelectorAll(".vn-lleva")).toHaveLength(3));
+    const lleva = [...l.querySelectorAll(".vn-lleva")].map((x) => x.innerHTML);
+    const dibujo = (p: string): string => { const d = document.createElement("div"); d.innerHTML = alguien(null, { cosa: premioSvg(cualPremio(p)), oro: true }); return d.querySelector(".vn-lleva")?.innerHTML ?? ""; };
+    expect(new Set(lleva).size).toBe(3);
+    expect(lleva).toEqual(["Termo", "Polera", "Bici"].map(dibujo));
   });
 
   it("al volver a pintarse sale en el acto: la lista no se arma otra vez", async () => {

@@ -2845,7 +2845,7 @@
     background: var(--field, var(--paper)); color: var(--ink); border: 2px solid var(--ink);
   }
   /* Retirar: lo que llega es el número que más pesa. */
-  .dlg-mandar .saldo-dato:has([data-mandar="llega"]) b { font-size: 24px; font-weight: 800; }
+  .dlg-mandar .saldo-dato b[data-mandar="llega"] { font-size: 24px; font-weight: 800; }
   .saldo-dato .saldo-pista { margin-top: 6px; font-size: 15px; line-height: 1.4; color: var(--ink2); }
   .saldo-montos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
   .saldo-montos .mini { min-height: 44px; min-width: 56px; }

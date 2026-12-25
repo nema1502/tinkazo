@@ -76,12 +76,13 @@ export interface Corto {
   borrar: string;
 }
 
-/** Para las pruebas: otro servicio, otro origen, otra espera u otro `fetch`. */
+/** Para las pruebas: otro servicio, otro origen, otra espera u otro `fetch`. `callado`: si no sale, nadie lo estaba esperando y no se avisa. */
 export interface Opciones {
   servicio?: string;
   origen?: string;
   espera?: number;
   fetch?: typeof fetch;
+  callado?: boolean;
 }
 
 /**
@@ -293,12 +294,12 @@ export function acortar(enlaceLargo: string, op: Opciones = {}): Promise<Corto |
   if (pendiente) return pendiente;
   const p = crear(ruta, op)
     .then((c) => {
-      if (!c) avisarError("corto-no-salio", "compartir");
+      if (!c && !op.callado) avisarError("corto-no-salio", "compartir");
       return c;
     })
     .catch((e: unknown) => {
       // Sin el corto, el QR sale con el enlace largo y se lee peor de lejos: se comparte igual, pero se avisa.
-      avisarError("corto-no-salio", "compartir", e);
+      if (!op.callado) avisarError("corto-no-salio", "compartir", e);
       return null;
     })
     .finally(() => enCurso.delete(k));

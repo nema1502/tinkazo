@@ -62,6 +62,8 @@ export function oirLosToques(): void {
 }
 
 export interface SorteoParaDibujar {
+  /** Lo que se lleva cada uno de `ganaron`, en su mismo orden. Sin esto, `premio` es de todos. */
+  premios?: readonly string[];
   premio: string;
   /** Quienes ganaron, si se saben y se pueden mostrar. Vacío en un sorteo sin hacer, en Turnos y en Amigo secreto. */
   ganaron: readonly string[];
