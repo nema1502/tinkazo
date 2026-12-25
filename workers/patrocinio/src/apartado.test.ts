@@ -82,6 +82,8 @@ async function mesa(env: Partial<Env> = PRENDIDO) {
   };
   return { ...s, e, p, conEventos, empresa, sellar, evento, apartado, mandarPremio };
 }
+/** Una huella que nunca es la misma: las de un sello salen al azar, y una de cada 256 ya empieza con ff. */
+const otraHuella = (h: string): string => (h.startsWith("ff") ? "00" : "ff") + h.slice(2);
 /** Un sello directo en los cupos: para cuando la prueba corre el reloj días, que la transacción de verdad ya habría vencido. */
 const reservado = (m: Awaited<ReturnType<typeof mesa>>, k: Keypair, letra: string): boolean =>
   m.e.cupos.reservar(
@@ -272,7 +274,7 @@ describe("lo apartado se suelta", () => {
       let ultimo = "";
       for (let i = 0; i < veces; i++) ultimo = (await m.sellar(k)).hash;
       expect(m.apartado()?.[de]).toBe(FIRMA);
-      expect(m.e.cupos.reservar({ hash: ultimo.replace(/^../, "ff"), cuenta: k.publicKey(), metodo: "draw", estimado: 100_000, vence: m.e.ahora / 1000 + 60, selloHash: ultimo }, m.e.ahora, lim).ok).toBe(true);
+      expect(m.e.cupos.reservar({ hash: otraHuella(ultimo), cuenta: k.publicKey(), metodo: "draw", estimado: 100_000, vence: m.e.ahora / 1000 + 60, selloHash: ultimo }, m.e.ahora, lim).ok).toBe(true);
       expect(m.apartado()?.[de]).toBe(0);
     }
   });

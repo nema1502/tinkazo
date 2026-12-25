@@ -28,6 +28,8 @@ const h = vi.hoisted(() => {
     /** El camino del botón es el de la llave. */
     tomaElBoton: false,
     conLlave,
+    /** Lo que baja como lo de la llave del botón. Lo cambia cada prueba con `bajaAsi`. */
+    queBaja: (): unknown => h.moduloDeLaLlave(),
     /** La llave del botón: el toque sella enseguida, con la cuenta de este aparato (una C) como organizadora en el contrato. */
     moduloDeLaLlave: () => ({
       caminoDelBoton: (): boolean => h.tomaElBoton,
@@ -112,9 +114,19 @@ vi.mock("./sin-sello", () => ({ reintentarSello: async () => undefined }));
 vi.mock("../logo-guardado", () => ({ logoParaSellar: () => null }));
 vi.mock("./history", () => ({ remember: (...a: unknown[]) => h.remember(...a), renderHistory: () => undefined, historyOf: () => h.historia }));
 vi.mock("./sin-sello-textos", () => ({ claveDelSello: () => "", ponerTextoDelSello: () => undefined, sinSelloAhora: () => false }));
-// La llave del botón: el toque sella enseguida. Lo que tiene que bajar tarde o nunca lo cambia cada prueba con `vi.doMock` (el
+// La llave del botón: el toque sella enseguida. Lo que tiene que bajar tarde o nunca lo cambia cada prueba con `bajaAsi` (el
 // resultado de esta fábrica queda guardado aunque se reinicien los módulos).
-vi.mock("./llave-sello", () => h.moduloDeLaLlave());
+vi.mock("./llave-sello", () => h.queBaja() as Record<string, unknown>);
+
+/**
+ * Cómo baja lo de la llave del botón desde acá. Se registra otra vez para que lo ya bajado no quede guardado, y siempre la misma fábrica, que
+ * lee `queBaja` recién cuando la llaman: si algo de la prueba anterior todavía estaba bajando, dos registros pueden quedar puestos al revés, y
+ * con una fábrica distinta en cada uno ganaba la de la prueba anterior (fallaba una de cada quince corridas con la máquina cargada).
+ */
+function bajaAsi(fabrica: () => unknown): void {
+  h.queBaja = fabrica;
+  vi.doMock("./llave-sello", () => h.queBaja() as Record<string, unknown>);
+}
 
 function armarPagina(): void {
   document.body.innerHTML = `<button id="btn-freeze"></button><p id="sellar-modo" style="display:none"></p><input id="prize" value="Una mochila"><input id="nw" type="number" value="1"><div id="seal-status"></div>${["freeze-hint", "free-rule", "sec-frozen", "k-n", "k-digest", "k-status", "frozen-ts", "wheel-cap", "wait-box", "wait-round", "wait-left"].map((id) => `<div id="${id}"></div>`).join("")}<button id="btn-draw"></button><button id="g-wheel"></button>`;
@@ -286,7 +298,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     vi.useRealTimers();
     sessionStorage.clear();
     // Lo de la llave del botón vuelve a bajar enseguida (esto también saca la que quedó colgada).
-    vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+    bajaAsi(() => h.moduloDeLaLlave());
     vi.unstubAllGlobals();
   });
 
@@ -313,7 +325,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("mientras el toque espera lo de la llave, la página sabe que sigue en curso, y si no llega lo suelta", async () => {
     vi.useFakeTimers();
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const { claveDe } = await import("../llave/estado");
     const { marcaPara } = await import("../llave/dueno");
     localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno: marcaPara("GSESION") }]));
@@ -350,7 +362,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   it("si lo de la llave del botón no baja a tiempo, el toque siguiente sigue por el camino de hoy (nada quedaba sin resolver)", async () => {
     vi.useFakeTimers();
     // La conexión se colgó: lo de la llave del botón no baja nunca.
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const { claveDe } = await import("../llave/estado");
     const { marcaPara } = await import("../llave/dueno");
     localStorage.setItem(claveDe("testnet", "cuentas"), JSON.stringify([{ cuenta: C_DE_PRUEBA, dueno: marcaPara("GSESION") }]));
@@ -414,7 +426,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     let llegar: () => void = () => undefined;
     const llega = new Promise<void>((r) => (llegar = r));
     // Lo de la llave del botón, que acá solo cuenta el toque (lo que decide su camino lo prueban sus propias pruebas).
-    vi.doMock("./llave-sello", async () => {
+    bajaAsi(async () => {
       await llega;
       return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), Promise.resolve()) };
     });
@@ -438,7 +450,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     dondeSeOfrece();
     selloQueNoTermina();
     vi.useFakeTimers();
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     void f.freeze().catch(() => undefined);
@@ -454,7 +466,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   it("si mientras esperaba la persona hizo otra cosa, no sella sola: pide otro toque, sin error, y ese sella como siempre", async () => {
     dondeSeOfrece();
     vi.useFakeTimers();
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     void f.freeze().catch(() => undefined);
@@ -475,7 +487,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     dondeSeOfrece();
     let llegar: () => void = () => undefined;
     const llega = new Promise<void>((r) => (llegar = r));
-    vi.doMock("./llave-sello", async () => {
+    bajaAsi(async () => {
       await llega;
       return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), null) };
     });
@@ -499,7 +511,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     dondeSeOfrece();
     selloQueNoTermina();
     vi.useFakeTimers();
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     void f.freeze().catch(() => undefined);
@@ -514,7 +526,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("con un aparato que ya se sabe que no sirve para la llave, el toque sella enseguida aunque lo de la llave del botón esté bajando", async () => {
     dondeSeOfrece(false);
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     // La primera pintada del botón baja lo que se mira antes del módulo, y eso mira el aparato, que contesta enseguida.
     f.refreshFreezeLabel();
@@ -529,7 +541,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     const { claveDeAhoraNo } = await import("../llave/sin-resolver");
     const { marcaPara } = await import("../llave/dueno");
     localStorage.setItem(claveDeAhoraNo("testnet"), JSON.stringify([{ dueno: marcaPara("GSESION"), desde: Date.now() - 1000 }]));
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
@@ -541,7 +553,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   it("quien ya selló con la cuenta del proveedor (lo dice Mis sorteos) sella enseguida aunque lo de la llave del botón esté bajando", async () => {
     dondeSeOfrece();
     h.historia = [{ organizer: "GSESION", id: "7", contract: "CREAL", names: ["Ana", "Beto"] }];
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
@@ -553,7 +565,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   it("un sorteo sellado con la llave en Mis sorteos no cuenta como sellado con la cuenta del proveedor: el toque espera", async () => {
     dondeSeOfrece();
     h.historia = [{ organizer: "GSESION", id: "7", contract: "CREAL", llave: C_DE_PRUEBA, names: ["Ana", "Beto"] }];
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
@@ -565,7 +577,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
   it("si la primera bajada de lo de la llave del botón falló, el toque de quien entró con Google la vuelve a pedir y sigue con ella", async () => {
     dondeSeOfrece();
     let veces = 0;
-    vi.doMock("./llave-sello", async () => {
+    bajaAsi(async () => {
       veces += 1;
       if (veces === 1) throw new Error("sin conexión");
       return { ...h.moduloDeLaLlave(), sellarConLlave: () => (h.conLlave(), Promise.resolve()) };
@@ -585,7 +597,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
 
   it("donde la llave no se ofrece, el toque sella como siempre aunque lo de la llave del botón esté bajando", async () => {
     // La llave de la red principal fuera de su anfitrión.
-    vi.doMock("./llave-sello", () => new Promise(() => undefined));
+    bajaAsi(() => new Promise(() => undefined));
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
@@ -598,7 +610,7 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     vi.useFakeTimers();
     let llegar: () => void = () => undefined;
     const llega = new Promise<void>((r) => (llegar = r));
-    vi.doMock("./llave-sello", async () => {
+    bajaAsi(async () => {
       await llega;
       return h.moduloDeLaLlave();
     });
@@ -673,14 +685,14 @@ describe("vuelta 4: la guarda de freeze.ts lee lo mismo que el módulo (las clav
 
 describe("lo de la llave del botón se baja solo para quien puede sellar con ella", () => {
   afterEach(() => {
-    vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+    bajaAsi(() => h.moduloDeLaLlave());
   });
 
   /** Pinta el botón y dice si se bajó lo de la llave. */
   async function seBaja(): Promise<boolean> {
     vi.resetModules();
     let bajadas = 0;
-    vi.doMock("./llave-sello", () => {
+    bajaAsi(() => {
       bajadas += 1;
       return h.moduloDeLaLlave();
     });
