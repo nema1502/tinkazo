@@ -1,11 +1,11 @@
 /**
  * Una línea que hay que ver apenas se llega (el cupón del enlace, a dónde llega un premio): va justo debajo de la cabecera. En la
- * herramienta, donde el lugar del juego tapa la página entera, esa línea quedaba detrás y su botón no se podía tocar: ahí va arriba de la
- * tecla. Con la lista vacía esa tecla no está a la vista (su mesa va escondida) y va en la hoja, arriba de Traé a tu gente, en un lugar que
- * es de todas las líneas: una debajo de la otra, y la escena les deja el alto que de verdad tienen. Al pasar de una a otra la línea se muda
- * sola, la misma, con su botón y lo que ya decía.
+ * herramienta, donde el lugar del juego tapa la página entera, esa línea quedaba detrás y su botón no se podía tocar: ahí va en la hoja, al
+ * pie de la escena, en un lugar que es de todas las líneas: una debajo de la otra, y la escena les deja el alto que de verdad tienen. No van
+ * con la tecla, que queda pegada abajo: en una pantalla chica taparían cómo salen los premios. La que sale con el resultado (`conLaTecla`) sí,
+ * porque ahí la escena es de quien ganó. Al pasar de un lugar a otro la línea se muda sola, la misma, con su botón y lo que ya decía.
  */
-const lineas = new Set<HTMLElement>();
+const lineas = new Map<HTMLElement, boolean>();
 let mira: MutationObserver | null = null;
 
 /** El lugar de las líneas en la hoja. */
@@ -19,12 +19,12 @@ function lugarEnLaHoja(hoja: HTMLElement): HTMLElement {
   return lugar;
 }
 
-function ubicar(linea: HTMLElement): void {
+function ubicar(linea: HTMLElement, conLaTecla: boolean): void {
   const tecla = document.body.hasAttribute("data-mundo-vivo") ? document.getElementById("tecla") : null, cabecera = document.querySelector("header");
-  const mesa = tecla?.closest<HTMLElement>("#momento-mesa"), hoja = mesa?.hidden === true ? mesa.closest<HTMLElement>(".mu-hoja") : null;
+  const mesa = tecla?.closest<HTMLElement>("#momento-mesa"), hoja = !conLaTecla || mesa?.hidden === true ? tecla?.closest<HTMLElement>(".mu-hoja") : null;
   const lugar = hoja ? lugarEnLaHoja(hoja) : tecla;
-  // La mesa se esconde y vuelve con la lista: la línea la sigue.
-  if (mesa) mira?.observe(mesa, { attributeFilter: ["hidden"] });
+  // La mesa se esconde y vuelve con la lista: la que va con la tecla la sigue.
+  if (mesa && conLaTecla) mira?.observe(mesa, { attributeFilter: ["hidden"] });
   if (lugar ? linea.parentElement === lugar && (lugar !== tecla || lugar.firstElementChild === linea) : linea.isConnected && !linea.closest("main")) return;
   const foco = linea.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   if (lugar) lugar.prepend(linea);
@@ -33,17 +33,17 @@ function ubicar(linea: HTMLElement): void {
   foco?.focus({ preventScroll: true });
 }
 
-export function ponerBajoLaCabecera(linea: HTMLElement): void {
-  lineas.add(linea);
+export function ponerBajoLaCabecera(linea: HTMLElement, conLaTecla = false): void {
+  lineas.set(linea, conLaTecla);
   if (!mira && typeof MutationObserver === "function") {
     mira = new MutationObserver(() => {
-      for (const l of lineas) {
+      for (const [l, suTecla] of lineas) {
         // La que ya se sacó no vuelve.
-        if (l.isConnected) ubicar(l);
+        if (l.isConnected) ubicar(l, suTecla);
         else lineas.delete(l);
       }
     });
     mira.observe(document.body, { attributeFilter: ["data-mundo-vivo"] });
   }
-  ubicar(linea);
+  ubicar(linea, conLaTecla);
 }

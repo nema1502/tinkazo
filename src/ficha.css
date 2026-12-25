@@ -747,6 +747,11 @@
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants :is(#ya-ganaron-texto, #again-note) { min-width: 0; overflow-wrap: anywhere; }
   /* La línea del premio vacía sigue en la página, para el lector de pantalla (styles.css): solo sin su ícono. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .aviso-premio:empty::before { content: none; }
+  /* Con el zoom al doble el dibujo y los costados le sacaban el lugar al texto, y se partían las palabras. */
+  @media (max-width: 260px) {
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #prize-corto:not(:empty) { padding-inline: 6px; }
+    body[data-vista="app"][data-tab="nuevo"] main #sec-participants #prize-corto[data-ico]::before { display: none; }
+  }
   /* Sin nada que decir, solo Deshacer: el botón, sin recuadro. */
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants #lista-cuidado:has(> p:empty) { padding: 0; background: none; }
   body[data-vista="app"][data-tab="nuevo"] main #sec-participants .part-pregunta-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
@@ -974,7 +979,6 @@ body[data-vista="app"] main #sec-participants .momento-fila-premio::before { pos
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 50px; padding: 8px 10px 8px 40px; font-family: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px; box-shadow: none; }
 body[data-vista="app"] main #sec-participants .momento-fila-premio > input::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
-body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
 body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
 /* El tacho dice Sacar debajo del dibujo, en 14 px como toda letra secundaria: solo el tacho se ensancha lo que pida su palabra

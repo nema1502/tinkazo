@@ -313,6 +313,11 @@ describe("el nombre de los turnos", () => {
     premio().value = "Orden de turnos del grupo";
     expect(turnos.ajustarPremioDeTurnos()).toBe("Turnos: Orden de turnos del grupo");
     expect(premio().value).toBe("Turnos: Orden de turnos del grupo");
+    // Sesenta letras que pesan tres bytes no entran en el sello, y la red lo rechazaba.
+    premio().value = `Turnos: ${"獎".repeat(52)}`;
+    expect(turnos.ajustarPremioDeTurnos()).toBe("Turnos…");
+    premio().value = `Turnos ${"🎁".repeat(45)} 1 Bs`;
+    expect(turnos.ajustarPremioDeTurnos()).toBe("Turnos");
   });
 
   it("al cambiar de idioma, el nombre por defecto se traduce y uno escrito no se toca", async () => {

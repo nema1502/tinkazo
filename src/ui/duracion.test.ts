@@ -7,7 +7,7 @@ import { setLang } from "../i18n";
 import { app, segundosDelShow, setSorteoPorArmar, type Frozen, type SorteoPorArmar } from "../state";
 import { duracionDicha, etiquetaDelRitmo, pintarRitmos, segundosDeAUno } from "./duracion";
 import { enMinutos } from "./en-minutos";
-import { olvidarJuegosDeLosPremios, ponerJuegoDelPremio } from "./juego-por-premio";
+import { juegoDelPremio, olvidarJuegosDeLosPremios, ponerJuegoDelPremio } from "./juego-por-premio";
 
 /** Lo que dice el selector de duración: si cada premio sale en su juego, es lo de uno y lo aclara. */
 const armar = (mas: Partial<SorteoPorArmar> = {}): void => setSorteoPorArmar(() => ({ juego: "race", personas: 8, premios: 1, ...mas }));
@@ -37,6 +37,25 @@ it("con la lista sellada manda lo que se decidió al sellar, y no lo que se est�
     app.frozen = sello(decidido);
     expect(duracionDicha("normal"), String(decidido)).toBe(dice);
   }
+});
+
+it("con diez premios, cada uno en su juego, lo que se dijo al armar es lo mismo que después de sellar", async () => {
+  const { armarMeta } = await import("./premios"), { lugaresDeMeta } = await import("./lugares-de-meta");
+  const premios = ["Polera", "Stickers", "Taza", "Termo", "Gorra", "Buzo", "Bolsa de tela", "Libreta", "Entrada doble al cine", "Canasta de frutas"], personas = 16;
+  document.body.dataset.mundo = "1";
+  premios.forEach((p, k) => ponerJuegoDelPremio(p, k % 3 ? "race" : k % 2 ? "guajojo" : "wheel"));
+  const juegos = premios.map((p, van) => juegoDelPremio(p, { quedan: personas - van, todos: personas, premios: 10 }));
+  armar({ porPremio: true, premios: 10, personas, juegos });
+  const antes = duracionDicha("normal"), prize = armarMeta([...premios].reverse(), "es");
+  expect(new TextEncoder().encode(prize).length).toBeLessThanOrEqual(160);
+  expect(lugaresDeMeta(prize)).toHaveLength(10);
+  app.frozen = { ...sello(false), prize, numWinners: 10, names: Array.from({ length: personas }, (_, i) => `Persona ${i + 1}`) };
+  const despues = duracionDicha("normal");
+  delete document.body.dataset.mundo;
+  sessionStorage.clear();
+  olvidarJuegosDeLosPremios();
+  expect(antes).toMatch(/ min en total$/);
+  expect(despues).toBe(antes);
 });
 
 it("con juegos distintos no hay un tiempo por premio: dice el de todos, antes y después de sellar", () => {

@@ -14,22 +14,33 @@ body[data-ventanas] :is(.cupon-franja-b, .in-premio button) { min-height: 48px; 
 body[data-ventanas] .cupon-franja-b.cupon-franja-x { background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto); }
 body[data-ventanas] .cupon-franja-b:focus-visible { outline-color: var(--vn-tinta); }
 body[data-ventanas] .cupon-franja-enlace { border: 0; border-radius: 12px; background: var(--vn-hundido); box-shadow: inset 0 0 0 2px var(--vn-borde); color: var(--vn-tinta); }
-/* En la herramienta el lugar del juego tapa la página: la línea va arriba de la tecla (bajo-la-cabecera.ts), por delante de la gente. Con la
-   lista cerrada no está: el sorteo no se interrumpe. */
-body[data-mundo-vivo] main #sec-participants :is(#tecla#tecla, .mu-lineas) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: fit-content; max-width: 100%; margin: 0 auto 12px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--vn-panel); color: var(--vn-tinta); font-size: 16px; font-weight: 700; line-height: 1.35; text-align: center; }
-body[data-mundo-despues] main #sec-participants :is(#tecla#tecla, .mu-lineas) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { display: none; }
-@media (max-width: 699px) { body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { width: auto; max-width: none; margin-left: -102px; } }
-@media (max-height: 480px) { body[data-mundo-vivo] main #sec-participants :is(#tecla#tecla, .mu-lineas) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { margin-bottom: 8px; padding: 4px 10px; } }
-/* Con la lista vacía van en la hoja, una debajo de la otra, al pie de la escena, que les deja su alto: no tapan a nadie. */
+/* En la herramienta el lugar del juego tapa la página: la línea va en la hoja, al pie de la escena (bajo-la-cabecera.ts), por delante de la
+   gente. Con la lista cerrada no está: el sorteo no se interrumpe. */
+body[data-mundo-vivo] main #sec-participants :is(.mu-lineas, #_#_) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: fit-content; max-width: 100%; margin: 0 auto 12px; padding: 10px 14px; border: 0; border-radius: 15px; background: var(--vn-panel); color: var(--vn-tinta); font-size: 16px; font-weight: 700; line-height: 1.35; text-align: center; }
+body[data-mundo-despues] main #sec-participants :is(.mu-lineas, #_#_) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { display: none; }
+@media (max-height: 480px) { body[data-mundo-vivo] main #sec-participants :is(.mu-lineas, #_#_) > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar) { margin-bottom: 8px; padding: 4px 10px; } }
+/* Una debajo de la otra, y la escena les deja su alto: no tapan a nadie. Con la lista vacía quedan pegadas arriba de Traé a tu gente. Con
+   gente bajan con la escena, y pegada queda solo la tecla. */
 body[data-mundo-vivo] main #sec-participants .mu-lineas { position: sticky; bottom: 78px; z-index: 3; grid-area: 1 / 1 / 2 / -1; align-self: end; justify-self: center; display: flex; flex-direction: column; gap: 8px; max-width: 100%; }
 body[data-mundo-vivo] main #sec-participants .mu-lineas > :is(#cupon-franja, #in-premio, #premio-espera, #premios-sin-mandar):not(#_#_) { margin-bottom: 0; }
+body[data-mundo-vivo] main #sec-participants .mu-lineas:has(~ #momento-mesa:not([hidden])) { position: relative; bottom: 12px; }
 @media (min-width: 1100px) { body[data-mundo-vivo] main #sec-participants .mu-lineas { grid-column: 3; } }
-body[data-mundo-vivo] .mu-hoja:has(> .mu-lineas > *) > .mu-escena { padding-bottom: calc(var(--mu-lineas, 62px) + 24px); }
-/* En un celular va en un solo renglón con su botón, para que la acción de abajo siga a la vista en uno chico. */
-@media (min-width: 300px) and (max-width: 699px) {
-  body[data-mundo-vivo] main #sec-participants :is(#tecla#tecla, .mu-lineas) > #premios-sin-mandar { flex-wrap: nowrap; text-align: left; }
-  #premios-sin-mandar > .cupon-franja-b { flex: none; }
+body[data-mundo-vivo]:not([data-mundo-despues]) .mu-hoja:has(> .mu-lineas > *) > .mu-escena { padding-bottom: calc(var(--mu-lineas, 62px) + 24px); }
+/* Con gente, la nota y las líneas suben delante de ella: en una compu entran con la tecla, sin bajar la hoja. En un celular eso taparía
+   cómo salen los premios: ahí la gente les deja su lugar mientras haya una. */
+@media (min-width: 700px) and (min-height: 481px) {
+  body[data-mundo-vivo]:not([data-mundo-despues]) .mu-hoja:has(> .mu-lineas > *):has(> #momento-mesa:not([hidden])) .mu-publico { margin-bottom: -76px; }
+  .mu-hoja:has(> .mu-lineas > *) > .mu-escena > :is(.mu-junto, .mu-nota) { position: relative; z-index: 95; }
 }
+@media (max-width: 699px) { body[data-mundo-vivo]:not([data-mundo-despues]) .mu-hoja:has(> .mu-lineas > *):has(> #momento-mesa:not([hidden])) .mu-publico { display: none; } }
+/* En un celular el aviso va en un solo renglón con su botón, para que entre arriba de la tecla. */
+@media (min-width: 300px) and (max-width: 699px) {
+  body[data-mundo-vivo] main #sec-participants :is(.mu-lineas, #_#_) > :is(#premios-sin-mandar, #premio-espera, #in-premio, #cupon-franja:not(:has(> :nth-child(3)))) { flex-wrap: nowrap; text-align: left; }
+  .mu-lineas > * > button { flex: none; max-width: 50%; }
+}
+/* El cupón que pide entrar ocupa el lugar de Estás sin cuenta: dice lo mismo, con el botón para resolverlo, y así entra arriba de la tecla.
+   Con otra línea puede quedar escondido (acá abajo): ahí la nota sigue. */
+.mu-hoja:has(> .mu-lineas > [data-modo="entrar"]:only-child) > .mu-escena > .mu-nota[data-sin-cuenta] { display: none; }
 /* En una pantalla baja el cupón, que sigue guardado, espera a las otras. Los premios que la empresa debe y el que la persona ganó son dos
    cosas distintas: van las dos, y una sola donde no entran con Traé a tu gente a la vista. */
 @media (max-height: 800px) { .mu-lineas:has(> :not(#cupon-franja)) > #cupon-franja:not(#_#_#_#_) { display: none; } }

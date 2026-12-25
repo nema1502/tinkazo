@@ -1,7 +1,7 @@
 import "./juntos.css";
 import { conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
-import { getLang, setLang, t, type Lang } from "../i18n";
+import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { LCOLORS, app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, setShowJunto, type Beacon } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { isMuted, silenciarPorAhora } from "../sound";
@@ -30,8 +30,8 @@ import { avisarEnlaceRoto, compartirElSorteo, enlaceDelComprobante, nombresDeGan
 import { EsAmigoSecreto, NoCoincide, mirarUnaVez, type Leer } from "../ui/espectador-cadena";
 import type { DatosEspectador } from "../ui/espectador-enlace";
 import { conTarjeta, segundosDelJuego } from "../ui/espectador-regla";
-import { premioDeLugarEn } from "../ui/lugares-de-meta";
-import { lugaresVistos } from "../ui/orden-de-premios";
+import { lugaresDeMeta, mirarElDeOtro, premioDeLugarEn } from "../ui/lugares-de-meta";
+import { lugaresVistos, premiosEnLaEspera } from "../ui/orden-de-premios";
 import { papelPicado } from "../ui/papel-picado";
 import { vieneUnShow } from "../ui/show/enganche";
 import { crearCaras, type Caras } from "./caras";
@@ -236,6 +236,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const estabaCallada = isMuted();
   silenciarPorAhora(true);
   setSoloMirar(true);
+  mirarElDeOtro(true);
   setCadenaEnElShow(false);
   document.getElementById("st-skip")?.setAttribute("hidden", "");
   const leer = op.leer ?? leerHoja;
@@ -367,11 +368,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const n = paraMostrar(l.n);
     return seCuentaPorPersona(l.n, modesVisible()) ? n.map(nombreDePersona) : n;
   };
-  /** Con un premio por lugar, el texto sellado los trae todos con su rótulo: en la espera van uno al lado del otro. */
-  const loQueSeSortea = (p: Pizarra): string | null => {
-    const sueltos = Array.from({ length: p.w }, (_, k) => premioDeLugarEn(p.z ?? "", k + 1)).filter((x): x is string => !!x);
-    return sueltos.length ? sueltos.join(", ") : (p.z ?? null);
-  };
+  /** Con un premio por lugar, el texto sellado los trae todos con su rótulo: en la espera van los tres primeros que salen y cuántos más hay. */
+  const loQueSeSortea = (p: Pizarra): string | null => (p.z ? premiosEnLaEspera(p.z, T[getLang()].losPremios) : null);
   /** ¿Sos vos?, en su lugar. Con una lista de cuentas sin nombre no hay a quién buscar. */
   const ponerSoy = (si: boolean): void => {
     const lugar = caras.lugarDeSoy();
@@ -553,7 +551,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     }
     yaSalieron.add(yo);
     anotarQueSalio(noche, yo);
-    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (s.datos.z ?? ""), linea: t("jvSalisteB") });
+    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (lugaresDeMeta(s.datos.z ?? "") ? "" : (s.datos.z ?? "")), linea: t("jvSalisteB") });
     if (vestido || mios.length <= s.festejado) return true;
     s.festejado = mios.length;
     vibrar("cartel");
@@ -1274,6 +1272,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     soltarDespierta("juntos");
     fijarVersionDelEnlace(null);
     setSoloMirar(false);
+    mirarElDeOtro(false);
     capa.remove();
     vestirALaGente({ n: [] });
     // El silencio era de esta vista: lo que siga en la página suena como estaba.

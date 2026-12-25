@@ -73,7 +73,7 @@ import { campanasActivo } from "./campana/bandera";
 import { aplicarFichaMomentos } from "./ui/momentos/bandera";
 import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
-import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
+import { adelantarElMundo, alAbrirse, aplicarMundo, conLoDeLaChica, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
 import { cuidarElPersonaje, DE_LA_LISTA } from "./vestidor/puesto";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
@@ -108,7 +108,7 @@ if (aplicarFichaMomentos() || conMundo) iniciarMovimiento();
 const juegaDesdeSuCelular = conMundo && location.hash.startsWith("#participante=");
 if (juegaDesdeSuCelular) correrLaPagina();
 // Baja aparte, solo con su bandera y al abrirse la herramienta: se arma más abajo, con la mesa lista.
-const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;
+const elMundo = conMundo ? pedirElMundo(() => conLoDeLaChica(import("./ui/mundo/mundo"), () => import("./ui/mundo/despues-chica.css")), entraDirecto(location.search, location.hash)) : null;
 // El botón del sonido va adonde está la persona (#852). Viene con el mundo: no hay herramienta con música y sin dónde apagarla.
 if (elMundo) void elMundo.then((m) => m.sonidoAMano()).catch(() => undefined);
 // Desde el toque de Sellar hasta la lista siguiente, lo que está a la vista no cambia de cara ni aparece nada nuevo (docs/ux.md, principio 9).

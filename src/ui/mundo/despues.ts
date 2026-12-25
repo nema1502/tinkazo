@@ -23,7 +23,7 @@ import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
 import { estadoDeLaCuenta } from "../wallet-ui";
 import { cambioDesdeQueFalto, faltaComprobar, lasQueEntran, loQueSale, oirLaNoche, quienPuedeVolver, recordarLaNoche, seEstaReponiendo, volvio, type Salida } from "./noche";
-import { animar, anunciar, boton, decir, dibujar, enLaCompu, nodo, pum, REBOTE } from "./piezas";
+import { animar, anunciar, boton, decir, dibujar, enDosPartes, enLaCompu, nodo, pum, REBOTE } from "./piezas";
 import { conSuPremio, montarPersona, preguntarAca, type Persona } from "./persona";
 import { queToca, queVaAlLado, type AlLado, type Hace, type Lectura, type Toca } from "./toca";
 import { tx } from "./textos";
@@ -149,25 +149,6 @@ export function montarDespues(op: {
   sigue.append(dibujo, dice);
   for (const x of [nota, lado]) tecla.insertBefore(x, antesDe);
   tecla.append(sigue);
-  /**
-   * La línea de quien ganó un premio y entró con su cuenta (`../../ingreso/premio.ts`) nace debajo de la cabecera, y ahí el lugar la tapa:
-   * acá va arriba de la tecla, con su botón. Llega colgada del cuerpo de la página, y eso ya pide pintar (`mundo.ts`). Al irse el mundo
-   * vuelve a su lugar. Con la lista vacía esta tecla está escondida: la línea queda a la vista en la hoja (`../bajo-la-cabecera.ts`).
-   */
-  const traerLaDelPremio = (): void => {
-    const linea = $("in-premio");
-    if (!linea || linea.parentElement === tecla || tecla.closest("[hidden]")) return;
-    linea.classList.add("mu-nota");
-    linea.querySelector("button")?.classList.add("mu-chip");
-    tecla.insertBefore(linea, nota.parentElement === tecla ? nota : antesDe);
-  };
-  const devolverLaDelPremio = (): void => {
-    const linea = $("in-premio");
-    if (linea?.parentElement !== tecla) return;
-    linea.classList.remove("mu-nota");
-    linea.querySelector("button")?.classList.remove("mu-chip");
-    document.querySelector("header")?.after(linea);
-  };
   let hace: Hace = null;
   /** Lo que dice el botón del final de la demo: por dónde se entra lo sabe la página (`main.ts`). */
   const loDeLaDemo = (): string => document.querySelector(".demo-fin .cta-t")?.textContent?.trim() ?? "";
@@ -293,21 +274,21 @@ export function montarDespues(op: {
   function item(s: Salida, i: number): HTMLElement {
     // Lo que falta salir no lleva a ningún lado: se ve y se oye, y no es un botón.
     // En el stand nadie gana nada: se ve quién salió, y tampoco lleva a ningún lado.
-    const enVez = op.stand?.enVezDelPremio(), b = s.quien && !enVez ? boton("mu-premio mu-salio") : nodo("span", s.quien ? "mu-premio mu-salio" : "mu-premio"), premio = s.premio.trim() || t("momMasPremio"), letrero = nodo("span", "mu-letrero");
+    const enVez = op.stand?.enVezDelPremio(), b = s.quien && !enVez ? boton("mu-premio mu-salio") : nodo("span", s.quien ? "mu-premio mu-salio" : "mu-premio"), premio = s.premio.trim() || t("momMasPremio"), letrero = nodo("span", "mu-letrero"), varios = salidas.length > POCOS;
     b.dataset.i = String(i);
     b.style.setProperty("--pv-pausa", `${-((i * 1.3) % 4)}s`);
     if (s.quien) {
       if (!enVez) b.setAttribute("aria-label", tx("yaSalio", { premio, nombre: s.quien.nombre }));
       // El número que separa a dos que se llaman igual va pegado a su apellido, nunca solo en otro renglón.
-      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), conLargo(nodo("span", "mu-de-que", enVez ?? premio)));
-      b.append(conSuPremio(s, salidas.length <= POCOS ? "grande" : "chico", "mu-levanta"), letrero);
+      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), enDosPartes("mu-de-que", enVez ?? premio, varios));
+      b.append(conSuPremio(s, varios ? "chico" : "grande", "mu-levanta"), letrero);
     } else {
       b.setAttribute("role", "img");
       b.setAttribute("aria-label", tx("faltaSalir", { premio }));
       const cosa = nodo("span", "mu-cosa");
       cosa.setAttribute("aria-hidden", "true");
       dibujar(cosa, premioSvg(s.premio.trim() ? cualPremio(s.premio, getLang()) : "sorpresa"));
-      b.append(cosa, nodo("span", "mu-n", premio));
+      b.append(cosa, enDosPartes("mu-n", premio, varios));
     }
     return b;
   }
@@ -365,7 +346,6 @@ export function montarDespues(op: {
     const sellado = cerrada(), ya = revelado(), puedeVolver = !sellado && !listaBloqueada() ? quienPuedeVolver() : "";
     document.body.toggleAttribute("data-mundo-despues", sellado);
     document.body.toggleAttribute("data-mundo-salio", ya);
-    traerLaDelPremio();
     pintarLoQueSalio(ya);
     // Lo que está arriba tampoco se abre desde el toque de sortear hasta el juego.
     salieron.toggleAttribute("inert", sorteoEnMarcha());
@@ -379,8 +359,9 @@ export function montarDespues(op: {
     else teclaPintada = "";
     pintarElLado(l, puedeVolver);
     lado.hidden = !lado.childElementCount;
-    // Con menos de dos para el que sigue, la mesa se va con su tecla: la nota y la vuelta atrás quedan arriba de la que trae a la gente.
-    const casa = lado.hidden || !tecla.closest("[hidden]") ? tecla : escena;
+    // Antes de sellar, la nota y la vuelta atrás van al final de la escena: abajo queda pegada solo la tecla, y en una pantalla chica no tapan
+    // cómo salen los premios. También con menos de dos para el que sigue, cuando la mesa se va con su tecla. La lista vacía no las lleva.
+    const casa = sellado || (lado.hidden && tecla.closest("[hidden]")) ? tecla : escena;
     if (nota.parentElement !== casa) {
       const foco = document.activeElement;
       for (const x of [nota, lado]) casa.insertBefore(x, casa === tecla ? antesDe : null);
@@ -396,6 +377,7 @@ export function montarDespues(op: {
     const sin = !sellado && !op.stand && !enLaCompu() && $("again-note")?.style.display === "block" ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? t("ensBanda") : sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : sinCuentaElegido() && !ya ? t("sinCuentaLinea") : "";
     if (nota.textContent !== sin) {
       nota.textContent = sin;
+      nota.toggleAttribute("data-sin-cuenta", sin === t("sinCuentaLinea"));
       if (faltaComprobar()) anunciar(sin);
     }
     if (!laSalaMira()) persona.pintar(salidas);
@@ -422,7 +404,6 @@ export function montarDespues(op: {
       ojo.disconnect();
       dejarDeOir();
       persona.soltar();
-      devolverLaDelPremio();
       pagos.caja.remove();
       // Lo que se dijo de Compartir vivía al lado de la tecla (`../draw.ts`).
       tecla.querySelector("#compartir-aviso")?.remove();
