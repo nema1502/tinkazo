@@ -101,6 +101,7 @@ export class ContextoFalso {
       desconectado: false,
       connect(n: unknown): unknown {
         base.conectado.push(n);
+        base.desconectado = false;
         return n;
       },
       disconnect(): void {
@@ -139,7 +140,7 @@ export class ContextoFalso {
   createOscillator(): OscillatorNode {
     const o = this.nodo("oscilador");
     o.start = (cuando = 0): void => void (o.inicio = { cuando, desde: 0 });
-    o.stop = (): void => undefined;
+    o.stop = (cuando = this.currentTime): void => void (o.parada = cuando);
     return o as unknown as OscillatorNode;
   }
 
@@ -188,6 +189,29 @@ export class ContextoFalso {
   /** Como contexto de la página. */
   get comoContexto(): BaseAudioContext {
     return this as unknown as BaseAudioContext;
+  }
+
+  /** Los nodos que el hilo de audio recorre: los que llegan a la salida, suenen o no. */
+  conectados(): NodoFalso[] {
+    const llega = new Map<unknown, boolean>([[this.destination, true]]);
+    const mirar = (n: NodoFalso): boolean => {
+      const ya = llega.get(n);
+      if (ya !== undefined) return ya;
+      // Mientras se mira no llega: la sala vuelve al bus, y sin esto daría vueltas.
+      llega.set(n, false);
+      const si = !n.desconectado && n.conectado.some((d) => typeof d === "object" && d !== null && "conectado" in d && mirar(d as NodoFalso));
+      llega.set(n, si);
+      return si;
+    };
+    return this.nodos.filter(mirar);
+  }
+
+  /** De esos, las fuentes que están sonando ahora. */
+  suenan(): NodoFalso[] {
+    return this.conectados().filter((n) => {
+      const i = n.inicio as { cuando: number } | null | undefined, fin = n.parada as number | null | undefined;
+      return !!i && i.cuando <= this.currentTime && (fin == null || fin > this.currentTime);
+    });
   }
 
   /** Las fuentes de una sección de la pista (`__pista` termina en `/<seccion>`). */

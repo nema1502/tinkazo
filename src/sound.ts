@@ -5,6 +5,8 @@ import { ambiente, decidir, elegirJuego, ganador as ganadorDeArchivo, type Dispa
 import { curvaDeTecho } from "./sonidos/carrera";
 import { avisarJuego, festejoPropio, golpePropio, hayCandidatas } from "./sonidos/carrera-eleccion";
 import { pistaCallar, pistaDelJuego, pistaRemata, pistasConContexto } from "./sonidos/pistas-enganche";
+import { soltarAlTerminar } from "./sonidos/suelta";
+import { seCorto } from "./musica/como-sono";
 
 /* Sonido con WebAudio: osciladores, y archivos cuando el banco (`src/sonidos/banco.ts`) los tiene. */
 
@@ -138,6 +140,24 @@ function chain(): { ctx: AudioContext; out: GainNode } | null {
   return c;
 }
 
+/** Desde cuándo encuentran parado el audio los efectos, en ms de la página. 0 si anda. */
+let parado = 0;
+/** Un toque despierta el audio en un momento: hasta acá se lo espera. */
+const DESPIERTA_EN_MS = 300;
+/**
+ * La cadena, para un efecto de ahora. Con el audio parado (una llamada, o nadie tocó la pantalla) su hora queda congelada, y todo lo que se
+ * arme ahí saldría junto al volver, en una ráfaga: lo que no puede sonar en su momento no suena después.
+ */
+function paraUnEfecto(): { ctx: AudioContext; out: GainNode } | null {
+  const c = chain();
+  if (!c || c.ctx.state === "running") {
+    parado = 0;
+    return c;
+  }
+  parado ||= performance.now();
+  return yaTocaron() && performance.now() - parado <= DESPIERTA_EN_MS ? c : null;
+}
+
 /** Si la persona ya tocó la página: solo entonces el navegador deja reanudar el audio sin que se lo pida un gesto. */
 let huboGesto = false;
 /** También si tocó antes de que la página terminara de bajar: ese toque no lo vio nadie de acá, pero el navegador lo cuenta. */
@@ -159,7 +179,12 @@ if (typeof document !== "undefined") {
 }
 /** Lo que corta el audio sin esconder la página avisa por acá: una llamada, los auriculares que se sacan. */
 function cuidarElContexto(ctx: AudioContext): void {
-  ctx.addEventListener?.("statechange", () => void setTimeout(despertar, 250));
+  ctx.addEventListener?.("statechange", () => {
+    // Volvió: el próximo corte cuenta de nuevo sus 300 ms, aunque en el medio no haya sonado ningún efecto.
+    if (ctx.state === "running") parado = 0;
+    else seCorto();
+    setTimeout(despertar, 250);
+  });
   try {
     navigator.mediaDevices?.addEventListener?.("devicechange", despertar);
   } catch {
@@ -173,7 +198,7 @@ function cuidarElContexto(ctx: AudioContext): void {
  */
 function sonar(j: Jugada, o: Disparo): boolean {
   try {
-    const c = chain();
+    const c = paraUnEfecto();
     if (!c) return false;
     const t0 = c.ctx.currentTime;
     const src = c.ctx.createBufferSource();
@@ -192,6 +217,7 @@ function sonar(j: Jugada, o: Disparo): boolean {
     (src as AudioBufferSourceNode & { __beep?: unknown }).__beep = { ...o, id: j.id };
     src.start(t0);
     src.stop(t0 + fin + 0.02);
+    soltarAlTerminar(c.ctx, ga, t0 + fin + 0.02);
     return true;
   } catch {
     return false;
@@ -204,7 +230,7 @@ function sonar(j: Jugada, o: Disparo): boolean {
  */
 function sonarAmbiente(buffer: AudioBuffer, id: string, dur: number, curva: Float32Array, o: Disparo): boolean {
   try {
-    const c = chain();
+    const c = paraUnEfecto();
     if (!c) return false;
     const t0 = c.ctx.currentTime;
     const src = c.ctx.createBufferSource();
@@ -217,6 +243,7 @@ function sonarAmbiente(buffer: AudioBuffer, id: string, dur: number, curva: Floa
     (src as AudioBufferSourceNode & { __beep?: unknown }).__beep = { ...o, id, amb: true };
     src.start(t0);
     src.stop(t0 + dur + 0.02);
+    soltarAlTerminar(c.ctx, ga, t0 + dur + 0.02);
     return true;
   } catch {
     return false;
@@ -241,7 +268,7 @@ export function beep(f: number, d = 0.09, type: OscillatorType = "square", g = 0
 function oscilador(f: number, d: number, type: OscillatorType, g: number): void {
   if (sinEfectos()) return;
   try {
-    const c = chain();
+    const c = paraUnEfecto();
     if (!c) return;
     notaEn(c.ctx, c.out, c.ctx.currentTime, f, d, type, g);
   } catch {
@@ -279,6 +306,7 @@ export function notaEn(ctx: BaseAudioContext, out: AudioNode, t0: number, f: num
   ga.connect(out);
   o.start(t0);
   o.stop(t0 + d + 0.02);
+  soltarAlTerminar(ctx, ga, t0 + d + 0.02);
 }
 
 /**
@@ -309,7 +337,7 @@ export function beepFor(
 export function wind(gameSeconds: number, vol: number, hz0: number, hz1: number, seed: number): void {
   if (sinEfectos()) return;
   try {
-    const c = chain();
+    const c = paraUnEfecto();
     if (!c) return;
     const dur = Math.max(0.2, gameSeconds * paceFactor());
     const amb = ambiente("viento");
@@ -361,6 +389,7 @@ export function vientoEn(ctx: BaseAudioContext, out: AudioNode, t0: number, dur:
   ga.connect(out);
   src.start(t0);
   src.stop(t0 + dur + 0.02);
+  soltarAlTerminar(ctx, ga, t0 + dur + 0.02);
 }
 
 /**
@@ -370,7 +399,7 @@ export function vientoEn(ctx: BaseAudioContext, out: AudioNode, t0: number, dur:
 export function hum(f: number, gameSeconds: number, vol0: number, vol1: number): void {
   if (sinEfectos()) return;
   try {
-    const c = chain();
+    const c = paraUnEfecto();
     if (!c) return;
     const dur = Math.max(0.1, gameSeconds * paceFactor());
     const amb = ambiente("colibri");
@@ -405,6 +434,7 @@ export function hum(f: number, gameSeconds: number, vol0: number, vol1: number):
     ga.connect(c.out);
     o.start(t0);
     o.stop(t0 + dur + 0.02);
+    soltarAlTerminar(c.ctx, ga, t0 + dur + 0.02);
   } catch {
     /* sin audio */
   }
@@ -558,7 +588,12 @@ export const isMuted = (): boolean => muted;
 
 /** El contexto de audio compartido, para la música. `null` si no hay audio. */
 export function audio(): AudioContext | null {
-  return chain()?.ctx ?? null;
+  try {
+    return chain()?.ctx ?? null;
+  } catch {
+    // Hay navegadores que tienen el audio y no lo dejan armar: el juego corre igual, callado.
+    return null;
+  }
 }
 
 /**
@@ -580,6 +615,7 @@ export function unlockAudioOnGesture(): void {
       src.buffer = c.ctx.createBuffer(1, 1, 22050);
       src.connect(c.ctx.destination);
       src.start(0);
+      soltarAlTerminar(c.ctx, src, c.ctx.currentTime);
     } catch {
       /* sin audio: el sorteo sigue igual */
     }
