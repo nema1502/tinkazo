@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TEXTOS_NOMBRE } from "./nombre/textos";
 
 /** La página de una dirección con nombre (`n.ts`): adónde va cada una, y qué dice cuando no hay nada. Sin red. */
 const h = vi.hoisted(() => ({ nombre: vi.fn(), abrir: vi.fn(), logo: vi.fn() }));
@@ -15,11 +16,14 @@ let partes: Record<string, Falso>;
 vi.mock("./dom", () => ({ $: (id: string) => (partes[id] ??= { hidden: false, textContent: "", value: "", dataset: {}, focus: vi.fn(), oye: {}, addEventListener(this: Falso, e: string, f: (x: unknown) => void) { this.oye[e] = f; }, replaceChildren: () => undefined } as unknown as Falso) }));
 
 let idas: string[];
+let pestana: { title: string };
 async function abrirEn(pathname: string, search = ""): Promise<void> {
   vi.resetModules();
   partes = {};
   idas = [];
+  pestana = { title: "" };
   const ir = (u: string): void => void idas.push(u);
+  vi.stubGlobal("document", pestana);
   vi.stubGlobal("location", { pathname, search, hash: "", host: "tinkazo.app", origin: "https://tinkazo.app", replace: ir, assign: ir });
   await import("./n");
   await vi.waitFor(() => expect(idas.length > 0 || partes["n"]?.dataset["estado"] !== "abriendo").toBe(true));
@@ -124,6 +128,20 @@ describe("una dirección con nombre", () => {
       ["/privacidad", "", "/terminos.html#privacidad"],
       ["/terms", "", "/terminos.html"],
       ["/pricing", "", "/precios.html"],
+      ["/nosotros", "", "/historia.html#quien"],
+      ["/Equipo/", "", "/historia.html#quien"],
+      ["/about", "?lang=en", "/historia.html?lang=en#quien"],
+      ["/team", "", "/historia.html#quien"],
+      ["/quienes-somos", "", "/historia.html#quien"],
+      ["/prensa", "", "/marca.html#prensa"],
+      ["/press/", "?lang=en", "/marca.html?lang=en#prensa"],
+      ["/soporte", "", "/terminos.html#contacto"],
+      ["/support", "", "/terminos.html#contacto"],
+      ["/empresa", "", "/crear-campana.html"],
+      ["/blogs", "", "/blog"],
+      ["/security", "", "/seguridad.html"],
+      ["/verify", "", "/sorteo-verificable.html"],
+      ["/home", "", "/"],
     ] as const) {
       await abrirEn(ruta, busca);
       expect(idas, ruta).toEqual([va]);
@@ -171,6 +189,20 @@ describe("una dirección con nombre", () => {
     expect(h.nombre).not.toHaveBeenCalled();
     expect(estado()).toBe("no-existe");
     expect(partes["n-form"]?.hidden).toBe(false);
+  });
+
+  it("si no existe lo dice con claridad, también en la pestaña, y siempre hay por dónde salir", async () => {
+    h.nombre.mockResolvedValue({ error: "no-existe" });
+    await abrirEn("/una-que-no-existe");
+    expect([estado(), partes["n-titulo"]?.textContent, pestana.title]).toEqual(["no-existe", "nNoExisteT", "nNoExisteT"]);
+    expect([partes["n-form"]?.hidden, partes["n-acciones"]?.hidden]).toEqual([false, false]);
+    expect([TEXTOS_NOMBRE.es["nNoExisteT"], TEXTOS_NOMBRE.en["nNoExisteT"]]).toEqual(["Ese evento no existe", "That event doesn't exist"]);
+    const html = readFileSync("n.html", "utf8");
+    expect(html).toContain('<meta name="robots" content="noindex" />');
+    expect(html).toContain('<a class="ghost" id="n-portada" href="/"');
+    // Mientras busca, y cuando se va, la pestaña dice lo de siempre.
+    await abrirEn("/prensa");
+    expect(pestana.title).toBe("nTitulo");
   });
 
   it("si no existe se corrige ahí mismo, también pegando la dirección entera", async () => {
