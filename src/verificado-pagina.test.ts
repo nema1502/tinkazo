@@ -129,10 +129,13 @@ describe("la página de vuelta de la verificación", () => {
     }
   });
 
-  it("el pie lleva a los términos y la privacidad, sin salir de las páginas que existen", () => {
+  it("el pie lleva a los términos y la privacidad y dice cómo escribirnos, en las dos lenguas", () => {
     const d = abrir();
-    const enlaces = [...d.querySelectorAll<HTMLAnchorElement>(".pies a")].map((a) => a.getAttribute("href"));
-    expect(enlaces).toEqual(["/terminos.html"]);
+    const enlaces = (): Array<Array<string | null>> => [...d.querySelectorAll<HTMLAnchorElement>(".pies a")].map((a) => [a.getAttribute("href"), a.textContent]);
+    const correo = "mailto:hola@tinkazo.app?subject=Hola%20Tinkazo";
+    expect(enlaces()).toEqual([["/terminos.html", "Términos y privacidad"], [correo, "Escribinos: hola@tinkazo.app"]]);
+    const e = abrir("?lang=en");
+    expect([...e.querySelectorAll(".pies a")].map((a) => a.textContent)).toEqual(["Terms and privacy", "Write to us: hola@tinkazo.app"]);
   });
 
   it("lo que se lee, sin comillas angulares, punto y coma, punto medio, rayas, flechas ni tecnicismos, en las dos lenguas", () => {

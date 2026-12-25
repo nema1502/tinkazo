@@ -139,7 +139,7 @@ body[data-mundo-vivo][data-vista][data-tab] main #sec-participants #mesa-ficha-b
 :is(#mundo-detalles, #mundo-lo-que-suena) .mu-azulejos > * { flex: 1 1 calc(50% - 5px); }
 .mu-enlaces { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 :is(.mu-enlaces, .mu-azulejos)[hidden], :is(.mu-enlaces, .mu-azulejos) > [hidden] { display: none !important; }
-.mu-enlaces > :is(a, button) { flex: 1 0 auto; display: grid; grid-auto-flow: column; gap: 8px; place-content: center; place-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--mu-suave); color: var(--mu-tinta); font-size: 16px; font-weight: 800; text-decoration: none; }
+.mu-enlaces > :is(a, button) { flex: 1 0 auto; max-width: 100%; text-align: center; display: grid; grid-auto-flow: column; gap: 8px; place-content: center; place-items: center; min-height: 46px; padding: 0 12px; border-radius: 12px; background: var(--mu-suave); color: var(--mu-tinta); font-size: 16px; font-weight: 800; text-decoration: none; }
 
 .mu-paso { padding-left: 10px; font-size: 20px; font-weight: 900; line-height: 1.15; --ico-lado: 32px; }
 .mu-paso > [data-ico] { display: grid; }

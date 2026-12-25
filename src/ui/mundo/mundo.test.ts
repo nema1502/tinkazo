@@ -1135,16 +1135,16 @@ describe("Detalles", () => {
     expect(document.activeElement?.id).toBe("mundo-abrir-detalles");
   });
 
-  it("Ayuda lleva a cómo funciona, los precios, los términos, la seguridad y la opinión: el pie no se ve en el mundo", async () => {
+  it("Ayuda dice primero cómo escribirnos y lleva a cómo funciona, los precios, los términos, la seguridad y la opinión: el pie no se ve en el mundo", async () => {
     await armar(TRES);
     const enlaces = (): string[][] => [...document.querySelectorAll<HTMLAnchorElement>("#mundo-como-se-usa a:not([href='#mis-sorteos'])")].map((a) => [a.textContent ?? "", a.getAttribute("href") ?? ""]);
     const delPie = (clave: string): string => document.querySelector(`footer [data-i="${clave}"]`)?.getAttribute("href") ?? "no está";
-    const claves = ["navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"];
+    const claves = ["navEscribinos", "navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"];
     await import("./como");
     $("mundo-abrir-detalles").click();
     $("mundo-ver-como").click();
     await turno();
-    expect(enlaces()).toEqual(["Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"].map((dice, i) => [dice, delPie(claves[i] ?? "")]));
+    expect(enlaces()).toEqual(["Escribinos: hola@tinkazo.app", "Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"].map((dice, i) => [dice, delPie(claves[i] ?? "")]));
     cerrar("mundo-como-se-usa");
     await turno();
     $("mundo-abrir-detalles").click();
@@ -1159,7 +1159,7 @@ describe("Detalles", () => {
     expect($("mundo-empresas").textContent).toBe("For companies");
     $("mundo-ver-como").click();
     await turno();
-    expect(enlaces().map(([dice]) => dice)).toEqual(["How it works", "Pricing", "Terms", "Security", "Tell us what to improve"]);
+    expect(enlaces().map(([dice]) => dice)).toEqual(["Write to us: hola@tinkazo.app", "How it works", "Pricing", "Terms", "Security", "Tell us what to improve"]);
   });
 
   it("si Ayuda no baja, lo que lleva adentro queda en Detalles y el toque no termina en nada (#854)", async () => {
@@ -1174,7 +1174,7 @@ describe("Detalles", () => {
       $("mundo-abrir-detalles").click();
       expect(aMano()).toEqual([]);
       $("mundo-ver-como").click();
-      await vi.waitFor(() => expect(aMano()).toEqual(["Mis sorteos", "Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"]));
+      await vi.waitFor(() => expect(aMano()).toEqual(["Mis sorteos", "Escribinos: hola@tinkazo.app", "Cómo funciona", "Precios", "Términos", "Seguridad", "Contanos qué mejorar"]));
       expect($("mundo-detalles").hasAttribute("open")).toBe(true);
       expect(document.activeElement?.textContent).toBe("Mis sorteos");
       // Otro toque no los repite.

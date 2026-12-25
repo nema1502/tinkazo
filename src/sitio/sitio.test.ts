@@ -135,6 +135,16 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
   });
 
+  it("el pie dice cómo escribirnos, a la vista y justo después de Términos, y lleva a las redes en Más páginas", () => {
+    const correo = doc.querySelector('.s-pie a[href="mailto:hola@tinkazo.app?subject=Hola%20Tinkazo"]');
+    expect(correo?.textContent).toBe("Escribinos: hola@tinkazo.app");
+    expect(correo?.parentElement?.className).toBe("pies pies-corto");
+    expect(correo?.previousElementSibling?.getAttribute("href")).toBe("/terminos.html");
+    expect([...doc.querySelectorAll(".s-pie .pies-lista a")].slice(-3).map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
+      ["https://www.instagram.com/tinkazo.app/", "Instagram"], ["https://www.linkedin.com/company/tinkazo", "LinkedIn"], ["https://x.com/tinkazoapp", "X"],
+    ]);
+  });
+
   it("el menú y el pie llevan a todas las páginas públicas", () => {
     const mapa = [...readFileSync(resolve("public/sitemap.xml"), "utf8").matchAll(/<loc>https:\/\/tinkazo\.app\/([^<]*)<\/loc>/g)].map((m) => `/${m[1] ?? ""}`).filter((r) => r !== "/" && !r.startsWith("/blog"));
     const enlaces = new Set([...doc.querySelectorAll(".s-cab a, .s-pie a")].map((a) => a.getAttribute("href")));

@@ -84,6 +84,10 @@ describe.each(PAGINAS)("blog/%s en %s con la cara nueva", (archivo, i) => {
     expect(doc.querySelector("details.pies-mas")?.hasAttribute("open")).toBe(false);
   });
 
+  it("el pie dice cómo escribirnos, a la vista y en su idioma", () => {
+    expect(doc.querySelector('.s-pie nav > a[href^="mailto:"]')?.textContent).toBe(i === "es" ? "Escribinos: hola@tinkazo.app" : "Write to us: hola@tinkazo.app");
+  });
+
   it("los títulos van en orden, con un solo h1, y ningún id se repite", () => {
     const niveles = [...doc.querySelectorAll("main h1, main h2, main h3")].map((h) => Number(h.tagName[1]));
     expect(niveles.filter((n) => n === 1)).toHaveLength(1);

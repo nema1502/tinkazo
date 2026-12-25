@@ -1,18 +1,23 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
+import { PT } from "./idiomas/pt";
 
 /**
  * El pie corto (issue 266): a la vista Juegos, Cómo funciona, Precios, Para empresas (solo con las campañas abiertas),
- * Términos y la opinión, que se pide al final y en el pie, y el resto plegado en un <details> titulado Más páginas, con
+ * Términos, cómo escribirnos y la opinión, que se pide al final y en el pie, y el resto plegado en un <details> titulado Más páginas, con
  * los mismos destinos de antes para que los buscadores los sigan encontrando. Las herramientas (c, confirmar, equipos,
- * evento, lista y verificar) llevan el mismo pie con sus enlaces de siempre, sin Para empresas ni las páginas de sorteo.
+ * evento, lista, n y verificar) llevan el mismo pie con sus enlaces de siempre, sin Para empresas ni las páginas de sorteo.
  * Se leen las páginas como texto, igual que otras pruebas de la raíz.
  */
 
+/** Abre el correo de la persona con la dirección y el asunto ya puestos (issue 593). */
+const CORREO = "mailto:hola@tinkazo.app?subject=Hola%20Tinkazo";
 const OPINION = "https://tally.so/r/KpzoAA";
 const CODIGO = "https://github.com/nema1502/tinkazo";
 const INSTAGRAM = "https://www.instagram.com/tinkazo.app/";
+const LINKEDIN = "https://www.linkedin.com/company/tinkazo";
+const EQUIS = "https://x.com/tinkazoapp";
 
 const DE_LECTURA = [
   "index.html",
@@ -29,12 +34,12 @@ const DE_LECTURA = [
   "ruleta-de-nombres.html",
   "sorteo-para-eventos.html",
 ];
-const HERRAMIENTAS = ["c.html", "confirmar.html", "equipos.html", "evento.html", "lista.html", "verificar.html"];
+const HERRAMIENTAS = ["c.html", "confirmar.html", "equipos.html", "evento.html", "lista.html", "n.html", "verificar.html"];
 
 /** Lo que queda a la vista y lo que va plegado, en el orden pedido. */
 const PIE = {
   lectura: {
-    aLaVista: ["/juegos.html", "/como-funciona.html", "/precios.html", "/crear-campana.html", "/terminos.html", OPINION],
+    aLaVista: ["/juegos.html", "/como-funciona.html", "/precios.html", "/crear-campana.html", "/terminos.html", CORREO, OPINION],
     plegados: [
       "/historia.html",
       "/marca.html",
@@ -46,11 +51,13 @@ const PIE = {
       "/sorteo-para-eventos.html",
       CODIGO,
       INSTAGRAM,
+      LINKEDIN,
+      EQUIS,
     ],
   },
   herramienta: {
-    aLaVista: ["/juegos.html", "/como-funciona.html", "/precios.html", "/terminos.html", OPINION],
-    plegados: ["/historia.html", "/marca.html", "/seguridad.html", CODIGO, INSTAGRAM],
+    aLaVista: ["/juegos.html", "/como-funciona.html", "/precios.html", "/terminos.html", CORREO, OPINION],
+    plegados: ["/historia.html", "/marca.html", "/seguridad.html", CODIGO, INSTAGRAM, LINKEDIN, EQUIS],
   },
 };
 
@@ -85,7 +92,7 @@ const CASOS = [
 ];
 
 describe("el pie corto", () => {
-  it.each(CASOS)("%s: los enlaces a la vista van en el orden pedido, con la opinión después de Términos", (archivo, esperado) => {
+  it.each(CASOS)("%s: los enlaces a la vista van en el orden pedido, con cómo escribirnos justo después de Términos y la opinión al final", (archivo, esperado) => {
     expect(hrefsDe(partes(archivo).aLaVista)).toEqual(esperado.aLaVista);
   });
 
@@ -107,6 +114,13 @@ describe("el pie corto", () => {
     expect(plegado).not.toContain("tally.so");
     const empresas = aLaVista.match(/<a\b[^>]*href="\/crear-campana\.html"[^>]*>/)?.[0];
     if (empresas !== undefined) expect(empresas).toContain("data-campana-enlace");
+  });
+
+  it.each(CASOS)("%s: la dirección para escribirnos se lee entera, y el lector la dice una sola vez", (archivo) => {
+    const { pie, aLaVista } = partes(archivo);
+    // Sin otro nombre aparte: lo que se ve es lo que se oye. Y en la misma pestaña, que abre un programa y no una página.
+    expect(aLaVista).toContain(`<a href="${CORREO}" data-i="navEscribinos">Escribinos: hola@tinkazo.app</a>`);
+    expect(pie.split("hola@tinkazo.app")).toHaveLength(3);
   });
 
   it.each(CASOS)("%s: el plegado nace abierto solo si adentro va la página actual", (archivo) => {
@@ -141,9 +155,16 @@ describe("el pie corto", () => {
     ]);
   });
 
-  it("todo pie de más de un enlace lleva el plegado y la clase pies-corto, y el de un enlace no lleva ninguno", () => {
+  it("todo pie lleva el plegado y la clase pies-corto, menos los tres sueltos, que no llevan ninguno", () => {
     // La clase acota la letra y la fila del celular al pie corto (styles.css): un pie con plegado sin ella quedaría con
-    // la letra de antes, y un pie de un enlace con ella cambiaría.
+    // la letra de antes, y un pie suelto con ella cambiaría. Los sueltos son la página del celular, que se baja con los
+    // datos de quien participa, la de armar una campaña, que en el sitio armado sale con el pie entero, y la vuelta de la
+    // verificación, que es estática.
+    const SUELTOS: Readonly<Record<string, readonly string[]>> = {
+      "participar.html": ["/terminos.html"],
+      "crear-campana.html": ["/terminos.html"],
+      "public/verificado.html": ["/terminos.html", CORREO],
+    };
     const paginas = [
       ...readdirSync(new URL("../", import.meta.url)).filter((f) => f.endsWith(".html")),
       ...readdirSync(new URL("../public/", import.meta.url)).filter((f) => f.endsWith(".html")).map((f) => `public/${f}`),
@@ -154,11 +175,22 @@ describe("el pie corto", () => {
       const pie = pieDe(leer(archivo));
       const apertura = pie.slice(0, pie.indexOf(">") + 1);
       const conPlegado = pie.includes('<details class="pies-mas"');
-      expect(conPlegado, archivo).toBe(hrefsDe(pie).length > 1);
+      expect(conPlegado, archivo).toBe(!(archivo in SUELTOS));
+      if (archivo in SUELTOS) expect(hrefsDe(pie), archivo).toEqual(SUELTOS[archivo]);
       expect(/\bpies-corto\b/.test(apertura), archivo).toBe(conPlegado);
       if (!conPlegado) expect(pie, archivo).not.toContain("<details");
     }
-    for (const archivo of [...DE_LECTURA, ...HERRAMIENTAS]) expect(conPie).toContain(archivo);
+    for (const archivo of [...DE_LECTURA, ...HERRAMIENTAS, ...Object.keys(SUELTOS)]) expect(conPie).toContain(archivo);
+  });
+});
+
+describe("cómo escribirnos", () => {
+  it("dice la dirección en los tres idiomas, sin prometer en cuánto contestamos", () => {
+    expect([T.es.navEscribinos, T.en.navEscribinos, PT.navEscribinos]).toEqual(["Escribinos: hola@tinkazo.app", "Write to us: hola@tinkazo.app", "Escreva para a gente: hola@tinkazo.app"]);
+  });
+
+  it("las redes se llaman igual en los tres", () => {
+    for (const textos of [T.es, T.en, PT]) expect([textos.navInstagram, textos.navLinkedin, textos.navX]).toEqual(["Instagram", "LinkedIn", "X"]);
   });
 });
 

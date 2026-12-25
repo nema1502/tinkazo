@@ -43,7 +43,7 @@ describe("el pie en el celular", () => {
 });
 
 /**
- * El pie corto (issue 266): cinco o seis enlaces a la vista y el resto en un plegado (`.pies-mas`). Sus reglas van
+ * El pie corto (issue 266): seis o siete enlaces a la vista y el resto en un plegado (`.pies-mas`). Sus reglas van
  * acotadas al pie que lleva la clase `pies-corto`, para que el pie de un solo enlace de crear-campana y participar
  * quede como estaba. La clase no depende de :has(), así que ningún navegador lo muestra con dos letras.
  */
