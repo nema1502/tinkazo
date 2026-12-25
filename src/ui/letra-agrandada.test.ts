@@ -141,7 +141,7 @@ describe("de vuelta en la herramienta, los botones no tapan a quien ganó ni su 
   });
   it("desde cuatro premios, la letra del nombre y del premio sale de lo que mide su cartel, también acostado y en la tableta", () => {
     expect(medidasDe(despues, "body[data-mundo-despues] .mu-salieron:not(.mu-pocos) > .mu-premio { container-type: inline-size; }")).toEqual([""]);
-    const cuerpo = (regla: string): string => new RegExp(`${regla.replace(/[.[\]()*+?]/g, "\\$&")} \\{([^}]*)\\}`).exec(despues)?.[1] ?? "";
+    const cuerpo = (regla: string): string => new RegExp(`${regla.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")} \\{([^}]*)\\}`).exec(despues)?.[1] ?? "";
     for (const de of [".mu-salio .mu-n", ".mu-de-que"]) expect(cuerpo(`body[data-mundo-despues] .mu-salieron:not(.mu-pocos) ${de}`), de).toContain("font-size: clamp(12px, 145cqi / var(--largo)");
     // En el cartel de 96 px del celular acostado, supermercado (doce letras de .6 em) entra con sus bordes. Con la medida fija de antes se partía.
     expect(((96 * 1.45) / 12) * 0.6 * 12).toBeLessThan(96 - 8);
