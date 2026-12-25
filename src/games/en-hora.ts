@@ -24,6 +24,11 @@
  *   lo pregunta) hasta `soltarElFinal()`. Mientras retiene se sigue dibujando (la cámara respira con el reloj de
  *   verdad) y el horario se corre: al soltar, el juego sigue desde ahí, sin saltar. Con `sigueSolo`, al llegar ahí pregunta,
  *   y si le dicen que sí sigue de largo sin frenar.
+ * - **Y espera otra vez en el borde** (`yaSePuede`): aunque el final se haya soltado, el juego no llega al golpe que anuncia a quien
+ *   gana hasta que le dicen que en la sala ya se ve. El borde no es el cartel: es cuando se empieza a ver, lo que cada juego dice
+ *   (`coronaEn`: el cruce de la meta, la argolla que entra). Un poco antes avisa (`alAcercarse`), para que la respuesta ya esté al llegar.
+ *   La sala lo avisa apenas antes de llegar ahí (`alVerse`), y el celular va detrás: con la red bien no frena. Si no llega, quien contesta
+ *   le pone un plazo corto.
  * - **La hora se puede corregir con el show en marcha** (`ponerElHorario`): el celular que arrancó por las suyas y después
  *   supo a qué hora empezó de verdad la sala. El juego la espera quieto si iba adelante, o se pone al día si iba detrás.
  *
@@ -45,6 +50,14 @@ const CALLAR_SI_FALTAN_S = 0.3;
 /** La sala que arranca más tarde que esto arranca desde cero. */
 export const TARDE_PARA_ARRANCAR_S = 1.5;
 
+/** Cuánto antes del borde se avisa que se acerca, en segundos de reloj: lo que la sala le lleva al celular, y un viaje de red. */
+const ACERCARSE_S = 1;
+/**
+ * Y cuánto antes lo avisa la sala. Es menos de lo que el celular va detrás, así que nadie lo ve antes que ella, y le da a la red ese rato: el
+ * juego no se queda quieto en lo mejor.
+ */
+const VERSE_S = 0.25;
+
 export interface Horario {
   /** El reloj monótono (`performance.now`, ms) en que el juego tiene que estar en su segundo 0. */
   inicio: number;
@@ -52,6 +65,8 @@ export interface Horario {
   retener?: boolean;
   /** Con `retener`: al llegar al momento decisivo, si dice que sí, el final se suelta ahí mismo y el juego no frena. */
   sigueSolo?(): boolean;
+  /** Con `retener`: si ya se puede ver a quien gana. Mientras diga que no, el juego espera justo antes, aunque el final esté suelto. */
+  yaSePuede?(): boolean;
   /** El celular: si queda atrás (entró tarde, se le apagó la pantalla), se pone al día. Sin esto, se pausa. */
   alcanzar?: boolean;
 }
@@ -63,10 +78,16 @@ export interface Avisos {
   alRetener?(): void;
   /** Se soltó el final. */
   alSoltar?(): void;
+  /** La sala: se está por ver quién gana. Una vez por show, un momento antes del cartel. */
+  alVerse?(): void;
   /** Se ve el cartel de quien gana. */
   alCoronar?(): void;
-  /** Empieza o termina de ponerse al día. */
-  alPonerseAlDia?(en: boolean): void;
+  /** Empieza o termina de ponerse al día, y cuántos segundos le faltan. */
+  alPonerseAlDia?(en: boolean, atraso: number): void;
+  /** Falta muy poco para el borde: lo que haya que preguntar para no frenar ahí se pregunta ahora. Una vez por show. */
+  alAcercarse?(): void;
+  /** Empieza o termina de esperar justo antes de que se vea quién gana (`Horario.yaSePuede`). */
+  alEsperarEnElBorde?(en: boolean): void;
 }
 
 export interface EstadoDelShow {
@@ -209,7 +230,8 @@ export interface OpcionesDelReloj {
 /**
  * El reloj de un show con horario. `cuadro(now, paso, decisivo)` lo llama el estadio en cada cuadro, con la hora del
  * cuadro (ms del reloj monótono), el paso del juego (`dt` en segundos de juego y la hora del show en segundos de reloj,
- * para la cámara) y si el juego ya llegó a su momento decisivo.
+ * para la cámara) y si el juego ya llegó a su momento decisivo. `alBorde`: si en el paso que sigue, o dentro de
+ * `antes` segundos de reloj, se vería quién gana.
  */
 export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
   const avisos = o.avisos ?? {};
@@ -239,6 +261,9 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
   let hecho = 0;
   let ocultoDesde = -1;
   let poniendose = false;
+  let enElBorde = false;
+  let seAcerco = false;
+  let seVio = false;
   let callado = false;
   const callar = (c: boolean): void => {
     if (c === callado) return;
@@ -270,13 +295,16 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
     },
     /** El segundo 0 del juego en el reloj monótono (el de la cámara: sin correr por las pausas ni lo retenido). */
     inicioDelJuego: (): number => inicio0,
-    cuadro(now: number, paso: (dt: number, t: number) => boolean | void, decisivo: () => boolean, faltaParaElDecisivo?: () => number): void {
-      /** Está en el momento decisivo y no puede pasar. */
+    cuadro(now: number, paso: (dt: number, t: number) => boolean | void, decisivo: () => boolean, faltaParaElDecisivo?: () => number, alBorde?: (antes?: number) => boolean): void {
+      let borde = false;
+      /** Está en el momento decisivo, o en el borde de que se vea quién gana, y no puede pasar. */
       const frena = (): boolean => {
-        if (!horario.retener || soltado || !decisivo()) return false;
-        if (!horario.sigueSolo?.()) return true;
-        soltarElFinal();
-        return false;
+        if (!horario.retener) return false;
+        if (!soltado && decisivo()) {
+          if (!horario.sigueSolo?.()) return true;
+          soltarElFinal();
+        }
+        return (borde = !estado.coronado && !!alBorde?.() && horario.yaSePuede?.() === false);
       };
       if (!estado.arranco) {
         estado.arranco = true;
@@ -293,7 +321,7 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
       const ponerse = falta > PONERSE_DESDE_S;
       if (ponerse !== poniendose) {
         poniendose = ponerse;
-        avisos.alPonerseAlDia?.(ponerse);
+        avisos.alPonerseAlDia?.(ponerse, falta);
       }
       const max = ponerse ? PASOS_AL_PONERSE : PASOS_POR_CUADRO;
       const c0 = ahora();
@@ -328,10 +356,22 @@ export function relojDelShow(horario: Horario, o: OpcionesDelReloj) {
         inicio += falta * 1000;
         estado.retenidoS += falta;
         falta = 0;
-        if (!estado.retenido) {
+        if (!estado.retenido && !borde) {
           estado.retenido = true;
           avisos.alRetener?.();
         }
+      }
+      if (!seAcerco && horario.retener && soltado && !estado.coronado && alBorde?.(ACERCARSE_S)) {
+        seAcerco = true;
+        avisos.alAcercarse?.();
+      }
+      if (!seVio && !horario.retener && alBorde?.(VERSE_S)) {
+        seVio = true;
+        avisos.alVerse?.();
+      }
+      if (borde !== enElBorde) {
+        enElBorde = borde;
+        avisos.alEsperarEnElBorde?.(borde);
       }
       estado.atraso = Math.max(0, falta);
       if (faltaParaElDecisivo) estado.falta = faltaParaElDecisivo() * o.ritmo;

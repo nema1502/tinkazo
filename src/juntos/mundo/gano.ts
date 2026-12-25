@@ -31,15 +31,12 @@ export interface LoQueSalio {
 
 export function loQueSalio(): LoQueSalio | null {
   const { frozen, drawn } = app;
-  if (!frozen || !drawn) return null;
-  const total = drawn.winners.length, turnos = isTurnOrder(frozen.names.length, total, frozen.prize), de = turnos ? undefined : drawn.revelados;
-  return {
-    nombres: paraMostrar(frozen.names),
-    ganadores: drawn.winners,
-    vistos: lugaresVistos(total, de, frozen.prize),
-    recien: total === 1 && !turnos ? 0 : lugarRecienVisto(total, de, frozen.prize),
-    total, turnos, premio: frozen.prize,
-  };
+  return frozen && drawn ? loQueSalioDe(paraMostrar(frozen.names), drawn.winners, frozen.prize, drawn.revelados) : null;
+}
+/** Lo mismo de un sorteo cualquiera: sus nombres como se leen, quiénes ganaron, su premio y cuántos ya se mostraron, si salen de a uno. */
+export function loQueSalioDe(nombres: readonly string[], ganadores: readonly number[], premio: string, revelados: number | undefined): LoQueSalio {
+  const total = ganadores.length, turnos = isTurnOrder(nombres.length, total, premio), de = turnos ? undefined : revelados;
+  return { nombres, ganadores, vistos: lugaresVistos(total, de, premio), recien: total === 1 && !turnos ? 0 : lugarRecienVisto(total, de, premio), total, turnos, premio };
 }
 
 export const premioDe = (s: LoQueSalio, k: number): string => (s.turnos ? "" : (premioDeLugarEn(s.premio, k + 1) ?? s.premio));

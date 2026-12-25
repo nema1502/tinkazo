@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
  * La noche en vivo, del lado de la sala (`sala.ts`): un solo enlace para todo el evento, la hora exacta de cada show, y nada
@@ -21,7 +21,7 @@ import { servicioDeMentira } from "./ayuda-de-pruebas";
 import { alSalirDeLaCuenta } from "../ui/noche-guardada";
 import { huellaDeLaLista, leerHoja, listaDe, pizarraDe, type Donde, type Pizarra } from "./pizarra";
 import { hayNocheGuardada } from "./carga";
-import { avisarQueEmpieza, avisarQueMostro, hayPublico } from "./puente";
+import { avisarQueEmpieza, avisarQueMostro, avisarQueSeVe, hayPublico } from "./puente";
 import { abrirLaMia, CAMBIO_EL_AVISO, CAMBIO_EL_ENLACE, cuentaLoDeAhora, enlaceDeLaNoche, escribiendoAhora, esLaDeOtraCuenta, hayQueMandarlo, hoyYaNo, invitarALaNoche, olvidarLaNoche, hojaDelEnlace, pedirElEnlace, retomarLaNoche, seBorro, sePuedeSeguir, terminarLaNoche, vanAtrasados, yaSeMando } from "./sala";
 
 const R = 1_000_000;
@@ -135,6 +135,207 @@ describe("un enlace para toda la noche", () => {
     } finally {
       poner(null);
     }
+  });
+
+  it("en la espera sigue diciendo que está ahí aunque nada cambie, y con el rato se espacia: así se sabe si la compu se apagó", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    expect(await leida()).toMatchObject({ x: "s", v: 30 });
+    const antes = s.pedidos.PUT ?? 0, cuantas = (): number => (s.pedidos.PUT ?? 0) - antes;
+    await pasar(65_000);
+    expect(cuantas()).toBe(2);
+    await pasar(5 * 60_000);
+    expect(await leida()).toMatchObject({ x: "s", v: 120 });
+    const ya = cuantas();
+    await pasar(10 * 60_000);
+    expect(cuantas() - ya).toBeLessThanOrEqual(6);
+    // Con el juego en marcha ya no hace falta: lo que se escribe es lo que pasa.
+    salieron([0]);
+    avisarQueEmpieza(app.frozen as object, 1, performance.now() + 6_500);
+    await pasar(1_000);
+    expect((await leida()).v).toBeUndefined();
+  });
+
+  it("decir que sigue ahí no alarga la noche: sellada y sin sortear, a las doce horas termina, y a las horas ya no escribe", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    const monotono = performance.now.bind(performance);
+    let corrido = 0;
+    const reloj = vi.spyOn(performance, "now").mockImplementation(() => monotono() + corrido);
+    onTestFinished(() => reloj.mockRestore());
+    const desde = Date.now(), horas = async (n: number): Promise<void> => {
+      // De a dos minutos, que es lo que tarda en latir: cada salto deja escribir. Los dos relojes van juntos.
+      for (const hasta = desde + n * 3_600_000; Date.now() < hasta; ) {
+        vi.setSystemTime(Date.now() + 118_000);
+        corrido += 118_000;
+        await vi.advanceTimersByTimeAsync(2_000);
+        await asentar();
+      }
+    };
+    await horas(1);
+    expect((await leida()).v).toBe(120);
+    await horas(2.2);
+    expect(await leida()).toMatchObject({ x: "s" });
+    expect((await leida()).v).toBeUndefined();
+    const antes = s.pedidos.PUT ?? 0;
+    await horas(5);
+    expect(s.pedidos.PUT ?? 0).toBe(antes);
+    await horas(11.8);
+    expect(enlaceDeLaNoche()).not.toBeNull();
+    await horas(12.2);
+    await seBorro();
+    expect(enlaceDeLaNoche()).toBeNull();
+    expect(s.quedan()).toEqual([]);
+  });
+
+  describe("lo último que mostró, para quien no estaba mirando (#593)", () => {
+    /** Sella, sortea y muestra uno entero. */
+    const mostrar = async (nombres: string[], id: bigint, gana = 1): Promise<void> => {
+      const f = sellar(nombres, 1, { raffleId: id });
+      await pasar(3_000);
+      salieron([gana]);
+      avisarQueEmpieza(f, 1, performance.now() + 6_500);
+      await pasar(1_000);
+      avisarQueMostro(f, 1);
+      await pasar(1_000);
+    };
+    /** La lista que se lee con lo que dice la pizarra de ese sorteo, o null si ya no es la suya. */
+    const susNombres = async (t = {} as Pizarra["t"]): Promise<string[] | null> => {
+      const l = await leerHoja({ id: t?.l.i ?? "", clave: t?.l.k ?? "" }, s);
+      return l && typeof l !== "string" ? (listaDe(l.contenido, t?.l.h ?? "")?.n ?? null) : null;
+    };
+    const quedan = ["Ana", "Nora", "Dani"];
+
+    it("con la sala ya en otro, dice cuál fue y dónde está su lista, que no se pisa con la nueva: alcanza para saber quién ganó sin haberlo visto", async () => {
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      // Mientras está a la vista lo dice la pizarra misma.
+      expect(await leida()).toMatchObject({ x: "m", m: 1 });
+      expect((await leida()).t).toBeUndefined();
+      const d = (await leida()).d;
+      app.frozen = app.drawn = null;
+      h.nombres = [...quedan];
+      await pasar(20_000);
+      const p = await leida();
+      expect(p).toMatchObject({ x: "e", q: 3, t: { ...d, m: 1, w: 1, z: "Un termo" } });
+      expect(p.t?.o).toBeUndefined();
+      expect([await susNombres(p.t), p.t?.l.i === p.l?.i]).toEqual([NOMBRES, false]);
+      // El permiso para cambiar esa hoja no sale de la compu.
+      expect(JSON.stringify(p)).not.toContain("permiso");
+    });
+
+    it("lo sigue diciendo mientras corre y se muestra el que viene, y ahí pasa a decir ese", async () => {
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      const f = sellar(quedan, 1, { raffleId: 8n });
+      await pasar(3_000);
+      expect(await leida()).toMatchObject({ x: "s", d: { i: "8" }, t: { i: "7" } });
+      salieron([0]);
+      avisarQueEmpieza(f, 1, performance.now() + 6_500);
+      await pasar(1_000);
+      expect(await leida()).toMatchObject({ x: "j", t: { i: "7" } });
+      avisarQueMostro(f, 1);
+      await pasar(1_000);
+      const p = await leida();
+      expect(p).toMatchObject({ x: "m", d: { i: "8" }, t: { i: "7" } });
+      expect(await susNombres(p.t)).toEqual(NOMBRES);
+      sellar(["Ana", "Nora"], 1, { raffleId: 9n });
+      await pasar(3_000);
+      const despues = await leida();
+      expect(despues).toMatchObject({ x: "s", d: { i: "9" }, t: { i: "8" } });
+      expect(await susNombres(despues.t)).toEqual(quedan);
+    });
+
+    it("con varios premios dice hasta cuál mostró, y si quien organiza recarga la página no se pierde", async () => {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES, 3);
+      await pasar(1_500);
+      salieron([0, 1, 2], 1);
+      avisarQueMostro(f, 1);
+      avisarQueMostro(f, 2);
+      await pasar(1_000);
+      olvidarLaNoche({ soloMemoria: true });
+      app.frozen = app.drawn = null;
+      expect(retomarLaNoche(s)).toBe(true);
+      await pasar(5_000);
+      const p = await leida();
+      expect(p).toMatchObject({ x: "c", t: { i: "7", m: 2, w: 3, o: 1 } });
+      expect(await susNombres(p.t)).toEqual(NOMBRES);
+    });
+
+    it("no junta listas: quedan la de ahora y las de los dos últimos, y al terminar no queda ninguna", async () => {
+      await pedirElEnlace(s);
+      for (let i = 0; i < 6; i++) await mostrar([...NOMBRES, `Persona ${i}`], BigInt(20 + i));
+      app.frozen = app.drawn = null;
+      h.nombres = [...quedan];
+      await pasar(60_000);
+      await seBorro();
+      // La pizarra, la lista que se arma y las de los dos últimos.
+      expect(s.quedan()).toHaveLength(4);
+      await terminarLaNoche();
+      expect(s.quedan()).toEqual([]);
+    });
+
+    it("si el servicio no deja nacer otra hoja, primero está el sorteo que sigue: su lista se escribe igual, y del anterior no se dice nada", async () => {
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      s.sinNuevas(true);
+      sellar(quedan, 1, { raffleId: 8n });
+      await pasar(4_000);
+      const p = await leida();
+      expect(p).toMatchObject({ x: "s", d: { i: "8" } });
+      expect(p.t).toBeUndefined();
+      const l = await leerHoja({ id: p.l?.i ?? "", clave: p.l?.k ?? "" }, s);
+      expect(l && typeof l !== "string" ? listaDe(l.contenido, p.l?.h ?? "")?.n : null).toEqual(quedan);
+    });
+
+    it("lo que sortea otra cuenta en la misma compu no se cuenta en la noche de la primera", async () => {
+      h.cuenta = { address: "GAAA" };
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      h.cuenta = { address: "GBBB" };
+      await mostrar(quedan, 8n, 0);
+      h.cuenta = { address: "GAAA" };
+      app.frozen = app.drawn = null;
+      await pasar(20_000);
+      expect((await leida()).t?.i).toBe("7");
+    });
+  });
+
+  it("en cuanto en la sala se empieza a ver quién gana lo dice, antes de su cartel: los celulares no se quedan quietos esperando", async () => {
+    await pedirElEnlace(s);
+    const f = sellar(NOMBRES, 2);
+    salieron([0, 1], 1);
+    avisarQueEmpieza(f, 1, performance.now() + 1_000);
+    await pasar(3_000);
+    expect((await leida()).j?.c).toBeUndefined();
+    avisarQueSeVe({}, 1);
+    avisarQueSeVe(f, 2);
+    await pasar(500);
+    expect((await leida()).j?.c).toBeUndefined();
+    avisarQueSeVe(f, 1);
+    await pasar(50);
+    expect(await leida()).toMatchObject({ x: "j", m: 0, j: { n: 1, c: 1 } });
+    // En el que sigue empieza de cero.
+    avisarQueMostro(f, 1);
+    avisarQueEmpieza(f, 2, performance.now() + 1_000);
+    await pasar(500);
+    expect((await leida()).j).toMatchObject({ n: 2 });
+    expect((await leida()).j?.c).toBeUndefined();
+  });
+
+  it("si en la espera la escritura no sale, avisa que van atrasados como siempre", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    s.sinInternet(true);
+    await pasar(60_000);
+    expect(vanAtrasados()).toBe(true);
+    s.sinInternet(false);
+    await pasar(12_000);
+    expect(vanAtrasados()).toBe(false);
   });
 
   it("antes de sellar dice los mismos premios que después se sellan, y no el primero para todos", async () => {

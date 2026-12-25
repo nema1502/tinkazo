@@ -104,6 +104,9 @@ describe("la carrera de llamas", () => {
           const d = plan.decisivo ?? -1;
           expect(d, `n=${n} k=${k} s=${s}`).toBeGreaterThan(0);
           expect(d).toBeLessThanOrEqual(plan.duracion - ANTES_DEL_CRUCE - MARGEN_DECISIVO + 1e-9);
+          // El celular espera a la sala antes del cruce, y no en la foto, que ya enciende a quien gana.
+          expect(plan.seVe).toBeLessThan(plan.duracion);
+          expect(plan.seVe).toBeGreaterThan(plan.duracion - 1);
           // Con menos premios que personas, mientras quedan más que premios nadie queda nombrado por seguir corriendo.
           if (ganadores.length < n) for (const t of horas(d)) expect(plan.marcador(t), `n=${n} k=${k} s=${s} t=${t}`).toBeGreaterThan(ganadores.length);
         }

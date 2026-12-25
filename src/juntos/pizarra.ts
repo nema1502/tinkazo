@@ -63,6 +63,24 @@ export interface Show {
    * la sala los muestre, y no nombra a nadie antes.
    */
   f?: number;
+  /** 1 desde que en la sala se empieza a ver quién gana, que es un momento antes de su cartel: el celular ya no tiene a quién esperar. */
+  c?: 1;
+}
+
+/**
+ * Un sorteo que la sala ya mostró, con todo lo que hace falta para saber quién ganó sin haberlo visto: qué ronda, cuántos premios, cuáles de
+ * sus shows terminó (`m`) y su propia hoja de la lista, que no se pisa con la del que sigue.
+ */
+export interface Salio {
+  r: number;
+  net: NetworkName;
+  k: string;
+  i: string;
+  m: number;
+  w: number;
+  z?: string;
+  o?: 1;
+  l: { i: string; k: string; h: string };
 }
 
 export interface Pizarra {
@@ -86,6 +104,11 @@ export interface Pizarra {
   l?: { i: string; k: string; h: string; c?: string };
   /** El sorteo sellado: la ronda, la red, el contrato y el número. */
   d?: { r: number; net: NetworkName; k: string; i: string };
+  /**
+   * En la espera, cada cuántos segundos como mucho vuelve a escribir la sala aunque nada haya cambiado: si calla bastante más que eso, su
+   * compu se apagó. Una sala con el sitio de antes no lo dice, y ahí el silencio no quiere decir nada.
+   */
+  v?: number;
   /** 1 si la sala lo lanza sola cuando nace el número. */
   u?: 1;
   j?: Show;
@@ -96,6 +119,11 @@ export interface Pizarra {
    * esto cómo salieron, y su Ver de nuevo repite los mismos shows. Sin esto, cada premio tuvo el suyo.
    */
   y?: number;
+  /**
+   * El último sorteo que mostró la sala, antes que el de `d`. El celular que estuvo apagado o sin internet justo ahí, que recargó la página o
+   * que recién entra se entera de si ganó. Sigue también mientras corre y se muestra el que viene.
+   */
+  t?: Salio;
   /** El número público con su firma, para el celular que no lo puede traer solo. */
   b?: string;
   /** La noche sigue en otra pizarra: esta llegó a su tope de cambios. */
@@ -131,6 +159,12 @@ const donde = (x: unknown): x is { i: string; k: string } => {
 /** La huella de una lista: la misma que se sella (protocolo §1). */
 export const huellaDeLaLista = (nombres: readonly string[]): string => bytesToHex(listHash([...nombres]));
 
+/** El sorteo sellado que nombra un contenido: su ronda, su red, su contrato y su número. Null si no es de un contrato oficial. */
+function selloDe(v: unknown): NonNullable<Pizarra["d"]> | null {
+  const d = v as { r?: unknown; net?: unknown; k?: unknown; i?: unknown } | undefined;
+  return d && entero(d.r, 1) && typeof d.i === "string" && /^[0-9]{1,20}$/.test(d.i) && contratoOficial(d.net, d.k) ? { r: d.r, net: d.net as NetworkName, k: String(d.k), i: d.i } : null;
+}
+
 /**
  * La pizarra que trae un contenido, o null si no se entiende. Un sorteo sellado tiene que nombrar un contrato oficial: sin
  * eso no hay con qué comparar la lista, y el celular no lo muestra con la marca de Tinkazo.
@@ -147,6 +181,7 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (typeof j.a === "string" && j.a.length <= 20) p.a = j.a;
   if (j.o === 1) p.o = 1;
   if (j.u === 1) p.u = 1;
+  if (entero(j.v, 1, 3_600)) p.v = j.v;
   if (donde(j.n)) p.n = { i: j.n.i, k: j.n.k };
   if (donde(j.l) && ES_HUELLA.test(String((j.l as { h?: unknown }).h))) {
     const { h, c } = j.l as { h?: unknown; c?: unknown };
@@ -155,13 +190,15 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (typeof j.b === "string" && /^[0-9a-f]{96}$/.test(j.b)) p.b = j.b;
   if (entero(j.m, 0, 100_000)) p.m = j.m;
   if (entero(j.y, 0, 100_000)) p.y = j.y;
-  const d = j.d as { r?: unknown; net?: unknown; k?: unknown; i?: unknown } | undefined;
-  if (d && entero(d.r, 1) && typeof d.i === "string" && /^[0-9]{1,20}$/.test(d.i) && contratoOficial(d.net, d.k)) {
-    p.d = { r: d.r, net: d.net as NetworkName, k: String(d.k), i: d.i };
+  const d = selloDe(j.d);
+  if (d) p.d = d;
+  const t = j.t as { m?: unknown; w?: unknown; z?: unknown; o?: unknown; l?: unknown } | undefined, suyo = selloDe(t), lista = t?.l as { h?: unknown } | undefined;
+  if (t && suyo && entero(t.m, 1, 100_000) && entero(t.w, 1, 100_000) && donde(lista) && ES_HUELLA.test(String(lista.h))) {
+    p.t = { ...suyo, m: t.m, w: t.w, ...(typeof t.z === "string" && t.z.length <= 400 ? { z: t.z } : {}), ...(t.o === 1 ? { o: 1 as const } : {}), l: { i: lista.i, k: lista.k, h: String(lista.h) } };
   }
-  const s = j.j as { n?: unknown; t?: unknown; p?: unknown; d?: unknown; f?: unknown } | undefined;
+  const s = j.j as { n?: unknown; t?: unknown; p?: unknown; d?: unknown; f?: unknown; c?: unknown } | undefined;
   const hasta = (h: unknown): h is number => typeof h === "number" && Number.isFinite(h) && h > 0;
-  if (s && entero(s.n, 1, 100_000) && hasta(s.t)) p.j = { n: s.n, t: s.t, ...(hasta(s.p) ? { p: s.p } : {}), ...(s.d === 1 ? { d: 1 as const } : {}), ...(hasta(s.f) ? { f: s.f } : {}) };
+  if (s && entero(s.n, 1, 100_000) && hasta(s.t)) p.j = { n: s.n, t: s.t, ...(hasta(s.p) ? { p: s.p } : {}), ...(s.d === 1 ? { d: 1 as const } : {}), ...(hasta(s.f) ? { f: s.f } : {}), ...(s.c === 1 ? { c: 1 as const } : {}) };
   // Un sorteo en marcha sin su lista o sin su sello no se puede seguir.
   if ((p.x === "s" || p.x === "j" || p.x === "m") && (!p.d || !p.l || p.w > p.q)) return null;
   if (p.x === "j" && !p.j) return null;
