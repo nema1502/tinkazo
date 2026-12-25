@@ -5,6 +5,7 @@ import { listaBloqueada } from "../participants";
 import { hayToqueQueEspera } from "../toque-que-espera";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
+import { VA_A_VER } from "../ver-un-juego";
 import { boton, decir, esperar, nodo, quieto } from "./piezas";
 
 /**
@@ -66,7 +67,7 @@ function darleElFoco(suya: HTMLElement): void {
 
 /**
  * Cuando la página abre una de las suyas, la del mundo que esté abierta le deja el lugar en el acto, y vuelve al cerrarse esa.
- * `alVolver` recibe la que volvió y cuánta gente había. Devuelve cómo dejar de mirar.
+ * `alVolver` recibe la que volvió y cuánta gente había. Si desde ahí se va a ver un juego (`VA_A_VER`), no vuelve. Devuelve cómo dejar de mirar.
  */
 export function dejarPasar(ventanas: readonly Ventana[], cuantos: () => number, alVolver: (v: Ventana, habia: number) => void): () => void {
   let espera: { v: Ventana; foco: HTMLElement | null; habia: number } | null = null;
@@ -91,7 +92,12 @@ export function dejarPasar(ventanas: readonly Ventana[], cuantos: () => number, 
     darleElFoco(suya);
   });
   mo.observe(document.body, { childList: true });
-  return () => mo.disconnect();
+  const noVuelve = (): void => void (espera = null);
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") document.addEventListener(VA_A_VER, noVuelve);
+  return () => {
+    mo.disconnect();
+    if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") document.removeEventListener(VA_A_VER, noVuelve);
+  };
 }
 
 /** `alSalir`: antes de que la persona la cierre (Listo, la X, Escape o un toque afuera). Con `false` queda abierta: hay algo que decirle. */

@@ -2118,6 +2118,8 @@ async function refreshFunds(forzar = false): Promise<void> {
     esconderFondos(box);
     return;
   }
+  // Mientras bajaba lo que lee el saldo se pudo salir.
+  if (!session) return esconderFondos(box);
   const bal = await xlmBalance(session.address);
   // La de quien ya salió en otra pestaña no se muestra (#718).
   if (!session || laCuentaEstaTapada()) return;

@@ -1,0 +1,31 @@
+/* Cómo se ve el nombre de quien ya verificó su cuenta (#849). Baja con `hecha.ts`, después de `confirmado.css`. */
+.cf-muestra { padding: 15px 14px; border-radius: 20px; background: linear-gradient(var(--cf-suave), var(--cf-piso-2)); }
+.cf-muestra small { display: block; color: var(--cf-tinta-2); font-size: 16px; font-weight: 700; line-height: 1.2; }
+.cf-conf { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 12px; align-items: center; padding: 11px 14px; border-radius: 16px; background: var(--cf-panel); box-shadow: inset 0 0 0 2px var(--cf-linea); }
+.cf-conf b { display: block; font-size: 19px; font-weight: 900; letter-spacing: -.015em; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+.cf-atras .cf.cf .cf-loven { margin: 9px 0 0; color: var(--cf-tinta-2); font-size: 16px; line-height: 1.25; text-align: center; text-wrap: balance; }
+.cf-atras .cf.cf .cf-vacio { display: grid; place-items: center; min-height: 88px; box-sizing: border-box; margin: 0; padding: 10px; border-radius: 16px; background: var(--cf-panel); color: var(--cf-tinta-2); font-size: 16px; font-weight: 700; text-align: center; }
+.cf-opciones { display: grid; gap: 10px; margin-top: 14px; }
+.cf-opciones label { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 58px; box-sizing: border-box; margin: 0; padding: 7px 14px; border-radius: 16px; background: var(--cf-suave); color: inherit; font-size: 19px; font-weight: 900; letter-spacing: -.01em; overflow-wrap: anywhere; cursor: pointer; }
+.cf-opciones i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--cf-hundido); box-shadow: inset 0 0 0 3px var(--cf-borde); }
+.cf-opciones i::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #10131f; opacity: 0; transform: scale(.2); }
+.cf-opciones :checked + i { background: var(--cf-turq); box-shadow: none; } .cf-opciones :checked + i::after { opacity: 1; transform: none; }
+.cf-opciones label:has(:checked) { box-shadow: inset 0 0 0 3px var(--cf-turq); }
+.cf-opciones label:has(:focus-visible) { outline: 3px solid var(--cf-tinta); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cf-opciones i::after { transition: transform .2s var(--cf-rebote); }
+}
+@media (max-height: 700px) {
+  .cf-opciones { gap: 8px; margin-top: 10px; } .cf-opciones label { min-height: 50px; padding-block: 4px; font-size: 18px; }
+  .cf-muestra { padding: 11px; }
+}
+@media (max-height: 600px) and (max-width: 559px) {
+  .cf-muestra { padding: 9px; }
+}
+@media (max-height: 480px) and (min-width: 560px) {
+  .cf-opciones { grid-template-columns: repeat(3, 1fr); } .cf-opciones label { min-height: 54px; } .cf-muestra { padding: 8px 12px 12px; }
+}
+@media (max-width: 300px) {
+  .cf-conf { grid-template-columns: minmax(0, 1fr); } .cf-conf .cf-pin { display: none; }
+}

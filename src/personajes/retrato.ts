@@ -17,7 +17,7 @@
 import { cargaOpcional } from "../carga-opcional";
 import { crearPaciencia } from "../con-paciencia";
 import type { Pose } from "../games/tres/gente/gente";
-import type { Estudio } from "../games/tres/gente/estudio";
+import type { Encima, Estudio } from "../games/tres/gente/estudio";
 import type { Clave } from "./clave";
 import { crearMemoria } from "./memoria";
 
@@ -38,6 +38,11 @@ export interface OpcionesDeRetrato {
    * otro sorteo ya corre, no se dibuja: contesta `null`.
    */
   readonly ya?: boolean;
+  /**
+   * Con algo puesto encima, que trae quien lo pide: el prendedor de su cuenta (`src/confirmado/`). Se pide con `ya`, porque alguien lo espera y
+   * cuesta más: así no dice cómo va el aparato. Se guarda aparte del de siempre, y nunca se usa en un juego.
+   */
+  readonly encima?: Encima | null;
 }
 
 /** El lado con que se guardan los de la lista: nítido en un renglón, en el micro y en el rótulo de un juego. */
@@ -91,8 +96,8 @@ const paciencia = /* @__PURE__ */ crearPaciencia();
 let medido = false;
 let sePuede = (): boolean => true, vanAca = (): boolean => true, seJuega = (): boolean => false, enLoJusto = (): boolean => false, alIrse = (): void => undefined;
 
-const completas = (o: OpcionesDeRetrato): Required<OpcionesDeRetrato> => ({ vista: "cara", pose: "quieto", hora: 0.4, oro: false, lado: LADO, ya: false, ...o });
-const llaveDe = (clave: Clave, o: Required<OpcionesDeRetrato>): string => [o.vista, o.pose, o.hora, +o.oro, o.lado, clave].join("|");
+const completas = (o: OpcionesDeRetrato): Required<OpcionesDeRetrato> => ({ vista: "cara", pose: "quieto", hora: 0.4, oro: false, lado: LADO, ya: false, encima: null, ...o });
+const llaveDe = (clave: Clave, o: Required<OpcionesDeRetrato>): string => [o.vista, o.pose, o.hora, +o.oro, o.lado, o.encima?.llave, clave].join("|");
 
 const guardado = (clave: Clave, o: Required<OpcionesDeRetrato>): HTMLCanvasElement | null => (o.lado === LADO_CHICO ? CHICOS : RETRATOS).pedir(llaveDe(clave, o), () => null, () => Infinity);
 
@@ -339,7 +344,7 @@ async function pasada(): Promise<void> {
     await quieta(ya, 0);
     if (estudio !== mio || (ya ? seJuega() : !sePuede() || primero()?.op.ya)) return;
   }
-  const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ clave, vista, pose: op.pose, hora: op.hora, oro: op.oro })), dibuja, fino()), tardo = performance.now() - antes;
+  const antes = performance.now(), hechos = mio.retratar(van.map(({ clave, op }) => ({ ...op, clave })), dibuja, fino()), tardo = performance.now() - antes;
   if (hechos.some((h) => !h)) return fallo();
   fallas = dejadas = 0;
   van.forEach(({ llave, clave, op, avisar: suyos }, i) => {

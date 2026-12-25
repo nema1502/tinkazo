@@ -31,15 +31,16 @@ import { network } from "./stellar/config";
 import { enElMomento, ingresoPropioEn } from "./ingreso/tecla";
 import { portadaSinTerminos } from "./ingreso/portada";
 import { limpiarPasoDelCupon } from "./stellar/cupon-paso-guardado";
-import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, shareProof, siguientePremio } from "./ui/draw";
+import { adelantarCorto, alTocarGanadores, contarCompartido, copySummary, devolverALaLista, draw, elegirOtroJuegoParaVer, empezarConOtraLista, guardarAntesDeIrse, mostrarGrande, newDraw, recuperarLista, replayAnimation, reverify, sePuedeVerConOtro, shareProof, siguientePremio } from "./ui/draw";
 import { contarPractica, recordarOrigen } from "./contar";
 import { skipGame } from "./games/overlay";
 import { precargarConLista, usePixi } from "./games/engine";
 import { hasWebGL } from "./games/webgl";
 import { tomarLoQuePedia } from "./ui/entrar-de-nuevo";
-import { MARCA_INGRESAR, billeteraEnOtraRed, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
+import { MARCA_INGRESAR, billeteraEnOtraRed, cerrarSesion, currentSession, entrar, estadoDeLaCuenta, initWalletUI, openPicker, pedirEntrar } from "./ui/wallet-ui";
 import { iniciarTerminosAlSellar } from "./ui/terminos-al-sellar";
 import { conectarVitrina, iniciarFicha } from "./ui/ficha";
+import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
@@ -340,6 +341,23 @@ initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
 initTutorial();
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
+/** Lo que verifica la cuenta (#849), una vez que bajó. Se la nombra solo detrás de su llave: apagada, el armado borra todo esto. */
+let laCuenta: typeof import("./confirmado/arranque") | null = null;
+async function traerLaCuenta(): Promise<typeof import("./confirmado/arranque")> {
+  const m = (laCuenta = await import("./confirmado/arranque"));
+  void m.arrancar({
+    sesion: currentSession,
+    retomando: () => estadoDeLaCuenta().estado === "retomando",
+    red: network.name,
+    guardar: guardarAntesDeIrse,
+    entrar: () => void openPicker(),
+    cambiarDeCuenta: () => void cerrarSesion({ paraCambiar: true }).catch(() => undefined).then(() => (currentSession() ? undefined : openPicker())),
+    elegirJuego: () => document.getElementById("mundo-juego")?.click(),
+    // Sin la pantalla del mundo no hay dónde elegir los que se ganan: no se nombran.
+    ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && elMundo ? { abrirJuego: (id: string) => verUnJuego(id as Game, { elegir: elegirJuegoSinMas, verConOtro: elegirOtroJuegoParaVer }), sePuedeVer: sePuedeVerConOtro } : {}),
+  }).catch(() => undefined);
+  return m;
+}
 conectarVitrina({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
 iniciarFicha();
 // La herramienta por momentos (#626): con la bandera, la ficha pasa a ser la lista, los premios y todo listo, moviendo
@@ -367,7 +385,13 @@ if (elMundo) {
     .finally(mundoListo);
   // Los juegos que se abren al verificar la cuenta (#849), en su fila debajo de los ocho. Oye cuando se abre esa ventana, así que no depende
   // de cuándo llegue el mundo. Con su llave apagada, el armado borra esto.
-  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") void elMundo.then(() => cargaOpcional(import("./ui/juegos-de-premio/fila").then((f) => f.ponerLaFila())), () => undefined);
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") void elMundo.then(() => cargaOpcional(import("./ui/juegos-de-premio/fila").then((f) => f.ponerLaFila(import.meta.env.VITE_IDENTIDAD === "1" ? losAbreLaCuenta(() => laCuenta, traerLaCuenta) : null))), () => undefined);
+}
+// Verificar la cuenta (#849), con su llave: baja aparte cuando hay alguien adentro, o al volver de Didit. En el celular de quien se anota o mira
+// el sorteo de otra persona, nunca.
+if (import.meta.env.VITE_IDENTIDAD === "1" && !/^#(juntos|espectador|participante)=/.test(location.hash)) {
+  if (currentSession() || params.has("verificationSessionId")) void cargaOpcional(traerLaCuenta());
+  document.addEventListener("tinkazo:sesion", (e) => (e as CustomEvent<string | null>).detail && void cargaOpcional(traerLaCuenta()));
 }
 // Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();

@@ -111,6 +111,9 @@ describe("los motivos", () => {
     ["vencido", "DOCUMENT_EXPIRED"],
     ["cara", "LOW_FACE_MATCH_SIMILARITY"],
     ["cara", "LIVENESS_FACE_ATTACK"],
+    ["movida", "IMAGE_TOO_BLURRY"],
+    ["otro-documento", "DOCUMENT_TYPE_NOT_ALLOWED"],
+    ["otro-documento", "COUNTRY_NOT_ALLOWED"],
     ["no-se-leyo", "COULD_NOT_RECOGNIZE_DOCUMENT"],
     ["no-se-leyo", "PRINTED_COPY_DETECTED"],
   ])("%s, por %s", (motivo, riesgo) => {

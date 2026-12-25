@@ -1,4 +1,5 @@
 import { avatar } from "../avatar";
+import { lugarDeConfirmado } from "../confirmado/lugar";
 import { esc } from "../dom";
 import { getLang, onLangChange, t } from "../i18n";
 import type { Idioma } from "../idioma";
@@ -88,6 +89,8 @@ interface Open {
   aviso: string;
   /** El código de la tiendita (el QR con la cuenta) está a la vista. */
   tiendaQr: boolean;
+  /** Verificar la cuenta (#849): su lugar, que se vuelve a poner entero en cada pintada. */
+  confirmado?: HTMLElement | null;
   /** La lista de aparatos de la llave está abierta (#854): sigue abierta al volver a pintar. */
   aparatosAbiertos?: boolean;
 }
@@ -634,6 +637,7 @@ function paint(s: Open): void {
   // Lo que ya armó la llave se guarda entero si es de la misma cuenta y en el mismo idioma (#854).
   const deQuienEsLaLlave = `${getLang()} ${view.address}`;
   const laLlaveYaArmada = [...card.querySelectorAll<HTMLElement>(".ll-panel-lugar")].find((x) => x.dataset.de === deQuienEsLaLlave);
+  const focoEnLoSuyo = active instanceof HTMLElement && s.confirmado?.contains(active) ? active : null;
   const focusKey = active instanceof HTMLElement && card.contains(active) ? active.closest<HTMLElement>("[data-k]") : null;
   const keep = focusKey ? `[data-k="${focusKey.dataset.k}"]${focusKey.dataset.v ? `[data-v="${focusKey.dataset.v}"]` : ""}` : "";
 
@@ -723,6 +727,13 @@ function paint(s: Open): void {
     // Lo que tenía el foco se volvió a armar: sigue en la línea de los aparatos, si nadie lo movió mientras tanto.
     if (focoEnLaLlave && document.activeElement === document.body) newBody.querySelector<HTMLElement>(".ll-panel-listo")?.focus({ preventScroll: true });
   }).catch(() => undefined);
+  // Verificar la cuenta (#849), solo a quien entró con Google o con su correo: con su llave apagada, el armado borra esto.
+  if (import.meta.env.VITE_IDENTIDAD === "1" && newBody) {
+    s.confirmado ??= lugarDeConfirmado(view, network.name);
+    // Siempre debajo de la llave y de lo que suma sorteos, que pueden llegar después y se ponen más arriba: al repintar no se cruzan.
+    if (s.confirmado) (newBody.querySelector(":scope > .acct-sumar") ?? newBody.querySelector(":scope > .ll-panel-lugar") ?? newBody.querySelector(".acct-sec"))?.after(s.confirmado);
+    focoEnLoSuyo?.focus({ preventScroll: true });
+  }
   // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
   if (newBody) newBody.scrollTop = scroll;

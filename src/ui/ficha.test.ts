@@ -813,7 +813,8 @@ describe("la vitrina de juegos en la escena (#626)", () => {
       expect(escena().classList.contains("vitrina")).toBe(false);
       expect(escena().querySelector("img")?.getAttribute("src")).toBe("/juegos/portada/race.webp");
       marcarTocoSellar(false);
-      expect(escena().classList.contains("vitrina")).toBe(true);
+      // Se monta un momento después, cuando lo que bajó termina de llegar.
+      await vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
     } finally {
       vi.doUnmock("./vitrina/vitrina");
     }

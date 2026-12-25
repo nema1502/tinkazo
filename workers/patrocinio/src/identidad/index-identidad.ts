@@ -16,7 +16,7 @@
  *          También es llegar: si la revisión ya había salido bien y coincide, queda confirmada acá
  *          antes {es, en}: lo que conviene decirle antes de que empiece
  *          esperando {enlace, vence}: `enlace` es null si ya venció, y ahí `abrir` da otro (o un 502 con `puedeDeNuevo`)
- *          no {motivo: menor|vencido|otro-nombre|cara|no-se-leyo|abandono|no-volviste|otra-conexion|sin-comparar, texto?}
+ *          no {motivo: menor|vencido|otro-nombre|cara|movida|otro-documento|no-se-leyo|abandono|no-volviste|otra-conexion|sin-comparar, texto?}
  *          volver {vence, falta: conexion|comparar, texto}: salió bien. `conexion`: falta que entre desde donde se sacaron las fotos. `comparar`:
  *          no se pudo saber si fue desde ahí, y volver no lo arregla. En las dos puede abrir otra con `deNuevo: true`
  *          frenado {que: persona|mes|conexion|dia|hora, reintentarEn, texto}: ahora no puede abrir otra. Se dice antes de pedirle el nombre
