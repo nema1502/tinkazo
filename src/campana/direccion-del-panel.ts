@@ -19,10 +19,14 @@ function idiomaYTema(desde: string): string {
   return sumar.join("&");
 }
 
-/** `desde` es la consulta de la página de donde se sale (`location.search`, con o sin el signo de pregunta). */
-export function direccionDelPanel(desde: string): string {
+/**
+ * `desde` es la consulta de la página de donde se sale (`location.search`, con o sin el signo de pregunta). `enPrueba`: la campaña a la
+ * que se va es del modo Prueba.
+ */
+export function direccionDelPanel(desde: string, enPrueba = false): string {
   const sumar = idiomaYTema(desde);
-  return sumar === "" ? DIRECCION_DE_LA_CAMPANA : `${DIRECCION_DE_LA_CAMPANA}&${sumar}`;
+  const base = enPrueba ? "/?campana&red=prueba" : DIRECCION_DE_LA_CAMPANA;
+  return sumar === "" ? base : `${base}&${sumar}`;
 }
 
 /** El registro de equipos con cupón (la herramienta con su panel a la vista), con el mismo idioma y el mismo tema. */

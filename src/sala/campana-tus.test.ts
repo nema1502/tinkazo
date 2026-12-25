@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   type MotivoDeRecuperar,
   type MotivoDeTus,
+  PLAZO_AL_SALIR_MS,
   PLAZO_DE_TUS_MS,
   guardarOrg,
   leerOrg,
   misCampanas,
   recuperarCampana,
+  salaDevuelveCampanas,
   salaTieneTusCampanas,
 } from "./campana-org";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
@@ -160,6 +162,16 @@ describe("si la sala tiene Tus campañas, antes de ofrecerla", () => {
     expect(x.llamadas[0]?.url).toBe(`${SERVICIO}/v1/mis-campanas`);
     expect(x.llamadas[0]?.init.method).toBe("POST");
     expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({});
+  });
+
+  it("al salir se pregunta lo mismo a la ruta que devuelve la campaña, y espera cuatro segundos", async () => {
+    const x = conRespuesta(400, { error: "forma", campo: "sesion" });
+    expect(await salaDevuelveCampanas({ fetch: x.fetch }, SERVICIO)).toBe(true);
+    expect(x.llamadas[0]?.url).toBe(`${SERVICIO}/v1/campana/recuperar`);
+    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({});
+    expect(await salaDevuelveCampanas({ fetch: conRespuesta(503, { error: "apagada" }).fetch }, SERVICIO)).toBe(false);
+    expect(await salaDevuelveCampanas(sinRed, SERVICIO)).toBeNull();
+    expect(PLAZO_AL_SALIR_MS).toBe(4_000);
   });
 
   it("una sala sin la función dice que no: el 404 con cuerpo, el 503 apagada o cualquier otra respuesta", async () => {
