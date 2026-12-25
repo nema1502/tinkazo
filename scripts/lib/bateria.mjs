@@ -51,6 +51,8 @@ export const AUDITORES = [
   { id: "audit-game", script: "audit-game.mjs", chrome: true, red: true, nivel: "siempre", juegos: "uno", estimado: 110, args: conBase },
   { id: "audit-rigor", script: "audit-rigor.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 248, args: conBase, fuera: TRES_FUERA },
   { id: "audit-identidad", script: "audit-identidad.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 120, args: conBase, fuera: TRES_FUERA },
+  // Si se ve quién va adelante y cuánto tarda en leerse quién ganó, en 1080 y en un celular. Acá, con dos semillas: con las ocho de siempre tarda cuatro veces más.
+  { id: "audit-comprension", script: "audit-comprension.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 100, args: ({ base }) => ["--base", base, "--semillas", "2"], fuera: [] },
   { id: "audit-pantalla", script: "audit-pantalla.mjs", chrome: true, nivel: "aparte", juegos: "todos", estimado: 73, args: conBase, fuera: TRES_FUERA },
   { id: "audit-delatores", script: "audit-delatores.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 102, args: conBase, fuera: TRES_FUERA },
   // La recta de la carrera nueva (`?carrera=nueva`), a nivel del plan y sin Chrome (`audit-delatores race --nueva`): el adivinador del camino entero (13,2 % o menos hasta el 88 %

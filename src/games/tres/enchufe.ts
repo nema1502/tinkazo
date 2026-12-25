@@ -1,4 +1,5 @@
 import { auditaCon } from "../../state";
+import { dejarALaVista } from "../a-la-vista";
 import { caraDelShow } from "../cara";
 import { pasoIntermedio } from "../en-hora";
 import { mostrarAlVideo } from "../para-el-video";
@@ -82,9 +83,12 @@ export function enchufar3D<E extends EntradaBase>(S: EstadioEnchufe, montaje: Mo
     if (!fiesta.seQueda()) soltar();
   });
   mostrarAlVideo((persona) => vista?.pantallaDe(persona) ?? null);
+  let ultima: E | null = null;
+  dejarALaVista(() => ({ vista, entrada: ultima }));
   // Un cuadro lento se reparte en varios pasos del juego (`cuadros-parejos.ts`, `en-hora.ts`): el 3D se dibuja una vez por
   // cuadro, en el último. Todo lo demás de la vista (lo propio de cada juego, como las cajas de la piñata) pasa igual.
   const frame = (e: E): void => {
+    ultima = e;
     if (fiesta.llega(e) && !pasoIntermedio() && !caraDelShow()?.tapaElJuego()) vista?.frame(e);
   };
   // Sin vista (se perdió y ahora dibuja el mundo), lo que quede preguntando no ve a nadie.

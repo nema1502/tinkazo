@@ -15,7 +15,7 @@ const fuente = (f) => readFileSync(join(scripts, f), "utf8");
 
 describe("los auditores que entienden `todos`", () => {
   it("toman los juegos de lib/juegos.mjs, no una lista propia con los que salieron", () => {
-    for (const f of ["audit-rigor", "audit-identidad", "audit-emocion", "audit-mezcla", "audit-sound", "audit-pantalla", "audit-delatores"]) {
+    for (const f of ["audit-rigor", "audit-identidad", "audit-emocion", "audit-mezcla", "audit-sound", "audit-pantalla", "audit-delatores", "audit-comprension"]) {
       const src = fuente(`${f}.mjs`);
       expect(src, f).toMatch(/from "\.\/lib\/juegos\.mjs"/);
       expect(src, f).not.toMatch(/const (TODOS|JUEGOS) = \[/);
@@ -48,6 +48,15 @@ describe("pantalla dentro de rigor", () => {
   it("la batería ya no la corre aparte, pero se puede pedir", () => {
     expect(planDe().map((t) => t.auditor)).not.toContain("audit-pantalla");
     expect(planDe({ solo: ["pantalla"] })).toHaveLength(1);
+  });
+});
+
+describe("el auditor de comprensión", () => {
+  it("corre en la batería de siempre, una vez con los ocho del selector y ninguno de los que salieron", () => {
+    const suyas = (o) => planDe(o).filter((t) => t.auditor === "audit-comprension").map((t) => t.objetivo);
+    expect(suyas()).toEqual(["todos"]);
+    expect(suyas({ todosLosJuegos: true })).toEqual(["todos"]);
+    expect(suyas({ juegos: ["trompo"] })).toEqual(["trompo"]);
   });
 });
 
@@ -91,8 +100,8 @@ describe("cuánto se recortó el `todos` (juego × auditor, y arranques de Chrom
   it("un arranque de Chrome menos por pantalla, y uno más por el auditor de legibilidad (nuevo)", () => {
     // Antes: 10 de audit-game, 6 de los que miran juegos (rigor, identidad,
     // pantalla, delatores, emoción, sonido; la mezcla de noche) y 10 sueltos.
-    // Ahora: pantalla ya no tiene el suyo y entra audit-legible.
-    expect(contar(planDe()).chromes).toBe(SELECTOR.length + 5 + 10 + 1);
-    expect(contar(planDe({ noche: true })).chromes).toBe(SELECTOR.length + 6 + 10 + 1);
+    // Ahora: pantalla ya no tiene el suyo y entra audit-legible. Desde el 25 de diciembre de 2026, también audit-comprension (issue 333).
+    expect(contar(planDe()).chromes).toBe(SELECTOR.length + 5 + 10 + 1 + 1);
+    expect(contar(planDe({ noche: true })).chromes).toBe(SELECTOR.length + 6 + 10 + 1 + 1);
   });
 });
