@@ -149,6 +149,7 @@ export const PT: Readonly<Record<string, string>> = {
   footR: "Feito com ♥ na Bolívia",
   navPrecios: "Preços",
   navTerminos: "Termos",
+  navEscribinos: "Escreva para a gente: hola@tinkazo.app",
   navFeedback: "Conte o que podemos melhorar",
   navMasPaginas: "Mais páginas",
   navHistoria: "História",
@@ -161,6 +162,8 @@ export const PT: Readonly<Record<string, string>> = {
   navEventos: "Sorteio para eventos",
   navCodigo: "Código",
   navInstagram: "Instagram",
+  navLinkedin: "LinkedIn",
+  navX: "X",
 };
 
 /**

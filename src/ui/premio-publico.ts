@@ -107,8 +107,7 @@ export function lineaDelCampo(campo: HTMLInputElement): HTMLParagraphElement {
 const esUnPremio = (): boolean =>
   (document.getElementById("modo-botones")?.dataset.modo ?? "sorteo") === "sorteo" &&
   !fijoPorCampana() &&
-  !sinGrabar() &&
-  document.getElementById("prize-largo")?.hidden !== false;
+  !sinGrabar();
 
 /** Pone la línea debajo del primer campo con un dato de una persona, y vacía las demás. */
 export function mirarPremio(): void {

@@ -111,7 +111,7 @@ function armarPagina(ganadores: number): void {
   document.body.innerHTML =
     `<textarea id="ta">Ana\nBeto\nCeci\nDani\nEli\nFede</textarea><button id="btn-freeze"></button><button id="btn-draw"></button>` +
     `<details id="mas-opciones"><summary>Premio</summary><div id="prize-chips"></div><input id="prize" maxlength="60">` +
-    `<div id="prize-lugares" hidden></div><p id="prize-largo" role="status" hidden></p></details>` +
+    `<div id="prize-lugares" hidden></div></details>` +
     `<input id="nw" type="number" value="${ganadores}"><div id="seal-status"></div>` +
     `${vacios.map((id) => `<div id="${id}"></div>`).join("")}<button id="g-wheel"></button>`;
   // jsdom no trae scrollIntoView.

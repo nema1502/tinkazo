@@ -225,11 +225,14 @@ export function pie(t: Textos, aqui: Aqui, conEmpresas = true, blog: "es" | "en"
       ${blog === false ? "" : alBlog(blog)}
       ${conEmpresas ? enlace(t, "/crear-campana.html", "navEmpresas", false, " data-campana-enlace") : ""}
       ${enlace(t, "/terminos.html", "navTerminos", aqui === "terminos")}
+      ${enlace(t, "mailto:hola@tinkazo.app?subject=Hola%20Tinkazo", "navEscribinos", false)}
       ${enlace(t, "https://tally.so/r/KpzoAA", "navFeedback", false, `${afuera} data-feedback="pie"`)}
       <details class="pies-mas"${mas.some(([, , cual]) => cual !== "" && cual === aqui) ? " open" : ""}>${tx(t, "summary", "navMasPaginas")}<div class="pies-lista">
         ${mas.map(([pagina, k, cual]) => enlace(t, `/${pagina}.html`, k, cual !== "" && cual === aqui)).join("\n        ")}
         ${enlace(t, "https://github.com/nema1502/tinkazo", "navCodigo", false, afuera)}
         ${enlace(t, "https://www.instagram.com/tinkazo.app/", "navInstagram", false, afuera)}
+        ${enlace(t, "https://www.linkedin.com/company/tinkazo", "navLinkedin", false, afuera)}
+        ${enlace(t, "https://x.com/tinkazoapp", "navX", false, afuera)}
       </div></details>
     </nav>
     ${tx(t, "span", "footR")}

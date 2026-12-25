@@ -1,3 +1,4 @@
+import { escribinos } from "../escribinos";
 import { iconoSvg } from "../iconos-vivos/svg";
 import { premioSvg } from "../premios-vivos/svg";
 import { svgDeLlama, type PoseDeLlama } from "../ui/llama-lanuda";
@@ -91,6 +92,14 @@ export function crearMapa(d: DepsDelMapa): Mapa {
   tablero.append(fondo, lista, llama);
   abajo.append(sigue, cuesta, tecla, otras);
   raiz.append(titulo, tablero, abajo);
+  // Quien quiere contratar o tiene una duda está acá, y en esta página el pie no se ve. Va después del panel, que queda fijo: adentro le
+  // sumaba un renglón y tapaba el camino en una pantalla baja.
+  const correo = escribinos("mapa-otra mapa-correo");
+  if (correo.length) {
+    const escribir = nodo("div", "mapa-escribir");
+    escribir.append(...correo);
+    raiz.append(escribir);
+  }
 
   let pose: PoseDeLlama | null = null;
   const ponerLlama = (nueva: PoseDeLlama): void => {

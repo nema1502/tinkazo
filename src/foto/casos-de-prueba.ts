@@ -4,6 +4,8 @@ import type { Logo } from "../logo";
 import type { SorteoDelEvento } from "../protocol/evento";
 import type { DatosDeFoto, Empresa } from "../ui/foto";
 import { type DatosSorteo, fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
+import { enteros } from "../ui/lugares-de-meta";
+import { armarMeta } from "../ui/premios";
 
 /**
  * Los casos con los que se prueban las fotos para compartir, también los que más se rompen: nombres de 45 letras, una palabra
@@ -33,6 +35,19 @@ const VEINTICINCO = Array.from({ length: 25 }, (_, i) => `${PILA[i % PILA.length
 /** Doce premios distintos de unas 60 letras: los de quien sale muchas veces con varias participaciones. */
 export const DOCE_PREMIOS = Array.from({ length: 12 }, (_, i) => `Canasta número ${i + 1} con vino, quesos y un vale de la tienda`);
 const lugares = (...premios: string[]): string => premios.map((p, i) => `${i + 1}.${i === 0 ? "er" : "º"} premio: ${p}`).join(", ");
+
+/** Premios de nombre largo como los ve el aparato donde se escribieron: lo sellado va corto y los enteros quedan anotados (`enteros`). */
+export const conEnteros = (...premios: string[]): string => {
+  const meta = armarMeta(premios, "es");
+  enteros.set(meta, premios);
+  return meta;
+};
+const PASEOS = ["el lago Titicaca", "el salar de Uyuni", "Samaipata", "Rurrenabaque", "Torotoro", "Coroico"].map((x) => `Un fin de semana con todo pago para dos en ${x}`);
+
+/** Los que se distinguen en el medio, los que solo cambian el monto y los que no se parecen en nada. */
+export const EN_EL_MEDIO = ["el lago", "el salar", "Samaipata", "Rurrenabaque", "Torotoro", "Coroico", "Tarija", "Sucre", "Potosí", "Oruro"].map((x) => `Un fin de semana en ${x} con todo pago para dos personas`);
+export const VALES = [500, 200, 100, 50, 20, 10].map((n) => `Vale de compra por ${n} Bs en el supermercado de la esquina`);
+export const COMUNES = ["Televisor de 55 pulgadas", "Licuadora de vidrio Oster", "Audífonos inalámbricos Sony", "Cafetera italiana grande", "Mochila para laptop", "Termo de acero un litro", "Polera oficial del evento", "Canasta de productos naturales", "Entrada doble al concierto", "Juego de herramientas"];
 
 export const CAFE: Empresa = { nombre: "Café del Centro", color: "verde", logo: null };
 export const PANADERIA: Empresa = { nombre: "Panadería y Pastelería Santa Rosa Centro", color: "naranja", logo: null };
@@ -90,6 +105,12 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     "por-lugar": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro") }),
     "por-lugar-largos": varios([DE_45_LETRAS, "Beto Mamani", TRES_COMPLETOS[0] ?? ""], { premio: lugares("Televisor de 55 pulgadas con soporte de pared", "Termo", "Libro") }),
     "seis-con-premio-propio": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 6), premio: lugares(...DOCE_PREMIOS.slice(0, 6)) }), nombres: DIEZ.slice(0, 3) },
+    "tres-con-enteros": varios(TRES, { premio: conEnteros(...PASEOS.slice(0, 3)) }),
+    "seis-con-enteros": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 6), premio: conEnteros(...PASEOS) }), nombres: DIEZ.slice(0, 3) },
+    "seis-en-el-medio": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 6), premio: conEnteros(...EN_EL_MEDIO.slice(0, 6)) }), nombres: DIEZ.slice(0, 3) },
+    "seis-vales": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 6), premio: conEnteros(...VALES) }), nombres: DIEZ.slice(0, 3) },
+    "siete-comunes": { foto: sorteo(lang, { ganadores: DIEZ.slice(0, 7), premio: conEnteros(...COMUNES.slice(0, 7)) }), nombres: DIEZ.slice(0, 3) },
+    "diez-en-prueba": { foto: sorteo(lang, { ganadores: DIEZ, premio: conEnteros(...EN_EL_MEDIO), red: "testnet" }), nombres: DIEZ.slice(0, 3) },
     cinco: varios([DE_45_LETRAS, "Beto Mamani", "María José Gutiérrez", "Juan Carlos Condori Choque", "Ana Quispe"], { premio: para(5) }),
     ocho: varios(DIEZ.slice(0, 8), { premio: "Dos entradas al cine" }),
     "diez-sin-saber-de-quien": { foto: sorteo(lang, { ganadores: DIEZ, premio: "Dos entradas al cine" }), nombres: DIEZ.slice(0, 6) },
@@ -112,6 +133,7 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     // Un solo sorteo con un premio por lugar: con tres se ve a cada quien con lo suyo, y con ocho no entran todos.
     "evento-de-tres-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: TRES, prize: lugares("Bici", "Termo", "Libro") })), [...TRES].reverse()),
     "evento-de-ocho-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ.slice(0, 8), prize: lugares("Bici", "Termo", "Libro", "Polera", "Taza", "Gorra", "Mochila", "Cuaderno") })), []),
+    "evento-de-diez-premios-largos": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ, prize: `10 en orden: ${DOCE_PREMIOS.slice(0, 10).map((p) => p.split(",").join("")).join(", ")}.` })), []),
     "evento-de-los-dos-modos": deEvento("Meetup de diciembre", evento(3, (i) => (i === 1 ? { net: "testnet" } : {})), TRES, true),
     prueba: uno({ red: "testnet" }),
     "prueba-de-tres": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro"), red: "testnet" }),

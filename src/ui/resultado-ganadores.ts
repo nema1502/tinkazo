@@ -7,7 +7,7 @@ import { nombreDePersona, salieronVariasVeces } from "../participaciones";
 import { app } from "../state";
 import { caraHtml } from "./cara-de-persona";
 import { htmlDeTurnos } from "./lista-de-turnos";
-import { premioDeLugarEn } from "./lugares-de-meta";
+import { premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
 
 /**
  * Los ganadores en la página del resultado (`#winner-cards`).
@@ -124,10 +124,11 @@ function tarjeta(d: DatosDeGanadores, k: number, varios: boolean): string {
   // pegado detrás («Termo #2») se leía como el termo número dos.
   const porLugar = varios && premioDeLugarEn(d.prize, k + 1) !== null;
   const lleva = porLugar
-    ? `<span>${esc(T[getLang()].prizeLugar(k + 1))}:</span> ${esc(premio)}`
+    ? `${vaConNumero(d.prize, premio) ? "" : `<span>${esc(T[getLang()].prizeLugar(k + 1))}:</span> `}${esc(premio)}`
     : `<span data-i="winsPrize">${esc(t("winsPrize"))}</span> ${esc(premio)}`;
   const tag = premio && (porLugar || !varios) ? `<p class="winner-prize">${lleva}</p>` : "";
-  const numero = varios ? `<span class="winner-lugar">${k + 1}</span>` : "";
+  // «Premio 8» ya trae el suyo, que cuenta en el orden en que salen: al lado del lugar serían dos números distintos.
+  const numero = varios && !(porLugar && vaConNumero(d.prize, premio)) ? `<span class="winner-lugar">${k + 1}</span>` : "";
   return `<div class="winner-card" style="transform: rotate(${k % 2 ? 1.5 : -1.5}deg)">${numero}
         ${caraHtml(name, 128, undefined, d.enElJuego?.[d.winners[k] as number])}
         <div>
@@ -149,7 +150,7 @@ function fila(d: DatosDeGanadores, k: number): string {
   // El nombre queda en su propio elemento, como siempre: lo que lo busca en la página lo encuentra igual.
   const quien = premio ? `<span class="winner-fila-quien">${nombre}<span class="winner-fila-premio">${esc(premio)}</span></span>` : nombre;
   return `<li class="winner-fila" value="${k + 1}">
-        <span class="winner-num" aria-hidden="true">#${k + 1}</span>
+        <span class="winner-num" aria-hidden="true">${premio && vaConNumero(d.prize, premio) ? "" : `#${k + 1}`}</span>
         ${quien}
         ${d.reemplazo ? `<div class="ausente" data-k="${k}">${botonAusente(k, true)}</div>` : ""}
       </li>`;

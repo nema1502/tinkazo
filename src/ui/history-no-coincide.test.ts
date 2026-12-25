@@ -73,6 +73,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("el título de la tarjeta", () => {
+  it("con diez premios largos dice los primeros, cuántos más y el mayor, no los diez", async () => {
+    const hist = await import("./history"), v = (n: number): string => `Un fin de semana para dos personas en la ciudad ${n}`;
+    hist.remember((await sorteo("8", "Beto", 1800, { prize: `10 en orden: ${Array.from({ length: 10 }, (_, i) => v(i + 1)).join(", ")}.` })) as never);
+    hist.renderHistory(WHO);
+    expect(document.querySelector("#hist-list article h3")?.textContent).toBe(`${v(10)}, ${v(9)}, 7 más y ${v(1)}`);
+  });
+});
+
 describe("Mis sorteos no comparte un resultado en duda", () => {
   it("solo, no forma un grupo con Compartir el evento ni es la acción principal: su tarjeta lo dice", async () => {
     const hist = await import("./history");

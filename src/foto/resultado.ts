@@ -131,6 +131,9 @@ interface Bloque {
 
 /* ------------------------------------------------------------- la placa */
 
+/** Hasta cuánto se achica la gente para que entre escrito lo que se lleva cada una. */
+const MAS_CHICA = [0.85, 0.7, 0.55, 0.4, 0.3] as const;
+
 /** Lo que va arriba de los nombres: la frase, o el título con el premio de todos al lado (o debajo, si no entra). */
 function loDeArriba(medir: Medidor, frase: string, premio: string, { x, w, arriba }: Medidas): Bloque {
   const cortar = (texto: string, letra: typeof TITULO, tope: number): Corte => {
@@ -169,6 +172,10 @@ interface Lista extends Bloque {
   tam: number;
   /** Cuántas filas se ven. */
   vistas: number;
+  /** Lo que se lleva cada una va solo con su dibujo: escrito no entraba. */
+  sinEscribir: boolean;
+  /** Algún premio perdió palabras. */
+  recortada: boolean;
 }
 
 /** Hasta dónde se cede para que entre un nombre: ninguno, su forma breve, o que se achique solo el que ni así entra. */
@@ -179,18 +186,76 @@ const PISO_DE: Readonly<Record<Como, number>> = { completos: PISO_DEL_NOMBRE + 4
 /** Desde qué letra los nombres completos ganan siempre. */
 const BIEN_LEIDO = 60;
 
+/** Los premios que pueden perder lo que repiten, y en cuántos renglones entra cada uno. */
+interface Cortos {
+  de: ReadonlyMap<string, Cortable>;
+  renglones: 1 | 2;
+}
+
 /** La letra del premio de cada fila, que acompaña a la del nombre. */
 const tamDelPremio = (tam: number, columnas: number): number => Math.max(columnas > 1 ? PISO_DEL_PREMIO : 44, Math.round(tam * 0.68));
 
+/** Los pedazos de un premio: cada palabra, y un número con la de antes y la de después («de 500 Bs», «2 500 Bs»), que solo no dice qué es. */
+const pedazos = (premio: string): string[] => premio.trim().replace(/\s+/gu, " ").match(/(?:\S+ (?=\S*\d))*\S*\d\S*(?: \S+)?|\S+/gu) ?? [];
+
+/** Las palabras que solas no dicen qué es: «la playa» y «el salar» se apartan en «la» y «el», y lo que se gana es lo que sigue. */
+const SOLA_NO_DICE = /^(?:el|la|los|las|lo|un|una|unos|unas|de|del|al?|en|con|por|para|y|e|o|su|tu|the|an|of|in|at|on|to|for|with|and|or|your)$/iu;
+
+/** Un premio en pedazos, y los que no se le pueden sacar: el primero y donde se aparta de cada uno de los otros premios de la foto, hasta la palabra que lo dice. */
+interface Cortable {
+  dice: string[];
+  quedan: ReadonlySet<number>;
+  /** Cómo termina también lo distingue de otro. Si todos terminan igual, ese lugar es de lo que se gana. */
+  final: boolean;
+}
+function cortables(filas: readonly Fila[]): Map<string, Cortable> {
+  const todos = new Map(filas.flatMap(({ premio }) => (premio ? [[premio, pedazos(premio)] as const] : [])));
+  return new Map([...todos].map(([premio, dice]) => {
+    const quedan = new Set([0]);
+    for (const otro of todos.values()) {
+      let i = dice.findIndex((p, k) => p.toLowerCase() !== otro[k]?.toLowerCase());
+      if (i < 0) continue;
+      quedan.add(i);
+      while (SOLA_NO_DICE.test(dice[i] ?? "") && i < dice.length - 1) quedan.add(++i);
+    }
+    const final = [...todos.values()].some((otro) => otro[otro.length - 1]?.toLowerCase() !== dice[dice.length - 1]?.toLowerCase());
+    return [premio, { dice, quedan, final }];
+  }));
+}
+
+/**
+ * Un premio que no entra entero en `maximo` renglones: pierde lo que repite de los demás, y los puntos dicen dónde. Quedan siempre su comienzo
+ * y lo que lo distingue («Un fin de semana… lago Titicaca», «Vale… de 500 Bs…»), así dos premios distintos nunca se leen iguales. En lo que
+ * sobra entran sus números, cómo termina si no es igual en todos, y las palabras que siguen al comienzo. Null si ni lo que lo distingue entra.
+ */
+function sinLoQueRepite(medir: Medidor, { dice, quedan, final }: Cortable, w: number, tam: number, maximo: number): string[] | null {
+  const escribir = (van: ReadonlySet<number>): string[] | null => {
+    const texto = dice.map((p, i) => (van.has(i) ? (van.has(i + 1) || i === dice.length - 1 ? p : `${p.replace(/[.,:;]$/, "")}…`) : "")).filter(Boolean).join(" ");
+    const corte = partir(medir, texto, w, tam, PREMIO);
+    return corte.length <= maximo && corte.join(" ") === texto ? corte : null;
+  };
+  let van = new Set(quedan), mejor = escribir(van);
+  const sumar = (i: number): boolean => {
+    const mas = new Set([...van, i]), corte = mejor && escribir(mas);
+    if (corte) [van, mejor] = [mas, corte];
+    return !!corte;
+  };
+  dice.forEach((p, i) => void (/\d/.test(p) && sumar(i)));
+  if (final) sumar(dice.length - 1);
+  dice.every((_p, i) => van.has(i) || sumar(i));
+  return mejor;
+}
+
 /**
  * Los nombres en una o dos columnas, todos con la letra `tam`, cada uno en la forma más larga que entre en su renglón. Null si no
- * entran en `h`, o si alguno no entra como dice `como`.
+ * entran en `h`, o si alguno no entra como dice `como`. Con `cortos`, el premio que no entra entero en `cortos.renglones` pierde lo que repite.
  */
-function enColumnas(medir: Medidor, f: Foto, vistas: number, columnas: number, modo: Modo, tam: number, h: number, como: Como, { x, w }: Medidas): Lista | null {
+function enColumnas(medir: Medidor, f: Foto, vistas: number, columnas: number, modo: Modo, tam: number, h: number, como: Como, { x, w }: Medidas, cortos?: Cortos): Lista | null {
   const filas = f.filas.slice(0, vistas), resto = f.filas.length - vistas;
   const calle = 40, ancho = (w - (columnas - 1) * calle) / columnas;
   const conDibujo = modo !== "sin" && !f.numeradas, sangria = f.numeradas ? Math.ceil(medir(String(vistas), NOMBRE) * tam + tam * 0.34) : conDibujo ? Math.round(tam * 1.34) : 0;
   const libre = ancho - sangria, suyo = tamDelPremio(tam, columnas), altoNombre = tam * RENGLON;
+  let recortada = false;
   const celdas: Array<{ nombre: Corte; premio: string[]; etiqueta: string; ancho: number }> = [];
   for (const fila of filas) {
     const formas = [fila.nombre, ...fila.breves], anchos = formas.map((n) => medir(n, NOMBRE) * tam);
@@ -212,14 +277,19 @@ function enColumnas(medir: Medidor, f: Foto, vistas: number, columnas: number, m
     } else if (fila.premio && modo === "debajo") {
       premio = partir(medir, fila.premio, libre - deEtiqueta, suyo, PREMIO);
       // Hasta dos renglones, y sin partir ninguna palabra.
-      if (premio.length > 2 || premio.join(" ") !== fila.premio.trim().split(/\s+/u).join(" ")) return null;
+      if (premio.length > (cortos?.renglones ?? 2) || premio.join(" ") !== fila.premio.trim().split(/\s+/u).join(" ")) {
+        const cortable = cortos?.de.get(fila.premio), suyos = cortos && cortable && sinLoQueRepite(medir, cortable, libre - deEtiqueta, suyo, cortos.renglones);
+        if (!suyos) return null;
+        premio = suyos;
+        recortada = true;
+      }
     }
     celdas.push({ nombre, premio, etiqueta, ancho: suAncho });
   }
   // Uno larguísimo se achica solo. Si serían más de un tercio, baja la letra de todos.
   if (tam > PISO_DEL_NOMBRE && celdas.filter((c) => c.nombre.tam < tam).length > vistas / 3) return null;
   // Cuántos más va en el lugar que sigue al último, como uno más de la lista.
-  const lugares = vistas + (resto ? 1 : 0), porColumna = Math.ceil(lugares / columnas), hueco = Math.round(tam * (modo === "debajo" ? 0.3 : 0.2));
+  const lugares = vistas + (resto ? 1 : 0), porColumna = Math.ceil(lugares / columnas), hueco = Math.round(tam * (modo === "debajo" && cortos?.renglones !== 1 ? 0.3 : 0.2));
   const altos = celdas.map((c) => Math.max(altoNombre, c.nombre.renglones.length * c.nombre.tam) + (modo === "debajo" ? c.premio.length * suyo * RENGLON_DEL_PREMIO : 0));
   // Los renglones de las dos columnas van a la misma altura: cada uno mide lo del más alto de los dos.
   const deFila = Array.from({ length: porColumna }, (_, i) => Math.max(altoNombre, ...altos.filter((_a, k) => k % porColumna === i)));
@@ -254,27 +324,28 @@ function enColumnas(medir: Medidor, f: Foto, vistas: number, columnas: number, m
     }
     return salida;
   };
-  return { tam, vistas, alto, piezas };
+  return { tam, vistas, alto, piezas, sinEscribir: modo === "dibujo", recortada };
 }
 
 /**
- * La mejor lista que entra en `h`. Primero todas con lo que se lleva cada una escrito, después con su dibujo solo, y recién entonces
- * menos personas. Cada una prueba la letra de más grande a más chica, y prefiere los nombres completos mientras se lean bien.
+ * La mejor lista que entra en `h`. Primero todas con lo que se lleva cada una escrito, entero o sin lo que repite de los
+ * demás (en dos renglones o en uno), después con su dibujo solo, y recién entonces menos personas. Cada una prueba la letra de más grande a más chica, y prefiere los nombres completos mientras se lean bien.
  */
 function laLista(medir: Medidor, f: Foto, h: number, m: Medidas): Lista | null {
   const n = f.filas.length, tope = f.turnos ? TURNOS_A_LA_VISTA : A_LA_VISTA;
-  const conPremio = f.filas.some((x) => x.premio), modos: Modo[] = conPremio ? ["al-lado", "debajo", "dibujo"] : ["sin"];
+  const conPremio = f.filas.some((x) => x.premio), de = cortables(f.filas);
+  const modos: readonly (readonly [Modo, Cortos?])[] = conPremio ? [["al-lado"], ["debajo"], ["debajo", { de, renglones: 2 }], ["debajo", { de, renglones: 1 }], ["dibujo"]] : [["sin"]];
   const grande = Math.round((n <= 2 ? 92 : n === 3 ? 80 : n <= 6 ? 70 : 64) * m.escala);
   const desde = n <= tope ? n : tope - (f.turnos ? 0 : 1);
   for (let vistas = desde; vistas >= 1; vistas--) {
     const columnas = vistas <= 3 ? [1] : vistas <= 5 ? [2, 1] : [2];
     let mejor: Lista | null = null;
-    for (const modo of modos) {
-      // Un sorteo de un evento sin su premio no se entiende: ahí el dibujo solo no alcanza.
-      if (modo === "dibujo" && f.rotulo) continue;
+    for (const [modo, cortos] of modos) {
+      // Un sorteo de un evento sin su premio entero no se entiende: ahí ni cortado ni con su dibujo solo alcanza.
+      if ((cortos || modo === "dibujo") && f.rotulo) continue;
       for (const c of columnas) for (const como of ["completos", "breves", "achicados"] as const) {
         for (let tam = grande; tam >= PISO_DE[como]; tam -= 2) {
-          const l = enColumnas(medir, f, vistas, c, modo, tam, h, como, m);
+          const l = enColumnas(medir, f, vistas, c, modo, tam, h, como, m, cortos);
           if (!l) continue;
           if (!mejor || l.tam > mejor.tam * 1.12) mejor = l;
           break;
@@ -347,8 +418,16 @@ function elMedio(medir: Medidor, f: Foto, m: Medidas, W: number, { techo, piso }
   }
   const armar = (titulo: string, vistas?: number): { arriba: Bloque; lista: Lista | null } => {
     const arriba = loDeArriba(medir, titulo, f.premio ?? "", m);
-    const libre = todo - altoDeLaGente(Math.min(vistas ?? f.filas.length, A_LA_VISTA), conPremio) * m.escala - m.aire - m.abajo - arriba.alto - AIRE_DE_LA_LISTA;
-    return { arriba, lista: laLista(medir, f, libre, m) };
+    const gente = altoDeLaGente(Math.min(vistas ?? f.filas.length, A_LA_VISTA), conPremio) * m.escala;
+    // Quién ganó qué se lee antes de que la gente se vea grande: si los premios no entran enteros, ella se achica. Si ni así, van sin lo que
+    // repiten, y si tampoco, queda como estaba.
+    let lista: Lista | null = null;
+    for (const cuanto of [1, ...MAS_CHICA]) {
+      const otra = laLista(medir, f, todo - gente * cuanto - m.aire - m.abajo - arriba.alto - AIRE_DE_LA_LISTA, m);
+      if (!lista || (otra && otra.vistas >= lista.vistas && (lista.sinEscribir ? !otra.sinEscribir : !otra.recortada && !otra.sinEscribir))) lista = otra;
+      if (!lista?.sinEscribir && !lista?.recortada) break;
+    }
+    return { arriba, lista };
   };
   let hecho = armar(dice);
   if (hecho.lista && hecho.lista.vistas < f.filas.length && f.tituloDeMuchos) hecho = armar(f.tituloDeMuchos, hecho.lista.vistas);

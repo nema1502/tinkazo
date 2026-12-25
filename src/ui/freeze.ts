@@ -72,6 +72,7 @@ import { isTurnOrder } from "../modos/turnos";
 import { faltaResponderLasComas } from "./pregunta-comas";
 import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { soltarEnteros } from "./nombres-de-premios";
 import { renglonesDePremios } from "./orden-de-premios";
 import { losPremiosVanDeAUno, puedenIrDeAUno } from "./premios-de-a-uno";
 import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-salen";
@@ -429,24 +430,29 @@ function premioLeido(): string {
   }
 }
 
-/**
- * Lo escrito en los campos de premio no entra entero en lo que se sella (`premiosNoEntran` de `premios.ts`): no se
- * sella con un premio de menos ni con uno que la red rechace. Con el módulo reemplazado de las pruebas, entra.
- */
-function premiosNoEntran(): boolean {
+/** Cuántas veces se anotaron nombres: si se vuelven a anotar mientras se estaban por soltar, se quedan. */
+let vecesAnotados = 0;
+
+/** Los nombres enteros de esos premios quedan anotados con su lista (`guardarEnteros`), antes de mandar nada. */
+function anotarLosNombres(premio: string, huella: string): void {
+  vecesAnotados++;
   try {
-    return premiosModulo.premiosNoEntran?.() ?? false;
+    premiosModulo.guardarEnteros?.(premio, huella);
   } catch {
-    return false;
+    /* sin anotarlos se ve lo sellado */
   }
 }
 
-/** Dice debajo de los campos por qué no se sella y lleva al premio que hay que acortar. */
-function mostrarQueNoEntran(): void {
+/** El último premio que se iba a sellar con la llave del aparato (`paginaDelSello`). */
+let premioDeLaLlave = "";
+
+/** El sello no salió: esos nombres no quedan anotados, salvo que se haya mandado y todavía no se sepa si entró. */
+async function soltarLosNombres(names: string[], premio: string): Promise<void> {
+  const veces = vecesAnotados;
   try {
-    premiosModulo.mostrarQueNoEntran?.();
+    if (!(await hayUnSelloPendiente(names)) && veces === vecesAnotados) soltarEnteros(premio);
   } catch {
-    /* el módulo reemplazado no lo trae: no hay campos que mostrar */
+    /* quedan anotados, como hasta el próximo sello */
   }
 }
 
@@ -1919,9 +1925,17 @@ function paginaDelSello(): PaginaDelSello {
       renumerarLaLista();
       return parseNames();
     },
-    premio: () => (modoTurnosActivo() ? ajustarPremioDeTurnos() : premioLeido()),
+    premio: () => {
+      premioDeLaLlave = modoTurnosActivo() ? ajustarPremioDeTurnos() : premioLeido();
+      anotarLosNombres(premioDeLaLlave, bytesToHex(listHash(parseNames())));
+      return premioDeLaLlave;
+    },
     ganadores: (cuantos) => Math.min(ganadoresPedidos(), cuantos),
-    cerrarLista: (cerrada) => cerrarLista(cerrada),
+    cerrarLista: (cerrada) => {
+      cerrarLista(cerrada);
+      // La lista se reabre solo cuando no quedó nada mandado sin saberse.
+      if (!cerrada && premioDeLaLlave) void soltarLosNombres(parseNames(), premioDeLaLlave);
+    },
     marcarSellado: (v) => marcarSellado(v),
     marcarMandando: (v) => marcarMandandoElSello(v),
     soltarLoPedido,
@@ -1951,6 +1965,7 @@ function paginaDelSello(): PaginaDelSello {
         const quien = sinGrabar() ? undefined : (d.quien ?? currentSession()?.address);
         // El que se anota para otra persona no es el que está en esta página.
         const evento = d.soloAnotar ? "" : app.frozen?.evento;
+        if (quien) anotarLosNombres(d.prize, d.hash);
         if (quien) void import("./history").then((h) => {
           h.remember({
             organizer: quien,
@@ -2023,12 +2038,10 @@ function puedeSellar(): boolean {
   // modos ni `?modo=`, la lista es la de siempre: cada línea, una persona.
   const personas = contarPersonas(names, modesVisible()).personas;
   // En el modo «Orden de turnos», si la lista pasa de lo que admite la red no se sella: un orden incompleto no es un orden.
-  // Y los premios que no entran enteros tampoco: se avisa debajo de los campos hasta que se acorten. En un Amigo secreto,
-  // tampoco con una persona dos veces en la lista.
+  // En un Amigo secreto, tampoco con una persona dos veces en la lista.
   return (
     personas >= 2 &&
     !ordenNoCabe(names.length) &&
-    !premiosNoEntran() &&
     !amigoRepetido(names) &&
     !amigoRepetidoEnElCuadro() &&
     performance.now() - soltadoEn >= GUARDA_DESPUES_DE_SOLTAR_MS
@@ -2325,11 +2338,7 @@ async function siSeAcabaronLosSorteos(e: unknown, btn: HTMLButtonElement): Promi
 async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Promise<void> {
   renumerarLaLista();
   const names = parseNames();
-  if (!puedeSellar()) {
-    // Frenado por los premios: el motivo queda a la vista, en el campo que hay que acortar.
-    if (premiosNoEntran()) mostrarQueNoEntran();
-    return;
-  }
+  if (!puedeSellar()) return;
 
   const btn = $<HTMLButtonElement>("btn-freeze");
   const hash = bytesToHex(listHash(names));
@@ -2479,6 +2488,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   if (anchoring) {
     const session = currentSession();
     if (!session) return;
+    anotarLosNombres(prize, hash);
     // Lo que se sella ya se tomó del cuadro: mientras se graba, no se toca.
     cerrarLista(true);
     btn.disabled = true;
@@ -2516,6 +2526,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         // sigue cerrada: reabrirla dejaría sumar a alguien, la huella cambiaría, el intento guardado no aparecería y
         // saldría un segundo sello si el primero había entrado (otro sorteo oficial gastado).
         cerrarLista(await hayUnSelloPendiente(names));
+        void soltarLosNombres(names, prize);
         hideTxStatus("seal-status");
         marcarSellado(false);
         return;
@@ -2620,6 +2631,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
           protegiendoLaCuenta = false;
         }
       }
+      void soltarLosNombres(names, prize);
       btn.disabled = false;
       // Se mandó y no se sabe si entró: la lista sigue cerrada. Si se cambiara, la huella sería otra, el intento
       // guardado no aparecería y saldría un segundo sello. Con la misma lista, el próximo toque averigua primero.
@@ -2757,6 +2769,8 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // La demo y el ensayo no son sorteos: no se anotan en Mis sorteos, aunque haya cuenta.
   const who = sinGrabar() ? undefined : currentSession()?.address;
   if (who) {
+    // También sin sello: el sorteo queda en Mis sorteos, y sus premios se leen enteros.
+    anotarLosNombres(prize, hash);
     const { evento } = app.frozen;
     void import("./history").then((h) => {
       h.remember({

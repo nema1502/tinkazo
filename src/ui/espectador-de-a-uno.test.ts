@@ -49,6 +49,7 @@ import { select } from "../protocol/select";
 import { app, hayCadenaEnElShow, setCadenaEnElShow } from "../state";
 import { t } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
+import { enteros, premioDeLugarEn } from "./lugares-de-meta";
 import { ESCRITURAS_POR_ENLACE, REESCRIBIR_HASTA_MS } from "./espectadores-de-la-sala";
 import { PROMETER_LOS_LUGARES_MS, abrirEspectador, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 
@@ -193,6 +194,15 @@ describe("el celular de quien mira, con los premios de a uno", () => {
     const leidas = releer.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(releer.mock.calls.length).toBe(leidas);
+  });
+
+  it("un sorteo propio con el mismo texto corto no le presta sus premios al que se mira", async () => {
+    const z = "3 en orden: Vale de 50 USD…, Termo, Gorra.";
+    enteros.set(z, ["Vale de 50 USD en mi tienda", "Termo", "Gorra"]);
+    abrir(datos({ z }), { ref, releer: releerSala({ z }) });
+    expect(capa().textContent).not.toContain("en mi tienda");
+    expect(premioDeLugarEn(z, 1)).toBe("Vale de 50 USD…");
+    enteros.clear();
   });
 
   it("si la sala sacó juntos los que faltaban, Ver de nuevo los repite juntos, y si salieron de a uno, no", async () => {

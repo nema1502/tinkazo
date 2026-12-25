@@ -46,6 +46,60 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     }
   });
 
+  it("en un celular chico con la letra agrandada un premio largo va en tres renglones y se lee entero", () => {
+    const premio = { rotulo: "Ganó", nombre: "Un fin de semana para dos personas en el Salar de Uyuni", cual: "" };
+    for (const [W, H] of [[246, 437], [277, 492], [288, 513]] as const) {
+      const d = disponer({ nombre: "Ana Rojas", conQr: true, premio }, W, H, medir), dice = `${W}x${H}`;
+      expect(d.premio?.renglones.join(" "), dice).toBe(premio.nombre);
+      expect(d.premio?.renglones, dice).toHaveLength(3);
+      for (const r of d.premio?.renglones ?? []) expect(medir(r, d.premio?.px ?? 0), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+      expect(d.tarima.y, dice).toBeGreaterThanOrEqual(0);
+      expect(d.figura, dice).toBeGreaterThan(0.6);
+    }
+  });
+
+  it("en un celular chico al 100 % un premio que no entra en dos renglones usa uno más antes que perder palabras, y si entra en dos queda como estaba", () => {
+    const con = (nombre: string, W = 320, H = 568) => disponer({ nombre: "Ana Rojas", conQr: true, enElMundo: true, pie: "Salió entre 16 personas", premio: { rotulo: "Ganó", nombre, cual: "" } }, W, H, medir);
+    const largo = "Un fin de semana para dos personas en el Salar de Uyuni con todo pago", d = con(largo);
+    expect(d.premio?.renglones.join(" ")).toBe(largo);
+    expect(d.premio?.renglones.length).toBeGreaterThan(2);
+    expect(d.placa.y).toBeGreaterThanOrEqual(12 + 92 * d.escala);
+    expect(d.placa.y + d.placa.h + d.canto).toBeLessThanOrEqual(d.botones.y);
+    expect(con("Vale de compra en el supermercado de la esquina", 412, 785).premio?.renglones).toHaveLength(2);
+  });
+
+  it("un premio con dos espacios seguidos, o con uno duro, no cuelga la pantalla de quien ganó", () => {
+    for (const nombre of ["Un fin de semana  para dos personas en el  Salar de Uyuni con todo  pago y la cena", "Un\u00a0fin de semana para dos\u00a0 personas en\u00a0el Salar de Uyuni con todo pago y la\u00a0cena", "  Vale   de   compra   en   el   supermercado   de   la   esquina   grande   por   100   Bs  "])
+      for (const [W, H] of [[160, 284], [180, 320], [206, 392], [246, 437], [360, 640], [400, 180], [1366, 768]] as const) for (const conQr of [true, false]) {
+        const van = disponer({ nombre: "Ana Rojas", conQr, enElMundo: true, premio: { rotulo: "Ganó", nombre, cual: "" } }, W, H, medir).premio?.renglones ?? [];
+        for (const r of van) expect(r, `${W}x${H}`).toMatch(/^\S+(?: \S+)*$/);
+        if (van.length) expect(nombre.trim().replace(/\s+/g, " ").endsWith((van.at(-1) as string).replace("…", "")), `${W}x${H}`).toBe(true);
+      }
+  });
+
+  it("con el zoom al doble un premio largo no queda debajo del QR, y se lee entero o sin el medio, nunca sin el final", () => {
+    for (const nombre of ["Un fin de semana para dos personas en el Salar de Uyuni", "Vale de compra en el supermercado de la esquina por 100 Bs", "Entrada doble para toda la familia al concierto de la plaza"]) for (const quien of ["Ana Rojas", "María de los Ángeles Fernández de Córdova"]) for (const [W, H] of [[180, 320], [206, 392], [187, 333], [195, 422]] as const) {
+      const d = disponer({ nombre: quien, conQr: true, enElMundo: true, pie: "Salió entre 16 personas", premio: { rotulo: "Ganó", nombre, cual: "" } }, W, H, medir), dice = `${nombre} en ${W}x${H}, ${quien}`;
+      expect(d.placa.y, dice).toBeGreaterThanOrEqual(12 + 92 * d.escala);
+      expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+      expect(d.premio?.px, dice).toBeGreaterThanOrEqual(16);
+      // Entero o, si no hay lugar ni para eso, sin el medio: siempre se lee cómo empieza y cómo termina.
+      const van = d.premio?.renglones ?? [];
+      expect(nombre.startsWith(van[0] as string) && nombre.endsWith((van.at(-1) as string).replace("…", "")), dice).toBe(true);
+      expect(van.length, dice).toBeGreaterThanOrEqual(2);
+      for (const r of van) expect(medir(r, 16), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+    }
+  });
+
+  it("en la pantalla más chica el premio no queda reducido a su final: se lee cómo empieza", () => {
+    for (const [nombre, empieza] of [["Vale de compra en el supermercado de la esquina por 100 Bs", /^Vale de/], ["Un fin de semana para dos personas en el Salar de Uyuni", /^Un fin/]] as const) for (const quien of ["Ana Rojas", "María de los Ángeles Fernández de Córdova"]) for (const [W, H] of [[160, 284], [180, 320], [187, 333]] as const) {
+      const d = disponer({ nombre: quien, conQr: true, enElMundo: true, pie: "Salió entre 16 personas", premio: { rotulo: "Ganó", nombre, cual: "" } }, W, H, medir), dice = `${nombre} en ${W}x${H}, ${quien}`;
+      expect(d.premio?.renglones[0], dice).toMatch(empieza);
+      expect(d.placa.y, dice).toBeGreaterThanOrEqual(12);
+      expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+    }
+  });
+
   it("la tilde de Óscar, de Úrsula o la virgulilla de Ñusta nunca pisan el renglón de Ganó ni lo que se lleva", () => {
     for (const [cual, W, H] of PANTALLAS) for (const nombre of ["Óscar", "Úrsula Paz", "Ñusta Quispe", "Ana Óscar Rojas"]) for (const conQr of [true, false]) for (const premio of [null, { rotulo: "Ganó", nombre: "Bici", cual: "1 de 3" }, { rotulo: "Ganó", nombre: "Entrada doble para toda la familia al concierto de la plaza grande", cual: "" }]) {
       const d = disponer({ nombre, conQr, premio }, W, H, medir), dice = `${nombre} en ${cual}`;

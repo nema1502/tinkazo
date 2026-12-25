@@ -209,8 +209,8 @@ function armar(op: Acciones): Armado | null {
     stand: delStand?.DESPUES_EN_EL_STAND,
   });
   soltar.push(despues);
-  // Lo que se dice de los premios (uno que no entra, pagar el premio) va en su ventana.
-  for (const id of ["prize-largo", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
+  // Lo que se dice de los premios (cuáles van más cortos, pagar el premio) va en su ventana.
+  for (const id of ["prize-corto", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
   const gente = montarGente(hoja, seccion, { alTocar: (nombre) => { if (enLaCompu()) publico.nombrar(nombre); }, alLlegar: () => publico.festejar(22), ...delStand?.CON_LA_GENTE });
   soltar.push(gente);
   const arribaDeGente = seccion.querySelector<HTMLElement>(".mu-g-arriba");
@@ -328,7 +328,7 @@ function armar(op: Acciones): Armado | null {
   // Si no baja, lo que se lee aparte queda ahí mismo, en Detalles: el toque nunca termina en nada.
   const aMano = nodo("div", "mu-enlaces");
   const sinAyuda = (): void => {
-    aMano.replaceChildren(...(currentSession() ? [] : [mios]), ...delPie("navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
+    aMano.replaceChildren(...(currentSession() ? [] : [mios]), ...delPie("navEscribinos", "navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
     detalles.cuerpo.append(aMano);
     aMano.querySelector("a")?.focus();
   };
@@ -641,7 +641,6 @@ export function montarMundo(op: Acciones): void {
       document.body.style.setProperty("--mu-encima", alto ? `${alto + 8}px` : "0px");
       const hoja = antes?.offsetHeight ? document.querySelector(".mu-hoja") : null;
       document.body.style.setProperty("--mu-bajo", hoja ? `${antes!.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : "0px");
-      document.body.toggleAttribute("data-mu-bajo", !!hoja);
       // El juego de atrás va debajo de sus botones, que se corrieron.
       pedir();
     });

@@ -3,7 +3,7 @@ import "../i18n";
 import { fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
 import type { DatosDeFoto } from "../ui/foto";
 import { planCampanaCuadrada, planCampanaVertical } from "./campana";
-import { type Caso, casosDeCampana, casosDeResultado, DE_45_LETRAS, EVENTO_DE_60, type Extras, PALABRA_LARGA } from "./casos-de-prueba";
+import { type Caso, casosDeCampana, casosDeResultado, COMUNES, conEnteros, DE_45_LETRAS, EN_EL_MEDIO, EVENTO_DE_60, type Extras, PALABRA_LARGA, VALES } from "./casos-de-prueba";
 import { logoEnLaCuadrada, PISO_DEL_LOGO } from "./lugar-del-logo";
 import { medidorDePrueba } from "./letra-de-prueba";
 import { colorDeLaMarca } from "./marca";
@@ -72,7 +72,8 @@ function tintas(p: Plan): Tinta[] {
 /** Lo que vale para cualquier foto. `margen` es el de los costados; `arriba` y `abajo`, entre dónde va todo. */
 function revisar(p: Plan, margen: number, arriba: number, abajo: number): void {
   for (const t of textos(p)) {
-    expect(t.texto, t.que).not.toMatch(/…|\.\.\./);
+    // Un premio larguísimo pierde lo que repite de los demás (`sinLoQueRepite`). Nada más se corta.
+    if (t.que !== "premio") expect(t.texto, t.que).not.toMatch(/…|\.\.\./);
     expect(t.texto.trim(), t.que).not.toBe("");
     // "y 18 más" con la letra del premio, nunca con la de la fecha: reenviada en un chat tiene que leerse cuántos faltan.
     // Un nombre que ni en su forma breve entra se achica solo él. La letra de los demás no baja de su piso.
@@ -326,11 +327,70 @@ describe("de lejos se lee quién ganó", () => {
     }
   });
 
-  it("si lo que se lleva cada una no entra escrito, va su dibujo, y no falta nadie", () => {
-    const [cuadrada] = fotos("seis-con-premio-propio");
-    if (!cuadrada) throw new Error("sin foto");
-    expect(cuadrada.piezas.filter((x) => x.tipo === "premio")).toHaveLength(6);
-    expect(protagonistas(cuadrada)).toHaveLength(6);
+  it("si lo que se lleva cada una no entra ni cortado, va su dibujo, y no falta nadie", () => {
+    const { foto } = casos["seis-con-premio-propio"] as Caso;
+    const p = planCuadrada(medir, medida({ ...foto, filas: foto.filas.map((f) => ({ ...f, premio: "Supercalifragilisticoespialidoso".repeat(3) })) }), true);
+    expect(textos(p).filter((t) => t.que === "premio")).toEqual([]);
+    expect(p.piezas.filter((x) => x.tipo === "premio")).toHaveLength(6);
+    expect(protagonistas(p)).toHaveLength(6);
+  });
+
+  it("con los nombres enteros de premios largos en el aparato de quien organiza, igual dice qué ganó cada quien", () => {
+    for (const [caso, son] of [["tres-con-enteros", 3], ["seis-con-enteros", 6]] as const) {
+      const { filas } = (casos[caso] as Caso).foto;
+      expect(filas.map((f) => f.premio?.length ?? 0).every((n) => n > 45), caso).toBe(true);
+      for (const p of fotos(caso)) {
+        const dice = de(p, "premio").map((t) => t.texto).join(" ");
+        expect(protagonistas(p), caso).toHaveLength(son);
+        // Cada uno dice cómo empieza y su última palabra, que es la que lo distingue.
+        expect(dice.match(/Un fin/g) ?? [], dice).toHaveLength(son);
+        for (const f of filas) expect(dice, caso).toContain(f.premio?.split(" ").at(-1));
+      }
+    }
+  });
+
+  it("los premios que entran enteros con la gente más chica van enteros: ninguno pierde palabras para que ella se vea grande", () => {
+    const p = planCuadrada(medir, medida((casos["siete-comunes"] as Caso).foto), true), dice = de(p, "premio").map((t) => t.texto).join(" ");
+    expect(dice).not.toContain("…");
+    for (const f of (casos["siete-comunes"] as Caso).foto.filas) expect(dice).toContain(f.premio?.split(" ").at(-1));
+    expect(protagonistas(p)).toHaveLength(7);
+  });
+
+  it("cuando todos terminan igual, el lugar es de lo que se ganó y no de esa palabra repetida", () => {
+    const { filas } = (casos["diez-en-prueba"] as Caso).foto;
+    expect(filas.every((f) => f.premio?.endsWith("personas"))).toBe(true);
+    for (const caso of ["seis-en-el-medio", "diez-en-prueba"]) for (const p of fotos(caso)) {
+      const dice = de(p, "premio").map((t) => t.texto).join(" ");
+      if (dice.includes("personas")) expect(dice, caso).not.toMatch(/Un… /);
+    }
+  });
+
+  it("a cada quien se le lee lo suyo, y nunca lo mismo que a otra persona con un premio distinto: de tres a diez, y de tres a ocho con un evento", () => {
+    const PASEOS = ["el lago Titicaca", "el salar de Uyuni", "Samaipata", "Rurrenabaque", "Torotoro", "Coroico", "Tarija", "Sucre", "Potosí", "Oruro"].map((x) => `Un fin de semana con todo pago para dos en ${x}`);
+    // Se apartan en el artículo: lo que se ganó es la palabra que sigue.
+    const LUGARES = ["la playa de Copacabana", "el salar de Uyuni", "las cabañas de Coroico", "la laguna de Alalay", "el lago Titicaca", "los valles de Tarija", "la selva de Rurrenabaque", "las ruinas de Samaipata"].map((x) => `Un fin de semana completo en ${x} para dos personas`);
+    for (const [cuales, premios, distingue] of [
+      ["los lugares", LUGARES, (p: string) => /en (?:el|la|los|las) (\S+)/.exec(p)?.[1]],
+      ["en el medio", EN_EL_MEDIO, (p: string) => /en (?:el )?(\S+) con/.exec(p)?.[1]], ["los vales", VALES, (p: string) => /\d+ Bs/.exec(p)?.[0]],
+      ["los paseos", PASEOS, (p: string) => p.split(" ").at(-1)], ["los comunes", COMUNES, (p: string) => p.split(" ")[0]],
+    ] as const) for (let son = 3; son <= premios.length; son++) for (const d of [{}, { red: "testnet" }, { evento: "Encuentro de fin de año de la comunidad" }] as const) {
+      const suyos = premios.slice(0, son), ganadores = ["Gabriela Flores", "Beto Mamani", "María José Gutiérrez", "Ana Quispe", "Rosa Choque", "Hugo Vargas", "Elena Condori", "Diego Rojas", "Luz Soto", "Juan Paz"].slice(0, son);
+      // Con un nombre de evento en dos renglones, los de nueve o diez no entran escritos: ahí va el dibujo de cada uno.
+      if ("evento" in d && son > 8) continue;
+      const foto = medida(fotoDeSorteo("es", { enlace: "", total: 60, fecha: 1_797_000_000, numero: "278", red: "mainnet", ganadores, premio: conEnteros(...suyos), ...d }));
+      for (const conQr of [true, false]) {
+        const p = planCuadrada(medir, foto, conQr), caso = `${son} de ${cuales}, ${JSON.stringify(d)}`, nombres = de(p, "nombre").sort((a, b) => a.x - b.x || a.y - b.y);
+        expect(protagonistas(p), caso).toHaveLength(son);
+        // Lo de cada persona: el premio que está debajo de su nombre, en su columna, hasta el nombre que sigue.
+        const leen = nombres.map((n) => {
+          const hasta = Math.min(Infinity, ...nombres.filter((o) => Math.abs(o.x - n.x) < 2 && o.y > n.y).map((o) => o.y));
+          return de(p, "premio").filter((t) => t.y > n.y - 1 && t.y < hasta - 1 && Math.abs(t.x - n.x) < p.w / 2 && t.x >= n.x - 2 && (t.x < 540) === (n.x < 540 || nombres.every((o) => o.x === n.x))).map((t) => t.texto).join(" ");
+        });
+        expect(leen.every(Boolean), `${caso}: ${JSON.stringify(leen)}`).toBe(true);
+        expect(new Set(leen).size, `${caso}: ${JSON.stringify(leen)}`).toBe(son);
+        for (const premio of suyos) expect(leen.some((x) => x.includes(distingue(premio) ?? "?")), `${caso}, ${premio}: ${JSON.stringify(leen)}`).toBe(true);
+      }
+    }
   });
 
   it("todo se lee: cada texto se distingue de su fondo", () => {

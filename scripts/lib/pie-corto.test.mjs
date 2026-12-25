@@ -2,10 +2,12 @@ import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { A_LA_VISTA, SONDA_PIE_CORTO, evaluarPieCorto, soloAlFinal } from "./pie-corto.mjs";
 
+const CORREO = "Escribinos: hola@tinkazo.app";
+
 /** Una fila medida: cada pieza con su texto y 100 px de ancho, salvo que se diga otro. */
 const fila = (...piezas) => piezas.map((p) => (typeof p === "string" ? { t: p, w: 100 } : p));
 
-/** Una medida buena de una página de lectura a 390 px con las campañas abiertas: seis a la vista y diez adentro. */
+/** Una medida buena de una página de lectura a 390 px con las campañas abiertas: siete a la vista y diez adentro. */
 const buena = (extra = {}) => ({
   hay: true,
   plegados: 1,
@@ -17,9 +19,9 @@ const buena = (extra = {}) => ({
     desborde: 0,
     cortados: [],
     bajos: [],
-    aLaVista: ["Juegos", "Cómo funciona", "Precios", "Para empresas", "Términos", "Contanos qué mejorar"],
+    aLaVista: ["Juegos", "Cómo funciona", "Precios", "Para empresas", "Términos", CORREO, "Contanos qué mejorar"],
     opinion: { alto: 46, plegada: false },
-    filas: { ancho: 362, hueco: 6, filas: [fila("Juegos", "Cómo funciona", "Precios"), fila("Para empresas", "Términos"), fila("Contanos qué mejorar", "Más páginas")] },
+    filas: { ancho: 362, hueco: 6, filas: [fila("Juegos", "Cómo funciona", "Precios"), fila("Para empresas", "Términos"), fila(CORREO), fila("Contanos qué mejorar", "Más páginas")] },
   },
   abierto: { desborde: 0, cortados: [], bajos: [], filas: { ancho: 362, hueco: 6, filas: [fila("Historia", "Marca", "Seguridad"), fila("Código", "Instagram")] } },
   ...extra,
@@ -29,15 +31,15 @@ const buena = (extra = {}) => ({
 const fallan = (m, vista = { celular: true }) => evaluarPieCorto(m, vista).filter((c) => !c.ok).map((c) => c.que);
 
 describe("el pie corto, para check-paginas", () => {
-  it("a la vista van cinco sin Para empresas", () => {
-    expect(A_LA_VISTA).toBe(5);
+  it("a la vista van seis sin Para empresas", () => {
+    expect(A_LA_VISTA).toBe(6);
   });
 
-  it("pasa entero con seis a la vista y las campañas abiertas, y en el celular mide los blancos de toque cerrado y abierto", () => {
+  it("pasa entero con siete a la vista y las campañas abiertas, y en el celular mide los blancos de toque cerrado y abierto", () => {
     const checks = evaluarPieCorto(buena(), { celular: true });
     expect(checks.every((c) => c.ok)).toBe(true);
     expect(checks.map((c) => c.que)).toEqual([
-      "seis enlaces a la vista y el resto plegado",
+      "siete enlaces a la vista y el resto plegado",
       "Contanos qué mejorar se ve con el pie cerrado",
       "la página actual no queda escondida en el plegado",
       "el pie cerrado, sin scroll horizontal ni enlaces cortados",
@@ -52,28 +54,28 @@ describe("el pie corto, para check-paginas", () => {
     expect(evaluarPieCorto(buena(), { celular: false })).toHaveLength(7);
   });
 
-  it("con las campañas cerradas exige cinco, y el pie sin Para empresas, cinco siempre", () => {
-    const cinco = ["Juegos", "Cómo funciona", "Precios", "Términos", "Contanos qué mejorar"];
-    const cerradas = buena({ campanas: false, cerrado: { ...buena().cerrado, aLaVista: cinco } });
+  it("con las campañas cerradas exige seis, y el pie sin Para empresas, seis siempre", () => {
+    const seis = ["Juegos", "Cómo funciona", "Precios", "Términos", CORREO, "Contanos qué mejorar"];
+    const cerradas = buena({ campanas: false, cerrado: { ...buena().cerrado, aLaVista: seis } });
     expect(fallan(cerradas)).toEqual([]);
-    expect(evaluarPieCorto(cerradas, { celular: true })[0].que).toBe("cinco enlaces a la vista y el resto plegado");
-    // Seis con las campañas cerradas: Para empresas se ve cuando no debería, o se sumó uno de más.
-    expect(fallan(buena({ campanas: false }))).toEqual(["cinco enlaces a la vista y el resto plegado"]);
-    // Cinco con las campañas abiertas: falta uno.
-    expect(fallan(buena({ cerrado: { ...buena().cerrado, aLaVista: cinco } }))).toEqual(["seis enlaces a la vista y el resto plegado"]);
-    // Una herramienta, sin Para empresas en el pie: cinco aunque las campañas estén abiertas.
-    expect(fallan(buena({ conEmpresas: false, cerrado: { ...buena().cerrado, aLaVista: cinco } }))).toEqual([]);
+    expect(evaluarPieCorto(cerradas, { celular: true })[0].que).toBe("seis enlaces a la vista y el resto plegado");
+    // Siete con las campañas cerradas: Para empresas se ve cuando no debería, o se sumó uno de más.
+    expect(fallan(buena({ campanas: false }))).toEqual(["seis enlaces a la vista y el resto plegado"]);
+    // Seis con las campañas abiertas: falta uno.
+    expect(fallan(buena({ cerrado: { ...buena().cerrado, aLaVista: seis } }))).toEqual(["siete enlaces a la vista y el resto plegado"]);
+    // Una herramienta, sin Para empresas en el pie: seis aunque las campañas estén abiertas.
+    expect(fallan(buena({ conEmpresas: false, cerrado: { ...buena().cerrado, aLaVista: seis } }))).toEqual([]);
   });
 
   it("con el blog a la vista cuenta uno más, y si no se ve, falta", () => {
-    const siete = [...buena().cerrado.aLaVista, "Blog"];
-    expect(evaluarPieCorto(buena({ conBlog: true, cerrado: { ...buena().cerrado, aLaVista: siete } }), { celular: true })[0]).toMatchObject({ ok: true, que: "siete enlaces a la vista y el resto plegado" });
-    expect(fallan(buena({ conBlog: true }))).toEqual(["siete enlaces a la vista y el resto plegado"]);
+    const ocho = [...buena().cerrado.aLaVista, "Blog"];
+    expect(evaluarPieCorto(buena({ conBlog: true, cerrado: { ...buena().cerrado, aLaVista: ocho } }), { celular: true })[0]).toMatchObject({ ok: true, que: "ocho enlaces a la vista y el resto plegado" });
+    expect(fallan(buena({ conBlog: true }))).toEqual(["ocho enlaces a la vista y el resto plegado"]);
   });
 
   it("falla si no hay un solo plegado o si no tiene nada adentro", () => {
-    expect(fallan(buena({ plegados: 2 }))).toContain("seis enlaces a la vista y el resto plegado");
-    expect(fallan(buena({ enlacesPlegados: 0 }))).toContain("seis enlaces a la vista y el resto plegado");
+    expect(fallan(buena({ plegados: 2 }))).toContain("siete enlaces a la vista y el resto plegado");
+    expect(fallan(buena({ enlacesPlegados: 0 }))).toContain("siete enlaces a la vista y el resto plegado");
   });
 
   it("la opinión tiene que verse con el pie cerrado: falla plegada, sin alto o si falta", () => {
@@ -212,6 +214,7 @@ const PIEZAS = [
   { texto: "Precios" },
   { texto: "Para empresas", empresas: true },
   { texto: "Términos" },
+  { texto: CORREO },
   { texto: "Contanos qué mejorar", opinion: true },
   { texto: "Más páginas", resumen: true },
   { texto: "Historia", plegado: true },
@@ -230,7 +233,7 @@ describe("la sonda del pie corto", () => {
     expect(m.enlacesPlegados).toBe(2);
     expect(m.campanas).toBe(true);
     expect(m.conEmpresas).toBe(true);
-    expect(m.cerrado.aLaVista).toEqual(["Juegos", "Cómo funciona", "Precios", "Para empresas", "Términos", "Contanos qué mejorar"]);
+    expect(m.cerrado.aLaVista).toEqual(["Juegos", "Cómo funciona", "Precios", "Para empresas", "Términos", CORREO, "Contanos qué mejorar"]);
     expect(m.cerrado.opinion).toEqual({ alto: 46, plegada: false });
     expect(m.cerrado.bajos).toEqual([]);
     expect(m.abierto.bajos).toEqual([]);
@@ -242,7 +245,7 @@ describe("la sonda del pie corto", () => {
     const piezas = PIEZAS.map((p) => (p.empresas ? { ...p, oculto: true } : p));
     const m = correr(paginaFalsa({ campanas: "", piezas }));
     expect(m.campanas).toBe(false);
-    expect(m.cerrado.aLaVista).toHaveLength(5);
+    expect(m.cerrado.aLaVista).toHaveLength(6);
     expect(m.cerrado.bajos).toEqual([]);
     expect(m.abierto.bajos).toEqual([]);
     expect(evaluarPieCorto(m, { celular: true }).every((c) => c.ok)).toBe(true);
@@ -264,7 +267,7 @@ describe("la sonda del pie corto", () => {
     expect(m.abierto.desborde).toBe(12);
     expect(m.abierto.cortados).toEqual(["Marca"]);
     expect(fallan(m)).toEqual([
-      "seis enlaces a la vista y el resto plegado",
+      "siete enlaces a la vista y el resto plegado",
       "Contanos qué mejorar se ve con el pie cerrado",
       "la página actual no queda escondida en el plegado",
       "el pie abierto, sin scroll horizontal ni enlaces cortados",
@@ -288,14 +291,14 @@ describe("la sonda del pie corto", () => {
 
   it("arma las filas por la altura de cada pieza, cerrado con el resumen y abierto con lo de adentro", () => {
     // Cerrado: tres arriba, dos al medio y el resumen solo abajo. Abierto: Historia y Marca en una fila.
-    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 50, Términos: 50, "Contanos qué mejorar": 100, "Más páginas": 100, Historia: 150, Marca: 150 };
+    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 50, Términos: 50, [CORREO]: 50, "Contanos qué mejorar": 100, "Más páginas": 100, Historia: 150, Marca: 150 };
     const piezas = PIEZAS.map((p) => ({ ...p, arriba: enFila[p.texto] }));
     const m = correr(paginaFalsa({ piezas }));
     expect(m.cerrado.filas.ancho).toBe(362);
     expect(m.cerrado.filas.hueco).toBe(6);
     expect(m.cerrado.filas.filas.map((f) => f.map((x) => x.t))).toEqual([
       ["Juegos", "Cómo funciona", "Precios"],
-      ["Para empresas", "Términos"],
+      ["Para empresas", "Términos", CORREO],
       ["Contanos qué mejorar", "Más páginas"],
     ]);
     expect(m.abierto.filas.filas.map((f) => f.map((x) => x.t))).toEqual([["Historia", "Marca"]]);
@@ -303,7 +306,7 @@ describe("la sonda del pie corto", () => {
   });
 
   it("una pieza sola abajo que podía subir sale en las filas y en el aviso", () => {
-    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 0, Términos: 50, "Contanos qué mejorar": 50, "Más páginas": 50 };
+    const enFila = { Juegos: 0, "Cómo funciona": 0, Precios: 0, "Para empresas": 0, Términos: 50, [CORREO]: 50, "Contanos qué mejorar": 50, "Más páginas": 50 };
     const piezas = PIEZAS.filter((p) => !p.plegado).map((p) => ({ ...p, arriba: enFila[p.texto] }))
       .concat([{ texto: "Historia", plegado: true }, { texto: "Marca", plegado: true }, { texto: "Seguridad", plegado: true }, { texto: "Código", plegado: true, arriba: 0 }, { texto: "Instagram", plegado: true, arriba: 60 }]);
     const m = correr(paginaFalsa({ piezas }));

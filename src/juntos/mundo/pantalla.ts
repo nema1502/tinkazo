@@ -26,7 +26,7 @@ import { abrirLaMia, CAMBIO_EL_AVISO, CAMBIO_EL_ENLACE, enlaceDeLaNoche, esLaDeO
 import { deNoche, fotoDelLugar } from "./fondo";
 import { crearGrupo, type Persona } from "./grupo";
 import { crearLaLista, enlaceDeLaLista } from "./la-lista";
-import { premiosALaVista } from "./premios";
+import { cuantosMas, premiosALaVista } from "./premios";
 
 /**
  * La pantalla grande, antes de empezar (#775): el evento, lo que se sortea, el QR para mirarlo en el celular y la gente, que cae y
@@ -245,10 +245,10 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   const pintar = (): void => {
     const f = app.frozen, renglones = f ? f.names : parseNames(), premio = f ? f.prize : premioActual();
     const w = Math.max(1, Math.min(f?.numWinners ?? (Math.floor(Number(valor("nw"))) || 1), Math.max(1, renglones.length)));
-    const turnos = isTurnOrder(renglones.length, w, premio), lista = turnos || app.drawn ? [] : premiosALaVista(premio, w, getLang()), entran = parada() ? PREMIOS_PARADA : PREMIOS;
+    const turnos = isTurnOrder(renglones.length, w, premio), lista = turnos || app.drawn ? [] : premiosALaVista(premio, w, getLang()), entran = parada() ? PREMIOS_PARADA : PREMIOS, mas = cuantosMas(lista, entran, premio);
     // Con el sorteo ya hecho (se abre también desde el resultado) no se anuncia: solo se invita a mirarlo.
     titulo.textContent = laLista ? laLista.titulo() : t(app.drawn ? "jvInvitarT" : turnos ? "cortinaSeOrden" : lista.length ? "vvHoySeSortea" : "jvInvitarT");
-    const ahora = JSON.stringify([lista, getLang(), entran]);
+    const ahora = JSON.stringify([lista, getLang(), entran, mas]);
     if (ahora !== queHay) {
       queHay = ahora;
       premios.replaceChildren(
@@ -261,7 +261,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
           li.append(nodo("span", "vp-premio-n", p.nombre));
           return li;
         }),
-        ...(lista.length > entran ? [nodo("li", "vp-mas", t("vvMasPremios").replace("{n}", String(lista.length - entran)))] : []),
+        ...(mas ? [nodo("li", "vp-mas", t("vvMasPremios").replace("{n}", String(mas)))] : []),
       );
       premios.dataset.n = String(Math.min(lista.length, entran));
     }

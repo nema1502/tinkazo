@@ -112,15 +112,23 @@ describe("recargar vuelve al mismo lugar", () => {
   it("sin cuenta, lo que decía la franja de la página se lee arriba de la tecla, hasta que se ve quién ganó", async () => {
     const nota = (): string => document.querySelector(".mu-nota")?.textContent ?? "";
     await armar();
+    // Antes de sellar es de la escena y se baja con ella: pegada con la tecla tapaba cómo salen los premios en un celular chico.
+    const ta = $<HTMLTextAreaElement>("ta");
+    ta.value = LISTA.join("\n");
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    await hasta(() => expect(document.querySelector(".mu-nota")?.parentElement?.id).toBe("mundo-escena"));
     await hasta(() => expect(nota()).toBe("Estás sin cuenta. Lo que sortees no queda a tu nombre."));
+    // El cupón que pide entrar la reemplaza: solo a esta, que lleva su marca (cupon-franja.css).
+    expect(document.querySelector(".mu-nota")?.hasAttribute("data-sin-cuenta")).toBe(true);
     for (const f of soltar) f();
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 1 } });
     await armar();
     await hasta(() => expect(tecla()).toBe("El que sigue: Polera"));
     expect(nota()).toBe("");
+    expect(document.querySelector(".mu-nota")?.parentElement?.id).toBe("tecla");
   });
 
-  it("la línea que dice a dónde llega el premio está a la vista arriba de la tecla, con su botón, y vuelve a su lugar al irse el mundo", async () => {
+  it("la línea que dice a dónde llega el premio está a la vista en la hoja, con su botón, y vuelve a su lugar al irse el mundo", async () => {
     await armar();
     const { decirDondeLlegaElPremio, sacarLaLineaDelPremio } = await import("../../ingreso/premio");
     decirDondeLlegaElPremio();
@@ -643,14 +651,15 @@ describe("cuando no quedan dos para el que sigue (#854)", () => {
     expect([nota.textContent, nota.closest("[hidden]")]).toEqual(["Es otro sorteo, sin quienes ya ganaron", null]);
     // Acostado o con el zoom al doble no entra todo: se va el dibujo de quien queda, y no la vuelta atrás.
     const { cascada } = await import("../ventanas/cascada-prueba"), publico = document.querySelector(".mu-publico") as HTMLElement;
-    const conAlto = (alto: number): string | null => cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], { ancho: 683, alto })(publico, "display");
+    const conAlto = (alto: number): string | null => cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], { ancho: 683, alto })(publico, "display");
     expect([conAlto(384), conAlto(785)]).toEqual(["none", null]);
     expect($("mundo-lado").compareDocumentPosition($("mundo-traer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Con la gente de vuelta, la tecla de sortear también vuelve, y la nota con ella.
     draw.devolverALaLista();
     expect(ta.value).toContain(PRIMERO);
     await hasta(() => expect($("tecla").closest("[hidden]")).toBeNull());
-    await hasta(() => expect([nota.closest("#tecla"), $("mundo-lado").closest("#tecla")]).toEqual([$("tecla"), $("tecla")]));
+    // Siguen en la escena, que se baja con el dedo: abajo queda pegada solo la tecla.
+    expect([nota.parentElement?.id, $("mundo-lado").parentElement?.id]).toEqual(["mundo-escena", "mundo-escena"]);
     expect(document.getElementById("mundo-lado-devolver")).toBeNull();
   });
 });
@@ -683,6 +692,27 @@ describe("repetir el sorteo con la misma gente (#854)", () => {
     (await import("../premios")).ponerPremio("Una torta");
     devolverALaLista();
     expect(campos().filter(Boolean)).toEqual(["Una torta"]);
+  });
+});
+
+describe("un premio largo en un cartel angosto", () => {
+  it("lo que se corta es el medio: cuatro vales que solo cambian al final no se leen iguales", async () => {
+    const { enDosPartes } = await import("./piezas"), deQue = (premio: string, angosto: boolean): HTMLElement => enDosPartes("mu-de-que", premio, angosto);
+    const partes = (premio: string, angosto = true): (string | null)[] => [...deQue(premio, angosto).children].map((x) => x.textContent);
+    for (const n of [100, 50, 20]) {
+      const premio = `Vale de compra en el supermercado de la esquina por ${n} Bs`;
+      expect(partes(premio)[1]).toBe(`por ${n} Bs`);
+      // Los puntos van escritos: así entran en su renglón y no se salen del cartel.
+      expect(partes(premio)[0]).toBe("Vale de compra en el…");
+      // La letra se achica por la palabra más larga de las que se ven: supermercado queda en el medio.
+      expect(deQue(premio, true).style.getPropertyValue("--largo")).toBe("6");
+    }
+    // Si lo de adelante es corto va entero: ahí no falta nada.
+    expect(partes("Vale de compra por 1000 Bs")).toEqual(["Vale de compra", "por 1000 Bs"]);
+    expect(partes("Entrada para la función de la tarde sector A")[1]).toBe("sector A");
+    expect(deQue("Vale para el supermercado", true).style.getPropertyValue("--largo")).toBe("12");
+    // Uno corto, uno sin espacios o un cartel ancho van como siempre.
+    for (const x of [partes("Entrada doble al cine"), partes("x".repeat(60)), partes("Vale de compra en el supermercado por 50 Bs", false)]) expect(x).toEqual([]);
   });
 });
 
@@ -1325,7 +1355,7 @@ describe("las bases que no se pudieron copiar (#854)", () => {
     const { cascada } = await import("../ventanas/cascada-prueba");
     await armar();
     document.body.setAttribute("data-mundo-vivo", "");
-    const alto = (ancho: number): string | null => cascada(["src/ui/mundo/ventanas.css", "src/ui/mundo/despues.css"], { ancho, alto: 650 })($("rules-text"), "max-height");
+    const alto = (ancho: number): string | null => cascada(["src/ui/mundo/ventanas.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], { ancho, alto: 650 })($("rules-text"), "max-height");
     expect([alto(412), alto(1366)]).toEqual(["40dvh", "min(24dvh, 160px)"]);
   });
 });
