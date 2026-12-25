@@ -4,6 +4,8 @@
 
 Comprobado el 25 de diciembre de 2026. Lo que el sitio tiene prendido es público, en [tinkazo.app/banderas.json](https://tinkazo.app/banderas.json).
 
+<img src="capturas/readme/hero-es.webp" alt="La portada en el modo Oficial: Sorteos que cualquiera puede comprobar, un grupo de muñecos de vinilo sobre el botón para entrar y sortear gratis, un botón para empresas y una carrera de llamas detrás" width="860">
+
 ## Dos modos
 
 El sitio abre en el modo **Oficial**, que sella en la red principal de Stellar, para los sorteos que cuentan. El modo **Prueba**, que se elige en la cabecera o con `?red=prueba`, usa la red de prueba de Stellar. Funciona igual y cada sorteo se puede comprobar, pero Stellar borra esa red cada tanto.
@@ -28,6 +30,10 @@ El sitio abre en el modo **Oficial**, que sella en la red principal de Stellar, 
 | Pagar un premio | Cuando quien ganó tiene una cuenta de Stellar, quien organiza le paga desde la suya, y el resultado muestra si se pagó. [Cómo funcionan los premios](premios.md) |
 | Guía para organizar | [Una página para meetups](https://tinkazo.app/sorteo-para-meetup.html), con tarjetas para imprimir y dejar en las mesas |
 
+<img src="capturas/readme/importar-es.webp" alt="La ventana de importar con un archivo de ejemplo de 18 filas. Están marcados los 11 que vinieron, cada uno con su personaje y la hora en que llegó. Al costado se puede elegir a los 14 aprobados o a todos" width="860">
+
+La ventana de importar, con un archivo de ejemplo de 18 filas y nombres inventados.
+
 ## Quién necesita una cuenta
 
 Quien organiza entra con la suya. Para mirar, seguir y comprobar no hace falta. A quien participa se le pide entrar con Google en dos casos: para recibir el cupón de su equipo en un evento con cupones, y para anotarse en una campaña de empresa y recibir su premio.
@@ -47,7 +53,7 @@ Algunos nombres del primer contrato todavía dicen *raffle*, de antes de que el 
 ## Lo que anda solo en la red de prueba
 
 - [El paquete para sortear desde un programa](../packages/sdk/README.es.md)
-- [El servidor para asistentes de IA](../packages/mcp/README.es.md)
+- [El servidor para asistentes](../packages/mcp/README.es.md)
 
 Ninguno de los dos está todavía en npm.
 

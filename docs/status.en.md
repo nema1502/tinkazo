@@ -4,6 +4,8 @@
 
 Checked on December 25, 2026. What the site has switched on is public at [tinkazo.app/banderas.json](https://tinkazo.app/banderas.json).
 
+<img src="capturas/readme/hero.webp" alt="The home page in Live mode: Draws that anyone can check, a crowd of vinyl figures above the button to sign in and draw for free, a button for companies, and a llama race behind them" width="860">
+
 ## Two modes
 
 The site opens in **Live** mode, which seals on Stellar's main network, for the draws that count. **Test** mode, picked from the header or with `?red=prueba`, uses Stellar's test network. It works the same way and every draw can be checked, but Stellar wipes that network from time to time.
@@ -27,6 +29,10 @@ The site opens in **Live** mode, which seals on Stellar's main network, for the 
 | Company campaigns | For a company that wants to give away prizes in digital dollars (USDC). People sign up on their phones with Google, the list is sealed like any other, and the company pays the service fee before sign-up opens |
 | Paying a prize | When the winner has a Stellar account, the organizer pays from their own account, and the result shows whether it was paid. [How prizes work](premios.md), in Spanish |
 | Guide for organizers | [A page for meetups](https://tinkazo.app/sorteo-para-meetup.html?lang=en), with cards to print for the tables |
+
+<img src="capturas/readme/importar.webp" alt="The import window with a sample guest file of 18 rows. The 11 who came are selected, each with their own character and the time they arrived. On the side, the 14 approved or everyone can be picked instead" width="860">
+
+The import window, with a sample guest file of 18 rows and made-up names.
 
 ## Who needs an account
 
