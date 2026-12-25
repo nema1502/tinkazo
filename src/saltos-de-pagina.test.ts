@@ -70,6 +70,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/compra-qr.ts": [["location.href = url", "toque"]],
   "src/ui/cuenta-lista-flujo.ts": [["location.reload()", "toque"]],
   "src/ui/cuenta-lista.ts": [["location.reload()", "toque"]],
+  // Recargar y seguir: la versión con la que se sorteó ya no está para guardarlo.
+  "src/ui/draw.ts": [["location.reload()", "toque"]],
   "src/ui/ensayo.ts": [["location.reload()", "toque"]],
   "src/ui/espectador.ts": [["location.assign(url)", "toque"], ["location.reload()", "toque"]],
   "src/ui/momentos/momentos.ts": [["history.back()", "queda"]],

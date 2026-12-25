@@ -1,5 +1,5 @@
 import { hablaDeEventos, loDeEstaTanda } from "../evento-cuenta";
-import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, RESERVA_BASE_XLM, nivelYCaso, saldoQueHaceFalta, umbralesDe } from "../stellar/chequeo-red";
+import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, RESERVA_BASE_XLM, nivelYCaso, saldoQueHaceFalta } from "../stellar/chequeo-red";
 import type { NetworkName } from "../stellar/config";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 
@@ -29,8 +29,6 @@ export type AccionRed = "sellar" | "reintentar" | "sellar-con-mi-cuenta" | "carg
 
 export interface ContextoDelPanel {
   red: NetworkName;
-  /** Cuántas veces ya se probó de nuevo después de un RPC caído (0 al principio). */
-  intentos: number;
   /** Hay grifo de prueba para cargar saldo: testnet con el grifo prendido. */
   grifo: boolean;
   /** Saldo de la cuenta en XLM, o null si no se sabe. */
@@ -220,7 +218,6 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
     };
   }
 
-  const max = umbralesDe(c.red).comun.reintentosAntesDeSinSello;
   // En la red principal con una cuenta de Google o de correo no hay "pagar con mi cuenta": ni con saldo ni con grifo.
   const sinPagoPropio = c.sinPagoPropio === true;
   const puedePagar = !sinPagoPropio && c.saldoXlm !== null && c.costoXlm !== null && c.saldoXlm >= saldoQueHaceFalta(c.costoXlm, c.reservaXlm ?? RESERVA_BASE_XLM);
@@ -229,9 +226,11 @@ export function panelDe(d: Diagnostico, c: ContextoDelPanel): Panel {
 
   switch (d.caso) {
     case "rpc-caido": {
-      // Reintentar, y después de tres veces, seguir sin sello.
-      if (c.intentos < max) return { ...base, principal: "reintentar", reintentaSola: true };
-      return { ...base, frase: "redSinRpcFin", principal: "seguir-sin-sello", secundarias: ["reintentar"] };
+      // Siempre volver a probar, y sola: un sorteo que nadie va a poder comprobar nunca queda en la tecla grande, tampoco después de
+      // varias vueltas. Seguir sin sello está desde la primera, en chiquito. Si lo que falla es la conexión de la persona, se dice eso.
+      // Sin internet no se ofrece: el número del sorteo tampoco llegaría.
+      if (d.sinSalida) return { ...base, frase: "redSinInternet", principal: "reintentar", reintentaSola: true };
+      return { ...base, ...(d.conexionLenta ? { frase: "redConexionLenta" } : {}), principal: "reintentar", secundarias: ["seguir-sin-sello"], reintentaSola: true };
     }
     case "costo-alto": {
       // Restaurar el contrato no lo arregla ninguna cuenta: lo extiende quien mantiene el contrato.
@@ -299,7 +298,7 @@ const FRASES_QUE_BASTAN = new Set(["redCostoAlto", "redSinSaldo", "redSinSaldoOf
 
 /** Lo que dice el botón "¿La red está bien?": la clave, la frase del caso si es rojo y la segunda frase si la hay. */
 export function respuestaDelBoton(d: Diagnostico, p: Panel): { clave: string; motivo?: string; aparte?: string; nivel: Nivel } {
-  if (d.sinInternet) return { clave: "errAnchor.offline", nivel: "rojo" };
+  if (d.sinInternet || d.sinSalida) return { clave: "errAnchor.offline", nivel: "rojo" };
   if (p.nivel === "verde") return { clave: "redVerde", nivel: "verde" };
   if (p.nivel === "rojo") return FRASES_QUE_BASTAN.has(p.frase) ? { clave: p.frase, nivel: "rojo" } : { clave: "redRoja", motivo: p.frase, nivel: "rojo" };
   // Amarillo: la razón, en una frase (la de lento es la general).

@@ -1,6 +1,6 @@
 import "./styles.css";
 import "./iconos.css";
-import { cargaOpcional } from "./version-nueva";
+import { cargaOpcional, installVersionNotice } from "./version-nueva";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
@@ -22,6 +22,7 @@ import { iniciarCupon } from "./ui/cupon-enlace-entorno";
 import { alApretarSellar, iniciarRed } from "./ui/red";
 import { seTocoSellar } from "./ui/logo-a-tiempo";
 import { hayToqueQueEspera } from "./ui/toque-que-espera";
+import { iniciarElMomento, tuListaSigue } from "./ui/momento-en-la-pagina";
 import { montarPremios } from "./ui/premios";
 import { montarAvisoDePlata } from "./ui/premio-plata";
 import { elegirComoSalen } from "./ui/como-salen";
@@ -348,6 +349,8 @@ iniciarFeedback(
   () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
 );
 refreshFreezeLabel();
+iniciarElMomento();
+installVersionNotice({ ademas: tuListaSigue });
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
