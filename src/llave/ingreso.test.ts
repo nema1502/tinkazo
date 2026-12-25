@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as botonDeLasCampanas from "../campana/google";
 import type { GoogleId } from "../campana/google";
 import { sujetoDelToken } from "./aparato";
-import { aBase64url, type RespuestaDesafio } from "./contrato-portero";
-import { claveDe } from "./estado";
+import { ERRORES, aBase64url, type RespuestaDesafio } from "./contrato-portero";
+import { anotarUnida, claveDe, sujetoDeLaCuenta } from "./estado";
 import {
   MARGEN_PARA_CREAR_MS,
   PAUSA_TRAS_EL_TOQUE_MS,
@@ -435,6 +435,30 @@ describe("entrar: la sesión del portero, en la pestaña", () => {
     expect(localStorage.length).toBe(0);
     expect(m.contenedor.childElementCount).toBe(0);
     expect(m.fases).toEqual(["pidiendo", "boton", "confirmando", "listo"]);
+  });
+
+  it("si ese Google abre la cuenta de un correo, de quién es lo dice el portero y no el token", async () => {
+    const deLaCuenta = "c".repeat(64);
+    const m = montar("entrar", {}, porteroDeMentira({ entradas: [{ tipo: "ok", estado: 200, cuerpo: { sesion: SESION, vence: T0 + 12 * 3_600_000, sujeto: deLaCuenta } }] }));
+    await calma();
+    m.google.entregar(jwtCon({ nonce: m.portero.emitidos[0], sub: SUB_ANA }));
+    await calma();
+    expect(m.listos).toMatchObject([{ tipo: "sesion", sesion: { sujeto: deLaCuenta } }]);
+    expect(JSON.parse(sessionStorage.getItem(claveDe("testnet", "sesion")) ?? "null")).toMatchObject({ sujeto: deLaCuenta });
+  });
+
+  it("si el portero dice que falta el código, ese Google ya no abre la cuenta de antes: se borra la marca de este aparato", async () => {
+    const datos = new Map<string, string>();
+    const a = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v), removeItem: (k: string) => void datos.delete(k) };
+    const m = montar("entrar", { almacen: a }, porteroDeMentira({ entradas: [{ tipo: "error", estado: 409, motivo: "falta-codigo", cuerpo: { motivo: "falta-codigo" }, fila: ERRORES["falta-codigo"], pudoSalir: false }] }));
+    await calma();
+    const jwt = jwtCon({ nonce: m.portero.emitidos[0], sub: SUB_ANA });
+    const google = sujetoDelToken(jwt);
+    anotarUnida("testnet", google, "c".repeat(64), a);
+    m.google.entregar(jwt);
+    await calma();
+    expect(m.listos).toEqual([]);
+    expect(sujetoDeLaCuenta("testnet", google, a)).toBe(google);
   });
 
   it("un segundo token mientras se entra no se toma", async () => {

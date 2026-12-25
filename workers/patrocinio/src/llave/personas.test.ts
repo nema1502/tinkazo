@@ -6,6 +6,7 @@ import { Cupos } from "../cupos";
 import { sqlDePrueba } from "../sqlite-prueba";
 import { ES_PERSONA, type FilaParaTopes, Personas, esLlave, huellaDeCorreo, normalizarCorreo, personaDe, topesDeCrear } from "./personas";
 import { quitarPendiente } from "./conciliacion";
+import { anotarCuentaDeCorreo, crearTablasDeCuentasDeCorreo } from "./cuentas-de-correo";
 import { crearTablasDeLlave } from "./tablas-llave";
 
 /** Las personas de la llave: su HMAC, la huella del correo, los desafíos, el regalo único y los topes de crear. */
@@ -133,6 +134,18 @@ describe("entrar y las sesiones de la persona", () => {
 describe("el regalo de la persona", () => {
   const p = (n: number) => `v1:${n.toString(16).padStart(64, "0")}`;
   const h = (n: number) => `c1:${n.toString(16).padStart(64, "0")}`;
+
+  it("las cuentas nacidas con un código renuevan hasta la mitad del tope del mes, y las de Google siguen", () => {
+    const { personas, sql } = nuevo();
+    crearTablasDeCuentasDeCorreo(sql);
+    for (const n of [1, 2, 3]) anotarCuentaDeCorreo(sql, p(n), { buzon: h(n), dominio: null }, T);
+    const dar = (n: number, ahora: number) => personas.darRegalo({ persona: p(n), huella: h(n), sorteos: 5, dias: 60, frenos: { dia: 100, hora: 100 }, cerrado: false, topeDelMes: 4 }, ahora);
+    for (const n of [1, 2, 3, 4]) expect(dar(n, T), String(n)).toMatchObject({ dado: true });
+    const otroMes = T + 40 * DIA_MS;
+    for (const n of [1, 2]) expect(dar(n, otroMes), String(n)).toMatchObject({ dado: true, renovado: true });
+    expect(dar(3, otroMes)).toEqual({ freno: "mes" });
+    expect(dar(4, otroMes)).toMatchObject({ dado: true, renovado: true });
+  });
 
   it("una vez por persona: sus sorteos del portero, sin cuenta, con su ref propio y la huella guardada", () => {
     const { personas, sql, cupos } = nuevo();

@@ -108,7 +108,9 @@ export type AccionAdmin =
   | "llave-perdida"
   | "libro-huellas"
   | "llave-unir"
-  | "llave-desunir";
+  | "llave-desunir"
+  | "llave-formas"
+  | "llave-soltar";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -569,6 +571,9 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   "/v1/admin/libro/huellas": { clave: "operar", metodos: { POST: "libro-huellas" } },
   "/v1/admin/llave/unir": { clave: "operar", metodos: { POST: "llave-unir" }, soloConLlave: true },
   "/v1/admin/llave/desunir": { clave: "operar", metodos: { POST: "llave-desunir" }, soloConLlave: true },
+  // Con qué se entra a la cuenta de un correo, y deshacer una unión equivocada (`llave/formas-a-mano.ts`). Lo atiende el objeto.
+  "/v1/admin/llave/formas": { clave: "operar", metodos: { POST: "llave-formas" }, soloConLlave: true },
+  "/v1/admin/llave/soltar": { clave: "operar", metodos: { POST: "llave-soltar" }, soloConLlave: true },
 };
 
 /**

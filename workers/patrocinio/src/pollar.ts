@@ -81,9 +81,9 @@ const PASAJERAS: ReadonlySet<string> = new Set(["tiempo", "red", "ajeno", "largo
  * que no se entiende). Lo que no está claro nunca es definitivo: un regalo no sale sin huella por una falla que no se entiende.
  *
  * `probado` dice si el proveedor comprobó que el correo es de la persona (`correoProbadoPor`), y falta si la fila no lo dice. Para
- * reconocer a alguien por su correo se usa `correoQueReconoce`.
+ * reconocer a alguien por su correo se usa `correoQueReconoce`. `soloCorreo`, si la única vía de la cuenta es el código por correo.
  */
-export type FichaDelRegalo = { ok: true; correo: string; probado?: boolean } | { ok: false; falla: "definitiva" | "limite" | "pasajera" };
+export type FichaDelRegalo = { ok: true; correo: string; probado?: boolean; soloCorreo?: true } | { ok: false; falla: "definitiva" | "limite" | "pasajera" };
 
 /**
  * El correo de una ficha que sirve para reconocer a la persona (su regalo, su cupón, su cuenta de antes), o null si no tiene uno. Uno
@@ -95,7 +95,7 @@ export function correoQueReconoce(f: FichaDelRegalo): string | null {
 }
 
 /** Cómo terminó leer una ficha: sus datos o de qué clase es la falla (`rara`: otro estado o una forma que no se entiende). */
-type LecturaDeFicha = { ok: true; datos: DatosParaCorreo; probado: boolean | null } | { ok: false; clase: "definitiva" | "limite" | "pasajera" | "rara" };
+type LecturaDeFicha = { ok: true; datos: DatosParaCorreo; probado: boolean | null; soloCorreo: boolean } | { ok: false; clase: "definitiva" | "limite" | "pasajera" | "rara" };
 
 /**
  * El idioma de una fila, solo si alguno de los campos que puede traer (`language`, `locale` o `lang`, por confirmar con
@@ -231,6 +231,11 @@ export function sesionPruebaElCorreo(s: Extract<Sesion, { ok: true }>): boolean 
 export function correoProbadoPor(providers: unknown): boolean | null {
   if (!Array.isArray(providers) || providers.length === 0 || !providers.every((p) => typeof p === "string")) return null;
   return (providers as string[]).every((p) => VIAS_QUE_PRUEBAN_EL_CORREO.has(p.trim().toLowerCase()));
+}
+
+/** Si la cuenta entra solo con el código que el proveedor manda por correo: la abre quien tenga el buzón y nadie más. */
+export function soloEntraConCorreo(providers: unknown): boolean {
+  return Array.isArray(providers) && providers.length > 0 && providers.every((p) => typeof p === "string" && p.trim().toLowerCase() === "email");
 }
 
 /** Lo más largo que se conserva del valor de la vía que mandó el proveedor. */
@@ -541,7 +546,7 @@ export class Pollar {
 
   private soloElCorreo(f: LecturaDeFicha): FichaDelRegalo {
     if (!f.ok) return { ok: false, falla: f.clase === "rara" ? "pasajera" : f.clase };
-    return { ok: true, correo: f.datos.correo, ...(f.probado === null ? {} : { probado: f.probado }) };
+    return { ok: true, correo: f.datos.correo, ...(f.probado === null ? {} : { probado: f.probado }), ...(f.soloCorreo ? { soloCorreo: true as const } : {}) };
   }
 
   /**
@@ -583,7 +588,7 @@ export class Pollar {
       if (!esCorreo(fila.email)) return falla("definitiva", "sin-correo");
       const nombre = limpiarTexto(fila.first_name, MAX_NOMBRE);
       const datos = { correo: fila.email, nombre: nombre === "" ? null : nombre, idioma: idiomaDeLaFila(fila) };
-      return { ok: true, datos, probado: correoProbadoPor(fila.providers) };
+      return { ok: true, datos, probado: correoProbadoPor(fila.providers), soloCorreo: soloEntraConCorreo(fila.providers) };
     } catch {
       return falla("pasajera", "inesperado");
     }
