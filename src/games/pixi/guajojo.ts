@@ -14,7 +14,7 @@ import {
   type Ciclo, type Datos, type Geo,
 } from "./guajojo-plan";
 import { albaDe, llenarEntrada, ojosDe, oscuroDe } from "./guajojo-entrada";
-import { DURA_TURNO, cajaDeCabezaDelAve, elAveSeTapa, turnosDeLaNoche, turnosDeMuchos, type TurnosDeNombres } from "./guajojo-nombres";
+import { DURA_TURNO, cajaDeCabezaDelAve, elAveSeTapa, listaDeLaNoche, turnosDeLaNoche, turnosDeMuchos, type TurnosDeNombres } from "./guajojo-nombres";
 import { MARCAS, asomar, cabezaDelNombre, cajaDelNombre, cuerpoAcostado, fichaDeQuienDuerme, puntaDe, puntaDeQuienDuerme, ubicarFichas, type Asoma, type Dueno } from "./guajojo-fichas";
 import { bamboleoEn, callanTras, conLaFraseALaVista, miradaALaVista, paseaCon, quienesSalen, rayosEn, salidaEn, SE_LEE } from "./guajojo-salida";
 import { TEXTOS } from "./guajojo-textos";
@@ -105,6 +105,8 @@ interface Escena {
   tCorona: number | null;
   /** Los nombres de cada turno: se eligen una vez, así no titilan. Son de esta pantalla (`noche` cambia con ella). */
   turnos?: { noche: EntradaGuajojo["noche"]; son: TurnosDeNombres };
+  /** Dónde va cada nombre de la lista del principio, en esta pantalla. */
+  lista?: { noche: EntradaGuajojo["noche"]; en: ReturnType<typeof listaDeLaNoche> };
   /** Lo mismo con mucha gente, o en el dibujo de respaldo. */
   deMuchos?: { tope: number; en: (t: number) => readonly number[] };
   /** Dónde está quien gana en la pantalla del 3D: lo pide el foco del plan. */
@@ -492,6 +494,9 @@ const definicion = (tres?: Montaje3D<EntradaGuajojo>): DefJuego<Datos, Escena> =
         // Cuando se le apaga la vela, el aro se apaga con su nombre: brillante parecía un premio.
         if (sitio) [q.marca, q.aro] = [mezcla(sitio.marca, APAGADA, apagada), (1 - 0.6 * apagada) * (1 - suave((dt - T_NOMBRE + 0.3) / 0.3))];
       }
+      // Al pasar lista, el aro es del color de la punta que va de cada nombre a su persona.
+      const rato = e.lista && e.lista.noche === en.noche ? e.lista.en(t) : null;
+      if (rato) for (const { i, marca } of rato.van) [en.gente[i]!.marca, en.gente[i]!.aro] = [MARCAS[marca % MARCAS.length]!, 0.9 * suave(Math.min(t - rato.desde, rato.hasta - t) / 0.12)];
       e.v3.frame(en);
     }
     nombres(k, d, e, g, t, fase, ciclo, enPie);
@@ -610,18 +615,34 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
     const q = proyectar(g, xDe(d, i, t), zDe(d, i, t));
     return k.cam.toScreen(q.x, q.y - g.cuerpo * q.s * 1.12, p.w, p.h);
   };
-  const dondeSuNombre = (i: number): { x: number; y: number } | null => (e.v3 ? e.v3.pantallaDe(cabezaDelNombre(i, !!ciclo?.ultimo)) : sobreLaCabeza(i));
+  const dondeSuNombre = (i: number): { x: number; y: number } | null => (e.v3 ? e.v3.pantallaDe(cabezaDelNombre(i, !!ciclo?.ultimo || (fase === "amanecer" && d.enVela.length > 3))) : sobreLaCabeza(i));
   // Desde que se le clava la mirada: se sabe quién es antes de que pase, y no después.
   const recientes = new Set(quienesSalen(d, t, p.retrato));
   let quienes: number[] = [];
   /** Cuánto se corre cada nombre para no taparle la cara a otra persona, en píxeles. */
   const corre = new Map<number, { x: number; y: number }>();
+  /** En la lista del principio, el color de cada uno, el mismo del aro de su hoja, y si su nombre lleva una punta hasta su cabeza. */
+  const colores = new Map<number, { color: number; punta: boolean }>();
   // Ningún nombre tapa la cara del ave ni el contador.
   const esquina = filaDeMarcas(p), reserva = reservaDeMarcas(k.nombres.length, S.u(), p.w, esquina?.ancho, esquina?.filas);
   // El contador lleva el total («QUEDAN  18 DE 18») y debajo la fila de marcas: se reserva lo que miden de verdad, desde donde
   // el kit lo pone (`S.top() + 10u`, con su sombra), y no una altura de ojo.
   const contador = { x: 0, y: S.top() + MARCADOR.y * S.u(), width: MARCADOR.x * S.u() + Math.max(anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), k.nombres.length, { de: k.txt("marcadorDe"), cuantos: k.nombres.length }), S.u()) + 5 * S.u(), reserva.ancho), height: medidasMarcador(S.u()).alto + 5 * S.u() + reserva.alto };
-  if (fase === "llamada" || fase === "lista") quienes = tandaDeLista(d, t);
+  const enEstaPantalla = (tope: number): Parameters<typeof listaDeLaNoche>[3] => ({ w: p.w, h: p.h, u: S.u(), tope, piso: p.bottom, contador: { x: contador.x, y: contador.y, w: contador.width, h: contador.height } });
+  if (fase === "llamada" || fase === "lista") {
+    quienes = tandaDeLista(d, t);
+    // Con poca gente se le ve la cara a cada una, y ningún nombre la tapa.
+    const noche = e.v3 && d.n <= CON_CARA ? e.entrada3?.noche : null;
+    if (noche && e.lista?.noche !== noche) e.lista = { noche, en: listaDeLaNoche(d, noche, e.cortos, enEstaPantalla(0)) };
+    if (noche) {
+      const van = e.lista?.en(t)?.van ?? [];
+      quienes = van.map((q) => q.i);
+      for (const q of van) {
+        corre.set(q.i, { x: q.corre, y: q.baja });
+        colores.set(q.i, { color: MARCAS[q.marca % MARCAS.length]!, punta: q.punta });
+      }
+    }
+  }
   // Al amanecer, el nombre de quienes llegaron en vela: la sala no los mira a ciegas. Con el golpe, el de una sola persona ya está en el cartel.
   // Hasta el golpe van en el orden de la lista y no en el de los premios.
   else if (fase === "amanecer") quienes = k.coronado ? (d.enVela.length === 1 ? [] : d.enVela.slice(0, 10)) : [...d.enVela].sort((a, b) => a - b).slice(0, 10);
@@ -636,7 +657,7 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
       quienes = e.deMuchos.en(t).filter((i) => enPie.includes(i) && !recientes.has(i));
     }
     if (noche) {
-      if (e.turnos?.noche !== noche) e.turnos = { noche, son: turnosDeLaNoche(d, noche, e.cortos, { w: p.w, h: p.h, u: S.u(), tope, piso: p.bottom, contador: { x: contador.x, y: contador.y, w: contador.width, h: contador.height } }) };
+      if (e.turnos?.noche !== noche) e.turnos = { noche, son: turnosDeLaNoche(d, noche, e.cortos, enEstaPantalla(tope)) };
       const van = e.turnos.son.en(turno).filter((q) => enPie.includes(q.i));
       for (const q of van) corre.set(q.i, { x: q.corre, y: q.baja });
       quienes = van.map((q) => q.i);
@@ -763,7 +784,9 @@ function nombres(k: Kit, d: Datos, e: Escena, g: Geo, t: number, fase: string, c
   // Las etiquetas de quienes siguen esquivan las de quienes duermen. Si no hay ninguna, la guardia del estadio alcanza para separarlas.
   if (quienes.length) for (const o of puestos) evitar.push({ x: o.x, y: o.y, width: o.w, height: o.h });
   S.tags(k.nombres as string[], quienes, (i) => {
-    const q = dondeSuNombre(i), c = corre.get(i);
-    return q && c ? { x: q.x + c.x, y: q.y + c.y } : q;
+    const q = dondeSuNombre(i), c = corre.get(i), suyo = colores.get(i);
+    if (!q || !c) return q;
+    const va = { x: q.x + c.x, y: q.y + c.y };
+    return suyo ? { ...va, color: suyo.color, ...(suyo.punta ? { punta: (caja: Caja) => puntaDe(caja, { ...q, alto: "alto" in q ? (q.alto as number) : 0 }) } : {}) } : va;
   }, evitar);
 }

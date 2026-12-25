@@ -67,6 +67,10 @@ const NIEBLA = [110, 360] as const;
 const ALCANCE = 30;
 /** El ancho del letrero de la salida. */
 const LETRERO = 6.8;
+/** A qué altura va en una pantalla parada, en alturas del arco: debajo del contador y de la cinta del camino, que en alto lo tapaban. */
+const ALTO_SALIDA = 0.6;
+/** Entre qué lugares de una pantalla parada se apaga entero, en unidades `u` desde la izquierda: ahí empieza la fila de quienes ya salieron. */
+const DE_LA_FILA = [95, 140] as const;
 /** En la toma de frente, cuánto suben el travesaño y el letrero de la meta: abajo quedan los renglones con los nombres, que encima de los tejidos se leen mal. */
 const SUBE_ARCO = { acostada: { viga: 0.8, letrero: 0 }, parada: { viga: 2.1, letrero: 1.3 } } as const;
 /** En la foto, qué tan arriba empieza el letrero de la meta y cuánto mide como mucho, en fracción del alto de la pantalla: abajo empiezan las cabezas. Y hasta dónde llega a lo ancho. */
@@ -411,6 +415,11 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
   let arco: (ArcoDeFiesta & { letrero: Mesh | null; x: number; alto: number; zA: number; zB: number; orillaA: number; orillaB: number; ancho: number; mundoA: number; mundoB: number }) | null = null;
   /** Cuánto baja, se achica y se adelanta el letrero en la foto, para que entre entero y ni la viga lo tape. */
   let letreroFoto = { baja: 0, k: 1, adelanta: 0 };
+  /**
+   * El letrero de la largada en una pantalla parada: sus letras, su tabla con los postes, y dónde empieza la tabla. Se apaga todo junto antes de
+   * pasar por detrás de la fila de quienes ya salieron (`apagarLaSalida`).
+   */
+  let salida: { letras: Mesh | null; tabla: Mesh; borde: Vector3 } | null = null;
   /** Cuánto queda del letrero de la meta: con el golpe se va de una, que ahí va el título de quien ganó, y mientras está la tarjeta del juego, que se lee encima, no sale. */
   let quedaLetrero = 1;
   /**
@@ -464,6 +473,15 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     const porAlto = 2 * Math.tan((camara.fov * Math.PI) / 360) * camara.position.distanceTo(l.malla.position);
     for (let i = 0; i < 4; i++) letreroFoto.baja += (LETRERO_FOTO.arriba - mide().arriba) * porAlto;
   }
+  /** En una pantalla parada la largada se va hacia la izquierda, donde están quienes ya salieron: antes de llegar se apaga entera, y nunca queda la tabla sin letras. */
+  function apagarLaSalida(u: number): void {
+    if (!salida) return;
+    const queda = MathUtils.smoothstep((((v.copy(salida.borde).project(camara).x + 1) / 2) * W) / u, ...DE_LA_FILA);
+    for (const m of [salida.letras, salida.tabla]) if (m) {
+      m.visible = queda > 0.02;
+      (m.material as MeshBasicMaterial | MeshLambertMaterial).opacity = queda;
+    }
+  }
   /** De frente, el letrero entra entero a lo ancho: con pocas llamas la cámara está cerca y en un celular parado se cortaba. */
   function letreroDeFrente(): void {
     const l = letrerosMundo.find((q) => q.malla === arco?.letrero);
@@ -493,6 +511,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     fijoBasura = new Basura();
     const B = fijoBasura;
     letrerosMundo = [];
+    salida = null;
     postesMeta = [];
     postesPorton = [];
     tAbrePorton = g.tAbre;
@@ -608,13 +627,23 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       // El letrero de la largada, en alto y detrás de la pista, con sus dos postes: antes flotaba en el medio y las llamas lo atravesaban, y un poste
       // de este lado se vería cruzado delante de ellas.
       if (g.rotuloSalida) {
-        // En la pantalla acostada va bajo y pasando la raya, donde todavía no hay nadie: en alto lo tapaba la cinta de arriba.
-        const parada = g.h > g.w, z = zA - 0.8, y = parada ? alturaDelArco * 0.92 : 1.75, medio = parada ? 0 : LETRERO / 2 + 0.6;
+        // En la pantalla acostada va bajo y pasando la raya, donde todavía no hay nadie: en alto lo tapaba la cinta de arriba. Parada, justo
+        // debajo de la cinta.
+        const parada = g.h > g.w, z = zA - 0.8, y = parada ? alturaDelArco * ALTO_SALIDA : 1.75, medio = parada ? 0 : LETRERO / 2 + 0.6;
         const x0 = medio - LETRERO / 2, x1 = medio + LETRERO / 2;
-        for (const x of [x0, x1]) caja(0x6b4a2c, x - 0.13, x + 0.13, 0, y + 1.7, z - 0.13, z + 0.13);
-        for (const yy of [y, y + 1.55]) caja(0x8a6238, x0 - 0.3, x1 + 0.3, yy, yy + 0.16, z - 0.1, z + 0.1);
-        caja(0x3b2438, x0, x1, y + 0.16, y + 1.55, z - 0.05, z + 0.05);
-        rotulo(g.rotuloSalida, 0xf3ead8, medio, y + 0.86, z + 0.09, LETRERO - 0.6, 1.5);
+        // Parada va aparte de las demás cajas, para apagarse con sus letras.
+        const suyas = parada ? new Cajas() : cajas;
+        for (const x of [x0, x1]) suyas.caja(0x6b4a2c, x - 0.13, x + 0.13, 0, y + 1.7, z - 0.13, z + 0.13);
+        for (const yy of [y, y + 1.55]) suyas.caja(0x8a6238, x0 - 0.3, x1 + 0.3, yy, yy + 0.16, z - 0.1, z + 0.1);
+        suyas.caja(0x3b2438, x0, x1, y + 0.16, y + 1.55, z - 0.05, z + 0.05);
+        const letras = rotulo(g.rotuloSalida, 0xf3ead8, medio, y + 0.86, z + 0.09, LETRERO - 0.6, 1.5);
+        const tabla = parada ? suyas.armar(fijo, B, B.add(new MeshLambertMaterial({ color: 0xffffff, transparent: true }))) : null;
+        if (tabla) {
+          tabla.userData.que = "tabla de la largada";
+          // Las letras van pintadas sobre la tabla.
+          if (letras) letras.renderOrder = 1;
+          salida = { letras, tabla, borde: new Vector3(x0 - 0.3, y + 0.86, z) };
+        }
       }
     }
 
@@ -932,6 +961,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
       ponerArco(null, e.corona);
     }
     if (e.angosta) letreroDeFrente();
+    apagarLaSalida(e.u);
     // Las marcas de los obstáculos ("!", "?!") nunca miden en la pantalla menos que un nombre (`escalaMarca`).
     if (e.marcaMin) {
       for (const l of llamas.values()) {
@@ -1075,6 +1105,7 @@ function armarVista3D(o: OpcionesFabrica3D, suelta: (() => void)[]): Vista3D {
     const cajas: CajaPantalla3D[] = [];
     if (W === 0) return cajas;
     for (const { malla, esquinas } of letrerosMundo) {
+      if (!malla.visible) continue;
       malla.updateWorldMatrix(true, false);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, detras = false;
       for (const p of esquinas) {

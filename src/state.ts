@@ -670,15 +670,17 @@ export function setPace(p: Pace): void {
 export { SAMPLE };
 
 /**
- * Una lista de ejemplo de `cantidad` personas: los nombres de ejemplo, y con la segunda vuelta en adelante
- * numerados (María Quispe 2). La usan la escena fija (`?pose=&n=`) y la demostración (`?demo=&n=`), para
+ * Una lista de ejemplo de `cantidad` personas: los nombres de ejemplo y, después, los mismos con el apellido de otra
+ * (María Mamani). Se numeran recién cuando ya no quedan nombres distintos, después de más de 250. La usan la escena fija (`?pose=&n=`) y la demostración (`?demo=&n=`), para
  * mirar un juego o la espera con dos personas y con doscientas sin cuenta ni red.
  */
 export function nombresDeEjemplo(cantidad: number): string[] {
-  return Array.from({ length: cantidad }, (_, i) => {
-    const vuelta = Math.floor(i / SAMPLE.length);
-    return `${SAMPLE[i % SAMPLE.length]}${vuelta ? ` ${vuelta + 1}` : ""}`;
-  });
+  const de = (i: number): string[] => (SAMPLE[i % SAMPLE.length] as string).split(" "), van = new Set<string>();
+  for (let i = 0; van.size < cantidad; i++) {
+    const vuelta = Math.floor(i / SAMPLE.length), otra = `${de(i)[0]} ${de(i + vuelta)[1]}`, numero = Math.floor(vuelta / SAMPLE.length) + 1;
+    van.add(numero > 1 ? `${otra} ${numero}` : otra);
+  }
+  return [...van];
 }
 
 /**

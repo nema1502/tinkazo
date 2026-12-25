@@ -1,7 +1,8 @@
 import { cabezasEn, entradaVacia, type EnLaPantalla, type Noche } from "../tres/guajojo-3d-mapa";
 import { montadas as encima } from "./encuadre";
 import { llenarEntrada } from "./guajojo-entrada";
-import { enPieEn, xDe, type Ciclo, type Datos } from "./guajojo-plan";
+import { pasaPor, puntaDe, seCruzan, type Punta } from "./guajojo-fichas";
+import { POR_TANDA, enPieEn, tandaDeLista, xDe, type Ciclo, type Datos } from "./guajojo-plan";
 import { SE_LEE, callanTras, horaSinSalidas, salidaEn, sinSalidas } from "./guajojo-salida";
 
 /**
@@ -57,29 +58,139 @@ const ROCE = 0.15;
 /** Cuánto se puede correr una ficha hacia un costado, en lo que mide de ancho: siempre queda pegada a su dueño. */
 const CORRE = [0, -0.2, 0.2, -0.38, 0.38] as const;
 
+interface Puesto {
+  readonly i: number;
+  readonly r: Recuadro;
+  readonly f: Recuadro;
+}
+/** De estos renglones, el lugar donde la ficha de `i` menos tapa: el primero donde no tapa a nadie, si hay. */
+function dondeMenosTapa(i: number, f: Recuadro, renglones: readonly number[], { caras, vedas, ancho, piso }: Omit<Turno, "vivos">, puestas: readonly Puesto[]): { r: Recuadro; tapa: number } {
+  let mejor = { r: f, tapa: Infinity };
+  for (const baja of renglones) for (const c of CORRE) {
+    if (mejor.tapa === 0 || (baja > 0 && f.y + baja + f.h > piso)) break;
+    const r = { ...f, x: Math.max(0, Math.min(ancho - f.w, f.x + c * f.w)), y: f.y + baja };
+    let tapa = 0;
+    caras.forEach((o, j) => {
+      const roce = o && j !== i ? encima(r, o) / (o.w * o.h) : 0;
+      if (roce > ROCE) tapa += roce;
+    });
+    for (const v of vedas) tapa += 9 * (encima(r, v) / (r.w * r.h));
+    for (const p of puestas) if (encima(r, p.r) > 0) tapa += 99;
+    if (tapa < mejor.tapa - 1e-9) mejor = { r, tapa };
+  }
+  return mejor;
+}
+/** El nombre de alguien en la lista del principio. */
+export interface Anotada extends Puesta {
+  /** Si no quedó pegado a su cabeza: lleva una punta que va hasta ella. */
+  readonly punta: boolean;
+  /** Cuál de los colores de la tanda le toca a su punta y al aro de su hoja. Van de izquierda a derecha, así los iguales quedan lejos. */
+  readonly marca: number;
+}
+/** En una pantalla parada, desde cuántos nombres una tanda se parte en dos ratos, de cuatro como mucho: con más juntos no se ve de quién es cada uno. */
+const SE_PARTE = 4;
+/** Hasta cuántos medios renglones sube un nombre de la lista, y cuánto se corre: sobre el agua entran dos por renglón. */
+const SUBE = 14, CORRE_LEJOS = [...CORRE, -0.6, 0.6, -0.85, 0.85] as const;
+/** Desde cuánto se separa de su cabeza, en lo que mide de alto, lleva su punta. */
+const SE_SEPARA = 0.3;
+/** El aire que deja el estadio entre una ficha y el borde de la pantalla, en lo que mide de alto. */
+const AL_BORDE = 0.19;
+/**
+ * Los nombres de una tanda de la lista del principio: salen todos, ninguno queda sobre la cara de otra persona, y se sabe de quién es cada uno. El que
+ * no entra arriba de su cabeza ni a sus pies va lo más cerca que puede, con una punta derecha hasta ella. Las puntas pasan por atrás de otro nombre y
+ * se cruzan lo menos posible. Se ubican juntos: a cada uno se lo vuelve a acomodar sabiendo dónde quedaron los demás.
+ */
+export function nombresDeLaTanda(quienes: readonly number[], sala: Omit<Turno, "vivos">): Anotada[] {
+  const { caras, vedas, ancho, piso } = sala;
+  type Lugar = { readonly r: Recuadro; readonly p: Punta | null; readonly v: number };
+  /** Del cuello a los pies de cada quien. Un nombre puesto ahí parece de esa persona. */
+  const cuerpos = caras.map((o, j): Recuadro | null => {
+    const f = o && sala.ficha(j), alto = f ? sala.alPie(j) - f.h : 0;
+    return f && { x: f.x + f.w / 2 - 0.2 * alto, y: f.y + f.h + 0.54 * alto, w: 0.4 * alto, h: 0.46 * alto };
+  });
+  const suyos = quienes.flatMap((i) => {
+    const f = sala.ficha(i);
+    if (!f) return [];
+    const dueno = { x: f.x + f.w / 2, y: f.y + f.h, alto: sala.alPie(i) - f.h }, lugares: Lugar[] = [];
+    for (const baja of [...Array.from({ length: SUBE + 1 }, (_, k) => -0.55 * k * f.h), ...[0, 0.55, 1.1].map((k) => sala.alPie(i) + k * f.h)]) for (const c of CORRE_LEJOS) {
+      const r = { ...f, x: Math.max(AL_BORDE * f.h, Math.min(ancho - f.w - AL_BORDE * f.h, f.x + c * f.w)), y: f.y + baja };
+      if (r.y < 0 || (baja > 0 && r.y + r.h > piso)) continue;
+      const p = puntaDe(r, dueno), largo = Math.hypot(p[2] - p[0], p[3] - p[1]), con = largo > SE_SEPARA * f.h ? p : null;
+      const lejos = largo / f.h;
+      let v = 0.3 * lejos + 0.06 * lejos * lejos + 0.3 * Math.abs(c);
+      caras.forEach((o, j) => {
+        if (!o || j === i) return;
+        // Sus pies están justo detrás de la cabeza de otra persona: desde ahí abajo el nombre señala a esa.
+        if (baja > 0 && encima({ x: p[2] - 1, y: p[3] - 1, w: 2, h: 2 }, { x: o.x - 0.25 * o.w, y: o.y - 0.8 * o.h, w: 1.5 * o.w, h: 1.8 * o.h }) > 0) v += 8;
+        const roce = encima(r, o) / (o.w * o.h), c = cuerpos[j], enSuCuerpo = c ? encima(r, c) / (c.w * c.h) : 0;
+        v += (enSuCuerpo > ROCE ? 4 + 6 * enSuCuerpo : 0) + (roce > ROCE ? 8 + 30 * roce : 0) + (con && pasaPor(con, o) ? 1 : 0);
+      });
+      for (const o of vedas) v += 60 * (encima(r, o) / (r.w * r.h));
+      lugares.push({ r, p: con, v });
+    }
+    // Del que mejor queda solo al peor: en cuanto uno ya no puede ganar, los que siguen tampoco.
+    return [{ i, f, lugares: lugares.sort((a, b) => a.v - b.v) }];
+  });
+  const juntos = (a: Lugar, b: Lugar): number => (encima(a.r, b.r) > 0 ? 99 : 0) + (a.p && pasaPor(a.p, b.r) ? 12 : 0) + (b.p && pasaPor(b.p, a.r) ? 12 : 0) + (a.p && b.p && seCruzan(a.p, b.p) ? 3 : 0);
+  const intento = (orden: typeof suyos): { v: number; puestos: Map<number, Lugar> } => {
+    const puestos = new Map<number, Lugar>();
+    let total = 0;
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      total = 0;
+      for (const { i, lugares } of orden) {
+        let menos = Infinity;
+        for (const l of lugares) {
+          let v = l.v;
+          if (v >= menos) break;
+          for (const [j, o] of puestos) if (j !== i && v < menos) v += juntos(l, o);
+          if (v < menos) {
+            menos = v;
+            puestos.set(i, l);
+          }
+        }
+        total += menos;
+      }
+    }
+    return { v: total, puestos };
+  };
+  // Quién se ubica primero cambia lo que les queda a los demás: se prueba desde cada lado y queda el que mejor sale.
+  const deLado = [...suyos].sort((a, b) => a.f.x + a.f.w / 2 - b.f.x - b.f.w / 2 || a.i - b.i), deArriba = [...suyos].sort((a, b) => a.f.y - b.f.y || a.i - b.i);
+  const { puestos } = [deLado, [...deLado].reverse(), deArriba, [...deArriba].reverse()].map(intento).reduce((a, b) => (b.v < a.v - 1e-9 ? b : a));
+  // Con pocos, también de a dos: a veces uno solo no puede mejorar porque el otro ocupa su lugar. Con más tarda y ya quedan bien.
+  for (let vuelta = 0, mejora = suyos.length <= 4; mejora && vuelta < 3; vuelta++) {
+    mejora = false;
+    suyos.forEach((a, m) => suyos.slice(m + 1).forEach((b) => {
+      const otros = suyos.flatMap(({ i }) => (i !== a.i && i !== b.i ? [puestos.get(i)!] : [])), con = (l: Lugar): number => otros.reduce((v, o) => v + juntos(l, o), l.v);
+      const a0 = puestos.get(a.i), b0 = puestos.get(b.i), deB = b.lugares[0]?.v ?? 0;
+      if (!a0 || !b0) return;
+      let menos = con(a0) + con(b0) + juntos(a0, b0) - 1e-6;
+      for (const la of a.lugares) {
+        if (la.v + deB >= menos) break;
+        const va = con(la);
+        if (va + deB < menos) for (const lb of b.lugares) {
+          if (va + lb.v >= menos) break;
+          const v = va + con(lb) + juntos(la, lb);
+          if (v >= menos) continue;
+          [menos, mejora] = [v, true];
+          puestos.set(a.i, la).set(b.i, lb);
+        }
+      }
+    }));
+  }
+  return deLado.flatMap(({ i, f }, marca) => {
+    const l = puestos.get(i);
+    return l ? [{ i, corre: l.r.x - f.x, baja: l.r.y - f.y, punta: l.p !== null, marca }] : [];
+  });
+}
+
 /**
  * De `orden`, hasta `tope` nombres. De quienes todavía no vieron el suyo (`faltan`), uno sale siempre: el que menos tapa. Los demás
  * salen si no tapan a nadie.
  */
-export function nombresDelTurno(orden: readonly number[], faltan: readonly number[], tope: number, { caras, ficha, alPie, vedas, ancho, piso }: Omit<Turno, "vivos">): Puesta[] {
-  const puestas: { i: number; r: Recuadro; f: Recuadro }[] = [];
-  const lugar = (i: number, f: Recuadro): { r: Recuadro; tapa: number } => {
-    let mejor = { r: f, tapa: Infinity };
-    // Primero arriba de la cabeza. Si ahí tapa a quien está atrás, a los pies: adelante suele haber agua.
-    for (const baja of [0, alPie(i)]) for (const c of CORRE) {
-      if (mejor.tapa === 0 || (baja && f.y + baja + f.h > piso)) break;
-      const r = { ...f, x: Math.max(0, Math.min(ancho - f.w, f.x + c * f.w)), y: f.y + baja };
-      let tapa = 0;
-      caras.forEach((o, j) => {
-        const roce = o && j !== i ? encima(r, o) / (o.w * o.h) : 0;
-        if (roce > ROCE) tapa += roce;
-      });
-      for (const v of vedas) tapa += 9 * (encima(r, v) / (r.w * r.h));
-      for (const p of puestas) if (encima(r, p.r) > 0) tapa += 99;
-      if (tapa < mejor.tapa - 1e-9) mejor = { r, tapa };
-    }
-    return mejor;
-  };
+export function nombresDelTurno(orden: readonly number[], faltan: readonly number[], tope: number, sala: Omit<Turno, "vivos">): Puesta[] {
+  const puestas: Puesto[] = [], { ficha } = sala;
+  // Primero arriba de la cabeza. Si ahí tapa a quien está atrás, a los pies: adelante suele haber agua.
+  const lugar = (i: number, f: Recuadro): { r: Recuadro; tapa: number } => dondeMenosTapa(i, f, [0, sala.alPie(i)], sala, puestas);
   let fija: { i: number; f: Recuadro; r: Recuadro; tapa: number } | null = null;
   for (const i of faltan) {
     const f = ficha(i), l = f && lugar(i, f);
@@ -145,22 +256,61 @@ export const cajaDeCabezaDelAve = (q: EnLaPantalla): Recuadro => ({ x: q.x - q.a
 export const cajaDeCara = (q: EnLaPantalla, enVela: boolean): Recuadro =>
   enVela ? { x: q.x - 0.2 * q.alto, y: q.y + 0.2 * q.alto, w: 0.4 * q.alto, h: 0.34 * q.alto } : { x: q.x - 0.3 * q.alto, y: q.y + 0.35 * q.alto, w: 0.6 * q.alto, h: 0.5 * q.alto };
 
-/** Los turnos de esta noche en esta pantalla, con cada quien en la hoja donde lo puso el 3D. */
-export function turnosDeLaNoche(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): TurnosDeNombres {
+/** Cómo se ve la gente a una hora en esta pantalla, con cada quien en la hoja donde lo puso el 3D. */
+function salaDe(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): (t: number) => Omit<Turno, "vivos"> {
   const e = entradaVacia(d.n, [], [], d.ciclos.length);
-  return new TurnosDeNombres(Math.floor((d.ciclos[0] as Ciclo).t0 / DURA_TURNO), p.tope, (turno) => {
-    const t = turno * DURA_TURNO, siguen = new Set(enPieEn(d, t));
-    // Mientras alguien se duerme se lee su nombre y ninguno más: ese turno no le toca a nadie, si no se llegaría a leer medio segundo.
-    const seLee = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].filter((u) => !salidaEn(d, t + u)).length / 10, vivos = seLee >= 0.5 ? [...siguen] : [];
+  return (t) => {
+    const siguen = new Set(enPieEn(d, t));
     llenarEntrada(e, d, t, -1, (i) => xDe(d, i, t));
     const { gente, ave } = cabezasEn(e, noche, p.w, p.h);
     return {
-      vivos, ancho: p.w, piso: p.piso, alPie: (i) => (gente[i]?.alto ?? 0) + 44 * p.u, caras: gente.map((q, i) => q && cajaDeCara(q, siguen.has(i))), vedas: ave ? [cajaDeCabezaDelAve(ave), p.contador] : [p.contador],
+      ancho: p.w, piso: p.piso, alPie: (i) => (gente[i]?.alto ?? 0) + 44 * p.u, caras: gente.map((q, i) => q && cajaDeCara(q, siguen.has(i))), vedas: ave ? [cajaDeCabezaDelAve(ave), p.contador] : [p.contador],
       ficha: (i) => {
         // La letra del estadio, con la carita al lado.
         const q = gente[i], w = (11 * (cortos[i]?.length ?? 0) + 66) * p.u, h = 42 * p.u;
         return q ? { x: q.x - w / 2, y: q.y - h, w, h } : null;
       },
     };
+  };
+}
+
+/** Lo que se lee ahora de la lista del principio, y de qué hora a qué hora. */
+export interface RatoDeLista {
+  readonly van: readonly Anotada[];
+  readonly desde: number;
+  readonly hasta: number;
+}
+/**
+ * Los nombres de la lista del principio, tanda por tanda. En una pantalla parada la tanda se parte en dos ratos, y la lista dura lo mismo. Cada rato
+ * se acomoda una sola vez, así no titila, y con la escena de su mitad: en el primero la cámara todavía está llegando, y no puede depender de cuál fue
+ * el primer cuadro que se dibujó.
+ */
+export function listaDeLaNoche(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): (t: number) => RatoDeLista | null {
+  const sala = salaDe(d, noche, cortos, p), hechos = new Map<number, RatoDeLista>(), tandas = Math.max(1, Math.ceil(d.n / POR_TANDA)), dura = (d.tLista1 - d.tLista0) / tandas, partes = p.h > p.w && Math.ceil(d.n / tandas) >= SE_PARTE ? 2 : 1;
+  return (t) => {
+    const todos = tandaDeLista(d, t);
+    if (!todos.length) return null;
+    const cual = Math.min(tandas * partes - 1, Math.floor(((t - d.tLista0) / dura) * partes));
+    let rato = hechos.get(cual);
+    if (!rato) {
+      const desde = d.tLista0 + (cual * dura) / partes, hasta = desde + dura / partes, esta = sala((desde + hasta) / 2);
+      // Uno sí y uno no, de atrás para adelante: en cada rato unos van arriba de la gente y otros a sus pies. Los dos ratos de una tanda la miran a la
+      // misma hora: si no, alguien quedaba en los dos y otro en ninguno.
+      const juntos = partes === 1 ? esta : sala(d.tLista0 + (Math.floor(cual / partes) + 0.5) * dura), y = (i: number): number => juntos.ficha(i)?.y ?? 0;
+      const suyos = partes === 1 ? todos : todos.sort((a, b) => y(a) - y(b) || a - b).filter((_, k) => k % partes === cual % partes);
+      hechos.set(cual, (rato = { van: nombresDeLaTanda(suyos, esta), desde, hasta }));
+    }
+    return rato;
+  };
+}
+
+/** Los turnos de esta noche en esta pantalla. */
+export function turnosDeLaNoche(d: Datos, noche: Noche, cortos: readonly string[], p: PantallaDeNombres): TurnosDeNombres {
+  const sala = salaDe(d, noche, cortos, p);
+  return new TurnosDeNombres(Math.floor((d.ciclos[0] as Ciclo).t0 / DURA_TURNO), p.tope, (turno) => {
+    const t = turno * DURA_TURNO, siguen = new Set(enPieEn(d, t));
+    // Mientras alguien se duerme se lee su nombre y ninguno más: ese turno no le toca a nadie, si no se llegaría a leer medio segundo.
+    const seLee = [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85].filter((u) => !salidaEn(d, t + u)).length / 10, vivos = seLee >= 0.5 ? [...siguen] : [];
+    return { vivos, ...sala(t) };
   });
 }
