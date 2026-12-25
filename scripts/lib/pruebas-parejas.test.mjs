@@ -33,8 +33,8 @@ describe("la batería, repartida en la revisión", () => {
     for (const p of partes) expect(p).toEqual([...p].sort((a, b) => b - a));
   });
 
-  it("Vitest usa este reparto", () => {
-    expect(leer("vite.config.ts")).toContain("sequence: { sequencer: PruebasParejas }");
+  it("Vitest usa este reparto cuando se le pide una parte, y si no, el suyo", () => {
+    expect(leer("vite.config.ts")).toContain('...(process.argv.some((a) => a.startsWith("--shard")) && { sequence: { sequencer: PruebasParejas } }),');
   });
 });
 

@@ -1355,7 +1355,8 @@ export default defineConfig({
     testTimeout: 60000,
     // Lo mismo con `vi.waitFor`, que se rinde al segundo y no tiene su ajuste acá: el margen se lo pone este archivo.
     setupFiles: ["./src/esperas-de-las-pruebas.ts"],
-    // Las partes de la revisión de GitHub (`--shard`) tardan parecido: se reparten por lo que tarda cada archivo.
-    sequence: { sequencer: PruebasParejas },
+    // Las partes de la revisión de GitHub (`--shard`) tardan parecido: se reparten por lo que tarda cada archivo. Sin partes, el orden
+    // es el de Vitest, que saca primero lo que falló la última vez.
+    ...(process.argv.some((a) => a.startsWith("--shard")) && { sequence: { sequencer: PruebasParejas } }),
   },
 });
