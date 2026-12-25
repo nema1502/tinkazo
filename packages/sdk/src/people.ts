@@ -1,12 +1,13 @@
 import { cleanName } from "../../../src/ui/csv";
-import { sinSustitutosSueltos } from "../../../src/invisibles";
+import { sinNadaQueSeVea, sinSustitutosSueltos, tieneSustitutoSuelto } from "../../../src/invisibles";
 import { TOPE_POR_PERSONA, nombreDePersona } from "../../../src/participaciones";
 import { canonicalList, listHash } from "../../../src/protocol/canonical";
-import { compareUtf8, linesInOrder } from "../../../src/protocol/codigos";
+import { CodeError, compareUtf8, linesInOrder, normalName } from "../../../src/protocol/codigos";
 import { bytesToHex } from "../../../src/protocol/quicknet";
 import { TinkazoError } from "./errors";
 import { isDecorated, readName, type PersonName } from "./person";
-import type { People } from "./types";
+import type { AppPeople, Ticket } from "./types";
+import { withCodes, type Entrant, type Who } from "./who";
 
 /**
  * De las personas que da quien integra a la lista que se sella.
@@ -23,6 +24,9 @@ import type { People } from "./types";
  * sin que se note. Ordenada, la misma gente da siempre la misma huella, y otro sello de la misma lista se encuentra en la red. Por
  * lo mismo, una tilde es siempre la misma: "María" se puede escribir con la í entera o con una i y la tilde aparte, que es como la
  * guardan algunos programas de Mac. Y de un nombre repetido queda una forma de escribirlo que no depende de cuál llegó antes.
+ *
+ * Todo eso es para nombres, que los escriben personas. Un identificador lo escribe un programa: se sella tal cual, una mayúscula lo hace
+ * otro, y si así no se puede sellar se dice. Nunca se cambia.
  */
 
 /** The most entries one person can have. */
@@ -31,22 +35,58 @@ export const MAX_ENTRIES_PER_PERSON = TOPE_POR_PERSONA;
 export const MAX_LIST = 5_000;
 export const MAX_NAME = 120;
 
+/** @internal */
 export interface PreparedPerson {
   readonly name: string;
   readonly entries: number;
 }
 
+/** @internal */
 export interface PreparedList {
   readonly people: readonly PreparedPerson[];
   /** Lo que se sella, ya canónico. */
   readonly lines: string[];
   readonly hash: Uint8Array;
   readonly hashHex: string;
+  /** De quién es cada renglón. Vacío si se sellan los nombres. */
+  readonly who: Who;
+  /** Solo con códigos. */
+  readonly tickets?: readonly Ticket[];
+  /** La misma lista en el orden que usaba este paquete hasta el 25 de diciembre de 2026, si es otro: así se retoma lo que se selló antes. */
+  readonly older?: { readonly lines: string[]; readonly hashHex: string };
 }
 
 const places = (list: readonly number[]): string => (list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", "));
 
-export function preparePeople(input: People, repeated: "error" | "once" | "add" = "error"): PreparedList {
+interface Merged {
+  text: string;
+  readonly id?: string;
+  readonly name?: string;
+  entries: number;
+  readonly at: number;
+  readonly read?: PersonName;
+}
+
+/** El nombre como se sella. Con códigos no hace falta tocarlo: lo que se sella es el código. Sin nada que sirva, vacío. */
+function sealedName(raw: unknown, codes: boolean): string {
+  if (typeof raw !== "string") return "";
+  if (!codes) return cleanName(sinSustitutosSueltos(raw)).normalize("NFC");
+  try {
+    return normalName(raw);
+  } catch (e) {
+    if (e instanceof CodeError) return "";
+    throw e;
+  }
+}
+
+/** Si un identificador se puede sellar sin cambiarle nada: que el protocolo lo lea igual, en un solo renglón. */
+function sealsAsItIs(id: string, codes: boolean): boolean {
+  if (codes) return sealedName(id, true) !== "";
+  return sinSustitutosSueltos(id) === id && nombreDePersona(id) === id && canonicalList(id).length === 1 && canonicalList(id)[0] === id;
+}
+
+/** @internal */
+export function preparePeople(input: AppPeople, repeated: "error" | "once" | "add" = "error", codes = false): PreparedList {
   if (!Array.isArray(input)) {
     throw new TinkazoError("option-invalid", "people has to be an array.", 'Pass names, or objects like { name: "Ana", entries: 3 }.');
   }
@@ -57,43 +97,51 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
   if (input.length === 0) throw new TinkazoError("list-empty", "The list is empty.", "Add at least two people.");
   if (input.length > MAX_LIST) throw tooBig(input.length);
 
-  const byKey = new Map<string, { name: string; entries: number; at: number; read: PersonName }>();
+  const byKey = new Map<string, Merged>();
   const again: number[] = [];
   const short: number[] = [];
   const long: number[] = [];
   const reserved: number[] = [];
+  const cut: number[] = [];
   const badEntries: number[] = [];
   // Quien escribe `chances: 3` en vez de `entries: 3` sellaba en público con una sola participación, sin enterarse.
-  const odd = input.flatMap((raw: unknown, i) => (raw && typeof raw === "object" && Object.keys(raw).some((k) => k !== "name" && k !== "entries") ? [i + 1] : []));
+  const odd = input.flatMap((raw: unknown, i) => (raw && typeof raw === "object" && Object.keys(raw).some((k) => k !== "name" && k !== "entries" && k !== "id") ? [i + 1] : []));
   if (odd.length) {
     // Lo que sobra no se repite: podría ser el nombre de alguien.
-    throw new TinkazoError("option-unknown", `A person takes only name and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd });
+    throw new TinkazoError("option-unknown", `A person takes only name, id and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd });
   }
-  input.forEach((raw: unknown, i) => {
+  const given = input.map((raw: unknown) => (typeof raw === "string" ? { name: raw } : raw && typeof raw === "object" ? raw : {}) as { id?: unknown; name?: unknown; entries?: unknown });
+  const byId = given.some((p) => p.id !== undefined);
+  if (byId) checkIds(given, codes);
+  given.forEach((person, i) => {
     const at = i + 1;
-    const person = typeof raw === "string" ? { name: raw } : raw && typeof raw === "object" ? (raw as { name?: unknown; entries?: unknown }) : {};
-    const name = typeof person.name === "string" ? cleanName(sinSustitutosSueltos(person.name)).normalize("NFC") : "";
-    const given = (person as { entries?: unknown }).entries;
-    const entries = given === undefined ? 1 : given;
-    if (name.length < 2) short.push(at);
-    else if (name.length > MAX_NAME) long.push(at);
-    else if (nombreDePersona(name) !== name) reserved.push(at);
+    const name = byId ? (person.id as string) : sealedName(person.name, codes);
+    const entries = person.entries === undefined ? 1 : person.entries;
+    if (!byId) {
+      if (codes && isCut(person.name)) cut.push(at);
+      // Con códigos no se toca lo escrito, así que un nombre de puros caracteres que no se ven quedaba como una persona en blanco.
+      else if (codes ? sinNadaQueSeVea(name) : name.length < 2) short.push(at);
+      else if (name.length > MAX_NAME) long.push(at);
+      else if (!codes && nombreDePersona(name) !== name) reserved.push(at);
+    }
     if (typeof entries !== "number" || !Number.isInteger(entries) || entries < 1 || entries > MAX_ENTRIES_PER_PERSON) {
       badEntries.push(at);
       return;
     }
-    const read = readName(name);
-    const before = byKey.get(read.key);
-    if (!before) byKey.set(read.key, { name, entries, at, read });
+    const read = byId ? undefined : readName(name);
+    const key = read ? read.key : name;
+    const before = byKey.get(key);
+    if (!before) byKey.set(key, { text: name, ...(byId ? { id: name } : {}), ...(byId && typeof person.name === "string" ? { name: person.name } : {}), entries, at, ...(read ? { read } : {}) });
     else {
       again.push(at);
-      if (name < before.name) before.name = name;
+      if (name < before.text) before.text = name;
       before.entries = repeated === "add" ? before.entries + entries : Math.min(before.entries, entries);
     }
   });
 
+  if (cut.length) throw broken("name", cut);
   if (short.length) {
-    throw new TinkazoError("name-too-short", `Names need at least 2 characters. Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short });
+    throw new TinkazoError("name-too-short", `${codes ? "Names cannot be empty, blank or have a line break." : "Names need at least 2 characters."} Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short });
   }
   if (long.length) {
     throw new TinkazoError("name-too-long", `Names can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Check that the right column was used.", { positions: long });
@@ -110,15 +158,15 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
     throw new TinkazoError(
       "entries-invalid",
       `entries has to be a whole number from 1 to ${MAX_ENTRIES_PER_PERSON}. Check position ${places(badEntries)}.`,
-      "Fix those numbers. Someone with no entries is simply not on the list.",
+      `Leave out people with 0, and cap the rest at ${MAX_ENTRIES_PER_PERSON}: Math.min(n, ${MAX_ENTRIES_PER_PERSON}). It is not done for you because it changes their chances.`,
       { positions: badEntries, max: MAX_ENTRIES_PER_PERSON },
     );
   }
   if (again.length && repeated === "error") {
     throw new TinkazoError(
       "name-repeated",
-      `Some names are on the list more than once (capital letters, accents, spaces and signs do not count). Check position ${places(again)}.`,
-      'If it is the same person signed up twice, pass repeated: "once". To add up their entries, repeated: "add". If they are two people, write the names so they differ.',
+      byId ? `Some ids are on the list more than once. Check position ${places(again)}.` : `Some names are on the list more than once (capital letters, accents, spaces and signs do not count). Check position ${places(again)}.`,
+      `If it is the same person signed up twice, pass repeated: "once". To add up their entries, repeated: "add". If they are two people, ${byId ? "each one needs an id of their own" : "write the names so they differ, or give each one an id"}.`,
       { positions: again },
     );
   }
@@ -131,7 +179,8 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
       { positions: unclear },
     );
   }
-  const people: PreparedPerson[] = [...byKey.values()].map(({ name, entries }) => ({ name, entries })).sort((a, b) => compareUtf8(a.name, b.name));
+  const entrants: Entrant[] = [...byKey.values()];
+  const people: PreparedPerson[] = entrants.map(({ text, entries }) => ({ name: text, entries })).sort((a, b) => compareUtf8(a.name, b.name));
   if (people.some((p) => p.entries > MAX_ENTRIES_PER_PERSON)) {
     throw new TinkazoError(
       "entries-invalid",
@@ -142,21 +191,70 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
   }
   if (people.length < 2) throw new TinkazoError("list-too-small", "There is only one person on the list.", "A draw needs at least two people.");
 
-  const lines = linesInOrder(people.map((p) => ({ person: p.name, chances: p.entries })));
-  if (lines.length > MAX_LIST) throw tooBig(lines.length);
+  const total = people.reduce((sum, p) => sum + p.entries, 0);
+  if (total > MAX_LIST) throw tooBig(total);
+  if (codes) return { people, ...withCodes(entrants, byId) };
+  const lines = linesOf(people);
   // Lo que se sella tiene que ser lo que lee el protocolo, letra por letra. Si no, el comprobante no cerraría nunca.
   const canonical = canonicalList(lines.join("\n"));
   if (canonical.length !== lines.length || canonical.some((n, i) => n !== lines[i])) {
     throw new TinkazoError("name-reserved", "Two people end up with the same line once the entries are written.", "Write the names so they differ.");
   }
   const hash = listHash(lines);
-  return { people, lines, hash, hashHex: bytesToHex(hash) };
+  const who: Who = new Map(entrants.flatMap((p) => (p.id === undefined ? [] : [[p.text, { id: p.id, name: p.name ?? p.id }] as const])));
+  const older = byId ? undefined : inOldOrder(people);
+  return { people, lines, hash, hashHex: bytesToHex(hash), who, ...(older ? { older } : {}) };
 }
 
+const linesOf = (people: readonly PreparedPerson[]): string[] => linesInOrder(people.map((p) => ({ person: p.name, chances: p.entries })));
+
+/** El orden de texto de JavaScript, que con un emoji no es el de los bytes. */
+function inOldOrder(people: readonly PreparedPerson[]): PreparedList["older"] {
+  const before = [...people].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  if (before.every((p, i) => p === people[i])) return undefined;
+  const lines = before.flatMap((p) => linesOf([p]));
+  return { lines, hashHex: bytesToHex(listHash(lines)) };
+}
+
+/** Los identificadores: los tienen todos o ninguno, y cada uno se tiene que poder sellar tal cual. */
+function checkIds(people: readonly { readonly id?: unknown; readonly name?: unknown }[], codes: boolean): void {
+  const at = (wrong: (p: { readonly id?: unknown; readonly name?: unknown }) => boolean): number[] => people.flatMap((p, i) => (wrong(p) ? [i + 1] : []));
+  const without = at((p) => p.id === undefined);
+  if (without.length) {
+    throw new TinkazoError("option-invalid", `Some people have an id and some do not. Check position ${places(without)}.`, "Give an id to everyone, or to nobody.", { positions: without });
+  }
+  const notText = at((p) => typeof p.id !== "string" || (p.name !== undefined && p.name !== null && typeof p.name !== "string"));
+  if (notText.length) {
+    throw new TinkazoError("option-invalid", `id and name are text. Check position ${places(notText)}.`, "Pass a number as String(id).", { positions: notText });
+  }
+  const long = at((p) => (p.id as string).length > MAX_NAME);
+  if (long.length) throw new TinkazoError("name-too-long", `An id can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Use a shorter one, such as the number of the account.", { positions: long });
+  const cut = at((p) => isCut(p.id));
+  if (cut.length) throw broken("id", cut);
+  const cannot = at((p) => !sealsAsItIs(p.id as string, codes));
+  if (!cannot.length) return;
+  throw codes
+    ? new TinkazoError("name-reserved", `An id cannot be empty or have a line break. Check position ${places(cannot)}.`, "Use another id for them.", { positions: cannot })
+    : new TinkazoError(
+        "name-reserved",
+        `Some ids cannot be sealed exactly as they are: they have a comma, a line break, a space at one end, fewer than 2 characters, or an ending like (1/3). Check position ${places(cannot)}.`,
+        "Pass codes: true, which takes any id, or use another id for them. They are never changed for you.",
+        { positions: cannot },
+      );
+}
+
+/** Si tiene medio emoji: pasa cuando una base corta el texto en un largo fijo. No tiene bytes propios, así que no se puede sellar ni con un código. */
+const isCut = (text: unknown): boolean => typeof text === "string" && tieneSustitutoSuelto(text);
+
+const broken = (what: "name" | "id", positions: number[]): TinkazoError =>
+  new TinkazoError("name-reserved", `${what === "id" ? "An id" : "A name"} has a broken character, half an emoji. Check position ${places(positions)}.`, "It was probably cut at a fixed length. Remove that character, or write it whole.", { positions });
+
 /** En qué lugares hay alguien que es otra persona de la lista con un adorno. No se juntan solos: puede ser una "Ana" y otra "Ana" con apodo. */
-function decorated(byKey: ReadonlyMap<string, { readonly at: number; readonly read: PersonName }>): number[] {
+function decorated(byKey: ReadonlyMap<string, { readonly at: number; readonly read?: PersonName }>): number[] {
   const found: number[] = [];
   for (const { at, read } of byKey.values()) {
+    // Los identificadores no se leen como nombres.
+    if (!read) continue;
     if (read.whole && read.readings.length === 1) continue;
     const others = read.whole ? read.readings.filter((r) => byKey.has(r)) : [...byKey.keys()].filter((k) => isDecorated(read, k));
     for (const k of others) if (k !== read.key) found.push(Math.max(at, byKey.get(k)?.at ?? 0));

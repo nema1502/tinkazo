@@ -1,4 +1,4 @@
-import { Address, Keypair, SorobanDataBuilder, TransactionBuilder, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { Address, FeeBumpTransaction, Keypair, SorobanDataBuilder, TransactionBuilder, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { decompressG1, verifyRound } from "../../src/protocol/drand";
 import { MIN_LEAD_SECS } from "../../src/protocol/verificacion";
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../../src/protocol/quicknet";
@@ -46,8 +46,13 @@ interface SorteoFalso {
 }
 
 interface Entrada {
+  /** El de la transacción de adentro, si otra cuenta la envolvió para pagar su comisión: la red la encuentra por los dos. */
   hash: string;
+  /** El del sobre que se mandó. */
+  hashDeAfuera: string;
   tx: Transaction;
+  /** Quién pagó la comisión. */
+  paga: string;
   xdr: string;
   /** En qué cierre se aplica. */
   ledger: number;
@@ -79,6 +84,10 @@ export interface RedDeMentira {
   sellarAfuera(op: { listHash: string; count: number; numWinners: number; meta: string }): number;
   /** Alguien graba el resultado antes. */
   grabarAfuera(id: number): void;
+  /** Una cuenta que existe y no tiene con qué pagar una comisión. */
+  cuentaSinSaldo(direccion: string): void;
+  /** Lo que entró en la red, en orden: de quién es, quién pagó y qué hizo. */
+  entraron(): { hash: string; de: string; paga: string; metodo: string }[];
 }
 
 class NoDelContrato extends Error {
@@ -91,6 +100,7 @@ export function redDeMentira(): RedDeMentira {
   let ms = (roundTime(firmas.desde) - 20) * 1000;
   const inicio = Math.floor(ms / 1000) - 1;
   const cuentas = new Map<string, bigint>();
+  const sinSaldo = new Set<string>();
   const entradas = new Map<string, Entrada>();
   const sorteos: SorteoFalso[] = [];
 
@@ -140,6 +150,8 @@ export function redDeMentira(): RedDeMentira {
     const semilla = randomnessOf(signature);
     s.draw = { signature, randomness: bytesToHex(semilla), winners: select(semilla, hexToBytes(s.listHash), s.count, s.numWinners), drawnAt: hora };
   }
+
+  const entradaDe = (hash: string): Entrada | undefined => entradas.get(hash) ?? [...entradas.values()].find((e) => e.hashDeAfuera === hash);
 
   /** Cierra lo que ya tenía que cerrar. */
   function alDia(): void {
@@ -231,6 +243,11 @@ export function redDeMentira(): RedDeMentira {
   }
 
   const abrir = (sobre: string): Transaction => TransactionBuilder.fromXDR(sobre, passphrase) as Transaction;
+  const firmo = (tx: Transaction | FeeBumpTransaction, quien: string): boolean => tx.signatures.some((f) => Keypair.fromPublicKey(quien).verify(tx.hash(), f.signature.value as unknown as Uint8Array));
+  const metodoDe = (tx: Transaction): string => {
+    const op = tx.operations[0];
+    return op?.type === "invokeHostFunction" && op.func.type === "hostFunctionTypeInvokeContract" ? String(op.func.invokeContract.functionName) : "";
+  };
 
   const metodos: Record<string, (p: { keys?: string[]; transaction?: string; hash?: string; startLedger?: number; pagination?: { limit?: number; cursor?: string } }) => unknown> = {
     getNetwork: () => ({ friendbotUrl: "https://friendbot.example.org/", passphrase, protocolVersion: 30 }),
@@ -251,19 +268,24 @@ export function redDeMentira(): RedDeMentira {
       }
     },
     sendTransaction: ({ transaction = "" }) => {
-      const tx = abrir(transaction);
+      const sobre: Transaction | FeeBumpTransaction = TransactionBuilder.fromXDR(transaction, passphrase);
+      const tx = sobre instanceof FeeBumpTransaction ? sobre.innerTransaction : sobre;
+      const paga = sobre instanceof FeeBumpTransaction ? sobre.feeSource : tx.source;
       const hash = bytesToHex(tx.hash());
       if (entradas.has(hash)) return { status: "DUPLICATE", hash };
-      const llave = Keypair.fromPublicKey(tx.source);
-      if (!tx.signatures.some((f) => llave.verify(tx.hash(), f.signature.value as unknown as Uint8Array))) return { status: "ERROR", hash };
+      if (!firmo(tx, tx.source) || !firmo(sobre, paga)) return { status: "ERROR", hash };
+      if (!cuentas.has(paga) || sinSaldo.has(paga)) {
+        const result = xdr.TransactionResultResult.txInsufficientBalance();
+        return { status: "ERROR", hash, errorResultXdr: new xdr.TransactionResult({ feeCharged: 0n, result, ext: xdr.TransactionResultExt.v0() }).toXdr("base64") };
+      }
       // La red tiene en espera una sola transacción por cuenta: la segunda no entra hasta que cierre la primera.
       if ([...entradas.values()].some((e) => !e.estado && e.tx.source === tx.source)) return { status: "TRY_AGAIN_LATER", hash };
       if (cuentas.get(tx.source) !== BigInt(tx.sequence) - 1n) return { status: "ERROR", hash };
-      entradas.set(hash, { hash, tx, xdr: transaction, ledger: ledger() + 1 });
+      entradas.set(hash, { hash, hashDeAfuera: bytesToHex(sobre.hash()), tx, paga, xdr: transaction, ledger: ledger() + 1 });
       return { status: "PENDING", hash };
     },
     getTransaction: ({ hash = "" }) => {
-      const e = entradas.get(hash);
+      const e = entradaDe(hash);
       const desde = Math.max(inicio, Math.floor(ahora()) - GUARDA_S);
       const base = { latestLedger: ledger(), latestLedgerCloseTime: String(cierreDe(ledger())), oldestLedgerCloseTime: String(desde) };
       if (!e?.estado || cierreDe(e.ledger) < desde) return { ...base, status: "NOT_FOUND" };
@@ -321,12 +343,13 @@ export function redDeMentira(): RedDeMentira {
       return { status: 200, json: { balances: [{ asset_type: "native", balance: "10000.0000000" }] } };
     }
     if (url.host.startsWith("horizon")) {
-      const e = entradas.get(url.pathname.split("/").at(-1) ?? "");
+      const pedido = url.pathname.split("/").at(-1) ?? "";
+      const e = entradaDe(pedido);
       if (!e?.estado) return { status: 404, json: { status: 404 } };
       return {
         status: 200,
         json: {
-          hash: e.hash,
+          hash: pedido,
           successful: e.estado === "SUCCESS",
           ledger: e.ledger,
           created_at: new Date(cierreDe(e.ledger) * 1000).toISOString().replace(".000Z", "Z"),
@@ -380,6 +403,11 @@ export function redDeMentira(): RedDeMentira {
       return id;
     },
     grabarAfuera: (id) => grabar(sorteoDe(id), Math.floor(ahora())),
+    cuentaSinSaldo: (direccion) => {
+      cuentas.set(direccion, 100n);
+      sinSaldo.add(direccion);
+    },
+    entraron: () => [...entradas.values()].filter((e) => e.estado === "SUCCESS").map(({ hash, tx, paga }) => ({ hash, de: tx.source, paga, metodo: metodoDe(tx) })),
   };
   return red;
 }

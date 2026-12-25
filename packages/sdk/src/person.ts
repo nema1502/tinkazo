@@ -205,12 +205,12 @@ export function samePerson(a: PersonName, b: PersonName): boolean {
 /** Si uno de los dos es el otro con adornos. "Ana" con un uno chiquito y "Ana" con un dos chiquito no: alguien los puso para distinguirlas. */
 export const isDecorated = (name: PersonName, plain: string): boolean => (name.whole ? name.readings.includes(plain) : name.ways.some((way) => meet(way, [{ text: plain, maybe: false }])));
 
-/** Cuántos nombres de una lista están también en la otra. Uno que se puede leer como varios cuenta una vez. */
-export function peopleInCommon(a: readonly PersonName[], b: readonly PersonName[]): number {
-  const count = (some: readonly PersonName[], others: readonly PersonName[]): number => {
-    const readings = new Set(others.flatMap((o) => o.readings));
-    const long = others.filter((o) => !o.whole);
-    return some.filter((x) => x.readings.some((r) => readings.has(r)) || (x.whole ? long : others).some((o) => samePerson(x, o))).length;
-  };
-  return Math.min(count(a, b), count(b, a));
+/** Para preguntar muchas veces si alguien está en una lista. */
+export function isAmong(others: readonly PersonName[]): (x: PersonName) => boolean {
+  const readings = new Set(others.flatMap((o) => o.readings));
+  const long = others.filter((o) => !o.whole);
+  return (x) => x.readings.some((r) => readings.has(r)) || (x.whole ? long : others).some((o) => samePerson(x, o));
 }
+
+/** Cuántos nombres de una lista están también en la otra. Uno que se puede leer como varios cuenta una vez. */
+export const peopleInCommon = (a: readonly PersonName[], b: readonly PersonName[]): number => Math.min(a.filter(isAmong(b)).length, b.filter(isAmong(a)).length);
