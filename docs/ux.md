@@ -130,6 +130,20 @@ Lo que sigue a mano:
 - [ ] Con una billetera propia de verdad, la ventana para aprobar sale con el toque de Guardar el sorteo, después del anuncio, y no durante.
 - [ ] En el celular de quien se anota, lo que hace falta para cobrar se dice al anotarse.
 
+## Atrás y los toques de más (25 de diciembre de 2026, #854)
+
+En la portada y en la herramienta, Atrás hace lo que hace en cualquier aplicación del teléfono: cierra lo que está abierto encima. Con una ventana sobre otra sale de a una. Recién sin nada abierto se va de la página, y volver a la dirección de la portada muestra la portada.
+
+- **En la espera, el juego y quien ganó**, Atrás vuelve a la página, igual que la equis de esa pantalla, y sin preguntar. El sorteo queda entero, con el botón para seguir. Del juego se vuelve con quien ganó ya en la página: tocando a esa persona está Verlo de nuevo. Si el número todavía no llegó, la página queda libre mientras tanto y el juego ya no se abre, también cuando el número tarda y llega más tarde. Quien ganó aparece apenas se sabe, sin esperar a que baje un juego que no se va a ver. Pedir de nuevo la espera en grande, o tocar Reintentar, lo trae de vuelta.
+- **Con el sorteo en marcha, Atrás no se va de la página**, aunque el número tarde y no quede nada abierto. Las ventanas que se abran mientras tanto se cierran como siempre. Vale para un Atrás por vez: dos muy seguidos con el teléfono trabado pueden ganarle a la página, que recién vuelve a su paso cuando se destraba. Lo que ya se selló no se pierde: al volver se sigue desde Mis sorteos.
+- **Mientras se sella no hace nada.** El sello sigue y a la vista no cambia nada. Antes de que salga a grabarse puede haber una ventana que espera una respuesta, como la del primer sorteo en Oficial: esa se cierra, y no se sella.
+- **La ventana que tiene algo que decir se queda** la primera vez, como con Escape. Si a la segunda tampoco se cierra, el Atrás que sigue cierra la de abajo, y sin otra abajo ya sale: nadie queda encerrado. Con un toque o una tecla en el medio se empieza a contar de nuevo.
+- **Lo que se despliega sin tapar la página queda afuera**: Más, los idiomas, la ayuda de Luma y el tutorial. Se cierran tocando afuera, con su botón o con Escape. Más es una lista de enlaces a otras páginas: un paso propio dejaría sin efecto Adelante al volver.
+- **El historial queda como estaba.** Cerrar con la equis, con Escape o tocando afuera no deja un paso de más, y ni recargar ni Adelante abren algo a medias. Si al cerrar una ventana la página se va a otra en el mismo toque, el paso de más se gasta al volver: gastarlo en ese momento cancelaría la ida. Quien cierra una ventana y navega lo avisa con `seVaDeLaPagina` (`src/se-va.ts`).
+- **Un toque de más no cuenta.** Durante 400 ms después de cerrarse una ventana o una pantalla en grande, lo que se toque con el dedo o con el mouse no le llega a lo que quedó debajo. El teclado y el lector de pantalla no esperan.
+
+Todo eso vive en `src/ui/lo-de-encima.ts`, que mira la página: una ventana nueva entra sola si es un `<dialog>`, o si dice `aria-modal`, y se cierra con Escape. El paso del historial lo lleva `src/ui/atras-cierra.ts`. Después de un Atrás que deja algo abierto se vuelve al mismo paso y no se suma otro, porque Chrome saltea los que se suman sin que la persona toque nada.
+
 ## La ficha del sorteo (16 de diciembre de 2026)
 
 La herramienta abre en una sola pantalla de trabajo, la ficha: las pestañas del modo, la lista, el premio, cuántos ganan, Más opciones y la tecla. Nada más se lee. El título, los pasos, el resumen de lo que se va a sellar y la ayuda de cada modo quedan para el lector de pantalla.

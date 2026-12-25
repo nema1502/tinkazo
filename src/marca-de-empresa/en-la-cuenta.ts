@@ -3,6 +3,7 @@ import { direccionDelPanel } from "../campana/direccion-del-panel";
 import { salaDeCampanaActiva } from "../campana/en-curso";
 import { ponerLaPuertaDeLaEmpresa, type PuertaDeTuCuenta } from "../ingreso/puertas";
 import { enElMomento } from "../ingreso/tecla";
+import { seVaDeLaPagina } from "../se-va";
 import { DIRECCION_DE_CREAR, conIdiomaYTema } from "./direcciones";
 import { PUESTITO } from "./dibujo";
 import { CLAVE_DEL_FORMULARIO } from "./marca";
@@ -24,7 +25,13 @@ export function hayAMedias(almacen: Pick<Storage, "getItem"> = localStorage): bo
   }
 }
 
-export function puertaDeEmpresa(ir: (direccion: string) => void = (d) => location.assign(d)): PuertaDeTuCuenta | null {
+/** Tu cuenta se cierra en el mismo toque. */
+const irDesdeLaVentana = (d: string): void => {
+  seVaDeLaPagina();
+  location.assign(d);
+};
+
+export function puertaDeEmpresa(ir: (direccion: string) => void = irDesdeLaVentana): PuertaDeTuCuenta | null {
   if (!campanasActivo() || enElMomento() || document.body.hasAttribute("data-show")) return null;
   const sala = salaDeCampanaActiva("mainnet"), direccion = sala ? direccionDelPanel(location.search) : conIdiomaYTema(DIRECCION_DE_CREAR, location.search);
   return { texto: tc(sala ? (sala.fase === "sorteada" ? "entregar" : "verMia") : hayAMedias() ? "seguirla" : "soy"), dibujo: PUESTITO, abrir: () => ir(direccion) };

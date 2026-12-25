@@ -73,6 +73,7 @@ import { cuentaCorta } from "../equipos/modelo";
 import { esSoloMirar, setSoloMirar } from "../solo-mirar";
 import { T, type Lang } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
+import { DEJO_DE_MIRAR } from "../solo-mirar";
 import { abrirEspectador, abrirPanelQrEspectador, abrirParticipante, avisarEnlaceRoto, datosDelEnlace, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { datosDeParticipante, type DatosParticipante } from "../sala/participante";
 import { decodeProof } from "../protocol/proof";
@@ -619,9 +620,12 @@ describe("un enlace roto", () => {
     history.replaceState(null, "", "/#espectador=roto");
     avisarEnlaceRoto("es");
     expect(capa().textContent).toContain(T.es.espEnlaceRoto);
-    const b = capa().querySelector<HTMLButtonElement>(".espera-accion");
+    const b = capa().querySelector<HTMLButtonElement>(".espera-accion"), sigue = vi.fn();
     expect(b?.textContent).toBe(T.es.espIrALaPagina);
+    // La página no se vuelve a cargar: ahí se le pone lo que a quien mira no se le pone.
+    document.addEventListener(DEJO_DE_MIRAR, sigue, { once: true });
     b?.click();
+    expect(sigue).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".espectador")).toBeNull();
     expect(location.hash).toBe("");
   });
@@ -768,6 +772,19 @@ describe("el panel del QR del espectador", () => {
     expect(panel.querySelector("img")?.getAttribute("src")).toBeTruthy();
     panel.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
     expect(document.querySelector(".espectador-qr")).toBeFalsy();
+  });
+
+  it("Escape cierra solo el panel: el resultado en grande de abajo queda", async () => {
+    const abajo = vi.fn();
+    window.addEventListener("keydown", abajo);
+    abrirPanelQrEspectador("https://tinkazo.app/#espectador=abc");
+    const escape = (): boolean => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    escape();
+    expect(document.querySelector(".espectador-qr")).toBeNull();
+    expect(abajo).not.toHaveBeenCalled();
+    escape();
+    expect(abajo).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", abajo);
   });
 
   it("si el enlace que sigue a la sala no sale, el QR cae al corto de siempre y no queda el largo", async () => {

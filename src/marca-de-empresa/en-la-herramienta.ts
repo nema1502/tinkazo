@@ -3,6 +3,7 @@ import { conSusEstilos } from "../carga-con-salida";
 import { apoyarElLogo } from "./apoyo";
 import { DIRECCION_DE_CREAR, conIdiomaYTema } from "./direcciones";
 import { onLangChange } from "../idioma";
+import { seVaDeLaPagina } from "../se-va";
 import { acomodarLoPendiente, iniciarLaMarca, sortearConMiMarca, sortearSinMiMarca, usarLaMarcaDeAca } from "./activa";
 import { alCambiarLaMarca, avisoDeLaMarca, fijarLoOscuro, marcaActiva, ponerAvisoDeLaMarca, renovarActiva, type AvisoDeMarca } from "./marca";
 import { alCambiarElTema, temaOscuro } from "./tema";
@@ -53,7 +54,10 @@ async function abrir(): Promise<void> {
     if (ficha && !ficha.hidden && aviso?.contains(document.activeElement)) ficha.focus({ preventScroll: true });
     abrirTuMarca({
       sortear: () => void sortearConMiMarca(),
-      campana: () => location.assign(conIdiomaYTema(DIRECCION_DE_CREAR, location.search)),
+      campana: () => {
+        seVaDeLaPagina();
+        location.assign(conIdiomaYTema(DIRECCION_DE_CREAR, location.search));
+      },
       sinMarca: seguirSinMarca,
     });
     // Con la marca puesta ya está todo dicho. Si espera, mirar no alcanza: la línea sigue hasta que se pone la marca o se cierra.

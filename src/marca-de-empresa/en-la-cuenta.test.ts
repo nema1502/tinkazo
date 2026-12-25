@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE_DE_LA_SALA } from "../campana/en-curso";
 import { laPuertaDeLaEmpresa, ponerLaPuertaDeLaEmpresa } from "../ingreso/puertas";
 import { ponerSoyUnaEmpresa, puertaDeEmpresa } from "./en-la-cuenta";
+import { SE_VA } from "../se-va";
 import { CLAVE_DEL_FORMULARIO } from "./marca";
 
 const h = vi.hoisted(() => ({ momento: false }));
@@ -42,6 +43,16 @@ describe("Soy una empresa en Tu cuenta", () => {
     expect(lee()).toEqual(["Ver mi campaña", "/?campana&red=oficial"]);
     conSala("sorteada");
     expect(lee()).toEqual(["Entregar el premio", "/?campana&red=oficial"]);
+  });
+
+  it("avisa que se va antes de irse: Tu cuenta se cierra en el mismo toque", () => {
+    const orden: string[] = [], anota = (): void => void orden.push("avisa");
+    document.addEventListener(SE_VA, anota);
+    vi.stubGlobal("location", { search: "", assign: (d: string) => void orden.push(d) });
+    puertaDeEmpresa()?.abrir();
+    vi.unstubAllGlobals();
+    document.removeEventListener(SE_VA, anota);
+    expect(orden).toEqual(["avisa", "/crear-campana.html"]);
   });
 
   it("desde que se toca Sortear hasta la lista siguiente no se ofrece", () => {

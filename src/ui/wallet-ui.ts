@@ -95,6 +95,7 @@ import { laSalaMira } from "./tapa-la-sala";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
+import { seVaDeLaPagina } from "../se-va";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1091,6 +1092,7 @@ function recargarParaEntrar(sigue?: Pedido): void {
   } catch {
     /* sin almacenamiento, el chip sigue ofreciendo entrar */
   }
+  seVaDeLaPagina();
   location.reload();
 }
 

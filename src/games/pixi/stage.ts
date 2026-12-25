@@ -2058,9 +2058,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
         cleaners.push(() => document.removeEventListener("visibilitychange", visibilidad));
-        anotarCierre(() => stage.cleanup());
-        cleaners.push(() => anotarCierre(null));
       }
+      // Con o sin horario: también lo cierra quien vuelve a la página con Atrás (`ui/lo-de-encima.ts`).
+      anotarCierre(() => stage.cleanup());
+      cleaners.push(() => anotarCierre(null));
       const cuadro = (now: number): void => {
         const pasos = prev ? repartidor.pasos(now - prev, document.hidden) : [0];
         if (prev) gobernador.cuadro(now - prev, codigo, enElMinimo());
