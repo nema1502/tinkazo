@@ -39,6 +39,18 @@ const dice = (id: string): string | null | undefined => $(id).querySelector("b")
 const llegaronLosSellos = (si: boolean): void => void ($("sec-seals").style.display = si ? "block" : "none");
 const pruebas = (): (string | undefined)[] => ["s-p1", "s-p2", "s-p3"].map((id) => $(id).dataset.estado);
 
+describe("los lugares donde escribe la comprobación", () => {
+  it.each([["evento.html", "src/evento.ts"], ["verificar.html", "src/verify.ts"]])("%s los tiene todos, con la cara de siempre y con la nueva", (archivo, codigo) => {
+    const pide = new Set([...readFileSync(resolve(codigo), "utf8").matchAll(/\$(?:<\w+>)?\("([\w-]+)"\)/g)].map((m) => String(m[1])));
+    expect(pide.size).toBeGreaterThan(10);
+    const deHoy = readFileSync(resolve(archivo), "utf8");
+    for (const html of [deHoy, paginaNueva(archivo, deHoy, {}, es) ?? ""]) {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      expect([...pide].filter((id) => doc.getElementById(id) === null)).toEqual([]);
+    }
+  });
+});
+
 describe("el comprobante", () => {
   beforeAll(async () => {
     abrir("verificar.html");
@@ -77,7 +89,7 @@ describe("el comprobante", () => {
     // Quien mira los sellos lo avisa al terminar, encuentre otros o no, y si no hacía falta mirarlos, en el acto.
     const comprueba = readFileSync(resolve("src/verify.ts"), "utf8");
     expect(comprueba).toContain('document.body.dataset.sellos = "mirados"');
-    expect(comprueba).toMatch(/if \(atestiguado\) void .*cargarSellos\(proof\)\)\.finally\(mirados\);\s+else mirados\(\);/);
+    expect(comprueba).toMatch(/if \(atestiguado\) void .*cargarSellos\(proof, sello\)\)\.finally\(mirados\);\s+else mirados\(\);/);
     expect(comprueba).toContain("if (primeraVez) delete document.body.dataset.sellos;");
   });
 

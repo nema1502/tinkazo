@@ -444,12 +444,14 @@ describe("resultadoDeCampana", () => {
     });
   });
 
-  it("un comprobante que no empieza con la página de verificar da null", async () => {
-    const cuerpo = { ganadoras: [CUENTA], comprobante: "https://otro.example.org/x" };
-    expect(await resultadoDeCampana(SERVICIO, SALA, { fetch: fetchFalso([{ estado: 200, cuerpo }]).f })).toEqual({
-      ganadoras: [CUENTA],
-      comprobante: null,
-    });
+  it("un comprobante que no es de la página de verificar da null", async () => {
+    for (const comprobante of ["https://otro.example.org/x", "/verificar.html/../lista.html", "/verificar.htmlx", "/verificar.html/#zAbC"]) {
+      const cuerpo = { ganadoras: [CUENTA], comprobante };
+      expect(await resultadoDeCampana(SERVICIO, SALA, { fetch: fetchFalso([{ estado: 200, cuerpo }]).f }), comprobante).toEqual({
+        ganadoras: [CUENTA],
+        comprobante: null,
+      });
+    }
   });
 
   it("una lista de ganadoras con algo que no es una cuenta da red", async () => {

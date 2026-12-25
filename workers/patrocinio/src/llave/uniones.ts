@@ -118,6 +118,25 @@ export class Uniones {
     return [...new Set(cuentas.filter((c) => /^G[A-Z2-7]{55}$/.test(c)))];
   }
 
+  /** Si tiene algo a su nombre en el libro. */
+  estaEnElLibro(usuario: string): boolean {
+    return this.filas(`SELECT 1 AS n FROM (${EN_EL_LIBRO}) WHERE usuario = ? LIMIT 1`, usuario).length > 0;
+  }
+
+  /**
+   * Todos los nombres con que el libro conoce a este usuario: él y los que tienen alguna de sus direcciones G, como el id del
+   * proveedor y el `cuenta:G` de una misma cuenta. Los sorteos de una cuenta son de uno solo, la nombre quien la nombre.
+   */
+  nombresDe(usuario: string): string[] {
+    const nombres = new Set([usuario]);
+    for (const g of this.cuentasDe(usuario)) {
+      nombres.add(`cuenta:${g}`);
+      const conEsa = ["altas", "derechos", "uniones", "huellas_del_libro"].map((t) => `SELECT usuario FROM ${t} WHERE cuenta = ?`).join(" UNION ");
+      for (const f of this.filas(conEsa, g, g, g, g)) nombres.add(String(f.usuario));
+    }
+    return [...nombres];
+  }
+
   /**
    * Une el usuario a la persona: `ok`, `repetida` si ya lo estaba, `ocupada` si lo está a otra (no se toca). Síncrono, para el
    * tramo que escribe.

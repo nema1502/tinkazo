@@ -35,8 +35,8 @@ import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { deLosDosModos, eventoEsDePrueba, veredictoConModo } from "./evento-modo";
 import { hayModoOficial } from "./stellar/config";
 import { enlazarCompartir, enlazarCopiar } from "./evento-compartir";
-import { cercanosDe } from "./cercanos";
-import { botonDelOtro, enlaceDelOtro, queSeSorteo } from "./otro-sorteo";
+import { cercanosDe, deOtraCuenta } from "./cercanos";
+import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
 import type { AnclaDeLaNoche, LaNoche, LineaDeLaNoche, Noche, SorteoDelEnlace } from "./noche-pagina";
 import { decirQueNoHay, pintarVolverAMirar } from "./evento-de-ahora";
 import { nocheALaVista } from "./noche-bandera";
@@ -99,8 +99,10 @@ interface Fila {
   otrosNombres: string[] | null;
   /** Ya estaba más arriba en el enlace. */
   repetido: boolean;
-  /** Otros sellos de la misma lista que no están en el enlace (aviso fuerte), de la misma cuenta o de otra. */
+  /** Otros sellos de la misma lista que no están en el enlace (aviso fuerte): de la misma cuenta, o de otra y anteriores. */
   otraVez: ChainRaffle[];
+  /** Otra cuenta selló después la misma lista, fuera del enlace: se dice sin color, porque lo puede hacer cualquiera. */
+  selladaDespues: boolean;
   /** El comprobante de cada uno de esos, por su número, para verlo de un toque. Va con su fila: otro contrato repite los números. */
   suEnlace: Map<string, string>;
   /** Otra cuenta, la misma cantidad de gente, casi a la misma hora, fuera del enlace (aviso débil). */
@@ -141,6 +143,8 @@ let nocheLarga = false;
 let parteSinOtras = false;
 /** Los sorteos de cada contrato que leyó `buscarOtrosSellos`, para no recorrerlo dos veces. */
 const leidosDelContrato = new Map<string, { todos: ChainRaffle[]; truncated: boolean }>();
+/** Cómo quedó esa lectura, si no se miró todo: hasta cuántos sorteos llegó y si se buscaron todas las listas, o que un contrato no se leyó. */
+let otrosSinMirar: { tope: number; todas: boolean } | "fallo" | null = null;
 /** La tanda de cada sorteo del evento y quién entró y salió desde la anterior de la misma cuenta. */
 let tandas: ({ i: number; n: number; cambios: { entraron: string[]; salieron: string[] } | null } | null)[] = [];
 /** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
@@ -249,6 +253,7 @@ async function revisar(s: SorteoDelEvento, leer: (c: ContratoOficial, id: string
     otrosNombres,
     repetido: false,
     otraVez: [],
+    selladaDespues: false,
     suEnlace: new Map(),
     cercanos: [],
   };
@@ -268,8 +273,8 @@ function selloDe(r: Revision): (SelloSinNumero & { id?: string }) | null {
 /**
  * Los otros sellos de cada lista del evento, como en verificar (`renderSeals`). También de los que atestigua el historial: el contrato
  * puede guardar otro con la misma lista.
- * Se recorre una vez cada contrato. Si el RPC no contesta no se marca nada:
- * decir "no hay otros" sin haber podido mirar sería peor que callar.
+ * Se recorre una vez cada contrato. Si el RPC no contesta no se marca nada en
+ * las tarjetas, y debajo de la lista se dice que no se pudo mirar.
  */
 async function buscarOtrosSellos(): Promise<void> {
   const enElEnlace = new Set(filas.flatMap((f, i) => clavesDelSorteo(entran[i] as SorteoDelEvento, f.r)));
@@ -282,17 +287,20 @@ async function buscarOtrosSellos(): Promise<void> {
     porContrato.set(`${a.contrato.red}:${a.contrato.contractId}`, g);
   }
   if (!porContrato.size) return;
-  const { escanearContrato, esElMismoSello } = await import("./stellar/seals");
+  // La lista de ejemplo la sella cualquiera que prueba: de ella no se mira ni se dice nada.
+  const seBusca = (f: Fila): boolean => !HUELLAS_DE_EJEMPLO.has(selloDe(f.r)?.listHash ?? "");
+  const todas = [...porContrato.values()].flatMap((g) => g.filas.filter(seBusca)).length === filas.length;
+  const { escanearContrato, esElMismoSello, SCAN_MAX } = await import("./stellar/seals");
   for (const { contrato, filas: deEste } of porContrato.values()) {
-    let todos: ChainRaffle[];
-    try {
-      const e = await escanearContrato(contrato.contractId, contrato.rpcUrl);
-      if (!e) continue;
-      todos = e.todos;
-      leidosDelContrato.set(contrato.contractId, { todos: e.todos, truncated: e.truncated });
-    } catch {
+    const hayQueMirar = deEste.some(seBusca);
+    const e = await escanearContrato(contrato.contractId, contrato.rpcUrl).catch(() => null);
+    if (!e) {
+      if (hayQueMirar) otrosSinMirar = "fallo";
       continue;
     }
+    const { todos, truncated } = e;
+    leidosDelContrato.set(contrato.contractId, { todos, truncated });
+    if (truncated && hayQueMirar) otrosSinMirar ??= { tope: SCAN_MAX, todas };
     // Los del enlace se reconocen por su número. Por lo que dice su sello, solo los que atestigua el historial, que no traen número: si no,
     // un segundo sello igual con otro número quedaría escondido.
     const suyos = deEste.flatMap((f) => {
@@ -302,8 +310,12 @@ async function buscarOtrosSellos(): Promise<void> {
     const fuera = (x: ChainRaffle): boolean => !enElEnlace.has(claveDeNumero(contrato, x.id)) && !suyos.some((s) => esElMismoSello(x, s));
     for (const f of deEste) {
       const sello = selloDe(f.r);
-      if (!sello || HUELLAS_DE_EJEMPLO.has(sello.listHash)) continue;
-      f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x));
+      if (!sello || !seBusca(f)) continue;
+      // El número del suyo, también si lo atestigua el historial y el contrato todavía lo guarda.
+      const suyo = { ...sello, id: sello.id ?? todos.find((x) => esElMismoSello(x, sello))?.id };
+      const ajenos = deOtraCuenta(suyo, todos.filter(fuera));
+      f.otraVez = todos.filter((x) => x.listHash === sello.listHash && x.id !== sello.id && fuera(x) && !ajenos.despues.includes(x));
+      f.selladaDespues = ajenos.despues.length > 0;
       for (const x of f.otraVez) {
         const enlace = await enlaceDelOtro({ names: f.r.nombres, net: contrato.red, contract: contrato.contractId }, x, x.organizer !== sello.organizer);
         if (enlace) f.suEnlace.set(x.id, enlace);
@@ -509,6 +521,7 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
             );
           },
         ),
+        ...(f.selladaDespues ? [`<p class="note">${esc(t("otroDespues"))}</p>`] : []),
         ...f.cercanos.map((x) => `<p class="note">${esc(t("evSelloCercano").replace("{id}", x.id))}</p>`),
       ].join("")
     : "";
@@ -682,6 +695,18 @@ function pintarVeredicto(): void {
   veredicto("ok", "evKickerOk", "evTituloOk", detalle, aviso);
 }
 
+/**
+ * Hasta dónde se miraron los otros sorteos del contrato: una línea sin color para toda la página. Si alguna lista se repite, lo dice su
+ * tarjeta. Que ninguna se repite se dice solo si se buscaron todas y ninguna tiene un sello posterior de otra cuenta: si no, dice nada más
+ * entre cuáles se buscó. Un sello posterior no calla la línea, porque lo puede poner cualquiera.
+ */
+function hastaDondeSeMiraron(): string {
+  const una = entran.length === 1;
+  if (otrosSinMirar === "fallo") return t(una ? "otroSinMirar" : "otroSinMirarVarios");
+  if (!otrosSinMirar || filas.some((f) => f.otraVez.length)) return "";
+  return hastaDondeSeMiro(!otrosSinMirar.todas || filas.some((f) => f.selladaDespues) ? "otroMiradosAlgunas" : una ? "otroMirados" : "otroMiradosVarios", otrosSinMirar.tope, t, getLang());
+}
+
 /** La lista de sorteos, con su estado. Antes de revisar, cada uno dice que se está mirando. */
 function pintarLista(): void {
   const caja = $("ev-lista-box");
@@ -698,6 +723,9 @@ function pintarLista(): void {
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
+  const mirados = hastaDondeSeMiraron();
+  $("ev-otros").textContent = mirados;
+  $("ev-otros").hidden = !mirados;
   // Sin sorteos todavía, de la lista queda solo cómo se llama el evento.
   if (sinSorteos) for (const x of caja.children) (x as HTMLElement).hidden = x.id !== "ev-nombre-box";
   pintarNoche();

@@ -4,7 +4,7 @@
  */
 import { Keypair, Networks } from "@stellar/stellar-sdk/base";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar } from "./armar";
+import { armar, conRecursos } from "./armar";
 import { selloQueEntro } from "./cadena-prueba";
 import type { SaldoDeCreditos } from "./apartado";
 import { leerConfig } from "./config";
@@ -29,8 +29,8 @@ export class RedFalsa implements Red {
   /** Si está, cada consulta espera a esta promesa antes de contestar. */
   frenar: Promise<void> | null = null;
   caida = false;
-  async simular(): Promise<Simulacion> {
-    return this.simulacion;
+  async simular(x: string): Promise<Simulacion> {
+    return conRecursos(this.simulacion, x);
   }
   async leerCuenta(g: string): Promise<CuentaEnRed | null> {
     return this.cuentas.get(g) ?? null;
@@ -73,9 +73,9 @@ export function escena(o: { sql?: Sql; ahora?: number } = {}) {
     return k;
   }
 
-  /** Un sello de esa cuenta, con su ronda y una lista distinta cada vez. */
+  /** Un sello de esa cuenta, con su ronda y una lista distinta cada vez. Declara lo que dice la simulación, como el del sitio. */
   const sello = (k: Keypair, s: { ronda?: number; ganadores?: number } = {}) =>
-    armar({ contrato: CONTRATO, firmante: k, ronda: BigInt(s.ronda ?? RONDA), hashLista: new Uint8Array(32).fill((++lista % 250) + 1), ...(s.ganadores ? { ganadores: s.ganadores } : {}) });
+    armar({ contrato: CONTRATO, firmante: k, resourceFee: e.red.simulacion.ok ? e.red.simulacion.minResourceFee : 50_000, ronda: BigInt(s.ronda ?? RONDA), hashLista: new Uint8Array(32).fill((++lista % 250) + 1), ...(s.ganadores ? { ganadores: s.ganadores } : {}) });
 
   /** Los sorteos oficiales sin usar y sin vencer de la cuenta. */
   const quedan = (k: Keypair) => e.cupos.quedan({ cuenta: k.publicKey() }, e.ahora).quedan;

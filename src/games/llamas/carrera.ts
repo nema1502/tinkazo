@@ -25,7 +25,7 @@ import { formaEn, nivelesDe, type NivelesCarrera } from "./carrera-nombre-nivel"
 import { finalChipDecision, startChipShows } from "./carrera-final-fichas";
 import { cajaDe3D, carreraCuerpoGanador, carreraEstadoGanador } from "./carrera-cierre-auditor";
 import { brincoEnPantalla, despejarEnCierre, escalaDeCapa, reservaDeNombre, saltoActualEn, saltoFestejoEn, type Brinco } from "./carrera-zoom-final";
-import { ALTO_FESTEJO, LLEGADA_ANTES, RAMPA_CARTEL, cajaFinal2D, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type Puesto } from "./carrera-camara";
+import { ALTO_FESTEJO, LLEGADA_ANTES, RAMPA_CARTEL, acercaEnLaPista, cajaFinal2D, cercaALaHora, correnPorSegundo, crearCamara3D, grupoFinal2D, zoomDeCaja, zoomFinal2D, type Camara3D, type CercaDeLaPista, type Puesto } from "./carrera-camara";
 import { unir } from "../pixi/encuadre";
 import { alturaDeFrente, asomaDeFrente, formaDeFrente, libreDeFrente, lugaresDeFrente, techoDeFrente } from "./carrera-fichas-frente";
 import { INTERLINEA, tarjetaApaisada, tarjetaRetrato, type DisenoTarjeta } from "./carrera-tarjeta";
@@ -1812,7 +1812,7 @@ const MARGEN_LETRERO_Y = 0.3;
     const golpe = golpeDe(real);
     const escMedia = gente.length ? gente.reduce((a, c) => a + c.esc, 0) / gente.length : 0.5;
     // Acostada, un poco más abajo: el relator tapaba las patas de la última fila.
-    const cam3 = { x: cam.x, y: cam.y + (P.retrato ? 0 : (0.03 * P.h) / vz), zoom: vz, rot: cam.rot }, base = camara3D(cam3, P.w, P.h, P.u, escMedia);
+    const cerca = cercaEnLaPista(t), cam3 = { x: cam.x, y: cam.y + (P.retrato ? cerca.baja : (0.03 * P.h) / vz), zoom: vz * cerca.k, rot: cam.rot }, base = camara3D(cam3, P.w, P.h, P.u, escMedia);
     // La cámara pide además dónde pisan en las horas de la grilla por las que pasa entre dos cuadros: no depende de los cuadros que hubo.
     // Quien gana lleva lo más alto de su salto del festejo: la cámara deja debajo del cartel su cabeza en lo alto del salto, no la que pisa el suelo
     // (el salto la subía por detrás del cartel y el auditor de emoción medía 21 % tapado).
@@ -2011,6 +2011,17 @@ const MARGEN_LETRERO_Y = 0.3;
     enElArco = true;
     const respira = d.nueva && !d.tandas.length ? 0.06 * suave((t - d.tVuelo) / Math.max(1, d.tSalida - d.tVuelo)) : 0;
     return { x: lerp(xA, v.x, e), y: lerp(P.h / 2, v.y, e), z: lerp(0.62, v.z, e) + respira };
+  }
+  /** Cuánto más cerca mira el 3D mientras corren (`acercaEnLaPista`): de a poco desde la salida, y más a medida que se quedan. */
+  let cercaMemo: { de: string; van: CercaDeLaPista[] } | null = null;
+  function cercaEnLaPista(t: number): CercaDeLaPista {
+    if (!P.retrato) return { k: 1, baja: 0 };
+    const de = `${P.w}x${P.h}`;
+    if (cercaMemo?.de !== de) {
+      const horas = correnPorSegundo(d, cuerpoPx(), (p) => forma.yPie(trayectorias.filaDe(p)));
+      cercaMemo = { de, van: acercaEnLaPista(P, forma, horas, d.nueva ? AIRE : forma.ancla / P.w, hudG.bajo + forma.altoNombre, P.bottom) };
+    }
+    return cercaALaHora(cercaMemo.van, t - d.tSalida);
   }
   function vistaGrupo(t: number) {
     // Sin 3D las llamas llegan hasta arriba: la cámara le hace lugar a la cara grande de quien se queda.

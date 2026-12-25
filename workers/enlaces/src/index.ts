@@ -47,6 +47,7 @@ import { CONTEOS_POR_IP_POR_HORA, type ConteoValido, type Fila, MAX_CUERPO, clav
 import { type Aviso, type Listado, MAX_AVISO, PRUEBA, aparatoDe, validarAviso } from "./errores";
 import { atenderNombres } from "./atender-nombres";
 import { type Base, LibroDeErrores, type Recibo, conexionDe } from "./libro-errores";
+import { DIA_MS, PorConexion, sinCortar } from "./por-conexion";
 import { type BaseConDatos, type ComoSacar, CuposDeNombres, LibroDeNombres, NombreDeEnlace, type Pide, type Tope } from "./nombres";
 import { ES_MARCA, Presentes } from "./presentes";
 import { type Decision, decidirReescritura, etiqueta } from "./reescribir";
@@ -74,7 +75,7 @@ const MAX_BYTES = 256 * 1024;
 const ID_LARGO = 8;
 const ALFABETO = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const ES_ID = /^[0-9A-Za-z]{8}$/;
-/** Altas por dirección IP y por hora. Se cuentan en memoria: si el objeto se duerme, vuelven a cero. */
+/** Altas por dirección y por hora: en un wifi con IPv6 cada celular tiene las suyas. Se cuentan en memoria: si el objeto se duerme, vuelven a cero. */
 const POR_IP_POR_HORA = 60;
 /**
  * Altas por día en total: cuida el plan gratis, sobre todo sus 5 GB de Durable
@@ -85,9 +86,46 @@ const POR_IP_POR_HORA = 60;
 const POR_DIA = 2_000;
 /** El largo mínimo del secreto de administración: uno más corto se podría adivinar probando. */
 const ADMIN_MINIMO = 32;
-/** Reescrituras por dirección IP y por hora (en memoria) y por día en total: cuidan las filas escritas del plan gratis. */
+/**
+ * Reescrituras por conexión y por hora (en memoria) y por día en total: cuidan las filas escritas del plan gratis. Las cuenta solo quien
+ * trae el permiso bueno, y su conexión es la dirección (en IPv6, su /64): un bloque más grande lo comparten personas que no se conocen.
+ * Los pedidos sin el permiso se cuentan aparte, con el mismo tope y por /48, y no frenan a quien trae el suyo.
+ */
 const REESCRITURAS_POR_IP_POR_HORA = 300;
 const REESCRITURAS_POR_DIA = 20_000;
+/**
+ * De los totales del día, que son de todos, una conexión sola se lleva como mucho un cuarto: 500 altas y 5.000 reescrituras. En IPv6 cuenta
+ * el /48, que tiene 65.536 bloques /64 y puede ser de muchas personas: por eso un /64 solo tiene además su tope, `porBloque`, y no lo llena.
+ * En memoria, como los de la hora: no se guarda ninguna dirección.
+ */
+class DelDia {
+  private readonly conexiones: PorConexion;
+  private readonly bloques: PorConexion;
+  constructor(total: number, porBloque: number) {
+    this.conexiones = new PorConexion(total / 4, undefined, DIA_MS);
+    this.bloques = new PorConexion(porBloque, undefined, DIA_MS);
+  }
+  cabe(ip: string, ahora: number): boolean {
+    const [bloque, conexion] = [grupoDeIp(ip), conexionDe(ip)];
+    return this.conexiones.cabe(conexion, ahora) && (bloque === conexion || this.bloques.cabe(bloque, ahora));
+  }
+  sumar(ip: string, ahora: number): void {
+    this.conexiones.sumar(conexionDe(ip), ahora);
+    this.bloques.sumar(grupoDeIp(ip), ahora);
+  }
+  devolver(ip: string): void {
+    this.conexiones.devolver(conexionDe(ip));
+    this.bloques.devolver(grupoDeIp(ip));
+  }
+}
+/**
+ * Lo que un /64 solo usa por día. Puede ser el wifi entero de un evento, así que le toca casi todo lo de su /48, y a los vecinos les queda
+ * lugar. Una sala con sus 300 reescrituras por hora, doce horas seguidas, gasta 3.600.
+ */
+const ALTAS_POR_BLOQUE_POR_DIA = 400;
+const REESCRITURAS_POR_BLOQUE_POR_DIA = 4_000;
+/** El renglón de `cuotas` con las reescrituras de ese día. */
+const diaDeReescrituras = (ahora: number): string => `r:${new Date(ahora).toISOString().slice(0, 10)}`;
 
 // Desde dónde se pueden crear enlaces: la regla compartida de `workers/origenes.ts`.
 // Leer, desde cualquier lado: los bytes van cifrados. Borrar pide el permiso de ese enlace o el secreto de administración.
@@ -153,9 +191,11 @@ const permisoDe = (req: Request): string => (req.headers.get("Authorization") ??
 type Permiso = { ok: true } | { ok: false; motivo: "cupo-ip" | "cupo-dia" };
 
 export class Almacen extends DurableObject<Env> {
-  private porIp = new Map<string, { n: number; vence: number }>();
-
-  private reescriturasPorIp = new Map<string, { n: number; vence: number }>();
+  private altas = new PorConexion(POR_IP_POR_HORA);
+  private altasDelDia = new DelDia(POR_DIA, ALTAS_POR_BLOQUE_POR_DIA);
+  private reescrituras = new PorConexion(REESCRITURAS_POR_IP_POR_HORA);
+  private reescriturasDelDia = new DelDia(REESCRITURAS_POR_DIA, REESCRITURAS_POR_BLOQUE_POR_DIA);
+  private ajenas = new PorConexion(REESCRITURAS_POR_IP_POR_HORA);
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -172,29 +212,43 @@ export class Almacen extends DurableObject<Env> {
   }
 
   /**
-   * Solo en el objeto de los cupos: cuenta una reescritura, o dice por qué no. Con `ip` en null la conexión ya no tiene, y quien llama contó
-   * esta en otro cupo (`mover`, de los nombres): el tope del día vale igual.
+   * Solo en el objeto de los cupos: aparta el lugar de una reescritura en su conexión y en el día, o dice por qué no. Mira y cuenta sin
+   * esperas en el medio, así muchos pedidos a la vez no pasan el tope. Se pide con el permiso del enlace ya comprobado, y si al final no
+   * se escribió se devuelve (`devolverReescritura`). Sin `enLaHora`, a la conexión ya no le queda lugar en su hora y quien llama contó esta
+   * en otro cupo (`mover`, de los nombres): los topes del día, el de la conexión y el de todos, valen igual.
    */
-  async permitirReescritura(ip: string | null): Promise<Permiso> {
+  async tomarReescritura(ip: string, enLaHora = true): Promise<Permiso> {
     const ahora = Date.now();
-    const c = ip === null ? undefined : this.reescriturasPorIp.get(ip);
-    if (c && c.vence > ahora && c.n >= REESCRITURAS_POR_IP_POR_HORA) return { ok: false, motivo: "cupo-ip" };
-    const dia = `r:${new Date(ahora).toISOString().slice(0, 10)}`;
-    const hoy = this.ctx.storage.sql.exec<{ n: number }>("SELECT n FROM cuotas WHERE dia = ?", dia).toArray()[0]?.n ?? 0;
+    if (!this.reescriturasDelDia.cabe(ip, ahora)) return { ok: false, motivo: "cupo-dia" };
+    if (enLaHora && !this.reescrituras.cabe(grupoDeIp(ip), ahora)) return { ok: false, motivo: "cupo-ip" };
+    const hoy = this.ctx.storage.sql.exec<{ n: number }>("SELECT n FROM cuotas WHERE dia = ?", diaDeReescrituras(ahora)).toArray()[0]?.n ?? 0;
     if (hoy >= REESCRITURAS_POR_DIA) return { ok: false, motivo: "cupo-dia" };
-    this.ctx.storage.sql.exec("INSERT INTO cuotas (dia, n) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET n = n + 1", dia);
-    if (ip === null) return { ok: true };
-    if (!c || c.vence <= ahora) this.reescriturasPorIp.set(ip, { n: 1, vence: ahora + 3_600_000 });
-    else c.n += 1;
-    if (this.reescriturasPorIp.size > 10_000) this.reescriturasPorIp.clear();
+    this.ctx.storage.sql.exec("INSERT INTO cuotas (dia, n) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET n = n + 1", diaDeReescrituras(ahora));
+    if (enLaHora) this.reescrituras.sumar(grupoDeIp(ip), ahora);
+    this.reescriturasDelDia.sumar(ip, ahora);
     return { ok: true };
+  }
+
+  /** Solo en el objeto de los cupos: devuelve el lugar de una reescritura que al final no se hizo. */
+  async devolverReescritura(ip: string, enLaHora = true): Promise<void> {
+    if (enLaHora) this.reescrituras.devolver(grupoDeIp(ip));
+    this.reescriturasDelDia.devolver(ip);
+    this.ctx.storage.sql.exec("UPDATE cuotas SET n = n - 1 WHERE dia = ? AND n > 0", diaDeReescrituras(Date.now()));
+  }
+
+  /** Solo en el objeto de los cupos: cuenta un pedido sin el permiso bueno, o dice que esa conexión ya mandó demasiados. */
+  async contarAjena(ip: string): Promise<boolean> {
+    const [conexion, ahora] = [conexionDe(ip), Date.now()];
+    if (!this.ajenas.cabe(conexion, ahora)) return false;
+    this.ajenas.sumar(conexion, ahora);
+    return true;
   }
 
   /** Solo en el objeto de los cupos: cuenta un alta, o dice por qué no. */
   async permitir(ip: string): Promise<Permiso> {
     const ahora = Date.now();
-    const c = this.porIp.get(ip);
-    if (c && c.vence > ahora && c.n >= POR_IP_POR_HORA) return { ok: false, motivo: "cupo-ip" };
+    if (!this.altasDelDia.cabe(ip, ahora)) return { ok: false, motivo: "cupo-dia" };
+    if (!this.altas.cabe(ip, ahora)) return { ok: false, motivo: "cupo-ip" };
     const dia = new Date(ahora).toISOString().slice(0, 10);
     const hoy = this.ctx.storage.sql.exec<{ n: number }>("SELECT n FROM cuotas WHERE dia = ?", dia).toArray()[0]?.n ?? 0;
     if (hoy >= POR_DIA) return { ok: false, motivo: "cupo-dia" };
@@ -203,9 +257,8 @@ export class Almacen extends DurableObject<Env> {
       // El primer alta del día limpia los días viejos.
       this.ctx.storage.sql.exec("DELETE FROM cuotas WHERE dia < ?", new Date(ahora - 3 * 86_400_000).toISOString().slice(0, 10));
     }
-    if (!c || c.vence <= ahora) this.porIp.set(ip, { n: 1, vence: ahora + 3_600_000 });
-    else c.n += 1;
-    if (this.porIp.size > 10_000) this.porIp.clear();
+    this.altas.sumar(ip, ahora);
+    this.altasDelDia.sumar(ip, ahora);
     return { ok: true };
   }
 
@@ -363,13 +416,20 @@ export class Almacen extends DurableObject<Env> {
     await this.cuposDeNombres.devolver(tope, conexionDe(ip), Date.now());
   }
 
-  /** Reescribe los bytes de un enlace que nació para cambiar (`reescribir.ts`). Sin esperas en el medio: dos no se pisan. */
-  async reescribir(id: string, token: string, siEs: string | null, datos: ArrayBuffer): Promise<Decision> {
-    const huella = await sha256Hex(token);
+  private decidir(id: string, huella: string, siEs: string | null): Decision {
     const fila = this.ctx.storage.sql
       .exec<{ borrar: string; cambia: number; version: number; cambios: number; creado: number }>("SELECT borrar, cambia, version, cambios, creado FROM enlaces WHERE id = ?", id)
       .toArray()[0] ?? null;
-    const d = decidirReescritura(fila, huella, siEs, Date.now());
+    return decidirReescritura(fila, huella, siEs, Date.now());
+  }
+  /** Si ese pedido se puede reescribir, sin escribir nada. */
+  async sePuedeReescribir(id: string, token: string, siEs: string | null): Promise<Decision> {
+    return this.decidir(id, await sha256Hex(token), siEs);
+  }
+  /** Reescribe los bytes de un enlace que nació para cambiar (`reescribir.ts`). Sin esperas en el medio: dos no se pisan. */
+  async reescribir(id: string, token: string, siEs: string | null, datos: ArrayBuffer): Promise<Decision> {
+    const huella = await sha256Hex(token);
+    const d = this.decidir(id, huella, siEs);
     if (d.ok) this.ctx.storage.sql.exec("UPDATE enlaces SET datos = ?, version = ?, cambios = cambios + 1 WHERE id = ?", datos, d.version, id);
     return d;
   }
@@ -757,10 +817,23 @@ const rutas = {
           const datos = await req.arrayBuffer();
           if (datos.byteLength === 0 || datos.byteLength > MAX_BYTES) return json({ error: "tamaño" }, 413, h);
           const ip = req.headers.get("CF-Connecting-IP") ?? "sin-ip";
-          const permiso = await env.ALMACEN.get(env.ALMACEN.idFromName("cupos")).permitirReescritura(ip);
+          const cupos = env.ALMACEN.get(env.ALMACEN.idFromName("cupos"));
+          const version = req.headers.get("If-Match");
+          // Primero el permiso, sin escribir nada: el lugar en los topes se aparta solo para quien lo trae.
+          const antes = await de(id).sePuedeReescribir(id, token, version);
+          if (!antes.ok) {
+            const ajena = antes.estado === 403 || antes.estado === 404;
+            if (ajena && !(await cupos.contarAjena(ip))) return json({ error: "cupo-ip" }, 429, { ...h, "Retry-After": "3600" });
+            return json({ error: antes.error }, antes.estado, h);
+          }
+          const permiso = await cupos.tomarReescritura(ip);
           if (!permiso.ok) return json({ error: permiso.motivo }, 429, { ...h, "Retry-After": permiso.motivo === "cupo-ip" ? "3600" : "86400" });
-          const d = await de(id).reescribir(id, token, req.headers.get("If-Match"), datos);
-          if (!d.ok) return json({ error: d.error }, d.estado, h);
+          // Si lanza no se sabe si escribió: el lugar queda gastado.
+          const d = await de(id).reescribir(id, token, version, datos);
+          if (!d.ok) {
+            await sinCortar(cupos.devolverReescritura(ip));
+            return json({ error: d.error }, d.estado, h);
+          }
           seguidas.olvidar(id);
           return new Response(null, { status: 204, headers: { ...h, ETag: etiqueta(d.version) } });
         }

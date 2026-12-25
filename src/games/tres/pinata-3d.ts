@@ -183,6 +183,8 @@ const fabrica = (motor: Motor3D, _o: OpcionesVista): VistaPinata3D & ConFiesta =
       return {
         lugar: en(ronda.tarima, ALTO * (retrato ? 2.3 : 2.9)),
         ancho: (retrato ? 340 : 900) * mide,
+        // En una pantalla parada la gente entra justa: si la cámara girara, los de un costado se irían por el borde.
+        ...(retrato ? { vuelta: 0.04 } : {}),
         cae: "mistura",
         obsequio: () => {
           const corona = new Group(), estrella = ronda.estrella();

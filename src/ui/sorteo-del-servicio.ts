@@ -223,8 +223,11 @@ export function reservaDelServicioViva(raffleId: bigint, ahora: () => number = D
  */
 export { marcarPorElCaminoDeSiempre, MARCA_GUARDADA_MS };
 
-/** Si este sorteo lo manda el servicio, según lo que hay en esta pestaña y la marca guardada en el navegador. */
-export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ahora: () => number = Date.now): boolean {
+/**
+ * Si este sorteo lo manda el servicio, según lo que hay en esta pestaña y la marca guardada en el navegador. `aunqueMarcado`: sin mirar la
+ * marca, para cuando el portero dijo que por el camino de siempre ya no sale (`muchos-fallos`).
+ */
+export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ahora: () => number = Date.now, aunqueMarcado = false): boolean {
   const url = configDelPortero().url;
   const clave = claveDe(raffleId);
   // Con el ingreso propio (#557), la sesión propia no tiene billetera con qué mandarlo: como con la cuenta del proveedor, lo manda el
@@ -238,7 +241,7 @@ export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ah
       pagarConMiCuenta,
       url: url !== null && formaDePortero(url) !== null ? url : null,
       apagadoPorAhora: ahora() < disyuntorHasta,
-      noParaEsteSorteo: estaMarcado(clave, ahora()),
+      noParaEsteSorteo: !aunqueMarcado && estaMarcado(clave, ahora()),
     });
   }
   return usaElSorteoDelServicio({
@@ -249,7 +252,7 @@ export function loTomaElServicio(raffleId: bigint, pagarConMiCuenta: boolean, ah
     pagarConMiCuenta,
     url: url !== null && formaDePortero(url) !== null ? url : null,
     apagadoPorAhora: ahora() < disyuntorHasta,
-    noParaEsteSorteo: estaMarcado(clave, ahora()),
+    noParaEsteSorteo: !aunqueMarcado && estaMarcado(clave, ahora()),
   });
 }
 

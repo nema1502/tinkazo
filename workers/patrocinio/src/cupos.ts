@@ -378,6 +378,8 @@ export class Cupos {
    * servicio pagó sin poder anotarlo. Vive en la memoria del objeto y dura hasta que se reinicie.
    */
   private sorteosConocidosDudosos = false;
+  /** Si la tabla `draws_de_sorteos` no se pudo crear al arrancar: sin ella no hay tope de `draw` fallidos. */
+  private sinDrawsDeSorteos = false;
   /** Los eventos que cuentan como uno, con sus dos tablas (`eventos.ts`). */
   readonly eventos: Eventos;
   /** Los eventos del contrato v3, con sus dos tablas (`eventos-v3.ts`): hasta que se abre uno, no existen. */
@@ -417,6 +419,7 @@ export class Cupos {
     this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
     this.crearIndiceDeSueltos();
+    this.crearDrawsDeSorteos();
     this.eventos = new Eventos(sql);
     this.eventosV3 = new EventosV3(sql);
   }
@@ -485,6 +488,45 @@ export class Cupos {
     } catch {
       // Todo sigue igual sin el índice.
     }
+  }
+
+  /**
+   * De qué sorteo es cada `draw` firmado por una cuenta que pagó el portero: con `uso`, que dice cómo terminó, da cuántos fallaron de cada
+   * sorteo. Con su propio try/catch, como las demás de este tipo: si falla, no hay tope y lo sellado se sortea como siempre.
+   */
+  private crearDrawsDeSorteos(): void {
+    try {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS draws_de_sorteos (draw TEXT PRIMARY KEY, contrato TEXT NOT NULL, sorteo TEXT NOT NULL, ms INTEGER NOT NULL)");
+      this.sql.exec("CREATE INDEX IF NOT EXISTS draws_de_sorteos_sorteo ON draws_de_sorteos (contrato, sorteo)");
+    } catch {
+      this.sinDrawsDeSorteos = true;
+    }
+  }
+
+  /** Anota de qué sorteo es un `draw` recién reservado. Nunca lanza: corre entre reservar y mandar. */
+  anotarDraw(p: { draw: string; contrato: string; sorteo: string }, ahora: number): void {
+    if (this.sinDrawsDeSorteos) return;
+    try {
+      this.sql.exec("INSERT OR IGNORE INTO draws_de_sorteos (draw, contrato, sorteo, ms) VALUES (?, ?, ?, ?)", p.draw, p.contrato, p.sorteo, ahora);
+    } catch {
+      // Ese no se cuenta: un sorteo de más es mejor que uno que no se manda.
+    }
+  }
+
+  /**
+   * Cuántos `draw` de este sorteo firmados por esta cuenta, anotados desde `desde`, fallaron en la red o todavía pueden entrar. Los que no
+   * entraron nunca, porque la red no los tomó o porque vencieron, no cuentan.
+   */
+  drawsSinExito(p: { contrato: string; sorteo: string; cuenta: string; desde: number }, ahora: number): number {
+    if (this.sinDrawsDeSorteos) return 0;
+    return this.numero(
+      "SELECT COUNT(*) AS n FROM draws_de_sorteos d JOIN uso u ON u.hash = d.draw WHERE d.contrato = ? AND d.sorteo = ? AND d.ms > ? AND u.cuenta = ? AND (u.estado = 'fallo' OR (u.estado IN ('reservado','enviado') AND u.vence >= ?))",
+      p.contrato,
+      p.sorteo,
+      p.desde,
+      p.cuenta,
+      Math.floor(ahora / 1000),
+    );
   }
 
   /** Si la tabla `sorteos_devueltos` no se pudo crear al arrancar: ningún sello que entró tarde se devuelve solo. */
@@ -2314,6 +2356,7 @@ export class Cupos {
     if (!this.sinDevolucionesAMano) this.sql.exec("DELETE FROM devoluciones_a_mano WHERE ms < ?", ahora - PURGA_USO_MS);
     // Los sorteos que reservó el servicio, con la misma ventana que `uso` y `reserva`: de ahí sale el repetido del camino completo.
     if (!this.sinSorteosConocidos) this.sql.exec("DELETE FROM sorteos_conocidos WHERE ms < ?", ahora - PURGA_USO_MS);
+    if (!this.sinDrawsDeSorteos) this.sql.exec("DELETE FROM draws_de_sorteos WHERE ms < ?", ahora - PURGA_USO_MS);
     this.sql.exec("DELETE FROM cuentas WHERE mes < ?", mesUtc(ahora - 400 * DIA_MS));
     // Lo del libro no se purga: es el registro de a quién se le dio acceso.
     this.sql.exec("DELETE FROM cuenta_app WHERE visto < ? AND permanente = 0", ahora - 400 * DIA_MS);

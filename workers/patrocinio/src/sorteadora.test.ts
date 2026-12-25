@@ -6,7 +6,7 @@
 import { Address, Keypair, Networks, SorobanDataBuilder, TransactionBuilder, nativeToScVal, scValToNative, xdr, type FeeBumpTransaction, type Transaction } from "@stellar/stellar-sdk/base";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar } from "./armar";
+import { armar, conRecursos } from "./armar";
 import { registrador } from "./registrador";
 import { leerConfig } from "./config";
 import { Cupos } from "./cupos";
@@ -121,7 +121,7 @@ class RedSorteo implements Red {
       if (firma && firma.every((b) => b === 0)) return { ok: false, motivo: "fallaria", detalle: "HostError: Error(Contract, #8)", codigoContrato: 8 };
       return { ok: true, minResourceFee: 60_000, datos: new SorobanDataBuilder().setResourceFee(60_000).build().toXDR("base64") };
     }
-    return { ok: true, minResourceFee: 40_000 };
+    return conRecursos({ ok: true, minResourceFee: 40_000 }, x);
   }
   async leerCuenta(g: string): Promise<CuentaEnRed | null> {
     this.lecturas++;
@@ -449,7 +449,7 @@ describe("POST /v1/sorteo: el camino entero", () => {
     // Ya entró: el sello no tiene nada en el aire, y sigue siendo del 1.
     cupos.cerrar((primero.cuerpo as { hash: string }).hash, "ok", 50_000);
     expect(await p.sortear("2", FIRMA)).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
-    const firmado = armar({ contrato: CONTRATO, firmante: org, metodo: "draw", raffleId: 2n });
+    const firmado = armar({ contrato: CONTRATO, firmante: org, metodo: "draw", resourceFee: 60_000, raffleId: 2n });
     expect(await p.procesar(firmado.xdr)).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
     expect(draws()).toHaveLength(1);
     expect(usados(org.publicKey()).sorteos).toBe(1);
@@ -494,7 +494,7 @@ describe("POST /v1/sorteo: el camino entero", () => {
 });
 
 describe("el draw que firma quien organiza, con otro del mismo sello en camino", () => {
-  const firmado = (org: Keypair, secuencia: string) => armar({ contrato: CONTRATO, firmante: org, metodo: "draw", raffleId: 1n, secuencia });
+  const firmado = (org: Keypair, secuencia: string) => armar({ contrato: CONTRATO, firmante: org, metodo: "draw", resourceFee: 60_000, raffleId: 1n, secuencia });
 
   it("recién mandado el primero, el segundo recibe ese mismo envío y no se paga otro", async () => {
     const org = admitida();
@@ -552,7 +552,7 @@ describe("el draw que firma quien organiza, con otro del mismo sello en camino",
     const a = firmado(otra, "5");
     expect((await p.procesar(a.xdr)).estado).toBe(200);
     ahora = (Number(cupos.buscar(a.hash)?.vence) + 1) * 1000;
-    const b = armar({ contrato: CONTRATO, firmante: otra, metodo: "draw", raffleId: 1n, secuencia: "6", ventanaS: 440 });
+    const b = armar({ contrato: CONTRATO, firmante: otra, metodo: "draw", resourceFee: 60_000, raffleId: 1n, secuencia: "6", ventanaS: 440 });
     expect(await p.procesar(b.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: b.hash, status: "PENDING" } });
     expect(draws()).toHaveLength(2);
   });
@@ -1162,7 +1162,7 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     const b = admitida();
     await selloDelPortero(a, 1n);
     await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
-    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", raffleId: 1n });
+    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", resourceFee: 60_000, raffleId: 1n });
     expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash } });
     expect(cupos.sorteoConocido(CONTRATO, "1")).toBe(true);
     const segundo = await quedaMandando("2");
@@ -1185,7 +1185,7 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     const b = admitida();
     await selloDelPortero(a, 1n);
     await selloDelPortero(b, 2n, new Uint8Array(32).fill(2));
-    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", raffleId: 1n });
+    const t = armar({ contrato: CONTRATO, firmante: a, metodo: "draw", resourceFee: 60_000, raffleId: 1n });
     expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash } });
     expect(cupos.sorteoConocido(CONTRATO, "1")).toBe(false);
     const segundo = await quedaMandando("2");
@@ -1585,7 +1585,7 @@ describe("POST /v1/sorteo: los topes del organizador", () => {
 });
 
 describe("el draw que manda la persona, con ALTAS=1 (con o sin el sorteo del servidor)", () => {
-  const drawDe = (org: Keypair, id: bigint) => armar({ contrato: CONTRATO, firmante: org, metodo: "draw", raffleId: id });
+  const drawDe = (org: Keypair, id: bigint) => armar({ contrato: CONTRATO, firmante: org, metodo: "draw", resourceFee: 60_000, raffleId: id });
 
   it("de un sello del portero se paga, cuenta contra quien lo manda y usa lo guardado de ese sello", async () => {
     const org = admitida();
@@ -1612,6 +1612,34 @@ describe("el draw que manda la persona, con ALTAS=1 (con o sin el sorteo del ser
     expect(await p.procesar(drawDe(org, 1n).xdr)).toMatchObject({ estado: 200 });
     const enRed = { organizador: org.publicKey(), huellaLista: "ab".repeat(32), ronda: RONDA };
     expect(cupos.selloDelSorteo(CONTRATO, "1", enRed)).toBeNull();
+  });
+
+  /** Los `draw` de ese sorteo que entraron y fallaron, uno por cada cuenta de la lista. */
+  const tresFallos = async (id: bigint, quienes: readonly Keypair[]) => {
+    for (const [i, k] of quienes.entries()) {
+      const t = armar({ contrato: CONTRATO, firmante: k, metodo: "draw", resourceFee: 60_000, raffleId: id, secuencia: String(700 + i) });
+      expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash } });
+      cupos.cerrar(t.hash, "fallo", 30_000);
+    }
+  };
+
+  it("tres que le fallaron a la misma cuenta, y el cuarto no se paga. Ese sorteo lo hace el servicio", async () => {
+    const org = admitida();
+    await selloDelPortero(org, 1n);
+    await tresFallos(1n, [org, org, org]);
+    const van = draws().length;
+    expect(await p.procesar(drawDe(org, 1n).xdr)).toEqual({ estado: 429, cuerpo: { motivo: "muchos-fallos" } });
+    expect(draws().length).toBe(van);
+    expect(await p.sortear("1", FIRMA)).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+  });
+
+  it.each(["1", "0"])("los fallos de otras cuentas no frenan a quien organiza, con SORTEO_SERVIDOR=%s", async (servidor) => {
+    await montar({ SORTEO_SERVIDOR: servidor });
+    const [org, otra] = [admitida(), admitida()];
+    await selloDelPortero(org, 1n);
+    await tresFallos(1n, [otra, otra, otra]);
+    expect(await p.procesar(drawDe(otra, 1n).xdr)).toEqual({ estado: 429, cuerpo: { motivo: "muchos-fallos" } });
+    expect(await p.procesar(drawDe(org, 1n).xdr)).toMatchObject({ estado: 200 });
   });
 
   it("de un sello que no pagó el portero, 403 no-es-nuestro, sin simular ni reservar", async () => {

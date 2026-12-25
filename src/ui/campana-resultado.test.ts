@@ -701,6 +701,8 @@ describe("el camino del comprobante", () => {
   it("toma el camino, la búsqueda y el fragmento, y solo si es de verificar", () => {
     expect(caminoDelComprobante("https://tinkazo.app/verificar.html?a=1#b")).toBe("/verificar.html?a=1#b");
     expect(caminoDelComprobante("https://tinkazo.app/otra.html")).toBeNull();
+    expect(caminoDelComprobante("https://tinkazo.app/verificar.htmlx#b")).toBeNull();
+    expect(caminoDelComprobante("https://tinkazo.app/verificar.html/#b")).toBeNull();
     expect(caminoDelComprobante("no es un enlace")).toBeNull();
   });
 });

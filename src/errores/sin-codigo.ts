@@ -16,6 +16,8 @@ const PRUEBA_INTERNA = "Es de la página de prueba interna, que no se publica.";
 const OTRO_SERVICIO = "Todavía no avisa: la pantalla es de poco uso y su servicio tiene su propio registro.";
 const NOCHE_SIN_LEER =
   "Comprobar no cambia de color por la noche (protocolo 7.4) y lo dice en una línea sin color. En la página del evento el veredicto de arriba ya no sale verde cuando no se pudo mirar la noche: ese aviso acompaña a ese amarillo. Quien recarga lo vuelve a intentar.";
+const OTROS_SIN_LEER =
+  "No se pudieron leer los otros sorteos del contrato: Comprobar y la página del evento lo dicen en una línea sin color, y el veredicto de lo que sí se comprobó no cambia. Quien recarga lo vuelve a intentar.";
 const NOCHE_VEREDICTO =
   "Es el amarillo de la página del evento cuando no se pudo mirar la noche: dice qué falta, no acusa a nadie, y al recargar se vuelve a leer. Con la línea de Esa noche debajo, que lo explica.";
 const EVENTO_SIN_LEER = "Comprobar un evento queda en amarillo y dice qué no se pudo mirar. Al comprobar de nuevo se vuelve a leer.";
@@ -48,6 +50,7 @@ export const SIN_CODIGO: Readonly<Record<string, string>> = {
   ...con(OTRO_SERVICIO, `modeSwitchFail espQrFallo jvFallo vvNoAbre jiErrRonda jiPNoSePudo jiPErrOtro standLlevarError monNoLeer canjeError eqSorteosNoLeidos eqPagosNoLeidos eqpErrGoogle cpoCmNoSalio nomRed`),
   // La noche completa a la vista (#667), en la página del evento y en Comprobar.
   ...con(NOCHE_SIN_LEER, `nocheSinMirar nocheTandaSinVerUna nocheTandaSinVer`),
+  ...con(OTROS_SIN_LEER, `otroSinMirar otroSinMirarVarios`),
   ...con(NOCHE_VEREDICTO, `evTituloNocheSinMirar evDetalleNocheSinMirar`),
   // La página que comprueba un evento con varios sorteos (#763).
   ...con(EVENTO_SIN_LEER, `sinMirarT sinBuscarD faltaLista otraSinSaber otrosMal salaMal`),

@@ -344,7 +344,7 @@ export function esNoDelPortero(e: unknown): e is NoDelPortero & Error {
  * Los demás (la simulación dice que va a fallar, la comisión pedida quedó corta, la ventana venció, la red del
  * portero) se cuentan como cualquier error de la red: ver `errorKey`.
  */
-export const MOTIVOS_QUE_BLOQUEAN = new Set(["cupo-cuenta", "cupo-ip", "fondo", "apagado", "cerrado", "no-permitida", "cuenta-ajena", "sin-alta"]);
+export const MOTIVOS_QUE_BLOQUEAN = new Set(["cupo-cuenta", "cupo-ip", "fondo", "apagado", "cerrado", "no-permitida", "cuenta-ajena", "sin-alta", "muchos-fallos"]);
 /** Lo que dice `razon` cuando el problema no es de la cuenta sino de la transacción o del sitio: no es "esta cuenta no puede". */
 const RAZONES_QUE_NO_SON_DE_LA_CUENTA = new Set(["restaurar", "tamano", "xdr"]);
 export const esNoQueBloquea = (e: unknown): boolean =>
@@ -358,6 +358,7 @@ function claveDelPortero(e: NoDelPortero, contexto: { enLinea?: boolean; cobroPo
     case "fondo":
     case "apagado":
     case "cerrado":
+    case "muchos-fallos":
       return "porteroFondo";
     case "origen":
       // Abrir el sitio desde un origen que el servicio no conoce es un problema nuestro, no de la cuenta.
@@ -381,6 +382,7 @@ function claveDelPortero(e: NoDelPortero, contexto: { enLinea?: boolean; cobroPo
       return "porteroSinSorteos";
     case "fee-alta":
     case "rechazada":
+    case "recursos":
       return "busy";
     case "red":
     case "interno":

@@ -45,6 +45,7 @@ export const comprobar: Pagina = ({ t }) => {
       </div>
     </div>
   </div>
+  <p class="note s-bloque" id="v-otros" hidden></p>
   <section class="block s-bloque" id="sec-pagos" style="display:none"><div class="head">${tx(t, "h2", "pgTitulo")}</div><div class="body" id="pagos-cuerpo"></div></section>
   <aside class="lore leyenda s-bloque" id="leyenda-box" style="display:none"></aside>
   <section class="s-seccion s-busca">

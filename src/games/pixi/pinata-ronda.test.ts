@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, cambioDePalo, AL_LADO, DE_PEGAR, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
+  ALTO, AL_COSTADO, BAILE, BARRIDO, DESPUES_DE_PEGAR, EN_EL_HUECO, MEDIO, MIENTRAS_BAILAN, TOPE_AL_FRENTE, Viaje, aLasManos, acercaHasta, alFrente, alMedio, cadaCuanto, cambioDePalo, dejarElMedio, AL_LADO, DE_PEGAR, enElAire, enElBaile, enElMedio, enElRemolino, estrellaAlEntrar, gestoDeMistura, lugaresDe, luzDeAdentro, luzDelGolpe, papelEnElAire, quienesSeVen,
   repartir, seTocan, suave, vueloDe, type Lugar, type Punto,
 } from "./pinata-ronda";
 import { PASE } from "./pinata-plan";
@@ -254,6 +254,18 @@ describe("las últimas personas corren sin atravesar a nadie", () => {
     const { esc } = alMedio([{ x: -260, y: 0, z: 142, enSuSitio: false }, { x: 260, y: 0, z: 142, enSuSitio: false }], true, 0.06, 0.82), pego = { ...DESPUES_DE_PEGAR.parada, esc: 2.1 };
     for (const p of [{ x: -AL_COSTADO.juntoAQuienPego.x, y: 0, z: AL_COSTADO.juntoAQuienPego.z }, { x: AL_COSTADO.parada.x, y: 0, z: AL_COSTADO.parada.z }])
       for (const o of [...lugaresDe(true), pego]) expect(seTocan(p, esc, o, o.esc), `${p.x} con ${o.x}`).toBe(false);
+  });
+
+  it("en la fiesta de una sola persona, quien se quedó con el último dulce va al hueco del medio sin tocar a quien ganó, ni a quien pegó, ni a la gente de atrás", () => {
+    for (const parada of [false, true]) for (const lado of [-1, 1]) {
+      const { xs, z, esc } = enElMedio(2, parada), v = dejarElMedio({ x: lado * (xs[1] as number), y: 0, z }, parada, 0.05), gana = { x: -lado * (xs[1] as number), y: 0, z }, pego = { ...DESPUES_DE_PEGAR[parada ? "parada" : "ancha"], esc: parada ? 2.1 : 2.6 };
+      // Quien ganó sigue ahí parado hasta que salta a su tarima.
+      for (let t = 0; t <= 0.7; t += 1 / 60) expect(seTocan(v.a(t), esc, gana, esc), `${parada} ${lado} a las ${t.toFixed(2)}`).toBe(false);
+      const fin = v.a(9);
+      for (const o of [...lugaresDe(parada), pego]) expect(seTocan(fin, esc, o, o.esc)).toBe(false);
+      // Venga de donde venga, termina en el mismo lugar.
+      expect(fin).toMatchObject(EN_EL_HUECO[parada ? "parada" : "ancha"].a);
+    }
   });
 
   it("un viaje no salta: arranca donde está y termina donde va", () => {

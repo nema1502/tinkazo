@@ -6,6 +6,7 @@ import { HORA_DE_LA_PRUEBA, montarMundoDeActivar, type MundoDeActivar } from "./
 import { firmarParaLaPrueba } from "./mundo-sala";
 import { DatabaseSync } from "node:sqlite";
 import type { Ejecutar } from "../../workers/sala/src/registro";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 /** Lo que el Worker lee del contrato: las pruebas de rutas con el token viejo lo necesitan para llegar a la comprobación. */
@@ -81,7 +82,7 @@ describe("el token de la sala y el SHA-256 que espera", () => {
       [`${base}/campana/fase`, { metodo: "PUT", cuerpo: { fase: "sellada", sorteo: "7" }, cabeceras: viejo }],
       [`${base}/campana/quitar`, { cuerpo: { n: 1, motivo: "otro" }, cabeceras: viejo }],
       [`${base}/campana/avisar`, { cuerpo: { cuenta }, cabeceras: viejo }],
-      [`${base}/campana/resultado`, { metodo: "PUT", cuerpo: { sorteo: "7", comprobante: "/verificar.html#x" }, cabeceras: viejo }],
+      [`${base}/campana/resultado`, { metodo: "PUT", cuerpo: { sorteo: "7", comprobante: comprobanteDePrueba("7", { net: "mainnet" }) }, cabeceras: viejo }],
       [`${base}/nombres?desde=0`, { metodo: "GET", cabeceras: viejo }],
       [`${base}/equipos?desde=0`, { metodo: "GET", cabeceras: viejo }],
       [base, { metodo: "DELETE", cabeceras: viejo }],

@@ -330,6 +330,7 @@ import { mirarElPago } from "./pago-en-la-red";
 import type { LoQueSeVio, PagoPorMirar } from "./pago-en-la-red";
 import { type VariablesDelPrecioDeEmpresa, avisaAlPortero, decirleAlPortero, porDecir, quedoDicho } from "./aviso-al-portero";
 import { leerSorteoEnLaRed } from "./cadena";
+import { deQueSorteoEs } from "./comprobante";
 import { CABECERA_DE_CACHE, esCacheable, esSinResultado, guardar as guardarEnLaCache, leerGuardada } from "./cache";
 import {
   avisarPorCorreo,
@@ -350,7 +351,7 @@ import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
 import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, eventoDevueltoDeLaSala, formaDeSesionDeTresPartes } from "./activar";
-import type { VariablesDeActivar } from "./activar";
+import type { TopesDeActivar, VariablesDeActivar } from "./activar";
 import {
   anotarActivacion,
   anotarBarrido,
@@ -369,6 +370,7 @@ import {
   firmaGuardada,
   formaDeLaNota,
   guardarCampanaDeCuenta,
+  guardarConSuHorario,
   horarioDelEvento,
   leerCorteDeCuentas,
   marcarEventoSellado,
@@ -720,14 +722,14 @@ export class Cupos extends DurableObject<Env> {
     return duenaDelEvento(this.sql, evento);
   }
 
-  /** Guarda la campaña de una cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra. */
-  async guardarCampana(c: Omit<CampanaParaGuardar, "ahora">): Promise<{ ok: true } | { ok: false; motivo: "ajeno" }> {
-    return guardarCampanaDeCuenta(this.sql, { ...c, ahora: Date.now() });
+  /** Guarda la campaña de una cuenta para Tus campañas y deja fijas sus horas (ver `guardarConSuHorario`). */
+  async guardarCampana(h: HorarioParaActivar, c: Omit<CampanaParaGuardar, "ahora"> | null): ReturnType<TopesDeActivar["guardarCampana"]> {
+    return guardarConSuHorario(this.sql, h, c, Date.now());
   }
 
-  /** Si el evento se puede activar con estas horas y, con `fijar`, las deja anotadas (ver `horarioDelEvento`). */
-  async activarHorario(h: HorarioParaActivar, fijar: boolean): Promise<boolean> {
-    return horarioDelEvento(this.sql, { ...h, fijar, ahora: Date.now() });
+  /** Si el evento se puede activar con estas horas (ver `horarioDelEvento`). */
+  async activarHorario(h: HorarioParaActivar): Promise<boolean> {
+    return horarioDelEvento(this.sql, { ...h, ahora: Date.now() });
   }
 
   /** La firma que ya tiene esta cuenta para este mismo texto del evento, o null (ver `firmaGuardada`). */
@@ -3152,9 +3154,9 @@ const rutas = {
             await barrerSalasViejas(puertoDeBarrido(env, cupos));
             return cupos.eventoLibre(cuenta, evento);
           },
-          horario: (h, fijar) => cupos.activarHorario(h, fijar),
+          horario: (h) => cupos.activarHorario(h),
           guardada: (cuenta, evento, texto) => cupos.activarGuardada(cuenta, evento, texto),
-          guardarCampana: (campana) => cupos.guardarCampana(campana),
+          guardarCampana: (h, campana) => cupos.guardarCampana(h, campana),
         },
         registrar,
       });
@@ -3352,11 +3354,12 @@ const rutas = {
           typeof cuerpo.sorteo !== "string" ||
           !ES_SORTEO.test(cuerpo.sorteo) ||
           typeof cuerpo.comprobante !== "string" ||
-          !cuerpo.comprobante.startsWith("/verificar.html") ||
           cuerpo.comprobante.length > 24_000
         ) {
           return json({ error: "forma" }, 400, h);
         }
+        const dice = await deQueSorteoEs(cuerpo.comprobante);
+        if (dice === null) return json({ error: "forma" }, 400, h);
         const sala = salaDe(id);
         const deRed = await sala.redDeCampana();
         if (!deRed.ok) return json({ error: deRed.motivo }, 404, h);
@@ -3364,6 +3367,10 @@ const rutas = {
         if (leido === "red") return json({ error: "red" }, 502, h);
         if (leido.sello === null || leido.ganadores === null) {
           return json({ error: "sin-resultado" }, 409, h);
+        }
+        // El enlace de Cómo se eligió es el del sorteo que se acaba de leer: la misma red, el mismo contrato y el mismo número.
+        if (dice.red !== deRed.red || dice.contrato !== deployments[deRed.red].contractId || dice.sorteo !== cuerpo.sorteo) {
+          return json({ error: "distinto" }, 409, h);
         }
         const r = await sala.guardarResultadoDeCampana(bearer(req), {
           sorteo: cuerpo.sorteo,

@@ -2,7 +2,7 @@
 
 La carrera, en el lago Titicaca. Balsas de totora con la proa de puma, un remero por carril con poncho y chullo, la Cordillera Real al fondo y la meta en la otra orilla.
 
-**Identificador:** `totora` · **Probalo:** [tinkazo.app/?demo=totora](https://tinkazo.app/?demo=totora) · **Agregado:** 28 de septiembre de 2026
+**Identificador:** `totora` · **Probalo:** `?demo=totora` con el sitio en tu computadora (en tinkazo.app ese enlace abre la carrera de llamas) · **Agregado:** 28 de septiembre de 2026
 
 ## Por qué balsas de totora
 

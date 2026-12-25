@@ -207,6 +207,19 @@ describe("el recuerdo de una campaña de personas", () => {
     expect(esMemoriaDeAntes(JSON.parse(a.getItem(claveDeMemoria(SALA)) ?? "null"))).toBe(true);
   });
 
+  it("un enlace guardado que no es de la página de comprobar no se usa, y lo demás del recuerdo sigue", () => {
+    const a = almacen();
+    const gano = { ...recuerdo(), fase: "sorteada", resultado: "gano" } as const;
+    for (const comprobante of ["/verificar.html/../lista.html", "/verificar.htmlx#z", "https://otro.example.org/verificar.html", ""]) {
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...gano, comprobante }));
+      expect(leerMemoria(a, SALA, AHORA), comprobante).toEqual({ ...gano, comprobante: null });
+    }
+    for (const comprobante of ["/verificar.html#zAbC_-9", "/verificar.html?modo=turnos#rAbC", null]) {
+      a.setItem(claveDeMemoria(SALA), JSON.stringify({ ...gano, comprobante }));
+      expect(leerMemoria(a, SALA, AHORA), String(comprobante)).toEqual({ ...gano, comprobante });
+    }
+  });
+
   it("una campaña de cuentas no guarda el premio aunque lo traiga, y un recuerdo de cuentas con premio no se lee", () => {
     const a = almacen();
     guardarMemoria(a, SALA, { ...recuerdo(), premio: "Auriculares de Casa Andina" });

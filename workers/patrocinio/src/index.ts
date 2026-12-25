@@ -67,7 +67,7 @@
  *   POST /v1/admin/libro/huellas {despues, cuantos, contar}   la huella del correo de las cuentas de antes (`llave/relleno-libro.ts`)
  * Con la clave de administración, solo en mainnet y solo con la llave prendida:
  *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
- *   POST /v1/admin/llave/unir {correo|huella, usuario}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
+ *   POST /v1/admin/llave/unir {correo|huella, usuario, forzar?}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
  *   (`llave/uniones-a-mano.ts`)
  *   POST /v1/admin/llave/formas {correo}   POST /v1/admin/llave/soltar {correo, forma}   con qué se entra a la cuenta de un correo
  *   (`llave/formas-a-mano.ts`)

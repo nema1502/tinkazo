@@ -20,6 +20,7 @@ import {
   type PersonaDePrueba,
   type SalaDeCampana,
 } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -35,7 +36,9 @@ const AHORA = Date.UTC(2026, 10, 21, 15, 0, 0);
 /** Una ronda que sale mucho después de AHORA, para que el sello se acepte. */
 const RONDA = 40_000_000;
 const SORTEO = "7";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
+/** El mismo, con la transacción del sorteo: el que llega cuando termina de guardarse. */
+const CON_TRANSACCION = comprobanteDePrueba(SORTEO, { dtx: "2".repeat(64) });
 const CORREO_ANA = "ana@example.org";
 const CORREO_NORA = "nora@example.org";
 const CORREO_BETO = "beto@example.org";
@@ -161,7 +164,7 @@ describe("el aviso por correo a quien gana", () => {
     expect((await guardarResultado()).status).toBe(204);
     mundo.env.CORREO = enlace;
     delete mundo.env.CORREO_DE;
-    expect((await guardarResultado("/verificar.html?x=2")).status).toBe(204);
+    expect((await guardarResultado(CON_TRANSACCION)).status).toBe(204);
     await mundo.esperarSegundoPlano();
     expect(mundo.proveedor.busquedas).toEqual([]);
     expect(enlace.send).not.toHaveBeenCalled();
@@ -212,7 +215,7 @@ describe("el aviso por correo a quien gana", () => {
   it("en una campaña de la red principal el correo lleva a recibir en Oficial", async () => {
     sala = await campanaAbierta(mundo, AHORA, { red: "mainnet", evento: "otra-feria", empresa: { nombre: "Empresa de ejemplo" } });
     await dejarListoParaElResultado(11);
-    await guardarResultado();
+    expect((await guardarResultado(comprobanteDePrueba(SORTEO, { net: "mainnet" }))).status).toBe(204);
     await mundo.esperarSegundoPlano();
     const [ana] = enviados as [Mensaje];
     expect(ana.text).toContain("\nhttps://tinkazo.app/?red=oficial&premio=1\n");
@@ -223,14 +226,14 @@ describe("el aviso por correo a quien gana", () => {
   it("un resultado repetido no manda otra vez", async () => {
     await guardarResultado();
     await mundo.esperarSegundoPlano();
-    expect((await guardarResultado("/verificar.html?x=2")).status).toBe(204);
+    expect((await guardarResultado(CON_TRANSACCION)).status).toBe(204);
     await mundo.esperarSegundoPlano();
     expect(enviados).toHaveLength(2);
     expect(mundo.proveedor.busquedas).toHaveLength(2);
   });
 
   it("dos pedidos a la vez no mandan dos veces", async () => {
-    const respuestas = await Promise.all([guardarResultado(), guardarResultado("/verificar.html?x=2"), guardarResultado("/verificar.html?x=3")]);
+    const respuestas = await Promise.all([guardarResultado(), guardarResultado(CON_TRANSACCION), guardarResultado(comprobanteDePrueba(SORTEO, { dtx: "3".repeat(64) }))]);
     expect(respuestas.map((r) => r.status)).toEqual([204, 204, 204]);
     await mundo.esperarSegundoPlano();
     expect(enviados.map((m) => m.to).sort()).toEqual([CORREO_ANA, CORREO_NORA]);
@@ -239,7 +242,7 @@ describe("el aviso por correo a quien gana", () => {
 
   it("una cuenta que no ganó nunca recibe ni se le busca el correo", async () => {
     await guardarResultado();
-    await guardarResultado("/verificar.html?x=2");
+    await guardarResultado(CON_TRANSACCION);
     await mundo.esperarSegundoPlano();
     expect(mundo.proveedor.busquedas).not.toContain(perdedora.cuenta);
     expect(enviados.map((m) => m.to)).not.toContain(CORREO_BETO);
@@ -286,7 +289,7 @@ describe("el aviso por correo a quien gana", () => {
     mundo.env.CORREO = { send };
     expect((await guardarResultado()).status).toBe(204);
     await mundo.esperarSegundoPlano();
-    expect((await guardarResultado("/verificar.html?x=2")).status).toBe(204);
+    expect((await guardarResultado(CON_TRANSACCION)).status).toBe(204);
     await mundo.esperarSegundoPlano();
     expect(send).toHaveBeenCalledTimes(2);
     expect((await pedir(`/v1/sala/${sala.id}/campana/resultado`)).status).toBe(200);
@@ -337,7 +340,7 @@ describe("el aviso por correo a quien gana", () => {
     await mundo.esperarSegundoPlano();
     expect(enviados.map((m) => m.to)).toEqual([CORREO_NORA]);
     vi.setSystemTime(AHORA + 10 * VIDA_DE_RESERVA_DE_AVISO_MS);
-    expect((await guardarResultado("/verificar.html?x=2")).status).toBe(204);
+    expect((await guardarResultado(CON_TRANSACCION)).status).toBe(204);
     await mundo.esperarSegundoPlano();
     expect(send).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(consola.map((c) => c.mock.calls))).toContain('\\"codigo\\":\\"tiempo\\"');
@@ -363,7 +366,7 @@ describe("el aviso por correo a quien gana", () => {
     await guardarResultado();
     await mundo.esperarSegundoPlano();
     mundo.env.CORREO = { send: async () => Promise.reject(Object.assign(new Error(`falló para ${CORREO_ANA} ${CORREO_NORA}`), { code: "E_X" })) };
-    await guardarResultado("/verificar.html?x=2");
+    await guardarResultado(CON_TRANSACCION);
     await pedir(`/v1/sala/${sala.id}/campana/estado`, { cabeceras: auth() });
     await pedir(`/v1/sala/${sala.id}/campana/resultado`);
     await pedir(`/v1/sala/${sala.id}/campana`);

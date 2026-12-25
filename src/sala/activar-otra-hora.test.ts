@@ -91,9 +91,23 @@ describe("activar un evento con otra hora", () => {
     expect((await activar(manana)).status).toBe(200);
   });
 
-  it("dos pedidos a la vez con horas distintas: se firma uno solo", async () => {
-    const estados = (await Promise.all([activar(), activar(manana)])).map((r) => r.status).sort();
-    expect(estados).toEqual([200, 409]);
+  it("si no se pudo guardar en Tus campañas, la hora no queda fija y se puede cambiar", async () => {
+    const cupos = m.mundo.cupos() as unknown as Record<string, unknown>;
+    cupos.guardarCampana = async () => {
+      throw new Error("corte de prueba");
+    };
+    expect((await activar()).status).toBe(503);
+    delete cupos.guardarCampana;
+    expect(m.mundo.ejecutar("cupos", "SELECT abre_ms, sorteo_ms FROM activar_nota")).toEqual([{ abre_ms: null, sorteo_ms: null }]);
+    expect((await activar(manana)).status).toBe(200);
+  });
+
+  it("dos pedidos a la vez con horas distintas: se firma uno solo, y el que queda guardado es ese", async () => {
+    const [hoy, otro] = await Promise.all([activar(), activar(manana)]);
+    expect([hoy.status, otro.status].sort()).toEqual([200, 409]);
+    const firmado = JSON.parse(((await (hoy.status === 200 ? hoy : otro).json()) as { texto: string }).texto) as { sorteo_ms: number };
+    expect(m.mundo.ejecutar("cupos", "SELECT sorteo_ms FROM campanas_de_cuenta")).toEqual([{ sorteo_ms: firmado.sorteo_ms }]);
+    expect(m.mundo.ejecutar("cupos", "SELECT sorteo_ms FROM activar_nota")).toEqual([{ sorteo_ms: firmado.sorteo_ms }]);
   });
 
   it("otro evento, con su nombre y su pago, no se entera", async () => {

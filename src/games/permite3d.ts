@@ -31,6 +31,13 @@ export function motorPedido(q: URLSearchParams, sitio: string | undefined): stri
   return motor === "3d" || esDePrueba(q, sitio) ? motor || null : null;
 }
 
+/**
+ * Qué juego abre `?demo=<juego>`. Los cohetes y las balsas de totora salieron del selector y son la carrera con otra piel, que solo está dibujada
+ * en dos dimensiones: quien llega con un enlace viejo ve la carrera de llamas. Para probarlos siguen ahí (`esDePrueba`).
+ */
+export const demoQueAbre = <G extends string>(juego: G, q: URLSearchParams, sitio: string | undefined): G | "race" =>
+  (juego === "rockets" || juego === "totora") && !esDePrueba(q, sitio) ? "race" : juego;
+
 /** La misma regla para todos los juegos y todos los aparatos. */
 export const permite3D = (e: Entorno3D): boolean => e.webgl;
 

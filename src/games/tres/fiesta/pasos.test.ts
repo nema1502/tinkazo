@@ -99,6 +99,15 @@ it("cuando salta con el premio no da la espalda ni se va de la pantalla: es cuan
   expect(gira).toBeLessThan(1.3);
 });
 
+it("gira menos hacia el lado de lo que levanta, sea el que sea", () => {
+  const giros = (lado: number): number[] => Array.from({ length: 60 }, (_, i) => pasoDeQuienGana(PASOS.baila + 4.2 + (0.9 * i) / 59, DE, A, 0, lado).giro);
+  // A la derecha de la pantalla, girar para ese lado es negativo.
+  expect(-Math.min(...giros(1))).toBeLessThan(0.75);
+  expect(Math.max(...giros(1))).toBeGreaterThan(0.75);
+  expect(Math.max(...giros(-1))).toBeLessThan(0.75);
+  expect(-Math.min(...giros(-1))).toBeGreaterThan(0.75);
+});
+
 describe("el podio y la gente", () => {
   it("con cualquier cantidad nadie comparte lugar, y el primero es el más alto de su fila", () => {
     for (const porFila of [4, 8]) for (let n = 1; n <= 24; n++) {

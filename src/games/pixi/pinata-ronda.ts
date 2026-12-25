@@ -262,6 +262,16 @@ export const DESPUES_DE_PEGAR = { ancha: { x: -330, y: 0, z: -62 }, parada: { x:
 
 /** En la fiesta, quien se quedó con el último dulce le deja el medio a quien ganó: se corre a un costado y festeja. En una pantalla parada, a la izquierda ya está quien pegó: ahí se para a su lado, más cerca del medio. */
 export const AL_COSTADO = { ancha: { x: 262, z: -70 }, parada: { x: 128, z: -50 }, juntoAQuienPego: { x: 92, z: -62 } } as const;
+/**
+ * Si ganó una sola persona, va al hueco que deja la piñata, siempre del lado contrario al premio: así no le tapa la cara a nadie de atrás, ni se la
+ * tapan a ella el premio o el puño de quien ganó. En una pantalla parada, además, vuelve a medir lo que los demás. `por`, un paso hacia atrás antes de cruzar: quien ganó todavía está parado en el medio.
+ */
+export const EN_EL_HUECO = { ancha: { por: { x: 30, y: 0, z: -40 }, a: { x: -164, y: 0, z: -70 } }, parada: { por: { x: 24, y: 0, z: -12 }, a: { x: -76, y: 0, z: -60 } } } as const;
+/** El viaje de esa persona desde `p`, a la hora `desde`. */
+export function dejarElMedio(p: Punto, parada: boolean, desde: number): Viaje {
+  const { por, a } = EN_EL_HUECO[parada ? "parada" : "ancha"], cruza = Math.sign(p.x || 1) !== Math.sign(a.x);
+  return new Viaje({ x: p.x, y: 0, z: p.z }, cruza ? [{ a: por }, { a }] : [{ a }], desde, 0.6);
+}
 
 /* ------------------------------------------------------------------ la luz */
 

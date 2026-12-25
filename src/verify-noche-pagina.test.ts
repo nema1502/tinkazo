@@ -11,6 +11,7 @@ import type { ChainRaffle } from "./stellar/seals";
 import { contratosOficiales } from "./stellar/oficiales";
 import { HORIZON_URLS } from "./stellar/config";
 import { LOGO_DE_PRUEBA } from "./logo-guardado";
+import { rpcFalso } from "./stellar/rpc-falso";
 
 /**
  * Comprobar de verdad (verificar.html con los textos del armado y `verify.ts`), con y sin la noche completa a la vista.
@@ -19,11 +20,20 @@ import { LOGO_DE_PRUEBA } from "./logo-guardado";
  * escribe quien arma el enlace. Apagada con `?noche=0`, no baja ni lee nada de la noche.
  */
 
+// jsdom trae su propio Uint8Array y TextEncoder devuelve el de Node: sin igualarlos, la librería de Stellar no reconoce sus bytes.
+vi.hoisted(() => {
+  globalThis.Uint8Array = new TextEncoder().encode("").constructor as Uint8ArrayConstructor;
+});
+
 const h = vi.hoisted(() => ({
   /** Los sellos de la cuenta que lee Comprobar. */
   sellos: [] as unknown[],
   /** Los que selló otra cuenta con la misma lista. */
   deOtra: [] as unknown[],
+  /** Los que otra cuenta selló después, con la misma lista. */
+  despues: [] as unknown[],
+  /** Los otros sellos se leen con el código de verdad, del RPC de mentira que puso la prueba. */
+  deVerdad: false,
   /** Lo que la revisión cambia del sorteo 5 de siempre. */
   cambios: {} as Record<string, unknown>,
   /** El contrato ya no guarda el sorteo: lo atestigua el historial de la transacción de su sello. */
@@ -39,9 +49,10 @@ const h = vi.hoisted(() => ({
 
 vi.mock("./stellar/seals", async (orig) => ({
   ...(await orig<typeof import("./stellar/seals")>()),
-  sealsOf: async () => {
+  sealsOf: async (...x: Parameters<typeof import("./stellar/seals")["sealsOf"]>) => {
+    if (h.deVerdad) return (await orig<typeof import("./stellar/seals")>()).sealsOf(...x);
     await h.demora;
-    return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra };
+    return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra, despues: h.despues };
   },
   sealsDelHistorial: async (...x: unknown[]) => {
     h.preguntados.push(x);
@@ -245,6 +256,8 @@ describe("otro sorteo con la misma lista", () => {
   afterEach(() => {
     h.demora = null;
     h.deOtra = [];
+    h.despues = [];
+    h.deVerdad = false;
     h.delContrato = null;
     h.preguntados = [];
     h.mandados = [];
@@ -314,14 +327,12 @@ describe("otro sorteo con la misma lista", () => {
     await abrir({ consulta: "?noche=0", delHistorial: true });
     await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroAjeno).replace("{id}", "6")), { timeout: 20_000 });
     expect(clase()).toBe("verdict partial");
-    for (const x of [nada, null]) {
-      vi.resetModules();
-      h.delContrato = x;
-      await abrir({ consulta: "?noche=0", delHistorial: true });
-      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
-      expect(document.body.dataset.sellos).toBe("mirados");
-      expect(document.getElementById("sec-seals")?.style.display).toBe("none");
-    }
+    vi.resetModules();
+    h.delContrato = nada;
+    await abrir({ consulta: "?noche=0", delHistorial: true });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(document.body.dataset.sellos).toBe("mirados");
+    expect(document.getElementById("sec-seals")?.style.display).toBe("none");
   });
 
   it("Mandar lleva el logo de la empresa también mientras se miran los otros sellos", async () => {
@@ -343,6 +354,146 @@ describe("otro sorteo con la misma lista", () => {
     await vi.waitFor(() => expect(document.querySelector("#verdict-otros button")).not.toBeNull());
     expect(document.querySelector("#verdict-otros a")).toBeNull();
     expect(document.querySelector("main")?.textContent).not.toContain("example.org");
+  });
+
+  it("si otra cuenta la selló después queda en verde, con una sola línea sin color aunque sean muchos, en los dos idiomas", async () => {
+    const ajeno = `G${"B".repeat(55)}`, notas = (): (string | null)[] => [...document.querySelectorAll("#v-seals-list .note")].map((x) => x.textContent);
+    h.despues = [otra(6, 600, { organizer: ajeno }), otra(7, 900, { organizer: ajeno, prize: "Entrá a premios.example.org" })];
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(document.body.dataset.sellos).toBe("mirados");
+    expect(notas()).toEqual([TEXTOS_DE_OTRO_SORTEO.es.otroDespues]);
+    const seccion = document.getElementById("sec-seals") as HTMLElement;
+    expect(seccion.textContent).not.toMatch(/\u26a0|#6|#7|example\.org/);
+    expect(document.getElementById("verdict-otros")).toBeNull();
+    (await import("./idioma")).setLang("en");
+    expect(clase()).toBe("verdict ok");
+    expect(notas()).toEqual([TEXTOS_DE_OTRO_SORTEO.en.otroDespues]);
+  });
+
+  it("si otra cuenta la selló después y hay más sellos de quien organiza, dice que ninguno repite la lista solo de los suyos", async () => {
+    const { T } = await import("./i18n");
+    const suyos = [raffle(5, 0), { ...raffle(9, 300), count: NOMBRES.length + 4 }];
+    const razon = (): string => document.getElementById("v-seals-why")?.textContent ?? "";
+    for (const [consulta, siempre] of [["?noche=0", T.es.vSealsWhy], ["", TEXTOS_DE_LA_NOCHE.es.vSealsWhyNoche]] as const) {
+      for (const hay of [false, true]) {
+        vi.resetModules();
+        h.despues = hay ? [otra(6, 600, { organizer: `G${"B".repeat(55)}` })] : [];
+        await abrir({ consulta, sellos: suyos });
+        await vi.waitFor(() => expect(document.getElementById("v-seals-list")?.textContent).toContain("#9"), { timeout: 20_000 });
+        expect(razon()).toBe(hay ? TEXTOS_DE_OTRO_SORTEO.es.otroSuyos : siempre);
+        expect((document.getElementById("v-seals-list")?.textContent ?? "").includes(String(TEXTOS_DE_OTRO_SORTEO.es.otroDespues))).toBe(hay);
+      }
+    }
+  });
+
+  it("con uno de antes y otro de después, el amarillo habla solo del de antes", async () => {
+    const ajeno = { organizer: `G${"B".repeat(55)}` };
+    h.deOtra = [otra(4, -600, ajeno)];
+    h.despues = [otra(6, 600, ajeno)];
+    await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroAjeno).replace("{id}", "4")), { timeout: 20_000 });
+    expect(clase()).toBe("verdict partial");
+    expect(document.getElementById("v-seals-list")?.textContent).toContain(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
+  });
+
+  it("con el historial de testigo, uno posterior de otra cuenta tampoco baja el verde, y se dice", async () => {
+    h.delContrato = { raffles: [], truncated: false, elsewhere: [], cercanos: [], despues: [otra(6, 600, { organizer: `G${"B".repeat(55)}` })] };
+    await abrir({ consulta: "?noche=0", delHistorial: true });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    conSellos();
+    expect(document.getElementById("v-seals-list")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
+  });
+
+  describe("cuando el contrato va más de dos mil sorteos adelante", () => {
+    const razon = (): string => document.getElementById("v-seals-why")?.textContent ?? "";
+    /** El contrato guarda el sorteo 5 y va por el `ultimo`: se leen los dos mil últimos. */
+    const conElContrato = async (ultimo: number, ...mas: { id: number; organizer?: string; listHash?: string; count?: number }[]): Promise<void> => {
+      h.deVerdad = true;
+      const sellos = [{ id: 5, listHash: huella(5) }, ...mas].map((s) => ({ organizer: ANA, count: NOMBRES.length, sealedAt: T0 + s.id, ...s }));
+      vi.stubGlobal("fetch", rpcFalso([{ contractId: CONTRATO, nextId: ultimo + 1, sellos }]).fetch);
+      await abrir({ consulta: "?noche=0" });
+    };
+
+    /** La línea que dice hasta dónde se miró, con el número que usa la lectura. */
+    const mirados = (lang: "es" | "en" = "es"): string => String(TEXTOS_DE_OTRO_SORTEO[lang].otroMirados).replace("{n}", lang === "es" ? "2.000" : "2,000");
+    const veces = (dice: string): number => (document.querySelector("main")?.textContent ?? "").split(dice).length - 1;
+
+    it("el cartel verde queda como siempre y afuera, una sola vez, dice hasta dónde se miró, en los dos idiomas", async () => {
+      // El 4 repite la lista y queda antes de lo que se lee, igual que el 5.
+      await conElContrato(2_006, { id: 4, listHash: huella(5) });
+      const { T } = await import("./i18n");
+      await vi.waitFor(() => expect(razon()).toBe("Miramos los 2.000 sorteos más nuevos y en ellos esta lista no se repite."), { timeout: 20_000 });
+      expect(clase()).toBe("verdict ok");
+      conSellos();
+      expect(detalle()).toBe(T.es.vVerdictOkChainDetailTest);
+      expect(veces(mirados())).toBe(1);
+      expect(document.getElementById("v-seals-since")?.textContent).toBe(T.es.vSealsMany);
+      (await import("./idioma")).setLang("en");
+      expect(detalle()).toBe(T.en.vVerdictOkChainDetailTest);
+      expect(razon()).toBe("We checked the 2,000 newest draws and this list is not repeated in them.");
+      expect(veces(mirados("en"))).toBe(1);
+    });
+
+    it("si uno de la misma cuenta repite la lista entre los que se leyeron, manda el aviso de siempre", async () => {
+      await conElContrato(2_006, { id: 2_000, listHash: huella(5) });
+      await vi.waitFor(() => expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroUno).replace("{id}", "2000")), { timeout: 20_000 });
+      expect(clase()).toBe("verdict partial");
+      expect(veces(mirados())).toBe(0);
+    });
+
+    it("si otra cuenta la selló después, sigue diciendo entre cuáles se buscó, y no que la lista no se repite", async () => {
+      await conElContrato(2_006, { id: 2_000, listHash: huella(5), organizer: "GCKFBEIYV2U22IO2BJ4KVJOIP7XPWQGQFKKWXR6DOSJBV7STMAQSMTGG" });
+      await vi.waitFor(() => expect(document.getElementById("v-seals-list")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroDespues), { timeout: 20_000 });
+      expect(clase()).toBe("verdict ok");
+      expect(razon()).toBe("Buscamos listas repetidas solo entre los 2.000 sorteos más nuevos.");
+    });
+
+    it("con el sorteo adentro de lo que se leyó y otro con la misma cantidad de gente, dice las dos cosas", async () => {
+      await conElContrato(2_004, { id: 9 });
+      const { T } = await import("./i18n");
+      await vi.waitFor(() => expect(razon()).toBe(`${T.es.vSealsSameCountWhy} ${mirados()}`), { timeout: 20_000 });
+      expect(clase()).toBe("verdict ok");
+    });
+
+    it("si se leyeron todos, dice lo de siempre", async () => {
+      await conElContrato(2_000);
+      const { T } = await import("./i18n");
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+      await vi.waitFor(() => expect(razon()).toBe(T.es.vSealsOnly));
+      expect(veces(mirados())).toBe(0);
+    });
+
+    it("con el historial de testigo, lo mismo: el verde de siempre y la línea afuera", async () => {
+      h.delContrato = { raffles: [], truncated: true, elsewhere: [], cercanos: [], despues: [] };
+      await abrir({ consulta: "?noche=0", delHistorial: true });
+      await vi.waitFor(() => expect(razon()).toBe(mirados()), { timeout: 20_000 });
+      expect(clase()).toBe("verdict ok");
+      expect(veces(mirados())).toBe(1);
+    });
+  });
+
+  describe("cuando la lectura falla", () => {
+    const razon = (): string => (document.getElementById("v-otros")?.hidden === false ? (document.getElementById("v-otros")?.textContent ?? "") : "");
+
+    it("si falla entera, el verde queda y una línea dice que no se pudo mirar, en los dos idiomas", async () => {
+      h.deVerdad = true;
+      vi.stubGlobal("fetch", async () => new Response("", { status: 500 }));
+      await abrir({ consulta: "?noche=0" });
+      await vi.waitFor(() => expect(razon()).toBe("No pudimos mirar si con esta lista se hizo otro sorteo."), { timeout: 20_000 });
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"));
+      // A la vista: afuera de la sección de los otros sellos, que en la cara nueva está plegada.
+      expect(document.getElementById("sec-seals")?.style.display).toBe("none");
+      (await import("./idioma")).setLang("en");
+      expect(razon()).toBe("Could not check whether this list was used in another draw.");
+    });
+
+    it("con el historial de testigo, también lo dice", async () => {
+      h.delContrato = null;
+      await abrir({ consulta: "?noche=0", delHistorial: true });
+      await vi.waitFor(() => expect(razon()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroSinMirar), { timeout: 20_000 });
+      expect(clase()).toBe("verdict ok");
+    });
   });
 
   it("con varios, dice cuántos y el botón lleva a la lista de todos", async () => {

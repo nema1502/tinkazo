@@ -123,7 +123,7 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 | `GET /v1/sala/<id>/campana/estado?p=P` | Devuelve `{"fase","total","cierraMs","pase","quitadas","correo"}`. Con la lista sellada o sorteada suma `"sorteo"` (el número) y `"ronda"` (la del sello, si la sala la guardó). Con un token suma `"tuya"`: verdadero si es el vigente, falso si otra compu ya tomó la campaña. En una campaña de personas con `PERFILES` prendida suma `"perfil": true` (apagada, el campo no existe), y donde el premio es de la persona, `"vuelve": true`: con la lista cerrada, quien se anotó vuelve a lo suyo con su Google. Pasadas las 24 horas, si queda algún premio sin mandar, dice `"vuelve": "premio"`: la lista ya se borró y vuelve solo quien tiene el suyo pendiente | Sin token. Sin pase y sin token se recuerda 2 segundos en el borde |
 | `GET /v1/sala/<id>/campana/pase` | Devuelve `{"p","hasta"}` para la pantalla | Con el token |
 | `PUT /v1/sala/<id>/campana/fase` | JSON `{"fase","cierraMs"?}`. Cambia la fase y avisa por el socket | Con el token. Hasta 200 bytes. `204` |
-| `PUT /v1/sala/<id>/campana/resultado` | Comprueba el resultado en la red y guarda las ganadoras. `204`. Pasadas las 24 horas, el del mismo sorteo contesta igual y no escribe nada | Con el token |
+| `PUT /v1/sala/<id>/campana/resultado` | Comprueba el resultado en la red y guarda las ganadoras y el comprobante, si es el de ese sorteo. `204`. Pasadas las 24 horas, el del mismo sorteo contesta igual y no escribe nada | Con el token |
 | `GET /v1/sala/<id>/campana/resultado` | Devuelve `{"sorteo","ganadoras","comprobante"}`, o `404` mientras no hay | Sin token. Se recuerda 2 segundos en el borde |
 | `POST /v1/sala/<id>/campana/quitar` | JSON `{"n","motivo"}`: saca a una persona antes del sello. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/quitadas` | `{"quitadas":[{"cuenta","motivo","n"?,"d"?}]}`: a quiénes se quitó, la última arriba, con su número y su nombre cifrado | Con el token. Nunca se recuerda (`no-store`) |
@@ -187,7 +187,14 @@ El panel no anuncia un cambio que no ocurrió: mantiene el paso anterior y permi
 en orden, las direcciones de `RPC_MAINNET`; en la de prueba se usa el RPC de `src/stellar/deployments.json`. Cada intento
 tiene un tope de diez segundos y se hace en el Worker, nunca dentro del objeto persistente.
 
-`PUT /v1/sala/<id>/campana/resultado` recibe `{"sorteo","comprobante"}`. El comprobante empieza con `/verificar.html`.
+`PUT /v1/sala/<id>/campana/resultado` recibe `{"sorteo","comprobante"}`. El comprobante es el enlace de Cómo se eligió que ven los
+celulares, sin el dominio y con la forma exacta que arma el sitio: `/verificar.html#<comprobante>`, o con el modo del sorteo delante,
+`/verificar.html?modo=<modo>#<comprobante>` (`src/comprobante.ts`). Cualquier otra página, otra búsqueda, un fragmento que no se puede
+leer o uno que abierto pasa de 512 KB contesta `400 {"error":"forma"}`. El Worker lo abre y mira que sea de ese sorteo: la red de la
+campaña, el contrato vigente del que leyó y el mismo número. Si es de otro, `409 {"error":"distinto"}` y queda el que estaba. Lo demás
+que diga el comprobante no se mira acá: lo comprueba la página que lo abre. Un enlace corto no se acepta, porque su clave no llega
+nunca a un servidor y no se podría saber de qué sorteo es. El sitio no manda ninguno. El celular y lo que él recuerda usan la misma
+regla para la página (`src/campana/camino-comprobante.ts`): lo que no lleva a la de comprobar se descarta y lo demás sigue.
 El Worker vuelve a leer el contrato: no acepta cuentas ni índices ganadores del cuerpo. La sala comprueba el número del
 sorteo, la cantidad y los índices, y traduce los puestos con su propia lista sellada. Sin sello o sin resultado en la red,
 contesta `409 {"error":"sin-resultado"}`. Una diferencia con lo ya sellado o sorteado da `409 {"error":"distinto"}`.
@@ -764,7 +771,8 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    del sorteo sí se corre con el mismo pago, hasta 12 horas después de abrir y mientras el evento no esté sellado: más allá, o si no
    se sabe la hora de abrir, es el mismo `409`. Las horas de antes las dice la campaña guardada en Tus campañas y, si no está, las
    columnas `abre_ms` y `sorteo_ms` de `activar_nota`.
-   Las horas quedan fijas recién al entregar la firma: si la activación falló antes, se pueden cambiar. Cambiar otra cosa (los
+   Las horas quedan fijas en la misma jugada que guarda la campaña en Tus campañas, justo antes de entregar la firma: si algo falló
+   antes, o si no se pudo guardar, se pueden cambiar. Cambiar otra cosa (los
    premios, el lugar, la hora de cierre) no pasa por acá, y el nombre del evento no se compara con las horas: uno sin el día en el
    nombre vale igual. Los archivos ya firmados siguen creando su sala. Un sitio que no conoce este motivo dice que no hay conexión.
 4c. El mismo texto otra vez: si la cuenta ya tiene guardada en Tus campañas la firma de este mismo texto, y es la que la sala haría

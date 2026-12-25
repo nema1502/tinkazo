@@ -7,6 +7,7 @@ import { codigosDeEntrega } from "./campana-org";
 import type { Sala } from "./cliente";
 import { miEstadoDePersona } from "./celular-persona";
 import { campanaDePrueba, firmarParaLaPrueba, montarMundo, type MundoDeSala, type SalaDeCampana } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -63,7 +64,7 @@ async function sorteada() {
   lectura.valor = { sello, ganadores: null };
   expect((await poner("sellada", { sorteo: SORTEO })).status).toBe(204);
   lectura.valor = { sello: { ...sello, sorteado: true }, ganadores: [2, 0] };
-  const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" }, cabeceras: auth });
+  const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: comprobanteDePrueba(SORTEO) }, cabeceras: auth });
   expect(guardo.status).toBe(204);
   await mundo.esperarSegundoPlano();
   const ganadoras = [orden[2] as string, orden[0] as string];

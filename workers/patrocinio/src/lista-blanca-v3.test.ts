@@ -123,6 +123,7 @@ describe("la transacción entera", () => {
     ["abrir a nombre de otra", apertura(), { firmante: NORA }, { detalle: "organizador" }],
     ["la firma de otra cuenta", apertura(), { firmaDe: NORA }, { motivo: "firma" }],
     ["otro contrato", apertura(), { contrato: ensayo.contrato }, { detalle: "contrato" }],
+    ["sin el permiso de la cuenta", apertura(), { sinAutorizacion: true }, { detalle: "sin-autorizacion" }],
     ["con memo", apertura(), { memo: "hola" }, { detalle: "memo" }],
     ["dos llamadas juntas", apertura(), { dosOperaciones: true }, { detalle: "operaciones" }],
     ["recursos por encima del tope", apertura(), { resourceFee: 20_000_000 }, { motivo: "fee-alta" }],
