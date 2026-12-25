@@ -104,7 +104,7 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
     expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("Ganaste");
     expect(mundo.raiz.querySelector("#cmp-estado .cmp-premio-resultado")?.textContent).toBe("40 dólares digitales de Alcancía Andina");
     const codigo = mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea");
-    expect(codigo?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(codigo?.textContent).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     expect(codigo?.nextElementSibling).toBe(linea(mundo.raiz));
     expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
     expect(linea(mundo.raiz)?.className).toBe("cmp-apoyo");
@@ -188,7 +188,7 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
     await mundo.disparar(15_000);
     await asentar();
     const codigo = mundo.raiz.querySelector("#cmp-estado .cmp-codigo-linea");
-    expect(codigo?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(codigo?.textContent).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     expect(codigo?.nextElementSibling).toBe(linea(mundo.raiz));
     expect(mundo.raiz.querySelectorAll("#cmp-estado [data-cmp-dolares]")).toHaveLength(1);
     expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
@@ -216,7 +216,7 @@ describe("el anuncio en el celular de quien ganó", () => {
     const estado = mundo.raiz.querySelector("#cmp-estado") as HTMLElement;
     expect(estado.querySelector("h1")?.textContent).toBe("Ganaste");
     expect(estado.querySelector(".cmp-premio-resultado")?.textContent).toBe("40 dólares digitales de Alcancía Andina");
-    expect(estado.querySelector(".cmp-codigo-linea")?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(estado.querySelector(".cmp-codigo-linea")?.textContent).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     expect(estado.querySelector(":scope > .cmp-festejo")).not.toBeNull();
     expect(linea(mundo.raiz)).toBeNull();
     expect(plegado(mundo.raiz)).toBeNull();

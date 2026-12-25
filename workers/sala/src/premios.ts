@@ -27,6 +27,14 @@ import type { Ejecutar } from "./registro";
  * | `anotar`    | apartado | mandado | Lo mismo, y solo cuando el pago apartado ya venció, con margen (`yaVencio`)                      |
  * | dejar       | libre    | libre   | Quien ganó deja su cuenta, o la cambia, con la llave de su celular, pocas veces seguidas          |
  * | `descartar` | libre    | libre   | Quien organiza saca la cuenta que está viendo. Quien ganó puede dejar otra                        |
+ * | `codigo`    | cerrada  | abierta | Quien organiza escribe las cuatro cifras que le muestra quien ganó (solo si la campaña nació así)  |
+ *
+ * **El código abre el premio** (issue 848). En una campaña que nació con esa regla, cada premio empieza cerrado. Quien ganó tiene su código
+ * en el celular, quien organiza no lo recibe de la sala: lo escribe, sin decir de quién es, y la sala contesta de qué puesto era. Con la
+ * fila cerrada no se aparta ni se anota nada (`falta-codigo`). Abrir una fila se guarda y no se deshace: cambiar la cuenta después no la
+ * cierra, porque quien está adelante es la misma persona. Los códigos mal escritos los cuenta la sala: a los cinco seguidos no se prueba
+ * ninguno por un minuto, ni desde otra pestaña ni el código bueno. La regla se decide al crear la sala. Apagar la variable la frena también
+ * en las que ya nacieron, que terminan con el camino de siempre: `conCodigo` es lo que vale en ese momento, y lo dice la sala.
  *
  * La ventana se dice con `quien`, un valor al azar que solo ella tiene: dos ventanas pueden armar el mismo pago en el mismo segundo,
  * con la misma huella, y la que no firma no puede soltar el de la que sí.
@@ -96,6 +104,10 @@ export const SIN_HORA_LIMITE_MS = 3_600_000;
 export const CAMBIOS_POR_MINUTO = 3;
 export const CAMBIOS_POR_HORA = 10;
 
+/** Cuántos códigos mal escritos seguidos frenan, y por cuánto. */
+export const CODIGOS_MAL_SEGUIDOS = 5;
+export const FRENO_DE_LOS_CODIGOS_MS = 60_000;
+
 /** Dieciséis letras que se leen y se dictan sin confundirse. Sin vocales, así cuatro nunca arman una palabra. */
 const LETRAS = "BCDFGHJKLMPQRTXY";
 
@@ -104,15 +116,17 @@ export const letrasNuevas = (): string => [...crypto.getRandomValues(new Uint8Ar
 
 /**
  * Lo más que se guarda por sala son sus ganadoras: una fila por cada una. `dejada` y `apartado` son horas (Unix, milisegundos). `origen`,
- * `secuencia` y `vence` (Unix, segundos) son del pago `limite_tx`, y una sala creada antes de la issue 804 no los tiene.
+ * `secuencia` y `vence` (Unix, segundos) son del pago `limite_tx`, y una sala creada antes de la issue 804 no los tiene. `abierta` es la
+ * hora en que se escribió el código de esa ganadora, solo en una campaña donde el código abre el premio. `comprobado` es 1 cuando la red ya
+ * mostró el pago de un premio mandado (issue 848). Que quien organiza diga que lo pagó por fuera no alcanza: también se busca en la red.
  */
-function crearTabla(sql: Ejecutar): void {
+export function crearTabla(sql: Ejecutar): void {
   sql(
     "CREATE TABLE IF NOT EXISTS campana_premios (linea TEXT PRIMARY KEY, cuenta TEXT, dejada INTEGER, letras TEXT, " +
-      "estado TEXT, destino TEXT, tx TEXT UNIQUE, quien TEXT, apartado INTEGER, origen TEXT, secuencia TEXT, vence INTEGER, limite_tx TEXT)",
+      "estado TEXT, destino TEXT, tx TEXT UNIQUE, quien TEXT, apartado INTEGER, origen TEXT, secuencia TEXT, vence INTEGER, limite_tx TEXT, abierta INTEGER, comprobado INTEGER)",
   );
   const columnas = sql<{ name: string }>("PRAGMA table_info(campana_premios)").map((columna) => columna.name);
-  for (const nueva of ["origen TEXT", "secuencia TEXT", "vence INTEGER", "limite_tx TEXT"]) {
+  for (const nueva of ["origen TEXT", "secuencia TEXT", "vence INTEGER", "limite_tx TEXT", "abierta INTEGER", "comprobado INTEGER"]) {
     if (!columnas.includes(nueva.split(" ")[0] as string)) sql(`ALTER TABLE campana_premios ADD COLUMN ${nueva}`);
   }
   // Cuándo cambió su cuenta cada quien (Unix, milisegundos), en la última hora. En la sala y no en memoria: dormirse no lo borra.
@@ -144,9 +158,49 @@ interface Fila extends Record<string, string | number | null> {
   secuencia: string | null;
   vence: number | null;
   limite_tx: string | null;
+  abierta: number | null;
 }
 
-const COLUMNAS = "cuenta, dejada, letras, estado, destino, tx, quien, apartado, origen, secuencia, vence, limite_tx";
+const COLUMNAS = "cuenta, dejada, letras, estado, destino, tx, quien, apartado, origen, secuencia, vence, limite_tx, abierta";
+
+/** Un dato suelto de la sala, o `null`. */
+const datoDeLaSala = (sql: Ejecutar, k: string): string | null => sql<{ v: string }>("SELECT v FROM sala WHERE k = ?", k)[0]?.v ?? null;
+const guardarDato = (sql: Ejecutar, k: string, v: number): void =>
+  void sql("INSERT INTO sala (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, String(v));
+
+/** La clave que deja una campaña que nació con la regla de que el código abre el premio. */
+export const CLAVE_CODIGO_ABRE = "codigo_abre";
+/** Si esta campaña nació con la regla de que el código de quien ganó abre su premio. Una sala sin la clave termina como siempre. */
+export const elCodigoAbre = (sql: Ejecutar): boolean => datoDeLaSala(sql, CLAVE_CODIGO_ABRE) === "1";
+/** Si ya se escribió el código de esa ganadora. */
+export const estaAbierto = (sql: Ejecutar, linea: string): boolean => (filaDe(sql, linea)?.abierta ?? null) !== null;
+
+/**
+ * Quien organiza escribió un código. `codigos` son los de todas las ganadoras, en el orden de `lineas`, recién calculados: acá no se
+ * guardan ni se devuelven. Contesta el puesto que abrió (o que ya estaba abierto), que no es de nadie, o cuántos segundos falta para
+ * poder probar otro.
+ */
+export function abrirConCodigo(sql: Ejecutar, lineas: readonly string[], codigos: readonly string[], codigo: string, ahora: number): { puesto: number } | "codigo-no-es" | { esperaS: number } {
+  const espera = (hasta: number): { esperaS: number } => ({ esperaS: Math.max(1, Math.ceil((hasta - ahora) / 1000)) });
+  const frenado = Number(datoDeLaSala(sql, "codigo_frena") ?? 0);
+  if (ahora < frenado) return espera(frenado);
+  const puesto = codigos.indexOf(codigo);
+  const linea = lineas[puesto];
+  if (linea === undefined) {
+    const seguidos = Number(datoDeLaSala(sql, "codigo_fallos") ?? 0) + 1;
+    const frena = seguidos >= CODIGOS_MAL_SEGUIDOS;
+    guardarDato(sql, "codigo_fallos", frena ? 0 : seguidos);
+    if (!frena) return "codigo-no-es";
+    guardarDato(sql, "codigo_frena", ahora + FRENO_DE_LOS_CODIGOS_MS);
+    return espera(ahora + FRENO_DE_LOS_CODIGOS_MS);
+  }
+  // Repetir el de una fila abierta contesta lo mismo y no pone en cero los fallos: si no, uno conocido dejaría probar sin freno.
+  if (!estaAbierto(sql, linea)) {
+    sql("INSERT INTO campana_premios (linea, abierta) VALUES (?, ?) ON CONFLICT(linea) DO UPDATE SET abierta = excluded.abierta", linea, ahora);
+    guardarDato(sql, "codigo_fallos", 0);
+  }
+  return { puesto };
+}
 
 function filaDe(sql: Ejecutar, linea: string): Fila | undefined {
   crearTabla(sql);
@@ -184,14 +238,14 @@ function yaVencio(f: Fila, ahora: number): boolean {
 
 /**
  * Los premios de esas ganadoras como los ve quien organiza. Con `vencio` ya puede decir que lo pagó por otro lado, aunque siga en camino.
- * El panel los lee cada pocos segundos: salen todos de una sola lectura de la tabla.
+ * El panel los lee cada pocos segundos: salen todos de una sola lectura de la tabla. `abierta` va solo donde el código abre el premio.
  */
-export function premiosParaElPanel(sql: Ejecutar, lineas: readonly string[], ahora: number): (PremioGuardado & { vencio?: true })[] {
+export function premiosParaElPanel(sql: Ejecutar, lineas: readonly string[], ahora: number, conCodigo = elCodigoAbre(sql)): (PremioGuardado & { vencio?: true; abierta?: boolean })[] {
   crearTabla(sql);
   const filas = new Map(sql<Fila & { linea: string }>(`SELECT linea, ${COLUMNAS} FROM campana_premios`).map((f) => [f.linea, f]));
   return lineas.map((linea) => {
     const f = filas.get(linea);
-    return { ...premioDeLaFila(f), ...(f && yaVencio(f, ahora) ? { vencio: true as const } : {}) };
+    return { ...premioDeLaFila(f), ...(f && yaVencio(f, ahora) ? { vencio: true as const } : {}), ...(conCodigo ? { abierta: (f?.abierta ?? null) !== null } : {}) };
   });
 }
 
@@ -244,7 +298,7 @@ export function descartarCuenta(sql: Ejecutar, linea: string, cuenta: string): "
 }
 
 /** Por qué no se apartó un premio. */
-export type NoSeAparto = "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "reloj";
+export type NoSeAparto = "falta-codigo" | "en-camino" | "mandado" | "de-otro" | "cambio" | "ocupada" | "reloj";
 
 /** Un pago armado: a qué cuenta va, su huella, la ventana que lo armó y la cuenta de quien ganó que esa ventana tenía a la vista. */
 export interface PagoArmado {
@@ -262,17 +316,19 @@ export interface PagoArmado {
  * pedido repetido porque la respuesta se perdió, y la red cobra una sola vez un mismo pago. Con cualquier otro, o desde otra
  * ventana, dice en qué estado está. Con el premio libre tampoco se aparta si:
  *
+ * - `falta-codigo`: en esta campaña el código abre el premio, y el de quien ganó todavía no se escribió.
  * - `de-otro`: ese pago ya es el de otro premio.
  * - `cambio`: quien ganó dejó, cambió o ya no tiene la cuenta que la ventana mostraba. Hay que mirar la nueva.
  * - `ocupada`: el pago de otro premio de esta sala todavía puede entrar.
  * - `reloj`: la hora límite de ese pago ya pasó, o está más lejos de lo que vive un pago. El reloj del aparato que lo armó está corrido.
  */
-export function apartarPremio(sql: Ejecutar, linea: string, p: PagoArmado, ahora: number): "ok" | NoSeAparto {
+export function apartarPremio(sql: Ejecutar, linea: string, p: PagoArmado, ahora: number, conCodigo = elCodigoAbre(sql)): "ok" | NoSeAparto {
   const f = filaDe(sql, linea);
   if (f?.estado) {
     if (f.estado === "mandado") return "mandado";
     return f.estado === "apartado" && f.tx === p.tx && f.destino === p.destino && f.quien === p.quien ? "ok" : "en-camino";
   }
+  if (conCodigo && sigueCerrada(f)) return "falta-codigo";
   if (esDeOtro(sql, linea, p.tx)) return "de-otro";
   if ((f?.cuenta ?? null) !== p.cuenta) return "cambio";
   if (sql("SELECT linea FROM campana_premios WHERE estado = 'apartado' AND linea <> ? AND apartado > ?", linea, ahora - VIDA_DE_UN_PAGO_MS).length > 0) return "ocupada";
@@ -295,22 +351,34 @@ export function apartarPremio(sql: Ejecutar, linea: string, p: PagoArmado, ahora
   return "ok";
 }
 
+/** Si nadie escribió todavía el código de esa ganadora. */
+const sigueCerrada = (f: Fila | undefined): boolean => (f?.abierta ?? null) === null;
+
+/** Hasta cuándo puede entrar todavía algún pago apartado de esta sala, con su margen (Unix, milisegundos). Cero si no hay ninguno. */
+export function hastaQueNoEntreNinguno(sql: Ejecutar): number {
+  crearTabla(sql);
+  const ultimo = sql<{ c: number | null }>("SELECT MAX(apartado) AS c FROM campana_premios WHERE estado = 'apartado'")[0]?.c ?? null;
+  return ultimo === null ? 0 : ultimo + VIDA_DE_UN_PAGO_MS + MARGEN_TRAS_EL_LIMITE_MS;
+}
+
 /** Si ese pago ya está anotado en otro premio. */
 const esDeOtro = (sql: Ejecutar, linea: string, tx: string): boolean => sql("SELECT linea FROM campana_premios WHERE tx = ? AND linea <> ?", tx, linea).length > 0;
 
 /**
  * Quien organiza dice que este premio ya lo pagó por fuera: queda mandado sin que salga nada. `pago` es cuál fue, o `null` si no se sabe.
  * Lo mismo otra vez contesta que sí. Con el premio apartado, solo si el pago apartado ya venció (`yaVencio`): antes, lo que diga quien
- * organiza no lo frena y saldrían los dos.
+ * organiza no lo frena y saldrían los dos. Queda sin comprobar: donde el premio espera a su persona, lo suyo se guarda hasta que la red
+ * muestre ese pago o se cumplan los días. Si a quien ganó no le llegó, todavía puede mostrar que ganó.
  */
-export function anotarPremio(sql: Ejecutar, linea: string, pago: { destino: string; tx: string } | null, ahora: number): "ok" | "en-camino" | "mandado" | "de-otro" {
+export function anotarPremio(sql: Ejecutar, linea: string, pago: { destino: string; tx: string } | null, ahora: number, conCodigo = elCodigoAbre(sql)): "ok" | "falta-codigo" | "en-camino" | "mandado" | "de-otro" {
   const f = filaDe(sql, linea);
   if (f?.estado === "mandado") return f.tx === (pago?.tx ?? null) ? "ok" : "mandado";
   if (f?.estado && !yaVencio(f, ahora)) return "en-camino";
+  if (!f?.estado && conCodigo && sigueCerrada(f)) return "falta-codigo";
   if (pago !== null && esDeOtro(sql, linea, pago.tx)) return "de-otro";
   sql(
     "INSERT INTO campana_premios (linea, estado, destino, tx) VALUES (?, 'mandado', ?, ?) " +
-      "ON CONFLICT(linea) DO UPDATE SET estado = 'mandado', destino = excluded.destino, tx = excluded.tx, " +
+      "ON CONFLICT(linea) DO UPDATE SET estado = 'mandado', destino = excluded.destino, tx = excluded.tx, comprobado = NULL, " +
       "quien = NULL, apartado = NULL, origen = NULL, secuencia = NULL, vence = NULL, limite_tx = NULL",
     linea,
     pago?.destino ?? null,
@@ -319,11 +387,11 @@ export function anotarPremio(sql: Ejecutar, linea: string, pago: { destino: stri
   return "ok";
 }
 
-/** El pago `tx` salió. `false` si ese premio no se apartó para ese pago: no se toca nada. */
-export function premioMandado(sql: Ejecutar, linea: string, tx: string): boolean {
+/** El pago `tx` salió. `false` si ese premio no se apartó para ese pago: no se toca nada. `visto`: la red mostró un pago que la sala leyó antes de que saliera. */
+export function premioMandado(sql: Ejecutar, linea: string, tx: string, visto = false): boolean {
   const f = filaDe(sql, linea);
   if (!f?.estado || f.tx !== tx) return false;
-  sql("UPDATE campana_premios SET estado = 'mandado' WHERE linea = ? AND tx = ?", linea, tx);
+  sql(`UPDATE campana_premios SET estado = 'mandado'${visto ? ", comprobado = 1" : ""} WHERE linea = ? AND tx = ?`, linea, tx);
   return true;
 }
 
@@ -391,7 +459,8 @@ export function aplicarLoQueDijo(sql: Ejecutar, linea: string, tx: string, dijo:
   const f = filaDe(sql, linea);
   const p = porComprobar(sql, linea, tx);
   if ("como" in p) return p;
-  if (dijo === "entro") return premioMandado(sql, linea, tx) ? { como: "mandado" } : { como: "distinto" };
+  // De uno que se apartó solo con su huella no se sabe todavía si era el de este premio: eso lo mira la sala después (`pagosSinComprobar`).
+  if (dijo === "entro") return premioMandado(sql, linea, tx, p.limite !== null) ? { como: "mandado" } : { como: "distinto" };
   if (dijo === "fallo") return liberar(sql, linea, tx) && { como: "fallo" };
   if (dijo === "nunca" && p.limite !== null && ahora > p.limite.vence * 1000) return liberar(sql, linea, tx) && { como: "no-salio" };
   const confirmable = dijo === "uno-dice-nunca" && p.limite !== null && f !== undefined && yaVencio(f, ahora);

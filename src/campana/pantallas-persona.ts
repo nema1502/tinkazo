@@ -6,9 +6,9 @@
  * (`partes-del-celular.ts`).
  */
 
-import { boton, parrafo, type OlvidoDeLaPersona } from "./adentro";
+import type { OlvidoDeLaPersona } from "./adentro";
 import type { BotonDeGoogle, DepsDelCelular, SesionDelCelular } from "./celular";
-import { caja } from "./piezas";
+import { boton, caja, parrafo } from "./piezas";
 import { ponerAbrirAfuera } from "./abrir-en-app";
 import { CLAVES_DE_ENTRADA } from "./previa";
 

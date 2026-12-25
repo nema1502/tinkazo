@@ -202,6 +202,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
   function montarElBoton(l: HTMLElement, x: LlaveParaLaVentana): void {
     /** El perfil del último token que entregó Google en esta ventana. */
     let perfil: PerfilDeGoogle | null = null;
+    /** Ese token, solo hasta que entra: con él la sala dice si tiene un premio esperando (`src/ui/premio-esperando.ts`). */
+    let recien: unknown = null;
     montado = x.montarIngreso(l, {
       proposito: "entrar",
       cliente: x.cliente,
@@ -216,6 +218,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
           m.cargarElGuionDeGoogle().then((g) =>
             conOido(conSuAncho(g), (token) => {
               perfil = perfilDelToken(token);
+              if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") recien = token;
             }),
           ),
         ),
@@ -247,6 +250,11 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
         montado = null;
         v.cerrar(true);
         o.alEntrar(datos);
+        if (import.meta.env.VITE_CUENTA_DEL_PREMIO === "1") {
+          const token = recien;
+          recien = null;
+          void import("../ui/premio-esperando").then((m) => m.preguntarConGoogle(token, datos.sujeto)).catch(() => undefined);
+        }
       },
       alFallar: (f) => {
         // Con su código si es nuestro, como en el ingreso de la llave. Lo de la persona (otra cuenta, mucho tiempo) no lleva.

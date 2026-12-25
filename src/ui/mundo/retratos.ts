@@ -37,7 +37,7 @@ export function prepararRetratos(): void {
 
 /** Copia el retrato en un lienzo de la página, a la medida en que se ve. */
 export function copiar(r: HTMLCanvasElement, lado: number, aire?: Aire): HTMLCanvasElement {
-  const c = nodo("canvas", "fig mu-retrato"), p = c.getContext("2d"), px = Math.min(r.width, Math.max(24, Math.round(lado * Math.min(3, window.devicePixelRatio || 1))));
+  const c = nodo("canvas", "fig mu-retrato"), p = c.getContext("2d"), px = Math.min(r.width, Math.max(24, Math.round(lado * Math.min(3, devicePixelRatio || 1))));
   c.width = c.height = px;
   c.setAttribute("aria-hidden", "true");
   if (!p) return c;
@@ -109,7 +109,7 @@ export function ponerPersona(caja: HTMLElement, clave: Clave | null, o: EnSuLuga
   if (r) caja.replaceChildren(copiar(r, o.lado, o.aire));
   else sinRetrato(caja, clave, o.aire);
   // El chico ya es su muñeco: se ve mientras llega el nítido.
-  if (r && r.width >= Math.min(NITIDO, o.lado * (window.devicePixelRatio || 1))) return;
+  if (r && r.width >= Math.min(NITIDO, o.lado * (devicePixelRatio || 1))) return;
   if (!pide || clave === null || !puedeLlegar()) return;
   const pedir = (quedan: number): void => void pedirRetratos([clave]).then(([hecho]) => {
     // Mientras tanto ese lugar pudo pasar a ser de otra persona, o ya tenerlo.
@@ -172,7 +172,7 @@ export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado
   const figura = caja.querySelector<SVGElement>(":scope > .fig");
   if (clave === null || !puedeLlegar()) return;
   // Pocos tamaños, así el mismo sirve en la fila y en su ventana.
-  const pide = lado * Math.min(2, window.devicePixelRatio || 1), mide = [160, 256, 384].find((m) => m >= pide) ?? 512, llave = [pose, oro, mide, clave].join("|");
+  const pide = lado * Math.min(2, devicePixelRatio || 1), mide = [160, 256, 384].find((m) => m >= pide) ?? 512, llave = [pose, oro, mide, clave].join("|");
   const poner = (r: HTMLCanvasElement, deUna: boolean): void => {
     const nueva = copiar(r, mide);
     nueva.style.cssText = EN_EL_CUADRO[pose] ?? "";

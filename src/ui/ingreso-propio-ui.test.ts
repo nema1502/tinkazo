@@ -669,6 +669,29 @@ describe("con el ingreso propio en Oficial", () => {
     }
   });
 
+  it("la línea que lleva a quien ganó a su código no deja esperando para siempre el aviso del final (issue 848)", async () => {
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+      linea.dataset.cobro = "oferta";
+      document.body.prepend(linea);
+      const aviso = (): string | null | undefined => document.querySelector(".wallet-notice.bad p")?.textContent;
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(aviso()).toBe(p.t("loginAbrirFallo")), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      document.querySelector<HTMLButtonElement>(".wallet-notice.bad button")?.click();
+      expect(aviso()).toBe(p.t("loginTrasElSorteo"));
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(aviso()).toBe(p.t("loginAbrirFallo"));
+      expect(linea.isConnected).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
   it("con el resultado en grande abierto nada recarga ni avisa, y lo que se contestó con la lista sellada no queda encima del show (#793)", async () => {
     try {
       const p = await sinLaVentana(noBaja, contesta);

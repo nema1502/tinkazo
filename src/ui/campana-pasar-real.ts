@@ -16,7 +16,8 @@ import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sa
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
-import { listaBloqueada, parseNames, setList } from "./participants";
+import { listaBloqueada, olvidarBorrador, parseNames, setList } from "./participants";
+import { CLAVE_DE_LA_NOCHE } from "./noche-guardada";
 import { actualizarLugares, ponerPremio } from "./premios";
 import { modoTurnosActivo, ponerModoTurnos } from "./turnos";
 import { claveDeSellar, currentSession } from "./wallet-ui";
@@ -130,6 +131,22 @@ export function alApartarReal(s: SalaDeCampana): void {
   fijarCantidadDeLaCampana(false);
   const e = entradaDelEvento(s.red, s.evento, undefined, null);
   if (e !== null && e.huella !== "" && e.huella === huellaDe(parseNames()) && !listaBloqueada()) setList("");
+}
+
+/** Hacer otro sorteo: la herramienta de siempre se abre de nuevo, sin la lista, el premio ni el resultado de la campaña que se apartó. */
+export function otroSorteoReal(): void {
+  olvidarBorrador();
+  try {
+    sessionStorage.removeItem(CLAVE_DE_LA_NOCHE);
+  } catch {
+    /* sin almacenamiento no había nada guardado */
+  }
+  const u = new URL(location.href);
+  u.searchParams.delete("campana");
+  u.hash = "sortear";
+  // Cambiar solo lo que sigue al numeral no carga la página de nuevo.
+  history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
+  location.reload();
 }
 
 /** Se dejó la campaña: el cuadro es el de siempre y la cantidad de ganadoras se puede cambiar. */

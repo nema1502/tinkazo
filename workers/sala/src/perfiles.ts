@@ -11,7 +11,8 @@
  * existiera el perfil, y lo firmado no se contradice.
  *
  * Este archivo solo decide si está prendido, lee las bases firmadas, limpia y guarda. No tiene ninguna función que lea,
- * liste, cuente ni borre perfiles, y ninguna ruta de la sala los devuelve. No depende de Cloudflare: se prueba en Node con
+ * liste, cuente ni borre perfiles, y ninguna ruta de la sala los devuelve. Quien sí los lee, solo para saber de quién es un premio,
+ * es `premios-de-personas.ts`. No depende de Cloudflare: se prueba en Node con
  * un SQLite en memoria.
  */
 import { personasPrendido } from "./personas";

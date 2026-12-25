@@ -6,7 +6,7 @@
 import { horaTexto, textoDelPremio } from "./formato";
 import type { MemoriaDeCampana, PremioRecordado } from "./memoria";
 import { CLAVES_DE_PASO, type PasoDeCampana, type TipoDePaso } from "./modelo";
-import { caja, conDestacado, marcoDelAviso, marcaDeTilde, paraSeguir, rotulosChicos } from "./piezas";
+import { boton, caja, conDestacado, marcaDeTilde, marcoDelAviso, paraSeguir, parrafo, rotulosChicos } from "./piezas";
 import { pintarReglas, ponerElLogo, sustituir } from "./previa";
 import type { DepsDelCelular, Fase, MotivoDeAlta } from "./celular";
 import type { Lang } from "../idioma";
@@ -54,14 +54,6 @@ export function seccion(raiz: HTMLElement, selector: string, clase: string): HTM
   return encontrada;
 }
 
-export function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
-  const p = document.createElement("p");
-  if (clase) p.className = clase;
-  p.textContent = texto;
-  raiz.append(p);
-  return p;
-}
-
 export function titulo(raiz: HTMLElement, texto: string, nivel: "h1" | "h2" = "h1"): void {
   const elemento = document.createElement(nivel);
   elemento.textContent = texto;
@@ -75,18 +67,8 @@ export function tituloConLogo(raiz: HTMLElement, deps: DepsDelCelular, clave: st
   titulo(raiz, deps.tx(clave));
 }
 
-export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
-  const elemento = document.createElement("button");
-  elemento.type = "button";
-  elemento.className = clase;
-  elemento.textContent = texto;
-  elemento.addEventListener("click", alHacer);
-  raiz.append(elemento);
-  return elemento;
-}
-
 /** Traduce el motivo con claves completas para que el armado del sitio las incluya. */
-export function textoDeErrorDeAlta(deps: DepsDelCelular, motivo: MotivoDeAlta, textoDelLimite?: string): string {
+export function textoDeErrorDeAlta(deps: { tx: DepsDelCelular["tx"]; persona?: unknown }, motivo: MotivoDeAlta, textoDelLimite?: string): string {
   // El límite del servicio de cuentas dice cuánto hay que esperar.
   if (motivo === "limite" && textoDelLimite) return textoDelLimite;
   // En una campaña de personas el tope puede ser el de la propia persona (volvió a entrar muchas veces en la hora) y no el de la

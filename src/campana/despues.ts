@@ -7,10 +7,10 @@
  * `partes-del-celular.ts`.
  */
 
-import { boton, parrafo, pintarResultado, pintarTerminoSinResultado, premioDeQuienGano, seccion, tituloConLogo } from "./adentro";
+import { pintarResultado, pintarTerminoSinResultado, premioDeQuienGano, seccion, tituloConLogo } from "./adentro";
 import type { DepsDelCelular, MotivoDeSalida } from "./celular";
 import type { MemoriaDeCampana } from "./memoria";
-import { caja, conDestacado } from "./piezas";
+import { boton, caja, conDestacado, parrafo } from "./piezas";
 import type { VarianteDeGanaste } from "./premio";
 import { sustituir } from "./sustituir";
 
@@ -100,12 +100,12 @@ export function pintarGano(
 }
 
 /** Cuatro cifras, y nada más: lo que la sala da a quien ganó. Cualquier otra cosa no se muestra. */
-const ES_CODIGO = /^[0-9]{4}$/u;
+const ES_CODIGO = /^\d{4}$/;
 
-/** El código de entrega de quien ganó, con la línea que dice que se lo muestre a quien organiza. Sin código válido no pone nada y dice false. */
+/** El código de entrega de quien ganó, con la línea que dice para quién es. Sin código válido no pone nada y dice false. */
 function lineaDelCodigo(destino: HTMLElement, deps: DepsDelCelular, codigo: string | null | undefined): boolean {
-  if (!codigo || !ES_CODIGO.test(codigo)) return false;
-  conDestacado(parrafo(destino, "", "cmp-apoyo cmp-codigo-linea"), deps.tx("cpTuCodigo"), "codigo", codigo, "cmp-hora cmp-codigo");
+  if (!codigo?.match(ES_CODIGO)) return false;
+  conDestacado(parrafo(destino, "", "cmp-apoyo cmp-codigo-linea"), sustituir(deps.tx("cpTuCodigo"), { empresa: deps.campana.empresa.nombre, codigo: "{codigo}" }), "codigo", codigo, "cmp-hora cmp-codigo");
   return true;
 }
 

@@ -9,6 +9,7 @@
  */
 import type { MotivoDeSalida } from "../../workers/sala/src/campana";
 import { seVeDesde } from "../campana/de-quien";
+import { estaAparte, noPisar, sinLaQueEspera } from "../campana/premios-aparte";
 import { conAforo } from "../campana/cobro-evento";
 import { type Campana, leerCampana } from "../campana/modelo";
 import { generarClave } from "./cifra";
@@ -32,6 +33,8 @@ export type RedDeCampana = "mainnet" | "testnet";
 export interface SalaDeCampana extends Sala {
   evento: string;
   red: RedDeCampana;
+  /** Con premios que esperan a su persona, `vence` es hasta cuándo esperan y acá queda el día de siempre. */
+  venceSinEspera?: number;
 }
 /**
  * Por qué la sala no creó la campaña. `personas-apagadas` es que la sala no tiene prendidas las campañas de personas (o las
@@ -131,6 +134,9 @@ const ES_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
  *
  * `intento` es el token que inventa esta compu para este archivo y que se repite en cada reintento: si la sala llegó a
  * crearse pero la respuesta se perdió, el pedido repetido vuelve a recibir esa misma sala en vez de `ya-existe`.
+ *
+ * `codigo` le dice a la sala que este sitio sabe abrir cada premio en dólares con el código de quien ganó (`ui/campana-codigo-escrito.ts`).
+ * Una sala de antes no lo mira.
  */
 export async function crearCampanaEnSala(
   archivo: { texto: string; firma: string },
@@ -138,7 +144,7 @@ export async function crearCampanaEnSala(
   dep: DependenciasOrg = {},
   servicio = servicioDeSala(),
 ): Promise<{ ok: true; sala: SalaDeCampana } | { ok: false; motivo: FallaAlCrear }> {
-  const cuerpo = JSON.stringify({ texto: archivo.texto, firma: archivo.firma, ...(de.intento ? { intento: de.intento } : {}) });
+  const cuerpo = JSON.stringify({ texto: archivo.texto, firma: archivo.firma, codigo: true, ...(de.intento ? { intento: de.intento } : {}) });
   const cabeceras: Record<string, string> = { "Content-Type": "application/json" };
   if (de.anterior) cabeceras.Authorization = `Bearer ${de.anterior}`;
   const r = await llamar(dep, `${servicio}/v1/campana`, { method: "POST", headers: cabeceras, body: cuerpo });
@@ -461,7 +467,7 @@ function leerFila(x: unknown): EquipoDeSala | null {
 }
 
 /** Una vuelta de la lista: las filas con versión mayor que `desde`, o `null` si el pedido falló o alguna fila no tiene la forma de una fila. */
-async function leerVuelta(s: Sala, desde: number, dep: DependenciasOrg): Promise<EquipoDeSala[] | null> {
+export async function leerVuelta(s: Sala, desde: number, dep: DependenciasOrg): Promise<EquipoDeSala[] | null> {
   const r = await llamar(dep, rutaDe(s, `/equipos?desde=${desde}`), { headers: auth(s) });
   if (!r || !r.ok) return null;
   const x: unknown = await r.json().catch(() => null);
@@ -647,14 +653,15 @@ export async function avisarEnSala(s: Sala, cuenta: string, dep: DependenciasOrg
 }
 
 /** Por qué la sala no dio los códigos de entrega, además de las fallas de siempre. */
-export type FallaDeCodigos = FallaDeSala | "fase" | "no-es-de-personas";
+export type FallaDeCodigos = FallaDeSala | "fase" | "no-es-de-personas" | "se-escribe";
 
 const ES_CODIGO_DE_ENTREGA = /^[0-9]{4}$/u;
 
 /**
  * Los códigos de entrega de las ganadoras de una campaña de personas, en orden de puesto. Solo quien organiza los pide (con
  * el token de la sala) y se leen en cada pedido: la sala los recalcula y no los guarda. `fase` es que todavía no se sorteó y
- * `no-es-de-personas` que la sala es de cuentas. Una respuesta buena exige cuatro cifras en cada código y que ninguno se
+ * `no-es-de-personas` que la sala es de cuentas. `se-escribe`: en esta campaña el código abre el premio, así que la sala no los da nunca
+ * y quien organiza escribe el que le muestran. Una respuesta buena exige cuatro cifras en cada código y que ninguno se
  * repita: si no, es `red`, porque no sirve para entregar nada. El código no se escribe en ningún lado.
  */
 export async function codigosDeEntrega(s: Sala, dep: DependenciasOrg = {}): Promise<string[] | FallaDeCodigos> {
@@ -663,7 +670,7 @@ export async function codigosDeEntrega(s: Sala, dep: DependenciasOrg = {}): Prom
   if (!r) return "red";
   if (r.status === 409) {
     const motivo = await motivoDe(r);
-    return motivo === "fase" || motivo === "no-es-de-personas" ? motivo : "rechazo";
+    return motivo === "fase" || motivo === "no-es-de-personas" || motivo === "se-escribe" ? motivo : "rechazo";
   }
   if (!r.ok) return fallaDe(r);
   const x = (await r.json().catch(() => null)) as { codigos?: unknown } | null;
@@ -1038,7 +1045,8 @@ function leerSala(x: unknown, red: RedDeCampana, ahora: number): SalaDeCampana |
   if (typeof servicio !== "string" || !SERVICIOS.test(servicio)) return null;
   if (typeof evento !== "string" || !ES_EVENTO.test(evento)) return null;
   if (x.red !== red) return null;
-  return { id, token, clave, vence, servicio, evento, red };
+  const deSiempre = x.venceSinEspera;
+  return { id, token, clave, vence, servicio, evento, red, ...(esEntero(deSiempre) && deSiempre < vence ? { venceSinEspera: deSiempre } : {}) };
 }
 
 function leerMemoria(x: unknown, red: RedDeCampana, ahora: number): MemoriaDeOrg | null {
@@ -1140,8 +1148,9 @@ export function guardarOrg(a: Almacen | null, m: MemoriaDeOrg, ahora: number = D
   // La sala en curso es de otra cuenta, se entiende y no venció: se aparta en lugar de pisarse.
   if (duenaDeLaActual !== null && duenaDeLaActual !== cuenta && leerMemoria(todo[red], red, ahora) !== null) {
     otras = [todo[red], ...otras.filter((x) => cuentaDeLaMemoria(x) !== duenaDeLaActual)];
-  }
+  } else noPisar(todo, red, m, ahora);
   todo[red] = m;
+  sinLaQueEspera(todo, red, m.sala.id);
   ponerLasOtras(todo, red, recortarLasOtras(otras, red, ahora));
   escribirTodo(a, todo);
 }
@@ -1156,7 +1165,9 @@ const idDeLaMemoria = (x: unknown): string | null => (esObjeto(x) && esObjeto(x.
  */
 export function borrarOrg(a: Almacen | null, red: RedDeCampana, cuenta?: string | null, id?: string): void {
   const todo = leerTodo(a);
-  if (cuenta === undefined || (todo[red] !== undefined && seVeDesde(cuentaDeLaMemoria(todo[red]), cuenta))) {
+  // La que se deja puede estar a un costado, si otra pestaña fue a mandar un premio: la que está en curso es otra y no se toca.
+  if (id !== undefined && idDeLaMemoria(todo[red]) !== id && estaAparte(todo, red, id)) sinLaQueEspera(todo, red, id);
+  else if (cuenta === undefined || (todo[red] !== undefined && seVeDesde(cuentaDeLaMemoria(todo[red]), cuenta))) {
     delete todo[red];
   } else {
     const sale = (x: unknown): boolean => (cuenta === null ? id !== undefined && idDeLaMemoria(x) === id : seVeDesde(cuentaDeLaMemoria(x), cuenta));

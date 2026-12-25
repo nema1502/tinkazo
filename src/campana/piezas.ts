@@ -7,6 +7,26 @@ export function caja(clase: string): HTMLDivElement {
   return elemento;
 }
 
+/** Un renglón al final de `raiz`. */
+export function parrafo(raiz: HTMLElement, texto: string, clase = ""): HTMLParagraphElement {
+  const p = document.createElement("p");
+  if (clase) p.className = clase;
+  p.textContent = texto;
+  raiz.append(p);
+  return p;
+}
+
+/** Un botón al final de `raiz`. */
+export function boton(raiz: HTMLElement, texto: string, clase: string, alHacer: () => void): HTMLButtonElement {
+  const elemento = document.createElement("button");
+  elemento.type = "button";
+  elemento.className = clase;
+  elemento.textContent = texto;
+  elemento.addEventListener("click", alHacer);
+  raiz.append(elemento);
+  return elemento;
+}
+
 /**
  * Escribe una plantilla con un dato en su propio elemento, para que el número o la hora se vean más grandes.
  * El texto completo sigue siendo el mismo: quien usa un lector de pantalla oye la frase entera.

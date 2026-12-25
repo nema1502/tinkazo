@@ -18,7 +18,9 @@ import { festejar } from "./festejo";
 import { completarEnDolares, DURA_EL_ANUNCIO_MS, type MemoriaDelPlegado } from "./ganaste-dolares";
 import type { Campana } from "./modelo";
 import * as premio from "./premio";
+import { TEXTOS_DEL_COBRO } from "../ui/cobro";
 import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_CREAR_CAMPANA } from "./textos-crear";
 import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
@@ -105,7 +107,7 @@ describe("Ganaste en una campaña de personas con el premio en dólares", () => 
     const { raiz, deps } = preparar(conDolares());
     const bloque = ganaste(raiz, deps);
     const codigo = bloque.querySelector<HTMLElement>(".cmp-codigo-linea");
-    expect(codigo?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
+    expect(codigo?.textContent).toBe(`Este código es para Alcancía Andina. Mostráselo: ${CODIGO}`);
     const direccion = codigo?.nextElementSibling;
     expect(direccion).toBe(linea(bloque));
     expect(direccion?.tagName).toBe("P");
@@ -451,9 +453,9 @@ describe("donde no corresponde no aparece nada", () => {
 });
 
 describe("los textos de Ganaste con dólares", () => {
-  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
+  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdVisto", "gdRecibir"];
 
-  it("son diez, con las mismas claves en los dos idiomas", () => {
+  it("son ocho, con las mismas claves en los dos idiomas", () => {
     expect(Object.keys(ES)).toEqual(CLAVES);
     expect(Object.keys(EN)).toEqual(CLAVES);
   });
@@ -466,9 +468,8 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
       gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
       gdAbrir: "Abrir Tinkazo",
+      gdVisto: "Listo, {empresa} ya vio tu código.",
       gdRecibir: "Recibir mi premio",
-      gdOtraApp: "Quiero recibirlo en otra app",
-      gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
     });
     expect(EN).toEqual({
       gdDireccion: "And give them the address where you receive digital dollars.",
@@ -477,16 +478,15 @@ describe("los textos de Ganaste con dólares", () => {
       gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
       gdPaso3: "In your account, tap Copy and give that address to the organizer.",
       gdAbrir: "Open Tinkazo",
+      gdVisto: "Done, {empresa} has seen your code.",
       gdRecibir: "Get my prize",
-      gdOtraApp: "I want it in another app",
-      gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
     });
   });
 
   it("no llevan signos prohibidos, huecos sin llenar ni palabras técnicas o de juegos de azar", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const clave of CLAVES) {
-        const dicho = TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "";
+        const dicho = (TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "").replace("{empresa}", "Alcancía Andina");
         expect(dicho.trim().length, `${idioma}.${clave}`).toBeGreaterThan(0);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/[;«»"“”—–·→¡!{}]/u);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/\b(?:billetera|wallet|cadena|blockchain|firma|signature|token|contrato|contract|usdc|stellar|hash)\b/iu);
@@ -531,7 +531,7 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
   beforeEach(() => vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1"));
   afterEach(() => vi.unstubAllEnvs());
 
-  it("una sola acción, Recibir mi premio, que lleva la sala y abre en otra pestaña, y otra app queda plegada debajo", () => {
+  it("una sola acción, Recibir mi premio, que lleva la sala y abre en otra pestaña, sin ofrecer otra app ni pasar una dirección", () => {
     for (const idioma of ["es", "en"] as const) {
       const { raiz, deps } = preparar(conDolares(), { idioma });
       ganaste(raiz, { ...deps, sala: "AbCd1234" });
@@ -544,12 +544,8 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
       expect([a?.target, a?.rel]).toEqual(["_blank", "noopener noreferrer"]);
       // En la barra pegada abajo va solo el botón: con algo más tapa el código, que es lo que se le muestra a quien organiza.
       expect([...(acciones[0]?.children ?? [])]).toEqual([a]);
-      const otra = raiz.querySelectorAll<HTMLDetailsElement>("details");
-      expect(otra).toHaveLength(1);
-      expect(acciones[0]?.nextElementSibling).toBe(otra[0]);
-      expect(otra[0]?.open).toBe(false);
-      expect([otra[0]?.querySelector("summary")?.textContent, otra[0]?.querySelector("p")?.textContent]).toEqual([textos.gdOtraApp, textos.gdOtraAppPaso]);
-      expect(raiz.textContent).not.toContain(textos.gdDireccion);
+      expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+      expect(raiz.textContent).not.toMatch(/otra app|direcci[oó]n|another app|address/iu);
       expect(raiz.textContent).toContain(CODIGO);
     }
   });
@@ -561,17 +557,13 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
     expect(raiz.querySelector("a.primary")?.getAttribute("href")).toBe(`/?red=oficial&premio=1&cobrar=AbCd1234#cobrar=${clave}`);
   });
 
-  it("si dejó abierto lo de otra app, sigue abierto al pintarse de nuevo", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const memoria: MemoriaDelPlegado = { anuncioHasta: 0 };
-    ganaste(raiz, deps, { memoria });
-    const primero = raiz.querySelector("details") as HTMLDetailsElement;
-    primero.open = true;
-    primero.dispatchEvent(new Event("toggle"));
-    ganaste(raiz, deps, { memoria });
-    const segundo = raiz.querySelector("details") as HTMLDetailsElement;
-    expect(segundo).not.toBe(primero);
-    expect(segundo.open).toBe(true);
+  it("ningún texto de quien gana, ni el que lo explica al armar la campaña, nombra otra app", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const dichos = [...Object.values(TEXTOS_GANASTE_DOLARES[idioma]), ...Object.values(TEXTOS_DEL_COBRO[idioma]), String(TEXTOS_CREAR_CAMPANA[idioma].ccQueEsDolar)];
+      expect(dichos.join(" "), idioma).not.toMatch(/otra app|another app|other app/iu);
+    }
+    expect(TEXTOS_CREAR_CAMPANA.es.ccQueEsDolar).toBe("Un dólar digital equivale a un dólar. Quien gana lo recibe en su cuenta de Tinkazo.");
+    expect(TEXTOS_CREAR_CAMPANA.en.ccQueEsDolar).toBe("A digital dollar is worth one dollar. The winner gets it in their Tinkazo account.");
   });
 
   it("completar de nuevo no suma otra, y con premio en mano o en una campaña de cuentas no aparece nada", () => {

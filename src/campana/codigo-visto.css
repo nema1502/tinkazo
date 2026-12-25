@@ -1,0 +1,6 @@
+/* La marca ya vio el código (codigo-visto.ts): baja con lo de Ganaste en dólares, aparte de la hoja de la página. */
+.cmp-visto { display: flex; align-items: center; justify-content: center; gap: 10px; align-self: stretch; margin: 0; padding: 10px 14px; border-radius: 18px; background: #0b6b4f; color: #fff; font-size: 19px; font-weight: 800; line-height: 1.2; text-align: left; text-wrap: balance; animation: cmp-visto-llega .5s cubic-bezier(.3, 1.6, .5, 1); }
+.cmp-visto:empty { display: block; height: 0; padding: 0; overflow: hidden; background: none; animation: none; }
+.cmp-visto:not(:empty)::before { content: ""; flex: none; width: 13px; height: 7px; margin: -5px 3px 0 4px; border: solid #fff; border-width: 0 0 4px 4px; rotate: -45deg; }
+@keyframes cmp-visto-llega { from { transform: scale(.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cmp-visto { animation: none; } }

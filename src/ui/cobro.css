@@ -1,0 +1,5 @@
+/* La línea que lleva de vuelta al premio (cobro.ts) va en el mismo lugar que los avisos: mientras hay uno, espera debajo sin asomarse.
+   Tampoco está en el momento del sorteo (hidden) ni sobre una ventana abierta, donde taparía el título y la X. */
+.wallet-notice[data-cobro][hidden] { display: none; }
+body:has(.modal-back) .wallet-notice[data-cobro] { display: none; }
+.wallet-notice[data-cobro]:has(~ .wallet-notice:not(.arriba)) { display: none; }

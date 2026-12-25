@@ -295,8 +295,13 @@ describe("en Oficial, un ingreso que falla", () => {
     const { ui } = await cargar();
     await conGoogle(ui);
     await vi.waitFor(() => expect(practicar(), volcado()).toHaveLength(1), esperar);
+    // La línea que lleva a quien ganó a su código no es el aviso, aunque esté antes en la página: se queda.
+    const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+    linea.dataset.cobro = "oferta";
+    document.body.prepend(linea);
     (practicar()[0] as HTMLButtonElement).click();
     expect(aviso()).toBeNull();
+    expect(linea.isConnected).toBe(true);
     await vi.waitFor(() => expect(h.practicar).toBe(1), esperar);
   });
 
