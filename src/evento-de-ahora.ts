@@ -1,6 +1,7 @@
 import { type Lang, getLang } from "./idioma";
 import { comoDireccion, seLee } from "./nombre/reglas";
 import { laPersonaLoPidio } from "./sin-vueltas";
+import { irAPagina, recargarPagina } from "./se-va";
 
 /**
  * La página de un evento que está pasando (#854). Se entra por su dirección con nombre, que abre siempre los últimos sorteos, y esta página
@@ -42,8 +43,8 @@ export function pintarVolverAMirar(vacio: boolean): void {
   b.className = vacio ? "primary s-tecla" : "ghost";
   b.addEventListener("click", () => {
     laPersonaLoPidio();
-    if (dir) location.assign(dir);
-    else location.reload();
+    if (dir) irAPagina(dir);
+    else recargarPagina();
   });
   if (vacio) document.querySelector(".ev-acciones")?.prepend(b);
   else document.querySelector(".ev-cabeza")?.after(b);

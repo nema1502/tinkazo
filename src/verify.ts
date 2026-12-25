@@ -56,6 +56,7 @@ import { sePuede, tieneVideo, yaSePuede } from "./ui/video/se-puede";
 import { conSalida, conTodosSusEstilos } from "./carga-con-salida";
 import { recargarSolo } from "./sin-vueltas";
 import { sabeDescomprimir } from "./sabe-descomprimir";
+import { recargarPagina } from "./se-va";
 
 /**
  * Página de verificación.
@@ -1292,7 +1293,7 @@ export async function offerToFinish(
       const { signature } = await drand.fetchRound(r.ronda, { attempts: 8, delayMs: 1500, fetchFn: conPlazo(fetch, PLAZO_DEL_RELAY_MS) });
       await mandarElSorteoPendiente(anchor, BigInt(proof.id as string), drand.decompressG1(signature), note);
       note.textContent = t("vFinishDone");
-      setTimeout(() => location.reload(), 1200);
+      setTimeout(recargarPagina, 1200);
     } catch (e) {
       btn.disabled = false;
       const { anchorErrorText } = await import("./ui/anchor");

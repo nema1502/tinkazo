@@ -18,6 +18,7 @@ import { misDolaresAparte, quedoUnaGuardada } from "./mis-dolares";
 import { enPlenoMomento } from "./resultado-cerrado";
 import { esSesionPropia, fotoDeLaLista, seTocoLaListaDesde } from "./tecla";
 import { textoDelIngreso } from "./textos";
+import { recargarPagina } from "../se-va";
 
 /** Cuánto vale haber tocado Mis dólares: si entra mucho después, entró para otra cosa. */
 const VALE_MS = 10 * 60_000;
@@ -154,7 +155,7 @@ function abrirSuCuenta(persona: string, correo: string, billetera: Promise<typeo
     const otraVez = document.createElement("button");
     otraVez.type = "button";
     otraVez.className = "tecla";
-    otraVez.addEventListener("click", () => (otraVez.dataset.accion === "recargar" ? location.reload() : void probar()));
+    otraVez.addEventListener("click", () => (otraVez.dataset.accion === "recargar" ? recargarPagina() : void probar()));
     d.pie.append(otraVez);
 
     const pintar = (dice: string, sigue: string, boton: string | null): void => {

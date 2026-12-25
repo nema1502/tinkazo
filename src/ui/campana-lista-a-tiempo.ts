@@ -15,6 +15,7 @@ import { estadoDelPatrocinio, ultimoEstado } from "../stellar/patrocinador";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { enPlenoSorteo } from "./show/en-pleno-sorteo";
 import { currentSession } from "./wallet-ui";
+import { irAPagina } from "../se-va";
 
 const ESCRIBIR_A = "hola@tinkazo.app";
 const ID = "cpo-a-tiempo";
@@ -77,7 +78,7 @@ export function decirATiempo(panel: HTMLElement): () => void {
     escribir.type = "button";
     escribir.className = "ghost";
     escribir.textContent = tx.escribir;
-    escribir.addEventListener("click", () => location.assign(`mailto:${ESCRIBIR_A}?subject=${encodeURIComponent(tx.asunto)}`));
+    escribir.addEventListener("click", () => irAPagina(`mailto:${ESCRIBIR_A}?subject=${encodeURIComponent(tx.asunto)}`));
     lugar.append(escribir);
   };
   /** Al abrir el panel y al entrar con otra cuenta se pregunta, así se sabe con tiempo. En el momento del sorteo, nada. */

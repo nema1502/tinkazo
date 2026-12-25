@@ -25,13 +25,14 @@ import { anotar, AVISO, cuandoSePueda, deEsteAparato, enCompu, enElSorteo, loUlt
 import type { Quien } from "./servicio";
 import { deLosDos, fecha, idioma, partesDe } from "./textos";
 import { tv as tx, type ClaveDeLaVentana as Clave } from "./textos-ventana";
+import { irAPagina } from "../se-va";
 
 /** Qué versión de la casilla se aceptó. Si ese texto cambia, cambia, y el servicio la tiene que conocer antes. */
 export const TEXTO_ACEPTADO = "verificar-2026-12-24";
 /** Cuánto se mira si ya está antes de decir que hay que esperar. */
 export const SI_YA_ESTA_MS = 6_000;
 /** Irse a la página de Didit. Aparte, para las pruebas. */
-export const viaje = { a: (url: string): void => location.assign(url) };
+export const viaje = { a: irAPagina };
 /** Las páginas a las que el servicio deja volver (`vueltaLimpia`). Desde otra, como el enlace con nombre de un evento, se vuelve a la portada. */
 const SE_VUELVE = /^\/(?:en\/)?(?:[a-z]+(?:-[a-z]+){0,4}(?:\.html)?)?$/;
 export const vueltaDe = (ruta: string): string => (SE_VUELVE.test(ruta) ? ruta : "/");

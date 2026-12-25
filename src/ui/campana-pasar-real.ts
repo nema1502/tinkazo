@@ -24,6 +24,7 @@ import { modoTurnosActivo, ponerModoTurnos } from "./turnos";
 import { claveDeSellar, currentSession } from "./wallet-ui";
 import { type DepsDelPaso, type FilaParaReponer, type PasoDeLaCampana, type ContextoDelPaso, crearPaso, reponerLasEtiquetas } from "./campana-pasar";
 import type { SalaDeCampana } from "../sala/campana-org";
+import { recargarPagina } from "../se-va";
 
 const huellaDe = (lineas: readonly string[]): string => bytesToHex(listHash([...lineas]));
 
@@ -163,8 +164,8 @@ export function otroSorteoReal(): void {
   u.searchParams.delete("campana");
   u.hash = "sortear";
   // Cambiar solo lo que sigue al numeral no carga la página de nuevo.
-  history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
-  location.reload();
+  history.replaceState(history.state, "", `${u.pathname}${u.search}${u.hash}`);
+  recargarPagina();
 }
 
 /** Se dejó la campaña: el cuadro es el de siempre y la cantidad de ganadoras se puede cambiar. */

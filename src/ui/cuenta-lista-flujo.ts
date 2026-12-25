@@ -31,6 +31,7 @@ import { pideElPremioAqui } from "./premio-pide";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
 import { esDireccionDeMomento } from "./momentos/direccion";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
+import { recargarPagina } from "../se-va";
 
 /**
  * Cuándo se abre «Dejá tu cuenta lista» (`cuenta-lista.ts`), y las compuertas del sello y del sorteo.
@@ -89,12 +90,12 @@ function billetera(): BilleteraOficial | null {
  * el candado entre pestañas) y la cuenta se lee como en cualquier carga. La lista se guarda sola al irse la página
  * (`participants.ts`). En la herramienta, la dirección dice `#sortear` o `#mis-sorteos`: `/` sola abre la portada.
  */
-export function recargarElPaso(recargar: () => void = () => location.reload()): void {
+export function recargarElPaso(recargar: () => void = recargarPagina): void {
   try {
     const b = document.body;
     // Con la herramienta por momentos, `#lista`, `#premios` y `#listo` también la abren, en el momento en que se estaba.
     if (b.dataset.vista === "app" && !/^#(sortear|mis-sorteos|ta)$/.test(location.hash) && !esDireccionDeMomento(location.hash)) {
-      history.replaceState(null, "", `${location.pathname}${location.search}#${b.dataset.tab === "historial" ? "mis-sorteos" : "sortear"}`);
+      history.replaceState(history.state, "", `${location.pathname}${location.search}#${b.dataset.tab === "historial" ? "mis-sorteos" : "sortear"}`);
     }
   } catch {
     /* sin la dirección, la portada, como cualquier recarga */

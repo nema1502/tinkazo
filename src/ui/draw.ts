@@ -13,7 +13,7 @@ import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta }
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
 import { avisarQueEmpieza, avisarQueMostro, hayPublico, horaDelShow } from "../juntos/puente";
 import { conTope, topeDel3D } from "../games/tope-del-3d";
-import { cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
+import { anotarCierre, cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
 import { puertaDeLaGrabacion, salaALaPar, type Apertura } from "./puerta-de-la-grabacion";
 import { SeFrenoPorOtroSorteo, esDeLaLlaveSegunLaRed, type FinDeLaGrabacion, grabarElSorteo, loQueYaQuedo } from "./grabar-sorteo";
@@ -22,7 +22,7 @@ import { marcarQueEntraParaElAviso, seFueElAviso } from "./aviso-anterior-a-la-v
 import { VUELTAS_DEL_MOMENTO, alSalirDelMomento } from "./al-salir-del-momento";
 import { SALA_EN_CAMINO, capaEnCamino, laSalaMira } from "./tapa-la-sala";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
-import { alCambiarLaMarcha, marcarEnMarcha, soltarLaMarcha, sorteoEnMarcha } from "./sorteo-en-marcha";
+import { alCambiarLaMarcha, marcarEnMarcha, seVolvioDelSorteo, soltarLaMarcha, sorteoEnMarcha, volverDelSorteo } from "./sorteo-en-marcha";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { verifyRoundAsync } from "../protocol/firma";
 import { select } from "../protocol/select";
@@ -401,6 +401,8 @@ async function sortear(adelantado = false): Promise<void> {
                 ejecutar: () => {
                   if (recuperacion?.accion !== accion) return;
                   recuperacion = null;
+                  // Quien había vuelto con Atrás lo pide otra vez: cuando llegue, ve el juego.
+                  volverDelSorteo(false);
                   btn.disabled = true;
                   btn.classList.remove("lista");
                   btn.textContent = t("fetching");
@@ -571,8 +573,16 @@ async function sortear(adelantado = false): Promise<void> {
       // Con premios distintos el primero que se ve es el último lugar (issue #630): el que dice `lugarRecienVisto`.
       const primero = app.drawn.revelados !== undefined ? lugarRecienVisto(winners.length, app.drawn.revelados, sello.prize) : null;
       const delShow = primero === null ? winners : [winners[primero] as number];
-      if (!skipMotion()) avisarQueEmpieza(sello, 1, terminaEn);
+      // La persona ya volvió a la página con Atrás, con la tarjeta puesta o con el número tardando: no se le abre un juego encima, y quien
+      // ganó no espera a que ese juego baje.
+      const sinJuego = seVolvioDelSorteo(sello);
+      if (sinJuego) {
+        tarjeta?.card.hide();
+        tarjeta = null;
+      }
+      if (!skipMotion() && !sinJuego) avisarQueEmpieza(sello, 1, terminaEn);
       playGame(names, delShow, beacon, finish, orden, tarjeta, {
+        ...(sinJuego ? { sinJuego } : {}),
         ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar } } } : {}),
         ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : sello.enUnJuego ? { juntos: winners.map((_, k) => k) } : {}),
       });
@@ -2922,7 +2932,7 @@ function playGame(
   finish: () => void,
   orden: boolean,
   previa: Previa | null = null,
-  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean } = {},
+  extra: { conHora?: { horario: Horario; avisos: Avisos } | null; espectador?: boolean; lugar?: number; anteriores?: readonly number[]; lugares?: readonly number[]; juntos?: readonly number[]; sinResultado?: boolean; sinJuego?: boolean } = {},
 ): void {
   // Lo del video se corre antes de que se vea nada: también con Siguiente premio y Ver de nuevo, y si gana sin juego (#748).
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") avisarQueEmpiezaElJuego();
@@ -2963,7 +2973,7 @@ function playGame(
   if (previa && previa.game !== game) previa.card.update(game);
   const card = previa
     ? previa.card
-    : extra.espectador
+    : extra.espectador || extra.sinJuego
       ? null
       : abrirTarjeta(game, delShow.names.length, winners.length, orden, undefined, undefined, extra.lugar, app.drawn ? { total: app.drawn.winners.length, ...placaYa, juntos: extra.juntos, va: anteriores.length + 1 } : undefined);
   setCardSeconds(card || extra.espectador ? CARD_SECONDS : 0);
@@ -3003,6 +3013,13 @@ function playGame(
     document.dispatchEvent(new Event("tinkazo:destapar"));
     finish();
   };
+  // Quien volvió a la página lo ve ahí, con el botón para seguir.
+  if (extra.sinJuego) {
+    // Lo que se sabe del show es del de antes: la grabación mira esto para decidir.
+    pedirHorario(null);
+    fin();
+    return;
+  }
   // El motor anterior, solo con `?motor=clasico` (los auditores). Arranca recién cuando termina la tarjeta: muestra el estadio
   // apenas monta y su reloj corre desde ahí. No sigue el horario de la sala: en el celular de quien mira no hay show.
   const anterior = (): void => {
@@ -3039,11 +3056,33 @@ function playGame(
     setShowGate(card?.ready ?? null);
     pedirHorario(conHora?.horario ?? null, conHora?.avisos);
   };
+  /**
+   * Quien vuelve a la página con Atrás mientras el juego todavía baja ve quién ganó en el acto, y ese juego ya no se arma. Desde que se
+   * arma se cierra como siempre, con lo que anota el estadio. El celular de quien mira espera a su final (`cancelar`).
+   */
+  const seCierraAntes = (): void => {
+    if (extra.espectador) return;
+    anotarCierre(() => {
+      anotarCierre(null);
+      pedirHorario(null);
+      fin();
+    });
+  };
+  /** Llegó y se arma, o ya no hace falta. */
+  const seArma = (): boolean => {
+    if (cerrado) return false;
+    anotarCierre(null);
+    return true;
+  };
   // El mundo del juego sin WebGL (`games/mundo/`): donde el navegador no lo da, o si el 3D no llegó a bajar o no arrancó. Sigue
   // el mismo horario, así también se ve en el celular de quien mira. Quien ya ganó no está, como en los demás juegos.
   const elMundo = (): void => {
+    if (cerrado) return;
     preparar();
-    void import("../games/mundo").then((m) => m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin)).catch(sinShow);
+    seCierraAntes();
+    void import("../games/mundo")
+      .then((m) => (seArma() ? m.mundoShow(game, sinAnteriores.names, sinAnteriores.winners, beacon, fin) : undefined))
+      .catch(sinShow);
   };
   // El juego en 3D (docs/motores.md) se arma mientras la tarjeta está arriba y espera en la compuerta.
   if (!pixi) {
@@ -3051,12 +3090,13 @@ function playGame(
     return;
   }
   preparar();
+  seCierraAntes();
   // Se lo espera un rato, contado una sola vez para el motor y para el juego. Si no llega, el mundo sin WebGL.
   const tope = topeDel3D(conHora?.horario);
   const hasta = performance.now() + tope;
   void conTope(import("../games/pixi"), tope, null)
     .then(async (m) => {
-      if (!(await m?.playPixi(game, delShow.names, delShow.winners, beacon, fin, Math.max(0, hasta - performance.now())))) elMundo();
+      if (!(await m?.playPixi(game, delShow.names, delShow.winners, beacon, fin, Math.max(0, hasta - performance.now()), seArma))) elMundo();
     }, elMundo)
     .catch(sinShow);
 }

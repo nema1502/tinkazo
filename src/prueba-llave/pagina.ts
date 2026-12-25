@@ -9,6 +9,7 @@ import { pantallaDe, type Aparato, type Estado } from "./estados";
 import type { Flujo, DatosDeEstado } from "./flujo";
 import type { Medidas } from "./medidas";
 import { texto } from "./textos";
+import { irAPagina, recargarPagina } from "../se-va";
 
 /**
  * La página de la prueba de la llave. Pinta una pantalla por estado (`estados.ts`) y reparte los botones. Primero mira si
@@ -214,18 +215,18 @@ async function copiarEnlace(): Promise<void> {
 async function hacer(accion: string): Promise<void> {
   if (accion === "copiar") return copiarEnlace();
   if (accion === "ir") {
-    location.href = "/";
+    irAPagina("/");
     return;
   }
   if (accion === "sin-destino") {
     // La misma página en el modo premio, sin destino ni nota: nadie edita un enlace a mano.
     const { rutaSinDestino } = await import("./destino");
-    location.href = rutaSinDestino(location.pathname, location.search);
+    irAPagina(rutaSinDestino(location.pathname, location.search));
     return;
   }
   const f = flujo;
   if (!f) {
-    if (accion === "empezar") location.reload();
+    if (accion === "empezar") recargarPagina();
     return;
   }
   switch (accion) {

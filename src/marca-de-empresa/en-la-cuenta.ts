@@ -7,6 +7,7 @@ import { DIRECCION_DE_CREAR, conIdiomaYTema } from "./direcciones";
 import { PUESTITO } from "./dibujo";
 import { CLAVE_DEL_FORMULARIO } from "./marca";
 import { tc } from "./textos-camino";
+import { irAPagina } from "../se-va";
 
 /**
  * Soy una empresa, adentro de Tu cuenta: la tercera puerta (`ingreso/puertas.ts`), con el puestito. Dice qué va a pasar: quien ya empezó una
@@ -24,7 +25,7 @@ export function hayAMedias(almacen: Pick<Storage, "getItem"> = localStorage): bo
   }
 }
 
-export function puertaDeEmpresa(ir: (direccion: string) => void = (d) => location.assign(d)): PuertaDeTuCuenta | null {
+export function puertaDeEmpresa(ir: (direccion: string) => void = irAPagina): PuertaDeTuCuenta | null {
   if (!campanasActivo() || enElMomento() || document.body.hasAttribute("data-show")) return null;
   const sala = salaDeCampanaActiva("mainnet"), direccion = sala ? direccionDelPanel(location.search) : conIdiomaYTema(DIRECCION_DE_CREAR, location.search);
   return { texto: tc(sala ? (sala.fase === "sorteada" ? "entregar" : "verMia") : hayAMedias() ? "seguirla" : "soy"), dibujo: PUESTITO, abrir: () => ir(direccion) };

@@ -63,6 +63,7 @@ import { soltarPantallaCompleta } from "./pantalla-completa";
 import { SIN_RESPUESTA, cancelo, codigoMalo, conTope, mailOk, noPermitido } from "./proteger-cuenta";
 import { avisarError } from "../errores/aviso";
 import { contarSegunPrecios } from "./evento-segun-precios";
+import { recargarPagina } from "../se-va";
 
 /**
  * «Dejá tu cuenta lista»: el paso a pantalla completa y obligatorio del modo Oficial.
@@ -2977,7 +2978,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
         if (typeof navigator !== "undefined" && navigator.onLine === false) return pintar();
         recargando = true;
         if (salidas.recargar) salidas.recargar();
-        else location.reload();
+        else recargarPagina();
         return;
       case "dejar-el-pedido":
         if (!esperaDelPedido || esperaDelPedido.dejada) return;

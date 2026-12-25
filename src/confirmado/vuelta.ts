@@ -13,6 +13,7 @@ import { volvio } from "./pedidos";
 import { anotar, cuandoSePueda, loUltimo } from "./seguir";
 import type { Quien } from "./servicio";
 import { abrirLoQueToca, abrirSolo, abrirVentana, esperarElResultado, pantallaAbierta } from "./ventana";
+import { reemplazarPagina } from "../se-va";
 
 const REVISION = "verificationSessionId";
 const NUMERO = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -54,7 +55,7 @@ export async function alVolver(revision: string): Promise<void> {
   const { a } = marcasDe(q.persona);
   marcar(q.persona, { volvio: true });
   // Vuelve a la vista de donde salió, con su lista.
-  if (a && DE_LA_HERRAMIENTA.test(a)) location.replace(a);
+  if (a && DE_LA_HERRAMIENTA.test(a)) reemplazarPagina(a);
   let seAbrio = false;
   cuandoSePueda(() => {
     seAbrio = true;
