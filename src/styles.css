@@ -1128,6 +1128,9 @@
   .ji-error { color: #b00020; font-weight: 700; font-size: 14px; margin: 0; }
   .ji-error[hidden] { display: none; }
   .ji-acciones { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ji-fijo { display: grid; gap: 8px; }
+  .ji-fijo[hidden] { display: none; }
+  .ji-falta { margin: 0; }
   .ji-cerrada { font-weight: 800; margin: 0; }
   .ji-cerrada[hidden] { display: none; }
   .ji-resultado { display: grid; gap: 8px; justify-items: start; padding: 14px; border: var(--bw) dashed var(--ink2); background: var(--card); }

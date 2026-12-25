@@ -3,9 +3,9 @@ import { webcrypto } from "node:crypto";
 import { TextEncoder } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TEXTOS, paginaCelular } from "../../workers/sala/src/pagina";
-import { descifrarNombre, huellaNombre } from "./cifra";
+import { cifrarNombre, descifrarNombre, huellaNombre } from "./cifra";
 import { nombreLimpio, comprobarNombre } from "./filtro";
-import { MAX_PUNTOS_POR_LETRA, entraEnLaSala } from "./nombre-de-sala";
+import { MAX_PUNTOS_POR_LETRA, acortarSinCortarPalabras, entraEnLaSala } from "./nombre-de-sala";
 
 /** La página real, con su documento y sus servicios de navegador simulados. Ninguna prueba sale a la red. */
 const ID = "AbCd1234";
@@ -73,6 +73,7 @@ describe("el teléfono ofrece el nombre guardado (issue 589)", () => {
   });
 });
 
+let anterior = new AbortController();
 function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" = "es", marca = "&t=60"): void {
   // El QR de una pantalla de ahora lleva `t=60`: nombres de hasta 60 letras. Sin esa marca es el de una pantalla anterior.
   window.history.replaceState({}, "", `/${ID}?lang=${idioma}${marca}#${CLAVE}`);
@@ -81,10 +82,29 @@ function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" 
   const js = parsed.querySelector("script")?.textContent ?? "";
   document.head.innerHTML = parsed.head.innerHTML;
   document.body.innerHTML = parsed.body.innerHTML;
+  // La página anterior deja de escuchar, como cuando se cierra.
+  anterior.abort();
+  anterior = new AbortController();
+  const { signal } = anterior, escuchar = document.addEventListener.bind(document);
+  document.addEventListener = (que: string, f: EventListenerOrEventListenerObject) => escuchar(que, f, { signal });
+  // `online` se oye en la ventana, que es la misma para todas las páginas de prueba.
+  const enLaVentana = window.addEventListener.bind(window);
+  window.addEventListener = (que: string, f: EventListenerOrEventListenerObject) => enLaVentana(que, f, { signal });
+  // Cada página toca solo lo suyo, y sus relojes se van con ella. Pregunta cada cuatro segundos: la de una prueba que ya terminó buscaba
+  // sus piezas en la que sigue, o en ninguna.
+  const suyas = new Map([...document.body.querySelectorAll("[id]")].map((x) => [x.id, x]));
+  const pagina = new Proxy(document, {
+    get(d, k) {
+      if (k === "getElementById") return (cual: string) => suyas.get(cual) ?? null;
+      const v: unknown = Reflect.get(d, k, d);
+      return typeof v === "function" ? v.bind(d) : v;
+    },
+  });
+  const ponerReloj = (f: () => void, ms?: number) => setTimeout(() => signal.aborted || f(), ms);
   // Se pasan explícitamente hasta los globales que usa el script: el almacenamiento y fetch son siempre de mentira.
-  new Function("window", "document", "location", "navigator", "localStorage", "fetch", "crypto", "btoa", "atob", "TextEncoder", js)(
+  new Function("window", "document", "location", "navigator", "localStorage", "fetch", "crypto", "btoa", "atob", "TextEncoder", "setTimeout", js)(
     window,
-    document,
+    pagina,
     window.location,
     window.navigator,
     almacen,
@@ -93,7 +113,10 @@ function montar(almacen: Storage, fetchFalso: typeof fetch, idioma: "es" | "en" 
     window.btoa.bind(window),
     window.atob.bind(window),
     TextEncoder,
+    ponerReloj,
   );
+  document.addEventListener = escuchar;
+  window.addEventListener = enLaVentana;
 }
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -123,6 +146,7 @@ function esperarFormulario(mensaje: string): void {
 }
 
 afterEach(() => {
+  anterior.abort();
   document.body.innerHTML = "";
 });
 
@@ -134,9 +158,11 @@ describe("los estados de la página del celular", () => {
     await enviar("Ana");
     esperarListo("Ana");
     expect(el("sr").hidden).toBe(true);
-    expect(pedir).toHaveBeenCalledTimes(2);
-    expect(pedir).toHaveBeenNthCalledWith(1, "/v1/sala/AbCd1234/publico");
-    expect(JSON.parse(almacen.getItem(CLAVE_LOCAL) ?? "{}").nombre).toBe("Ana");
+    // Al abrir mira si el QR sigue, después el alta, y desde ahí pregunta qué dijo la pantalla.
+    expect(pedir.mock.calls.map((c: unknown[]) => c[0])).toEqual(["/v1/sala/AbCd1234/publico", "/v1/sala/AbCd1234", "/v1/sala/AbCd1234/anuncio"]);
+    expect(JSON.parse(almacen.getItem(CLAVE_LOCAL) ?? "{}")).toMatchObject({ nombre: "Ana", ns: [1] });
+    // El lector de pantalla sigue en lo que pasó, no en un botón de más abajo.
+    expect(document.activeElement?.id).toBe("ht");
     const botones = [...el("hecho").querySelectorAll("button")];
     expect(botones).toHaveLength(1);
     expect(botones[0]?.id).toBe("o");
@@ -173,11 +199,11 @@ describe("los estados de la página del celular", () => {
     expect(el<HTMLButtonElement>("b").disabled).toBe(false);
   });
 
-  it("una recarga usa el recuerdo, no pide nada y permite corregir ese mismo nombre", () => {
+  it("una recarga usa el recuerdo, solo pregunta qué dijo la pantalla y permite corregir ese mismo nombre", () => {
     const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
     montar(conRecuerdo(), pedir as unknown as typeof fetch);
     esperarListo("Ana");
-    expect(pedir).not.toHaveBeenCalled();
+    expect(pedir.mock.calls).toEqual([["/v1/sala/AbCd1234/anuncio"]]);
     el<HTMLButtonElement>("o").click();
     expect(el<HTMLInputElement>("n").value).toBe("Ana");
   });
@@ -192,6 +218,16 @@ describe("los estados de la página del celular", () => {
     const guardado = JSON.parse(almacen.getItem(CLAVE_LOCAL) ?? "{}") as { nombre?: string; llave?: string };
     expect(guardado.nombre).toBe("Ana Pérez");
     expect(guardado.llave).toBe(LLAVE);
+    // Los números de antes también son suyos: con uno de esos puede estar en la ronda que corre.
+    expect((guardado as { ns?: number[] }).ns).toEqual([1, 2]);
+  });
+
+  it("una sola letra no se manda: la lista del sorteo la saltaría", async () => {
+    const pedir = vi.fn(async () => respuesta(200));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    await enviar("王");
+    expect(el("msg").textContent).toBe(TEXTOS.es.vacio);
+    expect(pedir.mock.calls.some((c: unknown[]) => c[1] !== undefined)).toBe(false);
   });
 
   it("un repetido con 409 explica las dos posibilidades y deja el formulario disponible", async () => {
@@ -238,6 +274,27 @@ describe("los estados de la página del celular", () => {
     esperarFormulario(TEXTOS.es.red);
   });
 
+  it("al tocar Sumarme dice que está entrando, y si la red no contesta lo suelta y lo dice", async () => {
+    let corte: AbortSignal | null | undefined;
+    const pedir = vi.fn((_url: string, init?: RequestInit) => (init?.method === "POST" ? new Promise<Response>((_, no) => {
+      corte = init.signal;
+      corte?.addEventListener("abort", () => no(new Error("corte")));
+    }) : Promise.resolve(respuesta(200))));
+    montar(new AlmacenFalso(), pedir as unknown as typeof fetch);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      el<HTMLInputElement>("n").value = "Ana";
+      el<HTMLFormElement>("f").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      expect([el("msg").textContent, el<HTMLButtonElement>("b").disabled]).toEqual([TEXTOS.es.entrando, true]);
+      for (let i = 0; i < 500 && !corte; i++) await webcrypto.subtle.digest("SHA-256", new Uint8Array(0));
+      expect(corte).toBeDefined();
+      await vi.advanceTimersByTimeAsync(10_000);
+      esperarFormulario(TEXTOS.es.red);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sin almacenamiento la alta sigue y avisa que después no se podrá corregir desde ese celular", async () => {
     const pedir = vi.fn(async () => respuesta(201, { n: 1 }));
     montar(new AlmacenFalso(true), pedir as unknown as typeof fetch);
@@ -250,11 +307,268 @@ describe("los estados de la página del celular", () => {
   });
 
   it("el recuerdo y los avisos nuevos también se muestran en inglés", () => {
-    montar(conRecuerdo(), vi.fn() as unknown as typeof fetch, "en");
+    montar(conRecuerdo(), vi.fn(async () => respuesta(200, { a: null })) as unknown as typeof fetch, "en");
     expect(el("hy").textContent).toBe(TEXTOS.en.ya.replace("{nombre}", "Ana"));
     expect(el("hb").textContent).toBe(TEXTOS.en.listoB);
     expect(document.documentElement.lang).toBe("en");
   });
+});
+
+describe("lo que dice la pantalla llega al celular (issue 593)", () => {
+  /** Un celular sumado con estos números, y lo que la pantalla fue diciendo. */
+  function conPantalla(ns: number[], nombre = "Ana Quispe", idioma: "es" | "en" = "es") {
+    const almacen = new AlmacenFalso();
+    almacen.setItem(CLAVE_LOCAL, JSON.stringify({ llave: LLAVE, nombre, hora: Date.now(), ...(ns.length ? { ns } : {}) }));
+    let dicho: string | null = null, status = 200;
+    let nueva: unknown = null;
+    const pedir = vi.fn(async (_url?: string, init?: RequestInit) => (init?.method === "POST" ? respuesta(201, nueva) : respuesta(status, status === 200 ? { a: dicho } : { error: "no-existe" })));
+    montar(almacen, pedir as unknown as typeof fetch, idioma);
+    const mirarOtraVez = async (): Promise<void> => {
+      const antes = pedir.mock.calls.length;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await vi.waitFor(() => expect(pedir.mock.calls.length).toBeGreaterThan(antes));
+    };
+    const abrir = vi.spyOn(webcrypto.subtle, "decrypt");
+    return {
+      /** Vuelve cuando la página ya leyó lo que se le dijo, le sirva o no. */
+      async dice(x: unknown): Promise<void> {
+        dicho = await cifrarNombre(CLAVE, JSON.stringify(x));
+        const antes = abrir.mock.calls.length;
+        await mirarOtraVez();
+        await vi.waitFor(() => expect(abrir.mock.calls.length).toBeGreaterThan(antes));
+        await Promise.allSettled(abrir.mock.results.map((r) => r.value as Promise<unknown>));
+        await new Promise((r) => setTimeout(r, 0));
+      },
+      async cierran(): Promise<void> {
+        status = 404;
+        await mirarOtraVez();
+      },
+      /** Lo que contesta la sala a un alta. */
+      alta: (x: unknown) => void (nueva = x),
+      contesta: (con: number) => void (status = con),
+      mirarOtraVez,
+      pedir,
+    };
+  }
+  const ve = (): [string | undefined, string | null, string | null] => [el("hecho").dataset.va, el("ht").textContent, el("hb").textContent];
+
+  it("la ronda empieza con esta persona adentro, y a quien salió se lo dice a él, con su nombre", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "corre", van: [1, 3] });
+    expect(ve()).toEqual(["corre", TEXTOS.es.corre, TEXTOS.es.correB]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [3], dicen: ["Ana Quispe"], k: 1 });
+    expect(ve()).toEqual(["saliste", TEXTOS.es.saliste, TEXTOS.es.salisteB]);
+    expect(el("hy").textContent).toBe("Ana Quispe");
+    expect(el("oir").textContent).toBe(`${TEXTOS.es.saliste}. Ana Quispe. ${TEXTOS.es.salisteB}`);
+    // Aunque la pantalla vacíe la lista para otra gente, quien salió lo sigue viendo.
+    await c.dice({ e: "salio", van: [1, 3], salen: [3], dicen: ["Ana Quispe"], k: 1, desde: 9 });
+    expect([el("hecho").dataset.va, el("o").textContent]).toEqual(["saliste", TEXTOS.es.otraVez]);
+  });
+
+  it("a quien no salió le dice quién, también si son varios o alguien se escribió a mano", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [], dicen: ["Beto Rojas"], k: 1 });
+    expect(ve()).toEqual(["salio", "Salió Beto Rojas", TEXTOS.es.salioB]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [1], dicen: ["Beto Rojas", "Nora Paz"], k: 5 });
+    expect(ve()[1]).toBe("Salieron Beto Rojas, Nora Paz y 3 más");
+    // Lo que no entra de un vistazo va con letra más chica.
+    expect(el("ht").className).toBe("largo");
+    await c.dice({ e: "salio", van: [1, 3], salen: [], dicen: ["Beto Rojas"], k: 1 });
+    expect(el("ht").className).toBe("");
+  });
+
+  it("a quien no está en la lista se lo dice, con lo que puede hacer, y nunca le promete la ronda que sigue", async () => {
+    const c = conPantalla([3]);
+    for (const x of [{ e: "espera", van: [] }, { e: "corre", van: [1] }, { e: "salio", van: [1], salen: [1], dicen: ["Beto"], k: 1 }]) {
+      await c.dice({ ...x, no: [3] });
+      expect(ve(), x.e).toEqual(["no", TEXTOS.es.no, TEXTOS.es.noB]);
+      expect([el("o").className, el("h").className]).toEqual(["", "btn suave"]);
+    }
+    // La jugó y lo quitaron después: lee quién salió, y que en la que sigue no está.
+    await c.dice({ e: "salio", van: [1, 3], salen: [1], dicen: ["Beto"], k: 1, no: [3] });
+    expect(ve()).toEqual(["salio", "Salió Beto", `${TEXTOS.es.no}. ${TEXTOS.es.noB}`]);
+    // Corrigió su nombre: el número que quedó afuera es el de antes.
+    const d = conPantalla([3, 8]);
+    await d.dice({ e: "corre", van: [1], no: [3] });
+    expect(ve()[0]).toBe("sigue");
+    expect([el("o").className, el("h").className]).toEqual(["suave", "btn suave"]);
+  });
+
+  it("lo que lleva a otra página no es lo grande mientras el QR siga abierto: tampoco para quien salió, que tiene que mostrar esa pantalla", async () => {
+    const c = conPantalla([3]), deColor = (): boolean => !el("h").classList.contains("suave");
+    expect(deColor()).toBe(false);
+    for (const x of [{ e: "corre", van: [3] }, { e: "salio", van: [3], salen: [], dicen: ["Beto"], k: 1 }, { e: "salio", van: [3], salen: [3], dicen: ["Ana Quispe"], k: 1 }]) {
+      await c.dice(x);
+      expect(deColor(), JSON.stringify(x)).toBe(false);
+    }
+    await c.cierran();
+    await vi.waitFor(() => expect(deColor()).toBe(true));
+  });
+
+  it("corregir su nombre se puede dejar sin mandar nada, y no le dice que se sume a quien ya está", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "corre", van: [3] });
+    el("o").click();
+    expect([el("t").textContent, el("b").textContent, el("g").hidden, el("v").hidden, el("v").textContent]).toEqual([TEXTOS.es.corregir, TEXTOS.es.cambiar, true, false, TEXTOS.es.volver]);
+    el("v").click();
+    expect([el("form").hidden, el("hecho").hidden, ve()[0], document.activeElement?.id]).toEqual([true, false, "corre", "ht"]);
+    expect(c.pedir.mock.calls.filter(([, i]) => i?.method === "POST")).toEqual([]);
+    // Quien vuelve a jugar con gente nueva sí se suma, y también puede volver.
+    await c.dice({ e: "espera", van: [], desde: 4 });
+    el("o").click();
+    expect([el("t").textContent, el("b").textContent, el("v").hidden]).toEqual([TEXTOS.es.titulo, TEXTOS.es.boton, false]);
+    // También si había salido: sigue viendo que salió, y Jugar otra vez es sumarse.
+    el("v").click();
+    await c.dice({ e: "salio", van: [3], salen: [3], dicen: ["Ana Quispe"], k: 1, desde: 4 });
+    expect([ve()[0], el("o").textContent]).toEqual(["saliste", TEXTOS.es.otraVez]);
+    el("o").click();
+    expect([el("t").textContent, el("b").textContent]).toEqual([TEXTOS.es.titulo, TEXTOS.es.boton]);
+  });
+
+  it("si sale su nombre mientras lo corrige, la página vuelve sola a decírselo. Lo demás no lo interrumpe", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "corre", van: [3] });
+    el("o").click();
+    await c.dice({ e: "corre", van: [1, 3] });
+    expect([el("form").hidden, el("oir").textContent]).toEqual([false, ""]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [3], dicen: ["Ana Quispe"], k: 1 });
+    expect([el("form").hidden, ve()[0], document.activeElement?.id]).toEqual([true, "saliste", "ht"]);
+    // Desde ahí también puede corregir, sin que lo devuelva.
+    el("o").click();
+    await c.dice({ e: "salio", van: [1, 3], salen: [3], dicen: ["Ana Quispe"], k: 1, no: [9] });
+    expect(el("form").hidden).toBe(false);
+  });
+
+  it("lo que se le dijo al lector de pantalla no se queda viejo al sumarse otra vez, y lo que sigue se vuelve a decir", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "espera", van: [], desde: 4 });
+    expect(el("oir").textContent).toContain(TEXTOS.es.nueva);
+    c.alta({ n: 9 });
+    el("o").click();
+    expect(el("oir").textContent).toBe("");
+    await enviar("Ana Quispe");
+    expect([ve()[0], el("oir").textContent]).toEqual(["listo", ""]);
+    await c.dice({ e: "espera", van: [], desde: 10 });
+    expect(el("oir").textContent).toContain(TEXTOS.es.nueva);
+  });
+
+  it("sin señal lo dice, no promete nada, y al volver pregunta enseguida", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "corre", van: [3] });
+    c.contesta(503);
+    await vi.waitFor(async () => {
+      await c.mirarOtraVez();
+      expect(ve()).toEqual(["corre", TEXTOS.es.corre, TEXTOS.es.sinSenal]);
+    });
+    expect(el("oir").textContent).toContain(TEXTOS.es.sinSenal);
+    c.contesta(200);
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(ve()).toEqual(["corre", TEXTOS.es.corre, TEXTOS.es.correB]));
+  });
+
+  it("a quien se anota con la ronda andando le dice que entra en la que sigue, y no que ya está en esta", async () => {
+    const c = conPantalla([7]);
+    await c.dice({ e: "corre", van: [1, 3] });
+    expect(ve()).toEqual(["sigue", TEXTOS.es.sigue, TEXTOS.es.sigueB]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [1], dicen: ["Beto Rojas"], k: 1 });
+    expect(ve()).toEqual(["sigue", TEXTOS.es.sigue, "En la última ronda: Beto Rojas."]);
+    await c.dice({ e: "corre", van: [1, 3, 7] });
+    expect(ve()[0]).toBe("corre");
+  });
+
+  it("quien corrigió su nombre con la ronda andando sigue siendo el mismo", async () => {
+    const c = conPantalla([3, 8]);
+    await c.dice({ e: "salio", van: [1, 3], salen: [3], dicen: ["Ana"], k: 1 });
+    expect(ve()[0]).toBe("saliste");
+  });
+
+  it("si la pantalla empieza con gente nueva, a los de antes no les dice que están adentro", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "espera", van: [], desde: 4 });
+    expect(ve()).toEqual(["nueva", TEXTOS.es.nueva, TEXTOS.es.nuevaB]);
+    expect([el("o").textContent, el("o").className]).toEqual([TEXTOS.es.otraVez, ""]);
+    el("o").click();
+    expect([el("form").hidden, el<HTMLInputElement>("n").value]).toEqual([false, "Ana Quispe"]);
+  });
+
+  it("quien vuelve a jugar con la gente nueva entra de nuevo: lo de la ronda anterior ya no es suyo", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "salio", van: [3], salen: [1], dicen: ["Beto"], k: 1, desde: 4 });
+    expect(ve()[0]).toBe("nueva");
+    c.alta({ n: 9 });
+    el("o").click();
+    await enviar("Ana Quispe");
+    expect(ve()).toEqual(["sigue", TEXTOS.es.sigue, "En la última ronda: Beto."]);
+    await c.dice({ e: "corre", van: [9], desde: 4 });
+    expect(ve()[0]).toBe("corre");
+  });
+
+  it("si toca Jugar otra vez y su lugar de antes sigue en la sala, no le dice que está adentro: espera y entra sin tocar nada", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "salio", van: [3], salen: [3], dicen: ["Ana Quispe"], k: 1, desde: 4 });
+    // La sala contesta el número de antes: la compu todavía no lo sacó.
+    c.alta({ n: 3 });
+    el("o").click();
+    await enviar("Ana Quispe");
+    expect(ve()).toEqual(["lugar", TEXTOS.es.lugar, TEXTOS.es.lugarB]);
+    expect(el("o").hidden).toBe(true);
+    c.alta({ n: 9 });
+    await vi.waitFor(async () => {
+      await c.mirarOtraVez();
+      expect(ve()[0]).toBe("sigue");
+    });
+    await c.dice({ e: "corre", van: [9], desde: 4 });
+    expect([ve()[0], el("o").hidden]).toEqual(["corre", false]);
+  });
+
+  it("si mientras espera su lugar quien atiende toca Deshacer, sigue adentro con el de antes", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "espera", van: [], desde: 4 });
+    c.alta({ n: 3 });
+    el("o").click();
+    await enviar("Ana Quispe");
+    expect(ve()[0]).toBe("lugar");
+    await c.dice({ e: "espera", van: [] });
+    expect(ve()).toEqual(["listo", TEXTOS.es.listo, TEXTOS.es.listoB]);
+  });
+
+  it("si cierran el QR lo dice y deja de preguntar, y quien salió lo sigue viendo", async () => {
+    const c = conPantalla([3]);
+    await c.cierran();
+    await vi.waitFor(() => expect(ve()).toEqual(["cerro", TEXTOS.es.seCerro, TEXTOS.es.seCerroB]));
+    // Corregir llevaría a un formulario que solo puede decir que está cerrado.
+    expect(el("o").hidden).toBe(true);
+    const pedidos = c.pedir.mock.calls.length;
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(c.pedir.mock.calls.length).toBe(pedidos);
+    const g = conPantalla([3]);
+    await g.dice({ e: "salio", van: [3], salen: [3], dicen: ["Ana Quispe"], k: 1 });
+    await g.cierran();
+    expect(ve()).toEqual(["saliste", TEXTOS.es.saliste, TEXTOS.es.salisteB]);
+  });
+
+  it("un anuncio roto, de otra clave o que no es de esta página no cambia nada", async () => {
+    const c = conPantalla([3]);
+    await c.dice({ e: "corre", van: [3] });
+    for (const malo of [null, 7, { e: "otra" }, { e: "salio", van: "x", dicen: 4 }]) {
+      await c.dice(malo);
+      expect(el("ht").textContent, JSON.stringify(malo)).not.toMatch(/undefined|null|NaN|quien/);
+    }
+  });
+
+  it("en inglés también, y un nombre con marcas se lee como texto", async () => {
+    const c = conPantalla([3], "Ana", "en");
+    await c.dice({ e: "salio", van: [3], salen: [], dicen: ["<b>Beto</b>"], k: 1 });
+    expect(ve()).toEqual(["salio", "<b>Beto</b> was picked", TEXTOS.en.salioB]);
+    expect(el("ht").children).toHaveLength(0);
+    for (const x of Object.values(TEXTOS.en)) expect(x).toMatch(/^[\x20-\x7e]+$/);
+    for (const x of [...Object.values(TEXTOS.es), ...Object.values(TEXTOS.en)]) expect(x).not.toMatch(/[;«»·—→]/);
+  });
+});
+
+it("cada texto que usa la página existe en los dos idiomas, y ninguno sobra", () => {
+  const usados = new Set([...paginaCelular().matchAll(/\bX\.(\w+)/g)].map((m) => m[1] ?? ""));
+  for (const idioma of ["es", "en"] as const) expect(Object.keys(TEXTOS[idioma]).sort()).toEqual([...usados].sort());
 });
 
 /** Lo que la página mandó en sus altas: el nombre ya descifrado y su huella. */
@@ -326,6 +640,15 @@ describe("nombres de hasta 60 letras", () => {
     expect(el("form").hidden).toBe(false);
     await enviar(campo);
     expect((await lasAltas(pedir)).map((a) => a.nombre)).toEqual([campo]);
+  });
+
+  it("lo cortado no termina en una palabra que pide otra, y corta igual que la pantalla", async () => {
+    for (const largo of ["María de los Ángeles Guadalupe Fernández de Córdova y Aramayo viuda de Peñaranda", "Valentina Alejandra del Carmen Montenegro Villarroel de la Quintana", `${"y ".repeat(60)}Ana`]) {
+      montar(new AlmacenFalso(), vi.fn(async () => respuesta(201, { n: 1 })) as unknown as typeof fetch);
+      await enviar(largo);
+      expect(el<HTMLInputElement>("n").value).toBe(acortarSinCortarPalabras(largo));
+      expect(el<HTMLInputElement>("n").value).not.toMatch(/ (?:y|de|del|la)$/);
+    }
   });
 
   it("mientras se escribe, al pasar las 60 dice el tope debajo del campo, y deja de decirlo al volver", () => {

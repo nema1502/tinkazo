@@ -201,6 +201,23 @@ describe("el sondeo del participante", () => {
     s.parar();
   });
 
+  it("si la lista se cierra y se abre otra vez sin ninguna ronda, el celular se entera", async () => {
+    let estado = "cerrada";
+    const f = vi.fn(async () => respuesta({ hay: 1, estado, ronda: null, ns: [], nombres: [] }));
+    const alCierre = vi.fn(), alReabre = vi.fn(), alOtra = vi.fn();
+    const s = seguirVivo(SALA, "c".repeat(22), SERVICIO, { alNombre: vi.fn(), alCierre, alReabre, alOtra }, { fetch: f as never });
+    await vi.advanceTimersByTimeAsync(10);
+    expect([alCierre.mock.calls.length, alReabre.mock.calls.length]).toEqual([1, 0]);
+    estado = "abierta";
+    await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS * 2);
+    expect([alReabre.mock.calls.length, alOtra.mock.calls.length]).toEqual([1, 0]);
+    // Y si se cierra de nuevo, también.
+    estado = "cerrada";
+    await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS);
+    expect(alCierre).toHaveBeenCalledTimes(2);
+    s.parar();
+  });
+
   it("con la pestaña oculta, volver la señal no pide nada", async () => {
     const f = vi.fn().mockResolvedValue(respuesta({ hay: 0, estado: "abierta", ronda: null, ns: [], nombres: [] }));
     const red = new EventTarget();

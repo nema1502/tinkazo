@@ -8,6 +8,10 @@
  * Cifra el nombre en el celular con la clave del fragmento (AES-GCM, 16 bytes),
  * como los enlaces cortos: el fragmento no llega al servidor, así que el
  * servidor guarda bytes que no puede leer.
+ *
+ * Después de sumarse, el celular pregunta cada tanto qué dijo la pantalla (`src/ui/stand-avisa.ts` en el sitio): si la ronda empezó con
+ * esta persona adentro o entra en la que sigue, si su nombre no está en la lista, y quién salió. También llega cifrado con esa clave, y
+ * nunca antes que en la pantalla. Acá no se adivina nada: a quien no va a entrar lo nombra la pantalla (`no` en el anuncio).
  */
 
 /** Las letras que no se ven y las que cambian el orden del texto: no entran en un nombre (`stripInvisiblesByLine` en el sitio). */
@@ -22,6 +26,7 @@ export const CIFRA_JS = `
 function b64(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"")}
 function deB64(s){var x=s.replace(/-/g,"+").replace(/_/g,"/");var bin=atob(x+"=".repeat((4-x.length%4)%4));var u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
 async function cifrar(clave,texto){var raw=deB64(clave);if(raw.length!==16)throw new Error("clave");var k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);var iv=crypto.getRandomValues(new Uint8Array(12));var ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,new TextEncoder().encode(texto)));var out=new Uint8Array(13+ct.length);out[0]=1;out.set(iv,1);out.set(ct,13);return b64(out)}
+async function descifrar(clave,dato){var u=deB64(dato);if(u[0]!==1||u.length<30)throw new Error("dato");var k=await crypto.subtle.importKey("raw",deB64(clave),"AES-GCM",false,["decrypt"]);return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u.subarray(1,13)},k,u.subarray(13)))}
 var INV_H=new RegExp("${INVISIBLES}","g");
 function normalizarNombreParaHuella(s){return s.replace(INV_H,"").replace(/\\s+/g," ").trim().normalize("NFC").trim().toLowerCase()}
 async function huellaNombre(clave,texto){var raw=deB64(clave);if(raw.length!==16)throw new Error("clave");var sep=new TextEncoder().encode("Tinkazo/sala/huella-de-nombre/v1");var material=new Uint8Array(sep.length+raw.length);material.set(sep);material.set(raw,sep.length);var derivada=new Uint8Array(await crypto.subtle.digest("SHA-256",material));var k=await crypto.subtle.importKey("raw",derivada,{name:"HMAC",hash:"SHA-256"},false,["sign"]);var h=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(normalizarNombreParaHuella(texto)));return b64(new Uint8Array(h))}
@@ -34,13 +39,37 @@ export const TEXTOS = {
     guia: "Escribí tu nombre o apodo y aparece en la pantalla grande.",
     campo: "Tu nombre o apodo",
     boton: "Sumarme",
-    aviso: "Tu nombre o apodo se ve en la pantalla grande del stand, en una ronda de ejemplo, y se borra cuando cierran la sala o a las 10 horas. Para sumarte no hace falta nada: ni cuenta, ni aplicación. Para anotar a un equipo de un evento con cupón tampoco: la cuenta que recibe el cupón se pone después.",
+    entrando: "Entrando...",
+    aviso: "Tu nombre se ve en la pantalla grande de este stand y, si salís, en el celular de los demás. Es una ronda de ejemplo, y se borra cuando cierran el QR o a las 10 horas. No hace falta cuenta ni aplicación.",
     terminos: "Términos",
     listo: "Listo, ya estás en la ronda",
     listoB: "Mirá la pantalla grande. Si no te ves, tocá Corregir mi nombre o avisale a quien atiende.",
+    corre: "Empezó tu ronda",
+    correB: "Mirá la pantalla grande. Cuando termine, acá dice quién salió.",
+    sigue: "Entrás en la que sigue",
+    sigueB: "Esta ronda ya había empezado. Mirá la pantalla grande mientras tanto.",
+    sigueYa: "En la última ronda: {quien}.",
+    saliste: "Saliste vos",
+    salisteB: "Avisale a quien atiende. Es una ronda de ejemplo.",
+    salio: "Salió {quien}",
+    salieron: "Salieron {quien}",
+    salioB: "Si juegan otra, ya estás adentro.",
+    yMas: "{n} más",
+    nueva: "Ahora juega gente nueva",
+    nuevaB: "Si querés jugar de nuevo, sumate otra vez.",
+    otraVez: "Jugar otra vez",
+    lugar: "Te estamos haciendo lugar",
+    lugarB: "Dejá esta página abierta. En unos segundos entrás, sin tocar nada.",
+    no: "Tu nombre no está en la lista",
+    noB: "Tocá Corregir mi nombre o avisale a quien atiende.",
+    seCerro: "El QR ya se cerró",
+    seCerroB: "Lo que falta se ve en la pantalla grande.",
+    sinSenal: "No hay señal. Mirá la pantalla grande.",
     hace: "Hacé el tuyo, gratis",
     ya: "Desde este celular te anotaste como {nombre}.",
     corregir: "Corregir mi nombre",
+    cambiar: "Cambiar mi nombre",
+    volver: "Volver sin cambiar nada",
     repetido: "Si ese nombre es el tuyo, ya estás en la ronda. Si es de otra persona, sumá tu apellido o un apodo.",
     correcciones: "Ya corregiste tu nombre varias veces. Pedile ayuda a quien atiende.",
     recuerda: "Este celular recuerda tu nombre hasta 12 horas para no anotarte dos veces.",
@@ -50,10 +79,10 @@ export const TEXTOS = {
     llena: "La sala está llena.",
     rapido: "Hay mucha gente sumándose. Esperá un momento y probá de nuevo.",
     red: "No hay conexión. Probá de nuevo en un momento.",
-    vacio: "Escribí tu nombre o apodo.",
+    vacio: "Escribí tu nombre o apodo, con dos letras o más.",
     enlace: "En la pantalla no se muestran enlaces. Escribí solo tu nombre.",
     tope: "Entran hasta 60 letras.",
-    acortado: "Lo dejamos hasta la última palabra que entra. Tocá Sumarme para entrar así.",
+    acortado: "Lo dejamos hasta la última palabra que entra. Tocá otra vez el botón para entrar así.",
     pesado: "Ese nombre no entra. Probá con uno más corto.",
     otroError: "No pudimos sumarte. Probá de nuevo.",
     lang: "es",
@@ -63,13 +92,37 @@ export const TEXTOS = {
     guia: "Type your name or nickname and it shows up on the big screen.",
     campo: "Your name or nickname",
     boton: "Join",
-    aviso: "Your name or nickname shows on the booth's big screen, in a sample round, and is deleted when the room is closed or after 10 hours. Joining needs nothing: no account, no app. Signing up a team for an event with a coupon doesn't either: the account that gets the coupon is added later.",
+    entrando: "Joining...",
+    aviso: "Your name shows on the big screen of this booth and, if you are picked, on everyone else's phone. This is a sample round, and it is deleted when the QR is closed or after 10 hours. You need no account and no app.",
     terminos: "Terms",
     listo: "Done, you are in the round",
     listoB: "Watch the big screen. If you don't see yourself, tap Correct my name or tell whoever is running the booth.",
+    corre: "Your round has started",
+    correB: "Watch the big screen. When it ends, this page says who was picked.",
+    sigue: "You are in the next round",
+    sigueB: "This round had already started. Watch the big screen in the meantime.",
+    sigueYa: "In the last round: {quien}.",
+    saliste: "You were picked",
+    salisteB: "Tell whoever is running the booth. This is a sample round.",
+    salio: "{quien} was picked",
+    salieron: "{quien} were picked",
+    salioB: "If they play again, you are already in.",
+    yMas: "{n} more",
+    nueva: "New people are playing now",
+    nuevaB: "If you want to play again, join once more.",
+    otraVez: "Play again",
+    lugar: "We are making room for you",
+    lugarB: "Keep this page open. In a few seconds you are in, with nothing to tap.",
+    no: "Your name is not on the list",
+    noB: "Tap Correct my name or tell whoever is running the booth.",
+    seCerro: "This QR is closed",
+    seCerroB: "The rest shows on the big screen.",
+    sinSenal: "There is no signal. Watch the big screen.",
     hace: "Make your own, free",
     ya: "From this phone, you joined as {nombre}.",
     corregir: "Correct my name",
+    cambiar: "Change my name",
+    volver: "Go back, change nothing",
     repetido: "If that name is yours, you are already in the round. If it belongs to someone else, add your last name or a nickname.",
     correcciones: "You've corrected your name several times. Ask whoever is running the booth for help.",
     recuerda: "This phone remembers your name for up to 12 hours so you don't join twice.",
@@ -79,10 +132,10 @@ export const TEXTOS = {
     llena: "The room is full.",
     rapido: "Lots of people are joining. Wait a moment and try again.",
     red: "No connection. Try again in a moment.",
-    vacio: "Type your name or nickname.",
+    vacio: "Type your name or nickname, two letters or more.",
     enlace: "Links are not shown on the screen. Type just your name.",
     tope: "Up to 60 letters fit.",
-    acortado: "We kept every whole word that fits. Tap Join to go in like this.",
+    acortado: "We kept every whole word that fits. Tap the button again to go in like this.",
     pesado: "That name does not fit. Try a shorter one.",
     otroError: "We couldn't add you. Try again.",
     lang: "en",
@@ -102,46 +155,51 @@ export function paginaCelular(): string {
 <meta name="color-scheme" content="light dark">
 <title>Tinkazo</title>
 <style>
-:root{--fondo:#fff6e9;--tinta:#191919;--tarjeta:#fff;--sombra:#191919;--primario:#ffc629;--enlace:#4b2fd0;--suave:#5a5348;--rosa:#e93d9c}
+:root{--base:#fff6e9;--tinta:#191919;--tinta2:#4b4437;--campo:#fff;--suave:#f1e6d3;--canto:#cdbd9f;--mal:#b3261e;--zo:#c4287c}
 @media(prefers-color-scheme:dark){
-:root{
---fondo:#171126;
---tinta:#f6efe2;
---tarjeta:#221a33;
---sombra:#f6efe2;
---primario:#ffd24d;
---enlace:#b4a4ff;
---suave:#cfc6b4;
---rosa:#ff5cb3
-}
+:root{--base:#171126;--tinta:#f6efe2;--tinta2:#d9d0bf;--campo:#221a33;--suave:#322843;--canto:#0f0a1c;--mal:#ff8a80;--zo:#ff5cb3}
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;min-height:100dvh;background:var(--fondo);color:var(--tinta);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 16px}
-main{width:100%;max-width:440px;background:var(--tarjeta);border:3px solid var(--tinta);box-shadow:6px 6px 0 var(--sombra);padding:22px 20px}
-.marca{font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:22px;margin:0 0 14px}
-.marca{display:flex;align-items:center;gap:.35em}
-.marca svg{width:1.15em;height:1.15em;fill:var(--tinta);flex:none}
-.marca b{color:var(--rosa)}
-h1{font-size:28px;line-height:1.15;margin:0 0 8px;font-weight:900}
+body{margin:0;background:var(--base);color:var(--tinta);font:500 18px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{display:flex;flex-direction:column;width:100%;max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.marca{display:flex;align-items:center;gap:12px;margin:0 0 28px;font-weight:900;font-size:20px;letter-spacing:.06em;text-transform:uppercase}
+.marca i{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#ffc629;box-shadow:3px 3px 0 #ff5cb3;transform:rotate(-3deg)}
+.marca svg{width:26px;height:26px;fill:#191919}
+.marca b{color:var(--zo)}
+h1{margin:0 0 12px;font-size:clamp(34px,11vw,48px);font-weight:900;line-height:1.02;letter-spacing:-.04em;text-wrap:balance;overflow-wrap:break-word}
+h1:focus{outline:0}
+h1.largo{font-size:clamp(24px,7.5vw,30px);line-height:1.12;letter-spacing:-.02em}
 p{margin:0 0 14px}
-label{display:block;font-weight:800;margin:0 0 6px}
-input{width:100%;font:inherit;font-size:20px;padding:12px;border:3px solid var(--tinta);background:var(--fondo);color:var(--tinta);border-radius:0;min-height:52px}
-button,.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;margin-top:12px;font:inherit;font-weight:900;font-size:20px;background:var(--primario);color:#191919;border:3px solid var(--tinta);box-shadow:4px 4px 0 var(--sombra);cursor:pointer;text-decoration:none;border-radius:0}
-button:active,.btn:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--sombra)}
+label{display:block;font-weight:800;margin:18px 0 8px}
+input{width:100%;min-height:68px;padding:12px 18px;border:3px solid var(--tinta);border-radius:20px;background:var(--campo);color:var(--tinta);box-shadow:0 6px 0 var(--canto);font:inherit;font-size:22px;font-weight:800}
+button,.btn{display:flex;align-items:center;justify-content:center;width:100%;min-height:64px;margin-top:18px;padding:8px 18px 10px;border:0;border-radius:18px;background:#ff5cb3;color:#171126;box-shadow:0 7px 0 #a52f6e;font:inherit;font-weight:900;font-size:21px;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer}
+button:active,.btn:active{transform:translateY(5px);box-shadow:0 2px 0 #a52f6e}
 button[disabled]{opacity:.6}
-.suave{background:transparent;box-shadow:none;border-width:2px;color:var(--tinta);font-size:17px;min-height:48px}
-.aviso{font-size:16px;color:var(--suave);margin:14px 0 0}
-.aviso a{color:var(--enlace);display:inline-flex;align-items:center;min-height:44px}
-#msg{min-height:1.4em;font-weight:700;margin:10px 0 0;font-size:17px}
-#msg.mal{color:#b3261e}@media(prefers-color-scheme:dark){#msg.mal{color:#ff8a80}}
+.suave{min-height:54px;background:var(--suave);color:var(--tinta);box-shadow:0 5px 0 var(--canto);font-size:18px;font-weight:800}
+.suave:active{box-shadow:0 1px 0 var(--canto)}
+.aviso{margin:20px 0 0;font-size:16px;color:var(--tinta2)}
+.aviso .suave{display:inline-flex;width:auto;min-height:48px;margin:0;font-size:16px}
+#msg{min-height:1.4em;margin:16px 0 0;font-weight:800}
+#msg:empty{min-height:0;margin:0}
+#msg.mal{color:var(--mal)}
+#hy{font-weight:700;overflow-wrap:break-word}
+#hecho[data-va=salio] #hy,#hecho[data-va=sigue] #hy,#hecho[data-va=corre] #hy{display:none}
+#va{margin-bottom:10px}
+#hecho{display:flex;flex-direction:column}
+#hecho[data-va=no] #h,#hecho[data-va=nueva] #h{order:1}
+#hecho[data-va=saliste] #va{padding:20px 22px 12px;border-radius:22px;background:#ffd24d;color:#191919;box-shadow:0 8px 0 #a67c12}
+#hecho[data-va=saliste] #hy{font-size:clamp(24px,8vw,34px);font-weight:900;line-height:1.1}
+@media(prefers-reduced-motion:no-preference){#hecho[data-va=saliste] #va{animation:llega .5s cubic-bezier(.34,1.56,.64,1)}}
+@keyframes llega{from{transform:scale(.8)}}
+.oir{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 [hidden]{display:none!important}
-:focus-visible{outline:4px solid var(--enlace);outline-offset:2px}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px}
 </style>
 </head>
 <body>
 <main>
-<p class="marca"><svg viewBox="-1 -3 24 28" aria-hidden="true">
+<p class="marca"><i aria-hidden="true"><svg viewBox="-1 -3 24 28" aria-hidden="true">
 <rect x="2" y="11" width="16" height="7"/>
 <rect x="15" y="3" width="4" height="10"/>
 <rect x="14" y="0" width="8" height="4"/>
@@ -151,7 +209,7 @@ button[disabled]{opacity:.6}
 <rect x="12.5" y="18" width="2.5" height="6"/>
 <rect x="16" y="18" width="2.5" height="6"/>
 <rect x="0" y="9" width="3" height="4"/>
-</svg><span>Tinka<b>zo</b></span></p>
+</svg></i><span>Tinka<b>zo</b></span></p>
 <section id="form">
 <h1 id="t"></h1>
 <p id="g"></p>
@@ -159,19 +217,23 @@ button[disabled]{opacity:.6}
 <label for="n" id="l"></label>
 <input id="n" name="n" maxlength="200" autocapitalize="words" autocomplete="name" autocorrect="off" spellcheck="false" enterkeyhint="send">
 <button id="b" type="submit"></button>
+<button class="suave" id="v" type="button" hidden></button>
 </form>
 <p id="msg" role="status" aria-live="polite"></p>
 <p class="aviso" id="a"></p>
-<p class="aviso"><a id="tm" href="https://tinkazo.app/terminos.html" rel="noopener"></a></p>
+<p class="aviso"><a class="btn suave" id="tm" href="https://tinkazo.app/terminos.html" rel="noopener"></a></p>
 </section>
 <section id="hecho" hidden>
-<h1 id="ht"></h1>
+<div id="va">
+<h1 id="ht" tabindex="-1"></h1>
 <p id="hy"></p>
 <p id="hb"></p>
+</div>
 <a class="btn" id="h" href="https://tinkazo.app/" rel="noopener"></a>
 <button class="suave" id="o" type="button"></button>
 </section>
 <p class="aviso" id="sr" role="status" hidden></p>
+<p class="oir" id="oir" role="status"></p>
 </main>
 <script>
 (function(){
@@ -182,7 +244,7 @@ var X=TX[L];
 document.documentElement.lang=X.lang;
 function $(i){return document.getElementById(i)}
 $("t").textContent=X.titulo;$("g").textContent=X.guia;$("l").textContent=X.campo;$("b").textContent=X.boton;$("a").textContent=X.aviso+" "+X.recuerda;$("tm").textContent=X.terminos;
-$("ht").textContent=X.listo;$("hb").textContent=X.listoB;$("h").textContent=X.hace;$("o").textContent=X.corregir;$("sr").textContent=X.sinRecuerdo;
+$("h").textContent=X.hace;$("o").textContent=X.corregir;$("v").textContent=X.volver;$("sr").textContent=X.sinRecuerdo;
 var id=location.pathname.replace(/^\\/+|\\/+$/g,"");
 var clave=location.hash.slice(1);
 var INV=new RegExp("${INVISIBLES}","g");
@@ -193,7 +255,8 @@ var SEG=typeof Intl!=="undefined"&&Intl.Segmenter?new Intl.Segmenter(undefined,{
 function letras(s){return SEG?Array.from(SEG.segment(s),function(x){return x.segment}):Array.from(s.normalize("NFC"))}
 function entra(s){var l=letras(s);if(l.length>60||new TextEncoder().encode(s).length>227)return false;for(var i=0;i<l.length;i++)if(Array.from(l[i]).length>8)return false;return true}
 function sobra(s){return letras(s).length>60?X.tope:X.pesado}
-function acortar(s){if(entra(s))return s;var p=s.split(" "),c="";for(var i=0;i<p.length;i++){var n=c?c+" "+p[i]:p[i];if(!entra(n))break;c=n}if(c)return c;var l=letras(s);while(l.length&&!entra(l.join("")))l.pop();return l.join("").replace(/\\s+$/,"")}
+var CUELGAN="y e de del la las los el da do dos das di van von der den san santa santo viuda vda vda.".split(" ");
+function acortar(s){if(entra(s))return s;var p=s.split(" "),c="";for(var i=0;i<p.length;i++){var n=c?c+" "+p[i]:p[i];if(!entra(n))break;c=n}if(c){p=c.split(" ");while(p.length>1&&CUELGAN.indexOf(p[p.length-1].toLowerCase())>=0)p.pop();return p.join(" ")}var l=letras(s);while(l.length&&!entra(l.join("")))l.pop();return l.join("").replace(/\\s+$/,"")}
 if(!/[?&]t=60(&|$)/.test(location.search))$("n").maxLength=40;
 function conEnlace(s){return /https?:|www\\.|\\w\\.(com|net|org|app|io|bo|me|ly|co)\\b|@\\w+\\.\\w/i.test(s)}
 var CLAVE_LOCAL="tk-sala:"+id;
@@ -203,7 +266,74 @@ function guardar(){try{localStorage.setItem(CLAVE_LOCAL,JSON.stringify(recuerdo)
 function limpiarRecuerdos(){try{for(var i=localStorage.length-1;i>=0;i--){var k=localStorage.key(i);if(!k||k.indexOf("tk-sala:")!==0)continue;try{var x=JSON.parse(localStorage.getItem(k)||"null");if(!x||typeof x.hora!=="number"||Date.now()-x.hora>43200000)localStorage.removeItem(k)}catch(_){localStorage.removeItem(k)}}}catch(_){sinGuardar()}}
 function cargar(){try{var x=JSON.parse(localStorage.getItem(CLAVE_LOCAL)||"null");if(x&&typeof x.llave==="string"&&/^[A-Za-z0-9_-]{22}$/.test(x.llave)&&typeof x.nombre==="string"&&typeof x.hora==="number"&&Date.now()-x.hora<=43200000)return x}catch(_){}return null}
 function asegurarLlave(){if(recuerdo)return recuerdo.llave;recuerdo={llave:b64(crypto.getRandomValues(new Uint8Array(16))),nombre:"",hora:Date.now()};guardar();return recuerdo.llave}
-function mostrarHecho(){$("form").hidden=true;$("hecho").hidden=false;$("hy").textContent=X.ya.replace("{nombre}",recuerdo?recuerdo.nombre:"")}
+var aviso={},ultimo="",cerro=false,fallas=0,reloj=0,vueltas=0,cadena=0,pidio=false,insiste=false,corrige=false,otraGente=false;
+function numeros(l){return Array.isArray(l)?l.filter(function(n){return typeof n==="number"}):[]}
+function mios(){return numeros(recuerdo&&recuerdo.ns)}
+function estoy(l){var m=mios();return numeros(l).some(function(n){return m.indexOf(n)>=0})}
+function quienes(){var d=Array.isArray(aviso.dicen)?aviso.dicen.map(String):[];var faltan=(Number(aviso.k)||0)-d.length;if(d.length&&faltan>0)d.push(X.yMas.replace("{n}",faltan));return typeof Intl!=="undefined"&&Intl.ListFormat?new Intl.ListFormat(X.lang,{type:"conjunction"}).format(d):d.join(", ")}
+function poner(plantilla,quien){return plantilla.split("{quien}").join(quien)}
+function pintarHecho(){
+var m=mios(),mio=Math.max.apply(null,m.concat(0)),afuera=numeros(aviso.no).indexOf(mio)>=0,nueva=m.length&&Number(aviso.desde)>mio,va="listo",t=X.listo,b=X.listoB,q=quienes(),nombre=recuerdo?recuerdo.nombre:"",y=X.ya.replace("{nombre}",function(){return nombre});
+var salio=poner(Number(aviso.k)>1?X.salieron:X.salio,q);
+otraGente=!!nueva;if(!nueva)pidio=false;
+if(pidio){va="lugar";t=X.lugar;b=X.lugarB}
+else if(aviso.e==="salio"&&q&&estoy(aviso.salen)){va="saliste";t=X.saliste;y=nombre;b=X.salisteB+(Number(aviso.k)>1?" "+salio+".":"")}
+else if(nueva){va="nueva";t=X.nueva;b=X.nuevaB}
+else if(aviso.e==="corre"&&(!m.length||estoy(aviso.van))){va="corre";t=X.corre;b=X.correB}
+else if(aviso.e==="salio"&&q&&(!m.length||estoy(aviso.van))){va="salio";t=salio;b=afuera?X.no+". "+X.noB:X.salioB}
+else if(afuera){va="no";t=X.no;b=X.noB}
+else if(aviso.e==="corre"){va="sigue";t=X.sigue;b=X.sigueB}
+else if(aviso.e==="salio"&&q){va="sigue";t=X.sigue;b=poner(X.sigueYa,q)}
+if(va!=="saliste"&&va!=="salio"){if(cerro){va="cerro";t=X.seCerro;b=X.seCerroB}else if(fallas>1)b=X.sinSenal}
+else if(cerro&&va==="salio")b="";
+var pide=va==="no"||va==="nueva";
+$("o").hidden=cerro||va==="lugar";$("o").className=pide?"":"suave";$("o").textContent=nueva?X.otraVez:X.corregir;$("h").className=cerro?"btn":"btn suave";
+$("hecho").setAttribute("data-va",va);
+$("ht").className=t.length>34?"largo":"";$("ht").textContent=t;$("hy").textContent=y;$("hb").textContent=b;
+return va==="saliste"?t+". "+y+". "+b:b?t+". "+b:t+"."}
+function contar(){
+if(corrige){var antes=$("hecho").getAttribute("data-va");pintarHecho();if(antes!=="saliste"&&$("hecho").getAttribute("data-va")==="saliste")volver();return}
+var d=pintarHecho();if($("oir").textContent!==d)$("oir").textContent=d}
+function senal(hay){var no=fallas>1;fallas=hay?0:fallas+1;if(no!==fallas>1)contar()}
+function mostrarHecho(){corrige=false;$("oir").textContent="";$("form").hidden=true;$("hecho").hidden=false;pintarHecho();vueltas=0;preguntar()}
+function preguntar(){
+clearTimeout(reloj);var esta=++cadena;
+if(cerro||document.hidden||$("hecho").hidden&&!corrige)return;
+var llego=false;
+reloj=setTimeout(function(){senal(false);preguntar()},12000);
+fetch("/v1/sala/"+id+"/anuncio").then(async function(r){
+if(r.status===404){if(esta===cadena){cerro=true;contar()}return}
+if(r.status!==200)return;
+var a=(await r.json()).a;
+if(esta!==cadena)return;
+llego=true;senal(true);
+if(typeof a!=="string"||a===ultimo)return;
+var x=JSON.parse(await descifrar(clave,a));
+if(esta!==cadena||!x||typeof x!=="object")return;
+ultimo=a;aviso=x;vueltas=0;contar();
+}).catch(function(){}).then(function(){if(esta!==cadena)return;clearTimeout(reloj);if(!cerro){if(llego)insistir();else senal(false);vueltas++;reloj=setTimeout(preguntar,vueltas<45?4000:vueltas<150?10000:30000)}});
+}
+async function alta(nombre){
+var corte=new AbortController(),plazo=setTimeout(function(){corte.abort()},10000);
+try{
+var llave=asegurarLlave();recuerdo.hora=Date.now();guardar();
+var d=await cifrar(clave,nombre);var h=await huellaNombre(clave,nombre);
+var r=await fetch("/v1/sala/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({d:d,h:h,llave:llave}),signal:corte.signal});
+return {s:r.status,y:await r.json().catch(function(e){if(corte.signal.aborted)throw e;return{}})}
+}finally{clearTimeout(plazo)}}
+function anotado(y,nombre){
+var viejo=y.n<Number(aviso.desde);pidio=viejo;
+recuerdo.ns=mios().concat(numeros(y.r),numeros([y.n])).filter(function(n,i,l){return l.indexOf(n)===i&&(viejo||!(n<Number(aviso.desde)))}).slice(-12);recuerdo.nombre=nombre;recuerdo.hora=Date.now();guardar()}
+function insistir(){
+if(!pidio||corrige||insiste||(vueltas>4&&vueltas%5))return;
+insiste=true;var nombre=recuerdo.nombre;
+alta(nombre).then(function(r){
+if(!pidio)return;
+if(r.s===201||r.s===200){anotado(r.y,nombre);contar()}
+else if(r.s===409){pidio=false;corregir();dec(X.repetido,1)}
+}).catch(function(){}).then(function(){insiste=false})}
+document.addEventListener("visibilitychange",function(){vueltas=0;preguntar()});
+window.addEventListener("online",function(){vueltas=0;preguntar()});
 function revisarAlCargar(){
 fetch("/v1/sala/"+id+"/publico").then(function(r){
 if(r.status!==404)return;
@@ -219,23 +349,24 @@ $("f").addEventListener("submit",async function(e){
 e.preventDefault();
 var b=$("b");if(b.disabled)return;
 var nombre=limpiar($("n").value);
-if(!nombre){dec(X.vacio,1);return}
+if(nombre.length<2){dec(X.vacio,1);return}
 if(conEnlace(nombre)){dec(X.enlace,1);return}
 if(!entra(nombre)){nombre=acortar(nombre);$("n").value=nombre;dec(X.acortado,1);return}
-b.disabled=true;dec("",0);
+b.disabled=true;dec(X.entrando,0);
 try{
-var llave=asegurarLlave();recuerdo.hora=Date.now();guardar();
-var d=await cifrar(clave,nombre);var h=await huellaNombre(clave,nombre);
-var r=await fetch("/v1/sala/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({d:d,h:h,llave:llave})});
-if(r.status===201||r.status===200){recuerdo.nombre=nombre;recuerdo.hora=Date.now();guardar();b.disabled=false;$("n").value="";mostrarHecho();$("h").focus();return}
-var er=await r.json().catch(function(){return{}});
-if(r.status===404){recuerdo=null;try{localStorage.removeItem(CLAVE_LOCAL)}catch(_){sinGuardar()}}
-var k=r.status===404?X.cerrada:r.status===409?X.repetido:r.status===429?(er.error==="llena"?X.llena:er.error==="correcciones"?X.correcciones:X.rapido):X.otroError;
+var r=await alta(nombre),er=r.y;
+if(r.s===201||r.s===200){anotado(er,nombre);b.disabled=false;dec("",0);$("n").value="";mostrarHecho();$("ht").focus();return}
+if(r.s===404){recuerdo=null;formulario(false);try{localStorage.removeItem(CLAVE_LOCAL)}catch(_){sinGuardar()}}
+var k=r.s===404?X.cerrada:r.s===409?X.repetido:r.s===429?(er.error==="llena"?X.llena:er.error==="correcciones"?X.correcciones:X.rapido):X.otroError;
 dec(k,1);
 }catch(_){dec(X.red,1)}
 b.disabled=false;
 });
-$("o").addEventListener("click",function(){$("hecho").hidden=true;$("form").hidden=false;$("n").value=recuerdo?recuerdo.nombre:"";dec("",0);$("n").focus()});
+function formulario(si){var cambia=si&&!otraGente;corrige=si;$("v").hidden=!si;$("t").textContent=cambia?X.corregir:X.titulo;$("g").hidden=cambia;$("b").textContent=cambia?X.cambiar:X.boton}
+function corregir(){$("hecho").hidden=true;$("form").hidden=false;$("n").value=recuerdo?recuerdo.nombre:"";dec("",0);$("oir").textContent="";formulario(true);$("n").focus()}
+function volver(){dec("",0);mostrarHecho();$("ht").focus()}
+$("o").addEventListener("click",corregir);
+$("v").addEventListener("click",volver);
 })();
 </script>
 </body>

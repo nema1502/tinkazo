@@ -82,6 +82,14 @@ describe("lo que separa palabras", () => {
 });
 
 describe("acortar sin cortar palabras", () => {
+  it.each([
+    ["María de los Ángeles Guadalupe Fernández de Córdova y Aramayo viuda de Peñaranda", "María de los Ángeles Guadalupe Fernández de Córdova"],
+    ["Valentina Alejandra del Carmen Montenegro Villarroel de la Quintana Zambrana", "Valentina Alejandra del Carmen Montenegro Villarroel"],
+    ["Beatriz Antonieta Guadalupe Santisteban Arancibia Gutiérrez del Castillo", "Beatriz Antonieta Guadalupe Santisteban Arancibia Gutiérrez"],
+  ])("%s no termina en una palabra que pide otra", (entero, corto) => {
+    expect(acortarSinCortarPalabras(entero)).toBe(corto);
+  });
+
   it("lo que entra queda como estaba", () => {
     expect(acortarSinCortarPalabras(ANGELES)).toBe(ANGELES);
   });
@@ -92,9 +100,9 @@ describe("acortar sin cortar palabras", () => {
     expect(contarLetras(corto)).toBeLessThanOrEqual(60);
     expect(largo.startsWith(corto)).toBe(true);
     expect(corto.endsWith(" ")).toBe(false);
-    // Termina donde terminaba una palabra del original.
+    // Termina donde terminaba una palabra del original, y no en la y.
     expect(largo.charAt(corto.length)).toBe(" ");
-    expect(corto).toBe("María Guadalupe de los Ángeles Fernández de Córdova y");
+    expect(corto).toBe("María Guadalupe de los Ángeles Fernández de Córdova");
   });
 
   it("una sola palabra más larga que el tope se corta en el tope", () => {

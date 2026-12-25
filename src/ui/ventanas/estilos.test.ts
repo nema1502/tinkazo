@@ -9,7 +9,7 @@ import { cascada, pesoDe, type Pantalla } from "./cascada-prueba";
  * recorre. Se mira qué regla gana con las hojas de verdad. Las que bajan con cada ventana van después de las de la cara nueva, que es lo
  * más difícil: así una regla que gana solo por llegar última no pasa.
  */
-const HOJAS = ["src/styles.css", "src/ficha.css", "src/iconos.css", "src/premios-vivos/premios-vivos.css", "src/ui/ventanas/ventanas.css", "src/ui/ventanas/contenido.css", "src/ingreso/ingreso.css", "src/ui/hoja.css", "src/ui/pantalla-compartir.css", "src/juntos/invitar.css", "src/ui/compra-qr.css"];
+const HOJAS = ["src/styles.css", "src/ficha.css", "src/iconos.css", "src/premios-vivos/premios-vivos.css", "src/ui/ventanas/ventanas.css", "src/ui/ventanas/contenido.css", "src/sala/organizador.css", "src/ingreso/ingreso.css", "src/ui/hoja.css", "src/ui/pantalla-compartir.css", "src/juntos/invitar.css", "src/ui/compra-qr.css"];
 const CELULAR: Pantalla = { ancho: 390, alto: 844 };
 const COMPU: Pantalla = { ancho: 1366, alto: 768 };
 /** Un celular con el zoom al 200 %. */
@@ -322,6 +322,18 @@ describe("la misma cara en todas", () => {
     expect([de(el(".ji-caja"), "display"), de(el(".ji-caja"), "flex-direction"), de(el(".ji-lado"), "flex-basis")]).toEqual(["flex", "column", "100%"]);
     poner(ventana("hoja", '<div class="paso"><span class="paso-dice">1 sorteo</span><button class="paso-boton">+</button></div>'));
     expect([de(el(".paso-dice"), "white-space"), de(el(".paso-boton"), "width")]).toEqual(["normal", "48px"]);
+  });
+
+  it("en Jugar en celulares, Sortear queda pegado abajo. Con el zoom no: taparía lo que se lee", () => {
+    poner('<div class="ji-capa"><div class="ji-caja"><div class="ji-viva"></div><div class="ji-fijo" data-listo><div class="ji-acciones"><button class="primary ji-sellar">Sortear</button></div></div></div></div>');
+    for (const [p, como] of [[CELULAR, "sticky"], [COMPU, "sticky"], [CHICA, "static"]] as const) expect(en(p)(el(".ji-fijo"), "position"), String(p.ancho)).toBe(como);
+    // En un celular el QR se achica con el alto que hay, para que el pie no le tape la esquina de abajo.
+    el(".ji-viva").innerHTML = '<div class="ji-qr"><img alt=""></div>';
+    expect(en(CELULAR)(el(".ji-qr img"), "max-width")).toContain("dvh");
+    expect(en(COMPU)(el(".ji-qr img"), "max-width")).not.toContain("dvh");
+    // Mientras falta gente no: taparía un pedazo del QR, que es lo que hay que mostrar.
+    el(".ji-fijo").removeAttribute("data-listo");
+    for (const p of [CELULAR, COMPU]) expect(en(p)(el(".ji-fijo"), "position"), String(p.ancho)).not.toBe("sticky");
   });
 
   it("Mis sorteos vacío es una tarjeta como las demás, sin el reloj de antes", () => {
