@@ -21,7 +21,7 @@ import { etiquetasSonDePersonas, nombreDelEquipo, nombresDeLosEquipos, paraMostr
 import { formasDeNombres } from "../games/formas-de-nombre";
 import { hayModoOficial, network } from "../stellar/config";
 import { atencionPrendida } from "../estilos-atencion";
-import { presentarTeaser } from "./games-teaser";
+import { capturaDe, esEdicion, presentarTeaser } from "./games-teaser";
 import { armarQrDeEspectador, datosDeLaEspera, esconderQrDeEspectador, figuraDelQrHtml, ponerQrEnLaEspera } from "./espectador-enlace";
 import { esAmigoSecreto } from "../modos/amigo";
 import { esOrdenDeTurnos } from "../modos/turnos";
@@ -265,7 +265,7 @@ function panelDeJuegosHtml(juegos: OpcionDeJuego[], personas: number): string {
 }
 
 /** La pareja de capturas de un juego, la misma del selector (`botones-kit.ts`): una por tema, oscura y clara. */
-const capturasDe = (game: string): string[] => ["", "-light"].map((tema) => `/juegos/selector/${game}${tema}.webp`);
+const capturasDe = (game: string): string[] => [false, true].map((claro) => capturaDe(game, claro));
 
 /**
  * ¿Hay captura del juego? Se sabe por el catálogo y no por el markup del selector, que cambia de forma (botones, tarjetas)
@@ -273,6 +273,7 @@ const capturasDe = (game: string): string[] => ["", "-light"].map((tema) => `/ju
  * la página y los del kit no se encienden sin ella (`captura` en `kit/catalogo.ts`). Los que salieron del selector, no.
  */
 export function tieneCaptura(game: string): boolean {
+  if (esEdicion(game)) return true;
   if (!SELECTOR.includes(game as Game)) return false;
   return entradaDe(game)?.captura ?? true;
 }
@@ -872,7 +873,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     const premios = sorteo.premios();
     return sorteo
       .juegos()
-      .filter((j) => cabenLosPremios(j.game as Game, premios))
+      // Una edición no sale nunca sola: se la elige.
+      .filter((j) => !esEdicion(j.game) && cabenLosPremios(j.game as Game, premios))
       .map((j) => ({ game: j.game, rango: RANGOS[j.game as Game] ?? {} }));
   };
   const personasAhora = (): number => app.frozen?.names.length ?? 0;

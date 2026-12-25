@@ -25,17 +25,18 @@ import { dirname, join } from "node:path";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { codigoDe, contadorGL, resumir } from "./lib/contador-gl.mjs";
 import { esUnNumero } from "./lib/topes-celular.mjs";
-import { SELECTOR } from "./lib/juegos.mjs";
+import { EDICIONES, SELECTOR } from "./lib/juegos.mjs";
+import { juegoBase } from "../src/games/ediciones.ts";
 
 const args = process.argv.slice(2);
 const opt = (k, def) => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] ? args[i + 1] : def; };
 // `--parte 3`: solo el tercer juego de la lista, para repartirlos en varias máquinas.
-const PEDIDOS = opt("juegos", SELECTOR.join(",")).split(","), PARTE = Number(opt("parte", "0"));
+const PEDIDOS = opt("juegos", [...SELECTOR, ...EDICIONES].join(",")).split(","), PARTE = Number(opt("parte", "0"));
 const JUEGOS = PARTE ? PEDIDOS.slice(PARTE - 1, PARTE) : PEDIDOS, GENTE = opt("n", "2,12,40").split(",").map(Number);
 const [W, H, DPR] = opt("pantalla", "390x844x3").split("x").map(Number);
 const SALIDA = opt("salida", ""), FOTOS = opt("fotos", ""), TITULO = args.includes("--titulo"), FUERTE = args.includes("--fuerte"), TOPE_MS = Number(opt("tope", "420")) * 1000;
 /** Con qué abre cada juego en ese celular (`nivelInicial3D` y `arranqueCarrera3D`). */
-const nivelDe = (juego) => opt("nivel", FUERTE ? (juego === "race" ? "alta" : "media") : "baja");
+const nivelDe = (juego) => opt("nivel", FUERTE ? (juegoBase(juego) === "race" ? "alta" : "media") : "baja");
 /** Lo que tarda en armarse un programa en un celular, para la hora de mentira. */
 const ARMAR_MS = 7;
 const MOMENTOS = [{ s: 0.5 }, { s: 7 }, { s: 16 }, { golpe: true, s: 0.8 }, { golpe: true, s: 6 }];

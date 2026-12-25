@@ -1053,6 +1053,59 @@ Desde el pedido 629 (diciembre de 2026), los juegos del selector se ven en 3D, e
 
 **Los auditores y el 3D.** Un auditor que no pide un motor mira lo que ve la sala, o sea el 3D en los juegos de la lista: con la placa de video (`TINKAZO_GPU=1`), en la calidad de ese equipo, y sin ella, en la calidad mínima. Si se dibujó otra cosa lo dice y sale con error (`scripts/lib/motor-visto.mjs`). `--motor pixi` mira el 2D de esos juegos, `--motor 3d` fuerza el 3D en cualquiera que tenga versión, y `--motor clasico` el motor anterior. `audit-pantalla` (y el grupo de pantalla de `audit-rigor`, que lo usa) también mira lo que ve la sala: junta el lienzo del 3D con el de PixiJS para los destellos y el contraste, anota en cada fila qué motor midió y, con `--compartir`, avisa si midió el 2D; `--motor 2d` o `pixi` mide el 2D. Los de choques, física y altura del ganador miran el cálculo del juego y piden el 2D a propósito. Los que comparan los dos motores (encuadre, tacto, sólidos, lavado) piden cada uno. `?instant=1` se salta el show, así que tampoco hay 3D. Para medir cuadros por segundo con la CPU frenada cuatro veces, `node scripts/medir-3d.mjs` (la compuerta: 30 cuadros por segundo y el 95 % bajo 70 ms con 18 y con 60 personas en un celular de 390 por 844).
 
+## Las ediciones de un juego
+
+Una edición es un juego que ya existe en otro lugar y a otra hora. La primera es **La carrera de noche** ([issue 849](https://github.com/nema1502/tinkazo/issues/849)): la carrera de llamas en el Salar de Uyuni, de noche, sobre una capa fina de agua que refleja la Vía Láctea. Se abre con `?demo=salar` y, con `VITE_JUEGOS_DE_PREMIO=1`, se elige en [su fila](#la-fila-de-las-ediciones). No es un noveno juego: `SELECTOR` sigue con los ocho.
+
+La carrera por dentro es la misma. `carrera-show.ts`, los tiempos, los obstáculos, la cámara y el relator no saben que hay una edición, y la misma ronda cuenta la misma carrera, segundo por segundo. Lo cuida `carrera-salar.test.ts`.
+
+| Qué | Dónde |
+|---|---|
+| Lo que una edición puede cambiar: la luz, el lugar en 3D y en 2D, la ropa, dos o tres palabras del relator y el festejo | `src/games/llamas/carrera-edicion.ts`, solo tipos |
+| Los colores, las ondas y los faroles, sin motor | `carrera-salar.ts` |
+| El cielo y el agua, en los programas de la placa | `carrera-salar-agua.ts` |
+| La escena en 3D y el respaldo en 2D | `carrera-salar-3d.ts` y `carrera-salar-2d.ts` |
+| La ropa de abrigo | `src/games/tres/gente/abrigo.ts` |
+| De qué juego es cada edición, y cómo viaja su nombre a otro aparato | `src/games/ediciones.ts` |
+| Su música | `src/sonidos/noche-del-salar.ts` |
+| Su escena para elegir el juego: la largada de la carrera, con cada llama en el mismo lugar | `src/games/largadas/salar.ts` |
+| Su tarjeta | `src/ui/juegos-de-premio/textos.ts` y `public/juegos/portada/salar*.webp` |
+
+**El reflejo.** El cielo en el agua es una cuenta en el piso y lo ve todo el mundo. Las llamas y quienes las montan se reflejan con una segunda pasada, a menos resolución, solo donde la carrera de siempre hace su mapa de sombras (una PC en calidad alta), que acá se apaga. El reflejo manda a dibujar más piezas que esa sombra, en un cuadro más chico: medido por software, con 18 y con 200 personas el cuadro tarda lo mismo. En los demás se reflejan las luces de cada uno. Lo que está sobre el agua y no tiene que verse dos veces va en la capa `SIN_REFLEJO`: las marcas del piso, como el aro de quien va adelante y el de quien se queda, y los signos de los sustos.
+
+**Lo que la placa hace una sola vez.** El cielo se pinta en doce fajas, una por cuadro, y los programas del espejo se piden de a uno, todo detrás del título (`aparte`, en `MundoDeEdicion`, que entra al [armado por partes](motores.md#lo-que-aguanta-un-celular)). `cuadro` no dibuja nada: lo que se dibuja aparte va en `reflejar`, que se llama cuando la escena ya se puede dibujar. Si el título se salta, el cielo se termina antes del primer cuadro.
+
+**Lo que le pide a un celular.** Lo mismo que su juego, o menos: `scripts/probar-celular.mjs` mira también las ediciones (`EDICIONES`, en `scripts/lib/juegos.mjs`) y las compara con los topes de su juego. Una edición no tiene topes propios.
+
+**El nombre viaja entero.** En el enlace de quien mira y en la noche en vivo, el juego sigue siendo la carrera (`g`) y la edición va aparte (`s`, en `paraElViaje`). Una página guardada de antes no mira `s` y muestra la carrera de siempre, a la misma hora y con el mismo final. Una edición que la página no conoce cae en lo mismo. Ver de nuevo, el que retoma después de recargar y el video (también el que se pide desde el comprobante o desde Mis sorteos, en el navegador donde se vio) usan la edición. La tarjeta del juego lleva su portada. De fondo, a pantalla entera, va la foto de su lugar sin nadie (`fotoDeEdicion`, en `mundo/imagenes.ts`).
+
+**La música.** Un charango punteado, la zampoña que contesta desde lejos y un bombo que se oye del otro lado del agua y llega en la recta. Es la misma banda del sitio con un arreglo propio (`paso`, en `PerfilMusica`), pura y en la escala de los efectos. Los momentos los manda el show, así que son los de la carrera, y los efectos también. Baja con la edición y suena igual de fuerte que la de siempre hecha en el navegador: unos -28,7 LUFS las dos, medido sin parlante. Se la escucha en `escucha.html?escucha=1`.
+
+**En el video.** Se filma a las mismas horas que la carrera, sin ladear la cámara. El video mueve la cámara recién al dibujar, así que el cielo se vuelve a apoyar en ese momento, y el espejo no va: se reflejan las luces, como en un celular.
+
+### La fila de las ediciones
+
+Con `VITE_JUEGOS_DE_PREMIO=1`, la ventana de los juegos lleva una fila aparte debajo de los ocho (`src/ui/juegos-de-premio/`). Es lo que se abre al verificar la cuenta.
+
+- **Cerrada**, la tarjeta va a todo color, con Probarla y Abrirla. Probarla lleva a la demostración, que no graba nada, y la lista a medio armar vuelve al terminar. No se muestra con la lista sellada, con el resultado puesto, ni en la demostración, el ensayo o el stand.
+- **Abierta**, es una carta más. El toque lo atiende la misma ventana, con las mismas reglas que las ocho: una edición va con la lista si va su juego (`juegoBase`), y si no, dice por qué.
+- **Quién la abre** se conecta en `main.ts` con `conectarLosDePremio` (`puerta.ts`): `tiene()` contesta en el acto y `abrir()` hace lo que haga falta. Cuando cambia, `tinkazo:confirmado` en `document` vuelve a dibujar la fila. Sin nadie conectado se prueba y nada más.
+- **Lo que no hace.** Las flechas, Sorprendeme y el juego que se pone solo nunca llegan a una edición. La elige la persona, vuelve al recargar con la lista guardada, y el premio que sigue sale con otro juego.
+- **No es una cerradura.** El juego es solo cómo se ve el sorteo: no entra en el sello ni cambia quién gana.
+- **Con la llave apagada** no baja nada de la carpeta. En el código de siempre cada condición lleva `import.meta.env.VITE_JUEGOS_DE_PREMIO === "1"` escrita entera, y así el armado la borra.
+
+**Para sumar otra edición:**
+
+1. Su nombre en `Game` (`src/state.ts`), en `ediciones.ts`, en `GAMES` (`src/main.ts`) y en las dos listas de `tres/ofrecidos.ts`. Su título y su frase, en los dos idiomas.
+2. Un módulo que exporta su `Edicion`, y su renglón en `src/games/pixi/index.ts`, que la baja recién cuando se la juega.
+3. Su plan sin 3D en `mundo/de-los-juegos.ts` y su imagen con `scripts/capturas-mundo.mjs`.
+4. Su foto en `mundo/imagenes.ts`, su receta en `src/video/tomas.ts` y `cuarto.ts`, y adónde llega la espera en `espera-viva/viaje/ruta.ts`.
+5. Su tarjeta: un renglón en `LOS_DE_PREMIO` con su frase en los dos idiomas, y su portada en `public/juegos/portada/` (`<id>.webp` de 640x360 y `<id>-360.webp` de 360x203, y las dos con `-light`). Con dos juegos o más las frases de la fila pasan solas al plural.
+6. Su escena para elegirla: un archivo en `src/games/largadas/` con `largadaDe` y lo que la edición tiene en 3D, sin su música ni su dibujo en dos dimensiones, su renglón en `indice.ts` y su tope en `topes.ts`. El color de su piso va en `PISOS` (`src/ui/mundo/escenario.ts`) y en `fila.css`. La portada de la carrera de noche salió de ahí, con cuatro personas: la herramienta con `?motor=3d&auditar=vitrina`, `__vitrina.foto(5.2)` y un recorte. La de día es la misma, un poco más clara, para que no sea un pozo en la página clara.
+7. Su música, si la trae: un módulo que llama a `registrarMusica`, importado desde la edición, y su identidad en `src/music.ts`.
+8. Su nombre en `EDICIONES` (`scripts/lib/juegos.mjs`), y `node scripts/probar-celular.mjs --juegos <id> --topes`, también con `--fuerte` y con `--titulo`.
+9. Las pruebas de `carrera-salar.test.ts`, `carrera-salar-3d.test.ts`, `carrera-salar-viaja.test.ts` y `largadas/salar.test.ts`, con la suya: la misma ronda, nada en el camino, nada que baje de más. `juegos-de-premio/fila.test.ts` mira sola que a cada juego de la fila no le falte nada.
+
 ## Juegos actuales
 
 Los ocho del selector, en su orden: los de la auditoría de juegos que siguen, de las salas chicas a las grandes, y al final el Guajojó y El Toborochi (entraron el 2 de noviembre de 2026, después de pasar la batería, la prueba de justicia y la prueba del niño), y Bolillas, que entró a fines de diciembre de 2026 ([issue 72](https://github.com/nema1502/tinkazo/issues/72)). **La chovena, el teleférico y La Entrada salieron del selector el 8 de diciembre de 2026** (la chovena y el teleférico no se entendieron en la pantalla grande en los eventos del 28 de noviembre: no se veía quién avanzaba ni quién ganaba; La Entrada es una danza de grupos y la sala ve comparsas, no personas; quedan en observación, [issue 333](https://github.com/nema1502/tinkazo/issues/333), para ver si tienen arreglo): siguen abriendo con `?demo=chovena`, `?demo=teleferico` y `?demo=oruro`, sus archivos no se tocan, sus botones quedan en `index.html` apagados (`hidden`), y salieron de `SELECTOR` en `src/ui/recomendar.ts` y `scripts/lib/juegos.mjs` y de `RANGOS`; con un orden de turnos la chovena ya no se ofrece (`JUEGOS_DE_TURNOS`: quedan la ruleta, el Guajojó y la carrera). **De pie y El Trueque salieron del selector el 26 de octubre de 2026** (decisión del proyecto: El Trueque no pasa la prueba del niño y De pie es un juego de leer que un chico de cinco años no sigue; la prueba del niño pide que cualquier cuadro de un juego diga, sin leer, quién va adelante, hacia dónde van, cuánto falta y qué acaba de pasar): siguen abriendo con `?demo=quien` y `?demo=trueque` (De pie vive sobre el kit: `crearJuego`, el primero en migrar, el 26 de octubre de 2026), sus archivos no se tocan, sus botones quedan en `index.html` apagados (`hidden`: `audit-game` dice «apagado»), y salieron de `SELECTOR` en `src/ui/recomendar.ts` y `scripts/lib/juegos.mjs` y de `RANGOS`. Con la lista sellada, el selector los reordena según cuántas personas hay ([`src/ui/recomendar.ts`](../src/ui/recomendar.ts)).

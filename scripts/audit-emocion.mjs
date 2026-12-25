@@ -186,7 +186,7 @@ try {
       // Antes se leía cuando la hora de la página llegaba a quince segundos, y
       // esa hora corre en turbo también mientras el juego se descarga: con el
       // motor nuevo, que tarda más en arrancar, la foto caía antes de la mitad.
-      if ((juego === "race" || juego === "rockets") && ok.ok) {
+      if ((juego === "race" || juego === "salar" || juego === "rockets") && ok.ok) {
         const mitad = "document.getElementById('race-canvas').dataset.mitad";
         await page.waitFor(mitad, 20_000);
         aMitad.push(Number(await page.eval(`${mitad} || 0`)));

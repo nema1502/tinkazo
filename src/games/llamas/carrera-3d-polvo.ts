@@ -58,7 +58,7 @@ export interface Polvo3D {
 export const polvareda = (tau: number): number => (tau < 0 ? suave(1 + tau / LLEGA) : 1 - suave((tau - 0.12) / (SE_VA - 0.12)));
 const suave = (x: number): number => { const v = Math.max(0, Math.min(1, x)); return v * v * (3 - 2 * v); };
 
-export function crearPolvo(b: Guarda, tema: TemaCarrera): Polvo3D {
+export function crearPolvo(b: Guarda, tema: TemaCarrera, colores?: { polvo: number; brillos: number }): Polvo3D {
   const nube = (max: number, color: number): { puntos: Points; pos: BufferAttribute; suyo: BufferAttribute; foco: { value: number } } => {
     const geo = b.add(new BufferGeometry()), pos = new BufferAttribute(new Float32Array(max * 3), 3), suyo = new BufferAttribute(new Float32Array(max * 2), 2), foco = { value: 1 };
     geo.setAttribute("position", pos);
@@ -69,7 +69,7 @@ export function crearPolvo(b: Guarda, tema: TemaCarrera): Polvo3D {
     puntos.renderOrder = 6;
     return { puntos, pos, suyo, foco };
   };
-  const oscuro = tema === "oscuro", polvo = nube(MAX_POLVO + POLVAREDA, oscuro ? 0xf0b98a : 0xf3dfba), brillos = nube(BRILLOS, oscuro ? 0xffd9a0 : 0xfff6d8);
+  const oscuro = tema === "oscuro", polvo = nube(MAX_POLVO + POLVAREDA, colores?.polvo ?? (oscuro ? 0xf0b98a : 0xf3dfba)), brillos = nube(BRILLOS, colores?.brillos ?? (oscuro ? 0xffd9a0 : 0xfff6d8));
   return {
     puntos: [polvo.puntos, brillos.puntos],
     cuadro(t, foco, mira, corren, parte, relevo) {

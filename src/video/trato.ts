@@ -67,6 +67,6 @@ export interface SalaDelJuego {
 export const PEDIDO = "tinkazoCuarto";
 
 /** Los juegos que ya saben salir en el video. Los demás llegan en micro. */
-export const SALEN_EN_EL_VIDEO = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"] as const satisfies readonly Game[];
+export const SALEN_EN_EL_VIDEO = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas", "salar"] as const satisfies readonly Game[];
 export type SaleEnElVideo = (typeof SALEN_EN_EL_VIDEO)[number];
 export const saleEnElVideo = (juego: Game): juego is SaleEnElVideo => (SALEN_EN_EL_VIDEO as readonly Game[]).includes(juego);

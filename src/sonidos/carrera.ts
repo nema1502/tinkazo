@@ -116,6 +116,8 @@ export interface Ruido extends Base {
 export interface Bombo extends Base {
   k: "bombo";
   v: number;
+  /** De qué tan lejos llega, de 0 (al lado, lo de siempre) a 1: más apagado y con más sala. */
+  lejos?: number;
 }
 
 /** Los acordes de la banda: pentatónicos, con solo notas de la escala. */
@@ -126,6 +128,20 @@ export interface Charango extends Base {
   k: "charango";
   acorde: AcordeId;
   abajo: boolean;
+  v: number;
+}
+
+/** Una sola cuerda del charango, punteada, en semitonos desde el la de 440 Hz. */
+export interface Cuerda extends Base {
+  k: "cuerda";
+  semis: number;
+  v: number;
+}
+
+/** Una nota del bajo, en semitonos desde el la de 440 Hz. */
+export interface Bajo extends Base {
+  k: "bajo";
+  semis: number;
   v: number;
 }
 
@@ -165,7 +181,7 @@ export interface Abre extends Base {
   k: "abre";
 }
 
-export type Golpe = Nota | Ruido | Bombo | Charango | Zampona | Palmas | Kick | Crash | Corte | Abre;
+export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre;
 
 /** Los instrumentos de la banda pasan por el bus de la música; la nota y el ruido, por la cadena de los efectos. */
 export const esDeBanda = (g: Golpe): boolean => g.k !== "nota" && g.k !== "ruido";
@@ -195,8 +211,29 @@ export interface PerfilMusica {
   trim: number;
   /** Las vueltas de acordes (pentatónicas) entre las que elige la semilla. */
   vueltas: readonly (readonly AcordeId[])[];
+  /**
+   * El arreglo propio de una edición (`carrera-eleccion.ts`, `registrarMusica`): qué toca la banda en cada semicorchea, en lugar de las capas de
+   * arriba. Puro: la misma ronda toca lo mismo.
+   */
+  paso?: (p: PasoDeLaBanda) => readonly Golpe[];
   /** Es el arreglo de hoy con el ritmo nuevo y el volumen ajustado, no uno propio: lo toca el `playStep` de siempre. */
   legado?: true;
+}
+
+/** Lo que un arreglo propio sabe de una semicorchea. Las horas (`t`) de lo que devuelve cuentan desde ella. */
+export interface PasoDeLaBanda {
+  /** La tensión del show, de 0 a 1. */
+  readonly nivel: number;
+  /** Cuántas semicorcheas van, y cuánto dura una. */
+  readonly paso: number;
+  readonly dura: number;
+  /** El acorde del compás: su raíz y sus cinco cuerdas, en semitonos desde el la de 440 Hz. */
+  readonly raiz: number;
+  readonly cuerdas: readonly number[];
+  /** El motivo de la ronda: un grado de la escala o -1 por semicorchea, dos compases. */
+  readonly motivo: readonly number[];
+  /** Cuánto le cuesta a este equipo, de 0 (nada) a 1: con eso se toca más simple. */
+  readonly gracia: number;
 }
 
 /** La vara de la música de la banda: dos compases de ocho semicorcheas, cuatro vueltas de acordes. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { SELECTOR } from "./juegos.mjs";
+import { EDICIONES, SELECTOR } from "./juegos.mjs";
 import { esUnNumero, malDeLaEspera, pasados, pasadosDelTitulo, peores, rotos } from "./topes-celular.mjs";
 
 /** Lo que cada juego le pide a un celular de gama media no crece sin que alguien lo vea (#851). */
@@ -19,6 +19,15 @@ describe("los topes del celular", () => {
       "sapo: 93 llamadas de dibujo por cuadro, y el tope es 70",
       "sapo: 21 programas armados en un mismo cuadro, con el juego ya andando, y el tope es 2",
     ]);
+  });
+
+  it("una edición se mide con los topes de su juego", () => {
+    const race = { llamadas: 70, triangulos: 100_000, puntos: 1_300_000, programas: 2 };
+    expect(pasados([fila("salar")], { race })).toEqual([]);
+    expect(pasados([fila("salar", { llamadas95: 90 })], { race })).toEqual(["salar: 93 llamadas de dibujo por cuadro, y el tope es 70"]);
+    expect(pasadosDelTitulo([{ juego: "salar", llego: true, errores: [], programas: 30, titulo: 12, larga: 0 }], { race: { titulo: 10, larga: 4 } })).toHaveLength(1);
+    const topes = JSON.parse(readFileSync(new URL("./topes-celular.json", import.meta.url), "utf8"));
+    for (const e of EDICIONES) for (const cual of ["justo", "fuerte", "titulo"]) expect([e, cual, topes[cual][e]]).toEqual([e, cual, undefined]);
   });
 
   it("un juego sin topes, o una corrida que no contó nada, también falla", () => {

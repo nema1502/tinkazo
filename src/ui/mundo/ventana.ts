@@ -50,6 +50,21 @@ const deLaPagina = (): HTMLElement | null =>
   [...document.querySelectorAll<HTMLElement>('.modal-back, .sala, [aria-modal="true"]')].find((e) => !e.closest("dialog, [hidden]")) ?? null;
 
 /**
+ * El menú Luma o archivo es un `<dialog>` que no es del mundo y en el celular vive adentro de Tu gente. Se cierra con su propio botón:
+ * abierto taparía a la que llega, y escondido con Tu gente dejaría la página entera sin responder.
+ */
+function cerrarLumaOArchivo(): boolean {
+  if (!document.getElementById("momento-agregar-menu")?.hasAttribute("open")) return false;
+  document.getElementById("momento-agregar-cerrar")?.click();
+  return true;
+}
+
+/** Con otra adelante, la de la página no pudo tomar el foco al abrirse. */
+function darleElFoco(suya: HTMLElement): void {
+  if (!suya.contains(document.activeElement)) (suya.querySelector<HTMLElement>("[role][tabindex]") ?? suya.querySelector<HTMLElement>("button:enabled:not([hidden])"))?.focus();
+}
+
+/**
  * Cuando la página abre una de las suyas, la del mundo que esté abierta le deja el lugar en el acto, y vuelve al cerrarse esa.
  * `alVolver` recibe la que volvió y cuánta gente había. Devuelve cómo dejar de mirar.
  */
@@ -64,13 +79,16 @@ export function dejarPasar(ventanas: readonly Ventana[], cuantos: () => number, 
       if (e?.v.abierta()) alVolver(e.v, e.habia);
       return;
     }
+    const tapaba = cerrarLumaOArchivo();
     const v = ventanas.find((x) => x.abierta());
-    if (!v) return;
+    if (!v) {
+      if (tapaba) darleElFoco(suya);
+      return;
+    }
     const foco = document.activeElement;
     espera = { v, foco: foco instanceof HTMLElement && v.cuerpo.contains(foco) ? foco : null, habia: cuantos() };
     void v.cerrar(true);
-    // Con la otra adelante no pudo tomar el foco al abrirse.
-    if (!suya.contains(document.activeElement)) (suya.querySelector<HTMLElement>("[role][tabindex]") ?? suya.querySelector<HTMLElement>("button:enabled:not([hidden])"))?.focus();
+    darleElFoco(suya);
   });
   mo.observe(document.body, { childList: true });
   return () => mo.disconnect();

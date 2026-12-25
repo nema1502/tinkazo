@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setLang, T } from "../i18n";
-import { ANCHO_ANGOSTO, presentarTeaser, TOPE_TARJETAS, TOPE_TARJETAS_ANGOSTO } from "./games-teaser";
+import { ANCHO_ANGOSTO, capturaDe, presentarTeaser, TOPE_TARJETAS, TOPE_TARJETAS_ANGOSTO } from "./games-teaser";
 
 /**
  * La presentación de la lista sellada durante la cuenta (`games-teaser.ts`,
@@ -63,6 +63,15 @@ describe("la presentación de la lista sellada durante la cuenta", () => {
     presentarTeaser(c, "quien", ["Ana", "Beto"]);
     expect(tarjetas(c).map((t) => t.dataset.nombre)).toEqual(["Ana", "Beto"]);
     expect(c.querySelector("img")).toBeNull();
+  });
+
+  it("la carrera de noche lleva su propia foto, y las dos existen", () => {
+    const c = caja();
+    presentarTeaser(c, "salar", ["Ana", "Beto"]);
+    const imgs = [...c.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+    expect(imgs).toEqual(["/juegos/portada/salar-360-light.webp", "/juegos/portada/salar-360-light.webp"]);
+    for (const claro of [true, false]) expect(existsSync(`public${capturaDe("salar", claro)}`)).toBe(true);
+    expect(capturaDe("race", false)).toBe("/juegos/selector/race.webp");
   });
 
   it("sin caja o sin lista no arma nada, y no queda temporizador colgado", () => {

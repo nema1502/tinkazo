@@ -24,7 +24,7 @@ describe("quien se queda, conectado en la carrera", () => {
 
   it("la caja del relator cede cuando dice que se queda otra persona, y nunca con quien ganó en pantalla", () => {
     expect(carrera).toContain("cederLaCaja(cede || (!k.coronado && ajenas.some((x) => k.t >= x.desde && k.t < x.hasta)))");
-    expect(carrera).toContain("crearEscena(k, plan.datos, navidad, fabrica3d, plan.guion)");
+    expect(carrera).toContain("crearEscena(k, plan.datos, navidad, fabrica3d, plan.guion, edicion)");
   });
 
   it("la cinta se acorta en su hora, y quien pidió menos movimiento no ve rebotes", () => {

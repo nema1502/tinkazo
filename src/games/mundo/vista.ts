@@ -8,7 +8,8 @@ import { TONOS, TONOS_GANA } from "../../personajes/tonos";
 import { esResultadoDeTurnos } from "../../modos/turnos";
 import { enStand } from "../../ensayo-modo";
 import { clavesDeLasLineas } from "../../quien-es-quien";
-import { numeroDelPremio } from "../../state";
+import { numeroDelPremio, type Game } from "../../state";
+import { juegoBase } from "../ediciones";
 import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
 import { hashDe } from "../pixi/kit/azar";
 import { rotuloDelPanel } from "../pixi/rotulo";
@@ -103,7 +104,7 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
   /** Van todos con su muñeco, o todos con su figura: con unos sí y otros no, alguien se destaca antes de que nadie gane. */
   const munecos = quienes.some((k) => k !== null) && quienes.every((k) => k === null || retratoListo(k) !== null);
   /** Solo la carrera de llamas: los demás juegos quedan como siempre. */
-  const enLlamas = o.juego === "race";
+  const enLlamas = juegoBase(o.juego as Game) === "race";
   const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}${enLlamas ? " mundo-llamas" : ""}`);
   capa.setAttribute("aria-hidden", "true");
   const fondo = nodo("img", "mundo-fondo");
@@ -364,5 +365,5 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
 /** Baja la imagen del mundo antes de que haga falta. En la carrera, también la llama: la chica ahora, y la grande para cuando quedan pocos. */
 export function precargarImagen(juego: string, oscuro: boolean): void {
   new Image().src = imagenDelMundo(juego, oscuro);
-  if (juego === "race") for (const tamano of ["chica", "grande"] as const) pedirLlama(tamano);
+  if (juegoBase(juego as Game) === "race") for (const tamano of ["chica", "grande"] as const) pedirLlama(tamano);
 }

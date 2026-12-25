@@ -1,3 +1,4 @@
+import { fotoDeEdicion } from "../../games/mundo/imagenes";
 import type { Game } from "../../state";
 
 /** Los juegos con su lugar en una foto liviana (`public/juegos/portada/`). Los demás van con la carrera. */
@@ -9,7 +10,7 @@ export function deNoche(): boolean {
   return theme === "dark" || (theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
 }
 
-export const fotoDelLugar = (juego: Game | string, noche: boolean): string => `/juegos/portada/${CON_FOTO.includes(juego) ? juego : "race"}${noche ? "" : "-light"}.webp`;
+export const fotoDelLugar = (juego: Game | string, noche: boolean): string => fotoDeEdicion(juego) ?? `/juegos/portada/${CON_FOTO.includes(juego) ? juego : "race"}${noche ? "" : "-light"}.webp`;
 
 /** Hasta este ancho la foto de entrada (`vivo.html`), que es la de la carrera en chico, alcanza. */
 const CELULAR = 520;

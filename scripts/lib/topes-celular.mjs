@@ -1,9 +1,11 @@
+import { juegoBase } from "../../src/games/ediciones.ts";
+
 /**
  * Los topes de trabajo de cada juego en un celular (`topes-celular.json`), contra lo que contó `probar-celular.mjs`.
  *
  * Se mira el peor 5 % de los cuadros y con la cantidad de gente que más pide. De los puntos, el cuadro del medio: se cuentan en uno de
  * cada dieciséis, y el peor cambia según cuál tocó. Lo que no está anotado también es una falla: un juego nuevo
- * entra con sus topes.
+ * entra con sus topes. Una edición no: tiene que entrar en los de su juego (`ediciones.ts`).
  */
 const QUE = {
   llamadas: { nombre: "llamadas de dibujo por cuadro", de: (f) => (f.tres?.llamadas95 ?? 0) + (f.pixi?.llamadas95 ?? 0) },
@@ -40,7 +42,7 @@ export function pasadosDelTitulo(filas, topes, sinNumero = false) {
     if (!llego) mal.push(`${juego}: el juego no largó después del título`);
     if (errores.length) mal.push(`${juego}: errores: ${errores.length}, el primero, ${errores[0]}`);
     if (!programas) mal.push(`${juego}: no armó ningún programa con el título arriba`);
-    const tope = topes[juego];
+    const tope = topes[juegoBase(juego)];
     if (!tope) mal.push(`${juego}: faltan sus topes con el título`);
     else {
       if (titulo > tope.titulo) mal.push(`${juego}: ${titulo} programas en un mismo cuadro con el título arriba, y el tope es ${tope.titulo}`);
@@ -79,7 +81,7 @@ export function peores(filas) {
 export function pasados(filas, topes) {
   const mal = [];
   for (const [juego, suyo] of Object.entries(peores(filas))) for (const [k, { nombre }] of Object.entries(QUE)) {
-    const tope = topes[juego]?.[k];
+    const tope = topes[juegoBase(juego)]?.[k];
     if (tope === undefined) mal.push(`${juego}: falta anotar el tope de ${nombre} (ahora son ${suyo[k]})`);
     else if (suyo[k] > tope) mal.push(`${juego}: ${suyo[k]} ${nombre}, y el tope es ${tope}`);
   }

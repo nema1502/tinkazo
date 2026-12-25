@@ -2,7 +2,7 @@ import { audio, destinoDeMezcla, isMuted } from "./sound";
 import { anotarGolpe } from "./state";
 import { MARGEN_BASE, adelgazadoPrendido, horizonteDeMusica, margenMusica, seguirLaGracia } from "./music-margen";
 import { ACORDES, curvaDeTecho, PERFIL_BASE, VUELTAS_PENTATONICAS, type AcordeId, type Golpe, type PerfilMusica } from "./sonidos/carrera";
-import { bomboYBajoChico, festejoPropio, golpePropio, perfilDeMusica } from "./sonidos/carrera-eleccion";
+import { bomboYBajoChico, festejoPropio, golpePropio, musicaPropia, perfilDeMusica } from "./sonidos/carrera-eleccion";
 import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pistaRetener, pistaSuena, pistaTension } from "./sonidos/pistas-enganche";
 
 /**
@@ -788,6 +788,11 @@ function playStepCarrera(s: Session, t: number, step: number): void {
     pasoDelFinal(s, t, step);
     return;
   }
+  // Una edición trae su propio arreglo.
+  if (p.paso) {
+    for (const g of p.paso({ nivel: L, paso: step, dura: beatLength(s) / 4, raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(s, g, t + g.t);
+    return;
+  }
 
   // El bombo legüero: en el uno siempre; en el dos y en la síncopa del huayno según el arreglo y la tensión.
   if (c.bombo > 0) {
@@ -1015,6 +1020,8 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
   toborochi: { juego: "toborochi", bpm: [92, 104, 118], umbrales: [0.32, 0.62], capas: { bombo: 0.8, bajo: 0.8, charango: 1.1, zampona: 0.8, caja: 0.6, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.5, vueltas: vueltas(2, 4), ritmos: ["taquirari", "chovena"], instrumentos: ["guitarra", "charango", "quena"] },
   // Bolillas: el patio de las canicas, con la caja y las palmas de un juego de chicos. Es una candidata, como las demás.
   bolillas: { juego: "bolillas", bpm: [96, 108, 122], umbrales: [0.32, 0.62], capas: { bombo: 0.9, bajo: 0.9, charango: 0.9, zampona: 0.7, caja: 1, palmas: 0.8 }, charango: "esparcido", zamponaDesde: 0.56, vueltas: vueltas(0, 2), ritmos: ["taquirari"], instrumentos: ["guitarra", "charango", "bombo"] },
+  // La carrera de noche: la misma banda, de lejos y despacio. Lo que toca en cada compás está en `sonidos/noche-del-salar.ts`.
+  salar: { juego: "salar", bpm: [84, 94, 108], umbrales: [0.32, 0.62], capas: { bombo: 0.7, bajo: 0.6, charango: 0.8, zampona: 1, caja: 0, palmas: 0.3 }, charango: "esparcido", zamponaDesde: 0.18, vueltas: vueltas(1, 3), ritmos: ["huayño"], instrumentos: ["charango", "zampoña", "bombo"] },
   chovena: { juego: "chovena", bpm: [90, 96, 104], umbrales: [0.35, 0.65], capas: { bombo: 1, bajo: 0.8, charango: 0.7, zampona: 0.6, caja: 0.9, palmas: 0.5 }, charango: "esparcido", zamponaDesde: 0.55, vueltas: vueltas(0, 2), ritmos: ["chovena"], instrumentos: ["bombo", "guitarra", "quena"] },
   teleferico: { juego: "teleferico", bpm: [94, 106, 120], umbrales: [0.3, 0.6], capas: { bombo: 0.9, bajo: 0.9, charango: 1, zampona: 1.1, caja: 0.6, palmas: 0.5 }, charango: "huayno", zamponaDesde: 0.48, vueltas: vueltas(2, 4), ritmos: ["huayño", "saya"], instrumentos: ["zampoña", "charango", "quena"] },
   oruro: { juego: "oruro", bpm: [88, 96, 105], umbrales: [0.38, 0.68], capas: { bombo: 1.2, bajo: 1, charango: 0.6, zampona: 0.9, caja: 1.2, palmas: 0.5 }, charango: "pulso", zamponaDesde: 0.6, vueltas: vueltas(1, 3), ritmos: ["morenada", "caporal"], instrumentos: ["bombo", "charango"] },
@@ -1032,10 +1039,10 @@ export const IDENTIDADES: Readonly<Record<string, IdentidadDelJuego>> = {
 /**
  * El perfil que las confía al secuenciador: la misma forma que toca `playStepCarrera`, sin el arreglo "legado"
  * (así se oye la identidad, no el arreglo de hoy) y con el volumen medido de la base, pendiente de recalibrar por
- * candidata cuando se las escoja escuchando.
+ * candidata cuando se las escoja escuchando. Si la música del juego ya bajó (una edición trae la suya), es esa.
  */
 export function perfilDeIdentidad(i: IdentidadDelJuego): PerfilMusica {
-  return {
+  return musicaPropia(i.juego) ?? {
     bpm: i.bpm,
     umbrales: i.umbrales,
     capas: i.capas,
@@ -1059,7 +1066,14 @@ export function armarBanda(ctx: BaseAudioContext, destino: AudioNode, seed: numb
 export function tocarEnBanda(b: Banda, g: Golpe, t: number): void {
   switch (g.k) {
     case "bombo":
-      bombo(b, t, g.v);
+      if (g.lejos) bomboLejano(b, t, g.v, g.lejos);
+      else bombo(b, t, g.v);
+      break;
+    case "cuerda":
+      cuerda(b, t, g.semis, g.v);
+      break;
+    case "bajo":
+      bass(b, t, g.semis, g.v);
       break;
     case "charango":
       strum(b, t, acorde(g.acorde), g.abajo, g.v);
@@ -1154,6 +1168,17 @@ function bombo(s: Session, t: number, v: number): void {
   o.stop(t + 0.6);
   noiseHit(s, t, 0.18 * v, 0.05, "lowpass", 900);
   cuerpo(s, t, 190, m.bomboCuerpo * v);
+}
+
+/** El bombo que llega de lejos: el mismo golpe detrás de un filtro que le saca el brillo, y con más sala cuanto más lejos. */
+function bomboLejano(s: Session, t: number, v: number, lejos: number): void {
+  const { ctx } = s, junta = ctx.createGain(), f = ctx.createBiquadFilter(), sala = ctx.createGain();
+  f.type = "lowpass";
+  f.frequency.value = 2400 * (1 - lejos) + 420 * lejos;
+  sala.gain.value = 0.9 * lejos;
+  junta.connect(f).connect(s.bus);
+  f.connect(sala).connect(s.wet);
+  bombo({ ...s, bus: junta }, t, v);
 }
 
 /**
@@ -1293,6 +1318,26 @@ function strum(s: Session, t: number, chord: Chord, down: boolean, v: number): v
     g.connect(s.bus);
     g.connect(s.wet);
   });
+}
+
+/** Una cuerda del charango punteada con la yema: el mismo sonido del rasgueo, más redondo y más largo. */
+function cuerda(s: Session, t: number, semis: number, v: number): void {
+  const { ctx } = s, f = ctx.createBiquadFilter(), g = env(ctx, t, 0.13 * v, 0.004, 0.7);
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(3400, t);
+  f.frequency.exponentialRampToValueAtTime(900, t + 0.45);
+  for (const [type, mul, lvl] of [["triangle", 1, 1], ["sawtooth", 1.002, 0.22]] as const) {
+    const o = tag(ctx.createOscillator()), lg = ctx.createGain();
+    o.type = type;
+    o.frequency.value = hz(semis) * mul;
+    lg.gain.value = lvl;
+    o.connect(lg).connect(f);
+    o.start(t);
+    o.stop(t + 0.75);
+  }
+  f.connect(g);
+  g.connect(s.bus);
+  g.connect(s.wet);
 }
 
 /**

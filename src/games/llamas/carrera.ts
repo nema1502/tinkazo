@@ -13,7 +13,7 @@ import { cerrarLaFiesta } from "../tres/fiesta/puente";
 import { anotarSalida, type MotivoSalida } from "../tres/salida-2d";
 import { ajustarEnRenglones, nivelDeTodos } from "../nombres";
 import { colorDeNombre } from "../pixi/foco-vista";
-import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type LineaGuion, type Nivel, type Zona } from "../pixi/kit";
+import { crearJuego, minimoPx, planNombres, type Caja, type DefJuego, type FocoPunto, type Kit, type Lanzador, type LineaGuion, type Nivel, type Textos, type Zona } from "../pixi/kit";
 import { anfitrionTinkazo } from "../pixi/kit/anfitrion";
 import { caraDelShow, conMundo } from "../cara";
 import { CREAM, INK, YELLOW, contorno, hash, mountPixi } from "../pixi/stage";
@@ -49,6 +49,7 @@ import { PESO_MANDA, PESO_MARCADA, crearFichas3D, esperaAlCartel, mandoDeFicha, 
 import { PASOS_POR_SEGUNDO, estadoNuevo, pasoDe, pasoFicha, type EstadoFicha } from "./carrera-fichas-mov";
 import { crearLlamaAguayo } from "./llama-aguayo";
 import { cintaEn, puntoDeLaCinta, queLaToca, type Hocico } from "./carrera-cinta";
+import type { Edicion } from "./carrera-edicion";
 import { FICHA_ECHADA, luzDe } from "./carrera-luz";
 import { bajoDelMedallon, cintaALaHora, cuantoSenala, filaDe, lugarDelMedallon, NO_PASA_ALFA, relatoAjeno, rinconDeLaFila, ROSADO_CLARO, seApagaEn, tarjetaDeTanda, ventanaEn, ventanasDe, vistaConMedallon, type Medallon } from "./carrera-salida";
 import { crearSalidas } from "./carrera-salida-vista";
@@ -108,11 +109,12 @@ interface Corredora {
   usada: boolean;
 }
 
-function crearEscena(k: Kit, d: Datos, navidad: boolean, fabrica3d: Fabrica3D | null, guion: readonly LineaGuion[]) {
+function crearEscena(k: Kit, d: Datos, navidad: boolean, fabrica3d: Fabrica3D | null, guion: readonly LineaGuion[], edicion: Edicion | null) {
   const S = k.S;
   const cam = k.cam;
   // La luz del tema (`carrera-luz.ts`): de día en el claro, el atardecer de siempre en el oscuro. Solo colores; el plan no la lee.
-  const luz = luzDe(S.dark ? "oscuro" : "claro");
+  // Una edición trae la suya (`carrera-edicion.ts`), en los dos temas.
+  const luz = edicion?.luz ?? luzDe(S.dark ? "oscuro" : "claro");
   const TERRENO_COLOR = luz.terreno;
   const TERRENO_ACENTO = luz.acento;
   // Los nombres se leen siempre: nada de desenfoque en los acercamientos (con 8 la escena quedaba borrosa un segundo).
@@ -155,6 +157,7 @@ function crearEscena(k: Kit, d: Datos, navidad: boolean, fabrica3d: Fabrica3D | 
   S.scene.addChild(mundo);
   // El árbol, las luces de la recta y la nieve (`carrera-navidad-2d.ts`): justo encima del suelo y en el cielo, debajo de todo lo demás.
   const fiesta = navidad ? crearNavidad2D({ cielo, mundo, suelo }, S.dark) : null;
+  const lugar2D = edicion?.mundo2D?.({ cielo, mundo, suelo }) ?? null;
   const hud = new Container();
   // La foto de llegada cuando no hay 3D (`franjasDeLaFoto`): encima de la escena y debajo de todo lo que se lee.
   const fotoG = new Graphics();
@@ -1507,6 +1510,7 @@ const MARGEN_LETRERO_Y = 0.3;
     const vz = cam.zoom || 1;
     if (!tres) pintarSuelo(t);
     if (!tres) fiesta?.cuadro(t, cam.x, vz);
+    if (!tres) lugar2D?.cuadro(t, cam.x);
     const cuadroMarcha: [number, number, number, string | null, number][] = [];
     const llamasSolidos: [number, number, number, number, number, string | null][] = [];
     const gente3: Corredora3D[] = [];
@@ -2212,6 +2216,7 @@ const MARGEN_LETRERO_Y = 0.3;
         cerrarLaFiesta();
         const suya = viva = fabrica3d({
           navidad,
+          edicion,
           lienzoPixi: S.view,
           geometria: geometria3D,
           colores: (persona) => ({ pelaje: PELAJES[persona % PELAJES.length] ?? 0xf3ead8, manta: S.color(persona) }),
@@ -2256,6 +2261,7 @@ const MARGEN_LETRERO_Y = 0.3;
       // El estadio y las llamas del 2D se apagan; las fichas de nombre pasan a la pantalla, sobre el 3D.
       cielo.visible = false;
       fiesta?.apagar();
+      lugar2D?.apagar();
       suelo.visible = false;
       marcas.visible = false;
       porton.visible = false;
@@ -2289,6 +2295,7 @@ const MARGEN_LETRERO_Y = 0.3;
   /** La fiesta de fin de año del 2D. Los postes, como los pinta `pintarSuelo`: uno cada 0,2 anchos, hasta antes de la meta. El cable va solo en la recta. */
   function armarFiesta(): void {
     fiesta?.armar({ w: P.w, h: P.h, u: P.u, metaX, pie: forma.y0 - 4 * P.u, postes: { primero: F0 + 0.1 * P.w, paso: 0.2 * P.w, desde: Xs, hasta: metaX - 40 * P.u } });
+    lugar2D?.armar({ w: P.w, h: P.h, u: P.u, metaX, pie: forma.y0 - 14 * P.u });
   }
 
   /**
@@ -2322,6 +2329,7 @@ const MARGEN_LETRERO_Y = 0.3;
       cielo.visible = true;
       fiesta?.prender();
       armarFiesta();
+      lugar2D?.prender();
       suelo.visible = true;
       marcas.visible = true;
       porton.visible = true;
@@ -2473,13 +2481,17 @@ const MARGEN_LETRERO_Y = 0.3;
 
 export type Escena = ReturnType<typeof crearEscena>;
 
-const definicion = (fabrica3d: Fabrica3D | null, navidad: boolean): DefJuego<Datos, Escena> => ({
+/** Lo que dice el relator, con lo que la edición dice a su manera. */
+const textosDe = (e: Edicion | null): Textos => (e?.textos ? { es: { ...TEXTOS_CARRERA.es, ...e.textos.es }, en: { ...TEXTOS_CARRERA.en, ...e.textos.en } } : TEXTOS_CARRERA);
+
+/** Una edición es la misma carrera: el mismo `id`, así la misma ronda da el mismo plan, número por número. */
+const definicion = (fabrica3d: Fabrica3D | null, navidad: boolean, edicion: Edicion | null): DefJuego<Datos, Escena> => ({
   id: "race",
-  textos: TEXTOS_CARRERA,
+  textos: textosDe(edicion),
   // `?carrera=nueva`: una que todavía se prueba, hasta que pase las compuertas. En el sitio, con esa dirección o sin ella, la de siempre.
   plan: (ctx) => planCarrera(ctx, { nueva: params.get("carrera") === "nueva" && esDePrueba(params, location.hostname) }),
   arma(k, plan, previa) {
-    if (!previa) return crearEscena(k, plan.datos, navidad, fabrica3d, plan.guion);
+    if (!previa) return crearEscena(k, plan.datos, navidad, fabrica3d, plan.guion, edicion);
     previa.rebuild();
     return previa;
   },
@@ -2491,9 +2503,10 @@ const definicion = (fabrica3d: Fabrica3D | null, navidad: boolean): DefJuego<Dat
   },
 });
 
-function lanzador(fabrica: Fabrica3D | null): Lanzador {
+function lanzador(fabrica: Fabrica3D | null, edicion: Edicion | null = null): Lanzador {
   return (nombres, ganadores, beacon, listo) => {
-    const juego = definicion(fabrica, temporadaDe(beacon.round) === "navidad");
+    // Una edición ya tiene su fiesta: la de la temporada no se le suma.
+    const juego = definicion(fabrica, !edicion && temporadaDe(beacon.round) === "navidad", edicion);
     const lanzar = crearJuego(juego, fabrica ? {
       ...anfitrionTinkazo,
       montar: (baliza, fin, alSaltar, o) => mountPixi(baliza, fin, alSaltar, { music: o.musica, transparente: true }),
@@ -2510,3 +2523,6 @@ export const carreraPixi = lanzador(null);
  * permite, y trae three.js recién ahí.
  */
 export const carreraPixi3D = (fabrica: Fabrica3D) => lanzador(fabrica);
+
+/** Una edición de la carrera (`carrera-edicion.ts`), en 3D o, sin su fábrica, en dos dimensiones. */
+export const carreraDeEdicion = (edicion: Edicion, fabrica: Fabrica3D | null) => lanzador(fabrica, edicion);

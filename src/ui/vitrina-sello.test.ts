@@ -116,6 +116,35 @@ describe("lo que haría el sello, para la vitrina de juegos", () => {
     expect(queHariaElSello(6)).toEqual({ turnos: false, juego: juegoSiguiente(6, "race", 1), premio: "" });
   });
 
+  it("la carrera de noche vuelve con la lista guardada, el premio que sigue sale con otro juego que no es la carrera, y sin su llave no vuelve", async () => {
+    const { juegoSiguiente, JUEGO_DE_SIEMPRE } = await import("./recomendar");
+    const { reponerJuego, juegoParaGuardar } = await import("./juego-del-borrador"), { app } = await import("../state");
+    await import("./freeze");
+    const guardado = { juego: "salar", aMano: true, anterior: null };
+    reponerJuego(guardado);
+    expect([app.game, juegoParaGuardar()]).toEqual(["race", null]);
+    vi.stubEnv("VITE_JUEGOS_DE_PREMIO", "1");
+    reponerJuego(guardado);
+    expect([app.game, juegoParaGuardar()]).toEqual(["salar", guardado]);
+    for (const n of [3, 12, 30]) {
+      expect(juegoSiguiente(n, "salar"), String(n)).toBe(juegoSiguiente(n, "race"));
+      expect(juegoSiguiente(n, "salar"), String(n)).not.toBe(JUEGO_DE_SIEMPRE);
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it("en un orden de turnos la carrera de noche va hasta donde va la carrera", async () => {
+    vi.stubEnv("VITE_JUEGOS_DE_PREMIO", "1");
+    const { app } = await import("../state"), { dejarUnJuegoQueSirva } = await import("./freeze");
+    for (const [n, queda] of [[6, "salar"], [12, "wheel"]] as const) {
+      armarPagina("Turnos", n);
+      app.game = "salar";
+      dejarUnJuegoQueSirva(Array.from({ length: n }, (_, i) => `Persona ${i + 1}`), "Turnos");
+      expect(app.game, String(n)).toBe(queda);
+    }
+    vi.unstubAllEnvs();
+  });
+
   it("cada cambio de juego avisa con tinkazo:juego, una vez, para que la vitrina lo siga", async () => {
     const { setGame } = await import("./freeze");
     const avisos: string[] = [];

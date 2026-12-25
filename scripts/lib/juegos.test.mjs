@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { FUERA_DEL_SELECTOR, LOS_DOCE, SELECTOR, juegosDe, juegosDelKit } from "./juegos.mjs";
+import { comprobarEdicion, FUERA_DEL_SELECTOR, LOS_DOCE, SELECTOR, juegosDe, juegosDelKit } from "./juegos.mjs";
 import { aplicar } from "./nuevo-juego.mjs";
 
 describe("los juegos del kit, para los auditores", () => {
@@ -12,6 +12,17 @@ describe("los juegos del kit, para los auditores", () => {
     expect(ids).toContain("quien");
     for (const id of ids) expect(id).toMatch(/^[a-z]{3,12}$/);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("una edición no tiene botón en el selector: se mira que su enlace la abra a ella y no a la carrera, con su nombre en los dos idiomas", () => {
+    const de = (ruta) => readFileSync(ruta, "utf8"), textos = { cartas: de("src/ui/gamecard.ts"), diccionario: de("src/i18n.ts") };
+    const mira = (x) => { const { abre, nombre } = comprobarEdicion("salar", { ...textos, actual: { es: "Carrera de noche", en: "Night race" }, ...x }); return [abre.ok, nombre.ok]; };
+    expect(mira({})).toEqual([true, true]);
+    // Cayó en la carrera de siempre, le falta un idioma, tiene un botón que no va o nadie le puso nombre.
+    expect(mira({ actual: { es: "Carrera de llamas", en: "Llama race" } })).toEqual([false, false]);
+    expect(mira({ diccionario: 'jgSalarN: "Carrera de noche"' })).toEqual([true, false]);
+    expect(mira({ opcion: { id: "g-salar" } })).toEqual([false, true]);
+    expect(mira({ cartas: "" })).toEqual([false, false]);
   });
 
   it("un juego recién generado entra sin tocar la lista", () => {

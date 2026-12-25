@@ -1,4 +1,5 @@
 /* La portada. Convive con la hoja de la herramienta: todo va debajo de .s-portada. */
+@import "./guias.css";
 body:not([data-vista="app"]) main { max-width: none; padding: 0; }
 body[data-vista="app"] .s-solo-portada { display: none; }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: none; }

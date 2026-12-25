@@ -36,6 +36,7 @@ import { laCuentaYaSalio } from "../ui/cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "../ui/cupon-paso";
 import { hayAlgoPorGuardar } from "../ui/grabacion-en-curso";
 import { marcarPrimerOficial, practicarEnPrueba } from "../ui/modo-ui";
+import { anotarLaOferta } from "../ui/oferta-de-entrada";
 import { llego, mirarLaLlegada } from "../ui/recien-llegada";
 import { adoptarLoDeAntes, recordarLoDeAntes } from "./adoptar";
 import { renovarLaMarcaDelPiloto } from "./bandera";
@@ -878,6 +879,7 @@ function alEntrar(p: PuenteDelSitio, e: Entrada, renovando: SesionPropia | null 
   // del sorteo (la lista sellada, la espera, el show) no sale nada encima.
   if (!enElMomento()) document.dispatchEvent(new Event("tinkazo:entro"));
   const ofrecido = despuesDeEntrar(p, s, true, lista);
+  anotarLaOferta(ofrecido);
   // Quien llegó por el enlace de sumar eventos la ve recién cuando se ofreció todo esto (`ui/sumar-desde-un-enlace.ts`).
   if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
 }
@@ -956,7 +958,8 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
   }
   abriendo = true;
   const antes = pedidas;
-  void llaveDeLaVentana()
+  // Lo que se abre solo en la herramienta espera también a esta ventana.
+  anotarLaOferta(llaveDeLaVentana()
     .then((llave) => {
       // Mientras bajaba lo de la llave: salió, entró otra persona, empezó un sorteo, se abrió otra ventana o empezó a armar la lista.
       const s = laSesion(p.red(), Date.now());
@@ -965,7 +968,7 @@ export function abrirLaVentana(p: PuenteDelSitio, modo: ModoDeLaVentana = "entra
     })
     .finally(() => {
       abriendo = false;
-    });
+    }));
 }
 
 /** Preparar este aparato desde la ventana del proveedor, si se le ofrece a quien está adentro (#694): la pantalla de preparar de la tecla. */
@@ -988,6 +991,7 @@ export function retomar(p: PuenteDelSitio, opciones: { sinOfrecer?: boolean } = 
   recordarLoDeAntes(p.red(), clavePersona(s), almacen());
   p.ponerSesion(s);
   const ofrecido = despuesDeEntrar(p, s, false, "", opciones.sinOfrecer === true);
+  anotarLaOferta(ofrecido);
   if (import.meta.env.VITE_PRECIO_EMPRESA === "1") mientrasSeOfrece(ofrecido);
   return true;
 }

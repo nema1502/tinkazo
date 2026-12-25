@@ -192,6 +192,9 @@ function ondular(t: Taller, f?: Forma): void {
   }
 }
 
+/** Los gorros que trae la ropa de un juego (`abrigo.ts`). Los pone ella al bajar: a quien no la usa no le pesan. */
+export const DE_LA_ROPA: Record<string, (t: Taller, s: Craneo) => void> = {};
+
 /** Todo lo que va de la frente para arriba, y lo que cuelga. */
 export function moldearPelo(t: Taller, s: Craneo, pelo: string, suelto: string): void {
   const corte = CORTES[pelo] ?? CORTES[pelo.split(" ")[0] ?? ""], cae = largo(pelo, suelto);
@@ -206,5 +209,5 @@ export function moldearPelo(t: Taller, s: Craneo, pelo: string, suelto: string):
     if (suelto === "ondulado") ondular(t, corte && casco(s, corte));
     t.huesos = HUESO.cabeza;
   }
-  (SUMAN[pelo] ?? GORROS[pelo] ?? suyas()?.pelo[pelo])?.(t, s);
+  (SUMAN[pelo] ?? GORROS[pelo] ?? DE_LA_ROPA[pelo] ?? suyas()?.pelo[pelo])?.(t, s);
 }

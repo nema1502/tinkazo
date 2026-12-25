@@ -15,7 +15,7 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Vector3, type Camera, type Mesh, type Object3D } from "three";
 import type { Clave } from "../../../personajes/clave";
 import { semilla } from "../../../personajes/semilla";
-import { elegirMuneco, suyas, traerlas, type Muneco } from "./a-medida";
+import { elegirMuneco, suyas, traerlas, type Muneco, type Vestuario } from "./a-medida";
 import { CENTRO, conSusLentes, craneo, gestos, moldearCabeza } from "./cabeza";
 import { paleta } from "./colores";
 import { HUESO, HUESOS, TINTA } from "./cosas";
@@ -144,8 +144,8 @@ function puesto(p: Muneco): Puesto {
  * casi todo lo que cuesta `crearGente`. Lo que ya estaba no gasta una vuelta. Sin una sala viva hace falta `guardarMoldes`. Las formas de quien va hecho a
  * medida se piden al empezar, y esa gente va al final.
  */
-export function* moldear(claves: readonly Clave[], distancia: Distancia): Generator<void> {
-  const quienes = claves.map(elegirMuneco), aMedida = suyas() ? [] : quienes.filter((p) => p.hecho);
+export function* moldear(claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): Generator<void> {
+  const quienes = claves.map((c) => elegirMuneco(c, vestuario)), aMedida = suyas() ? [] : quienes.filter((p) => p.hecho);
   if (aMedida.length) void traerlas();
   for (const p of aMedida.length ? [...quienes.filter((q) => !q.hecho), ...aMedida] : quienes) {
     for (const hace of [...piezas(p).map((una) => () => void moldesDe([una], NIVELES[distancia])), () => void puesto(p)]) {
@@ -158,16 +158,16 @@ export function* moldear(claves: readonly Clave[], distancia: Distancia): Genera
 }
 
 /** Si ya está todo lo de esta gente: con eso `crearGente` no moldea nada. */
-export const yaMoldeada = (claves: readonly Clave[], distancia: Distancia): boolean =>
-  claves.every((c) => piezas(elegirMuneco(c)).every(([llave]) => MOLDES.has(LLAVE(llave, NIVELES[distancia]))));
+export const yaMoldeada = (claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): boolean =>
+  claves.every((c) => piezas(elegirMuneco(c, vestuario)).every(([llave]) => MOLDES.has(LLAVE(llave, NIVELES[distancia]))));
 
 /**
  * Lo que falta moldear de esta gente, de a una pieza, y las cabezas que falta medir: para hacerlo de a poco y no todo en un cuadro. Con cien
  * personas, medirlas es lo que más tarda de `crearGente`. Va con `guardarMoldes`.
  */
-export function piezasQueFaltan(claves: readonly Clave[], distancia: Distancia): (() => void)[] {
+export function piezasQueFaltan(claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): (() => void)[] {
   const nivel = NIVELES[distancia], faltan = new Map<string, () => void>();
-  for (const p of claves.map(elegirMuneco)) {
+  for (const p of claves.map((c) => elegirMuneco(c, vestuario))) {
     for (const [llave, hace] of piezas(p)) if (!MOLDES.has(LLAVE(llave, nivel))) faltan.set(llave, () => void molde(llave, nivel, MOLDES, hace));
     const [, k] = paraMedir(p);
     if (!CABEZALES.has(k)) faltan.set(k, () => puesto(p));
@@ -185,6 +185,8 @@ export interface OpcionesDeGente {
   readonly cambia?: boolean | readonly Distancia[];
   /** Quien tiene los ojos riéndose los lleva abiertos hasta que festeja: para el juego donde cerrarlos quiere decir algo. */
   readonly despiertos?: boolean;
+  /** Con qué ropa van todos, si el juego los viste. Sin decirlo, cada quien con la suya. */
+  readonly vestuario?: Vestuario | undefined;
 }
 /** Cómo se hace una pose. Todo es de quien llama: la función no se acuerda de nada. */
 export interface ComoPosa {
@@ -244,7 +246,7 @@ export interface Gente {
 }
 
 /** Cuánto sobresale lo que llevan en la cabeza, o su pelo, de 0 a 1. */
-const ALA: Readonly<Record<string, number>> = { sombrero: 1, auriculares: 0.7, boina: 0.7, chulo: 0.6, trenzas: 0.6, lana: 0.4, gorra: 0.3, reves: 0.3, vincha: 0.2, alto: 0.6, jopo: 0.5, puntas: 0.6, rulos: 0.3, revuelto: 0.8 };
+const ALA: Readonly<Record<string, number>> = { sombrero: 1, auriculares: 0.7, boina: 0.7, chulo: 0.6, "chulo de frio": 0.6, "chulo de su ropa": 0.6, trenzas: 0.6, lana: 0.4, gorra: 0.3, reves: 0.3, vincha: 0.2, alto: 0.6, jopo: 0.5, puntas: 0.6, rulos: 0.3, revuelto: 0.8 };
 /** Desde cuántos píxeles de alto alcanza cada versión, y cuánto se tolera antes de cambiar, para que nadie titile en el límite. */
 const SALTA = [150, 62] as const, HOLGURA = 0.12;
 const AGARRES: Readonly<Record<Agarre, readonly [hueso: number, x: number, y: number]>> = { manos: [HUESO.mano, 0, 0], habil: [HUESO.mano, 6.7, 9.4], otra: [HUESO.mano + 3, -6.7, 9.4], cabeza: [HUESO.cabeza, 0, CENTRO] };
@@ -252,8 +254,8 @@ const AGARRES: Readonly<Record<Agarre, readonly [hueso: number, x: number, y: nu
 const DE_MANO = new Matrix4().makeRotationX(Math.PI / 2);
 const M = new Matrix4(), P = new Vector3(), Q = new Vector3();
 
-export function crearGente(claves: readonly Clave[], { distancia = "cerca", cambia = false, despiertos = false }: OpcionesDeGente = {}): Gente {
-  const n = claves.length, quien = claves.map((c) => elegirMuneco(c)), niveles = claves.map((_, i): Nivel => NIVELES[typeof distancia === "string" ? distancia : distancia(i)]);
+export function crearGente(claves: readonly Clave[], { distancia = "cerca", cambia = false, despiertos = false, vestuario }: OpcionesDeGente = {}): Gente {
+  const n = claves.length, quien = claves.map((c) => elegirMuneco(c, vestuario)), niveles = claves.map((_, i): Nivel => NIVELES[typeof distancia === "string" ? distancia : distancia(i)]);
   /** Las versiones que están desde el principio, y las que se pueden pedir. */
   const guarda = typeof cambia === "boolean" ? [] : cambia.map((d) => NIVELES[d]), puede = new Set<Nivel>(cambia === true ? [0, 1, 2] : guarda);
   // De cada uno, las versiones que ya hicieron falta: dónde empiezan sus puntos y con qué piezas va.

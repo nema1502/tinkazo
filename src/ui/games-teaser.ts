@@ -2,6 +2,7 @@ import { esc } from "../dom";
 import { T, getLang, t } from "../i18n";
 import { SELECTOR } from "./recomendar";
 import { entradaDe } from "../games/pixi/kit/catalogo";
+import { juegoBase } from "../games/ediciones";
 import type { Game } from "../state";
 
 /**
@@ -23,6 +24,12 @@ import type { Game } from "../state";
  * Nada de esto usa `app.drawn`, ni nombra a quien gana, ni toca la selección.
  */
 
+/** Una edición de un juego (`games/ediciones.ts`), como la carrera de noche: no está entre los del selector, y trae su propia foto. */
+export const esEdicion = (game: string): boolean => juegoBase(game as Game) !== game;
+
+/** La captura de un juego en cada tema. La de una edición es su portada chica. */
+export const capturaDe = (game: string, claro: boolean): string => `/juegos/${esEdicion(game) ? `portada/${game}-360` : `selector/${game}`}${claro ? "-light" : ""}.webp`;
+
 /**
  * ¿El juego tiene gancho visual? La misma regla del panel de la espera
  * (`tieneCaptura` de espera.ts, que no se importa de vuelta para no cerrar un
@@ -31,12 +38,12 @@ import type { Game } from "../state";
  * tema claro) o nada.
  */
 function ganchoVisual(game: string): string | null {
-  if (!SELECTOR.includes(game as Game)) return null;
+  if (!esEdicion(game) && !SELECTOR.includes(game as Game)) return null;
   if (entradaDe(game)?.captura === false) return null;
   // Una sola captura por tarjeta, la del tema con que se ve la sala. Las reglas que esconden la otra en styles.css
   // valen solo dentro del selector de juegos, y la capa de la espera no está ahí: sin elegir, se pedían las dos
   // por persona.
-  return `/juegos/selector/${game}${temaOscuro() ? "" : "-light"}.webp`;
+  return capturaDe(game, !temaOscuro());
 }
 
 /** El tema con que se ve la sala: el forzado de la página si lo hay, y si no, el del sistema (la misma regla del motor de los juegos). */

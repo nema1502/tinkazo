@@ -25,9 +25,9 @@ vi.mock("./pixi", () => ({
   },
 }));
 vi.mock("./llamas/carrera-3d-antes", () => ({
-  adelantar: (n: string[]) => {
+  adelantar: (n: string[], ropa?: unknown) => {
     if (m.falla) throw new Error("se cortó");
-    m.carrera.push(n.join());
+    m.carrera.push(`${n.join()}${ropa ? " con abrigo" : ""}`);
   },
   soltarLoAdelantado: () => void m.carrera.push("nada"),
 }));
@@ -162,6 +162,27 @@ describe("preloadGame", () => {
     celular.precargarConLista("race", 2, 1, ["Tito", "Rosa"]);
     quieta.at(-1)?.();
     await vi.waitFor(() => expect(m.carrera.at(-1)).toBe("Tito,Rosa"));
+  });
+
+  it("con la red lenta, el juego que se pide después suelta lo de la carrera aunque todavía no haya bajado, con ropa de una edición o sin ella", async () => {
+    m.congelada = ["Ana", "Beto"];
+    for (const [juego, moldea] of [["race", ["Ana,Beto", "nada"]], ["salar", ["nada"]]] as const) {
+      vi.resetModules();
+      m.carrera.length = 0;
+      const { preloadGame } = await import("./engine");
+      // Los dos pedidos en el mismo turno: lo que adelanta la carrera todavía no llegó.
+      preloadGame(juego, 2, 1);
+      preloadGame("sapo", 2, 1);
+      await vi.waitFor(() => expect(m.carrera).toContain("nada"));
+      await import("./tres/gente/abrigo");
+      await vi.dynamicImportSettled();
+      expect(m.carrera, juego).toEqual(moldea);
+    }
+    // Y sin otro pedido, la edición se moldea ya vestida.
+    vi.resetModules();
+    m.carrera.length = 0;
+    (await import("./engine")).preloadGame("salar", 2, 1);
+    await vi.waitFor(() => expect(m.carrera).toEqual(["Ana,Beto con abrigo"]));
   });
 
   it("sin WebGL no se adelanta nada", async () => {

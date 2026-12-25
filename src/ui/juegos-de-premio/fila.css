@@ -1,0 +1,37 @@
+/* La fila de los juegos que se abren al verificar la cuenta (#849). Los colores y las cartas son los de la ventana (../mundo/ventanas.css). */
+.jp-fila { padding: 10px 0 4px; }
+.jp-fila h3 { margin: 0 0 10px; font-size: 19px; font-weight: 900; line-height: 1.15; letter-spacing: -.01em; text-wrap: balance; }
+.jp-cartas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; align-items: start; }
+.jp-cartas.jp-sola { grid-template-columns: minmax(0, 1fr); }
+.jp-uno { min-width: 0; }
+.jp-carta { display: block; width: 100%; height: 160px; aspect-ratio: auto; max-height: none; text-decoration: none; }
+.jp-carta .jp-nombre { padding: 5px 9px 6px; text-align: left; }
+.jp-frase { display: block; font-size: 16px; font-weight: 700; }
+.jp-sola .jp-frase { display: inline-block; }
+.jp-sola .jp-nombre { word-spacing: .06em; }
+.jp-carta .jp-nueva { background: #0b7d6e; color: #fff; }
+.jp-cinta { position: absolute; top: 0; right: 0; width: 120px; height: 120px; }
+.jp-cinta svg { display: block; width: 100%; height: 100%; }
+.jp-teclas { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 8px; margin-top: 14px; padding-bottom: 5px; }
+.jp-tecla { display: grid; place-items: center; min-height: 50px; padding: 4px 8px; border-radius: 14px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font-size: 18px; font-weight: 900; line-height: 1.1; text-align: center; text-decoration: none; }
+.jp-tecla:hover { background: var(--mu-suave-2); }
+.jp-tecla.jp-si { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
+.jp-tecla:active { transform: translateY(5px); box-shadow: none; }
+.jp-tecla[aria-busy="true"] { opacity: .7; }
+
+/* Con la fila puesta las ocho van más bajas, y entra todo sin deslizar en un celular común. La que no va con esta lista crece para decir por qué. */
+.jp-con .mu-cartas { gap: 10px; }
+.jp-con .mu-cartas .mu-carta { aspect-ratio: auto; min-height: 66px; }
+.jp-con .mu-cartas .mu-carta b { left: 6px; right: auto; bottom: 6px; max-width: calc(100% - 12px); }
+.jp-con .mu-cartas .mu-carta[aria-disabled="true"] { min-height: 92px; }
+@media (max-width: 359px) {
+  .jp-carta { height: 132px; }
+}
+/* El celular acostado y el 200 %: las ocho en dos renglones, así la fila asoma. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .jp-con .mu-cartas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .jp-con .mu-cartas .mu-carta b { font-size: 16px; }
+}
+
+/* Elegida, la gente se para en el agua del Salar: el piso del lugar es el del juego (`PISOS`, ../mundo/escenario.ts), de noche y de día. */
+#mundo-fondo:has([data-juego="salar"]) { --mu-piso: var(--mu-piso-n); }
