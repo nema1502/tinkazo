@@ -1,0 +1,164 @@
+import { Mesh, PerspectiveCamera, Scene, Vector3 } from "three";
+import { describe, expect, it, vi } from "vitest";
+import type { Nivel3D } from "./calidad";
+import { aplicarPose, type Pose3D } from "./camara";
+import { Basura, type Motor3D } from "./motor";
+import { fabricaPinata } from "./pinata-3d";
+import type { EntradaPinata } from "./pinata-3d-tipos";
+
+/**
+ * Lo que ve la sala si la compu se cansa a mitad de la piñata: baja el detalle, y quien estaba en el patio sigue en el patio, en su lugar y
+ * con su ropa.
+ */
+
+/** Cuántas veces se moldeó el cuerpo de alguien. */
+const moldeados = vi.hoisted(() => ({ cuerpos: 0 }));
+vi.mock("./gente/ropa", async (original) => {
+  const real = await original<typeof import("./gente/ropa")>();
+  return { ...real, moldearCuerpo: (...a: Parameters<typeof real.moldearCuerpo>) => (moldeados.cuerpos++, real.moldearCuerpo(...a)) };
+});
+
+/** Un motor sin WebGL al que se le puede bajar la calidad en el medio, como hace el gobernador. */
+function motorDePrueba(nivel: Nivel3D): { motor: Motor3D; bajar(a: Nivel3D): void } {
+  const escena = new Scene(), camara = new PerspectiveCamera(), v = new Vector3();
+  const con = (a: Nivel3D): Motor3D["ajustes"] => ({ nivel: a, pixelRatio: 1, sombras: "no", particulas: 0.25, antialias: false });
+  let W = 1, H = 1, ajustes = con(nivel);
+  const motor = {
+    escena, camara, basura: new Basura(), tema: "claro", auditoria: null,
+    get ajustes() { return ajustes; },
+    renderer: { capabilities: { getMaxAnisotropy: () => 1 }, info: { render: { calls: 0, triangles: 0 } } },
+    alCambiarNivel: () => {},
+    proyectar(x: number, y: number, z: number) {
+      v.set(x, y, z).project(camara);
+      return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H, z: v.z };
+    },
+    cuadro(e: { w: number; h: number }, _perfil: unknown, dibujar: (mapa: never, pose: Pose3D) => void) {
+      const pose: Pose3D = { pos: [0, 0, 10], mira: [0, 0, 0], fov: 0.6, giro: 0 };
+      [W, H] = [e.w, e.h];
+      dibujar({} as never, pose);
+      aplicarPose(camara, pose, e.w / Math.max(1, e.h));
+      camara.updateMatrixWorld();
+      escena.updateMatrixWorld(true);
+    },
+  } as unknown as Motor3D;
+  return { motor, bajar: (a) => void (ajustes = con(a)) };
+}
+
+const ANCHA = [1366, 768] as const, PARADA = [390, 844] as const;
+const PASE = 7, DESDE = 14, ABRE = 16, CARTEL = 18.2, GANA = 3, ULTIMA = 41;
+const lista = (n: number): string[] => Array.from({ length: n }, (_, i) => `Persona ${i + 1}`);
+
+/** Un cuadro a la hora `t`: empieza pegando la primera, a los 7 segundos le cae su dulce y sigue la sexta, y al final quedan dos. */
+function entrada(t: number, nombres: readonly string[], [w, h]: readonly [number, number] = ANCHA): EntradaPinata {
+  const k = h / 720, R = Math.min(h * 0.13, w * 0.12), piso = h - 0.2 * h - 58 * k, abierta = t >= ABRE, ultima = Math.min(ULTIMA, nombres.length - 1), quedan = [GANA, ultima];
+  const sale = nombres.map((_, i) => (i === 0 ? PASE : quedan.includes(i) || i === 5 || t < 4 + i * 0.15 ? -1 : 4 + i * 0.15)).map((s) => (t < s ? -1 : s)), llega = sale.map((s) => (s < 0 ? -1 : s + 0.6));
+  const luz = (estrella: boolean, quien: number): EntradaPinata["ronda"]["luces"][number] => ({ estrella, llega: CARTEL, para: t >= CARTEL - 0.3 ? quien : -1 });
+  return {
+    t, w, h, u: k, cam: { x: w / 2, y: piso - 140 * k, zoom: 1.15, rot: 0, sacudonX: 0, sacudonY: 0 }, fase: t >= CARTEL ? "crown" : abierta ? "break" : "hits",
+    mundo: { piso, R, k, ks: k * (w > h ? 1.2 : 1), top: 40 * k, restY: piso - 215 * k },
+    olla: { x: w / 2, y: piso - 215 * k, rot: 0, escX: 1, escY: 1, ver: !abierta, grietas: 4 }, cuerda: { x: w / 2, y: -200 * k },
+    chico: { busca: w / 2, vueltas: 3, inclina: 0, mareo: 0, paso: 0, amp: 0, golpe: null },
+    ronda: {
+      nombres, colores: nombres.map(() => 0xe93d9c), pega: 0, pases: [{ at: PASE, de: 0, a: 5 }], estrellas: 1, sale, llega, faltan: t >= DESDE ? quedan : null, desde: DESDE, corren: abierta ? quedan : [],
+      luces: abierta ? [luz(true, GANA), luz(false, ultima)] : [], ritmo: 1, asoma: null,
+    },
+    golpes: [], rotura: abierta ? t - ABRE : -1, corona: t - CARTEL,
+  };
+}
+
+const vistaCon = (nivel: Nivel3D, veniaDe?: Nivel3D) => {
+  const m = motorDePrueba(nivel), vista = fabricaPinata(m.motor, { tema: "claro", auditar: false, veniaDe });
+  /** La malla de la gente sentada. */
+  const publico = (): Mesh => m.motor.escena.getObjectByName("gente") as Mesh;
+  return { ...m, vista, publico, soltar: () => (vista.destruir(), m.motor.basura.vaciar()) };
+};
+type Vista = ReturnType<typeof vistaCon>;
+/** Dónde se ve a cada persona de la lista, o null si no está. */
+const patio = ({ vista }: Vista, nombres: readonly string[]) => nombres.map((_, i) => vista.dondeEsta(i));
+const cuantas = (v: Vista, nombres: readonly string[]): number => patio(v, nombres).filter(Boolean).length;
+
+describe("si la compu se cansa a mitad de la piñata", () => {
+  it.each([[60, ANCHA], [24, ANCHA], [60, PARADA]] as const)("con %i personas a %j, siguen las mismas y en los mismos lugares hasta el final", (n, pantalla) => {
+    const nombres = lista(n), cansada = vistaCon("alta"), entera = vistaCon("alta"), en = (t: number) => entrada(t, nombres, pantalla);
+    for (const v of [cansada, entera]) v.vista.frame(en(5));
+    const alEmpezar = patio(cansada, nombres), gente = cansada.publico();
+    expect(alEmpezar.filter(Boolean).length).toBeGreaterThan(pantalla === ANCHA ? n - 1 : 17);
+    for (const [t, nivel] of [[5, "media"], [6, "baja"], [PASE + 0.8, "baja"], [9, "minima"], [DESDE + 1, "minima"], [ABRE + 1, "minima"], [CARTEL + 1, "minima"]] as const) {
+      cansada.bajar(nivel);
+      for (const v of [cansada, entera]) v.vista.frame(en(t));
+      expect(patio(cansada, nombres), `a los ${t} s, en ${nivel}`).toEqual(patio(entera, nombres));
+      if (t === 5) expect(patio(cansada, nombres)).toEqual(alEmpezar);
+      // La misma malla: nadie se volvió a armar, así que cada quien sigue con su ropa.
+      expect(cansada.publico(), `a los ${t} s`).toBe(gente);
+    }
+    for (const v of [cansada, entera]) v.soltar();
+  });
+
+  it("lo que baja es el detalle: se dibuja mucho menos, y nadie se moldea de nuevo en ese cuadro", () => {
+    const nombres = lista(60), v = vistaCon("alta"), triangulos = (): number => v.publico().geometry.drawRange.count / 3;
+    for (let t = 0; t < 5; t += 1 / 30) v.vista.frame(entrada(t, nombres));
+    const antes = triangulos();
+    moldeados.cuerpos = 0;
+    v.bajar("media");
+    v.vista.frame(entrada(5, nombres));
+    const enMedia = triangulos();
+    v.bajar("minima");
+    v.vista.frame(entrada(5.1, nombres));
+    expect(moldeados.cuerpos).toBe(0);
+    expect(enMedia).toBeLessThan(antes * 0.6);
+    expect(triangulos()).toBeLessThan(enMedia);
+    v.soltar();
+  });
+
+  it("si baja en el final, quienes están en el medio se siguen viendo con más detalle que los del fondo", () => {
+    const nombres = lista(60), v = vistaCon("minima"), fin = vistaCon("alta"), triangulos = (x: Vista): number => x.publico().geometry.drawRange.count;
+    for (const t of [5, DESDE + 0.5, ABRE + 1]) fin.vista.frame(entrada(t, nombres));
+    fin.bajar("minima");
+    fin.vista.frame(entrada(ABRE + 1.1, nombres));
+    // Con la misma gente sentada en su versión más simple, lo que sobra es de las dos que quedan.
+    const otra = vistaCon("alta");
+    otra.vista.frame(entrada(5, nombres));
+    otra.bajar("minima");
+    otra.vista.frame(entrada(5.1, nombres));
+    expect(triangulos(fin)).toBeGreaterThan(triangulos(otra));
+    for (const x of [v, fin, otra]) x.soltar();
+  });
+
+  it("al girar la pantalla y volver, están las mismas del principio", () => {
+    const nombres = lista(60), v = vistaCon("alta");
+    v.vista.frame(entrada(5, nombres));
+    const antes = patio(v, nombres);
+    v.bajar("minima");
+    v.vista.frame(entrada(5, nombres, PARADA));
+    expect(cuantas(v, nombres)).toBe(19);
+    v.vista.frame(entrada(5, nombres));
+    expect(patio(v, nombres)).toEqual(antes);
+    v.soltar();
+  });
+});
+
+describe("si se pierde la placa de video y la vista se arma otra vez", () => {
+  it("en el mismo show siguen las mismas personas, con el detalle de la calidad nueva", () => {
+    const nombres = lista(60), v = vistaCon("alta");
+    v.vista.frame(entrada(5, nombres));
+    const antes = patio(v, nombres);
+    v.bajar("media");
+    v.vista.frame(entrada(5, nombres));
+    v.soltar();
+    const otra = vistaCon("baja", "media"), sola = vistaCon("alta");
+    for (const x of [otra, sola]) x.vista.frame(entrada(5, nombres));
+    expect(patio(otra, nombres)).toEqual(antes);
+    expect(otra.publico().geometry.drawRange.count).toBeLessThan(sola.publico().geometry.drawRange.count);
+    for (const x of [otra, sola]) x.soltar();
+  });
+
+  it("un show nuevo con la misma lista se arma con lo que aguanta el equipo ese día", () => {
+    const nombres = lista(60), v = vistaCon("alta");
+    v.vista.frame(entrada(5, nombres));
+    v.soltar();
+    const nuevo = vistaCon("baja");
+    nuevo.vista.frame(entrada(5, nombres));
+    expect(cuantas(nuevo, nombres)).toBe(21);
+    nuevo.soltar();
+  });
+});
