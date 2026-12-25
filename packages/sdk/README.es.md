@@ -55,6 +55,8 @@ Tu proyecto necesita Node 22.12 o más nuevo.
 
 Cada error tiene un `code` que no cambia, un `message` y un `fix` que dice qué hacer, los dos en inglés. Ninguno lleva un nombre de tu lista. Si la red falla cuando el sello ya se mandó, el código es `seal-unconfirmed` y con `details.transaction` lo retomás con `resume(transaction, { people })`, y con el mismo `repeated` si pasaste uno: hacelo antes de sellar de nuevo, o van a quedar dos sorteos.
 
+El orden de la lista cambió el 25 de diciembre de 2026, para nombres con emojis y unas pocas letras poco comunes. Si sellaste uno de esos con una copia anterior de este paquete, `resume(id, { people })` dice `list-mismatch` y `earlier()` no lo encuentra. Retomalo con su comprobante. Si el sello quedó en `seal-unconfirmed` no hay comprobante: retomalo con la copia con la que lo sellaste.
+
 Un `Tinkazo` manda sus transacciones de a una, así que podés llamar a `seal` para varios sorteos a la vez. No firmes con la misma cuenta desde dos programas al mismo tiempo: a uno la red le puede decir que no.
 
 Para firmar con tu cuenta, pasá `signer: keySigner(process.env.STELLAR_SECRET)` o una billetera de Stellar tal como es.

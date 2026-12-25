@@ -11,6 +11,7 @@
  */
 
 import "../version-nueva";
+import type { OpenedLine } from "./codigos";
 import { MuyGrande, NavegadorViejo, descomprimir } from "./descomprimir";
 import type { TandasDeLaNoche } from "./noche";
 import { MAX_WINNERS } from "./select";
@@ -79,6 +80,12 @@ export interface Proof {
    * un comprobante sin ella se lee como siempre, y una página anterior la ignora.
    */
   noche?: TandasDeLaNoche;
+  /**
+   * En una lista con códigos (docs/lista-con-codigos.md), los renglones que salieron, cada uno con su nombre y su sal para
+   * rehacer el código. No cambia la huella, la ronda ni quién gana. Opcional: una página que no lo conoce lo ignora, y muestra
+   * los códigos. Llega de un enlace, así que se lee con `openedInReceipt` (`codigos.ts`), que lo comprueba.
+   */
+  opened?: OpenedLine[];
 }
 
 /**

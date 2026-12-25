@@ -2,6 +2,7 @@ import { cleanName } from "../../../src/ui/csv";
 import { sinSustitutosSueltos } from "../../../src/invisibles";
 import { TOPE_POR_PERSONA, nombreDePersona } from "../../../src/participaciones";
 import { canonicalList, listHash } from "../../../src/protocol/canonical";
+import { compareUtf8, linesInOrder } from "../../../src/protocol/codigos";
 import { bytesToHex } from "../../../src/protocol/quicknet";
 import { TinkazoError } from "./errors";
 import { isDecorated, readName, type PersonName } from "./person";
@@ -17,11 +18,11 @@ import type { People } from "./types";
  * Quien tiene varias participaciones entra con una línea por cada una, "Ana (1/3)", "Ana (2/3)" y "Ana (3/3)", igual que en la
  * herramienta (src/participaciones.ts): la página de verificación las junta sola.
  *
- * Las personas van en orden alfabético y no en el que llegaron. El protocolo acepta cualquier orden, y ese es el problema: con
- * la misma gente en otro orden la huella es otra, y se podría sellar la misma lista varias veces sin que se note. Ordenada, la
- * misma gente da siempre la misma huella, y otro sello de la misma lista se encuentra en la red. Por lo mismo, una tilde es siempre la
- * misma: "María" se puede escribir con la í entera o con una i y la tilde aparte, que es como la guardan algunos programas de Mac. Y de
- * un nombre repetido queda una forma de escribirlo que no depende de cuál llegó antes.
+ * Las personas van en el orden de docs/lista-con-codigos.md, sección 3, y no en el que llegaron. El protocolo acepta cualquier
+ * orden, y ese es el problema: con la misma gente en otro orden la huella es otra, y se podría sellar la misma lista varias veces
+ * sin que se note. Ordenada, la misma gente da siempre la misma huella, y otro sello de la misma lista se encuentra en la red. Por
+ * lo mismo, una tilde es siempre la misma: "María" se puede escribir con la í entera o con una i y la tilde aparte, que es como la
+ * guardan algunos programas de Mac. Y de un nombre repetido queda una forma de escribirlo que no depende de cuál llegó antes.
  */
 
 /** The most entries one person can have. */
@@ -42,8 +43,6 @@ export interface PreparedList {
   readonly hash: Uint8Array;
   readonly hashHex: string;
 }
-
-const byCodeUnit = (a: PreparedPerson, b: PreparedPerson): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 
 const places = (list: readonly number[]): string => (list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", "));
 
@@ -132,7 +131,7 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
       { positions: unclear },
     );
   }
-  const people: PreparedPerson[] = [...byKey.values()].map(({ name, entries }) => ({ name, entries })).sort(byCodeUnit);
+  const people: PreparedPerson[] = [...byKey.values()].map(({ name, entries }) => ({ name, entries })).sort((a, b) => compareUtf8(a.name, b.name));
   if (people.some((p) => p.entries > MAX_ENTRIES_PER_PERSON)) {
     throw new TinkazoError(
       "entries-invalid",
@@ -143,7 +142,7 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
   }
   if (people.length < 2) throw new TinkazoError("list-too-small", "There is only one person on the list.", "A draw needs at least two people.");
 
-  const lines = people.flatMap((p) => (p.entries === 1 ? [p.name] : Array.from({ length: p.entries }, (_, k) => `${p.name} (${k + 1}/${p.entries})`)));
+  const lines = linesInOrder(people.map((p) => ({ person: p.name, chances: p.entries })));
   if (lines.length > MAX_LIST) throw tooBig(lines.length);
   // Lo que se sella tiene que ser lo que lee el protocolo, letra por letra. Si no, el comprobante no cerraría nunca.
   const canonical = canonicalList(lines.join("\n"));

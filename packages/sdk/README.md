@@ -55,6 +55,8 @@ Your project needs Node 22.12 or later.
 
 Every error has a stable `code`, a `message` and a `fix` that says what to do. None of them carries a name from your list. If the network fails once the seal was sent, the code is `seal-unconfirmed` and `details.transaction` lets you pick it up with `resume(transaction, { people })`, and with the same `repeated` if you passed one: do that before sealing again, or there will be two draws.
 
+The order of the list changed on 25 December 2026, for names with emoji and a few unusual letters. If you sealed one of those with an older copy of this package, `resume(id, { people })` says `list-mismatch` and `earlier()` does not find it. Pick it up with its receipt. If the seal ended in `seal-unconfirmed` there is no receipt: pick it up with the copy you sealed it with.
+
 One `Tinkazo` sends its transactions one by one, so you can call `seal` for several draws at once. Do not sign with the same account from two programs at the same time: one of them can be turned away.
 
 To sign with your own account, pass `signer: keySigner(process.env.STELLAR_SECRET)` or a Stellar wallet as it is.
