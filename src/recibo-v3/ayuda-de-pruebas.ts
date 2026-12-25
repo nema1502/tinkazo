@@ -136,6 +136,18 @@ export class RedDeMentira {
     if (a.first) this.tandas.push({ sello: null, firma: null, etiquetas: op.etiquetas ?? null, sal: null });
   }
 
+  /** Un contrato que abre y cierra en la misma llamada: una sola transacción, con los avisos de las dos cosas. */
+  abrirYCerrar(a: Omit<OpenArgs, "room">, cierre: CloseArgs, etiquetas: readonly string[]): void {
+    const abierto = this.red.open({ ...a, room: this.sala });
+    if (!abierto.ok) throw new Error(`la red no abre: ${abierto.error}`);
+    const cerrado = this.red.close(cierre);
+    if (!cerrado.ok) throw new Error(`la red no cierra: ${cerrado.error}`);
+    this.abrio = { ...a, room: this.sala };
+    this.numero = eventId(a.organizer, a.key, (a.flags & 2) !== 0);
+    this.apertura = this.cierre = this.transaccion({ metodo: "open", args: a }, a.time, xdr.ScVal.scvU64(abierto.room), { porDentro: true });
+    this.tandas.push({ sello: null, firma: null, etiquetas, sal: null });
+  }
+
   /** Sella. `prevSignature` graba la anterior en la misma llamada, así que su aviso va antes. */
   sellar(a: SealArgs, etiquetas: readonly string[] | null, sal: string | null = null, op: OpcionesDeLlamada = {}): void {
     const r = this.red.seal(a);
