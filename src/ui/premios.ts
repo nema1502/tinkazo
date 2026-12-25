@@ -341,11 +341,12 @@ export function loQueSeAcorta(lugares: readonly string[], meta: string): { corto
 
 /**
  * Ese texto se está sellando, con la lista de esa huella: sus nombres enteros quedan anotados antes de mandar nada (`nombres-de-premios.ts`).
- * Con la red lenta se puede cambiar el idioma o recargar la página, y el sello que se retoma vuelve con sus nombres.
+ * Con la red lenta se puede cambiar el idioma o recargar la página, y el sello que se retoma vuelve con sus nombres. Sin huella es un
+ * ensayo: no se anota nada, y sus nombres siguen mientras la página esté abierta.
  */
-export function guardarEnteros(meta: string, huella: string): void {
+export function guardarEnteros(meta: string, huella?: string): void {
   if (porSellar === meta) porSellar = null;
-  anotarPorSellar(meta, huella);
+  if (huella) anotarPorSellar(meta, huella);
 }
 leerEnteros();
 

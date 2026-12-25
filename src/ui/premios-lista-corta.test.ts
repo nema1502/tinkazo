@@ -463,6 +463,15 @@ describe("en la pantalla se ve el nombre entero", () => {
     expect(otra.premiosDeLosCampos()).toEqual(LARGOS);
   });
 
+  it("en un ensayo no se anota nada, y cambiar de idioma después de sellar tampoco pierde los nombres enteros", async () => {
+    const m = await campos(LARGOS), meta = m.premioActual();
+    m.guardarEnteros(meta);
+    expect(sessionStorage).toHaveLength(0);
+    (await import("../i18n")).setLang("en");
+    expect(m.premioActual()).not.toBe(meta);
+    expect(m.lugaresDeMeta(meta)?.map((l) => l.premio)).toEqual(LARGOS);
+  });
+
   it("dos que se sellan igual se ven igual, y un guion no es un premio: este aparato cuenta los mismos que los demás", async () => {
     const m = await campos([...OCHO, "Taza blanca", "Taza, blanca", "-"]), meta = m.premioActual();
     expect(m.lugaresDeMeta(meta)?.map((l) => l.premio)).toEqual([...OCHO, "Taza blanca", "Taza blanca"]);
@@ -480,6 +489,14 @@ describe("en la pantalla se ve el nombre entero", () => {
     m.ponerPremio(nuevo);
     expect(m.premiosDeLosCampos()).toEqual(LARGOS.slice(1));
     expect(m.lugaresDeMeta(m.premioActual())?.map((l) => l.premio)).toEqual(LARGOS.slice(1));
+  });
+
+  it("No está con un lugar con premio y otro sin premio: el reemplazo no les promete el mismo a los dos", async () => {
+    const { premiosDeLosLugares } = await import("./lugares-de-meta"), m = await campos(["", ""]);
+    (document.getElementById("nw") as HTMLInputElement).value = "2";
+    m.ponerPremio(m.sellarCon(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [2, 3], [2, 1]) ?? [], "es"));
+    // Lo que se sella sale de los campos.
+    expect(m.lugaresDeMeta(m.premioActual())).toEqual([{ lugar: 1, premio: "Termo" }, { lugar: 2, premio: "Premio 1 del sorteo anterior" }]);
   });
 
   it("una lista con un solo premio y lo demás en guiones vuelve a su campo, no entera al primero", async () => {

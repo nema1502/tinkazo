@@ -96,6 +96,13 @@ export interface Pizarra {
    * esto cómo salieron, y su Ver de nuevo repite los mismos shows. Sin esto, cada premio tuvo el suyo.
    */
   y?: number;
+  /**
+   * Los nombres de quienes ganaron y no estaban (#744), como los lee la sala: su premio se sortea de nuevo. Un celular con el sitio de antes
+   * lo ignora.
+   */
+  r?: string[];
+  /** En el sorteo que los reemplaza, ya sellado, los nombres de esas personas: si alguna mira, su celular le dice qué pasó con su premio. */
+  v?: string[];
   /** El número público con su firma, para el celular que no lo puede traer solo. */
   b?: string;
   /** La noche sigue en otra pizarra: esta llegó a su tope de cambios. */
@@ -119,6 +126,8 @@ const ES_JUEGO = /^[a-z0-9-]{2,32}$/;
 const FASES: readonly string[] = ["e", "s", "j", "m", "c"];
 const LEER_MS = 8_000;
 const ESCRIBIR_MS = 8_000;
+/** Cuántos nombres de quienes no estaban van en la pizarra: se lee cada pocos segundos, y en un celular no se leen más. */
+export const MAX_FALTARON = 12;
 /** El tope del servicio, en bytes. */
 const MAX_BYTES = 256 * 1024;
 
@@ -155,6 +164,10 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (typeof j.b === "string" && /^[0-9a-f]{96}$/.test(j.b)) p.b = j.b;
   if (entero(j.m, 0, 100_000)) p.m = j.m;
   if (entero(j.y, 0, 100_000)) p.y = j.y;
+  for (const k of ["r", "v"] as const) {
+    const x = j[k], faltaron = Array.isArray(x) ? x.filter((n): n is string => typeof n === "string" && !!n.trim()).slice(0, MAX_FALTARON).map((n) => n.slice(0, 80)) : [];
+    if (faltaron.length) p[k] = faltaron;
+  }
   const d = j.d as { r?: unknown; net?: unknown; k?: unknown; i?: unknown } | undefined;
   if (d && entero(d.r, 1) && typeof d.i === "string" && /^[0-9]{1,20}$/.test(d.i) && contratoOficial(d.net, d.k)) {
     p.d = { r: d.r, net: d.net as NetworkName, k: String(d.k), i: d.i };

@@ -97,7 +97,7 @@ describe("No está, uno solo para todos", () => {
 
   it("quien ganó en un sorteo de antes no sale en la lista, y si queda uno solo se pregunta directo por él", () => {
     ganaron([1, 3, 4]);
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: PREMIOS });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: PREMIOS });
     ganaron([0], "Bici");
     abre().click();
     expect(document.querySelector(".sg-falta-lista")).toBeNull();

@@ -107,6 +107,8 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
   const { linea, volver, avisar } = lineaConVuelta("mundo-gente-deshacer");
   const arriba = nodo("div", "mu-g-arriba");
   arriba.append(cab, forma, formas, linea);
+  /** Con la lista sellada se tocó Lista cerrada: la línea dice por qué no se puede cambiar, y cuándo sí. */
+  let porque = false;
   seccion.prepend(arriba);
   function pintarLinea(): void {
     avisar([motivo ? paso.replace(/[^.]$/, "$&.") : paso, motivo].filter(Boolean).join(" "), vuelta !== null);
@@ -250,10 +252,12 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     varias.hidden = ejemplo || !modesVisible() || !deSiempre || deSiempre.hidden || deSiempre.disabled;
     // Dos o cuatro, de a dos por fila. Tres, en una.
     formas.classList.toggle("mu-dos", conQr.hidden === varias.hidden);
-    // Sellada, la lista en grande lleva su nombre (`p2`, Lista cerrada): es lo que se le muestra a la sala para que vea que quedó cerrada.
+    // Sellada va Lista cerrada (`p2`), que dice por qué no se cambia. Mostrarla en grande a la sala sigue en la esquina.
     const sinNadie = !n || !document.getElementById("btn-sala"), sellada = !!app.frozen;
-    grande.hidden = sinNadie || sellada;
+    grande.hidden = sinNadie;
     cerrada.hidden = sinNadie || !sellada;
+    // Lo que se dijo armando la lista ya no vale, ni su Deshacer. Con el sorteo hecho, por qué está cerrada tampoco.
+    if (sellada || porque) avisar((porque &&= sellada && !app.drawn) ? t("momPorQueCerrada") : "");
     nombrar(grande, t("momMostrarAria"));
     const abierto = seccion.classList.contains("mu-texto");
     nombrar(texto, tx(abierto ? "comoLista" : "comoTexto"));
@@ -385,7 +389,15 @@ export function montarGente(hoja: HTMLElement, seccion: HTMLElement, op: {
     }, aMano);
   }, en);
   // Cada uno toca el de siempre. El de mi lista es el botón del final del ejemplo: sale de él y vuelve la lista de antes.
-  for (const [b, id] of [[conQr, "momento-qr"], [archivo, "momento-subir"], [varias, "btn-varias"], [mia, "ens-mio"], [grande, "btn-sala"], [cerrada, "btn-sala"]] as const) b.addEventListener("click", () => document.getElementById(id)?.click(), en);
+  for (const [b, id] of [[conQr, "momento-qr"], [archivo, "momento-subir"], [varias, "btn-varias"], [mia, "ens-mio"], [grande, "btn-sala"]] as const) b.addEventListener("click", () => document.getElementById(id)?.click(), en);
+  // Lista cerrada muestra a la gente, que está debajo, y dice por qué ya no se cambia. Con el sorteo hecho, la abre en grande.
+  cerrada.addEventListener("click", () => {
+    if (app.drawn) return grande.click();
+    verElTexto(false);
+    porque = true;
+    rotular(false, personas.length);
+    linea.scrollIntoView?.({ block: "nearest" });
+  }, en);
   seccion.addEventListener("change", (e) => {
     if (e.target instanceof HTMLInputElement && e.target.type === "file") llego(personas.length);
   }, en);

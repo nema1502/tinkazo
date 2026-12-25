@@ -131,17 +131,19 @@ export function premioDeLugarEn(meta: string, lugar: number): string | null {
 
 /**
  * Lo que se vuelve a sortear cuando no está quien ganó en los lugares `lugares` («No está»): el premio de cada uno de
- * esos lugares, en el orden dado, y "" si alguno quedó sin premio. Sin lugares es `null`: se vuelve a sortear el premio
+ * esos lugares, en el orden dado, y "" si ninguno tiene premio. Sin lugares es `null`: se vuelve a sortear el premio
  * entero, como siempre. Solo lee el texto: quiénes ganaron y en qué orden lo decidió el sorteo. El que solo tiene su número en este
- * aparato lleva también de dónde es: «Premio 7» solo, en el sorteo nuevo, no diría qué se sortea. El que quedó sin nombre va igual, con el
- * número de su lugar en la pantalla, que cuenta al revés: el último lugar es el que sale primero.
+ * aparato lleva también de dónde es: «Premio 7» solo, en el sorteo nuevo, no diría qué se sortea. El que quedó sin nombre va igual, y
+ * también el que quedó sin premio si se junta con uno que lo tiene: vacío, el premio del otro se leería como el de los dos.
+ * `numeros` es el de cada lugar en la pantalla. Sin él, se cuenta al revés: el último lugar es el que sale primero.
  */
-export function premiosDeLosLugares(meta: string, lugares: readonly number[]): string[] | null {
+export function premiosDeLosLugares(meta: string, lugares: readonly number[], numeros?: readonly number[]): string[] | null {
   if (lugaresDeMeta(meta) === null) return null;
-  const [, total = "0", marca] = /^(\d+) (en|in)/.exec(meta) ?? [], faltan = losSinNombre(meta);
-  return lugares.map((lugar) => {
-    const alReves = Number(total) - lugar + 1, sinNombre = alReves > 0 && alReves <= faltan;
-    const premio = sinNombre ? `${marca === "en" ? "Premio" : "Prize"} ${alReves}` : (premioDeLugarEn(meta, lugar) ?? "");
-    return vaConNumero(meta, premio) ? `${premio} ${premio.startsWith("Premio") ? "del sorteo anterior" : "of the previous draw"}` : premio;
+  const total = Number(/^\d+/.exec(meta)?.[0]), faltan = losSinNombre(meta), en = /^\d+(?: in |(?:st|nd|rd|th) )/.test(meta);
+  const suyos = lugares.map((lugar) => premioDeLugarEn(meta, lugar) ?? ""), hay = suyos.some(Boolean);
+  return suyos.map((suyo, i) => {
+    const alReves = total - (lugares[i] ?? 0) + 1, falta = !suyo && (hay || (alReves > 0 && alReves <= faltan));
+    const premio = falta ? `${en ? "Prize" : "Premio"} ${numeros?.[i] ?? (alReves > 0 ? alReves : lugares[i])}` : suyo;
+    return falta || vaConNumero(meta, premio) ? `${premio} ${premio.startsWith("Premio") ? "del sorteo anterior" : "of the previous draw"}` : premio;
   });
 }

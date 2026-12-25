@@ -64,7 +64,7 @@ export const botonAusente = (k: number, corto = false): string => {
  * De quién es la pregunta y qué se sortea de nuevo: con varios ganadores a la vista, "su premio" no dice cuál. Quien salió más de
  * una vez se va con todos sus premios, igual que al confirmar (`newDraw`). Mientras falte salir alguno se nombra solo el que se tocó.
  */
-function deQuienEs(k: number): string {
+export function preguntaDeNoEsta(k: number): string {
   const { frozen, drawn } = app, persona = modesVisible() ? nombreDePersona : (n: string): string => n;
   const quien = drawn?.winners[k], linea = frozen?.names[quien ?? -1];
   if (!frozen || !drawn || quien === undefined || linea === undefined) return t("ausenteQ");
@@ -75,7 +75,7 @@ function deQuienEs(k: number): string {
 }
 
 const preguntaAusente = (k: number): string =>
-  `<p class="ausente-q">${esc(deQuienEs(k))}</p>` +
+  `<p class="ausente-q">${esc(preguntaDeNoEsta(k))}</p>` +
   `<button class="ausente-btn si" type="button" data-ausente-si data-i="ausenteSi">${esc(t("ausenteSi"))}</button>` +
   `<button class="ausente-btn" type="button" data-ausente-no data-i="ausenteNo">${esc(t("ausenteNo"))}</button>`;
 

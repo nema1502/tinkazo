@@ -9,6 +9,7 @@ import { sinIntervalosSueltos } from "./prueba-sin-intervalos";
 
 const h = vi.hoisted(() => ({
   sealOnChain: vi.fn(),
+  ensayo: false,
 }));
 
 vi.mock("./anchor", () => ({
@@ -38,7 +39,7 @@ vi.mock("./sello-seguro", async (orig) => ({
 }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => undefined }));
 vi.mock("../contar", () => ({ contar: () => undefined, origenActual: () => "", errorContable: (c: string) => c }));
-vi.mock("../ensayo-modo", () => ({ conDemo: () => false, ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
+vi.mock("../ensayo-modo", () => ({ conDemo: () => false, ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => h.ensayo, enStand: () => false, sinGrabar: () => h.ensayo }));
 vi.mock("./wallet-ui", () => ({
   apruebaAMano: () => false,
   billeteraEnOtraRed: () => false,
@@ -199,6 +200,21 @@ describe("el premio que se sella", () => {
     vi.doUnmock("./history");
     expect(app.frozen?.prize).toBe(meta);
     expect(JSON.parse(sessionStorage.getItem(POR_SELLAR) ?? "[]")).toEqual([meta, largos, app.frozen?.listHash]);
+  });
+
+  it("en un ensayo, cambiar de idioma después de sellar no corta los premios que se están mostrando", async () => {
+    armarPagina(4);
+    const largos = ["A", "B", "C", "D"].map((x) => `Un fin de semana para dos personas en la ciudad ${x}`);
+    await escribirPremios(largos);
+    h.ensayo = true;
+    const { freeze } = await import("./freeze"), { premioActual, premiosDeLosCampos, sellarCon } = await import("./premios"), { app } = await import("../state"), { lugaresDeMeta } = await import("./lugares-de-meta");
+    const meta = premioActual();
+    await freeze().catch(() => undefined);
+    h.ensayo = false;
+    expect([app.frozen?.prize, sessionStorage.getItem(POR_SELLAR)]).toEqual([meta, null]);
+    // Lo que hace la pantalla al cambiar de idioma: arma el texto otra vez, en inglés.
+    expect(sellarCon(premiosDeLosCampos(), "en")).not.toBe(meta);
+    expect(lugaresDeMeta(meta)?.map((l) => l.premio)).toEqual(largos);
   });
 
   it("con un solo premio es el cuadro como se escribió, sin cambiar sus signos", async () => {
