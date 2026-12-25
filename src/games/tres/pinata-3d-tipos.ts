@@ -1,3 +1,4 @@
+import type { Pase } from "../pixi/pinata-plan";
 import type { EntradaBase, OpcionesVista, Vista3D } from "./tipos";
 
 /**
@@ -25,8 +26,13 @@ export interface Ronda3D {
   /** La lista entera, en su orden, y el color del dulce de cada quien. */
   nombres: readonly string[];
   colores: readonly number[];
-  /** Quien pega: alguien de la lista. Sale de los nombres y nunca del resultado. */
+  /** Quien empieza pegando: alguien de la lista. Sale de los nombres y nunca del resultado. */
   pega: number;
+  /**
+   * Los pases del palo: a quien pegaba (`de`) le cayó su dulce con el palo de la hora `at`, y sigue `a`. Van todos desde el principio, para tener lista a esa
+   * gente, y cada uno se ve recién a su hora. Salen de quiénes faltan y de sus nombres: tampoco dicen quién gana.
+   */
+  pases?: readonly Pase[];
   /** Cuántas estrellas hay en la piñata: tantas como premios. */
   estrellas: number;
   /** A qué hora salió el dulce de cada quien, y a qué hora llega a sus manos. −1 si sigue adentro. */
@@ -44,6 +50,8 @@ export interface Ronda3D {
   ritmo: number;
   /** El dulce que casi sale: de quién parece, y cuánto se asoma, de 0 a 1. */
   asoma: { quien: number; cuanto: number } | null;
+  /** A quiénes les toca ahora, en orden, y cuánto los miran los demás, de 0 a 1. */
+  miran?: readonly { id: number; cuanto: number }[];
 }
 
 export interface EntradaPinata extends EntradaBase {

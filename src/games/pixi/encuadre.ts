@@ -168,9 +168,7 @@ export function guardiaNombre(c: Caja, zona: Zona, sw: number, sh: number, max =
   return lejos > max ? { tipo: "tapar" } : { tipo: "correr", ...m };
 }
 
+/** El área en que una caja queda encima de la otra. */
+export const montadas = (a: Readonly<Caja>, b: Readonly<Caja>): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 /** Qué parte de la caja `a` queda debajo de la caja `b`, de 0 a 1, por área de `a`. */
-export function tapada(a: Caja, b: Caja): number {
-  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-  return a.w > 0 && a.h > 0 ? (ix * iy) / (a.w * a.h) : 0;
-}
+export const tapada = (a: Caja, b: Caja): number => (a.w > 0 && a.h > 0 ? montadas(a, b) / (a.w * a.h) : 0);
