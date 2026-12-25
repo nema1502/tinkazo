@@ -1,5 +1,4 @@
 import { sinGrabar } from "../../ensayo-modo";
-import { laCuentaDelProveedor } from "../../ingreso/por-el-proveedor";
 import { modesVisible } from "../../modos/bandera";
 import type { Clave } from "../../personajes/clave";
 import { semilla } from "../../personajes/semilla";
@@ -11,7 +10,7 @@ import { network } from "../../stellar/config";
 import { paraMostrar } from "../../equipos/etiquetas";
 import { newDraw, retomarElResultado, type LoQueSeDeja } from "../draw";
 import { juegoParaVerDeNuevo, resumeFrozen, setGame, unfreeze } from "../freeze";
-import { laPropiaDe } from "../history";
+import { laOtraDe } from "../misma-persona";
 import { elDeTodos, retomarElDeTodos } from "../juego-por-premio";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { apartarLaNoche, CLAVE_DE_LA_NOCHE, esDeLaCuenta, terminada, traerLaApartada } from "../noche-guardada";
@@ -239,6 +238,7 @@ function ponerElSello(f: Frozen): boolean {
   if (app.frozen?.listHash !== f.listHash || app.frozen.ts !== f.ts) return false;
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
+  if (f.evento !== undefined) app.frozen.evento = f.evento;
   return true;
 }
 
@@ -340,20 +340,6 @@ function llegoDeOtraPagina(): boolean {
   if (como?.type !== "navigate" || !document.referrer) return false;
   const de = new URL(document.referrer);
   return de.origin === location.origin && de.pathname !== location.pathname;
-}
-
-/**
- * La otra dirección de la misma persona: la de su sesión de Tinkazo o la de la cuenta del proveedor a la que siguió desde ella
- * (`../history.ts`). O null.
- */
-function laOtraDe(cuenta: string): string | null {
-  // Adentro del literal: afuera, el ingreso propio viaja en un armado sin su bandera.
-  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") {
-    if (!cuenta.startsWith("tk:")) return laPropiaDe(cuenta);
-    const delProveedor = laCuentaDelProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
-    return delProveedor !== null && laPropiaDe(delProveedor) === cuenta ? delProveedor : null;
-  }
-  return null;
 }
 
 /** `esDeLaCuenta`, con las dos direcciones de una persona como una sola. */

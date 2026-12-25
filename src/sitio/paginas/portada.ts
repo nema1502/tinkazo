@@ -7,7 +7,8 @@ import qrcode from "qrcode-generator";
 import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Contexto } from "../en-el-build";
 import { svgDeLlama } from "../../ui/llama-lanuda";
-import { conPremio, deVinilo, estrellas, fotoDelMundo, gente, hechoConStellar, MENU, mundo, papelitos, pie, premio, premiosAlAcercarse, rayos, tx, txHtml, type Textos } from "../piezas";
+import { PUESTITO_DE_PAGINA } from "../../marca-de-empresa/dibujo";
+import { conPremio, deVinilo, estrellas, fotoDelMundo, gente, hechoConStellar, MENU, mundo, papelitos, pie, premio, premiosAlAcercarse, rayos, soyEmpresa, soyEmpresaEnMas, tx, txHtml, type Textos } from "../piezas";
 
 /** Los ocho juegos del selector, con su clave en el diccionario. */
 export const JUEGOS: readonly (readonly [id: string, clave: string])[] = [
@@ -63,7 +64,8 @@ export function portada(html: string, c: Contexto): string {
       <div class="s-escenario">
         ${gente([8, 9, 8])}
         ${entrar(t)}
-        <p class="hero-otras">${tx(t, "button", "ctaOtras", "enlace s-chico", ' type="button" data-otras-formas')}</p>
+        <p class="hero-otras"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a>
+        ${tx(t, "button", "ctaOtras", "enlace s-chico", ' type="button" data-otras-formas')}</p>
         ${terminos(t)}
         ${hechoConStellar(t, "", false)}
       </div>
@@ -106,9 +108,15 @@ export function portada(html: string, c: Contexto): string {
   const deSiempre = /(<div class="mas-lista" id="mas-lista">)\s*<a href="\/juegos\.html" data-i="navJuegos">[^<]*<\/a>\s*<a href="\/como-funciona\.html" data-i="navComo">[^<]*<\/a>/;
   if (!deSiempre.test(html)) throw new Error("La portada de hoy cambió de forma: no se encuentra su menú.");
   const delMenu = MENU.map(([href, k]) => tx(t, "a", k, k === "navJuegos" || k === "navComo" ? "" : `s-solo-portada${href.startsWith("/#") ? " s-angosta" : ""}`, ` href="${href}"`)).join("\n          ");
+  // Las dos entradas de las empresas que traía esta cabecera, la de la fila y la de Más, son acá las mismas de todas las páginas.
+  const enLaFila = /<a href="\/crear-campana\.html" class="nav-empresas-cel"[^>]*>[^<]*<\/a>\s*/, enMas = /<a href="\/crear-campana\.html" data-campana-enlace><span class="nav-emp-l"[^>]*>[^<]*<\/span><span class="nav-emp-c"[^>]*>[^<]*<\/span><\/a>/;
+  if (!enLaFila.test(html) || !enMas.test(html)) throw new Error("La portada de hoy cambió de forma: no se encuentra la entrada de las empresas.");
   return `${html.slice(0, desde)}${nueva}${html.slice(hasta)}`
     .replace("<header>", '<header class="s-cab">')
     .replace(deSiempre, (_todo, abre: string) => `${abre}\n          ${delMenu}`)
+    .replace(enLaFila, "")
+    .replace(enMas, () => soyEmpresaEnMas(t))
+    .replace('<nav class="topnav"', () => `${soyEmpresa(t)}\n    <nav class="topnav"`)
     .replace(/<footer>[\s\S]*?<\/footer>/, () => pie(t, "inicio"))
     .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" src="/src/sitio/portada.ts"></script>\n<script type="module" src="/src/main.ts"></script>');
 }

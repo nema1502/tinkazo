@@ -1,6 +1,7 @@
 import "../../premios-vivos/premios-vivos.css";
 import "./pantalla.css";
 import { nombresDeLosEquipos, paraMostrar } from "../../equipos/etiquetas";
+import { nombreDelEvento } from "../../evento-ahora/cual";
 import { getLang, t } from "../../i18n";
 import { isTurnOrder } from "../../modos/turnos";
 import { clave } from "../../personajes/clave";
@@ -59,20 +60,34 @@ const laNoche = (): string | null => {
   const enlace = enlaceDeLaNoche();
   return enlace === null ? null : new URL(enlace).pathname;
 };
-/** El nombre del evento, si es de esta noche o de hace un rato: el de otro día no se proyecta delante de otra gente. */
+/**
+ * El nombre del evento, si es de esta noche o de hace un rato: el de otro día no se proyecta delante de otra gente. Sin uno, el que se puso
+ * arriba de la herramienta (#854). El que se borró acá no vuelve solo, pase el tiempo que pase: queda dicho cuál era, y uno distinto sí se
+ * propone. Con ese evento en pausa no hay ninguno arriba, y se sigue sabiendo.
+ */
 function leerElEvento(): string {
+  const deArriba = nombreDelEvento().slice(0, EVENTO_LARGO);
   try {
-    const g = JSON.parse(localStorage.getItem(EVENTO) ?? "null") as { nombre?: unknown; noche?: unknown; t?: unknown } | null, noche = laNoche();
-    if (typeof g?.nombre === "string" && ((noche !== null && g.noche === noche) || (typeof g.t === "number" && Math.abs(Date.now() - g.t) < VIVE_MS))) return g.nombre.slice(0, EVENTO_LARGO);
+    const g = JSON.parse(localStorage.getItem(EVENTO) ?? "null") as { nombre?: unknown; noche?: unknown; t?: unknown; borrado?: unknown } | null, noche = laNoche();
+    if (g?.nombre === "" && typeof g.borrado === "string" && (!deArriba || g.borrado === deArriba)) return "";
+    if (typeof g?.nombre === "string" && g.nombre && ((noche !== null && g.noche === noche) || (typeof g.t === "number" && Math.abs(Date.now() - g.t) < VIVE_MS))) return g.nombre.slice(0, EVENTO_LARGO);
   } catch {
     // Lo que no se entiende, o lo que guardaba antes sin fecha: no se sabe de cuándo es.
   }
-  guardarElEvento("");
-  return "";
+  olvidarElEvento();
+  return deArriba;
+}
+function olvidarElEvento(): void {
+  try {
+    localStorage.removeItem(EVENTO);
+  } catch {
+    /* sin almacenamiento, no quedó nada */
+  }
 }
 function guardarElEvento(nombre: string): void {
   try {
-    if (nombre.trim()) localStorage.setItem(EVENTO, JSON.stringify({ nombre: nombre.trim(), noche: laNoche(), t: Date.now() }));
+    const borrado = nombre.trim() ? "" : nombreDelEvento().slice(0, EVENTO_LARGO);
+    if (nombre.trim() || borrado) localStorage.setItem(EVENTO, JSON.stringify({ nombre: nombre.trim(), noche: laNoche(), t: Date.now(), ...(borrado ? { borrado } : {}) }));
     else localStorage.removeItem(EVENTO);
   } catch {
     /* sin almacenamiento, dura lo que la pantalla */
@@ -437,8 +452,8 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
       return laLista ? abrirElEnVivo(abrirLaMia) : void preparar(abrirLaMia);
     }
     void terminarLaNoche();
-    // El evento terminó: su nombre no aparece en el que sigue.
-    guardarElEvento("");
+    // El evento terminó: el nombre escrito acá no aparece en el que sigue. Si se había borrado el de arriba de la herramienta, sigue borrado.
+    if (evento.value.trim()) olvidarElEvento();
     cerrar();
   }, en);
   dejarlo.addEventListener("click", () => preguntar(false), en);

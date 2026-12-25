@@ -6,7 +6,7 @@ import { animar, boton, esperar, nodo, quieto, REBOTE } from "../mundo/piezas";
 import { ts } from "./textos";
 
 /**
- * La carta del juego (#773): su foto en 3D, su nombre y el signo de cambiar. Un toque abre la tira con los demás ahí mismo, otro
+ * La carta del juego (#773): su foto en 3D, su nombre y, debajo, Cambiar con su signo. Un toque abre la tira con los demás ahí mismo, otro
  * toque elige y la carta gira. La usan la pantalla de quien ganó, para el premio que sigue, y la ventana de los premios.
  *
  * Lo elegido vale desde el toque, también con Sorprendeme: lo que pasa después es solo el paseo hasta él. Con el foco en la carta,
@@ -61,7 +61,10 @@ export function vestirCarta(b: HTMLButtonElement, g: Game, dice: string, hayOtro
   if (!b.hasAttribute("aria-expanded")) b.setAttribute("aria-expanded", "false");
   const cambia = nodo("i", "cj-cambia");
   cambia.dataset.ico = "cambiar";
-  b.replaceChildren(...fotos(g), nodo("b", "", nombreDelJuego(g)), ...(hayOtros ? [cambia] : []));
+  const nombre = nodo("b", "", nombreDelJuego(g));
+  // Qué hace el toque, escrito debajo del nombre (#854): el signo solo no se entendía.
+  if (hayOtros) nombre.append(nodo("small", "", ts("cambiar")));
+  b.replaceChildren(...fotos(g), nombre, ...(hayOtros ? [cambia] : []));
 }
 
 export const girar = (b: Element): void =>

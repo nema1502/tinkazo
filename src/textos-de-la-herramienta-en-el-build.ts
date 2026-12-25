@@ -18,8 +18,11 @@ import { parseSync } from "vite";
  * Ante la duda, queda: una clave de más pesa unos bytes y una de menos se vería escrita en la pantalla.
  */
 
-/** Las páginas que bajan el diccionario, al abrirse o después. Si otra empieza a bajarlo, el armado frena y pide sumarla acá. */
-export const CON_EL_DICCIONARIO: readonly string[] = ["index.html", "escucha.html", "evento.html", "verificar.html", "vivo.html"];
+/**
+ * Las páginas que bajan el diccionario, al abrirse o después. Si otra empieza a bajarlo, el armado frena y pide sumarla acá. Crear campaña
+ * lo baja con el editor del logo, que muestra la foto que se comparte dibujada de verdad.
+ */
+export const CON_EL_DICCIONARIO: readonly string[] = ["index.html", "crear-campana.html", "escucha.html", "evento.html", "verificar.html", "vivo.html"];
 
 export const ES_EL_DICCIONARIO = /[\\/]src[\\/]i18n\.ts$/;
 

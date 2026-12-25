@@ -3,7 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { medidorDePrueba } from "../foto/letra-de-prueba";
 import { type Foto, planCuadrada, planVertical } from "../foto/resultado";
+import { T } from "../i18n";
+import { usarTextos } from "../idioma";
 import { ESCENAS, marcado } from "./logo-escenas";
+import { EN, ES } from "./logo-ventana-textos";
 import { altoDelLogo } from "./show/disposicion";
 import { comprobar } from "../sitio/paginas/comprobar";
 import { DE_VISTA, LOGO_EN_TARJETA, LUGARES, PISO_EN_TARJETA } from "../logo-lugares";
@@ -155,6 +158,27 @@ describe("con la cara nueva, quien gana y el celular son los nuevos", () => {
     for (const [clase, delShow] of [["chapa", ":is(.st-actions button, .gc-saltar)"], ["relator", ".commentary"]] as const) {
       expect(d.querySelectorAll(`.show > .${clase}`)).toHaveLength(1);
       expect(fondo(ventana, `.tablero .show > .${clase}`), clase).toBe(fondo(show, delShow));
+    }
+  });
+
+  it("la pantalla grande: mientras se ve la espera, el logo que va a viajar queda encima de ella", () => {
+    // La espera de verdad tiene su propia capa, encima de toda la página: sin una acá, la muestra tapaba el logo los dos primeros segundos.
+    const ventana = fuente("src/ui/logo-ventana.css"), capa = (regla: string): number => Number(ventana.match(new RegExp(`^\\${regla} \\{[^}]*z-index: (\\d+)`, "m"))?.[1]);
+    expect(capa(".tablero .espera")).toBeGreaterThan(0);
+    expect(capa(".tablero .esquina")).toBeGreaterThan(capa(".tablero .espera"));
+  });
+
+  it("en una página sin el diccionario entero, la espera de la muestra dice Lista cerrada: 18, igual que la de verdad", () => {
+    // Crear campaña abre el mismo editor con sus propios textos, y ese es una función, que no va con ellos: decía 18, suelto.
+    expect(ES.ePie.replace("{n}", "18")).toBe((T.es.espPie as (n: number) => string)(18));
+    expect(EN.ePie.replace("{n}", "18")).toBe((T.en.espPie as (n: number) => string)(18));
+    const suyos = { es: { ...T.es }, en: { ...T.en } };
+    delete (suyos.es as Record<string, unknown>).espPie;
+    usarTextos(suyos);
+    try {
+      expect(dom("pantalla").querySelector(".espera-pie")?.textContent).toMatch(/^(Lista cerrada|List closed): 18$/);
+    } finally {
+      usarTextos(T);
     }
   });
 

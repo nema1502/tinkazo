@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { achicarLogo, base64DeBytes, blobDeLogo, logoConPlaca, MAXIMO_DEL_LOGO, medidasDeVectorial, traePlaca, type DepsDelLogo } from "./logo";
+import { achicarLogo, base64DeBytes, blobDeLogo, logoConPlaca, logoEsClaro, MAXIMO_DEL_LOGO, medidasDeVectorial, traePlaca, type DepsDelLogo } from "./logo";
 
 interface Dibujo {
   ancho: number;
@@ -141,6 +141,40 @@ describe("logoConPlaca", () => {
       navegadorCon(W, H, true);
       expect(await logoConPlaca({ tipo: "image/png", datos: "" }), `${W}x${H}, sin placa`).toBe(false);
     }
+  });
+});
+
+describe("logoEsClaro", () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Un navegador que lee un logo de 64 por 64 pintado así. */
+  const leer = (pinta: (x: number, y: number) => readonly number[]): Promise<boolean> => {
+    vi.stubGlobal("Image", class { src = ""; naturalWidth = 64; naturalHeight = 64; decode = async (): Promise<void> => undefined; });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({
+      drawImage: () => undefined,
+      getImageData: (_x: number, _y: number, w: number, h: number) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(pinta(x, y), (y * w + x) * 4);
+        return { data, width: w, height: h };
+      },
+    }) }) });
+    return logoEsClaro({ tipo: "image/png", datos: "" });
+  };
+  const BLANCO = [255, 255, 255, 255], NARANJA = [240, 140, 40, 255], NEGRO = [20, 20, 20, 255], NADA = [0, 0, 0, 0];
+  const redonda = (x: number, y: number, r: number): boolean => Math.hypot(Math.max(r - x - 0.5, x + 0.5 - 64 + r, 0), Math.max(r - y - 0.5, y + 0.5 - 64 + r, 0)) <= r;
+  const letra = (x: number, y: number): boolean => y > 26 && y < 38 && x > 16 && x < 48;
+
+  it("unas letras blancas sobre transparente lo son, y unas negras no", async () => {
+    expect(await leer((x, y) => (letra(x, y) ? BLANCO : NADA))).toBe(true);
+    expect(await leer((x, y) => (letra(x, y) ? NEGRO : NADA))).toBe(false);
+  });
+
+  it("uno con su propia placa blanca, redonda o en círculo, no: adentro de otra placa quedaba una caja oscura que nadie eligió", async () => {
+    for (const r of [20, 32]) expect(await leer((x, y) => (!redonda(x, y, r) ? NADA : letra(x, y) ? NARANJA : BLANCO)), String(r)).toBe(false);
+  });
+
+  it("una placa blanca con las letras caladas sí: sobre blanco no se leería", async () => {
+    for (const r of [0, 20, 32]) expect(await leer((x, y) => (!redonda(x, y, r) || letra(x, y) ? NADA : BLANCO)), String(r)).toBe(true);
   });
 });
 

@@ -26,7 +26,6 @@ body[data-mu-noche] {
   --mu-piso: var(--mu-piso-n, #3a2438);
 }
 body[data-mu-noche] .mu-cla, body:not([data-mu-noche]) .mu-osc { display: none; }
-[data-ico="mezclar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'><path d='M3 7h5l8 10h4M3 17h5l2-2.5M14 9.5L16 7h4M17 4l3 3-3 3M17 14l3 3-3 3'/></svg>"); }
 
 /* Los personajes. Cada uno con sus colores (src/personajes/paleta.ts), y cada fila de atrás un poco más perdida en el aire: lo pone publico.ts. */
 :is(.mu-fig, .mu-cuerpo) .fig { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -133,10 +132,8 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 .mu-flecha::before { animation: mu-empuja 3.6s ease-in-out infinite; }
 @keyframes mu-empuja { 0%, 80%, 92%, 100% { transform: none; } 86% { transform: translateX(var(--empuja)); } }
 .mu-abajo { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
-.mu-puntos { display: flex; gap: 7px; padding: 8px 10px; border-radius: 11px; background: var(--mu-vidrio); }
-.mu-puntos i { width: 9px; height: 9px; border-radius: 3px; background: var(--mu-tinta); opacity: .38; transition: transform 220ms var(--mu-rebote), opacity .2s; }
-.mu-puntos .mu-si { opacity: 1; transform: scale(1.4) rotate(45deg); }
-.mu-azar { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-cambiar img { margin-left: -7px; width: 54px; height: 36px; border-radius: 9px; object-fit: cover; }
+:is(.mu-azar, .mu-cambiar) { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
 .mu-azar:hover::before, body[data-mundo-viaja] .mu-azar::before { animation: mu-gira 500ms steps(6) infinite; }
 .mu-dice { width: fit-content; max-width: 100%; margin: 10px auto 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; }
 /* Vacía no ocupa lugar, pero sigue en la página: el lector solo dice lo que cambia en una línea que ya estaba. */
@@ -316,13 +313,14 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-hoja > :is(.mu-tecla, .mu-cuantas), body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { position: sticky; bottom: 0; z-index: 3; }
   .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 52px; font-size: 21px; }
 }
-/* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Sorprendeme al lado de la otra. */
+/* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Cambiar juego y Sorprendeme al lado de la otra.
+   La flechita del nombre no va: quedaba debajo de Cambiar juego, que abre lo mismo. */
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   .mu-escena { padding-top: 5px; }
   .mu-nivel { max-width: none; padding: 0; }
   .mu-flecha { width: 50px; height: 50px; }
   .mu-ver { width: fit-content; min-height: 50px; padding: 0 12px 0 72px; }
-  .mu-puntos { display: none; }
+  .mu-ver > i { display: none; }
   .mu-abajo { position: absolute; right: 72px; top: 0; margin: 0; }
 }
 

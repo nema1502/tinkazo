@@ -10,6 +10,7 @@ import { type Listo, prepararEvento } from "../ui/compartir";
 import { servicioDeVerdad } from "./ayuda-de-pruebas";
 import { abrirNombre } from "./red";
 import { abrir, olvidarMemoria } from "../enlace-corto";
+import { claveDelEvento } from "./de-evento";
 import { type NombreDelEvento, ponerEnCompartir } from "./en-compartir";
 import { anotado, ponerNombre } from "./mio";
 
@@ -38,6 +39,26 @@ afterEach(() => {
 });
 
 const sorteo = (n: number): SorteoDelEvento => ({ v: 1, names: ["Ana", "Beto", "Cami"], prize: `Premio ${n}`, round: 1_000 + n, sealedAt: 1_790_000_000 + n, id: String(n), ganadores: ["Ana"] });
+
+describe("de qué evento es cada dirección", () => {
+  const con = (de: string, titulo: string, sorteos: SorteoDelEvento[]) => prepararEvento(titulo, sorteos, "es", { de: claveDelEvento(de) });
+  const poner = async (l: Listo, dir: string): Promise<string> => ponerNombre(l.nombre?.de as string, dir, l.nombre?.enlace as never);
+
+  it("cambiarle el nombre al evento no le hace perder la suya, y dos que se llaman igual tienen cada uno la suya", async () => {
+    expect(await poner(await con("aa", "DevFest", [sorteo(1)]), "devfest")).toBe("listo");
+    const otroNombre = await con("aa", "DevFest La Paz", [sorteo(1)]);
+    expect(anotado(otroNombre.nombre?.de as string)?.dir).toBe("devfest");
+    expect(anotado((await con("bb", "DevFest", [sorteo(2)])).nombre?.de as string)).toBeNull();
+  });
+
+  it("la que quedó anotada por el nombre, de antes, pasa al evento que tiene esos sorteos", async () => {
+    expect(await poner(await prepararEvento("DevFest", [sorteo(1)], "es"), "devfest")).toBe("listo");
+    await con("bb", "DevFest", [sorteo(2)]);
+    expect(anotado("evento:DevFest")?.dir).toBe("devfest");
+    const suyo = await con("aa", "DevFest", [sorteo(1), sorteo(3)]);
+    expect([anotado("evento:DevFest"), anotado(suyo.nombre?.de as string)?.dir]).toEqual([null, "devfest"]);
+  });
+});
 
 describe("el nombre de un evento", () => {
   it("sin nombre se manda el enlace corto de siempre, y con nombre, la dirección. El QR sigue con el enlace", async () => {

@@ -1,5 +1,6 @@
 import { getLang, textos, type Lang } from "./idioma";
 import { acortar, cortoGuardado } from "./enlace-corto";
+import { porDondeEntro } from "./evento-de-ahora";
 import { sinLaNoche } from "./noche-bandera";
 import { copiarTexto, mandarTexto } from "./ui/mandar";
 
@@ -23,8 +24,16 @@ export function mensajeDelEvento(titulo: string, enlace: string, lang: Lang = ge
   return base.replace(/\{(titulo|enlace)\}/g, (_marca, clave: string) => (clave === "titulo" ? t : enlace));
 }
 
-/** Lo que se manda: el enlace corto si este aparato lo tiene, y si no, el de la página. En el mismo gesto, sin esperar a nadie. */
-const loQueSeManda = (): string => cortoGuardado(location.href)?.corto ?? sinLaNoche(location.href);
+/**
+ * Lo que se manda: el enlace corto si este aparato lo tiene, y si no, el de la página, con los sorteos que se están viendo y sus
+ * comprobantes. Si se entró por una dirección con nombre (#854) la lleva anotada, y quien lo recibe tiene el botón que va a ver si hay
+ * más. La dirección sola no: puede abrir otra cosa mañana, o nada. En el mismo gesto, sin esperar a nadie.
+ */
+function loQueSeManda(): string {
+  const corto = cortoGuardado(location.href)?.corto, nombre = porDondeEntro();
+  if (!corto) return sinLaNoche(location.href);
+  return nombre ? corto.replace("#", `?n=${encodeURIComponent(nombre)}#`) : corto;
+}
 
 /**
  * El corto, para la próxima vez. Quien abrió el corto ya lo tiene, y no se pide nada. A quien abrió el largo se le arma recién cuando toca

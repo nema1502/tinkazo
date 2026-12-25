@@ -11,6 +11,8 @@
 .s-nombre .s-titulo { overflow-wrap: anywhere; }
 .ev-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; margin-bottom: 30px; }
 .ev-cabeza .kicker { font-size: 19px; }
+/* Ver si hay más sorteos, despegado de la primera tarjeta. */
+.ev-cabeza + #ev-mirar { margin-bottom: 24px; }
 .ev-lista { padding-top: 60px; }
 .ev-lista > .note { margin-top: 26px; max-width: 46em; }
 .s-camino { display: grid; gap: 26px; }
@@ -59,8 +61,8 @@
 
 .s-barra { position: sticky; z-index: 20; bottom: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; max-width: 1200px; margin: 30px auto 0; padding: 18px 18px 26px; background: linear-gradient(rgba(var(--s-velo), 0), var(--paper) 26%); }
 .s-barra .s-tecla { grid-column: 1 / -1; margin-bottom: 4px; }
-/* Sin tecla (falta comprobar algo), los tres botones pesan lo mismo y el último no queda solo a un costado. */
-.s-barra:not(:has(.s-tecla)) > a:last-child { grid-column: 1 / -1; }
+/* Sin tecla (falta comprobar algo), los tres botones pesan lo mismo y el último no queda solo a un costado. En un evento vacío va solo. */
+.s-barra:not(:has(.s-tecla)) > a:last-child, #ev-mirar.s-tecla ~ a:last-child { grid-column: 1 / -1; }
 @media (max-height: 620px) { .s-barra { position: static; } }
 @media (min-width: 760px) {
   /* De a dos: la última sola va al medio, sin dejar media pantalla vacía. */
@@ -68,7 +70,7 @@
   .s-camino > * { grid-column: span 2; }
   .s-camino > :last-child:nth-child(odd) { grid-column: 2 / span 2; }
   .s-barra { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
-  .s-barra .s-tecla, .s-barra:not(:has(.s-tecla)) > a:last-child { grid-column: auto; margin: 0; }
+  .s-barra .s-tecla, .s-barra:not(:has(.s-tecla)) > a:last-child, #ev-mirar.s-tecla ~ a:last-child { grid-column: auto; margin: 0; }
 }
 @media (min-width: 1100px) {
   /* De a tres. Si sobran dos o una van al medio, y cuatro van de a dos. */

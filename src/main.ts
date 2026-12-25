@@ -64,8 +64,7 @@ import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-a
 import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
-import { iniciarLogo } from "./ui/logo-ficha";
-import { iniciarSoltar } from "./logo-soltar";
+import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
 import { iniciarLogoEnElEstadio } from "./ui/logo-sorteo";
 import { setVibracion, vibracionDisponible, vibracionOn, vibrar } from "./vibrar";
 import { campanasActivo } from "./campana/bandera";
@@ -176,11 +175,12 @@ $("btn-hist-csv").addEventListener("click", () => {
   });
 });
 $("btn-hist-clear").addEventListener("click", () => {
-  if (!confirm(t("histConfirm"))) return;
   void import("./ui/history").then(async (h) => {
     const { currentSession } = await import("./ui/wallet-ui");
     const a = currentSession()?.address;
     if (!a) return;
+    const deja = await h.queDejaDeAbrir(a);
+    if (!confirm(`${deja} ${t("histConfirm")}`.trim())) return;
     h.forget(a);
     h.renderHistory(a);
   });
@@ -286,9 +286,8 @@ if (vibracionDisponible()) {
 $("st-skip").addEventListener("click", skipGame);
 // Los botones del estadio se esconden solos: en el proyector no son parte del juego.
 iniciarControlesDelEstadio();
-// El logo de la comunidad: el cuadro Tu logo, soltar o pegar una imagen en la página, y la pieza del estadio (no es parte del sorteo).
-iniciarLogo();
-iniciarSoltar();
+// Tu marca, si hay una, con el cuadro de su logo, y la pieza del estadio (no es parte del sorteo).
+iniciarLaMarcaSiHay();
 iniciarLogoEnElEstadio();
 bindParticipants();
 montarPremios();

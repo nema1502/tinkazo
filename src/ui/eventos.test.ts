@@ -55,6 +55,18 @@ describe("eventos: los cambios devuelven una lista nueva", () => {
     expect(lista.find((e) => e.id === "e2")?.sorteos.map((s) => s.enlace)).toEqual([b]);
   });
 
+  it("queda dicho cuál se sacó, hasta que se lo suma otra vez, y se recuerdan los últimos (#854)", async () => {
+    const a = await enlaceDe(1), con = sumarAEvento(crearEvento([], ORG, "Uno", "e1"), "e1", { enlace: a, ganadores: ["Ana"] });
+    const sin = quitarDeEvento(con, "e1", a);
+    expect(sin[0]?.quitados).toEqual([a]);
+    // Sacar uno que no está no cambia nada.
+    expect(quitarDeEvento(sin, "e1", a)).toEqual(sin);
+    expect(sumarAEvento(sin, "e1", { enlace: a, ganadores: ["Ana"] })).toEqual(con);
+    let lista = con;
+    for (let i = 0; i < 20; i++) lista = quitarDeEvento(sumarAEvento(lista, "e1", { enlace: `x${i}`, ganadores: [] }), "e1", `x${i}`);
+    expect([lista[0]?.quitados?.length, lista[0]?.quitados?.at(-1)]).toEqual([12, "x19"]);
+  });
+
   it("renombrar cambia el nombre; un nombre vacío deja el evento como estaba", () => {
     const lista = crearEvento([], ORG, "Viejo", "e1");
     expect(renombrarEvento(lista, "e1", " Nuevo ")[0]?.nombre).toBe("Nuevo");

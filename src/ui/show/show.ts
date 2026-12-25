@@ -266,6 +266,7 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
     conQr: seCuenta && hayQueComprobar(),
     ejemplo: sinGrabar(),
     logo: s.sinResultado !== true && logoDelSorteo() !== null,
+    evento: "conNombre" in document.body.dataset,
     entre: seCuenta && app.frozen ? entreCuantos(app.frozen.names, [linea]) : "",
   };
 }
@@ -454,31 +455,28 @@ const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libr
 
 /** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
 function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["donde"]["botones"]): void {
-  const { qr, placa, padX, renglones, g2, anchoLibre, escala } = e.donde, px = (n: number): string => `${Math.round(n)}px`;
-  const poner = (k: string, v: string): void => raiz.style.setProperty(k, v);
-  poner("--sg-y", px(botones.y));
-  poner("--sg-alto", px(botones.alto));
-  poner("--sg-lado", px(e.donde.lado));
-  poner("--sg-escala", escala.toFixed(3));
+  const { qr, placa, padX, renglones, g2, anchoLibre, escala, evento, lado } = e.donde;
+  const poner = (medidas: Record<string, number>): void => {
+    for (const [k, n] of Object.entries(medidas)) raiz.style.setProperty(`--sg-${k}`, `${Math.round(n)}px`);
+  };
+  poner({ y: botones.y, alto: botones.alto, lado, ey: evento });
+  raiz.style.setProperty("--sg-escala", escala.toFixed(3));
   raiz.classList.toggle("sg-retrato", e.donde.retrato);
   raiz.classList.toggle("sg-cielo", d.cielo);
   // El celular pudo estar acostado: parado, el QR no lleva su letra al lado.
   raiz.classList.remove("sg-con-letra");
   if (!qr) return;
-  poner("--sg-qx", px(qr.x));
-  poner("--sg-qy", px(qr.y));
-  poner("--sg-ql", px(qr.w));
   // Comprobalo va al lado del QR si el nombre le deja lugar.
-  const libre = anchoLibre - Math.max(...renglones.map((r) => medirTexto(r, g2)));
-  poner("--sg-qletra", px(letraDelQr(e.H)));
-  poner("--sg-qlibre", px(Math.max(0, qr.x - placa.x - padX - (anchoLibre - libre) - 2 * padX)));
-  raiz.classList.toggle("sg-con-letra", libre > e.H * 0.027 * 11);
+  const ocupa = Math.max(...renglones.map((r) => medirTexto(r, g2)));
+  poner({ qx: qr.x, qy: qr.y, ql: qr.w, qletra: letraDelQr(e.H), qlibre: Math.max(0, qr.x - placa.x - ocupa - 3 * padX) });
+  raiz.classList.toggle("sg-con-letra", anchoLibre - ocupa > e.H * 0.027 * 11);
 }
 
 /* ------------------------------------------------------------ todos juntos */
 /** La letra más chica que se lee desde lejos en la lista de quienes ganaron. */
 const pisoDeLaLista = (): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * 0.026)));
 
+const altoDeLosBotones = ({ raiz }: Capa): void => raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
 function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: ResultadoParaVer | null, conElMundo = false): Capa {
   // El mundo de la escena que se cierra pasa a esta.
   const trae = conElMundo ? (capa?.mundo ?? null) : null;
@@ -536,16 +534,15 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
     setTimeout(() => void traerLosQueFaltan(otros, () => capa === c, sumar), DORA_S * 1000 + 50);
   };
   let entro = false;
-  const altoDeLosBotones = (): void => c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
   c.medir = () => {
-    altoDeLosBotones();
+    altoDeLosBotones(c);
     if (!c.mundo && !noche) armarLaNoche();
     acomodarLaTabla(tabla);
     if (!entro && !c.mundo) subirAlEscenario(c.raiz, tabla);
     entro = true;
   };
   tapaDesde = c.mundo ? Infinity : 0;
-  if (c.mundo) festejarTodos(c, () => tabla, altoDeLosBotones, ganadores.length, trae !== null, !s.sinResultado);
+  if (c.mundo) festejarTodos(c, () => tabla, ganadores.length, trae !== null, !s.sinResultado);
   c.raiz.addEventListener("click", () => {
     if (!c.conResultado) skipGame();
   });
@@ -563,7 +560,7 @@ const noEstaDe = (s: ShowQueEmpieza, r: ResultadoParaVer | null): ((k: number) =
  * cada nombre lleva su No está. Se le guarda el lugar desde el golpe, así la cámara no se corre cuando llega. Con los nombres al pie la
  * lista no se mide, que es lo que más tarda y ahí no se ve: alcanza con `altoDeLosBotones`.
  */
-function festejarTodos(c: Capa, tabla: () => HTMLElement, altoDeLosBotones: () => void, cuantos: number, juntos: boolean, conBoton: boolean): void {
+function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, juntos: boolean, conBoton: boolean): void {
   const nace = performance.now(), quieta = quieto(), deSiempre = c.medir;
   /** En el celular hay un solo No está para todos, abajo (`quien-falta.ts`): los nombres no guardan lugar para el suyo. */
   const conSuBoton = (): boolean => conBoton && innerWidth >= 700 && innerHeight > 520;
@@ -606,7 +603,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, altoDeLosBotones: () =
     let botones = 0;
     alPie = entranAlPie(cuantos, retrato);
     // Sin podio todavía, los nombres están en la lista y ella se acomoda. Con podio alcanza con los botones: si van en la lista, se mide abajo.
-    if (medido) altoDeLosBotones();
+    if (medido) altoDeLosBotones(c);
     else deSiempre();
     const acomodar = (): void => {
       // Con los nombres al pie, la lista no empuja a los botones: recién así se sabe dónde quedan. Entran subiendo, y lo que
@@ -1192,8 +1189,7 @@ export function montarElShow(): void {
       const r: ResultadoParaVer = { enlace: Promise.resolve(""), corto: false, volverA, vistos: [], recien: 0, noEsta: null };
       vestir(c, r);
       ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });
-      c.medir = () => c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
-      c.medir();
+      (c.medir = () => altoDeLosBotones(c))();
       avisarMomento("ganaron");
       return true;
     },

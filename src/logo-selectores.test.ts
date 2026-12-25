@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * fondo en la ficha, y la ventana Tu logo los reemplazó. Una regla que apunta a algo que no está no hace nada y confunde.
  */
 
-const HOJAS = ["src/styles.css", "src/ficha.css", "src/herramienta.css", "src/logo.css", "src/ui/logo-ventana.css"];
+const HOJAS = ["src/styles.css", "src/ficha.css", "src/herramienta.css", "src/logo.css", "src/ui/logo-cuadro.css", "src/ui/logo-ventana.css"];
 
 function codigo(dir: string): string[] {
   const salida: string[] = [];

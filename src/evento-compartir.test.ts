@@ -49,6 +49,20 @@ describe("compartir el evento", () => {
     expect(texto.endsWith(enlace)).toBe(true);
   });
 
+  it("si se entró por la dirección con nombre, manda la página que se ve, con sus comprobantes, y no la dirección, que puede cambiar", async () => {
+    history.replaceState(null, "", "/evento.html?lang=es&o=short&n=feria#zABC");
+    const { enlazarCompartir } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    const texto = new URL(abiertas[0] as string).searchParams.get("text") ?? "";
+    expect(texto.endsWith(`${location.origin}/evento.html?lang=es&o=short&n=feria#zABC`)).toBe(true);
+    history.replaceState(null, "", "/");
+  });
+
   it("al tocarlo, en la compu abre WhatsApp Web con el mensaje y el enlace de la página", async () => {
     const { enlazarCompartir } = await import("./evento-compartir");
     const { usarTextos } = await import("./idioma");
@@ -117,6 +131,21 @@ describe("compartir el evento", () => {
     } finally {
       history.replaceState(null, "", antes);
     }
+  });
+
+  it("el corto de quien entró por la dirección con nombre la lleva anotada, y sigue siendo el corto de estos sorteos", async () => {
+    history.replaceState(null, "", "/evento.html?lang=es&n=feria#zABC");
+    const { enlazarCompartir } = await import("./evento-compartir");
+    vi.spyOn(await import("./enlace-corto"), "cortoGuardado").mockReturnValue({ corto: "https://tinkazo.app/c/Ab3dE6gH#clave" } as never);
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const b = document.getElementById("ev-compartir") as HTMLButtonElement;
+    enlazarCompartir(b, () => "Feria");
+    b.click();
+    await vi.waitFor(() => expect(abiertas).toHaveLength(1));
+    expect((new URL(abiertas[0] as string).searchParams.get("text") ?? "").endsWith(" https://tinkazo.app/c/Ab3dE6gH?n=feria#clave")).toBe(true);
+    vi.restoreAllMocks();
+    history.replaceState(null, "", "/");
   });
 
   it("el corto se arma recién al tocar: ni el mouse, ni el dedo que pasa, ni el foco mandan la lista a ningún lado", async () => {

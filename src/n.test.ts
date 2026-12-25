@@ -53,7 +53,7 @@ describe("una dirección con nombre", () => {
   it("la de un evento va a su página, con su logo, y la de una campaña a la suya", async () => {
     h.abrir.mockResolvedValue({ ruta: "/evento.html#zABC", logo: { t: "image/webp", b: "x" } });
     await abrirEn("/devfest");
-    expect(idas).toEqual(["/evento.html?o=short#zABC"]);
+    expect(idas).toEqual(["/evento.html?o=short&n=devfest#zABC"]);
     expect(h.logo).toHaveBeenCalledWith("/evento.html#zABC", { t: "image/webp", b: "x" });
     h.nombre.mockResolvedValue({ ...DONDE, campana: "/participar.html?c=cafe-k7m2&s=aB3dE6gH&p=Zx8Qw2Er5Ty1#clave" });
     await abrirEn("/cafe", "?lang=en");

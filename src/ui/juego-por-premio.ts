@@ -103,6 +103,15 @@ export function empezarLosPremios(sellado: string, total: number, personas: numb
   return juegoDelPremio(elPrimero(sellado, total), { quedan: personas, todos: personas, premios: total });
 }
 
+let otraVez = false;
+/** Se tocó Otro juego: las cartas que abre `abrir` son para volver a ver lo que ya salió, aunque falten premios. */
+export function paraVerOtraVez(abrir: () => void): void {
+  otraVez = true;
+  abrir();
+  otraVez = false;
+}
+export const esOtraVez = (): boolean => otraVez;
+
 /** Alguien cambió el juego de los premios que faltan: lo anotado para recargar se pone al día (`mundo/noche.ts`). */
 export const CAMBIO_EL_DE_TODOS = "tinkazo:juego-de-los-que-faltan";
 

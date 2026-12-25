@@ -50,6 +50,11 @@ describe("el enlace corto y la noche completa a la vista", () => {
     expect(await destinoDe("?lang=en&noche=0&o=qr")).toBe("/evento.html?lang=en&noche=0&o=qr#zABC");
   });
 
+  it("el nombre del evento por el que se entró sigue, y uno que no es una dirección no", async () => {
+    expect(await destinoDe("?n=feria-de-ciencias")).toBe("/evento.html?o=short&n=feria-de-ciencias#zABC");
+    expect(await destinoDe("?n=//otro.example.org/x")).toBe("/evento.html?o=short#zABC");
+  });
+
   it("con otro valor, el parámetro no sigue: la noche ya está prendida", async () => {
     expect(await destinoDe("?noche=1")).toBe("/evento.html?o=short#zABC");
   });

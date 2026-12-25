@@ -3,13 +3,14 @@
  * donde se elige. No arma ni guarda nada: mueve y viste los controles que dibuja `src/campana/crear/panel.ts`, que los rehace con cada
  * cambio. Por eso la ventana se rehace con ellos, y si estaba abierta sigue abierta.
  */
-import { ponerCaraDelCreador } from "../campana/crear/cara";
+import { ponerCaraDelCreador, ponerRecorridoDelCreador } from "../campana/crear/cara";
 import type { FormularioDeCampana } from "../campana/crear/estado";
 import { getLang, texto } from "../idioma";
 import { ESTANTES, nombreDe } from "../premios-vivos/catalogo";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
+import { recorrido } from "../marca-de-empresa/recorrido";
 import { cerrarAlTocarElFondo, fueraDelPanel } from "../ui/fondo";
 import { icono } from "./iconos";
 import { conPremio, ganan, gente } from "./piezas";
@@ -204,6 +205,8 @@ function enMano(seccion: HTMLElement, cuerpo: HTMLElement, f: Readonly<Formulari
 }
 
 /* ---------- Los pasos ---------- */
+
+ponerRecorridoDelCreador(recorrido);
 
 ponerCaraDelCreador({
   paso(n, seccion, f) {

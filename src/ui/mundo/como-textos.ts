@@ -5,17 +5,17 @@ import { llenar } from "./textos";
 export const TEXTOS_DE_COMO = {
   es: {
     comoSalen: "Cómo salen los premios",
-    todosJuntos: "Todos en un juego",
-    todosJuntosDice: "Un solo juego y salen los {n}",
-    unoParaCada: "Un juego para cada uno",
-    unoParaCadaDice: "{n} juegos. En el medio podés cambiarlos o juntar los que faltan",
+    juntos: "Todos en un juego",
+    juntosHace: "Un solo juego y salen los {n}",
+    deAUno: "Un juego para cada uno",
+    deAUnoHace: "{n} juegos. En el medio podés cambiarlos o juntar los que faltan",
   },
   en: {
     comoSalen: "How the prizes come out",
-    todosJuntos: "All in one game",
-    todosJuntosDice: "One game and all {n} come out",
-    unoParaCada: "One game for each",
-    unoParaCadaDice: "{n} games. In between you can change them or finish in one game",
+    juntos: "All in one game",
+    juntosHace: "One game and all {n} come out",
+    deAUno: "One game for each",
+    deAUnoHace: "{n} games. In between you can change them or finish in one game",
   },
 } as const;
 

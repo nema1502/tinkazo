@@ -27,8 +27,8 @@ export const HOY = {
   elQrVaEnUnaPantalla: true,
   /** Los eventos gratis de cada mes tienen un tope entre todos. */
   gratisMientrasHayaLugar: true,
-  /** El logo en el sorteo lo puede poner cualquiera, no solo una empresa. */
-  logoParaTodos: true,
+  /** El logo en el sorteo lo puede poner cualquiera. Desde el 24 de diciembre de 2026 va solo en los sorteos de empresa. */
+  logoParaTodos: false,
   /** Un evento de empresa se puede usar cualquier día dentro del año. Hoy queda atado al día que se paga. */
   eventoDeEmpresaPorUnAnio: false,
   /** Un premio espera siete días a que lo abran. */

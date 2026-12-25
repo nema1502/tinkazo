@@ -14,6 +14,8 @@ import { type DatosSorteo, fotoDeEvento, fotoDeSorteo } from "../ui/compartir";
 const FECHA = Date.UTC(2026, 11, 16, 16) / 1000;
 export const DE_45_LETRAS = "María Fernanda de los Ángeles Justiniano Peña";
 export const PREMIO_DE_60 = "Una canasta familiar con vino, quesos y un vale de la tienda";
+/** Lo más largo que deja el nombre de un evento. */
+export const EVENTO_DE_60 = "Feria de ciencias y robótica del colegio San Martín de Porres";
 export const PALABRA_LARGA = "Supercalifragilisticoespialidosoparatodalavida";
 const DIEZ = ["Gabriela Flores", "Beto Mamani", "María José Gutiérrez", "Juan Carlos Condori", "Ana Quispe", "Hugo Condori", "Olivia Suárez", "Inés Mamani", "Pablo Vargas", "Rosa Flores"];
 const TRES = DIEZ.slice(0, 3);
@@ -118,6 +120,14 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     "logo-de-tres": varios(TRES, { premio: para(3), logo: x.logo }),
     "logo-y-un-solo-premio": uno({ logo: x.logo, total: 2000 }, DE_45_LETRAS),
     "logo-y-muchos": { foto: sorteo(lang, { ganadores: DIEZ, total: 2000, logo: x.logo }), nombres: TRES },
+    "con-evento": uno({ evento: "Feria de ciencias" }),
+    "con-evento-largo": uno({ evento: EVENTO_DE_60, red: "testnet" }, DE_45_LETRAS),
+    "con-evento-de-una-palabra": uno({ evento: PALABRA_LARGA }),
+    "con-evento-y-por-lugar": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro"), evento: EVENTO_DE_60 }),
+    "con-evento-y-diez": varios(DIEZ, { premio: para(10), evento: "Sorteo del 24 de diciembre" }),
+    "con-evento-y-turnos": { foto: sorteo(lang, { ganadores: DIEZ, total: 10, premio: es ? "Turnos" : "Turns", evento: EVENTO_DE_60 }), nombres: DIEZ.slice(0, 4) },
+    "con-evento-y-logo": uno({ evento: "Sorteo del 24 de diciembre", logo: x.logo }),
+    "con-evento-largo-y-logo": uno({ evento: EVENTO_DE_60, logo: x.logo, total: 2000 }, DE_45_LETRAS),
     empresa: uno({ ...deEmpresa, empresa: CAFE }),
     "empresa-tres": varios(TRES_COMPLETOS, { ...deEmpresa, empresa: CAFE }),
     "empresa-marca-larga": uno({ ...deEmpresa, empresa: PANADERIA, premio: PREMIO_DE_60 }, DE_45_LETRAS),
