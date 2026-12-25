@@ -28,7 +28,7 @@ export const MARCAS = [0x4fdcff, 0xff7fc4, 0x9df05a, 0xff9345, 0xc9a2ff] as cons
 
 const c01 = (v: number): number => Math.max(0, Math.min(1, v));
 
-type Punta = readonly [x0: number, y0: number, x1: number, y1: number];
+export type Punta = readonly [x0: number, y0: number, x1: number, y1: number];
 /** De qué punto de la ficha sale la punta, y adónde llega: a la cabeza si la ficha está arriba, y a los pies si está abajo. */
 export function puntaDe(c: Caja, d: Pick<Dueno, "x" | "y" | "alto">): Punta {
   const x = Math.max(c.x + 0.14 * c.w, Math.min(c.x + 0.86 * c.w, d.x));
@@ -44,7 +44,8 @@ export function cuerpoAcostado(dePie: Pick<Dueno, "x" | "y" | "alto">): Caja {
   const largo = dePie.alto / CORONILLA, h = 0.84 * CORONILLA_DORMIDA * largo;
   return { x: dePie.x - largo / 2, y: dePie.y + dePie.alto - h, w: largo, h };
 }
-const pasaPor = (p: Punta, c: Caja): boolean => {
+/** Si la punta pasa por esa caja, sin contar sus dos extremos. */
+export const pasaPor = (p: Punta, c: Caja): boolean => {
   for (let k = 1; k < 12; k++) {
     const x = p[0] + ((p[2] - p[0]) * k) / 12, y = p[1] + ((p[3] - p[1]) * k) / 12;
     if (x > c.x && x < c.x + c.w && y > c.y && y < c.y + c.h) return true;
@@ -52,7 +53,7 @@ const pasaPor = (p: Punta, c: Caja): boolean => {
   return false;
 };
 const deQueLado = (p: Punta, x: number, y: number): number => Math.sign((p[2] - p[0]) * (y - p[1]) - (p[3] - p[1]) * (x - p[0]));
-const seCruzan = (a: Punta, b: Punta): boolean => deQueLado(a, b[0], b[1]) !== deQueLado(a, b[2], b[3]) && deQueLado(b, a[0], a[1]) !== deQueLado(b, a[2], a[3]);
+export const seCruzan = (a: Punta, b: Punta): boolean => deQueLado(a, b[0], b[1]) !== deQueLado(a, b[2], b[3]) && deQueLado(b, a[0], a[1]) !== deQueLado(b, a[2], a[3]);
 
 /** La cara de alguien en la pantalla, con su cuerpo hasta el pecho. */
 const medioCuerpo = (o: Pick<Dueno, "x" | "y" | "alto">): Caja => ({ x: o.x - 0.28 * o.alto, y: o.y, w: 0.56 * o.alto, h: 0.75 * o.alto });

@@ -252,12 +252,12 @@ describe("los nombres del final", () => {
     expect([nombresFijos(2, true), nombresFijos(3, true), nombresFijos(10, true), nombresFijos(10, false)]).toEqual([6, 0, 0, 5]);
   });
 
-  it("con un premio son las dos últimas todo el tiempo, y con un final tapado ninguna", () => {
+  it("con un premio son las dos últimas todo el tiempo, también con un final tapado", () => {
     let tapadas = 0;
     for (let s = 1; s <= 60; s++) {
       const d = plan(12, [s % 12], s).datos;
       if (d.sinNombres) tapadas++;
-      for (const t of [d.tQuedan0, d.tColibri0 + 0.2, d.tPico]) expect(nombradasAlFinal(d, t)).toEqual(d.sinNombres ? [] : d.arriba);
+      for (const t of [d.tQuedan0, d.tColibri0 + 0.2, d.tPico]) expect(nombradasAlFinal(d, t)).toEqual(d.arriba);
     }
     expect(tapadas).toBeGreaterThan(0);
   });

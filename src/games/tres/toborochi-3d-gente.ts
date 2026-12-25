@@ -306,18 +306,22 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
           }
           if (parada > 0) mira = undefined;
           c.x = P0.X;
-          c.z = P0.Z;
+          // Con la flor floja se va para adelante, y su nombre con ella: en el paso siguiente ya baja desde ahí.
+          c.z = P0.Z + 0.84 * f.suelta * r;
           c.arriba = lerp(P0.Y + 1.05 * r, y + 2.35 * r, parada);
           c.abajo = lerp(P0.Y - 1.05 * r, P0.Y - r, parada) - 1.2 * r * cuelga;
         } else {
           /* ------------------------------------------------- bajando y en la ronda */
           const P1 = aMundo(g, D, f.px, f.py, 0), v = f.suelo ? 1 : f.cae, abre = suave(v / 0.16), va = suave(v), h = bajada(v);
           const mece = (1 - v) * Math.min(1, v * 5) * Math.sin(v * 9 + i * 2.3);
+          // Arranca de donde la dejó su flor floja, volcada hacia adelante (`f.suelta`), y no de donde estaba sentada: si no, pegaba un salto. A quien
+          // llegó al final y no ganó nunca se le aflojó: esa arranca sentada, sin susto (`f.solto` es de quien se soltó antes del golpe).
+          const floja = f.solto >= 0 ? 1 : 0, arranca = f.suelo ? 0 : 1 - abre, venia = floja * arranca, colgaba = ((floja ? 0.18 : 0.3) * r - ASIENTO * esc) * (1 - h);
           // Primero sale para adelante y después baja: por el medio de la copa atravesaba a quienes siguen sentados. Y llega sobre su lugar
           // antes de tocar el pasto, así tampoco roza a quien ya está en la ronda.
           x = lerp(P0.X, P1.X, suave(v / 0.75)) + mece * 0.42 * r;
-          z = lerp(lerp(P0.Z + 0.34 * r, porDelante + f.carril * ENTRE_CARRILES * g.r, suave(v / 0.12)), P1.Z, suave((v - 0.4) / 0.4));
-          y = lerp(P0.Y - 1.05 * r, 0, h);
+          z = lerp(lerp(P0.Z + (floja ? 0.84 : 0.34) * r, porDelante + f.carril * ENTRE_CARRILES * g.r, suave(v / 0.12)), P1.Z, suave((v - 0.4) / 0.4));
+          y = lerp(P0.Y - 1.05 * r, 0, h) + colgaba;
           // Con el ancho de su flor, que va volcada hacia adelante.
           if (!f.suelo) enElAire = Math.max(enElAire, z + 1.1 * r);
           giro = lerp(0, haciaElArbol(g, P1.X), va) + mece * 0.35;
@@ -335,12 +339,13 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
           }
           if (suyo) {
             suyo.sala.poner(suyo.j, x, y, z, giro, esc);
-            posarA(suyo, pose, tP, desde, k, mira, atento, i, cada > 0, f.suelo ? undefined : "fiesta", 0, apena);
+            posarA(suyo, pose, tP, desde, k, mira, atento, i, cada > 0, f.suelo ? undefined : "fiesta", venia, apena);
             vM.setFromMatrixPosition(suyo.sala.agarre(suyo.j, "habil", mA));
           } else vM.set(x, y + 2.24 * r, z + 0.28 * r);
           // La flor pasa por arriba de la cabeza y queda sobre las manos, que cuelgan de ella por una varita.
           qF.setFromEuler(eF.set(PARACAIDAS * abre, f.rot * 0.5, -mece * 0.32, "YXZ"));
-          vC.set(lerp(x, vM.x - mece * 0.12 * r, abre), lerp(y + 1.05 * r, vM.y + 0.4 * r, abre), lerp(z - 0.34 * r, vM.z - 0.1 * r, abre));
+          if (arranca > 0) qF.slerp(qS.setFromEuler(eF.set(-0.34 * floja, f.rot * 1.4, f.rot * 0.6, "YXZ")), arranca);
+          vC.set(lerp(x, vM.x - mece * 0.12 * r, abre), lerp(y - colgaba + 1.05 * r, vM.y + 0.4 * r, abre), lerp(z - 0.34 * r, vM.z - 0.1 * r, abre));
           let mide = r;
           if (mH > 0 && suyo) {
             // De paracaídas a sombrero. Con la fiesta, todos lo tiran al aire y lo vuelven a atajar.
@@ -372,7 +377,8 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
           }
           if (v > 0.35) sombras.poner(nSombras++, x + 0.1 * r, z - 0.05 * r, r * 0.62 * v, r * 0.4 * v, 0.7);
           c.x = x;
-          c.z = z;
+          // Sentada, su nombre va a la profundidad de su flor: sale de ahí con ella.
+          c.z = z - (floja ? 0 : 0.34 * r * arranca);
           c.arriba = Math.max(vC.y + mide * lerp(0.62, 0.55, mH), y + 1.9 * r);
           c.abajo = y;
         }

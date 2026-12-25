@@ -305,6 +305,14 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     expect(renglonesDelNombre("Ana Paz", 700, 140, 100, medir).renglones).toEqual(["Ana Paz"]);
     // En el celular, un nombre de cuatro palabras va en dos renglones: un tercero apenas agranda la letra.
     expect(renglonesDelNombre("Carla Beatriz Mendoza Rivera", 330, 200, 64, medir).renglones).toEqual(["Carla Beatriz", "Mendoza Rivera"]);
+    // También con dos apellidos largos: los nombres arriba y los apellidos abajo.
+    const larga = renglonesDelNombre("María Fernanda Gutiérrez Villarroel", 330, 200, 64, medir);
+    expect(larga.renglones).toEqual(["María Fernanda", "Gutiérrez Villarroel"]);
+    expect(larga.px).toBeGreaterThanOrEqual(22);
+    // Donde así no se leería desde lejos, va en los renglones que haga falta.
+    expect(renglonesDelNombre("María Fernanda Gutiérrez Villarroel", 220, 200, 64, medir).renglones).toHaveLength(3);
+    // Con el primer nombre largo y lo demás corto, el mejor corte en dos es uno y tres: ese no se prefiere, y va en tres con la letra más grande.
+    expect(renglonesDelNombre("Maximiliano Juan Paz Rocas", 330, 200, 64, medir).renglones).toEqual(["Maximiliano", "Juan Paz", "Rocas"]);
     // Con cinco, el tercero la agranda mucho y vale la pena.
     expect(renglonesDelNombre("Jorge Mario Vaca Diez Arze", 330, 200, 64, medir).renglones).toHaveLength(3);
   });

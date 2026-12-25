@@ -84,7 +84,7 @@ Sale de `guajojo-duracion.ts`, que el selector lee sin cargar el juego. "Rápido
 Con varios premios la noche termina cuando quedan en vela quienes ganan, en los mismos segundos que con uno (`enVela` y `plumaDe`, en el plan):
 
 - **Dos o tres:** una pluma para cada quien en el amanecer, que la suelta el ave mientras vuela, del último lugar al primero, con tres cuartos de segundo entre una y otra. La del primer premio es la más grande y es el golpe.
-- **De cuatro a diez:** les llueven plumas en una ola, del último lugar al segundo, y la del primero cierra con el golpe. El cartel los nombra a todos.
+- **De cuatro a diez:** les llueven plumas en una ola, del último lugar al segundo, y la del primero cierra con el golpe. El cartel los nombra a todos. Desde que amanece cada nombre tiene su lugar, arriba de las plumas o abajo de la gente, con su punta (`nombresDelAmanecer`): ninguno tapa una pluma de oro ni, hasta el golpe, los ojos del ave. Con ocho o más en un celular parado puede faltar alguno, que sale igual en el cartel.
 - **Más de diez, o más de la mitad de la gente:** primero caen juntas las de todos los demás, y después la tercera, la segunda y la primera.
 - **Un orden de turnos, o premio para todos:** se cuenta hasta la última persona en vela.
 
@@ -101,7 +101,7 @@ Mientras dura la noche no se marca a nadie: siempre queda en vela alguien que no
 
 ## Cómo cada quien lee su nombre antes del final
 
-1. **Al llegar**, de a ocho, con el nombre sobre la cabeza.
+1. **Al llegar**, de a ocho. Con hasta 24 personas ninguno tapa la cara de otra: va sobre la cabeza, a los pies o, si ahí hay alguien, sobre el agua de atrás, con una punta hasta su dueño (`nombresDeLaTanda`). El borde del nombre, la punta y el aro de la hoja son del mismo color. En un celular parado la gente se reparte en más ratos, de hasta seis nombres, y cada nombre se lee un segundo o más. Para eso la lista empieza 1,1 segundos antes, dentro de la llamada, y termina a la misma hora. Con hasta ocho personas va en dos ratos solo si con todos juntos no se ve de quién es alguno. Cada ficha se acomoda con lo que mide de verdad, también la que va en dos o tres renglones, y se queda quieta mientras la cámara llega. Los lugares se calculan de a poco desde antes de empezar, unos milisegundos por cuadro (`listaDeLaNoche`). Si a un equipo flojo no le alcanza, el nombre sale cuando está listo y el juego no se traba. Con más, sobre la cabeza.
 2. **En cada canto y cada silencio**, los de hasta ocho de quienes siguen en vela, turnándose cada 0,9 s (0,75 con más de 24). Con más de 24 va primero quien hace más que no ve el suyo, por turnos que no dependen de su lugar en la fila (`turnosDeMuchos`). Con hasta 24 personas salen los que no le tapan la cara a nadie, primero quien hace más que no ve el suyo, y mientras a alguien le falte, uno de esos sale igual donde menos tapa: antes del último canto se leyeron todos (`guajojo-nombres.ts`). Cuáles salen depende del plan y de la forma de la pantalla, no de cuándo se dibujó. En el último, todos los que quedan.
 3. **Cuando le toca**, su nombre en grande arriba de su cabeza o a sus pies, donde menos gente tape, desde que la mirada se le clava. Al dormirse se apaga con la vela.
 

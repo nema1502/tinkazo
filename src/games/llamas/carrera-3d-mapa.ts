@@ -244,6 +244,8 @@ export interface Geometria3D {
   escRecta?: number;
   rotuloMeta: string;
   rotuloSalida: string;
+  /** Hasta dónde llega lo que va escrito arriba, en píxeles de la pantalla: el letrero de la largada se apaga antes de quedar detrás. Sin decirlo, el borde. */
+  arribaHay?: number;
   /** Las vallas del salto, si la carrera las tiene. */
   vallas: Valla3D[];
   /** Las rocas y las matas del terreno, como lista (`carrera-rocas.ts`): el 3D pone una instancia por cada una. */

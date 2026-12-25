@@ -5,7 +5,7 @@ import { escucharAlJuego } from "../para-el-video";
 import { llenarEntrada } from "../pixi/guajojo-entrada";
 import { cabezaDelNombre } from "../pixi/guajojo-fichas";
 import { alivioEn, clavadaEn } from "../pixi/guajojo-salida";
-import { cajaDeCabezaDelAve } from "../pixi/guajojo-nombres";
+import { POCOS_PREMIOS, cajaDeCabezaDelAve, cajaDeCara, cajaDeOjosDelAve, nombresDelAmanecer, type Recuadro } from "../pixi/guajojo-nombres";
 import { T_AMANECER, enPieEn, filaDeMarcas, planGuajojo, xDe, type Datos } from "../pixi/guajojo-plan";
 import { MARCADOR, MARCAS_MAX, medidasMarcador, reservaDeMarcas } from "../pixi/kit/marcador";
 import { altoCartelDe, centroCartel } from "../pixi/stage-cartel";
@@ -671,6 +671,83 @@ describe("cuando quedan pocos", () => {
         expect(punta, `${w}x${h}, ${n} personas, a los ${tau}`).toBeGreaterThan((centroCartel(ph, k, h, parada) + ph / 2 + 10 * k) / h);
       }
     }
+  });
+});
+
+describe("los nombres cuando amanece con varios premios", () => {
+  const PANTALLAS = [
+    { w: 390, h: 844, u: 390 / 420, tope: 0, techo: 102, piso: 723, contador: { x: 0, y: 110, w: 280, h: 80 } },
+    { w: 1366, h: 768, u: 768 / 720, tope: 0, techo: 84, piso: 655, contador: { x: 0, y: 92, w: 320, h: 80 } },
+  ] as const;
+  const cruce = (a: Recuadro, b: Recuadro): number => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  /** Cuánto de `b` queda debajo de esos nombres. */
+  const debajo = (nombres: Iterable<Recuadro>, b: Recuadro): number => [...nombres].reduce((v, a) => v + cruce(a, b), 0) / (b.w * b.h);
+
+  for (const p of PANTALLAS) it(`ninguno tapa las plumas de oro ni los ojos del ave, en ${p.w} por ${p.h}`, () => {
+    const v = new Vector3(), m = new Matrix4(), mide = (i: number): { w: number; h: number } => ({ w: (11 * (12 + (i % 4)) + 52) * p.u, h: 42 * p.u });
+    let plumasVistas = 0, tapadas = 0, conLaCabeza = 0, caras = 0, miradas = 0;
+    for (let premios = POCOS_PREMIOS + 1; premios <= 10; premios++) for (const semilla of [1, 2]) {
+      const n = semilla === 1 ? 24 : 12, d = datosDe(n, Array.from({ length: premios }, (_, j) => (j * 7 + semilla) % n), semilla), s = sala(d), caso = `${premios} premios, ${n} personas`;
+      Object.assign(s.motor.ajustes, NIVELES.minima);
+      // Se arman en el último silencio, antes de que amanezca.
+      s.en(d.ciclos.at(-1)!.tSil0 + 1, p.w, p.h);
+      const son = nombresDelAmanecer(d, s.e.noche!, mide, p);
+      expect(son.van()).toBeNull();
+      for (let k = 0; k < 30 && !son.van(); k++) {
+        let mira = 0;
+        son.adelanta(() => mira++ / 1000);
+      }
+      const van = son.van()!;
+      // En una compu están todos. En un celular parado, con ocho o más puede sobrar alguno.
+      expect(van.length, caso).toBeGreaterThanOrEqual(p.w > p.h || premios < 8 ? premios : 6);
+      expect(new Set(van.map((q) => q.i)).size).toBe(van.length);
+      for (let alba = 0.1; alba < T_AMANECER + 2; alba += 0.2) {
+        const tau = alba - T_AMANECER, t = d.tAmanecer0 + alba;
+        for (let k = 0; k < 2; k++) s.golpe(t, tau >= 0 ? tau : -1, p.w, p.h);
+        s.motor.camara.updateMatrixWorld(true);
+        const cae = (x: number, y: number, z: number): { x: number; y: number } => {
+          v.set(x, y, z).project(s.motor.camara);
+          return { x: ((v.x + 1) / 2) * p.w, y: ((1 - v.y) / 2) * p.h };
+        };
+        const cabeza = (id: number): { x: number; y: number; alto: number } => {
+          const q = s.cabeza(id), a = cae(q.x, q.y, q.z);
+          return { ...a, alto: cae(q.x, q.pie, q.z).y - a.y };
+        };
+        // Con el golpe, la persona del primer premio salta al medio y su nombre va con ella.
+        const cajas = new Map(van.filter((q) => tau < 0 || q.i !== d.ganador).map((q) => {
+          const { w, h } = mide(q.i);
+          return [q.i, { x: q.x - w / 2, y: q.y - h, w, h }] as const;
+        }));
+        for (const [i, a] of cajas) for (const [j, b] of cajas) if (i < j) expect(cruce(a, b), `${caso}: ${i} y ${j}`).toBe(0);
+        if (tau < 0) expect(debajo(cajas.values(), cajaDeOjosDelAve(cabeza(ID_AVE))), `${caso}: los ojos, a los ${alba.toFixed(1)}`).toBeLessThan(0.22);
+        for (const i of d.enVela) if (tau < 0 || i !== d.ganador) {
+          miradas++;
+          if (debajo([...cajas].filter(([j]) => j !== i).map(([, c]) => c), cajaDeCara(cabeza(DE_PIE - i), true)) > 0.15) caras++;
+        }
+        const plumas = s.cosa("plumas") as InstancedMesh, pos = plumas.geometry.getAttribute("position"), conPluma = s.e.gente.flatMap((q, i) => (q.pluma > -90 && q.pluma > -(q.baja || Math.min(1, Math.max(0.2, alba - q.pluma))) ? [i] : []));
+        expect(plumas.count).toBe(conPluma.length);
+        conPluma.forEach((i, c) => {
+          // La que todavía viene bajando pasa por delante de todo.
+          if (s.e.gente[i]!.pluma < -0.1 || i === d.ganador) return;
+          plumas.getMatrixAt(c, m);
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (let j = 0; j < pos.count; j++) {
+            v.fromBufferAttribute(pos, j).applyMatrix4(m);
+            const q = cae(v.x, v.y, v.z);
+            [x0, x1, y0, y1] = [Math.min(x0, q.x), Math.max(x1, q.x), Math.min(y0, q.y), Math.max(y1, q.y)];
+          }
+          const pluma = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+          plumasVistas++;
+          if (debajo(cajas.values(), pluma) > 0.25) tapadas++;
+          // Pegados a la cabeza, que es como iban.
+          if (debajo([...cajas.keys()].map((j) => { const q = cabeza(DE_PIE - j), { w, h } = mide(j); return { x: q.x - w / 2, y: q.y - h, w, h }; }), pluma) > 0.25) conLaCabeza++;
+        });
+      }
+    }
+    expect(plumasVistas).toBeGreaterThan(500);
+    expect(conLaCabeza / plumasVistas).toBeGreaterThan(0.7);
+    expect(tapadas / plumasVistas, `${tapadas} de ${plumasVistas}`).toBeLessThan(0.05);
+    expect(caras / miradas, `${caras} de ${miradas}`).toBeLessThan(0.05);
   });
 });
 

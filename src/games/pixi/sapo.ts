@@ -23,7 +23,7 @@ import {
   AL_AGUA, CROAC, LLUEVE, PASO_DEL_CORO, SALTO_A_LA_FUENTE, SILENCIO, ALTO_DE_CORONADA, alturaDeCabeza, contesta, creceLaCoronada, esperaDe, fiestaDeLaFuente, gestoDeCorona, gestoRanita, tamDeRanita, type GuionDelCoro,
 } from "./sapo-coro";
 import { AFTER_MISS, AFTER_NEAR, BOCA_FLY, BOCA_IN, BOCA_SPIT, HANG_FINAL, HANG_FIRST, HANG_SMALL, Q_FLY, Q_SHOW, Q_WAVE, SINK, WOBBLE, decisivoDelSapo, finalDelSapo, notaDeLaCorona, tiemposDeTiros, tragoDelPunado } from "./sapo-tiempos";
-import { AL_LADO_CELULAR, anclaDelNombre, apartarDelMedio, nombreEnEl3D, acomodarFichas, picoDeLaFicha, puntoDelNombre, type LadoDeLaFicha, type Lugar } from "./sapo-fichas";
+import { AL_LADO_CELULAR, anclaDelNombre, apartarDelMedio, celdasDeLaGrilla, nombreEnEl3D, acomodarFichas, grillaDeNombres, lugarDelCasi, picoDeLaFicha, puntoDelNombre, type LadoDeLaFicha, type Lugar } from "./sapo-fichas";
 import { cajaDeLaFuente, lugarDeLaFuente, pintarCoro, pintarLluvia, type EscenaDelCoro } from "./sapo-coro-2d";
 import { LATE, LOS_DEMAS, NOMBRE_SIN_COLOR, POCAS, TIEMPOS, carasDeQuienesSiguen, conFicha, laLuzQueMas, latido, luzDelContador, seVeElNombre, type EnLaPantalla, type Sale } from "./salida";
 import { SIN_COLOR, crearSalidas } from "./salida-vista";
@@ -77,6 +77,8 @@ const WINDUP = 0.35;
 export const ANCHO_DE_MARCAS = 0.27;
 /** Lo que dura el látigo de soltar: la mano vuelve de su impulso y los dedos se relajan. */
 const LATIGO = 0.3;
+/** Hasta cuántas personas van en la grilla del celular con el nombre compacto. Con más, ni así se lee, y armar dos fichas por persona se nota. */
+const EN_LA_GRILLA = 60;
 
 /** La rana verde de la casa: cuerpo, manchas y brillo, los mismos de la escena 3D. */
 export const RANA = 0x5cb746;
@@ -242,6 +244,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    * es lo que mide a escala 1, en unidades de `S.u()`, igual que `anchoNombre`.
    */
   let sentados: (Container | undefined)[] = [];
+  /** Si los compactos son también los de la grilla del principio. */
+  let enLaGrilla = false;
   let anchoSentado: number[] = [], altoSentado: number[] = [];
   /** Lo que dice ese chip, y si lleva la cara. */
   let comoSeSento: ({ dice: string; cara: boolean; ancho?: number | undefined } | undefined)[] = [];
@@ -452,6 +456,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
    * encuentra. El que no entra ni con el nombre y la inicial va en dos renglones («Rodrigo» y «P. 6»).
    */
   function construirSentados(k: number): void {
+    enLaGrilla = false;
     sentados = [];
     anchoSentado = [];
     altoSentado = [];
@@ -459,7 +464,9 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     if (!S.portrait()) return;
     const tope = 0.27 * S.sw();
     const esc = labelScale();
-    const enLaMesa = [...slotOfName.keys()];
+    // Con clasificatoria, así van también en la grilla los de todas, que con la cara y el nombre largo quedaban en 10 px de letra.
+    enLaGrilla = all > holes && all <= EN_LA_GRILLA;
+    const enLaMesa = [...slotOfName.keys()], quienes = enLaGrilla ? names.map((_, i) => i) : enLaMesa;
     const medir = (s: string): number => {
       const c = S.chip(s, 1, s, null, false);
       const w = c.width * esc;
@@ -467,7 +474,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       return w;
     };
     const nivel = nivelDeTodos(enLaMesa.map((i) => formas[i] as Formas), tope, medir);
-    for (const i of enLaMesa) {
+    for (const i of quienes) {
       const suyas = formas[i] as Formas, van = formasDesde(suyas, nivel).filter((s) => s !== suyas[0]);
       // La más corta que igual dice quién es. Con ella, de última, dos renglones.
       const corta = van[van.length - 1] ?? suyas[1];
@@ -555,34 +562,17 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       }
     }
     const areaH = Math.max(40, bottom - top);
-    const cw = chips.reduce((m, c) => Math.max(m, c.width), 0) + 12 * k, ch = (chips[0]?.height ?? 40 * k) + 6 * k;
-    let best = { cols: 1, s: 0 };
-    for (let cols = 1; cols <= all; cols++) {
-      const rows = Math.ceil(all / cols);
-      const s = Math.min(1.2, areaW / (cols * cw), areaH / (rows * ch));
-      if (s > best.s) best = { cols, s };
-    }
-    gridScale = best.s;
+    const suyos = enLaGrilla ? sentados.filter((c) => c !== undefined) : chips;
+    if (enLaGrilla) areaW = g.w * 0.98;
+    const cw = suyos.reduce((m, c) => Math.max(m, c.width), 0) + (enLaGrilla ? 6 : 12) * k, ch = suyos.reduce((m, c) => Math.max(m, c.height), 0) + (enLaGrilla ? 3 : 6) * k;
+    const best = grillaDeNombres(all, areaW, areaH, cw, ch);
+    gridScale = best.escala;
     const rows = Math.ceil(all / best.cols);
     const cols = Math.ceil(all / rows);
     const x0 = (g.w - cols * cw * gridScale) / 2, y0 = top + (areaH - rows * ch * gridScale) / 2;
-    // Cada nombre en la celda que mira hacia su agujero: las columnas de la
-    // izquierda para los agujeros de la izquierda y, en cada columna, de arriba
-    // abajo. En el orden de la lista los vuelos se cruzaban en el medio de la
-    // mesa y medio segundo los nombres quedaban uno encima de otro: "Valeria
-    // T." asomaba como "Va" (revisión visual, 21 de octubre de 2026). Los que no
-    // llegan a la mesa miran al medio.
-    const destino = names.map((_, i) => {
-      const s = slotOfName.get(i);
-      return s === undefined ? { x: g.w / 2, y: g.h / 2 } : P(labelAt(s));
-    });
-    const porX = names.map((_, i) => i).sort((a, b) => (destino[a] as Point).x - (destino[b] as Point).x || a - b);
-    const celda: number[] = [];
-    for (let c = 0; c < cols; c++) {
-      porX.slice(c * rows, (c + 1) * rows)
-        .sort((a, b) => (destino[a] as Point).y - (destino[b] as Point).y || a - b)
-        .forEach((i, r) => { celda[i] = r * cols + c; });
-    }
+    // Cada nombre en la celda que mira hacia su agujero. En el orden de la lista los vuelos se cruzaban en el medio de la mesa y medio segundo los
+    // nombres quedaban uno encima de otro: "Valeria T." asomaba como "Va" (revisión visual, 21 de octubre de 2026).
+    const celda = celdasDeLaGrilla(all, cols, rows, slotOfName, L.holes.map((_, s) => P(labelAt(s))));
     gridAt = names.map((_, i) => {
       const at = celda[i] ?? i;
       return { x: x0 + ((at % cols) + 0.5) * cw * gridScale, y: y0 + (Math.floor(at / cols) + 0.5) * ch * gridScale };
@@ -670,6 +660,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     const q = cajaDeSentada(s);
     return { x: (q.x0 + q.x1) / 2, arriba: q.y0, pie: q.y1, ancho: q.x1 - q.x0 };
   };
+  const casiDe = (s: number): Lugar => lugarDelCasi(cajaDeSentada(s), almost.width + 24 * g.k, 40 * g.k, g.k);
   /** Las fichas grandes de este cuadro: la palabra de la sala no las tapa. */
   let fichasGrandes: ReadonlyMap<number, Caja> = new Map();
   /** Pone la luz, las fichas grandes y los farolitos. Devuelve las fichas grandes que hay, y cuánto está prendida la luz que más. */
@@ -699,10 +690,9 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       cuida: () => [
         ...(puente.caras?.() ?? []).map((c) => ({ x: c.x0, y: c.y0, w: c.x1 - c.x0, h: c.y1 - c.y0, peso: 2.5 })),
         // Ni las ranitas de la mesa, y menos a las que les toca: hay que verlas saltar. Ni los nombres de quienes siguen, ni el «¡Casi!».
-        ...L.holes.flatMap((_, s) => (sigue(s) ? [caja(cajaDeSentada(s), toca(s) ? 4 : 2.5), ...(nombresDeAntes.has(s) && !toca(s) ? [caja(nombresDeAntes.get(s) as Lugar, 3)] : [])] : [])),
+        ...L.holes.flatMap((_, s) => (sigue(s) ? [caja(cajaDeSentada(s), toca(s) ? 4 : 2.5), ...(nombresDeAntes.has(s) && !toca(s) ? [caja(nombresDeAntes.get(s) as Lugar, S.portrait() ? 8 : 3)] : [])] : [])),
         ...tosses.filter((o) => o.th.kind === "near" && tAll >= o.land && tAll < o.land + AFTER_NEAR).map((o) => {
-          const q = aPant(L.holes[o.th.rimSlot as number] as Point, 0.36), w = almost.width / 2 + 16 * k;
-          return caja({ x0: q.x - w, x1: q.x + w, y0: q.y - 30 * k, y1: q.y + 22 * k }, 4);
+          return caja(casiDe(o.th.rimSlot as number), 4);
         }),
       ],
     });
@@ -1696,8 +1686,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       return ease.inOutCubic(clamp((x + 0.5) / 0.2, 0, 1)) * (1 - ease.inOutCubic(clamp((x - 0.45) / 0.25, 0, 1)));
     }), ola = Math.max(0, ...olas);
     enOrden.forEach((i) => {
-      const c = chips[i] as Container;
       const slot = slotOfName.get(i);
+      const c = (enLaGrilla && slot === undefined ? sentados[i] : chips[i]) as Container;
       const enter = clamp((tAll - (i / Math.max(1, all)) * 0.5) / 0.35, 0, 1);
       const grid = gridAt[i] as Point;
       if (slot === undefined) {
@@ -1731,7 +1721,7 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       const q = aPant(sitio, sitio.alto);
       const u = ease.inOutCubic(clamp((tAll - flyAt(slot)) / Q_FLY, 0, 1));
       // En un celular, ya sentado el nombre es el chip compacto; antes de sentarse, y el del ganador, el de siempre con su cara.
-      const llegado = !!sit && !ganador && u >= 1;
+      const llegado = !!sit && !ganador && (enLaGrilla || u >= 1);
       const cc = llegado ? (sit as Container) : ganador && numerada ? numerada : c;
       if (sit) (llegado ? c : sit).visible = false;
       if (cc === numerada) c.visible = false;
@@ -1858,8 +1848,8 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     for (const o of tosses) {
       if (o.th.kind !== "near" || tAll < o.land || tAll >= o.land + AFTER_NEAR) continue;
       const age = tAll - o.land;
-      const q = aPant(L.holes[o.th.rimSlot as number] as Point, 0.36);
-      almostG.position.set(q.x, q.y - 6 * k * ease.outCubic(clamp(age / 0.3, 0, 1)));
+      const q = casiDe(o.th.rimSlot as number);
+      almostG.position.set((q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2 + 6 * k * (1 - ease.outCubic(clamp(age / 0.3, 0, 1))));
       almostG.rotation = -0.08;
       almostG.alpha = clamp(age / 0.15, 0, 1) * clamp((AFTER_NEAR - age) / 0.3, 0, 1);
     }
