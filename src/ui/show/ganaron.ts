@@ -5,10 +5,10 @@ import type { Clave } from "../../personajes/clave";
 import { copiaDelRetrato, retratoNitido } from "../../personajes/retrato";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
+import { fondoConSuFoto } from "../../games/mundo/imagenes";
 import type { Game } from "../../state";
 import { acomodar } from "../mundo/acomodar";
 import { animar, azar, dibujar, nodo, quieto, REBOTE } from "../mundo/piezas";
-import { SELECTOR } from "../recomendar";
 import { vanLosMunecos } from "./muneco";
 import { ts } from "./textos";
 
@@ -121,7 +121,7 @@ export function vestirLaNoche(raiz: HTMLElement, op: { juego: Game; otros: reado
   const atras = nodo("div", "sg-noche"), mundo = nodo("div", "sg-mundo"), chico = innerWidth < 700;
   atras.setAttribute("aria-hidden", "true");
   // La foto grande del juego y, si no llegó a bajar, la que ya trajo la tarjeta.
-  if (SELECTOR.includes(op.juego)) mundo.style.backgroundImage = `url("/juegos/mundo/${op.juego}.webp"), url("/juegos/portada/${op.juego}.webp")`;
+  mundo.style.backgroundImage = fondoConSuFoto(op.juego, true);
   atras.append(mundo);
   if (!op.turnos) atras.append(nodo("div", "sg-rayos"), nodo("div", "sg-halo"));
   atras.append(...["1", "2", "3"].map((n) => nodo("i", `sg-luz sg-luz-${n}`)));

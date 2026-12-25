@@ -71,6 +71,7 @@ import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { recordarSiVieneDeLaTecla } from "./ventanas/enganche";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
+import { anotarLaOferta } from "./oferta-de-entrada";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { alSalirDeLaCuenta } from "./noche-guardada";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
@@ -1428,7 +1429,8 @@ export function initWalletUI(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
     // Si la sesión propia no se retoma (no sirve, o su módulo no baja), sigue la retoma de siempre de las otras cuentas.
     const deSiempre = (): void => void Promise.allSettled([restorePollar(fin), restoreSession()]).then(fin);
-    void conSalida(
+    // Desde ya, lo que se abre solo en la herramienta espera a lo que el ingreso tenga que ofrecer (`oferta-de-entrada.ts`).
+    anotarLaOferta(conSalida(
       import("../ingreso/entrada"),
       (m) => {
         ingresoPropio = m;
@@ -1436,7 +1438,7 @@ export function initWalletUI(): void {
         else deSiempre();
       },
       deSiempre,
-    );
+    ));
   } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conElProveedor) {
     retomarElProveedor(fin);
   } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) {

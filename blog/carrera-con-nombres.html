@@ -1,0 +1,363 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/carrera-con-nombres-portada.jpg",
+  "mundo": "race",
+  "desde": ["sorteo-para-meetup", "juegos"],
+  "hermanas": ["tombola-con-nombres", "sorteo-en-una-fiesta"],
+  "es": {
+    "titulo": "Carrera con nombres para sortear: no son patos, son llamas",
+    "descripcion": "Poné los nombres de tu gente y que corran en llamas 3D. Cuánto dura, con cuánta gente se ve bien y qué decir mientras corren. Participar es gratis.",
+    "nombre": "Una carrera con los nombres de tu gente",
+    "resumen": "Cada persona tiene su llama. Cuánto dura, para cuánta gente y qué decir en el micrófono.",
+    "imagen": "/blog/carrera-con-nombres.jpg"
+  },
+  "en": {
+    "ruta": "llama-race-name-picker",
+    "titulo": "Llama race name picker: like a duck race, but with llamas",
+    "descripcion": "Add your names, watch a 3D llama race and get a random winner. How long it takes, how many people fit and a race announcer script to read. Free to join.",
+    "nombre": "A race with your people's names",
+    "resumen": "Everyone gets a llama. How long it takes, how many people fit and what to say on the mic.",
+    "imagen": "/blog/carrera-con-nombres-en.jpg"
+  }
+}
+</script>
+<style>
+  .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+  /* La pista de verdad, con su arco, al fondo de la salida. */
+  .ca-pista { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: #171126; }
+  .ca-pista img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 84% 60%; }
+  .ca-pista::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(var(--s-velo, 23, 17, 38), .78), rgba(var(--s-velo, 23, 17, 38), .12) 190px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo, 23, 17, 38), .3) 22%, rgba(var(--s-velo, 23, 17, 38), 0) 50%); }
+  /* En la foto de la tarjeta entran las cinco, con el fondo suave: pesa menos. */
+  .ca-salida { --en-la-portada: 148px; }
+  .sin-letras .ca-pista img { filter: blur(2px); }
+  /* Una persona en su llama: va del otro lado del lomo, corrida hacia la cola, y se la ve de los hombros para arriba. El cartel lleva su nombre. */
+  .ca-par { position: relative; display: block; container-type: inline-size; aspect-ratio: 1; pointer-events: none; }
+  .ca-par > * { position: absolute; }
+  .ca-par > .ca-quien { left: 15%; top: 15.5%; width: 41%; height: auto; }
+  .ca-par > .ca-llama { left: 0; top: 0; width: 100%; height: auto; }
+  .ca-par > .ca-g { height: 41%; background: url("/gente/grupo.webp") calc(var(--k) * 11.1111%) 0 / 1000% 100% no-repeat; }
+  .ca-par > b { left: 44%; top: 62%; min-width: 34%; padding: 1.2cqw 5cqw 2cqw; border-radius: 4cqw; background: #fff6e9; color: #171126; box-shadow: 0 2.4cqw 0 #cdbd9f; font-size: max(14px, 9.6cqw); font-weight: 900; letter-spacing: -.02em; line-height: 1.1; text-align: center; transform: translateX(-50%) rotate(-3deg); }
+  .ca-par .ll-sombra { display: none; }
+  .ca-echada > .ca-quien { top: 29%; }
+  .bl-gente > .ca-par { width: calc(var(--ancho) * 2); margin: 0 calc(var(--ancho) * -.25) calc(var(--ancho) * -.38); }
+  .bl-gente > .ca-gana { z-index: 1; width: calc(var(--ancho) * 2.7); margin: 0 calc(var(--ancho) * -.36) calc(var(--ancho) * -.51); }
+  .ca-gana > .ca-quien { left: 7%; top: -6%; width: 60%; }
+  .ca-mira { transform: scaleX(-1); }
+  .bl-mundo > .bl-boton { position: relative; z-index: 2; margin-top: 24px; }
+  @media (max-width: 639px) { .bl-gente > .ca-par { width: 52vw; margin: 0 -6vw -9.9vw; } .bl-gente > .ca-gana { width: 76vw; margin: 0 0 -14.4vw; } }
+  @media (min-width: 1500px) { .bl-gente > .ca-par:not(.ca-gana) { width: calc(var(--ancho) * 2.35); margin: 0 calc(var(--ancho) * -.28) calc(var(--ancho) * -.44); } }
+  /* La silueta que espera a la imagen no es la de esta pose: sin ella no asoma nada al lado de quien gana. */
+  .ca-gana .fig > path { display: none; }
+  /* La carrera, en una pantalla gigante. */
+  .ca-gigante { position: relative; width: min(1000px, 100% - 36px); margin: 54px auto 0; padding: 14px 14px 16px; border-radius: 26px; background: #40355a; box-shadow: 0 10px 0 #2a2140, 0 34px 60px rgba(23, 17, 38, .28); }
+  .ca-gigante::before, .ca-gigante::after { content: ""; position: absolute; top: 100%; width: 26px; height: 34px; background: linear-gradient(90deg, #40355a, #2a2140); }
+  .ca-gigante::before { left: 12%; } .ca-gigante::after { right: 12%; }
+  .ca-gigante img { display: block; width: 100%; height: auto; border-radius: 14px; }
+  /* Las escenas de los pasos. */
+  .ca-escena { position: relative; width: 100%; aspect-ratio: 480 / 400; }
+  .ca-escena > * { position: absolute; }
+  .ca-escena > .ca-par { width: var(--w); left: var(--x); top: var(--y); }
+  .ca-escena > .fig, .ca-escena > .ll-svg { overflow: visible; }
+  .ca-carteles { position: relative; width: 100%; aspect-ratio: 480 / 400; container-type: inline-size; }
+  .ca-carteles > * { position: absolute; }
+  .ca-carteles > picture { inset: 0; } .ca-carteles > picture img { width: 100%; height: 100%; object-fit: cover; object-position: 88% 50%; }
+  .ca-carteles > .ca-llama { left: 42%; top: 28%; width: 54%; height: auto; }
+  .ca-nombre { left: 17%; right: 17%; top: 6.5%; color: #fffaf0; -webkit-text-stroke: 1.7cqw #171126; paint-order: stroke fill; font-size: 7.4cqw; font-weight: 900; letter-spacing: -.04em; line-height: 1.5; text-align: center; white-space: nowrap; }
+  .ca-flecha { top: 6%; display: grid; place-items: center; width: 12.5%; aspect-ratio: 1; border-radius: 3cqw; background: #fff6e9; box-shadow: 0 1.4cqw 0 #cdbd9f; }
+  .ca-flecha svg { width: 54%; fill: none; stroke: #171126; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .ca-flecha.una { left: 3.5%; } .ca-flecha.dos { right: 3.5%; }
+  .ca-puntos { left: 0; right: 0; top: 22%; display: flex; justify-content: center; gap: 2cqw; }
+  .ca-puntos i { width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: #fff6e9; opacity: .55; } .ca-puntos i:first-child { width: 6cqw; border-radius: 2cqw; opacity: 1; }
+  .ca-faroles { display: flex; justify-content: center; gap: 4%; }
+  .ca-escena > .ca-faroles { left: 0; right: 0; top: 7%; height: 20%; }
+  .ca-faroles i { position: relative; width: 16.5%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #fff8d8 0 9%, #ffd24d 26%, #ff9d2e 62%, #c25a10); box-shadow: 0 0 34px rgba(255, 190, 70, .75), inset 0 -8px 14px rgba(120, 40, 0, .35); }
+  /* La carrera de 12 y sus tiempos, de izquierda a derecha. */
+  .ca-camino { position: relative; width: 100%; aspect-ratio: 1200 / 440; margin-top: 28px; border-radius: 28px; overflow: hidden; box-shadow: 0 9px 0 var(--s-canto); }
+  .ca-camino > picture img { position: absolute; left: 0; top: -36%; width: 121%; max-width: none; height: auto; }
+  .ca-camino > .ca-par { position: absolute; left: var(--x); top: var(--y); width: var(--w); }
+  .ca-camino > .ca-par > .jug { left: 63%; top: 60%; width: 40%; }
+  .bl-tira { display: grid; gap: 12px; margin: 26px 0 0; padding: 0; list-style: none; }
+  .bl-tira li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 16px; align-items: center; font-size: 20px; font-weight: 700; line-height: 1.25; }
+  .bl-tira b { display: grid; place-items: center; height: 52px; border-radius: 15px; background: var(--ink); color: var(--paper); font-size: 25px; font-weight: 900; }
+  .ca-tiempos { display: grid; gap: 26px 48px; margin-top: 34px; }
+  .ca-tiempos p { max-width: 27em; color: var(--ink2); font-size: 20px; font-weight: 500; line-height: 1.5; } .ca-tiempos p + p { margin-top: 14px; }
+  .ca-tiempos .bl-tabla { margin-top: 0; }
+  @media (max-width: 639px) { .ca-camino { aspect-ratio: 400 / 250; } .ca-camino > picture img { left: -88%; top: -17%; width: 210%; } .ca-camino > .ca-par { visibility: hidden; } .ca-camino > .ca-cel { visibility: visible; left: var(--cx); top: var(--cy); width: 40%; } }
+  @media (min-width: 1100px) {
+    .bl-tira { position: relative; display: block; height: 176px; margin-top: 34px; }
+    .bl-tira::before { content: ""; position: absolute; left: 0; right: 0; top: 24px; height: 8px; border-radius: 4px; background: var(--s-canto-boton); }
+    .bl-tira li { position: absolute; left: var(--en); display: block; width: 118px; margin-left: -59px; font-size: 18px; text-align: center; }
+    .bl-tira li:first-child { width: 78px; margin-left: 0; text-align: left; } .bl-tira li:first-child b { margin-left: 0; }
+    .bl-tira li:last-child { margin-left: -118px; text-align: right; } .bl-tira li:last-child b { margin-right: 0; }
+    .bl-tira b { width: 58px; margin: 0 auto 10px; }
+  }
+  @media (min-width: 900px) { .ca-tiempos { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; } }
+  /* El relato: cada momento es una tarjeta con letra grande, para leerla con el celular en la mano. */
+  .ca-relato { width: min(880px, 100% - 36px); }
+  .ca-tarima { display: flex; align-items: flex-end; justify-content: center; height: 214px; margin-top: 20px; pointer-events: none; }
+  .ca-tarima > * { flex: none; } .ca-tarima > .jug { width: 116px; margin-bottom: -6px; } .ca-tarima > .fig { width: 168px; height: auto; } .ca-tarima > .ll-svg { width: 270px; height: auto; margin: 0 -56px -24px; }
+  .ca-relato .bl-copiar { position: relative; max-width: none; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+  .ca-relato .bl-copiar > p:first-child { padding: 16px 22px; border-radius: 18px; background: var(--ink); color: var(--paper); font-size: 20px; font-weight: 800; line-height: 1.4; }
+  .ca-momento { position: relative; min-height: 124px; margin-top: 20px; padding: 22px 118px 24px 24px; border-radius: 8px 28px 28px 28px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .ca-relato .ca-momento h3 { margin: 0 0 8px; color: var(--ink2); font-size: 18px; font-weight: 800; letter-spacing: 0; line-height: 1.3; }
+  .ca-relato .ca-momento p { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.012em; line-height: 1.45; }
+  .ca-relato .ca-momento p + p { margin-top: 12px; }
+  .ca-relato .ca-momento .bl-dato { padding: 10px 14px 12px; border-radius: 12px; background: var(--s-boton); font-size: 18px; font-weight: 600; letter-spacing: 0; line-height: 1.4; }
+  .ca-que { position: absolute; right: 18px; top: 18px; width: 84px; } .ca-que > svg { width: 100%; height: auto; }
+  .ca-que > .ca-faroles i { width: 25px; box-shadow: 0 0 10px rgba(255, 190, 70, .7); }
+  .ca-manada { display: flex; flex-wrap: wrap; justify-content: center; } .ca-manada img { width: 44px; height: auto; margin: -5px -8px; } .ca-manada.ocho img { width: 34px; margin: -4px -6px; }
+  .ca-arco { height: 84px; border-radius: 50%; background: url("/juegos/mundo/race-light.webp") 82% 42% / auto 190%; }
+  .ca-relato .bl-copiar > .bl-boton { margin: 26px 0 0; }
+  @media (max-width: 560px) { .ca-momento { padding: 20px 20px 22px; } .ca-relato .ca-momento h3 { display: flex; align-items: center; min-height: 48px; padding-right: 74px; } .ca-relato .ca-momento p { font-size: 22px; } .ca-que { right: 14px; top: 12px; width: 60px; } .ca-arco { height: 60px; } .ca-que > .ca-faroles i { width: 20px; } .ca-manada img { width: 36px; } .ca-manada.ocho img { width: 30px; } .ca-relato .bl-copiar > .bl-boton { width: 100%; } .ca-tarima { height: 176px; } .ca-tarima > .jug { width: 70px; } .ca-tarima > .fig { width: 132px; } .ca-tarima > .ll-svg { width: 216px; } }
+  @media (max-width: 389px) { .ca-tarima > .jug:first-child { display: none; } }
+  /* La fiesta de quien gana. */
+  .bl-mundo .ca-confeti { position: absolute; inset: 0; z-index: -1; }
+  .ca-confeti i { position: absolute; left: var(--x); top: var(--y); width: 14px; height: 9px; border-radius: 2px; transform: rotate(var(--g)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .bl-gente > .ca-par { animation: ca-llega .7s var(--llega) calc(var(--i) * 90ms) both, ca-trota .4s ease-in-out calc(.7s + var(--i) * 70ms) 5; }
+    .viva .ca-salta { animation: ca-salta .7s var(--rebote) calc(.2s + var(--i) * 420ms) both; }
+    .viva .ca-salta > b { animation: ca-cartel .4s var(--rebote) calc(.8s + var(--i) * 420ms) both; }
+    .viva .ca-flecha.dos { animation: ca-aprieta .34s ease-in-out .9s 3; }
+    .viva .ca-carteles .ll-cuerpo { animation: bl-salto .34s ease-in-out .9s 3; }
+    .viva .ca-faroles i { animation: ca-prende .4s ease-out calc(.3s + var(--i) * 550ms) both; }
+    .viva .ca-cae { animation: ca-cae .8s var(--rebote) 1.9s both; }
+    .viva .ca-corre { animation: ca-llega .9s var(--llega) calc(var(--i) * 60ms) both, ca-trota .4s ease-in-out calc(.9s + var(--i) * 50ms) 6; }
+    .viva .ca-confeti i { animation: ca-papel 2.6s cubic-bezier(.2, .6, .4, 1) calc(var(--i) * 70ms) both; }
+  }
+  @keyframes ca-llega { from { opacity: 0; transform: translateX(-60vw); } }
+  @keyframes ca-trota { 50% { transform: translateY(-4.5%); } }
+  @keyframes ca-salta { from { opacity: 0; transform: translate(-40%, -70%) rotate(-12deg); } }
+  @keyframes ca-cartel { from { opacity: 0; transform: translate(-50%, -160%) rotate(-3deg); } }
+  @keyframes ca-aprieta { 50% { transform: translateY(9%); } }
+  @keyframes ca-prende { from { opacity: .25; } }
+  @keyframes ca-cae { from { opacity: 0; transform: translateY(-120%); } }
+  @keyframes ca-papel { from { opacity: 0; transform: translateY(-46vh) rotate(calc(var(--g) - 400deg)); } 20% { opacity: 1; } }
+  /* Con la cara de antes, en un celular corto se achican las letras y la tecla queda en un renglon: asi se ve sin bajar. */
+  @media (max-width: 389px) and (max-height: 700px) { body:not(.sitio) .viva h1 { font-size: 30px; } body:not(.sitio) .viva > p { font-size: 17px; } body:not(.sitio) .viva > .bl-tecla { min-height: 64px; padding-inline: 10px; font-size: 21px; } body:not(.sitio) .viva .ca-par { width: 42vw; margin-bottom: -8vw; } }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <div class="ca-pista" aria-hidden="true"><picture><source srcset="/juegos/mundo/race-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/race.webp" width="1280" height="720" alt=""></picture></div>
+  <h1>Una carrera con los nombres de tu gente</h1>
+  <h1 lang="en">A race with your people's names</h1>
+  <p>Cada persona tiene su llama. Todas van a la fiesta, y la primera que llega, gana.</p>
+  <p lang="en">Everyone gets a llama. They are all off to the party, and the first one there wins.</p>
+  <div class="bl-gente ca-salida" aria-hidden="true">
+    <span class="ca-par extra" style="--i:0"><dibujo-persona nombre="Sara" class="ca-quien"></dibujo-persona><dibujo-llama pose="anima" class="ca-llama"></dibujo-llama><b>Sara</b></span>
+    <span class="ca-par" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" alt=""><b>Omar</b></span>
+    <span class="ca-par" style="--i:2"><dibujo-persona nombre="Yola" gesto="saluda" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" alt=""><b>Yola</b></span>
+    <span class="ca-par otra" style="--i:3"><dibujo-persona nombre="Inés" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-azul.webp" width="240" height="240" alt=""><b>Inés</b><b lang="en">Ines</b></span>
+    <span class="ca-par extra" style="--i:4"><dibujo-persona nombre="Hugo" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" alt=""><b>Hugo</b></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
+  <a class="bl-boton" href="/?demo=race&n=12">Ver una carrera</a><a lang="en">Watch a race</a>
+</section>
+
+<figure class="ca-gigante"><img src="/blog/juegos/carrera.webp" srcset="/blog/juegos/carrera-640.webp 640w, /blog/juegos/carrera.webp 1280w" sizes="(max-width: 1000px) 92vw, 972px" width="1280" height="720" loading="lazy" decoding="async" alt="Doce llamas con los nombres de quienes participan corren en una pantalla grande"></figure>
+<figure lang="en"><img src="/blog/juegos/llama-race.webp" srcset="/blog/juegos/llama-race-640.webp 640w, /blog/juegos/llama-race.webp 1280w" sizes="(max-width: 1000px) 92vw, 972px" width="1280" height="720" loading="lazy" decoding="async" alt="Twelve llamas with people's names racing on a big screen"></figure>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Traé a tu gente</h2>
+    <h2 lang="en">Bring your people</h2>
+    <p>Antes de que llegue la gente, entrá con Google y poné los nombres: pegalos, escribilos o subí tu archivo. Con dos personas ya hay carrera.</p>
+    <p lang="en">Before people arrive, sign in with Google and add the names: paste them, type them or upload your file. Two people are enough for a race.</p>
+    <p class="bl-dato">¿Hay dos Anas? Sumales la inicial del apellido.</p>
+    <p lang="en">Two Anas? Add the first letter of their last names.</p>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <div class="ca-escena">
+      <div style="right:2%;top:2%;width:29%"><dibujo-cosa cual="lista"></dibujo-cosa></div>
+      <span class="ca-par ca-salta" style="--i:0;--x:-3%;--y:6%;--w:50%"><dibujo-persona nombre="Ana" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><b>Ana</b></span>
+      <span class="ca-par ca-salta" style="--i:1;--x:30%;--y:27%;--w:50%"><dibujo-persona nombre="Omar" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><b>Omar</b></span>
+      <span class="ca-par ca-salta" style="--i:2;--x:0%;--y:50%;--w:52%"><dibujo-persona nombre="Paula" gesto="saluda" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><b>Paula</b></span>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Mirá que diga Carrera de llamas</h2>
+    <h2 lang="en">Check that it says Llama race</h2>
+    <p>Casi siempre ya viene elegida. Si no, buscala con las flechas.</p>
+    <p lang="en">It is usually already picked. If not, find it with the arrows.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true">
+    <div class="ca-carteles">
+      <picture><source srcset="/juegos/mundo/race-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/race.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></picture>
+      <span class="ca-nombre">Carrera de llamas</span><span lang="en">Llama race</span>
+      <i class="ca-flecha una"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></i><i class="ca-flecha dos"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></i>
+      <div class="ca-puntos"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <dibujo-llama pose="saluda" class="ca-llama"></dibujo-llama>
+    </div>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Tocá Sortear</h2>
+    <h2 lang="en">Tap Draw</h2>
+    <p>La lista se cierra, pasa cerca de un minuto y salen las llamas.</p>
+    <p lang="en">The list closes, about a minute goes by and the llamas are off.</p>
+    <p class="bl-dato">Con un QR, todos la siguen en su celular y sin cuenta.</p>
+    <p lang="en">With a QR code, everyone follows it on their phone, no account needed.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <div class="ca-escena">
+      <div class="ca-faroles"><i style="--i:0"></i><i style="--i:1"></i><i style="--i:2"></i></div>
+      <svg viewBox="0 0 480 400" style="inset:0;width:100%;height:auto">
+        <rect class="tec-canto" x="40" y="294" width="400" height="86" rx="22"/><rect class="tec" x="40" y="282" width="400" height="86" rx="22"/>
+        <text x="240" y="338" text-anchor="middle" style="font-size:38px">Sortear</text><text lang="en">Draw</text>
+        <g class="ca-cae"><dibujo-llama pose="anima" x="118" y="78" width="238" height="238"></dibujo-llama></g>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section class="bl-sec" id="cuanto-dura">
+  <h2>¿Cuánto dura y para cuánta gente?</h2>
+  <h2 lang="en">How long is it, and for how many?</h2>
+  <p>Así va una carrera de 12 personas desde que salen, segundo más, segundo menos. Con la presentación y el festejo son unos 50 segundos.</p>
+  <p lang="en">How a race with 12 people goes from the start line, give or take a second. With the introductions and the celebration, it takes about 50 seconds.</p>
+  <div class="ca-camino" data-escena aria-hidden="true">
+    <picture><source srcset="/juegos/mundo/race-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/race.webp" width="1280" height="720" loading="lazy" decoding="async" alt=""></picture>
+    <span class="ca-par ca-corre" style="--i:0;--x:47%;--y:5%;--w:15%"><i class="ca-quien ca-g" style="--k:3"></i><img class="ca-llama" src="/blog/llamas/llama-anima-azul.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre ca-cel" style="--i:1;--x:57%;--y:8%;--w:15%;--cx:16%;--cy:-2%"><i class="ca-quien ca-g" style="--k:4"></i><img class="ca-llama" src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre" style="--i:2;--x:67%;--y:3%;--w:15%"><i class="ca-quien ca-g" style="--k:5"></i><img class="ca-llama" src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre ca-cel" style="--i:3;--x:77%;--y:7%;--w:15%;--cx:42%;--cy:1%"><i class="ca-quien ca-g" style="--k:7"></i><img class="ca-llama" src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre" style="--i:4;--x:51%;--y:30%;--w:17%"><i class="ca-quien ca-g" style="--k:8"></i><img class="ca-llama" src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre" style="--i:5;--x:61%;--y:33%;--w:17%"><i class="ca-quien ca-g" style="--k:9"></i><img class="ca-llama" src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre" style="--i:6;--x:71%;--y:29%;--w:17%"><dibujo-persona nombre="Omar" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-corre" style="--i:7;--x:81%;--y:33%;--w:17%"><dibujo-persona nombre="Yola" class="ca-quien"></dibujo-persona><img class="ca-llama" src="/blog/llamas/llama-anima-azul.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-echada ca-cel" style="--x:3%;--y:36%;--w:19%;--cx:-6%;--cy:34%"><i class="ca-quien ca-g" style="--k:0"></i><img class="ca-llama" src="/blog/llamas/llama-espera-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-echada" style="--x:14%;--y:47%;--w:19%"><i class="ca-quien ca-g" style="--k:1"></i><img class="ca-llama" src="/blog/llamas/llama-espera-azul.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-echada" style="--x:26%;--y:37%;--w:19%"><i class="ca-quien ca-g" style="--k:2"></i><img class="ca-llama" src="/blog/llamas/llama-espera-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span>
+    <span class="ca-par ca-echada" style="--x:37%;--y:48%;--w:19%"><i class="ca-quien ca-g" style="--k:6"></i><img class="ca-llama" src="/blog/llamas/llama-espera-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></span>
+  </div>
+  <ol class="bl-tira">
+    <li style="--en:0%"><b>0</b><span>Salen todas</span><span lang="en">They all start</span></li>
+    <li style="--en:12.5%"><b>4</b><span>Una se queda de picnic</span><span lang="en">One stops for a picnic</span></li>
+    <li style="--en:43.8%"><b>14</b><span>Quedan ocho</span><span lang="en">Eight are left</span></li>
+    <li style="--en:53.1%"><b>17</b><span>Empieza la recta final</span><span lang="en">The home stretch</span></li>
+    <li style="--en:100%"><b>32</b><span>Llega la primera</span><span lang="en">The first one arrives</span></li>
+  </ol>
+  <div class="ca-tiempos">
+    <table class="bl-tabla">
+      <thead><tr><th scope="col">Cuánta gente</th><th lang="en">How many people</th><th scope="col">Cuánto dura todo</th><th lang="en">Total time</th></tr></thead>
+      <tbody>
+        <tr><td>2 a 8</td><td lang="en">2 to 8</td><td>30 segundos</td><td lang="en">30 seconds</td></tr>
+        <tr><td>12</td><td lang="en">12</td><td>50 segundos</td><td lang="en">50 seconds</td></tr>
+        <tr><td>20</td><td lang="en">20</td><td>1 minuto</td><td lang="en">1 minute</td></tr>
+        <tr><td>30</td><td lang="en">30</td><td>1 minuto y 15 segundos</td><td lang="en">1 minute and 15 seconds</td></tr>
+        <tr><td>31 a 100</td><td lang="en">31 to 100</td><td>1 minuto, por tandas</td><td lang="en">1 minute, in heats</td></tr>
+        <tr><td>101 a 200</td><td lang="en">101 to 200</td><td>1 minuto y 15 segundos, por tandas</td><td lang="en">1 minute and 15 seconds, in heats</td></tr>
+      </tbody>
+    </table>
+    <div>
+      <p>Se ve mejor con 4 a 30 personas: corren todas juntas y cada llama lleva su nombre.</p>
+      <p lang="en">It looks best with 4 to 30 people: they all run together and every llama carries its name.</p>
+      <p>Con la espera y el aplauso, reservá tres minutos por sorteo.</p>
+      <p lang="en">With the wait and the applause, set aside three minutes per draw.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-sec ca-relato" id="relato">
+  <h2>Qué decir en el sorteo, listo para leer</h2>
+  <h2 lang="en">A race announcer script, ready to read</h2>
+  <div class="ca-tarima" aria-hidden="true"><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona><dibujo-llama pose="saluda" class="ll-svg"></dibujo-llama><img class="jug" src="/premios/auris.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+  <div class="bl-copiar" data-copiar data-con-titulos>
+    <p>Leelo tal cual. Solo cambiá el premio y los nombres.</p>
+    <p lang="en">Read it as it is. Just change the prize and the names.</p>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><dibujo-cosa cual="lista"></dibujo-cosa></div>
+      <h3>Antes de tocar Sortear</h3><h3 lang="en">Before you tap Draw</h3>
+      <p>Hoy sorteamos [el premio]. Acá están todos los nombres, busquen el suyo. ¿Falta alguien? Díganlo ahora. Corremos una sola vez, y esa vale.</p>
+      <p lang="en">Today we are drawing for [the prize]. Here are all the names, find yours. Is anyone missing? Say it now. We race once, and that one counts.</p></div>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+      <h3>Mientras la pantalla espera</h3><h3 lang="en">While the screen waits</h3>
+      <p>La lista ya está cerrada. Nadie entra y nadie sale. Ahora falta un número que todavía no existe. No lo sabe nadie, ni yo. ¿Quién cree que gana hoy? Levanten la mano.</p>
+      <p lang="en">The list is closed. Nobody gets in and nobody gets out. Now we need a number that does not exist yet. Nobody knows it, not even me. Who thinks they will win today? Hands up.</p></div>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><div class="ca-faroles"><i></i><i></i><i></i></div></div>
+      <h3>Cuando cuenta tres, dos, uno</h3><h3 lang="en">When it counts three, two, one</h3>
+      <p>Cuenten conmigo. Tres, dos, uno. Y ahora busquen su nombre.</p>
+      <p lang="en">Count with me. Three, two, one. Now find your name.</p></div>
+    <div class="ca-momento"><div class="ca-que ca-manada" aria-hidden="true"><img src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></div>
+      <h3>Cuando salen</h3><h3 lang="en">When they start</h3>
+      <p>Salieron. Todas van a la fiesta. Miren quién va adelante. Todavía no festejen, que falta lo mejor.</p>
+      <p lang="en">They are off. They are all going to the party. Look who is in front. Do not cheer yet, the best part is coming.</p>
+      <p class="bl-dato">La pantalla te va dictando lo que pasa. Leelo en voz alta y ya estás relatando.</p>
+      <p lang="en">The screen tells you what is going on. Read it out loud and you are the announcer.</p></div>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+      <h3>Cuando una se queda en el camino</h3><h3 lang="en">When one stops on the way</h3>
+      <p>Se quedó de picnic. Buen provecho.</p>
+      <p lang="en">That one stopped for a picnic. Enjoy.</p></div>
+    <div class="ca-momento"><div class="ca-que ca-manada ocho" aria-hidden="true"><img src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-azul.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-azul.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" loading="lazy" decoding="async" alt=""><img src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" loading="lazy" decoding="async" alt=""></div>
+      <h3>Cuando quedan ocho</h3><h3 lang="en">When eight are left</h3>
+      <p>Quedan las últimas ocho. Ahora sí, griten su nombre.</p>
+      <p lang="en">Only eight left. Now shout your name.</p>
+      <p class="bl-dato">¿Son ocho o menos? Nadie se queda en el camino. Pasá directo al nombre.</p>
+      <p lang="en">Eight people or fewer? Nobody stops on the way. Go straight to the name.</p></div>
+    <div class="ca-momento"><div class="ca-que ca-arco" aria-hidden="true"></div>
+      <h3>Cuando sale el nombre</h3><h3 lang="en">When the name comes up</h3>
+      <p>Y gana (nombre). Un aplauso para (nombre), y otro para todas las llamas.</p>
+      <p lang="en">And the winner is (name). A big hand for (name), and another one for all the llamas.</p>
+      <p class="bl-dato">Al llegar, la pantalla se queda quieta un momento. Hacé silencio, que ahí sale el nombre.</p>
+      <p lang="en">At the finish the screen goes still for a moment. Stay quiet, the name comes next.</p></div>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><dibujo-cosa cual="aplauso"></dibujo-cosa></div>
+      <h3>Después del aplauso</h3><h3 lang="en">After the applause</h3>
+      <p>¿Quieren comprobarlo? Escaneen el QR y véanlo ustedes. (Nombre), vení por tu premio.</p>
+      <p lang="en">Want to check it? Scan the QR and see for yourself. (Name), come and get your prize.</p></div>
+    <div class="ca-momento"><div class="ca-que" aria-hidden="true"><dibujo-llama pose="festeja"></dibujo-llama></div>
+      <h3>Si te quedás sin palabras</h3><h3 lang="en">If you run out of words</h3>
+      <p>Esa llama desayunó bien.</p>
+      <p lang="en">That llama had a good breakfast.</p>
+      <p>(Nombre) pasa a (nombre) y ni saluda.</p>
+      <p lang="en">(Name) goes past (name) and does not even say hi.</p>
+      <p>Van tan juntas que comparten la bufanda.</p>
+      <p lang="en">They are so close they could share a scarf.</p>
+      <p>Ese picnic se ve rico. Guárdenme un poco.</p>
+      <p lang="en">That picnic looks good. Save me some.</p></div>
+    <button type="button" class="bl-boton" data-mandar>Mandárselo a quien anima</button><button lang="en">Send it to the host</button>
+    <p class="bl-copiado" hidden>Copiado. Pegalo en el chat.</p>
+    <p lang="en">Copied. Paste it in the chat.</p>
+  </div>
+  <p class="bl-dato">¿Usás otra página, con patos o caballos? Donde dice llama, poné lo que corra. Saltate el número, el picnic y el QR, que son de acá.</p>
+  <p lang="en">Using another page, with ducks or horses? Where it says llama, say whatever is running. Skip the number, the picnic and the QR code, those are from here.</p>
+</section>
+
+<section class="bl-dudas" id="dudas">
+  <h2>Lo que todos preguntan</h2>
+  <h2 lang="en">What everyone asks</h2>
+  <ul class="impar">
+    <li><dibujo-llama pose="anima"></dibujo-llama><h3>¿La carrera decide quién gana?</h3><h3 lang="en">Does the race decide who wins?</h3><p>No. Cuando salen, el sorteo ya está hecho. La carrera te lo cuenta.</p><p lang="en">No. When they start, the draw is already done. The race tells you the story.</p></li>
+    <li><img class="jug" src="/premios/peluche.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y si quiero patos o caballos?</h3><h3 lang="en">What if I want ducks or horses?</h3><p>Acá corren llamas. Hay páginas gratis con patos y caballos, y casi todo el relato te sirve igual.</p><p lang="en">Here we race llamas. There are free pages with ducks and horses, and most of the script works there too.</p></li>
+    <li><svg viewBox="0 0 320 320" aria-hidden="true"><svg width="160" height="160" viewBox="0 0 160 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg><svg x="160" width="160" height="160" viewBox="320 0 160 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg><svg y="160" width="160" height="160" viewBox="640 0 160 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg><svg x="160" y="160" width="160" height="160" viewBox="1440 0 160 160"><image href="/gente/grupo.webp" width="1600" height="160"/></svg></svg><h3>En otra página no entran todos</h3><h3 lang="en">Not everyone fits on another page</h3><p>Armá grupos iguales, o lo más parejos que puedas, y hacé una final con quienes ganaron. Noventa personas son tres grupos de treinta. En un grupo más chico es más fácil ganar. Acá entran hasta 200.</p><p lang="en">Make equal groups, or as even as you can, and run a final with the winners. Ninety people are three groups of thirty. In a smaller group it is easier to win. Up to 200 fit here.</p></li>
+    <li><dibujo-cosa cual="lista"></dibujo-cosa><h3>Necesito el orden de todos</h3><h3 lang="en">I need the full order, like a draft</h3><p>Usá Turnos: salen todos, del primero al último. Ahí gira la ruleta. Con ocho personas o menos podés elegir la carrera.</p><p lang="en">Use Turns: everyone comes out, from first to last. The wheel spins there. With eight people or fewer you can pick the race.</p><a class="bl-boton" href="/?modo=turnos">Armar los turnos</a><a lang="en">Set the turns</a></li>
+    <li><svg viewBox="0 0 100 100" aria-hidden="true"><dibujo-cosa cual="canasta" x="0" y="0" width="58" height="58"></dibujo-cosa><dibujo-cosa cual="pelota" x="46" y="8" width="54" height="54"></dibujo-cosa><dibujo-cosa cual="sorpresa" x="20" y="38" width="62" height="62"></dibujo-cosa></svg><h3>¿Puede haber varios ganadores?</h3><h3 lang="en">Can there be more than one winner?</h3><p>Sí, hasta ocho en la misma carrera. Si son premios distintos, elegí Todos en un juego.</p><p lang="en">Yes, up to eight in the same race. If the prizes are different, choose All in one game.</p></li>
+    <li><dibujo-cosa cual="lupa"></dibujo-cosa><h3>¿Cómo saben que fue justo?</h3><h3 lang="en">How do they know it was fair?</h3><p>La lista se cierra antes de que exista el número que decide. Al final, cualquiera lo comprueba con el QR.</p><p lang="en">The list closes before the number that decides exists. At the end, anyone can check it with the QR code.</p><a class="bl-boton" href="/sorteo-verificable.html">Ver cómo se comprueba</a><a lang="en">See how to check it</a></li>
+    <li><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Cuánto cuesta?</h3><h3 lang="en">How much does it cost?</h3><p>Participar es gratis, siempre. Si organizás, mirá Precios.</p><p lang="en">Joining is always free. If you organize, see Prices.</p><a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a></li>
+  </ul>
+</section>
+
+<section class="bl-mundo" id="final" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <div class="ca-confeti" aria-hidden="true"><i style="--x:4%;--y:12%;--g:20deg;--i:0;background:#ff5cb3"></i><i style="--x:9%;--y:46%;--g:60deg;--i:1;background:#17c3b2"></i><i style="--x:15%;--y:24%;--g:10deg;--i:2;background:#ff8b3d"></i><i style="--x:6%;--y:70%;--g:40deg;--i:3;background:#9b7bff"></i><i style="--x:24%;--y:54%;--g:15deg;--i:4;background:#17c3b2"></i><i style="--x:95%;--y:14%;--g:50deg;--i:5;background:#ff5cb3"></i><i style="--x:88%;--y:40%;--g:25deg;--i:6;background:#ff8b3d"></i><i style="--x:93%;--y:64%;--g:70deg;--i:7;background:#9b7bff"></i><i style="--x:76%;--y:52%;--g:35deg;--i:8;background:#ff8b3d"></i><i style="--x:83%;--y:22%;--g:12deg;--i:9;background:#17c3b2"></i></div>
+  <h2>Listo. A correr.</h2>
+  <h2 lang="en">Done. Time to run.</h2>
+  <p>Vos ponés los nombres. Nosotros ponemos las llamas.</p>
+  <p lang="en">You bring the names. We bring the llamas.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="ca-par otra" style="--i:0"><img class="ca-llama" src="/blog/llamas/llama-anima-naranja.webp" width="240" height="240" alt=""></span>
+    <span class="ca-par extra" style="--i:1"><img class="ca-llama" src="/blog/llamas/llama-anima-turquesa.webp" width="240" height="240" alt=""></span>
+    <span class="ca-par ca-gana" style="--i:2"><dibujo-persona nombre="Rosa" gesto="gana" premio="sorpresa" class="ca-quien"></dibujo-persona><dibujo-llama pose="anima" class="ca-llama"></dibujo-llama><b>Rosa</b></span>
+    <span class="ca-par otra" style="--i:3"><img class="ca-llama ca-mira" src="/blog/llamas/llama-anima-violeta.webp" width="240" height="240" alt=""></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
+</section>
+<div class="bl-fuente" id="fuente"><p>Cronometramos las carreras de 12 y de 40 personas en tinkazo.app el 24 de diciembre de 2026. Los otros tiempos salen del propio juego. Para quien quiera saber: el número que decide lo publica una red de universidades y empresas, y el resultado queda guardado en Stellar.</p><p lang="en">We timed the races with 12 and 40 people on tinkazo.app on December 24, 2026. The other times come from the game itself. For the curious: the number that decides is published by a network of universities and companies, and the result is saved on Stellar.</p><a class="bl-boton" href="/como-funciona.html">Ver cómo funciona</a><a lang="en">See how it works</a></div>

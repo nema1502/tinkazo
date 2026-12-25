@@ -62,7 +62,7 @@ describe("la identidad musical de cada juego, en datos", () => {
 
   it("cada juego del show tiene su identidad", () => {
     // Los ocho del selector y los que salieron de él pero siguen abriendo con ?demo=.
-    expect(IDENTIDADES_EN_ORDEN).toHaveLength(20);
+    expect(IDENTIDADES_EN_ORDEN).toHaveLength(21);
     for (const juego of juegosDelState()) expect(IDENTIDADES[juego], juego).toBeTruthy();
   });
 

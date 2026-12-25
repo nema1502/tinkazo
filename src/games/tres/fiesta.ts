@@ -11,6 +11,7 @@
  * Solo tipos y números: este archivo no trae three.js ni toca la página.
  */
 import type { Object3D } from "three";
+import type { Vestuario } from "./gente/a-medida";
 
 /** Un lugar para una persona, en las unidades del mundo de la escena. */
 export interface LugarDeFiesta {
@@ -97,6 +98,8 @@ export interface MundoDeFiesta {
    * cuando el juego ya terminó.
    */
   readonly cae?: LoQueCae;
+  /** Sin los haces de colores del fondo: para el mundo que ya tiene su luz. */
+  readonly sinHaces?: boolean;
   /**
    * El mundo de fiesta a los `tau` segundos del golpe: se prende la ciudad, sigue la lluvia, el árbol late. Se llama en cada cuadro
    * después de `frame`, sigue llamándose cuando el juego ya terminó, y a la misma hora pinta siempre lo mismo.
@@ -106,6 +109,8 @@ export interface MundoDeFiesta {
 
 /** Lo que suma a su vista un juego que quiere la fiesta a su manera. */
 export interface ConFiesta {
+  /** Con qué ropa va la gente en este juego: en la fiesta sigue con la misma. */
+  readonly vestuario?: Vestuario | undefined;
   /** El juego pone su gente (`MundoDeFiesta.gente`). Se dice desde el principio, y así la fiesta no arma otra mientras se juega. */
   readonly conSuGente?: boolean;
   /**

@@ -1,5 +1,6 @@
 import { conMundo } from "../games/cara";
 import { sinGrabar } from "../ensayo-modo";
+import { juegoBase } from "../games/ediciones";
 import { app, juegoQueSeJuega, type Game } from "../state";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { ordenDeMuestra } from "./orden-de-premios";
@@ -31,7 +32,8 @@ let propios: Map<string, Game> | null = null;
 let siempre: Game | null = null;
 
 const clave = (premio: string): string => premio.trim().replace(/\s+/g, " ").toLocaleLowerCase();
-const esJuego = (g: unknown): g is Game => (SELECTOR as readonly unknown[]).includes(g);
+/** Uno de los que se ofrecen, o una edición de ellos. */
+const esJuego = (g: unknown): g is Game => (SELECTOR as readonly unknown[]).includes(juegoBase(g as Game));
 
 function losPropios(): Map<string, Game> {
   if (propios) return propios;
@@ -60,7 +62,7 @@ function guardar(): void {
 
 /** El juego va con esa cantidad de gente, y este aparato lo muestra. La ruleta deja en la rueda a quienes ya ganaron: cuenta a todos. */
 const entra = (g: Game, { quedan, todos, premios = 1 }: Gente): boolean =>
-  juegoQueSeJuega(g, todos, premios) === g && recomendar(g === "wheel" ? todos : quedan).games.some((r) => r.game === g && r.fits !== false);
+  juegoQueSeJuega(g, todos, premios) === g && recomendar(g === "wheel" ? todos : quedan).games.some((r) => r.game === juegoBase(g) && r.fits !== false);
 
 /** Los que se pueden elegir para un premio, siempre en el mismo orden. */
 export const juegosParaElPremio = (gente: Gente): Game[] => SELECTOR.filter((g) => entra(g, gente));

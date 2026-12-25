@@ -1,4 +1,5 @@
 import { PACES, type Frozen, type Game, type Pace } from "../state";
+import { delViaje, paraElViaje } from "../games/ediciones";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { acortarEspectador, actualizarCorto, rutaDe } from "../enlace-corto";
 import { anotarQrMostrado, anotarVersion, delSello, esDeQuienLlegaTarde, type EnlaceMostrado } from "./espectadores-de-la-sala";
@@ -34,7 +35,7 @@ import { numeroEnLaV2, type ConClave } from "../sorteo-clave";
 export interface DatosEspectador {
   /** La ronda de quicknet que va a decidir. */
   r: number;
-  /** El juego elegido. */
+  /** El juego elegido. En el enlace, una edición viaja como su juego y aparte (`paraElViaje`): la página de antes muestra ese. */
   g: Game;
   /** El ritmo del show. */
   p: Pace;
@@ -162,7 +163,7 @@ const deB64url = (s: string): string => {
  */
 export function enlaceEspectador(datos: DatosEspectador, origen = location.origin, nacio: number | null = null): string {
   const v = nacio === VERSION ? VERSION : versionDe(datos);
-  return `${origen}/#espectador=${aB64url(JSON.stringify({ v, ...datos }))}`;
+  return `${origen}/#espectador=${aB64url(JSON.stringify({ v, ...datos, ...paraElViaje(datos.g) }))}`;
 }
 
 /** Los nombres de una lista sellada: los de la herramienta (`canonicalList`), sin repetidos ni saltos de línea. */
@@ -206,7 +207,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   const m = FRAGMENTO.exec(hash);
   if (!m?.[1]) return null;
   try {
-    const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
+    const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown; s?: unknown };
     if (j.v !== VERSION && j.v !== VERSION_DEL_ULTIMO_AL_PRIMERO) return null;
     const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
@@ -222,7 +223,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (c !== undefined && c !== 1) return null;
     if (f !== undefined && f !== 1) return null;
     if (l !== undefined && (!Number.isInteger(l) || (l as number) < 1 || (l as number) > (w as number))) return null;
-    const datos: DatosEspectador = { r: r as number, g: g as Game, p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
+    const datos: DatosEspectador = { r: r as number, g: delViaje(g, j.s), p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
     if (z) datos.z = z;
     if (h === 1) datos.h = 1;
     if (c === 1) datos.c = 1;

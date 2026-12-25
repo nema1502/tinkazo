@@ -1,4 +1,5 @@
 import { type Game, WHEEL_MAX, app, juegoQueSeJuega, params } from "../state";
+import { juegoBase } from "../games/ediciones";
 import { SELECTOR, juegoPorDefecto, recomendar, limiteVisible } from "./recomendar";
 import { listaBloqueada, parseNames } from "./participants";
 import { T, getLang, t } from "../i18n";
@@ -150,7 +151,7 @@ function juegoQueSeVera(n: number, alSellar: ElegirDeLaVitrina["alSellar"]): Gam
   // La demo juega el que pide su enlace.
   if (!params.has("demo")) {
     if ($id(`g-${g}`)?.hidden) g = juegoPorDefecto(n, premios, turnos);
-    if (turnos && recomendar(n, premios, true).games.find((r) => r.game === g)?.apagado) g = juegoPorDefecto(n, premios, true);
+    if (turnos && recomendar(n, premios, true).games.find((r) => r.game === (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(g) : g))?.apagado) g = juegoPorDefecto(n, premios, true);
   }
   if (g === "wheel" && n > WHEEL_MAX) g = recomendar(n, premios).games.find((r) => r.fits === true)?.game ?? g;
   return juegoQueSeJuega(g, n, premios);

@@ -367,6 +367,9 @@ if (elMundo) {
     // Con el registro de equipos por verse, la herramienta aparece cuando ya está puesto: antes se alcanzaba a ver la mesa.
     .finally(() => losEquipos)
     .finally(mundoListo);
+  // Los juegos que se abren al verificar la cuenta (#849), en su fila debajo de los ocho. Oye cuando se abre esa ventana, así que no depende
+  // de cuándo llegue el mundo. Con su llave apagada, el armado borra esto.
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") void elMundo.then(() => cargaOpcional(import("./ui/juegos-de-premio/fila").then((f) => f.ponerLaFila())), () => undefined);
 }
 // Quien mira desde su celular no abre la herramienta: baja solo la pantalla del show, para ver lo mismo que la sala.
 if (/^#(juntos|espectador|participante)=/.test(location.hash)) void precargarElShow();
@@ -620,7 +623,7 @@ function avisarQueYaEntro(): void {
 // carrera de cohetes y las balsas de totora (30 de septiembre de 2026), luz
 // roja, luz verde (5 de octubre), la tómbola (20 de octubre), el Aguayo y la
 // Constelación (21 de octubre), y De pie y El Trueque (26 de octubre).
-const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", ...JUEGOS.map((j): Game => j.id)])];
+const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "luz", "ledger", "rockets", "totora", "trueque", "salar", ...JUEGOS.map((j): Game => j.id)])];
 
 const elDeLaDemo = (mode: string): Game => GAMES.find((g) => g === mode) ?? "race";
 

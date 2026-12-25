@@ -1,4 +1,5 @@
 import { BackSide, BoxGeometry, Group, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshLambertMaterial, SphereGeometry, Sprite, SpriteMaterial, type Scene } from "three";
+import { geoRoca } from "./carrera-3d-altiplano";
 import { manchaBlanda } from "./carrera-3d-llama";
 import { LLAMA_ALTO } from "./carrera-forma";
 import { TAM3D, ZC, escala3D, type Efecto3D } from "./carrera-3d-mapa";
@@ -51,24 +52,28 @@ export function puntoDeLaGota(boca: { x: number; y: number; esc: number }, cara:
     (boca.y + (cara.y - boca.y) * f) * s * ZC,
   ];
 }
-/** Las rayas de viento: finas, cortas, color crema y a media transparencia, para que se lean como aire y no como una llama o una línea del carril. */
-const RAYA_COLOR = 0xf3e6c4;
+/** Las rayas de viento: finas, cortas, claras y a media transparencia, para que se lean como aire y no como una llama o una línea del carril. */
 const RAYA_OPACIDAD = 0.5;
 const RAYA_GROSOR = 0.04;
 const RAYA_LARGO_MIN = 1;
 const RAYA_LARGO_MAX = 2.6;
 
-export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
+/** De qué color es lo que vuela y lo que se patea, y en qué capa va el aire: la paja y la tierra del camino. Una edición de la carrera (`carrera-edicion.ts`) dice los suyos. */
+const DEL_CAMINO = { piedra: 0x8d8478, vuela: [0xd9a94c, 0xf0cd7c], polvo: 0xe6cfae, raya: 0xf3e6c4, capa: 0 } as const;
+/** `mellada`: las piedras son como las rocas del camino, desparejas y con sus caras, en lugar de lisas. */
+export type ColoresDeEfectos = { readonly piedra: number; readonly mellada?: boolean; readonly vuela: readonly [number, number]; readonly polvo: number; readonly raya: number; readonly capa: number };
+
+export function crearEfectos3D(escena: Scene, basura: Desechable, color: ColoresDeEfectos = DEL_CAMINO): Efectos3D {
   const grupo = new Group();
   escena.add(grupo);
-  const geoPiedra = basura.add(new IcosahedronGeometry(1, 0));
-  const matPiedra = basura.add(new MeshLambertMaterial({ color: 0x8d8478, flatShading: true }));
+  const geoPiedra = basura.add(color.mellada ? geoRoca(1) : new IcosahedronGeometry(1, 0));
+  const matPiedra = basura.add(new MeshLambertMaterial({ color: color.piedra, flatShading: true, vertexColors: !!color.mellada }));
   const geoEsfera = basura.add(new SphereGeometry(1, 8, 6));
   const geoCaja = basura.add(new BoxGeometry(1, 1, 1));
   // Lo que vuela la ráfaga es paja brava, la que crece al lado de la pista: briznas largas y finas, en dos tonos secos.
   const geoHoja = basura.add(new SphereGeometry(0.5, 5, 4));
-  const matPasto = basura.add(new MeshLambertMaterial({ color: 0xd9a94c, flatShading: true }));
-  const matPasto2 = basura.add(new MeshLambertMaterial({ color: 0xf0cd7c, flatShading: true }));
+  const matPasto = basura.add(new MeshLambertMaterial({ color: color.vuela[0], flatShading: true }));
+  const matPasto2 = basura.add(new MeshLambertMaterial({ color: color.vuela[1], flatShading: true }));
 
   const piedras = Array.from({ length: PIEDRAS }, () => {
     const m = new Mesh(geoPiedra, matPiedra);
@@ -78,12 +83,14 @@ export function crearEfectos3D(escena: Scene, basura: Desechable): Efectos3D {
   // El polvo, blando: una mancha que se pierde en el borde y mira siempre a la cámara.
   const mancha = manchaBlanda(basura);
   const polvos = Array.from({ length: POLVO }, () => {
-    const m = new Sprite(basura.add(new SpriteMaterial({ color: 0xe6cfae, transparent: true, opacity: 0, depthWrite: false, ...(mancha ? { map: mancha } : {}) })));
+    const m = new Sprite(basura.add(new SpriteMaterial({ color: color.polvo, transparent: true, opacity: 0, depthWrite: false, ...(mancha ? { map: mancha } : {}) })));
+    m.layers.set(color.capa);
     grupo.add(m);
     return m;
   });
   const rayas = Array.from({ length: RAYAS }, () => {
-    const m = new Mesh(geoCaja, basura.add(new MeshBasicMaterial({ color: RAYA_COLOR, transparent: true, opacity: 0, depthWrite: false })));
+    const m = new Mesh(geoCaja, basura.add(new MeshBasicMaterial({ color: color.raya, transparent: true, opacity: 0, depthWrite: false })));
+    m.layers.set(color.capa);
     grupo.add(m);
     return m;
   });

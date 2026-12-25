@@ -16,6 +16,7 @@ import {
   type IdentidadDelJuego,
 } from "../music";
 import { reanudarSiHaceFalta } from "../sound";
+import "../sonidos/noche-del-salar";
 import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, texto, type IdiomaEscucha } from "./escucha-textos";
 
 /**

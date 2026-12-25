@@ -83,6 +83,7 @@ import { claveDelSello, ponerTextoDelSello, sinSelloAhora } from "./sin-sello-te
 import { viaDe } from "./cuenta-estado";
 import { confirmarPrimerSelloOficial, marcarSellandoAhora, pasarAModo, puedeCambiarDeModo } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
+import { juegoBase } from "../games/ediciones";
 import { conectarJuegoDelBorrador } from "./juego-del-borrador";
 import { elegirEnLaEspera, empezarLosPremios, terminarLosPremios } from "./juego-por-premio";
 import { marcarTocoSellar } from "./logo-a-tiempo";
@@ -242,7 +243,7 @@ export function setGame(g: Game): void {
 conectarJuegoDelBorrador({
   leer: () => ({ juego: app.game, aMano: juegoAMano, anterior: juegoAnterior }),
   poner: ({ juego, aMano, anterior }) => {
-    const existe = (g: Game): boolean => GAME_BUTTONS.some(([, x]) => x === g);
+    const existe = (g: Game): boolean => GAME_BUTTONS.some(([, x]) => x === (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(g) : g));
     if (app.frozen || app.drawn || !existe(juego)) return;
     juegoAMano = aMano;
     juegoAnterior = anterior !== null && existe(anterior) ? anterior : null;
@@ -529,7 +530,7 @@ export function dejarUnJuegoQueSirva(names: readonly string[], prize: string): v
   const n = names.length;
   // La misma decisión que `pintarRecomendacion`: si ahí no se apagó nada, acá tampoco se cambia nada.
   if (!isTurnOrder(n, premiosElegidos(n), prize)) return;
-  if (!recomendar(n, premiosElegidos(n), true).games.find((r) => r.game === app.game)?.apagado) return;
+  if (!recomendar(n, premiosElegidos(n), true).games.find((r) => r.game === (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(app.game) : app.game))?.apagado) return;
   const g = juegoPorDefecto(n, premiosElegidos(n), true);
   if (g !== app.game) setGame(g);
 }
@@ -634,6 +635,12 @@ let espera: typeof import("./espera") | null = null;
 const nombreDeJuego = (g: Game): string => document.querySelector(`#g-${g} span`)?.textContent || t(claveNombre(g));
 
 /**
+ * La edición de un juego (`games/ediciones.ts`) que se eligió para esta lista. No está en el selector, así que la espera la suma: la nombra y, si se
+ * prueba otro juego, se puede volver a ella.
+ */
+let edicionElegida: { lista: string; g: Game } | null = null;
+
+/**
  * Los juegos que se pueden elegir desde la espera en grande: los del selector, en el orden en que los recomienda
  * esta cantidad de gente, sin los que no aplican (la ruleta con más de doscientos) ni los que ya no están en el selector.
  * Con los premios del sello: el que no los puede contar no se ofrece (al sortear saldría otro) y el marcado es el que se va a ver.
@@ -642,6 +649,8 @@ export function juegosParaElegir(): OpcionDeJuego[] {
   const f = app.frozen;
   if (!f) return [];
   const n = f.names.length, premios = f.numWinners ?? premiosElegidos(n), seVe = juegoQueSeJuega(app.game, n, premios);
+  if (juegoBase(app.game) !== app.game) edicionElegida = { lista: f.listHash, g: app.game };
+  const edicion = edicionElegida?.lista === f.listHash && juegoQueSeJuega(edicionElegida.g, n, premios) === edicionElegida.g ? edicionElegida.g : null;
   // Si es un orden de turnos, se dice: las notas hablan de turnos y los juegos que no lo arman salen apagados.
   return recomendar(n, premios, isTurnOrder(n, premios, f.prize))
     .games.filter((r) => {
@@ -658,7 +667,9 @@ export function juegosParaElegir(): OpcionDeJuego[] {
       elegido: r.game === seVe,
       // Con esta cantidad de gente no encaja (el trompo con 18, La Entrada con 18): la tarjeta se ve apagada.
       encaja: r.fits !== false,
-    }));
+    }))
+    // La edición va al lado de su juego y con lo que él dice: son las mismas reglas.
+    .flatMap((o) => (edicion && o.game === juegoBase(edicion) ? [o, { ...o, game: edicion, nombre: nombreDeJuego(edicion), elegido: edicion === seVe }] : [o]));
 }
 
 /**

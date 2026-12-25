@@ -2,6 +2,7 @@ import { sinGrabar } from "../ensayo-modo";
 import { cargarEstilosDeLaHerramienta } from "../herramienta-carga";
 import { getLang, onLangChange } from "../idioma";
 import { ponerMasFormas } from "./ficha";
+import { cuandoTermineLaOferta } from "./oferta-de-entrada";
 import { listaBloqueada, parseNames } from "./participants";
 import { actualizarPaso } from "./siguiente";
 
@@ -38,7 +39,7 @@ export function pideTraerArchivo(): boolean {
   if (resto.get(ATAJO_TRAER) !== "archivo") return false;
   resto.delete(ATAJO_TRAER);
   const quedan = resto.toString();
-  history.replaceState(null, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
+  history.replaceState(history.state, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
   return true;
 }
 
@@ -136,11 +137,18 @@ export function initLumaAyuda(): void {
   if (sinGrabar() || listaBloqueada() || !(llega || seguiaTrayendo())) return;
   ponerMasFormas(true);
   poner(true);
-  // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro.
-  void cuandoSeVeaLaLista().then(() => cargarEstilosDeLaHerramienta().catch(() => undefined)).then(() => {
+  const lista = (): string => (document.getElementById("ta") as HTMLTextAreaElement | null)?.value ?? "";
+  const alLlegar = lista();
+  // Las hojas de la herramienta todavía están bajando: antes de tenerlas, el lugar del botón es otro. Y lo de una sola vez que se
+  // ofrece al entrar, como preparar el aparato, va primero.
+  void cuandoSeVeaLaLista().then(() => cargarEstilosDeLaHerramienta().catch(() => undefined)).then(cuandoTermineLaOferta).then((decidida) => {
+    // Con la red lenta la oferta todavía puede llegar, y se abriría detrás de estas ventanas: los pasos quedan a un toque, en su lugar.
+    if (!decidida) return;
     const archivo = document.getElementById("csv-luma");
     // Mientras se esperaba pudo pasar de todo: volvió a la portada, entró a practicar, repitió una lista o se abrió otra ventana.
     if (panel.hidden || !archivo || !listaALaVista() || sinGrabar() || listaBloqueada() || hayOtraVentana()) return;
+    // O empezó la lista por su cuenta, o abrió una de las ventanas de la herramienta: los pasos quedan en Luma o archivo, sin abrirse solos.
+    if (lista() !== alLlegar || document.querySelector("dialog[open]")) return;
     if (!llega && !seguiaTrayendo()) return poner(false);
     // Al volver de una recarga puede estar abierta la ventana de entrar, o la persona ya tocó otra cosa: el foco se queda ahí.
     if (!llega && document.activeElement !== document.body) return;

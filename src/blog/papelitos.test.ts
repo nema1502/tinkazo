@@ -58,6 +58,8 @@ describe("los papelitos con nombres", () => {
     const pdf = await pdfDe(Array.from({ length: 30 }, (_, i) => `P${i}`), DICHOS.en, lienzoDeMentira().lienzo);
     const texto = new TextDecoder("latin1").decode(await pdf.arrayBuffer());
     expect(texto).toContain("/Count 2");
+    // A doble cara, cada papelito saldría con otro nombre en el dorso.
+    expect(texto).toContain("/ViewerPreferences << /Duplex /Simplex >>");
     const lugares = [...texto.slice(texto.lastIndexOf("xref\n0")).matchAll(/^(\d{10}) 00000 n/gm)].map((m) => Number(m[1]));
     expect(lugares).toHaveLength(8);
     lugares.forEach((l, i) => expect(texto.slice(l).startsWith(`${i + 1} 0 obj`)).toBe(true));

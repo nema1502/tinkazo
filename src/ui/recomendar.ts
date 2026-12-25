@@ -1,4 +1,5 @@
 import { JUEGOS } from "../games/pixi/kit/catalogo";
+import { juegoBase } from "../games/ediciones";
 import type { Game } from "../state";
 
 /**
@@ -264,7 +265,8 @@ export function juegoPorDefecto(n: number, premios = 1, turnos = false): Game {
 export function juegoSiguiente(n: number, actual: Game, premios = 1): Game {
   const buenos = recomendar(n, premios).games.filter((x) => x.fits === true).map((x) => x.game);
   if (!buenos.length) return actual;
-  const i = buenos.indexOf(actual);
+  // Después de una edición sigue otro juego, y no el suyo.
+  const i = buenos.indexOf(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(actual) : actual);
   return buenos[(i + 1) % buenos.length] ?? actual;
 }
 

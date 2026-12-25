@@ -660,6 +660,21 @@ describe("las ventanas de la página", () => {
     expect(document.activeElement?.id).toBe("mundo-archivo");
   });
 
+  it.each([390, 1366])("con Luma o archivo abierto y %i px de ancho, también se cierra: escondido adentro dejaría la página entera sin responder", async (px) => {
+    ancho = px;
+    await armar([]);
+    if (px < 900) $("mundo-cuantas").click();
+    $("momento-subir").click();
+    expect(abierta("momento-agregar-menu")).toBe(true);
+    const v = deLaPagina("modal-back");
+    await turno();
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(0);
+    expect(v.contains(document.activeElement)).toBe(true);
+    v.remove();
+    await turno();
+    expect([abierta("mundo-gente"), abierta("momento-agregar-menu")]).toEqual([px < 900, false]);
+  });
+
   it("el foco nunca queda en un botón que no se ve: con uno apagado y otro escondido, va al primero que se puede tocar", async () => {
     ancho = 390;
     await armar(TRES);
@@ -2436,6 +2451,21 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     // Se cierra como siempre, y no vuelve sola.
     $("momento-agregar-cerrar").click();
     expect([abierto("momento-agregar-menu"), $("luma-ayuda").hidden, sessionStorage.getItem("tinkazo.traer")]).toEqual([false, true, null]);
+  });
+
+  it("si quien llega desde la guía de Luma tocó Entrar mientras la herramienta cargaba, nada se abre encima", async () => {
+    history.replaceState(null, "", "/?traer=archivo#sortear");
+    const m = await armar([], false);
+    (await import("../luma-ayuda")).initLumaAyuda();
+    const entrar = document.createElement("div");
+    entrar.className = "in-ventana";
+    document.body.append(entrar);
+    m.montarMundo(NADA);
+    document.body.dataset.mundoListo = "1";
+    await (await import("../../herramienta-carga")).cargarEstilosDeLaHerramienta().catch(() => undefined);
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelectorAll("dialog[open]")).toHaveLength(0);
+    expect(document.activeElement).not.toBe($("csv-luma"));
   });
 
   describe("los pasos de Luma que quedaron de antes de recargar", () => {

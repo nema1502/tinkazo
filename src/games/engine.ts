@@ -7,6 +7,7 @@ import { ofrece3D } from "./tres/ofrecidos";
 import { hasWebGL } from "./webgl";
 import { conSalida } from "../carga-con-salida";
 import { crearPaciencia, type Paciencia } from "../con-paciencia";
+import { juegoBase } from "./ediciones";
 
 /**
  * Con qué se ven los juegos (docs/motores.md):
@@ -66,12 +67,23 @@ function precargarElMundo(juego: Game): Promise<void> {
 }
 
 let antesDeLaCarrera: Promise<typeof import("./llamas/carrera-3d-antes")> | null = null;
+/** Cuántas veces se pidió adelantar o soltar: vale la última. */
+let vaPorLa = 0;
 /** Con la lista ya cerrada, la carrera en 3D va moldeando a su gente en los ratos libres (`carrera-3d-antes.ts`). Con otro juego, suelta lo que hizo. */
 function adelantarLaCarrera(juego: Game, nombres: readonly string[]): void {
-  if (juego !== "race") return void antesDeLaCarrera?.then((m) => m.soltarLoAdelantado(), () => undefined);
+  if (juegoBase(juego) !== "race") {
+    vaPorLa++;
+    return void antesDeLaCarrera?.then((m) => m.soltarLoAdelantado(), () => undefined);
+  }
   if (nombres.length < 2 || !usa3D(juego)) return;
   antesDeLaCarrera ??= import("./llamas/carrera-3d-antes");
-  antesDeLaCarrera.then((m) => m.adelantar(nombres)).catch(() => void (antesDeLaCarrera = null));
+  const esta = ++vaPorLa;
+  // Una edición viste a la gente a su manera: se la moldea ya vestida, y si mientras bajaba su ropa se pidió otra cosa, no se moldea. La carrera de
+  // siempre no espera nada: en el mismo turno que llega, así lo que se pida después la suelta después.
+  const ropa = juego === "salar" ? import("./tres/gente/abrigo") : null;
+  antesDeLaCarrera
+    .then(ropa ? async (m) => { const { abrigado } = await ropa; if (esta === vaPorLa) m.adelantar(nombres, abrigado); } : (m) => m.adelantar(nombres))
+    .catch(() => void (antesDeLaCarrera = null));
 }
 
 /**

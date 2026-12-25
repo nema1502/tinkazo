@@ -1,3 +1,4 @@
+import { juegoBase } from "../../games/ediciones";
 import { getLang, T, t } from "../../i18n";
 import { app, juegoQueSeJuega, type Game } from "../../state";
 import { porQueNoEntra } from "../ficha";
@@ -55,7 +56,8 @@ const DESLIZA_PX = 50;
 
 /** El que sigue en una dirección, entre los que entran. `null` si no hay otro. */
 export function vecino(juegos: readonly Game[], desde: Game | null, paso: 1 | -1, entra: (g: Game) => boolean): Game | null {
-  const n = juegos.length, i = desde === null ? -1 : juegos.indexOf(desde);
+  // Una edición no está entre los que se pasan: va después del último y antes del primero.
+  const n = juegos.length, suyo = desde === null ? -1 : juegos.indexOf(desde), i = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && suyo < 0 && paso < 0 ? 0 : suyo;
   for (let k = 1; k <= n; k++) {
     const g = juegos[(((i + paso * k) % n) + n) % n];
     if (g !== undefined && g !== desde && entra(g)) return g;
@@ -109,11 +111,11 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   };
   /** El show de este juego se puede ver en este aparato. Donde no, el sello pondría otro. */
   const seJuegaAca = (g: Game): boolean => juegoQueSeJuega(g, personas(), Math.min(ganadoresPedidos(), personas())) === g;
-  const entraEn = (juegos: ReturnType<typeof lista>) => (g: Game): boolean => seJuegaAca(g) && juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
+  const entraEn = (juegos: ReturnType<typeof lista>) => (g: Game): boolean => seJuegaAca(g) && juegos.some((r) => r.game === (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(g) : g) && r.fits !== false && !r.apagado);
   /** No se cambia de juego: se está sellando, se tocó para sortear, ya salió, o no se ve. Con la lista sellada y el número por nacer, sí. */
   const quieta = (): boolean => (yaSeToco() && !app.frozen) || sorteoEnMarcha() || app.drawn !== null || !op.aLaVista();
   const nombre = (g: Game): string => t(claveNombre(g));
-  const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), SELECTOR.indexOf(g) + 1, SELECTOR.length);
+  const posicion = (g: Game): string => import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && !SELECTOR.includes(g) ? nombre(g) : T[getLang()].vitrinaPosicion(nombre(g), SELECTOR.indexOf(g) + 1, SELECTOR.length);
 
   /* ------------------------------------------------------------------ el nombre */
   let medidor: CanvasRenderingContext2D | null = null;
@@ -263,6 +265,9 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   }
 
   /* -------------------------------------------------------------------- cartas */
+  let avisarALaFila = (): void => undefined;
+  // Si la fila termina de bajar con la ventana ya abierta, se le vuelve a decir.
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") document.addEventListener("tinkazo:llego-la-fila", () => { if (ventana.abierta()) avisarALaFila(); }, en);
   function pintarCartas(): void {
     const juegos = lista(), entra = entraEn(juegos);
     cartas.replaceChildren(
@@ -278,8 +283,12 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
         return b;
       }),
     );
+    // La fila de los juegos que se abren al verificar la cuenta (`../juegos-de-premio/fila.ts`).
+    if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") avisarALaFila = () => void document.dispatchEvent(new CustomEvent("tinkazo:las-cartas", { detail: { cuerpo: ventana.cuerpo, elegido: amigo ? null : actual, motivo: (g: Game) => (entra(g) ? null : porQueNoEntra(juegoBase(g), personas(), juegos) ?? tx("enOtroAparato")) } }));
+    if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") avisarALaFila();
   }
-  cartas.addEventListener("click", (e) => {
+  // Las de la fila de abajo se eligen igual que las ocho.
+  (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? ventana.cuerpo : cartas).addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("button[data-juego]");
     if (!b) return;
     if (b.getAttribute("aria-disabled") === "true") return sacudir(b);

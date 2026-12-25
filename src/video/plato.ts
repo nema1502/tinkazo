@@ -8,6 +8,7 @@ import {
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NearestFilter, Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Scene,
   SRGBColorSpace, Vector3, WebGLRenderer, Color,
 } from "three";
+import type { Vestuario } from "../games/tres/gente/a-medida";
 import { crearGente, posar } from "../games/tres/gente/gente";
 import type { Clave } from "../personajes/clave";
 import { azar, COLOR, entre01, lienzoNuevo } from "./lienzo";
@@ -18,6 +19,8 @@ type P3 = readonly [x: number, y: number, z: number];
 /** Lo que mide un plató se cuenta en las unidades de los muñecos: una persona tiene 56 de alto (`ALTO`). */
 export interface Plato {
   readonly medida: Medida;
+  /** Con qué ropa va la gente, si el juego del sorteo viste a todos: así quien ganó es el mismo que corrió. */
+  readonly vestuario?: Vestuario | undefined;
   /** Dibuja una escena entera en el lienzo del video, con su resplandor (`brillo`, de 0 a 1). */
   pintar(c: Pincel, escena: Scene, camara: PerspectiveCamera, brillo?: number): void;
   /** Para el aparato que no llega: sin sombras y con menos puntos. */
@@ -31,7 +34,7 @@ export interface Plato {
   soltar(): void;
 }
 
-export function abrirPlato(medida: Medida): Plato {
+export function abrirPlato(medida: Medida, vestuario?: Vestuario): Plato {
   const { ancho, alto } = medida, renderer = new WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(1);
   renderer.setSize(ancho, alto, false);
@@ -78,8 +81,8 @@ export function abrirPlato(medida: Medida): Plato {
       },
     };
   };
-  const comun: Pick<Plato, "medida" | "pintar" | "aliviar"> = {
-    medida,
+  const comun: Pick<Plato, "medida" | "vestuario" | "pintar" | "aliviar"> = {
+    medida, vestuario,
     pintar(c, escena, camara, brillo = 0.5) {
       // Con la placa ocupada el navegador puede soltar la escena: dibujaría en blanco sin decir nada.
       if (renderer.getContext().isContextLost()) throw new Error("la placa de video soltó la escena");
@@ -255,7 +258,7 @@ export interface LugarDeLaGente {
 export function armarGente(p: Plato, caras: readonly (Clave | null)[], lugares: readonly LugarDeLaGente[], salvo: Iterable<number> = []): { readonly grupo: Group; mover(t: number, salta: number, fuerza?: number, mira?: P3): void } {
   const grupo = new Group(), fuera = new Set([...salvo].map((i) => caras[i])), quienes = [...new Set(caras)].filter((k): k is Clave => k !== null && !fuera.has(k)).slice(0, lugares.length);
   if (!quienes.length) return { grupo, mover: () => undefined };
-  const puestos = [...lugares].sort((a, b) => b.z - a.z || Math.abs(a.x) - Math.abs(b.x)).slice(0, quienes.length), sala = p.guardar(crearGente(quienes, { distancia: "lejos" }));
+  const puestos = [...lugares].sort((a, b) => b.z - a.z || Math.abs(a.x) - Math.abs(b.x)).slice(0, quienes.length), sala = p.guardar(crearGente(quienes, { distancia: "lejos", vestuario: p.vestuario }));
   sala.malla.castShadow = false;
   puestos.forEach((l, i) => sala.oscurecer(i, l.penumbra));
   grupo.add(sala.malla);

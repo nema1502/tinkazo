@@ -3,6 +3,7 @@ import { listaBloqueada, parseNames } from "../participants";
 import { oirElToqueDeSellar, SIN_CAPTURA, SIN_PORTADA, UNA_SOLA_CAPTURA } from "../ficha";
 import { SELECTOR } from "../recomendar";
 import { entorno3D } from "../../games/engine";
+import { fotoDeEdicion } from "../../games/mundo/imagenes";
 import { montarEnVivo, type EnVivo } from "../vitrina/en-vivo";
 import { azar, enLaCompu, enLosDosTemas, monitorGrande, muyAncha, nodo, pantallaFina, parada, quieto } from "./piezas";
 
@@ -39,6 +40,7 @@ export const PISOS: Partial<Record<Game, readonly [noche: string, dia: string]>>
   guajojo: ["#2b2c30", "#c9b79a"],
   toborochi: ["#2a3a26", "#b5d49b"],
   bolillas: ["#4a2f47", "#d8cbcd"],
+  ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? { salar: ["#1c2a66", "#1c2a66"] } : {}),
 };
 const PISO: readonly [string, string] = ["#3a2438", "#ecd9c0"];
 
@@ -68,7 +70,9 @@ const chica = (juego: Game, tema: string): string => `/juegos/${SIN_PORTADA.has(
  * juegos es parada y al doble: la otra se estiraba y se veía borrosa. Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
  */
 function imagen(juego: Game, tema: string): string {
-  const { ahorroDeDatos, conexion } = entorno3D();
+  const { ahorroDeDatos, conexion } = entorno3D(), deEdicion = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? fotoDeEdicion(juego) : null;
+  // Una edición se ve en su lugar, sin nadie: la gente de la lista se para adelante.
+  if (deEdicion) return deEdicion;
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
   const enDosFormas = juego === "race" || juego === "toborochi";
   if (!enDosFormas && muyAncha()) return `/juegos/${juego}${tema}.webp`;

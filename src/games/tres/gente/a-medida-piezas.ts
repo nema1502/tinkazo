@@ -4,20 +4,8 @@ import { CENTRO, cuelga, type Craneo } from "./cabeza";
 import { gota } from "./cara";
 import { HUESO, TINTA } from "./cosas";
 import { aLosCostados, BRAZO, cano, delBrazo, HOMBRO, mano, moldearBrazos, RUEDO, TRONCO } from "./cuerpo";
+import { flor, lugar } from "./flores";
 import { alFrente, bulto, cruz, enAltura, faja, girada, LADOS, menos, parejo, silueta, suave, TAU, tubo, tope, unidad, type Forma, type P3, type Reparto, type Taller } from "./malla";
-
-/** Lleva algo moldeado en el cero hasta un lugar de la cabeza, mirando hacia afuera. */
-const lugar = (x: number, y: number, z: number, lado: number, sube: number) => (f: Forma): Forma => {
-  const g = girada(girada(f, 0, -sube), 1, lado);
-  return (u, v) => { const p = g(u, v); return [p[0] + x, p[1] + y, p[2] + z]; };
-};
-/** Una flor: un centro y sus pétalos en ronda. Con `funde`, cada pétalo pasa de un color a otro, del centro a la punta. */
-function flor(t: Taller, en: (f: Forma) => Forma, o: { petalos: number; radio: number; ancho: number; largo: number; centro: number; tinta: number; tintaCentro: number; funde?: readonly number[] }): void {
-  t.tinta = o.tinta;
-  for (let i = 0; i < o.petalos; i++) t.superficie(en(girada(bulto([0, o.radio, 0], [o.ancho, o.largo, 0.75]), 2, (360 * i) / o.petalos)), t.fino ? (o.funde ? 12 : 8) : 6, o.funde ? parejo(o.funde.length - 1) : t.fino ? 5 : 3, undefined, o.funde);
-  t.tinta = o.tintaCentro;
-  t.superficie(en(bulto([0, 0, 0.55], [o.centro, o.centro, 1.15])), t.fino ? 14 : 8, t.fino ? 6 : 4);
-}
 
 /** Lo que va sobre el pelo. */
 export const pelo: PiezasAMedida["pelo"] = {

@@ -147,6 +147,12 @@ it("al imprimir, cada una dice de qué página es: solo la del meetup sale sin s
   }
 });
 
+it("al imprimir, las guías del blog no salen: en el papel son botones que no se pueden tocar", () => {
+  const css = readFileSync(resolve("src/sitio/guias.css"), "utf8"), papel = css.slice(css.indexOf("@media print"));
+  expect(css).toContain("@media print");
+  expect(papel).toMatch(/^@media print \{ \.s-guias \{ display: none !important; \} \}/);
+});
+
 it("si una de esas páginas cambia de forma, el armado se frena en vez de perder algo", () => {
   const armar = (archivo: string, de: string, a: string): (() => unknown) => () => paginaNueva(archivo, deHoy(archivo).replace(de, a), ENV, es);
   expect(armar("sorteo-en-clase.html", "<article><h3", "<div><h3")).toThrow("tarjetas");

@@ -219,6 +219,11 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
   it("cada enlace de una guía lleva a algo que existe", () => {
     const paginas = new Set(["/", ...readdirSync(RAIZ).filter((f) => f.endsWith(".html")).map((f) => `/${f}`), ...ENTRADAS.map((x) => direccionDeEntrada(x, i))]);
     const portada = documento(leer("index.html"));
+    /** La página a la que lleva: la portada, otra guía o esta misma. */
+    const destino = (ruta: string): Document => {
+      const otra = ENTRADAS.find((x) => direccionDeEntrada(x, i) === ruta);
+      return ruta === "/" ? portada : otra ? documento(pagina(`${otra.ruta}.html`, i)) : doc;
+    };
     for (const a of doc.querySelectorAll("main a[href]")) {
       const u = new URL(a.getAttribute("href") ?? "", url);
       if (u.origin !== new URL(url).origin) {
@@ -227,7 +232,7 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
       }
       expect(paginas.has(u.pathname) || existsSync(`public${u.pathname}`), u.href).toBe(true);
       // En la portada estos dos abren la herramienta: no son un lugar de la página (src/main.ts).
-      if (u.hash && !(u.pathname === "/" && ["#sortear", "#mis-sorteos"].includes(u.hash))) expect((u.pathname === "/" ? portada : doc).getElementById(u.hash.slice(1)), u.href).not.toBeNull();
+      if (u.hash && !(u.pathname === "/" && ["#sortear", "#mis-sorteos"].includes(u.hash))) expect(destino(u.pathname).getElementById(u.hash.slice(1)), u.href).not.toBeNull();
     }
   });
 
@@ -409,7 +414,7 @@ describe("las guías, en las páginas que las muestran", () => {
     expect([es?.lang, es?.querySelector("h2")?.textContent, en?.lang, en?.querySelector("h2")?.textContent]).toEqual(["es", "Guías", "en", "Guides"]);
     expect([...(es?.querySelectorAll("a.s-boton") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/blog/alfa", "/blog/beta", "/blog/vieja"]);
     expect([...(en?.querySelectorAll("a.s-boton[hreflang=en]") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/en/blog/alfa-in-english", "/en/blog/beta-in-english", "/en/blog/vieja-in-english"]);
-    const css = leer("src/sitio/piezas.css"), regla = css.slice(css.indexOf('html[lang="en"] .s-guias')).split("}")[0];
+    const css = leer("src/sitio/guias.css"), regla = css.slice(css.indexOf('html[lang="en"] .s-guias')).split("}")[0];
     expect(regla).toBe('html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en), html[lang="pt-BR"] .s-guias { display: none; ');
     // Con la portada en portugués no hay guías que ofrecer en ese idioma: el bloque no sale a medias en español. La marca es la que pone `pt.ts`.
     expect(leer("src/idiomas/pt.ts")).toMatch(/PORTUGUES = "pt-BR"/);

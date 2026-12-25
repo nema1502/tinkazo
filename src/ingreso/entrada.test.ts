@@ -953,6 +953,43 @@ describe("el momento del sorteo no se interrumpe", () => {
     expect(h.abrirAparato).toHaveBeenCalledTimes(1);
   });
 
+  it("quien llega a traer el archivo de Luma recibe primero preparar el aparato, y los pasos esperan a que se cierre", async () => {
+    const { cuandoTermineLaOferta } = await import("../ui/oferta-de-entrada");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const archivo = Object.assign(document.createElement("input"), { type: "file" });
+    document.body.append(archivo);
+    const ventana = Object.assign(document.createElement("div"), { className: "modal-back" });
+    h.abrirAparato.mockImplementation(() => document.body.append(ventana));
+    e.retomar(puente());
+    const siguio = vi.fn(() => archivo.focus());
+    void cuandoTermineLaOferta().then(siguio);
+    await calma();
+    expect(h.abrirAparato).toHaveBeenCalledTimes(1);
+    expect(siguio).not.toHaveBeenCalled();
+    ventana.remove();
+    await calma();
+    expect(siguio).toHaveBeenCalledTimes(1);
+  });
+
+  it("y renovar la sesión también va primero, aunque lo de la llave tarde en bajar", async () => {
+    const { cuandoTermineLaOferta } = await import("../ui/oferta-de-entrada");
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify({ ...SESION, vence: Date.now() + 86_400_000 }));
+    let baja = (): void => undefined;
+    e.retomar(puente());
+    h.pausa = new Promise<void>((r) => (baja = r));
+    const siguio = vi.fn();
+    void cuandoTermineLaOferta().then(siguio);
+    await calma();
+    expect(siguio).not.toHaveBeenCalled();
+    baja();
+    await calma();
+    expect(h.ventanas).toEqual(["renovar"]);
+    expect(siguio).not.toHaveBeenCalled();
+    document.querySelector(".in-ventana")?.remove();
+    await calma();
+    expect(siguio).toHaveBeenCalledTimes(1);
+  });
+
   it("renovar la sesión no cae durante el show", async () => {
     const { app } = await import("../state");
     const pronto = { ...SESION, vence: Date.now() + 86_400_000 };

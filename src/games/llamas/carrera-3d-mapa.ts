@@ -23,6 +23,7 @@ import type { Nivel3D } from "../tres/calidad";
 import type { Picnic } from "./carrera-picnic";
 import type { Roca } from "./carrera-rocas";
 import type { EstadoFoto } from "./foto-de-llegada";
+import type { Edicion } from "./carrera-edicion";
 import type { TemaCarrera } from "./carrera-luz";
 import type { Momento } from "./llama";
 import type { Andar } from "./llama-marcha";
@@ -312,6 +313,8 @@ export interface Vista3D extends ConFiesta {
 
 export interface OpcionesFabrica3D {
   navidad?: boolean;
+  /** La misma carrera en otro lugar (`carrera-edicion.ts`). Sin decirlo, la de siempre. */
+  edicion?: Edicion | null | undefined;
   /** El lienzo de PixiJS: el 3D va justo debajo. */
   lienzoPixi: HTMLCanvasElement;
   geometria: () => Geometria3D;

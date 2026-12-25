@@ -155,9 +155,9 @@ export class Cajas {
   private poner(c: number, p: Vector3, e: Vector3, q = new Quaternion()): void {
     this.lista.push({ m: new Matrix4().compose(p, q, e), c: new Color(c) });
   }
-  armar(fijo: Group, b: Guarda): void {
-    if (!this.lista.length) return;
-    const im = new InstancedMesh(b.add(new BoxGeometry(1, 1, 1)), b.add(new MeshLambertMaterial({ color: 0xffffff })), this.lista.length);
+  armar(fijo: Group, b: Guarda, material?: Material): InstancedMesh | null {
+    if (!this.lista.length) return null;
+    const im = new InstancedMesh(b.add(new BoxGeometry(1, 1, 1)), material ?? b.add(new MeshLambertMaterial({ color: 0xffffff })), this.lista.length);
     this.lista.forEach(({ m, c }, i) => {
       im.setMatrixAt(i, m);
       im.setColorAt(i, c);
@@ -165,6 +165,7 @@ export class Cajas {
     im.frustumCulled = false;
     b.add(im);
     fijo.add(im);
+    return im;
   }
 }
 
@@ -483,7 +484,7 @@ export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: numbe
 }
 
 /** Un muro de pirca, piedra sobre piedra, de `x0` a `x1`. No pasa de `ancho` para cada lado de `z`. */
-export function armarPirca(fijo: Group, b: Guarda, tema: TemaCarrera, x0: number, x1: number, z: number, alto: number, ancho: number, chico = false): void {
+export function armarPirca(fijo: Group, b: Guarda, tema: TemaCarrera, x0: number, x1: number, z: number, alto: number, ancho: number, chico = false, piedra = SUELOS[tema].piedra): void {
   const d = new Object3D(), lista: Matrix4[] = [], filas = Math.max(1, Math.round(alto / 0.37)), h = alto / filas;
   for (let f = 0; f < filas; f++) for (let x = x0 + 0.3 * (f % 2), i = 0; x < x1; i++) {
     const w = 0.3 + 0.16 * hash(i, 151 + f);
@@ -495,7 +496,7 @@ export function armarPirca(fijo: Group, b: Guarda, tema: TemaCarrera, x0: number
     x += w * 1.9;
   }
   if (!lista.length) return;
-  const im = new InstancedMesh(b.add(geoRoca(chico ? 0 : 1)), b.add(new MeshLambertMaterial({ vertexColors: true })), lista.length), base = new Color(SUELOS[tema].piedra), c = new Color();
+  const im = new InstancedMesh(b.add(geoRoca(chico ? 0 : 1)), b.add(new MeshLambertMaterial({ vertexColors: true })), lista.length), base = new Color(piedra), c = new Color();
   lista.forEach((m, i) => {
     im.setMatrixAt(i, m);
     im.setColorAt(i, c.copy(base).multiplyScalar(0.8 + 0.42 * hash(i, 167)));

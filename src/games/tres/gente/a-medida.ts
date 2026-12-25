@@ -61,10 +61,13 @@ export const aMedida = (clave: Clave): AMedida | undefined => {
   return HECHOS[TAMBIEN[marca] ?? marca];
 };
 
+/** Con qué ropa va alguien en un juego que viste a todos: cambia lo que lleva puesto, y nunca su cara ni sus lentes. */
+export type Vestuario = (p: Muneco) => Muneco;
+
 /** Las piezas de alguien. Las pestañas largas van solo cuando el nombre se lee de mujer sin dudas, igual que el pelo largo. */
-export function elegirMuneco(clave: Clave): Muneco {
-  const p = elegir(clave), suyo = aMedida(clave);
-  return { ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo };
+export function elegirMuneco(clave: Clave, vestuario?: Vestuario): Muneco {
+  const p = elegir(clave), suyo = aMedida(clave), m: Muneco = { ...p, suma: p.suelto === "largo" || p.pelo === "trenzas" ? "pestañas" : "", ...suyo?.piezas, hecho: !!suyo };
+  return vestuario ? vestuario(m) : m;
 }
 
 /** Las formas que solo llevan ellos. Hasta que llegan, el muñeco sale con la pieza de la lista que más se le parece y con sus colores. */

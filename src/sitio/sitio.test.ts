@@ -64,6 +64,15 @@ describe("las guías del blog", () => {
     // En la portada va adentro de su parte: la herramienta comparte la página y no las muestra.
     if (pagina === "index") expect([guias[0]?.closest(".s-portada") !== null, guias[0]?.nextElementSibling?.classList.contains("s-cierre")]).toEqual([true, true]);
   });
+
+  it("su hoja la bajan las páginas que las muestran, y ninguna otra", () => {
+    const suya = "/src/sitio/guias.css";
+    const laBaja = (archivo: string): boolean => [...leer(nueva(archivo)).querySelectorAll('link[rel="stylesheet"]')]
+      .map((l) => l.getAttribute("href") ?? "")
+      .some((h) => h === suya || (h.startsWith("/src/sitio/") && readFileSync(resolve(h.slice(1)), "utf8").includes('@import "./guias.css";')));
+    expect(ARCHIVOS.filter(laBaja).sort()).toEqual(Object.keys(PAGINAS_CON_GUIAS).map((p) => `${p}.html`).sort());
+    expect(readFileSync(resolve("src/sitio/piezas.css"), "utf8")).not.toContain("s-guias");
+  });
 });
 
 describe.each(ARCHIVOS)("%s", (archivo) => {

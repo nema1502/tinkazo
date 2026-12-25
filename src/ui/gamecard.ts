@@ -37,7 +37,7 @@ export const NOMBRE: Partial<Record<Game, string>> = {
   race: "jgRaceN", luz: "jgLuzN", trompo: "jgTroN", pinata: "jgPinN", oruro: "jgOruN",
   tombola: "jgTomN", wheel: "jgWheelN", teleferico: "jgTelN", pasanaku: "jgPasN", stellar: "jgStellarN",
   sapo: "jgSapoN", quien: "jgQuienN", ledger: "jgLedgerN", rockets: "jgRocketsN", totora: "jgTotN",
-  chovena: "jgChoN", trueque: "jgTruequeN",
+  chovena: "jgChoN", trueque: "jgTruequeN", salar: "jgSalarN",
 };
 
 /** La regla de cada uno, en una línea corta: qué mirar y quién gana. */
@@ -50,7 +50,7 @@ export const REGLA: Partial<Record<Game, string>> = {
 
 /** La regla cuando el resultado es un orden: quién recibe el turno 1, sin ganadores ni premios. */
 export const REGLA_ORDEN: Partial<Record<Game, string>> = {
-  race: "gcRaceOrden", wheel: "gcWheelOrden", chovena: "gcChovenaOrden", guajojo: "gcGuajojoOrden",
+  race: "gcRaceOrden", salar: "gcRaceOrden", wheel: "gcWheelOrden", chovena: "gcChovenaOrden", guajojo: "gcGuajojoOrden",
 };
 
 /**
@@ -59,7 +59,7 @@ export const REGLA_ORDEN: Partial<Record<Game, string>> = {
  * dice: con tres premios, "gana el último que sigue bailando" era mentira para
  * el segundo y el tercero.
  */
-export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", pinata: "gcPinataMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany", trompo: "gcTrompoMany" };
+export const VARIOS: Partial<Record<Game, string>> = { sapo: "gcSapoMany", pinata: "gcPinataMany", quien: "gcQuienMany", teleferico: "gcTelefericoMany", chovena: "gcChovenaMany", trueque: "gcTruequeMany", trompo: "gcTrompoMany", salar: "gcRaceMany" };
 
 /**
  * La regla cuando hay tantos premios como personas, en los que ahí cuentan otra cosa: en el Guajojó la noche va hasta la última
@@ -81,7 +81,7 @@ export const SIN_EL_PRIMERO: Readonly<Record<string, string>> = {
  * esté acá (solo abre con `?demo=`) cae a una línea general (`gcStandGeneral`).
  */
 export const REGLA_STAND: Partial<Record<Game, string>> = {
-  race: "gcStandRace", chovena: "gcStandChovena", trompo: "gcStandTrompo", pinata: "gcStandPinata", oruro: "gcStandOruro",
+  race: "gcStandRace", salar: "gcStandRace", chovena: "gcStandChovena", trompo: "gcStandTrompo", pinata: "gcStandPinata", oruro: "gcStandOruro",
   wheel: "gcStandWheel", teleferico: "gcStandTeleferico", sapo: "gcStandSapo", guajojo: "gcStandGuajojo", toborochi: "gcStandToborochi",
   bolillas: "gcStandBolillas", tombola: "gcStandTombola",
 };
@@ -93,7 +93,7 @@ export const VARIOS_STAND: Partial<Record<Game, string>> = {
 };
 
 /** Los que tienen captura en public/juegos, para el fondo. */
-const CAPTURA = new Set<Game>(["race", "chovena", "luz", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "trueque"]);
+const CAPTURA = new Set<Game>(["race", "chovena", "luz", "trompo", "pinata", "oruro", "tombola", "wheel", "teleferico", "pasanaku", "stellar", "sapo", "quien", "trueque", "salar"]);
 
 /**
  * Las claves de texto de un juego: las de la tabla y, para los del kit, las de
