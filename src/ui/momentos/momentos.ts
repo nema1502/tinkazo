@@ -620,7 +620,7 @@ function armarLaLista(hoja: HTMLElement, seccion: HTMLElement, pegar: HTMLButton
   }
   if (lumaPasos) mover(lumaPasos, (p) => menu.append(p));
   // Con QR y Participaciones cierran este menú y abren su ventana: nunca una ventana encima de otra.
-  const ventanaQr = crearVentanaDeQr("momento-qr-menu", hoja);
+  const ventanaQr = crearVentanaDeQr("momento-qr-menu", hoja, (desde) => abrirMenu(desde as HTMLButtonElement, true));
   seccion.append(ventanaQr.menu.menu);
   deshacer.push(() => ventanaQr.menu.cerrar());
   const menuQr = renglonDeMenu("momento-agregar-qr", "momConQr");
@@ -684,20 +684,23 @@ function vestirLuma(lumaQ: HTMLElement, deshacer: Array<() => void>): void {
 
 const menuAbierto = (): boolean => armado?.lista.menu.hasAttribute("open") === true;
 
-/** Abre el menú para traer nombres desde `desde`: el título es el de ese botón, Pegar está solo con nombres. */
-function abrirMenu(desde: HTMLButtonElement): void {
+/**
+ * Abre el menú para traer nombres desde `desde`: el título es el de ese botón, Pegar está solo con nombres. `sinQr`: se viene de Con QR,
+ * buscando cómo traer la lista de un sorteo que cuenta, y van Pegar, Un archivo y Luma.
+ */
+function abrirMenu(desde: HTMLButtonElement, sinQr = false): void {
   const a = armado;
   if (!a || menuAbierto()) return;
   const { menu, menuTitulo, menuPegar } = a.lista;
-  const clave = desde.dataset.i ?? "momTraerMas";
+  const clave = sinQr ? "momCuentaT" : (desde.dataset.i ?? "momTraerMas");
   menuTitulo.dataset.i = clave;
   menuTitulo.textContent = t(clave);
   // Con la lista vacía, Pegar lista ya es la tecla y Con QR está a la vista al lado.
   const vacia = desde === a.lista.subir;
   menuPegar.boton.hidden = vacia;
-  a.lista.menuQr.boton.hidden = vacia || !a.lista.ventanaQr.hay();
+  a.lista.menuQr.boton.hidden = vacia || sinQr || !a.lista.ventanaQr.hay();
   const varias = document.getElementById("btn-varias");
-  a.lista.menuVarias.boton.hidden = vacia || !varias || varias.hidden || (varias as HTMLButtonElement).disabled;
+  a.lista.menuVarias.boton.hidden = vacia || sinQr || !varias || varias.hidden || (varias as HTMLButtonElement).disabled;
   a.lista.menuVarias.titulo.dataset.i = modoDelSorteo() === "turnos" ? "partAbrirTurnos" : "partAbrir";
   a.lista.menuVarias.titulo.textContent = t(a.lista.menuVarias.titulo.dataset.i);
   a.lista.desde = desde;

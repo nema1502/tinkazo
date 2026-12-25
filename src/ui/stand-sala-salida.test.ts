@@ -270,7 +270,7 @@ describe("cerrar o recargar la pestaña con la sala abierta", () => {
     await mostrarQr();
     h.escucha?.alNombre(1, "Ana");
     await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
-    h.app.frozen = {};
+    h.app.frozen = { names: ["Ana", "Beto"] };
     h.app.drawn = {};
     expect(preguntaAlSalir()).toBe(false);
   });
@@ -280,7 +280,7 @@ describe("cerrar o recargar la pestaña con la sala abierta", () => {
     await mostrarQr();
     h.escucha?.alNombre(1, "Ana");
     await vi.waitFor(() => expect(preguntaAlSalir()).toBe(true));
-    h.app.frozen = {};
+    h.app.frozen = { names: ["Ana", "Beto"] };
     h.app.drawn = {};
     expect(preguntaAlSalir()).toBe(false);
     h.escucha?.alNombre(2, "Beto");

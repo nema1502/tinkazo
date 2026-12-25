@@ -234,7 +234,7 @@ export interface DepsDelPanelDeCampana {
   campanaDeSala: (s: SalaDeCampana) => Promise<Campana | FallaDeSala>;
   /** Cierra y borra una sala que no llegó a abrirse, para que el archivo sirva otra vez. */
   borrarVacia: (s: SalaDeCampana) => Promise<boolean>;
-  escuchar: (s: SalaDeCampana, e: Escucha) => { parar: () => void; consultar: () => Promise<void> };
+  escuchar: (s: SalaDeCampana, e: Escucha) => { parar: () => void; consultar: () => Promise<unknown> };
   descifrar: (clave: string, d: string) => Promise<DatosDeEquipo | null>;
   /** Con `fijo`, el QR mide siempre lo mismo en pantalla y se vuelve a dibujar nítido cuando cambia la densidad (qr.ts). */
   qr: (img: HTMLImageElement, texto: string, ancho: number, fijo?: boolean) => Promise<boolean>;
@@ -890,7 +890,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   let pararReintentoDelDeposito: (() => void) | null = null;
   /** La línea del premio: sin `deps.deposito` no existe y el panel es el de siempre. Con él, mientras corresponde, está a la vista con su alto. */
   let depositoEl: HTMLElement | null = null;
-  let escucha: { parar: () => void; consultar: () => Promise<void> } | null = null;
+  let escucha: { parar: () => void; consultar: () => Promise<unknown> } | null = null;
   let pararPase: (() => void) | null = null;
   let pararCierre: (() => void) | null = null;
   let pararVencimiento: (() => void) | null = null;

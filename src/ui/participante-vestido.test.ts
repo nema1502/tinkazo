@@ -190,6 +190,13 @@ describe("anotarse", () => {
     }
   });
 
+  it("de una sola letra no se manda, y dice que le faltan letras", async () => {
+    abrirParticipanteVestido(P);
+    await suma("J");
+    expect(h.anotarse).not.toHaveBeenCalled();
+    expect(linea()).toBe(T.es.jiPNombreCorto);
+  });
+
   it("un nombre con enlace no se manda, y uno muy largo se acorta a la vista: el segundo toque lo manda", async () => {
     abrirParticipanteVestido(P);
     await suma("mira malo.xyz");
@@ -329,13 +336,38 @@ describe("la espera", () => {
     expect(linea()).toBe(T.es.jiPNombreMalo);
   });
 
+  it("si la lista se abre otra vez sin que haya habido ronda, a quien llegó tarde se le vuelve a ofrecer el campo", async () => {
+    abrirParticipanteVestido(P);
+    await llego(() => (escucha().alNombre(1, "Ana"), escucha().alCierre?.()));
+    expect(cara()).toBe("mira");
+    await llego(() => escucha().alReabre?.());
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPReabrio]);
+    await suma("Beto");
+    expect(cara()).toBe("hola");
+  });
+
+  it("a quien la pantalla sacó de la lista no se le dice que llegó tarde: su nombre no entró, y a quién avisarle", async () => {
+    abrirParticipanteVestido(P);
+    await suma("Beto");
+    // Antes del sorteo no se afirma que está en la lista: puede estar esperando que alguien mire su nombre.
+    expect(capa().textContent).toContain(T.es.jiPListo);
+    expect(capa().textContent).not.toContain(T.es.vvAdentro);
+    await llego(() => (escucha().alCierre?.(), NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)), escucha().alQuitado?.(101)));
+    expect(capa().querySelector("h1.pv-tarde")?.textContent).toBe(T.es.jiPNoEntro);
+    await llego(() => escucha().alRonda?.(ronda(NOMBRES).r));
+    expect(capa().querySelector("h1:not([hidden])")?.textContent).toBe(T.es.jiPNoEntro);
+    expect(capa().textContent).not.toContain(T.es.jiPTarde);
+  });
+
   it("la lista se cierra: quien está adentro espera, y quien no llegó lo sabe y mira", async () => {
     abrirParticipanteVestido(P);
     await suma("Ana");
     await llego(() => escucha().alCierre?.());
     expect(cara()).toBe("hola");
     expect(capa().textContent).toContain(T.es.jiPCerrada);
+    // Otro celular, que nunca se anotó.
     capa().remove();
+    localStorage.clear();
     abrirParticipanteVestido(P);
     await llego(() => escucha().alCierre?.());
     expect(cara()).toBe("mira");
@@ -422,7 +454,7 @@ describe("al volver a la página", () => {
     vuelve();
     await llego(() => (escucha().alNombre(1, "Ana"), escucha().alCierre?.()));
     expect(cara()).toBe("mira");
-    expect(capa().textContent).toContain(T.es.jiPTarde);
+    expect(capa().textContent).toContain(T.es.jiPNoEntro);
     capa().remove();
     abrirParticipanteVestido({ ...P, id: "ZyXw9876" });
     expect(campo().value).toBe("");
@@ -544,6 +576,29 @@ describe("cómo le fue", () => {
     expect(capa().querySelector(".vv-tabla")?.textContent).toContain(salen[0]);
     expect(capa().querySelector(".pv-marca")?.textContent).toBe(T.es.jiPMarcaEjemplo);
     expect(capa().querySelector("a.vv-tecla")?.textContent).toBe(T.es.espHacerElTuyo);
+    // Y que si juegan otra ya está adentro: no tiene que hacer nada.
+    expect(capa().textContent).toContain(T.es.jiPSiOtra);
+    expect(capa().querySelector(".pv-oir")?.textContent).toContain(T.es.jiPSiOtra);
+  });
+
+  it("si van a jugar otra, quien ya jugó sigue viendo cómo le fue hasta que sale el que sigue, y quien quedó afuera se puede anotar", async () => {
+    abrirParticipanteVestido(P);
+    await llego(() => NOMBRES.forEach((x, i) => escucha().alNombre(i + 1, x)));
+    const uno = ronda(NOMBRES);
+    await llego(() => (escucha().alCierre?.(), escucha().alRonda?.(uno.r)));
+    expect(cara()).toBe("todos");
+    await llego(() => escucha().alOtra?.());
+    expect([cara(), linea()]).toEqual(["quien", T.es.jiPOtra]);
+    await suma("Carla");
+    await llego();
+    expect(cara()).toBe("hola");
+    const dos = ronda([...NOMBRES, "Carla"]);
+    await llego(() => (escucha().alCierre?.(), escucha().alRonda?.({ ...dos.r, r: 2 })));
+    const cual = cara(), dice = capa().textContent;
+    expect(["todos", "gano"]).toContain(cual);
+    // La lista vuelve a abrirse y entra alguien más: lo suyo no cambia ni se borra.
+    await llego(() => (escucha().alOtra?.(), escucha().alNombre(9, "Zoe")));
+    expect([cara(), capa().textContent]).toEqual([cual, dice]);
   });
 
   it("si la fiesta no baja, los nombres escritos dicen lo mismo", async () => {
@@ -559,6 +614,7 @@ describe("cómo le fue", () => {
     await jugar("nadie", 1);
     expect(cara()).toBe("todos");
     expect(capa().textContent).toContain(T.es.jiPTarde);
+    expect(capa().textContent).not.toContain(T.es.jiPSiOtra);
     expect(capa().textContent).toContain(ronda(NOMBRES).salen[0]);
   });
 

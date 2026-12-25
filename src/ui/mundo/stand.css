@@ -112,6 +112,8 @@ body[data-mundo-tele] .mu-llegaron { grid-area: gente; align-self: stretch; just
 .mu-llegaron li { display: grid; grid-template-columns: var(--l, 88px); justify-items: center; width: var(--l, 88px); }
 .mu-llegaron .mu-fig { width: var(--l, 88px); height: var(--l, 88px); }
 .mu-llegaron .mu-n { max-width: calc(var(--l, 88px) + 10px); height: auto; margin-top: 0; padding: 0 3px; font-size: clamp(16px, var(--l, 88px) * .11, 27px); line-height: 1.6; }
+/* Su segundo renglón usa el aire entre filas: el alto de cada una no cambia y entra la misma gente. */
+.mu-llegaron .mu-n.mu-dos { display: -webkit-box; width: max-content; margin-bottom: -9px; padding: 1px 1px 2px; overflow-wrap: break-word; white-space: normal; text-align: center; line-height: 1.05; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mu-llegaron .mu-y-mas { display: block; align-self: center; padding: 12px 2px; border-radius: 16px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: clamp(16px, var(--l, 88px) * .2, 26px); font-weight: 900; line-height: 1.1; }
 body[data-mundo-tele] #stand-sala .ss-lado > .row { display: contents; }
 body[data-mundo-tele] #stand-sala #sala-abierta button { min-height: 50px; margin: 0; padding: 6px 14px; border: 0; border-radius: 14px; background: var(--mu-vidrio); color: var(--mu-tinta); box-shadow: 0 4px 0 var(--mu-sombra); font-family: inherit; font-size: 17px; font-weight: 800; line-height: 1.1; }

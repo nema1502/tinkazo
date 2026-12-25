@@ -52,7 +52,7 @@ function leerAltaDeMentira(cuerpo: string, nueva: boolean): { d: string; h?: str
  * `servicio: "anterior"` es el servicio de antes de los juegos interactivos: no tiene las rutas del cierre, la ronda ni
  * lo que mira el celular, y a cada una le contesta 404 como a cualquier ruta que no conoce.
  */
-function salaDeMentira(opciones: { forma?: "nueva" | "vieja"; servicio?: "actual" | "anterior" } = {}) {
+function salaDeMentira(opciones: { forma?: "nueva" | "vieja"; servicio?: "actual" | "anterior" | "sin-otra" } = {}) {
   const st = {
     id: "AbCd1234",
     token: "t".repeat(22),
@@ -181,6 +181,12 @@ function salaDeMentira(opciones: { forma?: "nueva" | "vieja"; servicio?: "actual
       if (!conToken) return json({ error: "token" }, 403);
       st.estado = "cerrada";
       avisar({ t: "lista-cerrada" });
+      return new Response(null, { status: 204 });
+    }
+    if (partes[3] === "cierre" && metodo === "DELETE" && opciones.servicio !== "sin-otra") {
+      if (!conToken) return json({ error: "token" }, 403);
+      st.estado = "abierta";
+      st.ronda = null;
       return new Response(null, { status: 204 });
     }
     return json({ error: "no-existe" }, 404);
@@ -405,8 +411,6 @@ describe("el panel del organizador", () => {
     await anotarseEnSala(sala.st.id, clave(), "Ana", SERVICIO, celular(sala, 1));
     await anotarseEnSala(sala.st.id, clave(), "Beto", SERVICIO, celular(sala, 2));
     await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 2);
-    // Antes de cerrar la lista no se puede sellar.
-    expect(boton(panel.raiz, ".ji-sellar").disabled).toBe(true);
     boton(panel.raiz, ".ji-cerrar-lista").click();
     await vi.advanceTimersByTimeAsync(0);
     expect(sala.st.estado).toBe("cerrada");
@@ -440,12 +444,192 @@ describe("el panel del organizador", () => {
     await vi.advanceTimersByTimeAsync(0);
     await anotarseEnSala(sala.st.id, clave(), "Ana", SERVICIO, celular(sala, 1));
     await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 1);
-    boton(panel.raiz, ".ji-cerrar-lista").click();
-    await vi.advanceTimersByTimeAsync(0);
-    boton(panel.raiz, ".ji-sellar").click();
+    // Apagado, y al lado dice por qué. El lector lo oye con el botón.
+    const sellar = boton(panel.raiz, ".ji-sellar"), falta = panel.raiz.querySelector<HTMLElement>(".ji-falta");
+    expect([sellar.disabled, boton(panel.raiz, ".ji-cerrar-lista").disabled]).toEqual([true, true]);
+    expect([falta?.hidden, falta?.textContent, sellar.getAttribute("aria-describedby")]).toEqual([false, T.es.standSalaFalta1, falta?.id]);
+    expect(panel.raiz.querySelector(".ji-fijo")?.hasAttribute("data-listo")).toBe(false);
+    sellar.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(sala.st.ronda).toBeNull();
-    expect(panel.raiz.textContent).toContain(T.es.jiPocos);
+    // Con la segunda persona ya se puede, sin nada más que tocar.
+    await anotarseEnSala(sala.st.id, clave(), "Beto", SERVICIO, celular(sala, 2));
+    await hasta(() => !sellar.disabled);
+    expect([sellar.disabled, falta?.hidden]).toEqual([false, true]);
+    expect(panel.raiz.querySelector(".ji-fijo")?.hasAttribute("data-listo")).toBe(true);
+  });
+
+  /** El panel con el QR a la vista y esta gente adentro. */
+  async function conGente(sala: ReturnType<typeof salaDeMentira>, nombres: readonly string[]) {
+    const { panel, clave } = panelDe(sala);
+    panel.abrir();
+    boton(panel.raiz, ".ji-abrir").click();
+    await vi.advanceTimersByTimeAsync(0);
+    (sala.sockets.at(-1) as InstanceType<typeof sala.SocketDeMentira>).emitir("open");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const [i, nombre] of nombres.entries()) await anotarseEnSala(sala.st.id, clave(), nombre, SERVICIO, celular(sala, i + 1));
+    await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === nombres.length);
+    return { panel, clave };
+  }
+
+  it("el botón de cada nombre dice Quitar, y a quién", async () => {
+    const { panel } = await conGente(salaDeMentira(), ["Ana", "Beto"]);
+    expect([...panel.raiz.querySelectorAll(".ji-quitar")].map((b) => [b.textContent, b.getAttribute("aria-label")])).toEqual([["Quitar", "Quitar a Ana"], ["Quitar", "Quitar a Beto"]]);
+  });
+
+  it("Sortear cierra la lista solo, con quien entró justo antes aunque la pantalla no lo haya visto llegar", async () => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]);
+    // Se corta el aviso al instante: Carla entra y la pantalla todavía no lo sabe.
+    for (const s of sala.sockets) s.presentada = false;
+    await anotarseEnSala(sala.st.id, clave(), "Carla", SERVICIO, celular(sala, 3));
+    expect(panel.raiz.querySelectorAll(".ji-nombres li")).toHaveLength(2);
+    boton(panel.raiz, ".ji-sellar").click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.estado).toBe("cerrada");
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "Carla"])));
+  });
+
+  it("al terminar se juega otra sin cerrar el QR: la lista se abre, entra alguien más y sale otro número", async () => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    const primera = sala.st.ronda;
+    await hasta(() => sellar.textContent === T.es.standOtra);
+    expect([sellar.disabled, boton(panel.raiz, ".ji-cerrar-lista").hidden]).toEqual([false, true]);
+    sellar.click();
+    await hasta(() => sala.st.estado === "abierta");
+    await vi.advanceTimersByTimeAsync(0);
+    expect([sala.st.ronda, sellar.textContent, panel.raiz.querySelector<HTMLElement>(".ji-resultado")?.hidden]).toEqual([null, T.es.jiSellar, true]);
+    expect(await anotarseEnSala(sala.st.id, clave(), "Carla", SERVICIO, celular(sala, 3))).toMatchObject({ ok: true });
+    await hasta(() => panel.raiz.querySelectorAll(".ji-nombres li").length === 3);
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.ronda?.r).toBe((primera?.r ?? 0) + 1);
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "Carla"])));
+  });
+
+  /** El próximo pedido con este método y este final pasa por acá: `real` lo hace en la sala. */
+  function intervenir(sala: ReturnType<typeof salaDeMentira>, metodo: string, final: string, que: (real: () => Promise<Response>) => Promise<Response>): void {
+    const delServicio = sala.router.getMockImplementation() as NonNullable<ReturnType<typeof sala.router.getMockImplementation>>;
+    sala.router.mockImplementation(async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? "GET") !== metodo || !String(url).endsWith(final)) return delServicio(url, init);
+      sala.router.mockImplementation(delServicio);
+      return que(() => delServicio(url, init));
+    });
+  }
+  const enLaLista = (raiz: HTMLElement): (string | null)[] => [...raiz.querySelectorAll(".ji-nombres .ji-nombre")].map((x) => x.textContent);
+
+  it("quien se anota antes de que la pantalla sepa que la lista se abrió no se pierde", async () => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.standOtra);
+    // La sala ya abrió y la respuesta todavía viaja: Carla entra en ese hueco.
+    let llega = (): void => undefined;
+    intervenir(sala, "DELETE", "/cierre", async (real) => {
+      const r = await real();
+      await new Promise<void>((s) => (llega = s));
+      return r;
+    });
+    sellar.click();
+    await hasta(() => sala.st.estado === "abierta");
+    expect(await anotarseEnSala(sala.st.id, clave(), "Carla", SERVICIO, celular(sala, 3))).toMatchObject({ ok: true });
+    await hasta(() => enLaLista(panel.raiz).length === 3);
+    llega();
+    await hasta(() => sellar.textContent === T.es.jiSellar);
+    expect(enLaLista(panel.raiz)).toEqual(["Ana", "Beto", "Carla"]);
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "Carla"])));
+  });
+
+  it("si se pierde la respuesta de volver a abrir, quien se anota entra igual, y el resultado a la vista no cambia", async () => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    const resultado = (): string => panel.raiz.querySelector(".ji-resultado")?.textContent ?? "";
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.standOtra);
+    const antes = resultado();
+    intervenir(sala, "DELETE", "/cierre", async (real) => {
+      await real();
+      throw new TypeError("sin red");
+    });
+    sellar.click();
+    await hasta(() => panel.raiz.textContent?.includes(T.es.jiErrRonda as string) ?? false);
+    expect(await anotarseEnSala(sala.st.id, clave(), "Carla", SERVICIO, celular(sala, 3))).toMatchObject({ ok: true });
+    await hasta(() => enLaLista(panel.raiz).length === 3);
+    expect([sellar.textContent, resultado()]).toEqual([T.es.standOtra, antes]);
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.jiSellar);
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "Carla"])));
+  });
+
+  it("si se pierde la respuesta de compartir el número, volver a tocar no cambia quién salió", async () => {
+    const sala = salaDeMentira(), { panel } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    // Tampoco llega el aviso: la pantalla no tiene cómo saber que esa ronda ya está en los celulares.
+    for (const s of sala.sockets) s.presentada = false;
+    intervenir(sala, "PUT", "/ronda", async (real) => {
+      await real();
+      throw new TypeError("sin red");
+    });
+    sellar.click();
+    await hasta(() => panel.raiz.textContent?.includes(T.es.jiErrRonda as string) ?? false);
+    const primera = sala.st.ronda;
+    expect(primera).not.toBeNull();
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.standOtra);
+    expect(sala.st.ronda).toEqual(primera);
+  });
+
+  it("Sortear no saca a quien entró justo antes y espera revisión sin que quien organiza lo haya visto", async () => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    const falta = panel.raiz.querySelector<HTMLElement>(".ji-falta");
+    for (const s of sala.sockets) s.presentada = false;
+    await anotarseEnSala(sala.st.id, clave(), "pendejo", SERVICIO, celular(sala, 3));
+    sellar.click();
+    await hasta(() => sala.st.estado === "cerrada" && !sellar.disabled);
+    // Frena: el nombre queda a la vista, y al lado del botón se lee qué pasa si se sortea así.
+    expect([sala.st.ronda, sala.st.nombres.size, panel.raiz.querySelectorAll(".ji-revisar-lista .ji-nombre").length]).toEqual([null, 3, 1]);
+    // Dice que todavía no se sorteó, y el foco va ahí: el botón volvía a estar igual que antes del toque.
+    expect([falta?.hidden, falta?.textContent, document.activeElement === falta]).toEqual([false, T.es.jiEntroOtro, true]);
+    boton(panel.raiz, ".ji-mostrar").click();
+    expect(falta?.hidden).toBe(true);
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "pendejo"])));
+  });
+
+  it.each([["falla", async () => new Response("no", { status: 500 })], ["no contesta", () => new Promise<Response>(() => undefined)]])("si la lectura de los últimos nombres %s, no se sortea sin ellos: lo dice, y el toque que sigue los trae", async (_que, contesta) => {
+    const sala = salaDeMentira(), { panel, clave } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    for (const s of sala.sockets) s.presentada = false;
+    await anotarseEnSala(sala.st.id, clave(), "Carla", SERVICIO, celular(sala, 3));
+    intervenir(sala, "GET", "/nombres?desde=2", contesta);
+    sellar.click();
+    await hasta(() => panel.raiz.textContent?.includes(T.es.jiErrRonda as string) ?? false);
+    expect([sala.st.estado, sala.st.ronda, sellar.disabled]).toEqual(["cerrada", null, false]);
+    sellar.click();
+    await hasta(() => sala.st.ronda !== null);
+    expect(sala.st.ronda?.listHash).toBe(bytesToHex(listHash(["Ana", "Beto", "Carla"])));
+  });
+
+  it("al sortear, el foco va a quién salió: se ve sin buscarlo y el lector lo dice", async () => {
+    const sala = salaDeMentira(), { panel } = await conGente(sala, ["Ana", "Beto"]), res = panel.raiz.querySelector<HTMLElement>(".ji-resultado");
+    boton(panel.raiz, ".ji-sellar").focus();
+    boton(panel.raiz, ".ji-sellar").click();
+    await hasta(() => res?.hidden === false);
+    const sale = ganadoresDe(["Ana", "Beto"], sala.st.ronda as never)?.[0];
+    expect([document.activeElement === res, res?.getAttribute("aria-label")]).toEqual([true, `${(T.es.jiResultadoT as string).replace("{n}", "2")} ${sale}`]);
+  });
+
+  it("con una sala que no sabe volver a abrir la lista, se juega otra con la misma gente", async () => {
+    const sala = salaDeMentira({ servicio: "sin-otra" }), { panel } = await conGente(sala, ["Ana", "Beto"]), sellar = boton(panel.raiz, ".ji-sellar");
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.standOtra);
+    sellar.click();
+    await hasta(() => sellar.textContent === T.es.jiSellar);
+    sellar.click();
+    await hasta(() => sala.st.ronda?.r === 2);
+    expect(sala.st.ronda?.r).toBe(2);
   });
 
   it("si no se pudo compartir el número, lo dice y «Sellar» reintenta", async () => {

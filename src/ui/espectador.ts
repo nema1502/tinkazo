@@ -1642,7 +1642,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
           // No se corta en silencio: el campo queda con lo que entra, sin partir una palabra, y se dice. El segundo toque lo manda.
           input.value = acortarSinCortarPalabras(nombreLimpio(input.value));
           aviso.textContent = t("jiPNombreAcortado");
-        } else aviso.textContent = t("jiPNombreMalo");
+        } else aviso.textContent = t(revisado.motivo === "vacio" ? "jiPNombreCorto" : "jiPNombreMalo");
         input.focus();
         return;
       }
@@ -1708,6 +1708,12 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
     alCierre: () => {
       cerrada = true;
       pintar();
+    },
+    alReabre: () => {
+      cerrada = false;
+      pintar();
+      const aviso = cuerpo?.querySelector(".ji-p-aviso");
+      if (aviso) aviso.textContent = t("jiPReabrio");
     },
     alRonda: (r) => {
       ronda = r;

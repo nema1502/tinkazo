@@ -151,8 +151,8 @@ describe("la página del celular", () => {
     expect(gzipSync(html).length).toBeLessThan(15 * 1024);
   });
   it("usa la paleta de la casa en oscuro", () => {
-    expect(html).toContain("--fondo:#171126");
-    expect(html).toContain("--tarjeta:#221a33");
+    expect(html).toContain("--base:#171126");
+    expect(html).toContain("--campo:#221a33");
     expect(html).not.toContain("#1d1a16");
     expect(html).not.toContain("#2a2620");
   });
@@ -170,8 +170,9 @@ describe("la página del celular", () => {
     }
   });
   it("está en español y en inglés, con el aviso de privacidad del celular", () => {
-    expect(TEXTOS.es.aviso).toBe("Tu nombre o apodo se ve en la pantalla grande del stand, en una ronda de ejemplo, y se borra cuando cierran la sala o a las 10 horas. Para sumarte no hace falta nada: ni cuenta, ni aplicación. Para anotar a un equipo de un evento con cupón tampoco: la cuenta que recibe el cupón se pone después.");
-    expect(TEXTOS.en.aviso).toBe("Your name or nickname shows on the booth's big screen, in a sample round, and is deleted when the room is closed or after 10 hours. Joining needs nothing: no account, no app. Signing up a team for an event with a coupon doesn't either: the account that gets the coupon is added later.");
+    expect(TEXTOS.es.aviso).toBe("Tu nombre se ve en la pantalla grande de este stand, en una ronda de ejemplo, y se borra cuando cierran el QR o a las 10 horas. No hace falta cuenta ni aplicación.");
+    expect(`${TEXTOS.es.aviso} ${TEXTOS.en.aviso}`).not.toMatch(/equipo|cupón|team|coupon/i);
+    expect(TEXTOS.en.aviso).toBe("Your name shows on the big screen of this booth, in a sample round, and is deleted when the QR is closed or after 10 hours. You need no account and no app.");
     expect(Object.keys(TEXTOS.es).sort()).toEqual(Object.keys(TEXTOS.en).sort());
   });
   it("no carga nada de afuera ni nombra al sistema", () => {

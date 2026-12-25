@@ -49,7 +49,7 @@ const DE_PILA = conjunto(`
   ruben samuel sebastian vladimir walter william willy adrian armando arturo benjamin bruno cesar emilio esteban felipe guillermo
   jesus jonathan josue marcelo omar patricio rolando isaac moises alex alexander angel dario efrain eloy ernesto fabian fidel
   grover jhon john nestor ronald rudy yerko limbert wilfredo alfredo augusto agustin andres diego gabriel oscar humberto german
-  hernan joel adolfo rodolfo reynaldo ronaldo osvaldo oswaldo lizandro rogelio
+  hernan joel adolfo rodolfo reynaldo ronaldo osvaldo oswaldo lizandro rogelio laura marcela rosario
 `);
 /** Lo que se pega a la palabra que sigue: «de la Vega», «van der Berg» y «San Martín» son un solo apellido. */
 const ENLACES = conjunto("de del da do das dos di du van von san santa la las los le");
@@ -370,6 +370,17 @@ export function formasDeNombres(lista: readonly string[], esGrupo: (nombre: stri
     const escribir = (formas: readonly Forma[]): string => con((formas[c] as Forma)(p), marcas[i] as string);
     return { entero, dosApellidos: escribir(dosApellidos), apellido: escribir(apellido), inicial: escribir(inicial), conEmblema: p.fijo === null ? conInicial(p) : esGrupo(lista[i] as string) ? p.fijo : recortarGrupo(p.fijo.split(" "), LARGO_GRUPO_CORTO) };
   });
+}
+
+/**
+ * La primera palabra que dice quién es, de una forma ya sin tratamiento ni emoji: «Nora» de «Nora Paz». Un artículo o cómo empieza un grupo
+ * no dicen nada solos, y llevan la que sigue: «De la Cruz», «Los Kjarkas», «Familia Quispe».
+ */
+export function primeraPalabraDe(forma: string): string {
+  const ws = forma.split(" ");
+  let n = 1;
+  while (n < ws.length && [ENLACES, CUELGA, GRUPOS].some((c) => c.has(llana(ws[n - 1] as string)))) n++;
+  return juntar(ws.slice(0, n));
 }
 
 /** El primer nombre y el primer apellido de cada quien, separados de los que se leerían igual en esa lista. */

@@ -147,6 +147,33 @@ export async function cerrarListaEnSala(s: Sala, dep: Dependencias = {}): Promis
   }
 }
 
+/**
+ * Otra ronda con el mismo QR: la lista se vuelve a abrir y la ronda anterior se olvida. `"no-existe"` si la sala ya no está o es de
+ * antes de esto: ahí se puede jugar otra con la misma gente.
+ */
+export async function reabrirListaEnSala(s: Sala, dep: Dependencias = {}): Promise<boolean | "no-existe"> {
+  try {
+    const r = await (dep.fetch ?? fetch)(`${s.servicio}/v1/sala/${s.id}/cierre`, { method: "DELETE", headers: auth(s) });
+    return r.status === 404 ? "no-existe" : r.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+/** Les deja dicho a los celulares del stand qué pasa en la ronda (`ui/stand-avisa.ts`), cifrado. Un 404 no se vuelve a probar. */
+export async function anunciarEnSala(s: Sala, a: string, dep: Dependencias = {}): Promise<boolean | "no-existe"> {
+  try {
+    const r = await (dep.fetch ?? fetch)(`${s.servicio}/v1/sala/${s.id}/anuncio`, {
+      method: "PUT",
+      headers: { ...auth(s), "Content-Type": "application/json" },
+      body: JSON.stringify({ a }),
+    });
+    return r.status === 404 ? "no-existe" : r.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 export type EstadoDeConexion = "conectando" | "en-vivo" | "sondeo";
 
 export interface Escucha {
@@ -195,7 +222,7 @@ export interface EquipoDeSala {
  * Si otra pantalla de la misma sala toma el relevo (cierre 4000), no reabre el
  * socket pero sigue consultando cada 10 s. Devuelve cómo parar.
  */
-export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos: Iterable<number> = []): { parar: () => void; consultar: () => Promise<void> } {
+export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos: Iterable<number> = []): { parar: () => void; consultar: () => Promise<boolean> } {
   const f = dep.fetch ?? fetch;
   const abrir = dep.socket ?? ((url: string) => new WebSocket(url));
   const poner = dep.setTimeout ?? setTimeout;
@@ -268,49 +295,54 @@ export function escucharSala(s: Sala, e: Escucha, dep: Dependencias = {}, vistos
    */
   let liveEpoch = 0;
 
-  /** Pide lo que falta. Sirve para recargar la pantalla, para el sondeo y para ponerse al día al reconectar. */
-  const consultar = async (): Promise<void> => {
-    if (parado) return;
+  /**
+   * Pide lo que falta. Sirve para recargar la pantalla, para el sondeo y para ponerse al día al reconectar. `true` solo si la sala
+   * contestó y se leyó todo: sin red, con un error o con la respuesta descartada, la lista puede no estar completa.
+   */
+  const consultar = async (): Promise<boolean> => {
+    if (parado) return false;
     const epoch = liveEpoch;
     const stale = (): boolean => parado || epoch !== liveEpoch;
     try {
       const r = await f(`${s.servicio}/v1/sala/${s.id}/nombres?desde=${ultimo}`, { headers: auth(s) });
-      if (stale()) return;
-      if (r.status === 404) return cerrada();
-      if ((await sinToken(r)) && !stale()) return tomada();
-      if (stale() || !r.ok) return;
+      if (stale()) return false;
+      if (r.status === 404) return cerrada(), false;
+      if ((await sinToken(r)) && !stale()) return tomada(), false;
+      if (stale() || !r.ok) return false;
       for (const x of (await r.json()) as { n: number; d: string; r?: number[] }[]) {
-        if (stale()) return;
+        if (stale()) return false;
         recibir(x.n, x.d, x.r);
       }
       if (!stale() && e.alEquipo) {
         const q = await f(`${s.servicio}/v1/sala/${s.id}/equipos?desde=${desdeV}`, { headers: auth(s) });
-        if (stale()) return;
-        if (q.status === 404) return cerrada();
-        if ((await sinToken(q)) && !stale()) return tomada();
-        if (!stale() && q.ok) {
-          for (const x of (await q.json()) as EquipoDeSala[]) {
-            if (stale()) return;
-            desdeV = Math.max(desdeV, x.v);
-            recibirEquipo(x);
-          }
+        if (stale()) return false;
+        if (q.status === 404) return cerrada(), false;
+        if ((await sinToken(q)) && !stale()) return tomada(), false;
+        if (stale() || !q.ok) return false;
+        for (const x of (await q.json()) as EquipoDeSala[]) {
+          if (stale()) return false;
+          desdeV = Math.max(desdeV, x.v);
+          recibirEquipo(x);
         }
       }
+      return !stale();
     } catch {
       /* sin red: se vuelve a intentar */
+      return false;
     }
   };
 
   /**
    * La consulta que pide la pantalla. Si la sala quedó en vivo mientras volaba, su respuesta se descartó y se pide otra vez:
-   * quien la espera cuenta con que la lista quedó al día.
+   * quien la espera cuenta con que la lista quedó al día. Si no se pudo leer, contesta `false`.
    */
-  const ponerseAlDia = async (): Promise<void> => {
-    let epoch: number;
+  const ponerseAlDia = async (): Promise<boolean> => {
+    let epoch: number, leida: boolean;
     do {
       epoch = liveEpoch;
-      await consultar();
+      leida = await consultar();
     } while (epoch !== liveEpoch);
+    return leida;
   };
 
   const sondear = (): void => {
