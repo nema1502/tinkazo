@@ -30,6 +30,7 @@ import { abrirLaPlataAlEntrar, dolaresDe, irAMisDolares, seAbreGoogle } from "./
 import { hayPorUnir } from "./por-unir";
 import { laPuertaDeLaEmpresa } from "./puertas";
 import { enPlenoMomento } from "./resultado-cerrado";
+import { lugarDeNovedades, ponerNovedades } from "./novedades";
 import { AVISO_LEIDO, enElMomento, ETIQUETA_PROPIA, estadoDe, eventoLeido, hacerDeLaTecla, loQueLeQueda, tipoDelAparato } from "./tecla";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { prepararAManoPara } from "./vuelta-de-la-llave";
@@ -110,6 +111,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
   let aviso: { aviso: string | null; codigo?: string } | null = null;
   /** Los gratis ya llegaron y falta volver a leer: lo de antes no sabe de ellos, y ofrecerlos otra vez confunde. */
   let recibidos = false;
+  /** Se preguntó por sus novedades y no hubo respuesta. */
+  let sinNovedades = false;
 
   /** Este aparato tiene la llave de la persona. */
   const conLlaveAca = (): boolean => !!persona && !!red && hayCuentaGuardada(red as "mainnet" | "testnet", localStorage, persona);
@@ -145,6 +148,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     if (r.tipo === "sabido") {
       sabido = r;
       recibidos = false;
+      // Recién confirmó quién es: lo que no se pudo preguntar sin su sesión, ahora sí.
+      if (sinNovedades) verNovedades();
     } else {
       fallo = r.tipo;
       if (r.tipo === "entrar" || recibidos) sabido = null;
@@ -388,6 +393,14 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     if (m?.sesionGuardada(red as "mainnet" | "testnet", Date.now(), undefined, undefined, persona)) await preguntar();
   }
 
+  /* ---------------------------------------------------------------- las novedades */
+  const novedades = red === "mainnet" && persona ? lugarDeNovedades() : null;
+  verNovedades();
+  function verNovedades(): void {
+    sinNovedades = false;
+    if (novedades && persona) void ponerNovedades(novedades, persona, idioma).then((supo) => void (sinNovedades = !supo));
+  }
+
   /* ---------------------------------------------------------------- las tres vistas */
   const quien = nodo("div", "in-quien");
   if (d.foto) {
@@ -428,7 +441,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     dlg.card.scrollTop = 0;
     if (titulo) titulo.textContent = vista === "inicio" ? tx("inCuentaTitulo") : vista === "plata" ? tx("inMisDolares") : tx("inTusAparatos");
     if (vista === "inicio") {
-      dlg.cuerpo.replaceChildren(quien, eventos, ...(confirmado ? [confirmado] : []), puertas, aparato);
+      dlg.cuerpo.replaceChildren(quien, eventos, ...(confirmado ? [confirmado] : []), puertas, aparato, ...(novedades ? [novedades] : []));
       dlg.pie.replaceChildren(salir);
       alLeer();
       return;

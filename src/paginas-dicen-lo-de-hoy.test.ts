@@ -14,8 +14,8 @@ const texto = (l: (typeof IDIOMAS)[number], k: string): string => String((T[l] a
 describe("entrar con Google en el modo Oficial", () => {
   it("los datos van a nuestro servicio y no al proveedor, y la llave queda en el aparato", () => {
     const { es, en } = TEXTOS_MODO_OFICIAL;
-    expect(es.tmQ4B).toContain("Si entrás con Google para sortear en el modo Oficial, tu nombre, tu correo y tu foto van a nuestro servicio, que no los guarda, y no a Pollar. Tu navegador los guarda hasta que cerrás sesión, y la llave queda en el aparato que prepares.");
-    expect(en.tmQ4B).toContain("If you sign in with Google to run a draw in Live mode, your name, email and photo go to our service, which doesn't store them, and not to Pollar. Your browser keeps them until you sign out, and the key stays on the device you set up.");
+    expect(es.tmQ4B).toContain("Si entrás con Google para sortear en el modo Oficial, tu nombre, tu correo y tu foto van a nuestro servicio, y no a Pollar. Tu navegador los guarda hasta que cerrás sesión, y la llave queda en el aparato que prepares. Nuestro servicio guarda tu nombre y tu correo, y no tu foto, como cuenta el recuadro Si entrás para organizar.");
+    expect(en.tmQ4B).toContain("If you sign in with Google to run a draw in Live mode, your name, email and photo go to our service, and not to Pollar. Your browser keeps them until you sign out, and the key stays on the device you set up. Our service keeps your name and email, and not your photo, as the box If you sign in to run draws explains.");
     // La cuenta del proveedor sigue existiendo: en Prueba siempre, y en Oficial cuando la persona la usa, cuando una campaña le crea una,
     // o si entra para organizar una campaña, por un equipo o por un premio, que tienen su propio Entrar con Google (abajo se ata al código).
     expect(es.tmQ4B).toContain("En el modo Prueba, con una cuenta de Pollar, si una campaña te crea una cuenta, o si organizás una campaña, o es para un equipo o un premio, los recibe Pollar, que guarda la llave (en el modo Oficial, con Turnkey).");

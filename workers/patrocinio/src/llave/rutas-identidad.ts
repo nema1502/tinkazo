@@ -30,6 +30,7 @@
 import { ERRORES, type Motivo, type PedidoDesafio, type PedidoEntrar, type PedidoPerdida, type Proposito, type RespuestaEstado } from "../../../../src/llave/contrato-portero";
 import { mesDelGratis } from "../config";
 import type { Respuesta } from "../servicio";
+import { anotarContacto, nombreDelToken } from "./contactos";
 import { emitirDesafio, leerDesafio } from "./desafio";
 import { type Cuenta, Formas, personaDelCorreo } from "./formas-de-entrar";
 import { grupoDeFreno } from "./freno-de-grupo";
@@ -55,7 +56,7 @@ type DesafioLeido = { desafio: string; proposito: Proposito; vence: number };
 /**
  * Quién es, según un token de Google bueno, fresco y con un desafío del portero por nonce. El desafío se gasta después. `correo`
  * es el del token, en memoria y solo para el aviso por correo (crear y perdida) y para saber si es de Gmail (la unión sola):
- * nunca se guarda, se anota ni se devuelve. `emitido` es la hora de emisión del token (ms), la de la sesión que salga de él.
+ * acá no se guarda, y nunca se anota ni se devuelve. Al entrar lo guarda cifrado `contactos.ts`, si la persona leyó que se guarda. `emitido` es la hora de emisión del token (ms), la de la sesión que salga de él.
  *
  * Crear acepta también la sesión recién hecha (`identidadDeSesion`): entonces no hay correo, `sesion` trae su carga (se vuelve a
  * mirar en el tramo que escribe) y el desafío es el de la sesión, que se gasta igual: una sesión sirve para una sola creación.
@@ -202,6 +203,8 @@ const entrar: ManejadorLlave = async (p, c) => {
   if (union) anotar(c, "llave-union", union);
   if (r === "nonce") return error("token", { razon: "nonce" });
   if (r === "bloqueada" || r === "falta-codigo") return error(r);
+  // Su nombre y su correo, solo si leyó que se guardan (issue 861). Nunca lanza.
+  if (id.correo !== null) await anotarContacto(c, { persona: id.persona, correo: id.correo, nombre: nombreDelToken(token) }, p.leido);
   // La emisión es la del token, nunca anterior al último corte de sesiones (la sesión saldría cortada).
   return { estado: 200, cuerpo: { ...(await emitirSesion(id.persona, Math.max(id.emitido, corte), c.claves.sesion)), ...sujetoDeLaUnida(id) } };
 };

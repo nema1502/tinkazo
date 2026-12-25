@@ -38,6 +38,8 @@ export interface Mandos {
   sePuedeCancelar(cancelar: () => void): void;
   /** La billetera ya aceptó, y falta terminar de entrar: no queda nada que cancelar ni que abrir otra vez. */
   acepto?(): void;
+  /** Lo mismo que `VentanaDeEntrar.leido`: quien termina de entrar con un código lo dice al guardar quién es. */
+  leido?(): { novedades: boolean } | null;
 }
 
 export interface BilleteraDeLaEntrada {
@@ -88,6 +90,11 @@ export interface OpcionesDeLaEntrada {
   detalle?: string;
   /** Llega con un cupón: con una billetera no se puede usar, así que no se ofrece. */
   cupon?: boolean;
+  /**
+   * Entrar con Google o con el correo guarda el nombre y el correo (issue 861): se dice al lado de los botones, con la casilla de las novedades
+   * sin marcar. Al renovar va sin la casilla: ya contestó al entrar, y lo cambia en Tu cuenta.
+   */
+  guarda?: boolean;
   /** En Prueba no hay nada que aceptar, y practicar es gratis. */
   enPrueba?: boolean;
   /** Quién es, al renovar. */
@@ -114,6 +121,8 @@ export interface VentanaDeEntrar {
   fallo(probar: () => void, avisar?: (linea: HTMLElement) => void): void;
   /** Al primer paso. */
   volver(): void;
+  /** Si en esta ventana se vio que se guardan el nombre y el correo, y si se marcó la casilla de las novedades. null si no se vio. */
+  leido(): { novedades: boolean } | null;
 }
 
 const X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
@@ -137,13 +146,14 @@ const CASA =
   `<div class="ent-par" data-p="dos"><button class="ent-boton-2" type="button"></button><button class="ent-boton-2" type="button"></button></div>` +
   `<button class="ent-boton-2 ent-solo" type="button" data-p="solo"></button>` +
   `<button class="ent-boton-2 ent-solo" type="button" data-cuenta-de-prueba data-p="prueba"></button>` +
+  `<div class="ent-guarda" data-p="guarda"><p id="ent-guarda"></p><label><input type="checkbox"><span></span></label></div>` +
   `<p class="ent-legal" data-p="legal"><span></span> <a href="/terminos.html" target="_blank" rel="noopener"></a></p>` +
   `</div></div>`;
 
-type Pieza = "espera" | "cancelar" | "trio" | "campo" | "linea" | "billeteras" | "numeros" | "google" | "tecla" | "afuera" | "par" | "dos" | "solo" | "prueba" | "legal";
+type Pieza = "espera" | "cancelar" | "trio" | "campo" | "linea" | "billeteras" | "numeros" | "google" | "tecla" | "afuera" | "par" | "dos" | "solo" | "prueba" | "guarda" | "legal";
 /** Lo que se toca en cada paso, además del título. */
 const SE_VE: Readonly<Record<Paso, readonly Pieza[]>> = {
-  entrar: ["trio", "google", "par", "prueba", "legal"],
+  entrar: ["trio", "google", "par", "prueba", "guarda", "legal"],
   entrando: ["espera"],
   sinred: ["linea", "tecla"],
   fallo: ["linea", "tecla", "par"],
@@ -152,8 +162,8 @@ const SE_VE: Readonly<Record<Paso, readonly Pieza[]>> = {
   acepta: ["linea", "dos"],
   correo: ["campo", "linea", "tecla"],
   codigo: ["linea", "numeros", "dos"],
-  renovar: ["linea", "google", "solo"],
-  cupon: ["linea", "google", "solo", "legal"],
+  renovar: ["linea", "google", "solo", "guarda"],
+  cupon: ["linea", "google", "solo", "guarda", "legal"],
 };
 const TITULO: Readonly<Record<Exclude<Paso, "entrando">, ClaveDeLaEntrada>> = { entrar: "tEntrar", sinred: "tSinred", fallo: "tFallo", app: "tApp", billetera: "tBilletera", acepta: "tAcepta", correo: "tCorreo", codigo: "tCodigo", renovar: "tRenovar", cupon: "tCupon" };
 const COSA: Partial<Record<Paso, Cosa>> = { billetera: "billetera", correo: "sobre", codigo: "sobre", app: "celular", cupon: "cupon" };
@@ -175,6 +185,8 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   const q = <T extends HTMLElement = HTMLElement>(s: string): T => raiz.querySelector(s) as T;
   const vt = q(".ent-vt"), titulo = q("h2"), atras = q(".ent-volver"), linea = q('[data-p="linea"]'), campo = q<HTMLInputElement>('[data-p="campo"]'), tecla = q<HTMLButtonElement>('[data-p="tecla"]'), solo = q<HTMLButtonElement>('[data-p="solo"]'), espera = q('[data-p="espera"]'), cancelarB = q('[data-p="cancelar"]'), caja = q('[data-p="billeteras"]'), lugar = q(".ent-goo-lugar"), goo = q('[data-p="google"]'), dice = q(".ent-dice");
   const [izquierda, derecha] = [...raiz.querySelectorAll<HTMLButtonElement>('[data-p="dos"] button')] as [HTMLButtonElement, HTMLButtonElement];
+  const guarda = q(".ent-guarda"), casilla = q<HTMLInputElement>(".ent-guarda input"), pregunta = q(".ent-guarda label");
+  const leido = (): { novedades: boolean } | null => (vioQueSeGuarda || !guarda.hidden ? { novedades: casilla.checked } : null);
   const escena = crearEscena();
   vt.querySelector(".ent-cab")?.after(escena.e);
 
@@ -192,6 +204,8 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   let relojes: ReturnType<typeof setTimeout>[] = [];
   /** Lo que se está esperando es a Google, y no al código del correo o a la cuenta de prueba. */
   let esperaAGoogle = false;
+  /** Ya se vio que se guardan el nombre y el correo, y la ventana ya está a la vista: lo que se arma antes de mostrarla no cuenta. */
+  let vioQueSeGuarda = false, aLaVista = false;
   let googlePuesto = false, relojDeGoogle: ReturnType<typeof setTimeout> | undefined;
   /** Lo que hace cada botón que cambia de paso en paso. */
   let deLaTecla: () => void = () => undefined, deSolo: () => void = () => undefined, deIzquierda: () => void = () => undefined, deDerecha: () => void = () => undefined, deCancelar: () => void = () => undefined;
@@ -217,6 +231,8 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   q(".ent-legal a").textContent = tx("terminos");
   q(".ent-legal a").setAttribute("aria-label", tx("terminosAria"));
   cancelarB.textContent = tx("cancelar");
+  q(".ent-guarda p").textContent = tx("guarda");
+  q(".ent-guarda span").textContent = tx("novedades");
 
   /* Lo que no anda en este aparato no se muestra: el que queda ocupa todo el ancho. */
   const conCorreo = formas.correo !== undefined, conBilletera = formas.billeteras !== undefined && !o.cupon && seOfrecen(aparatoDeAca(), o.enPrueba ? "testnet" : "mainnet").length > 0;
@@ -224,7 +240,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   q('[data-ir="billetera"]').hidden = !conBilletera;
   const hayGoogle = o.google !== undefined || formas.google !== undefined;
   const hay = (p: Pieza): boolean =>
-    p === "google" ? hayGoogle : p === "par" ? conCorreo || conBilletera : p === "prueba" ? formas.prueba !== undefined : p === "legal" ? !o.enPrueba : p === "trio" ? !o.detalle : p === "solo" ? paso === "renovar" || conCorreo : true;
+    p === "google" ? hayGoogle : p === "par" ? conCorreo || conBilletera : p === "prueba" ? formas.prueba !== undefined : p === "legal" ? !o.enPrueba : p === "guarda" ? o.guarda === true : p === "trio" ? !o.detalle : p === "solo" ? paso === "renovar" || conCorreo : true;
 
   /** Dice algo en la línea. `clara`: el cartel claro, para lo que pide hacer algo. */
   function decir(clave: ClaveDeLaEntrada, clara = false): void {
@@ -277,6 +293,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   }
 
   function ver(p: Paso, conFoco = true): void {
+    vioQueSeGuarda ||= aLaVista && !guarda.hidden;
     const antes = paso;
     paso = p;
     // Se fue de Aceptá sin que la billetera contestara: ya no se la espera.
@@ -286,13 +303,21 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
     soltarRelojes();
     vt.dataset.paso = p;
     vt.dataset.con = p === "correo" || p === "codigo" ? "teclado" : "";
-    for (const pieza of ["espera", "cancelar", "trio", "campo", "linea", "billeteras", "numeros", "google", "tecla", "afuera", "par", "dos", "solo", "prueba", "legal"] as const) mostrar(pieza, SE_VE[p].includes(pieza) && hay(pieza));
+    for (const pieza of ["espera", "cancelar", "trio", "campo", "linea", "billeteras", "numeros", "google", "tecla", "afuera", "par", "dos", "solo", "prueba", "guarda", "legal"] as const) mostrar(pieza, SE_VE[p].includes(pieza) && hay(pieza));
     atras.hidden = !["billetera", "correo", "codigo", "acepta"].includes(p);
     if (p !== "entrando") titulo.textContent = p === "entrar" && o.motivo ? o.motivo : tx(TITULO[p]).replace("{b}", listas[0]?.nombre ?? "");
     linea.classList.remove("ent-nota", "ent-chica");
     sacarLoSumado();
     // Quien llegó directo a este paso no pasó por el primero, que es donde se ven los términos: van acá, antes de aceptarlos entrando.
     if (p === o.paso) mostrar("legal", hay("legal"));
+    // En una app el primer paso es salir de ella, y ahí no se guarda nada: se dice donde se entra.
+    if (p === "correo" && (p === o.paso || base === "app")) mostrar("guarda", hay("guarda"));
+    pregunta.hidden = p === "renovar";
+    // Un lector de pantalla lo dice al abrir la ventana, antes de llegar a los botones. En el correo lo dice el campo, que es a donde va el foco:
+    // con la ventana ya abierta, lo que se le agrega a ella no se oye.
+    campo.setAttribute("aria-describedby", p === "correo" && !guarda.hidden ? "ent-linea ent-guarda" : "ent-linea");
+    if (!guarda.hidden && p !== "correo") vt.setAttribute("aria-describedby", "ent-guarda");
+    else vt.removeAttribute("aria-describedby");
 
     escena.poner(p === "sinred" || p === "fallo" ? "sola" : base === "renovar" && o.quien ? o.quien : "gente", p === "sinred" || p === "fallo" ? "preocupa" : "saluda");
     escena.turnarse(p === "entrar" || p === "entrando");
@@ -306,7 +331,11 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
     if (p === "app" || p === "sinred" || p === "fallo" || p === "acepta" || p === "renovar" || p === "cupon") decir(p);
     if (p === "correo") mirarElCorreo();
     if (p === "codigo") aDonde();
-    if (p === "billetera") decir("firma");
+    if (p === "billetera") {
+      decir("firma");
+      // Con una billetera no hay correo: a quien pidió novedades se le dice antes de entrar, y no se pierde callado.
+      if (casilla.checked) linea.append(" ", tx("sinNovedades"));
+    }
     // Quien llegó directo a las billeteras no pasó por el primer paso: para qué entra, y qué queda en la otra cuenta, se lo dice esta línea.
     if (p === "billetera" && o.paso === "billetera" && o.detalle) {
       linea.textContent = o.detalle;
@@ -356,7 +385,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   }
 
   /* ------------------------------------------------ un intento de entrar, por donde sea */
-  const mandos: Mandos = { cerrar: () => cerrar(true), sigue: () => abierta, sePuedeCancelar: (f) => sePuedeCancelar(f) };
+  const mandos: Mandos = { cerrar: () => cerrar(true), sigue: () => abierta, sePuedeCancelar: (f) => sePuedeCancelar(f), leido };
   let aviseCancelar: (() => void) | null = null;
   function sePuedeCancelar(f: () => void): void {
     aviseCancelar = f;
@@ -730,6 +759,7 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
   if (o.paso === "correo" && conCorreo) ver("correo", false);
   else if (o.paso === "billetera" && conBilletera) void verBilleteras(false);
   else if (base !== "app" && sinInternet()) fallo(() => reintentarTodo());
+  aLaVista = true;
   titulo.focus({ preventScroll: true });
 
   /**
@@ -774,5 +804,6 @@ export function abrirEntrada(o: OpcionesDeLaEntrada): VentanaDeEntrar {
       else pendiente = decirlo;
     },
     volver: () => ver(base),
+    leido,
   };
 }

@@ -169,6 +169,11 @@
 @keyframes ent-late { to { filter: brightness(.72); } }
 /* Lo que se dice sin que se vea, para un lector de pantalla. */
 .ent-dice { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Lo que se guarda y la casilla de las novedades: el renglón entero de la casilla se toca con el dedo. */
+.ent-guarda { display: grid; justify-items: center; gap: 2px; color: var(--tinta-2); font-size: 16px; line-height: 1.3; text-align: center; }
+.ent-guarda p { margin: 0; text-wrap: balance; }
+.ent-guarda label { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; color: var(--tinta); font-weight: 700; text-align: left; cursor: pointer; }
+.ent-guarda input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--magenta-canto); cursor: pointer; }
 .ent-legal { margin: 0; color: var(--tinta-2); font-size: 16px; text-align: center; }
 .ent-legal a { display: inline-block; margin-left: 3px; padding: 5px 11px 6px; border-radius: 10px; background: var(--suave); color: var(--tinta); font-weight: 800; text-decoration: none; }
 
@@ -268,6 +273,7 @@ a.ent-boton-2 { text-decoration: none; }
   .ent-cab h2 { font-size: clamp(25px, 7.4vw, 30px); }
   .ent-goo { --z: 1.3; }
   .ent-par { margin-bottom: 2px; }
+  .ent-guarda { font-size: 15px; gap: 0; }
   .ent-boton-2 { min-height: 52px; }
  
 }
@@ -306,7 +312,12 @@ a.ent-boton-2 { text-decoration: none; }
 }
 /* Una ventana de poca altura: la parte que se toca se recorre, y el borde de arriba le deja su lugar a la equis. */
 @media (min-width: 700px) and (max-height: 640px) { .ent-cuerpo { overflow: hidden auto; padding-top: 12px; border-top: 76px solid var(--base); } }
-@media (min-width: 700px) and (max-height: 560px) { .ent-cuerpo { gap: 12px; padding-bottom: 14px; } .ent-trio { gap: 3px; margin-bottom: 2px; } .ent-trio .ent-cosita { width: 36px; height: 36px; } }
+/* Una compu con la pantalla agrandada: todo un poco más junto, y más abajo una sola línea de las tres, para que los términos no queden abajo del borde. */
+@media (min-width: 700px) and (max-height: 640px) {
+  .ent-cuerpo { gap: 12px; padding-bottom: 14px; } .ent-trio { gap: 3px; margin-bottom: 2px; } .ent-trio .ent-cosita { width: 36px; height: 36px; }
+  .ent-guarda { gap: 0; font-size: 15px; line-height: 1.2; } .ent-guarda + .ent-legal { margin-top: -8px; font-size: 15px; }
+}
+@media (min-width: 700px) and (max-height: 540px) { .ent-trio li:nth-child(n + 2) { display: none; } .ent-trio li { justify-content: center; } }
 @media (min-width: 700px) and (max-width: 980px) { .ent-cuerpo { padding-inline: 24px; } .ent-boton-2 { gap: 7px; padding-inline: 6px; } }
 /* Acostado, o al 200 %: la pantalla entera, y las dos partes al lado. */
 @media (max-height: 480px) and (min-width: 560px) {
@@ -319,6 +330,8 @@ a.ent-boton-2 { text-decoration: none; }
   .ent-llama { --lx: -31cqw; }
   .ent-cosa { --cx: 31cqw; }
   .ent-linea { font-size: 17px; }
+  /* Lo que se guarda y los términos, juntos y más chicos: que los términos no queden abajo del borde. */
+  .ent-guarda { gap: 0; font-size: 15px; line-height: 1.2; } .ent-guarda + .ent-legal { margin-top: -10px; font-size: 15px; }
   .ent-cuerpo { grid-area: 1 / 2 / 3 / 3; justify-content: safe center; gap: 10px; padding: 0 16px 10px; border-top: 62px solid var(--base); border-radius: 22px 0 0 22px; background: var(--base); box-shadow: -8px 0 30px rgb(12 8 22 / .34); overflow: hidden auto; }
   .ent-trio { grid-template-columns: 1fr; margin: 0; } .ent-trio li:nth-child(n + 2) { display: none; } .ent-trio li { flex-direction: row; justify-content: center; gap: 8px; font-size: 17px; } .ent-trio .ent-cosita { width: 32px; height: 32px; }
   .ent-goo { --z: 1.3; }
@@ -334,6 +347,13 @@ a.ent-boton-2 { text-decoration: none; }
   .ent-vt[data-paso="hola"] .ent-papel { --desde: 67%; }
   .ent-vt[data-paso="hola"] .ent-hola { left: 5%; right: auto; top: 22%; align-items: flex-start; }
   .ent-hola span { font-size: min(9.2vw, 21dvh); } .ent-hola b { font-size: min(18vw, 38dvh, calc(82vw / var(--largo, 5))); }
+}
+/* Acostado con la barra del navegador a la vista, o una compu al 200 %: antes que los dibujos van los términos enteros. */
+@media (max-height: 380px) and (min-width: 560px) {
+  .ent-vt[data-paso="entrar"] .ent-trio { display: none; }
+  .ent-vt:is([data-paso="entrar"], [data-paso="cupon"], [data-paso="correo"]) .ent-cuerpo { gap: 5px; padding-bottom: 5px; }
+  .ent-vt .ent-guarda + .ent-legal { margin-top: -5px; }
+  .ent-vt[data-paso="correo"] :is(.ent-campo, .ent-tecla) { min-height: 52px; }
 }
 /* Un celular al 200 %: una columna que se recorre, sin el escenario, y lo que se toca primero. */
 @media (max-width: 300px) {

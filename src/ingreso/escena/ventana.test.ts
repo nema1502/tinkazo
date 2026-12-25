@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
+import { LO_QUE_SE_LEE, RENGLON_DE_HOY } from "../../contrato-contacto";
 import { tx } from "./textos";
-import { abrirEntrada, CALLA_MS, DICE_QUE_CARGA_MS, TARDA_MS, type BilleteraDeLaEntrada, type FormasDeEntrar, type OpcionesDeLaEntrada, type Salio, type VentanaDeEntrar } from "./ventana";
+import { abrirEntrada, CALLA_MS, DICE_QUE_CARGA_MS, TARDA_MS, type BilleteraDeLaEntrada, type FormasDeEntrar, type Mandos, type OpcionesDeLaEntrada, type Salio, type VentanaDeEntrar } from "./ventana";
 
 /** La ventana de entrar con cada forma de mentira: qué se ve en cada paso, a dónde se vuelve y a dónde va el foco. */
 let v: VentanaDeEntrar | null = null;
@@ -122,6 +123,108 @@ describe("la entrada", () => {
     expect(q(".ent-placa").textContent).toBe("Rosa");
     q('[data-p="solo"]').click();
     expect(cerro).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("lo que se guarda de quien entra", () => {
+  const casilla = (): HTMLInputElement => q<HTMLInputElement>(".ent-guarda input");
+
+  it("lo dice al lado de los botones y al abrir la ventana, con la casilla de las novedades sin marcar", () => {
+    abrir({ guarda: true });
+    expect(seVe()).toEqual(["trio", "google", "par", "guarda", "legal"]);
+    expect(q("#ent-guarda").textContent).toBe(LO_QUE_SE_LEE[RENGLON_DE_HOY].renglon.es);
+    expect(q(".ent-vt").getAttribute("aria-describedby")).toBe("ent-guarda");
+    expect(casilla().checked).toBe(false);
+    expect(casilla().closest("label")?.textContent).toBe(LO_QUE_SE_LEE[RENGLON_DE_HOY].novedades.es);
+    expect(v?.leido()).toEqual({ novedades: false });
+    casilla().click();
+    expect(v?.leido()).toEqual({ novedades: true });
+    // En otro paso ya no se ve, y sigue leído y como quedó.
+    irA("correo");
+    expect(q(".ent-guarda").hidden).toBe(true);
+    expect(q(".ent-vt").hasAttribute("aria-describedby")).toBe(false);
+    expect(v?.leido()).toEqual({ novedades: true });
+  });
+
+  it("también al renovar, con un cupón, y si se abre directo en el correo", () => {
+    for (const o of [{ modo: "renovar", formas: {} }, { cupon: true }, { paso: "correo" }] as const) {
+      abrir({ guarda: true, ...o });
+      expect(seVe(), JSON.stringify(o)).toContain("guarda");
+      expect(v?.leido()).toEqual({ novedades: false });
+      v?.cerrar();
+    }
+  });
+
+  it("al renovar va el renglón sin la casilla: ya contestó al entrar, y desmarcada parecería que no la quiere", () => {
+    abrir({ guarda: true, modo: "renovar", formas: {} });
+    expect(casilla().closest("label")?.hidden).toBe(true);
+    v?.cerrar();
+    abrir({ guarda: true });
+    expect(casilla().closest("label")?.hidden).toBe(false);
+  });
+
+  it("dentro de una app se dice donde se entra, que es en el correo", () => {
+    abrir({ guarda: true, modo: "app" });
+    expect(seVe()).not.toContain("guarda");
+    expect(v?.leido()).toBeNull();
+    q('[data-p="solo"]').click();
+    expect(paso()).toBe("correo");
+    expect(seVe()).toContain("guarda");
+    expect(v?.leido()).toEqual({ novedades: false });
+    // La ventana ya estaba abierta: lo dice el campo, a donde va el foco, y una sola vez.
+    expect(q(".ent-campo").getAttribute("aria-describedby")).toBe("ent-linea ent-guarda");
+    expect(q(".ent-vt").hasAttribute("aria-describedby")).toBe(false);
+    v?.cerrar();
+    abrir({ guarda: true });
+    irA("correo");
+    expect(q(".ent-campo").getAttribute("aria-describedby")).toBe("ent-linea");
+  });
+
+  it("quien termina de entrar con un código sabe qué se leyó, también con la casilla ya fuera de la vista", async () => {
+    let leyo: unknown = "nada";
+    correo.verificar.mockImplementation((async (_c: string, m: Mandos) => ((leyo = m.leido?.()), "entro")) as never);
+    abrir({ guarda: true });
+    casilla().click();
+    irA("correo");
+    escribir(".ent-campo", "beto@example.org");
+    tecla();
+    await vuelta();
+    escribir(".ent-codigo", "123456");
+    await vuelta();
+    expect(leyo).toEqual({ novedades: true });
+  });
+
+  it("a quien pidió novedades y elige una billetera se le dice que por ahí no llegan. A los demás, nada de más", async () => {
+    abrir({ guarda: true });
+    irA("billetera");
+    await vuelta();
+    expect(linea()).toBe(tx("firma"));
+    q(".ent-volver").click();
+    casilla().click();
+    irA("billetera");
+    await vuelta();
+    expect(linea()).toBe(`${tx("firma")} ${tx("sinNovedades")}`);
+  });
+
+  it("donde no se guarda nada no se dice, y no cuenta como leído", () => {
+    abrir();
+    expect(seVe()).not.toContain("guarda");
+    expect(v?.leido()).toBeNull();
+    v?.cerrar();
+    // Directo a las billeteras: ahí no hay nombre ni correo.
+    abrir({ guarda: true, paso: "billetera" });
+    expect(v?.leido()).toBeNull();
+    q(".ent-volver").click();
+    expect(v?.leido()).toEqual({ novedades: false });
+  });
+
+  it("con el teclado se llega a la casilla sin salir de la ventana", () => {
+    abrir({ guarda: true });
+    q(".ent-legal a").focus();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+    expect(q(".ent-vt").contains(document.activeElement)).toBe(true);
+    casilla().focus();
+    expect(document.activeElement).toBe(casilla());
   });
 });
 

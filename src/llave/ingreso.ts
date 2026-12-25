@@ -29,6 +29,7 @@
  */
 import type { GoogleId } from "../campana/google";
 import { correoDelToken, sujetoDelToken } from "./aparato";
+import type { RenglonLeido } from "../contrato-contacto";
 import { RAZONES_TOKEN, deBase64url, type Proposito, type Salida } from "./contrato-portero";
 import { anotarUnida, olvidarUnida, type AlmacenLocal } from "./estado";
 import { vigilarQueAbraGoogle } from "./google-no-abre";
@@ -286,6 +287,8 @@ export interface OpcionesDelIngreso {
   enGrande?: boolean;
   /** La línea que queda en el lugar del botón mientras aparece. */
   textoDeEspera?: () => string;
+  /** Al entrar: qué renglón leyó la persona en la ventana, en el momento en que entra. Sin él, el servicio no guarda quién es. */
+  leido?: () => RenglonLeido | null;
   alListo: (r: IngresoListo) => void;
   alFallar: (f: FallaConSalida) => void;
   alCambiar?: (fase: FaseDelIngreso) => void;
@@ -610,7 +613,7 @@ export function montarIngreso(contenedor: HTMLElement, o: OpcionesDelIngreso): I
       }
       fallar(f.motivo, false, f.razon);
     };
-    void o.cliente.entrar(jwt).then(alResponder, () => alResponder({ tipo: "sin-respuesta", detalle: "corte" }));
+    void o.cliente.entrar(jwt, ...(o.leido ? [o.leido()] : [])).then(alResponder, () => alResponder({ tipo: "sin-respuesta", detalle: "corte" }));
   }
 
   /**

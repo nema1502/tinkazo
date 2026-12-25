@@ -5,6 +5,10 @@
 import { gratisMesEnElBuild, sorteosDelGratisMes } from "../../alta-textos-con-cobro";
 import { hablaDeEventos } from "../../evento-cuenta";
 import { getLang } from "../../idioma";
+import { LO_QUE_SE_LEE, RENGLON_DE_HOY } from "../../contrato-contacto";
+
+/** Lo que se guarda y las novedades, con las palabras de la versión que se le dice al servicio: así se sabe qué leyó cada persona. */
+const { renglon: SE_GUARDA, novedades: NOVEDADES } = LO_QUE_SE_LEE[RENGLON_DE_HOY];
 
 const ES = {
   tEntrar: "Entrá y conocé a tu personaje",
@@ -19,6 +23,8 @@ const ES = {
   legal: "Al entrar aceptás los",
   terminos: "términos",
   terminosAria: "Términos, en otra pestaña",
+  guarda: SE_GUARDA.es,
+  novedades: NOVEDADES.es,
   prueba: "Cuenta de prueba",
   cargando: "Un momento…",
   noAbre: "¿No se abrió Google? Tocá otra vez.",
@@ -39,6 +45,7 @@ const ES = {
   acaCelular: "Listas en este celular",
   lasDemas: "Todas las demás",
   firma: "Tu billetera firma cada sorteo y paga la red con tus XLM.",
+  sinNovedades: "Por acá no nos llega tu correo, así que no te mandamos novedades.",
   falta: "{b} va con su extensión. Instalala y volvé.",
   instalar: "Instalar",
   alVolver: "Cuando la tengas, seguí por acá.",
@@ -95,6 +102,8 @@ const EN: Readonly<Record<ClaveDeLaEntrada, string>> = {
   legal: "By signing in you accept the",
   terminos: "terms",
   terminosAria: "Terms, in a new tab",
+  guarda: SE_GUARDA.en,
+  novedades: NOVEDADES.en,
   prueba: "Test account",
   cargando: "One moment...",
   noAbre: "Google did not open? Tap again.",
@@ -115,6 +124,7 @@ const EN: Readonly<Record<ClaveDeLaEntrada, string>> = {
   acaCelular: "Ready on this phone",
   lasDemas: "All the others",
   firma: "Your wallet signs every draw and pays the network with your XLM.",
+  sinNovedades: "We do not get your email this way, so we will not send you news.",
   falta: "{b} works with its extension. Install it and come back.",
   instalar: "Install",
   alVolver: "Once you have it, continue here.",

@@ -14,7 +14,7 @@ const sabido = (o: Partial<Extract<LoDeTuCuenta, { tipo: "sabido" }>> = {}): LoD
 
 /** Lo que contesta la llave, una respuesta por pedido: la última se repite. */
 const servicio = vi.hoisted(() => ({ respuestas: [] as unknown[], pedidos: 0, regalo: { aviso: null } as { aviso: string | null; codigo?: string }, regalos: 0, dibujos: [] as string[], confirmar: 0, sesion: false, sacarUno: (): void => undefined, enElMomento: (): boolean => false }));
-vi.mock("../llave/carga", () => ({ cargarLlave: async () => ({ sesionGuardada: () => (servicio.sesion ? {} : null) }) }));
+vi.mock("../llave/carga", () => ({ cargarLlave: async () => ({ sesionGuardada: () => (servicio.sesion ? { sesion: "tk1.a.b" } : null), contextoDelArmado: () => ({ cliente: { novedades: async () => ({ guardado: true, novedades: true }) } }) }) }));
 vi.mock("../ui/llave-sello", () => ({
   accionesSinLista: () => ({}),
   laLlave: () =>
@@ -235,6 +235,19 @@ describe("lo que le queda, una sola vez", () => {
     await yaPregunto(2);
     expect(servicio.confirmar).toBe(1);
     expect(loQueQueda()).toBe("Te quedan 4 sorteos");
+  });
+
+  it("sin la sesión no se sabe de sus novedades y no hay un lugar vacío. Al confirmar quién es, aparecen", async () => {
+    servicio.respuestas = [{ tipo: "entrar" }, sabido({ quedan: 4 })];
+    await abrir();
+    await yaPregunto();
+    await new Promise((listo) => setTimeout(listo, 0));
+    expect(uno(".in-novedades")?.hidden).toBe(true);
+    servicio.sesion = true;
+    elBoton()?.click();
+    await yaPregunto(2);
+    await vi.waitFor(() => expect(uno<HTMLInputElement>(".in-novedades input")?.checked).toBe(true));
+    expect(uno(".in-novedades")?.hidden).toBe(false);
   });
 });
 
