@@ -138,12 +138,12 @@ export function alReabrirReal(): void {
  * esta campaña pasó, se vacía, así la otra cuenta no ve los nombres de una lista que no es suya. Lo guardado de la campaña (la
  * sala, su token y lo recordado del sorteo) no se toca: al volver la cuenta dueña se retoma.
  */
-export function alApartarReal(s: SalaDeCampana): void {
+export function alApartarReal(s: SalaDeCampana, estaEnElCuadro = false): void {
   conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
   const e = entradaDelEvento(s.red, s.evento, undefined, null);
-  if (e !== null && e.huella !== "" && e.huella === huellaDe(parseNames()) && !listaBloqueada()) setList("");
+  if ((estaEnElCuadro || (e !== null && e.huella !== "" && e.huella === huellaDe(parseNames()))) && !listaBloqueada()) setList("");
 }
 
 /** Hacer otro sorteo: la herramienta de siempre se abre de nuevo, sin la lista, el premio ni el resultado de la campaña que se apartó. */
@@ -168,6 +168,12 @@ export function alOlvidarReal(): void {
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
 }
+
+/** Si el sorteo que está en la pantalla ya se hizo. */
+export const sorteoTerminadoReal = (): boolean => app.frozen !== null && app.drawn !== null;
+
+/** La huella de lo que hay en el cuadro. */
+export const huellaDelCuadroReal = (): string => huellaDe(parseNames());
 
 /** Si lo que está en el cuadro es la lista que esta campaña pasó antes de recargar. */
 export function listaPasadaReal(s: SalaDeCampana): boolean {

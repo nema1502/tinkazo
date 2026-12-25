@@ -160,7 +160,14 @@ export function noPisar(todo: Objeto, red: string, entra: unknown, ahora: number
 /** Si esa sala está a un costado. */
 export const estaAparte = (todo: Objeto, red: string, id: string): boolean => lista(todo, LAS_QUE_ESPERAN, red).some((m) => salaDe(m).id === id);
 
+/** Las que están a un costado en esa red, tal como están guardadas. */
+export const lasDeUnCostado = (todo: Objeto, red: string): unknown[] => lista(todo, LAS_QUE_ESPERAN, red);
+/** Deja a un costado solo las que cumplan. */
+export function dejarAUnCostado(todo: Objeto, red: string, queda: (m: unknown) => boolean): void {
+  if (todo[LAS_QUE_ESPERAN] !== undefined) ponerLista(todo, LAS_QUE_ESPERAN, red, lista(todo, LAS_QUE_ESPERAN, red).filter(queda));
+}
+
 /** Esa sala vuelve a estar en curso: su copia apartada ya no vale (al tomarla de nuevo, la sala cambia el token). */
 export function sinLaQueEspera(todo: Objeto, red: string, id: string): void {
-  if (todo[LAS_QUE_ESPERAN] !== undefined) ponerLista(todo, LAS_QUE_ESPERAN, red, lista(todo, LAS_QUE_ESPERAN, red).filter((m) => salaDe(m).id !== id));
+  dejarAUnCostado(todo, red, (m) => salaDe(m).id !== id);
 }

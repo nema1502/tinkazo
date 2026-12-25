@@ -369,6 +369,12 @@ describe("el pedido y sus rechazos", () => {
       expect(r.status).toBe(400);
       expect(await r.json()).toEqual({ error: "forma", campo: "evento" });
     }
+    // Lo que manda Salir para saber si la sala devuelve campañas (#845): no lleva nada y no gasta nada.
+    const antes = { ...m.mundo.proveedor.llamadas };
+    const vacio = await m.mundo.pedir("/v1/campana/recuperar", { cuerpo: {} });
+    expect(vacio.status).toBe(400);
+    expect(await vacio.json()).toEqual({ error: "forma", campo: "sesion" });
+    expect(m.mundo.proveedor.llamadas).toEqual(antes);
     const sinCuerpo = await m.mundo.pedir("/v1/campana/recuperar", { metodo: "POST" });
     expect(sinCuerpo.status).toBe(400);
     expect(await sinCuerpo.json()).toEqual({ error: "forma", campo: "cuerpo" });
@@ -516,6 +522,8 @@ describe("el aviso por correo de cada toma", () => {
       expect(r.status, caso).toBe(503);
       expect(await r.json(), caso).toEqual({ error: "apagada" });
       expect(r.headers.get("Access-Control-Allow-Origin"), caso).toBe("https://tinkazo.app");
+      // También a la pregunta vacía de Salir (#845): ahí no se ofrece borrar una campaña que no se podría volver a tomar.
+      expect((await m.mundo.pedir("/v1/campana/recuperar", { cuerpo: {} })).status, caso).toBe(503);
       await m.mundo.esperarSegundoPlano();
       expect(enviados, caso).toHaveLength(0);
       // El código fijo queda en el registro, sin nada de la persona.
