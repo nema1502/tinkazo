@@ -638,6 +638,17 @@ describe("un enlace roto", () => {
     expect(location.hash).toBe("");
   });
 
+  it("el aviso sirve igual a quien se anota en la sala y a quien mira: no habla de mirar, y pide escanear el QR otra vez (issue 589)", () => {
+    history.replaceState(null, "", "/#participante=roto");
+    abrirParticipante(datosDeParticipante(location.hash), "es");
+    const dice = capa().querySelector(".espera-motivo")?.textContent ?? "";
+    expect(dice).toBe(T.es.espEnlaceRoto);
+    expect(T.es.espEnlaceRoto).not.toMatch(/\bver\b|en vivo/i);
+    expect(T.en.espEnlaceRoto).not.toMatch(/watch|live/i);
+    expect(T.es.espEnlaceRoto).toContain("QR");
+    expect(T.en.espEnlaceRoto).toContain("QR");
+  });
+
   it("no se nombra En vivo: la capa lleva el motivo, porque ahí no hay nada en vivo", () => {
     history.replaceState(null, "", "/#espectador=roto");
     avisarEnlaceRoto("es");
