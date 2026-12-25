@@ -8,7 +8,7 @@ import "../equipos/equipos-vestida.css";
 import { type CaraDelRegistro, caraDelRegistro, ponerCaraDelRegistro } from "../equipos/cara-del-registro";
 import type { Equipo } from "../equipos/modelo";
 import { clave } from "../personajes/clave";
-import { hayRetratos, prepararRetratosDe } from "../personajes/retrato";
+import { prepararRetratosDe } from "../personajes/retrato";
 import { conPremio } from "../sitio/piezas";
 import { clavesSinGuardar } from "./mundo/claves";
 import { ponerPersona, prepararRetratos } from "./mundo/retratos";
@@ -118,7 +118,6 @@ const sinDibujos = (raiz: HTMLElement): void => {
   raiz.querySelectorAll(".eqv-escena, .eqv-gente, .eqv-esperan").forEach((e) => e.remove());
   raiz.querySelectorAll("[data-sigue]").forEach((e) => e.removeAttribute("data-sigue"));
   delete raiz.dataset.equipos;
-  raiz.removeAttribute("data-vienen");
 };
 
 /** Cinco lugares en sombra: el equipo que todavía no llegó. */
@@ -134,7 +133,6 @@ const vestida: CaraDelRegistro = {
     if (!conMundo()) return sinDibujos(raiz);
     prepararRetratos();
     raiz.dataset.equipos = String(equipos.length);
-    raiz.toggleAttribute("data-vienen", hayRetratos());
     const config = raiz.querySelector<HTMLElement>("#eq-config"), lista = raiz.querySelector<HTMLElement>("#eq-equipos");
     if (config && !config.querySelector(".eqv-escena")) {
       const escena = dibujo("eqv-escena");
@@ -181,7 +179,6 @@ const vestida: CaraDelRegistro = {
       const e = porNumero.get(gente.dataset.n ?? "");
       if (e) llenar(gente, quienesSon(e), 120);
     }
-    capa.toggleAttribute("data-vienen", hayRetratos());
     // La gente de las otras páginas, para que al pasar ya esté.
     prepararRetratosDe(equipos.flatMap((e) => quienesSon(e).map((nombre) => (nombre === null ? null : clave(nombre)))));
   },

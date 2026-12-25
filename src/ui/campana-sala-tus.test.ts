@@ -353,6 +353,21 @@ describe("una lista que no sirve deja la vista de siempre", () => {
     }
   });
 
+  it("con la función apagada lo dice, también cuando se pidió sola, y no la ofrece más", async () => {
+    for (const conDireccion of [true, false]) {
+      document.body.innerHTML = "";
+      cerrarTodos();
+      const x = armar({ lista: { ok: false, motivo: "apagada" }, conDireccion });
+      const p = await abrir(x);
+      if (!conDireccion) boton(p, "Ver tus campañas").click();
+      await suelta(8);
+      expect(vistaDe(p)).toBe("elegir");
+      expect(principales(p).map((b) => b.textContent)).toEqual(["Elegir el archivo"]);
+      expect(texto(p, "#cpo-aviso")).toBe("Ahora no se pueden ver tus campañas. Seguí con el archivo de tu campaña.");
+      expect(textosDeBotones(p)).not.toContain("Ver tus campañas");
+    }
+  });
+
   it("tras la falla de Ver tus campañas el enlace sigue ahí para probar de nuevo, y a la segunda sale la lista", async () => {
     const x = armar({ lista: { ok: false, motivo: "sin-funcion" }, conDireccion: false });
     const p = await abrir(x);

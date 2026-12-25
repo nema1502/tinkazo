@@ -79,10 +79,11 @@ export function queToca(l: Lectura): Toca {
 }
 
 /** Lo que va al lado de la tecla, siempre secundario: nunca repite lo que ella ya hace. */
-export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "comprobar" | "otro" | "otroJuego" | "deNuevo";
+export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "comprobar" | "otro" | "otroJuego" | "salir" | "deNuevo";
 export function queVaAlLado(l: Lectura): AlLado[] {
   if (!l.revelado) return [];
-  if (l.clase === "demo" || l.clase === "ensayo") return l.varios && l.sigue === null ? ["otroJuego", "todos"] : ["otroJuego"];
+  // Del ejemplo se sale también después de verlo con otro juego: ahí ya no está la pantalla grande, que es la que ofrecía salir.
+  if (l.clase === "demo" || l.clase === "ensayo") return ["otroJuego", ...(l.varios && l.sigue === null ? ["todos" as const] : []), ...(l.clase === "ensayo" ? ["salir" as const] : [])];
   const guardar: AlLado[] = l.faltaGuardar || l.guardaSolo ? ["guardar"] : [];
   if (l.clase === "amigo") return l.enDuda ? [] : ["otro", ...guardar];
   if (l.sigue !== null) return guardar;

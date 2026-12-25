@@ -8,6 +8,7 @@ import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { quienEsQuien, quienEsQuienDeATramos } from "../quien-es-quien";
 import { sinSuCuenta } from "../ui/repeated-names";
+import { SE_VEN } from "./cuantos-se-ven";
 import { traerEnteros, vestirLaLista, yaSeVio } from "./munecos";
 import { conPremio } from "./piezas";
 
@@ -63,16 +64,16 @@ export function dibujoDelPremio(renglon: string): Dibujo {
   return cualPremio(renglon.startsWith(rotulo) ? renglon.slice(rotulo.length) : renglon, getLang());
 }
 
-/** Hasta tres personas con lo suyo en alto: un premio para todas, o el de cada una en su mismo orden. En oro, solo si quedó comprobado. `de`: quién es cada quien (`conLaLista`). */
+/** Quienes ganaron con lo suyo en alto: un premio para todas, o el de cada una en su mismo orden. En oro, solo si quedó comprobado. `de`: quién es cada quien (`conLaLista`). */
 export const ganadores = (nombres: readonly string[], premio: Dibujo | readonly Dibujo[], oro: boolean, de: (dice: string) => Clave | null): string =>
-  nombres.slice(0, 3).map((n, i) => conPremio(null, typeof premio === "string" ? premio : (premio[i] ?? "sorpresa"), { oro, de: de(n) })).join("");
+  nombres.slice(0, SE_VEN).map((n, i) => conPremio(null, typeof premio === "string" ? premio : (premio[i] ?? "sorpresa"), { oro, de: de(n) })).join("");
 
 /**
  * Los mismos en la página, cada uno con su muñeco. Mientras llega se ve su premio solo, en el mismo lugar, y si ya estaban y ahora pasan a
  * festejarse, siguen ahí hasta que llega su dorado. Con su figura van solo donde no hay 3D. `sigue`: si todavía son esos.
  */
 export async function ponerGanadores(lugar: HTMLElement, nombres: readonly string[], premio: readonly Dibujo[], oro: boolean, de: (dice: string) => Clave | null, sigue: () => boolean): Promise<void> {
-  const claves = nombres.slice(0, 3).map(de);
+  const claves = nombres.slice(0, SE_VEN).map(de);
   if (!lugar.firstChild) lugar.innerHTML = claves.map((_, i) => conPremio(null, premio[i] ?? "sorpresa", { solo: true })).join("");
   const cajas = [...lugar.children] as HTMLElement[];
   for (const caja of cajas) caja.classList.toggle("s-oro", oro);

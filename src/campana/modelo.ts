@@ -121,7 +121,7 @@ function leerBilingue(
 }
 
 function leerNombre(x: unknown): string | FalloDeCampana {
-  if (!esCadena(x) || x.trim() !== x || x.length < 1 || x.length > 40 || !textoLimpio(x)) {
+  if (!esCadena(x) || x.trim() !== x || x.length < 1 || x.length > 60 || !textoLimpio(x)) {
     return fallo("empresa.nombre");
   }
   return x;

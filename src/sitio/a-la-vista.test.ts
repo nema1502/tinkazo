@@ -12,6 +12,8 @@ import { TEXTOS_SITIO } from "./textos";
 /** Lo que se veía mal en las páginas (#773). Se mira qué regla gana con las hojas de verdad, en una compu baja y en un celular. */
 const COMPU: Pantalla = { ancho: 1366, alto: 768 }, GRANDE: Pantalla = { ancho: 1440, alto: 1000 }, CELULAR: Pantalla = { ancho: 390, alto: 844 };
 const SITIO = ["src/styles.css", "src/sitio/piezas.css", "src/sitio/marco.css", "src/sitio/portada.css"];
+/** Las mismas, en el orden en que bajan en el sitio armado. */
+const PUBLICADO = ["src/styles.css", "src/sitio/portada.css", "src/sitio/piezas.css", "src/sitio/marco.css"];
 const leer = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
 const deHoy = (archivo: string): string => readFileSync(resolve(archivo), "utf8");
 const armada = (archivo: string): Document => leer(paginaNueva(archivo, deHoy(archivo), { VITE_SITIO_NUEVO: "1" }, { ...T.es, ...TEXTOS_SITIO.es }) ?? "");
@@ -45,6 +47,26 @@ describe("la gente", () => {
   it("el nombre entra con aire en su placa del celular dibujado", () => {
     const nombre = poner('<div class="s-pantallas"><div class="s-celu"><b data-este>Nora Flores</b></div></div>');
     expect(px(cascada(SITIO, COMPU)(nombre, "font-size"))).toBeLessThanOrEqual(20);
+  });
+});
+
+describe("la cabecera de Mis sorteos", () => {
+  it("ocupa su lugar y lleva su fondo: el título empieza debajo y no queda tapado", () => {
+    document.body.dataset.vista = "app";
+    document.body.dataset.tab = "historial";
+    const cab = poner('<header class="s-cab" data-este><div class="bar"></div></header><main><h2 class="tab-hist">Mis sorteos</h2></main>'), fila = cab.firstElementChild as Element;
+    // En el sitio armado, la hoja de la cabecera baja después de la de la portada: tiene que ganar en cualquier orden.
+    for (const hojas of [SITIO, PUBLICADO]) {
+      for (const p of [COMPU, GRANDE, CELULAR, { ancho: 320, alto: 568 }, { ancho: 844, alto: 390 }]) {
+        expect(["position", "background"].map((que) => cascada(hojas, p)(cab, que)), String(p.ancho)).toEqual(["sticky", "rgba(var(--s-velo), .96)"]);
+      }
+      expect(cascada(hojas, { ancho: 195, alto: 422 })(fila, "flex-wrap")).toBe("wrap");
+    }
+    // En la portada hay una foto detrás: ahí sigue por encima.
+    delete document.body.dataset.vista;
+    delete document.body.dataset.tab;
+    const deLaPortada = poner('<header class="s-cab" data-este><div class="bar"></div></header>');
+    for (const hojas of [SITIO, PUBLICADO]) expect(cascada(hojas, CELULAR)(deLaPortada, "position")).toBe("fixed");
   });
 });
 

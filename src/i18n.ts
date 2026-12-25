@@ -40,6 +40,8 @@ export { chooseLang, getLang, iniciarSelector, initialLang, onLangChange, setLan
 /** Lo que hace falta para escribir las bases de un sorteo sellado. */
 export interface RulesPreParams {
   prize: string;
+  /** Con varios premios, cada uno en su renglón y con su número, en vez de `prize` en el título. */
+  prizes?: readonly string[] | null;
   count: number;
   winners: number;
   verifyUrl: string;
@@ -49,6 +51,8 @@ export interface RulesPreParams {
 
 export interface RulesParams {
   prize: string;
+  /** Como en `RulesPreParams`. */
+  prizes?: readonly string[] | null;
   count: number;
   winners: number;
   /** Cuántas participaciones hay en la lista, cuando no son una por persona. */
@@ -63,6 +67,10 @@ export interface RulesParams {
   network: string;
   verifyUrl: string;
 }
+
+/** El principio de las bases: el premio en el título o, si son varios, uno por renglón debajo. */
+const tituloDeLasBases = (titulo: string, p: Pick<RulesPreParams, "prize" | "prizes">): string[] =>
+  p.prizes ? [titulo, "", ...p.prizes] : [`${titulo}${p.prize ? `: ${p.prize}` : ""}`];
 
 /**
  * El punto 2 de las bases de un orden de turnos, antes y después de sellar. Cada línea de la lista es un turno: con
@@ -1350,7 +1358,7 @@ export const T: Record<Lang, Dict> = {
       // Con varias participaciones por persona, las bases dicen las dos cuentas y que las participaciones no se venden.
       const varias = typeof p.entries === "number" && p.entries !== p.count;
       return [
-        `Bases del sorteo${p.prize ? `: ${p.prize}` : ""}`,
+        ...tituloDeLasBases("Bases del sorteo", p),
         "",
         "1. Participar es gratis. No hay que comprar nada ni abrir ninguna cuenta, salvo en el registro de equipos de un evento con cupones: ahí cada equipo entra con la cuenta de quien lo anota, porque el cupón va a esa cuenta.",
         varias
@@ -1372,7 +1380,7 @@ export const T: Record<Lang, Dict> = {
     rulesPre: (p) => {
       const varias = typeof p.entries === "number" && p.entries !== p.count;
       return [
-        `Bases del sorteo${p.prize ? `: ${p.prize}` : ""}`,
+        ...tituloDeLasBases("Bases del sorteo", p),
         "",
         "1. Participar es gratis. No hay que comprar nada ni abrir ninguna cuenta, salvo en el registro de equipos de un evento con cupones: ahí cada equipo entra con la cuenta de quien lo anota, porque el cupón va a esa cuenta.",
         varias
@@ -1588,7 +1596,7 @@ export const T: Record<Lang, Dict> = {
     ensayoLink: "Un ejemplo",
     demoPremio: "Termo",
     demoPreparando: "Preparando el ejemplo",
-    ensBanda: "Ejemplo: nada de esto se graba.",
+    ensBanda: "Es un ejemplo: no se guarda",
     ensSalir: "Salir del ejemplo",
     ensSalirBanda: "Salir",
     ensSalirAria: "Salir del ejemplo",
@@ -1612,7 +1620,7 @@ export const T: Record<Lang, Dict> = {
     vitrinaCambio: (antes, ahora) => `Con esta lista ya no va ${antes}. Queda ${ahora}.`,
     juegoVerDeNuevo: "Tocá un juego y ves este mismo resultado de nuevo con él.",
     feedbackFin: "Opinar",
-    ensEstadio: "EJEMPLO: no se graba",
+    ensEstadio: "EJEMPLO: no se guarda",
     standLink: "Rondas de stand",
     standNoSorteo: "Hay un sorteo en curso. Terminalo antes de abrir el stand.",
     standNoEjemplo: "Salí del ejemplo para abrir el stand.",
@@ -2075,7 +2083,7 @@ export const T: Record<Lang, Dict> = {
     cfSin3t: "La cuenta, a mano",
     cfSin3b: "Con la lista, la huella y la firma, la cuenta está escrita paso a paso en el protocolo. Cualquiera la rehace en cualquier lenguaje y le tiene que dar el mismo ganador.",
     cfSin3a: "El protocolo, en GitHub →",
-    demoBanner: "Demo con una lista de ejemplo: no se registra nada.",
+    demoBanner: "Es un ejemplo: no se guarda",
     demoFinT: "Así de fácil. ¿Lo hacemos con tu lista?",
     cfKicker: "Cómo funciona",
     cfH1: "Cinco pasos, y cada uno se puede comprobar.",
@@ -2083,13 +2091,13 @@ export const T: Record<Lang, Dict> = {
     cf1t: "Juntás la lista",
     cf1b: "Pegás los nombres o subís el archivo de Luma o de Excel. Antes de sellar, la podés mostrar a la sala con un QR, para que cada uno se busque en su celular y avise si falta alguien o hay repetidos. A quien participa no le hace falta cuenta para eso ni para comprobar el resultado. Solo se la piden el registro de equipos con cupón y la campaña con premio, y entra con Google.",
     cf2t: "La lista se sella",
-    cf2b: "Se le calcula una huella, como la huella digital de un archivo: si cambia una letra, cambia toda. La huella y la hora quedan grabadas en Stellar.",
+    cf2b: "La lista queda cerrada con una huella, como la de un dedo: si cambia una letra, cambia toda la huella. La huella y la hora quedan guardadas en Stellar, un registro público que nadie puede cambiar, tampoco nosotros.",
     cf3t: "Se elige un número del futuro",
-    cf3b: "drand, una red de universidades y empresas, publica un número al azar cada tres segundos. El sorteo usa uno que todavía no existe cuando se sella la lista: nadie lo puede conocer antes.",
+    cf3b: "Un grupo de universidades y empresas publica un número al azar cada tres segundos, a la vista de todos. El sorteo usa uno que todavía no salió cuando se cierra la lista: nadie lo puede saber antes.",
     cf4t: "Sale el ganador",
-    cf4b: "Cuando llega ese número, un contrato en Stellar comprueba su firma y hace la cuenta, siempre la misma, que dice a quién le toca. El juego de la pantalla solo lo cuenta.",
+    cf4b: "Cuando sale ese número se hace una cuenta, siempre la misma, que dice a quién le toca. El juego de la pantalla solo lo muestra.",
     cf5t: "Cualquiera lo comprueba",
-    cf5b: "El comprobante trae la lista, la ronda y la firma. Desde un celular, el sitio rehace todo y dice si da lo mismo. Si alguien tocó algo, no da.",
+    cf5b: "El comprobante trae la lista y el número. Desde cualquier celular se rehace la cuenta y se ve si da lo mismo. Si alguien tocó algo, no da.",
     cfGuardaT: "Qué queda guardado y dónde",
     cfGuardaB: "Lo que se graba en Stellar es público y queda a nombre de la cuenta con que sellaste. Los nombres no van ahí: quedan en el navegador donde sellaste y en el comprobante. Si lo compartís o lo mostrás en grande, queda además una copia en Cloudflare para el enlace corto, protegida con una clave que va solo en el enlace: Tinkazo no la puede leer.",
     cfColQue: "Qué",
@@ -4969,7 +4977,7 @@ export const T: Record<Lang, Dict> = {
       // With several entries per person, the rules give both counts and say that entries are not sold.
       const varias = typeof p.entries === "number" && p.entries !== p.count;
       return [
-        `Draw rules${p.prize ? `: ${p.prize}` : ""}`,
+        ...tituloDeLasBases("Draw rules", p),
         "",
         "1. Entry is free. Nothing to buy and no account needed, except in an event's team registration with coupons: there each team enters with the account of whoever signs it up, because the coupon goes to that account.",
         varias
@@ -4991,7 +4999,7 @@ export const T: Record<Lang, Dict> = {
     rulesPre: (p) => {
       const varias = typeof p.entries === "number" && p.entries !== p.count;
       return [
-        `Draw rules${p.prize ? `: ${p.prize}` : ""}`,
+        ...tituloDeLasBases("Draw rules", p),
         "",
         "1. Entry is free. Nothing to buy and no account needed, except in an event's team registration with coupons: there each team enters with the account of whoever signs it up, because the coupon goes to that account.",
         varias
@@ -5170,7 +5178,7 @@ export const T: Record<Lang, Dict> = {
     ensayoLink: "An example",
     demoPremio: "Tumbler",
     demoPreparando: "Getting the example ready",
-    ensBanda: "Sample: nothing here gets recorded.",
+    ensBanda: "Just an example: not saved",
     ensSalir: "Leave the sample",
     ensSalirBanda: "Exit",
     ensSalirAria: "Leave the sample",
@@ -5194,7 +5202,7 @@ export const T: Record<Lang, Dict> = {
     vitrinaCambio: (antes, ahora) => `${antes} no longer fits this list. Now it is ${ahora}.`,
     juegoVerDeNuevo: "Tap a game to watch this same result again with it.",
     feedbackFin: "Give feedback",
-    ensEstadio: "SAMPLE: not recorded",
+    ensEstadio: "EXAMPLE: not saved",
     standLink: "Booth rounds",
     standNoSorteo: "A draw is in progress. Finish it before opening booth mode.",
     standNoEjemplo: "Leave the example to open booth mode.",
@@ -5648,7 +5656,7 @@ export const T: Record<Lang, Dict> = {
     cfSin3t: "The math, by hand",
     cfSin3b: "With the list, the fingerprint and the signature, the math is written step by step in the protocol. Anyone can redo it in any language and must get the same winner.",
     cfSin3a: "The protocol, on GitHub →",
-    demoBanner: "Demo with a sample list: nothing is recorded.",
+    demoBanner: "Just an example: not saved",
     demoFinT: "Easy, right? Try it with your list.",
     cfKicker: "How it works",
     cfH1: "Five steps, and every one of them can be checked.",
@@ -5656,13 +5664,13 @@ export const T: Record<Lang, Dict> = {
     cf1t: "You bring the list",
     cf1b: "Paste the names or upload the file from Luma or Excel. Before sealing, you can show it to the room with a QR, so everyone can find their name on their phone and speak up if someone is missing or listed twice. People taking part need no account for that, or to check the result. Only team registration with a coupon and a campaign with a prize ask them for one, and they sign in with Google.",
     cf2t: "The list gets sealed",
-    cf2b: "It gets a fingerprint, like a file's: change one letter and the whole thing changes. The fingerprint and the time are recorded on Stellar.",
+    cf2b: "The list is closed with a fingerprint, like a finger's: change one letter and the whole fingerprint changes. The fingerprint and the time are kept on Stellar, a public record nobody can change, not even us.",
     cf3t: "A number from the future is picked",
-    cf3b: "drand, a network of universities and companies, publishes a random number every three seconds. The draw uses one that doesn't exist yet when the list is sealed: nobody can know it in advance.",
+    cf3b: "A group of universities and companies publishes a random number every three seconds, for everyone to see. The draw uses one that has not come out yet when the list is closed: nobody can know it beforehand.",
     cf4t: "The winner comes out",
-    cf4b: "When that number arrives, a contract on Stellar checks its signature and runs the calculation, always the same, that says who wins. The game on screen only tells it.",
+    cf4b: "When that number comes out, one calculation, always the same, says who wins. The game on screen only shows it.",
     cf5t: "Anyone can check it",
-    cf5b: "The receipt carries the list, the round and the signature. From a phone, the site redoes everything and says whether it matches. If anyone touched anything, it won't.",
+    cf5b: "The receipt has the list and the number. Any phone can redo the calculation and see if it gives the same. If someone changed something, it does not.",
     cfGuardaT: "What gets saved, and where",
     cfGuardaB: "What goes to Stellar is public and stays under the account you sealed with. The names don't go there: they stay in the browser where you sealed and in the receipt. If you share it or show it big, a copy is also kept on Cloudflare for the short link, locked with a key that travels only in the link: Tinkazo can't read it.",
     cfColQue: "What",

@@ -48,6 +48,34 @@ export async function entrarYRecordar(entrar: () => Promise<string>, recordar: (
   return cuenta;
 }
 
+/** El motivo con que la billetera dice que otra pestaña usa la sesión (`ENTRADA_ESPERA_UN_SALIR` en wallet-pollar.ts, que no se importa para no traer el SDK). */
+const ESPERA_UN_SALIR = "salir-pendiente";
+
+/** Lo de verdad de cambiar de cuenta, como funciones, para probarlo sin billeteras. */
+export interface PasosParaCambiar {
+  /** Otra pestaña está sorteando o pagando con la sesión de este navegador. */
+  ocupada: () => boolean;
+  /** Retoma la sesión guardada: sin retomarla no hay qué cerrar, y Google la devuelve igual. */
+  retomar: () => Promise<unknown>;
+  cerrar: () => Promise<void>;
+  /** Olvida el tipo de sesión guardado, para que la cabecera no muestre una cuenta que ya no está. */
+  olvidar: () => void;
+  /** El navegador todavía deja abrir una ventana con el último toque. */
+  hayGesto: () => boolean;
+}
+
+/**
+ * Cierra la sesión del proveedor antes de entrar con otra cuenta: con ella abierta, Google devuelve la misma sin preguntar.
+ * Vuelve si el toque todavía alcanza para abrir la ventana. Con otra pestaña sorteando o pagando no cierra nada: la cortaría.
+ */
+export async function salirParaCambiar(p: PasosParaCambiar): Promise<boolean> {
+  if (p.ocupada()) throw new Error(ESPERA_UN_SALIR);
+  await p.retomar().catch(() => undefined);
+  await p.cerrar().catch(() => undefined);
+  p.olvidar();
+  return p.hayGesto();
+}
+
 const valida = async (f: () => Promise<string | null>, esperaMs: number): Promise<string | null> => {
   let reloj: ReturnType<typeof setTimeout> | undefined;
   try {

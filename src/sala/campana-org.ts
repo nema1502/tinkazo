@@ -777,7 +777,7 @@ export interface CampanaDeCuenta {
  * ruta: un 404 o un 503 apagada, una falla de red y el 404 sin permisos de origen (que el navegador ve como falla de red). El
  * panel lo trata como que la función no está: no muestra error y sigue con lo de siempre.
  */
-export type MotivoDeTus = "sin-funcion" | "sesion" | "no-google" | "sin-billetera" | "limite" | "forma";
+export type MotivoDeTus = "sin-funcion" | "apagada" | "sesion" | "no-google" | "sin-billetera" | "limite" | "forma";
 
 export type ResultadoDeMisCampanas = { ok: true; campanas: CampanaDeCuenta[] } | { ok: false; motivo: MotivoDeTus };
 
@@ -838,32 +838,22 @@ const pedidoDeTus = (cuerpo: Record<string, string>): RequestInit => ({
 const conPlazoDeTus = (dep: DependenciasOrg): DependenciasOrg => ({ ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_TUS_MS)) });
 
 /**
- * Si la sala tiene Tus campañas, antes de ofrecerla. Se le manda el pedido de la lista con el cuerpo vacío, que no verifica ninguna
- * sesión ni gasta nada: con la función prendida contesta 400 forma, con los permisos de origen. Una sala que todavía no la tiene
- * (404 sin permisos de origen, que el navegador ve como falla de red, o un 503 apagada) no ofrece nada. Vuelve `true` o `false`
- * cuando la sala contestó, y `null` si no hubo respuesta (sin red o pasado el plazo) o si lo que llegó es una caída pasajera (un
- * 5xx que no es el 503 apagada, un 429 o un 403 sin motivo, como los de una publicación en curso o un intermediario): en ese
- * caso se puede volver a preguntar.
+ * Si la sala tiene Tus campañas, antes de ofrecerla. Se le pregunta con OPTIONS, que no verifica ninguna sesión ni gasta nada: la ruta
+ * contesta 204 con los permisos de origen. Antes se le mandaba un pedido vacío y el 400 que volvía quedaba como un error en la consola
+ * de quien arma su campaña. Vuelve `true` o `false` cuando la sala contestó, y `null` si no hubo respuesta (sin red, pasado el plazo, o
+ * una sala sin la ruta, que el navegador ve como falla de red) o si es una caída pasajera (un 5xx, un 429 o un 403): se puede volver a
+ * preguntar. Si la función está apagada, lo dice la lista (`misCampanas`).
  */
 export async function salaTieneTusCampanas(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean | null> {
-  const r = await llamar(
-    { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) },
-    `${servicio}/v1/mis-campanas`,
-    pedidoDeTus({}),
-  );
-  if (!r) return null;
-  const x: unknown = await r.json().catch(() => null);
-  const error = esObjeto(x) && typeof x.error === "string" ? x.error : undefined;
-  if (r.status === 400) return error === "forma";
-  if (r.status === 503 && error === "apagada") return false;
-  if (r.status >= 500 || r.status === 429 || (r.status === 403 && error === undefined)) return null;
-  return false;
+  const r = await llamar({ ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) }, `${servicio}/v1/mis-campanas`, { method: "OPTIONS" });
+  if (!r || r.status >= 500 || r.status === 429 || r.status === 403) return null;
+  return r.ok;
 }
 
 /**
  * Las campañas de la cuenta de la sesión de Google (`POST /v1/mis-campanas`). La cuenta la dice la sala, nunca el pedido. Con una
- * sala que todavía no tiene la ruta (404, 503 apagada, falla de red, 404 sin permisos de origen) vuelve `sin-funcion`: no es un
- * error para nadie, es una función que no está. Las filas que no se entienden se descartan, y no pasan de 20.
+ * sala que todavía no tiene la ruta (404, falla de red, 404 sin permisos de origen) vuelve `sin-funcion`: no es un error para
+ * nadie, es una función que no está. Con la función apagada (503 apagada) vuelve `apagada`, que el panel dice. Las filas que no se entienden se descartan, y no pasan de 20.
  */
 export async function misCampanas(sesion: string, dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<ResultadoDeMisCampanas> {
   const r = await llamar(conPlazoDeTus(dep), `${servicio}/v1/mis-campanas`, pedidoDeTus({ sesion }));
@@ -871,6 +861,7 @@ export async function misCampanas(sesion: string, dep: DependenciasOrg = {}, ser
   const x: unknown = await r.json().catch(() => null);
   if (r.status !== 200) {
     const error = esObjeto(x) && typeof x.error === "string" ? x.error : undefined;
+    if (r.status === 503 && error === "apagada") return { ok: false, motivo: "apagada" };
     return { ok: false, motivo: motivoComun(r.status, error) ?? "sin-funcion" };
   }
   if (!esObjeto(x) || !Array.isArray(x.campanas)) return { ok: false, motivo: "sin-funcion" };
