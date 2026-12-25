@@ -15,6 +15,9 @@ import { disponer, esRetrato, type Disposicion } from "./disposicion";
 import { pantallaDelShow, type ShowQueEmpieza } from "./enganche";
 import { SIN_LEER_MS, enGrupos, huecoPara } from "./que-sigue";
 import { montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 /** El juego del premio que sigue, con quien ganó a la vista: se cambia ahí mismo, y si nadie lo toca nada cambia. */
 const NOMBRES = ["Ana Paz", "Beto Ríos", "Carla Soto", "Diego Luna", "Eva Nina", "Franco Paz"];

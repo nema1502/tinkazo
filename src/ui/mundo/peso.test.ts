@@ -6,16 +6,19 @@ import { build } from "vite";
 import { describe, expect, it } from "vitest";
 
 /** Lo nuevo que baja con la bandera: esta carpeta, los personajes y los premios dibujados. Lo demás ya baja con la herramienta. */
-const NUEVO = /\/src\/(?:ui\/mundo\/(?!stand\.|como)|premios-vivos|personajes)/;
+const NUEVO = /\/src\/(?:ui\/mundo\/(?!stand\.|como|(?:despues|persona|toca)\.ts)|premios-vivos|personajes)/;
 /** Lo del modo stand baja aparte, solo para quien abre uno, y tiene su propio tope. */
 const DEL_STAND = /\/src\/ui\/mundo\/stand\./;
 /** Cómo se usa y cómo salen los premios bajan aparte, en un rato libre (`aparte.ts`), y tienen el suyo. */
 const DEL_COMO = /\/src\/ui\/mundo\/como/;
 
+/** Lo de después de sellar baja aparte, apenas el lugar está armado (`despues-aparte.ts`), y tiene el suyo. Su hoja viaja con el lugar. */
+const DE_DESPUES = /\/src\/ui\/mundo\/(?:despues|persona|toca)\.ts/;
+
 /**
  * Lo más que pesa, en KB comprimidos. La guía dice el mismo número (`docs/ux.md`). Pasó de 53 a 65 cuando el mundo dejó de irse al
- * sellar (#773), y después de sellar internet se puede cortar: por eso la escena de después baja junto con la de antes, y una pieza
- * que llega tarde no deja un botón que no hace nada. No toca la entrada de la página. Lo que se sume entra ahí o reemplaza a algo que
+ * sellar (#773). Después de sellar internet se puede cortar: por eso la escena de después baja antes, apenas el lugar está armado, y si no
+ * llegó queda la mesa, nunca un botón que no hace nada (#854). No toca la entrada de la página. Lo que se sume entra ahí o reemplaza a algo que
  * salga. Los dos KB que van de 65 a 67 son lo que hace que un sorteo guardado vuelva solo a su cuenta y nunca a la página de una campaña,
  * y que las imágenes y los retratos bajen en su orden: a cambio, al abrir bajan menos imágenes. El que va de 67 a 68 es lo que hace que los muñecos se
  * hagan también en una computadora floja y con internet lento, y que el dibujo plano casi no se vea. Los dos que van de 68 a 70 son la tabla con la
@@ -23,7 +26,7 @@ const DEL_COMO = /\/src\/ui\/mundo\/como/;
  * primera, porque si llegara después la gente cambiaría de figura a la vista. Lo comprimido cambia unos 100 bytes de una máquina a otra: hay
  * que dejar ese aire. La escena del show y de quienes ganaron baja aparte y tiene su propio tope (`../show/peso.test.ts`).
  */
-const TOPE = 70, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3;
+const TOPE = 70, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3, TOPE_DE_DESPUES = 7;
 
 /** Arma una pieza sola, con todo lo que no es `suyo` afuera, y devuelve lo que pesa comprimido. */
 async function pesar(entrada: string, suyo: RegExp): Promise<{ js: string; css: string; pesaJs: number; pesaCss: number }> {
@@ -54,6 +57,7 @@ describe("el peso de la pantalla del mundo", () => {
     expect(/Lo nuevo pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE));
     expect(/Lo del stand pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DEL_STAND));
     expect(/Lo de cómo se usa y cómo salen pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DE_COMO));
+    expect(/Lo de después de sellar pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DE_DESPUES));
   });
 
   it("lo nuevo entra en el tope, comprimido, con sus dibujos y sus hojas de estilos", async () => {
@@ -65,8 +69,18 @@ describe("el peso de la pantalla del mundo", () => {
     expect(js + css).not.toMatch(/mundo-stand-qr|mu-cartel/);
     // Ni con quien no abre Cómo se usa ni tiene dos premios.
     expect(js + css).not.toMatch(/mundo-como-ejemplo|mu-salen-que/);
+    // Ni lo de después de sellar, que se adelanta aparte.
+    expect(js).not.toMatch(/mundo-salieron|mundo-persona"/);
     console.info(`la pantalla del mundo: ${pesaJs} bytes de código y ${pesaCss} de estilos, comprimido`);
     expect(pesaJs + pesaCss, `pesa ${((pesaJs + pesaCss) / 1024).toFixed(1)} KB de ${TOPE}`).toBeLessThan(TOPE * 1024);
+  }, 60_000);
+
+  it("lo de después de sellar baja aparte, antes de que haga falta, y entra en el suyo", async () => {
+    const { js, pesaJs, pesaCss } = await pesar("./despues.ts", DE_DESPUES);
+    expect(js).toContain("mundo-salieron");
+    expect(js).toContain("mundo-persona");
+    console.info(`lo de después de sellar: ${pesaJs} bytes de código y ${pesaCss} de estilos, comprimido`);
+    expect(pesaJs + pesaCss, `pesa ${((pesaJs + pesaCss) / 1024).toFixed(1)} KB de ${TOPE_DE_DESPUES}`).toBeLessThan(TOPE_DE_DESPUES * 1024);
   }, 60_000);
 
   it("lo del stand baja aparte y entra en el suyo", async () => {

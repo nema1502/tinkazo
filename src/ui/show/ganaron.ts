@@ -1,4 +1,3 @@
-import "./ganaron.css";
 import { conLargo } from "../../dom";
 import { getLang } from "../../i18n";
 import type { Clave } from "../../personajes/clave";

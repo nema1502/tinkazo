@@ -9,6 +9,9 @@ import { app, type Beacon } from "../../state";
 import { pintarQrDelComprobante } from "../qr";
 import { pantallaDelShow, type ShowQueEmpieza } from "./enganche";
 import { montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 /**
  * No está, con varios que ganaron arriba del escenario (#775): en el celular el de cada persona está escondido, así que abajo va uno que
