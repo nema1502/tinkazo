@@ -109,13 +109,13 @@ describe("el sondeo del participante", () => {
     const s = seguirVivo(SALA, "c".repeat(22), SERVICIO, { alNombre: vi.fn(), alVencida, alReconectando }, { fetch: f });
     await vi.advanceTimersByTimeAsync(10);
     expect(alReconectando).toHaveBeenLastCalledWith(1);
-    // 3 s, el doble en cada falla: 3, 6, 12, 24, 48 y después el tope de 60 s, pedido tras pedido.
-    for (const [espera, pedidos] of [[3_000, 2], [6_000, 3], [12_000, 4], [24_000, 5], [48_000, 6], [60_000, 7], [60_000, 8]] as const) {
+    // Las tres primeras a los 3 s, y después el doble en cada falla: 6, 12, 24, 48 y el tope de 60 s, pedido tras pedido.
+    for (const [espera, pedidos] of [[3_000, 2], [3_000, 3], [3_000, 4], [6_000, 5], [12_000, 6], [24_000, 7], [48_000, 8], [60_000, 9], [60_000, 10]] as const) {
       await vi.advanceTimersByTimeAsync(espera);
       expect(f, `pedido ${pedidos} tras esperar ${espera}`).toHaveBeenCalledTimes(pedidos);
       expect(alVencida).not.toHaveBeenCalled();
     }
-    expect(alReconectando).toHaveBeenLastCalledWith(8);
+    expect(alReconectando).toHaveBeenLastCalledWith(10);
     s.parar();
   });
 
@@ -132,11 +132,10 @@ describe("el sondeo del participante", () => {
     await vi.advanceTimersByTimeAsync(3_000 + 10);
     expect(f, "el primer reintento sale a los 3 s").toHaveBeenCalledTimes(2);
     expect(alReconectando.mock.calls.map((c) => c[0])).toEqual([1, 2]);
-    // El segundo reintento sale a los 6 s, y con él vuelve la señal: el aviso se limpia una sola vez.
-    await vi.advanceTimersByTimeAsync(6_000);
+    // El segundo reintento sale también a los 3 s, y con él vuelve la señal: el aviso se limpia una sola vez, sin quedar de más.
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(f).toHaveBeenCalledTimes(3);
     expect(alReconecto).toHaveBeenCalledTimes(1);
-    // Si la espera no volviera a cero, este pedido saldría a los 12 s, no a los 3.
     await vi.advanceTimersByTimeAsync(3_000);
     expect(f).toHaveBeenCalledTimes(4);
     expect(alReconecto).toHaveBeenCalledTimes(1);
@@ -184,21 +183,21 @@ describe("el sondeo del participante", () => {
     const alReconecto = vi.fn();
     const s = seguirVivo(SALA, "c".repeat(22), SERVICIO, { alNombre: vi.fn(), alReconecto }, { fetch: f, red, azar: () => 0.5 });
     await vi.advanceTimersByTimeAsync(10);
-    // Seis fallas seguidas: el próximo reintento quedaría a un minuto.
-    for (const espera of [3_000, 6_000, 12_000, 24_000, 48_000]) await vi.advanceTimersByTimeAsync(espera);
-    expect(f).toHaveBeenCalledTimes(6);
+    // Ocho fallas seguidas: el próximo reintento quedaría a un minuto.
+    for (const espera of [3_000, 3_000, 3_000, 6_000, 12_000, 24_000, 48_000]) await vi.advanceTimersByTimeAsync(espera);
+    expect(f).toHaveBeenCalledTimes(8);
 
     sinSenal = false;
     red.dispatchEvent(new Event("online"));
     await vi.advanceTimersByTimeAsync(499);
-    expect(f, "con el azar en 0,5 el pedido sale a los 500 ms, no antes").toHaveBeenCalledTimes(6);
+    expect(f, "con el azar en 0,5 el pedido sale a los 500 ms, no antes").toHaveBeenCalledTimes(8);
     await vi.advanceTimersByTimeAsync(2);
-    expect(f).toHaveBeenCalledTimes(7);
+    expect(f).toHaveBeenCalledTimes(9);
     expect(alReconecto).toHaveBeenCalledTimes(1);
 
     // Lo que había agendado para dentro de un minuto ya no está: el próximo pedido sale a los 3 s.
     await vi.advanceTimersByTimeAsync(SONDEO_PARTICIPANTE_MS);
-    expect(f).toHaveBeenCalledTimes(8);
+    expect(f).toHaveBeenCalledTimes(10);
     s.parar();
   });
 

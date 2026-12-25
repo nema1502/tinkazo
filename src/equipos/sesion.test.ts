@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { ESPERA_GOOGLE_MS, ESPERA_MAXIMA_MS, type FuentesDeSesion, cuentaDeLaSesion, entrarYRecordar } from "./sesion";
+import { ESPERA_GOOGLE_MS, ESPERA_MAXIMA_MS, type FuentesDeSesion, type PasosParaCambiar, cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./sesion";
 
 /**
  * La página de registro del equipo toma la cuenta de la sesión abierta en ese celular (ensayo del 6 de noviembre de
@@ -117,5 +117,39 @@ describe("entrar con Google desde el registro", () => {
     const recordar = vi.fn();
     await expect(entrarYRecordar(async () => Promise.reject(new Error("popup-closed")), recordar)).rejects.toThrow("popup-closed");
     expect(recordar).not.toHaveBeenCalled();
+  });
+});
+
+describe("cerrar la sesión para entrar con otra cuenta (issue 854)", () => {
+  const pasos = (o: Partial<PasosParaCambiar> = {}): PasosParaCambiar & { hechos: string[] } => {
+    const hechos: string[] = [];
+    return {
+      hechos,
+      ocupada: () => false,
+      retomar: async () => void hechos.push("retomar"),
+      cerrar: async () => void hechos.push("cerrar"),
+      olvidar: () => void hechos.push("olvidar"),
+      hayGesto: () => true,
+      ...o,
+    };
+  };
+
+  it("retoma la guardada antes de cerrarla, y dice si el toque todavía abre una ventana", async () => {
+    const p = pasos();
+    expect(await salirParaCambiar(p)).toBe(true);
+    expect(p.hechos).toEqual(["retomar", "cerrar", "olvidar"]);
+    expect(await salirParaCambiar(pasos({ hayGesto: () => false }))).toBe(false);
+  });
+
+  it("con otra pestaña sorteando o pagando no toca nada", async () => {
+    const p = pasos({ ocupada: () => true });
+    await expect(salirParaCambiar(p)).rejects.toThrow("salir-pendiente");
+    expect(p.hechos).toEqual([]);
+  });
+
+  it("si retomar o cerrar fallan, se sigue igual: queda entrar", async () => {
+    const p = pasos({ retomar: async () => Promise.reject(new Error("red")), cerrar: async () => Promise.reject(new Error("red")) });
+    expect(await salirParaCambiar(p)).toBe(true);
+    expect(p.hechos).toEqual(["olvidar"]);
   });
 });

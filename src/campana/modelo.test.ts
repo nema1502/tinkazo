@@ -125,6 +125,13 @@ describe("leerCampana", () => {
     expect(campo({ estado: "nuevo" })).toBe("estado");
   });
 
+  it("acepta un nombre de hasta 60 letras, entero", () => {
+    const con = (nombre: string) => ({ empresa: { nombre, logo: null, color: "verde" } });
+    expect(acepta(con("Asociación Boliviana de Comunidades Digitales"))).toBe(true);
+    expect(acepta(con("a".repeat(60)))).toBe(true);
+    expect(campo(con("a".repeat(61)))).toBe("empresa.nombre");
+  });
+
   it("rechaza un nombre vacío", () => {
     const empresa = { nombre: "", logo: null, color: "verde" };
     expect(campo({ empresa })).toBe("empresa.nombre");
@@ -137,11 +144,6 @@ describe("leerCampana", () => {
 
   it("rechaza un nombre con un carácter invisible", () => {
     const empresa = { nombre: "Empresa\u200B", logo: null, color: "verde" };
-    expect(campo({ empresa })).toBe("empresa.nombre");
-  });
-
-  it("rechaza un nombre de cuarenta y un caracteres", () => {
-    const empresa = { nombre: "a".repeat(41), logo: null, color: "verde" };
     expect(campo({ empresa })).toBe("empresa.nombre");
   });
 

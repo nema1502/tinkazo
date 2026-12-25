@@ -401,7 +401,7 @@ async function flujoEnsayo(browser, vista, tema, conCuenta) {
     if (estadio.ok) {
       await sleep(2500);
       const rotulo = await page.eval("getComputedStyle(document.getElementById('st-round'), '::after').content");
-      check(`${nombre} · el estadio dice que es un ejemplo`, /EJEMPLO|SAMPLE/.test(rotulo), rotulo);
+      check(`${nombre} · el estadio dice que es un ejemplo`, /EJEMPLO|EXAMPLE/.test(rotulo), rotulo);
       await m.foto("ensayo-estadio");
     }
     const fin = await page.waitFor("document.getElementById('stadium').style.display !== 'block' && document.querySelector('#winner-cards')?.children.length > 0 && !document.querySelector('.game-card')", 180000);

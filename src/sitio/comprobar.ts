@@ -4,6 +4,7 @@
  */
 import { texto } from "../idioma";
 import "./movimiento";
+import { SE_VEN } from "./cuantos-se-ven";
 import { ofrecerPegarOtro } from "./pegar-otro";
 import { sinFlecha } from "./textos";
 
@@ -155,13 +156,13 @@ function pintarGanadores(oro: boolean): void {
   if (!lugar || !caja) return;
   const nombres = [...caja.querySelectorAll(".winner-name")].map((n) => n.textContent ?? "");
   // Lo que dice la tarjeta de cada quien: con varios premios, cada persona levanta el suyo.
-  const renglones = [...caja.querySelectorAll(".winner-card")].slice(0, 3).map((c) => c.querySelector(".winner-prize")?.textContent ?? "");
-  const ellos = JSON.stringify([nombres.slice(0, 3), renglones]), esto = ellos + oro;
+  const renglones = [...caja.querySelectorAll(".winner-card")].slice(0, SE_VEN).map((c) => c.querySelector(".winner-prize")?.textContent ?? "");
+  const ellos = JSON.stringify([nombres.slice(0, SE_VEN), renglones]), esto = ellos + oro;
   if (esto === lugar.dataset.quienes) return;
   // Si son los mismos y ahora se festejan, siguen a la vista hasta que llega su dorado. Si dejan de festejarse, el dorado se va ya.
   if (!oro || !lugar.dataset.quienes?.startsWith(ellos)) lugar.replaceChildren();
   lugar.dataset.quienes = esto;
-  lugar.dataset.cuantos = String(Math.min(3, nombres.length));
+  lugar.dataset.cuantos = String(Math.min(SE_VEN, nombres.length));
   if (!nombres.length) return;
   conFiguras(async (f) => {
     // Mientras tanto puede cambiar lo comprobado: se dibuja solo si sigue siendo lo mismo.

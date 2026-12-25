@@ -30,6 +30,8 @@
 .s-ganadores .s-alza, .s-ganadores:empty::before { width: min(74vw, 330px); }
 .s-ganadores[data-cuantos="2"] .s-alza, .s-ganadores[data-cuantos="2"]:empty::before { width: min(46vw, 260px); margin: 0 -4px; }
 .s-ganadores[data-cuantos="3"] .s-alza, .s-ganadores[data-cuantos="3"]:empty::before { width: min(37vw, 220px); margin: 0 -10px; }
+.s-ganadores[data-cuantos="4"] .s-alza, .s-ganadores[data-cuantos="4"]:empty::before { width: min(28vw, 180px); margin: 0 -8px; }
+.s-ganadores[data-cuantos="5"] .s-alza, .s-ganadores[data-cuantos="5"]:empty::before { width: min(23vw, 150px); margin: 0 -7px; }
 .s-ganadores[data-cuantos="0"] { display: none; }
 .s-ganadores .s-lleva { transition: left .3s, top .3s, width .3s; }
 .s-placa { position: relative; z-index: 2; padding: 18px 20px 22px; border-radius: 24px; background: #ffd24d; color: #191919; box-shadow: 0 9px 0 #a87b12; }
@@ -135,6 +137,8 @@
   .s-ganadores .s-alza, .s-ganadores:empty::before { width: min(33vw, 48vh, 460px); }
   .s-ganadores[data-cuantos="2"] .s-alza, .s-ganadores[data-cuantos="2"]:empty::before { width: min(21vw, 340px); }
   .s-ganadores[data-cuantos="3"] .s-alza, .s-ganadores[data-cuantos="3"]:empty::before { width: min(16vw, 270px); }
+  .s-ganadores[data-cuantos="4"] .s-alza, .s-ganadores[data-cuantos="4"]:empty::before { width: min(12.4vw, 210px); }
+  .s-ganadores[data-cuantos="5"] .s-alza, .s-ganadores[data-cuantos="5"]:empty::before { width: min(10vw, 170px); }
   .s-placa { padding: 22px 28px 28px; }
   .winner-name { font-size: clamp(44px, 4.8vw, 80px); }
   .winner-card:nth-last-of-type(n + 2) .winner-name, .winner-card ~ .winner-card .winner-name { font-size: clamp(28px, 2.6vw, 42px); }

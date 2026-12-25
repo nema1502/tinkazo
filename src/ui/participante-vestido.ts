@@ -14,11 +14,11 @@ import { crearGrupo, type Grupo } from "../juntos/mundo/grupo";
 import { type LoQueSalio, pintarAQuienGano } from "../juntos/mundo/gano";
 import { abrirVestibulo, type Vestibulo } from "../juntos/mundo/vestibulo";
 import { nombreDePersona } from "../participaciones";
-import { clave } from "../personajes/clave";
+import type { Clave } from "../personajes/clave";
 import { despierta } from "../personajes/despierta";
-import { hayRetratos, prepararRetratosDe } from "../personajes/retrato";
+import { prepararRetratosDe } from "../personajes/retrato";
 import { figuraSvg } from "../personajes/svg";
-import { alistarLaGente, quienEsQuien } from "../quien-es-quien";
+import { alistarLaGente, quienEsQuien, quienEsQuienDeATramos } from "../quien-es-quien";
 import { servicioDeSala } from "../sala/cliente";
 import { nombreLimpio, comprobarNombre } from "../sala/filtro";
 import { guardarMiLugar, miLugarEn } from "../sala/mi-lugar";
@@ -29,8 +29,6 @@ import { ponerEntero, ponerPersona, prepararRetratos } from "./mundo/retratos";
 import { pasarEnCuadritos } from "./show/cuadritos";
 import { decirQuienMira } from "./show/enganche";
 
-/** Cuándo se vuelve a mirar si los muñecos van en este aparato: recién dibujando se sabe. */
-const UN_RATO = 9000;
 /** Un nombre con una palabra así, como Montenegro, va más chico: en grande no entra a lo ancho y se partía al medio. */
 const LARGA = /[^\s-]{10}/u;
 /** Los nombres de una misma consulta llegan de a uno, muy seguidos: se dibujan juntos cuando pasa esto sin que llegue otro. */
@@ -110,8 +108,6 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       ponerLaGente();
       if (porSuToque || teniaElFoco) enfocar(cual === "quien" ? pregunta : escena.querySelector("h1"));
       porSuToque = false;
-      siVienen();
-      setTimeout(siVienen, UN_RATO);
     });
   }
 
@@ -120,11 +116,6 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     if (!titulo) return;
     titulo.tabIndex = -1;
     titulo.focus({ preventScroll: true });
-  }
-
-  /** Los muñecos están por llegar: mientras tanto cada lugar es una silueta (la hoja). En un aparato donde no van, se ve la figura. */
-  function siVienen(): void {
-    capa.toggleAttribute("data-vienen", hayRetratos());
   }
 
   /* ---------------------------------------------------------------- la espera */
@@ -220,6 +211,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       return;
     }
     poner("quien", "", () => undefined);
+    suMuneco();
   }
 
   /* ---------------------------------------------------------------- cómo le fue */
@@ -378,12 +370,22 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     v.campo.value = guardado.nombre;
     v.dibujar();
   }
-  // Su muñeco, cuando deja de escribir: hasta entonces se ve la sombra, o el de lo que ya había escrito.
+  // Su muñeco, cuando deja de escribir: hasta entonces se ve la sombra, o el de lo que ya había escrito. Es el que le toca con los que ya
+  // están: si se parece demasiado a otro, el de su nombre solo no es el que después sale en la lista y en el juego. Con cientos de personas
+  // se busca de a tramos, para que el campo no se trabe, y solo si cambió lo escrito o la lista: un aviso de la señal no lo busca otra vez.
   const figura = pieza(".vv-campo .vv-fig");
-  let relojDeSuMuneco: ReturnType<typeof setTimeout> | undefined;
+  let relojDeSuMuneco: ReturnType<typeof setTimeout> | undefined, elDelCampo: Clave | null | undefined, buscado = "";
   const suMuneco = (): void => {
-    const limpio = nombreLimpio(v.campo.value);
-    ponerPersona(figura, limpio === "" ? null : clave(limpio), { lado: 72 });
+    const limpio = nombreLimpio(v.campo.value), con = limpio === "" ? [] : [...gente(), limpio], cual = JSON.stringify(con);
+    if (cual === buscado) return;
+    buscado = cual;
+    const sigue = (): boolean => cual === buscado;
+    void quienEsQuienDeATramos(con, sigue).then((quien) => {
+      const suya = quien?.clave(limpio) ?? null;
+      if (!quien || !sigue() || suya === elDelCampo) return;
+      elDelCampo = suya;
+      ponerPersona(figura, suya, { lado: 72 });
+    });
   };
   suMuneco();
   v.campo.addEventListener("input", () => {
