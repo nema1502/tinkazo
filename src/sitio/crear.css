@@ -24,7 +24,7 @@ body.sitio.s-crear { min-height: 0; }
 .s-crear .ccp-circulo:disabled { background: rgba(var(--s-velo), .8); color: var(--ink2); box-shadow: none; }
 .s-crear .ccp-circulo.ccp-actual { background: var(--ink); color: var(--paper); box-shadow: 0 4px 0 var(--s-canto-chip); }
 .s-crear .ccp-mas-boton { width: 44px; height: 44px; border: 0; border-radius: 13px; background: var(--s-boton); box-shadow: 0 4px 0 var(--s-canto-boton); }
-.s-crear .ccp-mas-lista { z-index: 8; gap: 2px; width: min(300px, calc(100vw - 28px)); border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 18px 50px rgba(8, 5, 16, .5); }
+.s-crear .ccp-mas-lista { z-index: 8; gap: 2px; width: min(300px, calc(100vw - 28px)); min-width: 0; border: 0; border-radius: 18px; background: var(--card); box-shadow: 0 18px 50px rgba(8, 5, 16, .5); }
 .s-crear .ccp-enlace { min-height: 48px; padding: 6px 12px; border-radius: 12px; font-size: 17px; font-weight: 800; text-decoration: none; }
 .s-crear .ccp-enlace:hover { background: var(--field); }
 /* Fuera de la lista de Más, cada uno es un botón suelto y se ve como botón. */

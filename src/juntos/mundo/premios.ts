@@ -1,7 +1,7 @@
 import type { Lang } from "../../idioma";
 import { cualPremio } from "../../premios-vivos/cual";
 import type { Dibujo } from "../../premios-vivos/dibujos";
-import { lugaresDeMeta } from "../../ui/lugares-de-meta";
+import { losSinNombre, lugaresDeMeta } from "../../ui/lugares-de-meta";
 import { ordenDeMuestra } from "../../ui/orden-de-premios";
 
 /** Un premio como se ve: su dibujo, su nombre y cuántos hay. */
@@ -10,6 +10,10 @@ export interface PremioALaVista {
   readonly cuantos: number;
   readonly dibujo: Dibujo;
 }
+
+/** Cuántos premios más hay de los que se ven: los que no entran y los que quedaron sin nombre en lo sellado, que también se sortean. */
+export const cuantosMas = (que: readonly PremioALaVista[], entran: number, texto: string): number =>
+  que.length ? Math.max(0, que.length - entran) + losSinNombre(texto) : 0;
 
 /**
  * Lo que se sortea, leído del texto de los premios: uno por lugar, o el mismo para todos. Van en el orden en que salen, como en la espera,

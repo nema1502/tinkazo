@@ -45,7 +45,9 @@ async function rpcUna(url: string, method: string, params: unknown): Promise<Rec
   if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as { result?: Record<string, unknown>; error?: { message?: string } };
   if (body.error) throw new Error(body.error.message ?? "rpc-error");
-  return body.result ?? {};
+  // Sin resultado, o sin el número de ledger en una lectura, no es una respuesta: no se toma como "no hay nada" (igual que en `registro.ts`).
+  if (!body.result || (method === "getLedgerEntries" && typeof body.result.latestLedger !== "number")) throw new Error("rpc-sin-respuesta");
+  return body.result;
 }
 
 /**
@@ -74,23 +76,25 @@ async function rpc(url: string, method: string, params: unknown): Promise<Record
  * Devuelve `null` si el sorteo no está anclado o si no se pudo preguntar. No
  * se inventa nada: sin respuesta del RPC, la página no afirma ni que hay uno
  * solo ni que hay varios.
+ *
+ * `conGanadores` en falso no pide quién ganó cada uno: a quien solo busca otra lista igual no le sirve, y son más lecturas.
  */
-export async function sealsOf(proof: Proof, sello: SelloLeido): Promise<ChainHistory | null> {
+export async function sealsOf(proof: Proof, sello: SelloLeido, conGanadores = true): Promise<ChainHistory | null> {
   if (!proof.contract || !proof.net) return null;
   const url = RPC[proof.net];
   if (!url) return null;
-  return sealsOnChain(sello.organizer, proof.contract, url, sello);
+  return sealsOnChain(sello.organizer, proof.contract, url, sello, conGanadores);
 }
 
 /**
  * Lo mismo para un sello que se leyó del historial de su transacción. El contrato puede no tenerlo más, y sí tener otro con la misma
  * lista. También es lo que ve a quien cambia el número en el enlace para que un sorteo de hoy se compruebe por el historial.
  */
-export async function sealsDelHistorial(sello: SelloDelHistorial, net: string): Promise<ChainHistory | null> {
+export async function sealsDelHistorial(sello: SelloDelHistorial, net: string, conGanadores = true): Promise<ChainHistory | null> {
   const url = RPC[net];
   if (!url) return null;
   const { organizer, listHash, count, round, closedAt } = sello;
-  return sealsOnChain(organizer, sello.contractId, url, { organizer, listHash, count, round, sealedAt: closedAt });
+  return sealsOnChain(organizer, sello.contractId, url, { organizer, listHash, count, round, sealedAt: closedAt }, conGanadores);
 }
 
 /* --------------------------------------------- los sorteos, desde el contrato */
@@ -231,6 +235,7 @@ export async function sealsOnChain(
   contractId: string,
   rpcUrl: string,
   propio?: SelloLeido,
+  conGanadores = true,
 ): Promise<ChainHistory | null> {
   try {
     const escaneo = await escanearContrato(contractId, rpcUrl);
@@ -254,7 +259,7 @@ export async function sealsOnChain(
         )
       : [];
     // Los ganadores son un dato más de cada sello: si no se pueden leer, lo que ya se sabe de los otros sellos vale igual.
-    await leerGanadores(mine).catch(() => undefined);
+    if (conGanadores) await leerGanadores(mine).catch(() => undefined);
     ordenarSellos(mine);
     return {
       raffles: mine,

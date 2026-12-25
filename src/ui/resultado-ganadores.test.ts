@@ -55,6 +55,17 @@ describe("el final de una ronda del stand con más de seis personas", () => {
   });
 });
 
+describe("un premio que quedó con su número", () => {
+  it("no lleva al lado el número de su lugar, que es otro, ni en la tarjeta ni en la lista", () => {
+    const c = pintar(8, { prize: "8 en orden: Premio 8, Mate, Premio 6, Bici, Polera, Gorra, Premio 2, Buzo." });
+    expect(c.querySelector(".winner-card .winner-lugar")).toBeNull();
+    expect(c.querySelector(".winner-card .winner-prize")?.textContent).toBe("Premio 8");
+    expect([...c.querySelectorAll(".winner-num")].map((e) => e.textContent)).toEqual(["#2", "", "#4", "#5", "#6", "", "#8"]);
+    const tres = pintar(3, { prize: "3 en orden: Premio 3, Mate, Bici." });
+    expect([...tres.querySelectorAll(".winner-lugar")].map((e) => e.textContent)).toEqual(["2", "3"]);
+  });
+});
+
 describe("hasta seis ganadores: una tarjeta cada uno, como siempre", () => {
   it.each([1, 2, MAX_TARJETAS])("con %i", (n) => {
     const c = pintar(n, { prize: "Termo" });

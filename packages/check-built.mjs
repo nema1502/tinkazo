@@ -1,16 +1,20 @@
 /**
  * Lo armado, como lo recibe quien lo instala: que se pueda importar, que sortee y compruebe igual que el protocolo, que el servidor
- * conteste por la entrada y la salida estándar, y que los ejemplos estén bien escritos. No sale a la red.
+ * conteste por la entrada y la salida estándar, que el botón ande en una página y no pese de más, y que los ejemplos estén bien
+ * escritos. No sale a la red.
  *
- *   node packages/check-built.mjs     (después de armar los dos paquetes)
+ *   node packages/check-built.mjs     (después de armar los paquetes)
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { JSDOM } from "jsdom";
 import { runnerImport } from "vite";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -64,11 +68,87 @@ for (const file of ["index.js", "tinkazo.browser.js"]) {
   await drawsWell(Tinkazo);
 }
 assert.match(readFileSync(at("sdk", "dist", "tinkazo.d.ts"), "utf8"), /^ {4}review\(options: SealOptions\): void;$/m);
-for (const name of ["sdk", "mcp"]) {
+for (const name of ["sdk", "mcp", "check"]) {
   const pack = JSON.parse(readFileSync(at(name, "package.json"), "utf8"));
   for (const f of pack.files) assert.ok(statSync(at(name, f)), `${name}/${f}`);
 }
 for (const f of readdirSync(at("sdk", "examples")).filter((f) => f.endsWith(".mjs"))) execFileSync(process.execPath, ["--check", at("sdk", "examples", f)]);
+
+/**
+ * El botón de packages/check, en una página. Son dos archivos: el primero baja con la página de otro, así que casi no pesa, y el segundo
+ * recién cuando alguien toca. Los topes son los que dice su README.
+ */
+async function buttonWorks() {
+  const files = { "tinkazo-check.js": 5_000, "tinkazo-check-more.js": 180_000 };
+  assert.deepEqual(readdirSync(at("check", "dist")).sort(), Object.keys(files).sort());
+  for (const [file, most] of Object.entries(files)) {
+    const weight = gzipSync(readFileSync(at("check", "dist", file)), { level: 9 }).length;
+    console.log(`${file}: ${weight} bytes, up to ${most}`);
+    assert.ok(weight < most, `${file} pesa ${weight} bytes comprimido, y el tope es ${most}`);
+  }
+
+  // Se copian sueltos a otro sitio: cada uno lleva arriba nuestra licencia, y el segundo la de lo ajeno que trae, enteras.
+  const [button, more] = Object.keys(files).map((file) => readFileSync(at("check", "dist", file), "utf8"));
+  const carries = (code, folder) => {
+    const [notice, rest] = code.split("\n*/\n");
+    assert.ok(notice.startsWith("/*!\n") && rest?.trim(), "le falta el aviso de arriba");
+    const file = readdirSync(folder).find((f) => /^licen[cs]e/i.test(f));
+    return notice.includes(readFileSync(join(folder, file), "utf8").replaceAll("\r\n", "\n").trim());
+  };
+  const stellar = realpathSync(at("..", "node_modules", "@stellar", "stellar-sdk"));
+  const theirs = [stellar, join(stellar, "..", "js-xdr"), ...["curves", "hashes"].map((name) => at("..", "node_modules", "@noble", name))];
+  for (const code of [button, more]) assert.ok(carries(code, at("..")), "le falta nuestra licencia");
+  for (const folder of theirs) assert.ok(carries(more, folder), `a tinkazo-check-more.js le falta la licencia de ${folder}`);
+  console.log("Notices:", [...more.matchAll(/^(@?[\w./-]+ \d+\.\d+\.\d+)$/gm)].map((m) => m[1]).join(", "));
+  // El botón pide el otro con su huella: con uno nuevo, nunca se usa el viejo que quedó guardado.
+  assert.ok(button.includes(createHash("sha256").update(more).digest("hex").slice(0, 10)), "el botón no nombra al otro archivo por su huella");
+
+  const net = redDeMentira();
+  const { Tinkazo } = await import(pathToFileURL(at("sdk", "dist", "index.js")).href);
+  const tinkazo = await Tinkazo.connect({ fetch: net.fetch }, { clock: net.clock });
+  const { receipt, winners } = await (await tinkazo.seal({ what: "2 places", people: ["Ana", "Beto", "Nora", "Hugo"], winners: 2 })).draw();
+
+  const { window } = new JSDOM('<html lang="en"><body></body></html>');
+  let shadow;
+  const attach = window.Element.prototype.attachShadow;
+  window.Element.prototype.attachShadow = function (op) {
+    return (shadow = attach.call(this, op));
+  };
+  // jsdom no arma hojas de estilo desde el código.
+  const page = { window, document: window.document, customElements: window.customElements, HTMLElement: window.HTMLElement, MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent, CSSStyleSheet: class { replaceSync() {} }, fetch: net.fetch };
+  const before = Object.keys(page).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  for (const [k, value] of Object.entries(page)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  try {
+    await import(pathToFileURL(at("check", "dist", "tinkazo-check.js")).href);
+    const otherList = `https://tinkazo.app/verificar.html#${await encodeFragment({ v: 2, names: ["Ana", "Beto"], round: 1, net: "testnet", contract, id: "1" })}`;
+    const forget = () => (net.sorteos[0] = undefined);
+    // La misma cuenta guarda la misma lista otra vez.
+    const again = () => net.sorteos.push({ ...net.sorteos[0], id: 2, draw: undefined });
+    // Al final, el mismo sorteo cuando el contrato ya no lo guarda y lo respalda el historial de la red: se lee con otra parte de la librería.
+    for (const [link, status, marks, prepare] of [
+      [receipt, "valid", "yes yes yes yes"],
+      [otherList, "invalid", "no no no unknown"],
+      [receipt, "valid", "unknown yes yes yes", again],
+      [receipt, "valid", "yes yes yes yes", () => net.sorteos.pop() && forget()],
+    ]) {
+      prepare?.();
+      net.pedidos.length = 0;
+      const button = window.document.createElement("tinkazo-check");
+      button.setAttribute("receipt", link);
+      window.document.body.append(button);
+      assert.equal(net.pedidos.length, 0, "pidió algo antes de que alguien toque");
+      const result = new Promise((r) => button.addEventListener("tinkazo:checked", (e) => r(e.detail)));
+      shadow.querySelector("button").click();
+      assert.equal((await result).status, status);
+      assert.equal([...shadow.querySelectorAll("li[data-mark]")].map((li) => li.dataset.mark).join(" "), marks);
+      assert.deepEqual([...shadow.querySelectorAll("ol li")].map((li) => li.textContent), status === "valid" ? winners.map((w) => w.name) : []);
+    }
+  } finally {
+    for (const [k, was] of before) was ? Object.defineProperty(globalThis, k, was) : delete globalThis[k];
+    window.close();
+  }
+}
+await buttonWorks();
 
 // El cliente es una dependencia del servidor, no de esta carpeta: se busca desde ahí.
 const from = createRequire(at("mcp", "package.json"));
@@ -95,4 +175,4 @@ try {
   rmSync(folder, { recursive: true, force: true });
 }
 assert.match(spawnSync(process.execPath, [server, "--version"], { encoding: "utf8" }).stdout, /^\d+\.\d+\.\d+\n$/);
-console.log("The two packages work once built.");
+console.log("The three packages work once built.");

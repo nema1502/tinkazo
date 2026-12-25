@@ -59,7 +59,8 @@ import {
 } from "./espectador-regla";
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
-import { lugaresVistos, premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
+import { mirarElDeOtro } from "./lugares-de-meta";
+import { lugaresVistos, premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
@@ -384,6 +385,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // El show se mira entero: sin el Saltar del estadio ni el de la tarjeta. Saltarlo mostraba quién gana unos 40 s antes
   // que la sala (`solo-mirar.ts`).
   setSoloMirar(true);
+  mirarElDeOtro(true);
   // Con varios premios, la sala los muestra de a uno (un giro de la ruleta por show), salvo que el enlace diga que van
   // todos en un solo show (una campaña): el celular hace lo mismo que la sala (issue 424).
   // Y si los que faltaban ya salieron juntos (`y`), Ver de nuevo los repite así, con una flecha por premio. El show de un solo lugar
@@ -407,7 +409,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const objetivo = horaDeBuscarElNumero(datos.r, true);
 
   // En el orden en que salen, como los dice la sala. Con lo sellado se compara `datos.z`, que no cambia.
-  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnElOrdenQueSalen(datos.z, getLang()) : (datos.z ?? "");
+  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnLaEspera(datos.z, T[getLang()].losPremios) : (datos.z ?? "");
   const capa = document.createElement("div");
   capa.className = "espera espectador";
   capa.setAttribute("role", "dialog");
@@ -1277,6 +1279,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     app.frozen = null;
     app.drawn = null;
     setSoloMirar(false);
+    mirarElDeOtro(false);
     setCadenaEnElShow(true);
     avisarAmigoSinVivo(getLang());
   };

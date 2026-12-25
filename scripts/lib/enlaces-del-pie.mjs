@@ -8,11 +8,11 @@ import { sinEmpresas } from "./entrada-empresas.mjs";
  */
 export const HREFS_BLOG = ["/blog", "/en/blog"];
 
-/** El código, Instagram y la opinión: lo que lleva el pie además de las páginas y el blog. */
-const DEMAS = 3;
+/** Cómo escribirnos, la opinión, el código, Instagram, LinkedIn y X: lo que lleva el pie además de las páginas y el blog. */
+const DEMAS = 6;
 
 /**
- * Cada página de `paginas` una vez, cada enlace de `blog` una vez y los tres de siempre. El de las empresas se mira aparte, porque se ve o no
+ * Cada página de `paginas` una vez, cada enlace de `blog` una vez y los seis de siempre. El de las empresas se mira aparte, porque se ve o no
  * según la bandera (lib/entrada-empresas.mjs).
  * @returns {{ ok: boolean, detalle: string }}
  */

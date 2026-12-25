@@ -2,6 +2,7 @@ import { getLang, t } from "../i18n";
 import { app, duraPorPremio, paceSeconds, segundosDelShow, sorteoPorArmar, type Game, type Pace } from "../state";
 import { enMinutos } from "./en-minutos";
 import { juegoDelPremio, premioSellado } from "./juego-por-premio";
+import { ordenDeMuestra } from "./orden-de-premios";
 
 const POR_PREMIO = { es: "por premio", en: "per prize" } as const, EN_TOTAL = { es: "en total", en: "in total" } as const;
 
@@ -17,7 +18,8 @@ function losJuegos(): { juegos: readonly Game[]; personas: number | null } {
   const f = app.frozen, armado = f ? null : sorteoPorArmar();
   if (!f) return { juegos: armado?.juegos ?? [], personas: armado?.personas ?? null };
   const todos = f.names.length, premios = f.numWinners ?? 1;
-  return { juegos: Array.from({ length: premios }, (_, k) => juegoDelPremio(premioSellado(f.prize, k), { quedan: Math.max(2, todos - k), todos, premios })), personas: todos };
+  // En el orden en que salen, como al armar: el premio mayor va al final, entre quienes quedan.
+  return { juegos: ordenDeMuestra(premios, f.prize).map((lugar, van) => juegoDelPremio(premioSellado(f.prize, lugar), { quedan: Math.max(2, todos - van), todos, premios })), personas: todos };
 }
 
 /**

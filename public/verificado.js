@@ -16,6 +16,7 @@
     document.getElementById("texto").innerHTML = "Go back to the Tinkazo page and tap <strong>I'm done</strong>.";
     document.getElementById("volver").textContent = "Back to Tinkazo";
     document.getElementById("terminos").textContent = "Terms and privacy";
+    document.getElementById("escribinos").textContent = "Write to us: hola@tinkazo.app";
   }
   // Volver a Tinkazo: esta página se abrió para la verificación, así que se intenta cerrarla y la de Tinkazo queda a
   // la vista. Si el navegador no la deja cerrar, va a la portada, donde la compra sigue donde quedó.

@@ -40,7 +40,7 @@ import {
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
-import { DIA_DEL_VIDEO } from "./video-desde";
+import { DIA_DE_LOS_NOMBRES, DIA_DEL_VIDEO, LOS_NOMBRES_DESDE } from "./video-desde";
 import { banderasDeAlta } from "./stellar/alta-config";
 import { banderasDeVenta } from "./stellar/venta-piloto";
 import { variablesDelPorteroEnElToml } from "./stellar/comision-config";
@@ -614,16 +614,16 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     // La tarjeta Organizar de precios dice 5 por mes, como prNote, sin repetir su frase.
     expect(T.es.prCardOrganizeFree).toBe("5 gratis por mes");
     expect(T.en.prCardOrganizeFree).toBe("5 free a month");
-    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.");
-    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room. For more, write to hola@tinkazo.app for a coupon.");
+    expect(T.es.prCardOrganizeLine).toBe("Sorteos oficiales que pedís cada mes, mientras haya lugar.");
+    expect(T.en.prCardOrganizeLine).toBe("Live draws you ask for each month, while there's room.");
     // Lo que se ve al tener sorteos dice su fecha de vencimiento al lado: no promete que vencen este mes.
     expect(T.es.cupoOfRegalo).toBe("Tenés {n} sorteos oficiales gratis.");
     // El gratis por mes se prendió en el sitio el 30 de noviembre de 2026, y la pregunta de si confiaste y el aviso de que
-    // algo falló el 16 de diciembre, el evento que cuenta como uno, el video, Tu marca y guardar un evento al preparar su pago, después: los términos valen desde el día más nuevo y nombran
+    // algo falló el 16 de diciembre, el evento que cuenta como uno, el video, Tu marca, guardar un evento al preparar su pago y los nombres completos de los premios, después: los términos valen desde el día más nuevo y nombran
     // lo demás como lo que ya se había sumado.
     expect(FECHA_DEL_GRATIS_MES).toBe("2026-11-30");
-    expect(T.es.tmMore4).toMatch(/^Vigentes desde el 25 de diciembre de 2026, cuando sumamos guardar un evento desde que preparás su pago\. El 24 de diciembre de 2026 habíamos sumado Tu marca\. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio\. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo\. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\. El 11 de noviembre de 2026/);
-    expect(T.en.tmMore4).toMatch(/^In effect since December 25, 2026, when we added keeping an event from the moment you get ready to pay for it\. On December 24, 2026 we had added Your brand\. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with\. On December 23, 2026 we had added whole events that count as one\. On December 16, 2026 we had added the question about whether you trusted the result, after checking it\. On December 16, 2026 we had added the report the page sends us by itself when something fails\. On November 30, 2026 we had added free Live draws each month\. On November 11, 2026/);
+    expect(T.es.tmMore4).toMatch(new RegExp(`^Vigentes desde el ${LOS_NOMBRES_DESDE.es}, cuando sumamos que tu navegador recuerde los nombres completos de los premios\\. El 25 de diciembre de 2026 habíamos sumado guardar un evento desde que preparás su pago\\. El 24 de diciembre de 2026 habíamos sumado Tu marca\\. El 24 de diciembre de 2026 habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio\\. El 23 de diciembre de 2026 habíamos sumado el evento entero que cuenta como uno solo\\. El 16 de diciembre de 2026 habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo\\. El 16 de diciembre de 2026 habíamos sumado el aviso que la página nos manda sola cuando algo falla\\. El 30 de noviembre de 2026 habíamos sumado los sorteos oficiales gratis de cada mes\\. El 11 de noviembre de 2026`));
+    expect(T.en.tmMore4).toMatch(new RegExp(`^In effect since ${LOS_NOMBRES_DESDE.en}, when we added having your browser remember the full names of the prizes\\. On December 25, 2026 we had added keeping an event from the moment you get ready to pay for it\\. On December 24, 2026 we had added Your brand\\. On December 24, 2026 we had added the video of each draw and having your browser remember which game it was shown with\\. On December 23, 2026 we had added whole events that count as one\\. On December 16, 2026 we had added the question about whether you trusted the result, after checking it\\. On December 16, 2026 we had added the report the page sends us by itself when something fails\\. On November 30, 2026 we had added free Live draws each month\\. On November 11, 2026`));
     // Ningún texto del diccionario dice 3 sorteos gratis, los primeros, ni que se dan una sola vez.
     for (const l of IDIOMAS) {
       for (const [k, v] of Object.entries(T[l])) {
@@ -654,7 +654,7 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
     const precios = conGratisMesEnLaPagina(leer("precios.html"), 5);
     expect(precios).toContain(`data-i="prNote">${CADA_MES_ES} Para más, usá un cupón. Participar y comprobar es gratis, siempre.<`);
     expect(precios).toContain('data-i="prCardOrganizeFree">5 gratis por mes<');
-    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar. Para más, pedí un cupón a hola@tinkazo.app.<');
+    expect(precios).toContain('data-i="prCardOrganizeLine">Sorteos oficiales que pedís cada mes, mientras haya lugar.<');
     expect(precios).not.toMatch(/primeros|3 gratis|first 3/);
     // La descripción de precios.html y su vista previa al compartir dicen lo mismo que descPrecios.
     expect(precios).toContain('<meta name="description" content="Participar y comprobar es gratis, siempre. Quien organiza puede hacerlo gratis hasta 5 veces por mes, y las campañas con premios pagan una comisión." />');
@@ -681,7 +681,9 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   const EL_EVENTO_ES = "el evento entero que cuenta como uno solo";
   const EL_EVENTO_EN = "whole events that count as one";
   const DIA_DEL_EVENTO = fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO) as { es: string; en: string };
-  // Y el video de cada sorteo, Tu marca y guardar un evento al preparar su pago, que son lo más nuevo.
+  // Y el video de cada sorteo, Tu marca, guardar un evento al preparar su pago y los nombres completos de los premios, que son lo más nuevo.
+  const LOS_NOMBRES_ES = "que tu navegador recuerde los nombres completos de los premios";
+  const EL_DIA_DE_LOS_NOMBRES = fechaDeLosTerminos(DIA_DE_LOS_NOMBRES) as { es: string; en: string };
   const EL_LUGAR_ES = "guardar un evento desde que preparás su pago";
   const EL_DIA_DEL_LUGAR = fechaDeLosTerminos(DIA_DEL_LUGAR) as { es: string; en: string };
   const TU_MARCA_ES = "Tu marca";
@@ -693,11 +695,11 @@ describe("el gratis por mes y su compuerta (VITE_GRATIS_MES)", () => {
   it("con la fecha del gratis por mes, los términos la nombran, en el diccionario y en la página", () => {
     const terminos = conGratisMes(leer("terminos.html"), "es", 5, "2030-01-15");
     expect(terminos).toContain(
-      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${EL_DIA_DEL_LUGAR.es} habíamos sumado ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
+      `data-i="tmMore4">Vigentes desde el 15 de enero de 2030, cuando sumamos los sorteos oficiales gratis de cada mes. El ${EL_DIA_DE_LOS_NOMBRES.es} habíamos sumado ${LOS_NOMBRES_ES}. El ${EL_DIA_DEL_LUGAR.es} habíamos sumado ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial y,`,
     );
     expect(conGratisMes(terminos, "es", 5, "2030-01-15")).toBe(terminos);
-    // Sin fecha, o mal escrita, la de hoy, que es la de guardar un evento al preparar su pago.
-    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${EL_DIA_DEL_LUGAR.es}, cuando sumamos ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    // Sin fecha, o mal escrita, la de hoy, que es la de los nombres.
+    expect(conGratisMes(leer("terminos.html"), "es", 5, null)).toContain(`data-i="tmMore4">Vigentes desde el ${EL_DIA_DE_LOS_NOMBRES.es}, cuando sumamos ${LOS_NOMBRES_ES}. El ${EL_DIA_DEL_LUGAR.es} habíamos sumado ${EL_LUGAR_ES}. El ${DIA_DE_LA_MARCA.es} habíamos sumado ${TU_MARCA_ES}. El ${EL_DIA_DEL_VIDEO.es} habíamos sumado ${EL_VIDEO_ES}. El ${DIA_DEL_EVENTO.es} habíamos sumado ${EL_EVENTO_ES}. El ${DIA_DE_LA_PREGUNTA.es} habíamos sumado ${LA_PREGUNTA_ES}. El ${DIA_DEL_AVISO.es} habíamos sumado ${EL_AVISO_ES}. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
     expect(conGratisMes(leer("terminos.html"), "es", 5, "2026-13-01")).not.toContain("cuando sumamos los sorteos oficiales gratis de cada mes");
     // La frase de antes de la pregunta, que no nombra nada sumado después del modo Oficial, también se cambia.
     const T = {

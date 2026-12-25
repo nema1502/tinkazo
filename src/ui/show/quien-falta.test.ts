@@ -160,7 +160,7 @@ describe("No está, uno solo para todos", () => {
 
   it("se ve justo cuando el de cada persona está escondido", () => {
     const hoja = (f: string): string => readFileSync(join(process.cwd(), "src/ui/show", f), "utf8");
-    expect(hoja("ganaron.css")).toContain(".sg-varias-filas:not(.sg-en-lista) li:not(.sg-tocado, :focus-within) .sg-ausente { opacity: 0;");
+    expect(hoja("quien-falta.css")).toContain(".sg-varias-filas:not(.sg-en-lista) li:not(.sg-tocado, :focus-within) .sg-ausente { opacity: 0;");
     expect(hoja("quien-falta.css")).toContain(".sg-todos:has(.sg-varias-filas:not(.sg-en-lista)) .sg-falta { display: block; }");
     // En el celular va siempre, y la lista no repite uno por persona: así entran los diez.
     const celular = hoja("quien-falta.css").split("@media (max-width: 699px), (max-height: 520px) {")[1]?.split("\n}")[0] ?? "";
@@ -170,9 +170,11 @@ describe("No está, uno solo para todos", () => {
 
   it("en un celular chico un nombre largo no se parte en el medio de una palabra, y nada tapa a quién elegir", () => {
     const css = readFileSync(join(process.cwd(), "src/ui/show/quien-falta.css"), "utf8").split("\r\n").join("\n");
-    const angosto = css.split("@media (max-width: 699px) {")[1]?.split("\n}")[0] ?? "", corto = css.split("@media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {")[1]?.split("\n}")[0] ?? "";
+    const angosto = css.split("@media (max-width: 699px) and (max-aspect-ratio: 1/1) {")[1]?.split("\n}")[0] ?? "", corto = css.split("@media (max-width: 699px) and (max-height: 700px), (max-height: 520px) {")[1]?.split("\n}")[0] ?? "";
     // El premio encima del borde de la figura: lo que ocupaba al lado es del nombre.
     expect(angosto).toMatch(/\.sg-dos li > \.sg-cosa \{[^}]*width: 24px;[^}]*margin-left: -19px;/);
+    // Cada renglón de ¿Quién no está? mide lo que lleva adentro: con un nombre largo se cortaba su premio.
+    expect(css).toMatch(/\.sg-falta-lista \{[^}]*grid-auto-rows: max-content;/);
     // Vale también con el celular acostado: ahí el QR tapaba la pregunta y el nombre.
     expect(corto).toContain(":has(.sg-falta-panel) :is(.sg-qr, .sg-x)");
     // El botón crece con el nombre y su premio, que siguen en el mismo renglón si entran.
