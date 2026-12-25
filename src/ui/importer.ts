@@ -27,8 +27,8 @@ import {
  * La ventana de importar una lista.
  *
  * Un export de Luma trae a todos los inscritos, y el sorteo casi siempre es
- * entre los que fueron. En el primero de verdad que se probó, de 67 inscritos
- * vinieron 35: sin mirar, la mitad de las chances iban a gente que no estaba
+ * entre los que fueron. En nuestras pruebas, cerca de la mitad de los
+ * anotados no vino: sin mirar, la mitad de las chances iban a gente que no estaba
  * en la sala. Esta ventana muestra el archivo entero, propone quiénes entran,
  * dice quién queda afuera y por qué, y deja marcar o desmarcar a mano (alguien
  * que vino y no le hicieron check-in).
