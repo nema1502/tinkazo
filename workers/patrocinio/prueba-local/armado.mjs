@@ -18,9 +18,9 @@
  * armar) o si el toml trae algo fuera de su lista blanca, y con 2 si no se pudo armar (sin wrangler, con un `.env` en la
  * carpeta del armado, o wrangler falló). Lo que dijo wrangler cuando falla, y los errores, se imprimen tapados
  * (`redactar.mjs`): sin semillas, sesiones, tokens ni valores de los archivos de prueba. Se corre a mano antes de desplegar
- * el portero, en las dos redes (README del
- * portero): wrangler no es dependencia del repositorio. `revisarArmado` y `revisarTomlDelPortero` son puras: se prueban en
- * `armado.test.mjs` y en `aislamiento.test.mjs`.
+ * el portero, en las dos redes (README del portero), y la corre el ensayo con un botón: wrangler no es dependencia del
+ * repositorio. `revisarArmado` y `revisarTomlDelPortero` son puras: se prueban en `armado.test.mjs` y en
+ * `aislamiento.test.mjs`. La sala se arma y se revisa igual, con lo suyo (`workers/sala/prueba-local/armado.mjs`).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -104,10 +104,11 @@ export const PARECE_SECRETO = /SECRET|TOKEN|CLAVE|PASS|KEY|JWK/i;
  * `config` el `wrangler.toml` de donde salen las variables (wrangler recorta los valores largos en lo que imprime, así que
  * una semilla escrita como variable solo se ve en el toml), `red` la red armada y `secretos` los valores que no pueden aparecer
  * (los de los archivos de prueba de esta máquina). Con `red`, lo que dijo wrangler tiene que traer la lista de variables con
- * `env.RED` de esa red: si no la trae, no se miró nada y es una falla. Los problemas nombran el archivo y qué apareció, nunca
- * el valor.
+ * `env.RED` de esa red: si no la trae, no se miró nada y es una falla. Un servicio sin `RED` dice con `variable` cuál de las suyas
+ * tiene que estar en esa lista. `noVariables` son los nombres que no pueden ir como variable. Los problemas nombran el archivo y
+ * qué apareció, nunca el valor.
  */
-export function revisarArmado({ archivos, salida, config = null, red = null, secretos = [] }) {
+export function revisarArmado({ archivos, salida, config = null, red = null, variable = null, secretos = [], noVariables = [...SECRETOS_DEL_PORTERO, "LLAVE_PRUEBA"] }) {
   const problemas = [];
   const buscados = secretos.filter((s) => typeof s === "string" && s.length >= 16);
   for (const { ruta, texto } of config ? [...archivos, config] : archivos) {
@@ -119,13 +120,14 @@ export function revisarArmado({ archivos, salida, config = null, red = null, sec
   for (const [que, re] of DE_LA_CORRIDA_LOCAL) if (re.test(salida)) problemas.push(`lo que dijo wrangler trae ${que}`);
   if (semillasEn(salida).length) problemas.push("lo que dijo wrangler trae una semilla de Stellar");
   if (buscados.some((s) => salida.includes(s))) problemas.push("lo que dijo wrangler trae un secreto de los archivos de prueba");
-  for (const nombre of [...SECRETOS_DEL_PORTERO, "LLAVE_PRUEBA"]) {
+  for (const nombre of noVariables) {
     if (new RegExp(`env\\.${nombre}\\b[^\\n]*Environment Variable`).test(salida)) problemas.push(`${nombre} está escrita como variable`);
   }
   for (const m of salida.matchAll(/env\.([A-Za-z0-9_]+)\b[^\n]*Environment Variable/g)) {
-    if (PARECE_SECRETO.test(m[1]) && !SECRETOS_DEL_PORTERO.includes(m[1])) problemas.push(`${m[1]} parece un secreto y está escrita como variable`);
+    if (PARECE_SECRETO.test(m[1]) && !noVariables.includes(m[1])) problemas.push(`${m[1]} parece un secreto y está escrita como variable`);
   }
   if (red && !new RegExp(`env\\.RED \\("${red}"\\)[^\\n]*Environment Variable`).test(salida)) problemas.push(`lo que dijo wrangler no trae la lista de variables con env.RED de ${red}: no se pudo mirar si hay un secreto escrito como variable`);
+  if (variable && !new RegExp(`env\\.${variable}\\b[^\\n]*Environment Variable`).test(salida)) problemas.push(`lo que dijo wrangler no trae la lista de variables con env.${variable}: no se pudo mirar si hay un secreto escrito como variable`);
   return problemas;
 }
 
@@ -145,64 +147,83 @@ function archivosDe(dir) {
   return salida;
 }
 
+/** El armado en seco del portero en las dos redes, con su revisión. Las opciones son las de `armarElServicio`. */
+export const armarElPortero = ({ portero = PORTERO, ...opciones } = {}) =>
+  armarElServicio({
+    servicio: portero,
+    nombre: "portero",
+    revisarToml: revisarTomlDelPortero,
+    armados: [
+      { nombre: "testnet", env: null, revisar: { red: "testnet" } },
+      { nombre: "mainnet", env: "mainnet", revisar: { red: "mainnet" } },
+    ],
+    limpio: "El portero que se despliega sale limpio en las dos redes.",
+    ...opciones,
+  });
+
 /**
- * El armado en seco de las dos redes, con su revisión. Devuelve el código de salida (0, 1 o 2, como dice arriba) y cuenta lo
- * que pasa por `decir` y `avisar`. `portero` es la carpeta del `wrangler.toml`, `raiz` y `casa` dónde se busca wrangler y
- * `carpeta` dónde se arma (por defecto, en `.wrangler/` de la raíz): las pruebas las cambian por carpetas propias, así no
- * dependen de lo que tenga esta máquina ni dejan nada en el repositorio.
+ * El armado en seco de un servicio, con su revisión. Devuelve el código de salida (0, 1 o 2, como dice arriba) y cuenta lo que
+ * pasa por `decir` y `avisar`. `servicio` es la carpeta del `wrangler.toml`, `revisarToml` su lista blanca, `armados` cada
+ * armado (su nombre, su entorno del toml y lo propio que mira `revisarArmado`) y `limpio` lo que dice al final si todo salió
+ * bien. `raiz` y `casa` son dónde se busca wrangler y `carpeta` dónde se arma (por defecto, en `.wrangler/` de la raíz): las
+ * pruebas las cambian por carpetas propias, así no dependen de lo que tenga esta máquina ni dejan nada en el repositorio.
  */
-export function armarElPortero({
-  portero = PORTERO,
+export function armarElServicio({
+  servicio,
+  nombre,
+  revisarToml,
+  armados,
+  limpio,
   raiz = RAIZ,
   casa = homedir(),
   entorno = process.env,
   // Fuera de `.wrangler/prueba-local/`: wrangler nombra la carpeta de salida en lo que imprime, y ese nombre no puede
   // confundirse con la carpeta de la corrida local que se busca en lo armado.
-  carpeta = join(raiz, ".wrangler", `armado-portero-${Date.now()}`),
+  carpeta = join(raiz, ".wrangler", `armado-${nombre}-${Date.now()}`),
   decir = console.log,
   avisar = console.error,
-} = {}) {
-  const toml = join(portero, "wrangler.toml");
+}) {
+  const toml = join(servicio, "wrangler.toml");
   // Lo que se imprime de wrangler o de un error, tapado: puede traer un valor del toml o de los archivos de prueba.
-  const redactor = crearRedactor(secretosParaRedactar(portero));
+  const redactor = crearRedactor(secretosParaRedactar(servicio));
   try {
-    revisarTomlDelPortero(readFileSync(toml, "utf8"));
+    revisarToml(readFileSync(toml, "utf8"));
   } catch (e) {
     // Sin armar: con algo fuera de la lista, wrangler podría correr código del toml (un `build`) o armar otro programa.
     decir(`  FALLA ${redactor.texto(String(e?.message ?? e))}`);
     decir("El armado en seco no salió limpio.");
     return 1;
   }
-  const secretos = secretosDeLaMaquina(portero);
+  const secretos = secretosDeLaMaquina(servicio);
   let hallazgos = false;
   let sinArmar = false;
-  for (const red of ["testnet", "mainnet"]) {
-    const outdir = join(carpeta, `salida-${red}`);
+  for (const { nombre: cual, env, revisar } of armados) {
+    const outdir = join(carpeta, `salida-${cual}`);
     let r;
     try {
-      r = armarEnSeco({ config: toml, outdir, env: red === "mainnet" ? "mainnet" : null, carpeta, entorno, raiz, casa });
+      r = armarEnSeco({ config: toml, outdir, env, carpeta, entorno, raiz, casa });
     } catch (e) {
       // Sin wrangler, o con un .env en la carpeta del armado: no se pudo armar, que no es lo mismo que encontrar algo.
-      avisar(redactor.texto(`${red}: no se pudo armar en seco: ${String(e?.message ?? e)}`));
+      avisar(redactor.texto(`${cual}: no se pudo armar en seco: ${String(e?.message ?? e)}`));
       sinArmar = true;
       continue;
     }
     if (r.codigo !== 0 || !/dry-run/i.test(r.salida)) {
-      avisar(`${red}: wrangler no armó en seco (salió con ${r.codigo}). Lo que dijo:\n${redactor.texto(r.salida).slice(-2000)}`);
+      avisar(`${cual}: wrangler no armó en seco (salió con ${r.codigo}). Lo que dijo:\n${redactor.texto(r.salida).slice(-2000)}`);
       sinArmar = true;
       continue;
     }
     const archivos = archivosDe(outdir).map((ruta) => ({ ruta: relative(outdir, ruta).split(sep).join("/"), texto: readFileSync(ruta, "utf8") }));
     const config = { ruta: "wrangler.toml", texto: readFileSync(toml, "utf8") };
-    const problemas = revisarArmado({ archivos, salida: r.salida, config, red, secretos });
+    const problemas = revisarArmado({ archivos, salida: r.salida, config, secretos, ...revisar });
     const bytes = archivosDe(outdir).filter((f) => f.endsWith(".js")).reduce((s, f) => s + statSync(f).size, 0);
-    decir(`${red}: ${archivos.length} archivos, ${(bytes / 1024).toFixed(1)} KB de código${problemas.length ? "" : ", limpio"}`);
+    decir(`${cual}: ${archivos.length} archivos, ${(bytes / 1024).toFixed(1)} KB de código${problemas.length ? "" : ", limpio"}`);
     for (const p of problemas) decir(`  FALLA ${p}`);
     if (problemas.length) hallazgos = true;
   }
-  // Algo encontrado pesa más que no haber podido armar una de las dos.
+  // Algo encontrado pesa más que no haber podido armar.
   const codigo = hallazgos ? 1 : sinArmar ? 2 : 0;
-  decir(codigo === 0 ? "El portero que se despliega sale limpio en las dos redes." : "El armado en seco no salió limpio.");
+  decir(codigo === 0 ? limpio : "El armado en seco no salió limpio.");
   return codigo;
 }
 
