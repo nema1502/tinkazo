@@ -9,8 +9,8 @@
 .s-escucha .nota a { display: inline-flex; align-items: center; }
 .s-escucha .nota a, .s-escucha button { min-height: 52px; padding: 8px 18px 10px; border: 0; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
 .s-escucha :is(.nota a, button):active { transform: translateY(5px); box-shadow: none; }
-.s-escucha .parar { margin-top: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; }
-.s-escucha .estado { min-height: 1.5em; margin-top: 14px; font-weight: 700; }
+.s-escucha .parar { flex: none; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; }
+.s-escucha .estado { min-height: 1.5em; font-weight: 800; }
 .s-escucha :is(.aviso-sin-audio, .aviso-votos) { margin-top: 10px; color: var(--aviso); font-weight: 700; }
 .s-escucha .aviso-votos:empty { display: none; }
 .s-escucha .grupo { margin: 56px 0 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; }
@@ -23,3 +23,37 @@
 .s-escucha .ruleta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .s-escucha .votos { font-weight: 800; font-variant-numeric: tabular-nums; }
 .s-escucha .apagada { margin: 18vh auto 0; font-size: 22px; font-weight: 700; text-align: center; }
+/* Los ocho ritmos: una caja para cada uno, con lo que hay que hacer en grande. */
+.s-escucha main { padding-bottom: 170px; }
+.s-escucha :is(.ritmos, .por-juego) h2 { margin-top: 44px; font-size: clamp(30px, 7vw, 40px); font-weight: 900; letter-spacing: -.035em; line-height: 1.05; }
+.s-escucha :is(.ritmos, .por-juego) h2 + p { margin-top: 10px; font-size: 18px; font-weight: 600; }
+.s-escucha .ritmo { margin-top: 20px; padding: 22px 20px 24px; border-radius: 26px; background: var(--s-panel); box-shadow: 0 8px 0 var(--s-canto); }
+.s-escucha .ritmo h3 { font-size: 30px; font-weight: 900; letter-spacing: -.035em; line-height: 1.1; }
+.s-escucha .ritmo.apagado { outline: 3px dashed var(--ink2); outline-offset: -3px; }
+.s-escucha .fila { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 18px; }
+.s-escucha .en-juego { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 8px 18px 10px; border-radius: 15px; background: var(--s-boton); color: var(--ink); box-shadow: 0 5px 0 var(--s-canto-boton); font-size: 17px; font-weight: 800; text-decoration: none; }
+.s-escucha .en-juego:active { transform: translateY(5px); box-shadow: none; }
+.s-escucha .fila > * { flex: 1 1 130px; }
+.s-escucha .escuchar { flex: 1 1 100%; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 21px; font-weight: 900; }
+.s-escucha .motivos { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 18px; }
+.s-escucha .motivos[hidden] { display: none; }
+.s-escucha .motivos p { flex-basis: 100%; font-weight: 800; }
+.s-escucha .cuenta { margin-top: 18px; font-weight: 700; }
+.s-escucha .ritmos-pie { margin-top: 30px; }
+.s-escucha .guardar { width: 100%; min-height: 60px; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; }
+.s-escucha .guardar:disabled { background: var(--s-boton); color: var(--ink2); box-shadow: 0 5px 0 var(--s-canto-boton); cursor: default; }
+.s-escucha .aviso-registro { margin-top: 16px; font-weight: 700; }
+.s-escucha .por-juego { margin-top: 70px; }
+.s-escucha .por-juego .nota { margin-top: 14px; }
+/* La marca se va con la página: fija, tapaba el nombre y los votos de la caja de arriba. Repetida, para ganarle al marco. */
+.s-escucha.s-escucha.s-escucha .s-cab { position: absolute; }
+/* Lo que se arma o suena, pegado abajo: en el celular se ve desde cualquier caja. */
+.s-escucha .barra { position: fixed; z-index: 5; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px max(18px, calc(50vw - 432px)) calc(20px + env(safe-area-inset-bottom)); background: var(--s-panel); box-shadow: 0 -8px 26px rgb(0 0 0 / .22); }
+.s-escucha .barra:not([data-estado]), .s-escucha .barra[data-estado="nada"] { opacity: 0; pointer-events: none; }
+.s-escucha .parar:disabled { display: none; }
+@media (min-width: 760px) {
+  .s-escucha .ritmos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+  .s-escucha .ritmos > :is(h2, h2 + p, .ritmos-pie) { grid-column: 1 / -1; }
+  .s-escucha .ritmos > h2 + p { margin-top: -14px; }
+  .s-escucha .ritmo { margin-top: 0; }
+}
