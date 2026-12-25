@@ -2,6 +2,7 @@ import { $, esc } from "../dom";
 import { getLang, t, T } from "../i18n";
 import { isTurnOrder, ordenGuardadoSinSello, turnOrderDisplayNames } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
+import type { EmpresaDelSorteo } from "../campana/en-curso";
 import { esLineaDePersona } from "../campana/forma-persona";
 import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
@@ -21,6 +22,7 @@ import { laCuentaEstaTapada } from "./cuenta-tapada";
 import { agrupar, enOrdenDeSalida, fechaLarga, tieneComprobante } from "./agrupar";
 import { copiarEnElGesto, enlacesDelReparto, enviadosDe, filaDeAmigo, mandarEnElGesto, marcarEnviado, mensajeDeAmigo, rotuloDelMensaje } from "./amigo-enlaces";
 import { compartirEvento, compartirSorteo } from "./compartir";
+import type { Empresa } from "./foto";
 import { CAMBIO_EL_EVENTO, seLlama } from "../evento-ahora/anotado";
 import { cambiaronSusSorteos, direccionDeEse, dondeSeVe, sinLosBorrados, seBorroElEvento, seRenombroElEvento } from "../evento-ahora/cambiar";
 import { CAMBIO_EL_NOMBRE, nombresActivo } from "../nombre/bandera";
@@ -154,6 +156,8 @@ export interface Entry {
    * nada da error. Los sorteos de antes no la traen.
    */
   logo?: string;
+  /** La empresa, si fue el sorteo de su campaña: al compartirlo otro día la foto la nombra igual que esa noche. */
+  empresa?: EmpresaDelSorteo;
   /** De qué evento con nombre era al sellar (`Frozen.evento`, #854), para retomarlo en ese y no en el de ahora. Sin esto, de ninguno. */
   evento?: string;
   /**
@@ -827,9 +831,14 @@ const comoPrincipal = (clave: string): string =>
 /** El título de un evento sin nombre: "Sorteos del 20 de octubre de 2026". */
 const tituloDeGrupo = (g: Entry[]): string => t("histGrupoT").replace("{f}", fechaLarga(g[0]?.sealedAt ?? 0, getLang()));
 
+const entradaDelEnlace = (enlace: string): Entry | undefined => readAll().find((e) => e.proof === enlace);
 /** La huella del logo con el que se selló el sorteo de este comprobante, si este equipo lo anotó con logo. */
-function logoDeLaEntrada(enlace: string): string | undefined {
-  return readAll().find((e) => e.proof === enlace)?.logo;
+const logoDeLaEntrada = (enlace: string): string | undefined => entradaDelEnlace(enlace)?.logo;
+/** La empresa del sorteo de una campaña como va en la foto, con el logo que guardó este navegador. */
+function empresaDe(e: Entry | undefined): { empresa?: Empresa } {
+  if (!e?.empresa) return {};
+  const l = logoPorHuella(e.logo);
+  return { empresa: { ...e.empresa, logo: l && { tipo: l.t, datos: l.b } } };
 }
 
 /** Un evento como se comparte y como lo abre su dirección (`evento-ahora/juntar.ts`): sin los sorteos en duda hasta revisarlos, y con el logo si es uno para todos. */
@@ -1181,7 +1190,7 @@ function enlazarRearmado(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-compartir]");
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
-      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre });
+      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ...empresaDe(fila) });
       return;
     }
     const b = el.closest<HTMLElement>("[data-rearmar]");
@@ -1557,7 +1566,7 @@ function enlazarEventos(): void {
     const compartirEnlace = el.closest<HTMLButtonElement>("[data-compartir-enlace]");
     if (compartirEnlace) {
       const r = sorteoDeClave(compartirEnlace.dataset.compartirEnlace ?? "");
-      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(logoDeLaEntrada(r.s.enlace)), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre });
+      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(logoDeLaEntrada(r.s.enlace)), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ...empresaDe(entradaDelEnlace(r.s.enlace)) });
     }
   });
   // Al salir del campo con un nombre nuevo, se guarda sin repintar: lo escrito no se pierde aunque no se toque "Guardar".
