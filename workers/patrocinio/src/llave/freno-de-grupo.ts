@@ -18,7 +18,19 @@ export const diaUtc = (ms: number): string => new Date(ms).toISOString().slice(0
  */
 export async function grupoDeFreno(ip: string, secreto: string): Promise<string> {
   const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(grupoDeIp(ip));
-  const prefijo = v4 ? `${v4[1]}.${v4[2]}.${v4[3]}.0/24` : grupoDeIp(ip);
+  return resumenDe(v4 ? `${v4[1]}.${v4[2]}.${v4[3]}.0/24` : grupoDeIp(ip), secreto);
+}
+
+/**
+ * La red entera de quien pide: el mismo /24 en IPv4 y el /48 en IPv6. A una casa o a un servidor le dan de 256 a 65.536 bloques /64: un
+ * tope que cuida algo de todos se cuenta por acá, y así no alcanza con cambiar de bloque.
+ */
+export async function redDeFreno(ip: string, secreto: string): Promise<string> {
+  const grupo = grupoDeIp(ip);
+  return grupo.includes(":") ? resumenDe(`${grupo.split(":").slice(0, 3).join(":")}::/48`, secreto) : grupoDeFreno(ip, secreto);
+}
+
+async function resumenDe(prefijo: string, secreto: string): Promise<string> {
   const texto = new TextEncoder();
   const base = await crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const derivada = new Uint8Array(await crypto.subtle.sign("HMAC", base, texto.encode(ETIQUETA_FRENO_IP)));
