@@ -13,6 +13,7 @@ vi.mock("./cara", () => ({ vestir: () => ({ alLeer: h.leer, roto: h.roto }) }));
 vi.mock("../../analytics", () => ({ countVisits: () => undefined }));
 vi.mock("../../version-nueva", () => ({}));
 
+import { premioSvg } from "../../premios-vivos/svg";
 import { empezar } from "./noche";
 import type { Vestibulo } from "./vestibulo";
 
@@ -46,6 +47,13 @@ describe("lo que la noche deja listo", () => {
     expect(h.audio).toHaveBeenCalledTimes(1);
     document.getElementById("st-skip")?.click();
     expect(h.saltar).toHaveBeenCalledTimes(1);
+  });
+
+  it("el premio que no baja deja su silueta desde el principio, sin esperar al show", () => {
+    document.body.innerHTML = premioSvg("taza");
+    for (const i of document.querySelectorAll("image")) i.dispatchEvent(new Event("error"));
+    expect(document.querySelectorAll("image")).toHaveLength(0);
+    expect(document.querySelector(".pv-silueta")).not.toBeNull();
   });
 
   it("un enlace cortado lo dice como tal", () => {

@@ -29,8 +29,13 @@ describe("la frontera del módulo", () => {
 
   // Seguido de un punto, un paréntesis o un corchete: «crypto» y «console» también son palabras con que se escribe un premio.
   // El lienzo pide una sola cosa, la imagen de un premio de la lista, y tiene un tope para esperarla.
+  // La página vuelve a pedir una sola cosa, la imagen que no bajó, a los pocos segundos o cuando vuelve la conexión.
+  const PERMITIDO: Readonly<Record<string, readonly string[]>> = { "lienzo.ts": ["setTimeout(r, plazo)"], "vivos.ts": ["setTimeout(pedir, OTRA_VEZ_MS)", "navigator.onLine"] };
   it.each(ARCHIVOS)("%s no usa red, memoria del navegador, reloj, azar ni la página", (archivo) => {
-    const src = archivo === "lienzo.ts" ? codigo(archivo).replace("setTimeout(r, plazo)", "") : codigo(archivo);
+    const src = (PERMITIDO[archivo] ?? []).reduce((queda, cual) => {
+      expect(queda).toContain(cual);
+      return queda.replace(cual, "");
+    }, codigo(archivo));
     if (archivo === "lienzo.ts") expect(src).toContain("img.src = imagenDe(cual)[de];");
     expect(src).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|navigator|location|localStorage|sessionStorage|indexedDB|globalThis|window|document|postMessage|Date|performance|crypto|setTimeout|setInterval|console)\s*[.(?[]|\bMath\s*\.\s*random\b/);
   });

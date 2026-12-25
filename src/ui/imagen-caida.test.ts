@@ -40,7 +40,7 @@ describe("una imagen que no baja", () => {
     expect(nueva?.isConnected).toBe(false);
   });
 
-  it("se pide una vez más, en su mismo lugar, y si tampoco baja ya no se insiste", async () => {
+  it("se pide una vez más, en su mismo lugar, y si tampoco baja no se insiste hasta que vuelva la conexión", async () => {
     vi.useFakeTimers();
     const { OTRA_VEZ_MS } = await import("./imagen-caida");
     // Con algo al lado, para que se note si vuelve en otro lugar.
@@ -60,6 +60,9 @@ describe("una imagen que no baja", () => {
     otra.dispatchEvent(new Event("error"));
     vi.advanceTimersByTime(OTRA_VEZ_MS * 10);
     expect(deLaLlama()).toEqual(["path", "g"]);
+    // Pudo ser la conexión, que el aparato todavía daba por buena: cuando avisa que volvió, entra.
+    window.dispatchEvent(new Event("online"));
+    expect(deLaLlama()).toEqual(["path", "image", "g"]);
   });
 
   it("si la segunda baja, se ve", async () => {
