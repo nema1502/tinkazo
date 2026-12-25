@@ -228,8 +228,8 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   const sobra = (): boolean => lista.scrollHeight > lista.clientHeight + 1;
   if (sobra()) lista.classList.add("sg-apretada");
   if (sobra()) letra(16);
-  // En un celular chico, de a dos por renglón.
-  if (sobra() && (chico || innerHeight <= 520)) lista.classList.add("sg-dos");
+  // En un celular chico, de a dos por renglón. Con el zoom al 200 % no: quedaba una letra por renglón.
+  if (sobra() && innerWidth > 260 && (chico || innerHeight <= 520)) lista.classList.add("sg-dos");
   // Si ni así entra, se recorre: achicar la letra no sirvió de nada.
   if (sobra()) letra(piso);
 }

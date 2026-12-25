@@ -145,21 +145,13 @@ body[data-mundo] :is(.sg .sg-qr img, #_#_) { position: absolute; left: 50%; top:
 body[data-mundo] :is(.sg .sg-qr.sg-qr-viene, #_#_#_) { cursor: default; }
 body[data-mundo] :is(.sg .sg-qr-viene, #_#_#_)::before { position: absolute; inset: 0; width: 52%; height: 52%; margin: auto; opacity: .34; }
 .sg-qr-viene > img, .sg-qr-letra { display: none; }
-.sg-qr-letra > * { display: block; font: inherit; }
-.sg-qr-letra small { font-weight: 700; }
-.sg-con-letra .sg-qr .sg-qr-letra { position: absolute; right: calc(100% + .7em); top: 50%; display: block; width: max-content; max-width: var(--sg-qlibre); text-wrap: balance; transform: translateY(-50%); font-size: var(--sg-qletra); font-weight: 800; text-align: right; }
 /* En el celular parado, al costado del premio y sin taparlo. */
 body[data-mundo] :is(.sg.sg-retrato .sg-qr, #_#_) { left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); width: calc(92px * var(--sg-escala)); height: calc(92px * var(--sg-escala)); border-radius: 12px; }
 body[data-mundo] :is(.sg-todos .sg-qr, #_#_) { left: var(--sg-lado); top: max(14px, env(safe-area-inset-top, 0px)); width: var(--sg-lq); height: var(--sg-lq); border-radius: 14px; }
-/* La firma va debajo del logo y con borde oscuro: al lado tocaba el pelo del público, y sobre el cielo claro no se leía. */
-.sg-logo .logo-pieza { flex-direction: column; align-items: flex-start; gap: 4px; }
-.sg-logo .logo-pieza .logo-hecho { color: var(--sg-tinta); font-size: max(14px, 1.9vmin) !important; line-height: 1.2; text-shadow: var(--sg-borde); }
-.sg-logo .logo-hecho :is(small, b) { display: inline; font-size: 1em; }
 /* En el celular parado va entre el QR y Cerrar, con la firma debajo en un renglón. La persona le deja su alto (disposicion.ts). */
 .sg-retrato .sg-logo { max-width: calc(100vw - 94px - 92px * var(--sg-escala)); }
 /* Con todos juntos, a la derecha del título. En los dos casos, antes de Cerrar. */
 :is(.sg-retrato, .sg-todos) .sg-logo { left: auto; right: max(76px, calc(var(--sg-alto) * .8 + 28px)); }
-:is(.sg-retrato, .sg-todos) .logo-pieza { align-items: flex-end; }
 /* Fue un ejemplo: se dice siempre, arriba. */
 .sg-nota { position: absolute; z-index: 5; left: max(14px, env(safe-area-inset-left, 0px)); top: max(14px, env(safe-area-inset-top, 0px)); max-width: calc(100vw - 96px); margin: 0; padding: .45em .8em; border-radius: 12px; background: rgb(23 17 38 / .92); color: var(--sg-tinta); font: 700 max(16px, min(2.4vh, 1.6vw))/1.25 var(--sg-letra); }
 .sg-gano:not(.sg-retrato) .sg-nota { max-width: 38vw; }

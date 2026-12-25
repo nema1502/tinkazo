@@ -50,9 +50,12 @@ body[data-mundo-vivo] :is(.mu-hoja, header) :focus-visible { outline: 3px solid 
 
 /* ---------------------------------------------------------------- el lugar */
 .mu-fondo { position: fixed; inset: 0; overflow: hidden; background: var(--mu-piso); transition: background-color .5s linear; touch-action: pan-y; }
-.mu-capas { position: absolute; inset: 0 0 auto; height: 66%; }
+/* Donde se funde va en partes de la pantalla: en un celular parado los juegos tienen la forma de su foto, y pueden sobrar por los costados y por abajo, y empezar `--sube` más arriba (../vitrina/cuadro.ts). */
+.mu-capas { position: absolute; inset: 0 0 auto; height: 72%; mask: linear-gradient(#000 calc(60vh + var(--sube, 0px)), transparent calc(71vh + var(--sube, 0px))); }
+/* Un navegador que no entiende dvh se queda con lo de arriba. */
+@supports (height: 1dvh) { .mu-capas { mask: linear-gradient(#000 calc(60dvh + var(--sube, 0px)), transparent calc(71dvh + var(--sube, 0px))); } }
 .mu-capa, .mu-cam, .mu-luz, .mu-motas, .mu-capa .vit-marco, .mu-capa .vit-vivo { position: absolute; inset: 0; }
-.mu-capa { overflow: hidden; mask: linear-gradient(#000 70%, transparent 99%); }
+.mu-capa { overflow: hidden; }
 .mu-capa img, .mu-capa canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mu-capa .vit-vivo { opacity: 0; transition: opacity .42s ease-out; }
 .mu-capa .vit-vivo.listo { opacity: 1; }
@@ -142,6 +145,7 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 
 /* La repisa: los premios flotan sobre la gente. */
 .mu-escena > .mu-repisa { display: flex; justify-content: safe center; align-items: flex-end; gap: 2px; width: calc(100% + 24px); max-width: 760px; margin: 0 -12px; padding: 20px 8px 4px; overflow: auto hidden; scrollbar-width: none; scroll-snap-type: x proximity; }
+[data-corta] .mu-repisa:not(.mu-salieron) { justify-content: safe flex-end; }
 .mu-repisa::-webkit-scrollbar { display: none; }
 .mu-escena:not([data-modo="sorteo"]) .mu-repisa { display: none; }
 .mu-premio { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 86px; padding: 4px 1px 6px; border-radius: 16px; color: var(--mu-tinta); scroll-snap-align: center; }
@@ -231,8 +235,7 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-hoja > .mu-tecla, body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { grid-area: 2 / 3; }
   .mu-hoja > .mu-cuantas[hidden] + .mu-tecla { grid-column: 2 / 4; }
   .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze { min-height: 74px; font-size: 28px; }
-  .mu-capas { height: 100%; }
-  .mu-capa { mask: none; }
+  .mu-capas { height: 100%; mask: none; }
   .mu-escena > .mu-repisa { width: 100%; margin: 0; }
   .mu-nivel { max-width: 740px; padding: 0 10px; }
   .mu-ver { min-height: 62px; padding: 0 72px; }

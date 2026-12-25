@@ -67,12 +67,8 @@ describe("la gente de atrás en la cuenta regresiva", () => {
     // El borde fundido de las pantallas anchas alcanza a las dos filas enteras: la caja que lo lleva es toda la escena. Con la de la fila de adelante,
     // a quien está atrás en la punta la cara se le borraba de los ojos para abajo y el gorro le quedaba entero.
     expect(de("cara-gente", "height")).toBe(100);
-    expect(/\.cara-gente \{ mask: ([^}]*);/.exec(css)?.[1]).toBe("linear-gradient(90deg, #0000, #000 6% 94%, #0000)");
-    // Desde que la pantalla es más ancha que el cartel, y no recién en la compu: en una tableta parada el borde también se ve.
-    const ancho = Number(/\.cmp \{[^}]*max-width: (\d+)px/.exec(readFileSync("src/campana/cara/celular.css", "utf8"))?.[1]), desde = Number(/@media \(min-width: (\d+)px\) \{ \.cara-gente \{ mask/.exec(css)?.[1]);
-    expect(ancho).toBeGreaterThan(0);
-    expect(desde).toBeGreaterThan(ancho);
-    expect(desde).toBeLessThanOrEqual(600);
+    // Y va en todas las pantallas: en un celular, el borde del vidrio también cortaba derecho a los de la punta.
+    expect(/^\.cara-gente \{ mask: ([^}]*);/m.exec(css)?.[1]).toBe("linear-gradient(90deg, #0000, #000 8% 92%, #0000)");
     // Los de adelante bajan lo que saltan.
     expect(Number(/\.cara-empieza \.cara-gente \{ bottom: -([\d.]+)%/.exec(css)?.[1])).toBeGreaterThan((salto * de("cara-fila", "height")) / 100);
   });

@@ -75,7 +75,8 @@ function pintar(): void {
   buscarAhora();
 }
 
-function buscarAhora(): void {
+/** `termino`: la persona ya no está escribiendo. Recién ahí la vista va hasta su renglón, esté donde esté. */
+function buscarAhora(termino = false): void {
   const q = $<HTMLInputElement>("l-buscar").value;
   const out = $("l-buscar-out");
   const puestos = buscar(names, q);
@@ -100,7 +101,34 @@ function buscarAhora(): void {
   const exacto = vecesExacto(names, q);
   if (exacto > 1) texto += t("buscateDos").replace("{k}", String(exacto));
   out.textContent = texto;
-  document.querySelector(`#l-lista li[data-p="${puestos[0]}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  llevarA(document.querySelector(`#l-lista li[data-p="${puestos[0]}"]`), termino);
+}
+
+/**
+ * Lleva la vista hasta el renglón hallado. Mientras la persona escribe no se van de la pantalla el campo ni su muñeco, que va encima: con
+ * una lista larga la página bajaba de golpe con la primera letra. Al terminar llega hasta el renglón, para ver cómo está escrito su nombre.
+ */
+function llevarA(renglon: Element | null, termino: boolean): void {
+  if (!renglon) return;
+  const r = renglon.getBoundingClientRect(), suyo = (document.querySelector(".lst-yo") ?? $("l-buscar")).getBoundingClientRect();
+  const centrado = r.top - (innerHeight - r.height) / 2;
+  scrollBy({ top: termino ? centrado : Math.min(centrado, suyo.top - 8), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/**
+ * En Android, el botón de atrás cierra el teclado y el campo no se entera: sigue activo y no avisa nada. Lo que se ve de la página crece de
+ * golpe, más de lo que crece cuando se esconde la barra del navegador. Con dos dedos también crece, y por eso cuenta el acercamiento.
+ */
+function alCerrarElTeclado(f: () => void): void {
+  const v = window.visualViewport;
+  if (!v) return;
+  const alto = (): number => v.height * v.scale;
+  let menos = alto();
+  v.addEventListener("resize", () => {
+    const hay = alto(), cerro = hay > menos + 120;
+    menos = cerro ? hay : Math.min(menos, hay);
+    if (cerro) f();
+  });
 }
 
 /** La lista llegó ya sellada, o cerrada sin sello (`?sellada=1` o `?sellada=sin`): ya no se puede arreglar. */
@@ -140,7 +168,23 @@ async function main(): Promise<void> {
     $("l-ok").style.display = "block";
     if (names.some((n) => esLineaDePersona(n))) sinBuscador();
     pintar();
-    $<HTMLInputElement>("l-buscar").addEventListener("input", buscarAhora);
+    const campo = $<HTMLInputElement>("l-buscar");
+    // Quien ya recorrió la lista por su cuenta después de escribir se queda donde está. Buscar, en el teclado, siempre lleva.
+    let recorrio = false;
+    for (const e of ["touchmove", "wheel"]) document.addEventListener(e, () => (recorrio = true), { passive: true });
+    campo.addEventListener("input", () => {
+      recorrio = false;
+      buscarAhora();
+    });
+    // Terminó: cerró el teclado, salió del campo o tocó Buscar en el teclado, que también lo cierra.
+    campo.addEventListener("change", () => recorrio || buscarAhora(true));
+    const termino = (): void => {
+      recorrio = false;
+      buscarAhora(true);
+      campo.blur();
+    };
+    campo.addEventListener("keydown", (e) => void (e.key === "Enter" && !e.isComposing && termino()));
+    alCerrarElTeclado(() => document.activeElement === campo && campo.value.trim() && !recorrio && termino());
     const avisar = document.getElementById("l-avisar");
     const aMano = document.getElementById("l-avisar-a-mano");
     if (avisar instanceof HTMLButtonElement && aMano) enlazarAvisar(avisar, () => $<HTMLInputElement>("l-buscar").value, aMano);

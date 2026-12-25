@@ -70,8 +70,9 @@ describe("la cabina de la lista para buscarse", () => {
 
 describe("buscarse en la lista por palabras (#528)", () => {
   beforeEach(() => {
-    // jsdom no trae scrollIntoView, que la lista usa para llevar la vista al primer resultado.
-    Element.prototype.scrollIntoView = () => undefined;
+    // jsdom no se desplaza ni sabe de movimiento reducido.
+    vi.stubGlobal("scrollBy", () => undefined);
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
   });
   const buscarCon = async (q: string): Promise<string> => {
     const campo = document.getElementById("l-buscar") as HTMLInputElement;
@@ -89,6 +90,105 @@ describe("buscarse en la lista por palabras (#528)", () => {
     expect(await buscarCon("Villarroel Maria")).toBe("Estás en el puesto 2 de 3");
     expect(await buscarCon("OBrien")).toBe("Estás en el puesto 3 de 3");
     expect(marcadas()).toEqual(["Sean O'Brien"]);
+  });
+
+  it("lleva hasta el nombre sin sacar de la pantalla el campo ni el muñeco de quien escribe", async () => {
+    const mueve = vi.fn();
+    vi.stubGlobal("scrollBy", mueve);
+    vi.stubGlobal("innerHeight", 664);
+    h.names = Array.from({ length: 60 }, (_, i) => `Persona ${i + 1}`);
+    await montar();
+    const yo = document.createElement("span"), en = (el: Element | null, top: number, height: number): void => void (el && (el.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect));
+    yo.className = "lst-yo";
+    document.body.prepend(yo);
+    en(yo, 200, 86);
+    document.querySelectorAll("#l-lista li").forEach((li, i) => en(li, 500 + 60 * i, 50));
+    // Cerca, queda en el medio de la pantalla.
+    await buscarCon("Persona 3");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 192, behavior: "smooth" });
+    en(yo, 400, 86);
+    await buscarCon("Persona 3");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 620 - 307, behavior: "smooth" });
+    // Lejos, hasta donde el muñeco sigue entero.
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    await buscarCon("Persona 57");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 392, behavior: "auto" });
+    // Al terminar de escribir, hasta su renglón: ahí ve cómo está escrito su nombre.
+    const campo = document.getElementById("l-buscar") as HTMLInputElement, hastaElRenglon = { top: 500 + 60 * 56 - 307, behavior: "auto" };
+    campo.dispatchEvent(new Event("change"));
+    expect(mueve).toHaveBeenLastCalledWith(hastaElRenglon);
+    await buscarCon("Persona 57");
+    expect(mueve).toHaveBeenLastCalledWith({ top: 392, behavior: "auto" });
+    campo.focus();
+    campo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(mueve).toHaveBeenLastCalledWith(hastaElRenglon);
+    expect(document.activeElement).not.toBe(campo);
+  });
+
+  it("al terminar, quien ya recorrió la lista por su cuenta se queda donde está. Buscar en el teclado sí lo lleva", async () => {
+    const mueve = vi.fn(), ve = Object.assign(new EventTarget(), { height: 380, scale: 1 });
+    vi.stubGlobal("scrollBy", mueve);
+    vi.stubGlobal("visualViewport", ve);
+    h.names = Array.from({ length: 60 }, (_, i) => `Persona ${i + 1}`);
+    await montar();
+    const campo = document.getElementById("l-buscar") as HTMLInputElement;
+    for (const como of ["touchmove", "wheel"]) {
+      campo.focus();
+      await buscarCon("Persona 57");
+      mueve.mockClear();
+      document.body.dispatchEvent(new Event(como, { bubbles: true }));
+      ve.height = 664;
+      ve.dispatchEvent(new Event("resize"));
+      campo.dispatchEvent(new Event("change"));
+      expect(mueve, como).not.toHaveBeenCalled();
+      ve.height = 380;
+      ve.dispatchEvent(new Event("resize"));
+    }
+    campo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(mueve).toHaveBeenCalled();
+    // Otra letra es otra búsqueda.
+    document.body.dispatchEvent(new Event("touchmove", { bubbles: true }));
+    await buscarCon("Persona 5");
+    mueve.mockClear();
+    campo.dispatchEvent(new Event("change"));
+    expect(mueve).toHaveBeenCalledTimes(1);
+  });
+
+  it("en Android, cerrar el teclado con el botón de atrás también lleva hasta el nombre", async () => {
+    const ve = Object.assign(new EventTarget(), { height: 664, scale: 1 }), mueve = vi.fn();
+    vi.stubGlobal("visualViewport", ve);
+    vi.stubGlobal("scrollBy", mueve);
+    h.names = Array.from({ length: 60 }, (_, i) => `Persona ${i + 1}`);
+    await montar();
+    const campo = document.getElementById("l-buscar") as HTMLInputElement, queda = (alto: number, scale = 1): void => {
+      Object.assign(ve, { height: alto / scale, scale });
+      ve.dispatchEvent(new Event("resize"));
+    };
+    campo.focus();
+    queda(380);
+    await buscarCon("Persona 57");
+    mueve.mockClear();
+    // Aparece la barra del navegador, o acerca la página con dos dedos: sigue escribiendo.
+    queda(436);
+    queda(380, 2);
+    queda(380);
+    expect(mueve).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(campo);
+    // Se cierra de a poco.
+    for (const alto of [440, 480]) queda(alto);
+    expect(mueve).not.toHaveBeenCalled();
+    queda(560);
+    expect(mueve).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).not.toBe(campo);
+    queda(664);
+    expect(mueve).toHaveBeenCalledTimes(1);
+    // Sin nada escrito, o si ya no estaba en el campo, la página no se mueve.
+    campo.value = "";
+    for (const alto of [380, 664]) { campo.focus(); queda(alto); }
+    campo.value = "Persona 57";
+    campo.blur();
+    for (const alto of [380, 664]) queda(alto);
+    expect(mueve).toHaveBeenCalledTimes(1);
   });
 
   it("sin coincidencias sugiere probar solo con el apellido, en los dos idiomas", async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { cascada } from "../ventanas/cascada-prueba";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
@@ -76,7 +77,8 @@ describe("dónde va cada quien", () => {
     expect([letra(14, 738, 772), letra(3, 738, 772)]).toEqual(["18px", "30px"]);
   });
   it("si diez no entran en un celular van de a dos por renglón, y en la compu siguen como estaban", () => {
-    for (const [ancho, alto, dos] of [[360, 640, true], [844, 390, true], [1366, 768, false]] as const) {
+    // Con el zoom al 200 % en un celular, de a dos quedaba una letra por renglón.
+    for (const [ancho, alto, dos] of [[360, 640, true], [844, 390, true], [1366, 768, false], [195, 422, false], [206, 392, false]] as const) {
       vi.stubGlobal("innerWidth", ancho);
       vi.stubGlobal("innerHeight", alto);
       const tabla = tablaDeGanadores(ganan(16));
@@ -85,6 +87,23 @@ describe("dónde va cada quien", () => {
       acomodarLaTabla(tabla);
       expect(tabla.classList.contains("sg-dos"), `${ancho} por ${alto}`).toBe(dos);
     }
+  });
+  it("con el zoom al 200 % en un celular, el QR no le saca el ancho a los nombres", () => {
+    const css = readFileSync(join(process.cwd(), "src/ui/show/despues.css"), "utf8"), suyas = /@media \(max-width: 260px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    // Tres veces `#_`: quien-falta.css dice lo contrario y puede llegar después.
+    expect(suyas).toMatch(/:is\(\.sala\.sg-con-qr, #_#_#_\) \{ --sg-lq: 56px; \}/);
+    expect(suyas).toMatch(/:is\(\.sg-con-qr \.sg-titulo, #_#_#_\) \{ margin-top: 56px; padding: 0; font-size: 22px; \}/);
+    expect(suyas).toMatch(/:is\(\.sg-con-qr :is\(\.sg-tabla, \.sg-tabla li\), #_#_#_\) \{ min-height: 0; margin-left: 0; \}/);
+    // La figura y el dibujo del premio, al lado, mandaban el nombre a otro renglón, que no se llegaba a ver.
+    expect(suyas).toMatch(/\.sg-tabla :is\(\.sg-quien, \.sg-cosa\), #_#_#_\) \{ display: none; \}/);
+  });
+  it("al 200 % y con las barras del navegador, el alto es del primer nombre: entre cuántos salió se ve solo si entra", () => {
+    const escena = document.createElement("div");
+    escena.innerHTML = '<div class="sala sg sg-todos sg-con-qr"><h2 class="sg-titulo">Ganaron<small class="sg-entre">Salieron entre 14 personas</small></h2></div>';
+    document.body.replaceChildren(escena);
+    const se = (ancho: number, alto: number): string | null => cascada(["src/ui/show/show.css", "src/ui/show/ganaron.css", "src/ui/show/despues.css"], { ancho, alto })(escena.querySelector(".sg-entre") as Element, "display");
+    expect(se(195, 332)).toBe("none");
+    for (const [ancho, alto] of [[195, 422], [390, 844], [844, 390], [1366, 768]] as const) expect(se(ancho, alto), `${ancho} por ${alto}`).not.toBe("none");
   });
   it("cada nombre lleva lo que mide su palabra más larga: la letra se achica antes de partirla", () => {
     const [li] = tablaDeGanadores([{ nombre: "Maximiliano Paz", clave: null, premio: "", lugar: 0 }], { turnos: true }).children, b = li?.querySelector<HTMLElement>(".pantalla-nombre");

@@ -12,6 +12,7 @@ import { EN_ALTO, LUGAR, medidas } from "../personajes/figuras";
 import { figuraSvg, LADO_DE_POSE } from "../personajes/svg";
 import type { Dibujo } from "../premios-vivos/dibujos";
 import { premioSvg } from "../premios-vivos/svg";
+import { EN_ALTA, EN_CORTA, PARADO } from "../ui/vitrina/formas";
 import { archivoDeQuienLevanta, GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./muestras";
 
 export { icono, type Icono } from "./iconos";
@@ -124,16 +125,19 @@ export function estrellas(cuantas = 40): string {
 export type Mundo = "race" | "toborochi";
 /** Un celular o una tableta parada, de pantalla fina, donde la foto común se estiraba al doble. La herramienta pide la misma foto (`ui/mundo/escenario.ts`). */
 export const FINA = "(max-width: 760px) and (min-resolution: 1.5dppx), (orientation: portrait) and (max-width: 1100px) and (min-resolution: 1.5dppx)";
+/** Un celular parado de pantalla fina: la foto de la largada, la misma que pide la herramienta (`ui/vitrina/formas.ts`). */
+const LARGADAS = [["largada-corta", EN_CORTA], ["largada", EN_ALTA], ["largada-baja", ""]].map(([forma, donde = ""]) =>
+  [forma as string, donde.split(", ").map((una) => [PARADO, "(min-resolution: 1.5dppx)", una].filter(Boolean).join(" and ")).join(", ")] as const);
 /** Toda pantalla más ancha que un celular parado. La de 1.600 puntos pesaba menos de la mitad y se veía lavada también en una compu de 1366: queda solo para quien no elige entre fotos. */
 export const GRANDE = "(min-width: 761px)";
 /**
  * Un mundo de fondo, a pantalla completa. Es una foto del juego en 3D: una acostada y una parada, de noche y de día, y cada una en dos
  * tamaños. El navegador baja una sola, la primera que le va: en un celular de pantalla fina y en un monitor grande, la que no se estira.
- * `primero` es lo que se ve al abrir la página, y se pide antes que todo.
+ * `primero` es lo que se ve al abrir la página, y se pide antes que todo. `enLaHerramienta`: después sigue en la herramienta, con la misma foto.
  */
-export function mundo(cual: Mundo, { primero = false }: { primero?: boolean } = {}): string {
+export function mundo(cual: Mundo, { primero = false, enLaHerramienta = false }: { primero?: boolean; enLaHerramienta?: boolean } = {}): string {
   const f = (forma: string, dia: boolean): string => `/mundos/${cual}-${forma}${dia ? "-light" : ""}.webp`;
-  const formas = [["nitida", FINA], ["alto", "(max-width: 760px)"], ["grande", GRANDE], ["ancho", ""]] as const;
+  const formas = [...(enLaHerramienta ? LARGADAS : []), ["nitida", FINA], ["alto", "(max-width: 760px)"], ["grande", GRANDE], ["ancho", ""]];
   const fuentes = [true, false].flatMap((dia) => formas.map(([forma, pantalla]) => {
     // Una pantalla puede ser de dos maneras, y el tema va en las dos.
     const media = pantalla.split(", ").map((una) => [dia ? "(prefers-color-scheme: light)" : "", una].filter(Boolean).join(" and ")).join(", ");

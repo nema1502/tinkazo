@@ -10,6 +10,8 @@ import type { Escucha, Sala } from "../../sala/cliente";
  */
 const h = vi.hoisted(() => ({ escucha: null as Escucha | null, quitados: [] as number[], sinPieza: 0, pedidas: 0 }));
 vi.mock("../../games/webgl", () => ({ hasWebGL: () => true }));
+// Acá nadie mira los retratos. Sin esto se seguían moldeando con la prueba ya terminada, y a veces fallaban sin su página.
+vi.mock("../../games/tres/gente/aparato", async (orig) => ({ ...(await orig<typeof import("../../games/tres/gente/aparato")>()), vanLosRetratos: () => false }));
 vi.mock("../sin-cuenta", async (orig) => ({ ...(await orig<typeof import("../sin-cuenta")>()), sinCuentaElegido: () => true }));
 vi.mock("../qr", () => ({ pintarQr: async () => true, precargarQr: async () => undefined }));
 vi.mock("../../sala/cifra", async (orig) => ({ ...(await orig<typeof import("../../sala/cifra")>()), descifrarNombre: async (_: string, dato: string) => dato }));

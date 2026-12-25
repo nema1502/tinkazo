@@ -56,7 +56,7 @@ export function portada(html: string, c: Contexto): string {
   const pregunta = (n: number): string => `<details class="s-panel">${tx(t, "summary", `faq${n}q`)}${n === 5 ? txHtml(t, "p", "faq5a") : tx(t, "p", `faq${n}a`)}</details>`;
   // Vive en la página de la herramienta, y muchos premios están abajo o no se ven en una pantalla chica: ninguno se pide al abrir.
   const nueva = premiosAlAcercarse(`<div class="s-portada portada-only">
-  <section class="s-esc s-hero">${mundo("race", { primero: true })}
+  <section class="s-esc s-hero">${mundo("race", { primero: true, enLaHerramienta: true })}
     <div class="s-flotan" aria-hidden="true">${premio("polera", "s-f1")}${premio("usdc", "s-f2")}${premio("termo", "s-f3")}${premio("torta", "s-f4")}</div>
     <div class="s-dentro">
       ${tx(t, "h1", "sH1", "s-titulo")}

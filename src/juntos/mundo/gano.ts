@@ -84,6 +84,12 @@ export function loDeAbajo(caja: HTMLElement, alto: number): number {
   return y > 0 ? Math.min(alto - y, alto * LO_MAS_ABAJO) : 0;
 }
 
+/** Dónde empieza el renglón de En vivo y del parlante: en un teléfono con muesca, debajo de ella (vivo.css). */
+export function loDeArriba(caja: HTMLElement): number {
+  const fila = caja.closest("#vivo")?.querySelector(".espera-top");
+  return fila ? Number.parseFloat(getComputedStyle(fila).top) || 0 : 0;
+}
+
 /**
  * La persona del lugar `k` con su premio en alto, en un lienzo a pantalla completa. `desde` es cuándo fue el golpe (reloj
  * monótono): si el show la acaba de mostrar, sigue bailando sin un salto. Sin él, la escena entra entera. Lo que baja puede tardar: si
@@ -120,7 +126,7 @@ export async function pintarAQuienGano(caja: HTMLElement, s: LoQueSalio, k: numb
     lienzo.width = Math.round(innerWidth * dpr);
     lienzo.height = Math.round(innerHeight * dpr);
     abajo = loDeAbajo(caja, innerHeight);
-    e = armarEscena({ ...datos(), abajo, munecos: ellos }, innerWidth, innerHeight, medirTexto);
+    e = armarEscena({ ...datos(), abajo, muesca: loDeArriba(caja), munecos: ellos }, innerWidth, innerHeight, medirTexto);
     pintar(ahora());
   };
   medir();

@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const abre = vi.hoisted(() => vi.fn());
 vi.mock("../../ui/compartir", () => ({ abrirSorteo: abre }));
 vi.mock("../../ui/show/show", () => ({ gentioDe: () => ({ persona: (n: string) => n }), datosDeGano: () => ({}), medirTexto: () => 0, munecosDelFinal: () => ({ gana: null, dorados: null, llegaron: new Map(), gente: () => null }), traerLosDelFinal: async () => undefined, DORADO: 1 }));
-vi.mock("../../ui/show/escena", () => ({ armarEscena: () => ({}), pintarGano: () => undefined }));
+const armar = vi.hoisted(() => vi.fn((_d: object) => ({})));
+vi.mock("../../ui/show/escena", () => ({ armarEscena: armar, pintarGano: () => undefined }));
 vi.mock("../../ui/show/ganaron", () => ({}));
 
 import { mandarMiFoto, pintarAQuienGano, type LoQueSalio } from "./gano";
@@ -40,6 +41,17 @@ describe("la escena de quien ganó", () => {
     await va;
     expect(caja.querySelector("canvas")).toBeNull();
     lienzo.mockRestore();
+  });
+
+  it("en un teléfono con muesca, la escena sabe dónde empieza el renglón de arriba", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform: () => undefined } as never);
+    for (const [arriba, espera] of [["47px", 47], ["12px", 12], ["", 0]] as const) {
+      document.body.innerHTML = `<main id="vivo"><div class="espera-top" style="position: fixed${arriba && `; top: ${arriba}`}"></div><div id="caja"></div></main>`;
+      armar.mockClear();
+      await pintarAQuienGano(document.getElementById("caja") as HTMLElement, s, 0, null, () => true);
+      expect(armar.mock.calls[0]?.[0], arriba).toMatchObject({ muesca: espera });
+    }
+    vi.restoreAllMocks();
   });
 
   it("sin dónde dibujarla lo dice, y no deja un lienzo vacío encima del nombre", async () => {

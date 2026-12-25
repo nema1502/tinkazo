@@ -4,8 +4,9 @@ import { oirElToqueDeSellar, SIN_CAPTURA, SIN_PORTADA, UNA_SOLA_CAPTURA } from "
 import { SELECTOR } from "../recomendar";
 import { entorno3D } from "../../games/engine";
 import { fotoDeEdicion } from "../../games/mundo/imagenes";
-import { montarEnVivo, type EnVivo } from "../vitrina/en-vivo";
-import { azar, enLaCompu, enLosDosTemas, monitorGrande, nodo, pantallaFina, parada, quieto } from "./piezas";
+import { figurasEn, ponerEnSuCuadro, ponerSuFoto, suFoto } from "../vitrina/cuadro";
+import { conTeclado, montarEnVivo, type EnVivo } from "../vitrina/en-vivo";
+import { azar, enLosDosTemas, nodo, pantallaFina, quieto } from "./piezas";
 
 /**
  * El lugar (#773): el juego elegido ocupa el fondo de la herramienta. Primero su imagen y, con la página quieta, el mismo juego en
@@ -47,8 +48,6 @@ const PISO: readonly [string, string] = ["#3a2438", "#ecd9c0"];
 /** Lo que dura cada entrada antes de soltar el juego anterior. */
 const DURA: Readonly<Record<Entrada, number>> = { ya: 0, entra: 680, pasa: 60 };
 const MOTAS = 16;
-/** Un celular bajo: los puntos y Sorprendeme caen más abajo, y las figuras bajan con ellos para que no las tapen. En px del lugar. */
-const BAJA = 440;
 
 /** Corre `f` con la página ya cargada y quieta. Devuelve cómo cancelarlo. */
 function conCalma(f: () => void): () => void {
@@ -65,17 +64,15 @@ const chica = (juego: Game, tema: string): string => `/juegos/${SIN_PORTADA.has(
 
 /**
  * La que baja esta pantalla. La chica, estirada a la pantalla entera, se ve borrosa: va solo con ahorro de datos o una conexión lenta, y en
- * los juegos que salieron del selector. En los demás, la foto nítida con la forma del lugar (`src/sitio/mundos/`): ancha en la compu y con el
- * celular acostado, y en una pantalla parada, fina o más ancha que un celular, parada y al doble. La casi cuadrada, estirada ahí, se veía borrosa:
- * queda para un celular parado común, salvo en la carrera y el Toborochi, que tienen su alta y su grande. Si la portada ya la pidió, con su misma dirección: así no baja otra vez.
+ * los juegos que salieron del selector. En los demás, la foto nítida con la forma del lugar (`suFoto`, `../vitrina/cuadro.ts`). Si la portada ya
+ * pidió la misma, va con su dirección: así no baja otra vez.
  */
 function imagen(juego: Game, tema: string): string {
   const { ahorroDeDatos, conexion } = entorno3D(), deEdicion = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? fotoDeEdicion(juego) : null;
   // Una edición se ve en su lugar, sin nadie: la gente de la lista se para adelante.
   if (deEdicion) return deEdicion;
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
-  const enDosFormas = juego === "race" || juego === "toborochi";
-  const de = `/mundos/${juego}${parada() ? (pantallaFina() || monitorGrande() ? "-nitida" : enDosFormas ? "-alto" : "") : enDosFormas && monitorGrande() ? "-grande" : "-ancho"}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
+  const de = `/mundos/${juego}${suFoto(juego)}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
   return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
 }
 
@@ -105,6 +102,21 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
   }
   fondo.append(capas, nodo("div", "mu-luz"), motas, nodo("div", "mu-rayas"));
   const fuera = new AbortController();
+  let actual: Game | null = null;
+  let esta: HTMLElement | null = null;
+  /** El ancho con que se acomodó. */
+  let ancho = 0;
+  const acomodar = (): void => {
+    ancho = innerWidth;
+    ponerEnSuCuadro(capas);
+    if (esta) ponerSuFoto(esta, (tema) => imagen(actual as Game, tema));
+  };
+  const refrescar = (): void => {
+    // El teclado achica la pantalla: mientras se escribe, el lugar queda como estaba. Si se giró, no.
+    if (innerWidth !== ancho || !conTeclado()) acomodar();
+    if (esta) enVivo.mostrar(esta, actual as Game);
+  };
+  addEventListener("resize", refrescar, { signal: fuera.signal });
 
   const enVivo: EnVivo = montarEnVivo(capas, {
     nombres: parseNames,
@@ -113,8 +125,7 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
     seVe: () => op.seVe() && !document.hidden,
     quieta: conCalma,
     alSellar: oirElToqueDeSellar,
-    // En el celular, debajo del nombre y arriba de los premios. En la compu, a lo ancho y grande, detrás de todo.
-    figuras: (w, h) => (enLaCompu() || w > h ? { x0: w * 0.07, y0: h * 0.2, x1: w * 0.93, y1: h * 0.8 } : { x0: 10, y0: h * (h < BAJA ? 0.47 : 0.36), x1: w - 10, y1: h * (h < BAJA ? 0.84 : 0.8) }),
+    figuras: figurasEn,
   });
   document.addEventListener("visibilitychange", () => enVivo.mirar(), { signal: fuera.signal });
   // Las imágenes de los otros juegos nunca le ganan a la que se ve. Cuando esa ya está y la página quedó quieta, las de los dos de al
@@ -147,10 +158,9 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
     for (const e of ["load", "error"]) suya.addEventListener(e, seguir, { signal: oido.signal });
   };
 
-  let actual: Game | null = null;
-  let esta: HTMLElement | null = null;
   return {
     mostrar(juego, como, desde = null) {
+      acomodar();
       if (juego === actual && como === "ya" && esta) return enVivo.mostrar(esta, juego);
       actual = juego;
       const viejas = [...capas.children];
@@ -178,9 +188,7 @@ export function montarEscenario(fondo: HTMLElement, op: { seVe: () => boolean })
       lasDeAlLado(nueva, juego);
     },
     acercarse: () => void (pantallaFina() || adelantar(() => SELECTOR, false)),
-    refrescar() {
-      if (esta && actual) enVivo.mostrar(esta, actual);
-    },
+    refrescar,
     mirar: () => enVivo.mirar(),
     soltar() {
       fuera.abort();

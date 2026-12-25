@@ -118,6 +118,15 @@ describe("el patio lleva su luz pintada", () => {
     expect(z.reduce((m, v) => Math.max(m, v), 0)).toBeGreaterThan(4600);
   }, 20000);
 
+  it("el cielo sigue por debajo del horizonte: con la cámara muy lejos, entre los cerros se veía negro", () => {
+    for (const tema of TEMAS) {
+      const { pos } = moldeDelCielo(tema);
+      let bajo = 0;
+      for (let i = 0; i < pos.length; i += 3) bajo = Math.min(bajo, Math.atan2(pos[i + 1]!, Math.hypot(pos[i]!, pos[i + 2]!)));
+      expect(bajo).toBeLessThan(-0.25);
+    }
+  });
+
   it("con la misma hora sale el mismo patio", () => {
     expect(moldeDeLaCasa("oscuro").col).toEqual(moldeDeLaCasa("oscuro").col);
   }, 20000);

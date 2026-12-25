@@ -42,8 +42,8 @@ export interface DatosDeGano {
   readonly ejemplo: boolean;
   /** Con el logo de quien organiza, que en el celular parado va arriba de la persona. */
   readonly logo?: boolean;
-  /** Con el nombre del evento, que también va arriba. */
-  readonly evento?: boolean;
+  /** El nombre del evento, que también va arriba. */
+  readonly evento?: string;
   /** Entre cuántos salió. En el celular parado va en la placa, debajo del nombre. En las demás pantallas, al lado del QR. */
   readonly entre: string;
   /** Cuánto ocupa desde abajo lo que la página pone encima, si ya lo midió. Sin esto, lo que reserva `disposicion.ts`. */

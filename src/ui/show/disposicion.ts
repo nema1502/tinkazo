@@ -44,8 +44,11 @@ export interface Disposicion {
   readonly qr: Caja | null;
   /** Donde está parada la gente. Su piso es el borde de la placa. */
   readonly tarima: Caja;
-  /** En el mundo del juego, hasta dónde llega lo que tapa arriba a la izquierda: con la pantalla acostada, el aviso del ejemplo y el logo, y parada, el QR. */
-  readonly esquina: { readonly w: number; readonly h: number } | null;
+  /**
+   * En el mundo del juego, hasta dónde llega cada cosa que tapa arriba a la izquierda. Parada, el QR. Acostada, el aviso del ejemplo, el logo y el
+   * nombre del evento. En un celular acostado van aparte el aviso, y lo que va debajo de él, que es mucho más angosto.
+   */
+  readonly esquinas: readonly { readonly w: number; readonly h: number }[];
   /** Cuánto mide una celda de quien ganó. */
   readonly figura: number;
   /** Lo que se le dice en grande a quien mira, si ganó: el medio y la línea de base. */
@@ -163,6 +166,12 @@ export const ANTES_DEL_PREMIO = { trasElRotulo: 0.36, dibujo: 1.5, trasElDibujo:
 export const altoDelLogo = (H: number, parado = false): number => Math.max(28, H * (parado ? 0.07 : 0.1));
 /** Lo que ocupa nuestra firma, debajo del logo. */
 const FIRMA = 26;
+/**
+ * Lo más ancho que es un logo (`LOGO_PROPORCION`), con su placa y con lugar para la firma, contra su alto. Hasta dónde llega el aviso
+ * de arriba de él. Y lo más a la derecha que empieza en un celular acostado, con la muesca de
+ * ese lado: los que la tienen son más del doble de anchos que altos.
+ */
+const LOGO_A_LO_ANCHO = 3.6, AVISO = 72, TRAS_LA_MUESCA = 62;
 /** Hasta dónde llega el botón de cerrar en el celular parado, con su aire. */
 const CERRAR = 64;
 /** La letra de al lado del QR, y cuántas veces ella hace falta a lo ancho para que se lea. */
@@ -176,8 +185,8 @@ export interface QueSeDispone {
   readonly ejemplo?: boolean;
   /** Con el logo de quien organiza: en el celular parado va arriba, y la persona con su premio le deja lugar. */
   readonly logo?: boolean;
-  /** Con el nombre del evento arriba (`../../evento-ahora/cinta.css`). */
-  readonly evento?: boolean | undefined;
+  /** El nombre del evento, que va arriba (`../../evento-ahora/cinta.css`). */
+  readonly evento?: string | undefined;
   /** El primer renglón de la placa: Ganó, lo que se lleva y cuál de los iguales es. */
   readonly premio?: { readonly rotulo: string; readonly nombre: string; readonly cual: string } | null;
   /** Arriba de todo y en grande, para quien mira y ganó. */
@@ -200,21 +209,22 @@ const LA_PERSONA = 170;
 const LO_MENOS = 110;
 /** Al costado de ella y no arriba, la letra más chica que se lee de un vistazo y el aire con lo que tiene al lado. */
 const AL_LADO = 26, AIRE = 12;
-function dondeVaElTitular(texto: string, W: number, piso: number, retrato: boolean, medir: Medir): { x: number; y: number; px: number; hasta: number } | null {
-  const de100 = medir(texto, 100), solo = Math.floor(Math.min(((W * 0.88) / de100) * 100, 96, piso * 0.2));
-  if (retrato && piso - RENGLON - solo * 1.1 >= LA_PERSONA) return { x: W / 2, y: RENGLON + solo * 0.86, px: solo, hasta: RENGLON + solo * 1.1 };
-  if (retrato ? piso - RENGLON < LO_MENOS : piso - RENGLON < LA_PERSONA) {
+/** `baja`: lo que la muesca corre para abajo a ese renglón. */
+function dondeVaElTitular(texto: string, W: number, piso: number, retrato: boolean, medir: Medir, baja: number): { x: number; y: number; px: number; hasta: number } | null {
+  const renglon = RENGLON + baja, de100 = medir(texto, 100), solo = Math.floor(Math.min(((W * 0.88) / de100) * 100, 96, piso * 0.2));
+  if (retrato && piso - renglon - solo * 1.1 >= LA_PERSONA) return { x: W / 2, y: renglon + solo * 0.86, px: solo, hasta: renglon + solo * 1.1 };
+  if (retrato ? piso - renglon < LO_MENOS : piso - renglon < LA_PERSONA) {
     if (retrato) return null;
     // Acostado sobra ancho y falta alto: va a la derecha de ella, que se queda con todo. Debajo del parlante si hay lugar, o a su izquierda.
     const desde = W / 2 + (piso * 0.97 * 76) / 92 / 2 + AIRE, cabe = (hasta: number, alto: number): number => Math.floor(Math.min(((hasta - desde) / de100) * 100, alto * 0.8, 64));
-    const abajo = cabe(W - AIRE, piso - RENGLON), arriba = cabe(W - PARLANTE - AIRE, piso - AIRE), deAbajo = abajo >= arriba, px = Math.max(abajo, arriba);
+    const abajo = cabe(W - AIRE, piso - renglon), arriba = cabe(W - PARLANTE - AIRE, piso - AIRE), deAbajo = abajo >= arriba, px = Math.max(abajo, arriba);
     if (px < AL_LADO) return null;
-    const medio = deAbajo ? (RENGLON + piso) / 2 : (AIRE + piso) / 2;
+    const medio = deAbajo ? (renglon + piso) / 2 : (AIRE + piso) / 2;
     return { x: (desde + W - AIRE - (deAbajo ? 0 : PARLANTE)) / 2, y: medio + px * 0.36, px, hasta: 0 };
   }
   // No hay tanto alto: entre las dos cosas de arriba. En uno muy angosto el cartel de en vivo no está.
   const izq = W < 380 ? 14 : EN_VIVO, der = retrato ? PARLANTE : EN_VIVO, px = Math.floor(Math.min(((W - izq - der) / de100) * 100, 46));
-  return { x: retrato ? izq + (W - izq - der) / 2 : W / 2, y: RENGLON / 2 + 5 + px * 0.34, px, hasta: RENGLON };
+  return { x: retrato ? izq + (W - izq - der) / 2 : W / 2, y: baja + RENGLON / 2 + 5 + px * 0.34, px, hasta: renglon };
 }
 
 export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): Disposicion {
@@ -232,7 +242,7 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const paraElNombre = retrato ? H * 0.17 : H * (bajo ? 0.215 : 0.185);
   // El renglón de abajo del nombre, con la letra más grande que entra y nunca menos de 14. Si ni así entra, no va: el lugar es de ella.
   const pie = retrato && d.pie && medir(d.pie, 14) <= w - 2 * padX ? acotar(17 * escala, 14, ((w - 2 * padX) / medir(d.pie, 100)) * 100) : 0, altoPie = pie * 1.5;
-  const armar = (altoDelNombre: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquina" | "evento"> => {
+  const armar = (altoDelNombre: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquinas" | "evento"> => {
     const base = padY + g1 * 1.2 + altoPie + padAbajo, altoDePlaca = base + altoDelNombre;
     // El QR mide el alto de la placa, así el nombre se queda con todo lo demás.
     const ladoQr = d.conQr && !retrato ? altoDePlaca - 2 * H * 0.018 : 0, delQr = ladoQr ? ladoQr + H * 0.03 : 0;
@@ -264,20 +274,25 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   };
   const base = armar(paraElNombre), { y } = base.placa;
   // La tarima ocupa todo lo de arriba, con un poco de aire: ahí la persona levanta su premio.
-  const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir) : null;
   // Parado, Cerrar está siempre arriba a la derecha: en el mundo del juego la gente empieza debajo.
   const baja = Math.max(0, (d.muesca ?? 0) - 12);
+  const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir, baja) : null;
   // Las medidas del QR del celular parado, del logo y del aviso, en dos renglones, son las de show.css, y la del nombre del evento, 1,9 veces
   // su letra, la de su hoja. Parado va en su renglón, debajo del QR y del logo, y la persona empieza debajo de él. Si así no se la ve, no va.
   // En cuadritos ella, con su premio en alto, llega a dos tercios de la tarima: se agranda, y queda igual debajo de él. Acostado va a la
   // izquierda, y su hoja lo corta antes de donde empieza ella.
-  const alQr = 20 + 92 * escala, logo = d.logo ? 14 + altoDelLogo(H, retrato) + (retrato ? FIRMA : Math.max(FIRMA, H * 0.032)) : 0;
-  const ey = retrato ? baja + alQr : Math.max(14, logo + 4), eh = 1.9 * acotar(W * 0.015, 16, 30), conEvento = d.evento && (!retrato || y - ey - eh > LO_MENOS);
-  const arriba = titular ? titular.hasta : retrato ? Math.max(conEvento ? y - (y - ey - eh - 4) * (d.enElMundo ? 1 : 1.35) : 0, baja + Math.max(d.enElMundo ? CERRAR : 0, (d.ejemplo ? 72 : 0) + logo)) : 0;
+  const alQr = 20 + 92 * escala, logo = d.logo ? 14 + altoDelLogo(H, retrato) + (retrato ? FIRMA : Math.max(FIRMA, H * 0.032)) : 0, bajoElAviso = (d.ejemplo ? AVISO : 0) + logo;
+  const ey = retrato ? baja + alQr : Math.max(14, logo + 4), letra = acotar(W * 0.015, 16, 30), eh = 1.9 * letra, conEvento = d.evento && (!retrato || y - ey - eh > LO_MENOS);
+  const arriba = titular ? titular.hasta : retrato ? Math.max(conEvento ? y - (y - ey - eh - 4) * (d.enElMundo ? 1 : 1.35) : 0, baja + Math.max(d.enElMundo ? CERRAR : 0, bajoElAviso)) : 0;
   const altoTarima = Math.max(0, Math.min(y - Math.max(arriba, H * 0.012), H * (retrato ? 0.5 : d.enElMundo ? 0.7 : 0.6))), tarima = { x: retrato ? 0 : W * 0.02, y: y + 2 - altoTarima, w: retrato ? W : W * 0.96, h: altoTarima };
   const figura = Math.min((altoTarima * 0.97) / 92, (tarima.w * (retrato ? 0.92 : 0.44)) / 76);
-  const esquina = !d.enElMundo ? null
-    : retrato ? (d.conQr && !titular ? { w: alQr, h: alQr + baja } : null)
-    : d.ejemplo || logo || conEvento ? { w: 14 + W * (d.ejemplo ? 0.38 : 0.34), h: conEvento ? ey + eh : logo ? (d.ejemplo ? 70 : 0) + logo : 14 + 3.4 * acotar(W * 0.016, 16, H * 0.024) } : null;
-  return { ...base, tarima, esquina, evento: conEvento ? ey : -99, titular, figura };
+  // En un celular acostado el alto es poco: contar el logo tan ancho como el aviso dejaba un solo renglón de gente de ese lado, y cinco del otro.
+  // El nombre del evento va debajo y a veces es más ancho: lo que mide su letra, hasta donde lo corta su hoja. Si falta uno, su parte da menos.
+  const deLado = W > 2 * H ? TRAS_LA_MUESCA : 14, ancho = 14 + W * (d.ejemplo ? 0.38 : 0.34);
+  const h = conEvento ? ey + eh : logo ? bajoElAviso : 14 + 3.4 * acotar(W * 0.016, 16, H * 0.024);
+  const esquinas = !d.enElMundo ? []
+    : retrato ? (d.conQr && !titular ? [{ w: alQr, h: alQr + baja }] : [])
+    : bajo && (logo || conEvento) ? [...(d.ejemplo ? [{ w: ancho, h: AVISO }] : []), { w: Math.max(deLado + (logo - 14 - FIRMA) * LOGO_A_LO_ANCHO, Math.min(W / 2 - H * 0.29 - 12, deLado + medir(d.evento || "", letra) + 1.8 * letra + 0.2)), h }]
+    : d.ejemplo || logo || conEvento ? [{ w: ancho, h }] : [];
+  return { ...base, tarima, esquinas, evento: conEvento ? ey : -99, titular, figura };
 }

@@ -29,8 +29,8 @@
 .cara-atras .cara-medio { margin: 0 4.2%; }
 /* Quien ganó además levanta los dos puños. */
 .cara-gano .cara-atras .cara-medio { margin: 0 11%; }
-/* Con más ancho que el del cartel (560 px, también una tableta parada) el borde se ve, y a los de la punta los cortaba derecho: se funden de a poco. */
-@media (min-width: 570px) { .cara-gente { mask: linear-gradient(90deg, #0000, #000 6% 94%, #0000); } }
+/* A los de la punta el borde los cortaba derecho, el del celular también: se funden de a poco. */
+.cara-gente { mask: linear-gradient(90deg, #0000, #000 8% 92%, #0000); }
 /* Con poco alto, el lugar de cada uno sale del alto de la escena y no del ancho: acostado sobraba ancho, y los de adelante se amontonaban detrás de la persona. */
 @media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-height: 600px) {
   .cara-fila .cara-p { margin: 0 calc(var(--alta) * -.035); }

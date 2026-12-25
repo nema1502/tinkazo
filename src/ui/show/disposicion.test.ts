@@ -86,23 +86,23 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
   });
 
   it("con la pantalla acostada dice qué tapan arriba el aviso del ejemplo y el logo", () => {
-    const de = (o: object, W = 1366, H = 768) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir).esquina;
-    expect(de({})).toBeNull();
+    const de = (o: object, W = 1366, H = 768) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir).esquinas[0];
+    expect(de({})).toBeUndefined();
     expect(de({ ejemplo: true })!.w).toBeGreaterThan(1366 * 0.38);
     expect(de({ ejemplo: true, logo: true })!.h).toBeGreaterThan(de({ logo: true })!.h);
     // Parada ya se le guarda el lugar arriba de todo.
-    expect(de({ ejemplo: true }, 390, 844)).toBeNull();
+    expect(de({ ejemplo: true }, 390, 844)).toBeUndefined();
   });
 
   it("con el celular parado, el QR y Cerrar tienen su lugar: tapaban caras del público", () => {
     for (const [W, H] of [[360, 640], [390, 844], [412, 915], [768, 1024], [1080, 1920]] as const) {
       const d = disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true }, W, H, medir), qr = 12 + 92 * d.escala;
-      expect(Math.min(d.esquina!.w, d.esquina!.h), `${W}x${H}`).toBeGreaterThan(qr);
+      expect(Math.min(d.esquinas[0]!.w, d.esquinas[0]!.h), `${W}x${H}`).toBeGreaterThan(qr);
       // Cerrar mide 48 y empieza a 12.
       expect(d.tarima.y, `${W}x${H}`).toBeGreaterThanOrEqual(60);
-      expect(disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true }, W, H, medir).esquina, `${W}x${H}`).toBeNull();
+      expect(disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true }, W, H, medir).esquinas, `${W}x${H}`).toEqual([]);
       // Sin el mundo del juego atrás no hay público que tapar.
-      expect(disponer({ nombre: "Ana Paz", conQr: true }, W, H, medir).esquina, `${W}x${H}`).toBeNull();
+      expect(disponer({ nombre: "Ana Paz", conQr: true }, W, H, medir).esquinas, `${W}x${H}`).toEqual([]);
     }
   });
 
@@ -110,11 +110,47 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     for (const [W, H, muesca] of [[375, 812, 47], [390, 844, 47], [393, 852, 59], [402, 874, 62], [440, 956, 62]] as const) {
       const de = (o: object) => disponer({ nombre: "Ana Paz", conQr: true, enElMundo: true, premio: { rotulo: "Se lleva", nombre: "Bici", cual: "" }, ...o }, W, H, medir), con = de({ muesca }), sin = de({});
       expect(con.tarima.y, `Cerrar en ${W}x${H}`).toBeGreaterThanOrEqual(muesca + 48);
-      expect(con.esquina!.h, `el QR en ${W}x${H}`).toBeGreaterThan(muesca + 92 * con.escala);
-      expect(con.esquina!.w).toBe(sin.esquina!.w);
+      expect(con.esquinas[0]!.h, `el QR en ${W}x${H}`).toBeGreaterThan(muesca + 92 * con.escala);
+      expect(con.esquinas[0]!.w).toBe(sin.esquinas[0]!.w);
       // Sin muesca, o con una que no llega a los botones, nada se mueve.
       for (const poca of [0, 12]) expect(de({ muesca: poca })).toEqual(sin);
     }
+  });
+
+  it("lo que se le dice en grande a quien ganó también empieza debajo de la muesca y del renglón de los botones", () => {
+    for (const [W, H, muesca] of [[375, 812, 47], [390, 844, 47], [393, 852, 59], [402, 874, 62], [440, 956, 62], [360, 640, 24]] as const) for (const titular of ["¡Ganaste!", "You won!"]) for (const abajo of [H * 0.27, H * 0.35]) {
+      const de = (m: number) => disponer({ nombre: "Ana Paz", conQr: false, titular, abajo, muesca: m, premio: { rotulo: "Ganaste", nombre: "Bici", cual: "" } }, W, H, medir), d = de(muesca), s = d.titular!, dice = `${titular} en ${W}x${H}, ${abajo}`;
+      const arriba = s.y - s.px * 0.76, alLado = arriba < muesca + 48;
+      // O va debajo del parlante, o entre él y el borde: nunca detrás.
+      if (alLado) expect(s.x + medir(titular, s.px) / 2, dice).toBeLessThanOrEqual(W - 72);
+      expect(arriba, dice).toBeGreaterThanOrEqual(muesca - 12);
+      expect(d.tarima.y, dice).toBeGreaterThanOrEqual(s.y - 0.5);
+      expect(de(12)).toEqual(de(0));
+    }
+  });
+
+  it("en un celular acostado, el logo tapa lo que ocupa y no todo el ancho del aviso", () => {
+    const de = (o: object, W = 844, H = 390) => disponer({ nombre: "Ana Paz", conQr: false, enElMundo: true, ...o }, W, H, medir).esquinas;
+    // La placa del logo más apaisado, tres a uno, y la firma entran, también si la muesca queda de ese lado y lo corre.
+    const [solo, ...nada] = de({ logo: true });
+    expect(nada).toEqual([]);
+    expect(solo!.w).toBeGreaterThan(62 + 3 * altoDelLogo(390) * 1.15);
+    expect(solo!.w).toBeLessThan(844 * 0.25);
+    // Uno sin muesca no pierde ese lugar.
+    expect(de({ logo: true }, 667, 375)[0]!.w).toBeLessThan(667 * 0.24);
+    const [aviso, logo] = de({ logo: true, ejemplo: true });
+    expect(aviso).toEqual({ w: de({ ejemplo: true })[0]!.w, h: 72 });
+    expect(logo!.w).toBe(solo!.w);
+    expect(logo!.h).toBeGreaterThan(84 + altoDelLogo(390) + 20);
+    // El nombre del evento va debajo del logo: lo que mide, hasta donde lo corta su hoja.
+    expect(de({ logo: true, evento: "Feria" })).toEqual([{ w: solo!.w, h: solo!.h + 34.4 }]);
+    expect(de({ evento: "Feria" })[0]!.w).toBeLessThan(150);
+    expect(de({ evento: "Encuentro de fin de año de la cooperativa" })[0]!.w).toBeCloseTo(844 / 2 - 390 * 0.29 - 12, 5);
+    // En una ventana ancha y baja la letra de su hoja es más grande, y el cartel también: 1,5 centésimos del ancho, con 0,9 de aire por lado.
+    const letra = 1800 * 0.015, nombre = "Encuentro de la cooperativa";
+    expect(de({ evento: nombre }, 1800, 500)[0]!.w).toBeGreaterThanOrEqual(14 + medir(nombre, letra) + 1.8 * letra);
+    // En la compu, una sola caja, como siempre.
+    for (const o of [{ logo: true, evento: "Feria" }, { logo: true, ejemplo: true }]) expect(de(o, 1366, 768)).toHaveLength(1);
   });
 
   it("un nombre común se lee desde el fondo de la sala: más grande que el cartel de antes", () => {
@@ -188,7 +224,7 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
 
   it("el nombre del evento tiene su lugar y nunca va encima de la persona, de su cabeza ni del premio que levanta", () => {
     for (const [cual, W, H] of [...PANTALLAS, ["celular grande", 412, 915]] as const) for (const o of [{}, { logo: true }, { enElMundo: true }, { enElMundo: true, logo: true }, { muesca: 47, enElMundo: true }]) for (const conQr of [true, false]) {
-      const de = (evento: boolean) => disponer({ nombre: "Ana Lucía Quispe Rojas", conQr, pie: "Salió entre 18 personas", premio: { rotulo: "Ganó", nombre: "Termo", cual: "" }, ...o, evento }, W, H, medir);
+      const de = (hay: boolean) => disponer({ nombre: "Ana Lucía Quispe Rojas", conQr, pie: "Salió entre 18 personas", premio: { rotulo: "Ganó", nombre: "Termo", cual: "" }, ...o, evento: hay ? "Feria" : "" }, W, H, medir);
       const d = de(true), { evento: e, tarima, figura } = d, dice = `${cual}, ${JSON.stringify(o)}`;
       expect(de(false).evento, dice).toBeLessThan(-60);
       expect(e, dice).toBeGreaterThan(0);
@@ -209,11 +245,11 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
         expect(tarima, dice).toEqual(de(false).tarima);
         if ("logo" in o) expect(e, dice).toBeGreaterThan(14 + altoDelLogo(H) + 17);
         // En el mundo del juego, atrás de él no va la cara de nadie.
-        if ("enElMundo" in o) expect(d.esquina!.h, dice).toBeGreaterThanOrEqual(abajo);
+        if ("enElMundo" in o) expect(d.esquinas[0]!.h, dice).toBeGreaterThanOrEqual(abajo);
       }
     }
     // Si lo que se abre abajo la deja sin lugar, el alto es de ella y el nombre no va.
-    const apretada = (evento: boolean) => disponer({ nombre: "Ana Paz", conQr: false, abajo: 340, evento }, 360, 640, medir);
+    const apretada = (hay: boolean) => disponer({ nombre: "Ana Paz", conQr: false, abajo: 340, evento: hay ? "Feria" : "" }, 360, 640, medir);
     expect(apretada(true).evento).toBeLessThan(-60);
     expect(apretada(true).tarima).toEqual(apretada(false).tarima);
   });

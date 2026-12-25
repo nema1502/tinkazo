@@ -6,6 +6,7 @@ import { contraste, numero } from "../ayuda-de-pruebas-color";
 import { T } from "../i18n";
 import { PT } from "../idiomas/pt";
 import { cascada, type Pantalla } from "../ui/ventanas/cascada-prueba";
+import { ALTA, ANCHO, BAJA, CORTA, LUGAR } from "../ui/vitrina/cuadro";
 import { paginaNueva } from "./en-el-build";
 import { TEXTOS_SITIO } from "./textos";
 
@@ -27,18 +28,44 @@ beforeEach(() => {
   for (const cual of Object.keys(document.body.dataset)) delete document.body.dataset[cual];
 });
 
+describe("la foto de la portada en un celular", () => {
+  /** Ancho y alto, la forma de su foto, hasta dónde llega el texto y desde dónde va la tecla, medidos en un navegador. */
+  const MEDIDOS = [
+    [390, 664, BAJA, 252, 464], [360, 640, BAJA, 244, 440], [360, 740, BAJA, 301, 531], [412, 785, BAJA, 322, 576],
+    [412, 640, CORTA, 258, 440], [430, 670, CORTA, 262, 470], [360, 616, CORTA, 244, 416], [375, 548, CORTA, 248, 348], [360, 560, CORTA, 244, 360], [320, 568, CORTA, 255, 368],
+    [390, 844, ALTA, 312, 635], [360, 800, ALTA, 301, 591], [430, 932, ALTA, 331, 723],
+  ] as const;
+  it.each(MEDIDOS)("%i por %i: se ve la fila de llamas, ni debajo del texto ni detrás de la gente", (ancho, alto, forma, texto, tecla) => {
+    const img = poner('<section class="s-esc s-hero"><div class="s-fondo"><picture><img data-este></picture></div><div class="s-gente"><div class="s-fila" data-fila="2"></div><div class="s-fila" data-fila="1"></div><div class="s-fila" data-fila="0"></div></div></section>');
+    for (const hojas of [SITIO, PUBLICADO]) {
+      const mira = cascada(hojas, { ancho, alto, dppx: 2 }), gente = document.querySelector(".s-gente") as Element;
+      const [, fijo = "", vw = ""] = /^calc\((\d+)px - ([\d.]+)vw\)$/.exec(mira(img, "top") ?? "") ?? [], suelta = mira(img, "height") === "auto";
+      // La foto a su tamaño y corrida, o cubriendo el lugar que tiene en la herramienta.
+      const de = suelta ? ancho / ANCHO : Math.max(ancho / ANCHO, (alto * LUGAR) / forma.h);
+      const arriba = suelta ? Number(fijo) - (Number(vw) * ancho) / 100 : (alto * LUGAR - forma.h * de) / 2;
+      const desde = arriba + forma.y0 * de, hasta = arriba + forma.y1 * de;
+      // Cada fila de atrás asoma 46 centésimos de lo que mide una persona.
+      const filas = [...gente.children].filter((f) => mira(f, "display") !== "none").length, cabezas = tecla - px(mira(gente, "--f")) * (1 + 0.46 * (filas - 1));
+      expect(texto - desde, "lo que tapa el texto").toBeLessThan(15);
+      expect((cabezas - desde) / (hasta - desde), "lo que se ve de ellas").toBeGreaterThan(0.55);
+      // Y arriba no queda un hueco.
+      expect(arriba).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
 describe("la gente", () => {
   it("cada fila es su propia capa: sin movimiento, el aire de los de atrás no les cae encima a los de adelante", () => {
     const fila = poner('<div class="s-gente"><div class="s-fila"></div><div class="s-fila" data-fila="1" data-este></div></div>');
     expect(cascada(SITIO, COMPU)(fila, "isolation")).toBe("isolate");
   });
 
-  it("al anotarse, en la compu la fila sigue centrada, con su lugar vacío en el medio, y los de las puntas se funden en vez de cortarse derecho", () => {
+  it("al anotarse, la fila sigue centrada, con su lugar vacío en el medio, y los de las puntas se funden en vez de cortarse derecho", () => {
     const gente = poner('<div class="cara"><span class="cara-gente" data-este><span class="cara-fila"></span></span></div>');
     const funde = (p: Pantalla): string | null => cascada(["src/campana/cara/cara.css"], p)(gente, "mask");
     expect(funde(COMPU)).toContain("90deg");
-    // En el celular la fila llega hasta el borde de la pantalla: ahí nadie ve el corte.
-    expect(funde(CELULAR)).toBeNull();
+    // En el celular la fila llega hasta el borde de la pantalla, y ahí también se veía media cara cortada.
+    expect(funde(CELULAR)).toContain("90deg");
     // Bajar a otro renglón a los que no entran corría a todos: el lugar vacío ya no quedaba en el medio.
     const fila = gente.querySelector(".cara-fila") as Element;
     expect(cascada(["src/campana/cara/cara.css"], COMPU)(fila, "flex-wrap")).toBeNull();
