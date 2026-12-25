@@ -25,6 +25,7 @@ import {
 import { abrirDialogo } from "./dialogo";
 import type { Entry } from "./history";
 import { type ImportState, initialState, listOpts } from "./importer";
+import { cadaCelda, leerLista, separarPersonas } from "./lista-pegada";
 
 /**
  * Rearmar el comprobante de un sorteo que este equipo no conoce.
@@ -107,16 +108,36 @@ function* formasDelCuadro(cuadro: string): Generator<string[], void, undefined> 
  * una de las primeras y no hace falta armar el resto. `cuantos` es el largo de la lista sellada.
  */
 function* formasDelArchivo(texto: string, cuantos: number, marca: Marca): Generator<string[], void, undefined> {
+  // Los nombres en un renglón, un chat o el texto de una página (`lista-pegada.ts`): los que propone la ventana, y con los apartados.
+  const leida = leerLista(texto);
+  if (leida.tabla) {
+    yield* formasDeLaTabla(leida.tabla, cuantos, marca);
+    // Con el toque que suma a quien escribió y a los teléfonos, y con todo lo apartado.
+    yield* formasDeLaTabla({ ...leida.tabla, aparte: new Map([...(leida.tabla.aparte ?? [])].filter(([, m]) => m !== "telefono" && m !== "autor")) }, cuantos, marca);
+    yield* formasDeLaTabla({ ...leida.tabla, aparte: new Map() }, cuantos, marca);
+    // Por la coma de un renglón se preguntó después, en el cuadro.
+    if (leida.tabla.rows.some(([r]) => r?.includes(","))) {
+      const s = initialState(leida.tabla, ""), cuadro = buildList(leida.tabla, 0, s.picked, listOpts(s)).names.join("\n");
+      yield* formasDelCuadro(cuadro);
+      yield canonicalList(separarPersonas(cuadro));
+    }
+  } else if (leida.texto !== texto) yield* formasDelCuadro(quitarNumeracion(stripInvisiblesByLine(dropListHeader(leida.texto).text).text).text);
   const tab = parseTable(texto);
   if (tab && tab.columns.length > 1) {
     const participaciones = textoDeParticipaciones(tab);
     if (participaciones !== null) yield* formasDelCuadro(participaciones);
     // Sin los modos a la vista la misma tabla abre la ventana de importar: también se prueba.
     yield* formasDeLaTabla(tab, cuantos, marca);
+    // Y si se eligió que hay una persona en cada columna.
+    if (!tab.headerDetected) yield* formasDeLaTabla(cadaCelda(tab), cuantos, marca);
     return;
   }
   const { text } = dropListHeader(texto);
-  yield* formasDelCuadro(quitarNumeracion(stripInvisiblesByLine(text).text).text);
+  const cuadro = quitarNumeracion(stripInvisiblesByLine(text).text).text;
+  yield* formasDelCuadro(cuadro);
+  // Con Son varias personas, cada una de un renglón con comas pasó al suyo.
+  const separado = separarPersonas(cuadro);
+  if (separado !== cuadro) yield canonicalList(separado);
 }
 
 /**

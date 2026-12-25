@@ -1,3 +1,4 @@
+import { comasPorJuntar } from "../../comas";
 import { canonicalList } from "../../protocol/canonical";
 
 /**
@@ -21,15 +22,27 @@ export const cargaQueSuma = (): boolean => regla();
 
 /**
  * La lista `antes` con los renglones de `nueva` que traen a alguien que todavía no está, al final y en su orden. Se compara como
- * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. Devuelve también cuántos
- * se sumaron. Sin nada nuevo, la lista queda tal cual.
+ * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. «Mamani, Juan» y «Mamani,
+ * Rosa» no son la misma: entran los dos renglones, y por la coma pregunta el cuadro. Devuelve también cuántos se sumaron. Sin nada
+ * nuevo, la lista queda tal cual.
  */
 export function sumarALaLista(antes: string, nueva: string): { texto: string; sumados: number } {
   const ya = new Set(canonicalList(antes));
   const nuevas: string[] = [];
+  /** Los renglones de «Apellido, Nombre» que ya están, por su apellido. */
+  const conComa = new Map<string, Set<string>>();
+  const anotar = (renglon: string): boolean => {
+    const [antesDeLaComa] = canonicalList(renglon);
+    if (!antesDeLaComa || !renglon.includes(",") || !comasPorJuntar(renglon).renglones.length) return false;
+    const otros = conComa.get(antesDeLaComa), entero = renglon.replace(/\s+/g, " ").trim();
+    const esOtro = !!otros && !otros.has(entero);
+    conComa.set(antesDeLaComa, (otros ?? new Set<string>()).add(entero));
+    return esOtro;
+  };
+  for (const renglon of antes.split(/\r?\n/)) anotar(renglon);
   for (const renglon of nueva.split(/\r?\n/)) {
-    const [nombre] = canonicalList(renglon);
-    if (!nombre || ya.has(nombre)) continue;
+    const [nombre] = canonicalList(renglon), esOtro = anotar(renglon);
+    if (!nombre || (ya.has(nombre) && !esOtro)) continue;
     ya.add(nombre);
     nuevas.push(renglon.trim());
   }

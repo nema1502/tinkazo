@@ -40,7 +40,16 @@ export interface Table {
   unida?: number;
   /** Las columnas que junta `unida` cuando el archivo no trae encabezado: la ventana dice cuáles son. */
   partes?: readonly number[];
+  /** No vino de una planilla: es lo que se entendió de un chat o de un texto cualquiera (`lista-pegada.ts`). Una sola columna. */
+  suelta?: "chat" | "texto";
+  /** Las filas que no se dan por buenas y por qué: la ventana las muestra al final, sin marcar. */
+  aparte?: ReadonlyMap<number, Motivo>;
+  /** La tabla de la que salió, si se eligió que cada celda es una persona: para poder volver. */
+  columnas?: Table;
 }
+
+/** Por qué algo que se pegó queda aparte: no parece un nombre, es un teléfono o un correo, solo escribió en el chat, lo decía un mensaje, o estaba en otra lista. */
+export type Motivo = "frase" | "telefono" | "correo" | "autor" | "mensaje" | "otraLista";
 
 /** Separadores que usan las herramientas más comunes, en orden de probabilidad. */
 const DELIMITERS = [",", ";", "\t"] as const;
@@ -388,6 +397,13 @@ export function cleanName(raw: string): string {
   return stripInvisibles(raw).replace(/,/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * El nombre de una fila como queda. En lo que se entendió de un chat o de un texto la coma sigue ahí: no salió de una celda, y si
+ * «Dani, Eva» es una persona o son dos lo pregunta el cuadro, como con cualquier lista pegada.
+ */
+export const nombreDeFila = (t: Table, crudo: string): string =>
+  t.suelta ? stripInvisibles(crudo).replace(/\s+/g, " ").replace(/[\s,]+$/, "").trim() : cleanName(crudo);
+
 /** Para comparar nombres: sin invisibles, sin tildes, sin mayúsculas, sin espacios de más. */
 export function nameKey(name: string): string {
   return withoutInvisibles(name).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -431,7 +447,7 @@ export function buildList(
     if (!picked[i]) return;
     const raw = cell(r, nameCol);
     if (stripInvisibles(raw) !== raw) invisibles++;
-    let n = cleanName(raw);
+    let n = nombreDeFila(t, raw);
     if (opts.fixCase) {
       const f = fixCase(n);
       if (f !== n) cased++;
@@ -583,7 +599,7 @@ export function dropListHeader(text: string): { text: string; header: string | n
   const lines = text.split(/\r\n?|\n/);
   const at = lines.findIndex((l) => l.trim() !== "");
   const first = lines[at];
-  if (first === undefined || !isHeaderLine(first)) return { text, header: null };
+  if (first === undefined || !esEncabezado(first)) return { text, header: null };
   const header = first.replace(/\uFEFF/g, "").trim().replace(/^"(.*)"$/, "$1").trim();
   return { text: lines.slice(at + 1).join("\n"), header };
 }
@@ -619,6 +635,9 @@ export function textoDeParticipaciones(t: Table): string | null {
  * WhatsApp, no una viñeta.
  */
 const MARCA = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+
+/** ¿Empieza con un número de lista o una viñeta? */
+export const empiezaNumerada = (renglon: string): boolean => MARCA.test(renglon);
 
 /**
  * Una lista copiada de un grupo de WhatsApp suele venir numerada ("1. Ana
@@ -681,7 +700,7 @@ export function igualesQuitados(text: string): number {
  * números, nombra la columna ("Nombre del participante"). Con un número no:
  * "Participante 1" es un nombre de prueba, no un encabezado.
  */
-function isHeaderLine(line: string): boolean {
+export function esEncabezado(line: string): boolean {
   const k = headerKey(line);
   if (!k || /\d/.test(k)) return false;
   if (HEADERS.has(k)) return true;
