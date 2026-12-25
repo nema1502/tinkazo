@@ -349,7 +349,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       # La prueba busca wrangler en la memoria de npx: se baja una versión fija antes de correrla.
       - if: steps.cambio.outputs.toca == 'si'
-        run: npx --yes wrangler@4.168.0 --version
+        run: npx --yes wrangler@4.160.0 --version
       - name: Prueba local de la sala
         if: steps.cambio.outputs.toca == 'si'
         run: |

@@ -1,6 +1,6 @@
 # La sala de Tinkazo: nombres cifrados de un stand, en s.tinkazo.app (ver README.md).
 # Un script aparte del de los enlaces: un error de despliegue acá no puede tumbar los enlaces de los comprobantes.
-# Se despliega con: npx wrangler@4 deploy   (desde esta carpeta)
+# Se despliega con: npx wrangler@4.160.0 deploy   (desde esta carpeta)
 name = "tinkazo-sala"
 account_id = "d97c3f7acada21d5ec280704fb34ff17"
 main = "src/index.ts"
@@ -131,5 +131,5 @@ EVENTO_CON_DOLARES = "0"
 # noviembre de 2026.
 EVENTO_PRECIO_CHICO = "3"
 EVENTO_PRECIO_GRANDE = "5"
-# Secretos (se cargan con `npx wrangler@4 secret put`, nunca en este archivo): CAMPANAS_LLAVE_AUTO (la llave privada Ed25519
+# Secretos (se cargan con `npx wrangler@4.160.0 secret put`, nunca en este archivo): CAMPANAS_LLAVE_AUTO (la llave privada Ed25519
 # de la activación automática, 32 bytes en hexadecimal), SALA_SECRETO (el mismo que el portero) y POLLAR_SECRETO.

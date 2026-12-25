@@ -101,9 +101,24 @@ async function transaccion(metodo, args, kp, { saltoDeSecuencia = 0, firmantes =
   const cuenta = await cuentaEnRpc(kp.publicKey());
   const sec = saltoDeSecuencia ? new Account(kp.publicKey(), (BigInt(cuenta.sequenceNumber()) + BigInt(saltoDeSecuencia)).toString()) : cuenta;
   const armada = new TransactionBuilder(sec, { fee: "100", networkPassphrase: FRASE }).addOperation(new Contract(CONTRATO).call(metodo, ...args)).setTimeout(240).build();
-  const lista = await servidor.prepareTransaction(armada);
+  const lista = await prepararConLaRonda(armada);
   lista.sign(...firmantes);
   return { xdr: lista.toXDR(), hash: Buffer.from(lista.hash()).toString("hex") };
+}
+
+/**
+ * La red simula con la hora de su último ledger cerrado, que va unos segundos detrás. Con internet rápido, el sorteo se pedía antes de que
+ * esa hora pasara la de la ronda y el contrato contestaba RoundNotReady (7). Se espera al ledger que sigue, hasta un minuto.
+ */
+async function prepararConLaRonda(armada) {
+  for (let i = 0; ; i++) {
+    try {
+      return await servidor.prepareTransaction(armada);
+    } catch (e) {
+      if (i === 20 || !/Error\(Contract, #7\)/.test(String(e?.message))) throw e;
+      await dormir(3000);
+    }
+  }
 }
 
 /** La misma transacción preparada pero declarando `veces` veces los recursos que simuló la red, firmada de nuevo. */
