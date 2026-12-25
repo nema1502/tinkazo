@@ -9,6 +9,7 @@ import { montarCreador, type Creador, type DepsDelCreador } from "../campana/cre
 import { TEXTOS_CAMPANA } from "../campana/textos";
 import { TEXTOS_CREAR_CAMPANA } from "../campana/textos-crear";
 import { T } from "../i18n";
+import { cascada } from "../ui/ventanas/cascada-prueba";
 import { paginaNueva } from "./en-el-build";
 import { TEXTOS_SITIO } from "./textos";
 
@@ -267,6 +268,39 @@ describe("la ventana de los premios", () => {
 });
 
 describe("la hoja", () => {
+  it("en Las bases, en la compu, el cartel con la marca va al costado, y en el celular el lugar es del texto", async () => {
+    await prender();
+    creador({ nombre: "Café del Prado", paso: 5, visitado: 5, monto: 40 });
+    const paso = document.querySelector('[data-paso="5"]') as HTMLElement;
+    expect(paso.querySelector(".cr-marca")?.textContent).toContain("Café del Prado");
+    expect(paso.querySelector(".cr-marca")?.getAttribute("aria-hidden")).toBe("true");
+    // Va después del texto: en la página sigue siendo lo primero.
+    expect(paso.querySelector(".ccp-cuerpo")?.lastElementChild?.classList.contains("cr-marca")).toBe(true);
+    expect(hoja).toContain('.s-crear [data-paso="5"] .cr-marca { display: none; }');
+    const compu = hoja.slice(hoja.indexOf('.s-crear [data-paso="5"] .cr-marca { display: none; }'));
+    expect(compu).toMatch(/@media \(min-width: 1200px\) and \(min-height: 521px\) \{\s*\.s-crear \[data-paso="5"\] \.ccp-cuerpo \{ position: relative; padding-right:/);
+  });
+
+  it.each([521, 600, 720, 768, 900, 1080, 2160])("en Las bases el cartel entra en su lugar, al costado del texto, también con la marca más larga y con logo (%i de alto)", async (alto) => {
+    await prender();
+    creador({ nombre: "Cooperativa Multiactiva de la Zona Norte", paso: 5, visitado: 5, monto: 40 }).classList.add("s-crear");
+    const paso = document.querySelector('[data-paso="5"]') as HTMLElement, letrero = paso.querySelector(".cr-letrero") as HTMLElement, lleva = paso.querySelector<HTMLElement>(".s-lleva") as HTMLElement;
+    letrero.append(document.createElement("img"));
+    for (const ancho of [1200, 1366, 1920, 3840]) {
+      const mira = cascada(["src/sitio/piezas.css", "src/sitio/crear.css"], { ancho, alto }), px = (e: Element, que: string): number => Number.parseFloat(mira(e, que) ?? "");
+      const marca = paso.querySelector(".cr-marca") as HTMLElement, [, chico, svh, grande] = (/^clamp\((\d+)px, (\d+)svh, (\d+)px\)$/.exec(mira(marca, "width") ?? "") ?? []).map(Number) as number[];
+      const mide = Math.min(Number(grande), Math.max(Number(chico), (Number(svh) * alto) / 100));
+      // El centro del cartel, desde el borde de la figura: donde va el premio, y ahí adentro lo suyo.
+      const centro = (mide * (Number.parseFloat(lleva.style.left) + (Number.parseFloat(lleva.style.width) * px(letrero, "left")) / 100)) / 100;
+      const tope = Number(/([\d.]+)px/.exec(mira(letrero, "max-width") ?? "")?.[1]), img = letrero.querySelector("img") as Element, aire = 2 * Number.parseFloat(mira(letrero, "padding-inline") ?? "18");
+      expect(tope).toBeGreaterThan(0);
+      expect(px(img, "max-width") + aire).toBeLessThanOrEqual(tope);
+      // Desde la derecha: el cartel empieza después de donde termina el texto, y no se sale por el otro lado.
+      expect(px(marca, "right") + mide - centro + tope / 2, `${ancho}`).toBeLessThanOrEqual(px(paso.querySelector(".ccp-cuerpo") as Element, "padding-right") - 8);
+      expect(px(marca, "right") + mide - centro - tope / 2, `${ancho}`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   it("la página mide lo que se ve: la barra con Seguir no queda debajo de la del navegador", () => {
     // `body.sitio` pide 100vh de alto mínimo, que en el celular es más que lo visible, y acá la página no se corre.
     expect(readFileSync("src/sitio/base.css", "utf8")).toMatch(/body\.sitio \{[^}]*min-height: 100vh/);

@@ -3,11 +3,12 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { clave } from "../personajes/clave";
 import { colorDePersona } from "../personajes/color";
-import { archivoDelBlog, archivoDeQuienLevanta, DEL_BLOG, EL_GRUPO, GRUPO, LADO_DEL_BLOG, LADO_DEL_GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./muestras";
+import { archivoDelBlog, archivoDeQuienLevanta, DEL_BLOG, EL_GRUPO, EL_GRUPO_FINO, GRUPO, LADO_DEL_BLOG, LADO_DEL_GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./muestras";
 
 /** Las imágenes de la gente de muestra: están todas, son las que el código pide, y pesan poco. */
 const TODAS: Readonly<Record<string, readonly [ancho: number, alto: number]>> = {
   [EL_GRUPO]: [GRUPO.length * LADO_DEL_GRUPO, LADO_DEL_GRUPO],
+  [EL_GRUPO_FINO]: [2 * GRUPO.length * LADO_DEL_GRUPO, 2 * LADO_DEL_GRUPO],
   ...Object.fromEntries(Object.keys(LEVANTAN).map((n) => [archivoDeQuienLevanta(n), [LADO_DE_QUIEN_LEVANTA, LADO_DE_QUIEN_LEVANTA]])),
   ...Object.fromEntries(Object.entries(DEL_BLOG).flatMap(([n, gestos]) => ["", ...gestos].map((g) => [archivoDelBlog(n, g), [LADO_DEL_BLOG, LADO_DEL_BLOG]]))),
 };
@@ -26,8 +27,8 @@ describe("la gente de muestra de las páginas", () => {
     for (const [f, mide] of Object.entries(TODAS)) expect(medida(enDisco(f)), f).toEqual(mide);
   });
 
-  it("pesan poco: la del público menos de 30 KB, y cada persona menos de 20", () => {
-    for (const f of Object.keys(TODAS)) expect(statSync(enDisco(f)).size, f).toBeLessThan((f === EL_GRUPO ? 30 : 20) * 1024);
+  it("pesan poco: la del público menos de 30 KB, la fina menos de 64 y cada persona menos de 20", () => {
+    for (const f of Object.keys(TODAS)) expect(statSync(enDisco(f)).size, f).toBeLessThan((f === EL_GRUPO ? 30 : f === EL_GRUPO_FINO ? 64 : 20) * 1024);
   });
 
   it("en el público están los cuatro colores: nadie es la mitad de la sala", () => {

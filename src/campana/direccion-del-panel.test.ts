@@ -16,6 +16,11 @@ describe("la dirección del panel de la campaña", () => {
     expect(direccionDelPanel("?lang=pt")).toBe("/?campana&red=oficial");
   });
 
+  it("la de una campaña de Prueba abre en Prueba", () => {
+    expect(direccionDelPanel("", true)).toBe("/?campana&red=prueba");
+    expect(direccionDelPanel("?lang=en", true)).toBe("/?campana&red=prueba&lang=en");
+  });
+
   it("lo que no es un idioma ni un tema conocido no se pasa", () => {
     expect(direccionDelPanel("?lang=fr&theme=rosa")).toBe("/?campana&red=oficial");
     expect(direccionDelPanel("?lang=en%26red%3Dprueba")).toBe("/?campana&red=oficial");

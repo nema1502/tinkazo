@@ -26,6 +26,8 @@ export interface ShowQueEmpieza {
   readonly stand: boolean;
   /** Al terminar no hay resultado (Ver de nuevo, el celular de quien mira): la escena no guarda el lugar de un QR que no llega. */
   readonly sinResultado?: boolean;
+  /** Con el resultado, cada quien va a llevar su No está: la lista le guarda el lugar desde el golpe. */
+  readonly conNoEsta?: boolean;
 }
 
 /** El resultado, para quedarse en la escena. */

@@ -16,7 +16,7 @@ import { fechaTexto, horaTexto } from "../campana/formato";
 import { ponerPaso, reiniciarElPuente } from "../campana/puente";
 import { cifrarEquipo } from "../equipos/datos";
 import type { CampanaDeCuenta, FaseDeSala, MotivoDeRecuperar, ResultadoDeMisCampanas, ResultadoDeRecuperar } from "../sala/campana-org";
-import { guardarOrg, leerOrg, recuperarCampana, tokenDeEvento } from "../sala/campana-org";
+import { CLAVE_BORRADAS, guardarOrg, leerOrg, recuperarCampana, tokenDeEvento } from "../sala/campana-org";
 import { cabeAbrirYa, desdeCuandoSePuedePreparar } from "./campana-sala";
 import {
   $,
@@ -642,6 +642,17 @@ describe("usar en esta compu con la sala abierta", () => {
     // Con la lista cerrada la pregunta es la misma.
   });
 
+  it("la que se había borrado de este aparato al salir vuelve a guardarse al tomarla de nuevo (#845)", async () => {
+    const { x, p } = await conAbiertaEnOtraCompu();
+    x.m.almacen.setItem(CLAVE_BORRADAS, JSON.stringify([{ id: "AbCd1234", vence: x.m.ahora + 86_400_000 }]));
+    boton(p, "Usar en esta compu").click();
+    boton(p, "Sí, usarla aquí").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(leerOrg(x.m.almacen, x.m.ahora, "mainnet", CUENTA)?.sala.token).toBe(TOKEN_NUEVO);
+    // Su token lleva la marca de que la cuenta la recupera: Salir lo puede borrar.
+    expect(x.m.almacen.getItem("tinkazo.campana.eventos")).toContain('"enTusCampanas":true');
+  });
+
   it("con la lista cerrada también pregunta", async () => {
     const x = armar({ lista: { ok: true, campanas: [viva("cerrada")] } });
     const p = await abrir(x);
@@ -771,6 +782,8 @@ describe("usar en esta compu con la campaña activada y sin sala", () => {
     expect(x.m.creadas[0]?.de.anterior).toBeNull();
     expect(principales(p).map((b) => b.textContent)).toEqual(["Abrir la inscripción"]);
     expect(textosDeBotones(p).some((t) => /Pagar|Cargar/u.test(t))).toBe(false);
+    // Queda anotado que salió de la cuenta: al salir se puede ofrecer borrarla de este aparato (#845).
+    expect(x.m.almacen.getItem("tinkazo.campana.org")).toContain('"activada":true');
     expect(x.m.fases).toEqual([]);
     boton(p, "Abrir la inscripción").click();
     await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));

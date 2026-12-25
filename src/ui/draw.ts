@@ -3084,7 +3084,7 @@ function paraLaPantallaDelShow(nombres: readonly string[], ganadores: readonly n
     vistos: (de.lugares ?? []).map((k) => k - 1),
     turnos: esOrdenDeTurnos(app.frozen, nombres.length, total),
     stand: enStand(),
-    ...(de.sinResultado ? { sinResultado: true } : {}),
+    ...(de.sinResultado ? { sinResultado: true } : habraNoEsta() ? { conNoEsta: true } : {}),
   };
 }
 

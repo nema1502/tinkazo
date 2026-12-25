@@ -15,7 +15,7 @@ import { fechaTexto } from "../campana/formato";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
-import { type MotivoDeActivar, type ResultadoDeActivar, guardarOrg } from "../sala/campana-org";
+import { type MotivoDeActivar, type ResultadoDeActivar, guardarOrg, leerOrg } from "../sala/campana-org";
 import type { ConfigDeComision } from "../stellar/comision-config";
 import type { DepsDeComision, PedidoDePagoDeComision, ResultadoDelPagoDeComision } from "./campana-comision";
 import {
@@ -24,6 +24,7 @@ import {
   SALA,
   type Mundo,
   type Panel,
+  archivoDe,
   boton,
   botones,
   campanaDeArchivo,
@@ -373,6 +374,38 @@ describe("pagar y activarse sola", () => {
     expect(x.m.creadas).toHaveLength(1);
     expect(x.m.creadas[0]?.archivo).toEqual({ texto: x.activaciones[0]?.texto, firma: FIRMA });
     expect(x.m.fases[0]?.[0]).toBe("abierta");
+  });
+
+  it("la que se activó con su pago queda anotada así, también al recargar, y la de un archivo firmado no (#845)", async () => {
+    const x = armar();
+    let p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    boton(p, "Pagar 2,40").click();
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    const guardada = () => leerOrg(x.m.almacen, x.m.ahora, "testnet", ORIGEN);
+    expect(guardada()?.activada).toBe(true);
+    p.detener();
+    document.body.innerHTML = "";
+    p = nuevoPanel(x.m);
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    boton(p, "15 minutos más").click();
+    await vi.waitFor(() => expect(x.m.fases).toHaveLength(2));
+    expect(guardada()?.activada).toBe(true);
+    p.detener();
+
+    const m = mundo();
+    m.cuenta = ORIGEN;
+    const q = nuevoPanel(m);
+    await elegirArchivo(m, q, archivoDe({ organizadora: ORIGEN }));
+    boton(q, "Abrir la inscripción").click();
+    await vi.waitFor(() => expect(vistaDe(q)).toBe("abierta"));
+    expect(leerOrg(m.almacen, m.ahora, "testnet", ORIGEN)).toMatchObject({ cuenta: ORIGEN });
+    expect(leerOrg(m.almacen, m.ahora, "testnet", ORIGEN)?.activada).toBeUndefined();
+    // Tus campañas es de Oficial: ni el token de la de Prueba ni el de la firmada a mano dicen que la cuenta las recupera.
+    for (const almacen of [x.m.almacen, m.almacen]) {
+      expect(almacen.getItem("tinkazo.campana.eventos")).toContain('"token"');
+      expect(almacen.getItem("tinkazo.campana.eventos")).not.toContain("enTusCampanas");
+    }
   });
 
   it("la sala se crea después de cobrar y nunca antes", async () => {
