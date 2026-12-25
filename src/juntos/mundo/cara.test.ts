@@ -210,6 +210,10 @@ describe("la espera", () => {
     escribe(conPremios(6));
     await pasar(7_000);
     expect(dicen()).toEqual(["Libro", "Taza", "Gorra", "Polera", "Y 2 más"]);
+    // Los que quedaron sin nombre en lo sellado también se sortean, y se cuentan aunque los demás entren todos.
+    escribe({ ...base(), w: 6, z: "6 en orden: Bici, Termo, - x4." });
+    await pasar(7_000);
+    expect(dicen()).toEqual(["Termo", "Bici", "Y 4 más"]);
   });
 
   it("quien solo mira ve llegar a la gente, y ningún nombre", async () => {
@@ -740,6 +744,38 @@ describe("lo que salió", () => {
     expect($(".vv-pie").hidden).toBe(true);
     expect($(".vv-acciones .vv-suyo").textContent).toBe("Es tuyo. Acercate a quien organiza.");
     expect($(".vv-oir").textContent).toBe("Es tuyo. Acercate a quien organiza.");
+  });
+
+  it("a quien marcaron como que no está no le dice que el premio es suyo: le dice que se acerque ya (#744)", async () => {
+    escribe({ ...sellada(), w: 1, z: "Bici" });
+    const [unico = ""] = select(randomnessOf(h.firma), listHash(NOMBRES), NOMBRES.length, 1).map((i) => NOMBRES[i] as string);
+    despues();
+    abrir(unico);
+    await pasar(1_000);
+    golpe(unico);
+    escribe({ ...sellada({ x: "m", m: 1 }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($("#vivo").textContent).toContain("Es tuyo");
+    escribe({ ...sellada({ x: "m", m: 1, r: [unico] }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($("#vivo").textContent).not.toMatch(/Es tuyo|Ya ganaste/);
+    expect($(".vv-acciones .jv-sigue").textContent).toBe("Te marcaron como que no estás. Si estás, acercate ya a quien organiza.");
+    // Apareció: vuelve a ser suyo.
+    escribe({ ...sellada({ x: "m", m: 1 }), w: 1, z: "Bici" });
+    await pasar(8_000);
+    expect($(".vv-acciones .vv-suyo").textContent).toBe("Es tuyo. Acercate a quien organiza.");
+    expect(document.querySelector(".vv-acciones .jv-sigue")).toBeNull();
+  });
+
+  it("a quien se reemplaza, el pie le dice qué pasó con su premio mientras espera y mientras corre el juego, y nunca Vamos (#744)", async () => {
+    lista = NOMBRES.slice(1);
+    escribe({ ...sellada({ v: [NOMBRES[0] as string] }), q: lista.length, w: 1, z: "Bici", l: { ...(sellada().l as NonNullable<Pizarra["l"]>), h: huellaDeLaLista(lista) } });
+    abrir(NOMBRES[0]);
+    await pasar(3_000);
+    const dice = "Tu premio se sortea de nuevo porque no estabas. Si estás, hablá con quien organiza.";
+    expect([$(".vv-pie").hidden, $(".vv-pie .vv-dice").textContent]).toEqual([false, dice]);
+    document.dispatchEvent(new CustomEvent("tinkazo:show", { detail: { momento: "corre" } }));
+    expect($(".vv-pie .vv-dice").textContent).toBe(dice);
   });
 
   it("a quien no le tocó, con todo a la vista se ve con su nombre y que esta vez no, y nada le dice que es suyo", async () => {

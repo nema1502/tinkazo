@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
  * cuida para que un cambio de al lado no la saque sin querer.
  */
 const hoja = (cual: string): string => readFileSync(join(process.cwd(), "src/ui", cual), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const despues = hoja("mundo/despues.css"), ventanas = hoja("mundo/ventanas.css"), ficha = hoja("../ficha.css"), show = hoja("show/show.css"), sigue = hoja("show/que-sigue.css");
+const despues = hoja("mundo/despues.css") + hoja("mundo/despues-chica.css"), ventanas = hoja("mundo/ventanas.css"), ficha = hoja("../ficha.css"), show = hoja("show/show.css"), sigue = hoja("show/que-sigue.css");
 
 /** Lo que pone la hoja en las reglas que nombran ese selector tal cual. */
 function pone(css: string, selector: string): string {
@@ -29,11 +29,11 @@ describe("las letras entran enteras", () => {
     const porPalabra = /font-size: [^;]*var\(--largo/;
     expect(pone(despues, "body[data-mundo-despues] .mu-pocos .mu-salio .mu-n")).toMatch(porPalabra);
     expect(pone(despues, "body[data-mundo-despues] .mu-pocos .mu-de-que")).toMatch(porPalabra);
-    expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-salio .mu-n")).toMatch(porPalabra);
+    expect(pone(despues, "body[data-mundo-despues] .mu-salieron:not(.mu-pocos) .mu-salio .mu-n")).toMatch(porPalabra);
     expect(pone(ventanas, ".mu-cosas button > :last-child")).toMatch(porPalabra);
-    expect(pone(show, "body[data-mundo] :is(:is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice b, #_#_)")).toMatch(porPalabra);
+    expect(pone(show, "body[data-mundo] :is(:is(.sg-todos:not(.sg-al-pie), .sg-turnos) .sg-dice b, #_#_)")).toMatch(porPalabra);
     // La letra se mide contra la caja del nombre, en los turnos y con la lista de a dos.
-    expect(pone(show, ":is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice")).toContain("container-type: inline-size");
+    expect(pone(show, ":is(.sg-todos:not(.sg-al-pie), .sg-turnos) .sg-dice")).toContain("container-type: inline-size");
   });
 });
 
@@ -43,7 +43,7 @@ describe("nada tapa ni parte lo que se usa", () => {
     const cuando = /@media ([^{]+?) \{ body\[data-mundo-vivo\] main #sec-participants #modo-botones \.modo-op \.modo-tit \{/.exec(css)?.[1];
     expect(cuando).toBe("(min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px)");
     // De 1100 a 1119 los del costado, con su palabra, tapaban el modo de Amigo secreto.
-    const chica = /@media \(min-width: 1100px\) and \(max-width: 1119px\), \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
+    const chica = /@media \(min-width: 1100px\) and \(max-width: 1119px\), \(min-width: 1240px\) and \(max-width: 1439px\), \(min-width: 700px\) and \(max-width: 899px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
     expect(chica).toContain("header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }");
     expect(chica).toMatch(/header :is\(\.mu-pantalla, \.mu-detalles\) span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); \}/);
   });
@@ -72,7 +72,7 @@ describe("nada tapa ni parte lo que se usa", () => {
 describe("con el zoom al 200 % y una falla al sellar", () => {
   it("los premios le dejan el lugar al aviso, y solo entonces", () => {
     const bajita = despues.slice(despues.indexOf("@media (max-height: 340px)"));
-    const regla = bajita.split("\n").find((l) => l.includes(".mu-repisa")) ?? "";
+    const regla = bajita.split("\n").find((l) => l.includes(".mu-escena > .mu-repisa")) ?? "";
     expect(regla).toContain(".mu-repisa { display: none; }");
     expect(regla).toContain(':has(.txstatus.bad:not(:empty))');
     // Y la línea de la cuenta no sube encima del aviso.
@@ -82,27 +82,25 @@ describe("con el zoom al 200 % y una falla al sellar", () => {
 
 describe("con cinco premios, se ven todos y enteros", () => {
   const mundo = hoja("mundo/mundo.css"), premios = readFileSync(join(process.cwd(), "src/ui/mundo/premios.ts"), "utf8");
-  it("antes de sellar el premio va en dos renglones, y al cerrar su ventana la repisa vuelve al primero", () => {
+  it("antes de sellar el premio va en tres renglones, y al cerrar su ventana la repisa vuelve al primero", () => {
     const suyo = pone(mundo, ".mu-repisa:not(.mu-salieron) .mu-n");
     expect(suyo).toContain("white-space: normal");
-    expect(suyo).toContain("-webkit-line-clamp: 2");
-    expect(premios).toContain("alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0; }");
-  });
-  it("el nombre de quien ganó tiene tres renglones, para que no se lea como el de otra persona", () => {
-    expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-salio .mu-n")).toContain("-webkit-line-clamp: 3");
-  });
-  it("con nueve o más, el nombre tampoco se corta en un renglón", () => {
-    const suyo = pone(despues, "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-n");
-    expect(suyo).toContain("white-space: normal");
     expect(suyo).toContain("-webkit-line-clamp: 3");
-    expect(pone(despues, "body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-de-que")).toContain("-webkit-line-clamp: 2");
+    expect(premios).toContain("alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0;");
+  });
+  it("el nombre de quien ganó tiene tres renglones, también con nueve o más, para que no se lea como el de otra persona", () => {
+    const [todos, suyo, premio] = [".mu-n", ".mu-salio .mu-n", ".mu-de-que"].map((x) => pone(despues, `body[data-mundo-despues] .mu-salieron:not(.mu-pocos) ${x}`));
+    expect(todos).toContain("white-space: normal");
+    expect(suyo).toContain("-webkit-line-clamp: 3");
+    expect(premio).toContain("white-space: normal");
+    expect(premio).toContain("-webkit-line-clamp: 3");
   });
   it("en un celular corto quienes ganaron van en dos filas y la gente les deja el lugar", () => {
     const corto = despues.slice(despues.indexOf("@media (max-width: 699px) and (min-height: 481px) and (max-height: 700px) {"));
     const bloque = corto.slice(0, corto.indexOf("\n}"));
     expect(bloque).toContain("flex-wrap: wrap");
-    expect(bloque).toContain(".mu-escena:has(> .mu-varios) > .mu-publico { display: none; }");
-    expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-de-que")).toContain("-webkit-line-clamp: 2");
+    const bajo = despues.slice(despues.indexOf("@media (max-height: 700px) and (max-width: 699px), (max-height: 620px) {"));
+    expect(bajo.slice(0, bajo.indexOf("\n}"))).toContain("body[data-mundo-salio] .mu-publico { display: none; }");
   });
   it("la tecla que sigue lee el premio entero en el celular: hasta tres renglones", () => {
     const celular = despues.slice(despues.indexOf("@media (max-width: 699px) {"));

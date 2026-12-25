@@ -7,7 +7,7 @@ import { nombresSinJuntar } from "./cuidado-lista";
 import { nombreDePersona } from "../participaciones";
 import { topeDeGanadores } from "../stellar/config";
 import { fijarGanadores, ponerGanadores } from "./ganadores";
-import { actualizarLugares, bloquearLugares, ponerPremio, premiosDeLosCampos, reponerLugares } from "./premios";
+import { actualizarLugares, bloquearLugares, paraElSello, ponerPremio, premiosDeLosCampos, reponerLugares } from "./premios";
 
 /**
  * El modo del sorteo, elegido a la vista: las tres pestañas de arriba de la ficha (`#turnos-opcion` de `index.html`), con un
@@ -398,13 +398,13 @@ export function bloquearTurnos(si: boolean): void {
 }
 
 /**
- * Antes de sellar: el nombre tiene que empezar con la frase del modo elegido. Devuelve el nombre que queda. La llama
+ * Antes de sellar: el nombre tiene que empezar con la frase del modo elegido y entrar en el sello. Devuelve el nombre que queda. La llama
  * el sello (`freeze.ts`) y el campo cuando se sale de él.
  */
 export function ajustarPremioDeTurnos(): string {
   const premio = $id<HTMLInputElement>("prize");
   if (!encendido || !premio) return premio?.value.trim() ?? "";
-  const queda = nombreDelModo(premio.value);
+  const queda = paraElSello(nombreDelModo(premio.value)) || nombreDelModo("");
   if (queda !== premio.value) ponerPremio(queda);
   return queda;
 }

@@ -1,5 +1,5 @@
 import { $, esc } from "../dom";
-import { getLang, t } from "../i18n";
+import { getLang, t, T } from "../i18n";
 import { isTurnOrder, ordenGuardadoSinSello, turnOrderDisplayNames } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { esLineaDePersona } from "../campana/forma-persona";
@@ -46,7 +46,10 @@ import {
 import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
-import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
+import { comoSeSello } from "./lugares-de-meta";
+import { olvidarLosBorrados, ponerLosDelHistorial, tomarLosDelSello } from "./nombres-de-premios";
+import { premiosEnLaEspera } from "./orden-de-premios";
+import { di } from "./quien-no-esta-textos";
 import { deSuDireccion } from "./textos-de-su-direccion";
 import { ponerVerElVideo } from "./video/puerta";
 import type { SorteosDe } from "./video/ver";
@@ -97,6 +100,8 @@ export interface Entry {
   /** Momento del sello, en segundos. */
   sealedAt: number;
   prize: string;
+  /** Los premios con su nombre entero, si lo sellado los lleva más cortos y se armó en este navegador (`nombres-de-premios.ts`). */
+  premios?: string[];
   /** Los nombres que ganaron, cuando ya se sorteó. */
   winners?: string[];
   /**
@@ -113,6 +118,8 @@ export interface Entry {
    * muestran como quedaron.
    */
   winnerSpots?: number[];
+  /** Los lugares de quienes no estaban cuando salió su nombre (`quien-no-esta.ts`): su premio se sorteó, o se va a sortear, de nuevo. */
+  ausentes?: number[];
   /** Este equipo no lo conocía: lo trajo la cadena. */
   fromChain?: boolean;
   /** El enlace del comprobante. Es lo único que hace falta para rehacerlo. */
@@ -166,9 +173,9 @@ const MAX = 200;
 
 const key = (): string => `tinkazo.history.${network.name}`;
 
-function readAll(): Entry[] {
+function readAll(clave = key()): Entry[] {
   try {
-    const raw = localStorage.getItem(key());
+    const raw = localStorage.getItem(clave);
     if (!raw) return [];
     const list = JSON.parse(raw) as unknown;
     return Array.isArray(list) ? (list as Entry[]) : [];
@@ -190,8 +197,8 @@ function writeAll(list: Entry[]): void {
  * Anota un sorteo. Se llama al sellar y otra vez al sortear, así que la
  * segunda vez completa la fila en vez de duplicarla.
  */
-export function remember(entry: Entry): void {
-  const list = readAll();
+export function remember(nueva: Entry): void {
+  const list = readAll(), premios = tomarLosDelSello(nueva.prize, nueva.listHash), entry = premios ? { ...nueva, premios } : nueva;
   const same = (e: Entry): boolean =>
     e.organizer === entry.organizer && e.listHash === entry.listHash && e.round === entry.round;
   const at = list.findIndex(same);
@@ -201,6 +208,7 @@ export function remember(entry: Entry): void {
   } else if (at >= 0) list[at] = sinLineasCrudas({ ...list[at], ...entry } as Entry);
   else list.push(sinLineasCrudas(entry));
   writeAll(list);
+  ponerLosDelHistorial();
   // Lo que en la página habla de un sorteo por guardar (el aviso del sorteo de antes, `draw.ts`) se entera.
   if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
 }
@@ -230,6 +238,21 @@ function completarLaDeAntes(list: Entry[], entry: Entry): boolean {
   if (fila.sealedAt <= borradoHasta(network.name, entry.organizer)) return false;
   list[i] = sinLineasCrudas({ ...fila, ...entry, organizer: fila.organizer });
   return true;
+}
+
+/** Anota en su fila quiénes no estaban, o que aparecieron. Sin su fila todavía no hay dónde: la marca sigue con el resultado. */
+export function anotarQuienNoEsta(listHash: string, round: number, ausentes: readonly number[]): void {
+  const list = readAll();
+  let hay = false;
+  for (const e of list) {
+    if (e.listHash !== listHash || e.round !== round) continue;
+    hay = true;
+    if (ausentes.length) e.ausentes = [...ausentes];
+    else delete e.ausentes;
+  }
+  if (!hay) return;
+  writeAll(list);
+  if (shown) paint(shown);
 }
 
 /** Mis sorteos todavía tiene por guardar el sorteo de esta lista y esta ronda (el aviso del sorteo de antes, `draw.ts`). */
@@ -437,6 +460,7 @@ export function forget(organizer: string): void {
   // Con el ingreso propio (#557), también lo de la sesión propia que se veía con esta cuenta.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) borrarLoDeLaPropia(organizer);
   writeAll(readAll().filter((e) => e.organizer !== organizer));
+  olvidarLosBorrados();
   guardarEventos(
     network.name,
     leerEventos(network.name).filter((e) => e.organizer !== organizer),
@@ -1691,8 +1715,10 @@ let eventoDe = new Map<Entry, number>();
 
 /** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
 function quienesYQue(e: Entry): string {
-  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length);
-  return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${premio ? ` (${premio})` : ""}`).join(", ") : winnerLabel(e);
+  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length) ?? (e.ausentes?.length ? nombres.map((_, lugar) => ({ lugar, premio: "" })) : null);
+  // Al lado de su nombre, quien no estaba: su premio lo tiene otra persona, en otro sorteo.
+  const dice = (lugar: number, premio: string): string => [premio, e.ausentes?.includes(lugar) ? di("noEstaba") : ""].filter(Boolean).join(", ");
+  return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${dice(lugar, premio) ? ` (${dice(lugar, premio)})` : ""}`).join(", ") : winnerLabel(e);
 }
 
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */
@@ -1770,15 +1796,18 @@ function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
   copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, rotuloDelMensaje(nombre), anotarCopiado);
 }
 
-/** Una tarjeta: el estado, el premio, cuántos y quién ganó, y una acción principal. */
-function tarjetaDeSorteo(e: Entry, i: number): string {
+/** Una tarjeta. La que trajo la cadena dice lo sellado: los nombres enteros que haya acá con ese texto son de otro sorteo. */
+const tarjetaDeSorteo = (e: Entry, i: number): string => (e.fromChain ? comoSeSello(() => armarTarjeta(e, i)) : armarTarjeta(e, i));
+
+/** El estado, el premio, cuántos y quién ganó, y una acción principal. */
+function armarTarjeta(e: Entry, i: number): string {
   // El sorteo en pantalla con lugares por mostrar: sorteado, sin nombres ni nada que los muestre (`aLaVista`).
   const sinNombres = faltanLugaresDe(e);
   // En duda ya no hay nada en curso: esos lugares no se muestran más.
   const enCurso = sinNombres && !e.noCoincide;
   const ganaron = (e.winners ?? []).filter(Boolean), sinQuienGano = esDeAmigo(e) || esDeTurnos(e);
   const hecho = sinNombres || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
-  const titulo = (e.prize && premiosEnElOrdenQueSalen(e.prize, getLang())) || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
+  const titulo = (e.prize && premiosEnLaEspera(e.prize, T[getLang()].losPremios)) || (e.id ? `${t("histDraw")} #${e.id}` : t("histDraw"));
   const id = e.id ? `#${esc(e.id)}` : t("histLocal");
   const origen = e.fromChain ? `, ${esc(t("histFromChain"))}` : "";
   const enCadena = e.drawTx ?? e.sealTx;
@@ -1866,7 +1895,7 @@ function cabeceraDeEvento(g: Entry[], gi: number): string {
 export function toCsv(organizer: string): string {
   const head = [
     "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores",
-    "ronda", "premio", "tx_sello", "tx_sorteo", "comprobante", "origen", "contrato",
+    "ronda", "premio", "tx_sello", "tx_sorteo", "comprobante", "origen", "contrato", "no_estaban",
   ];
   // Una planilla toma por fórmula lo que empieza con =, +, -, @, una tabulación o un retorno de carro, y la ejecuta al abrir
   // el archivo. En un sorteo cuya lista sellada tiene alguna línea de persona, el nombre de quien ganó lo eligió cada
@@ -1879,16 +1908,16 @@ export function toCsv(organizer: string): string {
   const rows = historyOf(organizer).map(aLaVista).map((e) => {
     const conLineas = (e.names ?? []).some((n) => esLineaDePersona(n));
     const q = (v: string | number | undefined): string => qBase(v, false);
+    // Sin nombres, el puesto en la lista, contado desde uno como lo cuenta una persona. En un Amigo secreto, nada: los puestos son el
+    // reparto. El comprobante sí queda, como registro de quien organiza, y lo dice su aviso en la pantalla del resultado.
+    const nombres = ganadoresDe(e), ganaron = esDeAmigo(e) ? [] : nombres.some(Boolean) ? nombres : (e.winnerIdx ?? []).map((i) => `#${i + 1}`);
     return [
       q(e.id ?? ""),
       q(new Date(e.sealedAt * 1000).toISOString()),
       q(e.organizer),
       q(e.listHash),
       q(e.count),
-      // Sin nombres, el puesto en la lista, contado desde uno como lo cuenta
-      // una persona. En un Amigo secreto, nada: los puestos son el reparto. El comprobante sí queda, como registro de
-      // quien organiza, y lo dice su aviso en la pantalla del resultado.
-      qBase(esDeAmigo(e) ? "" : (ganadoresDe(e).join(" | ") || e.winnerIdx?.map((i) => `#${i + 1}`).join(" | ") || ""), conLineas),
+      qBase(ganaron.join(" | "), conLineas),
       q(e.round),
       q(e.prize),
       q(e.sealTx ?? ""),
@@ -1898,6 +1927,8 @@ export function toCsv(organizer: string): string {
       q(e.fromChain ? "cadena" : "equipo"),
       // El id solo no dice de qué contrato es: arrancan en 1 en cada uno.
       q(e.contract ?? ""),
+      // Quienes ganaron y no estaban: su premio se sorteó de nuevo y es de otra persona. Sin esto, desde la planilla se entrega dos veces.
+      qBase([...new Set(e.ausentes?.map((k) => ganaron[k]).filter(Boolean))].join(" | "), conLineas),
     ].join(",");
   });
   return [head.map((v) => qBase(v, false)).join(","), ...rows].join("\n");

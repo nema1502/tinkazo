@@ -1,17 +1,22 @@
 import "./quien-falta.css";
 import { boton, nodo } from "../mundo/piezas";
 import { t } from "../../i18n";
+import { comoEsta, marcarQuienNoEsta } from "../quien-no-esta";
 import { ponerElLogoConElAviso } from "./logo-y-aviso";
 import { ts } from "./textos";
+
+export { marcaDe, ponerLosNoEsta } from "./marcas";
 
 /**
  * No está, con todos los que ganaron arriba del escenario (#775). En la compu, en una sola fila, cada quien lleva el suyo a la vista.
  * Con varias filas hay que tocar a alguien para que salga, y en la lista del celular uno por persona no deja ver a los diez: por eso
  * abajo, con los demás botones, va uno solo que pregunta quién. Elegir un nombre lleva a la misma pregunta de siempre, y recién con el Sí se sortea de nuevo ese premio.
  *
+ * Sin `pregunta` (hay varios premios), elegir un nombre lo marca o lo vuelve a poner, sin preguntar nada (`marcas.ts`).
+ *
  * Se arma con lo que ya está en la escena: quien no tiene su No está (ganó en un sorteo de antes) no sale en la lista.
  */
-export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta: (k: number, alCancelar: () => void) => HTMLElement): void {
+export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta?: (k: number, alCancelar: () => void) => HTMLElement): void {
   const sitio = nodo("div", "sg-falta"), abre = boton("ghost", "persona", "sg-falta-abre");
   abre.textContent = ts("noEsta");
   abre.setAttribute("aria-expanded", "false");
@@ -23,13 +28,17 @@ export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta:
     if (conFoco) abre.focus({ preventScroll: true });
   };
   const preguntar = (k: number): void => {
+    if (!pregunta) {
+      cerrar(true);
+      return marcarQuienNoEsta(k);
+    }
     const caja = pregunta(k, () => cerrar(true));
     panel?.replaceChildren(caja);
     caja.querySelector("button")?.click();
   };
   abre.addEventListener("click", () => {
     if (panel) return cerrar(true);
-    const mas = abajo.querySelector<HTMLDetailsElement>("#mas-resultado"), quienes = [...raiz.querySelectorAll<HTMLElement>(".sg-tabla > li")].filter((li) => li.querySelector(".sg-ausente"));
+    const mas = abajo.querySelector<HTMLDetailsElement>("#mas-resultado"), quienes = [...raiz.querySelectorAll<HTMLElement>(".sg-tabla > li")].filter((li) => li.querySelector(".sg-ausente:not([hidden])"));
     if (mas) mas.open = false;
     panel = nodo("div", "sg-falta-panel");
     const titulo = nodo("p", "sg-falta-t", ts("quienNoEsta")), lista = nodo("div", "sg-falta-lista"), no = boton("ghost sg-falta-no");
@@ -40,6 +49,7 @@ export function ponerQuienFalta(raiz: HTMLElement, abajo: HTMLElement, pregunta:
       const b = boton(""), premio = li.querySelector(".sg-premio")?.textContent ?? "";
       b.append(nodo("b", "", li.querySelector(".pantalla-nombre")?.textContent ?? ""));
       if (premio) b.append(" ", nodo("small", "", premio));
+      if (!pregunta) for (const x of comoEsta(Number(li.dataset.k))) b.append(" ", x);
       b.addEventListener("click", () => preguntar(Number(li.dataset.k)));
       lista.append(b);
     }

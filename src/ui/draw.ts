@@ -96,6 +96,7 @@ import { acreditarEnSegundoPlano } from "../stellar/monedas-eventos";
 import { ponerTextoDelSello } from "./sin-sello-textos";
 import { accionDePagarConMiCuenta, noCubreElCosto, sePuedeSortearPagando, tomarLaEleccion } from "./sortear-propio";
 import { contarLaListaCerrada } from "../lista-cerrada";
+import { botonDeSortearDeNuevo, CAMBIO_QUIEN_NO_ESTA, diceElToque, lineaDeLoQueFalta, loDe, lugaresPorSortear, marcarQuienNoEsta, noEsta, notaDeVarios, seMarca, sePuedeMarcar, seVaAReemplazar } from "./quien-no-esta";
 import { vestirCaras } from "./cara-de-persona";
 import { esListaDeEquipos, etiquetaConCuenta, etiquetaDe, hayEtiquetas, nombresDeLosEquipos, paraMostrar } from "../equipos/etiquetas";
 
@@ -3304,8 +3305,9 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   // Este premio ya salió: en el próximo sorteo queda marcado entre las opciones.
   marcarSalio(prize);
   const deCampana = sorteoDeCampana(app.frozen?.raffleId, app.frozen?.listHash ?? "");
-  // "No está" tampoco va mientras quedan lugares sin mostrar: pediría otro sello y quien ya ganó uno de ellos desaparecería.
-  const reemplazo = !quedanSinMostrar() && habraNoEsta(names, winners);
+  // "No está" va siempre que quede con quién sortear de nuevo. Con lugares sin mostrar es una marca (`quien-no-esta.ts`): otro sello
+  // soltaría a quien ya ganó uno de ellos. En un ejemplo a medias no hay a quién esperar.
+  const reemplazo = habraNoEsta(names, winners) && !(quedanSinMostrar() && sinGrabar());
   // Hasta seis, una tarjeta cada uno; con más, el primero en tarjeta y los demás en una lista (`resultado-ganadores.ts`).
   // Los equipos con cupón se ven por el nombre de su equipo, con la cuenta al lado (`equipos/etiquetas.ts`).
   // A las tarjetas va la lectura por persona, la de la cuenta (`seCuentaPorPersona`): no es la misma variable
@@ -3327,6 +3329,8 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
     const enElJuego = paraMostrar(names);
     $("winner-cards").innerHTML = htmlDeGanadores({ names: names.map(etiquetaConCuenta), enElJuego, winners, ...(vistos ? { visibles: vistos } : {}), prize, reemplazo, porPersona: seCuentaPorPersona(names, modesVisible()), stand: enStand(), ...(tanda ? { deUnEvento: true } : {}) });
     vestirCaras($("winner-cards"), () => enElJuego);
+    pintarQuienNoEsta();
+    if (app.drawn?.ausentes?.length) anotarQuienesNoEstan();
     // El lugar que la sala acaba de ver («Lugar 2 de 5») y, con un premio por lugar (#101), el de ese
     // lugar (`premioDelLugar`). Sin lugares la línea no dice premio. Con un solo lugar no se muestra.
     pintarLugarActual();
@@ -3436,7 +3440,7 @@ function quedaEnLaEscena(enlace: Promise<string>, volverA: HTMLButtonElement, o:
   const quedo = pantalla.resultado(
     paraLaPantallaDelShow(nombres, drawn.winners, o.deAUno && !juntos ? { lugar: o.recien + 1 } : {}),
     {
-      enlace, corto: !sinGrabar(), volverA, vistos: o.vistos, recien: o.recien, noEsta: o.reemplazo ? (k) => newDraw("ausente", k) : null,
+      enlace, corto: !sinGrabar(), volverA, vistos: o.vistos, recien: o.recien, noEsta: o.reemplazo ? (k) => newDraw("ausente", k) : null, seMarca: seMarca(),
       ...(juntos ? { juntos } : {}),
       losQueFaltan: losQueFaltanJuntos(frozen, drawn),
     },
@@ -3568,12 +3572,12 @@ function repetirEnElOrdenVisto(frozen: Frozen, drawn: Drawn, terminar: () => voi
   show(0);
 }
 
-/** Lo que se deja al pasar a otro sorteo: el resultado que estaba a la vista y, si se sortea de nuevo un premio, quién no estaba y en qué lugar. */
+/** Lo que se deja al pasar a otro sorteo: el resultado que estaba a la vista y, si se sortean premios de nuevo, quién no estaba en cada uno. */
 export interface LoQueSeDeja {
   readonly frozen: Frozen;
   readonly drawn: Drawn;
-  readonly falto: string;
-  readonly lugar: number;
+  /** Uno por premio que se sortea de nuevo, en su orden: el primero es el de quien no estaba en el primer premio del sorteo nuevo. */
+  readonly faltaron: readonly string[];
   readonly enlace: string;
 }
 
@@ -3603,7 +3607,8 @@ function volverALaEscena(lugar: number | null): boolean {
     vistos,
     recien: lugar ?? vistos[0] ?? 0,
     verATodos: lugar === null,
-    noEsta: document.querySelector("#winner-cards .ausente") ? (k) => newDraw("ausente", k) : null,
+    noEsta: document.querySelector("#winner-cards .ausente:not([hidden])") ? (k) => newDraw("ausente", k) : null,
+    seMarca: seMarca(),
     losQueFaltan: losQueFaltanJuntos(frozen, drawn),
   }));
 }
@@ -4019,14 +4024,15 @@ export function premioDelLugar(lugar: number): string {
 /**
  * El premio que se pone para sortear de nuevo los lugares de quien no está. Sin lugares, el sellado entero, como
  * siempre. Con un premio por lugar, el de su lugar, o los de sus lugares armados de nuevo desde el 1.er premio si salió
- * más de una vez (`armarMeta`). Con el módulo reemplazado de las pruebas, que no trae `armarMeta`, queda el sellado.
+ * más de una vez (`sellarCon`, que anota los nombres enteros: así vuelven enteros a sus campos aunque lo sellado vaya más corto).
+ * Con el módulo reemplazado de las pruebas, que no lo trae, queda el sellado.
  */
 function premioDelReemplazo(premio: string, lugares: readonly number[]): string {
   const suyos = premiosDeLosLugares(premio, lugares);
   if (suyos === null) return premio;
   if (suyos.length <= 1) return suyos[0] ?? "";
   try {
-    return premiosModulo.armarMeta?.(suyos, getLang()) ?? premio;
+    return premiosModulo.sellarCon?.(suyos, getLang()) ?? premio;
   } catch {
     return premio;
   }
@@ -4068,7 +4074,8 @@ export function siguientePremio(todos = false): void {
   const sigue = lugarQueSigue(drawn.winners, drawn.revelados, frozen.prize);
   if (!sigue) {
     sinShow();
-    newDraw("sinGanadores");
+    // Con alguien que no está, lo que sigue es volver a sortear su premio.
+    newDraw(lugaresPorSortear().length ? "ausente" : "sinGanadores");
     return;
   }
   if (enDuda()) {
@@ -4173,11 +4180,12 @@ function showAgain(): HTMLButtonElement {
   const sinRecibo = esDeUnEvento(app.frozen);
   mostrarPieza(comprobante, !(amigo || pendiente || sinRecibo));
   // Con lugares por mostrar el botón no promete el cuadro de personas: sin contador, que todavía no se sella.
-  sin.textContent = amigo || !pendiente ? t("againSin") : premioDelLugar(pendiente.lugar) ? L.againSiguienteDe(premioDelLugar(pendiente.lugar)) : L.againLugarBoton;
+  const deNuevo = amigo ? "" : botonDeSortearDeNuevo();
+  sin.textContent = amigo || !pendiente ? deNuevo || t("againSin") : premioDelLugar(pendiente.lugar) ? L.againSiguienteDe(premioDelLugar(pendiente.lugar)) : L.againLugarBoton;
   // Otro sorteo es otro sorteo, y lo dice la ayuda del botón. Con lugares por mostrar es el mismo, y no lleva ayuda.
-  if (pendiente) delete sin.dataset.iTitle;
+  if (pendiente || deNuevo) delete sin.dataset.iTitle;
   else sin.dataset.iTitle = "againSinTip";
-  sin.title = pendiente ? "" : t("againSinTip");
+  sin.title = pendiente || deNuevo ? "" : t("againSinTip");
   const primeroCompartir = !amigo && !pendiente && !sinRecibo && sigueCompartirPrimero();
   seguirSiFaltaGuardar(primeroCompartir);
   // Las dos clases se ponen siempre, en los dos sentidos: la misma pestaña sigue con otro sorteo.
@@ -4245,13 +4253,15 @@ function showAgain(): HTMLButtonElement {
     ? ""
     : pendiente
       ? L.againLugar(pendiente.lugar, pendiente.total)
-      : alcanza
-        ? L.againLeft(mostrar, selladaEsDeEquipos())
-        : esDeTurnos()
-          ? t(sinOtroSorteo ? "turnsAgainFewSinMas" : "turnsAgainFew")
-          : L.againFew(mostrar, selladaEsDeEquipos(), sinOtroSorteo);
+      : deNuevo
+        ? lineaDeLoQueFalta()
+        : alcanza
+          ? L.againLeft(mostrar, selladaEsDeEquipos())
+          : esDeTurnos()
+            ? t(sinOtroSorteo ? "turnsAgainFewSinMas" : "turnsAgainFew")
+            : L.againFew(mostrar, selladaEsDeEquipos(), sinOtroSorteo);
   // Cuando explica por qué no hay Otro sorteo, se ve, con su ícono. Cuántos quedan, si hay para otro, queda para el lector.
-  const explica = !amigo && !pendiente && !alcanza;
+  const explica = !amigo && !pendiente && (!alcanza || deNuevo !== "");
   linea.classList.toggle("sr-only", !explica);
   if (explica) linea.dataset.ico = "info";
   else delete linea.dataset.ico;
@@ -4263,7 +4273,7 @@ function showAgain(): HTMLButtonElement {
   if (!amigo && !pendiente && !esDeTurnos() && !enDuda() && !enStand()) anotarQuienesGanaron(quienesSalieron(), selloDeAhora());
   const afuera = document.getElementById("again-afuera");
   if (afuera) {
-    const ganaron = !amigo && !pendiente && alcanza ? quienesSalieronDichos() : [];
+    const ganaron = !amigo && !pendiente && alcanza && !deNuevo ? quienesSalieronDichos() : [];
     afuera.textContent = ganaron.length ? L.againAfuera(ganaron, selladaEsDeEquipos()) : "";
     afuera.style.display = ganaron.length ? "" : "none";
     // Atada a Otro sorteo: el lector la oye con el foco en el botón, antes del toque, y no solo al recorrer el texto.
@@ -4441,6 +4451,10 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const { frozen, drawn } = app;
   if (!frozen || !drawn || replaying) return;
   if (quedanSinMostrar() && !alSalir) return;
+  // Cambiar lista con alguien marcado como que no está (#744): se dijo que su premio se sortea de nuevo, y se cumple. Queda puesto para la
+  // lista que sigue, y esa persona no queda anotada como si hubiera ganado.
+  const cambiaConAusentes = modo === "otraLista" && !enStand() && !enDuda() && lugaresPorSortear().length > 0;
+  if (cambiaConAusentes) modo = "ausente";
   const conLista = modo === "sinGanadores" || modo === "ausente";
   // En un orden de turnos o un Amigo secreto salen todos y nadie gana: Otro sorteo deja la misma lista, entera (#854). Hasta el 24 de
   // diciembre de 2026 el cuadro quedaba vacío y había que volver a traer a la gente.
@@ -4462,19 +4476,20 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const porPersona = modesVisible();
   const elNombre = (n: string): string => (porPersona ? nombreDePersona(n) : n);
   const salieron = [...new Set(drawn.winners.map((i) => frozen.names[i] ?? "").filter(Boolean).map(elNombre))];
-  const ausente = modo === "ausente" ? elNombre(frozen.names[drawn.winners[k] ?? -1] ?? "") : "";
-  if (modo === "ausente" && !ausente) return;
-  pantallaDelShow()?.noEstaba(ausente ? { nombre: etiquetaDe(ausente), premio: frozen.prize } : null);
+  // Quienes no están: la persona del lugar `k`, si vino una, y todas las marcadas en el momento (`quien-no-esta.ts`). Se sortean juntos.
+  if (modo === "ausente" && k >= 0) marcarQuienNoEsta(k, true);
+  // Los lugares de quienes no están, contando desde el 1 en el orden que dio el sorteo: con un premio por lugar, se vuelven a sortear los
+  // de esos lugares y no los de todos. Con varias participaciones, quien no está se va con todas sus líneas y con todos sus premios.
+  const lugaresDelAusente = modo === "ausente" ? lugaresPorSortear().map((p) => p + 1) : [];
+  if (modo === "ausente" && !lugaresDelAusente.length) return;
+  const deCadaUno = lugaresDelAusente.map((p) => elNombre(frozen.names[drawn.winners[p - 1] ?? -1] ?? ""));
+  const ausentes = [...new Set(deCadaUno)], faltaron = deCadaUno.map(etiquetaDe);
+  /** Cuántos premios se sortean de nuevo: nunca más que líneas quedan (`sePuedeMarcar` ya no deja marcar de más). */
+  const reemplazos = Math.max(1, Math.min(lugaresDelAusente.length, quedan.length));
+  seVaAReemplazar(faltaron);
+  pantallaDelShow()?.noEstaba(ausentes.length ? { nombres: faltaron, premio: frozen.prize } : null);
   // La pantalla del mundo recuerda qué salió y quién no estaba, por si vuelve (`mundo/noche.ts`). Sin ella nadie escucha.
-  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, falto: ausente ? etiquetaDe(ausente) : "", lugar: ausente ? k : -1, enlace: cortoLink || proofLink } }));
-  // Cuántos premios se llevaba quien no está: con varias participaciones pudo salir más de una vez, y se va
-  // con todas sus líneas, así que todos sus premios se sortean de nuevo. Sin los modos es siempre uno.
-  const premiosDelAusente = modo === "ausente" ? drawn.winners.filter((i) => elNombre(frozen.names[i] ?? "") === ausente).length : 0;
-  // Los lugares de quien no está, contando desde el 1 en el orden que dio el sorteo: con un premio por lugar, se
-  // vuelven a sortear los de esos lugares y no los de todos.
-  const lugaresDelAusente = modo === "ausente"
-    ? drawn.winners.flatMap((i, p) => (elNombre(frozen.names[i] ?? "") === ausente ? [p + 1] : []))
-    : [];
+  document.dispatchEvent(new CustomEvent<LoQueSeDeja>("tinkazo:se-deja", { detail: { frozen, drawn, faltaron, enlace: cortoLink || proofLink } }));
   const premio = frozen.prize;
   // Cómo se dice quien salió, con la lista sellada y antes de reponer el cuadro: una línea de persona sin nombre dice su lugar
   // en esa lista, y cuando la nota se arma el cuadro ya no la tiene.
@@ -4482,7 +4497,6 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   const lugares = new Map(frozen.names.flatMap((n, i): [string, string][] => (esLineaDePersona(n) ? [[n, dichas[i] ?? n]] : [])));
   const dicha = (n: string): string => lugares.get(n) ?? etiquetaDe(n);
   const salieronDichos = salieron.map(dicha);
-  const ausenteDicho = ausente ? dicha(ausente) : "";
   // Con Cambiar lista, lo que hace falta para devolver a quienes salieron en este sello con un toque (`devolverALaLista`):
   // la lista sellada, sus renglones, y Cuántos ganan como estaba antes de bajarlo para los que quedan.
   const salieronSet = new Set(salieron);
@@ -4516,8 +4530,8 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // quienes salieron. Un reparto entero, un resultado en duda o el stand no tocan la memoria.
   if (modo === "rechazado") olvidarQuienesGanaron(salieron, sello);
   else if (!vacio && !laMisma) {
-    anotarQuienesGanaron(salieron.filter((n) => n !== ausente).map((n): [string, string] => [n, dicha(n)]), sello);
-    if (ausente) olvidarQuienesGanaron([ausente], sello);
+    anotarQuienesGanaron(salieron.filter((n) => !ausentes.includes(n)).map((n): [string, string] => [n, dicha(n)]), sello);
+    if (ausentes.length) olvidarQuienesGanaron(ausentes, sello);
   }
   // La lista sellada se guarda sin quienes ya ganaron: recuperarla no puede devolverle la chance a nadie.
   anterior = conLista || laMisma ? quedan : sinGanadores();
@@ -4543,7 +4557,6 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
     // Se reponen los premios de quien no estaba: uno, o todos los suyos si salió más de una vez. Los
     // reemplazos se llevan lo mismo: con un premio por lugar, el de los lugares de quien no está. Los
     // otros ganadores se quedan con lo suyo y no entran a este sorteo.
-    const reemplazos = Math.max(1, Math.min(premiosDelAusente, quedan.length));
     ponerGanadores(reemplazos);
     ponerPremio(premioDelReemplazo(premio, lugaresDelAusente.slice(0, reemplazos)));
   } else if (quedan.length && !laMisma) {
@@ -4564,7 +4577,9 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // Con equipos, en la lista van las cuentas: la nota dice el nombre del equipo, nunca las 56 letras de la cuenta.
   nota.textContent =
     modo === "ausente"
-      ? sinNombrarLaTecla(L.ausenteNota(ausenteDicho, mostrar, salieron.length > 1, premiosDelAusente, equipos))
+      ? ausentes.length > 1
+        ? notaDeVarios(ausentes.map(dicha), reemplazos, mostrar, equipos)
+        : sinNombrarLaTecla(L.ausenteNota(ausentes.map(dicha).join(), mostrar, salieron.length > 1, reemplazos, equipos))
       : (devolver?.nota(L) ?? "");
   nota.style.display = conLista || devolver ? "block" : "none";
   // Con Cambiar lista, junto a la nota, Devolver a la lista (con a quiénes, para el lector de pantalla) y Empezar con otra
@@ -4573,7 +4588,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   $("btn-recuperar").style.display = vacio && modo !== "rechazado" && !enStand() && anterior.length ? "" : "none";
   // Con la misma gente (un orden de turnos, un Amigo secreto) no hay a quién devolver, y Empezar con otra lista sigue haciendo falta.
   // Con Otro sorteo también: es la tecla grande, y el que sigue puede ser para otra gente (#854).
-  mostrarLosBotonesDelCambio(!!devolver, laMisma || !!devolver);
+  mostrarLosBotonesDelCambio(!!devolver, laMisma || !!devolver || cambiaConAusentes);
   const btn = $<HTMLButtonElement>("btn-draw");
   btn.disabled = false;
   btn.dataset.i = "draw";
@@ -4629,7 +4644,7 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
   // Issue 624: con Cambiar lista y gente en el cuadro, el cursor queda al final y nada marcado: escribir, Pegar lista y Subir
   // archivo suman como siempre, y ninguna tecla borra la lista. Para usar otra está Empezar con otra lista, que se deshace.
   // La nota de quiénes salieron queda atada al cuadro, así el lector de pantalla la dice junto con la lista.
-  if (!conLista) {
+  if (!conLista || cambiaConAusentes) {
     const cuadro = $<HTMLTextAreaElement>("ta");
     // Un renglón nuevo al final: lo que se escriba o se pegue es otro nombre, y no la cola del último.
     if (cuadro.value && !cuadro.value.endsWith("\n")) cuadro.value += "\n";
@@ -4637,7 +4652,8 @@ export function newDraw(modo: "sinGanadores" | "otraLista" | "ausente" | "rechaz
       cuadro.setAttribute("aria-describedby", "again-note");
       devolver.cuadro = cuadro.value;
     }
-    if (devolver || laMisma) registrarElCambio(cuadro.value);
+    if (cambiaConAusentes) cuadro.setAttribute("aria-describedby", "again-note");
+    if (devolver || laMisma || cambiaConAusentes) registrarElCambio(cuadro.value);
     // Issue 644: en el celular el foco no va al cuadro, que abre el teclado y tapa la nota y Sellar.
     enfocarTrasCambiar(cuadro);
   } else {
@@ -4712,14 +4728,65 @@ onLangChange(() => {
  * "No está": quien ganó ya se fue, cosa que pasa en casi todo evento. Su
  * premio vuelve a sortearse entre los que quedan, con un sello nuevo: el
  * sorteo de recién queda como está, en Mis sorteos y en su comprobante, y el
- * reemplazo tiene el suyo. Pide confirmación en la misma tarjeta, porque un
- * clic de más frente a la sala no puede borrar al ganador de la pantalla.
+ * reemplazo tiene el suyo. Con un solo premio pide confirmación en la misma tarjeta, porque un
+ * clic de más frente a la sala no puede borrar al ganador de la pantalla. Con varios es una marca
+ * que otro toque saca, y nada se sortea hasta el final (`quien-no-esta.ts`).
  */
 export function alTocarGanadores(e: Event): void {
   // En un orden de turnos no hay «No está» sino «Copiar el orden» (resultado-ganadores.ts).
   if (alCopiarOrden(e)) return;
-  alTocarAusente(e, (k) => newDraw("ausente", k));
+  if (!seMarca()) return alTocarAusente(e, (k) => newDraw("ausente", k));
+  const caja = (e.target as HTMLElement | null)?.closest("button")?.closest<HTMLElement>(".ausente");
+  if (caja) marcarQuienNoEsta(Number(caja.dataset.k));
 }
+
+/**
+ * En las tarjetas, con varios premios: a quién se marcó, con la línea que lo dice, y el toque que lo marca o lo vuelve a poner. Si no se lo
+ * puede marcar, por qué. Con uno solo, No está se va si ese premio ya se pagó: el panel de abajo lo dice.
+ */
+function pintarQuienNoEsta(): void {
+  for (const caja of document.querySelectorAll<HTMLElement>("#winner-cards .ausente")) {
+    const k = Number(caja.dataset.k), b = caja.querySelector("button");
+    if (!b) continue;
+    if (!seMarca()) {
+      caja.hidden = !sePuedeMarcar(k);
+      continue;
+    }
+    b.textContent = diceElToque(k);
+    delete b.dataset.i;
+    b.hidden = !sePuedeMarcar(k);
+    caja.querySelector(".ausente-q")?.remove();
+    const suyo = loDe(k);
+    if (!suyo) continue;
+    const dice = document.createElement("p");
+    dice.className = "ausente-q";
+    dice.textContent = suyo.replace(/[^.]$/, "$&.");
+    b.before(dice);
+  }
+}
+document.addEventListener(CAMBIO_QUIEN_NO_ESTA, (e) => {
+  const { frozen, drawn } = app;
+  if (!frozen || !drawn || (e as CustomEvent).detail !== drawn) return;
+  pintarQuienNoEsta();
+  // Con todo mostrado, la principal pasa a sortear de nuevo lo que falta, o vuelve a ser Otro sorteo. Antes no cambia nada de lo que sigue.
+  if (!faltanLugaresPorVer()) {
+    showAgain();
+    // El panel de los premios sigue siendo el mismo: puede haber un pago a medias de otra persona.
+    if (pagosActivos()) void import("./pagos-resultado").then((m) => m.mirarQuienesNoEstan()).catch(() => undefined);
+  }
+  anotarQuienesNoEstan();
+});
+/**
+ * Mis sorteos lo dice al lado de cada nombre. Los lugares se leen antes de esperar nada: con un solo premio este resultado se suelta en el
+ * mismo toque. Quien ya estaba marcado puede ganar otro premio más adelante, así que se anota también con cada uno que sale (`reveal`).
+ */
+function anotarQuienesNoEstan(): void {
+  const { frozen, drawn } = app;
+  if (!frozen || !drawn) return;
+  const lugares = lugaresPorSortear();
+  void import("./history").then((h) => h.anotarQuienNoEsta(frozen.listHash, drawn.beacon.round, lugares)).catch(() => undefined);
+}
+onLangChange(pintarQuienNoEsta);
 
 /** La lista del sorteo anterior, para "Recuperar la lista anterior". */
 let anterior: string[] = [];

@@ -166,6 +166,28 @@ describe("el mundo se arma con lo que ya existe", () => {
     expect(document.body.outerHTML).toBe(antes);
   });
 
+  it("al girar el aparato, una ventana abierta desde Tu gente se cierra: se mudaba con la lista y quedaba cortada", async () => {
+    const alCambiar: (() => void)[] = [];
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), media: q, addEventListener: (_: string, f: () => void) => void alCambiar.push(f), removeEventListener: () => undefined }));
+    await armar(TRES);
+    const abierta = document.createElement("dialog"), cerrar = vi.fn();
+    Object.assign(abierta, { close: cerrar, open: true });
+    $("momento-lista").append(abierta);
+    for (const f of alCambiar) f();
+    expect(cerrar).toHaveBeenCalled();
+    abierta.remove();
+    // La de participaciones se cierra con su Listo, que es quien sabe que estaba abierta.
+    const listo = document.createElement("button"), alListo = vi.fn();
+    listo.id = "btn-varias-listo";
+    listo.addEventListener("click", alListo);
+    document.getElementById("btn-varias-listo")?.remove();
+    abierta.append(listo);
+    $("momento-lista").append(abierta);
+    for (const f of alCambiar) f();
+    expect(alListo).toHaveBeenCalledTimes(1);
+    abierta.remove();
+  });
+
   it("con el stand es el mismo lugar, sin premios y con su QR, y al salir se arma otra vez con todo", async () => {
     await armar(TRES);
     expect(repisa()).not.toHaveLength(0);
@@ -315,7 +337,8 @@ describe("antes del sello", () => {
     expect($("btn-freeze").textContent).toBe("Sortear entre 4");
     expect(sellos).toBe(0);
     // Queda dicho arriba de la tecla hasta que se vuelve a tocar: no se borra solo, y nadie cree que el toque no hizo nada.
-    expect($("mundo-escena").lastElementChild === $("mundo-junto")).toBe(true);
+    expect($("mundo-junto").previousElementSibling?.className).toBe("mu-publico");
+    expect([...$("mundo-escena").children].slice([...$("mundo-escena").children].indexOf($("mundo-junto")) + 1).every((x) => /^mu-(?:nota|lado)$/.test(x.className))).toBe(true);
     expect($("mundo-junto").getAttribute("role")).toBe("status");
     expect(junto()).toBe("Nora Paz, 4 personas. Tocá otra vez para sortear.");
     document.dispatchEvent(new CustomEvent("tinkazo:patrocinio"));
@@ -586,7 +609,6 @@ describe("el aviso del sorteo de antes", () => {
     expect(mira).toContain(antes);
     medir();
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("300px");
-    expect(document.body.hasAttribute("data-mu-bajo")).toBe(true);
     antes.remove();
     const css = readFileSync("src/ui/mundo/mundo.css", "utf8");
     expect(css.match(/:is\(#gate, #pendiente, #grab-anterior\) \{/g)).toHaveLength(2);
@@ -1232,7 +1254,7 @@ describe("tu gente", () => {
     expect(abierto).toHaveBeenCalledOnce();
   });
 
-  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y abre la de siempre (#854)", async () => {
+  it("con la lista sellada, Lista cerrada está a lo ancho y con su nombre, y dice por qué no se cambia y cuándo sí (#744)", async () => {
     await armar(TRES);
     const cerrada = $("mundo-lista-cerrada"), icono = $("mundo-gente-grande"), abre = vi.fn();
     expect([cerrada.hidden, icono.hidden]).toEqual([true, false]);
@@ -1240,7 +1262,8 @@ describe("tu gente", () => {
     app.frozen = { names: TRES, listHash: "ab", ts: 0, at: "-", prize: "Termo", round: 7, numWinners: 1 } as unknown as typeof app.frozen;
     document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
     await turno();
-    expect([cerrada.hidden, icono.hidden]).toEqual([false, true]);
+    // La lista cerrada se puede seguir mostrando en grande a la sala, desde la esquina de siempre.
+    expect([cerrada.hidden, icono.hidden, seVe(icono), icono.getAttribute("aria-label")]).toEqual([false, false, true, "Mostrar la lista en grande"]);
     expect([cerrada.textContent, cerrada.dataset.ico]).toEqual(["Lista cerrada", "candado"]);
     // La hoja que esconde las formas de sumar gente con la lista cerrada la deja a la vista.
     expect(readFileSync(join(process.cwd(), "src/ui/mundo/despues.css"), "utf8")).toContain(".mu-formas > :not(#mundo-lista-cerrada)");
@@ -1248,9 +1271,36 @@ describe("tu gente", () => {
       e.stopImmediatePropagation();
       abre();
     }, true);
+    const porque = document.querySelector(".mu-g-arriba > .mu-linea") as HTMLElement;
+    expect([porque.textContent, porque.getAttribute("role")]).toEqual(["", "status"]);
+    expect(seVe(porque)).toBe(true);
     cerrada.click();
+    // No abre la pantalla con el QR: la gente está ahí mismo, debajo. El QR tiene su propio botón.
+    expect(abre).not.toHaveBeenCalled();
+    expect(porque.textContent).toBe("Se cerró con sus premios para que nadie la cambie. Al terminar se puede.");
+    expect(seVe($("mundo-renglones"))).toBe(true);
+    expect($("mundo-pantalla-gente").hidden).toBe(false);
+    (await import("../../i18n")).setLang("en");
+    await turno();
+    expect(porque.textContent).toBe("It was closed with its prizes so nobody can change it. You can once you finish.");
+    (await import("../../i18n")).setLang("es");
+    icono.click();
     expect(abre).toHaveBeenCalledOnce();
+    // Con el sorteo hecho ya no espera a que termine, ni al tocarla de nuevo.
+    app.drawn = { beacon: { round: 7, randomness: "ab", signature: "" }, winners: [0] };
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(porque.textContent).toBe("");
+    cerrada.click();
+    expect(porque.textContent).toBe("");
+    app.drawn = null;
+    cerrada.click();
+    expect(porque.textContent).not.toBe("");
+    // Con otra lista por armar ya no vale.
     app.frozen = null;
+    document.dispatchEvent(new CustomEvent("tinkazo:sellado"));
+    await turno();
+    expect(porque.textContent).toBe("");
   });
 
   it("Que lo vean en su celular está en Tu gente, con todas sus letras, y en la compu además arriba, en Pantalla", async () => {
@@ -1712,6 +1762,60 @@ describe("los premios", () => {
     await turno();
     await escribir([...TRES, "Diego Flores", "Elena Condori", "Franco Paz"]);
     expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Premio"]);
+  });
+
+  it("con la ventana de los premios cerrada, arriba de la tecla se dice que en los celulares algunos van más cortos. Si no entra, se dice una vez arriba de todo", async () => {
+    await armar(TRES);
+    $("mundo-premio-mas").click();
+    for (const que of ["Canasta con vino, quesos y un regalo sorpresa de la tienda", "Mochila con todo lo que hace falta para el curso adentro", "Entrada doble al cine con pochoclo y refresco para los dos"]) await sumar(que);
+    await listo();
+    const dice = "En los celulares, algunos premios van más cortos.";
+    await vi.waitFor(() => expect(junto()).toBe(dice), { timeout: 3_000 });
+    // Lo que manda es si entra, no cuánto mide la pantalla.
+    for (const alto of [600, 360, 800]) {
+      vi.stubGlobal("innerHeight", alto);
+      window.dispatchEvent(new Event("resize"));
+      expect(junto(), String(alto)).toBe(dice);
+    }
+    // Con todo lo demás ya no entra: lo taparía la tecla.
+    const mide = vi.spyOn($("mundo-escena"), "getBoundingClientRect").mockReturnValue({ bottom: 30 } as DOMRect), arriba = document.querySelector(".mu-dice") as HTMLElement;
+    // Ya se había leído: no se repite arriba.
+    window.dispatchEvent(new Event("resize"));
+    expect([junto(), arriba.textContent]).toEqual(["", ""]);
+    // Uno que no se leyó, sí, una sola vez. Con la ventana abierta lo dice ella, y arriba espera a que se cierre.
+    const corta = $("prize-corto"), sinNombre = "Son muchos premios distintos: 3 van a salir sin nombre en los celulares.";
+    $("mundo-premio-mas").click();
+    corta.dataset.afuera = sinNombre;
+    window.dispatchEvent(new Event("resize"));
+    expect(arriba.textContent).toBe("");
+    await listo();
+    await vi.waitFor(() => expect(arriba.textContent).toBe(sinNombre), { timeout: 3_000 });
+    expect(junto()).toBe("");
+    arriba.textContent = "";
+    window.dispatchEvent(new Event("resize"));
+    expect(arriba.textContent).toBe("");
+    corta.dataset.afuera = dice;
+    mide.mockRestore();
+    window.dispatchEvent(new Event("resize"));
+    expect(junto()).toBe(dice);
+    // Sin nada que acortar, no dice nada.
+    document.querySelector<HTMLElement>("#mundo-premio-mas")?.click();
+    for (let i = 0; i < 2; i++) {
+      document.querySelector<HTMLElement>('.mu-orden li:last-child [data-hace="menos"]')?.click();
+      await turno();
+    }
+    await vi.waitFor(() => expect(junto()).toBe(""), { timeout: 3_000 });
+  });
+
+  it("en la repisa, un premio largo muestra también cómo termina: los vales que solo cambian el monto no se leen iguales", async () => {
+    await armar(TRES);
+    for (const n of [100, 50]) await sumar(`Vale de compra en la librería por ${n} Bs`);
+    await sumar("Termo");
+    await listo();
+    expect([...document.querySelectorAll("#mundo-repisa .mu-partido")].map((x) => x.lastElementChild?.textContent)).toEqual(["por 100 Bs", "por 50 Bs"]);
+    expect(repisa()).toEqual(["Vale de compra en la… por 100 Bs", "Vale de compra en la… por 50 Bs", "Termo", "Premio"]);
+    // El lector oye el premio entero.
+    expect(document.querySelector("#mundo-repisa .mu-premio")?.getAttribute("aria-label")).toContain("Vale de compra en la librería por 100 Bs");
   });
 
   it("un toque afuera cierra la ventana, y el segundo clic de quien hace doble clic para abrirla no", async () => {
@@ -2346,7 +2450,7 @@ describe("el juego", () => {
   it("el nombre del juego se ve como un botón: lleva su flecha para abajo, y en un Amigo secreto, que no abre nada, no (#854)", async () => {
     const { cascada } = await import("../ventanas/cascada-prueba");
     await armar([...TRES, "Dora Paz"]);
-    const flechita = document.querySelector("#mundo-juego > [data-ico='abajo']") as HTMLElement, de = cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], { ancho: 412, alto: 785 });
+    const flechita = document.querySelector("#mundo-juego > [data-ico='abajo']") as HTMLElement, de = cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], { ancho: 412, alto: 785 });
     // El lector ya oye Ver todos los juegos.
     expect([flechita.textContent, $("mundo-juego").getAttribute("aria-label")]).toEqual(["", expect.stringMatching(/Ver todos los juegos$/)]);
     expect(de(flechita, "display")).toBe("grid");
@@ -2525,8 +2629,8 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     $("mundo-ver-como").click();
     await turno();
     const ventana = $("mundo-como-se-usa");
+    await vi.waitFor(() => expect(ventana.hasAttribute("open")).toBe(true));
     expect($("mundo-detalles").hasAttribute("open")).toBe(false);
-    expect(ventana.hasAttribute("open")).toBe(true);
     let ejemplos = 0;
     $("como-ensayo").addEventListener("click", () => ejemplos++);
     $("mundo-como-ejemplo").click();

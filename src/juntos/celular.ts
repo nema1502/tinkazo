@@ -1,7 +1,7 @@
 import "./juntos.css";
 import { conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
-import { getLang, setLang, t, type Lang } from "../i18n";
+import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { LCOLORS, app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, setShowJunto, type Beacon } from "../state";
 import { setSoloMirar } from "../solo-mirar";
 import { isMuted, silenciarPorAhora } from "../sound";
@@ -30,8 +30,8 @@ import { avisarEnlaceRoto, compartirElSorteo, enlaceDelComprobante, nombresDeGan
 import { EsAmigoSecreto, NoCoincide, mirarUnaVez, type Leer } from "../ui/espectador-cadena";
 import type { DatosEspectador } from "../ui/espectador-enlace";
 import { conTarjeta, segundosDelJuego } from "../ui/espectador-regla";
-import { premioDeLugarEn } from "../ui/lugares-de-meta";
-import { lugaresVistos } from "../ui/orden-de-premios";
+import { lugaresDeMeta, mirarElDeOtro, premioDeLugarEn } from "../ui/lugares-de-meta";
+import { lugaresVistos, premiosEnLaEspera } from "../ui/orden-de-premios";
 import { papelPicado } from "../ui/papel-picado";
 import { vieneUnShow } from "../ui/show/enganche";
 import { crearCaras, type Caras } from "./caras";
@@ -188,6 +188,8 @@ interface Sorteo {
   jugado: number;
   /** Cuántos premios propios ya se festejaron. */
   festejado: number;
+  /** En la última lectura, la sala tenía marcado a quien mira como que no está. */
+  marcado?: boolean;
   /** La sala lo soltó o se cortó con él a medias: si lo retoma, el juego sale con su aviso y no por las suyas. */
   seCorto: boolean;
   /** Lo sellado no es lo que dice la pizarra. */
@@ -236,6 +238,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   const estabaCallada = isMuted();
   silenciarPorAhora(true);
   setSoloMirar(true);
+  mirarElDeOtro(true);
   setCadenaEnElShow(false);
   document.getElementById("st-skip")?.setAttribute("hidden", "");
   const leer = op.leer ?? leerHoja;
@@ -367,11 +370,8 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const n = paraMostrar(l.n);
     return seCuentaPorPersona(l.n, modesVisible()) ? n.map(nombreDePersona) : n;
   };
-  /** Con un premio por lugar, el texto sellado los trae todos con su rótulo: en la espera van uno al lado del otro. */
-  const loQueSeSortea = (p: Pizarra): string | null => {
-    const sueltos = Array.from({ length: p.w }, (_, k) => premioDeLugarEn(p.z ?? "", k + 1)).filter((x): x is string => !!x);
-    return sueltos.length ? sueltos.join(", ") : (p.z ?? null);
-  };
+  /** Con un premio por lugar, el texto sellado los trae todos con su rótulo: en la espera van los tres primeros que salen y cuántos más hay. */
+  const loQueSeSortea = (p: Pizarra): string | null => (p.z ? premiosEnLaEspera(p.z, T[getLang()].losPremios) : null);
   /** ¿Sos vos?, en su lugar. Con una lista de cuentas sin nombre no hay a quién buscar. */
   const ponerSoy = (si: boolean): void => {
     const lugar = caras.lugarDeSoy();
@@ -424,6 +424,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       ronda: s.round,
       juego: juegoDeAhora(),
       loLanzaAMano: p.u !== 1,
+      suPremio: suPremio(),
       nombres: porNombre ? null : { h: s.huella, n: s.lista.n },
     });
     soy.soloSaludo(soy.encontrado());
@@ -432,6 +433,18 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     if (campo?.isConnected && document.activeElement !== campo) campo.focus({ preventScroll: true });
   };
 
+  /** La sala marcó que quien mira no está: puede estar ahí, y todavía llega. */
+  const meMarcaron = (): boolean => yo !== null && (pizarra?.r ?? []).includes(yo);
+  /** Este sorteo reemplaza a quien mira, que ya no está en la lista. Vacío si no. */
+  const suPremio = (): string => (yo !== null && (pizarra?.v ?? []).includes(yo) && !(lista && nombresALaVista(lista.lista).includes(yo)) ? t("jvTuPremio") : "");
+  /** Quienes ganaron y no estaban, según la sala, y que su premio se sortea de nuevo. Vacío si están todos. A quien mira se le habla de vos. */
+  const quienFalto = (faltanPremios: boolean): string => {
+    const r = pizarra?.r ?? [], ultimo = r[r.length - 1];
+    if (ultimo === undefined || suPremio()) return suPremio();
+    if (meMarcaron()) return t("jvNoEstas");
+    const quien = r.length > 1 ? `${r.slice(0, -1).join(", ")} ${t("jvY")} ${ultimo}` : ultimo;
+    return t(`${faltanPremios ? "jvNoEsta" : "jvNoEstaba"}${r.length > 1 ? "n" : ""}`).replace("{quien}", () => quien);
+  };
   /** Lo que salió: lo que la sala ya mostró de este sorteo, y qué sigue. */
   const verLoQueSalio = (s: Sorteo): void => {
     const r = s.resultado;
@@ -441,14 +454,19 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     const faltan = total - vistos;
     const lugares = s.deAUno ? lugaresVistos(s.datos.w, vistos, s.datos.z ?? "") : r.winners.map((_, k) => k);
     if (s.deAUno && app.drawn) app.drawn.revelados = vistos;
+    const falto = terminada ? "" : quienFalto(faltan > 0);
+    // El reemplazo empieza solo recién cuando quien organiza lo pide. Con el resultado todavía a la vista de la sala, no se promete.
+    const loPidieron = !!pizarra?.r && pizarra.x !== "m";
     const nombres = nombresDeGanadores(s.datos, r.winners), enElJuego = paraMostrar(s.datos.n);
     const premioDe = (k: number): string => (s.orden ? "" : (premioDeLugarEn(s.datos.z ?? "", k + 1) ?? ""));
     const nueva = caras.salio({
       clave: `${s.clave}:${vistos}`,
       quienes: lugares.map((k) => ({ nombre: nombres[k] ?? "", quien: enElJuego[r.winners[k] ?? -1], premio: premioDe(k) })),
       // Si la sala se recargó a mitad de los premios, los que faltan ya no salen acá.
-      sigue: terminada ? t("jvTermino") : faltan <= 0 ? t("jvOtro") : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
+      sigue: terminada ? t("jvTermino") : faltan <= 0 ? (falto && meMarcaron() ? "" : t(loPidieron ? "jvEmpieza" : "jvOtro")) : pizarra?.x === "c" ? t("espFinFaltanSala") : faltan === 1 ? t("jvFaltaUno") : t("jvFaltan").replace("{n}", String(faltan)),
       terminado: faltan <= 0,
+      falto,
+      meMarcaron: falto !== "" && meMarcaron(),
     });
     // Con todo mostrado, quien no se buscó antes se puede buscar para el sorteo que sigue.
     if (faltan <= 0) {
@@ -459,6 +477,9 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       const paso = !!pizarra && (pizarra.x === "e" || pizarra.x === "c") && !hayDondeBuscarse(pizarra);
       ponerSoy(!terminada && (soy.el.isConnected || !soy.encontrado()) && (!paso || soy.encontrado() || soy.escribiendo()));
     }
+    // Lo marcaron, o ya no, con su festejo a la vista: deja de mandarlo a buscar su premio, o lo vuelve a mandar.
+    if (!nueva && (s.marcado ?? false) !== meMarcaron()) festejarLoQueSeVe();
+    s.marcado = meMarcaron();
     if (!nueva) return;
     festejarLoQueSeVe = () => festejar(s, lugares, premioDe);
     festejarLoQueSeVe();
@@ -553,7 +574,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     }
     yaSalieron.add(yo);
     anotarQueSalio(noche, yo);
-    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (s.datos.z ?? ""), linea: t("jvSalisteB") });
+    caras.mio({ titulo: t("jvSaliste"), premio: mios.map(premioDe).filter(Boolean).join(", ") || (lugaresDeMeta(s.datos.z ?? "") ? "" : (s.datos.z ?? "")), linea: meMarcaron() ? "" : t("jvSalisteB") });
     if (vestido || mios.length <= s.festejado) return true;
     s.festejado = mios.length;
     vibrar("cartel");
@@ -1274,6 +1295,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     soltarDespierta("juntos");
     fijarVersionDelEnlace(null);
     setSoloMirar(false);
+    mirarElDeOtro(false);
     capa.remove();
     vestirALaGente({ n: [] });
     // El silencio era de esta vista: lo que siga en la página suena como estaba.

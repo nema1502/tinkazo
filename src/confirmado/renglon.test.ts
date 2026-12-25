@@ -50,7 +50,7 @@ it("la equis vale como Ahora no: se va, el foco queda en la tecla y no vuelve", 
   expect(marcas.marcasDe(PERSONA).ahoraNo).toBe(true);
 });
 
-it("no sale en la demostración, ni con algo por guardar, por pagar o que no salió, ni con otra línea puesta, ni con el resultado en duda", async () => {
+it("no sale en la demostración, ni con algo por guardar, por pagar o que no salió, ni con otra línea puesta, ni con el resultado en duda o un premio por sortear de nuevo", async () => {
   const s = servicioDeMentira({ "GET /": [[200, NADA]] });
   const cambios: (() => void)[] = [
     () => void (document.body.innerHTML = PAGINA.replace("guardado", "pendiente")),
@@ -59,6 +59,7 @@ it("no sale en la demostración, ni con algo por guardar, por pagar o que no sal
     () => void uno("#tecla")?.insertAdjacentHTML("beforeend", '<p class="txstatus bad">No salió</p>'),
     () => void document.body.insertAdjacentHTML("beforeend", '<p id="in-premio">Tu premio</p>'),
     () => void Object.assign(app, { drawn: { winners: [0], noCoincide: true } }),
+    () => void Object.assign(app, { drawn: { winners: [0], ausentes: [0] } }),
     () => void Object.assign(app, { drawn: null }),
     () => history.replaceState(null, "", "/?demo=race"),
   ];

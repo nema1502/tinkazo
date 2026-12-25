@@ -17,19 +17,15 @@ body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa > :no
 .mu-sigue:disabled { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 8px 0 var(--mu-canto); cursor: default; }
 .mu-sigue:disabled:active { transform: none; box-shadow: 0 8px 0 var(--mu-canto); }
 .mu-sigue.lista:not(:disabled)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / .55) 50%, transparent 62%); transform: translateX(-110%); animation: mu-brillo 4.8s ease-in-out .3s infinite; }
-.mu-lado { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
+.mu-lado:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
 .mu-nota:empty { display: none; }
 /* Con poco alto, la vuelta atrás vale más que la persona que queda: si no, la tapa la tecla. */
-@media (max-height: 480px) { .mu-escena:has(> .mu-lado) > .mu-publico { display: none; } }
+@media (max-height: 480px) { .mu-escena:has(> .mu-lado:not([hidden])) > .mu-publico { display: none; } }
 .mu-lado .mu-chip { min-height: 48px; padding: 0 16px; font-size: 17px; }
 .mu-nota { justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto 10px; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; text-align: center; }
-/* La de quien ganó un premio lleva su botón. Con la lista sellada espera: lo que toca es el sorteo. */
-.mu-nota.in-premio { flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-body[data-mundo-vivo] main #sec-participants #tecla#tecla > .in-premio { margin: 0 auto 10px; }
-body[data-mundo-despues] main #sec-participants #tecla#tecla > .in-premio.in-premio { display: none !important; }
 
 /* Lo que falló, o lo que falta hacer, se lee arriba de la tecla con las palabras de siempre. En un celular chico, por delante de la gente. */
-body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa { z-index: 3; }
+body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa { z-index: 3; min-height: auto; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > :is(.txstatus, details):not([style*="none"], :empty, [hidden]) { display: block !important; margin: 0 0 12px; padding: 12px 16px; border: 0; border-radius: 15px; background: var(--mu-vidrio); color: var(--mu-tinta); font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.3; text-align: left; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .txstatus.bad { box-shadow: inset 0 0 0 2px var(--mu-mal); }
 body[data-mundo-vivo]:not([data-mundo-despues]) main #sec-participants #tecla#tecla > :is(#draw-status, #grab-estado) { display: none !important; }
@@ -83,47 +79,50 @@ body[data-mundo-despues]:not([data-mundo-salio]) .mu-grupo { z-index: 1; height:
 @keyframes mu-festeja { 0%, 100% { transform: rotate(-2.4deg) scale(1.01, .98); } 25%, 75% { transform: translateY(-3%) scale(.985, 1.02); } 50% { transform: rotate(2.4deg) scale(1.01, .98); } }
 .mu-letrero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; max-width: 100%; margin-top: -2px; }
 .mu-salio .mu-n { margin-top: 0; background: var(--mu-gano); color: var(--mu-gano-letra); }
-.mu-de-que { max-width: 100%; margin-top: 3px; padding: 0 6px 1px; border-radius: 7px; background: var(--mu-vidrio); color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mu-de-que { hyphens: auto; hyphenate-limit-chars: 11 5 4; max-width: 100%; margin-top: 3px; padding: 0 6px 1px; border-radius: 7px; background: var(--mu-vidrio); color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Con uno, dos o tres premios, cada quien arriba de su bloque y en grande, con la gente alrededor y la luz atrás. */
 body[data-mundo-gano] .mu-fondo::after { content: ""; position: absolute; left: 50%; top: 48%; width: 150vmax; height: 150vmax; margin: -75vmax; background: radial-gradient(closest-side, rgb(255 210 77 / .5), rgb(255 210 77 / .12) 34%, transparent 62%), repeating-conic-gradient(rgb(255 210 77 / .17) 0 11.5deg, transparent 0 25.714deg); mask: radial-gradient(closest-side, #000 30%, transparent 86%); animation: mu-gira 44s linear infinite; pointer-events: none; }
-body[data-mundo-despues] .mu-pocos { --lev: min(34dvh, (min(100vw, 760px) - 24px) / var(--son) * .98, 330px); align-items: flex-end; gap: 0; }
-body[data-mundo-despues] .mu-pocos .mu-premio { width: calc(var(--lev) * 1.02); padding: 0; }
+body[data-mundo-despues] .mu-pocos { --ancho: calc(var(--lev) * 1.02); --lev: min(34dvh, (min(100vw, 760px) - 24px) / var(--son) * .98, 330px); align-items: flex-end; gap: 0; }
+body[data-mundo-despues] .mu-pocos .mu-premio { width: var(--ancho); padding: 0; }
 body[data-mundo-despues] .mu-pocos .mu-premio:not(.mu-salio) { width: auto; min-width: 104px; }
 /* En camino, el micro es lo grande: quienes ya habían ganado antes de un reemplazo van más chicos. */
 body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: min(14dvh, (min(100vw, 760px) - 24px) / var(--son) * .98); }
 body[data-mundo-despues] .mu-pocos .mu-levanta { width: var(--lev); height: var(--lev); }
 body[data-mundo-despues] .mu-pocos .mu-letrero { position: relative; z-index: 1; width: 86%; min-height: 58px; justify-content: center; padding: 8px 4px 9px; border-radius: 12px 12px 0 0; background: linear-gradient(var(--mu-gano), #e0a32a 92%); box-shadow: inset 0 5px 0 #fff1b8, 0 0 44px rgb(255 210 77 / .3); color: var(--mu-gano-letra); }
+/* No está: al lado de su nombre, y su premio se sortea de nuevo al final. */
+.mu-falta { padding: 1px 8px !important; background: #191919 !important; color: #fff6e9 !important; }
 body[data-mundo-despues] .mu-pocos .mu-letrero > span { margin: 0; padding: 0; background: none; color: inherit; white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.12; text-wrap: balance; }
 /* Una palabra larga achica su letra antes de partirse: --largo son las letras de la más larga (piezas.ts), y cada una mide .6 em. */
-body[data-mundo-despues] .mu-pocos .mu-salio .mu-n { font-size: clamp(12px, (var(--lev) * 1.46 - 13px) / var(--largo), clamp(17px, var(--lev) * .088, 27px)); font-weight: 900; }
-body[data-mundo-despues] .mu-pocos .mu-de-que { color: #5b3d05; font-size: clamp(12px, (var(--lev) * 1.46 - 13px) / var(--largo), clamp(16px, var(--lev) * .07, 21px)); font-weight: 800; }
+body[data-mundo-despues] .mu-pocos .mu-salio .mu-n { font-size: clamp(12px, (var(--ancho) * 1.34 - 13px) / var(--largo), clamp(17px, var(--lev) * .088, 27px)); font-weight: 900; }
+body[data-mundo-despues] .mu-pocos .mu-de-que { color: #5b3d05; font-size: clamp(12px, (var(--ancho) * 1.34 - 13px) / var(--largo), clamp(16px, var(--lev) * .07, 21px)); font-weight: 800; }
 body[data-mundo-salio] .mu-grupo { height: clamp(70px, 14dvh, 130px); }
 body[data-mundo-salio] .mu-escena > .mu-repisa { padding-bottom: 0; }
-/* De cuatro a ocho, todos a la vista: en la compu en una fila, y en el celular en dos. */
-body[data-mundo-despues] .mu-varios .mu-n { padding: 2px 3px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; }
-body[data-mundo-despues] .mu-varios .mu-de-que { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; }
+/* De cuatro a ocho, todos a la vista: en la compu en una fila, y en el celular en dos. Con más se corren, y se leen igual. */
+body[data-mundo-despues] .mu-salieron:not(.mu-pocos) .mu-n { padding: 2px 3px; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; }
+body[data-mundo-despues] .mu-salieron:not(.mu-pocos) .mu-de-que { padding-inline: 2px; font-size: clamp(12px, 145cqi / var(--largo), 16px); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.1; text-align: center; }
 /* Tres renglones para quien ganó: un nombre cortado se puede leer como el de otra persona de la lista. */
-body[data-mundo-despues] .mu-varios .mu-salio .mu-n { font-size: clamp(12px, 160px / var(--largo), 17px); -webkit-line-clamp: 3; }
-/* Con nueve o más pasa lo mismo: en un renglón, dos personas distintas se leían igual. */
-body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-n { padding: 2px 3px; font-size: clamp(12px, 160px / var(--largo), 17px); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.1; text-align: center; }
-body[data-mundo-salio] .mu-salieron:not(.mu-pocos):not(.mu-varios) .mu-de-que { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.1; text-align: center; }
+/* Una palabra larga achica su letra según lo que mide su cartel, en cualquier pantalla. */
+body[data-mundo-despues] .mu-salieron:not(.mu-pocos) > .mu-premio { container-type: inline-size; }
+body[data-mundo-despues] .mu-salieron:not(.mu-pocos) .mu-salio .mu-n { font-size: clamp(12px, 145cqi / var(--largo), 17px); -webkit-line-clamp: 3; }
+/* Los que solo se distinguen por el final («por 100 Bs», «por 50 Bs»): el medio ya viene cortado (piezas.ts). */
+.mu-partido { display: block !important; }
+.mu-partido > :last-child { font-size: clamp(12px, 145cqi / var(--largo), max(13px, .85em)); }
+.mu-partido > * { display: block; }
 body[data-mundo-despues] .mu-varios .mu-salio .mu-letrero { justify-content: flex-start; min-height: 62px; }
-/* Y se corre con el dedo: en los bordes se desvanece, así nadie queda cortado en seco y se nota que hay más. */
-body[data-mundo-salio] .mu-escena > .mu-salieron:not(.mu-pocos):not(.mu-varios) { padding-inline: 34px; mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); }
 /* Armando el sorteo de quien reemplaza: los que ya salieron van en un renglón, más chicos, y los premios de ahora debajo. */
 body:not([data-mundo-despues]) .mu-escena > .mu-salieron { padding-top: 6px; padding-bottom: 0; }
 body:not([data-mundo-despues]) .mu-salio { flex-direction: row; gap: 4px; width: auto; max-width: 220px; min-height: 46px; padding: 0 8px 0 2px; background: var(--mu-vidrio); }
 body:not([data-mundo-despues]) .mu-salio .mu-levanta { width: 46px; height: 46px; }
 body:not([data-mundo-despues]) .mu-salio .mu-letrero { flex: 0 1 auto; min-width: 0; }
 body:not([data-mundo-despues]) .mu-salio .mu-n { margin: 0; }
-body:not([data-mundo-despues]) .mu-salio .mu-de-que { display: none; }
+body:not([data-mundo-despues]) .mu-salio .mu-de-que { display: none !important; }
 
 /* ---------------------------------------------------------------- Tu gente, con la lista cerrada: se lee y no se cambia */
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { display: flex !important; flex-direction: column; min-height: 0; }
 @media (min-width: 1100px) { body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { padding: 78px 0 0 18px; } }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-g-arriba { display: block !important; }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-renglones { display: block !important; }
-body[data-mundo-despues] #momento-lista :is(.mu-formas > :not(#mundo-lista-cerrada), .mu-escribe, #mundo-gente-texto, .mu-linea) { display: none; }
+body[data-mundo-despues] #momento-lista :is(.mu-formas > :not(#mundo-lista-cerrada), .mu-escribe, #mundo-gente-texto) { display: none; }
 body[data-mundo-despues] #momento-lista #btn-recuperar#btn-recuperar { display: none; }
 
 /* ---------------------------------------------------------------- las ventanas */
@@ -164,34 +163,7 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body:not([data-mundo-despues]) .mu-salio .mu-n { font-size: 16px; }
 }
 @media (min-width: 700px) and (min-height: 481px) { body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: 12dvh; } body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos .mu-salio { width: 164px; } }
-@media (max-width: 699px) {
-  /* Lo que va arriba de la tecla ocupa todo el ancho: al lado de ella está cuánta gente hay. */
-  body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-lado { margin-left: -102px; }
-  /* El premio que sigue se lee entero: al lado de cuántos hay la tecla es angosta. */
-  .mu-sigue-t { font-size: .84em; line-height: 1.15; -webkit-line-clamp: 3; }
-  /* Con todo el ancho lo que dice ocupa menos renglones, y no llega al nombre de quien ganó. */
-  body[data-mundo-salio] main #sec-participants #tecla#tecla > .txstatus:not(.ok, #_#_) { margin: 0 0 8px -102px; padding: 8px 14px; }
-  body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-nota { position: relative; left: calc(50% - 51px); width: max-content; max-width: calc(100% + 102px); margin-inline: 0; transform: translateX(-50%); }
-  .mu-lado .mu-chip { padding: 0 12px; }
-  /* Compartir y Comprobar al lado de Otro sorteo, en un solo renglón: el dibujo arriba y la palabra abajo. */
-  .mu-lado:has(#mundo-lado-comprobar) > .mu-chip { flex: 1 1 28%; flex-direction: column; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 4px; font-size: 15px; }
-}
-/* Con poco alto y ancho de sobra, con uno más (falta pagar, falta guardar) siguen en un renglón: el segundo tapaba el premio de quien ganó. */
-@media (max-height: 480px) and (min-width: 560px) { .mu-lado:has(#mundo-lado-comprobar) > .mu-chip { flex-basis: 0; } }
-@media (max-width: 699px) and (min-height: 701px) {
-  body[data-mundo-despues] .mu-varios { --lev: min(23vw, 12.5dvh); flex-wrap: wrap; row-gap: 8px; }
-  body[data-mundo-despues] .mu-varios .mu-premio { width: calc((100vw - 34px) / 4); }
-  /* En una de esas columnas un apellido de diez letras se partía al medio. */
-  body[data-mundo-despues] .mu-varios .mu-salio .mu-n { font-size: clamp(12px, (100vw - 58px) / 2.4 / var(--largo), 17px); }
-  body[data-mundo-despues] .mu-varios .mu-levanta { width: var(--lev); height: var(--lev); }
-}
-/* En un celular corto también van en dos filas, de a tres: en una sola quedaba gente afuera sin que se notara. La gente deja su lugar. */
-@media (max-width: 699px) and (min-height: 481px) and (max-height: 700px) {
-  body[data-mundo-despues] .mu-varios { --lev: min(14vw, 8dvh); flex-wrap: wrap; row-gap: 4px; }
-  body[data-mundo-despues] .mu-varios .mu-premio { width: calc((100vw - 34px) / 3); }
-  body[data-mundo-despues] .mu-varios .mu-levanta { width: var(--lev); height: var(--lev); }
-  body[data-mundo-salio] .mu-escena:has(> .mu-varios) > .mu-publico { display: none; }
-}
+/* Las reglas de los celulares y de las pantallas bajas están en despues-chica.css: solo la baja quien tiene una así (bandera.ts). */
 @media (min-width: 1100px) {
   body[data-mundo-despues] .mu-escena > .mu-varios { --lev: min(210px, 24dvh, (100vw - var(--mu-lado) - 40px) / var(--son) - 6px); max-width: none; }
   body[data-mundo-despues] .mu-varios .mu-premio { width: var(--lev); }
@@ -199,7 +171,7 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
 }
 /* De nueve a catorce, en la compu van en dos filas y se ven todos. */
 @media (min-width: 1100px) and (min-height: 700px) {
-  body[data-mundo-salio] .mu-escena > .mu-en-dos.mu-salieron { --lev: min(170px, 13dvh, (100vw - var(--mu-lado) - 40px) / 7 - 6px); flex-wrap: wrap; align-content: flex-end; row-gap: 4px; max-width: none; padding-inline: 8px; mask-image: none; }
+  body[data-mundo-salio] .mu-escena > .mu-en-dos.mu-salieron { --lev: min(170px, 13dvh, (100vw - var(--mu-lado) - 40px) / 7 - 6px); flex-wrap: wrap; align-content: flex-end; row-gap: 4px; max-width: none; }
   body[data-mundo-salio] .mu-en-dos .mu-premio { width: calc((100vw - var(--mu-lado) - 40px) / 7 - 6px); max-width: 190px; padding-bottom: 0; }
   body[data-mundo-salio] .mu-en-dos .mu-levanta { width: var(--lev); height: var(--lev); }
 }
@@ -209,55 +181,6 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   .mu-salio { width: 176px; }
   .mu-levanta { width: 168px; height: 168px; }
   .mu-de-que { font-size: 18px; }
-}
-@media (max-height: 700px) { .mu-levanta { width: 84px; height: 84px; } .mu-salio { width: 96px; } }
-/* Bajita: lo que manda es quien ganó y lo que sigue. La gente deja su lugar. */
-@media (max-height: 620px) {
-  body[data-mundo-salio] .mu-publico { display: none; }
-  body[data-mundo-despues]:not([data-mundo-salio]) .mu-publico { --mu-fila: 52px; }
-  body[data-mundo-despues]:not([data-mundo-salio]) .mu-escena > .mu-repisa { padding-top: 6px; }
-  /* Lo que falta salir queda por encima del aro de la tecla. */
-  body[data-mundo-salio] .mu-pocos .mu-premio:not(.mu-salio) { margin-bottom: 8px; }
-  .mu-lado { margin-bottom: 8px; }
-}
-@media (max-height: 620px) and (max-width: 699px) { body[data-mundo-salio] .mu-pocos { --lev: min(14dvh, (100vw - 24px) / var(--son) * .98); } }
-@media (max-width: 359px) {
-  .mu-hoja .mu-sigue .mu-cosa { display: none; }
-  body[data-mundo-despues] .mu-pocos .mu-premio { width: calc((100vw - 26px) / 3); }
-  body[data-mundo-despues] .mu-pocos .mu-letrero { width: 98%; padding: 8px 2px; }
-}
-@media (max-height: 480px) {
-  .mu-levanta { width: 62px; height: 62px; }
-  body[data-mundo-despues] .mu-pocos { --lev: 23dvh; }
-  body[data-mundo-despues] .mu-pocos .mu-premio { width: max(126px, var(--lev)); }
-  body[data-mundo-despues] .mu-pocos .mu-letrero { min-height: 46px; padding: 6px 6px 4px; }
-  body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-nota { margin-bottom: 6px; padding: 3px 10px; }
-  .mu-quien { display: none; }
-  .mu-lado { margin-bottom: 8px; }
-  .mu-publico.mu-publico { --mu-fila: 46px; --mu-alza: .82; }
-}
-/* Con quien ganó a la vista y poco alto, su nombre va antes que la línea del sello, que ya se leyó. */
-@media (max-height: 620px) {
-  body[data-mundo-salio] main #sec-participants #tecla#tecla > .txstatus.ok:has(> a):not([style*="none"]) { display: none !important; }
-}
-/* Con el zoom al 200 % no sobra alto: la hoja junta lo de abajo, y la línea va por delante de la gente si no hay otra arriba. */
-@media (max-height: 340px) {
-  body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { padding-bottom: 7px; }
-  body[data-mundo-despues]:not([data-mundo-salio]) .mu-publico.mu-publico { --mu-fila: 38px; }
-  body[data-mundo-vivo] main #sec-participants #momento-mesa:not(:has(.momento-freno:not(:empty), .txstatus.bad:not(:empty))) #tecla#tecla > .mu-nota { margin-top: -30px; }
-  body[data-mundo-vivo] main #sec-participants #momento-mesa:not(:has(.momento-freno:not(:empty))) #tecla#tecla > .in-premio ~ .mu-nota { margin-top: 0; }
-  /* Con el aviso de una falla al sellar, los premios le dejan el lugar: ni quedan tapados ni se llega a ellos con el teclado. */
-  body[data-mundo-vivo] .mu-hoja:has(.txstatus.bad:not(:empty)) .mu-escena > .mu-repisa { display: none; }
-}
-/* Acostado, sin la fila de los modos el nombre del juego entra entre la marca y los botones de la cabecera. */
-@media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
-  body[data-mundo-despues] .mu-nivel { width: auto; align-self: stretch; margin: 2px 160px 0 176px; }
-  body[data-mundo-despues]:not([data-mundo-salio]) .mu-abajo { display: none; }
-  /* Entre un premio y el que sigue, Cambiar juego va al lado del nombre, sin su foto. Si no entra, debajo. */
-  body[data-mundo-salio] .mu-nivel { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
-  body[data-mundo-salio] .mu-abajo { position: static; }
-  body[data-mundo-salio] .mu-cambiar img { display: none; }
-  body[data-mundo-salio] .mu-ver { padding: 0 8px; }
 }
 /* Mientras la sala mira la espera, el juego o a quien ganó, el mundo no se mueve atrás. */
 body[data-mundo-mira] .mu-hoja *, body[data-mundo-mira] .mu-hoja ::before, body[data-mundo-mira] .mu-hoja ::after { animation-play-state: paused !important; }

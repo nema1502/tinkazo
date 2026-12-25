@@ -40,15 +40,8 @@ describe("la puerta con la cuenta en el otro modo", () => {
 
 });
 
-describe("el aviso de que los premios no entran", () => {
-  const pagina = readFileSync("index.html", "utf8");
-
-  it("se ve como un aviso, con la letra de la tinta y su marca, no como una ayuda gris", () => {
-    expect(pagina).toContain('<p class="note aviso-premio" id="prize-largo"');
+describe("los avisos de los premios", () => {
+  it("se ven como un aviso, con la letra de la tinta y su marca, no como una ayuda gris", () => {
     expect(css).toContain(".note.aviso-premio { color: var(--ink); font-weight: 700; border-left: 4px solid var(--orange); padding-left: 10px; }");
-  });
-
-  it("el campo que no entra se ve marcado", () => {
-    expect(css).toContain('#prize[aria-invalid="true"], .premio-lugares input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }');
   });
 });

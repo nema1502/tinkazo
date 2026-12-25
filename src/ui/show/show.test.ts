@@ -544,7 +544,8 @@ describe("para todos: el teclado, el lector y la voz", () => {
     const css = readFileSync("src/ui/show/show.css", "utf8"), forzado = css.slice(css.indexOf("@media (forced-colors: active)"));
     expect(forzado).toMatch(/\.sg :is\(button[^{]*\{ border: 2px solid ButtonText; \}/);
     expect(forzado).toMatch(/:focus-visible \{ outline: 3px solid Highlight; \}/);
-    expect(forzado).toMatch(/\[data-ico\]::before \{ background-color: ButtonText/);
+    // Los dibujos, con lo que baja después.
+    expect(readFileSync("src/ui/show/despues.css", "utf8")).toMatch(/@media \(forced-colors: active\) \{[^@]*\[data-ico\]::before \{ background-color: ButtonText/);
   });
 
   it("con muchos ganadores, las teclas de página y las flechas recorren la lista", () => {
@@ -902,7 +903,7 @@ describe("varios premios", () => {
     expect(noEsta).not.toHaveBeenCalled();
     // En la lista la pregunta puede quedar abajo de lo que se ve: se corre hasta mostrarla entera.
     expect(caja.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: POR_LUGAR });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: POR_LUGAR });
     caja.querySelector<HTMLButtonElement>("[data-ausente-si]")?.click();
     expect(noEsta).toHaveBeenCalledWith(0);
     expect(escena()).toBeNull();
@@ -1110,7 +1111,7 @@ describe("varios premios en un solo show", () => {
 
   it("quien ya tenía su premio sigue en la tabla desde el golpe, y se ve a quién reemplazan los demás", () => {
     sortear("Termo", [1, 3, 4]);
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos", "Beto Ríos"], premio: "Termo" });
     sortear("Termo", [0, 2]);
     const s = show({ ...JUNTOS, ganadores: [0, 2] }), todos = ["Diego LunaTermo", "Eva NinaTermo", "Ana PazTermoEn lugar de Beto Ríos", "Carla SotoTermoEn lugar de Beto Ríos"];
     pantallaDelShow()?.empieza(s);
@@ -1165,7 +1166,7 @@ describe("varios premios en un solo juego (#809)", () => {
 
   it("si alguien no estaba y sus dos premios salen juntos, cada No está es del suyo, y quienes ya habían ganado siguen", async () => {
     sortear("Termo", [1, 3, 4]);
-    pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+    pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos", "Beto Ríos"], premio: "Termo" });
     sortear("Termo", [2, 0]);
     const s = show({ ganadores: [2, 0], lugares: [0, 1], total: 2 }), noEsta = vi.fn();
     pantallaDelShow()?.empieza(s);
@@ -1356,8 +1357,8 @@ describe("todos juntos en el mundo del juego", () => {
     expect(encima).toBeGreaterThan(botones);
     // Con una sola persona, también en su panel, arriba de la fila de botones.
     for (const x of ["position: absolute", "bottom: calc(100% + 14px)", "background: var(--sg-panel)"]) expect(regla(".sg-abajo .sg-ausente:has(.ausente-q)")).toContain(x);
-    // Los colores del cartel amarillo son solo del botón de antes de preguntar.
-    expect(css).toContain(".sg-al-pie .sg-tabla .sg-ausente:not(:has(.ausente-q)) button");
+    // Los colores del cartel amarillo son solo del botón de antes de preguntar, y bajan después.
+    expect(readFileSync("src/ui/show/quien-falta.css", "utf8")).toContain(".sg-al-pie .sg-tabla .sg-ausente:not(:has(.ausente-q)) button");
   });
 
   it("después de un reemplazo no dice una cuenta que no vale para todos", () => {
@@ -1371,7 +1372,7 @@ describe("todos juntos en el mundo del juego", () => {
       pantallaDelShow()?.termina();
       pantallaDelShow()?.resultado(s, resultado({ vistos: [0, 1, 2] }));
       escena()?.querySelector<HTMLButtonElement>(".sg-x")?.click();
-      pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+      pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: "Termo" });
       sortear("Termo", [0, 2]);
       const otro = show({ ganadores: [0, 2], total: 2 });
       pantallaDelShow()?.empieza(otro);
@@ -1407,7 +1408,7 @@ describe("todos juntos en el mundo del juego", () => {
     const m = mundo();
     try {
       sortear("Termo", [1, 3, 4]);
-      pantallaDelShow()?.noEstaba({ nombre: "Beto Ríos", premio: "Termo" });
+      pantallaDelShow()?.noEstaba({ nombres: ["Beto Ríos"], premio: "Termo" });
       sortear("Termo", [0, 2]);
       pantallaDelShow()?.empieza(show({ ganadores: [0, 2], total: 2 }));
       caraDelShow()?.arranca();

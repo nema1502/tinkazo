@@ -1,3 +1,4 @@
+import { conLargo } from "../../dom";
 import { sinGrabar } from "../../ensayo-modo";
 import { t } from "../../i18n";
 import { app } from "../../state";
@@ -11,6 +12,20 @@ export function nodo<K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase =
   if (clase) el.className = clase;
   if (texto) el.textContent = texto;
   return el;
+}
+
+/**
+ * Un premio en un cartel angosto: ahí uno largo se corta, y los que solo cambian al final («por 100 Bs» y «por 50 Bs») se leían todos
+ * iguales. Va cómo empieza y, aparte y enteras, sus últimas palabras: lo que se corta es el medio. El lector oye el nombre del botón, con el
+ * premio entero.
+ */
+export function enDosPartes(clase: string, premio: string, angosto = true): HTMLElement {
+  const [, final] = (angosto && premio.length > 24 && /\s(\S.{0,11})$/.exec(premio)) || [];
+  if (!final) return conLargo(nodo("span", clase, premio));
+  // Los puntos van en el texto: los que ponía la hoja se salían del cartel y corrían el renglón.
+  const empieza = premio.slice(0, -final.length).trim(), caja = nodo("span", `${clase} mu-partido`);
+  caja.append(nodo("span", "", empieza.length > 20 ? `${empieza.slice(0, 21).replace(/\s+\S*$/, "")}…` : empieza), " ", nodo("span", "", final));
+  return conLargo(caja);
 }
 
 /** Los textos de cada pieza, para volver a escribirlos al cambiar de idioma. */
@@ -99,7 +114,8 @@ export function lineaConVuelta(id: string): { linea: HTMLElement; volver: HTMLBu
     linea,
     volver,
     avisar(dice, conVuelta = false) {
-      texto.textContent = dice;
+      // Solo si cambió: el lugar mira lo que pasa acá, y sin esto se volvía a pintar sin parar.
+      if (texto.textContent !== dice) texto.textContent = dice;
       volver.hidden = !conVuelta;
       if (conVuelta) volver.textContent = t("standDeshacer");
     },

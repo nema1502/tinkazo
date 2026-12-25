@@ -14,7 +14,7 @@
 #l-premio-row .cara-premio { height: 74px; margin: 0 auto 4px; }
 /* El lugar del dibujo, hasta que baja. */
 #l-premio-row:not(:has(.cara-premio))::before { content: ""; display: block; height: 78px; }
-#l-premio { font-size: 21px; font-weight: 900; }
+#l-premio { font-size: 21px; font-weight: 900; overflow-wrap: anywhere; }
 
 /* Escribir el nombre y verse. El lugar de la figura está guardado desde el principio. */
 .lst-busca { position: relative; display: grid; gap: 10px; margin-top: clamp(118px, 20vh, 170px); padding: 16px; border-radius: 24px; background: var(--card); box-shadow: var(--sh); text-align: center; }

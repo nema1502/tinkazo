@@ -207,6 +207,17 @@ describe("cada sorteo vuelve solo a su cuenta", () => {
     await puesto(p);
   });
 
+  it("al soltar lo que no es suyo se olvida también de a quién se iba a reemplazar: no sale en los celulares de la cuenta que sigue (#744)", async () => {
+    h.cuenta = ANA;
+    guardar({}, { ahora: null, pila: [{ ...TERMINADO, faltaron: [LISTA[4]], enlace: "" }] });
+    const p = await cargar();
+    await vivo();
+    const { aQuienesSeReemplaza } = await import("../quien-no-esta");
+    await hasta(() => expect(aQuienesSeReemplaza(LISTA)?.quienes).toEqual([LISTA[4]]));
+    await p.sale();
+    await hasta(() => expect(aQuienesSeReemplaza(LISTA)).toBeNull());
+  });
+
   it("vuelve con el evento que tenía al sellar, también si no tenía ninguno (#854)", async () => {
     for (const evento of ["", "e1"]) {
       guardar({ sello: sello({ evento }) });

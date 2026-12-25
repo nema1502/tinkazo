@@ -24,10 +24,10 @@ describe.each(["es", "en"] as const)("las guías de la fiesta (%s)", (i) => {
     expect(dudas).not.toMatch(/salen juntos|del premio más chico|come out at once|from the smallest prize/);
   });
 
-  it("si quien ganó no está, dice que después de No está hay que tocar Sortear otra vez", () => {
+  it("si quien ganó no está, dice que se marca en el momento y que al final se sortea de nuevo, con los botones de la herramienta", () => {
     const paso = fiesta.querySelector("#no-esta");
-    expect([...(paso?.querySelectorAll("p b") ?? [])].map(texto)).toEqual([T[i].ausenteBtnCorto, es ? "Sortear" : "Draw"]);
-    expect(texto(paso)).toContain(es ? "Sortear otra vez" : "Draw again");
+    expect([...(paso?.querySelectorAll("p b") ?? [])].map(texto)).toEqual([T[i].ausenteBtnCorto, es ? "Sortear de nuevo" : "Draw again", es ? "Sortear" : "Draw"]);
+    expect(texto(paso)).toContain(es ? "seguí con los otros premios" : "go on with the other prizes");
   });
 
   it("los botones a las otras guías llevan al lugar que nombran", () => {

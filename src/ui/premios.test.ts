@@ -7,12 +7,10 @@ import {
   agregarReciente,
   alternar,
   armarMeta,
-  cuantoSobra,
   etiquetaDeLugar,
   esElegido,
   lugaresDeMeta,
   opciones,
-  primerLugarQueNoEntra,
   recortar,
 } from "./premios";
 
@@ -155,40 +153,22 @@ describe("premios: un premio por lugar", () => {
     ]);
   });
 
-  it("todo entra en los 160 caracteres que admite meta: el lugar que no cabe se queda fuera", () => {
+  it("todo entra en los 160 bytes que admite meta: si con rótulos no entra, va la lista corta y no falta ningún lugar", () => {
     expect(MAX_META).toBe(160);
-    const meta = armarMeta(["x".repeat(80), "x".repeat(80), "x".repeat(80)], "es");
-    expect(Array.from(meta).length).toBeLessThanOrEqual(160);
-    expect(meta.startsWith("1.er premio: ")).toBe(true);
-    // Un premio solo que no cabe se corta, como se cortaba el del campo único.
-    expect(Array.from(armarMeta(["y".repeat(200)], "es")).length).toBe(160);
-  });
-
-  it("lo armado pesa 160 bytes como mucho, como mide el contrato, aunque traiga tildes", () => {
-    // Tres premios de 38 letras con dos tildes: 156 letras pero 163 bytes con los tres. El 3.er no entra.
+    const pesa = (s: string): number => new TextEncoder().encode(s).length;
+    // Tres premios de 38 letras con dos tildes: con rótulos son 156 letras pero 163 bytes, y el contrato los rechazaría.
     const premio = "Auriculares inalámbricos con micrófono";
-    const meta = armarMeta([premio, premio, premio], "es");
-    expect(new TextEncoder().encode(meta).length).toBeLessThanOrEqual(160);
-    expect(lugaresDeMeta(meta)?.map((l) => l.lugar)).toEqual([1, 2]);
-    expect(primerLugarQueNoEntra([premio, premio, premio], "es")).toBe(3);
+    for (const premios of [["x".repeat(80), "x".repeat(81), "x".repeat(82)], [premio, "Bici", premio, `${premio} rojo`]]) {
+      const meta = armarMeta(premios, "es");
+      expect(pesa(meta)).toBeLessThanOrEqual(160);
+      expect(lugaresDeMeta(meta)?.map((l) => l.lugar)).toEqual(premios.map((_, i) => i + 1));
+    }
   });
 
-  it("dice cuál es el primer lugar que no entra: con cinco premios de 21 letras, el 5.º", () => {
-    const premios = Array.from({ length: 5 }, () => "Auriculares Bluetooth");
-    expect(primerLugarQueNoEntra(premios, "es")).toBe(5);
-    expect(primerLugarQueNoEntra(premios.slice(0, 4), "es")).toBeNull();
-  });
-
-  it("cuando entran todos no hay ningún lugar fuera", () => {
-    expect(primerLugarQueNoEntra(["Bici", "Termo", "Libro"], "es")).toBeNull();
-    expect(primerLugarQueNoEntra(["", ""], "es")).toBeNull();
-    expect(primerLugarQueNoEntra(["x".repeat(60)], "es")).toBeNull();
-  });
-
-  it("un premio solo que pesa más de 160 bytes tampoco entra, y se corta sin partir una letra", () => {
+  it("un premio solo que pesa más de 160 bytes se corta en una palabra entera, y sin dónde cortar va con su número", () => {
+    expect(armarMeta([`${"y".repeat(100)} ${"y".repeat(100)}`], "es")).toBe(`${"y".repeat(100)}…`);
     // 41 emojis son 164 bytes: el contrato los rechazaría.
-    expect(primerLugarQueNoEntra(["🦙".repeat(41)], "es")).toBe(1);
-    expect(armarMeta(["🦙".repeat(41)], "es")).toBe("🦙".repeat(40));
+    expect(armarMeta(["🦙".repeat(41)], "es")).toBe("Premio 1");
   });
 
   it("ida y vuelta: lo armado se lee de vuelta lugar por lugar", () => {
@@ -261,45 +241,6 @@ describe("premios: un premio por lugar", () => {
     }
     expect(T.es.prizeLugar(2)).toBe("2.º premio");
     expect(T.en.prizeLugar(2)).toBe("2nd prize");
-  });
-
-  it("el aviso de que no entran existe en los dos idiomas, corto y sin palabras técnicas", () => {
-    for (const l of ["es", "en"] as const) {
-      for (const varios of [true, false]) {
-        const texto = T[l].prizeNoEntran(varios);
-        expect(texto.length).toBeGreaterThan(0);
-        expect(texto.length).toBeLessThanOrEqual(80);
-        expect(texto).not.toMatch(/[\u00ab\u00bb;\u00b7!\u2014]|byte|caracter|character|contrat|contract/i);
-      }
-    }
-  });
-
-  it("dice cuántas letras borrar del final del campo marcado para que entre", () => {
-    expect(cuantoSobra(["Bici", "Termo", "Libro"], "es")).toBe(0);
-    expect(cuantoSobra(["x".repeat(200)], "es")).toBe(40);
-    // El primero entra (93 bytes); del segundo, de 80 letras, hay que borrar 48 para que entren los tres.
-    expect(cuantoSobra(["x".repeat(80), "x".repeat(80), "Libro"], "es")).toBe(48);
-    // Cada eñe pesa dos bytes y cuenta como una letra: 90 eñes son 180 bytes y hay que quitar diez letras.
-    expect(cuantoSobra(["ñ".repeat(90)], "es")).toBe(10);
-    expect(T.es.prizeSobran(123, true, 2)).toBe("Sobran 123 letras en el 2.º premio.");
-    expect(T.es.prizeSobran(1, false)).toBe("Sobra 1 letra.");
-    expect(T.en.prizeSobran(1, true, 2)).toBe("2nd prize: 1 letter over.");
-    expect(T.en.prizeSobran(123, false)).toBe("123 letters over.");
-    // Con varios premios el aviso nombra el lugar marcado. Con uno solo no habla de lugares.
-    expect(T.es.prizeNoEntran(true, 3)).toBe("No entra el 3.er premio. Acortalo para poder sellar.");
-    expect(T.en.prizeNoEntran(true, 3)).toBe("The 3rd prize does not fit. Shorten it to seal.");
-    expect(T.es.prizeNoEntran(false, 1)).not.toMatch(/1\.er/);
-    expect(T.es.prizeNoEntranOtros(true, 3)).toBe("No alcanza con acortar el 3.er premio. Acortá los otros para poder sellar.");
-    expect(T.en.prizeNoEntranOtros(true, 3)).toBe("Shortening the 3rd prize is not enough. Shorten the others to seal.");
-    for (const l of ["es", "en"] as const) {
-      for (const varios of [true, false]) {
-        const textos = [T[l].prizeNoEntran(varios, 12), T[l].prizeNoEntranOtros(varios, 12), T[l].prizeSobran(123, varios, 12)];
-        for (const texto of textos) {
-          expect(texto.length).toBeLessThanOrEqual(80);
-          expect(texto).not.toMatch(/[\u00ab\u00bb;\u00b7!\u2014]|byte|caracter|character|contrat|contract/i);
-        }
-      }
-    }
   });
 });
 

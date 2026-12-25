@@ -1324,3 +1324,100 @@ describe("el enlace que puede llevar un nombre (#535)", () => {
     expect(hojaDelEnlace()).toMatchObject(dondeEs(corto as string));
   });
 });
+
+describe("quien ganó y no estaba (#744)", () => {
+  it("los celulares se enteran cuando se marca y mientras se arma el reemplazo, y dejan de decirlo si aparece", async () => {
+    const { marcarQuienNoEsta, seVaAReemplazar } = await import("../ui/quien-no-esta");
+    try {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES, 2, { prize: "1.er premio: Bici, 2.º premio: Termo" });
+      salieron([0, 1], 1);
+      avisarQueMostro(f, 1);
+      await pasar(1_500);
+      expect(await leida()).not.toHaveProperty("r");
+      marcarQuienNoEsta(1);
+      await pasar(1_500);
+      expect(await leida()).toMatchObject({ x: "m", m: 1, r: ["Beto"] });
+      marcarQuienNoEsta(1);
+      await pasar(1_500);
+      expect(await leida()).not.toHaveProperty("r");
+      // Se tocó Sortear de nuevo: la lista está sin sellar.
+      seVaAReemplazar(["Beto"]);
+      app.frozen = app.drawn = null;
+      h.nombres = ["Nora", "Dani"];
+      await pasar(4_000);
+      expect(await leida()).toMatchObject({ x: "e", r: ["Beto"] });
+      // Con el reemplazo sellado nadie falta, y a quien se reemplaza su celular le sigue diciendo qué pasó con su premio.
+      sellar(["Nora", "Dani"], 1, { raffleId: 8n });
+      await pasar(4_000);
+      const p = await leida();
+      expect([p.x, p.r, p.v]).toEqual(["s", undefined, ["Beto"]]);
+    } finally {
+      seVaAReemplazar([]);
+    }
+  });
+
+  it("si en vez del reemplazo se trae otra lista, sus nombres dejan de salir solos", async () => {
+    const { seVaAReemplazar } = await import("../ui/quien-no-esta");
+    try {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES);
+      salieron([0]);
+      avisarQueMostro(f, 1);
+      await pasar(1_500);
+      seVaAReemplazar(["Ana"]);
+      app.frozen = app.drawn = null;
+      h.nombres = NOMBRES.slice(1);
+      await pasar(20_000);
+      expect(await leida()).toMatchObject({ x: "e", r: ["Ana"] });
+      h.nombres = ["Uno", "Dos", "Tres"];
+      await pasar(20_000);
+      expect(await leida()).not.toHaveProperty("r");
+      sellar(["Uno", "Dos", "Tres"], 1, { raffleId: 8n });
+      await pasar(4_000);
+      expect(await leida()).not.toHaveProperty("v");
+    } finally {
+      seVaAReemplazar([]);
+    }
+  });
+
+  it("los nombres de quienes no estaban no salen nunca de una lista que no se debe nombrar", async () => {
+    const { contenido } = await import("./sala"), { seVaAReemplazar } = await import("../ui/quien-no-esta"), quedan = NOMBRES.slice(1);
+    const lista = (nombres: string[]): Parameters<typeof contenido>[0] => ({ h: huellaDeLaLista(nombres) }) as Parameters<typeof contenido>[0];
+    const nombra = (invitada: boolean): boolean => JSON.stringify([contenido(null, invitada), contenido(lista(quedan), invitada)]).includes("Ana");
+    /** Se deja el sorteo en que ganó Ana, y queda la lista del reemplazo sin sellar. */
+    const dejar = (extra: Partial<NonNullable<typeof app.frozen>> = {}): void => {
+      sellar(NOMBRES, 1, extra);
+      salieron([0]);
+      seVaAReemplazar(["Ana"]);
+      app.frozen = app.drawn = null;
+      h.nombres = quedan;
+    };
+    try {
+      dejar();
+      // El que se siguió: también sin invitar a mirar la lista que se arma, que no dice quiénes son.
+      expect([nombra(true), nombra(false)]).toEqual([true, true]);
+      expect(contenido(null, false)).toMatchObject({ q: 0, r: ["Ana"] });
+      // Un sorteo en Prueba sin sello no se siguió nunca: esos celulares no vieron ese nombre.
+      dejar();
+      seVaAReemplazar([]);
+      sellar(NOMBRES);
+      delete (app.frozen as unknown as { raffleId?: bigint }).raffleId;
+      salieron([0]);
+      seVaAReemplazar(["Ana"]);
+      app.frozen = app.drawn = null;
+      expect([nombra(true), nombra(false)]).toEqual([false, false]);
+      sellar(quedan, 1, { raffleId: 8n });
+      expect(nombra(true)).toBe(false);
+      // Ni con la lista de una campaña en el cuadro, ni sellada.
+      dejar();
+      h.campana = true;
+      expect([nombra(true), nombra(false)]).toEqual([false, false]);
+      sellar(quedan, 1, { raffleId: 8n });
+      expect(nombra(true)).toBe(false);
+    } finally {
+      h.campana = false;
+      seVaAReemplazar([]);
+    }
+  });
+});

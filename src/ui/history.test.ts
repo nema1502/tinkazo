@@ -261,8 +261,8 @@ describe("Mis sorteos con el registro oficial de la red (vigente y anteriores)",
     await h.askChain(CUENTA);
     const [cabecera, ...filas] = h.toCsv(CUENTA).split("\n");
     const celdas = (linea: string): string[] => linea.slice(1, -1).split('","');
-    expect(celdas(cabecera!).at(-1)).toBe("contrato");
-    expect(filas.map((f) => celdas(f).at(-1))).toEqual(oficiales.map((c) => c.contractId));
+    const suya = celdas(cabecera!).indexOf("contrato");
+    expect(filas.map((f) => celdas(f)[suya])).toEqual(oficiales.map((c) => c.contractId));
   });
 });
 

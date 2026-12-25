@@ -19,12 +19,13 @@ import { esperaElegida } from "../ui/espera-viva/index";
 import { parseNames } from "../ui/participants";
 import { premioActual } from "../ui/premios";
 import { losPremiosVanDeAUno } from "../ui/premios-de-a-uno";
+import { aQuienesSeReemplaza, quienesNoEstan } from "../ui/quien-no-esta";
 import { sorteoDeCampana } from "../ui/sorteo-de-campana";
 import { AVISO_SE_FUE } from "../ui/noche-guardada";
 import { currentSession } from "../ui/wallet-ui";
 import { ATRASO_TOLERADO_S } from "../ui/puerta-de-la-grabacion";
 import { nombresActivo } from "../nombre/bandera";
-import { borrarHoja, crearHoja, escribirHoja, huellaDeLaLista, leerHoja, type Hoja, type Lista, type Pizarra, type Red } from "./pizarra";
+import { borrarHoja, crearHoja, escribirHoja, huellaDeLaLista, leerHoja, MAX_FALTARON, type Hoja, type Lista, type Pizarra, type Red } from "./pizarra";
 import { escucharAlSorteo, repetirLoQuePaso } from "./puente";
 import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
 
@@ -217,20 +218,30 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   const base = { ...paraElViaje(app.game), p: currentPace(), ...espera() };
   const l = lista ? { l: { i: lista.id, k: lista.clave, h: lista.h, ...(lista.c ? { c: lista.c } : {}) } } : {};
   const f = app.frozen;
+  // Quienes ganaron y no estaban. Sus nombres salen solo si estos celulares ya vieron ese sorteo: el que no se siguió no los dijo nunca.
+  const faltaron = (lista: readonly string[]): string[] => {
+    const de = aQuienesSeReemplaza(lista);
+    return de && seSigue(de.sello) ? de.quienes.slice(0, MAX_FALTARON) : [];
+  };
   if (!f || !seSigue(f)) {
-    const nombres = f ? [] : parseNames();
+    const nombres = f ? [] : parseNames(), noEstaban = faltaron(nombres), r = noEstaban.length ? { r: noEstaban } : {};
     const z = f ? "" : premioActual();
     const w = Math.max(1, Math.min(enteros(campo("nw")), Math.max(1, nombres.length)));
-    // Un Amigo secreto, una campaña o una lista que nadie invitó a mirar no nombran nada: los celulares siguen esperando lo próximo.
-    if (f || !invitada || !laListaSeSigue(nombres, w, z)) return { ...base, x: cortado ? "c" : "e", q: 0, w: 1 };
-    return { ...base, x: cortado ? "c" : "e", q: nombres.length, w, ...(z ? { z } : {}), ...(nombres.length >= 2 ? l : {}) };
+    // Un Amigo secreto o una campaña no nombran nada: los celulares siguen esperando lo próximo.
+    const nada = { ...base, x: cortado ? "c" as const : "e" as const, q: 0, w: 1 };
+    if (f || !(invitada || noEstaban.length) || !laListaSeSigue(nombres, w, z)) return nada;
+    // Una lista que nadie invitó a mirar tampoco dice quiénes son, solo de quién es el premio que se sortea de nuevo.
+    if (!invitada) return { ...nada, ...r };
+    return { ...base, x: cortado ? "c" : "e", q: nombres.length, w, ...(z ? { z } : {}), ...(nombres.length >= 2 ? l : {}), ...r };
   }
   if (!lista || lista.h !== f.listHash) return null;
   const w = Math.min(f.numWinners ?? enteros(campo("nw")), f.names.length);
   const orden = isTurnOrder(f.names.length, w, f.prize);
   const deAUno = losPremiosVanDeAUno({ personas: f.names.length, premios: w, premio: f.prize, turnos: orden, deCampana: false });
+  const noEstan = quienesNoEstan().slice(0, MAX_FALTARON), noEstaban = faltaron(f.names);
   const sorteo = {
     ...base,
+    ...(noEstaban.length ? { v: noEstaban } : {}),
     q: f.names.length,
     w,
     ...(f.prize ? { z: f.prize } : {}),
@@ -257,7 +268,7 @@ export function contenido(lista: ListaEscrita | null, invitada = guardado?.invit
   if (m === 0) return { ...sorteo, x: "s", ...numero };
   // Si los que faltaban salieron juntos, desde cuál: lo sabe ese show o, si el enlace nació después, el resultado.
   const y = show?.sello === f && show.todos ? show.n - 1 : d.juntosDesde;
-  return { ...sorteo, x: "m", m, ...(y !== undefined ? { y } : {}), ...numero };
+  return { ...sorteo, x: "m", m, ...(y !== undefined ? { y } : {}), ...(noEstan.length ? { r: noEstan } : {}), ...numero };
 }
 
 /* ------------------------------------------------------------------ escribir */

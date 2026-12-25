@@ -41,6 +41,8 @@ const h = vi.hoisted(() => ({
   /** La bandera de los premios pagados, y cada vez que se pinta su panel (`pagos-resultado.ts`). */
   pagos: false,
   pagosMostrados: vi.fn(),
+  /** Cada vez que el panel vuelve a mirar quiénes no están, sin armarse de nuevo (`mirarQuienesNoEstan`). */
+  pagosRepasados: vi.fn(),
   /** Cada vez que se dibuja el QR del comprobante en la página (`qr.ts`). */
   qr: vi.fn(),
   /** La sala mostró el QR de quien mira (`hayEspectadores`), y a quién le escribe los lugares (`seguirLosLugares`). */
@@ -48,6 +50,8 @@ const h = vi.hoisted(() => ({
   seguir: vi.fn(),
   /** Cada vez que se anota en Mis sorteos (`remember`), con las marcas de lugares por ver que había en ese momento. */
   anotado: vi.fn(),
+  /** Cada vez que se anota quiénes no estaban en Mis sorteos (`anotarQuienNoEsta`): sus lugares. */
+  ausentes: vi.fn(),
   /** Hay un enlace que la sala reescribe con cada lugar, también el de quien llega tarde (`hayEnlacesQueSiguenALaSala`). */
   enlacesTarde: false,
   /** Si el navegador dibuja con la placa (`games/webgl.ts`): con ella la ruleta puede encadenar giros. */
@@ -96,7 +100,7 @@ vi.mock("./freeze", () => ({
 }));
 vi.mock("./pantalla-completa", () => ({ pedirPantallaCompleta: () => undefined, soltarPantallaCompleta: () => h.soltar() }));
 vi.mock("../stellar/pagos-bandera", () => ({ pagosActivos: () => h.pagos }));
-vi.mock("./pagos-resultado", () => ({ mostrarPagosDelResultado: () => h.pagosMostrados() }));
+vi.mock("./pagos-resultado", () => ({ mostrarPagosDelResultado: () => h.pagosMostrados(), mirarQuienesNoEstan: () => h.pagosRepasados() }));
 vi.mock("./gamecard", () => ({ CARD_SECONDS: 3.5, showGameCard: (...a: unknown[]) => h.tarjeta(...a) }));
 vi.mock("./wallet-ui", () => ({ currentSession: () => ({ address: "GAAA" }) }));
 vi.mock("./qr", () => ({
@@ -109,7 +113,7 @@ vi.mock("./leyenda", () => ({ pintarLeyenda: () => undefined }));
 vi.mock("./participants", () => ({ setList: () => undefined, listaVinoDeLuma: () => false }));
 vi.mock("./premios", () => ({ marcarSalio: () => undefined, olvidarSalieron: () => undefined, ponerPremio: () => undefined }));
 vi.mock("./logo-sorteo", () => ({ pintarLogoEnElResultado: () => undefined, quitarLogoDelResultado: () => undefined }));
-vi.mock("./history", () => ({ remember: (e: unknown) => void h.anotado(e, Object.keys(localStorage).filter((k) => k.startsWith("tinkazo.lugares-por-ver."))), renderHistory: () => undefined }));
+vi.mock("./history", () => ({ remember: (e: unknown) => void h.anotado(e, Object.keys(localStorage).filter((k) => k.startsWith("tinkazo.lugares-por-ver."))), renderHistory: () => undefined, anotarQuienNoEsta: (_lista: string, _ronda: number, lugares: number[]) => void h.ausentes(lugares) }));
 vi.mock("./compartir", () => ({ abrirSorteo: () => undefined }));
 vi.mock("./pantalla", () => ({ mostrarResultado: (...a: unknown[]) => h.grande(...a) }));
 vi.mock("../campana/en-curso", async (orig) => ({
@@ -865,11 +869,12 @@ describe("con lugares sin mostrar no se pierde a nadie que ya ganó (issue 529)"
     return m;
   }
 
-  it("tres lugares con dos mostrados: ni No está ni Usar otra lista, y una línea dice qué va primero", async () => {
+  it("tres lugares con dos mostrados: No está en los dos, sin Usar otra lista, y una línea dice qué va primero", async () => {
     const { app } = await sellarCon(3);
     const { newDraw } = await mostrar(2);
     expect(cards()).toContain(N2);
-    expect(noEsta()).toBe(0);
+    // Marcar no sortea nada: queda anotado, y el tercero sigue esperando su show (#744).
+    expect(noEsta()).toBe(2);
     expect(otraLista()).toBe("none");
     expect(linea()).toBe("Todos los lugares ya están decididos. Primero se muestran los que faltan.");
     expect(document.querySelector("#mas-resultado > summary")?.textContent ?? "").not.toContain("Otra lista");
@@ -944,7 +949,7 @@ describe("con lugares sin mostrar no se pierde a nadie que ya ganó (issue 529)"
     // Lo que arma `resumeFrozen` (freeze.ts): sin el logo, con la fecha y la transacción del sello.
     app.frozen = { ...(app.frozen as NonNullable<typeof app.frozen>), at: "16/12/2026", sealTx: TX };
     await mostrar(2);
-    expect(noEsta()).toBe(0);
+    expect(noEsta()).toBe(2);
     expect(otraLista()).toBe("none");
   });
 
@@ -1158,10 +1163,110 @@ describe("del último al primero con premios distintos (issue #630)", () => {
     for (const n of [N1, N2, N3]) expect(quedan).not.toContain(n);
   });
 
-  it("mientras faltan lugares no se ofrece No está, aunque se haya visto el 3 antes que el 1", async () => {
+  it("mientras faltan lugares No está se ofrece solo de los que ya se vieron, con su lugar de verdad (#744)", async () => {
     await sellarCon(3, TRES);
     await verShows(2);
-    expect(document.querySelectorAll("#winner-cards [data-ausente]")).toHaveLength(0);
+    expect([...document.querySelectorAll<HTMLElement>("#winner-cards .ausente")].map((c) => c.dataset.k)).toEqual(["1", "2"]);
+  });
+
+  it("quien no está se marca con premios por salir, nada se frena, y al final la principal los sortea juntos (#744)", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1), oyo = vi.fn();
+    document.addEventListener("tinkazo:se-deja", oyo);
+    const caja = (k: number): HTMLElement => document.querySelector(`#winner-cards .ausente[data-k="${k}"]`) as HTMLElement;
+    const tocar = (k: number): void => {
+      const e = new Event("click", { bubbles: true });
+      Object.defineProperty(e, "target", { value: caja(k).querySelector("button") });
+      m.alTocarGanadores(e);
+    };
+    tocar(2);
+    expect(caja(2).textContent).toBe("No está. Al final se sortea de nuevo: Libro.Volvió");
+    // Un toque, sin pregunta, y el que sigue sigue siendo el que sigue.
+    expect(document.querySelector("[data-ausente-si]")).toBeNull();
+    expect(botonSiguiente()).toBe("Siguiente: Termo");
+    expect(h.unfreeze).not.toHaveBeenCalled();
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(2));
+    // La marca sigue en la tarjeta que se volvió a pintar.
+    expect(caja(2).querySelector("button")?.textContent).toBe("Volvió");
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(3));
+    h.fin?.();
+    await vi.waitFor(() => expect(app.drawn?.revelados).toBe(3));
+    expect(botonSiguiente()).toBe("Sortear de nuevo: Libro");
+    expect(document.getElementById("again-left")?.textContent).toBe("Falta sortear de nuevo: Libro");
+    tocar(0);
+    expect(botonSiguiente()).toBe("Sortear de nuevo 2 premios");
+    // Apareció una de las dos, y vuelve a faltar.
+    tocar(2);
+    expect(botonSiguiente()).toBe("Sortear de nuevo: Bici");
+    tocar(2);
+    // El sello y el comprobante del primero no cambian.
+    expect(app.drawn?.winners).toEqual(ESPERADOS);
+    expect(document.getElementById("proof")?.textContent).toContain(`winners=[${ESPERADOS.join(",")}]`);
+    m.siguientePremio();
+    expect(h.unfreeze).toHaveBeenCalledTimes(1);
+    const quedan = String(h.unfreeze.mock.calls[0]?.[0]).split("\n");
+    for (const n of [N1, N2, N3]) expect(quedan).not.toContain(n);
+    // Uno por premio, en el orden de los premios.
+    expect((oyo.mock.calls[0]?.[0] as CustomEvent<{ faltaron: string[] }>).detail.faltaron).toEqual([N1, N3]);
+    document.removeEventListener("tinkazo:se-deja", oyo);
+  });
+
+  it("Mis sorteos anota también el premio que esa persona gana después, y con un solo premio no se olvida (#744)", async () => {
+    await sellarCon(3, TRES);
+    const { m, app } = await verShows(1), { marcarQuienNoEsta } = await import("./quien-no-esta");
+    h.ausentes.mockClear();
+    marcarQuienNoEsta(2);
+    await vi.waitFor(() => expect(h.ausentes).toHaveBeenLastCalledWith([2]));
+    // La misma persona gana también el que sigue.
+    history.replaceState(null, "", "/?modo=participaciones");
+    if (app.frozen) app.frozen.names[P2] = `${N3} (2/2)`;
+    if (app.frozen) app.frozen.names[P3] = `${N3} (1/2)`;
+    m.siguientePremio();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(2));
+    h.fin?.();
+    await vi.waitFor(() => expect(h.ausentes).toHaveBeenLastCalledWith([1, 2]));
+  });
+
+  it("con un solo premio, No está sortea de nuevo en el mismo toque, y Mis sorteos lo anota igual (#744)", async () => {
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS.slice(0, 1), randomness: V.quicknet.randomness, txHash: TX });
+    await sellarCon(1, "Bici");
+    const { m, app } = await verShows(1);
+    h.ausentes.mockClear();
+    m.newDraw("ausente", 0);
+    expect(app.drawn).toBeNull();
+    await vi.waitFor(() => expect(h.ausentes).toHaveBeenCalled());
+    expect(h.ausentes.mock.calls).toEqual([[[0]]]);
+  });
+
+  it("marcar a alguien no arma de nuevo el panel de los premios: puede haber un pago a medias (#744)", async () => {
+    h.pagos = true;
+    try {
+      await sellarCon(3, TRES);
+      await verShows(3);
+      await vi.waitFor(() => expect(h.pagosMostrados).toHaveBeenCalled());
+      h.pagosMostrados.mockClear();
+      h.pagosRepasados.mockClear();
+      const { marcarQuienNoEsta } = await import("./quien-no-esta");
+      marcarQuienNoEsta(1);
+      await vi.waitFor(() => expect(h.pagosRepasados).toHaveBeenCalledTimes(1));
+      expect(h.pagosMostrados).not.toHaveBeenCalled();
+    } finally {
+      h.pagos = false;
+    }
+  });
+
+  it("si vuelven todos, la principal es otra vez Otro sorteo", async () => {
+    await sellarCon(3, TRES);
+    await verShows(3);
+    const { marcarQuienNoEsta } = await import("./quien-no-esta");
+    marcarQuienNoEsta(1);
+    expect(botonSiguiente()).toBe("Sortear de nuevo: Termo");
+    marcarQuienNoEsta(1);
+    expect(botonSiguiente()).toBe("Otro sorteo");
   });
 });
 

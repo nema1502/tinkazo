@@ -2,7 +2,7 @@ import { getLang, t } from "../../i18n";
 import { topeDeGanadores } from "../../stellar/config";
 import { ganadoresPedidos, ponerGanadores } from "../ganadores";
 import { abrir, latir, viajar, medir } from "../movimiento";
-import { leerRecientes, nombrarElAvisoCon, opciones, premiosDeLaReserva, premiosQueSalieron, primerLugarQueNoEntra, recortar, reponerLugares, sugeridos } from "../premios";
+import { leerRecientes, opciones, premiosDeLaReserva, premiosQueSalieron, recortar, reponerLugares, sugeridos } from "../premios";
 import { anotarRecorte, ganabanAntes, loRecortado } from "./recorte";
 
 /**
@@ -12,8 +12,8 @@ import { anotarRecorte, ganabanAntes, loRecortado } from "./recorte";
  *
  * Los renglones no guardan nada propio: **escriben en lo que ya existe**. Cada renglón se repite tantas veces como gana, y esa
  * lista de lugares va a lo de siempre: la cantidad al campo escondido `#nw`, el primer lugar al cuadro de siempre `#prize` y los
- * demás a los campos de cada lugar (`#prize-lugares`), con `reponerLugares`. Así el sello, el borrador, el resumen y el aviso de
- * largo los leen como siempre. Si todos los lugares dicen lo mismo se sella como el premio único de siempre.
+ * demás a los campos de cada lugar (`#prize-lugares`), con `reponerLugares`. Así el sello, el borrador y el resumen
+ * los leen como siempre. Si todos los lugares dicen lo mismo se sella como el premio único de siempre.
  *
  * Cada renglón: el premio, y al lado el menos, Gana N y el más. Al tocar el más salen los atajos 3, 5 y 10, que se van al salir
  * del renglón. Con más de un renglón, el menos en 1 es el tacho: Sacar, con Deshacer. El que acaba de llegar a 1 se ve apagado
@@ -78,17 +78,6 @@ export function moverFila<T>(filas: readonly T[], de: number, a: number): T[] {
   return out;
 }
 
-/**
- * Los lugares (contando desde 0) que no entran en lo que se sella (160 bytes). Con premios distintos, el primero que queda
- * fuera. Con todos iguales es un solo texto: si no entra, no entra ninguno.
- */
-export function filasQueNoEntran(filas: readonly string[], lang: "es" | "en"): number[] {
-  const plan = planDeLasFilas(filas);
-  const fuera = primerLugarQueNoEntra([plan.primero, ...plan.lugares], lang);
-  if (fuera === null) return [];
-  return plan.iguales ? filas.map((_, i) => i) : [fuera - 1];
-}
-
 /** Un renglón de los premios: su premio y cuántos ganan con él. La clave lo sigue al moverlo, sacarlo y deshacer. */
 export interface Renglon {
   clave: string;
@@ -118,16 +107,6 @@ export function renglonesDeLosLugares(lugares: readonly string[]): Array<Pick<Re
   return out;
 }
 
-/** El renglón (desde 0) en el que cae un lugar (desde 0). */
-export function renglonDelLugar(renglones: readonly Pick<Renglon, "cuantos">[], lugar: number): number {
-  let hasta = 0;
-  for (let i = 0; i < renglones.length; i++) {
-    hasta += Math.max(1, Math.floor(renglones[i]?.cuantos ?? 1));
-    if (lugar < hasta) return i;
-  }
-  return Math.max(0, renglones.length - 1);
-}
-
 /**
  * El primer renglón vacío (desde 0) cuando hay otros escritos, o `null`. Un renglón vacío entre premios escritos no se sella:
  * lo que se sella filtra los lugares vacíos. Si todos están vacíos es el sorteo sin premio de siempre, y vale.
@@ -140,17 +119,17 @@ export function filaSinEscribir(filas: readonly string[]): number | null {
 
 /** Lo que frena en los premios: la clave del texto que lo dice y su número. */
 export interface FrenoDeLasFilas {
-  clave: "momFrenoPersonas" | "momFrenoRed" | "momFrenoPersonasBajar" | "momFrenoRedBajar" | "momFrenoLargo" | "momFrenoVacio";
+  clave: "momFrenoPersonas" | "momFrenoRed" | "momFrenoPersonasBajar" | "momFrenoRedBajar" | "momFrenoVacio";
   n: number;
 }
 
 /**
- * Lo que no deja sellar desde los premios, de lo más grave a lo menos: más ganadores que personas o que lo que admite la red, un
- * premio que no entra en lo que se sella y un renglón vacío entre premios escritos. `null` si nada frena. Los números de lo que
- * frena son de los renglones, como se ven. Si sobran ganadores pero no renglones, lo que destraba es bajar un contador (con un
+ * Lo que no deja sellar desde los premios, de lo más grave a lo menos: más ganadores que personas o que lo que admite la red, y un
+ * renglón vacío entre premios escritos. `null` si nada frena. Un nombre largo no frena: se acorta solo en lo que se sella
+ * (`armarMeta`). Los números de lo que frena son de los renglones, como se ven. Si sobran ganadores pero no renglones, lo que destraba es bajar un contador (con un
  * solo renglón no hay premio para sacar): el texto lo dice así.
  */
-export function frenoDeLosRenglones(renglones: readonly Pick<Renglon, "premio" | "cuantos">[], personas: number, red: number, lang: "es" | "en"): FrenoDeLasFilas | null {
+export function frenoDeLosRenglones(renglones: readonly Pick<Renglon, "premio" | "cuantos">[], personas: number, red: number): FrenoDeLasFilas | null {
   const total = totalDe(renglones);
   const tope = topeDeFilas(personas, red);
   if (personas >= 2 && total > tope) {
@@ -158,20 +137,17 @@ export function frenoDeLosRenglones(renglones: readonly Pick<Renglon, "premio" |
     if (red < personas) return { clave: bajar ? "momFrenoRedBajar" : "momFrenoRed", n: red };
     return { clave: bajar ? "momFrenoPersonasBajar" : "momFrenoPersonas", n: personas };
   }
-  const [fuera] = filasQueNoEntran(lugaresDe(renglones), lang);
-  if (fuera !== undefined) return { clave: "momFrenoLargo", n: renglonDelLugar(renglones, fuera) + 1 };
   const vacia = filaSinEscribir(renglones.map((r) => r.premio));
   if (vacia !== null) return { clave: "momFrenoVacio", n: vacia + 1 };
   return null;
 }
 
 /** Lo mismo, con los lugares uno por uno (la forma de antes): cada lugar es un renglón de un ganador. */
-export function frenoDeLasFilas(filas: readonly string[], personas: number, red: number, lang: "es" | "en"): FrenoDeLasFilas | null {
+export function frenoDeLasFilas(filas: readonly string[], personas: number, red: number): FrenoDeLasFilas | null {
   return frenoDeLosRenglones(
     filas.map((premio) => ({ premio, cuantos: 1 })),
     personas,
     red,
-    lang,
   );
 }
 
@@ -246,7 +222,7 @@ const ARIA_ATAJO: Readonly<Record<(typeof ATAJOS)[number], string>> = { 3: "winn
 
 /**
  * Arma los renglones antes de `antesDe` (el campo del premio de siempre), y esconde lo que reemplazan: el cuadro de siempre con
- * sus sugerencias y el contador de cuántos ganan. El aviso de largo y el de pagar el premio quedan a la vista, debajo. Todo lo
+ * sus sugerencias y el contador de cuántos ganan. El aviso de pagar el premio queda a la vista, debajo. Todo lo
  * que cambia en piezas que ya existían queda anotado en `deshacer`.
  */
 export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>): FilasDePremios {
@@ -345,12 +321,9 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
       el.hidden = false;
     });
   }
-  // El aviso de largo nombra el renglón que no entra, no su lugar: Bici debajo de tres termos es el premio 2, no el 4.
   // La pantalla del mundo los muestra en el orden en que salen, del último lugar al primero (`../mundo/premios-pagina.ts`).
   const comoSeVe = (n: number): number => (document.body.dataset.mundo === "1" ? filas.length + 1 - n : n);
-  nombrarElAvisoCon((lugar) => comoSeVe(renglonDelLugar(filas, lugar - 1) + 1));
   deshacer.push(() => {
-    nombrarElAvisoCon(null);
     anotarRecorte(null);
     if (relojDelTacho !== null) clearTimeout(relojDelTacho);
     cab.remove();
@@ -382,16 +355,12 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     marcar();
   }
 
-  /** Lo que cada renglón le dice al lector además de su nombre: si no entra (apunta a `#prize-largo`) y si trae un dato de una persona. */
+  /** Lo que cada renglón le dice al lector además de su nombre: si trae un dato de una persona. */
   function marcar(): void {
     copiarAvisosPublicos();
-    const fuera = new Set(filasQueNoEntran(lugaresDe(filas), getLang()).map((l) => renglonDelLugar(filas, l)));
     entradas().forEach((input, i) => {
-      if (fuera.has(i)) input.setAttribute("aria-invalid", "true");
-      else input.removeAttribute("aria-invalid");
       const publica = document.getElementById(lineaPublicaDelRenglon(i + 1));
-      const describe = [fuera.has(i) ? "prize-largo" : "", publica?.textContent ? publica.id : ""].filter(Boolean).join(" ");
-      if (describe) input.setAttribute("aria-describedby", describe);
+      if (publica?.textContent) input.setAttribute("aria-describedby", publica.id);
       else input.removeAttribute("aria-describedby");
     });
   }
@@ -1011,11 +980,11 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
     textos: () => lugaresDe(filas),
     renglones: () => filas.map((f) => ({ premio: f.premio, cuantos: f.cuantos })),
     freno(personas: number): string | null {
-      const f = frenoDeLosRenglones(filas, personas, topeDeGanadores(), getLang());
-      return f ? llenar(f.clave, { n: f.clave === "momFrenoLargo" || f.clave === "momFrenoVacio" ? comoSeVe(f.n) : f.n }) : null;
+      const f = frenoDeLosRenglones(filas, personas, topeDeGanadores());
+      return f ? llenar(f.clave, { n: f.clave === "momFrenoVacio" ? comoSeVe(f.n) : f.n }) : null;
     },
     renglonDelFreno(personas: number): number | null {
-      const f = frenoDeLosRenglones(filas, personas, topeDeGanadores(), getLang());
+      const f = frenoDeLosRenglones(filas, personas, topeDeGanadores());
       if (!f) return null;
       if (f.clave === "momFrenoPersonas" || f.clave === "momFrenoRed") return filas.length;
       // Hay que bajar un contador: el último renglón que tiene más de un ganador.

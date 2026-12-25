@@ -2,7 +2,7 @@ import { losElegidosDe } from "../personajes-elegidos";
 import { esc } from "../dom";
 import { piezaEnGrande } from "./logo-sorteo";
 import type { AccionError, EventoError } from "./error-accion";
-import { getLang, onLangChange, t } from "../i18n";
+import { getLang, onLangChange, t, T } from "../i18n";
 import { caraHtml, vestirCaras } from "./cara-de-persona";
 import { app, currentPace, juegoQueSeJuega, type Frozen, type Game } from "../state";
 import { beep, note } from "../sound";
@@ -32,7 +32,7 @@ import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
 import { PASE_SALIDA_MS, pasoDelPase } from "./espera-pase";
-import { premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
+import { premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -582,7 +582,7 @@ async function pedirLaNoche(): Promise<{ existe: boolean; enlace: Promise<string
 }
 
 /** Con la pantalla del mundo los premios se cuentan en el orden en que salen, como en la escena. Sin ella, el texto sellado tal cual. */
-const premioALaVista = (f: Frozen): string => (seCuentaComoSalen(f) ? premiosEnElOrdenQueSalen(f.prize, getLang()) : f.prize);
+const premioALaVista = (f: Frozen): string => (seCuentaComoSalen(f) ? premiosEnLaEspera(f.prize, T[getLang()].losPremios) : f.prize);
 
 /**
  * Abre la espera en grande. `segundos` es la misma cuenta del botón de sortear.
