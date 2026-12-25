@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   armarEscucha,
+  COLA_DEL_GOLPE,
+  cuantosVotos,
   escuchaPrendida,
   hacerSonar,
   montarEscucha,
@@ -55,7 +57,9 @@ describe("los tramos de cada fase del show", () => {
   it("cada capa dura lo que dice la forma del show, y se encadenan hasta el golpe", () => {
     expect(tramoDeFase("espera")).toEqual({ desde: 0, dura: MOVIMIENTO_DEL_SHOW.espera });
     expect(tramoDeFase("tension")).toEqual({ desde: MOVIMIENTO_DEL_SHOW.espera, dura: MOVIMIENTO_DEL_SHOW.tension });
-    expect(tramoDeFase("remate")).toEqual({ desde: MOVIMIENTO_DEL_SHOW.espera + MOVIMIENTO_DEL_SHOW.tension, dura: MOVIMIENTO_DEL_SHOW.remate });
+    // El tramo del ganador llega hasta después del golpe: si terminaba en él, el golpe no se oía.
+    expect(tramoDeFase("remate")).toEqual({ desde: MOVIMIENTO_DEL_SHOW.espera + MOVIMIENTO_DEL_SHOW.tension, dura: MOVIMIENTO_DEL_SHOW.remate + COLA_DEL_GOLPE });
+    expect(COLA_DEL_GOLPE).toBeGreaterThan(1);
     expect(tramoDeFase("festejo")).toEqual({ desde: SEGUNDO_DEL_GOLPE, dura: MOVIMIENTO_DEL_SHOW.festejo });
     expect(tramoDeFase("todo").dura).toBe(SEGUNDO_DEL_GOLPE + MOVIMIENTO_DEL_SHOW.festejo);
     expect(HORA_DEL_SOLO_BOMBO).toBe(SEGUNDO_DEL_GOLPE - 3);
@@ -147,10 +151,12 @@ describe("la página armada", () => {
     });
     const tarjeta = doc.querySelector('.tarjeta[data-juego="race"]')!;
     tarjeta.querySelector(".voto-mas")?.dispatchEvent(new Event("click", { bubbles: true }));
-    expect(tarjeta.querySelector(".votos")?.textContent).toBe(`1 ${es.votos}`);
+    expect(tarjeta.querySelector(".votos")?.textContent).toBe("1 voto");
     tarjeta.querySelector(".voto-mas")?.dispatchEvent(new Event("click", { bubbles: true }));
+    expect(tarjeta.querySelector(".votos")?.textContent).toBe("2 votos");
     tarjeta.querySelector(".voto-menos")?.dispatchEvent(new Event("click", { bubbles: true }));
-    expect(tarjeta.querySelector(".votos")?.textContent).toBe(`1 ${es.votos}`);
+    expect(tarjeta.querySelector(".votos")?.textContent).toBe("1 voto");
+    expect([0, 1, 2].map((n) => cuantosVotos(n, "en"))).toEqual(["0 votes", "1 vote", "2 votes"]);
     expect(votos).toEqual({ race: 1 });
   });
 
@@ -170,7 +176,7 @@ describe("la página armada", () => {
     expect(aviso()?.textContent ?? "").toBe("");
     const tarjeta = doc.querySelector('.tarjeta[data-juego="race"]')!;
     tarjeta.querySelector(".voto-mas")?.dispatchEvent(new Event("click", { bubbles: true }));
-    expect(tarjeta.querySelector(".votos")?.textContent).toBe(`1 ${es.votos}`);
+    expect(tarjeta.querySelector(".votos")?.textContent).toBe("1 voto");
     expect(aviso()?.textContent).toBe(es.votosSinGuardar);
     guardado = true;
     tarjeta.querySelector(".voto-mas")?.dispatchEvent(new Event("click", { bubbles: true }));
@@ -388,6 +394,16 @@ describe("el último toque manda, no el último render en terminar", () => {
     r.soltar({} as AudioBuffer);
     await pedido;
     expect(estados).toEqual(["preparando", "listo"]);
+  });
+
+  it("si no se pudo armar o no pudo sonar, lo avisa", async () => {
+    const { pedirPieza } = await import("./escucha");
+    const casos: [() => Promise<AudioBuffer | null>, boolean][] = [[() => Promise.resolve(null), true], [() => Promise.reject(new Error("sin memoria")), true], [() => Promise.resolve({} as AudioBuffer), false]];
+    for (const [render, suena] of casos) {
+      const estados: string[] = [];
+      await pedirPieza("espera", id, (e) => estados.push(e), { render, sonar: () => suena });
+      expect(estados).toEqual(["preparando", "fallo"]);
+    }
   });
 
   it("parar cancela lo que todavía se está armando", async () => {

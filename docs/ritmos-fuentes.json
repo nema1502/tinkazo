@@ -1,0 +1,212 @@
+{
+  "caporal": {
+    "fuentes": [
+      {
+        "que": "Transcripción de la saya caporal: el bombo en seis por ocho (dos golpes fuertes y dos más suaves) y el güiro encima en dos por cuatro, páginas 18, 28 y 29",
+        "url": "https://repositorio.ucundinamarca.edu.co/bitstreams/d2bd4443-a382-4fe0-8ed5-7d9f13bf4cc0/download"
+      },
+      {
+        "que": "Partitura de banda de Por qué me enamoré de ti: dos por cuatro, negra a 90, y de ahí las figuras de la melodía",
+        "url": "https://www.partiturasfolkloricas.com/2020/03/caporales-por-que-me-enamore-de-ti.html"
+      },
+      {
+        "que": "Partitura de banda de Amor joven: también a 90",
+        "url": "https://www.partiturasfolkloricas.com/2019/11/letra-y-patitura-caporales-amor-joven.html"
+      },
+      {
+        "que": "Banda de bronces, el redoblante a contratiempo y los cascabeles de las botas",
+        "url": "https://www.melodigging.com/genre/caporal"
+      },
+      {
+        "que": "Rasgueo de la saya: abajo, arriba, palma",
+        "url": "https://chordu.com/chords-tabs--56-tutorial-de-rasgueo-guitarra--id_WVTPMXmamT0"
+      }
+    ],
+    "suposiciones": [
+      "En qué corcheas suenan los cascabeles",
+      "Lo que hacen el bajo y la tuba"
+    ]
+  },
+  "taquirari": {
+    "fuentes": [
+      {
+        "que": "Compás de dos por cuatro",
+        "url": "https://www.entradasfolkloricas.com/2011/12/patrimonial-chobena-y-taquirari.html"
+      },
+      {
+        "que": "Partitura de banda de Viva Santa Cruz: dos por cuatro, negra a 83, y de ahí las figuras de la melodía",
+        "url": "https://www.partiturasfolkloricas.com/2021/04/partitura-taquirari-viva-santa-cruz.html"
+      },
+      {
+        "que": "Partitura de banda de Pandinita: a 90, con las semicorcheas parejas",
+        "url": "https://www.partiturasfolkloricas.com/2023/09/partitura-taquirari-pandinita-jose.html"
+      },
+      {
+        "que": "Pulso de un taquirari de Fabio Zambrana: 87",
+        "url": "https://songbpm.com/@fabio-zambrana/taquirari-tronadera-0xq77LGwkW"
+      },
+      {
+        "que": "El motivo de una corchea y dos semicorcheas (leído en el resumen del buscador: la página entera no se pudo abrir)",
+        "url": "https://www.scribd.com/doc/272720171/260729221-Ritmos-latinoamericanos"
+      },
+      {
+        "que": "Rasgueo del taquirari: abajo, abajo, arriba, palma",
+        "url": "https://chordu.com/chords-tabs--56-tutorial-de-rasgueo-guitarra--id_WVTPMXmamT0"
+      },
+      {
+        "que": "Bombo, caja y flauta",
+        "url": "https://www.melodigging.com/genre/taquirari"
+      }
+    ],
+    "suposiciones": [
+      "El dibujo del bombo",
+      "En qué parte del compás cae cada golpe del rasgueo",
+      "El bajo"
+    ]
+  },
+  "morenada": {
+    "fuentes": [
+      {
+        "que": "Ritmo lento y cadencioso de dos por cuatro, con matices de marcha",
+        "url": "https://www.promobolivia.com/musica-danza-tradicional-bolivia-instrumentos-ritmos-trajes-tipicos/"
+      },
+      {
+        "que": "Partitura de banda de Alma rebelde: dos por cuatro, negra a 94, y de ahí las figuras de la melodía",
+        "url": "https://www.partiturasfolkloricas.com/2026/07/partitura-morenada-alma-rebelde-saraya.html"
+      },
+      {
+        "que": "Partitura de banda de Sueño eterno: también a 94",
+        "url": "https://www.partiturasfolkloricas.com/2026/08/partitura-morenada-sueno-eterno-miguel.html"
+      },
+      {
+        "que": "La matraca marca el paso: un golpe por tiempo, y los redobles que lo retoman (leído en el resumen del buscador: la página entera no se pudo abrir)",
+        "url": "https://impresa.lapatria.bo/?nota=247088"
+      },
+      {
+        "que": "El bombo ancla el primer tiempo, y el redoblante y los platillos marcan los cierres",
+        "url": "https://www.melodigging.com/genre/morenada"
+      }
+    ],
+    "suposiciones": [
+      "El dibujo de las tubas",
+      "Los contratiempos del redoblante"
+    ]
+  },
+  "kullawada": {
+    "fuentes": [
+      {
+        "que": "Compás de dos por cuatro que facilita el paso saltado. Las trompetas y los bajos marcan el tiempo fuerte y los platillos dan brillo",
+        "url": "https://prezi.com/page/ae52a1ff-52b3-4be8-9498-418d5da39eeb/la-danza-kullawada"
+      },
+      {
+        "que": "Partitura de banda de Linda paceñita: negra a 84, y de ahí la síncopa de la melodía",
+        "url": "https://www.partiturasfolkloricas.com/2026/12/partitura-kullawada-linda-pacenita.html"
+      },
+      {
+        "que": "El galope con puntillo del huayño, en batería, página 28",
+        "url": "https://repositorio.ucundinamarca.edu.co/bitstreams/d2bd4443-a382-4fe0-8ed5-7d9f13bf4cc0/download"
+      },
+      {
+        "que": "Antes, con quenas y flautas. Hoy, con banda",
+        "url": "https://pentagramadelrecuerdo.com/kullawada/"
+      }
+    ],
+    "suposiciones": [
+      "Que su acompañamiento sea el del huayño",
+      "En qué tiempo cae el platillo",
+      "El cascabel, que acá hace de rueca"
+    ]
+  },
+  "cueca": {
+    "fuentes": [
+      {
+        "que": "Las cuecas bolivianas van en seis por ocho",
+        "url": "https://demasiadasnoches.blogspot.com/2023/03/cueca-tarijena-bolivia.html"
+      },
+      {
+        "que": "Partituras de banda de Flor de Chuquisaca, Ripusaj y La caraqueña: las tres en seis por ocho, negra con puntillo a 80, y de ahí las figuras de la melodía",
+        "url": "https://www.partiturasfolkloricas.com/2023/01/partitura-cueca-flor-de-chuquisaca.html"
+      },
+      {
+        "que": "Partitura de Ripusaj",
+        "url": "https://www.partiturasfolkloricas.com/2023/08/partitura-cueca-ripusaj-los-brillantes.html"
+      },
+      {
+        "que": "Partitura de La caraqueña",
+        "url": "https://www.partiturasfolkloricas.com/2024/08/partitura-cueca-la-caraquena-tupay.html"
+      },
+      {
+        "que": "Rasgueo en tres por cuatro: uno, dos, y, tres (es de la cueca chilena)",
+        "url": "https://pulse.berklee.edu/content/public/pub_unit_assets/lessons/cueca/Cueca%20Guitar%20Strumming%20Pattern.pdf"
+      },
+      {
+        "que": "Los graves del bombo en tres por cuatro y los agudos en seis por ocho, con el primer tiempo más débil (es de la cueca argentina) (leído en el resumen del buscador: la página entera no se pudo abrir)",
+        "url": "https://es.scribd.com/doc/175608758/Cueca"
+      }
+    ],
+    "suposiciones": [
+      "Que el rasgueo y el bombo de la cueca chilena y argentina valgan para la boliviana",
+      "El bajo"
+    ]
+  },
+  "saya": {
+    "fuentes": [
+      {
+        "que": "Esquema de la saya: el tambor grave en las dos primeras corcheas, el agudo en la cuarta y la quinta, y la raspa en una corchea y dos semicorcheas por pulso",
+        "url": "https://de.wikipedia.org/wiki/Saya_afroboliviana"
+      },
+      {
+        "que": "El tambor mayor pregunta y el menor responde",
+        "url": "https://correodelsur.com/panorama/20180819/el-lenguaje-de-la-musica-afroboliviana.html"
+      },
+      {
+        "que": "La cuancha suena solo en los coros, nota 1",
+        "url": "https://anppom.org.br/anais/anaiscongresso_anppom_2017/4948/public/4948-16455-1-PB.pdf"
+      }
+    ],
+    "suposiciones": [
+      "El pulso: la fuente solo dice que es rápida",
+      "Las notas de la melodía, porque en la saya se canta",
+      "El repique del tambor menor"
+    ]
+  },
+  "cumbia": {
+    "fuentes": [
+      {
+        "que": "El bajo y la tambora en el uno y el tres, el llamador en cada contratiempo, la guacharaca en una larga y dos cortas, a 94",
+        "url": "https://supertimeultra.com/grooves/cumbia"
+      },
+      {
+        "que": "El bajo en la raíz y la quinta, con la anticipación del último contratiempo",
+        "url": "https://www.youtips.com/glossaire/cumbia/"
+      }
+    ],
+    "suposiciones": [
+      "El rasgueo a contratiempo",
+      "Que la melodía la lleve una cuerda y no un acordeón",
+      "Las figuras de la melodía"
+    ]
+  },
+  "marinera": {
+    "fuentes": [
+      {
+        "que": "El cajón de la marinera, golpe por golpe, en la guía de cajón",
+        "url": "https://www.thomann.co.uk/onlineexpert_page_cajon_traditional_and_modern_grooves.html"
+      },
+      {
+        "que": "Se escribe en seis por ocho y se toca a dos tiempos. En el norte, con tarola, bombo y platillos",
+        "url": "https://es.wikipedia.org/wiki/Marinera"
+      },
+      {
+        "que": "Pulso de una marinera de Paco Muñoz: 132 la negra, que son 88 la negra con puntillo",
+        "url": "https://songbpm.com/@paco-munoz/marinera-_uR7p53iHd"
+      }
+    ],
+    "suposiciones": [
+      "El rasgueo de la guitarra",
+      "El bajo",
+      "El dibujo de la tarola",
+      "Las figuras de la melodía"
+    ]
+  }
+}
