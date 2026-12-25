@@ -11,6 +11,8 @@ export const precios: Pagina = ({ t, comision, retiro, envio, evento, conCompra 
   const podio = (clase: string, figura: string, texto: string, mas = ""): string => `<article class="s-podio ${clase}"${mas}><div class="s-encima">${figura}</div><div class="s-base">${texto}</div></article>`;
   const panel = (texto: string, mas = ""): string => `<section class="s-panel precios-seccion"${mas}>${texto}</section>`;
   const nunca = (dibujo: Dibujo, k: string, i: number): string => `<li class="s-panel s-asoma" style="--i:${i}">${premio(dibujo, "", `--pv-pausa:-${i}s`)}${tx(t, "span", k)}</li>`;
+  /** Más eventos, mientras se pidan con un cupón: abre el correo de la persona y, después del toque, dice la dirección (`../pedir-cupon.ts`). El renglón está desde el principio, vacío, así un lector de pantalla lo anuncia. */
+  const cupon = conCompra ? "" : tx(t, "a", "prCardCupon", "s-boton", ' href="mailto:hola@tinkazo.app" data-cupon') + `<p class="s-linea" role="status">${tx(t, "span", "prCardCuponDireccion", "", " data-cupon-direccion hidden")}</p>`;
   const paneles = [
     evento.hay && panel(conEvento("prEventoT", "h2", "") + conEvento(evento.conDolares ? "prEventoDolares" : "prEvento", "p", "precios-texto", ' data-i-con-evento="prEventoDolares"'), " data-evento"),
     conCompra && `<section id="paquetes" class="s-panel precios-seccion">${tx(t, "h2", "prPaqT")}${tx(t, "p", "prPaqAyuda", "precios-texto")}<ul class="notas precios-paquetes" data-paquetes></ul><p class="precios-texto" data-paquetes-nota hidden></p>${tx(t, "a", "prPaqTerminos", "s-boton", ' href="/terminos.html#compras"')}</section>`,
@@ -26,7 +28,7 @@ export const precios: Pagina = ({ t, comision, retiro, envio, evento, conCompra 
     <div class="s-dentro">
       ${tx(t, "h1", "prTitle", "s-titulo")}
       <div class="s-podios precios-tarjetas">
-        ${podio("s-centro", conPremio("Lucía Paredes", "sorpresa", { muestra: "a la vista" }), `${tx(t, "h2", "prCardOrganize")}${tx(t, "p", "prCardOrganizeFree", "s-numero")}${tx(t, "p", "prCardOrganizeLine", "s-linea")}${tx(t, "a", "ctaGo", "s-tecla", ' href="/#sortear"')}`)}
+        ${podio("s-centro", conPremio("Lucía Paredes", "sorpresa", { muestra: "a la vista" }), `${tx(t, "h2", "prCardOrganize")}${tx(t, "p", "prCardOrganizeFree", "s-numero")}${tx(t, "p", "prCardOrganizeLine", "s-linea")}${tx(t, "a", "ctaGo", "s-tecla", ' href="/#sortear"')}${cupon}`)}
         ${podio("s-izq", conPremio("Hugo Choque", "entrada", { muestra: "a la vista" }), `${tx(t, "h2", "prCardParticipate")}${tx(t, "p", "prCardFree", "s-numero")}${tx(t, "p", "prCardParticipateLine", "s-linea")}${tx(t, "a", "sComprobar", "s-boton", ' href="/sorteo-verificable.html"')}`)}
         ${comision.hay ? podio("s-der", conPremio("Rosa Poma", "bolsa", { muestra: "a la vista" }), `${tx(t, "h2", "prCardCompany")}${conComision("prCardPercentage", "p", "s-numero")}${conComision(linea, "p", "s-linea", ' data-i-con-evento="prCardCompanyLineEvento"')}${tx(t, "a", "sArmarCampana", "s-boton", ' href="/crear-campana.html"')}`, " data-comision") : ""}
       </div>
@@ -46,7 +48,7 @@ export const precios: Pagina = ({ t, comision, retiro, envio, evento, conCompra 
       ${tx(t, "a", "sQueQueda", "s-boton", ' href="/como-funciona.html#que-queda"')}
     </details>
   </section>`,
-    guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts"],
+    guiones: ["/src/sitio/lectura.ts", "/src/evento-en-las-paginas.ts", ...(cupon ? ["/src/sitio/pedir-cupon.ts"] : [])],
     hojas: ["/src/sitio/precios.css"],
   };
 };
