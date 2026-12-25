@@ -15,6 +15,7 @@ import { listHash } from "../protocol/canonical";
 import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
+import { sacarDelCuadro } from "./cuadro-al-salir";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
 import { listaBloqueada, olvidarBorrador, parseNames, setList } from "./participants";
 import { CLAVE_DE_LA_NOCHE } from "./noche-guardada";
@@ -137,11 +138,15 @@ export function alReabrirReal(): void {
  * Entró otra cuenta y la campaña salió de la vista: se corta el paso en curso y, si la lista que había en el cuadro era la que
  * esta campaña pasó, se vacía, así la otra cuenta no ve los nombres de una lista que no es suya. Lo guardado de la campaña (la
  * sala, su token y lo recordado del sorteo) no se toca: al volver la cuenta dueña se retoma.
+ *
+ * `laQuePuso`: la campaña se borró de este aparato, y es la huella de la lista que había puesto. Sus nombres se van también, y de una lista
+ * cambiada a mano, sus líneas.
  */
-export function alApartarReal(s: SalaDeCampana): void {
+export function alApartarReal(s: SalaDeCampana, laQuePuso?: string): void {
   conLosPersonajes((m) => m.soltarlos());
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
+  if (laQuePuso !== undefined) return sacarDelCuadro([laQuePuso]);
   const e = entradaDelEvento(s.red, s.evento, undefined, null);
   if (e !== null && e.huella !== "" && e.huella === huellaDe(parseNames()) && !listaBloqueada()) setList("");
 }
@@ -168,6 +173,12 @@ export function alOlvidarReal(): void {
   pasoReal().cancelar();
   fijarCantidadDeLaCampana(false);
 }
+
+/** Si el sorteo que está en la pantalla ya se hizo. */
+export const sorteoTerminadoReal = (): boolean => app.frozen !== null && app.drawn !== null;
+
+/** La huella de lo que hay en el cuadro. */
+export const huellaDelCuadroReal = (): string => huellaDe(parseNames());
 
 /** Si lo que está en el cuadro es la lista que esta campaña pasó antes de recargar. */
 export function listaPasadaReal(s: SalaDeCampana): boolean {

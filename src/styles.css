@@ -319,6 +319,8 @@
   .wallet-notice-acciones button { min-height: 46px; padding: 4px 14px; border: 0; border-radius: 13px; background: var(--field); color: var(--ink); box-shadow: 0 4px 0 var(--line); font-size: 16px; font-weight: 800; white-space: nowrap; }
   /* Con una ventana abierta (la de ingreso), el aviso de un error va arriba: abajo tapaba el campo del correo y el botón que él mismo recomienda. */
   body:has(.modal-back, .ent-velo) .wallet-notice:not(.arriba) { bottom: auto; top: max(12px, env(safe-area-inset-top, 0px)); }
+  /* Con la pregunta por la campaña al salir abierta espera detrás: en una pantalla chica le tapaba el título. Vuelve al cerrarla. */
+  body:has(.salir-campana) .wallet-notice { display: none; }
   /* El que salió bien, dentro de la página (arriba de la lista): no tapa ningún control (wallet-ui.ts). */
   .wallet-notice.arriba {
     position: static; transform: none; width: auto; max-width: none; margin: 0 0 14px; z-index: auto;
