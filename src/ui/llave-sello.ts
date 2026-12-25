@@ -35,7 +35,7 @@ import { cuponGuardado } from "../stellar/cupon-guardado";
 import { configDelPortero } from "../stellar/patrocinio-config";
 import { ahoraEnLaRed, anotarLaHora, correccionDelReloj, seSabeLaHora } from "../stellar/hora-de-la-red";
 import { hideTxStatus, resolverSelloEnLaRed, showTxStatus, stepLabel, type AnchorStep } from "./anchor";
-import { viaDe } from "./cuenta-estado";
+import { viaDe } from "./cuenta-abierta";
 import { haceFaltaConfirmar, marcarPrimerOficial, pasarAModo, puedeCambiarDeModo, yaConfirmoPrimerOficial } from "./modo-ui";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
@@ -978,7 +978,7 @@ function seTocoLaListaEnLaMesa(): boolean {
 
 /** Con el ingreso propio, la página está quieta: sin el momento del sorteo, sin una lista a medio armar y sin otra ventana. */
 const quietaConElIngreso = (): boolean =>
-  !selloEnCurso && !enElMomento() && !(laMesaManda() ? seTocoLaListaEnLaMesa() : seEstaArmandoLaLista()) && !document.querySelector(".modal-back") && !porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+  !selloEnCurso && !enElMomento() && !(laMesaManda() ? seTocoLaListaEnLaMesa() : seEstaArmandoLaLista()) && !document.querySelector(".modal-back, .ent-velo.in-ventana") && !porElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
 
 /**
  * Lo mismo con la mesa por momentos sin el ingreso propio, que en ese armado no viaja: ni un sello, ni un toque que espera, ni una
@@ -987,7 +987,7 @@ const quietaConElIngreso = (): boolean =>
 function quietaEnLaMesa(): boolean {
   if (selloEnCurso || toqueEnEspera !== null || app.frozen !== null || app.drawn !== null || sinGrabar()) return false;
   if (seTocoLaListaEnLaMesa()) return false;
-  return !document.querySelector(".modal-back, dialog[open]");
+  return !document.querySelector(".modal-back, .ent-velo, dialog[open]");
 }
 
 /**

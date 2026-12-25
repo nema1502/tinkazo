@@ -94,6 +94,18 @@ export const CONVERSION_MAXIMA = 50;
  */
 export const CHICO_USDC = 1_000_000;
 export const CHICO_OTRO = 10_000_000;
+/**
+ * Con la nota de una orden, un pago de USDC por debajo de 0,01 es ínfimo, y solo esos tienen tope de filas. La nota se ve en la red
+ * y cualquiera puede mandar pagos con ella, así que el lugar lo puede ocupar otra persona: uno de 0,01 o más se atiende siempre.
+ */
+export const INFIMO_USDC = 100_000;
+/**
+ * Los pagos ínfimos que escriben fila en cada orden, entre los atados a ella y los sueltos que la nombran. Los que siguen solo se
+ * cuentan, como los chicos que llegan sin orden, también si la orden ya está pagada o cerrada. La excepción es el que hace avanzar
+ * la orden (la deja pagada o da un sorteo más, ver `avanza`): ese se atiende con el tope lleno. El que completa la orden puede
+ * dejar dos filas: lo que faltaba y lo que sobró.
+ */
+export const CHICOS_POR_ORDEN = 20;
 /** El ajuste con los pagos chicos sin fila del día (UTC): `{"dia":"AAAA-MM-DD","n":…}`. Solo cifras. */
 export const AJUSTE_PAGOS_CHICOS = "cobros_chicos_dia";
 /** Con la venta por unidad, los costos de retiro que quedaron sueltos se buscan solo en las últimas 72 horas. */
@@ -476,7 +488,7 @@ export type EventoCobro =
   | { evento: "pago-suelto"; motivo: MotivoSuelto }
   /** El costo de un retiro o de un premio que pagó el portero, reconocido por su transacción: no es un suelto ni una orden. */
   | { evento: "costo-retiro" }
-  /** Cuántos pagos chicos sin orden de esta vuelta no escribieron fila (con la venta por unidad). Solo la cifra. */
+  /** Cuántos pagos chicos de esta vuelta no escribieron fila: sin orden (con la venta por unidad) o pasado el tope de la suya. Solo la cifra. */
   | { evento: "pagos-chicos"; cuantos: number };
 
 /**
@@ -549,6 +561,23 @@ interface Operacion {
   ms: number;
 }
 
+/**
+ * Lo que ya se sabe de una orden mientras se anotan los pagos de una vuelta: se lee una sola vez y después se lleva al día con
+ * cada pago, así mil pagos de la misma orden no vuelven a sumar mil veces lo recibido. Vive lo que dura la transacción. null
+ * es que todavía no hizo falta leerlo.
+ */
+interface CuentaDeOrden {
+  /** Lo atado a la orden, en diezmillonésimas. */
+  recibido: number | null;
+  /** Los sorteos que ya dio, si es por unidad. */
+  dados: number | null;
+  /** Las filas ínfimas que ya tiene, contadas hasta `CHICOS_POR_ORDEN` en cada tabla. */
+  chicos: number | null;
+  /** Con cuánto recibido la orden sin pagar avanza de nuevo (`avanza`). */
+  avanzaCon: number | null;
+}
+const cuentaNueva = (): CuentaDeOrden => ({ recibido: null, dados: null, chicos: null, avanzaCon: null });
+
 /** Lo que `Cobros` necesita de lo que guarda el portero de los retiros que pagó (`UsoDePagos`). */
 export type CostosDeRetiro = Pick<UsoDePagos, "disponible" | "costoDeRetiro">;
 
@@ -598,7 +627,7 @@ export class Cobros {
    * patrocinar. Con `CREDITOS_POR_SORTEO` en "0" solo informa. Síncrono: se llama adentro de la transacción que crea la orden.
    */
   sorteosEnOrdenesVivas(ahora: number, excluirUsuario: string | null = null): number {
-    const dados = "COALESCE((SELECT SUM(d.sorteos) FROM derechos d WHERE d.ref LIKE 'orden:' || o.id || ':%'), 0)";
+    const dados = "COALESCE((SELECT SUM(d.sorteos) FROM derechos d WHERE d.ref >= 'orden:' || o.id || ':' AND d.ref < 'orden:' || o.id || ';'), 0)";
     // Las de las personas de la llave no: sus sorteos los paga la patrocinadora, no los créditos del proveedor.
     const consulta =
       `SELECT COALESCE(SUM(MAX(0, o.sorteos - ${dados})), 0) AS n FROM ordenes o ` +
@@ -606,7 +635,7 @@ export class Cobros {
     return Number(this.filas(consulta, ahora, ahora - RESERVA_ORDEN_MS, excluirUsuario, excluirUsuario)[0]?.n ?? 0);
   }
 
-  /** Cuántos pagos chicos sin orden no escribieron fila hoy (UTC). */
+  /** Cuántos pagos chicos no escribieron fila hoy (UTC): los que no son de ninguna orden y los que pasaron el tope de la suya. */
   pagosChicosHoy(ahora: number): number {
     try {
       const o = JSON.parse(this.cupos.ajuste(AJUSTE_PAGOS_CHICOS) ?? "null") as { dia?: unknown; n?: unknown } | null;
@@ -930,6 +959,7 @@ export class Cobros {
     return this.cupos.transaccion(() => {
       const eventos: EventoCobro[] = [];
       let chicos = 0;
+      const cuentas = new Map<string, CuentaDeOrden>();
       for (const p of pagos) {
         if (this.visto(p.operacion)) continue;
         const nota = p.memo ? (p.memo.tipo === "otro" ? `(${p.memo.valor})` : p.memo.valor) : null;
@@ -962,12 +992,21 @@ export class Cobros {
           eventos.push({ evento: "pago-suelto", motivo });
           continue;
         }
-        const r = this.atribuir(o, p, ahora);
+        const cuenta = cuentas.get(o.id) ?? cuentaNueva();
+        cuentas.set(o.id, cuenta);
+        // Una orden escribe hasta `CHICOS_POR_ORDEN` pagos ínfimos, también pagada o cerrada. Los demás solo se cuentan, salvo el
+        // que la hace avanzar: ese le sirve a la persona aunque el tope lo haya llenado otra.
+        if (p.monto < INFIMO_USDC && this.chicosDe(o.id, cuenta) >= CHICOS_POR_ORDEN && !this.avanza(o, p, cuenta)) {
+          chicos += 1;
+          continue;
+        }
+        const r = this.atribuir(o, p, ahora, cuenta);
         // Lo de más o repetido de una orden por unidad se vuelve sorteos, con los frenos de la venta de hoy. El resto, suelto.
         const convertido = r.sobrante > 0 ? this.convertir(o, r.motivo, p, r.sobrante, ahora) : 0;
         const queda = r.sobrante - convertido;
         if (queda > 0) {
           this.suelto({ ...base, monto: queda }, r.motivo, o.id, p.ms);
+          if (queda < INFIMO_USDC && cuenta.chicos !== null) cuenta.chicos += 1;
           eventos.push({ evento: "pago-suelto", motivo: r.motivo });
         }
         if (convertido > 0) eventos.push({ evento: "orden-convertida", producto: o.producto });
@@ -1000,17 +1039,19 @@ export class Cobros {
    * - Por unidad y sin pagar: con cada pago da los sorteos de lo que llegó (`floor(recibido / precio)`, todos desde el 95 %),
    *   la diferencia con lo ya dado (`parte`). Queda pagada recién al llegar al 95 %. Lo que falta sigue con la misma nota.
    */
-  private atribuir(o: FilaOrden, op: Operacion, ahora: number): Atribucion {
-    if (estaCerrada(o) && !this.honra(o, op)) return { concedido: false, parte: false, sobrante: op.monto, motivo: "cerrada" };
+  private atribuir(o: FilaOrden, op: Operacion, ahora: number, cuenta: CuentaDeOrden): Atribucion {
+    if (estaCerrada(o) && !this.honra(o, op, cuenta)) return { concedido: false, parte: false, sobrante: op.monto, motivo: "cerrada" };
     if (o.pagada !== null) return { concedido: false, parte: false, sobrante: op.monto, motivo: "repetido" };
-    const previo = this.recibido(o.id);
+    const previo = this.recibidoEn(o.id, cuenta);
     const parte = Math.min(op.monto, Math.max(0, o.monto - previo));
     if (parte > 0) this.sql.exec("INSERT INTO pagos (operacion, paging_token, tx, orden, de, monto, ms) VALUES (?, ?, ?, ?, ?, ?, ?)", op.operacion, op.pagingToken, op.tx, o.id, op.de, parte, op.ms);
+    cuenta.recibido = previo + parte;
+    if (parte > 0 && parte < INFIMO_USDC && cuenta.chicos !== null) cuenta.chicos += 1;
     const sobrante = op.monto - parte;
     const completa = previo + parte >= this.minimoDeOrden(o);
     const pagada = "UPDATE ordenes SET pagada = ?, metodo = 'usdc', ref = ? WHERE id = ? AND pagada IS NULL";
     if (o.producto === "sorteo") {
-      const dio = this.darUnidades(o, previo + parte, completa, `orden:${o.id}:${op.operacion}`, ahora);
+      const dio = this.darUnidades(o, previo + parte, completa, `orden:${o.id}:${op.operacion}`, ahora, cuenta);
       if (completa) this.sql.exec(pagada, ahora, `usdc:${op.operacion}`, o.id);
       return { concedido: completa, parte: dio && !completa, sobrante, motivo: "sobrante" };
     }
@@ -1022,10 +1063,47 @@ export class Cobros {
 
   /**
    * Los sorteos que ya dio una orden por unidad: los derechos con `ref` `orden:<id>:…` (cada pago que dio algo deja el suyo).
-   * Las demás órdenes dan todo de una vez con `ref` `orden:<id>`, que no entra acá.
+   * Las demás órdenes dan todo de una vez con `ref` `orden:<id>`, que no entra acá. Va por un rango (el `;` es el que sigue a
+   * los dos puntos) para usar el índice de `ref`: un `LIKE` recorre la tabla entera.
    */
   dadosDeOrden(id: string): number {
-    return Number(this.filas("SELECT COALESCE(SUM(sorteos), 0) AS n FROM derechos WHERE ref LIKE ?", `orden:${id}:%`)[0]?.n ?? 0);
+    return Number(this.filas("SELECT COALESCE(SUM(sorteos), 0) AS n FROM derechos WHERE ref >= ? AND ref < ?", `orden:${id}:`, `orden:${id};`)[0]?.n ?? 0);
+  }
+
+  /** Lo recibido por una orden, leído una vez por `cuenta`. */
+  private recibidoEn(id: string, cuenta: CuentaDeOrden): number {
+    return (cuenta.recibido ??= this.recibido(id));
+  }
+
+  /**
+   * Si este pago hace avanzar la orden: con él queda pagada (o se honra, si está reemplazada) o, por unidad, da un sorteo más. Pasa
+   * como mucho una vez por sorteo de la orden, así que atender siempre estos pagos no suma filas sin fin.
+   */
+  private avanza(o: FilaOrden, op: Operacion, cuenta: CuentaDeOrden): boolean {
+    if (o.pagada !== null) return false;
+    if (estaCerrada(o)) return this.honra(o, op, cuenta);
+    if (cuenta.avanzaCon === null) {
+      const recargo = this.recargoDe(o.id)?.recargo ?? 0;
+      const precio = o.producto === "sorteo" ? this.precioDeUnidad(o, recargo) : 0;
+      const minimo = this.minimoDeOrden(o);
+      cuenta.avanzaCon = precio > 0 ? Math.min(minimo, recargo + ((cuenta.dados ??= this.dadosDeOrden(o.id)) + 1) * precio) : minimo;
+    }
+    return this.recibidoEn(o.id, cuenta) + op.monto >= cuenta.avanzaCon;
+  }
+
+  /** Lo que cuesta cada sorteo de una orden por unidad, sin el recargo del QR. */
+  private precioDeUnidad(o: FilaOrden, recargo: number): number {
+    return Math.floor((o.monto - recargo) / o.sorteos);
+  }
+
+  /** Las filas ínfimas de una orden, entre sus pagos y los sueltos que la nombran, leídas una vez por `cuenta`. */
+  private chicosDe(id: string, cuenta: CuentaDeOrden): number {
+    if (cuenta.chicos === null) {
+      const en = (tabla: "pagos" | "pagos_sueltos") =>
+        Number(this.filas(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${tabla} WHERE orden = ? AND monto < ? LIMIT ?)`, id, INFIMO_USDC, CHICOS_POR_ORDEN)[0]?.n ?? 0);
+      cuenta.chicos = en("pagos") + en("pagos_sueltos");
+    }
+    return cuenta.chicos;
   }
 
   /**
@@ -1033,13 +1111,17 @@ export class Cobros {
    * cada precio entero que llegó, sin contar el recargo del QR. Otorga solo la diferencia con lo ya dado, con `ref`. Devuelve si
    * dio algo. Sin abrir transacción: quien llama ya está adentro.
    */
-  private darUnidades(o: FilaOrden, recibido: number, completa: boolean, ref: string, ahora: number): boolean {
+  private darUnidades(o: FilaOrden, recibido: number, completa: boolean, ref: string, ahora: number, cuenta: CuentaDeOrden = cuentaNueva()): boolean {
     const recargo = this.recargoDe(o.id)?.recargo ?? 0;
-    const precio = Math.floor((o.monto - recargo) / o.sorteos);
+    const precio = this.precioDeUnidad(o, recargo);
     const tocan = completa ? o.sorteos : precio > 0 ? Math.min(o.sorteos, Math.floor(Math.max(0, recibido - recargo) / precio)) : 0;
-    const faltan = tocan - this.dadosDeOrden(o.id);
+    if (tocan < 1) return false;
+    const faltan = tocan - (cuenta.dados ??= this.dadosDeOrden(o.id));
     if (faltan < 1) return false;
     this.conceder(o, ref, ahora, faltan);
+    // Se vuelve a leer en el próximo pago que dé algo: como mucho una vez por sorteo de la orden.
+    cuenta.dados = null;
+    cuenta.avanzaCon = null;
     return true;
   }
 
@@ -1081,9 +1163,9 @@ export class Cobros {
    * la del reemplazo más `GRACIA_REEMPLAZO_MS`) y, solo, llega al 95 % del monto. Un pago sin hora no se honra. Una
    * cerrada para devolver, nunca.
    */
-  private honra(o: FilaOrden, op: Operacion): boolean {
+  private honra(o: FilaOrden, op: Operacion, cuenta: CuentaDeOrden): boolean {
     if (!puedeHonrarse(o) || !Number.isFinite(op.ms) || op.ms <= 0) return false;
-    return op.ms <= (o.reemplazada as number) + GRACIA_REEMPLAZO_MS && this.recibido(o.id) + op.monto >= this.minimoDeOrden(o);
+    return op.ms <= (o.reemplazada as number) + GRACIA_REEMPLAZO_MS && this.recibidoEn(o.id, cuenta) + op.monto >= this.minimoDeOrden(o);
   }
 
   /**
@@ -1190,7 +1272,7 @@ export class Cobros {
       if (o.pagada !== null) return { ok: false, motivo: "orden-pagada" };
       // Con la venta por unidad, solo a una orden creada antes del pago: una de después no puede ser la que se quiso pagar.
       if (this.vigilante && o.creada > s.ms) return { ok: false, motivo: "orden-posterior" };
-      const r = this.atribuir(o, { operacion: s.operacion, pagingToken: s.operacion, tx: s.tx, de: s.de, monto: s.monto, ms: s.ms }, ahora);
+      const r = this.atribuir(o, { operacion: s.operacion, pagingToken: s.operacion, tx: s.tx, de: s.de, monto: s.monto, ms: s.ms }, ahora, cuentaNueva());
       if (r.sobrante > 0) this.sql.exec("UPDATE pagos_sueltos SET monto = ?, motivo = ?, orden = ? WHERE operacion = ?", r.sobrante, r.motivo, o.id, s.operacion);
       else this.sql.exec("UPDATE pagos_sueltos SET estado = 'asignado', orden = ? WHERE operacion = ?", o.id, s.operacion);
       return { ok: true, pagada: this.orden(o.id)?.pagada !== null, sobrante: r.sobrante };

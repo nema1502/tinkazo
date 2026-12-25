@@ -193,6 +193,19 @@ describe("con el modo Oficial, la billetera en la otra red", () => {
     expect(aviso()).toBeNull();
   });
 
+  it("con la línea que lleva a su código puesta, el aviso de otra red se marca y se va igual, y la línea se queda (issue 848)", async () => {
+    const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+    linea.dataset.cobro = "oferta";
+    document.body.prepend(linea);
+    const { ui, t } = await conFreighter();
+    expect([...(aviso()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toContain(t("modeSwitchToTest"));
+    expect(linea.className).toBe("wallet-notice");
+    h.frase = MAIN;
+    expect(await ui.frenarPorOtraRed()).toBe(false);
+    expect(aviso()).toBeNull();
+    expect(linea.isConnected).toBe(true);
+  });
+
   it("si la billetera no contesta su red, vale lo que dijo al entrar", async () => {
     const { ui } = await conFreighter();
     h.callada = true;

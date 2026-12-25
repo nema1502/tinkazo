@@ -932,6 +932,10 @@ async function errorDelAncla(e: unknown, paso?: PasoDelError, ganadores?: number
       const base = t(sellado ? "errAnchor.cofirmaDistintaSorteo" : "errAnchor.cofirmaDistinta");
       return { texto: `${base} ${t(/tinkazo-cofirma-distinta-tope/.test(textoDelError(e)) ? "cofirmaEscribinos" : "cofirmaOtraVez")}`, clave: tipo };
     }
+    // La billetera firmó con otra cuenta, o para otra red: no se mandó. El conteo sigue diciendo `wallet`.
+    if (tipo === "wallet" && /wallet-firmo-otra/.test(textoDelError(e))) tipo = "walletOtra";
+    // El navegador no dejó abrir su ventana: tampoco se mandó nada, y el toque siguiente la abre.
+    if (tipo === "wallet" && /wallet-sin-ventana/.test(textoDelError(e))) tipo = "walletVentana";
     // Con el sorteo ya sellado la frase cambia. Vale igual cuando el que no puede pagar es el portero (`porteroFondo`) que
     // cuando es el patrocinio de Pollar (`sponsorEmpty`, cuyo texto habla de "sellar" y al sortear confundía).
     if ((tipo === "porteroFondo" || tipo === "sponsorEmpty") && sellado) tipo = "porteroFondoSorteo";

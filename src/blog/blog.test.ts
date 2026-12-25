@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import { requestedMode } from "../modos/bandera";
@@ -219,6 +220,11 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
   it("cada enlace de una guía lleva a algo que existe", () => {
     const paginas = new Set(["/", ...readdirSync(RAIZ).filter((f) => f.endsWith(".html")).map((f) => `/${f}`), ...ENTRADAS.map((x) => direccionDeEntrada(x, i))]);
     const portada = documento(leer("index.html"));
+    /** La página a la que lleva: la portada, otra guía o esta misma. */
+    const destino = (ruta: string): Document => {
+      const otra = ENTRADAS.find((x) => direccionDeEntrada(x, i) === ruta);
+      return ruta === "/" ? portada : otra ? documento(pagina(`${otra.ruta}.html`, i)) : doc;
+    };
     for (const a of doc.querySelectorAll("main a[href]")) {
       const u = new URL(a.getAttribute("href") ?? "", url);
       if (u.origin !== new URL(url).origin) {
@@ -227,7 +233,7 @@ describe.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("blo
       }
       expect(paginas.has(u.pathname) || existsSync(`public${u.pathname}`), u.href).toBe(true);
       // En la portada estos dos abren la herramienta: no son un lugar de la página (src/main.ts).
-      if (u.hash && !(u.pathname === "/" && ["#sortear", "#mis-sorteos"].includes(u.hash))) expect((u.pathname === "/" ? portada : doc).getElementById(u.hash.slice(1)), u.href).not.toBeNull();
+      if (u.hash && !(u.pathname === "/" && ["#sortear", "#mis-sorteos"].includes(u.hash))) expect(destino(u.pathname).getElementById(u.hash.slice(1)), u.href).not.toBeNull();
     }
   });
 
@@ -409,7 +415,7 @@ describe("las guías, en las páginas que las muestran", () => {
     expect([es?.lang, es?.querySelector("h2")?.textContent, en?.lang, en?.querySelector("h2")?.textContent]).toEqual(["es", "Guías", "en", "Guides"]);
     expect([...(es?.querySelectorAll("a.s-boton") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/blog/alfa", "/blog/beta", "/blog/vieja"]);
     expect([...(en?.querySelectorAll("a.s-boton[hreflang=en]") ?? [])].map((a) => a.getAttribute("href"))).toEqual(["/en/blog/alfa-in-english", "/en/blog/beta-in-english", "/en/blog/vieja-in-english"]);
-    const css = leer("src/sitio/piezas.css"), regla = css.slice(css.indexOf('html[lang="en"] .s-guias')).split("}")[0];
+    const css = leer("src/sitio/guias.css"), regla = css.slice(css.indexOf('html[lang="en"] .s-guias')).split("}")[0];
     expect(regla).toBe('html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en), html[lang="pt-BR"] .s-guias { display: none; ');
     // Con la portada en portugués no hay guías que ofrecer en ese idioma: el bloque no sale a medias en español. La marca es la que pone `pt.ts`.
     expect(leer("src/idiomas/pt.ts")).toMatch(/PORTUGUES = "pt-BR"/);
@@ -455,6 +461,221 @@ describe("el nombre de una guía en inglés", () => {
       expect(idiomaDelBlog(RAIZ, resolve(RAIZ, "en/blog", `${e.rutas.en}.html`))).toBe("en");
       if (e.rutas.en !== e.ruta) expect(idiomaDelBlog(RAIZ, resolve(RAIZ, "en/blog", `${e.ruta}.html`))).toBeNull();
     }
+  });
+});
+
+/** El ancho y el alto de un WebP con pérdida, leídos de su cabecera. */
+const medidasDeWebp = (archivo: string): number[] => {
+  const b = readFileSync(archivo), en = b.indexOf("VP8 ");
+  return [b.readUInt16LE(en + 14) & 0x3fff, b.readUInt16LE(en + 16) & 0x3fff];
+};
+
+/** Lo que dice cada celda de una hoja de un .xlsx: `{ A3: "Ana Quispe" }`, con los valores que trae guardados, o sus fórmulas. */
+function celdasDe(archivo: string, hoja: number, que: "v" | "f" = "v"): Record<string, string> {
+  const b = readFileSync(archivo), adentro = new Map<string, string>();
+  const fin = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+  let p = b.readUInt32LE(fin + 16);
+  for (let i = b.readUInt16LE(fin + 10); i > 0; i--) {
+    const largo = b.readUInt16LE(p + 28), en = b.readUInt32LE(p + 42);
+    const desde = en + 30 + b.readUInt16LE(en + 26) + b.readUInt16LE(en + 28);
+    const nombre = b.toString("utf8", p + 46, p + 46 + largo);
+    if (/^xl\/(sharedStrings|worksheets\/sheet\d)\.xml$/.test(nombre)) adentro.set(nombre, inflateRawSync(b.subarray(desde, desde + b.readUInt32LE(p + 20))).toString("utf8"));
+    p += 46 + largo + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+  }
+  const xml = (n: string): Document => new DOMParser().parseFromString(adentro.get(n) ?? "", "application/xml");
+  // Los renglones de abajo son mil iguales y vacíos: se leen los veinte primeros, donde está todo.
+  const suHoja = `xl/worksheets/sheet${hoja}.xml`, entera = adentro.get(suHoja) ?? "", sigue = entera.indexOf('<row r="21"');
+  if (sigue > 0) adentro.set(suHoja, `${entera.slice(0, sigue)}</sheetData></worksheet>`);
+  const textos = [...xml("xl/sharedStrings.xml").getElementsByTagName("si")].map((s) => s.textContent ?? "");
+  return Object.fromEntries([...xml(suHoja).getElementsByTagName("c")].map((c) => {
+    const v = c.getElementsByTagName(que)[0]?.textContent ?? "";
+    return [c.getAttribute("r"), que === "v" && c.getAttribute("t") === "s" ? textos[Number(v)] : v];
+  }));
+}
+
+describe("lo que una guía promete es lo que pasa", () => {
+  const dichoEn = (archivo: string, i: Idioma, donde: string): string => (documento(pagina(archivo, i)).querySelector(donde)?.textContent ?? "").replace(/\s+/g, " ");
+
+  it.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("%s (%s): lo que dice Copiar o Pegar hace eso, y no lleva a otra página", (a, i) => {
+    const enlaces = [...documento(pagina(a, i)).querySelectorAll("main a")].map((n) => n.textContent?.trim() ?? "");
+    expect(enlaces.filter((d) => /^(Copiar|Copy|Pegar|Paste)\b/.test(d))).toEqual([]);
+  });
+
+  it.each(IDIOMAS)("Excel: las fórmulas dicen qué cambiar con más gente y con menos, y que un repetido cuenta dos veces (%s)", (i) => {
+    const antes = dichoEn("excel.html", i, "#formula").split(i === "es" ? "=ALEATORIO" : "=RAND")[0] ?? "";
+    expect(antes).toContain(i === "es" ? "Cambiá el 51 por la fila de tu último nombre, sean más o menos." : "Change 51 to the row of your last name, more or fewer.");
+    expect(antes).toContain(i === "es" ? "sacá los nombres repetidos" : "take out repeated names");
+  });
+
+  // Las fotos de la guía se sacaron con estos doce renglones, tres ganadores y el 482915: quien baja la hoja tiene que ver lo mismo.
+  it.each([["es", "sorteo-en-excel", ["Carla Méndez", "Rosa Mamani", "Paula Rivera"]], ["en", "random-name-picker", ["Carla Mendez", "Rosa Mamani", "Paula Rivera"]]] as const)("Excel: la hoja que se baja es la de las fotos, con los mismos nombres y ganadores (%s)", (i, archivo, ganan) => {
+    const ruta = `public/descargas/${archivo}.xlsx`;
+    expect(documento(pagina("excel.html", i)).querySelector(`a[download][href="/descargas/${archivo}.xlsx"]`)).not.toBeNull();
+    const uno = celdasDe(ruta, 1), dos = celdasDe(ruta, 2);
+    const lista = Object.keys(uno).filter((c) => /^A(?![12]$)\d+$/.test(c) && uno[c]).map((c) => (uno[c] ?? "").trim());
+    expect(lista).toHaveLength(12);
+    expect([uno.C1, uno.I1, uno.J1, dos.C1]).toEqual(["3", "11", "1", "482915"]);
+    const tres = (h: Record<string, string>): (string | undefined)[] => [h.D3, h.D4, h.D5, h.D6];
+    expect(tres(dos)).toEqual([...ganan, ""]);
+    // La misma cuenta de las columnas grises, hecha acá aparte.
+    const M = 2147483647;
+    let x = (482915 * 482915 + 482915 + 1) % M;
+    for (let k = 0; k < 10; k++) x = (x * 16807) % M;
+    const suerte = lista.slice(0, 11).map((nombre) => [(x = (x * 16807) % M), nombre] as const);
+    expect(suerte.sort((a, b) => b[0] - a[0]).slice(0, 3).map(([, n]) => n)).toEqual([...ganan]);
+  });
+
+  // En el celular se ve la parte izquierda de la hoja: el cuadro, los nombres y quienes ganan entran ahí, como en la foto.
+  it.each([["es", "sorteo-en-excel", "¿Cuántos ganan?", "Los seis números", "Ganó"], ["en", "random-name-picker", "How many win?", "The six digits", "Winner"]] as const)("Excel: el cuadro donde se escribe está arriba de los nombres y quienes ganan al lado, y la guía lo dice (%s)", (i, archivo, cuantos, seis, gano) => {
+    const uno = celdasDe(`public/descargas/${archivo}.xlsx`, 1), dos = celdasDe(`public/descargas/${archivo}.xlsx`, 2);
+    expect([uno.A1, dos.A1, uno.D2, dos.D2]).toEqual([cuantos, seis, gano, gano]);
+    expect(dichoEn("excel.html", i, "#paso-2")).toContain(i === "es" ? "en el cuadro grande, arriba de los nombres. Quienes ganan salen en amarillo, al lado." : "in the big box, above the names. The winners show up in yellow, next to them.");
+  });
+
+  // Una fórmula que apunta a una celda de los nombres queda en #¡REF! cuando alguien elimina esa celda o su fila en vez de borrar lo que dice.
+  it.each(["sorteo-en-excel", "random-name-picker"])("Excel: ninguna fórmula de %s apunta a una celda fija de los nombres ni a algo que se va con sus filas", (archivo) => {
+    for (const hoja of [1, 2]) {
+      const formulas = Object.entries(celdasDe(`public/descargas/${archivo}.xlsx`, hoja, "f")).filter(([, f]) => f);
+      expect(formulas.length).toBeGreaterThan(60);
+      for (const [celda, f] of formulas) {
+        const suyas = [...f.matchAll(/(Sorteo!|Draw!)?\$?([A-Z]+)\$?(\d+)/g)].map((m) => ({ otra: hoja === 1 || m[1] !== undefined, col: m[2], fila: Number(m[3]) }));
+        // Los nombres se leen por su lugar en la columna. De otra parte de esa hoja, solo los dos renglones de arriba, que no se eliminan.
+        expect(suyas.filter((s) => s.otra && s.col === "A"), `${hoja} ${celda} ${f}`).toEqual([]);
+        if (hoja === 2) expect(suyas.filter((s) => s.otra && s.fila > 2), `${hoja} ${celda} ${f}`).toEqual([]);
+      }
+    }
+  });
+
+  // En Google Sheets la hoja termina en la última fila del archivo. Pedir una de más abajo da error, y COUNTA cuenta ese error como un nombre:
+  // con doce cargados avisaba que sobraban, y tapaba los otros avisos.
+  it.each(["sorteo-en-excel", "random-name-picker"])("Excel: ninguna fórmula de %s pide una fila que en Google Sheets no existe", (archivo) => {
+    const ULTIMA = 1002;
+    const cuantas = (x: string): number => x.replace(/ROWS\(\$?[A-Z]+\$?(\d+):\$?[A-Z]+\$?(\d+)\)/g, (_, a, b) => String(Number(b) - Number(a) + 1)).split("+").reduce((s, n) => s + Number(n), 0);
+    let miradas = 0;
+    for (const hoja of [1, 2]) {
+      for (const [celda, f] of Object.entries(celdasDe(`public/descargas/${archivo}.xlsx`, hoja, "f"))) {
+        for (const [, otra, fila = ""] of f.matchAll(/INDEX\((Sorteo!|Draw!)?\$[A-Z]+:\$[A-Z]+,(\d+|ROWS\([^()]*\)(?:\+\d+)*)\)/g)) {
+          miradas++;
+          expect(cuantas(fila), `${hoja} ${celda} ${f}`).toBeLessThanOrEqual(ULTIMA);
+          // La otra hoja queda más corta si alguien elimina filas de ejemplo: antes de pedirle una, se mira que la tenga.
+          if (otra) expect(f.startsWith(`IF(${fila}>ROWS(${otra}$`), `${hoja} ${celda} ${f}`).toBe(true);
+        }
+      }
+    }
+    expect(miradas).toBeGreaterThan(60);
+    // Y el aviso de los que quedaron afuera compara toda la columna con lo que entra.
+    expect(celdasDe(`public/descargas/${archivo}.xlsx`, 1, "f").F11).toContain("COUNTA($A:$A)>COUNTA(INDEX($A:$A,1):");
+  });
+
+  it.each(IDIOMAS)("Excel: cada fórmula con separadores se copia también con el otro, sin cambiarla a mano (%s)", (i) => {
+    const d = documento(pagina("excel.html", i)), dice = i === "es" ? "Copiar con comas" : "Copy with semicolons";
+    for (const caja of d.querySelectorAll("#formula [data-copiar]")) {
+      const suyos = [...new Set(caja.querySelector("code")?.textContent?.match(/[;,]/g) ?? [])];
+      expect(caja.querySelector("button[data-otro-separador]")?.textContent).toBe(suyos.length ? dice : undefined);
+      if (suyos.length) expect(suyos).toEqual([i === "es" ? ";" : ","]);
+    }
+    expect(d.querySelectorAll("#formula button[data-otro-separador]")).toHaveLength(3);
+    expect(dichoEn("excel.html", i, "#formula .xl-trampas")).toContain(dice);
+  });
+
+  it.each(ARCHIVOS.flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("%s (%s): en un mismo texto para copiar ningún hueco pide dos datos distintos", (a, i) => {
+    // Los huecos con el mismo nombre se llenan juntos (`copiar.ts`): dos datos distintos no pueden llamarse igual.
+    for (const caja of documento(pagina(a, i)).querySelectorAll("[data-copiar]")) {
+      const huecos = [...(caja.textContent ?? "").matchAll(/\[([^\]]+)\]/g)].map((m) => m[1] ?? "").filter((h) => !/^\d+$/.test(h));
+      expect(huecos.filter((h, k) => huecos.indexOf(h) !== k)).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["sorteo-en-instagram.html", "#paso-3", "Salí en vivo", "Go live on"],
+    ["google-forms.html", "#elegir", "mostralo en pantalla grande", "show it on a big screen"],
+    ["sorteo-justo.html", "#tinkazo", "Tocá Sortear", "Tap Draw"],
+    ["excel.html", "#en-vivo", "en pantalla grande", "on the big screen"],
+    ["excel.html", "#en-vivo", "Esperá a que el botón diga Sortear", "Wait until the button says Draw"],
+  ].flatMap(([a, donde, es, en]) => [[a, "es", donde, es], [a, "en", donde, en]] as [string, Idioma, string, string][]))("%s (%s): entrar con la cuenta va antes de que haya gente mirando", (a, i, donde, publico) => {
+    const dice = dichoEn(a, i, donde), entra = dice.search(i === "es" ? /entrá (en Tinkazo )?con tu cuenta de Google/i : /sign in (to Tinkazo )?with (your )?Google/i);
+    expect(entra).toBeGreaterThan(-1);
+    expect(dice.indexOf(publico)).toBeGreaterThan(entra);
+  });
+
+  it.each(["excel.html", "google-forms.html"].flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("%s (%s): dice que entrar va antes de que todos miren", (a, i) => {
+    expect(dichoEn(a, i, a === "excel.html" ? "#en-vivo" : "#elegir")).toMatch(i === "es" ? /Antes de que todos miren, (abrí Tinkazo y )?entrá con tu cuenta de Google/ : /Before everyone is watching, (open Tinkazo and )?sign in with your Google account/);
+  });
+
+  it.each(IDIOMAS)("Instagram: el botón de compartir se llama como en la herramienta, con quien ganó a la vista y después de cerrarlo (%s)", (i) => {
+    // Con el nombre recién salido va la fila de siempre, con Compartir. Al cerrar, al lado de la tecla dice Mandar (`src/ui/mundo/despues.ts`).
+    expect(documento(leer("index.html")).querySelector("#again-acciones #btn-proof")?.getAttribute("data-i")).toBe("shareProof");
+    const dice = dichoEn("sorteo-en-instagram.html", i, "#paso-4"), lugares = [T[i].shareProof, T[i].cmpMandar, T[i].cmpHistoria, T[i].cmpCopiarEnlace].map((b) => dice.indexOf(String(b)));
+    expect(lugares).not.toContain(-1);
+    expect(lugares).toEqual([...lugares].sort((a, b) => a - b));
+  });
+
+  it.each(IDIOMAS)("Instagram: el suplente se pone al armar la lista, no después de sortear (%s)", (i) => {
+    const dice = i === "es" ? "primero Suplente y después el tuyo" : "first Alternate, then yours";
+    expect(dichoEn("sorteo-en-instagram.html", i, "#paso-2")).toContain(dice);
+    expect(dichoEn("sorteo-en-instagram.html", i, "#paso-3")).not.toContain(dice);
+  });
+
+  it.each(IDIOMAS)("sorteo justo: en el celular, dice cómo volver a ver la lista antes de tocar la pantallita (%s)", (i) => {
+    const dice = dichoEn("sorteo-justo.html", i, "#tinkazo"), abre = dice.indexOf(i === "es" ? "el botón con el número de personas" : "the button with the number of people");
+    expect(abre).toBeGreaterThan(-1);
+    expect(dice.indexOf(i === "es" ? "la pantallita" : "the little screen")).toBeGreaterThan(abre);
+  });
+
+  it.each(IDIOMAS)("bases: el botón Bases se busca en Premios, que es donde está, y se llama como en la herramienta (%s)", (i) => {
+    // Dónde vive lo comprueba `src/ui/mundo/mundo.test.ts`: con premios, en la ventana de Premios.
+    const dice = dichoEn("bases-de-un-sorteo.html", i, "#una-parte"), lugares = [T[i].modoSorteo, T[i].basesCorto].map((b) => dice.indexOf(String(b)));
+    expect(lugares).not.toContain(-1);
+    expect(lugares).toEqual([...lugares].sort((a, b) => a - b));
+    expect(dice).not.toMatch(/Detalles|Details/);
+  });
+
+  it.each(IDIOMAS)("Instagram: el enlace para seguirlo desde el celular se manda antes de tocar Sortear (%s)", (i) => {
+    expect(dichoEn("sorteo-en-instagram.html", i, "#quien-puede")).toContain(i === "es" ? "antes de tocar Sortear, abrí Tu gente." : "before you tap Draw, open Your people.");
+  });
+
+  it.each(IDIOMAS)("bases: quien sortea en Canadá sabe que falta la pregunta, y dónde leerlo (%s)", (i) => {
+    expect(dichoEn("bases-de-un-sorteo.html", i, "#ley")).toMatch(i === "es" ? /En Canadá, .*pregunta.*ponelo en tus bases/ : /In Canada, .*question.*put it in your rules/);
+    expect([...documento(pagina("bases-de-un-sorteo.html", i)).querySelectorAll<HTMLAnchorElement>("#ley a")].map((x) => new URL(x.href).host)).toContain("gowlingwlg.com");
+  });
+
+  it.each(IDIOMAS)("sorteo justo: donde se elige la fecha de random.org, antes se marca la opción que la deja elegir (%s)", (i) => {
+    const partes = [dichoEn("sorteo-justo.html", i, "#receta"), dichoEn("sorteo-justo.html", i, "#mensajes")];
+    for (const dice of partes) expect(dice).toMatch(i === "es" ? /Part 3 mar\S+ Use pregenerated randomization from,? (y )?el[ei]/ : /Part 3 mark Use pregenerated randomization from,? (and )?choose the date/);
+  });
+
+  it.each(IDIOMAS)("Google Forms: la fecha de cierre termina en Guardar, que Aceptar solo cierra el calendario (%s)", (i) => {
+    expect(dichoEn("google-forms.html", i, "#cerrar")).toContain(i === "es" ? "tocá Aceptar y después Guardar." : "click OK, then Save.");
+  });
+
+  it.each(IDIOMAS)("Instagram y Facebook: ningún premio a cambio de un me gusta, no solo el dinero (%s)", (i) => {
+    expect(dichoEn("sorteo-en-instagram.html", i, "#reglas")).toContain(i === "es" ? "no ofrezcas dinero ni ningún premio a cambio de un me gusta, de compartir o de que te sigan." : "do not offer money or any prize in exchange for a like, a share or a follow.");
+  });
+
+  it.each(["excel.html", "google-forms.html"].flatMap((a) => IDIOMAS.map((i) => [a, i] as const)))("%s (%s): en el celular, la foto con letras chicas es otra, angosta y entera, con sus medidas de verdad", (a, i) => {
+    const fotos = [...documento(pagina(a, i)).querySelectorAll(":is(.xl-foto, .gf-lista) img")];
+    expect(fotos).toHaveLength(a === "excel.html" ? 2 : 1);
+    for (const foto of fotos) {
+      const angosta = foto.parentElement?.querySelector('source[media="(max-width: 700px)"]');
+      const archivo = `public${angosta?.getAttribute("srcset")}`;
+      expect(existsSync(archivo), archivo).toBe(true);
+      expect(Number(angosta?.getAttribute("width"))).toBeLessThanOrEqual(840);
+      expect([angosta?.getAttribute("width"), angosta?.getAttribute("height")].map(Number)).toEqual(medidasDeWebp(archivo));
+    }
+    expect(leer(`blog/${a}`)).not.toMatch(/\.(?:xl-foto|gf-lista) img \{[^}]*object-fit/);
+  });
+
+  it("Excel: donde la tarjeta es angosta cada fila de la tabla va en dos renglones, así ningún nombre de función se parte", () => {
+    const hoja = leer("blog/excel.html"), angosto = hoja.slice(hoja.indexOf("@media (max-width: 479px), (min-width: 640px) and (max-width: 1023px) {")).split("\n  }")[0] ?? "";
+    expect(angosto).toContain(".xl-nombres .bl-tabla :is(th, td):is(:first-child, :last-child) { display: block;");
+    expect(angosto).toContain(".xl-trampas .xl-trampa { grid-template-columns: minmax(0, 1fr);");
+    for (const i of IDIOMAS) expect(documento(pagina("excel.html", i)).querySelector(".xl-trampa h3")?.textContent).toContain(i === "es" ? "ALEATORIO.ENTRE" : "RANDBETWEEN");
+  });
+
+  it.each(IDIOMAS)("Amigo secreto: el comprobante muestra el orden, no las parejas, y la guía dice cómo se lee (%s)", (i) => {
+    const dudas = dichoEn("amigo-secreto.html", i, "#dudas");
+    expect(dudas).not.toMatch(/quién le regaló a quién|who gave to whom/);
+    expect(dudas).toContain(i === "es" ? "Muestra el orden en que salieron: cada quien le regala al siguiente, y el último, al primero" : "It shows the order people came out in: each one gives to the next, and the last gives to the first");
   });
 });
 

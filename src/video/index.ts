@@ -9,6 +9,7 @@
 import { videoDescarga } from "../flags";
 import { cualPremio } from "../premios-vivos/cual";
 import type { Dibujo } from "../premios-vivos/dibujos";
+import type { Vestuario } from "../games/tres/gente/a-medida";
 import { cargarPremios, PLAZO } from "../premios-vivos/lienzo";
 import { elAparatoPuede } from "./aparato";
 import { carasDe } from "./caras";
@@ -145,7 +146,12 @@ interface Gente {
   readonly cortos: readonly string[];
   readonly dibujos: readonly Dibujo[];
   readonly munecos: Munecos | null;
+  /** La ropa del juego, si viste a todos (`carrera-edicion.ts`). */
+  readonly vestuario: Vestuario | undefined;
 }
+
+/** Con qué ropa se jugó. Si no llega a bajar, cada quien va con la suya de siempre y el video sale igual. */
+const ropaDe = async (juego: SorteoDelVideo["juego"]): Promise<Vestuario | undefined> => (juego === "salar" ? import("../games/tres/gente/abrigo").then((m) => m.abrigado).catch(() => undefined) : undefined);
 
 type Medio = { readonly escena: Escena; readonly medio: VideoArmado["medio"] };
 
@@ -190,8 +196,8 @@ export async function armarVideo(s: SorteoDelVideo, o: OpcionesDelVideo = {}): P
     o.senal?.throwIfAborted();
     o.alAvanzar?.(ABRIR * 0.1);
     const dibujos = s.ganaron.map((g) => g.dibujo ?? cualPremio(g.premio, s.idioma)), caras = carasDe(s.participantes);
-    const [{ qrLienzo }, { conOrigen }] = await Promise.all([import("../ui/qr"), import("../contar"), cargarPremios(dibujos, PLAZO, true), traerLasPiezas(caras)]);
-    const gente: Gente = { caras, cortos: nombresCortos(s.participantes), dibujos, munecos: await munecosDe(caras, { siempre: juego === "siempre", senal: o.senal, alAvanzar: (k) => o.alAvanzar?.(ABRIR * (0.1 + 0.15 * k)) }) };
+    const [{ qrLienzo }, { conOrigen }, vestuario] = await Promise.all([import("../ui/qr"), import("../contar"), ropaDe(s.juego), cargarPremios(dibujos, PLAZO, true), traerLasPiezas(caras)]);
+    const gente: Gente = { caras, cortos: nombresCortos(s.participantes), dibujos, vestuario, munecos: await munecosDe(caras, { siempre: juego === "siempre", senal: o.senal, alAvanzar: (k) => o.alAvanzar?.(ABRIR * (0.1 + 0.15 * k)) }) };
     o.senal?.throwIfAborted();
     o.alAvanzar?.(ABRIR * 0.25);
     // Un video que dice que se puede comprobar lleva cómo: si el enlace es tan largo que ningún teléfono lo leería, no lo dice.
@@ -234,7 +240,7 @@ interface Intento {
 }
 
 async function unIntento(s: SorteoDelVideo, o: OpcionesDelVideo, gente: Gente, camino: Camino, contexto: AudioContext | null, qr: HTMLCanvasElement | null, intento: Intento, reloj: RelojALaVista): Promise<Omit<VideoArmado, "tardo">> {
-  const m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], { lienzo, c } = lienzoNuevo(m.ancho, m.alto), escenas: Escena[] = [], plato = abrirPlato(m);
+  const m = MEDIDAS_DEL_VIDEO[o.forma ?? "vertical"], { lienzo, c } = lienzoNuevo(m.ancho, m.alto), escenas: Escena[] = [], plato = abrirPlato(m, gente.vestuario);
   try {
     const { caras, cortos, dibujos } = gente;
     const gancho = escenaDelGancho(s, plato, caras, [...new Set(dibujos)]);

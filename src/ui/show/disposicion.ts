@@ -50,6 +50,8 @@ export interface Disposicion {
   readonly figura: number;
   /** Lo que se le dice en grande a quien mira, si ganó: el medio y la línea de base. */
   readonly titular: { readonly x: number; readonly y: number; readonly px: number } | null;
+  /** Desde dónde va el nombre del evento. Afuera de la pantalla si no hay, o si la persona se quedaría sin lugar. */
+  readonly evento: number;
   /** Desde dónde van los botones, y el alto de cada uno. */
   readonly botones: { readonly y: number; readonly alto: number };
 }
@@ -174,6 +176,8 @@ export interface QueSeDispone {
   readonly ejemplo?: boolean;
   /** Con el logo de quien organiza: en el celular parado va arriba, y la persona con su premio le deja lugar. */
   readonly logo?: boolean;
+  /** Con el nombre del evento arriba (`../../evento-ahora/cinta.css`). */
+  readonly evento?: boolean | undefined;
   /** El primer renglón de la placa: Ganó, lo que se lleva y cuál de los iguales es. */
   readonly premio?: { readonly rotulo: string; readonly nombre: string; readonly cual: string } | null;
   /** Arriba de todo y en grande, para quien mira y ganó. */
@@ -222,13 +226,13 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const w = W - 2 * lado;
   const alto = retrato ? acotar(60 * escala, 52, 96) : bajo ? 46 : Math.max(52, H * 0.075);
   // En el celular parado los botones van en dos renglones.
-  const reservado = retrato ? alto + Math.max(58, alto * 0.95) + 12 * escala + 14 * escala : alto + Math.max(8, H * 0.026);
+  const reservado = retrato ? alto + Math.max(58, alto * 0.95) + 26 * escala : alto + Math.max(8, H * 0.026);
   // Si lo de abajo ya se midió y ocupa más, la placa sube.
   const abajo = Math.max(reservado, d.abajo ?? 0);
   const paraElNombre = retrato ? H * 0.17 : H * (bajo ? 0.215 : 0.185);
   // El renglón de abajo del nombre, con la letra más grande que entra y nunca menos de 14. Si ni así entra, no va: el lugar es de ella.
-  const pie = retrato && d.pie && medir(d.pie, 14) <= w - 2 * padX ? Math.max(14, Math.min(17 * escala, ((w - 2 * padX) / medir(d.pie, 100)) * 100)) : 0, altoPie = pie * 1.5;
-  const armar = (altoDelNombre: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquina"> => {
+  const pie = retrato && d.pie && medir(d.pie, 14) <= w - 2 * padX ? acotar(17 * escala, 14, ((w - 2 * padX) / medir(d.pie, 100)) * 100) : 0, altoPie = pie * 1.5;
+  const armar = (altoDelNombre: number): Omit<Disposicion, "tarima" | "figura" | "titular" | "esquina" | "evento"> => {
     const base = padY + g1 * 1.2 + altoPie + padAbajo, altoDePlaca = base + altoDelNombre;
     // El QR mide el alto de la placa, así el nombre se queda con todo lo demás.
     const ladoQr = d.conQr && !retrato ? altoDePlaca - 2 * H * 0.018 : 0, delQr = ladoQr ? ladoQr + H * 0.03 : 0;
@@ -263,11 +267,17 @@ export function disponer(d: QueSeDispone, W: number, H: number, medir: Medir): D
   const titular = d.titular ? dondeVaElTitular(d.titular, W, y, retrato, medir) : null;
   // Parado, Cerrar está siempre arriba a la derecha: en el mundo del juego la gente empieza debajo.
   const baja = Math.max(0, (d.muesca ?? 0) - 12);
-  const arriba = titular ? titular.hasta : retrato ? baja + Math.max(d.enElMundo ? CERRAR : 0, (d.ejemplo ? 72 : 0) + (d.logo ? 14 + altoDelLogo(H, true) + FIRMA : 0)) : 0;
+  // Las medidas del QR del celular parado, del logo y del aviso, en dos renglones, son las de show.css, y la del nombre del evento, 1,9 veces
+  // su letra, la de su hoja. Parado va en su renglón, debajo del QR y del logo, y la persona empieza debajo de él. Si así no se la ve, no va.
+  // En cuadritos ella, con su premio en alto, llega a dos tercios de la tarima: se agranda, y queda igual debajo de él. Acostado va a la
+  // izquierda, y su hoja lo corta antes de donde empieza ella.
+  const alQr = 20 + 92 * escala, logo = d.logo ? 14 + altoDelLogo(H, retrato) + (retrato ? FIRMA : Math.max(FIRMA, H * 0.032)) : 0;
+  const ey = retrato ? baja + alQr : Math.max(14, logo + 4), eh = 1.9 * acotar(W * 0.015, 16, 30), conEvento = d.evento && (!retrato || y - ey - eh > LO_MENOS);
+  const arriba = titular ? titular.hasta : retrato ? Math.max(conEvento ? y - (y - ey - eh - 4) * (d.enElMundo ? 1 : 1.35) : 0, baja + Math.max(d.enElMundo ? CERRAR : 0, (d.ejemplo ? 72 : 0) + logo)) : 0;
   const altoTarima = Math.max(0, Math.min(y - Math.max(arriba, H * 0.012), H * (retrato ? 0.5 : d.enElMundo ? 0.7 : 0.6))), tarima = { x: retrato ? 0 : W * 0.02, y: y + 2 - altoTarima, w: retrato ? W : W * 0.96, h: altoTarima };
-  const logo = d.logo ? 14 + altoDelLogo(H) + Math.max(FIRMA, H * 0.032) : 0, letra = Math.max(16, Math.min(H * 0.024, W * 0.016));
-  // Las medidas del aviso, en dos renglones, del logo y del QR del celular parado son las de show.css.
-  const alQr = d.conQr && !titular ? 20 + 92 * escala : 0;
-  const esquina = d.enElMundo && (retrato ? alQr : d.ejemplo || logo) ? { w: retrato ? alQr : 14 + W * (d.ejemplo ? 0.38 : 0.34), h: retrato ? alQr + baja : logo ? (d.ejemplo ? 70 : 0) + logo : 14 + letra * 3.4 } : null;
-  return { ...base, tarima, esquina, titular: titular && { x: titular.x, y: titular.y, px: titular.px }, figura: Math.min((altoTarima * 0.97) / 92, (tarima.w * (retrato ? 0.92 : 0.44)) / 76) };
+  const figura = Math.min((altoTarima * 0.97) / 92, (tarima.w * (retrato ? 0.92 : 0.44)) / 76);
+  const esquina = !d.enElMundo ? null
+    : retrato ? (d.conQr && !titular ? { w: alQr, h: alQr + baja } : null)
+    : d.ejemplo || logo || conEvento ? { w: 14 + W * (d.ejemplo ? 0.38 : 0.34), h: conEvento ? ey + eh : logo ? (d.ejemplo ? 70 : 0) + logo : 14 + 3.4 * acotar(W * 0.016, 16, H * 0.024) } : null;
+  return { ...base, tarima, esquina, evento: conEvento ? ey : -99, titular, figura };
 }

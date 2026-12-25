@@ -638,6 +638,17 @@ describe("un enlace roto", () => {
     expect(location.hash).toBe("");
   });
 
+  it("el aviso sirve igual a quien se anota en la sala y a quien mira: no habla de mirar, y pide escanear el QR otra vez (issue 589)", () => {
+    history.replaceState(null, "", "/#participante=roto");
+    abrirParticipante(datosDeParticipante(location.hash), "es");
+    const dice = capa().querySelector(".espera-motivo")?.textContent ?? "";
+    expect(dice).toBe(T.es.espEnlaceRoto);
+    expect(T.es.espEnlaceRoto).not.toMatch(/\bver\b|en vivo/i);
+    expect(T.en.espEnlaceRoto).not.toMatch(/watch|live/i);
+    expect(T.es.espEnlaceRoto).toContain("QR");
+    expect(T.en.espEnlaceRoto).toContain("QR");
+  });
+
   it("no se nombra En vivo: la capa lleva el motivo, porque ahí no hay nada en vivo", () => {
     history.replaceState(null, "", "/#espectador=roto");
     avisarEnlaceRoto("es");
@@ -765,6 +776,29 @@ describe("el panel del QR del espectador", () => {
     const pedido = h.enlaceParaElQr.mock.calls.at(-1)?.[1] as Promise<unknown>;
     await expect(pedido).resolves.toEqual(corto);
     expect(h.acortar).toHaveBeenCalledWith(largo);
+  });
+
+  it("con gente vestida, el enlace largo que va al QR no lleva los personajes, y el corto sí", async () => {
+    const m = NOMBRES.map((_, i): [number, string] => [i, "2803a16k1a7b1ea34b2221"]), todo = enlaceEspectador(datos({ m }), "https://tinkazo.app");
+    abrirPanelQrEspectador(todo);
+    await vi.advanceTimersByTimeAsync(0);
+    const largo = h.enlaceParaElQr.mock.calls.at(-1)?.[0] as string;
+    expect(datosDelEnlace(new URL(largo).hash)).toEqual(datosDelEnlace(new URL(enlaceEspectador(datos(), "https://tinkazo.app")).hash));
+    expect(largo.length).toBeLessThan(todo.length);
+    expect(h.acortar).toHaveBeenCalledWith(todo);
+  });
+
+  it("si el largo no entra y el corto todavía viene, el panel lo espera y muestra ese", async () => {
+    let llega: (corto: string) => void = () => undefined;
+    h.enlaceParaElQr.mockResolvedValue({ ahora: "https://tinkazo.app/#espectador=abc", despues: new Promise<string>((r) => (llega = r)) });
+    h.pintarQr.mockImplementation(async (_img: unknown, e: unknown) => e === "https://tinkazo.app/c/AbCd1234#clave");
+    abrirPanelQrEspectador("https://tinkazo.app/#espectador=abc");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector(".espectador-qr")).toBeTruthy();
+    llega("https://tinkazo.app/c/AbCd1234#clave");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.pintarQr).toHaveBeenLastCalledWith(expect.any(HTMLImageElement), "https://tinkazo.app/c/AbCd1234#clave");
+    expect(document.querySelector(".espectador-qr")).toBeTruthy();
   });
 
   it("si el enlace no entra en un QR, el panel se va en vez de mostrar uno roto", async () => {

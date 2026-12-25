@@ -10,7 +10,8 @@ import { mandarTexto } from "../ui/mandar";
  * propone.
  *
  * Una caja con un `<code>` copia solo eso: es una fórmula. Con `data-con-titulos`, los `<h3>` también son renglones, con uno vacío
- * antes de cada uno: es un texto largo con sus partes. Un botón con `data-mandar` abre WhatsApp o el menú de compartir.
+ * antes de cada uno: es un texto largo con sus partes. Un botón con `data-mandar` abre WhatsApp o el menú de compartir. Uno con
+ * `data-otro-separador` copia la fórmula con punto y coma donde va coma, o al revés: Excel usa una u otra según el país.
  *
  * Nada de lo que se escribe sale del aparato, y tampoco se guarda.
  */
@@ -121,7 +122,8 @@ for (const caja of document.querySelectorAll<HTMLElement>("[data-copiar]")) {
   }
   for (const b of caja.querySelectorAll<HTMLButtonElement>("button")) {
     b.addEventListener("click", () => {
-      const texto = renglones.map((p, i) => (i && p.tagName === "H3" ? "\n" : "") + loQueDice(p).trim()).join("\n");
+      const dicho = renglones.map((p, i) => (i && p.tagName === "H3" ? "\n" : "") + loQueDice(p).trim()).join("\n");
+      const texto = b.dataset.otroSeparador === undefined ? dicho : dicho.replace(/[;,]/g, (s) => (s === ";" ? "," : ";"));
       const manda = b.dataset.mandar !== undefined;
       void (manda ? mandarTexto(texto) : copiarTexto(texto, caja).then((ok) => (ok ? "copy" : null))).then((r) => {
         if (r === "copy" && listo) listo.textContent = dice;

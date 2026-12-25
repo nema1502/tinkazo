@@ -5,7 +5,7 @@
  * su lugar en la lista, así que sumar, sacar o mover una le cambia la figura a todos. `vectores.json` lo cuida.
  */
 
-import { SEPARADOR, type Clave } from "./clave";
+import { SEPARADOR, VESTIDOR, type Clave } from "./clave";
 import { CARAS, NOMBRES } from "./dibujos";
 import { leerNombre, type Lectura } from "./genero";
 import type { Gesto } from "./poses";
@@ -71,12 +71,12 @@ export function elegir(clave: Clave): Eleccion {
   let tonoPelo = toca("tono pelo ", PIEZAS.tonos, vuelta);
   if (cara === "sol" && /lana|chulo|alto/.test(pelo)) cara = "carcajada"; // parecía encapuchado, y con el corte alto, un guardia
   if ((CARAS[cara]?.split(" ")[2] || cuerpo === "tejido" || pelo === "trenzas") && !GORRO.test(pelo)) tonoPelo = "oscuro"; // pelo claro con lentes parecía canoso
-  return {
+  return VESTIDOR.viste<Eleccion>({
     cabeza: toca("cabeza ", PIEZAS.cabezas), pelo, tonoPelo, cara,
     cuerpo, tonoCuerpo: toca("tono cuerpo ", PIEZAS.tonos, vuelta >> 2), detalle: toca("detalle ", LLEVA[cuerpo] ?? ["nada"], vuelta >> 2),
     pose: toca("pose ", PIEZAS.poses), lado: toca("lado ", PIEZAS.lados),
     suelto: lectura === "" ? "suelto" : lectura === "f" && pelo !== "trenzas" ? "largo" : "nada",
-  };
+  }, clave);
 }
 
 /** Lo que hace la cara. Saludar levanta además una mano. */

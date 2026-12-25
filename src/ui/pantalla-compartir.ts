@@ -96,6 +96,8 @@ export interface Paquete {
   /** Arma lo que se comparte. Puede tardar unos segundos: la pantalla ya está abierta. */
   preparar: () => Promise<ParaCompartir>;
   alCompartir?: (canal: Canal) => void;
+  /** Suma lo suyo a la pantalla, cada vez que se abre: también cuando vuelve a abrirse para el video (`compartir-mas.ts`). */
+  alMostrar?: ((dlg: HTMLDialogElement) => void) | undefined;
 }
 
 /** Lo más que se espera a que se dibujen las fotos. Sin ellas se puede mandar el mensaje igual. */
@@ -530,4 +532,5 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   document.body.appendChild(dlg);
   abierto = dlg;
   dlg.showModal();
+  p.alMostrar?.(dlg);
 }

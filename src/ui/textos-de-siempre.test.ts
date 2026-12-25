@@ -20,7 +20,7 @@ describe("el botón de la lista en grande", () => {
   it("la guía del meetup nombra los botones de la herramienta de hoy, con su texto exacto, en cada idioma", () => {
     const guia = readFileSync(new URL("../../sorteo-para-meetup.html", import.meta.url), "utf8");
     for (const l of ["es", "en"] as const) {
-      const botones = [MUNDO[l].traer, MUNDO[l].detalles, T[l].momDesdeLuma, T[l].momOpPegar, TEXTOS_VIVO[l].vvPantalla, TEXTOS_JUNTOS[l].jvInvitar];
+      const botones = [MUNDO[l].traer, T[l].momDesdeLuma, T[l].momOpPegar, TEXTOS_VIVO[l].vvPantalla, TEXTOS_JUNTOS[l].jvInvitar];
       for (const boton of botones) expect(guia).toContain(`<strong>${boton}</strong>`);
     }
     // Ningún botón de la herramienta de antes queda en la guía.

@@ -11,13 +11,13 @@ const normalizar = (texto) => String(texto ?? "").replace(/\s+/g, " ").trim();
 const TEXTOS = {
   es: {
     boton: /^Siguiente premio$/,
-    botonOtroSorteo: /^Otro premio$/,
+    botonOtroSorteo: /^Otro sorteo$/,
     linea: /^Sigue el lugar (\d+) de (\d+)\.$/,
     contador: /^Lugar (\d+) de (\d+)(?:\s*:|$)/,
   },
   en: {
     boton: /^Next prize$/,
-    botonOtroSorteo: /^Another prize$/,
+    botonOtroSorteo: /^Another draw$/,
     linea: /^Place (\d+) of (\d+) is next\.$/,
     contador: /^Place (\d+) of (\d+)(?:\s*:|$)/,
   },
@@ -53,7 +53,7 @@ export function leerLugaresDelResultado({ contador = "", boton = "", lang } = {}
 
 /**
  * Con lugares pendientes, el botón dice Siguiente premio y la línea anuncia el lugar que
- * sigue. Al terminar, o sin progresión, dice Otro premio: es otro sorteo.
+ * sigue. Al terminar, o sin progresión, dice Otro sorteo: es otro sorteo.
  */
 export function accionDeLugaresCorrecta({ lugares, boton = "", linea = "", lang }) {
   const t = textosDe(lang);
@@ -68,6 +68,15 @@ export function accionDeLugaresCorrecta({ lugares, boton = "", linea = "", lang 
     return Number(m[1]) === lugares.actual + 1 && Number(m[2]) === lugares.total;
   }
   return true;
+}
+
+/**
+ * De los tres botones del resultado, el del color de la casa es uno solo, y el que toca: Siguiente premio u Otro sorteo (`sin`), o el que
+ * vuelve a la lista (`otra`) si ya salieron todos y no queda con quién sortear. Compartir (`prueba`) va al lado.
+ */
+export function soloUnaPrincipal({ clases, pendientes, sinResto }) {
+  const toca = !pendientes && sinResto ? "otra" : "sin";
+  return ["sin", "prueba", "otra"].every((cual) => /\bprimary\b/.test(clases[cual] ?? "") === (cual === toca));
 }
 
 /**

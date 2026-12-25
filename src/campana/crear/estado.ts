@@ -232,6 +232,7 @@ export type Accion =
   | { t: "dejar-bases"; automaticas: Bilingue }
   | { t: "ir"; paso: NumeroDePaso }
   | { t: "seguir" }
+  | { t: "llegar"; paso: NumeroDePaso }
   | { t: "abrir"; estado: FormularioDeCampana };
 
 /** Saca los caracteres que no se ven y los controles. En las bases se dejan los saltos de línea. */
@@ -339,6 +340,9 @@ export function reducir(f: FormularioDeCampana, a: Accion): FormularioDeCampana 
       const siguiente = Math.min(6, f.paso + 1) as NumeroDePaso;
       return { ...f, paso: siguiente, visitado: Math.max(f.visitado, siguiente) as NumeroDePaso };
     }
+    // El camino de cuatro paradas (`marca-de-empresa/camino.ts`) decide a cuál se puede entrar: acá solo se llega.
+    case "llegar":
+      return { ...f, paso: a.paso, visitado: Math.max(f.visitado, a.paso) as NumeroDePaso };
     case "abrir":
       return a.estado;
   }
@@ -364,11 +368,11 @@ const MAXIMO_BASE64_DEL_LOGO = Math.ceil((40 * 1024) / 3) * 4;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
 const ESTADOS_DEL_ARCHIVO: readonly EstadoDeCampana[] = ["borrador", "abierta", "cerrada", "sellada", "sorteada", "terminada"];
 
-function leerLogoGuardado(x: unknown): LogoDelFormulario | null | undefined {
-  if (x === null) return null;
-  if (!esObjeto(x) || !esCadena(x.datos, MAXIMO_BASE64_DEL_LOGO) || !BASE64.test(x.datos)) return undefined;
+/** Un logo que no se entiende o que pesa de más es quedarse sin logo: nunca se lleva puesto el resto de la campaña. */
+function leerLogoGuardado(x: unknown): LogoDelFormulario | null {
+  if (!esObjeto(x) || !esCadena(x.datos, MAXIMO_BASE64_DEL_LOGO) || !BASE64.test(x.datos)) return null;
   const tipo = x.tipo;
-  if (tipo !== "image/webp" && tipo !== "image/png" && tipo !== "image/jpeg") return undefined;
+  if (tipo !== "image/webp" && tipo !== "image/png" && tipo !== "image/jpeg") return null;
   return { tipo, datos: x.datos };
 }
 
@@ -457,7 +461,7 @@ export function leerGuardado(texto: string | null): FormularioDeCampana | null {
   const pasos = leerPasosGuardados(x.pasos);
   const conservado = leerConservado(x.conservado);
   const origen = leerOrigen(x.origen);
-  if (logo === undefined || !bases || !pasos || conservado === undefined || origen === undefined) return null;
+  if (!bases || !pasos || conservado === undefined || origen === undefined) return null;
   const color = COLORES_EN_ORDEN.find((c) => c === x.color) ?? null;
   const monto = typeof x.monto === "number" && Number.isInteger(x.monto) && x.monto >= 1 && x.monto <= 100_000 ? x.monto : null;
   const ganan = typeof x.ganan === "number" && Number.isInteger(x.ganan) ? entre(x.ganan, 1, MAXIMO_DE_GANAN) : null;

@@ -13,11 +13,18 @@ import { BOMBO_Y_BAJO, ELEGIDAS } from "./carrera-elegidas";
  */
 
 let enCarrera = false;
+let suena: string | null = null;
 
 /** El juego que va a sonar: solo la carrera (`race`) tiene candidatas. */
 export function avisarJuego(juego: string | null): void {
+  suena = juego;
   enCarrera = juego === "race";
 }
+
+/** La música de las ediciones, que baja con cada una. */
+const propias = new Map<string, PerfilMusica>();
+export const registrarMusica = (juego: string, perfil: PerfilMusica): void => void propias.set(juego, perfil);
+export const musicaPropia = (juego: string): PerfilMusica | null => propias.get(juego) ?? null;
 
 /** Lo que pide la dirección: `?sonido=pieza:eleccion,pieza:eleccion`, y solo si trae `?auditar`. */
 export function pedidoDeLaDireccion(busqueda: string): Partial<Record<Pieza, Eleccion>> {
@@ -62,8 +69,10 @@ export function eleccionDe(pieza: Pieza): Eleccion {
 /** Una de las tres candidatas (no `hoy` ni `base`). */
 const esCandidata = (e: Eleccion): boolean => e === "a" || e === "b" || e === "c";
 
-/** El arreglo de la música de la carrera, o `null` si suena la de siempre. */
+/** El arreglo de la música del juego que suena, si tiene uno: el de su edición o el elegido para la carrera. `null` si suena la de siempre. */
 export function perfilDeMusica(): PerfilMusica | null {
+  const propia = suena === null ? null : musicaPropia(suena);
+  if (propia) return propia;
   const e = eleccionDe("musica");
   if (e === "hoy") return null;
   if (e === "base") return PERFIL_BASE;

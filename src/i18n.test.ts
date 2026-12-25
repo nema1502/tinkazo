@@ -119,7 +119,7 @@ describe("diccionario", () => {
     expect(conModo("en").netTest).toBe("Test");
     expect(conModo("en").netMain).toBe("Live");
     for (const l of ["es", "en"] as const) {
-      for (const k of ["netTest", "netMain", "netTestHint", "netMainHint", "modeOfficialBody", "modeTestBody", "firstOfficialBody", "acctNetTest", "acctNetMain", "wrongNetwork", "loginTestnet", "guestHint", "guestReady", "guestTestnetOnly", "cfDura3"] as const) {
+      for (const k of ["netTest", "netMain", "netTestHint", "netMainHint", "modeOfficialBody", "modeTestBody", "firstOfficialBody", "acctNetTest", "acctNetMain", "wrongNetwork", "loginTestnet", "guestReady", "guestTestnetOnly", "cfDura3"] as const) {
         const v = conModo(l)[k] as string;
         expect(v, `${l}.${k}`).not.toMatch(/testnet|mainnet/i);
         expect(v, `${l}.${k}`).not.toMatch(/para siempre|no se borra|never deleted|forever/i);
@@ -170,8 +170,6 @@ describe("diccionario", () => {
   it.runIf(HAY_MODO_OFICIAL)("con contrato en la red real, el diccionario lleva los textos del modo Oficial", () => {
     for (const l of ["es", "en"] as const) {
       for (const k of Object.keys(TEXTOS_MODO_OFICIAL[l])) {
-        // Esta frase depende del modo activo, no solo de que Oficial exista. Tiene su prueba propia abajo.
-        if (k === "cuentaPideGoogle") continue;
         // La ruleta y la respuesta de la portada anuncian la comisión solo con la comisión configurada: sin ella (como en
         // las pruebas) dicen la frase sin el cobro (comision-en-textos.ts, que tiene su prueba con la comisión puesta).
         const esperado = k === "rulF3B" || k === "faq3a" ? (TEXTOS_SIN_COMISION[l] as Record<string, string>)[k] : TEXTOS_MODO_OFICIAL[l][k];
@@ -204,37 +202,6 @@ describe("diccionario", () => {
     });
   });
 
-  describe("la puerta de Google en cada modo", () => {
-    afterEach(() => {
-      vi.doUnmock("./stellar/deployments.json");
-      vi.resetModules();
-      vi.unstubAllGlobals();
-    });
-
-    it("en Oficial pide dejar la cuenta lista y en Prueba conserva el texto de siempre, con el mismo contrato disponible", async () => {
-      expect(TEXTOS_MODO_OFICIAL.es.cuentaPideGoogle).toBe("Para sortear con tu lista, entrá con Google y dejá tu cuenta lista.");
-      expect(TEXTOS_MODO_OFICIAL.en.cuentaPideGoogle).toBe("To draw with your list, sign in with Google and get your account ready.");
-
-      const real = (await import("./stellar/deployments.json")).default;
-      const lista = {
-        ...real,
-        mainnet: { contractId: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", rpcUrl: "https://rpc.example" },
-      };
-      vi.resetModules();
-      vi.doMock("./stellar/deployments.json", () => ({ default: lista }));
-      vi.stubGlobal("location", { search: "", hash: "" });
-      const { T: enPrueba } = await import("./i18n");
-      expect(enPrueba.es.cuentaPideGoogle).toBe("Para sortear con tu lista, entrá con Google: es gratis y tu cuenta se crea sola.");
-      expect(enPrueba.en.cuentaPideGoogle).toBe("To draw with your list, sign in with Google: it's free and your account is created for you.");
-
-      vi.resetModules();
-      vi.stubGlobal("location", { search: "?red=oficial", hash: "#sortear" });
-      const { T: enOficial } = await import("./i18n");
-      expect(enOficial.es.cuentaPideGoogle).toBe(TEXTOS_MODO_OFICIAL.es.cuentaPideGoogle);
-      expect(enOficial.en.cuentaPideGoogle).toBe(TEXTOS_MODO_OFICIAL.en.cuentaPideGoogle);
-    });
-  });
-
   it("en inglés ningún número se une con \"a\" (\"4 a 30\"): es la palabra del español, y en inglés se lee \"4 to 30\"", () => {
     const sueltas = Object.entries(T.en)
       .flatMap(([k, v]) => (typeof v === "string" ? [[k, v] as const] : Array.isArray(v) ? v.map((x) => [k, x] as const) : []))
@@ -247,9 +214,8 @@ describe("diccionario", () => {
     expect(T.es.entrarTerminos).toBe('Al entrar aceptás los <a href="/terminos.html">términos</a>.');
     expect(T.en.entrarTerminos).toBe('By signing in you accept the <a href="/terminos.html">terms</a>.');
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-    // Está en los dos lugares por donde se entra: la portada y la ventana.
+    // En la portada. La ventana de entrar lleva la suya (`src/ingreso/escena/textos.ts`).
     expect(html).toContain(`<p class="hero-terminos" data-i-html="entrarTerminos">${T.es.entrarTerminos}</p>`);
-    expect(readFileSync(new URL("./ui/wallet-ui.ts", import.meta.url), "utf8")).toContain('terminos.innerHTML = t("entrarTerminos");');
     // En la pantalla de trabajo no hay ninguna línea legal.
     expect(html).not.toContain('id="free-rule"');
     // Que participar es gratis lo dicen las bases. Que no es para entrada paga ni para apuestas, los términos, en los dos idiomas.

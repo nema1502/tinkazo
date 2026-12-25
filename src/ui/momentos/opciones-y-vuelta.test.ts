@@ -107,6 +107,9 @@ describe("el foco vuelve a algo que se ve", () => {
 describe("Deshacer del logo se ve", () => {
   it("al quitar el logo, Deshacer queda a la vista junto a las fichas, con el foco, y tocarlo toca el de siempre", async () => {
     await preparar();
+    // Con una marca puesta el cuadro está: sin ella, la página lo trae escondido.
+    $("logo-poner").hidden = false;
+    $("logo-poner").classList.remove("sin-marca");
     modulo = await montarYa();
     aTodoListo();
     const deSiempre = $<HTMLButtonElement>("logo-poner");

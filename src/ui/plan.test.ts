@@ -5,6 +5,8 @@ import type { PagoFalso } from "../../workers/cuenta/src/horizon-falso";
 import { BASE, mundoFalso } from "../../workers/cuenta/src/mundo-falso";
 import { DIA_MS, EMISOR_USDC, PLAN, enlaceDePago, memoDePlan } from "../../workers/cuenta/src/reglas";
 import { T, setLang, t } from "../i18n";
+import { EN, ES } from "../marca-de-empresa/textos";
+import { TEXTOS_SITIO } from "../sitio/textos";
 import { fechaLarga } from "./monedas-vista";
 import { abrirPlan } from "./plan";
 
@@ -88,16 +90,17 @@ describe("lo que se muestra para pagar", () => {
     // Lo que sube el cupo es real (lo averigua el portero): se dice sin «próximamente» y con el número del Worker de la cuenta.
     expect(cuerpo).toContain("50 sorteos propios por 30 días.");
     expect(cuerpo).not.toMatch(/Próximamente:[^.]*sorteos/);
-    // El logo ya existe y es gratis para todos; el nombre del equipo en el show sigue siendo futuro.
-    expect(cuerpo).toContain("es gratis para todos");
+    // El logo se arma en Tu marca, con plan o sin él: no es parte de lo que se compra. El nombre del equipo en el show sigue siendo futuro.
+    expect(document.querySelector(".plan-lista")?.childElementCount).toBe(3);
+    expect(cuerpo).not.toMatch(/logo/i);
     expect(cuerpo).toMatch(/Próximamente: el nombre del equipo en el show\./);
   });
 
-  it("nombra el botón del logo como se ve, en español y en inglés", () => {
+  it("dice dónde se pone el logo con los nombres que se ven ahí, y no manda a un botón que no está (#854)", () => {
     for (const idioma of ["es", "en"] as const) {
-      const boton = T[idioma].logoPoner;
-      expect(boton).toBe("Logo");
-      expect(T[idioma].planI3, idioma).toContain(idioma === "es" ? `botón ${boton}` : `the ${boton} button`);
+      expect(T[idioma].prLogoNota, idioma).toContain((idioma === "es" ? ES : EN).titulo);
+      expect(T[idioma].prLogoNota, idioma).toContain(TEXTOS_SITIO[idioma].sArmarCampana);
+      expect(T[idioma].prLogoNota, idioma).not.toMatch(/botón Logo|Logo button|para todos|for everyone/);
     }
   });
 

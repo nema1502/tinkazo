@@ -22,7 +22,7 @@ const importa = (src: string): string[] => [...src.matchAll(/\b(?:from|import)\s
 
 describe("la frontera del módulo", () => {
   it("hay archivos que mirar", () => {
-    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "contornos.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "nombres.ts", "paleta.ts", "poses.ts", "semilla.ts", "sombra.ts", "svg.ts", "tintas.ts", "tonos.ts", "trazos.ts"]);
+    expect(ARCHIVOS.sort()).toEqual(["clave.ts", "color.ts", "contornos.ts", "despierta.ts", "dibujos.ts", "figuras.ts", "genero.ts", "lienzo.ts", "lista.ts", "memoria.ts", "motor.ts", "nombres.ts", "paleta.ts", "poses.ts", "semilla.ts", "sombra.ts", "svg.ts", "tintas.ts", "tonos.ts", "trazos.ts"]);
   });
 
   for (const archivo of ARCHIVOS) {

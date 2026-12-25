@@ -12,7 +12,6 @@ import { prepararRetratos } from "../mundo/retratos";
 import { alguien, carita, llaveSvg, PERSONA_NUEVA, ponerMunecos } from "./dibujos";
 import { oirLosToques, ponerLaCaraDeMisSorteos, vieneDeLaTecla } from "./enganche";
 import { CARA_DE_MIS_SORTEOS } from "./mis-sorteos";
-import { saludar } from "./saludo";
 
 /**
  * Las ventanas de la herramienta con la cara nueva (#773): entrar, preparar el aparato, tu cuenta, traer la lista, el modo, el logo, las
@@ -36,10 +35,13 @@ export interface OpcionesDeVestir {
   enElMomento: () => boolean;
   /** Si el toque en la equis lo hizo la persona, como en los demás botones de esas pantallas. Por defecto, `isTrusted`. */
   confiar?: (e: Event) => boolean;
+  /** Se abrió Tu cuenta, o se volvió a pintar, ya con su dibujo: lo que la página le suma. */
+  tuCuenta?: (card: Element) => void;
 }
 
 let cuenta: () => Cuenta | null = () => null;
 let confiar: (e: Event) => boolean = (e) => e.isTrusted;
+let tuCuenta: OpcionesDeVestir["tuCuenta"];
 
 /** De quién es la figura: de su nombre, y si la cuenta no trae uno, de su dirección. La de quien ya salió en otra pestaña no se muestra (#718). */
 const quien = (): Clave | null => {
@@ -55,21 +57,16 @@ const delTitulo = (card: Element, claveDelTexto: string): boolean => card.queryS
 
 export function escenaDe(card: Element): Escena | null {
   const tiene = (q: string): boolean => card.querySelector(q) !== null;
-  if (tiene(":scope > .fund")) return ["cuenta", () => yo()];
-  if (card.matches(".login")) return ["entrar", () => alguien(PERSONA_NUEVA)];
-  if (tiene(".in-ventana .login-terminos")) return ["entrar", () => alguien(PERSONA_NUEVA)];
+  if (tiene(":scope > .fund") || delTitulo(card, "firstOfficialTitle") || delTitulo(card, "cupoOfCeroTitulo")) return ["cuenta", () => yo()];
   if (tiene(".in-otra")) return ["llave", () => yo(llaveSvg())];
   // Mis dólares y los aparatos, los dos pasos de adentro de Tu cuenta.
   if (tiene('.in-cuenta[data-vista="plata"]')) return ["plata", () => yo(premioSvg("usdc"))];
   if (tiene('.in-cuenta[data-vista="aparatos"]')) return ["llave", () => yo(llaveSvg())];
   // Tu cuenta: es la única donde el dibujo no se va del todo (ventanas.css).
   if (tiene(".in-cuenta") || tiene(".acct-face")) return ["yo", () => yo()];
-  if (tiene(".in-google")) return ["cuenta", () => yo()];
-  if (tiene(".in-ventana")) return ["aparato", () => alguien(PERSONA_NUEVA, { cosa: premioSvg("celular") })];
   if (card.matches(".dlg-saldo, .dlg-mandar")) return ["plata", () => premioSvg("usdc")];
   if (delTitulo(card, "canjeTitle") || delTitulo(card, "altaTengoCupon")) return ["cupon", () => yo(premioSvg("vale"))];
   if (delTitulo(card, "cupoOfSumar")) return ["sumar", () => yo(premioSvg("sorpresa"))];
-  if (delTitulo(card, "firstOfficialTitle") || delTitulo(card, "cupoOfCeroTitulo")) return ["cuenta", () => yo()];
   return null;
 }
 
@@ -122,7 +119,7 @@ function ponerCaras(donde: ParentNode, dibujos: string, nombreDe: (img: Element)
 
 /** Por dónde iba lo que se recorre en cada ventana. */
 const iba = new WeakMap<Element, { cuerpo: Element; y: number }>();
-const CUERPO = ":scope > :is(.acct-body, .login-body, .fund)";
+const CUERPO = ":scope > :is(.acct-body, .fund)";
 
 /**
  * Tu cuenta se arma entera cada vez que se vuelve a pintar, y vuelve a donde iba cuando todavía no está el dibujo: con menos para recorrer,
@@ -143,8 +140,11 @@ function vestirTarjeta(card: HTMLElement): void {
     // Adentro del cuerpo, que es lo que se recorre: en un celular chico el dibujo no le saca el lugar a lo que hay que tocar.
     const cuerpo = card.querySelector(CUERPO);
     if (cuerpo) ponerEscena(card, cuerpo, cuerpo.firstElementChild, escena);
-    // La del ingreso propio lo dice en grande (`src/ingreso/cuenta.ts`): una sola vez.
-    if (escena[0] === "yo" && !card.querySelector(".in-cuenta")) ponerLoQueQueda(card);
+    if (escena[0] === "yo") {
+      // La del ingreso propio lo dice en grande (`src/ingreso/cuenta.ts`): una sola vez.
+      if (!card.querySelector(".in-cuenta")) ponerLoQueQueda(card);
+      tuCuenta?.(card);
+    }
     if (cuerpo) volverADondeIba(card, cuerpo);
   }
   // La hoja del modo cierra con un botón de texto al final: acá es la equis de todas, primera también para el teclado, y el lector sigue
@@ -246,8 +246,11 @@ function sacarDelVacio(): void {
 }
 
 const VENTANAS = ".modal-back, .cuenta-lista, .momento-varias[open]";
-/** La ventana de entrar, la de Tinkazo o la de siempre. */
-const ENTRANDO = ".modal-back :is(.in-ventana, .login)";
+/** La ventana de entrar, que trae su propio escenario: acá no se la viste. */
+const ENTRANDO = ".ent-velo:not(.vn-saludo)";
+/** El recibimiento baja cuando se abre la ventana de entrar, así está listo al entrar. Si no llega, se entra igual. */
+let yaBajo: typeof import("./saludo") | null = null;
+const elSaludo = (): Promise<typeof import("./saludo") | null> => import("./saludo").then((m) => (yaBajo = m)).catch(() => null);
 /** Si la ventana de entrar se abrió desde la tecla de sortear: ahí sigue lo suyo, sin saludo. */
 let desdeLaTecla = false;
 
@@ -293,13 +296,14 @@ export function vestirVentanas(op: OpcionesDeVestir): () => void {
 function empezar(op: OpcionesDeVestir): () => void {
   cuenta = op.cuenta;
   confiar = op.confiar ?? ((e) => e.isTrusted);
+  tuCuenta = op.tuCuenta;
   desdeLaTecla = false;
   prepararRetratos();
   const fuera = new AbortController(), { signal } = fuera;
+  let laDeEntrar: Element | null = null;
   const miran = new Map<Element, MutationObserver>();
   const mirar = (v: HTMLElement): void => {
     if (miran.has(v)) return;
-    if (v.querySelector(".in-ventana, .login")) desdeLaTecla = vieneDeLaTecla();
     vestir(v);
     v.addEventListener("scroll", ({ target: e }) => {
       if (e instanceof Element && e.parentElement?.querySelector(CUERPO) === e) iba.set(e.parentElement, { cuerpo: e, y: e.scrollTop });
@@ -319,6 +323,12 @@ function empezar(op: OpcionesDeVestir): () => void {
       miran.delete(v);
     }
     for (const v of document.querySelectorAll<HTMLElement>(VENTANAS)) mirar(v);
+    const entrando = document.querySelector(ENTRANDO);
+    if (entrando && entrando !== laDeEntrar) {
+      desdeLaTecla = vieneDeLaTecla();
+      if (!desdeLaTecla) void elSaludo();
+    }
+    laDeEntrar = entrando;
   };
   const enElCuerpo = new MutationObserver(repasar);
   enElCuerpo.observe(document.body, { childList: true });
@@ -333,9 +343,19 @@ function empezar(op: OpcionesDeVestir): () => void {
   oirLosToques();
   // La de las participaciones vive en la página y se abre con un toque: no entra nada nuevo al cuerpo que avise.
   document.addEventListener("click", () => void setTimeout(repasar), { capture: true, signal });
+  // Con el dedo o el mouse ya en Entrar, lo que se va a ver empieza a bajar.
+  const adelantar = ({ target: e }: Event): void => {
+    if (e instanceof Element && e.closest("[data-cta-entrar], .cuenta-chip.fuera")) void import("../../ingreso/escena/escena").then((m) => m.adelantarLaEscena()).catch(() => null);
+  };
+  for (const de of ["pointerdown", "pointerover"]) document.addEventListener(de, adelantar, { capture: true, passive: true, signal });
   document.addEventListener("tinkazo:entro", () => {
     const c = cuenta();
-    if (c && !desdeLaTecla) void saludar(c.name?.trim() ?? "", quien());
+    const recibir = (m: typeof yaBajo): void => {
+      // Mientras bajaba pudo tocar Sortear, o salir.
+      if (m && c && !op.enElMomento() && cuenta()?.address === c.address) void m.saludar(c.name?.trim() ?? "", quien());
+    };
+    // Si ya bajó sale en el acto, sin que se vea la página de abajo entre la ventana y el recibimiento.
+    if (c && !desdeLaTecla) yaBajo ? recibir(yaBajo) : void elSaludo().then(recibir);
     desdeLaTecla = false;
   }, { signal });
   oirElIdioma();

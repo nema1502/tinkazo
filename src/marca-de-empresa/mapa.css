@@ -1,0 +1,156 @@
+/*
+  El camino de una empresa (src/marca-de-empresa/mapa.ts): cuatro paradas en zigzag en el celular y a lo ancho en la compu, con la llama
+  parada en la que toca. Un color, un significado: magenta la única tecla grande, turquesa lo hecho y la tinta donde estás.
+*/
+.s-crear .ccp[hidden], .mapa[hidden] { display: none; }
+.mapa { --ficha: clamp(50px, 8.8svh, 74px); --hecho: #17c3b2; position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; color: var(--ink); }
+.mapa::before { content: ""; position: absolute; z-index: -1; inset: 0; background: rgba(var(--s-velo), .52); }
+.mapa button, .mapa a { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.mapa :focus-visible, .tira :focus-visible, .prueba :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.mapa .mapa-titulo { margin: 4px 0 0; padding: 0 16px; font-size: clamp(25px, 7.4vw, 36px); font-weight: 900; letter-spacing: -.035em; line-height: 1.06; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.mapa-titulo:focus { outline: none; }
+
+.mapa-tablero { position: relative; flex: 1 0 auto; width: 100%; max-width: 520px; min-height: calc(var(--ficha) * 4 + 26px); margin: 0 auto; }
+.mapa-fondo, .mapa-fondo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mapa-camino-ancho { display: none; }
+.mapa-fondo path { fill: none; stroke: var(--ink2); stroke-width: 7; stroke-linecap: round; stroke-dasharray: .1 15; }
+.mapa-fondo path.ya { stroke: var(--hecho); stroke-width: 10; stroke-dasharray: none; }
+.mapa-paradas { position: absolute; inset: 0; display: grid; grid-template: repeat(4, minmax(0, 1fr)) / minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.mapa-parada { position: relative; display: flex; align-items: center; min-height: 0; padding-left: calc(15% - var(--ficha) / 2); }
+.mapa-parada:nth-child(even) { padding-left: calc(25% - var(--ficha) / 2); }
+.mapa .mapa-boton { display: flex; align-items: center; gap: 12px; width: max-content; max-width: 100%; min-height: var(--ficha); padding: 0 6px 0 0; border: 0; border-radius: 22px; background: none; text-align: left; }
+/* La llama está parada al lado de la que toca: ahí el nombre le deja lugar. */
+[data-como="ahora"] > .mapa-boton, :where(.mapa[data-en="3"]) .mapa-parada:last-child > .mapa-boton { max-width: calc(100% - 78px); }
+.mapa-ficha { position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box; width: var(--ficha); height: var(--ficha); border-radius: 34%; background: var(--card); box-shadow: 0 6px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); transition: transform .12s linear; }
+.mapa-ficha > svg { display: block; width: 66%; height: 66%; }
+.mapa-boton:not([aria-disabled]):active .mapa-ficha { transform: translateY(5px); }
+.mapa-logo { max-width: 78%; max-height: 78%; object-fit: contain; }
+.mapa-dice { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.mapa-dice strong { font-size: clamp(18px, 5.4vw, 23px); font-weight: 900; letter-spacing: -.02em; line-height: 1.12; }
+.mapa-elegido { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ink); font-size: 16px; font-weight: 700; line-height: 1.2; }
+.mapa-elegido:empty { display: none; }
+[data-como="hecha"] .mapa-ficha { box-shadow: 0 6px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)), inset 0 0 0 4px var(--hecho); }
+.mapa-tilde { position: absolute; right: -8px; bottom: -6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--hecho); color: #191919; box-shadow: 0 0 0 3px var(--paper); }
+.mapa-tilde svg { width: 18px; height: 18px; }
+[data-como="ahora"] .mapa-ficha { box-shadow: 0 6px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)), inset 0 0 0 4px var(--ink); animation: mapa-late 1.6s ease-in-out infinite; }
+@keyframes mapa-late { 50% { transform: scale(1.07); } }
+[data-como="falta"] .mapa-ficha { background: var(--field); box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); }
+[data-como="falta"] .mapa-ficha > svg { opacity: .5; }
+
+/* La llama camina hasta la parada que toca. */
+.mapa-llama { position: absolute; right: 8px; top: calc(12.5% + 25% * var(--en, 0)); width: clamp(64px, 12.5svh, 96px); translate: 0 -58%; pointer-events: none; transition: top .8s cubic-bezier(.4, 0, .3, 1), left .8s cubic-bezier(.4, 0, .3, 1); }
+.mapa-llama svg { display: block; width: 100%; height: auto; animation: mapa-pasea 2.4s ease-in-out infinite; }
+@keyframes mapa-pasea { 50% { transform: translateY(-4px) rotate(-2deg); } }
+
+/* La tecla grande siempre está a la vista: si el camino no entra, es él el que se desplaza por detrás. */
+.mapa-abajo { position: sticky; bottom: 0; z-index: 2; flex: none; display: grid; gap: 6px; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; background: var(--s-panel, var(--card)); box-shadow: 0 -14px 18px -14px rgba(8, 5, 16, .34); text-align: center; }
+.mapa-abajo p { margin: 0; }
+.mapa-sigue { font-size: 18px; font-weight: 800; line-height: 1.25; text-wrap: balance; }
+.mapa-cuesta { color: var(--ink2); font-size: 16px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.mapa .mapa-tecla, .prueba .mapa-tecla { display: block; width: 100%; min-height: 62px; margin: 4px 0 9px; padding: 8px 18px; border: 0; border-radius: 18px; background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla, #8f1d5c); font: inherit; font-size: 23px; font-weight: 900; line-height: 1.1; cursor: pointer; }
+.mapa .mapa-tecla:active, .prueba .mapa-tecla:active { transform: translateY(6px); box-shadow: 0 1px 0 var(--s-canto-tecla, #8f1d5c); }
+.mapa-mira { animation: mapa-mira .5s linear; }
+@keyframes mapa-mira { 25%, 75% { transform: scale(1.04); } }
+.mapa-otras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; }
+.mapa .mapa-otra { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 52px; padding: 5px 7px; border: 0; border-radius: 15px; background: var(--s-boton, var(--field)); color: var(--ink); box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); font-size: 16px; font-weight: 800; line-height: 1.12; text-align: left; text-decoration: none; }
+.mapa .mapa-otra:active { transform: translateY(4px); box-shadow: none; }
+.mapa-otra-dibujo { flex: none; width: 28px; height: 28px; }
+.mapa-otra-dibujo svg { display: block; width: 100%; height: 100%; }
+/* Con tres, el dibujo va arriba: los nombres entran en un celular angosto. */
+.mapa-otras:has(> :nth-child(3)) .mapa-otra { flex-direction: column; gap: 2px; text-align: center; }
+@media (max-width: 899px) and (max-height: 700px) {
+  .mapa .mapa-tecla { min-height: 54px; }
+  .mapa-sigue { font-size: 17px; }
+  .mapa-abajo { gap: 4px; padding-top: 9px; }
+  .mapa-otras:has(> :nth-child(3)) .mapa-otra-dibujo { display: none; }
+}
+
+/* Un celular acostado: el camino de un lado y la tecla del otro. */
+@media (min-width: 560px) and (max-width: 899px) and (max-height: 520px) {
+  .mapa { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(270px, 44%); column-gap: 14px; }
+  .mapa .mapa-titulo { font-size: 25px; text-align: left; }
+  .mapa-abajo { grid-area: 1 / 2 / 3 / 3; align-self: center; top: 0; bottom: auto; margin: 6px 10px 6px 0; padding-bottom: 14px; border-radius: 24px; box-shadow: 0 6px 0 var(--s-canto, rgba(20, 12, 34, .3)); }
+}
+
+/* En la compu el camino va a lo ancho, con el nombre debajo de cada ficha y la llama arriba de la suya. */
+@media (min-width: 900px) {
+  .mapa { --ficha: clamp(84px, 13svh, 124px); align-items: center; justify-content: center; gap: 10px; padding: 0 34px 26px; }
+  .mapa .mapa-titulo { font-size: clamp(42px, 4.4vw, 68px); }
+  .mapa-tablero { --y-baja: 60%; --y-alta: 40%; flex: 0 1 400px; max-width: 1180px; min-height: 300px; }
+  .mapa-camino-alto { display: none; }
+  .mapa-fondo .mapa-camino-ancho { display: block; }
+  .mapa-paradas { grid-template: none / repeat(4, minmax(0, 1fr)); }
+  .mapa-parada, .mapa-parada:nth-child(even) { display: block; padding: 0; }
+  .mapa .mapa-parada > .mapa-boton { position: absolute; left: 0; right: 0; top: calc(var(--y-alta) - var(--ficha) / 2); flex-direction: column; justify-content: flex-start; gap: 14px; width: auto; max-width: none; padding: 0 6px; text-align: center; }
+  .mapa-parada:nth-child(even) .mapa-boton { top: calc(var(--y-baja) - var(--ficha) / 2); }
+  .mapa-dice { justify-items: center; padding: 2px 12px 5px; border-radius: 14px; background: rgba(var(--s-velo), .8); }
+  .mapa-dice strong { font-size: 23px; }
+  .mapa-elegido { font-size: 18px; }
+  .mapa-tilde { width: 38px; height: 38px; }
+  .mapa-tilde svg { width: 24px; height: 24px; }
+  .mapa-llama { right: auto; left: calc(12.5% + 25% * var(--en, 0)); top: calc(var(--y-alta) - var(--ficha) / 2); width: clamp(84px, 13svh, 128px); translate: -50% -86%; }
+  .mapa[data-en="1"] .mapa-llama, .mapa[data-en="3"] .mapa-llama { top: calc(var(--y-baja) - var(--ficha) / 2); }
+  .mapa-abajo { width: min(720px, 100%); padding: 18px 26px 22px; border-radius: 26px; box-shadow: 0 9px 0 var(--s-canto, rgba(20, 12, 34, .3)); }
+  .mapa-sigue { font-size: 22px; }
+  .mapa-cuesta { font-size: 18px; }
+  .mapa .mapa-tecla { font-size: 26px; }
+  .mapa .mapa-otra { flex-direction: row !important; text-align: left; font-size: 17px; }
+}
+/* Con la letra al 200 % el celular queda en 180 px: la llama no tapa los nombres y lo de abajo va de a uno. */
+@media (max-width: 289px) {
+  .mapa-llama { display: none; }
+  .mapa .mapa-parada > .mapa-boton { max-width: 100%; }
+  .mapa-parada, .mapa-parada:nth-child(even) { padding-left: 6px; }
+  .mapa-fondo { display: none; }
+  .mapa-tablero { flex: none; min-height: 0; padding: 10px 0; }
+  .mapa-paradas { position: static; grid-template-rows: none; gap: 12px; }
+  /* Solo la tecla queda fija: lo demás de abajo taparía media pantalla. */
+  .mapa { background: var(--card); }
+  .mapa-abajo { display: contents; }
+  .mapa-abajo > * { flex: none; margin-inline: 10px !important; }
+  .mapa-abajo > p { margin-block: 0 8px; text-align: center; }
+  .mapa-abajo .mapa-tecla { position: sticky; bottom: 12px; z-index: 2; width: auto; min-height: 54px; }
+  .mapa-otras { grid-auto-flow: row; padding-bottom: 12px; }
+  .mapa { --ficha: 46px; }
+}
+
+/* ---------- La tira, adentro de cada parada ---------- */
+.tira { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; }
+.tira button { padding: 0; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.tira-volver { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; background: var(--s-boton, var(--field)); box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); }
+.tira-volver svg { display: block; width: 24px; height: 24px; }
+.tira-volver:active { transform: translateY(4px); box-shadow: none; }
+.tira-paradas { position: relative; display: flex; flex: 1; justify-content: space-between; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.tira-paradas::before { content: ""; position: absolute; left: 22px; right: 22px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--ink2) 0 6px, transparent 6px 13px); opacity: .6; }
+.tira-parada { position: relative; }
+.tira .tira-boton { display: flex; align-items: center; gap: 9px; min-width: 44px; min-height: 44px; border-radius: 14px; background: none; }
+.tira .tira-boton:disabled { cursor: default; }
+.tira-ficha { display: grid; place-items: center; box-sizing: border-box; width: 44px; height: 44px; border-radius: 14px; background: var(--card); box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)); }
+.tira-ficha svg { display: block; width: 28px; height: 28px; }
+[data-como="hecha"] > .tira-boton .tira-ficha { background: #17c3b2; color: #191919; }
+[data-como="falta"] > .tira-boton .tira-ficha { background: var(--field); box-shadow: none; }
+[data-como="falta"] > .tira-boton .tira-ficha svg { opacity: .45; }
+[data-como="ahora"] > .tira-boton .tira-ficha { box-shadow: 0 4px 0 var(--s-canto-boton, rgba(20, 12, 34, .3)), inset 0 0 0 3px var(--ink); }
+[data-como="ahora"] > .tira-boton .tira-ficha svg { width: 40px; height: 40px; }
+.tira-llega .tira-ficha svg { animation: tira-llega .7s cubic-bezier(.4, 0, .3, 1); }
+@keyframes tira-llega { from { transform: translateX(calc(var(--desde, 0) * 62px)); } 25%, 75% { rotate: -6deg; } 50% { rotate: 6deg; } }
+.tira-dice { display: none; }
+@media (min-width: 900px) {
+  .tira-paradas { flex: 0 1 auto; gap: 34px; }
+  [data-como="ahora"] > .tira-boton .tira-dice { display: block; font-size: 18px; font-weight: 900; }
+  [data-como="ahora"] > .tira-boton { padding-right: 12px; background: var(--s-panel, var(--card)); }
+}
+@media (max-width: 339px) { .tira { gap: 4px; } .tira-volver { width: 44px; } }
+@media (max-width: 289px) { .tira-paradas { flex-wrap: wrap; justify-content: flex-start; gap: 3px; } .tira-paradas::before { content: none; } }
+
+/* Lo que no hace falta para tener el código, en la última parada. */
+.ccp-aparte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mapa-llama { transition: none; }
+  .mapa-llama svg, [data-como="ahora"] .mapa-ficha, .mapa-mira, .tira-llega .tira-ficha svg { animation: none; }
+}
+@media (forced-colors: active) {
+  .mapa-ficha, .tira-ficha, .mapa .mapa-tecla, .mapa .mapa-otra, .tira-volver, .prueba .mapa-tecla { border: 2px solid ButtonText; }
+  [data-como="ahora"] .mapa-ficha { border: 5px solid Highlight; }
+}

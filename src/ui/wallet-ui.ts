@@ -41,36 +41,40 @@ import { olvidarLoEscrito } from "./lo-escrito";
 import { guardarBorrador } from "./participants";
 import { enPractica, sinGrabar } from "../ensayo-modo";
 import { enNavegadorDeApp as esDeApp } from "../navegador";
-import { clearSessionKind, loadSessionKind, pickRestore, saveSessionKind } from "../stellar/session-store";
+import { saveBilletera } from "../stellar/billeteras/recordar";
+import { clearSessionKind, loadBilletera, loadSessionKind, pickRestore, saveSessionKind } from "../stellar/session-store";
 import { hayCuentaGuardada } from "../stellar/cuenta-guardada";
 import { cuentaAlSorteo } from "../stellar/cuenta-al-sorteo";
 import { cuponGuardado, guardarCupon } from "../stellar/cupon-guardado";
-import { hayPedidoDePasoDelCupon } from "./cupon-paso";
+import { hayPedidoDePasoDelCupon, traeUnCupon } from "./cupon-paso";
+import { anotarQueEntroConCorreo, yaEntroConCorreo } from "./entro-con-correo";
 import { tomarEntrada } from "../contar";
 import { contarEntradaConRed, contarPasoOficial } from "./contadores";
 import { avatar } from "../avatar";
 import { chipDeCuentaCerrada, crearChip } from "./cuenta-chip";
 import { CUENTA_TAPADA, alTocarLaCuentaQueSalio, laCuentaEstaTapada, mirarSiLaCuentaYaSalio, taparLaCuenta, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { conMundo } from "./espera-viva/eleccion";
-import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta, claveDelAviso, estadoCuenta } from "./cuenta-estado";
-import { errorDeCodigo } from "./ingreso-errores";
+import { claveDelAviso, estadoCuenta } from "./cuenta-abierta";
+import { MARCA_INGRESAR, MARCA_PRACTICAR, type EstadoCuenta } from "./cuenta-estado";
+import { guardarLoQuePedia } from "./entrar-de-nuevo";
+import { codigoDeLaPersona, errorDeCodigo } from "./ingreso-errores";
 import { mirarLaSesionCon } from "./sesion-sin-billetera";
 import { type ParaLaQuePaga, retomarLaQuePagaCon } from "./cuenta-que-paga";
 import { hayIngresoPropioGuardado, ingresoPropioEnLaPagina } from "./ingreso-guardado";
 import { type PasoDelIngreso, type TituloDelAviso, ofrecerPractica, ofrecerSalida, tituloDelAviso } from "./ingreso-plan-b";
-import { montarAbrirAfuera } from "./abrir-afuera";
-import { textoDeAbrir } from "./abrir-afuera-textos";
+import type { BilleteraPropia } from "../stellar/billeteras";
+import type { FormasDeEntrar, Mandos, Salio, VentanaDeEntrar } from "../ingreso/escena/ventana";
 import { AVISO_SIN_CUENTA, elegirSinCuenta, salirDeSinCuenta, sinCuentaElegido } from "./sin-cuenta";
 import { anunciarFranja, pintarFranja } from "./sin-cuenta-franja";
 import { esDeRed } from "../stellar/errores";
 import { CLASE_NO_CARGO, avisarQueNoCargo, soltarElCicloDeLaCuenta } from "./aviso-no-cargo";
-import { animarEntradaIngreso, animarSalidaIngreso } from "../estilos-atencion";
 import { esLaVentanaDeGoogleDeUnaCampana } from "./campana-ventana";
 import { avisarError } from "../errores/aviso";
 import { yaEntrasteSeVe } from "./ya-entraste-visible";
 import { anotarTerminos } from "./terminos-al-sellar";
 import { recordarSiVieneDeLaTecla } from "./ventanas/enganche";
 import { teclaQueCierraElAviso } from "./aviso-teclas";
+import { anotarLaOferta } from "./oferta-de-entrada";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { alSalirDeLaCuenta } from "./noche-guardada";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
@@ -190,7 +194,7 @@ if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO
 /**
  * El ingreso propio (`VITE_INGRESO_PROPIO`, #557), detrás del literal de la bandera: apagada, el armado borra todo esto y el sitio
  * queda igual. En la red de la llave, entrar es con el Google de Tinkazo y una sesión sin billetera (`src/ingreso/`), y el proveedor
- * de cuentas queda para Más formas y para lo que el paso siguiente abre con su puerta.
+ * de cuentas queda para el correo y para lo que el paso siguiente abre con su puerta.
  */
 const ingresoPropioAca = (): boolean => (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEn(network.name);
 /**
@@ -218,15 +222,19 @@ function esLaPropiaDe(persona: string): boolean {
 }
 /**
  * En este navegador quedó la sesión del proveedor de alguien que entró con Google. Con el ingreso propio no se usa para entrar: se
- * entra con el Google de Tinkazo. Queda guardada, sin borrarla, para lo que la necesite después (la plata). La del correo (Más formas)
+ * entra con el Google de Tinkazo. Queda guardada, sin borrarla, para lo que la necesite después (la plata). La del correo
  * sí se retoma, como hoy: esa persona no entra con Google. La marca vieja, sin correo, era siempre Google.
  */
 function quedoElGoogleDelProveedor(): boolean {
+  const marca = marcaDelProveedor();
+  return marca !== null && marca !== "email";
+}
+/** Por dónde entró la sesión del proveedor que quedó en este navegador, o null si no hay. */
+function marcaDelProveedor(): string | null {
   try {
-    const marca = leerMarcaPollar(localStorage, network.name);
-    return marca !== null && marca !== "email";
+    return leerMarcaPollar(localStorage, network.name);
   } catch {
-    return false;
+    return null;
   }
 }
 /**
@@ -409,7 +417,6 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
       if (s) {
         session = { kind: "external", label: ETIQUETA_PROPIA, address: clavePersona(s), ...(s.nombre ? { name: s.nombre } : {}), ...(s.foto ? { avatar: s.foto } : {}), ...(s.correo ? { mail: s.correo } : {}), aMano: false };
         propiaGuardada = esDeLaGuardada(session.address) ? session.address : null;
-        pidiendoEntrar = false;
         // Una cuenta que se acaba de abrir se nota, un rato. Retomar una sesión guardada no es entrar.
         if (recien) {
           recienEntro = true;
@@ -429,12 +436,12 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
       if (!enElMomento()) refreshFreezeLabel();
     },
     entrarConElProveedor: () => void seguirPorElProveedor(),
-    otrasFormas: (desdeLaVentana = false) => void openPicker(desdeLaVentana ? { otras: true, desdeLaVentana: true } : { otras: true }),
+    entrarConLaDeSiempre: () => void openPicker({ cuenta: "proveedor" }),
+    formas: (para) => formasDeEntrar(false, false, para),
     anotarTerminos: () => anotarTerminos(),
     enApp: () => enNavegadorDeApp(),
-    // El correo es del proveedor: va donde está su llave, como en la ventana de siempre.
+    // El correo es del proveedor: va donde está su llave.
     hayCorreo: () => hasPollarKey(network.name),
-    oscuro: () => document.documentElement.dataset.theme === "dark" || (document.documentElement.dataset.theme !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches),
   };
 }
 /**
@@ -447,7 +454,7 @@ function puenteDelIngreso(): import("../ingreso/entrada").PuenteDelSitio {
  * anota recién si entra una cuenta (`activate`). Solo detrás del
  * literal de `VITE_INGRESO_PROPIO`. No se exporta: este archivo también se baja con `import()`, y todo lo que exporta viaja aunque no
  * se use. La pide el sello por la tecla (`hacerDeLaTecla` en `src/ingreso/tecla.ts`), y con la sesión propia adentro también la
- * ventana de siempre (`openPicker`, sin Más formas) y entrar con Google del panel de una campaña (`soloGoogle`, que va a su aviso).
+ * sala de equipos (`openPicker`) y entrar con Google del panel de una campaña (`soloGoogle`, que va a su aviso).
  * Termina cuando la entrada terminó, con cuenta o sin ella, y la página ya volvió a la sesión propia si no entró ninguna.
  */
 function seguirPorElProveedor(soloGoogle = false): Promise<void> {
@@ -456,7 +463,7 @@ function seguirPorElProveedor(soloGoogle = false): Promise<void> {
   // página no hay nada que elegir (`entrar` no abre nada con alguien adentro): la vuelta queda, y el pago de la fila lo abre el panel.
   if (propia) retomadaParaPagar = null;
   const red = network.name === "mainnet" ? "mainnet" : "testnet";
-  if (!entraConGoogle()) return openPicker({ otras: true });
+  if (!entraConGoogle()) return openPicker({ cuenta: "proveedor" });
   if (propia) anotarPorElProveedor(red);
   entrarPorElProveedor = true;
   // El cupón que llegó en el enlace sigue a la persona: se canjea por los caminos de la cuenta del proveedor. Que la sesión propia salga
@@ -850,7 +857,7 @@ function oirLaSesionDeOtraPestana(): void {
 }
 
 /** Abre la ventana de entrar del ingreso propio. */
-function abrirLaVentanaPropia(): void {
+function abrirLaVentanaPropia(pedido: Pedido = {}): void {
   if (entrarNoBajo && !ingresoPropio) {
     noBajoLaUltima = "propia";
     return void volverAEntrar();
@@ -869,7 +876,7 @@ function abrirLaVentanaPropia(): void {
       // Llegó con un sorteo en marcha y no se abre encima: quien la pidió lo sabe al final.
       if (!espera.termino()) return dejarEntrarParaElFinal(false);
       soltarElFinal();
-      m.abrirLaVentana(puenteDelIngreso());
+      m.abrirLaVentana(puenteDelIngreso(), "entrar", undefined, pedido);
     },
     (e: unknown) => {
       espera.termino();
@@ -885,7 +892,7 @@ function abrirLaVentanaPropia(): void {
  * aunque vuelva internet: el próximo toque en Entrar va derecho a la vuelta (`volverAEntrar`).
  */
 let entrarNoBajo = false;
-/** La ventana del último toque en Entrar, si no bajó: la de Tinkazo o la de siempre (`openPicker`). Con otro toque se empieza de nuevo. */
+/** La ventana del último toque en Entrar, si no bajó: la de Tinkazo o la del proveedor (`openPicker`). Con otro toque se empieza de nuevo. */
 let noBajoLaUltima: "propia" | "siempre" | null = null;
 
 /**
@@ -924,7 +931,7 @@ interface EsperaDeEntrar {
   /** Bajó, o falló: el aviso de que tarda se va. Devuelve si la ventana se puede abrir ahora. Cerrar ese aviso no es dejar de quererla. */
   termino(): boolean;
 }
-/** La ventana de entrar que está bajando ahora, la de Tinkazo o la de siempre. */
+/** La ventana de entrar que está bajando ahora, la de Tinkazo o la del proveedor. */
 let esperaDeEntrar: EsperaDeEntrar | null = null;
 
 /** Desde un toque en Entrar: si a los segundos la ventana no bajó, lo dice con qué hacer. Si llega después, el aviso se va solo. */
@@ -963,7 +970,7 @@ function decirQueNoBajo(e: unknown, alTocar: MomentoDelSorteo): void {
   else dejarEntrarParaElFinal(sePuedeDecir(alTocar));
 }
 
-/** El aviso, en el primer toque: sin internet dice eso y qué hacer. Lo usan la ventana de Tinkazo y la de siempre. */
+/** El aviso, en el primer toque: sin internet dice eso y qué hacer. Lo usan las dos. */
 function avisarQueEntrarNoBajo(e?: unknown, sinInternet = navigator.onLine === false): void {
   soltarElFinal();
   notice(t(sinInternet ? "loginSinInternet" : "loginAbrirFallo"), true, () => void volverAEntrar(), true, sinInternet ? t("clProbarDeNuevo") : undefined);
@@ -995,6 +1002,9 @@ function decirAlFinal(): void {
   else avisoDelFinal = notice(t("loginYaSePuede"), "listo", () => void entrar(), true, t("cuentaEntrar"));
 }
 
+/** El aviso que está a la vista. La línea que lleva de vuelta a un premio (`cobro.ts`) no es un aviso: es el único camino a su código. */
+const AVISO = ".wallet-notice:not([data-cobro])";
+
 /**
  * Con un sorteo en marcha la página no se recarga (`docs/ux.md`, principio 9): se cortaría. El aviso de Entrar, con su botón, sale con el
  * resultado ya cerrado. `decir`: la persona acaba de tocar, y se le contesta que primero termine este sorteo.
@@ -1008,7 +1018,7 @@ function dejarEntrarParaElFinal(decir: boolean): void {
     const ahora = momentoDelSorteo();
     // Lo que se le contestó con la lista sellada ya cumplió: no queda encima del show ni de quien gana.
     if (ahora === "corre" || ahora === "show") avisoDelFinal?.remove();
-    const otro = document.querySelector(".wallet-notice");
+    const otro = document.querySelector(AVISO);
     const quieta = ahora === "libre" && estabaLibre;
     estabaLibre = ahora === "libre";
     // No tapa el aviso de otra cosa.
@@ -1056,16 +1066,20 @@ async function volverAEntrar(): Promise<void> {
   // Mientras miraba empezó un sorteo: no se corta con una recarga ni se le dice nada en el medio.
   if (momentoDelSorteo() !== "libre") return dejarEntrarParaElFinal(false);
   if (contesta === "si") return recargarParaEntrar();
-  if (contesta === "tarda") notice(t("loginLento"), true, recargarParaEntrar);
+  if (contesta === "tarda") notice(t("loginLento"), true, () => recargarParaEntrar());
   else avisarQueEntrarNoBajo(undefined, true);
   document.querySelector<HTMLElement>(".wallet-notice.bad button")?.focus({ preventScroll: true });
 }
 
-/** Guarda la lista y recarga, con la ventana de entrar pedida para la página nueva. Con un sorteo en marcha, no. */
-function recargarParaEntrar(): void {
+/**
+ * Guarda la lista y recarga, con la ventana de entrar pedida para la página nueva. Con un sorteo en marcha, no. `sigue`: vuelve a las
+ * billeteras, que es donde estaba, y con lo que decía la ventana.
+ */
+function recargarParaEntrar(sigue?: Pedido): void {
   const ahora = momentoDelSorteo();
   if (ahora !== "libre") return dejarEntrarParaElFinal(sePuedeDecir(ahora));
   guardarBorrador();
+  if (sigue) guardarLoQuePedia(sigue);
   try {
     sessionStorage.setItem(MARCA_INGRESAR, "1");
     // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
@@ -1144,13 +1158,13 @@ export async function frenarPorOtraRed(): Promise<boolean> {
  */
 function avisarOtraRed(): void {
   const etiqueta = t(network.name === "mainnet" ? "walletNetLabelMain" : "walletNetLabelTest");
-  notice(`${t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))} ${t("otraRedComoCambiar").replace("{etiqueta}", etiqueta)}`, true, undefined, false);
+  const aviso = notice(`${t("sealModeOtraRed").replace("{modo}", t(modeNameKey(network.name)))} ${t("otraRedComoCambiar").replace("{etiqueta}", etiqueta)}`, true, undefined, false);
   // Marcado, para que se vaya solo en cuanto la billetera esté en la red del modo (`render`).
-  document.querySelector(".wallet-notice")?.classList.add("otra-red");
+  aviso.classList.add("otra-red");
   const destino = networkOfPassphrase(fraseDeLaBilletera);
   if (!destino || destino === network.name) return;
   const pasar = button(t(destino === "mainnet" ? "modeSwitchToOfficial" : "modeSwitchToTest"), "ghost", () => void import("./modo-ui").then((m) => m.pasarAModo(destino)));
-  document.querySelector(".wallet-notice .wallet-notice-acciones")?.prepend(pasar);
+  aviso.querySelector(".wallet-notice-acciones")?.prepend(pasar);
 }
 
 /** Vuelve a pintar la puerta: al entrar al ensayo, que no pide cuenta. */
@@ -1170,7 +1184,7 @@ let conectando = false;
 let cancelarEntrada: (() => void) | null = null;
 const esCancelada = (e: unknown): boolean => e instanceof Error && e.message === "login-cancelled";
 /** La billetera de Google, con lo que avisa mientras entra (`connect` de wallet-pollar.ts), sin traer el módulo. */
-type PollarConAvisos = { connect(avisos: { terminando?: (cancelar: () => void) => void }): Promise<string> };
+type PollarConAvisos = { connect(avisos: { empezo?: (cancelar: () => void) => void; terminando?: (cancelar: () => void) => void }): Promise<string> };
 
 /** La ventana de Google ya se cerró y falta terminar de entrar: se pinta la cabecera y la puerta con Cancelar. */
 function alTerminar(cancelar: () => void): void {
@@ -1180,11 +1194,6 @@ function alTerminar(cancelar: () => void): void {
   // La puerta y el chip se rearman enteros, y un nodo nuevo no siempre se anuncia: lo dice la región viva de la cabecera.
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = t("loginTerminando");
-}
-
-/** Cancela la entrada que se está terminando: el Cancelar de la portada (`cancelar-en-portada.ts`) es el de la puerta. */
-export function cancelarLaEntrada(): void {
-  cancelarEntrada?.();
 }
 
 /** La entrada terminó sin cuenta (cancelada o con un error): la región viva no queda diciendo Terminando de entrar. */
@@ -1211,8 +1220,6 @@ async function esperarLaRetoma(): Promise<void> {
 }
 /** Para quien tiene que saber si había una sesión guardada antes de pedir que se entre (la noticia del premio). */
 export const trasLaRetoma = (): Promise<void> => retomaTerminada;
-/** Se llegó con ganas de entrar pero sin un toque (el final de la demo o del ensayo): la ventana de Google no se abre sola. */
-let pidiendoEntrar = false;
 /** La cuenta se acaba de abrir: la cabecera aparece con un pulso corto. */
 let recienEntro = false;
 
@@ -1225,18 +1232,6 @@ function haySesionGuardada(): boolean {
 }
 
 /**
- * Oficial, si se está en Prueba y en este navegador quedó una cuenta de Oficial: la ventana de entrar ofrece ir hasta ella
- * con un botón secundario. Una cuenta guardada de Prueba no se ofrece desde Oficial (18 de diciembre de 2026): quien
- * alguna vez ensayó no tiene por qué volver ahí, y para practicar está Sortear en Prueba.
- */
-function modoConCuentaGuardada(): NetworkName | null {
-  if (network.name === "mainnet" || !hayModoOficial) return null;
-  // Con el ingreso propio (#557), la sesión propia guardada en Oficial también es una cuenta que espera allá.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioEnLaPagina("mainnet") && hayIngresoPropioGuardado("mainnet")) return "mainnet";
-  return hayCuentaGuardada("mainnet") ? "mainnet" : null;
-}
-
-/**
  * El momento del sorteo para la caja de fondos: con el ingreso propio, el de su tecla (`src/ingreso/tecla.ts`). Sin esa bandera ese
  * módulo no viaja en el armado, y el momento es el de la lista sellada, como en el resto de la página.
  */
@@ -1246,7 +1241,7 @@ const enElMomentoDelSorteo = (): boolean =>
 /** El navegador de una app, donde Google no deja entrar (src/navegador.ts). */
 export const enNavegadorDeApp = (): boolean => typeof navigator !== "undefined" && esDeApp(navigator.userAgent);
 
-/** Si "Entrar con Google y sortear" va directo a Google: hay Pollar y no es el navegador de una app. */
+/** Si el Google del proveedor anda acá: hay Pollar y no es el navegador de una app. */
 export const entraConGoogle = (): boolean => hasPollarKey(network.name) && !enNavegadorDeApp();
 
 /** Quien entra va a sortear: al volver del login, incluso del redirect de Google, la página abre la herramienta. */
@@ -1259,22 +1254,15 @@ function marcarQueVaASortear(): void {
 }
 
 /**
- * "Entrar con Google y sortear": directo a Google, sin la ventana de cuatro
- * caminos (diseño del onboarding, 22 de octubre de 2026: la ventana era la
- * primera duda, con 157 palabras en el celular). Sin Pollar (local, vistas
- * previas) o desde el navegador de una app, la ventana de siempre, con el
- * correo primero. Mientras Google abre su ventana la cabecera y los botones de
- * entrar dicen "Conectando…" (`pintarCuenta`); si el navegador la bloquea o la
- * persona la cierra, la pantalla lo dice y se puede volver a intentar.
+ * Entrar, desde cualquier botón que lleve a eso: la ventana de entrar, en los dos modos. Directo a Google va solo quien ya tocó el botón de
+ * Google de otro lado: el panel de una campaña que acepta solo Google (`soloGoogle`), y seguir por la cuenta del proveedor. Mientras Google
+ * abre su ventana la cabecera dice "Conectando…" (`pintarCuenta`). Si el navegador la bloquea o la persona la cierra, se dice y se puede
+ * volver a intentar.
  *
- * Si la sesión guardada todavía está volviendo, se espera a que termine la primera mirada de la retoma (ocho segundos
- * como mucho), con cuenta o sin ella: abrir Google a ciegas dejaba a quien tenía una sesión válida con una ventana de
- * ingreso nueva. Hasta el 26 de octubre de 2026 se mandaba a la persona a la
- * herramienta a mirar "Retomando tu cuenta…" hasta ocho segundos, y si la marca
- * era vieja caía en "Para sellar, entrá con tu cuenta" sin que Google se
- * hubiera abierto nunca: "Entrar con Google a veces lleva al sorteo sin pasar por Pollar".
+ * Si la sesión guardada todavía está volviendo, se espera a que termine la primera mirada de la retoma (ocho segundos como mucho), con cuenta
+ * o sin ella: quien tiene una sesión válida entra solo, sin una ventana de ingreso nueva.
  */
-export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boolean } = {}): Promise<void> {
+export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boolean; cupon?: boolean } = {}): Promise<void> {
   // Con la sesión propia adentro, entrar con Google (el panel de una campaña) es entrar con la cuenta del proveedor, que es la que
   // tiene dirección: se sigue por ella con la sesión propia guardada, y no queda un botón que no hace nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && opciones.soloGoogle === true && !conectando) return seguirPorElProveedor(true);
@@ -1283,29 +1271,31 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !entrarPorElProveedor && opciones.soloGoogle !== true && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
     await esperarLaRetoma();
-    if (!session && !conectando) abrirLaVentanaPropia();
+    if (!session && !conectando) abrirLaVentanaPropia(opciones.cupon ? { cupon: true } : {});
     return;
   }
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) entrarPorElProveedor = false;
+  // Directo a Google, con el gesto de su propio botón: seguir por el proveedor, o el panel de una campaña que solo acepta Google. Todas las
+  // demás puertas abren la ventana de entrar, en los dos modos.
+  const directo = opciones.soloGoogle === true || entrarPorElProveedor;
+  entrarPorElProveedor = false;
   // Va directo a Google aunque quede una cuenta guardada en el otro modo (18 de diciembre de 2026): ir a ella es un botón
   // secundario de la ventana de entrar, fuera de este camino.
   // Quien entra va a sortear: al terminar, la página abre la herramienta (main.ts).
   marcarQueVaASortear();
   await esperarLaRetoma();
   if (session || conectando) return;
-  if (!entraConGoogle()) {
-    await openPicker();
+  if (!directo || !entraConGoogle()) {
+    await openPicker({ ...(directo ? { cuenta: "proveedor" as const } : {}), ...(opciones.cupon ? { cupon: true } : {}) });
     return;
   }
   // Y con la lista que estaba armando: al volver de Google, sigue ahí.
   guardarBorrador();
-  pidiendoEntrar = false;
   conectando = true;
   pintarCuenta();
   try {
     const [w, { pollarWallet }] = await Promise.all([lite(), import("../stellar/wallet-pollar")]);
     const address = await pollarWallet.connect({ terminando: alTerminar });
-    await afterConnect(w, pollarWallet, address, "google", document.createElement("div"), () => undefined, opciones.conTerminos === true);
+    await afterConnect(w, pollarWallet, address, "google", null, opciones.conTerminos === true);
   } catch (e) {
     // Cancelar mientras se terminaba de entrar no es un error: la puerta vuelve a como estaba, sin aviso.
     if (!esCancelada(e)) {
@@ -1331,35 +1321,12 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
 }
 
 /**
- * Se llegó con ganas de entrar pero sin un toque: el final de la demo o del ensayo ("Entrar y sortear" / "Sortear con
- * mi lista") abre la herramienta en otra carga, y sin un gesto en esta página el navegador bloquea la ventana de
- * Google. En vez de intentar y que no pase nada, la puerta dice lo que hay que hacer ("Para sortear con tu lista, entrá
- * con Google: es gratis y tu cuenta se crea sola.") y deja un solo botón, con el foco: Enter y se abre, con su gesto.
- * Con la ventana de la propia página (sin Google) no hace falta: se abre sola.
+ * Se llegó con ganas de entrar: el final de la demo o del ensayo ("Entrar y sortear" / "Sortear con mi lista") abre la herramienta en otra
+ * carga, y ahí se abre la ventana de entrar. Quien tiene su sesión guardada no la ve mientras se retoma. `sigue`: volvió de instalar su
+ * billetera, y la ventana se abre donde estaba, también con una cuenta adentro: la había pedido así.
  */
-export function pedirEntrar(): void {
-  if (session) return;
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !alPremioPorElProveedor()) {
-    // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
-    void esperarLaRetoma().then(() => (session ? undefined : abrirLaVentanaPropia()));
-    return;
-  }
-  if (!entraConGoogle()) {
-    void openPicker();
-    return;
-  }
-  void (async () => {
-    await esperarLaRetoma();
-    if (session) return;
-    pidiendoEntrar = true;
-    // La cabecera también: sin repintarla, el chip seguía diciendo en qué otro modo está la cuenta.
-    pintarCuenta();
-    applyGate();
-    const alBoton = (): void => document.querySelector<HTMLElement>("#gate button")?.focus({ preventScroll: true });
-    alBoton();
-    // La retoma todavía sigue: mientras tanto la puerta dice que retoma y no tiene botón. Cuando se suelta, el foco va a Entrar.
-    if (retomando) void retomaTerminada.then(() => (!session && pidiendoEntrar ? alBoton() : undefined));
-  })();
+export function pedirEntrar(sigue?: Pedido): void {
+  void esperarLaRetoma().then(() => (session && !sigue ? undefined : openPicker(sigue)));
 }
 
 /** Esta pestaña es la ventana de Google que abrió la página de una campaña: la herramienta no es para usarla acá. */
@@ -1399,7 +1366,7 @@ export function initWalletUI(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) retomando = true;
   // Sin la sesión propia, la del proveedor con Google que quedó en el navegador no se retoma: la cabecera no dice que retoma.
   const sinElGoogleDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !conPropia && !conElProveedor && quedoElGoogleDelProveedor();
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) retomando = anchoringAvailable && !ventanaDeGoogle && (loadSessionKind(network.name) === "guest" || loadSessionKind(network.name) === "freighter");
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) retomando = anchoringAvailable && !ventanaDeGoogle && ["guest", "freighter", "billetera"].includes(loadSessionKind(network.name) ?? "");
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca()) oirLaSesionDeOtraPestana();
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor()) {
     oirQueSeCerroElProveedor();
@@ -1415,7 +1382,7 @@ export function initWalletUI(): void {
   document.addEventListener(AVISO_SIN_CUENTA, () => {
     applyGate();
     refreshFreezeLabel();
-    pintarFranja(() => void openPicker((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() ? {} : { otras: true }));
+    pintarFranja(() => void openPicker());
   });
   const fin = (): void => {
     if (!retomando) return;
@@ -1428,7 +1395,8 @@ export function initWalletUI(): void {
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conPropia) {
     // Si la sesión propia no se retoma (no sirve, o su módulo no baja), sigue la retoma de siempre de las otras cuentas.
     const deSiempre = (): void => void Promise.allSettled([restorePollar(fin), restoreSession()]).then(fin);
-    void conSalida(
+    // Desde ya, lo que se abre solo en la herramienta espera a lo que el ingreso tenga que ofrecer (`oferta-de-entrada.ts`).
+    anotarLaOferta(conSalida(
       import("../ingreso/entrada"),
       (m) => {
         ingresoPropio = m;
@@ -1436,7 +1404,7 @@ export function initWalletUI(): void {
         else deSiempre();
       },
       deSiempre,
-    );
+    ));
   } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && conElProveedor) {
     retomarElProveedor(fin);
   } else if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sinElGoogleDelProveedor) {
@@ -1509,11 +1477,13 @@ async function restoreSession(): Promise<void> {
       clearSessionKind(network.name);
       return;
     }
+    // Otra billetera propia vuelve con la cuenta anotada al entrar, sin abrirla: lo que firme después se compara con esa cuenta.
+    const propia = pick === "billetera" ? (await import("../stellar/billeteras")).retomarBilletera(...loadBilletera(network.name)) : null;
     // La cuenta de prueba arma su par de llaves con el SDK; Freighter no lo necesita.
-    const wallet = pick === "guest" ? (await loadWallets()).guestWallet : w.freighterWallet;
+    const wallet = pick === "guest" ? (await loadWallets()).guestWallet : pick === "billetera" ? propia : w.freighterWallet;
     // restore() nunca crea cuenta ni llama al grifo: solo lee lo ya guardado.
-    const address = await wallet.restore();
-    if (!address) {
+    const address = propia ? propia.address : wallet && "restore" in wallet ? await wallet.restore() : null;
+    if (!wallet || !address) {
       clearSessionKind(network.name);
       return;
     }
@@ -1550,7 +1520,7 @@ async function entrarAPracticar(): Promise<void> {
   try {
     const wallet = (await loadWallets()).guestWallet;
     const address = await wallet.connect();
-    await afterConnect(w, wallet, address, "guest", document.createElement("div"), () => undefined, false);
+    await afterConnect(w, wallet, address, "guest", null, false);
   } catch (e) {
     notice(await walletErrorText(e), true);
   } finally {
@@ -1576,17 +1546,21 @@ async function sePuedePracticar(): Promise<boolean> {
 /** Va a practicar: el aviso y la ventana se van, y la página recarga en Prueba con la cuenta de prueba. Con cuenta abierta, nada. */
 function irAPracticar(cerrarVentana?: () => void): void {
   if (session) return;
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   cerrarVentana?.();
   void import("./modo-ui").then((m) => m.practicarEnPrueba());
 }
 
-/** Deja la wallet como activa y pinta la sesión. Lo comparten conectar y retomar. */
+/**
+ * Deja la wallet como activa y pinta la sesión. Lo comparten conectar y retomar. `enSuVentana`: se está entrando desde la ventana de entrar, que
+ * se cierra sola al terminar: puede faltar cargar la cuenta (`afterConnect`).
+ */
 async function activate(
   w: LiteModule,
   wallet: import("../stellar/wallet-lite").WalletAdapter,
   address: string,
   restoring = false,
+  enSuVentana = false,
 ): Promise<void> {
   const passphrase = await wallet.networkPassphrase();
   // Otra vía (retomar Google, o conectar a mano) pudo ganar mientras esperábamos.
@@ -1605,14 +1579,16 @@ async function activate(
     ...(prof ? { name: prof.name, avatar: prof.avatar, mail: prof.mail } : {}),
     aMano: wallet.kind === "external" && (wallet as { submitsItself?: unknown }).submitsItself !== true,
   };
-  pidiendoEntrar = false;
+  // Volvió la sesión guardada con la ventana de entrar abierta: ya hay alguien adentro.
+  if (restoring) laVentana?.cerrar(true);
   // Con el ingreso propio, una cuenta que se abre con la sesión propia guardada es la que la persona eligió en este navegador: al
   // recargar se retoma esa, y la propia queda guardada (`por-el-proveedor.ts`).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !restoring && ingresoPropioAca() && hayPropiaGuardada()) anotarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
   // Y cuál es esa cuenta: con ella, Mis sorteos muestra también lo sellado con la sesión propia (`history.ts`).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && !restoring && ingresoPropioAca() && hayPropiaGuardada()) anotarLaCuentaDelProveedor(network.name === "mainnet" ? "mainnet" : "testnet", address);
-  // Con alguien adentro, la ventana de entrar del ingreso propio que haya quedado abierta ya no tiene nada que hacer.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropio) ingresoPropio.cerrarLaVentanaDeEntrar();
+  // Con alguien adentro, la ventana de entrar del ingreso propio que haya quedado abierta ya no tiene nada que hacer. La que lo está haciendo
+  // entrar no: cerrada acá, parecía que la persona se había arrepentido y no se le ofrecía cargar su cuenta.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropio && !enSuVentana) ingresoPropio.cerrarLaVentanaDeEntrar();
   // Otra cuenta, otra entrada: lo que esperaba la anterior (su reloj, su anuncio callado) ya no vale.
   soltarLaEntrada();
   // Una cuenta que se acaba de abrir se nota: la cabecera aparece con un pulso y una línea lo dice. Retomar una
@@ -1756,7 +1732,8 @@ function revisarLaCuentaOficial(origen: "entrada" | "retomar"): void {
 function anunciarEntrada(): void {
   const e = estadoDeLaCuenta();
   if (e.estado !== "dentro") return;
-  const texto = t(claveDelAviso(e)).replace("{n}", e.nombre);
+  // Entraste con Varial, o con el nombre de la billetera que sea.
+  const texto = t(claveDelAviso(e)).replace("{n}", e.nombre).replace("Varial", e.marca ?? "Varial");
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = texto;
   if (e.via === "prueba" || yaEntrasteSeVe(document.getElementById("ya-entraste"))) return;
@@ -1785,7 +1762,6 @@ async function restorePollar(alTardar: () => void): Promise<void> {
     // abierta, gana la entrada que ya está.
     if (session || conectando) return;
     setActiveWallet(pollarWallet);
-    pidiendoEntrar = false;
     // Con la cuenta de vuelta, la marca de sesión de Google queda guardada, como al entrar: la cabecera de las páginas de
     // lectura la mira para no ofrecer Entrar. Sin cuenta no se guarda nada (el borrado de arriba sigue valiendo).
     saveSessionKind("google", network.name);
@@ -1797,6 +1773,8 @@ async function restorePollar(alTardar: () => void): Promise<void> {
       ...(prof ? { name: prof.name, avatar: prof.avatar, mail: prof.mail } : {}),
       aMano: false,
     };
+    laVentana?.cerrar(true);
+    if (pollarWallet.label === "Email") anotarQueEntroConCorreo(network.name);
     render();
     refreshFreezeLabel();
     precargarSello();
@@ -1840,9 +1818,8 @@ function render(): void {
     quitarSalidasViejas();
   }
   applyGate();
-  // Con el ingreso propio, la ventana de entrar de Tinkazo, como todo lo que lleva a entrar: Google en un toque, y las otras formas en
-  // Más formas, dentro de esa misma ventana.
-  pintarFranja(() => void openPicker((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() ? {} : { otras: true }));
+  // Con el ingreso propio, la ventana de entrar de Tinkazo, como todo lo que lleva a entrar.
+  pintarFranja(() => void openPicker());
   // La página decide con esto si muestra la portada o la herramienta.
   document.dispatchEvent(new CustomEvent<string | null>("tinkazo:sesion", { detail: session?.address ?? null }));
   // Mis sorteos, recién con una cuenta. Sin ella no hay nada que mostrar: la
@@ -2026,28 +2003,20 @@ function applyGate(): void {
     if (!(sellar as HTMLButtonElement).disabled) refreshFreezeLabel();
   }
   // La línea que pedía entrar encima de "Pegar lista" ya no va: el botón de la cabecera y el de sellar lo piden. Queda
-  // solo para lo que pasa ahora: retomar la sesión, conectar o pedir el toque que el navegador exige.
-  // En qué otro modo quedó la cuenta ya no lo dice una línea acá: lo ofrece la ventana de entrar, con su botón (`irAlOtroModo`).
-  if (!locked || !(retomando || conectando || pidiendoEntrar)) {
+  // solo para lo que pasa ahora: retomar la sesión o conectar.
+  if (!locked || !(retomando || conectando)) {
     gate.style.display = "none";
     return;
   }
-  // Una línea, no una caja: la caja amarilla ocupaba 374 de 844 px del celular,
-  // hablaba de grabar en Stellar y de a quién atribuirlo, y dejaba "Sellar la
-  // lista" una pantalla más abajo (diseño del onboarding, 22 de octubre de
-  // 2026). La cuenta se resuelve al principio, desde la portada; acá queda la
-  // línea con su botón secundario.
-  // La puerta se vuelve a armar cada vez que cambia algo de la cuenta (el idioma, entrar, el ensayo): si el botón tenía el
-  // foco, el botón nuevo lo recibe. Sin esto, "Entrar" desde una página de lectura dejaba el foco en el aire en cuanto
-  // la herramienta terminaba de armarse (pedirEntrar).
+  // Una línea, no una caja: lo que está pasando con la cuenta. Entrar se ofrece en la cabecera y en la tecla.
+  // La puerta se vuelve a armar cada vez que cambia algo de la cuenta (el idioma, entrar, el ensayo): si Cancelar tenía el
+  // foco, el nuevo lo recibe.
   const teniaElFoco = gate.contains(document.activeElement);
   gate.replaceChildren();
   const p = document.createElement("p");
-  // Retomando o conectando no se ofrece nada.
-  const ocupada = retomando || conectando;
-  p.textContent = t(retomando ? "gateRetomando" : conectando ? (cancelarEntrada ? "loginTerminando" : "connecting") : "cuentaPideGoogle");
+  p.textContent = t(retomando ? "gateRetomando" : cancelarEntrada ? "loginTerminando" : "connecting");
   gate.appendChild(p);
-  gate.classList.toggle("retomando", ocupada);
+  gate.classList.add("retomando");
   // Terminando de entrar, lo único que se puede hacer es cancelar: le pide al SDK que pare y la puerta vuelve a como estaba.
   const cancelar = conectando ? cancelarEntrada : null;
   if (cancelar) {
@@ -2057,26 +2026,13 @@ function applyGate(): void {
     // También sin foco en ningún lado: al pasar a Conectando la puerta se rearmó sin botón y el foco se perdió.
     if (teniaElFoco || sinFoco()) b.focus({ preventScroll: true });
   }
-  if (!ocupada) {
-    const ir = button(t("cuentaPideEntrar"), "ghost", () => void entrar({ conTerminos: true }));
-    ir.type = "button";
-    gate.appendChild(ir);
-    // Este botón va directo a Google, sin la ventana de entrar: los términos que se aceptan al entrar van con él.
-    if (network.name === "mainnet") {
-      const terminos = document.createElement("p");
-      terminos.className = "login-terminos";
-      terminos.innerHTML = t("entrarTerminos");
-      gate.appendChild(terminos);
-    }
-    if (teniaElFoco) ir.focus({ preventScroll: true });
-  }
   gate.style.display = "";
 }
 
 /* -------------------------------------------------------------------- grifo */
 
 /**
- * El paso del grifo, dentro del mismo diálogo de conectar.
+ * El paso del grifo, en su ventana, apenas se cierra la de entrar.
  *
  * Una cuenta recién creada no tiene con qué pagar la comisión, y ese era el
  * primer muro. Aparece acá, con la persona todavía mirando el diálogo, en vez
@@ -2087,14 +2043,34 @@ function applyGate(): void {
  * pagar la comisión por la app, y si no puede, sellar lo resuelve solo en
  * testnet y lo avisa al final (ver `conFondos` en anchor.ts).
  */
-function showFundStep(back: HTMLElement, address: string): void {
-  const card = back.querySelector<HTMLElement>(".modal-card");
-  if (!card) {
+function abrirPasoDeFondos(address: string): void {
+  const back = document.createElement("div");
+  back.className = "modal-back";
+  const card = document.createElement("div");
+  card.className = "modal-card login";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-label", t(network.name === "testnet" ? "fundTitle" : "fundTitleMain"));
+  card.tabIndex = -1;
+  back.append(card);
+  const alTeclado = (e: KeyboardEvent): void => {
+    if (e.key === "Escape") return cerrar();
+    if (e.key !== "Tab") return;
+    const van = [...card.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")], ultimo = van[van.length - 1], sale = e.shiftKey ? van[0] : ultimo;
+    if (document.activeElement !== sale && card.contains(document.activeElement)) return;
+    e.preventDefault();
+    (e.shiftKey ? ultimo : van[0])?.focus();
+  };
+  const cerrar = (): void => {
+    document.removeEventListener("keydown", alTeclado, true);
     back.remove();
+    // Queda en la página por si quiere volver, pero ya lo vio.
     void refreshFunds();
-    return;
-  }
-  card.innerHTML = "";
+    document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.focus({ preventScroll: true });
+  };
+  document.addEventListener("keydown", alTeclado, true);
+  cerrarAlTocarElFondo(back, cerrar);
+  document.body.append(back);
   const box = document.createElement("div");
   box.className = "fund";
   box.style.boxShadow = "none";
@@ -2108,11 +2084,7 @@ function showFundStep(back: HTMLElement, address: string): void {
   close.className = "mini";
   close.style.marginTop = "14px";
   close.textContent = t("fundLater");
-  close.addEventListener("click", () => {
-    back.remove();
-    // Queda en la página por si quiere volver, pero ya lo vio.
-    void refreshFunds();
-  });
+  close.addEventListener("click", cerrar);
   card.appendChild(close);
   (card.querySelector<HTMLElement>("button") ?? card).focus();
 }
@@ -2146,6 +2118,8 @@ async function refreshFunds(forzar = false): Promise<void> {
     esconderFondos(box);
     return;
   }
+  // Mientras bajaba lo que lee el saldo se pudo salir.
+  if (!session) return esconderFondos(box);
   const bal = await xlmBalance(session.address);
   // La de quien ya salió en otra pestaña no se muestra (#718).
   if (!session || laCuentaEstaTapada()) return;
@@ -2358,7 +2332,7 @@ async function salidaDe(e: unknown, paso: PasoDelIngreso, cerrarVentana?: () => 
 function seguirSinCuenta(cerrarVentana?: () => void): void {
   if (!elegirSinCuenta(session !== null)) return;
   anunciarFranja();
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   cerrarVentana?.();
   // Desde la portada ("Entrar con Google y sortear") la herramienta todavía no está a la vista.
   if (document.body.dataset.vista !== "app") {
@@ -2398,20 +2372,6 @@ function quitarSalida(err: HTMLElement): void {
   if (caja?.classList.contains("login-salida")) caja.remove();
 }
 
-/**
- * La salida llega después del error: el chequeo de internet puede tardar hasta seis segundos y el error no espera. Cada
- * error de un formulario lleva un número de versión, y la salida solo se suma si sigue siendo el mismo error.
- */
-const versionDelError = new WeakMap<HTMLElement, number>();
-const versionDe = (err: HTMLElement): number => versionDelError.get(err) ?? 0;
-const nuevaVersion = (err: HTMLElement): void => void versionDelError.set(err, versionDe(err) + 1);
-
-/** La persona volvió a escribir o a mandar: la salida del error de antes ya no va, y si todavía viene en camino, tampoco. */
-function soltarSalida(err: HTMLElement): void {
-  nuevaVersion(err);
-  quitarSalida(err);
-}
-
 /** Pone en un aviso el título, la línea y el botón de seguir sin cuenta, donde estaba la frase de siempre. */
 function sumarSalidaAlAviso(aviso: HTMLElement, e: unknown, paso: PasoDelIngreso, cerrarVentana?: () => void): Promise<void> {
   return salidaDe(e, paso, cerrarVentana).then((salida) => {
@@ -2432,11 +2392,10 @@ function sumarSalidaAlAviso(aviso: HTMLElement, e: unknown, paso: PasoDelIngreso
   });
 }
 
-/** Lo mismo para el error de un formulario de ingreso: se suma la salida solo si sigue siendo el mismo error. */
-async function sumarSalidaAlError(err: HTMLElement, e: unknown, paso: PasoDelIngreso, cerrarVentana: () => void): Promise<void> {
-  const version = versionDe(err);
+/** Lo mismo para el error que se lee en la ventana de entrar. La salida llega después del error, y se suma solo si `sigue` siendo el mismo. */
+async function sumarSalidaAlError(err: HTMLElement, e: unknown, paso: PasoDelIngreso, cerrarVentana: () => void, sigue: () => boolean): Promise<void> {
   const salida = await salidaDe(e, paso, cerrarVentana);
-  if (!salida || versionDe(err) !== version || err.hidden || !err.isConnected || session || sinCuentaElegido()) return;
+  if (!salida || !sigue() || err.hidden || !err.isConnected || session || sinCuentaElegido()) return;
   quitarSalida(err);
   const linea = spanDe("ingreso-salida-l", lineaDeSalida(salida));
   pasarCodigo(err, linea);
@@ -2459,91 +2418,88 @@ function quitarSalidasViejas(): void {
     if (!caja) continue;
     const err = caja.previousElementSibling;
     caja.remove();
-    if (err instanceof HTMLElement) err.hidden = true;
+    if (err instanceof HTMLElement && !err.closest(".ent-velo")) err.hidden = true;
   }
 }
 
-interface Option {
-  label: string;
-  /** Lo que se lee al pasar el mouse: el detalle que la ventana ya no escribe. */
-  hint: string;
-  icon: keyof typeof ICONS;
-  /** Al lado del nombre, en chiquito: "Varial", "testnet". */
-  small?: string;
-  pick: "freighter" | "guest" | "google" | null;
-  href?: string;
-}
-
-/**
- * Los íconos de la ventana de ingreso. El de Google es el oficial, de cuatro
- * colores: así lo reconoce cualquiera de un vistazo.
- */
-const ICONS = {
-  google:
-    '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
-  wallet:
-    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M15.5 14.5h2.5"/></svg>',
-  test:
-    '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6l-5.2 9.1A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.9L14 9V3"/><path d="M7.4 15h9.2"/></svg>',
-} as const;
-
-const SHIELD =
-  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg>';
-const CLOSE =
-  '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-/** La llama del logo, la misma de la cabecera. */
-const LLAMA =
-  '<svg viewBox="-1 -3 24 28" aria-hidden="true"><rect x="2" y="11" width="16" height="7"/><rect x="15" y="3" width="4" height="10"/><rect x="14" y="0" width="8" height="4"/><rect x="20" y="-2" width="2" height="3"/><rect x="3" y="18" width="2.5" height="6"/><rect x="8" y="18" width="2.5" height="6"/><rect x="12.5" y="18" width="2.5" height="6"/><rect x="16" y="18" width="2.5" height="6"/><rect x="0" y="9" width="3" height="4"/></svg>';
-
-/** Un correo con forma de correo. Pollar revisa el resto. */
-const mailOk = (s: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
-
-/**
- * Para qué se abre la ventana de ingreso, cuando no es solo entrar: `motivo`
- * reemplaza la línea de "Entrá o creá tu cuenta", y `volverA` recibe el foco al
- * entrar o al cerrar.
- */
+/** Para qué se abre la ventana de entrar, cuando no es solo entrar. */
 export interface Pedido {
+  /** El título, en lugar del de siempre: para qué se entra. */
   motivo?: string;
+  /** Una línea más, si el motivo no alcanza. */
+  detalle?: string;
+  /** Recibe el foco al entrar o al cerrar. */
   volverA?: HTMLElement;
-  /**
-   * La ventana abre con Otras formas de entrar desplegadas: la persona las pidió (el enlace de la portada), el ingreso de
-   * antes falló, o lo que sigue es entrar con el correo o con una billetera propia.
-   */
-  otras?: boolean;
-  /**
-   * Con el ingreso propio (#557): Más formas desde la ventana de entrar de Tinkazo, que ya mostró su botón de Google y la línea de los
-   * términos. La ventana de siempre trae solo el correo y la billetera, sin otro Google (el del proveedor) ni otra línea legal.
-   */
-  desdeLaVentana?: boolean;
+  /** El paso con que se abre: la persona ya eligió con qué entra. */
+  paso?: "correo" | "billetera";
+  /** La cuenta tiene que ser la del proveedor, donde están los dólares: Google es el suyo, con nuestro botón. */
+  cuenta?: "proveedor";
+  /** Hace falta una cuenta con dirección (la sala de equipos): el Google de Tinkazo no la tiene, así que van el del proveedor, el correo y la billetera. */
+  conDireccion?: boolean;
+  /** Entra para usar el cupón que trajo un enlace. Con una billetera propia no se puede, así que no se ofrece. */
+  cupon?: boolean;
 }
 
-/** Ofrece las formas de entrar que tienen sentido en esta red y en este navegador. */
-/** Abre el selector de cuentas. Lo usa también el botón grande de la portada. */
+/** Abre la ventana de entrar. Es la única: la usan todas las puertas. */
 let abriendo = false;
+/** La que abrió esta página, con el Google del proveedor: si la sesión guardada vuelve tarde, se cierra. */
+let laVentana: VentanaDeEntrar | null = null;
 export async function openPicker(pedido: Pedido = {}): Promise<void> {
   // Con un motivo propio (sellar la lista), quien entre no entra para guardar el sorteo de antes.
   if (pedido.motivo) olvidarQueEntraParaElAviso();
-  // Con el ingreso propio, la ventana de entrar de Tinkazo. Más formas (`otras`) sigue abriendo la de siempre.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.otras !== true && !session && !alPremioPorElProveedor()) {
+  // Con el ingreso propio, Google es el de Tinkazo.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && pedido.cuenta !== "proveedor" && !pedido.conDireccion && !session && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
     await esperarLaRetoma();
     // Con una entrada por el proveedor en curso (su ventana abierta), nada encima, como en `entrar`.
-    if (!session && !conectando) abrirLaVentanaPropia();
+    if (!session && !conectando) abrirLaVentanaPropia(pedido);
     return;
   }
-  // La ventana tarda unos segundos en armarse la primera vez: un segundo toque
-  // en ese rato abría otra encima (revisión del 16 de octubre de 2026).
-  // Con la sesión propia adentro, lo que pide la ventana de siempre (la sala de equipos, que necesita una cuenta con dirección) es la
-  // cuenta del proveedor: se sigue por ella con la sesión propia guardada, sin abrir el selector a quien ya está adentro.
-  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && pedido.otras !== true) return seguirPorElProveedor();
-  if (document.querySelector(".modal-card.login")) return;
+  if (pedido.conDireccion && !session) {
+    await esperarLaRetoma();
+    // Volvió una cuenta con dirección: no hay nada que pedir.
+    if (session && !sesionPropiaAdentro()) return;
+  }
+  // Con la sesión propia adentro, lo que pide una cuenta con dirección (la sala de equipos) es la del proveedor: se sigue por ella con la
+  // sesión propia guardada, sin abrir la ventana a quien ya está adentro. Con un motivo, la persona pidió elegir (Usar otra cuenta): ve la
+  // ventana, con lo que cambia y con su correo a mano.
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && !pedido.cuenta && !pedido.paso && !pedido.motivo) return seguirPorElProveedor();
+  if (document.querySelector(".ent-velo") || conectando) return;
+  // La ventana puede tardar en bajar la primera vez: un segundo toque en ese rato abría otra encima (revisión del 16 de octubre de 2026).
   if (abriendo) return esperaDeEntrar?.otroToque();
   abriendo = true;
+  // Quien entra va a sortear: al volver del login, incluso del redirect de Google, la página abre la herramienta y no la portada. Y con la
+  // lista que estaba armando.
+  marcarQueVaASortear();
+  guardarBorrador();
   const espera = avisarSiTarda();
   try {
-    await abrirPicker(pedido);
+    const { abrirEntrada } = await import("../ingreso/escena/ventana");
+    if (!espera.termino()) return dejarEntrarParaElFinal(false);
     soltarElFinal();
+    // A quien vuelve a una cuenta del proveedor que ya existe se le manda el código también a un correo de Google.
+    const vuelve = pedido.cuenta === "proveedor" || pedido.paso === "correo" || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro());
+    const formas = formasDeEntrar(true, vuelve, pedido);
+    // Donde la cuenta tiene que ser la del proveedor, una billetera propia no sirve: ahí no llegan los dólares ni están los sorteos de antes.
+    if (hasPollarKey(network.name) && (pedido.cuenta === "proveedor" || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && alPremioPorElProveedor()))) delete formas.billeteras;
+    laVentana = abrirEntrada({
+      modo: enNavegadorDeApp() && hasPollarKey(network.name) ? "app" : "entrar",
+      formas,
+      enPrueba: network.name !== "mainnet",
+      cupon: pedido.cupon === true || (!pedido.paso && pedido.cuenta !== "proveedor" && traeUnCupon(network.name)),
+      ...(pedido.motivo ? { motivo: pedido.motivo } : {}),
+      ...(pedido.detalle ? { detalle: pedido.detalle } : {}),
+      ...(pedido.paso ? { paso: pedido.paso } : {}),
+      ...(pedido.volverA ? { volverA: pedido.volverA } : {}),
+      enlace: () => urlForMode(location.href, network.name),
+      // Si se cerró sin entrar, quien entre después por otro lado no entra para guardar el sorteo de antes. Si entró, ya se usó.
+      alCerrar: (entro) => {
+        laVentana = null;
+        // Entró con la cuenta que hacía falta: al recargar vuelve esa, y el registro que abrió con ella sigue teniendo de dónde dar los cupones.
+        if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && entro && pedido.conDireccion && ingresoPropioAca()) anotarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
+        olvidarQueEntraParaElAviso();
+      },
+    });
   } catch (e) {
     noBajoLaUltima = "siempre";
     decirQueNoBajo(e, espera.alTocar);
@@ -2553,604 +2509,176 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
   }
 }
 
-async function abrirPicker(pedido: Pedido): Promise<void> {
-  // Quien elige una cuenta va a sortear: al volver del login, incluso del
-  // redirect de Google, la página abre la herramienta y no la portada.
-  marcarQueVaASortear();
-  // Y con la lista que estaba armando: al volver de Google, sigue ahí.
-  guardarBorrador();
-  // Sin el SDK: preguntarle a Freighter si está es hablar con su extensión.
-  const [w, { pollarConfigured }] = await Promise.all([lite(), import("../stellar/wallet-pollar")]);
-  const options: Option[] = [];
-
-  // Google primero, y de lejos: es el camino que funciona sin instalar nada y
-  // el que va a tomar casi todo el mundo. Ofrecer arriba una extensión que la
-  // persona no tiene instalada es mandarla a una tienda antes de dejarla
-  // probar el producto.
-  const pollar = pollarConfigured();
-  if (pollar && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && pedido.desdeLaVentana === true)) {
-    options.push({ label: t("loginGoogle"), hint: t("googleHint"), icon: "google", pick: "google" });
-  }
-  // Freighter contesta en milisegundos si está; si no está, su librería espera
-  // dos segundos enteros antes de rendirse, y la ventana tardaba eso en abrir
-  // cada vez (medición de velocidad del 16 de octubre de 2026). La pregunta se
-  // hace una vez, con la página quieta: casi siempre ya está contestada.
-  const conFreighter = await Promise.race([hayFreighter(), new Promise<boolean>((r) => setTimeout(() => r(false), 400))]);
-  if (conFreighter) {
-    options.push({ label: t("loginWallet"), small: "Varial", hint: t("freighterHint"), icon: "wallet", pick: "freighter" });
-  } else {
-    options.push({
-      label: t("loginWallet"),
-      small: `Varial, ${t("loginInstall")}`,
-      hint: t("freighterInstall"),
-      icon: "wallet",
-      pick: null,
-      href: "https://varialwallet.com/",
-    });
-  }
-  if (w.guestAvailable()) {
-    options.push({ label: t("guestWallet"), small: t("loginTestnet"), hint: t("guestHint"), icon: "test", pick: "guest" });
-  }
-
-  // El correo también es de Pollar: va solo si Pollar está configurado. En Oficial no hay cuenta de prueba: va el enlace
-  // chico para practicar en Prueba.
-  const recordadas = await formasRecordadas(w, pollar, conFreighter);
-  showModal(options, pollar, pedido, { practicar: await sePuedePracticar(), recordadas, otroModo: modoConCuentaGuardada() });
-}
-
-/** Una forma de entrar que no es Google: la que se pliega detrás de Otras formas de entrar. */
-type FormaRecordable = "correo" | "freighter" | "guest";
-
 /**
- * Las formas de entrar que este navegador ya usa en este modo: no se le esconden a quien vuelve. La cuenta de prueba
- * guardada o de la última sesión, Varial si fue la última sesión o ya le dio permiso al sitio, y el correo si la marca de
- * Pollar dice que se entró con correo. A Varial se le pregunta con un tope corto, para no demorar la ventana.
+ * Con qué se entra en este aparato y en este modo, para la ventana de entrar. Lo que acá no anda no viene, y la ventana no lo muestra: el
+ * correo es del proveedor y va donde está su llave, las billeteras dependen del aparato y del modo (`billeteras/catalogo.ts`) y la cuenta de
+ * prueba es de Prueba. Dentro de una app no va ninguna: ahí no se puede abrir su ventana.
+ * `conGoogle`: con el Google del proveedor, que en Prueba es el único. `vuelve`: es para volver a una cuenta del proveedor que ya existe.
+ * `para`: para qué se entra, que se conserva si hay que recargar.
  */
-async function formasRecordadas(w: LiteModule, pollar: boolean, conFreighter: boolean): Promise<Set<FormaRecordable>> {
-  const formas = new Set<FormaRecordable>();
-  const ultima = loadSessionKind(network.name);
-  if (w.guestAvailable() && (w.guestStored() || ultima === "guest")) formas.add("guest");
-  if (conFreighter) {
-    const sinRespuesta = new Promise<boolean>((r) => setTimeout(() => r(false), 400));
-    const conPermiso = ultima === "freighter" || (await Promise.race([w.freighterAllowed().catch(() => false), sinRespuesta]));
-    if (conPermiso) formas.add("freighter");
-  }
-  try {
-    if (pollar && leerMarcaPollar(localStorage, network.name) === "email") formas.add("correo");
-  } catch {
-    /* sin almacenamiento no hay marca */
-  }
-  return formas;
-}
-
-/** Lo que la ventana de ingreso suma debajo de las formas de entrar. */
-interface ExtrasDeLaVentana {
-  /** El botón Sortear en Prueba (solo en Oficial, `sePuedePracticar`). */
-  practicar: boolean;
-  /** El otro modo, si la cuenta quedó abierta ahí: se ofrece ir. */
-  otroModo?: NetworkName | null;
-  /** Lo que este navegador ya usa: queda a la vista aunque Google vaya primero (`formasRecordadas`). */
-  recordadas: Set<FormaRecordable>;
-}
-
-/**
- * La ventana de ingreso, con la forma de la de Pollar (8 de octubre de 2026):
- * el logo arriba, el correo primero, "o seguí con" y los botones de Google y de
- * la wallet, y al pie quién protege la cuenta. Con los colores de Tinkazo.
- *
- * El correo tiene dos pasos dentro de la misma ventana: se pide el código y se
- * escribe el código. La sesión que queda es de Pollar, igual que con Google.
- */
-function showModal(
-  options: Option[],
-  emailOn: boolean,
-  pedido: Pedido = {},
-  extras: ExtrasDeLaVentana = { practicar: false, recordadas: new Set() },
-): void {
-  const back = document.createElement("div");
-  back.className = "modal-back";
-  const card = document.createElement("div");
-  card.className = "modal-card login";
-
-  // Un diálogo de verdad: se anuncia como tal, atrapa el foco, cierra con
-  // Escape y devuelve el foco a donde estaba. Sin esto, con teclado se puede
-  // tabular "por detrás" del modal y con lector de pantalla no existe.
-  card.setAttribute("role", "dialog");
-  card.setAttribute("aria-modal", "true");
-  card.setAttribute("aria-label", t("loginTitle"));
-  card.tabIndex = -1;
-
-  const close = document.createElement("button");
-  close.className = "login-x";
-  close.type = "button";
-  close.setAttribute("aria-label", t("loginClose"));
-  close.innerHTML = CLOSE;
-  close.addEventListener("click", () => shut());
-
-  const body = document.createElement("div");
-  body.className = "login-body";
-
-  // Quién custodia la llave, plegado al pie. A quien entra le importa entrar, y
-  // quien quiera saber quién guarda la llave lo encuentra sin buscar.
-  const foot = document.createElement("div");
-  foot.className = "login-foot";
-  foot.innerHTML =
-    `<details><summary><span class="login-by">${SHIELD}${esc(t("loginProtected"))} <b>Pollar</b></span></summary><p>${esc(t("byPollar"))}</p></details>`;
-
-  card.append(close, body, foot);
-  back.appendChild(card);
-  cerrarAlTocarElFondo(back, () => shut());
-
-  function head(title: string, lead: (string | Node)[]): void {
-    const h = document.createElement("div");
-    h.className = "login-head";
-    h.innerHTML = `<span class="login-logo">${LLAMA}</span>`;
-    const h3 = document.createElement("h3");
-    h3.textContent = title;
-    h.append(h3);
-    if (lead.length) {
-      const p = document.createElement("p");
-      p.append(...lead);
-      h.append(p);
-    }
-    body.appendChild(h);
-  }
-
-  function say(err: HTMLElement, text: string, ok = false): void {
-    soltarSalida(err);
-    err.textContent = text;
-    err.classList.toggle("ok", ok);
-    err.hidden = false;
-  }
-
-  /** Esconde el error y la salida que lo acompañaba: la persona volvió a escribir. */
-  function callar(err: HTMLElement): void {
-    err.hidden = true;
-    soltarSalida(err);
-  }
-
-  /**
-   * El primer paso: el correo, y las otras formas de entrar. Abierta desde
-   * "Sellar la lista", dice para qué y que la lista no se pierde: decía lo mismo
-   * que desde la portada y tapaba la caja que lo explica (evaluación crítica de
-   * experiencia, hallazgo 7).
-   */
-  /**
-   * Desde el 20 de noviembre de 2026, para que casi todos entren con Google: Entrar con Google es el único botón
-   * principal, a la vista y con el foco, y el correo, la billetera y la cuenta de prueba quedan plegados detrás de un solo
-   * renglón, Otras formas de entrar, cerrado salvo que se pida abierto (`otrasAbiertas`). Lo que este navegador ya usa no
-   * se esconde (`formasRecordadas`). Desde el navegador de una app, donde Google no deja entrar, sigue como antes: el
-   * correo primero, una línea que lo dice y la billetera en Más formas de entrar. Sin Pollar (local, vistas previas) no
-   * hay Google ni correo: las que quedan van a la vista.
-   */
-  function home(mail = "", otrasAbiertas = pedido.otras === true): void {
-    body.replaceChildren();
-    head(pedido.motivo ?? t(hayPedidoDePasoDelCupon() ? "loginConCupon" : "loginTitle"), []);
-    const conGoogle = options.find((o) => o.pick === "google");
-    const otras = options.filter((o) => o !== conGoogle);
-    if (conGoogle && !enNavegadorDeApp()) googlePrimero(conGoogle, otras, mail, otrasAbiertas);
-    else comoAntes(conGoogle, otras, mail);
-    // Los términos se aceptan una sola vez, acá: debajo del botón de Google o, sin él, al final. En Prueba no hay nada que aceptar.
-    if (network.name === "mainnet" && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && pedido.desdeLaVentana === true)) {
-      const terminos = document.createElement("p");
-      terminos.className = "login-terminos";
-      terminos.innerHTML = t("entrarTerminos");
-      const google = body.querySelector(".login-google");
-      if (google) google.after(terminos);
-      else body.appendChild(terminos);
-    }
-    if (extras.practicar || extras.otroModo) body.appendChild(irAlOtroModo());
-  }
-
-  /** Google a la vista, lo que ya se usa debajo y el resto detrás de Otras formas de entrar. */
-  function googlePrimero(google: Option, otras: Option[], mail: string, abierta: boolean): void {
-    body.appendChild(opcion(google, "login-google"));
-    const correoALaVista = emailOn && extras.recordadas.has("correo");
-    const aLaVista = otras.filter((o) => (o.pick === "freighter" || o.pick === "guest") && extras.recordadas.has(o.pick));
-    const plegadas = otras.filter((o) => !aLaVista.includes(o));
-    if (correoALaVista) {
-      separador(t("loginCorreoO"));
-      correo(mail);
-    }
-    if (aLaVista.length) {
-      const recordadas = document.createElement("div");
-      recordadas.className = "login-opts login-recordadas";
-      for (const o of aLaVista) recordadas.appendChild(opcion(o));
-      body.appendChild(recordadas);
-    }
-    const correoPlegado = emailOn && !correoALaVista;
-    if (!correoPlegado && plegadas.length === 0) return;
-    // Un botón con aria-expanded y no un details: el lector de pantalla dice si está abierto, y el foco va de Google al
-    // renglón y del renglón a lo de adentro.
-    const lista = document.createElement("div");
-    lista.className = "login-otras-lista";
-    lista.id = "login-otras-lista";
-    const renglon = document.createElement("button");
-    renglon.type = "button";
-    renglon.className = "login-otras";
-    renglon.textContent = t("loginOtras");
-    renglon.setAttribute("aria-controls", lista.id);
-    const abrir = (si: boolean): void => {
-      renglon.setAttribute("aria-expanded", String(si));
-      lista.hidden = !si;
-    };
-    renglon.addEventListener("click", () => abrir(renglon.getAttribute("aria-expanded") !== "true"));
-    abrir(abierta);
-    body.append(renglon, lista);
-    if (correoPlegado) correo(mail, lista);
-    if (plegadas.length) {
-      const opts = document.createElement("div");
-      opts.className = "login-opts";
-      for (const o of plegadas) opts.appendChild(opcion(o));
-      lista.appendChild(opts);
-    }
-  }
-
-  /**
-   * Sin Google, o desde el navegador de una app, la ventana de antes: el aviso de la app con su botón para copiar el
-   * enlace, el correo primero, Google después de "o seguí con" y la billetera en Más formas de entrar. Sin Google, lo que
-   * queda va a la vista.
-   */
-  function comoAntes(conGoogle: Option | undefined, otras: Option[], mail: string): void {
-    if (conGoogle) {
-      const aviso = document.createElement("p");
-      aviso.className = "login-app";
-      aviso.textContent = t("loginEnApp");
-      body.appendChild(aviso);
-      body.appendChild(abrirEnElNavegador());
-    }
-    if (emailOn) correo(mail);
-    if (conGoogle) {
-      separador(t("loginOr"));
-      body.appendChild(opcion(conGoogle, "login-google"));
-    }
-    const list = document.createElement("div");
-    list.className = "login-opts";
-    for (const o of otras) list.appendChild(opcion(o));
-    if (conGoogle) {
-      const mas = document.createElement("details");
-      mas.className = "login-mas";
-      const s = document.createElement("summary");
-      s.textContent = t("loginMas");
-      mas.append(s, list);
-      body.appendChild(mas);
-    } else body.appendChild(list);
-  }
-
-  /**
-   * Desde el navegador de una app, junto al aviso: Abrir en el navegador, la acción principal, abre esta página con su modo en el
-   * navegador del teléfono (`abrir-afuera.ts`). Si no se abrió, el mismo botón copia la dirección, y la línea de abajo lo dice.
-   */
-  function abrirEnElNavegador(): HTMLElement {
-    const fila = document.createElement("div");
-    fila.className = "login-copiar";
-    const b = document.createElement("button");
-    b.className = "login-go";
-    const estado = document.createElement("p");
-    estado.className = "login-copiar-estado";
-    estado.setAttribute("role", "status");
-    fila.append(b, estado);
-    montarAbrirAfuera({
-      boton: b,
-      estado,
-      lugar: fila,
-      enlace: () => urlForMode(location.href, network.name),
-      tx: (c) => (c === "copiar" ? t("loginCopiarEnlace") : textoDeAbrir(c, getLang() === "en" ? "en" : "es")),
-    });
-    return fila;
-  }
-
-  /**
-   * La salida de quien no quiere entrar acá: en Oficial, Sortear en Prueba, y en Prueba con la cuenta abierta en Oficial, Ir a
-   * Oficial. Un botón secundario del ancho de los de arriba. Si la cuenta de Prueba ya existe se va a ella, y si no, Prueba
-   * abre con la cuenta de prueba.
-   */
-  function irAlOtroModo(): HTMLElement {
-    const fila = document.createElement("p");
-    fila.className = "login-practicar";
-    const b = document.createElement("button");
-    b.type = "button";
-    const aPrueba = network.name === "mainnet";
-    b.className = "login-modo";
-    b.dataset.ico = aPrueba ? "ver" : "oficial";
-    b.textContent = aPrueba ? t("loginPracticar") : t("cuentaOtroModoIr").replace("{modo}", t("netMain"));
-    const destino = extras.otroModo;
-    b.addEventListener("click", () => (destino ? void import("./modo-ui").then((m) => m.pasarAModo(destino)) : irAPracticar(shut)));
-    fila.appendChild(b);
-    return fila;
-  }
-
-  /** La raya con una palabra en el medio: "o con tu correo". */
-  function separador(texto: string): void {
-    const or = document.createElement("p");
-    or.className = "login-or";
-    or.textContent = texto;
-    body.appendChild(or);
-  }
-
-  /** Una forma de entrar: un botón, o un enlace si hay que instalar algo. */
-  function opcion(o: Option, extra = ""): HTMLElement {
-    const row = document.createElement(o.href ? "a" : "button");
-    row.className = `login-opt ${extra}`.trim();
-    row.title = o.hint;
-    row.innerHTML = `${ICONS[o.icon]}<span>${esc(o.label)}</span>${o.small ? `<small>${esc(o.small)}</small>` : ""}`;
-    if (o.href && row instanceof HTMLAnchorElement) {
-      row.href = o.href;
-      row.target = "_blank";
-      row.rel = "noopener";
-    } else if (o.pick) {
-      const pick = o.pick;
-      (row as HTMLButtonElement).type = "button";
-      row.addEventListener("click", () => void connect(pick, back, row, shut));
-    }
-    return row;
-  }
-
-  /** El correo, en dos pasos dentro de la misma ventana: se pide el código y se escribe el código. `donde` es su lugar. */
-  function correo(mail = "", donde: HTMLElement = body): void {
-    const form = document.createElement("form");
-    form.className = "login-form";
-    form.noValidate = true;
-    form.innerHTML =
-      `<label class="sr-only" for="login-mail">${esc(t("loginMailLabel"))}</label>` +
-      `<input id="login-mail" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="${esc(t("loginMailPh"))}">` +
-      `<button class="login-go" type="submit">${esc(t("loginMailGo"))}</button>` +
-      `<p class="login-err" role="alert" hidden></p>`;
-    const input = form.querySelector("input") as HTMLInputElement;
-    const go = form.querySelector("button") as HTMLButtonElement;
-    const err = form.querySelector(".login-err") as HTMLElement;
-    input.value = mail;
-    go.disabled = !mailOk(mail);
-    input.addEventListener("input", () => {
-      go.disabled = !mailOk(input.value);
-      callar(err);
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      void sendCode(input.value.trim(), go, err);
-    });
-    donde.appendChild(form);
-  }
-
-  async function sendCode(mail: string, go: HTMLButtonElement, err: HTMLElement): Promise<void> {
-    if (!mailOk(mail)) {
-      say(err, t("loginBadMail"));
-      return;
-    }
-    const label = go.textContent ?? "";
-    go.disabled = true;
-    go.textContent = t("loginSending");
-    soltarSalida(err);
-    try {
-      const { pollarWallet } = await import("../stellar/wallet-pollar");
-      await pollarWallet.sendEmailCode(mail);
-      codeStep(mail);
-    } catch (e) {
-      go.disabled = false;
-      go.textContent = label;
-      // El error de siempre, al instante. La salida se suma cuando contesta el chequeo de internet.
-      say(err, errorDeCodigo(e, "enviar", err));
-      void sumarSalidaAlError(err, e, "enviar", shut);
-    }
-  }
-
-  /** El segundo paso: el código que llegó al correo. */
-  function codeStep(mail: string): void {
-    body.replaceChildren();
-    const [antes, despues] = t("loginCodeLead").split("{mail}");
-    const b = document.createElement("b");
-    b.textContent = mail;
-    head(t("loginCodeTitle"), [antes ?? "", b, despues ?? ""]);
-
-    const form = document.createElement("form");
-    form.className = "login-form";
-    form.noValidate = true;
-    form.innerHTML =
-      `<label class="sr-only" for="login-code">${esc(t("loginCodeLabel"))}</label>` +
-      `<input id="login-code" class="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="••••••">` +
-      `<button class="login-go" type="submit" disabled>${esc(t("loginCodeGo"))}</button>` +
-      `<p class="login-err" role="alert" hidden></p>`;
-    const input = form.querySelector("input") as HTMLInputElement;
-    const go = form.querySelector("button") as HTMLButtonElement;
-    const err = form.querySelector(".login-err") as HTMLElement;
-    const code = (): string => input.value.replace(/\s+/g, "");
-    input.addEventListener("input", () => {
-      go.disabled = code().length < 4;
-      callar(err);
-    });
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      void verify();
-    });
-
-    async function verify(): Promise<void> {
-      if (code().length < 4) return;
-      go.disabled = true;
-      go.textContent = t("loginChecking");
-      soltarSalida(err);
-      try {
-        const w = await lite();
-        const { pollarWallet } = await import("../stellar/wallet-pollar");
-        const address = await pollarWallet.verifyEmailCode(code());
-        // La sesión de correo es de Pollar, como la de Google: se guarda con
-        // ese tipo y se retoma igual al recargar.
-        await afterConnect(w, pollarWallet, address, "google", back, shut, true);
-      } catch (e) {
-        go.disabled = false;
-        go.textContent = t("loginCodeGo");
-        say(err, errorDeCodigo(e, "verificar", err));
-        void sumarSalidaAlError(err, e, "verificar", shut);
-        input.select();
-      }
-    }
-
-    const links = document.createElement("div");
-    links.className = "login-links";
-    const again = document.createElement("button");
-    again.type = "button";
-    again.className = "login-link";
-    again.textContent = t("loginResend");
-    again.addEventListener("click", async () => {
-      again.disabled = true;
-      soltarSalida(err);
-      try {
-        const { pollarWallet } = await import("../stellar/wallet-pollar");
-        await pollarWallet.sendEmailCode(mail);
-        say(err, t("loginResent"), true);
-      } catch (e) {
-        say(err, errorDeCodigo(e, "enviar", err));
-        void sumarSalidaAlError(err, e, "enviar", shut);
-      }
-      again.disabled = false;
-    });
-    const other = document.createElement("button");
-    other.type = "button";
-    other.className = "login-link";
-    other.textContent = t("loginOtherMail");
-    other.addEventListener("click", () => {
-      // Vuelve a escribir el correo: el campo tiene que estar a la vista, así que Otras formas de entrar abre desplegado.
-      home(mail, true);
-      card.querySelector<HTMLInputElement>("#login-mail")?.focus();
-    });
-    links.append(again, other);
-
-    body.append(form, links);
-    input.focus();
-  }
-
-  // Al entrar o al cerrar, el foco vuelve a donde estaba, o a lo que se pidió (en un celular el toque no deja el foco en el botón).
-  const returnTo = pedido.volverA ?? document.activeElement;
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      shut();
-      return;
-    }
-    if (e.key !== "Tab") return;
-    // Solo lo que se ve: lo que está detrás de Otras formas de entrar, cerrado, no recibe el foco.
-    const focusable = [
-      ...card.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input, summary"),
-    ].filter((el) => !el.closest("[hidden]"));
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (!first || !last) return;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+function formasDeEntrar(conGoogle: boolean, vuelve = false, para: Parameters<typeof guardarLoQuePedia>[0] = {}): FormasDeEntrar {
+  /** El correo pasa por el proveedor: su sesión es la misma que la de Google. */
+  const falloElCorreo = (e: unknown, paso: "enviar" | "verificar", cerrar: () => void): Salio => ({
+    dice: "",
+    sumar: (linea, sigue) => {
+      linea.textContent = errorDeCodigo(e, paso, linea);
+      void sumarSalidaAlError(linea, e, paso, cerrar, sigue);
+    },
+  });
+  return {
+    ...(hasPollarKey(network.name)
+      ? {
+          correo: {
+            tambienGoogle: vuelve || yaEntroConCorreo(network.name) || marcaDelProveedor() === "email",
+            mandar: async (correo, m) => {
+              try {
+                const { pollarWallet } = await import("../stellar/wallet-pollar");
+                await pollarWallet.sendEmailCode(correo);
+                return "mandado";
+              } catch (e) {
+                return falloElCorreo(e, "enviar", m.cerrar);
+              }
+            },
+            verificar: async (codigo, m) => {
+              // Cancelar o cerrar la ventana mientras se comprueba es arrepentirse, como con Google: lo que conteste después no entra a nadie.
+              let arrepentida = false, cortar: () => void = () => undefined;
+              m.sePuedeCancelar(() => {
+                arrepentida = true;
+                cortar();
+              });
+              try {
+                const [w, { pollarWallet }] = await Promise.all([lite(), import("../stellar/wallet-pollar")]);
+                const address = await pollarWallet.verifyEmailCode(codigo, (cancelar) => {
+                  cortar = cancelar;
+                  if (arrepentida) cancelar();
+                });
+                anotarQueEntroConCorreo(network.name);
+                await afterConnect(w, pollarWallet, address, "google", m, true);
+                return "entro";
+              } catch (e) {
+                if (esCancelada(e)) return "cancelo";
+                const cual = codigoDeLaPersona(e);
+                return cual === "equivocado" ? "codigo-mal" : cual === "vencido" ? "codigo-vencido" : falloElCorreo(e, "verificar", m.cerrar);
+              }
+            },
+          },
+          ...(conGoogle && !enNavegadorDeApp() ? { google: (m) => conectar("google", m) } : {}),
+        }
+      : {}),
+    ...(enNavegadorDeApp()
+      ? {}
+      : {
+          billeteras: async () =>
+            (await (await import("../stellar/billeteras")).billeterasDeAca(network.name, hayFreighter)).map(({ ficha, lista, propia }) => ({
+              nombre: ficha.nombre,
+              logo: ficha.logo,
+              lista,
+              instalar: ficha.instalar,
+              entrar: (m) => conectar(propia ? "billetera" : "freighter", m, propia),
+              ...(propia ? { cancelar: () => propia.dejarDePedir(), sigueAbierta: () => propia.sigueAbierta() } : { cancelar: () => soltarAVarial() }),
+            })),
+          yaInstale: () => recargarParaEntrar({ paso: "billetera", ...(para as Pedido) }),
+        }),
+    ...(network.name === "testnet" ? { prueba: (m) => conectar("guest", m) } : {}),
   };
-
-  function shut(): void {
-    // Si se cerró sin entrar, quien entre después por otro lado no entra para guardar el sorteo de antes. Si entró, ya se usó.
-    olvidarQueEntraParaElAviso();
-    document.removeEventListener("keydown", onKey, true);
-    animarSalidaIngreso(back);
-    // El chip de la cabecera se vuelve a dibujar al conectar (`pintarCuenta`): el que estaba ya no está, y el foco va al nuevo.
-    const vuelve = returnTo instanceof HTMLElement && returnTo.isConnected ? returnTo : document.querySelector<HTMLElement>("#wallet-box .cuenta-chip");
-    if (vuelve && vuelve.matches("button, a")) vuelve.focus();
-  }
-
-  home();
-  document.addEventListener("keydown", onKey, true);
-  document.body.appendChild(back);
-  animarEntradaIngreso(back);
-  // El foco, en Google. Nunca en el correo en una pantalla táctil: abría el
-  // teclado y el teclado tapaba a Google, que es lo que casi todos quieren.
-  const tactil = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-  const primero = enNavegadorDeApp()
-    ? tactil
-      ? null
-      : card.querySelector<HTMLElement>("#login-mail")
-    : (card.querySelector<HTMLElement>(".login-google") ?? card.querySelector<HTMLElement>(".login-opts > .login-opt"));
-  (primero ?? card).focus();
 }
 
-async function connect(
-  pick: "freighter" | "guest" | "google",
-  back: HTMLElement,
-  row: HTMLElement,
-  done: () => void,
-): Promise<void> {
-  // Otro toque en el mismo botón mientras entra (el de Google dice Terminando de entrar y se puede tocar de nuevo) no
-  // empieza otra entrada: la que está en curso sigue, y al terminar entra una sola vez.
-  if (row.dataset.entrando) return;
-  row.dataset.entrando = "1";
-  const original = row.innerHTML;
-  row.innerHTML = `<span>${esc(t("connecting"))}</span>`;
+/** Al terminar de entrar se cierra la ventana, y el personaje de quien entró lo saluda (`ventanas/saludo.ts`), por donde sea que haya entrado. */
+const yaEntro = (m: Mandos) => (puedeSeguir: boolean): boolean => {
+  const sigue = m.sigue();
+  m.cerrar();
+  // Nunca en el momento del sorteo. Con la cuenta vacía sigue cargarla, y ahí no se saluda.
+  if (puedeSeguir && !enElMomentoDelSorteo()) document.dispatchEvent(new Event("tinkazo:entro"));
+  return sigue;
+};
+
+/** Cada intento de entrar tiene su número: uno viejo que termina tarde no apaga el Conectando del nuevo. */
+let intentoDeEntrar = 0;
+/** Varial no tiene cómo cancelar lo que ya le pidió: se la deja de esperar, y lo que conteste después no entra a nadie. */
+const SOLTADA = new DOMException("", "AbortError");
+let soltarAVarial: () => void = () => undefined;
+
+async function conectar(pick: "freighter" | "guest" | "google" | "billetera", m: Mandos, propia?: BilleteraPropia): Promise<Salio> {
+  const intento = ++intentoDeEntrar;
+  // En el mismo toque y antes de cualquier espera: puede abrir una ventana, y después el navegador ya no la deja.
+  const pedida = propia?.connect();
+  pedida?.catch(() => undefined);
+  soltarAVarial();
+  const corte = new Promise<never>((_, no) => (soltarAVarial = () => no(SOLTADA)));
+  corte.catch(() => undefined);
+  // Cerrar la ventana de entrar con la de Google todavía abierta también es arrepentirse: si no, Entrar quedaba sin contestar hasta que el
+  // proveedor se diera por vencido.
+  let arrepentida = false, cortarGoogle: () => void = () => undefined;
+  if (pick === "google") {
+    m.sePuedeCancelar(() => {
+      arrepentida = true;
+      cortarGoogle();
+    });
+  }
   conectando = true;
   pintarCuenta();
-  // En esta ventana la puerta queda detrás: "Terminando de entrar…" va en el mismo botón, y Cancelar justo debajo.
-  let enlaces: HTMLElement | null = null;
-  const terminando = (cancelar: () => void): void => {
-    // Con el foco en Google (desde el teclado) o en ningún lado, pasa a Cancelar: es lo único que se puede hacer ahora.
-    const llevarFoco = row.contains(document.activeElement) || sinFoco();
-    row.innerHTML = `<span>${esc(t("loginTerminando"))}</span>`;
-    enlaces = document.createElement("div");
-    enlaces.className = "login-links";
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "login-link";
-    b.textContent = t("cancel");
-    b.addEventListener("click", () => cancelar(), { once: true });
-    enlaces.appendChild(b);
-    row.after(enlaces);
-    if (llevarFoco) b.focus({ preventScroll: true });
-    alTerminar(cancelar);
-  };
   try {
     const w = await lite();
     // Solo la cuenta de prueba necesita el SDK, para armar su par de llaves.
-    const wallet =
-      pick === "guest"
-        ? (await loadWallets()).guestWallet
-        : pick === "google"
-          ? (await import("../stellar/wallet-pollar")).pollarWallet
-          : w.freighterWallet;
-    const address = pick === "google" ? await (wallet as PollarConAvisos).connect({ terminando }) : await wallet.connect();
-    await afterConnect(w, wallet, address, pick, back, done, true);
-  } catch (e) {
-    row.innerHTML = original;
-    // Cancelar mientras se terminaba de entrar no es un error: el botón vuelve a como estaba, sin aviso.
-    if (!esCancelada(e)) {
-      const aviso = notice(await walletErrorText(e), true);
-      // Solo el ingreso con Pollar (Google) depende del proveedor que puede quedarse sin cupo: Freighter y la cuenta de prueba, no.
-      if (pick === "google") void sumarSalidaAlAviso(aviso, e, "google", done);
+    const wallet = propia ?? (pick === "guest" ? (await loadWallets()).guestWallet : pick === "google" ? (await import("../stellar/wallet-pollar")).pollarWallet : w.freighterWallet);
+    const terminando = (cancelar: () => void): void => {
+      alTerminar(cancelar);
+      m.sePuedeCancelar(cancelar);
+    };
+    const empezo = (cancelar: () => void): void => {
+      cortarGoogle = cancelar;
+      if (arrepentida) cancelar();
+    };
+    const address = pick === "google" ? await (wallet as PollarConAvisos).connect({ empezo, terminando }) : await (pedida ?? (pick === "freighter" ? Promise.race([wallet.connect(), corte]) : wallet.connect()));
+    // Ya aceptó: lo que falta (mirar su cuenta) puede tardar, y Cancelar ahí no cancelaba nada.
+    if (propia || pick === "freighter") {
+      if (!m.sigue()) return "cancelo";
+      m.acepto?.();
     }
+    await afterConnect(w, wallet, address, pick, m, true);
+    return "entro";
+  } catch (e) {
+    // Cancelar mientras se terminaba de entrar, o mientras la billetera preguntaba, no es un error.
+    if (esCancelada(e) || e === SOLTADA) return "cancelo";
+    const { WALLET_ERRORS: dijo } = await lite(), msg = e instanceof Error ? e.message : "";
+    if (msg === dijo.rejected) return "no-acepto";
+    // Cerró la ventana de Google sin entrar: vuelve a donde estaba, con su botón.
+    if (msg === dijo.popupClosed) return "cancelo";
+    return {
+      // Con la ventana de Google bloqueada, tocar otra vez puede fallar siempre: el correo sirve también para un correo de Google.
+      ...(msg === dijo.popupBlocked ? { googleBloqueado: true } : {}),
+      dice: await walletErrorText(e, false, "#ent-linea"),
+      // Solo el ingreso con Google depende del proveedor que puede quedarse sin cupo: la billetera y la cuenta de prueba, no.
+      ...(pick === "google" ? { sumar: (linea, sigue) => void sumarSalidaAlError(linea, e, "google", m.cerrar, sigue) } : {}),
+    };
   } finally {
-    delete row.dataset.entrando;
-    // Si el foco estaba en Cancelar, vuelve al botón de Google: Cancelar se va.
-    const volverAGoogle = (enlaces as HTMLElement | null)?.contains(document.activeElement) === true;
-    (enlaces as HTMLElement | null)?.remove();
-    // Primero deja de conectar y después se pinta la puerta, como en `entrar`: al revés quedaba en Conectando, sin botón.
-    conectando = false;
+    if (intento === intentoDeEntrar) conectando = false;
     const terminaba = cancelarEntrada !== null;
     cancelarEntrada = null;
     if (terminaba) applyGate();
     // Con la cuenta adentro ya se pintó (con su pulso): no se repinta, o el pulso arrancaba dos veces.
     if (!session) pintarCuenta();
     if (terminaba && !session) callarTerminando();
-    if (volverAGoogle && row.isConnected) row.focus({ preventScroll: true });
   }
 }
 
 /**
  * Lo que pasa al entrar, por cualquier camino: la sesión, y los fondos si faltan. `terminosALaVista` dice si el botón que
- * se tocó llevaba debajo la línea de los términos (la ventana de entrar, la puerta, la portada, la franja del cupón).
+ * se tocó llevaba debajo la línea de los términos (la ventana de entrar, la puerta, la portada, la franja del cupón). `m`: la ventana de
+ * entrar, si se entra por ella.
  */
 async function afterConnect(
   w: LiteModule,
   wallet: import("../stellar/wallet-lite").WalletAdapter,
   address: string,
-  pick: "freighter" | "guest" | "google",
-  back: HTMLElement,
-  done: () => void,
+  pick: "freighter" | "guest" | "google" | "billetera",
+  m: Mandos | null,
   terminosALaVista: boolean,
 ): Promise<void> {
-  await activate(w, wallet, address);
+  const done = m ? yaEntro(m) : (): boolean => true;
+  await activate(w, wallet, address, false, m !== null);
   saveSessionKind(pick, network.name);
+  if (pick === "billetera") saveBilletera(wallet.label, address, network.name);
   // Se entró con la línea de los términos a la vista: quedan aceptados y no vuelven junto a la tecla. Las entradas sin ella
   // (la campaña, entrar de nuevo) no anotan nada: la línea sale junto a la tecla en el primer sello en Oficial.
   if (terminosALaVista && network.name === "mainnet") anotarTerminos();
@@ -3159,8 +2687,9 @@ async function afterConnect(
   // lo distingue su etiqueta. Retomar una sesión no pasa por acá, y la vuelta
   // de Google la cuenta `wallet-pollar.ts`: la marca de ida ya no hace falta.
   tomarEntrada();
+  // Todas las billeteras propias se cuentan juntas, con el nombre de siempre: la lista del contador es cerrada.
   // La red va con la entrada: Google en Prueba y Google en Oficial se suman por separado (issue #83).
-  contarEntradaConRed(pick === "guest" ? "test" : pick === "freighter" ? "freighter" : wallet.label === "Email" ? "email" : "google", network.name);
+  contarEntradaConRed(pick === "guest" ? "test" : pick === "freighter" || pick === "billetera" ? "freighter" : wallet.label === "Email" ? "email" : "google", network.name);
   // Con `?grifo=0` la cuenta de prueba nace vacía: no se dice que tiene fondos.
   if (wallet.kind === "guest") notice(t(grifoApagado ? "guestReadyOff" : "guestReady"), false, undefined, true, undefined, grifoApagado);
   // El diálogo no se cierra hasta saber si la cuenta puede pagar. Cerrarlo y
@@ -3187,11 +2716,14 @@ async function afterConnect(
     if (bal >= 0 && bal < 1) {
       // Esta pantalla no abre el paso de la cuenta: si la entrada quedó callada, se anuncia ahora.
       anunciarLaEntradaCallada();
-      showFundStep(back, address);
+      const sigue = done(false);
+      // Mientras se preguntaba el saldo pudo cerrar la ventana, salir o tocar Sellar: nada le aparece encima. La caja de fondos queda en la página.
+      if (sigue === false || session?.address !== address || enElMomentoDelSorteo() || momentoDelSorteo() !== "libre") return repintarFondos.pedir();
+      abrirPasoDeFondos(address);
       return;
     }
   }
-  done();
+  done(true);
   revisarLaCuentaOficial("entrada");
 }
 
@@ -3381,12 +2913,12 @@ function alCerrarElProveedor(dejo: boolean): void {
   });
 }
 
-async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> {
+async function walletErrorText(e: unknown, soloGoogle = false, donde = ".wallet-notice.bad p"): Promise<string> {
   // El clasificador tampoco puede depender de que la descarga que falló vuelva a funcionar.
   const WALLET_ERRORS = await lite().then((w) => w.WALLET_ERRORS).catch(() => null);
   /** La frase, y el aviso con su misma clave. El código va en el aviso que se pinta enseguida. */
   const decir = (clave: string): string => {
-    avisarError(clave, "entrar", e, ".wallet-notice.bad p");
+    avisarError(clave, "entrar", e, donde);
     return t(clave);
   };
   if (!WALLET_ERRORS) return decir("walletUnknown");
@@ -3405,8 +2937,7 @@ async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> 
 }
 
 /**
- * El aviso de error persiste con una acción y un cierre explícito; con la
- * ventana de ingreso abierta se dibuja dentro de su tarjeta, sin tapar la X.
+ * El aviso de error persiste con una acción y un cierre explícito.
  *
  * `"listo"` es una buena noticia con su botón: se queda como el de error, sin su color ni su urgencia para un lector de pantalla.
  *
@@ -3417,37 +2948,24 @@ async function walletErrorText(e: unknown, soloGoogle = false): Promise<string> 
  * el primer toque o tecla.
  */
 function notice(text: string, bad: boolean | "listo", reintentar?: () => void, otraVia = true, rotuloDeReintento?: string, seQueda = false): HTMLElement {
-  document.querySelector(".wallet-notice")?.remove();
+  document.querySelector(AVISO)?.remove();
   const el = document.createElement("div");
   el.className = `wallet-notice ${bad === "listo" ? "listo" : bad ? "bad" : "arriba"}`;
   if (bad) {
     // Persiste hasta que la persona elija cómo seguir; no pierde su acción a los siete segundos.
     el.setAttribute("role", bad === "listo" ? "status" : "alert");
-    const login = document.querySelector<HTMLElement>(".modal-card.login");
     const frase = document.createElement("p");
     frase.textContent = text;
     const acciones = document.createElement("div");
     acciones.className = "wallet-notice-acciones";
     if (reintentar) {
       acciones.append(button(rotuloDeReintento ?? t("loginRecargar"), "ghost", () => { el.remove(); reintentar(); }));
-    } else if (otraVia && !login) {
-      // Con la ventana de ingreso abierta las otras formas ya están ahí, a la vista: el aviso solo se cierra.
-      acciones.append(button(t("loginOtraVia"), "ghost", () => { el.remove(); void openPicker({ otras: true }); }));
+    } else if (otraVia) {
+      acciones.append(button(t("loginOtraVia"), "ghost", () => { el.remove(); void openPicker({ cuenta: "proveedor" }); }));
     }
     acciones.append(button(t("loginClose"), "ghost", () => el.remove()));
     el.append(frase, acciones);
-    if (login) {
-      // El ingreso falló con la ventana abierta: las otras formas de entrar se despliegan, para que estén a la vista.
-      login.querySelector<HTMLButtonElement>('.login-otras[aria-expanded="false"]')?.click();
-      // Dentro de la tarjeta y no flotando: arriba tapaba la X para cerrarla, abajo el campo del correo.
-      el.classList.add("en-tarjeta");
-      // Pegado debajo del botón de Google: arriba empujaba la tarjeta y a 320 px había que scrollear para volver al botón.
-      const google = login.querySelector<HTMLElement>(".login-google");
-      if (google) {
-        el.classList.add("bajo-boton");
-        google.after(el);
-      } else login.insertBefore(el, login.querySelector(".login-body"));
-    } else colgarElAviso(el);
+    colgarElAviso(el);
     return el;
   }
   el.textContent = text;
@@ -3466,7 +2984,7 @@ function notice(text: string, bad: boolean | "listo", reintentar?: () => void, o
     document.removeEventListener("keydown", irse);
     el.remove();
   };
-  const reloj = seQueda ? undefined : setTimeout(() => irse(), 4000);
+  const reloj = seQueda ? undefined : setTimeout(() => el.isConnected && irse(), 4000);
   // Desde el próximo toque: el que abrió la sesión ya pasó.
   setTimeout(() => {
     if (!el.isConnected) return;

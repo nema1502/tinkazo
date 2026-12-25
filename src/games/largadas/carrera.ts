@@ -2,8 +2,10 @@ import { crearVista3D } from "../llamas/carrera-3d";
 import { prepararLargada } from "../llamas/carrera-3d-antes";
 import { LLAMA_ALTO } from "../llamas/carrera-forma";
 import { ZC, escala3D, type Corredora3D, type Entrada3D, type Geometria3D, type Pose3D, type Quienes3D } from "../llamas/carrera-3d-mapa";
-import { luzDe } from "../llamas/carrera-luz";
+import type { Edicion } from "../llamas/carrera-edicion";
+import { luzDe, type LuzCarrera } from "../llamas/carrera-luz";
 import { QUIETA } from "../llamas/llama-marcha";
+import type { Vestuario } from "../tres/gente/a-medida";
 import { hash } from "../tres/ids";
 import type { Pantalla3D } from "../tres/tipos";
 import { camaraFija, union, type Mira } from "./encuadre";
@@ -82,8 +84,7 @@ function poseDe(m: Mira, w: number, h: number, elevacion: number): Pose3D {
 const META = 1500;
 
 /** La pista de la largada: el corral atrás, la recta adelante, los carriles y las banderitas del borde. */
-function pista(tema: "claro" | "oscuro", n: number): Geometria3D {
-  const luz = luzDe(tema);
+function pista(luz: LuzCarrera, n: number): Geometria3D {
   const filas = enLaPrimera(n);
   const medio = ((filas - 1) / 2) * carrilDe(n) + CARRIL * 1.1;
   return {
@@ -101,15 +102,17 @@ function pista(tema: "claro" | "oscuro", n: number): Geometria3D {
 /** Quiénes montan: los de la lista, o gente de ejemplo. */
 const montan = (nombres: readonly string[], n: number): string[] => Array.from({ length: n }, (_, i) => (nombres.length < 2 ? undefined : nombres[i]) ?? DE_EJEMPLO[i % DE_EJEMPLO.length] ?? "");
 
-export const antes = (nombres: readonly string[]): Promise<void> => prepararLargada(montan(nombres, cuantas(nombres.length, TOPE_LLAMAS)));
+export const antes = (nombres: readonly string[], vestuario?: Vestuario): Promise<void> => prepararLargada(montan(nombres, cuantas(nombres.length, TOPE_LLAMAS)), vestuario);
 
-export const largada: ArmarLargada = (o) => {
-  const n = cuantas(o.personas, TOPE_LLAMAS);
+/** La largada, en su lugar de siempre o vestida con una edición (`salar.ts`): otra luz, otro piso y otra ropa, con cada llama en el mismo lugar. */
+export const largadaDe = (edicion?: Edicion): ArmarLargada => (o) => {
+  const n = cuantas(o.personas, TOPE_LLAMAS), navidad = !edicion && (o.navidad ?? false);
   const quienes = (nombres: readonly string[]): Quienes3D => ({ nombres: montan(nombres, n), grupos: [Array.from({ length: n }, (_, i) => i)] });
   const vista = crearVista3D({
-    navidad: o.navidad ?? false,
+    navidad,
+    edicion,
     lienzoPixi: o.caja.canvas,
-    geometria: () => pista(o.tema, n),
+    geometria: () => pista(edicion?.luz ?? luzDe(o.tema), n),
     colores: (persona) => ({ pelaje: PELAJES_DE_LA_LARGADA[persona % PELAJES_DE_LA_LARGADA.length] ?? 0xf3ead8, manta: o.colores[persona % o.colores.length] ?? 0xe93d9c }),
     auditar: false,
     // Con la lista vacía, la misma largada con gente de ejemplo, sin nombres.
@@ -130,7 +133,7 @@ export const largada: ArmarLargada = (o) => {
     vista.frame(e);
   };
   /** La llama en la pantalla desde lo más alto que se ve de ella: las orejas, o la punta del gorro. */
-  const gorro = o.navidad ? GORRO : 0;
+  const gorro = navidad ? GORRO : 0;
   const puntaDe = (i: number): Pantalla3D | null => {
     const p = vista.pantallaDe(i);
     return p && { ...p, y: p.y - p.alto * gorro };
@@ -161,6 +164,8 @@ export const largada: ArmarLargada = (o) => {
     soltar: () => vista.destruir(),
   };
 };
+
+export const largada: ArmarLargada = largadaDe();
 
 /** Cuánto ocupa a lo ancho una llama en el piso, en píxeles del dibujo (el cuerpo por el tamaño del 3D): para la prueba de que no se tocan. */
 export const ANCHO_LLAMA = (2 * 12.5 * 1.45) / ZC;

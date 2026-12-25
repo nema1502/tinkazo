@@ -1,8 +1,12 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
+  CAMPANAS_POR_CUENTA,
   CAMPANAS_POR_DIA,
   ESPERA_RESERVA_MS,
+  REEMPLAZOS_POR_EVENTO,
+  campanasPorCuenta,
+  campanasPorDia,
   confirmarEventoSql,
   reservarEventoSql,
   salaDelIntentoSql,
@@ -179,22 +183,94 @@ describe("el permiso de un evento de campaña", () => {
     expect(reservarEventoSql(sql, "feria-de-ciencias", SIGUIENTE)).toMatchObject({ ok: true });
   });
 
-  it("reemplazar una sala que ya no existe gasta otro lugar del día: la nueva también se creó", () => {
+  /** Cierra la sala de un evento y crea la que sigue con su token, como un ensayo. Devuelve el motivo si no se pudo. */
+  function rehacer(sql: Ejecutar, evento: string, vieja: string, nueva: string, ahora = DIA): string | null {
+    const r = reservarEventoSql(sql, evento, ahora, conSuToken(vieja));
+    if (!r.ok) return r.motivo;
+    expect(confirmar(sql, evento, r.reserva, nueva, ahora)).toBe(true);
+    return null;
+  }
+
+  it("cerrar y volver a crear la sala de un evento no gasta el cupo de todos", () => {
     const sql = nuevaBase();
-    for (let i = 0; i < CAMPANAS_POR_DIA - 1; i++) crearEvento(sql, `feria-${i}`, `Sala${String(i).padStart(4, "0")}`);
-    const r = reservarEventoSql(sql, "feria-0", DIA, conSuToken("Sala0000"));
-    if (!r.ok) throw new Error("todavía había lugar");
-    expect(confirmar(sql, "feria-0", r.reserva, "NuEvA567", DIA)).toBe(true);
-    expect(reservarEventoSql(sql, "feria-0", DIA, conSuToken("NuEvA567"))).toEqual({ ok: false, motivo: "cupo-campanas" });
+    let sala = "Sala0000";
+    crearEvento(sql, "feria-0", sala);
+    for (let i = 0; i < 25; i++) {
+      const nueva = `Otra${String(i).padStart(4, "0")}`;
+      if (rehacer(sql, "feria-0", sala, nueva) === null) sala = nueva;
+    }
+    // Quedan los otros 19 lugares del día para los demás eventos.
+    for (let i = 1; i < CAMPANAS_POR_DIA; i++) crearEvento(sql, `feria-${i}`, `Sala${String(i).padStart(4, "0")}`);
     expect(reservarEventoSql(sql, "feria-nueva", DIA)).toEqual({ ok: false, motivo: "cupo-campanas" });
   });
 
-  it("sin lugar en el día, el evento con su sala vieja queda como estaba y no se pierde", () => {
+  it("la sala de un evento se vuelve a crear hasta 5 veces por día, y al día siguiente otras 5", () => {
+    const sql = nuevaBase();
+    crearEvento(sql, "feria-0", "Sala0000");
+    crearEvento(sql, "feria-1", "Sala0001");
+    for (let i = 0; i < REEMPLAZOS_POR_EVENTO; i++) {
+      expect(rehacer(sql, "feria-0", i === 0 ? "Sala0000" : `Sala0000-${i}`, `Sala0000-${i + 1}`)).toBe(null);
+    }
+    const ultima = `Sala0000-${REEMPLAZOS_POR_EVENTO}`;
+    expect(rehacer(sql, "feria-0", ultima, "Sobra001")).toBe("cupo-evento");
+    // El evento queda como estaba, y los demás no se enteran.
+    expect(reservarEventoSql(sql, "feria-0", DIA)).toEqual({ ok: false, motivo: "ya-existe", sala: ultima });
+    expect(rehacer(sql, "feria-1", "Sala0001", "NuEvA567")).toBe(null);
+    expect(rehacer(sql, "feria-0", ultima, "Manana01", SIGUIENTE)).toBe(null);
+  });
+
+  it("con el cupo de todos lleno, quien ya tenía su sala la vuelve a crear igual", () => {
     const sql = nuevaBase();
     for (let i = 0; i < CAMPANAS_POR_DIA; i++) crearEvento(sql, `feria-${i}`, `Sala${String(i).padStart(4, "0")}`);
-    expect(reservarEventoSql(sql, "feria-0", DIA, conSuToken("Sala0000"))).toEqual({ ok: false, motivo: "cupo-campanas" });
-    expect(reservarEventoSql(sql, "feria-0", DIA)).toEqual({ ok: false, motivo: "ya-existe", sala: "Sala0000" });
-    // Al día siguiente hay lugar de nuevo y el mismo evento se reserva otra vez.
-    expect(reservarEventoSql(sql, "feria-0", SIGUIENTE, conSuToken("Sala0000"))).toMatchObject({ ok: true });
+    expect(reservarEventoSql(sql, "feria-nueva", DIA)).toEqual({ ok: false, motivo: "cupo-campanas" });
+    expect(rehacer(sql, "feria-0", "Sala0000", "NuEvA567")).toBe(null);
+  });
+
+  it("un reemplazo que se suelta no gasta el tope del evento", () => {
+    const sql = nuevaBase();
+    crearEvento(sql, "feria-0", "Sala0000");
+    for (let i = 0; i < REEMPLAZOS_POR_EVENTO + 3; i++) {
+      const r = reservarEventoSql(sql, "feria-0", DIA, conSuToken("Sala0000"));
+      if (!r.ok) throw new Error("no gastó nada todavía");
+      soltarEventoSql(sql, "feria-0", r.reserva);
+    }
+    expect(rehacer(sql, "feria-0", "Sala0000", "NuEvA567")).toBe(null);
+  });
+
+  it("una cuenta abre hasta 10 eventos nuevos por día, y las demás siguen", () => {
+    expect(CAMPANAS_POR_CUENTA).toBe(10);
+    const sql = nuevaBase();
+    const abrir = (evento: string, cuenta: string | null, ahora = DIA): string | null => {
+      const r = reservarEventoSql(sql, evento, ahora, null, { cuenta });
+      if (!r.ok) return r.motivo;
+      confirmarEventoSql(sql, evento, { reserva: r.reserva, sala: `S-${evento}`, huella: huellaDe(`S-${evento}`), ahora, organizadora: cuenta });
+      return null;
+    };
+    for (let i = 0; i < CAMPANAS_POR_CUENTA; i++) expect(abrir(`de-ana-${i}`, "G-ANA")).toBe(null);
+    expect(abrir("de-ana-mas", "G-ANA")).toBe("cupo-cuenta");
+    expect(abrir("de-beto", "G-BETO")).toBe(null);
+    expect(abrir("sin-nombre", null)).toBe(null);
+    // Volver a crear la sala de uno de sus eventos no cuenta acá, y al día siguiente puede abrir otros.
+    expect(rehacer(sql, "de-ana-0", "S-de-ana-0", "NuEvA567")).toBe(null);
+    expect(abrir("de-ana-mas", "G-ANA", SIGUIENTE)).toBe(null);
+  });
+
+  it("el tope por cuenta sale de la configuración, y sin ella o mal escrita son 10", () => {
+    expect(campanasPorCuenta(undefined)).toBe(10);
+    for (const mal of ["", "0", "-3", "2.5", "muchas", "1e3", "100000"]) expect(campanasPorCuenta(mal), mal).toBe(10);
+    expect(campanasPorCuenta("15")).toBe(15);
+  });
+
+  it("el cupo del día sale de la configuración, y sin ella o mal escrita son 20", () => {
+    expect(campanasPorDia(undefined)).toBe(20);
+    for (const mal of ["", "0", "-3", "2.5", "muchas", "1e3", "100000"]) expect(campanasPorDia(mal), mal).toBe(20);
+    expect(campanasPorDia("35")).toBe(35);
+    const sql = nuevaBase();
+    const abrir = (i: number) => {
+      const r = reservarEventoSql(sql, `feria-${i}`, DIA, null, { porDia: 2 });
+      if (r.ok) confirmar(sql, `feria-${i}`, r.reserva, `Sala000${i}`);
+      return r.ok;
+    };
+    expect([abrir(0), abrir(1), abrir(2)]).toEqual([true, true, false]);
   });
 });

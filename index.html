@@ -78,9 +78,8 @@
       <!-- La cuenta se resuelve acá, antes de que la sala mire: directo a Google
            (main.ts y entrar() en wallet-ui.ts). El ensayo, al lado, no pide nada. -->
       <div class="hero-ctas">
-        <a class="primary cta cta-entrar" href="#sortear" data-cta-entrar><span class="g-ico" aria-hidden="true"></span><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
+        <a class="primary cta cta-entrar" href="#sortear" data-cta-entrar><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
       </div>
-      <p class="hero-otras"><button class="enlace" type="button" data-otras-formas data-i="ctaOtras">Otras formas de entrar</button></p>
       <p class="hero-terminos" data-i-html="entrarTerminos">Al entrar aceptás los <a href="/terminos.html">términos</a>.</p>
       <p class="hero-note"><a class="enlace" href="#confiar" data-i="ctaJusto">¿Cómo sé que es justo?</a></p>
       <!-- La firma de la red: "Hecho con" y el logo oficial de Stellar, sin alterar, uno por tema (negro en claro, blanco en oscuro; styles.css, .built-on-logo).
@@ -203,10 +202,10 @@
     </figure>
     <div class="sec-links">
       <a class="sec-link" href="/como-funciona.html" data-i="confMas">Cómo funciona, paso a paso &rarr;</a>
-      <!-- Un sorteo de verdad con la lista de ejemplo: sellado y sorteado en testnet
-           el 4 de octubre de 2026 (#165). Testnet se borra cada tanto:
-           al próximo reinicio, o al pasar a mainnet, hay que hacer otro y cambiar el enlace. -->
-      <a class="sec-link" href="/verificar.html#zLY5BcptAEEWvMtXrWcAgQGKHkCVLJTkKWKqUU1k0TIPHNcwoA2ShVE7hE3jpRRauHIGLpVCy69-v_-__E35AIjgYbKmD5Csc0I2_kX0eVHch4LCzriF2wBaNAg77oZrwWltHHXDI0GnbsezZfh-m89QgO6NrcIIrRY1luX25qTtNBllmjbRuijpiqS3bDL0a352jK3AobD2lp82gNDrgkFvpVGPZkcYPBA5n1OQUskf733FQzUCapa6iW5tWaWTFML79w6mRbnzv2FlpXeHtqdXIDmSkvU567dBUlm3L8W38uFlWaBRpZJkbJjm-dhU6tlctVs8KvnFwdjASkkDE0SKOfQ4doSaZ9pD48cL3fREFgsPFqStBAoV1PVkmiUlqbdc7rNT4x3BWWcM0Mq26HidML9RetAUOnWoM9oOb7BjGc8_zKpyJui6DKEbh1_VsVktJIYlAlH4UYE1eNPP8QMyERCGCue97FIZeXZYLryrDOZXxLJaeLD0PRVkTBiIWtfAr4GCohwR66vpp4lBZM7WcltlKFMX98hTEy-KY7R-W4svh0ybfB9n-lJ7y7S7dFRuRPZ3XT_nq8ZQX21Wa3z3cAwclIQE_CuHXXw" data-i="confReal">Mirá un sorteo real, comprobado &rarr;</a>
+      <!-- Un sorteo de verdad con la lista de ejemplo, el #6 de la red principal: sellado y sorteado el 20 de noviembre de 2026.
+           Trae el código de su sello, así que se puede comprobar también cuando el contrato ya no lo guarde. Nunca va uno de
+           Prueba: lo cuida `src/sitio/sorteo-real.test.ts`. -->
+      <a class="sec-link" href="/verificar.html#zLY5NbtswEIWvQsxaC5IS_7Rz7Pw1dpHEid206GJEUg4LmUwpqyhS9BQ9QZZZdBH0CLpYIbe7efPmfW9-wDeoeQER976H-hOsMI-_kdwMoX_yUMC7lHeerHCPMUABy8FO9lmXsu-hgDnmLvVk_pi-DtP5LCLZYN7hZC6C3yVym74c1WnnI5J5ii7lCXWNTZfI-XAI42vO_hkKWKd2os92Q-gwQwG3yeWwS-Taj28IBWyw8zkguUv_E6uwG3xHZtn64zf70CFZD-PLP3sWXR5fe7IJXWfxWJo6JCsfXXqe9FnGaBO5bMaX8e0YWWAMvkMyz8Mkx1-9xUyWYY_2McDnAnIaooO6rBinhpYFPOXw7KGGhd-n_pDRhvFPhAJ6j513swPUTBnBpKSsKiD6A9SwxxCnqQCb4pSZlvPZ-5vl_ebu4eHj9uKOL5XYLLZczbf3fHm1PZGnJ1d8drFeXZxfLm7n4sP6jJ9uluUVFBAc1CCn0rCLeBjy9FAjPVOl1Z4pY50oHas8YsW4VVq1rEFljaeKCSM1bzlzprRGUy-NKl3jmKAtldaUlpaeaWGl4w5N2QitqFOymeoO36EGo13TypaiKLXlvKy45o0wSjJjtPGN86ZRlrMJJpzkluvWImdCMKV0ZaAAdwQ1inpeOaa0l23Z2NZpV2kpFKW-skwxWrZNhYYjM84yJqhruddaaoNKthZ-_gU" data-i="confReal">Mirá un sorteo real, comprobado &rarr;</a>
     </div>
   </section>
 
@@ -235,7 +234,7 @@
   <section class="portada-fin portada-only">
     <h2 data-i="finT">¿Lo usamos en tu próximo evento?</h2>
     <div class="hero-ctas">
-      <a class="primary cta cta-entrar" href="#sortear" data-cta-entrar><span class="g-ico" aria-hidden="true"></span><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
+      <a class="primary cta cta-entrar" href="#sortear" data-cta-entrar><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
       <button class="ghost" type="button" data-entrar-ensayo data-i="ctaEnsayo">Probar con un ejemplo</button>
     </div>
     <p class="hero-terminos" data-i-html="entrarTerminos">Al entrar aceptás los <a href="/terminos.html">términos</a>.</p>
@@ -303,7 +302,7 @@
         <p class="como-aca" data-i="comoAca">Estás acá</p>
         <h4 data-i="como4T">Compartí el resultado</h4>
         <p data-i="como4B">Cualquiera lo comprueba desde su celular, con el QR o el enlace.</p>
-        <p class="como-nota" data-i="como4N">¿Hay más premios? Tocá Otro premio para seguir con los que quedan.</p>
+        <p class="como-nota" data-i="como4N">¿Hay más premios? Tocá Otro sorteo para seguir con los que quedan.</p>
         <span class="como-boton" aria-hidden="true" data-i="shareProof">Compartir</span>
       </li>
     </ol>
@@ -383,7 +382,7 @@
           </p>
           <p class="ss-titqr" data-i="standSalaTitQr">Sumate con tu nombre</p>
           <div class="ss-qr">
-            <img id="sala-qr-img" alt="" data-i-aria="standSalaQrAlt" aria-label="QR para sumarse a la ronda" />
+            <img id="sala-qr-img" alt="" data-i-aria="standSalaQrTocar" aria-label="QR para sumarse a la ronda. Agrandar" />
             <div class="ss-lado">
               <p class="ss-estado" id="sala-estado" role="status" aria-live="polite"></p>
               <p class="ss-cuenta" id="sala-cuenta" aria-live="polite"></p>
@@ -579,8 +578,8 @@
           <button class="cuadro-op" type="button" id="btn-varias" data-ico="veces" hidden aria-expanded="false" aria-controls="varias-panel" data-i="partAbrir">Participaciones</button>
           <!-- En Turnos y en Amigo secreto no hay premio: el nombre de ese sorteo se cambia acá (src/ui/turnos.ts). -->
           <button class="cuadro-op" type="button" id="btn-nombre-sorteo" data-ico="etiqueta" hidden aria-expanded="false" aria-controls="premio-campo" data-i="nombreDelSorteo" data-i-aria="nombreDelSorteoAria" aria-label="Nombre del sorteo">Nombre</button>
-          <!-- El logo de la comunidad (src/ui/logo-ficha.ts): abre la ventana Tu logo, que baja recién al abrirla. No es parte del sorteo. -->
-          <button class="cuadro-op" type="button" id="logo-poner" data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu comunidad, para el sorteo"><span data-i="logoPoner">Logo</span></button>
+          <!-- El logo de la marca con la que se sortea (src/ui/logo-ficha.ts): sin una puesta no se ofrece. Abre la ventana Tu logo, que baja recién al abrirla. No es parte del sorteo. -->
+          <button class="cuadro-op sin-marca" type="button" id="logo-poner" hidden data-ico="imagen" data-i-aria="logoPonerAria" aria-label="Logo de tu marca, para el sorteo"><span data-i="logoPoner">Logo</span></button>
           <input id="logo-input" type="file" accept="image/*,.svg" class="sr-only" tabindex="-1" aria-hidden="true" />
           <!-- Las bases se mandan (Bases: el menú del teléfono o WhatsApp con las bases escritas) y se copian para Luma (src/ui/freeze.ts, copyRulesPre). -->
           <div class="rules-pre-row" id="rules-pre-row" style="display:none">
@@ -700,7 +699,7 @@
       <div class="row ajustes">
         <button class="ghost" id="btn-sound" data-i="soundOn">Sonido: sí</button>
         <button class="ghost" id="btn-music">Música: no</button>
-        <button class="ghost" id="btn-compartir" type="button" aria-pressed="false">Para compartir: no</button>
+        <button class="ghost" id="btn-compartir" type="button" aria-pressed="false">Nombres grandes: no</button>
         <button class="ghost" id="btn-vibrar" type="button" aria-pressed="true" hidden></button>
         <label class="kicker" for="pace" data-i="paceLabel">Duración</label>
         <select id="pace" class="mono">
@@ -755,7 +754,7 @@
         <section class="again" id="again-row" style="display:none" aria-labelledby="again-t">
           <h3 id="again-t" class="sr-only" data-i="againTitle">¿Pasamos al siguiente premio?</h3>
           <p class="again-left sr-only" id="again-left"></p>
-          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro premio (draw.ts, showAgain). Es para el lector
+          <!-- Issue 624: quién ya ganó y no entra en el siguiente sorteo, atado a Otro sorteo (draw.ts, showAgain). Es para el lector
                de pantalla: a la vista, el resultado pasaba el tope de palabras (docs/ux.md, El presupuesto de texto). -->
           <p class="sr-only again-afuera" id="again-afuera" style="display:none"></p>
           <div class="row" id="again-acciones">
@@ -776,7 +775,7 @@
         <div class="demo-fin">
           <h3 data-i="demoFinT">Así de fácil. ¿Lo hacemos con tu lista?</h3>
           <div class="hero-ctas">
-            <a class="primary cta cta-entrar" href="/#sortear" data-cta-entrar data-cta-corto><span class="g-ico" aria-hidden="true"></span><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
+            <a class="primary cta cta-entrar" href="/#sortear" data-cta-entrar data-cta-corto><span class="cta-t" data-i="ctaHero">Entrar y sortear gratis</span></a>
             <a class="enlace" href="/#como-se-usa-fin" data-i="navComoUsa">Cómo se usa</a>
           </div>
           <p class="hero-terminos" data-i-html="entrarTerminos">Al entrar aceptás los <a href="/terminos.html">términos</a>.</p>

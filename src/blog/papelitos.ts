@@ -196,7 +196,8 @@ export async function pdfDe(nombres: readonly string[], dichos: Dichos, lienzo: 
   const hojas = hojasPara(nombres.length);
   const caja = `[0 0 ${((ANCHO / 25.4) * 72).toFixed(2)} ${((ALTO / 25.4) * 72).toFixed(2)}]`;
   poner("%PDF-1.4\n");
-  objeto(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  // A una sola cara, aunque la impresora traiga puesta la doble: si no, cada papelito sale con otro nombre en el dorso.
+  objeto(1, "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /Duplex /Simplex >> >>");
   objeto(2, `<< /Type /Pages /Count ${hojas} /Kids [${Array.from({ length: hojas }, (_, h) => `${3 + h * 3} 0 R`).join(" ")}] >>`);
   for (let h = 0; h < hojas; h++) {
     dibujarHoja(lienzo, nombres, h, dichos);
@@ -214,6 +215,30 @@ export async function pdfDe(nombres: readonly string[], dichos: Dichos, lienzo: 
   for (let n = 1; n < lugares.length; n++) poner(`${String(lugares[n]).padStart(10, "0")} 00000 n \n`);
   poner(`trailer\n<< /Size ${lugares.length} /Root 1 0 R >>\nstartxref\n${indice}\n%%EOF\n`);
   return new Blob(partes, { type: "application/pdf" });
+}
+
+/* ------------------------------------------------------------------ a la herramienta */
+
+/** La lista que la herramienta pone al abrirse, y la que se está armando en ella: las dos, solo en esta pestaña (`src/ui/participants.ts`). */
+const PARA_LA_HERRAMIENTA = "tinkazo.stand-lista";
+const ARMANDOSE = "tinkazo.borrador";
+/** La última que se llevó desde acá: si se vuelve a corregirla, la nueva la reemplaza. */
+const LLEVADA = "tinkazo.papelitos";
+
+/**
+ * Quien pasa a sortear en pantalla no pega la lista otra vez: la herramienta abre con los mismos nombres. No sale del aparato. Si allá ya
+ * se estaba armando otra lista, queda esa.
+ */
+function llevarALaHerramienta(nombres: readonly string[]): void {
+  if (!nombres.length) return;
+  try {
+    const { texto } = (JSON.parse(sessionStorage.getItem(ARMANDOSE) ?? "null") ?? {}) as { texto?: unknown };
+    const armada = typeof texto === "string" ? nombresDe(texto).join("\n") : "";
+    if (armada && armada !== sessionStorage.getItem(LLEVADA)) return;
+    for (const clave of [PARA_LA_HERRAMIENTA, LLEVADA]) sessionStorage.setItem(clave, nombres.join("\n"));
+  } catch {
+    /* sin almacenamiento, la lista se pega allá, como siempre */
+  }
 }
 
 /* ------------------------------------------------------------------ la página */
@@ -264,6 +289,7 @@ export function montar(raiz: HTMLElement, idioma: "es" | "en"): void {
       estado.textContent = dichos.listo;
     })();
   });
+  for (const a of document.querySelectorAll("a[data-a-la-herramienta]")) a.addEventListener("click", () => llevarALaHerramienta(nombres));
   cuadro.addEventListener("input", pintar);
   pintar();
 }

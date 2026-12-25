@@ -18,6 +18,7 @@ import { cualPremio } from "../../premios-vivos/cual";
 import { cargarPremios, cuandoLlegue, PLAZO, premioListo } from "../../premios-vivos/lienzo";
 import { premioSvg } from "../../premios-vivos/svg";
 import { fundirPremios } from "../../premios-vivos/vivos";
+import { laGenteDe } from "../../quien-es-quien";
 import { boton, dibujar, nodo, nombrar, quieto } from "../mundo/piezas";
 import { prepararRetratos } from "../mundo/retratos";
 import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
@@ -26,7 +27,9 @@ import { logoDelSorteo, piezaEnGrande } from "../logo-sorteo";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { lugarDelProximoShow, numeroDelPremio, ordenDeMuestra } from "../orden-de-premios";
 import { pintarQrDelComprobante } from "../qr";
+import { seAgranda } from "../qr-tocar";
 import { SELECTOR } from "../recomendar";
+import { fondoConSuFoto } from "../../games/mundo/imagenes";
 import { cerrarTira } from "./carta-juego";
 import { premioSellado } from "../juego-por-premio";
 import { alTocarAusente, botonAusente } from "../resultado-ganadores";
@@ -37,7 +40,7 @@ import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
 import { esQuienMira, ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { armarEscena, dondeVa, LETRA, losQueSeVen, MOMENTOS, pedazosDeLaEscena, pintarGano, TAPA_S, type DatosDeGano, type Escena } from "./escena";
 import { acomodarLaTabla, ADELANTE, ponerNoEsta, subirAlEscenario, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
-import { crearGentio, figuraDe, retratoDe, type Gentio } from "./gentio";
+import { figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
 import { avisarMomento, avisarQueSigue, elJuegoArranco } from "./momentos";
@@ -87,7 +90,8 @@ interface Capa {
 }
 
 let show: ShowQueEmpieza | null = null;
-let gentio: { de: string; g: Gentio } | null = null;
+/** La gente del último show que se pidió. */
+let gentio: Gentio | null = null;
 export { DORADO, munecosDelFinal, munecosEnLaTabla };
 
 /** El retrato de todos estaba hecho al empezar el show: los nombres del juego van con su muñeco. */
@@ -99,11 +103,7 @@ let delFinal: MunecosDelFinal | null = null;
 let previos: { ganadores: Ganador[]; falto: string } | null = null;
 let tapaDesde = Infinity;
 
-export const gentioDe = (nombres: readonly string[]): Gentio => {
-  const de = nombres.join("\n");
-  if (gentio?.de !== de) gentio = { de, g: crearGentio(nombres) };
-  return gentio.g;
-};
+export const gentioDe = (nombres: readonly string[]): Gentio => (gentio = laGenteDe(nombres));
 
 /* ------------------------------------------------------------- lo que se dice */
 const premioDe = (s: Pick<ShowQueEmpieza, "premio">, lugar: number): string => premioDeLugarEn(s.premio, lugar + 1) ?? s.premio;
@@ -127,7 +127,7 @@ const hayVentana = (): boolean => document.querySelector(VENTANA) !== null;
 /** Escape cierra de a una cosa: primero lo que se abrió sobre la escena. Devuelve si había algo. */
 function recoger(raiz: HTMLElement): boolean {
   if (cerrarTira() || olvidarElSegundoToque()) return true;
-  const encima = raiz.querySelector<HTMLButtonElement>(".sg-qr.sg-grande, [data-ausente-no], .sg-falta-no");
+  const encima = raiz.querySelector<HTMLButtonElement>("[data-ausente-no], .sg-falta-no");
   if (encima) {
     encima.click();
     return true;
@@ -264,6 +264,7 @@ export function datosDeGano(s: ShowQueEmpieza, ganador: number): DatosDeGano {
     conQr: seCuenta && hayQueComprobar(),
     ejemplo: sinGrabar(),
     logo: s.sinResultado !== true && logoDelSorteo() !== null,
+    evento: "conNombre" in document.body.dataset,
     entre: seCuenta && app.frozen ? entreCuantos(app.frozen.names, [linea]) : "",
   };
 }
@@ -452,31 +453,28 @@ const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libr
 
 /** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
 function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["donde"]["botones"]): void {
-  const { qr, placa, padX, renglones, g2, anchoLibre, escala } = e.donde, px = (n: number): string => `${Math.round(n)}px`;
-  const poner = (k: string, v: string): void => raiz.style.setProperty(k, v);
-  poner("--sg-y", px(botones.y));
-  poner("--sg-alto", px(botones.alto));
-  poner("--sg-lado", px(e.donde.lado));
-  poner("--sg-escala", escala.toFixed(3));
+  const { qr, placa, padX, renglones, g2, anchoLibre, escala, evento, lado } = e.donde;
+  const poner = (medidas: Record<string, number>): void => {
+    for (const [k, n] of Object.entries(medidas)) raiz.style.setProperty(`--sg-${k}`, `${Math.round(n)}px`);
+  };
+  poner({ y: botones.y, alto: botones.alto, lado, ey: evento });
+  raiz.style.setProperty("--sg-escala", escala.toFixed(3));
   raiz.classList.toggle("sg-retrato", e.donde.retrato);
   raiz.classList.toggle("sg-cielo", d.cielo);
   // El celular pudo estar acostado: parado, el QR no lleva su letra al lado.
   raiz.classList.remove("sg-con-letra");
   if (!qr) return;
-  poner("--sg-qx", px(qr.x));
-  poner("--sg-qy", px(qr.y));
-  poner("--sg-ql", px(qr.w));
   // Comprobalo va al lado del QR si el nombre le deja lugar.
-  const libre = anchoLibre - Math.max(...renglones.map((r) => medirTexto(r, g2)));
-  poner("--sg-qletra", px(letraDelQr(e.H)));
-  poner("--sg-qlibre", px(Math.max(0, qr.x - placa.x - padX - (anchoLibre - libre) - 2 * padX)));
-  raiz.classList.toggle("sg-con-letra", libre > e.H * 0.027 * 11);
+  const ocupa = Math.max(...renglones.map((r) => medirTexto(r, g2)));
+  poner({ qx: qr.x, qy: qr.y, ql: qr.w, qletra: letraDelQr(e.H), qlibre: Math.max(0, qr.x - placa.x - ocupa - 3 * padX) });
+  raiz.classList.toggle("sg-con-letra", anchoLibre - ocupa > e.H * 0.027 * 11);
 }
 
 /* ------------------------------------------------------------ todos juntos */
 /** La letra más chica que se lee desde lejos en la lista de quienes ganaron. */
 const pisoDeLaLista = (): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * 0.026)));
 
+const altoDeLosBotones = ({ raiz }: Capa): void => raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
 function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: ResultadoParaVer | null, conElMundo = false): Capa {
   // El mundo de la escena que se cierra pasa a esta.
   const trae = conElMundo ? (capa?.mundo ?? null) : null;
@@ -534,16 +532,15 @@ function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: Resulta
     setTimeout(() => void traerLosQueFaltan(otros, () => capa === c, sumar), DORA_S * 1000 + 50);
   };
   let entro = false;
-  const altoDeLosBotones = (): void => c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
   c.medir = () => {
-    altoDeLosBotones();
+    altoDeLosBotones(c);
     if (!c.mundo && !noche) armarLaNoche();
     acomodarLaTabla(tabla);
     if (!entro && !c.mundo) subirAlEscenario(c.raiz, tabla);
     entro = true;
   };
   tapaDesde = c.mundo ? Infinity : 0;
-  if (c.mundo) festejarTodos(c, () => tabla, altoDeLosBotones, ganadores.length, trae !== null, !s.sinResultado);
+  if (c.mundo) festejarTodos(c, () => tabla, ganadores.length, trae !== null, !s.sinResultado);
   c.raiz.addEventListener("click", () => {
     if (!c.conResultado) skipGame();
   });
@@ -561,7 +558,7 @@ const noEstaDe = (s: ShowQueEmpieza, r: ResultadoParaVer | null): ((k: number) =
  * cada nombre lleva su No está. Se le guarda el lugar desde el golpe, así la cámara no se corre cuando llega. Con los nombres al pie la
  * lista no se mide, que es lo que más tarda y ahí no se ve: alcanza con `altoDeLosBotones`.
  */
-function festejarTodos(c: Capa, tabla: () => HTMLElement, altoDeLosBotones: () => void, cuantos: number, juntos: boolean, conBoton: boolean): void {
+function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, juntos: boolean, conBoton: boolean): void {
   const nace = performance.now(), quieta = quieto(), deSiempre = c.medir;
   /** En el celular hay un solo No está para todos, abajo (`quien-falta.ts`): los nombres no guardan lugar para el suyo. */
   const conSuBoton = (): boolean => conBoton && innerWidth >= 700 && innerHeight > 520;
@@ -604,7 +601,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, altoDeLosBotones: () =
     let botones = 0;
     alPie = entranAlPie(cuantos, retrato);
     // Sin podio todavía, los nombres están en la lista y ella se acomoda. Con podio alcanza con los botones: si van en la lista, se mide abajo.
-    if (medido) altoDeLosBotones();
+    if (medido) altoDeLosBotones(c);
     else deSiempre();
     const acomodar = (): void => {
       // Con los nombres al pie, la lista no empuja a los botones: recién así se sabe dónde quedan. Entran subiendo, y lo que
@@ -829,7 +826,7 @@ function caminoAPagar(c: Capa, mas: HTMLElement): () => void {
     c.cerrar();
     avisarMomento("fuera");
     // En la pantalla del mundo el panel vive en su ventana.
-    if (caja?.closest("dialog:not([open])")) $("mundo-ver-pagos")?.click();
+    if (caja?.closest("dialog:not([open])")) document.dispatchEvent(new Event("tinkazo:ver-pagos"));
     else caja?.scrollIntoView({ block: "start" });
   });
   if (caja && caja.style.display !== "none") mas.prepend(b);
@@ -888,7 +885,7 @@ function vestir(c: Capa, r: ResultadoParaVer): { enDuda: () => boolean } {
   return grabacion;
 }
 
-/** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda. */
+/** El QR para comprobarlo: en la placa o, en el celular parado, arriba. Un toque lo agranda (`../qr-tocar.ts`). */
 function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   const b = boton("sg-qr"), img = nodo("img"), letra = nodo("span", "sg-qr-letra"), sinSello = sinSelloAhora(app.frozen);
   // Sin sello no se puede comprobar, y lo dice con las mismas palabras de siempre.
@@ -898,12 +895,11 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
   b.classList.add("pantalla-qr");
   img.alt = "";
   // Su nombre es lo que se lee al lado, y después lo que hace: quien maneja con la voz dice lo que ve.
-  const llamarlo = (hace: string): void => b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), hace].filter(Boolean).join(". "));
-  llamarlo(ts("agrandar"));
-  b.setAttribute("aria-expanded", "false");
+  b.setAttribute("aria-label", [entre, invita || ts("comprobalo"), ts("agrandar")].filter(Boolean).join(". "));
   b.append(img, letra);
+  seAgranda(b, "comprobar");
   // Su lugar está desde que salen los botones, y el dibujo llega cuando está el enlace: nada aparece ni se corre después (#705).
-  // Mientras tanto lleva el dibujo de un QR y no se toca: agrandado taparía el anuncio con un cuadro vacío.
+  // Mientras tanto lleva el dibujo de un QR y no se agranda: todavía no hay qué escanear.
   b.hidden = enDuda();
   b.classList.add("sg-qr-viene");
   b.dataset.ico = "qr";
@@ -920,7 +916,7 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
     b.hidden = true;
     if (c.raiz.isConnected) guardarleElLugar(false);
   };
-  const lado = (): number => (b.classList.contains("sg-grande") ? Math.round(Math.min(innerWidth * 0.78, innerHeight * 0.72)) : Math.round(img.parentElement?.clientHeight || 120));
+  const lado = (): number => Math.round(img.parentElement?.clientHeight || 120);
   const pintar = async (): Promise<boolean> => {
     // Con módulos enteros y a su medida: achicado por el navegador no lo lee ningún celular.
     if (!enlace || !(await pintarQrDelComprobante(img, enlace, Math.max(96, lado()))) || enDuda()) return false;
@@ -949,13 +945,6 @@ function ponerElQr(c: Capa, r: ResultadoParaVer, enDuda: () => boolean): void {
     // El enlace largo de una lista grande no entra en un QR: su lugar espera al corto, y si no llega se va.
     if (!entra && mia === vuelta) sinQr();
   };
-  b.addEventListener("click", () => {
-    if (b.classList.contains("sg-qr-viene")) return;
-    const grande = b.classList.toggle("sg-grande");
-    b.setAttribute("aria-expanded", String(grande));
-    llamarlo(ts(grande ? "achicar" : "agrandar"));
-    void pintar();
-  });
   const medir = c.medir;
   c.medir = () => {
     medir();
@@ -986,7 +975,7 @@ function ganadoresDe(s: ShowQueEmpieza, lugares: readonly number[], ganadores: r
 }
 
 /** El personaje de un nombre del show o, para la escena fija de las capturas, el de su nombre a secas. */
-const claveDe = (nombre: string): Clave | null => gentio?.g.clave(nombre) ?? clave(nombre);
+const claveDe = (nombre: string): Clave | null => gentio?.clave(nombre) ?? clave(nombre);
 
 /** La escena fija (`?pose=`) no pasa por `draw.ts`: quiénes y cuántos salen de lo que dejó puesto. */
 const deLaEscenaFija = (): ShowQueEmpieza | null =>
@@ -1070,12 +1059,12 @@ export function montarElShow(): void {
     gente(nombres) {
       // Cuándo se puede dibujar lo sabe la herramienta, que en el celular de quien mira no se arma.
       prepararRetratos();
-      return prepararRetratosDe(crearGentio(paraMostrar(nombres)).todos.map((q) => q.clave));
+      return prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
     },
     tarjeta(el, premio, premios) {
       // Hasta que el mundo en 3D está, sus colores: la misma imagen que tenía de fondo la herramienta, que ya bajó.
-      const juego = el.dataset.juego as Game;
-      if (SELECTOR.includes(juego)) el.style.setProperty("--gc-img", `url("/juegos/portada/${juego}.webp")`);
+      const foto = fondoConSuFoto(el.dataset.juego ?? "");
+      if (foto) el.style.setProperty("--gc-img", foto);
       const lugar = el.querySelector(".gc-premio:not(.gc-orden)");
       // Con varios premios juntos, el dibujo de cada uno, hasta cuatro.
       const cosas = [...new Set(premios ?? [premio])].filter(Boolean).slice(0, 4).map((p) => {
@@ -1198,8 +1187,7 @@ export function montarElShow(): void {
       const r: ResultadoParaVer = { enlace: Promise.resolve(""), corto: false, volverA, vistos: [], recien: 0, noEsta: null };
       vestir(c, r);
       ponerLosBotones(c, r, { ultimo: null, premioQueSigue: "" });
-      c.medir = () => c.raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
-      c.medir();
+      (c.medir = () => altoDeLosBotones(c))();
       avisarMomento("ganaron");
       return true;
     },

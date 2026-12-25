@@ -535,9 +535,9 @@ async function prepararPaso(para: Para, extra: Extra = {}): Promise<Apertura> {
         pasarAPrueba: () => modo.pasarAModo("testnet"),
         practicarEnPrueba: () => modo.practicarEnPrueba(),
         puedePasarAPrueba: () => modo.puedeCambiarDeModo(),
-        // Con el correo, la ventana abre con el correo a la vista (detrás de Otras formas de entrar, desplegado).
+        // Con el correo, la ventana abre con el correo a la vista, y es la del proveedor: su cuenta, con sus dólares, está ahí.
         // Quien venía de su sesión de Tinkazo volvió a ella al cerrar esa cuenta: ahí `entrar` no abriría nada, y la ventana sigue a Google.
-        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ otras: true }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
+        entrarDeNuevo: () => (porCorreo ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.currentSession()?.address.startsWith("tk:") ? ui.openPicker() : ui.entrar()),
         recargar: () => recargarElPaso(),
       },
       {
@@ -1317,7 +1317,7 @@ async function compraConQr(
 
 /** Lo que sigue fuera de Tu compra: entrar de nuevo, proteger la cuenta o usar un cupón. Lo demás solo cierra. */
 async function afueraDeLaCompra(accion: import("./compra-qr").AccionDeAfuera, wp: typeof import("../stellar/wallet-pollar"), ui: typeof import("./wallet-ui")): Promise<void> {
-  if (accion === "entrar") return void (wp.pollarWallet.label === "Email" ? ui.openPicker({ otras: true }) : ui.entrar());
+  if (accion === "entrar") return void (wp.pollarWallet.label === "Email" ? ui.openPicker({ paso: "correo", cuenta: "proveedor" }) : ui.entrar());
   if (accion === "proteger") return void (await abrirDesdeTusDolares());
   if (accion === "usar-cupon") return void (await abrirParaElError("sello", null, { cupon: "escribir" }));
 }

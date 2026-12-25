@@ -126,9 +126,11 @@ const CANCELO = /User (?:declined|rejected|cancel+ed)|rejected (?:this|the) requ
 
 /**
  * La billetera no firmó por otra cosa que no es la persona: Freighter con un
- * error interno, o sin decir por qué; Pollar sin la billetera conectada.
+ * error interno, o sin decir por qué; Pollar sin la billetera conectada; una
+ * que firmó otra cosa que la pedida (`billeteras/comparar.ts`); o una que no
+ * pudo abrir su ventana (`billeteras/ventana.ts`).
  */
-const BILLETERA = /wallet-rejected|wallet encountered an internal error|Wallet not connected|guest-not-connected|pollar-submits-itself/i;
+const BILLETERA = /wallet-rejected|wallet-fallo|wallet-firmo-otra|wallet-sin-ventana|wallet encountered an internal error|Wallet not connected|guest-not-connected|pollar-submits-itself/i;
 
 /**
  * Se mandó y no se sabe cómo terminó: quedó en la cola (`DUPLICATE`), la

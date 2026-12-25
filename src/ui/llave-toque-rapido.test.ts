@@ -53,7 +53,7 @@ vi.mock("./sello-seguro", () => ({ leerPendiente: () => null }));
 vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
 vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: async () => ({ estado: "no-se-sabe", error: null }), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
-vi.mock("./cuenta-estado", () => ({ viaDe: () => "google" }));
+vi.mock("./cuenta-abierta", () => ({ viaDe: () => "google" }));
 vi.mock("./modo-ui", () => ({ pasarAModo: () => undefined, puedeCambiarDeModo: () => true, haceFaltaConfirmar: () => false, yaConfirmoPrimerOficial: () => true, marcarPrimerOficial: () => undefined }));
 vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => h.sesion }));
 vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));

@@ -1,3 +1,4 @@
+import { firmoOtra } from "../stellar/billeteras/comparar";
 import type { WalletAdapter } from "../stellar/wallet-lite";
 import { enviarTransaccion, type MotivoDeEnvio, type ResultadoDeEnvio } from "./horizon";
 import { errorKey, esDeRed } from "../stellar/errores";
@@ -22,7 +23,7 @@ export type Aprobacion =
   | { tipo: "enviado"; hash: string }
   /** La cuenta de Google dejó la aprobación en camino: puede entrar en unos segundos. No se manda de nuevo. */
   | { tipo: "en-camino" }
-  | { tipo: "fallo"; motivo: MotivoDeEnvio | "rechazada" | "otra-red" | "cancelada" | "sin-billetera" | "otra-cuenta" | "con-google" };
+  | { tipo: "fallo"; motivo: MotivoDeEnvio | "rechazada" | "otra-red" | "cancelada" | "firmo-otra" | "sin-billetera" | "otra-cuenta" | "con-google" };
 
 export interface DependenciasDeEnvio {
   billetera: WalletAdapter | null;
@@ -83,8 +84,8 @@ export async function aprobarYEnviar(xdr: string, origen: string, d: Dependencia
   let aprobada: string;
   try {
     aprobada = (await w.signTransaction(xdr, { networkPassphrase: d.passphrase, address: origen })).signedTxXdr;
-  } catch {
-    return { tipo: "fallo", motivo: "cancelada" };
+  } catch (e) {
+    return { tipo: "fallo", motivo: firmoOtra(e) ? "firmo-otra" : "cancelada" };
   }
   const r = await (d.enviar ?? ((x) => enviarTransaccion(x)))(aprobada);
   return r.ok ? { tipo: "enviado", hash: r.hash } : { tipo: "fallo", motivo: r.motivo };

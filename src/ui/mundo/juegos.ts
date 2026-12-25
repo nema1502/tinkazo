@@ -1,19 +1,25 @@
+import { juegoBase } from "../../games/ediciones";
 import { getLang, T, t } from "../../i18n";
 import { app, juegoQueSeJuega, type Game } from "../../state";
 import { porQueNoEntra } from "../ficha";
 import { claveNombre } from "../gamecard";
 import { ganadoresPedidos } from "../ganadores";
+import { cambiarElQueSigue, elQueSeElige, elQueSigue, ganaSinJuego, juegoDelQueSigue, juegosDelQueSigue, seVaAJugar, sirvenLasCartas } from "../el-que-sigue";
 import { parseNames } from "../participants";
 import { recomendar, SELECTOR } from "../recomendar";
+import { fotoDelJuego } from "../show/carta-juego";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import type { Escenario } from "./escenario";
-import { boton, enLaCompu, enLosDosTemas, esperar, nodo, nombrar, quieto, sacudir } from "./piezas";
+import { boton, decir as escribirEn, enLaCompu, enLosDosTemas, esperar, nodo, nombrar, quieto, sacudir } from "./piezas";
 import { tx } from "./textos";
 import { crearVentana, hayVentana, yaSeToco, type Ventana } from "./ventana";
 
 /**
- * Elegir el juego (#773): su nombre grande con una flecha a cada lado, los puntos, Sorprendeme, deslizar con el dedo y las flechas
- * del teclado. Tocar el nombre abre las cartas de todos.
+ * Elegir el juego (#773): su nombre grande con una flecha a cada lado, Cambiar juego con su foto, Sorprendeme, deslizar con el dedo y las
+ * flechas del teclado. Cambiar juego, o tocar el nombre, abre las cartas de todos.
+ *
+ * Entre un premio y el que sigue, cuando salen de a uno, el juego que se ve es el del que viene, y elegir vale desde él (#854). Otro juego
+ * abre las mismas cartas para lo otro: volver a ver con el que se elija lo que ya salió.
  *
  * El juego que se ve es siempre el que pone el sello. Lo dice la escena de siempre (`#ficha-escena`, `../ficha.ts`), que lo calcula
  * igual que él: acá se mira y se muestra. Elegir es elegirlo a mano, como en el selector. Los que no entran para la lista de ahora se
@@ -55,7 +61,8 @@ const DESLIZA_PX = 50;
 
 /** El que sigue en una dirección, entre los que entran. `null` si no hay otro. */
 export function vecino(juegos: readonly Game[], desde: Game | null, paso: 1 | -1, entra: (g: Game) => boolean): Game | null {
-  const n = juegos.length, i = desde === null ? -1 : juegos.indexOf(desde);
+  // Una edición no está entre los que se pasan: va después del último y antes del primero.
+  const n = juegos.length, suyo = desde === null ? -1 : juegos.indexOf(desde), i = import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && suyo < 0 && paso < 0 ? 0 : suyo;
   for (let k = 1; k <= n; k++) {
     const g = juegos[(((i + paso * k) % n) + n) % n];
     if (g !== undefined && g !== desde && entra(g)) return g;
@@ -78,17 +85,19 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   let amigo = false;
   let viajando = false;
   let vivo = true;
+  /** Con la ventana abierta, el premio para el que se elige. */
+  let elige: ReturnType<typeof elQueSigue> = null;
 
   const antes = boton("mu-flecha mu-antes", "atras", "mundo-juego-antes"), despues = boton("mu-flecha mu-despues", "derecha", "mundo-juego-despues");
-  const titulo = nodo("h2", "mu-titulo"), ver = boton("mu-ver", "", "mundo-juego"), letras = nodo("span", "mu-letras");
-  ver.append(letras);
+  const titulo = nodo("h2", "mu-titulo"), ver = boton("mu-ver", "", "mundo-juego"), letras = nodo("span", "mu-letras"), abre = nodo("i");
+  // Que el nombre se toca, y que abre: ahí están todos los juegos, la duración y los nombres grandes.
+  abre.dataset.ico = "abajo";
+  ver.append(letras, abre);
   letras.setAttribute("aria-hidden", "true");
   titulo.append(ver);
-  const abajo = nodo("div", "mu-abajo"), puntos = nodo("div", "mu-puntos"), azar = boton("mu-chip mu-azar", "mezclar", "mundo-sorprendeme"), palabra = nodo("span");
-  puntos.setAttribute("aria-hidden", "true");
-  puntos.append(...SELECTOR.map(() => nodo("i")));
+  const abajo = nodo("div", "mu-abajo"), cambiar = boton("mu-chip mu-cambiar", "", "mundo-cambiar-juego"), cambiaDice = escribirEn(nodo("span"), "cambiarJuego"), azar = boton("mu-chip mu-azar", "mezclar", "mundo-sorprendeme"), palabra = nodo("span");
   azar.append(palabra);
-  abajo.append(puntos, azar);
+  abajo.append(cambiar, azar);
   const dice = nodo("p", "mu-dice");
   dice.setAttribute("role", "status");
   const oye = nodo("p", "sr-only");
@@ -100,25 +109,25 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   ventana.cuerpo.append(cartas);
   hoja.append(ventana.caja);
 
-  const personas = (): number => Math.max(2, parseNames().length);
+  const personas = (): number => (ventana.abierta() ? elige : elQueSigue())?.gente.quedan ?? Math.max(2, parseNames().length);
   const lista = (): ReturnType<typeof recomendar>["games"] => {
     const n = personas();
     return recomendar(n, Math.min(ganadoresPedidos(), n), acciones.alSellar(n).turnos).games;
   };
   /** El show de este juego se puede ver en este aparato. Donde no, el sello pondría otro. */
-  const seJuegaAca = (g: Game): boolean => juegoQueSeJuega(g, personas(), Math.min(ganadoresPedidos(), personas())) === g;
-  const entraEn = (juegos: ReturnType<typeof lista>) => (g: Game): boolean => seJuegaAca(g) && juegos.some((r) => r.game === g && r.fits !== false && !r.apagado);
+  const seJuegaAca = (g: Game, n = personas()): boolean => juegoQueSeJuega(g, n, Math.min(ganadoresPedidos(), n)) === g;
+  const entraEn = (juegos: ReturnType<typeof lista>) => (g: Game): boolean => seJuegaAca(g) && juegos.some((r) => r.game === (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? juegoBase(g) : g) && r.fits !== false && !r.apagado);
   /** No se cambia de juego: se está sellando, se tocó para sortear, ya salió, o no se ve. Con la lista sellada y el número por nacer, sí. */
   const quieta = (): boolean => (yaSeToco() && !app.frozen) || sorteoEnMarcha() || app.drawn !== null || !op.aLaVista();
   const nombre = (g: Game): string => t(claveNombre(g));
-  const posicion = (g: Game): string => T[getLang()].vitrinaPosicion(nombre(g), SELECTOR.indexOf(g) + 1, SELECTOR.length);
+  const posicion = (g: Game): string => import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" && !SELECTOR.includes(g) ? nombre(g) : T[getLang()].vitrinaPosicion(nombre(g), SELECTOR.indexOf(g) + 1, SELECTOR.length);
 
   /* ------------------------------------------------------------------ el nombre */
   let medidor: CanvasRenderingContext2D | null = null;
   /** El nombre va siempre en un renglón, tan grande como entre entre las flechas. */
   function medir(texto: string): void {
     medidor ??= nodo("canvas").getContext("2d");
-    const cabe = lugar.clientWidth - (innerWidth < 700 ? 124 : 160);
+    const cabe = lugar.clientWidth - (innerWidth < 700 ? 146 : 188);
     if (!medidor || cabe < 60) return;
     medidor.font = `900 100px ${getComputedStyle(lugar).fontFamily}`;
     const ancho = medidor.measureText(texto).width / 100 - texto.length * 0.034;
@@ -126,7 +135,9 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
     const tope = innerHeight <= 480 && innerWidth >= 600 && !enLaCompu() ? 26 : innerWidth < 700 ? 40 : Math.max(42, Math.min(70, innerHeight * 0.074));
     letras.style.fontSize = `${Math.min(tope, cabe / ancho).toFixed(1)}px`;
   }
-  function escribir(texto: string, rapido: boolean): void {
+
+  function pintarElNombre(g: Game | null, rapido = false): void {
+    const texto = g ? nombre(g) : t("amigoOption");
     medir(texto);
     let i = 0;
     letras.replaceChildren(
@@ -137,16 +148,11 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
           s.style.setProperty("--i", String(i++));
           return s;
         }));
-        return j ? [" ", palabraEntera] : [palabraEntera];
+        return [j ? " " : "", palabraEntera];
       }),
     );
-  }
-
-  function pintarElNombre(g: Game | null, rapido = false): void {
-    const texto = g ? nombre(g) : t("amigoOption");
-    escribir(texto, rapido);
-    ver.setAttribute("aria-label", g ? tx("todosLosJuegos", { juego: nombre(g) }) : texto);
-    [...puntos.children].forEach((p, i) => p.classList.toggle("mu-si", SELECTOR[i] === g));
+    ver.setAttribute("aria-label", g ? tx("todosLosJuegos", { juego: texto }) : texto);
+    if (g && !rapido) cambiar.replaceChildren(...enLosDosTemas((tema) => fotoDelJuego(g, !!tema)), cambiaDice);
   }
 
   function rotular(): void {
@@ -164,11 +170,10 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   }
 
   /* ------------------------------------------------------------------- mostrar */
-  /** El juego que se va a jugar: lo que dice la escena de siempre. */
+  /** El juego que se va a jugar: lo que dice la escena de siempre. Ya sellado, es el elegido y no hay nada que adivinar. */
   const elQueVa = (): string => {
     const dice = document.getElementById("ficha-escena")?.dataset.juego;
-    // Ya sellado, el que se juega es el elegido y no hay nada que adivinar.
-    return app.frozen && dice !== "amigo" ? app.game : (dice ?? app.game);
+    return juegoDelQueSigue() ?? (dice && (dice === "amigo" || !app.frozen) ? dice : app.game);
   };
 
   function mostrar(como: "ya" | "entra", desde: Element | null = null): void {
@@ -177,17 +182,13 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
     const eraAmigo = amigo;
     amigo = va === "amigo";
     lugar.classList.toggle("mu-sin-juego", amigo);
-    ver.disabled = amigo;
     if (amigo) {
       if (!eraAmigo || !letras.textContent) pintarElNombre(null);
       if (actual === null) escenario.mostrar(app.game, "ya");
       return;
     }
     const g = va as Game;
-    if (g === actual && !eraAmigo) {
-      escenario.refrescar();
-      return;
-    }
+    if (g === actual && !eraAmigo) return escenario.refrescar();
     const primera = actual === null;
     actual = g;
     pintarElNombre(g);
@@ -227,7 +228,7 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
     if (quieta() || viajando || amigo) return;
     const entra = entraEn(lista()), otros = SELECTOR.filter((x) => x !== actual && entra(x));
     // Sale de la hora del toque. No tiene nada que ver con el sorteo.
-    const g = otros[Math.floor(performance.now()) % Math.max(1, otros.length)];
+    const g = otros[Math.floor(performance.now()) % otros.length];
     if (!g) return decir(t("vitrinaUnSolo"));
     const pasan = recorrido(SELECTOR.filter(entra), actual, g);
     elegir(g);
@@ -236,8 +237,7 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
       oye.textContent = posicion(g);
       return;
     }
-    viajando = true;
-    document.body.toggleAttribute("data-mundo-viaja", true);
+    viajando = document.body.toggleAttribute("data-mundo-viaja", true);
     oye.textContent = tx("eligiendo");
     for (let i = 0; i < pasan.length - 1; i++) {
       const este = pasan[i] as Game;
@@ -248,8 +248,7 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
       op.alPasar();
       await esperar(pausaDelViaje(i, pasan.length));
     }
-    viajando = false;
-    document.body.toggleAttribute("data-mundo-viaja", false);
+    viajando = document.body.toggleAttribute("data-mundo-viaja", false);
     if (!vivo) return;
     actual = g;
     pintarElNombre(g);
@@ -261,14 +260,18 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   }
 
   /* -------------------------------------------------------------------- cartas */
+  let avisarALaFila = (): void => undefined;
+  // Si la fila termina de bajar con la ventana ya abierta, se le vuelve a decir.
+  if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") document.addEventListener("tinkazo:llego-la-fila", () => { if (ventana.abierta()) avisarALaFila(); }, en);
   function pintarCartas(): void {
-    const juegos = lista(), entra = entraEn(juegos);
+    elige = elQueSeElige();
+    const juegos = lista(), suyos = juegosDelQueSigue(elige), deAhora = app.drawn && !elige ? app.game : actual, entra = suyos ? (g: Game) => suyos.includes(g) : entraEn(juegos);
     cartas.replaceChildren(
       ...SELECTOR.map((g) => {
         const b = boton("mu-carta"), si = entra(g);
         b.dataset.juego = g;
         b.append(...enLosDosTemas((tema) => `/juegos/portada/${g}-360${tema}.webp`), nodo("b", "", nombre(g)));
-        if (g === actual) b.setAttribute("aria-current", "true");
+        if (g === deAhora) b.setAttribute("aria-current", "true");
         if (!si) {
           b.setAttribute("aria-disabled", "true");
           b.append(nodo("em", "", porQueNoEntra(g, personas(), juegos) ?? tx("enOtroAparato")));
@@ -276,20 +279,24 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
         return b;
       }),
     );
+    // La fila de los juegos que se abren al verificar la cuenta (`../juegos-de-premio/fila.ts`).
+    if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") avisarALaFila = () => void document.dispatchEvent(new CustomEvent("tinkazo:las-cartas", { detail: { cuerpo: ventana.cuerpo, elegido: amigo ? null : actual, motivo: (g: Game) => (entra(g) ? null : porQueNoEntra(juegoBase(g), personas(), juegos) ?? tx("enOtroAparato")) } }));
+    if (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1") avisarALaFila();
   }
-  cartas.addEventListener("click", (e) => {
+  // Las de la fila de abajo se eligen igual que las ocho.
+  (import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? ventana.cuerpo : cartas).addEventListener("click", (e) => {
     const b = (e.target as Element).closest<HTMLElement>("button[data-juego]");
     if (!b) return;
     if (b.getAttribute("aria-disabled") === "true") return sacudir(b);
     const g = b.dataset.juego as Game, r = b.getBoundingClientRect();
-    if (app.drawn) {
+    if (app.drawn && !elige) {
       // En el mismo toque: el show pide la pantalla completa.
       void ventana.cerrar(true);
       return op.verloConOtro(g);
     }
     void ventana.cerrar();
-    if (g === actual || quieta() || viajando) return;
-    elegir(g);
+    if (g === actual || (!elige && quieta()) || viajando) return;
+    if (!cambiarElQueSigue(g, elige)) elegir(g);
     // El portal se abre desde la carta que se tocó, que ya se está yendo.
     mostrar("entra", { getBoundingClientRect: () => r } as Element);
     oye.textContent = posicion(g);
@@ -298,8 +305,8 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   antes.addEventListener("click", () => pasar(-1), en);
   despues.addEventListener("click", () => pasar(1), en);
   azar.addEventListener("click", () => void sorprender(), en);
-  for (const b of [antes, despues, azar, ver]) for (const e of ["pointerenter", "focus"]) b.addEventListener(e, () => escenario.acercarse(), en);
-  ver.addEventListener("click", () => { if (!viajando && (!quieta() || app.drawn)) ventana.abrir(cartas.querySelector<HTMLElement>("[aria-current]")); }, en);
+  for (const b of [antes, despues, azar, ver, cambiar]) for (const e of ["pointerenter", "focus"]) b.addEventListener(e, () => escenario.acercarse(), en);
+  for (const b of [ver, cambiar]) b.addEventListener("click", () => { if (!viajando && (!quieta() || app.drawn) && sirvenLasCartas()) ventana.abrir(cartas.querySelector<HTMLElement>("[aria-current]")); }, en);
 
   // Las flechas del teclado, con el foco en el juego o en ningún lado. En otro botón o escribiendo quieren decir otra cosa.
   document.addEventListener("keydown", (e) => {
@@ -341,7 +348,11 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
       mostrar("entra");
       if (idioma && !viajando) pintarElNombre(amigo ? null : actual, true);
       letras.dataset.idioma = getLang();
-      ver.disabled = amigo || sorteoEnMarcha();
+      // Con todo a la vista no queda ninguno por jugar, y quien queda sola gana sin juego.
+      cambiar.hidden = app.drawn !== null && !seVaAJugar();
+      ver.disabled = cambiar.disabled = amigo || sorteoEnMarcha();
+      // Así, y no deshabilitado: Otro juego abre las cartas por este botón (`../draw.ts`), para volver a ver lo que ya salió.
+      ver.setAttribute("aria-disabled", String(ganaSinJuego()));
     },
     soltar() {
       vivo = false;

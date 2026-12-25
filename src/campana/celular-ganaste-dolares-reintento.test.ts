@@ -3,7 +3,7 @@
  * En una campaña de personas con el premio en dólares, cómo cobrar vive en lo de Ganaste, que se baja aparte. Si esa descarga
  * falla (la red se corta un momento, o el navegador de una app la cancela), la página la vuelve a pedir sola mientras quien
  * ganó mira su pantalla: cada consulta de la sala que la deja en Ganaste la pide de nuevo. Reglas del sorteo le prometió que
- * esta misma página le dice cómo cobrar. Como el anuncio cuenta desde el festejo, si ya terminó, la línea llega en cuanto baja.
+ * esta misma página le dice cómo cobrar. Como el anuncio cuenta desde el festejo, si ya terminó, llega en cuanto baja.
  * La descarga falla a mano hasta que la prueba dice que volvió la red. Entonces entrega el módulo de verdad que ya se bajó antes
  * de la prueba: pedirlo recién ahí con `importarOriginal` sale del proceso de la prueba para ubicar el archivo, y esa espera no la
  * cuenta `vi.dynamicImportSettled`.
@@ -13,6 +13,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { setLang } from "../idioma";
 import { AHORA, asentar, pasar, prepararCelular, propio, publico } from "./celular-falso";
 import type { BotonDeGoogle } from "./celular";
+import { campanaDeEjemplo } from "./ejemplo";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { DURA_EL_ANUNCIO_MS } from "./ganaste-dolares";
@@ -30,7 +31,7 @@ vi.mock("./premio", async (importarOriginal) => {
 
 const SALA = "evento-ejemplo";
 const CODIGO = "0421";
-const DIRECCION = "Y pasale la dirección donde recibís dólares digitales.";
+const RECIBIR = "Recibir mi premio";
 
 function almacenFalso(): Storage {
   const datos = new Map<string, string>();
@@ -61,6 +62,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
+  vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1");
 });
 
 afterEach(async () => {
@@ -68,6 +70,7 @@ afterEach(async () => {
   await vi.dynamicImportSettled();
   vi.clearAllTimers();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   document.body.innerHTML = "";
   setLang("es");
 });
@@ -90,6 +93,7 @@ describe("lo de Ganaste no se pudo bajar", () => {
       publico: async () => ({ ...publico(), fase: "sorteada" }),
       yo: async () => ({ ...propio("sorteada"), gano: true, codigo: CODIGO }),
       resultado: async () => ({ ganadoras: ["p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"], comprobante: "/verificar.html?demo=1" }),
+      campana: { ...campanaDeEjemplo(AHORA), red: "mainnet" },
     }, true);
     await pasar(50);
     await vi.dynamicImportSettled();
@@ -109,8 +113,8 @@ describe("lo de Ganaste no se pudo bajar", () => {
     await vi.dynamicImportSettled();
     await asentar();
     expect(descarga.pedidos).toBe(pedidos + 1);
-    expect(linea(mundo.raiz)?.textContent).toBe(DIRECCION);
-    expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
+    expect(linea(mundo.raiz)?.textContent).toBe(RECIBIR);
+    expect(mundo.raiz.querySelectorAll("#cmp-estado [data-cmp-dolares]")).toHaveLength(1);
     // En su lugar, sin pintar la pantalla de nuevo.
     expect(mundo.raiz.querySelector("#cmp-estado .cmp-hero")).toBe(pintado);
   });

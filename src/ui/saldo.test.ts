@@ -356,6 +356,14 @@ describe("Activar dólares digitales con una billetera propia", () => {
     expect(principal().disabled).toBe(false);
   });
 
+  it("si la billetera firmó con otra cuenta, dice cuál es el problema", async () => {
+    const m = propia({ activar: vi.fn(async () => "firmo-otra" as const) });
+    await aTraer(m);
+    principal().click();
+    await vi.waitFor(() => expect(estado()).toBe(t("errAnchor.walletOtra")));
+    expect(principal().disabled).toBe(false);
+  });
+
   it("sin XLM libre, vuelve a mirar y dice cuánto falta", async () => {
     const m = propia();
     m.activar = vi.fn(async () => {

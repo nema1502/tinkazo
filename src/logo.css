@@ -18,39 +18,6 @@
 .logo-hecho small { display: block; font-size: 0.76em; font-weight: 700; line-height: 1.15; }
 .logo-hecho b { display: block; font-weight: 900; }
 
-/* ---------- La ficha: el cuadro Tu logo y el renglón de Más opciones (src/ui/logo-ficha.ts) ---------- */
-/* Con un logo puesto, el cuadro lo muestra en lugar del ícono, y el renglón de Más opciones también, aunque esté plegado. */
-#logo-poner { position: relative; }
-#logo-poner.con-logo::before { display: none; }
-#logo-poner .logo-mini { display: block; max-width: 104px; max-height: 44px; border-radius: 5px; box-shadow: 0 0 0 1px var(--f-linea, var(--line)); }
-details.mas > summary .logo-resumen { margin-left: auto; max-width: 72px; max-height: 32px; border-radius: 5px; box-shadow: 0 0 0 1px var(--f-linea, var(--line)); }
-details.mas > summary:has(.logo-resumen)::after { margin-left: 14px !important; }
-/* Sin logo, el ícono de imagen con un más, en tinta y sin caja. Con Más opciones abierto, el cuadro Tu logo ya se ve. */
-details.mas > summary .logo-resumen.ico { display: grid; place-items: center; width: 28px; height: 28px; max-width: none; max-height: none; box-shadow: none; border-radius: 0; color: var(--ink2); font-style: normal; }
-details.mas > summary .logo-resumen.ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-details.mas[open] > summary .logo-resumen.ico { display: none; }
-details.mas[open] > summary:has(.logo-resumen.ico)::after { margin-left: auto !important; }
-/* Después de Quitar, el mismo cuadro ofrece Deshacer: el ícono de volver y el borde de tinta. El aro lleva el nombre dos
-   veces para ganarle a la ficha, que a todos los cuadros de Opciones les saca la sombra (ficha.css). */
-#logo-poner#logo-poner.deshacer { box-shadow: inset 0 0 0 3px var(--ink); }
-#logo-poner.deshacer { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 14L4 9l5-5'/><path d='M4 9h10.5a5.5 5.5 0 0 1 0 11H11'/></svg>"); }
-/* La ventana no bajó (sin red, o una versión nueva del sitio): el cuadro dice Reintentar, con la flecha de volver a cargar. */
-#logo-poner#logo-poner.fallo { box-shadow: inset 0 0 0 3px var(--ink); --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M20 12a8 8 0 1 1-2.3-5.6'/><path d='M20 4v4.5h-4.5'/></svg>"); }
-/* Se tocó con el sorteo sin terminar: un reloj, el mismo del cuadro de un logo perdido, mientras dice Al terminar. */
-#logo-poner.despues { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='8.5'/><path d='M12 7.5V12l3 2'/></svg>"); }
-/* La ventana está bajando (wifi lento): el cuadro se marca ocupado desde el toque, con una raya que corre abajo. Sin texto. */
-#logo-poner.bajando { cursor: progress; }
-#logo-poner.bajando::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 7px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--magenta), transparent) 0 0 / 45% 100% no-repeat, var(--f-linea, var(--line)); animation: logo-bajando 0.9s linear infinite; }
-@keyframes logo-bajando { from { background-position: -45% 0, 0 0; } to { background-position: 145% 0, 0 0; } }
-@media (prefers-reduced-motion: reduce) { #logo-poner.bajando::after { animation: none; background: var(--magenta); opacity: 0.6; } }
-/* Un logo puesto que el navegador borró: un reloj ámbar en la esquina, sin texto. Su nombre para el lector lo dice. */
-#logo-poner .logo-reloj { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--card); color: #b86e00; }
-:root[data-theme="dark"] #logo-poner .logo-reloj { color: #f5b540; }
-#logo-poner .logo-reloj svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* Una imagen arrastrada sobre la página, con la ventana cerrada: el cuadro Tu logo y el borde de la página, en magenta. Sin texto. */
-html.logo-soltando :is(#logo-poner#logo-poner, #mas-opciones#mas-opciones:not([open]) > summary) { box-shadow: inset 0 0 0 3px var(--magenta); }
-html.logo-soltando body::after { content: ""; position: fixed; inset: 8px; z-index: 80; border: 3px dashed var(--magenta); border-radius: 18px; pointer-events: none; }
-
 /* ---------- El show: arriba a la izquierda, en la banda que el juego nunca pisa. La llama deja su lugar al logo. ---------- */
 .st-top.con-logo .st-brand { display: none; }
 .st-logo { display: inline-flex; margin-right: auto; min-width: 0; pointer-events: none; }
@@ -109,7 +76,8 @@ html.logo-soltando body::after { content: ""; position: fixed; inset: 8px; z-ind
 @media (max-width: 599px) and (min-height: 561px) {
   .espera:has(> .espera-top > .logo-espera) { padding-top: max(16px, env(safe-area-inset-top, 0px)); }
 }
-.logo-sala .logo-hecho, .logo-espera .logo-hecho { color: var(--ink2); }
+/* Encima de la placa: una blanca sobre el papel es más grande que lo que se ve, y le comía la primera letra. */
+.logo-sala .logo-hecho, .logo-espera .logo-hecho { position: relative; z-index: 1; color: var(--ink2); }
 /* Quien gana, con un solo ganador: el logo adentro de la tarjeta amarilla, en su propio renglón arriba del nombre y a su
    altura. Es lo primero de la columna del nombre: ningún rótulo ni botón entra en ese renglón. */
 .pantalla-marca { display: flex; justify-content: flex-start; align-items: flex-end; margin-bottom: max(10px, 0.2em); }

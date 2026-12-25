@@ -27,6 +27,10 @@ vi.mock("../pixi/nino", () => ({ exponerNino: vi.fn() }));
 vi.mock("../pixi/sapo-plan", async (original) => ({
   ...await original<typeof import("../pixi/sapo-plan")>(), planThrows: () => harness.throws,
 }));
+// Los tiros van tal como los arma la prueba: acá nadie salta antes del final.
+vi.mock("../pixi/sapo-sustos", async (original) => ({
+  ...await original<typeof import("../pixi/sapo-sustos")>(), mesaDelSapo: (throws: Throw[], n: number) => ({ throws, sustos: [], quedan: Array.from({ length: n }, (_, s) => s) }),
+}));
 
 /** Solo se sustituye el estadio gráfico: corren el show, tokenAt, el puente y las poses reales. */
 async function show() {
@@ -54,7 +58,7 @@ async function show() {
   harness.stage = {
     rng: () => 0.5, cam, scene, bg: new Container(), hud: new Container(), dark: false,
     view: document.createElement("canvas"), sw: () => 1366, sh: () => 768, u: () => 1,
-    top: () => 0, bottom: () => 50, portrait: () => false, placaBajo: () => 80,
+    top: () => 0, bottom: () => 50, piso: () => 700, portrait: () => false, placaBajo: () => 80,
     text, chip: text, color: () => 0xe93d9c, mark: vi.fn(), say: vi.fn(), crown,
     onResize: vi.fn(), onCleanup: vi.fn(), cleanup: vi.fn(), decisivoEn: vi.fn(),
     palabra: { decir: vi.fn(), cuadro: vi.fn(), viva: () => false, caja: () => null },

@@ -26,7 +26,6 @@ body[data-mu-noche] {
   --mu-piso: var(--mu-piso-n, #3a2438);
 }
 body[data-mu-noche] .mu-cla, body:not([data-mu-noche]) .mu-osc { display: none; }
-[data-ico="mezclar"] { --ico: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4'><path d='M3 7h5l8 10h4M3 17h5l2-2.5M14 9.5L16 7h4M17 4l3 3-3 3M17 14l3 3-3 3'/></svg>"); }
 
 /* Los personajes. Cada uno con sus colores (src/personajes/paleta.ts), y cada fila de atrás un poco más perdida en el aire: lo pone publico.ts. */
 :is(.mu-fig, .mu-cuerpo) .fig { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -120,28 +119,26 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 
 .mu-nivel { position: relative; width: 100%; max-width: 720px; margin-top: 8px; text-align: center; }
 .mu-titulo { margin: 0; font-size: 16px; line-height: 1; }
-.mu-ver { display: block; width: 100%; min-height: 54px; padding: 0 56px; }
+.mu-ver { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 54px; padding: 0 56px; }
+.mu-ver > i { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--mu-boton); color: var(--mu-boton-letra); --ico-lado: 18px; }
 .mu-letras { display: block; padding: 2px 0 6px; font-size: 40px; font-weight: 900; line-height: 1; letter-spacing: -.035em; white-space: nowrap; color: var(--mu-titulo); -webkit-text-stroke: .15em var(--mu-boton-letra); paint-order: stroke fill; text-shadow: 0 .1em 0 var(--mu-titulo-sombra); }
 .mu-ver:active .mu-letras { transform: scale(.98); }
 .mu-palabra, .mu-palabra span { display: inline-block; }
 .mu-letra { animation: mu-letra 420ms var(--mu-rebote) both; animation-delay: calc(var(--i) * 22ms); }
 @keyframes mu-letra { 0% { transform: translateY(18px) scale(.4) rotate(-14deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .mu-flecha { position: absolute; z-index: 1; top: 0; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 14px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); --ico-lado: 26px; transition: transform 90ms linear, box-shadow 90ms linear; }
-.mu-flecha:active { transform: translateY(5px); box-shadow: none; }
 .mu-antes { left: 0; --empuja: -5px; }
 .mu-despues { right: 0; --empuja: 5px; }
 .mu-flecha::before { animation: mu-empuja 3.6s ease-in-out infinite; }
 @keyframes mu-empuja { 0%, 80%, 92%, 100% { transform: none; } 86% { transform: translateX(var(--empuja)); } }
 .mu-abajo { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
-.mu-puntos { display: flex; gap: 7px; padding: 8px 10px; border-radius: 11px; background: var(--mu-vidrio); }
-.mu-puntos i { width: 9px; height: 9px; border-radius: 3px; background: var(--mu-tinta); opacity: .38; transition: transform 220ms var(--mu-rebote), opacity .2s; }
-.mu-puntos .mu-si { opacity: 1; transform: scale(1.4) rotate(45deg); }
-.mu-azar { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
+.mu-cambiar img { margin-left: -7px; width: 54px; height: 36px; border-radius: 9px; object-fit: cover; }
+:is(.mu-azar, .mu-cambiar) { min-height: 44px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); }
 .mu-azar:hover::before, body[data-mundo-viaja] .mu-azar::before { animation: mu-gira 500ms steps(6) infinite; }
 .mu-dice { width: fit-content; max-width: 100%; margin: 10px auto 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; }
 /* Vacía no ocupa lugar, pero sigue en la página: el lector solo dice lo que cambia en una línea que ya estaba. */
 .mu-dice:empty { margin: 0; padding: 0; }
-.mu-sin-juego :is(.mu-flecha, .mu-abajo) { display: none; }
+.mu-sin-juego :is(.mu-flecha, .mu-abajo, i) { display: none; }
 
 /* La repisa: los premios flotan sobre la gente. */
 .mu-escena > .mu-repisa { display: flex; justify-content: safe center; align-items: flex-end; gap: 2px; width: calc(100% + 24px); max-width: 760px; margin: 0 -12px; padding: 20px 8px 4px; overflow: auto hidden; scrollbar-width: none; scroll-snap-type: x proximity; }
@@ -222,7 +219,7 @@ body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top
 body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas, #momento-mesa#momento-mesa) { position: sticky; bottom: 0; z-index: 3; }
 
 /* En el ejemplo, Tu gente ofrece una sola cosa y ocupa toda la fila (las otras están en ventanas.css). */
-.mu-formas > #mundo-mi-lista { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
+.mu-formas > :is(#mundo-mi-lista, #mundo-lista-cerrada) { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 62px; font-size: 18px; }
 
 /* ---------------------------------------------------------------- la tablet y la compu */
 @media (min-width: 700px) {
@@ -283,9 +280,6 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-azar { width: 46px; padding: 0; }
   .mu-pantalla { display: none; }
 }
-@media (min-width: 700px) and (min-height: 481px), (min-width: 1100px) { .mu-azulejo#mundo-pantalla-detalles { display: none; } }
-/* Con la lista sellada ya está la invitación, con las mismas palabras: queda una sola. */
-[data-sellado]:has(#mundo-invitar:not([hidden])) .mu-azulejo#mundo-pantalla-detalles { display: none; }
 @media (max-width: 359px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } .mu-premio { width: 74px; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */
 @media (max-height: 700px) and (min-width: 700px) {
@@ -319,13 +313,14 @@ body[data-mu-bajo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuantas,
   .mu-hoja > :is(.mu-tecla, .mu-cuantas), body[data-mundo-vivo] main #sec-participants #momento-mesa#momento-mesa { position: sticky; bottom: 0; z-index: 3; }
   .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 52px; font-size: 21px; }
 }
-/* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Sorprendeme al lado de la otra. */
+/* Acostado, el alto es del juego: su nombre va en un renglón chico al lado de una flecha, y Cambiar juego y Sorprendeme al lado de la otra.
+   La flechita del nombre no va: quedaba debajo de Cambiar juego, que abre lo mismo. */
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   .mu-escena { padding-top: 5px; }
   .mu-nivel { max-width: none; padding: 0; }
   .mu-flecha { width: 50px; height: 50px; }
   .mu-ver { width: fit-content; min-height: 50px; padding: 0 12px 0 72px; }
-  .mu-puntos { display: none; }
+  .mu-ver > i { display: none; }
   .mu-abajo { position: absolute; right: 72px; top: 0; margin: 0; }
 }
 

@@ -1,3 +1,4 @@
+import { SIGUIENTE_PREMIO } from "./lo-que-sigue";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
 
 /**
@@ -117,7 +118,7 @@ const prendido = (b: HTMLButtonElement): boolean => !b.disabled && b.getAttribut
 /**
  * El Siguiente premio que las teclas tocarían ahora, sin mirar el reloj: el de la pantalla grande si está abierta, o el de la
  * página. `null` si no hay uno a la vista y prendido, si no quedan lugares de este resultado por mostrar (entonces el botón es
- * Otro premio, que es otro sorteo) o si hay una ventana encima.
+ * Otro sorteo) o si hay una ventana encima.
  */
 export function botonDelPresentador(): HTMLButtonElement | null {
   if (typeof document === "undefined") return null;
@@ -125,14 +126,14 @@ export function botonDelPresentador(): HTMLButtonElement | null {
   let boton: HTMLButtonElement | null = null;
   let suVentana: Element | null = null;
   if (ahora === "grande") {
-    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`, o el de la página si está ahí, `show/show.ts`); sin ellos es Otro premio y no lleva la marca.
+    // Con lugares por mostrar, el de la pantalla grande es el principal (`pantalla.ts`, o el de la página si está ahí, `show/show.ts`); sin ellos es Otro sorteo y no lleva la marca.
     suVentana = document.querySelector(".sala.pantalla");
-    boton = suVentana?.querySelector<HTMLButtonElement>("button[data-siguiente].pantalla-sig, #btn-again-sin.primary, #sg-ver-todos") ?? null;
+    boton = suVentana?.querySelector<HTMLButtonElement>(`button[data-siguiente].pantalla-sig, ${SIGUIENTE_PREMIO}, #sg-ver-todos`) ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else if (ahora === "pagina") {
     // Con lugares por mostrar, Siguiente premio es la acción principal de la página (`showAgain` en `draw.ts`).
     // Con la pantalla del mundo lo dice su tecla, que toca ese mismo botón (`mundo/despues.ts`).
-    boton = [...document.querySelectorAll<HTMLButtonElement>("#btn-again-sin.primary, #mundo-sigue[data-sigue]")].find(seDibuja) ?? null;
+    boton = [...document.querySelectorAll<HTMLButtonElement>(`${SIGUIENTE_PREMIO}, #mundo-sigue[data-sigue]`)].find(seDibuja) ?? null;
     if (!boton || !seDibuja(boton) || !enLaPantalla(boton)) return null;
   } else return null;
   if (!prendido(boton)) return null;

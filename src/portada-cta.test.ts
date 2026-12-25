@@ -18,11 +18,14 @@ describe("el botón principal de la portada", () => {
   });
 });
 
-describe("el botón de entrar con Google en Oficial", () => {
-  // Desde el 20 de noviembre de 2026 todo el que entra con Google recibe sus primeros sorteos oficiales gratis.
-  it("dice que sortear es gratis, en los dos idiomas", () => {
-    expect(T.es.ctaGoogle).toBe("Entrar con Google y sortear gratis");
-    expect(T.en.ctaGoogle).toBe("Sign in with Google and draw for free");
+describe("lo que dice el botón de entrar", () => {
+  it("dice que sortear es gratis y no nombra a Google, que es una de las formas de la ventana que abre", () => {
+    expect(T.es.ctaHero).toBe("Entrar y sortear gratis");
+    expect(T.en.ctaHero).toBe("Sign in and draw for free");
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8"), entorno = readFileSync(new URL("./ui/cupon-enlace-entorno.ts", import.meta.url), "utf8");
+    for (const codigo of [main, entorno]) expect(codigo).not.toMatch(/ctaGoogle|entraConGoogle/);
+    expect(entorno).toContain('claveDeEntrar: () => "ctaHero"');
+    for (const idioma of Object.values(T)) expect(Object.keys(idioma).filter((k) => k.startsWith("ctaGoogle"))).toEqual([]);
   });
 
   it("el modo Prueba ya no se presenta como el gratis", () => {

@@ -200,6 +200,11 @@ const TARDIAS: readonly string[] = [ENTRADA_CERRADA, ENTRADA_DEMORADA];
 /** Lo que la entrada con Google le cuenta a la pantalla mientras pasa. */
 export interface AvisosDeEntrada {
   /**
+   * Desde ahora se puede cortar, también con la ventana de Google abierta. `cancelar` la cierra y corta la entrada con `ENTRADA_CANCELADA`.
+   * Se llama una vez por entrada, antes de abrir la ventana.
+   */
+  empezo?: (cancelar: () => void) => void;
+  /**
    * La ventana de Google se cerró y el ingreso ya está en camino: puede tardar (una cuenta nueva se crea en ese
    * momento). La pantalla dice que se está terminando de entrar y ofrece `cancelar`, que corta la entrada con
    * `ENTRADA_CANCELADA`. Se llama una vez por entrada, y solo si la espera pasa de `AVISO_TERMINANDO_MS` desde el cierre.
@@ -2606,6 +2611,16 @@ class PollarWallet implements SubmittingWallet {
     });
     cortada.catch(() => undefined);
     this.#falla = rechazar;
+    let cancelada = false;
+    avisos.empezo?.(() => {
+      cancelada = true;
+      try {
+        this.#ventana?.close();
+      } catch {
+        /* la ventana ya no es nuestra */
+      }
+      rechazar(new Error(ENTRADA_CANCELADA));
+    });
     /** Desde cuándo se ve cerrada la ventana, para el contador (`contarVentanaDeGoogle`). */
     let cerradaDesde = 0;
     const cerrada = (): boolean => {
@@ -2682,6 +2697,7 @@ class PollarWallet implements SubmittingWallet {
       if (!gracia) gracia = window.setTimeout(() => (enCamino ? esperarAlIngreso() : rechazar(new Error(ENTRADA_CERRADA))), GRACIA_CIERRE_MS);
     }, 500);
     try {
+      if (cancelada) throw new Error(ENTRADA_CANCELADA);
       client.login({ provider: "google" });
       const wallet = await Promise.race([ready, cortada]);
       return entro(wallet.address);
@@ -2763,16 +2779,33 @@ class PollarWallet implements SubmittingWallet {
   /**
    * Paso 2: el código que llegó al correo. Resuelve con la dirección cuando la
    * cuenta está lista. Con un código equivocado o vencido falla con
-   * `EMAIL_CODE_INVALID` o `EMAIL_CODE_EXPIRED`, y se puede volver a intentar.
+   * `EMAIL_CODE_INVALID` o `EMAIL_CODE_EXPIRED`, y se puede volver a intentar. `empezo` recibe cómo cancelar: la persona queda afuera,
+   * como al cancelar con Google, y la cuenta que llegue tarde no se toma.
    */
-  async verifyEmailCode(code: string): Promise<string> {
+  async verifyEmailCode(code: string, empezo?: (cancelar: () => void) => void): Promise<string> {
     if (this.#esperaUnSalir()) throw new Error(ENTRADA_ESPERA_UN_SALIR);
     this.#ultimoPasoDelCodigo = Date.now();
     if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
     const client = await this.#ensureClient();
+    let cancelada = false, cortar: (e: Error) => void = () => undefined;
+    const corte = new Promise<never>((_, no) => (cortar = no));
+    corte.catch(() => undefined);
+    empezo?.(() => {
+      if (cancelada) return;
+      cancelada = true;
+      cortar(new Error(ENTRADA_CANCELADA));
+    });
+    if (cancelada) throw new Error(ENTRADA_CANCELADA);
     const lista = waitForWallet(client, 60_000, true);
+    lista.catch(() => undefined);
     client.verifyEmailCode(code);
-    const wallet = await lista;
+    const wallet = await Promise.race([lista, corte]).catch((e: unknown) => {
+      if (cancelada) {
+        client.cancelLogin();
+        this.#quedarAfuera(client);
+      }
+      throw e;
+    });
     // Salir soltó este cliente mientras se verificaba el código: la cuenta que llega no es de esta página, y queda cancelada.
     if (soltadosPorSalir.has(client)) throw new Error("account-wait-cancelled");
     recordarLaSesion(client);

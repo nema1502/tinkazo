@@ -6,7 +6,8 @@
  *
  * La nota dice para qué se guarda el correo y hasta cuándo, y lleva un enlace al recuadro de los Términos que lo cuenta entero. Lo
  * que se guarda, en las reglas, separa los dos plazos: el del correo, el nombre y la foto, que quedan hasta que la persona pide
- * borrarlos, y el del nombre con que sale en la pantalla, que queda hasta mañana, cuando se borra la sala.
+ * borrarlos, y el del nombre con que sale en la pantalla, que queda hasta mañana, cuando se borra la sala, o hasta 7 días si ganó un
+ * premio en dólares que falta mandar (`PREMIO_DE_LA_PERSONA` de la sala).
  */
 
 import type { Lang } from "../idioma";
@@ -19,9 +20,10 @@ export const TEXTOS_DEL_PERFIL: Record<Lang, Record<string, string>> = {
       "usan Tinkazo y escribirte por tus sorteos o novedades.",
     cpQueGuardamosPerfil:
       "Qué guardamos: tu correo, tu nombre y tu foto de Google, en un registro que no es una cuenta para entrar, hasta que pidas " +
-      "borrarlos. Los usamos para saber quiénes usan Tinkazo y para escribirte por tus sorteos o por novedades del servicio. Quien " +
+      "borrarlos. Los usamos para saber quiénes usan Tinkazo, para darte tu premio si ganás y para escribirte por tus sorteos o por novedades del servicio. Quien " +
       "organiza no recibe tu correo ni tu foto, y tu nombre sí puede verse en la pantalla del evento. En la lista del sorteo queda " +
-      "un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana.",
+      "un código que no dice quién sos. El nombre con que salís en la pantalla queda hasta mañana, o hasta 7 días si ganaste un " +
+      "premio en dólares digitales y falta mandártelo.",
   },
   en: {
     cpEntrarNotaPerfil:
@@ -29,9 +31,10 @@ export const TEXTOS_DEL_PERFIL: Record<Lang, Record<string, string>> = {
       "to write to you about your draws or news.",
     cpQueGuardamosPerfil:
       "What we keep: your Google email, name and photo, in a record that isn't an account you can sign in to, until you ask us to " +
-      "delete them. We use them to know who uses Tinkazo and to write to you about your draws or about news of the service. The " +
+      "delete them. We use them to know who uses Tinkazo, to give you your prize if you win and to write to you about your draws or about news of the service. The " +
       "organizer doesn't get your email or your photo. Your name may show on the event screen. The draw list only holds a code that " +
-      "doesn't say who you are. The name you show up with on the screen stays until tomorrow.",
+      "doesn't say who you are. The name you show up with on the screen stays until tomorrow, or up to 7 days if you won a prize in " +
+      "digital dollars that is still to be sent.",
   },
 };
 

@@ -48,7 +48,7 @@ const boton = (): HTMLElement => $("btn-como");
 
 /**
  * Con la herramienta por momentos (#626, parte 6) el tutorial cuenta tres pasos, como los momentos: la lista, los premios y
- * sellar y sortear. No nombra Otro premio: los varios premios salen uno tras otro con un solo sello. Las tarjetas son las de
+ * sellar y sortear. No nombra Otro sorteo: los varios premios salen uno tras otro con un solo sello. Las tarjetas son las de
  * siempre: se les cambia la clave (`data-i`), así el cambio de idioma las sigue traduciendo, y la cuarta no se ve. Sin la
  * bandera quedan las cuatro de siempre.
  */

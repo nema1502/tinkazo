@@ -1,6 +1,7 @@
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { entradasDelArmado } from "../../src/blog/en-el-build";
 import { direccionesParaElPublicado, paginasDelSitio } from "./direcciones-del-sitio.mjs";
 import { CARGAS_AL_PUBLICADO, lasQueEntran, loMasPedido, problemasDeVueltas } from "./vueltas.mjs";
 
@@ -29,6 +30,12 @@ describe("qué es dar vueltas", () => {
 });
 
 describe("lo que se mira del sitio publicado", () => {
+  it("del blog, las mismas páginas que se arman: en inglés, cada guía con su nombre en inglés", () => {
+    const armadas = Object.values(entradasDelArmado(raiz)).map((f) => relative(raiz, f).split("\\").join("/").replace(/\.html$/, ""));
+    expect([...paginasDelSitio(raiz).blog].sort()).toEqual(armadas.sort());
+    expect(direccionesParaElPublicado(raiz)).toContain("/en/blog/secret-santa");
+  });
+
   it("no pasa del tope de cargas y empieza por las direcciones de cada idioma", () => {
     const { entran, cargas } = lasQueEntran(direccionesParaElPublicado(raiz));
     expect(cargas).toBeLessThanOrEqual(CARGAS_AL_PUBLICADO);

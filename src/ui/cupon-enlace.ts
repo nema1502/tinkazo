@@ -206,7 +206,7 @@ export function iniciarCuponDelEnlace(env: EntornoDelCupon): ControlDelCupon {
     franja.appendChild(texto);
     if (modo === "entrar") {
       franja.appendChild(boton("cupon-franja-b", t(env.claveDeEntrar()), () => env.entrar()));
-      // Este botón va directo a Google, sin la ventana de entrar: los términos que se aceptan al entrar van debajo de él.
+      // Donde la ventana de entrar no lleva su línea de los términos junto al botón de Google de Tinkazo, va acá.
       if (env.conTerminos?.()) {
         const terminos = document.createElement("p");
         terminos.className = "login-terminos cupon-franja-terminos";

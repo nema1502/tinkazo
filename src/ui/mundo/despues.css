@@ -7,8 +7,8 @@ body[data-mu-noche] { --mu-mal: #ffb4a8; }
 
 /* ---------------------------------------------------------------- la tecla */
 /* La ficha de siempre esconde la suya al sellar (ficha.css): acá queda el borde del escenario, con la que sigue. */
-body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(.mu-sigue, .mu-lado, .mu-nota):not([hidden]) { display: flex !important; }
-body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(.mu-sigue, .mu-lado)[hidden], body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-nota:empty { display: none !important; }
+body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(.mu-sigue, .mu-lado, .mu-nota):not([hidden], :empty) { display: flex !important; }
+body[data-mundo-vivo] main #sec-participants #tecla#tecla > :is(.mu-sigue, .mu-lado)[hidden] { display: none !important; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > :is(.sellar-acciones, .tecla-cupo, #sellar-resumen, #sellar-modo, #freeze-hint, #tecla-terminos) { display: none !important; }
 body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa > :not(#tecla) { display: none !important; }
 .mu-hoja .mu-sigue .mu-cosa { width: 44px; height: 44px; margin: -4px 0; }
@@ -17,7 +17,10 @@ body[data-mundo-despues] main #sec-participants #momento-mesa#momento-mesa > :no
 .mu-sigue:disabled { background: var(--mu-suave); color: var(--mu-tinta-2); box-shadow: 0 8px 0 var(--mu-canto); cursor: default; }
 .mu-sigue:disabled:active { transform: none; box-shadow: 0 8px 0 var(--mu-canto); }
 .mu-sigue.lista:not(:disabled)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / .55) 50%, transparent 62%); transform: translateX(-110%); animation: mu-brillo 4.8s ease-in-out .3s infinite; }
-.mu-lado { flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
+.mu-lado { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 12px; }
+.mu-nota:empty { display: none; }
+/* Con poco alto, la vuelta atrás vale más que la persona que queda: si no, la tapa la tecla. */
+@media (max-height: 480px) { .mu-escena:has(> .mu-lado) > .mu-publico { display: none; } }
 .mu-lado .mu-chip { min-height: 48px; padding: 0 16px; font-size: 17px; }
 .mu-nota { justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto 10px; padding: 8px 14px; border-radius: 12px; background: var(--mu-vidrio); color: var(--mu-tinta); font-size: 16px; font-weight: 700; text-align: center; }
 /* La de quien ganó un premio lleva su botón. Con la lista sellada espera: lo que toca es el sorteo. */
@@ -54,7 +57,7 @@ body[data-mundo-sortea] :is(.mu-cuantas, .mu-detalles, #mesa-ficha-modo):disable
 
 /* ---------------------------------------------------------------- la escena */
 body[data-mundo-despues] .mu-hoja .mu-escena > .mu-repisa:not(.mu-salieron), body[data-mundo-vivo] .mu-hoja .mu-salieron[hidden] { display: none; }
-body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-abajo) { display: none; }
+body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-azar, .mu-abajo:has(> [hidden])) { display: none; }
 body[data-mundo-salio] .mu-escena[data-modo] > .mu-salieron { display: flex; }
 /* El micro del viaje, parado atrás de la fila. */
 .mu-publico { position: relative; --mu-fila: 84px; --mu-alza: .62; }
@@ -83,11 +86,11 @@ body[data-mundo-despues]:not([data-mundo-salio]) .mu-grupo { z-index: 1; height:
 .mu-de-que { max-width: 100%; margin-top: 3px; padding: 0 6px 1px; border-radius: 7px; background: var(--mu-vidrio); color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Con uno, dos o tres premios, cada quien arriba de su bloque y en grande, con la gente alrededor y la luz atrás. */
 body[data-mundo-gano] .mu-fondo::after { content: ""; position: absolute; left: 50%; top: 48%; width: 150vmax; height: 150vmax; margin: -75vmax; background: radial-gradient(closest-side, rgb(255 210 77 / .5), rgb(255 210 77 / .12) 34%, transparent 62%), repeating-conic-gradient(rgb(255 210 77 / .17) 0 11.5deg, transparent 0 25.714deg); mask: radial-gradient(closest-side, #000 30%, transparent 86%); animation: mu-gira 44s linear infinite; pointer-events: none; }
-body[data-mundo-despues] .mu-pocos { --lev: min(34dvh, calc((min(100vw, 760px) - 24px) / var(--son) * .98), 330px); align-items: flex-end; gap: 0; }
+body[data-mundo-despues] .mu-pocos { --lev: min(34dvh, (min(100vw, 760px) - 24px) / var(--son) * .98, 330px); align-items: flex-end; gap: 0; }
 body[data-mundo-despues] .mu-pocos .mu-premio { width: calc(var(--lev) * 1.02); padding: 0; }
 body[data-mundo-despues] .mu-pocos .mu-premio:not(.mu-salio) { width: auto; min-width: 104px; }
 /* En camino, el micro es lo grande: quienes ya habían ganado antes de un reemplazo van más chicos. */
-body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: min(14dvh, calc((min(100vw, 760px) - 24px) / var(--son) * .98)); }
+body[data-mundo-despues]:not([data-mundo-salio]) .mu-pocos { --lev: min(14dvh, (min(100vw, 760px) - 24px) / var(--son) * .98); }
 body[data-mundo-despues] .mu-pocos .mu-levanta { width: var(--lev); height: var(--lev); }
 body[data-mundo-despues] .mu-pocos .mu-letrero { position: relative; z-index: 1; width: 86%; min-height: 58px; justify-content: center; padding: 8px 4px 9px; border-radius: 12px 12px 0 0; background: linear-gradient(var(--mu-gano), #e0a32a 92%); box-shadow: inset 0 5px 0 #fff1b8, 0 0 44px rgb(255 210 77 / .3); color: var(--mu-gano-letra); }
 body[data-mundo-despues] .mu-pocos .mu-letrero > span { margin: 0; padding: 0; background: none; color: inherit; white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.12; text-wrap: balance; }
@@ -120,7 +123,7 @@ body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { d
 @media (min-width: 1100px) { body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista { padding: 78px 0 0 18px; } }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-g-arriba { display: block !important; }
 body[data-mundo-despues] main #sec-participants #momento-lista#momento-lista > .mu-renglones { display: block !important; }
-body[data-mundo-despues] #momento-lista :is(.mu-formas, .mu-escribe, #mundo-gente-texto, .mu-linea) { display: none; }
+body[data-mundo-despues] #momento-lista :is(.mu-formas > :not(#mundo-lista-cerrada), .mu-escribe, #mundo-gente-texto, .mu-linea) { display: none; }
 body[data-mundo-despues] #momento-lista #btn-recuperar#btn-recuperar { display: none; }
 
 /* ---------------------------------------------------------------- las ventanas */
@@ -129,25 +132,19 @@ body[data-mundo-despues] #momento-lista #btn-recuperar#btn-recuperar { display: 
 .mu-quien-n { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.1; letter-spacing: -.02em; text-align: center; overflow-wrap: anywhere; }
 .mu-quien-p { margin: 6px 0 0; color: var(--mu-tinta-2); font-size: 19px; font-weight: 700; text-align: center; }
 .mu-quien-e { margin: 6px 0 14px; color: var(--mu-tinta-2); font-size: 16px; font-weight: 700; text-align: center; }
-a.mu-azulejo { text-decoration: none; }
-.mu-azulejo[hidden], .mu-azulejos[hidden] { display: none !important; }
 .mu-ausente { display: contents; }
 .mu-lado > .mu-pregunta { flex: 1 1 100%; max-width: 520px; }
-.mu-ausente > .ausente-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 104px; padding: 8px; border: 0; border-radius: 16px; background: var(--mu-suave); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font: inherit; font-size: 18px; font-weight: 800; text-decoration: none; cursor: pointer; --ico-lado: 32px; }
-.mu-ausente.mu-pregunta { grid-column: 1 / -1; scroll-margin: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; border-radius: 18px; background: var(--mu-suave); }
-.mu-ausente .ausente-q { grid-column: 1 / -1; margin: 0; color: var(--mu-tinta); font-size: 19px; font-weight: 800; text-align: center; }
-.mu-ausente.mu-pregunta > .ausente-btn { min-height: 58px; background: var(--mu-panel); }
-.mu-ausente.mu-pregunta > .ausente-btn.si { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
-/* Pasar a Oficial pregunta en Detalles, con los mismos botones de siempre. */
-#mundo-detalles .pasar-confirma:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; padding: 14px; border-radius: 18px; background: var(--mu-suave); }
-#mundo-detalles .pasar-confirma > .note { grid-column: 1 / -1; margin: 0; color: var(--mu-tinta); font-size: 18px; font-weight: 700; line-height: 1.3; text-align: center; }
-#mundo-detalles .pasar-confirma > button.ghost { min-height: 58px; margin: 0; padding: 6px 10px; border: 0; border-radius: 16px; background: var(--mu-panel); color: var(--mu-tinta); box-shadow: 0 5px 0 var(--mu-canto); font: inherit; font-size: 18px; font-weight: 800; }
-#mundo-detalles .pasar-confirma > #pasar-oficial-confirma-ir { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
-.mu-numero-del-sorteo { width: fit-content; margin: 0 0 12px; padding: 6px 14px; border-radius: 12px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 19px; font-weight: 900; -webkit-user-select: text; user-select: text; }
-.mu-numero-del-sorteo[hidden] { display: none; }
-.mu-de-despues { margin-bottom: 12px; }
-#mundo-detalles[data-sellado] :is(#mesa-ficha-logo, #mesa-ficha-bases, #mundo-varias, #premio-campo) { display: none !important; }
-body[data-mundo-vivo] main #sec-participants #mundo-detalles #rules-text { max-height: 40dvh; margin: 12px 0 0; padding: 12px; overflow: auto; border: 0; border-radius: 14px; background: var(--mu-hundido); color: var(--mu-tinta); font-size: 16px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.mu-ausente.mu-pregunta, #mesa-modo-ventana .pasar-confirma:not([hidden]) { grid-column: 1 / -1; scroll-margin: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; border-radius: 18px; background: var(--mu-suave); }
+.mu-ausente .ausente-q, #mesa-modo-ventana .pasar-confirma > .note { grid-column: 1 / -1; margin: 0; color: var(--mu-tinta); font-size: 19px; font-weight: 800; text-align: center; }
+.mu-ausente.mu-pregunta > .ausente-btn, #mesa-modo-ventana .pasar-confirma > button.ghost { min-height: 58px; background: var(--mu-panel); }
+.mu-ausente.mu-pregunta > .ausente-btn.si, #mesa-modo-ventana .pasar-confirma > #pasar-oficial-confirma-ir { background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 5px 0 var(--mu-boton-canto); }
+/* Pasar a Oficial pregunta en la ventana del modo, en el lugar de sus tarjetas. */
+.mu-numero-del-sorteo { margin: 0; padding: 6px 14px; border-radius: 12px; background: var(--mu-boton); color: var(--mu-boton-letra); font-size: 19px; font-weight: 900; -webkit-user-select: text; user-select: text; }
+#mesa-modo-ventana .pasar-confirma { flex: none; }
+#mesa-modo-ventana:has(.pasar-confirma:not([hidden])) > :is(.momento-menu-ops, .mesa-modo-estado, .momento-menu-pie) { display: none !important; }
+body[data-mundo-vivo] main #sec-participants #momento-lista #rules-text { max-height: 40dvh; margin: 12px 0 0; padding: 12px; overflow: auto; border: 0; border-radius: 14px; background: var(--mu-hundido); color: var(--mu-tinta); font-size: 16px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+/* En la compu esa parte del panel no se desplaza: se desplaza el texto. */
+@media (min-width: 1100px) { body[data-mundo-vivo] main #sec-participants #momento-lista #rules-text { max-height: min(24dvh, 160px); } }
 
 /* La cuenta de la tarjeta del juego: primero se va la tarjeta y después entra el 3. */
 body[data-mundo] .game-card.gc-contando .gc-caja { visibility: hidden; transition: opacity 110ms linear, transform 110ms linear, visibility 0s 110ms; }
@@ -176,7 +173,11 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body[data-mundo-salio] main #sec-participants #tecla#tecla > .txstatus:not(.ok, #_#_) { margin: 0 0 8px -102px; padding: 8px 14px; }
   body[data-mundo-vivo] main #sec-participants #tecla#tecla > .mu-nota { position: relative; left: calc(50% - 51px); width: max-content; max-width: calc(100% + 102px); margin-inline: 0; transform: translateX(-50%); }
   .mu-lado .mu-chip { padding: 0 12px; }
+  /* Compartir y Comprobar al lado de Otro sorteo, en un solo renglón: el dibujo arriba y la palabra abajo. */
+  .mu-lado:has(#mundo-lado-comprobar) > .mu-chip { flex: 1 1 28%; flex-direction: column; gap: 3px; min-width: 0; min-height: 56px; padding: 6px 4px; font-size: 15px; }
 }
+/* Con poco alto y ancho de sobra, con uno más (falta pagar, falta guardar) siguen en un renglón: el segundo tapaba el premio de quien ganó. */
+@media (max-height: 480px) and (min-width: 560px) { .mu-lado:has(#mundo-lado-comprobar) > .mu-chip { flex-basis: 0; } }
 @media (max-width: 699px) and (min-height: 701px) {
   body[data-mundo-despues] .mu-varios { --lev: min(23vw, 12.5dvh); flex-wrap: wrap; row-gap: 8px; }
   body[data-mundo-despues] .mu-varios .mu-premio { width: calc((100vw - 34px) / 4); }
@@ -192,13 +193,13 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body[data-mundo-salio] .mu-escena:has(> .mu-varios) > .mu-publico { display: none; }
 }
 @media (min-width: 1100px) {
-  body[data-mundo-despues] .mu-escena > .mu-varios { --lev: min(210px, 24dvh, calc((100vw - var(--mu-lado) - 40px) / var(--son) - 6px)); max-width: none; }
+  body[data-mundo-despues] .mu-escena > .mu-varios { --lev: min(210px, 24dvh, (100vw - var(--mu-lado) - 40px) / var(--son) - 6px); max-width: none; }
   body[data-mundo-despues] .mu-varios .mu-premio { width: var(--lev); }
   body[data-mundo-despues] .mu-varios .mu-levanta { width: var(--lev); height: var(--lev); }
 }
 /* De nueve a catorce, en la compu van en dos filas y se ven todos. */
 @media (min-width: 1100px) and (min-height: 700px) {
-  body[data-mundo-salio] .mu-escena > .mu-en-dos.mu-salieron { --lev: min(170px, 13dvh, calc((100vw - var(--mu-lado) - 40px) / 7 - 6px)); flex-wrap: wrap; align-content: flex-end; row-gap: 4px; max-width: none; padding-inline: 8px; mask-image: none; }
+  body[data-mundo-salio] .mu-escena > .mu-en-dos.mu-salieron { --lev: min(170px, 13dvh, (100vw - var(--mu-lado) - 40px) / 7 - 6px); flex-wrap: wrap; align-content: flex-end; row-gap: 4px; max-width: none; padding-inline: 8px; mask-image: none; }
   body[data-mundo-salio] .mu-en-dos .mu-premio { width: calc((100vw - var(--mu-lado) - 40px) / 7 - 6px); max-width: 190px; padding-bottom: 0; }
   body[data-mundo-salio] .mu-en-dos .mu-levanta { width: var(--lev); height: var(--lev); }
 }
@@ -219,7 +220,7 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
   body[data-mundo-salio] .mu-pocos .mu-premio:not(.mu-salio) { margin-bottom: 8px; }
   .mu-lado { margin-bottom: 8px; }
 }
-@media (max-height: 620px) and (max-width: 699px) { body[data-mundo-salio] .mu-pocos { --lev: min(14dvh, calc((100vw - 24px) / var(--son) * .98)); } }
+@media (max-height: 620px) and (max-width: 699px) { body[data-mundo-salio] .mu-pocos { --lev: min(14dvh, (100vw - 24px) / var(--son) * .98); } }
 @media (max-width: 359px) {
   .mu-hoja .mu-sigue .mu-cosa { display: none; }
   body[data-mundo-despues] .mu-pocos .mu-premio { width: calc((100vw - 26px) / 3); }
@@ -251,7 +252,11 @@ body[data-mundo] .gc-cuenta-n.gc-pum { animation-delay: 110ms; animation-fill-mo
 /* Acostado, sin la fila de los modos el nombre del juego entra entre la marca y los botones de la cabecera. */
 @media (max-height: 480px) and (min-width: 600px) and (max-width: 1099px) {
   body[data-mundo-despues] .mu-nivel { width: auto; align-self: stretch; margin: 2px 160px 0 176px; }
-  body[data-mundo-despues] .mu-abajo { display: none; }
+  body[data-mundo-despues]:not([data-mundo-salio]) .mu-abajo { display: none; }
+  /* Entre un premio y el que sigue, Cambiar juego va al lado del nombre, sin su foto. Si no entra, debajo. */
+  body[data-mundo-salio] .mu-nivel { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+  body[data-mundo-salio] .mu-abajo { position: static; }
+  body[data-mundo-salio] .mu-cambiar img { display: none; }
   body[data-mundo-salio] .mu-ver { padding: 0 8px; }
 }
 /* Mientras la sala mira la espera, el juego o a quien ganó, el mundo no se mueve atrás. */

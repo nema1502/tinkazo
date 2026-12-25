@@ -1823,6 +1823,17 @@ describe("más ganadores de los que admite el contrato de la red", () => {
   });
 });
 
+describe("lo que dice cuando la billetera no firmó lo pedido", () => {
+  it.each([
+    ["wallet-firmo-otra", "Tu billetera firmó con otra cuenta. Abrí en ella la cuenta con la que entraste y probá de nuevo."],
+    ["wallet-sin-ventana", "Tu billetera no se abrió. Dejá que tu navegador abra ventanas y probá de nuevo."],
+  ])("%s", async (dice, texto) => {
+    h.wallet = { kind: "external", address: DIR, signTransaction: vi.fn() };
+    const { anchorErrorText } = await import("./anchor");
+    expect(await anchorErrorText(new Error(dice), "sello")).toBe(texto);
+  });
+});
+
 describe("la puerta del premio: el texto del sello y el del sorteo", () => {
   const premio = (que: "puede-guardar" | "no-se-sabe"): Error => Object.assign(new Error(que === "puede-guardar" ? "premio-guardado" : "premio-sin-saber"), { name: "PremioGuardado", que });
   const claves = ["errAnchor.premioGuardado", "errAnchor.premioGuardadoSorteo", "errAnchor.premioSinSaber", "errAnchor.premioSinSaberSorteo"] as const;

@@ -148,6 +148,9 @@ describe("lo que el celular acepta", () => {
   it("la lista solo si es la de esa huella", () => {
     expect(listaDe({ n: NOMBRES }, L.h)?.n).toEqual(NOMBRES);
     expect(listaDe({ n: ["Ana", "Beto", "Otra"] }, L.h)).toBeNull();
+    // Los personajes elegidos (#849): lo que no es uno se ignora, y la lista vale igual.
+    expect(listaDe({ n: NOMBRES, m: [[1, "12"], [99, "12"], [0, "<b>"], ["0", "12"], 7] }, L.h)).toEqual({ n: NOMBRES, m: [[1, "12"]] });
+    expect(listaDe({ n: NOMBRES, m: "x" }, L.h)).toEqual({ n: NOMBRES });
     expect(listaDe({ n: NOMBRES, e: [["Ana", " Las Wawas "], ["Quien", "Nadie"]], q: 0 }, L.h)?.e).toEqual([["Ana", "Las Wawas"]]);
   });
 });

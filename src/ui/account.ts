@@ -1,4 +1,5 @@
 import { avatar } from "../avatar";
+import { lugarDeConfirmado } from "../confirmado/lugar";
 import { esc } from "../dom";
 import { getLang, onLangChange, t } from "../i18n";
 import type { Idioma } from "../idioma";
@@ -10,7 +11,8 @@ import { PACES, currentPace, setPace, type Pace } from "../state";
 import { isMuted, toggleSound } from "../sound";
 import { LAST_DRAWS, drawRow, feeCovered, fmtBalance, initialOf, kindText, moneyLine, shortAddr } from "./account-model";
 import { PERSONA } from "./cuenta-chip";
-import { CLAVES_DE_VIA, ocultarCorreo, viaDe } from "./cuenta-estado";
+import { viaDe } from "./cuenta-abierta";
+import { CLAVES_DE_VIA, ocultarCorreo } from "./cuenta-estado";
 import { duracionDicha } from "./duracion";
 import { conMundo } from "./espera-viva/eleccion";
 import type { Entry } from "./history";
@@ -20,6 +22,7 @@ import { leerCuenta } from "../stellar/cuenta-api";
 import { modoDeRampa, planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { type EstadoDeCuenta, con, monedasHtml, planHtml, saldoHtml, tienditaHtml } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { altaActiva } from "../stellar/alta-config";
 import { sinGrabar } from "../ensayo-modo";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
@@ -86,6 +89,8 @@ interface Open {
   aviso: string;
   /** El código de la tiendita (el QR con la cuenta) está a la vista. */
   tiendaQr: boolean;
+  /** Verificar la cuenta (#849): su lugar, que se vuelve a poner entero en cada pintada. */
+  confirmado?: HTMLElement | null;
   /** La lista de aparatos de la llave está abierta (#854): sigue abierta al volver a pintar. */
   aparatosAbiertos?: boolean;
 }
@@ -632,6 +637,7 @@ function paint(s: Open): void {
   // Lo que ya armó la llave se guarda entero si es de la misma cuenta y en el mismo idioma (#854).
   const deQuienEsLaLlave = `${getLang()} ${view.address}`;
   const laLlaveYaArmada = [...card.querySelectorAll<HTMLElement>(".ll-panel-lugar")].find((x) => x.dataset.de === deQuienEsLaLlave);
+  const focoEnLoSuyo = active instanceof HTMLElement && s.confirmado?.contains(active) ? active : null;
   const focusKey = active instanceof HTMLElement && card.contains(active) ? active.closest<HTMLElement>("[data-k]") : null;
   const keep = focusKey ? `[data-k="${focusKey.dataset.k}"]${focusKey.dataset.v ? `[data-v="${focusKey.dataset.v}"]` : ""}` : "";
 
@@ -651,7 +657,7 @@ function paint(s: Open): void {
   // Por dónde entró, y el correo tapado: "Entraste con Google, n•••@gmail.com". La cuenta de prueba y Freighter ya se
   // llaman así arriba: no se repite.
   const correo = ocultarCorreo(view.mail);
-  const porDonde = t(CLAVES_DE_VIA[viaDe(view.label)].larga);
+  const via0 = viaDe(view.label), porDonde = via0 === "freighter" && view.label !== "Freighter" ? view.label : t(CLAVES_DE_VIA[via0].larga);
   const linea = correo ? `${porDonde}, ${correo}` : porDonde;
   const via = linea === title ? "" : `<p class="acct-via" title="${esc(linea)}">${esc(linea)}</p>`;
   // `?grifo=0`: que el panel también lo diga, además de la insignia de la cabecera.
@@ -721,11 +727,19 @@ function paint(s: Open): void {
     // Lo que tenía el foco se volvió a armar: sigue en la línea de los aparatos, si nadie lo movió mientras tanto.
     if (focoEnLaLlave && document.activeElement === document.body) newBody.querySelector<HTMLElement>(".ll-panel-listo")?.focus({ preventScroll: true });
   }).catch(() => undefined);
+  // Verificar la cuenta (#849), solo a quien entró con Google o con su correo: con su llave apagada, el armado borra esto.
+  if (import.meta.env.VITE_IDENTIDAD === "1" && newBody) {
+    s.confirmado ??= lugarDeConfirmado(view, network.name);
+    // Siempre debajo de la llave y de lo que suma sorteos, que pueden llegar después y se ponen más arriba: al repintar no se cruzan.
+    if (s.confirmado) (newBody.querySelector(":scope > .acct-sumar") ?? newBody.querySelector(":scope > .ll-panel-lugar") ?? newBody.querySelector(".acct-sec"))?.after(s.confirmado);
+    focoEnLoSuyo?.focus({ preventScroll: true });
+  }
   // El cupón y la compra con la llave (#552): si todavía no se sabe si el portero los tiene, se pregunta de fondo.
   if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esteAparatoSella(view.address)) preguntarLoComprado(s);
   if (newBody) newBody.scrollTop = scroll;
   // El código de la tiendita: la cuenta, en QR, para mostrarla en el stand.
   const qr = card.querySelector<HTMLImageElement>("img.tienda-qr");
+  seAgranda(qr, "cuenta");
   if (qr) void pintarQr(qr, view.address, 176).then((ok) => ok || qr.remove());
   if (keep) card.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
 }
@@ -739,7 +753,7 @@ function sorteosConPlan(s: Open): number | null {
 
 function drawsHtml(list: Entry[]): string {
   const head = `<section class="acct-sec" aria-labelledby="acct-draws-h"><h3 class="kicker" id="acct-draws-h">${esc(t("histTitle"))}</h3>`;
-  if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p></section>`;
+  if (list.length === 0) return `${head}<p class="acct-empty">${esc(t("acctEmpty"))}</p><div class="acct-more"><button type="button" class="mini" data-k="all">${esc(t("acctVerMis"))}</button></div></section>`;
   const rows = list
     .slice(0, LAST_DRAWS)
     // El sorteo en pantalla con lugares por mostrar no ofrece su comprobante, que nombra a todos (issue #641). En duda sí:

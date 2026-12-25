@@ -14,13 +14,14 @@
  *  c. La mirada por (C, nonce): el mismo pedido otra vez contesta su estado sin gastar nada (antes que el estado de la cuenta:
  *     un sello que ya salió se contesta aunque la cuenta se haya marcado perdida después). Con otra raíz, 409 `nonce-repetido`.
  *     Uno `devuelto` (no entró ni puede entrar) se vuelve a mandar con la misma entrada, bajo la misma fila, como uno nuevo.
- *     La pausa (`llave_pausa`) frena todo lo que sigue. Después, el freno de las firmas que fallan, sin leer la base ni
- *     comprobar nada: si la conexión llegó al tope de firmas que fallan en la hora (`llave_sellar_grupo_hora`) y esta cuenta ya
- *     falló en la hora, 429 `ip` {reintentarEn}. Una cuenta sin fallos sigue, y su firma mala recibe su motivo.
+ *     La pausa (`llave_pausa`) frena todo lo que sigue. Después, solo si la conexión llegó al tope de firmas que fallan en la
+ *     hora (`llave_sellar_grupo_hora`), el pedido idéntico a uno que ya falló: 429 `ip` {reintentarEn} sin leer la cuenta.
  *  b. La cuenta: sin fila o sin crear, 403 `llave-desconocida`; perdida, 403; alterada, 409; la persona bloqueada, 403.
  *  d. La firma de la passkey, con WebCrypto y sin red (`firma-webauthn.ts`). Con el permiso por horas prendido (`LLAVE_PERMISO`,
  *     issue 850), también la de la llave del navegador, con la sesión de la persona: `firmaConPermiso`. Todo lo demás es igual
- *     para los dos: la lista blanca, los topes, los frenos, el control en vivo, la simulación y una sola vez cada entrada.
+ *     para los dos: la lista blanca, los topes, los frenos, el control en vivo, la simulación y una sola vez cada entrada. La
+ *     firma se comprueba siempre, y recién si falla se mira el freno: con la conexión en su tope y una cuenta que ya había
+ *     fallado en la hora, 429 `ip` {reintentarEn}. Si no, 400 `firma` con su razón. Quien firma bien nunca lo nota.
  *  e. La intención viva: otra fila con los mismos argumentos y otro nonce, 409 `en-curso` con su estado.
  *  f. Una mirada a los derechos, al cupo del mes y a la bolsa de la persona, sin escribir nada.
  *  g. El freno por persona y por conexión, en la memoria del objeto (`freno-por-hora.ts`): pasado su tope de la hora, 429 `ip`.
@@ -86,9 +87,9 @@
  *
  * Nada de lo que se anota lleva la persona, la cuenta, un hash ni nada del pedido: solo motivos fijos.
  */
-import { Account, Operation, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk/base";
+import { Account, Operation, TransactionBuilder, hash, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import deployments from "../../../../src/stellar/deployments.json";
-import { type ConsultaSello, ERRORES, type EstadoSelloRepetido, type EstadoVivo, type Motivo, type PedidoSellar, SIN_SABER, deBase64url } from "../../../../src/llave/contrato-portero";
+import { type ConsultaSello, ERRORES, type EstadoSelloRepetido, type EstadoVivo, type Motivo, type PedidoSellar, SIN_SABER, aBase64url, deBase64url } from "../../../../src/llave/contrato-portero";
 import { DIA_MS } from "../config";
 import type { Cupos, Limites, Sql } from "../cupos";
 import { ErrorDeRed } from "../red";
@@ -130,14 +131,22 @@ export const FIRMA_VIEJA_LEDGERS = 20;
 /** La memoria del freno por dirección de las firmas que fallan, en la memoria del objeto: uno solo para todos. */
 const fallosPorIp = new FrenoPorIp();
 /**
- * Las cuentas del sello con alguna firma que falló en la última hora, en la memoria del objeto. El freno de las firmas que fallan
- * solo se aplica a una cuenta que ya falló: a quien no tuvo fallos se le comprueba la firma y, si falla, se le dice por qué.
+ * Las cuentas del sello con alguna firma que falló en la última hora, en la memoria del objeto. Solo decide qué se le contesta a una
+ * firma que falla: a la primera de una cuenta se le dice por qué.
  */
 const fallosPorCuenta = new FrenoPorHora();
+/**
+ * Los pedidos cuya firma falló en la última hora, por su huella, en la memoria del objeto. Solo los que van a fallar siempre: la
+ * misma entrada contra la misma llave guardada. Uno que falló por la sesión no se anota, porque con otra sesión puede valer.
+ */
+const pedidosFallidos = new FrenoPorHora();
+/** Lo que hace idéntico a un pedido: la cuenta, la llamada, la entrada con su firma y si se la lee con el permiso por horas. */
+const huellaDelPedido = (p: PedidoSellar, conPermiso: boolean): string => aBase64url(hash(JSON.stringify([p.cuenta, p.func, p.auth, conPermiso])));
 /** Deja en cero los frenos de las firmas que fallan. Solo para las pruebas. */
 export const reiniciarFrenosDeSellar = (): void => {
   fallosPorIp.reiniciar();
   fallosPorCuenta.reiniciar();
+  pedidosFallidos.reiniciar();
 };
 /** Lo más que se acepta de vida de la firma, en ledgers (400 `vencimiento`). */
 export const VENCIMIENTO_MAX_LEDGERS = 120;
@@ -1095,15 +1104,16 @@ export const sellar: ManejadorLlave = async (p, c) => {
     c.registrar?.("error-config", { faltaLlave: "sellar" });
     return error("interno");
   }
-  // El freno de las firmas que fallan, antes de leer la cuenta y de comprobar la firma, que es el trabajo que ahorra. Frena solo
-  // si la conexión llegó a su tope de firmas que fallan y esta cuenta ya falló en la hora: una cuenta sin fallos sigue y, si su
-  // firma falla, recibe su motivo. La respuesta dice hasta cuándo, que es cuando se suelta el primero de los dos.
+  // Con el permiso por horas prendido, una firma que nombra una regla que no es la 0 se comprueba como lo que es.
+  const conPermiso = permisoSeAtiende(c) ? reglaDeLaFirma(s.entrada) !== null : false;
+  // Con la conexión en su tope de firmas que fallan, el pedido idéntico a uno que ya falló no se comprueba otra vez: va a fallar
+  // igual. Cualquier otro sigue, porque puede ser una firma buena.
   const topeDeFallos = sellarPorHora(ajuste).grupo;
   const conexionLlena = fallosPorIp.lleno(p.ip, topeDeFallos, c.reloj());
-  const cuentaFallo = conexionLlena === null ? null : fallosPorCuenta.lleno(s.cuenta, 1, c.reloj());
-  if (conexionLlena !== null && cuentaFallo !== null) {
+  const yaFallo = conexionLlena === null ? null : pedidosFallidos.lleno(huellaDelPedido(pedido, conPermiso), 1, c.reloj());
+  if (conexionLlena !== null && yaFallo !== null) {
     anotar(c, { resultado: "freno-ip" });
-    return error("ip", { reintentarEn: Math.min(conexionLlena, cuentaFallo) });
+    return error("ip", { reintentarEn: Math.min(conexionLlena, yaFallo) });
   }
   // b. La cuenta y su persona.
   const cuenta = cuentaDeSello(c.sql, s.cuenta);
@@ -1121,9 +1131,8 @@ export const sellar: ManejadorLlave = async (p, c) => {
     c.registrar?.("error-interno", { donde: "sellar-cuenta" });
     return error("interno");
   }
-  // d. La firma de la passkey, sin red. Con el permiso por horas prendido, una firma que nombra una regla que no es la 0 se
-  // comprueba como lo que es (`firmaConPermiso`). Apagado, cae acá y se rechaza por su forma, como siempre.
-  const conPermiso = permisoSeAtiende(c) ? reglaDeLaFirma(s.entrada) !== null : false;
+  // d. La firma, sin red: la del permiso (`firmaConPermiso`) o la de la passkey. Con el permiso apagado, una firma hecha con él cae
+  // en la de la passkey y se rechaza por su forma, como siempre.
   const conElPermiso = conPermiso ? await firmaConPermiso(p.sesion, c, s, cuenta.persona) : null;
   if (conElPermiso && "respuesta" in conElPermiso) return conElPermiso.respuesta;
   const firma = conElPermiso ?? (await comprobarFirmaDelSello(
@@ -1133,10 +1142,18 @@ export const sellar: ManejadorLlave = async (p, c) => {
   ));
   if (!firma.ok) {
     // Solo las firmas que fallan cuentan para este freno, por conexión y por cuenta: la firma buena tiene el suyo, por persona y
-    // conexión. Esta respuesta es siempre el motivo de la firma: el freno se mira en el pedido siguiente, antes de comprobarla. El
-    // tope sale del ajuste en caliente (`llave_sellar_grupo_hora`), no de una constante.
-    fallosPorIp.toca(p.ip, topeDeFallos, c.reloj());
-    fallosPorCuenta.toca(s.cuenta, 1, c.reloj());
+    // conexión. Con la conexión en su tope y una cuenta que ya había fallado, se contesta que espere. Si no, el motivo de la firma.
+    // El tope sale del ajuste en caliente (`llave_sellar_grupo_hora`), no de una constante.
+    const ahora = c.reloj();
+    if (firma.razon !== "permiso") pedidosFallidos.toca(huellaDelPedido(pedido, conPermiso), 1, ahora);
+    const llena = fallosPorIp.lleno(p.ip, topeDeFallos, ahora);
+    const cuentaFallo = llena === null ? null : fallosPorCuenta.lleno(s.cuenta, 1, ahora);
+    if (llena !== null && cuentaFallo !== null) {
+      anotar(c, { resultado: "freno-ip" });
+      return error("ip", { reintentarEn: Math.min(llena, cuentaFallo) });
+    }
+    fallosPorIp.toca(p.ip, topeDeFallos, ahora);
+    fallosPorCuenta.toca(s.cuenta, 1, ahora);
     anotar(c, { resultado: `firma-${firma.razon}`, motivo: firma.motivo });
     return error("firma", { razon: firma.razon });
   }

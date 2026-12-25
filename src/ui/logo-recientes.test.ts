@@ -172,15 +172,15 @@ describe("qué queda guardado en el navegador", () => {
   });
 
   it("borrar uno de Tus logos saca su archivo en el acto, y lo que sobra al abrir también se lleva el suyo", () => {
-    const v = readFileSync("src/ui/logo-ventana.ts", "utf8");
+    const v = readFileSync("src/ui/logo-editor.ts", "utf8");
     const borrar = v.slice(v.indexOf("function borrar("), v.indexOf("function devolver("));
     // El archivo se olvida antes de ofrecer Deshacer, no cuando vence: cerrar la pestaña en esos segundos ya no lo deja.
     expect(borrar.indexOf("olvidarArchivo(x.huella)")).toBeGreaterThan(-1);
     expect(borrar.indexOf("olvidarArchivo(x.huella)")).toBeLessThan(borrar.indexOf("setTimeout(olvidarIdo"));
     const olvidar = v.slice(v.indexOf("function olvidarIdo("), v.indexOf("function borrar("));
     expect(olvidar).not.toContain("olvidarArchivo");
-    // Deshacer lo devuelve desde la memoria, sin volver a ponerlo si no era el puesto.
-    expect(v).toContain("if (archivo) guardarLogo(archivo, eraPuesto);");
+    // Deshacer lo devuelve desde la memoria, sin volver a ponerlo si no era el puesto o si el editor se abrió para otra cosa.
+    expect(v).toContain("if (archivo) guardarLogo(archivo, eraPuesto && !destino);");
     const cargar = v.slice(v.indexOf("async function cargar("), v.indexOf("export async function abrir("));
     expect(cargar).toContain("if (sale.huella) olvidarArchivo(sale.huella);");
   });

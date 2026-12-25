@@ -93,7 +93,7 @@ export interface ArcoDeFiesta {
   /** Los materiales de los postes: en el cruce se apagan un poco para no tapar el cuerpo que cruza. */
   materiales: MeshLambertMaterial[];
   /** Los del travesaño y sus adornos: de costado se los ve de punta y quedarían delante de quien ganó, así que con la pantalla acostada se apagan igual. */
-  deArriba: MeshLambertMaterial[];
+  deArriba: { opacity: number }[];
   viga: Mesh;
   /** Lleva la plata y los pompones adonde quedó el travesaño: entre qué postes, a qué altura, y cuánto se angosta la pista. */
   adornar(zA: number, zB: number, y: number, k: number): void;

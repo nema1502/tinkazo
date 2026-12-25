@@ -124,7 +124,7 @@ afterEach(() => {
 async function entrarConGoogle(): Promise<{ ui: typeof import("./wallet-ui"); t: typeof import("../i18n").t }> {
   const ui = await import("./wallet-ui");
   const { t } = await import("../i18n");
-  await ui.entrar();
+  await ui.entrar({ soloGoogle: true });
   await asentar();
   return { ui, t };
 }
@@ -250,7 +250,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     const { ui } = await entrarConGoogle();
     await vi.advanceTimersByTimeAsync(4_000);
     await ui.cerrarSesion();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     await asentar();
     expect(ui.currentSession()?.address).toBe(DIR);
     // El reloj de la entrada vieja habría vencido a los 8 segundos: la nueva todavía no cumplió los suyos.
@@ -300,7 +300,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
       const ui = await import("./wallet-ui");
       const { t } = await import("../i18n");
       if (h.pollar) h.pollar.submitsItself = false;
-      await ui.entrar();
+      await ui.entrar({ soloGoogle: true });
       await asentar();
       return { ui, t };
     })();
@@ -330,7 +330,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     const intento = nuevoIntento();
     avisarQueTarda();
     await ui.cerrarSesion();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     await asentar();
     expect(esElIntento(intento)).toBe(false);
     expect(document.querySelectorAll(".cl-cuenta")).toHaveLength(0);
@@ -345,7 +345,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     h.revisar.mockReturnValueOnce(new Promise<boolean>((r) => (abrir = r)));
     const { ui } = await entrarConGoogle();
     await ui.cerrarSesion();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     await asentar();
     rechazar(new Error("no bajo"));
     await asentar();
@@ -364,7 +364,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     h.revisar.mockReturnValueOnce(new Promise<boolean>(() => undefined));
     const { ui } = await entrarConGoogle();
     await ui.cerrarSesion();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     await asentar();
     abrirVieja(true);
     await asentar();
@@ -385,7 +385,7 @@ describe("al entrar con una cuenta nueva en Oficial", () => {
     h.revisar.mockReturnValueOnce(new Promise<boolean>(() => undefined));
     const { ui } = await entrarConGoogle();
     await ui.cerrarSesion();
-    await ui.entrar();
+    await ui.entrar({ soloGoogle: true });
     await asentar();
     rechazar(new Error("no bajo"));
     await asentar();

@@ -249,9 +249,13 @@ describe("el QR y quien llega", () => {
     expect(document.body.hasAttribute("data-mundo-tele")).toBe(false);
     expect(document.querySelector(".mu-hoja")?.hasAttribute("inert")).toBe(false);
     expect(seVe($("mundo-stand-qr"))).toBe(true);
+    // El cartel, con la gente que ya está, vuelve a la sala en un toque: el código en grande y los nombres que llegan.
+    expect(lista().length).toBeGreaterThan(1);
     $("mundo-stand-qr").click();
     await turno();
     expect($("stand-sala").classList.contains("grande")).toBe(true);
+    expect($("mundo-stand-hay").textContent).toBe("3 personas se sumaron");
+    expect(document.querySelector("dialog.qr-grande")).toBeNull();
   });
 
   it("con lugar se ven todos, y lo que alguien escribió entra siempre como texto", async () => {
@@ -401,4 +405,13 @@ it("cada persona entra lo más grande que se puede, y si no entran todas se dice
   expect(comoEntran(60, 1000, 600).lado).toBeLessThan(comoEntran(12, 1000, 600).lado);
   expect(comoEntran(200, 1000, 600).entran).toBeLessThan(200);
   expect(comoEntran(5, 0, 0)).toEqual({ lado: 56, entran: 1 });
+});
+
+it("con el celular acostado, en el stand Cambiar juego no va encima del nombre del juego", () => {
+  // Ahí el nombre tiene solo la columna de al lado del QR. En la herramienta tiene toda la fila (se mide en scripts/probar-evento.mjs).
+  const stand = readFileSync("src/ui/mundo/stand.css", "utf8"), mundo = readFileSync("src/ui/mundo/mundo.css", "utf8");
+  const hasta = Number(/@media \(max-height: 480px\) and \(min-width: 600px\) and \(max-width: (\d+)px\) \{\s*\.mu-escena/.exec(mundo)?.[1]);
+  const escondido = [...stand.matchAll(/@media \(min-width: (\d+)px\) and \(max-width: (\d+)px\) and \(max-height: 480px\) \{ body\[data-stand="1"\]:not\(\[data-mundo-despues\]\) \.mu-(?:abajo|cambiar) \{ display: none; \} \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  expect(hasta).toBe(1099);
+  for (const ancho of [600, 667, 799, 800, 844, 932, hasta]) expect(escondido.some(([de, a]) => ancho >= de! && ancho <= a!), `${ancho}`).toBe(true);
 });

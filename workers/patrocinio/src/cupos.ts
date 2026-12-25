@@ -397,6 +397,7 @@ export class Cupos {
     this.crearSorteosDevueltos();
     this.crearDevolucionesAMano();
     this.crearSorteosConocidos();
+    this.crearIndiceDeSueltos();
     this.eventos = new Eventos(sql);
     this.eventosV3 = new EventosV3(sql);
   }
@@ -452,6 +453,18 @@ export class Cupos {
       this.sql.exec("CREATE TABLE IF NOT EXISTS devoluciones_a_mano (hash TEXT PRIMARY KEY, persona TEXT NOT NULL, motivo TEXT NOT NULL, ref TEXT NOT NULL, sorteos INTEGER NOT NULL, ms INTEGER NOT NULL)");
     } catch {
       this.sinDevolucionesAMano = true;
+    }
+  }
+
+  /**
+   * El índice con el que se cuentan los pagos sueltos de una orden (`Cobros`). Con su propio try/catch: sin él, esa cuenta
+   * recorre la tabla una vez por orden y por vuelta de lectura, más lento y con el mismo resultado.
+   */
+  private crearIndiceDeSueltos(): void {
+    try {
+      this.sql.exec("CREATE INDEX IF NOT EXISTS pagos_sueltos_orden ON pagos_sueltos (orden) WHERE orden IS NOT NULL");
+    } catch {
+      // Todo sigue igual sin el índice.
     }
   }
 

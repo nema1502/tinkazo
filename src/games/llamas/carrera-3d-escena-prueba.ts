@@ -1,7 +1,9 @@
-import { Box3, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Camera, type Mesh, type Scene } from "three";
+import { Box3, InstancedMesh, Matrix4, Vector3, type BufferGeometry, type Camera, type Mesh, type Object3D, type Scene } from "three";
 import { vi } from "vitest";
 import { ajustesDeLaCaja, type Caja3D } from "../tres/caja";
+import type { Ajustes3D } from "../tres/calidad";
 import { FILA } from "../tres/gente/vinilo";
+import type { Edicion } from "./carrera-edicion";
 import { ZC, escala3D, type Corredora3D, type Entrada3D, type Geometria3D, type Quienes3D, type Vista3D } from "./carrera-3d-mapa";
 
 /** La escena 3D de verdad para las pruebas, con una placa de video y un lienzo de mentira (`jsdom`): se arma entera y no se pinta nada. */
@@ -12,24 +14,31 @@ function pincel(canvas: HTMLCanvasElement): unknown {
   return new Proxy(puesto, { get: (o, k) => (k in o ? o[k] : () => ({ addColorStop: () => undefined })), set: (o, k, v) => ((o[k] = v), true) });
 }
 
-export interface EscenaDePrueba { vista: Vista3D; frame(e: Partial<Entrada3D>): Scene }
+/** Lo que se le pidió a la placa de mentira: armar un programa o dibujar, en la pantalla o aparte, y de qué. */
+export interface PedidoALaPlaca { hace: "arma" | "dibuja"; aparte: boolean; que: Object3D }
+export interface EscenaDePrueba { vista: Vista3D; placa: PedidoALaPlaca[]; frame(e: Partial<Entrada3D>): Scene }
 
 /** Arma la vista con un lienzo de mentira: los letreros y la gente se pintan en uno, y sin él no estarían en la escena. */
-export async function escenaDePrueba(g: Geometria3D, quienes?: Quienes3D): Promise<EscenaDePrueba> {
+export async function escenaDePrueba(g: Geometria3D, quienes?: Quienes3D, edicion?: Edicion, ajustes: Partial<Ajustes3D> = {}): Promise<EscenaDePrueba> {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) { return pincel(this) as never; });
   const { crearVista3D } = await import("./carrera-3d");
-  const visto: { escena?: Scene } = {};
+  const visto: { escena?: Scene } = {}, placa: PedidoALaPlaca[] = [];
+  let aparte = false;
   const renderer = {
-    domElement: {}, shadowMap: {}, setPixelRatio: () => undefined, getPixelRatio: () => 1, setSize: () => undefined, getContextAttributes: () => ({}), setRenderTarget: () => undefined,
-    getDrawingBufferSize: (v: { set(x: number, y: number): unknown }) => v.set(800, 450), compile: () => undefined, initRenderTarget: () => undefined,
+    domElement: {}, shadowMap: {}, setPixelRatio: () => undefined, getPixelRatio: () => 1, setSize: () => undefined, getContextAttributes: () => ({}), setRenderTarget: (t: unknown) => void (aparte = !!t),
+    getDrawingBufferSize: (v: { set(x: number, y: number): unknown }) => v.set(800, 450), compile: (que: Object3D) => void placa.push({ hace: "arma", aparte, que }), info: { programs: [] }, initTexture: () => undefined, initRenderTarget: () => undefined,
     getClearColor: () => undefined, getClearAlpha: () => 1, setClearColor: () => undefined, clear: () => undefined,
     // La foto de llegada se revela en una escena suya, con un solo plano: la del mundo es la que tiene luces y más de una cosa.
-    render: (e: Scene) => void (e.children.length > 1 && (visto.escena = e)),
+    render: (e: Scene) => {
+      placa.push({ hace: "dibuja", aparte, que: e });
+      if (e.children.length > 1) visto.escena = e;
+    },
   };
-  const caja = { renderer, canvas: {}, ajustes: ajustesDeLaCaja(1), limpiar: () => undefined, soltar: () => undefined } as unknown as Caja3D;
-  const vista = crearVista3D({ lienzoPixi: {} as HTMLCanvasElement, geometria: () => g, colores: () => ({ pelaje: 0xffffff, manta: 0xff0000 }), auditar: false, tema: "claro", caja, ...(quienes ? { quienes } : {}) });
+  const caja = { renderer, canvas: {}, ajustes: { ...ajustesDeLaCaja(1), ...ajustes }, limpiar: () => undefined, soltar: () => undefined } as unknown as Caja3D;
+  const vista = crearVista3D({ lienzoPixi: {} as HTMLCanvasElement, geometria: () => g, colores: () => ({ pelaje: 0xffffff, manta: 0xff0000 }), auditar: false, tema: "claro", caja, ...(quienes ? { quienes } : {}), ...(edicion ? { edicion } : {}) });
   return {
     vista,
+    placa,
     frame(e) {
       vista.frame({ t: 0, w: 800, h: 450, u: g.u, cam: { x: 0, y: 0, zoom: 1, rot: 0 }, gente: [], borla: null, campeona: -1, corona: -1, efectos: [], horas: [], ...e });
       if (!visto.escena) throw new Error("la vista no dibujó nada");

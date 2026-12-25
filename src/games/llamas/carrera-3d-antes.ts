@@ -2,6 +2,7 @@ import { guardarMoldes } from "../tres/gente/gente";
 import { sinAzarDeTres } from "./carrera-3d-ids";
 import { clavesDe, porPartes } from "./carrera-3d-jinetes";
 import { hacerLlamas } from "./carrera-3d-llama";
+import type { Vestuario } from "../tres/gente/a-medida";
 
 /**
  * Lo que la carrera en 3D puede tener hecho antes de empezar. Moldear a la gente y a las llamas tardaba medio segundo de corrido, justo después de Sortear,
@@ -41,23 +42,23 @@ const enRatos = (pasos: Generator<void>, sigue: () => boolean): Promise<void> =>
   enUnRato(seguir);
 });
 
-function* todo(nombres: readonly string[]): Generator<void> {
+function* todo(nombres: readonly string[], vestuario?: Vestuario): Generator<void> {
   yield* hacerLlamas();
   const claves = clavesDe(nombres).slice(0, COMO_MUCHO);
   yield;
   // De lejos, a todos: con más de treinta la final la corre un grupo chico, que se arma así apenas empieza, y todavía no se sabe quiénes son.
-  yield* porPartes(claves, "lejos");
-  yield* porPartes(claves, "muylejos");
-  if (claves.length <= DE_CERCA) yield* porPartes(claves, "cerca");
+  yield* porPartes(claves, "lejos", vestuario);
+  yield* porPartes(claves, "muylejos", vestuario);
+  if (claves.length <= DE_CERCA) yield* porPartes(claves, "cerca", vestuario);
 }
 
 let ahora: { de: string; soltar(): void } | null = null;
 
 /** Empieza a moldear a esta gente en los ratos libres. Con la misma lista no hace nada, y con otra deja la de antes. */
-export function adelantar(nombres: readonly string[]): void {
-  const de = nombres.join("\n");
+export function adelantar(nombres: readonly string[], vestuario?: Vestuario): void {
+  const de = `${vestuario ? "con otra ropa\n" : ""}${nombres.join("\n")}`;
   if (ahora?.de === de) return;
-  const antes = ahora, soltar = guardarMoldes(), pasos = todo(nombres);
+  const antes = ahora, soltar = guardarMoldes(), pasos = todo(nombres, vestuario);
   let sigue = true;
   ahora = {
     de,
@@ -73,12 +74,12 @@ export function adelantar(nombres: readonly string[]): void {
 }
 
 /** Lo mismo para la largada de la portada: las figuras que se ven, y sin apuro. Mientras tanto queda la imagen. Los moldes aguantan hasta que se arma. */
-export function prepararLargada(nombres: readonly string[]): Promise<void> {
+export function prepararLargada(nombres: readonly string[], vestuario?: Vestuario): Promise<void> {
   const claves = clavesDe(nombres);
   aguantarMoldes();
   return enRatos((function* () {
     yield* hacerLlamas();
-    yield* porPartes(claves, "lejos");
+    yield* porPartes(claves, "lejos", vestuario);
   })(), () => true);
 }
 

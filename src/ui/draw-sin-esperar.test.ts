@@ -249,7 +249,14 @@ describe("el juego arranca cuando nace el número", () => {
     expect(btn.textContent).toBe("Guardar el sorteo");
     expect(grab().dataset.grabacion).toBe("aprobar");
     expect(h.drawOnChain).not.toHaveBeenCalled();
-    await draw();
+    // La que se abre en su ventana la aparta en ese mismo toque, y al terminar no queda ninguna abierta.
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
+    const guardando = draw();
+    expect(apartar).toHaveBeenCalledTimes(1);
+    await guardando;
+    expect(soltar).toHaveBeenCalledTimes(1);
+    ponerEnElToque(undefined);
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
     expect(grab().dataset.grabacion).toBe("guardado");
   });

@@ -143,7 +143,7 @@ function segGap(p: Point, a: Point, b: Point): number {
  * (in fixed steps, so it is deterministic) until the straight roll from `p`
  * stays clear of every hole's capture radius.
  */
-function exitFrom(L: Layout, p: Point, rng: () => number): Point {
+export function exitFrom(L: Layout, p: Point, rng: () => number): Point {
   const a0 = Math.atan2(p.y, p.x) + (rng() - 0.5) * 0.8;
   const r = TABLE_R + 0.7;
   /** Where a ray from `p` along angle `a` crosses the circle of radius `r` around the frog. */
@@ -179,7 +179,28 @@ function planMiss(L: Layout, rng: () => number): Point {
   return { x: L.ringR * Math.cos(a), y: L.ringR * Math.sin(a) };
 }
 
-function planNear(L: Layout, rim: number, rng: () => number): Point {
+/** Hacia cuántos lados se prueba dónde cae la argolla que asusta. */
+const LADOS = 36;
+/**
+ * Dónde pega en la madera una argolla que asusta a `una` y a `otra`: al lado de `una`, del lado de `otra`, afuera de todos los agujeros y sin que
+ * quede más cerca ninguna de `sentadas`. Depende solo de quienes saltan y de cuáles ya no están: nada de quién gana.
+ */
+export function planJunto(L: Layout, una: number, otra: number | undefined, sentadas: readonly number[], rng: () => number): Point {
+  const c = L.holes[una] as Point, d = L.holeR + CAPTURE_CLEAR + 0.04 + 0.05 * rng(), a0 = rng() * 2 * Math.PI;
+  let mejor = c, costo = Infinity;
+  for (let i = 0; i < LADOS; i++) {
+    const a = a0 + (2 * Math.PI * i) / LADOS, p = { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
+    if (len(p) < L.frogR + 0.12 || len(p) > L.tableR - 0.12 || L.holes.some((h, s) => s !== una && gap(p, h) < L.holeR + CAPTURE_CLEAR + 0.04)) continue;
+    const suyo = (otra === undefined ? 0 : gap(p, L.holes[otra] as Point)) + (sentadas.some((s) => s !== una && s !== otra && gap(p, L.holes[s] as Point) <= d) ? 10 : 0);
+    if (suyo < costo) {
+      costo = suyo;
+      mejor = p;
+    }
+  }
+  return mejor;
+}
+
+export function planNear(L: Layout, rim: number, rng: () => number): Point {
   const c = L.holes[rim] as Point;
   const ok = (p: Point): boolean =>
     L.holes.every((h) => gap(p, h) > L.holeR + CAPTURE_CLEAR) && len(p) > L.frogR && len(p) < L.tableR;
@@ -311,17 +332,19 @@ const ESCUPE = 0.62;
  *   siempre a las mismas horas: con dos pases o tres según quién ganaba, el ritmo lo decía;
  * - susto: se sienta en una cabeza y se inclina. Una de cada tres veces se queda ahí, y si no, salta a otra;
  * - tapada: el sapo se la traga, silencio, y la escupe tan alto que cae del cielo.
+ *
+ * `sentadas` son las que siguen en la mesa cuando sale (`sapo-sustos.ts`): pasa solo por ellas. Sin decirlo, todas.
  */
-export function caminoDeLaUltima(n: number, slot: number, arc: ArcName, rng: () => number): PasoDelCamino[] {
-  const holes = holeLayout(n).holes.length;
+export function caminoDeLaUltima(n: number, slot: number, arc: ArcName, rng: () => number, sentadas?: readonly number[]): PasoDelCamino[] {
+  const mesa = sentadas ?? holeLayout(n).holes.map((_, s) => s);
   const otra = (...no: number[]): number => {
-    const L = Array.from({ length: holes }, (_, s) => s).filter((s) => !no.includes(s));
+    const L = mesa.filter((s) => !no.includes(s));
     return L[Math.floor(rng() * L.length)] as number;
   };
   const sapo: PasoDelCamino = { u: TOCA_SAPO, en: "sapo", salto: 0.95 };
   const final = (salto: number): PasoDelCamino => ({ u: 1, en: "cabeza", slot, salto });
   const cabeza = (u: number, s: number, salto = 0.3): PasoDelCamino => ({ u, en: "cabeza", slot: s, salto });
-  switch (holes < 3 ? "duelo" : arc) {
+  switch (mesa.length < 3 ? "duelo" : arc) {
     case "duelo": {
       const rival = otra(slot), [una, dos] = rng() < 0.5 ? [rival, slot] : [slot, rival];
       return [sapo, cabeza(0.54, una), cabeza(0.67, dos), cabeza(0.8, una), final(0.36)];

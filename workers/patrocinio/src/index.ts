@@ -67,6 +67,8 @@
  *   POST /v1/admin/llave/devolver {hash, ref}   devuelve un sello tardío con la llave que no volvió solo (`llave/devolver-a-mano.ts`)
  *   POST /v1/admin/llave/unir {correo|huella, usuario}   POST /v1/admin/llave/desunir {usuario}   las cuentas de antes a mano
  *   (`llave/uniones-a-mano.ts`)
+ *   POST /v1/admin/llave/formas {correo}   POST /v1/admin/llave/soltar {correo, forma}   con qué se entra a la cuenta de un correo
+ *   (`llave/formas-a-mano.ts`)
  *
  * Solo en mainnet con ALTAS=1 y CORREO_BIENVENIDA=1 (nace en 0): el correo de bienvenida, unos 20 minutos después del regalo,
  * desde la alarma y después de los sellos y los pagos (`correo-envios.ts`). La dirección se lee de la ficha y no se guarda.
@@ -77,7 +79,12 @@
  * Solo en mainnet con QR_BANCO=1 y sus tres secretos (`qr-banco/`, #775): el cobro de un evento con el QR de un banco.
  *   GET /v1/qr-banco/precios | estado   POST /v1/qr-banco/empezar | aviso   y /v1/admin/qr-banco (ver `qr-banco/puerta-qr.ts`)
  *
- * No guarda nombres ni listas ni direcciones IP: ver `cupos.ts` y README.md.
+ * Mostrar que uno es quien dice (`identidad/`), solo con IDENTIDAD=1 y sus secretos (apagado, 404 como cualquier ruta que no existe):
+ *   POST /v1/identidad/abrir | vuelta | anular | mostrar | aviso   GET /v1/identidad | /v1/identidad/de?cuenta=…   DELETE /v1/identidad
+ *   /v1/admin/identidad, con la clave de administración: GET, solo cantidades, y DELETE, sacar el nombre de quien no puede hacerlo sola
+ *
+ * No guarda listas ni direcciones IP. Los únicos nombres que guarda son los de `identidad/`: el confirmado, hasta que la persona lo
+ * borra, y el escrito, mientras la revisión está abierta o espera la vuelta. Ver `cupos.ts`, `identidad/registro.ts` y README.md.
  * Comprobar un sorteo no depende de este servicio.
  */
 import { DurableObject } from "cloudflare:workers";
@@ -110,6 +117,9 @@ import { type Firmante, Portero, type Respuesta, envolverConPatrocinadora, firma
 import { haciaHorizon } from "./servidores";
 import { atenderLineaBase, RUTA_LINEA_BASE } from "./linea-base";
 import { type EnvLlave, secretoDeCorreo } from "./llave/config-llave";
+import type { EnvIdentidad } from "./identidad/config-identidad";
+import { atenderIdentidad } from "./identidad/index-identidad";
+import { ParteDeIdentidad, type PedidoIdentidad } from "./identidad/objeto-identidad";
 import { type EstadoDeTablasLlave, type PedidoLlave, atenderLlave, atenderLlaveEnElObjeto, crearTablasDeLlave } from "./llave/index-llave";
 import type { DependenciasDeComprado } from "./llave/comprado";
 import { huellaDeCorreo } from "./llave/personas";
@@ -122,6 +132,9 @@ import type { DependenciasDeUnir } from "./llave/rutas-unir";
 import { desunirAMano, unirAMano } from "./llave/uniones-a-mano";
 import { desafiosPorHora } from "./llave/topes-llave";
 import { type Aviso, avisoPorCorreo } from "./llave/aviso-correo";
+import type { EnvCorreoPropio } from "./llave/codigo-por-correo";
+import { type AccionDeFormas, formasAMano } from "./llave/formas-a-mano";
+import { type PedidoDeCorreo, atenderCorreo, atenderCorreoEnElObjeto, contextoDeCorreo, estadoDelCorreoPropio, exportarLoDelCorreo } from "./llave/rutas-correo";
 import { type DependenciasDeCrear, creacionEnElAire, hayCreaciones, terminarCreaciones } from "./llave/crear";
 import { Cerrojo, Desplegador } from "./llave/desplegador";
 import { RpcRedLlave } from "./llave/red-llave";
@@ -163,7 +176,7 @@ const ALARMA_MS = 20_000;
 /** La más temprana de dos horas (ms), cualquiera de las dos null si no hay. */
 const masTemprana = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
-interface EnvPortero extends Env, EnvLlave, EnvQrBanco {
+interface EnvPortero extends Env, EnvLlave, EnvCorreoPropio, EnvQrBanco, EnvIdentidad {
   /** La cuenta patrocinadora (G…): la que paga y reparte el peso de sus llaves. Pública. */
   CUENTA_PATROCINADORA?: string;
   /** El enlace de envío de correo de Cloudflare (`[[env.mainnet.send_email]]`), para el correo de bienvenida. */
@@ -265,6 +278,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private readonly frenoDeSellar = new FrenoDeSellar();
   /** Los intentos de unir una cuenta de antes por persona y por conexión, en la memoria del objeto (`llave/rutas-unir.ts`). */
   private readonly frenoDeUnir = new FrenoDeSellar();
+  /** Mostrar que uno es quien dice (`identidad/`): sus rutas y su parte de la alarma. */
+  private readonly identidad: ParteDeIdentidad;
 
   constructor(ctx: DurableObjectState, env: EnvPortero) {
     super(ctx, env);
@@ -275,6 +290,27 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Con el contrato del sorteo de la configuración: las filas vivas sin contrato (de antes de `sellos_llave.contrato`) lo toman.
     this.tablasLlave = crearTablasDeLlave(this.sql, { contrato: leerConfig(env).contractId, registrar });
     this.rentaLista = crearTablaDeRenta(this.sql, registrar);
+    this.identidad = new ParteDeIdentidad({
+      env,
+      sql: this.sql,
+      cupos: this.cupos,
+      cfg: () => leerConfig(env),
+      tablas: this.tablasLlave,
+      proveedor: async () => {
+        await this.obtener();
+        return this.pollar;
+      },
+      // Nunca pisa una alarma vencida que todavía no sonó: puede ser la de un sello o un pago, y la hora de esto suele ser de días después.
+      adelantarAlarma: async (ms) => {
+        const actual = await this.ctx.storage.getAlarm();
+        if (actual === null || actual > ms) await this.ctx.storage.setAlarm(ms);
+      },
+    });
+  }
+
+  /** Las rutas de mostrar que uno es quien dice (`identidad/objeto-identidad.ts`): apagadas, no llega ningún pedido acá. */
+  async mostrarQuienEs(pedido: PedidoIdentidad): Promise<Respuesta> {
+    return this.identidad.atender(pedido);
   }
 
   /**
@@ -313,6 +349,16 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       ...(comprado && comprado !== "falla" ? { comprado } : {}),
       ...(compradoConFalla ? { compradoConFalla } : {}),
     });
+  }
+
+  /** Entrar con el correo y un código (`llave/rutas-correo.ts`): con `CORREO_PROPIO` apagado no llega ningún pedido acá. */
+  async correoPropio(pedido: PedidoDeCorreo): Promise<Respuesta> {
+    const cfg = segunSusTablas(leerConfig(this.env), this.cupos.eventos.listos());
+    const claves = { sesion: this.env.SESION_SECRETO ?? "", persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    const aviso = cfg.llave.activa ? this.avisoDeLlave(cfg) : null;
+    const contexto = contextoDeCorreo(this.env, cfg, () => ({ sql: this.sql, tablas: this.tablasLlave, cfg, reloj: () => Date.now(), cupos: this.cupos, claves, registrar, ...(aviso ? { aviso } : {}) }));
+    const unir = contexto && pedido.ruta === "entrar" ? await this.dependenciasDeUnir() : null;
+    return atenderCorreoEnElObjeto(pedido, contexto && unir ? { ...contexto, unir } : contexto);
   }
 
   /**
@@ -663,6 +709,17 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     return accion === "llave-unir" ? unirAMano(d, datos) : desunirAMano(d, datos);
   }
 
+  /**
+   * `POST /v1/admin/llave/formas` y `/soltar` (solo mainnet y con la llave prendida, la clave ya la miró el Worker): con qué se entra a la
+   * cuenta de un correo, y deshacer una unión equivocada (`llave/formas-a-mano.ts`).
+   */
+  private async formasDeEntrarAMano(accion: AccionDeFormas, datos: unknown): Promise<Respuesta> {
+    if (!leerConfig(this.env).llave.activa) return { estado: 404, cuerpo: { motivo: "no-existe" } };
+    if (this.tablasLlave.sinLlaves) return { estado: 503, cuerpo: { motivo: "apagado", detalle: "tablas-llave" } };
+    const claves = { persona: this.env.PERSONA_SECRETO_V1 ?? "", correo: this.env.CORREO_SECRETO_V1 ?? "" };
+    return formasAMano(accion, { sql: this.sql, cupos: this.cupos, claves, registrar }, datos);
+  }
+
   private async obtener(): Promise<Portero> {
     if (this.portero) {
       await this.reintentarAlarmaDelConciliador();
@@ -836,6 +893,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (quedan === null) await this.programarConciliador(this.esperaTrasFalla());
       else if (quedan > 0) await this.programarConciliador();
     }
+    await this.identidad.arrancar();
     return this.portero;
   }
 
@@ -1230,6 +1288,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     }
     if (renta !== null) await this.adelantarAlarma(Math.max(renta, Date.now() + ALARMA_MS));
     await this.vueltaDeQrBanco();
+    // Las revisiones abiertas y los borrados pendientes de `identidad/`, al final de todo. Nunca lanza. Sin nada pendiente, no hace nada.
+    await this.identidad.vuelta();
   }
 
   /** Lo de siempre de la alarma: con el correo y los cobros, cuándo volver por lo que quedó en el aire, y lo pide. */
@@ -1405,6 +1465,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       if (accion === "regalos-huellas") return await this.rellenarHuellas(datos);
       if (accion === "libro-huellas") return await this.rellenarLibro(datos);
       if (accion === "llave-unir" || accion === "llave-desunir") return await this.unionesAMano(accion, datos);
+      if (accion === "llave-formas" || accion === "llave-soltar") return await this.formasDeEntrarAMano(accion, datos);
       if (accion === "llave-devolver") return this.devolverDeLlave(datos);
       if (accion === "llave-cuentas" || accion === "llave-perdida") return await this.aparatoPerdido(accion, datos);
       return await this.administracion.atender(accion, datos);
@@ -1553,7 +1614,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         const base = await p.estado();
         const sinDecidir = this.tablasLlave.sinCierre ? 0 : sellosSinDecidir(this.sql, Date.now());
         const passkey = this.estadoPasskey();
-        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}) };
+        const extra = { ...(sinDecidir > 0 ? { sellosSinDecidir: sinDecidir } : {}), ...(passkey ? { passkey } : {}), ...estadoDelCorreoPropio(this.env, leerConfig(this.env), this.sql, this.cupos, Date.now()) };
         const e = Object.keys(extra).length > 0 ? { ...base, cuerpo: { ...base.cuerpo, ...extra } } : base;
         if (!this.puerta) return e;
         const pagos = this.estadoDePagos();
@@ -1581,9 +1642,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         // exporte incompleto queda en la bitácora. `uso` y `derechos` suman `titular` y `pagador` solo con la llave.
         const llavePrendida = leerConfig(this.env).llave.activa;
         const llave = exportarTablasDeLlave(this.sql, llavePrendida, registrar);
-        if (llave.incompleto.length) registrar("exporte-incompleto", { tablas: llave.incompleto.join(",") });
-        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...exportarQr(this.sql), ...llave.tablas };
-        return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(llave.incompleto.length ? { incompleto: llave.incompleto } : {}) } };
+        const correo = exportarLoDelCorreo(this.sql, registrar);
+        const incompleto = [...llave.incompleto, ...correo.incompleto];
+        if (incompleto.length) registrar("exporte-incompleto", { tablas: incompleto.join(",") });
+        const tablas = { ...this.cupos.exportar(this.exportaAltas, llavePrendida), ...this.tablasDePagos(), ...this.tablaDeAltaPremio(), ...exportarQr(this.sql), ...llave.tablas, ...correo.tablas };
+        return { estado: 200, cuerpo: { exportado: Date.now(), tablas, ...(incompleto.length ? { incompleto } : {}) } };
       }
       default:
         return { estado: 404, cuerpo: { motivo: "accion" } };
@@ -1640,9 +1703,17 @@ export default {
     const origen = request.headers.get("Origin");
     const objeto = env.PATROCINIO.get(env.PATROCINIO.idFromName(env.RED === "mainnet" ? "mainnet" : "testnet")) as unknown as DurableObjectStub<Patrocinio>;
 
+    // Entrar con el correo y un código: apagado, el pedido sigue de largo.
+    const correo = await atenderCorreo(request, env, (pedido) => objeto.correoPropio(pedido));
+    if (correo) return correo;
+
     // La llave de quien organiza (`/v1/llave/*`): apagada, no atiende nada y el pedido sigue hasta el 404 de siempre.
     const llave = await atenderLlave(request, env, () => (pedido) => objeto.llave(pedido), undefined, () => objeto.topeDeDesafios(), (p) => ctx?.waitUntil(p));
     if (llave) return llave;
+
+    // Mostrar que uno es quien dice (`/v1/identidad*`): apagado, tampoco atiende nada.
+    const identidad = await atenderIdentidad(request, env, (pedido) => objeto.mostrarQuienEs(pedido), ctx ? (p) => ctx.waitUntil(p) : undefined);
+    if (identidad) return identidad;
 
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.

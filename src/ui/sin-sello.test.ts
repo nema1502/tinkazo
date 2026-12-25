@@ -59,6 +59,26 @@ describe("el reintento del sello", () => {
     expect(sellar).toHaveBeenCalledWith(RONDA);
   });
 
+  it("con una billetera que se abre en su ventana no pide nada solo: cada intento es un toque, y sin ninguno vence", async () => {
+    const quieto = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+    let vence: () => void = () => undefined;
+    const r = reloj(), sellar = vi.fn(async (_round: number): Promise<{ raffleId: bigint; txHash: string }> => Promise.reject(new Error("wallet-rejected")));
+    const { p } = parametros(sellar, r, { soloConUnToque: true, dormir: (ms: number) => new Promise<void>((listo) => (vence = () => (r.avanzar(ms), listo()))) });
+    const reintento = reintentarSello(p);
+    await quieto();
+    expect(sellar).not.toHaveBeenCalled();
+    for (const van of [1, 2]) {
+      reintento.reintentarYa();
+      await quieto();
+      expect(sellar).toHaveBeenCalledTimes(van);
+      await quieto();
+      expect(sellar).toHaveBeenCalledTimes(van);
+    }
+    vence();
+    expect((await reintento.fin).estado).toBe("vencio");
+    expect(sellar).toHaveBeenCalledTimes(2);
+  });
+
   it("la red vuelve después de varios cortes: entra, y todos los intentos fueron con la misma ronda", async () => {
     let n = 0;
     const sellar = vi.fn(async (_round: number) => {

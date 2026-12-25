@@ -49,12 +49,16 @@ function loEscrito(): string {
 /** Las que se abren sin `.html`: las de la redirección de `vercel.json`. */
 const PAGINAS = "como-funciona confirmar costos crear-campana equipos escucha evento historia juegos lista marca participar precios ruleta-de-nombres seguridad sorteo-en-clase sorteo-para-eventos sorteo-para-meetup sorteo-verificable terminos verificar".split(" ");
 
+/** Lo que alguien escribiría para comprobar un sorteo: lleva a donde se pega el enlace, como la redirección de `vercel.json`. */
+const PARA_COMPROBAR = ["comprobar", "comprobante", "verificacion"];
+
 /** Adónde va lo escrito si es una página del sitio. Solo tal cual es: con la barra o el punto del final y con mayúsculas, no parecida. */
 function paginaDelSitio(): string | null {
   const escrito = loEscrito().toLowerCase().replace(/[/.]+$/, "");
   if (escrito === "blog") return "/blog";
   const puerta = PUERTAS.get(escrito);
   if (puerta) return puerta;
+  if (PARA_COMPROBAR.includes(comoDireccion(escrito))) return "/sorteo-verificable.html";
   return PAGINAS.includes(escrito) ? `/${escrito}.html` : null;
 }
 
@@ -115,7 +119,10 @@ async function buscar(): Promise<Estado | null> {
   const destino = new URL(r.ruta, location.origin);
   if (destino.pathname === "/") return "no-existe";
   dejarLogoEntrante(destino.pathname + destino.hash, r.logo);
-  irSolo(`${destino.pathname}?${preferencias(requestedMode(destino.search))}${destino.hash}`);
+  const sigue = preferencias(requestedMode(destino.search));
+  // La página del evento vuelve a esta dirección para ver si hay más sorteos (`evento-de-ahora.ts`).
+  if (destino.pathname === "/evento.html") sigue.set("n", dir);
+  irSolo(`${destino.pathname}?${sigue}${destino.hash}`);
   return null;
 }
 

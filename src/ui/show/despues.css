@@ -9,8 +9,12 @@ body[data-mundo] :is(.sg-amigo .amigo-lista > li, #_#_) { display: flex; flex-wr
 body[data-mundo] :is(.sg-amigo .winner-name, #_#_) { flex: 1; min-width: 7em; font-size: clamp(18px, 2.6vh, 28px); font-weight: 900; color: var(--sg-tinta); }
 body[data-mundo] :is(.sg-amigo #winner-cards button, .sg-amigo #amigo-aviso button, #_#_) { min-height: 48px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 4px 0 var(--sg-canto); font: 800 17px/1.1 var(--sg-letra); text-decoration: none; }
 
-/* El QR, agrandado con un toque: su selector le gana a los de cada disposición, sin importar en qué hoja va. */
-body[data-mundo] :is(.sg.sg .sg-qr.sg-grande, #_#_) { left: 50%; top: 46%; z-index: 9; width: min(84vw, 78vh); height: min(84vw, 78vh); margin: calc(min(84vw, 78vh) / -2) 0 0 calc(min(84vw, 78vh) / -2); border-radius: 24px; box-shadow: 0 0 0 200vmax rgb(15 10 28 / .86); }
+/* El sorteo pasó a necesitar un toque para guardarse con quien ganó a la vista (`../draw.ts`): el color de la principal pasa a Compartir, y
+   ningún botón cambia de tamaño ni de lugar abajo del dedo. */
+body[data-mundo] :is(.sg-abajo [data-sin-guardar] .otro-sorteo, #_#_#_) { background: var(--sg-suave); color: var(--sg-tinta); box-shadow: 0 calc(var(--sg-alto) * .12) 0 var(--sg-canto); }
+body[data-mundo] :is(.sg-abajo [data-sin-guardar] .otro-sorteo, #_#_#_):hover { background: var(--sg-suave-2); }
+body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_) { background: var(--sg-magenta); color: #0f0a1c; box-shadow: 0 calc(var(--sg-alto) * .09) 0 var(--sg-magenta-canto); }
+body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_):hover { background: #ff77c0; }
 
 /* El aviso de Compartir sale encima de los botones, como la pregunta de si no está: ni vacío ni con texto le saca el lugar a uno.
    Se va solo, para no quedarse sobre el nombre de quien ganó. Tocar Compartir otra vez lo trae de nuevo si vuelve a fallar. */

@@ -70,6 +70,9 @@ export function recargarSolo(): void {
   else frenar();
 }
 
+/** La persona tocó para volver a mirar la misma página: la cuenta empieza de nuevo. */
+export const laPersonaLoPidio = (): void => guardar([]);
+
 /** Lo que se ve cuando frena: qué pasó y por dónde seguir. Nunca una página en blanco ni Entrando para siempre. */
 function frenar(): void {
   if (document.getElementById("sin-vueltas")) return;
@@ -92,8 +95,7 @@ function frenar(): void {
   ir.href = "/";
   const probar = crear("button", otraVez as string, `${boton}margin-bottom:auto;background:#fff;border:2px solid #191919`);
   probar.addEventListener("click", () => {
-    // La persona lo pidió: la cuenta empieza de nuevo.
-    guardar([]);
+    laPersonaLoPidio();
     location.reload();
   });
   caja.append(crear("h1", dice as string, "margin:auto 0 0;max-width:560px;font:800 26px/1.3 system-ui,sans-serif;text-align:center;text-wrap:balance;color:var(--ink,#191919)"), ir, probar);

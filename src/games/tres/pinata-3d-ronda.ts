@@ -5,9 +5,11 @@ import {
 import type { Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import {
-  ALTO, AL_COSTADO, BAILE, BANCA, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
+  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
   type Lugar, type Punto,
 } from "../pixi/pinata-ronda";
+import { PASE, conElPalo, type Pase } from "../pixi/pinata-plan";
+import { EN_PENUMBRA } from "../pixi/salida";
 import { crearGente, crearResplandor, girar, posar, ATRAPA, GOLPE, SUELTA, type ComoPosa, type Distancia, type Gente, type Pose } from "./gente/gente";
 import type { Postura } from "./gente/poses";
 import { crearPalo, crearVenda } from "./gente/utileria";
@@ -22,7 +24,8 @@ import type { EntradaPinata } from "./pinata-3d-tipos";
  * La gente de la lista en el patio, sus dulces y las estrellas.
  *
  * Cada muñeco es alguien de la lista. Espera en su lugar mirando la piñata. Cuando un palo suelta su dulce, salta, lo ataja y se le
- * prende en las manos hasta el final. Quien pega también es de la lista. Las últimas personas salen al frente, y cuando la piñata se abre
+ * prende en las manos hasta el final. Quien pega también es de la lista: si le cae el suyo, le pasa el palo a alguien que todavía no lo tiene y se queda
+ * con su lugar. Las últimas personas salen al frente, y cuando la piñata se abre
  * corren al medio: ahí bajan las estrellas y el último dulce.
  *
  * Todo sale de la hora del juego y de las cuentas puras de `pixi/pinata-ronda.ts`, en unidades del patio. Nada se acumula: a la misma hora,
@@ -51,10 +54,15 @@ const RAYOS = 9;
 const SALTO = 0.95;
 /** Hasta cuándo sigue el último palo, el que la abre. */
 const ULTIMO_PALO = 0.36;
+/** Cuánto tarda quien pegaba en bajarse el dulce de la cabeza a las manos, cuando ya dio el palo. */
+const TOMANDO = 0.25;
 /** Cuántas luces y cuántas manchas del piso entran como mucho. */
 const LUCES = 288, EN_EL_PISO = 96;
 /** Cuántos papelitos de mistura vuelan a la vez y cuántos quedan en el piso, con todo el detalle, y cuántos echa cada quien como mucho. */
 const VUELAN = 420, EN_EL_SUELO = 240, POR_MANO = 52;
+
+/** Cuánto queda en penumbra quien atajó su dulce hace `ya` segundos. `corona` es cuánto pasó del golpe, o negativo. */
+export const penumbraDeQuienAtajo = (ya: number, corona: number): number => EN_PENUMBRA * suave(ya, 0.2, 0.65) * (1 - suave(corona, 0, 0.3));
 
 export interface Ronda {
   /** Un cuadro. `pin` es el centro de la piñata, en el patio, y `R` el radio de la olla. */
@@ -73,8 +81,12 @@ export interface Ronda {
   estrella(): Mesh;
 }
 
-/** Alguien de la lista: con qué sala se lo mueve y cuál es su sitio. `raiz`: es quien pega, y se mueve su malla entera. */
+/** Alguien de la lista: con qué sala se lo mueve y cuál es su sitio. `raiz`: pega, pegó o va a pegar, y se mueve su malla entera. */
 interface Muneco { sala: Gente; j: number; lugar: Lugar | null; raiz: boolean }
+/** Un pase ya empezado: por dónde viene quien toma el palo y por dónde se va quien lo tenía. */
+interface EnMarcha extends Pase { lugar: Lugar | null; deAtras: boolean; viene: Viaje; vuelve: Viaje }
+/** Si alguien pega desde atrás de la piñata, por lo que alcanza su palo: quien lo agarra con la otra mano se para delante. */
+const DE_ATRAS = 15;
 /** Quien sale de la escena queda así: sin tamaño y lejos. */
 const guardar = (m: Muneco): void => {
   if (m.raiz) m.sala.malla.visible = false;
@@ -87,7 +99,11 @@ const quieta = (l: Lugar): Aca => ({ ...l, giro: -0.5 * Math.sign(l.x) * Math.mi
 /** Un brazo que baja a sostener algo contra el pecho, de 0 a 1. */
 type Brazo = Postura["brazos"][number];
 const EN_EL_PECHO: Brazo = { mano: [7.4, 18, 11.6], codo: [1, -0.6, -0.4], dedos: [-0.55, 0.35, 0.75], palma: [-0.55, 0.85, 0] };
-const alPecho = (b: Brazo, k: number): Brazo => ({ ...(k < 0.5 ? b : EN_EL_PECHO), mano: [0, 1, 2].map((j) => (b.mano[j] as number) + ((EN_EL_PECHO.mano[j] as number) - (b.mano[j] as number)) * k) as [number, number, number] });
+/** La mano que se lleva a la venda quien pega, cuando el que casi sale es su dulce. */
+const EN_LA_VENDA: Brazo = { mano: [11.2, 35.4, 13], fija: 1, tira: 0.78, codo: [0.35, -1, 0.75], dedos: [-0.1, 1, -0.12], palma: [-0.72, 0, -0.7] };
+const llevar = (b: Brazo, a: Brazo, k: number): Brazo => ({ ...(k < 0.5 ? b : a), mano: [0, 1, 2].map((j) => (b.mano[j] as number) + ((a.mano[j] as number) - (b.mano[j] as number)) * k) as [number, number, number] });
+/** Cuánto se subió la venda para mirar el dulce que casi sale quien pega, si es el suyo, de 0 a 1. */
+const espia = (e: EntradaPinata, i: number): number => (e.rotura < 0 && e.ronda.asoma?.quien === i ? suave(e.ronda.asoma.cuanto, 0.1, 0.6) : 0);
 const giroCorto = (a: number, b: number, k: number): number => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 /** Alguien en un viaje: mira hacia donde va, y al arrancar y al llegar, hacia donde miraba y hacia donde va a mirar. */
 function enViaje(v: Viaje, t: number, antes: number, despues: number, esc0: number, esc1: number): Aca {
@@ -109,7 +125,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   const { B, tema, motor } = c, noche = tema === "oscuro", grupo = new Group();
   patio.add(grupo);
   const justo = (): boolean => motor.ajustes.nivel === "baja" || motor.ajustes.nivel === "minima";
-  const d = new Object3D(), col = new Color(), otro = new Color(), M = new Matrix4(), N = new Matrix4(), V = new Vector3(), W = new Vector3(), Q = new Quaternion(), T = new Vector3();
+  const d = new Object3D(), H = new Matrix4(), col = new Color(), otro = new Color(), M = new Matrix4(), N = new Matrix4(), V = new Vector3(), W = new Vector3(), Q = new Quaternion(), T = new Vector3();
 
   /* ------------------------------------------------------------------ los dulces y las estrellas */
   const geoDulce = geometriaCaramelo(B), matDulce = B.add(new MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: DoubleSide })), geoEstrella = geometriaEstrella(B);
@@ -176,24 +192,35 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
 
   /* ------------------------------------------------------------------ la gente */
   const matBancas = B.add(new MeshBasicMaterial({ vertexColors: true, fog: false }));
-  let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", publico: Gente | null = null, quienPega: Gente | null = null, entran: Gente | null = null;
+  let bancas: Mesh | null = null, claves: Clave[] = [], nombres: readonly string[] | null = null, armada = "", publico: Gente | null = null, entran: Gente | null = null;
+  /** Quienes pegan en algún momento, cada quien con su malla, y de los pies a la punta del palo en el golpe, con escala 1: de ahí sale dónde se para. */
+  let pegan = new Map<number, { sala: Gente; alcance: Vector3 }>();
   const gente = new Map<number, Muneco>(), adonde = new Map<number, Punto & { arriba: number; fila: number }>(), dorados = new Set<number>(), sacados = new Set<number>();
-  let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null;
+  let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null, pases: EnMarcha[] = [];
   // En la escena fija con `?gente=0`, el patio solo: es la imagen del mundo sin WebGL, donde las personas se paran después (`scripts/capturas-mundo.mjs`).
   const url = new URLSearchParams(typeof location === "undefined" ? "" : location.search), sola = url.has("pose") && url.get("gente") === "0";
-  const soltar = (): void => [publico, quienPega, entran].forEach((s) => s?.destruir());
+  const salas = (): (Gente | null)[] => [publico, entran, ...[...pegan.values()].map((p) => p.sala)], soltar = (): void => salas().forEach((s) => s?.destruir());
   const palo = B.add(crearPalo(LARGO_DEL_PALO)), venda = B.add(crearVenda(0xd81f45)), enLaCara = new Group();
   enLaCara.add(venda.malla);
   palo.malla.userData.que = "palo";
+  venda.malla.userData.que = "venda";
   B.add({ dispose: soltar });
-  /** De los pies a la punta del palo en el instante del golpe, con escala 1: de ahí sale dónde se para quien pega. */
-  const alcance = new Vector3();
   /** Dónde está quien pega mientras la piñata cuelga, y si ya se lo puso alguna vez. */
   let buscaba = false;
   let pegaEn: Aca = { x: 0, y: 0, z: 0, giro: 0, esc: 1, corre: 0, enSuSitio: false };
+  /** Quién tiene el palo ahora, dónde se pararía quien lo acaba de dar, y a quién lo sigue el palo (nadie, cuando va de una mano a la otra o ya cayó). */
+  let escDe = 1, parado = false, pulso = 0, pega = 0, dejaEn = pegaEn, lleva: Gente | null = null;
+  const darPalo = (s: Gente | null): void => {
+    if (s === lleva) return;
+    lleva?.soltar(palo.malla);
+    lleva = s;
+    if (s) s.sostener(0, palo.malla, "habil");
+    else grupo.add(palo.malla);
+  };
 
+  const suDuena = (i: number): { sala: Gente; alcance: Vector3 } => pegan.get(i) as { sala: Gente; alcance: Vector3 };
   const armar = (e: EntradaPinata): void => {
-    const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, tope = SE_VEN[nivel][parada ? 1 : 0], nueva = `${parada}|${nivel}|${r.pega}`;
+    const r = e.ronda, parada = e.w < e.h, nivel = motor.ajustes.nivel, tope = SE_VEN[nivel][parada ? 1 : 0], nueva = `${parada}|${nivel}|${r.pega}|${(r.pases ?? []).map((p) => p.a).join()}`;
     if (nombres !== r.nombres) {
       nombres = r.nombres;
       claves = clavesDeLasLineas(nombres).map((k, i) => k ?? (`${i + 1}` as Clave));
@@ -206,11 +233,14 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     bancas = new Mesh(B.add(moldeDeBancas(tema, parada).geometria()), matBancas);
     bancas.frustumCulled = false;
     grupo.add(bancas);
+    darPalo(null);
     palo.malla.removeFromParent();
     enLaCara.removeFromParent();
     // Se sueltan al final, con la gente nueva ya armada: así los moldes de cada quien no se hacen otra vez en el medio del show.
-    const deAntes = [publico, quienPega, entran];
+    const deAntes = salas();
     publico = entran = frente = medio = retiro = corridos = null;
+    pegan = new Map();
+    pases = [];
     gente.clear();
     dorados.clear();
     buscaba = false;
@@ -222,17 +252,23 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       grupo.add(sala.malla);
       lugares.forEach(([i, lugar], j) => gente.set(i, { sala, j, lugar, raiz: false }));
     }
-    const suya = (quienPega = crearGente([claves[r.pega] as Clave], { distancia: justo() ? "lejos" : "cerca" }));
-    suya.malla.rotation.order = "YXZ";
-    suya.malla.userData.figura = "chico";
-    grupo.add(suya.malla);
-    // El alcance se mide una vez: con el gesto en el golpe, recostado y mirando a la piñata.
-    suya.poner(0, 0, 0, 0);
-    posar(suya, "pega", 0, 0, { avance: GOLPE });
-    alcance.set(0, LARGO_DEL_PALO - 9, 0).applyMatrix4(suya.agarre(0, "habil", M)).applyMatrix4(N.makeRotationX(-RECLINA)).applyMatrix4(N.makeRotationY(MIRA_QUIEN_PEGA));
-    suya.sostener(0, palo.malla, "habil");
-    suya.sostener(0, enLaCara, "cabeza");
-    gente.set(r.pega, { sala: suya, j: 0, lugar: null, raiz: true });
+    // Quien va a pegar más adelante ya está hecho, y hasta su turno se lo ve en su lugar, con los demás.
+    for (const i of [r.pega, ...(r.pases ?? []).map((p) => p.a)]) {
+      const suya = crearGente([claves[i] as Clave], { distancia: justo() ? "lejos" : "cerca" }), alcance = new Vector3();
+      suya.malla.rotation.order = "YXZ";
+      suya.malla.userData.figura = "chico";
+      grupo.add(suya.malla);
+      // El alcance se mide una vez: con el gesto en el golpe, recostado y mirando a la piñata.
+      suya.poner(0, 0, 0, 0);
+      posar(suya, "pega", 0, 0, { avance: GOLPE });
+      alcance.set(0, LARGO_DEL_PALO - 9, 0).applyMatrix4(suya.agarre(0, "habil", M)).applyMatrix4(N.makeRotationX(-RECLINA)).applyMatrix4(N.makeRotationY(MIRA_QUIEN_PEGA));
+      suya.malla.visible = i === r.pega;
+      pegan.set(i, { sala: suya, alcance });
+    }
+    pega = r.pega;
+    gente.set(pega, { sala: suDuena(pega).sala, j: 0, lugar: null, raiz: true });
+    darPalo(suDuena(pega).sala);
+    suDuena(pega).sala.sostener(0, enLaCara, "cabeza");
     for (const s of deAntes) s?.destruir();
   };
 
@@ -255,8 +291,21 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   /** Dónde está alguien a la hora `t`, o null si todavía no se lo ve. */
   const lugarDe = (i: number, t: number): Aca | null => {
     const m = gente.get(i), v = medio?.viajes.get(i), f = frente?.get(i), l = m?.lugar;
-    let a: Aca | null = m?.raiz ? pegaEn : l ? quieta(l) : null;
-    if (m?.raiz && retiro) a = enViaje(retiro, t, pegaEn.giro, 0.55, pegaEn.esc, pegaEn.esc);
+    let a: Aca | null = l ? quieta(l) : m?.raiz && i === pega ? pegaEn : null;
+    for (const p of pases) {
+      if (p.a === i && t >= p.at && t < p.at + PASE.arrima) {
+        // Llega al lado, toma el palo y se arrima.
+        const v = enViaje(p.viene, t, p.lugar ? quieta(p.lugar).giro : 0, MIRA_QUIEN_PEGA, p.lugar?.esc ?? BANCA.esc, escDe), k = suave(t, p.at + PASE.seArrima, p.at + PASE.arrima);
+        // Al lado de donde está de verdad quien pegó, que siguió a la piñata, y sin salirse de la pantalla.
+        const como = parado ? "parada" : "ancha", cual = p.deAtras ? "atras" : "adelante", lado = AL_LADO[como][cual], de = DE_PEGAR[como][cual], borde = parado ? -186 : -420, junto = v.x + Math.max(borde - lado.x, dejaEn.x - de.x) * suave(t, p.at + PASE.sale, p.at + PASE.llega);
+        a = { ...v, x: junto + (pegaEn.x - junto) * k, y: v.y + (pegaEn.y - v.y) * k, z: v.z + (pegaEn.z - v.z) * k };
+      } else if (p.de === i && t >= p.at + PASE.da && t < p.at + PASE.enSuLugar) {
+        // Sale de donde pegó, y no de un punto fijo: los primeros pasos llevan esa diferencia.
+        const v = enViaje(p.vuelve, t, MIRA_QUIEN_PEGA, p.lugar ? quieta(p.lugar).giro : 0, escDe, p.lugar?.esc ?? BANCA.esc), k = 1 - suave(t, p.at + PASE.seVa + 0.1, p.at + PASE.enSuLugar - 0.15), de = DE_PEGAR[parado ? "parada" : "ancha"][p.deAtras ? "atras" : "adelante"];
+        a = { ...v, x: v.x + (dejaEn.x - de.x) * k, z: v.z + (dejaEn.z - de.z) * k };
+      }
+    }
+    if (i === pega && retiro) a = enViaje(retiro, t, pegaEn.giro, 0.55, pegaEn.esc, pegaEn.esc);
     if (f && t >= f.desde) a = enViaje(f, t, a?.giro ?? 0, -0.32 * Math.sign(f.a(Infinity).x), a?.esc ?? BANCA.esc, BANCA.esc);
     const esc = medio?.esc ?? 1;
     if (v && t >= v.desde) a = enViaje(v, t, a?.giro ?? 0, 0, a?.esc ?? esc, esc);
@@ -264,13 +313,32 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     return s && t >= s.desde ? enViaje(s, t, a?.giro ?? 0, -0.4 * Math.sign(s.a(Infinity).x), a?.esc ?? esc, a?.esc ?? esc) : a;
   };
 
+  /** Los pases del palo, cada uno a su hora: quien sigue deja su lugar, y cuando ya tiene el palo, ese lugar es de quien pegaba. */
+  const turnar = (e: EntradaPinata): void => {
+    for (const p of (e.ronda.pases ?? []).slice(Math.max(0, pases.length - 1))) {
+      if (e.t < p.at) break;
+      if (!pases.some((x) => x.a === p.a)) {
+        const m = gente.get(p.a), lugar = m?.lugar ?? null;
+        if (m) guardar(m);
+        const deAtras = suDuena(p.de).alcance.z > DE_ATRAS;
+        pases.push({ ...p, lugar, deAtras, ...cambioDePalo(lugar, parado, p.at, PASE, deAtras) });
+        gente.set(p.a, { sala: suDuena(p.a).sala, j: 0, lugar: null, raiz: true });
+      }
+      const deja = gente.get(p.de);
+      if (e.t >= p.at + PASE.da && deja) deja.lugar = pases.find((x) => x.a === p.a)?.lugar ?? null;
+    }
+    pega = conElPalo(e.ronda.pega, e.ronda.pases ?? [], e.t);
+  };
+
   /** Arma los viajes de las últimas personas, una vez cada uno: cuando ya se sabe quiénes son, y cuando la piñata se abre. */
   const viajes = (e: EntradaPinata): void => {
+    turnar(e);
     const r = e.ronda, parada = e.w < e.h, abrio = e.t - e.rotura;
     if (!frente && !parada && r.faltan && r.faltan.length <= TOPE_AL_FRENTE && r.faltan.length < r.nombres.length) {
-      const van = r.faltan.filter((i) => i !== r.pega);
+      // Quien va a dar el que la abre se queda con el palo, o está yendo a tomarlo.
+      const sigue = (r.pases ?? []).at(-1)?.a ?? r.pega, van = r.faltan.filter((i) => i !== sigue), andan = pases.filter((p) => e.t < p.at + PASE.enSuLugar);
       sumar(van);
-      const lista = alFrente(van.map((i) => gente.get(i)?.lugar ?? null), r.desde + 0.12, 1.18);
+      const lista = alFrente(van.map((i) => gente.get(i)?.lugar ?? null), r.desde + 0.12, 1.18, andan.flatMap((p) => [p.viene, p.vuelve]));
       frente = new Map(van.map((i, k) => [i, lista[k] as Viaje]));
       acercar(van);
     }
@@ -284,7 +352,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     });
     const { viajes: vs, esc } = alMedio(de, parada, abrio + 0.06, 0.82);
     medio = { viajes: new Map(van.map((i, k) => [i, vs[k] as Viaje])), esc };
-    if (!medio.viajes.has(r.pega)) retiro = new Viaje({ x: pegaEn.x, y: 0, z: pegaEn.z }, [{ a: parada ? DESPUES_DE_PEGAR.parada : DESPUES_DE_PEGAR.ancha }], abrio + ULTIMO_PALO, 0.7);
+    if (!medio.viajes.has(pega)) retiro = new Viaje({ x: pegaEn.x, y: 0, z: pegaEn.z }, [{ a: parada ? DESPUES_DE_PEGAR.parada : DESPUES_DE_PEGAR.ancha }], abrio + ULTIMO_PALO, 0.7);
     acercar(van);
   };
 
@@ -308,9 +376,16 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   };
   /** Cuánto pasó de tener el dulce entre las dos manos a tenerlo en una, de 0 a 1: con el golpe, la otra echa mistura. */
   const enUnaMano = (e: EntradaPinata, i: number): number => (e.ronda.luces.some((l) => l.para === i) ? 0 : suave(e.corona * e.ronda.ritmo, 0, 0.16 + 0.2 * hash(i, 601)));
-  /** Dónde queda el dulce de alguien, con su giro y su tamaño: en las manos, en una sola cuando la otra echa mistura, o en la cabeza de quien pega, que no lo ve venir. */
+  /** A qué hora dio el palo alguien a quien le cayó su dulce pegando, o nada si no pegaba. */
+  const dioElPalo = (e: EntradaPinata, i: number): number | undefined => {
+    const p = e.ronda.pases?.find((x) => x.de === i);
+    return p && p.at + PASE.da;
+  };
+  /** Dónde queda el dulce de alguien, con su giro y su tamaño: en las manos, en una sola cuando la otra echa mistura, o en la cabeza de quien pega, que no lo ve venir, hasta que da el palo y lo toma. */
   const enLasManos = (m: Muneco, e: EntradaPinata, i: number, fuera: Matrix4): Matrix4 => {
-    if (m.raiz && (e.ronda.sale[i] ?? -1) >= 0) return agarre(m, "cabeza", fuera).multiply(M.makeTranslation(0, 17.5, 0)).multiply(M.makeScale(EN_MANO, EN_MANO, EN_MANO));
+    const dio = dioElPalo(e, i), enLaCabeza = dio === undefined ? 0 : 1 - suave(e.t, dio, dio + TOMANDO);
+    if (enLaCabeza > 0) agarre(m, "cabeza", H).multiply(M.makeTranslation(0, 17.5, 0));
+    if (enLaCabeza === 1) return fuera.copy(H).multiply(M.makeScale(EN_MANO, EN_MANO, EN_MANO));
     const alza = enUnaMano(e, i);
     agarre(m, "manos", fuera).multiply(M.makeTranslation(0, 2.4, 1.2));
     if (alza > 0) {
@@ -318,12 +393,16 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       V.setFromMatrixPosition(fuera).lerp(W.setFromMatrixPosition(agarre(m, "otra", M)).setY(W.y + 4 * esc), alza);
       fuera.compose(V, Q, T.setScalar(esc));
     }
+    if (enLaCabeza > 0) {
+      const esc = fuera.getMaxScaleOnAxis();
+      fuera.compose(V.setFromMatrixPosition(fuera).lerp(W.setFromMatrixPosition(H), enLaCabeza), Q, T.setScalar(esc));
+    }
     return fuera.multiply(M.makeScale(EN_MANO, EN_MANO, EN_MANO));
   };
 
   /** Lo que hace alguien ahora. `propia` es la pose que trae puesta quien pega. */
   const actuar = (e: EntradaPinata, i: number, m: Muneco, aca: Aca, pin: Punto, medioDeLaRonda: Punto, propia: Pose | null = null, suComo: ComoPosa = {}): void => {
-    const r = e.ronda, t = e.t, h = hash(i, 601), llega = r.llega[i] ?? -1, falta = r.faltan?.includes(i) ?? false, suya = r.luces.find((l) => l.para === i), palos = e.golpes ?? [], ultimo = palos[palos.length - 1]?.edad ?? -1;
+    const r = e.ronda, t = e.t, dio = dioElPalo(e, i), h = hash(i, 601), llega = r.llega[i] ?? -1, falta = r.faltan?.includes(i) ?? false, suya = r.luces.find((l) => l.para === i), palos = e.golpes ?? [], ultimo = palos[palos.length - 1]?.edad ?? -1;
     let pose: Pose = propia ?? "quieto", como: ComoPosa = suComo, mira: P3 = [pin.x, pin.y - 10, pin.z];
     const cambia = (a: Pose, k: number): void => {
       como = { desde: pose, k: clamp(k, 0, 1) };
@@ -339,13 +418,28 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         cambia("quieto", (ultimo - dura) / 0.3);
       }
     }
+    // Quien va a tomar el palo deja de alentar en el camino.
+    if (!propia && r.pases?.some((x) => x.a === i && t > x.at + 0.5)) {
+      pose = "quieto";
+      como = {};
+    }
     if (e.rotura >= 0 && falta) {
       // Las últimas miran bajar las luces, todas igual.
       pose = "quieto";
       como = {};
       mira = [medioDeLaRonda.x, medioDeLaRonda.y, medioDeLaRonda.z];
     }
-    if (r.asoma?.quien === i && !propia) cambia("gana", r.asoma.cuanto * 1.6);
+    for (const o of e.rotura < 0 ? (r.miran ?? []) : []) {
+      const el = o.id === i ? null : lugarDe(o.id, t);
+      // A quien le toca se entusiasma mirando la piñata. Los demás lo miran.
+      if (el) mira = [mira[0] + (el.x - mira[0]) * o.cuanto, mira[1] + (el.y + 0.8 * ALTO * el.esc - mira[1]) * o.cuanto, mira[2] + (el.z - mira[2]) * o.cuanto];
+      else if (o.id === i && !propia && pose === "quieto") cambia("alienta", o.cuanto);
+    }
+    // El suyo casi sale: se agarra la cara, como en los otros juegos. Cuando vuelve a entrar sigue jugando, y alienta.
+    if (r.asoma?.quien === i && !propia) cambia("lamenta", r.asoma.cuanto * 1.6);
+    // Quien pega no suelta el palo: con la otra mano se sube la venda y mira, con la misma cara de susto.
+    const mirando = propia ? espia(e, i) : 0;
+    if (mirando > 0) como = { ...como, ...(mirando > 0.5 ? { animo: "triste" as const } : {}), arregla: (s) => void (s.brazos = [s.brazos[0], llevar(s.brazos[1], EN_LA_VENDA, mirando)]) };
     /** Salta, lo agarra en el aire justo a su hora, y se lo queda contra el pecho. */
     const ataja = (ya: number, ventana: number): void => {
       const avance = ATRAPA + ya / SALTO;
@@ -358,7 +452,13 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         como = avance < 0.7 ? { avance, desde: antes === "ataja" ? "quieto" : antes, k: clamp((ya + ventana) / 0.16, 0, 1) } : { avance, desde: "sostiene", k: 1 - suave(avance, 0.7, 1) };
       }
     };
-    if (llega >= 0 && t > llega - ATRAPA * SALTO && !m.raiz) ataja(t - llega, ATRAPA * SALTO);
+    if (llega >= 0 && t > llega - ATRAPA * SALTO && dio === undefined) ataja(t - llega, ATRAPA * SALTO);
+    // A quien le cayó pegando, cuando ya dio el palo: lo toma y se queda con él, como los demás.
+    if (dio !== undefined && t >= dio) {
+      const k = suave(t, dio, dio + TOMANDO);
+      pose = k < 1 ? "pega" : "sostiene";
+      como = k < 1 ? { avance: 0, desde: "sostiene", k: 1 - k } : {};
+    }
     if (suya) {
       // Hasta que las tocan, todas las últimas hacen lo mismo. Recién ahí, quien tiene una estrella la levanta.
       const ya = t - suya.llega;
@@ -385,6 +485,8 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     if (aca.corre > 0) {
       if (pose === "pega") pose = "quieto";
       cambia("corre", aca.corre);
+      // Corre con su dulce contra el pecho.
+      if (dio !== undefined) como = { ...como, arriba: "sostiene" };
     }
     if (m.raiz) {
       V.set(...mira).applyMatrix4(N.copy(m.sala.malla.matrix).invert());
@@ -392,48 +494,72 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
       m.sala.poner(0, 0, 0, 0);
     } else m.sala.poner(m.j, aca.x, aca.y, aca.z, aca.giro, aca.esc);
     // Con el dulce en una mano, esa va contra el pecho: en alto le tapaba la cara a quien tiene al lado.
-    const baja = llega >= 0 && t >= llega && !m.raiz ? enUnaMano(e, i) : 0;
-    if (baja > 0) como = { ...como, arregla: (s) => void (s.brazos = [s.brazos[0], alPecho(s.brazos[1], baja)]) };
-    posar(m.sala, pose, t, m.j, { ...como, mira, atento: m.raiz && e.rotura < 0.3 ? 0.15 : 0.9 });
+    const baja = llega >= 0 && t >= llega && (dio === undefined || t >= dio) ? enUnaMano(e, i) : 0;
+    if (baja > 0) como = { ...como, arregla: (s) => void (s.brazos = [s.brazos[0], llevar(s.brazos[1], EN_EL_PECHO, baja)]) };
+    posar(m.sala, pose, t, m.j, { ...como, mira, atento: i === pega && e.rotura < 0.3 ? 0.15 : 0.9 });
   };
 
-  /** Quien pega: da vueltas, busca la piñata a tientas, le pega y, cuando se abre, se levanta la venda y mira, o corre. */
-  const ponerQuienPega = (e: EntradaPinata, pin: Punto, R: number, medioDeLaRonda: Punto): void => {
-    const m = gente.get(e.ronda.pega) as Muneco, malla = m.sala.malla, ch = e.chico, g = ch.golpe, esc = (127 / ALTO) * (e.mundo.ks / e.mundo.k);
-    if (e.rotura < ULTIMO_PALO || !buscaba) {
-      buscaba = true;
-      const pulso = g ? suave(g.avance, 0.12, GOLPE - 0.06) * (1 - suave(g.avance, GOLPE + 0.1, 0.92)) : 0;
-      // A un palo de donde cree que está. En el golpe, el paso y el salto justos para que la punta llegue a la olla. Si le erra, se queda corto.
-      const cree = (ch.busca - e.w / 2) / e.mundo.k, x = cree + (pin.x - cree) * (g?.erra ? 0 : pulso) - R * 0.6 - alcance.x * esc;
-      const sube = g ? Math.max(0, pin.y - R * 0.55 - alcance.y * esc) * (g.erra ? 0.28 : 1) * suave(g.avance, 0.26, GOLPE) * (1 - suave(g.avance, GOLPE + 0.03, 0.84)) : 0;
-      pegaEn = { x, y: sube + 2.4 * Math.abs(Math.sin(ch.paso)) * (ch.amp / 0.45) * esc, z: 12 - alcance.z * esc, giro: MIRA_QUIEN_PEGA + ch.vueltas * Math.PI * 2, esc, corre: 0, enSuSitio: false };
-      malla.userData.pulso = pulso;
-    }
-    viajes(e);
-    const aca = lugarDe(e.ronda.pega, e.t) ?? pegaEn, corre = !!medio?.viajes.has(e.ronda.pega);
+  /** Pone la malla entera de alguien donde va, y recostada si está pegando. */
+  const ponerRaiz = (malla: Mesh, aca: Aca, reclina = 0, inclina = 0): void => {
+    malla.visible = true;
     malla.position.set(aca.x, aca.y, aca.z);
-    malla.rotation.set(-RECLINA * (malla.userData.pulso as number) * (1 - suave(e.rotura, 0.15, ULTIMO_PALO)), aca.giro, ch.inclina * 0.9);
+    malla.rotation.set(reclina, aca.giro, inclina);
     malla.scale.setScalar(aca.esc);
     malla.updateMatrix();
-    // Con las dos manos en el palo desde que deja de dar vueltas y hasta que la abre.
-    if (e.rotura < 0.8) actuar(e, e.ronda.pega, m, aca, pin, medioDeLaRonda, "pega", { avance: g?.avance ?? 0, desde: "quieto", k: suave(ch.vueltas, 2.6, 3) * (1 - suave(e.rotura, 0.5, 0.78)) });
-    else actuar(e, e.ronda.pega, m, aca, pin, medioDeLaRonda);
-    // La venda sube a la frente cuando la piñata se abre: recién ahí ve.
-    const ve = suave(e.rotura, 0.25, 0.5);
+  };
+  /** Quien pega: da vueltas, busca la piñata a tientas, le pega y, cuando se abre, se levanta la venda y mira, o corre. Si le cae su dulce, le da el palo a otra persona. */
+  const ponerQuienPega = (e: EntradaPinata, pin: Punto, R: number, medioDeLaRonda: Punto): void => {
+    const ch = e.chico, g = ch.golpe, esc = (escDe = (127 / ALTO) * (e.mundo.ks / e.mundo.k));
+    parado = e.w < e.h;
+    turnar(e);
+    if (e.rotura < ULTIMO_PALO || !buscaba) {
+      buscaba = true;
+      pulso = g ? suave(g.avance, 0.12, GOLPE - 0.06) * (1 - suave(g.avance, GOLPE + 0.1, 0.92)) : 0;
+      // A un palo de donde cree que está. En el golpe, el paso y el salto justos para que la punta llegue a la olla. Si le erra, se queda corto.
+      const cree = (ch.busca - e.w / 2) / e.mundo.k, puesto = (alcance: Vector3): Aca => {
+        const x = cree + (pin.x - cree) * (g?.erra ? 0 : pulso) - R * 0.6 - alcance.x * esc;
+        const sube = g ? Math.max(0, pin.y - R * 0.55 - alcance.y * esc) * (g.erra ? 0.28 : 1) * suave(g.avance, 0.26, GOLPE) * (1 - suave(g.avance, GOLPE + 0.03, 0.84)) : 0;
+        return { x, y: sube + 2.4 * Math.abs(Math.sin(ch.paso)) * (ch.amp / 0.45) * esc, z: 12 - alcance.z * esc, giro: MIRA_QUIEN_PEGA + ch.vueltas * Math.PI * 2, esc, corre: 0, enSuSitio: false };
+      };
+      pegaEn = puesto(suDuena(pega).alcance);
+      dejaEn = puesto(suDuena(pases.at(-1)?.de ?? pega).alcance);
+    }
+    viajes(e);
+    const m = gente.get(pega) as Muneco, aca = lugarDe(pega, e.t) ?? pegaEn, corre = !!medio?.viajes.has(pega), pase = pases.find((p) => p.a === pega);
+    ponerRaiz(m.sala.malla, aca, -RECLINA * pulso * (1 - suave(e.rotura, 0.15, ULTIMO_PALO)), ch.inclina * 0.9);
+    // Con las dos manos en el palo desde que deja de dar vueltas, o desde que se lo dan, y hasta que la abre.
+    const loTiene = pase ? suave(e.t, pase.at + PASE.da, pase.at + PASE.arrima) : suave(ch.vueltas, 2.6, 3);
+    if (e.rotura < 0.8) actuar(e, pega, m, aca, pin, medioDeLaRonda, "pega", { avance: g?.avance ?? 0, desde: "quieto", k: loTiene * (1 - suave(e.rotura, 0.5, 0.78)) });
+    else actuar(e, pega, m, aca, pin, medioDeLaRonda);
+    // La venda pasa con el palo. Sube a la frente cuando la piñata se abre, o un momento si casi sale su dulce.
+    const ve = Math.max(suave(e.rotura, 0.25, 0.5), espia(e, pega));
+    if (enLaCara.parent !== m.sala.malla) {
+      for (const x of pegan.values()) x.sala.soltar(enLaCara);
+      m.sala.sostener(0, enLaCara, "cabeza");
+    }
     venda.malla.position.set(0, 7.4 * ve, 0);
     venda.malla.rotation.set(-0.2 * ve, 0, 0);
     // Sus manos quedan libres: el palo cae siempre al piso, y si no corre al medio, después de terminar el golpe.
     const suelta = corre ? 0.06 : ULTIMO_PALO;
     if (e.rotura > suelta) {
-      if (palo.malla.parent !== grupo) {
-        m.sala.soltar(palo.malla);
-        grupo.add(palo.malla);
-      }
+      darPalo(null);
       const cae = suave(e.rotura, suelta, suelta + 0.36);
       palo.malla.position.setFromMatrixPosition(agarre(m, "habil", N)).lerp(V.set(pegaEn.x + 26, 4, pegaEn.z + 18), cae);
       palo.malla.rotation.set(0, 0.5, (-Math.PI / 2) * cae);
       palo.malla.scale.setScalar(pegaEn.esc);
-    }
+    } else darPalo(pase && e.t < pase.at + PASE.toma ? null : m.sala);
+  };
+  /** El palo, de la mano de quien pegaba a la de quien sigue, con las dos ya en su pose. */
+  const pasarPalo = (e: EntradaPinata): void => {
+    const p = lleva || e.rotura >= 0 ? undefined : pases.find((x) => x.a === pega), da = p && gente.get(p.de), toma = p && gente.get(p.a);
+    if (!p || !da || !toma) return;
+    const k = suave(e.t, p.at + PASE.da, p.at + PASE.toma);
+    agarre(da, "habil", N).decompose(palo.malla.position, palo.malla.quaternion, palo.malla.scale);
+    agarre(toma, "habil", N).decompose(V, Q, T);
+    palo.malla.position.lerp(V, k);
+    palo.malla.quaternion.slerp(Q, k);
+    palo.malla.scale.lerp(T, k);
+    Q.identity();
   };
 
   return {
@@ -490,13 +616,17 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
           guardar(m);
           continue;
         }
-        if (!m.raiz) actuar(e, i, m, aca, pin, medioDeLaRonda);
+        if (i !== pega) {
+          if (m.raiz) ponerRaiz(m.sala.malla, aca);
+          actuar(e, i, m, aca, pin, medioDeLaRonda);
+        }
         adonde.set(i, { x: aca.x, y: aca.y, z: aca.z, arriba: aca.y + (ALTO + 7) * aca.esc, fila: aca.enSuSitio && m.lugar ? m.lugar.fila : 0 });
         const chica = 1 / (1 + Math.max(0, aca.y - suelo) / 90);
         alPiso(sombras, aca.x, suelo + 1, aca.z + 2, 21 * aca.esc * chica, 13 * aca.esc * chica);
       }
+      pasarPalo(e);
       if (sola) {
-        for (const s of [publico, quienPega, entran]) if (s) s.malla.visible = false;
+        for (const s of salas()) if (s) s.malla.visible = false;
         sombras.count = 0;
       }
 
@@ -532,8 +662,11 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         const ya = t - llega, prende = suave(ya, 0, 0.14), late = 1 + 0.07 * Math.sin(t * 2.6 + i * 1.9), salta = 1 + 0.5 * Math.max(0, 1 - Math.abs(ya - 0.1) / 0.12), crece = 1 + 0.45 * (1 - Math.min(1, luz));
         dulce(N, color, prende);
         halo(mano, color, prende * (noche ? 1.15 : 0.8) * late * salta * crece, 33 * esc * (0.85 + 0.15 * salta));
-        if (m.raiz || !aca) continue;
-        m.sala.alumbrar(m.j, 0.62 * prende * late * crece);
+        // Se le prende el dulce un instante y queda en penumbra: ya tiene lo suyo y no juega más. También quien pegaba. Con el golpe se vuelven a ver todos.
+        const afuera = penumbraDeQuienAtajo(ya, e.corona * r.ritmo);
+        m.sala.oscurecer(m.j, afuera);
+        if (!aca || (m.raiz && t < (dioElPalo(e, i) ?? 0) + PASE.enSuLugar - PASE.da)) continue;
+        if (!m.raiz) m.sala.alumbrar(m.j, 0.62 * prende * late * crece * (1 - afuera));
         if (entero && m.lugar && m.lugar.fila < 2) alPiso(manchas, aca.x, m.lugar.y + 1.6, aca.z + 20, 32 * esc, 18 * esc, color, 0.62 * prende * crece);
       }
 
@@ -612,7 +745,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
         }
       }
 
-      for (const s of [publico, quienPega, entran]) s?.fin();
+      for (const s of salas()) if (s?.malla.visible) s.fin();
       for (const x of [D, E, sombras, manchas, mistura]) {
         x.instanceMatrix.needsUpdate = true;
         if (x.instanceColor) x.instanceColor.needsUpdate = true;

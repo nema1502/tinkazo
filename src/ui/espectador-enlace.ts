@@ -1,13 +1,16 @@
 import { PACES, type Frozen, type Game, type Pace } from "../state";
+import { delViaje, paraElViaje } from "../games/ediciones";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { acortarEspectador, actualizarCorto, rutaDe } from "../enlace-corto";
 import { anotarQrMostrado, anotarVersion, delSello, esDeQuienLlegaTarde, type EnlaceMostrado } from "./espectadores-de-la-sala";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { contratoOficial, type ContratoOficial } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { premiosDistintos } from "./orden-de-premios";
+import { elegidosDe } from "../personajes-que-viajan";
 import { numeroEnLaV2, type ConClave } from "../sorteo-clave";
 
 /**
@@ -33,7 +36,7 @@ import { numeroEnLaV2, type ConClave } from "../sorteo-clave";
 export interface DatosEspectador {
   /** La ronda de quicknet que va a decidir. */
   r: number;
-  /** El juego elegido. */
+  /** El juego elegido. En el enlace, una edición viaja como su juego y aparte (`paraElViaje`): la página de antes muestra ese. */
   g: Game;
   /** El ritmo del show. */
   p: Pace;
@@ -95,6 +98,11 @@ export interface DatosEspectador {
    * en su propio campo porque `v` es la versión del formato. Un celular que no la conoce la ignora y queda como antes.
    */
   a?: string;
+  /**
+   * Los personajes elegidos que se ven en la pantalla (#849), de quienes se anotaron a la campaña y el de quien organiza si está en la lista:
+   * `[lugar en la lista, código]`. Cambian solo cómo se dibuja a cada uno. Un celular con el sitio de antes los ignora.
+   */
+  m?: [number, string][];
 }
 
 const VERSION = 1;
@@ -161,7 +169,15 @@ const deB64url = (s: string): string => {
  */
 export function enlaceEspectador(datos: DatosEspectador, origen = location.origin, nacio: number | null = null): string {
   const v = nacio === VERSION ? VERSION : versionDe(datos);
-  return `${origen}/#espectador=${aB64url(JSON.stringify({ v, ...datos }))}`;
+  return `${origen}/#espectador=${aB64url(JSON.stringify({ v, ...datos, ...paraElViaje(datos.g) }))}`;
+}
+
+/** El mismo enlace sin los personajes elegidos: dibujado entero en un QR hace falta que entre, y vestirse es lo único que se puede dejar. */
+export function sinPersonajes(enlace: string): string {
+  const { hash, origin } = new URL(enlace), datos = datosDelEnlace(hash);
+  if (!datos?.m) return enlace;
+  const { m: _, ...resto } = datos;
+  return enlaceEspectador(resto, origin, versionDelEnlace(hash));
 }
 
 /** Los nombres de una lista sellada: los de la herramienta (`canonicalList`), sin repetidos ni saltos de línea. */
@@ -205,9 +221,9 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
   const m = FRAGMENTO.exec(hash);
   if (!m?.[1]) return null;
   try {
-    const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown };
+    const j = JSON.parse(deB64url(m[1])) as Partial<DatosEspectador> & { v?: unknown; s?: unknown };
     if (j.v !== VERSION && j.v !== VERSION_DEL_ULTIMO_AL_PRIMERO) return null;
-    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y } = j;
+    const { r, g, p, w, z, n, net, k, i, e, h, q, c, f, l, a, u, y, m: suyos } = j;
     if (!Number.isSafeInteger(r) || (r as number) < 1) return null;
     if (typeof g !== "string" || !ES_JUEGO.test(g)) return null;
     // Sin `Object.hasOwn`: hay navegadores en uso que no lo traen.
@@ -221,7 +237,7 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (c !== undefined && c !== 1) return null;
     if (f !== undefined && f !== 1) return null;
     if (l !== undefined && (!Number.isInteger(l) || (l as number) < 1 || (l as number) > (w as number))) return null;
-    const datos: DatosEspectador = { r: r as number, g: g as Game, p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
+    const datos: DatosEspectador = { r: r as number, g: delViaje(g, j.s), p: p as Pace, w: w as number, n, net: net as NetworkName, k: k as string, i };
     if (z) datos.z = z;
     if (h === 1) datos.h = 1;
     if (c === 1) datos.c = 1;
@@ -232,6 +248,8 @@ export function datosDelEnlace(hash: string = location.hash): DatosEspectador | 
     if (l !== undefined && Number.isInteger(y) && (y as number) >= 1 && (y as number) <= l - 2) datos.y = y as number;
     // La versión de la espera: si no es una que se conoce, se ignora y el enlace se abre igual.
     if (typeof a === "string" && VERSIONES_DEL_ENLACE.includes(a)) datos.a = a;
+    const visten = elegidosDe(suyos, n.length);
+    if (visten.length) datos.m = visten;
     if (e !== undefined) {
       if (!Array.isArray(e)) return null;
       const deLaLista = new Set(n);
@@ -269,6 +287,8 @@ export interface DeLaEspera {
   contrato: string | null;
   /** El nombre del equipo de una cuenta, si este navegador lo conoce (`equipos/etiquetas.ts`). */
   equipo?: (cuenta: string) => string | undefined;
+  /** El personaje que eligió quien está en esa línea, si eligió (`personajes-elegidos.ts`). */
+  personaje?: (linea: string) => string | undefined;
   /** Si esos nombres son de personas (los de una campaña de empresa) y no de equipos. */
   personas?: boolean;
   /** Si la sala muestra todos los premios en un solo show (una campaña), y no de a uno con Siguiente premio. */
@@ -305,6 +325,11 @@ export function datosDeLaEspera(f: Frozen, d: DeLaEspera): DatosEspectador | nul
   // celular va de a uno solo con ella. Sin la marca (una sala con el sitio de antes), muestra todos al final.
   if (datos.w > 1 && datos.c !== 1) datos.l = 1;
   if (d.espera && VERSIONES_DEL_ENLACE.includes(d.espera)) datos.a = d.espera;
+  const visten = f.names.flatMap((linea, i): [number, string][] => {
+    const codigo = d.personaje?.(linea);
+    return codigo ? [[i, codigo]] : [];
+  });
+  if (visten.length) datos.m = visten;
   const equipos = d.equipo ? f.names.flatMap((c): [string, string][] => {
     const nombre = d.equipo?.(c);
     return nombre ? [[c, nombre]] : [];
@@ -354,6 +379,7 @@ function ponerEstado(figura: HTMLElement, estado: EstadoDelQr): void {
   const linea = figura.querySelector<HTMLElement>(".espera-qr-estado");
   const otra = figura.querySelector<HTMLElement>(".espera-qr-otra");
   if (img) img.hidden = estado !== "listo";
+  seAgranda(img, "seguir");
   if (pie) pie.hidden = estado !== "listo";
   if (linea) {
     linea.hidden = estado === "listo";

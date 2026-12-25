@@ -253,7 +253,7 @@ describe("el sitio", () => {
   it("las ventanas con estilos propios que la persona pide los vuelven a pedir y los esperan: nada del sello, del show ni del resultado", () => {
     const esperan: string[] = [];
     // Tienen sus propias hojas: esperarlas sirve. El paso de la cuenta no, y por eso no está en la lista.
-    for (const f of ["ingreso/entrada", "ingreso/cuenta", "ui/account", "ui/sumar-sorteos", "ui/logo-ventana", "ui/vitrina/vitrina"]) expect(traeEstilos(join(SRC, `${f}.ts`)), f).toBe(true);
+    for (const f of ["ingreso/entrada", "ingreso/cuenta", "ui/account", "ui/sumar-sorteos", "ui/logo-ventana", "ui/vitrina/vitrina", "ui/qr-grande"]) expect(traeEstilos(join(SRC, `${f}.ts`)), f).toBe(true);
     for (const f of readdirSync(SRC, { recursive: true, encoding: "utf8" })) {
       if (!f.endsWith(".ts") || f.endsWith(".test.ts") || f.endsWith(".d.ts") || f === "carga-con-salida.ts") continue;
       const nombre = f.split("\\").join("/");
@@ -264,9 +264,15 @@ describe("el sitio", () => {
       'juntos/invitar.ts import("./mundo/pantalla"',
       'juntos/mundo/boton.ts import("./pantalla"',
       'juntos/mundo/gano.ts import("../../ui/compartir"',
+      'marca-de-empresa/en-el-creador.ts import("../ui/logo-editor"',
+      'marca-de-empresa/en-el-creador.ts import("./ventana"',
+      'marca-de-empresa/en-la-herramienta.ts import("./ventana"',
+      'marca-de-empresa/recorrido.ts import("./prueba"',
+      'marca-de-empresa/ventana.ts import("../ui/logo-editor"',
       'ui/cuenta-lista-flujo.ts Promise.all([ import("./pago-paquete"',
       'ui/ficha.ts import("./vitrina/vitrina"',
       'ui/logo-ficha.ts import("./logo-ventana"',
+      'ui/qr-tocar.ts import("./qr-grande"',
       'ui/sala.ts import("../juntos/mundo/pantalla"',
       'ui/video/en-las-paginas.ts import("../compartir"',
       "ui/wallet-ui.ts carga",

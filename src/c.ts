@@ -90,7 +90,9 @@ async function intentar(): Promise<void> {
       irSolo(`${destino.pathname}${preferencias()}#juntos=${id}.${clave}`);
       return;
     }
-    irSolo(`${destino.pathname}${preferencias(requestedMode(destino.search))}${hash}`);
+    // La dirección con nombre del evento (#854), si el enlace la trae: su página la revisa y ofrece volver a mirar por ella.
+    const nombre = destino.pathname === "/evento.html" ? (new URLSearchParams(location.search).get("n") ?? "") : "";
+    irSolo(`${destino.pathname}${preferencias(requestedMode(destino.search))}${/^[a-z0-9-]{1,60}$/.test(nombre) ? `&n=${nombre}` : ""}${hash}`);
     return;
   }
   estado = r.error;

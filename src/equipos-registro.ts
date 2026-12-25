@@ -10,7 +10,7 @@ import { enNavegadorDeApp } from "./navegador";
 import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "./sala/equipos";
 import { hayModoOficial, network } from "./stellar/config";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
-import { loadSessionKind, saveSessionKind } from "./stellar/session-store";
+import { loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
 import { cuentaDeLaSesion, entrarYRecordar } from "./equipos/sesion";
 
 /**
@@ -75,6 +75,7 @@ if (raiz) {
           return m.pollarWallet.restore({ ventanaMs: m.LISTO_MS });
         },
         freighter: async () => (await import("./stellar/wallet-lite")).freighterWallet.restore(),
+        billetera: () => loadBilletera(network.name)[1],
         prueba: async () => (await import("./stellar/wallet")).guestWallet.restore(),
       }),
     // Lo que se puede retomar sin abrir nada: el tipo de sesión guardado o la marca de Google. Sin eso no se dice

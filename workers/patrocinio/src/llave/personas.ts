@@ -24,6 +24,7 @@ import { Altas, refDeBienvenida, refDelMes } from "../altas";
 import { DIA_MS, inicioDelMesQueVieneBolivia, instanteDelGratisMes, mesBolivia } from "../config";
 import type { Cupos, Sql } from "../cupos";
 import { CAMINO_DEL_CORREO, CAMINO_DE_LA_LLAVE, esDeLaLlave, ponerAlDia, repetidasDelCorreo } from "./conciliacion";
+import { anotarRegaloDelCorreo, buzonDeLaCuenta, frenoDelCorreo, parteDelMesDelCorreo, renovaronConCorreo } from "./cuentas-de-correo";
 import { diaUtc } from "./freno-de-grupo";
 import {
   ESTADOS_LLAVE,
@@ -60,7 +61,7 @@ export const esLlave = (c: unknown): c is string => esCuentaC(c);
 
 const texto = new TextEncoder();
 
-async function hmacHex(secreto: string, mensaje: string): Promise<string> {
+export async function hmacHex(secreto: string, mensaje: string): Promise<string> {
   const llave = await crypto.subtle.importKey("raw", texto.encode(secreto), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const firma = new Uint8Array(await crypto.subtle.sign("HMAC", llave, texto.encode(mensaje)));
   return Array.from(firma, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -315,6 +316,20 @@ export class Personas {
     this.sql.exec("UPDATE personas SET sesion_desde = MAX(sesion_desde, ?) WHERE persona = ?", desde, persona);
   }
 
+  /** Las personas que tienen este correo (su huella). */
+  conLaHuella(huella: string): string[] {
+    return this.filas("SELECT persona FROM personas WHERE huella_correo = ?", huella).map((f) => String(f.persona));
+  }
+
+  /**
+   * Ese correo ya no es de quienes lo tenían (`formas-a-mano.ts`). En su lugar queda la huella que se diga para cada cuenta, que no es la de
+   * ningún correo: sin ninguna, una cuenta que nació con un código perdería para siempre sus gratis de cada mes, porque sus Google son
+   * uniones y no le ponen la suya. Una con Google propio la cambia por la de su correo la próxima vez que entra.
+   */
+  cambiarHuella(huella: string, por: ReadonlyMap<string, string>): void {
+    for (const p of this.conLaHuella(huella)) this.sql.exec("UPDATE personas SET huella_correo = ? WHERE persona = ?", por.get(p) ?? null, p);
+  }
+
   // ---------- sus cuentas ----------
 
   /** Las cuentas de la persona, como las muestra el estado, de la más vieja a la más nueva. */
@@ -498,6 +513,9 @@ export class Personas {
    * por día, hora y conexión, solo para el primero. Como en el proveedor, las renovaciones ni gastan ni miran esos frenos: así un
    * pico de renovaciones a principio de mes no deja sin su primer regalo a nadie nuevo. Es la única mirada: la usan el que lo da y
    * el estado, así nunca dicen cosas distintas.
+   *
+   * A una cuenta que nació con un código por correo se le mira además su buzón sin la etiqueta (uno por buzón, aunque tenga muchas
+   * direcciones) y su parte de los frenos y del mes (`cuentas-de-correo.ts`). A las demás, nada nuevo.
    */
   private mirarRegalo(p: PedidoDeRegalo, ahora: number): { sale: true; renovado: boolean } | { sale: false; motivo: "ya" | "otro-camino" | "cerrado" } | { sale: false; freno: FrenoDelRegalo } {
     const primero = this.primerRegalo(p.persona);
@@ -505,12 +523,17 @@ export class Personas {
     if (primero !== null && (topeDelMes === null || this.recibioEsteMes(p.persona, p.huella, primero, ahora))) return { sale: false, motivo: "ya" };
     if (p.huella === null) return { sale: false, motivo: "otro-camino" };
     const usada = this.huellaUsada(p.huella, p.persona);
-    if (usada === "otra") return { sale: false, motivo: "otro-camino" };
+    const correo = buzonDeLaCuenta(this.sql, p.persona);
+    if (usada === "otra" || (correo && this.huellaUsada(correo.buzon, p.persona) === "otra")) return { sale: false, motivo: "otro-camino" };
     // Su correo dice que ya lo recibió y su derecho no está: no se le da otro primero.
     if (usada === "suya" && primero === null) return { sale: false, motivo: "ya" };
     if (p.cerrado || this.hayRegalosSinConciliar()) return { sale: false, motivo: "cerrado" };
-    if (primero !== null) return topeDelMes !== null && this.altas.gratisDelMes(ahora).dados >= topeDelMes ? { sale: false, freno: "mes" } : { sale: true, renovado: true };
-    const freno = this.frenoDelRegalo(p.frenos, ahora, p.conexion);
+    if (primero !== null) {
+      const { mes, dados } = this.altas.gratisDelMes(ahora);
+      const lleno = topeDelMes !== null && (dados >= topeDelMes || (correo !== null && renovaronConCorreo(this.sql, rangoDelMes(mes)) >= parteDelMesDelCorreo(topeDelMes)));
+      return lleno ? { sale: false, freno: "mes" } : { sale: true, renovado: true };
+    }
+    const freno = this.frenoDelRegalo(p.frenos, ahora, p.conexion) ?? (correo && frenoDelCorreo(this.sql, correo, p.frenos, ahora));
     return freno ? { sale: false, freno } : { sale: true, renovado: false };
   }
 
@@ -545,6 +568,12 @@ export class Personas {
       } else {
         this.cupos.otorgar({ ...derecho, ref: refPrimero }, ahora);
         this.sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, ?, ?, ?, ?)", p.huella, CAMINO_DE_LA_LLAVE, p.persona, refPrimero, ahora);
+      }
+      // De una cuenta nacida con un código, también queda tomado su buzón sin la etiqueta.
+      const correo = buzonDeLaCuenta(this.sql, p.persona);
+      if (correo) {
+        if (!r.renovado) anotarRegaloDelCorreo(this.sql, p.persona, ahora);
+        this.sql.exec("INSERT OR IGNORE INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES (?, ?, ?, ?, ?)", correo.buzon, CAMINO_DEL_CORREO, p.persona, refPrimero, ahora);
       }
       // La cuenta de la conexión es la del primer regalo: una renovación no la gasta.
       if (p.conexion && !r.renovado) {

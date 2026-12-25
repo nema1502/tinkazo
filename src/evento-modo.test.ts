@@ -50,11 +50,9 @@ describe("el modo del evento, en su página", () => {
       }
     });
 
-    it(`en amarillo y rojo el detalle dice que se borra; en verde ya lo decía su texto (${lang})`, () => {
-      for (const estado of ["partial", "bad"] as const) {
-        expect(veredictoConModo({ estado, kicker: "K", detalle: "D.", prueba: true }, tt(lang)).detalle).toBe(`D. ${T[lang].netTestHint}`);
-      }
-      expect(veredictoConModo({ estado: "ok", kicker: "K", detalle: "D.", prueba: true }, tt(lang)).detalle).toBe("D.");
+    it(`en amarillo el detalle dice que se borra. En verde ya lo decía su texto, y en rojo no va: dice que sale igual de justo (${lang})`, () => {
+      expect(veredictoConModo({ estado: "partial", kicker: "K", detalle: "D.", prueba: true }, tt(lang)).detalle).toBe(`D. ${T[lang].netTestHint}`);
+      for (const estado of ["ok", "bad", "working"] as const) expect(veredictoConModo({ estado, kicker: "K", detalle: "D.", prueba: true }, tt(lang)).detalle).toBe("D.");
     });
   }
 

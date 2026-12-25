@@ -79,7 +79,7 @@ async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSou
 
 /** Todos los premios que pueden salir dibujados en la foto. */
 const losPremios = ({ premio, filas }: Pick<Foto, "premio" | "filas">): string[] =>
-  [premio, ...filas.flatMap((f) => [f.premio, ...(f.quienes ?? []).map((q) => q.premio)])].filter((p): p is string => !!p?.trim());
+  [premio, ...filas.flatMap((f) => [f.premio, f.icono, ...(f.quienes ?? []).map((q) => q.premio)])].filter((p): p is string => !!p?.trim());
 
 /** Quien dibuja lo de esta foto, con las imágenes de sus premios si llegaron a tiempo. Pedirlo antes de la foto adelanta la espera. */
 export async function traerDibujos(d: DatosDeFoto, plazo?: number): Promise<Figurantes | null> {

@@ -391,13 +391,15 @@ export const VIDA_DE_LO_MEDIDO_MS = 90_000;
 
 /* ------------------------------------------------------------- lo que se ve */
 
+/** `con-un-toque`: no se reintenta solo, porque la billetera se abre en una ventana y eso pide un toque de la persona. */
+type EstadoSinSello = "esperando" | "con-un-toque" | "intentando" | "entro" | "vencio";
 type Vista =
   | { tipo: "nada" }
   | { tipo: "panel"; d: Diagnostico; p: Panel }
   | { tipo: "respuesta"; d: Diagnostico; p: Panel }
   | { tipo: "confirmar"; d: Diagnostico; p: Panel }
   | { tipo: "ocupado"; texto: string; p: Panel | null }
-  | { tipo: "sin-sello"; estado: "esperando" | "intentando" | "entro" | "vencio"; reintentar?: () => void };
+  | { tipo: "sin-sello"; estado: EstadoSinSello; reintentar?: () => void };
 
 let vista: Vista = { tipo: "nada" };
 /** Después de un RPC caído: cuántas veces se volvió a probar. */
@@ -604,8 +606,8 @@ function pintar(): void {
     }
     case "sin-sello": {
       nivel = vista.estado === "entro" ? "verde" : "amarillo";
-      texto.textContent = t(vista.estado === "entro" ? "redSinSelloEntro" : vista.estado === "vencio" ? "redSinSelloNoEntro" : "redSinSelloEspera");
-      if (vista.estado === "esperando" || vista.estado === "intentando") {
+      texto.textContent = t(vista.estado === "entro" ? "redSinSelloEntro" : vista.estado === "vencio" ? "redSinSelloNoEntro" : vista.estado === "con-un-toque" ? "redSinSelloConToque" : "redSinSelloEspera");
+      if (vista.estado === "esperando" || vista.estado === "con-un-toque" || vista.estado === "intentando") {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "ghost mini";
@@ -1039,7 +1041,7 @@ export function limpiarRed(): void {
 }
 
 /** "Seguir sin sello": lo que se ve mientras se sigue intentando sellar la misma ronda. */
-export function verSinSello(estado: "esperando" | "intentando" | "entro" | "vencio", reintentar?: () => void): void {
+export function verSinSello(estado: EstadoSinSello, reintentar?: () => void): void {
   sellando = false;
   ver({ tipo: "sin-sello", estado, ...(reintentar ? { reintentar } : {}) });
   mostrarElBoton();

@@ -409,6 +409,7 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "stellar/empresa-config.ts": [...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES, "VITE_SITIO_NUEVO", "VITE_GRATIS_MES", "VITE_PREMIO_COSTO"],
   // La página de precios nueva, que se escribe al armar: con el ingreso propio no ofrece comprar hasta que se pueda con esa cuenta, y
   // con las campañas cerradas no sale.
+  "precios/en-el-build.ts": ["VITE_PRECIOS_LOCALES"],
   "sitio/precios-nueva-textos.ts": ["VITE_INGRESO_PROPIO", "VITE_CAMPANAS"],
   // Los archivos mínimos, que arman su propio lector por nombre: una variable cada uno.
   "stellar/pagos-bandera.ts": ["VITE_PAGOS"],
@@ -419,6 +420,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "campana/con-google-bandera.ts": ["VITE_CAMPANAS_CON_GOOGLE", "VITE_ANOTARSE_SIN_BILLETERA"],
   // El párrafo de los Términos sobre la cuenta de quien gana, que se pone o se saca al armar con el entorno de `vite.config.ts`.
   "cuenta-en-terminos.ts": ["VITE_CUENTA_DEL_PREMIO"],
+  // Escribe `%VITE_CAMPANAS%` en las páginas, y Vite lo cambia por su valor: con eso la hoja de estilos muestra la entrada de las empresas.
+  "sitio/en-el-build.ts": ["VITE_CAMPANAS"],
   // El control del armado de la prueba de la llave, que lee el entorno de `vite.config.ts`.
   "prueba-llave/en-el-build.ts": ["VITE_PRUEBA_LLAVE"],
   "sitio/prendido.ts": ["VITE_SITIO_NUEVO", "VITE_MUNDO", "VITE_ANOTARSE_NUEVO"],
@@ -434,6 +437,8 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   "video/en-el-build.ts": ["VITE_VIDEO_DESCARGA"],
   "pedir-eventos-en-el-build.ts": ["VITE_PEDIR_EVENTOS", "VITE_WHATSAPP_EVENTOS"],
   "campana/cara/en-el-build.ts": ["VITE_ANOTARSE_NUEVO"],
+  // Lo importan solo las pruebas: pone el servicio de mentira. `VITE_IDENTIDAD` se lee siempre con su literal.
+  "confirmado/ayuda-de-pruebas.ts": ["VITE_PATROCINIO_URL_MAINNET"],
 };
 
 describe("cada nombre de variable que un archivo trae fuera de una lectura directa está en la lista de ese archivo", () => {

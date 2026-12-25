@@ -4,8 +4,8 @@
  */
 
 import { Group, Plane, Vector3, type Material } from "three";
-import { aMedida, traerlas } from "../games/tres/gente/a-medida";
-import { crearMuneco, type Gente } from "../games/tres/gente/gente";
+import { elegirMuneco, traerLasDe } from "../games/tres/gente/a-medida";
+import { crearGente, type Gente } from "../games/tres/gente/gente";
 import { crearPremio, LADO_DEL_PREMIO } from "../games/tres/premios/premios";
 import type { Clave } from "../personajes/clave";
 import type { Dibujo } from "../premios-vivos/dibujos";
@@ -27,7 +27,7 @@ export interface Cuerpo {
 
 /** Una persona sola, parada en el cero de su grupo. */
 export function armarPersona(p: Plato, clave: Clave | null): Cuerpo {
-  const grupo = new Group(), sala = clave && p.guardar(crearMuneco(clave));
+  const grupo = new Group(), sala = clave && p.guardar(crearGente([clave], { distancia: "cerca", vestuario: p.vestuario }));
   if (sala) {
     sala.poner(0, 0, 0, 0);
     grupo.add(sala.malla);
@@ -42,10 +42,10 @@ export function cortar({ grupo, sala }: Cuerpo, y: number, plano: Plane): void {
   grupo.updateWorldMatrix(true, false);
   plano.setFromNormalAndCoplanarPoint(new Vector3(0, 1, 0).transformDirection(grupo.matrixWorld), corte.set(0, y, 0).applyMatrix4(grupo.matrixWorld));
   // Si la placa no pudo con el vinilo, el material es otro desde el segundo cuadro.
-  (sala.malla.material as Material).clippingPlanes = [plano];
+  for (const m of [sala.malla, ...sala.malla.children]) if (m === sala.malla || m.userData.logo) ((m as typeof sala.malla).material as Material).clippingPlanes = [plano];
 }
 
-/** Trae las piezas de quien tenga un muñeco hecho a medida, antes de armar a nadie. Sin red, cada uno sale con las de la lista. */
+/** Trae las piezas que bajan aparte, si alguien las lleva, antes de armar a nadie. Sin red, cada uno sale con las de la lista. */
 export async function traerLasPiezas(caras: readonly (Clave | null)[]): Promise<void> {
-  if (caras.some((k) => k && aMedida(k))) await traerlas();
+  await traerLasDe(caras.filter((k) => k !== null).map((k) => elegirMuneco(k)));
 }

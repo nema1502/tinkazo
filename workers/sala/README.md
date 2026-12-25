@@ -8,6 +8,7 @@ Es un script aparte (`tinkazo-sala`) del de los enlaces (`tinkazo-enlaces`, en `
 - **No guarda** nombres en claro, la clave del QR, la llave del celular, direcciones IP, navegador ni hora por persona. En las salas nuevas guarda una huella HMAC de cada nombre normalizado, calculada con una llave derivada de la clave del QR para rechazar repetidos sin poder probar candidatos, y solo la huella SHA-256 de la llave al azar del celular para reconocer sus correcciones. El celular sí recuerda localmente su llave y el nombre con que quedó, por sala y durante 12 horas como máximo. El token de la pantalla se guarda solo como huella SHA-256. Para contar las salas que arma cada dirección guarda, a lo sumo una hora, una huella de la dirección con una sal de esa hora (no se puede devolver a la dirección). Para el tope de altas de equipos por conexión, cada sala guarda una huella del grupo de dirección con una sal suya: queda hasta que se borra la sala, y las ventanas de 10 minutos que ya pasaron se limpian con cada envío.
 - **La excepción es el perfil de quien se anota con Google** en una campaña de personas. Nace apagado en el código, y en la red principal está prendido desde el 28 de noviembre de 2026. Con el interruptor `PERFILES` prendido, y solo si el pedido del celular trae el permiso, el servicio guarda en claro el correo, el nombre y la dirección de la foto de esa persona, con la hora de la primera vez que se anotó y la de la última vez que entró con Google a una campaña, en un objeto que no se borra con las salas. Está en [El perfil de quien se anota con Google](#el-perfil-de-quien-se-anota-con-google).
 - **Se borra solo:** una alarma a las 10 horas de creada hace `deleteAll()`; antes, «Cerrar la sala» hace lo mismo. Los nombres cifrados quedan en el objeto hasta entonces (no 5 minutos): una compu que se cuelga en una feria no puede perder la lista, y el servicio sigue sin poder leerlos.
+- **El personaje de quien se anota a una campaña**, si lo eligió desde su celular, queda al lado de su inscripción como un código corto que solo elige entre piezas que existen. Se borra con ella y con la sala. Está en [El personaje de quien se anota](#el-personaje-de-quien-se-anota).
 - **Quitar un nombre** con un toque lo saca también del objeto.
 - **El filtro de palabras corre en la pantalla** (`src/sala/filtro.ts`), no acá: ningún servidor lee los nombres. Lo que coincide queda en «Para revisar».
 
@@ -51,6 +52,21 @@ Mensajes nuevos del socket hacia la pantalla: `{"t":"ronda","r","randomness","li
 
 La privacidad no cambia: este servicio sigue sin poder leer nombres (solo bytes cifrados), y la ronda compartida no publica la lista: la huella y el número alcanzan para que cada celular, que ya descifró la lista con la clave del QR, calcule los ganadores con el mismo `select` del protocolo y vea si le tocó. La lista del celular tiene que ser exactamente la que se selló: si la huella no cuadra, la vista no afirma nada.
 
+
+### El personaje de quien se anota
+
+Mientras espera el sorteo, quien se anotó a una campaña desde su celular puede elegir cómo se ve su personaje. Lo elegido viaja a la sala como un código corto (`1` o `2` y un carácter por cada parte, por ejemplo `22030001`. El primero dice si lo que no tocó sale del personaje que le tocó en la lista o del de su nombre solo) y así sale igual en la pantalla grande. No cambia nada del sorteo: la lista que se sella son los nombres o las cuentas. En una sala de juegos no hay nada de esto: la pantalla de quien organiza muestra los nombres escritos y no dibuja a nadie.
+
+| Pedido | Qué hace | Límite |
+| --- | --- | --- |
+| `POST /v1/sala/<id>/personaje` | JSON `{"llave","p"?,"cuenta"?}`: el celular que se anotó guarda su personaje. `204`. Con `p` vacío vuelve al de su nombre. Sin `p` solo mira lo suyo: `200 {"p","d"}`, con su nombre cifrado, para quien recargó la página o entró desde otro celular. En una sala que no es de una campaña, `404`. `cuenta` va solo en una campaña de cuentas, y ahí es obligatoria | Desde el sitio. Hasta 250 bytes. 12 por minuto por celular. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/campana/personajes` | `{"personajes":[[linea,p]]}`: los que eligieron, por la línea con la que van en la lista | Con el token. Nunca se recuerda (`no-store`) |
+
+- **Cada quien cambia solo el suyo.** La prueba es la llave del celular que se anotó, la misma de sus correcciones, y la sala guarda solo su huella. Con la llave de otro, o con una que no anotó a nadie, `404 {"error":"no-esta"}`.
+- **La sala no le cree al sitio.** `personaje.ts` tiene su propia lista de hasta dónde llega cada parte y rechaza con `400 {"error":"forma"}` lo que no sea una combinación que existe, escrita de la única manera en que la escribe el vestidor. `src/sala/personaje-sala.test.ts` exige que esa lista y el catálogo del sitio digan lo mismo. **Con una pieza nueva se publica primero la sala:** una de antes contesta `400`, y ese personaje se ve solo en el celular de quien lo eligió.
+- **Hasta cuándo.** Mientras la lista está abierta. Así, con una lectura después de cerrarla, la pantalla grande tiene los mismos que los celulares. Después, `409 {"error":"fase"}`, y el celular puede seguir leyendo el suyo.
+- **Cuándo se borra.** Al quitar a esa persona, al cerrar la sala o al vencer. Vive en una tabla que nace con el primer personaje, así que una sala que ya estaba abierta al publicar esto también lo guarda.
+- **Qué se publica primero: la sala.** Anda igual con el sitio de antes, que no pide ni manda nada de esto. El sitio pregunta al llegar, y con una sala de antes, que contesta `404`, no ofrece elegir. El orden está en [operacion.md](../../docs/operacion.md).
 
 ### Los equipos de un evento (registro con cuenta)
 
@@ -102,21 +118,23 @@ con los bits sobrantes del final distintos de cero no es canónica y no verifica
 
 | Pedido | Qué hace | Límite o permiso |
 | --- | --- | --- |
-| `POST /v1/campana` | Crea la sala: `201 {"id","token","vence"}` | Una sala viva por evento y 20 creadas por día UTC, fuera del cupo general |
+| `POST /v1/campana` | Crea la sala: `201 {"id","token","vence"}` | Una sala viva por evento, y los topes del día que se explican abajo, fuera del cupo general |
 | `GET /v1/sala/<id>/campana` | Devuelve `{"texto","firma"}`, exactamente como llegaron | Sin token |
-| `GET /v1/sala/<id>/campana/estado?p=P` | Devuelve `{"fase","total","cierraMs","pase","quitadas","correo"}`. Con la lista sellada o sorteada suma `"sorteo"` (el número) y `"ronda"` (la del sello, si la sala la guardó). Con un token suma `"tuya"`: verdadero si es el vigente, falso si otra compu ya tomó la campaña. En una campaña de personas con `PERFILES` prendida suma `"perfil": true` (apagada, el campo no existe) | Sin token. Sin pase y sin token se recuerda 2 segundos en el borde |
+| `GET /v1/sala/<id>/campana/estado?p=P` | Devuelve `{"fase","total","cierraMs","pase","quitadas","correo"}`. Con la lista sellada o sorteada suma `"sorteo"` (el número) y `"ronda"` (la del sello, si la sala la guardó). Con un token suma `"tuya"`: verdadero si es el vigente, falso si otra compu ya tomó la campaña. En una campaña de personas con `PERFILES` prendida suma `"perfil": true` (apagada, el campo no existe), y donde el premio es de la persona, `"vuelve": true`: con la lista cerrada, quien se anotó vuelve a lo suyo con su Google. Pasadas las 24 horas, si queda algún premio sin mandar, dice `"vuelve": "premio"`: la lista ya se borró y vuelve solo quien tiene el suyo pendiente | Sin token. Sin pase y sin token se recuerda 2 segundos en el borde |
 | `GET /v1/sala/<id>/campana/pase` | Devuelve `{"p","hasta"}` para la pantalla | Con el token |
 | `PUT /v1/sala/<id>/campana/fase` | JSON `{"fase","cierraMs"?}`. Cambia la fase y avisa por el socket | Con el token. Hasta 200 bytes. `204` |
-| `PUT /v1/sala/<id>/campana/resultado` | Comprueba el resultado en la red y guarda las ganadoras. `204` | Con el token |
+| `PUT /v1/sala/<id>/campana/resultado` | Comprueba el resultado en la red y guarda las ganadoras. `204`. Pasadas las 24 horas, el del mismo sorteo contesta igual y no escribe nada | Con el token |
 | `GET /v1/sala/<id>/campana/resultado` | Devuelve `{"sorteo","ganadoras","comprobante"}`, o `404` mientras no hay | Sin token. Se recuerda 2 segundos en el borde |
 | `POST /v1/sala/<id>/campana/quitar` | JSON `{"n","motivo"}`: saca a una persona antes del sello. `204` | Con el token. Hasta 200 bytes |
 | `GET /v1/sala/<id>/campana/quitadas` | `{"quitadas":[{"cuenta","motivo","n"?,"d"?}]}`: a quiénes se quitó, la última arriba, con su número y su nombre cifrado | Con el token. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/campana/personajes` | `{"personajes":[[linea,p]]}`: los personajes que eligieron ([más arriba](#el-personaje-de-quien-se-anota)) | Con el token. Nunca se recuerda (`no-store`) |
 | `POST /v1/sala/<id>/campana/volver` | JSON `{"cuenta"}`: esa persona se puede anotar de nuevo desde su celular. `204`. Con la lista cerrada o pasada la hora, `409 {"error":"cerrada"}`. Con la lista llena, `429 {"error":"llena"}` y sigue quitada. Si no estaba quitada, `404 {"error":"no-esta"}` | Con el token. Hasta 200 bytes |
 | `POST /v1/sala/<id>/campana/avisar` | JSON `{"cuenta"}`: avisa a una ganadora después del sorteo. `204` | Con el token. Hasta 200 bytes |
-| `GET /v1/sala/<id>/campana/entrega` | `{"codigos"}`: el código de entrega de cuatro cifras de cada ganadora, en orden de puesto. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`). No escribe nada |
-| `GET /v1/sala/<id>/campana/premios` | `{"premios"}`: por cada ganadora, en orden de puesto, la cuenta que dejó (`cuenta`, con `dejada`, la hora en milisegundos, y `letras`, cuatro al azar que ella también ve) y cómo va su premio en dólares (`estado`: `apartado` o `mandado`, con `destino` y `tx`, la huella del pago). Sin `estado` está libre. Con `vencio`, pasó más de un minuto desde la hora límite del pago apartado y se puede anotar como pagado por fuera. Uno que se apartó sin `sobre` lo lleva recién a la hora de apartado. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`) |
-| `POST /v1/sala/<id>/campana/premios` | JSON `{"puesto","paso","tx"?,"destino"?,"quien"?,"cuenta"?,"sobre"?,"confirma"?}`: un paso de un premio, y contesta `204`. `apartar` (con `tx`, `destino`, `quien`, 32 cifras hexadecimales al azar que dicen qué ventana lo armó, `cuenta`, la que dejó quien ganó según esa ventana, o `null`, y `sobre`, el pago armado entero, sin firmar) va justo antes de firmar. La sala lee el sobre: si no es un solo pago a `destino` por el monto firmado de ese puesto, con la huella `tx` y con hora límite, `409 {"error":"sobre"}`, y si su hora límite ya pasó o está a más de 6 minutos, `409 {"error":"reloj"}`. El sobre puede llevar un segundo pago, el costo del envío, a otra cuenta y por no más que `COSTO_RETIRO` (o `COSTO_RETIRO_ANTES`, si es mayor) o por exactamente `COSTO_PREMIO`, y quien paga no puede ser `destino`. Sin `sobre`, como lo manda un panel de antes, se acepta igual, pero ese pago no se puede soltar con prueba, y anotar como pagado por fuera recién a la hora. Solo un premio libre, si no `409 {"error":"en-camino"}` o `409 {"error":"mandado"}`, y el mismo pago otra vez desde la misma ventana contesta `204`. Si la cuenta ya no es esa, `409 {"error":"cambio"}`. Con el pago de otro premio de la sala apartado hace menos de 6 minutos, `409 {"error":"ocupada"}`. Un pago es de un solo premio: con el que ya está anotado en otro, `409 {"error":"de-otro"}`. `mandado`, `soltar` (con el mismo `quien`) y `fallo` (la red muestra que ese pago entró y falló) piden la huella del pago apartado, si no `409 {"error":"distinto"}`. `anotar` (con `tx` y `destino`, o los dos en `null` si no se sabe cuál fue) deja mandado un premio libre que quien organiza ya pagó por fuera, o uno en camino con `vencio`. `comprobar` (con `tx`) mira ese pago en las direcciones de `RPC_MAINNET` y contesta `200 {"como","en"?,"mirando"?,"confirmable"?}`: `mandado` (entró), `fallo` (entró y no movió plata) y `no-salio` (no entró ni puede entrar nunca más) dejan el premio mandado o libre, `en-camino` es que no se sabe, con `en`, los segundos para volver a probar, con `mirando` si la red todavía está contestando a otra pregunta por ese premio, y con `confirmable` si una sola dirección probó que no salió y el pago ya venció: con `"confirma":true`, que es quien organiza diciendo que a quien ganó no le llegó, la sala lo suelta (`no-salio`). Sin esa prueba, `confirma` no cambia nada. Y `distinto` es que ya no está apartado para ese pago. Le pregunta a la red una vez cada 5 segundos por premio, como mucho. `descartar` (con la `cuenta` que se está viendo) saca la que dejó quien ganó, con el premio libre. Los estados y los pasos están en `src/premios.ts`, el único lugar que decide si un premio ya salió. La regla para soltar uno que nunca salió está en `src/pago-en-la-red.ts`: hacen falta dos direcciones que digan lo mismo, o una y quien organiza que lo confirme, y con cualquier duda sigue apartado. Para saber que entró, bien o mal, alcanza con una si la otra no la contradice. Nada se suelta solo por tiempo | Con el token. Hasta 3.000 bytes. `comprobar` nunca se recuerda (`no-store`) |
-| `POST /v1/sala/<id>/campana/cuenta` | JSON `{"llave","cuenta"?}`: quien ganó una campaña de personas deja la cuenta donde recibe su premio, con la llave de su celular, y la cambia mientras el premio esté libre. Sin `cuenta` solo mira. `200` con su premio (`cuenta`, `dejada`, `letras`, `estado` y `destino`, los que haya) y `d`, su nombre cifrado. Con su premio apartado o mandado, salvo que vaya a esa misma cuenta, `409 {"error":"en-camino"}`. Con más de 3 cambios en un minuto o de 10 en una hora, `429 {"error":"muchos-cambios"}` con `Retry-After`, y vale la última guardada. Si quien organiza la descarta, se cuenta de nuevo desde cero. Antes del sorteo, `409 {"error":"fase"}`. Sin haber ganado, `400 {"error":"no-gano"}`. Atiende solo con la variable `CUENTA_DEL_PREMIO` en `"1"`: si no, `503 {"error":"apagada"}`. Se borra con la sala | Desde el sitio. Hasta 200 bytes. Nunca se recuerda (`no-store`) |
+| `GET /v1/sala/<id>/campana/entrega` | `{"codigos"}`: el código de entrega de cuatro cifras de cada ganadora, en orden de puesto. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`). No escribe nada. Donde el código abre el premio (ver abajo) contesta `409 {"error":"se-escribe"}`: ahí la sala no los da |
+| `GET /v1/sala/<id>/campana/premios` | `{"premios","desde","hasta"?}`: `desde` es la hora en que nació la sala y `hasta`, donde el premio es de la persona, cuándo termina la espera, en milisegundos. En `premios`, por cada ganadora, en orden de puesto, la cuenta que dejó (`cuenta`, con `dejada`, la hora en milisegundos, y `letras`, cuatro al azar que ella también ve) y cómo va su premio en dólares (`estado`: `apartado` o `mandado`, con `destino` y `tx`, la huella del pago). Sin `estado` está libre. Con `vencio`, pasó más de un minuto desde la hora límite del pago apartado y se puede anotar como pagado por fuera. Uno que se apartó sin `sobre` lo lleva recién a la hora de apartado. Solo en una campaña de personas ya sorteada | Con el token. Nunca se recuerda (`no-store`) |
+| `POST /v1/sala/<id>/campana/premios` | JSON `{"puesto","paso","tx"?,"destino"?,"quien"?,"cuenta"?,"sobre"?,"confirma"?}`: un paso de un premio, y contesta `204`. `apartar` (con `tx`, `destino`, `quien`, 32 cifras hexadecimales al azar que dicen qué ventana lo armó, `cuenta`, la que dejó quien ganó según esa ventana, o `null`, y `sobre`, el pago armado entero, sin firmar) va justo antes de firmar. La sala lee el sobre: si no es un solo pago a `destino` por el monto firmado de ese puesto, con la huella `tx` y con hora límite, `409 {"error":"sobre"}`, y si su hora límite ya pasó o está a más de 6 minutos, `409 {"error":"reloj"}`. El sobre puede llevar un segundo pago, el costo del envío, a otra cuenta y por no más que `COSTO_RETIRO` (o `COSTO_RETIRO_ANTES`, si es mayor) o por exactamente `COSTO_PREMIO`, y quien paga no puede ser `destino`. Sin `sobre`, como lo manda un panel de antes, se acepta igual, pero ese pago no se puede soltar con prueba, y anotar como pagado por fuera recién a la hora. Solo un premio libre, si no `409 {"error":"en-camino"}` o `409 {"error":"mandado"}`, y el mismo pago otra vez desde la misma ventana contesta `204`. Si la cuenta ya no es esa, `409 {"error":"cambio"}`. Con el pago de otro premio de la sala apartado hace menos de 6 minutos, `409 {"error":"ocupada"}`. Un pago es de un solo premio: con el que ya está anotado en otro, `409 {"error":"de-otro"}`. `mandado`, `soltar` (con el mismo `quien`) y `fallo` (la red muestra que ese pago entró y falló) piden la huella del pago apartado, si no `409 {"error":"distinto"}`. `anotar` (con `tx` y `destino`, o los dos en `null` si no se sabe cuál fue) deja mandado un premio libre que quien organiza ya pagó por fuera, o uno en camino con `vencio`. `comprobar` (con `tx`) mira ese pago en las direcciones de `RPC_MAINNET` y contesta `200 {"como","en"?,"mirando"?,"confirmable"?}`: `mandado` (entró), `fallo` (entró y no movió plata) y `no-salio` (no entró ni puede entrar nunca más) dejan el premio mandado o libre, `en-camino` es que no se sabe, con `en`, los segundos para volver a probar, con `mirando` si la red todavía está contestando a otra pregunta por ese premio, y con `confirmable` si una sola dirección probó que no salió y el pago ya venció: con `"confirma":true`, que es quien organiza diciendo que a quien ganó no le llegó, la sala lo suelta (`no-salio`). Sin esa prueba, `confirma` no cambia nada. Y `distinto` es que ya no está apartado para ese pago. Le pregunta a la red una vez cada 5 segundos por premio, como mucho. `descartar` (con la `cuenta` que se está viendo) saca la que dejó quien ganó, con el premio libre. Los estados y los pasos están en `src/premios.ts`, el único lugar que decide si un premio ya salió. Donde el código abre el premio, `{"paso":"codigo","codigo":"0421"}`, sin puesto, contesta `200 {"puesto"}` y deja esa fila abierta, o `409 {"error":"codigo-no-es"}`. Con cinco mal seguidos, `429 {"error":"muchos-codigos"}` con `Retry-After` por un minuto, también para el bueno. Ahí `apartar` y `anotar` con la fila cerrada contestan `409 {"error":"falta-codigo"}`. La regla para soltar uno que nunca salió está en `src/pago-en-la-red.ts`: hacen falta dos direcciones que digan lo mismo, o una y quien organiza que lo confirme, y con cualquier duda sigue apartado. Para saber que entró, bien o mal, alcanza con una si la otra no la contradice. Nada se suelta solo por tiempo | Con el token. Hasta 3.000 bytes. `comprobar` nunca se recuerda (`no-store`) |
+| `POST /v1/sala/<id>/campana/cuenta` | JSON `{"llave","cuenta"?}`: quien ganó una campaña de personas deja la cuenta donde recibe su premio, con la llave de su celular, y la cambia mientras el premio esté libre. Sin `cuenta` solo mira. `200` con su premio (`cuenta`, `dejada`, `letras`, `estado` y `destino`, los que haya) y `d`, su nombre cifrado. Donde el código abre el premio y nadie lo escribió, suma `codigo` y `empresa`. Con su premio apartado o mandado, salvo que vaya a esa misma cuenta, `409 {"error":"en-camino"}`. Con más de 3 cambios en un minuto o de 10 en una hora, `429 {"error":"muchos-cambios"}` con `Retry-After`, y vale la última guardada. Si quien organiza la descarta, se cuenta de nuevo desde cero. Con `{"sesion","cuenta"?,"celular"?}` va sin la llave: la sala le pregunta al proveedor de cuentas qué correo comprobado tiene esa sesión y, si es el de quien se anotó y ganó, guarda la cuenta. Con otro correo no guarda nada y contesta `409 {"error":"otro-correo"}`, con `"con"`, el correo tapado, solo si `celular` es la llave del que ganó. Con una sesión sin ningún correo comprobado, `409 {"error":"sin-correo"}`. Con el pago ya apartado o mandado, y la llave o el correo de quien ganó, contesta cómo va, también a quien entró con otra cuenta. Si salió, la red lo mostró y la sala ya borró a qué cuenta fue, suma `"salio": true`. El sitio suma `?con=sesion` a la dirección: dice que entiende estas respuestas, y a una página de antes, que no lo suma, la llave sola le contesta `400 no-gano` al querer dejar una cuenta. Donde no se sabe de quién es el premio, `409 {"error":"sin-dueno"}`, antes de mirar la sesión. Donde sí se sabe, la llave sola mira y ya no deja una cuenta (`otro-correo`). Antes del sorteo, `409 {"error":"fase"}`. Sin haber ganado, `400 {"error":"no-gano"}`. Atiende solo con la variable `CUENTA_DEL_PREMIO` en `"1"`: si no, `503 {"error":"apagada"}`. Se borra con la sala | Desde el sitio. Hasta 200 bytes. Nunca se recuerda (`no-store`) |
+| `POST /v1/mis-premios` | JSON `{"google"}`, `{"pase"}` o `{"sesion"}`: los premios que esperan a esa persona, `200 {"premios":[{"sala","empresa","hasta","falta"?}],"pase"?}`, sin la clave del evento. `falta` en `codigo`: ya dejó su cuenta y nadie escribió su código. Uno que ya no espera nada de esa persona no viene. La sala comprueba el token de Google, o le pregunta al proveedor de cuentas qué correo comprobado tiene la sesión. Con el token de Google suma `pase`: el navegador lo guarda y con él vuelve a preguntar lo mismo cuando la persona abre la página con su sesión puesta. Vale 30 días, no dice de quién es y no sirve para nada más (`src/pase-de-la-persona.ts`). Vencido o sin su forma, `401 {"error":"sesion"}`. Un correo escrito es `400 forma`. Con `PREMIO_DE_LA_PERSONA` apagada sigue contestando mientras algún premio espere a su persona, y dice solo los de las salas que ya pasaron sus 24 horas. Sin ninguno, `503 {"error":"apagada"}` | Desde el sitio. Nunca se recuerda (`no-store`) |
 | `POST /v1/sala/<id>/campana/alta` | Sesión, datos cifrados, llave y pase. `201`, o `200` si ya estaba. Si ya estaba y la lista todavía acepta altas, el nombre cifrado de su fila pasa al nuevo (con la clave de la compu nueva) y sube su versión | Desde el sitio. Hasta 6.000 bytes |
 | `POST /v1/sala/<id>/campana/yo` | `{"cuenta","llave"}`: fase, total, cierre y si ese celular está anotado. Con la lista sellada o sorteada suma `"sorteo"` y `"ronda"`, como el estado | Solo lectura. Hasta 300 bytes. Con `"c": true` y la marca prendida (ver abajo) deja de ser lectura y pide un origen del sitio |
 
@@ -128,10 +146,23 @@ token. Si la reserva nunca llegó a confirmarse, el mismo archivo vuelve a servi
 el mismo archivo firmado vuelve a servir solo con `Authorization: Bearer <token de esa sala>`: el archivo es público desde que
 la sala existe (`GET campana`), y sin ese token cualquiera que lo copió se quedaría con el evento y con un token nuevo apenas
 quien organiza cierra. Sin el token, o con otro, contesta el mismo `409 {"error":"ya-existe"}`. Si el token se perdió con la
-sala, hace falta otro archivo con otro `evento`. El cupo de 20 por día cuenta solo las salas que de verdad se crearon, aunque
-después se cierren; si ya están las 20, contesta `429 {"error":"cupo-campanas"}` con `Retry-After: 86400`. La sala vive
-**24 horas** y su alarma borra todo al vencer. Un ensayo con el mismo evento ya no quema el evento del sábado: alcanza con cerrar
+sala, hace falta otro archivo con otro `evento`. La sala vive
+**24 horas** y su alarma borra todo al vencer, menos lo justo de los premios en dólares que esperan a su persona (El premio es de la
+persona, más abajo). Un ensayo con el mismo evento ya no quema el evento del sábado: alcanza con cerrar
 la sala del ensayo y crear la nueva con su token.
+
+Los topes son por día UTC y cuentan solo las salas que de verdad se crearon, aunque después se cierren:
+
+- **Los eventos nuevos de todos**: 20, o lo que diga la variable `CAMPANAS_POR_DIA` (de 1 a 1000). Pasado eso,
+  `429 {"error":"cupo-campanas"}` con `Retry-After: 86400`.
+- **Los eventos nuevos de una cuenta**, la que nombra el archivo firmado: 10, o lo que diga la variable `CAMPANAS_POR_CUENTA_DIA` (de 1
+  a 1000). Son más que las 5 que activa por día, porque lo activado en días distintos puede abrir el mismo. Pasado eso,
+  `429 {"error":"cupo-cuenta"}`.
+- **Volver a crear la sala de un evento** que se cerró o venció: 5 veces por evento. No gasta de los otros dos, así un ensayo nunca
+  le quita lugar a otra empresa, y se puede aunque el cupo de todos esté lleno. Pasado eso, `429 {"error":"cupo-evento"}`.
+
+Los dos últimos traen en `Retry-After` lo que falta para la medianoche UTC. Un sitio que no conoce esos dos motivos dice que no hay
+conexión y deja probar de nuevo.
 
 Las fases posibles son `lista`, `abierta`, `cerrada`, `sellada` y `sorteada`. Quien organiza puede abrir una lista, cerrar una
 campaña abierta, volver a abrirla o correr el cierre mientras está abierta. Un cierre nuevo tiene que quedar entre un minuto y
@@ -380,7 +411,7 @@ puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el p
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
-gana, desde su cuenta, a la que esa persona dejó en su fila o a la dirección que le pase. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
+gana, desde su cuenta, a la que esa persona dejó en su fila. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 
@@ -448,6 +479,43 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   `403 token`, `409 no-es-de-personas` en una campaña de cuentas y `409 fase` antes del sorteo) y cada ganadora en la consulta de
   su celular (`campana/yo`), que suma `"codigo"` solo para quien ganó y con el de su puesto. Los interruptores de las personas no
   lo frenan.
+- **El código abre el premio** (`CODIGO_ABRE`, con `"1"`). En una campaña de personas con premios en dólares quien organiza no recibe los
+  códigos: manda las cuatro cifras que le muestran (`POST campana/premios` con `{"paso":"codigo"}`) sin decir de qué puesto son, y la
+  sala contesta qué fila se abrió. Repetir uno que ya abrió contesta lo mismo. La fila abierta queda guardada en `campana_premios`
+  (columna `abierta`), y `GET campana/premios` suma `"abierta"` a cada premio. Los fallos seguidos y el freno los lleva la sala, así que
+  valen para todas las pestañas. La consulta de quien ganó (`campana/yo`) suma `"visto"`. El modo se decide al crear la sala, con la
+  variable prendida, `"codigo": true` en el pedido y la regla de abajo (el premio es de la persona), y queda en la tabla `sala`. Van juntos
+  o ninguno: donde quien ganó no puede volver a entrar con su Google, perder el celular sería perder el código y el premio. Las dos
+  variables son un freno: con cualquiera en `"0"`, también las que ya nacieron así terminan con `GET campana/entrega` y mandan sin código.
+  Una sala de antes, o creada por una página que no lo pide, sigue como siempre. Ningún código va en una dirección, en un
+  error ni en un registro.
+- **El premio es de la persona** (`PREMIO_DE_LA_PERSONA`, con `"1"`; `src/premio-siete-dias.ts` y `src/premios-de-personas.ts`). Vale donde
+  el código abre el premio y la campaña guarda el perfil: con `PERFILES` prendida y unas bases que no dicen que el correo no se guarda.
+  Se decide al crear la sala. Apagar la variable la apaga también en las que ya nacieron, menos en las que ya pasaron sus 24 horas: esas
+  siguen guardando sus premios hasta el plazo, quien ganó los sigue encontrando al entrar y el panel los manda sin código.
+  - *De quién es.* Al guardar el resultado, en segundo plano, el objeto de cupos arma con la sal de la sala la línea de cada perfil
+    tocado desde que ella nació (`ultima_ms`, con su índice, de a 500 y hasta 20.000) y corta al encontrar a todas. Anota en
+    `premios_de_personas` la sala, el puesto, el perfil y hasta cuándo. Si esa búsqueda falla, la repite lo primero que la necesite.
+  - *Volver a entrar.* Con la lista cerrada, el alta con `google` de quien ya estaba contesta `200` sin anotar a nadie ni pedir el pase, y
+    ata ese celular a esa persona (`campana_llaves`): `campana/yo` le contesta lo suyo. La última que entra en un celular es la que ese
+    celular muestra. Tiene el mismo tope por hora de volver a entrar. A quien no estaba, `409 cerrada`, como siempre.
+  - *Los 7 días.* A las 24 horas la alarma borra todo menos lo justo de los premios que faltan (la tabla está en
+    `src/premio-siete-dias.ts`) y vuelve cada 6 horas, o a los 7 días del sorteo, contados desde la hora de
+    su ronda aunque el resultado llegue después. Sin el resultado guardado no hay a quién esperar: se borra entera a las 24 horas. Se borra por lista de lo que queda, así que un dato que
+    se sume mañana se va solo. El celular que figura en más de una persona, anotada o quitada, queda sin dueña en ese momento: si no, con
+    una sola fila parecería el de quien ganó. Quien ganó vuelve a lo suyo con su Google. Un premio deja de faltar cuando está mandado y la
+    red muestra ese pago. De uno que quien organiza anotó como pagado por fuera, o que se apartó solo con su huella, la sala lee además la
+    transacción: tiene que ser un pago en dólares digitales por ese monto, a la cuenta que dejó quien ganó o, si no dejó ninguna, a la que
+    dijo quien organiza. Si es otra cosa, o si se anotó sin decir con qué pago, espera los 7 días. Sin ninguno que falte se borra la
+    sala entera, y con ella de quién era cada uno. Si eso último falla, esas filas se van al vencer, con la próxima persona que se anota o el
+    próximo sorteo. Con un pago apartado que todavía puede entrar, el borrado espera a su hora límite. De un premio que ya salió no se olvida
+    de quién es hasta que se borra la sala: quien ganó sigue viendo que salió.
+  - *El código, sin el celular.* Mientras nadie lo escribió, `campana/cuenta` y `mis-premios` lo dicen: la primera suma `codigo` y `empresa`
+    para mostrarlo, y la segunda `"falta": "codigo"`. Dejar la cuenta no alcanza para que el premio salga.
+  - *Volver atrás.* Una versión anterior de la sala no conoce estas tablas y a las 24 horas borra todo. Con premios esperando no se
+    revierte la sala: se arregla con las variables, que devuelven el camino de antes, o con otra versión.
+  - *Lo que no sale.* Ninguna respuesta lleva un correo entero ni el identificador de un perfil, y ningún registro lleva ninguno de los dos
+    ni una línea.
 - **Saber si estoy anotada.** El celular no tiene cuenta que mandar: `POST campana/yo` con `{"llave"}` sola. La sala busca la fila
   que anotó esa llave y contesta lo mismo que con una cuenta y su llave. Quien no tiene la llave de una fila no ve nada de esa
   fila. En una campaña de cuentas, un pedido sin `cuenta` sigue siendo `400 forma`. Lo mismo en una sala que no existe (cerrada,
@@ -474,10 +542,11 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   si no vino. No lleva el valor del campo ni ningún dato de la persona.
 - **El correo a quien gana no se manda** en estas campañas, y el estado público lo dice con `"correo": false`. La línea no dice a
   quién escribir y la sala de la campaña no guarda ningún dato que lo diga. Con `PERFILES` prendido el correo de quien se anotó
-  está en su perfil, pero ningún código busca el perfil de una línea ganadora ni le escribe. Avisar por correo, y el reclamo del
-  premio, son de otra etapa.
-- **Cómo se entera quien gana.** En estas campañas no se manda correo, y ninguna ruta ni herramienta lleva de una línea a una
-  persona. Quien gana se entera al abrir la página de la campaña en su celular: la consulta propia le dice que ganó y le da su
+  está en su perfil, pero ningún código le escribe a quien ganó. El perfil de una línea ganadora se busca solo para saber de quién es
+  un premio en dólares (El premio es de la persona, más arriba).
+- **Cómo se entera quien gana.** En estas campañas no se manda correo, y ninguna ruta ni herramienta le dice a nadie de quién es una
+  línea. Lo que sigue es con premio en mano, o sin `PREMIO_DE_LA_PERSONA`: donde vale, quien ganó en dólares entra con su Google desde
+  cualquier aparato. Quien gana se entera al abrir la página de la campaña en su celular: la consulta propia le dice que ganó y le da su
   código de entrega. Quien organiza nombra a quien ganó y le entrega el premio en mano, en el evento, pidiéndole ese código. Quien
   gana y cierra la página no recibe ningún aviso y tiene que volver a abrirla en el mismo celular: desde otro no sirve, porque la
   sala no anota a nadie con la lista cerrada, y quien abre el enlace en otro navegador después del sorteo no ve su código. La
@@ -485,7 +554,8 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   acceso a su almacenamiento puede comprobar si una cuenta de Google conocida se anotó, porque tiene la sal y las huellas. Pasado
   ese plazo nada permite volver de una línea ganadora a una persona ni calcular su código. Con `PERFILES` prendido el
   identificador de su cuenta de Google queda además en el perfil, y mientras la sala viva quien tuviera a la vez la tabla de
-  perfiles y la sal de esa sala podría recalcular la línea de cada perfil. Ningún código lo hace y ninguna respuesta lo deja ver.
+  perfiles y la sal de esa sala podría recalcular la línea de cada perfil. Lo hace un solo código, para saber de quién es un premio en
+  dólares, y ninguna respuesta lo deja ver.
   Avisar a quien ya cerró la página y reclamar el premio piden además que la sala siga viva mientras dure el reclamo: esta etapa
   no hace ninguna de las dos cosas a propósito. Si quien ganó no puede mostrar su código o no está, decide quien organiza.
 - **El interruptor apagado en medio de un evento** no toca lo que ya está anotado: la sala sigue mostrando el estado, la consulta
@@ -581,8 +651,9 @@ registro cambian. En la red principal está prendido desde el 28 de noviembre de
   métricas, los logs y las trazas del objeto, sin dar acceso a los datos guardados en él. Las consultas están escritas en `docs/operacion.md`, en Leer, contar y borrar
   un perfil.
 - **La línea y el perfil.** La línea de una persona sale del identificador de su cuenta de Google con la sal de la sala. Con el
-  perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas como máximo) quien tuviera a la vez
-  la tabla y la sal podría recalcular la línea de cada perfil. Ningún código lo hace. Borrada la sala, la sal ya no existe y no se
+  perfil guardado ese identificador queda en la tabla, así que mientras la sala viva (24 horas, o hasta 7 días desde el sorteo con un
+  premio en dólares por mandar) quien tuviera a la vez la tabla y la sal podría recalcular la línea de cada perfil. Lo hace un solo
+  código, el que busca de quién es un premio en dólares. Borrada la sala, la sal ya no existe y no se
   puede.
 
 **Para prender**, en este orden: primero la sala (`PERFILES = "1"` y desplegar), después el sitio (`VITE_GUARDAR_PERFIL=1` y una
@@ -606,7 +677,9 @@ comisión del evento se pagó desde la cuenta de quien organiza. La llave de sie
 acepta lo que firme cualquiera de las dos (la pública de la segunda se deriva en el momento del secreto: no se escribe en el código).
 
 Pedido, desde un origen permitido, JSON de hasta 24.000 bytes con `Content-Length`:
-`{"texto": <el JSON de la campaña>, "sesion": <la sesión de quien organiza>}`. Contesta `200`
+`{"texto": <el JSON de la campaña>, "sesion": <la sesión de quien organiza>, "pagos"?: [<hash>]}`. `pagos` son los hash de las
+transacciones con que la compu de quien organiza pagó, hasta 4: un sitio de antes no los manda, y lo que no tiene la forma se
+ignora. Contesta `200`
 `{"texto","firma","evento","organizadora"}`: `texto` es el JSON compacto que se firmó y `firma` es Ed25519 en hexadecimal (128
 caracteres). `POST /v1/campana` acepta esa firma, y también la de siempre en base64url. Ed25519 es determinista: repetir el mismo
 pedido da la misma firma.
@@ -683,12 +756,26 @@ El orden va de lo más barato a lo más caro y nada se firma con la duda:
    en `esDeCuentasConDolares` (`src/campana/reglas-de-activar.ts`), la misma que mira el panel.
 4b. El evento tiene una sola dueña (ver Tus campañas, abajo): si ya es de otra cuenta, `409 {"error":"evento-ajeno"}` sin mirar
    la red.
-5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta), en la historia
-   de la cuenta de la sesión (la de Tinkazo la puede llenar cualquiera con pagos chicos): pagos de USDC de Circle a
+   Y abre una sola vez: si ya se activó con otra hora de abrir, `409 {"error":"evento-otra-hora"}`, también sin mirar la red. La hora
+   del sorteo sí se corre con el mismo pago, hasta 12 horas después de abrir y mientras el evento no esté sellado: más allá, o si no
+   se sabe la hora de abrir, es el mismo `409`. Las horas de antes las dice la campaña guardada en Tus campañas y, si no está, las
+   columnas `abre_ms` y `sorteo_ms` de `activar_nota`.
+   Las horas quedan fijas recién al entregar la firma: si la activación falló antes, se pueden cambiar. Cambiar otra cosa (los
+   premios, el lugar, la hora de cierre) no pasa por acá, y el nombre del evento no se compara con las horas: uno sin el día en el
+   nombre vale igual. Los archivos ya firmados siguen creando su sala. Un sitio que no conoce este motivo dice que no hay conexión.
+4c. El mismo texto otra vez: si la cuenta ya tiene guardada en Tus campañas la firma de este mismo texto, y es la que la sala haría
+   hoy, no se busca el pago, que ya se vio la primera vez, ni se gasta el tope por cuenta. Los fondos de los premios sí se miran: si ya
+   no están, `402 sin-fondos` antes de abrir la inscripción, y si la red no contesta se entrega la firma igual. El acceso del portero
+   (paso 8) se pide siempre: un evento devuelto no se entrega de nuevo.
+5. El pago, en Horizon de la red principal (solo lectura, sin llave, 8 segundos por pedido y 1 MB por respuesta). Primero, las
+   transacciones que dice `pagos` (`/transactions/<hash>/payments?join=transactions`), que se encuentran
+   de una vez por más larga que sea la historia de la cuenta. Decir un hash no prueba nada: cada pago pasa por las mismas comprobaciones, y una operación
+   cuenta una sola vez. Si no alcanzan, no se pudieron leer o no vinieron, la historia de la cuenta de la sesión, que trae lo que
+   esa cuenta mandó y también lo que recibió. En los dos casos cuentan los pagos de USDC de Circle a
    `COMISION_CUENTA`, exitosos, de una transacción con nota `id` igual a la nota del evento (`notaDeLaComision`), que salgan de
    la cuenta de la sesión y de los últimos 30 días. Se suman. Pagada cuando la suma llega a la comisión menos el costo del retiro
    (`umbralPagado`). Una campaña que paga el evento suma su precio a la comisión, en el mismo pago y con la misma nota, y con
-   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). Mira hasta 3 páginas de 200. Si Horizon no contesta o
+   premio en mano el evento es todo el servicio (`servicioDeLaCampana`). De la historia mira hasta 3 páginas de 200. Si Horizon no contesta o
    quedan páginas sin mirar antes de llegar al umbral, `502 red` y no firma. Sin pagar,
    `402 {"error":"no-pagada","falta","nota"}`, con `falta` en stroops (lo que falta para el umbral).
 6. Los fondos: el saldo de USDC de Circle de la cuenta tiene que ser al menos el total de los premios, si no

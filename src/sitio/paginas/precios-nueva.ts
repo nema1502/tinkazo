@@ -21,11 +21,13 @@ function hay(t: Textos, k: string): boolean {
 
 export const precios: Pagina = (c) => (hay(c.t, "pnEmpresaT") ? nueva(c) : deSiempre(c));
 
-const nueva: Pagina = ({ t, conCompra }) => {
+const nueva: Pagina = ({ t, conCompra, montos }) => {
   const si = (k: string, etiqueta = "p", clase = "", mas = ""): string => (hay(t, k) ? tx(t, etiqueta, k, clase, mas) : "");
   /** El precio se lee entero, y el dibujo va partido: los centavos, chicos. */
   const monto = (k: string): string =>
     `<span class="px-monto">${tx(t, "span", k, "sr-only")}<span aria-hidden="true"><i>US$</i>${tx(t, "b", `${k}Entero`)}${tx(t, "small", `${k}Centavos`)}</span></span>`;
+  /** El lugar de ese precio en la moneda de cada persona: lo escribe el navegador (`precios/linea.ts`). Apagado, nada. */
+  const local = (usd: bigint | null | undefined): string => (usd ? `<p class="px-local" data-usd="${usd}"></p>` : "");
   const juntos = hay(t, "pnModoJuntos");
   /** Cada precio dice de cuál es. Se ve solo en un navegador que no sabe esconder el que no se eligió: ahí van los dos, uno debajo del otro. */
   const rotulo = (k: string): string => (juntos ? tx(t, "span", k, "px-rotulo") : "");
@@ -68,15 +70,15 @@ const nueva: Pagina = ({ t, conCompra }) => {
     <div class="s-dentro">
       ${tx(t, "h1", "prTitle", "s-titulo")}
       <div class="px-planes">
-        ${plan("p-gente", "Hugo Choque", "entrada", "pnGente", "", tx(t, "p", "pnGenteGratis", "px-gratis"), `<p class="px-debajo">${tx(t, "b", "pnGenteCuantos")} ${tx(t, "span", "pnGenteMas")}</p>
+        ${plan("p-gente", "Hugo Choque", "entrada", "pnGente", "", tx(t, "p", "pnGenteGratis", "px-gratis"), `<p class="px-debajo">${tx(t, "b", "pnGenteCuantos")} ${tx(t, "span", "pnGenteMas")}</p>${hay(t, "pnSumar") ? local(montos?.suelto) : ""}
           ${tx(t, "a", "pnGenteBoton", "s-tecla", ' href="/#sortear"')}
-          ${si("pnGenteJuntos", "p", "px-chico")}
+          ${si("pnGenteJuntos", "p", "px-chico")}${hay(t, "pnGenteJuntos") ? local(montos?.gente) : ""}
           ${conCompra ? si("pnSumar", "a", "s-boton px-sumar", ' id="paquetes" href="/?sumar=1#sortear"') : ""}`)}
-        ${plan("p-empresa", "Rosa Poma", "bolsa", "pnEmpresa", modo, `<div class="px-precio">${deUno(rotulo("pnModoUno") + monto("pnSueltoMonto"))}${deJuntos(juntos ? rotulo("pnModoJuntos") + monto("pnJuntosMonto") : "")}</div>`, `${deUno(`<p class="px-debajo">${tx(t, "b", "pnSueltoCuantos")} ${tx(t, "span", "pnSueltoPersonas")}</p>`)}
+        ${plan("p-empresa", "Rosa Poma", "bolsa", "pnEmpresa", modo, `<div class="px-precio">${deUno(rotulo("pnModoUno") + monto("pnSueltoMonto") + local(montos?.evento))}${deJuntos(juntos ? rotulo("pnModoJuntos") + monto("pnJuntosMonto") + local(montos?.juntos) : "")}</div>`, `${deUno(`<p class="px-debajo">${tx(t, "b", "pnSueltoCuantos")} ${tx(t, "span", "pnSueltoPersonas")}</p>`)}
           ${deJuntos(juntos ? `<p class="px-debajo">${tx(t, "b", "pnJuntosCuantos")} ${tx(t, "span", "pnJuntosPersonas")}</p>${si("pnJuntosRazon", "p", "px-debajo")}` : "")}
           ${tx(t, "a", "pnEmpresaBoton", "px-negro", ' href="/crear-campana.html" data-campana-enlace')}
           ${tx(t, "p", "pnPremiosAparte", "px-chico")}`)}
-      </div>
+      </div>${montos ? '\n      <div class="px-moneda" data-otra-moneda></div>' : ""}
       <div class="px-antes s-panel">${tx(t, "h2", "pnAntesT")}<ul>${antes.map((k) => tx(t, "li", k)).join("")}</ul></div>
     </div>
   </section>
@@ -95,7 +97,7 @@ const nueva: Pagina = ({ t, conCompra }) => {
     <p class="px-nunca">${tx(t, "span", "prNever4")} ${tx(t, "span", "prSponsorNota")}</p>
     ${conCompra ? tx(t, "a", "prPaqTerminos", "s-boton", ' href="/terminos.html#compras"') : ""}
   </section>`,
-    guiones: ["/src/sitio/lectura.ts"],
-    hojas: ["/src/sitio/precios-nueva.css"],
+    guiones: ["/src/sitio/lectura.ts", ...(montos ? ["/src/precios/en-la-pagina.ts"] : [])],
+    hojas: ["/src/sitio/precios-nueva.css", ...(montos ? ["/src/precios/en-tu-moneda.css"] : [])],
   };
 };

@@ -1,0 +1,383 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-24",
+  "actualizado": "2026-12-24",
+  "portada": "/blog/sorteo-en-una-fiesta-portada.jpg",
+  "mundo": "sapo",
+  "desde": ["sorteo-para-eventos", "juegos"],
+  "hermanas": ["premios-para-sorteos", "carrera-con-nombres"],
+  "es": {
+    "titulo": "Cómo hacer un sorteo en una fiesta y que nadie se queje",
+    "descripcion": "Plan minuto a minuto para la fiesta o la empresa: la lista, varios premios, quien ya se fue, quien no trajo celular y una hoja para imprimir.",
+    "nombre": "Un sorteo en tu fiesta, en diez minutos",
+    "resumen": "Aunque sea mañana y nunca lo hayas hecho. Con una hoja para imprimir.",
+    "imagen": "/blog/sorteo-en-una-fiesta.jpg"
+  },
+  "en": {
+    "ruta": "door-prize-drawing",
+    "titulo": "How to do a door prize drawing at a party in 10 minutes",
+    "descripcion": "A minute by minute plan for a party or the office: the list, several prizes, guests who already left, guests with no phone and a sheet to print.",
+    "nombre": "A door prize drawing, in ten minutes",
+    "resumen": "Even if it is tomorrow and you have never done one. With a sheet to print.",
+    "imagen": "/blog/sorteo-en-una-fiesta-en.jpg"
+  }
+}
+</script>
+<style>
+  .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+  /* La fiesta en marcha: la torta enorme en el medio, y la llama que salta desde el fondo. */
+  .fi-patio { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: #171126; }
+  .fi-patio img { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  .fi-patio::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(var(--s-velo, 23, 17, 38), .8), rgba(var(--s-velo, 23, 17, 38), .2) 150px), linear-gradient(to top, var(--paper) 2%, rgba(var(--s-velo, 23, 17, 38), .45) 26%, rgba(var(--s-velo, 23, 17, 38), .3)); }
+  /* En la foto de la tarjeta, el fondo va suave: pesa menos y se mira a la torta. */
+  .sin-letras .fi-patio img { filter: blur(2.5px); }
+  .bl-gente.fi-fiesta { position: relative; min-height: calc(var(--ancho) * 2.8); }
+  .bl-gente > .fi-torta { position: relative; z-index: 1; width: calc(var(--ancho) * 2.35); margin: 0 calc(var(--ancho) * -.22) calc(var(--ancho) * -.17); }
+  .bl-gente > .fi-salta { position: absolute; left: 50%; bottom: calc(var(--ancho) * .66); width: calc(var(--ancho) * 2.1); margin: 0 0 0 calc(var(--ancho) * -.62); }
+  .fi-salta > svg { width: 100%; height: auto; }
+  .bl-gente > .fi-parlante { width: calc(var(--ancho) * 1.25); margin-bottom: calc(var(--ancho) * -.07); }
+  @media (max-width: 389px) { .bl-gente.fi-fiesta { min-height: calc(var(--ancho) * 2.02); } .bl-gente > .fi-torta { width: calc(var(--ancho) * 2.05); } .bl-gente > .fi-salta { bottom: calc(var(--ancho) * .62); width: calc(var(--ancho) * 1.5); margin-left: calc(var(--ancho) * -.3); } .bl-gente > .fi-derecha { display: none; } .fi-fiesta > .fi-torta { margin-right: 0; } .fi-papel .fi-regalo { width: 66px; } }
+  @media (min-width: 640px) { .bl-gente > .fi-torta { width: calc(var(--ancho) * 2.7); } .bl-gente > .fi-salta { bottom: calc(var(--ancho) * .84); } .bl-gente.fi-fiesta { min-height: calc(var(--ancho) * 3); } }
+  @media (min-width: 900px) and (max-height: 860px) { .bl-gente > .fi-torta { width: calc(var(--ancho) * 2.2); } .bl-gente > .fi-salta { width: calc(var(--ancho) * 1.55); margin-left: calc(var(--ancho) * -.2); bottom: calc(var(--ancho) * .66); } .bl-gente.fi-fiesta { min-height: calc(var(--ancho) * 2.2); } }
+  .bl-escena .ya { fill: #17805d; }
+  /* La silueta que espera a la imagen no es la de esta pose: sin ella no asoma nada al lado de quien gana. */
+  .bl-oro .fig > path, .fi-gano .fig > path { display: none; }
+  /* Las dos reglas para quien ya se fue. */
+  .fi-dos { display: grid; gap: 14px; margin-top: 22px; }
+  .fi-dos > div { padding: 16px 20px 18px; border-radius: 18px; background: var(--s-boton); font-size: 18px; line-height: 1.4; }
+  .fi-dos b { display: block; margin-bottom: 4px; font-size: 21px; font-weight: 900; letter-spacing: -.02em; line-height: 1.2; }
+  /* La hoja, como sale de la impresora. */
+  .fi-cabeza { display: grid; gap: 28px; align-items: center; }
+  .fi-cabeza h2, .fi-plan > h2 { margin-top: 16px; font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; text-wrap: balance; }
+  .fi-cabeza p { max-width: 27em; margin-top: 14px; color: var(--ink2); font-size: 20px; font-weight: 500; line-height: 1.5; }
+  .fi-cabeza .bl-boton { margin-top: 24px; }
+  .fi-cabeza img { border-radius: 24px; }
+  .fi-papel { max-width: 780px; margin: 42px auto 0; padding: clamp(18px, 4vw, 44px); border-radius: 10px; background: #fff; color: #191919; box-shadow: 0 9px 0 #cdbd9f, 0 26px 50px rgba(23, 17, 38, .2); transform: rotate(-.5deg); }
+  .fi-papel h3 { font-size: 30px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+  .fi-papel .fi-regalo { float: right; width: 92px; margin: -14px 0 0 14px; }
+  .fi-papel h4 { margin: 20px 0 8px; font-size: 20px; font-weight: 900; }
+  .fi-datos { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 14px; font-weight: 700; }
+  .fi-datos > span { display: flex; flex: 1 1 200px; align-items: flex-end; gap: 8px; }
+  .fi-datos > span::after { content: ""; flex: 1; min-width: 50px; border-bottom: 2px solid #191919; }
+  .fi-papel ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: r; }
+  .fi-papel ol > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; font-size: 18px; line-height: 1.34; counter-increment: r; }
+  .fi-papel ol > li::before { content: counter(r); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: #191919; color: #fff; font-weight: 900; }
+  .fi-cajas { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 6px; font-weight: 800; }
+  .fi-cajas > span { display: inline-flex; align-items: center; gap: 8px; }
+  .fi-cajas > span::before { content: ""; width: 20px; height: 20px; border: 2.5px solid #191919; border-radius: 5px; }
+  .fi-papel table { width: 100%; margin-top: 20px; border-collapse: collapse; table-layout: fixed; }
+  .fi-papel th { padding: 6px 8px; text-align: left; font-size: 15px; font-weight: 900; }
+  .fi-papel td { height: 34px; padding: 4px 8px; border: 2px solid #191919; font-size: 14px; font-weight: 800; }
+  .fi-papel thead td { border: 0; }
+  .fi-papel :is(th, td):nth-child(1) { width: 7%; } .fi-papel :is(th, td):nth-child(2) { width: 33%; } .fi-papel :is(th, td):nth-child(3) { width: 29%; } .fi-papel :is(th, td):nth-child(5) { width: 17%; }
+  .fi-papel small { display: block; margin-top: 14px; color: #4b4437; font-size: 14px; font-weight: 800; text-align: right; }
+  /* Los diez minutos. */
+  .fi-minutos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px 16px; margin: 28px 0 0; padding: 0; list-style: none; }
+  .fi-minutos > li { display: grid; grid-template-columns: 74px 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 14px 22px 14px 14px; border-radius: 24px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); font-size: 19px; font-weight: 500; line-height: 1.34; }
+  .fi-minutos > li > b { display: grid; place-items: center; height: 74px; border-radius: 18px; background: var(--ink); color: var(--paper); font-size: 32px; font-weight: 900; letter-spacing: -.03em; }
+  .fi-minutos > li > .rango { font-size: 22px; white-space: nowrap; }
+  .fi-minutos > .grande { background: #ff5cb3; color: #191919; box-shadow: 0 7px 0 var(--s-canto-tecla); }
+  .fi-minutos > .grande > b { background: #191919; color: #fff6e9; }
+  .fi-plan > .bl-boton { margin-top: 22px; }
+  .fi-juego { margin-top: 38px; }
+  /* Los mensajes, como se ven en el chat, y Paula parada en el primero. */
+  .fi-chat { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 22px; margin-top: 128px; }
+  .fi-chat > .bl-copiar { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; max-width: none; margin: 0; padding: 24px 24px 28px; border-radius: 28px; background: var(--card); box-shadow: 0 7px 0 var(--s-canto); }
+  .fi-chat h3 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: -.02em; }
+  .fi-chat .bl-copiar p { margin: 0; padding: 16px 20px; border-radius: 6px 20px 20px 20px; background: #d9f7d1; color: #191919; font-size: 19px; line-height: 1.45; }
+  .fi-chat .bl-copiar .bl-boton { margin: auto 0 0; } .fi-chat .bl-copiar .bl-copiado { padding: 0; background: none; color: inherit; font-weight: 800; }
+  .fi-parada { position: absolute; right: 26px; bottom: 100%; width: 132px; pointer-events: none; }
+  .fi-parada > .fig { width: 100%; height: auto; }
+  .bl-gente > .fi-cosa { margin-bottom: calc(var(--ancho) * -.05); }
+  /* Las orejas de la llama, que festeja en el aire, no tocan el texto. */
+  @media (min-width: 640px) and (max-width: 899px) { #cierre > .bl-gente { padding-top: 64px; } }
+  /* En la compu la fila sobra a los lados de la tecla: una repisa la sostiene entera. */
+  @media (min-width: 900px) {
+    :is(#portada, #cierre) > .bl-gente { position: relative; clip-path: inset(-500px -100vw -20px); }
+    :is(#portada, #cierre) > .bl-gente::after { content: ""; position: absolute; z-index: 2; left: -18px; right: -18px; bottom: -8px; height: 13px; border-radius: 7px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; }
+  }
+  /* La gente se asoma desde el borde de abajo del dibujo. */
+  .bl-escena.al-borde { align-items: end; }
+  .bl-mundo > .bl-boton { position: relative; z-index: 2; margin-top: 24px; }
+  @media (min-width: 900px) {
+    .fi-cabeza { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; }
+    .fi-juego { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 40px; align-items: center; }
+    .fi-juego figcaption { margin: 0; font-size: 20px; line-height: 1.5; }
+  }
+  @media (max-width: 560px) {
+    .fi-cabeza .bl-boton, .fi-plan > .bl-boton { width: 100%; }
+    .fi-papel { transform: none; } .fi-papel h3 { font-size: 25px; } .fi-papel :is(th, td) { padding: 4px; font-size: 14px; } .fi-papel ol > li { font-size: 17px; }
+    /* En el celular, la hoja muestra cuatro premios y tres columnas. En el papel sale entera. */
+    .fi-papel :is(th, td):nth-child(1) { width: 10%; } .fi-papel :is(th, td):nth-child(4) { width: 23%; } .fi-papel :is(th, td):nth-child(5) { display: none; }
+    .fi-papel tbody tr:nth-child(n + 4):not(:last-child) { display: none; }
+    .fi-minutos > li { grid-template-columns: 58px 58px minmax(0, 1fr); gap: 10px; padding: 12px; font-size: 18px; } .fi-minutos > li > b { height: 58px; font-size: 25px; border-radius: 14px; } .fi-minutos > li > .rango { font-size: 17px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .bl-gente > .fi-torta { animation: bl-asoma .7s var(--rebote) both; }
+    .viva .bl-gente > .fi-salta { animation: fi-salta .8s var(--rebote) .9s both; }
+    .viva .fi-salta .ll-cuerpo { animation: bl-salto .5s ease-in-out 1.8s 4; }
+    .viva .fi-parlante > .jug { transform-origin: 50% 100%; animation: fi-late .5s ease-in-out 1.4s 2; }
+    .bl-escena g { transform-box: fill-box; transform-origin: 50% 100%; }
+    .viva .fila { animation: fi-entra .5s var(--llega) calc(var(--i) * 170ms) both; }
+    .viva .busca { animation: fi-busca 2.6s ease-in-out .3s both; }
+    .viva .baila { animation: fi-baila .5s ease-in-out .5s 6; }
+    .viva .cae { animation: fi-cae .8s var(--llega) calc(var(--i) * 190ms) both; }
+    .viva .mezcla { animation: fi-mezcla .36s ease-in-out 1.6s 6; }
+  }
+  @keyframes fi-salta { from { transform: translateY(62%); } }
+  @keyframes fi-late { 50% { transform: scale(1.12, 1.07); } }
+  @keyframes fi-entra { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes fi-busca { 0% { transform: translate(-130%, -6%); } 40% { transform: translate(130%, -6%); } 75% { transform: translateY(-14%); } }
+  @keyframes fi-baila { 50% { transform: translateY(-4%) rotate(1.6deg); } }
+  @keyframes fi-cae { from { opacity: 0; transform: translateY(-160px) rotate(-60deg); } }
+  @keyframes fi-mezcla { 25% { transform: rotate(-5deg); } 75% { transform: rotate(5deg); } }
+  /* Al imprimir sale una sola cosa: la hoja del sorteo, entera en una cara. Entra en A4 y en carta. */
+  @page { margin: 10mm; }
+  @media print {
+    html, body, .blog { margin: 0 !important; padding: 0 !important; max-width: none !important; min-height: 0 !important; background: #fff !important; }
+    body > :not(main), .blog > :not(.fi-hoja), .fi-hoja > :not(.fi-papel) { display: none !important; }
+    .fi-hoja { width: 100%; margin: 0; }
+    .fi-papel { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; transform: none; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .fi-papel h3 { font-size: 26pt; } .fi-papel h4 { font-size: 17pt; } .fi-papel ol > li { font-size: 15.5pt; } .fi-papel th { padding: 6px 8px; font-size: 12pt; } .fi-papel td { height: 10.6mm; font-size: 11pt; } .fi-papel .fi-regalo { width: 27mm; margin-top: 0; }
+    .fi-papel tbody tr:nth-child(n) { display: table-row !important; } .fi-papel :is(th, td):nth-child(5) { display: table-cell !important; }
+  }
+  /* Con muy poco alto, como el zoom al 200 por ciento en una laptop o un celular acostado, la tecla se ve sin bajar. */
+  @media (max-height: 480px) { .bl-gente.fi-fiesta { --ancho: 40px; min-height: 76px; padding-top: 0; } .bl-gente > .fi-torta { width: 78px; } .bl-gente > .fi-salta { bottom: 22px; width: 54px; margin-left: -4px; } }
+  /* Con la cara de antes, en un celular corto se achican las letras y la tecla queda en un renglon: asi se ve sin bajar. */
+  @media (max-width: 389px) and (max-height: 700px) { body:not(.sitio) .viva h1 { font-size: 30px; } body:not(.sitio) .viva > p { font-size: 17px; } body:not(.sitio) .viva > .bl-tecla { min-height: 64px; padding-inline: 10px; font-size: 21px; } body:not(.sitio) .bl-gente.fi-fiesta { min-height: calc(var(--ancho) * 1.8); } }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <div class="fi-patio" aria-hidden="true"><picture><source srcset="/juegos/mundo/pinata-light.webp" media="(prefers-color-scheme: light)"><img src="/juegos/mundo/pinata.webp" width="1280" height="720" alt=""></picture></div>
+  <h1>Un sorteo en tu fiesta, en diez minutos</h1>
+  <h1 lang="en">A door prize drawing, in ten minutes</h1>
+  <p>Aunque sea mañana y nunca lo hayas hecho. Con varios premios, gente que se va antes y gente sin celular.</p>
+  <p lang="en">Even if it is tomorrow and you have never done one. With several prizes, guests who leave early and guests with no phone.</p>
+  <div class="bl-gente fi-fiesta" aria-hidden="true">
+    <span class="extra" style="--i:0"><dibujo-persona nombre="Maya"></dibujo-persona></span>
+    <span style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona></span>
+    <span class="fi-salta"><dibujo-llama pose="festeja"></dibujo-llama></span>
+    <span class="fi-torta"><img class="jug" src="/premios/torta.webp" width="256" height="256" alt=""></span>
+    <span class="fi-derecha" style="--i:2"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span class="otra" style="--i:3"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span class="extra fi-parlante" style="--i:4"><img class="jug" src="/premios/parlante.webp" width="256" height="256" alt=""></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear ahora</a><a lang="en">Draw now</a>
+</section>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Hoy, hacé la lista</h2>
+    <h2 lang="en">Today, make the list</h2>
+    <p>Nombre y apellido de cada invitado. Si son chicos, el nombre y la inicial. Quien no tiene celular también juega: alcanza con estar en la lista.</p>
+    <p lang="en">First and last name of every guest. For kids, first name and initial. People with no phone play too: being on the list is enough.</p>
+    <p class="bl-dato">¿Es la fiesta de fin de año de la empresa? Pedile la lista a quien lleva el personal.</p>
+    <p lang="en">Is it the company end of year party? Ask HR for the list.</p>
+    <p class="bl-dato">Guardala en un mensaje para vos. Mañana la pegás en <b>Traé a tu gente</b>.</p>
+    <p lang="en">Save it in a message to yourself. Tomorrow, paste it in <b>Bring your people</b>.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="50" y="30" width="380" height="356" rx="26"/><rect class="v" x="50" y="18" width="380" height="356" rx="26"/>
+      <g class="fila" style="--i:0"><dibujo-persona nombre="Ana" x="70" y="30" width="62" height="62"></dibujo-persona><text x="146" y="72">Ana Flores</text><path class="ya" d="M372 62l8-8 10 10 20-22 8 8-28 30z"/></g>
+      <g class="fila" style="--i:1"><dibujo-persona nombre="Hugo" x="70" y="97" width="62" height="62"></dibujo-persona><text x="146" y="139">Hugo Choque</text><path class="ya" d="M372 129l8-8 10 10 20-22 8 8-28 30z"/></g>
+      <g class="fila" style="--i:2"><dibujo-persona nombre="Maya" x="70" y="164" width="62" height="62"></dibujo-persona><text x="146" y="206">Maya Cruz</text><path class="ya" d="M372 196l8-8 10 10 20-22 8 8-28 30z"/></g>
+      <g class="fila" style="--i:3"><dibujo-persona nombre="Omar" x="70" y="231" width="62" height="62"></dibujo-persona><text x="146" y="273">Omar Ortiz</text><path class="ya" d="M372 263l8-8 10 10 20-22 8 8-28 30z"/></g>
+      <g class="fila" style="--i:4"><dibujo-persona nombre="Yola" x="70" y="298" width="62" height="62"></dibujo-persona><text x="146" y="330">Yola Tarqui</text><text x="146" y="354" style="font-size:18px;font-weight:700">sin celular</text><text lang="en">no phone</text><path class="ya" d="M372 330l8-8 10 10 20-22 8 8-28 30z"/></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Decidí qué pasa si alguien ya se fue</h2>
+    <h2 lang="en">Decide what happens if someone already left</h2>
+    <p>Pasa más de lo que parece. Con 50 invitados y 5 premios, si ya se fueron 10, siete de cada diez veces le toca un premio a alguien que no está.</p>
+    <p lang="en">It happens more than you think. With 50 guests and 5 prizes, if 10 already left, 7 times out of 10 a prize goes to someone who is gone.</p>
+    <div class="fi-dos">
+      <div><b>Hay que estar para ganar</b><b lang="en">Must be present to win</b><span>Si ya se fue, se sortea de nuevo. Sirve si el premio es para esa noche.</span><span lang="en">If they left, you draw it again. Best when the prize is for that same night.</span></div>
+      <div><b>Se lo guardás</b><b lang="en">Keep it for them</b><span>Sirve en la fiesta del trabajo. Mañana se lo das.</span><span lang="en">Best at the office party. Hand it over tomorrow.</span></div>
+    </div>
+    <p class="bl-dato">Las dos valen. Lo que trae problemas es decidirlo después.</p>
+    <p lang="en">Both are fine. The trouble starts when you decide it afterwards.</p>
+  </div>
+  <div class="bl-escena tarde al-borde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g><dibujo-llama pose="preocupa" x="-44" y="36" width="276" height="276"></dibujo-llama></g>
+      <g class="busca"><dibujo-cosa cual="parlante" x="170" y="100" width="146" height="146"></dibujo-cosa></g>
+      <dibujo-persona nombre="Ana" x="-8" y="274" width="130" height="130"></dibujo-persona><dibujo-persona nombre="Hugo" x="84" y="274" width="130" height="130"></dibujo-persona>
+      <dibujo-cosa cual="silla" x="184" y="266" width="122" height="122"></dibujo-cosa>
+      <dibujo-persona nombre="Omar" x="272" y="274" width="130" height="130"></dibujo-persona><dibujo-persona nombre="Sara" x="362" y="274" width="130" height="130"></dibujo-persona>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-sec fi-hoja" id="hoja">
+  <div class="fi-cabeza">
+    <div>
+      <span class="bl-n">3</span>
+      <h2>Imprimí esta hoja</h2>
+      <h2 lang="en">Print this sheet</h2>
+      <p>Trae las reglas del sorteo para leer en voz alta y el lugar para anotar quién ganó. ¿Sin impresora? Leelas desde el celular.</p>
+      <p lang="en">It has the door prize rules to read out loud and the space to write down who won. No printer? Read them from your phone.</p>
+      <button type="button" class="bl-boton" data-imprimir>Imprimir la hoja</button><button lang="en">Print the sheet</button>
+    </div>
+    <figure class="bl-foto"><img src="/blog/hoja-del-sorteo-impresa.webp" srcset="/blog/hoja-del-sorteo-impresa-640.webp 640w, /blog/hoja-del-sorteo-impresa.webp 1200w" sizes="(max-width: 899px) 94vw, 600px" width="1200" height="800" loading="lazy" decoding="async" alt="La hoja de un sorteo impresa, con cinco reglas para leer en voz alta y la lista de premios"></figure>
+    <figure lang="en"><img src="/blog/door-prize-sheet-printed.webp" srcset="/blog/door-prize-sheet-printed-640.webp 640w, /blog/door-prize-sheet-printed.webp 1200w" sizes="(max-width: 899px) 94vw, 600px" width="1200" height="800" loading="lazy" decoding="async" alt="A printed prize draw sheet, with five rules to read out loud and the list of prizes"></figure>
+  </div>
+  <article class="fi-papel">
+    <img class="jug fi-regalo" src="/premios/sorpresa.webp" width="256" height="256" decoding="async" alt="">
+    <h3>La hoja del sorteo</h3>
+    <h3 lang="en">The draw sheet</h3>
+    <div class="fi-datos"><span>Fecha</span><span lang="en">Date</span><span>Personas en la lista</span><span lang="en">People on the list</span></div>
+    <h4>Leelo en voz alta</h4>
+    <h4 lang="en">Read this out loud</h4>
+    <ol>
+      <li><span>Participar es gratis. Juegan todos los de la lista.</span><span lang="en">It is free. Everyone on the list is in.</span></li>
+      <li><span>Cada persona gana una sola vez.</span><span lang="en">Each person can win only once.</span></li>
+      <li><span>Vamos del premio más chico al más grande.</span><span lang="en">We go from the smallest prize to the biggest.</span></li>
+      <li><div><span>Si sale tu nombre y no estás:</span><span lang="en">If your name comes up and you are not here:</span><div class="fi-cajas"><span>se sortea de nuevo</span><span lang="en">we draw it again</span><span>te lo guardamos</span><span lang="en">we keep it for you</span></div></div></li>
+      <li><span>¿Falta alguien en la lista? Avisen ahora, porque después no se cambia.</span><span lang="en">Is anyone missing from the list? Say it now, because it will not change later.</span></li>
+    </ol>
+    <table>
+      <thead><tr><td></td><th scope="col">Premio</th><th lang="en">Prize</th><th scope="col">Ganó</th><th lang="en">Winner</th><th scope="col">¿Estaba?</th><th lang="en">Here?</th><th scope="col">Entregado</th><th lang="en">Given</th></tr></thead>
+      <tbody><tr><td>1</td><td></td><td></td><td></td><td></td></tr><tr><td>2</td><td></td><td></td><td></td><td></td></tr><tr><td>3</td><td></td><td></td><td></td><td></td></tr><tr><td>4</td><td></td><td></td><td></td><td></td></tr><tr><td>5</td><td></td><td></td><td></td><td></td></tr><tr><td>6</td><td></td><td></td><td></td><td></td></tr><tr><td>7</td><td></td><td></td><td></td><td></td></tr><tr><td>8</td><td></td><td></td><td></td><td></td></tr><tr><td>9</td><td></td><td></td><td></td><td></td></tr><tr><td>10</td><td>El grande:</td><td lang="en">The big one:</td><td></td><td></td><td></td></tr></tbody>
+    </table>
+    <div class="fi-datos"><span>Hizo el sorteo</span><span lang="en">Draw made by</span><span>Testigo</span><span lang="en">Witness</span></div>
+    <small>tinkazo.app</small>
+  </article>
+</section>
+
+<section class="bl-sec fi-plan" id="plan">
+  <span class="bl-n">4</span>
+  <h2>En la fiesta, minuto a minuto</h2>
+  <h2 lang="en">At the party, minute by minute</h2>
+  <p>Antes de que lleguen: probá el sonido con un ejemplo, entrá con tu cuenta de Google, pegá la lista y cargá los premios, con el grande al final.</p>
+  <p lang="en">Before people arrive: test the sound with a sample, sign in with Google, paste the list and add the prizes, with the big one last.</p>
+  <ol class="fi-minutos">
+    <li><b>0</b><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Bajá la música y mostrá los premios. El grande también.</span><span lang="en">Turn the music down and show the prizes. The big one too.</span></li>
+    <li><b>1</b><img class="jug" src="/premios/libreta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Leé las reglas de la hoja.</span><span lang="en">Read the rules on the sheet.</span></li>
+    <li><b>2</b><img class="jug" src="/premios/lentes.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Mostrá la lista en la pantalla. ¿Falta alguien?</span><span lang="en">Show the list on the screen. Is anyone missing?</span></li>
+    <li><b>3</b><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Tocá <b>Sortear</b>. El juego empieza en más o menos un minuto.</span><span lang="en">Tap <b>Draw</b>. The game starts in about a minute.</span></li>
+    <li><b class="rango">4 a 7</b><b lang="en">4 to 7</b><img class="jug" src="/premios/taza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Los premios chicos, uno por minuto. Aplausos para cada uno.</span><span lang="en">The small prizes, one per minute. Applause for each one.</span></li>
+    <li class="grande"><b>8</b><img class="jug" src="/premios/tele.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>El premio grande. Redoble de tambores en la mesa.</span><span lang="en">The big prize. Drum roll on the table.</span></li>
+    <li><b>9</b><img class="jug" src="/premios/sorpresa.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>¿Alguien no estaba? Hacé lo que dijiste en las reglas.</span><span lang="en">Was someone not here? Do what you said in the rules.</span></li>
+    <li><b>10</b><img class="jug" src="/premios/camara.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><span>Foto con todos. Mandá el resultado al grupo.</span><span lang="en">Group photo. Send the result to the group.</span></li>
+  </ol>
+  <p>Es con 5 premios. Por cada premio más, sumá un minuto. Si hay que sortear uno de nuevo, sumá dos.</p>
+  <p lang="en">This is for 5 prizes. Add one minute for each extra prize. If one has to be drawn again, add two.</p>
+  <a class="bl-boton" href="/blog/carrera-con-nombres#relato">Qué decir en el micrófono</a><a lang="en">What to say on the mic</a>
+  <figure class="bl-foto fi-juego"><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 899px) 94vw, 680px" width="1280" height="720" loading="lazy" decoding="async" alt="Una ruleta con dieciocho nombres en una feria de noche, con la gente mirando"><figcaption>Poné un juego corto en los premios chicos, como la ruleta, y guardá la carrera de llamas para el grande. ¿No hay proyector? Alcanza con tu celular y una voz fuerte.</figcaption></figure>
+  <figure lang="en"><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 899px) 94vw, 680px" width="1280" height="720" loading="lazy" decoding="async" alt="A wheel with eighteen names at a night fair, with people watching"><figcaption>Use a short game for the small prizes, like the wheel, and save the llama race for the big one. No projector? Your phone and a loud voice are enough.</figcaption></figure>
+</section>
+
+<section class="bl-paso" id="no-esta">
+  <div>
+    <span class="bl-n">5</span>
+    <h2>¿Quien ganó no está?</h2>
+    <h2 lang="en">The winner is not there?</h2>
+    <p>Mostrá primero todos los premios. Después tocá <b>No está</b>, confirmá y tocá <b>Sortear</b> otra vez. Se sortea solo ese premio, y los demás se quedan con el suyo.</p>
+    <p lang="en">Show all the prizes first. Then tap <b>Not here</b>, confirm, and tap <b>Draw</b> again. Only that prize is drawn, and everyone else keeps theirs.</p>
+    <p class="bl-dato">Un truco: antes de sortear, sacá de la lista a quien ya se fue.</p>
+    <p lang="en">A tip: before the draw, take anyone who already left off the list.</p>
+  </div>
+  <div class="bl-escena rosa al-borde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <dibujo-cosa cual="silla" x="2" y="222" width="152" height="152"></dibujo-cosa>
+      <dibujo-persona nombre="Omar" gesto="saluda" x="322" y="242" width="164" height="164"></dibujo-persona>
+      <g class="baila fi-gano"><dibujo-persona nombre="Rosa" gesto="gana" premio="parlante" x="92" y="70" width="310" height="310"></dibujo-persona></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="papelitos">
+  <div>
+    <h2>¿Sin internet? Con papelitos</h2>
+    <h2 lang="en">No internet? Use paper slips</h2>
+    <ol class="bl-numeros">
+      <li><span>Un nombre por papelito, todos iguales y de la misma hoja.</span><span lang="en">One name per slip, all the same size and from the same sheet.</span></li>
+      <li><span>Contalos en voz alta. Tiene que dar lo mismo que la lista.</span><span lang="en">Count them out loud. It has to match the list.</span></li>
+      <li><span>Doblalos igual, a la bolsa, y a mezclar.</span><span lang="en">Fold them the same way, put them in the bag and mix.</span></li>
+      <li><span>Que saque alguien que no juega, sin mirar. Uno por premio, en fila y sin abrir.</span><span lang="en">Someone who is not playing picks without looking. One per prize, in a row and still folded.</span></li>
+      <li><span>El primero es el premio grande. Abrilos empezando por el último.</span><span lang="en">The first one is the big prize. Open them starting with the last.</span></li>
+    </ol>
+    <p class="bl-dato">Así el grande ya tiene ganador antes de abrir el primero. Nadie lo pierde por ganar uno chico.</p>
+    <p lang="en">That way the big prize has a winner before you open any. Nobody loses it by winning a small one.</p>
+    <p class="bl-dato">¿Quien salió ya se fue? Sacá otro papelito para ese premio, o guardáselo. Lo que hayas dicho antes.</p>
+    <p lang="en">Did that person already leave? Draw another slip for that prize, or keep it for them. Whatever you said before.</p>
+    <a class="bl-boton" href="/blog/tombola-con-nombres#papelitos">Imprimir los papelitos</a><a lang="en">Print the slips</a>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g class="cae" style="--i:0"><dibujo-cosa cual="papelito" x="60" y="26" width="104" height="104" transform="rotate(-18 112 78)"></dibujo-cosa></g>
+      <g class="cae" style="--i:1"><dibujo-cosa cual="papelito" x="318" y="30" width="104" height="104" transform="rotate(16 370 82)"></dibujo-cosa></g>
+      <g class="cae" style="--i:2"><dibujo-cosa cual="papelito" x="190" y="4" width="100" height="100" transform="rotate(-5 240 54)"></dibujo-cosa></g>
+      <g class="cae" style="--i:3"><dibujo-cosa cual="papelito" x="140" y="84" width="96" height="96" transform="rotate(12 188 132)"></dibujo-cosa></g>
+      <g class="cae" style="--i:4"><dibujo-cosa cual="papelito" x="252" y="88" width="96" height="96" transform="rotate(-14 300 136)"></dibujo-cosa></g>
+      <g class="mezcla"><dibujo-cosa cual="bolsa" x="110" y="124" width="262" height="262"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Lo que te van a decir</h2>
+  <h2 lang="en">What people will say</h2>
+  <ul>
+    <li><img class="jug" src="/premios/taza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Gané la taza y me perdí la tele</h3><h3 lang="en">I won the mug and missed the TV</h3><p>No te la perdiste. Todos los ganadores se deciden con el mismo número, y se muestran en el orden en que cargaste los premios. Por eso el grande va al final.</p><p lang="en">You did not miss it. The same number decides all the winners, and they are shown in the order you added the prizes. That is why the big one goes last.</p></li>
+    <li><img class="jug" src="/premios/libreta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>No estaba en la lista</h3><h3 lang="en">I was not on the list</h3><p>Por eso la mostramos antes. Una vez que empieza, no se toca.</p><p lang="en">That is why we showed it first. Once it starts, it does not change.</p></li>
+    <li><img class="jug" src="/premios/gorra.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Siempre gana la misma persona</h3><h3 lang="en">The same person always wins</h3><p>Hoy cada persona gana una sola vez.</p><p lang="en">Tonight each person wins only once.</p></li>
+    <li><img class="jug" src="/premios/credencial.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Los jefes también juegan?</h3><h3 lang="en">Are the bosses playing too?</h3><p>Decidilo antes. Queda mejor si no juegan y ponen un premio.</p><p lang="en">Decide before you start. It looks better if they sit out and give a prize.</p></li>
+    <li><img class="jug" src="/premios/celular.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Estoy trabajando y no puedo ir</h3><h3 lang="en">I am working and cannot make it</h3><p>Si dijiste que los premios se guardan, dejá su nombre en la lista. Mandale el enlace y lo ve en vivo desde su celular.</p><p lang="en">If you said prizes are kept, leave their name on the list. Send them the link and they can watch it live on their phone.</p></li>
+    <li><img class="jug" src="/premios/peluche.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Vine con mi familia</h3><h3 lang="en">I came with my family</h3><p>Un nombre por persona o uno por familia. Elegí una sola forma y decilo antes de empezar.</p><p lang="en">One name per person or one per family. Pick one way and say it before you start.</p></li>
+    <li><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y los impuestos?</h3><h3 lang="en">What about taxes?</h3><p>En Estados Unidos, una tarjeta de regalo del trabajo cuenta como sueldo, por chica que sea. En Bolivia, un premio del trabajo cuenta para el RC-IVA. Preguntale a quien lleva las cuentas.</p><p lang="en">In the United States, a gift card from work counts as pay, however small. Ask whoever runs payroll.</p></li>
+    <li><dibujo-cosa cual="lupa"></dibujo-cosa><h3>¿Cómo sé que no está arreglado?</h3><h3 lang="en">How do I know it is not fixed?</h3><p>Quien gana sale de un número público que nadie conoce antes. Cualquiera lo puede comprobar.</p><p lang="en">The winner comes from a public number nobody knows in advance. Anyone can check it.</p><a class="bl-boton" href="/como-funciona.html">Cómo funciona</a><a lang="en">How it works</a></li>
+  </ul>
+</section>
+
+<section class="bl-sec" id="mensajes">
+  <h2>Para mandar al grupo</h2>
+  <h2 lang="en">Messages for the group</h2>
+  <div class="fi-chat">
+    <div class="bl-copiar" data-copiar>
+      <div class="fi-parada" aria-hidden="true"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></div>
+      <h3>Un día antes</h3>
+      <h3 lang="en">The day before</h3>
+      <p>Mañana en la fiesta hay sorteo. Participar es gratis. Si venís, ya estás en la lista. ¿Falta alguien? Avisame hoy.</p>
+      <p lang="en">There is a prize draw at the party tomorrow. It is free. If you are coming, you are already on the list. Is anyone missing? Tell me today.</p>
+      <button type="button" class="bl-boton" data-mandar>Mandar este</button><button lang="en">Send this one</button>
+      <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+      <p lang="en">Copied. Paste it in your group.</p>
+    </div>
+    <div class="bl-copiar" data-copiar>
+      <h3>Al terminar</h3>
+      <h3 lang="en">When it is over</h3>
+      <p>¡Ya tenemos ganadores! Va la foto de la hoja con quién se llevó cada premio. ¿Te falta recoger el tuyo? Escribime.</p>
+      <p lang="en">We have our winners! Here is a photo of the sheet with who got each prize. Still need to pick yours up? Text me.</p>
+      <button type="button" class="bl-boton" data-mandar>Mandar este</button><button lang="en">Send this one</button>
+      <p class="bl-copiado" hidden>Copiado. Pegalo en tu grupo.</p>
+      <p lang="en">Copied. Paste it in your group.</p>
+    </div>
+  </div>
+</section>
+
+<section class="bl-mundo" id="cierre" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Poné tu lista y sorteá</h2>
+  <h2 lang="en">Add your list and draw</h2>
+  <p>Participar es gratis. Si querés verlo antes, hay un ejemplo listo.</p>
+  <p lang="en">Taking part is free. If you want to see it first, there is an example ready.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="bl-llama otra"><dibujo-llama pose="anima"></dibujo-llama></span>
+    <span class="extra fi-cosa" style="--i:0"><img class="jug" src="/premios/medias.webp" width="256" height="256" alt=""></span>
+    <span style="--i:1"><dibujo-persona nombre="Yola"></dibujo-persona></span>
+    <span class="extra fi-cosa" style="--i:2"><img class="jug" src="/premios/taza.webp" width="256" height="256" alt=""></span>
+    <span class="bl-oro" style="--i:3"><dibujo-persona nombre="Rosa" gesto="gana" premio="canasta"></dibujo-persona></span>
+    <span class="extra fi-cosa" style="--i:4"><img class="jug" src="/premios/parlante.webp" width="256" height="256" alt=""></span>
+    <span style="--i:5"><dibujo-persona nombre="Omar"></dibujo-persona></span>
+    <span class="extra fi-cosa" style="--i:6"><img class="jug" src="/premios/torta.webp" width="256" height="256" alt=""></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Sortear ahora</a><a lang="en">Draw now</a>
+  <a class="bl-boton" href="/?demo=wheel">Ver un ejemplo</a><a lang="en">See an example</a>
+</section>

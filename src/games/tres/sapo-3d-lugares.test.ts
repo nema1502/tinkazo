@@ -8,7 +8,8 @@ import { aplicarPose, crearMapa } from "./camara";
 import { anchoCajon, camaraDeLaUltima, camaraDelSapo, camaraDelTiro, conCielo, FOV, fondoCajon, lugarDelMundo, perfilDeLaUltima, perfilDelTiro, perfilSapo, PILA, pisoLibre, proyectorDe } from "./sapo-3d";
 import { cajaDePersona, camaraDeLaFiesta, caraDePersona, lugaresDeLaFiesta, type ZonaLibre } from "./sapo-3d-final";
 import { PISO_Y } from "./sapo-3d-patio";
-import { personaDelSapo, quienesMiran, TOPE_GENTE, type MomentoDeLaGente } from "./sapo-3d-gente";
+import { penumbraDelSapo, personaDelSapo, quienesMiran, TOPE_GENTE, type MomentoDeLaGente } from "./sapo-3d-gente";
+import { EN_PENUMBRA } from "../pixi/salida";
 import { alCostadoDeQuienGano, FIESTA, JUNTO_A_LA_PILA, medioDelFondo, quienVaDonde, TABLAS, tablasPara, type Lugar } from "./sapo-3d-lugares";
 
 /**
@@ -281,6 +282,14 @@ describe("lo que hacen, y que ninguna se va", () => {
     return personaDelSapo(i, { de: L.de[i] as Lugar, a: L.a[i] as Lugar, tam: L.tam }, m, sale);
   };
 
+  it("con la última argolla en el aire nadie pone cara de perder: quien espera hasta la corona festeja con todos", () => {
+    const hace = (t: number, ultima: number, sale: number): string => quien(12, 3, momento(t, { ultima, adentro: t >= ultima ? ultima : -1 }), sale).hace;
+    for (let t = 19; t < 20; t += 0.05) expect(hace(t, 20, 20.5)).not.toBe("asusta");
+    for (let t = 20.2; t < 22; t += 0.05) expect(hace(t, 20, 20.5)).toBe("festeja");
+    // Con un susto de antes, sí.
+    expect(hace(10.2, 20, 10.5)).toBe("asusta");
+  });
+
   it("con un golpe saltan todas igual, con el coro alientan, y festejan recién cuando cayó la última argolla", () => {
     const golpes = [{ t: 6 }];
     for (let i = 0; i < 12; i++) {
@@ -303,6 +312,19 @@ describe("lo que hacen, y que ninguna se va", () => {
     const alto = Math.max(...Array.from({ length: 40 }, (_, k) => quien(40, 20, momento(1.2 + k * 0.02), 1.2).salta));
     expect(alto).toBeGreaterThan(0.1);
     expect(quien(40, 20, momento(3), 1.2)).toMatchObject({ salta: 0, ...(({ x, z }) => ({ x, z }))(quien(40, 20, momento(0))) });
+  });
+
+  it("con el golpe se agarra la cara, y la que se salva festeja recién cuando la argolla se va", () => {
+    const L = lugaresDe(12, p), casi = (t: number): string => personaDelSapo(3, { de: L.de[3] as Lugar, a: L.a[3] as Lugar, tam: L.tam }, momento(t), undefined, [10]).hace;
+    expect([casi(9.2), casi(9.5), casi(9.95), casi(10.3)]).toEqual(["mira", "asusta", "asusta", "alienta"]);
+    expect([quien(12, 3, momento(9.5), 10).hace, quien(12, 3, momento(10.9), 10).hace]).toEqual(["asusta", "mira"]);
+  });
+
+  it("queda en penumbra cuando su ranita ya está en el agua, y todas vuelven a la luz cuando cae la última argolla", () => {
+    expect(penumbraDelSapo(Infinity, momento(30))).toBe(0);
+    expect(penumbraDelSapo(10, momento(10.6))).toBe(0);
+    expect(penumbraDelSapo(10, momento(12))).toBeCloseTo(EN_PENUMBRA);
+    expect(penumbraDelSapo(10, momento(20.5, { adentro: 20 }))).toBe(0);
   });
 
   it("a la ronda se va de un salto, por arriba de las demás y sin saltos de lugar", () => {

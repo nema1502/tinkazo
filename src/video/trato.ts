@@ -2,6 +2,7 @@
 
 import type { FiguraDelJuego, JuegoEnVideo } from "../games/para-el-video";
 import type { Lang } from "../idioma";
+import type { VESTIDOR } from "../personajes/clave";
 import type { Beacon, Game } from "../state";
 
 /** Lo que la página le deja al cuarto. */
@@ -10,6 +11,10 @@ export interface PedidoAlCuarto {
   readonly participantes: readonly string[];
   /** La lista entera del sorteo: de ella sale la cara de cada persona, aunque en este juego ya no estén todas. */
   readonly lista: readonly string[];
+  /** Lo que eligió quien está adentro (`src/vestidor/`). El cuarto tiene sus propias piezas, y sin esto saldría con el personaje de su nombre. */
+  readonly personajes?: typeof VESTIDOR;
+  /** Las caras de la página: la de un gesto con unos lentes elegidos se arma allá recién al vestir a alguien (`src/vestidor/codigo.ts`). */
+  readonly caras?: Readonly<Record<string, string>>;
   readonly ganadores: readonly number[];
   readonly ronda: Beacon;
   readonly idioma: Lang;
@@ -67,6 +72,6 @@ export interface SalaDelJuego {
 export const PEDIDO = "tinkazoCuarto";
 
 /** Los juegos que ya saben salir en el video. Los demás llegan en micro. */
-export const SALEN_EN_EL_VIDEO = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"] as const satisfies readonly Game[];
+export const SALEN_EN_EL_VIDEO = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas", "salar"] as const satisfies readonly Game[];
 export type SaleEnElVideo = (typeof SALEN_EN_EL_VIDEO)[number];
 export const saleEnElVideo = (juego: Game): juego is SaleEnElVideo => (SALEN_EN_EL_VIDEO as readonly Game[]).includes(juego);

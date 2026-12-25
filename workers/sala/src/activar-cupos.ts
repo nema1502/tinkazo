@@ -90,6 +90,8 @@ export function crearTablasDeActivar(sql: Ejecutar, ahora: number = Date.now(), 
   // (null), y la columna se les suma una vez sin tocarlas.
   const deLaNota = sql<{ name: string }>("PRAGMA table_info(activar_nota)").map((columna) => columna.name);
   if (!deLaNota.includes("cuentas")) sql("ALTER TABLE activar_nota ADD COLUMN cuentas INTEGER");
+  // Con qué hora de abrir y de sorteo se firmó el evento (`horarioDelEvento`). Null en lo firmado antes de que se guardara.
+  for (const hora of ["abre_ms", "sorteo_ms"]) if (!deLaNota.includes(hora)) sql(`ALTER TABLE activar_nota ADD COLUMN ${hora} INTEGER`);
   // Dato histórico del cambio, guardado al desplegar. La activación no lo lee: no habilita una campaña de cuentas sin su nota.
   sql("CREATE TABLE IF NOT EXISTS activar_corte (clave TEXT PRIMARY KEY, ms INTEGER NOT NULL)");
   sql("INSERT OR IGNORE INTO activar_corte (clave, ms) VALUES ('cuentas', ?)", corteFijo ?? ahora);
@@ -374,6 +376,51 @@ export function guardarCampanaDeCuenta(sql: Ejecutar, a: CampanaParaGuardar): { 
     }
   }
   return { ok: true };
+}
+
+/** El evento que se quiere activar con sus horas. `abreMs` es null si el texto no la dice de una forma que se entienda. */
+export interface HorarioParaActivar {
+  nota: string;
+  evento: string;
+  abreMs: number | null;
+  sorteoMs: number;
+}
+
+/** Hasta cuánto después de abrir se puede correr el sorteo de un evento ya activado: lo mismo que deja el panel al armarlo. */
+export const SORTEO_DESPUES_DE_ABRIR_MS = 12 * 3_600_000;
+
+/**
+ * Si este evento se puede activar con esta hora de abrir y de sorteo. Un pago sirve a un solo evento, y un evento abre una sola vez:
+ * con otra hora de abrir es otra campaña, con su propio pago. El sorteo sí se corre, porque un acto se atrasa: hasta
+ * `SORTEO_DESPUES_DE_ABRIR_MS` después de abrir y mientras el evento no esté sellado. Si la hora de abrir no se sabe de los dos lados,
+ * no se puede decir que sea el mismo rato y el sorteo tiene que ser el mismo. Las horas de antes las dice la campaña guardada en Tus
+ * campañas y, si no está, lo anotado junto con su nota (un texto puede firmarse sin entrar en la lista). Con `fijar`, si se puede,
+ * quedan anotadas: se pide justo antes de entregar la firma, y como el objeto atiende de a uno, de dos pedidos a la vez con horas de
+ * abrir distintas pasa uno solo.
+ */
+export function horarioDelEvento(sql: Ejecutar, a: HorarioParaActivar & { fijar: boolean; ahora: number }): boolean {
+  type Horas = { abre_ms: number | null; sorteo_ms: number | null };
+  const guardada =
+    sql<Horas>("SELECT abre_ms, sorteo_ms FROM campanas_de_cuenta WHERE evento = ? AND hasta_ms >= ?", a.evento, a.ahora)[0] ??
+    sql<Horas>("SELECT abre_ms, sorteo_ms FROM activar_nota WHERE nota = ? AND evento = ? AND hasta >= ?", a.nota, a.evento, a.ahora)[0];
+  const abria = guardada?.abre_ms ?? null;
+  if (abria !== null && a.abreMs !== null && abria !== a.abreMs) return false;
+  const sorteaba = guardada?.sorteo_ms ?? null;
+  if (sorteaba !== null && sorteaba !== a.sorteoMs) {
+    const mismoRato = abria !== null && a.abreMs !== null && a.sorteoMs <= abria + SORTEO_DESPUES_DE_ABRIR_MS;
+    if (!mismoRato || sql("SELECT 1 FROM eventos_sellados WHERE evento = ? AND hasta_ms >= ?", a.evento, a.ahora).length > 0) return false;
+  }
+  if (a.fijar) {
+    const anotar = "UPDATE activar_nota SET abre_ms = COALESCE(?, abre_ms), sorteo_ms = ? WHERE nota = ? AND evento = ?";
+    sql(anotar, a.abreMs, a.sorteoMs, a.nota, a.evento);
+  }
+  return true;
+}
+
+/** La firma guardada en Tus campañas para este mismo texto, de esta cuenta y este evento, o null. */
+export function firmaGuardada(sql: Ejecutar, a: { cuenta: string; evento: string; texto: string }): string | null {
+  const consulta = "SELECT firma FROM campanas_de_cuenta WHERE cuenta = ? AND evento = ? AND texto = ?";
+  return sql<{ firma: string }>(consulta, a.cuenta, a.evento, a.texto)[0]?.firma ?? null;
 }
 
 /**

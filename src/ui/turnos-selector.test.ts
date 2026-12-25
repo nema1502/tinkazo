@@ -301,6 +301,26 @@ describe("con ?modo=amigo, el botón de la guía de Amigo secreto", () => {
     expect($("modo-botones").dataset.modo).toBe(queda);
   });
 
+  it.each([["turnos", "btn-modo-sorteo"], ["amigo", "btn-turnos"]])("quien llegó con ?modo=%s sin # y elige otro sigue en la herramienta al recargar: la dirección lo dice", async (modo, id) => {
+    history.replaceState(null, "", `/?modo=${modo}&lang=es`);
+    const { turnos: m } = await montar(5);
+    document.body.dataset.vista = "app";
+    m.abrirConElModoPedido();
+    $(id).click();
+    expect(location.search + location.hash).toBe("?lang=es#sortear");
+  });
+
+  it.each([["Premios", "btn-modo-sorteo"], ["Amigo secreto", "btn-amigo"]])("con el enlace del grupo, sin # al final, después de tocar %s recargar sigue en la herramienta", async (_n, id) => {
+    history.replaceState({ momento: "mesa" }, "", "/?modo=turnos");
+    const { turnos: m } = await montar(5);
+    document.body.dataset.vista = "app";
+    m.abrirConElModoPedido();
+    $(id).click();
+    expect(location.search + location.hash).toBe("#sortear");
+    // El momento de la herramienta y de dónde se vino están en el historial: siguen ahí.
+    expect(history.state).toEqual({ momento: "mesa" });
+  });
+
   it("y quien llega con ?modo=turnos y toca Amigo secreto, también", async () => {
     history.replaceState(null, "", "/?modo=turnos#sortear");
     const { turnos: m } = await montar(5);

@@ -9,7 +9,7 @@ type Enganche = typeof import("./enganche");
 /** Otra carga de la página: el módulo empieza de cero, y lo de la pestaña sigue. */
 async function otraCarga(): Promise<Enganche> {
   vi.resetModules();
-  document.body.innerHTML = '<button id="tecla"><span>Sortear</span></button><button id="abre">Entrar</button><div class="wallet-notice bad"><button id="aviso">Probar de nuevo</button></div>';
+  document.body.innerHTML = '<button id="tecla"><span>Sortear</span></button><button id="abre">Entrar</button><div class="wallet-notice bad"><button id="aviso">Probar de nuevo</button></div><div id="seal-status"><button id="otra-cuenta">Usar otra cuenta</button></div>';
   const e = await import("./enganche");
   e.oirLosToques();
   return e;
@@ -30,6 +30,13 @@ describe("si la persona venía de Sortear", () => {
     expect(e.vieneDeLaTecla()).toBe(true);
     e = await otraCarga();
     expect(e.vieneDeLaTecla()).toBe(false);
+  });
+
+  it("los botones del error del sello siguen ese camino: Usar otra cuenta no es venir de otro lado", async () => {
+    const e = await otraCarga();
+    toca("tecla");
+    toca("otra-cuenta");
+    expect(e.vieneDeLaTecla()).toBe(true);
   });
 
   it("si venía de otro lado, o toca otra cosa en la página nueva, no", async () => {

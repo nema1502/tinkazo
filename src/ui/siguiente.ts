@@ -64,7 +64,7 @@ interface Toca {
 }
 
 /** Lo que tapa toda la página: lo que tapa la sala (`TAPA_LA_SALA`, también con la pantalla grande en camino) y lo suyo. */
-const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .cuenta-lista`;
+const SUPERPUESTOS = `${TAPA_LA_SALA}, .modal-back, .ent-velo, .cuenta-lista`;
 
 let segundos: () => number = () => 0;
 let listo = false;
@@ -144,8 +144,8 @@ export const barraActiva = (): boolean => listo && activa();
 
 /**
  * El botón de verdad que hace avanzar cada paso. En el 1, "Pegar lista". En el
- * 4, "Siguiente premio" si quedan lugares de este sorteo y, si no, "Compartir el
- * resultado" (`draw.ts` le pone a uno el color de la principal); en el ensayo, "Probar otro juego",
+ * 4, "Siguiente premio" si quedan lugares de este sorteo y, si no, "Otro
+ * sorteo" (`draw.ts` le pone a uno el color de la principal); en el ensayo, "Probar otro juego",
  * que es su final.
  *
  * Sin cuenta también: "Sellar la lista" abre la ventana para entrar, con su
@@ -164,14 +164,12 @@ function botonDe(paso: Paso): HTMLButtonElement | null {
       // «Compartir el resultado» no va (llevaría el reparto). Se decide por lo sellado y no por lo que se ve.
       const f = app.frozen;
       if (f && app.drawn && esAmigoSecreto(f, f.names.length, app.drawn.winners.length)) return null;
-      const sin = $<HTMLButtonElement>("btn-again-sin");
-      const comprobante = $<HTMLButtonElement>("btn-proof");
-      // Compartir primero si ya salieron todos: `draw.ts` (`showAgain`) le pone el color de la acción principal.
-      if (comprobante.classList.contains("primary")) return comprobante;
-      const sigue = $("again-row").style.display !== "none" && sin.style.display !== "none";
-      // Una tanda de un evento de la v3 todavía no se comparte: sin otro premio, la principal es mostrarla en grande, la misma que
-      // devuelve `showAgain` (`draw.ts`).
-      return sigue ? sin : esDeUnEvento(f) ? $<HTMLButtonElement>("btn-grande") : comprobante;
+      // Siguiente premio u Otro sorteo: `draw.ts` (`showAgain`) le pone el color de la principal a uno. Sin gente para otro premio, Otro
+      // sorteo es el que vuelve a la lista.
+      const principal = [$<HTMLButtonElement>("btn-again-sin"), document.getElementById("btn-again-nueva") as HTMLButtonElement | null].find((b) => b?.classList.contains("primary") && b.style.display !== "none");
+      if (principal && $("again-row").style.display !== "none") return principal;
+      // Una tanda de un evento de la v3 todavía no se comparte.
+      return $<HTMLButtonElement>(esDeUnEvento(f) ? "btn-grande" : "btn-proof");
     }
     case 3:
       return $<HTMLButtonElement>("btn-draw");

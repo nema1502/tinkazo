@@ -30,7 +30,7 @@ const direccion = (ruta, idioma) => `${idioma}/blog${ruta === "index" ? "" : `/$
  */
 /** La primera pantalla sola, a 1200 por 630: el título, la gente y la dirección en la tecla. Sin letras, la gente sola. */
 const HOJA = `
-  body > :not(main), .blog > :not(.bl-mundo), .bl-mundo ~ *, .bl-mundo > p { display: none !important; }
+  body > :not(main), .blog > :not(.bl-mundo), .bl-mundo ~ *, .bl-mundo > :is(p, .bl-boton) { display: none !important; }
   .blog { max-width: none !important; padding: 0 !important; }
   .blog > .bl-mundo:not(.bajo) { position: fixed; inset: 0; margin: 0; min-height: 0; padding: 48px 0 34px; border-radius: 0; }
   .bl-mundo h1 { max-width: 18ch; font-size: 84px; }

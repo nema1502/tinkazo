@@ -20,6 +20,7 @@ import { paraMostrar, ponerEtiquetas } from "../equipos/etiquetas";
 import { nombreDePersona, seCuentaPorPersona } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
 import { isTurnOrder } from "../modos/turnos";
+import { porSuNombre } from "../personajes-elegidos";
 import { isSecretSanta } from "../modos/amigo";
 import { mantenerDespierta, soltarDespierta } from "../ui/despierta";
 import type { ParaComprobar } from "../campana/comprobar-panel";
@@ -156,6 +157,8 @@ const MEDIR_AL_VOLVER_MS = 60_000;
 const SE_CORRIO_MS = 1_000;
 /** La lectura de la cadena sale repartida en este rato, para que cien celulares del mismo wifi no la pidan juntos. */
 const CADENA_EN_MS = 25_000;
+/** Cuánto espera la lista a que baje lo que viste a quienes eligieron su personaje. Si tarda más, cada quien sale con el de su nombre. */
+const VESTIR_MS = 1_500;
 /** Cuántas mudanzas de pizarra se siguen, como mucho. */
 const MUDANZAS = 20;
 
@@ -320,7 +323,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   let fallas = 0;
   /** Cuándo salió la última lectura que se entendió (reloj monótono): lo que trae es de ahí o de un poco después. */
   let leida = Number.NEGATIVE_INFINITY;
-  let lista: { h: string; lista: Lista } | null = null;
+  let lista: { h: string; c: string; lista: Lista } | null = null;
   let bajandoLista = "";
   let sorteo: Sorteo | null = null;
   let corriendo: Corriendo | null = null;
@@ -339,6 +342,21 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   let terminadaEn = 0;
   /** Cada show que arranca o se corta cambia el turno: lo que llega de uno anterior no hace nada. */
   let turno = 0;
+
+  /** Lo que viste a la gente, desde que una lista trae personajes elegidos (#849), y si ahora hay alguien vestido. */
+  let ropero: typeof import("../vestidor/registro") | null = null;
+  let vestidos = false;
+  /** Va antes de dibujar a nadie: así no se lo ve cambiar de ropa. */
+  const vestirALaGente = ({ m, n }: Pick<Lista, "m" | "n">): void => {
+    if (!ropero || (!m && !vestidos)) return;
+    vestidos = !!m;
+    ropero.vestirALaLista(m ? () => porSuNombre(m, n) : null);
+  };
+  const traerElRopero = async (): Promise<void> => {
+    if (ropero) return;
+    const baja = import("../vestidor/registro").then((r) => void (ropero = r)).catch(() => undefined);
+    await Promise.race([baja, new Promise((r) => window.setTimeout(r, VESTIR_MS))]);
+  };
 
   /* ---------------------------------------------------------------- lo que se ve */
 
@@ -642,6 +660,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       noCoincide: false,
     };
     ponerEtiquetas(new Map(l.lista.e ?? []), l.lista.q ? "personas" : "equipos");
+    vestirALaGente(l.lista);
     vestido?.lista(nombresALaVista(l.lista));
     app.frozen = null;
     app.drawn = null;
@@ -938,7 +957,11 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
       return;
     }
     const d = p.d as NonNullable<Pizarra["d"]>;
-    if (sorteo?.clave !== `${d.net}:${d.k}:${d.i}`) sorteo = empezarSorteo(p, lista);
+    if (sorteo?.clave !== `${d.net}:${d.k}:${d.i}`) {
+      // Alguien cambió de personaje justo antes del sello: se está leyendo la hoja nueva (`bajarLaLista`), y el sorteo empieza con ella.
+      if (lista.c !== (p.l?.c ?? "")) return;
+      sorteo = empezarSorteo(p, lista);
+    }
     const s = sorteo;
     // La sala se recargó sin saber que sus premios salían todos en un juego, y va de a uno: el celular también. Si estaba en el juego
     // que los junta, lo corta, porque su final nombra a quienes la sala todavía no mostró.
@@ -1000,16 +1023,27 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
   let proxima = 0;
 
   const bajarLaLista = async (l: NonNullable<Pizarra["l"]>): Promise<void> => {
-    if (lista?.h === l.h || bajandoLista === l.h) return;
-    bajandoLista = l.h;
+    const c = l.c ?? "", cual = l.h + c;
+    if ((lista && lista.h + lista.c === cual) || bajandoLista === cual) return;
+    bajandoLista = cual;
     const r = await leer({ id: l.i, clave: l.k }).catch(() => null);
-    if (bajandoLista === l.h) bajandoLista = "";
-    if (cerrada) return;
-    const nueva = r && typeof r !== "string" ? listaDe(r.contenido, l.h) : null;
+    const nueva = !cerrada && r && typeof r !== "string" ? listaDe(r.contenido, l.h) : null;
+    if (nueva?.m) await traerElRopero();
+    if (bajandoLista === cual) bajandoLista = "";
     // Si no es la de esa huella (la sala la está cambiando), la próxima pizarra trae la que vale.
-    if (!nueva || pizarra?.l?.h !== l.h) return;
-    lista = { h: l.h, lista: nueva };
-    if (!corriendo) ponerEtiquetas(new Map(nueva.e ?? []), nueva.q ? "personas" : "equipos");
+    if (cerrada || pizarra?.l?.h !== l.h) return;
+    if (!nueva) {
+      // Los nombres ya estaban, y faltaba solo cómo va vestida la gente: el sorteo no espera por eso.
+      if (lista?.h !== l.h) return;
+      lista.c = c;
+      decidir();
+      return;
+    }
+    lista = { h: l.h, c, lista: nueva };
+    if (!corriendo) {
+      ponerEtiquetas(new Map(nueva.e ?? []), nueva.q ? "personas" : "equipos");
+      vestirALaGente(nueva);
+    }
     decidir();
   };
 
@@ -1241,6 +1275,7 @@ export function abrirJuntos(desde: Donde | null, lang: Lang = getLang(), op: Opc
     fijarVersionDelEnlace(null);
     setSoloMirar(false);
     capa.remove();
+    vestirALaGente({ n: [] });
     // El silencio era de esta vista: lo que siga en la página suena como estaba.
     silenciarPorAhora(estabaCallada);
   }

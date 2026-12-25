@@ -16,9 +16,8 @@ describe("cada botón de entrar de la portada lleva la línea de los términos",
     for (const b of botones) {
       const grupo = b.closest(".hero-ctas");
       expect(grupo, b.outerHTML.slice(0, 80)).not.toBeNull();
-      // La línea puede ir pegada al grupo o después de la línea de otras formas de entrar.
       let siguiente = grupo?.nextElementSibling ?? null;
-      while (siguiente && !siguiente.classList.contains("hero-terminos") && siguiente.classList.contains("hero-otras")) siguiente = siguiente.nextElementSibling;
+      while (siguiente && !siguiente.classList.contains("hero-terminos")) siguiente = siguiente.nextElementSibling;
       expect(siguiente?.classList.contains("hero-terminos"), b.closest("section, div.demo-fin")?.className ?? "").toBe(true);
       expect(siguiente?.getAttribute("data-i-html")).toBe("entrarTerminos");
     }

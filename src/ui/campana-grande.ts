@@ -1,4 +1,5 @@
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
+import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
 import type { Lang } from "../idioma";
 import { caraDelPanel } from "../campana/cara-del-panel";
 import { type Campana } from "../campana/modelo";
@@ -159,6 +160,8 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     cartel.hidden = d.cerrada;
     apps.hidden = d.cerrada;
     img.hidden = d.cerrada || d.enlace === null || !d.qrVigente;
+    // Sin Mandar: el enlace lleva un pase que vence, y se manda desde `enlaceQr`, que dice hasta qué hora sirve.
+    seAgranda(img, "pase");
     enlaceQr.pintar(delEnlace(d));
     sinQr.hidden = d.cerrada || d.qrVigente;
     sinQr.textContent = tx(d.rechazado ? "cpoPaseRechazado" : "cpoSinConexionQr");
@@ -213,7 +216,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     // El foco recorre solo los controles visibles de la capa.
     else if (e.key === "Tab") {
       e.preventDefault();
-      const controles = [...enlaceQr.controles(), volver];
+      const controles = [...(img.hidden ? [] : [img]), ...enlaceQr.controles(), volver];
       const i = controles.findIndex((el) => el === document.activeElement);
       controles[(i + (e.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
     }
@@ -225,6 +228,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
   // En pantalla completa el navegador se queda con Escape para salir de ella: al salir, se cierra la capa.
   const alCambiarPantalla = (): void => {
     if (document.fullscreenElement) estuvoEnPantalla = true;
+    else if (estuvoEnPantalla && hayUnCodigoEnGrande()) estuvoEnPantalla = false;
     else if (estuvoEnPantalla) cerrar();
   };
 

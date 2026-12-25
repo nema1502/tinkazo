@@ -21,6 +21,8 @@ import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
  *    con otra ronda, hasta tres intentos en total, como siempre. Cada ronda nueva
  *    nace un poco más lejos que la anterior (`MAS_LEJOS_POR_INTENTO_S`): si la red
  *    tardó una vez, lo más probable es que vuelva a tardar lo mismo.
+ * 5. Si para firmar otra vez hace falta un toque (una billetera que se abre en su
+ *    ventana), no se prueba solo: sale el motivo, y sigue la persona con Sellar.
  */
 
 export interface SelloHecho {
@@ -57,6 +59,8 @@ export interface PasosDelSello {
    * y ronda. Sin esto el intento se guarda recién cuando el envío falla sin saberse.
    */
   intentoDe?: (round: number) => IntentoDeSello;
+  /** Si se puede firmar otra vez sin un toque de la persona. Sin decirlo, sí. */
+  puedeRepetir?: () => boolean;
   dormir?: (ms: number) => Promise<void>;
   /**
    * Para la línea de estado: se está averiguando, se va a volver a probar tras un corte,
@@ -185,6 +189,7 @@ export async function sellarSinDuplicar(
 
   let otrasRondas = 0;
   let otrasPorRed = 0;
+  const puedeRepetir = (): boolean => p.puedeRepetir?.() !== false;
   for (;;) {
     // Antes de mandar: si la pestaña muere con el sello en la red, queda dicho qué se mandó.
     if (p.intentoDe) p.guardarPendiente(p.intentoDe(round));
@@ -203,7 +208,7 @@ export async function sellarSinDuplicar(
         if (r.estado === "no-se-sabe") throw new SelloSinConfirmar(e.intento, e.cause ?? r.error);
         // No entró ni va a entrar: es como una ronda que quedó cerca.
         p.guardarPendiente(null);
-        if (otrasRondas >= OTRAS_RONDAS || !p.rondaNueva) throw e.cause instanceof Error ? e.cause : e;
+        if (otrasRondas >= OTRAS_RONDAS || !p.rondaNueva || !puedeRepetir()) throw e.cause instanceof Error ? e.cause : e;
         otrasRondas++;
         p.avisar?.("otra-ronda");
         await dormir(AVISO_OTRA_RONDA_MS);
@@ -213,7 +218,7 @@ export async function sellarSinDuplicar(
       // Cualquier otro error es de un sello que no entró: no quedó nada en el aire, y el intento que se guardó antes de
       // mandar ya no tiene qué averiguar.
       if (p.intentoDe) p.guardarPendiente(null);
-      if (corteAntesDeMandar(e) && otrasPorRed < OTRAS_POR_RED) {
+      if (corteAntesDeMandar(e) && otrasPorRed < OTRAS_POR_RED && puedeRepetir()) {
         otrasPorRed++;
         p.avisar?.("reintentando");
         await dormir(1500 * otrasPorRed);
@@ -227,7 +232,7 @@ export async function sellarSinDuplicar(
         if (p.rondaNueva) ({ round, ts } = p.rondaNueva(MAS_LEJOS_POR_INTENTO_S * otrasRondas));
         continue;
       }
-      if (p.rondaNueva && p.sinGrabar(e) && otrasRondas < OTRAS_RONDAS) {
+      if (p.rondaNueva && p.sinGrabar(e) && otrasRondas < OTRAS_RONDAS && puedeRepetir()) {
         otrasRondas++;
         p.avisar?.("otra-ronda");
         await dormir(AVISO_OTRA_RONDA_MS);

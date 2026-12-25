@@ -304,6 +304,8 @@ describe("aprobar y mandar", () => {
       throw new Error("wallet-rejected");
     };
     expect(await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: EVENTO, firma: cancela }), passphrase: PASS })).toEqual({ tipo: "fallo", motivo: "cancelada" });
+    const conOtra = (): Promise<{ signedTxXdr: string }> => Promise.reject(new Error("wallet-firmo-otra"));
+    expect(await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: EVENTO, firma: conOtra }), passphrase: PASS })).toEqual({ tipo: "fallo", motivo: "firmo-otra" });
   });
   it("si la red no la acepta, dice por qué", async () => {
     const r = await aprobarYEnviar("XDR", EVENTO, { billetera: billetera({ address: EVENTO }), passphrase: PASS, enviar: async () => ({ ok: false, motivo: "sin-destino" }) });
@@ -719,7 +721,7 @@ describe("los textos de los equipos no dicen lo que Tinkazo no puede decir", () 
   it("a quien entró con Google no se le habla de billeteras: se nombra Varial, que es lo que ve al entrar", async () => {
     const { TEXTOS_EQUIPOS } = await import("./textos");
     for (const l of ["es", "en"] as const) {
-      for (const k of ["eqGoogleOficial", "eqGoogleRegistro", "eqEntrarConVarial", "eqErrConGoogle", "eqErrEntrarConLaCuenta", "eqEntrarConLaCuenta", "eqCuponesEnCamino"]) {
+      for (const k of ["eqGoogleOficial", "eqGoogleOficialCel", "eqGoogleAjenaCel", "eqGoogleRegistro", "eqEntrarConVarial", "eqErrConGoogle", "eqErrEntrarConLaCuenta", "eqEntrarConLaCuenta", "eqCuponesEnCamino"]) {
         const v = TEXTOS_EQUIPOS[l][k];
         expect(v, `${l} ${k}`).toBeTruthy();
         expect(v, `${l} ${k}`).not.toMatch(/billetera|wallet/i);

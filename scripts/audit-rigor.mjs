@@ -102,13 +102,15 @@ const TOBOROCHI = { rapido: { 18: 21, 30: 25, 60: 31, 200: 27 }, normal: { 2: 35
 const EXTRA_RULETA = { 2: 0.8, 3: 1.6, 4: 1.6, 5: 1.6, 6: 1.6, 7: 1.6, 8: 1.6, 9: 1.6, 10: 1.6 };
 /** Cuántas flechas lleva la ruleta con `nw` premios entre `gente` personas, fuera del stand. */
 const flechasDeLaRuleta = (nw, gente) => (!(nw >= 2) || nw >= gente ? 1 : nw > 3 && (nw > 10 || nw > gente / 2) ? 3 : Math.floor(nw));
+/** La carrera de llamas y sus ediciones (`src/games/ediciones.ts`), que duran lo mismo. */
+const ES_CARRERA = /^(?:race|salar)$/;
 /** Lo que promete cada posición del selector con `gente` personas y `nw` premios en este juego. */
 function prometido(juego, pace, gente, premios = 1) {
   if (juego === "wheel" && motor !== "clasico") {
     const flechas = flechasDeLaRuleta(premios, gente);
     if (flechas > 1) return Math.round(PACES[pace] + EXTRA_RULETA[flechas]);
   }
-  const normal = juego === "race" ? NORMAL_CARRERA[gente] : juego === "guajojo" ? NORMAL_GUAJOJO[gente] : undefined;
+  const normal = ES_CARRERA.test(juego) ? NORMAL_CARRERA[gente] : juego === "guajojo" ? NORMAL_GUAJOJO[gente] : undefined;
   if (juego === "toborochi") return TOBOROCHI[pace]?.[gente] ?? PACES[pace];
   if (!normal) return PACES[pace];
   return pace === "normal" ? normal : pace === "rapido" ? Math.max(20, Math.round(normal * 0.9)) : Math.round(normal * 1.18);
@@ -654,7 +656,7 @@ async function auditar(browser, juego) {
     Object.entries(durs).map(([p, d]) => `${p} ${d ? d.toFixed(1) : "?"}/${prometido(juego, p, EJEMPLO, premiosPedidos)} s`).join(" · "),
   );
   // La carrera con 30: lo mismo, con la lista más larga que mira el pelotón.
-  if (juego === "race") {
+  if (ES_CARRERA.test(juego)) {
     const d30 = {};
     for (const p of ["rapido", "normal", "epico"]) d30[p] = (await correr(browser, juego, { pace: p, gente: 30 })).duracion;
     const lejos30 = Object.entries(d30).filter(([p, d]) => !d || Math.abs(d - prometido(juego, p, 30)) / prometido(juego, p, 30) > 0.2);

@@ -2,17 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * La ventana de entrar, en `wallet-ui.ts` de verdad: Entrar con Google es el único botón principal, a la vista y con el
- * foco, y las demás formas de entrar (el correo, la billetera y la cuenta de prueba) esperan plegadas detrás de un solo
- * renglón, Otras formas de entrar. Lo simulado es el proveedor de cuentas (`@pollar/core`), Varial y el cambio de modo.
- *
- * - Con la llave del proveedor: Google solo a la vista, lo demás plegado y cerrado.
- * - Sin la llave: como antes, todo a la vista.
- * - Con una billetera recordada, su forma queda a la vista.
- * - Abrir el pliegue muestra las mismas opciones de antes.
- * - El renglón es un botón con aria-expanded, y el foco va de Google al renglón y a lo de adentro.
- * - Cuando el ingreso falla, o cuando se pide, el pliegue abre desplegado.
- * - Desde el navegador de una app, la ventana queda como antes.
+ * La ventana de entrar, abierta por `wallet-ui.ts` de verdad: con qué se entra en cada aparato y en cada modo, y cómo termina cada forma. Lo
+ * simulado es el proveedor de cuentas (`@pollar/core`), Varial y el cambio de modo. Cómo se ve cada paso está en
+ * `../ingreso/escena/ventana.test.ts`.
  */
 
 const TEST = "Test SDF Network ; September 2015";
@@ -31,6 +23,12 @@ const h = vi.hoisted(() => ({
   permiso: false,
   /** Una cuenta de prueba guardada en este navegador. */
   guardada: false,
+  /** El saldo de una billetera propia, cuando se lo pregunta. */
+  saldo: async (): Promise<number> => 10,
+  /** El código del correo: el proveedor dice que no es, o no contesta. */
+  codigo: "mal" as "mal" | "calla",
+  /** Las veces que se le dijo al proveedor que deje de esperar. */
+  soltado: 0,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -52,7 +50,7 @@ vi.mock("../stellar/wallet-lite", async (orig) => ({
   guestAvailable: () => h.red === "testnet",
   setActiveWallet: (w: unknown) => void (h.activa = w),
   activeWallet: () => h.activa,
-  xlmBalance: async () => 10,
+  xlmBalance: () => h.saldo(),
 }));
 vi.mock("@pollar/core", () => {
   const emitir = (estado: { step: string; errorCode?: string }): void => {
@@ -88,6 +86,7 @@ vi.mock("@pollar/core", () => {
       emitir({ step: "entering_code" });
     }
     verifyEmailCode(): void {
+      if (h.codigo === "calla") return void (h.paso = "verifying");
       emitir({ step: "error", errorCode: "EMAIL_CODE_INVALID" });
     }
     login(): void {
@@ -95,6 +94,7 @@ vi.mock("@pollar/core", () => {
       void Promise.resolve(h.config?.openAuthUrl?.({ getUrl }));
     }
     cancelLogin(): void {
+      h.soltado++;
       h.paso = "idle";
     }
     logout = async (): Promise<void> => undefined;
@@ -125,18 +125,12 @@ const esperar = { timeout: 5000 };
 const ventanaFalsa = (): unknown => ({ closed: false, close: () => undefined, location: { href: "" }, opener: null });
 const UA_DE_SIEMPRE = navigator.userAgent;
 
-/** Si algo se ve: ni él ni nada de lo que lo contiene lleva `hidden` ni es un details cerrado. */
-const seVe = (el: Element): boolean => !el.closest("[hidden]") && !el.closest("details:not([open]) > :not(summary)");
-const renglon = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(".login-otras");
-const lista = (): HTMLElement | null => document.getElementById("login-otras-lista");
-/** Las formas de entrar a la vista: los botones de las opciones y el campo del correo. */
-const formasALaVista = (): string[] =>
-  [...document.querySelectorAll<HTMLElement>(".login-body .login-opt, .login-body #login-mail")]
-    .filter(seVe)
-    .map((el) => (el.id === "login-mail" ? "correo" : (el.querySelector("span")?.textContent ?? "")));
-/** Lo que puede recibir el foco dentro de la ventana, en el orden del documento, solo lo que se ve. */
-const ENFOCABLE = ".login-body a[href], .login-body button:not([disabled]), .login-body input, .login-body summary";
-const enfocables = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(ENFOCABLE)].filter(seVe);
+const ventana = (): HTMLElement | null => document.querySelector<HTMLElement>(".ent-velo.in-ventana");
+const paso = (): string | undefined => document.querySelector<HTMLElement>(".ent-vt")?.dataset.paso;
+const boton = (q: string): HTMLButtonElement => document.querySelector(q) as HTMLButtonElement;
+/** Con qué se puede entrar, a la vista. */
+const formas = (): string[] => [...document.querySelectorAll<HTMLElement>(".ent-velo :is(.login-google, [data-ir], [data-cuenta-de-prueba])")].filter((e) => !e.closest("[hidden]")).map((e) => e.textContent ?? "");
+const enLaCompu = (): void => void vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("hover: hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
 
 beforeEach(() => {
   vi.resetModules();
@@ -152,6 +146,9 @@ beforeEach(() => {
   h.freighter = false;
   h.permiso = false;
   h.guardada = false;
+  h.saldo = async () => 10;
+  h.codigo = "mal";
+  h.soltado = 0;
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
@@ -164,6 +161,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Lo que quedó abierto se cierra: si sus billeteras llegan tarde, ya no dibujan en una página que no está.
+  document.querySelector<HTMLButtonElement>(".ent-velo .ent-x")?.click();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   Object.defineProperty(navigator, "userAgent", { value: UA_DE_SIEMPRE, configurable: true });
@@ -173,202 +172,357 @@ async function abrir(pedido?: Parameters<Ui["openPicker"]>[0]): Promise<{ ui: Ui
   const ui = await import("./wallet-ui");
   const { t } = await import("../i18n");
   ui.initWalletUI();
-  // La capa liviana de la billetera ya bajada, como en la página (que la prepara con la página quieta): así la pregunta a
-  // Varial no compite con la descarga del módulo.
-  await import("../stellar/wallet-lite");
   await ui.openPicker(pedido);
-  expect(document.querySelector(".modal-card.login"), volcado()).not.toBeNull();
   return { ui, t };
 }
 
-describe("con la llave del proveedor de cuentas", () => {
-  it("Entrar con Google es la única forma de entrar a la vista", async () => {
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle")]);
-  });
-
-  it("Google tiene el foco al abrir", async () => {
+describe("con qué se entra", () => {
+  it("en Prueba, en la compu: Google, Correo, Billetera y la cuenta de prueba, todo a la vista", async () => {
+    enLaCompu();
     await abrir();
-    expect(document.activeElement?.classList.contains("login-google"), volcado()).toBe(true);
+    expect(formas(), volcado()).toEqual(["Continuar con Google", "Correo", "Billetera", "Cuenta de prueba"]);
+    expect(document.querySelector(".ent-velo details, .ent-velo [aria-expanded]")).toBeNull();
   });
 
-  it("lo demás espera detrás de un solo renglón, Otras formas de entrar, cerrado", async () => {
-    const { t } = await abrir();
-    expect(document.querySelectorAll(".login-otras")).toHaveLength(1);
-    expect(renglon()?.textContent).toBe(t("loginOtras"));
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("false");
-    expect(lista()?.hidden).toBe(true);
-    // El correo y la cuenta de prueba están, plegados: no se sacó ninguna forma de entrar.
-    expect(lista()?.querySelector("#login-mail")).not.toBeNull();
-    expect(lista()?.textContent).toContain(t("guestWallet"));
-    expect(document.querySelector(".login-mas"), volcado()).toBeNull();
-  });
-
-  it("vale también en Oficial", async () => {
-    h.red = "mainnet";
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle")]);
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("en Oficial, Practicar sin cuenta va debajo del renglón", async () => {
-    h.red = "mainnet";
+  it("en el celular no hay ninguna billetera que ande: su botón no está", async () => {
     await abrir();
-    const cuerpo = document.querySelector(".login-body") as HTMLElement;
-    const hijos = [...cuerpo.children];
-    const practicar = hijos.indexOf(document.querySelector(".login-practicar") as Element);
-    expect(practicar, volcado()).toBeGreaterThan(hijos.indexOf(lista() as Element));
-  });
-});
-
-describe("abrir el pliegue", () => {
-  it("muestra las mismas formas de entrar de antes: el correo, la billetera y la cuenta de prueba", async () => {
-    const { t } = await abrir();
-    renglon()?.click();
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("true");
-    expect(lista()?.hidden).toBe(false);
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle"), "correo", t("loginWallet"), t("guestWallet")]);
+    expect(formas(), volcado()).toEqual(["Continuar con Google", "Correo", "Cuenta de prueba"]);
   });
 
-  it("tocarlo otra vez lo vuelve a cerrar", async () => {
-    await abrir();
-    renglon()?.click();
-    renglon()?.click();
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("false");
-    expect(lista()?.hidden).toBe(true);
-  });
-
-  it("la cuenta de prueba de adentro entra como siempre", async () => {
-    const { t } = await abrir();
-    renglon()?.click();
-    const opciones = [...(lista()?.querySelectorAll<HTMLButtonElement>(".login-opt") ?? [])];
-    const prueba = opciones.find((b) => b.textContent?.includes(t("guestWallet")));
-    expect(prueba?.tagName, volcado()).toBe("BUTTON");
-    expect(prueba?.type).toBe("button");
-  });
-});
-
-describe("lector de pantalla y teclado", () => {
-  it("el renglón es un botón con aria-expanded que dice qué despliega", async () => {
-    await abrir();
-    const b = renglon();
-    expect(b?.tagName).toBe("BUTTON");
-    expect(b?.type).toBe("button");
-    expect(b?.getAttribute("aria-controls")).toBe("login-otras-lista");
-    expect(lista()).not.toBeNull();
-  });
-
-  it("cerrado, el foco va de Google al renglón y nada de lo plegado lo recibe", async () => {
-    await abrir();
-    expect(enfocables().map((el) => el.className), volcado()).toEqual(["login-opt login-google", "login-otras"]);
-  });
-
-  it("abierto, el foco va de Google al renglón y después a lo de adentro", async () => {
-    await abrir();
-    renglon()?.click();
-    const orden = enfocables();
-    expect(orden[0]?.classList.contains("login-google"), volcado()).toBe(true);
-    expect(orden[1]).toBe(renglon());
-    expect(orden.slice(2).every((el) => lista()?.contains(el)), volcado()).toBe(true);
-    expect(orden.length).toBeGreaterThan(2);
-  });
-
-  it("Tab desde el renglón cerrado, el último que se ve, vuelve al primero sin pasar por lo plegado", async () => {
-    await abrir();
-    // Sin el pie, lo último que se ve en la ventana es el renglón: lo de adentro está plegado.
-    document.querySelector(".login-foot")?.remove();
-    renglon()?.focus();
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    expect(document.activeElement, volcado()).toBe(document.querySelector(".login-x"));
-  });
-});
-
-describe("sin la llave del proveedor de cuentas", () => {
-  beforeEach(() => {
+  it("sin la llave del proveedor no hay Google ni correo", async () => {
     vi.stubEnv("VITE_POLLAR_PUBLISHABLE_KEY_TESTNET", "");
-    vi.stubEnv("VITE_POLLAR_PUBLISHABLE_KEY_MAINNET", "");
-    vi.stubEnv("VITE_POLLAR_PUBLISHABLE_KEY", "");
-  });
-
-  it("no hay Google ni renglón: las formas que quedan van a la vista, como antes", async () => {
-    const { t } = await abrir();
-    expect(document.querySelector(".login-google")).toBeNull();
-    expect(renglon(), volcado()).toBeNull();
-    expect(formasALaVista()).toEqual([t("loginWallet"), t("guestWallet")]);
-  });
-});
-
-describe("lo que este navegador ya usa queda a la vista", () => {
-  it("una cuenta de prueba guardada", async () => {
-    h.guardada = true;
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle"), t("guestWallet")]);
-    // Lo demás sigue plegado.
-    expect(lista()?.querySelector("#login-mail")).not.toBeNull();
-  });
-
-  it("Varial, si ya le dio permiso al sitio", async () => {
-    h.freighter = true;
-    h.permiso = true;
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle"), t("loginWallet")]);
-  });
-
-  it("el correo, si la marca del proveedor dice que se entró con correo", async () => {
-    localStorage.setItem("tinkazo.pollar.intent.testnet", "email");
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle"), "correo"]);
-  });
-
-  it("Varial instalada pero sin permiso ni sesión sigue plegada", async () => {
-    h.freighter = true;
-    const { t } = await abrir();
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle")]);
-  });
-});
-
-describe("cuando se pide o el ingreso falla, el pliegue abre desplegado", () => {
-  it("abierta con otras: las formas de entrar a la vista desde el principio, y Google con el foco", async () => {
-    const { t } = await abrir({ otras: true });
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("true");
-    expect(formasALaVista(), volcado()).toEqual([t("loginGoogle"), "correo", t("loginWallet"), t("guestWallet")]);
-    expect(document.activeElement?.classList.contains("login-google")).toBe(true);
-  });
-
-  it("Google falla con la ventana abierta: el aviso queda debajo de Google y el pliegue se abre", async () => {
-    h.google = "sin-sesion";
+    enLaCompu();
     await abrir();
-    document.querySelector<HTMLButtonElement>(".login-google")?.click();
-    const avisoEnLaVentana = (): Element | null => document.querySelector(".modal-card.login .wallet-notice.bad");
-    await vi.waitFor(() => expect(avisoEnLaVentana(), volcado()).not.toBeNull(), esperar);
-    expect(renglon()?.getAttribute("aria-expanded")).toBe("true");
-    expect(lista()?.hidden).toBe(false);
+    expect(formas(), volcado()).toEqual(["Billetera", "Cuenta de prueba"]);
   });
 
-  it("volver a escribir el correo desde el paso del código lo deja a la vista", async () => {
+  it("en Oficial no está la cuenta de prueba, y sí los términos", async () => {
+    h.red = "mainnet";
     await abrir();
-    renglon()?.click();
-    const mail = document.querySelector<HTMLInputElement>("#login-mail") as HTMLInputElement;
-    mail.value = "ana@example.org";
-    mail.dispatchEvent(new Event("input", { bubbles: true }));
-    (mail.closest("form") as HTMLFormElement).dispatchEvent(new Event("submit", { cancelable: true }));
-    await vi.waitFor(() => expect(document.querySelector("#login-code"), volcado()).not.toBeNull(), esperar);
-    // El segundo enlace del paso del código: Usar otro correo.
-    (document.querySelectorAll<HTMLButtonElement>(".login-links .login-link")[1] as HTMLButtonElement).click();
-    const otra = document.querySelector<HTMLInputElement>("#login-mail");
-    expect(otra && seVe(otra), volcado()).toBe(true);
-    expect(otra?.value).toBe("ana@example.org");
+    expect(formas(), volcado()).toEqual(["Continuar con Google", "Correo"]);
+    expect(document.querySelector<HTMLElement>(".ent-legal")?.hidden).toBe(false);
   });
-});
 
-describe("desde el navegador de una app", () => {
-  it("queda como antes: el aviso, el correo primero y la billetera en Más formas de entrar", async () => {
+  it("dentro de una app: Abrir en el navegador y el correo, sin Google", async () => {
     Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (iPhone) Instagram 300.0", configurable: true });
     await abrir();
-    expect(renglon(), volcado()).toBeNull();
-    expect(document.querySelector(".login-app")).not.toBeNull();
-    expect(document.querySelector(".login-mas")).not.toBeNull();
-    const mail = document.querySelector("#login-mail");
-    expect(mail && seVe(mail)).toBe(true);
+    expect(paso()).toBe("app");
+    expect(document.querySelector(".ent-velo .login-google")).toBeNull();
+    boton('[data-p="solo"]').click();
+    expect(paso()).toBe("correo");
+  });
+
+  it("para usar el cupón de un enlace no se ofrece la billetera, que no lo puede usar", async () => {
+    enLaCompu();
+    const { ui } = await abrir({ cupon: true });
+    expect(document.querySelector("#ent-titulo")?.textContent).toBe("Entrá y usá tu cupón");
+    expect(formas(), volcado()).toEqual(["Continuar con Google"]);
+    boton(".ent-x").click();
+    // Lo mismo por la puerta de la franja del cupón.
+    await ui.entrar({ conTerminos: true, cupon: true });
+    expect(document.querySelector("#ent-titulo")?.textContent).toBe("Entrá y usá tu cupón");
+  });
+
+  it("a un correo de Google se le manda el código solo si en este navegador ya se entró así, o si vuelve a esa cuenta", async () => {
+    const correoDeGoogle = ["ana", "gmail.com"].join("@");
+    const mandaCodigo = async (pedido?: Parameters<Ui["openPicker"]>[0]): Promise<boolean> => {
+      const { openPicker } = await import("./wallet-ui");
+      await openPicker(pedido);
+      if (paso() !== "correo") boton('[data-ir="correo"]').click();
+      const campo = document.querySelector(".ent-campo") as HTMLInputElement;
+      campo.value = correoDeGoogle;
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+      const si = !boton('[data-p="tecla"]').hidden;
+      boton(".ent-x").click();
+      return si;
+    };
+    const { ui } = await abrir();
+    boton(".ent-x").click();
+    expect(ui.currentSession()).toBeNull();
+    expect(await mandaCodigo()).toBe(false);
+    expect(await mandaCodigo({ cuenta: "proveedor", paso: "correo" })).toBe(true);
+    localStorage.setItem("tinkazo.pollar.intent.testnet", "email");
+    expect(await mandaCodigo()).toBe(true);
+    localStorage.clear();
+    expect(await mandaCodigo()).toBe(false);
+    (await import("./entro-con-correo")).anotarQueEntroConCorreo("testnet");
+    expect(await mandaCodigo()).toBe(true);
+    // En el otro modo es otra cuenta.
+    expect((await import("./entro-con-correo")).yaEntroConCorreo("mainnet")).toBe(false);
+  });
+
+  it("dos toques abren una sola", async () => {
+    const { ui } = await abrir();
+    await Promise.all([ui.openPicker(), ui.openPicker()]);
+    expect(document.querySelectorAll(".ent-velo")).toHaveLength(1);
+  });
+
+  it("cada puerta con su paso, y el foco vuelve a quien la abrió", async () => {
+    enLaCompu();
+    const volverA = document.getElementById("btn-freeze") as HTMLElement;
+    await abrir({ paso: "correo", volverA });
+    expect(paso()).toBe("correo");
+    boton(".ent-x").click();
+    expect(document.activeElement).toBe(volverA);
+    const { openPicker } = await import("./wallet-ui");
+    await openPicker({ paso: "billetera", volverA });
+    expect(paso()).toBe("billetera");
+  });
+
+  it("si pide la billetera y acá no hay ninguna, se abre en el principio", async () => {
+    await abrir({ paso: "billetera" });
+    expect(paso()).toBe("entrar");
+  });
+});
+
+describe("cómo termina cada forma", () => {
+  it("un código que el proveedor no acepta es de la persona: se marca, sin aviso ni código de error", async () => {
+    await abrir();
+    boton('[data-ir="correo"]').click();
+    const campo = document.querySelector(".ent-campo") as HTMLInputElement;
+    campo.value = "ana@example.org";
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+    boton('[data-p="tecla"]').click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("codigo"), esperar);
+    const codigo = document.querySelector(".ent-codigo") as HTMLInputElement;
+    codigo.value = "123456";
+    codigo.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector(".ent-numeros")?.classList.contains("ent-mal"), volcado()).toBe(true), esperar);
+    expect(document.querySelector("[data-codigo-de-error]")).toBeNull();
+    expect(document.querySelector(".wallet-notice")).toBeNull();
+  });
+
+  it("Varial instalada está lista, y si la persona no acepta se dice con Probar", async () => {
+    enLaCompu();
+    h.freighter = true;
+    await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector(".ent-grupo")?.textContent, volcado()).toBe("Listas en esta compu"), esperar);
+    const { freighterWallet, WALLET_ERRORS } = await import("../stellar/wallet-lite");
+    vi.spyOn(freighterWallet, "connect").mockRejectedValue(new Error(WALLET_ERRORS.rejected));
+    boton('[data-billetera="Varial"]').click();
+    await vi.waitFor(() => expect(document.querySelector(".ent-aviso span")?.textContent, volcado()).toBe("No aceptaste en Varial. Podés probar otra vez."), esperar);
+  });
+
+  it("cancelar con Varial cancela: lo que conteste después no entra a nadie, y Entrar vuelve a andar", async () => {
+    enLaCompu();
+    h.freighter = true;
+    const { ui } = await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector(".ent-grupo"), volcado()).not.toBeNull(), esperar);
+    const { freighterWallet } = await import("../stellar/wallet-lite");
+    const contesta: ((cuenta: string) => void)[] = [];
+    vi.spyOn(freighterWallet, "connect").mockImplementation(() => new Promise((r) => void contesta.push(r)));
+    const estado = (): string | undefined => document.querySelector<HTMLElement>("#wallet-box .cuenta-chip")?.dataset.estado;
+    for (const [i, sale] of ['[data-p="dos"] button + button', ".ent-x"].entries()) {
+      boton('[data-billetera="Varial"]').click();
+      await vi.waitFor(() => expect(contesta, volcado()).toHaveLength(i + 1), esperar);
+      expect(estado()).toBe("conectando");
+      boton(sale).click();
+      await vi.waitFor(() => expect(estado(), volcado()).toBe("fuera"), esperar);
+      contesta[i]?.("GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(ui.currentSession()).toBeNull();
+      // La segunda vuelta se cierra con la equis: la ventana se vuelve a abrir.
+      if (i === 0) await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]'), volcado()).not.toBeNull(), esperar);
+    }
+    expect(ventana()).toBeNull();
+    await ui.openPicker();
+    expect(ventana(), volcado()).not.toBeNull();
+  });
+
+  it("sin Varial, se dice que va con su extensión y dónde está", async () => {
+    enLaCompu();
+    await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]'), volcado()).not.toBeNull(), esperar);
+    // Albedo no pide instalar nada: es la que está lista. Varial va con las demás.
+    expect([...document.querySelectorAll(".ent-bs")].map((g) => g.textContent)).toEqual(["Albedo", "Varial"]);
+    boton('[data-billetera="Varial"]').click();
+    expect(new URL(document.querySelector<HTMLAnchorElement>(".ent-aviso a")?.href ?? "").host).toBe("varialwallet.com");
+  });
+
+  it("con otra billetera: se abre en el mismo toque, entra con su nombre, y al recargar vuelve sola sin abrir nada", async () => {
+    enLaCompu();
+    history.replaceState(null, "", "/?billeteras=probar");
+    const G = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY", connect = vi.fn(async () => ({ publicKey: G }));
+    vi.stubGlobal("rabet", { connect });
+    vi.stubGlobal("fetch", async () => Response.json({ balances: [{ asset_type: "native", balance: "50" }] }));
+    await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Rabet"]'), volcado()).not.toBeNull(), esperar);
+    boton('[data-billetera="Rabet"]').click();
+    expect(connect).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(ventana(), volcado()).toBeNull(), esperar);
+    expect(document.querySelector("#wallet-box .cuenta-chip")?.textContent).toContain("Rabet");
+    expect([localStorage.getItem("tinkazo.session.kind.testnet"), localStorage.getItem("tinkazo.billetera.testnet")]).toEqual(["billetera", `Rabet ${G}`]);
+    vi.resetModules();
+    document.getElementById("wallet-box")!.replaceChildren();
+    const { initWalletUI, cerrarSesion } = await import("./wallet-ui");
+    initWalletUI();
+    await vi.waitFor(() => expect(document.querySelector("#wallet-box .cuenta-chip")?.textContent, volcado()).toContain("Rabet"), esperar);
+    expect(connect).toHaveBeenCalledTimes(1);
+    await cerrarSesion();
+    expect([localStorage.getItem("tinkazo.session.kind.testnet"), localStorage.getItem("tinkazo.billetera.testnet")]).toEqual([null, null]);
+    history.replaceState(null, "", "/");
+  });
+
+  it("si Google falla, el motivo queda en la ventana, con Probar de nuevo y Correo", async () => {
+    h.google = "sin-sesion";
+    await abrir();
+    boton(".login-google").click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("fallo"), esperar);
+    expect(document.querySelector("#ent-linea")?.textContent).not.toBe("");
+    expect(document.querySelector(".wallet-notice")).toBeNull();
+    expect(formas()).toEqual(["Correo"]);
+    expect(ventana()).not.toBeNull();
+  });
+});
+
+describe("lo que no puede pasar al entrar", () => {
+  const MIA = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
+  const GMAIL = ["ana", "gmail.com"].join("@");
+  const escribirElCorreo = (correo: string): void => {
+    const campo = document.querySelector(".ent-campo") as HTMLInputElement;
+    campo.value = correo;
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  it("con la ventana de Google bloqueada se dice cómo dejarla abrir, con su código, y un correo de Google puede pedir el suyo", async () => {
+    vi.stubGlobal("open", () => null);
+    const { t } = await abrir();
+    boton(".login-google").click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("fallo"), esperar);
+    expect(document.querySelector("#ent-linea")?.textContent).toBe(t("cuentaBloqueada"));
+    await vi.waitFor(() => expect(document.querySelector("#ent-linea")?.getAttribute("data-codigo-de-error"), volcado()).toBeTruthy(), esperar);
+    boton('[data-ir="correo"]').click();
+    escribirElCorreo(GMAIL);
+    expect(boton('[data-p="tecla"]').hidden).toBe(false);
+    boton('[data-p="tecla"]').click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("codigo"), esperar);
+  });
+
+  it("quien cierra la ventana de Google vuelve al principio, sin ningún aviso", async () => {
+    await abrir();
+    const { pollarWallet } = await import("../stellar/wallet-pollar"), { WALLET_ERRORS } = await import("../stellar/wallet-lite");
+    vi.spyOn(pollarWallet, "connect").mockRejectedValue(new Error(WALLET_ERRORS.popupClosed));
+    boton(".login-google").click();
+    expect(paso()).toBe("entrando");
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("entrar"), esperar);
+    expect(document.querySelector<HTMLElement>("#ent-linea")?.hidden).toBe(true);
+    expect(document.querySelector("[data-codigo-de-error]")).toBeNull();
+  });
+
+  /** Entra con Varial y deja la pregunta del saldo sin contestar. */
+  const conElSaldoEnElAire = async (): Promise<{ ui: Ui; contesta: (n: number) => void }> => {
+    enLaCompu();
+    h.freighter = true;
+    // La página lo pregunta más de una vez: para la ventana y para la caja de fondos.
+    const preguntas: ((n: number) => void)[] = [];
+    h.saldo = () => new Promise((r) => void preguntas.push(r));
+    const { ui } = await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]'), volcado()).not.toBeNull(), esperar);
+    const { freighterWallet } = await import("../stellar/wallet-lite");
+    vi.spyOn(freighterWallet, "connect").mockResolvedValue(MIA);
+    vi.spyOn(freighterWallet, "networkPassphrase").mockResolvedValue(TEST);
+    boton('[data-billetera="Varial"]').click();
+    await vi.waitFor(() => expect(ui.currentSession()?.address, volcado()).toBe(MIA), esperar);
+    return { ui, contesta: (n) => preguntas.splice(0).forEach((f) => f(n)) };
+  };
+
+  it("sin saldo, el paso de cargar sale si la ventana de entrar sigue ahí", async () => {
+    const { contesta } = await conElSaldoEnElAire();
+    // Ya aceptó en Varial: mientras se mira su cuenta no queda un Cancelar que no cancela.
+    expect(paso(), volcado()).toBe("entrando");
+    await vi.waitFor(() => (contesta(0.5), expect(document.querySelector(".modal-back .fund"), volcado()).not.toBeNull()), esperar);
+    expect(ventana()).toBeNull();
+  });
+
+  it.each(["cerró la ventana", "ya está sellando"])("si %s mientras se preguntaba el saldo, no aparece nada encima", async (que) => {
+    const { contesta } = await conElSaldoEnElAire();
+    const { app } = await import("../state");
+    if (que === "cerró la ventana") boton(".ent-x").click();
+    else app.frozen = { names: ["Ana", "Beto"] } as never;
+    for (let i = 0; i < 10; i++) {
+      contesta(0.5);
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(ventana(), volcado()).toBeNull();
+    expect(document.querySelector(".modal-back")).toBeNull();
+    app.frozen = null;
+  });
+
+  it("si la billetera falla no se dice que la persona no aceptó: se dice que no se pudo, con su código", async () => {
+    enLaCompu();
+    h.freighter = true;
+    await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]'), volcado()).not.toBeNull(), esperar);
+    const { freighterWallet, WALLET_ERRORS } = await import("../stellar/wallet-lite");
+    vi.spyOn(freighterWallet, "connect").mockRejectedValue(new Error(WALLET_ERRORS.fallo));
+    boton('[data-billetera="Varial"]').click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("fallo"), esperar);
+    await vi.waitFor(() => expect(document.querySelector("#ent-linea")?.getAttribute("data-codigo-de-error"), volcado()).toBeTruthy(), esperar);
+  });
+
+  it("cerrar la ventana mientras se comprueba el código lo cancela de verdad: nadie entra después", async () => {
+    h.codigo = "calla";
+    const { ui } = await abrir();
+    boton('[data-ir="correo"]').click();
+    escribirElCorreo("ana@example.org");
+    boton('[data-p="tecla"]').click();
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("codigo"), esperar);
+    const codigo = document.querySelector(".ent-codigo") as HTMLInputElement;
+    codigo.value = "123456";
+    codigo.dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.waitFor(() => expect(h.paso, volcado()).toBe("verifying"), esperar);
+    boton(".ent-x").click();
+    await vi.waitFor(() => expect(h.soltado).toBe(1), esperar);
+    expect(ui.currentSession()).toBeNull();
+  });
+
+  it("Ya la instalé guarda dónde estaba, y la página nueva abre las billeteras con lo mismo", async () => {
+    enLaCompu();
+    const volverA = document.getElementById("btn-freeze") as HTMLElement;
+    const { ui } = await abrir({ paso: "billetera", motivo: "Entrá para sellar tu lista", detalle: "Con otra cuenta.", volverA });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]'), volcado()).not.toBeNull(), esperar);
+    boton('[data-billetera="Varial"]').click();
+    const enlace = document.querySelector(".ent-aviso a") as HTMLAnchorElement;
+    enlace.addEventListener("click", (e) => e.preventDefault());
+    enlace.click();
+    await vi.waitFor(() => expect(document.querySelector(".ent-aviso button"), volcado()).not.toBeNull(), esperar);
+    boton(".ent-aviso button").click();
+    expect(sessionStorage.getItem("tinkazo.ingresar")).toBe("1");
+    const { tomarLoQuePedia } = await import("./entrar-de-nuevo"), sigue = tomarLoQuePedia();
+    expect(sigue).toEqual({ paso: "billetera", motivo: "Entrá para sellar tu lista", detalle: "Con otra cuenta.", volverA });
+    ui.pedirEntrar(sigue ?? undefined);
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("billetera"), esperar);
+    await vi.waitFor(() => expect(document.querySelector("#ent-linea")?.textContent).toBe("Con otra cuenta."), esperar);
+  });
+
+  it("Ya la instalé vuelve a las billeteras también con una cuenta adentro: la persona había pedido otra", async () => {
+    enLaCompu();
+    history.replaceState(null, "", "/?billeteras=probar");
+    vi.stubGlobal("rabet", { connect: async () => ({ publicKey: "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY" }) });
+    vi.stubGlobal("fetch", async () => Response.json({ balances: [{ asset_type: "native", balance: "50" }] }));
+    const { ui } = await abrir({ paso: "billetera" });
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Rabet"]'), volcado()).not.toBeNull(), esperar);
+    boton('[data-billetera="Rabet"]').click();
+    await vi.waitFor(() => expect(ventana(), volcado()).toBeNull(), esperar);
+    expect(ui.currentSession()?.label).toBe("Rabet");
+    // Sin nada que seguir, a quien ya está adentro no se le abre.
+    ui.pedirEntrar();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ventana()).toBeNull();
+    ui.pedirEntrar({ paso: "billetera" });
+    await vi.waitFor(() => expect(paso(), volcado()).toBe("billetera"), esperar);
+    history.replaceState(null, "", "/");
+  });
+
+  it("con un cupón guardado de su enlace, Entrar no ofrece la billetera. En Prueba sí, que ahí no se usa", async () => {
+    enLaCompu();
+    sessionStorage.setItem("tinkazo.cupon", "K7M29QXA4HTR");
+    const { ui } = await abrir();
+    expect(formas(), volcado()).toContain("Billetera");
+    boton(".ent-x").click();
+    h.red = "mainnet";
+    await ui.openPicker();
+    expect(document.querySelector("#ent-titulo")?.textContent).toBe("Entrá y usá tu cupón");
+    expect(formas(), volcado()).not.toContain("Billetera");
   });
 });

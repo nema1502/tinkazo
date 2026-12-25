@@ -64,6 +64,15 @@ describe("las guías del blog", () => {
     // En la portada va adentro de su parte: la herramienta comparte la página y no las muestra.
     if (pagina === "index") expect([guias[0]?.closest(".s-portada") !== null, guias[0]?.nextElementSibling?.classList.contains("s-cierre")]).toEqual([true, true]);
   });
+
+  it("su hoja la bajan las páginas que las muestran, y ninguna otra", () => {
+    const suya = "/src/sitio/guias.css";
+    const laBaja = (archivo: string): boolean => [...leer(nueva(archivo)).querySelectorAll('link[rel="stylesheet"]')]
+      .map((l) => l.getAttribute("href") ?? "")
+      .some((h) => h === suya || (h.startsWith("/src/sitio/") && readFileSync(resolve(h.slice(1)), "utf8").includes('@import "./guias.css";')));
+    expect(ARCHIVOS.filter(laBaja).sort()).toEqual(Object.keys(PAGINAS_CON_GUIAS).map((p) => `${p}.html`).sort());
+    expect(readFileSync(resolve("src/sitio/piezas.css"), "utf8")).not.toContain("s-guias");
+  });
 });
 
 describe.each(ARCHIVOS)("%s", (archivo) => {
@@ -108,12 +117,22 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect((zona?.textContent ?? "").match(/.{0,30}[\u2190-\u2199]/gu)).toBeNull();
   });
 
-  it("la entrada de las empresas está en la cabecera y en el pie de las mismas páginas que hoy", () => {
+  it("Soy una empresa está en la cabecera de todas las páginas, con su dibujo, y en el pie de las mismas que hoy", () => {
     expect(doc.querySelectorAll('footer a[href="/crear-campana.html"]').length).toBe(hoy.querySelectorAll('footer a[href="/crear-campana.html"]').length);
-    // Y en la cabecera, igual. Donde va, la página dice si las campañas están abiertas: sin eso se vería siempre.
-    const lleva = (d: Document): boolean => d.querySelector('header a[href="/crear-campana.html"]') !== null;
-    expect(lleva(doc)).toBe(lleva(hoy));
-    if (lleva(doc)) expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
+    // Una mesa de trabajo suelta no tiene menú.
+    if (!doc.querySelector("header .mas-lista")) return;
+    const enMas = [...doc.querySelectorAll('header .mas-lista a[href="/crear-campana.html"]')], enLaFila = [...doc.querySelectorAll('header a.s-soy[href="/crear-campana.html"]')];
+    // Quien llega por un enlace a anotarse o a comprobar la tiene en Más: a la vista, alguien se iría de lo suyo sin querer.
+    const desdeUnEnlace = /^sitio s-(?:comprobar|evento|equipos|confirmar|escucha)\b/.test(doc.body.className);
+    expect([enMas.length, enLaFila.length]).toEqual([1, desdeUnEnlace ? 0 : 1]);
+    for (const a of [...enMas, ...enLaFila]) {
+      expect(a.textContent?.trim()).toBe(es.sSoyEmpresa);
+      expect(a.hasAttribute("data-campana-enlace")).toBe(true);
+      // Adentro de Crear campaña sigue ahí, y dice que es la página de ahora.
+      expect(a.getAttribute("aria-current")).toBe(archivo === "crear-campana.html" ? "page" : null);
+    }
+    // La página dice si las campañas están abiertas: sin eso se vería siempre.
+    expect(doc.documentElement.hasAttribute("data-campanas")).toBe(true);
   });
 
   it("el menú y el pie llevan a todas las páginas públicas", () => {
@@ -161,6 +180,43 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
   });
 });
 
+describe("Soy una empresa, debajo de la tecla de la portada", () => {
+  it("se ve sin cuenta y también con la sesión abierta", () => {
+    const reglas = ["src/styles.css", "src/sitio/portada.css"].flatMap((f) => readFileSync(f, "utf8").split("\n")).filter((r) => /hero-empresa|s-soy-hero|hero-ctas/.test(r) && /\{[^{}]*\}\s*$/.test(r));
+    // La página de prueba aplica las reglas en su orden, sin mirar cuál es más precisa: se las ordena antes.
+    const precisa = (r: string): number => (r.split("{")[0] ?? "").split(/(?=[.[])|\s+/).reduce((n, x) => n + (/^[.[]/.test(x) ? 10 : /^[a-z]/.test(x) ? 1 : 0), 0);
+    reglas.sort((a, b) => precisa(a) - precisa(b));
+    const hoja = document.createElement("style"), portada = leer(nueva("index.html")).querySelector(".s-portada") as Element;
+    hoja.textContent = reglas.join("\n");
+    document.head.append(hoja);
+    document.body.replaceChildren(document.importNode(portada, true));
+    const seVe = (s: string): boolean => {
+      for (let e = document.querySelector(s); e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).display === "none") return false;
+      return document.querySelector(s) !== null;
+    };
+    const vistas = (["no", "si"] as const).map((sesion) => {
+      document.body.dataset.sesion = sesion;
+      return seVe(".s-soy-hero");
+    });
+    delete document.body.dataset.sesion;
+    document.body.replaceChildren();
+    hoja.remove();
+    expect(vistas).toEqual([true, true]);
+  });
+});
+
+describe("la palabra del logo en un celular", () => {
+  it("con el puestito en la fila ceden los bordes, el globo y la flecha, sin dejar un botón vacío en Mis sorteos", () => {
+    // Medido en un navegador de 320 a 768 px, en los dos idiomas y con la cuenta puesta: la palabra entra desde 375.
+    const hoja = readFileSync("src/sitio/marco.css", "utf8"), desde = hoja.indexOf("@media (min-width: 290px) and (max-width: 529px)"), angosta = hoja.slice(desde, hoja.indexOf("\n}", desde));
+    expect(desde).toBeGreaterThan(0);
+    expect(angosta.match(/\.bar:has\(\.s-soy\)/g)).toHaveLength(4);
+    expect(angosta).toMatch(/\.langs button::before \{ width: 0;/);
+    expect(angosta).toMatch(/\.mas-btn::after \{[^}]*border-width: 0;/);
+    expect(angosta).not.toContain("display: none");
+  });
+});
+
 describe("lo que no se pierde", () => {
   it("la portada nueva no lleva el video con la llama de cuadritos, ni un hueco ni un título suelto", () => {
     const portada = leer(nueva("index.html")).querySelector(".s-portada") as Element;
@@ -177,7 +233,7 @@ describe("lo que no se pierde", () => {
   it("la portada conserva sus anclas, los ocho juegos con su nombre y todo lo que la herramienta busca", () => {
     const doc = leer(nueva("index.html")), hoy = leer(deHoy("index.html"));
     for (const id of ["juegos", "confiar", "para-quien", "preguntas"]) expect(doc.querySelector(`.s-portada #${id}`), id).not.toBeNull();
-    for (const marca of ["[data-cta-entrar]", "[data-otras-formas]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
+    for (const marca of ["[data-cta-entrar]", "[data-entrar-ensayo]", "[data-entrar-stand]", ".hero-ctas", ".hero-terminos", 'a[href="/crear-campana.html"][data-campana-enlace]']) {
       expect(doc.querySelector(marca), marca).not.toBeNull();
     }
     const demos = (d: Document): string[] => [...d.querySelectorAll('#juegos a[href^="/?demo="]')].map((a) => a.getAttribute("href") ?? "").sort();

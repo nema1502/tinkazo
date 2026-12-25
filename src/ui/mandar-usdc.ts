@@ -1,5 +1,7 @@
 import { esc } from "../dom";
 import { getLang, t } from "../i18n";
+import { firmoOtra } from "../stellar/billeteras/comparar";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { type NetworkName, network } from "../stellar/config";
 import { type ModoDeRampa, modoDeRampa, votoPorContenido } from "../stellar/cuenta-config";
 import { esDeRed } from "../stellar/errores";
@@ -22,6 +24,7 @@ import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro, minimoDelRetiro, montoEnTexto
 import { type CuentaMirada, type LecturaDeCuenta, mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
+import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { con } from "./monedas-vista";
 import { avisarError } from "../errores/aviso";
@@ -91,10 +94,18 @@ export function leerNota(crudo: string): Nota | null {
   return null;
 }
 
-/** Lo pegado como dirección, o `null` si no es una cuenta de Stellar (una `G…` con su control). */
+/**
+ * La cuenta de Stellar (una `G…` con su control) que se pegó: sola, o en el mensaje entero que manda quien ganó, que es de Tinkazo y no trae
+ * nada más. De cualquier otro texto no se saca, y da `null`: puede traer la nota que pide otra app, y mandar sin ella es perder el envío.
+ */
 export function leerDireccion(crudo: string): string | null {
-  const s = crudo.trim();
-  return esDireccionG(s) ? s : null;
+  const texto = crudo.trim().replace(/\s+/g, " ");
+  for (const forma of ["{cuenta}", ...Object.values(AVISO_DE_QUIEN_GANO)]) {
+    const [antes = "", despues = ""] = forma.split("{cuenta}");
+    const cuenta = texto.slice(antes.length, texto.length - despues.length);
+    if (texto === antes + cuenta + despues && esDireccionG(cuenta)) return cuenta;
+  }
+  return null;
 }
 
 /** La mitad de lo que hay, sin pasarse. */
@@ -299,11 +310,11 @@ export async function prepararEnvio(d: DatosDelEnvio, mirar: (cuenta: string) =>
 }
 
 /**
- * Cómo terminó: mandado, se está mandando (no se sabe todavía), no lo aprobó en su billetera, no salió, o no se mandó nada
+ * Cómo terminó: mandado, se está mandando (no se sabe todavía), no lo aprobó en su billetera, firmó con otra cuenta, no salió, o no se mandó nada
  * porque no se pudo comprobar que fuera el envío preparado (`no-coincide`, y `no-coincide-tope` cuando ya no se vuelve a
  * intentar desde esta pestaña).
  */
-export type ResultadoDelEnvio = "listo" | "en-curso" | "no-aprobado" | "no-salio" | "no-coincide" | "no-coincide-tope";
+export type ResultadoDelEnvio = "listo" | "en-curso" | "no-aprobado" | "firmo-otra" | "no-salio" | "no-coincide" | "no-coincide-tope";
 
 /** La billetera de Google, vista desde Mandar: lo que hace falta para retirar por el servicio de comisiones. */
 type BilleteraQueRetira = Pick<SubmittingWallet, "retirar">;
@@ -462,8 +473,8 @@ export function depsDelSitio(): DepsDeMandar {
       let firmado: string;
       try {
         firmado = (await w.signTransaction(xdr, { networkPassphrase: passphraseDe(network.name), address: origen })).signedTxXdr;
-      } catch {
-        return "no-aprobado";
+      } catch (e) {
+        return firmoOtra(e) ? "firmo-otra" : "no-aprobado";
       }
       const env = await mandarPago(network.name, firmado);
       if (env.ok) return "listo";
@@ -994,6 +1005,8 @@ export function abrirMandar(
     const costo = costoVigente();
     let cambio = false;
     mandando = true;
+    // Una billetera que se abre en su ventana la aparta en el toque, antes de cualquier espera.
+    const ventana = apartarEnElToque();
     try {
       // Con el premio puesto se mandan varios seguidos. Si el anterior todavía puede entrar, este no se prepara ni se manda:
       // así un premio nunca se da por mandado con el resultado de otro. El botón queda para probar más tarde.
@@ -1004,6 +1017,7 @@ export function abrirMandar(
     } finally {
       estado.enviando = false;
       mandando = false;
+      soltarLoApartado(ventana);
       if (!estado.abierta) o.alSoltar?.();
     }
     if (cambio && estado.abierta) return mostrarElCambio();
@@ -1028,7 +1042,7 @@ export function abrirMandar(
    */
   function sinApartar(r: Exclude<Apartado, "ok">): void {
     if (r === "en-camino" || r === "mandado") cerrarElEnvio(t(r === "mandado" ? "saldoMandarYaSalio" : "saldoMandarEnCurso"), true);
-    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : r === "sobre" ? "saldoMandarServicio" : "saldoMandarSinSala"), true);
+    else decir(t(r === "de-otro" ? "saldoMandarDeOtro" : r === "ocupada" ? "saldoMandarOcupado" : r === "cambio" ? "saldoMandarCambio" : r === "reloj" ? "saldoMandarReloj" : r === "sobre" ? "saldoMandarServicio" : r === "falta-codigo" ? "saldoMandarFaltaCodigo" : "saldoMandarSinSala"), true);
     if (r === "sobre") avisarError("saldoMandarServicio", "premio", undefined, linea);
   }
 
@@ -1118,7 +1132,7 @@ export function abrirMandar(
       avisarError("saldoMandarNoCoincide", "premio", undefined, linea);
       return;
     }
-    const clave = r === "no-aprobado" ? "saldoActivarNoAprobado" : "saldoMandarNoSalio";
+    const clave = r === "no-aprobado" ? "saldoActivarNoAprobado" : r === "firmo-otra" ? "errAnchor.walletOtra" : "saldoMandarNoSalio";
     decir(t(clave), true);
     avisarError(clave, "premio", undefined, linea);
   }
