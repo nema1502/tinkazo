@@ -713,6 +713,13 @@
   footer { border-top: var(--bw) solid var(--ink); margin-top: 44px; }
   /* Quien llega directo a la herramienta o a un juego no ve el pie de la portada mientras baja lo suyo (`vigia-de-carga.js`). */
   [data-directo] body:not([data-vista]) > footer { visibility: hidden; }
+  /* Y ve que algo viene: los mismos tres cuadraditos, en el mismo lugar, que siguen mientras baja el mundo (`ui/mundo/bandera.ts`). */
+  [data-directo] body:not([data-vista])::before { content: ""; position: fixed; left: calc(50% - 7px); top: 45%; width: 14px; height: 14px; background: currentColor; box-shadow: -28px 0, 28px 0; animation: algo-viene 1s ease-in-out .3s infinite backwards; }
+  @keyframes algo-viene { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
+  /* La palabra la pone el vigía, en el idioma de la persona, y sale recién si tarda. */
+  [data-directo] body:not([data-vista])::after { position: fixed; inset: calc(45% + 34px) 0 auto; text-align: center; font-size: 18px; font-weight: 800; animation: algo-tarda .3s 1.5s backwards; }
+  @keyframes algo-tarda { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { [data-directo] body:not([data-vista])::before { animation: none; opacity: .5; } }
   footer .bar { font-family: ui-monospace, Consolas, monospace; font-size: 14px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 700; }
   /* El pie lleva emoji, y en versalitas con mucho espaciado quedan feos. */
   footer .bar [data-i="footR"] { text-transform: none; letter-spacing: 0.04em; font-size: 16px; }
@@ -3672,6 +3679,13 @@
     content: ""; display: inline-block; vertical-align: -0.12em; width: 0.8em; height: 0.8em; margin-right: 0.5em; box-sizing: border-box;
     border: 3px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
   }
+  /* Probar con un ejemplo, tocado antes de que baje el código (`vigia-de-carga.js`): la misma ruedita dice que se lo escuchó. */
+  [data-entrar-ensayo][aria-busy="true"] { cursor: progress; }
+  [data-entrar-ensayo][aria-busy="true"]::before {
+    content: ""; flex: none; display: inline-block; vertical-align: -0.12em; width: 0.8em; height: 0.8em; margin-right: 0.3em; box-sizing: border-box;
+    border: 3px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; border-radius: 50%; animation: cc-gira 0.8s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) { [data-entrar-ensayo][aria-busy="true"]::before { animation: none; } }
 
   /* Luma a la vista y su "?" (src/ui/luma-ayuda.ts, 2 de noviembre de 2026): un origen más, sin el color de la casa ni el de la acción del paso. */
   #origenes label.chip.luma-chip, #origenes button.chip.luma-q {
