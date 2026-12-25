@@ -37,8 +37,8 @@ vi.mock("./sello-seguro", async (orig) => ({
   },
 }));
 vi.mock("./proteger-flujo", () => ({ pideProtegerLaCuenta: async () => false, protegerLaCuenta: async () => undefined }));
-vi.mock("../contar", () => ({ contar: () => undefined, errorContable: (c: string) => c }));
-vi.mock("../ensayo-modo", () => ({ ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
+vi.mock("../contar", () => ({ contar: () => undefined, origenActual: () => "", errorContable: (c: string) => c }));
+vi.mock("../ensayo-modo", () => ({ conDemo: () => false, ENSAYO_ESPERA_S: 15, STAND_ESPERA_S: 15, enEnsayo: () => false, enStand: () => false, sinGrabar: () => false }));
 vi.mock("./wallet-ui", () => ({
   apruebaAMano: () => false,
   billeteraEnOtraRed: () => false,
@@ -93,7 +93,7 @@ function armarPagina(ganadores: number): void {
   document.body.innerHTML =
     `<textarea id="ta">Ana\nBeto\nCeci\nDani\nEli\nFede</textarea><button id="btn-freeze"></button>` +
     `<details id="mas-opciones"><summary>Premio</summary><div id="prize-chips"></div><input id="prize" maxlength="60">` +
-    `<div id="prize-lugares" hidden></div><p id="prize-largo" role="status" hidden></p></details>` +
+    `<div id="prize-lugares" hidden></div></details>` +
     `<input id="nw" type="number" value="${ganadores}"><div id="seal-status"></div>` +
     `${vacios.map((id) => `<div id="${id}"></div>`).join("")}<button id="g-wheel"></button>`;
   // jsdom no trae scrollIntoView.
@@ -126,11 +126,59 @@ beforeEach(() => {
   h.sealOnChain.mockRejectedValue(new Error("fin de la prueba"));
   history.replaceState(null, "", "/");
   sessionStorage.clear();
+  localStorage.removeItem("tinkazo.premios-enteros");
   // Pasada la guarda de "recién se soltó el sorteo anterior".
   vi.spyOn(performance, "now").mockReturnValue(10_000);
 });
 
 describe("el premio que se sella", () => {
+  it("los nombres enteros quedan anotados antes de mandar el sello: si la página se cierra ahí, al retomarlo están", async () => {
+    armarPagina(4);
+    const largos = ["A", "B", "C", "D"].map((x) => `Un fin de semana para dos personas en la ciudad ${x}`);
+    await escribirPremios(largos);
+    let alMandar: string | null = null;
+    h.sealOnChain.mockImplementation(async () => {
+      alMandar = localStorage.getItem("tinkazo.premios-enteros");
+      throw new Error("fin de la prueba");
+    });
+    const { freeze } = await import("./freeze");
+    await freeze();
+    expect(JSON.parse(alMandar ?? "[]")).toEqual([[metaSellado(), largos]]);
+    // El sello falló sin quedar nada mandado: sin un sorteo que borrar, tampoco quedan los nombres. La página abierta los sigue teniendo.
+    await vi.waitFor(() => expect(localStorage.getItem("tinkazo.premios-enteros")).toBeNull());
+    expect((await import("./lugares-de-meta")).enteros.get(metaSellado() ?? "")).toEqual(largos);
+  });
+
+  it("si el sello falla pero otro sorteo de este navegador lleva esos premios, sus nombres se quedan", async () => {
+    armarPagina(4);
+    const largos = ["A", "B", "C", "D"].map((x) => `Un fin de semana para dos personas en la ciudad ${x}`);
+    await escribirPremios(largos);
+    const { freeze } = await import("./freeze"), { premioActual } = await import("./premios"), { soltarEnteros } = await import("./history");
+    const meta = premioActual();
+    localStorage.setItem("tinkazo.history.mainnet", JSON.stringify([{ organizer: "GBBB", prize: meta }]));
+    await freeze();
+    soltarEnteros(meta);
+    expect(JSON.parse(localStorage.getItem("tinkazo.premios-enteros") ?? "[]")).toEqual([[meta, largos]]);
+    localStorage.removeItem("tinkazo.history.mainnet");
+    soltarEnteros(meta);
+    expect(localStorage.getItem("tinkazo.premios-enteros")).toBeNull();
+  });
+
+  it("si el sello sale, los nombres quedan con su sorteo", async () => {
+    armarPagina(4);
+    const largos = ["A", "B", "C", "D"].map((x) => `Un fin de semana para dos personas en la ciudad ${x}`);
+    await escribirPremios(largos);
+    h.sealOnChain.mockResolvedValue({});
+    vi.doMock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined }));
+    const { freeze } = await import("./freeze"), { premioActual } = await import("./premios"), { app } = await import("../state");
+    const meta = premioActual();
+    // Con el sello adentro se pinta la lista cerrada, que esta página de prueba no trae entera: acá importa lo que quedó anotado.
+    await freeze().catch(() => undefined);
+    vi.doUnmock("./history");
+    expect(app.frozen?.prize).toBe(meta);
+    expect(JSON.parse(localStorage.getItem("tinkazo.premios-enteros") ?? "[]")).toEqual([[meta, largos]]);
+  });
+
   it("con un solo premio es el cuadro como se escribió, sin cambiar sus signos", async () => {
     armarPagina(1);
     await escribirPremios(["  Entrada Nº 5 "]);
@@ -147,26 +195,23 @@ describe("el premio que se sella", () => {
     expect(metaSellado()).toBe("1.er premio: Bici, 2.º premio: Termo, 3.er premio: Libro");
   });
 
-  it("con cinco premios de 21 letras no se sella sin el 5.º: se frena y lo dice debajo de los campos", async () => {
-    armarPagina(5);
-    await escribirPremios(Array.from({ length: 5 }, () => "Auriculares Bluetooth"));
+  it("con ocho premios del catálogo se sella, con todos adentro", async () => {
+    armarPagina(8);
+    await escribirPremios(["Polera", "Stickers", "Taza", "Termo", "Gorra", "Buzo", "Bolsa de tela", "Libreta"]);
     const { freeze } = await import("./freeze");
     await freeze();
-    expect(h.sealOnChain).not.toHaveBeenCalled();
-    const linea = document.getElementById("prize-largo") as HTMLElement;
-    expect(linea.hidden).toBe(false);
-    expect(linea.textContent).not.toBe("");
-    expect(document.activeElement).toBe(document.querySelector('#prize-lugares input[data-lugar="5"]'));
+    expect(metaSellado()).toBe("8 premios: Polera, Stickers, Taza, Termo, Gorra, Buzo, Bolsa de tela, Libreta.");
   });
 
-  it("con tildes que pasan los 160 bytes del sello no se manda a la red: se frena antes", async () => {
-    // 156 letras y 163 bytes: el contrato lo rechazaría.
+  it("con nombres largos y tildes se sella igual, dentro de los 160 bytes y sin que falte ninguno", async () => {
     armarPagina(3);
     const premio = "Auriculares inalámbricos con micrófono";
-    await escribirPremios([premio, premio, premio]);
+    await escribirPremios([`${premio} rojo`, `${premio} azul`, `${premio} verde`]);
     const { freeze } = await import("./freeze");
     await freeze();
-    expect(h.sealOnChain).not.toHaveBeenCalled();
-    expect((document.getElementById("prize-largo") as HTMLElement).hidden).toBe(false);
+    const sellado = metaSellado() ?? "";
+    expect(sellado).toMatch(/^3 premios: /);
+    expect(new TextEncoder().encode(sellado).length).toBeLessThanOrEqual(160);
+    expect(sellado.split(",")).toHaveLength(3);
   });
 });

@@ -86,6 +86,64 @@ describe("dónde va cada quien", () => {
       expect(tabla.classList.contains("sg-dos"), `${ancho} por ${alto}`).toBe(dos);
     }
   });
+  it("con premios de nombre largo, de a dos ocuparían más: van de a uno, y se nota que hay más abajo", () => {
+    vi.stubGlobal("innerWidth", 277);
+    vi.stubGlobal("innerHeight", 492);
+    const tabla = tablaDeGanadores(ganan(16));
+    medir(tabla, 240, 180);
+    Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => (tabla.classList.contains("sg-dos") ? 400 : 260) });
+    acomodarLaTabla(tabla);
+    expect([tabla.classList.contains("sg-dos"), tabla.classList.contains("sg-hay-mas")]).toEqual([false, true]);
+    // Con más lugar entran todos, y ya no hay nada abajo.
+    Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => 180 });
+    acomodarLaTabla(tabla);
+    expect(tabla.classList.contains("sg-hay-mas")).toBe(false);
+  });
+  it("en la tableta, un premio o un apellido con una palabra que no entra en su bloque va en la lista: se partía o lo tapaba el de al lado", () => {
+    vi.stubGlobal("innerWidth", 768);
+    vi.stubGlobal("innerHeight", 1024);
+    const enLista = (premio: string, nombre = "Beto Mamani"): boolean => {
+      const tabla = tablaDeGanadores(ganan(5, (k) => (k === 1 ? premio : "Buzo")).map((g) => ({ ...g, nombre })));
+      medir(tabla, 691, 700, 200);
+      acomodarLaTabla(tabla);
+      return tabla.classList.contains("sg-en-lista");
+    };
+    // Una que no entra con los cinco en una fila va en dos, con la letra entera. La lista queda para la que tampoco entra así.
+    expect([enLista("Vale de compra en el supermercado"), enLista("Electrodomesticos"), enLista("Beca", "Ana Schwarzenbergerova"), enLista("Otorrinolaringologistas")]).toEqual([false, false, false, true]);
+    const hojas = ["show", "quien-falta"].map((x) => readFileSync(join(process.cwd(), `src/ui/show/${x}.css`), "utf8"));
+    // Mamani son seis letras anchas, y mide 4 em: con 145 del ancho entra, y con 167 no.
+    for (const hoja of hojas) for (const [, cuanto] of hoja.matchAll(/([\d.]+)cqi \/ var\(--largo\)/g)) expect((Number(cuanto) / 6) * 4).toBeLessThan(100);
+    expect(hojas[1]).toMatch(/\.sg-tabla\.sg-bloques:not\(\.sg-en-lista\) \.sg-premio \{[^}]*overflow-wrap: anywhere;[^}]*font-size: clamp\(12px, 145cqi/);
+  });
+  it("con diez en una compu, un premio de palabras largas se lee desde el fondo: van en dos filas antes que con letra de 12 px", () => {
+    vi.stubGlobal("innerWidth", 1366);
+    vi.stubGlobal("innerHeight", 768);
+    const anchos = (premio: string): number[] => {
+      const tabla = tablaDeGanadores(ganan(10, (k) => `${premio} ${k}`));
+      medir(tabla, 1290, 560, 120);
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-en-lista")).toBe(false);
+      return [...tabla.children].map((li) => parseFloat((li as HTMLElement).style.width));
+    };
+    // La letra sale del ancho del bloque: 145 % de lo que mide, repartido en las letras de la palabra más larga.
+    for (const ancho of anchos("Vale para el supermercado")) expect((ancho * 1.45) / "supermercado".length).toBeGreaterThanOrEqual(16);
+    // Con nombres cortos siguen en una fila.
+    expect(Math.max(...anchos("Buzo"))).toBeLessThan(160);
+  });
+  it("de a dos por renglón no va si igual hay que correr la lista y un nombre pasa de tres renglones", () => {
+    vi.stubGlobal("innerWidth", 320);
+    vi.stubGlobal("innerHeight", 568);
+    const deADos = (nombre: number, alto: number): boolean => {
+      const tabla = tablaDeGanadores(ganan(16));
+      medir(tabla, 292, 330);
+      Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => (tabla.classList.contains("sg-dos") ? alto : 500) });
+      for (const b of tabla.querySelectorAll("b")) Object.defineProperty(b, "offsetHeight", { value: nombre });
+      acomodarLaTabla(tabla);
+      return tabla.classList.contains("sg-dos");
+    };
+    // Tres renglones; seis, y no entran; seis, pero así se ven todos.
+    expect([deADos(53, 480), deADos(106, 480), deADos(106, 330)]).toEqual([true, false, true]);
+  });
   it("cada nombre lleva lo que mide su palabra más larga: la letra se achica antes de partirla", () => {
     const [li] = tablaDeGanadores([{ nombre: "Maximiliano Paz", clave: null, premio: "", lugar: 0 }], { turnos: true }).children, b = li?.querySelector<HTMLElement>(".pantalla-nombre");
     expect(b?.textContent).toBe("Maximiliano Paz");

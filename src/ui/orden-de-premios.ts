@@ -1,4 +1,4 @@
-import { lugaresDeMeta } from "./lugares-de-meta";
+import { leerListaCorta, lugaresDeMeta } from "./lugares-de-meta";
 
 /**
  * En qué orden ve la sala los lugares de un sello con varios premios (issue #630), sin tocar el resultado.
@@ -49,15 +49,49 @@ export const numeroDelPremio = (sello: object | null, va: number, lugar: number)
  * texto sin lugares queda como está.
  */
 export function premiosEnElOrdenQueSalen(prize: string, idioma: string): string {
+  const grupos = enElOrdenQueSalen(prize);
+  return grupos ? new Intl.ListFormat(idioma, { type: "conjunction" }).format(grupos.map(conCuantos)) : prize;
+}
+
+/** Hasta cuántas letras la espera nombra todos los premios: con los nombres enteros de diez, el renglón tapaba la pantalla. */
+const EN_LA_ESPERA = 100;
+/**
+ * Lo mismo para la espera. Si no entran todos, los dos primeros que salen, cuántos más hay y el mayor, que sale al final y es el que
+ * nadie se quiere perder: «Termo, Gorra, 7 más y Bici». Con las palabras de la tarjeta del juego (`losPremios`). Los que quedaron sin nombre
+ * en lo sellado también se cuentan: la sala los muestra.
+ */
+export function premiosEnLaEspera(prize: string, decir: (premios: readonly string[], mas: number) => string): string {
+  const grupos = enElOrdenQueSalen(prize);
+  if (!grupos) return prize;
+  const sinNombre = leerListaCorta(prize) ? Math.max(0, parseInt(prize, 10) - grupos.reduce((s, g) => s + g.son, 0)) : 0;
+  const nombres = grupos.map(conCuantos), todos = decir(nombres, sinNombre);
+  if (nombres.length < 4 || todos.length <= EN_LA_ESPERA) return todos;
+  return decir([...nombres.slice(0, 2), decir([], grupos.slice(2, -1).reduce((s, g) => s + g.son, sinNombre)), ...nombres.slice(-1)], 0);
+}
+
+/** Lo mismo donde no entra una lista larga y se dice con otras palabras (la foto para mandar): los tres primeros que salen y `yMas`. */
+export function premiosEnLaFoto(prize: string, idioma: string, yMas: (n: number) => string): string {
+  const grupos = enElOrdenQueSalen(prize), todos = premiosEnElOrdenQueSalen(prize, idioma);
+  if (!grupos || grupos.length < 4 || todos.length <= EN_LA_ESPERA) return todos;
+  return `${grupos.slice(0, 3).map(conCuantos).join(", ")} ${yMas(grupos.slice(3).reduce((s, g) => s + g.son, 0))}`;
+}
+
+interface Iguales {
+  premio: string;
+  son: number;
+}
+const conCuantos = (g: Iguales): string => (g.son > 1 ? `${g.premio} x${g.son}` : g.premio);
+
+function enElOrdenQueSalen(prize: string): Iguales[] | null {
   const lugares = lugaresDeMeta(prize);
-  if (!lugares) return prize;
-  const grupos: { premio: string; son: number }[] = [];
+  if (!lugares) return null;
+  const grupos: Iguales[] = [];
   for (const k of ordenDeMuestra(lugares.length, prize)) {
     const premio = lugares[k]?.premio ?? "", ultimo = grupos[grupos.length - 1];
     if (ultimo && ultimo.premio.toLocaleLowerCase() === premio.toLocaleLowerCase()) ultimo.son++;
     else grupos.push({ premio, son: 1 });
   }
-  return new Intl.ListFormat(idioma, { type: "conjunction" }).format(grupos.map((g) => (g.son > 1 ? `${g.premio} x${g.son}` : g.premio)));
+  return grupos;
 }
 
 /**

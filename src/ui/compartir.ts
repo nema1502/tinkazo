@@ -16,7 +16,7 @@ import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
-import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
+import { premiosEnLaFoto } from "./orden-de-premios";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
@@ -326,7 +326,7 @@ export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvent
       // Debajo de Ganaron, cuántas personas: 10 personas.
       const cuantasPersonas = (k: number): string => rellenar(cad(lang, "evPersonas"), { n: k });
       const nombre = personas !== null ? cuantasPersonas(personas) : muchas ? cuantasPersonas(cuantas) : lista(lang, mostrados);
-      const premio = premiosEnElOrdenQueSalen(s.prize?.trim() ?? "", lang) || cad(lang, "histDraw");
+      const premio = premiosEnLaFoto(s.prize?.trim() ?? "", lang, (n) => rellenar(cad(lang, "fotoMas"), { n })) || cad(lang, "histDraw");
       const etiqueta = esSinSello(s) && !ningunoSellado ? { etiqueta: cad(lang, "fotoSinSello") } : mezcla && s.net === "testnet" ? { etiqueta: cad(lang, "fotoPrueba") } : {};
       if (entranTodos && suyos) return suyos.map(({ lugar, premio: suyo }) => {
         const nombre = ganadores[lugar] ?? "", breve = brevesDe.get(nombre) ?? nombre;

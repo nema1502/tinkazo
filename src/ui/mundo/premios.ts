@@ -19,7 +19,7 @@ import { cerrarTira, crearCarta, flechasDeLaCarta, nombreDelJuego, tocarCarta, v
 import { ts } from "../show/textos";
 import { bajarComo } from "./aparte";
 import type { LoQueSale } from "./como-salen-ventana";
-import { alIrse, animar, anunciar, azar, boton, campoDe, decir, dibujar, lineaConVuelta, nodo, pum, quieto, REBOTE, reponerLoEscrito } from "./piezas";
+import { alIrse, animar, anunciar, azar, boton, campoDe, decir, dibujar, enDosPartes, lineaConVuelta, nodo, pum, quieto, REBOTE, reponerLoEscrito } from "./piezas";
 import { conUnoMas, cuantosEntran, escribirPremios, leerPremios, losQueEsperan, premiosFijos, sacarLosQueEsperan, totalDe, type Premio } from "./premios-pagina";
 import { llenar, tx } from "./textos";
 import { crearVentana, type Ventana } from "./ventana";
@@ -106,7 +106,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
         b.setAttribute("aria-label", tx("premioDe", { premio: nombre, cuantos: cuantosDice(p.cuantos) }));
         b.append(cosa(cual(p.premio)));
         if (p.cuantos > 1) b.append(nodo("span", "mu-x", `x${p.cuantos}`));
-        b.append(nodo("span", "mu-n", nombre));
+        b.append(enDosPartes("mu-n", nombre));
         return b;
       }),
     );
@@ -206,18 +206,19 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       if (li && li.textContent !== suyo) li.textContent = suyo;
       if (li) describirCon(renglon?.querySelector("input") as HTMLInputElement, li.id, !!suyo);
     });
-    // Afuera va corto: es una línea sobre el lugar.
-    dejarDicho([publico, hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
+    // Afuera va corto. En una pantalla baja no hay lugar: taparía la tecla o la cuenta (`mundo.css`), y lo dice la ventana.
+    dejarDicho([publico, libres && innerHeight > 600 ? document.getElementById("prize-corto")?.dataset.afuera : "", hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
   }
+  addEventListener("resize", decirLoQueFalta, en);
   quitar.addEventListener("click", () => {
     sacarLosQueEsperan();
     mirarLosQueEsperan();
     decirLoQueFalta();
     ventana.caja.querySelector<HTMLElement>(":scope > .mu-tecla")?.focus({ preventScroll: true });
   }, en);
-  // La línea de siempre cambia sola, un momento después de escribir el premio o la lista.
+  // Las líneas de siempre cambian solas, un momento después de escribir el premio o la lista.
   const vigia = new MutationObserver(decirLoQueFalta);
-  for (const id of ["premio-campo", "prize-lugares"]) {
+  for (const id of ["premio-campo", "prize-lugares", "prize-corto"]) {
     const campos = document.getElementById(id);
     if (campos) vigia.observe(campos, { childList: true, subtree: true, characterData: true });
   }

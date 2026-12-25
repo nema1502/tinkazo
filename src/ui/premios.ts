@@ -1,9 +1,9 @@
 import { esc } from "../dom";
 import { getLang, onLangChange, t, T } from "../i18n";
 import { CAMBIO_MOSTRADO, fijoPorCampana, ganadoresMostrados, ganadoresPedidos } from "./ganadores";
-import { describirCon } from "./describir";
-import { lugaresDeMeta, pareceRotulo } from "./lugares-de-meta";
+import { CLAVE_ENTEROS, enteros, entreComas, ES_NUMERO, leerListaCorta, lugaresDeMeta, pareceRotulo } from "./lugares-de-meta";
 import { refrescarAvisoDePlata } from "./premio-plata";
+import { seCuentaComoSalen } from "./orden-de-premios";
 import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
 
 /**
@@ -38,7 +38,7 @@ const limpio = (s: string): string => s.normalize("NFKC").trim().replace(/\s+/g,
  */
 const limpioDeReciente = (s: string): string => {
   const suelto = s.trim().replace(/\s+/g, " ");
-  return (lugaresDeMeta(suelto)?.length ?? 0) > 1 ? suelto : limpio(s);
+  return lugaresDeMeta(suelto) ? suelto : limpio(s);
 };
 
 /**
@@ -124,42 +124,6 @@ export const etiquetaDeLugar = (lugar: number, lang: "es" | "en"): string => T[l
  */
 const largoDe = (s: string): number => new TextEncoder().encode(s).length;
 
-/** Un texto cortado para que pese `max` como mucho en el sello, sin partir una letra. */
-function recortarA(s: string, max: number): string {
-  let out = "";
-  for (const letra of Array.from(s)) {
-    if (largoDe(out + letra) > max) break;
-    out += letra;
-  }
-  return out;
-}
-
-/** El texto armado para el sello, el primer lugar que se quedó fuera de él (`null` si entran todos) y cuánto sobra. */
-interface Armado {
-  texto: string;
-  fuera: number | null;
-  /** Letras que hay que borrar del final del campo marcado para que todo entre. */
-  sobra: number;
-  /** Ni vaciando el campo marcado entra todo: hay que acortar los otros premios. */
-  sobraOtros: boolean;
-}
-
-/**
- * Cuántas letras del final del campo marcado hay que quitar para que el texto armado pese `max` como mucho en el sello.
- * Quita caracteres de verdad (`Array.from`) y vuelve a medir el texto unido cada vez, así el número sirve para lo que
- * la persona hace: borrar desde el final de lo que escribe. Devuelve `null` si acortándolo no entra todo: si solo entra
- * vaciándolo, el número sería su largo entero, y seguirlo borraría el premio en lugar de acortarlo.
- */
-function sobraEnLetras(lugares: readonly string[], lang: "es" | "en", max: number, fuera: number): number | null {
-  const letras = Array.from(lugares[fuera - 1] ?? "");
-  for (let quitar = 0; quitar < letras.length; quitar++) {
-    const prueba = [...lugares];
-    prueba[fuera - 1] = letras.slice(0, letras.length - quitar).join("");
-    if (armarBase(prueba, lang, max).fuera === null) return quitar;
-  }
-  return null;
-}
-
 /**
  * El premio de un lugar como va al sello cuando hay varios: sin espacios de más y con sus signos como se escribieron
  * («Nº 5», «m²», «½»). Solo el que trae algo con forma de rótulo pasa además por NFKC, que cambia la «º» escrita a
@@ -167,68 +131,253 @@ function sobraEnLetras(lugares: readonly string[], lang: "es" | "en", max: numbe
  */
 const premioDeVarios = (escrito: string): string => (pareceRotulo(escrito) ? limpio(escrito) : escrito.trim().replace(/\s+/g, " "));
 
-/** Arma los lugares en un solo texto dentro de `max` y anota cuál no entró: lo comparten `armar` y el aviso. */
-interface Base {
-  texto: string;
-  fuera: number | null;
+/** El premio de un lugar en la lista corta, donde la coma separa: «Taza, blanca» va «Taza blanca». Un número queda como está: «12,50». Un guion solo es un lugar sin premio. */
+const sinComas = (premio: string): string => entreComas(premio).filter((x) => x && x !== "-").join(" ");
+
+/** Una palabra de un premio, un número o el signo de una moneda. «S/» solo es moneda pegada a un número: «S/M» es una talla. */
+const PIEZA = /\d+|U\$S|US\$|R\$|\$us\b|\$b\b|S\/(?=[. ]*\d)|\p{L}+|[$%€£]/giu;
+/** Las monedas y las unidades que se conocen. Nada más cuenta como una: en «iPhone 16 Pro», «Pro» es parte del nombre. */
+const MEDIDAS = new Set(
+  ("$ % € £ u$s us$ r$ $us $b s/ bs bob usd usdc usdt xlm btc eth eur ars brl clp cop mxn pen pyg uyu gbp gs boliviano bolivianos dólar dólares dolar dolares dollar dollars " +
+    "euro euros peso pesos soles reales guaraníes guaranies centavos mil millón millon millones thousand million gb mb tb kg kgs gr grs lb lbs oz ml lt lts km cm mm mts").split(" "),
+);
+const esNumero = (pieza = ""): boolean => /^\d/.test(pieza);
+
+/**
+ * Las formas más cortas de un premio, de la más larga a la más corta: pierde el final, en una palabra entera, y los puntos lo dicen. Un
+ * número y su moneda o su unidad no se separan, y no se pierden: después del último monto se puede cortar, antes no.
+ */
+export function cortes(premio: string): string[] {
+  const piezas = [...premio.matchAll(PIEZA)].map((m) => ({ dice: m[0], desde: m.index, hasta: m.index + m[0].length }));
+  let i = piezas.length - 1;
+  while (i >= 0 && !MEDIDAS.has(piezas[i]?.dice.toLowerCase() ?? "")) i--;
+  if (i >= 0) while (esNumero(piezas[i + 1]?.dice)) i++;
+  const monto = piezas[i]?.hasta ?? 0, van: string[] = [];
+  piezas.forEach((p, k) => {
+    // Lo que sigue pegado a la palabra se queda con ella («(blanca)»), y «2 500» es un número solo.
+    const corte = premio.indexOf(" ", p.hasta), sigue = piezas[k + 1];
+    if (corte < 0 || p.hasta < monto || (sigue && (sigue.desde < corte || (esNumero(p.dice) && esNumero(sigue.dice))))) return;
+    const corto = `${premio.slice(0, corte).replace(/[.,:;…]$/, "")}…`;
+    if (largoDe(corto) < largoDe(premio)) van.unshift(corto);
+  });
+  return van;
 }
 
-function armarBase(lugares: readonly string[], lang: "es" | "en", max: number): Base {
-  const conTexto = lugares
-    .map((escrito, i) => ({ lugar: i + 1, premio: premioDeVarios(escrito), escrito: escrito.trim() }))
-    .filter((x) => x.premio !== "");
-  const [primero] = conTexto;
-  if (!primero) return { texto: "", fuera: null };
-  // Un solo premio se sella como se escribió, solo sin los espacios de las puntas, igual que el campo único de antes:
-  // sin pasar por `limpio`, que juntaba los espacios de adentro y cambiaba signos como el de «Nº 5» por «No 5».
-  if (conTexto.length === 1) {
-    const peso = largoDe(primero.escrito);
-    return { texto: recortarA(primero.escrito, max), fuera: peso > max ? primero.lugar : null };
-  }
-  const todas = conTexto.map(({ lugar, premio }) => ({ lugar, parte: `${etiquetaDeLugar(lugar, lang)}: ${premio}` }));
-  const partes: string[] = [];
-  for (const { lugar, parte } of todas) {
-    // El que no entra no se corta a la mitad: se deja fuera, con su lugar completo, y queda anotado para avisar.
-    if (partes.length > 0 && largoDe([...partes, parte].join(", ")) > max) {
-      return { texto: recortarA(partes.join(", "), max), fuera: lugar };
+/** El nombre de un premio que no se puede cortar: su número, o los suyos si es de varios lugares seguidos. */
+const conSuNumero = (numero: number, veces: number, lang: "es" | "en"): string =>
+  veces > 1 ? (lang === "es" ? `Premios ${numero} a ${numero + veces - 1}` : `Prizes ${numero} to ${numero + veces - 1}`) : `${lang === "es" ? "Premio" : "Prize"} ${numero}`;
+
+/**
+ * La lista corta: cuántos lugares son y el premio de cada uno, sin repetir el rótulo («10 premios: Polera, Stickers, Termo x3.»). Si no
+ * entra, el más largo se acorta de a una palabra (`cortes`) hasta que entre. Un corte que también es el comienzo de otro premio no dice
+ * cuál es: ese va con su número, el mismo con que lo cuenta la pantalla grande. Ahí el primero que sale es el 1, así que con `salen`
+ * lugares el 1.º sellado es el último (`orden-de-premios.ts`). Sin `salen`, se cuenta por su lugar. `enOrden`: con la marca que la hace
+ * leerse siempre (`leerListaCorta`).
+ */
+function armarListaCorta(premios: readonly string[], lang: "es" | "en", max: number, salen: number, enOrden = false): string {
+  const grupos: { clave: string; numero: number; veces: number }[] = [], enteros = new Map<string, string>();
+  premios.forEach((escrito, i) => {
+    const premio = sinComas(escrito), k = premio.toLocaleLowerCase(), ultimo = grupos[grupos.length - 1];
+    if (!enteros.has(k)) enteros.set(k, premio);
+    if (ultimo?.clave === k) ultimo.veces++;
+    else grupos.push({ clave: k, numero: i + 1, veces: 1 });
+  });
+  // Con premios todos iguales se cuenta del primero al último, como los muestra la sala.
+  if (salen && [...enteros.keys()].filter(Boolean).length > 1) for (const g of grupos) g.numero = salen - g.numero - g.veces + 2;
+  const numeros = new Map<string, number>();
+  for (const g of grupos) numeros.set(g.clave, Math.max(numeros.get(g.clave) ?? 0, largoDe(conSuNumero(g.numero, g.veces, lang))));
+  // Cada premio, de su forma más larga a la más corta. La última, sin texto, es su número. En orden alfabético, los que empiezan igual van juntos.
+  const formas = new Map<string, (string | null)[]>(), orden = [...enteros.keys()].sort();
+  orden.forEach((k, i) => {
+    const entero = enteros.get(k) ?? "", otros = [orden[i - 1] ?? "", orden[i + 1] ?? ""];
+    const van = cortes(entero).filter((c) => !otros.some((o) => o.startsWith(c.slice(0, -1).toLocaleLowerCase())));
+    formas.set(k, [entero, ...van, ...(largoDe(van[van.length - 1] ?? entero) > (numeros.get(k) ?? 0) ? [null] : [])]);
+  });
+  const va = new Map(orden.map((k) => [k, 0])), forma = (k: string): string | null => formas.get(k)?.[va.get(k) ?? 0] ?? null;
+  const escribir = (entran = grupos.length): string => {
+    // Alguien puede haber escrito «Premio 3» en otro lugar: ese también va con su número, así no hay dos iguales.
+    const conNumero = new Set(orden.filter((k) => forma(k) === null));
+    for (let antes = -1; antes !== conNumero.size; ) {
+      antes = conNumero.size;
+      const usados = new Set(grupos.filter((g) => conNumero.has(g.clave)).map((g) => conSuNumero(g.numero, g.veces, lang).toLowerCase()));
+      for (const k of orden) if (usados.has((forma(k) ?? "").replace(/…$/, "").toLowerCase())) conNumero.add(k);
     }
-    partes.push(parte);
+    const celdas = grupos.slice(0, entran).map(({ clave: k, numero, veces }) => {
+      const dice = conNumero.has(k) ? conSuNumero(numero, veces, lang) : forma(k) || "-";
+      return veces > 1 || / x\d{1,3}$/.test(dice) ? `${dice} x${veces}` : dice;
+    });
+    const resto = grupos.slice(entran).reduce((s, g) => s + g.veces, 0);
+    if (resto) celdas.push(`- x${resto}`);
+    // «5» y «100 Bs» pegados con una coma sola se leerían como un número. Los demás espacios van mientras haya lugar.
+    const pegados = celdas.map((c, i) => i > 0 && /\d$/.test(celdas[i - 1] ?? "") && /^\d/.test(c));
+    const inicio = `${premios.length} ${lang === "es" ? `premios${enOrden ? " en orden" : ""}` : `prizes${enOrden ? " in order" : ""}`}: `;
+    let sobran = max - largoDe(`${inicio}${celdas.join(",")}.`) - pegados.filter(Boolean).length;
+    return `${inicio}${celdas.map((c, i) => (i === 0 ? c : pegados[i] || sobran-- > 0 ? `, ${c}` : `,${c}`)).join("")}.`;
+  };
+  let texto = escribir(), sobra = largoDe(texto) - max;
+  while (sobra > 0) {
+    // El más largo de ahora y, entre iguales, el del último lugar.
+    let mayor: string | undefined, pesa = 0;
+    for (let g = grupos.length - 1; g >= 0; g--) {
+      const k = grupos[g]?.clave ?? "", largo = largoDe(forma(k) ?? "");
+      if (largo > pesa && (va.get(k) ?? 0) < (formas.get(k)?.length ?? 0) - 1) [mayor, pesa] = [k, largo];
+    }
+    if (mayor === undefined) {
+      sobra = largoDe((texto = escribir())) - max;
+      break;
+    }
+    va.set(mayor, (va.get(mayor) ?? 0) + 1);
+    // Con cientos de premios, el texto se vuelve a escribir recién cuando la cuenta dice que ya puede entrar.
+    sobra -= (pesa - (forma(mayor) === null ? numeros.get(mayor) ?? 0 : largoDe(forma(mayor) ?? ""))) * grupos.filter((g) => g.clave === mayor).length;
+    if (sobra <= 0) sobra = largoDe((texto = escribir())) - max;
   }
-  const texto = partes.join(", ");
-  const peso = largoDe(texto);
-  // Solo puede pasar si el 1.er lugar con texto no entra ni solo: se corta, y tampoco se sella.
-  return { texto: recortarA(texto, max), fuera: peso > max ? primero.lugar : null };
+  if (sobra > 0) {
+    // Con decenas de premios distintos no entra ni un pedazo de cada uno: los últimos lugares van sin nombre.
+    for (let entran = Math.min(grupos.length - 1, max); largoDe(texto) > max && entran > 0; entran--) texto = escribir(entran);
+    return texto;
+  }
+  // Lo que soltó un premio largo puede alcanzar para otro: cada uno recupera lo que entre, del primero al último.
+  for (const { clave: k } of grupos) for (let i = 0; i < (va.get(k) ?? 0); i++) {
+    const era = va.get(k) ?? 0;
+    va.set(k, i);
+    const otra = escribir();
+    if (largoDe(otra) <= max) texto = otra;
+    else va.set(k, era);
+  }
+  return texto;
 }
 
-function armar(lugares: readonly string[], lang: "es" | "en", max: number): Armado {
-  const base = armarBase(lugares, lang, max);
-  if (base.fuera === null) return { ...base, sobra: 0, sobraOtros: false };
-  const sobra = sobraEnLetras(lugares, lang, max, base.fuera);
-  return { ...base, sobra: sobra ?? 0, sobraOtros: sobra === null };
+/**
+ * El nombre de un orden de turnos o de un Amigo secreto como entra en el sello: si no, pierde el final. Siempre queda su principio, que es
+ * lo que dice qué es. Vacío si no hay dónde cortarlo.
+ */
+export const paraElSello = (nombre: string): string => (largoDe(nombre) <= MAX_META ? nombre : cortes(nombre).find((c) => largoDe(c) <= MAX_META) ?? "");
+
+/**
+ * Un premio solo que pesa más de lo que admite el sello (letras que pesan tres bytes): pierde el final como los demás, y si no se puede
+ * cortar va con su número. Antes de sellar se avisa (`loQueSeAcorta`).
+ */
+function unoSolo(premio: string, lugar: number, lang: "es" | "en", max: number): string {
+  // Escrito igual que una lista de premios se leería como una: sin su punto final, no.
+  if (largoDe(premio) <= max) return leerListaCorta(premio) ? premio.slice(0, -1) : premio;
+  return cortes(premio).find((c) => largoDe(c) <= max) ?? conSuNumero(lugar, 1, lang);
 }
 
 /**
  * Arma el texto que va al sello con el premio de cada lugar. Con un solo lugar con texto queda tal cual: es el sello
  * de siempre y un `meta` viejo no se distingue de uno nuevo con un solo premio. Con varios, cada uno con su rótulo
- * («1.er premio: Bici, 2.º premio: Termo»), dentro de los 160 bytes que admite `meta`: el lugar que no entra se
- * queda fuera, y `primerLugarQueNoEntra` lo dice para que no se selle así.
+ * («1.er premio: Bici, 2.º premio: Termo»). Si así pasa de los 160 bytes que admite `meta`, va la lista corta: siempre entra, y
+ * nadie tiene que acortar nada. Quien la lee cuenta los nombres ya sin comas (`leerListaCorta`): si sin ellas entran con su rótulo, van así.
+ * `comoSalen`: el premio que queda con su número lleva el de la pantalla grande, donde el primero que sale es el 1.
  */
-export function armarMeta(lugares: readonly string[], lang: "es" | "en", max = MAX_META): string {
-  return armar(lugares, lang, max).texto;
+export function armarMeta(lugares: readonly string[], lang: "es" | "en", max = MAX_META, comoSalen = true): string {
+  const premios = lugares.map(premioDeVarios);
+  while (premios[premios.length - 1] === "") premios.pop();
+  const conTexto = premios.map((premio, i) => ({ lugar: i + 1, premio })).filter((x) => x.premio !== "");
+  const [primero] = conTexto;
+  if (!primero) return "";
+  // Un solo premio se sella como se escribió, solo sin los espacios de las puntas, igual que el campo único de antes:
+  // sin pasar por `limpio`, que juntaba los espacios de adentro y cambiaba signos como el de «Nº 5» por «No 5».
+  if (conTexto.length === 1) return unoSolo((lugares[primero.lugar - 1] ?? "").trim(), primero.lugar, lang, max);
+  const conRotulos = (como: (premio: string) => string): string =>
+    conTexto.flatMap(({ lugar, premio }) => (como(premio) ? `${etiquetaDeLugar(lugar, lang)}: ${como(premio)}` : [])).join(", ");
+  const deSiempre = conRotulos((p) => p);
+  if (largoDe(deSiempre) <= max) return deSiempre;
+  // Un solo rótulo no se lee como lugares: con un premio y lo demás en guiones va la lista.
+  const limpios = conRotulos(sinComas);
+  if (largoDe(limpios) <= max && conTexto.filter((x) => sinComas(x.premio)).length > 1) return limpios;
+  const salen = comoSalen ? lugares.length : 0, lista = armarListaCorta(premios, lang, max, salen);
+  return leerListaCorta(lista) ? lista : armarListaCorta(premios, lang, max, salen, true);
+}
+
+/** De cuántos sorteos sellados se recuerdan los nombres enteros: todos los que entran en el historial (`history.ts`), 200 en cada modo. */
+const MAX_ENTEROS = 400;
+
+/** El texto que se está armando, mientras no se selle: con cada letra cambia, y el de antes se olvida. */
+let porSellar: string | null = null;
+
+/** Cuántos lugares con nombre lee en ese texto quien no tiene los enteros. */
+const cuantosSeLeen = (meta: string): number => leerListaCorta(meta)?.length ?? 0;
+
+/**
+ * El texto que se sella. Si es la lista corta, o lleva algún nombre distinto del escrito, los enteros quedan anotados para la pantalla de
+ * este aparato. Van por el texto sellado: si otro sorteo de este aparato ya selló el mismo texto con otros nombres, el nuevo pesa un
+ * poco menos hasta que sea otro (primero se van los espacios de las comas), así ninguno muestra los del otro. Si no hay cómo, valen los de ahora.
+ */
+export function sellarCon(lugares: readonly string[], lang: "es" | "en"): string {
+  if (porSellar !== null) enteros.delete(porSellar);
+  porSellar = null;
+  const comoSalen = seCuentaComoSalen(null);
+  let meta = armarMeta(lugares, lang, MAX_META, comoSalen);
+  // Dos que se sellan igual («Taza, blanca» y «Taza blanca») se ven igual, y un guion solo es un lugar sin premio: así este aparato y los
+  // demás cuentan los mismos premios.
+  const iguales = new Map<string, string>(), escritos = lugares.map(premioDeVarios), tales = escritos.every((p) => !p || meta.includes(`: ${p}`));
+  const premios = tales ? escritos : escritos.map((p) => {
+    const suyo = sinComas(p).toLocaleLowerCase();
+    if (suyo && !iguales.has(suyo)) iguales.set(suyo, p);
+    return iguales.get(suyo) ?? "";
+  });
+  while (premios[premios.length - 1] === "") premios.pop();
+  if (escritos.filter(Boolean).length < 2) return meta;
+  const deOtro = (): boolean => enteros.has(meta) && JSON.stringify(enteros.get(meta)) !== JSON.stringify(premios);
+  while (leerListaCorta(meta) && deOtro()) {
+    // Si ya no hay nada que acortar puede volver más largo, o con un lugar sin su nombre: no sirve, y vuelta a empezar no terminaba nunca.
+    const menos = armarMeta(lugares, lang, largoDe(meta) - 1, comoSalen);
+    if (largoDe(menos) >= largoDe(meta) || cuantosSeLeen(menos) < cuantosSeLeen(meta)) break;
+    meta = menos;
+  }
+  if (enteros.has(meta) && !deOtro()) return meta;
+  const leidos = lugaresDeMeta(meta) ?? [];
+  if (!leerListaCorta(meta) && premios.every((p, i) => p === (leidos.find((l) => l.lugar === i + 1)?.premio ?? ""))) return meta;
+  enteros.set(meta, premios);
+  porSellar = meta;
+  return meta;
 }
 
 /**
- * El primer lugar cuyo premio no entra en el texto del sello, contando desde el 1, o `null` si entran todos. Con un
- * lugar fuera no se sella (`freeze.ts`): se avisa debajo de los campos hasta que se acorte.
+ * Los premios que en lo sellado, que es lo que ven los celulares y quien comprueba, van más cortos que lo escrito, si alguno va con su
+ * número en vez del nombre, y cuántos van sin nada. Un premio solo que no entra (`solo`) queda corto en todos lados, también acá.
  */
-export function primerLugarQueNoEntra(lugares: readonly string[], lang: "es" | "en", max = MAX_META): number | null {
-  return armar(lugares, lang, max).fuera;
+export function loQueSeAcorta(lugares: readonly string[], meta: string): { cortos: string[]; conNumero?: boolean; sinNombre: number; solo?: boolean } {
+  const escritos = lugares.map((x) => x.trim()).filter(Boolean);
+  if (escritos.length === 1) return largoDe(escritos[0] ?? "") > MAX_META ? { cortos: [meta], sinNombre: 0, solo: true } : { cortos: [], sinNombre: 0 };
+  const suyos = new Map(leerListaCorta(meta)?.map((l) => [l.lugar, l.premio])), cortos = new Set<string>();
+  let sinNombre = 0;
+  if (suyos.size) lugares.forEach((escrito, i) => {
+    const premio = sinComas(premioDeVarios(escrito)), suyo = suyos.get(i + 1);
+    if (premio && !suyo) sinNombre++;
+    else if (suyo && suyo !== premio) cortos.add(suyo);
+  });
+  return { cortos: [...cortos], conNumero: [...cortos].some((x) => ES_NUMERO.test(x)), sinNombre };
 }
 
-/** Cuántas letras sobran de lo escrito, para que el aviso diga cuánto acortar; 0 si entra. */
-export function cuantoSobra(lugares: readonly string[], lang: "es" | "en", max = MAX_META): number {
-  return armar(lugares, lang, max).sobra;
+/**
+ * Ese texto se está sellando o ya se selló: sus nombres enteros se recuerdan también después de recargar. Se anotan antes de mandar nada:
+ * con la red lenta se puede cambiar el idioma o cerrar la página, y el sello que se retoma vuelve con sus nombres.
+ */
+export function guardarEnteros(meta: string): void {
+  const suyos = enteros.get(meta);
+  if (!suyos) return;
+  if (porSellar === meta) porSellar = null;
+  try {
+    const otros = (JSON.parse(localStorage.getItem(CLAVE_ENTEROS) ?? "[]") as [string, unknown][]).filter(([m]) => m !== meta);
+    localStorage.setItem(CLAVE_ENTEROS, JSON.stringify([...otros, [meta, suyos]].slice(-MAX_ENTEROS)));
+  } catch {
+    /* sin almacenamiento, duran lo que la página */
+  }
 }
+
+/** Los nombres enteros de los sorteos ya sellados en este aparato. */
+export function leerEnteros(): void {
+  try {
+    for (const x of JSON.parse(localStorage.getItem(CLAVE_ENTEROS) ?? "[]") as unknown[]) {
+      if (Array.isArray(x) && typeof x[0] === "string" && Array.isArray(x[1]) && x[1].every((p) => typeof p === "string")) enteros.set(x[0], x[1] as string[]);
+    }
+  } catch {
+    /* sin almacenamiento o con datos rotos, se ve lo sellado */
+  }
+}
+leerEnteros();
 
 /**
  * La lectura de vuelta del texto armado (`lugaresDeMeta`) vive en `lugares-de-meta.ts`, sin página ni idioma, para que
@@ -365,7 +514,7 @@ function armarCampos(cuantos: number, porLaLista = false): void {
   caja.hidden = cuantos <= 1;
   if (caja.hidden) {
     caja.replaceChildren();
-    pintarLargo();
+    alCambiar();
     return;
   }
   caja.replaceChildren(
@@ -389,7 +538,7 @@ function armarCampos(cuantos: number, porLaLista = false): void {
       return [fila, lineaDelCampo(input)];
     }),
   );
-  pintarLargo();
+  alCambiar();
 }
 
 /**
@@ -427,7 +576,7 @@ export const premiosDeLosCampos = (): string[] => {
 export function vaciarLugares(): void {
   reserva = [];
   for (const input of camposDeLugares()) input.value = "";
-  pintarLargo();
+  alCambiar();
 }
 
 /**
@@ -443,108 +592,72 @@ export function reponerLugares(valores: readonly unknown[]): void {
   });
   // Lo que no tiene campo porque la lista todavía no alcanza espera en la reserva, como si la lista lo hubiera sacado.
   reserva = valores.map((v) => (typeof v === "string" ? recortar(v) : ""));
-  pintarLargo();
+  alCambiar();
 }
 
 /** El premio que se sella: los lugares armados en un solo texto; con el campo único queda tal cual. */
-export const premioActual = (): string => armarMeta(premiosDeLosCampos(), getLang());
-
-/** El primer lugar de los campos que no entra en lo que se sella, o `null` si entran todos. */
-const armadoDeLosCampos = (): Armado => armar(premiosDeLosCampos(), getLang(), MAX_META);
-const lugarQueNoEntra = (): number | null => armadoDeLosCampos().fuera;
-
-/** Lo escrito en los campos no entra entero en lo que se sella: Sellar la lista se frena (`freeze.ts`) hasta que se acorte. */
-export const premiosNoEntran = (): boolean => lugarQueNoEntra() !== null;
-
-/**
- * Cómo se nombra en el aviso de largo el premio que no entra. Sin nada, por su lugar. La mesa por momentos muestra renglones
- * (tres termos son un renglón con Ganan 3) y nombra el renglón, el mismo número que se ve y que dice su freno.
- */
-let numeroDelAviso: ((lugar: number) => number) | null = null;
-
-/** La mesa por momentos pone acá cómo pasar de un lugar a su renglón, y lo saca al desmontarse. */
-export function nombrarElAvisoCon(numero: ((lugar: number) => number) | null): void {
-  numeroDelAviso = numero;
+export function premioActual(): string {
+  return sellarCon(premiosDeLosCampos(), getLang());
 }
 
 /**
- * La línea de debajo de los campos (`#prize-largo`): dice que los premios no entran y que hay que acortar. La llaman
- * cada letra que se escribe, el cambio de la cantidad y del idioma (los rótulos cambian de largo) y `ponerPremio`.
- * De paso pone o saca el rótulo del cuadro de arriba, que depende de lo mismo: si hay premio en otro lugar.
+ * Cambió lo escrito, cuántos ganan o el idioma: pone o saca el rótulo del cuadro de arriba, que depende de si hay premio en otro lugar,
+ * y vuelve a mirar los avisos de los premios.
  */
-function pintarLargo(): void {
+function alCambiar(): void {
   rotularElPrimero();
   refrescarAvisoDePlata();
   mirarPremioPronto();
-  const linea = document.getElementById("prize-largo");
-  if (!linea) return;
-  const { fuera, sobra, sobraOtros } = armadoDeLosCampos();
-  const noEntra = fuera !== null;
-  const varios = premiosDeLosCampos().filter((p) => p.trim() !== "").length > 1;
-  const L = T[getLang()];
-  const numero = fuera === null ? 1 : (numeroDelAviso?.(fuera) ?? fuera);
-  // Lo que se anuncia no cambia con cada letra: dice qué premio no entra y qué hacer. Con un solo premio no habla de lugares.
-  const texto = noEntra ? (sobraOtros ? L.prizeNoEntranOtros(varios, numero) : L.prizeNoEntran(varios, numero)) : "";
-  if (linea.textContent !== texto) linea.textContent = texto;
-  linea.hidden = !noEntra;
-  // La cuenta de letras, que sí cambia con cada tecla, va aparte y sin anunciarse: el campo marcado la lee como su
-  // descripción al recibir el foco.
-  const cuenta = lineaDeLaCuenta(linea);
-  const deCuenta = noEntra && !sobraOtros && sobra > 0 ? L.prizeSobran(sobra, varios, numero) : "";
-  if (cuenta.textContent !== deCuenta) cuenta.textContent = deCuenta;
-  cuenta.hidden = !deCuenta;
-  // El campo que no entra queda marcado (`aria-invalid`, con su borde en styles.css): se ve cuál acortar sin leer el aviso.
-  for (const campo of campoDeCadaLugar()) {
-    const marcado = campo.lugar === fuera;
-    if (marcado) campo.input.setAttribute("aria-invalid", "true");
-    else campo.input.removeAttribute("aria-invalid");
-    describirConLaCuenta(campo.input, marcado && !!deCuenta);
-  }
+  decirLoQueSeAcorta();
 }
 
-/** El id de la línea con la cuenta de letras que sobran. */
-const CUENTA = "prize-sobra";
-
-/** La línea de la cuenta, justo después del aviso, donde esté (la herramienta por momentos lo muda). Se arma la primera vez. */
-function lineaDeLaCuenta(linea: HTMLElement): HTMLElement {
-  let cuenta = document.getElementById(CUENTA);
-  if (!cuenta) {
-    cuenta = document.createElement("p");
-    cuenta.id = CUENTA;
-    cuenta.className = "note aviso-premio-cuenta";
-    cuenta.hidden = true;
-  }
-  if (linea.nextElementSibling !== cuenta) linea.after(cuenta);
-  return cuenta;
-}
-
-/** Suma o saca la cuenta de la descripción del campo, sin tocar lo demás que la describa (como la línea de premio-publico.ts). */
-const describirConLaCuenta = (campo: HTMLInputElement, si: boolean): void => describirCon(campo, CUENTA, si);
-
-/** El campo de cada lugar con su número: el cuadro de siempre es el 1 y los demás dicen el suyo en `data-lugar`. */
-function campoDeCadaLugar(): { lugar: number; input: HTMLInputElement }[] {
-  const primero = document.getElementById("prize");
-  const resto = camposDeLugares().map((input) => ({ lugar: Number(input.dataset.lugar), input }));
-  return primero instanceof HTMLInputElement ? [{ lugar: 1, input: primero }, ...resto] : resto;
-}
+const ACORTA = {
+  es: {
+    solo: (nombre: string) => `Este premio es muy largo y se guarda así: ${nombre}`,
+    van: (nombres: string) => `En los celulares y al comprobar, estos premios se leen así: ${nombres}`,
+    mas: (n: number) => ` y ${n} más`,
+    afuera: "En los celulares, algunos premios van más cortos.",
+    conNumero: "En los celulares y al comprobar, algunos premios van con su número.",
+    afueraSolo: "Este premio es muy largo y se guarda más corto.",
+    sinNombre: (n: number) => `Son muchos premios distintos: ${n === 1 ? "uno va a salir sin nombre" : `${n} van a salir sin nombre`} en los celulares.`,
+  },
+  en: {
+    solo: (nombre: string) => `This prize is too long and is saved like this: ${nombre}`,
+    van: (nombres: string) => `On phones and when checking, these prizes read like this: ${nombres}`,
+    mas: (n: number) => ` and ${n} more`,
+    afuera: "On phones, some prizes show shorter.",
+    conNumero: "On phones and when checking, some prizes show their number.",
+    afueraSolo: "This prize is too long and is saved shorter.",
+    sinNombre: (n: number) => `That is a lot of different prizes: ${n === 1 ? "one will show without its name" : `${n} will show without their names`} on phones.`,
+  },
+} as const;
+/** Lo que ya no vale se va en el acto. Lo que se dice espera a que se deje de escribir: el lector de pantalla lo lee una vez. */
+const DEJO_DE_ESCRIBIR_MS = 600;
+let relojDeLoCorto = 0;
 
 /**
- * Al tocar Sellar la lista con premios que no entran: la línea a la vista, con el pliegue abierto, y el cursor en el
- * campo del primer lugar que no entra, para acortarlo ahí. Se encuadra la línea, no el campo: el foco solo dejaba el
- * campo justo encima de la barra de abajo, y la línea quedaba tapada por ella en el celular.
+ * Debajo de los premios, antes de sellar: cómo van a leerse en los demás aparatos los que no entran enteros, y cuántos se quedan sin
+ * nombre. No frena la tecla. Acá se siguen viendo enteros, y sin decirlo nadie se enteraba.
  */
-export function mostrarQueNoEntran(): void {
-  pintarLargo();
-  const fuera = lugarQueNoEntra();
-  if (fuera === null) return;
-  const linea = document.getElementById("prize-largo");
-  const pliegue = linea?.closest("details");
-  if (pliegue) pliegue.open = true;
-  const campo = fuera === 1 ? document.getElementById("prize") : cajaLugares()?.querySelector(`input[data-lugar="${fuera}"]`);
-  if (campo instanceof HTMLInputElement) campo.focus({ preventScroll: true });
-  linea?.scrollIntoView?.({ block: "center" });
-  // Con la herramienta por momentos estos campos están escondidos: el momento de los premios lleva al renglón que no entra.
-  document.dispatchEvent(new CustomEvent("tinkazo:premios-no-entran", { detail: { lugar: fuera } }));
+function decirLoQueSeAcorta(): void {
+  const linea = document.getElementById("prize-corto");
+  if (!linea) return;
+  const decir = (soloSiYaNoVa = false): void => {
+    const lugares = premiosDeLosCampos(), { cortos, conNumero, sinNombre, solo } = loQueSeAcorta(lugares, premioActual()), L = ACORTA[getLang()];
+    const nombres = cortos.slice(-3).reverse().join(", ") + (cortos.length > 3 ? L.mas(cortos.length - 3) : "");
+    const dice = [sinNombre ? L.sinNombre(sinNombre) : "", solo ? L.solo(nombres) : cortos.length ? L.van(nombres) + (nombres.endsWith("…") ? "" : ".") : ""].filter(Boolean).join(" ");
+    if (dice && soloSiYaNoVa) return;
+    // Con la ventana de los premios cerrada, arriba de la tecla: una frase, sin los nombres (mundo/premios.ts).
+    const afuera = sinNombre ? L.sinNombre(sinNombre) : solo ? L.afueraSolo : conNumero ? L.conNumero : cortos.length ? L.afuera : "";
+    if (afuera) linea.dataset.afuera = afuera;
+    else delete linea.dataset.afuera;
+    if (linea.textContent !== dice) linea.textContent = dice;
+  };
+  window.clearTimeout(relojDeLoCorto);
+  if (linea.textContent) decir(true);
+  relojDeLoCorto = window.setTimeout(() => {
+    if (typeof document !== "undefined") decir();
+  }, DEJO_DE_ESCRIBIR_MS);
 }
 
 /** Los premios que ya salieron en esta sentada: se marcan para no repetir sin querer. */
@@ -624,7 +737,7 @@ function recientesDelCampo(campo: HTMLInputElement): string[] {
   if (campo === document.getElementById("prize")) return recientes;
   return recientes.flatMap((r) => {
     const lugares = lugaresDeMeta(r);
-    return lugares && lugares.length > 1 ? lugares.map((l) => l.premio) : [r];
+    return lugares ? lugares.map((l) => l.premio) : [r];
   });
 }
 
@@ -735,7 +848,7 @@ export function ponerPremio(valor: string): void {
   const p = partes();
   if (!p) return;
   const lugares = lugaresDeMeta(valor);
-  if (lugares && lugares.length > 1) {
+  if (lugares) {
     // Cada premio vuelve al campo de su número de lugar, no al de su orden en el texto: si el 1.º quedó vacío, el
     // 2.º no sube al cuadro de arriba. Por eso hacen falta campos hasta el lugar más alto, no tantos como premios.
     armarCampos(Math.max(lugaresApagados ? 1 : ganadoresPedidos(), ...lugares.map((l) => l.lugar)));
@@ -751,7 +864,7 @@ export function ponerPremio(valor: string): void {
     p.campo.value = recortar(valor);
   }
   sincronizarPremios();
-  pintarLargo();
+  alCambiar();
   // Sin `input`, que es del teclado: lo escuchan el resumen de "Sellar la lista" y la barra, que lo muestran.
   p.campo.dispatchEvent(new CustomEvent("tinkazo:premio"));
 }
@@ -762,6 +875,7 @@ export function ponerPremio(valor: string): void {
  */
 export function recordarPremio(premio: string): void {
   if (!limpio(premio)) return;
+  guardarEnteros(premio);
   guardarRecientes(agregarReciente(leerRecientes(), premio));
   pintar();
 }
@@ -800,11 +914,11 @@ export function montarPremios(): void {
     } else {
       // Un texto armado por lugares no entra en el campo de un lugar: el sello quedaría con un rótulo dentro de otro y no
       // se podría leer por lugares. `recientesDelCampo` ya no los ofrece ahí, y esto frena uno que quedara de antes.
-      if ((lugaresDeMeta(texto)?.length ?? 0) > 1) return;
+      if (lugaresDeMeta(texto)) return;
       campo.value = recortar(texto);
       campo.dispatchEvent(new Event("input", { bubbles: true }));
       sincronizarPremios();
-      pintarLargo();
+      alCambiar();
     }
     sugerir(false);
     // Elegido en el 1.er premio: en un celular el teclado se va, que taparía la tecla. El foco pasa a lo que sigue, cuántos
@@ -899,9 +1013,8 @@ export function montarPremios(): void {
     camposDeLugares()[0]?.focus();
   });
   p.campo.addEventListener("input", sincronizarPremios);
-  // Al escribir, en el cuadro o en un lugar, se ve enseguida si lo escrito ya no entra en lo que se sella.
-  p.campo.addEventListener("input", pintarLargo);
-  lugares?.addEventListener("input", pintarLargo);
+  p.campo.addEventListener("input", alCambiar);
+  lugares?.addEventListener("input", alCambiar);
   // Con más de un ganador, un campo por lugar: sigue la cantidad y, al cambiar de idioma, los rótulos.
   document.getElementById("nw")?.addEventListener("change", actualizarLugares);
   document.getElementById("nw")?.addEventListener("input", actualizarLugares);

@@ -160,6 +160,28 @@ describe("el mundo se arma con lo que ya existe", () => {
     expect(document.body.outerHTML).toBe(antes);
   });
 
+  it("al girar el aparato, una ventana abierta desde Tu gente se cierra: se mudaba con la lista y quedaba cortada", async () => {
+    const alCambiar: (() => void)[] = [];
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width"), media: q, addEventListener: (_: string, f: () => void) => void alCambiar.push(f), removeEventListener: () => undefined }));
+    await armar(TRES);
+    const abierta = document.createElement("dialog"), cerrar = vi.fn();
+    Object.assign(abierta, { close: cerrar, open: true });
+    $("momento-lista").append(abierta);
+    for (const f of alCambiar) f();
+    expect(cerrar).toHaveBeenCalled();
+    abierta.remove();
+    // La de participaciones se cierra con su Listo, que es quien sabe que estaba abierta.
+    const listo = document.createElement("button"), alListo = vi.fn();
+    listo.id = "btn-varias-listo";
+    listo.addEventListener("click", alListo);
+    document.getElementById("btn-varias-listo")?.remove();
+    abierta.append(listo);
+    $("momento-lista").append(abierta);
+    for (const f of alCambiar) f();
+    expect(alListo).toHaveBeenCalledTimes(1);
+    abierta.remove();
+  });
+
   it("con el stand es el mismo lugar, sin premios y con su QR, y al salir se arma otra vez con todo", async () => {
     await armar(TRES);
     expect(repisa()).not.toHaveLength(0);
@@ -580,7 +602,6 @@ describe("el aviso del sorteo de antes", () => {
     expect(mira).toContain(antes);
     medir();
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("300px");
-    expect(document.body.hasAttribute("data-mu-bajo")).toBe(true);
     antes.remove();
     const css = readFileSync("src/ui/mundo/mundo.css", "utf8");
     expect(css.match(/:is\(#gate, #pendiente, #grab-anterior\) \{/g)).toHaveLength(2);
@@ -1708,6 +1729,37 @@ describe("los premios", () => {
     expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Premio"]);
   });
 
+  it("con la ventana de los premios cerrada, arriba de la tecla se dice que en los celulares algunos van más cortos, y solo si hay lugar: en una pantalla baja la tapaba", async () => {
+    await armar(TRES);
+    $("mundo-premio-mas").click();
+    for (const que of ["Canasta con vino, quesos y un regalo sorpresa de la tienda", "Mochila con todo lo que hace falta para el curso adentro", "Entrada doble al cine con pochoclo y refresco para los dos"]) await sumar(que);
+    await listo();
+    const dice = "En los celulares, algunos premios van más cortos.";
+    await vi.waitFor(() => expect(junto()).toBe(dice), { timeout: 3_000 });
+    // Al girar el celular se va, y vuelve con el lugar.
+    for (const [alto, queda] of [[600, ""], [360, ""], [800, dice]] as const) {
+      vi.stubGlobal("innerHeight", alto);
+      window.dispatchEvent(new Event("resize"));
+      expect(junto(), String(alto)).toBe(queda);
+    }
+    // Sin nada que acortar, no dice nada.
+    document.querySelector<HTMLElement>("#mundo-premio-mas")?.click();
+    for (let i = 0; i < 2; i++) {
+      document.querySelector<HTMLElement>('.mu-orden li:last-child [data-hace="menos"]')?.click();
+      await turno();
+    }
+    await vi.waitFor(() => expect(junto()).toBe(""), { timeout: 3_000 });
+  });
+
+  it("en la repisa, un premio largo muestra también cómo termina: los vales que solo cambian el monto no se leen iguales", async () => {
+    await armar(TRES);
+    for (const n of [100, 50]) await sumar(`Vale de compra en la librería por ${n} Bs`);
+    await sumar("Termo");
+    await listo();
+    expect([...document.querySelectorAll("#mundo-repisa .mu-partido")].map((x) => x.lastElementChild?.textContent)).toEqual(["por 100 Bs", "por 50 Bs"]);
+    expect(repisa()).toEqual(["Vale de compra en la librería por 100 Bs", "Vale de compra en la librería por 50 Bs", "Termo", "Premio"]);
+  });
+
   it("un toque afuera cierra la ventana, y el segundo clic de quien hace doble clic para abrirla no", async () => {
     await armar(TRES);
     const v = $("mundo-premios"), abierta = (): boolean => v.hasAttribute("open");
@@ -2340,7 +2392,7 @@ describe("el juego", () => {
   it("el nombre del juego se ve como un botón: lleva su flecha para abajo, y en un Amigo secreto, que no abre nada, no (#854)", async () => {
     const { cascada } = await import("../ventanas/cascada-prueba");
     await armar([...TRES, "Dora Paz"]);
-    const flechita = document.querySelector("#mundo-juego > [data-ico='abajo']") as HTMLElement, de = cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], { ancho: 412, alto: 785 });
+    const flechita = document.querySelector("#mundo-juego > [data-ico='abajo']") as HTMLElement, de = cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], { ancho: 412, alto: 785 });
     // El lector ya oye Ver todos los juegos.
     expect([flechita.textContent, $("mundo-juego").getAttribute("aria-label")]).toEqual(["", expect.stringMatching(/Ver todos los juegos$/)]);
     expect(de(flechita, "display")).toBe("grid");

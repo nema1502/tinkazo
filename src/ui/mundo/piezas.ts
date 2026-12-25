@@ -1,3 +1,4 @@
+import { conLargo } from "../../dom";
 import { sinGrabar } from "../../ensayo-modo";
 import { t } from "../../i18n";
 import { app } from "../../state";
@@ -11,6 +12,18 @@ export function nodo<K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase =
   if (clase) el.className = clase;
   if (texto) el.textContent = texto;
   return el;
+}
+
+/**
+ * Un premio en un cartel angosto: ahí uno largo se corta, y los que solo cambian al final («por 100 Bs» y «por 50 Bs») se leían todos
+ * iguales. Sus últimas palabras van aparte y enteras, y lo que se corta es el medio.
+ */
+export function enDosPartes(clase: string, premio: string, angosto = true): HTMLElement {
+  const [, final] = (angosto && premio.length > 24 && /\s(\S.{0,11})$/.exec(premio)) || [];
+  // La letra se achica por la palabra más larga de lo que se ve, no por una del medio.
+  const caja = conLargo(nodo("span", clase + (final ? " mu-partido" : ""), final ? `${premio.slice(0, 24)} ${final}` : premio));
+  if (final) caja.replaceChildren(nodo("span", "", premio.slice(0, -final.length)), nodo("span", "", final));
+  return caja;
 }
 
 /** Los textos de cada pieza, para volver a escribirlos al cambiar de idioma. */

@@ -46,6 +46,32 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     }
   });
 
+  it("en un celular chico con la letra agrandada un premio largo va en tres renglones y se lee entero", () => {
+    const premio = { rotulo: "Ganó", nombre: "Un fin de semana para dos personas en el Salar de Uyuni", cual: "" };
+    for (const [W, H] of [[246, 437], [277, 492], [288, 513]] as const) {
+      const d = disponer({ nombre: "Ana Rojas", conQr: true, premio }, W, H, medir), dice = `${W}x${H}`;
+      expect(d.premio?.renglones.join(" "), dice).toBe(premio.nombre);
+      expect(d.premio?.renglones, dice).toHaveLength(3);
+      for (const r of d.premio?.renglones ?? []) expect(medir(r, d.premio?.px ?? 0), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+      expect(d.tarima.y, dice).toBeGreaterThanOrEqual(0);
+      expect(d.figura, dice).toBeGreaterThan(0.6);
+    }
+  });
+
+  it("con el zoom al doble un premio largo no queda debajo del QR, y se lee entero o sin el medio, nunca sin el final", () => {
+    for (const nombre of ["Un fin de semana para dos personas en el Salar de Uyuni", "Vale de compra en el supermercado de la esquina por 100 Bs", "Entrada doble para toda la familia al concierto de la plaza"]) for (const quien of ["Ana Rojas", "María de los Ángeles Fernández de Córdova"]) for (const [W, H] of [[180, 320], [206, 392], [187, 333], [195, 422]] as const) {
+      const d = disponer({ nombre: quien, conQr: true, enElMundo: true, pie: "Salió entre 16 personas", premio: { rotulo: "Ganó", nombre, cual: "" } }, W, H, medir), dice = `${nombre} en ${W}x${H}, ${quien}`;
+      expect(d.placa.y, dice).toBeGreaterThanOrEqual(12 + 92 * d.escala);
+      expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+      expect(d.premio?.px, dice).toBeGreaterThanOrEqual(16);
+      // Entero o, si no hay lugar ni para eso, sin el medio: siempre se lee cómo empieza y cómo termina.
+      const van = d.premio?.renglones ?? [];
+      expect(nombre.startsWith(van[0] as string) && nombre.endsWith((van.at(-1) as string).replace("…", "")), dice).toBe(true);
+      expect(van.length, dice).toBeGreaterThanOrEqual(2);
+      for (const r of van) expect(medir(r, 16), dice).toBeLessThanOrEqual(d.anchoLibre + 1);
+    }
+  });
+
   it("la tilde de Óscar, de Úrsula o la virgulilla de Ñusta nunca pisan el renglón de Ganó ni lo que se lleva", () => {
     for (const [cual, W, H] of PANTALLAS) for (const nombre of ["Óscar", "Úrsula Paz", "Ñusta Quispe", "Ana Óscar Rojas"]) for (const conQr of [true, false]) for (const premio of [null, { rotulo: "Ganó", nombre: "Bici", cual: "1 de 3" }, { rotulo: "Ganó", nombre: "Entrada doble para toda la familia al concierto de la plaza grande", cual: "" }]) {
       const d = disponer({ nombre, conQr, premio }, W, H, medir), dice = `${nombre} en ${cual}`;

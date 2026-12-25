@@ -2993,10 +2993,10 @@
   .premio-lugar-n { flex: 0 0 auto; min-width: 6.2em; font-size: 14px; font-weight: 800; color: var(--ink); }
   .premio-lugares { display: grid; gap: 8px; margin-top: 8px; }
   .premio-lugares[hidden] { display: none; }
-  /* Los premios no entran en lo que se sella: es un aviso, no una ayuda gris, y el campo que no entra queda marcado. */
+  /* Lo que se dice de un premio es un aviso, no una ayuda gris. */
   .note.aviso-premio { color: var(--ink); font-weight: 700; border-left: 4px solid var(--orange); padding-left: 10px; }
-  /* Que el premio lo ven todos (premio-publico.ts): la región está siempre para el lector de pantalla, y vacía no ocupa lugar. */
-  .note.premio-publico:empty { position: absolute; margin: 0; padding: 0; border: 0; }
+  /* Que el premio lo ven todos (premio-publico.ts), y cuáles van más cortos en los celulares (premios.ts): la región está siempre para el lector de pantalla, y vacía no ocupa lugar. */
+  .note:is(.premio-publico, #prize-corto):empty { position: absolute; margin: 0; padding: 0; border: 0; }
   .premio-lugares > .premio-publico { margin: 0; }
   #sec-participants:has(.premio-publico:not(:empty)) .aviso-plata { display: none; }
   /* El aviso del premio en plata: una pista que se cierra, con el enlace a la campaña. Va en tinta y papel, sin color de acción:
@@ -3007,7 +3007,6 @@
   .aviso-plata .enlace { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
   .aviso-plata-x { flex: none; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); font-size: 26px; line-height: 1; cursor: pointer; }
   .aviso-plata-x:hover { background: var(--line); }
-  #prize[aria-invalid="true"], .premio-lugares input[aria-invalid="true"] { box-shadow: 0 0 0 3px var(--orange); }
 
   /* Cuántos ganan (src/ui/ganadores.ts), a la vista junto a Sellar la lista. Todo son botones: menos, más y los atajos
      de lo común. El grupo puede bajar de renglón y nunca impone un ancho mayor que su caja, también a 320 px. */

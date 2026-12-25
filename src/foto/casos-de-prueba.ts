@@ -112,6 +112,7 @@ export function casosDeResultado(lang: Lang, x: Extras): Record<string, Caso> {
     // Un solo sorteo con un premio por lugar: con tres se ve a cada quien con lo suyo, y con ocho no entran todos.
     "evento-de-tres-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: TRES, prize: lugares("Bici", "Termo", "Libro") })), [...TRES].reverse()),
     "evento-de-ocho-premios": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ.slice(0, 8), prize: lugares("Bici", "Termo", "Libro", "Polera", "Taza", "Gorra", "Mochila", "Cuaderno") })), []),
+    "evento-de-diez-premios-largos": deEvento("Meetup de diciembre", evento(1, () => ({ ganadores: DIEZ, prize: `10 premios en orden: ${DOCE_PREMIOS.slice(0, 10).map((p) => p.replaceAll(",", "")).join(", ")}.` })), []),
     "evento-de-los-dos-modos": deEvento("Meetup de diciembre", evento(3, (i) => (i === 1 ? { net: "testnet" } : {})), TRES, true),
     prueba: uno({ red: "testnet" }),
     "prueba-de-tres": varios(TRES, { premio: lugares("Televisor", "Termo", "Libro"), red: "testnet" }),

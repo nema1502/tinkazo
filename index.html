@@ -538,8 +538,8 @@
           <input id="prize" type="text" maxlength="60" autocomplete="off" placeholder="Premio" data-i-ph="prizePh" />
         </div>
         <div class="premio-chips" id="prize-chips" role="group" aria-labelledby="prize-etiqueta"></div>
-        <!-- Si lo escrito no entra entero en lo que se sella, lo dice acá y la tecla no sigue hasta que se acorte. -->
-        <p class="note aviso-premio" id="prize-largo" data-ico="info" role="status" hidden></p>
+        <!-- Con muchos premios o nombres largos: cómo se van a leer en los demás aparatos (src/ui/premios.ts). No frena la tecla. -->
+        <p class="note aviso-premio" id="prize-corto" data-ico="info" role="status"></p>
         <!-- Un premio escrito como monto (50 USD) avisa que una campaña se lo paga a quien gana (src/ui/premio-plata.ts). Se cierra y no frena la tecla. -->
         <div class="aviso-plata" id="prize-plata" role="status" hidden>
           <a class="ghost" href="/crear-campana.html" target="_blank" rel="noopener" data-ico="campana" data-ico-fin="afuera" data-i-aria="plAyuda" aria-label="Pagar el premio. Una campaña se lo manda a quien gane. Se arma en otra pestaña." data-i-title="plAyuda" title="Pagar el premio. Una campaña se lo manda a quien gane. Se arma en otra pestaña." data-i="plBoton">Pagar el premio</a>

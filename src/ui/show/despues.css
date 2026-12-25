@@ -27,3 +27,45 @@ body[data-mundo] :is(.sg-abajo [data-sin-guardar] #btn-proof, #_#_#_):hover { ba
 }
 /* El panel, al llegar desde Más (pagar.ts), no queda debajo de la cabecera. */
 #pagos-box { scroll-margin-top: 90px; }
+/* Lo que se elige en Más, cada cosa en su renglón. */
+body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_) { justify-content: flex-start; width: 100%; min-height: 48px; box-shadow: none; }
+/* Los términos, al lado de los botones: un enlace dentro de su frase. */
+.sg-retrato .sg-abajo .hero-terminos { grid-column: span 2; }
+body[data-mundo] :is(.sg-abajo .hero-terminos a, #_#_#_) { display: inline; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: 0; white-space: normal; text-decoration: underline; }
+/* Con el zoom al doble no entra todo de una vez: a la vista quedan quienes ganaron, enteros, y la tecla, y se baja con el dedo a lo demás. La
+   tecla queda pegada abajo, y asoma el borde de lo que sigue (disposicion.ts). La caja mide solo la tecla y lo demás se sale por debajo: así no
+   importa cuántos botones haya. */
+@media (max-width: 230px) and (max-height: 480px) {
+  body[data-mundo] :is(.sala.sg, #_#_#_#_) { overflow: hidden auto; overscroll-behavior: contain; padding-bottom: 12px; }
+  .sg.sg { --sg-lado-x: 40px; --sg-son: 44px; }
+  body[data-mundo] :is(.sg > .sg-x, .sg > #st-sound, #_#_#_#_) { right: calc(8px + var(--va, 0px)); width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .sg > #st-sound { --va: 44px; }
+  .sg-abajo { --sg-alto: 46px; padding-bottom: 10px; }
+  body[data-mundo] :is(.sg-abajo, #_#_#_#_) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 6px; }
+  body[data-mundo] :is(.sg-abajo :is(button, a, summary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_#_#_) { min-height: 46px; padding: 2px 4px; }
+  body[data-mundo] :is(.sg-todos .sg-abajo :is(button, a, summary):not(.primary, #mas-resultado .row *, .sg-falta-panel *), #_#_#_#_) { font-size: clamp(12px, 8vw, 16px); }
+  body[data-mundo] :is(.sg-abajo :is(button, summary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_#_#_)::before { display: none; }
+  .sg-abajo #mas-resultado[open] > .row { left: 0; width: auto; min-width: 0; }
+  body[data-mundo] :is(.sg-abajo #mas-resultado .row > :is(button, a), #_#_#_#_) { white-space: normal; text-align: left; }
+  .sg-todos > * { flex: none; }
+  .sg-todos > :is(.sg-noche, #tres-canvas, .sg-foto-del-mundo) { position: fixed; }
+  .sg-todos .sg-tabla { overflow: visible; margin-block: 6px 10px; font-size: 18px; }
+  body[data-mundo] :is(.sg-todos .sg-abajo, #_#_#_#_) { position: sticky; z-index: 6; bottom: 6px; height: 46px; padding: 0; border-radius: 12px; background: #0e0a18; box-shadow: 0 18px #0e0a18; }
+  .sg-todos .sg-abajo .primary { order: -1; }
+  .sg-todos .sg-abajo::after { content: ""; grid-column: 1 / -1; order: 9; height: 4px; }
+}
+/* Acostado y con el zoom al doble la lista quedaba en una raya: se baja con el dedo, y los botones quedan pegados en su renglón. */
+@media (max-height: 220px) and (min-aspect-ratio: 1/1) {
+  body[data-mundo] :is(.sala.sg-todos, #_#_#_#_) { overflow: hidden auto; overscroll-behavior: contain; padding-bottom: 12px; }
+  .sg-todos > * { flex: none; }
+  .sg-todos > :is(.sg-noche, #tres-canvas, .sg-foto-del-mundo) { position: fixed; }
+  .sg-todos .sg-tabla { overflow: visible; }
+  body[data-mundo] :is(.sg-todos .sg-abajo, #_#_#_#_) { position: sticky; z-index: 6; bottom: 0; border-radius: 12px; background: #0e0a18; }
+  body[data-mundo] :is(.sg-todos .sg-abajo :is(button, a, summary):not(#mas-resultado .row *, .sg-falta-panel *), #_#_#_#_) { padding-inline: 5px; font-size: 14px; }
+}
+/* Con los colores forzados del sistema, lo que falta para los botones y las tarjetas de después (los demás bordes están en show.css). */
+@media (forced-colors: active) {
+  body[data-mundo] :is(.sg-abajo .primary, #_#_#_) { border-width: 4px; }
+  body[data-mundo] :is(.sg-abajo summary, #_#_#_) { color: ButtonText; }
+  .sg-tabla li, .sg-nota, .sg-abajo #mas-resultado[open] > .row, .sg-abajo .sg-ausente:has(.ausente-q) { border: 1px solid CanvasText; }
+}

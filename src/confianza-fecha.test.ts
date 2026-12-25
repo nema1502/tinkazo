@@ -4,7 +4,7 @@ import { DIA_DE_TU_MARCA, FECHA_DEL_GRATIS_MES, conGratisMes, fechaDeLosTerminos
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
 import { FECHA_DEL_AVISO_DE_ERRORES } from "./errores/fecha";
 import { DIA_DEL_EVENTO_COMO_UNO } from "./evento-desde";
-import { DIA_DEL_VIDEO } from "./video-desde";
+import { DIA_DE_LOS_NOMBRES, DIA_DEL_VIDEO } from "./video-desde";
 import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
 
 /**
@@ -22,9 +22,10 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
   });
 
   const { es, en } = dia as { es: string; en: string };
-  // Lo escrito a mano trae también Tu marca y el video (`video-desde.ts`), que son lo más nuevo, el evento que cuenta como uno (`evento-desde.ts`) y el aviso de que algo
+  // Lo escrito a mano trae también los nombres completos de los premios, Tu marca y el video (`video-desde.ts`), que son lo más nuevo, el evento que cuenta como uno (`evento-desde.ts`) y el aviso de que algo
   // falló (`errores/fecha.ts`), cada uno con su día.
   const sumado = [
+    { sumado: "nombres", fecha: DIA_DE_LOS_NOMBRES },
     { sumado: "marca", fecha: DIA_DE_TU_MARCA },
     { sumado: "video", fecha: DIA_DEL_VIDEO },
     { sumado: "evento", fecha: DIA_DEL_EVENTO_COMO_UNO },
@@ -72,16 +73,17 @@ describe("el día de la pregunta de confianza está igual en todos los textos", 
     expect(doc).toContain(`que la pregunta se hizo desde el ${es} hasta ese día`);
   });
 
-  it("con el gratis por mes prendido, los términos abren con Tu marca y nombran debajo el video, el evento que cuenta como uno, la pregunta, el aviso de que algo falló y el gratis por mes, una sola vez", () => {
+  it("con el gratis por mes prendido, los términos abren con los nombres completos de los premios y nombran debajo Tu marca, el video, el evento que cuenta como uno, la pregunta, el aviso de que algo falló y el gratis por mes, una sola vez", () => {
     const evento = fechaDeLosTerminos(DIA_DEL_EVENTO_COMO_UNO) as { es: string; en: string };
     const video = fechaDeLosTerminos(DIA_DEL_VIDEO) as { es: string; en: string };
+    const nombres = fechaDeLosTerminos(DIA_DE_LOS_NOMBRES) as { es: string; en: string };
     const marca = fechaDeLosTerminos(DIA_DE_TU_MARCA) as { es: string; en: string };
     const gratis = fechaDeLosTerminos(FECHA_DEL_GRATIS_MES) as { es: string; en: string };
     const aviso = fechaDeLosTerminos(FECHA_DEL_AVISO_DE_ERRORES) as { es: string; en: string };
     const html = conGratisMes(leer("terminos.html"), "es", 5);
-    expect(html).toContain(`<li data-i="tmMore4">Vigentes desde el ${marca.es}, cuando sumamos Tu marca. El ${video.es} habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El ${evento.es} habíamos sumado el evento entero que cuenta como uno solo. El ${es} habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El ${aviso.es} habíamos sumado el aviso que la página nos manda sola cuando algo falla. El ${gratis.es} habíamos sumado los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
+    expect(html).toContain(`<li data-i="tmMore4">Vigentes desde el ${nombres.es}, cuando sumamos que tu navegador recuerde los nombres completos de los premios. El ${marca.es} habíamos sumado Tu marca. El ${video.es} habíamos sumado el video de cada sorteo y que tu navegador recuerde con qué juego se vio. El ${evento.es} habíamos sumado el evento entero que cuenta como uno solo. El ${es} habíamos sumado la pregunta de si confiaste en el resultado, después de comprobarlo. El ${aviso.es} habíamos sumado el aviso que la página nos manda sola cuando algo falla. El ${gratis.es} habíamos sumado los sorteos oficiales gratis de cada mes. El 11 de noviembre de 2026 habíamos sumado el modo Oficial`);
     expect(html.match(/Vigentes desde el/g)).toHaveLength(1);
     const ingles = conGratisMes(TEXTOS_MODO_OFICIAL.en.tmMore4 as string, "en", 5);
-    expect(ingles).toMatch(new RegExp(`^In effect since ${marca.en}, when we added Your brand\\. On ${video.en} we had added the video of each draw and having your browser remember which game it was shown with\\. On ${evento.en} we had added whole events that count as one\\. On ${en} we had added the question about whether you trusted the result, after checking it\\. On ${aviso.en} we had added the report the page sends us by itself when something fails\\. On ${gratis.en} we had added free Live draws each month\\. On November 11, 2026`));
+    expect(ingles).toMatch(new RegExp(`^In effect since ${nombres.en}, when we added having your browser remember the full names of the prizes\\. On ${marca.en} we had added Your brand\\. On ${video.en} we had added the video of each draw and having your browser remember which game it was shown with\\. On ${evento.en} we had added whole events that count as one\\. On ${en} we had added the question about whether you trusted the result, after checking it\\. On ${aviso.en} we had added the report the page sends us by itself when something fails\\. On ${gratis.en} we had added free Live draws each month\\. On November 11, 2026`));
   });
 });

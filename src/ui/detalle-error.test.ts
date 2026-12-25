@@ -70,16 +70,9 @@ describe("mandar el detalle a Tinkazo", () => {
     const prohibidos = /[;\u00ab\u00bb\u00b7\u2014\u2013\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff]/;
     for (const l of ["es", "en"] as const) {
       const L = T[l];
-      // Los que dependen de un número salen con los casos que se ven: sin cuenta, una letra, muchas, y cada lugar.
+      // Los que dependen de un número salen con los casos que se ven.
       const textos: [string, unknown][] = [
         ...claves.map((clave): [string, unknown] => [clave, L[clave]]),
-        ...[true, false].flatMap((varios) =>
-          [1, 2, 3, 11].flatMap((k): [string, unknown][] => [
-            [`prizeNoEntran(${varios}, ${k})`, L.prizeNoEntran(varios, k)],
-            [`prizeNoEntranOtros(${varios}, ${k})`, L.prizeNoEntranOtros(varios, k)],
-            ...[1, 123].map((n): [string, unknown] => [`prizeSobran(${n}, ${varios}, ${k})`, L.prizeSobran(n, varios, k)]),
-          ]),
-        ),
         ...[1, 2, 3, 4, 11, 12, 13, 21, 22, 23].map((k): [string, unknown] => [`prizeSugerencias(${k})`, L.prizeSugerencias(k)]),
         ...[[1, 3], [4, 1], [4, 3]].map(([n, m]): [string, unknown] => [`histRebuildCount(${n}, ${m})`, L.histRebuildCount(n ?? 0, m ?? 0)]),
       ];

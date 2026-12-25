@@ -59,7 +59,7 @@ import {
 } from "./espectador-regla";
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
-import { lugaresVistos, premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
+import { lugaresVistos, premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
@@ -407,7 +407,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const objetivo = horaDeBuscarElNumero(datos.r, true);
 
   // En el orden en que salen, como los dice la sala. Con lo sellado se compara `datos.z`, que no cambia.
-  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnElOrdenQueSalen(datos.z, getLang()) : (datos.z ?? "");
+  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnLaEspera(datos.z, T[getLang()].losPremios) : (datos.z ?? "");
   const capa = document.createElement("div");
   capa.className = "espera espectador";
   capa.setAttribute("role", "dialog");

@@ -23,7 +23,7 @@ import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
 import { estadoDeLaCuenta } from "../wallet-ui";
 import { cambioDesdeQueFalto, faltaComprobar, lasQueEntran, loQueSale, oirLaNoche, quienPuedeVolver, recordarLaNoche, seEstaReponiendo, volvio, type Salida } from "./noche";
-import { animar, anunciar, boton, decir, dibujar, enLaCompu, nodo, pum, REBOTE } from "./piezas";
+import { animar, anunciar, boton, decir, dibujar, enDosPartes, enLaCompu, nodo, pum, REBOTE } from "./piezas";
 import { conSuPremio, montarPersona, preguntarAca, type Persona } from "./persona";
 import { queToca, queVaAlLado, type AlLado, type Hace, type Lectura, type Toca } from "./toca";
 import { tx } from "./textos";
@@ -292,21 +292,21 @@ export function montarDespues(op: {
   function item(s: Salida, i: number): HTMLElement {
     // Lo que falta salir no lleva a ningún lado: se ve y se oye, y no es un botón.
     // En el stand nadie gana nada: se ve quién salió, y tampoco lleva a ningún lado.
-    const enVez = op.stand?.enVezDelPremio(), b = s.quien && !enVez ? boton("mu-premio mu-salio") : nodo("span", s.quien ? "mu-premio mu-salio" : "mu-premio"), premio = s.premio.trim() || t("momMasPremio"), letrero = nodo("span", "mu-letrero");
+    const enVez = op.stand?.enVezDelPremio(), b = s.quien && !enVez ? boton("mu-premio mu-salio") : nodo("span", s.quien ? "mu-premio mu-salio" : "mu-premio"), premio = s.premio.trim() || t("momMasPremio"), letrero = nodo("span", "mu-letrero"), varios = salidas.length > POCOS;
     b.dataset.i = String(i);
     b.style.setProperty("--pv-pausa", `${-((i * 1.3) % 4)}s`);
     if (s.quien) {
       if (!enVez) b.setAttribute("aria-label", tx("yaSalio", { premio, nombre: s.quien.nombre }));
       // El número que separa a dos que se llaman igual va pegado a su apellido, nunca solo en otro renglón.
-      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), conLargo(nodo("span", "mu-de-que", enVez ?? premio)));
-      b.append(conSuPremio(s, salidas.length <= POCOS ? "grande" : "chico", "mu-levanta"), letrero);
+      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), enDosPartes("mu-de-que", enVez ?? premio, varios));
+      b.append(conSuPremio(s, varios ? "chico" : "grande", "mu-levanta"), letrero);
     } else {
       b.setAttribute("role", "img");
       b.setAttribute("aria-label", tx("faltaSalir", { premio }));
       const cosa = nodo("span", "mu-cosa");
       cosa.setAttribute("aria-hidden", "true");
       dibujar(cosa, premioSvg(s.premio.trim() ? cualPremio(s.premio, getLang()) : "sorpresa"));
-      b.append(cosa, nodo("span", "mu-n", premio));
+      b.append(cosa, enDosPartes("mu-n", premio, varios));
     }
     return b;
   }

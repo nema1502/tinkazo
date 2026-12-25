@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ names: ["Ana", "Beto"] }));
+const h = vi.hoisted(() => ({ names: ["Ana", "Beto"], prize: "" }));
 
 vi.mock("./pagina", () => ({}));
 vi.mock("./version-nueva", () => ({}));
-vi.mock("./protocol/proof", () => ({ decodePreview: async () => ({ names: h.names, prize: "" }) }));
+vi.mock("./protocol/proof", () => ({ decodePreview: async () => ({ names: h.names, prize: h.prize }) }));
 
 const TEXTOS = {
   es: {
@@ -51,6 +51,7 @@ async function montar(search = ""): Promise<void> {
 
 beforeEach(() => {
   h.names = ["Ana", "Beto"];
+  h.prize = "";
 });
 
 describe("la cabina de la lista para buscarse", () => {
@@ -141,5 +142,24 @@ describe("la lista en grande con líneas de persona", () => {
     const { setLang } = await import("./idioma");
     setLang("en");
     await vi.waitFor(() => expect(filas()).toEqual(["Spot 1", "Spot 2"]));
+  });
+});
+
+describe("lo que se sortea, arriba de la lista", () => {
+  const dice = async (prize: string): Promise<string | null | undefined> => {
+    h.prize = prize;
+    await montar();
+    return document.getElementById("l-premio")?.textContent;
+  };
+  it("con muchos premios se lee cuántos son, cada uno con cuántos hay, y con lugar para cortar el renglón", async () => {
+    const quince = "15 premios: Polera,Stickers,Taza,Termo,Gorra,Buzo,Bolsa de tela,Libreta,Entrada doble,Canasta,Mochila,Llavero x4.";
+    expect(await dice(quince)).toBe("15 premios: Polera, Stickers, Taza, Termo, Gorra, Buzo, Bolsa de tela, Libreta, Entrada doble, Canasta, Mochila, Llavero x4");
+    // También los que quedaron sin nombre, y en el idioma en que se lee.
+    expect(await dice("12 premios en orden: Bici, - x11.")).toBe("12 premios: Bici, 11 sin nombre");
+    (await import("./idioma")).setLang("en");
+    expect(document.getElementById("l-premio")?.textContent).toBe("12 prizes: Bici, 11 without a name");
+  });
+  it("con uno o con sus lugares escritos queda como siempre", async () => {
+    for (const p of ["Bici", "1.er premio: Bici, 2.º premio: Termo"]) expect(await dice(p)).toBe(p);
   });
 });

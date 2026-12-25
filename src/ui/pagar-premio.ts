@@ -18,7 +18,7 @@ import { enlaceParaMandar } from "../campana/recibir";
 import { tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { crearFilaViva } from "./fila-viva";
 import { type ManejadorDePagar, alCambiarDeIdioma, el, textoDePagos as tx } from "./panel-ganadores";
-import { premioDeLugarEn } from "./lugares-de-meta";
+import { enteros, leerListaCorta, premioDeLugarEn } from "./lugares-de-meta";
 import { mandarTexto } from "./mandar";
 import { numeroConDuda } from "./premio-palabras";
 import { pideLaVentanaDelPremio } from "./premio-pide";
@@ -292,6 +292,14 @@ export function montoPropuestoDelPremio(premio: string): string | null {
   if (numeroConDuda(antes, despues)) return null;
   return montoDePago(numero) === null ? null : numero;
 }
+
+/**
+ * El premio de un lugar puede haber perdido palabras al guardarse: salió de la lista corta (docs/premios.md), o es uno solo que no
+ * entraba, y este aparato no tiene los nombres enteros. Lo que falta podía ser «hasta» o «por mes», y el corte del final no deja marca:
+ * de ahí no se propone ningún monto, se elige.
+ */
+export const puedeEstarCortado = (meta: string): boolean =>
+  !enteros.has(meta) && (leerListaCorta(meta) !== null || (meta.endsWith("…") && new TextEncoder().encode(meta).length > 150));
 
 /**
  * El monto que dice el texto del premio, en stroops, o `null` si no hay uno claro. Si el texto escribe un número como
@@ -764,7 +772,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
     form.noValidate = true;
     // El monto sale del premio del lugar de esta fila (`puesto` cuenta desde 0, el lugar desde 1): con un premio por
     // lugar, nunca del de otro lugar, y si el suyo quedó sin premio no hay monto que ofrecer. Sin lugares, el de todos.
-    const premioDeLaFila = premioDeLugarEn(ctx.premio, fila.puesto + 1) ?? ctx.premio;
+    const premioDeLaFila = puedeEstarCortado(ctx.premio) ? "" : premioDeLugarEn(ctx.premio, fila.puesto + 1) ?? ctx.premio;
 
     const montoL = el("label", "gan-campo");
     const montoT = el("span", "kicker");

@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, premiosEnElOrdenQueSalen, lugaresDelProximoShow, showsVistos } from "./orden-de-premios";
+import { T } from "../i18n";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, premiosEnElOrdenQueSalen, premiosEnLaEspera, premiosEnLaFoto, lugaresDelProximoShow, showsVistos } from "./orden-de-premios";
 
 /**
  * El orden en que la sala ve los lugares (issue #630): con dos o más premios distintos, del último al primero, y el
@@ -111,6 +113,45 @@ describe("lo que repite Ver de nuevo, en el orden en que la sala lo vio", () => 
     expect(lugaresEnElOrdenVisto(3, undefined, TRES)).toEqual([2, 1, 0]);
     expect(lugaresEnElOrdenVisto(3, 9, TRES)).toEqual([2, 1, 0]);
     expect(lugaresEnElOrdenVisto(3, 0, TRES)).toEqual([]);
+  });
+});
+
+describe("la espera nombra el premio mayor, y todos si entran", () => {
+  const diez = Array.from({ length: 10 }, (_, i) => `${i + 1}.º premio: Un fin de semana para dos personas en la ciudad número ${i + 1}`).join(", ");
+
+  it("con diez premios de nombre largo dice los dos primeros que salen, cuántos más hay y el mayor, con las palabras de la tarjeta del juego", () => {
+    const viaje = (n: number): string => `Un fin de semana para dos personas en la ciudad número ${n}`;
+    expect(premiosEnLaEspera(diez, T.es.losPremios)).toBe(`${viaje(10)}, ${viaje(9)}, 7 más y ${viaje(1)}`);
+    expect(premiosEnLaEspera(diez, T.en.losPremios)).toBe(`${viaje(10)}, ${viaje(9)}, 7 more, and ${viaje(1)}`);
+    // Los repetidos cuentan cada uno, y el mayor también dice cuántos son.
+    expect(premiosEnLaEspera(`11 premios en orden: ${viaje(1)} x2, ${viaje(2)} x4, ${viaje(3)} x3, Taza, Termo.`, T.es.losPremios)).toBe(`Termo, Taza, 7 más y ${viaje(1)} x2`);
+  });
+
+  it("una lista corta de más de tres se dice entera, con el mayor al final", () => {
+    expect(premiosEnLaEspera("5 premios en orden: Bici, Mate, Polera, Gorra, Termo.", T.es.losPremios)).toBe("Termo, Gorra, Polera, Mate y Bici");
+  });
+
+  it("los que quedaron sin nombre en lo sellado también se cuentan: la sala los muestra", () => {
+    expect(premiosEnLaEspera("8 premios en orden: Bici, Mate, Polera, - x5.", T.es.losPremios)).toBe("Polera, Mate, Bici y 5 más");
+    const v = (n: number): string => `Vale de compra en la tienda del barrio ${n}`;
+    expect(premiosEnLaEspera(`70 premios en orden: ${v(1)}, ${v(2)}, ${v(3)}, ${v(4)}, - x66.`, T.en.losPremios)).toBe(`${v(4)}, ${v(3)}, 67 more, and ${v(1)}`);
+  });
+
+  it("en la foto para mandar van los tres primeros que salen y cuántos más, y si entran, todos", () => {
+    const v = (n: number): string => `Vale de compra en la tienda del barrio ${n}`, mas = (n: number): string => `y ${n} más`;
+    expect(premiosEnLaFoto(`6 premios en orden: ${v(1)} x2, ${v(2)}, ${v(3)}, ${v(4)}, ${v(5)}.`, "es", mas)).toBe(`${v(5)}, ${v(4)}, ${v(3)} y 3 más`);
+    expect(premiosEnLaFoto("5 premios en orden: Bici, Mate, Polera, Gorra, Termo.", "es", mas)).toBe("Termo, Gorra, Polera, Mate y Bici");
+    expect(premiosEnLaFoto("Una bici", "es", mas)).toBe("Una bici");
+  });
+
+  it("con tres o menos los dice todos, los iguales una vez, y lo que no son lugares queda tal cual", () => {
+    expect(premiosEnLaEspera(TRES, T.es.losPremios)).toBe(premiosEnElOrdenQueSalen(TRES, "es"));
+    expect(premiosEnLaEspera("12 premios en orden: Bici, Termo x11.", T.es.losPremios)).toBe("Termo x11 y Bici");
+    expect(premiosEnLaEspera("Una bici", T.es.losPremios)).toBe("Una bici");
+  });
+
+  it("la sala, quien mira y el celular del evento dicen lo mismo", () => {
+    for (const ruta of ["src/ui/espera.ts", "src/ui/espectador.ts", "src/juntos/celular.ts"]) expect(readFileSync(ruta, "utf8"), ruta).toMatch(/premiosEnLaEspera\((?:f\.prize|datos\.z|p\.z), T\[getLang\(\)\]\.losPremios\)/);
   });
 });
 

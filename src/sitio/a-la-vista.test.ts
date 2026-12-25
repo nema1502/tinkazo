@@ -123,7 +123,7 @@ describe("Que lo vean en su celular, en Tu gente", () => {
 });
 
 describe("lo que va al lado de la tecla cuando falta pagar (#854)", () => {
-  const ancho = (p: Pantalla): string | null => cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css"], p)(poner(`<div class="mu-lado"><button class="mu-chip" id="mundo-lado-todos" data-este></button><button class="mu-chip" id="mundo-lado-comprobar"></button></div>`), "flex-basis");
+  const ancho = (p: Pantalla): string | null => cascada(["src/ui/mundo/mundo.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], p)(poner(`<div class="mu-lado"><button class="mu-chip" id="mundo-lado-todos" data-este></button><button class="mu-chip" id="mundo-lado-comprobar"></button></div>`), "flex-basis");
 
   it("con el zoom al doble los cuatro entran en un renglón: el segundo tapaba el premio de quien ganó", () => {
     expect(ancho({ ancho: 683, alto: 384 })).toBe("0");
@@ -152,7 +152,7 @@ describe("quien ganó a la vista, y el sorteo que quedó sin guardar (#854)", ()
 
 describe("la pregunta de Pasar a Oficial, en la ventana del modo", () => {
   it("mide lo que dice: en la compu, donde la ventana es alta, no se estira ni deja la frase suelta", () => {
-    for (const p of [CELULAR, COMPU]) expect(cascada(["src/styles.css", "src/ui/mundo/despues.css"], p)(poner('<dialog id="mesa-modo-ventana"><div class="pasar-confirma" data-este></div></dialog>'), "flex")).toBe("none");
+    for (const p of [CELULAR, COMPU]) expect(cascada(["src/styles.css", "src/ui/mundo/despues.css", "src/ui/mundo/despues-chica.css"], p)(poner('<dialog id="mesa-modo-ventana"><div class="pasar-confirma" data-este></div></dialog>'), "flex")).toBe("none");
   });
 });
 

@@ -7,7 +7,7 @@ import { nombreDePersona, salieronVariasVeces } from "../participaciones";
 import { app } from "../state";
 import { caraHtml } from "./cara-de-persona";
 import { htmlDeTurnos } from "./lista-de-turnos";
-import { premioDeLugarEn } from "./lugares-de-meta";
+import { ES_NUMERO, premioDeLugarEn } from "./lugares-de-meta";
 
 /**
  * Los ganadores en la página del resultado (`#winner-cards`).
@@ -124,7 +124,7 @@ function tarjeta(d: DatosDeGanadores, k: number, varios: boolean): string {
   // pegado detrás («Termo #2») se leía como el termo número dos.
   const porLugar = varios && premioDeLugarEn(d.prize, k + 1) !== null;
   const lleva = porLugar
-    ? `<span>${esc(T[getLang()].prizeLugar(k + 1))}:</span> ${esc(premio)}`
+    ? `${ES_NUMERO.test(premio) ? "" : `<span>${esc(T[getLang()].prizeLugar(k + 1))}:</span> `}${esc(premio)}`
     : `<span data-i="winsPrize">${esc(t("winsPrize"))}</span> ${esc(premio)}`;
   const tag = premio && (porLugar || !varios) ? `<p class="winner-prize">${lleva}</p>` : "";
   const numero = varios ? `<span class="winner-lugar">${k + 1}</span>` : "";

@@ -41,6 +41,17 @@ describe("cada persona con su premio", () => {
     expect(tarjetas("1st prize: Bike, 2nd prize: Mug", [3, 1])).toEqual(["Nora: Se lleva: Bike", "Beto: Se lleva: Mug"]);
   });
 
+  it("con diez premios, que van en la lista corta, cada tarjeta también dice el suyo", () => {
+    const diez = "10 premios: Polera, Stickers, Taza, Termo, Gorra, Buzo, Bolsa de tela, Libreta, Entrada doble al cine, Canasta de frutas.";
+    expect(tarjetas(diez, [2, 0, 1])).toEqual(["Carla: Se lleva: Polera", "Ana: Se lleva: Stickers", "Beto: Se lleva: Taza"]);
+  });
+
+  it("un premio que quedó con su número va solo: su lugar cuenta al revés que la pantalla grande", async () => {
+    const { htmlDeGanadores } = await import("./resultado-ganadores");
+    const doc = new DOMParser().parseFromString(htmlDeGanadores({ names, winners: [2, 0, 1], prize: "3 premios en orden: Premio 3, Bici, Premio 1.", reemplazo: false }), "text/html");
+    expect([...doc.querySelectorAll(".winner-prize")].map((x) => x.textContent)).toEqual(["Premio 3", "2.º premio: Bici", "Premio 1"]);
+  });
+
   it("a un lugar sin premio escrito no se le inventa uno", () => {
     expect(tarjetas("1.er premio: Bici, 3.er premio: Termo", [2, 0, 1, 3])).toEqual(["Carla: Se lleva: Bici", "Ana: nada", "Beto: Se lleva: Termo", "Nora: nada"]);
   });

@@ -301,11 +301,11 @@ describe("sin la bandera, no baja nada del mundo", () => {
   it("la herramienta lo pide aparte, y solo con la bandera", () => {
     const main = readFileSync(join(RAIZ, "src/main.ts"), "utf8");
     expect(main.split('import("./ui/mundo/mundo")')).toHaveLength(2);
-    expect(main).toContain('const elMundo = conMundo ? pedirElMundo(() => import("./ui/mundo/mundo"), entraDirecto(location.search, location.hash)) : null;');
+    expect(main).toContain('const elMundo = conMundo ? pedirElMundo(() => conLoDeLaChica(import("./ui/mundo/mundo"), () => import("./ui/mundo/despues-chica.css")), entraDirecto(location.search, location.hash)) : null;');
     expect(main).toContain("adelantarLaCarga(undefined, adelantarElMundo)");
     // Tarde y con la mesa a la vista, espera a que la persona salga de ella.
     expect(main).toMatch(/cuandoVaElMundo\(\(\) => \{\s+m\.montarMundo\(/);
-    expect(loQueBaja("src/ui/mundo/bandera.ts")).toEqual(["src/ui/mundo/bandera.ts"]);
+    expect(loQueBaja("src/ui/mundo/bandera.ts")).toEqual(["src/ui/mundo/bandera.ts", "src/carga-opcional.ts"]);
   });
 
   it("y con la bandera llega entero, con sus dibujos y sus hojas", () => {
