@@ -1,7 +1,9 @@
 /**
  * La puerta del Worker para los pagos clásicos, sin Cloudflare (se prueba en Node):
  *
- *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro", "xdr": "<el sobre firmado, en base64>"}
+ *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro", "xdr": "<el sobre firmado, en base64>", "evento"?: "<la campaña>"}
+ *        `evento`: el pago es el premio de esa campaña, y suelta lo que se apartó para él (`apartado.ts`). No cambia nada del pago, y uno
+ *        que no se entiende es como no decirlo.
  *        200 {hash, forma, vence, status, estado}
  *        503 {motivo:"apagado"|"fondo"}   400 {motivo:"cuerpo"|"no-permitida"|"fallaria"|"rechazada"}
  *        403 {motivo:"origen"|"cuenta-ajena"|"sorteo-ajeno"|"no-es-nuestro"|"destino-frenado"}
@@ -15,6 +17,7 @@
  * `/v1/patrocinio`. Tiene su propio contador de pedidos por dirección, aparte del de los sellos: gastar uno no le gasta al otro.
  * Lo que decide quién paga y cuánto es el portero de los pagos (`pagos-servicio.ts`).
  */
+import { leerEventoDelPedido } from "./acceso-organizadora";
 import type { Config } from "./config";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { cors, json, origenPermitido } from "./http";
@@ -33,7 +36,7 @@ export async function atenderPagoClasico(
   request: Request,
   cfg: Config,
   porIp: PorIp,
-  llamar: (forma: FormaDePago, xdr: string) => Promise<Respuesta>,
+  llamar: (forma: FormaDePago, xdr: string, evento: string | null) => Promise<Respuesta>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet" || !(cfg.pagosPremio || cfg.retiros)) {
     return null;
@@ -71,12 +74,13 @@ export async function atenderPagoClasico(
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
   const { forma, xdr } = cuerpo as { forma?: unknown; xdr?: unknown };
+  const evento = leerEventoDelPedido(cuerpo);
   if ((forma !== "premio" && forma !== "retiro") || typeof xdr !== "string" || xdr.length === 0) {
     return json({ motivo: "cuerpo" }, 400, cabeceras);
   }
   // Cualquier excepción que se nos escape sale como 500 con cuerpo y CORS, no como el error pelado de Cloudflare.
   try {
-    const r = await llamar(forma, xdr);
+    const r = await llamar(forma, xdr, evento);
     return json(r.cuerpo, r.estado, cabeceras);
   } catch {
     return json({ motivo: "interno" }, 500, cabeceras);

@@ -57,6 +57,16 @@ describe("los umbrales que comparten la app y el detector", () => {
     expect(alguno).toBe(true);
   });
 
+  it("un evento pagado llega más lejos que el rojo de lo gratis, y nunca al tope de lo que el portero paga por transacción", () => {
+    const config = readFileSync(new URL("../../workers/patrocinio/src/config.ts", import.meta.url), "utf8");
+    const topeDelPortero = Number(/topeTx:\s*entero\(env\.TOPE_TX_STROOPS,\s*([\d.]+)\s*\*\s*XLM\)/.exec(config)?.[1]);
+    const { topeEventoPagadoXlm, rojoXlm } = archivo.mainnet;
+    expect(topeEventoPagadoXlm).toBe(0.9);
+    expect(topeEventoPagadoXlm).toBeGreaterThan(rojoXlm);
+    expect(topeEventoPagadoXlm).toBeLessThanOrEqual(0.9 * topeDelPortero);
+    expect(archivo.testnet.topeEventoPagadoXlm).toBeUndefined();
+  });
+
   it("el rojo va en proporción al objetivo de la línea base: si la red lo mueve, los dos se revisan juntos", () => {
     // El 22 de diciembre de 2026 testnet subió su objetivo dos veces. Con el rojo de antes, la vigilancia avisaba en cada corrida.
     const base = JSON.parse(readFileSync(new URL("../vigilar-red.base.json", import.meta.url), "utf8"));

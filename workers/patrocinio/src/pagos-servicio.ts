@@ -173,6 +173,8 @@ export interface DependenciasDePagos {
 interface Contexto {
   forma: FormaDePago;
   xdr: string;
+  /** La campaña de la que es el premio, si lo dijo el panel que lo manda. */
+  evento: string | null;
   pago: PagoLeido;
   /** Cuándo llegó el pedido, en ms: para el plazo. */
   t0: number;
@@ -288,10 +290,10 @@ export class PorteroDePagos {
    * recién entonces mira el hash, que ya está reservado, enviado, cerrado o devuelto. Así nunca hay dos envíos del mismo sobre
    * en vuelo con respuestas distintas de la red, y la respuesta de uno no deshace lo que la red le dijo al otro.
    */
-  async procesar(forma: FormaDePago, xdrBase64: string): Promise<Respuesta> {
+  async procesar(forma: FormaDePago, xdrBase64: string, evento: string | null = null): Promise<Respuesta> {
     const clave = hashDeInterna(xdrBase64, this.d.cfg.passphrase);
     if (clave === null) {
-      return this.atender(forma, xdrBase64);
+      return this.atender(forma, xdrBase64, evento);
     }
     const anterior = this.enCurso.get(clave) ?? Promise.resolve();
     let soltar: () => void = () => {};
@@ -302,7 +304,7 @@ export class PorteroDePagos {
     this.enCurso.set(clave, cola);
     try {
       await anterior;
-      return await this.atender(forma, xdrBase64);
+      return await this.atender(forma, xdrBase64, evento);
     } finally {
       soltar();
       if (this.enCurso.get(clave) === cola) {
@@ -312,7 +314,7 @@ export class PorteroDePagos {
   }
 
   /** Un pedido de pago, ya en su turno: nadie más atiende ese mismo sobre en este momento. */
-  private async atender(forma: FormaDePago, xdrBase64: string): Promise<Respuesta> {
+  private async atender(forma: FormaDePago, xdrBase64: string, evento: string | null): Promise<Respuesta> {
     const t0 = this.reloj();
     let hash: string | null = null;
     const no = (estado: number, cuerpo: Cuerpo): Respuesta => resp(estado, { ...cuerpo, pudoSalir: this.pudoSalir(xdrBase64, hash) });
@@ -328,7 +330,7 @@ export class PorteroDePagos {
     }
     const pago = lectura.pago;
     hash = pago.hash;
-    const c: Contexto = { forma, xdr: xdrBase64, pago, t0, no };
+    const c: Contexto = { forma, xdr: xdrBase64, evento, pago, t0, no };
 
     // Ya guardado: se contesta por su estado, sin mirar su ventana. Cerrado, tal cual. En el aire, se vuelve a mandar el mismo.
     const previa = this.d.uso.buscar(pago.hash);
@@ -453,6 +455,7 @@ export class PorteroDePagos {
       this.purgarSinCaerse(ahora);
       this.registrar("pago-reservado", { forma, hash: corto(pago.hash), estimado: this.oferta(pago) });
       this.anotarElDeAntes(pago);
+      if (c.evento !== null) d.cupos.apartado?.anotarEnvio(pago.hash, c.evento, ahora);
     } else {
       // Mientras esperábamos a la red, otro pedido del mismo hash lo reservó y hasta pudo cerrarlo.
       const actual = d.uso.buscar(pago.hash);

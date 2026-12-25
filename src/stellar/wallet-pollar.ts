@@ -398,6 +398,8 @@ export interface PedidoDeRetiro {
   nota: NotaDelPago;
   /** Es el premio de una campaña: cuesta lo que cuesta mandar un premio, y no lo de un retiro (`costo-vigente.ts`). */
   envio?: true;
+  /** De qué campaña es ese premio (su `evento`), para que el servicio suelte lo que guardó para él. */
+  evento?: string;
 }
 
 /**
@@ -3391,7 +3393,7 @@ class PollarWallet implements SubmittingWallet {
     if (!deLaFirma || deLaFirma.hash !== armada.hash || otraVez !== null) return incierto("lo firmado no es lo armado");
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) return incierto("sesión cambiada");
     const deps = {
-      pedir: () => portero.pedirElPago(url, p.forma, firma.signedXdr),
+      pedir: () => portero.pedirElPago(url, p.forma, firma.signedXdr, { evento: p.forma === "retiro" ? p.pedido.evento : undefined }),
       enLaRed: (h: string) => portero.estadoEnLaRed("mainnet", h),
       dormir: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       ahora: () => Date.now(),

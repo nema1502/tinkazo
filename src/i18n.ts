@@ -2783,8 +2783,8 @@ export const T: Record<Lang, Dict> = {
       "Si querés que la gente se anote sola desde su celular, quien organiza paga la inscripción por todo el evento: {chico} dólares digitales hasta 150 personas y {grande} hasta 300. " +
       "Se paga una vez por evento, desde la cuenta de quien organiza, y si la campaña reparte premios en dólares va en el mismo pago que la comisión. La inscripción incluye los sorteos oficiales de ese evento. Anotarse es gratis, siempre: nunca paga quien participa.",
     tmEventoDia:
-      'Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos el pago anterior, ' +
-      "menos la parte del pago que corresponde a los sorteos que ya usaste. Los que no usaste se quitan.",
+      'Si cambiás el día o la hora de abrir después de pagar, es otro evento y se paga de nuevo. Escribinos a <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> y te devolvemos entero el pago anterior ' +
+      "si no sellaste su lista. Una prueba no cuenta. Ese evento se quita.",
     tmComisionT: "Si tu empresa sortea premios",
     tmComisionB:
       "Una campaña de empresa con premios en dólares digitales paga a Tinkazo {p} del total de los premios, con un mínimo de {m}, " +
@@ -6350,8 +6350,8 @@ export const T: Record<Lang, Dict> = {
       "If you want people to sign up on their own from their phones, the organizer pays the sign-up for the whole event: {chico} digital dollars for up to 150 people and {grande} for up to 300. " +
       "It is paid once per event, from the organizer's account, and if the campaign gives away prizes in dollars it goes in the same payment as the percentage of the prizes. The sign-up includes the Live draws for that event. Signing up is always free: people taking part never pay.",
     tmEventoDia:
-      'If you change the day or the opening time after paying, it is a different event and you pay again. Write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> and we refund the earlier payment, ' +
-      "minus the part of the payment that corresponds to the Live draws you already used. The ones you did not use are removed.",
+      'If you change the day or the opening time after paying, it is a different event and you pay again. Write to us at <a href="mailto:hola@tinkazo.app">hola@tinkazo.app</a> and we refund the earlier payment in full ' +
+      "if you did not seal its list. A test does not count. That event is removed.",
     tmComisionT: "If your company gives away prizes",
     tmComisionB:
       "A company campaign with prizes in digital dollars pays Tinkazo {p} of the prize total, with a minimum of {m}, " +

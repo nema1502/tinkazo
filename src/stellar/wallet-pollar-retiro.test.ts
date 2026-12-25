@@ -336,8 +336,8 @@ describe("lo que se pregunta al servicio antes de firmar", () => {
       expect(veces("signTx")).toBe(0);
       laFirmaSale(t);
       servicio.respuestas = [tomado(t)];
-      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true })).toEqual({ estado: "salio", hash: hashDe(t) });
-      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t) }]);
+      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true, evento: "evento-uno" })).toEqual({ estado: "salio", hash: hashDe(t) });
+      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t), evento: "evento-uno" }]);
     });
 
     it("(ataque) uno del medio, o el nuevo con lo que llegaba con el de antes, no pasa la regla", async () => {

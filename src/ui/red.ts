@@ -132,6 +132,12 @@ async function fuentes(): Promise<FuentesDelChequeo> {
   };
 }
 
+/** Se supo algo que cambia lo medido: se vuelve a mirar, con la página quieta. */
+const otraMirada = (): void => {
+  chequeo.olvidar();
+  programar();
+};
+
 /**
  * Lo que el portero del patrocinio dice de esta cuenta, si la red está bien: sin cupo, apagado o sin respuesta, no se
  * puede sellar gratis y se dice antes de apretar (no después de armar y firmar). Cuando paga Pollar, o no hay portero
@@ -142,6 +148,10 @@ async function conElPatrocinio(d: Diagnostico): Promise<Diagnostico> {
   // en `anchor.ts`) y no le pregunta al portero (#576): se le pregunta acá, con la página quieta y sin esperar la respuesta.
   const s = currentSession();
   if (s && d.sinChequeo && d.pagador === "patrocinado" && !enElMomento()) void estadoDelPatrocinio(s.address);
+  // Una noche cara: un evento de empresa pagado cierra su lista igual, y lo demás se corta donde siempre. Sin poder saberlo, lo medido, y
+  // si se sabe después, con la página quieta se vuelve a mirar.
+  const medido = d;
+  if (s && d.caso === "costo-alto") d = await import("../stellar/evento-pagado").then((m) => m.siLoPago(medido, s.address, enElMomento() ? undefined : otraMirada)).catch(() => medido);
   if (d.nivel === "rojo" || d.sinInternet || d.sinChequeo || d.pagador !== "patrocinado") return d;
   if (!s) return d;
   // Con el cobro por uso, lo que se supo hace un momento alcanza: las compuertas del sello y del sorteo preguntan de

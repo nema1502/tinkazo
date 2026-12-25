@@ -11,6 +11,7 @@ vi.mock("./qr", () => ({ pintarQr: async () => true, precargarQr: async () => un
 
 import { CLAVE_DEL_BORRADOR } from "../campana/borrador";
 import { CENTAVO } from "../campana/comision";
+import { fechaTexto } from "../campana/formato";
 import type { LecturaDeComision } from "../campana/comision-red";
 import { cuentaDePrueba } from "../campana/cuentas-de-prueba";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
@@ -720,6 +721,85 @@ describe("antes de cobrar, la sala dice si puede activar", () => {
     responder(true);
     await suelta(8);
     expect(texto(p, "#cpo-h")).toBe("Pagá 2,40 a Tinkazo");
+  });
+
+  it.each([false, "sin-lugar"] as const)("si puede haber un pago en camino, un no de la sala (%s) no dice que no se cobró nada ni ofrece pagar", async (dice) => {
+    const x = armar({ red: { tipo: "sin-consulta" } });
+    x.m.deps.salaLista = async () => dice;
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(["Todavía no se puede activar", "Falta un paso de nuestro lado"]).not.toContain(texto(p, "#cpo-h"));
+    expect(p.raiz.textContent).not.toContain("Todavía no se cobró nada");
+    expect(botonesDe(p).some((t) => t.startsWith("Pagar"))).toBe(false);
+    expect(x.hecho).toEqual([]);
+  });
+
+  it("sin lugar para otro evento no ofrece pagar: se escribe a Tinkazo, con el evento y la fecha ya puestos", async () => {
+    const x = armar();
+    const preguntados: number[] = [];
+    x.m.deps.salaLista = async (premios) => {
+      preguntados.push(premios);
+      return "sin-lugar";
+    };
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    expect(preguntados).toHaveLength(1);
+    expect(preguntados[0]).toBeGreaterThan(0);
+    expect(texto(p, "#cpo-h")).toBe("Falta un paso de nuestro lado");
+    expect(texto(p, "#cpo-linea")).toBe("Escribinos a hola@tinkazo.app y lo dejamos listo para tu fecha. No pagues todavía. Si ya pagaste, tu pago sigue valiendo.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+    expect(botonesDe(p).some((t) => t.startsWith("Pagar"))).toBe(false);
+    boton(p, "Escribir a Tinkazo").click();
+    const correo = new URL(x.irA[0] ?? "");
+    const { evento, sorteo_ms, zona } = JSON.parse(borradorDe()) as { evento: string; sorteo_ms: number; zona: string };
+    expect([correo.protocol, correo.pathname]).toEqual(["mailto:", "hola@tinkazo.app"]);
+    expect(correo.searchParams.get("subject")).toContain(evento);
+    expect(correo.searchParams.get("body")).toContain(evento);
+    expect(correo.searchParams.get("body")).toContain(fechaTexto(sorteo_ms, zona, "es"));
+    expect(x.hecho).toEqual([]);
+  });
+
+  it("sin lugar, cuando Tinkazo lo deja listo se ofrece pagar: con Probar de nuevo, o solo al volver a la pestaña", async () => {
+    for (const como of ["toque", "volver"] as const) {
+      const x = armar();
+      let dice: boolean | "sin-lugar" = "sin-lugar";
+      let preguntas = 0;
+      x.m.deps.salaLista = async () => (preguntas++, dice);
+      const p = nuevoPanel(x.m);
+      await eligiendo(x, p);
+      const volver = () => document.dispatchEvent(new Event("visibilitychange"));
+      if (como === "volver") {
+        // Mientras sigue igual, o si no contesta, la pantalla no se mueve.
+        for (const sigue of ["sin-lugar", false] as const) {
+          dice = sigue;
+          volver();
+          expect(texto(p, "#cpo-h"), String(sigue)).toBe("Falta un paso de nuestro lado");
+          await suelta(8);
+          expect(texto(p, "#cpo-h"), String(sigue)).toBe("Falta un paso de nuestro lado");
+        }
+        expect(preguntas).toBe(3);
+      }
+      dice = true;
+      if (como === "toque") boton(p, "Probar de nuevo").click();
+      else volver();
+      await suelta(8);
+      expect(texto(p, "#cpo-h"), como).toBe("Pagá 2,40 a Tinkazo");
+      // Con el pago a la vista, volver a la pestaña no pregunta más.
+      const van = preguntas;
+      volver();
+      await suelta(8);
+      expect(preguntas, como).toBe(van);
+      expect(x.hecho).toEqual([]);
+    }
+  });
+
+  it("ya pagado, que no quede lugar para otro no lo frena", async () => {
+    const x = armar({ red: { tipo: "pagada", suma: d(1.9) } });
+    x.m.deps.salaLista = async () => "sin-lugar";
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    await vi.waitFor(() => expect(vistaDe(p)).toBe("abierta"));
+    expect(x.hecho).toEqual(["activar"]);
   });
 
   it("si la pregunta falla, es un no", async () => {
