@@ -56,9 +56,10 @@ export interface MiPremio {
 
 /**
  * Por qué no se pudo. `en-camino`: quien organiza ya está mandando su premio, o lo mandó, a una cuenta que no es esta. `no-llega`: desde
- * acá no se puede (no es la llave de quien ganó, o la sala no lo atiende), y probar de nuevo no sirve. `red`: se puede probar de nuevo.
+ * acá no se puede (no es la llave de quien ganó, o la sala no lo atiende), y probar de nuevo no sirve. `apagada`: la sala no guarda cuentas
+ * por ahora, desde ningún celular. `red`: se puede probar de nuevo.
  */
-export type NoSeDejo = "en-camino" | "no-llega" | "red";
+export type NoSeDejo = "en-camino" | "no-llega" | "apagada" | "red";
 /** Cambió su cuenta muchas veces seguidas: esta no quedó guardada, y en cuántos segundos puede probar de nuevo. */
 export interface HayQueEsperar {
   esperaS: number;
@@ -126,18 +127,18 @@ export async function miPremio(servicio: string, sala: string, llave: string, cu
   const p = await pedirMiPremio(servicio, sala, cuenta === null ? { llave } : { llave, cuenta }, pedir);
   if (p === "red" || !("motivo" in p)) return p;
   const { motivo } = p;
-  return conOtroCorreo(p) ?? noTodavia(motivo, p.r) ?? (motivo === "no-gano" || motivo === "no-existe" || motivo === "forma" || motivo === "apagada" ? "no-llega" : "red");
+  return conOtroCorreo(p) ?? noTodavia(motivo, p.r) ?? (motivo === "apagada" ? motivo : motivo === "no-gano" || motivo === "no-existe" || motivo === "forma" ? "no-llega" : "red");
 }
 
 /** Los motivos por los que la sala no sabe de quién es ese premio, o no lo atiende así: queda el camino de la llave del celular. */
-const SIN_DUENO = new Set<unknown>(["sin-dueno", "apagada", "forma", "no-existe", "no-gano", "fase"]);
+const SIN_DUENO = new Set<unknown>(["sin-dueno", "forma", "no-existe", "no-gano", "fase"]);
 /** Los motivos por los que no se pudo saber con qué correo entró: ni que sea otro, ni que sea el suyo. Queda el camino de la llave. */
 const SIN_CORREO = new Set<unknown>(["sin-correo", "sin-pollar", "pollar", "sesion", "rechazos", "cupo-conexion"]);
 
 /**
  * Lo mismo con la sesión con que entró, sin la llave de ningún celular (issue 848): la sala guarda la cuenta solo si el correo de esa sesión
  * es el de quien se anotó y ganó. `llave` va si este navegador la tiene, y solo sirve para decir con qué correo entrar. `sin-dueno`: así no
- * se puede, y queda el camino de siempre. `sin-correo`: no se pudo saber qué correo tiene esa sesión.
+ * se puede, y queda el camino de siempre. `sin-correo`: no se pudo saber qué correo tiene esa sesión. `apagada`: como en `miPremio`.
  */
 export async function miPremioConSesion(
   servicio: string,
@@ -146,8 +147,8 @@ export async function miPremioConSesion(
   llave: string | null,
   cuenta: string | null,
   pedir: typeof fetch = fetch,
-): Promise<MiPremio | HayQueEsperar | OtroCorreo | "en-camino" | "sin-dueno" | "sin-correo" | "red"> {
+): Promise<MiPremio | HayQueEsperar | OtroCorreo | "en-camino" | "sin-dueno" | "sin-correo" | "apagada" | "red"> {
   const p = await pedirMiPremio(servicio, sala, { sesion, ...(cuenta === null ? {} : { cuenta }), ...(llave === null ? {} : { celular: llave }) }, pedir);
   if (p === "red" || !("motivo" in p)) return p;
-  return conOtroCorreo(p) ?? noTodavia(p.motivo, p.r) ?? (SIN_DUENO.has(p.motivo) ? "sin-dueno" : SIN_CORREO.has(p.motivo) ? "sin-correo" : "red");
+  return conOtroCorreo(p) ?? noTodavia(p.motivo, p.r) ?? (p.motivo === "apagada" ? p.motivo : SIN_DUENO.has(p.motivo) ? "sin-dueno" : SIN_CORREO.has(p.motivo) ? "sin-correo" : "red");
 }

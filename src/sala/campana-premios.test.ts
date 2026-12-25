@@ -162,11 +162,11 @@ describe("quien organiza descarta la cuenta que está viendo", () => {
 });
 
 describe("el interruptor de la sala para dejar la cuenta", () => {
-  it("sin el 1 exacto nadie deja una cuenta, y a quien ganó se le ofrece mandar su dirección", async () => {
+  it("sin el 1 exacto nadie deja una cuenta, y a quien ganó se le dice que por ahora no se puede", async () => {
     for (const variables of [{}, { CUENTA_DEL_PREMIO: "0" }, { CUENTA_DEL_PREMIO: "true" }] as Record<string, string>[]) {
       const { sortear, delPanel, dep, dejar } = await montar(DOLARES, variables);
       const [una] = (await sortear()) as [string];
-      expect(await dejar(una, cuentaNueva()), JSON.stringify(variables)).toBe("no-llega");
+      expect(await dejar(una, cuentaNueva()), JSON.stringify(variables)).toBe("apagada");
       expect(await leerPremios(delPanel, dep)).toEqual([{}, {}]);
     }
   });

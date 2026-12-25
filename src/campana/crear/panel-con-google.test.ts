@@ -646,6 +646,49 @@ describe("las bases de cuando quien ganaba pasaba su dirección", () => {
     expect(q<HTMLTextAreaElement>("#ccp-bases").value).toContain("Se sortean 2 premios");
   });
 
+  it("una campaña nueva armada sobre uno firmado de antes ya no pide la dirección, y si se deshace el cambio vuelve a ser el firmado", async () => {
+    const viejo = conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO }));
+    const texto = JSON.stringify(viejo);
+    const lugar = (viejo.lugar as { es: string }).es;
+    const creador = crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify({ texto, firma: "FIRMA" }));
+    await asentar();
+    const bases = (): string => (clic("ccp-ir-5"), q<HTMLTextAreaElement>("#ccp-bases").value);
+    expect(bases()).toContain(ANTES.es);
+    // Otro lugar: hay que firmarlo de nuevo, así que sale con lo de hoy.
+    clic("ccp-ir-3");
+    escribir("ccp-lugar", "Otra plaza");
+    expect(bases()).toContain(HOY.es);
+    expect(existe("#ccp-rehacer")).toBe(false);
+    expect(ultimoMensaje().campana.bases).toMatchObject({ es: expect.stringContaining(HOY.es) as string });
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    const nuevo = JSON.parse(bajadas[0] ?? "{}") as { firma?: string; bases: { es: string; en: string } };
+    expect(nuevo.firma).toBeUndefined();
+    expect(nuevo.bases.es).toContain(HOY.es);
+    expect(nuevo.bases.en).toContain(HOY.en);
+    clic("ccp-ir-3");
+    escribir("ccp-lugar", lugar);
+    expect(bases()).toContain(ANTES.es);
+    expect(creador.formulario().bases).toEqual({ es: null, en: null, moldeEs: null, moldeEn: null });
+  });
+
+  it("uno firmado con las de antes y un idioma escrito a mano se abre sin pedir que se revisen, y sigue siendo el que se firmó", async () => {
+    const viejo = conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO }));
+    const { es, en } = viejo.bases as { es: string; en: string };
+    const texto = JSON.stringify({ ...viejo, bases: { es: `${es}\nY un helado.`, en } });
+    crear({ modo: CON_DOLARES, ...COBRO });
+    elegirArchivo(JSON.stringify({ texto, firma: "FIRMA" }));
+    await asentar();
+    clic("ccp-ir-5");
+    expect(existe("#ccp-rehacer")).toBe(false);
+    clic("ccp-ir-6");
+    clic("ccp-descargar");
+    await asentar();
+    expect(JSON.parse(bajadas[0] ?? "{}")).toEqual({ texto, firma: "FIRMA" });
+  });
+
   it("unas escritas a mano sobre las de antes no piden revisarlas si no cambió ningún dato", async () => {
     const viejo = conLasDeAntes(await bajarUna({ modo: CON_DOLARES, ...COBRO })).bases as { es: string; en: string };
     crear({ modo: CON_DOLARES, ...COBRO });

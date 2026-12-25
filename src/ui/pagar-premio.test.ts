@@ -838,36 +838,35 @@ describe("el formulario de 'Pagar premio'", () => {
     expect(enviado).toContain(`${location.origin}/?red=oficial&premio=1`);
     expect(enviado).toContain(`${GANA.slice(0, 4)}...${GANA.slice(-4)}`);
     expect(enviado).not.toContain(GANA);
-    // El nombre de la moneda va solo en la frase para otra app, que es el botón que ahí hay que tocar.
-    const paraOtraApp = "Si es de otra app, activá ahí USDC, el de Circle, en Stellar.";
-    expect(enviado).toContain(paraOtraApp);
-    expect(enviado.replace(paraOtraApp, "")).not.toMatch(/Stellar|Circle|USDC/);
+    // El nombre de la moneda va solo en la frase de una cuenta que no es de Tinkazo: es lo que ahí hay que activar.
+    const siNo = "Si no, activale USDC, el de Circle, en Stellar, donde la abriste.";
+    expect(enviado).toContain(siNo);
+    expect(enviado.replace(siNo, "")).not.toMatch(/Stellar|Circle|USDC|otra app/);
     expect(enviado).not.toMatch(/\{\w+\}/);
     expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
   });
 
-  it("el mensaje de Avisarle sirve con una cuenta de Tinkazo y con la de otra app: desde acá no se sabe cuál es", async () => {
+  it("el mensaje de Avisarle dice a qué cuenta se manda, que no se puede deshacer y cómo dejar lista esa misma, sin ofrecer otra app", async () => {
     ventanaDelPremioPrendida();
     const enlace = `${location.origin}/?red=oficial&premio=1`;
     const compartir = vi.fn(async (_d: ShareData) => undefined);
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("pointer: coarse"), media: q }));
     Object.defineProperty(navigator, "share", { value: compartir, configurable: true });
     Object.defineProperty(navigator, "canShare", { value: () => true, configurable: true });
+    const suya = `${GANA.slice(0, 4)}...${GANA.slice(-4)}`;
     const casos = [
       [
         "es",
         "Avisarle",
-        `Si es de Tinkazo, entrá a ${enlace}, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.`,
-        "Si es de otra app, activá ahí USDC, el de Circle, en Stellar.",
+        `Hola, ganaste en el sorteo. Tu premio de 50,00 en dólares digitales se manda a tu cuenta ${suya}. Mirá que sea la tuya, porque no se puede deshacer. Tiene que estar lista esa misma cuenta, no una nueva. Si es la que usás en Tinkazo, entrá a ${enlace}, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta. Si no, activale USDC, el de Circle, en Stellar, donde la abriste. Después avisame.`,
       ],
       [
         "en",
         "Let them know",
-        `If it is a Tinkazo account, go to ${enlace}, tap your account, open Your digital dollars and tap Get my account ready.`,
-        "If it is from another app, turn on USDC there, the one from Circle, on Stellar.",
+        `Hi, you won in the draw. Your prize of 50.00 in digital dollars is sent to your account ${suya}. Check that it is yours, because it can't be undone. It has to be that same account, not a new one. If it is the one you use in Tinkazo, go to ${enlace}, tap your account, open Your digital dollars and tap Get my account ready. If not, turn on USDC for it, the one from Circle, on Stellar, where you opened it. Then let me know.`,
       ],
     ] as const;
-    for (const [idioma, boton, tinkazo, otra] of casos) {
+    for (const [idioma, boton, dice] of casos) {
       setLang(idioma);
       compartir.mockClear();
       const { caja, form } = abrir(armar({ prep: { ok: false, motivo: "destino-sin-cuenta" } }), { red: "mainnet" });
@@ -876,11 +875,7 @@ describe("el formulario de 'Pagar premio'", () => {
       (botonCon(caja, boton) as HTMLButtonElement).click();
       await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
       const enviado = (compartir.mock.calls[0]?.[0] as ShareData).text as string;
-      expect(enviado, idioma).toContain(tinkazo);
-      expect(enviado, idioma).toContain(otra);
-      expect(enviado, idioma).toContain(`${GANA.slice(0, 4)}...${GANA.slice(-4)}`);
-      // USDC de Circle en Stellar solo en la frase para otra app, y con las reglas de lo que se escribe.
-      expect(enviado.replace(otra, ""), idioma).not.toMatch(/Stellar|Circle|USDC/);
+      expect(enviado, idioma).toBe(dice);
       // Los signos que no se escriben van como códigos: comillas angulares, punto medio, raya larga y flecha.
       expect(enviado, idioma).not.toMatch(/[;\u00ab\u00bb\u00b7\u2014\u2192]/u);
     }
@@ -900,18 +895,16 @@ describe("el formulario de 'Pagar premio'", () => {
     ["con las campañas apagadas", () => vi.stubEnv("VITE_CAMPANAS", ""), "mainnet"],
     ["en una página que no graba nada", () => history.replaceState(null, "", "/?demo=wheel"), "mainnet"],
     ["en la red de prueba", () => undefined, "testnet"],
-  ])("%s, el mensaje no manda a buscar en Tinkazo una ventana que no se abre: solo lo de la app de la cuenta", (_n, apagar, red) => {
+  ])("%s, el mensaje no manda a buscar una ventana que no se abre, y dice igual cómo dejar lista esa cuenta", (_n, apagar, red) => {
     ventanaDelPremioPrendida();
     apagar();
-    for (const [idioma, paraLaApp] of [
-      ["es", "En la app de tu cuenta, activá USDC, el de Circle, en Stellar."],
-      ["en", "In the app of your account, turn on USDC, the one from Circle, on Stellar."],
+    for (const [idioma, dice] of [
+      ["es", "Hola, ganaste en el sorteo. Tu premio de 50,00 en dólares digitales se manda a tu cuenta GABC...WXYZ. Mirá que sea la tuya, porque no se puede deshacer. Para dejarla lista, activale USDC, el de Circle, en Stellar, donde la abriste. Después avisame."],
+      ["en", "Hi, you won in the draw. Your prize of 50,00 in digital dollars is sent to your account GABC...WXYZ. Check that it is yours, because it can't be undone. To get it ready, turn on USDC for it, the one from Circle, on Stellar, where you opened it. Then let me know."],
     ] as const) {
       setLang(idioma);
       const texto = textoDelAviso(red, "50,00", "GABC...WXYZ", "https://tinkazo.app");
-      expect(texto, idioma).toContain(paraLaApp);
-      expect(texto, idioma).toContain("GABC...WXYZ");
-      expect(texto, idioma).not.toMatch(/Tinkazo|https:|Preparar mi cuenta|Get my account ready/);
+      expect(texto, idioma).toBe(dice);
       expect(texto, idioma).not.toMatch(/\{\w+\}|[;\u00ab\u00bb\u00b7\u2014\u2192]/u);
     }
   });

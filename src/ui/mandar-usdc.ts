@@ -24,6 +24,7 @@ import { LLEGA_MINIMO_DEL_RETIRO, cuentaDelRetiro, minimoDelRetiro, montoEnTexto
 import { type CuentaMirada, type LecturaDeCuenta, mirarCuenta, usdcDeLaRed } from "../stellar/usdc-cuenta";
 import { entornoDelBuild } from "../stellar/venta-piloto";
 import type { SubmittingWallet } from "../stellar/wallet-pollar";
+import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import { con } from "./monedas-vista";
 import { avisarError } from "../errores/aviso";
@@ -93,10 +94,18 @@ export function leerNota(crudo: string): Nota | null {
   return null;
 }
 
-/** Lo pegado como dirección, o `null` si no es una cuenta de Stellar (una `G…` con su control). */
+/**
+ * La cuenta de Stellar (una `G…` con su control) que se pegó: sola, o en el mensaje entero que manda quien ganó, que es de Tinkazo y no trae
+ * nada más. De cualquier otro texto no se saca, y da `null`: puede traer la nota que pide otra app, y mandar sin ella es perder el envío.
+ */
 export function leerDireccion(crudo: string): string | null {
-  const s = crudo.trim();
-  return esDireccionG(s) ? s : null;
+  const texto = crudo.trim().replace(/\s+/g, " ");
+  for (const forma of ["{cuenta}", ...Object.values(AVISO_DE_QUIEN_GANO)]) {
+    const [antes = "", despues = ""] = forma.split("{cuenta}");
+    const cuenta = texto.slice(antes.length, texto.length - despues.length);
+    if (texto === antes + cuenta + despues && esDireccionG(cuenta)) return cuenta;
+  }
+  return null;
 }
 
 /** La mitad de lo que hay, sin pasarse. */

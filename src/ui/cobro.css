@@ -3,3 +3,6 @@
 .wallet-notice[data-cobro][hidden] { display: none; }
 body:has(.modal-back) .wallet-notice[data-cobro] { display: none; }
 .wallet-notice[data-cobro]:has(~ .wallet-notice:not(.arriba)) { display: none; }
+/* Cada renglón se distingue del otro, y un toque elige entero el que sea: el mensaje para quien organiza se copia sin marcarlo a mano. */
+.cobro-dicho p { user-select: all; }
+.cobro-dicho p + p { margin-top: 10px; }

@@ -1,7 +1,7 @@
 /**
  * Las campañas de personas con premios en dólares: la gente se anota con su cuenta de Google sin recibir ninguna cuenta de
- * Tinkazo y, después del sorteo, quien organiza le manda su premio a cada persona que gana, a la dirección que esa persona le
- * pasa. Acá va lo que el panel de quien organiza necesita saber de ese modo, sin pantalla ni red: cuándo una campaña lo es,
+ * Tinkazo y, después del sorteo, quien organiza le manda su premio a cada persona que gana, a la cuenta que esa persona deja al
+ * tocar Recibir mi premio. Acá va lo que el panel de quien organiza necesita saber de ese modo, sin pantalla ni red: cuándo una campaña lo es,
  * cuánto suma el envío de los premios, cuándo el resultado habla de plata, qué línea lleva y cuánto es el premio de cada puesto.
  *
  * Una campaña de cuentas y una de premio en mano no son de este modo: para ellas todo lo de este archivo dice que no, o cero.

@@ -216,7 +216,7 @@ describe("el código abre el premio, en el panel", () => {
     ponerPaso(resultado());
     await suelta(4);
     await escribir(c, "0421");
-    expect(filas(c)[0]?.textContent).toContain("Que toque Recibir mi premio en su celular.");
+    expect(filas(c)[0]?.textContent).toContain("Que toque Recibir mi premio en su celular. Si te mandó un mensaje, tocá Mandar y pegalo entero.");
     expect(principales(c)).toEqual([]);
   });
 
