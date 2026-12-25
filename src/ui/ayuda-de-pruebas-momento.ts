@@ -217,6 +217,8 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
       for (const el of g.querySelectorAll(`[role='alert'], ${TOCABLE}`)) {
         if (anotadas.has(el) || !seVe(el)) continue;
         if (el.getAttribute("role") !== "alert" && traiaLaGrande.get(el) === true) continue;
+        // El de comprobar ya va en esa pantalla: se toca para agrandarlo (#854), y llega cuando el enlace está. Ningún otro código.
+        if (el.matches('img[data-qr-tocar="comprobar"]')) continue;
         anotadas.add(el);
         anotar({ que: "aviso-en-grande", detalle: nombreDe(el) });
       }

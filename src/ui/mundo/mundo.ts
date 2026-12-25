@@ -3,9 +3,8 @@ import "./mundo.css";
 import "./ventanas.css";
 import { chooseLang, getLang, onLangChange, T, t, type Lang } from "../../i18n";
 import { app } from "../../state";
-import { enEnsayo, sinGrabar } from "../../ensayo-modo";
+import { enEnsayo } from "../../ensayo-modo";
 import { botonesDePantalla } from "../../juntos/mundo/boton";
-import { modesVisible } from "../../modos/bandera";
 import { ponerComoLoDiceElMundo } from "../boton-de-sellar";
 import { oirElToqueDeSellar } from "../ficha";
 import { prepararRetratosDe, soltarElEstudio } from "../../personajes/retrato";
@@ -15,9 +14,9 @@ import { elegirJuego } from "../freeze";
 import { alCambiarLaMarcha, sorteoEnMarcha } from "../sorteo-en-marcha";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { laSalaMira, SALA_EN_CAMINO } from "../tapa-la-sala";
-import { adelantarComo, bajarComo } from "./aparte";
+import { adelantarComo, bajarComo, bajarLaMarca } from "./aparte";
 import { montarDespues, type Despues } from "./despues";
-import { montarDetallesDespues } from "./detalles-despues";
+import { montarEnSuLugar } from "./en-su-lugar";
 import { montarEscenario, type Escenario } from "./escenario";
 import { montarGente, type Gente } from "./gente";
 import { montarJuegos, type Acciones, type Juegos } from "./juegos";
@@ -29,11 +28,12 @@ import { esDeUnaCampana } from "./de-campana";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 import { montarParada } from "./parada";
 import { DORMIR_MS } from "../vitrina/en-vivo";
-import { ANCHA, boton, decir, enElStand, enLaCompu, nodo, olvidarLosTextos, pum, volverAEscribir } from "./piezas";
+import { ANCHA, boton, decir, delPie, enElStand, enLaCompu, nodo, olvidarLosTextos, pum, unCuadro, volverAEscribir } from "./piezas";
 import { montarPremios, type Premios } from "./premios";
 import { montarPublico, type Publico } from "./publico";
 import { esperaElegida } from "../espera-viva/eleccion";
 import { pedirElPrimero, pedirLosDe } from "../espera-viva/micro/imagenes";
+import { huellasGuardadas } from "../../logo-guardado";
 import { logoDeLaLista } from "../logo-sorteo";
 import { prepararRetratos } from "./retratos";
 import type { DelStand } from "./stand";
@@ -211,14 +211,23 @@ function armar(op: Acciones): Armado | null {
   for (const id of ["prize-largo", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
   const gente = montarGente(hoja, seccion, { alTocar: (nombre) => { if (enLaCompu()) publico.nombrar(nombre); }, alLlegar: () => publico.festejar(22), ...delStand?.CON_LA_GENTE });
   soltar.push(gente);
-  // Que lo vean en su celular es el botón de siempre, con su aviso: su cabecera acá no se ve, así que va con sus palabras en Tu gente.
   const arribaDeGente = seccion.querySelector<HTMLElement>(".mu-g-arriba");
   if (arribaDeGente) {
     const linea = arribaDeGente.querySelector(":scope > .mu-linea");
     // La lista de antes, después de vaciarla o de pegar otra encima: con las otras formas de traer gente, que acá no se ven, quedaba escondida.
     mover($("btn-recuperar"), arribaDeGente, linea);
-    mover($("btn-invitar"), arribaDeGente, linea);
   }
+  // Las bases, en Premios. En Turnos y en Amigo secreto no hay premios: van en Tu gente, con el nombre de ese sorteo (`ponerLasBases`).
+  const bases = $("mesa-ficha-bases"), estantes = premios.ventana.cuerpo.querySelector(".mu-estantes");
+  const sinPremios = nodo("div");
+  mover(bases, premios.ventana.cuerpo, estantes);
+  mover($("premio-campo"), sinPremios);
+  arribaDeGente?.append(sinPremios);
+  const ponerLasBases = (): void => {
+    const conPremios = modo() === "sorteo", casa = conPremios ? premios.ventana.cuerpo : sinPremios;
+    sinPremios.hidden = conPremios || despues.sellado();
+    if (bases && bases.parentElement !== casa) casa.insertBefore(bases, conPremios ? estantes : null);
+  };
   ventanas.push(juegos.ventana, premios.ventana, gente.ventana, ...despues.ventanas);
   gente.ubicar();
   traer.addEventListener("click", () => { if (!stand) gente.abrir(); });
@@ -256,57 +265,75 @@ function armar(op: Acciones): Armado | null {
   const detalles = crearVentana("mundo-detalles", "detalles", { alAbrir: () => pintarDetalles() });
   ventanas.push(detalles);
   sumar(detalles.caja, hoja);
+  // Cuatro botones, siempre los mismos: sonido, idioma, ayuda y empresas (#854). Lo demás está donde se usa (`en-su-lugar.ts`).
   const azulejos = nodo("div", "mu-azulejos");
   detalles.cuerpo.append(azulejos);
-  mover($("mesa-ficha-logo"), azulejos);
-  // La ventana del logo es de la página: debajo de Detalles no se podría tocar. En el mismo toque se cierra una y se abre la otra.
-  azulejos.addEventListener("click", (e) => {
-    if (!(e.target as Element).closest("#mesa-ficha-logo")) return;
-    e.stopPropagation();
+  const enSuLugar = montarEnSuLugar({ gente: gente.ventana, juegos: juegos.ventana, mover, sellado: () => despues.sellado(), revelado: () => despues.revelado(), signal: oido.signal });
+  arribaDeGente?.append(enSuLugar.gente);
+  /** Una ventana que se abre desde Detalles: en el mismo toque se cierra una y se abre la otra, y al cerrarla el foco vuelve a su botón. */
+  const seguirEn = (v: Ventana): void => {
     void detalles.cerrar(true);
-    // A donde vuelve el foco al cerrar la del logo.
-    abrirDetalles.focus({ preventScroll: true });
-    $("logo-poner")?.click();
-  }, true);
-  mover($("mesa-ficha-bases"), azulejos);
-  const azulejo = (id: string, ico: string, alTocar: () => void): HTMLButtonElement => {
-    const b = boton("mu-azulejo", ico, id);
-    b.append(nodo("b"));
-    b.addEventListener("click", alTocar);
-    azulejos.append(b);
-    return b;
+    v.abrir();
   };
-  const varias = azulejo("mundo-varias", "veces", () => {
-    void detalles.cerrar().then(() => {
-      // Su ventana vive en Tu gente, que en el celular también es una ventana.
-      if (!enLaCompu()) gente.ventana.abrir();
-      $("btn-varias")?.click();
-    });
-  });
-  const idioma = azulejo("mundo-idioma", "idioma", () => {
+  // Dice el nombre de la ventana que abre, y no si suena: quien lee Sonido: sí espera que ese toque lo apague.
+  const sonido = unCuadro("mundo-sonido", "volumen", () => seguirEn(enSuLugar.sonido));
+  const idioma = unCuadro("mundo-idioma", "idioma", () => {
     chooseLang(getLang() === "es" ? "en" : "es");
     pintarDetalles();
   });
-  const mios = azulejo("mundo-mis-sorteos", "historial", () => {
-    void detalles.cerrar().then(() => { location.hash = "#mis-sorteos"; });
+  // El pie no se ve en el mundo: es su mismo enlace, con lo que dice en cada idioma.
+  const empresas = (delPie("navEmpresas")[0] ?? nodo("a")) as HTMLElement;
+  empresas.id = "mundo-empresas";
+  empresas.className = "mu-azulejo";
+  empresas.dataset.ico = "campana";
+  // El logo es de las empresas: va ahí adentro (`como-marca.ts`), y solo si hay una marca puesta o alguna en Tus logos. Así quien ya subió la
+  // suya la cambia, la vuelve a poner o la borra, que es lo que prometen los Términos. También sigue mientras su botón tenga algo que decir:
+  // Deshacer recién sacado, que el navegador lo borró o que no abrió. Sin nada de eso, Para empresas lleva directo a su página.
+  const conMarca = (): boolean => !delStand && !despues.sellado() && $("mesa-ficha-logo")?.hidden === false && ($("logo-poner")?.dataset.iAria !== "logoPonerAria" || huellasGuardadas().some((g) => !g.oculto));
+  const alLado = (v: Ventana): Ventana => {
+    ventanas.push(v);
+    sumar(v.caja, hoja);
+    return v;
+  };
+  alLado(enSuLugar.sonido);
+  let marca: Ventana | undefined;
+  empresas.addEventListener("click", (e) => {
+    if (!conMarca()) return;
+    e.preventDefault();
+    void bajarLaMarca().then((m) => { if (!oido.signal.aborted) seguirEn((marca ??= alLado(m.ventanaDeLaMarca(mover)))); }, () => {
+      // No bajó: el logo se abre igual, con su propio botón, que dice si tampoco pudo.
+      void detalles.cerrar(true);
+      $("logo-poner")?.click();
+    });
   });
   // La franja del ejemplo no va: que es un ejemplo se dice arriba de la tecla, y se sale por acá.
-  const salirDelEjemplo = azulejo("mundo-salir-del-ejemplo", "cerrar", () => {
+  const salirDelEjemplo = unCuadro("mundo-salir-del-ejemplo", "cerrar", () => {
     void detalles.cerrar(true);
     $("ens-salir-banda")?.click();
   });
-  // Con la lista sellada, lo de después: la lista cerrada, las bases, el sello, el registro.
-  const deDespues = montarDetallesDespues(detalles, { mover, verPagos: () => despues.ventanas[1]?.abrir(), alCerrar: () => abrirDetalles.focus({ preventScroll: true }), signal: oido.signal });
-  // En Turnos y en Amigo secreto no hay premio: ese cuadro es el nombre del sorteo.
-  mover($("premio-campo"), detalles.cuerpo);
-  // El pie de la página no se ve en el mundo: lo que lleva a otras páginas está acá, copiado de él con su dirección de ahora.
-  const enlaces = decir(nodo("nav", "mu-enlaces"), "navMasPaginas", "aria");
-  detalles.cuerpo.append(enlaces);
-  // Cómo se usa tiene su ventana: su panel de siempre queda detrás del mundo. Lo abren también otras páginas, con su dirección.
-  // La ventana baja aparte: hasta que llega no se cierra nada, así no queda un hueco.
+  // Ayuda tiene su ventana, con cómo se usa y cómo funciona: el panel de siempre queda detrás del mundo. Lo abren también otras páginas,
+  // con su dirección. La ventana baja aparte: hasta que llega no se cierra nada, así no queda un hueco.
   let como: Ventana | null = null;
-  const comoSeUsa = decir(boton("", "", "mundo-ver-como"), "navComoUsa");
-  comoSeUsa.addEventListener("click", () => void bajarComo().then(() => detalles.cerrar()).then(() => $("btn-como")?.click()));
+  const mios = decir(nodo("a"), "navMis");
+  mios.href = "#mis-sorteos";
+  const abrirLaAyuda = (m: Awaited<ReturnType<typeof bajarComo>>): void => {
+    if (oido.signal.aborted) return;
+    // A donde vuelve el foco al cerrarla: quien la abrió puede haber quedado en otra página.
+    abrirDetalles.focus({ preventScroll: true });
+    (como ??= alLado(m.ventanaDeComoSeUsa())).abrir();
+    // Mis sorteos está en Tu cuenta. Sin cuenta ese botón es para entrar, y lo que se sorteó en este aparato se busca desde acá.
+    if (!currentSession()) como.cuerpo.lastElementChild?.prepend(mios);
+    aMano.remove();
+  };
+  // Si no baja, lo que se lee aparte queda ahí mismo, en Detalles: el toque nunca termina en nada.
+  const aMano = nodo("div", "mu-enlaces");
+  const sinAyuda = (): void => {
+    aMano.replaceChildren(...(currentSession() ? [] : [mios]), ...delPie("navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
+    detalles.cuerpo.append(aMano);
+    aMano.querySelector("a")?.focus();
+  };
+  const ayuda = unCuadro("mundo-ver-como", "ayuda", () => void bajarComo().then((m) => detalles.cerrar().then(() => abrirLaAyuda(m)), sinAyuda));
+  azulejos.append(sonido, idioma, ayuda, empresas, salirDelEjemplo);
   const pasarElComo = (): void => {
     const panel = $("como-panel");
     if (!panel || panel.hidden) return;
@@ -314,13 +341,7 @@ function armar(op: Acciones): Armado | null {
       // Mientras bajaba se pudo cerrar el panel o desarmar el mundo. Si ya se está sorteando, la ventana no se abre (ventana.ts).
       if (panel.hidden || oido.signal.aborted) return;
       $("como-cerrar")?.click();
-      // A donde vuelve el foco al cerrarla: quien la abrió puede haber quedado en otra página.
-      abrirDetalles.focus({ preventScroll: true });
-      if (!como) {
-        ventanas.push((como = m.ventanaDeComoSeUsa()));
-        sumar(como.caja, hoja);
-      }
-      como.abrir();
+      abrirLaAyuda(m);
     });
   };
   const escribir = (b: HTMLElement, texto: string): void => {
@@ -328,26 +349,24 @@ function armar(op: Acciones): Armado | null {
     if (p && p.textContent !== texto) p.textContent = texto;
   };
   function pintarDetalles(): void {
-    const v = $("btn-varias");
-    varias.hidden = !modesVisible() || !v || v.hidden || (v as HTMLButtonElement).disabled;
-    escribir(varias, tx("varias"));
+    escribir(sonido, t("acctSound"));
     const otro: Lang = getLang() === "es" ? "en" : "es";
     escribir(idioma, String(T[otro].momIdiomaPropio));
     idioma.lang = otro;
-    escribir(mios, t("navMis"));
     salirDelEjemplo.hidden = !enEnsayo();
     escribir(salirDelEjemplo, t("ensSalir"));
-    detalles.caja.dataset.modo = modo();
-    deDespues.pintar(despues.sellado(), despues.revelado());
-    if (enlaces.contains(document.activeElement)) return;
-    // Con un ejemplo o una demostración andando no se abre (`../tutorial.ts`): no se ofrece.
-    comoSeUsa.hidden = sinGrabar();
-    enlaces.replaceChildren(comoSeUsa, ...["navComo", "navPrecios", "navEmpresas", "navTerminos", "navSeguridad", "navFeedback"].flatMap((k) => document.querySelector(`footer [data-i="${k}"]`)?.cloneNode(true) ?? []));
+    escribir(ayuda, t("comoCorto"));
+    // Sin campañas prendidas su página no se ofrece. La puerta de quien ya tiene su marca, sí.
+    empresas.toggleAttribute("data-campana-enlace", !conMarca());
   }
   const abrirDetalles = decir(boton("mu-chip mu-detalles", "ajustes", "mundo-abrir-detalles"), "detalles", "aria");
   abrirDetalles.append(decir(nodo("span"), "detalles"));
   abrirDetalles.setAttribute("aria-haspopup", "dialog");
-  abrirDetalles.addEventListener("click", () => detalles.abrir());
+  abrirDetalles.addEventListener("click", () => {
+    // Hay navegadores que no le dan el foco a lo que se toca, y a este botón vuelve el de todo lo que se abre desde Detalles.
+    abrirDetalles.focus({ preventScroll: true });
+    detalles.abrir();
+  });
   const cuenta = $("wallet-box");
   sumar(abrirDetalles, cabecera, cuenta);
   mover($("mesa-ficha-modo"), cabecera, abrirDetalles);
@@ -355,7 +374,7 @@ function armar(op: Acciones): Armado | null {
     stand = delStand.montarStand({ hoja, escena, publicoCaja, cabecera, antesDe: abrirDetalles, gente, publico, traer, mover, pedir, alTapar: taparse });
     soltar.push(stand);
   }
-  const pantalla = botonesDePantalla(cabecera, abrirDetalles, azulejos, () => detalles.cerrar());
+  const pantalla = botonesDePantalla(cabecera, abrirDetalles, enSuLugar.gente, () => gente.ventana.cerrar(), cuantas);
   propios.push(...pantalla.piezas);
   // Las ventanas de las fichas viven en la mesa, que sin dos personas no está.
   for (const id of ["mesa-modo-ventana", "mesa-bases"]) mover($(id), hoja);
@@ -439,6 +458,8 @@ function armar(op: Acciones): Armado | null {
     if (n !== eran) despertar();
     eran = n;
     if (detalles.abierta()) pintarDetalles();
+    ponerLasBases();
+    enSuLugar.pintar();
     pantalla.pintar(n);
     pasarElComo();
     if (!sellado) adelantarComo();

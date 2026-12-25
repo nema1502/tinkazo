@@ -4,6 +4,7 @@ import type { Texto } from "./cuenta-lista-estado";
 import { esCelular } from "./mandar";
 import { type PanelDePago, marcarSinForma } from "./pago-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 
 /**
  * Pagar un paquete desde otra app, en un toque (docs/ux.md, principio 10). Con el enlace de pago, que ya trae el monto,
@@ -365,6 +366,7 @@ function qrDelEnlace(enlace: string, sinQr: () => void, conQr: () => void): HTML
   img.alt = t("pagoQrAlt");
   img.width = LADO_QR;
   img.height = LADO_QR;
+  seAgranda(img, "pagar");
   const ayuda = document.createElement("p");
   ayuda.className = "pago-et pago-qr-ayuda";
   ayuda.textContent = t("pagoQrAyuda");

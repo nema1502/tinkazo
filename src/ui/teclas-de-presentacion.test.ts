@@ -226,9 +226,9 @@ describe("las teclas del control de presentación en la página", () => {
     expect(botonDelPresentador()).toBe(sin());
   });
 
-  it("sin lugares por mostrar el botón es Otro premio, que es otro sorteo: las teclas no lo tocan", async () => {
+  it("sin lugares por mostrar el botón es Otro sorteo, que es otro sorteo: las teclas no lo tocan", async () => {
     sin().className = "ghost";
-    sin().textContent = "Otro premio";
+    sin().textContent = "Otro sorteo";
     await apretarEn(QUIETO_MS * 3);
     expect(toques).toEqual([]);
   });
@@ -316,7 +316,7 @@ describe("las teclas del control de presentación en el resultado en grande", ()
     expect(toques).toEqual(["grande"]);
   });
 
-  it("con todos los lugares a la vista, su botón es Otro premio y las teclas no lo tocan", async () => {
+  it("con todos los lugares a la vista, su botón es Otro sorteo y las teclas no lo tocan", async () => {
     reloj.t = 10_000;
     abrirLaGrande(false);
     await apretarEn(10_000 + QUIETO_MS * 3);

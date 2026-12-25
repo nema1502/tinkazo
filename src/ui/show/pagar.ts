@@ -15,8 +15,8 @@ interface EscenaQueSeCierra {
 
 /** El panel a la vista, con el foco en él y no en Pagar premio: un Enter de más no abre ningún pago. */
 function irAlPanel(caja: HTMLElement): void {
-  // Si vive en su propia ventana, la abre el botón que la pantalla del mundo ya tiene para eso.
-  if (caja.closest("dialog:not([open])")) return void document.getElementById("mundo-ver-pagos")?.click();
+  // Si vive en su propia ventana, la abre la pantalla del mundo (`../mundo/despues.ts`).
+  if (caja.closest("dialog:not([open])")) return void document.dispatchEvent(new Event("tinkazo:ver-pagos"));
   caja.tabIndex = -1;
   caja.focus({ preventScroll: true });
   caja.scrollIntoView({ block: "start" });

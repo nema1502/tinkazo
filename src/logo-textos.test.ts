@@ -42,8 +42,16 @@ describe("textos del logo", () => {
     expect(T.en.logoHecho).toBe("Made with Tinkazo");
     expect(String(T.es.prLogoNota)).toContain("Hecho con Tinkazo");
     expect(String(T.en.prLogoNota)).toContain("Made with Tinkazo");
-    expect(String(T.es.prLogoNota)).toMatch(/gratis/);
-    expect(String(T.en.prLogoNota)).toMatch(/free/);
+    // El logo es de los sorteos de empresa, y a una empresa siempre se le cobra: nada de gratis al lado.
+    expect(String(T.es.prLogoNota)).toMatch(/^El logo va en los sorteos de empresa/);
+    expect(`${String(T.es.prLogoNota)} ${String(T.en.prLogoNota)}`).not.toMatch(/gratis|free/i);
+  });
+
+  it("precios dice dónde se ve el logo de una empresa, y no promete lo que ese sorteo no muestra (#854)", () => {
+    // El show, la espera y el resultado de una campaña se sellan sin logo (`logo-campana.test.ts`), y el de la empresa va sin la leyenda al lado.
+    expect(String(T.es.prLogoNota)).toContain("se ve en la página para anotarse y en la foto del resultado.");
+    expect(String(T.en.prLogoNota)).toContain("on the sign-up page and in the result photo.");
+    expect(`${String(T.es.prLogoNota)} ${String(T.en.prLogoNota)}`).not.toMatch(/al lado|beside|en el show|on the show/);
   });
 
   it("la franja de comprobar dice lo que se sabe: quién lo agregó, que Tinkazo no lo revisó y que no se comprueba", () => {

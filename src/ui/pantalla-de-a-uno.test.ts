@@ -52,9 +52,10 @@ describe("la pantalla grande con los lugares de a uno", () => {
 
 describe("lo que sigue, desde la pantalla grande", () => {
   /** La página con sus dos botones a la vista, y la pantalla grande abierta con `cual` como lo que sigue. */
-  async function abrirCon(cual: "btn-again-sin" | "btn-proof"): Promise<{ tocados: string[] }> {
+  async function abrirCon(cual: "btn-again-sin" | "btn-proof", clase = "ghost", mas = ""): Promise<{ tocados: string[] }> {
     vi.resetModules();
-    document.body.innerHTML = '<button id="btn-again-sin">Otro premio</button><button id="btn-proof">Compartir el resultado</button>';
+    document.body.innerHTML = `<button id="btn-again-sin">Otro sorteo</button><button id="btn-proof">Compartir el resultado</button>${mas}`;
+    (document.getElementById("btn-proof") as HTMLElement).className = clase;
     const tocados: string[] = [];
     for (const id of ["btn-again-sin", "btn-proof"]) {
       const b = document.getElementById(id) as HTMLElement;
@@ -71,13 +72,73 @@ describe("lo que sigue, desde la pantalla grande", () => {
   }
   const principales = (): (string | null)[] => [...document.querySelectorAll(".pantalla .primary")].map((b) => b.textContent);
 
-  it("si ya salieron todos, Compartir es el grande y Otro premio va al lado, y cada uno toca el de la página", async () => {
+  it("si ya salieron todos, Otro sorteo es el grande y Compartir va al lado, y cada uno toca el de la página", async () => {
     const { tocados } = await abrirCon("btn-proof");
-    expect(principales()).toEqual(["Compartir el resultado"]);
-    expect(document.querySelector(".pantalla [data-siguiente]")?.className).toBe("ghost");
+    expect(principales()).toEqual(["Otro sorteo"]);
+    expect(document.querySelector(".pantalla [data-compartir]")?.className).toBe("ghost");
+    // El control de presentación no lo puede tocar: es otro sorteo.
+    expect(document.querySelector(".pantalla .pantalla-sig")).toBeNull();
     (document.querySelector(".pantalla [data-compartir]") as HTMLElement).click();
     expect(document.querySelector(".pantalla")).toBeNull();
     expect(tocados).toEqual(["btn-proof"]);
+  });
+
+  it("si la página pone primero Compartir, porque falta guardar o es de una campaña, acá también", async () => {
+    const { tocados } = await abrirCon("btn-proof", "primary");
+    expect(principales()).toEqual(["Compartir el resultado"]);
+    expect(document.querySelector(".pantalla [data-siguiente]")?.className).toBe("ghost");
+    (document.querySelector(".pantalla .primary") as HTMLElement).click();
+    expect(tocados).toEqual(["btn-proof"]);
+  });
+
+  it("si el guardado falla con la pantalla ya abierta, el grande pasa a ser Compartir sin que ningún botón se mueva", async () => {
+    const { tocados } = await abrirCon("btn-proof", "ghost", '<p id="grab-estado" data-grabacion="guardando">Guardando</p>');
+    const { cascada } = await import("./ventanas/cascada-prueba");
+    const botones = ["[data-siguiente]", "[data-compartir]"].map((q) => document.querySelector(`.pantalla ${q}`) as HTMLElement);
+    document.body.dataset.vista = "app";
+    // Lo que mide y dónde va cada botón, en una compu, un celular y uno acostado: es lo que no puede cambiar bajo el dedo.
+    const hojas = [[1366, 768], [412, 785], [640, 360]].map(([ancho, alto]) => cascada(["src/styles.css", "src/ficha.css"], { ancho: ancho as number, alto: alto as number }));
+    const LUGAR = ["margin-left", "width", "min-height", "padding", "font-size", "font-weight", "border", "order", "position", "bottom", "flex"];
+    const orden = (): unknown => botones.map((b) => [b.textContent, b.className, b.previousElementSibling?.textContent, ...hojas.flatMap((de) => LUGAR.map((p) => de(b, p)))]), antes = orden();
+    const colores = (): (string | null | undefined)[] => botones.map((b) => hojas[0]?.(b, "background", "background-color"));
+    expect(principales()).toEqual(["Otro sorteo"]);
+    expect(colores()).toEqual(["var(--magenta)", "var(--f-tono)"]);
+    const grab = document.getElementById("grab-estado") as HTMLElement;
+    grab.dataset.grabacion = "en-la-pagina";
+    await vi.waitFor(() => expect(colores()).toEqual(["var(--f-tono)", "var(--magenta)"]));
+    // Un reintento no lo vuelve a cambiar con la sala mirando.
+    grab.dataset.grabacion = "guardando";
+    await vi.waitFor(() => expect(document.querySelector<HTMLElement>(".pantalla-grab")?.dataset.grabacion).toBe("guardando"));
+    expect(colores()).toEqual(["var(--f-tono)", "var(--magenta)"]);
+    expect(orden()).toEqual(antes);
+    delete document.body.dataset.vista;
+    botones[1]?.click();
+    expect(tocados).toEqual(["btn-proof"]);
+  });
+
+  it("con un código agrandado, salir de la pantalla completa no cierra el resultado", async () => {
+    let completa: Element | null = document.body;
+    Object.defineProperty(document, "fullscreenElement", { get: () => completa, configurable: true });
+    const cambio = (a: Element | null): void => {
+      completa = a;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    try {
+      await abrirCon("btn-proof");
+      cambio(document.body);
+      const codigo = document.createElement("dialog");
+      codigo.className = "qr-grande";
+      document.body.append(codigo);
+      cambio(null);
+      expect(document.querySelector(".pantalla")).not.toBeNull();
+      // Sin él, salir lo cierra como siempre.
+      codigo.remove();
+      cambio(document.body);
+      cambio(null);
+      expect(document.querySelector(".pantalla")).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+    }
   });
 
   it("Siguiente premio con lugares por mostrar deja marcado que el show que sigue termina en grande (issue #630)", async () => {

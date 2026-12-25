@@ -9,9 +9,11 @@ import { isTurnOrder } from "../../modos/turnos";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
 import { app } from "../../state";
-import { verATodos } from "../draw";
+import { comprobanteDeAhora, vaPrimeroCompartir, verATodos } from "../draw";
+import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
 import { secondsToRound } from "../freeze";
 import { CAMBIO_EL_DE_TODOS } from "../juego-por-premio";
+import { faltaPagarPremios, quedanPremios } from "../lo-que-sigue";
 import { listaBloqueada } from "../participants";
 import { AVISO_SIN_CUENTA, sinCuentaElegido } from "../sin-cuenta";
 import { sinSelloAhora } from "../sin-sello-textos";
@@ -87,14 +89,17 @@ export function leerElSorteo(): Lectura {
     falta: secondsToRound() > 0 && lanzar?.disabled !== false,
     reponiendo: seEstaReponiendo(),
     volviendo: app.frozen?.raffleId !== undefined && estadoDeLaCuenta().estado === "retomando",
-    sigue: revelado() && sin?.classList.contains("primary") ? (faltan[0]?.premio ?? "") : null,
+    sigue: revelado() && quedanPremios() ? (faltan[0]?.premio ?? "") : null,
     faltaGuardar: FALTA_TOCAR.has(grabacion) && lanzar?.disabled === false,
     guardaSolo: grabacion === "pendiente" && lanzar?.disabled === false,
     enDuda: app.drawn?.noCoincide === true,
     // Lo dice el panel de siempre, que lo lee de la red (`../panel-ganadores.ts`). Lo que no se pudo mirar no invita a pagar de nuevo.
-    faltaPagar: pagosEn(":is(.pendiente, .vencido)"),
-    pagoSinVer: pagosEn(".sin-consulta"),
+    faltaPagar: faltaPagarPremios(),
+    // Sin Compartir en la página no hay a quién dejarle el lugar.
+    compartirPrimero: seOfrece($("btn-proof")) && vaPrimeroCompartir(),
+    conPagos: pagosEn(":not(.cargando)"),
     alcanza: seOfrece(sin),
+    conRecibo: comprobanteDeAhora() !== "",
   };
 }
 
@@ -102,6 +107,8 @@ export interface BotonDelLado {
   id: string;
   ico: string;
   dice: string;
+  /** Lo que oye el lector de pantalla, si es más que lo que se lee. */
+  oye?: string | null | undefined;
   toca: () => void;
 }
 /** Lo que el stand cambia de esta escena (`stand.ts`). */
@@ -152,7 +159,7 @@ export function montarDespues(op: {
     if (!linea || linea.parentElement === tecla) return;
     linea.classList.add("mu-nota");
     linea.querySelector("button")?.classList.add("mu-chip");
-    tecla.insertBefore(linea, nota);
+    tecla.insertBefore(linea, nota.parentElement === tecla ? nota : antesDe);
   };
   const devolverLaDelPremio = (): void => {
     const linea = $("in-premio");
@@ -191,27 +198,35 @@ export function montarDespues(op: {
   const tocar = (id: Exclude<Hace, null>): void => {
     if (id === "demo") return document.querySelector<HTMLElement>(".demo-fin .cta")?.click();
     if (id === "todos") return todos();
+    if (id === "pagos") return pagos.abrir();
     if (id === "ens-otro") return op.otroJuego();
     $(id)?.click();
   };
   sigue.addEventListener("click", () => { if (hace) tocar(hace); }, en);
 
-  const alLado: Record<AlLado, () => void> = {
-    pagar: () => pagos.abrir(),
-    verPagos: () => pagos.abrir(),
-    guardar: () => $("btn-draw")?.click(),
-    todos,
-    mandar: () => $("btn-proof")?.click(),
-    otro: () => $(leerElSorteo().alcanza ? "btn-again-sin" : "btn-again-nueva")?.click(),
-    otroJuego: op.otroJuego,
-    deNuevo: () => $("btn-replay")?.click(),
+  const devolver = (): HTMLElement | null => $("btn-devolver");
+  /** Lo que va al lado de la tecla: su dibujo, lo que dice y lo que hace. Guardar y Ver a todos dicen lo suyo según cómo va (`queDice`). */
+  const alLado: Record<AlLado | "devolver", readonly [ico: string, dice: string, toca: () => void]> = {
+    pagar: ["regalo", "plBoton", () => pagos.abrir()],
+    verPagos: ["regalo", "pagos", () => pagos.abrir()],
+    guardar: ["descargar", "", () => $("btn-draw")?.click()],
+    todos: ["equipos", "pantallaBtn", todos],
+    mandar: ["compartir", "cmpMandar", () => $("btn-proof")?.click()],
+    // Con el toque recién dado: el navegador no frena la pestaña nueva.
+    comprobar: ["registro", "comprobar", () => void window.open(comprobanteDeAhora(), "_blank", "noopener")],
+    otro: ["otra", "againSin", () => $(leerElSorteo().alcanza ? "btn-again-sin" : "btn-again-nueva")?.click()],
+    otroJuego: ["juego", "ensOtroJuego", op.otroJuego],
+    deNuevo: ["ver", "deNuevo", () => $("btn-replay")?.click()],
+    devolver: ["volver", "devolverALaLista", () => devolver()?.click()],
   };
-  const ICONOS: Record<AlLado, string> = { pagar: "regalo", verPagos: "regalo", guardar: "descargar", todos: "equipos", mandar: "compartir", otro: "otra", otroJuego: "juego", deNuevo: "ver" };
-  const queDice = (que: AlLado, l: Lectura): string =>
-    que === "pagar" ? t("plBoton") : que === "verPagos" ? tx("pagos") : que === "guardar" ? l.lanzar.texto : que === "todos" ? (bajando ? tx("abriendo") : l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : t("pantallaBtn")) : que === "mandar" ? t("cmpMandar") : que === "deNuevo" ? tx(que) : que === "otro" ? tx(l.alcanza ? "againSin" : "otroSorteo") : t("ensOtroJuego");
+  const queDice = (que: keyof typeof alLado, l: Lectura): string =>
+    que === "guardar" ? l.lanzar.texto : que === "todos" && bajando ? tx("abriendo") : que === "todos" && l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : tx(alLado[que][1]);
   let ladoPintado = "";
   function pintarElLado(l: Lectura, puedeVolver: string): void {
-    const van = !cerrada() ? [] : (op.stand?.alLado(l) ?? queVaAlLado(l).map((q): BotonDelLado => ({ id: `mundo-lado-${q.toLowerCase()}`, ico: ICONOS[q], dice: queDice(q, l), toca: alLado[q] }))), ahora = JSON.stringify([getLang(), puedeVolver, van.map((q) => q.dice)]);
+    // Quienes salieron vuelven con un toque también en el celular, donde Devolver a la lista queda en Tu gente, cerrada.
+    const van = (cerrada() && op.stand?.alLado(l)) || (cerrada() ? queVaAlLado(l) : !op.stand && !enLaCompu() && !listaBloqueada() && seOfrece(devolver()) ? ["devolver" as const] : [])
+      .map((q): BotonDelLado => ({ id: `mundo-lado-${q.toLowerCase()}`, ico: alLado[q][0], dice: queDice(q, l), oye: q === "devolver" ? devolver()?.getAttribute("aria-label") : q === "comprobar" ? tx("comprobarAria") : null, toca: alLado[q][2] }));
+    const ahora = JSON.stringify([getLang(), puedeVolver, van.map((q) => [q.dice, q.oye])]);
     if (ahora === ladoPintado) return;
     ladoPintado = ahora;
     const foco = lado.contains(document.activeElement) ? document.activeElement?.id : undefined;
@@ -219,14 +234,16 @@ export function montarDespues(op: {
       ...van.map((q) => {
         const b = boton("mu-chip", q.ico, q.id);
         b.append(nodo("span", "", q.dice));
+        if (q.oye) b.setAttribute("aria-label", q.oye);
         b.addEventListener("click", q.toca);
         return b;
       }),
       // Antes de sortear de nuevo el premio de quien no estaba, todavía puede aparecer.
       ...(puedeVolver ? [volver(puedeVolver)] : []),
     );
-    // El foco sigue en el mismo botón, aunque ahora diga otra cosa.
-    if (foco !== undefined) ([...lado.querySelectorAll("button")].find((b) => foco !== "" && b.id === foco) ?? lado.querySelector("button") ?? sigue).focus({ preventScroll: true });
+    // El foco sigue en el mismo botón, aunque ahora diga otra cosa. Mandar puede haber subido a la tecla.
+    if (foco === "mundo-lado-mandar" && hace === "btn-proof") sigue.focus({ preventScroll: true });
+    else if (foco !== undefined) ([...lado.querySelectorAll("button")].find((b) => foco !== "" && b.id === foco) ?? lado.querySelector("button") ?? sigue).focus({ preventScroll: true });
   }
   function volver(nombre: string): HTMLElement {
     const caja = nodo("div", "mu-ausente"), b = boton("mu-chip mu-volvio", "volver", "mundo-volver");
@@ -253,6 +270,8 @@ export function montarDespues(op: {
     if (q.tambien) sigue.setAttribute("aria-label", `${texto}. ${tx(q.tambien)}`);
     else sigue.removeAttribute("aria-label");
     sigue.toggleAttribute("data-sigue", l.revelado && l.sigue !== null);
+    // Suelta este sorteo: ahí no cae el foco solo (`../foco-a-la-vista.ts`).
+    sigue.toggleAttribute("data-otro", l.sigue === null && (hace === "btn-again-sin" || hace === "btn-again-nueva"));
     if (hace === "btn-espera") sigue.dataset.ico = "ampliar";
     else delete sigue.dataset.ico;
     dibujo.hidden = !l.sigue;
@@ -331,8 +350,13 @@ export function montarDespues(op: {
 
   /* ------------------------------------------------------- los premios pagados */
   // El panel de siempre (`../pagos-resultado.ts`), en su ventana. Sale solo si el sorteo tiene un premio de dinero que pagar.
-  const pagos = crearVentana("mundo-pagos", "pagos", { vuelve: "mundo-abrir-detalles" });
+  // Al cerrarla el foco vuelve a la tecla que la abrió: si ya se pagó, ahora dice Otro sorteo, y un Enter de más no lo empieza.
+  const pagos = crearVentana("mundo-pagos", "pagos", { vuelve: "mundo-abrir-detalles", alCerrar: () => queueMicrotask(() => {
+    if (document.activeElement === sigue && sigue.hasAttribute("data-otro")) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
+  }) });
   hoja.append(pagos.caja);
+  // Desde la escena de quien ganó también se llega (`../show/pagar.ts`).
+  document.addEventListener("tinkazo:ver-pagos", () => pagos.abrir(), en);
   mover($("pagos-box"), pagos.cuerpo);
 
   /* ------------------------------------------------------------------- pintar */
@@ -349,14 +373,25 @@ export function montarDespues(op: {
     const l = leerElSorteo();
     // En duda hasta revisarlo: el lugar no lo festeja.
     document.body.toggleAttribute("data-mundo-gano", ya && salidas.length > 0 && !l.enDuda);
+    const enLaTecla = document.activeElement === sigue && !sigue.hasAttribute("data-otro");
     if (sellado) pintarLaTecla(l);
     else teclaPintada = "";
     pintarElLado(l, puedeVolver);
     lado.hidden = !lado.childElementCount;
+    // Con menos de dos para el que sigue, la mesa se va con su tecla: la nota y la vuelta atrás quedan arriba de la que trae a la gente.
+    const casa = lado.hidden || !tecla.closest("[hidden]") ? tecla : escena;
+    if (nota.parentElement !== casa) {
+      const foco = document.activeElement;
+      for (const x of [nota, lado]) casa.insertBefore(x, casa === tecla ? antesDe : null);
+      // Al mudarse, el botón que lo tenía lo pierde.
+      if (lado.contains(foco)) (foco as HTMLElement).focus({ preventScroll: true });
+    }
+    // Se tocó Guardar, por ejemplo, y ahora ahí dice Otro sorteo: un Enter de más no lo empieza.
+    if (enLaTecla && sigue.hasAttribute("data-otro")) enfocarElPrimeroQueSeVe(LAS_DEL_MUNDO);
     // Lo que hay que saber de este sorteo, en una línea: es un ejemplo, o quedó sin sello.
     // Sin cuenta, la franja de la página queda detrás del lugar (mundo.css la saca): lo que decía se lee acá, y para entrar está el
     // botón de la cabecera.
-    // Otro premio saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
+    // Otro sorteo saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
     const sin = !sellado && !op.stand && !enLaCompu() && $("again-note")?.style.display === "block" ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? tx("ejemplo") : sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : sinCuentaElegido() && !ya ? t("sinCuentaLinea") : "";
     if (nota.textContent !== sin) {
       nota.textContent = sin;
@@ -369,7 +404,8 @@ export function montarDespues(op: {
   const dejarDeOir = oirLaNoche(op.pedir);
   // Lo que cambia solo en los botones y las líneas de la página, con la lista sellada.
   const ojo = new MutationObserver(op.pedir);
-  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
+  // El QR sale cuando el resultado ya se puede comprobar.
+  for (const id of ["btn-draw", "btn-espera", "btn-again-sin", "btn-proof", "btn-devolver", "qr-box", "grab-estado", "draw-status", "winner-box", "pagos-box"]) {
     const el = $(id);
     if (el) ojo.observe(el, { attributes: true, attributeFilter: ["disabled", "style", "class", "data-grabacion", "hidden"], childList: true, characterData: true, subtree: id !== "winner-box" });
   }

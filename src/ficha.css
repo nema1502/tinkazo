@@ -590,6 +590,10 @@
   body[data-vista="app"] .sala.pantalla .sala-top .ghost { background: var(--f-tono); color: var(--ink); }
   body[data-vista="app"] .sala.pantalla .sala-top .ghost:hover { background: var(--f-tono2); }
   body[data-vista="app"] .sala.pantalla .sala-top .primary { font-size: 20px; font-weight: 900; border: 0; box-shadow: 0 5px 0 var(--t-canto); }
+  /* El sorteo pasó a necesitar un toque con quien ganó a la vista (pantalla.ts): el color de la principal pasa a Compartir, y ningún botón
+     cambia de tamaño ni de lugar abajo del dedo. */
+  body[data-vista="app"] .sala.pantalla .sala-top[data-sin-guardar] [data-siguiente] { background: var(--f-tono); color: var(--ink); box-shadow: 0 5px 0 var(--f-tono2), 0 -7px 0 7px var(--paper); }
+  body[data-vista="app"] .sala.pantalla .sala-top[data-sin-guardar] [data-compartir] { background: var(--magenta); color: var(--on-accent); box-shadow: 0 5px 0 var(--t-canto); }
   body[data-vista="app"] .sala.pantalla .sala-top button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   body[data-vista="app"] .sala.pantalla .pantalla-qr { border: 1px solid var(--f-linea); border-radius: 18px; box-shadow: none; }
   body[data-vista="app"] .sala.pantalla .pantalla-qr img { max-height: var(--qr-lado, none); max-width: min(100%, var(--qr-lado, 100%)); }

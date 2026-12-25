@@ -80,8 +80,10 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   let vivo = true;
 
   const antes = boton("mu-flecha mu-antes", "atras", "mundo-juego-antes"), despues = boton("mu-flecha mu-despues", "derecha", "mundo-juego-despues");
-  const titulo = nodo("h2", "mu-titulo"), ver = boton("mu-ver", "", "mundo-juego"), letras = nodo("span", "mu-letras");
-  ver.append(letras);
+  const titulo = nodo("h2", "mu-titulo"), ver = boton("mu-ver", "", "mundo-juego"), letras = nodo("span", "mu-letras"), abre = nodo("i");
+  // Que el nombre se toca, y que abre: ahí están todos los juegos, la duración y los nombres grandes.
+  abre.dataset.ico = "abajo";
+  ver.append(letras, abre);
   letras.setAttribute("aria-hidden", "true");
   titulo.append(ver);
   const abajo = nodo("div", "mu-abajo"), puntos = nodo("div", "mu-puntos"), azar = boton("mu-chip mu-azar", "mezclar", "mundo-sorprendeme"), palabra = nodo("span");
@@ -118,7 +120,7 @@ export function montarJuegos(lugar: HTMLElement, hoja: HTMLElement, op: { accion
   /** El nombre va siempre en un renglón, tan grande como entre entre las flechas. */
   function medir(texto: string): void {
     medidor ??= nodo("canvas").getContext("2d");
-    const cabe = lugar.clientWidth - (innerWidth < 700 ? 124 : 160);
+    const cabe = lugar.clientWidth - (innerWidth < 700 ? 146 : 188);
     if (!medidor || cabe < 60) return;
     medidor.font = `900 100px ${getComputedStyle(lugar).fontFamily}`;
     const ancho = medidor.measureText(texto).width / 100 - texto.length * 0.034;

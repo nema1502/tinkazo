@@ -18,6 +18,7 @@ import { type SaldoDeDolares, alcanza, faltaPara } from "../stellar/saldo-dolare
 import type { Texto } from "./cuenta-lista-estado";
 import { abrirDialogo, botonPrincipal, lineaDeEstado } from "./dialogo";
 import "./hoja.css";
+import { cargaOpcional } from "../carga-opcional";
 import { recordarMedio } from "./medio-de-pago";
 import { type PanelArmado, abrirPuedeSerPrincipal, marcarElPie, panelDeLaOrden } from "./pago-panel";
 import { type FaseDelSaldo, type PagoConSaldo, type SaldoCorto, lineaDelSaldo, mediosConSaldo, textoDelCorto, trasPagar, vistaDelSaldo } from "./pago-saldo";
@@ -532,6 +533,8 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
   /** Mirando solo: a los 2 minutos sin el pago, «Ya pagué» como texto chico. */
   let relojYaPague: ReturnType<typeof setTimeout> | null = null;
   let panelArmado: PanelArmado | null = null;
+  /** El total del contador, también en la moneda de esta persona. */
+  let enSuMoneda: import("../precios/linea").EnUnaVentana | null = null;
   const pararYaPague = (): void => {
     if (relojYaPague) clearTimeout(relojYaPague);
     relojYaPague = null;
@@ -621,6 +624,10 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
       hijos.push(err);
     }
     if (v.contador) hijos.push(contadorDe(v.contador));
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1" && v.contador && e.paquetes[0]) {
+      const local = enSuMoneda?.(totalDe(e.paquetes[0].usdc, v.contador.cantidad));
+      if (local) hijos.push(local.renglon, ...(local.boton ? [local.boton] : []));
+    }
     // El producto por unidad se mira solo y su pie es siempre Buscando tu pago: ahí Abrir es la única acción.
     if (v.panel) hijos.push(panelDe_(v.panel, abrirPuedeSerPrincipal(v.principal, e.solo)));
     for (const s of v.secundarios) {
@@ -842,11 +849,13 @@ export function abrirSumarSorteos(c: CompraDePaquetes, o: OpcionesDeSumar = {}):
 
   async function leer(): Promise<void> {
     let oferta: Oferta;
+    const moneda = import.meta.env.VITE_PRECIOS_LOCALES === "1" ? conTope(cargaOpcional(import("../precios/linea")), 1_200).catch(() => null) : null;
     try {
       oferta = await conTope(c.oferta(), TOPE_MS);
     } catch {
       oferta = { alta: null, paquetes: [] };
     }
+    if (import.meta.env.VITE_PRECIOS_LOCALES === "1") enSuMoneda = (await moneda)?.enUnaVentana() ?? null;
     if (cerrada) return;
     e.paquetes = oferta.paquetes;
     const nombrado = o.producto ? (e.paquetes.find((p) => p.id === o.producto) ?? null) : null;

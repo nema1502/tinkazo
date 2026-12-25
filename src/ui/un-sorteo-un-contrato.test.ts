@@ -8,6 +8,7 @@ import { leerCuadro, resultadoDe, salioElNumero, type EventoV3 } from "../evento
 import { personaDe } from "../evento-v3/personas";
 import deployments from "../stellar/deployments.json";
 import type { Frozen } from "../state";
+import { SIGUIENTE_PREMIO } from "./lo-que-sigue";
 
 /**
  * Un sorteo, un contrato (issue 763). La pantalla juega un sorteo entero y acá se anota, una por una, cada llamada que sale
@@ -434,8 +435,8 @@ describe("con una tanda de un evento de la v3, nada va a la v2", () => {
     expect(el("sin-sello-nota").style.display).toBe("none");
     // La línea técnica nombra la tanda, y no una lista y unos puestos que no son los sellados.
     expect(el("proof").textContent).toMatch(/event=[0-9a-f]{24}…, batch=2$/);
-    // Otro premio no se pinta como si faltaran lugares: las teclas del control de presentación lo tocarían.
-    expect(el("btn-again-sin").classList.contains("primary")).toBe(false);
+    // Otro sorteo no se pinta como si faltaran lugares: las teclas del control de presentación lo tocarían.
+    expect(el("btn-again-sin").matches(SIGUIENTE_PREMIO)).toBe(false);
   });
 
   it("una tanda donde salen todos es un sorteo común, aunque el premio diga Turnos o Amigo secreto", async () => {

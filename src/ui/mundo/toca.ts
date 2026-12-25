@@ -31,14 +31,18 @@ export interface Lectura {
   enDuda: boolean;
   /** A alguien le tocó un premio en dinero que todavía no se le pagó. */
   faltaPagar: boolean;
-  /** No se pudo mirar si algún premio en dinero ya se pagó, o hay un pago sin confirmar. */
-  pagoSinVer: boolean;
+  /** La página pone Compartir primero, y Otro sorteo al lado: queda algo por hacer con este, o es el de una campaña (`vaPrimeroCompartir`, draw.ts). */
+  compartirPrimero: boolean;
+  /** Hay premios en dinero para mirar cómo va su pago: ya pagado, sin confirmar, o que no se pudo mirar. */
+  conPagos: boolean;
   /** Quedan dos personas o más para otro sorteo. */
   alcanza: boolean;
+  /** Ya hay un enlace para comprobar el resultado (`comprobanteDeAhora`, draw.ts). */
+  conRecibo: boolean;
 }
 
-/** Los botones de la página que toca la tecla, por su id. `todos` abre la lista de quienes salieron. */
-export type Hace = "btn-espera" | "btn-draw" | "btn-again-sin" | "btn-again-nueva" | "ens-otro" | "ens-mio" | "stand-otra" | "demo" | "todos" | null;
+/** Los botones de la página que toca la tecla, por su id. `todos` abre la lista de quienes salieron, y `pagos`, los premios en dinero. */
+export type Hace = "btn-espera" | "btn-draw" | "btn-again-sin" | "btn-again-nueva" | "ens-otro" | "ens-mio" | "stand-otra" | "btn-proof" | "demo" | "todos" | "pagos" | null;
 
 export interface Toca {
   /** Una clave de los textos, o el texto tal cual si lo puso la página. */
@@ -68,11 +72,14 @@ export function queToca(l: Lectura): Toca {
   if (l.clase === "ensayo") return di("ensFinCta", "ens-mio");
   if (l.clase === "amigo" && !l.enDuda) return di("mandarACada", "todos");
   if (l.faltaGuardar) return { dice: { texto: l.lanzar.texto }, hace: "btn-draw" };
-  return l.alcanza ? di("againSin", "btn-again-sin") : di("otroSorteo", "btn-again-nueva");
+  // Otro sorteo suelta este: con algo pendiente lo primero es eso, y con el de una campaña, Compartir.
+  if (l.faltaPagar && !l.enDuda) return di("plBoton", "pagos");
+  if (l.compartirPrimero && !l.enDuda) return di("shareProof", "btn-proof");
+  return di("againSin", l.alcanza ? "btn-again-sin" : "btn-again-nueva");
 }
 
 /** Lo que va al lado de la tecla, siempre secundario: nunca repite lo que ella ya hace. */
-export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "otro" | "otroJuego" | "deNuevo";
+export type AlLado = "pagar" | "verPagos" | "guardar" | "todos" | "mandar" | "comprobar" | "otro" | "otroJuego" | "deNuevo";
 export function queVaAlLado(l: Lectura): AlLado[] {
   if (!l.revelado) return [];
   if (l.clase === "demo" || l.clase === "ensayo") return l.varios && l.sigue === null ? ["otroJuego", "todos"] : ["otroJuego"];
@@ -80,5 +87,14 @@ export function queVaAlLado(l: Lectura): AlLado[] {
   if (l.clase === "amigo") return l.enDuda ? [] : ["otro", ...guardar];
   if (l.sigue !== null) return guardar;
   if (l.enDuda) return [];
-  return [...(l.faltaPagar ? (["pagar"] as const) : l.pagoSinVer ? (["verPagos"] as const) : []), "todos", "mandar", ...(l.faltaGuardar ? (["otro"] as const) : guardar), ...(l.clase === "turnos" ? (["deNuevo"] as const) : [])];
+  const { hace } = queToca(l), otro = hace === "btn-again-sin" || hace === "btn-again-nueva";
+  return [
+    ...(l.faltaPagar ? (hace === "pagos" ? [] : (["pagar"] as const)) : l.conPagos ? (["verPagos"] as const) : []),
+    "todos",
+    ...(hace === "btn-proof" ? [] : (["mandar"] as const)),
+    ...(l.conRecibo ? (["comprobar"] as const) : []),
+    ...(otro ? [] : (["otro"] as const)),
+    ...(l.faltaGuardar ? [] : guardar),
+    ...(l.clase === "turnos" ? (["deNuevo"] as const) : []),
+  ];
 }

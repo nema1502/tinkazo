@@ -118,6 +118,26 @@ describe("Compartir el resultado, con equipos", () => {
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ equipos: true, total: 3 });
   });
 
+  it("con la pantalla del mundo suma Copiar el mensaje a la pantalla de compartir, cada vez que se abre (#854)", async () => {
+    await prepararEstado();
+    const { shareProof } = await import("./draw");
+    document.body.dataset.mundo = "1";
+    try {
+      document.body.insertAdjacentHTML("beforeend", document.getElementById("btn-copy") ? "" : '<button id="btn-copy"></button>');
+      shareProof();
+      await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(1));
+      const { alMostrar } = h.abrirSorteo.mock.calls[0]?.[2] as { alMostrar: (d: HTMLElement) => void };
+      for (let i = 0; i < 2; i++) {
+        const dlg = document.createElement("dialog");
+        dlg.innerHTML = '<div class="pco-acciones"></div>';
+        alMostrar(dlg);
+        await vi.waitFor(() => expect(dlg.textContent).toContain("Copiar el mensaje"));
+      }
+    } finally {
+      delete document.body.dataset.mundo;
+    }
+  });
+
   it("con una lista de personas no lo avisa, aunque haya etiquetas viejas en memoria", async () => {
     await prepararEstado();
     const { app } = await import("../state");

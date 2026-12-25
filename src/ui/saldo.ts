@@ -28,6 +28,7 @@ import { type Dialogo, abrirDialogo, botonPrincipal, copiar, lineaDeEstado } fro
 import { type FilaViva, crearFilaViva } from "./fila-viva";
 import { con } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -627,6 +628,7 @@ function pintar(v: Ventana): void {
   const copiarBtn = v.d.cuerpo.querySelector<HTMLButtonElement>('[data-saldo="copiar"]');
   copiarBtn?.addEventListener("click", () => void copiar(copiarBtn, v.cuenta, t("acctCopy")));
   const qr = v.d.cuerpo.querySelector<HTMLImageElement>('[data-saldo="qr"]');
+  seAgranda(qr, "cuenta");
   if (qr) void pintarQr(qr, v.cuenta, anchoDelQr(v.d.cuerpo)).then((ok) => ok || qr.remove());
 
   v.boton.textContent = p.principal.texto;

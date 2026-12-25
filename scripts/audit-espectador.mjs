@@ -447,7 +447,7 @@ async function deVerdad(browser, escenario, n) {
   check(`${nombre}: los ganadores del celular son los de la sala`, coinciden, `sala ${enSala.join(", ")} / celular ${enCel.join(", ")}`);
   if (premios > 1) {
     const sigue = await cel.eval("((document.querySelector('.espectador-sigue') || {}).textContent || '').trim()");
-    check(`${nombre}: el celular dice que faltan premios`, /Falta|premios/.test(sigue) && !/Otro premio/.test(sigue), sigue);
+    check(`${nombre}: el celular dice que faltan premios`, /Falta|premios/.test(sigue) && !/Otro sorteo/.test(sigue), sigue);
     check(`${nombre}: con lugares por mostrar, el celular todavía no ofrece Compartir`, !(await cel.eval("!!document.querySelector('.espectador [data-compartir]')")));
     await siguientesPremios(sala, cel, nombre);
   }
