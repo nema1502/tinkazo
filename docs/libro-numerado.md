@@ -1,0 +1,355 @@
+# El libro numerado
+
+Una serie con números seguidos, como «Bonos 2027» con su 1, su 2 y su 3. Cada número se abre una sola vez en la vida y da un solo resultado. Cualquiera recorre la serie y ve si falta alguno, cuál se gastó sin sortear y cuál se anuló. La red guarda cada número unas semanas (§8): más allá hace falta su comprobante.
+
+Este documento es normativo. Quien siga estos pasos obtiene lo mismo que el código de `src/protocol/v3/` (`libro.ts`, `reglas.ts`, `auditoria-del-libro.ts` y `rehacer-del-libro.ts`). Si algo no coincide, el código tiene un error. Se apoya en el [protocolo v3](protocolo-v3.md) sin cambiarle nada: el contrato no sabe que existe el libro.
+
+## 1. Para qué sirve, y qué no prueba
+
+El número casi nunca es lo que falla en un sorteo. Falla que alguien lo repite hasta que le gusta y publica el último, o que se saltea el sorteo. Eso queda en la red, pero hay que ir a buscarlo. Con el libro queda contado: el que repite gasta otro número, y el que se saltea deja un hueco.
+
+**Lo que no prueba:**
+
+- **Que no haya otra cuenta u otra serie.** Quien quiera hacer trampa abre «Bonos 2027» con otra cuenta, o «Bonos 2027 bis» con la misma. Por eso **la cuenta y el nombre exacto de la serie se publican antes de abrir el número 1**, junto con la red y el contrato. Dos nombres pueden verse iguales y no serlo: lo que se compara es el número del evento (§2) y no cómo se ve.
+- **Que la lista estuviera completa** ni que quienes figuran cumplan los requisitos. Las bases dicen cuántas personas había y cuántas quedaron afuera, y es la palabra de quien organiza.
+- **Que el premio se entregó.**
+- **Nada, en una red que se borra.** La red de prueba se reinicia cada tanto y ahí todos los números vuelven a estar libres. Sirve para ensayar.
+
+## 2. La clave de un número
+
+```
+serie   = el nombre en NFC, recortado, sin caracteres de control ni saltos de línea, de 1 a 80 bytes en UTF-8
+número  = un entero de 1 a 4.294.967.295, en decimal, sin ceros adelante ni separadores
+clave   = SHA-256( UTF-8( "tinkazo-series/1" LF serie LF número ) )
+evento  = el número durable de §5.1 del protocolo v3, con la cuenta que organiza y esa clave
+```
+
+`LF` es el byte 0x0A. No se admiten U+0000 a U+001F, U+007F a U+009F, U+2028 ni U+2029, en ningún lugar del nombre, tampoco en las puntas. El recorte es el de la lista canónica, con los caracteres que dice [protocolo-v3.md](protocolo-v3.md) §2, y va después de pasar a NFC. Entre ellos están U+00A0 y U+FEFF, que no todos los lenguajes quitan. La mitad suelta de un par sustituto no vale: no tiene bytes propios.
+
+Cualquiera calcula el evento de un número antes de que exista. «Bonos 2027» número 3 de una cuenta es siempre el mismo, y el contrato lo deja abrir una vez.
+
+## 3. La lista
+
+Renglones canónicos, además en NFC, en un orden único:
+
+1. **Primero la persona,** por los bytes de su texto en UTF-8. La persona es todo lo que va antes de ` (k/m)`, o el renglón entero si no lo lleva.
+2. **Después `k`,** como número. «Ana (2/10)» va antes que «Ana (10/10)».
+
+No es el orden de cada lenguaje: el de JavaScript compara de a 16 bits y pone un emoji antes que «ﬁ».
+
+- **Las participaciones van completas.** Quien tiene `m` lleva de `(1/m)` a `(m/m)`, con `m` de 2 a 10. Quien tiene una sola va sin número: «Ana» y «Ana (1/1)» serían dos listas para la misma gente.
+- **El grupo va al final de la persona, entre corchetes, después de un espacio y antes de las participaciones:** `0417 [hermanos] (2/3)`. Al revés no vale, porque el protocolo pide que `(k/m)` sea lo último del renglón (§8.5) y si no lo es cada renglón cuenta como otra persona. El nombre del grupo no lleva corchetes adentro ni espacios en las puntas.
+- **Ningún renglón lleva** U+0000 a U+001F, U+007F a U+009F, U+2028, U+2029 ni la mitad suelta de un par sustituto, como la serie (§2). Un tabulador en el medio, que la lista canónica admite, acá no vale.
+- **De 2 a 100.000 renglones.**
+
+Una lista que no vale tiene un código. Si le caben varios, es el primero de esta tabla:
+
+| Código | Qué pasa |
+|---|---|
+| `too-few`, `too-many` | Menos de 2 renglones, o más de 100.000 |
+| `not-clean` | Un renglón que no es canónico: repetido, con espacios en las puntas, con una coma, de menos de 2 caracteres, sin NFC o con un carácter que no va |
+| `bad-entries` | Unas participaciones mal escritas, como `(3/2)` o `(1/11)`, o puestas antes del grupo. Abajo está la regla |
+| `missing-entries` | A una persona le falta alguna de las suyas, está también sin número, o lleva `(1/1)` |
+| `not-in-order` | No está en el orden único |
+
+**Cuáles están mal escritas.** Un texto parece llevar participaciones si termina en un espacio, `(`, dígitos, `/`, dígitos y `)`, con dígitos de 0 a 9 y algo antes de ese espacio. Están bien escritas si `1 ≤ k ≤ m ≤ 10` y ninguno de los dos números empieza con cero. Un renglón da `bad-entries` en dos casos: si parece llevarlas y están mal escritas, o si su persona termina en un grupo y lo que va antes de ese ` [grupo]` parece llevarlas, bien o mal escritas. En cualquier otro lugar del renglón son parte del nombre: `Ana (3/2) La Paz` y `Ana(3/2)` valen.
+
+El orden es para que la misma gente dé siempre la misma huella y una lista repetida se note. **No frena una lista falsa.** Alcanza con cambiar una letra de un renglón: son unas decenas de intentos, y menos de un segundo, para que salga quien uno quiere si el número público ya se conoce. Lo que lo frena es que la red diga a qué hora se selló (§9).
+
+## 4. Las bases
+
+Un texto JSON que se publica antes de sellar. Su SHA-256 va en `terms`, y lo que se sella son **los bytes exactos**: un salto de línea de más al final es otra huella.
+
+```json
+{
+  "v": 1,
+  "lang": "es",
+  "series": "Bonos 2027",
+  "number": 3,
+  "what": "Un bono de útiles para cada persona que salga",
+  "register": {
+    "total": 412,
+    "left_out": [
+      {
+        "why": "Sin el formulario firmado",
+        "count": 12
+      }
+    ]
+  },
+  "people": 400,
+  "lines": 520,
+  "order": {
+    "name": "whole-order",
+    "words": "El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla."
+  },
+  "rule": {
+    "name": "pick",
+    "places": 25,
+    "words": "Salen los primeros 25 del orden. Si alguien no puede, entra el que sigue."
+  },
+  "repeats": {
+    "name": "one-per-person",
+    "words": "Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue."
+  },
+  "if_no_number": {
+    "name": "void",
+    "wait_days": 7,
+    "words": "Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde."
+  },
+  "notes": []
+}
+```
+
+**Cómo se escribe.** UTF-8 sin marca al principio, los campos en ese orden, dos espacios por nivel, un salto LF entre renglones y ninguno al final, y las listas vacías como `[]`. Es lo que da `JSON.stringify(bases, null, 2)`. Veinte mil bytes como mucho.
+
+**Cómo se lee.** Se leen los campos, se vuelven a escribir con estas reglas y tiene que dar los mismos bytes. Si no, no son unas bases del libro. Así no puede haber un campo repetido que dos programas lean distinto, uno de más, ni unas palabras que digan otra cosa que la regla.
+
+| Campo | Qué es |
+|---|---|
+| `lang` | `es` o `en`: en qué idioma van las palabras |
+| `series`, `number` | Los de §2. La serie va ya en NFC y recortada |
+| `what` | Qué se reparte. Un renglón, 1.000 bytes |
+| `register` | Cuántas **personas** había en el registro de origen, y cuántas quedaron afuera por cada motivo. Los motivos van sin nombres, en 1.000 bytes como mucho, y `total` y cada `count` son 1 o más |
+| `people` | `total` menos las que quedaron afuera. Tiene que ser la cantidad de personas de la lista, al menos 2 |
+| `lines` | Cuántos renglones tiene la lista: más que personas, si alguien tiene varias participaciones |
+| `order` | Que el orden del comprobante no es el resultado (§5). Va siempre |
+| `rule` | Cómo se lee el orden (§5) |
+| `repeats` | Que nadie sale dos veces (§5). Va siempre, también si nadie tiene más de una participación |
+| `if_no_number` | Qué pasa si el número público no sale. Va siempre |
+| `notes` | Lo que este número dice de los anteriores (§7) |
+
+Los textos que escribe quien organiza van en NFC, recortados, en un renglón y sin caracteres de control. Ninguno va vacío, tampoco un motivo ni el nombre de una sala o de un grupo. `people`, las `words` y el `hash` de cada nota no los escribe nadie: salen de lo demás.
+
+Unas bases que no valen tienen uno de estos códigos. Si les caben varios, sirve cualquiera:
+
+| Código | Qué está mal |
+|---|---|
+| `bases-too-long` | Pasan de 20.000 bytes |
+| `bases-not-as-written` | No es JSON, falta o sobra un campo, o al escribirlas de nuevo dan otros bytes |
+| `bad-text` | `lang` o `what` |
+| `bad-series`, `bad-number` | La serie, que se rechaza con el mismo código en §2, o el número |
+| `bad-register` | Una cuenta que no cierra, un motivo que no vale, menos de 2 personas, o menos renglones que personas |
+| `bad-rule` | La regla, sin mirar la lista (§5) |
+| `bad-note` | Una nota (§7) |
+
+**Si el número público no sale.** A los 7 días quien organiza anula el número con una nota en otro que se abre después (§7), y no de otra manera: hasta que esa nota no se sella, el número no está anulado. Con la nota sigue anulado aunque el número público aparezca. Hace falta decirlo antes, porque drand, al volver, publica las rondas atrasadas, y mientras el evento viva cualquiera puede grabar ese sorteo. Si drand vuelve pasados los 7 días y antes de la nota, quien organiza ya puede saber qué salió. Entonces se ve: la auditoría dice que se anuló después de la hora de su número.
+
+## 5. Las tres maneras de leer el orden
+
+El contrato da el orden completo de los renglones (§7.3 del protocolo). La regla dice cómo se lee, y queda sellada antes de que exista el número público.
+
+**Primero, para las tres:** se recorre el orden, y de cada persona vale el primer renglón que sale. Los demás se saltean y se sigue. Se llama `one-per-person`.
+
+| Regla | Campos, en orden | Qué da |
+|---|---|---|
+| `pick` | `name`, `places`, `words` | Las primeras `places` personas. Las demás quedan en espera, en su orden |
+| `split` | `name`, `into`, `words` | Todas las personas, repartidas por turno: la primera a la primera sala, la segunda a la segunda, y al terminar se vuelve a empezar. Ninguna sala tiene más de una persona de diferencia con otra |
+| `seats` | `name`, `places`, `reserved`, `words` | `places` lugares. Primero, por cada reserva `{ "group", "places" }` en el orden en que está escrita, las primeras personas de ese grupo. Después, los lugares que falten, para las primeras del orden que todavía no tienen, sean del grupo que sean. Las demás quedan en espera |
+
+En `seats`, una reserva que sobra pasa al resto, y quien es de un grupo y no entró por su reserva compite por el resto como todos. La reserva la ocupa la primera persona del grupo que sale, aunque hubiera entrado igual sin ella: **asegura un mínimo y no suma lugares.**
+
+**Cómo se listan.** Cada lugar lleva tres cosas: el renglón, contado desde 0, la persona y su destino. El destino es la sala en `split`, y en `seats` el grupo, solo si esa persona ocupa una reserva. En lo demás no hay destino. Quienes tienen lugar, quienes esperan y los renglones salteados van siempre en el orden del sorteo, también quien entró por una reserva. Los lugares vacíos son los que sobran de `places` cuando no alcanza la gente. En `split` son 0.
+
+**Si alguien no puede,** en `pick` y en `seats` se lo saca y se lee de nuevo. Se saca después de saltear los renglones repetidos: los otros renglones de esa persona siguen contados como salteados, y el que valía no queda en ningún lado. El resultado no depende de en qué orden avisaron, y nadie que tenía lugar lo pierde. En `seats`, el lugar reservado que deja pasa al que sigue de su grupo. Si esa persona ya tenía un lugar del resto, ese lugar pasa al que sigue del orden, que puede no ser del grupo aunque haya otros del grupo esperando. En `split` esa persona sale de su sala y nadie más se mueve. Que alguien no puede es la palabra de quien organiza, y no queda en el contrato: se publica con el resultado.
+
+**Qué tiene que cumplir.** `places` va de 1 a la cantidad de personas. Las salas son 2 o más, distintas, sin comas en el nombre, y no más que las personas. Las reservas son una o más, de grupos distintos, de 1 lugar o más, suman `places` como mucho, y cada grupo tiene al menos una persona en la lista. Los nombres de salas y de grupos ocupan hasta 80 bytes.
+
+En `seats` los corchetes deciden. Cada persona va sin ninguno, o es justo un texto sin corchetes ni espacios en las puntas, un espacio y `[grupo]`. `0417[hermanos]`, `0417 [hermanos ]` y `0417 [a] [b]` no valen, porque esa persona perdería la reserva o estaría dos veces. Nadie está en dos grupos ni con grupo y sin grupo. En las otras dos reglas unos corchetes son parte del nombre.
+
+**Un grupo de la lista que no tiene reserva se confirma antes de abrir.** `Hermanos` al lado de `hermanos` puede ser otro grupo o un error, y el programa no lo sabe. Le muestra esos grupos a quien organiza, y sin su sí no abre. Lo que no va entre corchetes no es un grupo: `0417 (hermanos)` es un nombre como cualquiera y compite sin reserva. Por eso conviene contar cuántas personas tiene cada grupo antes de abrir.
+
+Una regla que no vale para una lista tiene un código, el primero que le quepa: `bad-places`, `bad-rooms` o `bad-reserves` si está mal sola, y después `more-places-than-people`, `bad-group-on-the-list`, `person-in-two-groups` y `group-not-on-the-list`.
+
+**Las palabras son siempre las mismas.** Con `N` los lugares:
+
+| Regla | En español | En inglés |
+|---|---|---|
+| `pick` con 1 | Sale el primero del orden. Si no puede, entra el que sigue. | The first in the order is selected. If they cannot, the next one steps in. |
+| `pick` | Salen los primeros N del orden. Si alguien no puede, entra el que sigue. | The first N in the order are selected. If someone cannot, the next one steps in. |
+| `split` | Todos se reparten por turno, siguiendo el orden, entre: SALAS. Si alguien no puede, nadie cambia de lugar. | Everyone is shared out in turn, following the order, among: SALAS. If someone cannot, nobody changes place. |
+| `seats` | Lugares: N. Primero se llenan los reservados, siguiendo el orden: RESERVAS. El resto es para los que siguen, tengan grupo o no. Un lugar reservado que sobra pasa al resto. Si alguien no puede, se lo saca y se lee el orden de nuevo. Un lugar reservado pasa al que sigue de su grupo, aunque ya tenga uno del resto. Un lugar del resto que queda libre pasa al que sigue del orden, tenga grupo o no. | Places: N. The reserved ones are filled first, following the order: RESERVAS. The rest go to whoever comes next, with or without a group. A reserved place left over joins the rest. If someone cannot, they are taken out and the order is read again. A reserved place passes to the next one of that group, even if they already have one of the rest. One of the rest that becomes free passes to the next one in the order, with or without a group. |
+| `one-per-person` | Una persona sale una sola vez. Si vuelve a salir con otra de sus participaciones, se saltea y se sigue. | A person is selected only once. If another of their entries comes up, it is skipped and the draw goes on. |
+| `whole-order` | El comprobante muestra el orden completo de la lista, y ese orden todavía no es el resultado. El resultado sale de leerlo con la regla. | The receipt shows the full order of the list, and that order is not the result yet. The result comes from reading it with the rule. |
+| `void` | Si el número público no sale en 7 días, este número del libro se anula con una nota en otro que se abra después. Con esa nota sigue anulado aunque el número público aparezca más tarde. | If the public number does not come out within 7 days, this number of the book is voided with a note in another one opened later. With that note it stays void even if the public number appears afterwards. |
+
+`SALAS` son los nombres unidos por una coma y un espacio. `RESERVAS`, lo mismo con `2 para hermanos` en español y `2 for hermanos` en inglés.
+
+**El comprobante no conoce la regla ni trae las bases.** `verificar.html` comprueba el orden y lo muestra tal como salió, renglón por renglón. Quien tiene varias participaciones aparece una vez por cada una, no hay salas ni reservas, y el puesto que le dice a cada persona es el de ese orden y no un lugar ganado. Escribe los primeros 300, y el puesto de los demás sale al buscarlos. En el resumen cuenta un premio, que es el orden entero. **Quién salió se lee con la regla de las bases,** con este apartado o con `recount` (§9), y se publica al lado del comprobante. Las bases lo dicen con las palabras de `whole-order`.
+
+## 6. Cómo se abre, y cómo se cierra
+
+Es «un solo sorteo por pedido» de §5.4 del protocolo, entero:
+
+| Argumento de `open` | Valor |
+|---|---|
+| `key` | La clave de §2 |
+| `flags` | `DURABLE_KEY` y `FIXED_LIST`, y ninguna otra: 3 |
+| `max_batches` | 1 |
+| `devices` | Ninguno, o uno solo que sea un contrato (abajo, la manera a) |
+| `list_lock` | La huella de la lista y su cantidad |
+| `terms` | La huella de las bases |
+| `not_before` | 0 |
+| `ends_at` | El mismo que `valid_until`, a 5 minutos (300 segundos) o menos. Con más, alguien podría abrir números ahora y sellarlos cuando le convenga |
+| `tail_days` | 30. Con más días hay más tiempo para auditar sin recibos |
+| `meta` | La serie, un espacio, `#` y el número. Si las bases traen notas, además a cuáles anula y corrige (§7) |
+| `first` | La tanda 1, sellada en la misma llamada: toda la lista, sin suplentes y sin retiros. Un solo lugar, con la etiqueta `Orden completo`. Con margen de 60 segundos |
+
+**Siempre un solo lugar, también con pocos renglones** (§7.3 del protocolo). El orden no depende de cuántos lugares se graben, y el contrato graba el primero. Con un lugar por renglón, el comprobante le diría a quien quedó en espera que ganó el suyo.
+
+Si `open` da `EventExists`, ese número ya se abrió. **No quiere decir que se sorteó.** No se abre otro: se mira qué pasó con ese (§8).
+
+**El cierre es parte de la receta.** El comprobante de un evento sin cerrar nunca es verde, tampoco con una sola tanda (§13.2 del protocolo). Hay tres maneras:
+
+- **(a) En la misma llamada que abre.** Un contrato chico llama a `open` y a `close`, y figura como el único aparato. Quien organiza firma una sola vez. Es la única excepción a no tener aparatos. Como la llamada viene por dentro de otro contrato, los bytes de su resultado se guardan ese mismo día: sin ellos el comprobante no se puede completar.
+- **(b) Con una segunda firma** de quien organiza, cuando quiera, desde que se abrió.
+- **(c) Solo.** Lo puede cerrar cualquier cuenta cuando pasó `ends_at` y media hora desde que nació el número. Por eso `ends_at` va corto.
+
+El cierre va sin ausencias. En el libro no cambian nada: quien no puede se reemplaza con la regla (§5), y no con los suplentes del contrato. **Cerrar no graba.** Si se cierra antes del número público, después alguien tiene que grabarlo.
+
+## 7. Corregir y anular
+
+Un número no se borra ni se vuelve a abrir. Lo que se puede hacer es decir algo de él en las bases de un número **que se abre después**. Así queda sellado, con su fecha, y quien organiza no lo puede sacar. La red lo muestra mientras guarda ese número (§8).
+
+**La nota se anuncia en la red.** Las bases las publica quien organiza, y podría guardárselas y mostrar la anulación solo si no le gustó lo que salió. Por eso el `meta` de la apertura dice a qué números anula y a cuáles corrige, en orden, separados por comas y sin espacios: `Bonos 2027 #7 anula 3,4 corrige 1`. Va siempre con esas palabras, sea cual sea el idioma de las bases, y si no anula o no corrige ninguno esa parte no va. **Cuenta lo que se anunció,** con las bases a la vista o sin ellas. Una nota que está en las bases y no en el anuncio no cuenta, y ese número queda en amarillo.
+
+**Una nota no saltea números.** Cuenta solo si, cuando se abrió el número que la lleva, **todos los que hay entre el que nombra y él ya estaban abiertos,** antes o en el mismo bloque. Si uno estaba libre, no cuenta nunca, tampoco si después se abre. Sin esto, quien organiza dejaría la anulación del 1 en el 5.000, donde nadie mira, y la mostraría solo si no le gustó lo que salió. Con esto alcanza con recorrer hasta el primer número libre: de ahí para arriba ninguna nota cuenta para los de abajo. Vale igual para anular y para corregir. Antes de abrir un número con notas se mira que no falte ninguno en el medio, porque el programa que lo abre no lo sabe.
+
+```json
+{
+  "tag": "tinkazo-book-note/1",
+  "kind": "void",
+  "series": "Bonos 2027",
+  "number": 3,
+  "reason": "La lista no tenía a todos",
+  "replaced_by": 4
+}
+```
+
+- **`void`, anular:** ese número no vale. Tampoco si después tuvo resultado.
+- **`correction`, corregir:** ese número vale, y algo de lo que se publicó de él estaba mal.
+- `replaced_by` es el número que lo reemplaza, posterior al anulado y no más nuevo que el que lleva la nota, o `null`.
+
+Ese texto se publica suelto, escrito como las bases, y su SHA-256 es la huella de la nota. En `notes` de las bases va cada una con `kind`, `number`, `reason`, `replaced_by` y `hash`, en ese orden. No más de 50, no dos del mismo tipo sobre el mismo número, y no más que las que entran en los 160 bytes del `meta`. El motivo ocupa hasta 1.000 bytes.
+
+- **Vale la primera anulación de las que cuentan.** Es la del número más bajo, y también la que se selló antes, porque una nota posterior tuvo que encontrar abierto a ese número. Anular después el número que la llevaba no revive al otro.
+- **Hasta que no se abre un número con la nota, no está anulado.** Un aviso en una página no es una anulación del libro.
+- **También se puede anular un número que quedó libre,** y es la manera de explicar un hueco. Si alguien lo abre más tarde, ya nació anulado. De dos huecos seguidos, uno posterior anula solo el más alto. El otro se anula abriendo el más alto, con la nota adentro.
+- **Anular con el resultado a la vista es posible, y se ve.** La auditoría dice si la nota se selló cuando el número público ya había nacido. Si no pudo mirar el número anulado, dice que no se sabe.
+
+## 8. La auditoría
+
+Recibe la cuenta, la serie, hasta qué número, cómo mirar la red y, si se tienen, las bases y las listas publicadas. Los libres del final no son huecos. Recorre 1.000 como mucho.
+
+**Hasta dónde recorrer: hasta que el último dé libre.** Por la regla de §7, ninguna nota de más arriba cuenta para los que están antes de uno libre. Mientras el último recorrido no esté libre, uno que no se miró puede anular a estos, y el informe dice que falta seguir (`mustLookFurther`). En un libro con más de 1.000 números usados lo dice siempre, y esas notas no las termina de mirar.
+
+**Que no falte seguir no quiere decir que no haya números más arriba,** y eso no se puede saber: siempre puede haber uno abierto más lejos. Ese no cambia a los de abajo, pero convierte en huecos los libres que hay en el medio. Conviene recorrer algo más que los números que publicó quien organiza.
+
+**Con qué hora se miró.** El informe trae la de la red (`lookedAt`), la más vieja de todas las que usó. Si no es la de ahora, quien contestó está atrasado y puede faltar lo último. De cada número, todas las respuestas tienen que ser de ese bloque o de uno posterior: con un nodo atrasado se pregunta de nuevo, y si sigue así ese número queda sin saber.
+
+| Estado | Qué pasó | Color |
+|---|---|---|
+| `free` | Nunca se abrió | Gris. Si hay otro usado después es un hueco, y pide una explicación |
+| `opened-not-sealed` | Se gastó el número sin sellar ninguna lista. No hay resultado | Amarillo |
+| `sealed-waiting` | Sellado, y el número público todavía no nació | Gris |
+| `sealed-not-recorded` | El número público ya nació y nadie lo grabó. **El resultado existe,** y se calcula con la firma de esa ronda | Amarillo, con quiénes salieron |
+| `drawn-not-closed` | Sorteado, falta cerrar | Amarillo, con desde cuándo lo puede cerrar cualquiera. Si selló más de una tanda no da la hora: depende de la última |
+| `drawn-once` | Sorteado y cerrado | Verde |
+| `could-draw-more` | Se abrió con más de una tanda permitida | Rojo, aunque se haya cerrado con una sola |
+| `unknown` | No se pudo mirar | Ninguno. Se dice, con el motivo |
+
+**La marca de la clave no alcanza.** `durable_key_used` contesta que sí con un número abierto y nunca sorteado, y con uno que admite 64 tandas. Se miran el evento y su tanda, y si la red ya los borró, sus avisos. Si los avisos no contestan, queda `unknown`, y se dice que se usó.
+
+**Lo que nadie grabó tiene resultado.** Decir que no hay le sirve justo a quien no le gustó lo que salió. Si no se consigue la firma de la ronda, el estado es el mismo y se dice que falta la firma, no que falta el resultado.
+
+**`unknown` nunca se convierte en otro estado.** Pasa si la red no contesta (`could-not-look`), si el número se usó y ya no hay ni estado ni avisos (`already-gone`), o si lo que contestó no cuadra consigo mismo (`does-not-add-up`). Un número libre seguido solo de números que no se pudieron mirar es un hueco posible, y va aparte.
+
+**Cuánto tiempo se puede mirar.** El evento vive en la red los días de `tail_days`, 30 en la receta, y con los bloques de hoy cerca del doble. Los avisos duran unos 7 días. Después queda la marca, que no se borra nunca y dice que el número se usó, y hace falta el comprobante de ese número. **El comprobante de cada número se guarda y se publica el mismo día.**
+
+**Una anulación se ve mientras la red guarda el número que la lleva.** Cuando ese número pasa a `already-gone`, la auditoría ya no sabe qué anunció, y del anulado solo dice que podría tener una nota que no se leyó. Las bases publicadas no alcanzan: que el anuncio estuvo en la red lo prueba el comprobante de ese número, y sin él no hay cómo mostrarlo. Con un `tail_days` más corto se borra antes.
+
+**Lo que cambia el color.** Con las bases o la lista publicadas distintas de las selladas, rojo. Con un sorteo que se apartó de la receta de §6, o unas bases que no hablan de esa lista, amarillo como poco. Que no se hayan publicado (`missing`) o que no se hayan podido traer (`could-not-look`) no cambia el color, y se dice cuál de las dos.
+
+**Las ausencias** no cambian quién sale en el libro, y declararlas se aparta de la receta: amarillo. El estado del evento no las guarda. Van en el aviso del cierre, que dura unos 7 días. Si ya no está o no se pudo buscar, el informe dice que no se vieron (`not-seen`), y no que no hubo. Con el mismo cierre, ese número puede dar amarillo la primera semana y verde con `not-seen` después.
+
+**El resultado que muestra es sin sacar a nadie,** porque quién no puede no está en la red. De una lista de más de 100.000 renglones no se rehace la cuenta: si alguien la grabó, muestra lo grabado y dice que no lo comprobó.
+
+**Lo que esta auditoría no ve.** Las etiquetas de los lugares, y si la lista se selló en la misma llamada que abrió: el estado no los guarda. Tampoco avisa si `tail_days` es menor que 30: con 1, ese número se borra de la red en unos días, y después sale `unknown`. Ninguna de las tres cambia quién salió. Las mira quien rehace el número con sus papeles (§9) y el comprobante.
+
+**Encima del estado,** sin cambiarlo:
+
+- **Anulado** (§7): por cuál número, cuándo, y si el número público ya había nacido, o que no se pudo saber. Por qué y cuál lo reemplaza, si se tienen las bases. Si además hubo resultado se muestran los dos datos, y vale la anulación.
+- **Corregido** (§7).
+- **Notas que no cuentan** (`looseNotes`), con el número que faltaba en el medio. `skips-a-number` es que todavía no estaba abierto (§7). `cannot-tell` es que de ese número no se supo cuándo se abrió, y entonces no se afirma que la nota valga ni que no.
+- **Podría tener una nota que no se leyó** (`mayHaveNotes`), si antes del primer libre que le sigue hay uno del que no se pudo leer su anuncio, o si la recorrida terminó sin llegar a uno libre. El último recorrido lo lleva siempre.
+- **Se abrió después que uno mayor:** un hueco que se llenó más tarde.
+- **La misma lista que otro número:** no es una falta, y es donde conviene mirar.
+
+De la red se cree lo mismo que en el resto del proyecto ([amenazas.md](amenazas.md)): que el nodo al que se le pregunta no miente. Lo grabado, además, se compara con lo que da la cuenta.
+
+## 9. Rehacer sin red
+
+Con la lista, las bases, los argumentos de la apertura, la firma de la ronda, la hora del sello y quiénes no pueden, se rehace todo sin internet. **Lo mejor que se puede contestar es que las cuentas cierran** (`adds-up`), y nunca que el sorteo vale. La hora del sello la trae quien entrega la carpeta. Con una hora de ayer, el número público ya se conocía, y se prueban listas hasta que sale quien uno quiere. Esa carpeta cierra igual que una de verdad.
+
+**Lo que se comprueba, en este orden.** Las bases se leen como dice §4, y si no se leen no se sigue. Después:
+
+1. La clave es la de esa serie y ese número, y `terms`, la huella de esas bases.
+2. Los argumentos siguen la receta de §6, y `meta` es el que sale de las bases.
+3. La lista vale (§3), y su huella y su cantidad son las que se sellaron.
+4. Las bases hablan de esa lista: tantos renglones y tantas personas, y una regla que vale para ella (§5).
+5. Las etiquetas del sello son la de §6.
+6. El contrato habría aceptado esa apertura a la hora que trae la carpeta. De esa hora sale la ronda.
+7. La firma es la de esa ronda.
+8. Cada persona que no puede está en la lista, escrita igual.
+
+Si algo no da, la respuesta es `does-not-add-up`, con todo lo que se encontró hasta donde se pudo seguir, y sin ningún resultado. El margen de 60 segundos y `tail_days` no se exigen: son un consejo de la receta, y el contrato admite otros.
+
+**Lo único que prueba cuándo se selló es la red,** y que el número esté abierto con esa lista y esas bases no alcanza. **La hora elige la ronda, y la ronda, quién sale:** con la lista, las bases y los argumentos de verdad y una hora corrida tres segundos, las cuentas cierran y sale otra persona. De ese número del libro se comparan cinco cosas con la red:
+
+- **La huella de la lista y su cantidad.**
+- **La huella de las bases.**
+- **La ronda de su tanda** con la que dio la cuenta (`round`), o la hora del bloque en que se abrió con la que trae la carpeta.
+- **El elegido,** si ya está grabado, con el primero del orden (`order`).
+- **Que no esté anulado** (§7), recorriendo la serie con la auditoría.
+
+Si una no da, la carpeta no es la de ese número. Si la red ya lo borró, hace falta su comprobante.
+
+**Quiénes no pueden no lo prueba nadie, tampoco la red.** Con un número de verdad, marcando que no pueden todos los que van antes, sale el que uno quiere y las cuentas cierran. Por eso la respuesta trae siempre tres cosas juntas: el resultado, quiénes se sacaron por la palabra de quien entrega la carpeta (`onTheirWord`) y qué daba sin sacar a nadie (`ifEveryoneCould`). Quien muestre una muestra las tres.
+
+## 10. Los casos
+
+[vectors-libro.json](vectors-libro.json) trae claves, órdenes de lista, bases, notas y sorteos de las tres reglas con 2, 10, 300, 301 y 1.000 renglones, con grupos y participaciones, y lo que no vale con su código. Los escribe `scripts/vectores-libro.mjs` con el módulo, y los rehace `scripts/rehacer-libro.mjs`, hecho aparte desde este documento y sin importar nada de `src/`.
+
+## 11. En la red de prueba
+
+El 25 de diciembre de 2026, con `node scripts/libro-en-la-red.mjs --media-hora`, el contrato `CAYUHUWWY7XWHGFPRL7767YN44DBK2YGQFCMRZZZ3TR3YZMYMA5QFZDW` y dos cuentas nuevas. Organiza `GDR6WWIC3YYNMKTVY7NCAGNDI2YM7XPGQG7ASW6VJRE2YHWP2756RQ5I`, con la serie «Bonos 2027» y 18 renglones de 13 personas.
+
+| Número | Qué dijo la auditoría |
+|---|---|
+| 1 | `drawn-once`, verde. Lo cerró quien organiza con una segunda firma, y su comprobante da verde |
+| 2 | `free`, y es un hueco |
+| 3 | `opened-not-sealed`, amarillo |
+| 4 | `sealed-not-recorded`, amarillo, con las trece personas y su sala. Anulado por el 7, después de su número público |
+| 5 | `drawn-not-closed`, amarillo. A la media hora lo cerró otra cuenta y pasó a `drawn-once`, verde |
+| 6 | `could-draw-more`, rojo |
+| 7 | `sealed-waiting`, gris |
+| 8 | `free`, y no es un hueco |
+
+Después alguien grabó el 4, y el contrato eligió lo mismo que había calculado la auditoría. Siguió anulado. Con la red cortada a mitad de la recorrida, los que faltaban dieron `unknown`. Los avisos de cada número cuentan lo mismo que el estado.
+
+| Número | Qué | Transacción |
+|---|---|---|
+| 1 | Abrir | [`4951f902…`](https://stellar.expert/explorer/testnet/tx/4951f902f3237d945eff8f5bbfb3cadcee6b1ed32366ac7b7b3b58b8793f76e8) |
+| 3 | Abrir | [`36e7d3a1…`](https://stellar.expert/explorer/testnet/tx/36e7d3a151c989170c06f88f1316a49c986f8382c8c486bcf4c2a64011950357) |
+| 4 | Abrir | [`6e193d6a…`](https://stellar.expert/explorer/testnet/tx/6e193d6a548cb0d10d95bd267aec72aeef3e9bb090d6bbd3b4f4736e4150352d) |
+| 5 | Abrir | [`0e72f8dc…`](https://stellar.expert/explorer/testnet/tx/0e72f8dcc98224f32b56ddefe719c02a4958621f2f7c52f7f35d122818a8aade) |
+| 6 | Abrir | [`96c03e1f…`](https://stellar.expert/explorer/testnet/tx/96c03e1fa6db4624ae87bff7c8cd65bba8e19eff116f412624700f31883701b2) |
+| 1 | Abrir otra vez, y da EventExists | [`50fe2dc6…`](https://stellar.expert/explorer/testnet/tx/50fe2dc627b84958090ad73816f1159ca44b19709c4cb56ab113a83ea9d4c43d) |
+| 1 | Grabar | [`b8dca846…`](https://stellar.expert/explorer/testnet/tx/b8dca846b805bd9d00f836ae8647fb681bda7e1c12518679d9ac91297efffe68) |
+| 1 | Cerrar | [`682fd1ec…`](https://stellar.expert/explorer/testnet/tx/682fd1ec4a3af2dea7d3acc9eec48d245a6ced452e6ea48ed5550d1cc75ceb07) |
+| 5 | Grabar | [`1d68f8aa…`](https://stellar.expert/explorer/testnet/tx/1d68f8aac588a1d36d16bb6e55ac37c7321df3a5e28b60fd8fe90cb7d6e29d5d) |
+| 7 | Abrir | [`98a13eb9…`](https://stellar.expert/explorer/testnet/tx/98a13eb9f1e11095e15c40f1af12e34dcd02b114de766fab68274191047f497f) |
+| 4 | Grabar | [`7741d96f…`](https://stellar.expert/explorer/testnet/tx/7741d96f3cfb1c588e4543ab5b107402684b0f7174cc28cf677af8976d5dcd63) |
+| 5 | Otra cuenta la cierra antes de tiempo, y da NotOperator | [`9c66a13a…`](https://stellar.expert/explorer/testnet/tx/9c66a13aca3c16a9351a95ec857e776f6ed110019eb8e92f81ab68ca2766fe35) |
+| 5 | La cierra otra cuenta, a la media hora | [`98ecb01a…`](https://stellar.expert/explorer/testnet/tx/98ecb01a471b9275646bb461fcb2b5abb9b0aa834671ea363ef175d0cb38bdb7) |
+
+**Lo que falta comprobar en una red pública:** la manera (a) de cerrar, con un contrato que abre y cierra en la misma llamada, está probada con el contrato en memoria, con las dos cosas en una sola transacción, y con la revisión de los comprobantes. Falta el contrato que haga esa llamada. La red de prueba se borra cada tanto, y con ella estas transacciones.
