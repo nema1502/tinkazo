@@ -726,9 +726,9 @@ describe("cargarConUnReintento", () => {
 });
 
 describe("la ventana rápida del resultado", () => {
-  it("viene apagada: las dependencias no la piden, y traen el azar que reparte el primer pedido", () => {
+  it("viene encendida: las dependencias la piden, y traen el azar que reparte el primer pedido", () => {
     const m = montar({});
-    expect(m.deps.ventanaRapida).toBeUndefined();
+    expect(m.deps.ventanaRapida).toBe(true);
     expect(typeof m.deps.azar).toBe("function");
   });
 });
