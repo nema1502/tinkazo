@@ -73,6 +73,8 @@ PREMIO_DE_LA_PERSONA = "1"
 # En una campaña de personas con premios en dólares, la sala le dice al portero quién ganó en un evento pagado: su cuenta se abre siempre y su premio sale como
 # premio. Solo con "1" exacto. Nace apagada: antes de prenderla tienen que estar publicados el portero, la sala y el sitio
 # (docs/operacion.md, Quién ganó en un evento pagado).
+# El mismo interruptor aparta el lugar del día antes de cobrar un evento. Para volver a "0" con eventos pagados sin abrir, antes se mira
+# docs/operacion.md, Con los precios nuevos se mira antes de cobrar (Volver atrás): siguen saliendo, pero sin su lugar guardado.
 PRECIO_EMPRESA = "0"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
 # verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID

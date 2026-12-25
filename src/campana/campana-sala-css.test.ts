@@ -30,6 +30,21 @@ function bloque(consulta: string): string {
   return "";
 }
 
+describe("Tus campañas con una lista larga", () => {
+  it("el botón principal queda a la vista también en la compu", () => {
+    expect(regla('  .cpo-panel[data-vista="tus"] > .cpo-acciones')).toMatch(/position:\s*sticky;\s*bottom:\s*0/u);
+  });
+});
+
+describe("la lista cerrada con algo que falta de la cuenta", () => {
+  it("deja una sola acción principal: Sellar se esconde solo mientras el panel tiene el botón que lo arregla", () => {
+    const deSellar = ':is(#btn-freeze, #sellar-modo, #sellar-oficial, #tecla-terminos)';
+    expect(regla(`body:has(#cpo-panel[data-vista="cerrada"] #cpo-preparar + .primary) ${deSellar}`)).toContain("display: none !important");
+    // Con la línea sola (no se pudo mirar, o es del servicio) Sellar no se va: ninguna otra regla la nombra.
+    expect(css.split("#cpo-preparar")).toHaveLength(2);
+  });
+});
+
 describe("la pantalla grande de la campaña", () => {
   it("ocupa el alto completo y reparte dos columnas desde 900 px o apaisada", () => {
     const dos = bloque(DOS_COLUMNAS);
