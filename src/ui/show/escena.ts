@@ -134,7 +134,7 @@ function dibujoDelPremio(cual: Dibujo, ojos: "abiertos" | "cerrados", lado: numb
     c?.clearRect(0, 0, lado, lado);
     return !c || pintarPremio(c, cual, 0, 0, lado, ojos);
   };
-  if (!pintar()) void cuandoLlegue(cual).then((llego) => llego && pintar());
+  if (!pintar()) void cuandoLlegue(cual).then(pintar);
   // En el medio se lo ve grande: cuando llega su imagen nítida, la toma.
   if (lado > EN_LA_MANO) void cargarPremios([cual], undefined, true).then(pintar);
   return lienzo;

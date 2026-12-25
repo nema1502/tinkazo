@@ -272,3 +272,21 @@ describe("si algo falla", () => {
     expect(await fotoParaHistoria((casos[0] as (typeof casos)[number])[1].foto)).toBeNull();
   });
 });
+
+describe("los premios que llegan después de la foto", () => {
+  it("dice si alguno salió en silueta, recién cuando llegaron todos, y sin ninguno no hay nada que esperar", async () => {
+    vi.resetModules();
+    const f = await import("./foto"), lugar = {} as Node, con = casos.find(([, c]) => c.foto.premio)?.[1].foto;
+    if (!con) throw new Error("sin casos");
+    // Una foto que nadie dibujó todavía no tiene nada pendiente.
+    expect(await f.premiosTarde(con, lugar)).toBe(false);
+    await f.fotoParaBajar(con);
+    const bajan: (() => void)[] = [], listo = vi.fn();
+    vi.stubGlobal("Image", class { src = ""; decode = (): Promise<void> => new Promise((r) => void bajan.push(r)); });
+    void f.premiosTarde(con, lugar).then(listo);
+    await new Promise((r) => setTimeout(r));
+    expect([bajan.length > 0, listo.mock.calls.length]).toEqual([true, 0]);
+    for (const baja of bajan) baja();
+    await vi.waitFor(() => expect(listo).toHaveBeenCalledWith(true));
+  });
+});

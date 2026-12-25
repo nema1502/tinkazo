@@ -9,7 +9,8 @@ import { crearMemoria } from "../personajes/memoria";
 import { pedirRetratos } from "../personajes/retrato";
 import { AIRE_DEL_LUGAR, TONOS, TONOS_GANA, type Tonos } from "../personajes/tonos";
 import { cualPremio } from "../premios-vivos/cual";
-import { AIRE, cargarPremios, pintarPremio } from "../premios-vivos/lienzo";
+import type { Pintable } from "../premios-vivos/dibujos";
+import { AIRE, cargarPremios, cuandoLlegue, pintarPremio } from "../premios-vivos/lienzo";
 import { quienEsQuien, type QuienEsQuien } from "../quien-es-quien";
 import { MARCO } from "./escena";
 import type { Figura, Pieza } from "./medir";
@@ -125,6 +126,12 @@ export function crearFigurantes(idioma: Lang, plazo = PLAZO_MS): Figurantes {
     return gente.some(esLineaDePersona) ? null : clave(nombre);
   };
   const llaveDelMuneco = (g: Figura): string => JSON.stringify([claveDe(g), ladoDe(g), queHace(g)]);
+  /** Los premios que salieron en silueta. */
+  const enSilueta = new Set<Pintable>();
+  const pintar = (c: CanvasRenderingContext2D, premio: string, x: number, y: number, lado: number): void => {
+    const cual = cualPremio(premio, idioma);
+    if (!pintarPremio(c, cual, x, y, lado)) enSilueta.add(cual);
+  };
   /** Los muñecos de este plan, si están todos. */
   let munecos = new Map<string, HTMLCanvasElement>();
   return {
@@ -157,13 +164,14 @@ export function crearFigurantes(idioma: Lang, plazo = PLAZO_MS): Figurantes {
       if (muneco) {
         // En la palma de su muñeco.
         const { u, hunde } = talla(g), k = u * g.celda, suyo = Math.round(TROFEO.lado * k);
-        return void pintarPremio(c, cualPremio(g.premio, idioma), Math.round(g.x + (TROFEO.x - AL_COSTADO) * k - suyo / 2), Math.round(g.y - hunde * g.celda - TROFEO.y * k - suyo), suyo);
+        return pintar(c, g.premio, Math.round(g.x + (TROFEO.x - AL_COSTADO) * k - suyo / 2), Math.round(g.y - hunde * g.celda - TROFEO.y * k - suyo), suyo);
       }
       // Y al costado de la figura, igual.
       const lugar = lugarEnLienzo(g.nivel, x, y, lado), suLado = Math.round(lugar.lado * AIRE), aire = (suLado - lugar.lado) / 2;
-      pintarPremio(c, cualPremio(g.premio, idioma), lugar.x - aire, lugar.y - aire, suLado);
+      pintar(c, g.premio, lugar.x - aire, lugar.y - aire, suLado);
     },
     premios: (nombres) => cargarPremios(nombres.map((n) => cualPremio(n, idioma))),
-    premio: (c, p) => void pintarPremio(c, cualPremio(p.premio, idioma), p.x, p.y, p.lado),
+    premio: (c, p) => pintar(c, p.premio, p.x, p.y, p.lado),
+    tarde: (lugar) => [...enSilueta].map((cual) => cuandoLlegue(cual, lugar)),
   };
 }

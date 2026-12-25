@@ -9,6 +9,7 @@ import { cargaOpcional } from "../../carga-opcional";
 import { skipGame } from "../../games/overlay";
 import { unlockAudioOnGesture } from "../../sound";
 import { acompanarAlTocar, seEstaMirando } from "../../musica/al-tocar";
+import { fundirPremios } from "../../premios-vivos/vivos";
 import { anotarEntrePremios, esperarElShow, precargarElShow } from "../../ui/show/enganche";
 import { abrirJuntos } from "../celular";
 import { vestir } from "./cara";
@@ -25,6 +26,8 @@ export function empezar(v: Vestibulo, id: string, fragmento: string): void {
   // Con `.n` al final: entró por el nombre del enlace (`camino.ts`).
   const porNombre = fragmento.endsWith(".n"), clave = porNombre ? fragmento.slice(0, -2) : fragmento;
   setLang(initialLang());
+  // Quien mira suele tener mala señal: el premio que no baja deja su silueta y vuelve solo, también antes de que baje el show.
+  fundirPremios(document);
   const irse = (): void => location.assign("/");
   const vestido = vestir(v, { irse, recargar: () => location.reload() });
   // El iPhone solo deja sonar lo que arrancó adentro de un toque: el primero que haya ya lo deja listo.

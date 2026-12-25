@@ -89,9 +89,17 @@ export async function traerDibujos(d: DatosDeFoto, plazo?: number): Promise<Figu
   return figurantes;
 }
 
+/** Quien dibujó la primera foto de cada una: si no le faltó ningún premio, a las demás tampoco. */
+const primeros = new WeakMap<DatosDeFoto, Figurantes>();
+
+/** Cuando llegan los premios que salieron en silueta en la foto. Dice si había alguno: si no, la foto ya está completa. */
+export const premiosTarde = async (d: DatosDeFoto, lugar: Node): Promise<boolean> =>
+  (await Promise.all(primeros.get(d)?.tarde?.(lugar) ?? [])).length > 0;
+
 /** La foto pintada, y el logo cerrado en cuanto ya no hace falta, también si algo falla. */
 async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Plan, qr: Imagenes["qr"] = null): Promise<HTMLCanvasElement> {
   const figurantes = await traerDibujos(d);
+  if (figurantes && !primeros.has(d)) primeros.set(d, figurantes);
   const { foto, logo, cerrar } = await abrir(d);
   try {
     return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });

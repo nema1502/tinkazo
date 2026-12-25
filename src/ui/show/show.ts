@@ -15,7 +15,7 @@ import { app, juegoQueSeJuega, type Game } from "../../state";
 import { clave, type Clave } from "../../personajes/clave";
 import { abrirNitidos, copiaDelRetrato, prepararRetratosDe, retratoNitido } from "../../personajes/retrato";
 import { cualPremio } from "../../premios-vivos/cual";
-import { cargarPremios, cuandoLlegue, PLAZO, premioListo } from "../../premios-vivos/lienzo";
+import { cargarPremios, cuandoLlegue, PLAZO } from "../../premios-vivos/lienzo";
 import { premioSvg } from "../../premios-vivos/svg";
 import { fundirPremios } from "../../premios-vivos/vivos";
 import { laGenteDe } from "../../quien-es-quien";
@@ -385,7 +385,7 @@ function abrirGano(s: ShowQueEmpieza, ganador: number, op: { desde: PuntoDelGolp
     pintar(quieta ? 0 : Math.max(0, (performance.now() - nace) / 1000));
     // Quieta se pinta una sola vez: si la imagen del premio llega después, o la nítida del que va en el medio, se vuelve a pintar con ella.
     const suyo = quieta && (d.premio?.dibujo ?? "sorpresa"), otraVez = (): void => void setTimeout(() => lienzo.isConnected && pintar(0));
-    if (suyo && !premioListo(suyo)) void cuandoLlegue(suyo).then(otraVez);
+    if (suyo) void cuandoLlegue(suyo, lienzo).then(otraVez);
     if (suyo && !ellos.gana) void cargarPremios([suyo], PLAZO, true).then(otraVez);
   };
   c.medir();

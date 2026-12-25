@@ -6,6 +6,8 @@ import { svgDeLlama } from "./llama-lanuda";
 
 /** Si la imagen de la llama, de una cosa del blog o de su gente no baja, queda lo de abajo y nunca el ícono de imagen rota del navegador. */
 const GENTE = '<svg class="fig" viewBox="0 0 48 48"><image href="/gente/blog-ana.webp" width="48" height="48"/></svg>';
+/** Lo que se espera para pedirla otra vez, y otra más, sin el azar. */
+const PRONTO = 3_000, DESPUES = 15_000;
 const imagenes = (): SVGImageElement[] => [...document.querySelectorAll("image")];
 
 afterEach(() => {
@@ -14,6 +16,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.resetModules();
+  vi.spyOn(Math, "random").mockReturnValue(0);
   document.body.innerHTML = `${svgDeLlama("saluda", "chica")}${cosaSvg("lista") ?? ""}${GENTE}<svg><image href="otra.png"/></svg>`;
 });
 
@@ -40,15 +43,15 @@ describe("una imagen que no baja", () => {
     expect(nueva?.isConnected).toBe(false);
   });
 
-  it("se pide una vez más, en su mismo lugar, y si tampoco baja ya no se insiste", async () => {
+  it("se pide otra vez en su mismo lugar, y si tampoco baja se espera más, o a que vuelva la conexión", async () => {
     vi.useFakeTimers();
-    const { OTRA_VEZ_MS } = await import("./imagen-caida");
+    await import("./imagen-caida");
     // Con algo al lado, para que se note si vuelve en otro lugar.
     document.querySelector(".ll-cuerpo")?.append(document.createElementNS("http://www.w3.org/2000/svg", "g"));
     const deLaLlama = (): string[] => [...(document.querySelector(".ll-cuerpo")?.children ?? [])].map((x) => x.tagName);
     const vieja = imagenes()[0] as SVGImageElement, direccion = vieja.getAttribute("href"), copia = vi.spyOn(vieja, "cloneNode");
     vieja.dispatchEvent(new Event("error"));
-    vi.advanceTimersByTime(OTRA_VEZ_MS - 1);
+    vi.advanceTimersByTime(PRONTO - 1);
     // Una copia pide su imagen apenas nace: hecha antes de tiempo, fallaba con la primera.
     expect(copia).not.toHaveBeenCalled();
     expect(deLaLlama()).toEqual(["path", "g"]);
@@ -58,15 +61,18 @@ describe("una imagen que no baja", () => {
     // Sin verse hasta que baja: si falla otra vez, el ícono de imagen rota no llega a aparecer.
     expect([otra === vieja, otra.getAttribute("href"), otra.getAttribute("width"), otra.getAttribute("opacity")]).toEqual([false, direccion, "64", "0"]);
     otra.dispatchEvent(new Event("error"));
-    vi.advanceTimersByTime(OTRA_VEZ_MS * 10);
+    vi.advanceTimersByTime(DESPUES - 1);
     expect(deLaLlama()).toEqual(["path", "g"]);
+    // Pudo ser la conexión, que el aparato todavía daba por buena: cuando avisa que volvió, entra.
+    window.dispatchEvent(new Event("online"));
+    expect(deLaLlama()).toEqual(["path", "image", "g"]);
   });
 
   it("si la segunda baja, se ve", async () => {
     vi.useFakeTimers();
-    const { OTRA_VEZ_MS } = await import("./imagen-caida");
+    await import("./imagen-caida");
     imagenes()[0]?.dispatchEvent(new Event("error"));
-    vi.advanceTimersByTime(OTRA_VEZ_MS);
+    vi.advanceTimersByTime(PRONTO);
     imagenes()[0]?.dispatchEvent(new Event("load"));
     expect([imagenes()[0]?.getAttribute("href")?.split("?")[0], imagenes()[0]?.hasAttribute("opacity")]).toEqual(["/llama/saluda-chica.webp", false]);
   });
@@ -74,9 +80,9 @@ describe("una imagen que no baja", () => {
   it("sin conexión no se pide hasta que vuelve", async () => {
     vi.useFakeTimers();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    const { OTRA_VEZ_MS } = await import("./imagen-caida");
+    await import("./imagen-caida");
     for (const i of imagenes().slice(0, 1)) i.dispatchEvent(new Event("error"));
-    vi.advanceTimersByTime(OTRA_VEZ_MS * 10);
+    vi.advanceTimersByTime(PRONTO * 10);
     expect(document.querySelector(".ll-cuerpo image")).toBeNull();
     window.dispatchEvent(new Event("online"));
     expect(document.querySelectorAll(".ll-cuerpo image")).toHaveLength(1);

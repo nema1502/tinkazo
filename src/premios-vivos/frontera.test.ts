@@ -20,8 +20,15 @@ describe("la frontera del módulo", () => {
     expect(ARCHIVOS.sort()).toEqual(["catalogo.ts", "cual.ts", "dibujos.ts", "imagen.ts", "lienzo.ts", "montos.ts", "svg.ts", "vivos.ts"]);
   });
 
-  it.each(ARCHIVOS)("%s no importa nada del sitio, salvo el tipo del idioma", (archivo) => {
-    const src = codigo(archivo).split('import type { Lang } from "../idioma";').join("");
+  // La página pide otra vez la imagen que no bajó con lo mismo que la llama y la gente: una sola función, que tampoco importa nada.
+  it("lo único que se comparte con el resto del sitio no importa nada ni manda nada", () => {
+    const src = codigo("../otra-vez.ts");
+    expect(src).not.toMatch(/\bimport\b|\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|Storage|indexedDB|\blocation\b/);
+    for (const f of ["vivos.ts", "lienzo.ts"]) expect(codigo(f).match(/from "\.\.[^"]*"/g)).toEqual(['from "../otra-vez"']);
+  });
+
+  it.each(ARCHIVOS)("%s no importa nada del sitio, salvo el tipo del idioma y cómo se pide otra vez una imagen", (archivo) => {
+    const src = codigo(archivo).split('import type { Lang } from "../idioma";').join("").replace(/^import \{ (?:otraVez|enUnRato) \} from "\.\.\/otra-vez";$/m, "");
     const deAfuera = [...src.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1] ?? "").filter((spec) => !/^\.\/[a-z]+$/.test(spec));
     expect(deAfuera).toEqual([]);
     expect(src).not.toMatch(/\bimport\s*\(|\bimport\.meta\b|\brequire\b/);
@@ -31,7 +38,11 @@ describe("la frontera del módulo", () => {
   // El lienzo pide una sola cosa, la imagen de un premio de la lista, y tiene un tope para esperarla.
   it.each(ARCHIVOS)("%s no usa red, memoria del navegador, reloj, azar ni la página", (archivo) => {
     const src = archivo === "lienzo.ts" ? codigo(archivo).replace("setTimeout(r, plazo)", "") : codigo(archivo);
-    if (archivo === "lienzo.ts") expect(src).toContain("img.src = imagenDe(cual)[de];");
+    if (archivo === "lienzo.ts") {
+      for (const linea of ["img.src = donde;", "= traer(donde)", "pedir(imagenDe(cual).src, PLAZO)", "van = [...cuales].map(imagenDe).flatMap((i) => (grandes ? [i.src, i.grande] : [i.src]));", "van.filter((donde) => !listas.has(donde)).map((donde) => pedir(donde, plazo).alcanza)"]) expect(src).toContain(linea);
+      // Las tres veces que se la nombra: donde se escribe y los dos pedidos de arriba.
+      expect(src.match(/\bpedir\(/g)).toHaveLength(3);
+    }
     expect(src).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|navigator|location|localStorage|sessionStorage|indexedDB|globalThis|window|document|postMessage|Date|performance|crypto|setTimeout|setInterval|console)\s*[.(?[]|\bMath\s*\.\s*random\b/);
   });
 });

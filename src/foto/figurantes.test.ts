@@ -53,6 +53,28 @@ describe("los personajes de la foto", () => {
     expect(de()).toEqual([]);
   });
 
+  it("sabe qué premios salieron en silueta, y avisa cuando llega cada uno", async () => {
+    vi.resetModules();
+    let baja: () => void = () => undefined;
+    vi.stubGlobal("Image", class { src = ""; decode = (): Promise<void> => new Promise((r) => { baja = r; }); });
+    const { crearFigurantes: crear } = await import("./figurantes"), l = new LienzoDePrueba(), c = l.getContext() as CanvasRenderingContext2D;
+    Object.assign(c, { fill() {}, stroke() {}, drawImage() {} });
+    const pintar = (de: ReturnType<typeof crear>): void => de.premio(c, { tipo: "premio", premio: "Una taza", x: 0, y: 0, lado: 100 });
+    const primera = crear("es"), llego = vi.fn();
+    pintar(primera);
+    const tarde = primera.tarde?.({} as Node) ?? [];
+    expect(tarde).toHaveLength(1);
+    void tarde[0]?.then(llego);
+    await Promise.resolve();
+    expect(llego).not.toHaveBeenCalled();
+    baja();
+    await vi.waitFor(() => expect(llego).toHaveBeenCalled());
+    // La próxima foto ya sale entera: no hay nada que esperar.
+    const segunda = crear("es");
+    pintar(segunda);
+    expect(segunda.tarde?.({} as Node)).toEqual([]);
+  });
+
   it("el cuerpo de quien está atrás sigue hasta la placa: nadie queda flotando", () => {
     expect(dibujar({ nombre: "Ana Quispe", y: 300 }).en(200, 370)).toBe("000000");
     expect(dibujar({ nombre: "Ana Quispe", y: 300, hasta: 380 }).en(200, 370)).not.toBe("000000");

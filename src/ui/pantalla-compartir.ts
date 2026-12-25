@@ -51,6 +51,8 @@ export interface ParaCompartir {
   /** El nombre de los archivos, sin la extensión. */
   archivo: string;
   fotos: () => Promise<Fotos> | FotosEnCamino;
+  /** Cuando llegan los premios que en la foto salieron en silueta, mientras `lugar` siga en la página. Dice si había alguno. */
+  tarde?: (lugar: Node) => Promise<boolean>;
   /** Qué se ve en la foto, para quien no la ve. Sin él, la línea del mensaje. */
   alt?: string;
   /** Cuántos nombres abre ese enlace. Sin este dato, o con 0, no hay nada que decir. */
@@ -267,17 +269,18 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     }, LO_QUE_DURA_EL_AVISO);
   };
 
-  /** Pone una foto en su lugar, ya decodificada para que cambiar de una a la otra sea en el acto. */
-  const ponerFoto = (f: File, clase: string): HTMLImageElement => {
+  /** Una foto para la pantalla. */
+  const imagenDeLaFoto = (f: File, clase: string): HTMLImageElement => {
     const img = document.createElement("img");
     const url = URL.createObjectURL(f);
     direcciones.push(url);
     img.src = url;
     img.className = clase;
     img.alt = alt || cad(lang, "cmpFotoAlt").replace("{m}", () => mensaje.split("\n")[0] ?? "");
-    caja.appendChild(img);
     return img;
   };
+  /** Las tres a la vez, para que cambiar de una a la otra sea en el acto. */
+  const ponerFoto = (f: File, clase: string): void => void caja.appendChild(imagenDeLaFoto(f, clase));
 
   /** La vertical a la vista en el lugar de la cuadrada, o al revés. */
   const verVertical = (si: boolean): void => {
@@ -458,14 +461,17 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       return;
     }
     ({ mensaje, enlace, alt = "", alMandar: saleElEnlace = saleElEnlace } = listo);
-    const pedidas = listo.fotos();
-    const plazo = esperar(PLAZO_DE_LAS_FOTOS).then(() => null);
-    const cual = (de: keyof Fotos, fin = ""): Promise<File | null> =>
-      Promise.race([pedidas instanceof Promise ? pedidas.then((f) => f[de]) : pedidas[de], plazo])
-        .catch(() => null)
-        .then((png) => (png ? new File([png], `${listo.archivo}${fin}.png`, { type: "image/png" }) : null));
-    const laDeMandar = cual("mandar", "-chat"), laVertical = cual("historia", "-historia");
-    laDeBajar = cual("bajar");
+    const pedirLasTres = () => {
+      const pedidas = listo.fotos();
+      const plazo = esperar(PLAZO_DE_LAS_FOTOS).then(() => null);
+      const cual = (de: keyof Fotos, fin = ""): Promise<File | null> =>
+        Promise.race([pedidas instanceof Promise ? pedidas.then((f) => f[de]) : pedidas[de], plazo])
+          .catch(() => null)
+          .then((png) => (png ? new File([png], `${listo.archivo}${fin}.png`, { type: "image/png" }) : null));
+      return [cual("mandar", "-chat"), cual("bajar"), cual("historia", "-historia")] as const;
+    };
+    const primeras = pedirLasTres(), [laDeMandar, , laVertical] = primeras;
+    laDeBajar = primeras[1];
     // Las otras dos llegan después, sin frenar a nadie: cada botón se prende con la suya. Si no salió la del chat, la que no lleva QR
     // es la que se ve y la que se manda: el mensaje ya trae el enlace.
     mandar = (await laDeMandar) ?? (await laDeBajar);
@@ -489,6 +495,18 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       ponerFoto(f, "pco-png pco-png-vertical");
       historiaB.disabled = false;
     });
+    // Un premio que salió en silueta llegó con la pantalla todavía abierta: las tres se hacen de nuevo, una sola vez, y entran juntas. Si ya se
+    // tocó algún botón no se cambian: la que se ve es la que se mandó. Si algo falla, queda la que ya estaba.
+    void (async () => {
+      if (!(await Promise.all(primeras)).every(Boolean) || !(await listo.tarde?.(dlg)) || intento) return;
+      const nuevas = (await Promise.all(pedirLasTres())).filter((f) => f !== null), [m, b, v] = nuevas;
+      if (!m || !b || !v) return;
+      const imagenes = nuevas.map((f, i) => imagenDeLaFoto(f, ["pco-png", "pco-png pco-png-bajar", "pco-png pco-png-vertical"][i] as string));
+      await Promise.allSettled(imagenes.map(async (img) => img.decode()));
+      if (intento || !dlg.isConnected) return;
+      [mandar, paraBajar, vertical] = [m, b, v];
+      caja.replaceChildren(...imagenes);
+    })().catch(() => undefined);
     // Quien abrió la pantalla para mandar la foto (la campaña) no tiene otra cosa que mandar: sin ella, una línea suelta por WhatsApp
     // no anuncia nada. Se dice con palabras y Mandar queda apagado. Cerrar y volver a tocar la pide de nuevo.
     const soloLaFoto = p.alAbrir === "mandar" && !enlace;

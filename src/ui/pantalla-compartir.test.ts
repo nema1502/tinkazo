@@ -781,3 +781,82 @@ describe("el enlace de un evento con nombre", () => {
     expect(alMandar).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("un premio que salió en silueta y llega con la pantalla abierta", () => {
+  const ENTERAS: Fotos = { mandar: png("con qr y su premio"), bajar: png("sin qr y con su premio, para bajar"), historia: png("la vertical con su premio") };
+  const PESOS = [ENTERAS.mandar, ENTERAS.bajar, ENTERAS.historia].map((x) => x?.size);
+  const aLaVista = (): number[] => [...dlg().querySelectorAll<HTMLImageElement>("img.pco-png")].map((x) => Number(x.src.split("/").at(-1)));
+  /** Abre con las siluetas. `llega` es el aviso de que las imágenes ya están. */
+  async function conSiluetas(): Promise<{ llega: (habia: boolean) => Promise<void>; fotos: ReturnType<typeof vi.fn>; lugar: () => unknown }> {
+    let avisar: (habia: boolean) => void = () => undefined, lugar: unknown;
+    const fotos = vi.fn().mockResolvedValueOnce(FOTOS).mockResolvedValue(ENTERAS);
+    await abrir({ fotos, tarde: (l) => ((lugar = l), new Promise((r) => { avisar = r; })) });
+    return { llega: async (habia) => (avisar(habia), asentar()), fotos, lugar: () => lugar };
+  }
+
+  it("las tres se cambian juntas, una sola vez y sin apagar Mandar, y es la que se manda", async () => {
+    const write = vi.fn(async () => undefined), copiadas: number[] = [];
+    vi.stubGlobal("ClipboardItem", class { constructor(d: Record<string, Blob>) { copiadas.push(d["image/png"]?.size ?? 0); } });
+    navegador({ write });
+    const { llega, fotos, lugar } = await conSiluetas();
+    expect(aLaVista()).toEqual([CON_QR, SIN_QR, VERTICAL]);
+    expect(lugar()).toBe(dlg());
+    const apagado = new MutationObserver(() => undefined);
+    apagado.observe(b("mandar"), { attributes: true });
+    await llega(true);
+    expect(aLaVista()).toEqual(PESOS);
+    expect([apagado.takeRecords(), fotos.mock.calls.length, b("mandar").disabled]).toEqual([[], 2, false]);
+    await tocar("mandar");
+    expect(copiadas).toEqual([PESOS[0]]);
+    await vi.advanceTimersByTimeAsync(ANTES_DE_ABRIR_WHATSAPP);
+    await tocar("bajar");
+    expect(bajadas.at(-1)?.[1]).toBe(PESOS[1]);
+  });
+
+  it("si ningún premio salió en silueta no se rehace nada", async () => {
+    navegador();
+    const { llega, fotos } = await conSiluetas();
+    await llega(false);
+    expect([fotos.mock.calls.length, aLaVista()]).toEqual([1, [CON_QR, SIN_QR, VERTICAL]]);
+  });
+
+  it.each(["mandar", "historia", "bajar", "copiar"])("si ya se tocó %s no se cambia: la que se ve es la que se mandó", async (cual) => {
+    navegador();
+    const { llega, fotos } = await conSiluetas();
+    await tocar(cual);
+    await llega(true);
+    expect([fotos.mock.calls.length, aLaVista()]).toEqual([1, [CON_QR, SIN_QR, VERTICAL]]);
+  });
+
+  it("si rehacerlas falla, queda la que estaba, con Mandar prendido y sin ningún error suelto", async () => {
+    navegador();
+    const sueltos: unknown[] = [], anotar = (e: unknown): void => void sueltos.push(e);
+    process.on("unhandledRejection", anotar);
+    try {
+      const fotos = vi.fn().mockResolvedValueOnce(FOTOS).mockImplementation(() => { throw new Error("sin memoria"); });
+      await abrir({ fotos, tarde: async () => true });
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 20));
+      expect([fotos.mock.calls.length, sueltos, aLaVista(), b("mandar").disabled]).toEqual([2, [], [CON_QR, SIN_QR, VERTICAL], false]);
+    } finally {
+      process.off("unhandledRejection", anotar);
+    }
+  });
+
+  it("tampoco si se toca mientras se rehace, ni con la pantalla cerrada", async () => {
+    navegador();
+    let salen: (f: Fotos) => void = () => undefined;
+    const fotos = vi.fn().mockResolvedValueOnce(FOTOS).mockReturnValue(new Promise<Fotos>((r) => { salen = r; }));
+    await abrir({ fotos, tarde: async () => true });
+    expect(fotos).toHaveBeenCalledTimes(2);
+    await tocar("mandar");
+    salen(ENTERAS);
+    await asentar();
+    expect(aLaVista()).toEqual([CON_QR, SIN_QR, VERTICAL]);
+    dlg().close();
+    const otra = await conSiluetas(), direcciones = vi.spyOn(URL, "createObjectURL");
+    dlg().close();
+    await otra.llega(true);
+    expect([otra.fotos.mock.calls.length, direcciones.mock.calls.length]).toEqual([1, 0]);
+  });
+});
