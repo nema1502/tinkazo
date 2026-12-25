@@ -1,4 +1,5 @@
 import type { EstadoPropio, EstadoPublico, Fase, MotivoDeAlta, MotivoDeSalida } from "../campana/celular";
+import { CAMINO_DEL_COMPROBANTE } from "../campana/camino-comprobante";
 import type { Dependencias } from "./cliente";
 import { horaDeLaSala } from "./hora";
 
@@ -242,7 +243,7 @@ export async function resultadoDeCampana(
   const c = r.cuerpo;
   if (r.estado === 404) return esObjeto(c) && c.error === "sin-resultado" ? null : "terminada";
   if (r.estado !== 200 || !esObjeto(c) || !Array.isArray(c.ganadoras) || !c.ganadoras.every((g) => valida(g))) return "red";
-  const comprobante = typeof c.comprobante === "string" && c.comprobante.startsWith("/verificar.html") ? c.comprobante : null;
+  const comprobante = typeof c.comprobante === "string" && CAMINO_DEL_COMPROBANTE.test(c.comprobante) ? c.comprobante : null;
   return { ganadoras: [...(c.ganadoras as string[])], comprobante };
 }
 

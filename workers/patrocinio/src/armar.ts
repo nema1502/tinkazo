@@ -28,6 +28,12 @@ export interface Variante {
   /** Entradas archivadas para restaurar. */
   archivadas?: number[];
   sinDatos?: boolean;
+  /** Lo que lee y lo que escribe, y sus recursos (instrucciones, bytes leídos del disco y bytes escritos). */
+  lee?: xdr.LedgerKey[];
+  escribe?: xdr.LedgerKey[];
+  recursos?: [instrucciones: number, leidos: number, escritos: number];
+  /** Sin el permiso de la cuenta, que la aplicación manda siempre en lo que lo pide (todo menos `draw`). */
+  sinAutorizacion?: boolean;
   raffleId?: bigint;
   hashLista?: Uint8Array;
   /** Los ganadores del `seal` (`num_winners`); por defecto 1. */
@@ -57,14 +63,38 @@ function argumentos(v: Variante): xdr.ScVal[] {
   return [nativeToScVal(v.raffleId ?? 1n, { type: "u64" })];
 }
 
+/** El permiso de la cuenta de origen para una llamada: lo cubre la firma de la transacción. */
+const permisoDe = (llamada: xdr.HostFunction): xdr.SorobanAuthorizationEntry =>
+  new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(llamada.value as xdr.InvokeContractArgs),
+      subInvocations: [],
+    }),
+  });
+
+/** Los recursos que declara una transacción armada, en base64: lo que devuelve la simulación de una que se armó con ella. */
+export function recursosDe(xdrTx: string): string {
+  const { ext } = (xdr.TransactionEnvelope.fromXDR(xdrTx, "base64").value as xdr.TransactionV1Envelope).tx;
+  return (ext.type === "sorobanData" ? ext.value : new SorobanDataBuilder().build()).toXDR("base64");
+}
+
+/** Una simulación de mentira con los recursos de esa misma transacción, si pasó y no trae otros. */
+export const conRecursos = <S extends { ok: boolean }>(sim: S, xdrTx: string): S => (sim.ok && !("datos" in sim) ? { ...sim, datos: recursosDe(xdrTx) } : sim);
+
 export function armar(v: Variante): { xdr: string; hash: string } {
   const recursos = v.resourceFee ?? 50_000;
   const b = new TransactionBuilder(new Account(v.firmante.publicKey(), v.secuencia ?? "100"), {
     fee: String(v.fee ?? 100),
     networkPassphrase: v.passphrase ?? Networks.TESTNET,
   });
-  const invocar = () =>
-    Operation.invokeContractFunction({ contract: v.contrato, function: v.metodo ?? "seal", args: argumentos(v), ...(v.origenDeOperacion ? { source: v.origenDeOperacion } : {}) });
+  const metodo = v.metodo ?? "seal";
+  const invocar = () => {
+    const llamada = { contract: v.contrato, function: metodo, args: argumentos(v), ...(v.origenDeOperacion ? { source: v.origenDeOperacion } : {}) };
+    const op = Operation.invokeContractFunction(llamada);
+    if (metodo === "draw" || v.sinAutorizacion) return op;
+    return Operation.invokeContractFunction({ ...llamada, auth: [permisoDe((op.body.value as xdr.InvokeHostFunctionOp).hostFunction)] });
+  };
   if (v.operacion === "pago") b.addOperation(Operation.payment({ destination: Keypair.random().publicKey(), asset: Asset.native(), amount: "1" }));
   else if (v.operacion === "bump") b.addOperation(Operation.bumpSequence({ bumpTo: "500" }));
   else {
@@ -72,7 +102,12 @@ export function armar(v: Variante): { xdr: string; hash: string } {
     if (v.dosOperaciones) b.addOperation(invocar());
   }
   if (!v.sinDatos && !v.operacion) {
-    const base = new SorobanDataBuilder().setResourceFee(recursos).build();
+    const base = new SorobanDataBuilder()
+      .setResourceFee(recursos)
+      .setReadOnly(v.lee ?? [])
+      .setReadWrite(v.escribe ?? [])
+      .setResources(...(v.recursos ?? [0, 0, 0]))
+      .build();
     b.setSorobanData(
       v.archivadas
         ? new xdr.SorobanTransactionData({

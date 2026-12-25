@@ -11,6 +11,27 @@ interface SelloCercano {
   round: number;
 }
 
+/** Un sello de la misma lista: su cuenta, su huella, su hora y, si se sabe, el número que le dio el contrato. */
+interface SelloDeLaLista {
+  id?: string | undefined;
+  organizer: string;
+  listHash: string;
+  sealedAt: number;
+}
+
+/**
+ * Los sellos de otra cuenta con la misma huella, del mismo contrato, partidos en dos. Uno de antes puede ser un intento que no se
+ * mostró: baja el verde. Uno de después no dice nada de este sorteo, porque la huella ya era pública y cualquiera la puede sellar
+ * (docs/protocolo-v3.md, 13.2). El orden lo da el número, que el contrato reparte de a uno. De un sello leído del historial no se sabe
+ * el número: ahí decide la hora, y uno de la misma hora no cuenta como anterior.
+ */
+export function deOtraCuenta<S extends SelloDeLaLista & { id: string }>(propio: SelloDeLaLista, todos: readonly S[]): { antes: S[]; despues: S[] } {
+  const { id } = propio;
+  const vinoAntes = (x: S): boolean => (id !== undefined ? BigInt(x.id) < BigInt(id) : x.sealedAt < propio.sealedAt);
+  const suyos = todos.filter((x) => x.organizer !== propio.organizer && x.listHash === propio.listHash);
+  return { antes: suyos.filter(vinoAntes), despues: suyos.filter((x) => !vinoAntes(x)) };
+}
+
 /** Diez minutos de rondas de quicknet: lo que se mira para el aviso de otra cuenta, como en `seals.ts`. */
 export const RONDAS_CERCANAS = 200;
 

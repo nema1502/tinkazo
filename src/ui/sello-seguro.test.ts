@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { roundTime, targetRound } from "../protocol/quicknet";
 import { type IntentoDeSello, SelloIncierto, resolverSello } from "../stellar/envio";
+import { errorDeRespuesta } from "../stellar/patrocinador";
 import { AVISO_OTRA_RONDA_MS, CLAVE_PENDIENTE, MARGEN_CON_PORTERO_S, MAS_LEJOS_POR_INTENTO_S, SelloSinConfirmar, averiguarPendiente, guardarPendiente, leerPendiente, margenDelPrimerIntento, rondasDesde, sellarSinDuplicar } from "./sello-seguro";
 
 /**
@@ -311,6 +312,31 @@ describe("sellarSinDuplicar: el sello no se duplica nunca", () => {
     await expect(sellarSinDuplicar(e.inicial(), e.pasos)).rejects.toThrow("tx-FAILED");
     expect(e.pasos.sellar).toHaveBeenCalledTimes(3);
     expect(e.sellosDeLaLista()).toBe(0);
+  });
+
+  describe("otro sello entró mientras se firmaba este, y el portero no lo mandó", () => {
+    const noLoMando = { entra: "nunca", respuesta: "vuelve", antes: errorDeRespuesta(400, { motivo: "recursos", detalle: "huella" }) } as const;
+
+    it("se arma de nuevo solo, con otra ronda y sin otro toque", async () => {
+      const e = escenario([noLoMando, { entra: "ya", respuesta: "vuelve" }]);
+      const avisos: string[] = [];
+      const inicial = e.inicial();
+      const r = await sellarSinDuplicar(inicial, { ...e.pasos, avisar: (q) => void avisos.push(q) });
+      expect(r.raffleId).toBe(500n);
+      expect(r.round).toBeGreaterThan(inicial.round);
+      // La misma línea que ya se ve cuando la red rechaza un sello, y un solo envío.
+      expect(avisos).toEqual(["otra-ronda"]);
+      expect([e.pasos.sellar.mock.calls.length, e.envios.length, e.sellosDeLaLista()]).toEqual([2, 1, 1]);
+    });
+
+    it("hasta tres veces en total, y otro no del portero no se repite", async () => {
+      const e = escenario([noLoMando, noLoMando, noLoMando]);
+      await expect(sellarSinDuplicar(e.inicial(), e.pasos)).rejects.toMatchObject({ motivo: "recursos" });
+      expect(e.pasos.sellar).toHaveBeenCalledTimes(3);
+      const sinFondo = escenario([{ ...noLoMando, antes: errorDeRespuesta(503, { motivo: "fondo" }) }]);
+      await expect(sellarSinDuplicar(sinFondo.inicial(), sinFondo.pasos)).rejects.toMatchObject({ motivo: "fondo" });
+      expect(sinFondo.pasos.sellar).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("una mezcla de todo: nunca más de un sello de la lista", async () => {

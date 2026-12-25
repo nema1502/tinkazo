@@ -648,12 +648,15 @@ export interface TopesDeActivar {
   formaDeLaNota(nota: string, evento: string): Promise<"cuentas" | "otra" | null>;
   /** Si este evento no tiene otra dueña. Antes de esto se mira, si hace falta, las salas anteriores a la dueña. */
   eventoLibre(cuenta: string, evento: string): Promise<boolean>;
-  /** Si el evento se puede activar con estas horas: no, si ya se activó con otra hora de abrir. Con `fijar` las anota (ver `horarioDelEvento`). */
-  horario(h: HorarioParaActivar, fijar: boolean): Promise<boolean>;
+  /** Si el evento se puede activar con estas horas: no, si ya se activó con otra hora de abrir. No anota nada (ver `horarioDelEvento`). */
+  horario(h: HorarioParaActivar): Promise<boolean>;
   /** La firma que ya tiene guardada esta cuenta para este mismo texto del evento, o null (ver `firmaGuardada`). */
   guardada(cuenta: string, evento: string, texto: string): Promise<string | null>;
-  /** Guarda la campaña de la cuenta para Tus campañas. Dice `ajeno` si el evento ya es de otra cuenta. */
-  guardarCampana(campana: Omit<CampanaParaGuardar, "ahora">): Promise<{ ok: true } | { ok: false; motivo: "ajeno" }>;
+  /**
+   * Guarda la campaña de la cuenta para Tus campañas y, con ella ya guardada, deja fijas sus horas (ver `guardarConSuHorario`). Con
+   * `campana` en null, un texto que no entra en la lista, solo las horas. `ajeno` si el evento ya es de otra cuenta.
+   */
+  guardarCampana(h: HorarioParaActivar, campana: Omit<CampanaParaGuardar, "ahora"> | null): Promise<{ ok: true } | { ok: false; motivo: "ajeno" | "otra-hora" }>;
 }
 
 export interface DepsDeActivar {
@@ -895,7 +898,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Un evento que ya se activó con otra hora de abrir no se activa de nuevo con ese pago: es otra campaña. El sorteo sí se corre, en
   // las 12 horas después de abrir.
   const horario = { nota, evento: campana.evento, abreMs: campana.lista.ok ? campana.lista.abreMs : null, sorteoMs: campana.sorteoMs };
-  if (!(await d.topes.horario(horario, false))) return error(409, "evento-otra-hora");
+  if (!(await d.topes.horario(horario))) return error(409, "evento-otra-hora");
 
   // El mismo texto que ya se firmó para esta cuenta: vale si la firma guardada es la que esta sala haría hoy. Una fila con la firma
   // de otra llave (hecha a mano, o de antes de cambiarla) sigue el camino entero.
@@ -933,32 +936,21 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
 
   const firma = firmarConLlaveAuto(d.env, campana.compacto);
   if (firma === null) return error(503, "sin-llave");
-  // Las horas quedan fijas recién acá, con la firma por entregar: si algo de lo anterior falla, todavía se pueden cambiar.
-  if (!(await d.topes.horario(horario, true))) return error(409, "evento-otra-hora");
-  // La campaña queda guardada para Tus campañas. Si el texto no trae algo de lo que la lista necesita, se firma igual y solo no
-  // aparece en ella. Si la escritura falla, el panel reintenta: activar de nuevo es gratis.
-  if (campana.lista.ok) {
-    let guardada: { ok: true } | { ok: false; motivo: "ajeno" } | null = null;
-    try {
-      guardada = await d.topes.guardarCampana({
-        cuenta,
-        evento: campana.evento,
-        texto: campana.compacto,
-        firma,
-        empresa: campana.lista.empresa,
-        zona: campana.lista.zona,
-        abreMs: campana.lista.abreMs,
-        cierraMs: campana.cierraMs,
-        sorteoMs: campana.sorteoMs,
-      });
-    } catch {
-      guardada = null;
-    }
-    if (guardada === null) return error(503, "ocupado");
-    if (!guardada.ok) return error(409, "evento-ajeno");
-  } else {
-    d.registrar?.("activar-sin-lista", { codigo: campana.lista.campo.slice(0, 40) });
+  // La campaña queda guardada para Tus campañas y recién ahí sus horas quedan fijas, en una sola jugada: si la escritura falla no quedó
+  // ninguna de las dos, y el panel reintenta (activar de nuevo es gratis). Si el texto no trae algo de lo que la lista necesita, se firma
+  // igual y solo no aparece en ella.
+  const { lista } = campana;
+  const paraLaLista = lista.ok
+    ? { cuenta, evento: campana.evento, texto: campana.compacto, firma, empresa: lista.empresa, zona: lista.zona, abreMs: lista.abreMs, cierraMs: campana.cierraMs, sorteoMs: campana.sorteoMs }
+    : null;
+  let guardada: Awaited<ReturnType<TopesDeActivar["guardarCampana"]>>;
+  try {
+    guardada = await d.topes.guardarCampana(horario, paraLaLista);
+  } catch {
+    return error(503, "ocupado");
   }
+  if (!guardada.ok) return error(409, guardada.motivo === "ajeno" ? "evento-ajeno" : "evento-otra-hora");
+  if (!lista.ok) d.registrar?.("activar-sin-lista", { codigo: lista.campo.slice(0, 40) });
   await d.topes.anotar(cuenta, campana.evento);
   return { estado: 200, cuerpo: { texto: campana.compacto, firma, evento: campana.evento, organizadora: cuenta } };
 }

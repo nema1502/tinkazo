@@ -799,6 +799,17 @@ describe("usar en esta compu con la campaña activada y sin sala", () => {
     expect(tokenDeEvento(x.m.almacen, EVENTO, CUENTA)).toBe(TOKEN);
   });
 
+  it("con el cupo del día lleno, la fila trae la tecla que abre el correo con su evento", async () => {
+    const { x, p } = await conActivada(null);
+    x.m.deps.crear = async () => ({ ok: false, motivo: "cupo-evento" });
+    const fue: string[] = [];
+    x.m.deps.ir = (direccion) => void fue.push(direccion);
+    boton(p, "Usar en esta compu").click();
+    await vi.waitFor(() => expect(filasTus(p)[0]?.linea).toContain("Hoy ya abriste esta campaña muchas veces."));
+    boton(p, "Escribir a Tinkazo").click();
+    expect(new URL(fue[0] as string).searchParams.get("subject")).toContain(EVENTO);
+  });
+
   it("nunca muestra lo que cobra Tinkazo mientras se crea la sala", async () => {
     const { x, p } = await conActivada(null);
     // Al crear la sala la pantalla es la de espera: no está la vista previa con lo que cobra Tinkazo.

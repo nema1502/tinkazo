@@ -7,7 +7,7 @@
 import { Address, Keypair, Networks, SorobanDataBuilder, StrKey, TransactionBuilder, hash, nativeToScVal, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar } from "./armar";
+import { armar, conRecursos } from "./armar";
 import { diagnosticoDeError, selloQueEntro } from "./cadena-prueba";
 import { leerConfig } from "./config";
 import { Cupos } from "./cupos";
@@ -87,7 +87,7 @@ class RedSorteo implements Red {
         : datos;
       return { ok: true, minResourceFee: 60_000, datos: conArchivadas.toXdr("base64") };
     }
-    return { ok: true, minResourceFee: 40_000 };
+    return conRecursos({ ok: true, minResourceFee: 40_000 }, x);
   }
   async leerCuenta(g: string): Promise<CuentaEnRed | null> {
     return this.cuentas.get(g) ?? null;
@@ -235,7 +235,7 @@ describe("/v1/patrocinio no paga el draw de una organizadora que no es G", () =>
     const g = Keypair.random();
     m.red.cuentas.set(g.publicKey(), { patrocinador: null, balance: 100_000_000n });
     m.cupos.admitir(g.publicKey(), "cupon", T);
-    const t = armar({ contrato: CONTRATO, firmante: g, metodo: "draw", raffleId: 5n });
+    const t = armar({ contrato: CONTRATO, firmante: g, metodo: "draw", resourceFee: 60_000, raffleId: 5n });
     return { m, r: await m.p.procesar(t.xdr) };
   }
 

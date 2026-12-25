@@ -125,7 +125,8 @@ const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTime
  *   había tomado, o un envío se cortó sin respuesta, un `ERROR` al reenviar no
  *   prueba nada (la secuencia ya pudo usarse porque entró): se sigue preguntando.
  *   Salvo que sea `definitivo` y la red no la haya tomado: un no del portero del
- *   patrocinio (cupo agotado, sin fondo) no depende de lo que haya pasado antes.
+ *   patrocinio (cupo agotado, sin fondo, recursos que no cuadran) no depende de lo
+ *   que haya pasado antes. Se le pregunta una vez a la red, y si no la tiene es un no.
  * - Un corte al mandar o al preguntar: se sigue, hasta `sinRedMs` sin respuesta.
  * - `NOT_FOUND` mientras la transacción sigue viva no es una falla: se espera.
  *   Con la hora de la red pasada de `venceEn`, venció.
@@ -141,6 +142,7 @@ export async function enviarYConfirmar(op: OpcionesEnvio): Promise<Desenlace> {
   // Sin `enviar`, otro ya la mandó (Pollar): se la da por tomada.
   let tomada = !op.enviar;
   let quizasTomada = false;
+  let rechazo: string | null = null;
   let ultimoContacto = inicio;
   let ultimoError: unknown = null;
   let proximoEnvio = 0;
@@ -157,7 +159,9 @@ export async function enviarYConfirmar(op: OpcionesEnvio): Promise<Desenlace> {
           tomada = true;
           proximoEnvio = ahora() + reenviarCadaMs;
         } else if (r.status === "ERROR") {
-          if (!tomada && (!quizasTomada || r.definitivo)) return { estado: "rechazada", codigo: r.codigo ?? "ERROR" };
+          if (!tomada && !quizasTomada) return { estado: "rechazada", codigo: r.codigo ?? "ERROR" };
+          // Un no definitivo tras un corte: se le pregunta una vez a la red, y si no la tiene se termina.
+          if (!tomada && r.definitivo) rechazo = r.codigo ?? "ERROR";
           // Ya la había tomado (o quizás): no se reenvía más, se pregunta.
           proximoEnvio = Number.POSITIVE_INFINITY;
         } else {
@@ -184,6 +188,7 @@ export async function enviarYConfirmar(op: OpcionesEnvio): Promise<Desenlace> {
     } catch (e) {
       ultimoError = e;
     }
+    if (rechazo !== null) return { estado: "rechazada", codigo: rechazo };
 
     if (ahora() - ultimoContacto >= sinRedMs || ahora() - inicio >= topeTotal) {
       return { estado: "sin-respuesta", error: ultimoError ?? new Error("sin-confirmar") };

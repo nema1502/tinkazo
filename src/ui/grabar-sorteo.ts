@@ -225,6 +225,15 @@ function esSoloPorServicio(e: unknown): boolean {
   return !!e && typeof e === "object" && (e as { name?: unknown }).name === "ErrorPortero" && (e as { motivo?: unknown }).motivo === "solo-por-servicio";
 }
 
+/**
+ * El no del portero a un sorteo firmado que el servicio sí puede hacer, porque arma la transacción él: `recursos` (lo que declara no cuadra
+ * con la simulación) o `muchos-fallos` (ese sorteo ya falló demasiadas veces en la red). Por la forma, como los demás.
+ */
+function mejorPorElServicio(e: unknown): "recursos" | "muchos-fallos" | null {
+  const x = e as { name?: unknown; motivo?: unknown } | null;
+  return !!x && typeof x === "object" && x.name === "ErrorPortero" && (x.motivo === "recursos" || x.motivo === "muchos-fallos") ? x.motivo : null;
+}
+
 async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   const dormir = p.dormir ?? dormirDeVerdad;
   // La cadena acepta el sorteo unos segundos después de nacer el número: hasta entonces, nada que mandar. Con el reloj de
@@ -306,6 +315,37 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
    */
   const intentos: FichaDelIntento[] = [];
   const pudoMandar = (): boolean => intentos.some((i) => i.tiene());
+  /**
+   * Si con este no del portero el sorteo pasa al servicio, sin otra firma. Con `muchos-fallos`, también si un intento de antes pudo dejar
+   * algo: por el camino de siempre ya no sale, y el servicio no manda dos veces el mismo sorteo.
+   */
+  const pasaAlServicio = (e: unknown): boolean => {
+    const no = import.meta.env.VITE_SORTEO_SERVIDOR === "1" ? mejorPorElServicio(e) : null;
+    return no !== null && modulo !== null && (no === "muchos-fallos" || !pudoMandar()) && sigueSiendoDelServicio(modulo, p, no === "muchos-fallos");
+  };
+  /** Lo que terminó por el servicio adentro de los reintentos: el sorteo que ya estaba, y el que no se sabe si salió. */
+  let yaEstabaEnElServicio = false;
+  let sinConfirmarDelServicio: unknown = null;
+  /**
+   * Se lo pide al servicio otra vez, con la entrada del primer pedido: los topes de la sala no se reinician y, si ya no cabe un pedido
+   * entero, no se pide nada. Lo que quedó en la red, o null si no lo mandó. Sin confirmar lanza: pudo haberlo mandado, eso es lo verdadero,
+   * y con ese aviso otro Guardar le vuelve a preguntar al servicio, que no manda dos veces el mismo sorteo.
+   */
+  const pedirleAlServicio = async (m: typeof import("./sorteo-del-servicio")) => {
+    ocupadoDesde ??= (p.ahora ?? Date.now)();
+    const r = await m.sortearPorElServicio({
+      raffleId: p.raffleId,
+      firma96: decompressG1(p.signature),
+      ...(p.alPaso ? { alPaso: p.alPaso } : {}),
+      ...(p.ahora ? { ahora: p.ahora } : {}),
+      dormir,
+      inicioMs: ocupadoDesde,
+    });
+    if (r.estado === "error" && esSinConfirmar(r.error)) throw (sinConfirmarDelServicio = r.error);
+    if (r.estado !== "listo") return null;
+    yaEstabaEnElServicio = r.yaEstaba;
+    return r.valor;
+  };
   const alPasoDeSiempre = p.alPaso ?? (() => undefined);
   // Un intento que ya empezó también mira `seguir`, con la transacción armada y justo antes de pedir la firma: entre el
   // principio del intento y la firma hay varias esperas de la red, y en ese rato pudo arrancar otro sorteo.
@@ -353,6 +393,10 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
         if (!(e instanceof SeFrenoPorOtroSorteo) && pudoQuedarEnElAire(e)) Object.assign(pudoQuedar, { hay: true, error: e });
         if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && esSoloPorServicio(e)) quienSello = "la-llave";
         if (reservaPosible && esTopeDeSorteos(e)) esperandoAlServicio = e;
+        // El portero no paga el firmado: si el servicio lo puede hacer, sale por ahí en este mismo intento. Si está ocupado, siguen los
+        // reintentos de siempre, adentro del mismo rato.
+        const hecho = modulo && pasaAlServicio(e) ? await pedirleAlServicio(modulo) : null;
+        if (hecho) return hecho;
         throw e;
       }
     },
@@ -363,6 +407,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     reintentable: (e) =>
       !(e instanceof SeFrenoPorOtroSorteo) &&
       !(e instanceof ElSorteoEsDeUnEvento) &&
+      !(sinConfirmarDelServicio !== null && e === sinConfirmarDelServicio) &&
       !((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && quienSello === "la-llave") &&
       ((esperandoAlServicio !== null && e === esperandoAlServicio) || sorteoReintentable(e)),
     alReintentar: p.alReintentar ?? (() => undefined),
@@ -378,22 +423,15 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
   }
   if (!fin.ok) {
     // El servicio estaba con otro sorteo y el camino de siempre se frenó en la puerta del premio sin mandar nada: esta cuenta no
-    // firma el sorteo, pero el servicio no firma con ella y sí puede mandarlo. Se le pide otra vez, una sola, con la entrada del
-    // primer pedido: los topes de la sala no se reinician y, si ya no cabe un pedido entero, no se pide nada.
-    if (servicio && ocupadoDesde !== undefined && !pudoMandar() && esPuertaCerrada(fin.error) && sigueSiendoDelServicio(servicio, p)) {
-      const r = await servicio.sortearPorElServicio({
-        raffleId: p.raffleId,
-        firma96: decompressG1(p.signature),
-        ...(p.alPaso ? { alPaso: p.alPaso } : {}),
-        ...(p.ahora ? { ahora: p.ahora } : {}),
-        dormir,
-        inicioMs: ocupadoDesde,
-      });
-      if (r.estado === "listo") return comparar(p.esperados, r.valor, r.yaEstaba);
-      // Sin confirmar, el servicio pudo haberlo mandado y no se sabe cómo terminó: eso es lo verdadero, y con ese aviso otro
-      // Guardar le vuelve a preguntar al servicio, que no manda dos veces el mismo sorteo. Cualquier otro final (otra vez
-      // ocupado, un no del servicio, o sin tiempo para pedir) no mandó nada: queda el error de la puerta, que es lo que pasó.
-      if (r.estado === "error" && esSinConfirmar(r.error)) return { estado: "fallo", error: r.error };
+    // firma el sorteo, pero el servicio no firma con ella y sí puede mandarlo. Se le pide otra vez, una sola. Si tampoco lo manda, queda
+    // el error de la puerta, que es lo que pasó.
+    if (servicio !== null && ocupadoDesde !== undefined && !pudoMandar() && esPuertaCerrada(fin.error) && sigueSiendoDelServicio(servicio, p)) {
+      try {
+        const hecho = await pedirleAlServicio(servicio);
+        if (hecho) return comparar(p.esperados, hecho, yaEstabaEnElServicio);
+      } catch (e) {
+        return { estado: "fallo", error: e };
+      }
     }
     // El tope de sorteos que se esperaba por la reserva del servicio y nunca se confirmó como real: si el envío del servicio no
     // llegó, la fecha del mes que viene sería falsa (el tope vuelve a aceptarse cuando el servicio cierra su reserva, unos
@@ -401,7 +439,7 @@ async function grabar(p: PedidoDeGrabacion): Promise<FinDeLaGrabacion> {
     if (import.meta.env.VITE_SORTEO_SERVIDOR === "1" && esperandoAlServicio !== null && fin.error === esperandoAlServicio) return { estado: "fallo", error: await sinCubrirPorAhora(fin.error) };
     return { estado: "fallo", error: fin.error };
   }
-  return comparar(p.esperados, fin.valor, fin.yaEstaba);
+  return comparar(p.esperados, fin.valor, fin.yaEstaba || yaEstabaEnElServicio);
 }
 
 /**
@@ -423,9 +461,9 @@ async function grabarPorLaLlave(p: PedidoDeGrabacion, descomprimir: (firma: stri
  * Si el servicio todavía toma este sorteo en esta pestaña: mientras corría el camino de siempre, otro sorteo pudo dejarlo de
  * lado. Una configuración que no se lee, como al empezar: no.
  */
-function sigueSiendoDelServicio(m: typeof import("./sorteo-del-servicio"), p: PedidoDeGrabacion): boolean {
+function sigueSiendoDelServicio(m: typeof import("./sorteo-del-servicio"), p: PedidoDeGrabacion, aunqueMarcado = false): boolean {
   try {
-    return m.loTomaElServicio(p.raffleId, !!p.pagarConMiCuenta, p.ahora);
+    return aunqueMarcado ? m.loTomaElServicio(p.raffleId, !!p.pagarConMiCuenta, p.ahora, true) : m.loTomaElServicio(p.raffleId, !!p.pagarConMiCuenta, p.ahora);
   } catch {
     return false;
   }

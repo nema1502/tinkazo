@@ -267,6 +267,75 @@ describe("sealsDelHistorial: los otros sellos de un sorteo que se leyó de su tr
   });
 });
 
+describe("la misma lista sellada por otra cuenta: cuenta la que vino antes", () => {
+  const LISTA = "ab".padStart(64, "0");
+  const deBeto = (id: number, sealedAt: number): SelloFalso => sello(id, sealedAt, { organizer: BETO, listHash: LISTA });
+  /** El sello que la página ya leyó para el veredicto. */
+  const suyo = (id: number, sealedAt: number) => ({ id: String(id), organizer: ANA, listHash: LISTA, count: 10, round: 1_000_000 + id, sealedAt });
+
+  it("separa por el número: los de antes van en elsewhere y los de después en despues", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 10, sellos: [deBeto(4, 4_000), sello(5, 5_000, { listHash: LISTA }), deBeto(6, 5_000), deBeto(9, 9_000)] }]);
+    const got = await sealsOnChain(ANA, VIGENTE, RPC, suyo(5, 5_000));
+    expect(got?.elsewhere?.map((r) => r.id)).toEqual(["4"]);
+    expect(got?.despues?.map((r) => r.id)).toEqual(["9", "6"]);
+  });
+
+  it("si no se pueden leer los ganadores, el aviso de la otra cuenta sigue", async () => {
+    const red = rpcFalso([{ contractId: VIGENTE, nextId: 6, sellos: [deBeto(4, 4_000), sello(5, 5_000, { listHash: LISTA, winners: [0] })] }]);
+    // La instancia y los sellos contestan. El pedido de los ganadores, no.
+    let van = 0;
+    vi.stubGlobal("fetch", async (...x: Parameters<typeof fetch>) => (++van > 2 ? new Response("", { status: 500 }) : red.fetch(...x)));
+    const got = await sealsOnChain(ANA, VIGENTE, RPC, suyo(5, 5_000));
+    expect(van).toBeGreaterThan(2);
+    expect(got?.elsewhere?.map((r) => r.id)).toEqual(["4"]);
+    expect(got?.raffles.map((r) => [r.id, r.winners])).toEqual([["5", undefined]]);
+  });
+
+  it("los compara como números: el 10 vino después del 9", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 12, sellos: [sello(9, 9_000, { listHash: LISTA }), deBeto(10, 9_500)] }]);
+    const got = await sealsOnChain(ANA, VIGENTE, RPC, suyo(9, 9_000));
+    expect([got?.elsewhere, got?.despues?.map((r) => r.id)]).toEqual([[], ["10"]]);
+  });
+
+  it("de un sorteo que el contrato ya no guarda no se sabe el número: decide la hora del sello", async () => {
+    instalar([{ contractId: VIGENTE, nextId: 10, sellos: [deBeto(4, 6_999), deBeto(6, 7_000), deBeto(8, 8_000)] }]);
+    const got = await sealsDelHistorial({ hash: "e".repeat(64), hashInterior: "e".repeat(64), contractId: VIGENTE, organizer: ANA, listHash: LISTA, count: 10, numWinners: 1, round: 1_000_007, meta: "", closedAt: 7_000, ledger: 9 }, "testnet");
+    expect(got?.elsewhere?.map((r) => r.id)).toEqual(["4"]);
+    expect(got?.despues?.map((r) => r.id)).toEqual(["8", "6"]);
+  });
+});
+
+describe("un sorteo más viejo que lo que se alcanza a leer", () => {
+  const LISTA = "ab".padStart(64, "0"), ULTIMO = SCAN_MAX + 2;
+  const suyo = (id: number, sealedAt: number) => ({ id: String(id), organizer: ANA, listHash: LISTA, count: 10, round: 1_000_000 + id, sealedAt });
+  /** Se leen del 3 al 2.002: el 1 y el 2 quedan antes. */
+  const contrato = (...sellos: SelloFalso[]): void => void instalar([{ contractId: VIGENTE, nextId: ULTIMO + 1, sellos }]);
+
+  it("se compara con el sello que ya se leyó, aunque no esté entre los que trae la lectura", async () => {
+    contrato(sello(1, 1_000, { listHash: LISTA }), sello(ULTIMO, 9_000, { listHash: LISTA }), sello(ULTIMO - 1, 8_000, { organizer: BETO, listHash: LISTA }), sello(ULTIMO - 2, 7_000, { organizer: BETO, round: 1_000_010 }));
+    const got = await sealsOnChain(ANA, VIGENTE, RPC, suyo(1, 1_000));
+    expect(got?.raffles.filter((r) => r.listHash === LISTA).map((r) => r.id)).toEqual([String(ULTIMO)]);
+    expect(got?.despues?.map((r) => r.id)).toEqual([String(ULTIMO - 1)]);
+    expect(got?.cercanos?.map((r) => r.id)).toEqual([String(ULTIMO - 2)]);
+  });
+
+  it("dice que la lectura quedó cortada, también si el sorteo entró en lo que se leyó", async () => {
+    contrato(sello(2, 2_000, { listHash: LISTA }), sello(3, 3_000, { listHash: LISTA }));
+    expect(await sealsOnChain(ANA, VIGENTE, RPC, suyo(2, 2_000))).toMatchObject({ truncated: true });
+    expect(await sealsOnChain(ANA, VIGENTE, RPC, suyo(3, 3_000))).toMatchObject({ truncated: true });
+    instalar([{ contractId: VIGENTE, nextId: SCAN_MAX + 1, sellos: [sello(1, 1_000, { listHash: LISTA })] }]);
+    expect(await sealsOnChain(ANA, VIGENTE, RPC, suyo(1, 1_000))).toMatchObject({ truncated: false });
+  });
+
+  it("uno del historial que no está entre los leídos, con la lectura cortada, tampoco se da por mirado", async () => {
+    const leido = { hash: "e".repeat(64), hashInterior: "e".repeat(64), contractId: VIGENTE, organizer: ANA, listHash: LISTA, count: 10, numWinners: 1, round: 1_000_001, meta: "", closedAt: 1_000, ledger: 9 };
+    contrato();
+    expect(await sealsDelHistorial(leido, "testnet")).toMatchObject({ raffles: [], truncated: true });
+    instalar([{ contractId: VIGENTE, nextId: 9, sellos: [] }]);
+    expect(await sealsDelHistorial(leido, "testnet")).toMatchObject({ raffles: [], truncated: false });
+  });
+});
+
 describe("con un solo contrato todo queda como estaba", () => {
   it("sealsOfAccount da lo mismo que sealsOnChain", async () => {
     instalar([

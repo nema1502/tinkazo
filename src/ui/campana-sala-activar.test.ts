@@ -259,7 +259,154 @@ describe("un borrador sin firma", () => {
     expect(enviado.organizadora).toBe(ORIGEN);
   });
 
-  it("si la campaña ya se activó con otro horario, lo dice, no reintenta sola y ofrece escribirle a Tinkazo", async () => {
+  it("si la campaña ya se activó con otro horario, lo dice y el botón lleva a Tus campañas, sin perder el borrador del pago", async () => {
+    const x = armar();
+    x.m.red = "mainnet";
+    const listas: string[] = [];
+    const suya = { evento: (JSON.parse(borradorDe()) as { evento: string }).evento, empresa: "Casa Andina", zona: "America/La_Paz", abreMs: AHORA + 3_600_000, cierraMs: AHORA + 7_200_000, sorteoMs: AHORA + 9_000_000, estado: "activada" as const };
+    x.m.deps.tus = {
+      alAbrir: () => false,
+      disponible: async () => true,
+      listar: async (sesion) => (listas.push(sesion), { ok: true, campanas: [suya] }),
+    } as NonNullable<typeof x.m.deps.tus>;
+    const p = nuevoPanel(x.m);
+    await suelta(8);
+    await eligiendo(x, p, borradorDe());
+    expect(texto(p, "#cpo-aviso")).toBe("");
+    x.respuestas.push(falla("otra-hora"));
+    // Como lo deja crear-campana.html: guardado en este navegador.
+    x.m.almacen.setItem(CLAVE_DEL_BORRADOR, borradorDe());
+    boton(p, "Pagar 2,40").click();
+    await suelta(10);
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Ver tus campañas"]);
+    expect(botonesDe(p)).toContain("Escribir a Tinkazo");
+    boton(p, "Escribir a Tinkazo").click();
+    expect(x.irA[0]).toMatch(/^mailto:hola@tinkazo\.app\?subject=/u);
+    const antes = guardado(x.m);
+    expect(antes).not.toBeNull();
+    boton(p, "Ver tus campañas").click();
+    await suelta(10);
+    expect(listas).toEqual(["token-de-prueba"]);
+    expect(vistaDe(p)).toBe("tus");
+    expect(p.raiz.textContent).toContain("Casa Andina");
+    expect(guardado(x.m)).toBe(antes);
+    expect(x.activaciones).toHaveLength(1);
+  });
+
+  /** Llega a la tarjeta de otro horario, con la lista que conteste `tus`. */
+  async function enOtroHorario(tus: () => unknown): Promise<{ x: Mundillo; p: Panel }> {
+    document.body.innerHTML = "";
+    cerrarTodos();
+    const x = armar();
+    x.m.red = "mainnet";
+    x.m.deps.tus = { alAbrir: () => false, disponible: async () => true, listar: async () => tus() } as unknown as NonNullable<typeof x.m.deps.tus>;
+    const p = nuevoPanel(x.m);
+    await suelta(8);
+    await eligiendo(x, p);
+    x.respuestas.push(falla("otra-hora"));
+    x.m.almacen.setItem(CLAVE_DEL_BORRADOR, borradorDe());
+    boton(p, "Pagar 2,40").click();
+    await suelta(10);
+    return { x, p };
+  }
+  const suyaDe = (): string => (JSON.parse(borradorDe()) as { evento: string }).evento;
+  const campanaDe = (evento: string, estado: "activada" | "terminada", cierra = 7_200_000) => ({ evento, estado, empresa: "Casa Andina", zona: "America/La_Paz", abreMs: AHORA + 3_600_000, cierraMs: AHORA + cierra, sorteoMs: AHORA + 9_000_000 });
+
+  it("con otro horario, si esa campaña ya no está para usarla, lo dice con su código y el botón es escribir a Tinkazo", async () => {
+    for (const campanas of [[], [campanaDe(suyaDe(), "terminada")], [campanaDe(suyaDe(), "activada", -1)], [campanaDe("otra-campana-x1y2", "activada")]]) {
+      const { x, p } = await enOtroHorario(() => ({ ok: true, campanas }));
+      boton(p, "Ver tus campañas").click();
+      await suelta(10);
+      expect(vistaDe(p)).toBe("previa");
+      expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario");
+      expect(texto(p, "#cpo-linea")).toMatch(/^Tu pago está a salvo, pero la campaña con la hora de antes ya no se puede usar acá\. Escribinos a hola@tinkazo\.app con el código \d+\.$/u);
+      expect(texto(p, "#cpo-aviso")).toBe("");
+      expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+      expect(botonesDe(p)).not.toContain("Ver tus campañas");
+      expect(guardado(x.m)).not.toBeNull();
+    }
+  });
+
+  it("con otro horario y muchas campañas, la suya aparece aunque haya otras antes", async () => {
+    const otras = [1, 2, 3, 4].map((n) => ({ ...campanaDe(`otra-campana-x1y${n}`, "activada"), abreMs: AHORA + n }));
+    const { p } = await enOtroHorario(() => ({ ok: true, campanas: [...otras, { ...campanaDe(suyaDe(), "activada"), empresa: "La de antes" }] }));
+    boton(p, "Ver tus campañas").click();
+    await suelta(10);
+    expect(vistaDe(p)).toBe("tus");
+    expect(p.raiz.textContent).toContain("La de antes");
+    // Es la primera, la marcada y la del botón grande, aunque otra abra antes.
+    expect($<HTMLElement>(p, "#cpo-tus li")?.dataset.evento).toBe(suyaDe());
+    expect($<HTMLElement>(p, ".cpo-tus-primera")?.dataset.evento).toBe(suyaDe());
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Usar La de antes en esta compu"]);
+  });
+
+  it("con otro horario, si esa campaña todavía no se puede preparar, la tarjeta dice desde cuándo y sigue con su código", async () => {
+    const lejos = { ...campanaDe(suyaDe(), "activada"), abreMs: AHORA + 5 * 86_400_000, cierraMs: AHORA + 5 * 86_400_000 + 3_600_000, sorteoMs: AHORA + 5 * 86_400_000 + 7_200_000 };
+    const { x, p } = await enOtroHorario(() => ({ ok: true, campanas: [campanaDe("otra-campana-x1y2", "activada"), lejos] }));
+    boton(p, "Ver tus campañas").click();
+    await suelta(10);
+    expect(vistaDe(p)).toBe("previa");
+    expect(texto(p, "#cpo-linea")).toMatch(/^Se puede preparar desde el .+\. Tu pago está a salvo y quedó con la hora de antes\. Para cambiarla, escribinos a hola@tinkazo\.app con el código \d+\.$/u);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+    expect(botonesDe(p)).not.toContain("Ver tus campañas");
+    expect(guardado(x.m)).not.toBeNull();
+  });
+
+  it("con otro horario, si la lista de campañas está apagada, la tarjeta sigue con su código y con Escribir a Tinkazo", async () => {
+    const { p } = await enOtroHorario(() => ({ ok: false, motivo: "apagada" }));
+    boton(p, "Ver tus campañas").click();
+    await suelta(10);
+    expect(vistaDe(p)).toBe("previa");
+    expect(texto(p, "#cpo-linea")).toMatch(/con el código \d+\.$/u);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+  });
+
+  it.each(["antes de preguntar", "al preguntar"])("con otro horario y la sesión vencida %s, el botón pasa a ser entrar con Google, y al volver sigue sola", async (cuando) => {
+    const { x, p } = await enOtroHorario(() => ({ ok: false, motivo: "sesion" }));
+    if (cuando === "antes de preguntar") x.sesion = null;
+    boton(p, "Ver tus campañas").click();
+    await suelta(10);
+    expect(texto(p, "#cpo-h")).toBe("Entrá de nuevo con Google");
+    expect(texto(p, "#cpo-linea")).toBe("Tu sesión venció. Tu pago está a salvo.");
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Entrar con Google"]);
+    expect(guardado(x.m)).not.toBeNull();
+    x.sesion = "token-nuevo";
+    x.respuestas.push(falla("otra-hora"));
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: ORIGEN }));
+    await vi.waitFor(() => expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario"));
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Ver tus campañas"]);
+  });
+
+  it("con otro horario, si no se pudo mirar la lista, la tarjeta sigue con su código y con Escribir a Tinkazo", async () => {
+    const casos: [Awaited<ReturnType<NonNullable<Mundo["deps"]["tus"]>["listar"]>>, string][] = [
+      [{ ok: false, motivo: "sin-funcion" }, "No pudimos mirar tus campañas. Probá de nuevo."],
+      [{ ok: false, motivo: "limite" }, "Sin conexión. Probá de nuevo."],
+    ];
+    for (const [respuesta, dicho] of casos) {
+      let ahora: unknown = respuesta;
+      const { x, p } = await enOtroHorario(() => ahora);
+      const linea = texto(p, "#cpo-linea");
+      expect(linea).toMatch(/con el código \d+\.$/u);
+      boton(p, "Ver tus campañas").click();
+      await suelta(10);
+      expect(vistaDe(p)).toBe("previa");
+      expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario");
+      expect(texto(p, "#cpo-linea")).toBe(linea);
+      expect(texto(p, "#cpo-aviso")).toBe(dicho);
+      expect(botonesDe(p)).toContain("Escribir a Tinkazo");
+      expect(guardado(x.m)).not.toBeNull();
+      // El mismo botón vuelve a probar, y cuando la campaña aparece lleva a la lista.
+      ahora = { ok: true, campanas: [campanaDe(suyaDe(), "activada")] };
+      boton(p, "Ver tus campañas").click();
+      await suelta(10);
+      expect(vistaDe(p)).toBe("tus");
+      expect(texto(p, "#cpo-aviso")).toBe("");
+      expect(x.activaciones).toHaveLength(1);
+    }
+  });
+
+  it("donde Tus campañas no está, con otro horario el botón es escribirle a Tinkazo, y no reintenta sola", async () => {
     const x = armar();
     const p = nuevoPanel(x.m);
     await eligiendo(x, p);
@@ -267,7 +414,7 @@ describe("un borrador sin firma", () => {
     boton(p, "Pagar 2,40").click();
     await suelta(10);
     expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario");
-    expect(texto(p, "#cpo-linea")).toMatch(/^Tu pago está a salvo\. La campaña con la hora de antes sigue en Tus campañas, lista para usar\. Para cambiarle la hora, escribinos a hola@tinkazo\.app con el código \d+\.$/u);
+    expect(texto(p, "#cpo-linea")).toMatch(/^Tu pago está a salvo y quedó con la hora de antes\. Para cambiarla, escribinos a hola@tinkazo\.app con el código \d+\.$/u);
     expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
     boton(p, "Escribir a Tinkazo").click();
     expect(x.irA[0]).toMatch(/^mailto:hola@tinkazo\.app\?subject=/u);
@@ -698,6 +845,24 @@ describe("pagar y activarse sola", () => {
     expect(vistaDe(p)).toBe("previa");
     expect(p.raiz.hasAttribute("data-borrador")).toBe(false);
     expect(texto(p, "#cpo-aviso").length).toBeGreaterThan(0);
+  });
+
+  it("con el cupo del día lleno por ese evento o esa cuenta, el aviso trae la tecla que abre el correo. Con otro motivo, no", async () => {
+    for (const [motivo, escribe] of [["cupo-evento", true], ["cupo-cuenta", true], ["cupo-campanas", false], ["red", false]] as const) {
+      const x = armar({ red: { tipo: "pagada", suma: d(1.9) } });
+      x.m.deps.crear = async () => ({ ok: false, motivo });
+      const p = nuevoPanel(x.m);
+      await eligiendo(x, p);
+      await vi.waitFor(() => expect(texto(p, "#cpo-aviso").length, motivo).toBeGreaterThan(0));
+      expect(botonesDe(p).includes("Escribir a Tinkazo"), motivo).toBe(escribe);
+      // La principal sigue siendo una sola: volver a probar.
+      expect(principales(p), motivo).toHaveLength(1);
+      if (!escribe) continue;
+      boton(p, "Escribir a Tinkazo").click();
+      const correo = new URL(x.irA.at(-1) as string);
+      expect([correo.protocol, correo.pathname]).toEqual(["mailto:", "hola@tinkazo.app"]);
+      expect(correo.searchParams.get("subject")).toContain((JSON.parse(borradorDe()) as { evento: string }).evento);
+    }
   });
 
   it("no pide activar dos veces aunque el cobro avise más de una vez", async () => {

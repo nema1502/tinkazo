@@ -537,7 +537,7 @@ describe("lo que no se deja hacer", () => {
     expect((await m.abrir("devfest", salon)).status).toBe(200);
   });
 
-  it("gastar además las reescrituras de ese wifi con pedidos sin permiso no le saca a quien organiza cómo dejarlo abierto", async () => {
+  it("gastar además las reescrituras de ese wifi no le saca a quien organiza cómo dejarlo abierto", async () => {
     const m = mundo();
     const e = await m.enlace();
     const t = await m.tomar("devfest", e);
@@ -552,10 +552,17 @@ describe("lo que no se deja hacer", () => {
     expect(await confirmar()).toBe(204);
     reloj += 11_000;
     expect((await m.abrir("devfest", salon)).status).toBe(200);
+    // Ahora alguien de ese wifi las gasta de verdad, con enlaces suyos.
+    for (let quedan = 299; quedan > 0; ) {
+      const suyo = await m.enlace();
+      for (let j = 0; j < 50 && quedan > 0; j++, quedan--) {
+        expect((await m.llamar("PUT", `/v1/${suyo.id}`, { permiso: suyo.borrar, ip: salon, cuerpo: new Uint8Array([1]) })).status).toBe(204);
+      }
+    }
     // Lo que le queda es de su enlace y tiene su propio tope: tampoco por ahí se escribe sin fin.
-    for (let i = 1; i < TOPES_DE_NOMBRES.mover.max; i++) expect(await confirmar()).toBe(204);
+    for (let i = 0; i < TOPES_DE_NOMBRES.mover.max; i++) expect(await confirmar()).toBe(204);
     expect(await confirmar()).toBe(429);
-    // Y cada una cuenta en el tope del día, que es de todos: con ese lleno, tampoco.
+    // Y cada una cuenta en el tope del día, que es de todos: con ese lleno, tampoco. Los pedidos sin permiso no contaron ahí.
     const delDia = m.almacen.bases().get("cupos");
     expect(delDia?.prepare("SELECT n FROM cuotas WHERE dia LIKE 'r:%'").all()).toEqual([{ n: 300 + TOPES_DE_NOMBRES.mover.max }]);
     delDia?.prepare("UPDATE cuotas SET n = 20000 WHERE dia LIKE 'r:%'").run();

@@ -29,8 +29,7 @@
 // falla y los errores pasan por prueba-local/redactar.mjs: sin sesiones, tokens, autorizaciones ni semillas. Se niega a
 // correr contra otra cosa que 127.0.0.1 o localhost. Fuera del portero local, sale solo a la red de prueba, con la política
 // de prueba-local/red-de-prueba.mjs (el corredor ya la carga; a mano, la pone este programa): lee las cuentas públicas de
-// .prueba.json, sus saldos, la transacción y la cuenta creada. Nada en la red principal. El sello (paquete D) tiene su lugar
-// marcado abajo.
+// .prueba.json, sus saldos, la transacción y la cuenta creada. Nada en la red principal.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { request as pedidoHttp } from "node:http";
@@ -462,8 +461,7 @@ async function limpio() {
   // Una sola creación real, para D, con una passkey del autenticador de programa. Antes se pone la retención de la guarda: la
   // consulta de la transacción no sale, así que el portero manda la creación, la red la toma y el portero contesta 202 sin saber
   // que entró. La retención queda puesta hasta que el corredor apaga el portero: la creación cruza el reinicio en el aire y la
-  // tiene que terminar la alarma (fase reinicio, sección 4). Sellar y la consulta del sello (paquete D) todavía no tienen
-  // manejador: si llega uno y esta sección no cambia, esas dos pruebas fallan a propósito.
+  // tiene que terminar la alarma (fase reinicio, sección 4). De sellar y de la consulta del sello, acá solo que sus rutas contestan.
   console.log("\n## 9. crear: una cuenta de verdad en la red de prueba, que queda en el aire");
   const cuentas = cuentasPublicas(JSON.parse(readFileSync(join(AQUI, ".prueba.json"), "utf8")));
   const saldosAntes = await saldosDe([cuentas.patrocinadora, cuentas.desplegador, ...cuentas.selladoras]);
@@ -523,9 +521,9 @@ async function limpio() {
     );
   }
   r = await pedir("POST", "/v1/llave/sellar", { cuerpo: { cuenta: cuentaC(), func: "AAAA", auth: "AAAA" } });
-  ver("sellar (paquete D): todavía 404 no-existe", esError(r, 404, "no-existe"), motivo(r));
+  ver("sellar con algo que no se entiende: 400 forma", esError(r, 400, "forma"), motivo(r));
   r = await pedir("GET", `/v1/llave/sello?cuenta=${cuentaC()}&nonce=1`);
-  ver("la consulta del sello (paquete D): todavía 404 no-existe", esError(r, 404, "no-existe"), motivo(r));
+  ver("la consulta de un sello que nunca llegó: no-recibido", r.estado === 200 && r.json?.estado === "no-recibido", motivo(r));
 
   // ---------- 10. lo que guarda el portero ----------
   console.log("\n## 10. lo que guarda el portero");

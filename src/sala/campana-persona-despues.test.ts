@@ -5,6 +5,7 @@ import { URL_DE_LLAVES_DE_GOOGLE } from "../../workers/sala/src/identidad-google
 import { lineaDePersona } from "../../workers/sala/src/linea-persona";
 import { miEstadoDePersona } from "./celular-persona";
 import { BASE_LOCAL, campanaAbierta, montarMundo, type MundoDeSala, type SalaDeCampana } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -109,7 +110,7 @@ async function sortear(mundo: MundoDeSala, sala: SalaDeCampana, lineas: string[]
   lectura.valor = { sello: { ...sello, sorteado: true }, ganadores: [orden.indexOf(ganadora)] };
   const guardo = await mundo.pedir(ruta(sala, "/campana/resultado"), {
     metodo: "PUT",
-    cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" },
+    cuerpo: { sorteo: SORTEO, comprobante: comprobanteDePrueba(SORTEO) },
     cabeceras: auth(sala),
   });
   expect(guardo.status).toBe(204);

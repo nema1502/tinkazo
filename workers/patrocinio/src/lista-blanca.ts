@@ -6,7 +6,7 @@
  * Orden (de lo más barato a lo más caro, ver README.md):
  *   1. el XDR se entiende y es una transacción común (no un fee-bump, no la versión vieja);
  *   2. una sola operación, sin origen propio, que invoca el contrato oficial con `seal` o `draw`;
- *   3. en `seal`, `organizer` es la cuenta de origen; las autorizaciones son de esa cuenta;
+ *   3. en `seal`, `organizer` es la cuenta de origen y viene su autorización; todas las autorizaciones son de esa cuenta;
  *   (sin memo; el memo no se paga ni se acepta)
  *   4. tiene datos de recursos, sin entradas para restaurar y por debajo del tope;
  *   5. ventana de tiempo corta;
@@ -249,11 +249,15 @@ export async function evaluar(xdrBase64: string, r: ReglasLista): Promise<Veredi
   } else {
     sorteo = u64EnTexto(args[0]?.value);
   }
+  if (metodo === "seal" && sinAutorizacion(leida)) return rechazo("no-permitida", "sin-autorizacion");
   const c = await comprobarElSobre(xdrBase64, leida, origen, r);
   if (!c.ok) return c;
   const { hash, resourceFee, feeDeclarado, venceS } = c;
   return { ok: true, tx: { hash, cuenta, metodo, resourceFee, feeDeclarado, venceS, ganadores, sello, sorteo } };
 }
+
+/** Si no trae ninguna autorización: una llamada que pide el permiso de una cuenta no se hace sin ella. */
+export const sinAutorizacion = ({ invocacion }: LlamadaDelSobre): boolean => invocacion.auth.length === 0;
 
 /** Los pasos 4 a 6, con las autorizaciones: iguales para cualquier llamada que se pague. */
 export async function comprobarElSobre(

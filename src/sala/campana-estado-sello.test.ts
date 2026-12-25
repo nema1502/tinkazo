@@ -23,6 +23,7 @@ import {
   type PersonaDePrueba,
   type SalaDeCampana,
 } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -37,7 +38,7 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
 const AHORA = Date.UTC(2026, 10, 22, 15, 0, 0);
 const RONDA = 40_000_000;
 const SORTEO = "123456789";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
 const TOKEN_AJENO = "A".repeat(22);
 
 interface Estado {

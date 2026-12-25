@@ -11,7 +11,7 @@ import { Address, StrKey, scValToNative, type xdr } from "@stellar/stellar-sdk/b
 import { FLAG_DURABLE_KEY, MAX_DEVICES, MAX_PLACES } from "../../../src/protocol/v3/constantes";
 import { eventId } from "../../../src/protocol/v3/direccion";
 import { APERTURA, PRIMERA_TANDA, SELLO, type Tipo, nombreEnLaRed } from "../../../src/stellar/v3/forma";
-import { type MotivoRechazo, type Rechazo, type ReglasLista, bytesDe, comprobarElSobre, esDelContrato, hex, leerLlamada, origenDe, rechazo } from "./lista-blanca";
+import { type MotivoRechazo, type Rechazo, type ReglasLista, bytesDe, comprobarElSobre, esDelContrato, hex, leerLlamada, origenDe, rechazo, sinAutorizacion } from "./lista-blanca";
 import { horaDeLaRonda } from "./sello-tarde";
 
 /** Cuánto dura un evento como mucho, desde que se abre. */
@@ -198,6 +198,7 @@ export async function evaluarV3(xdrBase64: string, r: ReglasLista): Promise<{ ok
   const v = leerLlamadaV3(String(leida.llamada.functionName), leida.llamada.args, r.ahoraS);
   if (!v.ok) return rechazo(v.motivo, v.detalle);
   if ("por" in v.llamada && v.llamada.por !== origen.cuenta) return rechazo("no-permitida", "organizador");
+  if ("por" in v.llamada && sinAutorizacion(leida)) return rechazo("no-permitida", "sin-autorizacion");
   const s = await comprobarElSobre(xdrBase64, leida, origen, r);
   if (!s.ok) return s;
   return { ok: true, tx: { hash: s.hash, cuenta: origen.cuenta, resourceFee: s.resourceFee, venceS: s.venceS, llamada: v.llamada } };

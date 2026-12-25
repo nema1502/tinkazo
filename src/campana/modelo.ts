@@ -5,6 +5,7 @@
 
 import { sinNadaQueSeVea, sinSustitutosSueltos, stripInvisibles } from "../invisibles";
 import { network } from "../stellar/config";
+import { CAMINO_DEL_COMPROBANTE } from "./camino-comprobante";
 import { TEXTOS_DEL_PREMIO } from "./textos-del-premio";
 
 /** Tipos de pasos que una empresa puede pedir. */
@@ -301,7 +302,7 @@ export function leerCampana(x: unknown): LecturaDeCampana {
   if (typeof contrato !== "string" && contrato !== null) return contrato;
   const promo = leerCampoOpcional(x.promo, /^\d+$/u, "promo");
   if (typeof promo !== "string" && promo !== null) return promo;
-  const comprobante = leerCampoOpcional(x.comprobante, /^\/verificar\.html(?:[?#].*)?$/u, "comprobante");
+  const comprobante = leerCampoOpcional(x.comprobante, CAMINO_DEL_COMPROBANTE, "comprobante");
   if (typeof comprobante !== "string" && comprobante !== null) return comprobante;
   return {
     ok: true,

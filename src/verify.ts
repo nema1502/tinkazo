@@ -19,7 +19,7 @@ import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
-import { anclaDe, premioDe, revisarComprobante, type Revision } from "./protocol/verificacion";
+import { anclaDe, premioDe, revisarComprobante, type Revision, type Sello } from "./protocol/verificacion";
 import { contratoV3Activo } from "./stellar/v3/bandera";
 import { hayModoOficial, network, shortAddress, txUrl, urlForMode } from "./stellar/config";
 import { cargaOpcional } from "./carga-opcional";
@@ -44,7 +44,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { cuantosGanaron } from "./ui/varios-sin-sello";
-import { botonDelOtro, enlaceDelOtro, queSeSorteo } from "./otro-sorteo";
+import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
@@ -708,7 +708,7 @@ function contar(proof: Proof, r: Revision): void {
         decirElVerde();
       }, ESPERA_DE_LOS_SELLOS_MS);
     }
-    if (atestiguado) void (delHistorial ? cargarSellosDelHistorial(proof, delHistorial) : cargarSellos(proof)).finally(mirados);
+    if (atestiguado) void (delHistorial ? cargarSellosDelHistorial(proof, delHistorial) : cargarSellos(proof, sello)).finally(mirados);
     else mirados();
     // Con el sello del historial, la noche sale del historial de la red: el contrato ya no la guarda. Son muchos
     // pedidos, así que solo para un comprobante que dice ser una tanda de un evento (trae sus hermanas).
@@ -814,7 +814,9 @@ const SEALS_SHOWN = 100;
  * Los otros sellos que se leyeron, para volver a pintarlos en otro idioma, y cuál es el de este comprobante. El del historial puede no
  * estar entre ellos, y su número es el que tiene en el contrato y no el del enlace, que ahí no se comprueba. Vacío si ya no está.
  */
-let sellos: { proof: Proof; found: ChainHistory; propio: Pick<ChainRaffle, "id" | "listHash" | "count"> | undefined } | null = null;
+let sellos: { proof: Proof; found: ChainHistory; propio: Pick<ChainRaffle, "id" | "listHash" | "count">; tope: number } | null = null;
+/** No se pudieron leer: se dice en su línea, sin tocar el veredicto. */
+let sellosSinMirar = false;
 /** La misma lista, sellada más de una vez (por la misma cuenta o por otra): el verde baja a amarillo. */
 let sellosRepetidos = false;
 
@@ -871,22 +873,27 @@ async function ofrecerLosOtros(proof: Proof): Promise<void> {
  * veredicto, y la señal fuerte se marca sola: otro sello con la misma huella
  * de lista que este.
  *
- * No afirma nada que no pueda comprobar. Si el RPC no contesta, la sección no
- * aparece: decir "hay uno solo" sin haber podido mirar sería peor que callar.
+ * No afirma nada que no pueda comprobar. Si el RPC no contesta, la sección dice
+ * que no se pudo mirar: callar parecería que se miró y no había nada.
  * Solo se llama con un contrato oficial (`contar`): de uno ajeno no se lee nada.
  */
-async function cargarSellos(proof: Proof): Promise<void> {
+async function cargarSellos(proof: Proof, sello: Sello | null): Promise<void> {
   try {
-    const { sealsOf } = await import("./stellar/seals");
-    const found = await sealsOf(proof);
-    if (!found || found.raffles.length === 0) return nocheSinMirar();
-    sellos = { proof, found, propio: found.raffles.find((r) => r.id === String(proof.id ?? "")) };
+    if (!sello) return nocheSinMirar();
+    const { sealsOf, SCAN_MAX } = await import("./stellar/seals");
+    const found = await sealsOf(proof, sello);
+    if (!found) throw new Error("sin leer");
+    // Sin ninguno de la cuenta, ni el suyo, solo hay algo que decir si la lectura quedó cortada o si hay uno de otra.
+    if (!found.raffles.length && !found.truncated && !found.elsewhere?.length && !found.despues?.length) return nocheSinMirar();
+    // Contra el sello que ya se leyó para el veredicto: el suyo puede ser más viejo que lo que trae esta lectura.
+    sellos = { proof, found, propio: sello, tope: SCAN_MAX };
     // El texto de por qué se muestran los sellos es el de la noche: se espera a que bajen sus textos.
     if (cargaDeLaNoche) await cargaDeLaNoche;
     pintarSellos();
-    if (actual) void cargarNoche(proof, actual.r, { todos: found.raffles, truncated: found.truncated });
+    if (!found.raffles.length) nocheSinMirar();
+    else if (actual) void cargarNoche(proof, actual.r, { todos: found.raffles, truncated: found.truncated });
   } catch {
-    /* sin RPC no se muestran los sellos: callar es más honesto que suponer */
+    decirQueNoSeMiro(sello?.listHash);
     nocheSinMirar();
   }
 }
@@ -900,17 +907,24 @@ async function cargarSellos(proof: Proof): Promise<void> {
 async function cargarSellosDelHistorial(proof: Proof, h: SelloDelHistorial): Promise<void> {
   if (HUELLAS_DE_EJEMPLO.has(h.listHash)) return;
   try {
-    const { sealsDelHistorial } = await import("./stellar/seals");
+    const { sealsDelHistorial, SCAN_MAX } = await import("./stellar/seals");
     const found = await sealsDelHistorial(h, String(proof.net));
-    if (!found) return;
+    if (!found) throw new Error("sin leer");
     const repetida = found.raffles.some((r) => r.listHash === h.listHash && r.id !== found.suNumero);
-    if (!repetida && !found.elsewhere?.length && !cercanosParaAvisar(found.cercanos ?? []).length) return;
-    sellos = { proof, found, propio: { id: found.suNumero ?? "", listHash: h.listHash, count: h.count } };
+    if (!repetida && !found.truncated && !found.elsewhere?.length && !found.despues?.length && !cercanosParaAvisar(found.cercanos ?? []).length) return;
+    sellos = { proof, found, propio: { id: found.suNumero ?? "", listHash: h.listHash, count: h.count }, tope: SCAN_MAX };
     if (cargaDeLaNoche) await cargaDeLaNoche;
     pintarSellos();
   } catch {
-    /* sin poder leer el contrato no se afirma nada: queda lo comprobado */
+    decirQueNoSeMiro(h.listHash);
   }
+}
+
+/** No se pudo leer el contrato: queda lo comprobado y se dice que esto no se miró. De la lista de ejemplo no hacía falta mirar nada. */
+function decirQueNoSeMiro(listHash: string | undefined): void {
+  if (sellos || (listHash !== undefined && HUELLAS_DE_EJEMPLO.has(listHash))) return;
+  sellosSinMirar = true;
+  pintarSellos();
 }
 
 /**
@@ -1026,13 +1040,18 @@ function pintarNoche(): void {
 
 /** Pinta los otros sellos. Se vuelve a llamar al cambiar de idioma: antes el aviso volvía al texto por defecto. */
 function pintarSellos(): void {
-  if (!sellos) return;
-  const { found, propio: self } = sellos;
   const box = $("sec-seals");
-  const mine = self?.id ?? "";
+  if (!sellos) {
+    // Va a la vista, afuera de la sección, que en la cara nueva está plegada.
+    $("v-otros").textContent = sellosSinMirar ? t("otroSinMirar") : "";
+    $("v-otros").hidden = !sellosSinMirar;
+    return;
+  }
+  const { found, propio: self, tope } = sellos;
+  const mine = self.id;
   // La lista de ejemplo la sella cualquiera que prueba el sitio con su
   // cuenta: que se repita no dice nada, y alarmar por eso sería mentir.
-  if (self && HUELLAS_DE_EJEMPLO.has(self.listHash)) {
+  if (HUELLAS_DE_EJEMPLO.has(self.listHash)) {
     $("v-seals-since").textContent = t("vSealsAll");
     $("v-seals-list").innerHTML = "";
     $("v-seals-why").textContent = t("vSealsEjemplo");
@@ -1044,9 +1063,9 @@ function pintarSellos(): void {
   // débil, porque puede ser otro sorteo del mismo evento, pero es también lo
   // que queda si alguien reordena los nombres para cambiar la huella: el
   // protocolo no ordena la lista (protocolo.md §1), así que eso alcanza.
-  const again = (id: string, listHash: string): boolean => !!self && id !== mine && listHash === self.listHash;
+  const again = (id: string, listHash: string): boolean => id !== mine && listHash === self.listHash;
   const sameCount = (id: string, listHash: string, count: number): boolean =>
-    !!self && id !== mine && listHash !== self.listHash && count === self.count;
+    id !== mine && listHash !== self.listHash && count === self.count;
   const flagged = (r: { id: string; listHash: string; count: number }): boolean =>
     again(r.id, r.listHash) || sameCount(r.id, r.listHash, r.count);
   const shown = found.raffles.filter((r, i) => i < SEALS_SHOWN || r.id === mine || flagged(r));
@@ -1055,15 +1074,17 @@ function pintarSellos(): void {
 
   $("v-seals-since").textContent =
     found.truncated || shown.length < found.raffles.length ? t("vSealsMany") : t("vSealsAll");
-  // La misma lista, sellada por otra cuenta: va primero y en rojo. Después, otra
-  // cuenta con la misma cantidad de gente casi a la misma hora: la misma jugada
-  // con la lista reordenada.
+  // La misma lista, sellada antes por otra cuenta: va primero y en rojo. Después,
+  // otra cuenta con la misma cantidad de gente casi a la misma hora: la misma jugada
+  // con la lista reordenada. Y la misma lista sellada después por otra cuenta es una
+  // sola línea sin color, sean cuantos sean: eso lo puede hacer cualquiera.
   const fuera = found.elsewhere ?? [];
   const cerca = cercanosParaAvisar(found.cercanos ?? []);
   const ajena = (r: ChainRaffle, clave: string, fuerte: boolean): string =>
     `<p class="entity" style="font-weight:800${fuerte ? ";color:var(--magenta-ink)" : ""}">⚠ #${esc(r.id)}: ${esc(t(clave))}, ` +
     `${esc(r.organizer.slice(0, 4))}…${esc(r.organizer.slice(-4))}, ${esc(t("vSealsRound"))} ${r.round}</p>`;
-  const fueraHtml = fuera.map((r) => ajena(r, "vSealsElsewhere", true)).join("") + cerca.map((r) => ajena(r, "vSealsNear", false)).join("");
+  const fueraHtml = fuera.map((r) => ajena(r, "vSealsElsewhere", true)).join("") + cerca.map((r) => ajena(r, "vSealsNear", false)).join("") +
+    (found.despues?.length ? `<p class="note">${esc(t("otroDespues"))}</p>` : "");
   $("v-seals-list").innerHTML = fueraHtml + shown
     .map((r) => {
       const yo = r.id === mine;
@@ -1087,17 +1108,24 @@ function pintarSellos(): void {
   // lista se repite, eso va primero. Con la noche a la vista, el texto de siempre
   // promete también la noche. Con la noche apagada, el de siempre.
   const porQue = laNoche ? "vSealsWhyNoche" : "vSealsWhy";
-  $("v-seals-why").textContent = fuera.length
+  // Con la lectura cortada no se dice que están todos: se dice hasta dónde se miró. La calla solo una repetición con su aviso. Un sello
+  // posterior de otra cuenta, que puede poner cualquiera, no la calla: ahí dice entre cuáles se buscó y no que la lista no se repite.
+  const despues = !!found.despues?.length;
+  const mirados = found.truncated && !fuera.length && !repeats ? hastaDondeSeMiro(despues ? "otroMiradosAlgunas" : "otroMirados", tope, t, getLang()) : "";
+  // Los textos de `porQue` dicen que ninguno repite la lista: con uno posterior de otra cuenta a la vista, se dice solo de los suyos.
+  const otrosSuyos = found.raffles.some((r) => r.id !== mine);
+  const aviso = fuera.length
     ? t("vSealsElsewhereWhy")
     : repeats
-    ? t("vSealsAgainWhy")
-    : cerca.length
-      ? t("vSealsNearWhy")
-      : alike
-        ? t("vSealsSameCountWhy")
-        : found.raffles.length > 1
-          ? t(porQue)
-          : t("vSealsOnly");
+      ? t("vSealsAgainWhy")
+      : cerca.length
+        ? t("vSealsNearWhy")
+        : alike
+          ? t("vSealsSameCountWhy")
+          : found.truncated
+            ? ""
+            : t(!otrosSuyos ? "vSealsOnly" : despues ? "otroSuyos" : porQue);
+  $("v-seals-why").textContent = [aviso, mirados].filter(Boolean).join(" ");
   box.style.display = "block";
   // La misma lista sellada otra vez es la forma directa de quedarse con el
   // resultado que conviene: el verde no puede quedar como si nada.

@@ -1,6 +1,6 @@
 import { roundTime, targetRound } from "../protocol/quicknet";
 import { type IntentoDeSello, type Resolucion, esSelloIncierto } from "../stellar/envio";
-import { esDeRed, textoDelError } from "../stellar/errores";
+import { esDeRed, esNoDelPortero, textoDelError } from "../stellar/errores";
 import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
 
 /**
@@ -20,7 +20,8 @@ import { ahoraEnLaRed } from "../stellar/hora-de-la-red";
  * 4. Si el sello falló sin dejar nada por la ronda (`selloSinGrabar`), se prueba
  *    con otra ronda, hasta tres intentos en total, como siempre. Cada ronda nueva
  *    nace un poco más lejos que la anterior (`MAS_LEJOS_POR_INTENTO_S`): si la red
- *    tardó una vez, lo más probable es que vuelva a tardar lo mismo.
+ *    tardó una vez, lo más probable es que vuelva a tardar lo mismo. Lo mismo si
+ *    el portero no lo mandó porque otro sello entró en el medio (`otroEntroAntes`).
  * 5. Si para firmar otra vez hace falta un toque (una billetera que se abre en su
  *    ventana), no se prueba solo: sale el motivo, y sigue la persona con Sellar.
  */
@@ -147,6 +148,12 @@ function corteAntesDeMandar(e: unknown): boolean {
   return esDeRed(e) && !/account-check-network/.test(textoDelError(e));
 }
 
+/**
+ * El portero no mandó el sello porque lo que declara no cuadra con su simulación (`recursos`): casi siempre, otro sello entró mientras se
+ * firmaba este y corrió el número. No gastó ni dejó nada, y se arregla armándolo de nuevo.
+ */
+const otroEntroAntes = (e: unknown): boolean => esNoDelPortero(e) && e.motivo === "recursos";
+
 const dormirDeVerdad = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -232,7 +239,7 @@ export async function sellarSinDuplicar(
         if (p.rondaNueva) ({ round, ts } = p.rondaNueva(MAS_LEJOS_POR_INTENTO_S * otrasRondas));
         continue;
       }
-      if (p.rondaNueva && p.sinGrabar(e) && otrasRondas < OTRAS_RONDAS && puedeRepetir()) {
+      if (p.rondaNueva && (otroEntroAntes(e) || p.sinGrabar(e)) && otrasRondas < OTRAS_RONDAS && puedeRepetir()) {
         otrasRondas++;
         p.avisar?.("otra-ronda");
         await dormir(AVISO_OTRA_RONDA_MS);

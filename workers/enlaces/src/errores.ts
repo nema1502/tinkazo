@@ -155,7 +155,7 @@ export const PISTAS = [
   ...["SDK_CREDITS_INSUFFICIENT", "SDK_BILLING_OVERDUE", "SDK_NETWORK_TIMEOUT", "SDK_COSIGN_REQUEST_NOT_FOUND", "SDK_RATE_LIMITED", "SDK_UNAUTHORIZED", "SDK_SESSION_EXPIRED", "AUTH_RATE_LIMITED"],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((n) => `contrato-${n}` as const),
   // Los motivos del portero del patrocinio.
-  ...["cupo-cuenta", "cupo-ip", "cupo-dia", "fondo", "apagado", "cerrado", "no-permitida", "cuenta-ajena", "origen", "fallaria", "fee-alta", "rechazada", "red", "interno", "sin-sorteos", "config"],
+  ...["cupo-cuenta", "cupo-ip", "cupo-dia", "fondo", "apagado", "cerrado", "no-permitida", "cuenta-ajena", "origen", "fallaria", "fee-alta", "rechazada", "red", "interno", "sin-sorteos", "recursos", "muchos-fallos", "config"],
   // Los motivos de un alta, de un pago y de un premio.
   ...["sesion", "otra-app", "cuenta-de-otro", "sin-acceso", "sin-sortear", "altas-pausadas", "pollar", "intentos", "regla", "sin-patrocinio", "destino", "rechazado", "sin-cuenta", "sin-linea", "sin-cobro", "sin-recibir", "sin-retiro", "secuencia", "vencido", "firma", "otro", "proveedor", "google", "cuentas", "wifi", "wifi-conexion", "ocupado", "forma", "tiempo"],
   // Los errores propios del sitio, por su palabra (`new Error("palabra")`): una prueba compara esta lista con el código.

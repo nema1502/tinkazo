@@ -4,6 +4,7 @@ import { huellaDeLlave, huellaDePersona, listaDeLaCampana, salDeCampana } from "
 import { codigosDeEntrega, lineaDePersona } from "../../workers/sala/src/linea-persona";
 import type { Ejecutar, ValorSql } from "../../workers/sala/src/registro";
 import { campanaDePrueba, firmarParaLaPrueba, montarMundo, type MundoDeSala, type SalaDeCampana } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -20,7 +21,7 @@ const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const CLIENTE = "cliente-de-prueba.apps.example.org";
 const RONDA = 40_000_000;
 const SORTEO = "123456789";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
 const MANO = { identidad: "persona", premio_en_mano: { es: "Auriculares", en: "Headphones" }, premios: ["0", "0"] };
 const llaveDe = (n: number): string => `celular${n}`.padEnd(22, "x");
 const auth = (sala: SalaDeCampana): Record<string, string> => ({ Authorization: `Bearer ${sala.token}` });

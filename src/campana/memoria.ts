@@ -1,3 +1,4 @@
+import { CAMINO_DEL_COMPROBANTE } from "./camino-comprobante";
 import type { Fase } from "./celular";
 import type { Bilingue } from "./modelo";
 
@@ -122,7 +123,8 @@ export function leerMemoria(almacen: Storage | null, sala: string, ahora: number
       cuenta: valor.cuenta,
       fase: valor.fase,
       resultado: valor.resultado,
-      comprobante: valor.comprobante,
+      // Lo escribió este navegador, quizás con una página de antes: solo se usa si lleva a la de comprobar. Lo demás del recuerdo vale igual.
+      comprobante: CAMINO_DEL_COMPROBANTE.test(valor.comprobante ?? "") ? valor.comprobante : null,
       guardado: valor.guardado,
       ...(valor.premio !== undefined
         ? { premio: valor.premio, ...(esPremioRecordado(valor.premioDatos) ? { premioDatos: valor.premioDatos } : {}) }

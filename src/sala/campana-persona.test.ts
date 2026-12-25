@@ -17,6 +17,7 @@ import {
   type MundoDeSala,
   type SalaDeCampana,
 } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -33,7 +34,7 @@ const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const CLIENTE = "cliente-de-prueba.apps.example.org";
 const RONDA = 40_000_000;
 const SORTEO = "123456789";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
 const sub = (n: number): string => `10000000000000000000${n}`;
 const correo = (n: number): string => `persona${n}@example.org`;
 const llaveDe = (n: number, celular = 1): string => `celular${n}-${celular}`.padEnd(22, "x");

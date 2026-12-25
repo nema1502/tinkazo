@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sesionDePrueba } from "./mundo-sala";
 import { roundAt, roundTime } from "../protocol/quicknet";
 import { DOLARES, llaveDe, montarPremios } from "./mundo-premios";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -654,7 +655,7 @@ describe("a las 24 horas, y a los 7 días", () => {
     const sala = `sala:${m.sala.id}`;
     const antes = JSON.stringify(m.mundo.ejecutar(sala, "SELECT k, v FROM sala ORDER BY k"));
     const repetir = (sorteo: string): Promise<Response> =>
-      m.mundo.pedir(`/v1/sala/${m.sala.id}/campana/resultado`, { metodo: "PUT", cuerpo: { sorteo, comprobante: "/verificar.html?x=2" }, cabeceras: { Authorization: `Bearer ${m.sala.token}` } });
+      m.mundo.pedir(`/v1/sala/${m.sala.id}/campana/resultado`, { metodo: "PUT", cuerpo: { sorteo, comprobante: comprobanteDePrueba(sorteo) }, cabeceras: { Authorization: `Bearer ${m.sala.token}` } });
     expect((await repetir("123456789")).status).toBe(204);
     expect(JSON.stringify(m.mundo.ejecutar(sala, "SELECT k, v FROM sala ORDER BY k"))).toBe(antes);
     expect((await repetir("987654321")).status).toBe(409);

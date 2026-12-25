@@ -2,7 +2,7 @@ import { Keypair, Networks } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
 import { APP, LOTE, T0, codigo, montarAltas } from "./altas-prueba";
-import { armar } from "./armar";
+import { armar, conRecursos } from "./armar";
 import { DIA_MS, leerConfig } from "./config";
 import { Cupos } from "./cupos";
 import { MEMORIA_CREDITOS_MS, Pollar, ULTIMO_CREDITOS_MS } from "./pollar";
@@ -103,7 +103,7 @@ describe("el piso de créditos", () => {
     m.pm.caido = true;
     const enviados: string[] = [];
     const red: Red = {
-      simular: async () => ({ ok: true, minResourceFee: 40_000 }),
+      simular: async (x: string) => conRecursos({ ok: true as const, minResourceFee: 40_000 }, x),
       leerCuenta: async () => ({ patrocinador: null, balance: 100_000_000n }),
       enviar: async (x) => (enviados.push(x), { status: "PENDING" }),
       consultar: async () => ({ status: "NOT_FOUND" }),

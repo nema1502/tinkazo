@@ -10,6 +10,7 @@ import type { Ejecutar, ValorSql } from "../../workers/sala/src/registro";
 import { miPremio } from "../campana/cuenta-del-premio";
 import type { Sala } from "./cliente";
 import { campanaDePrueba, firmarParaLaPrueba, montarMundo, type MundoDeSala, type SalaDeCampana } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 const CLIENTE = "cliente-de-prueba.apps.example.org";
 const RONDA = 40_000_000;
@@ -57,7 +58,7 @@ export async function montarPremios(
     expect((await poner("sellada", { sorteo: SORTEO })).status).toBe(204);
     antesDelResultado();
     lectura.valor = { sello: { ...sello, ronda, sorteado: true }, ganadores: [2, 0] };
-    const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" }, cabeceras: auth });
+    const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: comprobanteDePrueba(SORTEO, { net: cambios.red ?? "testnet" }) }, cabeceras: auth });
     expect(guardo.status).toBe(204);
     await mundo.esperarSegundoPlano();
     return [orden[2] as string, orden[0] as string];

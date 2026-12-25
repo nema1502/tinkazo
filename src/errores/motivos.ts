@@ -116,6 +116,8 @@ export const DEL_PORTERO = {
   fallaria: "unknown",
   "fee-alta": "busy",
   rechazada: "busy",
+  recursos: "busy",
+  "muchos-fallos": "porteroFondo",
   red: "rpcDown",
   interno: "rpcDown",
   "sin-sorteos": null,
