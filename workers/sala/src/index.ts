@@ -32,6 +32,9 @@
  *   GET    /v1/sala/<id>/nombres?desde=N   Authorization: Bearer <token>   → 200 [{"n","d","r"?}]
  *   DELETE /v1/sala/<id>/nombres/<n>       Authorization: Bearer <token>   → 204
  *   GET    /v1/sala/<id>/pantalla          WebSocket; el token va en el primer mensaje, no en la dirección
+ *   PUT    /v1/sala/<id>/anuncio           Authorization: Bearer <token>   JSON {"a"}: lo que pasa en la ronda del stand, cifrado con la clave del QR → 204
+ *   GET    /v1/sala/<id>/anuncio           sin token: el último anuncio, o null → 200 {"a"}
+ *   DELETE /v1/sala/<id>/cierre            Authorization: Bearer <token>: la lista se vuelve a abrir y la ronda compartida se olvida → 204
  *   DELETE /v1/sala/<id>                   Authorization: Bearer <token>   → 204 (cierra la sala y borra todo)
  *   GET    /<id>                           la página del celular (HTML, con su CSS y JS adentro)
  *
@@ -182,6 +185,7 @@ import { conSeguridad } from "../../cabeceras";
 import {
   ES_ID,
   ES_TOKEN,
+  MAX_CUERPO_ANUNCIO,
   MAX_CUERPO_CONFIG,
   MAX_CUERPO_EQUIPO,
   MAX_CUERPO_RONDA,
@@ -207,6 +211,7 @@ import {
   intentarAlta,
   iguales,
   origenPermitido,
+  validarAnuncio,
   validarConfigEquipos,
   validarRondaDeSala,
 } from "./logica";
@@ -2412,6 +2417,28 @@ export class Sala extends DurableObject<Env> {
     return { ok: true };
   }
 
+  /** Otra ronda con el mismo QR: la lista se vuelve a abrir y la ronda anterior se olvida, así quien llega ahora no la toma por la suya. */
+  async reabrirLista(token: string): Promise<Resultado> {
+    if (!this.dato("huella")) return { ok: false, motivo: "no-existe" };
+    if (this.esCampana()) return { ok: false, motivo: "campana" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    this.ctx.storage.sql.exec("DELETE FROM sala WHERE k IN ('estado', 'ronda')");
+    return { ok: true };
+  }
+
+  /** La pantalla del stand dice qué pasa en la ronda. Vale el último, y se borra con la sala. Va cifrado: acá no se puede leer. */
+  async anunciar(token: string, anuncio: string): Promise<Resultado> {
+    if (!this.dato("huella")) return { ok: false, motivo: "no-existe" };
+    if (this.esCampana()) return { ok: false, motivo: "campana" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    this.ctx.storage.sql.exec("INSERT INTO sala (k, v) VALUES ('anuncio', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", anuncio);
+    return { ok: true };
+  }
+
+  async anuncio(): Promise<Resultado<{ a: string | null }>> {
+    return this.dato("huella") ? { ok: true, a: this.dato("anuncio") } : { ok: false, motivo: "no-existe" };
+  }
+
   /**
    * Lo que mira el celular del participante, sin token: la lista cifrada, el estado y la ronda compartida. `ns` son los
    * números que siguen en la sala: el celular que ya vio uno que falta sabe que lo quitaron, y su lista queda igual a
@@ -3832,6 +3859,23 @@ const rutas = {
       if (partes.length === 4 && partes[3] === "cierre" && req.method === "POST") {
         const r = await salaDe(id).cerrarLista(bearer(req));
         return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
+      }
+
+      if (partes.length === 4 && partes[3] === "cierre" && req.method === "DELETE") {
+        const r = await salaDe(id).reabrirLista(bearer(req));
+        return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
+      }
+
+      // Lo que pasa en la ronda del stand: lo escribe la pantalla, con el token, y lo lee la página del celular.
+      if (partes.length === 4 && partes[3] === "anuncio" && req.method === "PUT") {
+        const a = validarAnuncio(await leerJson(req, MAX_CUERPO_ANUNCIO));
+        if (a === null) return json({ error: "forma" }, 400, h);
+        const r = await salaDe(id).anunciar(bearer(req), a);
+        return r.ok ? new Response(null, { status: 204, headers: h }) : falla(r, h);
+      }
+      if (partes.length === 4 && partes[3] === "anuncio" && req.method === "GET") {
+        const r = await salaDe(id).anuncio(), sinGuardar = { ...h, "Cache-Control": "no-store" };
+        return r.ok ? json({ a: r.a }, 200, sinGuardar) : falla(r, sinGuardar);
       }
 
       // Lo que mira el celular del participante cada 3 s: la lista cifrada (la clave viaja en el QR), el estado y la ronda.

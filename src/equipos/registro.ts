@@ -24,6 +24,7 @@ import {
   type DatosDeEquipo,
   type EstadoEquipo,
   MAX_INTEGRANTES,
+  MIN_INTEGRANTES,
   cuentaCorta,
   esCuenta,
   esCuentaPendiente,
@@ -203,11 +204,40 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     q("eqp-estado").hidden = v !== "estado";
     pintar();
   };
+  /** Donde va lo que se dice sin que nadie haya tocado nada: arriba, que es lo que se ve al entrar. */
+  const arriba = q("eqp-msg").previousElementSibling;
   function mensaje(clave: string, mal = true): void {
     claveError = clave;
     const m = q("eqp-msg");
+    if (m.closest("form")) arriba?.after(m);
     m.textContent = clave ? tx(clave) : "";
     m.classList.toggle("mal", mal && !!clave);
+  }
+
+  /** Se está mandando: se dice arriba del botón, que quedó apagado. Primero va a su lugar y después cambia, para que el lector lo diga. */
+  function mandando(): void {
+    const m = q("eqp-msg");
+    claveError = "eqpAnotando";
+    m.classList.remove("mal");
+    m.textContent = "";
+    q("eqp-enviar").before(m);
+    m.textContent = tx(claveError);
+  }
+
+  /** Lleva a la persona a la respuesta de lo que acaba de tocar: a la vista, y ahí sigue el lector de pantalla. */
+  function llevarA(el: HTMLElement | null): void {
+    if (!el) return;
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: "center" });
+  }
+
+  /** Lo que contesta Anotar cuando no anota, arriba del mismo botón: al principio de la página no se ve, y parecía que no pasaba nada. */
+  function contestar(clave: string = claveError): void {
+    mensaje(clave);
+    if (vista !== "datos") return;
+    q("eqp-enviar").before(q("eqp-msg"));
+    llevarA(q("eqp-msg"));
   }
 
   /* ------------------------------------------------------------------- pintar */
@@ -218,7 +248,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     q("eqp-tu-cuenta").textContent = cuenta && !sinCuentaTodavia() ? tx("eqpTuCuenta").replace("{c}", cuentaCorta(cuenta)) : "";
     pintarSinCuenta();
     q<HTMLInputElement>("eqp-nombre").placeholder = "";
-    for (let i = 0; i < MAX_INTEGRANTES; i++) q<HTMLInputElement>(`eqp-i${i}`).placeholder = tx("eqpIntegrante").replace("{n}", String(i + 1));
+    for (let i = 0; i < MAX_INTEGRANTES; i++) q<HTMLInputElement>(`eqp-i${i}`).placeholder = tx(i < MIN_INTEGRANTES ? "eqpIntegrante" : "eqpIntegranteMas").replace("{n}", String(i + 1));
     q("eqp-google").hidden = !deps.hayGoogle;
     const avisoApp = q("eqp-en-app");
     avisoApp.hidden = !deps.enApp;
@@ -504,13 +534,13 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       nombre: q<HTMLInputElement>("eqp-nombre").value,
       integrantes: Array.from({ length: MAX_INTEGRANTES }, (_, i) => q<HTMLInputElement>(`eqp-i${i}`).value),
     });
-    if (!hecho.ok) return mensaje(hecho.motivo === "nombre" ? "eqpErrNombre" : hecho.motivo === "pocos" ? "eqpErrPocos" : "eqpErrLargo");
+    if (!hecho.ok) return contestar(hecho.motivo === "nombre" ? "eqpErrNombre" : hecho.motivo === "pocos" ? "eqpErrPocos" : "eqpErrLargo");
     // Un enlace no se muestra en la pantalla: se avisa acá y no después, cuando ya no se puede arreglar.
     const conEnlace = [hecho.equipo.nombre, ...hecho.equipo.integrantes].some((s) => {
       const v = revisarTexto(s);
       return v.estado === "descartar";
     });
-    if (conEnlace) return mensaje("eqpErrEnlace");
+    if (conEnlace) return contestar("eqpErrEnlace");
     // Sin cuenta: una sala que acepta equipos sin cuenta los anota con un nombre provisorio (issue 575), y una de antes la pide.
     if (!cuenta && !sinCuentaEnSala) return pedirCuenta();
     // El nombre provisorio de un equipo nuevo es el que quedó en vuelo si el alta anterior no se supo si entró.
@@ -519,7 +549,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const correccion = cuentaAnterior && !(esCuentaPendiente(quien) && cuentaAnterior !== quien) ? cuentaAnterior : undefined;
     enviando = true;
     q<HTMLButtonElement>("eqp-enviar").disabled = true;
-    mensaje("", false);
+    mandando();
     try {
       const { k, deEquipo } = llavePara(sala.id, correccion ?? quien);
       // Antes de mandar el alta de un equipo nuevo sin cuenta, este celular guarda su nombre provisorio: si la respuesta
@@ -533,9 +563,10 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
           conservar = true;
           ver("error");
           ir.focus({ preventScroll: true });
-        }
+        } else contestar();
         return;
       }
+      mensaje("", false);
       // Con el nombre provisorio de un equipo que ya puso su cuenta, la sala contesta con esa cuenta: se sigue con ella.
       const final = r.cuenta ?? quien;
       cuenta = final;
@@ -558,11 +589,13 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
         deps.fijarEnlace?.({ cuenta: final, llave: k });
       } else if (esCuentaPendiente(quien)) deps.fijarEnlace?.(null);
       ver("estado");
+      // El título de arriba dice cómo quedó el equipo.
+      llevarA(raiz.querySelector("h1"));
       arrancarReloj();
     } catch (e) {
       // El cifrado o el pedido fallaron de una forma que no es un motivo de la sala: lo escrito queda y se puede probar de nuevo.
       avisarError("eqpErrOtro", "anotarse", e, "#eqp-msg");
-      mensaje("eqpErrOtro");
+      contestar("eqpErrOtro");
     } finally {
       enviando = false;
       q<HTMLButtonElement>("eqp-enviar").disabled = false;

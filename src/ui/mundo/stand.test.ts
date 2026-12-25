@@ -400,6 +400,12 @@ it("Otra ronda tocada en la escena de quien salió la cierra primero: si no, la 
   expect(document.body.dataset.standArrancando).toBeUndefined();
 });
 
+it("con mucha gente se lee el nombre de cada uno, no su tratamiento, un emoji ni un artículo", async () => {
+  const { abreviados } = await import("./stand");
+  expect(abreviados(["Dr. José Quispe Mamani", "🎉 Ana Paz", "De la Cruz Nora", "Los Kjarkas", "Familia Quispe Mamani", "Beto"], 60)).toEqual(["José", "Ana", "De la Cruz", "Los Kjarkas", "Familia Quispe", "Beto"]);
+  expect(abreviados(["Dr. José Quispe Mamani", "Familia Quispe Mamani"], 88)).toEqual(["José Q.", "Familia Quispe Mamani"]);
+});
+
 it("cada persona entra lo más grande que se puede, y si no entran todas se dice cuántas más hay", async () => {
   const { comoEntran } = await import("./stand");
   expect(comoEntran(3, 1000, 600)).toMatchObject({ lado: 260 });

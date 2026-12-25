@@ -82,6 +82,38 @@ describe("el primer nombre y el primer apellido", () => {
     ["Nora de la Cruz Paz", "Nora de la Cruz"],
     ["Beto del Río", "Beto del Río"],
     ["  Ana   Paz  ", "Ana Paz"],
+    // El apellido compuesto no se come al primero: la foto de este decía Maximiliano de Córdova.
+    ["Maximiliano Fernández de Córdova Aramayo", "Maximiliano Fernández de Córdova"],
+    ["María de los Ángeles Guadalupe Fernández de Córdova y Aramayo", "María Fernández de Córdova"],
+    ["Rosa Quispe de Mamani", "Rosa Quispe"],
+    ["Nora Lucía Terrazas y Pinto", "Nora Terrazas"],
+    ["Ana Laura Quispe", "Ana Quispe"],
+    ["Nora Marcela Paz", "Nora Paz"],
+    ["María Rosario Choque", "María Choque"],
+    // No se sabe si la del medio es otro nombre o el apellido: va entero, y el apellido no se pierde.
+    ["José Martín Quispe", "José Martín Quispe"],
+    ["Ana Victoria Condori", "Ana Victoria Condori"],
+    // Tampoco con un apellido de varias palabras, un tratamiento, un emoji o algo entre paréntesis.
+    ["José Martín de la Vega", "José Martín de la Vega"],
+    ["Ana Victoria de la Cruz", "Ana Victoria de la Cruz"],
+    ["José Martín Quispe 🎉", "José Martín Quispe"],
+    ["Dr. José Martín Quispe", "José Martín Quispe"],
+    ["José Martín Quispe (Pepe)", "José Martín Quispe"],
+    ["José Martín de Quispe", "José Martín de Quispe"],
+    // Cuando se sabe cuál es el apellido, va corto.
+    ["Juan Carlos Flores Quispe", "Juan Flores"],
+    ["José Martín Quispe Mamani", "José Quispe"],
+    ["Dra. Nora Paz 🎉", "Nora Paz"],
+    // Con las tildes sueltas, como salen de algunos archivos, y con el emoji pegado a la palabra.
+    ["José Martín de la Vega".normalize("NFD"), "José Martín de la Vega"],
+    ["🎉José Martín Quispe", "José Martín Quispe"],
+    ["José🎉 Martín Quispe", "José Martín Quispe"],
+    ["José Martín🎉 Quispe", "José Martín Quispe"],
+    ['José "Pepe" Martín Quispe', "José Martín Quispe"],
+    // Un grupo o una empresa largos van enteros: lo que los distingue suele ir al final.
+    ["Asociación de Artesanas y Artesanos Virgen de Copacabana", "Asociación de Artesanas y Artesanos Virgen de Copacabana"],
+    ["Restaurante y Pensión Familiar Doña Zoila", "Restaurante y Pensión Familiar Doña Zoila"],
+    ["Familia Quispe Mamani", "Familia Quispe Mamani"],
   ])("%s da %s", (entero, breve) => {
     expect(nombreBreve(entero)).toBe(breve);
   });

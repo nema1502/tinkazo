@@ -1,4 +1,5 @@
 import "./stand.css";
+import { formasDeNombres, primeraPalabraDe } from "../../games/formas-de-nombre";
 import { getLang, t } from "../../i18n";
 import { app } from "../../state";
 import { enfocarElPrimeroQueSeVe } from "../foco-a-la-vista";
@@ -77,11 +78,9 @@ const debajo = (lado: number): number => Math.max(28, lado * 0.18);
 
 /** Con menos ancho que estos un nombre y su apellido no se leen enteros: va el nombre con la inicial, y con menos el nombre solo. */
 const ENTRA_ENTERO = 150, ENTRA_LA_INICIAL = 70;
-const abreviado = (nombre: string, lado: number): string => {
-  const p = nombre.split(" ").filter(Boolean), u = [...(p[p.length - 1] ?? "")][0];
-  if (lado >= ENTRA_ENTERO || p.length < 2 || !u) return nombre;
-  return lado < ENTRA_LA_INICIAL ? (p[0] ?? nombre) : `${p[0]} ${u}.`;
-};
+/** Cada nombre como en los juegos: el primero con su primer apellido, o con su inicial. */
+export const abreviados = (nombres: readonly string[], lado: number): string[] =>
+  formasDeNombres(nombres).map((f, i) => (lado >= ENTRA_ENTERO ? f.apellido : lado < ENTRA_LA_INICIAL ? primeraPalabraDe(f.apellido) : f.inicial) || (nombres[i] ?? ""));
 
 /** Cuánto mide cada persona y cuántas entran en un lugar: todas si se puede, lo más grandes posible. */
 export function comoEntran(cuantas: number, ancho: number, alto: number): { lado: number; entran: number } {
@@ -193,11 +192,14 @@ export function montarStand(op: {
     const [antes = "", despues = ""] = n === 0 ? [dice] : dice.split(n === 1 ? "1" : "{n}"), numero = nodo("strong", "", String(n));
     hay.replaceChildren(antes, ...(n === 0 ? [] : [numero, despues]));
     llegaron.style.setProperty("--l", `${lado}px`);
+    const escritos = abreviados(van.map((p) => p.dice), lado);
     llegaron.replaceChildren(...van.map((p, i) => {
       const li = nodo("li"), fig = nodo("span", "mu-fig");
       fig.setAttribute("aria-hidden", "true");
       ponerPersona(fig, p.clave, { lado });
-      li.append(fig, nodo("span", "mu-n", abreviado(p.dice, lado)));
+      // El que no entra en su renglón baja a dos: con puntos suspensivos no se sabía quién era.
+      const dice = escritos[i] ?? "", dos = lado < ENTRA_ENTERO && dice.includes(" ") && dice.length * 8.5 > lado + 4;
+      li.append(fig, nodo("span", dos ? "mu-n mu-dos" : "mu-n", dice));
       if (habia && !habia.has(p.dice)) void animar(li, [{ transform: "translateY(60px) scale(.3)", opacity: 0 }, { transform: "none", opacity: 1 }], 520, { delay: Math.min(i, 8) * 90, easing: REBOTE });
       return li;
     }), ...(sobran ? [nodo("li", "mu-y-mas", t("standYMas").replace("{n}", String(sobran)))] : []));

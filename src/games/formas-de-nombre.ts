@@ -24,7 +24,7 @@ export interface FormasDeNombre {
 }
 
 /** Hasta cuántas letras va entero un grupo o una empresa: dos renglones de un juego. */
-const LARGO_GRUPO = 30;
+export const LARGO_GRUPO = 30;
 /** Y lo que queda de uno donde eso no entra: «Familia Quispe». */
 const LARGO_GRUPO_CORTO = 16;
 
@@ -49,7 +49,7 @@ const DE_PILA = conjunto(`
   ruben samuel sebastian vladimir walter william willy adrian armando arturo benjamin bruno cesar emilio esteban felipe guillermo
   jesus jonathan josue marcelo omar patricio rolando isaac moises alex alexander angel dario efrain eloy ernesto fabian fidel
   grover jhon john nestor ronald rudy yerko limbert wilfredo alfredo augusto agustin andres diego gabriel oscar humberto german
-  hernan joel adolfo rodolfo reynaldo ronaldo osvaldo oswaldo lizandro rogelio
+  hernan joel adolfo rodolfo reynaldo ronaldo osvaldo oswaldo lizandro rogelio laura marcela rosario
 `);
 /** Lo que se pega a la palabra que sigue: «de la Vega», «van der Berg» y «San Martín» son un solo apellido. */
 const ENLACES = conjunto("de del da do das dos di du van von san santa la las los le");
@@ -70,6 +70,8 @@ const UNE_GRUPO = conjunto("& + / and con with");
 const CUELGA = conjunto("de del la las los el y e and of the & - da do dos das di van von der para con san santa santo");
 
 const EMOJI = /[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u{E0020}-\u{E007F}️⃣]|‍(?=\p{Extended_Pictographic})/gu;
+/** El nombre escrito como lo lee la regla: con las tildes en su letra y sin emojis, que pueden venir pegados a una palabra. */
+export const sinAdornos = (nombre: string): string => nombre.normalize("NFC").replace(EMOJI, " ").replace(/\s+/gu, " ").trim();
 const LETRA_O_NUMERO = /[\p{L}\p{N}]/u;
 /** Una letra que no es latina. Las modificadoras (el apóstrofo ʼ) no cuentan. */
 const OTRO_ALFABETO = /(?!\p{Script=Latin})(?!\p{Lm})\p{L}/u;
@@ -87,6 +89,9 @@ function conPunto(palabra: string): string {
   const m = /[\p{L}\p{N}]\p{M}*/u.exec(palabra.normalize("NFC"));
   return m ? `${m[0].toLocaleUpperCase("es")}.` : palabra;
 }
+
+/** El apodo entre comillas, en el medio: Luis "Lucho" Rojas. */
+export const esApodo = (palabra: string): boolean => /^["«“'‘].*["»”'’]$/u.test(palabra);
 
 /** Un nombre separado en lo que hace falta para armar sus formas. */
 interface Piezas {
@@ -207,7 +212,7 @@ function piezasDe(nombre: string, esGrupo: boolean): Piezas {
     ws = ws.slice(1);
   }
   // El apodo entre comillas no es nombre: Luis "Lucho" Rojas.
-  const sinApodo = ws.filter((w, i) => i === 0 || !/^["«“'‘].*["»”'’]$/u.test(w));
+  const sinApodo = ws.filter((w, i) => i === 0 || !esApodo(w));
   if (sinApodo.length >= 2) ws = sinApodo;
   // «Flores Vda. de Salinas»: desde ahí no cuenta. Sin un apellido propio antes, vale el que viene.
   const viuda = ws.findIndex((w, i) => i > 0 && /^(?:vda|viuda|vd)$/u.test(llana(w)));
@@ -370,6 +375,17 @@ export function formasDeNombres(lista: readonly string[], esGrupo: (nombre: stri
     const escribir = (formas: readonly Forma[]): string => con((formas[c] as Forma)(p), marcas[i] as string);
     return { entero, dosApellidos: escribir(dosApellidos), apellido: escribir(apellido), inicial: escribir(inicial), conEmblema: p.fijo === null ? conInicial(p) : esGrupo(lista[i] as string) ? p.fijo : recortarGrupo(p.fijo.split(" "), LARGO_GRUPO_CORTO) };
   });
+}
+
+/**
+ * La primera palabra que dice quién es, de una forma ya sin tratamiento ni emoji: «Nora» de «Nora Paz». Un artículo o cómo empieza un grupo
+ * no dicen nada solos, y llevan la que sigue: «De la Cruz», «Los Kjarkas», «Familia Quispe».
+ */
+export function primeraPalabraDe(forma: string): string {
+  const ws = forma.split(" ");
+  let n = 1;
+  while (n < ws.length && [ENLACES, CUELGA, GRUPOS].some((c) => c.has(llana(ws[n - 1] as string)))) n++;
+  return juntar(ws.slice(0, n));
 }
 
 /** El primer nombre y el primer apellido de cada quien, separados de los que se leerían igual en esa lista. */
