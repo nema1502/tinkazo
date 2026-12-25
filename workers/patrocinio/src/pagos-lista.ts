@@ -16,8 +16,9 @@
  * recibe) y el segundo a la cuenta de cobros por el costo exacto. Lo que las separa es la nota:
  *   - premio: la nota `tk:premio:<sorteo>:<puesto>`. El costo lo pone quien paga, así el premio llega entero.
  *   - retiro: sin una nota que se lea como una orden ni que empiece con `tk:`.
- * Cada forma tiene su costo. El premio de una campaña sale por la forma retiro, porque no tiene un sorteo del contrato que comprobar, y
- * lleva el costo de un premio: por eso un retiro vale también con ese, exacto. Un premio nunca vale con el costo de un retiro. Mientras
+ * Cada forma tiene su costo. El premio de una campaña no tiene un sorteo del contrato que comprobar ni la nota de un premio: sale por la
+ * forma premio solo si la sala avisó quién ganó (`deCampana`, que comprueba `pagos-servicio.ts`). Si no, sale por la forma retiro con el
+ * costo de un premio: por eso un retiro vale también con ese, exacto. Un premio nunca vale con el costo de un retiro. Mientras
  * dura un cambio vale además el de antes, exacto, en las dos.
  * Un envío con un solo pago no trae su costo y se rechaza (`sin-costo`): si el pago no entra, el costo tampoco, y nunca sale
  * un premio sin él. En las dos: sobre común (ni fee-bump ni la versión vieja), origen G que no es del portero, ninguna
@@ -93,6 +94,8 @@ export interface ReglasDePago {
   costo: number | null;
   /** El costo de antes, que se acepta también mientras dura un cambio (`COSTO_RETIRO_ANTES`). Sin él, o null, vale solo `costo`. */
   costoAntes?: number | null;
+  /** Solo en un premio: el pedido dice que es el de una campaña, así que no lleva la nota de un sorteo. */
+  deCampana?: boolean;
   /** Solo en un retiro: lo que cuesta mandar un premio, que se acepta también (el envío de una campaña). Sin él, o null, no hay otro. */
   costoDeUnEnvio?: number | null;
   /** Las cuentas del portero que hay: la que paga las comisiones, la sorteadora y la de cobros. Ninguna puede ser el origen. */
@@ -124,7 +127,7 @@ export interface PagoLeido {
   venceS: number;
   /** El total que declara pagar la transacción interna, en stroops. */
   feeDeclarado: number;
-  /** En el premio, lo que dice su nota y adónde va. En el retiro, null. */
+  /** En el premio de un sorteo, lo que dice su nota y adónde va. En el de una campaña y en el retiro, null. */
   premio: { sorteo: string; puesto: number; destino: string } | null;
 }
 
@@ -406,7 +409,7 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
   }
 
   let premio: PagoLeido["premio"] = null;
-  if (reglas.forma === "premio") {
+  if (reglas.forma === "premio" && !reglas.deCampana) {
     // El premio: la nota exacta de su sorteo y su puesto. Un retiro mandado como premio cae acá: su nota no es la de un premio.
     const dicho = leerNotaDePremio(nota);
     if (dicho === null) {
@@ -414,8 +417,8 @@ export function leerPago(xdrBase64: string, reglas: ReglasDePago): LecturaDePago
     }
     premio = { sorteo: dicho.sorteo, puesto: dicho.puesto, destino: persona.destino };
   } else if (!notaDeRetiroValida(nota)) {
-    // El retiro: su nota no se lee como una orden ni empieza con `tk:`. Un premio mandado como retiro cae acá.
-    return no("nota", "retiro");
+    // El retiro, y el premio de una campaña: su nota no se lee como una orden ni empieza con `tk:`. Un premio mandado como retiro cae acá.
+    return no("nota", reglas.forma);
   }
 
   return {

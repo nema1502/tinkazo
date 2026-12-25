@@ -489,6 +489,10 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   variables son un freno: con cualquiera en `"0"`, también las que ya nacieron así terminan con `GET campana/entrega` y mandan sin código.
   Una sala de antes, o creada por una página que no lo pide, sigue como siempre. Ningún código va en una dirección, en un
   error ni en un registro.
+- **La sala avisa quién ganó** (`PRECIO_EMPRESA`, con `"1"`; `src/aviso-al-portero.ts`). Nace apagada. Vale en la red principal, y si
+  el premio no espera 7 días su plazo es lo que vive la sala. Le dice al portero el evento, el puesto, las dos cuentas, el monto y el plazo cuando quien ganó deja su cuenta o la
+  cambia, y cuando la red muestra que el premio le llegó. Va en segundo plano, dos veces como mucho y con 2 segundos de tope cada una: ninguna respuesta espera ni cambia.
+  Lo que el portero no contestó se repite en la próxima lectura, y en cada vuelta de la alarma mientras el premio espera.
 - **El premio es de la persona** (`PREMIO_DE_LA_PERSONA`, con `"1"`; `src/premio-siete-dias.ts` y `src/premios-de-personas.ts`). Vale donde
   el código abre el premio y la campaña guarda el perfil: con `PERFILES` prendida y unas bases que no dicen que el correo no se guarda.
   Se decide al crear la sala. Apagar la variable la apaga también en las que ya nacieron, menos en las que ya pasaron sus 24 horas: esas

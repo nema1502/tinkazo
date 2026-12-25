@@ -43,6 +43,18 @@ describe("la cuenta de quien gana en los Términos", () => {
     expect(legal).toContain("para decirle si tiene un premio esperando. De esa consulta no guarda nada.");
   });
 
+  it("en un evento pagado dice lo que anota el servicio que paga las comisiones, y hasta cuándo", () => {
+    expect(String(T.es[CLAVE_DE_LA_CUENTA])).toContain("puede anotar además el evento, tu puesto, tu cuenta, la de la empresa, el premio, hasta cuándo te espera y cuándo se mandó, sin tu nombre ni tu correo, para que tu cuenta se abra sin esperar. Eso se borra 8 días después del sorteo.");
+    expect(String(T.en[CLAVE_DE_LA_CUENTA])).toContain("may also note the event, your place, your account, the business account, the prize, how long it waits for you and when it was sent, without your name or your email, so your account can open without waiting. That is deleted 8 days after the draw.");
+    // Si la tabla suma una columna o se guarda más días, estos textos tienen que decirlo en el mismo cambio.
+    const fuente = readFileSync(new URL("../workers/patrocinio/src/ganadoras.ts", import.meta.url), "utf8");
+    const tabla = fuente.slice(fuente.indexOf("CREATE TABLE"), fuente.indexOf("PRIMARY KEY"));
+    expect([...tabla.matchAll(/([a-z]+) (?:TEXT|INTEGER)/g)].map((c) => c[1])).toEqual(["evento", "puesto", "cuenta", "organizadora", "monto", "hasta", "mandada"]);
+    expect(fuente).toContain("MARGEN_DESPUES_DEL_PLAZO_MS = DIA_MS;");
+    const legal = readFileSync(new URL("../docs/legal.md", import.meta.url), "utf8");
+    expect(legal).toContain("A los mismos 8 días se le borran el evento, el puesto y la huella de la cuenta que lo recibió, y esos tres datos tampoco van a los exportes.");
+  });
+
   it("una página sin ese bloque sale tal cual", () => {
     expect(conLaCuentaDelPremio({}, "<p>Hola</p>")).toBe("<p>Hola</p>");
   });

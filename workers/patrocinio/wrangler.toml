@@ -221,7 +221,7 @@ ALTAS_PREMIO = "1"
 # sitio. Vacío o mal escrito, no se prende, y se anota.
 COSTO_RETIRO = "0.50"
 # Lo que cuesta mandar un premio, escrito igual. Vacío, lo mismo que el retiro. Mal escrito, el premio no se prende, y se anota. Es
-# también lo que lleva el premio de una campaña, que sale por la forma del retiro.
+# también lo que lleva el premio de una campaña, que sale como premio si la sala avisó quién ganó y, si no, por la forma del retiro.
 COSTO_PREMIO = ""
 # El costo que había antes de cambiarlo, escrito igual. Con valor, se acepta también en las dos formas, para las páginas que siguen
 # abiertas con él, y /cupo lo sigue diciendo en sus campos de siempre. Vacío, vale uno solo por forma. El orden para cambiar un costo y
@@ -238,9 +238,10 @@ ALTAS_PREMIO_DIA = "100"
 # "1" exacto lo prende, y con ALTAS_PREMIO en "1". Apagado, basta con que el sorteo lo haya sellado el portero. Antes de prenderlo:
 # docs/operacion.md, La cuenta de premio y el evento pagado.
 ALTAS_PREMIO_SOLO_EMPRESA = "0"
-# Cuántas cuentas nuevas se abren en 24 horas por la puerta general (POST /v1/alta/gratis), entre todos. Vacío o "0", sin tope, y así
-# se queda por ahora: el portero todavía no sabe quién ganó, así que un tope lleno también haría esperar a una persona que ganó y
-# abre su cuenta por primera vez. En caliente: altas_general_dia (de 1 a 100000, y 0 vuelve a este valor). Solo dígitos.
+# Cuántas cuentas nuevas se abren en 24 horas por la puerta general (POST /v1/alta/gratis), entre todos. Vacío o "0", sin tope. Quien
+# ganó en un evento pagado no lo gasta ni lo espera, pero solo si la sala avisa quién ganó: se pone recién con PRECIO_EMPRESA prendida
+# en la sala (docs/operacion.md, Quién ganó en un evento pagado). Una cuenta que la empresa pegó a mano en su panel sí lo espera: con un
+# evento pagado cerca, sin tope o bien alto. En caliente: altas_general_dia (de 1 a 100000, y 0 vuelve a este valor). Solo dígitos.
 ALTAS_GENERAL_DIA = ""
 # El regalo de bienvenida (POST /v1/alta/gratis): quien entra con su cuenta activa y organiza sus primeros sorteos
 # oficiales gratis, una vez por persona. Abierto: solo "0" lo cierra (en caliente, el ajuste bienvenida_cerrada en 1).

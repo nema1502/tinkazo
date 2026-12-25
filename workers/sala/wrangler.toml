@@ -70,6 +70,10 @@ CODIGO_ABRE = "1"
 # campaña. Con "0" se apaga también en las que ya nacieron así: vuelve el camino de antes, y a las 24 horas se borra todo. Las que ya
 # pasaron sus 24 horas siguen guardando los premios que faltan hasta su plazo, y el panel los manda sin código.
 PREMIO_DE_LA_PERSONA = "1"
+# En una campaña de personas con premios en dólares, la sala le dice al portero quién ganó en un evento pagado: su cuenta se abre siempre y su premio sale como
+# premio. Solo con "1" exacto. Nace apagada: antes de prenderla tienen que estar publicados el portero, la sala y el sitio
+# (docs/operacion.md, Quién ganó en un evento pagado).
+PRECIO_EMPRESA = "0"
 # Anotarse sin billetera: campañas con "identidad": "persona" en su texto firmado. La persona entra con el botón de Google, la sala
 # verifica sola su token y la lista sella una línea por persona en lugar de una cuenta. Con DIFERIDA en "0", o con GOOGLE_CLIENT_ID
 # vacío, la sala no crea ni usa esas campañas y todo sigue como siempre. GOOGLE_CLIENT_ID es el identificador de cliente de Google

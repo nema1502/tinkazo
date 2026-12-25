@@ -2367,7 +2367,9 @@ export class Cupos {
         ? {
             cupones: this.filas("SELECT * FROM cupones ORDER BY creado, huella"),
             canjes: this.filas("SELECT * FROM canjes ORDER BY creado"),
-            altas: this.filas("SELECT * FROM altas ORDER BY creada"),
+            // El alta de quien ganó (`ALTA_DE_QUIEN_GANO` de `altas.ts`) sale como la de cualquiera, que es como queda al día siguiente: una
+            // copia guardaría que ganó más de lo que dicen los Términos.
+            altas: this.filas("SELECT * FROM altas ORDER BY creada").map((f) => (String(f.ref).startsWith("gano:") ? { ...f, ref: `gratis:${String(f.usuario)}` } : f)),
             derechos: this.filasDelExporte("derechos", "id", conLlave),
             // Las inscripciones de campaña que Tinkazo devolvió (`devolverOrganizadora`): lo que decide que un evento no vuelva a dar acceso.
             campanas_devueltas: this.filas("SELECT * FROM campanas_devueltas ORDER BY ms, evento"),

@@ -11,7 +11,8 @@
  *   2. la forma exacta del sobre (`pagos-lista.ts`), sin tocar nada
  *   3. ¿ya está guardado este hash? Se contesta por su estado. Si sigue en el aire, se vuelve a mandar el mismo sobre
  *   4. si es nuevo: la pausa, la ventana, las firmas contra la cuenta y los topes que no piden red
- *   5. en el premio, lo que dice la red del sorteo: que sea de quien paga, que ya se haya sorteado y que lo haya sellado el portero
+ *   5. en el premio, lo que dice la red del sorteo: que sea de quien paga, que ya se haya sorteado y que lo haya sellado el portero.
+ *      En el de una campaña, que no tiene uno, lo que avisó la sala de quien ganó (`elDeCampana`)
  *   6. la mirada previa en Horizon, que falla cerrada
  *   7. el plazo: si ya pasó mucho tiempo, no se reserva nada
  *   8. reservar el puesto, el lugar de la cuenta y el presupuesto de una vez (síncrono), envolver, firmar y mandar
@@ -26,7 +27,9 @@
 import { type FeeBumpTransaction, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk/base";
 import { type Config, type CostoRetiro, DIA_MS, TECHO_ALTAS_PREMIO_DIA } from "./config";
 import { usdcTexto } from "./cobros";
+import { ALTAS_POR_EVENTO } from "./altas-pagadas";
 import type { Cupos } from "./cupos";
+import type { Ganadoras, PremioDicho } from "./ganadoras";
 import type { Autoridad } from "./lista-blanca";
 import { type MemoriaDeHorizon, type PedirHorizon, crearMemoria, estaEnHorizon, mirarParaPagar } from "./pagos-horizon";
 import { type FormaDePago, type PagoLeido, PUESTO_MAXIMO, type SalidaDePago, firmasDelPago, leerPago, ventanaDelPago } from "./pagos-lista";
@@ -35,6 +38,7 @@ import {
   AJUSTES_DE_PAUSA,
   FALLARIA_POR_CUENTA_HORA,
   type FilaDePago,
+  CONTRATO_DE_CAMPANA,
   type FrenoDePago,
   type LimitesDePagos,
   PENDIENTES_POR_VUELTA,
@@ -150,6 +154,8 @@ export interface DependenciasDePagos {
   cfg: Config;
   uso: UsoDePagos;
   cupos: Cupos;
+  /** Quién ganó en un evento pagado, según la sala. Sin esto, el premio de una campaña sale por la forma del retiro. */
+  ganadoras?: Pick<Ganadoras, "debe" | "mandada"> | null;
   /** El RPC de siempre, con su lista en orden. */
   red: Red;
   /** Un RPC por cada dirección de la lista, para preguntarle a cada uno por separado antes de dar un pago por no entrado. */
@@ -173,9 +179,12 @@ export interface DependenciasDePagos {
 interface Contexto {
   forma: FormaDePago;
   xdr: string;
-  /** La campaña de la que es el premio, si lo dijo el panel que lo manda. */
-  evento: string | null;
   pago: PagoLeido;
+  /**
+   * De qué premio de una campaña dice el sitio que es, o null. Suelta lo que se apartó para él (`apartado.ts`), y si es de verdad de quien
+   * recibe lo comprueba `elDeCampana`, después de las firmas.
+   */
+  campana: PremioDicho | null;
   /** Cuándo llegó el pedido, en ms: para el plazo. */
   t0: number;
   /** Una respuesta de error, con `pudoSalir` según lo que tenga el portero de ese hash en este momento. */
@@ -245,7 +254,7 @@ export class PorteroDePagos {
   }
 
   /** Lo que el lector de pagos necesita saber de nuestra configuración. */
-  private reglas(forma: FormaDePago) {
+  private reglas(forma: FormaDePago, deCampana: boolean) {
     const cfg = this.d.cfg;
     const delPortero = [this.d.cuentaPatrocinadora, cfg.cuentaSorteadora, cfg.cuentaCobros];
     return {
@@ -254,6 +263,7 @@ export class PorteroDePagos {
       cuentaCobros: cfg.cuentaCobros,
       costo: this.costoDe(forma)?.monto ?? null,
       costoAntes: cfg.costoAntes?.monto ?? null,
+      deCampana,
       costoDeUnEnvio: forma === "retiro" ? (cfg.costoPremio?.monto ?? null) : null,
       cuentasDelPortero: delPortero.filter((c): c is string => c !== null),
     };
@@ -290,10 +300,10 @@ export class PorteroDePagos {
    * recién entonces mira el hash, que ya está reservado, enviado, cerrado o devuelto. Así nunca hay dos envíos del mismo sobre
    * en vuelo con respuestas distintas de la red, y la respuesta de uno no deshace lo que la red le dijo al otro.
    */
-  async procesar(forma: FormaDePago, xdrBase64: string, evento: string | null = null): Promise<Respuesta> {
+  async procesar(forma: FormaDePago, xdrBase64: string, campana: PremioDicho | null = null): Promise<Respuesta> {
     const clave = hashDeInterna(xdrBase64, this.d.cfg.passphrase);
     if (clave === null) {
-      return this.atender(forma, xdrBase64, evento);
+      return this.atender(forma, xdrBase64, campana);
     }
     const anterior = this.enCurso.get(clave) ?? Promise.resolve();
     let soltar: () => void = () => {};
@@ -304,7 +314,7 @@ export class PorteroDePagos {
     this.enCurso.set(clave, cola);
     try {
       await anterior;
-      return await this.atender(forma, xdrBase64, evento);
+      return await this.atender(forma, xdrBase64, campana);
     } finally {
       soltar();
       if (this.enCurso.get(clave) === cola) {
@@ -314,7 +324,7 @@ export class PorteroDePagos {
   }
 
   /** Un pedido de pago, ya en su turno: nadie más atiende ese mismo sobre en este momento. */
-  private async atender(forma: FormaDePago, xdrBase64: string, evento: string | null): Promise<Respuesta> {
+  private async atender(forma: FormaDePago, xdrBase64: string, campana: PremioDicho | null): Promise<Respuesta> {
     const t0 = this.reloj();
     let hash: string | null = null;
     const no = (estado: number, cuerpo: Cuerpo): Respuesta => resp(estado, { ...cuerpo, pudoSalir: this.pudoSalir(xdrBase64, hash) });
@@ -323,14 +333,14 @@ export class PorteroDePagos {
     if (porQue !== null) {
       return no(503, { motivo: "apagado", forma, detalle: porQue });
     }
-    const lectura = leerPago(xdrBase64, this.reglas(forma));
+    const lectura = leerPago(xdrBase64, this.reglas(forma, forma === "premio" && campana !== null && campana.puesto !== null));
     if (!lectura.ok) {
       hash = lectura.hash;
       return no(400, { motivo: "no-permitida", razon: lectura.razon, detalle: lectura.detalle });
     }
     const pago = lectura.pago;
     hash = pago.hash;
-    const c: Contexto = { forma, xdr: xdrBase64, evento, pago, t0, no };
+    const c: Contexto = { forma, xdr: xdrBase64, pago, campana, t0, no };
 
     // Ya guardado: se contesta por su estado, sin mirar su ventana. Cerrado, tal cual. En el aire, se vuelve a mandar el mismo.
     const previa = this.d.uso.buscar(pago.hash);
@@ -396,6 +406,10 @@ export class PorteroDePagos {
     if (forma === "premio" && !d.cupos.estaEnElLibro(pago.cuenta)) {
       return no(403, { motivo: "cuenta-ajena" });
     }
+    const deCampana = await this.elDeCampana(c);
+    if (deCampana) {
+      return deCampana;
+    }
 
     // Lo que no pide la red: lo que Horizon ya dijo que fallaría, y los topes de las tablas con los ganadores que pueda tener el
     // sorteo (el máximo). Un pago de esa cuenta que sigue en el aire se le pregunta a la red: si ya entró, deja pasar.
@@ -411,7 +425,7 @@ export class PorteroDePagos {
     // El premio: lo que dice la red del sorteo, y con los ganadores de verdad, los topes de nuevo.
     let ganadores = PUESTO_MAXIMO + 1;
     if (forma === "premio") {
-      const sorteo = await this.comprobarPremio(c);
+      const sorteo = pago.premio === null ? { ok: true as const, ganadores: ALTAS_POR_EVENTO } : await this.comprobarPremio(c);
       if (!sorteo.ok) {
         return sorteo.respuesta;
       }
@@ -427,8 +441,9 @@ export class PorteroDePagos {
       }
     }
 
-    // La mirada previa en Horizon: cuentas, líneas, saldos y lugar. Si no contesta bien, no se paga.
-    const mirada = await mirarParaPagar(d.pedirHorizon, { forma, origen: pago.cuenta, salidas: pago.salidas, nota: pago.nota }, this.memoria);
+    // La mirada previa en Horizon: cuentas, líneas, saldos y lugar. Si no contesta bien, no se paga. El premio de una campaña puede llevar la
+    // nota que pide su destino, como un retiro.
+    const mirada = await mirarParaPagar(d.pedirHorizon, { forma: pago.premio === null ? "retiro" : forma, origen: pago.cuenta, salidas: pago.salidas, nota: pago.nota }, this.memoria);
     if (!mirada.ok) {
       if (mirada.motivo === "red") {
         return no(502, { motivo: "red", detalle: "horizon" });
@@ -450,12 +465,13 @@ export class PorteroDePagos {
     }
     const nacio = !res.yaContado;
     if (nacio) {
+      // Reservado, el premio deja de estar apartado. Si no entra, vuelve a estarlo: lo que se cuenta es el estado de este pago.
+      if (c.campana !== null) d.cupos.apartado?.anotarEnvio(pago.hash, c.campana.evento, ahora);
       // La alarma se pide ya, antes de limpiar, firmar y mandar: si algo se cae en el medio, la fila no queda sin nadie que la mire.
       this.alQuedarEnElAire();
       this.purgarSinCaerse(ahora);
       this.registrar("pago-reservado", { forma, hash: corto(pago.hash), estimado: this.oferta(pago) });
       this.anotarElDeAntes(pago);
-      if (c.evento !== null) d.cupos.apartado?.anotarEnvio(pago.hash, c.evento, ahora);
     } else {
       // Mientras esperábamos a la red, otro pedido del mismo hash lo reservó y hasta pudo cerrarlo.
       const actual = d.uso.buscar(pago.hash);
@@ -479,7 +495,7 @@ export class PorteroDePagos {
    */
   private pedido(c: Contexto, envuelta: string | null, ganadores: number): PedidoDePago {
     const { forma, pago } = c;
-    const premio = pago.premio;
+    const premio = this.cualPremio(c);
     return {
       hash: pago.hash,
       envuelta,
@@ -488,13 +504,57 @@ export class PorteroDePagos {
       delLibro: this.d.cupos.estaEnElLibro(pago.cuenta),
       estimado: this.oferta(pago),
       vence: pago.venceS,
-      premio:
-        premio === null
-          ? null
-          : { contrato: this.d.cfg.contractId as string, sorteo: premio.sorteo, puesto: premio.puesto, destino: premio.destino, ganadores },
+      premio: premio === null ? null : { ...premio, destino: (pago.salidas[0] as SalidaDePago).destino, ganadores },
       // El que trae este pago, que ya pasó por la regla: mientras dura un cambio puede ser el de ahora o el de antes.
       costo: Number((pago.salidas[1] as SalidaDePago).monto),
     };
+  }
+
+  /** Qué premio paga este pedido: el del sorteo que dice su nota, o el de la campaña que dice el sitio. null en un retiro. */
+  private cualPremio({ forma, pago: { premio }, campana }: Contexto): { contrato: string; sorteo: string; puesto: number } | null {
+    if (premio !== null) {
+      return { contrato: this.d.cfg.contractId as string, sorteo: premio.sorteo, puesto: premio.puesto };
+    }
+    return forma === "premio" && campana !== null && campana.puesto !== null ? { contrato: CONTRATO_DE_CAMPANA, sorteo: campana.evento, puesto: campana.puesto } : null;
+  }
+
+  /**
+   * El premio de una campaña se manda como premio (`ganadoras.ts`). El sitio lo pide como retiro y dice de qué evento y de qué puesto es: si
+   * quien recibe ganó ese premio en un evento de quien paga, no se mandó y el monto es ese, se contesta `va-como-premio` y el sitio manda el
+   * mismo sobre por esa forma. Con cualquier otra cosa sale como retiro, igual que siempre, y también si la forma premio no atendería este
+   * pago o lo frena un tope suyo (`cabeComoPremio`): nadie se queda sin cobrar. Se mira después de las firmas: solo quien puede firmar por esa cuenta se entera de algo.
+   */
+  private async elDeCampana(c: Contexto): Promise<Respuesta | null> {
+    const { forma, pago, campana, no } = c;
+    if (campana === null || campana.puesto === null || pago.premio !== null) {
+      return null;
+    }
+    const [persona, costo] = pago.salidas as [SalidaDePago, SalidaDePago];
+    const debe = this.d.ganadoras?.debe({ evento: campana.evento, puesto: campana.puesto }, pago.cuenta, persona.destino, persona.monto) === true;
+    if (forma === "premio") {
+      return debe ? null : no(403, { motivo: "sin-premio" });
+    }
+    const { costoPremio, costoAntes } = this.d.cfg;
+    const conSuCosto = [costoPremio?.monto, costoAntes?.monto].includes(Number(costo.monto));
+    const sale = debe && conSuCosto && this.atiende("premio") && this.d.cupos.estaEnElLibro(pago.cuenta) && (await this.cabeComoPremio(c));
+    return sale ? no(409, { motivo: "va-como-premio" }) : null;
+  }
+
+  /**
+   * Si los topes de la forma premio dejan pasar este premio de una campaña. Hay topes que un retiro no tiene, como dos premios rechazados hacia
+   * esa cuenta en el día, aunque fueran de otra empresa. Lo que puede terminar en dos pagos del mismo premio no lo manda al retiro: que su
+   * puesto esté ocupado, otro pago de la cuenta en el aire, o uno devuelto hace tan poco que todavía puede entrar. Si ese otro pago ya entró,
+   * `frenoAhora` lo cierra y contesta el tope que sigue: sin eso, el que tiene solo la forma premio aparecería recién al mandarlo.
+   */
+  private async cabeComoPremio(c: Contexto): Promise<boolean> {
+    const { uso } = this.d;
+    const pedido = this.pedido({ ...c, forma: "premio" }, null, ALTAS_POR_EVENTO);
+    const freno = await this.frenoAhora(pedido);
+    if (freno === null || freno.motivo === "puesto-usado" || freno.motivo === "otro-en-curso") {
+      return true;
+    }
+    const ahoraS = Math.floor(this.reloj() / 1000);
+    return pedido.premio !== null && uso.devueltosDelPuesto(pedido.premio, pedido.hash, ahoraS, MARGEN_VENCIMIENTO_S, 1).length > 0;
   }
 
   /** Anota un pago que trajo el costo de antes: cuando pasan los días sin ninguno, ya no quedan páginas viejas y se puede sacar. */
@@ -754,9 +814,18 @@ export class PorteroDePagos {
 
   /** Cierra un pago con lo que dice la red de una transacción que entró: salió bien o falló, y la red cobró igual. */
   private cerrarConLaRed(f: FilaDePago, c: Consulta): "ok" | "fallo" {
-    const estado = c.status === "SUCCESS" ? "ok" : "fallo";
-    this.d.uso.cerrar(f.hash, estado, c.feeCharged ?? null);
-    this.registrar("pago-resultado", { forma: f.forma, hash: corto(f.hash), estado, real: c.feeCharged ?? 0 });
+    return this.cerrar(f, c.status === "SUCCESS" ? "ok" : "fallo", c.feeCharged ?? null);
+  }
+
+  /** Cierra un pago que entró. Si era el premio de una campaña y salió bien, ese premio queda mandado en la misma transacción. */
+  private cerrar(f: FilaDePago, estado: "ok" | "fallo", cobrado: number | null): "ok" | "fallo" {
+    this.d.cupos.transaccion(() => {
+      this.d.uso.cerrar(f.hash, estado, cobrado);
+      if (estado === "ok" && f.contrato === CONTRATO_DE_CAMPANA) {
+        this.d.ganadoras?.mandada({ evento: f.sorteo as string, puesto: f.puesto as number }, this.reloj());
+      }
+    });
+    this.registrar("pago-resultado", { forma: f.forma, hash: corto(f.hash), estado, real: cobrado ?? 0 });
     return estado;
   }
 
@@ -799,13 +868,11 @@ export class PorteroDePagos {
    * `mirarDevueltas`, sin esperarla. Si ningún RPC contesta por alguno, no se paga (502 red): el lado seguro. null si se puede seguir.
    */
   private async mirarDevueltosDelPuesto(c: Contexto): Promise<Respuesta | null> {
-    const premio = c.pago.premio;
-    const contrato = this.d.cfg.contractId;
-    if (premio === null || contrato === null) {
+    const puesto = this.cualPremio(c);
+    if (puesto === null) {
       return null;
     }
     const ahoraS = Math.floor(this.reloj() / 1000);
-    const puesto = { contrato, sorteo: premio.sorteo, puesto: premio.puesto };
     const filas = this.d.uso.devueltosDelPuesto(puesto, c.pago.hash, ahoraS, MARGEN_VENCIMIENTO_S, DEVUELTOS_DEL_PUESTO_POR_PEDIDO);
     for (const f of filas) {
       const { encontrada, contestaron } = await this.preguntarACadaRpc(f);
@@ -871,9 +938,7 @@ export class PorteroDePagos {
     if (enHorizon === null) {
       sinContestar = true;
     } else if (enHorizon.esta) {
-      const estado = enHorizon.ok ? "ok" : "fallo";
-      this.d.uso.cerrar(f.hash, estado, enHorizon.cobrado);
-      this.registrar("pago-resultado", { forma: f.forma, hash: corto(f.hash), estado, real: enHorizon.cobrado ?? 0 });
+      this.cerrar(f, enHorizon.ok ? "ok" : "fallo", enHorizon.cobrado);
       return;
     }
     if (sinContestar) {
