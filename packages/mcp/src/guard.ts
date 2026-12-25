@@ -1,5 +1,5 @@
 import { nameKey } from "../../../src/ui/csv";
-import { formOf, peopleInCommon, personKey, type PersonName } from "../../sdk/src/person";
+import { formOf, isAmong, peopleInCommon, personKey, type PersonName } from "../../sdk/src/person";
 import { badOption, problem } from "./problems";
 
 /**
@@ -40,6 +40,10 @@ export interface Before {
 
 /** Cuántas veces se sella la misma lista sin que lo apruebe la persona. */
 export const MAX_SAME_LIST = 1;
+/** Con tantas personas que vuelven, es la misma gente aunque venga con mucha otra: el relleno no cuesta nada. */
+const MANY_AGAIN = 5;
+/** Con menos, cada quien puede estar en dos sorteos de una sesión. En el tercero ya se lo está buscando. */
+const MOST_APART = 2;
 /** Cuántos sorteos entran en una sesión, aprobados o no. */
 export const MAX_DRAWS = 10;
 const MIN_REASON = 8;
@@ -68,11 +72,11 @@ export function visibleText(text: unknown, option: string): string {
 /** Lo mismo con lo que llega de la red o de un archivo, que lo pudo escribir cualquiera: se le saca y se sigue. */
 export const plain = (text: string): string => text.replace(/\s+/g, " ").replace(HIDDEN, "").trim();
 
-const halfOrMore = (common: number, a: number, b: number): boolean => common > 0 && common * 2 >= Math.min(a, b);
+const enough = (common: number, a: number, b: number): boolean => common >= MANY_AGAIN || (common > 0 && common * 2 >= Math.min(a, b));
 
-/** Si dos listas son la misma gente: coinciden en la mitad o más de la más corta. */
+/** Si dos listas son la misma gente: vuelven varias personas, o la mitad o más de la lista más corta. */
 export const sameCrowd = (a: Crowd, b: Crowd): boolean =>
-  halfOrMore([...a.rows].filter((r) => b.rows.has(r)).length, a.rows.size, b.rows.size) || halfOrMore(peopleInCommon(a.names, b.names), a.names.length, b.names.length);
+  enough([...a.rows].filter((r) => b.rows.has(r)).length, a.rows.size, b.rows.size) || enough(peopleInCommon(a.names, b.names), a.names.length, b.names.length);
 
 export class RepeatGuard {
   private readonly past: PastDraw[] = [];
@@ -89,15 +93,26 @@ export class RepeatGuard {
   }
 
   /**
-   * Los sorteos que ya se hicieron entre esta gente. Es la misma gente si coincide en la mitad o más de la lista más corta: así no
-   * sirve cambiar un nombre, sumar a alguien o partir la lista. `elsewhere` son los sellos de esta lista exacta que ya están en la red.
+   * Los sorteos que ya se hicieron entre esta gente (`sameCrowd`): así no sirve cambiar un nombre, sumar a alguien o partir la lista. Y los
+   * de quien ya estuvo en dos, aunque el resto sea siempre otra gente: así no sirve rellenar. `elsewhere` son los sellos de esta lista exacta que ya están en la red.
    */
   before(crowd: Crowd, elsewhere: readonly Before[]): Before[] {
     const found = new Map<string, Before>();
-    for (const p of this.past) if (sameCrowd(crowd, p)) found.set(p.id, { id: p.id, what: p.what, ...(p.written && !crowd.written ? { guessed: true } : {}) });
+    const again = this.oftenDrawn(crowd);
+    for (const p of this.past) if (again.has(p) || sameCrowd(crowd, p)) found.set(p.id, { id: p.id, what: p.what, ...(p.written && !crowd.written ? { guessed: true } : {}) });
     // La lista exacta ya es de todos: está en la red con su número.
     for (const e of elsewhere) found.set(e.id, { id: e.id, what: e.what, ...(e.stranger ? { stranger: true } : {}) });
     return [...found.values()];
+  }
+
+  /** Los sorteos donde ya estuvo alguien de esta lista que no puede estar en uno más sin que se pregunte. */
+  private oftenDrawn(crowd: Crowd): Set<PastDraw> {
+    const often = new Set<PastDraw>();
+    if (this.past.length < MOST_APART) return often;
+    const past = this.past.map((p) => ({ p, among: isAmong(p.names) }));
+    const seen = [...crowd.names.map((n) => past.filter(({ among }) => among(n))), ...[...crowd.rows].map((r) => past.filter(({ p }) => p.rows.has(r)))];
+    for (const draws of seen) if (draws.length >= MOST_APART) for (const { p } of draws) often.add(p);
+    return often;
   }
 
   /** Antes de sellar uno más. `onTheWay` son los que se mandaron y todavía no se sabe si entraron: también cuentan. */

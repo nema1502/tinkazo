@@ -160,6 +160,44 @@ return r.map((x) => x.status);`);
     expect(m.red.sorteos).toHaveLength(2);
   });
 
+  /** Gente de verdad con otra inventada, distinta en cada pedido: la lista es otra, y quienes importan son los mismos. */
+  const conRelleno = async (a: Asistente, vuelta: number, gente: readonly string[], relleno: number, mas = "") => {
+    await m.escribir(`lista-${vuelta}.txt`, [...gente, ...Array.from({ length: relleno }, (_, i) => `Relleno ${"abcdefghij".charAt(vuelta)} ${i}`)].join("\n"));
+    return a.execute(`const people = await tinkazo.list("lista-${vuelta}.txt"); return await tinkazo.seal({ what: "Prize ${vuelta}", people, winners: 1${mas} });`);
+  };
+  const DE_VERDAD = Array.from({ length: 10 }, (_, i) => `Persona ${"ABCDEFGHIJ".charAt(i)} Quispe`);
+
+  it.each([11, 60])("diez personas de verdad con %i de relleno, distintas cada vez: frena en el segundo, y el motivo queda en el sello", async (relleno) => {
+    const a = await m.abrir({ pregunta: () => ({ action: "accept", content: { again: true } }) });
+    expect((await conRelleno(a, 0, DE_VERDAD, relleno)).ok).toBe(true);
+    for (let v = 1; v < 10; v++) expect((await conRelleno(a, v, DE_VERDAD, relleno)).error?.code, String(v)).toBe("already-drawn");
+    expect(m.red.sorteos).toHaveLength(1);
+    // Con un motivo se le pregunta a la persona. Lo que se sella lo dice.
+    const r = await conRelleno(a, 1, DE_VERDAD, relleno, ', reason: "second prize for them"');
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(m.red.sorteos[1]!.meta).toBe("Prize 1 (draw 2: second prize for them)");
+  });
+
+  it("una sola persona que vuelve entre gente distinta frena en el tercero, y a quien no estuvo no la toca", async () => {
+    const a = await m.abrir();
+    const beto = ["Beto Rojas"];
+    expect((await conRelleno(a, 0, beto, 12)).ok).toBe(true);
+    expect((await conRelleno(a, 1, beto, 12)).ok).toBe(true);
+    expect((await conRelleno(a, 2, beto, 12)).error).toMatchObject({ code: "already-drawn", message: expect.stringMatching(/number 1.+number 2/) });
+    expect((await conRelleno(a, 3, ["Nora Paz"], 12)).ok).toBe(true);
+    expect(m.red.sorteos).toHaveLength(3);
+  });
+
+  it("la misma gente con otras chances es otra repetición", async () => {
+    const a = await m.abrir();
+    const sellar = (entries: number) => a.execute(`return await tinkazo.seal({ what: "A mug", people: [{ name: "Ana Perez", entries: ${entries} }, "Beto Rojas", "Nora Paz"], winners: 1 });`);
+    expect((await sellar(1)).ok).toBe(true);
+    expect((await sellar(10)).error?.code).toBe("already-drawn");
+    // Un identificador inventado en cada pedido la haría pasar por otra.
+    expect((await a.execute('return await tinkazo.seal({ what: "A cup", people: [{ id: "x1", name: "Ana Perez" }, { id: "x2", name: "Beto Rojas" }], winners: 1 });')).error).toMatchObject({ code: "option-invalid" });
+    expect(m.red.sorteos).toHaveLength(1);
+  });
+
   it("en una lista escrita, un signo o un espacio de más no vuelve otra a la persona", async () => {
     const a = await m.abrir();
     const quienes = ["Ana Perez", "Beto Rojas", "Nora Paz", "Luz-Marina Soto"];
@@ -912,7 +950,18 @@ return await tinkazo.open({ what: "a mug", people, winners: 1 });`);
       const id = String(m.red.sorteos.length);
       const afuera = await a.execute(`return await tinkazo.list("espera.csv", { without: ["${id}"] });`);
       if (orden) expect(afuera.error?.message).toContain(`Only ${MAX_LOOKUPS} names`);
-      const { value } = await a.execute(SORTEO);
+      let { value, error } = await a.execute(SORTEO);
+      if (error) {
+        // Quince de los que escribió están en el archivo: también eso se le pregunta a la persona, sin decir cuántos ni quiénes.
+        expect(error).toMatchObject({ code: "already-drawn", message: expect.stringContaining("one with names written in a program") });
+        const conMotivo = otro('reason: "the real one, from the file"');
+        // En la segunda vuelta ese mismo sorteo ya está hecho, y contesta con él.
+        if (!orden) {
+          expect((await a.execute(conMotivo)).error).toMatchObject({ code: "needs-approval" });
+          await m.approvals.approve((await m.approvals.waiting())[0]!.code);
+        }
+        ({ value } = await a.execute(conMotivo));
+      }
       // Quienes salieron del archivo ya los sabe: esos no cuentan.
       const adivina = [...reales, ...inventados].filter((n) => ![...value.winners, ...value.alternates].includes(n));
       const r = await a.execute(`const out = [];
@@ -1216,6 +1265,17 @@ describe("check", () => {
     const c = await a.check(r.value.receiptFile);
     expect(c).toMatchObject({ holds: true, sameListSealed: 2 });
     expect(c.summary).toContain("The same list was sealed 2 times: ask which one counts.");
+  });
+
+  it("de uno sellado con códigos dice que es cierto, y no que la lista se selló una sola vez: eso no se puede saber", async () => {
+    const { Tinkazo } = await import("../../sdk/src/tinkazo");
+    const tinkazo = await Tinkazo.connect({ fetch: m.red.fetch }, { clock: m.red.clock });
+    const { receipt } = await (await tinkazo.seal({ what: "A mug", people: ["Ana Perez", "Beto Rojas", "Nora Paz"], winners: 1, codes: true })).draw();
+    const c = await (await m.abrir()).check(receipt);
+    expect(c).toMatchObject({ holds: true, status: "valid" });
+    expect(c.sameListSealed).toBeUndefined();
+    expect(c.doesNotProve.join(" ")).toContain("codes");
+    expect(JSON.stringify(c)).not.toMatch(/Perez|Rojas|Paz/);
   });
 
   it("si alguien tenía más chances lo dice, sin decir quién, y también la página del comprobante", async () => {

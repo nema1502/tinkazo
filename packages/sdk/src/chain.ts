@@ -1,4 +1,4 @@
-import { Account, Address, BASE_FEE, Contract, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, Keypair, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { enviarYConfirmar, type Desenlace, type RespuestaConsulta, type RespuestaEnvio } from "../../../src/stellar/envio";
 import { contratosOficiales, type ContratoOficial } from "../../../src/stellar/oficiales";
 import { leerRegistros } from "../../../src/stellar/registro";
@@ -16,6 +16,8 @@ import type { Network, Signer } from "./types";
 
 const REQUEST_MS = 15_000;
 const TRIES = 3;
+/** Lo más que se ofrece por operación para entrar en un bloque, sin contar lo que cuesta el contrato. Se paga lo que haga falta. */
+const BID = String(Number(BASE_FEE) * 100);
 
 type Json = Record<string, unknown>;
 
@@ -38,8 +40,19 @@ const refusalOf = (error: string): ContractRefusal => {
   return new ContractRefusal(m ? Number(m[1]) : null, error.split("\n")[0] ?? "refused");
 };
 
+/** Quién firma, con la cuenta que dijo que es. */
+export interface Signing {
+  readonly signer: Signer;
+  readonly address: string;
+}
+
 export interface Sent {
   readonly outcome: Desenlace;
+  /**
+   * El de la transacción que firmó la cuenta que la manda, también si otra la envolvió para pagarle la comisión. El sobre de afuera lo
+   * puede armar de nuevo cualquiera que tenga la de adentro, así que por el suyo no se sabe si entró. La red y el historial la
+   * encuentran por este.
+   */
   readonly hash: string;
   /** Venció esperando la firma, sin haber mandado nada. Sin esto, si venció, fue la red la que no la tomó. */
   readonly late?: true;
@@ -48,15 +61,26 @@ export interface Sent {
 /** Lo que dijo una billetera, para dejarlo como causa: algunas contestan un texto y otras un objeto con su mensaje. */
 export const saidByWallet = (error: unknown): unknown => (typeof error === "string" ? new Error(error) : error);
 
-const notSigned = (cause: unknown): TinkazoError =>
-  new TinkazoError("signer-failed", "The signer did not sign.", "If it is a wallet, the person has to approve it there. Nothing was sent, so it can be asked for again.", { reason: "not-signed" }, cause);
+type Who = "signer" | "feePayer";
 
-export const noAccountYet = (): TinkazoError =>
-  new TinkazoError(
-    "account-not-ready",
-    "The account that signs does not exist on this network yet.",
-    "Give it test money at https://lab.stellar.org/account/fund and connect again. Or connect without a signer, and one is created.",
-  );
+const notSigned = (cause: unknown, who: Who): TinkazoError =>
+  who === "signer"
+    ? new TinkazoError("signer-failed", "The signer did not sign.", "If it is a wallet, the person has to approve it there. Nothing was sent, so it can be asked for again.", { reason: "not-signed" }, cause)
+    : new TinkazoError("signer-failed", "The account that pays the fee did not sign.", "See why feePayer did not sign. Nothing was sent, so it can be asked for again.", { reason: "not-signed", who }, cause);
+
+const otherTransaction = (cause: unknown, who: Who): TinkazoError =>
+  who === "signer"
+    ? new TinkazoError("signer-failed", "The signer did not return the transaction signed.", "Check that it signs exactly the transaction it was given, for this network. Nothing was sent.", { reason: "other-transaction" }, cause)
+    : new TinkazoError("signer-failed", "The account that pays the fee did not return the transaction signed.", "Check that feePayer signs exactly the transaction it was given, for this network. Nothing was sent.", { reason: "other-transaction", who }, cause);
+
+export const noAccountYet = (who: Who = "signer"): TinkazoError =>
+  who === "signer"
+    ? new TinkazoError(
+        "account-not-ready",
+        "The account that signs does not exist on this network yet.",
+        "Give it test money at https://lab.stellar.org/account/fund and connect again. Or connect without a signer, and one is created.",
+      )
+    : new TinkazoError("account-not-ready", "The account that pays the fee does not exist on this network yet.", "Give feePayer test money at https://lab.stellar.org/account/fund and connect again.", { who });
 
 export class Chain {
   readonly contract: ContratoOficial;
@@ -167,12 +191,16 @@ export class Chain {
   /**
    * Arma, simula, hace firmar y manda. Lanza `ContractRefusal` si el contrato dice que no antes de mandar nada. Si la firma no llega
    * mientras la transacción vale, contesta que venció, sin haber mandado nada: quien firma puede haber cerrado la ventana.
+   *
+   * La comisión la paga quien firma, salvo que la billetera devuelva la transacción ya envuelta en otra que la paga, o que haya
+   * `feePayer`. Quien paga no toca lo que se firmó: solo lo envuelve.
    */
   async invoke(op: {
     method: string;
     args: xdr.ScVal[];
     signer: Signer;
     address: string;
+    feePayer?: Signing | undefined;
     /** Hasta cuándo vale la transacción, en segundos. */
     until: number;
     signal?: AbortSignal | undefined;
@@ -183,7 +211,7 @@ export class Chain {
     const passphrase = this.contract.passphrase;
     const sequence = await this.sequence(address, signal);
     if (sequence === null) throw noAccountYet();
-    const draft = new TransactionBuilder(new Account(address, sequence), { fee: String(Number(BASE_FEE) * 100), networkPassphrase: passphrase })
+    const draft = new TransactionBuilder(new Account(address, sequence), { fee: BID, networkPassphrase: passphrase })
       .addOperation(new Contract(this.contract.contractId).call(op.method, ...op.args))
       .setTimebounds(0, op.until)
       .build();
@@ -194,26 +222,13 @@ export class Chain {
     const hash = hex(tx.hash());
 
     const expired: Sent = { outcome: { estado: "vencida" }, hash, late: true };
-    let said: Awaited<ReturnType<Signer["signTransaction"]>> | null | undefined;
-    try {
-      said = await inTime(Math.max(0, op.until - this.now()) * 1_000, signal, async () => op.signer.signTransaction(tx.toXDR(), { networkPassphrase: passphrase, address }));
-    } catch (e) {
-      throwIfCancelled(signal);
-      if (e instanceof Late) return expired;
-      throw isTinkazoError(e) ? e : notSigned(e);
+    let back = await this.signed(tx, "signer", { signer: op.signer, address }, op.until, signal);
+    if (back && op.feePayer && !(back instanceof FeeBumpTransaction)) {
+      const outer = TransactionBuilder.buildFeeBumpTransaction(op.feePayer.address, BID, back, passphrase);
+      back = await this.signed(outer, "feePayer", op.feePayer, op.until, signal);
     }
-    throwIfCancelled(signal);
-    // Una billetera que recibió un no lo puede contestar en vez de lanzarlo: sin transacción y con su error (SEP-43).
-    const signed = typeof said === "string" ? said : said?.signedTxXdr;
-    const refused = typeof said === "string" ? undefined : said?.error;
-    if (refused || !signed) throw notSigned(saidByWallet(refused));
-    try {
-      // Lo que vuelve firmado tiene que ser lo que se pidió firmar: el hash no depende de las firmas.
-      const back = TransactionBuilder.fromXDR(signed, passphrase);
-      if (hex(back.hash()) !== hash || !back.signatures.length) throw new Error("not the same transaction");
-    } catch (e) {
-      throw new TinkazoError("signer-failed", "The signer did not return the transaction signed.", "Check that it signs exactly the transaction it was given, for this network. Nothing was sent.", { reason: "other-transaction" }, e);
-    }
+    if (!back) return expired;
+    const signed = back.toXDR();
     if (this.now() >= op.until) return expired;
     op.onSending?.(hash);
 
@@ -232,6 +247,34 @@ export class Chain {
       dormir: (ms) => this.clock.sleep(ms, signal),
     });
     return { outcome, hash };
+  }
+
+  /** Hace firmar una transacción y comprueba lo que vuelve. Nada si la firma no llegó mientras la transacción valía. */
+  private async signed(tx: Transaction | FeeBumpTransaction, who: Who, { signer, address }: Signing, until: number, signal: AbortSignal | undefined): Promise<Transaction | FeeBumpTransaction | undefined> {
+    const networkPassphrase = this.contract.passphrase;
+    let said: Awaited<ReturnType<Signer["signTransaction"]>> | null | undefined;
+    try {
+      said = await inTime(Math.max(0, until - this.now()) * 1_000, signal, async () => signer.signTransaction(tx.toXDR(), { networkPassphrase, address }));
+    } catch (e) {
+      throwIfCancelled(signal);
+      if (e instanceof Late) return undefined;
+      throw isTinkazoError(e) ? e : notSigned(e, who);
+    }
+    throwIfCancelled(signal);
+    // Una billetera que recibió un no lo puede contestar en vez de lanzarlo: sin transacción y con su error (SEP-43).
+    const envelope = typeof said === "string" ? said : said?.signedTxXdr;
+    const refused = typeof said === "string" ? undefined : said?.error;
+    if (refused || !envelope) throw notSigned(saidByWallet(refused), who);
+    try {
+      // Lo que vuelve firmado tiene que ser lo que se pidió firmar: el hash no depende de las firmas. Hay billeteras que devuelven la
+      // transacción envuelta en otra que paga la comisión: ahí la que se pidió es la de adentro, y tienen que estar firmadas las dos.
+      const back = TransactionBuilder.fromXDR(envelope, networkPassphrase);
+      const asked = who === "signer" && back instanceof FeeBumpTransaction ? back.innerTransaction : back;
+      if (hex(asked.hash()) !== hex(tx.hash()) || !asked.signatures.length || !back.signatures.length) throw new Error("not the same transaction");
+      return back;
+    } catch (e) {
+      throw otherTransaction(e, who);
+    }
   }
 
   /** Una transacción que ya se mandó: si entró, qué devolvió. `since` es desde cuándo se acuerda la red: de una más vieja no sabe nada. */

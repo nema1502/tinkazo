@@ -9,17 +9,18 @@ import { contar, cierraComoReparto } from "../../../src/participaciones";
 import { isTurnPrize } from "../../../src/modos/turnos";
 import deployments from "../../../src/stellar/deployments.json";
 import { topeDeLaRed } from "../../../src/stellar/config";
-import { Chain, ContractRefusal, arg, networkDown, noAccountYet, saidByWallet } from "./chain";
+import { Chain, ContractRefusal, arg, networkDown, noAccountYet, saidByWallet, type Signing } from "./chain";
 import { systemClock, type Clock } from "./clock";
 import { askRelay } from "./deadline";
 import { sealsOf } from "./earlier";
-import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, throwIfCancelled } from "./errors";
+import { TinkazoError, cancelled, isTinkazoError, onlyKnownOptions, onlyTrueOrFalse, throwIfCancelled, withTickets } from "./errors";
 import { preparePeople, type PreparedList } from "./people";
 import { readReceipt, receiptLink, writtenAsSealed } from "./receipt";
 import { applyRule, endsLikeRule, makeRule, readRule } from "./rule";
 import { signsAtOnce, throwawaySigner } from "./signers";
-import type { ConnectOptions, DrawOptions, DrawResult, EarlierDraw, Network, People, SealOptions, SealedDraw, Signer, Verification } from "./types";
-import { placed, verifyReceipt } from "./verify";
+import type { ConnectOptions, DrawOptions, DrawResult, EarlierDraw, FinishOptions, Network, People, SealOptions, SealedDraw, Signer, Ticket, Verification } from "./types";
+import { verifyReceipt } from "./verify";
+import { areTickets, fromTickets, openedOf, placed, whoIn, type Who } from "./who";
 
 /**
  * Un sorteo de punta a punta: sellar la lista, esperar el número público, sacar a quienes ganan y dejarlo grabado.
@@ -44,7 +45,7 @@ const NUMBER_MS = 90_000;
 const CONTRACT_LEAD = 30;
 const MAX_WHAT_BYTES = 160;
 
-const SEAL_OPTIONS = ["what", "people", "winners", "alternates", "order", "sameCanWinTwice", "repeated", "language", "signal"] as const;
+const SEAL_OPTIONS = ["what", "people", "winners", "alternates", "order", "sameCanWinTwice", "repeated", "codes", "onTickets", "language", "signal"] as const;
 
 const wholeNumber = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n);
 
@@ -54,9 +55,7 @@ interface Internals {
 }
 
 /** Una cuenta que firma, y cuándo termina lo último que se está mandando con ella. */
-interface Account {
-  readonly signer: Signer;
-  readonly address: string;
+interface Account extends Signing {
   turn: Promise<void>;
 }
 
@@ -78,12 +77,17 @@ export class Tinkazo {
   /** Si esa cuenta ya tiene saldo. */
   #spareReady = false;
   #funding: Promise<boolean> | undefined;
+  /** La que paga la comisión de lo que firma quien organiza, si no es ella misma. La cuenta descartable paga lo suyo. */
+  readonly #feePayer: Signing | undefined;
   readonly #language: "es" | "en";
+  /** Con qué se vuelve a pedir el resultado, para decirlo en un error. */
+  #again = "draw()";
 
-  private constructor(chain: Chain, organizer: Account, spare: Account | undefined, language: "es" | "en") {
+  private constructor(chain: Chain, organizer: Account, spare: Account | undefined, feePayer: Signing | undefined, language: "es" | "en") {
     this.#chain = chain;
     this.#organizer = organizer;
     this.#spare = spare;
+    this.#feePayer = feePayer;
     this.#language = language;
   }
 
@@ -110,7 +114,7 @@ export class Tinkazo {
   static connect(options: ConnectOptions | undefined, internals: Internals): Promise<Tinkazo>;
   static async connect(op?: ConnectOptions, internals: Internals = {}): Promise<Tinkazo> {
     const options = given(op);
-    onlyKnownOptions(options, ["network", "signer", "automaticSigner", "language", "fetch"], "connect()");
+    onlyKnownOptions(options, ["network", "signer", "automaticSigner", "feePayer", "language", "fetch"], "connect()");
     onlyTrueOrFalse(options, ["automaticSigner"]);
     checkLanguage(options.language);
     const network = options.network ?? "testnet";
@@ -124,16 +128,39 @@ export class Tinkazo {
     const chain = new Chain(network, options.fetch ?? ((...a) => fetch(...a)), internals.clock ?? systemClock);
     const { signer } = options;
     const organizer = await accountOf(signer ?? throwawaySigner());
+    const feePayer = options.feePayer && (await accountOf(options.feePayer));
     const byHand = !!signer && !signsAtOnce(signer) && options.automaticSigner !== true;
     if (!signer) await chain.fund(organizer.address);
     // Una cuenta que la red no conoce no puede sellar. Se dice al abrir, con tiempo de arreglarlo, y no cuando alguien toca para sortear.
     else if ((await chain.sequence(organizer.address)) === null) throw noAccountYet();
+    if (feePayer && (await chain.sequence(feePayer.address)) === null) throw noAccountYet("feePayer");
     // El resultado lo puede grabar cualquiera y siempre da lo mismo. Con la billetera de una persona se abría una ventana justo antes de
     // decir quién ganó, y si no la veía no salía nadie. Lo graba una cuenta descartable, que queda lista acá y no en ese momento. Si el
     // grifo no le da saldo se sella igual: se le vuelve a pedir mientras se espera el número, y si tampoco, draw() dice quién ganó sin grabarlo.
-    const tinkazo = new Tinkazo(chain, organizer, byHand ? await accountOf(throwawaySigner()) : undefined, options.language ?? "en");
+    const tinkazo = new Tinkazo(chain, organizer, byHand ? await accountOf(throwawaySigner()) : undefined, feePayer, options.language ?? "en");
     await tinkazo.#getSpareReady();
     return tinkazo;
+  }
+
+  /**
+   * Finishes a draw somebody else sealed: waits for the number, records the result and gives the winners. The result is the same whoever
+   * records it, so a server can finish what a browser sealed. Look at what the receipt says before you trust one that came from outside.
+   */
+  static finish(receipt: string, options?: FinishOptions): Promise<DrawResult>;
+  /** @internal */
+  static finish(receipt: string, options: FinishOptions | undefined, internals: Internals): Promise<DrawResult>;
+  static async finish(receipt: string, op?: FinishOptions, internals: Internals = {}): Promise<DrawResult> {
+    const options = given(op);
+    onlyKnownOptions(options, ["signer", "feePayer", "tickets", "signal", "onProgress", "fetch"], "finish()");
+    const { signer, feePayer, tickets, signal, onProgress } = options;
+    // Se mira antes de preparar una cuenta: con algo que no es un comprobante no hay nada que terminar.
+    await readReceipt(receipt);
+    // Quien pasa un firmante acá pide que grabe él: no hay una cuenta aparte, ni tiempo para aprobar un sello.
+    const connect: ConnectOptions = { automaticSigner: true, ...(signer ? { signer } : {}), ...(feePayer ? { feePayer } : {}), ...(options.fetch ? { fetch: options.fetch } : {}) };
+    const tinkazo = await Tinkazo.connect(connect, internals);
+    tinkazo.#again = "Tinkazo.finish()";
+    const sealed = await tinkazo.resume(receipt, { ...(tickets ? { tickets } : {}), ...(signal ? { signal } : {}) });
+    return sealed.draw({ ...(signal ? { signal } : {}), ...(onProgress ? { onProgress } : {}) });
   }
 
   /** Checks a receipt against the network. It needs no account and no signer. */
@@ -171,7 +198,11 @@ export class Tinkazo {
   #look(options: SealOptions): { list: PreparedList; meta: string; places: number } {
     if (!options || typeof options !== "object") throw new TinkazoError("option-invalid", "seal() takes an object.", "Pass what, people and winners.");
     onlyKnownOptions(options, SEAL_OPTIONS, "seal()");
-    const list = preparePeople(options.people, options.repeated);
+    onlyTrueOrFalse(options, ["codes"]);
+    if (options.onTickets !== undefined && (options.codes !== true || typeof options.onTickets !== "function")) {
+      throw new TinkazoError("option-invalid", "onTickets is a function, and it goes with codes: true.", "Leave it out if the list has names.");
+    }
+    const list = preparePeople(options.people, options.repeated, options.codes === true);
     return { list, ...this.#describe(options, list) };
   }
 
@@ -185,8 +216,10 @@ export class Tinkazo {
   async seal(options: SealOptions, internals: { onSending?: () => void } = {}): Promise<SealedDraw> {
     const { list, meta, places } = this.#look(options);
     const { signal } = options;
+    const { tickets } = list;
     const chain = this.#chain;
     await chain.syncClock(signal);
+    if (tickets) await options.onTickets?.(tickets);
 
     for (let i = 0; ; i++) {
       const last = i === LEADS.length - 1;
@@ -194,7 +227,7 @@ export class Tinkazo {
       // llama no tiene con qué retomar y el camino natural es sellar la misma lista otra vez.
       let hash: string | undefined;
       let id: string | undefined;
-      const { repeated } = options;
+      const again = tickets ? { tickets } : { repeated: options.repeated };
       try {
         const sent = await this.#inTurn(this.#organizer, signal, () => {
           // La ronda se elige cuando le toca: esperando el turno, la de antes ya podría estar encima.
@@ -204,6 +237,7 @@ export class Tinkazo {
             args: [arg.address(this.address), arg.bytes(list.hash), arg.u32(list.lines.length), arg.u32(places), arg.u64(round), arg.text(meta)],
             signer: this.#organizer.signer,
             address: this.address,
+            feePayer: this.#feePayer,
             until: roundTime(round) - CONTRACT_LEAD,
             signal,
             onSending: (h) => {
@@ -214,16 +248,19 @@ export class Tinkazo {
         });
         const { outcome } = sent;
         if (outcome.estado === "entro") {
-          id = this.#idOf(outcome.valor, sent.hash, repeated);
+          id = this.#idOf(outcome.valor, sent.hash, again);
           const seal = await this.#readSeal(id, signal);
           return await this.#sealed(seal, list, sent.hash);
         }
-        if (outcome.estado === "sin-respuesta") throw unconfirmed(sent.hash, outcome.error, { repeated });
+        if (outcome.estado === "sin-respuesta") throw unconfirmed(sent.hash, outcome.error, again);
         // Falló, se rechazó o venció: se sabe que no entró, así que se puede sellar de nuevo sin dejar dos.
         hash = undefined;
         if (sent.late && (this.#byHand || last)) {
           const fix = this.#byHand ? `Call seal() again, and approve it in the wallet within ${TO_APPROVE} seconds.` : "Call seal() again. If a person approves, connect without automaticSigner, so they have time.";
           throw new TinkazoError("seal-rejected", "The signature took too long, so the seal expired. Nothing was sealed.", fix, { reason: "signed-late" });
+        }
+        if (outcome.estado === "rechazada" && outcome.codigo === "txInsufficientBalance") {
+          throw new TinkazoError("seal-rejected", "The account that pays the network fee does not have enough balance.", `Nothing was sealed. Give ${this.#feePayer ? "feePayer" : "it"} balance${this.#feePayer ? "" : ", or connect with feePayer, another account that pays"}.`, { reason: outcome.codigo });
         }
         if (last || this.#byHand) throw new TinkazoError("seal-rejected", "The network did not take the seal.", "Nothing was sealed. Try again in a minute.", { reason: outcome.estado === "rechazada" ? outcome.codigo : outcome.estado });
         await chain.syncClock(signal);
@@ -237,27 +274,31 @@ export class Tinkazo {
           throw new TinkazoError("seal-rejected", "The contract did not take the seal.", "Nothing was sealed. Try again, and if it happens again report it.", { reason: e.number ?? e.message }, e);
         }
         if (!hash) throw e;
-        const sent = { transaction: hash, ...(id ? { id } : {}), ...(repeated ? { repeated } : {}) };
+        const sent = { transaction: hash, ...(id ? { id } : {}), ...(again.repeated ? { repeated: again.repeated } : {}) };
         if (isTinkazoError(e) && e.code === "cancelled") {
-          throw new TinkazoError("cancelled", "It was cancelled while the seal was on its way, so it may have gone in.", `Find out with ${howToResume(repeated)} before sealing the same list again.`, sent);
+          const e = new TinkazoError("cancelled", "It was cancelled while the seal was on its way, so it may have gone in.", `Find out with ${howToResume(again)} before sealing the same list again.`, sent);
+          throw withTickets(e, tickets);
         }
-        throw isTinkazoError(e) && e.code === "seal-unconfirmed" ? e : unconfirmed(hash, e, { id, repeated });
+        throw isTinkazoError(e) && e.code === "seal-unconfirmed" ? e : unconfirmed(hash, e, { id, ...again });
       }
     }
   }
 
   /**
    * Picks up a draw that is already sealed: by its receipt, or by its id or its transaction together with the same people.
-   * The network only holds a fingerprint of the list, so the names have to come from you.
+   * The network only holds a fingerprint of the list, so the names have to come from you. If it was sealed with codes, pass `tickets`
+   * instead of the people: with the receipt alone the winners come back as codes.
    */
-  async resume(draw: string | number, op?: { people?: People; repeated?: "error" | "once" | "add"; signal?: AbortSignal }): Promise<SealedDraw> {
+  async resume(draw: string | number, op?: { people?: People; repeated?: "error" | "once" | "add"; tickets?: readonly Ticket[]; signal?: AbortSignal }): Promise<SealedDraw> {
     const options = given(op);
-    onlyKnownOptions(options, ["people", "repeated", "signal"], "resume()");
+    onlyKnownOptions(options, ["people", "repeated", "tickets", "signal"], "resume()");
+    if (options.people && options.tickets) throw new TinkazoError("option-invalid", "Pass people or tickets, not both.", "tickets is for a draw sealed with codes: true, and people for the others.");
     const { signal } = options;
     let ref = String(draw).trim();
-    let list: PreparedList | { lines: string[]; hashHex: string } | undefined;
+    let list: Pick<PreparedList, "lines" | "hashHex" | "who" | "tickets" | "older"> | undefined;
     let transaction: string | undefined;
-    if (options.people) list = preparePeople(options.people, options.repeated);
+    if (options.tickets) list = fromTickets(options.tickets);
+    else if (options.people) list = preparePeople(options.people, options.repeated);
     if (!/^(\d{1,20}|[0-9a-f]{64})$/i.test(ref)) {
       const proof = await readReceipt(ref);
       if (proof.contract !== this.#chain.contract.contractId || !proof.id) {
@@ -269,11 +310,11 @@ export class Tinkazo {
         if (!writtenAsSealed(proof.names)) {
           throw new TinkazoError("receipt-unreadable", "The list in that receipt is not written the way it was sealed, so it could name the wrong people.", "Someone changed it. Use the original receipt, or resume(id, { people }) with the list you sealed.", { id: proof.id });
         }
-        list = { lines: proof.names, hashHex: hashOf(proof.names) };
+        list = { lines: proof.names, hashHex: hashOf(proof.names), who: whoIn(proof).who };
       }
     }
     if (!list) {
-      throw new TinkazoError("option-invalid", "To pick up a draw by its id, pass the same people.", "resume(id, { people }), or resume(receipt), which carries the list.");
+      throw new TinkazoError("option-invalid", "To pick up a draw by its id, pass the same people.", "resume(id, { people }), or resume(id, { tickets }) if it was sealed with codes, or resume(receipt), which carries the list.");
     }
     if (ref.length === 64) {
       transaction = ref.toLowerCase();
@@ -287,11 +328,13 @@ export class Tinkazo {
           { status: t.status, ...(t.since ? { knownSince: t.since } : {}) },
         );
       }
-      ref = this.#idOf(t.value, transaction, options.repeated);
+      ref = this.#idOf(t.value, transaction, options);
     }
     const seal = await this.#readSeal(ref, signal, 1);
+    // Una lista que este paquete selló en el orden de antes sigue siendo la misma gente.
+    if (list.older && seal.listHash === list.older.hashHex) list = { ...list, ...list.older };
     if (seal.listHash !== list.hashHex) {
-      throw new TinkazoError("list-mismatch", "These are not the people that were sealed in that draw.", "Pass the list exactly as it was when it was sealed.", { id: ref });
+      throw new TinkazoError("list-mismatch", "These are not the people that were sealed in that draw.", "Pass the list exactly as it was when it was sealed. If it was sealed with codes, pass its tickets.", { id: ref });
     }
     // El contrato sortea entre la cantidad que dice el sello, que va aparte de la huella. Con una menor solo podían salir los primeros.
     if (seal.count !== list.lines.length) {
@@ -308,12 +351,15 @@ export class Tinkazo {
   /**
    * Draws of this very same list that this package already sealed, from any account, among the latest ones on the network.
    * One list sealed over and over until somebody likes the result shows up here. One sealed at tinkazo.app or by another program
-   * shows up only if its list was in the order this package uses.
+   * shows up only if its list was in the order this package uses. One sealed with codes shows up only by its own tickets, passed instead of
+   * the people: every draw has new codes.
    */
-  async earlier(people: People, op?: { repeated?: "error" | "once" | "add" }): Promise<EarlierDraw[]> {
+  async earlier(people: People | readonly Ticket[], op?: { repeated?: "error" | "once" | "add" }): Promise<EarlierDraw[]> {
     const options = given(op);
     onlyKnownOptions(options, ["repeated"], "earlier()");
-    return sealsOf(this.#chain, preparePeople(people, options.repeated).hashHex);
+    if (areTickets(people)) return sealsOf(this.#chain, fromTickets(people).hashHex);
+    const { hashHex, older } = preparePeople(people, options.repeated);
+    return sealsOf(this.#chain, hashHex, ...(older ? [older.hashHex] : []));
   }
 
   /**
@@ -374,9 +420,9 @@ export class Tinkazo {
     return { meta, places: rule.places };
   }
 
-  #idOf(value: unknown, transaction: string, repeated?: Repeated): string {
+  #idOf(value: unknown, transaction: string, again: Again): string {
     if (typeof value === "bigint" || wholeNumber(value)) return String(value);
-    throw unconfirmed(transaction, new Error("no draw number"), { repeated });
+    throw unconfirmed(transaction, new Error("no draw number"), again);
   }
 
   /** El sello, de la red. Recién sellado, un nodo puede tardar un bloque en verlo. */
@@ -390,8 +436,8 @@ export class Tinkazo {
     throw new TinkazoError("draw-not-found", `There is no draw ${id} on this network.`, "Check the number. Draws on the test network are erased from time to time.", { id });
   }
 
-  async #sealed(seal: Sello, list: { lines: string[] }, transaction: string | undefined): Promise<SealedDraw> {
-    const { lines } = list;
+  async #sealed(seal: Sello, list: Pick<PreparedList, "lines" | "who" | "tickets">, transaction: string | undefined): Promise<SealedDraw> {
+    const { lines, who } = list;
     const rule = readRule(seal.meta, seal.numWinners);
     const proof: Proof = {
       v: PROOF_VERSION,
@@ -407,14 +453,14 @@ export class Tinkazo {
     // Dos llamadas a la vez son el mismo sorteo: comparten la espera, y la billetera se abre una sola vez. Si falla, o si quedó sin grabar,
     // se puede volver a llamar.
     const task = (name: string, asked: boolean): SealedDraw["draw"] => {
-      const run = shared<DrawResult>((options) => this.#draw(seal, proof, options, asked), (r) => r.recorded);
+      const run = shared<DrawResult>((options) => this.#draw(seal, proof, who, options, asked), (r) => r.recorded);
       return async (op) => {
         const options = given(op);
         onlyKnownOptions(options, ["signal", "onProgress"], `${name}()`);
         return run(options);
       };
     };
-    return Object.freeze({
+    const sealed: SealedDraw = {
       id: seal.id,
       network: this.network,
       what: rule.what,
@@ -428,11 +474,12 @@ export class Tinkazo {
       receipt: await receiptLink(proof, seal.numWinners),
       draw: task("draw", false),
       record: task("record", true),
-    });
+    };
+    return Object.freeze(withTickets(sealed, list.tickets));
   }
 
   /** `asked` es que pidieron grabarlo: solo así se le puede abrir la billetera a la persona. */
-  async #draw(seal: Sello, proof: Proof, options: DrawOptions, asked: boolean): Promise<DrawResult> {
+  async #draw(seal: Sello, proof: Proof, who: Who, options: DrawOptions, asked: boolean): Promise<DrawResult> {
     const { signal, onProgress } = options;
     const chain = this.#chain;
     const at = roundTime(seal.round);
@@ -467,14 +514,15 @@ export class Tinkazo {
     } else if (result.signature !== signature || result.randomness !== bytesToHex(seed) || result.winners.length !== selected.length || result.winners.some((w, i) => w !== selected[i])) {
       throw new TinkazoError("result-mismatch", "The result on the network is not the one the math gives.", "Do not announce anyone. Report it with the id of the draw.", { id: seal.id });
     }
+    const opened = openedOf(who, selected.map((i) => proof.names[i] as string));
     const { winners, alternates } = applyRule(proof.names, selected, readRule(seal.meta, seal.numWinners));
     return Object.freeze({
       id: seal.id,
       network: this.network,
       what: readRule(seal.meta, seal.numWinners).what,
-      winners: placed(winners),
-      alternates: placed(alternates),
-      receipt: await receiptLink({ ...proof, signature, ...(transaction ? { dtx: transaction } : {}) }, seal.numWinners),
+      winners: placed(winners, who),
+      alternates: placed(alternates, who),
+      receipt: await receiptLink({ ...proof, signature, ...(transaction ? { dtx: transaction } : {}), ...(opened.length ? { opened } : {}) }, seal.numWinners),
       round: { number: seal.round, url: roundUrl(seal.round) },
       transaction,
       recorded: !!result,
@@ -506,7 +554,7 @@ export class Tinkazo {
     const { signer, address } = account;
     /** Firma una persona con su billetera, porque lo pidió: se le abre una sola vez. */
     const wallet = this.#byHand && account === this.#organizer;
-    const again = wallet ? "record()" : "draw()";
+    const again = wallet ? "record()" : this.#again;
     const read = async (tries: number): Promise<Resultado | null> => {
       for (let i = 0; i < tries; i++) {
         const { resultado } = await chain.record(seal.id);
@@ -529,6 +577,7 @@ export class Tinkazo {
             args: [arg.u64(seal.id), arg.bytes(decompressG1(signature))],
             signer,
             address,
+            feePayer: account === this.#organizer ? this.#feePayer : undefined,
             until: chain.now() + 60,
             signal,
           }),
@@ -582,6 +631,14 @@ async function addressOf(signer: Signer): Promise<string> {
   }
   if (said && typeof said === "object" && said.error) throw noAccount(saidByWallet(said.error));
   const address: unknown = typeof said === "string" ? said : said?.address;
+  if (typeof address === "string" && StrKey.isValidContract(address)) {
+    throw new TinkazoError(
+      "signer-failed",
+      "That is a contract account, the kind that starts with C, and a contract account cannot seal yet.",
+      "Sign with an account that starts with G. The person can keep using theirs: seal with an account of your app, on your server.",
+      { reason: "contract-account" },
+    );
+  }
   if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
     throw new TinkazoError("signer-failed", "getAddress() did not give a Stellar account.", "It has to be the address that starts with G, whole and with no typos.");
   }
@@ -659,16 +716,24 @@ function shared<T>(work: (options: DrawOptions) => Promise<T>, keep: (result: T)
   };
 }
 
-type Repeated = SealOptions["repeated"];
+/** Con qué se vuelve a armar la misma lista: los papeles si llevaba códigos, o qué se hizo con los nombres repetidos. */
+interface Again {
+  readonly repeated?: SealOptions["repeated"] | undefined;
+  readonly tickets?: readonly Ticket[] | undefined;
+}
 
-/** Con qué se retoma: la misma gente sola no alcanza si se dijo qué hacer con los nombres repetidos. */
-const howToResume = (repeated: Repeated): string => `resume(transaction, { people${repeated ? `, repeated: "${repeated}"` : ""} })`;
+/** La misma gente sola no alcanza si se dijo qué hacer con los nombres repetidos, y con códigos no sirve: serían otros. */
+const howToResume = ({ repeated, tickets }: Again): string =>
+  tickets ? "resume(transaction, { tickets }), with the tickets of this error," : `resume(transaction, { people${repeated ? `, repeated: "${repeated}"` : ""} })`;
 
-const unconfirmed = (transaction: string, cause: unknown, { id, repeated }: { id?: string | undefined; repeated?: Repeated }): TinkazoError =>
-  new TinkazoError(
-    "seal-unconfirmed",
-    id ? `The list was sealed in draw ${id}, and the network stopped answering before it could be read.` : "The seal was sent and the network stopped answering, so it may have gone in.",
-    `Do not seal the same list again yet. Call ${howToResume(repeated)} when the connection is back.`,
-    { transaction, ...(id ? { id } : {}), ...(repeated ? { repeated } : {}) },
-    cause,
+const unconfirmed = (transaction: string, cause: unknown, { id, ...again }: Again & { id?: string | undefined }): TinkazoError =>
+  withTickets(
+    new TinkazoError(
+      "seal-unconfirmed",
+      id ? `The list was sealed in draw ${id}, and the network stopped answering before it could be read.` : "The seal was sent and the network stopped answering, so it may have gone in.",
+      `Do not seal the same list again yet. Call ${howToResume(again)} when the connection is back.`,
+      { transaction, ...(id ? { id } : {}), ...(again.repeated ? { repeated: again.repeated } : {}) },
+      cause,
+    ),
+    again.tickets,
   );

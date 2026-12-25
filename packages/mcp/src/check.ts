@@ -1,5 +1,6 @@
 import { canonicalList, listHash } from "../../../src/protocol/canonical";
 import { verifyRound } from "../../../src/protocol/drand";
+import { openedInReceipt } from "../../../src/protocol/codigos";
 import { bytesToHex, hexToBytes, randomnessOf, roundTime } from "../../../src/protocol/quicknet";
 import { select } from "../../../src/protocol/select";
 import { MIN_LEAD_SECS } from "../../../src/protocol/verificacion";
@@ -46,6 +47,9 @@ const DOES_NOT_PROVE = [
   "that there was no other draw, from another account or with a list written another way",
   "that the prize was given",
 ] as const;
+
+/** Con códigos, la misma gente da otra lista cada vez (docs/lista-con-codigos.md, sección 7). */
+const CODED = "that these people were in one draw only: the list has codes instead of names, and those are new in every draw. Only the account that sealed shows if there were more";
 
 /** Lo que dice o adónde lleva lo que rodea a un enlace no lo respalda nada. Solo se sabe de la página que escribe Tinkazo. */
 const AROUND = `what is written around the link, or where it goes: only the link was checked. To see who won, its address has to start with ${SITE}/`;
@@ -97,6 +101,7 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
   let sameListSealed: number | undefined;
   let heavier: ReturnType<typeof heavierIn>;
   let ours = false;
+  let coded = false;
   if (v.network && (v.status === "valid" || v.status === "pending")) {
     const proof = await readReceipt(receipt);
     const lines = canonicalList(proof.names.join("\n"));
@@ -107,12 +112,13 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
       ours = isPage(page, { id: proof.id ?? "", what: v.what, count: v.count, link, winners: names(v.winners), alternates: names(v.alternates) }, proof.names);
     }
     heavier = heavierIn(lines);
-    sameListSealed = await sealsOf(new Chain(v.network, fetchFn, clock), bytesToHex(listHash(lines))).then(
+    coded = openedInReceipt({ names: lines }).coded;
+    if (!coded) sameListSealed = await sealsOf(new Chain(v.network, fetchFn, clock), bytesToHex(listHash(lines))).then(
       (all) => all.length,
       () => undefined,
     );
   }
-  const doesNotProve = ours ? DOES_NOT_PROVE : [...DOES_NOT_PROVE, AROUND];
+  const doesNotProve = [...DOES_NOT_PROVE, ...(coded ? [CODED] : []), ...(ours ? [] : [AROUND])];
   if (page !== undefined && v.status === "valid" && !ours) {
     const summary = `${CHANGED} Do not go by the names or the button in it. The link inside is from a genuine draw: ask whoever ran it for the original file.`;
     return { holds: false, status: "invalid", summary, ...(v.id ? { id: v.id } : {}), ...(v.network ? { network: v.network } : {}), problems: [CHANGED], doesNotProve };
