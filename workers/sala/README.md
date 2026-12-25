@@ -399,7 +399,7 @@ puede crear. Con `EVENTO_AL_PAGAR` apagada, que es como nace en el código, el p
 da `400 forma` con el campo `premio_en_mano` y esas campañas las firma Tinkazo a mano. Con ella prendida se activa solo al pagar el
 evento de su tamaño (El costo del evento, en Activar una campaña al pagar). En una campaña de personas con
 premios en dólares nadie recibe una cuenta al anotarse: después del sorteo quien organiza le manda el premio a cada persona que
-gana, desde su cuenta, a la que esa persona dejó en su fila o a la dirección que le pase. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
+gana, desde su cuenta, a la que esa persona dejó en su fila. Por eso llevan hasta 8 premios, y desde el 28 de noviembre de 2026
 ninguno puede ser menor a 1 dólar digital, lo menos que llega con un envío. La activación exige además en la cuenta el costo de
 mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
 

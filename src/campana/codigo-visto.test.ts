@@ -11,7 +11,7 @@ import { PREGUNTA_DURANTE_MS } from "./codigo-visto";
 import { depsDeDemostracion } from "./demostracion";
 import { pintarGano } from "./despues";
 import { campanaDeEjemplo } from "./ejemplo";
-import { completarEnDolares, type MemoriaDelPlegado } from "./ganaste-dolares";
+import { completarEnDolares, type MemoriaDelAnuncio } from "./ganaste-dolares";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { TEXTOS_CAMPANA } from "./textos";
 
@@ -48,7 +48,7 @@ function ganaste(contesta: { ahora: boolean | "red" | null }, o: { idioma?: "es"
     return contesta.ahora;
   };
   const deps: DepsDelCelular = { ...depsDeDemostracion(base, campana, null), persona: { google, pantallas: PANTALLAS_DE_PERSONA, visto } };
-  const memoria: MemoriaDelPlegado = { festejo: AHORA };
+  const memoria: MemoriaDelAnuncio = { festejo: AHORA };
   const pintar = (): void => {
     pintarGano(raiz, deps, { avisado: false, comprobante: null, codigo: o.codigo === undefined ? "0421" : o.codigo });
     completarEnDolares(raiz, deps, memoria);
@@ -72,10 +72,12 @@ function ganaste(contesta: { ahora: boolean | "red" | null }, o: { idioma?: "es"
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
+  vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1");
 });
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   document.body.innerHTML = "";
   setLang("es");
 });

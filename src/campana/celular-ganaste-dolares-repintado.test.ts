@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { setLang } from "../idioma";
 import { AHORA, asentar, pasar, prepararCelular, propio, publico } from "./celular-falso";
 import type { BotonDeGoogle, EstadoPropio } from "./celular";
+import { campanaDeEjemplo } from "./ejemplo";
 import { guardarMemoria, SIN_CUENTA } from "./memoria";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 import { DURA_EL_ANUNCIO_MS } from "./ganaste-dolares";
@@ -33,7 +34,7 @@ vi.mock("./premio", async (importarOriginal) => {
 
 const SALA = "evento-ejemplo";
 const CODIGO = "0421";
-const DIRECCION = "Y pasale la dirección donde recibís dólares digitales.";
+const RECIBIR = "Recibir mi premio";
 
 function almacenFalso(): Storage {
   const datos = new Map<string, string>();
@@ -63,6 +64,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
+  vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1");
 });
 
 afterEach(async () => {
@@ -71,6 +73,7 @@ afterEach(async () => {
   await vi.dynamicImportSettled();
   vi.clearAllTimers();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   document.body.innerHTML = "";
   setLang("es");
 });
@@ -87,6 +90,7 @@ describe("lo de Ganaste baja tarde y Ganaste ya se pintó de nuevo", () => {
       publico: async () => ({ ...publico(), fase: "sorteada" }),
       yo: async () => ({ ...propio("sorteada"), ...respuesta }),
       resultado: async () => ({ ganadoras: ["p1:aaaaaaaaaaaaaaaaaaaaaaaaaa"], comprobante: "/verificar.html?demo=1" }),
+      campana: { ...campanaDeEjemplo(AHORA), red: "mainnet" },
     }, true);
     await pasar(50);
     expect(mundo.raiz.querySelector("#cmp-estado h1")?.textContent).toBe("Ganaste");
@@ -109,9 +113,9 @@ describe("lo de Ganaste baja tarde y Ganaste ya se pintó de nuevo", () => {
     await pasar(DURA_EL_ANUNCIO_MS - 11_000);
     expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")).toBeNull();
 
-    // Termina el anuncio, contado desde el festejo, y la línea llega sola.
+    // Termina el anuncio, contado desde el festejo, y Recibir mi premio llega solo.
     await pasar(2_000);
-    expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")?.textContent).toBe(DIRECCION);
-    expect(mundo.raiz.querySelectorAll("#cmp-estado details")).toHaveLength(1);
+    expect(mundo.raiz.querySelector("#cmp-estado [data-cmp-dolares]")?.textContent).toBe(RECIBIR);
+    expect(mundo.raiz.querySelectorAll("#cmp-estado [data-cmp-dolares]")).toHaveLength(1);
   });
 });

@@ -10,7 +10,7 @@
 import type { Lang } from "../idioma";
 import type { LecturaDelCelular, OrigenDelAviso } from "../stellar/wallet-pollar";
 import type { PantallasDePersona } from "./pantallas-persona";
-import type { MemoriaDelPlegado } from "./ganaste-dolares";
+import type { MemoriaDelAnuncio } from "./ganaste-dolares";
 import {
   actualizarElContador,
   latirAlDia,
@@ -460,11 +460,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
-  /**
-   * Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre, y
-   * cuándo festejó Ganaste, que es cuando empieza el anuncio.
-   */
-  const plegadoDeDolares: MemoriaDelPlegado = {};
+  /** Solo personas: guarda cuándo festejó Ganaste, que es cuando empieza el anuncio, y cómo va, para los repintados. */
+  const anuncioDeDolares: MemoriaDelAnuncio = {};
   /** La línea del límite del servicio de cuentas, bajada solo si hizo falta. */
   let limite: typeof import("./limite") | null = null;
   let cancelarIntervalo: (() => void) | null = null;
@@ -545,7 +542,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /**
    * Baja lo que Ganaste necesita para decir lo que corresponde, apenas se sabe que la cuenta lo pide: así, al llegar el
    * resultado, ya está. Con la cuenta sin protección o sin saberse, la línea de siempre alcanza y no se baja nada. En una campaña
-   * de personas con el premio en dólares se baja siempre: Ganaste dice a quién pasarle la dirección donde se reciben.
+   * de personas con el premio en dólares se baja siempre: Ganaste trae Recibir mi premio.
    */
   function prepararElPremio(): void {
     const dicho = lecturaVigente();
@@ -561,7 +558,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (desmontado || estado.pantalla !== "gano") return;
       // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
       // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
-      if (deps.persona) modulo.completarEnDolares(raiz, deps, plegadoDeDolares);
+      if (deps.persona) modulo.completarEnDolares(raiz, deps, anuncioDeDolares);
       else pintar();
     }, () => {
       // Sin red para bajarlo queda la línea de siempre, que es verdad en cualquier caso.
@@ -1225,12 +1222,12 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
           ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: sinCodigo } }
           : {}),
       });
-      // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
-      premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
+      // En una campaña de personas con el premio en dólares: Recibir mi premio, terminado el anuncio.
+      premio?.completarEnDolares(raiz, deps, anuncioDeDolares);
       if (!estado.festejoGrandeHecho) {
         estado.festejoGrandeHecho = true;
         // El anuncio empieza acá: cómo cobrar lo cuenta desde este momento, aunque lo de los dólares baje después de un repintado.
-        plegadoDeDolares.festejo = deps.ahora();
+        anuncioDeDolares.festejo = deps.ahora();
         const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
         if (seccion) {
           festejar(seccion, {
@@ -1996,7 +1993,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (temporizadorAlta !== null) window.clearTimeout(temporizadorAlta);
       if (temporizadorRefresco !== null) window.clearTimeout(temporizadorRefresco);
       window.clearTimeout(relojDelTrozo);
-      window.clearTimeout(plegadoDeDolares.reloj);
+      window.clearTimeout(anuncioDeDolares.reloj);
       soltarLaCalma?.();
     },
   };

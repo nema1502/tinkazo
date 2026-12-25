@@ -675,8 +675,8 @@ function claveDelPaso(paso: "mirando" | "firmando" | "enviando" | "pagando", con
 /**
  * El mensaje de Avisarle para quien ganó. El enlace lleva la red del pago y la entrada para recibir el premio
  * (`enlaceParaMandar`): así prepara la cuenta en la red en que se le paga. Donde esa entrada no abre su ventana
- * (`pideLaVentanaDelPremio`), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice solo lo que se hace en la app
- * de la cuenta, con el nombre que esa app muestra.
+ * (`pideLaVentanaDelPremio`), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice, sin el enlace, qué
+ * activar en esa cuenta.
  */
 export function textoDelAviso(
   red: NetworkName,
@@ -684,7 +684,7 @@ export function textoDelAviso(
   cuenta: string,
   origen = typeof location === "undefined" ? "" : location.origin,
 ): string {
-  if (!pideLaVentanaDelPremio(red)) return tx("pgAvisoSoloApp", { monto, cuenta });
+  if (!pideLaVentanaDelPremio(red)) return tx("pgAvisoSinEnlace", { monto, cuenta });
   return tx("pgAviso", { monto, cuenta, enlace: enlaceParaMandar(red, origen) });
 }
 

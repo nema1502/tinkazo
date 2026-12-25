@@ -487,10 +487,9 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
 
   /**
    * Los datos de las bases que se escriben solas. `personas` dice si son las de una campaña de personas con dólares: sale del modo
-   * del formulario que se recibe, que al abrir un archivo todavía no pasó por `alModo`. Un archivo firmado con el renglón de la entrega de
-   * antes lo conserva: con el de hoy dejaría de ser el que se firmó y habría que activarlo otra vez.
+   * del formulario que se recibe, que al abrir un archivo todavía no pasó por `alModo`. Con `deAntes`, como se escribían antes.
    */
-  const datosDeLasBases = (g: FormularioDeCampana, personas = conDolares(g), deAntes = g.origen?.firma != null && llevaLaEntregaDeAntes(g.origen.texto)): DatosDeLasBases => ({
+  const datosDeLasBases = (g: FormularioDeCampana, personas = conDolares(g), deAntes = false): DatosDeLasBases => ({
     marca: g.nombre.trim() || tx("ccMuestraMarca"),
     ganan: g.ganan,
     monto: g.monto ?? 40,
@@ -503,6 +502,20 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     ...(g.aforo !== undefined ? { aforo: g.aforo } : {}),
   });
   const automaticasDe = (g: FormularioDeCampana, deAntes?: true): { es: string; en: string } => basesAutomaticas(datosDeLasBases(g, undefined, deAntes), deps.dic);
+  /** El archivo de una campaña con estas bases. Una nueva lleva la identidad de personas en los dos modos de personas. Con un archivo abierto manda lo que traía. */
+  const archivoCon = (g: FormularioDeCampana, bases: Bilingue): Record<string, unknown> =>
+    armarCampana(g, { bases, ...(modoDelFormulario({ conservado: null }, pedido, deps.demo) !== "cuentas" ? { identidad: "persona" as const } : {}) });
+  /**
+   * Las bases de la campaña. Un archivo firmado con el renglón de la entrega de antes lo conserva solo mientras sea el que se firmó: con el
+   * de hoy habría que activarlo otra vez. Si algo cambia hay que firmarlo de nuevo igual, y dice lo de hoy.
+   */
+  const basesDe = (g: FormularioDeCampana): Bilingue => {
+    if (g.origen?.firma != null && llevaLaEntregaDeAntes(g.origen.texto)) {
+      const { bases } = basesFinales(g.bases, automaticasDe(g, true));
+      if (sigueIgualQueElFirmado(g, archivoCon(g, bases))) return bases;
+    }
+    return basesFinales(g.bases, automaticasDe(g)).bases;
+  };
   /** Unas bases escritas a mano sobre las de antes, con los mismos datos: no se cambió nada, así que no se pide revisarlas. */
   const conLosMoldesDeHoy = (g: FormularioDeCampana): FormularioDeCampana => {
     const { moldeEs, moldeEn } = g.bases;
@@ -583,7 +596,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   const pestanaActual = (): PantallaDeVista => pestanaManual ?? pestanaDelPaso(f.paso).pantalla;
 
   function construirMensaje(): MensajeDeVista {
-    const bases = basesFinales(f.bases, automaticasDe(f)).bases;
+    const bases = basesDe(f);
     const { campana, muestras } = campanaParaLaVista(f, {
       ahora: deps.ahora(),
       muestraMarca: tx("ccMuestraMarca"),
@@ -1288,7 +1301,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     const b = el("div", "ccp-cuerpo");
     b.append(el("p", "ccp-linea", tx("ccBasesLinea")));
     const automaticas = automaticasDe(f);
-    const { bases, desfasadas } = basesFinales(f.bases, automaticas);
+    const { desfasadas } = basesFinales(f.bases, automaticas);
     if (desfasadas) {
       const avisoDeBases = el("div", "ccp-desfasadas");
       avisoDeBases.append(
@@ -1315,7 +1328,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
     area.id = "ccp-bases";
     area.maxLength = 6000;
     area.rows = 10;
-    area.value = bases[idiomaDeBases];
+    area.value = basesDe(f)[idiomaDeBases];
     area.addEventListener("input", () => cambiar({ t: "bases", idioma: idiomaDeBases, valor: area.value, automaticas: automaticasDe(f) }, false));
     b.append(idiomas, area);
     const guardadas = deps.marca?.leer()?.bases, propias = f.bases.es !== null || f.bases.en !== null;
@@ -1442,10 +1455,7 @@ export function montarCreador(raiz: HTMLElement, deps: DepsDelCreador): Creador 
   /** El archivo armado con lo cargado, o null si todavía falta algo. */
   function armadoDeAhora(): { archivo: Record<string, unknown>; texto: string } | null {
     if (faltasDe().length > 0) return null;
-    const { bases } = basesFinales(f.bases, automaticasDe(f));
-    // Una campaña nueva lleva la identidad de personas en los dos modos de personas. Con un archivo abierto manda lo que traía.
-    const dePersonas = modoDelFormulario({ conservado: null }, pedido, deps.demo) !== "cuentas";
-    const archivo = armarCampana(f, { bases, ...(dePersonas ? { identidad: "persona" as const } : {}) });
+    const archivo = archivoCon(f, basesDe(f));
     return { archivo, texto: JSON.stringify(archivo) };
   }
 

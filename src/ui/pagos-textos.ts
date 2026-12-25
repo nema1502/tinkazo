@@ -69,16 +69,19 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgAvisoChat: "Se abrió WhatsApp con el mensaje. Si hablás por otra app, copialo de acá:",
     pgAvisoCopiado: "Mensaje copiado. Pegalo donde hables con esa persona.",
     pgAvisoManual: "Copiá este mensaje y mandáselo:",
-    // Desde acá no se sabe si la cuenta de quien ganó es de Tinkazo o de otra app: el mensaje sirve para las dos.
+    // Se le manda a la cuenta que está en la lista, que puede no ser de Tinkazo, y es quien ganó el que sabe cuál es: lo que hay que dejar
+    // listo es esa misma. Preparar otra no sirve, y no se le ofrece recibirlo en otra.
     pgAviso:
-      "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, tu cuenta {cuenta} tiene que estar lista. " +
-      "Si es de Tinkazo, entrá a {enlace}, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta. " +
-      "Si es de otra app, activá ahí USDC, el de Circle, en Stellar. Después avisame.",
-    // Donde el sitio no abre la ventana para recibir el premio, solo lo que se hace en la app de la cuenta, con el nombre que esa app
-    // muestra: USDC, el de Circle, en Stellar.
-    pgAvisoSoloApp:
-      "Hola, ganaste en el sorteo. Para recibir {monto} en dólares digitales, tu cuenta {cuenta} tiene que estar lista. " +
-      "En la app de tu cuenta, activá USDC, el de Circle, en Stellar. Después avisame.",
+      "Hola, ganaste en el sorteo. Tu premio de {monto} en dólares digitales se manda a tu cuenta {cuenta}. " +
+      "Mirá que sea la tuya, porque no se puede deshacer. " +
+      "Tiene que estar lista esa misma cuenta, no una nueva. " +
+      "Si es la que usás en Tinkazo, entrá a {enlace}, tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta. " +
+      "Si no, activale USDC, el de Circle, en Stellar, donde la abriste. Después avisame.",
+    // Donde el sitio no abre la ventana para recibir el premio: sin el enlace, que ahí no lleva a ningún botón, y con el paso que sirve igual.
+    pgAvisoSinEnlace:
+      "Hola, ganaste en el sorteo. Tu premio de {monto} en dólares digitales se manda a tu cuenta {cuenta}. " +
+      "Mirá que sea la tuya, porque no se puede deshacer. " +
+      "Para dejarla lista, activale USDC, el de Circle, en Stellar, donde la abriste. Después avisame.",
     pgAfuera:
       "Esta cuenta entró con Google y desde acá no firma pagos. Copiá el pago listo y firmalo en una billetera como Varial, con la cuenta que va a pagar. Después apretá Actualizar.",
     pgXdrResumen: "El pago listo para firmar",
@@ -184,12 +187,15 @@ export const TEXTOS_PAGOS: { es: Record<string, string>; en: Record<string, stri
     pgAvisoCopiado: "Message copied. Paste it wherever you talk to that person.",
     pgAvisoManual: "Copy this message and send it:",
     pgAviso:
-      "Hi, you won in the draw. To receive {monto} in digital dollars, your account {cuenta} needs to be ready. " +
-      "If it is a Tinkazo account, go to {enlace}, tap your account, open Your digital dollars and tap Get my account ready. " +
-      "If it is from another app, turn on USDC there, the one from Circle, on Stellar. Then let me know.",
-    pgAvisoSoloApp:
-      "Hi, you won in the draw. To receive {monto} in digital dollars, your account {cuenta} needs to be ready. " +
-      "In the app of your account, turn on USDC, the one from Circle, on Stellar. Then let me know.",
+      "Hi, you won in the draw. Your prize of {monto} in digital dollars is sent to your account {cuenta}. " +
+      "Check that it is yours, because it can't be undone. " +
+      "It has to be that same account, not a new one. " +
+      "If it is the one you use in Tinkazo, go to {enlace}, tap your account, open Your digital dollars and tap Get my account ready. " +
+      "If not, turn on USDC for it, the one from Circle, on Stellar, where you opened it. Then let me know.",
+    pgAvisoSinEnlace:
+      "Hi, you won in the draw. Your prize of {monto} in digital dollars is sent to your account {cuenta}. " +
+      "Check that it is yours, because it can't be undone. " +
+      "To get it ready, turn on USDC for it, the one from Circle, on Stellar, where you opened it. Then let me know.",
     pgAfuera:
       "This account signed in with Google and can't sign payments from here. Copy the ready payment and sign it in a wallet like Varial, with the account that will pay. Then press Refresh.",
     pgXdrResumen: "The payment, ready to sign",

@@ -13,11 +13,14 @@
  *
  * Antes de guardar nada dice de quién es el premio, con el nombre con que se anotó, y a qué cuenta va: en un celular prestado puede haber
  * entrado otra persona. Un toque para que sí y otro para usar otra cuenta. Si ese nombre no se puede leer no se guarda nada: se avisa, y
- * vuelve a empezar desde la página del sorteo o manda su dirección. Si ya hay otra cuenta guardada dice cuál, con su hora y sus letras,
+ * vuelve a empezar desde la página del sorteo. Si ya hay otra cuenta guardada dice cuál, con su hora y sus letras,
  * porque pudo dejarla otra persona. La puede cambiar desde acá mismo mientras quien organiza no lo esté mandando. Si empezó a mandarlo se
  * le dice que por ahora no: ese envío puede no salir, y entonces la cuenta se puede cambiar otra vez. Si ya salió, que ya no. Con cada cuenta vienen cuatro letras, las mismas que ve quien organiza: volver a
- * abrir Recibir mi premio las muestra de nuevo. Si desde este navegador no se puede (no es el del celular donde se anotó), queda el
- * camino de siempre, mandarle su dirección a quien organiza, en un toque.
+ * abrir Recibir mi premio las muestra de nuevo. Si desde este navegador no se puede (no es el del celular donde se anotó), se le dice que
+ * lo abra en ese celular. Para quien ya no puede (navegación privada, datos borrados) hay siempre un botón que le avisa a quien organiza, con
+ * un mensaje que ya lleva su cuenta. Mandarla no alcanza si esa cuenta todavía no puede recibir: después del aviso, al cerrar la ventana se
+ * abren sus dólares digitales, donde está Preparar mi cuenta. Mientras ninguna cuenta quede guardada, el premio la sigue esperando y Recibir
+ * mi premio queda a mano. Nunca se le pide que busque ni que pase una dirección.
  *
  * La dirección de la página no se limpia hasta terminar, así una recarga en el medio la retoma.
  */
@@ -29,6 +32,7 @@ import { getLang } from "../i18n";
 import type { Lang } from "../idioma";
 import { servicioDeSala } from "../sala/cliente";
 import { activeWallet } from "../stellar/wallet-lite";
+import { AVISO_DE_QUIEN_GANO } from "./aviso-de-quien-gano";
 import { avisarQueNoCargo } from "./aviso-no-cargo";
 import { cobraEnEsteCelular } from "./cobro-prestado";
 import { permitirPasoDelPremio } from "./cuenta-lista-flujo";
@@ -61,29 +65,33 @@ const ES = {
   "salio-a-otra": "Quien organiza ya mandó tu premio a otra cuenta, no a esta, y ya no se puede cambiar. Si esa cuenta no es tuya, avisale y mostrale tu código.",
   "salio-visto": "Tu premio ya se mandó. Si no lo ves en esta cuenta, lo recibiste en otra.",
   anotado: "Quien organiza dice que ya te mandó este premio. Si no te llegó, avisale y mostrale tu código.",
-  "no-llega": "Desde este navegador tu cuenta no llega sola. Mandale a quien organiza la dirección de esta cuenta: {cuenta}",
-  "sin-nombre": "No pudimos ver de quién es este premio y no guardamos tu cuenta. Volvé a la página del sorteo y tocá de nuevo Recibir mi premio, o mandale a quien organiza la dirección de esta cuenta: {cuenta}",
+  "no-llega": "Desde este navegador tu cuenta no llega sola. Abrí la página del sorteo en el celular donde te anotaste y tocá ahí Recibir mi premio. Si no podés, avisale a quien organiza.",
+  "sin-nombre": "No pudimos ver de quién es este premio y no guardamos tu cuenta. Volvé a la página del sorteo y tocá de nuevo Recibir mi premio. Si no podés, avisale a quien organiza.",
+  apagada: "Ahora no se puede guardar tu cuenta. Probá más tarde o avisale a quien organiza.",
   red: "No pudimos hablar con el sorteo. Probá de nuevo.",
   muchas: "Cambiaste de cuenta muchas veces seguidas y esta no quedó guardada. Esperá {minutos} y tocá Probar de nuevo.",
   minuto: "un minuto",
   minutos: "{n} minutos",
   ver: "Ver mis dólares digitales",
-  mandar: "Mandar mi dirección",
-  mensaje: "Mi dirección para recibir el premio en dólares digitales: {cuenta}",
-  copiada: "Copiamos tu dirección. Pegala en un mensaje para quien organiza.",
-  sinMandar: "No se pudo mandar. Tu dirección es {cuenta}",
+  avisar: "Avisarle a quien organiza",
+  aviso: AVISO_DE_QUIEN_GANO.es,
+  avisoCopiado: "Copiamos el mensaje. Pegalo donde hables con quien organiza.",
+  avisoManual: "Si no se mandó, copiá este mensaje para quien organiza:",
+  avisoLista: "Para que te llegue, tu cuenta tiene que estar lista. Al cerrar esta ventana te mostramos si falta algo.",
+  siNoPodes: "Si no podés, avisale a quien organiza.",
   probar: "Probar de nuevo",
   falta: "Tu premio todavía no tiene dónde llegar.",
   otroCorreo: "Entrá con la cuenta con la que te anotaste, {con}.",
   otroSinCorreo: "Entrá con la cuenta con la que te anotaste.",
   conGoogle: "Este premio se recibe entrando con Google. Usá la cuenta con la que te anotaste, {con}.",
-  conGoogleSinCorreo: "Este premio se recibe entrando con Google. Usá la cuenta con la que te anotaste.",
+  conGoogleSinCorreo: "Probá entrar con Google, con la cuenta con la que te anotaste.",
   esa: "Entrar con esa cuenta",
-  sinCorreo: "No pudimos comprobar el correo de tu cuenta y no guardamos nada. Probá de nuevo, o mandale a quien organiza la dirección de tu cuenta.",
+  sinCorreo: "No pudimos comprobar el correo de tu cuenta y no guardamos nada. Probá de nuevo. Si no podés, avisale a quien organiza.",
   codigo: "Tu cuenta quedó guardada. Mostrale o decile este código a {empresa} y te manda el premio.",
   organiza: "quien organiza",
   faltaCodigo: "Falta que {empresa} vea tu código.",
   verCodigo: "Ver mi código",
+  cerrar: "Cerrar",
   visto: "Listo, {empresa} ya vio tu código.",
 };
 type Clave = keyof typeof ES;
@@ -112,29 +120,33 @@ export const TEXTOS_DEL_COBRO: Record<Lang, Record<Clave, string>> = {
     "salio-a-otra": "The organizer already sent your prize to another account, not to this one, and it can't be changed anymore. If that account isn't yours, tell them and show them your code.",
     "salio-visto": "Your prize was already sent. If you don't see it in this account, you got it in another one.",
     anotado: "The organizer says this prize was already sent to you. If it didn't arrive, tell them and show them your code.",
-    "no-llega": "From this browser your account doesn't get there by itself. Send the organizer the address of this account: {cuenta}",
-    "sin-nombre": "We couldn't see whose prize this is and we didn't save your account. Go back to the draw page and tap Get my prize again, or send the organizer the address of this account: {cuenta}",
+    "no-llega": "From this browser your account doesn't get there by itself. Open the draw page on the phone you used to join and tap Get my prize there. If you can't, tell the organizer.",
+    "sin-nombre": "We couldn't see whose prize this is and we didn't save your account. Go back to the draw page and tap Get my prize again. If you can't, tell the organizer.",
+    apagada: "Your account can't be saved right now. Try later or tell the organizer.",
     red: "We couldn't reach the draw. Try again.",
     muchas: "You changed the account many times in a row and this one was not saved. Wait {minutos} and tap Try again.",
     minuto: "one minute",
     minutos: "{n} minutes",
     ver: "See my digital dollars",
-    mandar: "Send my address",
-    mensaje: "My address to get the prize in digital dollars: {cuenta}",
-    copiada: "We copied your address. Paste it in a message to the organizer.",
-    sinMandar: "It couldn't be sent. Your address is {cuenta}",
+    avisar: "Tell the organizer",
+    aviso: AVISO_DE_QUIEN_GANO.en,
+    avisoCopiado: "We copied the message. Paste it wherever you talk to the organizer.",
+    avisoManual: "If it wasn't sent, copy this message for the organizer:",
+    avisoLista: "For it to arrive, your account has to be ready. When you close this window, we show you if anything is missing.",
+    siNoPodes: "If you can't, tell the organizer.",
     probar: "Try again",
     falta: "Your prize has nowhere to arrive yet.",
     otroCorreo: "Sign in with the account you used to join, {con}.",
     otroSinCorreo: "Sign in with the account you used to join.",
     conGoogle: "To get this prize, sign in with Google. Use the account you joined with, {con}.",
-    conGoogleSinCorreo: "To get this prize, sign in with Google. Use the account you joined with.",
+    conGoogleSinCorreo: "Try signing in with Google, with the account you joined with.",
     esa: "Sign in with that account",
-    sinCorreo: "We couldn't check the email of your account and nothing was saved. Try again, or send the organizer the address of your account.",
+    sinCorreo: "We couldn't check the email of your account and nothing was saved. Try again. If you can't, tell the organizer.",
     codigo: "Your account was saved. Show or tell this code to {empresa} and they will send you the prize.",
     organiza: "the organizer",
     faltaCodigo: "{empresa} still has to see your code.",
     verCodigo: "See my code",
+    cerrar: "Close",
     visto: "Done, {empresa} already saw your code.",
   },
 };
@@ -200,10 +212,11 @@ interface ConCodigo {
 
 /**
  * Una ventana con sus líneas y sus botones, el primero como acción principal. Devuelve la clave del que la persona tocó, o `null` si
- * la cerró. Los botones de `quedan` hacen lo suyo, dejan la ventana abierta y lo que digan ocupa el lugar de las líneas. Con un código a la
- * vista no hay acción principal: lo que sigue es mostrarlo, y ningún botón tiene el foco, para que una tecla no lo saque de la pantalla.
+ * la cerró. Con un código a la vista no hay acción principal: lo que sigue es mostrarlo, y ningún botón tiene el foco, para que una tecla no
+ * lo saque de la pantalla. `avisarle` es lo que hace el botón Avisarle a quien organiza: no cierra la ventana, y lo que diga ocupa el lugar
+ * de las líneas.
  */
-function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave, (decir: (s: string) => void) => void>> = {}, conCodigo?: ConCodigo): Promise<Clave | null> {
+function ventana(lineas: string[], claves: Clave[], conCodigo?: ConCodigo, avisarle?: (decir: (...textos: string[]) => void) => void): Promise<Clave | null> {
   return new Promise((listo) => {
     let tocado: Clave | null = null;
     let dejarDeMirar = (): void => undefined;
@@ -217,6 +230,7 @@ function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave
     });
     const dicho = document.createElement("div");
     dicho.id = `cobro-${++ventanas}`;
+    dicho.className = "cobro-dicho";
     dicho.setAttribute("role", "status");
     dicho.style.overflowWrap = "anywhere";
     const decir = (...textos: string[]): void =>
@@ -252,8 +266,7 @@ function ventana(lineas: string[], claves: Clave[], quedan: Partial<Record<Clave
       }
       b.dataset.cobro = clave;
       b.addEventListener("click", () => {
-        const queda = quedan[clave];
-        if (queda) return queda((s) => decir(s));
+        if (clave === "avisar") return avisarle?.(decir);
         tocado = clave;
         d.cerrar();
       });
@@ -347,6 +360,8 @@ let sacarLaOferta = (): void => undefined;
  * que es lo primero que toca quien estrena la suya: sin esta línea no tendría cómo volver a su código. En el momento del sorteo no está
  * (`linea-fuera-del-sorteo.ts`), y vuelve al cerrarse el resultado. `mirar` sigue preguntando mientras la línea esté puesta, y cambia lo que
  * dice cuando quien organiza ya vio el código: nadie vuelve hasta donde está la empresa por algo que ya pasó.
+ * Sin un código que mostrar lleva también Cerrar, que limpia la dirección: en este navegador puede no resolverse nunca, y una recarga no
+ * tiene que volver a abrir la ventana. El premio la sigue esperando.
  */
 function ofrecer(otraVez: () => void, cuenta: string, suya?: LoQueFalta, mirar?: (cambiar: (ahora: LoQueFalta) => void) => () => void): void {
   sacarLaOferta();
@@ -389,6 +404,23 @@ function ofrecer(otraVez: () => void, cuenta: string, suya?: LoQueFalta, mirar?:
   };
   pintar();
   linea.append(p, b);
+  if (suya === undefined) {
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "mini ghost";
+    x.dataset.cobro = "cerrar";
+    x.textContent = tx("cerrar");
+    x.addEventListener("click", () => {
+      sacarLaOferta();
+      limpiarLaDireccion();
+    });
+    // Los dos en una fila con aire, que se parte sola en una pantalla angosta.
+    const fila = document.createElement("div");
+    fila.className = "wallet-notice-acciones";
+    fila.style.marginTop = "8px";
+    fila.append(b, x);
+    linea.append(fila);
+  }
   document.body.append(linea);
 }
 
@@ -419,6 +451,9 @@ function laLlave(sala: string): string | null {
   }
 }
 
+/** La cuenta que ya se le pasó a quien organiza y que todavía no se miró en sus dólares digitales: puede no estar lista para recibir. */
+let avisada: string | null = null;
+
 /**
  * Deja su cuenta en la sala: sola si su sesión es la de quien se anotó, o con su sí después de decirle de quién es el premio. Al final
  * abre sus dólares digitales, que dicen cómo terminó.
@@ -440,39 +475,60 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
     if (ahora === undefined) return location.reload();
     return cobrarElPremio(sala, ahora, clave);
   };
-  const deNuevo = (): void => ofrecer(() => void otraVez(), cuenta);
-  const mandar = (decir: (s: string) => void): void =>
-    void mandarTexto(tx("mensaje", cuenta)).then((m) => {
-      if (m === "copy") decir(tx("copiada"));
-      else if (m === null) decir(tx("sinMandar", cuenta));
-    });
-  const verMisDolares = (dicho?: string, dichoMal = false): Promise<void> =>
-    import("./saldo")
+  /** Su cuenta no llegó sola: el mensaje para quien organiza ya la lleva, y nadie copia ni dicta nada. Falta que pueda recibir, y se le dice. */
+  const avisarle = (decir: (...textos: string[]) => void): void => {
+    const aviso = tx("aviso", cuenta);
+    void mandarTexto(aviso)
+      .catch(() => null)
+      .then((como) => {
+        // Cerró el menú del teléfono sin mandarlo: sigue lo que había.
+        if (como === "cancelado") return;
+        avisada = cuenta;
+        // El mensaje queda siempre a la vista: quien habla con quien organiza por otra app no puede usar WhatsApp.
+        decir(tx(como === "copy" ? "avisoCopiado" : "avisoManual"), aviso, tx("avisoLista"));
+      });
+  };
+  const verMisDolares = (dicho?: string, dichoMal = false): Promise<void> => {
+    avisada = null;
+    return import("./saldo")
       .then((m) => m.abrirSaldo({ address: cuenta }, {}, dicho === undefined ? {} : { dicho, ...(dichoMal ? { dichoMal } : {}) }))
       .catch(() => avisarQueNoCargo());
+  };
+  /**
+   * No quedó ninguna cuenta guardada: el premio la sigue esperando, y Recibir mi premio queda a mano. Si ya se la pasó a quien organiza, se
+   * abren sus dólares digitales aunque solo haya cerrado: ahí se ve si puede recibir, y está Preparar mi cuenta.
+   */
+  const quedaEsperando = async (eligio: Clave | null): Promise<void> => {
+    ofrecer(() => void otraVez(), cuenta);
+    if (eligio === "ver" || avisada === cuenta) return verMisDolares();
+  };
   /** Con la dirección como estaba, la página recargada vuelve a pedir que entre, y la que entra también se pregunta. */
   const entrarConOtra = async (): Promise<void> => {
     await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
     location.reload();
   };
   const noLlega = async (porque: "no-llega" | "sin-nombre" = "no-llega"): Promise<void> => {
-    if ((await ventana([tx(porque, aLaVista(cuenta))], ["mandar", "ver", "otra"], { mandar })) === "otra") return entrarConOtra();
-    limpiarLaDireccion();
-    olvidarElPremioQueEspera(sala);
-    return verMisDolares();
+    const eligio = await ventana([tx(porque)], ["avisar", "ver", "otra"], undefined, avisarle);
+    return eligio === "otra" ? entrarConOtra() : quedaEsperando(eligio);
   };
 
   const llave = laLlave(sala);
   /** Pregunta hasta que la sala conteste. `null` si la persona lo dejó: ya tiene cómo seguir. */
-  const hastaQueConteste = async <R extends string | object>(pedido: () => Promise<R | HayQueEsperar | "red">): Promise<Exclude<R, "red" | HayQueEsperar> | null> => {
+  const hastaQueConteste = async <R extends string | object>(pedido: () => Promise<R | HayQueEsperar | "red" | "apagada">): Promise<Exclude<R, "red" | "apagada" | HayQueEsperar> | null> => {
     for (;;) {
       const r = await conEspera(pedido());
-      if (r !== null && r !== "red" && !(typeof r === "object" && "esperaS" in r)) return r as Exclude<R, "red" | HayQueEsperar>;
-      // Si la sala no contesta, o pide esperar, no queda encerrada: puede mandar su dirección, o ver sus dólares digitales y probar más tarde.
-      const sigue = r === null ? null : await ventana([r === "red" ? tx("red") : hayQueEsperar((r as HayQueEsperar).esperaS)], ["probar", "mandar", "ver"], { mandar });
+      if (r !== null && r !== "red" && r !== "apagada" && !(typeof r === "object" && "esperaS" in r)) return r as Exclude<R, "red" | "apagada" | HayQueEsperar>;
+      // Si la sala no contesta, o pide esperar, no queda encerrada: puede ver sus dólares digitales y probar más tarde.
+      // Con la sala apagada o sin contestar, además, avisarle a quien organiza: puede seguir así por horas, y en otro celular tampoco se
+      // podría. Con muchos cambios no: alcanza con esperar lo que dice, y la última que guardó sigue valiendo.
+      const sigue =
+        r === null
+          ? null
+          : typeof r === "string"
+            ? await ventana([tx(r as "red" | "apagada")], ["probar", "avisar", "ver"], undefined, avisarle)
+            : await ventana([hayQueEsperar((r as HayQueEsperar).esperaS)], ["probar", "ver"]);
       if (sigue === "probar") continue;
-      deNuevo();
-      if (sigue === "ver") await verMisDolares();
+      await quedaEsperando(sigue);
       return null;
     }
   };
@@ -490,7 +546,7 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
       return typeof r === "object" && r !== null && !("esperaS" in r) && !("otroCorreo" in r) ? (r as MiPremio) : null;
     };
     let visto: MiPremio | null = null;
-    const eligio = await ventana([tx("codigo", empresa)], ["ver", "otra"], {}, {
+    const eligio = await ventana([tx("codigo", empresa)], ["ver", "otra"], {
       codigo,
       mirar: (cerrar) =>
         esperarQueLoVean(soloElPremio, (como) => {
@@ -525,16 +581,17 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   /** Entró con una billetera de afuera, que no dice de quién es. */
   let deAfuera = false;
   /** El correo no es el de quien se anotó: no quedó nada guardado, y se dice con cuál entrar. */
-  const conLaSuya = async ({ con }: OtroCorreo): Promise<void> => {
+  const conLaSuya = async ({ con }: OtroCorreo, puedeAvisar = false): Promise<void> => {
     const dice = con === undefined ? tx(deAfuera ? "conGoogleSinCorreo" : "otroSinCorreo") : tx(deAfuera ? "conGoogle" : "otroCorreo", con);
-    return (await ventana([dice], ["esa"])) === "esa" ? entrarConOtra() : deNuevo();
+    const eligio = puedeAvisar ? await ventana([dice, tx("siNoPodes")], ["esa", "avisar"], undefined, avisarle) : await ventana([dice], ["esa"]);
+    return eligio === "esa" ? entrarConOtra() : quedaEsperando(eligio);
   };
 
   /** No se pudo saber qué correo tiene su sesión: pedirle que entre con otra cuenta la mandaría a dar vueltas con la misma. */
   const sinSaberElCorreo = async (): Promise<void> => {
-    const eligio = await ventana([tx("sinCorreo")], ["probar", "mandar", "otra"], { mandar });
+    const eligio = await ventana([tx("sinCorreo")], ["probar", "avisar", "otra"], undefined, avisarle);
     if (eligio === "probar") return otraVez();
-    return eligio === "otra" ? entrarConOtra() : deNuevo();
+    return eligio === "otra" ? entrarConOtra() : quedaEsperando(eligio);
   };
 
   // Haber entrado alcanza: la sala compara el correo de la sesión con el de quien se anotó.
@@ -554,8 +611,13 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   if (suyo !== "sin-dueno" && suyo !== "sin-correo") return typeof suyo === "object" && "otroCorreo" in suyo ? conLaSuya(suyo) : terminar(suyo, conSesion(null));
 
   // Sin la llave de esta sala no hay fila que encontrar: se sabe de entrada, y no se pregunta en vano.
-  if (llave === null) return sinCorreo ? sinSaberElCorreo() : noLlega();
-  const pedirle = (nueva: string | null): Promise<MiPremio | OtroCorreo | Exclude<NoSeDejo, "red"> | null> => hastaQueConteste(() => miPremio(servicioDeSala(), sala, llave, nueva));
+  if (llave === null) {
+    if (sinCorreo) return sinSaberElCorreo();
+    // Con una billetera de afuera no se sabe de quién es, y con Google sí se puede saber. Si no puede entrar así, o si la sala tampoco lo
+    // sabe, le queda avisar.
+    return deAfuera ? conLaSuya({ otroCorreo: true }, true) : noLlega();
+  }
+  const pedirle = (nueva: string | null): Promise<MiPremio | OtroCorreo | Exclude<NoSeDejo, "red" | "apagada"> | null> => hastaQueConteste(() => miPremio(servicioDeSala(), sala, llave, nueva));
 
   const conLlave = (): Promise<unknown> => miPremio(servicioDeSala(), sala, llave, null);
 
@@ -577,7 +639,7 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
       olvidarElPremioQueEspera(sala);
       return eligio === "ver" ? verMisDolares() : undefined;
     }
-    if (eligio === null) return deNuevo();
+    if (eligio === null) return quedaEsperando(null);
     p = await pedirle(cuenta);
     // Se empezó a mandar mientras miraba la pregunta: se vuelve a leer para decirle a dónde va.
     if (p === "en-camino") p = await pedirle(null);
