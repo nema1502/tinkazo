@@ -122,9 +122,9 @@ describe("lo que se escribe", () => {
     expect(f.lugar).toBe("Feria Andina");
   });
 
-  it("el nombre no pasa de 40 caracteres ni el lugar de 60", () => {
+  it("el nombre y el lugar no pasan de 60 caracteres", () => {
     const f = aplicar(inicial(), { t: "nombre", valor: "a".repeat(80) }, { t: "lugar", valor: "b".repeat(80) });
-    expect(f.nombre).toHaveLength(40);
+    expect(f.nombre).toHaveLength(60);
     expect(f.lugar).toHaveLength(60);
   });
 
@@ -186,7 +186,7 @@ describe("lo guardado", () => {
     expect(leerGuardado(JSON.stringify({ ...inicial(), paso: 9 }))).toBeNull();
     expect(leerGuardado(JSON.stringify({ ...inicial(), zona: "Marte/Nada" }))).toBeNull();
     expect(leerGuardado(JSON.stringify({ ...inicial(), pasos: [{ tipo: "otra", url: "", texto: { es: "", en: "" } }] }))).toBeNull();
-    expect(leerGuardado(JSON.stringify({ ...inicial(), nombre: "a".repeat(41) }))).toBeNull();
+    expect(leerGuardado(JSON.stringify({ ...inicial(), nombre: "a".repeat(61) }))).toBeNull();
   });
 
   it("un logo guardado que no es base64 no se lee, y lo demás de la campaña queda", () => {

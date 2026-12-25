@@ -126,16 +126,16 @@ describe("mis campañas: el pedido", () => {
     [429, "cupo-conexion", "limite"],
     [429, "rechazos", "limite"],
     [400, "forma", "forma"],
+    [503, "apagada", "apagada"],
   ])("el %i %s se lee como %s", async (estado, error, motivo) => {
     const r = await misCampanas(SESION, { fetch: conRespuesta(estado, { error }).fetch }, SERVICIO);
     expect(r).toEqual({ ok: false, motivo });
   });
 
-  it("una sala sin la ruta se lee como una función que no está: el 404 de texto plano, el 503 apagada, el 502 y la falla de red", async () => {
+  it("una sala sin la ruta se lee como una función que no está: el 404 de texto plano, el 502 y la falla de red", async () => {
     const sinLaRuta = [
       conRespuesta(404, "no encontrada", true).fetch,
       conRespuesta(404, { error: "no-existe" }).fetch,
-      conRespuesta(503, { error: "apagada" }).fetch,
       conRespuesta(503, { error: "sin-pollar" }).fetch,
       conRespuesta(502, { error: "red" }).fetch,
       conRespuesta(500).fetch,
@@ -153,48 +153,30 @@ describe("mis campañas: el pedido", () => {
 });
 
 describe("si la sala tiene Tus campañas, antes de ofrecerla", () => {
-  it("manda el cuerpo vacío a la ruta de la lista, sin ninguna sesión, y con 400 forma dice que sí", async () => {
-    const x = conRespuesta(400, { error: "forma", campo: "sesion" });
+  it("pregunta por la ruta de la lista sin mandar nada: ni una sesión ni un pedido que vuelva como error", async () => {
+    const x = conRespuesta(204);
     expect(await salaTieneTusCampanas({ fetch: x.fetch }, SERVICIO)).toBe(true);
     expect(x.llamadas).toHaveLength(1);
     expect(x.llamadas[0]?.url).toBe(`${SERVICIO}/v1/mis-campanas`);
-    expect(x.llamadas[0]?.init.method).toBe("POST");
-    expect(JSON.parse(String(x.llamadas[0]?.init.body))).toEqual({});
+    expect(x.llamadas[0]?.init.method).toBe("OPTIONS");
+    expect(x.llamadas[0]?.init.body).toBeUndefined();
   });
 
-  it("una sala sin la función dice que no: el 404 con cuerpo, el 503 apagada o cualquier otra respuesta", async () => {
+  it("una sala sin la función dice que no", async () => {
     expect(await salaTieneTusCampanas({ fetch: conRespuesta(404, { error: "no-existe" }).fetch }, SERVICIO)).toBe(false);
-    expect(await salaTieneTusCampanas({ fetch: conRespuesta(503, { error: "apagada" }).fetch }, SERVICIO)).toBe(false);
-    expect(await salaTieneTusCampanas({ fetch: conRespuesta(200, { campanas: [] }).fetch }, SERVICIO)).toBe(false);
-    expect(await salaTieneTusCampanas({ fetch: conRespuesta(400, "Bad Request", true).fetch }, SERVICIO)).toBe(false);
-    expect(await salaTieneTusCampanas({ fetch: conRespuesta(400, { error: "otra-cosa" }).fetch }, SERVICIO)).toBe(false);
   });
 
-  it("sin respuesta (el 404 de texto plano sin permisos de origen, o la red caída) no se sabe: vuelve null para poder preguntar de nuevo", async () => {
+  it("sin respuesta (el 404 sin permisos de origen, o la red caída) no se sabe: vuelve null para poder preguntar de nuevo", async () => {
     expect(await salaTieneTusCampanas(sinRed, SERVICIO)).toBeNull();
   });
 
-  it("una caída pasajera no dice que no: un 5xx, un 429 o un 403 sin motivo vuelven null, y se puede preguntar de nuevo", async () => {
-    for (const [estado, cuerpo] of [
-      [500, undefined],
-      [502, "Bad Gateway"],
-      [503, undefined],
-      [503, { error: "ocupado" }],
-      [504, "Gateway Timeout"],
-      [429, { error: "rechazos" }],
-      [403, undefined],
-      [403, {}],
-    ] as const) {
-      const x = conRespuesta(estado, cuerpo, typeof cuerpo === "string");
-      expect(await salaTieneTusCampanas({ fetch: x.fetch }, SERVICIO), `${estado} ${JSON.stringify(cuerpo)}`).toBeNull();
-    }
-    // Un 403 con su motivo sí es una respuesta de la sala: esta página no puede usar la función.
-    expect(await salaTieneTusCampanas({ fetch: conRespuesta(403, { error: "origen" }).fetch }, SERVICIO)).toBe(false);
+  it("una caída pasajera no dice que no: un 5xx, un 429 o un 403 vuelven null, y se puede preguntar de nuevo", async () => {
+    for (const estado of [500, 502, 503, 504, 429, 403]) expect(await salaTieneTusCampanas({ fetch: conRespuesta(estado).fetch }, SERVICIO), String(estado)).toBeNull();
   });
 
   it("espera hasta 15 segundos", async () => {
     let plazo = 0;
-    await salaTieneTusCampanas({ fetch: conRespuesta(400, { error: "forma" }).fetch, senal: () => ((plazo++), AbortSignal.timeout(1_000)) }, SERVICIO);
+    await salaTieneTusCampanas({ fetch: conRespuesta(204).fetch, senal: () => ((plazo++), AbortSignal.timeout(1_000)) }, SERVICIO);
     expect(plazo).toBe(1);
   });
 });

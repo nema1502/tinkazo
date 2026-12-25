@@ -105,6 +105,9 @@ describe("con el resultado", () => {
     // Con premios por salir todavía no hay a todos para ver.
     expect(queVaAlLado(salio({ clase: "demo", varios: true, sigue: "Termo" }))).toEqual(["otroJuego"]);
     expect(queToca(salio({ clase: "ensayo" })).hace).toBe("ens-mio");
+    // Del ejemplo se sale también después de verlo con otro juego, sin buscarlo en Detalles.
+    expect(queVaAlLado(salio({ clase: "ensayo" }))).toEqual(["otroJuego", "salir"]);
+    expect(queVaAlLado(salio({ clase: "ensayo", varios: true }))).toEqual(["otroJuego", "todos", "salir"]);
   });
   it("en un Amigo secreto se manda a cada quien, y un orden de turnos se ve entero", () => {
     expect(queToca(salio({ clase: "amigo" })).hace).toBe("todos");

@@ -23,7 +23,6 @@ import {
   type ConfigEquipos,
   type DatosDeEquipo,
   type EstadoEquipo,
-  ES_CUENTA,
   MAX_INTEGRANTES,
   cuentaCorta,
   esCuenta,
@@ -47,8 +46,9 @@ import { montarAbrirEnEquipos } from "./abrir-afuera";
  *     (issue 575): el equipo queda anotado con un nombre provisorio y la pantalla de su equipo dice que falta la cuenta,
  *     con Poner mi cuenta. La dirección de la página queda con el enlace propio del equipo, así se puede abrir en el
  *     navegador del teléfono (desde una app Google no deja entrar) y ponerla ahí. Una sala de antes, que no acepta
- *     equipos sin cuenta (lo dice `publico`), la pide al tocar Anotar, en el mismo toque: con Google, o pegando la
- *     dirección de una cuenta de Stellar.
+ *     equipos sin cuenta (lo dice `publico`), la pide al tocar Anotar, en el mismo toque, con Google. Nadie escribe ni
+ *     pega la dirección de una cuenta: cada equipo cobra en la de Tinkazo de quien lo anota, que se crea sola al entrar.
+ *     Los que se anotaron pegando una, hasta el 25 de diciembre de 2026, siguen con ella.
  *  3. En qué punto está: según cómo armó el registro quien organiza.
  *       - de reserva («cupon»): «Tu equipo quedó anotado. Tu cupón llega a tu cuenta cuando quien organiza los reparta».
  *       - con sorteo propio («sorteo»): «Pedimos participar» hasta que lo aceptan; después «Hacé tu primer sorteo con
@@ -78,6 +78,12 @@ export interface DepsDelRegistro {
   hayCuentaGuardada?: () => boolean;
   /** Abre Google y devuelve la cuenta. Falla con el motivo de la entrada (`popup-blocked`, `popup-closed`…). */
   entrarConGoogle: () => Promise<string>;
+  /**
+   * Cierra la sesión del proveedor abierta en este navegador, para entrar con otra cuenta: con ella abierta, Google
+   * devuelve la misma. Vuelve `false` si al terminar el navegador ya no deja abrir la ventana con ese toque. Falla con
+   * `salir-pendiente` si otra pestaña está sorteando o pagando con esa sesión.
+   */
+  salirParaCambiar: () => Promise<boolean>;
   leerPublico: typeof leerPublico;
   anotar: typeof anotarEquipoEnSala;
   leerEstado: typeof leerEstadoDeEquipo;
@@ -102,6 +108,9 @@ export interface DepsDelRegistro {
 
 /** Cada cuánto el celular pregunta en qué punto está su equipo. Una sala de cien equipos son unos seis pedidos por minuto cada uno. */
 export const PREGUNTAR_CADA_MS = 15_000;
+
+/** La sesión anterior se cerró, y hace falta otro toque para abrir la ventana de Google. */
+const OTRO_TOQUE = "otro-toque";
 
 type Vista = "cargando" | "error" | "cuenta" | "datos" | "estado";
 
@@ -148,13 +157,20 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   let pendienteNueva: string | null = null;
   /** La cuenta de la sesión abierta en este celular cuando lo que se muestra es un equipo sin cuenta: Poner mi cuenta la usa. */
   let cuentaDeSesion: string | null = null;
-  /** La cuenta que llegue (de Google o pegada) es para ponérsela al equipo sin cuenta, no para elegir con cuál anotar. */
+  /** La cuenta que llegue es para ponérsela al equipo sin cuenta, no para elegir con cuál anotar. */
   let paraPoner = false;
+  /**
+   * La cuenta que la persona dejó atrás (Usar otra cuenta, Anotar otro equipo, o una que ya tiene su equipo): si su
+   * sesión sigue abierta, entrar con Google la devuelve otra vez. La próxima entrada la cierra antes.
+   */
+  let porDejar: string | null = null;
   /** Lo escrito no se mandó porque la cuenta ya tenía otro equipo: Cambiar los nombres lo conserva en vez de reponer lo guardado. */
   let escritoSinMandar = false;
   /** De qué pantalla se vino a la de la cuenta: Volver lleva ahí. */
   let vistaAntes: Vista = "datos";
 
+  /** Hay cómo conseguir una cuenta desde acá: con Google o, desde el navegador de una app, abriendo la página en el del teléfono. */
+  const hayPorDonde = (): boolean => deps.hayGoogle || deps.enApp;
   /** Lo que se muestra es un equipo anotado sin cuenta. */
   const sinCuentaTodavia = (): boolean => !!cuenta && esCuentaPendiente(cuenta);
 
@@ -226,7 +242,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
 
   /**
    * El formulario del equipo con o sin cuenta. Sin cuenta: la línea que dice para qué es, el botón que dice que entra con
-   * Google (si se puede) y la salida para quien ya tiene una cuenta de Stellar. Con cuenta, como siempre.
+   * Google (si se puede). Con cuenta, como siempre.
    */
   function pintarSinCuenta(): void {
     // Con una sala que acepta equipos sin cuenta, Anotar no entra con Google: anota. La cuenta se pone después.
@@ -237,9 +253,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       enviarB.textContent = tx(config?.modo === "sorteo" ? (conGoogle ? "eqpPedirConGoogle" : "eqpPedir") : conGoogle ? "eqpAnotarConGoogle" : "eqpAnotar");
     }
     q("eqp-tu-cuenta").hidden = !real;
-    q("eqp-otra-cuenta").hidden = !real;
-    q("eqp-ya-tengo").hidden = !!cuenta;
-    q("eqp-ya-tengo").textContent = tx("eqpOtraCuenta");
+    q("eqp-otra-cuenta").hidden = !real || !hayPorDonde();
     // Una línea, antes de Anotar: para qué hace falta la cuenta y cuándo se pone. En una sala que todavía pide la
     // cuenta, desde el navegador de una app el aviso de abrirlo en el navegador va acá, antes de escribir nada.
     const linea = cuenta ? "" : sinCuentaEnSala ? "eqpPorQueDespues" : conGoogle ? "eqpPorQue" : deps.enApp ? "eqpEnApp" : "";
@@ -295,12 +309,13 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const ponerB = q("eqp-poner-b");
     const compartir = q<HTMLButtonElement>("eqp-compartir");
     const si = sinCuentaTodavia();
-    poner.hidden = ponerB.hidden = compartir.hidden = !si;
+    poner.hidden = !si || !(hayPorDonde() || cuentaDeSesion);
+    ponerB.hidden = compartir.hidden = !si;
     if (!si) return false;
     // Con sorteo propio quien organiza lo puede aceptar antes de que tenga cuenta: se dice, aunque para sortear falte la cuenta.
     t.textContent = tx(estado === "solicitud" ? "eqpSolicitud" : config?.modo === "sorteo" && estado === "aceptado" ? "eqpAceptadoSinCuentaT" : "eqpListo");
-    // Sin Google en esta página la cuenta no se crea sola: se pega una que ya existe.
-    b.textContent = tx(deps.hayGoogle ? "eqpFaltaCuentaB" : "eqpFaltaCuentaPegarB");
+    // Sin Google la cuenta no se crea sola, y no se promete.
+    b.textContent = tx(hayPorDonde() ? "eqpFaltaCuentaB" : "eqpFaltaCuentaSinGoogleB");
     if (entrandoCon !== poner) poner.textContent = tx("eqpPonerCuenta");
     ponerB.hidden = !deps.enApp;
     ponerB.textContent = deps.enApp ? tx("eqpEnAppEquipo") : "";
@@ -335,12 +350,18 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     caja.replaceChildren(...(otros.length ? [linea, ...botones] : []));
   }
 
+  /** Se sale de un equipo que ya tiene su cuenta para seguir con otra: esa queda por dejar. Un nombre provisorio no es de ninguna sesión. */
+  function dejarLaCuenta(): void {
+    if (cuenta && !esCuentaPendiente(cuenta)) porDejar = cuenta;
+  }
+
   /** Lleva a la pantalla de otro equipo que este celular anotó sin cuenta: la dirección queda con su enlace propio. */
   async function verOtro(e: EquipoLocal): Promise<void> {
     const sala = deps.sala;
     if (!sala || entrandoCon || enviando) return;
     pararReloj?.();
     pararReloj = null;
+    dejarLaCuenta();
     estado = null;
     cuentaAnterior = null;
     pendienteNueva = null;
@@ -460,8 +481,8 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   }
 
   /**
-   * Anotar sin cuenta todavía (issue 575): con Google, la entrada sale del mismo toque y al volver se anota; sin Google, la
-   * pantalla de la cuenta, y con la cuenta pegada se anota lo que estaba escrito.
+   * Anotar sin cuenta todavía (issue 575): con Google, la entrada sale del mismo toque y al volver se anota. Desde el navegador
+   * de una app, la pantalla de la cuenta, con el botón que abre esta página en el del teléfono.
    */
   async function pedirCuenta(): Promise<void> {
     if (entrandoCon) return;
@@ -579,8 +600,9 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
         decirMotivo(r);
         if (r.motivo === "ocupada") {
           // Esa cuenta ya tiene otro equipo de este celular: no se usa sola otra vez. La pantalla de la cuenta deja entrar
-          // con Google o pegar otra, y la que llegue es para este equipo.
+          // con Google con otra, y la que llegue es para este equipo.
           cuentaDeSesion = null;
+          porDejar = c;
           paraPoner = true;
           ver("cuenta");
           return;
@@ -603,7 +625,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       cuentaDeSesion = null;
       if (deEquipo) seguirLlave(sala.id, provisoria, cuenta, k);
       // Este navegador recuerda al equipo con su cuenta aunque no tenga sus nombres (se abrió con el enlace propio): así
-      // una recarga lo muestra, también con una cuenta pegada, que no deja sesión.
+      // una recarga lo muestra, aunque su sesión ya no esté.
       recordarCuentaPuesta(sala.id, provisoria, cuenta);
       deps.fijarEnlace?.(null);
       ver("estado");
@@ -618,7 +640,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     }
   }
 
-  /** La cuenta que llegó (de Google o pegada): para ponérsela al equipo sin cuenta, o para anotar con ella. */
+  /** La cuenta que llegó: para ponérsela al equipo sin cuenta, o para anotar con ella. */
   async function recibirCuenta(c: string): Promise<void> {
     if (paraPoner) {
       paraPoner = false;
@@ -636,13 +658,21 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     mensaje("", false);
     let c: string | null = null;
     try {
+      if (porDejar) {
+        const alcanza = await deps.salirParaCambiar();
+        porDejar = null;
+        // Cerrar pudo tardar más de lo que vale el toque: la ventana saldría bloqueada. Se pide otro, que ya entra directo.
+        if (!alcanza) throw new Error(OTRO_TOQUE);
+      }
       c = await deps.entrarConGoogle();
     } catch (e) {
-      // No entró: lo escrito queda en el formulario, y el próximo toque vuelve a abrir la entrada.
-      conservar = anotarAlVolver = paraPoner = false;
+      // No entró: lo escrito queda en el formulario, y el próximo toque vuelve a abrir la entrada. En la pantalla de la cuenta,
+      // el próximo toque es para lo mismo: no se olvida si la cuenta era para el equipo que no la tiene ni lo escrito.
+      if (b.id !== "eqp-google") conservar = anotarAlVolver = paraPoner = false;
       const m = e instanceof Error ? e.message : "";
       // Un Salir de este navegador espera a otra pestaña que está sorteando o pagando (#655): Google no falló, hay que esperar.
-      mensaje(m === "popup-blocked" ? "eqpErrVentana" : m === "popup-closed" ? "eqpErrCerroVentana" : m === "salir-pendiente" ? "eqpEsperaOtraPestana" : "eqpErrGoogle");
+      if (m === OTRO_TOQUE) mensaje("eqpOtroToque", false);
+      else mensaje(m === "popup-blocked" ? "eqpErrVentana" : m === "popup-closed" ? "eqpErrCerroVentana" : m === "salir-pendiente" ? "eqpEsperaOtraPestana" : "eqpErrGoogle");
     }
     try {
       // Entró. El botón sigue apagado hasta que el equipo queda anotado: un segundo toque no manda otra alta. Lo que
@@ -679,41 +709,19 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   const abrirAfuera = deps.enApp ? montarAbrirEnEquipos(q("eqp-en-app"), deps.abrir) : null;
 
   q("eqp-google").addEventListener("click", () => void google());
-  // Quien ya tiene una cuenta de Stellar la pega, y vuelve al equipo con lo que había escrito. Con Google abierto, no:
-  // la cuenta que llegue de ahí es la que vale.
-  q("eqp-ya-tengo").addEventListener("click", () => {
-    if (entrandoCon) return;
-    conservar = true;
-    mensaje("", false);
-    ver("cuenta");
-    q("eqp-form-cuenta").hidden = false;
-    q("eqp-otra").hidden = true;
-    q("eqp-g").focus();
-  });
-  q("eqp-otra").addEventListener("click", () => {
-    if (entrandoCon) return;
-    q("eqp-form-cuenta").hidden = false;
-    q("eqp-otra").hidden = true;
-    q("eqp-g").focus();
-  });
-  q("eqp-form-cuenta").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const c = q<HTMLInputElement>("eqp-g").value.trim();
-    if (!esCuenta(c)) return mensaje(ES_CUENTA.test(c) ? "eqpErrCuentaCopiada" : "eqpErrCuenta");
-    void recibirCuenta(c);
-  });
   // Volver desde la pantalla de la cuenta: a donde se estaba, con lo escrito. Nada sale solo.
   q("eqp-volver-cuenta").addEventListener("click", () => {
     if (entrandoCon) return;
     conservar = anotarAlVolver = paraPoner = false;
     // Si se había salido con Usar otra cuenta, se vuelve con la de antes.
     if (!cuenta && cuentaAnterior) cuenta = cuentaAnterior;
+    if (cuenta === porDejar) porDejar = null;
     mensaje("", false);
     // Sin cuenta no hay equipo anotado que mostrar (se salió con Anotar otro equipo): se vuelve al formulario.
     ver(vistaAntes === "estado" && !cuenta ? "datos" : vistaAntes);
   });
   // Poner mi cuenta, para un equipo anotado sin cuenta: la sesión abierta en este celular si la hay, si no Google, y si
-  // Google no deja entrar desde acá, pegar la dirección de una cuenta de Stellar.
+  // Google no deja entrar desde esta app, abrir la página en el navegador del teléfono, que trae al equipo con ella.
   q("eqp-poner").addEventListener("click", () => {
     if (entrandoCon || enviando) return;
     if (cuentaDeSesion) return void ponerCuenta(cuentaDeSesion);
@@ -721,9 +729,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     if (deps.hayGoogle) return void google(q<HTMLButtonElement>("eqp-poner"));
     mensaje("", false);
     ver("cuenta");
-    q("eqp-form-cuenta").hidden = false;
-    q("eqp-otra").hidden = true;
-    q("eqp-g").focus();
+    raiz.querySelector<HTMLElement>("#eqp-abrir-afuera")?.focus();
   });
   q("eqp-compartir").addEventListener("click", () => {
     if (cuenta && esCuentaPendiente(cuenta) && deps.sala) deps.compartir?.({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
@@ -740,6 +746,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     pararReloj?.();
     // Lo escrito queda en el formulario al volver con la otra cuenta.
     conservar = true;
+    dejarLaCuenta();
     cuenta = null;
     estado = null;
     mensaje("", false);
@@ -763,6 +770,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   // Anotar otro equipo desde este celular: acción aparte y explícita, fuera del camino de la corrección (issue #119).
   q("eqp-otro").addEventListener("click", () => {
     pararReloj?.();
+    dejarLaCuenta();
     cuenta = null;
     estado = null;
     equipo = null;
@@ -797,7 +805,10 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
       .cuentaRecordada()
       .catch(() => null)
       .then((s) => {
-        if (miCarga === cargaActual && s && esCuenta(s) && sinCuentaTodavia()) cuentaDeSesion = s;
+        if (miCarga === cargaActual && s && esCuenta(s) && sinCuentaTodavia()) {
+          cuentaDeSesion = s;
+          pintar();
+        }
       });
   }
 

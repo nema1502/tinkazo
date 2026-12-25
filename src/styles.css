@@ -2150,7 +2150,7 @@
   /* El ensayo (src/ui/ensayo.ts): la herramienta de verdad con una lista de
      ejemplo, que nunca graba nada. Se ve que es un ensayo: una banda arriba que
      acompaña al bajar, la línea que guía debajo de los pasos, su final en el
-     resultado y, en el estadio, "ENSAYO: no se graba" donde va el número. */
+     resultado y, en el estadio, "EJEMPLO: no se guarda" donde va el número. */
   .ensayo-banda, .ensayo-fin, .stand-banda, .stand-fin { display: none; }
   body[data-ensayo="1"][data-tab="nuevo"] .ensayo-banda, body[data-stand="1"][data-tab="nuevo"] .stand-banda {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
@@ -3122,7 +3122,7 @@
   .stadium { height: 100vh; height: 100dvh; overscroll-behavior: none; touch-action: none; }
   .stadium canvas { touch-action: none; }
   #st-round { display: none; }
-  /* "ENSAYO: no se graba" es una etiqueta chica, en la esquina de la marca: lo grande de la pantalla es el juego. */
+  /* "EJEMPLO: no se guarda" es una etiqueta chica, en la esquina de la marca: lo grande de la pantalla es el juego. */
   body[data-ensayo="1"] #st-round, body[data-stand="1"] #st-round { display: inline-block; margin-right: auto; margin-left: 10px; }
   body[data-ensayo="1"] #st-round::after, body[data-stand="1"] #st-round::after { font-size: clamp(14px, 1vw, 16px); padding: 3px 9px; letter-spacing: 0.05em; }
   @media (min-width: 900px) {

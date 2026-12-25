@@ -71,6 +71,7 @@ import { isTurnOrder } from "../modos/turnos";
 import { faltaResponderLasComas } from "./pregunta-comas";
 import { ajustarPremioDeTurnos, amigoRepetido, amigoRepetidoEnElCuadro, modoTurnosActivo, ordenNoCabe, ponerModoAmigo, ponerModoTurnos } from "./turnos";
 import { isSecretSanta } from "../modos/amigo";
+import { renglonesDePremios } from "./orden-de-premios";
 import { losPremiosVanDeAUno, puedenIrDeAUno } from "./premios-de-a-uno";
 import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-salen";
 import { sorteoDeCampana } from "./sorteo-de-campana";
@@ -3251,6 +3252,7 @@ export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise
     : isTurnOrder(f.names.length, winners, f.prize) ? T[lang].turnsRules : T[lang].rules;
   const text = conMarcaDePrueba(bases({
     prize: f.prize,
+    prizes: renglonesDePremios(f, f.prize, t("momPremioMenuT")),
     count: personas,
     entries: participaciones,
     winners,
@@ -3348,6 +3350,7 @@ export function textoDeLasBasesPre(): string | null {
     : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
   return conMarcaDePrueba(basesPre({
     prize,
+    prizes: renglonesDePremios(null, prize, t("momPremioMenuT")),
     count,
     entries,
     winners,

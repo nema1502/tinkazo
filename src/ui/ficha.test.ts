@@ -362,6 +362,21 @@ describe("la lista cerrada y el resultado", () => {
     expect(cambiar.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(cambiar);
   });
+
+  it("Probar otro juego abre la hoja de los juegos, y con la pantalla del mundo no: ahí se eligen en su ventana y la hoja tapaba lo que sigue", async () => {
+    await montar();
+    const { app } = await import("../state");
+    app.drawn = {} as never;
+    $("ens-otro").click();
+    expect([$("juegos-cab").hidden, document.body.classList.contains("eligiendo-juego")]).toEqual([false, true]);
+    $("juegos-cerrar").click();
+    expect([$("juegos-cab").hidden, document.body.classList.contains("eligiendo-juego")]).toEqual([true, false]);
+    document.body.dataset.mundoVivo = "";
+    $("ens-otro").click();
+    expect([$("juegos-cab").hidden, document.body.classList.contains("eligiendo-juego")]).toEqual([true, false]);
+    delete document.body.dataset.mundoVivo;
+    app.drawn = null;
+  });
 });
 
 describe("Cómo se usa", () => {

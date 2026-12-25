@@ -1448,6 +1448,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       avisarError(clave, "sala", r, "#cpo-aviso");
       pintar();
     };
+    // La sala la tiene apagada: no se ofrece más en esta pestaña, y se dice aunque se haya pedido sola, porque la persona ya entró
+    // con su cuenta para ver la lista.
+    if (!r.ok && r.motivo === "apagada") {
+      tusServidor = "no";
+      tus = [];
+      tusDeCuenta = null;
+      vista = "elegir";
+      mensaje = tx("cpoTusApagadaL");
+      return pintar();
+    }
     // Una lista vacía y una falla no se dicen igual: quien toca Ver tus campañas con su campaña en otra compu no puede leer que no hay.
     if (!r.ok) return nada(r.motivo === "sesion" ? "cpoTusSesionL" : r.motivo === "limite" ? "cpoSinConexion" : "cpoTusFalloL");
     const ordenadas = ordenDeTus(r.campanas, deps.ahora());

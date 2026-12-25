@@ -216,6 +216,7 @@ export function montarDespues(op: {
     comprobar: ["registro", "comprobar", () => void window.open(comprobanteDeAhora(), "_blank", "noopener")],
     otro: ["otra", "againSin", () => $(leerElSorteo().alcanza ? "btn-again-sin" : "btn-again-nueva")?.click()],
     otroJuego: ["juego", "ensOtroJuego", op.otroJuego],
+    salir: ["cerrar", "ensSalirBanda", () => $("ens-salir")?.click()],
     deNuevo: ["ver", "deNuevo", () => $("btn-replay")?.click()],
     devolver: ["volver", "devolverALaLista", () => devolver()?.click()],
   };
@@ -392,7 +393,7 @@ export function montarDespues(op: {
     // Sin cuenta, la franja de la página queda detrás del lugar (mundo.css la saca): lo que decía se lee acá, y para entrar está el
     // botón de la cabecera.
     // Otro sorteo saca a quienes ya ganaron: en el celular la nota de siempre está en Tu gente, cerrada, y acá solo bajaba la cuenta.
-    const sin = !sellado && !op.stand && !enLaCompu() && $("again-note")?.style.display === "block" ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? tx("ejemplo") : sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : sinCuentaElegido() && !ya ? t("sinCuentaLinea") : "";
+    const sin = !sellado && !op.stand && !enLaCompu() && $("again-note")?.style.display === "block" ? t("againSinTip") : faltaComprobar() ? tx("comprobandoLoVisto") : op.stand ? (sellado ? op.stand.nota() : "") : l.clase === "demo" || l.clase === "ensayo" ? t("ensBanda") : sellado && sinSelloAhora(app.frozen) ? t("redSinSelloEtiqueta") : sinCuentaElegido() && !ya ? t("sinCuentaLinea") : "";
     if (nota.textContent !== sin) {
       nota.textContent = sin;
       if (faltaComprobar()) anunciar(sin);

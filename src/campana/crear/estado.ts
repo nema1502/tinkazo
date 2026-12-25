@@ -113,7 +113,7 @@ export interface FormularioDeCampana {
 export const MONTOS = [5, 10, 20, 40, 50, 100, 200] as const;
 export const OTRO_MONTO = { minimo: 5, maximo: 1000, inicial: 10 } as const;
 export const MAXIMO_DE_GANAN = 10;
-export const MAXIMO_DEL_NOMBRE = 40;
+export const MAXIMO_DEL_NOMBRE = 60;
 export const MAXIMO_DEL_LUGAR = 60;
 /**
  * El tope del premio en mano en el armador: 60 letras, que son 60 puntos de código (un emoji cuenta uno), como lo mide la sala

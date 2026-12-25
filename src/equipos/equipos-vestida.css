@@ -105,12 +105,6 @@ body[data-mundo] #equipos-panel:not(#_#_) #eq-para-revisar h4 { margin: 0 0 4px;
 .eqv-p { display: block; flex: none; width: var(--f); height: var(--f); margin-left: calc(var(--f) * -.24); }
 .eqv-p:first-child { margin-left: 0; }
 .eqv-p > .fig { display: block; width: 100%; height: 100%; overflow: visible; }
-/* Mientras los muñecos llegan, cada lugar es una sombra con su forma. Donde no van a llegar queda la figura en color. */
-.eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23171126' opacity='.2' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23fff' opacity='.24' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); } }
-:root[data-theme="dark"] .eqv-p { --sombra: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Cpath fill='%23fff' opacity='.24' d='M25 8a12.5 13 0 0 1 12.5 13c0 6-2.5 10.5-6 12.5 6.5 1.5 10 6 10 12.5v4h-33v-4c0-6.5 3.5-11 10-12.5-3.5-2-6-6.5-6-12.5A12.5 13 0 0 1 25 8z'/%3E%3C/svg%3E"); }
-[data-vienen] .eqv-p:has(> svg.fig[shape-rendering]:only-child) { background: var(--sombra) center / 100% no-repeat; }
-[data-vienen] .eqv-p > svg.fig[shape-rendering]:only-child { visibility: hidden; }
 .eqv-esperan { --f: clamp(52px, 16vw, 76px); grid-area: equipos; justify-content: center; padding: 8px 0 0; color: var(--ink2); }
 /* Si el mundo no llegó, el registro es el de siempre: sus renglones no tienen lugar para la gente. */
 body:not([data-mundo]) :is(.eqv-escena, .eqv-gente, .eqv-esperan) { display: none; }

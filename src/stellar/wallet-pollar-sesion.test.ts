@@ -1033,3 +1033,50 @@ describe("en Oficial, con la llave y la marca de Oficial", () => {
     expect(datos.get("tinkazo.pollar.intent.testnet")).toBe("google");
   });
 });
+
+/**
+ * Usar otra cuenta en el registro de equipos (issue 854), con la billetera de verdad y el kit reemplazado: con la sesión abierta, entrar
+ * devuelve la misma cuenta. Cerrada como lo hace esa página (`salirParaCambiar`), la persona elige.
+ */
+describe("entrar con otra cuenta desde el registro de equipos", () => {
+  const OTRA = "GAAZABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRS5ZLE";
+  type Falso = { wallet: { address: string } | null; oyentes: Set<(s: { step: string }) => void>; logout: ReturnType<typeof vi.fn> };
+  /** Un navegador con la sesión de Google de `DIR` guardada: el kit la muestra hasta que alguien la cierra. */
+  async function conSesionGuardada() {
+    vi.stubGlobal("window", globalThis);
+    almacen({ "tinkazo.pollar.intent.testnet": "google" });
+    h.billetera = { address: DIR };
+    h.alLogin = (c) => {
+      const k = c as unknown as Falso;
+      k.wallet ??= { address: OTRA };
+      for (const f of k.oyentes) f({ step: "authenticated" });
+    };
+    const { pollarWallet } = await modulo();
+    const { salirParaCambiar } = await import("../equipos/sesion");
+    const salir = (): Promise<boolean> =>
+      salirParaCambiar({
+        ocupada: () => false,
+        retomar: async () => {
+          const c = await pollarWallet.restore();
+          // El kit borra la sesión guardada al cerrar.
+          (h.cliente as unknown as Falso).logout.mockImplementation(async () => void (h.billetera = null));
+          return c;
+        },
+        cerrar: () => pollarWallet.disconnect(),
+        olvidar: () => undefined,
+        hayGesto: () => true,
+      });
+    return { pollarWallet, salir };
+  }
+
+  it("sin cerrarla, Google devuelve la misma cuenta", async () => {
+    const { pollarWallet } = await conSesionGuardada();
+    expect(await pollarWallet.connect()).toBe(DIR);
+  });
+
+  it("cerrada, la cuenta es la que elige la persona, también si esta página todavía no la había retomado", async () => {
+    const { pollarWallet, salir } = await conSesionGuardada();
+    expect(await salir()).toBe(true);
+    expect(await pollarWallet.connect()).toBe(OTRA);
+  });
+});

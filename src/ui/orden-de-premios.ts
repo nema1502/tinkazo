@@ -61,6 +61,18 @@ export function premiosEnElOrdenQueSalen(prize: string, idioma: string): string 
 }
 
 /**
+ * Los premios de las bases, cada uno en su renglón y con su número, del primero que sale al último: «Premio 1: Termo». En una sola
+ * línea, un premio que ya trae una coma o una «y» no dejaba saber dónde termina y cuántos son. El número es el que dice la pantalla
+ * (`numeroDelPremio`). `null` si el texto no trae lugares: un solo premio va como está.
+ */
+export function renglonesDePremios(sello: object | null, prize: string, molde: string): string[] | null {
+  const lugares = lugaresDeMeta(prize);
+  if (!lugares) return null;
+  return ordenDeMuestra(lugares.length, prize).map((k, i) =>
+    molde.replace("{n}", String(numeroDelPremio(sello, i + 1, lugares[k]?.lugar ?? k + 1))).replace("{premio}", () => lugares[k]?.premio ?? ""));
+}
+
+/**
  * Las posiciones de `winners` (desde cero) que la sala ya vio, de menor a mayor, para pintarlas cada una en su lugar.
  * `revelados` es cuántos shows se vieron. Sin él (la progresión de a uno no está en marcha), todas.
  */
