@@ -19,6 +19,7 @@
  *   va si se elige "ninguno": la música a 100/112/124 golpes por minuto y el golpe con su silencio.
  */
 
+import type { Banda } from "../music";
 import { NIVELES } from "./carrera-niveles";
 
 export type Pieza = "musica" | "pasos" | "echarse" | "obstaculos" | "final" | "festejo";
@@ -181,7 +182,24 @@ export interface Abre extends Base {
   k: "abre";
 }
 
-export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre;
+/** La percusión de los ritmos (`src/ritmos/instrumentos.ts`): un golpe de uno de estos timbres. */
+export type TimbreDePercusion = "matraca" | "cascabel" | "guira" | "guira-larga" | "cajon-grave" | "cajon-agudo" | "redoble" | "platillo" | "aro" | "tambor";
+export interface Percusion extends Base {
+  k: "percusion";
+  de: TimbreDePercusion;
+  v: number;
+}
+
+/** Una nota de los metales de la banda, en semitonos desde el la de 440 Hz. */
+export interface Metal extends Base {
+  k: "metal";
+  semis: number;
+  dur: number;
+  pan: number;
+  v: number;
+}
+
+export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre | Percusion | Metal;
 
 /** Los instrumentos de la banda pasan por el bus de la música; la nota y el ruido, por la cadena de los efectos. */
 export const esDeBanda = (g: Golpe): boolean => g.k !== "nota" && g.k !== "ruido";
@@ -216,8 +234,24 @@ export interface PerfilMusica {
    * arriba. Puro: la misma ronda toca lo mismo.
    */
   paso?: (p: PasoDeLaBanda) => readonly Golpe[];
+  /** Cuántos pasos (semicorcheas) tiene un compás, y cuántos un pulso. Sin decirlos, ocho y cuatro: dos por cuatro. En seis por ocho, doce y seis. */
+  pasosPorCompas?: number;
+  pasosPorPulso?: number;
+  /**
+   * Los acordes y el arreglo que elige cada ronda (`src/ritmos/`), con su propio azar: el de la sesión gasta números distintos según
+   * el aparato. Con esto, la tensión que recibe el arreglo cambia solo al empezar un compás.
+   */
+  deLaRonda?: (semilla: number) => MusicaDeLaRonda;
+  /** Toca los golpes que la banda de siempre no conoce. */
+  percusion?: (banda: Banda, golpe: Golpe, t: number) => void;
   /** Es el arreglo de hoy con el ritmo nuevo y el volumen ajustado, no uno propio: lo toca el `playStep` de siempre. */
   legado?: true;
+}
+
+/** Lo que elige una ronda en un ritmo: los acordes, uno por compás, y lo que toca la banda en cada semicorchea. */
+export interface MusicaDeLaRonda {
+  readonly vuelta: readonly AcordeId[];
+  readonly paso: (p: PasoDeLaBanda) => readonly Golpe[];
 }
 
 /** Lo que un arreglo propio sabe de una semicorchea. Las horas (`t`) de lo que devuelve cuentan desde ella. */

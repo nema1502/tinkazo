@@ -24,6 +24,8 @@
     --suave: #f1e3cc;
     --boton: #e6d3b4;
     --aviso: #7a4a00;
+    --fuerte: #171126;
+    --sobre-fuerte: #fff6e9;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -33,6 +35,8 @@
       --suave: #2a2140;
       --boton: #3a2f52;
       --aviso: #ffd9a0;
+      --fuerte: #ffd9a0;
+      --sobre-fuerte: #171126;
     }
   }
   :root[data-theme="dark"] {
@@ -42,6 +46,8 @@
     --suave: #2a2140;
     --boton: #3a2f52;
     --aviso: #ffd9a0;
+    --fuerte: #ffd9a0;
+    --sobre-fuerte: #171126;
   }
   body { margin: 0; font-family: system-ui, sans-serif; background: var(--fondo); color: var(--texto); }
   main { max-width: 40rem; margin: 0 auto; padding: 1rem; }
@@ -49,11 +55,37 @@
   h1 { font-size: 1.4rem; }
   .nota, .aviso-sin-audio { font-size: 0.875rem; opacity: 0.8; }
   .aviso-sin-audio { color: var(--aviso); opacity: 1; }
-  .nota a { color: inherit; display: inline-block; padding: 0.7rem 0; min-height: 44px; box-sizing: border-box; }
-  .parar { background: var(--boton); border: 0; color: var(--texto); border-radius: 8px; padding: 0.6rem 0.8rem; min-height: 44px; cursor: pointer; }
+  .nota { opacity: 1; }
+  .nota a { color: inherit; display: inline-block; min-height: 44px; box-sizing: border-box; }
+  .nota a, .ritmos button, .ritmos a { background: var(--suave); border: 1px solid var(--borde); border-radius: 10px; color: var(--texto); font: inherit; line-height: 1.3; padding: 0.65rem 1rem; text-decoration: none; cursor: pointer; }
+  .ritmos button, .ritmos a { min-height: 48px; box-sizing: border-box; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--texto); outline-offset: 2px; }
+  main { padding-bottom: 7rem; }
+  h2 { font-size: 1.25rem; margin: 1.6rem 0 0.4rem; }
+  .ritmo { border: 1px solid var(--borde); border-radius: 14px; padding: 0.9rem 1rem; margin: 0.9rem 0; }
+  .ritmo h3 { margin: 0; font-size: 1.2rem; }
+  .ritmo h3 + p { margin: 0.3rem 0 0.7rem; opacity: 1; }
+  .ritmo.apagado { border-style: dashed; border-width: 2px; }
+  .fila { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+  .ritmos .escuchar, .ritmos .guardar { background: var(--fuerte); border-color: var(--fuerte); color: var(--sobre-fuerte); font-weight: 700; }
+  .ritmos .escuchar { flex: 1 1 9rem; }
+  .ritmos .va, .ritmos .no-va { flex: 1 1 6rem; font-weight: 600; }
+  .ritmos button:disabled { opacity: 0.55; cursor: default; }
+  .motivos { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; }
+  .motivos[hidden] { display: none; }
+  .motivos p { flex-basis: 100%; margin: 0; font-weight: 600; }
+  .cuenta { margin: 0.5rem 0 0; font-size: 0.95rem; }
+  .ritmos-pie { margin: 1.2rem 0 0; }
+  .ritmos-pie button { width: 100%; }
+  .aviso-registro { min-height: 1.4rem; margin: 0.5rem 0 0; }
+  .por-juego { border-top: 1px solid var(--borde); margin-top: 2.4rem; padding-top: 0.4rem; }
+  .barra { position: fixed; inset: auto 0 0 0; display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.7rem max(1rem, calc(50vw - 19rem)) calc(0.7rem + env(safe-area-inset-bottom)); background: var(--fondo); border-top: 2px solid var(--fuerte); box-shadow: 0 -6px 20px rgb(0 0 0 / 0.18); }
+  .barra:not([data-estado]), .barra[data-estado="nada"] { opacity: 0; pointer-events: none; }
+  .parar { flex: none; background: var(--fuerte); border: 0; color: var(--sobre-fuerte); font: inherit; font-weight: 700; border-radius: 10px; padding: 0.6rem 1.2rem; min-height: 48px; cursor: pointer; }
+  .parar:disabled { display: none; }
   .aviso-votos { font-size: 0.875rem; margin: 0.4rem 0 0; color: var(--aviso); }
   .aviso-votos:empty { display: none; }
-  .estado { min-height: 1.4rem; margin: 0.4rem 0 0; font-size: 0.875rem; }
+  .estado { min-height: 1.4rem; margin: 0; font-size: 0.875rem; font-weight: 600; }
   .grupo { font-size: 1rem; margin: 2rem 0 0; opacity: 0.8; }
   .tarjeta { border: 1px solid var(--borde); border-radius: 12px; padding: 0.8rem 1rem; margin: 1rem 0; }
   .tarjeta h2 { margin: 0.2rem 0; font-size: 1.1rem; }
