@@ -9,7 +9,7 @@ const ELEGIR = { es: "Elegí el juego y los premios", en: "Pick the game and the
 const PASOS = [["equipos", "traer"], ["regalo", ""], ["ver", "navSortear"]] as const;
 
 /**
- * Ayuda, en el mundo (#773, #854): cómo se usa y, debajo, lo que se lee aparte (cómo funciona, los precios, los
+ * Ayuda, en el mundo (#773, #854): cómo se usa y, debajo, cómo escribirnos, lo que se lee aparte (cómo funciona, los precios, los
  * términos y la seguridad) y contarnos qué mejorar. El panel de siempre (`../tutorial.ts`)
  * empuja la página y numera sus botones: acá la página es la pantalla entera, así que quedaba detrás y no se veía nada. Son los tres pasos
  * del mundo en su propia ventana, con el ejemplo al final. Se abre siempre, también con un ejemplo andando.
@@ -20,7 +20,7 @@ export function ventanaDeComoSeUsa(): Ventana {
   const ventana = crearVentana("mundo-como-se-usa", "comoCorto", { vuelve: "mundo-abrir-detalles", alAbrir: () => {
     elegir.textContent = ELEGIR[getLang()];
     ejemplo.hidden = app.frozen !== null || sinGrabar();
-    mas.replaceChildren(...delPie("navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
+    mas.replaceChildren(...delPie("navEscribinos", "navComo", "navPrecios", "navTerminos", "navSeguridad", "navFeedback"));
   } });
   PASOS.forEach(([ico, titulo], i) => {
     const li = nodo("li", "mu-tarjeta mu-paso"), dibujo = nodo("span");

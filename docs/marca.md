@@ -330,7 +330,7 @@ De arriba abajo, lo más pedido primero: los logos cuadrados y con fondo (`#logo
 
 El repo no admite archivos de más de 4 MB, así que los ZIP van en seis: `tinkazo-kit-marca.zip` (el kit original: logos, stickers, hojas, redes, afiches y portada, 4,16 MB, con muy poco margen), `tinkazo-kit-sponsor.zip` (2,9 MB, con los seis PNG con fondo de 2400 px), `tinkazo-logos.zip` (0,4 MB: fotos de perfil, logos con fondo, transparentes y vectores), `tinkazo-kit-impresos.zip` (los SVG del roll-up y del banner con las fotos que enlazan, 1,5 MB), `coleccion/tinkazo-stickers.zip` y `qr/tinkazo-qr.zip` (los QR, 1,1 MB). Los PDF del roll-up y del banner (1,6 MB cada uno) se bajan sueltos. Si el kit completo vuelve a crecer, hay que sacar algo antes de agregar.
 
-Instagram (`@tinkazo.app`, con k) está en el pie de todas las páginas, en el `sameAs` de la portada y en «Dirección y contacto».
+Instagram (`@tinkazo.app`, con k) está en el pie de todas las páginas, en el `sameAs` de la portada y en «Dirección y contacto». LinkedIn (`linkedin.com/company/tinkazo`) y X (`@tinkazoapp`) van a su lado en el pie y en el `sameAs`. El correo va a la vista en el pie, después de Términos, y es lo primero que ofrece la ventana de Ayuda.
 
 ### La colección de stickers con personaje
 

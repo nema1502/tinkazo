@@ -287,7 +287,7 @@ try {
       // con la entrada de la cabecera: se ve o no según la bandera.
       const pie = evaluarEnlacesDelPie(r.enlaces, PAGINAS, BLOG.includes(p) ? [idiomaDelBlog(p) === "en" ? "/en/blog" : "/blog"] : undefined);
       check(pie.ok, `${etiqueta}: el pie lleva a todas, una vez a cada una`, pie.detalle);
-      // Seis a la vista con las campañas abiertas y cinco con ellas cerradas, la opinión a la vista, la página actual sin
+      // Siete a la vista con las campañas abiertas y seis con ellas cerradas, la opinión a la vista, la página actual sin
       // esconder, y el pie cerrado y abierto sin salirse de la pantalla.
       await mirarElPie(page, etiqueta, como);
       const idiomas = await mirarLaLista(page);
@@ -371,7 +371,7 @@ try {
       if (sinPie) check(await enLaPagina(page, (s) => !!document.querySelector(s)?.textContent.trim(), sinPie), `${etiqueta}: sin pie, tiene por dónde seguir`);
       else check(r.enlaces.length > 0 && ajenas.length === 0, `${etiqueta}: el pie lleva a páginas que existen`, ajenas.join(", "));
       if (p === "verificar") check(r.pasos <= 1, `${etiqueta}: los pasos para rehacerlo no se cortan`, `${r.pasos}px de más`);
-      // El pie corto de verificar, evento, c y confirmar se mide como el de las páginas de lectura. El de un solo enlace
+      // El pie corto de verificar, evento, c y confirmar se mide como el de las páginas de lectura. El suelto
       // (participar y verificado) no tiene plegado y solo se mira en el blanco de toque del celular.
       if (!sinPie) await mirarElPie(page, etiqueta, como);
       check(page.exceptions.length === 0, `${etiqueta}: sin excepciones`, page.exceptions[0] ?? "");
