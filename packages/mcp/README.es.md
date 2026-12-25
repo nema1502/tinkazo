@@ -54,13 +54,13 @@ Empezá el archivo con una fila de encabezados, o directo con los nombres, una p
 
 ## Nadie sortea hasta que le guste
 
-Pedir el mismo sorteo de nuevo da la misma gente. Otro sorteo con gente que ya estuvo en uno necesita un motivo y tu sí. Si el programa de tu asistente sabe preguntarte, te pregunta ahí. Si no, decís que sí en tu terminal:
+Pedir el mismo sorteo de nuevo da la misma gente. Otro sorteo con gente que ya estuvo en uno necesita un motivo y tu sí. Cuenta personas y no listas, mientras está abierto: pregunta cuando vuelve la mitad de la lista más corta, o cinco personas, o alguien que ya estuvo en dos sorteos, por más nombres nuevos que vengan con ellos. Ahí, dos sorteos entre la misma gente que aprobaste cuentan como uno. Otras chances para la misma gente cuentan como otro sorteo. Si el programa de tu asistente sabe preguntarte, te pregunta ahí. Si no, decís que sí en tu terminal:
 
 ```bash
 node /ruta/a/tinkazo/packages/mcp/dist/tinkazo-mcp.js approve
 ```
 
-El motivo queda escrito en el comprobante público. Si decís que no, no te vuelve a preguntar por esa gente hasta que lo abras de nuevo. Si alguien tiene más chances que el resto, la pregunta lo dice.
+El motivo queda escrito en el comprobante público. Si decís que no, no te vuelve a preguntar por esa gente hasta que lo abras de nuevo, tampoco si cambian los nombres nuevos que la rodean. Por otro grupo que comparte solo unas pocas personas se pregunta aparte. Si alguien tiene más chances que el resto, la pregunta lo dice.
 
 Si en la red ya hay un sorteo de tu lista y su comprobante no está en tu carpeta, no lo toma como tuyo: lo puede haber sellado otra persona que tenga la lista. Te lo dice, y uno nuevo también necesita tu sí.
 
@@ -72,7 +72,7 @@ Si en la red ya hay un sorteo de tu lista y su comprobante no está en tu carpet
 - **No puede borrar lo que el asistente ya vio.** Si pegaste la lista en la conversación, o el asistente puede abrir archivos por su cuenta, él puede ver los nombres y la empresa que lo maneja también. Lo que Tinkazo promete es esto: no le muestra la lista al asistente, solo quiénes salieron, y no la manda a ningún servidor.
 - **No esconde a quienes salieron.** Un orden, o tantos ganadores como personas, le muestra a todos al asistente. Si elegís la columna de los correos, lo que ve son correos.
 - **No acepta a nadie en tu evento.** Te dice quiénes salieron. Los aceptás vos donde manejás el evento.
-- **No se da cuenta de todo después de cerrarlo.** Mientras está abierto, reconoce una lista con unas pocas personas cambiadas, o con los nombres escritos con otros signos o con letras chiquitas o en círculos. No reconoce una lista que escribió el asistente con una letra cambiada en cada nombre, o con letras que solo se ven iguales, como las mayúsculas chiquitas o las de otro alfabeto. Una vez cerrado, solo reconoce exactamente la misma lista, entre los últimos 98 sorteos de la red. La misma gente con otro relleno pasaría como una lista nueva. También un sorteo hecho con otro programa, o uno con emojis o letras poco comunes en los nombres sellado con una copia de antes del 25 de diciembre de 2026, porque el orden de la lista cambió. Ese último se retoma solo con su comprobante en tu carpeta, no leyendo la lista de nuevo. Cada uno queda público en la red.
+- **No se da cuenta de todo después de cerrarlo.** Mientras está abierto, reconoce una lista con unas pocas personas cambiadas, o con los nombres escritos con otros signos o con letras chiquitas o en círculos. No reconoce una lista que escribió el asistente con una letra cambiada en cada nombre, o con letras que solo se ven iguales, como las mayúsculas chiquitas o las de otro alfabeto. Una vez cerrado, solo reconoce exactamente la misma lista, entre los últimos 98 sorteos de la red. La misma gente con otro relleno pasaría como una lista nueva. También un sorteo hecho con otro programa. Cada uno queda público en la red.
 - **No es un candado contra un asistente que maneja toda tu computadora.** Uno que escribe en tu terminal también podría escribir tu sí.
 - **No le esconde la lista a quien tiene el comprobante.** El archivo lleva todos los nombres. Compartilo con quien puede verlos.
 - **La página de tinkazo.app muestra a los suplentes como si hubieran ganado**, todos en una sola lista y en orden. El archivo del comprobante los muestra aparte.

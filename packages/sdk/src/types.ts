@@ -2,17 +2,46 @@
 
 export type Network = "testnet" | "mainnet";
 
-/** Someone on the list. `entries` is how many chances they have, 1 if it is left out. */
+/** Someone on the list. `entries` is how many chances they have, from 1 to 10, and 1 if it is left out. */
 export interface Person {
   name: string;
+  /**
+   * Who they are in your app: a user id, an email, a number as text. With it, this is what gets sealed, exactly as it is, and capital
+   * letters make another one. The name only comes back with the winners. Give it to everyone or to nobody.
+   */
+  id?: string;
+  entries?: number;
+}
+
+/** Someone your app knows by an id and nothing else. */
+export interface PersonById {
+  id: string;
+  name?: string;
   entries?: number;
 }
 
 export type People = ReadonlyArray<string | Person>;
 
+/** What every function takes as people: names, people, or someone your app knows by an id and nothing else. */
+export type AppPeople = ReadonlyArray<string | Person | PersonById>;
+
+/**
+ * What one person needs to prove they are on a list sealed with codes: their code is on it, and it comes from their id (or their name, if
+ * there is no id) and this salt. Until the draw, give it only to them. With the salts of everyone, the list is not hidden any more.
+ */
+export interface Ticket {
+  readonly id?: string;
+  /** The id again if you gave no name. */
+  readonly name: string;
+  readonly entries: number;
+  readonly code: string;
+  readonly salt: string;
+}
+
 /**
  * Who signs. The two functions have the same shape as a Stellar wallet (SEP-43), so a wallet can be passed as it is.
- * Tinkazo never asks for a key: it hands over a transaction and gets it back signed.
+ * Tinkazo never asks for a key: it hands over a transaction and gets it back signed. It only signs: this package is the one that sends,
+ * so do not use a service that also sends what it signs.
  */
 export interface Signer {
   getAddress(): string | { address: string; error?: unknown } | Promise<string | { address: string; error?: unknown }>;
@@ -28,20 +57,44 @@ export interface ConnectOptions {
   /** Leave it out on the test network and a throwaway account is created. */
   signer?: Signer;
   /**
-   * Your own signer signs right away, with nobody to approve: a key service, a server. Without it, a signer that is not `keySigner()` is
-   * taken for a wallet, and every draw waits longer so a person has time to approve.
+   * Your own `signer` and `feePayer` sign right away, with nobody to approve: a key service, a server. Without it, one that is not
+   * `keySigner()` is taken for a wallet, and every draw waits longer so a person has time to approve.
    */
   automaticSigner?: boolean;
+  /**
+   * Another account that pays the network fee, so the one that signs needs no balance. It never sees who is on the list and cannot change
+   * what is sealed: it gets the signed transaction inside another one, and signs that. It gives it back and never sends it. In a web page,
+   * its `signTransaction` can call your server, where the key is. That server has to look at what it signs: anyone can call it, and what
+   * it signs spends your balance. The example `your-app.ts` has the check. `draw()` never asks it for anything unless it is a `keySigner()`:
+   * a throwaway account records the result.
+   */
+  feePayer?: Signer;
   /** Language of the short text that is sealed with the draw. English if it is left out. */
   language?: "es" | "en";
   /** Your own fetch, for a proxy or for tests. */
   fetch?: typeof fetch;
 }
 
-export interface SealOptions {
+export interface FinishOptions {
+  /** Who records the result. It can be any account, not only the one that sealed. Leave it out on the test network and a throwaway one is created. */
+  signer?: Signer;
+  /** Another account that pays the network fee. */
+  feePayer?: Signer;
+  /** The same people that were sealed, if it was sealed without codes. The winners then come back with their `id` and their `name`. */
+  people?: AppPeople;
+  /** The same as when it was sealed. */
+  repeated?: "error" | "once" | "add";
+  /** `sealed.tickets`, if it was sealed with codes. Without them the result is recorded just the same, and the winners come back as codes. */
+  tickets?: readonly Ticket[];
+  signal?: AbortSignal;
+  onProgress?: DrawOptions["onProgress"];
+  fetch?: typeof fetch;
+}
+
+export interface SealOptions<P extends AppPeople = People> {
   /** What is being drawn. It is public: it goes into the receipt and onto the network. */
   what: string;
-  people: People;
+  people: P;
   /** How many win. Leave it out with `order: true`. */
   winners?: number;
   /** People who come next, in order, in case a winner cannot take the prize. */
@@ -52,6 +105,16 @@ export interface SealOptions {
   sameCanWinTwice?: boolean;
   /** What to do with a name that is on the list twice. "error" by default. With "once", the lower `entries` counts if they differ. */
   repeated?: "error" | "once" | "add";
+  /**
+   * Seal a code for each person instead of their name. The receipt then shows codes, and after the draw it opens only the ones who came
+   * out. It is not anonymous: you know who each code is. Save `sealed.tickets`, or nobody can be opened after a restart.
+   */
+  codes?: boolean;
+  /**
+   * With `codes: true`, called with the tickets just before the seal is sent, and waited for. If your program stops right after sending,
+   * what you save here is the only way to pick that draw up.
+   */
+  onTickets?: (tickets: readonly Ticket[]) => void | Promise<void>;
   language?: "es" | "en";
   signal?: AbortSignal;
 }
@@ -65,7 +128,12 @@ export interface DrawOptions {
 export interface Winner {
   /** 1 is the first prize. */
   place: number;
+  /** As it was given. The id if there was no name, and the code if nobody opened it. */
   name: string;
+  /** Exactly the one you gave, when the people had one. Missing if the draw was picked up by its receipt alone, which does not say it is an id. */
+  id?: string;
+  /** What was sealed for them, in a draw with codes. */
+  code?: string;
 }
 
 export interface SealedDraw {
@@ -84,13 +152,21 @@ export interface SealedDraw {
   readonly drawsAt: Date;
   /** The transaction that sealed the list. Missing when a draw is picked up by its id. */
   readonly transaction: string | undefined;
-  /** The link anyone can open. Before the draw it says the list is sealed and waiting. */
+  /**
+   * The link anyone can open. Before the draw it says the list is sealed and waiting. It carries the whole list: every name, or every id. With
+   * `codes: true`, every code and no name.
+   */
   readonly receipt: string;
+  /**
+   * With `codes: true`, the code and the salt of each person. Save them: they are not in the receipt or on the network. They are left out when
+   * the draw is printed or turned into JSON, so they do not get out by mistake.
+   */
+  readonly tickets?: readonly Ticket[];
   /** Waits for the number and gives the winners. It never opens a wallet. */
   draw(options?: DrawOptions): Promise<DrawResult>;
   /**
-   * Records the result on the network when `draw()` came back with `recorded: false`, which can only happen with a wallet. It may ask the
-   * person for a signature, so call it after showing the winners. If it fails, call it again: the winners do not change.
+   * Records the result on the network when `draw()` came back with `recorded: false`, which can only happen with a wallet or with a
+   * `feePayer`. It may ask a person for a signature, so call it after showing the winners. If it fails, call it again: the winners do not change.
    */
   record(options?: DrawOptions): Promise<DrawResult>;
 }
@@ -101,14 +177,20 @@ export interface DrawResult {
   readonly what: string;
   readonly winners: readonly Winner[];
   readonly alternates: readonly Winner[];
-  /** The link anyone can open to check it. It carries the list, so share it with whoever may see the names. */
+  /**
+   * The link anyone can open to check it. To show the result, `id` and `winners` are enough and this can stay apart. What it carries:
+   * the whole list, every name or every id, so share it with whoever may see them. With `codes: true`, every code, and the name or the
+   * id of only the people who came out, alternates too.
+   */
   readonly receipt: string;
   /** The public number that decided. */
   readonly round: { readonly number: number; readonly url: string };
   /** The transaction that recorded the result. Missing if someone else recorded it, or if nobody has. */
   readonly transaction: string | undefined;
-  /** If the result is on the network. When it is false the winners are already these and cannot change, but the receipt says it is not recorded yet: call `sealed.record()`. */
+  /** If the result is on the network. When it is false the winners are already these and cannot change, but the receipt says it is not recorded yet: call `sealed.record()`, or `Tinkazo.finish()` again. */
   readonly recorded: boolean;
+  /** Why it could not be recorded, if it was tried: whoever had to sign or to pay did not. */
+  readonly notRecorded?: { readonly code: string; readonly message: string; readonly fix: string };
 }
 
 export type VerifyStatus =
@@ -127,7 +209,10 @@ export type VerifyStatus =
 
 export interface Verification {
   readonly status: VerifyStatus;
-  /** True only when status is "valid". */
+  /**
+   * True only when status is "valid". It speaks of the draw. In one with codes, a name in the receipt that does not match its code does
+   * not make the draw false: that winner comes back as a code, and `problems` says so.
+   */
   readonly valid: boolean;
   /** One sentence that can be shown as it is. */
   readonly summary: string;

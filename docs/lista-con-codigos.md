@@ -156,7 +156,7 @@ Un rojo de acá no dice que el sorteo esté mal. Dice que ese nombre no es, o no
 
 La página de verificación todavía no muestra los nombres abiertos: da su veredicto de siempre, con los códigos donde irían los nombres. En un celular, un código entero no entra en el ancho de la lista y se sale del borde.
 
-**Tampoco sabe que son códigos cuando busca otros sellos.** Compara las huellas, así que puede decir que ningún sello de esa cuenta repite la lista, y con códigos eso no lo sabe (§7). Marca los de la misma cantidad de renglones, sin bajar el verde. Antes de que un programa reparta comprobantes con códigos, esa página tiene que dejar de decirlo.
+**Tampoco sabe que son códigos cuando busca otros sellos.** Compara las huellas, así que puede decir que ningún sello de esa cuenta repite la lista, y con códigos eso no lo sabe (§7). Marca los de la misma cantidad de renglones, sin bajar el verde. El paquete `packages/sdk` ya arma comprobantes con códigos y lo avisa en su README. Antes de que se publique, esa página tiene que dejar de decirlo.
 
 Comprobado en la red de prueba el 25 de diciembre de 2026, con 40 personas y tres que salen: el sorteo 1910 da verde en esa página, sin haberla cambiado, y del enlace salen los tres nombres abiertos y ninguno de los otros 37. La misma gente se selló tres veces con la misma cuenta (1910, 1911 y 1912). Por la huella cada sello se encuentra solo a sí mismo, y por la cuenta aparecen los otros dos. Esa red se borra cada tanto, y con ella estos sorteos.
 

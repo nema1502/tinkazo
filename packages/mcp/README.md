@@ -54,13 +54,13 @@ Start the file with a row of headers, or right away with the names, one person p
 
 ## Nobody draws until they like the result
 
-Asking for the same draw again gives the same people. Another draw with people who were already in one needs a reason and your yes. If your assistant's program can ask you, it asks you there. If not, you say yes in your own terminal:
+Asking for the same draw again gives the same people. Another draw with people who were already in one needs a reason and your yes. It counts people and not lists, while it is open: it asks when half of the shorter list comes back, or five people, or someone who was already in two draws, however many new names come with them. Two draws between the same people that you approved count as one there. Other chances for the same people count as another draw. If your assistant's program can ask you, it asks you there. If not, you say yes in your own terminal:
 
 ```bash
 node /path/to/tinkazo/packages/mcp/dist/tinkazo-mcp.js approve
 ```
 
-The reason is written in the public receipt. If you say no, it does not ask again about those people until you open it again. If someone has more chances than the rest, the question says so.
+The reason is written in the public receipt. If you say no, it does not ask again about those people until you open it again, also if the new names around them change. Another group that shares only a few people with them is asked about apart. If someone has more chances than the rest, the question says so.
 
 If the network already has a draw of your list and its receipt is not in your folder, it does not take it as yours: someone else who has the list may have sealed it. It tells you, and a new one needs your yes too.
 
@@ -72,7 +72,7 @@ If the network already has a draw of your list and its receipt is not in your fo
 - **It cannot take back what the assistant already saw.** If you pasted the list in the chat, or the assistant can open files by itself, it can see the names and so can the company that runs it. What Tinkazo promises is this: it does not show the assistant the list, only who came out, and it does not send the list to any server.
 - **It does not hide people who came out.** An order, or as many winners as people, shows the assistant everyone. If you choose the column with the emails, what it sees are emails.
 - **It does not accept anyone in your event.** It tells you who came out. You accept them where you manage the event.
-- **It does not catch everything after a restart.** While it is open, it recognizes a list with a few people changed, or with the names written with other signs or in small or circled letters. It does not recognize a list the assistant wrote with a letter changed in every name, or with letters that only look the same, such as small capitals or those of another alphabet. Once closed, it only recognizes exactly the same list, among the latest 98 draws of the network. The same people with other filler would pass as a new list. So would a draw from another program, or one with emoji or unusual letters in the names sealed with a copy from before 25 December 2026, because the order of the list changed. That last one can only be picked up with its receipt in your folder, not by reading the list again. Each one stays public on the network.
+- **It does not catch everything after a restart.** While it is open, it recognizes a list with a few people changed, or with the names written with other signs or in small or circled letters. It does not recognize a list the assistant wrote with a letter changed in every name, or with letters that only look the same, such as small capitals or those of another alphabet. Once closed, it only recognizes exactly the same list, among the latest 98 draws of the network. The same people with other filler would pass as a new list. So would a draw from another program. Each one stays public on the network.
 - **It is not a lock against an assistant with full control of your computer.** One that can type in your terminal could also type your yes.
 - **It does not hide the list from whoever has the receipt.** The file carries all the names. Share it with whoever may see them.
 - **The page at tinkazo.app shows alternates as winners**, all in one list and in order. The receipt file shows them apart.

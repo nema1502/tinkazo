@@ -13,7 +13,7 @@ import { topeDeLaRed } from "../../../src/stellar/config";
 import deployments from "../../../src/stellar/deployments.json";
 import { Approvals, requestCode, systemLanguage, type Request } from "./approvals";
 import { heavierOf } from "./chances";
-import { MAX_DRAWS, RepeatGuard, listedForAssistant, readReason, sameCrowd, sameText, visibleText, withReason, type Before, type Crowd } from "./guard";
+import { MAX_DRAWS, RepeatGuard, listedForAssistant, readReason, sameAsk, sameCrowd, sameText, visibleText, withReason, type Asked, type Before, type Crowd } from "./guard";
 import { asTheSiteReads, giveChances, inTheFile, readList, rows, type Where } from "./lists";
 import { badOption, problem } from "./problems";
 import { canSave, isOf, receiptsOf, saveList, saveReceipt, type SavedReceipt } from "./receipts";
@@ -125,9 +125,9 @@ export class Session {
   private readonly lists = new Map<string, StoredList>();
   private readonly draws = new Map<string, Kept>();
   /** La gente para la que la persona ya dijo que no. No se le vuelve a preguntar, tampoco con otras chances o cambiando a alguien. */
-  private readonly refused: Crowd[] = [];
+  private readonly refused: Asked[] = [];
   /** Los pedidos que esperan la respuesta de la persona: entre quiénes, y cuándo se le preguntó. */
-  private readonly asked = new Map<string, { readonly crowd: Crowd; readonly at: number }>();
+  private readonly asked = new Map<string, Asked & { readonly at: number }>();
   /** Sellos que se mandaron y no se supo si entraron. Mientras haya uno entre esta gente no se sella otro, se pida como se pida. */
   private unsure: Unsure[] = [];
   private connected: Promise<Tinkazo> | undefined;
@@ -179,7 +179,7 @@ export class Session {
     else {
       await this.approvals.refuse({ code, at: asked.at });
       await this.approvals.wasRefused(code);
-      this.refused.push(asked.crowd);
+      this.refused.push(asked);
     }
   }
 
@@ -249,6 +249,8 @@ export class Session {
       return stored;
     }
     if (!Array.isArray(given)) throw badOption("people is what tinkazo.list() returned, or an array of names.", 'For example people: await tinkazo.list("guests.csv").');
+    // Con identificadores inventados en cada pedido, la misma gente parecería otra.
+    if (given.some((p) => isObject(p) && "id" in p)) throw badOption("Here a person takes only name and entries.", 'For example { name: "Ana", entries: 3 }.');
     return { people: (given as unknown[]).map((p) => (typeof p === "string" ? { name: p } : (p as Person))), rows: new Set(), written: true };
   }
 
@@ -274,7 +276,8 @@ export class Session {
     const what = visibleText(given.what, "what");
     const language = this.languageOf(given.language);
     const repeated = given.repeated as SealOptions["repeated"];
-    const { hashHex, people: ready } = prepare(list, repeated);
+    const prepared = prepare(list, repeated);
+    const { hashHex, people: ready } = prepared;
     const crowd: Crowd = { names: ready.map((p) => readName(p.name)), rows, written };
     const options = { ...given, what, people, language } as unknown as SealOptions & { reason?: unknown };
     delete options.reason;
@@ -300,7 +303,7 @@ export class Session {
     const own = new Set<string>();
     for (const e of onTheNetwork) {
       const open = this.draws.get(e.id);
-      if (open ? !open.stranger : (await this.receiptOf(e, hashHex))?.stranger === false) own.add(e.id);
+      if (open ? !open.stranger : (await this.receiptOf(e, prepared))?.stranger === false) own.add(e.id);
     }
     const before = this.guard.before(crowd, onTheNetwork.map((e) => ({ id: e.id, what: e.what, stranger: !own.has(e.id) })));
     if (before.length) {
@@ -362,10 +365,10 @@ export class Session {
     return this.view(kept, true);
   }
 
-  /** El comprobante de la carpeta que es de ese sello de la red, si hay. */
-  private async receiptOf(e: Pick<EarlierDraw, "id" | "sealedAt">, listHash: string): Promise<SavedReceipt | undefined> {
-    const seal = { contract: officialContract("testnet").contractId, listHash, sealedAt: e.sealedAt.getTime() / 1000 };
-    return (await receiptsOf(this.options.folder, e.id)).find((r) => isOf(r, seal));
+  /** El comprobante de la carpeta que es de ese sello de la red, si hay. Vale también si la lista se selló en el orden de antes. */
+  private async receiptOf(e: Pick<EarlierDraw, "id" | "sealedAt">, { hashHex, older }: PreparedList): Promise<SavedReceipt | undefined> {
+    const seals = [hashHex, ...(older ? [older.hashHex] : [])].map((listHash) => ({ contract: officialContract("testnet").contractId, listHash, sealedAt: e.sealedAt.getTime() / 1000 }));
+    return (await receiptsOf(this.options.folder, e.id)).find((r) => seals.some((seal) => isOf(r, seal)));
   }
 
   /** Averigua qué pasó con lo que se mandó entre esta gente. Si no se puede saber todavía, no se sigue. */
@@ -387,7 +390,8 @@ export class Session {
   /** Sigue solo si la persona ya dijo que sí a este pedido exacto. */
   private async permission(p: { hashHex: string; crowd: Crowd; what: string; given: Record<string, unknown>; entries: readonly number[]; reason: string; before: readonly Before[]; places: unknown; language: "es" | "en" }, run: Run): Promise<void> {
     const code = requestCode(p.hashHex, p.what, p.places, p.reason, p.before);
-    const others = [...this.asked].filter(([asked, { crowd }]) => asked !== code && sameCrowd(crowd, p.crowd)).map(([asked]) => asked);
+    const mine: Asked = { crowd: p.crowd, again: this.guard.again(p.crowd, p.before) };
+    const others = [...this.asked].filter(([asked, other]) => asked !== code && sameAsk(other, mine)).map(([asked]) => asked);
     // Primero el sí a esto mismo. Un no a un pedido anterior, que este reemplazó, no lo contesta: la persona vio los dos. Uno a un pedido
     // posterior sí, y ya se llevó este sí (approvals.ts).
     if (await this.approvals.take(code)) {
@@ -398,12 +402,12 @@ export class Session {
       return;
     }
     // El no también se puede decir en la terminal, que es otro programa.
-    for (const [asked, { crowd }] of [...this.asked]) {
+    for (const [asked, other] of [...this.asked]) {
       if (!(await this.approvals.wasRefused(asked))) continue;
       this.asked.delete(asked);
-      this.refused.push(crowd);
+      this.refused.push(other);
     }
-    if (this.refused.some((crowd) => sameCrowd(crowd, p.crowd))) {
+    if (this.refused.some((other) => sameAsk(other, mine))) {
       throw problem("declined", "The person said no to another draw with these people.", `What counts is what was already drawn: ${listedForAssistant(p.before)}. Do not ask again.`);
     }
     const count = p.entries.length;
@@ -424,7 +428,7 @@ export class Session {
     for (const asked of others) await this.approvals.drop(asked);
     await this.approvals.ask(request);
     run.wanted = request;
-    this.asked.set(code, { crowd: p.crowd, at: request.at });
+    this.asked.set(code, { ...mine, at: request.at });
     throw problem(
       "needs-approval",
       `These people were already in a draw: ${listedForAssistant(p.before)}. Another one needs the person to approve it. Nothing was sealed.`,
@@ -511,12 +515,12 @@ export class Session {
       const list = this.peopleOf(options.people);
       const { people, rows, written } = list;
       const repeated = options.repeated as SealOptions["repeated"];
-      const { people: ready, hashHex } = prepare(list, repeated);
-      const names = ready.map((p) => readName(p.name));
+      const prepared = prepare(list, repeated);
+      const names = prepared.people.map((p) => readName(p.name));
       // Que coincida o no con lo sellado también dice quién está.
       if (written) this.guard.lookupWritten(names, this.cameOut());
       const sealed = await tinkazo.resume(id, { people, ...(repeated ? { repeated } : {}), signal });
-      const receipt = await this.receiptOf(sealed, hashHex);
+      const receipt = await this.receiptOf(sealed, prepared);
       return this.view(await this.keep(sealed, { names, rows, written }, receipt?.language ?? this.languageOf(undefined), undefined, receipt?.stranger ?? true), false);
     }
     const chain = new Chain(tinkazo.network, this.options.fetch ?? ((...a) => fetch(...a)), this.options.clock ?? systemClock);

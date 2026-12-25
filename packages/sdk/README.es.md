@@ -42,20 +42,19 @@ Tu proyecto necesita Node 22.12 o más nuevo.
 
 | | |
 | --- | --- |
-| `Tinkazo.connect({ network, signer, language })` | Se prepara para sellar |
+| `Tinkazo.connect({ network, signer, feePayer, language })` | Se prepara para sellar |
 | `tinkazo.seal({ what, people, winners })` | Cierra la lista. Después de esto nadie la cambia |
 | `tinkazo.review({ what, people, winners })` | Tira el error que tiraría `seal()` con esa lista y esos números, y no manda nada. Llamalo mientras se escribe la lista |
 | `sealed.draw()` | Espera el número, anota el resultado y te da quiénes ganaron |
-| `sealed.record()` | Solo con una billetera, cuando `draw()` te dio `recorded: false`. Está explicado abajo |
+| `sealed.record()` | Con una billetera o un `feePayer`, cuando `draw()` te dio `recorded: false`. Está explicado abajo |
 | `tinkazo.resume(receipt)` | Retoma un sorteo sellado si tu programa se reinició. Guardá `sealed.receipt` para esto |
+| `Tinkazo.finish(receipt, { signer })` | Termina un sorteo que selló otra persona. Lo puede hacer cualquier cuenta, y ganan las mismas personas |
 | `tinkazo.earlier(people)` | Los últimos sorteos de esta misma lista sellados con este paquete, desde cualquier cuenta |
 | `Tinkazo.verify(receipt)` | Comprueba un comprobante contra la red. No necesita cuenta. Recibe el enlace entero, no el corto (`tinkazo.app/c/...`): ese abrilo y copiá la dirección de la página |
 
-`seal` también recibe `alternates` para suplentes, `order: true` para turnos, `sameCanWinTwice` y `repeated`, para un nombre que está dos veces (con `"once"` vale el `entries` más bajo). Las mayúsculas, las tildes, los espacios y los signos no hacen otro nombre: "Ana Paz" y "ana-paz." son el mismo. Para darle más participaciones a alguien, pasá `{ name: "Ana", entries: 3 }`: con más participaciones, un sorteo tiene una sola persona ganadora y ningún suplente, o `sameCanWinTwice: true`. Cualquier otra cosa adentro de una persona es un error, así una letra de más no le cambia las chances a nadie.
+`seal` también recibe `alternates` para suplentes, `order: true` para turnos, `sameCanWinTwice` y `repeated`, para un nombre que está dos veces (con `"once"` vale el `entries` más bajo). Las mayúsculas, las tildes, los espacios y los signos no hacen otro nombre: "Ana Paz" y "ana-paz." son el mismo. Para darle más participaciones a alguien, pasá `{ name: "Ana", entries: 3 }`, de 1 a 10: con más participaciones, un sorteo tiene una sola persona ganadora y ningún suplente, o `sameCanWinTwice: true`. Cualquier otra cosa adentro de una persona es un error, así una letra de más no le cambia las chances a nadie.
 
 Cada error tiene un `code` que no cambia, un `message` y un `fix` que dice qué hacer, los dos en inglés. Ninguno lleva un nombre de tu lista. Si la red falla cuando el sello ya se mandó, el código es `seal-unconfirmed` y con `details.transaction` lo retomás con `resume(transaction, { people })`, y con el mismo `repeated` si pasaste uno: hacelo antes de sellar de nuevo, o van a quedar dos sorteos.
-
-El orden de la lista cambió el 25 de diciembre de 2026, para nombres con emojis y unas pocas letras poco comunes. Si sellaste uno de esos con una copia anterior de este paquete, `resume(id, { people })` dice `list-mismatch` y `earlier()` no lo encuentra. Retomalo con su comprobante. Si el sello quedó en `seal-unconfirmed` no hay comprobante: retomalo con la copia con la que lo sellaste.
 
 Un `Tinkazo` manda sus transacciones de a una, así que podés llamar a `seal` para varios sorteos a la vez. No firmes con la misma cuenta desde dos programas al mismo tiempo: a uno la red le puede decir que no.
 
@@ -67,27 +66,59 @@ Llamá a `connect()` al abrir la página, nunca cuando alguien toca para sortear
 
 `draw()` nunca abre la billetera. Si la red de prueba no tuvo saldo para esa cuenta descartable, igual te da quiénes ganaron, con `recorded: false`. Ya no pueden cambiar, pero hasta que el resultado quede anotado el comprobante dice que falta. Cuando ya mostraste quiénes ganaron, llamá a `sealed.record()`: prueba otra vez con la cuenta descartable y, si hace falta, le pide a la billetera una segunda firma. Ahí la lista ya está sellada, así que si dice que no llamá de nuevo a `sealed.record()`, nunca a `seal()`.
 
-Si tu firmante firma solo, como un servicio de llaves, pasá también `automaticSigner: true`. Nadie tiene que aprobar, así que no hay espera de más, y el resultado también lo anota él.
+Si tu firmante firma solo, como un servicio de llaves, pasá también `automaticSigner: true`. Nadie tiene que aprobar, así que no hay espera de más, y el resultado también lo anota él. Un firmante solo firma. No uses un servicio que además manda lo que firma.
+
+## Adentro de tu app
+
+**Tus usuarios, por su id.** Un nombre se puede limpiar o estar dos veces. Un id se sella tal cual, y `aB3xK9` y `ab3xk9` son dos personas. Quienes ganan vuelven con su `id`, y con su `name` si lo diste.
+
+```js
+const people = rows.filter((r) => r.done > 0).map((r) => ({ id: r.id, name: r.name, entries: Math.min(r.done, 10) }));
+```
+
+A quien tiene 0 participaciones lo sacás vos, y lo que pasa de 10 lo cortás vos, porque las dos cosas cambian las chances: contáselo a tu gente. Un id con una coma, un salto de línea, un solo carácter o un final como `(1/3)` no se puede sellar tal cual. El error dice dónde está, y con `codes: true` entra. Lo único que no entra nunca es un salto de línea o un id vacío.
+
+**Códigos en vez de nombres.** Con `codes: true` cada persona recibe un código, y el comprobante muestra códigos. Después del sorteo abre solo a quienes salieron, suplentes también, con lo que sellaste de cada quien: el id si lo tenía.
+
+```js
+const sealed = await tinkazo.seal({ what: "Una taza", people, winners: 1, codes: true, onTickets: guardar });
+const { winners } = await sealed.draw(); // [{ place: 1, name: "...", id: "...", code: "..." }]
+```
+
+`sealed.tickets` trae el código y la sal de cada persona. Con eso y con `sealed.receipt`, alguien puede ver que está en la lista antes del sorteo. Dale a cada quien solo lo suyo. `onTickets` los recibe antes de que se mande nada: si tu programa se corta justo ahí, `earlier(tickets)` dice si el sello entró, y con `resume(id, { tickets })` se retoma el sorteo. No están en el comprobante, en la red, en `console.log` ni en un JSON, así que guardalos a propósito. Si los perdés el sorteo vale igual, y ves solo códigos.
+
+**Otra cuenta paga la comisión.** Con `feePayer: keySigner(...)`, la cuenta que sella no necesita saldo. Tiene que existir. Una billetera que paga la comisión por su cuenta anda tal como es.
+
+En una página web, `feePayer` puede pedirle la firma a tu servidor, donde está la llave. Tu servidor firma y devuelve la transacción, y nunca la manda. Cualquiera puede llamar a esa dirección, y lo que firma gasta tu saldo, así que miralo antes: `payFee`, en el ejemplo, solo firma un sello en el contrato de Tinkazo, de una cuenta tuya y con un tope en la comisión. Tiene que firmar en el momento, sin preguntarle a una persona. Pasá `automaticSigner: true` si tu firmante también lo hace, o `seal()` espera unos 45 segundos más, como con una billetera.
+
+`draw()` no espera a ese servidor: el resultado lo anota una cuenta descartable. Si quien paga falla, igual te da quiénes ganaron, con `recorded: false`, y `notRecorded` dice por qué si se llegó a probar. Si falla al sellar, el error dice si algo puede haber entrado y con qué transacción averiguarlo.
+
+**Sellar en el navegador y terminar en tu servidor.** `Tinkazo.finish(receipt, { signer, tickets })` espera el número y anota el resultado. Sin códigos, pasá `people` en vez de `tickets`, las mismas personas que se sellaron: solo con el comprobante, los id vuelven como nombres. Si `signer` no firma, te da quiénes ganaron con `recorded: false`: llamalo de nuevo. Un navegador puede sellar la misma lista muchas veces y mandarte la que le gustó. Por eso, apenas llega, aceptá uno por campaña y comprobalo: `resume(receipt, { tickets })` da qué se sortea, cuántos ganan y `drawsAt`, que tiene que ser una hora que todavía no llegó, con unos segundos de margen. Mirá que cada persona esté una sola vez en `tickets`, con el nombre y las participaciones que acordaron. El ejemplo lo hace en `takeOnServer`.
+
+[Todo esto en un archivo](examples/your-app.ts).
 
 ## Ejemplos
 
 - [Node](examples/node.mjs), un sorteo entero en un archivo
 - [Una página web](examples/web.html), sin herramientas de armado
 - [Un servidor](examples/server.mjs), para poner sorteos adentro de tu servicio
+- [Una app que ya existe](examples/your-app.ts), con sus usuarios, su billetera y su servidor
 
 ## Lo que no hace
 
 - **No sella en la red principal.** Solo en la de prueba, que se borra cada tanto y sus sorteos con ella. No prometas un premio de verdad con uno.
-- **No frena cuántas veces pide cada persona, no reparte códigos y no deja que otro pague la comisión de la red.** La paga la cuenta que firma. Eso llega en una versión siguiente, así que si lo ponés en un servicio, el freno lo ponés vos.
+- **No frena cuántas veces pide cada persona.** Si lo ponés en un servicio, el freno lo ponés vos.
+- **No sella con una cuenta de contrato**, de las que empiezan con C, como las que se abren con la huella. Sellá con una cuenta de tu app.
 - **No sabe si tu lista está bien.** Prueba que la lista se cerró antes de que existiera el número y que quienes ganaron salen de ese número. No que estaban todos, ni que el premio se entregó.
-- **No te impide sortear de nuevo.** Otro sorteo de la misma lista queda a la vista en tu cuenta, y `earlier()` lo encuentra entre los últimos 98 si se selló con este paquete. Uno de la misma gente hecho en tinkazo.app o con otro programa, en otro orden, no aparece. Una lista con una persona más es otra lista.
-- **No le esconde la lista a quien tiene el comprobante.** A la red solo llegan una huella, el texto, las cantidades y el resultado. El enlace lleva todos los nombres: compartilo con quien puede verlos.
+- **No te impide sortear de nuevo.** Otro sorteo de la misma lista queda a la vista en tu cuenta, y `earlier()` lo encuentra entre los últimos 98 si se selló con este paquete. Uno de la misma gente hecho en tinkazo.app o con otro programa, en otro orden, no aparece. Una lista con una persona más es otra lista. **Con códigos nadie puede saber que es la misma lista**, porque los códigos son nuevos cada vez: solo tu cuenta muestra que sellaste más de una vez. Decí antes cuál es la cuenta y cuántos sorteos va a haber.
+- **No le esconde la lista a quien tiene el comprobante.** A la red solo llegan una huella, el texto, las cantidades y el resultado. El enlace lleva todos los nombres, o todos los id: compartilo con quien puede verlos. Con `codes: true` lleva códigos. Eso no es anónimo: vos sabés quién es cada uno, y el enlace muestra cuántas participaciones tiene cada código.
+- **La página de tinkazo.app todavía no muestra los nombres de un sorteo con códigos.** Dice si el sorteo es cierto, con códigos en el lugar de los nombres. Si dice que la misma lista no se selló otra vez, con códigos eso no lo puede saber. `Tinkazo.verify` sí da lo que se selló de quienes salieron: el nombre, o el id si lo tenía. El nombre de un id buscalo en tus datos.
 - **No pasa de 32 lugares** por sorteo, contando suplentes, ni de 5000 participaciones.
 - **La página de tinkazo.app muestra a los suplentes como si hubieran ganado.** Pone a todas las personas que salieron en una sola lista, y también en el mensaje que ayuda a compartir. El texto del sorteo dice dónde terminan los que ganaron. Para anunciar, usá `result.winners`.
 - **Todavía no junta más participaciones con varias personas ganadoras distintas.** Esa página mostraría como ganadoras a personas que no lo son, así que `seal()` dice que no.
 
 ## Cómo funciona
 
-La lista se convierte en una huella (SHA-256) y se sella en un contrato junto con una ronda futura de [drand](https://drand.love), una fuente pública de números al azar. Cuando la ronda sale, el contrato comprueba su firma y elige los lugares. Cualquiera puede rehacer la cuenta. El detalle está en [el protocolo](../../docs/protocolo.md).
+La lista se convierte en una huella (SHA-256) y se sella en un contrato junto con una ronda futura de [drand](https://drand.love), una fuente pública de números al azar. Cuando la ronda sale, el contrato comprueba su firma y elige los lugares. Cualquiera puede rehacer la cuenta. El detalle está en [el protocolo](../../docs/protocolo.md) y en [la lista con códigos](../../docs/lista-con-codigos.md).
 
 MIT
