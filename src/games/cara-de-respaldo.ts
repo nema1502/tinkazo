@@ -1,15 +1,15 @@
 import { laListaCerrada } from "../lista-cerrada";
 import { clave } from "../personajes/clave";
-import { quienEsQuien, type QuienEsQuien } from "../quien-es-quien";
+import { quienEsQuien, versionDeLaGente, type QuienEsQuien } from "../quien-es-quien";
 import { conMundo } from "../ui/espera-viva/eleccion";
 import { retratoDe } from "../ui/show/gentio";
 
-let sabida: { readonly lista: readonly string[]; readonly gente: QuienEsQuien } | null = null;
+let sabida: { readonly version: number; readonly lista: readonly string[]; readonly gente: QuienEsQuien } | null = null;
 /** La gente del sorteo de ahora. Se arma una vez por lista: un juego pide una cara por persona, y algunas en pleno show. */
 function laGente(): QuienEsQuien {
-  const lista = laListaCerrada() ?? [], antes = sabida;
-  if (antes && antes.lista.length === lista.length && lista.every((n, i) => n === antes.lista[i])) return antes.gente;
-  sabida = { lista, gente: quienEsQuien(lista) };
+  const lista = laListaCerrada() ?? [], antes = sabida, version = versionDeLaGente();
+  if (antes && antes.version === version && antes.lista.length === lista.length && lista.every((n, i) => n === antes.lista[i])) return antes.gente;
+  sabida = { version, lista, gente: quienEsQuien(lista) };
   return sabida.gente;
 }
 

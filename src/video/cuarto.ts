@@ -14,6 +14,8 @@ import { escucharAlJuego, figurasDelJuego, type FiguraDelJuego } from "../games/
 import { cerrarElShow, pedirHorario } from "../games/en-hora";
 import { setLang } from "../i18n";
 import { contarLaListaCerrada } from "../lista-cerrada";
+import { VESTIDOR, type Clave } from "../personajes/clave";
+import { CARAS } from "../personajes/dibujos";
 import { paceFactor, params } from "../state";
 import type { Lang } from "../idioma";
 import { ponerLaCamara } from "./camara";
@@ -46,10 +48,23 @@ export function alistar(idioma: Lang): void {
   params.set("calidad", "baja");
 }
 
+/** Lo que viste es de la página, y la cara que arma queda anotada allá: se la trae, o la persona saldría sin ojos ni boca. */
+function ponerPersonajes(suyos: typeof VESTIDOR, deLaPagina: Readonly<Record<string, string>>): void {
+  Object.assign(VESTIDOR, suyos, {
+    viste: <T extends object | string>(loSuyo: T, clave: Clave): T => {
+      const van = suyos.viste(loSuyo, clave), { cara } = van as { cara?: string };
+      if (cara && !CARAS[cara] && deLaPagina[cara]) (CARAS as Record<string, string>)[cara] = deLaPagina[cara];
+      return van;
+    },
+  });
+}
+
 async function correr(p: PedidoAlCuarto): Promise<void> {
   if (!saleEnElVideo(p.juego)) throw new Error("este juego todavía no sale en el video");
   // El cuarto no sabe del sorteo: se le dice la lista entera, y nadie cambia de cara porque otro ya se llevó su premio.
   contarLaListaCerrada(() => p.lista);
+  // Y quien eligió su personaje sale con el suyo.
+  if (p.personajes) ponerPersonajes(p.personajes, p.caras ?? {});
   const figuras = (): FiguraDelJuego[] => figurasDelJuego(p.participantes.length), camara = ponerLaCamara(figuras), lanzar = await JUEGOS[p.juego]();
   alistar(p.idioma);
   escucharAlJuego((juego) => p.listo({ juego, segundo: 1000 * paceFactor(), figuras, ...camara, cerrar: cerrarElShow }));

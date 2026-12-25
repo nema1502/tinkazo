@@ -1,8 +1,9 @@
 import { Matrix4, Ray, Triangle, Vector3 } from "three";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { clave, SEPARADOR, type Clave } from "../../../personajes/clave";
+import { clave, claveSola, SEPARADOR, VESTIDOR, type Clave } from "../../../personajes/clave";
 import { elegir, PIEZAS } from "../../../personajes/motor";
 import { semilla } from "../../../personajes/semilla";
+import { CATALOGO, enchufe, escribir, NADA } from "../../../vestidor/codigo";
 import { ladosDe } from "../guajojo-3d-gente";
 import { aMedida, elegirMuneco, HECHOS, suyas, traerlas, type AMedida } from "./a-medida";
 import { abrigado } from "./abrigo";
@@ -105,6 +106,19 @@ describe("los personajes hechos a medida", () => {
   it("pesan más que los demás, pero tienen un tope en cada distancia", async () => {
     await traerlas();
     for (const n of DE_MENTIRA) for (const [distancia, tope] of [["cerca", 26_000], ["lejos", 2100], ["muylejos", 1300]] as const) expect(crearGente([k(n)], { distancia }).malla.geometry.drawRange.count / 3, `${n} ${distancia}`).toBeLessThan(tope);
+  });
+
+  it("de noche los lentes oscuros se quedan en casa, también los elegidos en el vestidor: queda su gesto, y los de leer siguen", () => {
+    const sola = claveSola("Beto Rojas")!, antes = { ...VESTIDOR };
+    const cara = (gesto: string, lentes: string): string => {
+      Object.assign(VESTIDOR, enchufe(sola, escribir({ ...NADA, gesto: CATALOGO.gesto.indexOf(gesto) + 1, lentes: CATALOGO.lentes.indexOf(lentes) + 1 })));
+      return elegirMuneco(VESTIDOR.viste<string>(sola, sola) as Clave, abrigado).cara;
+    };
+    try {
+      for (const gesto of CATALOGO.gesto) expect(CATALOGO.lentes.map((l) => cara(gesto, l)), gesto).toEqual(CATALOGO.lentes.map((l) => (/^(?:nada|sol|aviador)$/.test(l) ? gesto : `${gesto} ${l}`)));
+    } finally {
+      Object.assign(VESTIDOR, antes);
+    }
   });
 
   it("abrigados siguen siendo ellos: a nadie le crece el pelo, y cada uno lleva lo suyo encima del gorro", async () => {

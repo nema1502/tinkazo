@@ -35,10 +35,13 @@ export interface OpcionesDeVestir {
   enElMomento: () => boolean;
   /** Si el toque en la equis lo hizo la persona, como en los demás botones de esas pantallas. Por defecto, `isTrusted`. */
   confiar?: (e: Event) => boolean;
+  /** Se abrió Tu cuenta, o se volvió a pintar, ya con su dibujo: lo que la página le suma. */
+  tuCuenta?: (card: Element) => void;
 }
 
 let cuenta: () => Cuenta | null = () => null;
 let confiar: (e: Event) => boolean = (e) => e.isTrusted;
+let tuCuenta: OpcionesDeVestir["tuCuenta"];
 
 /** De quién es la figura: de su nombre, y si la cuenta no trae uno, de su dirección. La de quien ya salió en otra pestaña no se muestra (#718). */
 const quien = (): Clave | null => {
@@ -54,7 +57,7 @@ const delTitulo = (card: Element, claveDelTexto: string): boolean => card.queryS
 
 export function escenaDe(card: Element): Escena | null {
   const tiene = (q: string): boolean => card.querySelector(q) !== null;
-  if (tiene(":scope > .fund")) return ["cuenta", () => yo()];
+  if (tiene(":scope > .fund") || delTitulo(card, "firstOfficialTitle") || delTitulo(card, "cupoOfCeroTitulo")) return ["cuenta", () => yo()];
   if (tiene(".in-otra")) return ["llave", () => yo(llaveSvg())];
   // Mis dólares y los aparatos, los dos pasos de adentro de Tu cuenta.
   if (tiene('.in-cuenta[data-vista="plata"]')) return ["plata", () => yo(premioSvg("usdc"))];
@@ -64,7 +67,6 @@ export function escenaDe(card: Element): Escena | null {
   if (card.matches(".dlg-saldo, .dlg-mandar")) return ["plata", () => premioSvg("usdc")];
   if (delTitulo(card, "canjeTitle") || delTitulo(card, "altaTengoCupon")) return ["cupon", () => yo(premioSvg("vale"))];
   if (delTitulo(card, "cupoOfSumar")) return ["sumar", () => yo(premioSvg("sorpresa"))];
-  if (delTitulo(card, "firstOfficialTitle") || delTitulo(card, "cupoOfCeroTitulo")) return ["cuenta", () => yo()];
   return null;
 }
 
@@ -138,8 +140,11 @@ function vestirTarjeta(card: HTMLElement): void {
     // Adentro del cuerpo, que es lo que se recorre: en un celular chico el dibujo no le saca el lugar a lo que hay que tocar.
     const cuerpo = card.querySelector(CUERPO);
     if (cuerpo) ponerEscena(card, cuerpo, cuerpo.firstElementChild, escena);
-    // La del ingreso propio lo dice en grande (`src/ingreso/cuenta.ts`): una sola vez.
-    if (escena[0] === "yo" && !card.querySelector(".in-cuenta")) ponerLoQueQueda(card);
+    if (escena[0] === "yo") {
+      // La del ingreso propio lo dice en grande (`src/ingreso/cuenta.ts`): una sola vez.
+      if (!card.querySelector(".in-cuenta")) ponerLoQueQueda(card);
+      tuCuenta?.(card);
+    }
     if (cuerpo) volverADondeIba(card, cuerpo);
   }
   // La hoja del modo cierra con un botón de texto al final: acá es la equis de todas, primera también para el teclado, y el lector sigue
@@ -291,6 +296,7 @@ export function vestirVentanas(op: OpcionesDeVestir): () => void {
 function empezar(op: OpcionesDeVestir): () => void {
   cuenta = op.cuenta;
   confiar = op.confiar ?? ((e) => e.isTrusted);
+  tuCuenta = op.tuCuenta;
   desdeLaTecla = false;
   prepararRetratos();
   const fuera = new AbortController(), { signal } = fuera;

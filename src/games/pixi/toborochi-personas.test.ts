@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clavesDeLista } from "../../personajes/lista";
+import { VESTIDOR } from "../../personajes/clave";
+import { olvidarLaGente } from "../../quien-es-quien";
 import { personas, prepararPersonas } from "./toborochi-personas";
 
 /** Vestir a doscientas personas de una vez frena un celular: lo que se adelantó con la página quieta no se hace otra vez. */
@@ -22,6 +24,19 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it("si alguien cambia de personaje después de cerrar la lista, el juego sale con el nuevo", () => {
+  const gente = ["Ana Quispe", "Beto Rojas"], antes = personas(gente), de = { ...VESTIDOR };
+  VESTIDOR.lista = (van) => van.map((k, i) => (i === 0 ? (`${k}!` as typeof k) : k));
+  try {
+    olvidarLaGente();
+    expect(personas(gente)).toEqual([`${antes[0]}!`, antes[1]]);
+  } finally {
+    Object.assign(VESTIDOR, { lista: undefined }, de);
+    olvidarLaGente();
+  }
+  expect(personas(gente)).toEqual(antes);
 });
 
 describe("si el juego empieza antes de terminar de vestir a la gente", () => {

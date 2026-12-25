@@ -6,6 +6,8 @@
  */
 
 import type { FiguraDelJuego } from "../games/para-el-video";
+import { VESTIDOR } from "../personajes/clave";
+import { CARAS } from "../personajes/dibujos";
 // El cuarto se arma como lo que corre fuera de la página: un archivo aparte, con todo lo suyo adentro.
 import DIRECCION from "./cuarto?worker&url";
 import { respirar } from "./codificar";
@@ -134,7 +136,7 @@ export async function abrirElJuego(s: SorteoDelVideo, m: Medida, { comoConPlaca 
       senal?.addEventListener("abort", () => cierra(senal.reason), { once: true });
       const jugado = loQueSeJugo(s);
       const pedido: PedidoAlCuarto = {
-        juego: s.juego, participantes: jugado.participantes, lista: s.participantes, ganadores: jugado.ganadores, ronda: s.ronda, idioma: s.idioma,
+        juego: s.juego, participantes: jugado.participantes, lista: s.participantes, personajes: { ...VESTIDOR }, caras: CARAS, ganadores: jugado.ganadores, ronda: s.ronda, idioma: s.idioma,
         listo: (que) => { clearTimeout(tope); ok(jugado.enLaLista(que)); }, fallo: cierra,
       };
       (v as unknown as Record<string, PedidoAlCuarto>)[PEDIDO] = pedido;

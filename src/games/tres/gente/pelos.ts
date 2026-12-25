@@ -2,13 +2,13 @@
  * El pelo: los doce de la lista y el que asoma debajo de un gorro, moldeados para dar la vuelta a la cabeza. Las medidas van en celdas
  * y el cero está en el centro del cráneo, así que se pueden comparar con el dibujo: la fila `f` cae a la altura `18,7 - f`.
  */
-import { suyas } from "./a-medida";
+import { nuevas, suyaNueva, suyas } from "./a-medida";
 import { cuelga, type Craneo } from "./cabeza";
 import { HUESO, TINTA } from "./cosas";
 import { GORROS } from "./gorros";
 import { bulto, enAltura, LADOS, parejo, raiz, suave, TAU, tubo, tramo, type Forma, type P3, type Taller } from "./malla";
 
-type Bola = readonly [x: number, y: number, z: number, r: number];
+export type Bola = readonly [x: number, y: number, z: number, r: number];
 interface Corte {
   /** A qué altura termina el pelo, cada 30 grados: empieza en el frente y da la vuelta por +x. */
   readonly linea: readonly number[];
@@ -27,7 +27,7 @@ function enRueda(l: readonly number[], u: number): number {
 }
 
 /** El casco de pelo: sigue el cráneo desde la coronilla hasta su línea, y ahí termina en un labio redondo, como en un juguete. */
-const casco = (s: Craneo, { linea, grosor = 1.9, bolas = [], peina }: Corte): Forma => (u, v) => {
+export const casco = (s: Craneo, { linea, grosor = 1.9, bolas = [], peina }: Corte): Forma => (u, v) => {
   const desde = s.giro(enRueda(linea, u)), p = enAltura(s, u, s.altura(desde + (Math.PI / 2 - desde) * v)), R = Math.hypot(...p);
   const n = p.map((x) => x / R) as P3;
   let lleno = R + grosor + 1.1 * suave(1, 12, p[1]) + (peina?.(...p, u) ?? 0);
@@ -41,7 +41,7 @@ const casco = (s: Craneo, { linea, grosor = 1.9, bolas = [], peina }: Corte): Fo
   return [n[0] * q, n[1] * q, n[2] * q];
 };
 /** Las filas del casco, más juntas donde el labio se dobla: de cerca y de lejos. */
-const FILAS = [0, 0.025, 0.07, 0.14, 0.25, 0.37, 0.5, 0.62, 0.74, 0.87, 1];
+export const FILAS = [0, 0.025, 0.07, 0.14, 0.25, 0.37, 0.5, 0.62, 0.74, 0.87, 1];
 const LEJOS = [[], [0, 0.05, 0.14, 0.36, 0.6, 0.82, 1], [0, 0.12, 0.5, 1]] as const;
 
 /** El pelo que cae por atrás y por los costados: una cortina gruesa, abierta adelante, peinada en mechas que terminan en punta. `hombros` es cuánto se acorta a los costados, para no meterse en unas mangas anchas, y `nuca`, cuánto baja más atrás: si no, se le veía el corte de abajo. */
@@ -58,7 +58,7 @@ const melena = (abajo: number, o: { arriba?: number; abre?: number; grueso?: num
 };
 
 /** Cómo termina cada pelo corto: la frente, la patilla, atrás de la oreja y la nuca. */
-const CORTO = [6.9, 6.4, 3.4, 2.4, -7.6, -9.6, -10.2, -9.6, -7.6, 2.4, 3.4, 6.4];
+export const CORTO = [6.9, 6.4, 3.4, 2.4, -7.6, -9.6, -10.2, -9.6, -7.6, 2.4, 3.4, 6.4];
 const RULOS: readonly Bola[] = Array.from({ length: 46 }, (_, i): Bola => {
   // Repartidos parejo sobre la cabeza, en espiral.
   const y = 1 - (i + 0.5) / 30, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996;
@@ -197,17 +197,19 @@ export const DE_LA_ROPA: Record<string, (t: Taller, s: Craneo) => void> = {};
 
 /** Todo lo que va de la frente para arriba, y lo que cuelga. */
 export function moldearPelo(t: Taller, s: Craneo, pelo: string, suelto: string): void {
-  const corte = CORTES[pelo] ?? CORTES[pelo.split(" ")[0] ?? ""], cae = largo(pelo, suelto);
+  const parecido = pelo.split(" ")[0]!, corte = CORTES[pelo] ?? CORTES[parecido], cae = largo(pelo, suelto), aparte = nuevas();
   t.huesos = HUESO.cabeza;
   t.tinta = TINTA.pelo;
+  if (aparte?.pelo[pelo]) return aparte.pelo[pelo](t, s);
   if (corte) t.superficie(casco(s, corte), pelo === "rulos" ? 44 : 36, !t.fino ? LEJOS[t.nivel] : pelo === "rulos" ? 17 : FILAS);
-  // Debajo de un gorro se moldea solo el borde.
-  else t.superficie(tramo(casco(s, BAJO_GORRO), 0, 1, 0, 0.55), 40, t.fino ? [0, 0.03, 0.1, 0.35, 1] : [0, 0.12, 1]);
+  // Debajo de un gorro se moldea solo el borde. De lejos va más gordo, porque con pocos cortes asomaría la piel.
+  else t.superficie(tramo(casco(s, { ...BAJO_GORRO, grosor: 1.3 + 0.15 * t.nivel }), 0, 1, 0, 0.55), t.fino ? 40 : 32, t.fino ? [0, 0.03, 0.1, 0.35, 1] : [0, 0.12, 0.5, 1]);
   if (cae) {
     t.huesos = cuelga;
     t.superficie(cae, t.fino ? DEL_LARGO : 40, t.fino ? [0, 0.03, 0.1, 0.22, 0.42, 0.68, 1] : [0, 0.1, 0.5, 1]);
     if (suelto === "ondulado") ondular(t, corte && casco(s, corte));
     t.huesos = HUESO.cabeza;
   }
-  (SUMAN[pelo] ?? GORROS[pelo] ?? DE_LA_ROPA[pelo] ?? suyas()?.pelo[pelo])?.(t, s);
+  if (suelto === "atado") aparte?.cola(t);
+  (SUMAN[pelo] ?? GORROS[pelo] ?? DE_LA_ROPA[pelo] ?? suyas()?.pelo[pelo] ?? suyaNueva("gorros", pelo) ?? (corte ? undefined : GORROS[parecido]))?.(t, s);
 }

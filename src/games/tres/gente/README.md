@@ -1,6 +1,6 @@
 # La gente de Tinkazo en 3D
 
-El mismo personaje que alguien tiene en la lista, hecho juguete de vinilo: el mismo gesto, el mismo gorro, la misma ropa. Sale de la clave de su nombre (`src/personajes/`), así que "Ana" es siempre la misma Ana en la lista, en el juego, en el podio y en el video. La única excepción son [los hechos a medida](#los-hechos-a-medida).
+El mismo personaje que alguien tiene en la lista, hecho juguete de vinilo: el mismo gesto, el mismo gorro, la misma ropa. Sale de la clave de su nombre (`src/personajes/`), así que "Ana" es siempre la misma Ana en la lista, en el juego, en el podio y en el video. Las excepciones son [los hechos a medida](#los-hechos-a-medida) y [quien eligió el suyo](#quien-eligió-el-suyo).
 
 **Cada muñeco es alguien de la lista y hace algo que se entiende.** Nadie de relleno.
 
@@ -22,7 +22,7 @@ for (let i = 0; i < sala.cuantos; i++) {
 sala.fin();   // una vez, al final
 ```
 
-Mira hacia +z, pisa en `y = 0` y mide `ALTO` (56) de los pies a la coronilla: para que mida 1,7 en tu mundo, `escala = 1.7 / ALTO`. Sean uno o doscientos es **una sola malla y una sola llamada de dibujo**, y otra más si hay mapa de sombras. Toma la luz, la sombra y la niebla de tu escena.
+Mira hacia +z, pisa en `y = 0` y mide `ALTO` (56) de los pies a la coronilla: para que mida 1,7 en tu mundo, `escala = 1.7 / ALTO`. Sean uno o doscientos es **una sola malla y una sola llamada de dibujo**, y otra más si hay mapa de sombras. La excepción es quien lleva ropa de la colección de Stellar, que suma una por cada logo (hasta tres). Toma la luz, la sombra y la niebla de tu escena.
 
 Crear, poner, posar y sostener no van a cambiar.
 
@@ -43,6 +43,17 @@ No hay ningún nombre escrito: se guarda su marca, un número que sale de él. E
 Pesan más que los demás: hasta 26.000 triángulos de cerca, 2.100 de lejos y 1.300 de muy lejos. Una prueba mira que no pasen de ahí.
 
 Sus formas propias (`a-medida-piezas.ts`, 7 KB) bajan aparte, solo si esa persona está en la lista. Quien llama a `crearGente` no hace nada: el muñeco sale en el momento con sus colores y la pieza más parecida, y se completa solo cuando llegan. Si no hay internet, se queda así.
+
+## Quien eligió el suyo
+
+En el vestidor (`src/vestidor/`) una persona cambia su piel, su cara, su pelo, su ropa y su festejo. Lo elegido viaja escrito al final de su clave, y quien llama a `crearGente` no hace nada: la clave ya lo trae.
+
+- **Los colores elegidos**, también el de la piel, van en `paleta` en lugar de los de su nombre.
+- **El festejo** (`festejos.ts`) se suma a la pose `gana`. Mueve solo las piernas y el cuerpo entero, así el premio no se cae ni le pasa por la cara. Quien gana sigue todo dorado. Baja con las piezas del vestidor: hasta que llega, queda el premio en alto y nada más.
+- **Una pieza nueva** se suma al final de su lista en `CATALOGO` (`src/vestidor/codigo.ts`), nunca en el medio: los códigos ya guardados cuentan por orden.
+- **Las piezas que solo salen del vestidor** (`ropero-piezas.ts`, menos de 9 KB) bajan aparte, y solo si alguien de la lista lleva una. Su nombre tiene dos palabras, y la primera es la pieza más parecida de las de siempre: `buzo cierre` sale como `buzo` hasta que llega la suya, y así queda si no hay internet.
+- **El logo de Stellar** (`ropero-logos.ts`) es su archivo oficial en un parche plano, en una malla aparte: una sola por cada color de fondo para toda la sala, donde cada logo sigue al mismo hueso que su prenda. La prenda y su logo aparecen juntos o no aparecen. De muy lejos no se dibuja, porque no se podría leer. Las reglas de uso están en [docs/marca.md](../../../../docs/marca.md).
+- **Nada atraviesa nada tampoco acá.** `ropero.test.ts` recorre cada pieza en todas las poses y a las tres distancias, y mira que nada tape el logo.
 
 ## El prendedor
 

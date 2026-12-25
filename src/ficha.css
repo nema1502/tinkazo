@@ -1222,3 +1222,11 @@ body[data-ficha="momentos"][data-mapa="1"] #btn-draw::before { content: "3"; con
 body[data-ficha="momentos"][data-mapa="1"] :is(#btn-again-sin, #btn-proof)::before { content: none; }
 body[data-ficha="momentos"] .como-panel .como-tarjeta[hidden] { display: none !important; }
 @media (min-width: 960px) { body[data-ficha="momentos"] .como-tarjetas { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* En el mundo la tecla vive en el borde de abajo: el aviso va arriba de ella, y no la tapa. */
+body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice:not(.arriba) { bottom: 104px; }
+@media (min-width: 1600px) { body[data-ventanas][data-mundo-vivo]:not(:has(.modal-back, .ent-velo)) .wallet-notice:not(.arriba) { bottom: 132px; } }
+
+/* En Mis sorteos con la cara nueva, un evento ocupa el ancho entero (las tarjetas, en src/ui/ventanas/contenido.css). */
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-grupo { grid-column: 1 / -1; grid-template-columns: inherit; gap: 18px; }
+body[data-ventanas][data-vista="app"][data-tab="historial"] main .hist-evento { grid-column: 1 / -1; border: 0; }

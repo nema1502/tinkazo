@@ -107,7 +107,7 @@ import { type PremioParaMandar, type PremiosEnSala, crearPremiosDelPanel } from 
 import { premiosEnSalaReal } from "./campana-premios-real";
 import { crearListaDeQuitadas } from "./campana-quitadas";
 import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
-import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, listaPasadaReal, listaTrabadaReal, otroSorteoReal, reponerEtiquetasReal } from "./campana-pasar-real";
+import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, alRetomarSelladaReal, listaPasadaReal, listaTrabadaReal, otroSorteoReal, reponerEtiquetasReal } from "./campana-pasar-real";
 import { laCuentaYaSalio } from "./cuenta-tapada";
 import { enPlenoSorteo } from "./show/en-pleno-sorteo";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
@@ -388,7 +388,10 @@ export function depsReales(): DepsDelPanelDeCampana {
     botonDeSellar: () => t(claveDeSellar()),
     // El sello que la sala no aceptó se suelta también con el show ya hecho (`soltarParaSellarDeNuevo`), sin cortar un juego en marcha.
     soltarElSello: () => import("./campana-resultado-real").then((m) => m.soltarParaSellarDeNuevo()),
-    alRetomar: () => void import("./campana-resultado-real").then((m) => m.alRetomarReal()).catch(() => undefined),
+    alRetomar: (fase, s) => {
+      void import("./campana-resultado-real").then((m) => m.alRetomarReal()).catch(() => undefined);
+      if (fase === "sellada") alRetomarSelladaReal(s);
+    },
     cambiarDeCuenta: () => cambiarDeCuentaReal(openPicker),
     entrar: () => entrarConGoogleReal(),
     entraConGoogle: () => entraConGoogleDeLaPagina(),

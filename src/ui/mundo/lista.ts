@@ -32,7 +32,7 @@ export const sePuedeCambiar = (): boolean => {
   return ta !== null && !ta.disabled && !ta.readOnly && !listaBloqueada();
 };
 
-let guardadas: { de: string; personas: Persona[] } = { de: "", personas: [] };
+let guardadas: { de?: string; personas: Persona[] } = { personas: [] };
 
 export function leerPersonas(): Persona[] {
   const renglones = parseNames();
@@ -43,11 +43,9 @@ export function leerPersonas(): Persona[] {
     veces.set(nombre, (veces.get(nombre) ?? 0) + 1);
   }
   const dicen = [...veces].map(([nombre, n]) => ({ nombre, dice: etiquetaDe(nombre), veces: n }));
-  const de = dicen.map((p) => `${p.nombre}\n${p.dice}\n${p.veces}`).join("\n");
-  if (de !== guardadas.de || guardadas.personas.length !== dicen.length) {
-    const claves = clavesDeLaGente(dicen.map((p) => p.dice));
-    guardadas = { de, personas: dicen.map((p, i) => ({ ...p, clave: claves[i] ?? null })) };
-  }
+  // Con la misma lista, son otras también cuando alguien cambia su personaje.
+  const claves = clavesDeLaGente(dicen.map((p) => p.dice)), personas = dicen.map((p, i) => ({ ...p, clave: claves[i] ?? null })), de = JSON.stringify(personas);
+  if (de !== guardadas.de) guardadas = { de, personas };
   return guardadas.personas;
 }
 

@@ -911,6 +911,18 @@ Para comprobarlo: `node workers/sala/prueba-local/correr.mjs` antes de publicar,
 
 Si hay que volver a la sala de antes, se hace sin ninguna campaña abierta. La tabla nueva queda sin uso, el panel deja de mostrar la lista y quien ya se dejó volver se puede anotar igual. Lo que cambia es la cuenta: la sala de antes no sabe que esa persona ya había entrado, así que, si se anota ahí, la suma otra vez en las vías, en las activaciones del día y en las campañas de su perfil. No cambia quién está en la lista ni el sorteo.
 
+### El personaje de quien se anota: la sala va antes que el sitio (#849)
+
+Quien se anota a una campaña puede vestir a su personaje mientras espera, y sale igual en la pantalla grande. Lo guarda la sala, así que **la sala se despliega antes de unir el sitio**. No tiene bandera ni variables nuevas.
+
+1. **Desplegar la sala** desde `workers/sala`, a mano y sin gente adentro. Anda igual con el sitio de antes, que no pide ni manda nada de esto. Las salas que ya estaban abiertas también los guardan.
+2. **Comprobarlo**, con esta orden: `curl -s -X POST -H "Origin: https://tinkazo.app" -d "{}" https://s.tinkazo.app/v1/sala/AbCdEf12/personaje`. La sala nueva contesta `{"error":"forma"}` y la de antes `{"error":"no-existe"}`. No crea ni cambia nada.
+3. **Recién ahí, unir el sitio.** Si por error sale primero, no se rompe nada: el celular le pregunta a la sala, la de antes contesta que no, y el botón Vestí a tu personaje no aparece hasta que se la despliegue.
+
+**Cuando el vestidor sume una pieza**, el orden es el mismo: la sala tiene su propia lista de lo que existe (`workers/sala/src/personaje.ts`) y contesta `400` a lo que no conoce.
+
+**Para volver atrás**, primero el sitio y después la sala. Con la sala de antes, el botón deja de estar y cada persona sale con el personaje de su nombre.
+
 ### Que el sello y el sorteo pasen por el portero
 
 Para que haya premios y altas, el sello y el sorteo de la campaña tienen que pagarlos el portero. El pago de un premio y el alta de quien ganó solo valen si el portero pagó el sello de ese sorteo y el `draw` de ese mismo sorteo con ese sello: un sello respalda un solo sorteo, y uno igual sellado por fuera no tiene premios ni altas por acá (`403 no-es-nuestro`). Por eso la cuenta que sella tiene que estar en el libro del portero, con sorteos de sobra para el ensayo, para un sello que haya que repetir y para el evento (Antes del evento, punto 6). La campaña no sigue sin sello: si el sellado queda en el modo libre, el panel lo dice y pide sellar de nuevo.

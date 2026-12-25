@@ -1,4 +1,5 @@
 import { sinGrabar } from "../../ensayo-modo";
+import { laCuentaDelProveedor } from "../../ingreso/por-el-proveedor";
 import { modesVisible } from "../../modos/bandera";
 import type { Clave } from "../../personajes/clave";
 import { semilla } from "../../personajes/semilla";
@@ -16,7 +17,7 @@ import { premioDeLugarEn } from "../lugares-de-meta";
 import { apartarLaNoche, CLAVE_DE_LA_NOCHE, esDeLaCuenta, terminada, traerLaApartada } from "../noche-guardada";
 import { ordenDeMuestra } from "../orden-de-premios";
 import { parseNames, setList } from "../participants";
-import { crearGentio, type Gentio } from "../show/gentio";
+import { laGenteDe, type Gentio } from "../show/gentio";
 import { ESCENA_LISTA, pantallaDelShow } from "../show/enganche";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
@@ -76,13 +77,10 @@ let pila: Paso[] = [];
 /** Mientras un resultado vuelve a su lugar, lo que se deja no se anota. */
 let volviendo = false;
 
-const gentios = new WeakMap<Frozen, { idioma: string; g: Gentio; nombres: string[] }>();
+/** Su gente, siempre como se la ve en los demás lados: si alguien cambia de personaje, acá también (`laGenteDe` la recuerda y la vuelve a armar). */
 function gentioDe(f: Frozen): { g: Gentio; nombres: string[] } {
-  const idioma = document.documentElement.lang, ya = gentios.get(f);
-  if (ya?.idioma === idioma) return ya;
-  const nombres = paraMostrar(f.names), nuevo = { idioma, nombres, g: crearGentio(nombres, modesVisible()) };
-  gentios.set(f, nuevo);
-  return nuevo;
+  const nombres = paraMostrar(f.names);
+  return { nombres, g: laGenteDe(nombres) };
 }
 
 /** Los premios de un sorteo en el orden en que salen, con quién ganó los que ya se vieron. */
