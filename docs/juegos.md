@@ -573,6 +573,18 @@ El auditor de sonido mira la partitura de los efectos. Este escucha la señal: e
 
 Los umbrales del parlante y del golpe no tienen norma: salen de la investigación del audio y se calibran con lo que hoy suena bien.
 
+## Las notas se sueltan, y la resta que lo comprueba
+
+Cada nota arma sus piezas de audio, y el navegador las recorre mientras sigan conectadas, suenen o no. Por eso **todo lo que arma una fuente de sonido anota su salida** con `soltarAlTerminar` (`src/sonidos/suelta.ts`), que la desconecta un cuarto de segundo después de su última parada. En la música va solo, porque todo instrumento llega al bus por `alBus`. Si un instrumento nuevo se lo saltea, falla `src/sonidos/suelta-todo.test.ts`.
+
+```bash
+CDP_PORT=9783 node scripts/audit-musica-identica.mjs --antes <commit>
+```
+
+Para un cambio en el motor de sonido que no tiene que oírse: toca siete piezas sin parlante (la carrera, el trompo, la chovena, la de noche, una de las que se eligen escuchando, una que se corta a la mitad y los efectos) con el código de ese commit y con el de la carpeta, y las resta muestra por muestra. Pasa hasta 3e-5 de diferencia. Después corta las notas a propósito y exige que se note.
+
+Con qué suena un juego baja de a un escalón: la pista de archivo, la que se arma nota por nota, la que ya está grabada si el aparato no llega, y silencio si el navegador no deja sonar. Lo prueba `src/music-respaldos.test.ts`, y `comoSono()` (`src/musica/como-sono.ts`) dice cuál fue y si algo cortó el audio.
+
 ## El auditor exigente
 
 ```bash
