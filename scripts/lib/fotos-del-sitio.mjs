@@ -28,7 +28,8 @@ export const TOPES = JSON.parse(readFileSync(new URL("./topes-de-las-fotos.json"
 export const FORMATOS = {
   mundos: { toma: "plaza", tam: [800, 640], carpeta: "src/sitio/mundos", tope: 47_900 },
   "mundos-chica": { toma: "plaza", tam: [400, 320], carpeta: "src/sitio/mundos", sufijo: "-chica", tope: 19_400 },
-  "mundos-ancho": { toma: "ancha", tam: [1600, 900], carpeta: "src/sitio/mundos", sufijo: "-ancho", tope: 50_300, solo: ["race", "toborochi"] },
+  // La de la compu, en todos los juegos: la casi cuadrada se estiraba. Las que no entran en `tope` (la feria, el patio y la cancha llenos de cosas) usan hasta `duro`.
+  "mundos-ancho": { toma: "ancha", tam: [1600, 900], carpeta: "src/sitio/mundos", sufijo: "-ancho", tope: 50_300, duro: 110_000 },
   "mundos-alto": { toma: "alta", tam: [760, 1140], carpeta: "src/sitio/mundos", sufijo: "-alto", tope: 39_000, solo: ["race", "toborochi"] },
   "mundos-grande": { toma: "ancha", tam: [2400, 1350], carpeta: "src/sitio/mundos", sufijo: "-grande", tope: 125_000, duro: 150_000, piso: 0.5, solo: ["race", "toborochi"] },
   // La del celular, para una pantalla fina: a 760 de ancho se estiraba al doble. Va en todos los juegos porque la herramienta también la usa.

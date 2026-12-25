@@ -18,6 +18,7 @@
  */
 
 import { readFile } from "node:fs/promises";
+import { preguntador, quePasa } from "./lib/fuente-caida.mjs";
 import { FUERA_DEL_SELECTOR as SALIERON } from "./lib/juegos.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { tarjetasDeTextos } from "./lib/tarjetas.mjs";
@@ -27,6 +28,8 @@ const fails = [];
 const ok = [];
 /** Lo que se dice sin trabar la integración: una fuente caída con copia, o de un juego que no se ve. */
 const avisos = [];
+/** Las que esta vez no se pudo saber si siguen vivas: no traban, y tampoco se cuentan como vivas. */
+const sinComprobar = [];
 /**
  * Los juegos que salieron del selector y solo se abren con `?demo=`, de la
  * lista única de `scripts/lib/juegos.mjs`. Sus tarjetas nadie las ve en el uso
@@ -109,42 +112,20 @@ for (const card of cards) {
   }
 }
 
-/**
- * El sitio contesta, pero no deja pasar a un robot: 401, 403 o 429. Le pasa a
- * algunos diarios con los servidores de la integración (El Deber, 2 de
- * noviembre de 2026: 200 desde una casa, 403 desde la integración). La página
- * existe; lo que se mide acá es que la cita no esté rota, y una página rota es
- * un 404, un 410 o un dominio que ya no existe.
- */
-const NO_DEJA_PASAR = new Set([401, 403, 429]);
-
-/** Una fuente que no contesta: aviso si hay copia, si no deja pasar robots o si el juego no se ve; si no, falla. */
-async function caida(card, motivo, estado) {
-  const copia = await copiaArchivada(card.href);
-  if (copia) avisos.push(`${card.href} ${motivo}; hay copia en ${copia}`);
-  else if (NO_DEJA_PASAR.has(estado)) avisos.push(`${card.href} ${motivo}: el sitio contesta pero no deja pasar robots; se mira a mano`);
-  else if (FUERA_DEL_SELECTOR.has(card.juego)) avisos.push(`${card.href} ${motivo}, sin copia; es de ${card.juego}, fuera del selector`);
-  else fails.push(`${card.href} ${motivo}`);
-}
-
 if (!offline) {
-  // De a uno y en serie: son doce enlaces y no hay apuro. Varios en paralelo
+  // De a uno y en serie: son pocos enlaces y no hay apuro. Varios en paralelo
   // contra el mismo dominio es la forma más rápida de que te corten.
+  const preguntar = preguntador();
   for (const card of cards) {
-    let status = "sin red";
-    try {
-      const res = await fetch(card.href, {
-        redirect: "follow",
-        headers: { "user-agent": "tinkazo-check-lore" },
-        signal: AbortSignal.timeout(15_000),
-      });
-      status = String(res.status);
-      if (res.ok) ok.push(card.href);
-      else await caida(card, `respondió ${res.status}`, res.status);
-    } catch (e) {
-      await caida(card, `no respondió (${e instanceof Error ? e.message : e})`);
+    const r = await preguntar(card.href);
+    if (r.ok) ok.push(card.href);
+    else {
+      const { aviso, falla, sinComprobar: dudosa } = quePasa({ url: card.href, ...r, copia: await copiaArchivada(card.href), juego: card.juego, seVe: !FUERA_DEL_SELECTOR.has(card.juego) });
+      if (falla) fails.push(falla);
+      else avisos.push(aviso);
+      if (dudosa) sinComprobar.push(card.href);
     }
-    console.log(`  ${status.padStart(7)}  ${card.q.padEnd(22)} ${card.href}`);
+    console.log(`  ${String(r.estado ?? "sin red").padStart(7)}  ${card.q.padEnd(22)} ${card.href}`);
   }
 }
 
@@ -157,11 +138,14 @@ const emitirResumen = () =>
       ...fails.map((f) => ({ name: f, ok: false })),
       ...(ok.length + fails.length === 0 ? [{ name: `${cards.length} tarjetas con textos en los dos idiomas`, ok: true }] : []),
     ],
+    ...(sinComprobar.length ? { datos: { sinComprobar } } : {}),
   });
 console.log("");
 if (avisos.length) {
   console.log(`AVISOS: ${avisos.length}\n`);
   for (const a of avisos) console.log(`  · ${a}`);
+  // Una caída que no traba se ve en el pedido, y no solo en el registro de un paso en verde.
+  if (process.env.GITHUB_ACTIONS) for (const h of sinComprobar) console.log(`::warning title=Fuente sin comprobar::${h} no contestó. Hay que mirarla a mano.`);
   console.log("");
 }
 if (fails.length) {

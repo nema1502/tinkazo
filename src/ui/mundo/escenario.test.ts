@@ -39,7 +39,7 @@ describe("las imágenes de los otros juegos", () => {
     const [otra, vista] = ["osc", "cla"].map((t) => fondo.querySelector(`img.mu-${t}`) as HTMLImageElement) as [HTMLImageElement, HTMLImageElement];
     return { pedidas, vista, otra };
   }
-  const dir = (g: string): string => `/mundos/${g}${g === "race" || g === "toborochi" ? "-ancho" : ""}-light.webp`;
+  const dir = (g: string): string => `/mundos/${g}-ancho-light.webp`;
   const alLado = [SELECTOR[(SELECTOR.indexOf("race") + 1) % SELECTOR.length], SELECTOR.at(SELECTOR.indexOf("race") - 1)].map((g) => dir(g as string));
 
   it("la que se ve va primero y sin esperar a que se mida la página, y la del otro tema no se baja", () => {
@@ -102,11 +102,11 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
     vi.unstubAllGlobals();
     Object.assign(aparato, { ahorroDeDatos: false, conexion: null });
   });
-  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 761px" } as const;
+  const FORMAS = { compu: "", parado: "orientation: portrait", acostado: "min-aspect-ratio", fino: "min-resolution: 1.5dppx", grande: "min-width: 761px", tele: "min-width: 761px" } as const;
   /** Las dos imágenes del fondo, la de noche y la de día, en una pantalla con esa forma. */
   function fotos(juego: Game, forma: keyof typeof FORMAS, x: Partial<typeof aparato> = { conexion: "4g" }): HTMLImageElement[] {
     Object.assign(aparato, x);
-    vi.stubGlobal("matchMedia", (q: string) => ({ matches: FORMAS[forma] !== "" && (q.includes(FORMAS[forma]) || (forma === "fino" && q.includes(FORMAS.parado))) }));
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: FORMAS[forma] !== "" && (q.includes(FORMAS[forma]) || ((forma === "fino" || forma === "tele") && q.includes(FORMAS.parado))) }));
     escenario?.soltar();
     const fondo = document.createElement("div");
     document.body.append(fondo);
@@ -130,21 +130,23 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
       expect(suyas).toEqual([`/mundos/${juego}-grande.webp`, `/mundos/${juego}-grande-light.webp`]);
       for (const src of suyas) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
     }
-    expect(pide("sapo", "grande")).toEqual(["/mundos/sapo.webp", "/mundos/sapo-light.webp"]);
+    expect(pide("sapo", "grande")).toEqual(["/mundos/sapo-ancho.webp", "/mundos/sapo-ancho-light.webp"]);
   });
 
-  it("los demás del selector, la casi cuadrada, y la acostada donde el lugar es muy ancho", () => {
+  it("los demás del selector, en la compu también la ancha: la casi cuadrada se estiraba al doble. Queda para un celular parado", () => {
     for (const juego of SELECTOR.filter((j) => j !== "race" && j !== "toborochi")) {
-      for (const forma of ["compu", "parado"] as const) expect(pide(juego, forma), forma).toEqual([`/mundos/${juego}.webp`, `/mundos/${juego}-light.webp`]);
-      const acostada = pide(juego, "acostado");
-      expect(acostada).toEqual([`/juegos/${juego}.webp`, `/juegos/${juego}-light.webp`]);
-      for (const src of acostada) expect(existsSync(join(process.cwd(), "public", src)), src).toBe(true);
+      expect(pide(juego, "parado")).toEqual([`/mundos/${juego}.webp`, `/mundos/${juego}-light.webp`]);
+      for (const forma of ["compu", "acostado", "grande"] as const) {
+        const ancha = pide(juego, forma);
+        expect(ancha, forma).toEqual([`/mundos/${juego}-ancho.webp`, `/mundos/${juego}-ancho-light.webp`]);
+        for (const src of ancha) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
+      }
     }
   });
 
-  it("en un celular de pantalla fina, la parada al doble en todos los juegos, y ninguna se estira", () => {
+  it.each([["un celular de pantalla fina", "fino"], ["un televisor o un monitor parado, aunque su pantalla no sea fina", "tele"]] as const)("en %s, la parada al doble en todos los juegos, y ninguna se estira", (_, forma) => {
     for (const juego of SELECTOR) {
-      const suyas = pide(juego, "fino");
+      const suyas = pide(juego, forma);
       expect(suyas).toEqual([`/mundos/${juego}-nitida.webp`, `/mundos/${juego}-nitida-light.webp`]);
       for (const src of suyas) expect(existsSync(join(process.cwd(), "src/sitio", src)), src).toBe(true);
     }

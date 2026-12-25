@@ -64,6 +64,8 @@ import {
   type ResultadoDeRecuperar,
   type SalaDeCampana,
   activarCampana,
+  AVISO_BORRADA,
+  CLAVE_BORRADAS,
   borrarOrg,
   borrarSalaVacia,
   crearCampanaEnSala,
@@ -83,7 +85,9 @@ import {
   ponerFase,
   quitarConMotivo,
   salaPuedeActivar,
+  seBorroDeAca,
   seVeDesde,
+  volverAGuardarla,
   tokenDeEvento,
 } from "../sala/campana-org";
 import { generarClave } from "../sala/cifra";
@@ -109,9 +113,11 @@ import { type PremioParaMandar, type PremiosEnSala, crearPremiosDelPanel } from 
 import { premiosEnSalaReal } from "./campana-premios-real";
 import { crearListaDeQuitadas } from "./campana-quitadas";
 import type { ContextoDelPaso, FilaParaReponer } from "./campana-pasar";
-import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, alRetomarSelladaReal, listaPasadaReal, listaTrabadaReal, otroSorteoReal, reponerEtiquetasReal } from "./campana-pasar-real";
+import { alApartarReal, alCerrarReal, alOlvidarReal, alReabrirReal, alRetomarSelladaReal, huellaDelCuadroReal, listaPasadaReal, listaTrabadaReal, otroSorteoReal, reponerEtiquetasReal, sorteoTerminadoReal } from "./campana-pasar-real";
 import { laCuentaYaSalio } from "./cuenta-tapada";
 import { enPlenoSorteo } from "./show/en-pleno-sorteo";
+import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
+import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { claveDeSellar, entraConGoogle as entraConGoogleDeLaPagina, openPicker } from "./wallet-ui";
 import { pintarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
@@ -252,8 +258,12 @@ export interface DepsDelPanelDeCampana {
   alReabrir?: () => void;
   /** Se dejó la campaña: el cuadro vuelve a ser el de siempre. */
   alOlvidar?: () => void;
-  /** Entró otra cuenta y la campaña se apartó de la vista: el cuadro deja de tener su lista. No se borra nada de lo guardado. */
-  alApartar?: (s: SalaDeCampana) => void;
+  /**
+   * La campaña se apartó de la vista porque entró otra cuenta, o se soltó porque la borraron de este aparato: el cuadro deja de tener su
+   * lista. No se borra nada de lo guardado. `laQuePuso`: la borraron, y es la huella de la lista que puso en el cuadro, porque lo anotado ya
+   * no está.
+   */
+  alApartar?: (s: SalaDeCampana, laQuePuso?: string) => void;
   /**
    * La cuenta que nombra el texto firmado de la campaña de esa sala (`null` si no nombra a nadie). Con eso se completa la
    * memoria de antes de guardar la cuenta. Sin esto, esa memoria queda sin completar.
@@ -263,6 +273,8 @@ export interface DepsDelPanelDeCampana {
   alRetomar?: (fase: FaseDeSala, s: SalaDeCampana) => void;
   /** Si la lista que había en el cuadro ya es la que se pasó de esta campaña (se recargó la pestaña después de pasarla). */
   listaPasada?: (s: SalaDeCampana) => boolean;
+  /** La huella de lo que hay ahora en el cuadro del sorteo. */
+  huellaDelCuadro?: () => string;
   /**
    * Al retomar una campaña ya pasada, con todas las filas recibidas: repone los nombres que la pestaña perdió (solo en una lista
    * de personas). Se llama una sola vez por retomada. Sin esto, no se repone nada.
@@ -336,6 +348,10 @@ export interface DepsDelPanelDeCampana {
   mandarPremio?: DepsDeMandarPremio;
   /** Si hay un sorteo a la vista, hasta que se cierra el resultado en grande: ahí el panel no pide el código de nadie. */
   enPlenoSorteo?: () => boolean;
+  /** Si el sorteo que está en la pantalla ya se hizo: la lista sigue trabada, pero no hay nada que cortar. */
+  sorteoTerminado?: () => boolean;
+  /** El toque de Sellar: si hay uno en curso o esperando, y con qué enterarse de que empezó o terminó (devuelve con qué dejar de oír). */
+  toqueDeSellar?: { enCurso: () => boolean; alCambiar: (f: () => void) => () => void };
 }
 
 const NOMBRE_DEL_CANAL = "tinkazo-campana-org";
@@ -387,6 +403,7 @@ export function depsReales(): DepsDelPanelDeCampana {
     alApartar: alApartarReal,
     organizadoraDeSala: (s) => leerOrganizadora(s),
     listaPasada: listaPasadaReal,
+    huellaDelCuadro: huellaDelCuadroReal,
     reponerEtiquetas: reponerEtiquetasReal,
     botonDeSellar: () => t(claveDeSellar()),
     // El sello que la sala no aceptó se suelta también con el show ya hecho (`soltarParaSellarDeNuevo`), sin cortar un juego en marcha.
@@ -431,6 +448,14 @@ export function depsReales(): DepsDelPanelDeCampana {
       cuenta: cuentaDelPremioReal(),
     },
     enPlenoSorteo: () => enPlenoSorteo(),
+    sorteoTerminado: sorteoTerminadoReal,
+    toqueDeSellar: {
+      enCurso: () => seTocoSellar() || hayToqueQueEspera(),
+      alCambiar: (f) => {
+        const dejar = [alCambiarElToqueDeSellar(f), alCambiarLaEsperaDelToque(f)];
+        return () => dejar.forEach((d) => d());
+      },
+    },
   };
 }
 
@@ -870,6 +895,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * conexión. Sin sesión, Dejar saca esa y ninguna otra.
    */
   let idEnVista: string | null = null;
+  /**
+   * La sala cuya lista está en el cuadro del sorteo, con la huella de lo que se puso de verdad. Pasarla no alcanza: el paso puede terminar
+   * sin tocar el cuadro. También se sabe al empezar a retomarla, antes de tener la sala.
+   */
+  let enElCuadro: { sala: SalaDeCampana; huella: string | undefined } | null = null;
   let retomada = false;
   /** Si ya se pasó la lista cerrada al sorteo: desde entonces cada cambio la vuelve a pasar. */
   let pasada = false;
@@ -908,6 +938,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   let ofreceUsar: string | null = null;
   /** La campaña se tomó desde otra compu: quienes se anotaron antes salen con su número hasta que escanean el QR nuevo. */
   let recuperada = false;
+  /** La sala la firmó con el pago de la cuenta: después se retoma desde Tus campañas (`MemoriaDeOrg.activada`). */
+  let activada = false;
+  /** El archivo que la sala firmó para la cuenta. Uno elegido a mano no es este. */
+  let archivoDeLaCuenta: { texto: string; firma: string } | null = null;
   let tusEl: HTMLUListElement | null = null;
   let firmaDeTus = "";
   let firmaDeBuscar = "";
@@ -1011,6 +1045,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const memoria: MemoriaDeOrg = { sala, fase: faseSala, mostradas: [...mostradas], pendientes: sinConfirmar };
     if (duena !== undefined) memoria.cuenta = duena;
     if (recuperada) memoria.recuperada = true;
+    if (activada) memoria.activada = true;
     guardarOrg(deps.almacen, memoria, deps.ahora());
   }
 
@@ -1021,7 +1056,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   function correrPaso(): void {
     if (!sala || !campana) return;
     const ctx: ContextoDelPaso = { campana, mostradas, quitasEnCurso };
-    void Promise.resolve(deps.alCerrar(sala, visibles(), ctx)).catch(() => undefined);
+    const s = sala;
+    void Promise.resolve(deps.alCerrar(s, visibles(), ctx))
+      .catch(() => undefined)
+      .then(() => sala === s && mirarSiEstaEnElCuadro({ sala: s, fase: faseSala }));
   }
 
   /** Mientras la lista se sella o espera su aviso a la sala, nadie la cambia: ni quitar ni volver a abrir. */
@@ -1254,10 +1292,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
 
   /**
    * Entró otra cuenta: la campaña sale de la vista y el panel queda como en un navegador sin campañas. No borra nada (ni la sala,
-   * ni su token, ni lo que recuerda del sorteo): al volver la cuenta dueña se retoma.
+   * ni su token, ni lo que recuerda del sorteo): al volver la cuenta dueña se retoma. Con `borrada` es lo mismo, y no vuelve.
    */
-  function apartar(): void {
+  function apartar(borrada = false): void {
     const s = sala;
+    // Sin sala todavía (cargando o sin conexión), la que se borró pudo dejar su lista en el cuadro.
+    const puesta = borrada ? enElCuadro : null;
     // Quien tocó elegir su cuenta para mandar un premio entró con otra: se le dice con cuál, y el botón la vuelve a pedir.
     const falta = pedidoDeCuenta !== null && (s === null || s.id === pedidoDeCuenta.sala) ? (pedidoDeCuenta.duena?.slice(-4) ?? null) : null;
     otraCuenta = falta === null ? null : deps.cuenta();
@@ -1292,14 +1332,34 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     firmaDeLista = "";
     ulEl.replaceChildren();
     cm?.reiniciar();
-    if (s) deps.alApartar?.(s);
+    const deQuien = s ?? puesta?.sala;
+    if (deQuien) deps.alApartar?.(deQuien, puesta?.huella);
+    enElCuadro = null;
     ponerPaso({ paso: "nada" });
     ponerRechazo(null);
-    apartada = true;
+    apartada = !borrada;
     vista = "elegir";
     mensaje = falta === null ? "" : fmt("cpoEntraCon", { fin: falta });
     pintar();
   }
+
+  /**
+   * Al salir la borraron de este aparato (#845), en esta página o en otra pestaña: el panel la suelta y deja de manejarla. Si en
+   * ese instante esta pestaña ya estaba sellando o sorteando, no se corta nada: termina con lo que tiene en memoria. Con el toque de
+   * Sellar en curso tampoco: si ese toque no sella, se mira de nuevo cuando termina. Otro sorteo, ya hecho y todavía a la vista, no la
+   * retiene.
+   */
+  function soltarLaBorrada(): void {
+    const id = sala?.id ?? idEnVista;
+    if (id === null || !seBorroDeAca(deps.almacen, id, deps.ahora())) return;
+    const trabada = listaTrabada() && (suListaEstaPuesta() || !deps.sorteoTerminado?.());
+    if (faseSala === "sellada" || faseSala === "sorteada" || trabada || deps.enPlenoSorteo?.() || deps.toqueDeSellar?.enCurso()) return;
+    olvidarElPedidoDeCuenta();
+    apartar(true);
+  }
+
+  /** Si lo que hay ahora en el cuadro es lo que esta campaña puso. */
+  const suListaEstaPuesta = (): boolean => enElCuadro !== null && enElCuadro.huella === deps.huellaDelCuadro?.();
 
   /** Lo mismo con una campaña por activar: queda guardada, solo que otra cuenta no la ve. */
   function apartarElBorrador(): void {
@@ -1583,8 +1643,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       // La memoria se guarda antes de cualquier otra cosa: el token nuevo ya vale y el de la otra compu dejó de valer.
       const s: SalaDeCampana = { ...r.sala, clave: generarClave(), evento, red: deps.red() };
       const g: MemoriaDeOrg = { sala: s, fase: r.fase, cuenta, recuperada: true };
+      volverAGuardarla(deps.almacen, s.id, deps.ahora());
       guardarOrg(deps.almacen, g, deps.ahora());
-      guardarTokenDeEvento(deps.almacen, { evento, token: s.token, cuenta });
+      guardarTokenDeEvento(deps.almacen, { evento, token: s.token, cuenta, enTusCampanas: true });
       if (r.fase === "sorteada") await d.armarSorteo(s, cuenta).catch(() => false);
       tus = [];
       tusDeCuenta = null;
@@ -1602,11 +1663,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       // La memoria ya está guardada: si algo falla al leer la sala, la pantalla ofrece probar de nuevo y no pierde la campaña.
       return retomar(g).catch(() => ponerSinRed(g));
     }
-    if (r.anterior !== null) guardarTokenDeEvento(deps.almacen, { evento, token: r.anterior, cuenta });
+    if (r.anterior !== null) guardarTokenDeEvento(deps.almacen, { evento, token: r.anterior, cuenta, enTusCampanas: true });
     vista = "cargando";
     pintar();
     const dicho = await tomarArchivo(r.archivo).catch(() => tx("cpoSeguirNoL"));
     if (dicho !== null) return terminarFallo(evento, desde, "red", dicho);
+    archivoDeLaCuenta = r.archivo;
     // Sin vista previa: la campaña ya está pagada. Mientras se crea la sala no se muestra nada de lo que cobra.
     vista = "cargando";
     pintar();
@@ -2174,7 +2236,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     pararTemprano?.();
     pararTemprano = null;
     activandoLaSala = true;
-    archivo = r.archivo;
+    archivo = archivoDeLaCuenta = r.archivo;
     intento = null;
     campana = lectura.campana;
     pide = r.organizadora;
@@ -2521,10 +2583,12 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const { evento, red } = campana;
     // Lo que se recuerda de un evento es de la cuenta que lo creó: otra cuenta en esta compu no lo usa ni lo pisa.
     const quien = deps.cuenta() ?? undefined;
+    // Con la cuenta que la activó en Oficial, Tus campañas la recupera aunque este navegador olvide sus accesos.
+    const suyos = { ...(quien === undefined ? {} : { cuenta: quien }), ...(red === "mainnet" && quien !== undefined && quien === pide && archivo === archivoDeLaCuenta ? { enTusCampanas: true } : {}) };
     const anterior = tokenDeEvento(deps.almacen, evento, quien ?? null);
     // El intento se guarda antes de pedir: si la respuesta se pierde y la pestaña se recarga, el mismo archivo lo repite.
     intento ??= intentoDeArchivo(deps.almacen, evento, archivo.firma, quien ?? null) ?? generarClave();
-    guardarIntentoDeArchivo(deps.almacen, { evento, firma: archivo.firma, intento, ...(quien === undefined ? {} : { cuenta: quien }) });
+    guardarIntentoDeArchivo(deps.almacen, { evento, firma: archivo.firma, intento, ...suyos });
     const r = await deps.crear(archivo, { evento, red, anterior, intento });
     if (!r.ok) {
       // Con la cuenta conectada, el evento que ya tiene sala no manda a pedir otro archivo: se ofrece usar la campaña acá. Si
@@ -2539,10 +2603,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     sala = r.sala;
     // La sala es de quien nombra el texto firmado, o de quien tenga el token si no nombra a nadie.
     duena = pide;
+    activada = archivo === archivoDeLaCuenta;
     marca++;
     faseSala = "lista";
     // El token de la sala se guarda aparte: sin él, el mismo archivo no vuelve a abrir una sala que ya se cerró.
-    guardarTokenDeEvento(deps.almacen, { evento: r.sala.evento, token: r.sala.token, ...(quien === undefined ? {} : { cuenta: quien }) });
+    guardarTokenDeEvento(deps.almacen, { evento: r.sala.evento, token: r.sala.token, ...suyos });
     olvidarIntentoDeArchivo(deps.almacen, evento, quien);
     // Con la sala creada, la memoria de esta compu ya retoma la campaña: el borrador cumplió y no vuelve a aparecer.
     soltarElBorrador();
@@ -3088,6 +3153,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     cm?.reiniciar();
     if (pedidoDeCuenta !== null && pedidoDeCuenta.sala !== g.sala.id) olvidarElPedidoDeCuenta();
     const m = marca;
+    enElCuadro = null;
+    mirarSiEstaEnElCuadro(g);
     vista = "cargando";
     mensaje = "";
     armarDespertar();
@@ -3097,7 +3164,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     // Mientras se leía la sala pudo entrar otra cuenta: la de otra cuenta no se retoma ni se borra.
     if (!seVeDesde(g.cuenta, deps.cuenta())) return apartar();
     recuperada = g.recuperada === true;
+    activada = g.activada === true;
     idEnVista = g.sala.id;
+    // Y pudo borrarse de este aparato (#845).
+    soltarLaBorrada();
+    if (m !== marca) return;
     if (e === "no-existe") return olvidar("cpoSeBorro");
     // La sala no reconoce el token guardado: otra compu tomó la campaña. Se dice, y lo guardado no se toca.
     if (e === "token" || (typeof e === "object" && e.tuya === false)) {
@@ -3145,10 +3216,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (g.cuenta === undefined) void completarLaDuena();
   }
 
+  /** Anota si la lista de esa memoria es la que está en el cuadro del sorteo. */
+  function mirarSiEstaEnElCuadro(g: Pick<MemoriaDeOrg, "sala" | "fase">): void {
+    if (g.fase === "cerrada" && deps.listaPasada?.(g.sala)) enElCuadro = { sala: g.sala, huella: deps.huellaDelCuadro?.() };
+  }
+
   /** No se pudo preguntarle a la sala: la memoria se conserva y se prueba de nuevo, a mano o al volver la red. */
   function ponerSinRed(g: MemoriaDeOrg): void {
     dejarDeEscuchar();
     idEnVista = g.sala.id;
+    mirarSiEstaEnElCuadro(g);
     vista = "sin-red";
     mensaje = "";
     reintentar = () => void retomar(g);
@@ -4458,6 +4535,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
   /** Al volver a esta pestaña se mira de nuevo el premio: quien cargó dólares en otra ventana lo ve sin recargar. */
   const alVolverAVer = (): void => {
     if (document.visibilityState !== "visible") return;
+    soltarLaBorrada();
     mirarElDeposito("volvio");
     // Se repinta en el mismo instante: un texto que ya cumplió su minuto pasa a no se pudo ver sin esperar a la lectura nueva.
     pintarDeposito();
@@ -4863,7 +4941,20 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     if (vista === "sorteada") pintar();
   };
   document.addEventListener("tinkazo:leido", alLeerLaCuenta);
+  // Al salir la borraron de este aparato (#845). Lo dice esta página, u otra pestaña por el almacén. Una que dormía lo mira al volver.
+  const alBorrarse = (e: Event): void => {
+    if (!(e instanceof StorageEvent) || e.key === CLAVE_BORRADAS) soltarLaBorrada();
+  };
+  document.addEventListener(AVISO_BORRADA, alBorrarse);
+  for (const cual of ["storage", "pageshow"]) addEventListener(cual, alBorrarse);
+  // Lo que la retenía terminó: se cerró el show o se pasó a otro sorteo.
+  document.addEventListener("tinkazo:paso", soltarLaBorrada);
+  const dejarElToque = deps.toqueDeSellar?.alCambiar(soltarLaBorrada);
   dejarLaSesion = () => {
+    dejarElToque?.();
+    document.removeEventListener(AVISO_BORRADA, alBorrarse);
+    document.removeEventListener("tinkazo:paso", soltarLaBorrada);
+    for (const cual of ["storage", "pageshow"]) removeEventListener(cual, alBorrarse);
     document.removeEventListener("tinkazo:sesion", alCambiarLaSesion);
     document.removeEventListener("tinkazo:leido", alLeerLaCuenta);
   };

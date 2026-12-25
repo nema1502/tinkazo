@@ -192,6 +192,12 @@ describe("la boleta", () => {
     expect(armarBoleta({ juego: "wheel", corridas: limpias(), tarjetas: [] }).filas[6].partes[0].estado).toBe(GRIS);
   });
 
+  it("la fuente que esta vez no contestó no es roja, y tampoco se da por viva", () => {
+    const con = (href) => armarBoleta({ juego: "wheel", corridas: limpias().map((x) => (x.auditor === "check-lore" ? c("check-lore", "tarjetas", [], { datos: { sinComprobar: [href] } }) : x)), vetos: vetosOk, tarjetas }).filas[6].partes[0];
+    expect(con("https://ejemplo.org/rueda").estado).toBe(GRIS);
+    expect(con("https://ejemplo.org/carrera").estado).toBe(VERDE);
+  });
+
   it("el auditor de palabras con hallazgos de apuesta pone en rojo la fila 6, y los de vocabulario la 7", () => {
     // Los nombres son los de verdad: `apuesta: <unidad>` y `vocabulario: <unidad>`; el juego va en el objetivo.
     const corridas = [...limpias(), c("audit-palabras", "wheel", [f("apuesta: wheel", "src/i18n.ts:10 «jackpot»"), f("vocabulario: wheel", "src/i18n.ts:20 «eliminado»")])];

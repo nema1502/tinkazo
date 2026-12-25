@@ -24,8 +24,8 @@ export interface LoDelPanel {
 export interface CaraDelPanel {
   /** El panel recién pintado. Pasa con cada cambio. */
   panel(raiz: HTMLElement, d: LoDelPanel): void;
-  /** La pantalla grande recién pintada: solo cuántas personas hay, porque ahí no van nombres ni nada que salga de ellos. */
-  grande(capa: HTMLElement, total: number): void;
+  /** La pantalla grande recién pintada: qué se sortea y cuántas personas hay, porque ahí no van nombres ni nada que salga de ellos. */
+  grande(capa: HTMLElement, total: number, campana: Campana | null): void;
 }
 
 let cara: CaraDelPanel | null = null;

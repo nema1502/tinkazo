@@ -168,8 +168,6 @@ export const parada = (): boolean => pide("(orientation: portrait)");
 export const pantallaFina = (): boolean => pide("(max-width: 1100px) and (min-resolution: 1.5dppx)");
 /** Una compu o una tableta: también como la portada (`GRANDE`). */
 export const monitorGrande = (): boolean => pide("(min-width: 761px)");
-/** El lugar es mucho más ancho que alto: un celular acostado, o un monitor muy ancho aun con la gente a la izquierda. */
-export const muyAncha = (): boolean => pide("(min-aspect-ratio: 3/2) and (max-width: 1099px), (min-aspect-ratio: 19/10)");
 
 export const REBOTE = "cubic-bezier(.34, 1.56, .64, 1)";
 export const LLEGA = "cubic-bezier(.2, .8, .2, 1)";

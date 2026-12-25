@@ -96,7 +96,13 @@ vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: ()
 vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
 vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
 vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
-vi.mock("./history", () => ({ historyOf: () => h.historia }));
+/** Cómo baja Mis sorteos. Lo cambia una prueba, y siempre se registra la misma fábrica: ver `bajaAsi` en `freeze-llave.test.ts`. */
+const misSorteos = vi.hoisted(() => ({ bajan: null as null | (() => unknown) }));
+vi.mock("./history", () => (misSorteos.bajan ? misSorteos.bajan() : { historyOf: () => h.historia }) as Record<string, unknown>);
+function misSorteosBajanAsi(fabrica: (() => unknown) | null): void {
+  misSorteos.bajan = fabrica;
+  vi.doMock("./history", () => (misSorteos.bajan ? misSorteos.bajan() : { historyOf: () => h.historia }) as Record<string, unknown>);
+}
 // En Oficial, lo de fondo pregunta si la cuenta del proveedor está activada: acá no se sabe nunca.
 vi.mock("../stellar/wallet-pollar", () => ({ pollarWallet: { estadoOficial: async () => ({ activacion: "no-se-sabe" }) } }));
 
@@ -1416,7 +1422,7 @@ describe("el botón de sellar con la llave, vuelta 3 de la revisión", () => {
 describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
   afterEach(() => {
     // Mis sorteos vuelve a bajar enseguida (esto también saca el que quedó lento: la fábrica de `vi.mock` queda guardada).
-    vi.doMock("./history", () => ({ historyOf: () => h.historia }));
+    misSorteosBajanAsi(null);
   });
 
   async function huellaDeLaLista(): Promise<string> {
@@ -1567,7 +1573,7 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
   it("si Mis sorteos todavía no bajó, el toque espera a que baje antes de reabrir la lista: nunca firma a ciegas", async () => {
     let bajar: () => void = () => undefined;
     const lenta = new Promise<void>((r) => (bajar = r));
-    vi.doMock("./history", async () => {
+    misSorteosBajanAsi(async () => {
       await lenta;
       return { historyOf: () => h.historia };
     });

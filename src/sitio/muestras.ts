@@ -22,6 +22,8 @@ export const LADO_DEL_BLOG = 288;
 
 const enArchivo = (nombre: string): string => nombre.normalize("NFD").replace(/[^A-Za-z ]/g, "").toLowerCase().replaceAll(" ", "-");
 export const EL_GRUPO = "/gente/grupo.webp";
+/** Los mismos al doble, para un celular de tres puntos por píxel: ahí, detrás de quien se anota, la otra se estiraba y se veía blanda. */
+export const EL_GRUPO_FINO = "/gente/grupo-fino.webp";
 export const archivoDeQuienLevanta = (nombre: string): string => `/gente/${enArchivo(nombre)}-levanta.webp`;
 export const archivoDelBlog = (nombre: string, gesto = ""): string => `/gente/blog-${enArchivo(nombre)}${gesto ? `-${gesto}` : ""}.webp`;
 
