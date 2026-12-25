@@ -10,7 +10,10 @@
  */
 import { verificarCuentaDeCampanas } from "./activar";
 import type { DepsDeCuenta, RespuestaDeActivar } from "./activar";
+import { DIAS_PARA_RETOMAR } from "../../../src/campana/reglas-de-activar";
+import { textoDePersonas } from "./activar-cupos";
 import type { FichaDeCampana, FilaDeLaLista, PreparacionDeToma } from "./activar-cupos";
+import type { EventoSinAbrir } from "./lugares-sql";
 import { ESPERA_RESERVA_MS, ES_EVENTO_CAMPANA, VIDA_CAMPANA_MS } from "./campana";
 import type { Fase } from "./campana";
 import { VIDAS_DE_ESPERA } from "./premio-siete-dias";
@@ -63,6 +66,11 @@ export interface CuposParaTus {
   reescribirHuella(evento: string, sala: string, huella: string): Promise<boolean>;
   /** Si toca mandar el aviso de esta toma (uno cada 10 minutos por campaña). Solo se pregunta si el aviso está prendido. */
   reservarCorreoDeToma(evento: string): Promise<boolean>;
+  /**
+   * Los eventos de la cuenta que se empezaron y no llegaron a abrir, con su texto sin firmar. Solo con los lugares apartados
+   * (`lugar.ts`): sin esta función, las dos rutas contestan como siempre.
+   */
+  sinAbrir?(cuenta: string): Promise<EventoSinAbrir[]>;
 }
 
 export interface DepsDeTus {
@@ -77,7 +85,7 @@ export interface DepsDeTus {
   /** Si el aviso por correo de cada toma está prendido. */
   avisoDeTomaPrendido: boolean;
   /**
-   * Si Tinkazo devolvió la inscripción de este evento, según el portero (solo lectura). Se mira antes de entregar el texto y la
+   * Si Tinkazo devolvió la inscripción de este evento, según lo que la sala anotó o el portero (`seDevolvio`). Se mira antes de entregar el texto y la
    * firma de una campaña activada, y lleva ese texto: solo una campaña con inscripción (de cuentas, o de personas con tamaño)
    * pregunta. Cualquier falla del portero es `false`: un corte nunca frena un evento en vivo. Sin esta dependencia (las pruebas
    * viejas, una sala sin portero), nada se pregunta.
@@ -106,7 +114,8 @@ export function leerPedidoDeTus(cuerpo: unknown, conEvento: boolean): PedidoDeTu
 
 /* ------------------------------------------------------------------------ la lista */
 
-export type EstadoDeLaCampana = "viva" | "activada" | "terminada";
+/** `por-abrir`: se empezó y no llegó a abrir, esté pagado o no. Lo pagado no se paga otra vez. */
+export type EstadoDeLaCampana = "viva" | "activada" | "por-abrir" | "terminada";
 
 export interface CampanaDeLaLista {
   evento: string;
@@ -118,19 +127,24 @@ export interface CampanaDeLaLista {
   estado: EstadoDeLaCampana;
   fase?: Fase;
   total?: number;
+  /** Solo con `por-abrir`: si la sala vio su pago. En `false` puede estar pagado igual, y eso lo dice la red al retomarlo. */
+  pagado?: boolean;
 }
 
-const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 1, terminada: 3 };
+/** Los que se empezaron y no se vieron pagados van después de todo lo que sirve: mirar un precio no tapa ninguna campaña. */
+const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 2, "por-abrir": 4, terminada: 5 };
+const PAGADO_SIN_ABRIR = 1;
 /** Una ya sorteada sigue viva unos días si falta un premio: va después de las que están por empezar, así no las saca de la vista. */
-const YA_SORTEADA = 2;
-const lugarDe = (c: CampanaDeLaLista): number => (c.estado === "viva" && c.fase === "sorteada" ? YA_SORTEADA : ORDEN[c.estado]);
+const YA_SORTEADA = 3;
+const lugarDe = (c: CampanaDeLaLista): number =>
+  c.estado === "viva" && c.fase === "sorteada" ? YA_SORTEADA : c.estado === "por-abrir" && c.pagado === true ? PAGADO_SIN_ABRIR : ORDEN[c.estado];
 
 /**
  * `POST /v1/mis-campanas`. El estado se calcula en este orden y la sala viva siempre gana: `viva` si el evento tiene una sala
- * viva cuya organizadora es esta cuenta (con su fase y cuántas personas hay), `terminada` si el evento se selló o no hay sala
+ * viva cuya organizadora es esta cuenta (con su fase y cuántas personas hay), `terminada` si el evento se selló, se devolvió o no hay sala
  * viva y el cierre ya pasó, y `activada` si no hay sala viva y el cierre está por delante. Una sala viva que nombra a otra
  * cuenta, o a ninguna, no sale. Primero las vivas, después las activadas por hora de apertura, las vivas ya sorteadas y al final las
- * terminadas, las más nuevas primero. Hasta 20, más las ya sorteadas que quedaron después. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
+ * terminadas, las más nuevas primero. Hasta 20, más las ya sorteadas y las que no llegaron a abrir que quedaron después. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
  */
 export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<RespuestaDeActivar> {
   const quien = await verificarCuentaDeCampanas(sesion, "listado", d.verificar);
@@ -158,15 +172,27 @@ export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<Resp
       if (resumen.organizadora === quien.cuenta) lista.push({ ...base, estado: "viva", fase: resumen.fase, total: resumen.total });
       continue;
     }
-    lista.push({ ...base, estado: f.sellado || f.cierraMs <= d.verificar.ahora ? "terminada" : "activada" });
+    // Activado es pagado: para firmarlo la sala vio su pago.
+    if (sinUsar(d, f)) lista.push({ ...base, estado: "por-abrir", pagado: true });
+    else lista.push({ ...base, estado: f.sellado || f.devuelto || f.cierraMs <= d.verificar.ahora ? "terminada" : "activada" });
   }
+  for (const { texto: _texto, ...e } of (await d.cupos.sinAbrir?.(quien.cuenta)) ?? []) lista.push({ ...e, estado: "por-abrir" });
   lista.sort((a, b) => {
     if (lugarDe(a) !== lugarDe(b)) return lugarDe(a) - lugarDe(b);
     return a.estado === "terminada" ? b.sorteoMs - a.sorteoMs : a.abreMs - b.abreMs;
   });
-  // La que espera un premio va siempre, también después de las 20: sin su fila, esa persona se queda sin recibirlo.
-  return { estado: 200, cuerpo: { campanas: lista.filter((c, i) => i < MAX_CAMPANAS_EN_LA_LISTA || lugarDe(c) === YA_SORTEADA) } };
+  // La que espera un premio va siempre, también después de las 20: sin su fila, esa persona se queda sin recibirlo. La que no llegó a
+  // abrir también, aunque no se haya visto pagada (hay hasta `MAX_SIN_ABRIR`): puede estarlo, y sin su fila se pagaría otra vez.
+  return { estado: 200, cuerpo: { campanas: lista.filter((c, i) => i < MAX_CAMPANAS_EN_LA_LISTA || lugarDe(c) === YA_SORTEADA || c.estado === "por-abrir") } };
 }
+
+/**
+ * Un evento que se activó (pagado), nunca tuvo sala y se le pasó el día: no se usó, así que se sigue con otro día. Solo con los lugares
+ * apartados, y hasta `DIAS_PARA_RETOMAR` después de su cierre, que es hasta cuándo el panel lo deja seguir. Si no, terminado, como siempre.
+ * Tampoco una campaña de cuentas con dólares, que no se cambia de día, ni una que se devolvió.
+ */
+const sinUsar = (d: DepsDeTus, f: { sellado: boolean; devuelto?: boolean; sala: string | null; cierraMs: number; dePersonas: boolean }): boolean =>
+  d.cupos.sinAbrir !== undefined && f.dePersonas && !f.sellado && f.devuelto !== true && f.sala === null && f.cierraMs <= d.verificar.ahora && d.verificar.ahora - f.cierraMs <= DIAS_PARA_RETOMAR * 86_400_000;
 
 /* -------------------------------------------------------------------- usar en esta compu */
 
@@ -193,6 +219,8 @@ const sinAviso = (respuesta: RespuestaDeActivar): ResultadoDeRecuperar => ({ res
  * - Sin sala y sin reserva, o con una reserva vieja que nunca se confirmó: `terminada` si el evento se selló o el cierre pasó, y
  *   si no, `activada` con el texto y la firma. El sitio crea la sala por el camino de siempre. Si el portero dice que Tinkazo
  *   devolvió la inscripción de ese evento, `409 evento-devuelto` y no se entrega nada (lo mismo en la rama de la sala muerta).
+ *   Con los lugares apartados, uno que nunca tuvo sala y se le pasó el día es `por-abrir`, con el texto sin la firma: se elige otro
+ *   día y lo pagado sigue valiendo. Lo mismo el que se empezó y no llegó a activarse.
  * - Con una reserva reciente: `ocupado`, se está creando la sala.
  * - Con una sala viva: la toma. Cambia el token y deja sin efecto el anterior (ver `tomar`).
  * - Con una sala muerta: `terminada` si el evento se selló o el cierre pasó. Si la dueña que guardó la sala no es esta
@@ -205,13 +233,18 @@ export async function recuperarCampana(sesion: string, evento: string, d: DepsDe
   await d.barrer();
   const cuenta = quien.cuenta;
   const ficha = await d.cupos.campanaDeCuenta(cuenta, evento);
-  if (ficha === null) return sinAviso(error(404, "no-existe"));
+  if (ficha === null) {
+    const suyo = (await d.cupos.sinAbrir?.(cuenta))?.find((e) => e.evento === evento);
+    if (suyo !== undefined && (await d.devuelto?.(evento, suyo.texto))) return sinAviso(error(409, "evento-devuelto"));
+    return sinAviso(suyo === undefined ? error(404, "no-existe") : { estado: 200, cuerpo: { estado: "por-abrir", texto: suyo.texto } });
+  }
   const ahora = d.verificar.ahora;
   const terminada = ficha.sellado || ficha.cierraMs <= ahora;
 
   if (!ficha.hayFila || (ficha.sala === null && ahora - (ficha.enMs ?? 0) >= ESPERA_RESERVA_MS)) {
-    if (terminada) return sinAviso(error(409, "terminada"));
+    if (terminada && !sinUsar(d, { ...ficha, dePersonas: textoDePersonas(ficha.texto) })) return sinAviso(error(409, "terminada"));
     if (await d.devuelto?.(evento, ficha.texto)) return sinAviso(error(409, "evento-devuelto"));
+    if (terminada) return sinAviso({ estado: 200, cuerpo: { estado: "por-abrir", texto: ficha.texto } });
     return sinAviso({ estado: 200, cuerpo: { estado: "activada", texto: ficha.texto, firma: ficha.firma } });
   }
   if (ficha.sala === null) return sinAviso(error(409, "ocupado"));

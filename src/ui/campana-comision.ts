@@ -31,7 +31,7 @@ export const VIDA_DE_LA_MARCA_MS = 360_000;
  */
 export const MIRAR_LA_DUDA_CADA_MS = 12_000;
 /** La búsqueda no baja más de 30 días antes de abrirse la campaña: la nota sale del evento y un pago viejo de otro no vale. */
-const MARGEN_DE_LA_BUSQUEDA_S = 30 * 86_400;
+export const MARGEN_DE_LA_BUSQUEDA_S = 30 * 86_400;
 
 /** Lo que hace falta para mandar el pago con la cuenta de Google. */
 export interface PedidoDePagoDeComision {
@@ -184,13 +184,15 @@ export interface ControlDeComision {
   datosDelPlegado: () => { cuenta: string; monto: bigint; nota: string; enlace: string } | null;
   /** Lo que la red ya vio llegar con la nota del evento, aunque no alcance: 0 si todavía no se miró o no se pudo ver. */
   llegado: () => bigint;
+  /** La sala dice que el servicio de esta campaña ya está pagado, aunque la red ya no lo muestre. */
+  darPorPagada: () => void;
 }
 
 const esObjeto = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 /** La marca de un pago en el aire y lo ya pagado se guardan por evento, en el almacén de esta compu. */
-const claveDeLaMarca = (evento: string): string => `tinkazo.comision.marca.${evento}`;
-const claveDeLoPagado = (evento: string): string => `tinkazo.comision.${evento}`;
+export const claveDeLaMarca = (evento: string): string => `tinkazo.comision.marca.${evento}`;
+export const claveDeLoPagado = (evento: string): string => `tinkazo.comision.${evento}`;
 
 /** El enlace de pago del plegado: el de `comision.ts`, con el activo de la red principal. */
 export const enlaceDePagoDeLaComision = (cuenta: string, monto: bigint, nota: string): string => enlaceDePago(cuenta, monto, nota, USDC_MAINNET);
@@ -308,7 +310,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
       umbral: umbralPagado(comision, descuento),
       descuento,
       nota: notaDeLaComision(c.evento),
-      desde: Math.floor(c.abreMs / 1000) - MARGEN_DE_LA_BUSQUEDA_S,
+      // Un evento pasado a otro día abre más adelante que cuando se pagó: con los precios nuevos se cuenta desde hoy, como la sala.
+      desde: Math.floor((import.meta.env.VITE_PRECIO_EMPRESA === "1" ? Math.min(c.abreMs, ctx.ahora()) : c.abreMs) / 1000) - MARGEN_DE_LA_BUSQUEDA_S,
       // En una campaña de personas con premios en dólares quien organiza manda cada premio, y cada envío tiene su costo.
       envios: enviosDe(c, cfg.costoPremio ?? cfg.costo),
     };
@@ -552,6 +555,8 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     if (salida.tipo === "duda") return void mirar();
     if (salida.tipo === "sala") {
       ctx.aviso(salida.texto);
+      // La sala dijo que ya estaba pagada: no se mandó nada y sigue como pagada.
+      if (pagadaAca) ctx.alCambiar();
       return;
     }
     if (salida.tipo === "listo") {
@@ -873,5 +878,13 @@ export function crearControlDeComision(deps: DepsDeComision, ctx: ContextoDeComi
     },
     datosDelPlegado,
     llegado,
+    darPorPagada: () => {
+      const cfg = config();
+      const c = ctx.campana();
+      if (!cfg || !c) return;
+      guardarPagado(c.evento, null, numeros(cfg, c).umbral);
+      pagadaAca = true;
+      ctx.alCambiar();
+    },
   };
 }

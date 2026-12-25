@@ -36,6 +36,11 @@ export interface OpcionesDeLaCompuerta {
   alRevisar?: (revisando: boolean) => void;
   /** La persona eligió «Usar un cupón» (la caja de la red): sin acceso, el paso abre en el campo del cupón. */
   cupon?: boolean;
+  /**
+   * Se pide desde el panel de un evento, con tiempo, y no al tocar Sellar: el paso de la cuenta lleva Volver y termina en Seguir, nunca
+   * en Sellar la lista, que desde ahí no sella nada. Si la persona sale, no se abre ningún aviso: el panel sigue diciendo qué falta.
+   */
+  desdeElPanel?: boolean;
 }
 
 /** Cuántas veces se vuelve a mirar después de que la persona usó el paso, como mucho: nunca un ir y venir sin fin. */
@@ -67,6 +72,17 @@ async function abrirElPaso(para: "sello" | "sorteo", volverA: HTMLElement | null
   }
   if (sigue) return flujo.abrirParaElError(para, volverA ?? null, { sigue, ...(cupon ? { cupon: "escribir" as const } : {}) });
   return cupon ? flujo.abrirParaElError(para, volverA ?? null, { cupon: "escribir" }) : flujo.abrirParaElError(para, volverA ?? null);
+}
+
+/** Lo mismo desde el panel de un evento (`desdeElPanel`): nadie está sellando, así que se abre como desde Tu cuenta. */
+async function abrirElPasoDesdeElPanel(volverA: HTMLElement | null | undefined, cupon: boolean): Promise<boolean> {
+  try {
+    const flujo = await import("./cuenta-lista-flujo");
+    return cupon ? await flujo.abrirElCupon("cuenta", volverA ?? null) : await flujo.abrirDesdeTusDolares();
+  } catch {
+    avisarQueNoCargo();
+    return false;
+  }
 }
 
 export type EleccionSinSorteos = "cupon" | "prueba" | "cerrar" | "comprar" | "regalo";
@@ -123,11 +139,13 @@ async function recibirElRegalo(): Promise<ReciboDelRegalo | "no-cargo"> {
  * (o sin sorteos), que ahora no hay para dar, y si contestó que ya los había recibido, eso. Cada vuelta espera a que la
  * persona elija: cerrar la ventana termina. `recibido`: llegó el regalo o, aunque no llegó, la cuenta tiene sorteos (los
  * recibió en otra pestaña o en otro equipo): se vuelve a mirar el sello, como siempre.
+ *
+ * Desde el panel de un evento (`desdeElPanel`) no se ofrece Prueba: el evento ya está pagado y pasar de modo lo saca de la vista.
  */
-async function elegirSinSorteos(): Promise<Exclude<EleccionSinSorteos, "regalo"> | "recibido"> {
+async function elegirSinSorteos(desdeElPanel = false): Promise<Exclude<EleccionSinSorteos, "regalo"> | "recibido"> {
   let aviso: string | undefined;
   for (;;) {
-    const eleccion = await abrirSeAcabaron(aviso ? { aviso } : {});
+    const eleccion = await abrirSeAcabaron({ ...(aviso ? { aviso } : {}), ...(desdeElPanel ? { prueba: { puede: () => false, pasar: () => undefined } } : {}) });
     if (eleccion !== "regalo") return eleccion;
     const r = await recibirElRegalo();
     if (r === "dado" || r === "lleno-con-sorteos" || r === "ya-con-sorteos") return "recibido";
@@ -323,11 +341,14 @@ export function abrirSeAcabaron(o: OpcionesDeSeAcabaron = {}): Promise<EleccionS
   });
 }
 
-/** «Sumar sorteos» desde «Se te acabaron»: la hoja, abierta desde el sello. `true` si sumó sorteos. */
-async function sumarSorteos(): Promise<boolean> {
+/**
+ * «Sumar sorteos» desde «Se te acabaron»: la hoja, abierta desde el sello, o como desde Tu cuenta si se pidió en el panel de un evento
+ * (`desdeElPanel`). `true` si sumó sorteos.
+ */
+async function sumarSorteos(desdeElPanel = false): Promise<boolean> {
   try {
     const flujo = await import("./cuenta-lista-flujo");
-    return await flujo.abrirSumarSorteos({ desde: "sello" });
+    return await flujo.abrirSumarSorteos({ desde: desdeElPanel ? "cuenta" : "sello" });
   } catch {
     avisarQueNoCargo();
     return false;
@@ -352,6 +373,7 @@ export async function alQuedarseSinSorteos(o: OpcionesDeLaCompuerta = {}): Promi
  * devuelve `false`.
  */
 export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuerta = {}): Promise<boolean> {
+  const paso = (cupon: boolean): Promise<boolean> => (o.desdeElPanel ? abrirElPasoDesdeElPanel(o.volverA, cupon) : abrirElPaso("sello", o.volverA, cupon));
   for (let vuelta = 0; vuelta < VUELTAS; vuelta++) {
     const a = await revisar("sello", ganadores, o);
     switch (a.que) {
@@ -359,7 +381,8 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
         return true;
       case "sin-acceso":
         // La primera vez, el paso de la cuenta. Si sale de él, o volvió y sigue sin acceso, se dice por qué no se selló.
-        if (vuelta === 0 && (await abrirElPaso("sello", o.volverA, o.cupon === true))) continue;
+        if (vuelta === 0 && (await paso(o.cupon === true))) continue;
+        if (o.desdeElPanel) return false;
         await mostrarSinPatrocinio({ motivo: "ajena" });
         return false;
       case "sin-sorteos": {
@@ -368,10 +391,10 @@ export async function accesoParaSellar(ganadores: number, o: OpcionesDeLaCompuer
           decirSinSorteos();
           return false;
         }
-        const eleccion = await elegirSinSorteos();
-        if (eleccion === "cupon" && (await abrirElPaso("sello", o.volverA, true))) continue;
+        const eleccion = await elegirSinSorteos(o.desdeElPanel);
+        if (eleccion === "cupon" && (await paso(true))) continue;
         // Llegó el pago de un paquete: se vuelve a mirar, y con sorteos que alcancen se sella.
-        if (eleccion === "comprar" && (await sumarSorteos())) continue;
+        if (eleccion === "comprar" && (await sumarSorteos(o.desdeElPanel))) continue;
         // Llegó el regalo: se vuelve a mirar, y con sorteos que alcancen se sella.
         if (eleccion === "recibido") continue;
         return false;

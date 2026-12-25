@@ -833,6 +833,52 @@ pagadas sin activar, están en [docs/operacion.md](../../docs/operacion.md), en 
 personas, sin avisar a nadie. Por eso no se vuelve a una sala anterior mientras haya una campaña con tamaño viva: si hay que
 volver, se hace sin campañas abiertas, o antes se cierran las inscripciones de las que lo están.
 
+### El lugar del día, antes de cobrar (`POST /v1/lugar`)
+
+La sala crea hasta 20 salas de campaña por día entre todos (`CAMPANAS_POR_DIA`), y ese tope se miraba al crear, con el evento ya
+pagado. Con `PRECIO_EMPRESA = "1"` (solo el `1` exacto, no está en `wrangler.toml` y nace apagado) el panel aparta el lugar **antes de
+ofrecer el pago**. Apagado contesta `503 apagada`, no se guarda nada y todo queda como siempre.
+
+El pedido es el mismo de activar, `{"texto","sesion"}`, y comprueba lo que después haría fallar la activación y ya se puede saber: la
+sesión de Google, el texto, que el evento no sea de otra cuenta (`409 evento-ajeno`), que no se haya usado ya (`409 evento-usado`: se
+selló, o tuvo sala para otro sorteo; activar contesta lo mismo y no lo firma), que a esta le quepa otro hoy (`429 cupo-cuenta`) y
+que no se haya devuelto (`409 evento-devuelto`). No mira el pago ni firma. Contesta:
+
+- `200 {"evento","hasta"}`: el lugar es suyo por 15 minutos (`LUGAR_APARTADO_MS`). Pedirlo otra vez lo renueva, y una cuenta aparta uno
+  a la vez. Si no se paga, se suelta solo. Una cuenta guarda un lugar sin pagar hasta una hora por día (`APARTADO_POR_DIA_MS`): después
+  `hasta` es ese mismo momento, así que puede pagar si queda lugar, pero no se lo guarda. Entre todas las cuentas, los apartados sin pagar ocupan como
+  mucho 5 de los 20 lugares de un día (`APARTADOS_QUE_OCUPAN`): con muchas cuentas nadie deja a los demás sin poder pagar. Con `"pagado":true` la sala ya vio el
+  pago de este evento, y el panel no lo ofrece otra vez.
+- `409 {"error":"sin-lugar","dias":[...]}`: ese día está lleno, y `dias` dice cuántos días más adelante sí hay.
+
+Con `{"sesion","soltar":"<evento>"}` borra lo guardado de un evento sin pagar de esa cuenta: lo pide el panel al tocar Dejar esta campaña.
+Con `{"sesion","usado":"<evento>"}` contesta `{"evento","usado"}`: si ese evento de la cuenta ya se selló o tuvo su sala. El panel lo pide
+antes de ofrecerle otro día a un borrador viejo que quedó en otro aparato: mientras no hay respuesta no ofrece ninguno, y con uno devuelto
+contesta `409 evento-devuelto`. De uno ajeno, o que no existe, contesta que no.
+
+Los pedidos de esta ruta se cuentan por conexión aparte de los de activar, con los mismos topes: apartar no hace esperar a quien ya pagó.
+
+El lugar que se cuenta es el del día (UTC) en que se crea la sala: seis horas antes de abrir. Un evento **que ya se pagó tiene su lugar
+siempre**, aunque el día esté lleno: activar lo anota apenas ve el pago, antes de los fondos y del portero, y crear su primera sala no se
+rechaza por el tope. Reemplazar una sala cerrada o vencida sí lo respeta, como siempre, y mira solo las creadas: un solo pago no crea salas sin límite, y los
+pagados que faltan abrir no frenan a quien ya está en su evento. Por eso un día puede pasar de 20 por unos pocos: el tope decide a quién se le cobra, nunca si abre lo pagado. Un lugar apartado sin
+pagar tampoco deja afuera a una campaña ya firmada: al crear la primera sala cuentan solo los pagados.
+
+**Lo devuelto queda dicho en un solo lugar** (`eventos_devueltos`, el evento sin la cuenta, 45 días). La sala lo anota apenas se entera, al
+activar, al pedir el lugar, al usarla desde Tus campañas o al crear su sala, y ahí mismo suelta su día. Desde entonces contesta `409
+evento-devuelto` sin preguntarle otra vez al portero, y Tus campañas la muestra terminada. Marcar la devolución en el portero no le avisa a
+la sala: si quien organiza no vuelve, su día se suelta a mano (`docs/operacion.md`, Los topes de cada día).
+
+**Lo que se vio pagado vale siempre** (`suma`): activar no lo vuelve a buscar en la red, que mira los últimos 30 días, así que un evento
+que se pasó de día más de una vez no se cobra de nuevo. Si el texto pide más de lo que se pagó, falta la diferencia, como siempre.
+
+**Lo que se guarda** (`lugares_de_campana`, en `Cupos`): la cuenta en claro y el texto sin firmar que ella armó, hasta 21 días después del
+cierre (`DIAS_PARA_RETOMAR`) y como mucho 10 por cuenta. Con eso, un evento pagado que no llegó a activarse sale en `mis-campanas` como
+`por-abrir`, con `pagado` en `true` si la sala vio su pago y antes que los que solo se miraron (que también salen todos: el pago pudo entrar sin que la sala lo viera), y `recuperar` devuelve `{"estado":"por-abrir","texto"}` para seguirlo desde otro aparato. Lo mismo uno activado al que se le
+pasó el día sin tener nunca una sala, hasta esos 21 días. El panel le cambia el día sin cambiar el evento, que es lo que identifica el pago: no se paga de
+nuevo. Las de cuentas con dólares siguen saliendo como terminadas: esas no se cambian de día. Tampoco se puede seguir uno pagado cuya sala
+se creó y nunca llegó a abrir la inscripción: ya cuenta como usado. Vive en `lugares-sql.ts` y `lugar.ts`, y lo cubre `src/sala/lugar.test.ts`.
+
 ### Tus campañas: lo que el servidor guarda de cada cuenta
 
 Desde esta versión el objeto `Cupos` guarda, por cuenta de quien organiza y por evento, el texto firmado de su campaña y su

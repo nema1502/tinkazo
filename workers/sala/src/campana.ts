@@ -14,6 +14,7 @@ import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
 import { limpiarTexto } from "./correo";
+import { lugaresTomados, tieneLugar } from "./lugares-sql";
 import { atarCelular, cuantasSeAnotaron, personaDelCelular } from "./premio-siete-dias";
 
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
@@ -550,12 +551,19 @@ export interface ReemplazoDeSala {
  * si trae la huella del token de esa misma sala: quien copió el archivo público de una sala cerrada o vencida no se queda
  * con el evento ni gasta el cupo del día. El cupo de `CAMPANAS_POR_DIA` cuenta solo las salas que de verdad se crearon, no
  * las reservas; si no hay lugar, el evento queda como estaba.
+ *
+ * Con `lugares` (los lugares se apartan antes de cobrar, `lugares-sql.ts`), los que ya pagaron otros eventos también cuentan, y un
+ * evento pagado o con el suyo apartado entra siempre: nadie paga y se entera después de que no había. Eso vale para su primera sala:
+ * reemplazar una cerrada o vencida mira solo las creadas, como siempre. Los pagados que faltan abrir no frenan a quien ya está en su
+ * evento, y cada reemplazo suma a las creadas, así que un solo pago no crea salas sin límite. Los apartados sin pagar no
+ * cuentan acá: apartar es gratis y no puede dejar afuera a una campaña que ya está firmada.
  */
 export function reservarEventoSql(
   sql: Ejecutar,
   evento: string,
   ahora: number,
   reemplazo: ReemplazoDeSala | null = null,
+  lugares = false,
 ): ReservaDeEvento {
   crearTablaDeEventos(sql);
   const hay = sql<{ sala: string | null; huella: string | null; en_ms: number }>(
@@ -576,7 +584,9 @@ export function reservarEventoSql(
   }
   const dia = diaUtc(ahora);
   const creadas = sql<{ n: number }>("SELECT n FROM campanas_creadas WHERE dia = ?", dia)[0]?.n ?? 0;
-  if (creadas >= CAMPANAS_POR_DIA) return { ok: false, motivo: "cupo-campanas" };
+  const conLugar = lugares && (hay?.sala ?? null) === null;
+  const deOtros = conLugar ? lugaresTomados(sql, { dia, salvo: evento, ahora, soloPagados: true }) : 0;
+  if (creadas + deOtros >= CAMPANAS_POR_DIA && !(conLugar && tieneLugar(sql, evento, ahora))) return { ok: false, motivo: "cupo-campanas" };
   const reserva = nuevaReserva();
   if (hay?.sala === null) {
     // Una reserva abandonada: la fila sigue sin sala y sin huella, y vuelve a correr la espera.

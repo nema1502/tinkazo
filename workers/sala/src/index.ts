@@ -14,10 +14,17 @@
  *   POST   /v1/activar                     JSON {"texto","sesion"} → 200 {"texto","firma","evento","organizadora"}
  *                                           (firma la campaña con la llave automática si la comisión del evento se pagó desde la
  *                                           cuenta de Google de quien organiza; ver `activar.ts`)
+ *   POST   /v1/lugar                       JSON {"texto","sesion"} → 200 {"evento","hasta"} (aparta por unos minutos el lugar del día,
+ *                                           antes de cobrar el evento; "pagado":true si la sala ya vio su pago) o 409
+ *                                           {"error":"sin-lugar","dias"} con los días que sí tienen. Con {"sesion","soltar":"<evento>"}
+ *                                           suelta uno que se dejó sin pagar y borra lo guardado. Con {"sesion","usado":"<evento>"}
+ *                                           dice si ya se selló o tuvo su sala: {"evento","usado"}, o 409 evento-devuelto.
+ *                                           Solo con PRECIO_EMPRESA en "1"; ver `lugar.ts`
  *   POST   /v1/mis-campanas                JSON {"sesion"} → 200 {"campanas":[...]}   (Tus campañas: las de la cuenta de la sesión;
  *                                           solo con TUS_CAMPANAS en "1"; ver `tus-campanas.ts`)
  *   POST   /v1/campana/recuperar           JSON {"sesion","evento"} → 200 {"estado":"viva","id","token","vence","fase"} (toma la sala)
  *                                           o {"estado":"activada","texto","firma","anterior"?} (para crear la sala en esta compu)
+ *                                           o, con PRECIO_EMPRESA en "1", {"estado":"por-abrir","texto"} (se empezó y no llegó a abrir)
  *   POST   /v1/sala                        → 201 {"id", "token", "vence"}   (solo desde los orígenes permitidos)
  *   POST   /v1/sala/<id>                   JSON {"d","h","llave"}: alta 201 {"n"}, corrección 200 {"n","r"}
  *                                          (una sala anterior a la forma 2 también acepta `d` solo en text/plain)
@@ -218,6 +225,7 @@ import {
   avisarGanadora as avisarEnCampana,
   cambioValido,
   cierreValido,
+  CAMPANAS_POR_DIA,
   confirmarEventoSql,
   conexionDePersonasApurada,
   contarRechazo,
@@ -346,8 +354,11 @@ import type { SelloEnLaRed } from "./cadena";
 import { crearSalaDeCampana } from "./creacion";
 import { llaveDeCampanas, llavePublicaAuto, verificarFirma } from "./firma";
 import type { VariablesDeLlaveAuto } from "./firma";
-import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, eventoDevueltoDeLaSala, formaDeSesionDeTresPartes } from "./activar";
-import type { VariablesDeActivar } from "./activar";
+import { MAX_CUERPO_ACTIVAR, activarCampana, configDeActivar, configDelEvento, costoMaximoAlApartar, costosDeLaSala, formaDeSesionDeTresPartes, seDevolvio } from "./activar";
+import type { DepsDeActivar, VariablesDeActivar } from "./activar";
+import { apartarLugarDeCampana, lugaresPrendidos } from "./lugar";
+import { apartarLugar, fueDevuelto, marcarDevuelto, marcarLugarPagado, sinAbrirDeLaCuenta, soltarLugar, soltarSinPagar, sumaPagada } from "./lugares-sql";
+import type { EventoParaElLugar, EventoSinAbrir, RespuestaDelLugar } from "./lugares-sql";
 import {
   anotarActivacion,
   anotarBarrido,
@@ -363,7 +374,9 @@ import {
   cupoDeCuenta,
   duenaDelEvento,
   eventoLibre,
+  eventoUsado,
   formaDeLaNota,
+  grupoDeActivar,
   guardarCampanaDeCuenta,
   leerCorteDeCuentas,
   marcarEventoSellado,
@@ -651,18 +664,21 @@ export class Cupos extends DurableObject<Env> {
     return Array.from(new Uint8Array(h).subarray(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Lo que se mira antes de llamar al proveedor de cuentas en una activación: ver `antesDeActivar`. */
-  async activarAntes(ip: string, token: string): Promise<AntesDeActivar> {
+  /**
+   * Lo que se mira antes de llamar al proveedor de cuentas en una activación: ver `antesDeActivar`. Con `deLugar` la conexión se cuenta
+   * aparte, con los mismos topes: apartar un lugar no le gasta los pedidos a quien ya pagó y está activando.
+   */
+  async activarAntes(ip: string, token: string, deLugar = false): Promise<AntesDeActivar> {
     const ahora = Date.now();
     const hora = horaUtc(ahora);
-    return antesDeActivar(this.sql, { grupo: await this.huella(ip, hora), ficha: await this.huellaDeSesion(token, hora), ahora });
+    return antesDeActivar(this.sql, { grupo: grupoDeActivar(await this.huella(ip, hora), deLugar), ficha: await this.huellaDeSesion(token, hora), ahora });
   }
 
   /** Una sesión que el proveedor rechazó en una activación. */
-  async activarRechazo(ip: string, token: string): Promise<void> {
+  async activarRechazo(ip: string, token: string, deLugar = false): Promise<void> {
     const ahora = Date.now();
     const hora = horaUtc(ahora);
-    contarRechazoDeActivar(this.sql, { grupo: await this.huella(ip, hora), ficha: await this.huellaDeSesion(token, hora), ahora });
+    contarRechazoDeActivar(this.sql, { grupo: grupoDeActivar(await this.huella(ip, hora), deLugar), ficha: await this.huellaDeSesion(token, hora), ahora });
   }
 
   /**
@@ -703,6 +719,11 @@ export class Cupos extends DurableObject<Env> {
   /** Si el evento no tiene otra dueña que esta cuenta (ver `eventoLibre`). */
   async eventoLibre(cuenta: string, evento: string): Promise<boolean> {
     return eventoLibre(this.sql, { cuenta, evento, ahora: Date.now() });
+  }
+
+  /** Si ese evento de la cuenta ya se selló o tuvo su sala (ver `eventoUsado`). */
+  async eventoUsado(cuenta: string, evento: string, sorteoMs: number | null): Promise<boolean> {
+    return eventoUsado(this.sql, { cuenta, evento, sorteoMs, ahora: Date.now() });
   }
 
   /** La dueña del evento, o null si nadie lo tiene. */
@@ -797,7 +818,41 @@ export class Cupos extends DurableObject<Env> {
    * así el evento se vuelve a usar con el mismo archivo, pero solo en manos de quien lo organizaba.
    */
   async reservarCampana(evento: string, reemplazo: ReemplazoDeSala | null): Promise<ReservaDeEvento> {
-    return reservarEventoSql(this.sql, evento, Date.now(), reemplazo);
+    return reservarEventoSql(this.sql, evento, Date.now(), reemplazo, lugaresPrendidos(this.env));
+  }
+
+  /** Aparta el lugar de un evento antes de cobrarlo, o dice qué otros días tienen (`apartarLugar`). */
+  async apartarLugar(evento: EventoParaElLugar): Promise<RespuestaDelLugar> {
+    return apartarLugar(this.sql, { ...evento, ahora: Date.now(), porDia: CAMPANAS_POR_DIA });
+  }
+
+  /** El pago de ese evento ya se vio: su lugar y su texto quedan (`marcarLugarPagado`). */
+  async lugarPagado(evento: EventoParaElLugar, suma: string): Promise<void> {
+    marcarLugarPagado(this.sql, { ...evento, suma: BigInt(suma), ahora: Date.now() });
+  }
+
+  /** Lo que ya se vio pagado de ese evento desde esa cuenta (`sumaPagada`). */
+  async sumaPagada(cuenta: string, evento: string): Promise<string | null> {
+    return sumaPagada(this.sql, { cuenta, evento })?.toString() ?? null;
+  }
+
+  /** Tinkazo devolvió ese evento: queda anotado y suelta su día (`marcarDevuelto`). */
+  async marcarDevuelto(evento: string): Promise<void> {
+    marcarDevuelto(this.sql, { evento, ahora: Date.now() });
+  }
+
+  async fueDevuelto(evento: string): Promise<boolean> {
+    return fueDevuelto(this.sql, evento);
+  }
+
+  /** Quien organiza dejó ese evento sin pagar (`soltarSinPagar`). */
+  async soltarSinPagar(cuenta: string, evento: string): Promise<void> {
+    soltarSinPagar(this.sql, { cuenta, evento });
+  }
+
+  /** Los eventos de la cuenta que se empezaron y no llegaron a abrir (`sinAbrirDeLaCuenta`). */
+  async sinAbrir(cuenta: string): Promise<EventoSinAbrir[]> {
+    return sinAbrirDeLaCuenta(this.sql, { cuenta, ahora: Date.now() });
   }
 
   /**
@@ -808,6 +863,7 @@ export class Cupos extends DurableObject<Env> {
   async confirmarCampana(evento: string, reserva: string, sala: string, huella: string, c: CampanaFirmada): Promise<boolean> {
     const ahora = Date.now();
     const confirmada = confirmarEventoSql(this.sql, evento, { reserva, sala, huella, ahora, organizadora: c.organizadora });
+    if (confirmada) soltarLugar(this.sql, evento);
     if (confirmada && c.organizadora !== null) {
       const datos = leerDatosDeLista(c.texto);
       if (datos.ok) {
@@ -2538,6 +2594,7 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
       confirmarToma: (evento, gen) => cupos.confirmarToma(evento, gen),
       reescribirHuella: (evento, sala, huella) => cupos.reescribirHuella(evento, sala, huella),
       reservarCorreoDeToma: (evento) => cupos.reservarCorreoDeToma(evento),
+      ...(lugaresPrendidos(env) ? { sinAbrir: (cuenta: string) => cupos.sinAbrir(cuenta) } : {}),
     },
     sala: (id) => env.SALA.get(env.SALA.idFromName(id)),
     // Antes de leer, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
@@ -2546,7 +2603,51 @@ function depsDeTus(env: Env, ip: string, ahora: number): DepsDeTus {
     huellaDe: sha256Hex,
     avisoDeTomaPrendido: correoDeTomaPrendido(env),
     // Una inscripción que Tinkazo devolvió no entrega su archivo: se le pregunta al portero (solo lectura, falla abierta).
-    devuelto: (evento, texto) => eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, evento, texto, registrar),
+    devuelto: (evento, texto) => seDevolvio(depsDeDevueltos(env), evento, texto),
+  };
+}
+
+/** Con qué se sabe si un evento se devolvió. Lo anotado se lee y se escribe solo con los lugares prendidos (`lugar.ts`). */
+function depsDeDevueltos(env: Env): Pick<DepsDeActivar, "env" | "f" | "registrar"> & { topes: Pick<DepsDeActivar["topes"], "fueDevuelto" | "marcarDevuelto"> } {
+  const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+  const topes = lugaresPrendidos(env)
+    ? { fueDevuelto: (evento: string) => cupos.fueDevuelto(evento), marcarDevuelto: (evento: string) => cupos.marcarDevuelto(evento) }
+    : {};
+  return { env, f: (u, i) => fetch(u, i), registrar, topes };
+}
+
+/** Lo que activar (y con `deLugar`, apartar el lugar antes de cobrar) le pide a este Worker: los topes, el proveedor de cuentas y la red. */
+function depsDeActivar(env: Env, req: Request, deLugar = false): DepsDeActivar {
+  const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+  return {
+    env,
+    ahora: Date.now(),
+    ip: req.headers.get("CF-Connecting-IP") ?? "sin-ip",
+    f: (u, i) => fetch(u, i),
+    proveedor: pollarDeLaSala(env),
+    topes: {
+      ...depsDeDevueltos(env).topes,
+      antes: (ip, ficha) => cupos.activarAntes(ip, ficha, deLugar),
+      rechazo: (ip, ficha) => cupos.activarRechazo(ip, ficha, deLugar),
+      cuenta: (cuenta, evento) => cupos.activarCuenta(cuenta, evento),
+      anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
+      nota: (nota, evento, cuentas) => cupos.activarNota(nota, evento, cuentas),
+      formaDeLaNota: (nota, evento) => cupos.activarFormaDeLaNota(nota, evento),
+      // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
+      eventoLibre: async (cuenta, evento) => {
+        await barrerSalasViejas(puertoDeBarrido(env, cupos));
+        return cupos.eventoLibre(cuenta, evento);
+      },
+      guardarCampana: (campana) => cupos.guardarCampana(campana),
+      ...(lugaresPrendidos(env)
+        ? {
+            lugarPagado: (evento: EventoParaElLugar, suma: string) => cupos.lugarPagado(evento, suma),
+            sumaPagada: (cuenta: string, evento: string) => cupos.sumaPagada(cuenta, evento),
+            eventoUsado: (cuenta: string, evento: string, sorteoMs: number | null) => cupos.eventoUsado(cuenta, evento, sorteoMs),
+          }
+        : {}),
+    },
+    registrar,
   };
 }
 
@@ -3029,7 +3130,7 @@ const rutas = {
       // falla abierta. La que firma Tinkazo a mano no se mira: es la salida cuando se vuelve al mismo día y hora a propósito. Si el portero
       // no contesta, contesta mal o no tiene la ruta, se crea como siempre.
       const firmaAuto = llavePublicaAuto(env);
-      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await eventoDevueltoDeLaSala((u, i) => fetch(u, i), env, c.evento, c.texto, registrar))) {
+      if (verificarFirma(c.texto, c.firma, firmaAuto) && (await seDevolvio(depsDeDevueltos(env), c.evento, c.texto))) {
         return json({ error: "evento-devuelto" }, 409, h);
       }
       const vida = vidaDeCampana(env, req.url);
@@ -3067,6 +3168,23 @@ const rutas = {
       return json({ id: creada.id, token, vence: (creada.creadaEn ?? Date.now()) + vida }, 201, h);
     }
 
+    // Apartar el lugar del día antes de cobrar un evento. Con el interruptor apagado contesta 503 apagada y el panel sigue como siempre.
+    if (partes[0] === "v1" && partes[1] === "lugar" && partes.length === 2) {
+      const h = cors(origen, "POST, OPTIONS");
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
+      if (req.method !== "POST") return json({ error: "no-existe" }, 404, h);
+      if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
+      if (!lugaresPrendidos(env)) return json({ error: "apagada" }, 503, h);
+      const cuerpo = await leerJson(req, MAX_CUERPO_ACTIVAR);
+      const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
+      const r = await apartarLugarDeCampana(cuerpo, {
+        ...depsDeActivar(env, req, true),
+        apartar: (evento) => cupos.apartarLugar(evento),
+        soltarSinPagar: (cuenta, evento) => cupos.soltarSinPagar(cuenta, evento),
+      });
+      return json(r.cuerpo, r.estado, r.esperaS === undefined ? h : { ...h, "Retry-After": String(r.esperaS) });
+    }
+
     // Activar una campaña al pagar: la sala firma sola si la comisión del evento se pagó desde la cuenta de quien organiza.
     if (partes[0] === "v1" && partes[1] === "activar" && partes.length === 2) {
       const h = cors(origen, "POST, OPTIONS");
@@ -3075,29 +3193,7 @@ const rutas = {
       if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
       if (configDeActivar(env) === null) return json({ error: "apagada" }, 503, h);
       const cuerpo = await leerJson(req, MAX_CUERPO_ACTIVAR);
-      const cupos = env.CUPOS.get(env.CUPOS.idFromName("cupos"));
-      const r = await activarCampana(cuerpo, {
-        env,
-        ahora: Date.now(),
-        ip: req.headers.get("CF-Connecting-IP") ?? "sin-ip",
-        f: (u, i) => fetch(u, i),
-        proveedor: pollarDeLaSala(env),
-        topes: {
-          antes: (ip, ficha) => cupos.activarAntes(ip, ficha),
-          rechazo: (ip, ficha) => cupos.activarRechazo(ip, ficha),
-          cuenta: (cuenta, evento) => cupos.activarCuenta(cuenta, evento),
-          anotar: (cuenta, evento) => cupos.activarAnotar(cuenta, evento),
-          nota: (nota, evento, cuentas) => cupos.activarNota(nota, evento, cuentas),
-          formaDeLaNota: (nota, evento) => cupos.activarFormaDeLaNota(nota, evento),
-          // Antes de decir de quién es un evento, se mira de quién son las salas anteriores a la dueña (hasta 10 por pedido).
-          eventoLibre: async (cuenta, evento) => {
-            await barrerSalasViejas(puertoDeBarrido(env, cupos));
-            return cupos.eventoLibre(cuenta, evento);
-          },
-          guardarCampana: (campana) => cupos.guardarCampana(campana),
-        },
-        registrar,
-      });
+      const r = await activarCampana(cuerpo, depsDeActivar(env, req));
       return json(r.cuerpo, r.estado, r.esperaS === undefined ? h : { ...h, "Retry-After": String(r.esperaS) });
     }
 
