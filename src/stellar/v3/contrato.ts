@@ -137,8 +137,9 @@ export async function pedirRpc(red: RedV3, metodo: string, params?: unknown): Pr
     const otro = lista[(lista.indexOf(url) + 1) % lista.length];
     if (!noSirveElRpc(e) || otro === undefined || otro === url) throw e;
     const r = await pedirA(otro, metodo, params);
-    // Con el RPC fijado por un envío, el cambio queda pendiente para cuando se suelte.
-    red.rpc.cambiar(e instanceof Error ? e.message.slice(0, 80) : "fallo");
+    // Con el RPC fijado por un envío, el cambio queda pendiente para cuando se suelte. Si otro pedido ya cambió, cambiar de nuevo volvería
+    // al que no sirve.
+    if (red.rpc.actual() === url) red.rpc.cambiar(e instanceof Error ? e.message.slice(0, 80) : "fallo");
     return r;
   }
 }
