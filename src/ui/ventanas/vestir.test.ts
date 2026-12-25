@@ -799,6 +799,21 @@ describe("Mis sorteos", () => {
     expect(l.querySelector(".vn-escena")).toBeNull();
     anotarSelloEnCurso(false);
     vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
+    // Lo de las tarjetas baja aparte, apenas están las ventanas (#854).
+    await vi.dynamicImportSettled();
+    expect(l.querySelectorAll(".vn-escena")).toHaveLength(3);
+  });
+
+  it("si lo de las tarjetas llega con un sorteo empezado, espera a que termine", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const l = await lista();
+    vestir();
+    anotarSelloEnCurso(true);
+    await vi.dynamicImportSettled();
+    vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS * 2);
+    expect(l.querySelector(".vn-escena")).toBeNull();
+    anotarSelloEnCurso(false);
+    vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
     expect(l.querySelectorAll(".vn-escena")).toHaveLength(3);
   });
 

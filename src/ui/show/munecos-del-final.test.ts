@@ -28,6 +28,9 @@ import { crearGentio } from "./gentio";
 import { anotarFiesta, anotarMundo, type FiestaAbierta } from "../../games/tres/fiesta/puente";
 import { BAJO_LA_PLACA, DORA_S, DORADO, GRANDE, LE_SOBRA, ladoDelDorado } from "./munecos-del-final";
 import { montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 const NOMBRES = ["Ana Quispe", "Beto Rojas", "Nora Flores", "Luz Vargas"], claves = crearGentio(NOMBRES).todos.map((q) => q.clave as string);
 const lienzo = (lado = 128): HTMLCanvasElement => Object.assign(document.createElement("canvas"), { width: lado, height: lado });

@@ -66,6 +66,7 @@ async function armar(lista: readonly string[], conLaFila = true): Promise<{ app:
   ficha.conectarVitrina(acciones);
   ficha.iniciarFicha();
   const momentos = await import("../momentos/momentos"), mundo = await import("../mundo/mundo");
+  await (await import("../mundo/despues-aparte")).bajarLoDeDespues();
   momentos.montarMomentos();
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   await escribir(lista);

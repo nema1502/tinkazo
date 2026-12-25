@@ -64,6 +64,8 @@ export interface PantallaDelShow {
   noEstaba(quien: { nombre: string; premio: string } | null): void;
   /** El resultado de un Amigo secreto: la lista de personas con su enlace, sin decir a quién le toca quién. */
   amigo(volverA: HTMLButtonElement): boolean;
+  /** Si para ver a todos juntos falta algo por bajar, lo baja (`varios.ts`). Termina también si no llegó. */
+  loQueFalta?(): Promise<void>;
 }
 
 /** La lista del show que viene, si ya se sabe. */
