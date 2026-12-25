@@ -40,6 +40,7 @@
  * Solo en mainnet con ALTAS=1 y el secreto SALA_SECRETO, lo llama la sala de las campañas (cabecera x-sala-secreto), ver `acceso-organizadora.ts`:
  *   POST /v1/alta/organizadora {"cuenta","evento"}   admite a quien organiza una campaña con su comisión pagada, con sus sorteos de la campaña
  *        200 {ok:true, ya}   Sin el secreto cargado contesta 503 apagada. Idempotente por evento. 409 evento-devuelto si Tinkazo devolvió su inscripción.
+ *   POST /v1/alta/ganadora   quién ganó en un evento pagado, y si la red ya muestra su premio (`acceso-ganadora.ts`).
  *   POST /v1/alta/organizadora/devuelto {"evento"}   solo lectura: 200 {devuelto:boolean}. La sala lo pregunta al recuperar una campaña y al crear su sala.
  *
  * Con la clave de administración (Authorization: Bearer <ADMIN_TOKEN>):
@@ -89,10 +90,12 @@
  */
 import { DurableObject } from "cloudflare:workers";
 import { type PedidoDeOrganizadora, atenderEventoDevuelto, atenderOrganizadora } from "./acceso-organizadora";
+import { atenderGanadora } from "./acceso-ganadora";
 import { type AccionAdmin, Administracion, atenderAdmin } from "./admin";
 import { Altas } from "./altas";
 import { AltasPagadas } from "./altas-pagadas";
 import { AltasPorPremio } from "./altas-premio";
+import { type Anotada, type AvisoDeGanadora, Ganadoras, type PremioDicho } from "./ganadoras";
 import { registrador } from "./registrador";
 import { Cobros, type Conversion, LectorDeCobros, VIGILAR_DESPUES_MS, VigilanteDeCobros } from "./cobros";
 import { ComprasQr } from "./compras";
@@ -109,7 +112,7 @@ import { atenderPagoClasico } from "./pagos-ruta";
 import { type PorteroDePagos, armarPorteroDePagos, pagosPrendidos, vueltaDeAlarma } from "./pagos-servicio";
 import { UsoDePagos } from "./pagos-uso";
 import { Planes } from "./plan";
-import { type Pollar, pollarDe } from "./pollar";
+import { ESPERA_CREDITOS_MS, type Pollar, pollarDe } from "./pollar";
 import { PorIp, cupoPorHora } from "./por-ip";
 import { RpcRed } from "./red";
 import { type AccionAlta, type AccionCompra, type AccionPago, type PedidoAlta, PuertaAltas, atenderAlta, atenderCarga, memoriaEnAjustes } from "./rutas-altas";
@@ -205,6 +208,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
   private altasPremio: AltasPorPremio | null = null;
   /** El evento pagado detrás de cada cuenta de premio: solo con `ALTAS_PREMIO_SOLO_EMPRESA` prendida, si no null. */
   private altasPagadas: AltasPagadas | null = null;
+  /** Quién ganó en un evento pagado, según la sala. */
+  private ganadoras: Ganadoras | null = null;
   /** Si alguna forma de pago está prendida en la configuración: con todo apagado, el exporte no suma las tablas vacías de los pagos. */
   private pagosEnConfig = false;
   /**
@@ -287,6 +292,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Lo que vale plata se escribe todo o nada: `transactionSync` del objeto.
     this.sql = { exec: (consulta, ...enlaces) => sql.exec(consulta, ...enlaces), transaccion: (fn) => ctx.storage.transactionSync(fn) };
     this.cupos = new Cupos(this.sql);
+    // Lo apartado para quien pagó su evento, solo con su variable: apagado no crea ninguna tabla.
+    if (!this.cupos.usarApartado(segunSusTablas(leerConfig(env), this.cupos.eventos.listos()).apartar)) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["tablas-apartado"] }));
     // Con el contrato del sorteo de la configuración: las filas vivas sin contrato (de antes de `sellos_llave.contrato`) lo toman.
     this.tablasLlave = crearTablasDeLlave(this.sql, { contrato: leerConfig(env).contractId, registrar });
     this.rentaLista = crearTablaDeRenta(this.sql, registrar);
@@ -757,7 +764,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const duenoDeLlave = (cuenta: string): string | null => (this.tablasLlave.sinCierre ? null : duenoDeLaCuenta(this.sql, cuenta));
     // Un lector por RPC, para volver a probar un sello con la llave que entró tarde con otro RPC de la lista (paquete D).
     const redesSueltas = cfg.rpcUrls.map((url) => new RpcRed([url]));
-    this.portero = new Portero(cfg, this.cupos, red, this.firmante, cuentaPatrocinadoraDe(this.env), () => Date.now(), () => void this.programar(), registrar, planes, sorteadora, duenoDeLlave, redesSueltas);
+    this.portero = new Portero(cfg, this.cupos, red, this.firmante, cuentaPatrocinadoraDe(this.env), () => Date.now(), () => void this.programar(), registrar, planes, sorteadora, duenoDeLlave, redesSueltas, async () => this.pollar?.creditosPronto(ESPERA_CREDITOS_MS) ?? { ok: false }, (ahora) => this.puerta?.prometidoAparte(ahora) ?? 0);
     if (cfg.red === "mainnet") {
       // El último saldo de créditos vive en los ajustes: si el objeto arranca de nuevo con Pollar caído, sigue valiendo sus 10 minutos.
       const pollar = pollarDe({ secreto: this.env.POLLAR_SECRETO, appId: cfg.pollarAppId, fetch: (u, i) => fetch(u, i), registrar, memoriaCreditos: memoriaEnAjustes(this.cupos) });
@@ -771,6 +778,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         secretoCorreo && pollar
           ? { sql: this.sql, ficha: (u) => pollar.fichaDelRegalo(u, "conciliar-huella"), huellaDe: (c) => huellaDeCorreo(c, secretoCorreo), turno: this.turnoDeFichas, reloj: () => Date.now(), registrar }
           : null;
+      this.ganadoras = new Ganadoras(this.sql);
       // Los pagos de premios y los retiros: sus tablas y su portero, cada uno con su try/catch (lo nuevo no tumba a los sellos).
       this.armarPagos(cfg, red, this.portero);
       // La tabla del alta de quien ganó, igual: apagada o no, se crea sin poder tumbar nada.
@@ -826,6 +834,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         compras,
         pagos: this.usoPagos,
         altasPremio: this.altasPremio,
+        ganadoras: this.ganadoras,
         altasPagadas: this.altasPagadas,
         cuentaPatrocinadora: cuentaPatrocinadoraDe(this.env),
         ...(leerElSorteo ? { leerSorteo: leerElSorteo } : {}),
@@ -894,6 +903,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       else if (quedan > 0) await this.programarConciliador();
     }
     await this.identidad.arrancar();
+    await this.limpiarGanadoras();
     return this.portero;
   }
 
@@ -1035,6 +1045,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
         cfg,
         uso,
         cupos: this.cupos,
+        ganadoras: this.ganadoras,
         red,
         redesSueltas: cfg.rpcUrls.map((url) => new RpcRed([url])),
         pedirHorizon: haciaHorizon((u, i) => fetch(u, i)),
@@ -1290,6 +1301,21 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     await this.vueltaDeQrBanco();
     // Las revisiones abiertas y los borrados pendientes de `identidad/`, al final de todo. Nunca lanza. Sin nada pendiente, no hace nada.
     await this.identidad.vuelta();
+    await this.limpiarGanadoras();
+  }
+
+  /**
+   * Borra a quienes ganaron y ya pasaron su plazo, también de sus pagos, y pide la alarma para la próxima vez. Sin ninguna fila no pide nada.
+   * Nunca lanza.
+   */
+  private async limpiarGanadoras(): Promise<void> {
+    try {
+      const cuando = this.ganadoras?.purgar(Date.now()) ?? null;
+      if (cuando !== null) await this.adelantarAlarma(Math.max(cuando, Date.now() + 1_000));
+      if (this.ganadoras?.disponible() && this.usoPagos?.disponible()) this.usoPagos.olvidarCampanas();
+    } catch (e) {
+      registrar("error-interno", { donde: "limpiar-ganadoras", error: e instanceof Error ? e.name : "desconocido" });
+    }
   }
 
   /** Lo de siempre de la alarma: con el correo y los cobros, cuándo volver por lo que quedó en el aire, y lo pide. */
@@ -1348,11 +1374,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    * `POST /v1/patrocinio/pago` (solo mainnet): la comisión de la red de un pago de premio o de un retiro. Cualquier error que se
    * escape sale como 500 `interno`, con `pudoSalir` según el hash del sobre: verdadero solo si ese pago sigue reservado o enviado.
    */
-  async pagoClasico(forma: FormaDePago, xdr: string): Promise<Respuesta> {
+  async pagoClasico(forma: FormaDePago, xdr: string, campana: PremioDicho | null = null): Promise<Respuesta> {
     try {
       await this.obtener();
       if (!this.pagos) return { estado: 503, cuerpo: { motivo: "apagado", forma, detalle: "config", pudoSalir: false } };
-      return await this.pagos.procesar(forma, xdr);
+      return await this.pagos.procesar(forma, xdr, campana);
     } catch (e) {
       registrar("error-interno", { donde: "pago-clasico", error: e instanceof Error ? e.name : "desconocido" });
       return { estado: 500, cuerpo: { motivo: "interno", pudoSalir: this.pagos?.pudoSalir(xdr) ?? false } };
@@ -1392,6 +1418,25 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       registrar("error-interno", { donde: "organizadora", error: e instanceof Error ? e.name : "desconocido" });
       return { estado: 500, cuerpo: { motivo: "interno" } };
     }
+  }
+
+  /** `POST /v1/alta/ganadora` (solo mainnet): lo que dice la sala de quien ganó, o null si no hay dónde anotarlo. El secreto ya lo miró el Worker. */
+  async ganadora(aviso: AvisoDeGanadora): Promise<Anotada | null> {
+    await this.obtener();
+    if (!this.ganadoras?.disponible()) return null;
+    if (!aviso.mandado) {
+      const como = this.ganadoras.anotar(aviso, Date.now());
+      await this.limpiarGanadoras();
+      return como;
+    }
+    this.ganadoras.mandada(aviso, Date.now());
+    return "ok";
+  }
+
+  /** Si hoy se le puede cobrar otro evento a una empresa (`APARTAR_PAGADO`). Lo mira la sala antes de cobrar. */
+  async cabeOtroEvento(premios?: number): Promise<boolean> {
+    await this.obtener();
+    return this.puerta ? this.puerta.cabeOtroEvento(premios) : true;
   }
 
   /** `POST /v1/alta/organizadora/devuelto` (solo mainnet): si la inscripción de un evento se devolvió. Solo lee. El secreto ya lo miró el Worker. */
@@ -1718,7 +1763,13 @@ export default {
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.
     if (url.pathname === "/v1/alta/organizadora" && env.RED === "mainnet") {
-      const r = await atenderOrganizadora(request, leerConfig(env), env.SALA_SECRETO, (pedido) => objeto.organizadora(pedido));
+      const cfg = leerConfig(env);
+      const r = await atenderOrganizadora(request, cfg, env.SALA_SECRETO, (pedido) => objeto.organizadora(pedido), cfg.apartar ? (premios) => objeto.cabeOtroEvento(premios) : undefined);
+      if (r) return r;
+    }
+    // Quién ganó en un evento pagado: también lo dice la sala, con el mismo secreto.
+    if (url.pathname === "/v1/alta/ganadora") {
+      const r = await atenderGanadora(request, leerConfig(env), env.SALA_SECRETO, (aviso) => objeto.ganadora(aviso));
       if (r) return r;
     }
     // La pregunta de solo lectura de la sala, con el mismo secreto: si la inscripción de un evento se devolvió.
@@ -1768,7 +1819,7 @@ export default {
     // Los pagos de premios y retiros, también solo en mainnet y con alguna forma prendida: si no, la ruta no existe y el pedido
     // sigue de largo hasta el 404 del final, como siempre.
     if (url.pathname === "/v1/patrocinio/pago" && env.RED === "mainnet") {
-      const r = await atenderPagoClasico(request, leerConfig(env), pagoClasicoPorIp, (forma, xdr) => objeto.pagoClasico(forma, xdr));
+      const r = await atenderPagoClasico(request, leerConfig(env), pagoClasicoPorIp, (forma, xdr, campana) => objeto.pagoClasico(forma, xdr, campana));
       if (r) return r;
     }
 

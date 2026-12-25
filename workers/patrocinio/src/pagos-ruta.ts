@@ -1,11 +1,13 @@
 /**
  * La puerta del Worker para los pagos clásicos, sin Cloudflare (se prueba en Node):
  *
- *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro", "xdr": "<el sobre firmado, en base64>"}
+ *   POST /v1/patrocinio/pago   {"forma": "premio" | "retiro", "xdr": "<el sobre firmado, en base64>", "evento"?: "<la campaña>", "puesto"?: n}
+ *        `evento` y `puesto`: el pago es ese premio de esa campaña. Suelta lo que se apartó para él (`apartado.ts`) y, si la sala avisó
+ *        quién lo ganó, sale como premio (`PorteroDePagos.elDeCampana`). Un evento que no se entiende es como no decir nada.
  *        200 {hash, forma, vence, status, estado}
  *        503 {motivo:"apagado"|"fondo"}   400 {motivo:"cuerpo"|"no-permitida"|"fallaria"|"rechazada"}
- *        403 {motivo:"origen"|"cuenta-ajena"|"sorteo-ajeno"|"no-es-nuestro"|"destino-frenado"}
- *        409 {motivo:"sin-sortear"|"cupo-sorteo"|"puesto-usado"|"otro-en-curso"}
+ *        403 {motivo:"origen"|"cuenta-ajena"|"sorteo-ajeno"|"no-es-nuestro"|"destino-frenado"|"sin-premio"}
+ *        409 {motivo:"va-como-premio"|"sin-sortear"|"cupo-sorteo"|"puesto-usado"|"otro-en-curso"}
  *        429 {motivo:"cupo-ip"|"cupo-cuenta"}   502 {motivo:"red"}   405 {motivo:"metodo"}
  *
  * Solo en la red principal y con alguna de las dos formas prendida (`PAGOS_PREMIO` o `RETIROS`): fuera de eso devuelve null y la
@@ -15,8 +17,10 @@
  * `/v1/patrocinio`. Tiene su propio contador de pedidos por dirección, aparte del de los sellos: gastar uno no le gasta al otro.
  * Lo que decide quién paga y cuánto es el portero de los pagos (`pagos-servicio.ts`).
  */
+import { leerEventoDelPedido } from "./acceso-organizadora";
 import type { Config } from "./config";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
+import type { PremioDicho } from "./ganadoras";
 import { cors, json, origenPermitido } from "./http";
 import type { FormaDePago } from "./pagos-lista";
 import type { PorIp } from "./por-ip";
@@ -24,6 +28,13 @@ import type { Respuesta } from "./servicio";
 
 /** Lo más que se acepta de cuerpo: un pago firmado pesa menos de 2 KB. */
 export const MAX_CUERPO_PAGO = 8 * 1024;
+
+/** De qué premio de una campaña dice el sitio que es el pago, o null si no lo dice bien: entonces es un pago como los de siempre. */
+function leerPremioDicho(cuerpo: unknown): PremioDicho | null {
+  const evento = leerEventoDelPedido(cuerpo);
+  const { puesto } = cuerpo as { puesto?: unknown };
+  return evento === null ? null : { evento, puesto: typeof puesto === "number" && Number.isSafeInteger(puesto) && puesto >= 0 ? puesto : null };
+}
 
 /**
  * Atiende un pedido de `/v1/patrocinio/pago`, o devuelve null si esta ruta no existe en esta configuración. `llamar` es el
@@ -33,7 +44,7 @@ export async function atenderPagoClasico(
   request: Request,
   cfg: Config,
   porIp: PorIp,
-  llamar: (forma: FormaDePago, xdr: string) => Promise<Respuesta>,
+  llamar: (forma: FormaDePago, xdr: string, campana: PremioDicho | null) => Promise<Respuesta>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet" || !(cfg.pagosPremio || cfg.retiros)) {
     return null;
@@ -76,7 +87,7 @@ export async function atenderPagoClasico(
   }
   // Cualquier excepción que se nos escape sale como 500 con cuerpo y CORS, no como el error pelado de Cloudflare.
   try {
-    const r = await llamar(forma, xdr);
+    const r = await llamar(forma, xdr, leerPremioDicho(cuerpo));
     return json(r.cuerpo, r.estado, cabeceras);
   } catch {
     return json({ motivo: "interno" }, 500, cabeceras);

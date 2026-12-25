@@ -80,6 +80,9 @@ export const PENDIENTES_POR_VUELTA = 50;
 
 const HORA_MS = 3_600_000;
 
+/** Lo que ocupa el lugar del contrato en la fila del premio de una campaña: su sorteo es el evento. Nunca es la dirección de un contrato. */
+export const CONTRATO_DE_CAMPANA = "campana";
+
 // Los ajustes en caliente, en la tabla `ajustes` de `cupos.ts`. Los escribe administración sin desplegar. Cada tope tiene techo.
 
 /** El presupuesto de las comisiones de los pagos, en stroops. Techo: `TECHO_TOPE_PAGOS_STROOPS`. */
@@ -854,20 +857,36 @@ export class UsoDePagos {
   // ---------- limpieza y exportación ----------
 
   /**
-   * Borra lo cerrado que pasó de `PURGA_USO_MS`, salvo los premios que entraron bien (el comprobante los busca por su nota).
+   * Borra lo cerrado que pasó de `PURGA_USO_MS`, salvo los premios de un sorteo que entraron bien (el comprobante los busca por su nota).
    * Lo que sigue en el aire no se toca. `retiros_cobrados` no se purga nunca: es lo que reconoce el costo de cada pago.
    */
   purgar(ahora: number): void {
     this.sql.exec(
-      `DELETE FROM pagos_portero WHERE creado < ? AND estado NOT IN ${EN_EL_AIRE} AND NOT (forma = 'premio' AND estado = 'ok')`,
+      `DELETE FROM pagos_portero WHERE creado < ? AND estado NOT IN ${EN_EL_AIRE} AND NOT (forma = 'premio' AND estado = 'ok' AND contrato IS NOT '${CONTRATO_DE_CAMPANA}')`,
       ahora - PURGA_USO_MS,
     );
   }
 
-  /** Las dos tablas tal como están, para el exporte semanal. Con la huella del destino y nunca su dirección. */
+  /**
+   * Los pagos de una campaña que ya se borró de `ganadoras` (`Ganadoras.purgar`) sueltan de qué evento y qué puesto eran y a quién fueron: los
+   * Términos dicen que eso se borra 8 días después del sorteo, y la fila se guarda 35. Queda como la de un retiro. Una que sigue en el aire
+   * espera: con esos datos se da su premio por mandado. La alarma vuelve a pasar cuando se cierra.
+   */
+  olvidarCampanas(): void {
+    this.sql.exec(
+      `UPDATE pagos_portero SET sorteo = NULL, puesto = NULL, destino_huella = NULL WHERE contrato = '${CONTRATO_DE_CAMPANA}' AND sorteo IS NOT NULL ` +
+        `AND estado NOT IN ${EN_EL_AIRE} AND NOT EXISTS (SELECT 1 FROM ganadoras g WHERE g.evento = pagos_portero.sorteo AND g.puesto = pagos_portero.puesto)`,
+    );
+  }
+
+  /**
+   * Las dos tablas, para el exporte semanal. Con la huella del destino y nunca su dirección. Del premio de una campaña no van el evento, el
+   * puesto ni esa huella: una copia los guardaría más de lo que dicen los Términos.
+   */
   exportar(): { pagos_portero: Array<Record<string, unknown>>; retiros_cobrados: Array<Record<string, unknown>> } {
+    const sinDecirCual = { sorteo: null, puesto: null, destino_huella: null };
     return {
-      pagos_portero: this.filas("SELECT * FROM pagos_portero ORDER BY creado, hash"),
+      pagos_portero: this.filas("SELECT * FROM pagos_portero ORDER BY creado, hash").map((f) => (f.contrato === CONTRATO_DE_CAMPANA ? { ...f, ...sinDecirCual } : f)),
       retiros_cobrados: this.filas("SELECT * FROM retiros_cobrados ORDER BY ms, hash"),
     };
   }

@@ -6,6 +6,7 @@ import { type NetworkName, network } from "../stellar/config";
 import { type ModoDeRampa, modoDeRampa, votoPorContenido } from "../stellar/cuenta-config";
 import { esDeRed } from "../stellar/errores";
 import { passphraseDe } from "../stellar/oficiales";
+import type { PremioDeCampana } from "../stellar/pago-portero";
 import { esDireccionG } from "../stellar/pagos";
 import { mandarPago } from "../stellar/pagos-envio";
 import {
@@ -206,6 +207,8 @@ export interface DatosDelEnvio {
   apartado?: string;
   /** Es el premio de una campaña: su costo es el de mandar un premio, no el de un retiro. */
   envio?: true;
+  /** De qué evento y de qué puesto es: el servicio de comisiones guardó con qué mandarlo, y con esto sabe cuál salió. */
+  premio?: PremioDeCampana;
 }
 
 /** El premio puesto, para saber su costo: lo que tiene la cuenta, lo que tiene que llegar y los premios que faltan mandar. */
@@ -327,7 +330,7 @@ type BilleteraQueRetira = Pick<SubmittingWallet, "retirar">;
  */
 async function retirarCon(w: BilleteraQueRetira, xdr: string, origen: string, datos: DatosDelEnvio | undefined): Promise<ResultadoDelEnvio> {
   if (!datos || datos.origen !== origen || typeof w.retirar !== "function") return "no-salio";
-  const r = await w.retirar(xdr, { destino: datos.destino, sale: datos.monto, nota: datos.nota, ...(datos.envio ? { envio: true as const } : {}) }).catch((): null => null);
+  const r = await w.retirar(xdr, { destino: datos.destino, sale: datos.monto, nota: datos.nota, ...(datos.envio ? { envio: true as const } : {}), ...(datos.premio ? { premio: datos.premio } : {}) }).catch((): null => null);
   if (r === null || r.estado === "incierto") return "en-curso";
   // La billetera puede contestar por otro envío suyo que seguía en camino: ese no dice nada de este premio.
   if (r.estado === "salio" && datos.apartado !== undefined && r.hash !== datos.apartado) return "en-curso";
@@ -526,7 +529,7 @@ function textoDeListo(datos: DatosDelEnvio): string {
  * `alSoltar` avisa una vez que esta ventana ya no usa la cuenta: al cerrarse o, si se cerró con un envío saliendo, cuando ese envío termina.
  */
 export function abrirMandar(
-  o: { address: string; saldo: bigint; llega?: bigint; para?: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; alSoltar?: () => void },
+  o: { address: string; saldo: bigint; llega?: bigint; para?: string; quedan?: PremiosQueQuedan; enSala?: PremioParaMandar; premio?: PremioDeCampana; alSoltar?: () => void },
   parcial: Partial<DepsDeMandar> = {},
 ): void {
   if (!mandarPermitido()) return;
@@ -1001,7 +1004,7 @@ export function abrirMandar(
     decir(t("saldoMandarEnCurso"));
     estado.enviando = true;
     pintar();
-    const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota, ...(premio === null ? {} : { envio: true as const }) };
+    const datos: DatosDelEnvio = { red: deps.red, origen: o.address, destino: estado.destino, monto: estado.monto, nota: estado.nota, ...(premio === null ? {} : { envio: true as const, ...(o.premio ? { premio: o.premio } : {}) }) };
     const costo = costoVigente();
     let cambio = false;
     mandando = true;

@@ -9,7 +9,7 @@ const aTextoJson = (x) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? 
 
 /**
  * La herramienta para devolver una inscripción sin perder: primero el portero quita los sorteos sin usar, después dice cuánto
- * devolver de cada pago (lo pagado menos la parte de los sorteos ya usados). Con la red y el portero de mentira.
+ * devolver de cada pago. Casi todos los casos van con un pago de antes, que dio 3 sorteos (`varios`). Con la red y el portero de mentira.
  */
 
 const modulos = { comision, red };
@@ -19,7 +19,7 @@ const OTRA = cuentaDePrueba(6);
 const EVENTO = "mi-campana-ab12-2026-12-05-1800";
 const NOTA = comision.notaDeLaComision(EVENTO);
 const AHORA = Date.parse("2026-12-01T12:00:00Z");
-const O = { archivo: "x.json", mirar: false, json: false, ref: "devolucion-0001", cuenta: RECIBE, base: "https://pm.tinkazo.app" };
+const O = { archivo: "x.json", mirar: false, json: false, ref: "devolucion-0001", lista: "sellada", varios: true, cuenta: RECIBE, base: "https://pm.tinkazo.app" };
 
 const pago = (monto, de = ORGANIZADORA, ficha = "10", cuando = "2026-11-30T15:00:00Z") => ({
   type: "payment",
@@ -63,19 +63,22 @@ function mundo(registros, portero = { estado: 200, cuerpo: { ok: true, repetido:
 const correr = (m, o = O) => informe(o, { evento: EVENTO, organizadora: ORGANIZADORA }, { modulos, fetch: m.fetch, pedirPortero: m.pedirPortero, ahora: AHORA });
 
 describe("cuánto se devuelve", () => {
-  it("sin sorteos usados, todo; con 1 de 3, dos tercios al centavo hacia abajo; con todos, nada", () => {
-    const tres = 30_000_000n;
-    expect(aDevolver(tres, 3, 0)).toBe(tres);
-    expect(aDevolver(tres, 3, 1)).toBe(20_000_000n);
-    expect(aDevolver(tres, 3, 3)).toBe(0n);
-    // 5,40 con 1 de 3 usado: 3,60.
-    expect(aDevolver(54_000_000n, 3, 1)).toBe(36_000_000n);
-    // 5 con 2 de 3 usados: 1,666... baja a 1,66.
-    expect(aDevolver(50_000_000n, 3, 2)).toBe(16_600_000n);
+  it("sin sellar la lista se devuelve entero, diga lo que diga el portero. Sellada, nada si el pago dio un solo evento o ninguno", () => {
+    const pagado = 49_900_000n;
+    for (const [dados, usados] of [[0, 0], [1, 0], [1, 1], [3, 0], [3, 1], [3, 3]]) expect(aDevolver(pagado, dados, usados, "sin-sellar"), `${dados} ${usados}`).toBe(pagado);
+    // Con 0 usados se pudo sellar con otro sorteo de la cuenta, y con 0 dados, con los que se le dieron a mano.
+    for (const [dados, usados] of [[0, 0], [1, 0], [1, 1]]) expect(aDevolver(pagado, dados, usados, "sellada"), `${dados} ${usados}`).toBe(0n);
   });
 
-  it("sin acceso dado (la sala nunca la activó) se devuelve el pago entero", () => {
-    expect(aDevolver(30_000_000n, 0, 0)).toBe(30_000_000n);
+  it("un pago de antes, que dio 3: sin sorteos usados, todo; con 1 de 3, dos tercios al centavo hacia abajo; con todos, nada", () => {
+    const tres = 30_000_000n;
+    expect(aDevolver(tres, 3, 0, "sellada")).toBe(tres);
+    expect(aDevolver(tres, 3, 1, "sellada")).toBe(20_000_000n);
+    expect(aDevolver(tres, 3, 3, "sellada")).toBe(0n);
+    // 5,40 con 1 de 3 usado: 3,60.
+    expect(aDevolver(54_000_000n, 3, 1, "sellada")).toBe(36_000_000n);
+    // 5 con 2 de 3 usados: 1,666... baja a 1,66.
+    expect(aDevolver(50_000_000n, 3, 2, "sellada")).toBe(16_600_000n);
   });
 });
 
@@ -88,6 +91,40 @@ describe("el informe", () => {
     expect(i.suma).toBe(30_000_000n);
     expect(i.devolver).toBe(20_000_000n);
     expect(textoDelInforme(i)).toContain("A devolver, a la cuenta de cada pago y con la misma nota: 2,00");
+  });
+
+  it("con la lista sellada y un solo evento no se toca el portero: marcarlo no se deshace, y no hay nada que devolver", async () => {
+    const m = mundo([pago("4.9900000")]);
+    const hecha = await correr(m, { ...O, varios: false });
+    expect(m.pedirPortero).not.toHaveBeenCalled();
+    expect(hecha).toMatchObject({ salida: SALIDA.listo, portero: null, devolver: 0n, falta: 0n });
+    expect(textoDelInforme(hecha)).toContain("No se tocó el portero");
+    expect(textoDelInforme(hecha)).toContain("Falta devolver: 0,00");
+  });
+
+  it("sin sellar se devuelve entero, también si el portero dice usado: fue una prueba", async () => {
+    for (const cuerpo of [{ dados: 1, usados: 1, quitados: 0 }, { dados: 1, usados: 0, quitados: 1 }, { dados: 0, usados: 0, quitados: 0 }, { dados: 3, usados: 1, quitados: 2 }]) {
+      const m = mundo([pago("4.9900000")], { estado: 200, cuerpo: { ok: true, repetido: false, ...cuerpo } });
+      const i = await correr(m, { ...O, lista: "sin-sellar", varios: false });
+      expect(m.pedirPortero).toHaveBeenCalledTimes(1);
+      expect(i, JSON.stringify(cuerpo)).toMatchObject({ salida: SALIDA.listo, devolver: 49_900_000n, falta: 49_900_000n });
+    }
+  });
+
+  it("si se pidió como de varios y el portero dice que dio uno solo, con la lista sellada no se devuelve nada", async () => {
+    const i = await correr(mundo([pago("4.9900000")], { estado: 200, cuerpo: { ok: true, repetido: false, dados: 1, usados: 0, quitados: 1 } }));
+    expect(i).toMatchObject({ salida: SALIDA.listo, devolver: 0n });
+  });
+
+  it("con --ref hay que decir siempre si la lista se selló, y --varios va solo con la sellada", () => {
+    const con = (...mas) => leerOpciones(["c.json", "--ref", "d-1", "--cuenta", RECIBE, ...mas]);
+    expect(con("--lista", "sin-sellar")).toMatchObject({ lista: "sin-sellar", varios: false });
+    expect(con("--lista", "sellada")).toMatchObject({ lista: "sellada", varios: false });
+    expect(con("--lista", "sellada", "--varios")).toMatchObject({ lista: "sellada", varios: true });
+    expect(con().error).toMatch(/--lista/);
+    expect(con("--lista", "no").error).toMatch(/--lista/);
+    expect(con("--lista", "sin-sellar", "--varios").error).toMatch(/--varios/);
+    expect(leerOpciones(["c.json", "--mirar", "--cuenta", RECIBE])).toMatchObject({ mirar: true, lista: null });
   });
 
   it("dos pagos del mismo evento (el tamaño chico y la diferencia al agrandar): la parte sale de cada uno, a quien lo mandó", async () => {
@@ -327,9 +364,9 @@ describe("el informe", () => {
 
   it("avisa que el portero cuenta solo los usados de este acceso, con --mirar y con --ref", async () => {
     const mirar = await correr(mundo([pago("3.0000000")]), { ...O, mirar: true, ref: null });
-    expect(textoDelInforme(mirar)).toContain("mirá que el evento no haya sorteado");
+    expect(textoDelInforme(mirar)).toContain("mirá que la lista de esta campaña no se haya sellado");
     const ref = await correr(mundo([pago("3.0000000")]));
-    expect(textoDelInforme(ref)).toContain("mirá que el evento no haya sorteado");
+    expect(textoDelInforme(ref)).toContain("mirá que la lista de esta campaña no se haya sellado");
     expect(ref.aviso).toBe(AVISO_DE_USADOS);
   });
 

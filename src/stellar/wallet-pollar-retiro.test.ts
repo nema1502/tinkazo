@@ -336,8 +336,20 @@ describe("lo que se pregunta al servicio antes de firmar", () => {
       expect(veces("signTx")).toBe(0);
       laFirmaSale(t);
       servicio.respuestas = [tomado(t)];
-      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true })).toEqual({ estado: "salio", hash: hashDe(t) });
-      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t) }]);
+      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true, premio: { evento: "evento-uno", puesto: 0 } })).toEqual({ estado: "salio", hash: hashDe(t) });
+      expect(pedidosAlPago).toEqual([{ forma: "retiro", xdr: firmada(t), evento: "evento-uno", puesto: 0 }]);
+    });
+
+    it("si el servicio dice que ese premio va como premio, sale por esa forma con la misma firma, sin otro toque ni otra ventana", async () => {
+      vi.stubEnv("VITE_PREMIO_COSTO", "1.20");
+      servicio.pagos = { ...pagosDeSiempre(), ...DEL_CAMBIO, costos: { ...DEL_CAMBIO.costos, premio: [{ usdc: "1.20", monto: 12_000_000 }, antes] } };
+      const t = armarRetiro({ llega: "11.3000000", costo: "1.2000000" });
+      laFirmaSale(t);
+      servicio.respuestas = [{ estado: 409, cuerpo: { motivo: "va-como-premio", pudoSalir: false } }, tomado(t)];
+      const premio = { evento: "evt-1", puesto: 1 };
+      expect(await pollarWallet.retirar(t.toXDR(), { ...PEDIDO, envio: true, premio })).toEqual({ estado: "salio", hash: hashDe(t) });
+      expect(pedidosAlPago).toEqual(["retiro", "premio"].map((forma) => ({ forma, xdr: firmada(t), ...premio })));
+      expect(veces("signTx")).toBe(1);
     });
 
     it("(ataque) uno del medio, o el nuevo con lo que llegaba con el de antes, no pasa la regla", async () => {

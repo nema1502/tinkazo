@@ -49,7 +49,7 @@ export async function montarPremios(
     mundo.ejecutar(`sala:${sala.id}`, "INSERT INTO personas (persona, cuenta) VALUES (?, ?)", await huellaDePersona(sql, `google:usuario${n}`), linea);
   }
   const orden = listaDeLaCampana(lineas);
-  const sello = { listHash: Buffer.from(listHash(orden)).toString("hex"), count: 3, numWinners: 2, sorteado: false, organizador: null, ronda: RONDA };
+  const sello = { listHash: Buffer.from(listHash(orden)).toString("hex"), count: 3, numWinners: 2, sorteado: false, organizador: cambios.organizadora ?? null, ronda: RONDA };
   /** `antesDelResultado` corre con la lista ya sellada para `ronda`, antes de que el panel mande el resultado. */
   async function sortear(ronda = RONDA, antesDelResultado = (): void => undefined): Promise<string[]> {
     expect((await poner("cerrada")).status).toBe(204);

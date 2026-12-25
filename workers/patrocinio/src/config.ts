@@ -170,7 +170,7 @@ export interface Env {
   ALTAS_PREMIO_SOLO_EMPRESA?: string;
   /**
    * Cuántas cuentas nuevas se abren en 24 horas por la puerta general (`/v1/alta/gratis`), entre todos. Vacía o `0`: sin tope. Solo
-   * dígitos. El portero no sabe quién ganó: con un tope puesto, también espera quien ganó y todavía no tiene cuenta.
+   * dígitos. Quien ganó en un evento pagado no lo gasta ni lo espera, si la sala avisa quién ganó (`ganadoras.ts`).
    */
   ALTAS_GENERAL_DIA?: string;
 
@@ -217,6 +217,21 @@ export interface Env {
   ORGANIZADORA_DIAS?: string;
   /** Cuántas cuentas de quien organiza se admiten en 24 horas, entre todas (de 1 a 300). Vacía: 30. */
   ORGANIZADORAS_DIA?: string;
+  /**
+   * Apartar lo de quien pagó su evento (`apartado.ts`): solo `1` lo prende, y solo en mainnet con `ALTAS` y `EVENTO_CUENTA_UNO`. Pide
+   * las seis de abajo bien escritas, solo con dígitos: si falta una, queda apagado y se anota como `apartar-pagado`.
+   */
+  APARTAR_PAGADO?: string;
+  /** Los créditos del proveedor que aparta cada evento de empresa, cada premio en dólares anunciado y cada evento que alguien compró para su gente. */
+  CREDITOS_POR_EVENTO_PAGADO?: string;
+  CREDITOS_POR_PREMIO_PAGADO?: string;
+  CREDITOS_POR_EVENTO_DE_GENTE?: string;
+  /** Los créditos que gasta una firma del proveedor: con ellos se descuenta lo firmado después de leer el saldo. */
+  CREDITOS_POR_FIRMA?: string;
+  /** Cuántas veces se puede cerrar la lista por el proveedor en un evento de empresa, de 1 a 8. */
+  CIERRES_POR_EVENTO?: string;
+  /** La bolsa de red de los eventos de empresa en 24 horas, en stroops, aparte de `TOPE_GENERAL_STROOPS`. */
+  TOPE_EMPRESA_STROOPS?: string;
   /** Secreto de 32 caracteres o más: el que manda la sala de las campañas para pedir el acceso de quien organiza. Sin él, la ruta no atiende. */
   SALA_SECRETO?: string;
   /**
@@ -418,6 +433,8 @@ export interface Config {
    * y cuántas cuentas se admiten en 24 horas. Null fuera de mainnet, sin ALTAS o con una variable mal escrita: la ruta no atiende.
    */
   organizadoras: OrganizadorasConfig | null;
+  /** Lo que se aparta para quien pagó su evento (`apartado.ts`), o null: apagado, y todo sale de la misma bolsa. */
+  apartar: ReglaDeApartar | null;
 
   // ---------- el correo de bienvenida ----------
   /**
@@ -441,6 +458,16 @@ export interface OrganizadorasConfig {
   dias: number;
   /** Cuentas de quien organiza que se admiten en 24 horas, entre todas. */
   porDia: number;
+}
+
+/** Lo que se aparta para quien pagó: los créditos de cada cosa, los cierres de lista de un evento de empresa y su bolsa de red. */
+export interface ReglaDeApartar {
+  evento: number;
+  premio: number;
+  gente: number;
+  firma: number;
+  cierres: number;
+  topeRed: number;
 }
 
 /** El costo de un retiro o del pago de un premio: la segunda operación del pago, a la cuenta de cobros. */
@@ -633,6 +660,8 @@ export const ORGANIZADORAS_DIA_POR_DEFECTO = 30;
 export const TECHO_ORGANIZADORA_SORTEOS = 10;
 export const TECHO_ORGANIZADORA_DIAS = 30;
 export const TECHO_ORGANIZADORAS_DIA = 300;
+/** Lo más que se acepta en cada variable de lo que se aparta: un cero de más se toma como mal escrito. */
+const TECHOS_DE_APARTAR = { evento: 1_000, premio: 1_000, gente: 1_000, firma: 100, cierres: 8, topeRed: 100 * 10_000_000 } as const;
 /** Lo más corto que se acepta de `SALA_SECRETO`. */
 export const SALA_SECRETO_MINIMO = 32;
 
@@ -746,7 +775,26 @@ function soloDigitos(s: string | undefined, porDefecto: number): { valor: number
  * único lugar que lo decide, para lo que se cuenta, los topes, el estado de cada cuenta y Precios: nunca dice eventos quien cuenta sorteos.
  */
 export function segunSusTablas(cfg: Config, listos: boolean): Config {
-  return cfg.eventoCuentaUno && !listos ? { ...cfg, eventoCuentaUno: false, eventoSinTablas: true } : cfg;
+  return cfg.eventoCuentaUno && !listos ? { ...cfg, eventoCuentaUno: false, eventoSinTablas: true, apartar: null } : cfg;
+}
+
+/** Lo que se aparta para quien pagó, o null si falta algo o está mal escrito: no se adivina ningún número. */
+function leerApartar(env: Partial<Env>): ReglaDeApartar | null {
+  const textos: Record<keyof ReglaDeApartar, string | undefined> = {
+    evento: env.CREDITOS_POR_EVENTO_PAGADO,
+    premio: env.CREDITOS_POR_PREMIO_PAGADO,
+    gente: env.CREDITOS_POR_EVENTO_DE_GENTE,
+    firma: env.CREDITOS_POR_FIRMA,
+    cierres: env.CIERRES_POR_EVENTO,
+    topeRed: env.TOPE_EMPRESA_STROOPS,
+  };
+  const regla: ReglaDeApartar = { evento: 0, premio: 0, gente: 0, firma: 0, cierres: 0, topeRed: 0 };
+  for (const clave of Object.keys(textos) as Array<keyof ReglaDeApartar>) {
+    const { valor, mal } = soloDigitos(textos[clave], 0);
+    if (mal || valor < 1 || valor > TECHOS_DE_APARTAR[clave]) return null;
+    regla[clave] = valor;
+  }
+  return regla;
 }
 
 export function leerConfig(env: Partial<Env>): Config {
@@ -891,6 +939,11 @@ export function leerConfig(env: Partial<Env>): Config {
   const gratisMesTope = digitosEnMainnet(env.GRATIS_MES_TOPE, GRATIS_MES_TOPE_POR_DEFECTO, TECHO_GRATIS_MES_TOPE);
   anotar(gratisMes && gratisMesTope.mal, "gratis-mes");
   anotar(altas && organizadorasMal, "organizadoras");
+  // Apartar lo de quien pagó cuenta por evento: sin esa regla no hay cierres que contar, y no se prende.
+  const eventoCuentaUno = altas && prende(env.EVENTO_CUENTA_UNO);
+  const pideApartar = altas && prende(env.APARTAR_PAGADO);
+  const apartar = pideApartar && eventoCuentaUno ? leerApartar(env) : null;
+  anotar(pideApartar && apartar === null, "apartar-pagado");
   // El correo de bienvenida: solo un "1" con el libro, y con un remitente que tenga forma de correo. Sin remitente bueno no
   // sale y se anota. Apagado, nada de esto cambia lo que corre.
   const pideCorreo = altas && prende(env.CORREO_BIENVENIDA);
@@ -966,7 +1019,8 @@ export function leerConfig(env: Partial<Env>): Config {
     reservaRegalo: reservaRegalo.valor,
     gratisMes,
     gratisMesTope: gratisMes && gratisMesTope.mal ? 0 : gratisMesTope.valor,
-    eventoCuentaUno: altas && prende(env.EVENTO_CUENTA_UNO),
+    eventoCuentaUno,
+    apartar,
     organizadoras: altas && !organizadorasMal ? { sorteos: orgSorteos.valor, dias: orgDias.valor, porDia: orgPorDia.valor } : null,
     correoBienvenida: pideCorreo && correoDe !== null,
     correoDe,

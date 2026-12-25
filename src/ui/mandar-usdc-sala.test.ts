@@ -101,7 +101,7 @@ function mundo(o: { resultado?: () => Promise<ResultadoDelEnvio>; apartar?: Prem
   return m;
 }
 
-const abrir = (m: Mundo): void => abrirMandar({ address: YO, saldo: 1_215_000_000n, llega: 40n * D, para: "Ana P., lugar 1", enSala: m.sala }, m.deps);
+const abrir = (m: Mundo): void => abrirMandar({ address: YO, saldo: 1_215_000_000n, llega: 40n * D, para: "Ana P., lugar 1", enSala: m.sala, premio: { evento: "evt-1", puesto: 0 } }, m.deps);
 const boton = (k: string): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(`[data-mandar="${k}"]`);
 const dir = (): string | null => document.querySelector('[data-mandar="dir"]')?.textContent ?? null;
 const principal = (): HTMLButtonElement => document.querySelector(".dlg-main") as HTMLButtonElement;
@@ -268,7 +268,7 @@ describe("apartar antes de firmar", () => {
     await listo();
     principal().click();
     await vi.waitFor(() => expect(m.pasos).toEqual([`apartar ${SUYA} ${HUELLA}`, "firmar", `salio ${HUELLA}`]));
-    expect(m.enviados[0]).toMatchObject({ destino: SUYA, apartado: HUELLA });
+    expect(m.enviados[0]).toMatchObject({ destino: SUYA, apartado: HUELLA, premio: { evento: "evt-1", puesto: 0 } });
     await vi.waitFor(() => expect(principal().textContent).toBe("Cerrar"));
   });
 

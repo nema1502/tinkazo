@@ -119,14 +119,15 @@ export const letrasNuevas = (): string => [...crypto.getRandomValues(new Uint8Ar
  * `secuencia` y `vence` (Unix, segundos) son del pago `limite_tx`, y una sala creada antes de la issue 804 no los tiene. `abierta` es la
  * hora en que se escribió el código de esa ganadora, solo en una campaña donde el código abre el premio. `comprobado` es 1 cuando la red ya
  * mostró el pago de un premio mandado (issue 848). Que quien organiza diga que lo pagó por fuera no alcanza: también se busca en la red.
+ * `dicho` es lo último que el portero sabe de ese premio (`aviso-al-portero.ts`).
  */
 export function crearTabla(sql: Ejecutar): void {
   sql(
     "CREATE TABLE IF NOT EXISTS campana_premios (linea TEXT PRIMARY KEY, cuenta TEXT, dejada INTEGER, letras TEXT, " +
-      "estado TEXT, destino TEXT, tx TEXT UNIQUE, quien TEXT, apartado INTEGER, origen TEXT, secuencia TEXT, vence INTEGER, limite_tx TEXT, abierta INTEGER, comprobado INTEGER)",
+      "estado TEXT, destino TEXT, tx TEXT UNIQUE, quien TEXT, apartado INTEGER, origen TEXT, secuencia TEXT, vence INTEGER, limite_tx TEXT, abierta INTEGER, comprobado INTEGER, dicho TEXT)",
   );
   const columnas = sql<{ name: string }>("PRAGMA table_info(campana_premios)").map((columna) => columna.name);
-  for (const nueva of ["origen TEXT", "secuencia TEXT", "vence INTEGER", "limite_tx TEXT", "abierta INTEGER", "comprobado INTEGER"]) {
+  for (const nueva of ["origen TEXT", "secuencia TEXT", "vence INTEGER", "limite_tx TEXT", "abierta INTEGER", "comprobado INTEGER", "dicho TEXT"]) {
     if (!columnas.includes(nueva.split(" ")[0] as string)) sql(`ALTER TABLE campana_premios ADD COLUMN ${nueva}`);
   }
   // Cuándo cambió su cuenta cada quien (Unix, milisegundos), en la última hora. En la sala y no en memoria: dormirse no lo borra.
@@ -292,7 +293,7 @@ export function descartarCuenta(sql: Ejecutar, linea: string, cuenta: string): "
   if (f?.estado) return f.estado === "mandado" ? "mandado" : "en-camino";
   if (!f?.cuenta) return "ok";
   if (f.cuenta !== cuenta) return "cambio";
-  sql("UPDATE campana_premios SET cuenta = NULL, dejada = NULL, letras = NULL WHERE linea = ? AND estado IS NULL", linea);
+  sql("UPDATE campana_premios SET cuenta = NULL, dejada = NULL, letras = NULL, dicho = NULL WHERE linea = ? AND estado IS NULL", linea);
   sql("DELETE FROM campana_premios_cambios WHERE linea = ?", linea);
   return "ok";
 }

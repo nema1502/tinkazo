@@ -13,7 +13,7 @@
  *        activa la cuenta (si no tiene alta) y suma el regalo de bienvenida una vez por persona; si el regalo no entra, activa
  *        igual y contesta regalo "lleno"   409 cuenta-de-otro   503 altas-pausadas | bienvenida-llena (ni se pudo activar)
  *        Con un tope de cuentas nuevas por día (`ALTAS_GENERAL_DIA`, sin tope por defecto), pasado: 503 bienvenida-llena
- *        {detalle:"tope-dia", liberaEn}. Quien ya tenía su cuenta no lo gasta ni lo mira.
+ *        {detalle:"tope-dia", liberaEn}. Quien ya tenía su cuenta no lo gasta ni lo mira, y quien ganó en un evento pagado tampoco.
  *        El regalo deja su margen (`RESERVA_REGALO_CREDITOS`) por encima del piso. Activar deja solo el lugar de unas pocas
  *        altas de premio (`ALTAS_PREMIO_GUARDADAS` por `CREDITOS_POR_ALTA`: con `CREDITOS_POR_ALTA` en "0" no guarda ninguno),
  *        nunca más que ese margen: cuando el regalo frena, la cuenta se activa igual.
@@ -66,6 +66,7 @@
  */
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { PedidoDeOrganizadora } from "./acceso-organizadora";
+import { PISO_BASE } from "./apartado";
 import { type Altas, type CausaRegalo, type CorreoDelRegalo, huella, normalizar, SECRETO_MINIMO } from "./altas";
 import type { AltasPagadas } from "./altas-pagadas";
 import { type AltasPorPremio, type PedidoDeAltaPorPremio, cercaDelTope } from "./altas-premio";
@@ -109,11 +110,12 @@ import {
 import { type Cupos, type FilaAlta, GANADORES_POR_SORTEO, type Quedan } from "./cupos";
 import { largoDeclarado, leerCuerpoConTope } from "./cuerpo";
 import { EVENTO_MS, TANDAS_CON_LLAVE, TANDAS_SIN_LLAVE } from "./eventos";
+import type { Ganadoras } from "./ganadoras";
 import { cors, json, origenPermitido } from "./http";
 import { PUESTO_MAXIMO } from "./pagos-lista";
 import { pagosPrendidos } from "./pagos-servicio";
 import { AJUSTE_ALTAS_PREMIO_DIA, AJUSTES_DE_PAUSA, type UsoDePagos, topeEnCaliente } from "./pagos-uso";
-import { type Creditos, type MemoriaCreditos, type Pollar, type Sesion, correoQueReconoce, formaDeToken, sesionPruebaElCorreo } from "./pollar";
+import { type Creditos, ESPERA_CREDITOS_MS, type MemoriaCreditos, type Pollar, type Sesion, correoQueReconoce, formaDeToken, sesionPruebaElCorreo } from "./pollar";
 import { type ClaseDeFicha, TurnoDeFichas } from "./fichas-proveedor";
 import { type PorIp, cupoPorHora } from "./por-ip";
 import { ErrorDeRed, type Red } from "./red";
@@ -177,14 +179,15 @@ export const VIA_DE_MAS = "~otras";
  * sella. El freno de lo que se adivina son los topes de intentos, no este.
  */
 export const ALTAS_POR_IP_HORA = 20_000;
-/** Lo que el piso guarda siempre, en créditos de Pollar, encima de lo prometido. */
-export const PISO_BASE = 300;
+export { PISO_BASE };
 /**
  * Las altas de premio que activar sin cupón deja libres encima del piso: el piso no cuenta las que quien organiza todavía
  * no nombró. Es un lugar chico y fijo, nunca el margen entero del regalo, así una sala que activa sin regalo no se queda
  * afuera a las pocas personas. Se cuenta a `CREDITOS_POR_ALTA` cada una: con `CREDITOS_POR_ALTA` en "0" no guarda nada.
  */
 export const ALTAS_PREMIO_GUARDADAS = 10;
+/** Los premios en dólares que lleva un evento de empresa, como mucho: con ellos se mira si cabe otro antes de cobrarlo. */
+export const PREMIOS_POR_EVENTO = 8;
 /** El ajuste con el que se pausan las altas a mano (`"1"`): vive en `config.ts`, con los del regalo. */
 export { AJUSTE_PAUSA };
 /** El ajuste donde vive el último saldo de créditos leído, para que sobreviva a un reinicio del objeto. */
@@ -336,6 +339,8 @@ export interface DependenciasAltas {
   altasPremio?: AltasPorPremio | null;
   /** El evento pagado detrás de cada cuenta de premio. Con `ALTAS_PREMIO_SOLO_EMPRESA` prendida y sin esto (o sin su tabla), 503. */
   altasPagadas?: AltasPagadas | null;
+  /** Quién ganó en un evento pagado, según la sala (`ganadoras.ts`). Sin esto, la puerta general es la de siempre para todos. */
+  ganadoras?: Pick<Ganadoras, "gano"> | null;
   /** Lee un sorteo de la red con la cuenta de quien organiza como origen. Sin esto, el alta de quien ganó da `503 apagado`. */
   leerSorteo?: (origen: string, id: bigint) => Promise<SorteoEnRed | null>;
   /** La cuenta que paga las comisiones: no puede ser la de quien ganó. Las otras dos del portero salen de `cfg`. */
@@ -626,11 +631,52 @@ export class PuertaAltas {
 
   /**
    * El piso de créditos ahora: `CREDITOS_POR_SORTEO` por cada sorteo prometido sin usar ni vencer, más
-   * `CREDITOS_POR_ALTA` por cada alta sin activar, más `PISO_BASE`. Síncrono: se puede llamar adentro de una transacción.
+   * `CREDITOS_POR_ALTA` por cada alta sin activar, más `PISO_BASE`. Con `APARTAR_PAGADO`, también lo apartado para quien pagó (`apartado.ts`).
+   * Síncrono: se puede llamar adentro de una transacción.
    */
   piso(ahora: number): number {
+    return this.prometido(ahora) + PISO_BASE + (this.d.cupos.apartado?.creditos(ahora).total ?? 0);
+  }
+
+  private prometido(ahora: number): number {
     const p = this.d.cupos.prometido(ahora);
-    return this.d.cfg.creditosPorSorteo * p.sorteos + this.d.cfg.creditosPorAlta * p.altas + PISO_BASE;
+    return this.d.cfg.creditosPorSorteo * p.sorteos + this.d.cfg.creditosPorAlta * p.altas;
+  }
+
+  /** Lo que mira `pausa` además de lo apartado para quien pagó y de la base: lo prometido y las compras con QR cargadas. */
+  prometidoAparte(ahora: number): number {
+    return this.prometido(ahora) + (this.d.compras?.reservas(ahora, true) ?? 0);
+  }
+
+  /** Los créditos que promete cada evento que alguien compra para su gente: los de siempre y, prendido, lo que se le aparta. */
+  private creditosPorComprado(): number {
+    return this.d.cfg.creditosPorSorteo + (this.d.cupos.apartado?.regla.gente ?? 0);
+  }
+
+  /**
+   * Lo que un evento de empresa ya pagado puede usar del piso: todo menos lo apartado para los demás. El colchón está para lo gratis, y a
+   * quien ya pagó no se le dice que no por él. Apagado, nada: mira el mismo piso que todos.
+   */
+  private colchonDeQuienPago(): number {
+    return this.d.cupos.apartado ? -PISO_BASE : 0;
+  }
+
+  /**
+   * Si hoy se le puede cobrar otro evento a una empresa: los créditos alcanzan para él con sus premios (`premios`, los en dólares que
+   * anuncia, o los más que lleva si no se sabe) sin tocar lo de nadie, y la red también (`Cupos.cabeOtroEventoEnLaRed`). Lo pregunta la sala antes de mostrar el botón de pagar, y espera la
+   * respuesta: con el proveedor sin contestar vale el último saldo que se supo, con más margen si es viejo. Sin haberlo sabido nunca, sí: un
+   * corte de esa lectura no cierra la venta. Apagado, siempre sí, y no se lee nada.
+   */
+  async cabeOtroEvento(premios = PREMIOS_POR_EVENTO): Promise<boolean> {
+    const regla = this.d.cupos.apartado?.regla;
+    if (!regla || !this.d.pollar) return true;
+    const creditos = await this.d.pollar.creditosPronto(ESPERA_CREDITOS_MS);
+    const ahora = this.reloj();
+    const enCaliente = Number(this.d.cupos.ajuste("tope_general_stroops") ?? Number.NaN);
+    if (!this.d.cupos.cabeOtroEventoEnLaRed(ahora, { topeGeneral: Number.isFinite(enCaliente) ? enCaliente : this.d.cfg.topeGeneral })) return false;
+    if (!creditos.ok) return this.d.cupos.ajuste(AJUSTE_PAUSA) !== "1";
+    const saldo = { ok: true, disponibles: creditos.disponibles, leido: creditos.leido, deMemoria: true } as const;
+    return this.pausa(saldo, regla.evento + premios * regla.premio, ahora, this.colchonDeQuienPago() + (creditos.viejo ? PISO_BASE : 0)) === null;
   }
 
   /**
@@ -690,7 +736,7 @@ export class PuertaAltas {
     if (cupos.ajuste(AJUSTE_VENTA_PAUSADA) === "1") return false;
     if (this.fueraDelPiloto(cupos.altaDe(c.usuario)?.cuenta ?? null)) return false;
     if (this.d.compras?.pendiente(c.usuario)) return false;
-    const costo = cfg.creditosPorSorteo * c.sorteos + (c.altaNueva ? cfg.creditosPorAlta : 0);
+    const costo = this.creditosPorComprado() * c.sorteos + (c.altaNueva ? cfg.creditosPorAlta : 0);
     const pausa = this.pausa(pollar.creditosGuardados(), costo, ahora, this.reservaDeVenta(ahora, null));
     if (pausa) this.registrar("alta-pausa", { motivo: pausa, donde: "conversion" });
     return pausa === null;
@@ -719,7 +765,7 @@ export class PuertaAltas {
   private reservaDeVenta(ahora: number, excluirUsuario: string | null): number {
     const { cfg, cobros } = this.d;
     const enOrdenes = unidadDe(cfg) && cobros ? cobros.sorteosEnOrdenesVivas(ahora, excluirUsuario) : 0;
-    return cfg.reservaCargaCreditos + cfg.creditosPorSorteo * enOrdenes;
+    return cfg.reservaCargaCreditos + this.creditosPorComprado() * enOrdenes;
   }
 
   /**
@@ -750,6 +796,8 @@ export class PuertaAltas {
       ...(this.d.cfg.comprasQr || pendientes > 0 ? { recargosPendientes: pendientes } : {}),
       // El gratis por mes, solo prendido: cuántas personas lo recibieron este mes de Bolivia, el tope y cuántos se usaron.
       ...(this.d.cfg.gratisMes ? { gratisMes: this.gratisMesResumen(ahora) } : {}),
+      // Lo apartado para quien pagó, solo prendido: los créditos de cada cosa y la bolsa de red de los eventos de empresa.
+      ...(this.d.cupos.apartado ? { apartado: { ...this.d.cupos.apartado.creditos(ahora), red: this.d.cupos.redDeEmpresa(ahora) } } : {}),
       // Las cuentas nuevas por la puerta general, solo con su tope puesto.
       ...this.altasGeneralDelEstado(ahora),
       // Por vía, las sesiones del proveedor que vio esta instancia: `google` y `email` marcan el correo. Sin ninguna, no está.
@@ -1119,7 +1167,7 @@ export class PuertaAltas {
     // Una renovación nunca crea un alta (`Altas.darBienvenida`): no suma su costo.
     const sinAltaNueva = renovado || this.altaQueVale(usuario, cuenta) !== null;
     // Con el tope de cuentas nuevas lleno, `/gratis` no la activaría.
-    if (!sinAltaNueva && !abierta && this.generalLleno(ahora)) return vista("llena");
+    if (!sinAltaNueva && !abierta && !this.gano(cuenta, ahora) && this.generalLleno(ahora)) return vista("llena");
     const costoAlta = sinAltaNueva ? 0 : this.d.cfg.creditosPorAlta;
     const freno = this.frenoDelRegalo(creditos, grupo, ahora, costoAlta, renovado);
     return vista(freno === null ? "lista" : "llena");
@@ -1252,6 +1300,11 @@ export class PuertaAltas {
     return frenoEnCaliente(this.d.cupos.ajuste(AJUSTE_ALTAS_GENERAL_DIA), this.d.cfg.altasGeneralDia);
   }
 
+  /** Si esa cuenta ganó en un evento pagado: se abre siempre, sin mirar ese tope ni gastarlo. */
+  private gano(cuenta: string | null, ahora: number): boolean {
+    return cuenta !== null && this.d.ganadoras?.gano(cuenta, ahora) === true;
+  }
+
   /** Si las cuentas nuevas de las últimas 24 horas llegaron al tope. Síncrono: se mira en la misma jugada que abre la cuenta. */
   private generalLleno(ahora: number): boolean {
     const tope = this.topeGeneral();
@@ -1316,10 +1369,14 @@ export class PuertaAltas {
     // nombraron, que el piso no cuenta: con `CREDITOS_POR_ALTA` en "0" ese lugar es 0. Nunca el margen entero del regalo:
     // cuando el regalo frena por el margen o está cerrado, la sala se sigue activando. Ese lugar tampoco pasa del margen del
     // regalo, así activar nunca pide más que regalar.
-    const reserva = Math.min(this.reservaRegalo(), ALTAS_PREMIO_GUARDADAS * cfg.creditosPorAlta);
+    // Lo apartado para los premios no frena esta puerta: por acá abre su cuenta quien ganó, y sin el aviso de la sala no se sabe quién es.
+    const paraPremios = this.d.cupos.apartado?.creditos(ahora).premios ?? 0;
+    const reserva = Math.min(this.reservaRegalo(), ALTAS_PREMIO_GUARDADAS * cfg.creditosPorAlta) - paraPremios;
     // El tope de cuentas nuevas por día, si está puesto. Se mira solo cuando nacería un alta (`activar`): quien ya tenía la suya, o su
     // cuenta abierta en la red, ni lo gasta ni espera.
     let topeLleno = false;
+    // Quien ganó en un evento pagado entra siempre: no espera ese tope ni el margen de créditos. La pausa a mano, que frena a todos, sí la frena.
+    const gano = this.gano(cuenta, ahora);
     const conLugar = (): boolean => {
       topeLleno = !abierta && this.generalLleno(ahora);
       return !topeLleno;
@@ -1332,7 +1389,8 @@ export class PuertaAltas {
         dias: cfg.bienvenidaDias,
         pausada: this.d.cupos.ajuste(AJUSTE_PAUSA) === "1",
         mensual: cfg.gratisMes,
-        activar: () => this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null && conLugar(),
+        activar: () => gano || (this.pausa(creditos, cfg.creditosPorAlta, ahora, reserva) === null && conLugar()),
+        gano,
         regalar: ({ renovado }) => this.frenoDelRegalo(creditos, grupo, ahora, 0, renovado),
         ...(correo === undefined ? {} : { correo }),
         conLlave: this.d.huellaDeCorreo !== undefined,
@@ -1364,7 +1422,7 @@ export class PuertaAltas {
     if (res.causa === "otro-camino" && typeof correo === "object") this.recordarCorreoDelRegalo(usuario, correo, ahora, MEMORIA_OTRO_CAMINO_MS);
     const alta = this.altaQueVale(usuario, cuenta);
     if (abierta && alta) this.d.cupos.marcarAbierta(alta.usuario, ahora);
-    if (res.altaNueva && !abierta) this.avisarSiCruzaElGeneral(ahora);
+    if (res.altaNueva && !abierta && !gano) this.avisarSiCruzaElGeneral(ahora);
     // Cuando se activó o se regaló algo, solo cifras: ni la persona ni la cuenta.
     if (res.altaNueva || res.regalo === "dado") {
       const renovado = cfg.gratisMes ? { renovado: res.renovado ? 1 : 0 } : {};
@@ -1407,7 +1465,7 @@ export class PuertaAltas {
     if (producto.id === "alta" && this.altaQueVale(usuario, cuenta)) return { ok: false, motivo: "ya-tiene-acceso" };
     if (!compras.enPiloto(cuenta)) return { ok: false, motivo: "fuera-del-piloto" };
     const activa = compras.activa(usuario, ahora);
-    const reservaDe = (primera: boolean) => compras.reservaDe({ producto, primera, altaNueva: cupos.altaDe(usuario) === null, creditosPorSorteo: cfg.creditosPorSorteo, creditosPorAlta: cfg.creditosPorAlta });
+    const reservaDe = (primera: boolean) => compras.reservaDe({ producto, primera, altaNueva: cupos.altaDe(usuario) === null, creditosPorSorteo: this.creditosPorComprado(), creditosPorAlta: cfg.creditosPorAlta });
     // Una compra sin cargar de otro producto se cierra al dar la nueva: su reserva no cuenta contra la nueva.
     const seLibera = activa && activa.producto !== producto.id && activa.cargada === null && compras.reservando(activa, ahora) ? activa.reserva : 0;
     const hayLugar = (reserva: number) =>
@@ -1718,7 +1776,8 @@ export class PuertaAltas {
    * `POST /v1/alta/organizadora` (lo llama la sala con su secreto, que ya miró el Worker): con la comisión de una campaña pagada,
    * admite la cuenta de quien organiza en el libro con sus sorteos de `ORGANIZADORA_SORTEOS` por `ORGANIZADORA_DIAS` días. El mismo
    * evento con la misma cuenta es lo mismo (`ya`), sin sumar. Mira el mismo piso de créditos y la misma pausa que el canje de un
-   * cupón: `503 apagada` si frenan, sin escribir nada. `429 cupo` pasado el tope de cuentas del día, `409 evento-usado` si ese
+   * cupón: `503 apagada` si frenan, sin escribir nada. Con `APARTAR_PAGADO`, los créditos no frenan: la sala llama con el pago ya visto en
+   * la red, y a quien pagó no se le niega su sorteo porque falte cargar. Queda en el registro, y el margen de `estado` lo dice. `429 cupo` pasado el tope de cuentas del día, `409 evento-usado` si ese
    * evento ya dio su acceso a otra cuenta, y `409 evento-devuelto` si Tinkazo devolvió su inscripción.
    */
   async organizadora(p: PedidoDeOrganizadora): Promise<Respuesta> {
@@ -1731,10 +1790,12 @@ export class PuertaAltas {
 
     // Desde acá, sin await: mirar los topes, el piso y escribir es una sola jugada.
     const ahora = this.reloj();
+    const regla = this.d.cupos.apartado?.regla ?? null;
     const pausa: { motivo: MotivoPausa | null } = { motivo: null };
     const freno = (x: { sorteos: number; altaNueva: boolean }) => {
-      pausa.motivo = this.pausa(creditos, cfg.creditosPorSorteo * x.sorteos + (x.altaNueva ? cfg.creditosPorAlta : 0), ahora);
-      return pausa.motivo ? ("altas-pausadas" as const) : null;
+      const suyo = regla ? regla.evento * x.sorteos + regla.premio * (p.premios ?? 0) : 0;
+      pausa.motivo = this.pausa(creditos, cfg.creditosPorSorteo * x.sorteos + (x.altaNueva ? cfg.creditosPorAlta : 0) + suyo, ahora, this.colchonDeQuienPago());
+      return pausa.motivo && (!regla || pausa.motivo === "a-mano") ? ("altas-pausadas" as const) : null;
     };
     const res = this.d.altas.admitirOrganizadora(
       { cuenta: p.cuenta, evento: p.evento, sorteos: lim.sorteos, dias: lim.dias, topeDia: lim.porDia, abierta, freno },
@@ -1750,6 +1811,9 @@ export class PuertaAltas {
       if (res.motivo === "evento-devuelto") return r(409, { motivo: "evento-devuelto" });
       return r(429, { motivo: "cupo", liberaEn: res.liberaEn });
     }
+    if (pausa.motivo) this.registrar("alta-pausa", { motivo: pausa.motivo, donde: "organizadora-pagada" });
+    // Lo suyo queda apartado en la misma jugada. Con el acceso de antes, solo se completan los premios que faltaban saber.
+    this.d.cupos.apartado?.anotar(p.evento, p.premios ?? null, !res.ya, ahora, p.sorteo);
     // Sin la cuenta ni el evento: nada de esto vuelve al registro.
     if (!res.ya) this.registrar("alta-organizadora", { altaNueva: res.altaNueva ? 1 : 0 });
     return r(200, { ok: true, ya: res.ya });
@@ -1991,7 +2055,9 @@ export class PuertaAltas {
     const ahora = this.reloj();
     const pausa: { motivo: MotivoPausa | null } = { motivo: null };
     const freno = () => {
-      pausa.motivo = this.pausa(creditos, cfg.creditosPorAlta, ahora);
+      // Quien ganó en un evento pagado puede usar lo que se apartó para sus premios, y tampoco espera por el colchón de lo gratis.
+      const suyo = cupos.apartado?.premiosDe(alta.organizador, ahora) ?? 0;
+      pausa.motivo = this.pausa(creditos, cfg.creditosPorAlta, ahora, suyo > 0 ? this.colchonDeQuienPago() - suyo : 0);
       return pausa.motivo ? ("altas-pausadas" as const) : null;
     };
     const altasPremioDia = this.topeDeAltasPremio();
@@ -2157,7 +2223,7 @@ export class PuertaAltas {
         producto,
         freno: (x) => {
           if (fuera) return "fuera-del-piloto";
-          const costo = cfg.creditosPorSorteo * x.sorteos + (x.altaNueva ? cfg.creditosPorAlta : 0);
+          const costo = this.creditosPorComprado() * x.sorteos + (x.altaNueva ? cfg.creditosPorAlta : 0);
           pausa.motivo = this.pausa(creditos, costo, ahora, this.reservaDeVenta(ahora, usuario));
           return pausa.motivo ? "altas-pausadas" : null;
         },

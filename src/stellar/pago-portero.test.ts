@@ -6,6 +6,7 @@ import {
   ESPERAS_DEL_REENVIO_MS,
   type EstadoEnLaRed,
   type RespuestaDelPago,
+  comoSePide,
   esRechazoClaro,
   estadoEnLaRed,
   leerPagosDelCupo,
@@ -153,6 +154,24 @@ describe("lo que contesta el pago", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/json" });
     expect(JSON.parse(String(init.body))).toEqual({ forma: "premio", xdr: "SOBRE" });
+    await pedirElPago(URL_DEL_PORTERO, "retiro", "SOBRE", { fetch: f, premio: { evento: "evento-uno", puesto: 0 } });
+    expect(JSON.parse(String((f.mock.calls[1] as unknown as [string, RequestInit])[1].body))).toEqual({ forma: "retiro", xdr: "SOBRE", evento: "evento-uno", puesto: 0 });
+  });
+
+  it("si el portero dice que va como premio, el mismo sobre va por esa forma, y los reenvíos también. Un retiro suelto no cambia", async () => {
+    const pedidos: Array<{ forma: string; xdr: string }> = [];
+    const f = (async (_u: string, i: RequestInit) => {
+      const p = JSON.parse(String(i.body)) as (typeof pedidos)[number];
+      pedidos.push(p);
+      return p.forma === "retiro" ? respuesta(409, { motivo: "va-como-premio", pudoSalir: false }) : respuesta(200, { hash: HASH, estado: "en-camino", vence: 1 });
+    }) as unknown as typeof fetch;
+    const premio = { evento: "evt-1", puesto: 2 };
+    const pedir = comoSePide(URL_DEL_PORTERO, "retiro", "SOBRE", premio, { fetch: f });
+    expect([(await pedir()).tipo, (await pedir()).tipo]).toEqual(["tomado", "tomado"]);
+    expect(pedidos).toEqual(["retiro", "premio", "premio"].map((forma) => ({ forma, xdr: "SOBRE", ...premio })));
+    pedidos.length = 0;
+    expect(await comoSePide(URL_DEL_PORTERO, "retiro", "SOBRE", undefined, { fetch: f })()).toMatchObject({ tipo: "no", motivo: "va-como-premio" });
+    expect(pedidos).toEqual([{ forma: "retiro", xdr: "SOBRE" }]);
   });
 
   it("pedirElPago con un corte es que no contestó", async () => {

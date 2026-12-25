@@ -126,7 +126,7 @@ const DATOS_QUE_QUEDAN = [
 const FILAS_QUE_QUEDAN: Record<string, string> = { equipos: "cuenta", personas: "cuenta", campana_llaves: "linea" };
 
 /** Lo que se borra de la fila de un premio que ya salió: las cuentas de los dos lados y todo lo del pago armado menos su huella. */
-const DEL_QUE_YA_SALIO_SE_VA = ["cuenta", "dejada", "letras", "quien", "destino", "origen", "secuencia", "vence", "limite_tx"];
+const DEL_QUE_YA_SALIO_SE_VA = ["cuenta", "dejada", "letras", "quien", "destino", "origen", "secuencia", "vence", "limite_tx", "dicho"];
 
 /**
  * La llave que figura en más de una persona, anotada o quitada, no dice de quién es el celular (`estadoDeCelularPorLlave`): se le saca a sus

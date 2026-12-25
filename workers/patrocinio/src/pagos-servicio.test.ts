@@ -5,6 +5,7 @@
 import {
   Address,
   Keypair,
+  Memo,
   Networks,
   TransactionBuilder,
   nativeToScVal,
@@ -18,6 +19,8 @@ import { AHORA_DE_PRUEBA, armarPago, comoFeeBump, pagoUsdc, type VariantePago } 
 import { EMISOR_USDC } from "./cobros";
 import { DIA_MS, type Env, leerConfig } from "./config";
 import { Cupos } from "./cupos";
+import { Altas } from "./altas";
+import { Ganadoras } from "./ganadoras";
 import { verificarFirma } from "./lista-blanca";
 import {
   PLAZO_PARA_RESERVAR_MS,
@@ -28,7 +31,7 @@ import {
   vueltaDeRonda,
   type DependenciasDePagos,
 } from "./pagos-servicio";
-import { EN_EL_AIRE_POR_FORMA, type FilaDePago, PENDIENTES_POR_VUELTA, UsoDePagos } from "./pagos-uso";
+import { EN_EL_AIRE_POR_FORMA, type FilaDePago, PENDIENTES_POR_VUELTA, UsoDePagos, huellaDeDestino } from "./pagos-uso";
 import { ErrorDeRed, type Consulta, type CuentaEnRed, type Envio, type Red, type Simulacion } from "./red";
 import { type Modo, firmanteDe } from "./servicio";
 import { haciaHorizon } from "./servidores";
@@ -296,6 +299,39 @@ describe("un premio pagado", () => {
       { hash: t.hash, envuelta: hex(bump.hash()), cuenta: org.publicKey(), costo: COSTO, ms: T0 },
     ]);
     expect(m.uso.costoDeRetiro([hex(bump.hash())], org.publicKey(), COSTO)).toBe(true);
+  });
+});
+
+describe("el premio de una campaña, que viaja como un retiro", () => {
+  it("suelta uno de los que se apartaron para ese evento, y un retiro común no suelta nada", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    const cuenta = org.publicKey();
+    expect(m.cupos.usarApartado({ evento: 60, premio: 50, gente: 24, firma: 10, cierres: 4, topeRed: 150_000_000 })).toBe(true);
+    m.cupos.otorgar({ usuario: `cuenta:${cuenta}`, cuenta, origen: "campana", ref: "campana:evento-uno", sorteos: 1, dias: 10 }, m.estado.ahora);
+    m.cupos.apartado?.anotar("evento-uno", 3, true, m.estado.ahora);
+    const quedan = () => (m.cupos.apartado?.premiosDe(cuenta, m.estado.ahora) ?? 0) / 50;
+    const mandar = async (monto: string, evento?: string) => {
+      const t = retiro(org, { monto });
+      expect(await m.p.procesar("retiro", t.xdr, evento === undefined ? null : { evento, puesto: null }), monto).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+      m.uso.cerrar(t.hash, "ok", 200);
+      return t;
+    };
+    await mandar("3.0000000");
+    expect(quedan()).toBe(3);
+    const t = await mandar("4.0000000", "evento-uno");
+    expect(quedan()).toBe(2);
+    // El mismo pago otra vez es el mismo premio.
+    await m.p.procesar("retiro", t.xdr, { evento: "evento-uno", puesto: null });
+    expect(quedan()).toBe(2);
+    await mandar("5.0000000", "evento-dos");
+    expect(quedan()).toBe(2);
+  });
+
+  it("apagado, decir el evento no cambia nada del pago", async () => {
+    const m = await montar();
+    expect(await m.p.procesar("retiro", retiro(delLibro(m)).xdr, { evento: "evento-uno", puesto: 0 })).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(m.sql.exec("SELECT name FROM sqlite_master WHERE name = 'envios_empresa'").toArray()).toEqual([]);
   });
 });
 
@@ -1616,5 +1652,261 @@ describe("armarPorteroDePagos", () => {
     const armado = armarPorteroDePagos(() => m.dependencias, (...a) => void anotado.push(a));
     expect(armado).toBeInstanceOf(PorteroDePagos);
     expect(anotado).toEqual([]);
+  });
+});
+
+// ---------- el premio de una campaña, cuando el portero sabe quién ganó ----------
+
+describe("el premio de un evento pagado se manda como premio", () => {
+  const PRIMERO = { evento: "evt-1", puesto: 0 };
+  const OTRO = { evento: "evt-2", puesto: 3 };
+  /** Una empresa con dos eventos pagados y una persona que ganó 20 en cada uno, con la misma cuenta. */
+  async function conEventos(env: Partial<Env> = {}) {
+    const m = await montar({ COSTO_RETIRO: "0.30", COSTO_PREMIO: "1.20", ...env });
+    const [empresa, gana] = [Keypair.random(), Keypair.random().publicKey()];
+    const ganadoras = new Ganadoras(m.sql);
+    for (const p of [PRIMERO, OTRO]) {
+      new Altas(m.sql, m.cupos).admitirOrganizadora({ cuenta: empresa.publicKey(), evento: p.evento, sorteos: 3, dias: 10, topeDia: 30, abierta: true }, T0);
+      ganadoras.anotar({ ...p, organizadora: empresa.publicKey(), cuenta: gana, monto: 200_000_000n, hasta: T0 + 7 * DIA_MS, mandado: false }, T0);
+    }
+    m.dependencias.ganadoras = ganadoras;
+    const sobre = (extra: Partial<VariantePago> = {}) => retiro(empresa, { persona: gana, monto: "20.0000000", costo: "1.2000000", ...extra });
+    const mandados = () => m.sql.exec("SELECT evento FROM ganadoras WHERE mandada IS NOT NULL").toArray().map((f) => f.evento);
+    return { m, empresa, gana, sobre, mandados };
+  }
+  const VA_COMO_PREMIO = { estado: 409, cuerpo: { motivo: "va-como-premio", pudoSalir: false } };
+  const COMO_RETIRO = { estado: 200, cuerpo: { forma: "retiro", status: "PENDING" } };
+
+  it("el retiro dice que va como premio, el mismo sobre sale por esa forma, y al entrar queda mandado ese y no el otro igual", async () => {
+    const { m, sobre, empresa, mandados } = await conEventos();
+    const t = sobre();
+    expect(await m.p.procesar("retiro", t.xdr, OTRO)).toEqual(VA_COMO_PREMIO);
+    expect(m.red.enviados).toHaveLength(0);
+    expect(await m.p.procesar("premio", t.xdr, OTRO)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash, forma: "premio", status: "PENDING" } });
+    expect(m.uso.buscar(t.hash)).toMatchObject({ forma: "premio", contrato: "campana", sorteo: "evt-2", puesto: 3, cuenta: empresa.publicKey() });
+    expect(mandados()).toEqual([]);
+    m.red.consultas.set(t.hash, entro());
+    m.estado.ahora += 60_000;
+    await m.p.reconciliar();
+    expect(mandados()).toEqual(["evt-2"]);
+    // El de ese evento ya se mandó: otro envío sale como siempre. El del otro evento sigue yendo como premio.
+    const [mas, primero] = [sobre({ secuencia: "101" }), sobre({ secuencia: "102" })];
+    expect(await m.p.procesar("premio", mas.xdr, OTRO)).toMatchObject({ estado: 403, cuerpo: { motivo: "sin-premio" } });
+    expect(await m.p.procesar("retiro", mas.xdr, OTRO)).toMatchObject(COMO_RETIRO);
+    m.red.consultas.set(mas.hash, entro());
+    expect(await m.p.procesar("retiro", primero.xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    expect(mandados()).toEqual(["evt-2"]);
+  });
+
+  it("mandarlo suelta lo que se apartó para él una sola vez, lo pida como lo pida el sitio. Si falla vuelve a quedar apartado, y al entrar queda mandado", async () => {
+    const { m, sobre, empresa, mandados } = await conEventos();
+    expect(m.cupos.usarApartado({ evento: 60, premio: 50, gente: 24, firma: 10, cierres: 4, topeRed: 150_000_000 })).toBe(true);
+    m.cupos.apartado?.anotar("evt-1", 3, true, T0);
+    const quedan = () => (m.cupos.apartado?.premiosDe(empresa.publicKey(), m.estado.ahora) ?? 0) / 50;
+    const uno = sobre();
+    expect(await m.p.procesar("retiro", uno.xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    expect(quedan()).toBe(3);
+    await m.p.procesar("premio", uno.xdr, PRIMERO);
+    await m.p.procesar("premio", uno.xdr, PRIMERO);
+    expect([quedan(), mandados()]).toEqual([2, []]);
+    m.red.consultas.set(uno.hash, fallo());
+    m.estado.ahora += 60_000;
+    await m.p.reconciliar();
+    expect([quedan(), mandados()]).toEqual([3, []]);
+    const dos = sobre({ secuencia: "101" });
+    await m.p.procesar("premio", dos.xdr, PRIMERO);
+    m.red.consultas.set(dos.hash, entro());
+    m.estado.ahora += 60_000;
+    await m.p.reconciliar();
+    expect([quedan(), mandados()]).toEqual([2, ["evt-1"]]);
+  });
+
+  it("si al darlo por mandado algo falla, el pago tampoco queda cerrado: la vuelta siguiente hace las dos cosas", async () => {
+    const { m, sobre, mandados } = await conEventos();
+    const t = sobre();
+    await m.p.procesar("premio", t.xdr, PRIMERO);
+    m.red.consultas.set(t.hash, entro());
+    m.estado.ahora += 60_000;
+    const sirve = m.dependencias.ganadoras;
+    m.dependencias.ganadoras = { debe: () => true, mandada: () => { throw new Error("sin lugar"); } };
+    await expect(m.p.reconciliar()).rejects.toThrow("sin lugar");
+    expect(m.uso.buscar(t.hash)?.estado).toBe("enviado");
+    m.dependencias.ganadoras = sirve ?? null;
+    await m.p.reconciliar();
+    expect([m.uso.buscar(t.hash)?.estado, mandados()]).toEqual(["ok", ["evt-1"]]);
+  });
+
+  it("una página de antes, que no dice el puesto, suelta lo apartado y el envío sale como siempre", async () => {
+    const { m, sobre } = await conEventos();
+    expect(await m.p.procesar("retiro", sobre().xdr, { evento: "evt-1", puesto: null })).toMatchObject(COMO_RETIRO);
+    expect(await m.p.procesar("premio", sobre({ secuencia: "101" }).xdr, { evento: "evt-1", puesto: null })).toMatchObject({ estado: 400 });
+  });
+
+  it("uno que entró y falló no queda mandado y se puede mandar de nuevo. Con uno en el aire, el segundo dice cuál es", async () => {
+    const { m, sobre, mandados } = await conEventos();
+    const [uno, dos] = [sobre(), sobre({ secuencia: "101" })];
+    await m.p.procesar("premio", uno.xdr, PRIMERO);
+    expect(await m.p.procesar("premio", dos.xdr, PRIMERO)).toMatchObject({ estado: 409, cuerpo: { motivo: "puesto-usado", hash: uno.hash } });
+    m.red.consultas.set(uno.hash, fallo());
+    m.estado.ahora += 60_000;
+    await m.p.reconciliar();
+    expect(mandados()).toEqual([]);
+    expect(await m.p.procesar("premio", dos.xdr, PRIMERO)).toMatchObject({ estado: 200 });
+  });
+
+  it("otro monto, otro costo, otro evento, otra persona u otra empresa salen como siempre, y nunca como premio", async () => {
+    const casos: Array<[string, Partial<VariantePago>, typeof PRIMERO | null, number]> = [
+      ["otro monto", { monto: "35.0000000" }, PRIMERO, 403],
+      ["el costo de un retiro", { costo: "0.3000000" }, PRIMERO, 400],
+      ["otro puesto", {}, { evento: "evt-1", puesto: 1 }, 403],
+      ["otra persona", { persona: Keypair.random().publicKey() }, PRIMERO, 403],
+      ["otra empresa", { firmante: Keypair.random() }, PRIMERO, 403],
+      ["un retiro que no dice de qué premio es", {}, null, 400],
+    ];
+    for (const [caso, cambio, dice, estado] of casos) {
+      const { m, sobre } = await conEventos();
+      const t = sobre(cambio);
+      expect((await m.p.procesar("premio", t.xdr, dice)).estado, caso).toBe(estado);
+      expect(m.red.enviados, caso).toHaveLength(0);
+      expect(await m.p.procesar("retiro", t.xdr, dice), caso).toMatchObject(COMO_RETIRO);
+    }
+  });
+
+  it("(ataque) sin la firma de la empresa no se dice nada de si esa cuenta ganó", async () => {
+    const { m, sobre } = await conEventos();
+    expect(await m.p.procesar("retiro", sobre({ firmas: [Keypair.random()] }).xdr, PRIMERO)).toMatchObject({ estado: 400, cuerpo: { razon: "firma" } });
+  });
+
+  it("si la forma premio no lo atendería, sale como retiro: nadie se queda sin cobrar", async () => {
+    const apagada = await conEventos({ PAGOS_PREMIO: "0" });
+    expect(await apagada.m.p.procesar("retiro", apagada.sobre().xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
+    const enPausa = await conEventos();
+    enPausa.m.cupos.fijarAjuste("pagos_premio_pausado", "1", T0);
+    expect(await enPausa.m.p.procesar("retiro", enPausa.sobre().xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
+  });
+
+  it.each([
+    ["dos premios rechazados hacia esa cuenta, de otra empresa", 2, "fallo", false],
+    ["cinco premios rechazados de la empresa", 5, "fallo", true],
+    ["sesenta premios de la empresa en el día", 60, "ok", true],
+  ] as const)("si lo frena un tope que tiene solo la forma premio, sale como retiro: %s", async (_, cuantos, estado, deLaEmpresa) => {
+    const { m, sobre, empresa, gana } = await conEventos();
+    const guardar = (n: number) =>
+      m.sql.exec(
+        "INSERT INTO pagos_portero (hash, forma, cuenta, del_libro, contrato, sorteo, puesto, destino_huella, creado, estado, estimado, vence) VALUES (?, 'premio', ?, 1, 'C', ?, 0, ?, ?, ?, 600, 1)",
+        n.toString(16).padStart(64, "0"),
+        deLaEmpresa ? empresa.publicKey() : Keypair.random().publicKey(),
+        String(n),
+        huellaDeDestino(deLaEmpresa ? Keypair.random().publicKey() : gana),
+        T0 - 1_000,
+        estado,
+      );
+    for (let n = 1; n < cuantos; n++) guardar(n);
+    expect(await m.p.procesar("retiro", sobre().xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    guardar(cuantos);
+    const t = sobre();
+    expect(await m.p.procesar("retiro", t.xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
+    expect(m.uso.buscar(t.hash)).toMatchObject({ forma: "retiro", contrato: null });
+  });
+
+  it("frenado, y con un envío de ese premio devuelto hace tan poco que todavía puede entrar, no se pasa a retiro hasta que venza", async () => {
+    const { m, sobre, gana } = await conEventos();
+    const guardar = (n: number, estado: string, contrato: string, vence: number) =>
+      m.sql.exec(
+        "INSERT INTO pagos_portero (hash, forma, cuenta, del_libro, contrato, sorteo, puesto, destino_huella, creado, estado, estimado, vence) VALUES (?, 'premio', 'G', 1, ?, 'evt-1', 0, ?, ?, ?, 600, ?)",
+        String(n).repeat(64),
+        contrato,
+        huellaDeDestino(gana),
+        T0 - 1_000,
+        estado,
+        vence,
+      );
+    guardar(1, "fallo", "C", 1);
+    guardar(2, "fallo", "C", 1);
+    guardar(3, "devuelto", "campana", T0 / 1000 - 599);
+    expect(await m.p.procesar("retiro", sobre().xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    m.sql.exec("UPDATE pagos_portero SET vence = vence - 2 WHERE estado = 'devuelto'");
+    expect(await m.p.procesar("retiro", sobre().xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
+  });
+
+  it("con otro envío en el aire no se pasa a retiro: ni del mismo premio, que se pagaría dos veces, ni del otro", async () => {
+    const { m, sobre } = await conEventos();
+    const uno = sobre();
+    await m.p.procesar("premio", uno.xdr, PRIMERO);
+    const dos = sobre({ secuencia: "101" });
+    expect(await m.p.procesar("retiro", dos.xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    expect(await m.p.procesar("premio", dos.xdr, PRIMERO)).toMatchObject({ estado: 409, cuerpo: { motivo: "puesto-usado", hash: uno.hash } });
+    expect(await m.p.procesar("retiro", dos.xdr, OTRO)).toEqual(VA_COMO_PREMIO);
+    expect(m.red.enviados).toHaveLength(1);
+  });
+
+  it("con otro envío que la red ya cerró, mira el tope que sigue antes de decir que va como premio: si lo frenaría, sale como retiro", async () => {
+    const { m, sobre, gana } = await conEventos();
+    const guardar = (n: number) =>
+      m.sql.exec(
+        "INSERT INTO pagos_portero (hash, forma, cuenta, del_libro, contrato, sorteo, puesto, destino_huella, creado, estado, estimado, vence) VALUES (?, 'premio', 'G', 1, 'C', ?, 0, ?, ?, 'fallo', 600, 1)",
+        String(n).repeat(64),
+        String(n),
+        huellaDeDestino(gana),
+        T0 - 1_000,
+      );
+    const otro = sobre();
+    await m.p.procesar("premio", otro.xdr, OTRO);
+    guardar(1);
+    guardar(2);
+    const t = sobre({ secuencia: "101" });
+    // Sin saber qué fue del otro no se pasa a retiro: los dos podrían entrar.
+    expect(await m.p.procesar("retiro", t.xdr, PRIMERO)).toEqual(VA_COMO_PREMIO);
+    m.red.consultas.set(otro.hash, entro());
+    expect(await m.p.procesar("retiro", t.xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
+  });
+
+  it("cuando se borra quién ganó, el pago queda sin evento, sin puesto y sin a quién. En el aire espera a cerrarse, y nada de eso va al exporte", async () => {
+    const { m, sobre } = await conEventos();
+    const [t, deSorteo] = [sobre(), "f".repeat(64)];
+    await m.p.procesar("premio", t.xdr, PRIMERO);
+    m.sql.exec("INSERT INTO pagos_portero (hash, forma, cuenta, del_libro, contrato, sorteo, puesto, destino_huella, creado, estado, estimado, vence) VALUES (?, 'premio', 'G', 1, 'C', '7', 0, 'h', ?, 'ok', 600, 1)", deSorteo, T0);
+    // El otro premio, que ya salió y todavía está en plazo.
+    m.sql.exec("INSERT INTO pagos_portero (hash, forma, cuenta, del_libro, contrato, sorteo, puesto, destino_huella, creado, estado, estimado, vence) VALUES ('e', 'premio', 'G', 1, 'campana', 'evt-2', 3, 'h', ?, 'ok', 600, 1)", T0);
+    const suyo = () => m.uso.buscar(t.hash);
+    const exportado = () => m.uso.exportar().pagos_portero.find((f) => f.hash === t.hash);
+    const SIN_NADA = { contrato: "campana", sorteo: null, puesto: null };
+    m.uso.olvidarCampanas();
+    expect(suyo()).toMatchObject({ sorteo: "evt-1", puesto: 0 });
+    expect(exportado()).toMatchObject({ ...SIN_NADA, destino_huella: null, estado: "enviado" });
+    m.sql.exec("DELETE FROM ganadoras WHERE evento = 'evt-1'");
+    m.uso.olvidarCampanas();
+    expect(suyo()).toMatchObject({ sorteo: "evt-1", puesto: 0, estado: "enviado" });
+    m.uso.cerrar(t.hash, "ok", 200);
+    m.uso.olvidarCampanas();
+    expect(suyo()).toMatchObject({ ...SIN_NADA, destinoHuella: null, estado: "ok", real: 200 });
+    expect(m.uso.buscar("e")).toMatchObject({ sorteo: "evt-2", puesto: 3, destinoHuella: "h" });
+    // El de un sorteo se queda entero, también en el exporte.
+    expect(m.uso.buscar(deSorteo)).toMatchObject({ sorteo: "7", puesto: 0, destinoHuella: "h" });
+    expect(m.uso.exportar().pagos_portero.find((f) => f.hash === deSorteo)).toMatchObject({ sorteo: "7", puesto: 0, destino_huella: "h" });
+    // Y sin esos datos se borra igual a los 35 días.
+    m.uso.purgar(T0 + 36 * DIA_MS);
+    expect(suyo()).toBeNull();
+  });
+
+  it("a una cuenta que pide una nota le llega con ella, como cuando salía por el retiro", async () => {
+    const { m, sobre, gana } = await conEventos();
+    m.horizon.cuentas.set(gana, () => respuesta({ id: "G", balances: [nativo, linea], data: { "config.memo_required": "MQ==" } }));
+    expect(await m.p.procesar("premio", sobre({ nota: Memo.id("12345") }).xdr, PRIMERO)).toMatchObject({ estado: 200, cuerpo: { forma: "premio" } });
+  });
+
+  it("los pagos de una campaña se borran con el resto. Los premios de un sorteo se quedan", async () => {
+    const { m, sobre } = await conEventos();
+    const t = sobre();
+    await m.p.procesar("premio", t.xdr, PRIMERO);
+    m.uso.cerrar(t.hash, "ok", 200);
+    m.uso.purgar(T0 + 36 * DIA_MS);
+    expect(m.uso.buscar(t.hash)).toBeNull();
+  });
+
+  it("(todo apagado) sin nadie anotado, decir de qué premio es no cambia nada", async () => {
+    const { m, sobre } = await conEventos();
+    m.sql.exec("DELETE FROM ganadoras");
+    expect(await m.p.procesar("retiro", sobre().xdr, PRIMERO)).toMatchObject(COMO_RETIRO);
   });
 });

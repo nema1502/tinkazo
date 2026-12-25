@@ -8,6 +8,7 @@ import { ALFABETO, Altas, huella } from "./altas";
 import { DIA_MS, type Env, leerConfig } from "./config";
 import { Cupos } from "./cupos";
 import { type TopesDelTurno, TurnoDeFichas } from "./fichas-proveedor";
+import type { Ganadoras } from "./ganadoras";
 import { type MemoriaCreditos, Pollar } from "./pollar";
 import type { CuentaEnRed } from "./red";
 import { PuertaAltas } from "./rutas-altas";
@@ -79,6 +80,8 @@ export interface OpcionesDelMontaje {
   cuponSecreto?: string | null;
   memoriaCreditos?: MemoriaCreditos;
   sql?: ReturnType<typeof sqlDePrueba>;
+  /** Quién ganó en un evento pagado. Sin esto, nadie. */
+  ganadoras?: Ganadoras;
   /** Lo que la puerta llama al dar un regalo, para el correo de bienvenida. Sin esto, como siempre. */
   alRegalar?: () => void;
   /** La huella del correo, como con la llave de quien organiza prendida. Sin esto, el regalo es el de siempre. */
@@ -98,6 +101,7 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
   const cupos = new Cupos(sql);
   const altas = new Altas(sql, cupos);
   const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: APP, ...env });
+  cupos.usarApartado(cfg.apartar);
   const pm: PollarDeMentira = {
     sesiones: new Map(),
     billeteras: new Map(),
@@ -193,6 +197,7 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
     red,
     reloj: () => ahora,
     registrar: (e, d) => void anotado.push([e, d]),
+    ganadoras: opciones.ganadoras ?? null,
     ...(opciones.alRegalar ? { alRegalar: opciones.alRegalar } : {}),
     ...(opciones.huellaDeCorreo ? { huellaDeCorreo: opciones.huellaDeCorreo } : {}),
     turnoDeFichas: turno,

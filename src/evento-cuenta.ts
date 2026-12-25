@@ -36,6 +36,8 @@ export interface EventoDeHoy {
   cortesia: number;
   /** En falso, a la bolsa del día del servicio no le queda lugar para otro sello de esta persona. */
   lugar: boolean;
+  /** Lo del evento de empresa pagado de esta cuenta, tal como vino: lo lee y lo revisa `eventoDeEmpresa` (`stellar/evento-pagado.ts`). */
+  empresa?: unknown;
   /** Cuántos sellos más deja el tope de la persona, cuántos son y, sin ninguno, cuándo vuelve (ms de este aparato). */
   tope: { quedan: number; max: number; vuelve: number | null };
 }
@@ -108,6 +110,7 @@ export function leerEvento(x: unknown, ahora: number = Date.now()): EventoDeHoy 
     cortesia: o.cortesia,
     // Un servicio que no lo dice no lo sabe: no frena.
     lugar: o.lugar !== false,
+    ...(o.empresa ? { empresa: o.empresa } : {}),
     tope: { quedan: t.quedan, max: t.max, vuelve: t.faltaMs === null ? null : ahora + t.faltaMs },
   };
 }

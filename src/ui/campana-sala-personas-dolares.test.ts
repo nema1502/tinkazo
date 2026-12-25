@@ -108,6 +108,8 @@ interface Mandar {
   puede: boolean;
   preguntas: number;
   abiertas: { llega: bigint; para: string; quedan?: { total: bigint; cuantos: number } }[];
+  /** De qué evento y de qué puesto dijo que era cada uno. */
+  cuales: ({ evento: string; puesto: number } | undefined)[];
   /** Lo que contesta abrir la próxima vez, en orden. Sin nada, se abre. */
   respuestas: (Abierta | "falla")[];
   /** Si no es null, abrir espera a que la prueba lo suelte. */
@@ -116,14 +118,15 @@ interface Mandar {
 
 /** Mandar de mentira: anota lo que se le pide y contesta lo que la prueba diga. */
 function conMandar(m: Mundo, puede = true): Mandar {
-  const x: Mandar = { puede, preguntas: 0, abiertas: [], respuestas: [], espera: null };
+  const x: Mandar = { puede, preguntas: 0, abiertas: [], cuales: [], respuestas: [], espera: null };
   m.deps.mandarPremio = {
     puede: async () => {
       x.preguntas++;
       return x.puede;
     },
-    abrir: async (premio) => {
-      x.abiertas.push(premio);
+    abrir: async ({ premio, ...lo }) => {
+      x.abiertas.push(lo);
+      x.cuales.push(premio);
       if (x.espera) await x.espera;
       const r = x.respuestas.shift() ?? "abierta";
       if (r === "falla") throw new Error("la ventana no bajó");
@@ -272,6 +275,9 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     botonDeLaFila(p, 2, "Mandar 10,50").click();
     await suelta(3);
     expect(mandar.abiertas[1]).toEqual({ llega: 105_000_000n, para: "Beto R., lugar 3" });
+    // Va de qué evento y de qué puesto es, para que el servicio sepa que ese premio ya salió.
+    const { evento } = campanaDeArchivo();
+    expect(mandar.cuales).toEqual([1, 2].map((puesto) => ({ evento, puesto })));
     expect(texto(p, "#cpo-aviso")).toBe("");
   });
 

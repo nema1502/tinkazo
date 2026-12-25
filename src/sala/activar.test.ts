@@ -124,7 +124,7 @@ describe("activar con el pago hecho", () => {
     expect(m.portero.llamadas).toHaveLength(1);
     const llamada = m.portero.llamadas[0];
     expect(llamada?.cabeceras["x-sala-secreto"]).toBe(SECRETO_DE_SALA);
-    expect(llamada?.cuerpo).toEqual({ cuenta: m.organizadora.cuenta, evento: EVENTO });
+    expect(llamada?.cuerpo).toEqual({ cuenta: m.organizadora.cuenta, evento: EVENTO, premios: 2, sorteo: HORA_DE_LA_PRUEBA + 7_200_000 });
   });
 
   it("la cuenta sale de la billetera del proveedor cuando la sesión no la trae", async () => {
@@ -521,6 +521,24 @@ describe("el texto de la campaña", () => {
     vi.setSystemTime(HORA_DE_LA_PRUEBA + 61_000);
     expect((await m.activar({})).status).toBe(503);
     expect(m.portero.llamadas).toHaveLength(3);
+  });
+
+  it("si el portero dice que no cabe otro evento, la pregunta contesta 503 sin-lugar, y le pasa los premios de esa campaña", async () => {
+    m.portero.lugar = false;
+    const r = await m.activar({ premios: 3 });
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "sin-lugar" });
+    // Un número que no se entiende es como no decirlo.
+    for (const premios of ["3", -1, 11, 2.5]) expect((await m.activar({ premios })).status).toBe(503);
+    expect(m.portero.llamadas.map((l) => l.cuerpo)).toEqual([{ premios: 3 }, {}, {}, {}, {}]);
+  });
+
+  it("un sí que miró el lugar no se recuerda: en el mismo minuto se vuelve a preguntar", async () => {
+    m.portero.lugar = true;
+    expect((await m.activar({ premios: 0 })).status).toBe(400);
+    m.portero.lugar = false;
+    expect((await m.activar({ premios: 0 })).status).toBe(503);
+    expect(m.portero.llamadas).toHaveLength(2);
   });
 
   it("sin las llaves, la pregunta del panel dice sin-llave y no llama al portero", async () => {

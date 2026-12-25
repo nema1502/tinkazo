@@ -4,7 +4,7 @@ import { compraQrActiva } from "./alta-config";
 import type { DepsDelDesenlace, Desenlace, EnvioDelKit, EstadoDelEnvio, IntencionDeFirma } from "./cofirma-regla";
 import { PUERTA_DEL_PREMIO_EN, modoDeRampa, pagarConGoogle, votoPorContenido } from "./cuenta-config";
 import type { LoQueCuesta } from "./costo-vigente";
-import type { DesenlaceDelPago, FormaDelPago } from "./pago-portero";
+import type { DesenlaceDelPago, FormaDelPago, PremioDeCampana } from "./pago-portero";
 import type { NotaDelPago, PagoArmado } from "./pagos-regla";
 import { configDelPortero } from "./patrocinio-config";
 import { LLEGA_MINIMO_DEL_RETIRO, STROOPS_POR_DOLAR, cuentaDelRetiro } from "./retiro-config";
@@ -398,6 +398,8 @@ export interface PedidoDeRetiro {
   nota: NotaDelPago;
   /** Es el premio de una campaña: cuesta lo que cuesta mandar un premio, y no lo de un retiro (`costo-vigente.ts`). */
   envio?: true;
+  /** De qué premio de esa campaña es: el servicio de comisiones suelta lo que guardó para él, y lo manda como premio si sabe que esa persona lo ganó. */
+  premio?: PremioDeCampana;
 }
 
 /**
@@ -3391,7 +3393,7 @@ class PollarWallet implements SubmittingWallet {
     if (!deLaFirma || deLaFirma.hash !== armada.hash || otraVez !== null) return incierto("lo firmado no es lo armado");
     if (this.#client !== client || this.#cuentaParaActivar(client) !== cuenta) return incierto("sesión cambiada");
     const deps = {
-      pedir: () => portero.pedirElPago(url, p.forma, firma.signedXdr),
+      pedir: portero.comoSePide(url, p.forma, firma.signedXdr, p.forma === "retiro" ? p.pedido.premio : undefined),
       enLaRed: (h: string) => portero.estadoEnLaRed("mainnet", h),
       dormir: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       ahora: () => Date.now(),

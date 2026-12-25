@@ -8,7 +8,8 @@
  * sesión de Pollar. El secreto se compara en tiempo constante; sin el secreto cargado (o de menos de 32 caracteres) la ruta no
  * atiende y contesta `503 apagada`, y en testnet no existe.
  *
- *   POST /v1/alta/organizadora   {cuenta, evento}   cabecera x-sala-secreto
+ *   POST /v1/alta/organizadora   {cuenta, evento, premios?, sorteo?}   cabecera x-sala-secreto. `premios`: cuántos premios en dólares
+ *        anuncia. `sorteo`: cuándo se sortea (ms)
  *        200 {ok:true, ya}    400 forma    401 secreto    409 evento-usado    409 evento-devuelto    429 cupo {liberaEn}    503 apagada
  *
  *   POST /v1/alta/organizadora/devuelto   {evento}   cabecera x-sala-secreto   SOLO LECTURA: no da acceso ni escribe nada
@@ -28,12 +29,18 @@ import type { Respuesta } from "./servicio";
 export interface PedidoDeOrganizadora {
   cuenta: string;
   evento: string;
+  /** Cuántos premios en dólares anuncia. Falta si la sala no lo dijo. */
+  premios?: number;
+  /** Cuándo se sortea, en ms. Falta si la sala no lo dijo. */
+  sorteo?: number;
 }
 
+/** Los premios que lleva una campaña, como mucho. */
+const PREMIOS_MAXIMO = 10;
 /** Lo más que se acepta de cuerpo: `{"cuenta":"G…","evento":"…"}` pesa unos 150 bytes. */
 const MAX_CUERPO = 1024;
 /** La forma del id de un evento, igual que la que exige el sitio y la sala. */
-const FORMA_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
+export const FORMA_EVENTO = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/u;
 
 /** Lee `{cuenta, evento}`: una cuenta G válida (nunca una M) y un evento con la forma de siempre. Todo lo demás, null. */
 export function leerPedidoDeOrganizadora(cuerpo: unknown): PedidoDeOrganizadora | null {
@@ -41,7 +48,15 @@ export function leerPedidoDeOrganizadora(cuerpo: unknown): PedidoDeOrganizadora 
   const { cuenta, evento } = cuerpo as Record<string, unknown>;
   if (typeof cuenta !== "string" || !StrKey.isValidEd25519PublicKey(cuenta)) return null;
   if (typeof evento !== "string" || !FORMA_EVENTO.test(evento)) return null;
-  return { cuenta, evento };
+  const premios = leerPremios(cuerpo);
+  const { sorteo } = cuerpo as Record<string, unknown>;
+  return { cuenta, evento, ...(premios === undefined ? {} : { premios }), ...(typeof sorteo === "number" && Number.isSafeInteger(sorteo) && sorteo > 0 ? { sorteo } : {}) };
+}
+
+/** Los premios en dólares que dice un cuerpo. Un número que no se entiende es como no decirlo: por él no se le niega el acceso a quien pagó. */
+function leerPremios(cuerpo: unknown): number | undefined {
+  const { premios } = cuerpo as Record<string, unknown>;
+  return typeof premios === "number" && Number.isInteger(premios) && premios >= 0 && premios <= PREMIOS_MAXIMO ? premios : undefined;
 }
 
 /**
@@ -61,10 +76,10 @@ export async function esLaSala(dado: string | null, secreto: string | undefined)
 }
 
 /**
- * Lo que las dos rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
+ * Lo que las rutas de la sala piden antes de mirar el cuerpo: que estén prendidas (apagada, con el mismo orden de siempre), el
  * método, el secreto y un cuerpo JSON de poco peso. Devuelve la respuesta que corta, o el cuerpo ya leído.
  */
-async function leerPedidoDeLaSala(
+export async function leerPedidoDeLaSala(
   request: Request,
   cfg: Config,
   secreto: string | undefined,
@@ -93,12 +108,24 @@ export async function atenderOrganizadora(
   cfg: Config,
   secreto: string | undefined,
   llamar: (pedido: PedidoDeOrganizadora) => Promise<Respuesta>,
+  /**
+   * Si hoy cabe otro evento pagado (`APARTAR_PAGADO`), con esos premios en dólares. Se pregunta con el cuerpo vacío o solo con `premios`, que es
+   * como mira la sala antes de cobrar.
+   */
+  cabe?: (premios?: number) => Promise<boolean>,
 ): Promise<Response | null> {
   if (cfg.red !== "mainnet" || new URL(request.url).pathname !== "/v1/alta/organizadora") return null;
   const leido = await leerPedidoDeLaSala(request, cfg, secreto);
   if ("respuesta" in leido) return leido.respuesta;
   const pedido = leerPedidoDeOrganizadora(leido.cuerpo);
-  if (!pedido) return json({ motivo: "forma" }, 400);
+  if (!pedido) {
+    const pregunta = cabe !== undefined && !!leido.cuerpo && typeof leido.cuerpo === "object" && !Array.isArray(leido.cuerpo) && Object.keys(leido.cuerpo).every((k) => k === "premios");
+    if (!pregunta) return json({ motivo: "forma" }, 400);
+    // Sin poder saberlo se contesta como siempre: un corte de esta pregunta no cierra la venta.
+    if (!(await cabe(leerPremios(leido.cuerpo)).catch(() => true))) return json({ motivo: "apagada", detalle: "sin-lugar" }, 503);
+    // `lugar`: es un sí de este momento, que la sala no recuerda.
+    return json({ motivo: "forma", lugar: true }, 400);
+  }
   try {
     const res = await llamar(pedido);
     return json(res.cuerpo, res.estado);

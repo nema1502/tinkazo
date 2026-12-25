@@ -489,6 +489,10 @@ mandar cada uno (los pasos 2 y 6 de Activar una campaña al pagar).
   variables son un freno: con cualquiera en `"0"`, también las que ya nacieron así terminan con `GET campana/entrega` y mandan sin código.
   Una sala de antes, o creada por una página que no lo pide, sigue como siempre. Ningún código va en una dirección, en un
   error ni en un registro.
+- **La sala avisa quién ganó** (`PRECIO_EMPRESA`, con `"1"`; `src/aviso-al-portero.ts`). Nace apagada. Vale en la red principal, y si
+  el premio no espera 7 días su plazo es lo que vive la sala. Le dice al portero el evento, el puesto, las dos cuentas, el monto y el plazo cuando quien ganó deja su cuenta o la
+  cambia, y cuando la red muestra que el premio le llegó. Va en segundo plano, dos veces como mucho y con 2 segundos de tope cada una: ninguna respuesta espera ni cambia.
+  Lo que el portero no contestó se repite en la próxima lectura, y en cada vuelta de la alarma mientras el premio espera.
 - **El premio es de la persona** (`PREMIO_DE_LA_PERSONA`, con `"1"`; `src/premio-siete-dias.ts` y `src/premios-de-personas.ts`). Vale donde
   el código abre el premio y la campaña guarda el perfil: con `PERFILES` prendida y unas bases que no dicen que el correo no se guarda.
   Se decide al crear la sala. Apagar la variable la apaga también en las que ya nacieron, menos en las que ya pasaron sus 24 horas: esas
@@ -800,6 +804,10 @@ un tope. Con todo listo contesta `400 {"error":"forma","campo":"texto"}`. Antes 
 arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala le manda `{}` a `/v1/alta/organizadora` y espera
 `400 forma`, que no escribe nada (apagado contesta `503`, con otro secreto `401`, y el de antes no tiene la ruta). Que sí atiende
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
+
+La pregunta puede traer `{"premios":3}`, los premios en dólares de esa campaña (cero con el premio en mano), y la sala se los pasa al
+portero. Si el portero aparta lo de quien pagó y hoy no cabe otro evento así, contesta `503 {"error":"sin-lugar"}`: reintentar no lo
+arregla, y el panel lleva a escribir a Tinkazo. Un sí del portero que trae `lugar` no se recuerda.
 
 **Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
 pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
