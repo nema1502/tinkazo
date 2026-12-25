@@ -13,6 +13,7 @@ import { hash, sinAzarDeTres } from "../ids";
 import { crearPremio } from "../premios/premios";
 import { ADELANTE, crearBrillos, crearFocos, crearGradas, crearHaces, crearPapeles, crearPisadas, crearSol, crearTarima, gemela } from "./cosas";
 import { lugarPorDefecto, type MedioDelMundo } from "./lugares";
+import { buscarAltura, HASTA_CUANTOS } from "./mirada";
 import { alcanza, aLasGradas, aparece, BAJO, brazosCerrados, dejaLoSuyo, escalonesDe, gestoDe, llegada, llegaQuienGana, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, separaDe, suave, subeLaTarima, subenLasGradas, tomaDe, viaje, type Lugar, type Podio } from "./pasos";
 import type { Encuadre, EnPantalla, QuienFesteja } from "./puente";
 import { tribunaDe, type Tribuna } from "./tribuna";
@@ -80,6 +81,8 @@ const TOPE_DE_PIEZAS = 240;
 const PIEZA_CARA = 12;
 /** Si la fiesta arranca con esta hora o más, el movimiento está apagado: se dibuja una sola vez y no hay cuadros para ir armando. */
 const DE_UNA_S = 1.3;
+/** Cuánto tarda la cámara en pasar a la altura que eligió: llega casi junto con el viaje desde el juego (`viaje`). */
+const SE_ACOMODA_S = 0.9;
 /** Cuánto se suben los colores del premio: es lo primero que se tiene que entender, también en un patio de noche. */
 const BRILLA = 1.7;
 /** De qué tamaño es el premio en la mano: quien gana solo tiene lugar para uno bien grande, y en una fila apretada no toca al de al lado. */
@@ -141,6 +144,8 @@ interface Festeja {
   readonly obsequio: ObsequioDeFiesta | null;
   /** Lo de su historia, si lo tenía en la mano y llega un premio: lo deja a sus pies, de ese lado y a esa altura, y levanta el premio. */
   readonly alPiso: { readonly lado: number; readonly alto: number } | null;
+  /** De qué lado de la pantalla tiene en alto el premio o, si no hay, lo suyo. */
+  readonly lado: number;
   readonly tarima: Pieza | null;
 }
 /**
@@ -397,7 +402,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       // Se mide apenas llega, vaya o no al piso: si el juego lo presta otra vez ya cuelga de una mano, y daba lo alto de esa mano.
       const enLaHabil = obsequio?.donde === "habil" ? { lado: elegirMuneco(quien.clave ?? HUECO).lado === "derecha" ? -1 : 1, alto: cuantoBaja(obsequio.cosa) } : null, alPiso = premio || obsequio?.seVa ? enLaHabil : null;
       if (obsequio) obsequio.cosa.visible = false;
-      return { quien, podio, de, deOro, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, obsequio, alPiso, tarima };
+      return { quien, podio, de, deOro, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, obsequio, alPiso, lado: premio ? DE_UN_LADO : (enLaHabil?.lado ?? DE_UN_LADO), tarima };
     });
     // Con todo el detalle si sus piezas ya están. Si no, entran con menos y se cambian en los cuadros que siguen: el del golpe no espera.
     const suyas = festejan.map((f) => f.quien.clave ?? HUECO), detalle = mesa.ajustes.nivel !== "baja" && van.length <= DE_CERCA, ya = yaMoldeada(suyas, "cerca", vista.vestuario), otras = tareas.filter((t) => t.de !== "podio");
@@ -490,7 +495,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     cabezas = [];
     const mide = enLaMano(festejan.length, separa), juntos = festejan.length > 1 && separa <= SEPARA;
     festejan.forEach((f, i) => {
-      const tarde = desdeLaFiesta ? 0 : Math.min(i, 6) * 0.12, t = desdeLaFiesta ? tau + PASOS.baila + 0.2 : tau, p = pasoDeQuienGana(t, f.de, f.podio, tarde), k = suave(Math.max(0, Math.min(1, t / PASOS.cae))), tam = (f.de.tam + (1 - f.de.tam) * k) * (f.nuevo ? llegaQuienGana(t) : 1);
+      const tarde = desdeLaFiesta ? 0 : Math.min(i, 6) * 0.12, t = desdeLaFiesta ? tau + PASOS.baila + 0.2 : tau, p = pasoDeQuienGana(t, f.de, f.podio, tarde, f.lado), k = suave(Math.max(0, Math.min(1, t / PASOS.cae))), tam = (f.de.tam + (1 - f.de.tam) * k) * (f.nuevo ? llegaQuienGana(t) : 1);
       quienes?.poner(i, p.x, p.y, p.z, p.giro, tam);
       cabezas[i] = new Vector3(p.x, p.y + GORRO * tam, p.z);
       if (quienes) posar(quienes, p.pose, t, i, { ...(p.desde ? { desde: p.desde } : {}), ...(p.k === undefined ? {} : { k: p.k }), lado: DE_UN_LADO, arregla: f.premio && p.pose === "gana" ? alRecibirlo(p.peso, juntos) : undefined });
@@ -540,9 +545,39 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       return { x, y, ancho: Math.abs(((cae(p.x + separa / 2, p).x + 1) / 2) * W - x) * 2 };
     });
   };
-  const camaraDe = (t: number, e: Encuadre): ReturnType<typeof tomaDe> =>
+  const suVuelta = (): number => Math.min(mundo?.vuelta ?? DE_FIESTA.vuelta, festejan.length > 1 ? 0.07 : Infinity);
+  /** Desde qué altura mira la cámara: de `de` a `a`, desde esa hora. Se elige una vez por pantalla, con la gente donde la tenía el juego. */
+  let altura = { de: 0, a: 0, desde: 0 }, alturaPara = "", busca: ReturnType<typeof buscarAltura> | null = null;
+  const laDelMundo = (): number => mundo?.elevacion ?? DE_FIESTA.elevacion, seBusca = (): boolean => !!mundo?.buscaLaAltura && !!mundo.gente && festejan.length === 1;
+  const alturaEn = (t: number): number => (seBusca() ? altura.de + (altura.a - altura.de) * suave(Math.max(0, Math.min(1, (t - altura.desde) / SE_ACOMODA_S))) : laDelMundo());
+  /**
+   * Un paso de esa búsqueda por cuadro. El primero, que es el del golpe y ya arma el podio, solo anota dónde está cada quien. Cuando la halla,
+   * la cámara todavía viene del juego y se va acomodando. Si la fiesta ya estaba empezada, o con el movimiento apagado, va todo en este cuadro.
+   */
+  const buscarla = (t: number, e: Encuadre): void => {
+    if (!seBusca()) return;
+    const cosa = laTribuna(e), nueva = alturaPara !== para, yaMismo = t >= DE_UNA_S;
+    if (nueva) {
+      const ahora = alturaPara ? alturaEn(t) : laDelMundo(), esc = mundo!.lugar.alto / ALTO, gente = personas.length > HASTA_CUANTOS ? [] : personas.flatMap((i) => {
+        const q = sacados.has(i) ? null : mundo!.gente!.donde(i), p = q && alPie(q.x, q.y, q.z);
+        return q && p ? [{ x: p.x, y: p.y, z: p.z, tam: q.alto / ALTO / esc }] : [];
+      });
+      alturaPara = para;
+      altura = { de: ahora, a: ahora, desde: t };
+      busca = buscarAltura(laDelMundo(), gente, e, cosa, suVuelta(), festejan[0]?.premio != null);
+      if (!yaMismo) return;
+    }
+    while (busca) {
+      const halla = busca();
+      if (halla !== null) {
+        altura = { de: nueva ? halla : altura.de, a: halla, desde: t };
+        busca = null;
+      } else if (!yaMismo) return;
+    }
+  };
+  const camaraDe = (t: number, e: Encuadre, elevacion = alturaEn(t)): ReturnType<typeof tomaDe> =>
     // En un podio de varios la cámara casi no gira: cada nombre se queda al pie del suyo.
-    tomaDe(t, e, laTribuna(e), { elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, vuelta: Math.min(mundo?.vuelta ?? DE_FIESTA.vuelta, festejan.length > 1 ? 0.07 : Infinity) });
+    tomaDe(t, e, laTribuna(e), { elevacion, vuelta: suVuelta() });
 
   return {
     preparar,
@@ -614,6 +649,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       for (const c of cosasDelPodio()) c.alDia?.();
       mundo.pintar?.(tau);
       const { lugar } = mundo, t = desdeLaFiesta ? tau + 3 : tau;
+      buscarla(t, en);
       const toma = camaraDe(t, en);
       ponerAQuienGana(ponerLaGente(en));
       const entra = suave(Math.min(1, Math.max(0, (t - 0.1) / 0.9)));
@@ -674,7 +710,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     armando: () => armo,
     podios(alLlegar = false) {
       if (!alLlegar || !en || !mundo) return [...pantalla];
-      const { fov, pos, mira, corre } = camaraDe(1.2, en), cam = new PerspectiveCamera();
+      const { fov, pos, mira, corre } = camaraDe(1.2, en, seBusca() ? altura.a : laDelMundo()), cam = new PerspectiveCamera();
       aplicarPose(cam, { fov, pos: [pos.x, pos.y, pos.z], mira: [mira.x, mira.y, mira.z], giro: 0 }, en.W / Math.max(1, en.H));
       cam.setViewOffset(en.W, en.H, -corre[0], -corre[1], en.W, en.H);
       return proyectar(cam, new Matrix4());

@@ -1,7 +1,7 @@
 /**
  * La gente de un sorteo con su muñeco (#773), en una página que se abre desde un enlace. Mientras llega se ve la sombra de alguien, y de
- * quien ganó, su premio solo y en grande: nadie sale primero dibujado de otra manera. La figura en color queda donde no hay WebGL y, en la
- * lista, donde el aparato no llega.
+ * quien ganó, su premio solo y en grande: nadie sale primero dibujado de otra manera. La figura en color queda donde no hay WebGL, donde lo
+ * hay y nunca llega a dibujar y, en la lista, donde el aparato no llega.
  *
  * Hace lo mismo que `src/ui/mundo/retratos.ts`, que es de la herramienta y trae su estado y sus textos. Acá el 3D baja recién con el
  * resultado a la vista, la página terminada de cargar y quieta (`yaSeVio`): lo que se comprueba no espera a nadie.
@@ -75,7 +75,8 @@ function aparecer(nueva: HTMLElement, vieja: Element | null = null, despues = ()
 const lugares = new WeakMap<HTMLElement, { readonly clave: Clave | null; readonly lado: number }>();
 /** Los que se ven y esperan su muñeco, y los que ya lo tienen. */
 const esperan = new Set<HTMLElement>(), puestos = new Set<HTMLElement>();
-let sinMunecos = false, atendiendo = false;
+/** `hubo`: en esta lista ya se dibujó a alguien, así que la placa puede. */
+let sinMunecos = false, atendiendo = false, hubo = false;
 
 /** Pone a alguien en `caja`, de `lado` píxeles: su muñeco si ya está hecho, o la sombra mientras llega. Sin nadie, la sombra. */
 export function ponerCara(caja: HTMLElement, clave: Clave | null, lado: number): void {
@@ -154,19 +155,28 @@ async function atender(): Promise<void> {
         if (nueva.parentElement === caja) caja.replaceChildren(nueva);
       });
     });
-    if (hechos.some(Boolean)) fallaron = 0;
+    if (hechos.some(Boolean)) [fallaron, hubo] = [0, true];
     else if (esperan.size) await otroRato(++fallaron);
   }
   atendiendo = false;
+  if (fallaron < INSISTE) return;
+  // Hay placa y nunca dibujó a nadie, o el 3D no bajó en todo este rato: todos con su figura. Si ya había dibujado, quien tiene su muñeco lo
+  // conserva y los demás van con la suya. Se piden otra vez con el próximo que se vea, porque la placa puede haber vuelto, y en una lista
+  // corta, donde ya no hay próximo, tampoco queda nadie en sombras.
+  if (!hubo) return dejarLosDeLaLista();
+  for (const caja of esperan) conSuFigura(caja);
+}
+
+/** La figura de quien va en ese lugar. */
+function conSuFigura(caja: HTMLElement): void {
+  const clave = lugares.get(caja)?.clave;
+  if (clave) caja.innerHTML = figuraSvg(clave, "chico");
 }
 
 /** Los de la lista acá no van: todos con su figura, también quien ya tenía su muñeco. Media lista de cada uno se vería rota. */
 function dejarLosDeLaLista(): void {
   sinMunecos = true;
-  for (const caja of [...esperan, ...puestos]) {
-    const clave = lugares.get(caja)?.clave;
-    if (clave) caja.innerHTML = figuraSvg(clave, "chico");
-  }
+  for (const caja of [...esperan, ...puestos]) conSuFigura(caja);
   esperan.clear();
   puestos.clear();
 }
@@ -178,7 +188,8 @@ const { persona, cosa } = EN_ALTO, pc = (v: number): string => `${v * 100}%`;
 
 /**
  * Quienes ganaron, de cuerpo entero y todos a la vez, cada uno en su caja y con su premio en la mano. En dorado, solo con `oro`. Si no llegan
- * se insiste un rato, y mientras tanto queda el premio. Contesta `false` si acá no hay con qué hacerlos: ahí va la figura.
+ * se insiste un rato, y mientras tanto queda el premio. Contesta `false` si acá no hay con qué hacerlos, o si después de ese rato no llegó ninguno: ahí va la figura.
+ * A quien ya se le veía su muñeco no se lo sacan: si lo que no llegó es el dorado, se queda con el que tiene.
  */
 export async function traerEnteros(cajas: readonly HTMLElement[], claves: readonly (Clave | null)[], oro: boolean, sigue: () => boolean): Promise<boolean> {
   const llave = (k: Clave): string => `${oro ? "oro" : ""}|${k}`;
@@ -188,7 +199,7 @@ export async function traerEnteros(cajas: readonly HTMLElement[], claves: readon
   for (let i = 1; !estan() && sigue(); i++) {
     hechos = await pedirRetratos(claves, { vista: "entero", pose: "gana", hora: 0.7, oro, lado: ENTERO, ya: true });
     if (estan()) break;
-    if (i >= INSISTE) return true;
+    if (i >= INSISTE) return cajas.some((caja) => caja.querySelector(":scope > canvas.fig"));
     await otroRato(i);
   }
   if (!sigue()) return true;

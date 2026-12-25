@@ -14,7 +14,7 @@ import { MARCADOR } from "./kit/marcador";
 import { escalaChipLegible } from "./letra";
 import { mountPixi } from "./stage";
 import { ARRIBA, caraDe, haciaAdentro, ladosDe, lugarDelNombre, masTapada, nombreAdelante, type Lado, type Zona } from "./bolillas-nombres";
-import { TAPA_POCO, aSusPies, carasDe, ladosDeVarios, nombreDeLaQueSale } from "./bolillas-nombres-3d";
+import { TAPA_POCO, aSusPies, carasDe, ladosDeVarios, nombreDeLaQueSale, pareceDeOtro } from "./bolillas-nombres-3d";
 import { anchoDeCasilla, cuantasEntran, hojasDe, repartoDe, type Hoja } from "./bolillas-grilla";
 import {
   CANICA_R,
@@ -732,6 +732,8 @@ function pintarNombres(k: Kit, d: Datos, e: Escena, t: number): void {
     });
     ponerNombres(fichas, quienes, lugares, { hilos: e.hilos, antes: e.puestosDeGanar, k: p.k, tinta: INK, papel: CREAM });
   }
+  /** Quienes ya tuvieron su golpe y cayeron adelante, con otros premios todavía por salir. */
+  const cayeron = e.v3 && d.ganadores.length > 1 ? d.ganadores.flatMap((g, lugar) => (real >= (golpes[lugar] ?? Infinity) ? (e.v3?.pantallaDe(CABEZA_DE + g) ?? []) : [])) : [];
   for (const i of nombresDe(d, t)) {
     if (k.coronado && i === d.ganador) continue;
     if (todos && d.ganadores.includes(i)) continue;
@@ -771,6 +773,8 @@ function pintarNombres(k: Kit, d: Datos, e: Escena, t: number): void {
     const { x, y } = lugarDelNombre(canica, muda && u < 0.5 ? a : b, aire);
     // Con el cartel a la vista, los nombres que quedarían a medias debajo de él no van: ya están escritos en el cartel.
     if (bajoElCartel !== null && y - c.height / 2 < bajoElCartel) continue;
+    // Quien ya ganó cayó justo ahí: con este nombre encima parecía suyo. Ese cuadro no va.
+    if (pareceDeOtro({ x0: x - c.width / 2, x1: x + c.width / 2, y0: y - c.height / 2, y1: y + c.height / 2 }, cayeron, aire)) continue;
     poner(i, x, y, muda ? Math.abs(1 - 2 * u) : 1);
   }
 }

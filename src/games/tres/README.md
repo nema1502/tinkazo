@@ -249,6 +249,7 @@ const vista: Vista3D<Entrada> & ConFiesta = {
 
 - **`lugar.giro` elige qué se ve atrás:** la cámara se para enfrente de quien ganó. Buscá lo mejor de tu mundo y dejá lugar libre alrededor.
 - **Si en el golpe tu cámara está justo donde va la tarima, usá `esperaLaTarima`:** los segundos que espera para subir, con sus focos, así no tapa a nadie. Hasta 0,3, que ya esté arriba cuando salta la primera persona.
+- **Si tu gente se queda donde jugó y quien ganó la tapa, probá `buscaLaAltura`:** la cámara mira desde la altura en que se ven más caras. No sirve si entre la tarima y la gente hay algo alto.
 - **`fiesta` se llama una sola vez, en el golpe.** Nada de lo que haga falta se arma ahí, y nada de antes dice quién ganó.
 - **Nadie está dos veces.** Si tu juego dibuja gente que no son los muñecos de la lista, ponele a cada malla o grupo el nombre `PERSONA_DE_ANTES` (`figuras.ts`): la fiesta la esconde, con su sombra y lo que lleve.
 - **`frame` sigue llegando después de que el juego terminó,** con tu última entrada y `t` que avanza. No guardes en la entrada nada que necesite al estadio.

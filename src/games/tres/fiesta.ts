@@ -72,6 +72,12 @@ export interface MundoDeFiesta {
   readonly ancho?: number;
   /** Desde qué altura mira la cámara, en radianes. Sin decirlo, 0,16: casi a la altura de los ojos, con el cielo atrás. */
   readonly elevacion?: number;
+  /**
+   * Para un juego con su gente, que se queda donde está: con una sola persona que gana, la cámara elige entre esa altura y otras la que deja
+   * más caras a la vista. Quien ganó y su premio quedan justo delante. No sirve si entre la tarima y la gente hay algo alto, como la mesa del
+   * Sapo: desde arriba, lo que está en ella queda encima de la cabeza de quien ganó.
+   */
+  readonly buscaLaAltura?: boolean;
   /** Cuánto gira la cámara a cada lado en su vuelta lenta, en radianes. Sin decirlo, 0,22. Con cero se queda quieta. */
   readonly vuelta?: number;
   /** Quien gana se para en algo del mundo (una flor, una roca) y no en la tarima. */

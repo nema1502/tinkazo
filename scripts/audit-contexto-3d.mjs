@@ -7,7 +7,7 @@
  *
  * 1. Entera, sin tocar nada: lo que dice el relator, cuánto dura y quién gana. Es la referencia.
  * 2. `vuelve`: a la mitad pierde el contexto y el navegador lo devuelve enseguida. El 3D sigue en el mismo lienzo.
- * 3. `no-vuelve`: lo pierde y no vuelve. El juego rearma el 3D en un lienzo nuevo, también la carrera.
+ * 3. `no-vuelve`: lo pierde y no vuelve. El juego rearma el 3D en un lienzo nuevo, también la carrera, y los nombres siguen en otro.
  * 4. `dos-veces`: lo pierde, se rearma y lo vuelve a perder. Todos terminan en el mundo sin WebGL.
  *
  * Uso:
@@ -42,7 +42,7 @@ const preludio = (parar) => `(() => {
   const RAF = window.requestAnimationFrame.bind(window), real = performance.now.bind(performance);
   let virt = 0, id = 0;
   const cbs = new Map();
-  const a = (window.__contexto = { visto: false, t0: -1, cerro: -1, lote: ${TURBO}, parar: ${parar}, relator: [], errores: [], motores: [], ahora: () => (virt - a.t0) / 1000 });
+  const a = (window.__contexto = { visto: false, t0: -1, cerro: -1, lote: ${TURBO}, parar: ${parar}, relator: [], errores: [], motores: [], quitados: new Set(), ahora: () => (virt - a.t0) / 1000 });
   window.requestAnimationFrame = (cb) => { cbs.set(++id, cb); return id; };
   window.cancelAnimationFrame = (x) => { cbs.delete(x); };
   performance.now = () => (a.visto ? virt : real());
@@ -78,16 +78,32 @@ async function esperar(page, expr, paso, tope = TOPE_MS) {
   return r.ok;
 }
 
-/** Le quita el contexto al lienzo del 3D. Con `devolver`, lo repone a los 300 ms. */
-const quitar = (devolver) => `(() => {
-  const c = document.getElementById('tres-canvas');
+/**
+ * Le quita el contexto al lienzo del 3D y al de los nombres, como cuando se cae la placa. Con `devolver`, los repone a los 300 ms. Contesta
+ * cuál de los dos no lo perdió, o nada: si uno sigue como estaba, lo que se mira después no prueba lo suyo. Los que lo perdieron quedan
+ * anotados aparte, porque una marca en el elemento pasa también a su copia.
+ */
+const quitar = (devolver) => `(() => ['tres-canvas', 'pixi-canvas'].filter((id) => {
+  const c = document.getElementById(id);
   const gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
   const ext = gl && gl.getExtension('WEBGL_lose_context');
-  if (!ext) return false;
-  c.dataset.quitado = '1';
+  if (!ext) return true;
+  window.__contexto.quitados.add(c);
   ext.loseContext();
   if (${devolver}) setTimeout(() => ext.restoreContext(), 300);
-  return true;
+  return !gl.isContextLost();
+}).join(', '))()`;
+/** ¿El lienzo de ahora es otro, y no el que perdió la placa? */
+const ES_OTRO = (id) => `(!!document.getElementById('${id}') && !window.__contexto.quitados.has(document.getElementById('${id}')))`;
+
+/** ¿El lienzo de los nombres se ve, tiene su contexto y algo dibujado? El contador y las fichas van ahí. */
+const NOMBRES_A_LA_VISTA = `(() => {
+  const c = document.getElementById('pixi-canvas'), gl = c && (c.getContext('webgl2') || c.getContext('webgl'));
+  if (!gl || gl.isContextLost() || getComputedStyle(c).visibility === 'hidden') return false;
+  const copia = document.createElement('canvas'), p = copia.getContext('2d');
+  copia.width = 96; copia.height = 54;
+  p.drawImage(c, 0, 0, 96, 54);
+  return p.getImageData(0, 0, 96, 54).data.filter((v, i) => i % 4 === 3 && v > 40).length > 40;
 })()`;
 
 async function correr(browser, juego, caso, mitad) {
@@ -106,12 +122,12 @@ async function correr(browser, juego, caso, mitad) {
     if (caso !== "entera" && r.arranco) {
       // El reloj del juego queda detenido ahí mientras corre el segundo y medio del navegador.
       await esperar(page, "window.__contexto.lote === 0", "la mitad del show");
-      r.quitado = await page.eval(quitar(caso === "vuelve"));
+      r.quedo = await page.eval(quitar(caso === "vuelve"));
       const veces = caso === "dos-veces" ? 2 : 1;
       if (caso === "vuelve") await sleep(1200);
       for (let v = 0; v < veces && caso !== "vuelve"; v++) {
         // Un lienzo nuevo, o el mundo sin WebGL.
-        await esperar(page, "document.querySelector('.mundo-show') || (document.getElementById('tres-canvas') && !document.getElementById('tres-canvas').dataset.quitado)", "que el show siga", 15_000);
+        await esperar(page, `document.querySelector('.mundo-show') || ${ES_OTRO("tres-canvas")}`, "que el show siga", 15_000);
         if (await page.eval("!!document.querySelector('.mundo-show')")) break;
         if (v + 1 < veces) await page.eval(quitar(false));
       }
@@ -119,6 +135,8 @@ async function correr(browser, juego, caso, mitad) {
       await page.eval("window.__contexto.lote = 1, true");
       await sleep(400);
       Object.assign(r, JSON.parse(await page.eval(`JSON.stringify({ tres: !!document.getElementById('tres-canvas'), mundo: !!document.querySelector('.mundo-show'), personas: document.querySelectorAll('.mundo-p').length })`)));
+      if (caso !== "dos-veces") r.nombres = await esperar(page, NOMBRES_A_LA_VISTA, "los nombres", 8_000);
+      if (caso === "no-vuelve") r.enOtro = await page.eval(ES_OTRO("pixi-canvas"));
       if (out) {
         await mkdir(out, { recursive: true });
         await page.screenshot(join(out, `${juego}-${caso}.png`));
@@ -146,7 +164,9 @@ try {
     for (const caso of ["vuelve", "no-vuelve", "dos-veces"]) {
       const r = await correr(browser, juego, caso, entera.dura * 0.45);
       const enMundo = caso === "dos-veces";
-      check(juego, `${caso}: ${enMundo ? "sigue en el mundo sin WebGL, con su gente" : "sigue en 3D"}`, !!r.quitado && (enMundo ? r.mundo && r.personas > 0 : r.tres && !r.mundo), `motores ${r.motores?.join(", ")}`);
+      check(juego, `${caso}: los dos lienzos perdieron la placa`, r.quedo === "", r.quedo ? `no la perdió: ${r.quedo}` : "");
+      check(juego, `${caso}: ${enMundo ? "sigue en el mundo sin WebGL, con su gente" : "sigue en 3D"}`, (enMundo ? r.mundo && r.personas > 0 : r.tres && !r.mundo), `motores ${r.motores?.join(", ")}`);
+      if (!enMundo) check(juego, `${caso}: los nombres y el contador siguen a la vista${caso === "no-vuelve" ? ", en otro lienzo" : ""}`, !!r.nombres && (caso === "vuelve" || !!r.enOtro));
       check(juego, `${caso}: nunca pasa por las dos dimensiones`, !!r.motores && !r.motores.includes("2d"));
       check(juego, `${caso}: cierra con el mismo final y a la misma hora`, r.cerro && ultimo(r.relator) === ultimo(entera.relator) && Math.abs(r.dura - entera.dura) < 0.5, `"${ultimo(r.relator)}", ${r.dura?.toFixed(1)} s contra ${entera.dura.toFixed(1)}`);
       check(juego, `${caso}: sin errores`, !r.errores?.length, r.errores?.[0]?.slice(0, 200) ?? "");

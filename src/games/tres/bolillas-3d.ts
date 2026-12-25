@@ -401,7 +401,7 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
      * La fiesta, sin cambiar de lugar: quien ganó, adelante del círculo y con su canica en la mano, y atrás el Salar pintado hasta el
      * horizonte y la gente con las suyas en alto.
      */
-    fiesta({ ganadores }) {
+    fiesta({ ganadores, retrato }) {
       if (!esc) return null;
       const { d, g, v, parada } = esc, alto = 1.05 * K, ahora = vista, adelante = puestoDeGanar(0, d.ganadores.length, parada).z + 0.33;
       enFiesta = { ...vista };
@@ -409,8 +409,8 @@ export const fabrica: Fabrica3D<EntradaBolillas> = (motor, o) => {
       g.apartar(alCostado(otros.map((persona) => ({ persona, x: g.donde(persona, ahora).x, z: g.donde(persona, ahora).z })), ganadores.length, { delante: adelante, alto: 1.05, aspecto: w / Math.max(1, h) }), ahora.tr);
       return {
         lugar: { x: 0, y: 0, z: adelante * K, giro: 0, alto },
-        // Con tan pocos atrás, si la cámara girara los volvería a tapar.
-        ...(otros.length ? { vuelta: 0.04 } : {}),
+        // Con tan pocos atrás, si la cámara girara los volvería a tapar. Y en una pantalla parada entran justos: girando, los de un costado se iban.
+        ...(otros.length || retrato ? { vuelta: 0.04 } : {}),
         // La suya, aunque haya ganado otro premio. De quien ya no está en la lista no se sabe cuál era: va una por puesto.
         obsequio: (k, persona = -1) => ({ cosa: v.suelta(persona < 0 ? vidrio(k) : vidrioDe(d, persona), 6.4), donde: "habil", yaLoTiene: true }),
         gente: {

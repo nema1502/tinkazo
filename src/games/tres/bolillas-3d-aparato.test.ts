@@ -1,4 +1,4 @@
-import { Color, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, type BufferGeometry, type Material, type Object3D } from "three";
+import { Color, InstancedMesh, MathUtils, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, ShaderMaterial, Vector3, type BufferGeometry, type Material, type Object3D } from "three";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeStory } from "../drama";
 import { azarDe, sembrar } from "../pixi/kit/azar";
@@ -8,7 +8,8 @@ import { planBolillas, type Datos } from "../pixi/bolillas-plan";
 import { golpesDePremios } from "../pixi/kit/golpes";
 import { crearMira, enPantalla } from "./bolillas-3d-mira";
 import { armarCoreografia } from "./bolillas-3d-vuelos";
-import type { ConFiesta, MundoDeFiesta } from "./fiesta";
+import { DE_FIESTA, type ConFiesta, type MundoDeFiesta } from "./fiesta";
+import { ALTO_DE_ALGUIEN, tomaDe } from "./fiesta/pasos";
 import type { Gente } from "./gente/gente";
 import type { Ajustes3D, Nivel3D } from "./calidad";
 import type { Motor3D } from "./motor";
@@ -232,6 +233,31 @@ describe("el golpe de varios, con más de sesenta", () => {
     }
     expect(Math.max(...antes.map((x, i) => x.bloque - (previa[i] as typeof x).bloque))).toBeGreaterThan(0.3);
     m.vista.destruir();
+  });
+});
+
+describe("la fiesta en un celular parado", () => {
+  it("mientras festeja quien ganó, nadie de los demás se va por el borde de la pantalla", () => {
+    for (const n of [12, 24]) {
+      const d = datosDe(n, 1), m = montar("media", d), W = 390, H = 844;
+      m.tamano(W, H);
+      m.cuadro(d.duracion + 0.1, 0.1);
+      const f = (m.vista as typeof m.vista & ConFiesta).fiesta!({ ganadores: d.ganadores, retrato: true })!, u = f.lugar.alto / ALTO_DE_ALGUIEN;
+      m.cuadro(d.duracion + 2, 2);
+      /** Quiénes tienen la cara entera adentro a esa hora, con la cámara de la fiesta. */
+      const seVen = (tau: number): number[] => {
+        const toma = tomaDe(tau, { W, H, libre: { x: 0, y: 8, w: W, h: H * 0.52 } }, { alto: 102, ancho: 79 }, { elevacion: f.elevacion ?? DE_FIESTA.elevacion, vuelta: f.vuelta ?? DE_FIESTA.vuelta }), cam = new PerspectiveCamera(MathUtils.radToDeg(toma.fov), W / H, 1, 9999);
+        cam.position.set(toma.pos.x, toma.pos.y, toma.pos.z);
+        cam.lookAt(toma.mira.x, toma.mira.y, toma.mira.z);
+        cam.updateMatrixWorld();
+        return Array.from({ length: n }, (_, i) => i).filter((i) => {
+          const q = d.ganadores.includes(i) ? null : f.gente!.donde(i), v = q && new Vector3((q.x - f.lugar.x) / u, (q.y - f.lugar.y + 0.7 * q.alto) / u, (q.z - f.lugar.z) / u).project(cam);
+          return !!v && Math.abs(v.x) < 1;
+        });
+      }, alLlegar = seVen(1.5);
+      expect(alLlegar.length, `${n} al llegar`).toBeGreaterThan(0.8 * (n - 1));
+      for (const tau of [3, 5, 7, 9]) expect(alLlegar.filter((i) => !seVen(tau).includes(i)), `${n} personas, a los ${tau} s`).toEqual([]);
+    }
   });
 });
 

@@ -5,7 +5,7 @@ import {
 import type { Clave } from "../../personajes/clave";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import {
-  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
+  ALTO, AL_COSTADO, AL_LADO, BAILE, BANCA, DE_PEGAR, DESPUES_DE_PEGAR, MISTURA, PARADA, REMOLINO, TOPE_AL_FRENTE, Viaje, aLasManos, alFrente, alMedio, cambioDePalo, dejarElMedio, clamp, enElAire, enElBaile, enElRemolino, estrellaAlEntrar, gestoDeMistura, papelEnElAire, repartir, suave,
   type Lugar, type Punto,
 } from "../pixi/pinata-ronda";
 import { PASE, conElPalo, type Pase } from "../pixi/pinata-plan";
@@ -196,7 +196,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
   /** Quienes pegan en algún momento, cada quien con su malla, y de los pies a la punta del palo en el golpe, con escala 1: de ahí sale dónde se para. */
   let pegan = new Map<number, { sala: Gente; alcance: Vector3 }>();
   const gente = new Map<number, Muneco>(), adonde = new Map<number, Punto & { arriba: number; fila: number }>(), dorados = new Set<number>(), sacados = new Set<number>();
-  let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null, pases: EnMarcha[] = [];
+  let tarima: Punto | null = null, corridos: Map<number, Viaje> | null = null, enElHueco = false, frente: Map<number, Viaje> | null = null, medio: { viajes: Map<number, Viaje>; esc: number } | null = null, retiro: Viaje | null = null, pases: EnMarcha[] = [];
   // En la escena fija con `?gente=0`, el patio solo: es la imagen del mundo sin WebGL, donde las personas se paran después (`scripts/capturas-mundo.mjs`).
   const url = new URLSearchParams(typeof location === "undefined" ? "" : location.search), sola = url.has("pose") && url.get("gente") === "0";
   const salas = (): (Gente | null)[] => [publico, entran, ...[...pegan.values()].map((p) => p.sala)], soltar = (): void => salas().forEach((s) => s?.destruir());
@@ -239,6 +239,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     // Se sueltan al final, con la gente nueva ya armada: así los moldes de cada quien no se hacen otra vez en el medio del show.
     const deAntes = salas();
     publico = entran = frente = medio = retiro = corridos = null;
+    enElHueco = false;
     pegan = new Map();
     pases = [];
     gente.clear();
@@ -310,7 +311,7 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     const esc = medio?.esc ?? 1;
     if (v && t >= v.desde) a = enViaje(v, t, a?.giro ?? 0, 0, a?.esc ?? esc, esc);
     const s = corridos?.get(i);
-    return s && t >= s.desde ? enViaje(s, t, a?.giro ?? 0, -0.4 * Math.sign(s.a(Infinity).x), a?.esc ?? esc, a?.esc ?? esc) : a;
+    return s && t >= s.desde ? enViaje(s, t, a?.giro ?? 0, -0.4 * Math.sign(s.a(Infinity).x), a?.esc ?? esc, enElHueco && parado ? PARADA.esc : a?.esc ?? esc) : a;
   };
 
   /** Los pases del palo, cada uno a su hora: quien sigue deja su lugar, y cuando ya tiene el palo, ese lugar es de quien pegaba. */
@@ -361,9 +362,15 @@ export function crearRonda(c: Ctx, patio: Group): Ronda {
     if (corridos || !sacados.size) return;
     const t0 = e.t - e.corona, parada = e.w < e.h, al = parada ? AL_COSTADO.parada : AL_COSTADO.ancha;
     corridos = new Map();
-    for (const i of medio?.viajes.keys() ?? []) {
-      const p = sacados.has(i) ? null : lugarDe(i, t0);
+    const quedan = [...(medio?.viajes.keys() ?? [])].filter((i) => !sacados.has(i)), solas = quedan.length === 1 && sacados.size === 1;
+    for (const i of quedan) {
+      const p = lugarDe(i, t0);
       if (!p) continue;
+      if (solas) {
+        enElHueco = true;
+        corridos.set(i, dejarElMedio(p, parada, t0 + 0.05));
+        continue;
+      }
       const lado = Math.sign(p.x) || 1, va = parada && lado < 0 && retiro ? AL_COSTADO.juntoAQuienPego : al;
       corridos.set(i, new Viaje({ x: p.x, y: 0, z: p.z }, [{ a: { x: lado * va.x, y: 0, z: va.z } }], t0 + 0.05, 0.6));
     }

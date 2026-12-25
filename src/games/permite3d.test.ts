@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
-import { CLAVE_SIN_3D, conSalidaA2D, DIAS_NIVEL_BAJO, esDePrueba, motorPedido, permite3D, quiere3D, tropiezos } from "./permite3d";
+import { CLAVE_SIN_3D, conSalidaA2D, demoQueAbre, DIAS_NIVEL_BAJO, esDePrueba, motorPedido, permite3D, quiere3D, tropiezos } from "./permite3d";
 
 describe("quiere3D: sin interruptor, la lista manda", () => {
   it("sin nada en la dirección: 3D si el juego tiene su 3D aprobado, 2D si no", () => {
@@ -207,5 +207,19 @@ describe("no queda ningún interruptor del 3D", () => {
     for (const idioma of ["es", "en"] as const) {
       expect(Object.keys(T[idioma]).filter((k) => /^ver3d/i.test(k)), idioma).toEqual([]);
     }
+  });
+});
+
+describe("la demostración de un juego que salió del selector", () => {
+  const q = (s = ""): URLSearchParams => new URLSearchParams(s);
+  it("los cohetes y las balsas abren la carrera de llamas para la gente, y siguen ahí para probarlos", () => {
+    for (const juego of ["rockets", "totora"]) {
+      expect(demoQueAbre(juego, q(`demo=${juego}`), "tinkazo.app")).toBe("race");
+      expect(demoQueAbre(juego, q(`demo=${juego}`), "localhost")).toBe(juego);
+      expect(demoQueAbre(juego, q(`demo=${juego}&auditar=3d`), "tinkazo.app")).toBe(juego);
+    }
+  });
+  it("los demás abren el suyo", () => {
+    for (const juego of ["race", "sapo", "chovena", "bolillas"]) expect(demoQueAbre(juego, q(), "tinkazo.app")).toBe(juego);
   });
 });

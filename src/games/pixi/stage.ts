@@ -41,7 +41,9 @@ import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirE
 import type { Arc } from "../drama";
 import { cuantasTiras, reves, tira } from "./papel-picado";
 import { altoDeLaPantalla, anchoDeLaPantalla, medirLaPantalla } from "../mide-la-pantalla";
+import { pasarAOtroLienzo } from "./otro-lienzo";
 import { watchRecovery } from "./recover";
+import { vigilarContexto } from "../tres/salida-2d";
 import { cuadroOCierre } from "./cuadro-seguro";
 
 /**
@@ -595,7 +597,8 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   delete base.dataset.corona;
   delete base.dataset.retenido;
   document.getElementById("pixi-canvas")?.remove();
-  const view = document.createElement("canvas");
+  /** El lienzo de los nombres. Cambia una sola vez como mucho, si la placa se cae y no vuelve (`otro-lienzo.ts`). */
+  let view = document.createElement("canvas");
   view.id = "pixi-canvas";
   base.after(view);
 
@@ -626,20 +629,21 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   // `?calidad2d=` fija solo este lienzo: en un celular el 3D abre más liviano y este no (`scripts/probar-celular.mjs`).
   const arranque = nivelInicial(params.get("calidad2d") ?? params.get("calidad"), software);
   let aj = ajustesDe(arranque.nivel, window.devicePixelRatio || 1, compartir);
+  // Para que los auditores puedan leer el lienzo entre cuadros. En un sorteo de verdad no lo lee nadie, y guardarlo le hace copiar la
+  // pantalla entera a la placa de un celular en cada cuadro.
+  const como = { alpha: !!opts.transparente, antialias: !software, preserveDrawingBuffer: ["auditar", "demo", "pose"].some((k) => params.has(k)) };
   try {
     await app.init({
       canvas: view,
       width: innerWidth,
       height: innerHeight,
-      antialias: !software,
+      antialias: como.antialias,
       resolution: aj.resolucion,
       autoDensity: true,
       backgroundColor: 0x10101c,
       backgroundAlpha: opts.transparente ? 0 : 1,
       autoStart: false,
-      // Para que los auditores puedan leer el lienzo entre cuadros. En un sorteo de verdad no lo lee nadie, y guardarlo le hace copiar la
-      // pantalla entera a la placa de un celular en cada cuadro.
-      preserveDrawingBuffer: ["auditar", "demo", "pose"].some((k) => params.has(k)),
+      preserveDrawingBuffer: como.preserveDrawingBuffer,
       preference: "webgl",
     });
   } catch (err) {
@@ -1051,7 +1055,18 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       /* the loop goes on; a failed recovery must not skip done() */
     }
   };
-  const stopWatching = watchRecovery(view, document, { onReturn: () => repaint(false), onRestore: () => repaint(true) });
+  const mirarLaPlaca = (): (() => void) => watchRecovery(view, document, { onReturn: () => repaint(false), onRestore: () => repaint(true) });
+  let stopWatching = mirarLaPlaca();
+  // Si no se la devuelven, los nombres siguen en otro lienzo, como el 3D (`../tres/rearmar.ts`).
+  cleaners.push(vigilarContexto(view, () => {
+    const nuevo = dead ? null : pasarAOtroLienzo(app.renderer as WebGLRenderer, view, como);
+    if (!nuevo) return;
+    stopWatching();
+    view = nuevo;
+    stopWatching = mirarLaPlaca();
+    repaint(true);
+    view.style.visibility = "";
+  }));
 
   /**
    * Lo que cuesta la primera vez, pagado antes de mostrar el estadio: el
@@ -1897,7 +1912,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   };
 
   const stage: PixiStage = {
-    app, view, bg, scene, hud, deQuienesGanan, cam, sw, sh, u, letra, compartir, portrait, top, bottom, rng, dark, reservarContador,
+    app, get view() { return view; }, bg, scene, hud, deQuienesGanan, cam, sw, sh, u, letra, compartir, portrait, top, bottom, rng, dark, reservarContador,
     despejarGanador(cuerpo, holgura = 0, opciones: OpcionesDespeje = {}) {
       // Por encima de la penumbra del foco, pero fuera de la superficie del cartel. Con `sinChip` no se crea: el juego ya
       // nombra a quien gana con su ficha.

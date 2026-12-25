@@ -52,6 +52,17 @@ export function nombreDeLaQueSale(d: Datos, mira: (h: Hora) => Toma, p: Pant, sl
   return { x: adentro(s.x), y: s.y + o.aire + o.h / 2, alfa };
 }
 
+/**
+ * ¿Ese nombre se lee como el de otra persona? Pasa con varios premios: quien ya tuvo su golpe cae justo delante de la canica de alguien que
+ * todavía espera el suyo, y el nombre de esa canica le queda encima o a los pies. `cuerpos`, los de quienes ya cayeron, de la cabeza a los pies.
+ */
+export const pareceDeOtro = (nombre: Zona, cuerpos: readonly { readonly x: number; readonly y: number; readonly alto: number }[], aire: number): boolean =>
+  cuerpos.some((q) => {
+    // De ancho, el cuerpo con los brazos a los costados. A lo alto, también el renglón que sigue a sus pies: ahí va su propio nombre.
+    const medio = 0.3 * q.alto, abajo = q.y + q.alto + aire + (nombre.y1 - nombre.y0) / 2;
+    return nombre.x0 < q.x + medio && nombre.x1 > q.x - medio && nombre.y0 < abajo && nombre.y1 > q.y;
+  });
+
 /** Dónde va, en la pantalla, el nombre de quien ganó y cayó adelante: a sus pies, arriba del relator. */
 export const aSusPies = (p: Pant, premios: number, pies: number, alto: number): number => Math.min(pies + alto * 0.5, p.bottom - renglonesDeMas(p, premios) - alto * 0.6);
 
