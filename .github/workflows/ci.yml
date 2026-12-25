@@ -13,7 +13,7 @@
 #     cantidad de partes es el largo de la lista `parte`; el `n` sale de `strategy.job-total`,
 #     así que cambiar la cantidad es agregar o quitar un número ahí. Una parte que falla no
 #     corta a las demás (`fail-fast: false`): se ven todas las fallas en una sola corrida.
-#   - `calidad`: tipos (los del sitio y los de cada servicio de `workers/`), construcción y
+#   - `calidad`: tipos (los del sitio, los de cada servicio de `workers/` y los paquetes), construcción y
 #     las tres comprobaciones (fuentes de las tarjetas, español neutral y páginas de lectura).
 #   - `sala`: la prueba local del servicio de la sala, solo si el cambio toca `workers/sala`.
 #     Si no lo toca, termina en verde sin correrla.
@@ -161,6 +161,14 @@ jobs:
             echo "::endgroup::"
           done
           exit "$fallo"
+      # Los paquetes de packages/ (issue 820): sus tipos, y lo armado como lo recibe quien lo instala. Se importa, el servidor
+      # contesta por la entrada y la salida estándar, y nada sale a la red. Sus pruebas corren en `pruebas`, con las demás,
+      # contra una red de mentira (packages/pruebas/red-de-mentira.ts).
+      - name: Los paquetes, armados
+        run: |
+          pnpm --fail-if-no-match --filter "./packages/*" typecheck
+          pnpm --fail-if-no-match --filter "./packages/*" build
+          node packages/check-built.mjs
       # Patrocinio a medias: la carpeta de la llave y lo que comparte con el sitio sin ningún error de tipos, y el resto
       # del portero sin errores que no tenía antes de la llave, comparados por archivo, código y texto
       # (workers/patrocinio/tipos-llave.mjs).
@@ -292,13 +300,9 @@ jobs:
       # pedido aparte (`pnpm update <paquete>` o `pnpm audit --fix`), y si todavía no hay versión arreglada, un override
       # a una versión sin el aviso o, como último recurso, una excepción con fecha y motivo, también en un pedido aparte.
       # El registro de npm a veces no contesta: se prueba tres veces, y si el rojo es por eso, se vuelve a correr el trabajo.
+      # Lo que solo usan los paquetes de packages/ no viaja al sitio: se muestra y no frena (scripts/avisos-de-produccion.mjs).
       - name: Avisos de seguridad de las dependencias de producción
-        run: |
-          for intento in 1 2 3; do
-            if pnpm audit --prod --audit-level=high; then exit 0; fi
-            if [ "$intento" -lt 3 ]; then sleep 15; fi
-          done
-          exit 1
+        run: node scripts/avisos-de-produccion.mjs
 
   # La prueba local de la sala (workers/sala/prueba-local/correr.mjs): levanta el servicio con
   # `wrangler dev`, sin red ni secretos, y lo recorre entero. Tarda unos minutos, así que corre
