@@ -38,6 +38,17 @@ describe("un evento entero cuenta como uno", () => {
     expect(await m.noche(ana).abrir()).toMatchObject({ estado: 402, cuerpo: { motivo: "sin-sorteos", vencieron: 0 } });
   });
 
+  it("lo que declara más o menos de lo que dice la simulación no se paga ni gasta nada del evento", async () => {
+    const m = await mesa();
+    const ana = m.admitida(1);
+    const n = m.noche(ana);
+    for (const resourceFee of [50_001, 39_199]) {
+      expect(await n.abrir(1, 0, undefined, {}, { resourceFee })).toMatchObject({ estado: 400, cuerpo: { motivo: "recursos", detalle: "monto" } });
+    }
+    expect([m.quedan(ana), m.red.enviadas, n.lleva()]).toEqual([1, 0, null]);
+    expect((await n.abrir()).estado).toBe(200);
+  });
+
   it("en la red de prueba, donde no hay sorteos oficiales, gasta uno de los del mes", async () => {
     const m = await mesa("testnet", { MAX_SELLOS_MES: "1" });
     const ana = m.admitida();

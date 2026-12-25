@@ -49,6 +49,10 @@ export async function enlaceDelOtro(este: Pick<Proof, "names" | "net" | "contrac
   return proofUrl({ v: PROOF_VERSION, names: este.names, round: x.round, ...(x.prize ? { prize: x.prize } : {}), sealedAt: x.sealedAt, net: este.net, contract, id: x.id });
 }
 
+/** Hasta dónde se miró, cuando el contrato tiene más sorteos de los que se leen y en los leídos nada se repite. Con `otroMiradosAlgunas`, sin decir que nada se repite. `tope` es el de la lectura (`SCAN_MAX`). */
+export const hastaDondeSeMiro = (clave: "otroMirados" | "otroMiradosVarios" | "otroMiradosAlgunas", tope: number, t: (clave: string) => string, lang: Lang): string =>
+  t(clave).replace("{n}", tope.toLocaleString(lang === "es" ? "es-BO" : "en-US"));
+
 /** El botón que lo abre en otra pestaña: lo que se estaba mirando sigue ahí. La dirección se arma acá, no sale de la página. */
 export function botonDelOtro(enlace: string, dice: string): HTMLAnchorElement {
   const a = document.createElement("a");

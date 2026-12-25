@@ -12,6 +12,7 @@ import {
   sesionDePrueba,
   type MundoDeSala,
 } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -53,11 +54,15 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * El 21 de diciembre de 2026 (issue 589, el nombre se completa con un toque) cambió a propósito el formulario de esa misma
  * página: el campo del nombre pide el nombre guardado en el teléfono (`autocomplete="name"`) y el formulario ya no apaga el
  * autocompletado. Se cambiaron esos dos atributos en las mismas dos entradas, y nada más.
+ *
+ * El 25 de diciembre de 2026 (issue 846) la sala pasó a guardar solo el comprobante del sorteo que leyó del contrato. El que manda este
+ * recorrido, que no traía ninguno, pasó a ser uno de verdad, y en el archivo se cambió ese texto en los cinco lugares donde se lee.
+ * Ninguna respuesta cambia de estado, de cabeceras ni de forma.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;
 const SORTEO = "123456789";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
 const BASE = join(dirname(fileURLToPath(import.meta.url)), "campana-paridad-cuenta.base.json");
 
 const cuentaFija = (i: number): string => Keypair.fromRawEd25519Seed(Buffer.alloc(32, i)).publicKey();

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { roundTime, targetRound } from "../protocol/quicknet";
 import { type IntentoDeSello, SelloIncierto } from "../stellar/envio";
+import { errorDeRespuesta } from "../stellar/patrocinador";
+import { selloSinGrabar } from "./anchor";
 import { SelloSinConfirmar, sellarSinDuplicar } from "./sello-seguro";
 import { CADA_REINTENTO_MS, MARGEN_DEL_REINTENTO_S, hastaDelReintento, reintentarSello } from "./sin-sello";
 
@@ -47,6 +49,14 @@ describe("el reintento del sello", () => {
     expect(hastaDelReintento(RONDA)).toBe(roundTime(RONDA) - 40);
     expect(roundTime(RONDA) - Math.floor(T0 / 1000)).toBeGreaterThanOrEqual(90);
     expect(hastaDelReintento(RONDA) - Math.floor(T0 / 1000)).toBeGreaterThanOrEqual(50);
+  });
+
+  it("si otro sello entró en el medio y el portero no lo mandó, sigue intentando con la misma ronda", async () => {
+    const sellar = vi.fn(async (_round: number) => ({ raffleId: 777n, txHash: "tx777" }));
+    sellar.mockRejectedValueOnce(errorDeRespuesta(400, { motivo: "recursos", detalle: "huella" }));
+    const { p } = parametros(sellar, reloj(), { sinGrabar: selloSinGrabar });
+    expect((await reintentarSello(p).fin).estado).toBe("entro");
+    expect(sellar.mock.calls).toEqual([[RONDA], [RONDA]]);
   });
 
   it("entra al primer intento: la misma lista, la misma ronda", async () => {

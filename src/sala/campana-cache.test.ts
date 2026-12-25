@@ -11,6 +11,7 @@ import {
   type PersonaDePrueba,
   type SalaDeCampana,
 } from "./mundo-sala";
+import { comprobanteDePrueba } from "./comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("./cloudflare-falso"));
 
@@ -199,7 +200,7 @@ describe("la caché corta de estado y resultado", () => {
     lectura.valor = { sello: { ...sello, sorteado: true }, ganadores: [2, 0] };
     const guardado = await mundo.pedir(`/v1/sala/${sala.id}/campana/resultado`, {
       metodo: "PUT",
-      cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" },
+      cuerpo: { sorteo: SORTEO, comprobante: comprobanteDePrueba(SORTEO) },
       cabeceras: auth(),
     });
     expect(guardado.status).toBe(204);
@@ -207,7 +208,7 @@ describe("la caché corta de estado y resultado", () => {
     // La lectura que sigue al aviso de la sala ya trae el resultado, sin esperar a que venza nada.
     const despues = await ver("/resultado");
     expect(despues.r.status).toBe(200);
-    expect(despues.c).toMatchObject({ sorteo: SORTEO, comprobante: "/verificar.html?x=1" });
+    expect(despues.c).toMatchObject({ sorteo: SORTEO, comprobante: comprobanteDePrueba(SORTEO) });
     expect(despues.r.headers.get("Cache-Control")).toBe(CABECERA_DE_CACHE);
     expect(despues.c.ganadoras).toHaveLength(2);
 

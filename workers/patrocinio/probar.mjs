@@ -339,7 +339,7 @@ if (firma && idSorteo !== null) {
   const R = await nuevaCuentaCero();
   const inflada = await transaccionInflada("seal", argsSeal(R, rondaConMargen(), 11), R, 4);
   r = await pagar(inflada.xdr);
-  ver("recursos declarados 4 veces la simulación: 400 fee-alta, sin contar ni mandar", r.estado === 400 && r.json?.motivo === "fee-alta", `${r.estado} ${JSON.stringify(r.json)}`);
+  ver("recursos declarados 4 veces la simulación: 400 recursos, sin contar ni mandar", r.estado === 400 && r.json?.motivo === "recursos" && r.json?.detalle === "monto", `${r.estado} ${JSON.stringify(r.json)}`);
   ver("y el cupo quedó intacto", (await cupo(R.publicKey()))?.sellos?.usados === 0);
 }
 

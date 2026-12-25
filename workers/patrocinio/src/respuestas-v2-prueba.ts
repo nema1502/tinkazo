@@ -6,7 +6,7 @@
 import { Keypair, Networks, nativeToScVal } from "@stellar/stellar-sdk/base";
 import { vi } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar } from "./armar";
+import { armar, recursosDe } from "./armar";
 import type { default as Trabajador, Patrocinio } from "./index";
 import { sqlDePrueba } from "./sqlite-prueba";
 
@@ -38,10 +38,10 @@ export async function contar(modulo: Modulo, red: RedDeLaPrueba, extra: Record<s
   vi.spyOn(console, "log").mockImplementation(anotar);
   vi.spyOn(console, "error").mockImplementation(anotar);
   vi.stubGlobal("fetch", async (_url: string | URL, init?: RequestInit) => {
-    const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: { hash?: string } };
+    const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: { hash?: string; transaction?: string } };
     const contesta: Record<string, unknown> = {
       getLedgerEntries: { entries: null },
-      simulateTransaction: { minResourceFee: "40000" },
+      ...(method === "simulateTransaction" ? { simulateTransaction: { minResourceFee: "40000", transactionData: recursosDe(params.transaction as string) } } : {}),
       sendTransaction: { status: "PENDING" },
       getTransaction: { status: entraron.get(params.hash ?? "") ?? "NOT_FOUND" },
     };

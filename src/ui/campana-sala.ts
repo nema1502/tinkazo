@@ -507,12 +507,12 @@ type Vista =
 /**
  * Cómo va la activación de un borrador: todavía no se pidió, se está pidiendo, la sala dijo que no, ya se firmó, o se firmó
  * pero falta para abrir y la sala se crea más cerca de la hora (`temprano`). Sin fondos, `falta` es lo que la sala dijo que
- * falta en la cuenta, en stroops, si lo dijo.
+ * falta en la cuenta, en stroops, si lo dijo. Con otro horario, `suya` es esa campaña como vino en la lista, o null si ya no está para usarla.
  */
 type Activacion =
   | { tipo: "esperando" }
   | { tipo: "activando" }
-  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string; falta?: bigint }
+  | { tipo: "error"; motivo: MotivoDeActivar; campo?: string; falta?: bigint; suya?: CampanaDeCuenta | null }
   | { tipo: "hecha" }
   | { tipo: "temprano"; abreMs: number; sorteoMs: number };
 
@@ -556,8 +556,11 @@ function ordenDeTus(filas: readonly CampanaDeCuenta[], ahora: number): CampanaDe
   return [...filas].sort((a, b) => lugar(a) - lugar(b) || (a.estado === "terminada" ? b.sorteoMs - a.sorteoMs : a.abreMs - b.abreMs));
 }
 
-/** Las que entran a la vista, y todas las sorteadas que esperan un premio: sin su fila, esa persona se queda sin recibirlo. */
-const lasPrimerasDeTus = (ordenadas: CampanaDeCuenta[]): CampanaDeCuenta[] => ordenadas.filter((f, i) => i < MAX_FILAS_DE_TUS || yaSorteada(f));
+/** La que se vino a buscar, primera, las que entran a la vista y todas las sorteadas que esperan un premio (sin su fila, esa persona se queda sin recibirlo). */
+const lasPrimerasDeTus = (ordenadas: CampanaDeCuenta[], buscada?: CampanaDeCuenta): CampanaDeCuenta[] => [
+  ...(buscada ? [buscada] : []),
+  ...ordenadas.filter((f, i) => f !== buscada && (i < MAX_FILAS_DE_TUS || yaSorteada(f))),
+];
 
 /** Lo que dice una fila de Tus campañas que no salió como se esperaba, y si todavía lleva un botón (usar de nuevo, o probar de nuevo). */
 interface FallaDeFila {
@@ -590,7 +593,9 @@ const MUY_LEJOS = "cpoAcMuyLejos";
 interface PasoDeActivar {
   titulo: string;
   linea: string;
-  principal: { texto: string; accion: "activar" | "cargar" | "entrar" | "armar" | "preguntar" | "abrir-ya" | "escribir" | "pedir-lugar"; apagado: boolean };
+  principal: { texto: string; accion: "activar" | "cargar" | "entrar" | "armar" | "preguntar" | "abrir-ya" | "escribir" | "tus" | "pedir-lugar"; apagado: boolean };
+  /** La tecla de escribir a Tinkazo, de segunda. */
+  escribir?: boolean;
 }
 
 /** El correo al que se escribe por un pago de una campaña de cuentas que ya no se activa sola. */
@@ -1464,9 +1469,11 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
    * Pide la lista de campañas de la cuenta, con la intención de organizar: al abrir la dirección del panel (una vez por pestaña y
    * por cuenta) o al tocar Ver tus campañas. Con la lista vacía, solo con campañas terminadas o con cualquier falla (también una
    * sala que todavía no tiene la ruta) el panel queda como siempre: sin una pantalla de error. Lo que pide quien toca el enlace,
-   * en cambio, se contesta con una línea.
+   * en cambio, se contesta con una línea. Con `activada` se viene de la tarjeta de una campaña que ya se activó con otro horario: esa
+   * tarjeta, con el código de su pago, se deja recién cuando esa campaña se puede usar, y en la lista va primera. Sin sesión pasa a ser la
+   * de entrar de nuevo, que al volver activa sola, y si todavía no se puede preparar o ya no está, la tarjeta lo dice y su botón es escribir.
    */
-  async function pedirTus(explicita: boolean): Promise<void> {
+  async function pedirTus(explicita: boolean, activada?: string): Promise<void> {
     const d = deps.tus;
     if (!d || !tusDelModo() || tusPidiendo) return;
     // Antes de pedir nada se sabe si la sala tiene la función: sin ella no se pregunta ni se dice nada.
@@ -1475,7 +1482,16 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (!tusPosible() || tusPidiendo) return;
     }
     const cuenta = deps.cuenta();
+    const enSuTarjeta = (): boolean => campana?.evento === activada && activacion.tipo === "error" && activacion.motivo === "otra-hora";
+    const otraTarjeta = (conQue: Pick<Extract<Activacion, { tipo: "error" }>, "motivo" | "suya">): void => {
+      if (enSuTarjeta()) {
+        activacion = { tipo: "error", ...conQue };
+        mensaje = "";
+      }
+      pintar();
+    };
     if (cuenta === null) {
+      if (activada !== undefined) return otraTarjeta({ motivo: "sesion" });
       // Sin sesión la vista pide entrar con Google, y al llegar la sesión se pide la lista.
       if (explicita && vista === "elegir") {
         tus = [];
@@ -1492,6 +1508,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const sesion = await Promise.resolve(deps.sesion?.() ?? null).catch(() => null);
     if (sesion === null || sesion === "") {
       tusPidiendo = false;
+      if (activada !== undefined) return otraTarjeta({ motivo: "sesion" });
       if (explicita) mensaje = tx("cpoTusSesionL");
       return pintar();
     }
@@ -1499,7 +1516,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     const r = await d.listar(sesion).catch((): ResultadoDeMisCampanas => ({ ok: false, motivo: "sin-funcion" }));
     tusPidiendo = false;
     // Mientras se esperaba la persona pudo seguir con otra cosa o entrar con otra cuenta: no se le cambia la pantalla.
-    const libre = (vista === "elegir" || vista === "tus") && sala === null && borrador === null && archivo === null;
+    const libre =
+      activada === undefined
+        ? (vista === "elegir" || vista === "tus") && sala === null && borrador === null && archivo === null
+        : enSuTarjeta();
     if (!libre || deps.cuenta() !== cuenta) return pintar();
     const nada = (clave: string): void => {
       tus = [];
@@ -1510,9 +1530,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       pintar();
     };
     // La sala la tiene apagada: no se ofrece más en esta pestaña, y se dice aunque se haya pedido sola, porque la persona ya entró
-    // con su cuenta para ver la lista.
+    // con su cuenta para ver la lista. Desde la tarjeta del otro horario se queda la tarjeta, que ya sin esa salida ofrece escribir.
     if (!r.ok && r.motivo === "apagada") {
       tusServidor = "no";
+      if (activada !== undefined) return pintar();
       tus = [];
       tusDeCuenta = null;
       vista = "elegir";
@@ -1520,12 +1541,19 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       return pintar();
     }
     // Una lista vacía y una falla no se dicen igual: quien toca Ver tus campañas con su campaña en otra compu no puede leer que no hay.
+    if (!r.ok && r.motivo === "sesion" && activada !== undefined) return otraTarjeta({ motivo: "sesion" });
     if (!r.ok) return nada(r.motivo === "sesion" ? "cpoTusSesionL" : r.motivo === "limite" ? "cpoSinConexion" : "cpoTusFalloL");
     const ordenadas = ordenDeTus(r.campanas, deps.ahora());
-    if (!ordenadas.some(vigenteEnTus)) return nada("cpoTusNada");
-    tus = lasPrimerasDeTus(ordenadas);
-    tusDeCuenta = cuenta;
+    const suya = ordenadas.find((f) => f.evento === activada && vigenteEnTus(f));
+    if (activada === undefined && !ordenadas.some(vigenteEnTus)) return nada("cpoTusNada");
     tusFalla = null;
+    if (activada !== undefined) {
+      if (!suya || !describirTus(suya).usable) return otraTarjeta({ motivo: "otra-hora", suya: suya ?? null });
+      // El borrador queda guardado, con el evento de su pago: se saca solo al usar esa campaña.
+      apartarElBorrador();
+    }
+    tus = lasPrimerasDeTus(ordenadas, suya);
+    tusDeCuenta = cuenta;
     mensaje = "";
     vista = "tus";
     pintar();
@@ -1754,6 +1782,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
           b.dataset.evento = f.evento;
           acciones.append(b);
         }
+        if (diceQueEscriban(d.linea)) acciones.append(teclaDeEscribir(f.evento));
         if (d.ayuda) {
           const a = document.createElement("a");
           a.className = "enlace";
@@ -2407,14 +2436,21 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // y sin texto en `campanas_de_cuenta`. No se ofrece armarla de nuevo, que soltaría el borrador: se dice a quién escribir
         // y con qué nota.
         return pagoDeCuentas(null);
-      case "otra-hora":
-        // Este evento ya se activó con otro horario. Armarla de nuevo soltaría el borrador con el evento que identifica el pago: se
-        // ofrece escribir, con la nota.
+      case "otra-hora": {
+        // Este evento ya se activó con otro horario, y esa campaña está en Tus campañas: ahí lleva el botón. Armarla de nuevo soltaría
+        // el borrador con el evento que identifica el pago: para cambiar la hora se escribe, con la nota. Si ya se miró y no se puede usar
+        // (falta para prepararla, o terminó), el botón es escribir y la tarjeta dice por qué.
+        const visto = a.suya ? describirTus(a.suya) : null;
+        const lleva = tusPosible() && (visto?.usable ?? a.suya === undefined);
         return {
           titulo: tx("cpoAcOtraHoraT"),
-          linea: fmt("cpoAcOtraHoraL", { nota: campana !== null ? notaDeLaComision(campana.evento) : "" }),
-          principal: { texto: tx("cpoAcEscribir"), accion: "escribir", apagado: false },
+          linea:
+            (visto && !visto.usable ? `${visto.linea} ` : "") +
+            fmt(a.suya === null ? "cpoAcOtraHoraNoEstaL" : "cpoAcOtraHoraL", { nota: campana !== null ? notaDeLaComision(campana.evento) : "" }),
+          principal: lleva ? { texto: tx("cpoTusBuscar"), accion: "tus", apagado: tusPidiendo } : { texto: tx("cpoAcEscribir"), accion: "escribir", apagado: false },
+          escribir: lleva,
         };
+      }
       case "evento-devuelto":
         // Tinkazo devolvió la inscripción de este evento: reintentar no la reabre, así que no se reintenta ni sola ni a mano. Se
         // ofrece armar la campaña con el día nuevo, que es otro evento.
@@ -2439,9 +2475,9 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     };
   }
 
-  /** El correo a Tinkazo por el pago de una campaña de cuentas, con el evento y la nota en el asunto. */
-  function correoPorElPago(): string {
-    const asunto = campana !== null ? `${campana.evento} ${notaDeLaComision(campana.evento)}` : "";
+  /** El correo a Tinkazo por una campaña, con el evento y la nota de su pago en el asunto. */
+  function correoPorLaCampana(evento = campana?.evento ?? sala?.evento): string {
+    const asunto = evento === undefined ? "" : `${evento} ${notaDeLaComision(evento)}`;
     return `mailto:${CORREO_DE_TINKAZO}?subject=${encodeURIComponent(asunto)}`;
   }
 
@@ -2473,7 +2509,8 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
     else if (accion === "preguntar") void preguntarALaSala();
     else if (accion === "cargar") cm?.cargar(() => void activar(), faltaParaActivar());
     else if (accion === "entrar") void entrarConGoogle();
-    else if (accion === "escribir") deps.ir?.(correoPorElPago());
+    else if (accion === "escribir") deps.ir?.(correoPorLaCampana());
+    else if (accion === "tus") void pedirTus(true, campana?.evento);
     else if (accion === "pedir-lugar") deps.ir?.(correoPorElLugar());
     else {
       // Armarla de nuevo: el borrador que no sirvió no se guarda, y lo armado queda en esa página para corregirlo.
@@ -2481,6 +2518,10 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       deps.ir?.("/crear-campana.html");
     }
   }
+
+  /** El cupo del día que se llenó es de ese evento o de esa cuenta: el aviso dice que escriban, y va con la tecla que abre el correo. */
+  const diceQueEscriban = (texto: string): boolean => texto === tx("cpoMuchasEvento") || texto === tx("cpoMuchasCuenta");
+  const teclaDeEscribir = (evento?: string): HTMLElement => boton(tx("cpoAcEscribir"), "ghost", () => deps.ir?.(correoPorLaCampana(evento)));
 
   /** El borrador de una campaña que ya tiene su sala cumplió: no se vuelve a ofrecer. Uno de otra campaña se queda. */
   function quitarElBorradorDe(evento: string): void {
@@ -3456,7 +3497,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       vista === "previa" ? (cm?.firma() ?? "") : "",
       // Lo que falta de una activación sin fondos es un número grande: va como texto.
       vista === "previa" && borrador !== null
-        ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))}${salaDeActivar}`
+        ? `${archivo === null ? "b" : "f"}${JSON.stringify(activacion, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v))}${salaDeActivar}${tusPidiendo}`
         : "",
       activandoLaSala,
       porActivarSinSesion(),
@@ -3468,6 +3509,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       personasEn() ?? "",
       // En la vista de siempre el aviso de lo que pasó al pedir Tus campañas va arriba del botón, a la vista.
       vista === "elegir" ? [mensaje, tusPrimero(), tusPidiendo] : "",
+      diceQueEscriban(mensaje),
       vista === "tus" || vista === "seguir"
         ? [deps.cuenta() === null, primarioDeTus(), tusTrabajando, tusFalla?.evento, tusFalla?.boton, tus.filter((f) => describirTus(f).usable).length]
         : "",
@@ -3527,6 +3569,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
         // El botón de lo que pasa ahora. Con un borrador pagado, nunca se ofrece pagar de nuevo.
         const { texto, accion, apagado } = deActivar.principal;
         if (!(apagado && enFila !== null)) botones.push(principal(texto, () => hacerDelPasoDeActivar(accion), apagado, accion === "entrar"));
+        if (deActivar.escribir) botones.push(teclaDeEscribir());
         if (accion === "pedir-lugar") botones.push(boton(tx("cpoReintentar"), "ghost", () => void preguntarALaSala()));
       } else if (d?.principal && d.principal.accion === "entrar" && porActivarSinSesion()) {
         // La campaña por activar, sin sesión: un solo botón, el mismo ingreso que el botón principal de la portada.
@@ -3556,6 +3599,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       }
       // Mientras se paga o se duda de un pago no se deja la campaña: el pago ya salió con esta pantalla.
       const tipoDelCobro = cm?.estado().tipo;
+      if (diceQueEscriban(mensaje)) botones.push(teclaDeEscribir());
       // Tampoco mientras se crea la sala o se abre la inscripción: la campaña ya se pagó y soltarla a mitad de camino la perdería.
       if (tipoDelCobro !== "pagando" && tipoDelCobro !== "duda" && activacion.tipo !== "activando" && !activandoLaSala && !trabajando) {
         // El borrador que dejó crear-campana.html no vino de un archivo: dejarlo se dice así, con o sin sesión.
@@ -3645,6 +3689,7 @@ export function crearPanelDeCampana(deps: DepsDelPanelDeCampana): { raiz: HTMLEl
       if (puedeUsarAqui()) {
         // Con la cuenta conectada la campaña se puede volver a tomar acá. Dejarla sigue a mano, y no le toca la sala a nadie.
         botones.push(principal(tx("cpoUsarAqui"), () => usarDesdeTomada()));
+        if (diceQueEscriban(mensaje)) botones.push(teclaDeEscribir());
         botones.push(boton(tx("cpoDejar"), "enlace", () => olvidar()));
       } else {
         // Olvida lo guardado en esta compu y no le toca la sala: la campaña sigue en la otra.

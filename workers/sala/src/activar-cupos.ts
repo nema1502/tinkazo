@@ -394,11 +394,9 @@ export const SORTEO_DESPUES_DE_ABRIR_MS = 12 * 3_600_000;
  * con otra hora de abrir es otra campaña, con su propio pago. El sorteo sí se corre, porque un acto se atrasa: hasta
  * `SORTEO_DESPUES_DE_ABRIR_MS` después de abrir y mientras el evento no esté sellado. Si la hora de abrir no se sabe de los dos lados,
  * no se puede decir que sea el mismo rato y el sorteo tiene que ser el mismo. Las horas de antes las dice la campaña guardada en Tus
- * campañas y, si no está, lo anotado junto con su nota (un texto puede firmarse sin entrar en la lista). Con `fijar`, si se puede,
- * quedan anotadas: se pide justo antes de entregar la firma, y como el objeto atiende de a uno, de dos pedidos a la vez con horas de
- * abrir distintas pasa uno solo.
+ * campañas y, si no está, lo anotado junto con su nota (un texto puede firmarse sin entrar en la lista). Acá solo se mira.
  */
-export function horarioDelEvento(sql: Ejecutar, a: HorarioParaActivar & { fijar: boolean; ahora: number }): boolean {
+export function horarioDelEvento(sql: Ejecutar, a: HorarioParaActivar & { ahora: number }): boolean {
   type Horas = { abre_ms: number | null; sorteo_ms: number | null };
   const guardada =
     sql<Horas>("SELECT abre_ms, sorteo_ms FROM campanas_de_cuenta WHERE evento = ? AND hasta_ms >= ?", a.evento, a.ahora)[0] ??
@@ -410,11 +408,27 @@ export function horarioDelEvento(sql: Ejecutar, a: HorarioParaActivar & { fijar:
     const mismoRato = abria !== null && a.abreMs !== null && a.sorteoMs <= abria + SORTEO_DESPUES_DE_ABRIR_MS;
     if (!mismoRato || sql("SELECT 1 FROM eventos_sellados WHERE evento = ? AND hasta_ms >= ?", a.evento, a.ahora).length > 0) return false;
   }
-  if (a.fijar) {
-    const anotar = "UPDATE activar_nota SET abre_ms = COALESCE(?, abre_ms), sorteo_ms = ? WHERE nota = ? AND evento = ?";
-    sql(anotar, a.abreMs, a.sorteoMs, a.nota, a.evento);
-  }
   return true;
+}
+
+/**
+ * Lo último antes de entregar la firma: guarda la campaña en Tus campañas y, con ella ya guardada, deja sus horas fijas. Va todo junto y
+ * sin esperas, y el objeto atiende de a uno: de dos pedidos a la vez con horas de abrir distintas pasa uno solo, y si guardar falla las
+ * horas no quedan fijas. `campana` es null si el texto no entra en la lista: igual se entrega firmado, así que sus horas también se fijan.
+ */
+export function guardarConSuHorario(
+  sql: Ejecutar,
+  h: HorarioParaActivar,
+  campana: Omit<CampanaParaGuardar, "ahora"> | null,
+  ahora: number,
+): { ok: true } | { ok: false; motivo: "ajeno" | "otra-hora" } {
+  if (!horarioDelEvento(sql, { ...h, ahora })) return { ok: false, motivo: "otra-hora" };
+  if (campana !== null) {
+    const guardada = guardarCampanaDeCuenta(sql, { ...campana, ahora });
+    if (!guardada.ok) return guardada;
+  }
+  sql("UPDATE activar_nota SET abre_ms = COALESCE(?, abre_ms), sorteo_ms = ? WHERE nota = ? AND evento = ?", h.abreMs, h.sorteoMs, h.nota, h.evento);
+  return { ok: true };
 }
 
 /** La firma guardada en Tus campañas para este mismo texto, de esta cuenta y este evento, o null. */

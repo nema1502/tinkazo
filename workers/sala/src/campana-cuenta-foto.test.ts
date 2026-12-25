@@ -7,6 +7,7 @@ import { listHash } from "../../../src/protocol/canonical";
 import { campanaDePrueba, firmarParaLaPrueba, montarMundo, sesionDePrueba, type MundoDeSala } from "../../../src/sala/mundo-sala";
 import { leerParaActivar } from "./activar";
 import { listaDeLaCampana } from "./campana";
+import { comprobanteDePrueba } from "../../../src/sala/comprobante-de-prueba";
 
 vi.mock("cloudflare:workers", async () => await import("../../../src/sala/cloudflare-falso"));
 
@@ -26,7 +27,7 @@ const FOTO = fileURLToPath(new URL("./campana-cuenta-foto.base.json", import.met
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;
 const SORTEO = "123456789";
-const COMPROBANTE = "/verificar.html?x=1";
+const COMPROBANTE = comprobanteDePrueba(SORTEO);
 
 const cuentaFija = (i: number): string => Keypair.fromRawEd25519Seed(Buffer.alloc(32, i)).publicKey();
 

@@ -1,7 +1,7 @@
 import { Keypair, Networks, TransactionBuilder, type FeeBumpTransaction } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar, type Variante } from "./armar";
+import { armar, conRecursos, type Variante } from "./armar";
 import { POLLAR_TESTNET, leerConfig } from "./config";
 import { Cupos } from "./cupos";
 import { verificarFirma } from "./lista-blanca";
@@ -29,10 +29,10 @@ class RedFalsa implements Red {
   private async espera() {
     if (this.retraso) await new Promise((r) => setTimeout(r, this.retraso));
   }
-  async simular(): Promise<Simulacion> {
+  async simular(x: string): Promise<Simulacion> {
     this.simulados++;
     await this.espera();
-    return this.simulacion;
+    return conRecursos(this.simulacion, x);
   }
   async leerCuenta(g: string): Promise<CuentaEnRed | null> {
     this.lecturas++;
@@ -122,7 +122,7 @@ describe("un sello pagado", () => {
     red.simular = async () => {
       cupos.reservar({ hash: t.hash, cuenta: org.publicKey(), metodo: "seal", estimado: 130_000, vence: Math.floor(ahora / 1000) + 240 }, ahora, lim);
       cupos.cerrar(t.hash, "ok", 54_000);
-      return { ok: true, minResourceFee: 40_000 };
+      return conRecursos({ ok: true, minResourceFee: 40_000 }, t.xdr);
     };
     expect(await p.procesar(t.xdr)).toMatchObject({ estado: 200, cuerpo: { hash: t.hash, status: "DUPLICATE", estado: "ok" } });
     expect(red.enviados).toHaveLength(0);
@@ -304,18 +304,18 @@ describe("400: lo que no se paga no gasta cupo", () => {
     expect(red.lecturas).toBe(0);
   });
 
-  it("recursos declarados por encima de 1,5 veces lo que simula la red más el margen: fee-alta, sin contar ni mandar", async () => {
+  it("un monto declarado que pasa en más de un cuarto lo que simula la red: recursos, sin contar ni mandar", async () => {
     const org = Keypair.random();
     abre(org);
-    const techo = Math.ceil(1.5 * 40_000) + leerConfig({}).margenRecursos;
-    expect(await p.procesar(tx({ firmante: org, resourceFee: techo + 1 }).xdr)).toMatchObject({ estado: 400, cuerpo: { motivo: "fee-alta" } });
+    const techo = 1.25 * 40_000;
+    expect(await p.procesar(tx({ firmante: org, resourceFee: techo + 1 }).xdr)).toEqual({ estado: 400, cuerpo: { motivo: "recursos", detalle: "monto" } });
     expect(red.enviados).toHaveLength(0);
     expect(cupos.consultar(org.publicKey(), ahora, { maxSellos: 20, maxSorteos: 40 }).sellos).toBe(0);
     expect(cupos.reservadoParaSorteos(ahora)).toBe(0);
     // Justo en el techo pasa.
     expect((await p.procesar(tx({ firmante: org, resourceFee: techo }).xdr)).estado).toBe(200);
     // Si la red simula más, el techo sube con ella.
-    red.simulacion = { ok: true, minResourceFee: 100_000 };
+    red.simulacion = { ok: true, minResourceFee: 50_000 };
     expect((await p.procesar(tx({ firmante: org, resourceFee: techo + 1, hashLista: new Uint8Array(32).fill(5) }).xdr)).estado).toBe(200);
   });
 
@@ -547,7 +547,7 @@ describe("el estimado y lo guardado no dependen de lo que declara el cliente", (
     abre(org);
     const cfg = leerConfig({});
     const barato = tx({ firmante: org, fee: 100 });
-    const caro = tx({ firmante: org, fee: cfg.inclusionBump, resourceFee: 55_000, hashLista: new Uint8Array(32).fill(2) });
+    const caro = tx({ firmante: org, fee: cfg.inclusionBump, resourceFee: 45_000, hashLista: new Uint8Array(32).fill(2) });
     await p.procesar(barato.xdr);
     await p.procesar(caro.xdr);
     const esperado = Math.ceil(1.5 * 40_000) + cfg.margenRecursos + 2 * cfg.inclusionBump;
@@ -555,7 +555,7 @@ describe("el estimado y lo guardado no dependen de lo que declara el cliente", (
     expect(cupos.buscar(caro.hash)?.estimado).toBe(esperado);
     // La oferta es la de la configuración + los recursos que declaró, sin importar la inclusión que declaró.
     const ofertas = red.enviados.map((x) => Number((TransactionBuilder.fromXDR(x, Networks.TESTNET) as FeeBumpTransaction).fee));
-    expect(ofertas).toEqual([50_000 + 2 * cfg.inclusionBump, 55_000 + 2 * cfg.inclusionBump]);
+    expect(ofertas).toEqual([50_000 + 2 * cfg.inclusionBump, 45_000 + 2 * cfg.inclusionBump]);
   });
 
   it("un fee declarado de 1 XLM (casi todo de inclusión) ya no entra: la oferta del bump nunca pasa de lo nuestro", async () => {
@@ -574,7 +574,7 @@ describe("el estimado y lo guardado no dependen de lo que declara el cliente", (
     abre(org);
     const cfg = leerConfig({});
     for (let i = 1; i <= 8; i++) {
-      const t = tx({ firmante: org, fee: cfg.inclusionBump, resourceFee: 60_000 + 50_000, hashLista: new Uint8Array(32).fill(i) });
+      const t = tx({ firmante: org, fee: cfg.inclusionBump, resourceFee: 50_000, hashLista: new Uint8Array(32).fill(i) });
       expect((await p.procesar(t.xdr)).estado, `sello ${i}`).toBe(200);
       cupos.cerrar(t.hash, "ok", 54_000);
     }
@@ -607,11 +607,11 @@ describe("el estimado y lo guardado no dependen de lo que declara el cliente", (
     red.simulacion = { ok: true, minResourceFee: 600_000 };
     let pasaron = 0;
     for (let i = 1; i <= 20; i++) {
-      const t = tx({ firmante: org, metodo: "draw", resourceFee: 900_000, raffleId: BigInt(i) });
+      const t = tx({ firmante: org, metodo: "draw", resourceFee: 750_000, raffleId: BigInt(i) });
       const r = await p.procesar(t.xdr);
       if (r.estado === 200) {
         pasaron++;
-        cupos.cerrar(t.hash, "ok", 900_000); // la red cobra lo declarado, el peor caso
+        cupos.cerrar(t.hash, "ok", 750_000); // la red cobra lo declarado, el peor caso
       } else {
         expect(r, `sorteo ${i}`).toMatchObject({ estado: 503, cuerpo: { motivo: "fondo" } });
       }

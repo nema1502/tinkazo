@@ -17,6 +17,7 @@
 import type { Almacen } from "./index";
 import { conexionDe } from "./libro-errores";
 import { type ComoSacar, ES_NOMBRE, ES_PERMISO, MAX_CUERPO_NOMBRE, type Pedido, leerPedido } from "./nombres";
+import { sinCortar } from "./por-conexion";
 import { Seguidas } from "./seguidas";
 
 type Cabeceras = Record<string, string>;
@@ -185,13 +186,22 @@ export async function atenderNombres(req: Request, partes: readonly string[], d:
   };
 
   if (mueve) {
-    let cupo = await d.cupos().permitirReescritura(ip);
-    // Sin reescrituras en ese wifi, que alguien pudo gastar a propósito, queda lo propio del enlace, que ya probó de quién es. El tope del
-    // día, que es de todos, vale igual.
-    if (!cupo.ok && cupo.motivo === "cupo-ip" && (await d.cupos().gastarDeNombres("mover", pedido.enlace))) cupo = await d.cupos().permitirReescritura(null);
+    /** Si cuenta en la hora de su conexión. Si no, salió con lo propio del enlace. */
+    let enLaHora = true;
+    let cupo = await d.cupos().tomarReescritura(ip);
+    // Sin reescrituras en ese wifi por esta hora, que alguien pudo gastar a propósito, queda lo propio del enlace, que ya probó de quién es.
+    // Los topes del día, el de la conexión y el de todos, valen igual.
+    if (!cupo.ok && cupo.motivo === "cupo-ip" && (await d.cupos().gastarDeNombres("mover", pedido.enlace))) {
+      enLaHora = false;
+      cupo = await d.cupos().tomarReescritura(ip, enLaHora);
+    }
     if (!cupo.ok) return noLlego(no(cupo.motivo, 429, { "Retry-After": cupo.motivo === "cupo-ip" ? "3600" : "86400" }));
     const r = await guardado.nombreMover(nombre, pedido.datos, permiso, pedido.enlace);
-    if (r === "no-existe" || r === "prohibido") return noLlego(noEsSuyo(r));
+    if (r === "no-existe" || r === "prohibido") {
+      // Sin el permiso del nombre no se movió nada: el lugar vuelve a su conexión y al día, que es de todos.
+      await sinCortar(d.cupos().devolverReescritura(ip, enLaHora));
+      return noLlego(noEsSuyo(r));
+    }
     await quedo();
     if (r.antes !== pedido.enlace) await d.deEnlace(r.antes).enlaceSuelta(r.antes, nombre);
     return new Response(null, { status: 204, headers: h });

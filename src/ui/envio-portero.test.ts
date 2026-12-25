@@ -209,6 +209,36 @@ describe("submitElsewhere con el portero", () => {
     expect(pagos).toBe(2);
   });
 
+  it("un corte del pago y después un no por las entradas: si la red tiene el sello, es ese y no se arma otro", async () => {
+    let pagos = 0;
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (String(u).includes("/cupo")) return responder(200, cupo());
+      if (++pagos === 1) throw new TypeError("Failed to fetch");
+      return responder(400, { motivo: "recursos", detalle: "huella" });
+    }));
+    getTransaction.mockImplementation(async () => (pagos < 2 ? { status: "NOT_FOUND", latestLedgerCloseTime: 1 } : { status: "SUCCESS", latestLedgerCloseTime: 1, returnValue: 7n }));
+    const { submitElsewhere } = await import("./envio-sdk");
+    await expect(submitElsewhere(tx as never, () => undefined, 5000, intento)).resolves.toEqual({ hash: HASH, value: 7n });
+    expect(pagos).toBe(2);
+  });
+
+  it("un corte del pago y después un no por las entradas: si la red no lo tiene, sale enseguida el no del portero y no se espera a que venza", async () => {
+    let [pagos, preguntas] = [0, 0];
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => {
+      if (String(u).includes("/cupo")) return responder(200, cupo());
+      if (++pagos === 1) throw new TypeError("Failed to fetch");
+      return responder(400, { motivo: "recursos", detalle: "huella" });
+    }));
+    getTransaction.mockImplementation(async () => {
+      if (pagos === 2) preguntas++;
+      return { status: "NOT_FOUND", latestLedgerCloseTime: 1 };
+    });
+    const { submitElsewhere } = await import("./envio-sdk");
+    // Con ese error el sello se arma de nuevo solo, con otra ronda (`sello-seguro.ts`). Antes se preguntaba durante cuatro minutos.
+    await expect(submitElsewhere(tx as never, () => undefined, 5000, intento)).rejects.toMatchObject({ name: "ErrorPortero", motivo: "recursos" });
+    expect([pagos, preguntas]).toEqual([2, 1]);
+  });
+
   it("si el portero tarda más de 5 s, la persona lee que se está cubriendo la comisión; al contestar vuelve a 'mandando'", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {

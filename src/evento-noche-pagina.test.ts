@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../vite.config";
+import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { T } from "./i18n";
 import { ESPERA_DEL_VEREDICTO_MS } from "./noche-buscar";
 import { TEXTOS_DE_LA_NOCHE, TEXTOS_SIN_LA_NOCHE } from "./noche-textos";
@@ -14,6 +15,8 @@ import type { ChainRaffle } from "./stellar/seals";
 import { contratosOficiales } from "./stellar/oficiales";
 import { HORIZON_URLS } from "./stellar/config";
 import { LOGO_DE_PRUEBA } from "./logo-guardado";
+import { paginaNueva } from "./sitio/en-el-build";
+import { TEXTOS_SITIO } from "./sitio/textos";
 
 /**
  * La página del evento de verdad (su HTML con los textos del armado y `evento.ts`), con y sin la noche completa a la vista.
@@ -179,8 +182,9 @@ async function textosDelArmado(f: string): Promise<string> {
 }
 
 /** El cuerpo de la página como sale del armado: sin sus scripts de código y con su bloque de textos. */
-async function montarPagina(f: string): Promise<void> {
-  const leida = new DOMParser().parseFromString(readFileSync(join(process.cwd(), f), "utf8"), "text/html");
+async function montarPagina(f: string, caraNueva = false): Promise<void> {
+  const deHoy = readFileSync(join(process.cwd(), f), "utf8");
+  const leida = new DOMParser().parseFromString(caraNueva ? (paginaNueva(f, deHoy, {}, { ...T.es, ...TEXTOS_SITIO.es }) ?? "") : deHoy, "text/html");
   for (const s of Array.from(leida.getElementsByTagName("script"))) s.remove();
   const textos = document.createElement("script");
   textos.type = "application/json";
@@ -224,6 +228,8 @@ async function abrirEvento(o: {
   otras?: SorteoDeOtraParte[];
   /** La lista de cada número del enlace; sin ella, la de siempre. */
   listas?: Record<number, string[]>;
+  /** Con el cuerpo de la cara nueva del sitio. */
+  caraNueva?: boolean;
 }): Promise<void> {
   h.todos = o.todos;
   h.lectura = o.lectura ?? "entera";
@@ -255,7 +261,7 @@ async function abrirEvento(o: {
   const hash = await encodeEvento(o.titulo, ids.map(sorteo), o.otras ?? []);
   history.replaceState(null, "", `/evento.html${o.consulta}${hash.startsWith("#") ? hash : `#${hash}`}`);
   await o.antes?.(location.pathname + location.hash);
-  await montarPagina("evento.html");
+  await montarPagina("evento.html", o.caraNueva);
   await import("./evento");
 }
 
@@ -291,6 +297,15 @@ afterEach(() => {
 });
 
 describe("la página del evento con la noche a la vista", () => {
+  it("con la cara nueva del sitio también llega al veredicto y dice hasta dónde miró", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "", caraNueva: true, lectura: "cortada", todos: [raffle(5, 0)] });
+    expect(document.getElementById("s-escena")).not.toBeNull();
+    await vi.waitFor(() => expect(document.getElementById("ev-otros")?.textContent).toBe("Miramos los 2.000 sorteos más nuevos y en ellos esta lista no se repite."), { timeout: 20_000 });
+    expect(document.getElementById("ev-otros")?.hidden).toBe(false);
+    expect(titular()).not.toBe(T.es.evTituloRevisando);
+    expect(document.querySelectorAll(".ev-sorteo")).toHaveLength(1);
+  });
+
   it("un sorteo de la misma cuenta esa noche que no está en el enlace deja el veredicto en amarillo y Esa noche dice que falta", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(titular()).toBe(TEXTOS_DE_LA_NOCHE.es.evTituloNoche), { timeout: 20_000 });
@@ -462,14 +477,83 @@ describe("quién ganó en la página del evento", () => {
   });
 
   it("otro sorteo de esa lista que selló otra cuenta no pone su texto en la tarjeta ni trae botón", async () => {
-    const ajeno = { ...raffle(6, 600), listHash: huella(5), prize: "Entrá a premios.example.org", organizer: `G${"B".repeat(55)}` };
+    const ajeno = { ...raffle(4, -600), listHash: huella(5), prize: "Entrá a premios.example.org", organizer: `G${"B".repeat(55)}` };
     await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0), ajeno] });
     await vi.waitFor(() => expect(titular()).toBe(T.es.evTituloSellos), { timeout: 20_000 });
     const tarjeta = document.querySelector(".ev-sorteo") as HTMLElement;
-    expect(tarjeta.textContent).toContain(String(T.es.evSelloOtraCuenta).replace("{id}", "6"));
+    expect(tarjeta.textContent).toContain(String(T.es.evSelloOtraCuenta).replace("{id}", "4"));
     expect(tarjeta.textContent).toContain("Fue para 1 persona");
     expect(tarjeta.textContent).not.toContain("example.org");
     expect(tarjeta.querySelector(".ev-otro")).toBeNull();
+  });
+
+  it("si otra cuenta la selló después, el evento queda en verde y la tarjeta lo dice en una sola línea, en los dos idiomas", async () => {
+    const ajeno = { listHash: huella(5), organizer: `G${"B".repeat(55)}`, prize: "Entrá a premios.example.org" };
+    await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0), { ...raffle(6, 600), ...ajeno }, { ...raffle(10, 900), ...ajeno }] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    const veces = (texto: string | undefined): number => (document.querySelector(".ev-sorteo")?.textContent ?? "").split(String(texto)).length - 1;
+    expect(veces(TEXTOS_DE_OTRO_SORTEO.es.otroDespues)).toBe(1);
+    expect(document.querySelector(".ev-sorteo")?.textContent).not.toMatch(/#6|#10|example\.org/);
+    (await import("./idioma")).setLang("en");
+    expect(clase()).toBe("verdict ok");
+    expect(veces(TEXTOS_DE_OTRO_SORTEO.en.otroDespues)).toBe(1);
+  });
+
+  describe("hasta dónde se miraron los otros sorteos del contrato", () => {
+    const linea = (): string => (document.getElementById("ev-otros")?.hidden === false ? (document.getElementById("ev-otros")?.textContent ?? "") : "");
+    const otraCuenta = { listHash: huella(5), organizer: `G${"B".repeat(55)}` };
+
+    it("con la lectura cortada lo dice una sola vez, debajo de la lista, en los dos idiomas", async () => {
+      await abrirEvento({ titulo: "Meetup", consulta: "", lectura: "cortada", todos: [raffle(5, 0)] });
+      await vi.waitFor(() => expect(linea()).toBe("Miramos los 2.000 sorteos más nuevos y en ellos esta lista no se repite."), { timeout: 20_000 });
+      expect(document.getElementById("ev-lista")?.textContent).not.toContain("2.000");
+      expect(document.getElementById("ev-veredicto")?.textContent).not.toContain("2.000");
+      (await import("./idioma")).setLang("en");
+      expect(linea()).toBe("We checked the 2,000 newest draws and this list is not repeated in them.");
+    });
+
+    it("si alguna lista del evento no se buscó, no dice que ninguna se repite: dice solo entre cuáles se buscó, en los dos idiomas", async () => {
+      const ejemplo = [...HUELLAS_DE_EJEMPLO][0] as string;
+      const dos = { titulo: "Meetup", consulta: "", lectura: "cortada" as const, ids: [5, 6], todos: [raffle(5, 0), raffle(6, 600)] };
+      const casos: Partial<Parameters<typeof abrirEvento>[0]>[] = [
+        { noEstan: [6] },
+        { sinRed: [6] },
+        { malos: [6] },
+        { antes: async () => void h.sellos.set("6", { organizer: ANA, listHash: ejemplo, round: 30_000_006, sealedAt: T0 + 600 }) },
+      ];
+      for (const caso of casos) {
+        vi.resetModules();
+        await abrirEvento({ ...dos, ...caso });
+        await vi.waitFor(() => expect(linea()).toBe("Buscamos listas repetidas solo entre los 2.000 sorteos más nuevos."), { timeout: 20_000 });
+        (await import("./idioma")).setLang("en");
+        expect(linea()).toBe("We looked for repeated lists only in the 2,000 newest draws.");
+        localStorage.setItem("tinkazo.lang", "es");
+      }
+      vi.resetModules();
+      await abrirEvento(dos);
+      await vi.waitFor(() => expect(linea()).toBe("Miramos los 2.000 sorteos más nuevos y en ellos estas listas no se repiten fuera de este evento."), { timeout: 20_000 });
+    });
+
+    it("un sello posterior de otra cuenta no la calla: dice entre cuáles se buscó", async () => {
+      await abrirEvento({ titulo: "Meetup", consulta: "", lectura: "cortada", todos: [raffle(5, 0), { ...raffle(6, 600), ...otraCuenta }] });
+      await vi.waitFor(() => expect(document.querySelector(".ev-sorteo")?.textContent).toContain(TEXTOS_DE_OTRO_SORTEO.es.otroDespues), { timeout: 20_000 });
+      expect(linea()).toBe("Buscamos listas repetidas solo entre los 2.000 sorteos más nuevos.");
+    });
+
+    it("si algo se repite, manda el aviso de la tarjeta, y sin cortar no dice nada", async () => {
+      await abrirEvento({ titulo: "Meetup", consulta: "", lectura: "cortada", todos: [raffle(5, 0), { ...raffle(6, 600), listHash: huella(5) }] });
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"), { timeout: 20_000 });
+      expect(linea()).toBe("");
+      vi.resetModules();
+      await abrirEvento({ titulo: "Meetup", consulta: "", todos: [raffle(5, 0)] });
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+      expect(linea()).toBe("");
+    });
+
+    it("si no se pudo leer el contrato, dice que no se pudo mirar", async () => {
+      await abrirEvento({ titulo: "Meetup", consulta: "?noche=0", lectura: "falla", todos: [raffle(5, 0)] });
+      await vi.waitFor(() => expect(linea()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroSinMirar), { timeout: 20_000 });
+    });
   });
 
   it("si con esa lista se hizo un Amigo secreto, lo dice y no da el enlace: sería el reparto entero", async () => {
@@ -507,14 +591,19 @@ describe("quién ganó en la página del evento", () => {
     // El suyo sigue en el contrato con otro número que el del enlace: es el mismo sello, y no se acusa a sí mismo.
     await abrirEvento({ titulo: "Meetup", consulta: "", delHistorial: true, historial: nada, todos: [propio] });
     await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
-    for (const [otra, dice] of [[ANA, T.es.evSelloOtraVez], [`G${"B".repeat(55)}`, T.es.evSelloOtraCuenta]] as const) {
+    for (const [otra, dice, n] of [[ANA, T.es.evSelloOtraVez, 10], [`G${"B".repeat(55)}`, T.es.evSelloOtraCuenta, 8]] as const) {
       vi.resetModules();
-      await abrirEvento({ titulo: "Meetup", consulta: "", delHistorial: true, historial: nada, todos: [propio, { ...raffle(10, 600), listHash: huella(5), organizer: otra }] });
+      await abrirEvento({ titulo: "Meetup", consulta: "", delHistorial: true, historial: nada, todos: [propio, { ...raffle(n, 600), listHash: huella(5), organizer: otra }] });
       await vi.waitFor(() => expect(titular()).toBe(T.es.evTituloSellos), { timeout: 20_000 });
       expect(clase()).toBe("verdict partial");
-      expect(document.querySelector(".ev-sorteo")?.textContent).toContain(String(dice).replace("{id}", "10"));
+      expect(document.querySelector(".ev-sorteo")?.textContent).toContain(String(dice).replace("{id}", String(n)));
       expect(document.querySelector(".ev-sorteo")?.textContent).not.toContain("#9");
     }
+    // El de otra cuenta con un número mayor que el que tiene el suyo en el contrato vino después: sigue en verde.
+    vi.resetModules();
+    await abrirEvento({ titulo: "Meetup", consulta: "", delHistorial: true, historial: nada, todos: [propio, { ...raffle(10, 600), listHash: huella(5), organizer: `G${"B".repeat(55)}` }] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(document.querySelector(".ev-sorteo")?.textContent).toContain(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
   });
 
   it("en rojo por la lista cambiada, lo técnico tampoco dice quién ganaría con esa lista", async () => {

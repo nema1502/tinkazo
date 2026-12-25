@@ -1,5 +1,6 @@
 import type { xdr as XdrNs } from "@stellar/stellar-sdk";
 import type { Proof } from "../protocol/proof";
+import { deOtraCuenta } from "../cercanos";
 import { senalConPlazo } from "../senal-con-plazo";
 import { RPC_URLS } from "./config";
 import type { SelloDelHistorial } from "./historial";
@@ -67,20 +68,18 @@ async function rpc(url: string, method: string, params: unknown): Promise<Record
 /**
  * Todos los sellos de quien selló este sorteo, del más nuevo al más viejo.
  *
+ * `sello` es el que la página ya leyó del contrato para el veredicto: se compara
+ * contra ese, esté o no entre los que alcanza a traer esta lectura.
+ *
  * Devuelve `null` si el sorteo no está anclado o si no se pudo preguntar. No
  * se inventa nada: sin respuesta del RPC, la página no afirma ni que hay uno
  * solo ni que hay varios.
  */
-export async function sealsOf(proof: Proof): Promise<ChainHistory | null> {
+export async function sealsOf(proof: Proof, sello: SelloLeido): Promise<ChainHistory | null> {
   if (!proof.contract || !proof.net) return null;
   const url = RPC[proof.net];
   if (!url) return null;
-
-  const { xdr, scValToNative } = await import("@stellar/stellar-sdk");
-  // Primero hay que saber quién selló: el comprobante no lo trae.
-  const organizer = await organizerOf(url, proof, xdr, scValToNative);
-  if (!organizer) return null;
-  return sealsOnChain(organizer, proof.contract, url, proof.id);
+  return sealsOnChain(sello.organizer, proof.contract, url, sello);
 }
 
 /**
@@ -124,14 +123,17 @@ export interface ChainRaffle {
 export interface ChainHistory {
   raffles: ChainRaffle[];
   /**
-   * Sellos de OTRAS cuentas con la misma huella que el sorteo `matchId`. Es la
-   * forma de la selección del compromiso que cambia de cuenta para no quedar
-   * junta en la lista de una sola. Vacío si no se pidió o no hay.
+   * Sellos de OTRAS cuentas con la misma huella que el sorteo `propio`, y
+   * anteriores a él. Es la forma de la selección del compromiso que cambia de
+   * cuenta para no quedar junta en la lista de una sola. Vacío si no se pidió o
+   * no hay.
    */
   elsewhere?: ChainRaffle[];
+  /** Los mismos, pero posteriores: no prueban nada, porque una huella publicada la puede sellar cualquiera (`deOtraCuenta`). */
+  despues?: ChainRaffle[];
   /**
    * Sellos de OTRAS cuentas con la misma cantidad de gente que el sorteo
-   * `matchId` y una ronda a menos de diez minutos de la suya. Es la forma que
+   * `propio` y una ronda a menos de diez minutos de la suya. Es la forma que
    * además reordena la lista para cambiar la huella. Más débil: puede ser otro
    * evento a la misma hora. Vacío si no se pidió o no hay.
    */
@@ -139,7 +141,7 @@ export interface ChainHistory {
   /** Si se buscó por lo que dice el sello (`SelloSinNumero`), el número que tiene en el contrato. Falta si ya no lo guarda. */
   suNumero?: string;
   /**
-   * No se recorrió el contrato entero: hay sorteos más viejos que no se miraron.
+   * No se recorrió el contrato entero: hay sorteos más viejos que no se miraron, y no se puede decir que ninguno repite una lista.
    * Con varios contratos, basta que se haya cortado uno.
    */
   truncated: boolean;
@@ -147,6 +149,9 @@ export interface ChainHistory {
 
 /** Un sello que se leyó del historial: su transacción no trae el número, así que se lo reconoce por lo que dice (docs/protocolo.md, sección 7.1). */
 export type SelloSinNumero = Pick<ChainRaffle, "organizer" | "listHash" | "count" | "round" | "sealedAt">;
+
+/** El sello de un sorteo que ya se leyó para comprobarlo, con su número si salió del contrato. */
+export type SelloLeido = SelloSinNumero & { id?: string };
 
 /** Si este sello del contrato es ese mismo que se leyó del historial. */
 export const esElMismoSello = (r: ChainRaffle, s: SelloSinNumero): boolean =>
@@ -225,7 +230,7 @@ export async function sealsOnChain(
   organizer: string,
   contractId: string,
   rpcUrl: string,
-  matchId?: string | SelloSinNumero,
+  propio?: SelloLeido,
 ): Promise<ChainHistory | null> {
   try {
     const escaneo = await escanearContrato(contractId, rpcUrl);
@@ -233,9 +238,9 @@ export async function sealsOnChain(
     const { todos, truncated, leerGanadores } = escaneo;
     const mine = todos.filter((r) => r.organizer === organizer);
     // Ya se leyeron todos: la misma huella sellada por otra cuenta sale gratis.
-    const suyo = typeof matchId === "object" ? todos.find((r) => esElMismoSello(r, matchId)) : undefined;
-    const match = typeof matchId === "object" ? { ...matchId, id: suyo?.id } : matchId ? todos.find((r) => r.id === matchId) : undefined;
-    const elsewhere = match ? todos.filter((r) => r.listHash === match.listHash && r.organizer !== organizer) : [];
+    const suyo = propio && propio.id === undefined ? todos.find((r) => esElMismoSello(r, propio)) : undefined;
+    const match = propio ? { ...propio, id: propio.id ?? suyo?.id } : undefined;
+    const deOtra = match ? deOtraCuenta(match, todos) : { antes: [], despues: [] };
     // Y la que además reordena la lista para cambiar la huella: otra cuenta, la
     // misma cantidad de gente, casi a la misma hora.
     const cercanos = match
@@ -248,9 +253,17 @@ export async function sealsOnChain(
             Math.abs(r.round - match.round) <= RONDAS_CERCANAS,
         )
       : [];
-    await leerGanadores(mine);
+    // Los ganadores son un dato más de cada sello: si no se pueden leer, lo que ya se sabe de los otros sellos vale igual.
+    await leerGanadores(mine).catch(() => undefined);
     ordenarSellos(mine);
-    return { raffles: mine, truncated, elsewhere, cercanos, ...(suyo ? { suNumero: suyo.id } : {}) };
+    return {
+      raffles: mine,
+      truncated,
+      elsewhere: deOtra.antes,
+      despues: deOtra.despues,
+      cercanos,
+      ...(suyo ? { suNumero: suyo.id } : {}),
+    };
   } catch {
     return null;
   }
@@ -494,39 +507,4 @@ export async function selloDelIntento(
   }
   if (id < 1) return { secuencia };
   throw new Error("rpc-sin-respuesta: demasiados sellos para mirar");
-}
-
-/** Quién selló este sorteo, leído del contrato. */
-async function organizerOf(
-  url: string,
-  proof: Proof,
-  xdrNs: typeof import("@stellar/stellar-sdk").xdr,
-  toNative: typeof import("@stellar/stellar-sdk").scValToNative,
-): Promise<string | null> {
-  try {
-    const { Contract, TransactionBuilder, BASE_FEE, Account, nativeToScVal, Networks } = await import(
-      "@stellar/stellar-sdk"
-    );
-    const passphrase = proof.net === "mainnet" ? Networks.PUBLIC : Networks.TESTNET;
-    // Una cuenta cualquiera: la simulación no firma ni gasta nada.
-    const probe = new Account("GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF", "0");
-    const tx = new TransactionBuilder(probe, { fee: BASE_FEE, networkPassphrase: passphrase })
-      .addOperation(
-        new Contract(proof.contract as string).call(
-          "get_raffle",
-          nativeToScVal(BigInt(proof.id ?? "0"), { type: "u64" }),
-        ),
-      )
-      .setTimeout(30)
-      .build();
-    const sim = (await rpc(url, "simulateTransaction", { transaction: tx.toXDR() })) as {
-      results?: { xdr?: string }[];
-    };
-    const retXdr = sim.results?.[0]?.xdr;
-    if (!retXdr) return null;
-    const value = toNative(xdrNs.ScVal.fromXDR(retXdr, "base64")) as { organizer?: string } | null;
-    return value?.organizer ?? null;
-  } catch {
-    return null;
-  }
 }

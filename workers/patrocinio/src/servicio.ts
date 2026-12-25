@@ -8,7 +8,7 @@
  *   2. lista blanca y firma (`lista-blanca.ts`), sin tocar nada
  *   3. ¿ya se pagó este hash? Mismo resultado, una sola cuenta (el navegador reintenta)
  *   4. ¿la cuenta la abrió nuestra app? (en mainnet con altas: ¿está en el libro?)
- *   5. simular, para no pagar lo que va a fallar
+ *   5. simular y comparar lo que declara con lo que dijo la simulación (`recursos.ts`), para no pagar lo que va a fallar ni de más
  *   6. reservar cupo y presupuesto (y en mainnet con altas, los sorteos oficiales del sello), de una vez (síncrono)
  *   7. envolver en un fee-bump, firmar con la llave acotada y mandar
  */
@@ -39,6 +39,7 @@ import { evaluarV3 } from "./lista-blanca-v3";
 import { archivadasDe } from "./llave/red-llave";
 import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
 import type { Planes } from "./plan";
+import { noCuadra } from "./recursos";
 import { type Consulta, type CuentaEnRed, ErrorDeRed, type Red } from "./red";
 import { selloQueEntroTarde } from "./sello-tarde";
 import { CODIGO_RONDA_NO_LISTA, CODIGO_YA_SORTEADO, EDAD_MAXIMA_DEL_PEDIDO_MS, REINTENTAR_RONDA_MS, type Sorteadora, VENTANA_SORTEO_S, leerFirma, leerNumeroDeSorteo, leerSorteo } from "./sorteadora";
@@ -144,6 +145,20 @@ function noSePaga(no: Exclude<ReservadoV3, { ok: true }> | NoDelEvento): Respues
 /** Cuánto espera quien organiza a un `draw` suyo que ya salió antes de que se le pague otro del mismo sorteo: unos tres ledgers. */
 export const ESPERA_DEL_MISMO_SORTEO_MS = 15_000;
 
+/**
+ * Cuántos `draw` de un mismo sorteo se le pagan a una cuenta por `/v1/patrocinio` sin que ninguno salga bien: los que fallaron en la red y
+ * los que todavía pueden entrar. Un sorteo que falla tres veces seguidas no se arregla con una cuarta en el acto. Se puede hacer por
+ * `/v1/sorteo`, que arma la transacción acá, o por el mismo camino pasada `VENTANA_DE_FALLOS_MS`: el sitio dice que se pruebe en unos
+ * minutos, y tiene que ser cierto.
+ */
+export const DRAWS_FALLIDOS_POR_SORTEO = 3;
+export const VENTANA_DE_FALLOS_MS = 15 * 60_000;
+/**
+ * Cuánto se espera para simular otra vez un sello cuyas entradas no cuadran. El número del sorteo sale del contador del contrato: si otro
+ * sello acaba de entrar, un nodo atrasado simula con el número de antes.
+ */
+export const ESPERA_DEL_NODO_MS = 2_000;
+
 export class Portero {
   /** Los pedidos de sorteo en curso, por sorteo y firma: los iguales que llegan casi juntos comparten el trabajo y la respuesta. */
   private readonly vuelos = new Map<string, Promise<Respuesta>>();
@@ -185,6 +200,7 @@ export class Portero {
     private readonly creditos: () => Promise<SaldoDeCreditos> = async () => ({ ok: false }),
     /** Los créditos que el piso cuenta además de lo apartado (`PuertaAltas.prometidoAparte`), para decirle a quien pagó si faltan. */
     private readonly prometidoAparte: (ahora: number) => number = () => 0,
+    private readonly dormir: (ms: number) => Promise<void> = (ms) => new Promise((listo) => setTimeout(listo, ms)),
   ) {}
 
   // ---------- estado ----------
@@ -254,6 +270,7 @@ export class Portero {
   }
 
   /** Lo más que se acepta que declare una transacción de recursos, dada la simulación: 1,5 veces más un margen fijo. */
+  /** Lo más que puede costar en recursos algo que cuadra con su simulación (`recursos.ts`), con lugar de sobra: lo que se aparta para eso. */
   private techoDeRecursos(minResourceFee: number): number {
     return Math.ceil(1.5 * minResourceFee) + this.cfg.margenRecursos;
   }
@@ -360,8 +377,24 @@ export class Portero {
 
   // ---------- el pedido ----------
 
-  /** `declara` es lo que la aplicación dice de un evento al abrirlo: en un pedido de la v2 no se mira. */
-  async procesar(xdrBase64: string, declara: DeclaracionDeEvento = { premios: 0, pase: null }): Promise<Respuesta> {
+  /** Los pedidos que se están atendiendo, por la transacción que traen. */
+  private readonly enCurso = new Map<string, Promise<Respuesta>>();
+
+  /**
+   * `declara` es lo que la aplicación dice de un evento al abrirlo: en un pedido de la v2 no se mira.
+   *
+   * La misma transacción, pedida otra vez mientras se la atiende, recibe la misma respuesta. Por eso un `recursos` es definitivo: ni este
+   * pedido ni otro la mandó, y el sitio puede armar otro sello sin que queden dos de la misma lista.
+   */
+  async procesar(xdrBase64: string, declara?: DeclaracionDeEvento): Promise<Respuesta> {
+    const deAntes = this.enCurso.get(xdrBase64);
+    if (deAntes) return deAntes;
+    const este = this.procesarUna(xdrBase64, declara).finally(() => this.enCurso.delete(xdrBase64));
+    this.enCurso.set(xdrBase64, este);
+    return este;
+  }
+
+  private async procesarUna(xdrBase64: string, declara: DeclaracionDeEvento = { premios: 0, pase: null }): Promise<Respuesta> {
     const modo = this.modo();
     if (modo !== "portero" || !this.cfg.contractId) return r(503, { motivo: "apagado", rige: modo === "pollar" ? "pollar" : "ninguno" });
     if (!this.firmante || !this.cuentaPatrocinadora) return r(503, { motivo: "apagado", detalle: "sin-llave" });
@@ -428,11 +461,9 @@ export class Portero {
             if (otro) return otro;
           }
         }
-        const sim = await this.red.simular(xdrBase64);
-        if (!sim.ok) return sim.motivo === "restaurar" ? r(400, { motivo: "no-permitida", razon: "restaurar", detalle: sim.detalle }) : r(400, { motivo: "fallaria", detalle: sim.detalle });
-        if (sim.minResourceFee > topeTx) return r(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
-        // Los recursos que declara la transacción se comparan con los que simuló la red: la red cobra lo declarado.
-        if (tx.resourceFee > this.techoDeRecursos(sim.minResourceFee)) return r(400, { motivo: "fee-alta", detalle: "recursos" });
+        if (this.muchosFallos(tx, ahora)) return r(429, { motivo: "muchos-fallos" });
+        const sim = await this.simularLoDeclarado(xdrBase64, topeTx, tx.metodo);
+        if (!sim.ok) return sim.respuesta;
         recursosSimulados = sim.minResourceFee;
       } catch (e) {
         if (e instanceof ErrorDeRed) return r(502, { motivo: "red", detalle: e.message });
@@ -448,6 +479,7 @@ export class Portero {
         const otro = this.otroEnCamino(selloHash, tx, organizador, lim);
         if (otro) return otro;
       }
+      if (this.muchosFallos(tx, this.reloj())) return r(429, { motivo: "muchos-fallos" });
       // El estimado sale de la simulación y de nuestra configuración, nunca de lo que declara el cliente.
       const estimado = this.techoDeRecursos(recursosSimulados) + 2 * this.cfg.inclusionBump;
       const pedido = { hash: tx.hash, cuenta: tx.cuenta, metodo: tx.metodo, estimado, vence: tx.venceS, ganadores: tx.ganadores, sello: tx.sello, selloHash };
@@ -468,6 +500,7 @@ export class Portero {
       }
       esElPrimero = !res.yaContado;
       quedan = { quedan: res.quedan, quedanSorteos: res.quedanSorteos };
+      if (tx.metodo === "draw" && tx.sorteo !== null) this.cupos.anotarDraw({ draw: tx.hash, contrato: this.cfg.contractId, sorteo: tx.sorteo }, ahora);
       this.cupos.purgar(ahora);
       if (selloHash !== null && sorteoDelDraw !== null) {
         this.atarAlSello(selloHash, sorteoDelDraw, tx.hash, ahora);
@@ -485,6 +518,40 @@ export class Portero {
       return { quedan: c.quedan, quedanSorteos: c.quedanSorteos };
     };
     return this.mandar({ xdrBase64, hash: tx.hash, previa, esElPrimero, resto: queda });
+  }
+
+  /**
+   * Simula la transacción y mira que lo que declara cuadre con lo que dijo la red. Si no, la respuesta con su motivo, sin reservar nada.
+   * Si no cuadran las entradas, y no es un `draw`, espera un momento y simula una vez más (`ESPERA_DEL_NODO_MS`).
+   */
+  private async simularLoDeclarado(xdrBase64: string, topeTx: number, metodo: string, otraVez = !metodo.endsWith("draw")): Promise<{ ok: true; minResourceFee: number } | { ok: false; respuesta: Respuesta }> {
+    const no = (estado: number, cuerpo: Record<string, unknown>) => ({ ok: false as const, respuesta: r(estado, cuerpo) });
+    const sim = await this.red.simular(xdrBase64);
+    if (!sim.ok) return no(400, sim.motivo === "restaurar" ? { motivo: "no-permitida", razon: "restaurar", detalle: sim.detalle } : { motivo: "fallaria", detalle: sim.detalle });
+    if (sim.minResourceFee > topeTx) return no(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
+    let falla: ReturnType<typeof noCuadra>;
+    try {
+      falla = noCuadra(xdrBase64, { datos: sim.datos ?? "", minResourceFee: sim.minResourceFee });
+    } catch {
+      return no(502, { motivo: "red", detalle: "simulacion" });
+    }
+    if (falla === null) return { ok: true, minResourceFee: sim.minResourceFee };
+    if (falla === "huella" && otraVez) {
+      await this.dormir(ESPERA_DEL_NODO_MS);
+      return this.simularLoDeclarado(xdrBase64, topeTx, metodo, false);
+    }
+    const cuerpo = falla === "restaurar" ? { motivo: "no-permitida", razon: "restaurar", detalle: "entradas-archivadas" } : { motivo: "recursos", detalle: falla };
+    // Se anota qué se pidió y en qué no cuadró. Ni la cuenta ni el sorteo.
+    this.registrar("no-se-paga", { motivo: cuerpo.motivo, detalle: cuerpo.detalle, metodo });
+    return no(400, cuerpo);
+  }
+
+  /** Si esta cuenta ya juntó `DRAWS_FALLIDOS_POR_SORTEO` en este sorteo en los últimos minutos. Lo que falle otra no cuenta: cada una se frena solo a sí misma. */
+  private muchosFallos(tx: { metodo: string; sorteo: string | null; cuenta: string }, ahora: number): boolean {
+    if (tx.metodo !== "draw" || tx.sorteo === null || !this.cfg.contractId) return false;
+    if (this.cupos.drawsSinExito({ contrato: this.cfg.contractId, sorteo: tx.sorteo, cuenta: tx.cuenta, desde: ahora - VENTANA_DE_FALLOS_MS }, ahora) < DRAWS_FALLIDOS_POR_SORTEO) return false;
+    this.registrar("no-se-paga", { motivo: "muchos-fallos", metodo: tx.metodo });
+    return true;
   }
 
   /** Manda una transacción ya reservada, o vuelve a mandar una que estaba en camino. `resto` es lo que lleva la respuesta además del hash. */
@@ -572,7 +639,7 @@ export class Portero {
         autoridad: async (g) => autoridadDe(await leer(g)),
       });
       if (!v.ok) return r(400, { motivo: "no-permitida", razon: v.motivo, detalle: v.detalle });
-      const { hash, cuenta, llamada, resourceFee, venceS } = v.tx;
+      const { hash, cuenta, llamada, venceS } = v.tx;
       const resto = () => ({ evento: this.eventoV3De(llamada.evento) });
       const previa = this.cupos.buscar(hash);
       if (previa?.estado === "ok" || previa?.estado === "fallo") return r(200, { hash, status: "DUPLICATE", estado: previa.estado, ...resto() });
@@ -598,10 +665,8 @@ export class Portero {
       if (llamada.metodo === "open" && !(await this.laAbrioNuestraApp(cuenta, ahora, leer))) return r(403, { motivo: "cuenta-ajena" });
       const quienAbrio = this.cupos.eventosV3.leer(llamada.evento)?.guardado.cuenta ?? cuenta;
       const lim = { ...(await this.limitesDe(quienAbrio)), topeTx };
-      const sim = await this.red.simular(xdrBase64);
-      if (!sim.ok) return sim.motivo === "restaurar" ? r(400, { motivo: "no-permitida", razon: "restaurar", detalle: sim.detalle }) : r(400, { motivo: "fallaria", detalle: sim.detalle });
-      if (sim.minResourceFee > topeTx) return r(400, { motivo: "no-permitida", razon: "fee-alta", detalle: "simulacion" });
-      if (resourceFee > this.techoDeRecursos(sim.minResourceFee)) return r(400, { motivo: "fee-alta", detalle: "recursos" });
+      const sim = await this.simularLoDeclarado(xdrBase64, topeTx, `v3-${llamada.metodo}`);
+      if (!sim.ok) return sim.respuesta;
 
       // Comprobar y reservar es una sola jugada, sin ningún await: `reservarV3` vuelve a mirar todo lo del evento.
       const estimado = this.techoDeRecursos(sim.minResourceFee) + 2 * this.cfg.inclusionBump;

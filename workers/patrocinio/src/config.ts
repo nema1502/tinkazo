@@ -53,7 +53,7 @@ export interface Env {
   SALDO_ALERTA_STROOPS?: string;
   /** La comisión de inclusión por operación que ofrece el fee-bump, y lo más que se acepta que declare la transacción. */
   INCLUSION_BUMP_STROOPS?: string;
-  /** Cuánto se permite declarar de recursos por encima de 1,5 veces lo que simula la red. */
+  /** Lo fijo que se suma a 1,5 veces lo simulado para estimar lo que puede costar una transacción. */
   MARGEN_RECURSOS_STROOPS?: string;
   VENTANA_MAX_S?: string;
   /** Pedidos de pago por hora y por dirección, en memoria (una wifi de evento con varios organizadores comparte dirección). */
@@ -736,7 +736,7 @@ export const RESERVA_SORTEO_STROOPS = 82_000;
 export const SALDO_ALERTA_STROOPS = 20 * 10_000_000;
 /** La oferta de inclusión del fee-bump por operación (100 veces la base de la red). */
 export const INCLUSION_BUMP_STROOPS = 10_000;
-/** Recursos declarados: hasta 1,5 veces la simulación más esto. */
+/** Lo que se estima que puede costar en recursos: 1,5 veces la simulación más esto. Lo que se acepta que declare es menos (`recursos.ts`). */
 export const MARGEN_RECURSOS_STROOPS = 50_000;
 /** Los créditos de Pollar libres por encima del piso que la carga con QR deja siempre sin tocar. */
 export const RESERVA_CARGA_CREDITOS = 400;

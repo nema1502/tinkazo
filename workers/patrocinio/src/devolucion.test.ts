@@ -5,7 +5,7 @@
 import { Keypair, Networks } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deployments from "../../../src/stellar/deployments.json";
-import { armar } from "./armar";
+import { armar, conRecursos } from "./armar";
 import { selloQueEntro } from "./cadena-prueba";
 import { DIA_MS, POLLAR_TESTNET, leerConfig } from "./config";
 import { Cupos } from "./cupos";
@@ -27,8 +27,8 @@ class RedFalsa implements Red {
   /** Si está, cada consulta espera a esta promesa antes de contestar. */
   frenar: Promise<void> | null = null;
   caida = false;
-  async simular(): Promise<Simulacion> {
-    return this.simulacion;
+  async simular(x: string): Promise<Simulacion> {
+    return conRecursos(this.simulacion, x);
   }
   async leerCuenta(g: string): Promise<CuentaEnRed | null> {
     return this.cuentas.get(g) ?? null;

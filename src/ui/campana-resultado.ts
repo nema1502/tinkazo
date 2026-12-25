@@ -13,6 +13,7 @@
  * que pasa por acá puede llevar el token de la sala, la clave de los nombres ni el token de la sesión: ni a la consola, ni a
  * un error, ni al detalle de un evento, ni al paso que dibuja el panel.
  */
+import { CAMINO_DEL_COMPROBANTE } from "../campana/camino-comprobante";
 import { type SorteoDeCampana, conSorteoSinResolver } from "../campana/en-curso";
 import { formaDeLista } from "../campana/forma-de-lista";
 import {
@@ -147,7 +148,7 @@ export function caminoDelComprobante(enlace: string): string | null {
   try {
     const u = new URL(enlace, "https://tinkazo.invalid");
     const camino = `${u.pathname}${u.search}${u.hash}`;
-    return camino.startsWith("/verificar.html") ? camino : null;
+    return CAMINO_DEL_COMPROBANTE.test(camino) ? camino : null;
   } catch {
     return null;
   }

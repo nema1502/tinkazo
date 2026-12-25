@@ -482,7 +482,8 @@ async function entregar(tx: TxArmada, onStep: OnStep, sinRedMs: number, intento:
               cambioDeDueno = (await p.estadoDelPatrocinio(wallet.address ?? "", { forzar: true })).rige === "pollar";
             }
             // Un 429 o un 503 se dicen antes de mandar nada a la red: son definitivos aunque un envío anterior se haya cortado.
-            return { status: "ERROR", codigo: e.message, ...(e.estado === 429 || e.estado === 503 ? { definitivo: true } : {}) };
+            // Un `recursos` también: el portero contesta así solo si no la mandó, y busca el envío cortado antes de simular.
+            return { status: "ERROR", codigo: e.message, ...(e.estado === 429 || e.estado === 503 || e.motivo === "recursos" ? { definitivo: true } : {}) };
           }
           throw e;
         }

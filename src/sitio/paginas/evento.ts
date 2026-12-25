@@ -28,6 +28,7 @@ export const evento: Pagina = ({ t }) => ({
   <section class="s-seccion ev-lista" id="ev-lista-box">
     <div class="ev-cabeza">${tx(t, "h2", "evListT", "s-titulo")}<span class="kicker" id="ev-count"></span></div>
     <div id="ev-lista" class="s-camino"></div>
+    <p class="note" id="ev-otros" hidden></p>
     ${tx(t, "p", "evLead", "note")}
     ${tx(t, "p", "evNota", "note")}
     <div id="ev-noche" role="status" aria-live="polite" hidden></div>

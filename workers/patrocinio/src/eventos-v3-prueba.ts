@@ -5,7 +5,7 @@
 import { Keypair, Networks } from "@stellar/stellar-sdk/base";
 import { argumentosDe, type Apertura, type Llamada, type Sello } from "../../../src/stellar/v3/argumentos";
 import { eventId } from "../../../src/protocol/v3/direccion";
-import { armar, type Variante } from "./armar";
+import { armar, conRecursos, type Variante } from "./armar";
 import { leerConfig } from "./config";
 import { Cupos } from "./cupos";
 import type { DeclaracionDeEvento } from "./eventos-v3";
@@ -31,10 +31,10 @@ class RedDeMentira implements Red {
   enviadas = 0;
   /** Se llama mientras se simula: ahí es donde otro pedido se puede meter en el medio. */
   alSimular: () => Promise<void> = async () => {};
-  async simular(): Promise<Simulacion> {
+  async simular(x: string): Promise<Simulacion> {
     this.simuladas++;
     await this.alSimular();
-    return this.simulacion;
+    return conRecursos(this.simulacion, x);
   }
   async leerCuenta(): Promise<null> {
     return null;
@@ -77,7 +77,10 @@ export async function mesa(red: "testnet" | "mainnet" = "mainnet", env: Paramete
   const llamar = async (k: Keypair, llamada: Llamada, declara?: DeclaracionDeEvento, v: Partial<Variante> = {}): Promise<Pedido> => {
     // La hora real y la de la prueba pueden estar lejos: la ventana se cuenta desde la de la prueba.
     const ventanaS = hora() - Math.floor(Date.now() / 1000) + 240;
-    const t = armar({ contrato: CONTRATO_V3, firmante: k, metodo: llamada.metodo, args: argumentosDe(llamada) as never, ventanaS, ...v });
+    // Declara lo que dice la simulación, como la arma la aplicación, con un cuarto más.
+    const { simulacion } = m.red;
+    const resourceFee = simulacion.ok ? simulacion.minResourceFee * 1.25 : 50_000;
+    const t = armar({ contrato: CONTRATO_V3, firmante: k, resourceFee, metodo: llamada.metodo, args: argumentosDe(llamada) as never, ventanaS, ...v });
     const res = await portero.procesar(t.xdr, declara);
     if (res.estado === 200 && res.cuerpo.status === "PENDING") m.red.vistas.set(t.hash, { status: m.red.cierra, feeCharged: m.red.cobra });
     return { ...res, hash: t.hash };
