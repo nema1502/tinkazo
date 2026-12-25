@@ -82,3 +82,5 @@
 @media (prefers-reduced-motion: reduce) { .cara-papelitos { display: none; } }
 /* El celular acostado mientras se confirma el correo: el lugar es de la tarjeta. */
 @media (orientation: landscape) and (max-height: 520px) { .cmp-con-tarjeta .cara { display: none; } }
+/* Tres puntos por píxel: los mismos, al doble (`EL_GRUPO_FINO`, en `src/sitio/muestras.ts`). Baja una sola de las dos. */
+@media (min-resolution: 2.5dppx) { .cara-p.cara-otra, .cara-atras .cara-otra::after { background-image: url("/gente/grupo-fino.webp"); } }

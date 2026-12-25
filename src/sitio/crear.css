@@ -389,3 +389,12 @@ body.sitio.s-crear { min-height: 0; }
 }
 /* La cabecera dice que ya se está en Soy una empresa. */
 body .s-cab a.s-soy.s-soy.s-soy[aria-current="page"] { box-shadow: 0 0 0 3px var(--s-titulo); }
+/* Las bases: en la compu, al costado, alguien con el cartel de la marca. En el celular el lugar es del texto. */
+.s-crear [data-paso="5"] .cr-marca { display: none; }
+@media (min-width: 1200px) and (min-height: 521px) {
+  .s-crear [data-paso="5"] .ccp-cuerpo { position: relative; padding-right: 252px; }
+  .s-crear [data-paso="5"] .cr-marca { position: absolute; right: 14px; top: 50%; display: block; width: clamp(150px, 25svh, 210px); translate: 0 -50%; }
+  /* Con una marca larga el cartel llegaba a 300 y tapaba el borde del texto: acá entra en su lugar, y crece para arriba. */
+  .s-crear [data-paso="5"] .cr-letrero { min-width: 150px; max-width: 200px; padding-inline: 10px; font-size: 20px; }
+  .s-crear [data-paso="5"] .cr-letrero.cr-largo { font-size: 17px; }
+}

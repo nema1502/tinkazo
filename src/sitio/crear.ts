@@ -234,6 +234,8 @@ ponerCaraDelCreador({
       }
       cuerpo.querySelector("#ccp-logo-subir")?.insertAdjacentHTML("afterbegin", icono("imagen"));
     } else if (n === 2) (f.premioEnMano === undefined ? enDolares : enMano)(seccion, cuerpo, f);
+    // Las bases las lee la gente con la marca al lado: en la compu, el mismo cartel del primer paso.
+    else if (n === 5) cuerpo.append(cartel(f));
     // En Tus redes, mientras no hay ningún pedido: con el primero, su lugar es del enlace.
     else if (n === 3 || (n === 4 && f.pasos.length === 0)) cuerpo.append(dibujo("cr-escena cr-llegan", gente([5, 6])));
     // El total se lee antes de activar: la gente va después.

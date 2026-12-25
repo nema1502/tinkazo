@@ -446,6 +446,12 @@ describe("la fila de los que ya están", () => {
     expect(paso).toBeGreaterThan(alto * 0.7);
   });
 
+  it("en un celular de tres puntos por píxel baja la misma imagen al doble, en los dos lugares donde se usa: estirada se veía blanda", () => {
+    const css = readFileSync("src/campana/cara/cara.css", "utf8"), fina = css.indexOf('@media (min-resolution: 2.5dppx) { .cara-p.cara-otra, .cara-atras .cara-otra::after { background-image: url("/gente/grupo-fino.webp"); } }');
+    // Va después de las otras dos, y les cambia solo la imagen: el lugar de cada persona es el mismo.
+    expect(fina).toBeGreaterThan(css.lastIndexOf('url("/gente/grupo.webp")'));
+  });
+
   it("son los muñecos de muestra del sitio, y la hoja sabe cuántos hay en la imagen", async () => {
     expect(EN_LA_IMAGEN).toBe(GRUPO.length);
     expect(readFileSync("src/campana/cara/cara.css", "utf8")).toContain(`.cara-p.cara-otra { background: url("/gente/grupo.webp") calc(var(--k) * 100% / ${GRUPO.length - 1}) 0 / ${GRUPO.length}00% 100% no-repeat`);

@@ -70,12 +70,14 @@ const CUMPLE: Readonly<Record<string, (px: number, p: Pantalla) => boolean>> = {
   "max-width": (px, p) => p.ancho <= px,
   "min-height": (px, p) => p.alto >= px,
   "max-height": (px, p) => p.alto <= px,
+  "min-aspect-ratio": (forma, p) => p.ancho / p.alto >= forma,
 };
 /** Lo que no es un tamaño (el movimiento, el tema del aparato) acá no se cumple. */
 const vale = (pregunta: string, p: Pantalla): boolean =>
   cortar(pregunta, ",").some((una) => [...una.matchAll(/\(([^)]*)\)/g)].every(({ 1: x = "" }) => {
     const [que = "", cuanto = ""] = x.split(":").map((y) => y.trim());
-    return CUMPLE[que]?.(Number.parseFloat(cuanto), p) ?? false;
+    const [a = 0, b = 1] = cuanto.split("/").map((n) => Number.parseFloat(n));
+    return CUMPLE[que]?.(a / b, p) ?? false;
   }));
 
 function reglas(css: string, p: Pantalla, van: Regla[]): void {

@@ -31,9 +31,9 @@ describe("las letras entran enteras", () => {
     expect(pone(despues, "body[data-mundo-despues] .mu-pocos .mu-de-que")).toMatch(porPalabra);
     expect(pone(despues, "body[data-mundo-despues] .mu-varios .mu-salio .mu-n")).toMatch(porPalabra);
     expect(pone(ventanas, ".mu-cosas button > :last-child")).toMatch(porPalabra);
-    expect(pone(show, "body[data-mundo] :is(:is(.sg-turnos, .sg-dos) .sg-dice b, #_#_)")).toMatch(porPalabra);
+    expect(pone(show, "body[data-mundo] :is(:is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice b, #_#_)")).toMatch(porPalabra);
     // La letra se mide contra la caja del nombre, en los turnos y con la lista de a dos.
-    expect(pone(show, ":is(.sg-turnos, .sg-dos) .sg-dice")).toContain("container-type: inline-size");
+    expect(pone(show, ":is(.sg-turnos, .sg-dos, .sg-con-boton) .sg-dice")).toContain("container-type: inline-size");
   });
 });
 
@@ -42,7 +42,8 @@ describe("nada tapa ni parte lo que se usa", () => {
     const css = hoja("mundo/mundo.css");
     const cuando = /@media ([^{]+?) \{ body\[data-mundo-vivo\] main #sec-participants #modo-botones \.modo-op \.modo-tit \{/.exec(css)?.[1];
     expect(cuando).toBe("(min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px)");
-    const chica = /@media \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
+    // De 1100 a 1119 los del costado, con su palabra, tapaban el modo de Amigo secreto.
+    const chica = /@media \(min-width: 1100px\) and \(max-width: 1119px\), \(min-width: 1240px\) and \(max-width: 1439px\) \{([\s\S]*?)\n\}/.exec(css.replace(/\r/g, ""))?.[1] ?? "";
     expect(chica).toContain("header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }");
     expect(chica).toMatch(/header :is\(\.mu-pantalla, \.mu-detalles\) span \{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset\(50%\); \}/);
   });

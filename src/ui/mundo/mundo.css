@@ -110,8 +110,8 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op::after { con
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-tit { font-size: 16px; font-weight: 800; }
 body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op:not([aria-pressed="true"], :hover, :focus-visible) .modo-tit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (min-width: 700px) and (max-width: 1099px) and (min-height: 481px), (min-width: 1240px) { body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op .modo-tit { position: static !important; width: auto !important; height: auto !important; clip-path: none !important; } }
-/* En una compu chica los tres modos van con su palabra, y los dos botones del costado solo con su dibujo: con todo escrito, un nombre largo tapaba el último modo. */
-@media (min-width: 1240px) and (max-width: 1439px) {
+/* En una compu chica los tres modos van con su palabra, y los dos botones del costado solo con su dibujo: con todo escrito, un nombre largo tapaba el último modo. Y justo donde entra la compu, los botones tapaban Amigo secreto. */
+@media (min-width: 1100px) and (max-width: 1119px), (min-width: 1240px) and (max-width: 1439px) {
   body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) { gap: 0; padding: 0; }
   body[data-mundo-vivo] header :is(.mu-pantalla, .mu-detalles) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

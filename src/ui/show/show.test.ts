@@ -37,6 +37,7 @@ import { escribir, NADA } from "../../vestidor/codigo";
 import { vestirALaLista } from "../../vestidor/registro";
 import { volverAVer, type AvisoDelShow } from "./momentos";
 import { aplicarMundo } from "../mundo/bandera";
+import { cascada, type Pantalla } from "../ventanas/cascada-prueba";
 
 /**
  * La pantalla del show con la cara nueva: nada delata a nadie antes del golpe, los botones son los de la página y vuelven a su
@@ -917,6 +918,164 @@ describe("varios premios", () => {
   });
 });
 
+describe("mientras se pregunta si no está, su botón sigue en la fila", () => {
+  const abrir = (): HTMLElement => {
+    sortear("Termo", [1]);
+    pantallaDelShow()?.resultado(show(), resultado({ noEsta: vi.fn() }));
+    return escena()?.querySelector(".sg-abajo .ausente") as HTMLElement;
+  };
+
+  it("nada se corre de lugar: queda donde estaba, y dice que la pregunta está abierta", () => {
+    const caja = abrir(), abajo = caja.parentElement as HTMLElement, puesto = [...abajo.children].indexOf(caja);
+    caja.querySelector("button")?.click();
+    const queda = abajo.children[puesto] as HTMLElement, b = queda.querySelector("button") as HTMLElement;
+    expect(caja.querySelector("[data-ausente-si]")).not.toBeNull();
+    expect([queda.children.length, b.textContent, b.dataset.ico, b.getAttribute("aria-expanded")]).toEqual([1, "No está", "persona", "true"]);
+    expect(queda.nextElementSibling).toBe(caja);
+  });
+
+  it.each([["un celular acostado", 667, 375, ""], ["un celular parado y corto", 360, 640, " sg-retrato"], ["la compu", 1366, 768, ""]])("con Ver el video en la fila, en %s mide lo mismo antes y después de tocarlo", (_donde, ancho, alto, parado) => {
+    const caja = abrir(), abajo = caja.parentElement as HTMLElement, puesto = [...abajo.children].indexOf(caja);
+    // El video se suma cuando la grabación está lista.
+    const video = document.createElement("button");
+    video.id = "btn-video";
+    (abajo.querySelector("#again-acciones") ?? abajo).append(video);
+    const raiz = escena() as HTMLElement;
+    raiz.classList.toggle("sg-retrato", parado !== "");
+    const hojas = ["src/ui/show/show.css", "src/ui/show/quien-falta.css", "src/ui/show/despues.css", "src/ui/video/en-el-show.css"];
+    const mira = cascada(hojas, { ancho, alto }), dibujo = cascada(hojas, { ancho, alto }, "::before");
+    const comoSeVe = (): (string | null)[] => {
+      const lugar = abajo.children[puesto] as HTMLElement, b = lugar.querySelector("button") ?? lugar;
+      return [...["flex", "margin", "min-width", "display"].map((p) => mira(lugar, p)), ...["padding", "gap", "width", "min-height", "font-size", "line-height"].map((p) => mira(b, p)), dibujo(b, "display")];
+    };
+    const antes = comoSeVe();
+    if (ancho < 700) expect(antes).toContain(parado ? "4px 1px" : "0 8px");
+    caja.querySelector("button")?.click();
+    expect(abajo.children[puesto]).not.toBe(caja);
+    expect(comoSeVe()).toEqual(antes);
+  });
+
+  it("tocarlo de nuevo cierra la pregunta, y al cancelar vuelve a ser uno solo", () => {
+    const caja = abrir(), abajo = caja.parentElement as HTMLElement, cuantos = (): number => [...abajo.querySelectorAll("button")].filter((b) => b.textContent === "No está").length;
+    for (const como of ["mismo", "cancelar"]) {
+      caja.querySelector("button")?.click();
+      expect(cuantos(), como).toBe(1);
+      (como === "mismo" ? (abajo.querySelector('[aria-expanded="true"]') as HTMLElement) : (caja.querySelector("[data-ausente-no]") as HTMLElement)).click();
+      expect(caja.querySelector("[data-ausente-si]"), como).toBeNull();
+      expect(cuantos(), como).toBe(1);
+      expect(document.activeElement, como).toBe(caja.querySelector("button"));
+    }
+  });
+});
+
+it("en la lista del podio, No está va al lado del nombre y su lugar se guarda desde el golpe: al llegar no crece ningún renglón", () => {
+  const css = readFileSync("src/ui/show/show.css", "utf8"), pone = (cual: string): string => css.slice(css.indexOf(cual) + cual.length).split("}", 1)[0] ?? "", em = (de: string, que: string): number => Number(new RegExp(`${que}: ([\\d.]+)em`).exec(de)?.[1]);
+  const boton = Number(/width: (\d+)px/.exec(pone(".sg-con-boton li:not(:has(.sg-ausente))::after {"))?.[1]), nombre = em(pone(".sg-con-boton .sg-dice {"), "min-width");
+  const [, ems, mas] = /max\(17\.5em, ([\d.]+)em \+ (\d+)px\)/.exec(pone(".sg-con-boton .sg-tabla {")) ?? [];
+  expect(Number(mas)).toBe(boton);
+  // Lo de adentro de un renglón: su figura, su premio, el nombre, tres separaciones y el aire de los costados.
+  expect(Number(ems)).toBeCloseTo(em(pone(".sg-tabla .sg-quien {"), "width") + em(pone(".sg-tabla .sg-cosa {"), "width") + nombre + 1.5 + 1, 5);
+});
+
+describe("los botones de abajo, cuando pasan a otro renglón", () => {
+  /** Dónde va el aviso del ejemplo, con las hojas de verdad y en el orden en que bajan. */
+  const elAviso = (p: Pantalla, mas = ""): { alLado: boolean; right: string; baja: string | null } => {
+    document.body.innerHTML = `<div class="sala sg sg-todos${mas}"><h2 class="sg-titulo"></h2><p class="sg-nota"></p></div>`;
+    const mira = cascada(["src/ui/show/show.css", "src/ui/show/ganaron.css", "src/ui/show/despues.css"], p), nota = document.querySelector(".sg-nota") as Element;
+    return { alLado: mira(nota, "left") === "auto", right: mira(nota, "right") ?? "", baja: mira(document.querySelector(".sg-titulo") as Element, "margin-top") };
+  };
+
+  it("en la compu el aviso del ejemplo va al lado del título, y no lo baja: con trece, eso le sacaba el lugar al podio y la lista lo tapaba", () => {
+    // Baja con lo de después del resultado, que es cuando llega el aviso.
+    expect(elAviso({ ancho: 1366, alto: 768 })).toMatchObject({ alLado: true, baja: "0" });
+    // Parada no entra entre el título y los botones de arriba, y el título de los turnos y el del Amigo secreto son largos: va arriba, y el título baja.
+    for (const [p, mas] of [[{ ancho: 1080, alto: 1920 }, ""], [{ ancho: 1024, alto: 1366 }, ""], [{ ancho: 1366, alto: 768 }, " sg-de-turnos"], [{ ancho: 1366, alto: 768 }, " sg-amigo"], [{ ancho: 1024, alto: 768 }, " sg-amigo"]] as const) expect(elAviso(p, mas)).toMatchObject({ alLado: false, baja: "48px" });
+  });
+
+  it.each([[1024, 768], [1366, 768], [1600, 1200], [1920, 1080], [2560, 1440], [3840, 2160]])("y en %i por %i queda antes de Cerrar y del sonido, que crecen con el alto", (ancho, alto) => {
+    const { right } = elAviso({ ancho, alto }), lado = Math.max(48, Math.round(alto * 0.07) * 0.8), sonido = lado + 8;
+    const px = right.replace("env(safe-area-inset-right, 0px)", "0px").replace("var(--sg-son, 0px)", `${sonido}px`).replace("var(--sg-alto) * .8", `${lado}px`);
+    const [, borde, minimo, cerrar, son, aire] = (/^calc\(max\((\d+)px, 0px\) \+ max\((\d+)px, ([\d.]+)px\) \+ ([\d.]+)px \+ (\d+)px\)$/.exec(px) ?? []).map(Number) as number[];
+    expect(Number(borde) + Math.max(Number(minimo), Number(cerrar)) + Number(son) + Number(aire)).toBeGreaterThanOrEqual(12 + lado + 8 + lado + 8);
+  });
+
+  /** Una medida de la hoja en píxeles: la del aviso y la del logo dependen del tamaño de la pantalla. */
+  const enPx = (medida: string, p: Pantalla): number => {
+    const de = medida.trim(), dentro = /^(max|min|calc)\((.*)\)$/.exec(de), partes: string[] = [];
+    let hondo = 0, va = "";
+    const por = dentro?.[1] === "calc" ? "+" : ",";
+    for (const c of dentro?.[2] ?? "") {
+      hondo += c === "(" ? 1 : c === ")" ? -1 : 0;
+      if (c === por && hondo === 0) { partes.push(va); va = ""; } else va += c;
+    }
+    partes.push(va);
+    if (dentro?.[1] === "calc") return partes.reduce((suma, x) => suma + enPx(x, p), 0);
+    if (dentro) return Math[dentro[1] as "max" | "min"](...partes.map((x) => enPx(x, p)));
+    if (de.startsWith("env(")) return 0;
+    const veces = /^([\d.]+) \* (.*)$/.exec(de);
+    if (veces) return Number(veces[1]) * enPx(veces[2] as string, p);
+    const [, n, u] = /^([\d.]+)(px|vh|vw)$/.exec(de) ?? [];
+    if (!u) throw new Error(`no sé medir ${de}`);
+    return Number(n) * (u === "vh" ? p.alto / 100 : u === "vw" ? p.ancho / 100 : 1);
+  };
+
+  it.each([[1366, 768], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160]])("y en %i por %i el logo de quien organiza queda debajo del aviso, que crece con la pantalla", (ancho, alto) => {
+    const p = { ancho, alto }, letra = /font: 700 (max\(.*\))\/([\d.]+) /.exec(/^\.sg-nota \{.*$/m.exec(readFileSync("src/ui/show/show.css", "utf8"))?.[0] ?? "");
+    for (const clase of ["sg-todos", "sg-todos sg-de-turnos", "sg-gano"]) {
+      document.body.innerHTML = `<div class="sala sg ${clase}"><h2 class="sg-titulo"></h2><p class="sg-nota"></p><div class="sg-logo"></div></div>`;
+      const mira = cascada(["src/ui/show/show.css", "src/ui/show/ganaron.css", "src/ui/show/despues.css"], p), nota = document.querySelector(".sg-nota") as Element;
+      const aire = Number.parseFloat(mira(nota, "padding") ?? "") * 2, bajoElAviso = enPx(mira(nota, "top") ?? "", p) + enPx(letra?.[1] ?? "", p) * (Number(letra?.[2]) + aire);
+      expect(enPx(mira(document.querySelector(".sg-logo") as Element, "top") ?? "", p), clase).toBeGreaterThanOrEqual(bajoElAviso + 8);
+    }
+  });
+
+  it("en un ejemplo con logo, la lista empieza debajo de él: el aviso lo baja, y quedaba encima de los primeros nombres", async () => {
+    h.logo = true;
+    document.body.insertAdjacentHTML("beforeend", '<div id="stand-fin"><div class="row"><button id="stand-otra">Otra ronda</button></div></div>');
+    document.body.dataset.stand = "1";
+    const alto = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return this.classList.contains("sg-logo") ? 98 : 0; });
+    // Esta página de prueba no mide lo escrito.
+    Range.prototype.getBoundingClientRect ??= () => ({ right: 0 }) as DOMRect;
+    try {
+      sortear("Termo", [1, 3]);
+      pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2, stand: true }), resultado({ vistos: [0, 1], recien: 1 }));
+      expect(escena()?.querySelector(".sg-logo")).not.toBeNull();
+      await vi.waitFor(() => expect(escena()?.querySelector<HTMLElement>(".sg-titulo")?.style.minHeight).toBe("98px"));
+    } finally {
+      alto.mockRestore();
+      delete document.body.dataset.stand;
+      h.logo = false;
+    }
+  });
+
+  it("a quienes ganaron les queda menos alto, y se acomodan otra vez: su premio quedaba encima de entre cuántos salió", async () => {
+    let avisa = (): void => undefined;
+    const mirados: Element[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { avisa = f; } observe(e: Element): void { mirados.push(e); } disconnect(): void { mirados.length = 0; } });
+    try {
+      sortear("Termo", [1, 3]);
+      pantallaDelShow()?.resultado(show({ ganadores: [1, 3], total: 2 }), resultado({ vistos: [0, 1], recien: 1 }));
+      const raiz = escena() as HTMLElement, abajo = raiz.querySelector(".sg-abajo") as HTMLElement;
+      expect(raiz.classList.contains("sg-todos")).toBe(true);
+      await vi.waitFor(() => expect(mirados).toEqual([abajo]));
+      const midio = async (alto: number): Promise<boolean> => {
+        Object.defineProperty(abajo, "offsetHeight", { value: alto, configurable: true });
+        raiz.style.removeProperty("--sg-alto");
+        avisa();
+        await unCuadro();
+        await unCuadro();
+        return raiz.style.getPropertyValue("--sg-alto") !== "";
+      };
+      expect(await midio(60)).toBe(true);
+      // Con el mismo alto no hay nada que acomodar.
+      expect(await midio(60)).toBe(false);
+      expect(await midio(132)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 /** El letrero de cada quien, sin su No está. */
 const loQueDicen = (cuales: string): string[] =>
   [...(escena()?.querySelectorAll(cuales) ?? [])].map((li) => {
@@ -1095,6 +1254,32 @@ describe("todos juntos en el mundo del juego", () => {
       expect(escena()?.classList.contains("sg-al-pie")).toBe(false);
       expect(medidas).toBe(1);
       expect(escena()?.style.getPropertyValue("--sg-alto")).toMatch(/^\d+px$/);
+    } finally {
+      m.soltar();
+    }
+  });
+
+  it("la lista guarda el lugar de No está solo si va a llegar: en una campaña no llega nunca, y ese lugar es del podio", () => {
+    const donde = Array.from({ length: 7 }, (_, i): EnPantalla => ({ x: 100 + i * 120, y: 400, ancho: 110 })), m = mundo(() => donde), { a } = conCuadros();
+    const ganadores = [0, 1, 2, 3, 4, 0, 1], guarda = (): boolean | undefined => escena()?.classList.contains("sg-con-boton");
+    try {
+      let t = 0;
+      for (const conNoEsta of [false, true]) {
+        const s = show({ ganadores, total: 7, ...(conNoEsta ? { conNoEsta } : {}) });
+        sortear("Termo", ganadores);
+        pantallaDelShow()?.empieza(s);
+        golpe();
+        a((t += 0.02));
+        expect(guarda(), `en el golpe, ${conNoEsta}`).toBe(conNoEsta);
+        // Con el resultado manda lo que trae: así, si al final no se ofrece, el lugar no queda vacío.
+        for (const noEsta of [conNoEsta ? () => undefined : null, null]) {
+          pantallaDelShow()?.termina();
+          pantallaDelShow()?.resultado(s, resultado({ vistos: ganadores.map((_, k) => k), noEsta }));
+          a((t += 0.02));
+          expect(guarda(), `con el resultado, ${conNoEsta}`).toBe(noEsta !== null);
+          escena()?.querySelector<HTMLButtonElement>(".sg-x")?.click();
+        }
+      }
     } finally {
       m.soltar();
     }

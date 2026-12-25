@@ -1,7 +1,7 @@
 import { clave, type Clave } from "./personajes/clave";
 import { cuandoSePuede, pedirRetratos, type OpcionesDeRetrato } from "./personajes/retrato";
 import { EN_ALTO } from "./personajes/poses";
-import { archivoDelBlog, archivoDeQuienLevanta, DEL_BLOG, EL_GRUPO, GRUPO, LADO_DEL_BLOG, LADO_DEL_GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./sitio/muestras";
+import { archivoDelBlog, archivoDeQuienLevanta, DEL_BLOG, EL_GRUPO, EL_GRUPO_FINO, GRUPO, LADO_DEL_BLOG, LADO_DEL_GRUPO, LADO_DE_QUIEN_LEVANTA, LEVANTAN } from "./sitio/muestras";
 
 /**
  * Hace las imágenes de la gente de muestra (`src/sitio/muestras.ts`) para las páginas y el blog. Solo para desarrollo: el build del sitio
@@ -37,9 +37,11 @@ async function saluda(nombre: string, lado: number): Promise<HTMLCanvasElement> 
 
 async function todos(): Promise<[archivo: string, imagen: string][]> {
   const salida: [string, string][] = [], sumar = (archivo: string, l: HTMLCanvasElement, calidad: number): void => void salida.push([archivo, l.toDataURL("image/webp", calidad)]);
-  const [grupo, c] = lienzo(GRUPO.length * LADO_DEL_GRUPO, LADO_DEL_GRUPO);
-  for (const [i, n] of GRUPO.entries()) c.drawImage(await retrato(n, { lado: LADO_DEL_GRUPO }), i * LADO_DEL_GRUPO, 0);
-  sumar(EL_GRUPO, grupo, 0.45);
+  for (const [archivo, lado, calidad] of [[EL_GRUPO, LADO_DEL_GRUPO, 0.45], [EL_GRUPO_FINO, 2 * LADO_DEL_GRUPO, 0.4]] as const) {
+    const [grupo, c] = lienzo(GRUPO.length * lado, lado);
+    for (const [i, n] of GRUPO.entries()) c.drawImage(await retrato(n, { lado }), i * lado, 0);
+    sumar(archivo, grupo, calidad);
+  }
   for (const [n, { oro }] of Object.entries(LEVANTAN)) sumar(archivoDeQuienLevanta(n), await levanta(n, oro, LADO_DE_QUIEN_LEVANTA), 0.82);
   for (const [n, gestos] of Object.entries(DEL_BLOG)) {
     sumar(archivoDelBlog(n), await retrato(n, { lado: LADO_DEL_BLOG }), 0.82);
