@@ -35,7 +35,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { ABRIR_OTRAS_FORMAS_JS, HAY_BOTON_ENTRAR_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name, def) => {
@@ -169,14 +169,9 @@ async function conectarCuentaDePrueba(page) {
   await page.waitFor(HAY_BOTON_ENTRAR_JS, 20000);
   await sleep(500);
   await page.eval(TOCAR_ENTRAR_JS);
-  if (!(await page.waitFor("document.querySelector('.login-opt')", 15000)).ok) throw new Error("no se abrió la ventana de ingreso");
-  // La cuenta de prueba está detrás de Otras formas de entrar: se despliega antes de buscarla.
-  await page.eval(ABRIR_OTRAS_FORMAS_JS);
-  await sleep(300);
-  const i = await page.eval(`String([...document.querySelectorAll('.login-opt')].findIndex((e) => /prueba|Test account/.test(e.textContent)))`);
-  if (i === "-1") throw new Error("la ventana de ingreso no ofrece la cuenta de prueba");
-  await page.eval(`[...document.querySelectorAll('.login-opt')][${i}].click(); true`);
-  if (!(await page.waitFor("!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120000)).ok) {
+  if (!(await page.waitFor(HAY_VENTANA_JS, 15000)).ok) throw new Error("no se abrió la ventana de ingreso");
+  if (!(await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS))) throw new Error("la ventana de ingreso no ofrece la cuenta de prueba");
+  if (!(await page.waitFor(YA_ENTRO_JS, 120000)).ok) {
     throw new Error("la cuenta de prueba no quedó conectada");
   }
   await sleep(900);
@@ -447,7 +442,7 @@ async function deVerdad(browser, escenario, n) {
   check(`${nombre}: los ganadores del celular son los de la sala`, coinciden, `sala ${enSala.join(", ")} / celular ${enCel.join(", ")}`);
   if (premios > 1) {
     const sigue = await cel.eval("((document.querySelector('.espectador-sigue') || {}).textContent || '').trim()");
-    check(`${nombre}: el celular dice que faltan premios`, /Falta|premios/.test(sigue) && !/Otro premio/.test(sigue), sigue);
+    check(`${nombre}: el celular dice que faltan premios`, /Falta|premios/.test(sigue) && !/Otro sorteo/.test(sigue), sigue);
     check(`${nombre}: con lugares por mostrar, el celular todavía no ofrece Compartir`, !(await cel.eval("!!document.querySelector('.espectador [data-compartir]')")));
     await siguientesPremios(sala, cel, nombre);
   }

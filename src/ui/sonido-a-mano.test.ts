@@ -108,7 +108,7 @@ describe("el botón del sonido", () => {
     const hasta = Number(/@media \(max-width: (\d+)px\) \{ body\[data-mundo-vivo\]\[data-stand="1"\]\[data-vista\] header #stand-banda > \[data-ico\]::before \{ display: none; \} \}/.exec(stand)?.[1]);
     expect(hasta).toBeGreaterThanOrEqual(358 + 12 - 1);
     // La firma en un renglón mide 127 px: hasta 340 de ancho se metía debajo del QR.
-    const dos = Number(/@media \(max-width: (\d+)px\) \{ body\[data-mundo\] \.sg-retrato:has\(\.sg-qr:not\(\[hidden\]\)\) \.sg-logo \.logo-hecho b \{ display: block; \} \}/.exec(suyo)?.[1]);
+    const dos = Number(/@media \(max-width: (\d+)px\) \{ body\[data-mundo\] \.sg-retrato:has\(\.sg-qr:not\(\[hidden\]\)\) \.sg-logo \.logo-hecho \.logo-firma \{ display: block; \} \}/.exec(suyo)?.[1]);
     expect(dos).toBeGreaterThan(340);
   });
 

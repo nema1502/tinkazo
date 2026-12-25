@@ -14,6 +14,7 @@ import { deHex, esPedidoLocal, verificarFirma } from "./firma";
 import type { VariablesDePrueba } from "./firma";
 import type { SelloEnLaRed } from "./cadena";
 import { limpiarTexto } from "./correo";
+import { atarCelular, cuantasSeAnotaron, personaDelCelular } from "./premio-siete-dias";
 
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
 /**
@@ -23,7 +24,22 @@ export const VIDA_CAMPANA_MS = 24 * 3_600_000;
 export const MARGEN_DE_RONDA_MS = 3_000;
 export const MAX_CUERPO_CAMPANA = 90_000;
 export const MAX_TEXTO_CAMPANA = 80_000;
+/** Cuántos eventos nuevos abren su sala por día UTC entre todos, si la variable `CAMPANAS_POR_DIA` no dice otra cosa. */
 export const CAMPANAS_POR_DIA = 20;
+/** Cuántas veces por día se vuelve a crear la sala de un mismo evento (la que se cerró o venció): no gastan el cupo de todos. */
+export const REEMPLAZOS_POR_EVENTO = 5;
+/**
+ * Cuántos eventos nuevos abre por día una misma cuenta, la que nombra el archivo firmado, si la variable `CAMPANAS_POR_CUENTA_DIA` no
+ * dice otra cosa. Es más que lo que se activa por día (`ACTIVACIONES_POR_DIA`): lo activado en días distintos puede abrir el mismo.
+ */
+export const CAMPANAS_POR_CUENTA = 10;
+/** Un tope del día que dice la configuración: un entero de 1 a 1.000 en cifras. Sin él, o mal escrito, el de siempre. */
+const topeDelDia = (x: string | undefined, deSiempre: number): number => {
+  const n = /^\d{1,4}$/.test(x ?? "") ? Number(x) : 0;
+  return n >= 1 && n <= 1_000 ? n : deSiempre;
+};
+export const campanasPorDia = (x: string | undefined): number => topeDelDia(x, CAMPANAS_POR_DIA);
+export const campanasPorCuenta = (x: string | undefined): number => topeDelDia(x, CAMPANAS_POR_CUENTA);
 export const CAMPANA_MAX = 300;
 export const MAX_CUERPO_ALTA = 6_000;
 export const VENTANA_CAMPANA_MS = 10 * 60_000;
@@ -522,8 +538,11 @@ export function crearTablaDeEventos(sql: Ejecutar): void {
   const columnas = sql<{ name: string }>("PRAGMA table_info(eventos_campana)").map((columna) => columna.name);
   if (!columnas.includes("duena")) sql("ALTER TABLE eventos_campana ADD COLUMN duena TEXT");
   if (!columnas.includes("revisada")) sql("ALTER TABLE eventos_campana ADD COLUMN revisada INTEGER NOT NULL DEFAULT 0");
-  // Las salas que de verdad se crearon por día, aunque después se cierren: es lo que gasta el cupo.
+  // Los eventos nuevos que de verdad abrieron su sala por día, aunque después se cierre: es lo que gasta el cupo de todos.
   sql("CREATE TABLE IF NOT EXISTS campanas_creadas (dia TEXT PRIMARY KEY, n INTEGER NOT NULL)");
+  // Los topes propios, también por día: `evento:<evento>`, las veces que se volvió a crear su sala, y `cuenta:<cuenta>`, los
+  // eventos nuevos de esa cuenta.
+  sql("CREATE TABLE IF NOT EXISTS campanas_topes (dia TEXT NOT NULL, de TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (dia, de))");
   // Los eventos que ya se sellaron: no se reabren ni se reemplazan, tampoco con el token de su sala. Viven hasta 30 días
   // después de la hora del sorteo que dice el texto firmado.
   sql("CREATE TABLE IF NOT EXISTS eventos_sellados (evento TEXT PRIMARY KEY, en_ms INTEGER NOT NULL, hasta_ms INTEGER NOT NULL)");
@@ -535,7 +554,7 @@ export const DIAS_DE_LA_LISTA = 30;
 export type ReservaDeEvento =
   | { ok: true; reserva: string }
   | { ok: false; motivo: "ya-existe"; sala: string | null }
-  | { ok: false; motivo: "cupo-campanas" };
+  | { ok: false; motivo: "cupo-campanas" | "cupo-evento" | "cupo-cuenta" };
 
 /** Una sala confirmada que quien llama comprobó que ya no existe, con la huella del token de esa sala que presentó. */
 export interface ReemplazoDeSala {
@@ -547,14 +566,17 @@ export interface ReemplazoDeSala {
  * Reserva el evento para crear su sala. `ya-existe` trae el id de la sala que lo tiene (null si es una reserva en curso):
  * quien llama mira si esa sala vive y, si no, vuelve a pedir con `reemplazo` para tomar su lugar. El reemplazo vale solo
  * si trae la huella del token de esa misma sala: quien copió el archivo público de una sala cerrada o vencida no se queda
- * con el evento ni gasta el cupo del día. El cupo de `CAMPANAS_POR_DIA` cuenta solo las salas que de verdad se crearon, no
- * las reservas; si no hay lugar, el evento queda como estaba.
+ * con el evento ni gasta el cupo del día. Los cupos cuentan solo las salas que de verdad se crearon, no las reservas. Un evento
+ * nuevo gasta un lugar del día de todos (`topes.porDia`) y uno de la cuenta que lo organiza (`topes.cuenta`, si el archivo la
+ * nombra). Un reemplazo gasta solo del tope de su evento (`REEMPLAZOS_POR_EVENTO`), así cerrar y volver a abrir una sala nunca
+ * deja sin lugar a los demás. Si no hay lugar, el evento queda como estaba.
  */
 export function reservarEventoSql(
   sql: Ejecutar,
   evento: string,
   ahora: number,
   reemplazo: ReemplazoDeSala | null = null,
+  topes: { cuenta?: string | null; porDia?: number; porCuenta?: number } = {},
 ): ReservaDeEvento {
   crearTablaDeEventos(sql);
   const hay = sql<{ sala: string | null; huella: string | null; en_ms: number }>(
@@ -574,8 +596,13 @@ export function reservarEventoSql(
     if (!abandonada && !conSuToken) return { ok: false, motivo: "ya-existe", sala: hay.sala };
   }
   const dia = diaUtc(ahora);
-  const creadas = sql<{ n: number }>("SELECT n FROM campanas_creadas WHERE dia = ?", dia)[0]?.n ?? 0;
-  if (creadas >= CAMPANAS_POR_DIA) return { ok: false, motivo: "cupo-campanas" };
+  if (hay && hay.sala !== null) {
+    if (gastadoHoy(sql, dia, `evento:${evento}`) >= REEMPLAZOS_POR_EVENTO) return { ok: false, motivo: "cupo-evento" };
+  } else {
+    const creadas = sql<{ n: number }>("SELECT n FROM campanas_creadas WHERE dia = ?", dia)[0]?.n ?? 0;
+    if (creadas >= (topes.porDia ?? CAMPANAS_POR_DIA)) return { ok: false, motivo: "cupo-campanas" };
+    if (topes.cuenta && gastadoHoy(sql, dia, `cuenta:${topes.cuenta}`) >= (topes.porCuenta ?? CAMPANAS_POR_CUENTA)) return { ok: false, motivo: "cupo-cuenta" };
+  }
   const reserva = nuevaReserva();
   if (hay?.sala === null) {
     // Una reserva abandonada: la fila sigue sin sala y sin huella, y vuelve a correr la espera.
@@ -596,6 +623,10 @@ export function reservarEventoSql(
   return { ok: true, reserva };
 }
 
+/** Cuánto gastó hoy un evento o una cuenta de su propio tope (`campanas_topes`). */
+const gastadoHoy = (sql: Ejecutar, dia: string, de: string): number =>
+  sql<{ n: number }>("SELECT n FROM campanas_topes WHERE dia = ? AND de = ?", dia, de)[0]?.n ?? 0;
+
 /** Una reserva nueva, que nadie puede adivinar. */
 const nuevaReserva = (): string => hexadecimal(crypto.getRandomValues(new Uint8Array(16)));
 
@@ -614,8 +645,8 @@ export function salaDelIntentoSql(sql: Ejecutar, evento: string, huella: string)
 }
 
 /**
- * Confirma la reserva con el id de la sala ya creada y la huella de su token, y gasta un lugar del día. Falso si la reserva
- * ya no es la de este pedido.
+ * Confirma la reserva con el id de la sala ya creada y la huella de su token, y gasta su lugar: un evento nuevo, el del día de
+ * todos y el de su cuenta, y un reemplazo, el de su evento. Falso si la reserva ya no es la de este pedido.
  */
 export function confirmarEventoSql(
   sql: Ejecutar,
@@ -624,7 +655,7 @@ export function confirmarEventoSql(
 ): boolean {
   crearTablaDeEventos(sql);
   // La fila puede traer la sala muerta que esta reserva viene a reemplazar: manda la reserva, no que no tenga sala.
-  const hay = sql<{ reserva: string }>("SELECT reserva FROM eventos_campana WHERE evento = ?", evento)[0];
+  const hay = sql<{ reserva: string; sala: string | null }>("SELECT reserva, sala FROM eventos_campana WHERE evento = ?", evento)[0];
   if (!hay || !iguales(hay.reserva, a.reserva)) return false;
   const ahora = a.ahora;
   const dia = diaUtc(ahora);
@@ -642,8 +673,11 @@ export function confirmarEventoSql(
     a.organizadora ?? null,
     evento,
   );
-  sql("INSERT INTO campanas_creadas (dia, n) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET n = n + 1", dia);
-  sql("DELETE FROM campanas_creadas WHERE dia < ?", diaUtc(ahora - 3 * 86_400_000));
+  const reemplaza = hay.sala !== null;
+  if (!reemplaza) sql("INSERT INTO campanas_creadas (dia, n) VALUES (?, 1) ON CONFLICT(dia) DO UPDATE SET n = n + 1", dia);
+  const de = reemplaza ? `evento:${evento}` : a.organizadora ? `cuenta:${a.organizadora}` : null;
+  if (de !== null) sql("INSERT INTO campanas_topes (dia, de, n) VALUES (?, ?, 1) ON CONFLICT(dia, de) DO UPDATE SET n = n + 1", dia, de);
+  for (const tabla of ["campanas_creadas", "campanas_topes"]) sql(`DELETE FROM ${tabla} WHERE dia < ?`, diaUtc(ahora - 3 * 86_400_000));
   return true;
 }
 
@@ -1104,6 +1138,20 @@ type Reanotada =
   | { ok: true; cuenta: string; n: number; v: number; nombre?: { d: string; estado: string } }
   | { ok: false; esperaS: number };
 
+/** Cuenta una vuelta de esa persona en esta hora. Con las de la hora gastadas no escribe nada y dice cuántos segundos faltan. */
+function contarReingreso(sql: Ejecutar, persona: string, ahora: number): number | null {
+  const hora = Math.floor(ahora / HORA_MS);
+  sql("DELETE FROM campana_reingresos WHERE hora < ?", hora);
+  const usados = sql<{ n: number }>("SELECT n FROM campana_reingresos WHERE persona = ? AND hora = ?", persona, hora)[0]?.n ?? 0;
+  if (usados >= REINGRESOS_POR_PERSONA_POR_HORA) return Math.max(1, Math.ceil(((hora + 1) * HORA_MS - ahora) / 1000));
+  sql(
+    "INSERT INTO campana_reingresos (persona, hora, n) VALUES (?, ?, 1) ON CONFLICT(persona, hora) DO UPDATE SET n = n + 1",
+    persona,
+    hora,
+  );
+  return null;
+}
+
 /**
  * Reconoce a la persona y cambia la huella de su celular sin crear otra fila ni alterar sus datos cifrados. Cada persona
  * puede reingresar `REINGRESOS_POR_PERSONA_POR_HORA` veces por hora: pasado el tope no se escribe nada, así nadie gira la
@@ -1118,17 +1166,8 @@ function reanotar(sql: Ejecutar, a: Reingreso): Reanotada | null {
     a.persona,
   )[0];
   if (!hay) return null;
-  const hora = Math.floor(a.ahora / HORA_MS);
-  sql("DELETE FROM campana_reingresos WHERE hora < ?", hora);
-  const usados = sql<{ n: number }>("SELECT n FROM campana_reingresos WHERE persona = ? AND hora = ?", a.persona, hora)[0]?.n ?? 0;
-  if (usados >= REINGRESOS_POR_PERSONA_POR_HORA) {
-    return { ok: false, esperaS: Math.max(1, Math.ceil(((hora + 1) * HORA_MS - a.ahora) / 1000)) };
-  }
-  sql(
-    "INSERT INTO campana_reingresos (persona, hora, n) VALUES (?, ?, 1) ON CONFLICT(persona, hora) DO UPDATE SET n = n + 1",
-    a.persona,
-    hora,
-  );
+  const esperaS = contarReingreso(sql, a.persona, a.ahora);
+  if (esperaS !== null) return { ok: false, esperaS };
   const v = siguienteVersion(sql);
   const fase = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   const nombreNuevo = a.d !== undefined && fase === "abierta" && !pasoLaHora(sql, a.ahora);
@@ -1164,6 +1203,22 @@ export function siYaEsta(sql: Ejecutar, a: Reingreso): ReingresoDePersona | null
   if (r === null) return null;
   if (!r.ok) return topeDeEnvios(sql, r.esperaS, "persona");
   return r.nombre ? { ok: true, cuenta: r.cuenta, nombre: { n: r.n, v: r.v, ...r.nombre } } : { ok: true, cuenta: r.cuenta };
+}
+
+/**
+ * Con la lista ya cerrada, quien estaba anotada entra con su Google en cualquier celular y ese celular pasa a decir lo suyo (issue 848). No
+ * se anota a nadie ni cambia nada de su fila: el celular donde se anotó la sigue reconociendo. Con el mismo tope por hora de volver a
+ * entrar. Quien no está en la lista recibe `cerrada`, y quien salió de ella, `quitada`.
+ */
+export function volverConLaListaCerrada(sql: Ejecutar, a: { persona: string; llave: string; ahora: number }): { ok: true } | { ok: false; motivo: "cerrada" | "quitada" } | TopeDeEnvios {
+  if (sql("SELECT persona FROM campana_quitadas WHERE persona = ? LIMIT 1", a.persona)[0]) return { ok: false, motivo: "quitada" };
+  const linea = sql<{ cuenta: string }>("SELECT p.cuenta FROM personas p JOIN equipos e ON e.cuenta = p.cuenta WHERE p.persona = ?", a.persona)[0]?.cuenta;
+  if (linea === undefined) return { ok: false, motivo: "cerrada" };
+  if (personaDelCelular(sql, a.llave) === linea) return { ok: true };
+  const esperaS = contarReingreso(sql, a.persona, a.ahora);
+  if (esperaS !== null) return topeDeEnvios(sql, esperaS, "persona");
+  atarCelular(sql, a.llave, linea);
+  return { ok: true };
 }
 
 export interface AltaDePersona extends Reingreso {
@@ -1421,20 +1476,25 @@ export interface EstadoDeCelular {
   avisado?: boolean;
   /** El código de entrega de quien ganó en una campaña de personas. Lo suma la sala, que tiene la sal: no sale de `estadoDeCelular`. */
   codigo?: string;
+  /** Donde el código abre el premio: si quien organiza ya escribió el de esta persona. También lo suma la sala. */
+  visto?: boolean;
 }
 
-/** Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. */
-export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string): EstadoDeCelular {
+/**
+ * Lo que ve un celular de sí mismo. Sin la llave correcta, solo lo público y `anotada: false`. `entro`: esa persona entró en este celular
+ * con su Google después del cierre (`personaDelCelular`), así que no hace falta que la llave sea la de su fila.
+ */
+export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string, entro = false): EstadoDeCelular {
   const valor = sql<{ v: string }>("SELECT v FROM sala WHERE k = 'fase'")[0]?.v;
   if (!esFase(valor)) throw new Error("la campaña no tiene una fase válida");
-  const total = sql<{ c: number }>("SELECT COUNT(*) AS c FROM equipos")[0]?.c ?? 0;
+  const total = cuantasSeAnotaron(sql);
   const cierraMs = Number(sql<{ v: string }>("SELECT v FROM sala WHERE k = 'cierra'")[0]?.v ?? 0);
   const equipo = sql<{ llave: string }>("SELECT llave FROM equipos WHERE cuenta = ?", cuenta)[0];
   const salida = sql<{ llave: string; motivo: string }>(
     "SELECT llave, motivo FROM campana_quitadas WHERE cuenta = ?",
     cuenta,
   )[0];
-  const llaveDeEquipo = equipo !== undefined && iguales(equipo.llave, llave);
+  const llaveDeEquipo = equipo !== undefined && (entro || iguales(equipo.llave, llave));
   const salidaPropia = salida !== undefined && iguales(salida.llave, llave) ? salida : undefined;
   const sello = selloPublico(sql, valor);
   if (!llaveDeEquipo && !salidaPropia) return { fase: valor, total, cierraMs, anotada: false, ...sello };
@@ -1465,9 +1525,12 @@ export function estadoDeCelular(sql: Ejecutar, cuenta: string, llave: string): E
  * nadie ve solo lo público y `anotada: false`, igual que una llave ajena en una campaña de cuentas. Si la misma llave aparece en
  * varias filas (un solo celular usado por varias personas) vale la última que se anotó, y el resultado no se dice: con dos
  * personas en el mismo celular la sala no sabe cuál de las dos lo mira, y a quien ganó no se le puede decir que no ganó, ni a
- * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand.
+ * quien no ganó que ganó. Sin `gano` el celular dice que el sorteo ya se hizo y que se pregunte en el stand. Cuando una de ellas entra ahí
+ * con su Google, después del cierre, ya se sabe cuál es: el celular dice lo suyo, hasta que entre otra (issue 848).
  */
 export function estadoDeCelularPorLlave(sql: Ejecutar, llave: string): EstadoDeCelular {
+  const entro = personaDelCelular(sql, llave);
+  if (entro !== null) return estadoDeCelular(sql, entro, llave, true);
   const equipo = sql<{ cuenta: string }>("SELECT cuenta FROM equipos WHERE llave = ? ORDER BY n DESC LIMIT 1", llave)[0];
   const salida = sql<{ cuenta: string }>("SELECT cuenta FROM campana_quitadas WHERE llave = ? LIMIT 1", llave)[0];
   const estado = estadoDeCelular(sql, equipo?.cuenta ?? salida?.cuenta ?? "", llave);

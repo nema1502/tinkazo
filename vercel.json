@@ -8,6 +8,11 @@
       "permanent": false
     },
     {
+      "source": "/:pagina(comprobar|comprobante|verificacion)",
+      "destination": "/sorteo-verificable.html",
+      "permanent": false
+    },
+    {
       "source": "/og-verificar.jpg",
       "destination": "/og-enlace.jpg",
       "statusCode": 301
@@ -48,7 +53,7 @@
       ]
     },
     {
-      "source": "/(mundos|gente|llama|lugares|micro|premios|premios-grandes|iconos)/(.*)",
+      "source": "/(mundos|gente|llama|lugares|micro|premios|premios-grandes|iconos|entrada)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",

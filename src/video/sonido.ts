@@ -6,6 +6,7 @@
  */
 
 import type { PerfilMusica } from "../sonidos/carrera";
+import { juegoBase } from "../games/ediciones";
 import type { Game } from "../state";
 import type { Trabajo } from "./codificar";
 import { BARRE, caeEn, CARAS_EN, CUANTOS_EN, NOMBRE_EN, PALABRAS_EN, PEGA, PULSO, QR_EN, REMATE_EN, TODOS_EN, TOMAS_DEL_PODIO } from "./compas";
@@ -64,7 +65,7 @@ export interface AlComponer {
 
 export async function componer(d: Compas, f: number, { senal, avance, faltan }: AlComponer = {}): ReturnType<Trabajo["sonido"]> {
   if (typeof OfflineAudioContext === "undefined") return null;
-  const [{ notaEn, note, vientoEn }, musica, { PERFIL_BASE }] = await Promise.all([import("../sound"), import("../music"), import("../sonidos/carrera")]);
+  const [{ notaEn, note, vientoEn }, musica, { PERFIL_BASE }] = await Promise.all([import("../sound"), import("../music"), import("../sonidos/carrera"), d.cual === "salar" ? import("../sonidos/noche-del-salar") : null]);
   const ctx = new OfflineAudioContext(2, Math.round(d.segundos * f), f), mezcla = ctx.createGain(), banda = ctx.createGain(), aparte = ctx.createDelay(1), efectos = ctx.createGain();
   mezcla.connect(ctx.destination);
   banda.connect(aparte).connect(mezcla);
@@ -76,7 +77,8 @@ export async function componer(d: Compas, f: number, { senal, avance, faltan }: 
   const nota = (t: number, ...r: SinLugar<typeof notaEn>): void => cuando(t, () => notaEn(ctx, efectos, t, ...r));
   const soplo = (t: number, ...r: SinLugar<typeof ruido>): void => cuando(t, () => ruido(ctx, efectos, t, ...r));
 
-  const juego = d.cual ? DEL_JUEGO[d.cual] : undefined, gente = `${d.cual && d.cual !== "bolillas" ? d.cual : "race"}/ganador`;
+  // Una edición suena como su juego, con su propia banda.
+  const cual = d.cual && juegoBase(d.cual), juego = cual ? DEL_JUEGO[cual] : undefined, gente = `${cual && cual !== "bolillas" ? cual : "race"}/ganador`;
   const nombres = [...new Set(["comun/impacto", "race/redoble", gente, "race/ganador", ...(juego?.golpes ?? []), ...(juego?.fondo ? [juego.fondo] : [])])];
   const bajados = new Map(await Promise.all(nombres.map(async (n): Promise<[string, AudioBuffer | null]> => [n, await traer(ctx, n, senal)]))), sinBajar = nombres.filter((n) => !bajados.get(n));
   senal?.throwIfAborted();
@@ -173,7 +175,7 @@ export async function componer(d: Compas, f: number, { senal, avance, faltan }: 
   for (let t = d.juego; t < d.congela - 0.01; t += PULSO) bum(t, t >= lento ? 1 : 0.62 + 0.25 * ((t - d.juego) / (lento - d.juego)));
   platillo(d.juego, 0.9, 1);
   if (juego?.fondo) poner(juego.fondo, d.juego, 0.4, 1, lento);
-  if (juego) for (let t = d.juego + 0.125, i = 0; t < lento && juego.golpes.length; t += (juego.cada * PULSO) / (d.cual === "race" ? 2 : 1), i++) poner(juego.golpes[i % juego.golpes.length] ?? "", t, juego.fuerza * (0.7 + 0.3 * azar(i, 61)), 0.94 + 0.12 * azar(i, 62));
+  if (juego) for (let t = d.juego + 0.125, i = 0; t < lento && juego.golpes.length; t += (juego.cada * PULSO) / (cual === "race" ? 2 : 1), i++) poner(juego.golpes[i % juego.golpes.length] ?? "", t, juego.fuerza * (0.7 + 0.3 * azar(i, 61)), 0.94 + 0.12 * azar(i, 62));
   sube(d.congela - 2.6, d.congela, 0.5);
   [0, 2, 3].forEach((q) => nota(lento, note(q) / 2, 1, "sawtooth", 0.05));
 

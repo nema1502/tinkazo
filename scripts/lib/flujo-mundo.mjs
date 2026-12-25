@@ -42,7 +42,7 @@ export const DICE = {
   numero: /^(Ver el juego|Watch the game)$/,
   sigue: /^(El que sigue: .+|Next up: .+)$/,
   siguiente: /^(Siguiente: .+ \d+ de \d+|Next: .+ \d+ of \d+)$/,
-  otro: /^(Otro premio|Another prize)$/,
+  otro: /^(Otro sorteo|Another draw)$/,
   todos: /^(Ver a todos|See everyone)$/,
 };
 

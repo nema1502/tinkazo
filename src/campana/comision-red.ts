@@ -2,6 +2,7 @@ import { HORIZON_URLS, RPC_LISTAS } from "../stellar/config";
 import { type OpcionesDeLectura, pedir } from "../stellar/pagos-red";
 import { USDC_MAINNET } from "../stellar/pagos";
 import { CENTAVO, DOLAR } from "./comision-cuenta";
+import { hashesDePagos } from "./comision-pagos";
 
 /**
  * Mirar en la red si una campaña ya pagó lo que cobra Tinkazo, desde el navegador y sin guardar nada.
@@ -10,10 +11,10 @@ import { CENTAVO, DOLAR } from "./comision-cuenta";
  * del evento de la campaña (`notaDeLaComision`). Alcanza con que lo que llegó con esa nota sume el umbral (la comisión
  * menos el costo del retiro). Quién lo pagó no importa: lo puede pagar la cuenta de Google o cualquier otra billetera.
  *
- * Dos lugares donde mirar, y el orden importa:
+ * Primero, las transacciones que mandó esta compu, si las conoce (`pagos`). Después, dos lugares donde mirar, y el orden importa:
  *
  * - Con la cuenta de quien organiza (`origen`), se miran PRIMERO sus propios pagos (`/accounts/{origen}/payments`): es su
- *   historia, no la llena un extraño y se ve igual desde otra compu con la misma cuenta. Después, y solo si eso no alcanza,
+ *   historia y se ve igual desde otra compu con la misma cuenta. Trae también lo que recibe, así que puede ser larga. Después, y solo si eso no alcanza,
  *   se mira lo que recibió la cuenta de Tinkazo (para el pago desde otra billetera). Si esa segunda mirada no se puede
  *   terminar (cualquiera puede mandarle muchos pagos chicos), se ignora: nunca traba a una campaña.
  * - Sin `origen`, se mira lo que recibió la cuenta de Tinkazo.
@@ -33,6 +34,8 @@ export interface BusquedaDeComision {
   desde: number;
   /** La cuenta de quien organiza: con ella se miran sus propios pagos. Sin ella, lo que recibió la cuenta de Tinkazo. */
   origen?: string | null;
+  /** Los hash de los pagos que mandó esta compu (`comision-pagos.ts`): se leen esas transacciones antes que ninguna historia. */
+  pagos?: readonly string[];
 }
 
 export type LecturaDeComision = { tipo: "pagada"; suma: bigint } | { tipo: "no-pagada"; suma: bigint } | { tipo: "sin-consulta" };
@@ -258,6 +261,37 @@ export async function listarLosMovimientosDeLaComision(
  * es `sin-consulta`, porque decir que falta pagar a quien ya pagó desde otra billetera lo invitaría a pagar dos veces.
  */
 export async function mirarLaComisionEnLaRed(b: BusquedaDeComision, umbral: bigint, op: OpcionesDeLectura = {}): Promise<LecturaDeComision> {
+  const dicha = await sumarLosPagosDeEstaCompu(b, op);
+  if (dicha >= umbral) return { tipo: "pagada", suma: dicha };
+  const vista = await mirarLasHistorias(b, umbral, op);
+  // La historia ya incluye esas transacciones: las dos sumas no se juntan, vale la más grande.
+  return vista.tipo === "no-pagada" && dicha > vista.suma ? { tipo: "no-pagada", suma: dicha } : vista;
+}
+
+/**
+ * Lo que suman las transacciones que mandó esta compu, leídas por su hash y con las mismas comprobaciones que en la historia. Así el
+ * pago propio se ve de una vez, por más larga que sea la historia de la cuenta. Una operación cuenta una sola vez, y lo que no se pudo leer no suma.
+ */
+async function sumarLosPagosDeEstaCompu(b: BusquedaDeComision, op: OpcionesDeLectura): Promise<bigint> {
+  const hashes = hashesDePagos(b.pagos ?? []);
+  const base = op.horizon ?? HORIZON_URLS.mainnet;
+  const opciones: OpcionesDeLectura = { ...op, tiempoMs: op.tiempoMs ?? TIEMPO_PEDIDO_MS, maxBytes: op.maxBytes ?? MAX_BYTES };
+  const lecturas = await Promise.all(hashes.map((h) => pedir(`${base}/transactions/${h}/payments?join=transactions&limit=${POR_PAGINA}`, undefined, opciones)));
+  const vistas = new Set<string>();
+  let suma = 0n;
+  for (const r of lecturas) {
+    if (r.tipo !== "ok" || !esObjeto(r.json) || !esObjeto(r.json._embedded) || !Array.isArray(r.json._embedded.records)) continue;
+    for (const rec of r.json._embedded.records as unknown[]) {
+      if (!esObjeto(rec) || typeof rec.id !== "string" || vistas.has(rec.id)) continue;
+      vistas.add(rec.id);
+      const creado = hora(rec.created_at);
+      if (creado !== null && creado >= b.desde) suma += pagoDeLaComision(rec, b) ?? 0n;
+    }
+  }
+  return suma;
+}
+
+async function mirarLasHistorias(b: BusquedaDeComision, umbral: bigint, op: OpcionesDeLectura): Promise<LecturaDeComision> {
   if (!b.origen) return mirarLaComision(b, umbral, op);
   const propia = await mirarLaComision(b, umbral, op);
   if (propia.tipo === "pagada") return propia;

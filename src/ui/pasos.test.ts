@@ -342,9 +342,9 @@ describe("la lista sellada", () => {
 });
 
 describe("lo que sigue después del ganador", () => {
-  it("otro sorteo con la misma lista se llama Otro premio, y la ayuda del botón avisa que es otro sorteo", () => {
-    expect(T.es.againSin).toBe("Otro premio");
-    expect(T.en.againSin).toBe("Another prize");
+  it("otro sorteo con la misma lista se llama Otro sorteo, y la ayuda del botón avisa que es otro sorteo", () => {
+    expect(T.es.againSin).toBe("Otro sorteo");
+    expect(T.en.againSin).toBe("Another draw");
     expect(T.es.againLeft(16, false)).toBe("Quedan 16 personas sin premio.");
     expect(T.es.againSinTip).toMatch(/otro sorteo/);
     expect(T.en.againSinTip).toMatch(/new draw/);

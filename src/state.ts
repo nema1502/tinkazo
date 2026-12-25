@@ -4,6 +4,7 @@ import { enStand } from "./ensayo-modo";
 import { MAX_STRETCH, MIN_STRETCH } from "./estiramiento";
 import { motorPedido } from "./games/permite3d";
 import { hasWebGL } from "./games/webgl";
+import { juegoBase } from "./games/ediciones";
 import type { JuegoKit } from "./games/pixi/kit/catalogo";
 import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
 
@@ -12,7 +13,7 @@ import { laListaDeLaPantallaEs, type TandaSellada } from "./sorteo-clave";
  * kit (`src/games/pixi/kit/`) suman su id desde el catálogo: nacen apagados y se
  * abren con `?demo=<id>`.
  */
-export type Game = "race" | "stellar" | "wheel" | "ledger" | "rockets" | "pasanaku" | "teleferico" | "tombola" | "trompo" | "totora" | "pinata" | "oruro" | "luz" | "sapo" | "quien" | "chovena" | "trueque" | JuegoKit;
+export type Game = "race" | "stellar" | "wheel" | "ledger" | "rockets" | "pasanaku" | "teleferico" | "tombola" | "trompo" | "totora" | "pinata" | "oruro" | "luz" | "sapo" | "quien" | "chovena" | "trueque" | "salar" | JuegoKit;
 
 /** Ronda de quicknet ya publicada y verificada. */
 export interface Beacon {
@@ -97,6 +98,11 @@ export interface Frozen {
    * sellado ni en el comprobante. Sin esto van como siempre: de a uno, o no había qué elegir (un solo premio, un orden de turnos).
    */
   enUnJuego?: boolean;
+  /**
+   * De qué evento con nombre es (`evento-ahora/cual.ts`, #854): el que había al sellar, o vacío si no había ninguno. Vive en este navegador:
+   * no entra en lo sellado ni en el comprobante.
+   */
+  evento?: string;
 }
 
 export interface Drawn {
@@ -225,7 +231,7 @@ export function playableGame(game: Game, people: number, _names?: readonly strin
   if (game === "wheel" && people > WHEEL_MAX) return (winners?.length ?? 1) > CARRERA_PREMIOS ? "pinata" : "race";
   if (game === "sapo" && (winners?.length ?? 1) > SAPO_CAP) return people > WHEEL_MAX ? "pinata" : "wheel";
   // La carrera con más premios que carriles en su recta final, igual: alguien que se quedó en el camino no puede aparecer ganando.
-  if (game === "race" && (winners?.length ?? 1) > CARRERA_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
+  if (juegoBase(game) === "race" && (winners?.length ?? 1) > CARRERA_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
   // Bolillas con más premios que canicas para sacar, igual.
   if (game === "bolillas" && (winners?.length ?? 1) > BOLILLAS_PREMIOS) return people > WHEEL_MAX ? "pinata" : "wheel";
   return game;
@@ -603,7 +609,7 @@ export const duraPorPremio = (): boolean => !showJunto && !repeticion && (app.fr
  * del juego que de verdad se juega (`juegoQueSeJuega`): el sapo con más premios de los que entran sale en la ruleta, y dura lo de ella.
  */
 export function segundosDelShow(p: Pace, pedido: Game, personas: number | null, premios: number): number {
-  const juego = juegoQueSeJuega(pedido, personas ?? 2, premios);
+  const juego = juegoBase(juegoQueSeJuega(pedido, personas ?? 2, premios));
   // La ruleta con varios premios en un solo show gira una sola vez y suma lo que duran los tinkazos de más
   // (`ruleta-giros.ts`). Los premios del show: los del resultado (uno si la sala los ve de a uno, con
   // Siguiente premio, o los que ya vio si es Ver de nuevo), o antes de sortear, los que dice quien sabe que van todos

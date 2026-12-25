@@ -23,7 +23,7 @@ function iniciar(op: Partial<EntornoDelCupon> = {}, fragmento = `#cupon=${CODIGO
     sesion: () => null,
     ocupada: () => false,
     entrar: vi.fn(),
-    claveDeEntrar: () => "ctaGoogle",
+    claveDeEntrar: () => "ctaHero",
     copiar: vi.fn(async () => true),
     insertar: (el) => document.body.append(el),
     ...op,

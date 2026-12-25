@@ -234,6 +234,8 @@ describe("una campaña de cuentas que ya se activó con su pago", () => {
           return forma;
         },
         eventoLibre: async () => true,
+        guardada: async () => null,
+        horario: async () => true,
         guardarCampana: async () => ({ ok: true }),
       },
     });

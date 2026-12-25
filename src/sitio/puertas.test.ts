@@ -55,19 +55,25 @@ describe.each(PUERTAS)("%s, la puerta de quien busca", (archivo) => {
     const doc = nueva(archivo), entrada = doc.querySelector(".s-puerta") as Element, teclas = entrada.querySelectorAll(".s-tecla");
     expect(entrada.querySelector("h1")?.textContent).toBe(leer(deHoy(archivo)).querySelector("h1")?.textContent);
     expect(teclas).toHaveLength(1);
-    expect(entrada.querySelector("a")).toBe(teclas[0]);
+    // En la de comprobar, lo que se viene a hacer se hace ahí: el campo para pegar el enlace, con su botón. Sortear queda al final.
+    const comprobar = archivo === "sorteo-verificable.html", tecla = comprobar ? doc.querySelector(".s-fin .s-tecla") : teclas[0];
+    if (comprobar) {
+      expect(entrada.querySelector("label")?.getAttribute("for")).toBe(entrada.querySelector("input")?.id);
+      expect([teclas[0]?.getAttribute("type"), teclas[0]?.closest("form")?.id]).toEqual(["submit", "comprobar"]);
+      expect(entrada.querySelector("form")?.compareDocumentPosition(entrada.querySelector("a") as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    } else expect(entrada.querySelector("a")).toBe(tecla);
     const foto = entrada.querySelector<HTMLImageElement>(".s-ventana img");
     expect(foto?.getAttribute("fetchpriority")).toBe("high");
     expect(foto?.alt.length).toBeGreaterThan(5);
     // El botón abre la herramienta, y si elige un juego es el de la foto y uno de los que se ofrecen.
-    const adonde = new URL(teclas[0]?.getAttribute("href") ?? "", "https://sitio.example.org"), juego = adonde.searchParams.get("juego");
+    const adonde = new URL(tecla?.getAttribute("href") ?? "", "https://sitio.example.org"), juego = adonde.searchParams.get("juego");
     expect([adonde.pathname, adonde.hash]).toEqual(["/", "#sortear"]);
     if (juego !== null) {
       expect(JUEGOS.map(([id]) => id)).toContain(juego);
       expect(foto?.getAttribute("src")).toBe(`/mundos/${juego}.webp`);
     }
     // El de abajo hace lo mismo.
-    expect(new Set([...doc.querySelectorAll("main .s-tecla")].map((a) => a.getAttribute("href"))).size).toBe(1);
+    expect(new Set([...doc.querySelectorAll("main a.s-tecla")].map((a) => a.getAttribute("href"))).size).toBe(1);
   });
 
   it("la foto dice lo que se ve en ella, en los dos idiomas, y no solo el nombre del juego", () => {
@@ -139,6 +145,12 @@ it("al imprimir, cada una dice de qué página es: solo la del meetup sale sin s
     expect([sale("h1"), sale(".s-rotulo"), sale(".s-bajada")], archivo).toEqual([conEntrada, conEntrada, conEntrada]);
     for (const que of ["img", ".s-tecla", ".s-encima", ".s-atras"]) expect(sale(que), `${archivo} ${que}`).toBe(false);
   }
+});
+
+it("al imprimir, las guías del blog no salen: en el papel son botones que no se pueden tocar", () => {
+  const css = readFileSync(resolve("src/sitio/guias.css"), "utf8"), papel = css.slice(css.indexOf("@media print"));
+  expect(css).toContain("@media print");
+  expect(papel).toMatch(/^@media print \{ \.s-guias \{ display: none !important; \} \}/);
 });
 
 it("si una de esas páginas cambia de forma, el armado se frena en vez de perder algo", () => {

@@ -12,6 +12,7 @@
 import "./ingreso.css";
 import "../premios-vivos/premios-vivos.css";
 import "../ui/aparatos.css";
+import { lugarDeConfirmado } from "../confirmado/lugar";
 import { avisarError } from "../errores/aviso";
 import { hablarDeEventos, teclaDelMes } from "../evento-textos";
 import { getLang } from "../i18n";
@@ -200,7 +201,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : tx(v.regalo ? "inDeRegalo" : "inNoTeQuedan");
     if (dice.dataset.dice !== chico + grande) {
       dice.dataset.dice = chico + grande;
-      dice.replaceChildren(...(chico ? [nodo("span", "", chico), " "] : []), nodo("b", "", grande));
+      dice.replaceChildren(...(chico ? [nodo("span", "", chico), " "] : []), nodo("b", "in-cuanto", grande));
       dice.classList.toggle("in-numero", numero > 0);
     }
     pintarElBoton(v);
@@ -401,6 +402,8 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     cerrarParaCambiar();
     d.salir();
   });
+  // Verificar la cuenta (#849): con su llave apagada, el armado borra esto y Tu cuenta es la de siempre.
+  const confirmado = import.meta.env.VITE_IDENTIDAD === "1" && persona ? lugarDeConfirmado({ address: persona, label: ETIQUETA_PROPIA }, red) : null;
   const volver = (desde: string): HTMLButtonElement =>
     boton("login-modo", tx("inVolver"), () => {
       ver("inicio");
@@ -417,7 +420,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     dlg.card.scrollTop = 0;
     if (titulo) titulo.textContent = vista === "inicio" ? tx("inCuentaTitulo") : vista === "plata" ? tx("inMisDolares") : tx("inTusAparatos");
     if (vista === "inicio") {
-      dlg.cuerpo.replaceChildren(quien, eventos, puertas, aparato);
+      dlg.cuerpo.replaceChildren(quien, eventos, ...(confirmado ? [confirmado] : []), puertas, aparato);
       dlg.pie.replaceChildren(salir);
       alLeer();
       return;

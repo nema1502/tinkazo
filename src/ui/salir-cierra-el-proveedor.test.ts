@@ -262,6 +262,8 @@ afterEach(() => {
   for (const [tipo, oyente] of oyentes.splice(0)) globalThis.removeEventListener(tipo, oyente);
   for (const [tipo, oyente] of oyentesDelDocumento.splice(0)) document.removeEventListener(tipo, oyente);
   EventTarget.prototype.addEventListener = agregarDeSiempre;
+  // Un aviso que se va solo a los cuatro segundos no queda esperando después de la última prueba.
+  document.querySelectorAll(".wallet-notice").forEach((e) => e.remove());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -721,6 +723,25 @@ describe("Salir de la sesión propia cierra también la cuenta del proveedor gua
     expect(localStorage.getItem("pollar:principal:session")).toBeNull();
     expect(localStorage.getItem(INTENCION)).toBeNull();
     expect(JSON.parse(localStorage.getItem(SE_CERRO) ?? "{}").sesiones).toContain("de-ana");
+  });
+
+  it("si se sale mientras baja lo que mira los fondos, no se pregunta por la cuenta de nadie ni queda ningún error suelto", async () => {
+    h.red = "testnet";
+    const ui = await cargar(), sueltos: unknown[] = [], anotar = (e: unknown): void => void sueltos.push(e);
+    await ui.entrar({ soloGoogle: true });
+    await vi.waitFor(() => expect(ui.currentSession()?.address).toBe(G), { timeout: 5_000 });
+    process.on("unhandledRejection", anotar);
+    try {
+      // Sellar pidió ayuda con los fondos, y en el mismo momento se tocó Salir.
+      document.dispatchEvent(new Event("tinkazo:sin-fondos"));
+      await ui.cerrarSesion();
+      expect(ui.currentSession()).toBeNull();
+      await calma();
+    } finally {
+      process.off("unhandledRejection", anotar);
+    }
+    expect(sueltos).toEqual([]);
+    expect(document.getElementById("fund-box")?.style.display).toBe("none");
   });
 
   it("si el aviso de que quedó el navegador llega con la lista sellada en pantalla, espera a la lista siguiente", async () => {

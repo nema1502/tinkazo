@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Lo que Ganaste suma en una campaña de personas con el premio en dólares: debajo del código, una línea que dice que le pase a
- * quien organiza la dirección donde recibe dólares digitales, y un plegado con tres pasos y un enlace para quien no tiene dónde
- * recibirlos. No hay botones, el enlace nunca lleva a la entrada de recibir un premio, y con premio en mano o en una campaña de
+ * Lo que Ganaste suma en una campaña de personas con el premio en dólares: una sola acción, Recibir mi premio, cuando termina el anuncio.
+ * No le pide una dirección ni le ofrece recibir en otro lado. Donde su cuenta no puede llegar sola, con premio en mano o en una campaña de
  * cuentas no aparece nada.
  */
 
@@ -15,10 +14,12 @@ import type { BotonDeGoogle, DepsDelCelular } from "./celular";
 import { depsDeDemostracion } from "./demostracion";
 import { campanaDeEjemplo } from "./ejemplo";
 import { festejar } from "./festejo";
-import { completarEnDolares, DURA_EL_ANUNCIO_MS, type MemoriaDelPlegado } from "./ganaste-dolares";
+import { completarEnDolares, DURA_EL_ANUNCIO_MS, type MemoriaDelAnuncio } from "./ganaste-dolares";
 import type { Campana } from "./modelo";
 import * as premio from "./premio";
+import { TEXTOS_DEL_COBRO } from "../ui/cobro";
 import { TEXTOS_CAMPANA } from "./textos";
+import { TEXTOS_CREAR_CAMPANA } from "./textos-crear";
 import { TEXTOS_GANASTE_DOLARES } from "./textos-ganaste-dolares";
 import { PANTALLAS_DE_PERSONA } from "./pantallas-persona";
 
@@ -58,15 +59,15 @@ function preparar(campana: Campana, o: { persona?: boolean; idioma?: "es" | "en"
 function ganaste(
   raiz: HTMLElement,
   deps: DepsDelCelular,
-  datos: { codigo?: string | null; comprobante?: string | null; avisado?: boolean; memoria?: MemoriaDelPlegado } = {},
+  datos: { codigo?: string | null; comprobante?: string | null; avisado?: boolean; memoria?: MemoriaDelAnuncio } = {},
 ): HTMLElement {
   pintarGano(raiz, deps, { avisado: datos.avisado ?? false, comprobante: datos.comprobante === undefined ? COMPROBANTE : datos.comprobante, codigo: datos.codigo === undefined ? CODIGO : datos.codigo });
   completarEnDolares(raiz, deps, datos.memoria);
   return raiz.querySelector<HTMLElement>("#cmp-estado .cmp-hero") as HTMLElement;
 }
 
-const linea = (bloque: HTMLElement): HTMLElement | null => bloque.querySelector<HTMLElement>("[data-cmp-dolares]");
-const plegado = (bloque: HTMLElement): HTMLDetailsElement | null => bloque.querySelector("details");
+/** Recibir mi premio, en la barra de abajo. */
+const recibir = (): HTMLAnchorElement | null => document.querySelector<HTMLAnchorElement>("#cmp-estado > .cmp-accion[data-cmp-dolares] > a.primary");
 const hijos = (bloque: HTMLElement): string[] => [...bloque.children].map((e) => `${e.tagName.toLowerCase()}.${e.className.split(" ")[0] ?? ""}`);
 
 /** La entrada de la página del celular y todo lo que importa sin import(). */
@@ -90,10 +91,12 @@ function archivosDeLaPagina(): string[] {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(AHORA);
+  vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1");
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.clearAllTimers();
   vi.useRealTimers();
   document.body.innerHTML = "";
@@ -101,200 +104,46 @@ afterEach(() => {
 });
 
 describe("Ganaste en una campaña de personas con el premio en dólares", () => {
-  it("debajo del código dice que le pase la dirección donde recibe dólares digitales", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps);
-    const codigo = bloque.querySelector<HTMLElement>(".cmp-codigo-linea");
-    expect(codigo?.textContent).toBe(`Mostrale este código a quien organiza: ${CODIGO}`);
-    const direccion = codigo?.nextElementSibling;
-    expect(direccion).toBe(linea(bloque));
-    expect(direccion?.tagName).toBe("P");
-    expect(direccion?.className).toBe("cmp-apoyo");
-    expect(direccion?.textContent).toBe("Y pasale la dirección donde recibís dólares digitales.");
-  });
-
-  it("justo debajo va el plegado No tengo dónde recibirlos, cerrado, y Ver cómo se eligió queda al final", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps);
-    expect(hijos(bloque)).toEqual(["div.cmp-marca", "h1.", "p.cmp-premio-resultado", "p.cmp-apoyo", "p.cmp-apoyo", "details.", "a.cmp-suave"]);
-    const caja = plegado(bloque) as HTMLDetailsElement;
-    expect(linea(bloque)?.nextElementSibling).toBe(caja);
-    expect(caja.open).toBe(false);
-    const resumen = caja.querySelector("summary");
-    expect(resumen?.className).toBe("cmp-suave");
-    expect(resumen?.textContent).toBe("No tengo dónde recibirlos");
-    const ultimo = bloque.lastElementChild as HTMLAnchorElement;
-    expect(ultimo.textContent).toBe("Ver cómo se eligió");
-    expect(ultimo.getAttribute("href")).toBe(COMPROBANTE);
-  });
-
-  it("el plegado trae los tres pasos y el enlace Abrir Tinkazo, que abre la herramienta en otra pestaña", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const caja = plegado(ganaste(raiz, deps)) as HTMLDetailsElement;
-    const pasos = [...caja.querySelectorAll("p")];
-    expect(pasos.map((p) => p.textContent)).toEqual([
-      "Entrá a Tinkazo con Google y dejá tu cuenta lista.",
-      "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
-      "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
-    ]);
-    expect(pasos.every((p) => p.className === "cmp-apoyo")).toBe(true);
-    const enlaces = caja.querySelectorAll("a");
-    expect(enlaces).toHaveLength(1);
-    const abrir = enlaces[0] as HTMLAnchorElement;
-    expect(abrir.textContent).toBe("Abrir Tinkazo");
-    expect(abrir.className).toBe("cmp-suave");
-    expect(abrir.getAttribute("href")).toBe("/?red=oficial");
-    expect(abrir.target).toBe("_blank");
-    expect(abrir.rel).toBe("noopener noreferrer");
-    expect(caja.lastElementChild).toBe(abrir);
-  });
-
-  it("en la red de prueba el enlace abre la herramienta en el modo de prueba", () => {
-    const { raiz, deps } = preparar(conDolares({ red: "testnet" }));
-    const abrir = plegado(ganaste(raiz, deps))?.querySelector("a");
-    expect(abrir?.getAttribute("href")).toBe("/?red=prueba");
-  });
-
-  it("el enlace nunca lleva a la entrada de recibir un premio", () => {
-    for (const red of ["mainnet", "testnet"] as const) {
-      const { raiz, deps } = preparar(conDolares({ red }));
-      const destino = plegado(ganaste(raiz, deps))?.querySelector("a")?.getAttribute("href") ?? "";
-      expect(destino, red).not.toContain("premio");
-      expect(new URL(destino, "https://tinkazo.app").searchParams.has("premio"), red).toBe(false);
+  it("no suma nada junto al código: ni una dirección, ni un plegado, ni otra app", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const { raiz, deps } = preparar(conDolares(), { idioma });
+      const bloque = ganaste(raiz, deps);
+      expect(hijos(bloque)).toEqual(["div.cmp-marca", "h1.", "p.cmp-premio-resultado", "p.cmp-apoyo", "a.cmp-suave"]);
+      expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+      expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/direcci[oó]n|d[oó]nde recib|address|nowhere|otra app|another app/iu);
+      expect(recibir()?.textContent).toBe(TEXTOS_GANASTE_DOLARES[idioma].gdRecibir);
     }
   });
 
-  it("en inglés dice lo mismo en inglés", () => {
-    const { raiz, deps } = preparar(conDolares(), { idioma: "en" });
-    const bloque = ganaste(raiz, deps);
-    expect(linea(bloque)?.textContent).toBe("And give them the address where you receive digital dollars.");
-    const caja = plegado(bloque) as HTMLDetailsElement;
-    expect(caja.querySelector("summary")?.textContent).toBe("I have nowhere to receive them");
-    expect([...caja.querySelectorAll("p")].map((p) => p.textContent)).toEqual([
-      "Sign in to Tinkazo with Google and get your account ready.",
-      "Tap your account, open Your digital dollars and tap Get my account ready.",
-      "In your account, tap Copy and give that address to the organizer.",
-    ]);
-    expect(caja.querySelector("a")?.textContent).toBe("Open Tinkazo");
+  it("donde su cuenta no puede llegar sola no suma nada, y tampoco deja un reloj andando", async () => {
+    for (const [bandera, red] of [["", "mainnet"], ["0", "mainnet"], ["true", "mainnet"], ["1", "testnet"]] as const) {
+      vi.stubEnv("VITE_CUENTA_DEL_PREMIO", bandera);
+      const { raiz, deps } = preparar(conDolares({ red }));
+      pintarGano(raiz, deps, { avisado: false, comprobante: COMPROBANTE, codigo: CODIGO });
+      const antes = raiz.querySelector("#cmp-estado")?.innerHTML;
+      completarEnDolares(raiz, deps, { festejo: AHORA });
+      await Promise.resolve();
+      expect(vi.getTimerCount(), `${bandera} ${red}`).toBe(0);
+      expect(raiz.querySelector("#cmp-estado")?.innerHTML, `${bandera} ${red}`).toBe(antes);
+      expect(raiz.querySelector("#cmp-estado")?.textContent).toContain(CODIGO);
+    }
   });
 
-  it("si el código todavía no llegó, la línea va después de la que dice dónde entregan el premio", () => {
+  it("con el cartel de que la esperan en el stand, y si el código todavía no llegó, también va", () => {
     const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps, { codigo: null });
-    expect(bloque.querySelector(".cmp-codigo-linea")).toBeNull();
-    const entrega = [...bloque.querySelectorAll<HTMLElement>(":scope > p.cmp-apoyo")].find((p) => p.textContent === TEXTOS_CAMPANA.es.cpEntregaL);
-    expect(entrega).toBeDefined();
-    expect(entrega?.nextElementSibling).toBe(linea(bloque));
-    expect(linea(bloque)?.nextElementSibling).toBe(plegado(bloque));
-    expect(bloque.lastElementChild?.textContent).toBe("Ver cómo se eligió");
-  });
-
-  it("sin enlace para ver cómo se eligió, el plegado queda al final del bloque", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps, { comprobante: null });
-    expect(bloque.lastElementChild).toBe(plegado(bloque));
-  });
-
-  it("con el cartel de que la esperan en el stand también va", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps, { avisado: true });
+    ganaste(raiz, deps, { avisado: true });
     expect(raiz.querySelector("#cmp-estado .cmp-cartel")?.textContent).toBe(TEXTOS_CAMPANA.es.cpTeEsperan);
-    expect(linea(bloque)).not.toBeNull();
-    expect(plegado(bloque)).not.toBeNull();
+    expect(recibir()).not.toBeNull();
+    ganaste(raiz, deps, { codigo: null });
+    expect(raiz.querySelector(".cmp-codigo-linea")).toBeNull();
+    expect(recibir()).not.toBeNull();
   });
 
-  it("no suma ningún botón: lo único que se toca es el plegado y sus enlaces", () => {
+  it("un bloque pintado de nuevo se completa de nuevo, una sola vez", () => {
     const { raiz, deps } = preparar(conDolares());
     ganaste(raiz, deps);
-    expect(raiz.querySelector("#cmp-estado button")).toBeNull();
-    expect(raiz.querySelector("#cmp-estado .primary")).toBeNull();
-    expect(raiz.querySelector("#cmp-estado .cmp-accion")).toBeNull();
-    expect(raiz.querySelector("#cmp-estado input")).toBeNull();
-  });
-
-  it("completar dos veces el mismo bloque no repite nada", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps);
-    completarEnDolares(raiz, deps);
-    completarEnDolares(raiz, deps);
-    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
-    expect(bloque.querySelectorAll("details")).toHaveLength(1);
-  });
-
-  it("un bloque pintado de nuevo se completa de nuevo", () => {
-    const { raiz, deps } = preparar(conDolares());
     ganaste(raiz, deps);
-    const bloque = ganaste(raiz, deps);
-    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
-    expect(bloque.querySelectorAll("details")).toHaveLength(1);
-  });
-});
-
-/** Ganaste completado con la memoria de la página: lo de los dólares se decide recién al terminar el turno (`ganaste-dolares.ts`). */
-async function ganasteConMemoria(raiz: HTMLElement, deps: DepsDelCelular, memoria: MemoriaDelPlegado): Promise<HTMLElement> {
-  const bloque = ganaste(raiz, deps, { memoria });
-  await Promise.resolve();
-  return bloque;
-}
-
-describe("el plegado y el repintado de Ganaste", () => {
-  it("sin memoria el plegado nace cerrado, como siempre", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps);
-    expect(plegado(bloque)?.open).toBe(false);
-  });
-
-  it("con memoria nueva el plegado nace cerrado", async () => {
-    const memoria = { abierto: false };
-    const { raiz, deps } = preparar(conDolares());
-    const bloque = await ganasteConMemoria(raiz, deps, memoria);
-    expect(plegado(bloque)?.open).toBe(false);
-    expect(memoria.abierto).toBe(false);
-  });
-
-  it("abrir el plegado lo anota en la memoria", async () => {
-    const memoria = { abierto: false };
-    const { raiz, deps } = preparar(conDolares());
-    const caja = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
-    caja.open = true;
-    caja.dispatchEvent(new Event("toggle"));
-    expect(memoria.abierto).toBe(true);
-  });
-
-  it("un repintado deja el plegado abierto si estaba abierto", async () => {
-    const memoria = { abierto: false };
-    const { raiz, deps } = preparar(conDolares());
-    const antes = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
-    antes.open = true;
-    antes.dispatchEvent(new Event("toggle"));
-    const bloque = await ganasteConMemoria(raiz, deps, memoria);
-    const nuevo = plegado(bloque) as HTMLDetailsElement;
-    expect(nuevo.open).toBe(true);
-    expect(nuevo).not.toBe(antes);
-    expect(bloque.querySelectorAll("details")).toHaveLength(1);
-    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
-  });
-
-  it("un repintado deja el plegado cerrado si se cerró", async () => {
-    const memoria = { abierto: false };
-    const { raiz, deps } = preparar(conDolares());
-    const caja = plegado(await ganasteConMemoria(raiz, deps, memoria)) as HTMLDetailsElement;
-    caja.open = true;
-    caja.dispatchEvent(new Event("toggle"));
-    caja.open = false;
-    caja.dispatchEvent(new Event("toggle"));
-    const bloque = await ganasteConMemoria(raiz, deps, memoria);
-    expect(plegado(bloque)?.open).toBe(false);
-    expect(memoria.abierto).toBe(false);
-  });
-
-  it("una memoria de un repintado no abre un plegado de otra pantalla", async () => {
-    const { raiz, deps } = preparar(conDolares({ identidad: "persona", premios: [0n, 0n, 0n], premioEnMano: { es: "Auriculares", en: "Headphones" } }));
-    pintarGano(raiz, deps, { avisado: false, comprobante: COMPROBANTE, codigo: CODIGO });
-    const memoria: MemoriaDelPlegado = { abierto: true };
-    completarEnDolares(raiz, deps, memoria);
-    await Promise.resolve();
-    expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+    expect(raiz.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
   });
 });
 
@@ -306,7 +155,7 @@ describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega despu�
   async function enVivo(
     raiz: HTMLElement,
     deps: DepsDelCelular,
-    memoria: MemoriaDelPlegado,
+    memoria: MemoriaDelAnuncio,
     datos: { avisado?: boolean } = {},
   ): Promise<HTMLElement> {
     const bloque = ganaste(raiz, deps, { memoria, ...datos });
@@ -328,71 +177,65 @@ describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega despu�
     };
   }
 
-  it("mientras dura el anuncio no hay línea ni plegado: Ganaste, el premio y el código", async () => {
+  it("mientras dura el anuncio no hay nada más: Ganaste, el premio y el código", async () => {
     const { raiz, deps } = preparar(conDolares());
-    const bloque = await enVivo(raiz, deps, { abierto: false });
-    expect(linea(bloque)).toBeNull();
-    expect(plegado(bloque)).toBeNull();
+    const bloque = await enVivo(raiz, deps, {});
+    expect(recibir()).toBeNull();
     expect(hijos(bloque)).toEqual(["div.cmp-marca", "h1.", "p.cmp-premio-resultado", "p.cmp-apoyo", "a.cmp-suave"]);
-    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/dirección|recibirlos|Abrir Tinkazo/u);
+    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/Recibir mi premio/u);
   });
 
-  it("en inglés, lo mismo: nada de la dirección durante el anuncio", async () => {
+  it("en inglés, lo mismo: nada de cómo cobrar durante el anuncio", async () => {
     const { raiz, deps } = preparar(conDolares(), { idioma: "en" });
-    const bloque = await enVivo(raiz, deps, { abierto: false });
+    await enVivo(raiz, deps, {});
     expect(raiz.querySelector("#cmp-estado h1")?.textContent).toBe("You won");
-    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/address|nowhere|Open Tinkazo/u);
-    expect(linea(bloque)).toBeNull();
+    expect(raiz.querySelector("#cmp-estado")?.textContent).not.toMatch(/Get my prize/u);
+    expect(recibir()).toBeNull();
   });
 
-  it("al terminar el anuncio la línea y el plegado llegan solos, en su lugar y sin pintar de nuevo la pantalla", async () => {
+  it("al terminar el anuncio Recibir mi premio llega solo, sin pintar de nuevo la pantalla", async () => {
     const preparado = preparar(conDolares());
     const { deps, mover } = conReloj(preparado.deps);
-    const bloque = await enVivo(preparado.raiz, deps, { abierto: false });
+    const bloque = await enVivo(preparado.raiz, deps, {});
     const festejo = preparado.raiz.querySelector("#cmp-estado > .cmp-festejo");
     mover(DURA_EL_ANUNCIO_MS - 1);
-    expect(linea(bloque)).toBeNull();
+    expect(recibir()).toBeNull();
     mover(1);
     expect(preparado.raiz.querySelector("#cmp-estado .cmp-hero")).toBe(bloque);
     expect(festejo?.isConnected).toBe(true);
-    expect(bloque.querySelector(".cmp-codigo-linea")?.nextElementSibling).toBe(linea(bloque));
-    expect(linea(bloque)?.textContent).toBe("Y pasale la dirección donde recibís dólares digitales.");
-    expect(plegado(bloque)?.querySelector("summary")?.textContent).toBe("No tengo dónde recibirlos");
+    expect(recibir()?.textContent).toBe("Recibir mi premio");
   });
 
   it("los repintados durante el anuncio no suman relojes ni lo alargan, y no repiten nada", async () => {
     const preparado = preparar(conDolares());
     const { deps, mover } = conReloj(preparado.deps);
-    const memoria: MemoriaDelPlegado = { abierto: false };
+    const memoria: MemoriaDelAnuncio = {};
     await enVivo(preparado.raiz, deps, memoria);
     mover(5_000);
     // Llegó el código: Ganaste se pinta de nuevo, sin festejo.
-    const bloque = ganaste(preparado.raiz, deps, { memoria });
+    ganaste(preparado.raiz, deps, { memoria });
     await Promise.resolve();
-    expect(linea(bloque)).toBeNull();
+    expect(recibir()).toBeNull();
     expect(vi.getTimerCount()).toBe(1);
     mover(DURA_EL_ANUNCIO_MS - 5_000);
-    expect(bloque.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
-    expect(bloque.querySelectorAll("details")).toHaveLength(1);
+    expect(preparado.raiz.querySelectorAll("[data-cmp-dolares]")).toHaveLength(1);
     expect(vi.getTimerCount()).toBe(0);
     // Pasado el anuncio, un repintado lo trae enseguida.
-    const otro = ganaste(preparado.raiz, deps, { memoria });
-    expect(linea(otro)).not.toBeNull();
+    ganaste(preparado.raiz, deps, { memoria });
+    expect(recibir()).not.toBeNull();
   });
 
   it("si quien organiza ya la llamó al stand, cómo cobrar va enseguida", async () => {
     const { raiz, deps } = preparar(conDolares());
-    const bloque = await enVivo(raiz, deps, { abierto: false }, { avisado: true });
-    expect(linea(bloque)).not.toBeNull();
-    expect(plegado(bloque)).not.toBeNull();
+    await enVivo(raiz, deps, {}, { avisado: true });
+    expect(recibir()).not.toBeNull();
   });
 
   it("quien vuelve a abrir su enlace después del sorteo, sin festejo, ve cómo cobrar enseguida", async () => {
     const { raiz, deps } = preparar(conDolares());
-    const bloque = ganaste(raiz, deps, { memoria: { abierto: false } });
+    ganaste(raiz, deps, { memoria: {} });
     await Promise.resolve();
-    expect(linea(bloque)).not.toBeNull();
-    expect(plegado(bloque)).not.toBeNull();
+    expect(recibir()).not.toBeNull();
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -400,22 +243,21 @@ describe("el anuncio dice quién ganó y qué ganó, y cómo cobrar llega despu�
     const preparado = preparar(conDolares());
     const { deps, mover } = conReloj(preparado.deps);
     // Festejó hace diez segundos, y lo de los dólares recién ahora se completa sobre un Ganaste pintado de nuevo.
-    const memoria: MemoriaDelPlegado = { festejo: deps.ahora() - 10_000 };
-    const bloque = ganaste(preparado.raiz, deps, { memoria });
+    const memoria: MemoriaDelAnuncio = { festejo: deps.ahora() - 10_000 };
+    ganaste(preparado.raiz, deps, { memoria });
     await Promise.resolve();
     expect(preparado.raiz.querySelector("#cmp-estado > .cmp-festejo")).toBeNull();
-    expect(linea(bloque)).toBeNull();
+    expect(recibir()).toBeNull();
     mover(DURA_EL_ANUNCIO_MS - 10_001);
-    expect(linea(bloque)).toBeNull();
+    expect(recibir()).toBeNull();
     mover(1);
-    expect(linea(bloque)?.textContent).toBe("Y pasale la dirección donde recibís dólares digitales.");
-    expect(plegado(bloque)?.open).toBe(false);
+    expect(recibir()).not.toBeNull();
   });
 
   it("si Ganaste ya no está cuando termina el anuncio, no hace nada y no falla", async () => {
     const preparado = preparar(conDolares());
     const { deps, mover } = conReloj(preparado.deps);
-    await enVivo(preparado.raiz, deps, { abierto: false });
+    await enVivo(preparado.raiz, deps, {});
     document.body.innerHTML = "";
     expect(() => mover(DURA_EL_ANUNCIO_MS)).not.toThrow();
   });
@@ -451,42 +293,28 @@ describe("donde no corresponde no aparece nada", () => {
 });
 
 describe("los textos de Ganaste con dólares", () => {
-  const CLAVES = ["gdDireccion", "gdSinDonde", "gdPaso1", "gdPaso2", "gdPaso3", "gdAbrir", "gdRecibir", "gdOtraApp", "gdOtraAppPaso"];
+  const CLAVES = ["gdVisto", "gdRecibir"];
 
-  it("son diez, con las mismas claves en los dos idiomas", () => {
+  it("son dos, con las mismas claves en los dos idiomas", () => {
     expect(Object.keys(ES)).toEqual(CLAVES);
     expect(Object.keys(EN)).toEqual(CLAVES);
   });
 
   it("dicen esto", () => {
     expect(ES).toEqual({
-      gdDireccion: "Y pasale la dirección donde recibís dólares digitales.",
-      gdSinDonde: "No tengo dónde recibirlos",
-      gdPaso1: "Entrá a Tinkazo con Google y dejá tu cuenta lista.",
-      gdPaso2: "Tocá tu cuenta, abrí Tus dólares digitales y tocá Preparar mi cuenta.",
-      gdPaso3: "En tu cuenta, tocá Copiar y pasale esa dirección a quien organiza.",
-      gdAbrir: "Abrir Tinkazo",
+      gdVisto: "Listo, {empresa} ya vio tu código.",
       gdRecibir: "Recibir mi premio",
-      gdOtraApp: "Quiero recibirlo en otra app",
-      gdOtraAppPaso: "Mandale a quien organiza la dirección que te da esa app para recibir dólares digitales.",
     });
     expect(EN).toEqual({
-      gdDireccion: "And give them the address where you receive digital dollars.",
-      gdSinDonde: "I have nowhere to receive them",
-      gdPaso1: "Sign in to Tinkazo with Google and get your account ready.",
-      gdPaso2: "Tap your account, open Your digital dollars and tap Get my account ready.",
-      gdPaso3: "In your account, tap Copy and give that address to the organizer.",
-      gdAbrir: "Open Tinkazo",
+      gdVisto: "Done, {empresa} has seen your code.",
       gdRecibir: "Get my prize",
-      gdOtraApp: "I want it in another app",
-      gdOtraAppPaso: "Send the organizer the address that app gives you to receive digital dollars.",
     });
   });
 
   it("no llevan signos prohibidos, huecos sin llenar ni palabras técnicas o de juegos de azar", () => {
     for (const idioma of ["es", "en"] as const) {
       for (const clave of CLAVES) {
-        const dicho = TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "";
+        const dicho = (TEXTOS_GANASTE_DOLARES[idioma][clave] ?? "").replace("{empresa}", "Alcancía Andina");
         expect(dicho.trim().length, `${idioma}.${clave}`).toBeGreaterThan(0);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/[;«»"“”—–·→¡!{}]/u);
         expect(dicho, `${idioma}.${clave}`).not.toMatch(/\b(?:billetera|wallet|cadena|blockchain|firma|signature|token|contrato|contract|usdc|stellar|hash)\b/iu);
@@ -514,9 +342,9 @@ describe("cómo llega a la página sin pesar en su entrada", () => {
     expect(delaPagina.filter((archivo) => /ganaste-dolares|[\\/]premio\.ts$/u.test(archivo))).toEqual([]);
   });
 
-  it("la página le pasa la memoria del plegado a las dos llamadas de completarEnDolares", () => {
+  it("la página le pasa la memoria del anuncio a las dos llamadas de completarEnDolares", () => {
     const fuente = readFileSync("src/campana/celular.ts", "utf8");
-    const conMemoria = fuente.match(/completarEnDolares\(raiz, deps, plegadoDeDolares\)/gu) ?? [];
+    const conMemoria = fuente.match(/completarEnDolares\(raiz, deps, anuncioDeDolares\)/gu) ?? [];
     expect(conMemoria).toHaveLength(2);
     expect(fuente).not.toMatch(/completarEnDolares\(raiz, deps\)/u);
   });
@@ -528,10 +356,7 @@ describe("cómo llega a la página sin pesar en su entrada", () => {
 });
 
 describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)", () => {
-  beforeEach(() => vi.stubEnv("VITE_CUENTA_DEL_PREMIO", "1"));
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("una sola acción, Recibir mi premio, que lleva la sala y abre en otra pestaña, y otra app queda plegada debajo", () => {
+  it("una sola acción, Recibir mi premio, que lleva la sala y abre en otra pestaña, sin ofrecer otra app ni pasar una dirección", () => {
     for (const idioma of ["es", "en"] as const) {
       const { raiz, deps } = preparar(conDolares(), { idioma });
       ganaste(raiz, { ...deps, sala: "AbCd1234" });
@@ -544,12 +369,8 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
       expect([a?.target, a?.rel]).toEqual(["_blank", "noopener noreferrer"]);
       // En la barra pegada abajo va solo el botón: con algo más tapa el código, que es lo que se le muestra a quien organiza.
       expect([...(acciones[0]?.children ?? [])]).toEqual([a]);
-      const otra = raiz.querySelectorAll<HTMLDetailsElement>("details");
-      expect(otra).toHaveLength(1);
-      expect(acciones[0]?.nextElementSibling).toBe(otra[0]);
-      expect(otra[0]?.open).toBe(false);
-      expect([otra[0]?.querySelector("summary")?.textContent, otra[0]?.querySelector("p")?.textContent]).toEqual([textos.gdOtraApp, textos.gdOtraAppPaso]);
-      expect(raiz.textContent).not.toContain(textos.gdDireccion);
+      expect(raiz.querySelector("#cmp-estado details")).toBeNull();
+      expect(raiz.textContent).not.toMatch(/otra app|direcci[oó]n|another app|address/iu);
       expect(raiz.textContent).toContain(CODIGO);
     }
   });
@@ -561,17 +382,13 @@ describe("con la cuenta de quien gana llegando sola a quien organiza (issue 584)
     expect(raiz.querySelector("a.primary")?.getAttribute("href")).toBe(`/?red=oficial&premio=1&cobrar=AbCd1234#cobrar=${clave}`);
   });
 
-  it("si dejó abierto lo de otra app, sigue abierto al pintarse de nuevo", () => {
-    const { raiz, deps } = preparar(conDolares());
-    const memoria: MemoriaDelPlegado = { anuncioHasta: 0 };
-    ganaste(raiz, deps, { memoria });
-    const primero = raiz.querySelector("details") as HTMLDetailsElement;
-    primero.open = true;
-    primero.dispatchEvent(new Event("toggle"));
-    ganaste(raiz, deps, { memoria });
-    const segundo = raiz.querySelector("details") as HTMLDetailsElement;
-    expect(segundo).not.toBe(primero);
-    expect(segundo.open).toBe(true);
+  it("ningún texto de quien gana, ni el que lo explica al armar la campaña, nombra otra app", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const dichos = [...Object.values(TEXTOS_GANASTE_DOLARES[idioma]), ...Object.values(TEXTOS_DEL_COBRO[idioma]), String(TEXTOS_CREAR_CAMPANA[idioma].ccQueEsDolar)];
+      expect(dichos.join(" "), idioma).not.toMatch(/otra app|another app|other app/iu);
+    }
+    expect(TEXTOS_CREAR_CAMPANA.es.ccQueEsDolar).toBe("Un dólar digital equivale a un dólar. Quien gana lo recibe en su cuenta de Tinkazo.");
+    expect(TEXTOS_CREAR_CAMPANA.en.ccQueEsDolar).toBe("A digital dollar is worth one dollar. The winner gets it in their Tinkazo account.");
   });
 
   it("completar de nuevo no suma otra, y con premio en mano o en una campaña de cuentas no aparece nada", () => {

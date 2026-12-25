@@ -18,6 +18,7 @@ let pedidos: { quien: string; gesto: Gesto }[] = [], contesta: (quien: string, g
 /** El dibujo de alguien, sin su nombre adentro: así se nota si alguien lo escribe en otro lado. */
 const dibujoDe = (quien: string, gesto: Gesto): string => `data:image/webp;base64,${[...`${quien}${gesto}`].map((l) => l.charCodeAt(0).toString(36)).join("")}`;
 vi.mock("./bajar", () => ({
+  cuidaLosDatos: () => false,
   losMunecos: vi.fn(async () => ({
     traerAQuien: (quien: string, gesto: Gesto) => {
       pedidos.push({ quien, gesto });
@@ -361,6 +362,20 @@ describe("el nombre no se guarda ni llega a la página como código", () => {
     expect(seVe(raiz)).toEqual([]);
     await asentar();
     expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "saluda"));
+  });
+
+  it("quien vuelve a entrar después del sorteo se ve, y su nombre no queda en la pestaña", async () => {
+    await sinNadie();
+    sessionStorage.setItem("tinkazo.cara2.demo.vuelve", "Beto Rojas");
+    vi.resetModules();
+    const otra = await import("./cara");
+    const { raiz } = await montar(gano);
+    estado.nombre = null;
+    cara(raiz)?.remove();
+    otra.vestir(raiz);
+    await asentar();
+    expect(seVe(raiz)).toContain(dibujoDe("Beto Rojas", "gana"));
+    expect(JSON.stringify({ ...sessionStorage })).not.toMatch(/Beto|vuelve/);
   });
 
   it("la figura dibujada, de donde no hay WebGL, no queda guardada: al recargar se vuelve a mirar si ya hay", async () => {

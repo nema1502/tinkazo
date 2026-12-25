@@ -147,7 +147,8 @@ function armarBotonAmigo(): HTMLButtonElement | null {
 
 /**
  * Quien elige otro modo con un toque se queda con ese: la dirección deja de pedir el suyo. Si no, al recargar un sorteo de premios
- * que empezó desde la guía de Amigo secreto volvía a ser un Amigo secreto.
+ * que empezó desde la guía de Amigo secreto volvía a ser un Amigo secreto. Ese parámetro es también el que abre la herramienta: el
+ * enlace que se manda a un grupo (`/?modo=turnos`) no trae `#sortear`, y sin ninguno de los dos recargar llevaba a la portada.
  */
 function dejarDePedirElModo(): void {
   const pedido = requestedMode();
@@ -155,7 +156,8 @@ function dejarDePedirElModo(): void {
   const resto = new URLSearchParams(location.search);
   resto.delete("modo");
   const quedan = resto.toString();
-  history.replaceState(null, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
+  const lugar = location.hash || (document.body.dataset.vista === "app" ? "#sortear" : "");
+  history.replaceState(history.state, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${lugar}`);
 }
 
 /** Tocar «Amigo secreto»: prende el modo con la lista que sigue, salvo que ya esté elegido. */

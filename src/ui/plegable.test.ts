@@ -45,7 +45,7 @@ describe("el pliegue del resultado", () => {
     // Ni una regla de la ficha que le devuelva tamaño o lugar a la vista.
     const css = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
     expect(css).not.toContain("#again-nueva-dice");
-    // Quién queda afuera con Otro premio también es para el lector: a la vista pasaba el tope de palabras del resultado.
+    // Quién queda afuera con Otro sorteo también es para el lector: a la vista pasaba el tope de palabras del resultado.
     const afuera = new DOMParser().parseFromString(html, "text/html").getElementById("again-afuera");
     expect(afuera?.classList.contains("sr-only")).toBe(true);
   });
@@ -76,7 +76,7 @@ describe("el pliegue del resultado", () => {
     expect(dice.classList.contains("sr-only")).toBe(true);
     // La historia del nombre no va en el resultado de la herramienta: tiene su página.
     for (const id of ["lore-box", "leyenda-box"]) expect(mas.contains(document.getElementById(id)), id).toBe(false);
-    // La acción principal y lo de todos los días no se pliegan: Compartir, Otro premio, En grande, Otro juego y WhatsApp.
+    // La acción principal y lo de todos los días no se pliegan: Compartir, Otro sorteo, En grande, Otro juego y WhatsApp.
     for (const id of ["btn-proof", "btn-again-sin", "btn-grande", "btn-otro-juego", "btn-whatsapp"]) expect(mas.contains(document.getElementById(id)), id).toBe(false);
     expect(document.getElementById("btn-whatsapp")?.closest(".grande-row")).not.toBeNull();
     expect(mas.open).toBe(false);

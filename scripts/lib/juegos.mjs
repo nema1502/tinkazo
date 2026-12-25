@@ -16,6 +16,9 @@ import { readFileSync } from "node:fs";
  */
 export const SELECTOR = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
+/** Las ediciones de un juego (`src/games/ediciones.ts`): no están en el selector y se abren con su enlace. Le piden a un celular lo mismo que su juego. */
+export const EDICIONES = ["salar"];
+
 /**
  * Los que salieron del selector y siguen abriendo con `?demo=`. No entran en un
  * `todos`: se piden por nombre (`audit-rigor.mjs tombola`) o con
@@ -43,6 +46,20 @@ export function detalleDelBoton(opcion, juego) {
   if (!opcion) return `falta #g-${juego}`;
   const nombre = `"${String(opcion.text ?? "").trim()}"`;
   return opcion.apagado ? `${nombre} · apagado: el botón está oculto en el selector` : nombre;
+}
+
+/**
+ * Lo que `audit-game` le pide a una edición (`src/games/ediciones.ts`) en lugar del botón: no está en el selector a propósito, y se abre con su enlace.
+ * `opcion`: su botón, si alguien se lo puso. `actual`: el juego que la página dice que se jugó, en cada idioma. `cartas` y `diccionario`: los textos de
+ * `src/ui/gamecard.ts` y de `src/i18n.ts`, de donde sale su nombre. Una dirección que no conoce la edición cae en la carrera, y acá se nota.
+ */
+export function comprobarEdicion(juego, { opcion, actual, cartas, diccionario }) {
+  const clave = [...cartas.matchAll(/\b([a-z]{3,12}): "(jg[A-Za-z]+)"/g)].find((m) => m[1] === juego)?.[2] ?? "";
+  const nombres = [...diccionario.matchAll(/\b(jg[A-Za-z]+): "([^"]+)"/g)].filter((m) => m[1] === clave).map((m) => m[2]);
+  return {
+    abre: { ok: !opcion && !!nombres[0] && actual.es === nombres[0], detalle: opcion ? `tiene un botón en el selector: #${opcion.id}` : `se jugó "${actual.es}"` },
+    nombre: { ok: nombres.length === 2 && actual.en === nombres[1], detalle: clave ? `${clave} aparece ${nombres.length} vez/veces y en inglés se lee "${actual.en}"` : "sin nombre en gamecard.ts" },
+  };
 }
 
 /**

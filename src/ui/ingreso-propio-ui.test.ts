@@ -29,8 +29,13 @@ const h = vi.hoisted(() => ({
   retomas: 0,
   salidas: 0,
   puente: null as null | import("../ingreso/entrada").PuenteDelSitio,
+  pedido: undefined as unknown,
   /** La retoma del ingreso propio no encuentra una sesión que sirva. */
   retomarFalla: false,
+  /** El saldo de una billetera propia. */
+  saldo: 10,
+  /** Cierra la ventana de entrar de la prueba, como la de verdad. */
+  cerrar: () => undefined as void,
 }));
 
 vi.mock("../stellar/config", async (orig) => {
@@ -52,7 +57,7 @@ vi.mock("../stellar/wallet-lite", async (orig) => ({
   guestAvailable: () => h.red === "testnet",
   setActiveWallet: (w: unknown) => void (h.activa = w),
   activeWallet: () => h.activa,
-  xlmBalance: async () => 10,
+  xlmBalance: async () => h.saldo,
 }));
 vi.mock("@pollar/core", () => {
   const emitir = (estado: { step: string; errorCode?: string }): void => {
@@ -119,7 +124,8 @@ vi.mock("./modo-ui", () => ({
 
 /** El ingreso propio de mentira. Una prueba lo cambia por uno que no baja y lo vuelve a poner. */
 const fabricaDeEntrada = vi.hoisted(() => () => ({
-  abrirLaVentana: (p: NonNullable<typeof h.puente>, modo = "entrar") => {
+  abrirLaVentana: (p: NonNullable<typeof h.puente>, modo = "entrar", _aTiempo?: unknown, pedido?: unknown) => {
+    h.pedido = pedido;
     h.ventanas.push(modo);
     h.puente = p;
   },
@@ -131,7 +137,7 @@ const fabricaDeEntrada = vi.hoisted(() => () => ({
     p.ponerSesion(JSON.parse(texto));
     return true;
   },
-  cerrarLaVentanaDeEntrar: () => undefined,
+  cerrarLaVentanaDeEntrar: () => h.cerrar(),
   // Como la de verdad: sin `soloEstaPagina`, olvida la sesión guardada.
   salir: (soloEstaPagina = false) => {
     h.salidas++;
@@ -173,7 +179,10 @@ beforeEach(() => {
   h.retomas = 0;
   h.salidas = 0;
   h.puente = null;
+  h.pedido = undefined;
   h.retomarFalla = false;
+  h.saldo = 10;
+  h.cerrar = () => undefined;
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
@@ -227,21 +236,18 @@ describe("con el ingreso propio en Oficial", () => {
     await calma();
     expect(h.ventanas).toEqual(["entrar"]);
     expect(h.config).toBeNull();
-    expect(document.querySelector(".modal-card.login")).toBeNull();
+    expect(document.querySelector(".ent-velo.in-ventana")).toBeNull();
   });
 
-  it("la ventana de siempre (la cabecera, Sellar sin cuenta) también lleva a la de Tinkazo, y Más formas a la de siempre", async () => {
-    const ui = await cargar();
-    await ui.openPicker({ motivo: "Para sellar" });
+  it("la cabecera y Sellar sin cuenta también, con lo que pidieron: el motivo, el paso y a dónde vuelve el foco", async () => {
+    const ui = await cargar(), volverA = document.body;
+    await ui.openPicker({ motivo: "Para sellar", paso: "correo", volverA });
     await calma();
     expect(h.ventanas).toEqual(["entrar"]);
-    expect(document.querySelector(".modal-card.login")).toBeNull();
-    await ui.openPicker({ otras: true });
-    await calma();
-    expect(document.querySelector(".modal-card.login")).not.toBeNull();
+    expect(h.pedido).toEqual({ motivo: "Para sellar", paso: "correo", volverA });
   });
 
-  it("la franja de quien siguió sin cuenta lleva a la ventana de Tinkazo, con Google: Más formas está adentro", async () => {
+  it("la franja de quien siguió sin cuenta lleva a la ventana de Tinkazo", async () => {
     // Seguir sin cuenta existe solo en la red de prueba, con su plan B: el armado de la llave de prueba.
     vi.stubEnv("VITE_LLAVE", "prueba");
     vi.stubEnv("VITE_INGRESO_PLAN_B", "1");
@@ -253,7 +259,7 @@ describe("con el ingreso propio en Oficial", () => {
     boton?.click();
     await calma();
     expect(h.ventanas).toEqual(["entrar"]);
-    expect(document.querySelector(".modal-card.login")).toBeNull();
+    expect(document.querySelector(".ent-velo.in-ventana")).toBeNull();
   });
 
   it("la sesión guardada se retoma sola y cuenta como adentro para sellar, sin preguntarle nada al proveedor", async () => {
@@ -517,7 +523,7 @@ describe("con el ingreso propio en Oficial", () => {
     const ui = await cargar();
     expect(ui.currentSession()?.label).toBe("Tinkazo");
     h.puente?.entrarConElProveedor();
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull(), { timeout: 5_000 });
+    await vi.waitFor(() => expect(document.querySelector(".ent-velo.in-ventana")).not.toBeNull(), { timeout: 5_000 });
     expect(h.ventanas).toEqual([]);
     // Mientras elige, la sesión propia sigue en la página.
     expect(ui.currentSession()?.label).toBe("Tinkazo");
@@ -543,6 +549,19 @@ describe("con el ingreso propio en Oficial", () => {
     const botones = [...(aviso?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
     expect(botones).toEqual([t("loginRecargar"), t("loginClose")]);
     expect(h.ventanas).toEqual([]);
+  });
+
+  it("si el ingreso no baja, lo que esperaba a que ofreciera lo suyo (los pasos de Luma) sigue sin él", async () => {
+    vi.doMock("../ingreso/entrada", () => {
+      throw new Error("no bajó");
+    });
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    try {
+      await cargar();
+      expect(await (await import("./oferta-de-entrada")).cuandoTermineLaOferta()).toBe(true);
+    } finally {
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
   });
 
   it("sin internet, el primer toque en Entrar lo dice con qué hacer. Con internet otra vez, el toque siguiente vuelve solo a la ventana (#793)", async () => {
@@ -593,7 +612,10 @@ describe("con el ingreso propio en Oficial", () => {
     }
   });
 
-  /** La página con la ventana de entrar que no baja, y lo que hace falta para mirar si recargó. */
+  /**
+   * La página con la ventana de entrar que no baja, y lo que hace falta para mirar si recargó. Lo que la frena se arma antes de pedirla: en una
+   * máquina cargada se la puede soltar antes de que la página la pida, y quedaba colgada para siempre.
+   */
   const sinLaVentana = async (que: () => unknown, red: typeof fetch) => {
     vi.doMock("../ingreso/entrada", que as never);
     const pedidos: string[] = [];
@@ -656,6 +678,29 @@ describe("con el ingreso propio en Oficial", () => {
     } finally {
       vi.useRealTimers();
       document.body.removeAttribute("data-show");
+      vi.doMock("../ingreso/entrada", fabricaDeEntrada);
+    }
+  });
+
+  it("la línea que lleva a quien ganó a su código no deja esperando para siempre el aviso del final (issue 848)", async () => {
+    try {
+      const p = await sinLaVentana(noBaja, contesta);
+      const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+      linea.dataset.cobro = "oferta";
+      document.body.prepend(linea);
+      const aviso = (): string | null | undefined => document.querySelector(".wallet-notice.bad p")?.textContent;
+      await p.ui.entrar();
+      await vi.waitFor(() => expect(aviso()).toBe(p.t("loginAbrirFallo")), { timeout: 5_000 });
+      vi.useFakeTimers();
+      p.app.frozen = { names: ["Ana", "Beto"] } as never;
+      document.querySelector<HTMLButtonElement>(".wallet-notice.bad button")?.click();
+      expect(aviso()).toBe(p.t("loginTrasElSorteo"));
+      p.app.drawn = {} as never;
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(aviso()).toBe(p.t("loginAbrirFallo"));
+      expect(linea.isConnected).toBe(true);
+    } finally {
+      vi.useRealTimers();
       vi.doMock("../ingreso/entrada", fabricaDeEntrada);
     }
   });
@@ -728,8 +773,9 @@ describe("con el ingreso propio en Oficial", () => {
   /** La ventana de entrar baja recién cuando la prueba lo dice, y el aviso de que internet está lento ya está a la vista. */
   const lenta = async (): Promise<Awaited<ReturnType<typeof sinLaVentana>> & { bajar(): Promise<void> }> => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     const p = await sinLaVentana(async () => {
-      await new Promise<void>((r) => (bajar = r));
+      await llega;
       return fabricaDeEntrada();
     }, contesta);
     vi.useFakeTimers();
@@ -797,9 +843,10 @@ describe("con el ingreso propio en Oficial", () => {
 
   it("si a los siete segundos no se podía decir nada, el toque que sigue al sorteo se contesta igual: no queda mudo", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       vi.useFakeTimers();
@@ -822,9 +869,10 @@ describe("con el ingreso propio en Oficial", () => {
 
   it("la ventana que llega en pleno sorteo no se abre, y al final se ofrece entrar sin que la persona vuelva a tocar. Es una buena noticia, no un error", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       vi.useFakeTimers();
@@ -852,9 +900,10 @@ describe("con el ingreso propio en Oficial", () => {
   it("quien tocó Volver a cargar justo cuando empezaba un sorteo recibe su respuesta al final, aunque la ventana haya llegado", async () => {
     let contestar: (r: Response) => void = () => undefined;
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, (() => new Promise<Response>((r) => (contestar = r))) as typeof fetch);
       vi.useFakeTimers();
@@ -897,19 +946,20 @@ describe("con el ingreso propio en Oficial", () => {
     }
   });
 
-  it("que Más formas no haya bajado antes no hace decir que falló Entrar: la ventana de Tinkazo llegó", async () => {
+  it("que la del proveedor no haya bajado antes no hace decir que falló Entrar: la ventana de Tinkazo llegó", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
-      const falla = vi.spyOn(await import("../stellar/wallet-pollar"), "pollarConfigured").mockImplementation(() => {
+      vi.doMock("../ingreso/escena/ventana", () => {
         throw new Error("no bajó");
       });
-      await p.ui.openPicker({ otras: true });
+      await p.ui.openPicker({ cuenta: "proveedor" });
       expect(p.avisos()).toEqual([p.t("loginAbrirFallo")]);
-      falla.mockRestore();
+      vi.doUnmock("../ingreso/escena/ventana");
       p.botones().at(-1)?.click();
       expect(p.avisos()).toEqual([]);
       vi.useFakeTimers();
@@ -985,9 +1035,10 @@ describe("con el ingreso propio en Oficial", () => {
   it("quien toca Entrar mientras se sella no ve el aviso de que tarda. Si la ventana llega en ese rato se abre: la pidió", async () => {
     const { marcarTocoSellar } = await import("./logo-a-tiempo");
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       marcarTocoSellar(true);
@@ -1050,9 +1101,10 @@ describe("con el ingreso propio en Oficial", () => {
 
   it("si la ventana de entrar tarda en bajar, a los siete segundos lo dice. Si llega, el aviso se va y se abre una sola", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       vi.useFakeTimers();
@@ -1081,9 +1133,10 @@ describe("con el ingreso propio en Oficial", () => {
 
   it("cerrar el aviso de que internet está lento no frena la ventana: cuando llega, se abre (#793)", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       vi.useFakeTimers();
@@ -1102,9 +1155,10 @@ describe("con el ingreso propio en Oficial", () => {
 
   it("si mientras baja empieza un sorteo, la ventana de entrar no se abre encima ni sale el aviso de que tarda", async () => {
     let bajar: () => void = () => undefined;
+    const llega = new Promise<void>((r) => (bajar = r));
     try {
       const p = await sinLaVentana(async () => {
-        await new Promise<void>((r) => (bajar = r));
+        await llega;
         return fabricaDeEntrada();
       }, contesta);
       vi.useFakeTimers();
@@ -1134,7 +1188,7 @@ describe("con el ingreso propio en Oficial", () => {
     expect(ui.currentSession()?.label).toBe("Tinkazo");
     void ui.openPicker({ volverA: document.body });
     await calma();
-    expect(document.querySelector(".modal-card.login")).toBeNull();
+    expect(document.querySelector(".ent-velo.in-ventana")).toBeNull();
     expect(h.ventanas).toEqual([]);
     // Fue al proveedor, como Elegir tu cuenta para sellar, con la sesión propia guardada.
     expect(h.config).not.toBeNull();
@@ -1142,37 +1196,92 @@ describe("con el ingreso propio en Oficial", () => {
     expect(localStorage.getItem("tinkazo.ingreso.por-el-proveedor.mainnet")).toBe("1");
   });
 
-  it("Más formas desde la ventana de entrar abre solo el correo y la billetera, sin otro Google ni otra línea de los términos", async () => {
+  it("la ventana de entrar recibe el correo de este armado, y las billeteras probadas en la compu: en el celular todavía no hay ninguna", async () => {
     const ui = await cargar();
     await ui.entrar();
     await calma();
-    expect(h.puente).not.toBeNull();
-    h.puente?.otrasFormas(true);
-    // Se abre sin esperarla (la pide un toque): Varial contesta con su tope.
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull(), { timeout: 5_000 });
-    const ventana = document.querySelector(".modal-card.login");
-    expect(ventana?.querySelector(".login-google")).toBeNull();
-    expect(ventana?.querySelector(".login-terminos")).toBeNull();
-    // El correo y la billetera, a la vista.
-    expect(ventana?.querySelector("input[type=email]")).not.toBeNull();
-    expect(ventana?.textContent).toContain("Varial");
+    expect(await h.puente?.formas().billeteras?.()).toEqual([]);
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("hover: hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const formas = h.puente?.formas();
+    expect(Object.keys(formas ?? {})).toEqual(["correo", "billeteras", "yaInstale"]);
+    // Albedo todavía no hizo su sello oficial: en Oficial no se ofrece.
+    expect((await formas?.billeteras?.())?.map((b) => b.nombre)).toEqual(["Varial"]);
+    expect(formas?.correo?.tambienGoogle).toBe(false);
+    // Google es el de Tinkazo: el del proveedor no va.
+    expect(formas?.google).toBeUndefined();
   });
 
-  it("Más formas pedida desde otro lado sigue con Google y la línea de los términos", async () => {
+  it("para la sala de equipos, en Oficial y sin nadie adentro, la ventana ofrece solo cuentas con dirección, y la que entra vuelve al recargar", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("hover: hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    h.freighter = true;
     const ui = await cargar();
-    await ui.openPicker({ otras: true });
-    await calma();
-    const ventana = document.querySelector(".modal-card.login");
-    expect(ventana?.querySelector(".login-google")).not.toBeNull();
-    expect(ventana?.querySelector(".login-terminos")).not.toBeNull();
+    await ui.openPicker({ motivo: "Entrá para abrir el registro", conDireccion: true });
+    // No es la de Tinkazo: su Google deja una sesión sin dirección, y con ella el registro no se abre.
+    expect(h.ventanas).toEqual([]);
+    const ve = (q: string): boolean => document.querySelector(`.ent-velo ${q}`)?.closest("[hidden]") === null;
+    expect(document.querySelector("#ent-titulo")?.textContent).toBe("Entrá para abrir el registro");
+    expect([ve(".login-google"), ve('[data-ir="correo"]'), ve('[data-ir="billetera"]')]).toEqual([true, true, true]);
+    const { freighterWallet } = await import("../stellar/wallet-lite");
+    vi.spyOn(freighterWallet, "connect").mockResolvedValue("GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY");
+    vi.spyOn(freighterWallet, "networkPassphrase").mockResolvedValue(MAIN);
+    document.querySelector<HTMLElement>('[data-ir="billetera"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]')).not.toBeNull());
+    document.querySelector<HTMLElement>('[data-billetera="Varial"]')?.click();
+    await vi.waitFor(() => expect(ui.currentSession()?.label).toBe(freighterWallet.label), { timeout: 5000 });
+    await vi.waitFor(() => expect(localStorage.getItem("tinkazo.ingreso.por-el-proveedor.mainnet")).toBe("1"), { timeout: 5000 });
   });
 
-  it("con la sesión propia adentro, Más formas sigue abriendo la ventana de siempre", async () => {
+  it("quien entra con una billetera sin fondos desde la ventana de Tinkazo ve el paso para cargarla", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("hover: hover"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+    h.freighter = true;
+    h.saldo = 0.5;
+    const ui = await cargar();
+    await ui.entrar();
+    await calma();
+    const { abrirEntrada } = await import("../ingreso/escena/ventana"), { freighterWallet } = await import("../stellar/wallet-lite");
+    vi.spyOn(freighterWallet, "connect").mockResolvedValue("GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY");
+    vi.spyOn(freighterWallet, "networkPassphrase").mockResolvedValue(MAIN);
+    const v = abrirEntrada({ modo: "entrar", paso: "billetera", formas: h.puente?.formas() ?? {} });
+    h.cerrar = () => v.cerrar(true);
+    await vi.waitFor(() => expect(document.querySelector('[data-billetera="Varial"]')).not.toBeNull());
+    document.querySelector<HTMLElement>('[data-billetera="Varial"]')?.click();
+    await vi.waitFor(() => expect(document.querySelector(".modal-back .fund")).not.toBeNull(), { timeout: 5000 });
+    expect(document.querySelector(".ent-velo")).toBeNull();
+    expect(ui.currentSession()?.label).toBe(freighterWallet.label);
+  });
+
+  it("donde la cuenta tiene que ser la del proveedor: su Google, el correo y la línea de los términos, sin billetera, también con la sesión propia adentro", async () => {
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     const ui = await cargar();
-    await ui.openPicker({ otras: true });
+    await ui.openPicker({ cuenta: "proveedor" });
+    const ventana = document.querySelector(".ent-velo.in-ventana");
+    expect(ventana?.querySelector(".login-google")).not.toBeNull();
+    expect(ventana?.querySelector<HTMLElement>('[data-ir="correo"]')?.hidden).toBe(false);
+    expect(ventana?.querySelector<HTMLElement>('[data-ir="billetera"]')?.hidden).toBe(true);
+    expect(ventana?.querySelector<HTMLElement>(".ent-legal")?.hidden).toBe(false);
+    ventana?.querySelector<HTMLButtonElement>(".ent-x")?.click();
+  });
+
+  it("Usar otra cuenta, con la sesión propia adentro, abre la ventana con su motivo y sus formas: no salta a Google", async () => {
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const ui = await cargar();
+    await ui.openPicker({ motivo: "Entrá para sellar tu lista", detalle: "Tu saldo sigue en la cuenta que dejás." });
+    const ventana = document.querySelector(".ent-velo.in-ventana");
+    expect(ventana?.querySelector("#ent-titulo")?.textContent).toBe("Entrá para sellar tu lista");
+    expect(ventana?.querySelector("#ent-linea")?.textContent).toBe("Tu saldo sigue en la cuenta que dejás.");
+    expect(ventana?.querySelector<HTMLElement>('[data-ir="correo"]')?.hidden).toBe(false);
+    expect(ventana?.querySelector(".login-google")).not.toBeNull();
+    // Al proveedor no se le pidió nada, y la sesión propia sigue.
+    expect(h.config).toBeNull();
+    expect(ui.currentSession()?.label).toBe("Tinkazo");
+    ventana?.querySelector<HTMLButtonElement>(".ent-x")?.click();
+  });
+
+  it("la franja del cupón de un enlace le dice a la ventana de Tinkazo que es por el cupón", async () => {
+    const ui = await cargar();
+    await ui.entrar({ conTerminos: true, cupon: true });
     await calma();
-    expect(document.querySelector(".modal-card.login")).not.toBeNull();
+    expect(h.pedido).toMatchObject({ cupon: true });
   });
 
   it("con la sesión propia adentro, entrar con Google del panel de una campaña va a la cuenta del proveedor y no queda mudo", async () => {
@@ -1188,20 +1297,23 @@ describe("con el ingreso propio en Oficial", () => {
   it("quien llega a cobrar un premio entra por la cuenta del proveedor, que es la que recibe el premio, y al recargar se retoma esa", async () => {
     sessionStorage.setItem("tinkazo.campana.premio", String(Date.now() + 60_000));
     const ui = await cargar();
-    void ui.entrar();
-    await calma();
+    await ui.entrar();
     expect(h.ventanas).toEqual([]);
+    const google = document.querySelector<HTMLButtonElement>(".ent-velo.in-ventana .login-google");
+    expect(google).not.toBeNull();
+    google?.click();
+    await calma();
     expect(h.config).not.toBeNull();
     expect(localStorage.getItem("tinkazo.ingreso.por-el-proveedor.mainnet")).toBe("1");
   });
 
-  it("quien llega a cobrar un premio y toca Entrar en la cabecera ve la ventana de siempre, no la de Tinkazo", async () => {
+  it("quien llega a cobrar un premio y toca Entrar en la cabecera ve el Google del proveedor, no el de Tinkazo", async () => {
     sessionStorage.setItem("tinkazo.campana.premio", String(Date.now() + 60_000));
     const ui = await cargar();
     await ui.openPicker();
     await calma();
     expect(h.ventanas).toEqual([]);
-    expect(document.querySelector(".modal-card.login")).not.toBeNull();
+    expect(document.querySelector(".ent-velo.in-ventana")).not.toBeNull();
   });
 
   it("Entrar en otra pestaña durante el sorteo no cambia esta pestaña: la retoma espera a la lista siguiente", async () => {
@@ -1248,22 +1360,14 @@ describe("con el ingreso propio en Oficial", () => {
     expect(h.ventanas).toEqual([]);
   });
 
-  it("en Prueba, con solo la sesión propia guardada en Oficial, la ventana de entrar ofrece ir a esa cuenta", async () => {
-    h.red = "testnet";
-    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
-    const ui = await cargar();
-    await ui.openPicker();
-    await vi.waitFor(() => expect(document.querySelector(".modal-card.login")).not.toBeNull(), { timeout: 5_000 });
-    expect(document.querySelector('.modal-card.login .login-modo[data-ico="oficial"]')).not.toBeNull();
-  });
-
-  it("en Prueba nada cambia: entrar va al proveedor", async () => {
+  it("en Prueba, la misma ventana con el Google del proveedor", async () => {
     h.red = "testnet";
     const ui = await cargar();
-    // Va al proveedor, que espera la ventana de Google: no se espera a que termine.
-    void ui.entrar();
-    await calma();
+    await ui.entrar();
     expect(h.ventanas).toEqual([]);
+    expect(h.config).toBeNull();
+    document.querySelector<HTMLButtonElement>(".ent-velo.in-ventana .login-google")?.click();
+    await calma();
     expect(h.config).not.toBeNull();
   });
 });
@@ -1275,9 +1379,10 @@ describe("con la bandera apagada, como hoy", () => {
     const ui = await cargar();
     expect(h.retomas).toBe(0);
     expect(ui.currentSession()).toBeNull();
-    void ui.entrar();
-    await calma();
+    await ui.entrar();
     expect(h.ventanas).toEqual([]);
+    document.querySelector<HTMLButtonElement>(".ent-velo.in-ventana .login-google")?.click();
+    await calma();
     expect(h.config).not.toBeNull();
   });
 

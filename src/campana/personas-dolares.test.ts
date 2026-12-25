@@ -148,8 +148,8 @@ describe("los textos del modo en el panel", () => {
     ["cpoMandaSinCodigo", "Esperá a ver los códigos antes de mandar un premio.", "Wait until you see the codes before sending a prize."],
     [
       "cpoMandaConCodigo",
-      "Mirá el código en el celular de quien ganó y mandale su premio a la dirección que te pase.",
-      "Check the code on the winner's phone and send their prize to the address they give you.",
+      "Mirá el código en el celular de quien ganó y mandale su premio.",
+      "Check the code on the winner's phone and send their prize.",
     ],
     ["cpoMandarMonto", "Mandar {monto}", "Send {monto}"],
     [

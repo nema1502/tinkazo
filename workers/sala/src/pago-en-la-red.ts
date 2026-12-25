@@ -26,7 +26,7 @@
  * El pago viaja envuelto en otra transacción, la del servicio de comisiones. La red lo encuentra igual por su propia huella.
  */
 import { StrKey, xdr } from "@stellar/stellar-sdk/base";
-import type { LimiteDelPago } from "./pago-armado";
+import { type LimiteDelPago, type RedDelPago, pagaEsePremio } from "./pago-armado";
 
 /**
  * `entro`: movió la plata. `fallo`: entró y no movió nada, y ya no puede volver a entrar. `nunca`: no entró ni puede entrar.
@@ -42,8 +42,8 @@ export interface LoQueSeVio {
 
 /**
  * Lo que dice un solo nodo. Lo que no prueba nada dice por qué, para el registro: `rechazo-` con el código de su respuesta, `no-contesta`,
- * `no-se-entiende`, `todavia-puede` (el último bloque que vio no pasó la hora límite), `sin-historia` y `sin-hora` (del pago se sabe solo
- * la huella).
+ * `no-se-entiende`, `todavia-puede` (el último bloque que vio no pasó la hora límite), `sin-historia`, `sin-hora` (del pago se sabe solo
+ * la huella) y `otro-pago` (entró, y no es el de ese premio).
  */
 export type LoQueDiceUnNodo =
   | "entro"
@@ -54,12 +54,18 @@ export type LoQueDiceUnNodo =
   | "no-se-entiende"
   | "todavia-puede"
   | "sin-historia"
-  | "sin-hora";
+  | "sin-hora"
+  | "otro-pago";
 
 /** El pago por el que se pregunta. Sin `limite` se apartó solo con su huella: se puede saber si entró, pero no que ya no puede. */
 export interface PagoPorMirar {
   tx: string;
   limite: LimiteDelPago | null;
+  /**
+   * El premio que ese pago tiene que haber pagado, si la sala no lo leyó antes de que saliera: que haya entrado no alcanza, porque la huella
+   * puede ser la de cualquier otro pago. Sin destino o sin monto no hay con qué compararlo.
+   */
+  premio?: { red: RedDelPago; destino: string | null; monto: string | null };
 }
 
 /** Lo que se espera a cada nodo, con todas sus preguntas. */
@@ -108,7 +114,7 @@ async function secuenciaDe(rpc: string, cuenta: string, desde: number, signal: A
 }
 
 /** Le pregunta a un solo nodo. */
-async function segunUnNodo(rpc: string, { tx, limite }: PagoPorMirar, f: typeof fetch): Promise<LoQueDiceUnNodo> {
+async function segunUnNodo(rpc: string, { tx, limite, premio }: PagoPorMirar, f: typeof fetch): Promise<LoQueDiceUnNodo> {
   try {
     const signal = AbortSignal.timeout(TOPE_MS);
     for (let vez = 1; ; vez++) {
@@ -116,7 +122,8 @@ async function segunUnNodo(rpc: string, { tx, limite }: PagoPorMirar, f: typeof 
       if (r.status === "SUCCESS" || r.status === "FAILED") {
         // Sin venir envuelto, la respuesta tiene que ser la de esta huella.
         if (r.feeBump !== true && r.txHash !== undefined && r.txHash !== tx) return "no-se-entiende";
-        return r.status === "SUCCESS" ? "entro" : "fallo";
+        if (r.status === "FAILED") return "fallo";
+        return premio === undefined || pagaEsePremio(r.envelopeXdr, premio) ? "entro" : "otro-pago";
       }
       const cierre = entero(r.latestLedgerCloseTime);
       const bloque = entero(r.latestLedger);

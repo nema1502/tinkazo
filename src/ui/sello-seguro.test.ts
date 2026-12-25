@@ -326,6 +326,31 @@ describe("sellarSinDuplicar: el sello no se duplica nunca", () => {
   });
 });
 
+describe("sellarSinDuplicar: una billetera que para firmar otra vez necesita un toque", () => {
+  /** La ventana se aparta en el toque de Sellar, y cada firma gasta la suya. */
+  const conUnaVentana = (e: ReturnType<typeof escenario>) => ({ ...e.pasos, puedeRepetir: () => e.envios.length === 0 });
+
+  it.each([
+    ["la ronda quedó cerca", [{ entra: "nunca", respuesta: "vuelve" }, { entra: "ya", respuesta: "vuelve" }], "tx-FAILED"],
+    ["no se supo, y se averiguó que no entró", [{ entra: "nunca", respuesta: "se-pierde" }, { entra: "ya", respuesta: "vuelve" }], "Load failed"],
+  ] as const)("%s: no se prueba sola, sale el motivo y sigue la persona con Sellar", async (_que, guion, motivo) => {
+    const e = escenario([...guion] as Parameters<typeof escenario>[0]);
+    await expect(sellarSinDuplicar(e.inicial(), conUnaVentana(e))).rejects.toThrow(motivo);
+    expect(e.pasos.sellar).toHaveBeenCalledTimes(1);
+    expect(e.sellosDeLaLista()).toBe(0);
+    // El toque siguiente sella, y no quedan dos.
+    await sellarSinDuplicar(e.inicial(), e.pasos);
+    expect(e.sellosDeLaLista()).toBe(1);
+  });
+
+  it("si la red se cortó antes de firmar, la ventana sigue apartada y se prueba sola", async () => {
+    const e = escenario([{ entra: "nunca", respuesta: "vuelve", antes: new TypeError("Failed to fetch") }, { entra: "ya", respuesta: "vuelve" }] as Parameters<typeof escenario>[0]);
+    await sellarSinDuplicar(e.inicial(), conUnaVentana(e));
+    expect(e.pasos.sellar).toHaveBeenCalledTimes(2);
+    expect(e.sellosDeLaLista()).toBe(1);
+  });
+});
+
 describe("sellarSinDuplicar: el intento queda guardado antes de mandarlo", () => {
   /**
    * Hasta acá el intento se guardaba solo cuando el envío fallaba sin saberse. Si la página se recargaba o la

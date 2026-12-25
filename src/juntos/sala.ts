@@ -1,10 +1,15 @@
 import { app, currentPace } from "../state";
 import { sinGrabar } from "../ensayo-modo";
-import { nombreDelEquipo, etiquetasSonDePersonas } from "../equipos/etiquetas";
+import { nombreDelEquipo, etiquetasSonDePersonas, paraMostrar } from "../equipos/etiquetas";
 import { conMundo } from "../games/cara";
+import { paraElViaje } from "../games/ediciones";
 import { estadoDelShow, ponerseAlDiaAlVolver } from "../games/en-hora";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder } from "../modos/turnos";
+import { losElegidosDe } from "../personajes-elegidos";
+import type { Elegidos } from "../personajes-que-viajan";
+import { VESTIDOR } from "../personajes/clave";
+import { alistarLaGente, versionDeLaGente } from "../quien-es-quien";
 import { atrasoDeLaMedida, horaDeLaRonda, medirElReloj, relojComprobado } from "../reloj-de-la-ronda";
 import { arranqueDelShow } from "../arranque-del-show";
 import { conCuenta, skipMotion } from "../state";
@@ -46,11 +51,13 @@ import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
  * organiza recarga la página en pleno evento, los celulares no se enteran: es la misma pizarra.
  */
 
+/** La hoja de la lista: la huella de los nombres que lleva y, si alguien eligió su personaje, la marca de los que lleva. */
+type ListaEscrita = Hoja & { h: string; c?: string };
 interface Guardado {
   /** El primer enlace de la noche: el del QR y el que se mandó. Si la pizarra se muda, este lleva a la nueva. */
   corto: string;
   pizarra: Hoja;
-  lista: (Hoja & { h: string }) | null;
+  lista: ListaEscrita | null;
   /** Lo último que quedó escrito, tal cual. */
   escrito: string;
   /** Una pizarra anterior a la que todavía hay que escribirle adónde sigue la noche. */
@@ -177,12 +184,26 @@ const laListaSeSigue = (nombres: readonly string[], premios: number, premio: str
 /** Los nombres con los que está la noche ahora: los sellados, o los del cuadro. */
 const nombresDeAhora = (): string[] => (app.frozen && seSigue(app.frozen) ? app.frozen.names : parseNames());
 
-function hojaDeLaLista(nombres: readonly string[]): Lista {
+/** Los de la última lista que se miró: se pregunta cada segundo, y casi nunca cambian. */
+let vistieron: { de: string; van: Elegidos } = { de: "", van: [] };
+/** Los personajes elegidos con los que esta pantalla dibuja a la gente: los celulares los ven iguales. La gente se arma de a tramos, así no traba la página. */
+async function losQueVisten(nombres: readonly string[]): Promise<Elegidos> {
+  const dicen = paraMostrar([...nombres]), cual = (): string => [versionDeLaGente(), ...nombres, "", ...dicen].join("\n");
+  if (vistieron.de === cual()) return vistieron.van;
+  await alistarLaGente(dicen);
+  const de = cual(), suyo = losElegidosDe(nombres);
+  vistieron = { de, van: nombres.flatMap((linea, i): Elegidos => { const codigo = suyo(linea); return codigo ? [[i, codigo]] : []; }) };
+  return vistieron.van;
+}
+/** Lo que dice si cambiaron, sin decir cuáles son. */
+const marcaDeLaRopa = (visten: Elegidos): string => (visten.length ? huellaDeLaLista(visten.map((v) => v.join(":"))).slice(0, 16) : "");
+
+function hojaDeLaLista(nombres: readonly string[], visten: Elegidos): Lista {
   const e = nombres.flatMap((c): [string, string][] => {
     const n = nombreDelEquipo(c);
     return n ? [[c, n]] : [];
   });
-  return { n: [...nombres], ...(e.length ? { e, q: etiquetasSonDePersonas() ? 1 : 0 } : {}) };
+  return { n: [...nombres], ...(e.length ? { e, q: etiquetasSonDePersonas() ? 1 : 0 } : {}), ...(visten.length ? { m: visten } : {}) };
 }
 
 /**
@@ -190,11 +211,11 @@ function hojaDeLaLista(nombres: readonly string[]): Lista {
  * unos segundos (la pizarra dice la gente que hay, y el celular busca su nombre en la última lista). Con la lista sellada
  * tiene que ser la sellada, y si todavía no está escrita, null: se espera a que esté. `invitada`: si quien organiza invitó a mirar.
  */
-export function contenido(lista: (Hoja & { h: string }) | null, invitada = guardado?.invitada === true): Pizarra | null {
+export function contenido(lista: ListaEscrita | null, invitada = guardado?.invitada === true): Pizarra | null {
   // El ensayo y el stand no tocan la noche: los celulares siguen con lo último.
   if (sinGrabar()) return null;
-  const base = { g: app.game, p: currentPace(), ...espera() };
-  const l = lista ? { l: { i: lista.id, k: lista.clave, h: lista.h } } : {};
+  const base = { ...paraElViaje(app.game), p: currentPace(), ...espera() };
+  const l = lista ? { l: { i: lista.id, k: lista.clave, h: lista.h, ...(lista.c ? { c: lista.c } : {}) } } : {};
   const f = app.frozen;
   if (!f || !seSigue(f)) {
     const nombres = f ? [] : parseNames();
@@ -502,12 +523,19 @@ async function escribir(h: Hoja, que: object, senal?: AbortSignal): Promise<{ ho
   return null;
 }
 
-/** La hoja de la lista, con los nombres de ahora. False si no salió. */
-async function ponerLaLista(nombres: readonly string[]): Promise<boolean> {
+/**
+ * Si la hoja de la lista ya es la de ahora, con los mismos personajes. Con la lista sellada nadie cambia de cara: que no haya ninguno es que la
+ * página se recargó y la cuenta todavía no volvió.
+ */
+const estaPuesta = (nombres: readonly string[], c: string): boolean =>
+  guardado?.lista?.h === huellaDeLaLista(nombres) && ((guardado.lista.c ?? "") === c || (c === "" && app.frozen !== null));
+
+/** La hoja de la lista, con los nombres de ahora y los personajes elegidos. False si no salió. */
+async function ponerLaLista(nombres: readonly string[], visten: Elegidos): Promise<boolean> {
   if (!guardado) return false;
-  const h = huellaDeLaLista(nombres);
-  if (guardado.lista?.h === h) return true;
-  const que = hojaDeLaLista(nombres);
+  const h = huellaDeLaLista(nombres), c = marcaDeLaRopa(visten);
+  if (estaPuesta(nombres, c)) return true;
+  const que = hojaDeLaLista(nombres, visten);
   const noche = guardado;
   const antes = guardado.lista;
   if (antes && !porMudar(antes)) {
@@ -515,7 +543,7 @@ async function ponerLaLista(nombres: readonly string[]): Promise<boolean> {
     // La noche terminó mientras se escribía.
     if (r === null || !sigueEsta(noche)) return false;
     if (r !== "quieta") {
-      guardado.lista = { ...r.hoja, h };
+      guardado.lista = { ...soloLaHoja(r.hoja), h, ...(c ? { c } : {}) };
       guardar();
       return true;
     }
@@ -530,20 +558,26 @@ async function ponerLaLista(nombres: readonly string[]): Promise<boolean> {
     return false;
   }
   if (antes) guardado.sobran = [...(guardado.sobran ?? []), { id: antes.id, permiso: antes.permiso }];
-  guardado.lista = { ...nueva, h };
+  guardado.lista = { ...nueva, h, ...(c ? { c } : {}) };
   guardar();
   return true;
+}
+
+/** Sin la marca de la ropa que tenía. */
+function soloLaHoja(h: Hoja & { c?: string }): Hoja {
+  const { c: _, ...hoja } = h;
+  return hoja;
 }
 
 /**
  * Mientras quien organiza arma la lista no se escribe cada letra: cuando deja de cambiar y no más de una vez cada tanto. Lo
  * del sorteo (la lista sellada, un show, quién ganó) sale en el acto.
  */
-function borradorListo(que: Pizarra, nombres: readonly string[]): boolean {
+function borradorListo(que: Pizarra, nombres: readonly string[], ropa: string): boolean {
   if (que.x !== "e" && que.x !== "c") return true;
   const ahora = performance.now();
   const { l: _hoja, ...sinHoja } = que;
-  const clave = `${JSON.stringify(sinHoja)}\n${nombres.join("\n")}`;
+  const clave = `${ropa}\n${JSON.stringify(sinHoja)}\n${nombres.join("\n")}`;
   if (clave !== borrador) {
     borrador = clave;
     borradorDesde = ahora;
@@ -575,10 +609,13 @@ export async function ponerAlDia(): Promise<void> {
       // Pudo salir su cuenta, o entrar otra, mientras se escribía.
       if (esDeOtra()) return;
       const nombres = nombresDeAhora();
-      const antes = contenido(guardado.lista);
-      const listo = !antes || borradorListo(antes, nombres);
+      // Si en esta página nadie eligió su personaje, no hay nada que preguntar.
+      const visten = VESTIDOR.lista && nombres.length >= 2 ? await losQueVisten(nombres) : [];
+      if (esDeOtra() || termino()) return;
+      const antes = contenido(guardado.lista), ropa = marcaDeLaRopa(visten);
+      const listo = !antes || borradorListo(antes, nombres, ropa);
       // Una lista sin sellar que nadie invitó a mirar no sale de la compu.
-      if ((app.frozen || guardado.invitada) && sePuedeSeguir() && listo && nombres.length >= 2 && guardado.lista?.h !== huellaDeLaLista(nombres) && !(await ponerLaLista(nombres))) return;
+      if ((app.frozen || guardado.invitada) && sePuedeSeguir() && listo && nombres.length >= 2 && !estaPuesta(nombres, ropa) && !(await ponerLaLista(nombres, visten))) return;
       if (guardado.mudar) {
         const r = await escribir(guardado.mudar, { ...(JSON.parse(guardado.escrito) as object), n: { i: guardado.pizarra.id, k: guardado.pizarra.clave } });
         if (r === null || termino()) return;
@@ -911,12 +948,12 @@ export function pedirElEnlace(op: Red = red, sola = false): Promise<string | nul
   naceInvitada = !sola;
   naciendo = (async () => {
     const nombres = nombresDeAhora(), alNacer = quienEsta(), van = salidas;
-    const h = huellaDeLaLista(nombres);
-    const lista = await crearHoja(hojaDeLaLista(nombres), red);
+    const h = huellaDeLaLista(nombres), visten = VESTIDOR.lista ? await losQueVisten(nombres) : [], c = marcaDeLaRopa(visten), suya = { h, ...(c ? { c } : {}) };
+    const lista = await crearHoja(hojaDeLaLista(nombres, visten), red);
     if (!lista) return null;
     // Puede nacer con el show en marcha o con el resultado a la vista: la pizarra dice eso, y no que todavía no salió.
     repetirLoQuePaso(app.frozen, avisos);
-    const que = contenido({ ...lista, h }, naceInvitada);
+    const que = contenido({ ...lista, ...suya }, naceInvitada);
     const pizarra = que && (await crearHoja(que, red));
     if (!que || !pizarra) {
       // Sin pizarra nadie llega a esa lista: no se deja guardada.
@@ -924,7 +961,7 @@ export function pedirElEnlace(op: Red = red, sola = false): Promise<string | nul
       return null;
     }
     const seFue = van !== salidas, de = seFue ? alNacer : quienEsta();
-    guardado = { corto: cortoDe(pizarra), pizarra, lista: { ...lista, h }, escrito: JSON.stringify(que), mudar: null, t: Date.now(), ...(naceInvitada ? { invitada: true } : {}), ...(de.length ? { de } : {}), ...(seFue ? { otra: true } : {}) };
+    guardado = { corto: cortoDe(pizarra), pizarra, lista: { ...lista, ...suya }, escrito: JSON.stringify(que), mudar: null, t: Date.now(), ...(naceInvitada ? { invitada: true } : {}), ...(de.length ? { de } : {}), ...(seFue ? { otra: true } : {}) };
     borradorEscrito = performance.now();
     anotar(que);
     escuchar();

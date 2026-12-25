@@ -28,7 +28,7 @@ import { fundirPremios } from "../../../premios-vivos/vivos";
 import { lugaresDeMeta } from "../../lugares-de-meta";
 import { aireHtml, ALTO_MICRO, bultoHtml, caja, chapaHtml, fondoHtml, letreroSvg, llamaHtml, PINTURAS, PLACA, placaHtml, ruedasHtml, siluetaSvg, sinLetrasHtml, stellarHtml, TECHO, u as en, VENTANILLA, type Placa } from "./bus";
 import { LETRERO } from "./medidas";
-import { MARGEN, pasar, traerElCerro } from "./paso";
+import { entre, fundido, MARGEN, pasar, traerElCerro, type Mover } from "./paso";
 import { corrido, hastaQueToque, inicioDeLaFrase, PASO_MS, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
 import { pedirElPrimero, pedirHoja, pedirLosDe, vaLaGrande } from "./imagenes";
 import { menosMovimiento } from "./red";
@@ -86,6 +86,8 @@ export const letrasDe = (nombre: string): number => +(Math.max(...nombre.split("
 const VUELVE_A_PEDIR = 6;
 /** Los planos del paisaje: cuántos segundos tarda en pasar la baldosa entera, como en `micro.css`. */
 const VUELTA = { lejos: 96, medio: 28 };
+/** Lo que tarda en entrar el nombre del primer lugar, con lo que espera antes. */
+const PRIMER_NOMBRE_MS = 720;
 /** Los nombres que entran en la lista del modo quieto. */
 const EN_LA_LISTA = 25;
 
@@ -104,14 +106,6 @@ function quieto(): boolean {
 function justo(tope = 4): boolean {
   const n = navigator as Navigator & { deviceMemory?: number };
   return (n.deviceMemory ?? 8) <= tope || (n.hardwareConcurrency || 8) <= tope;
-}
-const fundido = (de: number, a: number): Keyframe[] => [{ opacity: de }, { opacity: a }];
-/** Se va con un fundido, y al terminar ya no está. Con la pestaña escondida el fundido no corre y nunca avisa: a ese lo saca el final del paso. */
-function apagar(el: Element, cuadros: Keyframe[], opciones: KeyframeAnimationOptions): void {
-  el.toggleAttribute("data-va", true);
-  const va = el.animate?.(cuadros, { fill: "both", ...opciones });
-  if (va) va.onfinish = () => el.remove();
-  else el.remove();
 }
 /** Para mirarlo y sacarle fotos: `?espera=micro&lugar=uyuni` se queda en ese lugar. */
 function lugarPedido(): LugarId | null {
@@ -166,7 +160,16 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   /** Lo que se anima en cuanto esté todo en su lugar. */
   const pendientes: (() => unknown)[] = [], luego = (f: () => unknown): void => void pendientes.push(f);
   /** El paso de un lugar a otro, mientras dura: cómo dejarlo terminado ya. */
-  let terminarElPaso: (() => void) | null = null, finDelPaso = 0, entra: Animation | undefined;
+  let terminarElPaso: (() => void) | null = null, finDelPaso = 0;
+  /** Lo que se mueve en el paso, y cuánto dura. Todo arranca con él y termina con él. */
+  const delPaso: (Animation | undefined)[] = [];
+  let durando = 0;
+  const mover: Mover = (el, cuadros) => void delPaso.push(el?.animate?.(cuadros, { duration: durando || PRIMER_NOMBRE_MS, fill: "both" }));
+  /** Se va durante el paso. Lo saca el final, con lo demás y de una vez, también con la pestaña escondida, donde el fundido no corre. */
+  const apagar = (el: Element, cuadros: Keyframe[]): void => {
+    el.toggleAttribute("data-va", true);
+    mover(el, cuadros);
+  };
   /** El compás que suena. */
   let ritmo: Ritmo | null = null;
   /** Un equipo que apenas puede pasa de un lugar a otro con un fundido. */
@@ -233,26 +236,29 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     const destino = m.querySelector(".mi-destino");
     if (destino) destino.innerHTML = letreroSvg(LUGAR[lugar].nombre);
     // El reflejo se va con el agua.
-    for (const r of m.querySelectorAll(".mi-reflejo")) if (antes) luego(() => apagar(r, fundido(0.34, 0), { duration: dura * 0.45 })); else r.remove();
+    for (const r of m.querySelectorAll(".mi-reflejo")) if (antes) luego(() => apagar(r, fundido(0.34, 0, 0, 0.45))); else r.remove();
     if (antes && aire) {
       const suya = aire.cloneNode() as HTMLElement;
       suya.style.setProperty("--aire", antes);
       aire.after(suya);
       luego(() => {
-        apagar(suya, fundido(0.42, 0), { duration: dura });
-        aire.animate?.(fundido(0, 0.42), { duration: dura });
+        apagar(suya, fundido(0.42, 0));
+        mover(aire, fundido(0, 0.42));
       });
     }
     // Lo que el suelo le devuelve a la chapa, abajo: es la misma luz en la que está.
     m.style.setProperty("--aire", LUGAR[lugar].calle[0]);
-    m.style.setProperty("--faros", LUGAR[lugar].dia ? "0" : "1");
+    const faros = LUGAR[lugar].dia ? 0 : 1;
+    // Los faros se prenden y se apagan de a poco, medio segundo después de que empezó el paso.
+    if (antes && +m.style.getPropertyValue("--faros") !== faros) luego(() => mover(m.querySelector(".mi-luz"), fundido(1 - faros, faros, 500 / dura, Math.min(1, 2_300 / dura), "ease")));
+    m.style.setProperty("--faros", `${faros}`);
     const cual = cualMicro(caravana, Number(m.dataset.n)), color = cual % PINTURAS.length;
     // En el agua se ven el micro y su gente. Ningún logo va dado vuelta.
     if (!LUGAR[lugar].espejo) return;
     const reflejo = nodo(`<div class="mi-reflejo">${siluetaSvg(color)}${fondoHtml()}${asientosHtml(pasajerosDe(caravana, cual))}${llamaHtml()}${chapaHtml(color)}${sinLetrasHtml(color)}${ruedasHtml()}</div>`);
     m.prepend(reflejo);
     // Aparece cuando el agua ya pasó por debajo del micro: en la calle del lugar que se va no hay nada que refleje.
-    if (antes) luego(() => reflejo.animate?.(fundido(0, 0.34), { delay: dura * 0.5, duration: dura * 0.3, fill: "backwards" }));
+    if (antes) luego(() => mover(reflejo, fundido(0, 0.34, 0.5, 0.8)));
   }
 
   /** A cada quien le llega su muñeco apenas está hecho, también a quien se está asomando. */
@@ -421,21 +427,22 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     // Entra entero, como una palabra, cuando el lugar ya asoma. El de antes se va primero.
     // Las dos puntas van dichas y en píxeles: lo que se deja sin decir, o en letras, lo calcula la página en cada cuadro. Cinco unidades son un tercio de su letra.
     const a = (opacity: number, y: number): Keyframe => ({ opacity, translate: `0px ${y * u}px` });
-    if (!quieta) luego(() => entra = nombre.animate?.([a(0, 5), a(1, 0)], { duration: 520, delay: antes ? dura * 0.46 : 200, easing: "cubic-bezier(.2,.8,.3,1)", fill: "backwards" }));
+    const desde = antes ? 0.46 : 200 / PRIMER_NOMBRE_MS;
+    if (!quieta) luego(() => mover(nombre, entre(a(0, 5), a(1, 0), desde, antes ? desde + 520 / dura : 1, "cubic-bezier(.2,.8,.3,1)")));
     if (antes) {
       nombre.after(antes);
-      luego(() => apagar(antes, [a(1, 0), a(0, -5)], { duration: 420, delay: dura * 0.12 }));
+      luego(() => apagar(antes, entre(a(1, 0), a(0, -5), 0.12, 0.12 + 420 / dura)));
     }
     return antes ? viejo : null;
   }
   /** Arranca el paso entre dos lugares, con los micros ya en su sitio. */
   function empezarElPaso(viejo: HTMLElement, dura: number): void {
-    const alFinal = pasar(lugares, viejo, elPuesto() as HTMLElement, fila.querySelectorAll(".mi-micro > .mi-rueda > .mi-gira"), { ancho: W, u, e, dura, simple });
+    const alFinal = pasar(lugares, viejo, elPuesto() as HTMLElement, fila.querySelectorAll(".mi-micro > .mi-rueda > .mi-gira"), { ancho: W, u, e, simple }, mover);
     finDelPaso = window.setTimeout(() => terminarElPaso?.(), dura + 40);
     terminarElPaso = () => {
       terminarElPaso = null;
       window.clearTimeout(finDelPaso);
-      entra?.cancel();
+      for (const a of delPaso.splice(0)) a?.cancel();
       for (const el of [viejo, ...raiz.querySelectorAll("[data-va]")]) el.remove();
       alFinal();
     };
@@ -533,6 +540,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
 
   function poner(real: Momento, deGolpe: boolean): void {
     const m = alPulso(real), va = tramoDelLugar(real), id = fijo ?? lugarDe(ruta, va), otro = tramo !== va, dura = deGolpe || document.hidden ? 0 : (ritmo?.paso ?? PASO_MS), viejo = irA(id, dura);
+    durando = dura;
     tramo = va;
     const escena = escenaDe(caravana, m), cambia = puesta?.micro !== escena.micro || deGolpe;
     const saluda = !puesta || puesta.asiento !== escena.asiento || cambia;

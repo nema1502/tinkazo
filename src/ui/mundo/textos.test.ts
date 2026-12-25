@@ -85,6 +85,6 @@ describe("la hoja de estilos del mundo", () => {
     const sinCuadros = cuadros.reduce((s, [todo]) => s.split(todo).join(""), css);
     const selectores = (sinCuadros.match(/[^{};]+(?=\{)/g) ?? []).map((s) => s.trim()).filter((s) => s && !s.startsWith("@"));
     expect(selectores.length).toBeGreaterThan(150);
-    expect(selectores.filter((s) => !/\.mu-|\[data-mundo|\[data-mu-|\[data-ico="mezclar"\]/.test(s))).toEqual([]);
+    expect(selectores.filter((s) => !/\.mu-|\[data-mundo|\[data-mu-/.test(s))).toEqual([]);
   });
 });

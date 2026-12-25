@@ -1,13 +1,15 @@
-import { t } from "../i18n";
+import { enPausa, eventoEnUso, loAnotado } from "../evento-ahora/cual";
+import { getLang, t } from "../i18n";
 import { hojaDelEnlace, pizarraDeAhora } from "../juntos/sala";
 import { network } from "../stellar/config";
 import { aSorteoDelEvento, leerEventos } from "../ui/eventos";
 import { CAMBIO_EL_NOMBRE } from "./bandera";
 import { type ControlDeNombre, crearNombre } from "./campo";
 import { cartelDeCuantos } from "./cuantos";
-import { anotado, direccion, llevarSinFalta, nombreDe, seguir } from "./mio";
+import { anotado, deQueEs, direccion, llevarSinFalta, nombreDe, seguir } from "./mio";
 import { enElMomento } from "./momento";
 import { placaDe } from "./pieza";
+import { proponer } from "./reglas";
 
 /** El nombre y cuántos ya entraron, en las dos pantallas de la noche que se proyectan antes de sortear: invitar y la lista en grande. */
 const NOCHE = "noche";
@@ -15,12 +17,19 @@ const NOCHE = "noche";
 /** Lo que dura una noche. Un evento con su último sorteo de antes es otro, y su nombre no se propone para este. */
 const DURA_S = 12 * 60 * 60;
 let deHoy = "";
-/** Cómo se llama lo de hoy: el último evento de Mis sorteos, si todavía no tiene sorteos o si el último es de hoy. */
+/** Si la dirección de ese nombre ya abre los sorteos del evento (#854), la del vivo se propone distinta: una no le saca la suya a la otra. */
+const paraElVivo = (nombre: string): string => (deQueEs(proponer(nombre))?.startsWith("evento:") ? `${nombre} ${getLang() === "es" ? "en vivo" : "live"}` : nombre);
+/**
+ * Cómo se llama lo de hoy: el evento que se está usando en la herramienta o, sin uno, el último de Mis sorteos, si todavía no tiene sorteos o
+ * si el último es de hoy. El que se empezó en la herramienta otro día y quedó vacío no se propone.
+ */
 async function buscarElDeHoy(): Promise<void> {
-  const ev = leerEventos(network.name).at(-1);
+  const enUso = eventoEnUso(), { ahora, antes } = loAnotado(), deOtroDia = [ahora, antes].filter((e) => e && enPausa(e)).map((e) => e?.id);
+  if (enUso) return void (deHoy = paraElVivo(enUso.nombre));
+  const ev = leerEventos(network.name).filter((e) => e.sorteos.length > 0 || !deOtroDia.includes(e.id)).at(-1);
   const ultimo = ev?.sorteos.at(-1);
   const sorteo = ultimo ? await aSorteoDelEvento(ultimo.enlace, ultimo.ganadores) : null;
-  deHoy = ev && (!ultimo || Math.abs(Date.now() / 1000 - (sorteo?.sealedAt ?? 0)) < DURA_S) ? ev.nombre : "";
+  deHoy = ev && (!ultimo || Math.abs(Date.now() / 1000 - (sorteo?.sealedAt ?? 0)) < DURA_S) ? paraElVivo(ev.nombre) : "";
 }
 const nombreDelEvento = (): string => deHoy;
 

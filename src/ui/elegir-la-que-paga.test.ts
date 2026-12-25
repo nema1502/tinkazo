@@ -209,6 +209,19 @@ describe("Elegir mi cuenta de Google con la cuenta de otra persona guardada", ()
     expect(h.eligio).toBe(0);
   });
 
+  it("un aviso nuevo no se lleva la línea que devuelve a quien ganó a su código (issue 848)", async () => {
+    const { elegir } = await conLaAjenaGuardada();
+    const linea = Object.assign(document.createElement("div"), { className: "wallet-notice" });
+    linea.dataset.cobro = "oferta";
+    document.body.append(linea);
+    localStorage.setItem("tinkazo.pollar.ocupada.otra", String(Date.now()));
+    await elegir();
+    const { t } = await import("../i18n");
+    await hasta(() => expect(document.querySelector(".wallet-notice:not([data-cobro])")?.textContent).toContain(t("entrarEsperaUnSalir")));
+    expect(linea.isConnected).toBe(true);
+    linea.remove();
+  });
+
   it("con la cuenta que se eligió ya en la página, no la cierra", async () => {
     const { ui, elegir } = await conLaAjenaGuardada();
     await elegir();

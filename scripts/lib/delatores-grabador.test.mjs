@@ -53,6 +53,11 @@ describe("el guion del grabador", () => {
     expect(() => new Function(s)).not.toThrow();
   });
 
+  it("sabe cuándo se vio a quien ganó también con la cara nueva, donde el estadio no muestra su cartel", () => {
+    // Sin eso no medía ninguna semilla: todas quedaban como que no llegaban al ganador.
+    expect(grabador()).toMatch(/rec\.revelado === null && \(ds\.corona !== undefined \|\| /);
+  });
+
   it("engancha lo que ve la sala: la aplicación de PixiJS, el relator y el reloj", () => {
     const s = grabador();
     expect(s).toContain("globalThis.__PIXI_APP_INIT__");

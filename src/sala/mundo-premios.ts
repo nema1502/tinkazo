@@ -27,9 +27,11 @@ export async function montarPremios(
   lectura: { valor: unknown },
   cambios: Record<string, unknown> = DOLARES,
   variables: Record<string, string> = { CUENTA_DEL_PREMIO: "1" },
+  /** Lo que el sitio suma al pedido que crea la sala: `{ codigo: true }` si sabe abrir cada premio con su código. */
+  delSitio: Record<string, unknown> = {},
 ) {
   const mundo: MundoDeSala = await montarMundo({ DIFERIDA: "1", GOOGLE_CLIENT_ID: CLIENTE, ...variables });
-  const creada = await mundo.pedir("/v1/campana", { cuerpo: firmarParaLaPrueba(mundo.llavePrivada, campanaDePrueba(ahora, cambios)) });
+  const creada = await mundo.pedir("/v1/campana", { cuerpo: { ...firmarParaLaPrueba(mundo.llavePrivada, campanaDePrueba(ahora, cambios)), ...delSitio } });
   expect(creada.status).toBe(201);
   const sala = (await creada.json()) as SalaDeCampana;
   const ruta = (resto: string): string => `/v1/sala/${sala.id}${resto}`;
@@ -48,11 +50,13 @@ export async function montarPremios(
   }
   const orden = listaDeLaCampana(lineas);
   const sello = { listHash: Buffer.from(listHash(orden)).toString("hex"), count: 3, numWinners: 2, sorteado: false, organizador: null, ronda: RONDA };
-  async function sortear(): Promise<string[]> {
+  /** `antesDelResultado` corre con la lista ya sellada para `ronda`, antes de que el panel mande el resultado. */
+  async function sortear(ronda = RONDA, antesDelResultado = (): void => undefined): Promise<string[]> {
     expect((await poner("cerrada")).status).toBe(204);
-    lectura.valor = { sello, ganadores: null };
+    lectura.valor = { sello: { ...sello, ronda }, ganadores: null };
     expect((await poner("sellada", { sorteo: SORTEO })).status).toBe(204);
-    lectura.valor = { sello: { ...sello, sorteado: true }, ganadores: [2, 0] };
+    antesDelResultado();
+    lectura.valor = { sello: { ...sello, ronda, sorteado: true }, ganadores: [2, 0] };
     const guardo = await mundo.pedir(ruta("/campana/resultado"), { metodo: "PUT", cuerpo: { sorteo: SORTEO, comprobante: "/verificar.html?x=1" }, cabeceras: auth });
     expect(guardo.status).toBe(204);
     await mundo.esperarSegundoPlano();
@@ -83,5 +87,5 @@ export async function montarPremios(
   };
   const pedir = (resto: string, cuerpo?: unknown, cabeceras: Record<string, string> = auth) =>
     mundo.pedir(ruta(resto), { ...(cuerpo === undefined ? {} : { cuerpo }), cabeceras });
-  return { mundo, sala, lineas, sortear, dep, delPanel, dejar, mirar, pedir, fetchDeLaSala };
+  return { mundo, sala, lineas, sortear, dep, delPanel, dejar, mirar, pedir, fetchDeLaSala, llaveDeLinea };
 }

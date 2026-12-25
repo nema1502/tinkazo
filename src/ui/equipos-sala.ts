@@ -16,15 +16,20 @@ import { getLang, onLangChange, t } from "../i18n";
 import { type EquipoDeSala, type EstadoDeConexion, type Sala, cerrarSala, crearSala, escucharSala } from "../sala/cliente";
 import { cambiarEstadoEnSala, configurarRegistro, quitarEquipoEnSala } from "../sala/equipos";
 import { type NetworkName, accountUrl, hayModoOficial, network, txUrl } from "../stellar/config";
+import { enNavegadorDeApp } from "../navegador";
+import { aparatoDeAca, seOfrecen } from "../stellar/billeteras/catalogo";
 import { activeWallet } from "../stellar/wallet-lite";
 import { CUENTA_TAPADA, laCuentaYaSalio, tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { conLaSesionPropiaSinBilletera } from "./sesion-sin-billetera";
 import { type DatosDePantalla, type DepsDePantalla, type PantallaDelStand, crearPantallaDelStand } from "./pantalla-stand";
 import { pintarQr, precargarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { listaBloqueada, setList } from "./participants";
 import { avisarError } from "../errores/aviso";
 import { type Mandado, mandarTexto } from "./mandar";
 import { puedeCambiarDeModo } from "./modo-ui";
+import { desplazamiento } from "./desplazamiento";
+import { MOV, mover } from "./movimiento";
 
 /**
  * Los equipos con cupón, en la pantalla de quien organiza (Space Apps y parecidos). Detrás de la bandera
@@ -104,6 +109,8 @@ export interface DepsDelPanel {
   sorteos: (cuentas: readonly string[]) => Promise<LecturaDeSorteos | null>;
   activas: (cuentas: readonly string[]) => Promise<Map<string, boolean | null>>;
   leerCuenta: (cuenta: string) => Promise<Awaited<ReturnType<typeof leerCuenta>>>;
+  /** Si en este aparato anda alguna billetera. Sin esto se supone que sí. */
+  hayBilletera?: () => boolean;
   armar: (p: PedidoDeCupones) => Promise<TransaccionDeCupones>;
   aprobar: (xdr: string, origen: string) => Promise<Aprobacion>;
   /** Pone el texto en el cuadro de la lista. `false` si no pudo (la lista ya está sellada). */
@@ -140,8 +147,9 @@ export function depsReales(): DepsDelPanel {
     entrar: (volverA, conBilletera) => {
       // Mientras la página conserva la cuenta que ya salió no se abre otra encima: se dice qué hacer.
       if (tocaronLaCuentaQueSalio()) return;
-      void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, ...(conBilletera ? { otras: true } : {}) }));
+      void import("./wallet-ui").then((m) => m.openPicker({ volverA: volverA ?? document.getElementById("eq-abrir") ?? undefined, conDireccion: true, ...(conBilletera ? { paso: "billetera" as const } : { motivo: t("eqEntrarParaAbrir") }) }));
     },
+    hayBilletera: () => !enNavegadorDeApp(navigator.userAgent) && seOfrecen(aparatoDeAca(), network.name).length > 0,
     pasarAPrueba: () => import("./modo-ui").then((m) => m.pasarAModo("testnet")),
     puedePasarAPrueba: puedeCambiarDeModo,
     // En el mismo toque: el compartir del teléfono no espera a que baje otro archivo.
@@ -326,7 +334,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     `<p class="note" id="eq-google" data-ico="info"></p>` +
     `<div class="row">` +
     `<button class="ghost" type="button" id="eq-billetera" data-ico="persona"></button>` +
-    `<button class="ghost" type="button" id="eq-prueba" data-ico="registro"></button>` +
+    `<button class="ghost" type="button" id="eq-prueba" data-ico="registro" aria-describedby="eq-google"></button>` +
     `</div>` +
     `</div>` +
     // Cupones de otro registro con este mismo nombre: una línea clara y la acción para seguir con este registro. Informa y
@@ -594,6 +602,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
   /** Con la cuenta de Google en Oficial no se pueden dar cupones (`envio.ts`): se dice antes de abrir el registro. */
   const googleSinCupones = (): boolean => deps.cuentaDeGoogle?.() === true && !cuponesConLaCuentaDeGoogle(network.name);
 
+  /** Ya entró con Google, que acá no da cupones, y en este aparato no anda ninguna billetera: la ventana de entrar no tiene nada que le sirva. */
+  const entrarNoSirve = (): boolean => googleSinCupones() && deps.hayBilletera?.() === false;
+
   /** Si la cuenta abierta ahora es la de Google y es la cuenta del evento. */
   const sesionDeGoogleEs = (cuenta: string): boolean => deps.cuentaDeGoogle?.() === true && deps.cuentaDeLaSesion() === cuenta;
 
@@ -628,6 +639,15 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     if (!paso) aviso(tx("modeSwitchBlocked"));
   }
 
+  /** Lo que se puede hacer ya está dicho en su caja: el toque la trae a la vista, con el foco en su botón, que lee el porqué. */
+  function mostrarLaSalida(): void {
+    const caja = q("eq-google-caja"), prueba = q<HTMLButtonElement>("eq-prueba"), nota = q("eq-google");
+    caja.scrollIntoView({ block: "center", behavior: desplazamiento() });
+    mover(caja, "mira", [{ transform: "scale(1)" }, { transform: `scale(${MOV.z.salto})` }, { transform: "scale(1)" }], { dura: MOV.t.escena, curva: MOV.c.suave });
+    nota.tabIndex = -1;
+    (prueba.hidden || prueba.disabled ? nota : prueba).focus({ preventScroll: true });
+  }
+
   async function abrir(): Promise<void> {
     // La cuenta que se propuso sola pudo salir en otra pestaña sin que el panel se repinte: se mira de nuevo antes de usarla (#718).
     proponerLaCuenta();
@@ -636,8 +656,10 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const cuenta = q<HTMLInputElement>("eq-cuenta").value.trim();
     const elegido = raiz.querySelector<HTMLInputElement>('input[name="eq-modo"]:checked')?.value;
     // Sin cuenta abierta no hay de dónde mandar los cupones: primero se entra, y al volver la cuenta ya está puesta.
-    // Las billeteras (la lista con Varial), nunca otra ventana de Google del proveedor (issue 675).
-    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar(q("eq-abrir"), true);
+    // Quien ya entró con Google donde esa cuenta no da cupones va a las billeteras, nunca a otra ventana de Google (issue 675). Los demás, al
+    // primer paso, con todas las formas a la vista: en Prueba la de Google sirve.
+    if (!cuenta && !deps.cuentaDeLaSesion() && entrarNoSirve()) return mostrarLaSalida();
+    if (!cuenta && !deps.cuentaDeLaSesion() && deps.entrar) return deps.entrar(q("eq-abrir"), googleSinCupones());
     // Lo que falta está plegado: se abre para corregirlo.
     if (!esCuenta(cuenta)) q<HTMLDetailsElement>("eq-mas").open = true;
     if (!esCuenta(cuenta)) return aviso(tx(ES_CUENTA.test(cuenta) ? "eqErrCuentaCopiada" : "eqErrCuenta"));
@@ -810,6 +832,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     rechazada: "eqErrRechazada",
     "otra-red": "eqErrOtraRed",
     cancelada: "eqErrCancelada",
+    "firmo-otra": "eqErrFirmoOtra",
   };
 
   /** Si el error es de conexión (el navegador no llegó a la red); cualquier otro es un fallo nuestro y no se dice «sin conexión». */
@@ -1091,7 +1114,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const ajena = abierta && conGoogle && !deGoogleSinCupones;
     // Si ahora no se puede cambiar de modo, el botón de Prueba queda apagado y se dice por qué, antes de tocarlo.
     const bloqueado = !!deps.pasarAPrueba && deps.puedePasarAPrueba?.() === false;
-    const claveGoogle = deGoogleSinCupones ? "eqGoogleRegistro" : ajena ? "eqGoogleAjena" : "eqGoogleOficial";
+    // En el celular no anda ninguna billetera: un botón que abre la entrada sin ella no lleva a nada, y se dice desde dónde se hace.
+    const conBilletera = deps.hayBilletera?.() !== false;
+    const claveGoogle = deGoogleSinCupones ? "eqGoogleRegistro" : `${ajena ? "eqGoogleAjena" : "eqGoogleOficial"}${conBilletera ? "" : "Cel"}`;
     q("eq-google-caja").hidden = !conGoogle;
     // Si hay cupones de otro registro con este mismo nombre, se dice con una línea y una acción: seguir con este registro.
     const conCuponesPrevios = abierta && cuponesDeAntes === "a-la-vista";
@@ -1101,8 +1126,9 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     // La región viva se escribe solo si cambia, para que el lector de pantalla no lo repita en cada pintada.
     if (q("eq-antes-aviso").textContent !== textoAntes) q("eq-antes-aviso").textContent = textoAntes;
     q("eq-antes-ok").textContent = tx("eqCuponesDeAntesOk");
-    q("eq-google").textContent = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
-    q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones;
+    const notaDeGoogle = conGoogle ? [tx(claveGoogle), bloqueado ? tx("modeSwitchBlocked") : ""].filter(Boolean).join(" ") : "";
+    q("eq-google").textContent = notaDeGoogle;
+    q("eq-billetera").hidden = !deps.entrar || deGoogleSinCupones || !conBilletera;
     q("eq-billetera").textContent = tx(ajena ? "eqConectarConVarial" : "eqEntrarConVarial");
     // El nombre para el lector de pantalla va aparte del dibujo: el icono es decorativo (iconos.css).
     q("eq-billetera").setAttribute("aria-label", q("eq-billetera").textContent);
@@ -1115,7 +1141,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     const entrarConLaDelEvento = !!(abierta && config && !conGoogle && deps.entrar && deps.cuentaDeLaSesion() !== config.cuenta);
     q("eq-entrar-caja").hidden = !entrarConLaDelEvento;
     // Las notas se vuelven a escribir en cada pintada: lo que oye el lector de pantalla va aparte, y solo cuando cambia.
-    const loQueNoPuede = conGoogle ? q("eq-google").textContent ?? "" : entrarConLaDelEvento ? tx("eqErrEntrarConLaCuenta") : "";
+    const loQueNoPuede = conGoogle ? notaDeGoogle : entrarConLaDelEvento ? tx("eqErrEntrarConLaCuenta") : "";
     if (loQueNoPuede !== avisoDeCuenta) {
       avisoDeCuenta = loQueNoPuede;
       q("eq-cuenta-aviso").textContent = loQueNoPuede;
@@ -1129,7 +1155,7 @@ export function crearPanelDeEquipos(deps: DepsDelPanel): PanelDeEquipos {
     if (qrDe !== enlace) {
       qrDe = enlace;
       void deps.qr(q<HTMLImageElement>("eq-qr"), enlace);
-      q<HTMLImageElement>("eq-qr").setAttribute("aria-label", tx("eqQrAlt"));
+      seAgranda(q<HTMLImageElement>("eq-qr"), "anotarse");
     }
     q("eq-estado").textContent = tx(estadoRed === "en-vivo" ? "eqEnVivo" : estadoRed === "sondeo" ? "eqSondeo" : "eqConectando");
     q("eq-estado").dataset.estado = estadoRed;

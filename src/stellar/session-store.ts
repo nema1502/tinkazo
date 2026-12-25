@@ -1,20 +1,36 @@
 /**
  * Which kind of session the user had, so a reload does not log them out.
  *
- * Only the KIND is stored, never a key or address: the guest secret already
- * lives in its own localStorage entry and Freighter / Pollar own their state.
+ * Only the KIND is stored, never a key: the guest secret already lives in its
+ * own localStorage entry and Freighter / Pollar own their state. The other own
+ * wallets cannot say who signed in without opening something, so their name and
+ * public address are kept next to the kind and cleared with it.
  * Kept free of config/state imports so it runs under Node.
  */
 
-export type SessionKind = "guest" | "freighter" | "google";
+/** `freighter` is Varial. `billetera` is any other own wallet: which one, and its public address, are in `billeteras/recordar.ts`. */
+export type SessionKind = "guest" | "freighter" | "google" | "billetera";
 
-const KINDS: readonly SessionKind[] = ["guest", "freighter", "google"];
+const KINDS: readonly SessionKind[] = ["guest", "freighter", "google", "billetera"];
 
 const keyFor = (network: string): string => `tinkazo.session.kind.${network}`;
+
+export const billeteraFor = (network: string): string => `tinkazo.billetera.${network}`;
+
+/** The wallet's name and public address, or empty texts. */
+export function loadBilletera(network: string): [nombre: string, cuenta: string] {
+  try {
+    const [nombre = "", cuenta = ""] = (localStorage.getItem(billeteraFor(network)) ?? "").split(" ");
+    return [nombre, cuenta];
+  } catch {
+    return ["", ""];
+  }
+}
 
 export function saveSessionKind(kind: SessionKind, network: string): void {
   try {
     localStorage.setItem(keyFor(network), kind);
+    if (kind !== "billetera") localStorage.removeItem(billeteraFor(network));
   } catch {
     /* blocked storage: the session just will not survive a reload */
   }
@@ -32,6 +48,7 @@ export function loadSessionKind(network: string): SessionKind | null {
 export function clearSessionKind(network: string): void {
   try {
     localStorage.removeItem(keyFor(network));
+    localStorage.removeItem(billeteraFor(network));
   } catch {
     /* nothing to clear */
   }
@@ -53,7 +70,8 @@ export function pickRestore(i: RestoreInput): SessionKind | null {
     case "freighter":
       return i.freighterAllowed ? "freighter" : null;
     case "google":
-      return "google";
+    case "billetera":
+      return i.kind;
     default:
       return null;
   }

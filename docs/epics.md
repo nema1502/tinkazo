@@ -1218,8 +1218,8 @@ para hacer mi primer sorteo rápido y sin miedo de grabar algo por error.
 Resultado (2026-10-22): el diseño salió de tres propuestas y dos jueces; la regla y lo que mide cada auditor, en [ux.md](ux.md), "El primer sorteo y el tutorial".
 
 Criterios de aceptación:
-- **Dado** que llego a la portada sin cuenta, **cuando** toco "Entrar con Google y sortear", **entonces** voy directo a Google (sin la ventana de cuatro caminos) y al volver estoy en la herramienta. Sin Pollar o desde el navegador de una app, se abre la ventana, con el correo primero en el segundo caso. "Otras formas de entrar" abre la ventana de siempre.
-- **Dado** que abro la ventana de ingreso, **entonces** Google está primero y grande, el correo después, y la billetera y la cuenta de prueba plegadas en "Más formas de entrar"; en una pantalla táctil ningún campo toma el foco.
+- **Dado** que llego a la portada sin cuenta, **cuando** toco el botón grande, **entonces** se abre la ventana de entrar y al volver estoy en la herramienta. Desde el navegador de una app, la ventana dice cómo abrir el sitio en el navegador y deja entrar con el correo.
+- **Dado** que abro la ventana de entrar, **entonces** Google está primero y grande, y Correo y Billetera a la vista, sin nada plegado. Lo que no anda en ese aparato no se muestra, y ningún campo toma el foco hasta que elijo Correo.
 - **Dado** que estoy en la herramienta sin cuenta, **entonces** la cuenta es una línea con su botón secundario; mientras se retoma una sesión guardada dice "Retomando tu cuenta…" sin ofrecer entrar.
 - **Dado** que la lista está vacía, **entonces** lo único del color de la casa es "Pegar lista"; **cuando** la pego, el cuadro no se queda con el foco en el celular y lo único de color pasa a ser la tecla de sellar, que dice cuántos sella ("Sellar los 20 nombres"). Desde el 18 de diciembre de 2026 no lleva ninguna línea debajo: lo que se sella lo dice la tecla.
 - **Dado** que toco la tecla de sellar sin cuenta y entro, **entonces** veo "Ya entraste. Sellá tu lista de N personas." con el foco en el botón, y nada se sella solo.

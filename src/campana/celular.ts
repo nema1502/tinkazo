@@ -10,11 +10,10 @@
 import type { Lang } from "../idioma";
 import type { LecturaDelCelular, OrigenDelAviso } from "../stellar/wallet-pollar";
 import type { PantallasDePersona } from "./pantallas-persona";
-import type { MemoriaDelPlegado } from "./ganaste-dolares";
+import type { MemoriaDelAnuncio } from "./ganaste-dolares";
 import {
   actualizarElContador,
   latirAlDia,
-  parrafo,
   pintarAdentro,
   pintarHola,
   pintarTerminoSinResultado,
@@ -30,11 +29,12 @@ import type { Campana } from "./modelo";
 import {
   borrarMemoria,
   guardarMemoria,
+  leerAlmacen,
   leerMemoria,
   type MemoriaDeCampana,
 } from "./memoria";
 import { abrirLaComprobacion, cerrarLaComprobacion } from "./comprobar-abrir";
-import { paraSeguir, pintarAviso } from "./piezas";
+import { paraSeguir, parrafo, pintarAviso } from "./piezas";
 import {
   actualizarElContadorDeLaPrevia,
   COLORES,
@@ -68,6 +68,9 @@ export interface EstadoPublico extends DatosDeLaRonda {
   correo?: boolean;
   /** Si la sala guarda el perfil de quien se anota con Google. Una sala que no lo dice cuenta como que no. */
   perfil?: boolean;
+  /** Si con la lista cerrada quien se anotó puede volver a lo suyo entrando con su Google. Una sala que no lo dice cuenta como que no.
+   *  `premio`: la lista ya se borró, y vuelve solo quien ganó y todavía no recibió. */
+  vuelve?: true | "premio";
 }
 export interface EstadoPropio extends DatosDeLaRonda {
   fase: Fase;
@@ -166,6 +169,13 @@ export interface DepsDelCelular {
      * la entrada de la página no lo trae.
      */
     pantallas: PantallasDePersona;
+    /**
+     * Si quien organiza ya escribió el código de quien ganó (`codigo-visto.ts`). `null`: en esta campaña el código no se escribe.
+     * Sin esto (la demostración y la vista previa) no se pregunta.
+     */
+    visto?: () => Promise<boolean | "red" | null>;
+    /** Después de cada pintura, qué pantalla quedó: con la lista cerrada ofrece volver a entrar (`volver-con-google.ts`). */
+    alPintar?: (raiz: HTMLElement, pantalla: string) => void;
   };
   /**
    * Solo en una campaña de personas: si hay una entrada con Google en curso (la persona tocó el botón y su ventana todavía no
@@ -399,15 +409,6 @@ function guardarAvisada(sala: string, cuenta: string): void {
   }
 }
 
-/** El almacenamiento de esta pestaña, o null si el navegador lo bloquea. También lo usa la entrada de la página. */
-export function leerAlmacenDePestana(): Storage | null {
-  try {
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 /** Decide la pantalla, coordina las consultas y conserva solo el recuerdo permitido de la sala. */
 export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDelCelular {
   const acento = deps.campana.empresa.color;
@@ -459,11 +460,8 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   let previaAtrasada = false;
   /** Solo personas: la sala terminó con Ganaste a la vista. La pantalla sigue siendo esa, con el código que la página ya tenía. */
   let ganabaAlTerminar = false;
-  /**
-   * Solo personas: guarda si quien ganó dejó abierto el plegado de los dólares, para que el repintado de Ganaste no lo cierre, y
-   * cuándo festejó Ganaste, que es cuando empieza el anuncio.
-   */
-  const plegadoDeDolares: MemoriaDelPlegado = {};
+  /** Solo personas: guarda cuándo festejó Ganaste, que es cuando empieza el anuncio, y cómo va, para los repintados. */
+  const anuncioDeDolares: MemoriaDelAnuncio = {};
   /** La línea del límite del servicio de cuentas, bajada solo si hizo falta. */
   let limite: typeof import("./limite") | null = null;
   let cancelarIntervalo: (() => void) | null = null;
@@ -544,7 +542,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
   /**
    * Baja lo que Ganaste necesita para decir lo que corresponde, apenas se sabe que la cuenta lo pide: así, al llegar el
    * resultado, ya está. Con la cuenta sin protección o sin saberse, la línea de siempre alcanza y no se baja nada. En una campaña
-   * de personas con el premio en dólares se baja siempre: Ganaste dice a quién pasarle la dirección donde se reciben.
+   * de personas con el premio en dólares se baja siempre: Ganaste trae Recibir mi premio.
    */
   function prepararElPremio(): void {
     const dicho = lecturaVigente();
@@ -560,7 +558,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (desmontado || estado.pantalla !== "gano") return;
       // En una campaña de personas lo bajado solo suma lo de los dólares a Ganaste: se completa en su lugar, sin repintar, y el
       // papel picado de quien llegó a Ganaste antes que la descarga no se corta.
-      if (deps.persona) modulo.completarEnDolares(raiz, deps, plegadoDeDolares);
+      if (deps.persona) modulo.completarEnDolares(raiz, deps, anuncioDeDolares);
       else pintar();
     }, () => {
       // Sin red para bajarlo queda la línea de siempre, que es verdad en cualquier caso.
@@ -795,7 +793,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       cada: deps.cada,
       visible: deps.visible,
       enLinea: () => navigator.onLine !== false,
-      marca: leerAlmacenDePestana(),
+      marca: leerAlmacen("sessionStorage"),
       acciones,
       alIrse: (motivo) => {
         soltarLaTarjeta(false);
@@ -973,7 +971,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * falta preguntarle de nuevo al proveedor. Sin saber la cuenta, o sin cuenta (cerrar sesión), se olvida lo recordado.
    */
   function recordarLaCuenta(): void {
-    const almacen = leerAlmacenDePestana();
+    const almacen = leerAlmacen("sessionStorage");
     if (!almacen) return;
     const cuenta = lectura.cuenta;
     const datos = seSabeLaCuenta() ? lectura.datos : null;
@@ -1021,7 +1019,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     if (!deps.cuenta || lectura.cuenta === cuenta) return;
     reiniciarLaLectura();
     lectura.cuenta = cuenta;
-    const almacen = leerAlmacenDePestana();
+    const almacen = leerAlmacen("sessionStorage");
     const m = almacen ? await import("./recordada").catch(() => null) : null;
     if (desmontado || lectura.cuenta !== cuenta) return;
     lectura.datos = m && almacen ? m.cuentaRecordada(almacen, deps.sala, cuenta) : null;
@@ -1202,6 +1200,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     // Pintada la primera pantalla desde la que se llega al sorteo, el trozo de después se pide cuando el navegador quede libre:
     // así llega mucho antes de que cierre la lista y nunca le gana a la primera pintura.
     const p = estado.pantalla;
+    deps.persona?.alPintar?.(raiz, p);
     if (!despuesProgramado && (p === "lista" || p === "previa" || p === "hola" || p === "adentro")) {
       despuesProgramado = true;
       soltarLaCalma = cuandoQuedeLibre(() => {
@@ -1223,12 +1222,12 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
           ? { reintentar: { alHacer: () => void reintentarElCodigo(), estado: sinCodigo } }
           : {}),
       });
-      // En una campaña de personas con el premio en dólares: a quién pasarle la dirección, y qué hacer si no se tiene dónde recibir.
-      premio?.completarEnDolares(raiz, deps, plegadoDeDolares);
+      // En una campaña de personas con el premio en dólares: Recibir mi premio, terminado el anuncio.
+      premio?.completarEnDolares(raiz, deps, anuncioDeDolares);
       if (!estado.festejoGrandeHecho) {
         estado.festejoGrandeHecho = true;
         // El anuncio empieza acá: cómo cobrar lo cuenta desde este momento, aunque lo de los dólares baje después de un repintado.
-        plegadoDeDolares.festejo = deps.ahora();
+        anuncioDeDolares.festejo = deps.ahora();
         const seccion = raiz.querySelector<HTMLElement>("#cmp-estado");
         if (seccion) {
           festejar(seccion, {
@@ -1471,13 +1470,17 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     }
   }
 
-  const pedirResultado = (): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> => oRed(() => deps.resultado());
+  const pedirResultado = (): Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red"> => oRed(async () => {
+    const r = await deps.resultado();
+    // La sala puede haber borrado el comprobante ya: el que esta página tenía sigue sirviendo.
+    if (r && r !== "red") estado.comprobante = r.comprobante ?? estado.comprobante;
+    return r;
+  });
 
   async function mostrarSorteoPublico(): Promise<void> {
     const vale = alSalir();
-    const resultado = await pedirResultado();
+    await pedirResultado();
     if (!vale()) return;
-    if (resultado && resultado !== "red") estado.comprobante = resultado.comprobante;
     ir("sorteada");
   }
 
@@ -1531,12 +1534,11 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
    * las elegidas.
    */
   async function aplicarResultado(
-    resultado: { ganadoras: string[]; comprobante: string | null },
+    resultado: { ganadoras: string[] },
     propio: EstadoPropio | null,
   ): Promise<void> {
     if (desmontado) return;
     const avisadoAntes = estado.avisado;
-    estado.comprobante = resultado.comprobante;
     if (propio) estado.avisado = propio.avisado === true;
     // En una campaña de personas solo la sala sabe si esta persona ganó, y solo si la llave de este celular sigue siendo la de su
     // fila (anotada desde otro celular, la fila pasó a la llave del otro). Sin esa certeza nunca se dice que no ganó: quien ya
@@ -1553,7 +1555,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
     guardar({
       fase: "sorteada",
       resultado: gano ? "gano" : "otra",
-      comprobante: resultado.comprobante,
+      comprobante: estado.comprobante,
     });
     if (gano) {
       ir("gano");
@@ -1601,7 +1603,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       const sinLista = resultado === "red" || resultado === null;
       // En una campaña de personas la lista de elegidas no decide nada: ya dijo la sala si esta persona ganó. Sin ella la pantalla sale igual.
       if (!vale() || (sinLista && !deps.persona)) return;
-      await aplicarResultado(sinLista ? { ganadoras: [], comprobante: estado.comprobante } : resultado, propio);
+      await aplicarResultado(sinLista ? { ganadoras: [] } : resultado, propio);
       return;
     }
     anotarLaRonda(propio);
@@ -1991,7 +1993,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
       if (temporizadorAlta !== null) window.clearTimeout(temporizadorAlta);
       if (temporizadorRefresco !== null) window.clearTimeout(temporizadorRefresco);
       window.clearTimeout(relojDelTrozo);
-      window.clearTimeout(plegadoDeDolares.reloj);
+      window.clearTimeout(anuncioDeDolares.reloj);
       soltarLaCalma?.();
     },
   };

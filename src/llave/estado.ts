@@ -23,6 +23,9 @@
  *   alguna no se le registra otra sin que la pantalla le haya pedido borrarla. A otra persona en el mismo navegador no se le
  *   muestra ni se le pide nada, y su anotación no pisa la de la otra. Una anotación de antes, sin sujeto, no se le muestra a
  *   nadie y queda hasta que vence. Con más de 7 días cada una se descarta.
+ * - `tinkazo.llave.<red>.unidas`: de cada Google que el portero dijo que abre la cuenta de un correo, el resumen de ese Google y el de la
+ *   cuenta. Solo los dos resúmenes (`sujeto`), hasta 12. Con un token recién salido de Google, el sitio sabe así de qué cuenta es antes
+ *   de mandarlo, y no toma por ajena una creación a medias de la misma persona.
  * - `tinkazo.llave.<red>.preparando`: que una pestaña está preparando el aparato (el RP ID, la hora y un id al azar de esa
  *   preparación). Se escribe antes de pedir el registro, se renueva con un latido y se borra al terminar o al dejar la página:
  *   otra pestaña no arranca otra ceremonia mientras tanto. Una de más de un minuto no cuenta. El mismo id va al almacén de
@@ -73,7 +76,7 @@ export const VIDA_DE_LA_CREACION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Cuánto en el futuro puede estar la hora de algo guardado (un reloj que se corrió) antes de tomarlo por roto. */
 const ADELANTO_TOLERADO_MS = 24 * 60 * 60 * 1000;
 
-export const claveDe = (red: NombreDeRed, que: "cuentas" | "desbloqueo" | "ahora-no" | "creacion" | "huerfana" | "preparando" | "sesion"): string => `tinkazo.llave.${red}.${que}`;
+export const claveDe = (red: NombreDeRed, que: "cuentas" | "desbloqueo" | "ahora-no" | "creacion" | "huerfana" | "preparando" | "sesion" | "unidas"): string => `tinkazo.llave.${red}.${que}`;
 
 const almacenDelNavegador = (): AlmacenLocal | null => {
   try {
@@ -226,6 +229,44 @@ export function creacionValida(x: unknown): CreacionGuardada | null {
     ...(esSujeto(o.sujeto) ? { sujeto: o.sujeto } : {}),
     ...(esMarca(o.dueno) ? { dueno: o.dueno } : {}),
   };
+}
+
+/** Cuántas uniones de un Google con la cuenta de un correo se recuerdan por red: con más, se deja la más vieja. */
+const MAX_UNIDAS = 12;
+
+function unidasEscritas(red: NombreDeRed, almacen: AlmacenLocal | null): Array<[google: string, cuenta: string]> {
+  try {
+    const o: unknown = JSON.parse(leer(almacen, claveDe(red, "unidas")) ?? "[]");
+    return Array.isArray(o) ? o.filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && x.every(esSujeto)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Lo que dijo el portero al aceptar un Google: el sujeto de la cuenta que abre, si se unió a la de un correo, o nada, y entonces abre la
+ * suya. Lo de antes de ese Google se reemplaza: una unión también se deshace.
+ */
+export function anotarUnida(red: NombreDeRed, google: string | null, cuenta: string | undefined, almacen: AlmacenLocal | null = almacenDelNavegador()): void {
+  if (!esSujeto(google)) return;
+  const antes = unidasEscritas(red, almacen);
+  const otras = antes.filter(([g]) => g !== google);
+  const quedan = (esSujeto(cuenta) && cuenta !== google ? [...otras, [google, cuenta] as [string, string]] : otras).slice(-MAX_UNIDAS);
+  if (antes.length > 0 || quedan.length > 0) escribir(almacen, claveDe(red, "unidas"), quedan.length ? JSON.stringify(quedan) : null);
+}
+
+/**
+ * El portero dijo `falta-codigo`: ese Google ya no abre la cuenta de un correo. Se borra la marca y, si con él se estaba siguiendo una
+ * creación, queda a nombre de ese Google: con el de la cuenta de antes nadie la volvería a reconocer.
+ */
+export function olvidarUnida(red: NombreDeRed, google: string | null, almacen: AlmacenLocal | null = almacenDelNavegador(), creacion?: CreacionGuardada): void {
+  anotarUnida(red, google, undefined, almacen);
+  if (google !== null && creacion && creacion.sujeto !== google) guardarCreacion(red, { ...creacion, sujeto: google }, almacen);
+}
+
+/** El sujeto de la cuenta que abre ese Google, según lo último que dijo el portero en este aparato: el de la cuenta de un correo o el suyo. */
+export function sujetoDeLaCuenta(red: NombreDeRed, google: string | null, almacen: AlmacenLocal | null = almacenDelNavegador()): string | null {
+  return unidasEscritas(red, almacen).find(([g]) => g === google)?.[1] ?? google;
 }
 
 /** De cuántas personas se guarda su creación a medias, por red: con más, se deja la más vieja. */

@@ -39,13 +39,13 @@ export const MEDIDAS = {
  * Lo mismo con la cara nueva entera (`VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO` en 1), que es otro HTML con otras hojas. La
  * portada pesa más que la de siempre porque comparte página con la herramienta y lleva las dos hojas y los textos de las dos. Las de
  * lectura pesan hasta un 40 % menos: por eso tienen su propia medida, que si no podrían engordar 25 KB sin que nadie se entere. Medidas
- * el 23 de diciembre de 2026.
+ * el 23 de diciembre de 2026. Juegos, el 24: al final lleva el botón de tres guías del blog, en los dos idiomas.
  */
 export const MEDIDAS_CARA_NUEVA = {
   "como-funciona.html": 45626,
   "historia.html": 41237,
   "index.html": 698596,
-  "juegos.html": 42569,
+  "juegos.html": 44010,
   "marca.html": 97955,
   "precios.html": 40834,
   "ruleta-de-nombres.html": 46346,

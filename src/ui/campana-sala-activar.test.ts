@@ -54,7 +54,7 @@ interface Mundillo {
   /** Lo que se hizo, en orden: pagar, activar, entrar. */
   hecho: string[];
   pedidos: PedidoDePagoDeComision[];
-  activaciones: { texto: string; sesion: string }[];
+  activaciones: { texto: string; sesion: string; pagos?: readonly string[] }[];
   cargas: string[];
   alCerrarLaCarga: (() => void) | null;
   /** Lo que contesta la sala a activar, en orden. Sin nada, firma. */
@@ -255,6 +255,41 @@ describe("un borrador sin firma", () => {
     await suelta(10);
     const enviado = JSON.parse(x.activaciones[0]?.texto ?? "{}") as { organizadora?: string };
     expect(enviado.organizadora).toBe(ORIGEN);
+  });
+
+  it("si la campaña ya se activó con otro horario, lo dice, no reintenta sola y ofrece escribirle a Tinkazo", async () => {
+    const x = armar();
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    x.respuestas.push(falla("otra-hora"));
+    boton(p, "Pagar 2,40").click();
+    await suelta(10);
+    expect(texto(p, "#cpo-h")).toBe("Esta campaña ya se activó con otro horario");
+    expect(texto(p, "#cpo-linea")).toMatch(/^Tu pago está a salvo\. La campaña con la hora de antes sigue en Tus campañas, lista para usar\. Para cambiarle la hora, escribinos a hola@tinkazo\.app con el código \d+\.$/u);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Escribir a Tinkazo"]);
+    boton(p, "Escribir a Tinkazo").click();
+    expect(x.irA[0]).toMatch(/^mailto:hola@tinkazo\.app\?subject=/u);
+    expect(x.activaciones).toHaveLength(1);
+  });
+
+  it("al activar le dice a la sala con qué transacciones pagó, también después de recargar la página", async () => {
+    const x = armar();
+    const p = nuevoPanel(x.m);
+    await eligiendo(x, p);
+    x.respuestas.push(falla("sin-fondos"));
+    boton(p, "Pagar 2,40").click();
+    await suelta(10);
+    // La que mandó y la que quedó anotada como la suya.
+    const suyos = ["a".repeat(64), "b".repeat(64)];
+    expect(x.activaciones[0]?.pagos).toEqual(suyos);
+    p.detener();
+    document.body.innerHTML = "";
+    const otra = armar({ red: { tipo: "sin-consulta" } });
+    otra.m.deps.almacen = x.m.almacen;
+    const q = nuevoPanel(otra.m);
+    await eligiendo(otra, q);
+    await suelta(10);
+    expect(otra.activaciones[0]?.pagos).toEqual(suyos);
   });
 
   it("uno de otra red, ya anotado o con contrato no se acepta antes de cobrar", async () => {

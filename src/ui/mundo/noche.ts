@@ -11,13 +11,13 @@ import { network } from "../../stellar/config";
 import { paraMostrar } from "../../equipos/etiquetas";
 import { newDraw, retomarElResultado, type LoQueSeDeja } from "../draw";
 import { juegoParaVerDeNuevo, resumeFrozen, setGame, unfreeze } from "../freeze";
-import { laPropiaDe } from "../history";
+import { laOtraDe } from "../misma-persona";
 import { elDeTodos, retomarElDeTodos } from "../juego-por-premio";
 import { premioDeLugarEn } from "../lugares-de-meta";
 import { apartarLaNoche, CLAVE_DE_LA_NOCHE, esDeLaCuenta, terminada, traerLaApartada } from "../noche-guardada";
 import { ordenDeMuestra } from "../orden-de-premios";
 import { parseNames, setList } from "../participants";
-import { crearGentio, type Gentio } from "../show/gentio";
+import { laGenteDe, type Gentio } from "../show/gentio";
 import { ESCENA_LISTA, pantallaDelShow } from "../show/enganche";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
@@ -77,13 +77,10 @@ let pila: Paso[] = [];
 /** Mientras un resultado vuelve a su lugar, lo que se deja no se anota. */
 let volviendo = false;
 
-const gentios = new WeakMap<Frozen, { idioma: string; g: Gentio; nombres: string[] }>();
+/** Su gente, siempre como se la ve en los demás lados: si alguien cambia de personaje, acá también (`laGenteDe` la recuerda y la vuelve a armar). */
 function gentioDe(f: Frozen): { g: Gentio; nombres: string[] } {
-  const idioma = document.documentElement.lang, ya = gentios.get(f);
-  if (ya?.idioma === idioma) return ya;
-  const nombres = paraMostrar(f.names), nuevo = { idioma, nombres, g: crearGentio(nombres, modesVisible()) };
-  gentios.set(f, nuevo);
-  return nuevo;
+  const nombres = paraMostrar(f.names);
+  return { nombres, g: laGenteDe(nombres) };
 }
 
 /** Los premios de un sorteo en el orden en que salen, con quién ganó los que ya se vieron. */
@@ -239,6 +236,7 @@ function ponerElSello(f: Frozen): boolean {
   if (app.frozen?.listHash !== f.listHash || app.frozen.ts !== f.ts) return false;
   if (f.sinCuenta) app.frozen.sinCuenta = true;
   if (f.selladaConLlave) app.frozen.selladaConLlave = true;
+  if (f.evento !== undefined) app.frozen.evento = f.evento;
   return true;
 }
 
@@ -340,20 +338,6 @@ function llegoDeOtraPagina(): boolean {
   if (como?.type !== "navigate" || !document.referrer) return false;
   const de = new URL(document.referrer);
   return de.origin === location.origin && de.pathname !== location.pathname;
-}
-
-/**
- * La otra dirección de la misma persona: la de su sesión de Tinkazo o la de la cuenta del proveedor a la que siguió desde ella
- * (`../history.ts`). O null.
- */
-function laOtraDe(cuenta: string): string | null {
-  // Adentro del literal: afuera, el ingreso propio viaja en un armado sin su bandera.
-  if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") {
-    if (!cuenta.startsWith("tk:")) return laPropiaDe(cuenta);
-    const delProveedor = laCuentaDelProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
-    return delProveedor !== null && laPropiaDe(delProveedor) === cuenta ? delProveedor : null;
-  }
-  return null;
 }
 
 /** `esDeLaCuenta`, con las dos direcciones de una persona como una sola. */

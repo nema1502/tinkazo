@@ -20,6 +20,8 @@ vi.mock("./logo-ventana", async () => {
   await h.puerta;
   return { abrir: () => void h.abiertas++, traer: () => undefined };
 });
+// Acá hay una marca puesta: sin ella el cuadro no está (logo-solo-con-marca.test.ts).
+vi.mock("../marca-de-empresa/puesta", () => ({ conLogoALaMano: () => true, alCambiarLaMarca: () => () => undefined }));
 vi.mock("../logo-guardado", () => ({
   logoActual: () => null,
   puestoPerdido: () => false,

@@ -7,6 +7,7 @@ import { planDelEquipo, urlDeCuenta } from "../stellar/cuenta-config";
 import { botonPrincipal, abrirDialogo, copiar, lineaDeEstado } from "./dialogo";
 import { con, fechaLarga } from "./monedas-vista";
 import { pintarQr } from "./qr";
+import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 
 /**
@@ -19,7 +20,7 @@ import { avisarError } from "../errores/aviso";
  *
  * Lo que dice el texto público es lo que hace el código hoy: el plan queda anotado en la cuenta por 30 días, regala 50
  * monedas y sube el cupo del portero a 50 sellos por mes (`workers/patrocinio` lo averigua en `workers/cuenta`; el
- * panel muestra "te quedan N" con ese cupo). El logo ya se puede poner gratis, y el nombre del equipo en el show figura
+ * panel muestra "te quedan N" con ese cupo). El logo ya se puede poner, y el nombre del equipo en el show figura
  * como "próximamente": no se promete lo que el código no hace.
  */
 
@@ -35,7 +36,7 @@ export function abrirPlan(o: { address: string; vence?: number | null; onActivo?
   d.cuerpo.innerHTML =
     `<p class="saldo-lead"><b>${esc(t("planLead"))}</b></p>` +
     `<section class="acct-sec" aria-labelledby="plan-inc-h"><h3 class="kicker" id="plan-inc-h">${esc(t("planIncluye"))}</h3>` +
-    `<ul class="plan-lista"><li>${esc(t("planI1"))}</li><li>${esc(t("planISorteos"))}</li><li>${esc(t("planI2"))}</li><li>${esc(t("planI3"))}</li></ul>` +
+    `<ul class="plan-lista"><li>${esc(t("planI1"))}</li><li>${esc(t("planISorteos"))}</li><li>${esc(t("planI2"))}</li></ul>` +
     `<p class="note">${esc(t("planPronto"))}</p></section>` +
     `<section class="acct-sec" aria-labelledby="plan-paga-h"><h3 class="kicker" id="plan-paga-h">${esc(t("planPaga"))}</h3>` +
     `<p class="kicker plan-et">${esc(t("planCuenta"))}</p><code class="saldo-dir" data-plan="cuenta">${esc(config.cuenta)}</code>` +
@@ -48,6 +49,7 @@ export function abrirPlan(o: { address: string; vence?: number | null; onActivo?
   const copiarBtn = d.cuerpo.querySelector<HTMLButtonElement>('[data-plan="copiar"]');
   copiarBtn?.addEventListener("click", () => void copiar(copiarBtn, texto, t("planCopiarTodo")));
   const qr = d.cuerpo.querySelector<HTMLImageElement>('[data-plan="qr"]');
+  seAgranda(qr, "pagar");
   if (qr) void pintarQr(qr, enlace, 176).then((ok) => ok || qr.remove());
 
   const estado = lineaDeEstado();

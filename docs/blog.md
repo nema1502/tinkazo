@@ -140,7 +140,7 @@ Están en `src/blog/piezas.css`, que traen las dos hojas. Se escriben igual en t
 
 Las cuatro fotos de los juegos con toda su gente están en `public/blog/juegos/` (`wheel`, `sapo`, `bolillas` y `trompo`), en 1280 por 720 y, con `-640`, en la mitad.
 
-**Los archivos para bajar** viven en `public/descargas/`, nunca adentro de `/blog/`. No salen en los buscadores (`vercel.json`): el que tiene que salir es la guía. Una prueba mira que cada uno exista y que ninguno quede sin su guía.
+**Los archivos para bajar** viven en `public/descargas/`, nunca adentro de `/blog/`. No salen en los buscadores (`vercel.json`): el que tiene que salir es la guía. Una prueba mira que cada uno exista y que ninguno quede sin su guía. Uno de varias hojas pide a la impresora una sola cara (`/Duplex /Simplex` en su `/ViewerPreferences`), y su guía lo dice.
 
 ### Los textos para copiar y mandar
 
@@ -172,7 +172,7 @@ Si el navegador no deja copiar, el texto queda en un cuadro y ya elegido. Lo que
 
 ### Los papelitos con nombres
 
-Una parte con `data-papelitos` toma los nombres que se pegan y arma una hoja en PDF para recortar, ahí mismo y sin mandar nada (`src/blog/papelitos.ts`). Lleva un `<textarea>` con su `<label>`, un `<canvas role="img">` con la vista de la primera hoja, un `<a data-bajar href="/descargas/...">` y un `<p data-estado role="status">`. Sin código la tecla baja la hoja en blanco. Lee la lista como la herramienta: uno por renglón o con comas, y saca los números si vino numerada.
+Una parte con `data-papelitos` toma los nombres que se pegan y arma una hoja en PDF para recortar, ahí mismo y sin mandar nada (`src/blog/papelitos.ts`). Lleva un `<textarea>` con su `<label>`, un `<canvas role="img">` con la vista de la primera hoja, un `<a data-bajar href="/descargas/...">` y un `<p data-estado role="status">`. Sin código la tecla baja la hoja en blanco. Lee la lista como la herramienta: uno por renglón o con comas, y saca los números si vino numerada. Quien después toca un botón que abre la herramienta (`data-a-la-herramienta`) la encuentra con esos nombres ya puestos, sin salir de su aparato, salvo que ahí ya estuviera armando otra lista.
 
 Un elemento con `data-escena` se mueve cuando aparece en la pantalla: tiene la clase `viva`, y la de la primera escena va escrita en el archivo. El movimiento cuelga de esa clase, dentro de `prefers-reduced-motion: no-preference`, usa solo `transform` y `opacity`, y termina en menos de cinco segundos. Sin movimiento, el dibujo tiene que contar lo mismo.
 

@@ -11,13 +11,16 @@
 import { verificarCuentaDeCampanas } from "./activar";
 import type { DepsDeCuenta, RespuestaDeActivar } from "./activar";
 import type { FichaDeCampana, FilaDeLaLista, PreparacionDeToma } from "./activar-cupos";
-import { ESPERA_RESERVA_MS, ES_EVENTO_CAMPANA } from "./campana";
+import { ESPERA_RESERVA_MS, ES_EVENTO_CAMPANA, VIDA_CAMPANA_MS } from "./campana";
 import type { Fase } from "./campana";
+import { VIDAS_DE_ESPERA } from "./premio-siete-dias";
 
 /** El pedido de estas rutas pesa poco: la sesión mide hasta 4.096 caracteres. */
 export const MAX_CUERPO_TUS_CAMPANAS = 6_000;
 /** Cuántas campañas trae la lista como mucho. */
 export const MAX_CAMPANAS_EN_LA_LISTA = 20;
+/** Lo más que puede vivir una sala desde que se crea: sus 24 horas, y lo que un premio espera a su persona desde el sorteo. */
+const LO_MAS_QUE_VIVE_UNA_SALA_MS = (VIDAS_DE_ESPERA + 1) * VIDA_CAMPANA_MS;
 
 /** Las dos rutas atienden solo con la variable en "1". Cambiarla es publicar otra vez: no es un botón para un evento en curso. */
 export function tusCampanasPrendido(env: { TUS_CAMPANAS?: string }): boolean {
@@ -117,25 +120,29 @@ export interface CampanaDeLaLista {
   total?: number;
 }
 
-const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 1, terminada: 2 };
+const ORDEN: Record<EstadoDeLaCampana, number> = { viva: 0, activada: 1, terminada: 3 };
+/** Una ya sorteada sigue viva unos días si falta un premio: va después de las que están por empezar, así no las saca de la vista. */
+const YA_SORTEADA = 2;
+const lugarDe = (c: CampanaDeLaLista): number => (c.estado === "viva" && c.fase === "sorteada" ? YA_SORTEADA : ORDEN[c.estado]);
 
 /**
  * `POST /v1/mis-campanas`. El estado se calcula en este orden y la sala viva siempre gana: `viva` si el evento tiene una sala
  * viva cuya organizadora es esta cuenta (con su fase y cuántas personas hay), `terminada` si el evento se selló o no hay sala
  * viva y el cierre ya pasó, y `activada` si no hay sala viva y el cierre está por delante. Una sala viva que nombra a otra
- * cuenta, o a ninguna, no sale. Primero las vivas, después las activadas por hora de apertura y al final las terminadas, las
- * más nuevas primero. Hasta 20. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
+ * cuenta, o a ninguna, no sale. Primero las vivas, después las activadas por hora de apertura, las vivas ya sorteadas y al final las
+ * terminadas, las más nuevas primero. Hasta 20, más las ya sorteadas que quedaron después. Nunca devuelve el texto firmado, la firma, el id de la sala ni su token.
  */
 export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<RespuestaDeActivar> {
   const quien = await verificarCuentaDeCampanas(sesion, "listado", d.verificar);
   if (!quien.ok) return quien.respuesta;
   await d.barrer();
   const filas = await d.cupos.campanasDeCuenta(quien.cuenta);
-  // Las salas que pueden estar vivas son las creadas en las últimas 24 horas: se miran las 20 más nuevas, en paralelo.
+  // Una sala vive 24 horas, y una ya sorteada puede esperar un premio 7 días más (`premio-siete-dias.ts`): se miran, en paralelo, las 20 más
+  // nuevas y todas las que todavía pueden estar esperando. Una cuenta tiene hasta 50 campañas.
   const conSala = filas
     .filter((f): f is FilaDeLaLista & { sala: string } => f.sala !== null)
     .sort((a, b) => (b.salaEnMs ?? 0) - (a.salaEnMs ?? 0))
-    .slice(0, MAX_CAMPANAS_EN_LA_LISTA);
+    .filter((f, i) => i < MAX_CAMPANAS_EN_LA_LISTA || (f.salaEnMs ?? 0) > d.verificar.ahora - LO_MAS_QUE_VIVE_UNA_SALA_MS);
   const resumenes = new Map<string, ResumenDeSala>();
   await Promise.all(
     conSala.map(async (f) => {
@@ -154,10 +161,11 @@ export async function listarCampanas(sesion: string, d: DepsDeTus): Promise<Resp
     lista.push({ ...base, estado: f.sellado || f.cierraMs <= d.verificar.ahora ? "terminada" : "activada" });
   }
   lista.sort((a, b) => {
-    if (a.estado !== b.estado) return ORDEN[a.estado] - ORDEN[b.estado];
+    if (lugarDe(a) !== lugarDe(b)) return lugarDe(a) - lugarDe(b);
     return a.estado === "terminada" ? b.sorteoMs - a.sorteoMs : a.abreMs - b.abreMs;
   });
-  return { estado: 200, cuerpo: { campanas: lista.slice(0, MAX_CAMPANAS_EN_LA_LISTA) } };
+  // La que espera un premio va siempre, también después de las 20: sin su fila, esa persona se queda sin recibirlo.
+  return { estado: 200, cuerpo: { campanas: lista.filter((c, i) => i < MAX_CAMPANAS_EN_LA_LISTA || lugarDe(c) === YA_SORTEADA) } };
 }
 
 /* -------------------------------------------------------------------- usar en esta compu */

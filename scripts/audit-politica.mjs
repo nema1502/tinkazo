@@ -48,6 +48,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
+import { HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
 import { leerVercel } from "./lib/politica-de-guiones.mjs";
 import { servirComoVercel } from "./lib/servidor-vercel.mjs";
@@ -405,16 +406,14 @@ async function principal() {
             notas.push("sin el botón Entrar");
             return;
           }
-          const abierta = await page.waitFor("document.querySelector('.login-opt')", 15_000);
-          if (abierta.ok && (await page.eval("document.querySelector('.login-otras')?.getAttribute('aria-expanded') === 'false'"))) await clicReal(page, ".login-otras");
+          await page.waitFor(HAY_VENTANA_JS, 15_000);
           await sleep(800);
           const v = JSON.parse(
             await page.eval(`JSON.stringify({
-              formas: [...document.querySelectorAll('.login-opt')].filter((o) => o.getClientRects().length).map((o) => ({ dice: o.querySelector('span')?.textContent, icono: (() => { const s = o.querySelector('svg')?.getBoundingClientRect(); return !!s && s.width > 8 && s.height > 8; })() })),
-              correo: !!document.querySelector('#login-mail')?.getClientRects().length,
+              formas: [...document.querySelectorAll('.ent-velo :is(.login-google, .ent-goo-lugar iframe, [data-ir], [data-cuenta-de-prueba])')].filter((o) => o.getClientRects().length).map((o) => ({ dice: o.textContent.trim() || 'Google', icono: (() => { const s = o.querySelector('svg, img')?.getBoundingClientRect(); return !!s && s.width > 8 && s.height > 8; })() })),
             })`),
           );
-          notas.push(`${v.formas.map((f) => `${f.dice}${f.icono ? "" : " SIN ÍCONO"}`).join(", ")}${v.correo ? ", el correo" : ""}`);
+          notas.push(`${v.formas.map((f) => `${f.dice}${f.icono ? "" : " (sin ícono)"}`).join(", ")}`);
         },
       });
       // La foto llega con la sesión de quien entró: acá se pide una de verdad de ese mismo servicio, como la pide la cabecera.
@@ -497,10 +496,9 @@ async function principal() {
           const seVe = (id) => `getComputedStyle(document.getElementById('${id}')).display !== 'none'`;
           await page.waitFor("document.querySelector('#wallet-box .cuenta-chip')", 20_000);
           await clicReal(page, "#wallet-box .cuenta-chip");
-          await exigir("la ventana para entrar", "document.querySelector('.login-opt')", 15_000);
-          if (await page.eval("document.querySelector('.login-otras')?.getAttribute('aria-expanded') === 'false'")) await clicReal(page, ".login-otras");
-          await page.eval("[...document.querySelectorAll('.login-opt')].find((o) => /prueba|test account/i.test(o.textContent)).click(), true");
-          await exigir("adentro y con saldo", "!document.querySelector('.modal-back') && document.querySelector('#wallet-box .hello')", 120_000);
+          await exigir("la ventana para entrar", HAY_VENTANA_JS, 15_000);
+          await page.eval(TOCAR_CUENTA_DE_PRUEBA_JS);
+          await exigir("adentro y con saldo", YA_ENTRO_JS, 120_000);
           await page.eval("document.getElementById('btn-sample').click(), true");
           await sleep(1500);
           await page.eval("document.getElementById('btn-freeze').click(), true");

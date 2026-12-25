@@ -447,6 +447,135 @@ describe("con una billetera propia", () => {
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
     expect(h.drawOnChain).toHaveBeenCalledTimes(1);
   });
+
+  it("mientras falta el toque que lo guarda, la principal es Compartir. Al quedar guardado, Otro sorteo vuelve solo a serlo", async () => {
+    h.sesion = { address: "GAAA", aMano: true };
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("aprobar"));
+    const clases = (): string[] => ["btn-proof", "btn-again-sin"].map((id) => document.getElementById(id)?.className ?? "");
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(boton().disabled).toBe(false));
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    boton().click();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+  });
+});
+
+describe("los botones de lo que sigue, mientras se guarda (#854)", () => {
+  const clases = (): string[] => ["btn-proof", "btn-again-sin"].map((id) => document.getElementById(id)?.className ?? "");
+  const primero = (): string => document.getElementById("again-acciones")?.firstElementChild?.id ?? "";
+  const sinGuardar = (): boolean => document.getElementById("again-acciones")?.hasAttribute("data-sin-guardar") === true;
+
+  it("si falla con quien ganó a la vista no se mueven: Compartir pasa a ser la principal al cerrar", async () => {
+    let fallar: (e: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValueOnce(new Promise((_r, j) => (fallar = j)));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+    const movidas: string[] = [], ojo = new MutationObserver(() => void movidas.push(primero()));
+    ojo.observe(document.getElementById("again-acciones") as HTMLElement, { childList: true });
+    fallar(new Error("la red no contestó"));
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toBe(T.es.grabEnLaPagina));
+    expect([movidas, clases(), primero()]).toEqual([[], ["ghost", "primary otro-sorteo"], "btn-again-sin"]);
+    ojo.disconnect();
+    // El color ya es de Compartir (`show/despues.css`): empezar otro sorteo no queda como lo que más se ve.
+    expect(sinGuardar()).toBe(true);
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    expect([primero(), sinGuardar()]).toEqual(["btn-proof", false]);
+  });
+
+  it("si se arregla solo con quien ganó a la vista, el color vuelve a Otro sorteo, y mientras se reintenta no parpadea", async () => {
+    let fallar: (e: unknown) => void = () => undefined;
+    h.drawOnChain.mockReturnValueOnce(new Promise((_r, j) => (fallar = j)));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(lineaGrande()?.textContent).toMatch(/Guardando/));
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+    expect(sinGuardar()).toBe(false);
+    fallar(new Error("la red no contestó"));
+    await vi.waitFor(() => expect(sinGuardar()).toBe(true));
+    const pasa = async (estado: string): Promise<boolean> => {
+      grab().dataset.grabacion = estado;
+      await new Promise((r) => setTimeout(r, 0));
+      return sinGuardar();
+    };
+    expect([await pasa("guardando"), await pasa("pendiente"), await pasa("error"), await pasa("guardado")]).toEqual([true, true, true, false]);
+    expect(clases()).toEqual(["ghost", "primary otro-sorteo"]);
+  });
+
+  it("volver a intentarlo no le devuelve el lugar a Otro sorteo hasta que queda guardado", async () => {
+    let guardar: (v: unknown) => void = () => undefined;
+    h.drawOnChain.mockRejectedValueOnce(new Error("la red no contestó")).mockReturnValueOnce(new Promise((r) => (guardar = r)));
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(document.querySelector(".pantalla")).not.toBeNull());
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("error"));
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    const vistas: string[] = [], ojo = new MutationObserver(() => void vistas.push(clases().join()));
+    ojo.observe(document.getElementById("btn-proof") as HTMLElement, { attributes: true, attributeFilter: ["class"] });
+    await vi.waitFor(() => expect(boton().disabled).toBe(false));
+    boton().click();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardando"));
+    await vi.waitFor(() => expect(h.drawOnChain).toHaveBeenCalledTimes(2));
+    expect([vistas, clases()]).toEqual([[], ["primary", "ghost"]]);
+    ojo.disconnect();
+    guardar({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+  });
+});
+
+describe("con un premio en dinero por pagar (#854)", () => {
+  const clases = (): string[] => ["btn-proof", "btn-again-sin"].map((id) => document.getElementById(id)?.className ?? "");
+  /** El panel de siempre, que lee de la red cómo va cada pago: llega después del resultado. */
+  const pagos = (estado: string): void => {
+    const caja = document.getElementById("pagos-box") as HTMLElement;
+    caja.innerHTML = `<span class="gan-est ${estado}"></span>`;
+    caja.style.display = "block";
+  };
+
+  it("la principal es Compartir hasta que se paga: Otro sorteo suelta el único lugar para pagarlo", async () => {
+    // jsdom no tiene diseño: todo lo que está en la página se ve, y la pantalla grande ofrece los mismos botones.
+    vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockImplementation(() => document.body);
+    h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });
+    const d = await sellarEnGrande();
+    await arrancarElShow(d);
+    h.fin?.();
+    await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("guardado"));
+    await vi.waitFor(() => expect(document.querySelector(".pantalla [data-siguiente]")).not.toBeNull());
+    const enGrande = (): string[] => ["[data-compartir]", "[data-siguiente]"].map((q) => document.querySelector(`.pantalla ${q}`)?.className ?? "");
+    expect(enGrande()).toEqual(["ghost", "primary pantalla-otro"]);
+    // Todavía no se sabe si está pagado: el color pasa a Compartir (`ficha.css`), y ningún botón cambia de tamaño ni de lugar.
+    const esCompartir = (): boolean => document.querySelector(".pantalla .sala-top")?.hasAttribute("data-sin-guardar") === true;
+    expect(esCompartir()).toBe(false);
+    pagos("cargando");
+    await vi.waitFor(() => expect(esCompartir()).toBe(true));
+    pagos("pendiente");
+    await dejarCorrer();
+    expect([esCompartir(), enGrande()]).toEqual([true, ["ghost", "primary pantalla-otro"]]);
+    // El orden de la página cambia recién al cerrar: nadie toca lo que se movió.
+    expect(clases()).toEqual(["ghost", "primary otro-sorteo"]);
+    cerrarLaGrande();
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    pagos("pagado");
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+    pagos("vencido");
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    pagos("pagado");
+    await vi.waitFor(() => expect(clases()).toEqual(["ghost", "primary otro-sorteo"]));
+    // No se pudo mirar, o salió sin confirmar: tampoco se da por hecho.
+    pagos("sin-consulta");
+    await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+  });
 });
 
 describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
@@ -520,7 +649,7 @@ describe("lo que tampoco habla en grande (issue 573, vuelta 2)", () => {
     h.fin?.();
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("en-la-pagina"));
     await vi.waitFor(() => expect(lineaGrande()).not.toBeNull());
-    // Otro premio: la lista se vuelve a armar y el sorteo de antes ya no está en pantalla.
+    // Otro sorteo: la lista se vuelve a armar y el sorteo de antes ya no está en pantalla.
     const state = await import("../state");
     state.app.frozen = null;
     state.app.drawn = null;
@@ -900,12 +1029,18 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
     d.siguientePremio();
     const ir = await botonDelAviso(T.es.grabAnteriorIr);
     h.drawOnChain.mockResolvedValue(GUARDADO);
+    // Una billetera que se abre en su ventana la aparta en este mismo toque, y al terminar no queda ninguna abierta.
+    const { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque"), apartar = vi.fn(() => 1), soltar = vi.fn();
+    ponerEnElToque({ apartar, apartada: () => false, soltar });
     ir.focus();
     ir.click();
+    expect([apartar.mock.calls.length, soltar.mock.calls.length]).toEqual([1, 0]);
     expect(ir.textContent).toBe(T.es.grabGuardando);
     expect(ir.getAttribute("aria-disabled")).toBe("true");
     expect(aviso()?.textContent).toContain(T.es.grabAnterior);
     await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+    expect(soltar).toHaveBeenCalledTimes(1);
+    ponerEnElToque(undefined);
     expect(aviso()?.textContent).toContain(T.es.grabAnteriorGuardado);
     expect(ir.textContent).toBe(T.es.grabAnteriorListo);
     expect(document.activeElement).toBe(ir);
@@ -1183,6 +1318,34 @@ describe("el aviso del sorteo de antes, de una vez (issue 690)", () => {
       mirarElMomento();
       await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
       expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+    });
+
+    it("con una billetera que se abre en su ventana, no se lo pide sola cuando termina el otro: queda el aviso con su botón", async () => {
+      const d = await conErrorEnLaPagina();
+      d.newDraw("otraLista");
+      const ir = await botonDelAviso(T.es.grabAnteriorIr);
+      const marcha = await import("./sorteo-en-marcha"), { ponerEnElToque } = await import("../stellar/billeteras/en-el-toque");
+      ponerEnElToque({ apartar: () => 1, apartada: () => false, soltar: () => undefined });
+      const otro = {};
+      h.drawOnChain.mockResolvedValue(GUARDADO);
+      try {
+        ir.click();
+        marcha.marcarEnMarcha(otro);
+        for (let i = 0; i < 5; i++) await dejarCorrer();
+        mirarElMomento();
+        marcha.soltarLaMarcha(otro);
+        await vi.waitFor(() => expect(aLaVista()).toBe(true));
+        mirarElMomento();
+        await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("ofrece"));
+        expect(h.drawOnChain).toHaveBeenCalledTimes(1);
+        // Con el toque de la persona, sí.
+        ir.click();
+        await vi.waitFor(() => expect(aviso()?.dataset.estado).toBe("guardado"));
+        expect(h.drawOnChain).toHaveBeenCalledTimes(2);
+      } finally {
+        marcha.soltarLaMarcha(otro);
+        ponerEnElToque(undefined);
+      }
     });
 
     it("con dos sorteos sin guardar, el aviso habla del más viejo y, cuando queda guardado, del siguiente", async () => {

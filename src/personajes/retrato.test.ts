@@ -4,7 +4,7 @@ import type { Encargo, Estudio } from "../games/tres/gente/estudio";
 import { clave, type Clave } from "./clave";
 
 /** Un estudio de mentira: anota qué se le pide, y tarda lo que se le diga. */
-const banco = vi.hoisted(() => ({ pasadas: [] as { quienes: string[]; lado: number; fino: boolean | undefined; oro: boolean[] }[], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [] as [string, boolean][], traidos: [] as string[], alMoldear: null as (() => void) | null }));
+const banco = vi.hoisted(() => ({ pasadas: [] as { quienes: string[]; lado: number; fino: boolean | undefined; oro: boolean[] }[], encimas: [] as (string | null)[], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [] as [string, boolean][], traidos: [] as string[], alMoldear: null as (() => void) | null }));
 vi.mock("../games/tres/gente/estudio", () => ({
   abrirEstudio: (): Estudio | null => {
     banco.abiertos++;
@@ -22,6 +22,7 @@ vi.mock("../games/tres/gente/estudio", () => ({
         banco.alMoldear?.();
       },
       retratar(encargos: readonly Encargo[], lado: number, fino?: boolean) {
+        banco.encimas.push(...encargos.map((e) => (e.encima ? `${e.clave} ${e.encima.llave}` : null)));
         banco.pasadas.push({ quienes: encargos.map((e) => e.clave), lado, fino, oro: encargos.map((e) => e.oro) });
         banco.hora += banco.tarda * encargos.length;
         const vacio = banco.vacios-- > 0;
@@ -38,7 +39,7 @@ const nombres = (n: number): (Clave | null)[] => Array.from({ length: n }, (_, i
 const llegan = (que: () => void): Promise<void> => vi.waitFor(que, { timeout: 5000, interval: 5 });
 
 beforeEach(async () => {
-  Object.assign(banco, { pasadas: [], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [], traidos: [], alMoldear: null });
+  Object.assign(banco, { pasadas: [], encimas: [], abiertos: 0, sueltos: 0, sinPlaca: 0, vacios: 0, tarda: 1, moldea: 0, hora: 0, caben: 8, moldeados: [], traidos: [], alMoldear: null });
   vi.resetModules();
   vi.spyOn(performance, "now").mockImplementation(() => banco.hora);
   m = await import("./retrato");
@@ -126,6 +127,29 @@ describe("los retratos", () => {
     expect(m.prepararRetratosDe(nombres(m.MUCHOS + 1))()).toBe(true);
     m.cuandoSePuede(() => true, () => false);
     expect(m.prepararRetratosDe(nombres(9))()).toBe(true);
+  });
+
+  it("con algo encima es otro retrato: no se mezcla con el de siempre, y quien no lo pide no lo recibe", async () => {
+    const encima = { llave: "prendedor", poner: () => ({ destruir: () => undefined }) };
+    const [ana, beto] = nombres(2), con = m.pedirRetratos([ana ?? null], { ya: true, encima }), sin = m.pedirRetratos([ana ?? null, beto ?? null]);
+    const [[suyo], [deSiempre]] = await Promise.all([con, sin]);
+    expect(suyo).not.toBe(deSiempre);
+    expect(banco.encimas.filter(Boolean)).toEqual([`${ana} prendedor`]);
+    expect(banco.encimas).toHaveLength(3);
+    // Los juegos, el video y la lista preguntan sin decir nada: les toca el de siempre.
+    expect(m.retratoListo(ana ?? null)).toBe(deSiempre);
+    expect(m.retratoDeLaLista(ana ?? null)).toBe(deSiempre);
+    expect((await m.pedirRetratos([ana ?? null], { ya: true, encima }))[0]).toBe(suyo);
+  });
+
+  it("el que lleva algo encima cuesta más y no dice cómo va el aparato: por él nadie se queda sin retrato", async () => {
+    const encima = { llave: "prendedor", poner: () => ({ destruir: () => undefined }) }, [ana, beto] = nombres(2);
+    // Una primera pasada común, sin medida todavía, y después el lento.
+    await m.pedirRetratos([ana ?? null]);
+    banco.tarda = 900;
+    for (const x of [ana, beto]) expect((await m.pedirRetratos([x ?? null], { ya: true, encima })).every(Boolean)).toBe(true);
+    expect(m.hayRetratos()).toBe(true);
+    expect(m.retratoListo(ana ?? null)).not.toBeNull();
   });
 
   it("no dibuja mientras se sortea, y sigue cuando termina", async () => {

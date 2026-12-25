@@ -96,7 +96,7 @@ describe("repetir el pedido de crear la sala de una campaña", () => {
 
   it("con la reserva todavía en curso no entrega ninguna sala", async () => {
     const m = mundo();
-    expect(await m.cupos.reservarCampana(EVENTO, null)).toMatchObject({ ok: true });
+    expect(await m.cupos.reservarCampana(EVENTO, null, null)).toMatchObject({ ok: true });
     expect(await m.crear({ token: TOKEN_UNO, propio: true })).toEqual({ ok: false, motivo: "ya-existe" });
   });
 });

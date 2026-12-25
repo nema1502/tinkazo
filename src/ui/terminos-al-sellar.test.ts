@@ -166,14 +166,13 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
     const w = raiz("src/ui/wallet-ui.ts");
     const despues = /async function afterConnect\([\s\S]*?\n\}/.exec(w)?.[0] ?? "";
     expect(despues).toContain('if (terminosALaVista && network.name === "mainnet") anotarTerminos();');
-    // La ventana de entrar los muestra siempre en Oficial: sus dos caminos pasan que estaban a la vista.
+    // La ventana de entrar los muestra siempre en Oficial: el correo y lo demás pasan que estaban a la vista.
     expect(w.match(/await afterConnect\([^;]*, true\);/g)?.length).toBe(2);
     // Entrar directo a Google pasa lo que le dijo quien lo llamó.
-    expect(w).toContain('await afterConnect(w, pollarWallet, address, "google", document.createElement("div"), () => undefined, opciones.conTerminos === true);');
-    // La puerta, la portada y la franja del cupón llevan la línea debajo del botón.
-    expect(w).toContain('button(t("cuentaPideEntrar"), "ghost", () => void entrar({ conTerminos: true }))');
-    expect(raiz("src/main.ts")).toContain("void entrar({ conTerminos: true }).then(");
-    expect(raiz("src/ui/cupon-enlace-entorno.ts")).toContain("entrar: () => void entrar({ conTerminos: true }),");
+    expect(w).toContain('await afterConnect(w, pollarWallet, address, "google", null, opciones.conTerminos === true);');
+    // La portada y la franja del cupón llevan la línea debajo del botón.
+    expect(raiz("src/main.ts")).toContain("void entrar({ conTerminos: true });");
+    expect(raiz("src/ui/cupon-enlace-entorno.ts")).toContain("entrar: () => void entrar({ conTerminos: true, cupon: true }),");
     // La campaña y entrar de nuevo no la muestran: no los anotan, y la línea sale junto a la tecla en el primer sello.
     expect(raiz("src/ui/campana-comision-real.ts")).toContain("await entrar({ soloGoogle: true });");
     expect(raiz("src/ui/cuenta-lista-flujo.ts")).not.toContain("conTerminos");

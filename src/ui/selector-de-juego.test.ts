@@ -123,6 +123,31 @@ describe("el selector de juegos", () => {
     expect(dice()).toEqual([["race", true], ["wheel", false], ["pinata", false]]);
   });
 
+  it("con la carrera de noche elegida, la espera la nombra a ella y se puede volver a elegir", async () => {
+    const { app } = await import("../state");
+    app.drawn = null;
+    app.frozen = { names: ["Ana", "Beto", "Nora"], listHash: "cd", ts: 1, at: "", prize: "", round: 78, numWinners: 1 };
+    h.juegos = ["race", "wheel", "pinata"].map((game) => ({ game, fits: true }));
+    const { juegosParaElegir } = await import("./freeze"), dice = () => juegosParaElegir().map((o) => [o.game, o.elegido]);
+    app.game = "race";
+    expect(dice()).toEqual([["race", true], ["wheel", false], ["pinata", false]]);
+    app.game = "salar";
+    expect(dice()).toEqual([["race", false], ["salar", true], ["wheel", false], ["pinata", false]]);
+    // Va con lo que dice su juego: es la misma carrera.
+    const [de, noche] = juegosParaElegir();
+    expect({ ...noche, game: "", nombre: "", elegido: false }).toEqual({ ...de, game: "", nombre: "", elegido: false });
+    // Se probó otro: sigue ahí para volver.
+    app.game = "wheel";
+    expect(dice()).toEqual([["race", false], ["salar", false], ["wheel", true], ["pinata", false]]);
+    // Con más premios que carriles no se ofrece, y en otra lista tampoco: nadie la eligió.
+    app.frozen = { ...app.frozen, names: Array.from({ length: 30 }, (_, i) => `Persona ${i}`), numWinners: 9 };
+    app.game = "salar";
+    expect(dice()).toEqual([["wheel", true], ["pinata", false]]);
+    app.game = "race";
+    app.frozen = { names: ["Ana", "Beto"], listHash: "ef", ts: 1, at: "", prize: "", round: 79, numWinners: 1 };
+    expect(dice()).toEqual([["race", true], ["wheel", false], ["pinata", false]]);
+  });
+
   it("en la espera de un orden de turnos la recomendación lo sabe, y con premios no", async () => {
     const { app } = await import("../state");
     app.drawn = null;

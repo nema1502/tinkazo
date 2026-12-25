@@ -1,4 +1,5 @@
 import { getLang } from "../idioma";
+import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { passphraseDe } from "../stellar/oficiales";
 import type { NetworkName } from "../stellar/config";
 import { network, shortAddress, txUrl } from "../stellar/config";
@@ -674,8 +675,8 @@ function claveDelPaso(paso: "mirando" | "firmando" | "enviando" | "pagando", con
 /**
  * El mensaje de Avisarle para quien ganó. El enlace lleva la red del pago y la entrada para recibir el premio
  * (`enlaceParaMandar`): así prepara la cuenta en la red en que se le paga. Donde esa entrada no abre su ventana
- * (`pideLaVentanaDelPremio`), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice solo lo que se hace en la app
- * de la cuenta, con el nombre que esa app muestra.
+ * (`pideLaVentanaDelPremio`), los pasos de Tinkazo no llevan a ningún botón: el mensaje dice, sin el enlace, qué
+ * activar en esa cuenta.
  */
 export function textoDelAviso(
   red: NetworkName,
@@ -683,7 +684,7 @@ export function textoDelAviso(
   cuenta: string,
   origen = typeof location === "undefined" ? "" : location.origin,
 ): string {
-  if (!pideLaVentanaDelPremio(red)) return tx("pgAvisoSoloApp", { monto, cuenta });
+  if (!pideLaVentanaDelPremio(red)) return tx("pgAvisoSinEnlace", { monto, cuenta });
   return tx("pgAviso", { monto, cuenta, enlace: enlaceParaMandar(red, origen) });
 }
 
@@ -1298,6 +1299,8 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
       cargarPorMensaje = false;
       progreso = null;
       pintarSola();
+      // Una billetera que se abre en su ventana la aparta en el toque, antes de cualquier espera. Lo que se paga afuera no le pide nada.
+      const ventana = fuera ? 0 : apartarEnElToque();
       try {
         const deps = await preparar();
         // El formulario pasó a ser el de la cuenta que paga sola mientras se tocaba: lo que la persona vio no era esto. No se paga nada.
@@ -1384,6 +1387,7 @@ export function pagarPremioEn(ctx: ContextoDePago): ManejadorDePagar {
         }
       } finally {
         ocupado = false;
+        soltarLoApartado(ventana);
         pintarSola();
         pintarAcciones();
         // El formulario se cerró mientras se pagaba: el panel se entera de que el pago terminó, aunque no haya salido.

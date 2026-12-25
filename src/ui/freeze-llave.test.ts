@@ -163,6 +163,16 @@ describe("la lista sellada con la llave", () => {
     expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
   });
 
+  it("la fila guarda de qué evento con nombre era al sellar, y sin evento no dice nada (#854)", async () => {
+    const { app } = await import("../state"), enUno = (): void => void (app.frozen && (app.frozen.evento = "e1"));
+    document.addEventListener("tinkazo:sellado", enUno);
+    await sellarConLaLlave();
+    document.removeEventListener("tinkazo:sellado", enUno);
+    expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ evento: "e1" });
+    await sellarConLaLlave();
+    expect(h.remember.mock.calls.at(-1)?.[0]).not.toHaveProperty("evento");
+  });
+
   it("si mientras se mandaba entró otra persona, queda a nombre de quien lo pidió", async () => {
     h.quien = "GOTRA";
     await sellarConLaLlave();

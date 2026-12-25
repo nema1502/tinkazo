@@ -415,3 +415,49 @@ describe("con el segundo cobro, la campaña de personas con dólares", () => {
     expect(existe("#ccp-aforo")).toBe(false);
   });
 });
+
+describe("lo que se paga, en la moneda de quien organiza (VITE_PRECIOS_LOCALES)", () => {
+  const renglones = (): string[] => [...document.querySelectorAll("[data-usd]")].map((x) => (x.textContent ?? "").replaceAll("\u00a0", " "));
+  const conLoQueBaja = async (): Promise<void> => {
+    vi.useRealTimers();
+    await import("../../precios/linea");
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+    localStorage.setItem("tinkazo.moneda", "BOB");
+  };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("con el premio en mano, al lado del servicio", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    crear({ modo: EN_MANO, evento: PRIMERO });
+    hastaElPaso3();
+    clic("ccp-aforo-150");
+    delPaso3AlFinal();
+    expect(document.body.textContent).toContain("Servicio de Tinkazo: 7 dólares digitales");
+    await vi.waitFor(() => expect(renglones()).toEqual(["unos Bs 84"]));
+    expect(document.querySelectorAll(".tm-abrir")).toHaveLength(1);
+  });
+
+  it("con premios en dólares, solo al lado del total", async () => {
+    await conLoQueBaja();
+    vi.stubEnv("VITE_PRECIOS_LOCALES", "1");
+    crear({ modo: CON_DOLARES, evento: SEGUNDO });
+    hastaElPaso3();
+    clic("ccp-aforo-150");
+    delPaso3AlFinal();
+    expect(document.body.textContent).toContain("Total a poner: 130,90 dólares digitales");
+    // 130,90 por 12 son 1.570,80.
+    await vi.waitFor(() => expect(renglones()).toEqual(["unos Bs 1.600"]));
+  });
+
+  it("apagado, los seis pasos son los de siempre", async () => {
+    await conLoQueBaja();
+    const hoy = dibujos({ modo: CON_DOLARES });
+    for (const v of ["", "0", "true"]) {
+      vi.stubEnv("VITE_PRECIOS_LOCALES", v);
+      expect(dibujos({ modo: CON_DOLARES })).toEqual(hoy);
+    }
+    expect(hoy.join("")).not.toMatch(/data-usd|tm-|ccp-moneda/);
+  });
+});

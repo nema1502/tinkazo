@@ -91,6 +91,9 @@ function pasa(k: number, ...momentos: readonly (readonly [cuando: number, valor:
   return v;
 }
 
+/** Para una foto de alguien quieto o que saluda: a quien justo pestañea lo deja con los ojos abiertos, o su retrato quedaría dormido para siempre. */
+export const sinPestanear = (p: Postura): void => void (p.ojos = 0);
+
 /**
  * La postura de alguien en la hora `t`, en segundos. `s` es suyo, de 0 a 1, y `ladea` cuánto inclina la cabeza por costumbre. Con
  * `avance`, de 0 a 1, `tira` y `pega` se hacen una sola vez. Sin decirlo, se repiten. `ala`, de 0 a 1, es cuánto sobresale lo que

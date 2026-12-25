@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as modulo from "./perfiles";
 import { basesDicenQueNoSeGuarda, crearTablaDePerfiles, guardarPerfil, limpiarPerfil, perfilesPrendido } from "./perfiles";
+import { crearTablaDePremiosDePersonas } from "./premios-de-personas";
 import type { Ejecutar, ValorSql } from "./registro";
 
 /**
@@ -495,18 +496,23 @@ describe("lo que dicen los documentos de la sala", () => {
       "SELECT count(*) FROM perfiles",
       "SELECT correo, nombre, foto, primera_ms, ultima_ms, veces FROM perfiles ORDER BY primera_ms DESC LIMIT 200",
       "SELECT count(*) FROM perfiles WHERE lower(correo) = lower('ana@example.org')",
+      "DELETE FROM premios_de_personas WHERE perfil IN (SELECT id FROM perfiles WHERE lower(correo) = lower('ana@example.org'))",
       "DELETE FROM perfiles WHERE lower(correo) = lower('ana@example.org')",
       "SELECT count(*) FROM perfiles WHERE lower(correo) = lower('ana@example.org')",
     ]);
     const b = banco();
     guardarPerfil(b.sql, { id: ID, correo: "Ana@Example.org", nombre: "Ana", foto: FOTO }, 1_000);
     guardarPerfil(b.sql, { id: "google:100000000000000000002", correo: "beto@example.org", nombre: "Beto", foto: "" }, 2_000);
-    const [total, lista, antes, borrar, despues] = consultas.map((c) => b.sql<Record<string, unknown>>(c));
+    // De quién es cada premio que espera lleva el mismo identificador (#848): el de quien pidió borrar se va, y el de otra persona queda.
+    crearTablaDePremiosDePersonas(b.sql);
+    for (const [puesto, perfil] of [ID, "google:100000000000000000002"].entries()) b.sql("INSERT INTO premios_de_personas (sala, puesto, perfil, hasta_ms) VALUES ('AAAAAAAA', ?, ?, 9)", puesto, perfil);
+    const [total, lista, antes, borrarPremios, borrar, despues] = consultas.map((c) => b.sql<Record<string, unknown>>(c));
     expect(total).toEqual([{ "count(*)": 2 }]);
     expect(lista?.map((f) => f.nombre)).toEqual(["Beto", "Ana"]);
     expect(Object.keys(lista?.[0] ?? {})).toEqual(["correo", "nombre", "foto", "primera_ms", "ultima_ms", "veces"]);
     expect(antes).toEqual([{ "count(*)": 1 }]);
-    expect(borrar).toEqual([]);
+    expect([borrarPremios, borrar]).toEqual([[], []]);
+    expect(b.sql("SELECT perfil FROM premios_de_personas")).toEqual([{ perfil: "google:100000000000000000002" }]);
     expect(despues).toEqual([{ "count(*)": 0 }]);
     expect(b.filas().map((f) => f.nombre)).toEqual(["Beto"]);
   });

@@ -12,8 +12,11 @@ describe("la guarda del logo vale desde el toque de Sellar", () => {
   it("con el toque en curso, el sorteo cuenta como sin terminar", async () => {
     const T = await import("./logo-a-tiempo");
     expect(T.sorteoSinTerminar()).toBe(false);
+    // Lo que baja aparte (el cuadro del logo, soltar una imagen) pregunta lo mismo por otro archivo.
+    const S = await import("./en-marcha-para-el-logo");
+    expect(S.sorteoSinTerminar()).toBe(false);
     T.marcarTocoSellar(true);
-    expect(T.sorteoSinTerminar()).toBe(true);
+    expect([T.sorteoSinTerminar(), S.sorteoSinTerminar()]).toEqual([true, true]);
     T.marcarTocoSellar(false);
     expect(T.sorteoSinTerminar()).toBe(false);
   });

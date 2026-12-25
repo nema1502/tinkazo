@@ -109,7 +109,7 @@ describe("al cerrar el anuncio", () => {
   });
 
   it("una sola lista de lo que tapa la página para la sala, la misma en los que la miran", () => {
-    for (const ruta of ["src/ui/al-cerrar-el-anuncio.ts", "src/ui/cuenta-lista-flujo.ts", "src/ui/logo-ventana.ts"]) {
+    for (const ruta of ["src/ui/al-cerrar-el-anuncio.ts", "src/ui/cuenta-lista-flujo.ts", "src/ui/logo-editor.ts"]) {
       const fuente = leer(ruta);
       expect(fuente).toContain('from "./tapa-la-sala"');
       expect(fuente).not.toContain(".stand-sala.grande");

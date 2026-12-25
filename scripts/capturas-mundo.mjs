@@ -21,6 +21,8 @@ import { PISO, TOPES, encuadrar } from "./lib/fotos-del-sitio.mjs";
  * busca está en `TOPES`. */
 const FOTOS = {
   race: { en: 0.6, tope: 45_300 },
+  // La carrera de noche es de noche en los dos temas: una sola foto.
+  salar: { en: 0.6, tope: 45_300, soloDeNoche: true },
   sapo: { en: 0.9, tope: 60_500 },
   trompo: { en: 6, n: 6, tope: 74_500 },
   pinata: { en: 0.6, tope: 62_000 },
@@ -87,6 +89,7 @@ try {
   for (const juego of juegos) for (const tema of temas) for (const hora of horas ?? [null]) {
     const foto = FOTOS[juego];
     if (!foto) throw new Error(`no hay foto pensada para ${juego}`);
+    if (foto.soloDeNoche && tema === "light") continue;
     const page = await browser.open("about:blank");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });

@@ -25,6 +25,7 @@ export const comprobar: Pagina = ({ t }) => {
         <p class="note sin-sello" id="verdict-sin-sello" role="note" style="display:none"></p>
         <details class="tecnico" id="verdict-tech" style="display:none">${tx(t, "summary", "tecnicoT")}<p class="entity" id="verdict-tech-body" style="white-space:pre-line"></p></details>
         <div class="row" id="finish-box" style="display:none">${tx(t, "button", "vFinish", "primary s-tecla", ' id="btn-finish"')}<span class="note" id="finish-note"></span></div>
+        ${tx(t, "a", "sPegarOtro", "s-tecla", ' id="s-pegar-otro" href="/sorteo-verificable.html#comprobar" hidden')}
       </section>
       <div class="s-quien">
         <div class="s-cara" aria-hidden="true"><div class="s-cara-casi">${deVinilo("casi")}</div><div class="s-cara-duda">${deVinilo("duda")}</div><div class="s-cara-mal">${deVinilo("mal")}</div></div>
@@ -44,7 +45,6 @@ export const comprobar: Pagina = ({ t }) => {
       </div>
     </div>
   </div>
-  <aside id="confianza" hidden></aside>
   <section class="block s-bloque" id="sec-pagos" style="display:none"><div class="head">${tx(t, "h2", "pgTitulo")}</div><div class="body" id="pagos-cuerpo"></div></section>
   <aside class="lore leyenda s-bloque" id="leyenda-box" style="display:none"></aside>
   <section class="s-seccion s-busca">
@@ -55,13 +55,16 @@ export const comprobar: Pagina = ({ t }) => {
     <div class="s-lista-t">${tx(t, "h3", "vList", "", ' id="v-list-h"')}<span class="kicker" id="v-count"></span></div>
     <div class="names" id="v-names"></div>
   </section>
+  <aside id="confianza" hidden></aside>
   <div class="s-seccion s-tecnicos">
     <details class="s-panel" id="s-tecnico">${tx(t, "summary", "sTecnico")}
       ${tecnico("vChecks", "sec-checks", '<ul class="checks" id="checks"></ul><p class="note" id="v-hash"></p>', "", '<span class="kicker" id="v-net"></span>')}
       <div id="v-noche" role="status" aria-live="polite" hidden></div>
       ${tecnico("vSeals", "sec-seals", `<p class="note" id="v-seals-why">Un organizador podría sellar la misma lista varias veces y publicar solo el resultado que le conviene. Todos los sellos son públicos, así que acá están los suyos, todos los que siguen en la cadena. Ninguno repite la lista de este sorteo ni su cantidad de gente.</p><div id="v-seals-list"></div>`, ' style="display:none"', '<span class="kicker" id="v-seals-since"></span>')}
+      <details class="tecnico" id="s-avanzado">${tx(t, "summary", "sAvanzado")}
       ${tecnico("tecnicoT", "s-prueba-t", `<p class="entity" id="v-proof"></p><div class="row"><a id="v-drand" class="s-boton" data-i="vRound"${afuera}>${t("vRound")}</a><a id="v-contract" class="s-boton" style="display:none" data-i="vContract"${afuera}>${t("vContract")}</a><a id="v-tx" class="s-boton" style="display:none" data-i="vTx"${afuera}>${t("vTx")}</a></div>`)}
       ${tecnico("vHow", "s-como", `${tx(t, "p", "vHowIntro", "note")}<pre class="steps-code" id="v-steps"></pre>${tx(t, "a", "vProtocol", "s-boton", ` href="https://github.com/nema1502/tinkazo/blob/main/docs/protocolo.md"${afuera}`)}`)}
+      </details>
     </details>
     ${tx(t, "a", "sSortear", "s-boton", ' href="/"')}
   </div>`,

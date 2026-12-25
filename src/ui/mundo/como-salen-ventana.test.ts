@@ -26,7 +26,7 @@ describe("lo que dura cada forma", () => {
   it("la foto de cada premio es la del juego con que sale en su lugar", () => {
     document.body.dataset.mundo = "1";
     const { caja, pintar } = crearComoSalen(() => undefined);
-    const fotos = (modo: string): (string | null)[] => [...caja.querySelectorAll(`[data-modo="${modo}"] .cj-osc`)].map((i) => i.getAttribute("src"));
+    const fotos = (modo: string): (string | null)[] => [...caja.querySelectorAll(`[data-modo="${modo}"] .mu-osc`)].map((i) => i.getAttribute("src"));
     // El Termo sale dos veces: en la foto va una, con el juego de la primera.
     pintar(lo({ lugares: ["Termo", "Termo", "Bici"], deTodos: "wheel", juegoDe: (_, antes) => (["sapo", "race", "trompo"] as const)[antes] ?? "race" }));
     expect(fotos("juntos")).toEqual(["/juegos/carta/wheel.webp"]);

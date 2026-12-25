@@ -7,6 +7,7 @@
  * Pixi, sin three.js y sin azar. No decide nada: quién sale, cuándo y quién gana lo dice `trompo.ts`. Todo va en radios del ruedo,
  * con el centro en 0 y `z` hacia quien mira, y en segundos del juego.
  */
+import { LAS_ULTIMAS } from "./salida";
 
 export interface Lugar {
   x: number;
@@ -339,4 +340,17 @@ export const conNombreEnElFinal = (llegan: readonly number[], suben: readonly nu
 export function cuandoSuben(premios: number, personas: number): number[] {
   const extra = paraLosGolpes(premios), juntos = premios > 3 && (premios > 10 || premios * 2 > personas);
   return Array.from({ length: premios }, (_, i) => SUBE_ANTES + (juntos ? (i < 3 ? 0.32 * i : extra) : premios > 1 ? (extra * i) / (premios - 1) : 0));
+}
+
+/** Lo que pasa entre una salida y la otra cuando quedan pocos: lo que hace falta para que se lea el nombre de cada uno, de a dos en un celular. */
+const DE_A_UNO = 0.46;
+/**
+ * A qué hora sale el número `i` de `m`, si el primero puede salir desde `desde` y todos salen en `dura` segundos. Al principio salen muchos juntos, y los últimos
+ * de a uno, parejos. El último sale siempre a la misma hora: el mano a mano no se mueve.
+ */
+export function horaDeSalir(i: number, m: number, desde: number, dura: number): number {
+  const ultimo = desde + dura * (m / (m + 1)) ** 0.8, antes = Math.max(0, m - LAS_ULTIMAS);
+  if (!antes) return desde + ((ultimo - desde) * (i + 1)) / m;
+  const corte = ultimo - (LAS_ULTIMAS - 1) * Math.min(DE_A_UNO, (ultimo - desde) / (LAS_ULTIMAS + 1));
+  return i < antes ? desde + (corte - desde) * ((i + 1) / (antes + 1)) ** 0.8 : corte + ((ultimo - corte) * (i - antes)) / (LAS_ULTIMAS - 1);
 }

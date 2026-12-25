@@ -10,6 +10,6 @@ export const HUESOS = 28;
 /** Los lugares de la paleta de una persona. */
 export const TINTA = {
   piel: 0, pielSombra: 1, rubor: 2, pelo: 3, peloSombra: 4, ropa: 5, ropa2: 6, ropa3: 7, ropaSombra: 8, pantalon: 9, zapato: 10, suela: 11,
-  tinta: 12, blanco: 13, lengua: 14, destello: 15, gorro: 16, gorro2: 17, cosa: 18, cosa2: 19, peloClaro: 20,
+  tinta: 12, blanco: 13, lengua: 14, destello: 15, gorro: 16, gorro2: 17, cosa: 18, cosa2: 19, peloClaro: 20, barba: 21, media: 22, media2: 23, metal: 24, vivo: 25,
 } as const;
-export const TINTAS = 21;
+export const TINTAS = 26;

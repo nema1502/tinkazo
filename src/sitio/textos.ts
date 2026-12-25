@@ -1,9 +1,12 @@
+import { TEXTOS_COMPROBAR } from "./textos-comprobar";
+
 /**
  * Los textos propios del sitio con la cara nueva, en español y en inglés. Todo lo demás sale del diccionario de siempre
  * (`src/i18n.ts`), con las mismas palabras y los mismos números. Viven aparte porque sin `VITE_SITIO_NUEVO` no se usan: al armar se
- * suman al diccionario con que se escriben las páginas (`vite.config.ts`, `textosPorPagina`), y la portada los trae con su código.
+ * suman al diccionario con que se escriben las páginas (`vite.config.ts`, `textosPorPagina`), y la portada los trae con su código. Los de
+ * Comprobar y del evento van en su archivo (`textos-comprobar.ts`): la portada tiene un tope de peso y no usa ninguno.
  */
-export const TEXTOS_SITIO = {
+export const TEXTOS_DE_LA_PORTADA = {
   es: {
     sSortear: "Sortear con Tinkazo",
     sComprobar: "Comprobar",
@@ -12,7 +15,7 @@ export const TEXTOS_SITIO = {
     sBajada: "Traé a tu gente, elegí los premios y que empiece el juego.",
     sQrT: "Tu gente lo sigue con un QR",
     sQrB: "Lo escanean y lo ven en su celular. Y tu lista entra de Luma o de Excel.",
-    sQrAlt: "Código QR que abre un sorteo de ejemplo",
+    sQrAlt: "Código QR que abre un sorteo de ejemplo. Agrandar",
     sMundoT: "Elegí el mundo donde se juega",
     sMundoB: "Hechos en Bolivia. Tocá uno y miralo sortear con una lista de ejemplo, sin cuenta. Cambia el show, no quién gana.",
     sTodosT: "Todos lo ven a la vez",
@@ -27,6 +30,7 @@ export const TEXTOS_SITIO = {
     sComoFunciona: "Cómo funciona, paso a paso",
     sSorteoReal: "Mirá un sorteo real",
     sParaT: "Para cuando te toca repartir",
+    sSoyEmpresa: "Soy una empresa",
     sEmpresaT: "Empresas",
     sEmpresaB: "Tu marca, tu QR y premios en dólares digitales entre tu gente.",
     sFinT: "¿Quién gana hoy?",
@@ -52,26 +56,6 @@ export const TEXTOS_SITIO = {
     // Armar una campaña
     sElegirPremio: "Elegir el premio",
     sCambiarPremio: "Cambiar",
-    // Comprobar
-    sP1: "La lista se cerró antes",
-    sP2: "El azar es público",
-    sP3: "Tu aparato lo rehízo y da lo mismo",
-    sP1Mal: "La lista no se pudo comprobar",
-    sP2Mal: "El azar no se pudo comprobar",
-    sP3Mal: "El resultado no se pudo comprobar",
-    // Un sorteo que quedó a medias: la cuenta cierra y esto es lo que falta
-    sP1Nadie: "Nadie atestigua la lista",
-    sP1Otra: "La lista se cerró más de una vez",
-    sP2Falta: "El azar todavía no salió",
-    sP3Falta: "Falta grabar el resultado",
-    sP3Espera: "Todavía no se sorteó",
-    // Un evento con varios sorteos: los otros ya salieron
-    sP2FaltaUno: "Falta el azar de un sorteo",
-    sP3EsperaUno: "Falta un sorteo",
-    sMandar: "Mandar",
-    sRehacer: "Rehacer",
-    sEstabas: "¿Estabas en la lista?",
-    sTecnico: "Todo lo que se comprobó",
   },
   en: {
     sSortear: "Draw with Tinkazo",
@@ -80,7 +64,7 @@ export const TEXTOS_SITIO = {
     sBajada: "Bring your people, pick the prizes and let the game begin.",
     sQrT: "Your people follow it with a QR code",
     sQrB: "They scan it and watch on their phone. And your list comes in from Luma or Excel.",
-    sQrAlt: "QR code that opens a sample draw",
+    sQrAlt: "QR code that opens a sample draw. Make it bigger",
     sMundoT: "Pick the world where it's played",
     sMundoB: "Made in Bolivia. Tap one and watch it draw with a sample list, no account needed. The show changes, not who wins.",
     sTodosT: "Everyone sees it at once",
@@ -95,6 +79,7 @@ export const TEXTOS_SITIO = {
     sComoFunciona: "How it works, step by step",
     sSorteoReal: "See a real draw",
     sParaT: "For when it's your turn to give",
+    sSoyEmpresa: "I'm a company",
     sEmpresaT: "Companies",
     sEmpresaB: "Your brand, your QR code and digital dollar prizes for your people.",
     sFinT: "Who wins today?",
@@ -114,25 +99,11 @@ export const TEXTOS_SITIO = {
     // Armar una campaña
     sElegirPremio: "Choose the prize",
     sCambiarPremio: "Change",
-    sP1: "The list closed first",
-    sP2: "The randomness is public",
-    sP3: "Your device redid it and it matches",
-    sP1Mal: "The list could not be checked",
-    sP2Mal: "The randomness could not be checked",
-    sP3Mal: "The result could not be checked",
-    sP1Nadie: "Nobody vouches for the list",
-    sP1Otra: "The list was closed more than once",
-    sP2Falta: "The randomness isn't out yet",
-    sP3Falta: "The result isn't recorded yet",
-    sP3Espera: "Not drawn yet",
-    sP2FaltaUno: "One draw is waiting for its number",
-    sP3EsperaUno: "One draw is still to come",
-    sMandar: "Send",
-    sRehacer: "Redo it",
-    sEstabas: "Were you on the list?",
-    sTecnico: "Everything that was checked",
   },
 } as const;
+
+/** Todos juntos, para el armado. Ningún navegador los usa así, y con esta marca no viajan. */
+export const TEXTOS_SITIO = /* @__PURE__ */ (() => ({ es: { ...TEXTOS_DE_LA_PORTADA.es, ...TEXTOS_COMPROBAR.es }, en: { ...TEXTOS_DE_LA_PORTADA.en, ...TEXTOS_COMPROBAR.en } }))();
 
 /** Un texto sin la flecha con que terminaba: en la cara nueva lo que se toca ya es un botón. */
 export const sinFlecha = (texto: string): string => texto.replace(/ [\u2192\u2197](?=$|<\/)/gu, "");

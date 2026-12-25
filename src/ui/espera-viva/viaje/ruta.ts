@@ -41,6 +41,8 @@ export const LLEGADA_DE_SIEMPRE: EscenaId = "carreton";
 /** El lugar de cada juego que tiene el suyo. Los demás llegan al carretón. */
 export const ARRIBOS: Readonly<Record<string, EscenaId>> = {
   race: "cordillera",
+  // La carrera de noche llega adonde llega la carrera.
+  salar: "cordillera",
   toborochi: "toborochi",
   trompo: "patio",
   pinata: "fiesta",

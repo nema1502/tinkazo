@@ -58,7 +58,7 @@ function mundo(
     sesion: () => w.estado.sesion,
     ocupada: () => w.estado.ocupada,
     entrar: () => void w.entradas++,
-    claveDeEntrar: () => "ctaGoogle",
+    claveDeEntrar: () => "ctaHero",
     copiar: async (texto) => {
       w.copiados.push(texto);
       return o.copia !== false;
@@ -109,7 +109,7 @@ describe("el cupón del enlace", () => {
     // Sin sesión la dirección no se toca: el código sigue ahí hasta que se entre.
     expect(m.reemplazos).toEqual([]);
     const b = franja()?.querySelector("button");
-    expect(b?.textContent).toBe(ES.ctaGoogle);
+    expect(b?.textContent).toBe(ES.ctaHero);
     b?.click();
     expect(m.entradas).toBe(1);
   });

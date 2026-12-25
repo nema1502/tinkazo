@@ -53,7 +53,7 @@ describe("una dirección con nombre", () => {
   it("la de un evento va a su página, con su logo, y la de una campaña a la suya", async () => {
     h.abrir.mockResolvedValue({ ruta: "/evento.html#zABC", logo: { t: "image/webp", b: "x" } });
     await abrirEn("/devfest");
-    expect(idas).toEqual(["/evento.html?o=short#zABC"]);
+    expect(idas).toEqual(["/evento.html?o=short&n=devfest#zABC"]);
     expect(h.logo).toHaveBeenCalledWith("/evento.html#zABC", { t: "image/webp", b: "x" });
     h.nombre.mockResolvedValue({ ...DONDE, campana: "/participar.html?c=cafe-k7m2&s=aB3dE6gH&p=Zx8Qw2Er5Ty1#clave" });
     await abrirEn("/cafe", "?lang=en");
@@ -73,6 +73,17 @@ describe("una dirección con nombre", () => {
     for (const [ruta, va] of [["/precios/", "/precios.html"], ["/Precios", "/precios.html"], ["/COMO-FUNCIONA/", "/como-funciona.html"], ["/Juegos.", "/juegos.html"], ["/Blog/", "/blog"]] as const) {
       await abrirEn(ruta, "?lang=en");
       expect(idas, ruta).toEqual([`${va}?lang=en`]);
+    }
+    expect(h.nombre).not.toHaveBeenCalled();
+  });
+
+  it("lo que alguien escribe para comprobar abre donde se pega el enlace, como en la redirección", async () => {
+    const { redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string; destination: string }[] };
+    const van = redirects.filter((r) => r.destination === "/sorteo-verificable.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
+    expect(van).toEqual(["comprobar", "comprobante", "verificacion"]);
+    for (const p of [...van.map((x) => `/${x}/`), "/Comprobar", "/VERIFICACI%C3%93N"]) {
+      await abrirEn(p, "?lang=en");
+      expect(idas, p).toEqual(["/sorteo-verificable.html?lang=en"]);
     }
     expect(h.nombre).not.toHaveBeenCalled();
   });

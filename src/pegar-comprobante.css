@@ -1,0 +1,3 @@
+/* Lo que dice el campo de Comprobar si lo pegado no abre un sorteo. Baja con su código: al abrir la página no hay nada que decir. */
+.s-pegar input[aria-invalid] { box-shadow: inset 0 0 0 4px #ff6a4d, 0 6px 0 var(--s-canto); }
+.s-pega-aviso { padding: 11px 15px 13px; border-radius: 14px; background: #ff8b3d; color: #191919; font-size: 18px; font-weight: 800; line-height: 1.3; }

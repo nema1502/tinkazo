@@ -46,6 +46,8 @@
 
 /* ---------- Lo suyo que se mueve ---------- */
 .mi-vivo { position: absolute; }
+/* Cada cosa va tres veces seguidas, una por tira. En una pantalla parada la tercera nunca llega a verse: no se dibuja ni se mueve. */
+@media (max-aspect-ratio: 3/4) { .mi-plano > .mi-vivo:nth-last-child(3n + 1) { display: none; } }
 .mi-aletea { overflow: hidden; }
 .mi-aletea > b { animation: mi-cuadros .62s var(--cuadros) infinite; }
 @keyframes mi-cuadros { to { transform: translateX(-100%); } }
@@ -105,7 +107,7 @@
 .mi-aire { position: absolute; background: linear-gradient(transparent 58%, var(--aire, transparent)); opacity: .42; }
 .mi-sombra { position: absolute; left: calc(var(--u) * -3); top: calc(var(--u) * 69); width: calc(var(--u) * 134); height: calc(var(--u) * 11); background: radial-gradient(calc(var(--u) * 10) calc(var(--u) * 1.5) at 20.9% 70%, rgba(20, 10, 32, .6), rgba(20, 10, 32, 0)), radial-gradient(calc(var(--u) * 10) calc(var(--u) * 1.5) at 77.6% 70%, rgba(20, 10, 32, .6), rgba(20, 10, 32, 0)), radial-gradient(closest-side, rgba(42, 24, 64, .62), rgba(42, 24, 64, .4) 62%, rgba(42, 24, 64, 0)); }
 /* Lo que alumbran los faros: un haz que se abre y se apaga. */
-.mi-luz { opacity: var(--faros, 1); transition: opacity 1.8s .5s; position: absolute; left: calc(var(--u) * 122); top: calc(var(--u) * 26); width: calc(var(--u) * 66); height: calc(var(--u) * 52); background: radial-gradient(ellipse 100% 92% at 0 47%, rgba(255, 236, 170, .62), rgba(255, 233, 168, .22) 45%, rgba(255, 233, 168, 0) 78%); clip-path: polygon(0 41%, 100% 0, 100% 100%, 0 54%); }
+.mi-luz { opacity: var(--faros, 1); position: absolute; left: calc(var(--u) * 122); top: calc(var(--u) * 26); width: calc(var(--u) * 66); height: calc(var(--u) * 52); background: radial-gradient(ellipse 100% 92% at 0 47%, rgba(255, 236, 170, .62), rgba(255, 233, 168, .22) 45%, rgba(255, 233, 168, 0) 78%); clip-path: polygon(0 41%, 100% 0, 100% 100%, 0 54%); }
 /* La rueda gira lo que avanza la calle: una vuelta es lo que mide su goma. La luz no gira con ella. */
 .mi-rueda { position: absolute; }
 .mi-rueda::before { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: radial-gradient(circle, #fff0dc 0 48%, #2a1f45 50%); }

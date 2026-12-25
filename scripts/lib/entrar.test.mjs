@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { crearChip } from "../../src/ui/cuenta-chip";
-import { ABRIR_OTRAS_FORMAS_JS, BOTON_ENTRAR_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./entrar.mjs";
+import { HAY_VENTANA_JS, SELECTOR_CUENTA_DE_PRUEBA, TOCAR_CUENTA_DE_PRUEBA_JS, YA_ENTRO_JS, BOTON_ENTRAR_JS, HAY_BOTON_ENTRAR_JS, SELECTOR_CHIP_ENTRAR, TOCAR_ENTRAR_JS } from "./entrar.mjs";
 
 /** Evalúa una expresión de las que los auditores le mandan a la página, sobre el documento de la prueba. */
 const evaluar = (expresion) => (0, eval)(expresion);
@@ -174,43 +174,35 @@ describe("ningún guion toca el primer botón de la caja de la cabecera", () => 
   });
 });
 
-describe("Otras formas de entrar, en la ventana de entrar", () => {
-  /** El renglón como lo arma la ventana: un botón con aria-expanded que muestra o esconde su lista. */
-  function armarRenglon(abierto) {
-    document.body.innerHTML = '<button type="button" class="login-otras"></button><div id="login-otras-lista"></div>';
-    const b = document.querySelector(".login-otras");
-    const lista = document.getElementById("login-otras-lista");
-    const poner = (si) => {
-      b.setAttribute("aria-expanded", String(si));
-      lista.hidden = !si;
-    };
-    b.addEventListener("click", () => poner(lista.hidden));
-    poner(abierto);
-    return { b, lista };
-  }
-
-  it("cerrado, lo despliega", () => {
-    const { lista } = armarRenglon(false);
-    expect(evaluar(ABRIR_OTRAS_FORMAS_JS)).toBe(true);
-    expect(lista.hidden).toBe(false);
+describe("la cuenta de prueba, en la ventana de entrar", () => {
+  it("la toca si está a la vista, y si no está dice que no", () => {
+    document.body.innerHTML = '<div class="ent-velo in-ventana"><button data-cuenta-de-prueba></button></div>';
+    let toques = 0;
+    document.querySelector(SELECTOR_CUENTA_DE_PRUEBA).addEventListener("click", () => toques++);
+    expect(evaluar(HAY_VENTANA_JS)).toBe(true);
+    expect(evaluar(TOCAR_CUENTA_DE_PRUEBA_JS)).toBe(true);
+    expect(toques).toBe(1);
+    document.querySelector(SELECTOR_CUENTA_DE_PRUEBA).hidden = true;
+    expect(evaluar(TOCAR_CUENTA_DE_PRUEBA_JS)).toBe(false);
+    document.body.innerHTML = "";
+    expect(evaluar(TOCAR_CUENTA_DE_PRUEBA_JS)).toBe(false);
   });
 
-  it("abierto, no lo cierra", () => {
-    const { lista } = armarRenglon(true);
-    expect(evaluar(ABRIR_OTRAS_FORMAS_JS)).toBe(false);
-    expect(lista.hidden).toBe(false);
+  it("el guion que cuenta palabras espera la ventana de entrar de verdad", () => {
+    const texto = readFileSync(join(process.cwd(), "scripts", "audit-palabras-a-la-vista.mjs"), "utf8");
+    expect(texto.match(/waitFor\(HAY_VENTANA_JS/g)).toHaveLength(2);
   });
 
-  it("sin el renglón (sin Google o desde una app) no hace nada", () => {
-    document.body.innerHTML = '<div class="login-opts"></div>';
-    expect(evaluar(ABRIR_OTRAS_FORMAS_JS)).toBe(false);
+  it("entrar termina cuando se va el recibimiento", () => {
+    document.body.innerHTML = '<div id="wallet-box"><b class="hello"></b></div><div class="ent-velo vn-saludo"></div>';
+    expect(evaluar(YA_ENTRO_JS)).toBe(false);
+    document.querySelector(".vn-saludo").remove();
+    expect(evaluar(YA_ENTRO_JS)).toBe(true);
   });
 
-  it("los guiones que entran con la cuenta de prueba despliegan el renglón antes de buscarla", () => {
-    const guiones = ["audit-ui.mjs", "audit-modos.mjs", "audit-flujo.mjs", "audit-detalles.mjs", "audit-espectador.mjs", "audit-primer-sorteo.mjs"];
-    for (const f of guiones) {
-      const texto = readFileSync(join(process.cwd(), "scripts", f), "utf8");
-      expect(texto, f).toMatch(/ABRIR_OTRAS_FORMAS_JS|SELECTOR_OTRAS_FORMAS_CERRADO/);
+  it("los guiones que entran con la cuenta de prueba usan la pieza compartida", () => {
+    for (const f of ["audit-ui.mjs", "audit-modos.mjs", "audit-flujo.mjs", "audit-detalles.mjs", "audit-espectador.mjs", "audit-politica.mjs", "audit-primer-sorteo.mjs"]) {
+      expect(readFileSync(join(process.cwd(), "scripts", f), "utf8"), f).toMatch(/TOCAR_CUENTA_DE_PRUEBA_JS|SELECTOR_CUENTA_DE_PRUEBA/);
     }
   });
 });

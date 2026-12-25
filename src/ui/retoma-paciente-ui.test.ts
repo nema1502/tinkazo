@@ -118,6 +118,7 @@ async function asentar(ms: number): Promise<void> {
 }
 
 const puerta = (): string => document.getElementById("gate")?.textContent ?? "";
+const ventana = (): Element | null => document.querySelector(".ent-velo.in-ventana");
 const puertaVisible = (): boolean => document.getElementById("gate")?.style.display !== "none";
 
 async function abrir(): Promise<{ ui: typeof import("./wallet-ui"); t: (k: string) => string }> {
@@ -173,7 +174,7 @@ describe("la retoma tardía contra una entrada nueva", () => {
     const { ui } = await abrir();
     await asentar(9_000);
     expect(ui.estadoDeLaCuenta().estado).toBe("fuera");
-    const entro = ui.entrar();
+    const entro = ui.entrar({ soloGoogle: true });
     await asentar(10);
     await entro;
     expect(ui.currentSession()?.address).toBe(OTRA);
@@ -187,7 +188,7 @@ describe("la retoma tardía contra una entrada nueva", () => {
     h.conectaTarda = 30_000;
     const { ui } = await abrir();
     await asentar(9_000);
-    void ui.entrar();
+    void ui.entrar({ soloGoogle: true });
     await asentar(1_100);
     expect(h.conexiones).toBe(1);
     await asentar(12_000);
@@ -199,30 +200,32 @@ describe("la retoma tardía contra una entrada nueva", () => {
     expect(h.activaciones).toBe(1);
   });
 
-  it("la retoma tardía que abre la cuenta apaga el pedido de entrar que la puerta tenía puesto", async () => {
-    const { ui, t } = await abrir();
+  it("la retoma tardía que abre la cuenta no deja la ventana de entrar abierta encima", async () => {
+    const { ui } = await abrir();
     await asentar(2_000);
     ui.pedirEntrar();
     await asentar(7_000);
-    expect(puerta()).toContain(t("cuentaPideGoogle"));
+    expect(ventana()).not.toBeNull();
     await asentar(12_000);
     expect(ui.currentSession()?.address).toBe(DIR);
+    expect(ventana()).toBeNull();
     expect(puertaVisible()).toBe(false);
   });
 });
 
 describe("Entrar espera la primera mirada de la retoma, como siempre", () => {
-  it("con la retoma en camino, Entrar no abre un Google nuevo y espera la primera mirada de 8 segundos", async () => {
+  it("con la retoma en camino, Entrar no abre su ventana y espera la primera mirada de 8 segundos", async () => {
     const { ui } = await abrir();
     await asentar(2_000);
     expect(ui.estadoDeLaCuenta().estado).toBe("retomando");
     void ui.entrar();
     await asentar(1_200);
-    expect(h.conexiones, "pasado el segundo todavía no abre Google: la sesión guardada puede estar por volver").toBe(0);
+    expect(h.conexiones, "pasado el segundo todavía no hay nada: la sesión guardada puede estar por volver").toBe(0);
     await asentar(4_000);
     expect(h.conexiones, "a los 7 segundos de la retoma tampoco").toBe(0);
+    expect(ventana()).toBeNull();
     await asentar(1_500);
-    expect(h.conexiones, "vencida la primera mirada, la cabecera ofrece Entrar y Google se abre").toBe(1);
+    expect(ventana(), "vencida la primera mirada, se abre la ventana de entrar").not.toBeNull();
   });
 
   it("si la sesión guardada vuelve dentro de esa espera, Entrar la abre sola y no pasa por Google", async () => {
@@ -238,15 +241,14 @@ describe("Entrar espera la primera mirada de la retoma, como siempre", () => {
     expect(h.activaciones).toBe(1);
   });
 
-  it("el pedido de entrar espera lo mismo, y cuando la retoma se suelta la puerta ofrece Entrar con el foco", async () => {
+  it("el pedido de entrar espera lo mismo, y cuando la retoma se suelta se abre la ventana, con el foco", async () => {
     const { ui, t } = await abrir();
     await asentar(2_000);
     ui.pedirEntrar();
     await asentar(1_200);
     expect(puerta(), "mientras la retoma sigue, la puerta lo dice").toContain(t("gateRetomando"));
     await asentar(6_000);
-    expect(puerta()).toContain(t("cuentaPideGoogle"));
-    expect(document.activeElement?.closest("#gate"), "el foco queda en el botón de la puerta").not.toBeNull();
+    expect(ventana()?.contains(document.activeElement), "el foco queda en la ventana").toBe(true);
   });
 
   it("si el pedido de entrar espera y la sesión guardada vuelve, no ofrece Entrar", async () => {
@@ -263,10 +265,12 @@ describe("Entrar espera la primera mirada de la retoma, como siempre", () => {
     const ui = readFileSync("src/ui/wallet-ui.ts", "utf8").replace(/\r\n/g, "\n");
     expect(ui).not.toMatch(/ESPERA_DE_ENTRAR_MS/);
     expect(ui.match(/await retomaTerminada/g) ?? []).toHaveLength(1);
-    // Las dos de siempre (Entrar y el pedido de entrar), y con el ingreso propio (#557) las dos de su ventana de entrar, cada una
-    // detrás del literal de su bandera: apagada, el armado las borra.
+    // La de Entrar, y con el ingreso propio (#557) las dos de su ventana, cada una detrás del literal de su bandera: apagada, el armado
+    // las borra. El pedido de entrar espera la misma, y también el que necesita una cuenta con dirección (la sala de equipos).
     const delIngreso = /ingresoPropioAca\(\)[^\n]*\) \{\n\s*\/\/ Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma\.\n\s*await esperarLaRetoma\(\)/g;
     expect(ui.match(delIngreso) ?? []).toHaveLength(2);
     expect(ui.match(/await esperarLaRetoma\(\)/g) ?? []).toHaveLength(4);
+    expect(ui).toMatch(/if \(pedido\.conDireccion && !session\) \{\n\s*await esperarLaRetoma\(\)/);
+    expect(ui).toMatch(/export function pedirEntrar\(sigue\?: Pedido\): void \{\n\s*void esperarLaRetoma\(\)\.then/);
   });
 });

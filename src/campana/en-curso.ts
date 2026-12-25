@@ -17,8 +17,8 @@ export const CLAVE_SORTEOS = "tinkazo.campana.sorteos";
 export const CLAVE_DE_LA_SALA = "tinkazo.campana.org";
 /** Dónde, dentro de esa misma clave, quedan las salas de otras cuentas de cada red (`CLAVE_DE_LAS_OTRAS_SALAS` de `sala/campana-org.ts`). */
 export const CLAVE_DE_LAS_OTRAS = "otras";
-/** Hasta cuántos eventos se recuerdan, el más nuevo primero. */
-export const MAX_SORTEOS = 5;
+/** Hasta cuántos eventos se recuerdan entre las dos redes, el más nuevo primero. Entran los de todas las campañas que esperan un premio (`premios-aparte.ts`). */
+export const MAX_SORTEOS = 24;
 /** Lo que vive una lista pasada sin sorteo: lo mismo que una sala de campaña. */
 export const VIDA_CAMPANA_MS = 24 * 3_600_000;
 
@@ -137,7 +137,7 @@ export function leerSorteosDeCampana(a: Almacen | null = almacenLocal(), cuenta:
 }
 
 /**
- * Guarda la entrada de su red y su evento, reemplazando la anterior. Hasta cinco, la más nueva primero. Las de otras cuentas
+ * Guarda la entrada de su red y su evento, reemplazando la anterior. Hasta `MAX_SORTEOS`, la más nueva primero. Las de otras cuentas
  * no se tocan.
  */
 export function guardarSorteoDeCampana(e: SorteoDeCampana, a: Almacen | null = almacenLocal()): void {
@@ -168,7 +168,8 @@ const FASES_ACTIVAS: readonly string[] = ["abierta", "cerrada", "sellada", "sort
 /**
  * La sala de campaña que esta compu tiene viva en esa red: su evento y su fase. Es lo que hace que haya una campaña
  * activa (sin ella, la herramienta no se entera de nada). Lee la memoria de quien organiza sin traer su módulo. La sala de
- * otra cuenta no cuenta como activa desde esta (y no se borra).
+ * otra cuenta no cuenta como activa desde esta (y no se borra). La que ya sorteó y solo espera que alguien reciba su premio
+ * tampoco: pueden ser días, y no estorba al próximo sorteo (`premios-aparte.ts`).
  */
 export function salaDeCampanaActiva(
   red: RedDeCampana,
@@ -188,6 +189,8 @@ export function salaDeCampanaActiva(
       const { evento, vence } = memoria.sala;
       if (!esTexto(evento) || typeof vence !== "number" || vence <= ahora) continue;
       if (!esTexto(memoria.fase) || !FASES_ACTIVAS.includes(memoria.fase)) continue;
+      // Pasado su primer día solo espera premios. Sin ese dato la cuenta da NaN, y nunca es menor.
+      if (memoria.fase === "sorteada" && Number(memoria.sala.venceSinEspera) <= ahora) continue;
       if (!seVeDesde(esTexto(memoria.cuenta) ? memoria.cuenta : null, cuenta)) continue;
       return { evento, fase: memoria.fase };
     }

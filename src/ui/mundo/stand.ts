@@ -121,6 +121,7 @@ export function montarStand(op: {
   const cartel = boton("mu-cartel", "", "mundo-stand-qr"), qr = nodo("img");
   qr.alt = "";
   cartel.append(qr, decir(nodo("span", "mu-cartel-t"), "standSalaTitQr"));
+  // En grande, con quienes se van sumando. Ahí el código también se toca y queda solo (`../stand-sala.ts`).
   cartel.addEventListener("click", () => tocar("sala-grande"));
   pared.append(cartel);
   lugar.append(avisos, pared);

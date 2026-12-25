@@ -34,6 +34,15 @@ describe("el arranque conecta las animaciones de atención", () => {
   });
 });
 
+describe("volver de instalar una billetera", () => {
+  it("la ventana se abre donde estaba en cualquier parte de la herramienta, antes de mirar si es la de sortear", () => {
+    const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8"), desde = main.indexOf("function ingresarSiLoPidio()");
+    const sigue = main.indexOf("return pedirEntrar(sigue);", desde), sortear = main.indexOf('location.hash === "#sortear"', desde);
+    expect(sigue).toBeGreaterThan(desde);
+    expect(sortear).toBeGreaterThan(sigue);
+  });
+});
+
 describe("Sumar eventos desde la página de precios", () => {
   it("baja solo con su llave y su parámetro, y si no baja lo dice, salvo en el momento del sorteo", () => {
     const main = readFileSync(new URL("./main.ts", import.meta.url), "utf8");

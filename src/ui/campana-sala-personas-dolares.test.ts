@@ -64,7 +64,7 @@ const EN_MANO = { identidad: "persona", premios: ["0", "0", "0"], premio_en_mano
 const DE_CUENTAS = { premios: TRES_DE_40 };
 
 const SIN_CODIGOS = "Esperá a ver los códigos antes de mandar un premio.";
-const CON_CODIGOS = "Mirá el código en el celular de quien ganó y mandale su premio a la dirección que te pase.";
+const CON_CODIGOS = "Mirá el código en el celular de quien ganó y mandale su premio.";
 const AL_DEJAR = "Si la dejás ahora, ya no ves a quién le falta su premio.";
 const AL_DEJAR_CON_AVISOS = "Si la dejás ahora, los celulares que todavía no recibieron su aviso se quedan sin verlo.";
 
@@ -517,7 +517,7 @@ describe("el resultado de una campaña de personas con premios en dólares", () 
     expect(texto(p, "#cpo-linea")).toBe("Wait until you see the codes before sending a prize.");
     ponerPaso(resultado([fila(L1, "Ana P.", { codigo: "0421", avisada: true }), fila(L2, "Winner 2", { codigo: "7310" })]));
     await suelta(3);
-    expect(texto(p, "#cpo-linea")).toBe("Check the code on the winner's phone and send their prize to the address they give you.");
+    expect(texto(p, "#cpo-linea")).toBe("Check the code on the winner's phone and send their prize.");
     expect(partes(filasDelResultado(p)[0] as HTMLLIElement)).toEqual(["Ana P.", "Marked as notified.", "Show code", "40.00 digital dollars", "Send 40.00"]);
     botonDeLaFila(p, 1, "Send 40.00").click();
     await suelta(3);

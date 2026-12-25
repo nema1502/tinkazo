@@ -17,9 +17,6 @@
  * - `iniciarHoverVivo`: la captura de la tarjeta bajo el mouse se mueve suave
  *   dentro de su marco (Ken Burns) mientras el hover dura; en pantalla táctil
  *   no hay hover, y no aplica.
- * - `animarEntradaIngreso` / `animarSalidaIngreso`: la ventana de ingreso entra
- *   con fade y el panel sube; al cerrar, sale más corto antes de quitar el
- *   nodo. Las dos clases las conecta `wallet-ui.ts` (al abrir y en `shut`).
  * - `destrabarCtas`: muestra el texto de sesión del botón grande de la portada
  *   recién cuando el JS lo decidió (contra el FOUC de la recarga); la regla que
  *   lo escondía hasta entonces está apagada (ver `styles.css`, interruptor
@@ -173,46 +170,10 @@ export function iniciarHoverVivo(selector: string, raiz: ParentNode = document):
   };
 }
 
-/* ------------------------------------------ la ventana de ingreso */
-
-/** Cuánto tarda en entrar el panel (~220 ms) y en salir (~150 ms): la espera al quitar el nodo; el movimiento lo manda el CSS. */
-export const INGRESO_ENTRA_MS = 220;
-export const INGRESO_SALE_MS = 150;
-const ENTRA = "ingreso-entra";
-const SALE = "ingreso-sale";
-
-/**
- * La ventana de ingreso se abre: el fondo hace fade y el panel sube (las
- * animaciones están en `styles.css`, enganchadas a esta clase). El módulo
- * llama esto apenas agrega la capa al documento.
- */
-export function animarEntradaIngreso(back: HTMLElement): void {
-  if (movimientoReducido()) return;
-  back.classList.remove(SALE);
-  back.classList.add(ENTRA);
-}
-
-/**
- * La ventana de ingreso se cierra: sale más corto y después se quita el nodo.
- * Llámalo en vez de `back.remove()`: la clase prende la salida del CSS y el
- * temporizador limpia la capa; una segunda llamada mientras sale no duplica la
- * espera, y una capa ya quitada se quita sin drama.
- */
-export function animarSalidaIngreso(back: HTMLElement): void {
-  if (movimientoReducido() || !back.isConnected) {
-    back.remove();
-    return;
-  }
-  if (back.classList.contains(SALE)) return;
-  back.classList.remove(ENTRA);
-  back.classList.add(SALE);
-  window.setTimeout(() => back.remove(), INGRESO_SALE_MS);
-}
-
 /* -------------------------------------------------- el FOUC de la portada */
 
 /**
- * El texto de sesión del botón grande («Entrar con Google y sortear» / «Ir a
+ * El texto de sesión del botón grande («Entrar y sortear gratis» / «Ir a
  * sortear») no se ve hasta que el JS lo decidió: sin flash de texto equivocado
  * al recargar. El CSS lo esconde mientras falte esta marca, y `pintarCta` la
  * pone después de pintar el estado de verdad.

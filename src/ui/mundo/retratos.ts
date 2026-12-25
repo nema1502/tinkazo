@@ -37,7 +37,7 @@ export function prepararRetratos(): void {
 
 /** Copia el retrato en un lienzo de la página, a la medida en que se ve. */
 export function copiar(r: HTMLCanvasElement, lado: number, aire?: Aire): HTMLCanvasElement {
-  const c = nodo("canvas", "fig mu-retrato"), p = c.getContext("2d"), px = Math.min(r.width, Math.max(24, Math.round(lado * Math.min(3, window.devicePixelRatio || 1))));
+  const c = nodo("canvas", "fig mu-retrato"), p = c.getContext("2d"), px = Math.min(r.width, Math.max(24, Math.round(lado * Math.min(3, devicePixelRatio || 1))));
   c.width = c.height = px;
   c.setAttribute("aria-hidden", "true");
   if (!p) return c;
@@ -109,7 +109,7 @@ export function ponerPersona(caja: HTMLElement, clave: Clave | null, o: EnSuLuga
   if (r) caja.replaceChildren(copiar(r, o.lado, o.aire));
   else sinRetrato(caja, clave, o.aire);
   // El chico ya es su muñeco: se ve mientras llega el nítido.
-  if (r && r.width >= Math.min(NITIDO, o.lado * (window.devicePixelRatio || 1))) return;
+  if (r && r.width >= Math.min(NITIDO, o.lado * (devicePixelRatio || 1))) return;
   if (!pide || clave === null || !puedeLlegar()) return;
   const pedir = (quedan: number): void => void pedirRetratos([clave]).then(([hecho]) => {
     // Mientras tanto ese lugar pudo pasar a ser de otra persona, o ya tenerlo.
@@ -152,6 +152,8 @@ export interface DeCuerpoEntero {
   readonly lado: number;
   /** En dorado: solo quien ganó, con el resultado a la vista. */
   readonly oro?: boolean;
+  /** A qué segundo de su pose se lo retrata. A quien saluda, con los ojos abiertos (`personajes/despierta.ts`). */
+  readonly hora?: number;
   /** Alguien lo está mirando un momento: no espera turno. */
   readonly ya?: boolean;
   /** Acaba de ganar, y su lugar se ve cuando se cierre el anuncio: se hace con la fiesta ya andada, o apenas se cierra. */
@@ -166,11 +168,11 @@ const trasElAnuncio = (hace: () => void, hasta = enLoMinimo() ? Infinity : perfo
  * Pone a alguien de cuerpo entero en `caja`, en el lugar de la figura que haya. Mientras su muñeco viene, de esa figura se ve la sombra, y
  * si al final acá no se pudo, vuelve. Lo demás que haya ahí, como el premio, no se toca.
  */
-export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado, oro = false, ya = false, recien = false }: DeCuerpoEntero): void {
+export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado, oro = false, hora = 0.7, ya = false, recien = false }: DeCuerpoEntero): void {
   const figura = caja.querySelector<SVGElement>(":scope > .fig");
   if (clave === null || !puedeLlegar()) return;
   // Pocos tamaños, así el mismo sirve en la fila y en su ventana.
-  const pide = lado * Math.min(2, window.devicePixelRatio || 1), mide = [160, 256, 384].find((m) => m >= pide) ?? 512, llave = [pose, oro, mide, clave].join("|");
+  const pide = lado * Math.min(2, devicePixelRatio || 1), mide = [160, 256, 384].find((m) => m >= pide) ?? 512, llave = [pose, oro, mide, clave].join("|");
   const poner = (r: HTMLCanvasElement, deUna: boolean): void => {
     const nueva = copiar(r, mide);
     nueva.style.cssText = EN_EL_CUADRO[pose] ?? "";
@@ -181,7 +183,7 @@ export function ponerEntero(caja: HTMLElement, clave: Clave | null, { pose, lado
   const hecho = ENTEROS.pedir(llave, () => null, () => Infinity);
   if (hecho) return poner(hecho, true);
   if (figura) figura.style.filter = "brightness(0) opacity(.22)";
-  const pedir = async (sinTurno: boolean): Promise<HTMLCanvasElement | null> => (await pedirRetratos([clave], { vista: "entero", pose, hora: 0.7, oro, lado: mide, ya: sinTurno }))[0] ?? null;
+  const pedir = async (sinTurno: boolean): Promise<HTMLCanvasElement | null> => (await pedirRetratos([clave], { vista: "entero", pose, hora, oro, lado: mide, ya: sinTurno }))[0] ?? null;
   const llega = (r: HTMLCanvasElement | null, quedan = INSISTE): void => {
     if (r) ENTEROS.pedir(llave, () => r, () => mide * mide * 4);
     // Mientras tanto ese lugar pudo cambiar.

@@ -286,6 +286,7 @@ En ese celular el lienzo del 3D tiene 0,33 millones de puntos y el de PixiJS, qu
 - Lo transparente de dos caras se dibuja en una sola pasada (`deUnaPasada`). three.js lo dibuja dos veces y en cada cuadro vuelve a buscar su programa, y acá esas piezas son planas: se ve igual.
 - El sapo y el Toborochi los pedían todos juntos al armar la escena, 32 a 38 en un cuadro. Ahora van repartidos como en los demás: ninguno pasa de 9.
 - La vista de la llegada arma lo suyo de a un programa mientras corre la carrera.
+- Lo que un mundo dibuja aparte de la escena, como el cielo y el espejo del Salar de noche, entra en el mismo reparto (`LoAparte`, en `armado.ts`): sus programas de a uno, y lo que se pinta una sola vez, un pedazo por cuadro.
 - El lienzo de PixiJS ya no guarda el cuadro anterior (`preserveDrawingBuffer`), que obliga a una placa de celular a copiar la pantalla entera cada vez. Queda guardado para los auditores, la demostración y la escena fija, que lo leen.
 
 **Lo que todavía cuesta.** Con el procesador cuatro veces más lento, el título de la carrera y el de las bolillas tienen un tirón de más de un segundo mientras se arma el plan y la escena. Pasa detrás del título, antes de que nadie corra, y no se arregló. Al tocar Sellar la página también deja de contestar un momento, entre 0,3 y 0,9 segundos en esas mismas condiciones: ya pasaba antes y tampoco se arregló. El Toborochi conserva un tirón de unos 0,6 segundos (0,69 antes), con una sola corrida de cada lado.
@@ -298,7 +299,7 @@ En ese celular el lienzo del 3D tiene 0,33 millones de puntos y el de PixiJS, qu
 
 Antes el 3D corría sin parar detrás de los botones y gastaba batería sin que nadie jugara. Con el procesador cuatro veces más lento y sin placa de video, la carrera quieta va a un cuadro cada 16,7 ms y sin tareas largas en reposo. Armarla cuesta: suma cerca de 2,8 segundos de tareas largas repartidas y la peor es de alrededor de un segundo (2,4 si se arma de golpe). La foto cuesta 0,2. Con las animaciones apagadas la cámara no se mueve.
 
-Un juego nuevo, o uno que cambia, corre `node scripts/probar-celular.mjs --juegos <id> --topes` sobre un armado, y otra vez con `--fuerte` y con `--titulo`. `--cpu 4` frena el procesador, para comparar dos armados en una misma máquina. Si se pasa, primero se busca qué sumó: subir un tope es una decisión, y se explica en el cambio que lo sube.
+Un juego nuevo, o uno que cambia, corre `node scripts/probar-celular.mjs --juegos <id> --topes` sobre un armado, y otra vez con `--fuerte` y con `--titulo`. `--cpu 4` frena el procesador, para comparar dos armados en una misma máquina. Si se pasa, primero se busca qué sumó: subir un tope es una decisión, y se explica en el cambio que lo sube. Una edición de un juego ([docs/juegos.md](juegos.md#las-ediciones-de-un-juego)) se mide con los topes de su juego.
 
 ## Auditarlo
 

@@ -55,7 +55,7 @@ describe("sin la pantalla del mundo", () => {
 
   it("Pantalla abre la de invitar", async () => {
     const cabecera = document.querySelector("header") as HTMLElement;
-    botonesDePantalla(cabecera, null, document.getElementById("azulejos") as HTMLElement, async () => undefined);
+    botonesDePantalla(cabecera, null, document.getElementById("azulejos") as HTMLElement, async () => undefined, document.createElement("button"));
     document.getElementById("mundo-pantalla")?.click();
     await vi.waitFor(() => expect(document.querySelector(".jv-invitar-estado")?.textContent).toContain("Revisá tu conexión"));
   });

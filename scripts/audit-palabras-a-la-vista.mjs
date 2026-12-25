@@ -32,6 +32,7 @@
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { A_LA_MESA_JS, fichaPedida, pedirFicha } from "./lib/ficha.mjs";
 import { sumarUnPremio } from "./lib/flujo-mundo.mjs";
+import { HAY_VENTANA_JS } from "./lib/entrar.mjs";
 import { TOPES, resumir, sonda } from "./lib/palabras-a-la-vista.mjs";
 
 const args = process.argv.slice(2);
@@ -146,7 +147,7 @@ async function medirElMundo({ abrir, quien, escribir, clic, junta }) {
   await escribir(page, NOMBRES.join("\n"));
   await sleep(400);
   await clic(page, "#btn-freeze");
-  if (!(await page.waitFor("document.querySelector('.modal-back')", 15000)).ok) throw new Error("no se abrió la ventana de la cuenta");
+  if (!(await page.waitFor(HAY_VENTANA_JS, 15000)).ok) throw new Error("no se abrió la ventana de la cuenta");
   await medir(page, "entrar con la cuenta", TOPES.demas, quien);
   await page.send("Page.close").catch(() => {});
   if (sinRed) return;
@@ -350,7 +351,7 @@ try {
         page = await abrir("/?red=oficial#sortear");
         await escribir(page, NOMBRES.join("\n"));
         await clic(page, "#btn-freeze");
-        if ((await page.waitFor("document.querySelector('.modal-back')", 15000)).ok) await medir(page, "entrar con la cuenta", TOPES.demas, quien);
+        if ((await page.waitFor(HAY_VENTANA_JS, 15000)).ok) await medir(page, "entrar con la cuenta", TOPES.demas, quien);
         else throw new Error("no se abrió la ventana de la cuenta");
         await page.send("Page.close").catch(() => {});
 

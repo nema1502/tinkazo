@@ -14,6 +14,8 @@ const LARGADAS: Partial<Record<Game, () => Promise<ModuloLargada>>> = {
   toborochi: () => import("./toborochi"),
   bolillas: () => import("./bolillas"),
   wheel: () => import("./ruleta"),
+  // Las ediciones se eligen solo con su fila (`src/ui/juegos-de-premio/`).
+  ...(import.meta.env.VITE_JUEGOS_DE_PREMIO === "1" ? { salar: () => import("./salar") } : {}),
 };
 
 /** Los juegos con largada. */

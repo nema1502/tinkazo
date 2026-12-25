@@ -1,5 +1,6 @@
 /**
- * Los textos visibles del ingreso propio (#557), en español y en inglés, con el prefijo `in`.
+ * Los textos visibles del ingreso propio (#557), en español y en inglés, con el prefijo `in`. Los de la ventana de entrar viajan con ella
+ * (`escena/textos.ts`).
  *
  * Viven acá y no en `src/i18n.ts` a propósito, como los de la llave: el diccionario grande viaja en la entrada de la
  * herramienta, y sumarle una clave cambia el armado sin la bandera. Con `VITE_INGRESO_PROPIO` apagada nada de este archivo
@@ -14,33 +15,10 @@
 import { hablaDeEventos } from "../evento-cuenta";
 
 const ES = {
-  // La ventana de entrar.
-  inTitulo: "Entrá con tu cuenta de Google",
-  inLinea: "En Oficial cada sorteo queda guardado y cualquiera lo puede comprobar.",
+  // Lo que se repite en Tu cuenta, la tecla y los pagos.
   inEspera: "Un momento…",
-  inEntrando: "Entrando…",
-  inTerminos: "Al continuar aceptás los {terminos}.",
-  inTerminosEnlace: "términos",
-  inTerminosEnlaceAria: "Términos, en otra pestaña",
-  inMasFormas: "Más formas de entrar",
-  inNoSePudo: "No pudimos entrar. Probá de nuevo.",
   inProbar: "Probar de nuevo",
-  inSinInternet: "No tenés internet. Cuando vuelva, tocá Probar de nuevo.",
-  inSinInternetGoogle: "No tenés internet. Cuando vuelva, tocá otra vez Continuar con Google.",
-  inGoogleNoAbre: "¿No se abrió Google? Dejá que tu navegador abra su ventana y tocá otra vez Continuar con Google.",
-  inOtraCuenta: "Esa no es la cuenta con la que entraste. Elegí la misma.",
-  // El navegador de una app, al entrar.
-  inAppTitulo: "Abrí Tinkazo en tu navegador",
-  inAppLinea: "Google no deja entrar desde esta app. Abrí esta página en tu navegador.",
-  inAppLineaCorreo: "Google no deja entrar desde esta app. Abrí esta página en tu navegador, o entrá acá con tu correo.",
-  inAppConCorreo: "Con mi correo",
-  inAppCopiar: "Copiar el enlace",
-  inAppCopiado: "Listo, copiado. Pegalo en Chrome o Safari.",
-  inAppNoCopio: "No se pudo copiar. Mantené apretado el enlace de abajo para copiarlo.",
-  inAppEnlace: "El enlace de esta página",
-  // La sesión por vencer, al abrir la herramienta.
-  inRenovarTitulo: "Confirmá que sos vos",
-  inRenovarLinea: "Para seguir adentro otros 30 días, elegí tu cuenta de Google.",
+  // En la otra forma de sellar.
   inAhoraNo: "Ahora no",
   // La tecla de sellar, antes del toque.
   inTeclaPreparar: "Elegir tu cuenta para sellar",
@@ -140,30 +118,8 @@ const ES = {
 export type ClaveDelIngreso = keyof typeof ES;
 
 const EN: Readonly<Record<ClaveDelIngreso, string>> = {
-  inTitulo: "Sign in with your Google account",
-  inLinea: "In Live mode every draw is kept on record and anyone can check it.",
   inEspera: "One moment...",
-  inEntrando: "Signing in...",
-  inTerminos: "By continuing you accept the {terminos}.",
-  inTerminosEnlace: "terms",
-  inTerminosEnlaceAria: "Terms, in a new tab",
-  inMasFormas: "More ways to sign in",
-  inNoSePudo: "We could not sign you in. Try again.",
   inProbar: "Try again",
-  inSinInternet: "You are offline. When you are back online, tap Try again.",
-  inSinInternetGoogle: "You are offline. When you are back online, tap Continue with Google again.",
-  inGoogleNoAbre: "Google did not open? Let your browser open its window, then tap Continue with Google again.",
-  inOtraCuenta: "That is not the account you signed in with. Choose the same one.",
-  inAppTitulo: "Open Tinkazo in your browser",
-  inAppLinea: "Google does not allow signing in from this app. Open this page in your browser.",
-  inAppLineaCorreo: "Google does not allow signing in from this app. Open this page in your browser, or sign in here with your email.",
-  inAppConCorreo: "With my email",
-  inAppCopiar: "Copy the link",
-  inAppCopiado: "Done, copied. Paste it in Chrome or Safari.",
-  inAppNoCopio: "It could not be copied. Press and hold the link below to copy it.",
-  inAppEnlace: "This page's link",
-  inRenovarTitulo: "Confirm it's you",
-  inRenovarLinea: "To stay signed in for another 30 days, choose your Google account.",
   inAhoraNo: "Not now",
   inTeclaPreparar: "Choose your account to seal",
   inTeclaCampana: "Choose your account to seal this list",

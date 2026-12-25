@@ -83,7 +83,7 @@ vi.mock("../contar", () => ({
 }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
 vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: (_i: unknown, paso?: (p: string) => void) => h.resolver(paso), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
-vi.mock("./cuenta-estado", () => ({ viaDe: () => "google" }));
+vi.mock("./cuenta-abierta", () => ({ viaDe: () => "google" }));
 vi.mock("./modo-ui", () => ({
   pasarAModo: () => undefined,
   puedeCambiarDeModo: () => true,
@@ -2010,6 +2010,21 @@ describe("con el ingreso propio, el toque de Sellar no abre nada nuevo (#557)", 
     const m = await import("./llave-sello");
     m.caminoDelBoton(boton(), () => undefined);
     await new Promise((r) => setTimeout(r, 0));
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(1);
+  });
+
+  it("con la ventana de entrar abierta, la oferta espera a que se cierre", async () => {
+    localStorage.removeItem("tinkazo.llave.testnet.cuentas");
+    let abiertos = 0;
+    h.lp = llaveFalsa({ camino: () => "pedir-aparato", abrir: () => void abiertos++ });
+    const m = await import("./llave-sello");
+    document.body.insertAdjacentHTML("beforeend", '<div class="ent-velo in-ventana"></div>');
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(abiertos).toBe(0);
+    document.querySelector(".ent-velo")?.remove();
     m.caminoDelBoton(boton(), () => undefined);
     await new Promise((r) => setTimeout(r, 0));
     expect(abiertos).toBe(1);

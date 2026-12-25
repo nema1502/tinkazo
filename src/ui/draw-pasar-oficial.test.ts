@@ -168,12 +168,12 @@ describe("el botón de pasar a Oficial en el resultado", () => {
     // El lector de pantalla oye la frase entera, como en el botón hermano de la ficha.
     expect(boton().getAttribute("aria-label")).toBe(T.es.switchToLive);
     expect(boton().className).toBe("ghost");
-    // Salió el único lugar: la principal es compartirlo, y Otro premio va al lado.
+    // Salió el único lugar: la principal es Otro sorteo, y Compartir va al lado.
     const acciones = document.getElementById("again-acciones") as HTMLElement;
-    expect(acciones.firstElementChild?.id).toBe("btn-proof");
-    expect(document.getElementById("btn-proof")?.className).toBe("primary");
-    expect(document.getElementById("btn-again-sin")?.className).toBe("ghost");
-    expect(document.getElementById("btn-again-sin")?.textContent).toBe("Otro premio");
+    expect(acciones.firstElementChild?.id).toBe("btn-again-sin");
+    expect(document.getElementById("btn-proof")?.className).toBe("ghost");
+    expect(document.getElementById("btn-again-sin")?.className).toBe("primary otro-sorteo");
+    expect(document.getElementById("btn-again-sin")?.textContent).toBe("Otro sorteo");
     expect(boton().textContent).not.toMatch(/repetir|de nuevo|again/i);
   });
 

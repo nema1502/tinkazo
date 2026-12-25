@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { T } from "./i18n";
+import { EN, ES } from "./marca-de-empresa/textos-camino";
 
 /**
  * Los textos del logo de la comunidad: en los dos idiomas, sin el separador
@@ -37,13 +38,39 @@ describe("textos del logo", () => {
     }
   });
 
+  it("el logo es para los sorteos de empresa: lo dicen Precios y los Términos, en los dos idiomas", () => {
+    for (const k of ["prLogoNota", "tmLogoB"] as const) {
+      expect(String(T.es[k]), k).toContain("Tu marca");
+      expect(String(T.en[k]), k).toContain("Your brand");
+      expect(String(T.es[k]), k).not.toMatch(/para todos|de tu comunidad/);
+      expect(String(T.en[k]), k).not.toMatch(/for everyone|community/);
+    }
+    expect(T.es.tmLogoB).toMatch(/Va en los sorteos de empresa/);
+    expect(T.en.tmLogoB).toMatch(/goes on company draws/);
+    // Lo que se guarda con la marca, dónde queda, cómo se saca, y dónde está el logo de quien ya tenía uno.
+    expect(T.es.tmLogoB).toMatch(/guarda acá también su nombre, color, redes y bases\./);
+    expect(T.es.tmLogoB).toMatch(/Todo se saca ahí\./);
+    expect(T.en.tmLogoB).toMatch(/You remove it all there\./);
+  });
+
   it("«Hecho con Tinkazo» sale igual en lo gratis y en precios", () => {
     expect(T.es.logoHecho).toBe("Hecho con Tinkazo");
     expect(T.en.logoHecho).toBe("Made with Tinkazo");
     expect(String(T.es.prLogoNota)).toContain("Hecho con Tinkazo");
     expect(String(T.en.prLogoNota)).toContain("Made with Tinkazo");
-    expect(String(T.es.prLogoNota)).toMatch(/gratis/);
-    expect(String(T.en.prLogoNota)).toMatch(/free/);
+  });
+
+  it("precios dice dónde se ve el logo de una empresa, y nada que ese sorteo no muestre (#854)", () => {
+    // Una campaña se sella sin logo (`logo-campana.test.ts`): su juego no lo lleva. Sortear con mi marca sí, con la leyenda al lado.
+    expect(String(T.es.prLogoNota)).toContain("En una campaña se ve en la página para anotarse y en la foto del resultado. Si sorteás con tu marca, también en el juego, con Hecho con Tinkazo al lado.");
+    expect(String(T.en.prLogoNota)).toContain("In a campaign, people see it on the sign-up page and in the result photo. If you draw with your brand, it's also in the game, with Made with Tinkazo beside it.");
+  });
+
+  it("lo de una empresa no se ofrece gratis: ni su logo ni armar su campaña, en los dos idiomas", () => {
+    expect(T.es.prLogoNota).toMatch(/^El logo va en los sorteos de empresa\./);
+    expect(T.en.prLogoNota).toMatch(/^The logo goes on company draws\./);
+    const suyos = [...(["prLogoNota", "tmLogoB"] as const).flatMap((k) => [T.es[k], T.en[k]]), ...[ES, EN].flatMap((d) => [d.sinPagar, d.cuesta, d.cuestaDesde, d.pagas, d.pruebaB])];
+    for (const v of suyos) expect(String(v)).not.toMatch(/gratis|\bfree\b/i);
   });
 
   it("la franja de comprobar dice lo que se sabe: quién lo agregó, que Tinkazo no lo revisó y que no se comprueba", () => {
@@ -80,10 +107,10 @@ describe("textos del logo", () => {
   it("los términos dicen que los logos guardados sin mostrar también tienen tope, y qué pasa con su sorteo", () => {
     // `guardarLogo` deja ocho de esos: con más, al guardar otro se van los de uso más viejo aunque un sorteo los use.
     const es = String(T.es.tmLogoB), en = String(T.en.tmLogoB);
-    expect(es).toContain("Los que guarda sin mostrar también tienen un tope: si hay más de ocho, al guardar otro logo se van los más viejos hasta que quedan ocho.");
-    expect(es).toContain("Si se va uno que un sorteo lleva, ese sorteo se vuelve a compartir sin logo.");
-    expect(en).toContain("The ones it keeps without showing have a limit too: if there are more than eight, saving another logo makes the oldest ones go until eight are left.");
-    expect(en).toContain("If one that a draw uses goes, that draw is shared again without a logo.");
+    expect(es).toContain("Al pasar de ocho se va el más viejo, primero uno que ningún sorteo use, y sin mostrar quedan ocho como mucho.");
+    expect(es).toContain("Si se va el de un sorteo, ese sorteo se comparte sin logo.");
+    expect(en).toContain("Past eight, the oldest one goes, first one that no draw uses, and at most eight are kept without showing.");
+    expect(en).toContain("If the one from a draw goes, that draw is shared without a logo.");
   });
 
   it("los términos dicen que el logo queda solo en este navegador, no en una cuenta", () => {
