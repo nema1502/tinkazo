@@ -509,9 +509,10 @@ async function sortear(adelantado = false): Promise<void> {
       estaSellado(sello) ? { sello, beacon, winners, pagarConMiCuenta, ...(cuenta ? { cuenta } : {}), ...nombreDeLaCuenta() } : null;
     fijado = { beacon, winners, graba };
     // Mis sorteos lo sabe ya, antes del show: con sus ganadores y por guardar. Si la pestaña se cierra o se recarga
-    // durante el show, la fila ofrece Guardarlo ahora. Hasta el 16 de noviembre de 2026 se anotaba recién con el
+    // durante el show, la fila ofrece Seguir el sorteo, y Guardarlo ahora cuando la sala ya vio todo. Hasta el 16 de noviembre de 2026 se anotaba recién con el
     // resultado a la vista, y con la billetera propia cerrar durante el show dejaba el sorteo sin grabar y sin marca.
-    if (graba) anotarEnMisSorteos(graba, { porGrabar: true }, false);
+    // La sala todavía no vio a nadie: hasta entonces la fila no nombra a quien ganó, y el sorteo se puede seguir (#744).
+    if (graba) anotarEnMisSorteos(graba, { porGrabar: true, vistos: 0 }, false);
     const despuesDelShow = graba !== null && currentSession()?.aMano === true;
     if (graba) contado = true;
     // Con celulares mirando, la sala graba mientras juega solo si va a la par; si no, después de mostrar quién gana
@@ -2443,7 +2444,7 @@ async function lineaSiTardaConLlave(g: PorGrabar, caja: HTMLElement): Promise<vo
  * tampoco: su fila, sin número, se leería como la de un sorteo sin sello, y el evento se guarda entero aparte
  * (`evento-v3/guardado.ts`).
  */
-function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?: string; noCoincide?: boolean }, pintar = true): void {
+function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?: string; noCoincide?: boolean; vistos?: number }, pintar = true): void {
   // En los de la cuenta que lo sorteó, aunque ahora haya otra entrada: la fila de otra cuenta no se pinta en esta página.
   const ahora = currentSession()?.address;
   const quien = sinGrabar() ? undefined : (g.cuenta ?? ahora);
@@ -2459,6 +2460,7 @@ function anotarEnMisSorteos(g: PorGrabar, cambios: { porGrabar: boolean; drawTx?
         round: sello.round,
         sealedAt: sello.ts,
         prize: sello.prize,
+        firma: g.beacon.signature,
         // En un Amigo secreto no van los nombres en el orden sorteado, que es el reparto (issue #99, S5): van los lugares,
         // que Mis sorteos nunca pinta. Con ellos sabe que ya se sorteó, lo puede terminar de guardar y vuelve a armar los
         // enlaces si la pestaña se cerró. El comprobante guardado en este mismo navegador ya los lleva.
@@ -4967,6 +4969,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   const f = app.frozen;
   const d = app.drawn;
   if (!f || !d) return "";
+  /** Los premios que la sala ya vio, contando el que acaba de quedar en grande. */
+  const vistos = d.revelados ?? winners.length;
   if (esDeUnEvento(f)) {
     // Una tanda de un evento de la v3 todavía no tiene recibo: no queda ningún enlace, y Mis sorteos no la anota.
     proofLink = cortoLink = "";
@@ -5062,6 +5066,8 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
         round: d.beacon.round,
         sealedAt: f2.ts,
         prize: f2.prize,
+        vistos,
+        firma: d.beacon.signature,
         // En un Amigo secreto van los lugares y no los nombres en el orden sorteado (`anotarEnMisSorteos`): Mis sorteos no
         // los pinta, y con ellos vuelve a armar los enlaces.
         ...(isSecretSanta(names.length, winners.length, f2.prize) ? { winnerIdx: [...winners] } : { winners: winners.map((i) => names[i] ?? "") }),

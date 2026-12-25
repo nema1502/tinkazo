@@ -639,8 +639,10 @@ export function montarMundo(op: Acciones): void {
     const medida = new ResizeObserver(() => {
       const antes = $("grab-anterior"), alto = Math.max($("gate")?.offsetHeight ?? 0, $("pendiente")?.offsetHeight ?? 0);
       document.body.style.setProperty("--mu-encima", alto ? `${alto + 8}px` : "0px");
-      const hoja = antes?.offsetHeight ? document.querySelector(".mu-hoja") : null;
-      document.body.style.setProperty("--mu-bajo", hoja ? `${antes!.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : "0px");
+      // En el celular, el de un sorteo sin terminar también corre la hoja: arriba están las pestañas y el nombre del evento.
+      // Lo de arriba ya deja lugar para la cabecera: baja lo que mide el aviso.
+      const sinTerminar = enLaCompu() ? 0 : ($("pendiente")?.offsetHeight ?? 0), hoja = antes?.offsetHeight || sinTerminar ? document.querySelector(".mu-hoja") : null;
+      document.body.style.setProperty("--mu-bajo", !hoja ? "0px" : antes?.offsetHeight ? `${antes.getBoundingClientRect().bottom - hoja.getBoundingClientRect().top}px` : `${sinTerminar + 8}px`);
       document.body.toggleAttribute("data-mu-bajo", !!hoja);
       // El juego de atrás va debajo de sus botones, que se corrieron.
       pedir();

@@ -127,6 +127,9 @@ function loDiceOtraPestana(clave: string): boolean {
   return true;
 }
 
+/** El sorteo de esta fila está en la pantalla de esta página, con lugares por mostrar. */
+export const estaEnEstaPagina = (e: Sorteo): boolean => faltan(e.listHash, e.round);
+
 /** El sorteo de esta fila está en pantalla, acá o en otra pestaña, y la sala todavía no vio todos sus lugares. */
 export function faltanLugaresDe(e: Sorteo): boolean {
   if (faltan(e.listHash, e.round)) return true;

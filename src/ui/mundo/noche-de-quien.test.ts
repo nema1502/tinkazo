@@ -88,7 +88,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("sin red")));
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width") || q.includes("reduced-motion"), media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 });
-afterEach(() => {
+afterEach(async () => {
+  // El resultado se anota en Mis sorteos cuando ese módulo baja: si llega tarde, la fila le quedaría a la prueba que sigue.
+  await vi.dynamicImportSettled();
   for (const f of soltar) f();
   soltar = [];
   delete document.documentElement.dataset.campana;

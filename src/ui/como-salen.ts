@@ -100,9 +100,13 @@ export function decidirComoSalen(f: Frozen, pueden: boolean): void {
   if (pueden) f.enUnJuego = conMundo() && !deAntes.has(f) && comoSalen(f.prize) === "juntos";
   if (sinGrabar()) return;
   olvidarComoSalen();
-  if (f.enUnJuego === undefined) return;
+  if (f.enUnJuego !== undefined) anotarComoSalen(f, f.enUnJuego);
+}
+
+/** Queda anotado en este navegador si los premios de ese sorteo van todos en un juego. */
+export function anotarComoSalen(f: Pick<Frozen, "listHash" | "round">, enUnJuego: boolean): void {
   try {
-    localStorage.setItem(SELLADOS, JSON.stringify([...anotados().filter(([k]) => k !== clave(f)), [clave(f), f.enUnJuego]].slice(-RECORDAR)));
+    localStorage.setItem(SELLADOS, JSON.stringify([...anotados().filter(([k]) => k !== clave(f)), [clave(f), enUnJuego]].slice(-RECORDAR)));
   } catch {
     /* sin almacenamiento, un sorteo retomado sale como venía elegido */
   }
@@ -125,6 +129,11 @@ export function reponerComoSalen(f: Frozen): void {
   if (f.enUnJuego === undefined || !conMundo()) return;
   const era: ComoSalen = f.enUnJuego ? "juntos" : "deAUno";
   if (era !== comoVienen(f.prize)) elegirComoSalen(era);
+}
+
+/** Lo elegido volvió a la pestaña con su lista: se lee de nuevo. */
+export function olvidarComoSalenLeido(): void {
+  elegido = undefined;
 }
 
 /** Para las pruebas: como una página recién abierta. */

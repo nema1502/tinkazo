@@ -37,10 +37,16 @@ import { conLaBandera, laMesaManda } from "./momentos/en-la-mesa";
 import { anotarRecorte, ganabanAntes } from "./momentos/recorte";
 import { juegoParaGuardar, reponerJuego } from "./juego-del-borrador";
 import { anunciarQueSalieron, ganaronYEstan, pintarYaGanaron, sinQuienesGanaron } from "./ya-ganaron";
-import { apartarLaDeCambiar, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, quedoDeOtroSorteo, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
+import { apartarLaDeCambiar, esLoQueDejoUnSorteo, listaNuevaALaVista, mostrarListaNueva, quedaAlguienDeCambiar, quedoDeOtroSorteo, reemplazaLaLista, sigueComoLoDejoCambiar, sinSoltarElCambio, soltarElCambio } from "./lista-nueva";
 import { callarElCambio, soltarLaNota } from "./tras-cambiar";
 import { hayNocheGuardada } from "../juntos/carga";
 import { darPorVista, mirarLaLinea, seVioLaLinea } from "./ya-ganaron-vista";
+import { guardarLaListaUnDia, guardarUnDia, olvidarLaDeUnDia } from "./lista-un-dia";
+import { escucharLaApartada, sacarDeLasApartadas } from "./lista-apartada";
+// Lo que guarda por un día se borra al abrir, aunque no entre nadie: Mis sorteos, que también lo trae, baja recién con una sesión.
+import "./nombres-por-ver";
+import { olvidarComoSalenLeido } from "./como-salen";
+import { olvidarJuegosDeLosPremios } from "./juego-por-premio";
 
 /** Lista canónica a partir del textarea (protocolo §1). */
 export function parseNames(): string[] {
@@ -566,6 +572,43 @@ export function bindParticipants(): void {
     if (cuenta && participaciones) pintarCuenta(cuenta, cuentaDeLista(personas, participaciones));
   });
   addEventListener("pagehide", guardarBorrador);
+  escucharLaApartada(ta, ofrecerLaDeAntes);
+  // Y con la cuenta adentro, por un día en este aparato, para quien cierra la pestaña (#744).
+  guardarLaListaUnDia({
+    cuadro: ta,
+    // También con el premio ya escrito: la cuenta puede tardar en entrar, y lo de ayer no pisa lo de ahora.
+    ocupada: () => listaCerrada() || sinGrabar() || [ta.value, $<HTMLInputElement>("prize").value, ...premiosDeLaReserva()].some((x) => x.trim() !== ""),
+    borrador: () => {
+      try {
+        return sessionStorage.getItem(BORRADOR);
+      } catch {
+        return null;
+      }
+    },
+    reponer: (borrador) => {
+      try {
+        sessionStorage.setItem(BORRADOR, borrador);
+      } catch {
+        return;
+      }
+      // Los juegos de sus premios y cómo salen volvieron a la pestaña: se leen otra vez.
+      olvidarJuegosDeLosPremios();
+      olvidarComoSalenLeido();
+      reponerBorrador();
+    },
+    vaciar: () => {
+      if (!sinGrabar()) {
+        setList("");
+        return guardarBorrador();
+      }
+      // En el ensayo el cuadro es del ensayo: la que espera para volver es la guardada.
+      try {
+        sessionStorage.removeItem(BORRADOR);
+      } catch {
+        /* sin almacenamiento, no había nada */
+      }
+    },
+  });
   // Pegar una tabla entera es lo mismo que subirla: abre la ventana de
   // importar. Y una columna copiada de una planilla con su encabezado entra
   // sin el encabezado. Solo cuando lo pegado es toda la lista: con algo ya
@@ -1519,9 +1562,34 @@ function sinLosQueSacaron(cuadro: string, seleccion: string): string {
     .join("\n");
 }
 
+/** Repetir con la misma gente (`repetir-con-la-misma-gente.ts`): esa lista en lugar de la que hay. Devuelve si había otra, que queda a un toque. */
+export function ponerLaMismaGente(names: readonly string[]): boolean {
+  origenArchivo = "paste";
+  setListGuardando(names.join("\n"));
+  return pisada !== null;
+}
+
+/** Antes de retomar un sorteo empezado (`seguir-el-sorteo.ts`): lo que se estaba armando queda guardado como está, y se devuelve. La gente que dejó otro sorteo no cuenta. */
+export function loQueSeArmaba(): string {
+  if (listaCerrada() || sinGrabar()) return "";
+  guardarBorrador();
+  const escrito = $<HTMLTextAreaElement>("ta").value;
+  return esLoQueDejoUnSorteo(escrito) ? "" : escrito;
+}
+
+/** El cuadro quedó libre después de ese sorteo (`lista-apartada.ts`): la que se estaba armando queda a un toque. */
+function ofrecerLaDeAntes(texto: string): void {
+  const boton = $("btn-recuperar");
+  // Si ya ofrece otra, esa va primero.
+  if (listaCerrada() || boton.style.display !== "none") return;
+  pisada = texto;
+  boton.style.display = "";
+}
+
 /** Vuelve a la lista que pisó un archivo. Devuelve si había una: si no, el botón es el de la lista del sorteo anterior (`draw.ts`). */
 export function recuperarLaPisada(): boolean {
   if (pisada === null || listaCerrada()) return false;
+  sacarDeLasApartadas(pisada);
   setList(pisada);
   enfocarLaTecla();
   return true;
@@ -1728,8 +1796,12 @@ function escribirBorrador(aunVacio: boolean, quedan?: readonly string[]): void {
     // Los ganadores que la mesa recortó porque la lista se achicó también se anotan, aparte de los que se sellan: vuelven con la gente.
     const antes = conLaBandera() && !modoTurnosActivo() ? ganabanAntes(ganadoresPedidos()) : null;
     const deLaMesa = conLaBandera() ? { ...(modoAmigoActivo() ? { amigo: true } : {}), ...(juego ? { juego } : {}), ...(antes === null ? {} : { ganaban: antes }) } : {};
-    if (!aunVacio && !texto.trim() && !premio.trim()) sessionStorage.removeItem(BORRADOR);
-    else sessionStorage.setItem(BORRADOR, JSON.stringify({ texto, premio, ...lugares, nw: quedan ? Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)) : ganadoresPedidos(), ...modo, ...deLaMesa }));
+    const vacio = !aunVacio && !texto.trim() && !premio.trim();
+    const borrador = vacio ? null : JSON.stringify({ texto, premio, ...lugares, nw: quedan ? Math.min(ganadoresPedidos(), Math.max(1, quedan.length - 1)) : ganadoresPedidos(), ...modo, ...deLaMesa });
+    if (borrador === null) sessionStorage.removeItem(BORRADOR);
+    else sessionStorage.setItem(BORRADOR, borrador);
+    // Lo que queda al irse con un resultado a la vista es de la pestaña: no es una lista que alguien estaba armando.
+    if (!quedan && !aunVacio) guardarUnDia(texto.trim() ? borrador : null);
   } catch {
     /* sin almacenamiento, no se recupera: nada más */
   }
@@ -1750,6 +1822,7 @@ function guardarPronto(): void {
 export function olvidarBorrador(): void {
   window.clearTimeout(guardarLuego);
   if (sinGrabar()) return;
+  olvidarLaDeUnDia();
   try {
     sessionStorage.removeItem(BORRADOR);
   } catch {

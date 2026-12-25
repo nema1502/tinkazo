@@ -3,7 +3,7 @@ import { getLang, t } from "../i18n";
 import { isTurnOrder, ordenGuardadoSinSello, turnOrderDisplayNames } from "../modos/turnos";
 import { isSecretSanta } from "../modos/amigo";
 import { esLineaDePersona } from "../campana/forma-persona";
-import { etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
+import { esListaDeEquipos, etiquetaDe, lugarEnLaLista, nombreDeLaLinea } from "../equipos/etiquetas";
 import type { SorteoDelEvento } from "../protocol/evento";
 import { apartarEnElToque, soltarLoApartado } from "../stellar/billeteras/en-el-toque";
 import { hayModoOficial, network, txUrl } from "../stellar/config";
@@ -27,7 +27,7 @@ import { CAMBIO_EL_NOMBRE, nombresActivo } from "../nombre/bandera";
 import { claveDelEvento } from "../nombre/de-evento";
 import { laPropiaDe } from "./misma-persona";
 import { alTerminarDeGrabar, seEstaGrabando } from "./grabacion-en-curso";
-import { CAMBIARON_LOS_LUGARES, faltanLugaresDe } from "./lugares-por-ver";
+import { CAMBIARON_LOS_LUGARES, estaEnEstaPagina, faltanLugaresDe } from "./lugares-por-ver";
 import {
   type EventoGuardado,
   type SorteoGuardado,
@@ -47,6 +47,11 @@ import { alLlegarLaCara, caraDeMisSorteos } from "./ventanas/enganche";
 import { ponerLaGente, suGenteDe } from "./como-se-leyo";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { premiosEnElOrdenQueSalen } from "./orden-de-premios";
+import { guardarLosNombres, olvidarLosNombresDe } from "./nombres-por-ver";
+import { dejarlos, seDejo, yaNoSeDeja } from "./aviso-dejado";
+import { preguntarSiLoVieron } from "./ya-lo-vieron";
+import { calla, cuantosFaltan, queFalta, RECIEN_S } from "./sorteo-empezado";
+import { diceQueFalta, tx as txEmpezado } from "./sorteo-empezado-textos";
 import { deSuDireccion } from "./textos-de-su-direccion";
 import { ponerVerElVideo } from "./video/puerta";
 import type { SorteosDe } from "./video/ver";
@@ -137,6 +142,15 @@ export interface Entry {
    */
   noCoincide?: boolean;
   /**
+   * Cuántos premios vio la sala: cero desde que sale el número, y sube cuando el resultado de cada uno queda en grande. Mientras falten,
+   * la fila no nombra a nadie y ofrece seguir el sorteo (`sorteo-empezado.ts`, #744). Los sorteos de antes no lo traen: se vieron enteros.
+   */
+  vistos?: number;
+  /** Cuándo se sorteó, en segundos, si lo dijo la cadena: puede ser otro día que el sello. */
+  sorteadoEl?: number;
+  /** La firma del número público, para seguirlo sin volver a pedirlo. */
+  firma?: string;
+  /**
    * Se siguió sin sello porque la red no dejaba sellar: ese sorteo no se puede comprobar
    * (salvo que el sello haya entrado a tiempo, y entonces esto se apaga). Mis sorteos lo dice.
    */
@@ -195,14 +209,24 @@ export function remember(entry: Entry): void {
   const same = (e: Entry): boolean =>
     e.organizer === entry.organizer && e.listHash === entry.listHash && e.round === entry.round;
   const at = list.findIndex(same);
+  guardarLosNombres(entry);
+  // Lo que la sala ya vio no se desanda, aunque algo que tardó en armarse llegue después.
+  if (entry.vistos !== undefined) entry = { ...entry, vistos: Math.max(entry.vistos, list[at]?.vistos ?? 0) };
   // Con el ingreso propio (#557), un sorteo de una cuenta de antes que se retomó y se sorteó con la sesión propia completa esa fila.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && at < 0 && completarLaDeAntes(list, entry)) {
     // Completada, a nombre de su cuenta de antes.
-  } else if (at >= 0) list[at] = sinLineasCrudas({ ...list[at], ...entry } as Entry);
+  } else if (at >= 0) list[at] = completar(list[at] as Entry, entry);
   else list.push(sinLineasCrudas(entry));
   writeAll(list);
   // Lo que en la página habla de un sorteo por guardar (el aviso del sorteo de antes, `draw.ts`) se entera.
   if (typeof document !== "undefined") document.dispatchEvent(new CustomEvent("tinkazo:mis-sorteos"));
+}
+
+/** La fila con lo que se sabe ahora. El nombre de quien ganó que esta pestaña ya no tiene (`sinLineasCrudas`) queda como estaba anotado (#744). */
+function completar(antes: Entry, ahora: Entry): Entry {
+  const e = sinLineasCrudas({ ...antes, ...ahora }), { winners, winnerSpots } = antes;
+  if (!winners || !e.winners?.includes("")) return e;
+  return { ...e, winners: e.winners.map((w, i) => w || (winnerSpots?.[i] === e.winnerSpots?.[i] ? (winners[i] ?? "") : "")) };
 }
 
 /**
@@ -210,10 +234,10 @@ export function remember(entry: Entry): void {
  * de antes de la persona, la completa y devuelve true. Mis sorteos le muestra esa fila, Retomar la pone en pantalla, y lo que se anota
  * al sortearla va a nombre de la sesión: sin esto quedaban dos filas, la vieja todavía para retomar. La fila sigue a nombre de su cuenta
  * de antes, completa, también para la vuelta atrás. Con otro número de sorteo (o de otro contrato) no es el mismo.
+ * Lo mismo al revés: con la cuenta del proveedor que se abrió desde la sesión propia, se completa la fila de esa sesión (#744).
  */
 function completarLaDeAntes(list: Entry[], entry: Entry): boolean {
-  if (!entry.organizer.startsWith("tk:")) return false;
-  const suyas = loDeAntes(entry.organizer).cuentas;
+  const propia = laPropiaDe(entry.organizer), suyas = entry.organizer.startsWith("tk:") ? loDeAntes(entry.organizer).cuentas : propia ? [propia] : [];
   if (!suyas.length) return false;
   const i = list.findIndex(
     (e) =>
@@ -228,7 +252,7 @@ function completarLaDeAntes(list: Entry[], entry: Entry): boolean {
   // Una fila que Borrar dejó oculta (`borrado.ts`) no se completa: quedaría oculta con el sorteo recién hecho. Ese sorteo va a nombre de
   // la sesión, y la fila de antes queda como estaba.
   if (fila.sealedAt <= borradoHasta(network.name, entry.organizer)) return false;
-  list[i] = sinLineasCrudas({ ...fila, ...entry, organizer: fila.organizer });
+  list[i] = completar(fila, { ...entry, organizer: fila.organizer });
   return true;
 }
 
@@ -323,6 +347,7 @@ export function mergeWithChain(local: Entry[], raffles: ChainRaffle[]): Entry[] 
       const e = out[at] as Entry;
       const dato: Partial<Entry> = {};
       if (!e.winners?.length && r.winners?.length) dato.winnerIdx = r.winners;
+      if (r.drawnAt) dato.sorteadoEl = r.drawnAt;
       if (!e.contract && r.contract) dato.contract = r.contract;
       if (Object.keys(dato).length) out[at] = { ...e, ...dato };
       continue;
@@ -339,6 +364,7 @@ export function mergeWithChain(local: Entry[], raffles: ChainRaffle[]): Entry[] 
       prize: r.prize,
       fromChain: true,
       ...(r.winners?.length ? { winnerIdx: r.winners } : {}),
+      ...(r.drawnAt ? { sorteadoEl: r.drawnAt } : {}),
     });
   }
   return out.sort((a, b) => b.sealedAt - a.sealedAt);
@@ -357,13 +383,14 @@ let shown: string | null = null;
 /**
  * La fila como se muestra. La del sorteo en pantalla con lugares que la sala todavía no vio va sin ganadores, sin el
  * comprobante y sin el registro (`lugares-por-ver.ts`, issue #641): todos nombran también a quien gana el premio mayor,
- * que la sala ve al final. Lo guardado no cambia: si la pestaña se cierra, la fila sigue sabiendo qué falta guardar.
+ * que la sala ve al final. Lo guardado no cambia: si la pestaña se cierra, la fila sigue sabiendo qué falta guardar. Lo mismo con el
+ * que se cortó sin mostrar todo, y con el que se sorteó recién en otro aparato (`calla`, #744).
  *
  * Con el resultado en duda (`noCoincide`) esos lugares ya no se muestran nunca: la fila sigue sin nombres, y el comprobante y
  * el registro vuelven, que es con lo que se revisa (issue #663).
  */
 function aLaVista(e: Entry): Entry {
-  if (!faltanLugaresDe(e)) return e;
+  if (!faltanLugaresDe(e) && !calla(e)) return e;
   const v: Entry = { ...e };
   delete v.winners;
   delete v.winnerIdx;
@@ -434,6 +461,7 @@ export async function queDejaDeAbrir(organizer: string): Promise<string> {
  */
 export function forget(organizer: string): void {
   const seVan = eventosQueSeVan(organizer);
+  olvidarLosNombresDe(organizer);
   // Con el ingreso propio (#557), también lo de la sesión propia que se veía con esta cuenta.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) borrarLoDeLaPropia(organizer);
   writeAll(readAll().filter((e) => e.organizer !== organizer));
@@ -635,9 +663,8 @@ function avisarLoPorUnir(organizer: string, vacia: boolean): void {
     .catch(() => undefined);
 }
 
-/** Un sorteo de la llave sellado en otro aparato y sin sortear, en el contrato de ahora: con su lista se retoma acá. */
-const seRetomaConSuLista = (e: Entry): boolean =>
-  (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !!e.id && !!e.contract && e.contract === network.contractId && !e.names?.length && filaDeLaLlave(e);
+/** Un sorteo empezado en otro aparato, en el contrato de ahora: con su lista se sigue acá (`seguir-en-otro-aparato.ts`). */
+const seSigueConSuLista = (e: Entry): boolean => !!e.id && !!e.contract && e.contract === network.contractId && !e.names?.length && queFalta(e) !== "nada";
 
 /* ----------------------------------------------------------------- pantalla */
 
@@ -714,6 +741,8 @@ if (typeof window !== "undefined")
 
 /** Lo último que se dibujó, para que el botón de rearmar sepa de qué fila habla. */
 let pintadas: Entry[] = [];
+/** Las mismas filas, enteras: con quién ganó aunque la sala no lo haya visto. Solo para seguir el sorteo, nunca para pintarlas. */
+let enteras: Entry[] = [];
 let enlazado = false;
 let enlazadoEventos = false;
 /** Los eventos con nombre de la cuenta en pantalla: las tarjetas los ofrecen para sumar sorteos. */
@@ -780,17 +809,35 @@ const compartible = (e: Entry): e is Entry & { proof: string; winners: string[] 
  * entero, que manda lo mismo y más. Lo demás queda secundario, sin sacar nada.
  */
 function elegirPrincipal(list: Entry[], grupos: Entry[][]): string {
+  let viejo = "";
   for (const [i, e] of list.entries()) {
-    // El sorteo en pantalla con lugares por mostrar ya se sorteó: no se retoma (`aLaVista`).
-    const hecho = faltanLugaresDe(e) || !!(e.winners?.length || e.winnerIdx?.length || e.drawTx);
-    if (!hecho && e.names?.length) return `retomar:${i}`;
+    // El que está en esta página se sigue ahí mismo, y el de otra pestaña, en ella.
+    if (estaEnEstaPagina(e)) return `volver:${i}`;
+    if (!faltanLugaresDe(e) && seOfreceSeguir(e, i)) {
+      if (!esDeAntes(entera(i) ?? e)) return `retomar:${i}`;
+      // Uno viejo de otro aparato no le saca el lugar a lo de hoy: es la principal solo si no hay otra.
+      viejo ||= `retomar:${i}`;
+    }
     if (!compartible(e)) continue;
     const suEvento = eventoDelEnlace.get(e.proof);
     if (suEvento) return suEvento.sorteos.length > 1 ? `evento:${suEvento.id}` : `compartir:${i}`;
     const gi = eventoDe.get(e);
     return gi !== undefined && (grupos[gi]?.length ?? 0) > 1 ? `grupo:${gi}` : `compartir:${i}`;
   }
-  return "";
+  return viejo;
+}
+
+/** Con su lista en este aparato y sabiendo qué se vio: se sigue sin traer nada. */
+const seSigueDirecto = (fila: Entry): boolean => !!fila.names?.length && queFalta(fila) !== "no-se-sabe";
+/** Uno viejo que se selló en otro aparato y nadie sorteó: se puede seguir, y no pasa adelante de lo de hoy (`ventanas/mis-sorteos.ts`). */
+const esDeAntes = (fila: Entry): boolean => !seSigueDirecto(fila) && Date.now() / 1000 - (fila.sorteadoEl ?? fila.sealedAt) >= RECIEN_S;
+
+/** La fila entera de lo que se pintó: lo que se muestra puede ir sin quién ganó (`aLaVista`). */
+const entera = (i: number): Entry | undefined => enteras[i];
+/** Si a esta fila se le ofrece seguir el sorteo acá: con su lista en este aparato, o trayéndola. */
+function seOfreceSeguir(e: Entry, i: number): boolean {
+  const fila = entera(i) ?? e;
+  return !e.noCoincide && queFalta(fila) !== "nada" && (!!e.names?.length || seSigueConSuLista(fila));
 }
 
 /**
@@ -827,19 +874,16 @@ async function sorteosDeEntradas(g: Entry[]): Promise<SorteoDelEvento[]> {
 
 /* ------------------------------------------------- el sorteo que quedó sin sortear */
 
-/**
- * Cuánto hace que se selló, como mucho, para ofrecer retomarlo desde "Nuevo
- * sorteo": es el que la sala está esperando. Los de antes siguen en Mis sorteos.
- */
-const PENDIENTE_S = 15 * 60;
-
 /** El sorteo que se ofrece retomar, si hay uno. */
 let pendiente: (Entry & { names: string[] }) | null = null;
+/** Todos los que se podrían ofrecer: Ahora no los deja a todos, o en el lugar del que se cerró aparecería otro. */
+let porOfrecer: Entry[] = [];
 let enlazadoPendiente = false;
 
 /**
- * Un sorteo sellado en este equipo hace un rato y sin sortear, con su lista:
- * se recargó la página durante la espera, o se cerró la pestaña. La lista
+ * Un sorteo empezado en este equipo y sin terminar, con su lista: se cerró la
+ * pestaña en la espera, con el juego a medias o con premios por salir (#744).
+ * Se ofrece un día entero (`RECIEN_S`), y después sigue en Mis sorteos. La lista
  * sellada ya no estaba en la pantalla y "Nuevo sorteo" volvía vacío, sin decir
  * nada; el sorteo seguía en Mis sorteos, pero había que saber ir a buscarlo
  * con la sala esperando. Y quien no lo encontraba sellaba otra lista: dos
@@ -848,35 +892,56 @@ let enlazadoPendiente = false;
  *
  * Es un aviso arriba de la lista, con "Retomarlo" como acción secundaria: en el
  * paso 1 la principal sigue siendo sellar. Nunca se retoma solo. Ni en la demo,
- * ni en el ensayo, ni con un sello en pantalla.
+ * ni en el ensayo, ni con un sello en pantalla. Ahora no lo cierra
+ * (`aviso-dejado.ts`): el sorteo sigue en Mis sorteos.
  */
 function pintarPendiente(list: Entry[]): void {
   const caja = document.getElementById("pendiente");
   if (!caja) return;
   const ahora = Date.now() / 1000;
-  const e =
+  porOfrecer =
     hayUnSello() || document.body.dataset.demo === "1" || document.body.dataset.ensayo === "1"
-      ? undefined
-      : list.find((x) => x.names?.length && !x.winners?.length && !x.winnerIdx?.length && !x.drawTx && ahora - x.sealedAt < PENDIENTE_S);
+      ? []
+      : list.filter((x) => x.names?.length && !x.noCoincide && !faltanLugaresDe(x) && ["sortear", "mostrar"].includes(queFalta(x)) && ahora - x.sealedAt < RECIEN_S && !seDejo(x));
+  const e = porOfrecer[0];
   pendiente = e ? (e as Entry & { names: string[] }) : null;
   if (!e) {
     caja.style.display = "none";
     caja.textContent = "";
     return;
   }
-  const que = `${e.prize || t("histDraw")}, ${cuentaDeLaEntrada(e)}`;
+  const que = `${premiosEnElOrdenQueSalen(e.prize, getLang()) || t("histDraw")}, ${cuentaDeLaEntrada(e)}`;
   caja.innerHTML =
     `<span>${esc(conDato(t("pendienteT"), "{que}", que))}</span>` +
-    `<button class="mini" type="button" data-retomar-pendiente>${esc(t("pendienteBtn"))}</button>`;
+    `<button class="mini" type="button" data-retomar-pendiente>${esc(t("pendienteBtn"))}</button>` +
+    `<button class="mini solo-ico" type="button" data-ahora-no data-ico="cerrar" aria-label="${esc(txEmpezado("ahoraNo"))}" title="${esc(txEmpezado("ahoraNo"))}"></button>`;
   caja.style.display = "";
   if (enlazadoPendiente) return;
   enlazadoPendiente = true;
   caja.addEventListener("click", (ev) => {
+    if ((ev.target as HTMLElement).closest("[data-ahora-no]")) {
+      dejarlos(porOfrecer);
+      sacarElPendiente();
+      // El foco no se pierde con el botón: va a lo que sigue.
+      [...document.querySelectorAll<HTMLElement>("#mundo-traer, #btn-freeze")].find((b) => b.getClientRects().length > 0)?.focus({ preventScroll: true });
+      return;
+    }
     const fila = pendiente;
-    if (!fila || !(ev.target as HTMLElement).closest("[data-retomar-pendiente]")) return;
-    void retomar(fila);
+    const boton = (ev.target as HTMLElement).closest<HTMLButtonElement>("[data-retomar-pendiente]");
+    if (fila && boton) void retomar(fila, boton);
   });
 }
+
+/** El sorteo ya está en la pantalla: el aviso no tiene nada más que ofrecer. */
+function sacarElPendiente(): void {
+  pendiente = null;
+  const caja = document.getElementById("pendiente");
+  if (!caja) return;
+  caja.style.display = "none";
+  caja.textContent = "";
+}
+// Vuelva por el camino que vuelva (el aviso, Mis sorteos, recargar, pasar por la portada): sin esto el aviso quedaba encima del juego.
+if (typeof window !== "undefined") document.addEventListener("tinkazo:paso", () => void (pendiente && hayUnSello() && sacarElPendiente()));
 
 /**
  * Hay una lista sellada en la pantalla (la muestra `showFrozen` y la suelta
@@ -884,20 +949,71 @@ function pintarPendiente(list: Entry[]): void {
  */
 const hayUnSello = (): boolean => document.getElementById("sec-frozen")?.style.display === "block";
 
-/** Retoma un sorteo sellado (`resumeFrozen`) y saca el aviso: ya no hay nada pendiente fuera de la pantalla. */
-async function retomar(fila: Entry & { names: string[] }): Promise<void> {
-  const { resumeFrozen } = await import("./freeze"), suyo = leerEventos(network.name).find((e) => e.id === fila.evento);
-  if (suyo) seLlama(suyo.id, suyo.nombre);
-  resumeFrozen(fila);
-  if (!hayUnSello()) return;
-  pendiente = null;
-  const caja = document.getElementById("pendiente");
-  if (caja) {
-    caja.style.display = "none";
-    caja.textContent = "";
+/** Sigue un sorteo empezado donde había quedado (`seguir-el-sorteo.ts`) y saca el aviso. Si no se pudo, lo dice junto al botón. `alSeguir`: ya se sabe que sigue, justo antes de que vuelva a la pantalla. */
+async function retomar(fila: Entry & { names: string[] }, boton: HTMLButtonElement | null = null, alSeguir: () => void = () => undefined): Promise<void> {
+  if (boton?.getAttribute("aria-busy") === "true") return;
+  boton?.setAttribute("aria-busy", "true");
+  // Con algo ya visto se pide el número público, y con mala red tarda.
+  const espera = boton && fila.vistos ? notaDeGrabar(boton, txEmpezado("trayendo"), false) : null;
+  const suyo = leerEventos(network.name).find((e) => e.id === fila.evento);
+  const antes = (): void => {
+    if (suyo) seLlama(suyo.id, suyo.nombre);
+    alSeguir();
+  };
+  const como = await import("./seguir-el-sorteo").then((m) => m.seguirElSorteo(fila, antes)).catch((e: unknown) => {
+    console.warn("[tinkazo] el sorteo no se pudo seguir", e);
+    return "sinNumero" as const;
+  });
+  boton?.removeAttribute("aria-busy");
+  espera?.remove();
+  if (como !== "listo") {
+    // Mientras se esperaba, la respuesta de la cadena pudo volver a pintar la lista: se dice junto al botón de ahora.
+    const donde = boton?.isConnected ? boton : boton && suBoton(fila, boton);
+    if (donde) notaDeGrabar(donde, txEmpezado(como));
+    return;
   }
+  yaNoSeDeja(fila);
+  if (!hayUnSello()) return;
+  sacarElPendiente();
   // Si la ronda ya nació, la cuenta regresiva ya dejó el foco en "Lanzar el sorteo"; si no, en la espera.
   if (document.activeElement === document.body) document.getElementById("btn-espera")?.focus({ preventScroll: true });
+}
+
+/** El botón de seguir este sorteo, después de que la página se volvió a pintar. */
+function suBoton(fila: Entry, antes: HTMLElement): HTMLElement | null {
+  if (antes.dataset.retomarPendiente !== undefined) return document.querySelector<HTMLElement>("#pendiente [data-retomar-pendiente]");
+  const i = enteras.findIndex((e) => e.listHash === fila.listHash && e.round === fila.round);
+  return document.querySelector<HTMLElement>(`#hist-list [data-retomar="${i}"]`);
+}
+
+/** Una fila que solo está en la cadena, para anotarla en este aparato. La de la llave queda a nombre de la sesión, con su cuenta de sellar. La de una cuenta de antes, a nombre de ella. */
+const paraEsteAparato = (fila: Entry, quien: string): Entry =>
+  fila.organizer === quien || !filaDeLaLlave(fila) ? fila : { ...fila, organizer: quien, ...(fila.llave ? {} : { llave: fila.organizer }) };
+
+/**
+ * Sigue acá un sorteo de otro aparato, con la lista que se trajo y cuántos premios ya se vieron. Queda anotado, con sus nombres, recién
+ * cuando sigue: si no se pudo, la fila está como antes y se puede volver a elegir. Cuánto se vio lo anota el resultado al quedar a la vista,
+ * y para entonces la fila ya tiene que estar, así la completa en vez de sumar otra.
+ */
+function seguirElDeOtroAparato(fila: Entry, quien: string, names: string[], vistos: number, boton: HTMLButtonElement): void {
+  const { fromChain: _deLaCadena, ...aca } = paraEsteAparato(fila, quien);
+  void retomar({ ...aca, names, vistos }, boton, () => remember({ ...aca, names, vistos: 0 }));
+}
+
+/** Se sorteó en otro aparato, o se terminó de mostrar en otro. Si ya se vio, de acá en más la tarjeta es la de siempre, sin traer la lista. Antes se pregunta: no se deshace. */
+function verElResultado(i: number): void {
+  const fila = entera(i), quien = shown;
+  if (!fila || !quien) return;
+  preguntarSiLoVieron(
+    fila.numWinners,
+    () => {
+      remember({ ...paraEsteAparato(fila, quien), vistos: fila.numWinners });
+      if (shown !== quien) return;
+      paint(quien);
+      document.querySelector<HTMLElement>(`#hist-list :is([data-rearmar="${i}"], [data-compartir="${i}"], [data-grabar="${i}"])`)?.focus();
+    },
+    () => document.querySelector<HTMLElement>(`#hist-list [data-retomar="${i}"]`)?.click(),
+  );
 }
 
 /**
@@ -1100,29 +1216,26 @@ function enlazarRearmado(): void {
   enlazado = true;
   $("hist-list").addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
-    const r = el.closest<HTMLElement>("[data-retomar]");
+    const r = el.closest<HTMLButtonElement>("[data-retomar]");
     if (r) {
-      const fila = pintadas[Number(r.dataset.retomar)];
-      if (fila?.names?.length) void retomar(fila as Entry & { names: string[] });
+      const fila = entera(Number(r.dataset.retomar)), quien = shown;
+      if (!fila || !quien) return;
+      if (seSigueDirecto(fila)) void retomar(fila as Entry & { names: string[] }, r);
+      // Se empezó en otro aparato: se trae la lista y se dice qué premio sigue.
+      else void import("./seguir-en-otro-aparato").then((m) => m.seguirDesdeAca(fila, (names, vistos) => seguirElDeOtroAparato(fila, quien, names, vistos, r), () => notaDeGrabar(r, txEmpezado("ocupada")))).catch(() => notaDeGrabar(r, txEmpezado("sinNumero")));
       return;
     }
-    // La llave de quien organiza (detrás de VITE_LLAVE, apagada: el armado borra este bloque): se trae la lista y se retoma.
-    if (import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") {
-      const trae = el.closest<HTMLElement>("[data-traer-lista]");
-      const fila = trae ? pintadas[Number(trae.dataset.traerLista)] : undefined;
-      if (fila && shown) {
-        const quien = shown;
-        void import("./llave-historia").then((m) =>
-          m.traerLaLista(fila, (names) => {
-            // Queda en este equipo con sus nombres, a nombre de la sesión y con su cuenta de sellar: una recarga también la retoma.
-            const { fromChain: _deLaCadena, ...lo } = fila;
-            const entera = { ...lo, organizer: quien, names, ...(fila.llave ? {} : { llave: fila.organizer }) };
-            remember(entera);
-            void retomar(entera);
-          }),
-        );
-        return;
-      }
+    const visto = el.closest<HTMLElement>("[data-ya-se-vio]");
+    if (visto) return verElResultado(Number(visto.dataset.yaSeVio));
+    if (el.closest("[data-volver-al-sorteo]")) {
+      location.hash = "#sortear";
+      return;
+    }
+    const otraVez = el.closest<HTMLButtonElement>("[data-repetir]");
+    if (otraVez) {
+      const names = pintadas[Number(otraVez.dataset.repetir)]?.names;
+      if (names) void import("./repetir-con-la-misma-gente").then((m) => m.repetirConLaMismaGente(names) || notaDeGrabar(otraVez, txEmpezado("ocupada")));
+      return;
     }
     const ver = el.closest<HTMLButtonElement>("[data-amigo-enlaces]");
     if (ver) {
@@ -1613,7 +1726,8 @@ function paint(organizer: string | null): void {
     box.style.display = "none";
     return;
   }
-  const list = historyOf(organizer).map(aLaVista);
+  enteras = historyOf(organizer);
+  const list = enteras.map(aLaVista);
   // Con el ingreso propio (#557), también los eventos que este equipo guardó a nombre de sus cuentas de antes.
   // Con la cuenta del proveedor a la que se siguió desde la sesión propia, también los de esa sesión.
   guardados = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") ? eventosConLosDeAntes(organizer) : eventosDe(leerEventos(network.name), organizer);
@@ -1689,16 +1803,17 @@ let eventosPintados: Entry[][] = [];
 /** De cada sorteo pintado, el número de su evento. */
 let eventoDe = new Map<Entry, number>();
 
-/** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
+/** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. Sin los nombres, su número en la lista. */
 function quienesYQue(e: Entry): string {
-  const nombres = ganadoresDe(e), suyos = cadaUnoConLoSuyo(e.prize, nombres.length);
+  const ganadores = ganadoresDe(e), nombres = ganadores.length ? ganadores : (e.winnerIdx ?? []).map((i) => t("histWinnerAt").replace("{n}", String(i + 1)));
+  const suyos = cadaUnoConLoSuyo(e.prize, nombres.length);
   return suyos ? suyos.map(({ lugar, premio }) => `${nombres[lugar] ?? ""}${premio ? ` (${premio})` : ""}`).join(", ") : winnerLabel(e);
 }
 
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */
 function detalleDeLaTarjeta(e: Entry, hecho: boolean): string {
   if (hecho && (esDeTurnos(e) || esDeAmigo(e))) return `<b>${esc(winnerLabel(e))}</b>`;
-  const gano = hecho ? `, ${esc(t((e.winners?.length ?? 0) > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
+  const gano = hecho ? `, ${esc(t((e.winners ?? e.winnerIdx ?? []).length > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
   return `${esc(cuentaDeLaEntrada(e))}${gano}`;
 }
 
@@ -1770,10 +1885,14 @@ function copiarEnlaceDeMisSorteos(b: HTMLButtonElement): void {
   copiarEnElGesto(mensajeDeAmigo(nombre, enlace), b, fila, rotuloDelMensaje(nombre), anotarCopiado);
 }
 
+/** Sus nombres están en este aparato. La lista de una campaña o de equipos es de otra gente y se trae por su camino. */
+const sePuedeRepetir = (e: Entry): e is Entry & { names: string[] } => !!e.names?.length && !e.names.some((n) => esLineaDePersona(n)) && !esListaDeEquipos(e.names);
+
 /** Una tarjeta: el estado, el premio, cuántos y quién ganó, y una acción principal. */
 function tarjetaDeSorteo(e: Entry, i: number): string {
   // El sorteo en pantalla con lugares por mostrar: sorteado, sin nombres ni nada que los muestre (`aLaVista`).
-  const sinNombres = faltanLugaresDe(e);
+  const enPantalla = faltanLugaresDe(e), fila = entera(i) ?? e, sigue = !enPantalla && seOfreceSeguir(e, i);
+  const sinNombres = enPantalla || calla(fila);
   // En duda ya no hay nada en curso: esos lugares no se muestran más.
   const enCurso = sinNombres && !e.noCoincide;
   const ganaron = (e.winners ?? []).filter(Boolean), sinQuienGano = esDeAmigo(e) || esDeTurnos(e);
@@ -1783,8 +1902,11 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   const origen = e.fromChain ? `, ${esc(t("histFromChain"))}` : "";
   const enCadena = e.drawTx ?? e.sealTx;
   const acciones: string[] = [];
-  if (!hecho && e.names?.length) acciones.push(`<button ${comoPrincipal(`retomar:${i}`)} data-retomar="${i}">${esc(t("histResume"))}</button>`);
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && !hecho && seRetomaConSuLista(e)) acciones.push(`<button class="ghost mini" type="button" data-traer-lista="${i}">${esc(t("histResume"))}</button>`);
+  const aca = seSigueDirecto(fila);
+  if (sigue) acciones.push(`<button ${comoPrincipal(`retomar:${i}`)} type="button" data-retomar="${i}"${esDeAntes(fila) ? " data-de-antes" : ""}>${esc(!aca ? txEmpezado("seguirAca") : hecho ? txEmpezado("seguir") : t("histResume"))}</button>`);
+  else if (estaEnEstaPagina(e) && !e.noCoincide) acciones.push(`<button ${comoPrincipal(`volver:${i}`)} type="button" data-volver-al-sorteo>${esc(txEmpezado("seguir"))}</button>`);
+  // También si la sala vio acá solo una parte: pudo ver el resto en otro aparato, y seguirlo repetiría premios.
+  if (enCurso && !enPantalla) acciones.push(`<button class="ghost mini" type="button" data-ya-se-vio="${i}">${esc(txEmpezado("verlo"))}</button>`);
   // Ya se vio el resultado y falta guardarlo: lo primero es terminarlo.
   const falta = falteGrabar(e);
   // Si ya se está grabando (lo pidió el sorteo de la pantalla, con la billetera propia su toque de Guardar el sorteo), apagado
@@ -1807,7 +1929,8 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
   if (e.proof && !ordenGuardadoSinSello(e)) acciones.push(`<a class="ghost mini" href="${esc(e.proof)}" target="_blank" rel="noopener">${esc(t("histSeeProof"))}</a>`);
   else if (hecho && e.id && !enCurso) acciones.push(`<button class="ghost mini" data-rearmar="${i}">${esc(t("histRebuild"))}</button>`);
   if (enCadena) acciones.push(`<a class="hc-link" href="${esc(txUrl(enCadena))}" target="_blank" rel="noopener">${esc(t("histOnChain"))} ↗</a>`);
-  if (!hecho && !e.names?.length) acciones.push(`<span class="note">${esc(t("histOtherDevice"))}</span>`);
+  if (hecho && !enCurso && !e.noCoincide && sePuedeRepetir(e)) acciones.push(`<button class="ghost mini" type="button" data-repetir="${i}" data-ico="equipos">${esc(txEmpezado("repetir"))}</button>`);
+  if (!hecho && !sigue && !e.names?.length) acciones.push(`<span class="note">${esc(t("histOtherDevice"))}</span>`);
   // Ya en un evento con nombre: lo dice, en vez de ofrecer sumarlo a otro.
   const suEvento = e.proof ? eventoDelEnlace.get(e.proof) : undefined;
   if (compartible && guardados.length && !suEvento) {
@@ -1822,7 +1945,7 @@ function tarjetaDeSorteo(e: Entry, i: number): string {
     // Con la cara nueva, el dibujo de quien ganó con su premio. Turnos y Amigo secreto no muestran a nadie, igual que su detalle, y uno
     // que no coincide con lo que se vio no se festeja: va su aviso.
     (caraDeMisSorteos()?.dibujar({ premio: e.prize, premios: premioDeCadaUno(e.prize, e.winners?.length ?? 0).filter((_, k) => e.winners?.[k]), ganaron: e.noCoincide || sinNombres || sinQuienGano ? [] : ganaron, suGente: suGenteDe(e) }) ?? "") +
-    `<div class="hc-top"><span class="hc-estado">${esc(t(falta ? "histStateSinGuardar" : enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
+    `<div class="hc-top"><span class="hc-estado">${esc(falta ? t("histStateSinGuardar") : enCurso && !enPantalla ? (queFalta(fila) === "mostrar" ? diceQueFalta(cuantosFaltan(fila)) : txEmpezado("enOtro")) : t(enCurso ? "histStateEnCurso" : hecho ? "histStateDone" : "histStatePending"))}</span>` +
     `<span class="hc-fecha">${esc(fmtDate(e.sealedAt))}</span></div>` +
     `<h3>${esc(titulo)}</h3>` +
     (suEvento ? `<p class="hc-en">${esc(conDato(t("evnEn"), "{e}", suEvento.nombre))}</p>` : "") +
@@ -1876,7 +1999,8 @@ export function toCsv(organizer: string): string {
     const s = String(v ?? "");
     return `"${(conLineas && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   };
-  const rows = historyOf(organizer).map(aLaVista).map((e) => {
+  // Del que se sorteó en otro aparato va el lugar, que ya es público y no dice un nombre: sin él la columna saldría vacía, sin decir por qué.
+  const rows = historyOf(organizer).map((e) => (queFalta(e) === "no-se-sabe" && !faltanLugaresDe(e) ? e : aLaVista(e))).map((e) => {
     const conLineas = (e.names ?? []).some((n) => esLineaDePersona(n));
     const q = (v: string | number | undefined): string => qBase(v, false);
     return [

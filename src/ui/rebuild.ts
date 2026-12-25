@@ -42,6 +42,10 @@ import { type ImportState, initialState, listOpts } from "./importer";
 
 export type Rearmado =
   | { ok: true; url: string }
+  | NoEsta;
+
+/** Por qué lo que se trajo no es la lista sellada. */
+export type NoEsta =
   | { ok: false; motivo: "cantidad"; cuantos: number }
   | { ok: false; motivo: "huella" }
   /** Ninguna forma probada coincide, pero quedaron formas sin probar que podían coincidir: no se sabe si es otra lista. */
@@ -208,14 +212,13 @@ export function nombresParaMostrar(texto: string, cuantos: number): string {
  * aviso cuando nada coincide. `alBuscar` se llama una vez, si la búsqueda tarda lo bastante como para tener que ceder el hilo.
  * `cancelada` se mira antes de cada forma: si dice que sí (se cerró la ventana), la búsqueda se corta ahí.
  */
-export async function rearmar(
-  entry: Entry,
+export async function buscarLaSellada(
+  entry: Pick<Entry, "count" | "listHash">,
   texto: string,
-  base?: string,
   deArchivo = false,
   alBuscar?: () => void,
   cancelada?: () => boolean,
-): Promise<Rearmado> {
+): Promise<{ ok: true; names: string[] } | NoEsta> {
   // La planilla con la que se vuelve puede traer «Apellido, Nombre», y quien selló pudo decir que iban juntos o que no: se
   // prueban las formas, y la huella dice cuál es.
   const esLaSellada = (l: string[]): boolean => l.length === entry.count && bytesToHex(listHash(l)) === entry.listHash;
@@ -252,6 +255,21 @@ export async function rearmar(
     const cuantos = cercana ?? 0;
     return cuantos === entry.count ? { ok: false, motivo: "huella" } : { ok: false, motivo: "cantidad", cuantos };
   }
+  return { ok: true, names };
+}
+
+/** Rearma el comprobante con lo que se trae, si es la lista sellada (`buscarLaSellada`). */
+export async function rearmar(
+  entry: Entry,
+  texto: string,
+  base?: string,
+  deArchivo = false,
+  alBuscar?: () => void,
+  cancelada?: () => boolean,
+): Promise<Rearmado> {
+  const r = await buscarLaSellada(entry, texto, deArchivo, alBuscar, cancelada);
+  if (!r.ok) return r;
+  const { names } = r;
   // El sello está en el contrato que lo guardó, que puede ser uno anterior: los
   // números de sorteo arrancan en 1 en cada contrato, y un comprobante con el
   // contrato vigente y el número de otro apuntaría a un sorteo ajeno. Sin la

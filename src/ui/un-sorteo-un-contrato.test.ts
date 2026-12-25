@@ -217,14 +217,16 @@ const REF = { net: "testnet", contract: CONTRATO_V2, id: "7n" };
 const COMPARTE = { enlace: ENLACE, ganadores: GANAN, total: 18, gente: V.list, personas: 18, premio: PREMIO, fecha: 1 };
 const veces = <T>(n: number, x: T): T[] => Array.from({ length: n }, () => x);
 
+/** Mis sorteos anota cada premio cuando queda en grande, con cuántos vio la sala y la firma del número (#744): solo en este navegador. */
+const alVerCadaUno = (fila: object): unknown[][] => [1, 2, 3].map((vistos) => [{ ...fila, vistos, firma: V.quicknet.signature }]);
 /** Un sorteo sellado que se graba mientras la sala mira. */
 const CON_SELLO = {
   fetchRound: [[RONDA]],
   drawOnChain: [["7n", "bytes(96)", { pagarConMiCuenta: false }]],
   remember: [
-    [{ ...FILA, ...CON_NUMERO, porGrabar: true }],
-    [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX }],
-    ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]),
+    [{ ...FILA, ...CON_NUMERO, firma: V.quicknet.signature, porGrabar: true, vistos: 0 }],
+    [{ ...FILA, ...CON_NUMERO, firma: V.quicknet.signature, porGrabar: false, drawTx: TX }],
+    ...alVerCadaUno({ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }),
   ],
   renderHistory: veces(3, ["GAAA"]),
   proofUrl: veces(3, [{ ...COMPROBANTE, ...ANCLADO, stx: SELLO, dtx: TX }]),
@@ -245,7 +247,7 @@ const CON_SELLO = {
 /** Un sorteo que siguió sin sello: nada va al contrato, y todo lo demás lo dice. */
 const SIN_SELLO = {
   fetchRound: [[RONDA]],
-  remember: veces(3, [{ ...FILA, sinSello: true, proof: ENLACE }]),
+  remember: alVerCadaUno({ ...FILA, sinSello: true, proof: ENLACE }),
   renderHistory: veces(3, ["GAAA"]),
   // Sin contrato, cuántos ganaron lo lleva el comprobante.
   proofUrl: veces(3, [{ ...COMPROBANTE, sinSello: true, numWinners: 3 }]),
@@ -262,7 +264,7 @@ const SIN_SELLO = {
 /** Con la billetera propia, antes de tocar Guardar el sorteo. */
 const A_MANO = {
   fetchRound: [[RONDA]],
-  remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: true }], ...veces(3, [{ ...FILA, ...CON_NUMERO, porGrabar: true, proof: ENLACE }])],
+  remember: [[{ ...FILA, ...CON_NUMERO, firma: V.quicknet.signature, porGrabar: true, vistos: 0 }], ...alVerCadaUno({ ...FILA, ...CON_NUMERO, porGrabar: true, proof: ENLACE })],
   renderHistory: veces(3, ["GAAA"]),
   proofUrl: veces(3, [{ ...COMPROBANTE, ...ANCLADO }]),
   refDe: veces(3, [REF]),
@@ -299,7 +301,7 @@ describe("con la v2, las llamadas son las de siempre, una por una", () => {
       proofUrl: [[{ ...COMPROBANTE, ...ANCLADO, dtx: TX }]],
       refDe: [[REF]],
       pintarQrDelComprobante: [[ENLACE]],
-      remember: [[{ ...FILA, ...CON_NUMERO, porGrabar: false, drawTx: TX, proof: ENLACE }]],
+      remember: [[{ ...FILA, ...CON_NUMERO, firma: V.quicknet.signature, vistos: 3, porGrabar: false, drawTx: TX, proof: ENLACE }]],
       renderHistory: [["GAAA"]],
     };
     expect(await porDestino(cuantasSon(GUARDA))).toEqual(GUARDA);

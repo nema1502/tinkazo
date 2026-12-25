@@ -216,6 +216,8 @@ body[data-mundo-vivo] main #sec-participants #fund-box.corta button:disabled { b
 body[data-mundo-vivo] .drop-on .mu-suelta { display: grid; }
 /* Lo que la cuenta tiene para decir ahora (volver a entrar, un sorteo que quedó a medias o sin guardar), a la vista debajo de la cabecera. */
 body[data-mundo-vivo] main #sec-participants :is(#gate, #pendiente, #grab-anterior) { position: fixed; z-index: 7; top: calc(64px + var(--cinta-cabecera-alto, 0px)); left: 12px; right: 12px; margin: 0; }
+/* Retomarlo se ve como lo que hay para hacer con el sorteo que quedó, sin competir con la tecla. */
+body[data-mundo-vivo] main #sec-participants #pendiente > [data-retomar-pendiente] { background: var(--mu-boton); color: var(--mu-boton-letra); }
 /* El del sorteo de antes va debajo de los otros dos, con lo que ellos miden (mundo.ts). */
 body[data-mundo-vivo] main #sec-participants #grab-anterior { margin-top: var(--mu-encima, 0px); }
 body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_#_) { padding-top: var(--mu-bajo, 0px); }

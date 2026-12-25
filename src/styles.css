@@ -257,6 +257,10 @@
     font-family: ui-monospace, Consolas, monospace; font-size: 16px; line-height: 1.5;
     background: var(--paper); color: var(--ink); border: 2px solid var(--ink); padding: 10px;
   }
+  /* Seguir un sorteo en otro aparato (src/ui/seguir-en-otro-aparato.ts): qué premio sigue, uno por renglón, y por qué una lista no es. */
+  .seguir-cual { display: grid; gap: 12px; }
+  .modal-card .seguir-cual > button { width: 100%; min-height: 52px; overflow-wrap: anywhere; }
+  .modal-card .seguir-motivo { color: var(--ink); font-weight: 700; }
   .modal-card .rearmar-archivo {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     align-self: flex-start; --ico-lado: 20px;
@@ -1269,6 +1273,12 @@
   .varias-sin[hidden] { display: none; }
   /* El sorteo sellado que quedó sin sortear, con "Retomarlo" al lado (history.ts). */
   .pendiente { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+  /* En una fila: qué sorteo es, Retomarlo y Ahora no. Lo que no se pudo va debajo. */
+  #pendiente { gap: 6px 8px; padding: 8px 8px 8px 14px; }
+  #pendiente > span { flex: 1 1 150px; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+  #pendiente > .mini { min-height: 44px; }
+  #pendiente > [data-ahora-no] { min-width: 44px; padding: 0; }
+  #pendiente > .hc-grab-nota { flex: 1 1 100%; order: 1; margin: 0; }
   /* En el celular los rellenos anidados dejaban 212 px para los botones. */
   @media (max-width: 460px) {
     .again { padding: 14px; }

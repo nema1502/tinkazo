@@ -68,8 +68,8 @@ describe("entrar con Google en el modo Oficial", () => {
     for (const k of ["tmQ4B", "tmLlaveSesion", "tmMore4"]) expect(terminos, k).toContain(`data-i="${k}">${texto("es", k)}<`);
     expect(leer("como-funciona.html")).toContain(`data-i="cfG4b">${texto("es", "cfG4b")}<`);
     for (const t of [TEXTOS_MODO_OFICIAL, textosConCobro("2026-12-03")]) {
-      expect(t.es.tmMore4).toContain("El 16 de diciembre de 2026 también sumamos preparar tu celular o tu compu para sellar, y el 24 corregimos a dónde van tus datos con Google. Si cambian,");
-      expect(t.en.tmMore4).toContain("and on the 24th we corrected where your data goes with Google. If they change,");
+      expect(t.es.tmMore4).toContain("El 16 de diciembre de 2026 también sumamos preparar tu celular o tu compu para sellar, el 24 corregimos a dónde van tus datos con Google y el 25 sumamos que la lista que armás");
+      expect(t.en.tmMore4).toContain("on the 24th we corrected where your data goes with Google, and on the 25th we made the list");
     }
   });
 });

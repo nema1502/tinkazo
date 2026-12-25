@@ -118,6 +118,8 @@ export interface ChainRaffle {
   drawn: boolean;
   /** Índices ganadores en la lista canónica, desde cero. Solo si ya se sorteó. */
   winners?: number[];
+  /** Cuándo se sorteó, en segundos. Junto con `winners`. */
+  drawnAt?: number;
 }
 
 export interface ChainHistory {
@@ -408,9 +410,12 @@ export async function escanearContrato(
       if (!drawn.length) return;
       const byId = new Map(de.map((r) => [r.id, r]));
       for (const v of await read(drawn.map((r) => entryKey("Draw", Number(r.id))))) {
-        const d = scValToNative(v) as { raffle_id?: bigint | number; winners?: number[] } | null;
+        const d = scValToNative(v) as { raffle_id?: bigint | number; winners?: number[]; drawn_at?: bigint | number } | null;
         const r = d?.raffle_id !== undefined ? byId.get(String(d.raffle_id)) : undefined;
-        if (r && Array.isArray(d?.winners)) r.winners = d.winners.map(Number);
+        if (r && Array.isArray(d?.winners)) {
+          r.winners = d.winners.map(Number);
+          if (d.drawn_at !== undefined) r.drawnAt = Number(d.drawn_at);
+        }
       }
     };
     return { todos, truncated: first > 1, leerGanadores };

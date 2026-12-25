@@ -291,6 +291,12 @@ describe("la vuelta de la revisión de Mis sorteos", () => {
     expect(hist.historyOf(G).map((e) => e.id)).toEqual(["8", "7"]);
     // Otra cuenta, que no es la que se abrió desde la sesión propia, nunca ve lo de esa sesión.
     expect(hist.historyOf(OTRA).map((e) => e.id)).toEqual(["9"]);
+    // Y al seguir con ella uno de la sesión propia, se completa esa fila: no queda otra, con premios ya vistos por mostrar (#744).
+    hist.remember({ organizer: G, listHash: "bb", count: 2, numWinners: 1, round: 100, sealedAt: 2_000, prize: "", id: "8", vistos: 1, winners: ["Ana"] });
+    expect(hist.historyOf(G).map((e) => [e.id, e.organizer, e.vistos])).toEqual([["8", TK, 1], ["7", G, undefined]]);
+    // Uno que se sella con ella es suyo.
+    hist.remember({ organizer: G, listHash: "dd", count: 2, numWinners: 1, round: 101, sealedAt: 4_000, prize: "", id: "10" });
+    expect(hist.historyOf(G)[0]).toMatchObject({ id: "10", organizer: G });
   });
 });
 

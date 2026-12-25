@@ -148,7 +148,10 @@ export function terminarLosPremios(): Game | null {
   return g;
 }
 
-/** Para las pruebas: como una página recién abierta. */
+/** El juego propio de ese premio, o `null` si sale con el de todos. */
+export const juegoPropioDe = (premio: string): Game | null => losPropios().get(clave(premio)) ?? null;
+
+/** Como una página recién abierta: los propios se leen otra vez de la pestaña. */
 export function olvidarJuegosDeLosPremios(): void {
   propios = siempre = null;
 }

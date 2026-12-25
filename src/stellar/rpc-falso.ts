@@ -92,6 +92,7 @@ function drawDe(s: SelloFalso): xdr.ScVal {
   return mapa({
     raffle_id: u64(s.id),
     winners: xdr.ScVal.scvVec((s.winners ?? []).map(u32)),
+    drawn_at: u64(s.sealedAt + 60),
   });
 }
 

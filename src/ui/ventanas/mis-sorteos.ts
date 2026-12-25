@@ -11,8 +11,8 @@ import type { CaraDeMisSorteos } from "./enganche";
 /** Hasta cuántas personas entran en el dibujo de una tarjeta. Las demás se leen en su renglón. */
 const ENTRAN = 3;
 
-/** Lo que pide terminar algo: guardar el sorteo que ya se vio, o seguir el que quedó sin sortear. */
-const FALTA = "[data-grabar], [data-retomar], [data-traer-lista]";
+/** Lo que pide terminar algo: guardar el sorteo que ya se vio, o seguir el que quedó sin sortear. Los viejos de otro aparato, en su lugar. */
+const FALTA = "[data-grabar], [data-retomar]:not([data-de-antes]), [data-volver-al-sorteo]";
 
 /** Mis sorteos con la cara nueva (#773): cada tarjeta con quien ganó, en dorado y con su premio en alto, y lo que falta terminar, primero. */
 export const CARA_DE_MIS_SORTEOS: CaraDeMisSorteos = {

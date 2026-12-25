@@ -576,6 +576,14 @@ describe("el aviso del sorteo de antes", () => {
     medir();
     expect(document.body.style.getPropertyValue("--mu-encima")).toBe("104px");
     expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("0px");
+    // En el celular la hoja entera empieza debajo: no tapa las pestañas ni el nombre del evento, y la tecla queda a la vista (#744).
+    ancho = 412;
+    medir();
+    expect(document.body.style.getPropertyValue("--mu-bajo")).toBe("104px");
+    expect(document.body.hasAttribute("data-mu-bajo")).toBe(true);
+    ancho = 1366;
+    medir();
+    expect(document.body.hasAttribute("data-mu-bajo")).toBe(false);
     // Lo crea `draw.ts` después de montado el mundo: se mira apenas aparece.
     const antes = document.createElement("aside");
     antes.id = "grab-anterior";
