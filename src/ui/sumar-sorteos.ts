@@ -276,6 +276,7 @@ export function abrirHojaDeSumar(f: FuentesDeLaHoja): Promise<EleccionDeLaHoja> 
         pintar();
       });
       const marca = document.createElement("i");
+      marca.className = "opcion-tilde";
       marca.setAttribute("aria-hidden", "true");
       label.append(input, ...partes, marca);
       el = label;

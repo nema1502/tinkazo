@@ -30,8 +30,8 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
   let estado: EstadoRespuesta | "lista" = "lista";
   /** Un envío de esta pestaña pudo haberse sumado: el aviso queda aunque después no se pueda leer la marca. */
   let dudaPropia = false;
-  let seleccion: Respuesta | undefined;
-  /** Lo que se pintó la última vez: la marca que se vio y si el botón avisaba que podría contar dos veces. */
+  let seleccion: string | undefined;
+  /** Lo que se pintó la última vez: la marca que se vio y si se avisaba que podría contar dos veces. */
   let marcaPintada: EstadoRespuesta | "lista" = "lista";
   let avisoPintado = false;
   /** Mientras otra pestaña está mandando, el repintado para cuando venza su plazo. */
@@ -49,21 +49,18 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
     return estado === "incierta" ? "lista" : estado;
   }
   /**
-   * El formulario se arma una sola vez. Repintar toca solo lo que cambia (apagado, textos, la opción marcada y el
+   * Tres botones que mandan de un toque. Se arman una sola vez. Repintar toca solo lo que cambia (apagado, textos, el que se tocó y el
    * aviso), así el aviso es siempre el mismo nodo: un lector de pantalla anuncia el cambio de un aviso que ya estaba,
    * no el de uno que aparece nuevo. Los textos se escriben con textContent.
    */
   box.innerHTML = `<form class="confianza-form"><fieldset aria-describedby="confianza-nota confianza-estado">
       <legend></legend>
+      <div class="confianza-opciones">${OPCIONES.map(([v]) => `<button type="button" class="ghost" value="${v}"></button>`).join("")}</div>
       <p class="note" id="confianza-nota"></p>
-      <div class="confianza-opciones">${OPCIONES.map(([v]) =>
-        `<label><input type="radio" name="trust" value="${v}" required><span></span></label>`).join("")}</div>
-      <button type="submit" class="ghost"></button>
       </fieldset><p class="note" id="confianza-estado" role="status" aria-live="polite" tabindex="-1"></p></form>`;
   const campos = box.querySelector("fieldset") as HTMLFieldSetElement;
-  const boton = box.querySelector("button") as HTMLButtonElement;
   const aviso = box.querySelector("#confianza-estado") as HTMLElement;
-  const radios = [...box.querySelectorAll<HTMLInputElement>('input[name="trust"]')];
+  const botones = [...box.querySelectorAll("button")];
   function pintar(): void {
     box.hidden = false;
     marcaPintada = desdeLaMarca(servicio, ref);
@@ -77,31 +74,26 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
     box.querySelector("legend")!.textContent = t("trustQuestion");
     box.querySelector("#confianza-nota")!.textContent = t("trustOptional");
     OPCIONES.forEach(([v, k], i) => {
-      radios[i]!.checked = seleccion === v;
-      radios[i]!.nextElementSibling!.textContent = t(k);
+      botones[i]!.setAttribute("aria-pressed", String(seleccion === v));
+      botones[i]!.textContent = t(k);
+      botones[i]!.disabled = bloqueada;
     });
     campos.disabled = bloqueada;
-    boton.disabled = bloqueada;
-    boton.textContent = t(avisoPintado ? "trustRetry" : "trustSend");
     aviso.textContent = MENSAJE[visto] ? t(MENSAJE[visto]) : "";
     if (bloqueada && teniaFoco) aviso.focus();
   }
-  box.addEventListener("change", (e) => {
-    const input = e.target;
-    if (input instanceof HTMLInputElement && input.name === "trust") seleccion = input.value as Respuesta;
-  });
-  box.addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (!seleccion || estado === "pendiente" || estado === "recibida") return;
+  const responder = (valor: Respuesta): void => {
+    if (estado === "pendiente" || estado === "recibida") return;
     // Se decide por lo que se mostró. Si la marca cambió desde el último repintado (otra pestaña todavía no avisó),
     // no se manda nada en este clic: se repinta con lo que corresponde.
     if (desdeLaMarca(servicio, ref) !== marcaPintada) { pintar(); return; }
     const visto = aMostrar(marcaPintada);
     if (visto === "recibida" || visto === "pendiente") return;
     const reintento = avisoPintado;
+    seleccion = valor;
     estado = "pendiente";
     pintar();
-    void servicio.enviar(ref, seleccion, reintento).then((s) => {
+    void servicio.enviar(ref, valor, reintento).then((s) => {
       // `pendiente` es que otra pestaña está mandando y esta no mandó nada: lo dice la marca. `otraEnDuda` es que este
       // envío no se sumó: la duda que queda es de otro envío y la muestra la marca mientras siga ahí.
       estado = s === "pendiente" ? "lista" : s === "otraEnDuda" ? "rechazada" : s;
@@ -110,7 +102,9 @@ export function montarConfianza(box: HTMLElement, ref: Ref, servicio: Servicio =
       if (s === "recibida") dudaPropia = false;
       pintar();
     });
-  });
+  };
+  box.addEventListener("submit", (e) => e.preventDefault());
+  OPCIONES.forEach(([v], i) => botones[i]!.addEventListener("click", () => responder(v)));
   // Otra pestaña del mismo sorteo respondió, está mandando o le rechazaron el envío: esta se repinta sin recargar.
   servicio.alCambiar(ref, () => {
     if (estado !== "pendiente") pintar();

@@ -1,0 +1,13 @@
+/* Comprobar: el campo donde se pega el enlace del sorteo, que es lo que se viene a hacer. */
+.s-pegar { display: grid; gap: 12px; }
+.s-pegar label { font-size: 21px; font-weight: 900; }
+.s-pegar :is(input, button) { width: 100%; }
+.s-pegar input { height: 60px; padding: 0 18px; border: 0; border-radius: 18px; background: var(--field); box-shadow: inset 0 0 0 2px var(--muted), 0 6px 0 var(--s-canto); font-size: 19px; font-weight: 700; }
+.s-pegar input::placeholder { color: var(--muted); opacity: 1; }
+.s-pegar button:disabled { opacity: .6; }
+/* En el celular el campo y su botón se ven sin bajar: la foto deja más lugar que en las otras puertas. */
+@media (max-width: 759px) {
+  .s-verificable .s-entrada.s-puerta .s-dentro { padding-top: min(19svh, 150px); }
+  .s-verificable .s-entrada.s-puerta .s-titulo { font-size: clamp(25px, 7vw, 38px); }
+  .s-verificable .s-ir { margin-top: 16px; }
+}

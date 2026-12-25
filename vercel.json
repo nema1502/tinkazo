@@ -8,6 +8,11 @@
       "permanent": false
     },
     {
+      "source": "/:pagina(comprobar|comprobante|verificacion)",
+      "destination": "/sorteo-verificable.html",
+      "permanent": false
+    },
+    {
       "source": "/og-verificar.jpg",
       "destination": "/og-enlace.jpg",
       "statusCode": 301

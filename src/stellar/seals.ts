@@ -2,6 +2,7 @@ import type { xdr as XdrNs } from "@stellar/stellar-sdk";
 import type { Proof } from "../protocol/proof";
 import { senalConPlazo } from "../senal-con-plazo";
 import { RPC_URLS } from "./config";
+import type { SelloDelHistorial } from "./historial";
 import { esFalloDeRpc, respaldoDe, rpcRed } from "./rpc-red";
 
 /**
@@ -82,6 +83,17 @@ export async function sealsOf(proof: Proof): Promise<ChainHistory | null> {
   return sealsOnChain(organizer, proof.contract, url, proof.id);
 }
 
+/**
+ * Lo mismo para un sello que se leyó del historial de su transacción. El contrato puede no tenerlo más, y sí tener otro con la misma
+ * lista. También es lo que ve a quien cambia el número en el enlace para que un sorteo de hoy se compruebe por el historial.
+ */
+export async function sealsDelHistorial(sello: SelloDelHistorial, net: string): Promise<ChainHistory | null> {
+  const url = RPC[net];
+  if (!url) return null;
+  const { organizer, listHash, count, round, closedAt } = sello;
+  return sealsOnChain(organizer, sello.contractId, url, { organizer, listHash, count, round, sealedAt: closedAt });
+}
+
 /* --------------------------------------------- los sorteos, desde el contrato */
 
 /**
@@ -124,12 +136,21 @@ export interface ChainHistory {
    * evento a la misma hora. Vacío si no se pidió o no hay.
    */
   cercanos?: ChainRaffle[];
+  /** Si se buscó por lo que dice el sello (`SelloSinNumero`), el número que tiene en el contrato. Falta si ya no lo guarda. */
+  suNumero?: string;
   /**
    * No se recorrió el contrato entero: hay sorteos más viejos que no se miraron.
    * Con varios contratos, basta que se haya cortado uno.
    */
   truncated: boolean;
 }
+
+/** Un sello que se leyó del historial: su transacción no trae el número, así que se lo reconoce por lo que dice (docs/protocolo.md, sección 7.1). */
+export type SelloSinNumero = Pick<ChainRaffle, "organizer" | "listHash" | "count" | "round" | "sealedAt">;
+
+/** Si este sello del contrato es ese mismo que se leyó del historial. */
+export const esElMismoSello = (r: ChainRaffle, s: SelloSinNumero): boolean =>
+  r.organizer === s.organizer && r.listHash === s.listHash && r.round === s.round && r.sealedAt === s.sealedAt;
 
 /** Diez minutos de rondas de quicknet (una cada tres segundos). */
 export const RONDAS_CERCANAS = 200;
@@ -204,7 +225,7 @@ export async function sealsOnChain(
   organizer: string,
   contractId: string,
   rpcUrl: string,
-  matchId?: string,
+  matchId?: string | SelloSinNumero,
 ): Promise<ChainHistory | null> {
   try {
     const escaneo = await escanearContrato(contractId, rpcUrl);
@@ -212,7 +233,8 @@ export async function sealsOnChain(
     const { todos, truncated, leerGanadores } = escaneo;
     const mine = todos.filter((r) => r.organizer === organizer);
     // Ya se leyeron todos: la misma huella sellada por otra cuenta sale gratis.
-    const match = matchId ? todos.find((r) => r.id === matchId) : undefined;
+    const suyo = typeof matchId === "object" ? todos.find((r) => esElMismoSello(r, matchId)) : undefined;
+    const match = typeof matchId === "object" ? { ...matchId, id: suyo?.id } : matchId ? todos.find((r) => r.id === matchId) : undefined;
     const elsewhere = match ? todos.filter((r) => r.listHash === match.listHash && r.organizer !== organizer) : [];
     // Y la que además reordena la lista para cambiar la huella: otra cuenta, la
     // misma cantidad de gente, casi a la misma hora.
@@ -228,7 +250,7 @@ export async function sealsOnChain(
       : [];
     await leerGanadores(mine);
     ordenarSellos(mine);
-    return { raffles: mine, truncated, elsewhere, cercanos };
+    return { raffles: mine, truncated, elsewhere, cercanos, ...(suyo ? { suNumero: suyo.id } : {}) };
   } catch {
     return null;
   }

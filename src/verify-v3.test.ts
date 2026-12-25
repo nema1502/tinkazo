@@ -107,6 +107,9 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     expect(quienes).toEqual(n.red.results().flatMap((r) => r.owners.map((l) => n.lista[l as number])));
     expect([...document.querySelectorAll("#ev3 .ev3-que")].map((x) => x.textContent)).toEqual(["Parlante", "Taza", "Polera", "Bici"]);
     expect([$("sec-result").hidden, $("sec-seals").hidden, $("v-steps").closest("section")?.hidden]).toEqual([true, true, true]);
+    // Ningún desplegable queda a la vista sin nada adentro: Rehacerlo por tu cuenta es de un sorteo suelto.
+    const vacios = [...document.querySelectorAll<HTMLElement>("details")].filter((d) => !d.closest("[hidden]") && [...d.children].slice(1).every((x) => (x as HTMLElement).hidden));
+    expect(vacios.map((d) => d.id)).toEqual([]);
     expect([...document.querySelectorAll("#checks .check")].map((x) => x.className)).toEqual(Array.from({ length: 7 }, () => "check ok"));
     // Mandar es un botón que se ve, y está una sola vez.
     expect($("btn-compartir").style.display).toBe("");
@@ -632,7 +635,8 @@ describe("lo que no es un evento", () => {
 
   it("un enlace roto dice lo de siempre, y tampoco lo baja", async () => {
     await montar("siempre", "#zzzz");
-    await vi.waitFor(() => expect(clase()).toMatch(/bad/), { timeout: 20_000 });
+    // En amarillo: le falta una parte, y eso no es una trampa.
+    await vi.waitFor(() => expect(clase()).toMatch(/partial/), { timeout: 20_000 });
     expect([$("verdict-title").textContent, h.bajo]).toEqual([T.es.vNoProof, 0]);
   });
 });

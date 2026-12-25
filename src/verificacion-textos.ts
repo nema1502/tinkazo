@@ -51,6 +51,18 @@ export function porQueNoCuadra(r: Pick<Revision, "motivos">): { titulo: string; 
   }
 }
 
+/** Los rojos de un enlace que llegó cambiado o dañado: con el enlace de verdad, el mismo sorteo puede cuadrar. */
+const DEL_ENLACE: ReadonlySet<Motivo> = new Set(["ancla-deforme", "lista-deforme", "lista-cambiada", "ronda", "firma"]);
+
+/**
+ * Qué hacer con un rojo, por lo mismo que cuenta `porQueNoCuadra`. Pedir el enlace de nuevo sirve si el que llegó no es el que se mandó. Si
+ * lo que falla es lo que quedó sellado, el mismo enlace da el mismo rojo: ahí se pregunta qué pasó.
+ */
+export function queHacer(r: Pick<Revision, "motivos">): "vQueHacer" | "vQuePaso" {
+  const [m] = r.motivos;
+  return m && DEL_ENLACE.has(m) ? "vQueHacer" : "vQuePaso";
+}
+
 const llenar = (clave: string, valores: Record<string, string | number>): string =>
   Object.entries(valores).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), t(clave));
 

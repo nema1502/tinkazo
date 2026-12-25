@@ -25,6 +25,10 @@ interface Puerta {
   /** El dibujo de cada tarjeta de la primera fila. */
   readonly dibujos?: readonly (Dibujo | `:${IconoDeVinilo}`)[];
   readonly arreglo?: (html: string, t: Textos) => string;
+  /** Lo que se hace ahí mismo, en lugar del botón de sortear: ese queda al final de la página. */
+  readonly accion?: (t: Textos) => string;
+  /** Su hoja propia, además de las de todas las puertas. */
+  readonly hoja?: string;
 }
 
 /** El sorteo de verdad que muestra la portada: su enlace vive en un solo lugar. */
@@ -68,6 +72,17 @@ function conLasGuias(html: string, t: Textos): string {
 
 const tecla = (t: Textos, elegido?: string): string => tx(t, "a", "pgCta", "s-tecla", ` href="/${elegido ? `?juego=${elegido}` : ""}#sortear"`);
 
+/**
+ * Comprobar ahí mismo: se pega el enlace del sorteo y se abre su comprobante (`src/pegar-comprobante.ts`). El campo es de texto y no de
+ * dirección, porque vale pegar el mensaje entero. La tecla nace apagada y la prende su guion: tocada antes, el navegador mandaba el
+ * formulario, la página volvía a cargar y lo pegado se perdía.
+ */
+const pegar = (t: Textos): string => `<form class="s-pegar" id="comprobar" novalidate>
+          ${tx(t, "label", "sPegaL", "", ' for="s-pega"')}
+          <input id="s-pega" autocomplete="off" placeholder="tinkazo.app/c/" />
+          ${tx(t, "button", "sPegaIr", "s-tecla", ' type="submit" disabled')}
+        </form>`;
+
 const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
   const [quien, cosa] = p.quien, [segundo, adonde] = p.segundo;
   const foto = fotoDelMundo(p.juego, { alt: t(p.alt), primero: true }).replace(" alt=", () => ` data-i-alt="${p.alt}" alt=`);
@@ -82,7 +97,7 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
         ${tx(t, "p", claveDe(deHoy, 'class="sticker"'), "s-rotulo")}
         ${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}
         ${tx(t, "p", claveDe(deHoy, 'class="lead"'), "lead s-bajada")}
-        <div class="s-ir">${tecla(t, p.elegido)}${tx(t, "a", segundo, "s-boton", ` href="${typeof adonde === "string" ? adonde : adonde()}"`)}</div>
+        <div class="s-ir">${p.accion ? p.accion(t) : tecla(t, p.elegido)}${tx(t, "a", segundo, "s-boton", ` href="${typeof adonde === "string" ? adonde : adonde()}"`)}</div>
       </div>
       <figure class="s-ventana"><div class="s-cuadro">${foto}<div class="s-encima">${conPremio(quien, cosa, { muestra: "a la vista" })}</div></div>${p.rotulo ? tx(t, "figcaption", p.rotulo) : ""}</figure>
     </div>
@@ -93,7 +108,7 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
       <div class="hero-ctas">${tecla(t, p.elegido)}</div>
     </section></div>`,
     guiones: [nombre === "meetup" ? "/src/kit-organizador.ts" : nombre === "verificable" ? "/src/sorteo-verificable.ts" : "/src/pagina.ts", "/src/sitio/movimiento.ts"],
-    hojas: ["/src/sitio/lectura.css", "/src/sitio/puertas.css"],
+    hojas: ["/src/sitio/lectura.css", "/src/sitio/puertas.css", ...(p.hoja ? [p.hoja] : [])],
   };
 };
 
@@ -114,6 +129,6 @@ export const PUERTAS: Readonly<Record<string, Pagina>> = {
     aqui: "ruleta", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", rotulo: "rulImgCap", quien: ["Carla Vargas", "sorpresa"], segundo: ["rulDemo", "/?demo=wheel&amp;lead=3"], dibujos: [":estrella", ":candado", ":celular"],
   }),
   "sorteo-verificable.html": puerta("verificable", {
-    aqui: "verificable", juego: "guajojo", alt: "sAltGuajojo", quien: ["Nora Salazar", "celular"], segundo: ["sSorteoReal", sorteoReal],
+    aqui: "verificable", juego: "guajojo", alt: "sAltGuajojo", quien: ["Nora Salazar", "celular"], segundo: ["sSorteoReal", sorteoReal], accion: pegar, hoja: "/src/sitio/pegar.css",
   }),
 };

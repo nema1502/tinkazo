@@ -42,7 +42,9 @@ describe("la tarjeta del evento y la marca de la línea sellada", () => {
 
   it("la página del evento la llama con los modos que valen ahí", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
-    expect(codigo).toContain('quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), turnos)');
+    expect(codigo).toContain('quienEnLaTarjeta(getLang(), s, requestedMode() === "varias" || modesFlagOn(), sueltos)');
+    // Con un premio distinto por lugar tampoco se junta a nadie: cada lugar dice el suyo.
+    expect(codigo).toContain("const sueltos = turnos || cadaUnoConLoSuyo(premio, s.ganadores.length) !== null;");
   });
 });
 
@@ -136,6 +138,13 @@ describe("el renglón de quién ganó en la tarjeta del evento", () => {
     expect(html).not.toContain("p1:");
   });
 
+  it("con un premio por lugar va un renglón por persona, con lo suyo y en el orden en que salieron", () => {
+    const html = htmlDeQuienGano("Ganaron", ["Ana", "Beto"], null, "1.er premio: Bici, 2.º premio: <i>Termo</i>");
+    expect(html).toBe('<div class="ev-gana"><span class="kicker">Ganaron</span><ul class="ev-cada-uno"><li><b><bdi>Beto</bdi></b> <span class="ev-premio">&lt;i&gt;Termo&lt;/i&gt;</span></li><li><b><bdi>Ana</bdi></b> <span class="ev-premio">Bici</span></li></ul></div>');
+    // Si se llevan lo mismo, el renglón de siempre.
+    expect(htmlDeQuienGano("Ganaron", ["Ana", "Beto"], null, "Termo")).toBe('<p class="ev-gana"><span class="kicker">Ganaron</span> <b><bdi>Ana</bdi>, <bdi>Beto</bdi></b></p>');
+  });
+
   it("un enlace que dice otro lugar no lo hace pasar por comprobado", () => {
     expect(ganadorasPorLugar(lineas, [3], ["Lugar 1 de la lista"])).toEqual([{ comprobado: "Lugar 4 de la lista", dicho: "Lugar 1 de la lista" }]);
   });
@@ -210,7 +219,7 @@ describe("la tarjeta del evento con una lista de personas: lo técnico y los tur
 
   it("la página del evento usa las dos", () => {
     const codigo = readFileSync("src/evento.ts", "utf8");
-    expect(codigo).toContain('esOrdenDeTurnos(s.names, s.ganadores.length, s.prize ?? "")');
+    expect(codigo).toContain('esOrdenDeTurnos(s.names, s.ganadores.length, premioCadena)');
     expect(codigo).toContain("ganadoresDelEnlaceVisibles(s.ganadores, s.names)");
     expect(codigo).not.toContain('s.ganadores.join(", ")');
   });

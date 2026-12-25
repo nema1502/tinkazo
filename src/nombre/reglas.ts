@@ -30,7 +30,7 @@ const PAGINAS_DE_MANANA: readonly string[] = [
   "payment", "payments", "pay", "billing", "official", "winner", "winners", "you-won", "press", "contact", "rules", "downloads", "download", "status", "team",
   "about", "pricing", "plans", "draw", "draws", "event", "events", "campaign", "campaigns", "names", "links", "live", "security", "privacy", "terms", "developers",
   "shop", "store", "wallet", "withdraw", "gift", "claim", "code", "password", "home", "inicio", "test", "demo", "www", "mail", "correo", "email", "static",
-  "public", "null", "undefined", "how-it-works", "games", "history", "brand", "verify", "list", "teams", "confirm", "join",
+  "public", "null", "undefined", "how-it-works", "games", "history", "brand", "verify", "comprobar", "comprobante", "verificacion", "list", "teams", "confirm", "join",
 ];
 
 /** Bancos, telefónicas, entes públicos y marcas grandes: como palabra suelta, en cualquier lugar del nombre. */
