@@ -9,9 +9,10 @@
  */
 import "./cara.css";
 import "../../premios-vivos/premios-vivos.css";
-import { getLang } from "../../idioma";
+import { cargaOpcional } from "../../carga-opcional";
+import { getLang, texto } from "../../idioma";
 import { textoDelPremio } from "../formato";
-import { losMunecos } from "./bajar";
+import { cuidaLosDatos, losMunecos } from "./bajar";
 import { estado, siguioGanando } from "./estado";
 import { adorno, ATRAS, ponerDibujo, type Gesto } from "./figuras";
 import { premio } from "./premio";
@@ -45,6 +46,8 @@ let suyos: Dibujos | null = null;
 let deQuien: string | null = null;
 /** De quién eran los que había en la pestaña. Es un número: no dice el nombre, y alcanza para no mostrarle a nadie los de otra cuenta. */
 let eranDe: number | null = null;
+/** Con qué personaje elegido están dibujados, o nada si es el de su nombre. */
+let con = "";
 const marcaDe = (nombre: string): number => [...nombre].reduce((n, c) => (Math.imul(n, 31) + (c.codePointAt(0) ?? 0)) | 0, 7);
 
 /** Lo que se guarda es su muñeco. La figura dibujada, de donde no hay WebGL, no: al recargar se vuelve a mirar si ya hay. */
@@ -53,7 +56,7 @@ const ES_UN_MUNECO = /^data:image\/(?:webp|png);base64,/;
 function guardar(): void {
   try {
     const van = Object.entries(suyos ?? {}).filter(([, d]) => ES_UN_MUNECO.test(d));
-    if (van.length && deQuien) sessionStorage.setItem(LLAVE, JSON.stringify({ ...Object.fromEntries(van), de: marcaDe(deQuien) }));
+    if (van.length && deQuien) sessionStorage.setItem(LLAVE, JSON.stringify({ ...Object.fromEntries(van), de: marcaDe(deQuien), con }));
     else sessionStorage.removeItem(LLAVE);
   } catch {
     /* Sin almacenamiento, quien recarga ve el premio hasta que la página sepa de nuevo quién es. */
@@ -69,6 +72,7 @@ function recordados(): Dibujos {
       if (typeof d === "string" && ES_UN_MUNECO.test(d)) van[gesto] = d;
     }
     eranDe = typeof de?.de === "number" ? de.de : null;
+    if (typeof de?.con === "string") con = de.con;
     return van;
   } catch {
     return {};
@@ -115,21 +119,59 @@ function vestirA(yo: HTMLElement, escena: Escena): void {
   if (quien) void traer(yo, quien, van.filter((g) => !son[g]), gesto);
 }
 
+/* ------------------------------------------------ su personaje a su gusto (#849) */
+
+/** Dónde queda lo elegido, `GUARDADO` en `src/vestidor/puesto.ts`. Va escrito acá porque importarlo le sumaba un trozo a lo primero que baja. */
+export const ELEGIDO = "tinkazo.personaje";
+let ropa: typeof import("../../vestidor/en-la-campana") | undefined, bajando: Promise<void> | null = null;
+/** El vestidor baja aparte, y solo para quien ya está en la lista o ya eligió. Si no llega se prueba con la próxima pantalla. */
+const bajarLaRopa = (): Promise<void> => (bajando ??= cargaOpcional(import("../../vestidor/en-la-campana")).then((m) => {
+  ropa = m;
+  if (!m) bajando = null;
+}));
+const eligio = (): boolean => {
+  try {
+    return localStorage.getItem(ELEGIDO) !== null;
+  } catch {
+    return false;
+  }
+};
+/** Cuenta las veces que cambió de personaje: un dibujo que se pidió antes ya no es el suyo. */
+let ropaje = 0;
+function otraCara(raiz: HTMLElement, codigo: string): void {
+  con = codigo;
+  ropaje++;
+  suyos = {};
+  guardar();
+  if (puesta?.yo) trayendo.delete(puesta.yo);
+  vestir(raiz);
+}
+function seguirLaRopa(raiz: HTMLElement, hay: ReturnType<typeof escenaDe>): void {
+  const espera = hay?.escena === "adentro" && !!estado.deps?.memoria;
+  if (ropa) ropa.seguir(estado, espera, hay?.cartel ?? null, suyos && (espera || hay?.escena === "hola") ? con : null, (codigo) => otraCara(raiz, codigo));
+  // Quien cuida sus datos lo baja solo si ya eligió. Con la lista sellada los demás tampoco lo necesitan: la página lo dice con ese texto.
+  else if (espera && (eligio() || (!cuidaLosDatos() && raiz.querySelector("#cmp-fase")?.textContent !== texto("cpSellada")))) void bajarLaRopa().then(() => ropa && vestir(raiz));
+}
+
 /** Para quién y para qué lugar se está trayendo: no se pide dos veces lo mismo. */
 const trayendo = new WeakMap<HTMLElement, string>();
 async function traer(yo: HTMLElement, quien: string, van: readonly Gesto[], aLaVista: Gesto): Promise<void> {
   if (!van.length || trayendo.get(yo) === quien) return;
   trayendo.set(yo, quien);
-  const sigue = (): boolean => deQuien === quien && !!puesta?.el.contains(yo), m = await losMunecos(ocupada);
+  const version = ropaje, sigue = (): boolean => deQuien === quien && version === ropaje && !!puesta?.el.contains(yo);
+  if (eligio()) await bajarLaRopa();
+  const suyo = version === ropaje ? ropa?.ponerse(estado) : undefined;
+  if (suyo !== undefined && suyo !== con) [con, suyos] = [suyo, {}];
+  const m = await losMunecos(ocupada);
   for (const gesto of van) {
     const dibujo = m && sigue() ? await m.traerAQuien(quien, gesto, sigue) : null;
-    if (!dibujo || deQuien !== quien || !suyos) continue;
+    if (!dibujo || deQuien !== quien || version !== ropaje || !suyos) continue;
     suyos[gesto] = dibujo;
     guardar();
     if (gesto === aLaVista && sigue()) void ponerDibujo(yo, dibujo);
   }
   // No llegó: se prueba de nuevo la próxima vez que la página pinte algo.
-  if (!suyos?.[aLaVista]) trayendo.delete(yo);
+  if (!suyos?.[aLaVista] && version === ropaje) trayendo.delete(yo);
 }
 
 /** Con la persona escribiendo (su código, su correo) no se dibuja a nadie. */
@@ -212,6 +254,7 @@ function armar(escena: Escena, cartel: HTMLElement, llave: string): NonNullable<
 /** Le pone su dibujo a lo que está a la vista. Se puede llamar las veces que haga falta. */
 export function vestir(raiz: HTMLElement): void {
   const hay = escenaDe(raiz);
+  seguirLaRopa(raiz, hay);
   if (!hay || hay.escena === "nada") return;
   const { escena, cartel } = hay, antes = deQuien, cuantos = cuantaGente(escena, estado.total);
   losSuyos(escena);

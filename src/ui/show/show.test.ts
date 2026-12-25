@@ -32,7 +32,9 @@ import { app, juegoQueSeJuega, type Beacon } from "../../state";
 import { alTocarAusente } from "../resultado-ganadores";
 import { setLang } from "../../i18n";
 import { decirQuienMira, pantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
-import { cualDeLosIguales, datosDeGano, montarElShow } from "./show";
+import { cualDeLosIguales, datosDeGano, gentioDe, montarElShow } from "./show";
+import { escribir, NADA } from "../../vestidor/codigo";
+import { vestirALaLista } from "../../vestidor/registro";
 import { volverAVer, type AvisoDelShow } from "./momentos";
 import { aplicarMundo } from "../mundo/bandera";
 
@@ -86,6 +88,20 @@ describe("la tarjeta mientras llega el número", () => {
     for (const ancho of [320, 360, 390, 430, 480]) expect(Math.max(piso, Math.min(desde - ancho, tope)), String(ancho)).toBeGreaterThanOrEqual(34 + saltar + 8);
     // En una pantalla ancha hay lugar para los dos, y sigue abajo de todo.
     expect(Math.max(piso, Math.min(desde - 1366, tope))).toBe(26);
+  });
+});
+
+describe("de quién es la cara", () => {
+  it("con la misma lista, si alguien cambió de personaje el show sale con el nuevo", () => {
+    const antes = gentioDe(NOMBRES).clave("Beto Ríos"), codigo = escribir({ ...NADA, peinado: 8 });
+    expect(gentioDe(NOMBRES)).toBe(gentioDe(NOMBRES));
+    vestirALaLista(() => new Map([["Beto Ríos", codigo]]));
+    try {
+      expect(String(gentioDe(NOMBRES).clave("Beto Ríos"))).toContain(codigo);
+    } finally {
+      vestirALaLista(null);
+    }
+    expect(gentioDe(NOMBRES).clave("Beto Ríos")).toBe(antes);
   });
 });
 
@@ -1676,6 +1692,11 @@ it("la imagen grande de cada premio se baja en una tele o un proyector, y nunca 
   } finally {
     medir(antes);
   }
+});
+
+it("un navegador que no entiende :has igual esconde la nota de lo que sigue: su regla va sola", () => {
+  const regla = readFileSync("src/ui/show/show.css", "utf8").split("\n").find((l) => l.includes(".again-sigue"));
+  expect(regla).toBe(".sg-abajo #mas-resultado .again-sigue { display: none; }");
 });
 
 describe("la ronda del ensayo y del stand", () => {

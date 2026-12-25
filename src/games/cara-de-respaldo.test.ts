@@ -11,6 +11,8 @@ vi.mock("../ui/show/gentio", () => ({ retratoDe: (k: unknown) => (h.pedidas.push
 
 import { contarLaListaCerrada } from "../lista-cerrada";
 import { clavesDeLasLineas } from "../quien-es-quien";
+import { escribir, NADA } from "../vestidor/codigo";
+import { vestirALaLista } from "../vestidor/registro";
 import { caraDeRespaldo } from "./cara-de-respaldo";
 
 beforeEach(() => vi.stubEnv("VITE_MUNDO", "1"));
@@ -28,6 +30,17 @@ it("la lista se lee una vez, y no una por cada cara", () => {
   for (const n of lista) caraDeRespaldo(n, 64);
   expect(h.armadas).toBe(1);
   expect(h.pedidas).toEqual(clavesDeLasLineas(lista));
+});
+
+it("si alguien cambia de personaje, con la misma lista sale el nuevo", () => {
+  const lista = ["Ana Quispe", "Beto Rojas"], codigo = escribir({ ...NADA, peinado: 8 });
+  contarLaListaCerrada(() => [...lista]);
+  caraDeRespaldo("Ana Quispe", 64);
+  vestirALaLista(() => new Map([["Ana Quispe", codigo]]));
+  caraDeRespaldo("Ana Quispe", 64);
+  vestirALaLista(null);
+  expect(h.pedidas[1]).not.toBe(h.pedidas[0]);
+  expect(String(h.pedidas[1])).toContain(codigo);
 });
 
 it("con otra lista, la gente es la de esa lista", () => {

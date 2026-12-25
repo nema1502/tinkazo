@@ -31,6 +31,8 @@ import { decirQuienMira } from "./show/enganche";
 
 /** Cuándo se vuelve a mirar si los muñecos van en este aparato: recién dibujando se sabe. */
 const UN_RATO = 9000;
+/** Un nombre con una palabra así, como Montenegro, va más chico: en grande no entra a lo ancho y se partía al medio. */
+const LARGA = /[^\s-]{10}/u;
 /** Los nombres de una misma consulta llegan de a uno, muy seguidos: se dibujan juntos cuando pasa esto sin que llegue otro. */
 const JUNTOS_MS = 80;
 
@@ -202,7 +204,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     if (yo !== null) {
       const dice = t(cerrada ? "jiPCerrada" : "jiPListo");
       poner("hola", `${yo}:${cerrada}`, () => {
-        const h = nodo("h1", `jv-soy-hola${yo.length > 22 ? " pv-largo" : ""}`);
+        const h = nodo("h1", `jv-soy-hola${yo.length > 22 || LARGA.test(yo) ? " pv-largo" : ""}`);
         h.append(nodo("small", "", t("vvHola")), " ", nodo("b", "", yo));
         armarEspera(h, dice);
       });

@@ -85,29 +85,33 @@ export function moldearBrazos(t: Taller, manga: "corta" | "lisa" | "inflada", pu
   });
 }
 
+/** Baja la punta de un zapato y le aplana la planta. */
+export const horma = (f: Forma, desde: number): Forma => (u, v) => { const [x, y, z] = f(u, v); return [x, Math.max(0.6, y - 0.09 * Math.max(0, z - desde) * suave(1.5, 4, y)), z]; };
+/** El zapato de todos, con su suela. De cerca, también la puntera y los cordones. */
+export function zapato(t: Taller): void {
+  const f = horma(bulto([0, 2.5, 1.6], [3.5, 2.7, 5.1], 0.72, 0.82), 1.4);
+  t.tinta = TINTA.zapato;
+  t.superficie(f, 14, 5);
+  t.tinta = TINTA.suela;
+  t.superficie(torno([[0, 0, 0, 1.6], [0, 3.4, 5, 1.6], [0.5, 3.85, 5.5, 1.6], [1.4, 3.8, 5.45, 1.6], [1.8, 3.3, 4.8, 1.6]], 0.82), 14, 4);
+  if (!t.fino) return;
+  t.superficie(tramo((u, v) => { const [x, y, z] = f(u, v); return [x * 1.03, y + 0.03, 1.6 + (z - 1.6) * 1.025]; }, -0.16, 0.16, 0.3, 0.66), 6, 3);
+  for (const [z, y] of [[1.7, 0], [3.1, -0.4]] as const) t.superficie(tubo([[-1.9, 4.2 + y * 0.8, z, 0.42], [0, 5.25 + y * 1.25, z, 0.45], [1.9, 4.2 + y * 0.8, z, 0.42]], 1, 0.1), 5, 4);
+}
+
 /** Las piernas y los zapatos. Con pollera o vestido (`descubiertas`) van sin pantalón. */
 export function moldearPiernas(t: Taller, descubiertas = false): void {
   t.huesos = HUESO.cadera;
   t.tinta = descubiertas ? TINTA.ropaSombra : TINTA.pantalon;
   t.superficie(tramo(bulto([0, 11.6, 0], [7.3, 3.4, 6], 0.7, 0.82), 0, 1, 0, 0.6), 16, 3);
-  // El zapato, un poco más bajo adelante.
-  const horma = bulto([0, 2.5, 1.6], [3.5, 2.7, 5.1], 0.72, 0.82), zapato: Forma = (u, v) => {
-    const [x, y, z] = horma(u, v);
-    return [x, Math.max(0.6, y - 0.09 * Math.max(0, z - 1.4) * suave(1.5, 4, y)), z];
-  };
   aLosCostados(t, INGLE[0], (l) => {
     const h = l > 0 ? 0 : 2;
     t.huesos = (p) => [HUESO.pierna + h, HUESO.pie + h, suave(9.4, 5.6, p[1])];
     t.tinta = descubiertas ? TINTA.piel : TINTA.pantalon;
     t.superficie(cano(descubiertas ? [[3.2, 2.5], [3.9, 2.75], [6.4, 3.1], [8.4, 3.05], [11, 3.5], [13.6, 3.2]] : [[3.7, 3], [3.6, 3.7], [4.2, 3.95], [7.6, 3.65], [11, 3.8], [13.6, 3.2]]), 12, 5);
-    t.tinta = TINTA.zapato;
-    t.superficie(zapato, 14, 5);
-    t.tinta = TINTA.suela;
-    t.superficie(torno([[0, 0, 0, 1.6], [0, 3.4, 5, 1.6], [0.5, 3.85, 5.5, 1.6], [1.4, 3.8, 5.45, 1.6], [1.8, 3.3, 4.8, 1.6]], 0.82), 14, 4);
+    zapato(t);
     if (!t.fino) return;
-    // La puntera, los cordones y la vuelta del pantalón.
-    t.superficie(tramo((u, v) => { const [x, y, z] = zapato(u, v); return [x * 1.03, y + 0.03, 1.6 + (z - 1.6) * 1.025]; }, -0.16, 0.16, 0.3, 0.66), 6, 3);
-    for (const [z, y] of [[1.7, 0], [3.1, -0.4]] as const) t.superficie(tubo([[-1.9, 4.2 + y * 0.8, z, 0.42], [0, 5.25 + y * 1.25, z, 0.45], [1.9, 4.2 + y * 0.8, z, 0.42]], 1, 0.1), 5, 4);
+    // La vuelta del pantalón, o la media.
     t.tinta = descubiertas ? TINTA.blanco : TINTA.ropa2;
     t.superficie(cano(descubiertas ? [[3, 3], [3.2, 3.35], [4.3, 3.3], [4.6, 2.7]] : [[3.4, 3.5], [3.5, 4.1], [4.8, 4.05], [5, 3.6]]), 13, 3);
   });

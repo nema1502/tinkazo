@@ -2,7 +2,7 @@
  * Las ocho ropas de la lista y lo que alguien lleva encima: la cámara, la credencial y la mochila. Van sobre el cuerpo de `cuerpo.ts`,
  * con las mismas medidas, y cada una con su detalle tejido.
  */
-import { suyas } from "./a-medida";
+import { nuevas, suyaNueva, suyas } from "./a-medida";
 import { HUESO, TINTA } from "./cosas";
 import { tejido } from "./dibujo";
 import { cintura, moldearBrazos, moldearPiernas, parche, TRONCO } from "./cuerpo";
@@ -13,32 +13,32 @@ const rosca = (y: number, a: number, b: number, r: number, cae: number): Forma =
   const g = TAU * v, s = Math.sin(TAU * u), c = Math.cos(TAU * u), sale = r * Math.cos(g);
   return [(a + sale) * s, y + r * Math.sin(g) - cae * c, (b + sale) * c];
 };
-const cuello = (t: Taller, tinta: number, y: number, a: number, r: number, cae = 0.4): void => {
+export const cuello = (t: Taller, tinta: number, y: number, a: number, r: number, cae = 0.4): void => {
   t.tinta = tinta;
   t.superficie(rosca(y, a, a * 0.91, r, cae), 22, t.nivel < 2 ? 6 : parejo(3));
 };
 /** El borde de abajo, acanalado como un elástico. */
-const elastico = (t: Taller, tinta: number): void => {
+export const elastico = (t: Taller, tinta: number): void => {
   t.tinta = tinta;
   t.superficie(faja(TRONCO, 9.6, 12, (u, v) => 0.62 * (1 - (2 * v - 1) ** 4) + 0.1 * Math.cos(TAU * 20 * u)), t.fino ? 40 : 22, 3);
 };
-const lisa = (t: Taller, desde: number, hasta: number, infla = 0): void => {
+export const lisa = (t: Taller, desde: number, hasta: number, infla = 0): void => {
   t.tinta = TINTA.ropa;
   t.superficie(faja(TRONCO, desde, hasta, infla), 24, 9);
 };
 
 const CORTES = [0, 0.07, 0.5, 0.93, 1];
 /** Un parche con su bisel. De lejos es un solo cuadro, y ese cuadro es la parte que sobresale. */
-const pega = (t: Taller, tinta: number, f: Forma): void => {
+export const pega = (t: Taller, tinta: number, f: Forma): void => {
   t.tinta = tinta;
   if (t.fino) t.superficie(f, CORTES, CORTES);
   else t.superficie(tramo(f, 0.1, 0.9, 0.1, 0.9), 1, 1);
 };
 /** Una tira derecha en el medio del pecho. */
-const tira = (t: Taller, tinta: number, ancho: number, desde: number, hasta: number, sale: number): void => pega(t, tinta, parche(TRONCO, [[-ancho, desde], [ancho, desde]], [[-ancho, hasta], [ancho, hasta]], sale));
+export const tira = (t: Taller, tinta: number, ancho: number, desde: number, hasta: number, sale: number): void => pega(t, tinta, parche(TRONCO, [[-ancho, desde], [ancho, desde]], [[-ancho, hasta], [ancho, hasta]], sale));
 /** El tronco sin que se angoste arriba de `y`: ahí se apoyan los cuellos y las solapas. */
 const hastaElCuello = (y: number): Silueta => ({ ...TRONCO, en: (h) => TRONCO.en(Math.min(h, y)) });
-const boton = (t: Taller, tinta: number, x: number, y: number, r: number, sale = 0.1): void => {
+export const boton = (t: Taller, tinta: number, x: number, y: number, r: number, sale = 0.1): void => {
   t.tinta = tinta;
   t.superficie(bulto([x, y, alFrente(TRONCO, x, y) + sale], [r, r, 0.45], 0.6, 0.8), 8, 4);
 };
@@ -228,8 +228,10 @@ const DETALLES: Readonly<Record<string, (t: Taller) => void>> = {
 };
 
 /** El cuerpo entero, vestido y con lo que lleve encima. */
-export function moldearCuerpo(t: Taller, cuerpo: string, detalle: string, suma = ""): void {
-  moldearPiernas(t, cuerpo.endsWith("vestido"));
+export function moldearCuerpo(t: Taller, cuerpo: string, detalle: string, suma = "", pies = ""): void {
+  const aparte = nuevas(), parecida = (x: string): string => x.split(" ")[0]!;
+  if (pies && aparte) aparte.piernas(t, pies, cuerpo.endsWith("vestido"));
+  else moldearPiernas(t, cuerpo.endsWith("vestido"));
   t.huesos = HUESO.torso;
   t.tinta = TINTA.piel;
   t.superficie(torno([[26, 3.2, 3], [31.5, 3.2, 3]]), 14, 1);
@@ -237,7 +239,7 @@ export function moldearCuerpo(t: Taller, cuerpo: string, detalle: string, suma =
   // El ruedo, visto desde abajo.
   t.tinta = TINTA.ropaSombra;
   t.superficie(torno([[10.2, 5, 4.4], [9.9, 8, 6.6]], TRONCO.vuelta), 18, 1);
-  (ROPAS[cuerpo] ?? suyas()?.ropas[cuerpo] ?? ROPAS.remera!)(t);
-  DETALLES[detalle]?.(t);
+  (ROPAS[cuerpo] ?? suyas()?.ropas[cuerpo] ?? suyaNueva("ropas", cuerpo) ?? ROPAS[parecida(cuerpo)] ?? ROPAS.remera!)(t);
+  (DETALLES[detalle] ?? suyaNueva("detalles", detalle) ?? DETALLES[parecida(detalle)])?.(t);
   if (suma.includes("cadenita")) suyas()?.cadenita(t);
 }

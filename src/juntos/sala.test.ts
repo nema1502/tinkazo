@@ -14,6 +14,8 @@ vi.mock("../reloj-de-la-ronda", async (orig) => ({ ...(await orig<typeof import(
 vi.mock("../games/en-hora", async (orig) => ({ ...(await orig<typeof import("../games/en-hora")>()), estadoDelShow: () => h.show, ponerseAlDiaAlVolver: () => h.alDia() }));
 
 import { app } from "../state";
+import { escribir, NADA } from "../vestidor/codigo";
+import { poner } from "../vestidor/registro";
 import { roundTime } from "../protocol/quicknet";
 import { servicioDeMentira } from "./ayuda-de-pruebas";
 import { alSalirDeLaCuenta } from "../ui/noche-guardada";
@@ -99,6 +101,40 @@ describe("un enlace para toda la noche", () => {
     expect(p).toMatchObject({ x: "e", q: 4, z: "Un termo" });
     const lista = await leerHoja({ id: p.l?.i ?? "", clave: p.l?.k ?? "" }, s);
     expect(lista && typeof lista !== "string" && listaDe(lista.contenido, p.l?.h ?? "")?.n).toEqual(NOMBRES);
+  });
+
+  it("lleva el personaje que quien organiza eligió, si su nombre está en la lista, y otro distinto cuenta como lista nueva (#849)", async () => {
+    const [RULOS, PIEL] = [escribir({ ...NADA, peinado: 8 }), escribir({ ...NADA, piel: 6 })], nora = { address: "GNORA", name: "Nora" };
+    const hoja = async (): Promise<{ c: string | undefined; m: unknown }> => {
+      const { l } = await leida(), leyo = await leerHoja({ id: l?.i ?? "", clave: l?.k ?? "" }, s);
+      return { c: l?.c, m: leyo && typeof leyo !== "string" ? listaDe(leyo.contenido, l?.h ?? "")?.m : "no se leyó" };
+    };
+    try {
+      poner(nora, RULOS);
+      await pedirElEnlace(s);
+      const una = await hoja();
+      expect(una).toEqual({ c: expect.stringMatching(/^[0-9a-f]{16}$/) as string, m: [[2, RULOS]] });
+      poner(nora, PIEL);
+      await pasar(20_000);
+      const otra = await hoja();
+      expect(otra.m).toEqual([[2, PIEL]]);
+      expect(otra.c).not.toBe(una.c);
+      // Sellada y recargada: hasta que vuelve la cuenta no se sabe quién es, y a los celulares nadie les cambia de cara.
+      sellar(h.nombres);
+      await pasar(3_000);
+      const escritas = s.pedidos.PUT;
+      poner(null);
+      await pasar(5_000);
+      expect(await hoja()).toEqual(otra);
+      expect(s.pedidos.PUT).toBe(escritas);
+      // En la lista que sigue no está, y no va ninguno.
+      app.frozen = null;
+      h.nombres = ["Ana", "Beto", "Dani"];
+      await pasar(20_000);
+      expect(await hoja()).toEqual({ c: undefined, m: undefined });
+    } finally {
+      poner(null);
+    }
   });
 
   it("antes de sellar dice los mismos premios que después se sellan, y no el primero para todos", async () => {

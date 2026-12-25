@@ -18,6 +18,7 @@ let pedidos: { quien: string; gesto: Gesto }[] = [], contesta: (quien: string, g
 /** El dibujo de alguien, sin su nombre adentro: así se nota si alguien lo escribe en otro lado. */
 const dibujoDe = (quien: string, gesto: Gesto): string => `data:image/webp;base64,${[...`${quien}${gesto}`].map((l) => l.charCodeAt(0).toString(36)).join("")}`;
 vi.mock("./bajar", () => ({
+  cuidaLosDatos: () => false,
   losMunecos: vi.fn(async () => ({
     traerAQuien: (quien: string, gesto: Gesto) => {
       pedidos.push({ quien, gesto });

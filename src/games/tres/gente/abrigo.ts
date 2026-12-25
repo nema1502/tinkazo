@@ -58,7 +58,8 @@ export const abrigado: Vestuario = (p: Muneco): Muneco => ({
   ...p,
   // A quien va hecho a medida el color del gorro no le sale de la lista: el suyo va con su ropa, y encima lo que lleva siempre.
   pelo: p.hecho ? conSuAdorno(p.pelo) : "chulo de frio",
-  cara: p.cara === "sol" ? "carcajada" : p.cara,
+  // A quien eligió sus lentes en el vestidor le queda su gesto: la cara es el gesto y, después, los lentes.
+  cara: p.cara === "sol" ? "carcajada" : p.cara.replace(/ (?:sol|aviador)$/, ""),
   cuerpo: "poncho",
   detalle: "nada",
   // Las dos trenzas quedan debajo del gorro y el pelo largo asoma igual. Un peinado recogido sigue recogido.

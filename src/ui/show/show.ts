@@ -18,6 +18,7 @@ import { cualPremio } from "../../premios-vivos/cual";
 import { cargarPremios, cuandoLlegue, PLAZO, premioListo } from "../../premios-vivos/lienzo";
 import { premioSvg } from "../../premios-vivos/svg";
 import { fundirPremios } from "../../premios-vivos/vivos";
+import { laGenteDe } from "../../quien-es-quien";
 import { boton, dibujar, nodo, nombrar, quieto } from "../mundo/piezas";
 import { prepararRetratos } from "../mundo/retratos";
 import { entreCuantos, seguirLaGrabacion } from "../en-grande-comun";
@@ -39,7 +40,7 @@ import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
 import { esQuienMira, ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { armarEscena, dondeVa, LETRA, losQueSeVen, MOMENTOS, pedazosDeLaEscena, pintarGano, TAPA_S, type DatosDeGano, type Escena } from "./escena";
 import { acomodarLaTabla, ADELANTE, ponerNoEsta, subirAlEscenario, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
-import { crearGentio, figuraDe, retratoDe, type Gentio } from "./gentio";
+import { figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
 import { avisarMomento, avisarQueSigue, elJuegoArranco } from "./momentos";
@@ -89,7 +90,8 @@ interface Capa {
 }
 
 let show: ShowQueEmpieza | null = null;
-let gentio: { de: string; g: Gentio } | null = null;
+/** La gente del último show que se pidió. */
+let gentio: Gentio | null = null;
 export { DORADO, munecosDelFinal, munecosEnLaTabla };
 
 /** El retrato de todos estaba hecho al empezar el show: los nombres del juego van con su muñeco. */
@@ -101,11 +103,7 @@ let delFinal: MunecosDelFinal | null = null;
 let previos: { ganadores: Ganador[]; falto: string } | null = null;
 let tapaDesde = Infinity;
 
-export const gentioDe = (nombres: readonly string[]): Gentio => {
-  const de = nombres.join("\n");
-  if (gentio?.de !== de) gentio = { de, g: crearGentio(nombres) };
-  return gentio.g;
-};
+export const gentioDe = (nombres: readonly string[]): Gentio => (gentio = laGenteDe(nombres));
 
 /* ------------------------------------------------------------- lo que se dice */
 const premioDe = (s: Pick<ShowQueEmpieza, "premio">, lugar: number): string => premioDeLugarEn(s.premio, lugar + 1) ?? s.premio;
@@ -977,7 +975,7 @@ function ganadoresDe(s: ShowQueEmpieza, lugares: readonly number[], ganadores: r
 }
 
 /** El personaje de un nombre del show o, para la escena fija de las capturas, el de su nombre a secas. */
-const claveDe = (nombre: string): Clave | null => gentio?.g.clave(nombre) ?? clave(nombre);
+const claveDe = (nombre: string): Clave | null => gentio?.clave(nombre) ?? clave(nombre);
 
 /** La escena fija (`?pose=`) no pasa por `draw.ts`: quiénes y cuántos salen de lo que dejó puesto. */
 const deLaEscenaFija = (): ShowQueEmpieza | null =>
@@ -1061,7 +1059,7 @@ export function montarElShow(): void {
     gente(nombres) {
       // Cuándo se puede dibujar lo sabe la herramienta, que en el celular de quien mira no se arma.
       prepararRetratos();
-      return prepararRetratosDe(crearGentio(paraMostrar(nombres)).todos.map((q) => q.clave));
+      return prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
     },
     tarjeta(el, premio, premios) {
       // Hasta que el mundo en 3D está, sus colores: la misma imagen que tenía de fondo la herramienta, que ya bajó.

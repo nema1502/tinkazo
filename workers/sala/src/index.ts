@@ -109,6 +109,10 @@
  *                                           prendida: cualquier otro valor se ignora y la respuesta es la misma con él o sin él.
  *                                           Con la lista cerrada no se anota a nadie, pero quien ya estaba vuelve a entrar desde otro celular y ve lo suyo.
  *                                           En una campaña de cuentas, o en una sala que no existe, un pedido con "google" y sin "token" es un 400 forma, como siempre)
+ *   POST   /v1/sala/<id>/personaje         JSON {"llave","p"?,"cuenta"?}, solo desde el sitio: el celular que se anotó a una campaña elige cómo se dibuja su
+ *                                           personaje, con un código que la sala comprueba (personaje.ts), y contesta 204. Vacío, vuelve al de su
+ *                                           nombre. Sin "p" solo mira, y contesta 200 {"p","d"} con su nombre cifrado. "cuenta" es obligatoria en una campaña de cuentas y no va en las demás. Desde que se cierra la lista, 409 fase. En una sala que no es de una campaña, 404
+ *   GET    /v1/sala/<id>/campana/personajes Authorization: Bearer <token>, contesta 200 {"personajes":[[linea,p]]}, solo los elegidos
  *   POST   /v1/sala/<id>/campana/yo        JSON {"cuenta","llave"} → 200 {"fase","total","cierraMs","anotada"} más "sorteo" y "ronda" con la lista sellada o sorteada
  *   POST   /v1/sala/<id>/campana/yo        JSON {"llave"}: lo mismo, para una campaña de personas. El celular no tiene cuenta que mandar y la
  *                                           sala busca su fila por la llave. A quien ganó le suma "codigo" y, donde el código abre el premio,
@@ -262,6 +266,7 @@ import {
 } from "./campana";
 import type { CampanaFirmada, EstadoDeCelular, Fase, MotivoDeSalida, ReemplazoDeSala, ReservaDeEvento } from "./campana";
 import { activacionesDeCampana, anotarAltaDeCampana } from "./vigilancia-campana";
+import { RitmoDePersonajes, borrarPersonaje, filaDelCelular, guardarPersonaje, miPersonaje, personajeValido, personajesDeLasLineas, type MiPersonaje, type PersonajeDeLinea } from "./personaje";
 import { dejarVolver as dejarVolverACampana, personasQuitadas } from "./volver";
 import type { PersonaQuitada } from "./volver";
 import {
@@ -966,6 +971,8 @@ export class Sala extends DurableObject<Env> {
   private equiposPorMinuto = new VentanaPorMinuto(EQUIPOS_POR_MINUTO);
   /** Las personas verificadas de una campaña tienen su propio ritmo, independiente de los otros registros. */
   private campanaPorMinuto = new VentanaPorMinuto(CAMPANA_POR_MINUTO);
+  /** Los cambios de personaje, celular por celular (personaje.ts). */
+  private ritmoDePersonajes = new RitmoDePersonajes();
   /** Las fichas que el proveedor dio por buenas hace menos de un minuto: evita llamarlo de nuevo por la misma. Solo en memoria. */
   private fichasVerificadas = new FichasVerificadas();
   /**
@@ -1503,6 +1510,7 @@ export class Sala extends DurableObject<Env> {
     if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
     const r = quitarDeCampana(this.sql, n, motivo);
     if (!r.ok) return r;
+    borrarPersonaje(this.sql, n);
     this.avisar({ t: "equipo-quitado", n });
     return { ok: true };
   }
@@ -2077,6 +2085,31 @@ export class Sala extends DurableObject<Env> {
     this.ctx.storage.sql.exec("DELETE FROM nombres WHERE n = ?", n);
     this.avisar({ t: "quitado", n });
     return { ok: true };
+  }
+
+  /**
+   * El celular que se anotó elige su personaje. Reconocerlo es lo único que espera: de ahí en más todo va en un tramo, así que la fila que se
+   * lee es la que se cambia. Sin nada elegido, solo mira lo suyo. Se elige con la lista abierta: así, con una lectura después de cerrarla, la
+   * pantalla tiene los mismos que los celulares. Es solo de las campañas: en una sala de juegos la pantalla grande no dibuja a nadie.
+   */
+  async elegirPersonaje(llave: string, cuenta: string | null, p: string | null): Promise<Resultado<{ mio?: MiPersonaje }>> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    const huella = await huellaDeLlave(llave);
+    if ((cuenta === null) !== this.esDePersonas()) return { ok: false, motivo: "forma" };
+    const fila = filaDelCelular(this.sql, huella, cuenta);
+    if (fila === null) return { ok: false, motivo: "no-esta" };
+    if (!this.ritmoDePersonajes.intentar(fila.n, Date.now())) return { ok: false, motivo: "rapido" };
+    if (p === null) return { ok: true, mio: miPersonaje(this.sql, fila) };
+    if (this.dato("fase") !== "abierta") return { ok: false, motivo: "fase" };
+    guardarPersonaje(this.sql, fila.n, p);
+    return { ok: true };
+  }
+
+  /** Los personajes elegidos, para la pantalla de quien organiza. */
+  async personajesDeCampana(token: string): Promise<Resultado<{ personajes: PersonajeDeLinea[] }>> {
+    if (!this.dato("huella") || !this.esCampana()) return { ok: false, motivo: "no-existe" };
+    if (!(await this.tokenValido(token))) return { ok: false, motivo: "token" };
+    return { ok: true, personajes: personajesDeLasLineas(this.sql) };
   }
 
   /** El estado de la lista: «abierta» si nunca se cerró. */
@@ -3618,6 +3651,24 @@ const rutas = {
         const desde = Math.max(0, Math.floor(Number(url.searchParams.get("desde") ?? "0")) || 0);
         const r = await salaDe(id).vivo(desde);
         return r.ok ? json({ hay: r.hay, estado: r.estado, ronda: r.ronda, ns: r.ns, nombres: r.nombres }, 200, h) : falla(r, h);
+      }
+
+      // El personaje que elige el celular que se anotó: solo desde el sitio, con la llave de ese celular.
+      if (partes.length === 4 && partes[3] === "personaje" && req.method === "POST") {
+        if (!origenPermitido(origen)) return json({ error: "origen" }, 403, h);
+        const cuerpo = (await leerJson(req, 250)) as { llave?: unknown; p?: unknown; cuenta?: unknown } | null;
+        const { llave, p = null, cuenta = null } = cuerpo ?? {};
+        if (typeof llave !== "string" || !ES_LLAVE.test(llave) || !(p === null || p === "" || personajeValido(p))) return json({ error: "forma" }, 400, h);
+        if (cuenta !== null && !esCuentaValida(cuenta)) return json({ error: "forma" }, 400, h);
+        const sinGuardar = { ...h, "Cache-Control": "no-store" };
+        const r = await salaDe(id).elegirPersonaje(llave, cuenta, p);
+        if (!r.ok) return falla(r, sinGuardar);
+        return r.mio ? json(r.mio, 200, sinGuardar) : new Response(null, { status: 204, headers: sinGuardar });
+      }
+      if (partes[3] === "campana" && partes[4] === "personajes" && partes.length === 5 && req.method === "GET") {
+        const sinGuardar = { ...h, "Cache-Control": "no-store" };
+        const r = await salaDe(id).personajesDeCampana(bearer(req));
+        return r.ok ? json({ personajes: r.personajes }, 200, sinGuardar) : falla(r, sinGuardar);
       }
 
       // La pantalla abre su WebSocket. Los navegadores mandan el origen: solo el sitio.

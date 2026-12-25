@@ -11,8 +11,9 @@ import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRend
 import type { Clave } from "../../../personajes/clave";
 import type { Vista } from "../../../personajes/retrato";
 import { sinAzarDeTres } from "../ids";
-import { aMedida, suyas, traerlas } from "./a-medida";
+import { elegirMuneco, traerLasDe } from "./a-medida";
 import { crearGente, posar, type Gente, type Pose } from "./gente";
+import { sinPestanear } from "./poses";
 
 /** Un retrato por hacer. */
 export interface Encargo {
@@ -97,7 +98,7 @@ export function abrirEstudio(): Estudio | null {
       if (!sala) poner(sinAzarDeTres(() => crearGente(["a" as Clave], { distancia: "muylejos" })));
       await placa.compileAsync(escena, camara);
     },
-    traer: async (claves) => (!suyas() && claves.some((c) => aMedida(c)) ? traerlas() : null),
+    traer: (claves) => traerLasDe(claves.map((c) => elegirMuneco(c))),
     moldear: (clave, fino) => sinAzarDeTres(() => crearGente([clave], { distancia: fino ? "cerca" : "lejos" })).destruir(),
     retratar(encargos, lado, fino = true) {
       const { lado: mide, abajo } = ENCUADRE[encargos[0]?.vista ?? "cara"], px = lado * alDoble(lado), n = encargos.length;
@@ -106,7 +107,7 @@ export function abrirEstudio(): Estudio | null {
       poner(g);
       encargos.forEach((e, i) => {
         g.poner(i, (i - (n - 1) / 2) * mide, 0, 0, e.pose === "gana" ? 0 : GIRO);
-        posar(g, e.pose, e.hora, i, { lado: 1 });
+        posar(g, e.pose, e.hora, i, { lado: 1, ...(e.pose === "quieto" || e.pose === "saluda" ? { arregla: sinPestanear } : {}) });
         if (e.oro) g.ganar(i);
       });
       g.fin();

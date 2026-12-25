@@ -418,6 +418,20 @@ describe("quién es quién", () => {
     expect(hay.map(puesto)).toEqual(LISTA.map((p) => show.clave(comoSeVe(p))));
   });
 
+  it("cuando llegan los personajes que eligieron en sus celulares, la gente junta y su fila cambian solas", async () => {
+    const { vestirALaLista } = await import("../vestidor/registro"), { codigoDe } = await import("../vestidor/codigo");
+    const raiz = panel("cerrada", LISTA), i = LISTA.findIndex((p) => p.nombre === "Nora Vargas"), quien = enElPanel(raiz)[i]!;
+    const fila = raiz.querySelector(`.cpo-fila[data-n="${LISTA[i]!.n}"] .cv-cara`);
+    expect(codigoDe(String(puesto(quien)))).toBe("");
+    vestirALaLista(() => new Map([["Nora Vargas", "16"]]));
+    try {
+      await vi.waitFor(() => expect([puesto(quien), puesto(fila)].map((k) => codigoDe(String(k)))).toEqual(["16", "16"]));
+      expect(codigoDe(String(puesto(enElPanel(raiz)[i + 1]!)))).toBe("");
+    } finally {
+      vestirALaLista(null);
+    }
+  });
+
   it("quien ganó sale con ese mismo personaje, y su muñeco en dorado", () => {
     vi.mocked(ponerEntero).mockClear();
     const ganaron = [NOMBRES[3] ?? "", NOMBRES[11] ?? "", "Alguien de otra lista"], suyas = [show.clave(ganaron[0] ?? ""), show.clave(ganaron[1] ?? ""), clave(ganaron[2])];

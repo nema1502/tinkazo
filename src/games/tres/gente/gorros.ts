@@ -8,19 +8,19 @@ import { tejido } from "./dibujo";
 import { alFrente, bulto, delLado, enAltura, faja, girada, guarda, LADOS, lamina, parejo, pot, raiz, suave, TAU, tope, torno, tramo, tubo, type Forma, type Silueta, type Taller } from "./malla";
 
 /** Una copa: el casco de un gorro, desde su borde hasta arriba. */
-const copa = (borde: number, alto: number, a: number, b: number, k = 2.3): Silueta => ({
+export const copa = (borde: number, alto: number, a: number, b: number, k = 2.3): Silueta => ({
   vuelta: 0.93,
   en: (y) => { const r = (1 - tope((y - borde) / alto) ** k) ** (1 / k); return [a * r, b * r, -0.5]; },
 });
 /** La copa de abajo a arriba, con las filas parejas sobre la curva. */
-const deCopa = (c: Silueta, borde: number, alto: number, k = 2.3, infla: (u: number, y: number) => number = () => 0): Forma => (u, v) => {
+export const deCopa = (c: Silueta, borde: number, alto: number, k = 2.3, infla: (u: number, y: number) => number = () => 0): Forma => (u, v) => {
   const y = borde + alto * Math.sin((v * Math.PI) / 2) ** (2 / k);
   return enAltura(c, u, y, infla(u, y));
 };
 /** Un anillo que sobresale, con los bordes redondos: una vincha, el doblez de un gorro de lana. */
-const anillo = (s: Silueta, abajo: number, arriba: number, sale: number, k = 4): Forma => faja(s, abajo, arriba, (_u, v) => sale - 2.6 * (1 - raiz(1 - Math.abs(2 * v - 1) ** (3 * k))));
+export const anillo = (s: Silueta, abajo: number, arriba: number, sale: number, k = 4): Forma => faja(s, abajo, arriba, (_u, v) => sale - 2.6 * (1 - raiz(1 - Math.abs(2 * v - 1) ** (3 * k))));
 /** Una visera: un plato fino que sale de la copa hacia +z. */
-const visera = (y: number): Forma => (u, v) => {
+export const visera = (y: number): Forma => (u, v) => {
   const g = (0.5 - u) * -2.3, lejos = pot(Math.sin(Math.PI * v), 0.3), largo = 9.6 * Math.max(0, Math.cos(g * 1.28)) ** 0.55;
   const r = lejos * largo, x = Math.sin(g) * (12.6 + r * 0.42), z = Math.cos(g) * 11.8 + r * 1.12;
   // En los dos extremos, que quedan adentro de la copa, el plato se cierra.

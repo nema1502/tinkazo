@@ -44,13 +44,13 @@ body[data-ventanas] .modal-back .modal-card > .acct-head { min-height: 66px; pad
 body[data-ventanas] .modal-card > .acct-head > :is(.acct-x, .hoja-volver) { align-self: flex-start; }
 body[data-ventanas] .modal-card > .acct-head > .hoja-volver { width: 48px; height: 48px; margin: 0; border-radius: 13px; background: var(--vn-suave); box-shadow: 0 4px 0 var(--vn-canto); }
 body[data-ventanas] .modal-card :is(.dlg-h, #imp-title), body[data-ventanas] .modo-card > h3 { margin: 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
-body[data-ventanas] :is(.modal-card.hoja .acct-x, .acct-x, .login-x, .imp-x, .vn-x, .ji-panel-cerrar.mini) {
+body[data-ventanas] :is(.modal-card.hoja .acct-x, .acct-x, .imp-x, .vn-x, .ji-panel-cerrar.mini) {
   flex: none; display: grid; place-items: center; width: 48px; height: 48px; margin: 0 0 0 auto; padding: 0; border: 0; border-radius: 13px; background: var(--vn-suave); color: var(--vn-tinta);
   box-shadow: 0 4px 0 var(--vn-canto); cursor: pointer; transform: none; transition: transform 90ms linear, box-shadow 90ms linear; --ico-lado: 22px;
 }
-body[data-ventanas] :is(.acct-x, .login-x, .imp-x, .vn-x):hover { background: var(--vn-suave-2); transform: none; box-shadow: 0 4px 0 var(--vn-canto); }
-body[data-ventanas] :is(.acct-x, .login-x, .imp-x, .vn-x):active { transform: translateY(4px); box-shadow: none; }
-body[data-ventanas] :is(.acct-x, .login-x) svg { width: 22px; height: 22px; }
+body[data-ventanas] :is(.acct-x, .imp-x, .vn-x):hover { background: var(--vn-suave-2); transform: none; box-shadow: 0 4px 0 var(--vn-canto); }
+body[data-ventanas] :is(.acct-x, .imp-x, .vn-x):active { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] .acct-x svg { width: 22px; height: 22px; }
 body[data-ventanas] .modal-card.login > .login-x { position: absolute; z-index: 2; top: 9px; right: calc(14px + var(--vn-der)); }
 
 /* El cuerpo se recorre, y el pie queda con la acción a la vista. */
@@ -64,31 +64,31 @@ body[data-ventanas] .modal-card > .acct-foot { justify-content: center; padding:
 /* ---------------------------------------------------------------- los botones */
 /* La acción principal: una sola, magenta y abajo. */
 body[data-ventanas] .modal-card:not(:has(.dlg-main)) > .dlg-pie .mini.solid,
-body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla) {
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla) {
   display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 62px; margin: 0 0 7px; padding: 8px 18px; border: 0; border-radius: 17px; cursor: pointer;
   background: var(--vn-magenta); color: #191919; box-shadow: 0 7px 0 var(--vn-magenta-canto), 0 16px 34px rgb(255 92 179 / .24); font: inherit; font-size: 22px; font-weight: 900; line-height: 1.12; letter-spacing: -.015em; text-align: center; text-decoration: none; transform: none;
   transition: transform 70ms linear, box-shadow 70ms linear;
 }
-body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla):active:not(:disabled) { transform: translateY(6px); box-shadow: 0 1px 0 var(--vn-magenta-canto); }
-body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary, .in-probar), .cuenta-lista .cl-principal):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-tinta-2); box-shadow: none; cursor: default; }
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary), .cuenta-lista .cl-principal, .dlg-card.hoja .tecla):active:not(:disabled) { transform: translateY(6px); box-shadow: 0 1px 0 var(--vn-magenta-canto); }
+body[data-ventanas] :is(.modal-back :is(.dlg-main, .imp-use, .modo-cambiar.primary), .cuenta-lista .cl-principal):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-tinta-2); box-shadow: none; cursor: default; }
 /* La tecla de la hoja se apaga sin `disabled`: con un motivo, mientras lee, o con `aria-disabled`. */
 body[data-ventanas] .dlg-card.hoja :is(.tecla[aria-disabled="true"]:not([aria-busy="true"]), .tecla.tecla-motivo, .tecla[data-accion="leyendo"]) { background: var(--vn-suave); color: var(--vn-tinta-2); box-shadow: none; transform: none; cursor: default; }
 /* Lo segundo, de tono, y lo de volver, un botón sin caja: nunca un texto subrayado. */
-body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro, .rearmar-archivo) {
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro, .rearmar-archivo) {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px; box-sizing: border-box; min-height: 50px; padding: 6px 16px; border: 0; border-radius: 14px; background: var(--vn-suave); color: var(--vn-tinta); box-shadow: 0 4px 0 var(--vn-canto);
   font: inherit; font-size: 17px; font-weight: 800; line-height: 1.15; letter-spacing: 0; text-align: center; text-decoration: none; text-transform: none; cursor: pointer; transform: none; transition: transform 90ms linear, box-shadow 90ms linear; --ico-lado: 21px;
 }
 /* Con `:where`, pesa lo mismo que la de arriba: los que van llenos (el de Google, lo prendido) siguen llenos con el mouse encima. */
-body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):where(:hover:not(:disabled)) { background: var(--vn-suave-2); }
-body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):where(:hover:not(:disabled)) { background: var(--vn-suave-2); }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
 body[data-ventanas] .modal-back .acct-body .mini.solid { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
 /* El monto que quedó elegido, al mandar o retirar. */
 body[data-ventanas] .modal-back .saldo-montos .mini[aria-pressed="true"] { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: 0 4px 0 var(--vn-boton-canto); }
 /* Lo apagado no tiene canto, así no parece que se pueda apretar. */
-body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo:not(.in-probar), .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-apagado); box-shadow: none; cursor: default; }
+body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.login-modo, .cl-secundario, .ll-medio, .mini, .ghost, .hoja .cuadro):disabled:not([aria-busy="true"]) { background: var(--vn-suave); color: var(--vn-apagado); box-shadow: none; cursor: default; }
 /* Mientras se manda ya no se cambia, y se sigue viendo cuál quedó. Pesa lo mismo que lo apagado: va después. */
 body[data-ventanas] .modal-back .saldo-montos .mini[aria-pressed="true"]:disabled { background: var(--vn-boton); color: var(--vn-boton-letra); box-shadow: none; }
-body[data-ventanas] .modal-card > .dlg-pie > :is(.login-modo:not(.in-probar), .mini, .ghost) { width: 100%; }
+body[data-ventanas] .modal-card > .dlg-pie > :is(.login-modo.login-modo, .mini, .ghost) { width: 100%; }
 body[data-ventanas] .modal-card > .dlg-pie > div { display: flex; flex-direction: column; gap: 10px; }
 body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.acct-out, .cl-texto, .acct-copy, .login-link, .saldo-link) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; margin: 0; padding: 4px 16px; border: 0; border-radius: 13px; background: none; color: var(--vn-tinta-2); font: inherit; font-size: 17px; font-weight: 800; text-decoration: none; cursor: pointer; }
 body[data-ventanas] :is(.modal-back, .cuenta-lista) :is(.acct-out, .cl-texto, .acct-copy, .login-link, .saldo-link):hover { background: var(--vn-suave); color: var(--vn-tinta); }

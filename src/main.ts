@@ -74,6 +74,7 @@ import { ponerPaginaDeLaMesa } from "./ui/momentos/en-la-mesa";
 import { llevarATodoListo, momentoDelHash, montarMomentos, refrescarMomentos } from "./ui/momentos/momentos";
 import { adelantarElMundo, alAbrirse, aplicarMundo, cuandoVaElMundo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO } from "./ui/mundo/bandera";
 import { cuandoVanLasVentanas } from "./ui/ventanas/enganche";
+import { cuidarElPersonaje, DE_LA_LISTA } from "./vestidor/puesto";
 import { laTeclaSePrepara } from "./ui/tecla-del-ejemplo";
 import { ofrecerEnElShow } from "./ui/video/en-el-show";
 import { ESCENA_LISTA, ESPERA_DE_LA_GENTE_MS, aLoSumo, esperarALaGente, esperarElShow, pantallaDelShow, precargarElShow } from "./ui/show/enganche";
@@ -114,7 +115,17 @@ const enPlenoSorteo = (): boolean => app.frozen !== null || seTocoSellar() || ha
 // Las ventanas con la cara nueva (#773): con el mundo, o con la portada nueva (`src/sitio/paginas/portada.ts`). En la portada también se
 // abre Entrar, así que bajan apenas la página queda en calma. Si no llegan, son las de siempre.
 if (conMundo || document.querySelector(".s-portada")) {
-  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo })), entraDirecto(location.search, location.hash));
+  // Quien eligió su personaje lo ve en todos lados (#849).
+  cuidarElPersonaje(currentSession, enPlenoSorteo);
+  // Cambiar mi personaje baja recién con Tu cuenta abierta. Si no llega, Tu cuenta es la de siempre.
+  const tuCuenta = (card: Element): void => void import("./vestidor/entrada").then((m) => m.ponerLaEntrada(card, currentSession)).catch(() => undefined);
+  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), entraDirecto(location.search, location.hash));
+  // Los personajes de quienes se anotaron a una campaña, si la pestaña se recargó con su lista puesta.
+  try {
+    if (sessionStorage.getItem(DE_LA_LISTA)) void import("./vestidor/en-la-pantalla").then((m) => m.reponerlos(parseNames)).catch(() => undefined);
+  } catch {
+    /* sin almacenamiento no hay nada que reponer */
+  }
 }
 
 // De qué enlace se llegó (`?o=aula`, `?o=video`…), para el contador del embudo (src/contar.ts).
@@ -801,7 +812,7 @@ if (params.get("pose")) setTimeout(() => void poseScene(), 300);
 if (location.hash.startsWith("#espectador=")) {
   void import("./ui/espectador").then((m) => {
     const datos = m.datosDelEnlace(location.hash);
-    if (datos) m.abrirEspectador(datos, getLang());
+    if (datos) m.abrirEspectador(datos, getLang(), { vestidos: m.vestirALosDelEnlace(datos) });
     else m.avisarEnlaceRoto(getLang());
   });
 }

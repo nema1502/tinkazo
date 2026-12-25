@@ -1,3 +1,4 @@
+import { porSuNombre } from "../personajes-elegidos";
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
@@ -56,7 +57,7 @@ import {
   reglaDelShow,
   segundosDelJuego,
 } from "./espectador-regla";
-import { contratoDelEnlace, datosDelEnlace, refDelEnlace, type DatosEspectador } from "./espectador-enlace";
+import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
 import { lugaresVistos, premiosEnElOrdenQueSalen, seCuentaComoSalen } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
@@ -174,6 +175,8 @@ export interface OpcionesDeLaVista {
   releer?: typeof releerCorto;
   /** La referencia al enlace corto, si no es la del fragmento. */
   ref?: { id: string; clave: string; n: number } | null;
+  /** Los personajes que eligieron, si el enlace los trae (`vestirALosDelEnlace`). La vista abre igual, y nadie se dibuja antes. */
+  vestidos?: Promise<unknown> | undefined;
   /** El archivo del diálogo de compartir (`compartir.ts`): en las pruebas, uno que falla o que se hace esperar. */
   cargarCompartir?: () => Promise<typeof import("./compartir")>;
 }
@@ -327,6 +330,19 @@ export async function compartirElSorteo(
   document.addEventListener("close", alCerrar, true);
 }
 
+/** Cuánto se espera a que quienes eligieron su personaje estén vestidos. Si tarda más, cada quien sale con el de su nombre. */
+const VESTIR_MS = 1_500;
+/**
+ * Los personajes que eligieron, si el enlace los trae. Bajan mientras la vista ya está abierta con su cuenta y su lista: lo que espera es
+ * dibujar a la gente y el juego, así a nadie se lo ve cambiar de ropa. Lo que llega tarde no se pone.
+ */
+export function vestirALosDelEnlace({ m, n }: Pick<DatosEspectador, "m" | "n">): Promise<void> | undefined {
+  if (!m) return undefined;
+  let aTiempo = true;
+  const vestir = import("../vestidor/registro").then((r) => void (aTiempo && r.vestirALaLista(() => porSuNombre(m, n)))).catch(() => undefined);
+  return Promise.race([vestir, new Promise<void>((listo) => setTimeout(listo, VESTIR_MS))]).then(() => void (aTiempo = false));
+}
+
 /**
  * Abre la vista de espectador. Si la ronda ya nació (alguien que llega tarde, o que recarga), el show sale enseguida.
  * Devuelve si la abrió: un enlace que no nombra un sorteo de un contrato oficial dice que llegó roto.
@@ -350,7 +366,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   // Los dibujos de la espera elegida, antes de que empiece la espera del celular.
   void precargarEsperaViva();
   // El juego que va a mostrar la sala, en 3D también acá: se baja ahora, mientras se espera el número.
-  void import("../games/engine").then((m) => m.precargarConLista(datos.g, datos.n.length, datos.w, paraMostrar(datos.n))).catch(() => undefined);
+  void Promise.all([import("../games/engine"), op.vestidos]).then(([m]) => m.precargarConLista(datos.g, datos.n.length, datos.w, paraMostrar(datos.n))).catch(() => undefined);
   const aLaPar = datos.h === 1;
   // Un orden de turnos no tiene premio ni quien gane: el celular lo dice como la sala (`espera.ts`), con lo que está sellado.
   const orden = isTurnOrder(datos.n.length, datos.w, datos.z ?? "");
@@ -414,12 +430,17 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     `<p class="espera-nadie">${esc(t(orden ? "espNadieSinGanador" : "espNadie"))}</p>` +
     `<p class="espera-id mono">${esc(t("waitIdPagina").replace("{n}", datos.i))}</p>`;
   document.body.appendChild(capa);
-  vestirCaras(capa.querySelector(".espera-nombres"), () => paraMostrar(datos.n));
+  /** Dibuja a la gente cuando ya se sabe cómo va cada persona: enseguida, si nadie eligió. */
+  const conLaGente = (dibujar: () => void): void => {
+    if (!op.vestidos) return dibujar();
+    void op.vestidos.then(() => void (capa.isConnected && dibujar()));
+  };
+  conLaGente(() => vestirCaras(capa.querySelector(".espera-nombres"), () => paraMostrar(datos.n)));
   capa.focus({ preventScroll: true });
   // La pantalla del celular no se apaga mientras espera: la espera dura casi un minuto y, dormido, se pierde el arranque.
   mantenerDespierta("espectador");
   // El mismo viaje en micro que la sala (#773), con lo que ya trae el enlace.
-  vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z, compas }));
+  conLaGente(() => vestirEspera(capa, () => ({ ronda: datos.r, nombres: paraMostrar(datos.n), equipos: nombresDeLosEquipos(), premio: datos.z, compas })));
 
   const sticker = capa.querySelector<HTMLElement>(".sticker");
   const reloj = capa.querySelector<HTMLElement>(".espera-reloj");
@@ -742,7 +763,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
         if (attempt > 1 && este === intento && fase === "numero") linea(T[getLang()].drandTry(attempt, total));
       });
       const winners = fijarResultado(beacon);
-      const { showDelEspectador } = await import("./draw");
+      const [{ showDelEspectador }] = await Promise.all([import("./draw"), op.vestidos]);
       let llego: () => void = () => undefined;
       const espera = regla.esperaLoGrabado ? sorteo : null;
       const grabado = espera ? new Promise<void>((r) => (llego = r)) : null;
@@ -994,7 +1015,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     const resultado = new Promise<{ terminaEn: number } | undefined>((r) => (darHora = r));
     let show: ShowALaPar | null = null;
     try {
-      const { showALaPar } = await import("./draw");
+      const [{ showALaPar }] = await Promise.all([import("./draw"), op.vestidos]);
       const tarde = hora() >= roundTime(datos.r);
       // Con el número ya nacido no hay tarjeta: se decide cuando se sepa cuánto falta para el juego.
       if (!tarde) show = showALaPar({ personas: datos.n.length, premios: datos.w, orden, resultado, deAUno, premio: datos.z ?? "", ...juntos });
@@ -1451,15 +1472,12 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
   void (async () => {
     // Si el enlace que pidió quien llama no sale, el corto de siempre: el largo se lee peor desde las sillas.
     const pedidoCorto = pedido ? pedido.catch(() => null).then((c) => c ?? acortar(enlace)) : acortar(enlace);
-    const { ahora, despues } = await enlaceParaElQr(enlace, pedidoCorto, ESPERA_CORTO_MS);
+    const { ahora, despues } = await enlaceParaElQr(sinPersonajes(enlace), pedidoCorto, ESPERA_CORTO_MS);
     if (!capa.isConnected || !(img instanceof HTMLImageElement)) return;
-    // No entra (una lista enorme sin corto): el panel se va en vez de mostrar un QR roto.
-    if (!(await pintarQr(img, ahora))) {
-      cerrar();
-      return;
-    }
-    const corto = await despues.catch(() => null);
-    if (corto && capa.isConnected && img.isConnected) void pintarQr(img, corto);
+    const entra = await pintarQr(img, ahora), corto = await despues.catch(() => null);
+    if (!capa.isConnected) return;
+    // No entra (una lista enorme) y el corto tampoco llegó: el panel se va en vez de mostrar un QR roto.
+    if (!(corto && (await pintarQr(img, corto))) && !entra) cerrar();
   })();
 }
 

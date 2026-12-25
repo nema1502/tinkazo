@@ -2,6 +2,7 @@ import { ES_ID, RUTA_JUNTOS, SERVICIO, b64url, cifrar, conEspera, deB64url, desc
 import { listHash } from "../protocol/canonical";
 import { bytesToHex } from "../protocol/quicknet";
 import { delViaje } from "../games/ediciones";
+import { elegidosDe, type Elegidos } from "../personajes-que-viajan";
 import { PACES, type Game, type Pace } from "../state";
 import type { NetworkName } from "../stellar/config";
 import { contratoOficial } from "../stellar/oficiales";
@@ -81,8 +82,8 @@ export interface Pizarra {
   a?: string;
   /** 1 si los premios se muestran de a uno. */
   o?: 1;
-  /** La hoja de la lista y su huella. */
-  l?: { i: string; k: string; h: string };
+  /** La hoja de la lista y su huella. `c`: la marca de los personajes elegidos que lleva, si lleva. Con otra, se lee de nuevo. */
+  l?: { i: string; k: string; h: string; c?: string };
   /** El sorteo sellado: la ronda, la red, el contrato y el número. */
   d?: { r: number; net: NetworkName; k: string; i: string };
   /** 1 si la sala lo lanza sola cuando nace el número. */
@@ -107,6 +108,8 @@ export interface Lista {
   /** Los nombres de los equipos o las personas de una lista de cuentas, y de quiénes son (1: personas). */
   e?: [string, string][];
   q?: 0 | 1;
+  /** Los personajes elegidos que se ven en la pantalla (#849). Cambian solo cómo se dibuja a cada persona: un celular con el sitio de antes los ignora. */
+  m?: Elegidos;
 }
 
 const VERSION = 1;
@@ -145,7 +148,10 @@ export function pizarraDe(v: unknown): Pizarra | null {
   if (j.o === 1) p.o = 1;
   if (j.u === 1) p.u = 1;
   if (donde(j.n)) p.n = { i: j.n.i, k: j.n.k };
-  if (donde(j.l) && ES_HUELLA.test(String((j.l as { h?: unknown }).h))) p.l = { i: j.l.i, k: j.l.k, h: String((j.l as { h?: unknown }).h) };
+  if (donde(j.l) && ES_HUELLA.test(String((j.l as { h?: unknown }).h))) {
+    const { h, c } = j.l as { h?: unknown; c?: unknown };
+    p.l = { i: j.l.i, k: j.l.k, h: String(h), ...(typeof c === "string" && /^[0-9a-f]{16}$/.test(c) ? { c } : {}) };
+  }
   if (typeof j.b === "string" && /^[0-9a-f]{96}$/.test(j.b)) p.b = j.b;
   if (entero(j.m, 0, 100_000)) p.m = j.m;
   if (entero(j.y, 0, 100_000)) p.y = j.y;
@@ -168,7 +174,8 @@ export function listaDe(v: unknown, huella: string): Lista | null {
   if (!j || !Array.isArray(j.n) || !j.n.every((x): x is string => typeof x === "string" && !!x)) return null;
   const nombres = j.n;
   if (huellaDeLaLista(nombres) !== huella) return null;
-  const l: Lista = { n: nombres };
+  const l: Lista = { n: nombres }, visten = elegidosDe((j as { m?: unknown }).m, nombres.length);
+  if (visten.length) l.m = visten;
   if (Array.isArray(j.e)) {
     const estan = new Set(nombres);
     const pares = j.e.filter((x): x is [string, string] => Array.isArray(x) && x.length === 2 && typeof x[0] === "string" && typeof x[1] === "string" && estan.has(x[0]) && !!x[1].trim());
