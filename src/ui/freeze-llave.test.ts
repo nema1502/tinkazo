@@ -38,7 +38,7 @@ const h = vi.hoisted(() => {
       esperarElToque: (seguir: () => void) => h.esperar(seguir),
       seguirElMismoToque: () => undefined,
       sellarConLlave: (_o: unknown, p: { alQuedarSellada: (d: Record<string, unknown>) => void }) => {
-        conLlave();
+        conLlave(p);
         p.alQuedarSellada({ ...(h.quien ? { quien: h.quien } : {}), names: ["Ana", "Beto"], hash: "07".repeat(32), prize: "Una mochila", numWinners: 1, round: 123, ts: 1_800_000_000, raffleId: 42n, sealTx: "ab".repeat(32), cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
         return Promise.resolve();
       },
@@ -723,5 +723,34 @@ describe("lo de la llave del botón se baja solo para quien puede sellar con ell
     await freeze().catch(() => undefined);
     expect(h.sealOnChain).toHaveBeenCalledTimes(1);
     expect(h.conLlave).not.toHaveBeenCalled();
+  });
+});
+
+// Va al final: reemplaza dos módulos para lo que queda del archivo.
+describe("los nombres enteros de los premios, con la llave", () => {
+  it("se anotan antes de sellar, y se sacan solo si la lista se reabre: ahí no quedó nada mandado", async () => {
+    const guardar = vi.fn(), soltar = vi.fn(), META = "4 en orden: Vale de…, Taza, Termo, Gorra.";
+    vi.doMock("./premios", () => ({ premioActual: () => META, guardarEnteros: guardar, ponerPremio: () => undefined, recordarPremio: () => undefined }));
+    vi.doMock("./history", () => ({ remember: () => undefined, renderHistory: () => undefined, historyOf: () => [] }));
+    vi.doMock("./nombres-de-premios", () => ({ soltarEnteros: soltar }));
+    type Pagina = { premio(): string; cerrarLista(cerrada: boolean): void };
+    let pagina: Pagina | null = null;
+    h.conLlave.mockImplementation((p: Pagina) => void (pagina = p));
+    await sellarConLaLlave();
+    const p = pagina as Pagina | null;
+    expect(p?.premio()).toBe(META);
+    expect(guardar).toHaveBeenCalledWith(META, expect.stringMatching(/^[0-9a-f]{64}$/));
+    p?.cerrarLista(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(soltar).not.toHaveBeenCalled();
+    p?.cerrarLista(false);
+    await vi.waitFor(() => expect(soltar).toHaveBeenCalledWith(META));
+    // Reabrir y volver a sellar en el mismo toque: los nombres recién anotados se quedan.
+    soltar.mockClear();
+    p?.cerrarLista(false);
+    p?.premio();
+    p?.cerrarLista(true);
+    await new Promise((r) => setTimeout(r, 40));
+    expect(soltar).not.toHaveBeenCalled();
   });
 });

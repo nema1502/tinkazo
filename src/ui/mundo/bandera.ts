@@ -11,6 +11,9 @@
  * se ve la mesa, y a quien la está mirando no se le cambia la página en la mano: el mundo se arma la próxima vez que entre.
  */
 
+import { conTodosSusEstilos } from "../../carga-con-salida";
+import { cargaOpcional } from "../../carga-opcional";
+
 const CLAVE = "tinkazo.mundo";
 
 /**
@@ -52,6 +55,25 @@ export function pedirElMundo<T>(bajar: () => Promise<T>, yaEntra: boolean): Prom
     if (yaEntra) adelantar();
     else alAbrirse(adelantarElMundo);
   });
+}
+
+/** Un celular, o una pantalla baja: todo lo que mira `despues-chica.css`. */
+export const PANTALLA_CHICA = "(max-width: 699px), (max-height: 700px)";
+
+/**
+ * El mundo con sus reglas de pantalla chica, que bajan a la vez y solo donde hacen falta: en la compu no pesan. Si ahí no llegan es como si
+ * faltara la hoja del mundo, y queda la mesa. Al achicar la ventana o girar el aparato se piden en ese momento, y si no llegan, otra vez al
+ * volver internet o en el cambio que sigue.
+ */
+export function conLoDeLaChica<T>(mundo: Promise<T>, bajar: () => Promise<unknown>): Promise<T> {
+  const chica = window.matchMedia?.(PANTALLA_CHICA);
+  if (chica?.matches) return Promise.all([mundo, bajar()]).then(([m]) => m);
+  const pedir = (): void => void cargaOpcional(conTodosSusEstilos(bajar())).then((llegaron) => {
+    if (llegaron) chica?.removeEventListener("change", pedir);
+    else addEventListener("online", pedir, { once: true });
+  });
+  chica?.addEventListener?.("change", pedir);
+  return mundo;
 }
 
 /** ¿Va el mundo? Lo que pide la dirección se recuerda (o se olvida) al leerlo. */

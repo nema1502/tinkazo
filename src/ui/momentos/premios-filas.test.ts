@@ -6,13 +6,11 @@ import { T } from "../../i18n";
 import {
   filaSinEscribir,
   filasDeLoEscrito,
-  filasQueNoEntran,
   frenoDeLasFilas,
   frenoDeLosRenglones,
   lugaresDe,
   moverFila,
   planDeLasFilas,
-  renglonDelLugar,
   renglonesDeLosLugares,
   PAUSA_DEL_TACHO_MS,
   textoDelContador,
@@ -128,9 +126,6 @@ describe("lo que los renglones escriben, sin página", () => {
     expect(lugaresDe(renglones)).toEqual(["Termo", "Termo", "Termo", "Bici"]);
     expect(totalDe(renglones)).toBe(4);
     expect(planDeLasFilas(lugaresDe(renglones))).toEqual({ ganadores: 4, primero: "Termo", lugares: ["Termo", "Termo", "Bici"], iguales: false });
-    expect(renglonDelLugar(renglones, 0)).toBe(0);
-    expect(renglonDelLugar(renglones, 2)).toBe(0);
-    expect(renglonDelLugar(renglones, 3)).toBe(1);
   });
 
   it("lo escrito en la página vuelve a ser renglones: los lugares seguidos iguales van juntos", () => {
@@ -160,12 +155,6 @@ describe("lo que los renglones escriben, sin página", () => {
     expect(moverFila(["a", "b", "c"], 0, -1)).toEqual(["a", "b", "c"]);
   });
 
-  it("el lugar que no entra en lo que se sella es el primero que queda fuera, y con todos iguales son todos", () => {
-    const largo = "🎁".repeat(41);
-    expect(filasQueNoEntran(["Termo", largo, "Bici"], "es")).toEqual([1]);
-    expect(filasQueNoEntran([largo, largo], "es")).toEqual([0, 1]);
-  });
-
   it("un renglón vacío entre premios escritos frena, y todos vacíos es el sorteo sin premio de siempre", () => {
     expect(filaSinEscribir(["Bici", ""])).toBe(1);
     expect(filaSinEscribir(["", "", ""])).toBeNull();
@@ -174,15 +163,16 @@ describe("lo que los renglones escriben, sin página", () => {
   it("lo que frena, de lo más grave a lo menos, con los números de los renglones como se ven", () => {
     const largo = "🎁".repeat(41);
     // Con un solo renglón no hay premio para sacar: lo que destraba es bajar cuántos ganan.
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }], 2, 300, "es")).toEqual({ clave: "momFrenoPersonasBajar", n: 2 });
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }], 10, 2, "es")).toEqual({ clave: "momFrenoRedBajar", n: 2 });
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 2 }, { premio: "Bici", cuantos: 1 }], 2, 300, "es")).toEqual({ clave: "momFrenoPersonasBajar", n: 2 });
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }], 2, 300)).toEqual({ clave: "momFrenoPersonasBajar", n: 2 });
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }], 10, 2)).toEqual({ clave: "momFrenoRedBajar", n: 2 });
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 2 }, { premio: "Bici", cuantos: 1 }], 2, 300)).toEqual({ clave: "momFrenoPersonasBajar", n: 2 });
     // Con más renglones que lo que entra, sí hay que sacar un premio.
-    expect(frenoDeLosRenglones([{ premio: "a", cuantos: 1 }, { premio: "b", cuantos: 1 }, { premio: "c", cuantos: 1 }], 10, 2, "es")).toEqual({ clave: "momFrenoRed", n: 2 });
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }, { premio: largo, cuantos: 1 }], 10, 300, "es")).toEqual({ clave: "momFrenoLargo", n: 2 });
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 2 }, { premio: "", cuantos: 1 }], 10, 300, "es")).toEqual({ clave: "momFrenoVacio", n: 2 });
-    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }, { premio: "Bici", cuantos: 1 }], 10, 300, "es")).toBeNull();
-    expect(frenoDeLasFilas(["a", "b", "c"], 2, 300, "es")).toEqual({ clave: "momFrenoPersonas", n: 2 });
+    expect(frenoDeLosRenglones([{ premio: "a", cuantos: 1 }, { premio: "b", cuantos: 1 }, { premio: "c", cuantos: 1 }], 10, 2)).toEqual({ clave: "momFrenoRed", n: 2 });
+    // Un nombre larguísimo no frena: se acorta solo en lo que se sella.
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }, { premio: largo, cuantos: 1 }], 10, 300)).toBeNull();
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 2 }, { premio: "", cuantos: 1 }], 10, 300)).toEqual({ clave: "momFrenoVacio", n: 2 });
+    expect(frenoDeLosRenglones([{ premio: "Termo", cuantos: 3 }, { premio: "Bici", cuantos: 1 }], 10, 300)).toBeNull();
+    expect(frenoDeLasFilas(["a", "b", "c"], 2, 300)).toEqual({ clave: "momFrenoPersonas", n: 2 });
   });
 
   it("el contador dice Gana 1 o Ganan 3; con más de un renglón, Gana va solo en el primero", () => {
@@ -427,45 +417,13 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(document.activeElement).toBe($("momento-premio-1"));
   });
 
-  it("más de 160 bytes en un premio lo marca con aria-invalid y frena antes del toque", async () => {
+  it("un premio larguísimo no se marca ni frena", async () => {
     await montar();
     escribirFila(0, "Termo");
     otroPremio();
     escribirFila(1, "🎁".repeat(41));
-    expect(filas()[1]?.getAttribute("aria-invalid")).toBe("true");
-    expect(filas()[1]?.getAttribute("aria-describedby")).toContain("prize-largo");
-    expect(freno()).toBe("El premio 2 no entra. Acortalo para seguir.");
-    // El aviso de debajo nombra el premio, con la cuenta de lo que sobra: cuántos emojis hay que sacar para que pese 160.
-    const armado = (emojis: number): string => `1.er premio: Termo, 2.º premio: ${"🎁".repeat(emojis)}`;
-    let hayQueBorrar = 0;
-    while (new TextEncoder().encode(armado(41 - hayQueBorrar)).length > 160) hayQueBorrar++;
-    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 2));
-    expect($("prize-sobra").textContent).toBe(T.es.prizeSobran(hayQueBorrar, true, 2));
-  });
-
-  it("debajo de un renglón con Ganan 3, el aviso de largo nombra el renglón que se ve, no su lugar", async () => {
-    await montar();
-    tresTermosYUnaBici();
-    escribirFila(1, "🎁".repeat(41));
-    // La bici es el 4.º lugar, pero en la mesa es el premio 2: el aviso y el freno dicen el mismo número.
-    expect(freno()).toBe("El premio 2 no entra. Acortalo para seguir.");
-    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 2));
-    expect($("prize-sobra").textContent).toMatch(/ en el 2\.º premio\.$/);
-    // Fuera de la mesa, el aviso vuelve a nombrar el lugar.
-    momentos?.desmontarMomentos();
-    momentos = null;
-    const pr = await import("../premios");
-    pr.mostrarQueNoEntran();
-    expect($("prize-largo").textContent).toBe(T.es.prizeNoEntran(true, 4));
-  });
-
-  it("si igual se toca Sellar con un premio que no entra, se va a la mesa con el foco en ese renglón", async () => {
-    await montar();
-    tresTermosYUnaBici();
-    momentos?.irAlMomento("lista");
-    document.dispatchEvent(new CustomEvent("tinkazo:premios-no-entran", { detail: { lugar: 4 } }));
-    expect(momentos?.momentoActual()).toBe("mesa");
-    expect(document.activeElement).toBe($("momento-premio-2"));
+    expect(filas()[1]?.hasAttribute("aria-invalid")).toBe(false);
+    expect(freno()).toBe("");
   });
 
   it("un renglón vacío entre premios escritos frena, y al volver a la mesa no se rellena solo", async () => {
@@ -813,7 +771,7 @@ describe("los premios con contador, con la página de verdad", () => {
   });
 
   it("los textos nuevos están en los dos idiomas y siguen la forma de escribir de la casa", () => {
-    const claves = ["momGanaUno", "momGanaN", "momGrupoPremio", "momSacarPremioAria", "momOrdenar", "momOrdenarAyuda", "momSubirAria", "momBajarAria", "momOtroPremio", "momHayPersonas", "momHastaPremios", "momFrenoPersonas", "momFrenoRed", "momFrenoPersonasBajar", "momFrenoRedBajar", "momFrenoVacio", "momFrenoLargo", "momSacado", "momSacadoN", "momCuantosDe", "momCuantosDeN", "momSacarCorto"];
+    const claves = ["momGanaUno", "momGanaN", "momGrupoPremio", "momSacarPremioAria", "momOrdenar", "momOrdenarAyuda", "momSubirAria", "momBajarAria", "momOtroPremio", "momHayPersonas", "momHastaPremios", "momFrenoPersonas", "momFrenoRed", "momFrenoPersonasBajar", "momFrenoRedBajar", "momFrenoVacio", "momSacado", "momSacadoN", "momCuantosDe", "momCuantosDeN", "momSacarCorto"];
     for (const l of ["es", "en"] as const) {
       for (const clave of claves) {
         const texto = T[l][clave];

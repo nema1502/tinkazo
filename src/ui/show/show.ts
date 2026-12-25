@@ -453,7 +453,7 @@ const encuadre = (e: Escena): Encuadre => ({ W: innerWidth, H: innerHeight, libr
 
 /** Los lugares de la escena que usan los nodos de la página: el QR, su letra y los botones. */
 function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["donde"]["botones"]): void {
-  const { qr, placa, padX, renglones, g2, anchoLibre, escala, evento, lado } = e.donde;
+  const { qr, placa, padX, renglones, g2, premio, anchoLibre, escala, evento, lado } = e.donde;
   const poner = (medidas: Record<string, number>): void => {
     for (const [k, n] of Object.entries(medidas)) raiz.style.setProperty(`--sg-${k}`, `${Math.round(n)}px`);
   };
@@ -464,8 +464,8 @@ function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["d
   // El celular pudo estar acostado: parado, el QR no lleva su letra al lado.
   raiz.classList.remove("sg-con-letra");
   if (!qr) return;
-  // Comprobalo va al lado del QR si el nombre le deja lugar.
-  const ocupa = Math.max(...renglones.map((r) => medirTexto(r, g2)));
+  // Comprobalo va al lado del QR si el nombre y el premio le dejan lugar.
+  const ocupa = Math.max(...renglones.map((r) => medirTexto(r, g2)), ...(premio?.renglones ?? []).map((r) => medirTexto(r, premio?.px ?? 0)));
   poner({ qx: qr.x, qy: qr.y, ql: qr.w, qletra: letraDelQr(e.H), qlibre: Math.max(0, qr.x - placa.x - ocupa - 3 * padX) });
   raiz.classList.toggle("sg-con-letra", anchoLibre - ocupa > e.H * 0.027 * 11);
 }

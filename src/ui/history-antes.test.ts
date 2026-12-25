@@ -222,6 +222,20 @@ describe("la vuelta de la revisión de Mis sorteos", () => {
     expect(hist.historyOf(TK).map((e) => e.id)).toEqual(["10"]);
   });
 
+  it("Borrar de este navegador se lleva también los nombres enteros de los premios de esos sorteos, y deja los de otra cuenta y los del otro modo", async () => {
+    const hist = await conFilas(), nombres = await import("./lugares-de-meta");
+    const suyo = "3 en orden: Premio 1, Premio 2, Premio 3.", ajeno = "2 en orden: Premio 1, Premio 2.", enOficial = "4 en orden: Premio 1, - x3.";
+    const fila = { listHash: "ff", count: 2, numWinners: 1, round: 103, names: ["Ana", "Beto"], winners: ["Ana"], premios: ["Una cena para Nora"] };
+    hist.remember({ ...fila, prize: suyo, organizer: TK, sealedAt: 4_000, id: "20" });
+    hist.remember({ ...fila, listHash: "gg", prize: ajeno, organizer: OTRA, sealedAt: 5_000, id: "21" });
+    localStorage.setItem("tinkazo.history.mainnet", JSON.stringify([{ ...fila, prize: enOficial, organizer: TK, sealedAt: 6_000, id: "22" }]));
+    (await import("./nombres-de-premios")).ponerLosDelHistorial();
+    expect([...nombres.enteros.keys()].sort()).toEqual([ajeno, suyo, enOficial]);
+    hist.forget(TK);
+    expect([...nombres.enteros.keys()].sort()).toEqual([ajeno, enOficial]);
+    expect(localStorage.getItem("tinkazo.history.testnet")).not.toContain(suyo);
+  });
+
   it("lo que su cuenta de antes selló después de Borrar sí se ve: la hora del borrado va en segundos, como la del sello", async () => {
     const hist = await conFilas();
     (await import("../ingreso/las-de-antes")).ponerLoDeAntes(TK, { cuentas: [G], marcas: [] });

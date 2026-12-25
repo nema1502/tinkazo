@@ -23,7 +23,7 @@ import { sorteoDeCampana } from "./sorteo-de-campana";
 import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
 import { LOGO_EN_TARJETA, PISO_EN_TARJETA } from "../logo-lugares";
-import { premioDeLugarEn } from "./lugares-de-meta";
+import { premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
 import { lugaresVistos } from "./orden-de-premios";
 import { marcarSiguienteEnGrande } from "./siguiente-en-grande";
 import { entreCuantos, seguirLaGrabacion } from "./en-grande-comun";
@@ -151,9 +151,9 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
       ? `<ol class="pantalla-lista">${orden
           .map((nombre, j) => {
             const k = lugarDe(j);
-            const num = turnos ? `<span data-i="turnsWord">${esc(t("turnsWord"))}</span> ${k + 1}` : `#${k + 1}`;
-            // Con un premio por lugar, el de cada renglón va al lado del nombre, en su propio elemento.
+            // Con un premio por lugar, el de cada renglón va al lado del nombre, en su propio elemento. «Premio 8» ya trae su número.
             const suyo = porLugar && !turnos ? premioDe(k) : "";
+            const num = turnos ? `<span data-i="turnsWord">${esc(t("turnsWord"))}</span> ${k + 1}` : vaConNumero(frozen.prize, suyo) ? "" : `#${k + 1}`;
             const lleva = suyo ? `<span class="pantalla-fila-premio">${esc(suyo)}</span>` : "";
             return (
               `<li class="pantalla-fila"><span class="pantalla-num" aria-hidden="true">${num}</span>` +
@@ -169,7 +169,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
             const suyo = premioDe(k);
             // Con varios y un premio por lugar, cada tarjeta dice su lugar y lo que se lleva («2.º premio: Termo»). Con un premio
             // para todos, o en un lugar sin premio escrito, solo su número, como siempre.
-            const lugar = varios && porLugar && suyo ? `${esc(T[getLang()].prizeLugar(k + 1))}: ${esc(suyo)}` : "";
+            const lugar = varios && porLugar && suyo ? `${vaConNumero(frozen.prize, suyo) ? "" : `${esc(T[getLang()].prizeLugar(k + 1))}: `}${esc(suyo)}` : "";
             const pie = lugar || (varios ? `#${k + 1}` : suyo ? `${esc(t("winsPrize"))} ${esc(suyo)}` : "");
             // El pie del lugar se lee como texto, con la letra del premio de un solo ganador: la de máquina es para «#1».
             const clase = lugar ? "pantalla-premio por-lugar" : "pantalla-premio";

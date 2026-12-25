@@ -26,7 +26,7 @@ import type { Pizarra } from "../pizarra";
 import { ponerElLugar } from "./fondo";
 import { bajarLaEscena, conPaciencia, listaDeTexto, loQueSalio, mandarMiFoto, pintarAQuienGano, premioDe, tablaDeTodos, type LoQueSalio } from "./gano";
 import { crearGrupo, type Grupo } from "./grupo";
-import { premiosALaVista } from "./premios";
+import { cuantosMas, premiosALaVista } from "./premios";
 import { crearSoy, type SoyDelMundo } from "./soy";
 import type { Vestibulo } from "./vestibulo";
 
@@ -281,7 +281,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
   const ponerPremios = (): void => {
     const caja = escena.querySelector<HTMLElement>(".vv-premios");
     if (!caja || !pizarra) return;
-    const que = espera?.orden ? [] : premiosALaVista(pizarra.z ?? "", pizarra.w, getLang()), id = JSON.stringify(que);
+    const que = espera?.orden ? [] : premiosALaVista(pizarra.z ?? "", pizarra.w, getLang()), mas = cuantosMas(que, PREMIOS_A_LA_VISTA, pizarra.z ?? ""), id = JSON.stringify([que, mas]);
     if (caja.dataset.que === id) return;
     caja.dataset.que = id;
     caja.replaceChildren(
@@ -294,7 +294,7 @@ export function vestir(v: Vestibulo, op: { irse: () => void; recargar?: () => vo
         li.append(nodo("span", "vv-premio-n", p.nombre));
         return li;
       }),
-      ...(que.length > PREMIOS_A_LA_VISTA ? [nodo("li", "vv-mas", t("vvMasPremios").replace("{n}", String(que.length - PREMIOS_A_LA_VISTA)))] : []),
+      ...(mas ? [nodo("li", "vv-mas", t("vvMasPremios").replace("{n}", String(mas)))] : []),
     );
   };
   const nota = (titulo: string, resto: string): HTMLElement => {

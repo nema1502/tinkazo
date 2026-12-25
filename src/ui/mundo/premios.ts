@@ -19,10 +19,10 @@ import { cerrarTira, crearCarta, flechasDeLaCarta, nombreDelJuego, tocarCarta, v
 import { ts } from "../show/textos";
 import { bajarComo } from "./aparte";
 import type { LoQueSale } from "./como-salen-ventana";
-import { alIrse, animar, anunciar, azar, boton, campoDe, decir, dibujar, lineaConVuelta, nodo, pum, quieto, REBOTE, reponerLoEscrito } from "./piezas";
+import { alIrse, animar, anunciar, azar, boton, campoDe, decir, dibujar, enDosPartes, lineaConVuelta, nodo, pum, quieto, REBOTE, reponerLoEscrito } from "./piezas";
 import { conUnoMas, cuantosEntran, escribirPremios, leerPremios, losQueEsperan, premiosFijos, sacarLosQueEsperan, totalDe, type Premio } from "./premios-pagina";
 import { llenar, tx } from "./textos";
-import { crearVentana, type Ventana } from "./ventana";
+import { crearVentana, yaSeToco, type Ventana } from "./ventana";
 
 /**
  * Los premios (#773): la repisa, donde flotan los elegidos con su dibujo, y la ventana para elegirlos. Un toque suma, otro toque a
@@ -106,7 +106,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
         b.setAttribute("aria-label", tx("premioDe", { premio: nombre, cuantos: cuantosDice(p.cuantos) }));
         b.append(cosa(cual(p.premio)));
         if (p.cuantos > 1) b.append(nodo("span", "mu-x", `x${p.cuantos}`));
-        b.append(nodo("span", "mu-n", nombre));
+        b.append(enDosPartes("mu-n", nombre));
         return b;
       }),
     );
@@ -136,7 +136,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   }, en);
 
   /* ----------------------------------------------------------------- la ventana */
-  const ventana = crearVentana("mundo-premios", "modoSorteo", { conListo: true, vuelve: "mundo-premio-mas", alSalir, alAbrir: () => { sacado = null; pintarOrden(); pintarEstantes(); }, alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0; } });
+  const ventana = crearVentana("mundo-premios", "modoSorteo", { conListo: true, vuelve: "mundo-premio-mas", alSalir, alAbrir: () => { sacado = null; pintarOrden(); pintarEstantes(); }, alCerrar: () => { cerrarTira(); pintarRepisa(); repisa.scrollLeft = 0; decirLoQueFalta(); } });
   const orden = nodo("ol", "mu-orden");
   orden.id = "mundo-premios-orden";
   orden.setAttribute("aria-describedby", "momento-ordenar-ayuda");
@@ -172,6 +172,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       if (!m || salen) return;
       salen = m.montarComoSalen(ventana.cuerpo, repisa, pintarOrden);
       pintarComoSalen();
+      decirLoQueFalta();
     });
   }
   hoja.append(ventana.caja);
@@ -192,6 +193,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
    * Lo que hay que saber antes de sellar, dicho mientras valga: el premio que trae un dato de una persona, en su renglón, y los que
    * esperan gente, debajo. Con la ventana cerrada, las dos cosas arriba de la tecla.
    */
+  let arriba = "";
   function decirLoQueFalta(): void {
     const libres = !premiosFijos(), premios = leerPremios();
     const hay = esperan.length > 0 && libres, dice = hay ? `${personas >= 2 ? `${tx("recorte", { n: tope() })} ` : ""}${tx("esperan", { cuales: cuales(esperan) })}` : "";
@@ -206,18 +208,29 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       if (li && li.textContent !== suyo) li.textContent = suyo;
       if (li) describirCon(renglon?.querySelector("input") as HTMLInputElement, li.id, !!suyo);
     });
-    // Afuera va corto: es una línea sobre el lugar.
-    dejarDicho([publico, hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
+    // Afuera va corto. Que algunos van más cortos o sin nombre va arriba de la tecla si entra. Si no entra se dice una vez arriba de todo, un
+    // momento: sellado ya no se arregla.
+    const corto = (libres && document.getElementById("prize-corto")?.dataset.afuera) || "";
+    const afuera = (corto = ""): void => dejarDicho([publico, corto, hay ? tx("esperan", { cuales: cuales(esperan, 24) }) : ""].filter(Boolean).join(" "));
+    afuera(corto);
+    const borde = (cual: string): DOMRect | undefined => hoja.querySelector(cual)?.getBoundingClientRect();
+    if (corto && (borde(".mu-escena")?.bottom ?? 0) > (borde("#momento-mesa")?.top ?? 0) + 1) {
+      afuera();
+      if (corto === arriba || ventana.abierta() || yaSeToco()) return;
+      decirAfuera(corto);
+    }
+    arriba = corto;
   }
+  addEventListener("resize", decirLoQueFalta, en);
   quitar.addEventListener("click", () => {
     sacarLosQueEsperan();
     mirarLosQueEsperan();
     decirLoQueFalta();
     ventana.caja.querySelector<HTMLElement>(":scope > .mu-tecla")?.focus({ preventScroll: true });
   }, en);
-  // La línea de siempre cambia sola, un momento después de escribir el premio o la lista.
+  // Las líneas de siempre cambian solas, un momento después de escribir el premio o la lista.
   const vigia = new MutationObserver(decirLoQueFalta);
-  for (const id of ["premio-campo", "prize-lugares"]) {
+  for (const id of ["premio-campo", "prize-lugares", "prize-corto"]) {
     const campos = document.getElementById(id);
     if (campos) vigia.observe(campos, { childList: true, subtree: true, characterData: true });
   }
@@ -331,8 +344,8 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
     const sorteo = elSorteo(premios), conCarta = sorteo !== null && losPremiosVanDeAUno(sorteo), lis = premios.map((p, i) => renglon(p, i, total >= tope(), conCarta));
     lis.forEach((li, i) => (orden.children[i] ? igualar(orden.children[i], li) : orden.append(li)));
     while (orden.children.length > lis.length) orden.lastElementChild?.remove();
-    decirLoQueFalta();
     pintarComoSalen();
+    decirLoQueFalta();
     ventana.numero.textContent = String(total);
     ventana.numero.hidden = total === 0;
     if (premios.length && total >= tope() && !sacado) avisar(textoDelTope());
@@ -652,8 +665,8 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
       pintarRepisa();
       if (abierta && elOrden() !== ordenPintado) pintarOrden();
       else {
-        decirLoQueFalta();
         pintarComoSalen();
+        decirLoQueFalta();
       }
       // Donde se ve: con la ventana abierta, en ella.
       if (vuelven.length) (abierta ? avisar : decirAfuera)(tx("volvieron", { cuales: cuales(vuelven) }));

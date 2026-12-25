@@ -35,6 +35,7 @@ import { select } from "../protocol/select";
 import { arranqueDelShow } from "../arranque-del-show";
 import { medirElReloj, olvidarElReloj, partirDelDesfase, relojComprobado } from "../reloj-de-la-ronda";
 import type { ShowALaPar } from "../ui/draw";
+import { enteros, premioDeLugarEn } from "../ui/lugares-de-meta";
 import { isMuted, silenciarPorAhora } from "../sound";
 import { despiertaPedida } from "../ui/despierta";
 import { crearCaras } from "./caras";
@@ -407,6 +408,24 @@ describe("entrar una vez y quedarse", () => {
       expect(texto()).toContain(n === 3 ? "Si hay otro sorteo, aparece acá solo." : n === 2 ? "Falta un premio" : "Faltan 2 premios");
     }
     expect(document.querySelector("[data-compartir]")).not.toBeNull();
+  });
+
+  it("un sorteo propio con el mismo texto corto no le presta sus premios al que se mira", async () => {
+    const z = "3 en orden: Vale de 50 USD…, Termo, Gorra.", mios = ["Vale de 50 USD en mi tienda", "Termo", "Gorra"];
+    enteros.set(z, mios);
+    onTestFinished(() => enteros.clear());
+    despues();
+    abrir();
+    await pasar(1_000);
+    escribe(sellada({ w: 3, z, x: "m", m: 3 }));
+    await pasar(6_000);
+    expect(texto()).toContain("Vale de 50 USD…");
+    expect(texto()).not.toContain("en mi tienda");
+    // Tampoco lo que arman el show y la foto, que leen el mismo texto.
+    expect(premioDeLugarEn(z, 1)).toBe("Vale de 50 USD…");
+    // Al salir de la vista, la herramienta sigue con los suyos.
+    cerrarJuntos();
+    expect(premioDeLugarEn(z, 1)).toBe(mios[0]);
   });
 
   /** Tres premios de a uno, con el primero ya visto, y la sala saca juntos los dos que faltan. */
@@ -1552,6 +1571,20 @@ describe("¿Sos vos?", () => {
     expect(mio?.querySelector("button, a")).toBeNull();
     // Con el festejo a la vista no se le repite que se le va a avisar.
     expect(document.querySelector(".jv-soy")).toBeNull();
+  });
+
+  it("quien gana un premio que quedó sin nombre no lee los premios de los demás como si fueran suyos", async () => {
+    const z = "6 en orden: Bici, Termo, - x4.", k = 3;
+    despues();
+    abrir();
+    await pasar(500);
+    await soyYo(salen(6)[k] as string);
+    escribe(sellada({ w: 6, z, x: "m", m: 6 }));
+    await pasar(7_000);
+    const mio = document.querySelector<HTMLElement>(".jv-mio");
+    expect(mio?.textContent).toContain("¡Salió tu nombre!");
+    expect(mio?.textContent).not.toMatch(/Bici|Termo|en orden/);
+    expect(mio?.querySelector(".jv-mio-premio")).toBeNull();
   });
 
   it("si no sale, no dice nada", async () => {

@@ -56,6 +56,11 @@ describe("el resultado en grande según cuántos ganan", () => {
     }
   });
 
+  it("un premio que quedó con su número no lleva al lado el de su lugar, que es otro", async () => {
+    const p = await abrir(13, `13 en orden: Premio 13, Mate, Bici x11.`), num = [...p.querySelectorAll(".pantalla-num")].map((e) => e.textContent);
+    expect(num.slice(0, 3)).toEqual(["", "#2", "#3"]);
+  });
+
   it("la lista dice una vez qué se llevan, y los nombres no abren etiquetas", async () => {
     const p = await abrir(40, "Una <b>polera</b>");
     expect(p.querySelectorAll(".pantalla-llevan")).toHaveLength(1);

@@ -775,6 +775,26 @@ describe("con un premio por lugar", () => {
     expect(visible(q(caja, ".gan-monto-grande"))).toBe(false);
   });
 
+  it("con los premios guardados más cortos no se propone un monto: lo que se perdió podía ser «hasta» o «por mes»", async () => {
+    const { armarMeta, sellarCon } = await import("./premios"), { enteros } = await import("./lugares-de-meta");
+    const demas = ["Polera", "Stickers", "Termo", "Gorra", "Buzo", "Bolsa de tela", "Entrada doble"];
+    for (const suyo of ["Vale de consumo en el restaurante de la plaza de hasta 50 USD", "Beca para estudiar programación de 50 USD por mes durante un año", "50 USD"]) {
+      const premios = [...demas.slice(0, 2), suyo, ...demas.slice(2)], premio = armarMeta(premios, "es");
+      expect(premio).toMatch(/^8 en orden: /);
+      const dep = armar(), { caja } = abrir(dep, { premio });
+      await listaSinElegir(caja, dep);
+      expect(contador(caja), suyo).toBe("Sin elegir");
+      expect(visible(q(caja, ".gan-monto-grande")), suyo).toBe(false);
+    }
+    // En el aparato donde se armó están los nombres enteros: ahí se propone como siempre.
+    const suyos = [...demas.slice(0, 2), "50 USD", ...demas.slice(2)], premio = sellarCon(suyos, "es");
+    enteros.set(premio, suyos);
+    const { caja } = abrir(armar(), { premio });
+    await lista(caja);
+    expect(texto(caja, ".gan-monto-grande")).toBe("50,00 dólares digitales");
+    enteros.clear();
+  });
+
   it("si su lugar quedó sin premio, tampoco toma el monto de otro lugar", async () => {
     const dep = armar();
     const { caja } = abrir(dep, { premio: "1.er premio: 50 USDC, 2.º premio: 20 USDC" });

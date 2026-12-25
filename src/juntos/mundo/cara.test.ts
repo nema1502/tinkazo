@@ -210,6 +210,10 @@ describe("la espera", () => {
     escribe(conPremios(6));
     await pasar(7_000);
     expect(dicen()).toEqual(["Libro", "Taza", "Gorra", "Polera", "Y 2 más"]);
+    // Los que quedaron sin nombre en lo sellado también se sortean, y se cuentan aunque los demás entren todos.
+    escribe({ ...base(), w: 6, z: "6 en orden: Bici, Termo, - x4." });
+    await pasar(7_000);
+    expect(dicen()).toEqual(["Termo", "Bici", "Y 4 más"]);
   });
 
   it("quien solo mira ve llegar a la gente, y ningún nombre", async () => {

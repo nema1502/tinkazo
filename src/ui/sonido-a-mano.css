@@ -35,7 +35,7 @@ body[data-mundo] .sg-retrato:has(.sg-nota) .sg-logo { top: calc(80px + max(14px,
 /* Con el QR al otro lado, en el más angosto la firma del logo no entra en un renglón: va en dos, y el QR no la tapa. */
 @media (max-width: 359px) { body[data-mundo] .sg-retrato:has(.sg-qr:not([hidden])) .sg-logo .logo-hecho .logo-firma { display: block; } }
 /* Con todos juntos en un celular parado, al lado de cerrar está el título: va debajo de cerrar, en su misma columna. */
-@media (max-width: 699px) and (min-height: 521px) {
+@media (max-width: 699px) and (min-height: 521px), (min-width: 261px) and (max-width: 359px) and (max-aspect-ratio: 1/1) {
   .sg-todos:is(.sg-con-qr, :has(.sg-nota)):has(> #st-sound) { --sg-son: 0px; }
   body[data-mundo] .sg-todos:is(.sg-con-qr, :has(.sg-nota)) > #st-sound#st-sound { top: calc(max(12px, env(safe-area-inset-top, 0px)) + var(--sg-lado-x) + 8px); }
 }
