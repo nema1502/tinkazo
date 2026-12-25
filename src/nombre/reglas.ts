@@ -12,7 +12,7 @@ export const MAXIMO = 30;
 
 /** Las páginas del sitio y sus carpetas. Una prueba lee los archivos y pide sumar acá la que nazca. */
 export const PAGINAS_DE_HOY: readonly string[] = [
-  "index", "404", "assets", "banderas", "blog", "blog-en", "confirmar", "como-funciona", "costos", "crear-campana", "en", "entrada", "emblemas", "equipos", "errores",
+  ".well-known", "index", "404", "assets", "banderas", "blog", "blog-en", "confirmar", "como-funciona", "costos", "crear-campana", "en", "entrada", "emblemas", "equipos", "errores",
   "escucha", "evento", "historia", "juegos", "figuras", "kit-clips", "kit-organizador", "lista", "marca", "mundos", "participar", "precios", "prueba", "robots",
   "ruleta-de-nombres", "seguridad", "sitemap", "sonidos", "sorteo-en-clase", "sorteo-para-eventos", "sorteo-para-meetup", "sorteo-verificable",
   "terceros", "terminos", "verificado", "verificar", "videos", "vivo", "cosas", "gente", "iconos", "llama", "lugares", "micro", "premios-grandes", "manifest", "favicon", "icon", "icon-96", "icon-192", "icon-512", "apple-touch-icon", "og-enlace",
@@ -29,7 +29,7 @@ const PAGINAS_DE_MANANA: readonly string[] = [
   "prize", "prizes", "coupon", "help", "account", "accounts", "login", "logout", "signin", "signup", "sign-up", "dashboard", "company", "business", "support",
   "payment", "payments", "pay", "billing", "official", "winner", "winners", "you-won", "press", "contact", "rules", "downloads", "download", "status", "team",
   "about", "pricing", "plans", "draw", "draws", "event", "events", "campaign", "campaigns", "names", "links", "live", "security", "privacy", "terms", "developers",
-  "shop", "store", "wallet", "withdraw", "gift", "claim", "code", "password", "home", "inicio", "test", "demo", "www", "mail", "correo", "email", "static",
+  "shop", "store", "wallet", "withdraw", "gift", "claim", "code", "password", "home", "inicio", "preguntas", "faq", "quienes-somos", "about-us", "blogs", "test", "demo", "www", "mail", "correo", "email", "static",
   "public", "null", "undefined", "how-it-works", "games", "history", "brand", "verify", "comprobar", "comprobante", "verificacion", "list", "teams", "confirm", "join",
 ];
 

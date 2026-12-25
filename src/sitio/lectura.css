@@ -36,6 +36,7 @@
 .nota { padding: 26px 22px 28px; border-radius: 24px; background: var(--s-panel); box-shadow: 0 7px 0 var(--s-canto); }
 .nota p { margin-top: 11px; overflow-wrap: anywhere; }
 .nota ul { margin-top: 12px; }
+#quien .row { margin-top: 22px; }
 .s-con-llama > .llg-svg { display: block; width: min(78%, 270px); height: auto; margin: -30px auto -6px; overflow: visible; }
 .nota details.s-panel { padding: 0; box-shadow: none; }
 .nota details.s-panel > summary { min-height: 54px; padding: 8px 0; font-size: 18px; }
