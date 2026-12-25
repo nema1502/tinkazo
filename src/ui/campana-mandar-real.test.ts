@@ -136,10 +136,10 @@ describe("abrir Mandar con el premio puesto", () => {
     expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P." }]);
   });
 
-  it("la ventana recibe a quién avisarle cuando suelta la cuenta", async () => {
+  it("la ventana recibe de qué campaña es y a quién avisarle cuando suelta la cuenta", async () => {
     const alSoltar = (): void => undefined;
-    await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P.", alSoltar });
-    expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P.", alSoltar }]);
+    await mandarPremioReal().abrir({ llega: CUARENTA, para: "Ana P.", evento: "evento-uno", alSoltar });
+    expect(h.abiertas).toEqual([{ address: CUENTA, saldo: 1_215_000_000n, llega: CUARENTA, para: "Ana P.", evento: "evento-uno", alSoltar }]);
   });
 
   it("con otro envío en camino no abre nada ni lee el saldo: dice que está ocupada", async () => {

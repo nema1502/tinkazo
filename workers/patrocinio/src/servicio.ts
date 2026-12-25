@@ -13,6 +13,7 @@
  *   7. envolver en un fee-bump, firmar con la llave acotada y mandar
  */
 import { StrKey, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk/base";
+import { AJUSTE_TOPE_EMPRESA, PISO_BASE, type SaldoDeCreditos } from "./apartado";
 import {
   AJUSTE_ALTAS_GENERAL_DIA,
   AJUSTE_BIENVENIDA_CERRADA,
@@ -180,6 +181,10 @@ export class Portero {
      * no trajo los eventos de diagnóstico, cada vez con otro. Sin ellos, con la red de siempre.
      */
     private readonly redesSueltas: ReadonlyArray<Pick<Red, "consultar">> = [],
+    /** El saldo de créditos del proveedor, con su memoria: se lee solo con algo apartado para quien pagó (`apartado.ts`). */
+    private readonly creditos: () => Promise<SaldoDeCreditos> = async () => ({ ok: false }),
+    /** Los créditos que el piso cuenta además de lo apartado (`PuertaAltas.prometidoAparte`), para decirle a quien pagó si faltan. */
+    private readonly prometidoAparte: (ahora: number) => number = () => 0,
   ) {}
 
   // ---------- estado ----------
@@ -235,6 +240,19 @@ export class Portero {
     return limitesDeTitular(this.cfg, (clave) => this.cupos.ajuste(clave));
   }
 
+  /** El saldo de créditos, solo si hay algo apartado para quien pagó. null: nada apartado, y nada cambia. Nunca lanza. */
+  private async saldoSiHaceFalta(): Promise<SaldoDeCreditos | null> {
+    if (!this.cupos.apartado?.hayAlgo(this.reloj())) return null;
+    return this.creditos().catch(() => ({ ok: false }) as const);
+  }
+
+  /** Los topes con lo apartado para quien pagó. `colchon`: los créditos que además tienen que quedar para un sello gratis. Síncrono. */
+  private conLoApartado(lim: Limites, saldo: SaldoDeCreditos | null, ahora: number, colchon: number): Limites {
+    const apartado = this.cupos.apartado;
+    if (!apartado || !saldo) return lim;
+    return { ...lim, soloPagado: apartado.frenaLoGratis(saldo, ahora, colchon), faltanCreditos: apartado.faltanCreditos(saldo, ahora, this.prometidoAparte(ahora)) };
+  }
+
   /** Lo más que se acepta que declare una transacción de recursos, dada la simulación: 1,5 veces más un margen fijo. */
   private techoDeRecursos(minResourceFee: number): number {
     return Math.ceil(1.5 * minResourceFee) + this.cfg.margenRecursos;
@@ -286,8 +304,10 @@ export class Portero {
     if (!esCuenta(cuenta)) return r(400, { motivo: "cuenta" });
     await this.asentarSellosDe(cuenta);
     const modo = this.modo();
-    const lim = await this.limitesDe(cuenta);
+    const deSiempre = await this.limitesDe(cuenta);
+    const saldo = await this.saldoSiHaceFalta();
     const ahora = this.reloj();
+    const lim = this.conLoApartado(deSiempre, saldo, ahora, PISO_BASE);
     const c: Cupo = this.cupos.consultar(cuenta, ahora, lim);
     const configCompleta = this.faltaDeConfig().length === 0;
     const prendido = modo === "portero" && configCompleta;
@@ -418,6 +438,8 @@ export class Portero {
         if (e instanceof ErrorDeRed) return r(502, { motivo: "red", detalle: e.message });
         throw e;
       }
+      // Con lo apartado para quien pagó: el saldo del proveedor.
+      const saldo = tx.metodo === "seal" ? await this.saldoSiHaceFalta() : null;
       // Desde acá hasta reservar no hay ningún await: comprobar y reservar es una sola jugada.
       // Mientras se simulaba, otro pedido pudo pagar con ese sello: se mira otra vez, como en el sorteo del servidor.
       if (selloDeEste) {
@@ -429,13 +451,15 @@ export class Portero {
       // El estimado sale de la simulación y de nuestra configuración, nunca de lo que declara el cliente.
       const estimado = this.techoDeRecursos(recursosSimulados) + 2 * this.cfg.inclusionBump;
       const pedido = { hash: tx.hash, cuenta: tx.cuenta, metodo: tx.metodo, estimado, vence: tx.venceS, ganadores: tx.ganadores, sello: tx.sello, selloHash };
-      let res = this.cupos.reservar(pedido, ahora, lim);
+      const limDelSello = (): Limites => this.conLoApartado(lim, saldo, ahora, 0);
+      const primeros = limDelSello();
+      let res = this.cupos.reservar(pedido, ahora, primeros);
       // Un sello sin sorteos (o sin cupo del mes) puede ser el reintento de uno que entró tarde y que la alarma todavía no
       // cerró: se le pregunta a la red por los de la cuenta y, si alguno vuelve, se reserva otra vez. Es una jugada nueva,
       // síncrona como la primera.
       // Pregunta aunque `/cupo` acabe de preguntar (`forzar`): es el reintento de la persona, que firmó con la falla a la vista.
-      if (!res.ok && tx.metodo === "seal" && (res.motivo === "sin-sorteos" || res.motivo === "cupo-cuenta") && (await this.asentarSellosDe(tx.cuenta, true)) > 0) {
-        res = this.cupos.reservar(pedido, ahora, lim);
+      if (!res.ok && tx.metodo === "seal" && (res.motivo === "sin-sorteos" || res.motivo === "cupo-cuenta" || (res.motivo === "fondo" && primeros.soloPagado)) && (await this.asentarSellosDe(tx.cuenta, true)) > 0) {
+        res = this.cupos.reservar(pedido, ahora, limDelSello());
       }
       if (!res.ok) {
         if (res.motivo === "sin-sorteos") return r(402, { motivo: "sin-sorteos", vencieron: res.vencieron });
@@ -1159,12 +1183,14 @@ export class Portero {
     // Los de la llave de quien organiza: la pausa, sus bolsas, sus frenos y el cupo del mes de una persona, cada uno de 0 a
     // su techo en el código (`llave/topes-llave.ts`). Solo con la llave prendida: apagada, una clave `llave_*` es una clave que
     // no existe y da 400, como antes de la llave.
+    // La bolsa de red de los eventos de empresa, solo con lo apartado prendido: 0 la saca y vuelve a valer la de la variable.
+    const deEmpresa = this.cfg.apartar !== null && clave === AJUSTE_TOPE_EMPRESA;
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
-    if (clave === "tope_general_stroops" && valor > TECHO_TOPE_GENERAL_STROOPS) return false;
+    if ((clave === "tope_general_stroops" || deEmpresa) && valor > TECHO_TOPE_GENERAL_STROOPS) return false;
     if (clave === "tope_tx_stroops" && valor > this.cfg.topeTx) return false;
     this.cupos.fijarAjuste(clave, String(Math.floor(valor)), this.reloj());
     return true;

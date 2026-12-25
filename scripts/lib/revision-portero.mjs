@@ -32,6 +32,8 @@
  * - las devoluciones de sellos a mano (`devolucionesAMano`): la tabla del tope de cada sorteo no se pudo crear al arrancar
  *   y los sellos que entran tarde quedan anotados para devolverlos a mano. No es una variable mal escrita ni cierra nada;
  * - la bolsa del permiso por horas de la llave por encima del 80 % de su tope del día, con el permiso prendido;
+ * - la bolsa de red de los eventos pagados por encima del 80 % de su tope del día, o lo vendido (sin usar, y lo que les queda a los que
+ *   ya empezaron) que no entraría en ella una noche cara, con lo apartado prendido;
  * - y que no sea el portero de mainnet: no se da por bueno el portero equivocado.
  *
  * Cada problema tiene una clave estable (sin las cifras, que se mueven). Se avisa cuando aparece un problema que no se
@@ -59,6 +61,8 @@ export const TRAMOS_SIN_EXPLICAR = [MAX_SIN_EXPLICAR, 50, 200];
 export const RECORDATORIO_HORAS = 23;
 /** Desde qué parte del tope avisa la bolsa del permiso por horas. */
 export const PARTE_DE_LA_BOLSA_DEL_PERMISO = 0.8;
+/** Desde qué parte del tope avisa la bolsa de red de los eventos pagados. */
+export const PARTE_DE_LA_BOLSA_DE_PAGADOS = 0.8;
 /** La clave de que el portero no contestó: la única que no borra lo ya avisado. */
 export const SIN_LECTURA = "sin-lectura";
 
@@ -182,6 +186,15 @@ export function revisarPortero(e) {
   const tope = e.passkey?.bolsas?.permiso;
   if (esNumero(gastado) && esNumero(tope) && gastado > tope * PARTE_DE_LA_BOLSA_DEL_PERMISO)
     hay("permiso-cerca-del-tope", "la bolsa del permiso por horas está cerca de su tope del día o ya llegó: al llegar no se abre ninguno más y quien organiza vuelve a confirmar en cada sorteo, subir el tope en caliente");
+  // La bolsa de red de los eventos pagados, solo con lo apartado prendido (cuando el estado trae `apartado`): llena, lo que
+  // sigue de quien pagó sale de la general, que es la última. Y antes de la noche, si lo vendido no entraría con la red en lo más caro.
+  const deEmpresa = e.apartado?.red;
+  if (esNumero(deEmpresa?.gasto24h) && esNumero(deEmpresa.tope)) {
+    if (deEmpresa.gasto24h > deEmpresa.tope * PARTE_DE_LA_BOLSA_DE_PAGADOS)
+      hay("red-de-pagados:llena", "la bolsa de red de los eventos pagados está cerca de su tope del día o ya llegó: lo que sigue sale de la general, y con las dos llenas quien pagó no puede cerrar su lista, subir tope_empresa_stroops ya");
+    else if (esNumero(deEmpresa.vendido) && deEmpresa.gasto24h + deEmpresa.vendido > deEmpresa.tope)
+      hay("red-de-pagados:vendida", "los eventos pagados sin usar y los cierres que les quedan a los que ya empezaron no entrarían en su bolsa de red una noche cara: subir tope_empresa_stroops antes de que haga falta y mirar que la cuenta patrocinadora alcance");
+  }
   // La renta de las cuentas de la llave, solo con la llave prendida (cuando el estado trae el bloque `passkey`): apagada (con su
   // motivo), cuentas que no pudo pagar por falta de bolsa o de su cuenta en la red, o un día entero sin mirar bien ninguna de las
   // cuentas que mantiene (salvo con la llave en pausa, que la frena a propósito). Así nunca queda apagada en silencio. Sin el

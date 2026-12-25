@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, premiosEnElOrdenQueSalen, lugaresDelProximoShow, showsVistos } from "./orden-de-premios";
+import { lugarDelProximoShow, lugarRecienVisto, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, premiosEnElOrdenQueSalen, renglonesDePremios, lugaresDelProximoShow, showsVistos } from "./orden-de-premios";
 
 /**
  * El orden en que la sala ve los lugares (issue #630): con dos o más premios distintos, del último al primero, y el
@@ -130,5 +130,19 @@ describe("los que faltan, todos en un juego (#809)", () => {
     expect(showsVistos(3, 2, TRES)).toEqual([[2], [1]]);
     expect(showsVistos(3, undefined, IGUALES)).toEqual([[0, 1, 2]]);
     expect(showsVistos(3, 0, TRES)).toEqual([]);
+  });
+});
+
+describe("los premios de las bases, uno por renglón (issue 854)", () => {
+  it("un premio con coma o con una y no se confunde con otro: son tres renglones", () => {
+    expect(renglonesDePremios({}, "1.er premio: Bici, casco y luz, 2.º premio: Termo, 3.er premio: $& y polera", "Prize {n}: {premio}")).toEqual([
+      "Prize 3: $& y polera",
+      "Prize 2: Termo",
+      "Prize 1: Bici, casco y luz",
+    ]);
+  });
+  it("con premios iguales va del primero al último, uno por renglón, y sin lugares no hay renglones", () => {
+    expect(renglonesDePremios(null, IGUALES, "Premio {n}: {premio}")).toEqual(["Premio 1: Polera", "Premio 2: polera", "Premio 3: Polera"]);
+    expect(renglonesDePremios(null, "Bici, casco y luz", "Premio {n}: {premio}")).toBeNull();
   });
 });

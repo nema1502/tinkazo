@@ -65,7 +65,6 @@ export const TEXTOS = {
     pagos: "Premios pagados",
     todosSalen: "Se manda cuando salgan todos",
     todosSalenNoEsta: "Cuando salgan todos se puede mandar, o marcar que no está",
-    ejemplo: "Es un ejemplo: no se guarda",
     porConfirmar: "Falta confirmar un nombre",
   },
   en: {
@@ -127,7 +126,6 @@ export const TEXTOS = {
     pagos: "Paid prizes",
     todosSalen: "You can send it once they are all out",
     todosSalenNoEsta: "Once they are all out you can send it, or mark them as not here",
-    ejemplo: "Just an example: not saved",
     porConfirmar: "One name to confirm",
   },
 } as const;

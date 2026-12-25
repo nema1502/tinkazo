@@ -41,7 +41,7 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   // Se dibujan tres. Con un premio por persona los renglones van del último lugar al primero: los que se ven son los tres primeros lugares.
   // Quien ganó más de uno se dibuja una vez, con el de su lugar más alto, que es su último renglón.
   const todos = [...(gana?.querySelectorAll("b bdi") ?? [])].filter((b) => b.textContent), suUltimo = new Map(todos.map((b) => [b.textContent, b]));
-  const seVen = gana?.querySelector(".ev-cada-uno") ? todos.filter((b) => suUltimo.get(b.textContent) === b).slice(-3) : todos;
+  const seVen = gana?.querySelector(".ev-cada-uno") ? todos.filter((b) => suUltimo.get(b.textContent) === b).slice(-3) : todos.slice(0, 3);
   const nombres = seVen.map((b) => b.textContent ?? "");
   const figuras = document.createElement("div");
   figuras.className = "s-ganadores";

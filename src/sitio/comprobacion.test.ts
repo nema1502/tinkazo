@@ -139,6 +139,14 @@ describe("el comprobante", () => {
     expect(document.querySelector(".s-cara-casi svg")?.innerHTML).not.toBe(document.querySelector(".s-cara-duda svg")?.innerHTML);
   });
 
+  it("con cinco que ganan se ve a los cinco, y con más, a los cinco primeros", async () => {
+    const gente = ["Ana Vargas", "Beto Rojas", "Carla Paz", "Diego Cruz", "Ema Paz", "Hugo Vera"];
+    for (const [n, van] of [[5, 5], [4, 4], [6, 5]] as const) {
+      escribir("partial", TODO, gente.slice(0, n), "Termo");
+      await vi.waitFor(() => expect([document.querySelectorAll("#s-ganadores .s-alza").length, $("s-ganadores").dataset.cuantos]).toEqual([van, String(van)]));
+    }
+  });
+
   it("con un premio por persona, cada una levanta el suyo y no el de la primera", async () => {
     const premios = ["Bici", "Polera", "Termo"], dibujos = premios.map((p) => cualPremio(p));
     expect(new Set(dibujos).size).toBe(3);

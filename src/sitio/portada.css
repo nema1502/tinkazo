@@ -169,13 +169,14 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .auth .netbadge { min-heig
 @media (max-height: 599px) { .s-flotan { display: none; } }
 
 /* La cabecera de la herramienta, que comparte página con la portada. Va acá para que las páginas de lectura no la bajen. */
-/* Mis sorteos no tiene una foto detrás: la cabecera ocupa su lugar y nada pasa por debajo. */
-body[data-vista="app"][data-tab="historial"] .s-cab { position: sticky; background: rgba(var(--s-velo), .96); }
+/* Mis sorteos no tiene una foto detrás: la cabecera ocupa su lugar y nada pasa por debajo. Con header adelante le gana a marco.css, que en
+   el sitio armado baja después: sin eso quedaba fija y tapaba el título. */
+body[data-vista="app"][data-tab="historial"] header.s-cab { position: sticky; background: rgba(var(--s-velo), .96); }
 /* La cuenta de adentro va con su cara. El nombre entra desde 1500 px: antes empujaba el menú. */
 @media (max-width: 1499px) { body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .cuenta-chip .cc-txt { display: none; } }
 @media (max-width: 289px) {
   /* El puestito arriba: al lado no quedaba lugar y partía la palabra empresa. */
   .s-soy-hero { flex-direction: column; }
   /* En Mis sorteos, que además lleva el modo, la cabecera no es fija: ahí puede bajar de renglón. */
-  body[data-vista="app"][data-tab="historial"] .s-cab .bar { flex-wrap: wrap; block-size: auto; min-block-size: 66px; }
+  body[data-vista="app"][data-tab="historial"] header.s-cab .bar { flex-wrap: wrap; block-size: auto; min-block-size: 66px; }
 }

@@ -98,6 +98,7 @@ export function montarAltas(env: Partial<Env> = {}, opciones: OpcionesDelMontaje
   const cupos = new Cupos(sql);
   const altas = new Altas(sql, cupos);
   const cfg = leerConfig({ RED: "mainnet", ALTAS: "1", POLLAR_APP_ID: APP, ...env });
+  cupos.usarApartado(cfg.apartar);
   const pm: PollarDeMentira = {
     sesiones: new Map(),
     billeteras: new Map(),

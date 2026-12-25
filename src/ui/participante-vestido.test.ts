@@ -12,7 +12,10 @@ const h = vi.hoisted(() => ({
   escena: vi.fn((..._a: unknown[]): any => undefined),
   escenaBaja: "si" as "si" | "falla" | "colgada" | "sin lienzo",
   alista: 0,
+  busca: 0,
+  frena: null as Promise<unknown> | null,
   prepara: vi.fn((..._a: unknown[]): any => undefined),
+  pone: vi.fn((..._a: unknown[]): any => undefined),
 }));
 vi.mock("../sala/cliente", () => ({ servicioDeSala: () => "http://sala.test" }));
 vi.mock("../sala/participante", async (orig) => ({
@@ -21,7 +24,7 @@ vi.mock("../sala/participante", async (orig) => ({
   seguirVivo: (...a: unknown[]) => h.seguir(...a),
 }));
 vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: (alCubrir: () => void) => (alCubrir(), Promise.resolve()) }));
-vi.mock("./mundo/retratos", async (orig) => ({ ...(await orig<typeof import("./mundo/retratos")>()), prepararRetratos: () => undefined, ponerPersona: () => undefined, ponerEntero: () => undefined }));
+vi.mock("./mundo/retratos", async (orig) => ({ ...(await orig<typeof import("./mundo/retratos")>()), prepararRetratos: () => undefined, ponerPersona: (caja: HTMLElement, clave: unknown) => void h.pone(caja.className, clave), ponerEntero: () => undefined }));
 vi.mock("../personajes/retrato", async (orig) => ({ ...(await orig<typeof import("../personajes/retrato")>()), prepararRetratosDe: (claves: readonly unknown[]) => void h.prepara(claves.length) }));
 // El lienzo de quien ganó se mira en un navegador de verdad: acá, a quién pinta.
 vi.mock("../juntos/mundo/gano", async (orig) => ({
@@ -37,10 +40,11 @@ vi.mock("../juntos/mundo/gano", async (orig) => ({
 
 vi.mock("../quien-es-quien", async (orig) => {
   const m = await orig<typeof import("../quien-es-quien")>();
-  return { ...m, alistarLaGente: (...a: Parameters<typeof m.alistarLaGente>) => (h.alista++, m.alistarLaGente(...a)) };
+  return { ...m, alistarLaGente: (...a: Parameters<typeof m.alistarLaGente>) => (h.alista++, m.alistarLaGente(...a)), quienEsQuienDeATramos: async (...a: Parameters<typeof m.quienEsQuienDeATramos>) => (h.busca++, await h.frena, m.quienEsQuienDeATramos(...a)) };
 });
 
 import { T } from "../i18n";
+import { elegir } from "../personajes/motor";
 import { bytesToHex, hexToBytes } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { select } from "../protocol/select";
@@ -88,6 +92,8 @@ beforeEach(() => {
   document.body.innerHTML = "<header></header><main></main>";
   localStorage.clear();
   h.alista = 0;
+  h.busca = 0;
+  h.frena = null;
   let n = 100;
   h.escenaBaja = "si";
   h.escena.mockReset();
@@ -125,6 +131,54 @@ describe("anotarse", () => {
     expect(h.prepara).toHaveBeenLastCalledWith(2);
     await llego(() => escucha().alQuitado?.(1));
     expect(lista()).toEqual(["Beto"]);
+  });
+
+  it("mientras escribe ya se ve su muñeco: el mismo con el que va a estar en la lista y en el juego", async () => {
+    const { quienEsQuien } = await import("../quien-es-quien");
+    // Alguien que, solo, se vería igual que otra persona de la lista: en la lista le toca otro.
+    const { clave } = await import("../personajes/clave");
+    const antes = Array.from({ length: 40 }, (_, i) => `Persona ${i + 1}`);
+    const quien = Array.from({ length: 400 }, (_, i) => `Nora ${i + 1}`).find((n) => JSON.stringify(elegir(quienEsQuien([...antes, n]).clave(n) as never)) !== JSON.stringify(elegir(clave(n) as never))) as string;
+    expect(quien).toBeTruthy();
+    abrirParticipanteVestido(P);
+    await llego(() => antes.forEach((n, i) => escucha().alNombre(i + 1, n)));
+    escribe(quien);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.pone.mock.calls.filter(([c]) => c === "vv-fig").at(-1)?.[1]).toBe(quienEsQuien([...antes, quien]).clave(quien));
+  });
+
+  it("su muñeco se busca de a tramos y solo si cambió algo: un aviso de la señal no recorre la lista otra vez", async () => {
+    abrirParticipanteVestido(P);
+    await llego(() => NOMBRES.forEach((n, i) => escucha().alNombre(i + 1, n)));
+    escribe("Rosa");
+    await vi.advanceTimersByTimeAsync(400);
+    const antes = h.busca;
+    expect(antes).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) {
+      escucha().alReconectando?.(3);
+      escucha().alReconecto?.();
+    }
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.busca).toBe(antes);
+    await llego(() => escucha().alNombre(9, "Tito"));
+    expect(h.busca).toBe(antes + 1);
+  });
+
+  it("si cambia lo escrito mientras se buscaba su muñeco, vale lo último", async () => {
+    const { quienEsQuien } = await import("../quien-es-quien");
+    abrirParticipanteVestido(P);
+    let suelta = (): void => undefined;
+    h.frena = new Promise<void>((r) => (suelta = r));
+    escribe("Rosa");
+    await vi.advanceTimersByTimeAsync(400);
+    h.frena = null;
+    escribe("Hugo");
+    await vi.advanceTimersByTimeAsync(400);
+    suelta();
+    await vi.advanceTimersByTimeAsync(400);
+    const puestas = h.pone.mock.calls.filter(([c]) => c === "vv-fig").map(([, k]) => k);
+    expect(puestas.at(-1)).toBe(quienEsQuien(["Hugo"]).clave("Hugo"));
+    expect(puestas).not.toContain(quienEsQuien(["Rosa"]).clave("Rosa"));
   });
 
   it("un nombre que en grande se partiría al medio va más chico", async () => {

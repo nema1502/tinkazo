@@ -50,13 +50,39 @@ export interface DetalleDelPatrocinio {
 export type Pagador = "patrocinado" | "propio";
 export type MetodoRpc = "getNetwork" | "getLatestLedger" | "getFeeStats";
 
+/**
+ * Los números de la red viven en `red-umbrales.json`, un solo lugar. La app decide con ellos, antes de sellar, si la red está bien. El
+ * detector externo (`scripts/vigilar-red.mjs`, cada 30 minutos) lee de ahí, con `scripts/lib/umbrales-red.mjs`, los niveles de estado vivo
+ * con los que avisa a quien mantiene, y no tiene números propios. Los costos son XLM de un sello simulado. El estado es el promedio de la
+ * ventana, en MB (1 MB = 10^6 bytes), y al `rojoPorcientoDelObjetivo` del objetivo vigente es rojo aunque el nivel no lo diga, por si la
+ * red cambia su objetivo. Las explicaciones largas van acá y no en el archivo, que baja entero con la portada.
+ *
+ * - `topePollarXlm`: lo más que paga la app de Pollar por transacción. En Prueba 100 XLM, el máximo que deja su panel. En Oficial, 1 XLM.
+ * - `estadoMb`, el estado vivo de Soroban. En Prueba (objetivo 11.000 MB), un solo nivel, el rojo a 9.400. En Oficial (objetivo 3.000),
+ *   amarillo a 2.000 (dos tercios, donde la renta deja el piso), naranja a 2.500 y rojo a 2.850 (quedan 150).
+ */
 export interface UmbralesDeRed {
   topePollarXlm: number;
+  /**
+   * Pollar ofrece un fee-bump de unas 3 veces la tarifa interna (medido el 20 de octubre de 2026): con el costo por encima de `rojoXlm` la
+   * oferta pasa el tope y el patrocinio se apaga en silencio.
+   */
   factorDelFeeBump: number;
   rojoXlm: number;
   amarilloXlm: number;
-  /** Lo que paga el portero del patrocinio por transacción, con margen, cuando rige él. Solo la red que lo necesita lo trae. */
+  /**
+   * Lo que paga el portero del patrocinio por transacción, con margen, cuando rige él. Solo la red que lo necesita lo trae: el de Prueba
+   * paga hasta 1 XLM (`TOPE_TX_STROOPS` en `workers/patrocinio`), y así la caja roja sale antes del toque y no después de que diga que no.
+   * En mainnet el rojo ya está por debajo de su tope. Si el portero cambia el suyo, este cambia con él: `scripts/lib/umbrales-red.test.mjs`
+   * frena si queda por encima del 90 %.
+   */
   topePorteroXlm?: number;
+  /**
+   * Hasta cuánto se cierra la lista de un evento de empresa pagado cuando paga el portero, por encima de `rojoXlm`. Solo la red que lo trae.
+   * La oferta sale del portero y no de Pollar, así que el tope de Pollar no corre. Nunca pasa del 90 % del tope por transacción del portero:
+   * lo cuida `scripts/lib/umbrales-red.test.mjs`. El motivo va acá y no en el archivo, que baja entero con la portada.
+   */
+  topeEventoPagadoXlm?: number;
 }
 export interface UmbralesComunes {
   topeDeLlamadaMs: number;
@@ -194,9 +220,9 @@ export function costoDeSelloXlm(minResourceFee: number, inclusionP90 = 0): numbe
  * Pollar lo corta: por encima de `rojoXlm` la oferta del fee-bump pasa el tope. Con
  * una cuenta que paga por sí misma no hay tope, solo un costo que avisar.
  */
-export function nivelDelCosto(costoXlm: number, pagador: Pagador, red: NetworkName, conPortero = false): Nivel {
+export function nivelDelCosto(costoXlm: number, pagador: Pagador, red: NetworkName, conPortero = false, eventoPagado = false): Nivel {
   const u = umbralesDe(red).red;
-  if (pagador === "patrocinado" && costoXlm > rojoDelPatrocinio(red, conPortero)) return "rojo";
+  if (pagador === "patrocinado" && costoXlm > rojoDelPatrocinio(red, conPortero, eventoPagado)) return "rojo";
   return costoXlm >= u.amarilloXlm ? "amarillo" : "verde";
 }
 
@@ -209,9 +235,13 @@ export function topeDelPorteroXlm(red: NetworkName): number | null {
 /**
  * Desde cuánto el patrocinador deja de pagar el sello, en XLM. Con Pollar es `rojoXlm`. Con el portero (#716), su tope si la
  * red lo trae y es menor: en Prueba paga hasta 1 XLM por transacción, y con la red de prueba llena el sello lo pasa en horas.
+ *
+ * `eventoPagado`: el sello es de un evento de empresa pagado, y paga el portero. Ahí el rojo es `topeEventoPagadoXlm`, si la red lo trae:
+ * quien pagó cierra su lista también una noche cara. Para lo gratis no cambia nada.
  */
-export function rojoDelPatrocinio(red: NetworkName, conPortero = false): number {
-  const rojo = umbralesDe(red).red.rojoXlm;
+export function rojoDelPatrocinio(red: NetworkName, conPortero = false, eventoPagado = false): number {
+  const { rojoXlm: rojo, topeEventoPagadoXlm: pagado } = umbralesDe(red).red;
+  if (conPortero && eventoPagado && pagado) return pagado;
   const tope = conPortero ? topeDelPorteroXlm(red) : null;
   return tope === null ? rojo : Math.min(rojo, tope);
 }

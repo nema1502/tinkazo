@@ -801,6 +801,10 @@ arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala 
 `400 forma`, que no escribe nada (apagado contesta `503`, con otro secreto `401`, y el de antes no tiene la ruta). Que sí atiende
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
 
+La pregunta puede traer `{"premios":3}`, los premios en dólares de esa campaña (cero con el premio en mano), y la sala se los pasa al
+portero. Si el portero aparta lo de quien pagó y hoy no cabe otro evento así, contesta `503 {"error":"sin-lugar"}`: reintentar no lo
+arregla, y el panel lleva a escribir a Tinkazo. Un sí del portero que trae `lugar` no se recuerda.
+
 **Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
 pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
 nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Con la bandera de
@@ -1140,7 +1144,7 @@ node probar.mjs https://s.tinkazo.app
 
 ### Equipos sin cuenta: qué pasa en cada cruce
 
-Que una sala acepte equipos sin cuenta lo dice `sinCuenta` en `GET publico`, y el sitio lo pregunta antes de anotar (orden 1). Mientras el sitio nuevo convive con la sala de antes, anotar un equipo vuelve a pedir la cuenta en el mismo toque, como hasta hoy: nadie queda sin poder anotarse, pero desde el navegador de una app eso es pegar una dirección. Por eso esta sala se publica lo antes posible, y conviene publicarla primero: anda igual con el sitio que está publicado, que solo manda cuentas de verdad. Una sala ya armada no hace falta armarla otra vez: `sinCuenta` lo contesta la sala publicada, no la configuración. Volver atrás la sala con equipos sin cuenta anotados los deja sin poder poner su cuenta: si hace falta, primero se vuelve atrás el sitio y se espera a que se cierren las salas abiertas.
+Que una sala acepte equipos sin cuenta lo dice `sinCuenta` en `GET publico`, y el sitio lo pregunta antes de anotar (orden 1). Mientras el sitio nuevo convive con la sala de antes, anotar un equipo vuelve a pedir la cuenta en el mismo toque, como hasta hoy: nadie queda sin poder anotarse, pero desde el navegador de una app eso es abrir la página en el navegador del teléfono. Por eso esta sala se publica lo antes posible, y conviene publicarla primero: anda igual con el sitio que está publicado, que solo manda cuentas de verdad. Una sala ya armada no hace falta armarla otra vez: `sinCuenta` lo contesta la sala publicada, no la configuración. Volver atrás la sala con equipos sin cuenta anotados los deja sin poder poner su cuenta: si hace falta, primero se vuelve atrás el sitio y se espera a que se cierren las salas abiertas.
 
 ### Nombres de hasta 60 letras: qué pasa en cada cruce
 

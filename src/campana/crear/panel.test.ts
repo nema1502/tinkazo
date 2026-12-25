@@ -1503,7 +1503,7 @@ describe("la tarjeta chica del paso 1 en el celular", () => {
 
   it("un nombre del largo máximo va entero en el texto y lo recorta la hoja con puntos suspensivos", () => {
     crear();
-    const largo = "Asociación Boliviana de Comunidades Digitales".slice(0, MAXIMO_DEL_NOMBRE);
+    const largo = "Asociación Boliviana de Comunidades Digitales y sus Amistades de Siempre".slice(0, MAXIMO_DEL_NOMBRE);
     expect(largo.length).toBe(MAXIMO_DEL_NOMBRE);
     escribir("ccp-nombre", largo);
     expect(q(".ccp-tarjeta-marca").textContent).toBe(largo);

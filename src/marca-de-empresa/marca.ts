@@ -81,7 +81,7 @@ export const DURA_ACTIVA = 24 * 3_600_000;
 export const MAXIMO_DEL_LOGO_DE_MARCA = 40 * 1024;
 /** Si un logo entra en una campaña. Los de la herramienta de antes podían pesar un poco más (`LOGO_MAX_BYTES`). */
 export const entraEnUnaCampana = (l: Logo): boolean => (l.b.length / 4) * 3 - (l.b.endsWith("==") ? 2 : l.b.endsWith("=") ? 1 : 0) <= MAXIMO_DEL_LOGO_DE_MARCA;
-export const MAXIMO_DEL_NOMBRE = 40;
+export const MAXIMO_DEL_NOMBRE = 60;
 /** Las marcas de cuántas cuentas se recuerdan en un mismo aparato. */
 const MAX_MARCAS = 3;
 const MAX_REDES = 6;

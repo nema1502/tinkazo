@@ -153,11 +153,14 @@ export async function leerVivo(id: string, desde: number, servicio: string, dep:
 }
 
 /**
- * Tope de la espera entre reintentos después de una falla de red: 3 s, el doble en cada falla seguida
- * (3, 6, 12, 24, 48…) y desde la sexta el reintentato queda fijo en un minuto. Elegido para que un
- * evento con la lista cerrada siga poniéndose al día sin agotar el cupo diario del servicio.
+ * Tope de la espera entre reintentos después de una falla de red: 3 s las primeras tres veces, el ritmo de siempre, y el doble en cada
+ * falla seguida (6, 12, 24, 48) hasta un minuto. Un corte de unos segundos, que es lo común en un salón, se va enseguida: esperando el
+ * doble desde la primera, el aviso seguía hasta doce segundos con la señal de vuelta. Uno largo no agota el cupo diario del servicio.
  */
 export const ESPERA_DE_REINTENTO_MAXIMA_MS = 60_000;
+/** Cuántas fallas seguidas se reintentan sin alargar la espera. */
+const SEGUIDAS_AL_RITMO = 3;
+export const esperaTrasFallar = (fallos: number): number => Math.min(SONDEO_PARTICIPANTE_MS * 2 ** Math.max(0, fallos - SEGUIDAS_AL_RITMO), ESPERA_DE_REINTENTO_MAXIMA_MS);
 
 export interface EscuchaDeParticipante {
   /** Llegó un nombre que esta clave sí descifra (nuevo, o al volver a pedir los que ya había). Cada `n` se avisa una sola vez. */
@@ -258,11 +261,11 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
     }
     if (v === null) {
       // Un corte de red o un error suelto no saca a nadie: la sala no dijo que se fue, así que se vuelve a
-      // pedir con espera creciente (3 s, el doble en cada falla, con tope de un minuto). Solo un 404/410
+      // pedir con espera creciente (`esperaTrasFallar`). Solo un 404/410
       // de la sala da la partida por vencida: nunca por la red.
       fallos++;
       e.alReconectando?.(fallos);
-      programar(Math.min(SONDEO_PARTICIPANTE_MS * 2 ** (fallos - 1), ESPERA_DE_REINTENTO_MAXIMA_MS));
+      programar(esperaTrasFallar(fallos));
       return;
     }
     // Volvió la señal: la espera vuelve a lo normal y el aviso de reconexión se limpia.

@@ -6,6 +6,7 @@ import { Keypair, Networks } from "@stellar/stellar-sdk/base";
 import deployments from "../../../src/stellar/deployments.json";
 import { armar } from "./armar";
 import { selloQueEntro } from "./cadena-prueba";
+import type { SaldoDeCreditos } from "./apartado";
 import { leerConfig } from "./config";
 import { Cupos, type Sql } from "./cupos";
 import { ErrorDeRed, type Consulta, type CuentaEnRed, type Envio, type Red, type Simulacion } from "./red";
@@ -50,14 +51,17 @@ export type Anotado = Array<{ evento: string; datos?: Record<string, string | nu
 
 /** Todo lo de una prueba, nuevo cada vez: el reloj (`ahora`, que la prueba corre a mano), la red, los cupos y el registro. */
 export function escena(o: { sql?: Sql; ahora?: number } = {}) {
-  const e = { ahora: o.ahora ?? Date.now(), red: new RedFalsa(), cupos: new Cupos(o.sql ?? sqlDePrueba()), anotado: [] as Anotado };
+  const e = { ahora: o.ahora ?? Date.now(), red: new RedFalsa(), cupos: new Cupos(o.sql ?? sqlDePrueba()), anotado: [] as Anotado, creditos: 100_000, saldo: null as (() => Promise<SaldoDeCreditos>) | null };
+  /** El saldo de créditos del proveedor: `creditos`, recién leído, o lo que diga `saldo`. */
+  const saldo = async (): Promise<SaldoDeCreditos> => (e.saldo ? e.saldo() : { ok: true, disponibles: e.creditos, leido: e.ahora });
   let lista = 0;
   const registrar = (evento: string, datos?: Record<string, string | number>) => void e.anotado.push({ evento, ...(datos ? { datos } : {}) });
 
   /** El portero de la red principal con las altas (cada sello gasta sorteos oficiales), con la frase de testnet para firmar con llaves de prueba. */
   async function portero(env: Parameters<typeof leerConfig>[0] = {}): Promise<Portero> {
     const cfg = { ...leerConfig({ RED: "mainnet", ALTAS: "1", MAX_SELLOS_MES: "100", ...env }), contractId: CONTRATO, passphrase: Networks.TESTNET };
-    return new Portero(cfg, e.cupos, e.red, await firmanteDe(Keypair.random().secret()), Keypair.random().publicKey(), () => e.ahora, () => {}, registrar);
+    e.cupos.usarApartado(cfg.apartar);
+    return new Portero(cfg, e.cupos, e.red, await firmanteDe(Keypair.random().secret()), Keypair.random().publicKey(), () => e.ahora, () => {}, registrar, null, null, undefined, undefined, saldo);
   }
 
   /** Una cuenta del libro con `sorteos` sorteos oficiales que vencen en `dias` días. */

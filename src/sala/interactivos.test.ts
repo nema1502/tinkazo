@@ -318,8 +318,8 @@ describe("el participante sigue la sala", () => {
     const alReconectando = vi.fn();
     const s = seguirVivo(sala.id, generarClave(), sala.servicio, { alNombre: vi.fn(), alVencida, alReconectando }, { fetch: f });
     await vi.advanceTimersByTimeAsync(10);
-    // 3 s, el doble en cada falla: 3, 6, 12, 24, 48 y después el tope de 60 s.
-    for (const [espera, pedidos] of [[3_000, 2], [6_000, 3], [12_000, 4], [24_000, 5], [48_000, 6], [60_000, 7], [60_000, 8]] as const) {
+    // Las tres primeras a los 3 s, y después el doble en cada falla: 6, 12, 24, 48 y el tope de 60 s.
+    for (const [espera, pedidos] of [[3_000, 2], [3_000, 3], [3_000, 4], [6_000, 5], [12_000, 6], [24_000, 7], [48_000, 8], [60_000, 9], [60_000, 10]] as const) {
       await vi.advanceTimersByTimeAsync(espera);
       expect(f, `pedido ${pedidos} tras esperar ${espera}`).toHaveBeenCalledTimes(pedidos);
       expect(alReconectando).toHaveBeenLastCalledWith(pedidos);
@@ -330,7 +330,7 @@ describe("el participante sigue la sala", () => {
 
   it("una respuesta buena vuelve a poner en cero la cuenta de fallos y limpia el aviso", async () => {
     let pedido = 0;
-    // Cuatro fallos con espera creciente (3+6+12+24), una buena y un corte nuevo: el reintento vuelve a los 3 s.
+    // Cuatro fallos (3+3+3+6), una buena y un corte nuevo: el reintento vuelve a los 3 s.
     const f = vi.fn().mockImplementation(async () => {
       pedido++;
       if (pedido === 5) return respuesta({ hay: 0, estado: "abierta", ronda: null, ns: [], nombres: [] });
@@ -340,7 +340,7 @@ describe("el participante sigue la sala", () => {
     const alVencida = vi.fn();
     const alReconecto = vi.fn();
     const s = seguirVivo(sala.id, generarClave(), sala.servicio, { alNombre: vi.fn(), alVencida, alReconecto }, { fetch: f });
-    await vi.advanceTimersByTimeAsync(45_000 + 10);
+    await vi.advanceTimersByTimeAsync(15_000 + 10);
     expect(f).toHaveBeenCalledTimes(5);
     expect(alReconecto).toHaveBeenCalledTimes(1);
     expect(alVencida).not.toHaveBeenCalled();

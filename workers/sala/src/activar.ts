@@ -474,16 +474,19 @@ const ESPERA_MAXIMA_S = 86_400;
  * cosa que no sea un 200 (no contesta, rechaza, tarda de más) no hay acceso y la sala no firma. Un 429 con su hora es el tope
  * del día del portero: se devuelve aparte para que el panel diga que espere, y no que pruebe de nuevo enseguida. Un 409 que dice
  * `evento-devuelto` también se devuelve aparte: Tinkazo devolvió la inscripción de ese evento y reintentar no la reabre.
+ *
+ * `premios`: cuántos premios en dólares anuncia (cero con el premio en mano), y `sorteoMs`, cuándo se sortea. Con eso el portero aparta lo
+ * que va a hacer falta para entregarlos, y hasta cuándo. Uno de antes no los mira.
  */
 export async function darAcceso(
   f: Pedir,
-  o: { portero: string; secreto: string; cuenta: string; evento: string; ahora: number },
+  o: { portero: string; secreto: string; cuenta: string; evento: string; premios: number; sorteoMs: number; ahora: number },
 ): Promise<AccesoDelPortero> {
   try {
     const r = await f(`${o.portero}/v1/alta/organizadora`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-sala-secreto": o.secreto },
-      body: JSON.stringify({ cuenta: o.cuenta, evento: o.evento }),
+      body: JSON.stringify({ cuenta: o.cuenta, evento: o.evento, premios: o.premios, sorteo: o.sorteoMs }),
       signal: AbortSignal.timeout(ESPERA_RED_MS),
     });
     if (r.status === 200) return { tipo: "dado" };
@@ -593,12 +596,18 @@ export function eventoDevueltoDeLaSala(
 export const MEMORIA_DEL_PORTERO_MS = 60_000;
 let porteroAtiendeHasta: { portero: string; hasta: number } | null = null;
 
+/** Los premios en dólares que lleva una campaña, como mucho. */
+const PREMIOS_MAXIMO = 10;
+/** Los premios que dice la pregunta del panel. Lo que no se entiende es como no decirlo: el portero cuenta los más que lleva una. */
+const premiosPreguntados = (x: unknown): { premios?: number } => (typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= PREMIOS_MAXIMO ? { premios: x } : {});
+
 /**
- * Si el portero atiende a la sala con su secreto, sin escribir nada: se le manda un cuerpo vacío y, con el secreto bien y la
+ * Si el portero atiende a la sala con su secreto, sin escribir nada: se le manda un cuerpo sin cuenta y, con el secreto bien y la
  * ruta prendida, contesta 400 forma. Apagada contesta 503, con otro secreto 401, y el portero de antes no tiene la ruta (404).
- * Solo se recuerda que sí, por un minuto: un arreglo se nota enseguida.
+ * Solo se recuerda que sí, por un minuto: un arreglo se nota enseguida. Si el portero aparta lo de quien pagó, contesta también si hoy cabe
+ * otro evento con esos premios (`sin-lugar` si no). Ese sí trae `lugar` y no se recuerda: el que paga en el medio se lleva el lugar.
  */
-export async function porteroAtiende(f: Pedir, o: { portero: string; secreto: string; ahora: number }): Promise<boolean> {
+export async function porteroAtiende(f: Pedir, o: { portero: string; secreto: string; premios?: unknown; ahora: number }): Promise<boolean | "sin-lugar"> {
   const visto = porteroAtiendeHasta;
   if (visto !== null && visto.portero === o.portero && visto.hasta > o.ahora) return true;
   porteroAtiendeHasta = null;
@@ -606,12 +615,13 @@ export async function porteroAtiende(f: Pedir, o: { portero: string; secreto: st
     const r = await f(`${o.portero}/v1/alta/organizadora`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-sala-secreto": o.secreto },
-      body: "{}",
+      body: JSON.stringify(premiosPreguntados(o.premios)),
       signal: AbortSignal.timeout(ESPERA_RED_MS),
     });
     const x = (await r.json().catch(() => null)) as unknown;
+    if (r.status === 503 && esObjeto(x) && x.detalle === "sin-lugar") return "sin-lugar";
     const atiende = r.status === 400 && esObjeto(x) && x.motivo === "forma";
-    if (atiende) porteroAtiendeHasta = { portero: o.portero, hasta: o.ahora + MEMORIA_DEL_PORTERO_MS };
+    if (atiende && x.lugar === undefined) porteroAtiendeHasta = { portero: o.portero, hasta: o.ahora + MEMORIA_DEL_PORTERO_MS };
     return atiende;
   } catch {
     return false;
@@ -796,9 +806,19 @@ async function faltaParaLosPremios(
   return saldo.saldo < fondos ? fondos - saldo.saldo : 0n;
 }
 
-/** Le pide el acceso al portero (`darAcceso`): null si lo dio, o lo que contesta la activación. */
-async function pedirElAcceso(d: DepsDeActivar, portero: string, secreto: string, cuenta: string, evento: string): Promise<RespuestaDeActivar | null> {
-  const acceso = await darAcceso(d.f, { portero, secreto, cuenta, evento, ahora: d.ahora });
+/**
+ * Le pide el acceso al portero (`darAcceso`), con los premios en dólares que hay que entregar y cuándo se sortea: null si lo dio, o lo que
+ * contesta la activación.
+ */
+async function pedirElAcceso(
+  d: DepsDeActivar,
+  portero: string,
+  secreto: string,
+  cuenta: string,
+  c: { evento: string; premios: readonly bigint[]; enMano?: true; sorteoMs: number },
+): Promise<RespuestaDeActivar | null> {
+  const premios = c.enMano === true ? 0 : c.premios.length;
+  const acceso = await darAcceso(d.f, { portero, secreto, cuenta, evento: c.evento, premios, sorteoMs: c.sorteoMs, ahora: d.ahora });
   if (acceso.tipo === "dado") return null;
   if (acceso.tipo === "cupo") return { ...error(429, "cupo-portero"), esperaS: acceso.esperaS };
   // Tinkazo devolvió la inscripción de este evento: no se firma, y reintentar no lo arregla. Es un 409, no un 502 que se reintenta solo.
@@ -837,9 +857,11 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (!esObjeto(cuerpo)) return error(400, "forma", { campo: "cuerpo" });
   const { texto, sesion } = cuerpo;
   if (texto === undefined && sesion === undefined) {
-    // La pregunta del panel antes de cobrar, con el cuerpo vacío: si la sala y el portero están listos contesta 400 forma,
-    // como cualquier cuerpo sin texto. Si el portero no la atiende, 503 sin-portero, y el panel no ofrece pagar.
-    if (!(await porteroAtiende(d.f, { portero: config.portero, secreto, ahora: d.ahora }))) return error(503, "sin-portero");
+    // La pregunta del panel antes de cobrar, sin texto ni sesión: si la sala y el portero están listos contesta 400 forma,
+    // como cualquier cuerpo sin texto. Si el portero no la atiende, 503 sin-portero, y el panel no ofrece pagar. Con `premios`, los en
+    // dólares de esa campaña: si hoy no cabe otro evento así, 503 sin-lugar, que no se arregla reintentando.
+    const atiende = await porteroAtiende(d.f, { portero: config.portero, secreto, premios: cuerpo.premios, ahora: d.ahora });
+    if (atiende !== true) return error(503, atiende === "sin-lugar" ? "sin-lugar" : "sin-portero");
     return error(400, "forma", { campo: "texto" });
   }
   if (typeof texto !== "string") return error(400, "forma", { campo: "texto" });
@@ -881,7 +903,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   if (firmada !== null && firmada === firmarConLlaveAuto(d.env, campana.compacto)) {
     const falta = await faltaParaLosPremios(d.f, cuenta, campana, config.envio);
     if (typeof falta === "bigint" && falta > 0n) return error(402, "sin-fondos", { falta: falta.toString() });
-    const otraVez = await pedirElAcceso(d, config.portero, secreto, cuenta, campana.evento);
+    const otraVez = await pedirElAcceso(d, config.portero, secreto, cuenta, campana);
     return otraVez ?? { estado: 200, cuerpo: { texto: campana.compacto, firma: firmada, evento: campana.evento, organizadora: cuenta } };
   }
 
@@ -906,7 +928,7 @@ export async function activarCampana(cuerpo: unknown, d: DepsDeActivar): Promise
   // Un pago sirve a un solo evento: si otro evento con la misma nota ya se activó con ella, para este no hay pago.
   if (!(await d.topes.nota(nota, campana.evento, deCuentas))) return error(402, "no-pagada", { falta: umbral.toString(), nota });
 
-  const sinAcceso = await pedirElAcceso(d, config.portero, secreto, cuenta, campana.evento);
+  const sinAcceso = await pedirElAcceso(d, config.portero, secreto, cuenta, campana);
   if (sinAcceso !== null) return sinAcceso;
 
   const firma = firmarConLlaveAuto(d.env, campana.compacto);

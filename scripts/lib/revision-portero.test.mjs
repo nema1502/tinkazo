@@ -122,6 +122,26 @@ describe("la bolsa del permiso por horas (passkey.bolsas.permiso)", () => {
   });
 });
 
+describe("la bolsa de red de los eventos pagados (apartado.red)", () => {
+  const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
+  const conRed = (gasto24h, vendido, tope = 150_000_000) => puro.revisarPortero({ ...bien, apartado: { eventos: 0, premios: 0, gente: 0, total: 0, red: { gasto24h, tope, vendido } } });
+
+  it("avisa antes de la noche si lo vendido no entraría con la red cara, y cuando ya va por el 80 % de su tope", () => {
+    expect(conRed(120_000_000, 30_000_000).claves).toEqual([]);
+    for (const [gastado, vendido, clave] of [[0, 150_000_001, "red-de-pagados:vendida"], [120_000_000, 30_000_001, "red-de-pagados:vendida"], [120_000_001, 0, "red-de-pagados:llena"], [150_000_000, 150_000_000, "red-de-pagados:llena"]]) {
+      const r = conRed(gastado, vendido);
+      expect(r.claves).toEqual([clave]);
+      expect(r.problemas[0]).not.toMatch(/\d/);
+    }
+    // Es el mismo problema más cerca: pasar de uno al otro no lo da por arreglado.
+    expect(puro.arreglados(["red-de-pagados:vendida"], ["red-de-pagados:llena"])).toEqual([]);
+  });
+
+  it("apagado el estado no trae el bloque, y no dice nada", () => {
+    for (const apartado of [undefined, null, {}, { red: null }, { red: { gasto24h: "9", tope: null } }]) expect(puro.revisarPortero({ ...bien, apartado }).claves).toEqual([]);
+  });
+});
+
 describe("la renta de las cuentas de la llave (passkey.renta)", () => {
   const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
   const conRenta = (renta) => puro.revisarPortero({ ...bien, passkey: { renta } });

@@ -52,7 +52,8 @@ function plegarLosJuegos(): void {
   const poner = (abierto: boolean): void => {
     seccion.classList.toggle("ver-juegos", abierto);
     $id("btn-cambiar")?.setAttribute("aria-expanded", String(abierto));
-    const hoja = abierto && app.drawn !== null;
+    // Con la pantalla del mundo los juegos se eligen en su ventana: la hoja quedaba abierta detrás, y sin tecla para seguir.
+    const hoja = abierto && app.drawn !== null && !document.body.hasAttribute("data-mundo-vivo");
     if (!cabeza || cabeza.hidden === !hoja) return;
     cabeza.hidden = !hoja;
     document.body.classList.toggle("eligiendo-juego", hoja);

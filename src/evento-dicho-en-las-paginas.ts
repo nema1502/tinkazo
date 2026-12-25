@@ -26,9 +26,8 @@ const FRASES: Readonly<Record<Lang, readonly Cambio[]>> = {
     [/Lo que comprás son sorteos oficiales,/g, "Lo que comprás son eventos,"],
     [/Cada sorteo oficial cubre un sorteo de hasta 50 ganadores, y uno de más ganadores usa 2\./g, "Cada uno cubre un evento entero de hasta 50 premios, y uno de más premios usa 2."],
     [/ese tope puede bajar a 20 ganadores/g, "ese tope puede bajar a 20 premios"],
-    // La inscripción no promete todos los sorteos de su evento: cuántos entran en cada uno lo dice el título de `LO_QUE_ES_UN_EVENTO`.
-    [/incluye los sorteos oficiales de ese evento/g, "trae eventos para sortear. Cuántos sorteos entran en cada uno está en esta página, en Un evento cuenta como uno"],
-    [/corresponde a los sorteos que ya usaste\. Los que no usaste se quitan\./g, "corresponde a lo que ya usaste. Lo que no usaste se quita."],
+    // La inscripción no promete todos los sorteos de su evento: cuántos entran lo dice el título de `LO_QUE_ES_UN_EVENTO`.
+    [/incluye los sorteos oficiales de ese evento/g, "trae un evento para sortear. Cuántos sorteos entran está en esta página, en Un evento cuenta como uno"],
     // Lo que se compra, lo que se devuelve y lo que se junta: la misma palabra que dice arriba que se compran eventos.
     [/te damos los sorteos que alcanza a pagar/g, "te damos los eventos que alcanza a pagar"],
     [/se suma como sorteos, hasta 50 por pago, y lo que no alcanza para un sorteo/g, "se suma como eventos, hasta 50 por pago, y lo que no alcanza para un evento"],
@@ -52,8 +51,7 @@ const FRASES: Readonly<Record<Lang, readonly Cambio[]>> = {
     [/What you buy are Live draws,/g, "What you buy are events,"],
     [/Each Live draw covers a draw of up to 50 winners, and one with more winners uses 2\./g, "Each one covers a whole event of up to 50 prizes, and one with more prizes uses 2."],
     [/that cap may drop to 20 winners/g, "that cap may drop to 20 prizes"],
-    [/includes the Live draws for that event/g, "comes with events for your draws. How many draws fit in each one is on this page, under An event counts as one"],
-    [/corresponds to the Live draws you already used\. The ones you did not use are removed\./g, "corresponds to what you already used. What you did not use is removed."],
+    [/includes the Live draws for that event/g, "comes with one event for your draws. How many draws fit is on this page, under An event counts as one"],
     [/we give you the draws it pays for/g, "we give you the events it pays for"],
     [/is added as draws, up to 50 per payment, and whatever doesn't reach a draw/g, "is added as events, up to 50 per payment, and whatever doesn't reach an event"],
     [/that hasn't given you any draw yet/g, "that hasn't given you any event yet"],

@@ -10,8 +10,8 @@ import { enNavegadorDeApp } from "./navegador";
 import { anotarEquipoEnSala, leerEstadoDeEquipo, leerPublico } from "./sala/equipos";
 import { hayModoOficial, network } from "./stellar/config";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
-import { loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
-import { cuentaDeLaSesion, entrarYRecordar } from "./equipos/sesion";
+import { clearSessionKind, loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
+import { cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./equipos/sesion";
 
 /**
  * La página de registro de un equipo (`equipos.html`): el QR de la pantalla del evento la abre, y el encargado del
@@ -65,7 +65,7 @@ if (raiz) {
     hayGoogle,
     enApp,
     // La sesión que ya está abierta en este celular (Google, Freighter o la cuenta de prueba): si hay una, no se pide
-    // pegar la cuenta. Nada de esto abre una ventana ni pide permiso.
+    // otra. Nada de esto abre una ventana ni pide permiso.
     cuentaRecordada: () =>
       cuentaDeLaSesion({
         tipo: loadSessionKind(network.name),
@@ -94,6 +94,20 @@ if (raiz) {
         () => pollarWallet.connect(),
         () => saveSessionKind("google", network.name),
       );
+    },
+    salirParaCambiar: async () => {
+      const [{ pollarWallet, LISTO_MS }, { otraPestanaOcupada }] = await Promise.all([import("./stellar/wallet-pollar"), import("./stellar/pollar-ocupada")]);
+      return salirParaCambiar({
+        ocupada: () => otraPestanaOcupada(),
+        retomar: () => pollarWallet.restore({ ventanaMs: LISTO_MS }),
+        cerrar: () => pollarWallet.disconnect(),
+        // La de otra billetera, si era con la que estaba, no es del proveedor: queda.
+        olvidar: () => {
+          if (loadSessionKind(network.name) === "google") clearSessionKind(network.name);
+        },
+        // Sin la función (navegadores viejos) se intenta igual: decide el navegador.
+        hayGesto: () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ?? true,
+      });
     },
     leerPublico,
     anotar: anotarEquipoEnSala,

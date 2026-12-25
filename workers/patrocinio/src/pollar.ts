@@ -29,6 +29,8 @@ export const MEMORIA_SESION_MS = 60_000;
 export const MEMORIA_CREDITOS_MS = 60_000;
 /** Con Pollar caído, hasta cuándo vale el último saldo leído. Después, lo nuevo se pausa. */
 export const ULTIMO_CREDITOS_MS = 10 * 60_000;
+/** Lo más que espera al saldo quien tiene a alguien esperando (`creditosPronto`): el sitio corta `/cupo` a los 6 segundos, y la sala a los 8. */
+export const ESPERA_CREDITOS_MS = 2_000;
 /** Cuánto se recuerda el conteo de cuentas nuevas, bien o mal leído, antes de volver a consultar: una consulta por minuto como mucho. */
 export const MEMORIA_CUENTAS_MS = 60_000;
 export { VENTANA_CUENTAS_MINUTOS };
@@ -614,6 +616,20 @@ export class Pollar {
     }
     if (ultimo && despues - ultimo.ms < ULTIMO_CREDITOS_MS) return { ok: true, disponibles: ultimo.valor, leido: ultimo.ms, deMemoria: true };
     return { ok: false };
+  }
+
+  /**
+   * El saldo para contestar enseguida, con quien pide esperando: el de `creditos` o, si Pollar tarda más de `espera` ms o no contesta, el
+   * último que se supo, por viejo que sea. `viejo`: ya pasó lo que vale un saldo, y quien lo usa deja más margen. Nunca lanza.
+   */
+  async creditosPronto(espera: number): Promise<{ ok: true; disponibles: number; leido: number; viejo: boolean } | { ok: false }> {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const tarde = new Promise<Creditos>((listo) => (reloj = setTimeout(() => listo({ ok: false }), espera)));
+    const pronto = await Promise.race([this.creditos().catch((): Creditos => ({ ok: false })), tarde]);
+    clearTimeout(reloj);
+    if (pronto.ok) return { ok: true, disponibles: pronto.disponibles, leido: pronto.leido, viejo: false };
+    const ultimo = this.memoria.leer();
+    return ultimo ? { ok: true, disponibles: ultimo.valor, leido: ultimo.ms, viejo: this.reloj() - ultimo.ms >= ULTIMO_CREDITOS_MS } : { ok: false };
   }
 
   /**
