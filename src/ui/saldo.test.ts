@@ -236,7 +236,7 @@ describe("Ya tengo dólares digitales", () => {
     expect(alCerrar).not.toHaveBeenCalled();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(dialogo()).toBeNull();
-    expect(alCerrar).toHaveBeenCalledTimes(1);
+    expect(alCerrar.mock.calls).toEqual([[false]]);
 
     const otra = vi.fn();
     abrirSaldo({ address: YO }, mundo(), { alCerrar: otra });
@@ -299,6 +299,27 @@ describe("Ya tengo dólares digitales", () => {
     await vi.waitFor(() => expect(dialogo()).not.toBeNull());
     await lista();
     expect(principal().textContent).toBe(t("cargaYaTengo"));
+  });
+
+  it("al volver de dejar la cuenta lista, comprando con Mis dólares, sigue con lo que falta y con a dónde volver", async () => {
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    try {
+      const alCerrar = vi.fn();
+      let protegida = false;
+      const m = mundo({ proteccion: async () => (protegida ? "lista" : "falta"), dejarLista: async () => (protegida = true) });
+      abrirSaldo({ address: YO }, m, { vista: "traer", falta: "1,45", alCerrar });
+      await lista();
+      principal().click();
+      // Todavía no terminó: quien la abrió no pone nada encima del paso.
+      expect(alCerrar.mock.calls).toEqual([[true]]);
+      await vi.waitFor(() => expect(dialogo()).not.toBeNull());
+      await lista();
+      expect(document.body.textContent).toContain("1,45");
+      document.querySelector<HTMLButtonElement>('[data-dlg="x"]')?.click();
+      expect(alCerrar.mock.calls).toEqual([[true], [false]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("si la persona sale del paso sin terminar, no se vuelve a abrir nada", async () => {

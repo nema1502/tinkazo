@@ -404,7 +404,9 @@ const NOMBRES_PERMITIDOS: Record<string, Lista> = {
   // `VITE_INGRESO_PLAN_B` está en su lista de banderas del armado, escrita como texto.
   "stellar/alta-build.ts": [...DEL_BUILD, "VITE_STELLAR_NETWORK", "VITE_POLLAR_PUBLISHABLE_KEY_MAINNET", "VITE_INGRESO_PLAN_B"],
   // `VITE_PAGOS` solo aparece en el texto de un error del armado (pagar con Google necesita los premios pagados).
-  "stellar/premios-build.ts": [...DEL_BUILD, ...DE_CUENTA, "VITE_PAGOS"],
+  // Solo lo usa el armado (`vite.config.ts`), que le pasa su entorno.
+  "paginas-con-cobro-build.ts": ["VITE_COMPRA_CON_DOLARES"],
+  "stellar/premios-build.ts": [...DEL_BUILD, ...DE_CUENTA, "VITE_PAGOS", "VITE_COMPRA_CON_DOLARES"],
   // Los precios de los eventos: reciben el entorno de `vite.config.ts`, y sus mensajes nombran lo que falta.
   "stellar/empresa-config.ts": [...DEL_PRECIO_NUEVO.VITE_PRECIO_EMPRESA, ...DEL_PRECIO_NUEVO.VITE_PLANES, "VITE_SITIO_NUEVO", "VITE_GRATIS_MES", "VITE_PREMIO_COSTO"],
   // La página de precios nueva, que se escribe al armar: con el ingreso propio no ofrece comprar hasta que se pueda con esa cuenta, y

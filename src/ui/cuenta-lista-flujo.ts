@@ -24,6 +24,7 @@ import {
   quitarAvisosDeLaCuenta,
   tardaSigueA,
 } from "./aviso-no-cargo";
+import { enElMomento } from "../ingreso/tecla";
 import { tocaronLaCuentaQueSalio } from "./cuenta-tapada";
 import { consumirPasoDelCupon, hayPedidoDePasoDelCupon } from "./cupon-paso";
 import { pideElPremioAqui } from "./premio-pide";
@@ -932,7 +933,7 @@ async function selloConLaLlave(cuenta: string | null): Promise<boolean> {
  * esa cuenta queda solo para terminar el sorteo ya sellado. Con `sigue`, como en `ParaGrabar`: si dice que no cuando ya bajó, no se
  * abre, y si no bajó, no se avisa. Nunca lanza.
  */
-export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja; sigue?: () => boolean } = {}): Promise<boolean> {
+export async function abrirSumarSorteos(o: { producto?: string | null; desde?: import("./sumar-sorteos-vista").DesdeDeLaHoja; sigue?: () => boolean; cantidad?: number | null } = {}): Promise<boolean> {
   if (!aplica() || tocaronLaCuentaQueSalio()) return false;
   const desde = o.desde ?? "ficha";
   const volverA = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -945,7 +946,11 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     typeof import("./sumar-sorteos"),
     typeof import("./modo-ui"),
     typeof import("../stellar/alta-oferta"),
+    typeof import("./comprar-flujo") | null,
   ];
+  // Desde el sello no se compra con Mis dólares, y ahí ya se está en el momento del sorteo.
+  const conCompra = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && desde !== "sello";
+  const yaSorteaba = conCompra && enElMomento();
   try {
     mods = await conSusEstilos(
       Promise.all([
@@ -957,6 +962,8 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
         import("./sumar-sorteos"),
         import("./modo-ui"),
         import("../stellar/alta-oferta"),
+        // Con lo demás y no después: comprar así no suma ninguna espera entre el toque y la hoja.
+        import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && conCompra ? import("./comprar-flujo").catch(() => null) : null,
       ]),
     );
   } catch (e) {
@@ -991,7 +998,29 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
     // Quiero más eventos (#775): nunca desde el sello ni con un sorteo sin terminar. En un aparato que sella con la llave tampoco: lo que le
     // queda es de su cuenta de Tinkazo, y ahí lo ofrecen Tu cuenta y la pantalla de la llave. Si no bajó lo que mira el sorteo, no va.
     const momento = (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && sePuedePedir() && desde !== "sello" && !conLlave ? await import("./sorteo-sin-terminar").catch(() => null) : null;
+    // Comprar con Mis dólares (#725): nunca desde el sello, que es el momento del sorteo.
+    const comprar = import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && venta && cuenta && activeWallet() === (wp.pollarWallet as unknown) ? mods[8] : null;
+    // Tocó Sellar mientras esto se preparaba: la hoja no va encima del sorteo.
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && conCompra && !yaSorteaba && enElMomento()) return false;
+    const deMis =
+      import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && comprar && venta && cuenta
+        ? comprar.misDolaresDeLaPagina({
+            cuenta,
+            correo: ui.currentSession()?.mail ?? "",
+            cantidad: o.cantidad ?? null,
+            orden: venta.orden,
+            // La que corre sola no pide confirmar con Google ni toca la sesión de nadie: con la llave hay una que nunca lo hace.
+            pago: conLlave ? (id) => import("./llave-comprado").then((m) => m.pagoConLaLlave(id, cuenta, () => ui.currentSession()?.address === cuenta)) : venta.pago,
+            alListo: () => conAcceso?.refrescarCupo(),
+            // Si cambió el precio, se lee de nuevo.
+            reabrir: (cantidad) => {
+              mods[7].olvidarOferta();
+              return abrirSumarSorteos({ ...o, cantidad });
+            },
+          })
+        : null;
     const eleccion = await hoja.abrirHojaDeSumar({
+      ...(import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deMis ? { misDolares: deMis.fuente } : {}),
       desde,
       venta: venta !== null,
       cupon: altaActiva() && (!conLlave || llave?.ofrece.cupon === true),
@@ -1020,6 +1049,11 @@ export async function abrirSumarSorteos(o: { producto?: string | null; desde?: i
       case "prueba":
         modo.practicarEnPrueba();
         return false;
+      case "de-nuevo":
+        return import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && deMis ? await deMis.quien.deNuevo(eleccion.cantidad) : false;
+      case "mis-dolares":
+      case "cargar":
+        return import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && comprar && deMis ? await comprar.seguirConMisDolares(eleccion, deMis.quien) : false;
       case "pagar": {
         if (!venta || !conAcceso) return false;
         const { oferta, orden, pago, saldo } = venta;

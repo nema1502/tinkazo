@@ -16,7 +16,7 @@ import {
   xdr,
   type Transaction,
 } from "@stellar/stellar-sdk/base";
-import { EMISOR_USDC } from "./cobros";
+import { EMISOR_USDC, notaDe } from "./cobros";
 import type { FormaDePago } from "./pagos-lista";
 
 /** Una hora fija de la red, en segundos: la ventana de un pago se cuenta desde acá. */
@@ -29,7 +29,7 @@ export const USDC_DE_CIRCLE = new Asset("USDC", EMISOR_USDC);
 export interface VariantePago {
   /** Quién manda: es el origen del pago y, por defecto, quien lo firma. */
   firmante: Keypair;
-  /** Qué se arma: un premio o un retiro. Los dos llevan dos pagos: la persona y el costo. */
+  /** Qué se arma: un premio o un retiro, con dos pagos (la persona y el costo), o una compra, con uno solo a la cuenta de cobros. */
   forma: FormaDePago;
   /** La cuenta de cobros, adonde va el costo. */
   cobros: string;
@@ -45,6 +45,8 @@ export interface VariantePago {
   /** El sorteo y el puesto de la nota del premio. */
   sorteo?: string;
   puesto?: number;
+  /** La orden de la nota de una compra. */
+  orden?: string;
   /** La nota: la de la forma por defecto (la del premio; ninguna en el retiro). `null` es sin nota. */
   nota?: Memo | null;
   /** Las operaciones a mano, en lugar de las de la forma. */
@@ -82,9 +84,20 @@ export function direccionM(g: string, id = "7"): string {
 /** La nota de un premio, como la escribe el sitio. */
 export const notaDePremio = (sorteo: string, puesto: number): string => `tk:premio:${sorteo}:${puesto}`;
 
+/** La nota que lleva cada forma si no se pide otra: la del premio, la de la orden en la compra y ninguna en el retiro. */
+function notaDeLaForma(v: VariantePago): Memo | null {
+  if (v.forma === "premio") {
+    return Memo.text(notaDePremio(v.sorteo ?? "5", v.puesto ?? 0));
+  }
+  return v.forma === "compra" ? Memo.text(notaDe(v.orden ?? "ABCD2345")) : null;
+}
+
 function operacionesDe(v: VariantePago): xdr.Operation[] {
   if (v.operaciones) {
     return v.operaciones;
+  }
+  if (v.forma === "compra") {
+    return [pagoUsdc(v.cobros, v.monto ?? "1.0000000")];
   }
   const persona = v.persona ?? Keypair.random().publicKey();
   const monto = v.monto ?? (v.forma === "premio" ? "3.0000000" : "1.0000000");
@@ -135,7 +148,7 @@ export function armarPago(v: VariantePago): { xdr: string; hash: string } {
   for (const op of operacionesDe(v)) {
     b.addOperation(op);
   }
-  const nota = v.nota === undefined ? (v.forma === "premio" ? Memo.text(notaDePremio(v.sorteo ?? "5", v.puesto ?? 0)) : null) : v.nota;
+  const nota = v.nota === undefined ? notaDeLaForma(v) : v.nota;
   if (nota !== null) {
     b.addMemo(nota);
   }

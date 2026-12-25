@@ -12,6 +12,7 @@
 import "./ingreso.css";
 import "../premios-vivos/premios-vivos.css";
 import "../ui/aparatos.css";
+import { textoDeComprar } from "../comprar-textos";
 import { lugarDeConfirmado } from "../confirmado/lugar";
 import { avisarError } from "../errores/aviso";
 import { hablarDeEventos, teclaDelMes } from "../evento-textos";
@@ -23,8 +24,9 @@ import { hayCuentaGuardada, misCuentas } from "../llave/sin-resolver";
 import { abrirElPedido, abrirPorCorreo, lineaParaPedir, mesRecibido, sePuedePedir, textoDePedir } from "../pedir-eventos";
 import { premioSvg } from "../premios-vivos/svg";
 import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
+import { compraConDolaresActiva } from "../stellar/compra-config";
 import { abrirDialogo } from "../ui/dialogo";
-import { abrirLaPlataAlEntrar, dolaresDe } from "./plata";
+import { abrirLaPlataAlEntrar, dolaresDe, irAMisDolares, seAbreGoogle } from "./plata";
 import { hayPorUnir } from "./por-unir";
 import { laPuertaDeLaEmpresa } from "./puertas";
 import { enPlenoMomento } from "./resultado-cerrado";
@@ -225,6 +227,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
       : v === "entrar" ? "entrar"
       : v.regalo ? "recibir"
       : v.quedan === 0 && !v.sigueAbierto ? ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando ? "pedir" : "sumar")
+      : import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva() ? "sumar"
       : null;
     if ((import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) && cuando && !(que === "pedir" && cuando.dataset.tocado)) {
       delete cuando.dataset.tocado;
@@ -255,7 +258,12 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     lugarDelBoton.replaceChildren(...(b ? [b] : []));
     if (import.meta.env.VITE_PEDIR_EVENTOS === "1" || !!import.meta.env.VITE_WHATSAPP_EVENTOS) {
       lugarDelBoton.style.cssText = que === "pedir" ? "display:flex;flex-wrap:wrap;gap:12px" : "";
-      if (que === "pedir") lugarDelBoton.append(boton("mini ghost", textoDePedir("cupon", idioma), () => fueraDelMomento(() => {
+      // Con la compra a la vista, al lado va Sumar: adentro están comprar y el cupón (#725).
+      if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && que === "pedir" && compraConDolaresActiva()) lugarDelBoton.append(boton("mini ghost", tx("inTeclaSumar"), () => fueraDelMomento(() => {
+        dlg.cerrar();
+        hacerDeLaTecla("abrir-sumar");
+      })));
+      else if (que === "pedir") lugarDelBoton.append(boton("mini ghost", textoDePedir("cupon", idioma), () => fueraDelMomento(() => {
         dlg.cerrar();
         hacerDeLaTecla("abrir-cupon");
       })));
@@ -433,6 +441,7 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
         dlg.card.focus({ preventScroll: true });
         return;
       }
+      if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva()) return verLaPlataYVolver();
       const linea = nodo("p", "in-plata", tx("inPlataLinea"));
       if (d.correo) linea.append(" ", nodo("b", "", d.correo));
       const entrar = boton("dlg-main", tx("inPlataEntrar"), () => {
@@ -465,7 +474,28 @@ export function abrirTuCuenta(d: DatosDeTuCuenta): void {
     dlg.card.focus({ preventScroll: true });
   }
 
+  /** Mis dólares con vuelta sola (#725): dice si se abre Google, y al cerrar sus dólares la persona está otra vez en su cuenta. */
+  function verLaPlataYVolver(): void {
+    // Lo que abre su cuenta, ya bajado antes del toque: el navegador deja abrir la ventana de Google solo en el mismo toque.
+    void import("../stellar/wallet-pollar").catch(() => undefined);
+    const google = seAbreGoogle();
+    const linea = nodo("p", "in-plata", tx("inPlataLinea"));
+    if (d.correo) linea.append(" ", nodo("b", "", d.correo));
+    const irA = (f: () => void) => (): void => {
+      if (enPlenoMomento()) return ver("plata");
+      cerrarParaCambiar();
+      f();
+    };
+    const campanas = empresa ? [] : [boton("login-modo in-plata-campanas", textoDeComprar("cdCampanas", idioma), irA(() => hacerDeLaTecla("abrir-proveedor")))];
+    // Con una cuenta ya abierta acá no se elige nada, y puede no ser de Google: no hay nada más que decir.
+    dlg.cuerpo.replaceChildren(...(google ? [linea] : []), nodo("p", "in-plata-vuelve", textoDeComprar("cdVolves", idioma)));
+    dlg.pie.replaceChildren(boton("dlg-main", google ? tx("inPlataEntrar") : textoDeComprar("cdVerlos", idioma), irA(() => void irAMisDolares())), ...campanas, volver("in-mi-plata"));
+    dlg.card.focus({ preventScroll: true });
+  }
+
   document.addEventListener(AVISO_LEIDO, alLeer);
+  // Sumar abre su hoja en el acto: baja con Tu cuenta abierta (#725).
+  if (import.meta.env.VITE_COMPRA_CON_DOLARES === "1" && compraConDolaresActiva()) void import("../ui/comprar-flujo").catch(() => undefined);
   ver("inicio");
   void preguntar();
 }

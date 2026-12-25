@@ -46,6 +46,7 @@ import { contarEntradaConRed, contarPasoOficial } from "../ui/contadores";
 import { ceremoniaDelNavegador, hayPasskeys } from "./passkey";
 import { enNavegadorDeApp } from "../navegador";
 import { cargaOpcional } from "../carga-opcional";
+import { marcaDeLaCompra } from "./compra-en-camino";
 import {
   DOLAR_DIGITAL,
   type PagoPedido,
@@ -388,6 +389,14 @@ export interface SubmittingWallet extends WalletAdapter {
   pagarPremio?(xdr: string, pedido: PedidoDelPremioConLaCuenta): Promise<ResultadoDelPagoConLaCuenta>;
 }
 
+/** La compra que se pide: la cuenta que paga y los datos de la orden recién creada, tal cual los mandó el servidor. */
+export interface PedidoDeCompra {
+  cuenta: string;
+  destino: string;
+  monto: string;
+  nota: string;
+}
+
 /**
  * El retiro que pide la ventana de Mandar: a quién, cuánto sale de la cuenta (en stroops) y la nota que pegó la persona.
  * El costo no viene acá: lo pone la billetera con lo que dice la configuración del build, nunca con lo que diga la pantalla.
@@ -427,6 +436,12 @@ export type ResultadoDelPagoConLaCuenta =
 
 /** Lo mismo para un retiro, que además dice cuándo la pestaña llegó al tope de negativas (`no-coincide-tope`). */
 export type ResultadoDelRetiro = ResultadoDelPagoConLaCuenta | { estado: "no-salio"; motivo: "no-coincide-tope" };
+
+/**
+ * Lo mismo para una compra, que además dice por qué no: el servicio la tiene en pausa, la orden venció, la orden ya está pagada, no
+ * alcanza el saldo, o la cuenta o esa orden ya tienen un pago en camino.
+ */
+export type ResultadoDeLaCompra = ResultadoDelRetiro | { estado: "no-salio"; motivo: "pausa" | "vencio" | "pagada" | "sin-saldo" | "otro-en-curso" };
 
 export const pollarConfigured = (): boolean => pollarKeyFor(network.name) !== "";
 
@@ -1365,7 +1380,21 @@ export const SEGUIR_EL_PAGO_MS = 45_000;
 /** Un pago con la cuenta, con lo armado y lo pedido según su forma. */
 type PagoConLaCuenta =
   | { forma: "premio"; xdr: string; pedido: PedidoDelPremioConLaCuenta }
-  | { forma: "retiro"; xdr: string; pedido: PedidoDeRetiro };
+  | { forma: "retiro"; xdr: string; pedido: PedidoDeRetiro }
+  | { forma: "compra"; xdr: string; pedido: PedidoDeCompra };
+
+/** Por qué el servicio de comisiones no tomó una compra, o `null` si es lo de cualquier otro pago (`motivoDelPortero`). */
+function motivoDeLaCompra(motivo: string, detalle: string | null): ResultadoDeLaCompra | null {
+  const no = (m: "pausa" | "vencio" | "pagada" | "sin-saldo" | "otro-en-curso"): ResultadoDeLaCompra => ({ estado: "no-salio", motivo: m });
+  if (motivo === "apagado" || motivo === "fondo") return no("pausa");
+  if (motivo === "orden-usada" || motivo === "otro-en-curso") return no("otro-en-curso");
+  if (motivo === "fallaria") return no("sin-saldo");
+  if (motivo !== "no-permitida") return null;
+  if (detalle === "pagada") return no("pagada");
+  // A la orden le falta otro monto que hace un momento: el toque siguiente la vuelve a pedir y dice cuánto.
+  if (detalle === "orden") return no("vencio");
+  return detalle === "vencida" || detalle === "cerrada" || detalle === "no-existe" ? no("vencio") : null;
+}
 
 /** Ahora no se puede pagar desde la cuenta: no se firmó nada. El motivo va a la consola, con palabras fijas. */
 function ahoraNo(motivo: string): ResultadoDelRetiro {
@@ -1385,8 +1414,20 @@ function incierto(motivo: string): ResultadoDelRetiro {
   return { estado: "incierto" };
 }
 
+/** Los motivos que solo da una compra. */
+const SOLO_DE_LA_COMPRA = ["pausa", "vencio", "pagada", "sin-saldo", "otro-en-curso"] as const;
+
+/** Un premio o un retiro, que nunca dan los motivos de una compra: si uno llegara, es ahora no. */
+function sinLoDeLaCompra(r: ResultadoDeLaCompra): ResultadoDelRetiro {
+  if (r.estado !== "no-salio") return r;
+  const { motivo } = r;
+  for (const m of SOLO_DE_LA_COMPRA) if (motivo === m) return { estado: "no-salio", motivo: "ahora-no" };
+  return r as ResultadoDelRetiro;
+}
+
 /** El resultado de un premio no distingue el tope de negativas: es la misma negativa de la regla. */
-function sinElTope(r: ResultadoDelRetiro): ResultadoDelPagoConLaCuenta {
+function sinElTope(de: ResultadoDeLaCompra): ResultadoDelPagoConLaCuenta {
+  const r = sinLoDeLaCompra(de);
   if (r.estado !== "no-salio") return r;
   return r.motivo === "no-coincide-tope" ? { estado: "no-salio", motivo: "no-coincide" } : { estado: "no-salio", motivo: r.motivo };
 }
@@ -2091,7 +2132,7 @@ class PollarWallet implements SubmittingWallet {
   /** Cuántos votos salieron por `relay` desde esta pestaña: si cambia durante una firma, esa firma ya pudo votarse. */
   #votosEstampados = 0;
   /** El pago con la cuenta en curso en esta pestaña, por su marca: dos toques del mismo comparten uno solo. */
-  #pagandoConLaCuenta: { marca: string; promesa: Promise<ResultadoDelRetiro> } | null = null;
+  #pagandoConLaCuenta: { marca: string; promesa: Promise<ResultadoDeLaCompra> } | null = null;
   /** Los pagos con la cuenta que quedaron en duda en esta pestaña, por su marca: el hash para volver a mirar sin mandar. */
   readonly #pagosEnDuda = new Map<string, string>();
 
@@ -3314,7 +3355,21 @@ class PollarWallet implements SubmittingWallet {
   retirar(xdr: string, pedido: PedidoDeRetiro): Promise<ResultadoDelRetiro> {
     if (network.name !== "mainnet" || !votoPorContenido()) return Promise.resolve(ahoraNo("apagado"));
     const pago: PagoConLaCuenta = { forma: "retiro", xdr, pedido };
-    return this.#unaVezPorMarca(MARCA_DEL_RETIRO, "tinkazo-retirar", () => this.#pagarConLaCuenta(MARCA_DEL_RETIRO, pago));
+    return this.#unaVezPorMarca(MARCA_DEL_RETIRO, "tinkazo-retirar", () => this.#pagarConLaCuenta(MARCA_DEL_RETIRO, pago)).then(sinLoDeLaCompra);
+  }
+
+  /**
+   * Paga una orden de la venta con los dólares digitales de esta cuenta de Google. `xdr` es lo que armó `armarLaCompra` y `pedido`, la
+   * orden recién creada: su monto y su nota. El destino tiene que ser la cuenta de cobros de la configuración del build. Va por el mismo
+   * camino que el retiro, con su propia regla (`motivoContraLaCompra`), y nunca por el de pagar con saldo (`pagarOrden`), que sigue
+   * apagado. Solo con su bandera, en la red principal y con el voto por contenido. La marca es de la orden (`compra-en-camino.ts`): otra
+   * orden no recibe nunca la respuesta de esta. Nunca lanza.
+   */
+  comprar(xdr: string, pedido: PedidoDeCompra): Promise<ResultadoDeLaCompra> {
+    if (import.meta.env.VITE_COMPRA_CON_DOLARES !== "1" || network.name !== "mainnet" || !votoPorContenido()) return Promise.resolve(ahoraNo("apagado"));
+    const pago: PagoConLaCuenta = { forma: "compra", xdr, pedido };
+    const marca = marcaDeLaCompra(pedido.nota);
+    return this.#unaVezPorMarca(marca, "tinkazo-comprar", () => this.#pagarConLaCuenta(marca, pago));
   }
 
   /**
@@ -3322,11 +3377,11 @@ class PollarWallet implements SubmittingWallet {
    * misma marca) comparten uno solo. Otro pago mientras tanto no se arma. Lo que se escape es incierto: no se sabe cómo
    * quedó, así que no se dice que no pasó nada.
    */
-  #unaVezPorMarca(marca: string, candado: string, f: () => Promise<ResultadoDelRetiro>): Promise<ResultadoDelRetiro> {
+  #unaVezPorMarca(marca: string, candado: string, f: () => Promise<ResultadoDeLaCompra>): Promise<ResultadoDeLaCompra> {
     const enCurso = this.#pagandoConLaCuenta;
-    if (enCurso) return enCurso.marca === marca ? enCurso.promesa : Promise.resolve(ahoraNo("otro pago en curso"));
+    if (enCurso) return enCurso.marca === marca ? enCurso.promesa : Promise.resolve({ estado: "no-salio", motivo: "otro-en-curso" });
     const promesa = conCandado(candado, f)
-      .catch((): ResultadoDelRetiro => incierto("se cortó"))
+      .catch((): ResultadoDeLaCompra => incierto("se cortó"))
       .finally(() => {
         if (this.#pagandoConLaCuenta?.promesa === promesa) this.#pagandoConLaCuenta = null;
         if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") latirLaMarca();
@@ -3352,7 +3407,7 @@ class PollarWallet implements SubmittingWallet {
    *
    * Desde la firma, lo que no sea un rechazo claro es incierto y la marca queda hasta que el pago ya no pueda entrar.
    */
-  async #pagarConLaCuenta(marca: string, p: PagoConLaCuenta): Promise<ResultadoDelRetiro> {
+  async #pagarConLaCuenta(marca: string, p: PagoConLaCuenta): Promise<ResultadoDeLaCompra> {
     const url = configDelPortero().url;
     if (!url) return ahoraNo("sin el servicio de comisiones");
     let client: PollarClient;
@@ -3370,8 +3425,9 @@ class PollarWallet implements SubmittingWallet {
     const [regla, cofirma, portero, vigente] = await Promise.all([import("./pagos-regla"), import("./cofirma-regla"), import("./pago-portero"), import("./costo-vigente")]);
     const passphrase = network.networkPassphrase;
     const leido = await regla.leerPagoArmado(p.xdr, passphrase);
-    const que = p.forma === "retiro" && p.pedido.envio ? "envio" : p.forma;
-    const deLaRegla = this.#reglaDelPago(regla, p, cuenta, vigente.costoDeLoArmado(entornoDelBuild(), que, leido));
+    // La compra no lleva costo: va entera a la cuenta de cobros.
+    const que = p.forma === "compra" ? null : p.forma === "retiro" && p.pedido.envio ? "envio" : p.forma;
+    const deLaRegla = this.#reglaDelPago(regla, p, cuenta, que === null ? null : vigente.costoDeLoArmado(entornoDelBuild(), que, leido));
     if ("no" in deLaRegla) return deLaRegla.no;
     const motivo = deLaRegla.revisar(leido, ahora());
     if (motivo !== null || !leido?.vence) return porLaRegla(motivo ?? "sin vencimiento");
@@ -3399,7 +3455,7 @@ class PollarWallet implements SubmittingWallet {
       ahora: () => Date.now(),
     };
     const desenlace = await portero.mandarElPago({ hash: armada.hash, vence: leido.vence }, Date.now() + SEGUIR_EL_PAGO_MS, deps);
-    return this.#trasElPortero(marca, desenlace);
+    return this.#trasElPortero(marca, desenlace, p.forma);
   }
 
   /**
@@ -3417,6 +3473,12 @@ class PollarWallet implements SubmittingWallet {
   ): { revisar: (leido: PagoArmado | null, ahora: number) => string | null; costo: bigint | null } | { no: ResultadoDelRetiro } {
     const entorno = entornoDelBuild();
     const cobros = cuentaDelRetiro(entorno);
+    if (p.forma === "compra") {
+      if (cobros === null) return { no: ahoraNo("sin la cuenta de cobros") };
+      if (p.pedido.cuenta !== cuenta) return { no: porLaRegla("otra cuenta") };
+      const pedido = { ...p.pedido, cobros };
+      return { revisar: (leido, ahora) => regla.motivoContraLaCompra(leido, pedido, { ahora }), costo: null };
+    }
     if (p.forma === "premio") {
       const { destino, monto, nota } = p.pedido;
       if (p.pedido.cuenta !== cuenta) return { no: porLaRegla("otra cuenta") };
@@ -3451,18 +3513,18 @@ class PollarWallet implements SubmittingWallet {
     url: string,
     cuenta: string,
     forma: FormaDelPago,
-    que: LoQueCuesta,
+    que: LoQueCuesta | null,
     costo: bigint | null,
-  ): Promise<ResultadoDelRetiro | null> {
+  ): Promise<ResultadoDeLaCompra | null> {
     const lectura = await portero.mirarPagos(url, cuenta);
     if (lectura.tipo === "sin-respuesta") return { estado: "no-salio", motivo: "red" };
     if (lectura.tipo === "sin-pagos") return ahoraNo("el servicio no atiende pagos");
     const { pagos } = lectura;
-    if (!pagos[forma]) return ahoraNo("el servicio no atiende esta forma");
-    if (!vigente.aceptaElCosto(pagos, que, costo)) return ahoraNo(`otro costo del ${que}`);
+    if (!pagos[forma]) return forma === "compra" ? { estado: "no-salio", motivo: "pausa" } : ahoraNo("el servicio no atiende esta forma");
+    if (que !== null && !vigente.aceptaElCosto(pagos, que, costo)) return ahoraNo(`otro costo del ${que}`);
     if (pagos.enCurso !== null) {
       const e = await portero.estadoEnLaRed("mainnet", pagos.enCurso.hash);
-      if (e !== "entro" && e !== "fallo") return ahoraNo("otro pago en camino");
+      if (e !== "entro" && e !== "fallo") return forma === "compra" ? { estado: "no-salio", motivo: "otro-en-curso" } : ahoraNo("otro pago en camino");
     }
     return null;
   }
@@ -3504,21 +3566,23 @@ class PollarWallet implements SubmittingWallet {
    * Lo que dijo el servicio de comisiones. Salió: la marca se borra. Entró y falló, o un rechazo claro: no se movió nada, la
    * marca se borra y se puede volver a intentar. En duda: la marca queda y se guarda el hash para volver a mirar.
    */
-  #trasElPortero(marca: string, d: DesenlaceDelPago): ResultadoDelRetiro {
+  #trasElPortero(marca: string, d: DesenlaceDelPago, forma: FormaDelPago): ResultadoDeLaCompra {
     if (d.que === "duda") {
       this.#pagosEnDuda.set(marca, d.hash);
       return incierto("sin confirmar");
     }
-    borrarMarcaDeLaCuenta(marca);
+    // La de una compra que salió queda hasta que se vea pagada (`comprar.ts`): entre la red y la cuenta pasa un momento.
+    if (d.que !== "salio" || forma !== "compra") borrarMarcaDeLaCuenta(marca);
     this.#pagosEnDuda.delete(marca);
     if (d.que === "salio") {
       console.info("[tinkazo] pago con la cuenta: salió");
       return { estado: "salio", hash: d.hash };
     }
     if (d.que === "fallo") return ahoraNo("entró y falló");
+    const deLaCompra = forma === "compra" ? motivoDeLaCompra(d.motivo, d.detalle) : null;
     const motivo = motivoDelPortero(d.motivo);
     console.warn(`[tinkazo] pago con la cuenta no pagado por el servicio: ${d.motivo.replace(/[^a-z-]/g, "")}`);
-    return { estado: "no-salio", motivo };
+    return deLaCompra ?? { estado: "no-salio", motivo };
   }
 
   /**
@@ -5155,6 +5219,18 @@ class PollarWallet implements SubmittingWallet {
   }
 
   /**
+   * Con la sesión ya retomada (`restore`), para saber de quién es por su correo (`profile`), que es como se comprueba que los dólares son de
+   * quien compra (#725). El kit no guarda el correo: lo pide una sola vez, al retomar la sesión, y ni siquiera eso si antes tuvo que renovarla
+   * porque estaba vencida. Entonces no llega nunca, por más que se espere o se llame otra vez a `restore`. Si falta y nada lo está trayendo, se
+   * suelta el cliente sin cerrar la sesión y se arma otra vez, que con la sesión renovada lo pide. Devuelve la cuenta, o null si no contestó.
+   */
+  async pedirElCorreoOtraVez(opciones: { ventanaMs?: number } = {}): Promise<string | null> {
+    const client = this.#client;
+    const falta = client !== null && this.profile() === null && !estaApartado(client) && this.#firmasEnCurso.size === 0 && this.#sePuedeRearmar(client);
+    return falta && this.soltarElCliente() ? this.restore(opciones) : this.address;
+  }
+
+  /**
    * Mira una vez por cliente si la llave de este navegador quedó guardada. Si no (IndexedDB bloqueado), la sesión vive solo en
    * este cliente: el kit la borra al retomarla con otro. Un kit sin esa comprobación queda como antes.
    */
@@ -5221,10 +5297,20 @@ class PollarWallet implements SubmittingWallet {
    */
   #volverAProbar(): boolean {
     const client = this.#client;
-    if (!client || !this.#leidos.has(client) || this.segundosDeLimite() !== null) return false;
+    if (!client || !this.#sePuedeRearmar(client)) return false;
     try {
       const a = client.getAuthState() as unknown as { step?: unknown; verified?: unknown };
-      if ((a.step === "authenticated" && a.verified === true) || client.getWallet() === null) return false;
+      return !(a.step === "authenticated" && a.verified === true);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Terminó de leer su sesión, la tiene, no hay un límite vigente y nada en vuelo: soltarlo no pierde nada. */
+  #sePuedeRearmar(client: PollarClient): boolean {
+    if (!this.#leidos.has(client) || this.segundosDeLimite() !== null) return false;
+    try {
+      if (client.getWallet() === null) return false;
       const enVuelo = client as unknown as { _refreshPromise?: unknown; _resumePromise?: unknown };
       return !enVuelo._refreshPromise && !enVuelo._resumePromise;
     } catch {

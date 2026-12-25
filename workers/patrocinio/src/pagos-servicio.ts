@@ -1,5 +1,5 @@
 /**
- * El portero de los pagos clásicos: lo que pasa cuando llega el pago de un premio o un retiro, cada uno con su costo, y hay que
+ * El portero de los pagos clásicos: lo que pasa cuando llega el pago de un premio, un retiro o una compra, y hay que
  * pagar su comisión de la red. No sabe de Cloudflare: recibe sus dependencias (las tablas, los cupos, la red, Horizon, la llave y
  * el reloj), así que se prueba entero con una red de mentira.
  *
@@ -13,6 +13,7 @@
  *   4. si es nuevo: la pausa, la ventana, las firmas contra la cuenta y los topes que no piden red
  *   5. en el premio, lo que dice la red del sorteo: que sea de quien paga, que ya se haya sorteado y que lo haya sellado el portero.
  *      En el de una campaña, que no tiene uno, lo que avisó la sala de quien ganó (`elDeCampana`)
+ *      en la compra, lo que dice la orden de su nota, con los pagos que ya llegaron leídos: que esté viva y le falte ese monto
  *   6. la mirada previa en Horizon, que falla cerrada
  *   7. el plazo: si ya pasó mucho tiempo, no se reserva nada
  *   8. reservar el puesto, el lugar de la cuenta y el presupuesto de una vez (síncrono), envolver, firmar y mandar
@@ -32,11 +33,23 @@ import type { Cupos } from "./cupos";
 import type { Ganadoras, PremioDicho } from "./ganadoras";
 import type { Autoridad } from "./lista-blanca";
 import { type MemoriaDeHorizon, type PedirHorizon, crearMemoria, estaEnHorizon, mirarParaPagar } from "./pagos-horizon";
-import { type FormaDePago, type PagoLeido, PUESTO_MAXIMO, type SalidaDePago, firmasDelPago, leerPago, ventanaDelPago } from "./pagos-lista";
+import {
+  type FormaDePago,
+  type OrdenDeCompra,
+  type PagoLeido,
+  PUESTO_MAXIMO,
+  type SalidaDePago,
+  firmasDelPago,
+  leerPago,
+  ordenDelPago,
+  ventanaDelPago,
+} from "./pagos-lista";
 import {
   AJUSTE_ALTAS_PREMIO_DIA,
   AJUSTES_DE_PAUSA,
+  AJUSTE_PAUSA_COMPRA,
   FALLARIA_POR_CUENTA_HORA,
+  COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA,
   type FilaDePago,
   CONTRATO_DE_CAMPANA,
   type FrenoDePago,
@@ -144,9 +157,20 @@ function hashDeInterna(xdrBase64: string, passphrase: string): string | null {
   }
 }
 
-/** Si alguna de las tres formas está prendida en la configuración: lo que hace aparecer los bloques de `/cupo` y `/estado`. */
-export function pagosPrendidos(cfg: Pick<Config, "pagosPremio" | "retiros" | "altasPremio">): boolean {
-  return cfg.pagosPremio || cfg.retiros || cfg.altasPremio;
+/** Si alguna de las formas está prendida en la configuración: lo que hace aparecer los bloques de `/cupo` y `/estado`. */
+export function pagosPrendidos(cfg: Pick<Config, "pagosPremio" | "retiros" | "altasPremio"> & Partial<Pick<Config, "pagosCompra">>): boolean {
+  return cfg.pagosPremio || cfg.retiros || cfg.altasPremio || cfg.pagosCompra === true;
+}
+
+/** Las órdenes de la venta, para la compra. */
+export interface OrdenesDeCompra {
+  /**
+   * Lee los pagos que llegaron a la cuenta de cobros, con una lectura que empezó en `desde` o después (ms): false si no se pudo o si quedó
+   * algo por leer, y entonces no se paga ninguna compra.
+   */
+  leer(desde: number): Promise<boolean>;
+  /** Cómo está una orden ahora y cuánto le falta. Sin esperar nada. */
+  ver(id: string, ahora: number): OrdenDeCompra | null;
 }
 
 /** Lo que hace falta de afuera. Todo entra como argumento: la red, Horizon y el reloj son de mentira en las pruebas. */
@@ -168,6 +192,8 @@ export interface DependenciasDePagos {
   cuentaPatrocinadora: string | null;
   /** El modo del portero de los sellos: `apagar` y `pollar` cortan también los pagos. */
   modo: () => Modo;
+  /** Las órdenes de la venta, o null si no se pueden mirar: entonces la compra queda apagada. Se piden en cada pedido. */
+  ordenes?: () => OrdenesDeCompra | null;
   reloj?: () => number;
   /** Se llama cuando queda algo en el aire, para que el objeto programe su alarma. */
   alQuedarEnElAire?: () => void;
@@ -216,24 +242,30 @@ export class PorteroDePagos {
 
   /** Si esta forma está pausada por administración (`pagos/pausar`). */
   private pausada(forma: FormaDePago | "alta-premio"): boolean {
-    return this.d.cupos.ajuste(AJUSTES_DE_PAUSA[forma]) === "1";
+    return this.d.cupos.ajuste(forma === "compra" ? AJUSTE_PAUSA_COMPRA : AJUSTES_DE_PAUSA[forma]) === "1";
   }
 
   /**
    * Por qué el portero no atendería esta forma, o null si la atiende: `variable` (apagada en la configuración), `modo` (el portero
-   * está apagado o devuelto a Pollar) o `config` (falta la llave, la cuenta que paga, las tablas, la cuenta de cobros, el costo o,
-   * en el premio, el contrato). No mira la pausa: la pausa frena lo nuevo y deja pasar el reenvío de lo ya reservado.
+   * está apagado o devuelto a Pollar) o `config` (falta la llave, la cuenta que paga, las tablas, la cuenta de cobros, el costo,
+   * en el premio, el contrato o, en la compra, las órdenes o su índice). No mira la pausa: la pausa frena lo nuevo y deja pasar el
+   * reenvío de lo ya reservado.
    */
   private porQueNo(forma: FormaDePago): "variable" | "modo" | "config" | null {
     const cfg = this.d.cfg;
-    if (!(forma === "premio" ? cfg.pagosPremio : cfg.retiros)) {
+    const prendida = { premio: cfg.pagosPremio, retiro: cfg.retiros, compra: cfg.pagosCompra }[forma];
+    if (!prendida) {
       return "variable";
     }
     if (this.d.modo() !== "portero") {
       return "modo";
     }
     const sinLlave = this.d.firmante === null || this.d.cuentaPatrocinadora === null || !this.d.uso.disponible();
-    // Las dos formas cobran su costo: sin la cuenta de cobros o sin el suyo no se pagan.
+    if (forma === "compra") {
+      const sinOrdenes = cfg.cuentaCobros === null || !this.d.uso.disponibleParaCompras() || !this.d.ordenes?.();
+      return sinLlave || sinOrdenes ? "config" : null;
+    }
+    // El premio y el retiro cobran su costo: sin la cuenta de cobros o sin el suyo no se pagan.
     const sinCosto = cfg.cuentaCobros === null || this.costoDe(forma) === null;
     const sinLaForma = sinCosto || (forma === "premio" && cfg.contractId === null);
     return sinLlave || sinLaForma ? "config" : null;
@@ -244,12 +276,24 @@ export class PorteroDePagos {
     return this.porQueNo(forma) === null && !this.pausada(forma);
   }
 
+  /**
+   * Un tope general (el de los fallos del día o el presupuesto) frenaría hoy una compra de esta cuenta. Se dice en `/cupo`, antes de que
+   * la persona confirme: si no, cada intento gastaría una firma para terminar en un no.
+   */
+  private compraFrenada(cuenta: string): boolean {
+    const estimado = this.d.cfg.inclusionBump * 2;
+    return this.d.uso.compraFrenada({ cuenta, delLibro: this.d.cupos.estaEnElLibro(cuenta), estimado }, this.reloj(), this.limites());
+  }
+
   private limites(): LimitesDePagos {
     return limitesDePagos(this.d.cfg, (clave) => this.d.cupos.ajuste(clave));
   }
 
-  /** El costo de esta forma, el que manda ahora. */
+  /** El costo de esta forma, el que manda ahora. La compra no lleva. */
   private costoDe(forma: FormaDePago): CostoRetiro | null {
+    if (forma === "compra") {
+      return null;
+    }
     return forma === "premio" ? this.d.cfg.costoPremio : this.d.cfg.costoRetiro;
   }
 
@@ -294,7 +338,7 @@ export class PorteroDePagos {
   // ---------- el pedido ----------
 
   /**
-   * `POST /v1/patrocinio/pago`: paga la comisión de un premio o de un retiro. Los errores que salen de acá llevan `pudoSalir`.
+   * `POST /v1/patrocinio/pago`: paga la comisión de un premio, de un retiro o de una compra. Los errores que salen de acá llevan `pudoSalir`.
    *
    * Los pedidos del mismo sobre (el sitio que reintenta) se atienden de a uno: el segundo espera a que el primero conteste y
    * recién entonces mira el hash, que ya está reservado, enviado, cerrado o devuelto. Así nunca hay dos envíos del mismo sobre
@@ -327,7 +371,13 @@ export class PorteroDePagos {
   private async atender(forma: FormaDePago, xdrBase64: string, campana: PremioDicho | null): Promise<Respuesta> {
     const t0 = this.reloj();
     let hash: string | null = null;
-    const no = (estado: number, cuerpo: Cuerpo): Respuesta => resp(estado, { ...cuerpo, pudoSalir: this.pudoSalir(xdrBase64, hash) });
+    const no = (estado: number, cuerpo: Cuerpo): Respuesta => {
+      const pudoSalir = this.pudoSalir(xdrBase64, hash);
+      // Una compra reservada que no se pudo mirar o mandar porque algo no contestó: el sitio vuelve a mandar el mismo sobre solo si se lo
+      // dice así. Con otro detalle se quedaría mirando en la red un pago que quizás nadie mandó.
+      const reenviarlo = forma === "compra" && estado === 502 && pudoSalir ? { detalle: "sin-confirmar" } : {};
+      return resp(estado, { ...cuerpo, ...reenviarlo, pudoSalir });
+    };
 
     const porQue = this.porQueNo(forma);
     if (porQue !== null) {
@@ -340,7 +390,8 @@ export class PorteroDePagos {
     }
     const pago = lectura.pago;
     hash = pago.hash;
-    const c: Contexto = { forma, xdr: xdrBase64, pago, campana, t0, no };
+    // Una compra no es el premio de nadie, diga lo que diga el pedido.
+    const c: Contexto = { forma, xdr: xdrBase64, pago, campana: forma === "compra" ? null : campana, t0, no };
 
     // Ya guardado: se contesta por su estado, sin mirar su ventana. Cerrado, tal cual. En el aire, se vuelve a mandar el mismo.
     const previa = this.d.uso.buscar(pago.hash);
@@ -372,6 +423,9 @@ export class PorteroDePagos {
    * venció, se vuelve a mandar el mismo sobre: tiene el mismo hash y la red aplica una sola transacción por secuencia. Un
    * reenvío de algo ya reservado no lo frenan la pausa, los topes ni el plazo: ya se aprobó. Las firmas sí se vuelven a mirar,
    * porque el hash no las incluye.
+   *
+   * Una compra que la red nunca tomó sale recién ahora: si mientras tanto su orden se pagó por otro lado, se cerró o le falta otro monto,
+   * no se manda. Se contesta con `pudoSalir` verdadero, y la alarma la cierra cuando ya no pueda entrar.
    */
   private async reenviar(c: Contexto, previa: FilaDePago): Promise<Respuesta> {
     const cierre = await this.cerrarSiEntro(previa);
@@ -384,6 +438,10 @@ export class PorteroDePagos {
     const sinFirmas = await this.revisarFirmas(c);
     if (sinFirmas) {
       return sinFirmas;
+    }
+    const yaNo = previa.estado === "reservado" ? await this.comprobarCompra(c) : null;
+    if (yaNo) {
+      return yaNo;
     }
     return this.mandar(c, this.armarEnvoltorio(c.xdr), false);
   }
@@ -441,9 +499,14 @@ export class PorteroDePagos {
       }
     }
 
+    const sinOrden = await this.comprobarCompra(c);
+    if (sinOrden) {
+      return sinOrden;
+    }
+
     // La mirada previa en Horizon: cuentas, líneas, saldos y lugar. Si no contesta bien, no se paga. El premio de una campaña puede llevar la
     // nota que pide su destino, como un retiro.
-    const mirada = await mirarParaPagar(d.pedirHorizon, { forma: pago.premio === null ? "retiro" : forma, origen: pago.cuenta, salidas: pago.salidas, nota: pago.nota }, this.memoria);
+    const mirada = await mirarParaPagar(d.pedirHorizon, { forma: forma === "premio" && pago.premio === null ? "retiro" : forma, origen: pago.cuenta, salidas: pago.salidas, nota: pago.nota }, this.memoria);
     if (!mirada.ok) {
       if (mirada.motivo === "red") {
         return no(502, { motivo: "red", detalle: "horizon" });
@@ -459,6 +522,10 @@ export class PorteroDePagos {
     // (es síncrono) para saber el hash de afuera y guardarlo con el pago.
     const envoltorio = this.armarEnvoltorio(c.xdr);
     const ahora = this.reloj();
+    const cambio = this.revisarOrden(c);
+    if (cambio) {
+      return cambio;
+    }
     const res = d.uso.reservar(this.pedido(c, hex(envoltorio.hash()), ganadores), ahora, this.limites());
     if (!res.ok) {
       return this.respuestaDelFreno(res, c);
@@ -491,7 +558,8 @@ export class PorteroDePagos {
 
   /**
    * Lo que se reserva de este pago. `ganadores` solo se usa en el premio, donde tiene que ser lo que dice el sorteo. El costo va en
-   * las dos formas: con él, la cuenta de cobros reconoce el pago del costo por la transacción (`retiros_cobrados`).
+   * el premio y el retiro: con él, la cuenta de cobros reconoce el pago del costo por la transacción (`retiros_cobrados`). La compra
+   * va con su orden y sin costo: lo que llega es el pago de esa orden y se acredita por su nota.
    */
   private pedido(c: Contexto, envuelta: string | null, ganadores: number): PedidoDePago {
     const { forma, pago } = c;
@@ -506,7 +574,8 @@ export class PorteroDePagos {
       vence: pago.venceS,
       premio: premio === null ? null : { ...premio, destino: (pago.salidas[0] as SalidaDePago).destino, ganadores },
       // El que trae este pago, que ya pasó por la regla: mientras dura un cambio puede ser el de ahora o el de antes.
-      costo: Number((pago.salidas[1] as SalidaDePago).monto),
+      costo: forma === "compra" ? null : Number((pago.salidas[1] as SalidaDePago).monto),
+      orden: pago.orden ?? null,
     };
   }
 
@@ -559,6 +628,9 @@ export class PorteroDePagos {
 
   /** Anota un pago que trajo el costo de antes: cuando pasan los días sin ninguno, ya no quedan páginas viejas y se puede sacar. */
   private anotarElDeAntes(pago: PagoLeido): void {
+    if (pago.forma === "compra") {
+      return;
+    }
     const { costoAntes, costoPremio } = this.d.cfg;
     const monto = Number((pago.salidas[1] as SalidaDePago).monto);
     // Un retiro con el costo de un premio es el envío de una campaña: si es el mismo número que el de antes, no dice nada de una página vieja.
@@ -583,17 +655,18 @@ export class PorteroDePagos {
   }
 
   /**
-   * Lo que frena a un pago nuevo según las tablas. Si lo que frena es otro pago de la misma cuenta que sigue en el aire, se le
-   * pregunta a la red por ese: si ya entró se cierra y se vuelve a mirar. Si la red no contesta, queda frenado (el lado seguro).
+   * Lo que frena a un pago nuevo según las tablas. Si lo que frena es otro pago de la misma cuenta o de la misma orden que
+   * sigue en el aire, se le pregunta a la red por ese: si ya entró se cierra y se vuelve a mirar. Si la red no contesta, queda frenado (el lado seguro).
    */
   private async frenoAhora(p: PedidoDePago): Promise<FrenoDePago | null> {
     let freno: FrenoDePago | null = null;
     for (let vuelta = 0; vuelta < 3; vuelta++) {
       freno = this.d.uso.frenoPara(p, this.reloj(), this.limites());
-      if (freno === null || freno.motivo !== "otro-en-curso") {
+      const enCurso = freno?.motivo === "otro-en-curso" || (freno?.motivo === "orden-usada" && freno.estado !== "ok");
+      if (freno === null || !enCurso) {
         return freno;
       }
-      const enElAire = this.d.uso.buscar(freno.hash);
+      const enElAire = this.d.uso.buscar((freno as { hash: string }).hash);
       if (enElAire === null || (await this.cerrarSiEntro(enElAire)) === null) {
         return freno;
       }
@@ -610,6 +683,11 @@ export class PorteroDePagos {
         return c.no(409, { motivo: "cupo-sorteo", max: f.max });
       case "otro-en-curso":
         return c.no(409, { motivo: "otro-en-curso", hash: f.hash, vence: f.vence });
+      // Sin el hash: es de otra cuenta, y con él se sabría quién está pagando esta orden.
+      case "orden-usada":
+        return c.no(409, { motivo: "orden-usada", estado: f.estado === "ok" ? "ok" : "en-camino" });
+      case "cupo-orden":
+        return c.no(429, { motivo: "cupo-orden", liberaEn: f.liberaEn, max: f.max });
       case "cupo-cuenta":
         return c.no(429, { motivo: "cupo-cuenta", que: f.que, liberaEn: f.liberaEn, max: f.max });
       case "destino-frenado":
@@ -666,6 +744,38 @@ export class PorteroDePagos {
       return { ok: false, respuesta: no(403, { motivo: "no-es-nuestro" }) };
     }
     return { ok: true, ganadores: s.ganadores };
+  }
+
+  /** La orden de una compra, tal como está ahora: una respuesta si no se puede pagar con este sobre, o null. Sin esperar nada. */
+  private revisarOrden(c: Contexto): Respuesta | null {
+    const { orden } = c.pago;
+    if (orden === undefined) {
+      return null;
+    }
+    const v = ordenDelPago(c.pago, this.d.ordenes?.()?.ver(orden, this.reloj()) ?? null);
+    return v.ok ? null : c.no(400, { motivo: "no-permitida", razon: v.razon, detalle: v.detalle });
+  }
+
+  /**
+   * La compra: primero se leen los pagos que ya llegaron, así una orden que se pagó por fuera hace un momento no se paga otra vez, y
+   * después se mira la orden. Vale solo una lectura de ahora, no la guardada. Si no se pueden leer, no se paga. Y una compra de esa orden que
+   * se dio por devuelta y entró igual vuelve a ocuparla antes de reservar otra.
+   *
+   * Lo que ya está mal con lo anotado se contesta sin salir a la red: la orden no existe, venció, se cerró o ya está pagada, o el monto no es
+   * el que le falta. El sitio lo calcula con lo que este mismo servicio le dijo, así que una lectura más no lo arregla.
+   */
+  private async comprobarCompra(c: Contexto): Promise<Respuesta | null> {
+    if (c.pago.orden === undefined) {
+      return null;
+    }
+    const mal = this.revisarOrden(c);
+    if (mal) {
+      return mal;
+    }
+    if (!(await this.d.ordenes?.()?.leer(c.t0))) {
+      return c.no(502, { motivo: "red", detalle: "cobros" });
+    }
+    return this.revisarOrden(c) ?? (await this.mirarDevueltosDelPuesto(c));
   }
 
   // ---------- lo que Horizon dijo que fallaría ----------
@@ -865,15 +975,19 @@ export class PorteroDePagos {
    * Un premio de este puesto que se dio por devuelto hace poco pudo entrar igual (un RPC lo tomó, se cortó, y los dos dijeron que
    * no lo tenían a tiempo): antes de reservar otro pago del mismo puesto se le pregunta a cada RPC por él. Si entró, se cierra y
    * vuelve a ocupar su puesto, y el pago nuevo da `puesto-usado` en vez de pagar el premio dos veces. Es lo que la alarma mira en
-   * `mirarDevueltas`, sin esperarla. Si ningún RPC contesta por alguno, no se paga (502 red): el lado seguro. null si se puede seguir.
+   * `mirarDevueltas`, sin esperarla. Lo mismo con las compras de una misma orden. Si ningún RPC contesta por alguno,
+   * no se paga (502 red): el lado seguro. null si se puede seguir.
    */
   private async mirarDevueltosDelPuesto(c: Contexto): Promise<Respuesta | null> {
+    const { orden, hash } = c.pago;
     const puesto = this.cualPremio(c);
-    if (puesto === null) {
-      return null;
-    }
     const ahoraS = Math.floor(this.reloj() / 1000);
-    const filas = this.d.uso.devueltosDelPuesto(puesto, c.pago.hash, ahoraS, MARGEN_VENCIMIENTO_S, DEVUELTOS_DEL_PUESTO_POR_PEDIDO);
+    let filas: FilaDePago[] = [];
+    if (orden !== undefined) {
+      filas = this.d.uso.devueltosDeLaOrden(orden, hash, ahoraS, MARGEN_VENCIMIENTO_S, COMPRAS_SIN_ENTRAR_POR_ORDEN_DIA);
+    } else if (puesto !== null) {
+      filas = this.d.uso.devueltosDelPuesto(puesto, hash, ahoraS, MARGEN_VENCIMIENTO_S, DEVUELTOS_DEL_PUESTO_POR_PEDIDO);
+    }
     for (const f of filas) {
       const { encontrada, contestaron } = await this.preguntarACadaRpc(f);
       if (encontrada) {
@@ -1010,12 +1124,18 @@ export class PorteroDePagos {
    * el costo que exige en cada una y el pago de esta cuenta que sigue en el aire, si lo hay. El sitio lo mira antes de pedir una
    * firma, que le cuesta créditos a Tinkazo.
    *
+   * `compra` dice lo mismo de la compra, y viaja solo con ella prendida: apagada, el bloque es el de siempre. Es false también si un tope
+   * general frenaría hoy a esa cuenta.
+   *
    * `costoPremio` es el costo que lleva el pago de un premio. Lo trae solo este portero: el de antes pagaba el premio sin costo, y
    * un sitio que no lo ve no pide la firma de un premio con costo que ese portero rechazaría.
    *
    * Mientras dura un cambio (`COSTO_RETIRO_ANTES`), esos dos campos dicen el de antes: una página abierta desde antes compara con
    * ellos el suyo, y con otro número no dejaría pagar. El sitio nuevo lee `costos`, que trae los que se aceptan en cada forma, con
    * el de ahora primero. Sin cambio, `costos` no viaja.
+   *
+   * Una compra en el aire se dice como un retiro: una página de antes de la compra no conoce esa forma, y descartaría el bloque entero,
+   * también para los premios. La de ahora mira el hash y hasta cuándo puede entrar, no la forma.
    */
   cupoDe(cuenta: string): Cuerpo | null {
     const cfg = this.d.cfg;
@@ -1032,12 +1152,13 @@ export class PorteroDePagos {
     return {
       premio: this.atiende("premio"),
       retiro: this.atiende("retiro"),
+      ...(cfg.pagosCompra ? { compra: this.atiende("compra") && !this.compraFrenada(cuenta) } : {}),
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si se atendería ahora.
       altaPremio: false,
       costoRetiro: retiro && (antes ?? retiro),
       costoPremio: premio && (antes ?? premio),
       ...(antes ? { costos: { premio: aceptados(premio), retiro: aceptados(retiro) } } : {}),
-      enCurso: enCurso ? { hash: enCurso.hash, forma: enCurso.forma, vence: enCurso.vence } : null,
+      enCurso: enCurso ? { hash: enCurso.hash, forma: enCurso.forma === "compra" ? "retiro" : enCurso.forma, vence: enCurso.vence } : null,
     };
   }
 
@@ -1058,11 +1179,14 @@ export class PorteroDePagos {
     if (!pagosPrendidos(cfg) && !hubo && !pausas.premio && !pausas.retiro && !pausas.altaPremio) {
       return null;
     }
+    const compra = this.d.uso.resumenDeCompra(ahora);
+    const conCompra = cfg.pagosCompra || compra.enElAire + compra.ok24h + compra.fallo24h > 0;
     const lim = this.limites();
     const cobrado = costos(ahora - DIA_MS);
     return {
       premio: { prendido: cfg.pagosPremio, pausado: pausas.premio, ...r.premio, costo: copiaDe(cfg.costoPremio) },
       retiro: { prendido: cfg.retiros, pausado: pausas.retiro, ...r.retiro, costo: copiaDe(cfg.costoRetiro) },
+      ...(conCompra ? { compra: { prendido: cfg.pagosCompra, pausado: this.pausada("compra"), ...compra } } : {}),
       ...(cfg.costoAntes ? { costoDeAntes: copiaDe(cfg.costoAntes) } : {}),
       // El alta de quien ganó la conoce la puerta de las altas: el objeto (`index.ts`) pone acá si está prendida y cuántas se dieron.
       altaPremio: { prendido: false, pausado: pausas.altaPremio, hoy: 0 },

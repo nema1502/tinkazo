@@ -214,6 +214,49 @@ async function conLaLlaveEnElAparato(): Promise<void> {
 
 const tecla = (): string => document.getElementById("btn-freeze")?.textContent ?? "";
 
+describe("con la cuenta de los dólares de visita (#725)", () => {
+  it("la tecla dice que retoma y ningún toque sella, ni con la llave ni con esa cuenta. Al volver, sella como siempre", async () => {
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    await conLaLlaveEnElAparato();
+    const { f } = await preparar({ quedan: 4 });
+    const { retomarLaQuePagaCon } = await import("./cuenta-que-paga");
+    let visita = true;
+    retomarLaQuePagaCon({ hay: () => false, retomar: async () => null, deVisita: () => visita });
+    h.sesion = { address: "GSESION", label: "Google" };
+    f.refreshFreezeLabel();
+    expect(tecla()).toContain("Retomando tu cuenta");
+    await f.freeze();
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Estamos retomando tu cuenta.");
+    expect(h.conLlave).not.toHaveBeenCalled();
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+    visita = false;
+    h.sesion = PROPIA;
+    f.refreshFreezeLabel();
+    // La llave que no toma el toque corta ahí: alcanza para saber que el toque ya sella.
+    h.porLaLlave = false;
+    await f.freeze();
+    expect(h.conLlave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("con la cuenta de los dólares de visita y una lista que quedó en duda (#725)", () => {
+  it("el toque no la sella ni la pregunta con esa cuenta: dice que ya vuelve la de siempre", async () => {
+    vi.stubEnv("VITE_COMPRA_CON_DOLARES", "1");
+    await conLaLlaveEnElAparato();
+    const { listHash } = await import("../protocol/canonical");
+    const { bytesToHex } = await import("../protocol/quicknet");
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", huella: bytesToHex(listHash(["Ana", "Beto"])), cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
+    const { f } = await preparar({ quedan: 4 });
+    (await import("./cuenta-que-paga")).retomarLaQuePagaCon({ hay: () => false, retomar: async () => null, deVisita: () => true });
+    h.sesion = { address: "GSESION", label: "Google" };
+    h.porLaLlave = false;
+    await f.freeze().catch(() => undefined);
+    expect(document.getElementById("llave-espera")?.textContent).toContain("Estamos retomando tu cuenta.");
+    expect(h.conLlave).not.toHaveBeenCalled();
+    expect(h.sealOnChain).not.toHaveBeenCalled();
+  });
+});
+
 describe("la pantalla completa con el ingreso propio", () => {
   it("si la llave no toma el toque, la sesión propia no pide la pantalla completa", async () => {
     await conLaLlaveEnElAparato();
