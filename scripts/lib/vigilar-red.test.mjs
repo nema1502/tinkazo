@@ -262,14 +262,14 @@ describe("los niveles", () => {
     expect(levelFor("mainnet", 3100, 3000)).toBe("rojo");
   });
 
-  it("testnet: un solo nivel, rojo a 9.400 MB", () => {
-    expect(levelFor("testnet", 7372, 11_000)).toBeNull();
-    expect(levelFor("testnet", 9399.9, 11_000)).toBeNull();
-    expect(levelFor("testnet", 9400, 11_000)).toBe("rojo");
+  it("testnet: un solo nivel, rojo a 11.050 MB", () => {
+    expect(levelFor("testnet", 8442, 13_000)).toBeNull();
+    expect(levelFor("testnet", 11_049.9, 13_000)).toBeNull();
+    expect(levelFor("testnet", 11_050, 13_000)).toBe("rojo");
   });
 
   it("si el objetivo baja, el rojo es el 95 % del objetivo vigente", () => {
-    expect(thresholdsFor("testnet", 11_000).at(-1).mb).toBe(9400);
+    expect(thresholdsFor("testnet", 13_000).at(-1).mb).toBe(11_050);
     expect(thresholdsFor("testnet", 4000).at(-1).mb).toBe(3800);
     expect(thresholdsFor("mainnet", 3000).at(-1).mb).toBe(2850);
     expect(levelFor("testnet", 3800, 4000)).toBe("rojo");
@@ -348,15 +348,15 @@ describe("el veredicto y el código de salida", () => {
     expect(decide([await analyzed("mainnet", { stateMb: 1999.9 })]).code).toBe(0);
   });
 
-  it("testnet en 9.400 MB o más: código 1; menos, 0", async () => {
-    expect(decide([await analyzed("testnet", { stateMb: 9399, targetMb: 11_000 })]).code).toBe(0);
-    expect(decide([await analyzed("testnet", { stateMb: 9400, targetMb: 11_000 })]).code).toBe(1);
+  it("testnet en 11.050 MB o más: código 1; menos, 0", async () => {
+    expect(decide([await analyzed("testnet", { stateMb: 11_049, targetMb: 13_000 })]).code).toBe(0);
+    expect(decide([await analyzed("testnet", { stateMb: 11_050, targetMb: 13_000 })]).code).toBe(1);
   });
 
   it("no poder mirar es código 2, salvo que haya una alarma, que pesa más", async () => {
     const failed = { network: "mainnet", error: "getLatestLedger: HTTP 503" };
     expect(decide([failed])).toEqual({ code: 2, alerts: [], errors: [{ network: "mainnet", message: "getLatestLedger: HTTP 503" }], daily: false });
-    const alarm = await analyzed("testnet", { stateMb: 9900, targetMb: 11_000 });
+    const alarm = await analyzed("testnet", { stateMb: 11_500, targetMb: 13_000 });
     expect(decide([failed, alarm]).code).toBe(1);
     const net = await read();
     expect(decide([analyze("testnet", net, null)]).code).toBe(2);
@@ -411,7 +411,7 @@ describe("las transiciones de nivel entre corridas", () => {
   });
 
   it("testnet en rojo también falla en cada corrida", async () => {
-    const a = await analyzed("testnet", { stateMb: 9900, targetMb: 11_000 }, undefined, "rojo");
+    const a = await analyzed("testnet", { stateMb: 11_500, targetMb: 13_000 }, undefined, "rojo");
     expect(decide([a]).alerts.map((x) => x.kind)).toEqual(["red"]);
   });
 
@@ -640,7 +640,7 @@ describe("el aviso único de los parámetros", () => {
 
   it("evaluate le da a cada red el nivel que dejó la corrida anterior, y no el de la otra", async () => {
     const names = ["testnet", "mainnet"];
-    const reads = { testnet: await read({ targetMb: 11_000, stateMb: 9900 }), mainnet: await read({ stateMb: 2600 }) };
+    const reads = { testnet: await read({ targetMb: 13_000, stateMb: 11_500 }), mainnet: await read({ stateMb: 2600 }) };
     const base = { networks: { testnet: { params: reads.testnet.params }, mainnet: { params: reads.mainnet.params } } };
     // Testnet en rojo y mainnet en naranja, como la corrida anterior los dejó.
     const memory = parseState(JSON.stringify({ version: 1, levels: { testnet: "rojo", mainnet: "naranja" } }));

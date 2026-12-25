@@ -140,7 +140,7 @@ La red de prueba sube su estado sin avisar y el costo de sellar se dispara: el 2
 
 | Qué se ve | Qué hacer |
 |---|---|
-| El estado de testnet llega a 9.400 MB (rojo, el objetivo es 11.000) | Mirar el costo del sello y `estado` del portero: `gasto24h` contra `topeGeneralStroops`. Todavía no hay nada que cambiar |
+| El estado de testnet llega a 11.050 MB (rojo, el objetivo es 13.000) | Mirar el costo del sello y `estado` del portero: `gasto24h` contra `topeGeneralStroops`. Todavía no hay nada que cambiar |
 | El sello de muestra pasa de 0,9 XLM | La app ya lo dice antes del toque (Hoy sellar cuesta más de lo que Tinkazo puede pagar) y ofrece sellar con saldo de prueba. Es la hora de subir los topes, abajo |
 | El gasto de 24 horas se acerca al 80 % del tope general | Subir el tope por día, abajo |
 
