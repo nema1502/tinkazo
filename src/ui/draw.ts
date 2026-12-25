@@ -3611,10 +3611,10 @@ function volverALaEscena(lugar: number | null): boolean {
 /** Con la pantalla del mundo la tecla dice Sortear y está ahí mismo: la nota no manda a buscar Sellar. */
 const sinNombrarLaTecla = (nota: string): string => (pantallaDelShow() ? nota.replace(/ (?:Para seguir|To go on), [^.]+\.$/, "") : nota);
 
-/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. */
-export function verATodos(): void {
-  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return;
-  volverALaEscena(null);
+/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. Devuelve `false` si iba y no se pudo abrir. */
+export function verATodos(): boolean {
+  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return true;
+  return volverALaEscena(null);
 }
 
 /** Verlo de nuevo: el juego de ese lugar, con quienes ganaron antes que él, y al final la escena de quien ganó. No sortea ni graba nada. */
@@ -4911,7 +4911,7 @@ export function mostrarGrande(): void {
   // secreto tampoco hay pantalla grande: mostraría el orden, y el orden es el reparto (issue #99, S5).
   if (enStand() || enDuda() || esDeAmigo()) return;
   contarCompartido("qr_big");
-  if (pantallaDelShow()) return verATodos();
+  if (pantallaDelShow() && verATodos()) return;
   void import("./pantalla").then((m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }));
 }
 

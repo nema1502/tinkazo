@@ -16,7 +16,9 @@ import { alCambiarLaMarcha, sorteoEnMarcha } from "../sorteo-en-marcha";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { laSalaMira, SALA_EN_CAMINO } from "../tapa-la-sala";
 import { adelantarComo, bajarComo, bajarLaMarca } from "./aparte";
-import { montarDespues, type Despues } from "./despues";
+import "./despues.css";
+import type { Despues } from "./despues";
+import { bajarLoDeDespues, hayQueEsperarLoDeDespues, montarDespues } from "./despues-aparte";
 import { montarEnSuLugar } from "./en-su-lugar";
 import { montarEscenario, type Escenario } from "./escenario";
 import { montarGente, type Gente } from "./gente";
@@ -45,6 +47,7 @@ import { cerrarLumaOArchivo, crearVentana, dejarPasar, hayVentana, oirLasVentana
 
 /** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
 export { sonidoAMano } from "../sonido-a-mano";
+export { conLoQueSeVeYa } from "./despues-aparte";
 
 /**
  * La pantalla del mundo (#773), detrás de `?mundo=1` (`bandera.ts`): la herramienta es un lugar. El juego elegido es el fondo, la
@@ -207,7 +210,7 @@ function armar(op: Acciones): Armado | null {
     festejar: () => publico.festejar(24, 120),
     sinEscena: quedaLaPagina,
     stand: delStand?.DESPUES_EN_EL_STAND,
-  });
+  }, (suyas) => ventanas.push(...suyas));
   soltar.push(despues);
   // Lo que se dice de los premios (cuáles van más cortos, pagar el premio) va en su ventana.
   for (const id of ["prize-corto", "prize-plata"]) mover($(id), premios.ventana.cuerpo, premios.ventana.cuerpo.children[2] ?? null);
@@ -570,8 +573,10 @@ function bajarElStand(): void {
 
 function ponerse(): void {
   soltarLoQueNoEsSuyo();
-  const falta = enElStand() && suStand === null;
-  if (falta && acciones) bajarElStand();
+  // Con el lugar ya armado no se espera nada: lo que se está mirando no se va.
+  const faltaDespues = (armado === null || armado.delStand !== enElStand()) && hayQueEsperarLoDeDespues(), faltaElStand = enElStand() && suStand === null, falta = faltaElStand || faltaDespues;
+  if (faltaElStand && acciones) bajarElStand();
+  if (faltaDespues && acciones) void bajarLoDeDespues().then(pedir);
   document.body.toggleAttribute("data-mundo-viene", falta && acciones !== null && tocaVerse());
   const toca = acciones !== null && !falta && tocaVerse(), queda = armado !== null && seSella() && !app.frozen;
   // Se entró al stand, o se salió: el lugar es el mismo, con otras cosas en él.

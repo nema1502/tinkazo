@@ -1,4 +1,3 @@
-import "./despues.css";
 import { conLargo } from "../../dom";
 import { enEnsayo, enStand } from "../../ensayo-modo";
 import { nombresDeLosEquipos } from "../../equipos/etiquetas";
@@ -23,6 +22,7 @@ import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
 import { estadoDeLaCuenta } from "../wallet-ui";
 import { cambioDesdeQueFalto, faltaComprobar, lasQueEntran, loQueSale, oirLaNoche, quienPuedeVolver, recordarLaNoche, seEstaReponiendo, volvio, type Salida } from "./noche";
+import { cerrada, revelado } from "./despues-aparte";
 import { animar, anunciar, boton, decir, dibujar, enDosPartes, enLaCompu, nodo, pum, REBOTE } from "./piezas";
 import { conSuPremio, montarPersona, preguntarAca, type Persona } from "./persona";
 import { queToca, queVaAlLado, type AlLado, type Hace, type Lectura, type Toca } from "./toca";
@@ -35,7 +35,7 @@ import { crearVentana, hayVentana, type Ventana } from "./ventana";
  * tocó, y lo que falló se lee al lado de la tecla con las palabras que ya existen. Lo demás vive en Detalles.
  *
  * Lo de antes sigue en la página, escondido y con sus ids: la caja de la espera, los botones del resultado, Compartir. Acá no hay
- * otra manera de hacer nada, ni otra cuenta de quién ganó. Sin la bandera este archivo no baja.
+ * otra manera de hacer nada, ni otra cuenta de quién ganó. Baja aparte, antes de sellar (`despues-aparte.ts`). Su hoja llega con el lugar.
  */
 export interface Despues {
   ventanas: Ventana[];
@@ -49,7 +49,6 @@ export interface Despues {
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const seOfrece = (el: HTMLElement | null): el is HTMLElement => el !== null && el.style.display !== "none" && !el.hidden;
-const revelado = (): boolean => app.drawn !== null && $("winner-box")?.style.display === "block";
 /** Hasta cuántos premios cada quien va en grande, arriba del escenario. */
 const POCOS = 3;
 /** Y hasta cuántos se los ve a todos juntos, sin correr la repisa. */
@@ -62,9 +61,6 @@ const TOPE_DE_LA_REPISA = 30;
 const FALTA_TOCAR = new Set(["aprobar", "error", "recuperar"]);
 /** Lo más que un toque espera a la escena de quien ganó, si todavía no bajó. Una red lenta llega: solo si no baja, o si no contesta nunca, lo muestra la página de siempre. */
 export const TOPE_DE_LA_ESCENA_MS = 20_000;
-
-/** En el stand, Otra ronda ya se tocó y la que sigue está por arrancar: para la escena es una ronda en marcha. */
-const cerrada = (): boolean => app.frozen !== null || document.body.dataset.standArrancando === "1";
 
 function claseDelSorteo(): Lectura["clase"] {
   const f = app.frozen;
@@ -159,20 +155,19 @@ export function montarDespues(op: {
    * Mientras tanto el botón que se tocó dice que está abriendo, y lo demás sigue como estaba.
    */
   const todos = (): void => {
-    if (pantallaDelShow()) return verATodos();
+    if (pantallaDelShow() && verATodos() !== false) return;
     if (bajando) return;
     const { drawn } = app;
     bajando = true;
     anunciar(tx("abriendo"));
     op.pedir();
-    void Promise.race([precargarElShow(), new Promise<void>((r) => setTimeout(r, TOPE_DE_LA_ESCENA_MS))]).then(() => {
+    void Promise.race([precargarElShow().then(() => pantallaDelShow()?.loQueFalta?.()), new Promise<void>((r) => setTimeout(r, TOPE_DE_LA_ESCENA_MS))]).then(() => {
       bajando = false;
       if (fuera.signal.aborted) return;
       op.pedir();
       // Mientras bajaba se hizo otra cosa: ese toque ya no vale.
       if (app.drawn !== drawn || !revelado() || laSalaMira() || hayVentana()) return;
-      if (pantallaDelShow()) verATodos();
-      else op.sinEscena();
+      if (!pantallaDelShow() || verATodos() === false) op.sinEscena();
     });
   };
 

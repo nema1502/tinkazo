@@ -63,6 +63,7 @@ async function armar(): Promise<typeof import("../../state")> {
   const momentos = await import("../momentos/momentos");
   momentos.montarMomentos();
   const mundo = await import("./mundo");
+  await (await import("./despues-aparte")).bajarLoDeDespues();
   mundo.montarMundo(acciones);
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   return import("../../state");
@@ -846,6 +847,7 @@ describe("al cerrar lo que tapaba la página", () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
     (await import("../show/show")).montarElShow();
+    await (await import("../show/varios")).bajarLoDeVarios();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("sec-draw").style.display = "none";
     $("mundo-lado-todos").click();
@@ -884,6 +886,7 @@ describe("al cerrar lo que tapaba la página", () => {
       guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
       await armar();
       (await import("../show/show")).montarElShow();
+      await (await import("../show/varios")).bajarLoDeVarios();
       await hasta(() => expect(tecla()).toBe("Otro sorteo"));
       const { T } = await import("../../i18n"), aviso = (): HTMLElement | null => document.getElementById("compartir-aviso");
       // Lo que hace `main.ts` con el botón de siempre.
@@ -1169,6 +1172,7 @@ describe("lo que se ofrece después", () => {
 
   it("si se toca en la escena de quien ganó, la pregunta abre la ventana del modo: en la página nadie la vería", () => conOficial(async () => {
     (await import("../show/show")).montarElShow();
+    await (await import("../show/varios")).bajarLoDeVarios();
     $("mundo-lado-todos").click();
     expect($("btn-pasar-oficial").closest(".sg")).not.toBeNull();
     $("btn-pasar-oficial").click();

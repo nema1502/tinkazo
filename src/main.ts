@@ -382,6 +382,8 @@ if (elMundo) {
   // Con la pantalla del show puesta, Ver el video (#748) oye sus momentos y pone su botón al lado de Compartir. No baja nada.
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0") document.addEventListener(ESCENA_LISTA, () => void ofrecerEnElShow(), { once: true });
   void elMundo
+    // Un ejemplo, o un sorteo que vuelve a su lugar: el lugar aparece ya con lo de después de sellar (`despues-aparte.ts`).
+    .then((m) => m.conLoQueSeVeYa().then(() => m))
     .then((m) => cuandoVaElMundo(() => {
       m.montarMundo({ elegir: elegirJuegoSinMas, poner: setGame, alSellar: queHariaElSello, soltar: soltarElElegido });
       // La pantalla del show, apenas está el mundo: cuanto antes baja, menos puede quedar bajando cuando alguien toca Sortear. Va acá

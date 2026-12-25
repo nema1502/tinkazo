@@ -1,6 +1,7 @@
 import "../../premios-vivos/premios-vivos.css";
 import "./ventanas.css";
 import "./contenido.css";
+import { cargaOpcional } from "../../carga-opcional";
 import { onLangChange, t } from "../../i18n";
 import { clave, type Clave } from "../../personajes/clave";
 import { premioSvg } from "../../premios-vivos/svg";
@@ -11,7 +12,6 @@ import { sorteosQueQuedan } from "../momentos/lo-que-queda";
 import { prepararRetratos } from "../mundo/retratos";
 import { alguien, carita, llaveSvg, PERSONA_NUEVA, ponerMunecos } from "./dibujos";
 import { oirLosToques, ponerLaCaraDeMisSorteos, vieneDeLaTecla } from "./enganche";
-import { CARA_DE_MIS_SORTEOS } from "./mis-sorteos";
 
 /**
  * Las ventanas de la herramienta con la cara nueva (#773): entrar, preparar el aparato, tu cuenta, traer la lista, el modo, el logo, las
@@ -261,6 +261,26 @@ function ponerElTema(): void {
   document.body.dataset.ventanas = noche ? "noche" : "dia";
 }
 
+/**
+ * La cara de las tarjetas de Mis sorteos baja aparte, apenas están las ventanas (#854): en la portada no hay ninguna. Hasta que llega son
+ * las de siempre, y al llegar la lista se vuelve a pintar sola (`enganche.ts`). Si no baja, se pide otra vez cuando vuelve internet.
+ */
+async function traerLaCaraDeMisSorteos(signal: AbortSignal, enElMomento: () => boolean): Promise<void> {
+  const m = await cargaOpcional(import("./mis-sorteos"));
+  if (signal.aborted) return;
+  // Si mientras bajaba empezó un sorteo, nada de lo que está a la vista cambia hasta que termina.
+  if (m) {
+    const poner = (): void => ponerLaCaraDeMisSorteos(m.CARA_DE_MIS_SORTEOS);
+    return enElMomento() ? signal.addEventListener("abort", alSalirDelMomento(enElMomento, poner)) : poner();
+  }
+  const otra = (): void => {
+    if (enElMomento()) return;
+    removeEventListener("online", otra);
+    void traerLaCaraDeMisSorteos(signal, enElMomento);
+  };
+  addEventListener("online", otra, { signal });
+}
+
 let dejar: (() => void) | null = null;
 let conIdioma = false;
 /** La equis habla en el idioma de la página. Un solo oyente: `onLangChange` no tiene cómo sacarlo. */
@@ -359,7 +379,7 @@ function empezar(op: OpcionesDeVestir): () => void {
     desdeLaTecla = false;
   }, { signal });
   oirElIdioma();
-  ponerLaCaraDeMisSorteos(CARA_DE_MIS_SORTEOS);
+  void traerLaCaraDeMisSorteos(signal, op.enElMomento);
   ponerElTema();
   repasar();
   if (caja) vestirElBoton(caja);

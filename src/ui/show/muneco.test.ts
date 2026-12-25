@@ -32,6 +32,9 @@ import { pantallaDelShow } from "./enganche";
 import { crearGentio, fondoDelRetrato } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 const ana = clave("Ana Quispe"), beto = clave("Beto Rojas"), nora = clave("Nora Flores");
 const hecho = (k: string | null): HTMLCanvasElement => {

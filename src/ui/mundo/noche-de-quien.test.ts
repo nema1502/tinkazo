@@ -52,6 +52,7 @@ async function cargar(): Promise<Pagina> {
   const momentos = await import("../momentos/momentos");
   momentos.montarMomentos();
   const mundo = await import("./mundo");
+  await (await import("./despues-aparte")).bajarLoDeDespues();
   mundo.montarMundo(acciones);
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   const { app } = await import("../../state"), { alSalirDeLaCuenta } = await import("../noche-guardada");
