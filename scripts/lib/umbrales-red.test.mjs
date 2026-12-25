@@ -21,7 +21,7 @@ describe("los umbrales que comparten la app y el detector", () => {
         { name: "naranja", mb: 2500 },
         { name: "rojo", mb: 2850 },
       ],
-      testnet: [{ name: "rojo", mb: 9400 }],
+      testnet: [{ name: "rojo", mb: 11050 }],
     });
     expect(RED_PERCENT_OF_TARGET).toBe(95);
   });
