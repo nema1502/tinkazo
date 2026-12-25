@@ -267,16 +267,20 @@ export const PLAZO_DE_PREGUNTAR_MS = 15_000;
  * Si la sala puede activar campañas ahora, antes de cobrar: se le manda el pedido de activar con el cuerpo vacío, que no mira la
  * red ni gasta nada. Con la sala y el portero listos contesta 400 forma. Apagada, sin sus llaves, sin el portero o la sala de
  * antes (sin la ruta) contestan otra cosa, y sin respuesta tampoco se sabe: en todos esos casos no se cobra.
+ *
+ * `premios`: los en dólares de esa campaña, cero con el premio en mano. `sin-lugar`: hoy no cabe otro evento pagado, y reintentar no lo
+ * arregla. Una sala de antes no mira los premios, y nunca lo dice.
  */
-export async function salaPuedeActivar(dep: DependenciasOrg = {}, servicio = servicioDeSala()): Promise<boolean> {
+export async function salaPuedeActivar(dep: DependenciasOrg = {}, servicio = servicioDeSala(), premios?: number): Promise<boolean | "sin-lugar"> {
   const conPlazo: DependenciasOrg = { ...dep, senal: dep.senal ?? ((): AbortSignal => senalConPlazo(PLAZO_DE_PREGUNTAR_MS)) };
   const r = await llamar(conPlazo, `${servicio}/v1/activar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: "{}",
+    body: JSON.stringify({ premios }),
   });
-  if (!r || r.status !== 400) return false;
+  if (!r || (r.status !== 400 && r.status !== 503)) return false;
   const x = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+  if (r.status === 503) return x?.error === "sin-lugar" ? "sin-lugar" : false;
   return x !== null && x.error === "forma";
 }
 const ES_FIRMA_ACTIVADA = /^(?:[0-9a-f]{128}|[A-Za-z0-9_-]{86})$/u;

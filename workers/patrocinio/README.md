@@ -74,6 +74,7 @@ Se lee de la cadena (`getLedgerEntries`, campo `extXdr`) que el patrocinador de 
 | Sellos por cuenta y por mes (UTC) | **20**; 50 para `CUENTAS_VERIFICADAS`; **50 con el plan del equipo activo** (lo dice el Worker de la cuenta, ver abajo) | `MAX_SELLOS_MES`, `MAX_SELLOS_VERIFICADA`, o en caliente por `PUT /v1/patrocinio/ajustes`. El cupo del plan sale de `workers/cuenta/src/reglas.ts` |
 | Sorteos por cuenta y por mes | el doble de sus sellos (40, 100); **100 con el plan del equipo**. **Sortear no se frena por el cupo de sellos**; este tope solo corta un abuso | |
 | General, en ventana móvil de 24 h | **15 XLM** (`150000000` stroops) | `TOPE_GENERAL_STROOPS`, o por ajustes |
+| Los eventos de empresa, en ventana móvil de 24 h, solo con `APARTAR_PAGADO` | **15 XLM** aparte del general. Un evento cierra su lista cuatro veces como mucho por el proveedor, y cada cierre sale de acá o del general. Lo gratis, los sorteos de listas gratis y los que vuelven a cerrar dejan lugar, entre los dos, para el primer cierre de los que todavía no cerraron ninguna lista | `TOPE_EMPRESA_STROOPS`, o en caliente con `tope_empresa_stroops` (hasta 100 XLM, y 0 vuelve al de la variable). Los cierres, `CIERRES_POR_EVENTO` |
 | Por transacción | 1 XLM de recursos y de total | `TOPE_TX_STROOPS`, o en caliente con `tope_tx_stroops` (nunca más que el desplegado). Va atado a `topePorteroXlm` de `src/stellar/red-umbrales.json`, que no lo lee de acá: si se toca uno, se revisa el otro en el mismo cambio (`docs/operacion.md`, Si la red de prueba se llena) |
 | Inclusión que declara la transacción, y oferta del fee-bump | **10.000 stroops** por operación (100 veces la base de la red). La oferta es siempre esta, nunca lo que declara el cliente; una inclusión declarada por encima no se paga, porque la red exige una oferta igual o mayor | `INCLUSION_BUMP_STROOPS` |
 | Recursos declarados | hasta **1,5 veces lo que simula la red más 50.000 stroops**; por encima, `400 fee-alta` | `MARGEN_RECURSOS_STROOPS` |
@@ -426,7 +427,7 @@ Solo en mainnet, con `ALTAS = "1"` y cada forma con su variable (`PAGOS_PREMIO`,
 
 ### `POST /v1/patrocinio/pago`
 
-`{"forma":"premio"|"retiro","xdr":"<el sobre firmado, en base64>"}`, sin sesión: la cuenta sale del sobre y la prueba su firma. `xdr` es el sobre tal como lo devolvió la firma sin patrocinio, sin envolver. CORS como `/v1/patrocinio`, con su `OPTIONS` en `204`. Cuerpo de hasta 8 KB. Si el sobre no es de la `forma` que dice, `400 no-permitida`.
+`{"forma":"premio"|"retiro","xdr":"<el sobre firmado, en base64>"}`, sin sesión: la cuenta sale del sobre y la prueba su firma. `xdr` es el sobre tal como lo devolvió la firma sin patrocinio, sin envolver. CORS como `/v1/patrocinio`, con su `OPTIONS` en `204`. Cuerpo de hasta 8 KB. Si el sobre no es de la `forma` que dice, `400 no-permitida`. Con `evento`, el pago es un premio de esa campaña: no cambia nada del pago, y con `APARTAR_PAGADO` suelta lo que se había apartado para él. Uno que no se entiende es como no decirlo.
 
 `200 {hash, forma, vence, status, estado}`: `hash` es el de la transacción interna (el que busca el RPC con `getTransaction` y acepta Horizon), `vence` su `maxTime` en segundos, `status` es `PENDING` (la red la acaba de tomar) o `DUPLICATE` (ya la tenía) y `estado` es `en-camino`, `ok` o `fallo` (entró y falló: no se movió ningún dólar y la comisión la pagó el portero). Reenviar el mismo sobre es inofensivo: tiene el mismo hash y el portero lo encuentra sin contarlo dos veces.
 
@@ -535,7 +536,7 @@ En el orden del canje de un cupón: la sesión, la cuenta de otro, la cuenta, si
 
 El acceso automático de quien organiza una campaña. No es una ruta del navegador: la llama la sala de las campañas (`workers/sala`, `POST /v1/activar`) cuando comprueba en la red que la comisión del evento se pagó desde la cuenta de Google de quien organiza, y antes de firmar el archivo de la campaña. Sin sesión de Pollar y sin CORS: se autoriza con la cabecera `x-sala-secreto`, que tiene que ser el secreto `SALA_SECRETO` del Worker (la misma cadena en la sala), comparado en tiempo constante.
 
-`{"cuenta":"G...","evento":"<id del evento>"}`. Admite la cuenta como lo hace el alta a mano (`Altas.admitirOrganizadora`): la mete en el libro y le da `ORGANIZADORA_SORTEOS` sorteos oficiales por `ORGANIZADORA_DIAS` días, con `ref` `campana:<evento>` (origen `campana`) y, si la cuenta no tenía alta, una `cuenta:<G>` con motivo `admin`, que es el único acceso con sorteos que entiende el sitio. Es idempotente por ese `ref`: repetir el mismo evento con la misma cuenta contesta `ya: true` y no suma nada. Mira el mismo piso de créditos y la misma pausa que el canje de un cupón.
+`{"cuenta":"G...","evento":"<id del evento>","premios":2,"sorteo":1798250400000}`. `premios` es cuántos premios en dólares anuncia y `sorteo` cuándo se sortea, en ms. Se usan solo con `APARTAR_PAGADO`: sin ellos, o si no se entienden, el acceso se da igual. Admite la cuenta como lo hace el alta a mano (`Altas.admitirOrganizadora`): la mete en el libro y le da `ORGANIZADORA_SORTEOS` sorteos oficiales por `ORGANIZADORA_DIAS` días, con `ref` `campana:<evento>` (origen `campana`) y, si la cuenta no tenía alta, una `cuenta:<G>` con motivo `admin`, que es el único acceso con sorteos que entiende el sitio. Es idempotente por ese `ref`: repetir el mismo evento con la misma cuenta contesta `ya: true` y no suma nada. Mira el mismo piso de créditos y la misma pausa que el canje de un cupón. Con `APARTAR_PAGADO`, solo la pausa a mano: el pago ya se vio en la red, y a quien pagó no se le niega el acceso porque falten créditos. Entra y queda en el registro (`alta-pausa`, `organizadora-pagada`).
 
 | Estado | `motivo` | Cuándo |
 | --- | --- | --- |
@@ -546,10 +547,12 @@ El acceso automático de quien organiza una campaña. No es una ruta del navegad
 | 409 | `evento-usado` | Ese evento ya dio su acceso a otra cuenta |
 | 409 | `evento-devuelto` | Tinkazo devolvió la inscripción de ese evento (`POST /v1/admin/campanas/devolver`): no vuelve a dar acceso, aunque su pago siga a la vista en la red |
 | 429 | `cupo` con `liberaEn` (ms) | `ORGANIZADORAS_DIA` campañas nuevas en 24 horas entre todas las cuentas |
-| 503 | `apagada` | Sin `ALTAS`, sin `SALA_SECRETO` de 32 caracteres o más, con una variable de abajo mal escrita, sin la llave de Pollar, o con el piso de créditos o las altas pausadas a mano (`detalle: "pausa"`): no se escribió nada |
+| 503 | `apagada` | Sin `ALTAS`, sin `SALA_SECRETO` de 32 caracteres o más, con una variable de abajo mal escrita, sin la llave de Pollar, o con el piso de créditos (sin `APARTAR_PAGADO`) o las altas pausadas a mano (`detalle: "pausa"`): no se escribió nada |
 | 500 | `interno` | Un error nuestro |
 
-Las variables, en `[env.mainnet.vars]`: `ORGANIZADORA_SORTEOS` (3, de 1 a 10), `ORGANIZADORA_DIAS` (7, de 1 a 30) y `ORGANIZADORAS_DIA` (30, de 1 a 300), solo con dígitos; vacías valen lo que está entre paréntesis y mal escritas apagan la ruta y se anotan como `organizadoras`. El secreto va con `npx wrangler@4 secret put SALA_SECRETO --env mainnet` y, igual, en la sala. Sin ese secreto la ruta existe pero contesta `503 apagada`, y todo lo demás del portero queda como estaba. En testnet no existe.
+Con el cuerpo vacío (`{}`) contesta `400 forma`, que es como la sala mira, antes de cobrar, si el portero la atiende. Con `APARTAR_PAGADO` contesta `503 apagada` con `detalle: "sin-lugar"` si los créditos o la red no alcanzan para otro evento con sus premios (`{"premios":3}`, o los más que lleva si no se dice): el panel no ofrece pagar. Si alcanzan, el `400 forma` trae `lugar: true`, y la sala no recuerda ese sí.
+
+Las variables, en `[env.mainnet.vars]`: `ORGANIZADORA_SORTEOS` (3, de 1 a 10, y en `wrangler.toml` 1: un pago da un evento), `ORGANIZADORA_DIAS` (7, de 1 a 30) y `ORGANIZADORAS_DIA` (30, de 1 a 300), solo con dígitos; vacías valen lo que está entre paréntesis y mal escritas apagan la ruta y se anotan como `organizadoras`. El secreto va con `npx wrangler@4 secret put SALA_SECRETO --env mainnet` y, igual, en la sala. Sin ese secreto la ruta existe pero contesta `503 apagada`, y todo lo demás del portero queda como estaba. En testnet no existe.
 
 ### `POST /v1/alta/organizadora/devuelto`
 
@@ -732,7 +735,7 @@ Lo que sigue nace apagado y vale solo en el portero de mainnet: en testnet sus v
   - Cada ganador con cuenta nueva, con el alta de quien ganó o admitido a mano: 50 al activarse y votar la línea (30 de la activación y 20 del voto de la línea), más lo que cobre el proveedor por abrir la línea y 15 del ingreso si nunca entró a Oficial.
   - Cada ganador que ya tenía cuenta y todavía no tiene la línea del dólar: 20 del voto de la línea, más lo que cobre el proveedor por abrirla.
   - Cada pago de un premio o retiro firmado con una cuenta de Google: 20.
-  - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 3 sorteos): 120, más 30 si la cuenta es nueva.
+  - Cada campaña que le da acceso sola a quien organiza (`ORGANIZADORA_SORTEOS`, hoy 1 sorteo): 40, más 30 si la cuenta es nueva.
   - Cada paquete pagado en dólares (la venta por unidad, de 1 a 50 sorteos por pago, prendida desde el 13 de diciembre de 2026): 40 por sorteo del paquete, más 30 si la cuenta es nueva.
   - Cada paquete pagado con el saldo de la cuenta de Google, fuera de una compra con QR (apagado hoy en el sitio, sin `VITE_PAGO_CON_SALDO`): 20 de la firma del pago, más lo del paquete.
   - Cada compra con QR (apagada hoy, `COMPRAS_QR` en `"0"`): hasta 380 de la carga mientras la persona no pagó su primera compra con QR y hasta 150 desde ahí, más lo del paquete.

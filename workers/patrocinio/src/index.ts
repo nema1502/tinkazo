@@ -109,7 +109,7 @@ import { atenderPagoClasico } from "./pagos-ruta";
 import { type PorteroDePagos, armarPorteroDePagos, pagosPrendidos, vueltaDeAlarma } from "./pagos-servicio";
 import { UsoDePagos } from "./pagos-uso";
 import { Planes } from "./plan";
-import { type Pollar, pollarDe } from "./pollar";
+import { ESPERA_CREDITOS_MS, type Pollar, pollarDe } from "./pollar";
 import { PorIp, cupoPorHora } from "./por-ip";
 import { RpcRed } from "./red";
 import { type AccionAlta, type AccionCompra, type AccionPago, type PedidoAlta, PuertaAltas, atenderAlta, atenderCarga, memoriaEnAjustes } from "./rutas-altas";
@@ -287,6 +287,8 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     // Lo que vale plata se escribe todo o nada: `transactionSync` del objeto.
     this.sql = { exec: (consulta, ...enlaces) => sql.exec(consulta, ...enlaces), transaccion: (fn) => ctx.storage.transactionSync(fn) };
     this.cupos = new Cupos(this.sql);
+    // Lo apartado para quien pagó su evento, solo con su variable: apagado no crea ninguna tabla.
+    if (!this.cupos.usarApartado(segunSusTablas(leerConfig(env), this.cupos.eventos.listos()).apartar)) console.error(JSON.stringify({ evento: "error-config", faltaAltas: ["tablas-apartado"] }));
     // Con el contrato del sorteo de la configuración: las filas vivas sin contrato (de antes de `sellos_llave.contrato`) lo toman.
     this.tablasLlave = crearTablasDeLlave(this.sql, { contrato: leerConfig(env).contractId, registrar });
     this.rentaLista = crearTablaDeRenta(this.sql, registrar);
@@ -757,7 +759,7 @@ export class Patrocinio extends DurableObject<EnvPortero> {
     const duenoDeLlave = (cuenta: string): string | null => (this.tablasLlave.sinCierre ? null : duenoDeLaCuenta(this.sql, cuenta));
     // Un lector por RPC, para volver a probar un sello con la llave que entró tarde con otro RPC de la lista (paquete D).
     const redesSueltas = cfg.rpcUrls.map((url) => new RpcRed([url]));
-    this.portero = new Portero(cfg, this.cupos, red, this.firmante, cuentaPatrocinadoraDe(this.env), () => Date.now(), () => void this.programar(), registrar, planes, sorteadora, duenoDeLlave, redesSueltas);
+    this.portero = new Portero(cfg, this.cupos, red, this.firmante, cuentaPatrocinadoraDe(this.env), () => Date.now(), () => void this.programar(), registrar, planes, sorteadora, duenoDeLlave, redesSueltas, async () => this.pollar?.creditosPronto(ESPERA_CREDITOS_MS) ?? { ok: false }, (ahora) => this.puerta?.prometidoAparte(ahora) ?? 0);
     if (cfg.red === "mainnet") {
       // El último saldo de créditos vive en los ajustes: si el objeto arranca de nuevo con Pollar caído, sigue valiendo sus 10 minutos.
       const pollar = pollarDe({ secreto: this.env.POLLAR_SECRETO, appId: cfg.pollarAppId, fetch: (u, i) => fetch(u, i), registrar, memoriaCreditos: memoriaEnAjustes(this.cupos) });
@@ -1348,11 +1350,11 @@ export class Patrocinio extends DurableObject<EnvPortero> {
    * `POST /v1/patrocinio/pago` (solo mainnet): la comisión de la red de un pago de premio o de un retiro. Cualquier error que se
    * escape sale como 500 `interno`, con `pudoSalir` según el hash del sobre: verdadero solo si ese pago sigue reservado o enviado.
    */
-  async pagoClasico(forma: FormaDePago, xdr: string): Promise<Respuesta> {
+  async pagoClasico(forma: FormaDePago, xdr: string, evento: string | null = null): Promise<Respuesta> {
     try {
       await this.obtener();
       if (!this.pagos) return { estado: 503, cuerpo: { motivo: "apagado", forma, detalle: "config", pudoSalir: false } };
-      return await this.pagos.procesar(forma, xdr);
+      return await this.pagos.procesar(forma, xdr, evento);
     } catch (e) {
       registrar("error-interno", { donde: "pago-clasico", error: e instanceof Error ? e.name : "desconocido" });
       return { estado: 500, cuerpo: { motivo: "interno", pudoSalir: this.pagos?.pudoSalir(xdr) ?? false } };
@@ -1392,6 +1394,12 @@ export class Patrocinio extends DurableObject<EnvPortero> {
       registrar("error-interno", { donde: "organizadora", error: e instanceof Error ? e.name : "desconocido" });
       return { estado: 500, cuerpo: { motivo: "interno" } };
     }
+  }
+
+  /** Si hoy se le puede cobrar otro evento a una empresa (`APARTAR_PAGADO`). Lo mira la sala antes de cobrar. */
+  async cabeOtroEvento(premios?: number): Promise<boolean> {
+    await this.obtener();
+    return this.puerta ? this.puerta.cabeOtroEvento(premios) : true;
   }
 
   /** `POST /v1/alta/organizadora/devuelto` (solo mainnet): si la inscripción de un evento se devolvió. Solo lee. El secreto ya lo miró el Worker. */
@@ -1718,7 +1726,8 @@ export default {
     // El acceso de quien organiza una campaña, también solo en mainnet y con el secreto de la sala: va antes del resto de `/v1/alta/`
     // porque no es una ruta del navegador (sin origen, sin sesión de Pollar), y si no atiende, sigue de largo al 404 de siempre.
     if (url.pathname === "/v1/alta/organizadora" && env.RED === "mainnet") {
-      const r = await atenderOrganizadora(request, leerConfig(env), env.SALA_SECRETO, (pedido) => objeto.organizadora(pedido));
+      const cfg = leerConfig(env);
+      const r = await atenderOrganizadora(request, cfg, env.SALA_SECRETO, (pedido) => objeto.organizadora(pedido), cfg.apartar ? (premios) => objeto.cabeOtroEvento(premios) : undefined);
       if (r) return r;
     }
     // La pregunta de solo lectura de la sala, con el mismo secreto: si la inscripción de un evento se devolvió.
@@ -1768,7 +1777,7 @@ export default {
     // Los pagos de premios y retiros, también solo en mainnet y con alguna forma prendida: si no, la ruta no existe y el pedido
     // sigue de largo hasta el 404 del final, como siempre.
     if (url.pathname === "/v1/patrocinio/pago" && env.RED === "mainnet") {
-      const r = await atenderPagoClasico(request, leerConfig(env), pagoClasicoPorIp, (forma, xdr) => objeto.pagoClasico(forma, xdr));
+      const r = await atenderPagoClasico(request, leerConfig(env), pagoClasicoPorIp, (forma, xdr, evento) => objeto.pagoClasico(forma, xdr, evento));
       if (r) return r;
     }
 

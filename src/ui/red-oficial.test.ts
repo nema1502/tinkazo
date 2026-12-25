@@ -14,7 +14,7 @@ import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
 const CUENTA = "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H";
 const LIBERA = Date.UTC(2026, 11, 1);
 
-const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false, sinSaldo: false, practicar: vi.fn(() => true) }));
+const h = vi.hoisted(() => ({ estado: null as unknown, consultas: 0, cobro: true, sinChequeo: false, sinSaldo: false, caro: false, sinModulo: false, traba: null as Promise<void> | null, practicar: vi.fn(() => true) }));
 
 vi.mock("./wallet-ui", () => ({ canAnchor: () => true, claveDeSellar: () => "freeze", currentSession: () => ({ address: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H" }) }));
 vi.mock("./modo-ui", () => ({ practicarEnPrueba: () => h.practicar() }));
@@ -34,6 +34,10 @@ vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false, enStand: () => false 
 vi.mock("../stellar/grifo", () => ({ grifoDisponible: () => false }));
 vi.mock("../stellar/cobro-oficial", () => ({ cobroPorUso: () => h.cobro, redPrincipalConPollar: () => !h.sinSaldo }));
 vi.mock("../stellar/wallet-lite", () => ({ activeWallet: () => null, xlmBalance: async () => 0 }));
+vi.mock("../stellar/evento-pagado", async (orig) => {
+  const real = await orig<typeof import("../stellar/evento-pagado")>();
+  return { ...real, siLoPago: (...a: Parameters<typeof real.siLoPago>) => (h.sinModulo ? Promise.reject(new Error("sin-modulo")) : real.siLoPago(...a)) };
+});
 vi.mock("../stellar/chequeo-red", async (orig) => {
   const real = await orig<typeof import("../stellar/chequeo-red")>();
   const verde: Diagnostico = {
@@ -59,6 +63,7 @@ vi.mock("../stellar/chequeo-red", async (orig) => {
   return { ...real, chequearRed: async () => ({
       ...verde,
       ...(h.sinSaldo ? { nivel: "rojo", caso: "sin-saldo", casos: [{ caso: "sin-saldo", nivel: "rojo" }], pagador: "propio", saldoXlm: 0.01 } : {}),
+      ...(h.caro ? { nivel: "rojo", caso: "costo-alto", casos: [{ caso: "costo-alto", nivel: "rojo" }], costoXlm: 0.6, rojoXlm: 0.33 } : {}),
       sinChequeo: h.sinChequeo,
       hora: Date.now(),
     }),
@@ -70,6 +75,7 @@ vi.mock("../stellar/patrocinador", async (orig) => {
     ...real,
     estadoDelPatrocinio: async (g: string) => {
       h.consultas++;
+      await h.traba;
       const estado = h.estado as EstadoDelPatrocinio;
       // Como el de verdad: cada respuesta se avisa a la página.
       document.dispatchEvent(new CustomEvent("tinkazo:patrocinio", { detail: { cuenta: g, estado } }));
@@ -111,6 +117,9 @@ beforeEach(async () => {
   h.sinChequeo = false;
   h.practicar.mockClear();
   h.sinSaldo = false;
+  h.caro = false;
+  h.sinModulo = false;
+  h.traba = null;
   r = await import("./red");
   sellar.mockClear();
   r.iniciarRed({ sellar });
@@ -250,6 +259,54 @@ describe("el chequeo de fondo con el cobro por uso apagado (VITE_ALTA sin prende
 
 // Al final del archivo: cada prueba deja su página escuchando, y esta cambia lo que se sabe de la cuenta con la página quieta.
 describe("contando el evento entero como uno", () => {
+  /** Lo que dice el servicio de una cuenta con un evento de empresa pagado, o sin él. */
+  const conEmpresa = (empresa?: unknown): EstadoDelPatrocinio => {
+    const e = conEvento(true) as Extract<EstadoDelPatrocinio, { rige: "portero" }>;
+    return { ...e, oficial: { ...e.oficial, evento: { ...e.oficial?.evento, empresa } } } as EstadoDelPatrocinio;
+  };
+
+  // Las pruebas de antes dejan su módulo escuchando en la misma página, y también pinta la caja: cada una espera a la suya.
+  it("una noche cara, con un evento de empresa pagado: avisa y deja sellar", async () => {
+    h.caro = true;
+    h.estado = conEmpresa({ cierres: 4 });
+    await hayListaYMira();
+    await vi.waitFor(() => expect(caja().textContent).toContain("Hoy sellar cuesta más de lo normal, pero se puede."), { timeout: 4000, interval: 20 });
+    await vi.waitFor(() => expect(r.hayAccionDeRed()).toBe(false), { timeout: 4000, interval: 20 });
+  });
+
+  it("una noche cara, sin él: la caja roja sale antes del toque, como siempre", async () => {
+    h.caro = true;
+    h.estado = conEmpresa();
+    await hayListaYMira();
+    await vi.waitFor(() => expect(caja().dataset.caso).toBe("costo-alto"), { timeout: 4000, interval: 20 });
+    await vi.waitFor(() => expect(r.hayAccionDeRed()).toBe(true), { timeout: 4000, interval: 20 });
+  });
+
+  it("una noche cara, si recién después se sabe que lo pagó, la caja roja se va sola con la página quieta", async () => {
+    h.caro = true;
+    h.estado = conEmpresa({ cierres: 4 });
+    // El servicio tarda más que el tope: la caja no lo espera.
+    let soltar: () => void = () => undefined;
+    h.traba = new Promise((listo) => (soltar = listo));
+    await hayListaYMira();
+    await vi.waitFor(() => expect(r.hayAccionDeRed()).toBe(true), { timeout: 10_000, interval: 20 });
+    expect(caja().dataset.caso).toBe("costo-alto");
+    soltar();
+    await vi.waitFor(() => expect(caja().textContent).toContain("Hoy sellar cuesta más de lo normal, pero se puede."), { timeout: 4000, interval: 20 });
+    await vi.waitFor(() => expect(r.hayAccionDeRed()).toBe(false), { timeout: 4000, interval: 20 });
+  });
+
+  it("una noche cara, si no se puede saber si lo pagó, la caja roja sale igual antes del toque", async () => {
+    h.caro = true;
+    h.sinModulo = true;
+    h.estado = conEmpresa({ cierres: 4 });
+    // Sin ese módulo no se le pregunta nada al servicio: se espera la caja, y no una consulta.
+    (document.getElementById("names") as HTMLElement).append(document.createElement("span"), document.createElement("span"));
+    document.dispatchEvent(new CustomEvent("tinkazo:sesion", { detail: CUENTA }));
+    await vi.waitFor(() => expect(caja().dataset.caso).toBe("costo-alto"), { timeout: 4000, interval: 20 });
+    await vi.waitFor(() => expect(r.hayAccionDeRed()).toBe(true), { timeout: 4000, interval: 20 });
+  });
+
   it("si el servicio se queda sin lugar con la página quieta, la caja lo dice y la tecla pasa a Prueba. Con lugar otra vez, se va", async () => {
     h.estado = conEvento(true);
     await hayListaYMira();

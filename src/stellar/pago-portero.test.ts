@@ -153,6 +153,8 @@ describe("lo que contesta el pago", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/json" });
     expect(JSON.parse(String(init.body))).toEqual({ forma: "premio", xdr: "SOBRE" });
+    await pedirElPago(URL_DEL_PORTERO, "retiro", "SOBRE", { fetch: f, evento: "evento-uno" });
+    expect(JSON.parse(String((f.mock.calls[1] as unknown as [string, RequestInit])[1].body))).toEqual({ forma: "retiro", xdr: "SOBRE", evento: "evento-uno" });
   });
 
   it("pedirElPago con un corte es que no contestó", async () => {

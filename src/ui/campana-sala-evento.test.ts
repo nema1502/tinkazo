@@ -222,6 +222,16 @@ describe("sin un sí de la sala que diga lo mismo, no se ofrece pagar", () => {
     });
   }
 
+  it("con el premio en mano se pregunta por un evento sin premios en dólares", async () => {
+    const m = mundo();
+    conCobro(m);
+    const preguntados: number[] = [];
+    m.deps.salaLista = async (premios) => (preguntados.push(premios), true);
+    const p = nuevoPanel(m);
+    await eligiendo(m, p, borradorDe({ ...EN_MANO, aforo: 150 }));
+    expect(preguntados).toEqual([0]);
+  });
+
   it("Probar de nuevo, con la sala ya de acuerdo, sigue al cobro", async () => {
     const m = mundo();
     const c = conCobro(m, { estado: { listas: true, evento: null } });

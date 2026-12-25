@@ -299,6 +299,39 @@ describe("un premio pagado", () => {
   });
 });
 
+describe("el premio de una campaña, que viaja como un retiro", () => {
+  it("suelta uno de los que se apartaron para ese evento, y un retiro común no suelta nada", async () => {
+    const m = await montar();
+    const org = delLibro(m);
+    const cuenta = org.publicKey();
+    expect(m.cupos.usarApartado({ evento: 60, premio: 50, gente: 24, firma: 10, cierres: 4, topeRed: 150_000_000 })).toBe(true);
+    m.cupos.otorgar({ usuario: `cuenta:${cuenta}`, cuenta, origen: "campana", ref: "campana:evento-uno", sorteos: 1, dias: 10 }, m.estado.ahora);
+    m.cupos.apartado?.anotar("evento-uno", 3, true, m.estado.ahora);
+    const quedan = () => (m.cupos.apartado?.premiosDe(cuenta, m.estado.ahora) ?? 0) / 50;
+    const mandar = async (monto: string, evento?: string) => {
+      const t = retiro(org, { monto });
+      expect(await m.p.procesar("retiro", t.xdr, evento), monto).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+      m.uso.cerrar(t.hash, "ok", 200);
+      return t;
+    };
+    await mandar("3.0000000");
+    expect(quedan()).toBe(3);
+    const t = await mandar("4.0000000", "evento-uno");
+    expect(quedan()).toBe(2);
+    // El mismo pago otra vez es el mismo premio.
+    await m.p.procesar("retiro", t.xdr, "evento-uno");
+    expect(quedan()).toBe(2);
+    await mandar("5.0000000", "evento-dos");
+    expect(quedan()).toBe(2);
+  });
+
+  it("apagado, decir el evento no cambia nada del pago", async () => {
+    const m = await montar();
+    expect(await m.p.procesar("retiro", retiro(delLibro(m)).xdr, "evento-uno")).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    expect(m.sql.exec("SELECT name FROM sqlite_master WHERE name = 'envios_empresa'").toArray()).toEqual([]);
+  });
+});
+
 describe("el premio sin los 0,50 no sale", () => {
   it("(ataque) un premio con un solo pago, como el que armaba el sitio antes, se rechaza sin tocar la red ni reservar nada", async () => {
     const m = await montar();

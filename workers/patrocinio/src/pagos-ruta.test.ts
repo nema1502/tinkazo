@@ -64,6 +64,16 @@ describe("cuándo existe la ruta", () => {
     expect(e.vistos).toEqual([["retiro", "AAAA"]]);
   });
 
+  it("pasa de qué campaña es el premio, y uno que no se entiende es como no decirlo", async () => {
+    for (const [evento, llega] of [["evento-uno", "evento-uno"], [undefined, null], [7, null], ["Mal Escrito", null], ["a".repeat(60), null]] as const) {
+      const vistos: unknown[] = [];
+      const llamar = async (...x: unknown[]): Promise<Respuesta> => (vistos.push(x), { estado: 200, cuerpo: {} });
+      const r = await atenderPagoClasico(pedido(JSON.stringify({ forma: "retiro", xdr: "AAAA", evento })), prendida, new PorIp(), llamar);
+      expect(r?.status).toBe(200);
+      expect(vistos).toEqual([["retiro", "AAAA", llega]]);
+    }
+  });
+
   it("el OPTIONS contesta 204 con las cabeceras de CORS del sitio", async () => {
     const r = await correr(pedido(null, { metodo: "OPTIONS" }));
     expect(r?.estado).toBe(204);

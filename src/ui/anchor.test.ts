@@ -1685,6 +1685,44 @@ describe("el costo del sello de verdad (antes de firmar o de entregarlo)", () =>
     }
   });
 
+  it("en mainnet, una noche cara deja sellar un evento de empresa pagado hasta 0,9 XLM, y a nadie más", async () => {
+    h.red.name = "mainnet";
+    h.red.friendbotUrl = null;
+    const f = porteroDeMentira("portero");
+    const { wallet, firmar, deshacer } = pollarParaElPortero();
+    const { olvidarElEstado } = await import("../stellar/patrocinador");
+    const evento = (empresa?: unknown, lugar = true) => ({ prendida: true, horas: 12, tandas: 4, premios: 50, abierto: null, usa: [{ hasta: 50, usa: 1 }, { hasta: 300, usa: 2 }], cortesia: 0, lugar, tope: { quedan: 9, max: 12, faltaMs: null }, ...(empresa ? { empresa } : {}) });
+    const deSiempre = f.getMockImplementation() as (...a: unknown[]) => Promise<Response>;
+    const contesta = (empresa?: unknown, lugar = true): void => {
+      olvidarElEstado();
+      f.mockImplementation(async (...a: unknown[]) => {
+        const r = await deSiempre(...a);
+        if (!String(a[0]).includes("/cupo")) return r;
+        return responder(200, { ...((await r.json()) as object), oficial: { acceso: true, sorteos: { quedan: 1, proximoVence: null }, evento: evento(empresa, lugar) } });
+      });
+    };
+    try {
+      h.wallet = wallet;
+      h.seal.mockImplementation(async () => txSimulada("8000000"));
+      for (const [empresa, lugar] of [[undefined, true], [{ cierres: 4, falta: "red" }, false]] as const) {
+        contesta(empresa, lugar);
+        expect(nombre((await sellar(argsConPortero())).error)).toBe("CostoAlto");
+      }
+      expect(firmar).not.toHaveBeenCalled();
+      // Con lugar para este sello, el aviso de que más tarde puede faltar red no lo frena.
+      contesta({ cierres: 4, falta: "red" });
+      const { r, error } = await sellar(argsConPortero());
+      expect(error).toBeUndefined();
+      expect(r?.txHash).toBe(HASH_FIRMADA);
+      contesta({ cierres: 4 });
+      h.seal.mockImplementation(async () => txSimulada("9500000"));
+      expect(nombre((await sellar(argsConPortero())).error)).toBe("CostoAlto");
+      expect(firmar).toHaveBeenCalledTimes(1);
+    } finally {
+      deshacer();
+    }
+  });
+
   it("con un costo normal no pasa nada raro: sella como siempre", async () => {
     h.wallet = pollar();
     const { pasos, r } = await sellar();

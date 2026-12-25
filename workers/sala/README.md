@@ -801,6 +801,10 @@ arriba, y `503 sin-portero` si el portero no la atiende con su secreto: la sala 
 `400 forma`, que no escribe nada (apagado contesta `503`, con otro secreto `401`, y el de antes no tiene la ruta). Que sí atiende
 se recuerda un minuto. Con cualquier otra respuesta el panel no ofrece pagar.
 
+La pregunta puede traer `{"premios":3}`, los premios en dólares de esa campaña (cero con el premio en mano), y la sala se los pasa al
+portero. Si el portero aparta lo de quien pagó y hoy no cabe otro evento así, contesta `503 {"error":"sin-lugar"}`: reintentar no lo
+arregla, y el panel lleva a escribir a Tinkazo. Un sí del portero que trae `lugar` no se recuerda.
+
 **Lo que dice el panel con un borrador de cuentas.** El panel de quien organiza toma el borrador, pero no ofrece pagar ni le
 pregunta nada a la sala. Cuando la red dice que no está pagado, dice Esta campaña ya no se activa sola, con la línea Armala de
 nuevo y la gente se anota con Google, y el botón Armarla de nuevo, que suelta el borrador y lleva al armador. Con la bandera de
