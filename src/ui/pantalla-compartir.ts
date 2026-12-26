@@ -1,5 +1,6 @@
 import "../iconos.css";
 import "./pantalla-compartir.css";
+import "../compartir.css";
 import { esc } from "../dom";
 import { getLang, textos, type Lang } from "../idioma";
 import { copiarTexto } from "./copiar-texto";
@@ -44,6 +45,7 @@ export type FotosEnCamino = { [Cual in keyof Fotos]: Promise<Blob | null> };
 export type Canal = "native" | "whatsapp" | "copy";
 
 export interface ParaCompartir {
+  tarjetas?: { rotulo: string; preparar: () => ParaCompartir }[];
   /** La línea y, si hay, el enlace en el renglón de abajo. */
   mensaje: string;
   /** Lo que copia Copiar enlace: el enlace, o los de las partes de un evento. Vacío si no hay ninguno. */
@@ -231,6 +233,9 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
   const aMano = q<HTMLInputElement>(".pco-a-mano");
   const aviso = q<HTMLElement>(".pco-aviso");
 
+  let selector: HTMLSelectElement | undefined;
+  let copiarMensaje: HTMLButtonElement | undefined;
+  let version = 0;
   const direcciones: string[] = [];
   let mandar: File | null = null;
   let paraBajar: File | null = null;
@@ -253,6 +258,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     aviso.appendChild(linea);
   };
 
+  const marcas = new Set<() => void>();
   /** Un ícono que ya hizo lo suyo lo muestra un momento, en su lugar. */
   const marcarHecho = (b: HTMLButtonElement, rotulo: string): void => {
     const icono = b.querySelector("i") as HTMLElement, texto = b.querySelector("span") as HTMLElement;
@@ -262,11 +268,14 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     icono.dataset.ico = "listo";
     texto.textContent = rotulo;
     decir(rotulo);
-    setTimeout(() => {
+    const quitar = (): void => {
+      if (!marcas.delete(quitar)) return;
       delete b.dataset.hecho;
       icono.dataset.ico = antes.icono;
       texto.textContent = antes.texto;
-    }, LO_QUE_DURA_EL_AVISO);
+    };
+    marcas.add(quitar);
+    setTimeout(quitar, LO_QUE_DURA_EL_AVISO);
   };
 
   /** Una foto para la pantalla. */
@@ -293,6 +302,10 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
 
   /* Un segundo toque mientras la hoja está abierta haría fallar al primero: se espera a que termine, o a que el plazo la dé por ida. */
   let ocupada = false;
+  const ocupar = (si: boolean): void => {
+    ocupada = si;
+    if (selector) selector.disabled = si;
+  };
   let intento = 0;
   let soltar: () => void = () => undefined;
 
@@ -302,10 +315,10 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
    */
   const intentarLaHoja = async (datos: ShareData): Promise<boolean> => {
     const este = ++intento;
-    ocupada = true;
+    ocupar(true);
     const hoja = hojaConPlazo(datos, () => {
       if (intento !== este) return;
-      ocupada = false;
+      ocupar(false);
       verVertical(false);
     });
     soltar = hoja.soltar;
@@ -336,7 +349,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       if (mandar) pedirLaFoto(pegar);
       return alAbrirWhatsapp(abrirWhatsapp(mensaje), pegar);
     }
-    ocupada = true;
+    ocupar(true);
     const desde = Date.now();
     try {
       const copiada = !!mandar && !esCelular() && (await copiarFoto(mandar));
@@ -351,7 +364,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       }
       alAbrirWhatsapp(abrirWhatsapp(mensaje), copiada);
     } finally {
-      ocupada = false;
+      ocupar(false);
     }
   };
 
@@ -362,17 +375,21 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     if (await intentarLaHoja(datos)) await mandarPorLaWeb();
   };
 
-  const alCopiar = async (): Promise<void> => {
+  const alCopiar = async (boton = copiarB, texto = enlace): Promise<void> => {
+    const actual = version;
     aMano.hidden = true;
     saleElEnlace();
     // Adentro del diálogo: lo de afuera no se puede seleccionar mientras está abierto.
-    if (await copiarTexto(enlace, dlg)) {
-      marcarHecho(copiarB, cad(lang, "copied"));
+    const ok = await copiarTexto(texto, dlg);
+    if (actual !== version) return;
+    if (ok) {
+      marcarHecho(boton, cad(lang, "copied"));
       p.alCompartir?.("copy");
       return;
     }
-    // Sin portapapeles: el enlace queda a la vista, ya elegido, para copiarlo a mano.
-    aMano.value = enlace;
+    // Sin portapapeles: el texto queda a la vista, ya elegido, para copiarlo a mano.
+    aMano.setAttribute("aria-label", cad(lang, boton === copiarB ? "cmpCopiarEnlace" : "cmpMensaje"));
+    aMano.value = texto;
     aMano.hidden = false;
     aMano.select();
   };
@@ -448,6 +465,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       alCompartir: (canal) => p.alCompartir?.(canal), decir: (texto) => decir(texto, true), reabrir: () => abrirPantallaDeCompartir({ ...p, alAbrir: "video" }, lang),
     });
   }, sinVideo);
+  const espera = caja.innerHTML;
   void (async () => {
     let listo: ParaCompartir;
     try {
@@ -460,7 +478,50 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
       }
       return;
     }
-    ({ mensaje, enlace, alt = "", alMandar: saleElEnlace = saleElEnlace } = listo);
+    if (!dlg.isConnected) return;
+    const tarjetas = listo.tarjetas;
+    if (tarjetas?.length) {
+      const elegir = selector = document.createElement("select");
+      elegir.className = "pco-a-mano";
+      elegir.setAttribute("aria-label", cad(lang, "cmpElegirFoto"));
+      elegir.add(new Option(cad(lang, "cmpGrupo")));
+      for (const t of tarjetas) elegir.add(new Option(t.rotulo));
+      ve.before(elegir);
+      copiarB.insertAdjacentHTML("afterend", opcion("data-mensaje", "copiar", cad(lang, "cmpMensaje")));
+      const copiar = copiarMensaje = q<HTMLButtonElement>("[data-mensaje]");
+      alTocar(copiar, () => void alCopiar(copiar, mensaje));
+      elegir.addEventListener("change", () => {
+        const tarjeta = tarjetas[elegir.selectedIndex - 1];
+        intento++;
+        for (const quitar of marcas) quitar();
+        decir("");
+        dlg.classList.remove("pco-pegar");
+        verVertical(false);
+        verLaBajada(false);
+        frenado = null;
+        mandarB.dataset.ico = "compartir";
+        q("[data-mandar] span").textContent = cad(lang, "cmpMandar");
+        mandar = paraBajar = vertical = null;
+        mandarB.disabled = bajarB.disabled = historiaB.disabled = copiarB.disabled = copiar.disabled = true;
+        ve.hidden = aMano.hidden = true;
+        aMano.value = "";
+        for (const x of [mandarB, copiarB]) x.removeAttribute("aria-describedby");
+        caja.setAttribute("aria-busy", "true");
+        caja.innerHTML = espera;
+        for (const url of direcciones.splice(0)) URL.revokeObjectURL(url);
+        void mostrar(tarjeta?.preparar() ?? listo, !!tarjeta);
+      });
+    }
+    await mostrar(listo, false);
+  })();
+
+  async function mostrar(listo: ParaCompartir, individual: boolean): Promise<void> {
+    const actual = ++version, inicio = intento;
+    const vigente = (): boolean => actual === version && dlg.isConnected;
+    dlg.classList.toggle("pco-individual", individual);
+    if (copiarMensaje) copiarMensaje.hidden = !individual;
+    copiarB.hidden = individual;
+    ({ mensaje, enlace, alt = "", alMandar: saleElEnlace = () => undefined } = listo);
     const pedirLasTres = () => {
       const pedidas = listo.fotos();
       const plazo = esperar(PLAZO_DE_LAS_FOTOS).then(() => null);
@@ -474,23 +535,24 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     laDeBajar = primeras[1];
     // Las otras dos llegan después, sin frenar a nadie: cada botón se prende con la suya. Si no salió la del chat, la que no lleva QR
     // es la que se ve y la que se manda: el mensaje ya trae el enlace.
-    mandar = (await laDeMandar) ?? (await laDeBajar);
+    const primera = (await laDeMandar) ?? (await primeras[1]);
     // Tocaron Ver el video: hasta que esté su pantalla se sigue esperando. Con la foto y su Mandar, mandarían la foto creyendo que es el video.
     if (p.alAbrir === "video") await Promise.race([montado, esperar(PLAZO_DEL_VIDEO)]);
-    // Si se cerró mientras tanto, no hay nada que pintar.
-    if (!dlg.isConnected) return;
+    // Otra elección o una ventana cerrada dejan sin efecto todas las fotos en camino.
+    if (!vigente()) return;
+    mandar = primera;
     caja.innerHTML = "";
     caja.removeAttribute("aria-busy");
     if (mandar) ponerFoto(mandar, "pco-png");
     else sinFoto();
     const queBaja = laDeBajar.then((f) => {
-      if (!f || !dlg.isConnected) return;
+      if (!f || !vigente()) return;
       paraBajar = f;
       if (mandar) ponerFoto(f, "pco-png pco-png-bajar");
       bajarB.disabled = false;
     });
     void laVertical.then((f) => {
-      if (!f || !dlg.isConnected) return;
+      if (!f || !vigente()) return;
       vertical = f;
       ponerFoto(f, "pco-png pco-png-vertical");
       historiaB.disabled = false;
@@ -498,13 +560,13 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     // Un premio que salió en silueta llegó con la pantalla todavía abierta: las tres se hacen de nuevo, una sola vez, y entran juntas. Si ya se
     // tocó algún botón no se cambian: la que se ve es la que se mandó. Si algo falla, queda la que ya estaba.
     void (async () => {
-      if (!(await Promise.all(primeras)).every(Boolean) || !(await listo.tarde?.(dlg)) || intento) return;
+      if (!(await Promise.all(primeras)).every(Boolean) || !vigente() || !(await listo.tarde?.(dlg)) || inicio !== intento) return;
       const nuevas = (await Promise.all(pedirLasTres())).filter((f) => f !== null), [m, b, v] = nuevas;
       // Con la ventana ya cerrada no se crean direcciones nuevas: nadie las soltaría.
-      if (!m || !b || !v || intento || !dlg.isConnected) return;
+      if (!m || !b || !v || inicio !== intento || !vigente()) return;
       const imagenes = nuevas.map((f, i) => imagenDeLaFoto(f, ["pco-png", "pco-png pco-png-bajar", "pco-png pco-png-vertical"][i] as string));
       await Promise.allSettled(imagenes.map(async (img) => img.decode()));
-      if (intento || !dlg.isConnected) return;
+      if (inicio !== intento || !vigente()) return;
       [mandar, paraBajar, vertical] = [m, b, v];
       caja.replaceChildren(...imagenes);
     })().catch(() => undefined);
@@ -513,6 +575,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
     const soloLaFoto = p.alAbrir === "mandar" && !enlace;
     mandarB.disabled = soloLaFoto && !mandar;
     if (mandarB.disabled) decir(cad(lang, "cmpSinFoto"), true);
+    if (copiarMensaje) copiarMensaje.disabled = !individual;
     copiarB.disabled = !enlace;
     // Sin enlace no hay qué copiar: quedan dos íconos, y no uno que no hace nada.
     copiarB.hidden = !enlace;
@@ -546,7 +609,7 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
         alBajar();
       }
     }
-  })();
+  }
 
   document.body.appendChild(dlg);
   abierto = dlg;
