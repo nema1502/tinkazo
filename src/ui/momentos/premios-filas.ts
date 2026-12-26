@@ -183,7 +183,7 @@ const campo = (id: string): HTMLInputElement | null => {
 };
 
 const llenar = (clave: string, datos: Record<string, string | number>): string =>
-  Object.entries(datos).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), t(clave));
+  t(clave).replace(/\{(\w+)\}/g, (marca, nombre: string) => Object.hasOwn(datos, nombre) ? String(datos[nombre]) : marca);
 
 /** Lo que dice la página cuando no se pueden sumar más ganadores: cuántas personas hay, o hasta dónde llega la red. */
 function textoDelTope(personas: number): string {
@@ -436,7 +436,7 @@ export function armarLasFilas(antesDe: HTMLElement, deshacer: Array<() => void>)
         menos.disabled = apagado || (f.cuantos <= 1 && total <= 1);
         if (quieto && !apagado) menos.setAttribute("aria-disabled", "true");
         else menos.removeAttribute("aria-disabled");
-        // El tacho lleva su palabra a la vista, debajo del dibujo y en 14 px: solo el tacho se ensancha lo que pida la palabra.
+        // El tacho lleva su palabra a la vista, debajo del dibujo y en 14 px.
         const palabra = tacho ? t("momSacarCorto") : "";
         if (menos.textContent !== palabra) menos.textContent = palabra;
       }
