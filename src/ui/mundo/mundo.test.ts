@@ -83,6 +83,7 @@ async function armar(lista: readonly string[] = [], conMundo = true, antesDeLaMe
   const momentos = await import("../momentos/momentos");
   momentos.montarMomentos();
   const mundo = await import("./mundo");
+  await (await import("./al-llegar")).bajarLoDeAlSellar();
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   if (lista.length) await escribir(lista);
   if (conMundo) mundo.montarMundo(acciones);

@@ -63,6 +63,7 @@ async function armar(conMundo = true): Promise<typeof import("./mundo")> {
   const momentos = await import("../momentos/momentos");
   momentos.montarMomentos();
   const mundo = await import("./mundo");
+  await (await import("./al-llegar")).bajarLoDeAlSellar();
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   if (conMundo) mundo.montarMundo(acciones);
   (await import("../stand-sala")).initStandSala();

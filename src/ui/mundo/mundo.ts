@@ -31,7 +31,9 @@ import { bytesToHex } from "../../protocol/quicknet";
 import { parseNames } from "../participants";
 import { esDeUnaCampana } from "./de-campana";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
-import { montarParada } from "./parada";
+// La hoja del micro viaja con el lugar, en su orden de siempre: la parada llega después (`al-llegar.ts`).
+import "../espera-viva/micro/micro.css";
+import { montarParada } from "./al-llegar";
 import { DORMIR_MS } from "../vitrina/en-vivo";
 import { engancharElEvento } from "../../evento-ahora/enganche";
 import { ANCHA, boton, decir, delPie, enElStand, enLaCompu, nodo, olvidarLosTextos, pum, unCuadro, volverAEscribir } from "./piezas";
@@ -49,6 +51,7 @@ import { cerrarLumaOArchivo, crearVentana, dejarPasar, hayVentana, oirLasVentana
 
 /** El botón del sonido llega junto con la herramienta, o no llega ninguno de los dos (#852). */
 export { sonidoAMano } from "../sonido-a-mano";
+export { conLoQueSeVeYa } from "./al-llegar";
 
 /**
  * La pantalla del mundo (#773), detrás de `?mundo=1` (`bandera.ts`): la herramienta es un lugar. El juego elegido es el fondo, la
@@ -203,13 +206,14 @@ function armar(op: Acciones): Armado | null {
   soltar.push(premios);
   const teclaDeSiempre = $("tecla");
   if (!teclaDeSiempre) return null;
-  const parada = montarParada(publicoCaja, { seVe: nadaLoTapa });
+  const parada = montarParada(publicoCaja, { seVe: nadaLoTapa, pedir });
   soltar.push(parada);
   const despues: Despues = montarDespues({
     hoja, escena, repisa, tecla: teclaDeSiempre, mover, pedir,
     otroJuego: () => paraVerOtraVez(() => juegos.ventana.abrir()),
     festejar: () => publico.festejar(24, 120),
     sinEscena: quedaLaPagina,
+    sumar: (suya) => ventanas.push(suya),
     stand: delStand?.DESPUES_EN_EL_STAND,
   });
   soltar.push(despues);
