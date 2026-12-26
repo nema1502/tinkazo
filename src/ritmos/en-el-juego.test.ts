@@ -51,19 +51,25 @@ it("Tocá para escuchar suena aunque el sonido y la música estén apagados, y e
   toggleSound();
   toggleMusic();
   document.body.insertAdjacentHTML("beforeend", '<button id="btn-music">Música: no</button>');
+  const sesion = { type: "auto" };
+  Object.defineProperty(navigator, "audioSession", { value: sesion, configurable: true });
   try {
     expect([isMuted(), musicOn()]).toEqual([true, false]);
     pedirRitmo("saya");
     const espera = esperarElToque();
     // Todavía no: es el toque el que los prende.
     expect([isMuted(), musicOn()]).toEqual([true, false]);
+    expect(sesion.type).toBe("auto");
     document.querySelector<HTMLButtonElement>("dialog button")!.click();
     expect([isMuted(), musicOn()]).toEqual([false, true]);
+    // También con el iPhone en silencio.
+    expect(sesion.type).toBe("playback");
     expect(document.getElementById("btn-music")!.textContent).toBe("Música: sí");
     expect([localStorage.getItem("tinkazo.muted"), localStorage.getItem("tinkazo.musica")]).toEqual(["1", "0"]);
     await espera;
   } finally {
     localStorage.clear();
+    delete (navigator as unknown as Record<string, unknown>)["audioSession"];
   }
 });
 

@@ -368,8 +368,8 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
 
   const encabezado = doc.createElement("header");
   const w = (doc.defaultView ?? window) as unknown as { AudioContext?: unknown; webkitAudioContext?: unknown; OfflineAudioContext?: unknown };
-  // El aviso sale solo cuando este navegador de verdad no puede tocar la pieza: sin contexto de audio o sin armarla.
-  const hayAudio = !!(w.AudioContext || w.webkitAudioContext) && !!w.OfflineAudioContext;
+  // El aviso sale solo cuando este navegador de verdad no puede tocar: sin contexto de audio o, en la mesa por juego, sin cómo armar la pieza.
+  const hayAudio = !!(w.AudioContext || w.webkitAudioContext) && (!o.mesa || !!w.OfflineAudioContext);
   const otro: IdiomaEscucha = o.lang === "en" ? "es" : "en";
   encabezado.innerHTML = `<h1>${t("titulo")}</h1><p class="para">${t("ritmosPara")}</p><p class="nota"><a class="idioma" href="?escucha=1${o.mesa ? "&amp;mesa=1" : ""}&amp;lang=${otro}" lang="${otro}">${t("otroIdioma")}</a></p>${hayAudio ? "" : `<p class="aviso-sin-audio">${t("sinAudio")}</p>`}`;
   raiz.append(encabezado);
