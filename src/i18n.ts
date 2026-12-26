@@ -2511,9 +2511,18 @@ export const T: Record<Lang, Dict> = {
     jgRocketsN: "Carrera de cohetes",
     jgRuleT: "La regla de todos",
     jgRuleB: "Ningún juego elige. Reciben el ganador ya fijado y lo cuentan. Por eso la misma ronda del faro dibuja siempre la misma carrera, con el mismo juego y la misma duración: el azar de la animación sale del número del faro, no del reloj. Y si hay varios premios, el juego los anuncia a todos: mostrar uno de tres sería mentir sobre lo que acaba de pasar.",
+    // --- La viñeta de los juegos (`src/games/vineta/`): la despedida de quien se va, cuántos siguen y las palabras dibujadas.
+    vinChau: (n: string) => `¡Chau, ${n}!`,
+    vinSiguen: (n: number) => (n === 1 ? "Sigue 1" : `Siguen ${n}`),
+    vinNam: "¡ÑAM!",
+    vinUy: "¡UY!",
     // --- La tarjeta de "cómo se juega", antes de cada juego. Sin signos de
     // exclamación: explica, no relata.
     gcKicker: "Cómo se juega",
+    // Lo que dice cada una de las tres imágenes de la tarjeta (`src/games/vineta/principio.ts`).
+    gcHacemos: "Esto hacemos",
+    gcTeVas: "Así te vas",
+    gcGanas: "Así ganás",
     gcHonest: "El ganador ya salió del número público. El juego solo lo cuenta.",
     gcHonestOrden: "El orden ya salió del número público. El juego solo lo cuenta.",
     gcOrdenGeneral: "El orden completo sale al final.",
@@ -6107,8 +6116,16 @@ export const T: Record<Lang, Dict> = {
     jgRocketsN: "Rocket race",
     jgRuleT: "The rule they all follow",
     jgRuleB: "No game picks anyone. They receive the winner already set and tell the story. That is why the same beacon round always draws the same race, with the same game and duration: the animation's chance comes from the beacon's number, not from the clock. And when there are several prizes, the game announces them all: showing one of three would lie about what just happened.",
+    // --- The comic panel in the games (`src/games/vineta/`).
+    vinChau: (n: string) => `Bye, ${n}!`,
+    vinSiguen: (n: number) => `${n} left`,
+    vinNam: "YUM!",
+    vinUy: "YIKES!",
     // --- The "how to play" card, before each game.
     gcKicker: "How to play",
+    gcHacemos: "What we do",
+    gcTeVas: "How you leave",
+    gcGanas: "How you win",
     gcHonest: "The winner already came from the public number. The game only tells the story.",
     gcHonestOrden: "The order already came from the public number. The game only tells the story.",
     gcOrdenGeneral: "The full order appears at the end.",

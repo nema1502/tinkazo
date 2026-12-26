@@ -7,6 +7,7 @@ import { ALTO, ASIENTO, crearGente, posar, type ComoPosa, type Distancia, type G
 import type { Postura } from "./gente/poses";
 import { hash } from "./ids";
 import type { Motor3D } from "./motor";
+import type { PiezaSuya } from "../vineta/camara-3d";
 import { TOPE, conMuneco, type Moldes } from "./toborochi-3d-moldes";
 import { aMundo, bajada, fiestaEn, seLlevaLaMirada, suave, type EntradaToborochi, type FlorE } from "./toborochi-3d-mapa";
 
@@ -50,6 +51,8 @@ export interface GenteDelArbol {
   caja(i: number): { x: number; arriba: number; abajo: number; z: number } | null;
   /** Dónde está parada cada persona, hacia dónde mira y cuánto mide, en el mundo del dibujo. */
   donde(i: number): { x: number; y: number; z: number; giro: number; alto: number } | null;
+  /** Su muñeco solo, y dónde tiene la cara, en el mundo de la escena: para verlo de cerca en la viñeta. Null si va sin muñeco. */
+  piezaDe(i: number): { pieza: PiezaSuya; cara: Vector3 } | null;
   /** Si el colibrí ya la había elegido: con varios premios, las primeras llegan al golpe de oro. */
   deOro(i: number): boolean;
   /** Delante de todo lo que baja en el último cuadro, en el mundo del dibujo. Sin nadie en el aire, menos infinito. */
@@ -196,6 +199,12 @@ export function crearGenteDelArbol(motor: Motor3D, mundo: Group, g: Geo, D: numb
     donde: (i) => {
       const c = caja(i);
       return c && { x: c.x, y: c.pies, z: c.z, giro: c.giro, alto: c.alto };
+    },
+    piezaDe(i) {
+      const q = donde[i];
+      if (!q || !caja(i)) return null;
+      const { sala: s, j } = q;
+      return { pieza: { malla: s.malla, recortar: () => s.recortar(j) }, cara: new Vector3().setFromMatrixPosition(s.agarre(j, "cabeza", mA)).applyMatrix4(s.malla.matrixWorld) };
     },
     deOro: (i) => caja(i)?.oro === true,
     adelante: () => enElAire,

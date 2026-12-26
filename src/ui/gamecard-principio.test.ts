@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+import { existsSync, statSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CARD_SECONDS, showGameCard, type PlacaDelLugar } from "./gamecard";
+import { setLang } from "../i18n";
+import { CADA, imagenesDelPrincipio, LAS_ESPERA_MS, type Tarjeta } from "../games/vineta/principio";
+import type { Game } from "../state";
+
+/** La tarjeta de cómo se juega con sus tres imágenes, y cuándo queda la de siempre. */
+const bajan = { como: "bien" as "bien" | "mal" | "nunca", pedidas: [] as string[] };
+class Imagen {
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  set src(x: string) {
+    bajan.pedidas.push(x);
+    if (bajan.como !== "nunca") queueMicrotask(() => (bajan.como === "bien" ? this.onload : this.onerror)?.());
+  }
+}
+beforeEach(() => {
+  // Cada prueba empieza sin nada bajado.
+  vi.resetModules();
+  bajan.pedidas = [];
+  bajan.como = "bien";
+  vi.stubGlobal("Image", Imagen);
+});
+afterEach(() => {
+  setLang("es");
+  vi.unstubAllGlobals();
+  document.querySelectorAll(".game-card").forEach((x) => x.remove());
+  document.body.style.overflow = "";
+});
+
+const abrir = (juego: Game = "race", o: { premios?: number; orden?: boolean; stand?: boolean; placa?: PlacaDelLugar } = {}) => {
+  const card = showGameCard(juego, 12, o.premios ?? 1, 0, undefined, "", undefined, o.orden ?? false, undefined, o.stand ?? false, true, true, o.placa);
+  return { card, caja: document.querySelector<HTMLElement>(".gc-caja") as HTMLElement };
+};
+/** Todo lo que la tarjeta hace por su cuenta ya pasó. */
+const reposo = (): Promise<void> => new Promise((r) => setTimeout(r, LAS_ESPERA_MS + 250));
+
+describe("las tres imágenes de la tarjeta", () => {
+  it("con un premio van las tres, cada una con su renglón, y la regla queda abajo", async () => {
+    const { card, caja } = abrir();
+    await vi.waitFor(() => expect(caja.querySelectorAll(".gc-principio img")).toHaveLength(3), 3000);
+    expect([...caja.querySelectorAll(".gc-principio span")].map((x) => x.textContent)).toEqual(["Esto hacemos", "Así te vas", "Así ganás"]);
+    expect(caja.querySelector(".gc-principio")?.nextElementSibling?.className).toBe("gc-regla");
+    expect(caja.querySelector(".gc-regla")?.id).toBe("gc-regla");
+    expect(caja.classList.contains("gc-con-principio")).toBe(true);
+    // Entran de a una y las tres quedan juntas antes de que la tarjeta se vaya.
+    expect([...caja.querySelectorAll<HTMLElement>(".gc-principio li")].map((x) => x.style.animationDelay)).toEqual(["0.0s", "0.9s", "1.8s"]);
+    expect(2 * CADA + 0.5).toBeLessThan(CARD_SECONDS);
+    card.hide();
+  });
+  it("en inglés también", async () => {
+    setLang("en");
+    const { card, caja } = abrir();
+    await vi.waitFor(() => expect(caja.querySelectorAll(".gc-principio span")).toHaveLength(3), 3000);
+    expect([...caja.querySelectorAll(".gc-principio span")].map((x) => x.textContent)).toEqual(["What we do", "How you leave", "How you win"]);
+    card.hide();
+  });
+  for (const como of ["mal", "nunca"] as const) it(`si ${como === "mal" ? "alguna no baja" : "tardan"}, queda la tarjeta de siempre, sin hueco`, async () => {
+    bajan.como = como;
+    const { card, caja } = abrir(), antes = caja.innerHTML;
+    await vi.waitFor(() => expect(bajan.pedidas).toHaveLength(3), 3000);
+    await reposo();
+    expect(caja.innerHTML).toBe(antes);
+    expect(caja.className).toBe("gc-caja");
+    card.hide();
+  });
+  it("en un orden de turnos, en un stand, con varios premios y en un juego que no las tiene, la de siempre", async () => {
+    for (const [juego, o] of [["race", { orden: true }], ["race", { stand: true }], ["race", { premios: 3 }], ["race", { placa: { lugar: 2, total: 3, yaGanaron: [] } }], ["wheel", {}]] as const) {
+      const { card, caja } = abrir(juego, o), antes = caja.innerHTML;
+      await reposo();
+      expect(caja.innerHTML, `${juego} ${JSON.stringify(o)}`).toBe(antes);
+      card.hide();
+      document.querySelectorAll(".game-card").forEach((x) => x.remove());
+    }
+    expect(bajan.pedidas).toEqual([]);
+  });
+  it("si se juega otro, las del primero no quedan", async () => {
+    const { card, caja } = abrir();
+    card.update("wheel");
+    await reposo();
+    expect(caja.querySelector(".gc-principio")).toBeNull();
+    card.hide();
+  });
+});
+
+describe("los archivos de las imágenes", () => {
+  const una: Tarjeta = { juego: "race", premios: 1, orden: false, stand: false };
+  it("cada juego que dice tenerlas las tiene, en los dos temas, y ninguna pesa más de 14 KB", () => {
+    for (const noche of [true, false]) {
+      const cuales = imagenesDelPrincipio(una, noche) as readonly string[];
+      expect(new Set(cuales).size).toBe(3);
+      for (const x of cuales) {
+        const archivo = new URL(`../../public${x}`, import.meta.url);
+        expect(existsSync(archivo), x).toBe(true);
+        expect(statSync(archivo).size, x).toBeLessThanOrEqual(14 * 1024);
+      }
+    }
+  });
+  it("sin una tercera propia para ese caso no van", () => {
+    expect(imagenesDelPrincipio({ ...una, premios: 2 }, true)).toBeNull();
+    expect(imagenesDelPrincipio({ ...una, orden: true }, true)).toBeNull();
+    expect(imagenesDelPrincipio({ ...una, stand: true }, true)).toBeNull();
+    expect(imagenesDelPrincipio({ ...una, juego: "sapo" }, true)).toBeNull();
+  });
+});

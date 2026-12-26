@@ -132,7 +132,7 @@ export function crearJuego<P, E>(def: DefJuego<P, E>, anf: Anfitrion = anfitrion
       return { w: p.w, h: p.h, k: p.k, zona: { x0: 0, y0: p.top, x1: p.w, y1: p.bottom }, placaBajo: S.placaBajo(ganadores.length) };
     };
 
-    const guion = crearGuion<Kit>(plan.guion);
+    const guion = crearGuion<Kit>(plan.guion, def.calla ? (quien, hora) => def.calla?.(k, plan, escena as E, quien, hora) === true : undefined);
     // Con `sinAnuncio` y un solo premio, la caja del relator se vacía al coronar y queda vacía hasta el final: el cartel dice quién
     // gana. Una línea que esperaba en la cola ya no sale. Con varios, lo mismo si el cartel los escribe a todos juntos
     // (`renglonesJuntos`): repetirlos abajo tapaba la escena.

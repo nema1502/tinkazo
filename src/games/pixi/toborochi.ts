@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from "pixi.js";
 import { musicHold } from "../../music";
-import { paceFactor } from "../../state";
+import { currentPace, motionReduced, paceFactor } from "../../state";
 import { formasDesde, nivelDeTodos, pideCara, type Formas, type Nivel } from "../nombres";
 import { INK, anchoMarcador, crearJuego, hashDe, planNombres, textoMarcador, type Caja, type DefJuego, type Kit, type Lanzador, type PlanNombres } from "./kit";
 import { enchufar3D, entradaBase } from "../tres/enchufe";
@@ -9,6 +9,10 @@ import { Etiquetas3D, type QuienEtiqueta } from "../tres/etiquetas-pixi";
 import type { Montaje3D, Pantalla3D, Vista3D } from "../tres/tipos";
 import { capasDeFlores } from "../tres/toborochi-3d-copa";
 import { bajada, entradaVacia, type EntradaToborochi, type FlorE } from "../tres/toborochi-3d-mapa";
+import { relatoQueCede } from "../llamas/carrera-relato";
+import { cuantosSiguen, despedida, palabraDibujada, sigueEn } from "../vineta/chau";
+import type { Vineta } from "../vineta/reglas";
+import { crearVineta, type VinetaDibujada } from "../vineta/vista";
 import { latidosFoco } from "./foco";
 import { anfitrionTinkazo, type Anfitrion } from "./kit/anfitrion";
 import { mountPixi } from "./stage";
@@ -19,6 +23,7 @@ import { carrilesDe, lugarDeQuienNoSalio, lugaresEnLaRonda } from "./toborochi-b
 import { personas } from "./toborochi-personas";
 import { aguantanEn, seLeenLosDeArriba, seNombran, seVanEn, sueltaEn } from "./toborochi-salida";
 import { TEXTOS } from "./toborochi-textos";
+import { lugarEnElToborochi, vinetasDelToborochi } from "./toborochi-vineta";
 
 /**
  * El Toborochi: la escena.
@@ -109,6 +114,8 @@ interface Escena {
   tFichas: number;
   /** Si en un celular los nombres del final van con la inicial del apellido (`conInicialAlFinal`). Null hasta que haga falta saberlo. */
   conInicial: boolean | null;
+  /** La viñeta de quien queda colgando de un hilo, y cómo se guarda la caja del relator mientras tanto. */
+  vineta: { dibujo: VinetaDibujada; capa: Container; cuales: readonly Vineta[]; estira: number; relato: (cede: boolean) => void } | null;
 }
 
 /* ---------------------------------------------------------------- la flor */
@@ -440,7 +447,7 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       raiz, g, suelo, ramas, flores: [], aire, remolino, colibri, alas, capaChips: new Container(), chips: new Map(),
       tCorona: previa?.tCorona ?? null, sacudidas: previa?.sacudidas ?? new Set(), musica: previa?.musica ?? false, ramaFin: [], sinBlur: previa?.sinBlur ?? false,
       formas: planNombres(k.nombres as string[]), nivel: 3, rejilla: { cols: 1, rows: 1, cap: 1, colW: 100, rowH: 30, x: 0, y: 0 }, puesto: [], nubes,
-      v3: null, entrada3: null, ronda: [], alFinal: [], aLosPies: [], carril: [], sonoFiesta: previa?.sonoFiesta ?? false, et3: null, tFichas: 0, conInicial: null,
+      v3: null, entrada3: null, ronda: [], alFinal: [], aLosPies: [], carril: [], sonoFiesta: previa?.sonoFiesta ?? false, et3: null, tFichas: 0, conInicial: null, vineta: previa?.vineta ?? null,
     };
     esc.ramaFin = Array.from({ length: d.dis.ramas }, (_, r) => Math.max(...d.lugar.map((l, i) => (l.rama === r ? (d.tCae[i] as number) : -Infinity))));
     pintarSuelo(esc, S.dark);
@@ -487,6 +494,12 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     if (esc.et3) esc.et3.poner(orden.map((i) => fichaDe(k, esc, i, 0)), () => ({ x: p.w / 2, y: p.h / 2, alto: 10 }));
     if (esc.et3 && p.retrato && d.arriba.length > 2) for (const i of d.arriba) esc.et3.ancho(fichaApretada(k, d, esc, i));
     else for (const i of orden) chipDe(k, esc, i).visible = false;
+    esc.vineta ??= laVineta(k, d);
+    if (esc.vineta) {
+      S.hud.addChild(esc.vineta.capa);
+      const contador = anchoMarcador(textoMarcador(k.txt("marcadorQuedan"), d.n, { de: k.txt("marcadorDe"), cuantos: d.n }), S.u());
+      esc.vineta.dibujo.medir(lugarEnElToborochi(g, p, d.n, contador, k.letra("nombre")), p);
+    }
     // Para el auditor de emoción: la flor de quien gana, entera, en la pantalla de ese cuadro.
     S.ganadorEn(() => {
       if (esc.v3) {
@@ -758,9 +771,24 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
       en.premios = t >= d.tColibri0 ? d.ganan.length : 0;
       en.luz = luzDelArbol(d, t, latidos, tau >= 0);
       en.apaga = suave((t - d.tPico) / 0.22) * (tau >= 0 ? 1 - suave(tau / 0.35) : 1);
+      if (e.vineta) en.vineta = { marcos: e.vineta.dibujo.marcos(t * e.vineta.estira), preparar: t * e.vineta.estira < (e.vineta.cuales[0]?.abre ?? 0) };
       e.v3.frame(en);
     }
+    if (e.vineta) {
+      const reloj = t * e.vineta.estira;
+      e.vineta.dibujo.cuadro(reloj, e.v3?.vinetas?.() ?? SIN_VIVAS, (i) => {
+        const c = e.v3?.pantallaDe(i);
+        return c ? { x: c.x, y: c.y + 0.4 * c.alto } : null;
+      });
+      e.vineta.relato(!k.coronado && !!e.vineta.dibujo.en(reloj));
+    }
     nombres(k, d, e, g, t, fase, pos, nombradas, pc);
+  },
+
+  // Mientras se ve de cerca a quien cuelga de su hilo, el relator no nombra a otra persona.
+  calla(_k, _plan, e, quien, t) {
+    const v = e.vineta?.dibujo.en(t * e.vineta.estira);
+    return !!v && !v.pasos.some((p) => p.quien === quien);
   },
 
   // La palabra de la sala («¿SERÁ ANA?»), en cada visita del colibrí: arriba, entre las que quedan, sin tapar a ninguna, ni el
@@ -800,6 +828,23 @@ const definicion = (tres?: Montaje3D<EntradaToborochi>): DefJuego<Datos, Escena>
     return { duras, centro: p.retrato ? { x: xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length), y: arribaDeLaEscena(k) } : { x: pie.x, y: pie.y } };
   },
 });
+
+const SIN_VIVAS: ReadonlySet<string> = new Set();
+/** La viñeta de esta ronda, o null si nadie queda colgando. */
+function laVineta(k: Kit, d: Datos): Escena["vineta"] {
+  const estira = paceFactor(), cuales = vinetasDelToborochi(d, currentPace(), estira);
+  if (!cuales.length) return null;
+  const capa = new Container(), corto = planNombres(k.nombres as string[]).formas, nombre = (i: number): string => corto[i]?.[2] ?? k.nombres[i] ?? "", pasos = cuales.flatMap((v) => v.pasos);
+  const dibujo = crearVineta(capa, cuales, {
+    texto: (s, estilo) => k.S.text(s, estilo), cara: (i) => k.figura(i), nombre,
+    despide: (paso) => despedida(nombre(paso.quien), k.idioma, { quien: paso.quien, lista: k.nombres, premios: k.ganadores.length, sigue: sigueEn(pasos, paso.t) }),
+    palabra: (clave) => palabraDibujada(clave, k.idioma), siguen: () => cuantosSiguen(d.n, k.idioma), fondo: k.S.dark ? 0x6b3b78 : 0xc2e2f5,
+    letraMinima: () => k.letra("nombre"), quieto: motionReduced(),
+  });
+  const relato = relatoQueCede(document.querySelector<HTMLElement>(".commentary"));
+  k.S.onCleanup(() => relato(false));
+  return { dibujo, capa, cuales, estira, relato };
+}
 
 /** Arriba de la escena, debajo de la barra: donde la palabra de la sala no tapa a las finalistas. */
 const arribaDeLaEscena = (k: Kit): number => {
@@ -942,10 +987,11 @@ function nombresEn3D(k: Kit, d: Datos, e: Escena, t: number, fase: string, quien
     const q = vista.pantallaDe(cual);
     return q ? { x: q.x, y: Math.max(k.S.top(), q.y) + (sentada(cual) ? 0.62 * q.alto + alto : 0.05 * q.alto), alto: q.alto } : null;
   };
+  const vineta = e.vineta?.dibujo.caja();
   const caras = carasACuidar(d.n, quienes, finales).map((i) => CARA + i);
   for (let j = 0; j < fijas.length; j++) caras.push(FALSA + j);
   const et3 = e.et3 as Etiquetas3D;
   if (Math.abs(t - e.tFichas) > 0.5) et3.olvidar();
   e.tFichas = t;
-  et3.poner(fichas, donde, caras, t, (cual) => (cual >= CARA ? cual - CARA : undefined));
+  et3.poner(fichas, donde, caras, t, (cual) => (cual >= CARA ? cual - CARA : undefined), vineta ? [vineta] : []);
 }

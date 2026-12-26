@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { writeStory } from "../../src/games/drama";
 import { TEXTOS_CARRERA } from "../../src/games/llamas/carrera-textos";
 import { alfabetico, planCarrera, RECTA } from "../../src/games/llamas/carrera-show";
+import { vinetasDeLaCarrera } from "../../src/games/llamas/carrera-salida";
 import { nombresDelJuego } from "../../src/games/nombres";
 import { formaDe } from "../../src/games/llamas/carrera-forma";
 import { filaDeRango } from "../../src/games/llamas/carrera-caminata";
@@ -27,7 +28,7 @@ const filasDelGrupo = (d, W, H) => {
   const signo = subfilasDe(d, grupo.forma, (p) => grupo.filaDeLugar[d.orden.rango(p)], cuerpo).signo;
   return { forma: grupo.forma, filaDeLugar: grupo.filaDeLugar, filasDeHoy: deHoy.filas, signo };
 };
-const lib = { planCarrera, alfabetico, sembrar, azarDe, textos: TEXTOS_CARRERA, writeStory, select, listHash, filasDelGrupo, filaDeRango, victimaDelTropiezo, paresDelTropiezo, CUERPO };
+const lib = { planCarrera, alfabetico, sembrar, azarDe, textos: TEXTOS_CARRERA, writeStory, select, listHash, filasDelGrupo, filaDeRango, victimaDelTropiezo, paresDelTropiezo, vinetasDeLaCarrera, CUERPO };
 
 /** Una ronda del auditor. `op` va a `planCarrera` (por ejemplo `{ senuelos: false }`, la carrera de antes de la marcha pareja). */
 function ronda(n, i, op = {}) {
@@ -35,6 +36,18 @@ function ronda(n, i, op = {}) {
   const plan = planCarrera(r.ctx, op);
   return { ...r, plan, o: observar(lib, plan, r.ctx) };
 }
+
+describe("la señal de la viñeta", () => {
+  it("hoy no hay a quién apostarle: solo se ve de cerca a quien para", () => {
+    for (let i = 1; i <= 20; i++) expect(ronda(18, i).o.senales.vineta).toEqual({ "la-tuvo": null });
+  });
+  it("si la llevara quien sigue corriendo, la señal lo ve", () => {
+    const r = rondaDe(lib, 18, 3), plan = planCarrera(r.ctx), d = plan.datos, otra = d.lanes.find((g) => g !== d.campeona);
+    const con = (quien) => observar({ ...lib, vinetasDeLaCarrera: () => [{ pasos: [{ t: d.tSalida + 1, quien }] }] }, plan, r.ctx).senales.vineta["la-tuvo"];
+    expect(con(d.campeona)).toEqual({ acierta: true, azar: 1 / d.lanes.length });
+    expect(con(otra)).toEqual({ acierta: false, azar: 1 / d.lanes.length });
+  });
+});
 
 describe("la lista y la semilla de la auditoría", () => {
   it("los nombres son únicos y ya son su forma corta, como los dice el relator", () => {

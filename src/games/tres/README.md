@@ -28,6 +28,7 @@ Por eso el 3D hereda la justicia, el ritmo y los auditores sin tocarlos: si en e
 | `escena.ts` | Cielo por tema (día y atardecer), luces, niebla, suelo, `esparcirPorHash`, `SombrasDeContacto`, `Rafagas` (polvo, chispas) y `PapelPicado`. | Nunca |
 | `figuras.ts` | `pieza`, `Geometrias`, `Materiales`, `Instancias` (200 iguales de una vez), `crearPersona`. | Nunca |
 | [`gente/`](gente/README.md) | La gente de la lista en 3D: `crearGente`, `posar`, `sostener`, y lo que lleva en la mano. Es la única manera de poner una persona en un juego. | Nunca |
+| [`../vineta/`](../vineta/) | La viñeta: alguien de cerca en un cuadro de historieta. En el 3D se enchufa con `motor.conVineta({ juego, luces, fondo, todas, retratar })`, donde `retratar(persona)` dice qué piezas son suyas y adónde mirar, y se pide en cada cuadro con `EntradaBase.vineta`. Qué marcos quedaron pintados lo dice `vista.vinetas()`: en los demás va el retrato. El modelo es `toborochi-3d.ts` con `pixi/toborochi-vineta.ts`. | Lo puro y `vista.ts`, sí. `camara-3d.ts`, nunca |
 | `fiesta.ts` | El contrato con la fiesta de quien ganó: dónde va la tarima, qué recibe quien gana, qué cae del cielo y qué hace tu mundo desde el golpe. | Nunca |
 | `fiesta/` | La fiesta: los pasos (`pasos.ts`, puro), la escena (`escena.ts`), el premio hecho objeto (`cosas.ts`), y cómo el juego se queda vivo cuando el estadio cierra (`huesped.ts`, `puente.ts`). | No (la usa el enchufe) |
 | `prueba.ts` | `compararPuestos`: la prueba de igualdad de posiciones 2D y 3D. | Solo en pruebas |

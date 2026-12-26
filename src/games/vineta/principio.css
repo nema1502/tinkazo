@@ -1,0 +1,16 @@
+/* Las tres imágenes de la tarjeta de cómo se juega (`principio-vista.ts`): esto hacemos, así te vas, así ganás. En una pantalla ancha, una al lado de la
+   otra. En un celular parado, una debajo de la otra con su renglón al lado. */
+.gc-principio { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 2vw, 32px); }
+.gc-principio li { display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.2vh, 14px); font-size: clamp(20px, min(2.4vw, 4.2vh), 46px); font-weight: 800; line-height: 1.1; animation: gc-una .4s cubic-bezier(.34, 1.56, .64, 1) both; }
+.gc-principio img { display: block; width: 100%; max-width: 58vh; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: clamp(12px, 2vh, 26px); border: clamp(3px, .5vh, 7px) solid #f6efe2; box-shadow: 0 clamp(4px, .8vh, 10px) 0 rgb(15 10 28 / .9); }
+.gc-principio span { text-wrap: balance; }
+@keyframes gc-una { from { opacity: 0; transform: translateY(18px) scale(.9); } }
+body .gc-con-principio .gc-nombre, body[data-mundo] .gc-con-principio .gc-nombre { font-size: clamp(38px, min(8vw, 10vh), 120px); }
+body .gc-con-principio .gc-regla, body[data-mundo] .gc-con-principio .gc-regla { font-size: clamp(18px, min(3vw, 3.4vh), 38px); font-weight: 700; }
+@media (max-width: 699px) and (orientation: portrait) {
+  .gc-principio { grid-template-columns: 1fr; gap: clamp(8px, 1.4vh, 14px); }
+  .gc-principio li { flex-direction: row; justify-content: flex-start; gap: 16px; text-align: left; font-size: clamp(20px, 6vw, 28px); }
+  .gc-principio img { width: auto; height: clamp(84px, 16.5vh, 150px); }
+}
+@media (prefers-reduced-motion: reduce) { .gc-principio li { animation: none; } }
+html[data-mov="apagado"] .gc-principio li { animation: none; }

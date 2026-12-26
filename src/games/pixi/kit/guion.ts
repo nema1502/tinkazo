@@ -50,7 +50,8 @@ export interface Guion<K> {
   tiradas(): number;
 }
 
-export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
+/** `calla`: si una línea que nombra a esa persona no se dice, cuando ya le toca. */
+export function crearGuion<K>(lineas: readonly LineaGuion<K>[], calla?: (quien: number, t: number) => boolean): Guion<K> {
   const cola = lineas
     .map((l, i) => ({ l, i }))
     .sort((a, b) => a.l.t - b.l.t || a.i - b.i);
@@ -67,7 +68,7 @@ export function crearGuion<K>(lineas: readonly LineaGuion<K>[]): Guion<K> {
         const p = cola[j];
         if (!p || p.l.t > t) break;
         const l = p.l;
-        if (l.texto === undefined) {
+        if (l.texto === undefined || (l.nombra !== undefined && calla?.(l.nombra, t))) {
           cola.splice(j, 1);
           if (l.hacer) ej.hacer(l.hacer);
           continue;

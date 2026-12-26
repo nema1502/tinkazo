@@ -6,6 +6,7 @@ import { showDeNoche } from "./tema-del-show";
 import { ofrece3D } from "./tres/ofrecidos";
 import { hasWebGL } from "./webgl";
 import { conSalida } from "../carga-con-salida";
+import { cargaOpcional } from "../carga-opcional";
 import { crearPaciencia, type Paciencia } from "../con-paciencia";
 import { juegoBase } from "./ediciones";
 
@@ -106,6 +107,8 @@ export function preloadGame(game: Game, people: number, prizes: number, nombres?
   precargarPista(g);
   if (!motorNuevo()) return;
   void precargarElMundo(g);
+  // Las tres imágenes de su tarjeta (`vineta/principio.ts`): si no bajan, la tarjeta es la de siempre.
+  void cargaOpcional(import("./vineta/principio-vista").then((m) => m.traerPrincipio({ juego: g, premios: prizes, orden: false, stand: false }, showDeNoche())));
   adelantarLaCarrera(g, nombres ?? laListaCerrada() ?? []);
   if (elUltimo?.g !== g) elUltimo = { g, nombres, paciencia: crearPaciencia(), espera: false };
   else elUltimo.nombres = nombres ?? elUltimo.nombres;

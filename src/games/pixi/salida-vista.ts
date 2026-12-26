@@ -9,6 +9,8 @@ import { DE_OTRA, INTOCABLE, LUZ_QUE_VIAJA, NOMBRE_SIN_COLOR, despegar, enViaje,
  * Dibuja cómo sale alguien (`salida.ts`): el haz de luz y la ficha grande de a quién le toca, el apagón del hecho, la luz que se va del
  * contador y el farolito que le queda encima para siempre. Va en la interfaz, arriba del 3D o del 2D del juego: cada quien está donde el juego
  * dice que se lo ve. Es la misma en el trompo, la piñata y el sapo, así quien la entendió en uno la entiende en los tres.
+ *
+ * El haz, el apagón y el farolito se van: los reemplazan la viñeta y la fila de `src/games/vineta/`, cuando cada uno de los tres pase a ellas.
  */
 export interface CuadroDeSalidas {
   /** La hora del juego. */

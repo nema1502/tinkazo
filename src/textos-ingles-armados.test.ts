@@ -92,9 +92,9 @@ describe("la carrera de llamas: quien se queda a descansar", () => {
     expect(en.pelEchoDos("Ana", "Beto", 3)).toBe("Ana and Beto lie down! 3 left.");
   });
 
-  it("el relator de la carrera, en cada variante", () => {
-    const { carEcha } = TEXTOS_CARRERA.en as unknown as { carEcha: (n: string, v: number) => string };
-    expect([0, 1, 2].map((v) => carEcha("Ana", v))).toEqual(["Ana stops for a picnic!", "Ana spreads a blanket!", "Ana sits down to eat!"]);
+  it("la despedida de quien se va, la misma en todos los juegos", () => {
+    expect((T.en.vinChau as (n: string) => string)("Ana")).toBe("Bye, Ana!");
+    expect((T.en.vinSiguen as (n: number) => string)(8)).toBe("8 left");
   });
 
   it("los tropiezos y los piques del comentario", () => {

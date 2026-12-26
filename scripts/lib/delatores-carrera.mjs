@@ -17,6 +17,8 @@
  *   otras finalistas.
  * - **las echadas** (`echa-*`): de dónde sale quien se echa (¿del fondo del
  *   grupo?) y si se echan en el orden de la lista.
+ * - **la viñeta** (`vineta`): a quién se vio de cerca y sigue corriendo. Hoy se ve de cerca solo a quien para, así que no hay nadie a quien
+ *   apostarle. El día que también la lleve quien aguanta, tiene que tocarle a la ganadora tanto como a cualquiera.
  * - **las tandas** (`tanda`, `porton`, `punta-corral`): la tanda de la
  *   ganadora, su lugar en el portón y quién fue la última en pasar.
  * - **la entrada a la recta** (`entrada`) y **la recta** (`recta-25`, `-50`,
@@ -103,7 +105,7 @@ const promedio = (xs) => xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
 export async function cargarCarrera({ raiz = process.cwd() } = {}) {
   const { runnerImport } = await import("vite");
   const cargar = async (ruta) => (await runnerImport(resolve(raiz, ruta), { configFile: false, logLevel: "silent" })).module;
-  const [show, kit, textos, drama, select, canonical, base, filas, forma, marcha, obstaculos, trayectorias, caminata, piedritas] = await Promise.all([
+  const [show, kit, textos, drama, select, canonical, base, filas, forma, marcha, obstaculos, trayectorias, caminata, piedritas, salida] = await Promise.all([
     cargar("src/games/llamas/carrera-show.ts"),
     cargar("src/games/pixi/kit/azar.ts"),
     cargar("src/games/llamas/carrera-textos.ts"),
@@ -118,6 +120,7 @@ export async function cargarCarrera({ raiz = process.cwd() } = {}) {
     cargar("src/games/llamas/carrera-trayectorias.ts"),
     cargar("src/games/llamas/carrera-caminata.ts"),
     cargar("src/games/llamas/carrera-piedritas.ts"),
+    cargar("src/games/llamas/carrera-salida.ts"),
   ]);
   return {
     planCarrera: show.planCarrera,
@@ -127,6 +130,8 @@ export async function cargarCarrera({ raiz = process.cwd() } = {}) {
     victimaDelTropiezo: piedritas.victimaDelTropiezo,
     paresDelTropiezo: piedritas.paresDelTropiezo,
     alfabetico: show.alfabetico,
+    /** A quién se ve de cerca y cuándo, en la viñeta (`vineta`). */
+    vinetasDeLaCarrera: salida.vinetasDeLaCarrera,
     sembrar: kit.sembrar,
     azarDe: kit.azarDe,
     textos: textos.TEXTOS_CARRERA,
@@ -587,6 +592,12 @@ export function observar(lib, plan, ctx) {
       medias["tiempo-dif"] = { v: ((acum.get(w) ?? 0) - promedio(otras.map((g) => acum.get(g) ?? 0))) / (Tfin - d.tSalida) };
       tiempos["tiempo-dif"] = Tfin;
     }
+
+    /* ------------------------------------------------------- la viñeta */
+    // Lo que se sabe después de cada una: a quién se vio de cerca y sigue en carrera, contra quienes siguen.
+    const vistas = (lib.vinetasDeLaCarrera?.(d, "normal", 1) ?? []).flatMap((v) => v.pasos);
+    senales.vineta = { "la-tuvo": apuesta(vistas.map((p) => p.quien), d.vivas(Tfin), w) };
+    tiempos.vineta = Math.min(Tfin, vistas.at(-1)?.t ?? Tfin);
 
     /* ------------------------------------------------------ las echadas */
     const ec = d.tiempos.echadas;
