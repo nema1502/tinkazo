@@ -1082,14 +1082,20 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     // cuenta con el trompo, sin repetirlo (con "¡GANA X!" debajo de "GANA X",
     // la pantalla decía dos veces lo mismo; revisión visual, 21 de octubre de 2026).
     say(T[getLang()].cTroWin(winnersLabel(names, winners), winners.length > 1), 1);
+    // El golpe de la cámara cae con el cartel: un acercamiento firme sobre el ganador que vuelve suave (docs/motores.md).
+    S.mark("golpe", cam.golpe(0.25, 0.6, 1.1).toFixed(3));
+    cam.shake(12 * S.u());
+  }
+
+  let acordePendiente = true;
+  function sonarCorona(): void {
+    if (!acordePendiente) return;
+    acordePendiente = false;
     beep(note(0), 0.7, "sine", 0.09);
     // La octava de arriba, con armónicos: la que reconstruye el grave en un parlante chico.
     beep(note(5), 0.6, "sawtooth", 0.04);
     fanfare();
     setTimeout(() => beep(note(17), 0.12, "triangle", 0.045), 520);
-    // El golpe de la cámara cae con el cartel: un acercamiento firme sobre el ganador que vuelve suave (docs/motores.md).
-    S.mark("golpe", cam.golpe(0.25, 0.6, 1.1).toFixed(3));
-    cam.shake(12 * S.u());
   }
   skipFn = (): void => {
     if (phase === "crown" || phase === "dead") return;
@@ -1212,7 +1218,7 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
           // Ya no cabecea nadie: esa línea se va, y queda el silencio de antes del cartel.
           pending = null;
           S.say("", 0.95);
-          if (tAll < T_SABE + 0.15) hum(note(12), 0.25, 0.01, 0.04);
+          if (tAll < T_SABE + 0.15) hum(note(12), 0.25, 0.02, 0.04);
         }
         // Con dos o tres premios, cada quien se nombra cuando su trompo sube. El primero, con el cartel.
         if (varios && winners.length <= 3) {
@@ -2011,7 +2017,11 @@ export async function trompoPixi(names: string[], winners: readonly number[], be
     // Con la cara nueva no va: cuántos choques llevan no dice quién sigue, y el relator los cuenta.
     duelText.text = phase === "duel" && !conMundo() ? `${t("cTroDuelLbl")} ${Math.min(clashHits, clashes.length)}/${clashes.length}` : "";
     duelText.visible = tAll < T_CABECEAN;
-    if (phase === "crown") crownUI.at(tAll - T_CROWN);
+    if (phase === "crown") {
+      // El primer cuadro del 3D puede tardar más que el ataque del acorde. Tocarlo recién al poner el cartel.
+      sonarCorona();
+      crownUI.at(tAll - T_CROWN);
+    }
     nombrarAQuienesGanan();
   }
 
