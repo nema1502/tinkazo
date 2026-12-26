@@ -3661,10 +3661,10 @@ function volverALaEscena(lugar: number | null): boolean {
 /** Con la pantalla del mundo la tecla dice Sortear y está ahí mismo: la nota no manda a buscar Sellar. */
 const sinNombrarLaTecla = (nota: string): string => (pantallaDelShow() ? nota.replace(/ (?:Para seguir|To go on), [^.]+\.$/, "") : nota);
 
-/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. */
-export function verATodos(): void {
-  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return;
-  volverALaEscena(null);
+/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. Devuelve `false` si iba y no se pudo abrir. */
+export function verATodos(): boolean {
+  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return true;
+  return volverALaEscena(null);
 }
 
 /** Verlo de nuevo: el juego de ese lugar, con quienes ganaron antes que él, y al final la escena de quien ganó. No sortea ni graba nada. */
@@ -5017,14 +5017,19 @@ alAcortar((ruta, c) => {
   void paintQr(cortoLink);
 });
 
+/** El resultado en grande de siempre, sin la escena del show. `no`: tampoco bajó. En un Amigo secreto no hay: mostraría el reparto. */
+export function abrirLaDeSiempre(no: () => void): void {
+  if (!esDeAmigo()) void conSalida(import("./pantalla"), (m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }), no);
+}
+
 /** El resultado en grande para el proyector, con el QR del comprobante (pantalla.ts). */
 export function mostrarGrande(): void {
   // Una ronda de ejemplo no tiene comprobante que mostrar, y uno en duda no se muestra hasta revisarlo. En un Amigo
   // secreto tampoco hay pantalla grande: mostraría el orden, y el orden es el reparto (issue #99, S5).
   if (enStand() || enDuda() || esDeAmigo()) return;
   contarCompartido("qr_big");
-  if (pantallaDelShow()) return verATodos();
-  void import("./pantalla").then((m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }));
+  if (pantallaDelShow() && verATodos()) return;
+  abrirLaDeSiempre(() => undefined);
 }
 
 /**

@@ -10,6 +10,7 @@ import { preguntaDeNoEsta } from "../resultado-ganadores";
 import { ts } from "../show/textos";
 import { quienesPuedenVolver, volvio, type Salida } from "./noche";
 import { boton, dibujar, nodo, unCuadro } from "./piezas";
+import { preguntarAca } from "./preguntar-aca";
 import { ponerEntero } from "./retratos";
 import { tx } from "./textos";
 import { crearVentana, type Ventana } from "./ventana";
@@ -40,23 +41,6 @@ export function conSuPremio(s: Salida, nivel: "chico" | "grande", clase: string)
   dibujar(cosa, premioSvg(s.premio.trim() ? cualPremio(s.premio, getLang()) : "sorpresa"));
   caja.append(figura, cosa);
   return caja;
-}
-
-/** Una pregunta en el lugar del botón que la abre (`caja` lo tiene adentro), con el foco en Cancelar: dos toques seguidos no pierden nada. */
-export function preguntarAca(caja: HTMLElement, b: HTMLButtonElement, dice: string, siDice: string, alSi: () => void): void {
-  const si = boton("ausente-btn si", "", `${b.id}-si`), no = boton("ausente-btn");
-  si.textContent = siDice;
-  no.textContent = t("ausenteNo");
-  si.addEventListener("click", alSi);
-  no.addEventListener("click", () => {
-    caja.classList.remove("mu-pregunta");
-    caja.replaceChildren(b);
-    b.focus({ preventScroll: true });
-  });
-  caja.classList.add("mu-pregunta");
-  caja.replaceChildren(nodo("p", "ausente-q", dice), si, no);
-  no.focus({ preventScroll: true });
-  caja.scrollIntoView?.({ block: "nearest" });
 }
 
 /** El panel para pagar los premios está puesto (`../pagos-resultado.ts`). */

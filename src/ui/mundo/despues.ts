@@ -1,15 +1,12 @@
 import "./despues.css";
-import { conLargo } from "../../dom";
 import { enEnsayo, enStand } from "../../ensayo-modo";
-import { nombresDeLosEquipos } from "../../equipos/etiquetas";
-import { nombresCortosDe } from "../../games/formas-de-nombre";
 import { getLang, t } from "../../i18n";
 import { isSecretSanta } from "../../modos/amigo";
 import { isTurnOrder } from "../../modos/turnos";
 import { cualPremio } from "../../premios-vivos/cual";
 import { premioSvg } from "../../premios-vivos/svg";
 import { app } from "../../state";
-import { comprobanteDeAhora, vaPrimeroCompartir, verATodos } from "../draw";
+import { abrirLaDeSiempre, comprobanteDeAhora, vaPrimeroCompartir, verATodos } from "../draw";
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "../foco-a-la-vista";
 import { secondsToRound } from "../freeze";
 import { CAMBIO_EL_DE_TODOS } from "../juego-por-premio";
@@ -18,15 +15,15 @@ import { listaBloqueada, parseNames } from "../participants";
 import { AVISO_SIN_CUENTA, sinCuentaElegido } from "../sin-cuenta";
 import { sinSelloAhora } from "../sin-sello-textos";
 import { pantallaDelShow, precargarElShow } from "../show/enganche";
-import { aQuienesSeReemplaza, avisoDeLaMesa, avisoDelReemplazo, botonDeSortearDeNuevo, CAMBIO_QUIEN_NO_ESTA, dichoDe } from "../quien-no-esta";
+import { aQuienesSeReemplaza, avisoDeLaMesa, avisoDelReemplazo, botonDeSortearDeNuevo, CAMBIO_QUIEN_NO_ESTA } from "../quien-no-esta";
 import { montarQuienVuelve } from "../quien-vuelve";
 import { ts } from "../show/textos";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
 import { laSalaMira } from "../tapa-la-sala";
 import { estadoDeLaCuenta } from "../wallet-ui";
-import { faltaComprobar, lasQueEntran, loQueSale, oirLaNoche, quienesPuedenVolver, recordarLaNoche, seEstaReponiendo, type Salida } from "./noche";
-import { animar, anunciar, boton, decir, dibujar, enDosPartes, enLaCompu, nodo, pum, REBOTE } from "./piezas";
-import { conSuPremio, montarPersona, type Persona } from "./persona";
+import { montarSalieron } from "./al-llegar";
+import { faltaComprobar, loQueSale, oirLaNoche, quienesPuedenVolver, recordarLaNoche, seEstaReponiendo } from "./noche";
+import { anunciar, boton, dibujar, enLaCompu, nodo, pum } from "./piezas";
 import { queToca, queVaAlLado, type AlLado, type Hace, type Lectura, type Toca } from "./toca";
 import { tx } from "./textos";
 import { crearVentana, hayVentana, type Ventana } from "./ventana";
@@ -37,7 +34,8 @@ import { crearVentana, hayVentana, type Ventana } from "./ventana";
  * tocó, y lo que falló se lee al lado de la tecla con las palabras que ya existen. Lo demás vive en Detalles.
  *
  * Lo de antes sigue en la página, escondido y con sus ids: la caja de la espera, los botones del resultado, Compartir. Acá no hay
- * otra manera de hacer nada, ni otra cuenta de quién ganó. Sin la bandera este archivo no baja.
+ * otra manera de hacer nada, ni otra cuenta de quién ganó. La fila de quienes ya salieron llega aparte
+ * (`al-llegar.ts`): sin ella, a quién le tocó se ve en Ver a todos. Sin la bandera este archivo no baja.
  */
 export interface Despues {
   ventanas: Ventana[];
@@ -52,16 +50,6 @@ export interface Despues {
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const seOfrece = (el: HTMLElement | null): el is HTMLElement => el !== null && el.style.display !== "none" && !el.hidden;
 const revelado = (): boolean => app.drawn !== null && $("winner-box")?.style.display === "block";
-/** Hasta cuántos premios cada quien va en grande, arriba del escenario. */
-const POCOS = 3;
-/** Y hasta cuántos se los ve a todos juntos, sin correr la repisa. */
-const VARIOS = 8;
-/** Y hasta cuántas entran en la compu en dos filas. */
-const EN_DOS_FILAS = 14;
-/** Los que entran en la repisa. A todos se los ve en Ver a todos. */
-const TOPE_DE_LA_REPISA = 30;
-/** Quien ganó ese premio no está (`../quien-no-esta.ts`). Los de un sorteo de antes ya no se tocan. */
-const falta = (s: Salida): boolean => !s.anterior && dichoDe(s.lugar) !== "";
 /** Lo que hay que tocar para guardar el sorteo: lo demás se guarda solo. */
 const FALTA_TOCAR = new Set(["aprobar", "error", "recuperar"]);
 /** Lo más que un toque espera a la escena de quien ganó, si todavía no bajó. Una red lenta llega: solo si no baja, o si no contesta nunca, lo muestra la página de siempre. */
@@ -138,6 +126,8 @@ export function montarDespues(op: {
   /** La escena de quien ganó no llegó: queda la página de siempre, con todo lo que sabe hacer. */
   sinEscena: () => void;
   pedir: () => void;
+  /** Una ventana que llegó con el lugar ya armado. */
+  sumar: (suya: Ventana) => void;
   stand?: DespuesEnElStand | undefined;
 }): Despues {
   const { hoja, escena, repisa, tecla, mover } = op;
@@ -157,26 +147,34 @@ export function montarDespues(op: {
   /** Lo que dice el botón del final de la demo: por dónde se entra lo sabe la página (`main.ts`). */
   const loDeLaDemo = (): string => document.querySelector(".demo-fin .cta-t")?.textContent?.trim() ?? "";
 
-  let bajando = false;
+  let bajando = false, noAbrio: typeof app.drawn = null;
+  /** Lo que dice Ver a todos si no es lo suyo: está abriendo, o no se pudo y se toca otra vez. */
+  const comoVa = (): string | null => (bajando ? tx("abriendo") : noAbrio !== null && noAbrio === app.drawn ? tx("noAbrio") : null);
   /**
    * Todos juntos, en su escena. Baja sola con la página quieta: si no llegó se la vuelve a pedir, y se abre en ese mismo toque.
-   * Mientras tanto el botón que se tocó dice que está abriendo, y lo demás sigue como estaba.
+   * Mientras tanto el botón que se tocó dice que está abriendo, y lo demás sigue como estaba. Si la escena está y le falta solo lo de
+   * varios ganadores, van en el resultado en grande de siempre, y el lugar no se toca.
    */
   const todos = (): void => {
-    if (pantallaDelShow()) return verATodos();
+    if (pantallaDelShow() && verATodos() !== false) return;
     if (bajando) return;
     const { drawn } = app;
     bajando = true;
+    noAbrio = null;
     anunciar(tx("abriendo"));
     op.pedir();
-    void Promise.race([precargarElShow(), new Promise<void>((r) => setTimeout(r, TOPE_DE_LA_ESCENA_MS))]).then(() => {
+    void Promise.race([precargarElShow().then(() => pantallaDelShow()?.loQueFalta?.()), new Promise<void>((r) => setTimeout(r, TOPE_DE_LA_ESCENA_MS))]).then(() => {
       bajando = false;
       if (fuera.signal.aborted) return;
       op.pedir();
       // Mientras bajaba se hizo otra cosa: ese toque ya no vale.
       if (app.drawn !== drawn || !revelado() || laSalaMira() || hayVentana()) return;
-      if (pantallaDelShow()) verATodos();
-      else op.sinEscena();
+      if (!pantallaDelShow()) return op.sinEscena();
+      if (verATodos() === false) abrirLaDeSiempre(() => {
+        noAbrio = drawn;
+        anunciar(tx("noAbrio"));
+        op.pedir();
+      });
     });
   };
 
@@ -206,7 +204,7 @@ export function montarDespues(op: {
     devolver: ["volver", "devolverALaLista", () => devolver()?.click()],
   };
   const queDice = (que: keyof typeof alLado, l: Lectura): string =>
-    (que === "otro" && botonDeSortearDeNuevo()) || (que === "guardar" ? l.lanzar.texto : que === "todos" && bajando ? tx("abriendo") : que === "todos" && l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : tx(alLado[que][1]));
+    (que === "otro" && botonDeSortearDeNuevo()) || (que === "guardar" ? l.lanzar.texto : que === "todos" && comoVa() !== null ? (comoVa() as string) : que === "todos" && l.varios ? l.clase === "turnos" ? tx("verElOrden") : ts("verTodos") : tx(alLado[que][1]));
   const vuelve = montarQuienVuelve(hoja);
   let ladoPintado = "";
   function pintarElLado(l: Lectura, vuelven: readonly string[]): void {
@@ -234,7 +232,7 @@ export function montarDespues(op: {
 
   let teclaPintada = "";
   function pintarLaTecla(l: Lectura): void {
-    const q: Toca = op.stand?.toca(l) ?? queToca(l), texto = bajando && q.hace === "todos" ? tx("abriendo") : q.hace === "btn-again-sin" && botonDeSortearDeNuevo() ? botonDeSortearDeNuevo() : "texto" in q.dice ? q.dice.texto : (q.hace === "demo" && loDeLaDemo()) || tx(q.dice.clave, { premio: q.dice.premio ?? "" });
+    const q: Toca = op.stand?.toca(l) ?? queToca(l), texto = q.hace === "todos" && comoVa() !== null ? (comoVa() as string) : q.hace === "btn-again-sin" && botonDeSortearDeNuevo() ? botonDeSortearDeNuevo() : "texto" in q.dice ? q.dice.texto : (q.hace === "demo" && loDeLaDemo()) || tx(q.dice.clave, { premio: q.dice.premio ?? "" });
     hace = q.hace;
     const ahora = JSON.stringify([texto, hace, q.tambien, l.sigue, getLang()]);
     if (ahora === teclaPintada) return;
@@ -256,74 +254,11 @@ export function montarDespues(op: {
   }
 
   /* ------------------------------------------------------------- lo que ya salió */
-  const salieron = nodo("div", "mu-repisa mu-salieron");
-  salieron.id = "mundo-salieron";
-  salieron.setAttribute("role", "group");
-  decir(salieron, "yaSalieron", "aria");
-  repisa.before(salieron);
-  const persona: Persona = montarPersona(hoja, { mandar: () => $("btn-proof")?.click() });
-  let salidas: Salida[] = [], corto = nombresCortosDe([], []), pintadas = "", eran = -1, llegan = 0;
-
-  function item(s: Salida, i: number): HTMLElement {
-    // Lo que falta salir no lleva a ningún lado: se ve y se oye, y no es un botón.
-    // En el stand nadie gana nada: se ve quién salió, y tampoco lleva a ningún lado.
-    const enVez = op.stand?.enVezDelPremio(), b = s.quien && !enVez ? boton("mu-premio mu-salio") : nodo("span", s.quien ? "mu-premio mu-salio" : "mu-premio"), premio = s.premio.trim() || t("momMasPremio"), letrero = nodo("span", "mu-letrero"), varios = salidas.length > POCOS;
-    b.dataset.i = String(i);
-    b.style.setProperty("--pv-pausa", `${-((i * 1.3) % 4)}s`);
-    if (s.quien) {
-      if (!enVez) b.setAttribute("aria-label", (falta(s) ? `${t("ausenteBtnCorto")}. ` : "") + tx("yaSalio", { premio, nombre: s.quien.nombre }));
-      // El número que separa a dos que se llaman igual va pegado a su apellido, nunca solo en otro renglón.
-      letrero.append(conLargo(nodo("span", "mu-n", corto(s.quien.nombre).replace(/(\S \S+) (?=\(?\d+\)?$)/, "$1\u00a0"))), enDosPartes("mu-de-que", enVez ?? premio, varios));
-      // Al lado de su nombre: su premio se sortea de nuevo al final.
-      if (falta(s)) letrero.append(conLargo(nodo("span", "mu-de-que mu-falta", t("ausenteBtnCorto"))));
-      b.append(conSuPremio(s, varios ? "chico" : "grande", "mu-levanta"), letrero);
-    } else {
-      b.setAttribute("role", "img");
-      b.setAttribute("aria-label", tx("faltaSalir", { premio }));
-      const cosa = nodo("span", "mu-cosa");
-      cosa.setAttribute("aria-hidden", "true");
-      dibujar(cosa, premioSvg(s.premio.trim() ? cualPremio(s.premio, getLang()) : "sorpresa"));
-      b.append(cosa, enDosPartes("mu-n", premio, varios));
-    }
-    return b;
-  }
-  function pintarLoQueSalio(ya: boolean): void {
-    // En un Amigo secreto el orden es el reparto, y en un orden de turnos no hay premios: su lista es la de siempre, en grande.
-    const clase = claseDelSorteo(), todas = clase === "amigo" || clase === "turnos" ? [] : loQueSale(ya);
-    salidas = lasQueEntran(todas, TOPE_DE_LA_REPISA);
-    const ahora = JSON.stringify([getLang(), app.frozen !== null, salidas.map((s) => [s.lugar, falta(s), s.premio, s.anterior, s.quien?.nombre, s.quien?.clave, s.va])]);
-    if (ahora === pintadas) return llegar();
-    pintadas = ahora;
-    const foco = salieron.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.i : undefined, conQuien = todas.filter((s) => s.quien).length;
-    // Con quienes ya salieron: después de un reemplazo no están en la lista, y salían con el nombre entero y cortado.
-    corto = nombresCortosDe([...(app.frozen?.names ?? []), ...salidas.flatMap((s) => s.quien?.nombre ?? [])], nombresDeLosEquipos());
-    salieron.replaceChildren(...salidas.map(item));
-    salieron.classList.toggle("mu-pocos", salidas.length <= POCOS);
-    salieron.classList.toggle("mu-varios", salidas.length > POCOS && salidas.length <= VARIOS);
-    salieron.classList.toggle("mu-en-dos", salidas.length > VARIOS && salidas.length <= EN_DOS_FILAS);
-    salieron.style.setProperty("--son", String(Math.max(1, salidas.length)));
-    if (foco !== undefined) salieron.querySelector<HTMLElement>(`[data-i="${foco}"]`)?.focus({ preventScroll: true });
-    if (conQuien !== eran) llegan = eran >= 0 && ya ? Math.max(0, conQuien - eran) : 0;
-    eran = conQuien;
-    llegar();
-  }
-  /**
-   * Quien acaba de ganar llega a su lugar de un salto, y queda a la vista. Si salieron varios de una vez, el primero: la fila empieza por
-   * él, y nadie queda cortado a su izquierda. Con el show encima se espera a que se cierre: nadie lo vería,
-   * y medir la página en ese momento trababa la fiesta de quien ganó.
-   */
-  function llegar(): void {
-    if (!llegan || laSalaMira()) return;
-    const deAhora = salidas.flatMap((s, j) => (s.quien && !s.anterior ? [j] : [])), nuevo = salieron.children[deAhora[Math.max(0, deAhora.length - llegan)] ?? 0];
-    llegan = 0;
-    void animar(nuevo, [{ transform: "translateY(-70px) scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], 460, { easing: REBOTE });
-    nuevo?.scrollIntoView?.({ block: "nearest", inline: "center" });
-    op.festejar();
-  }
-  salieron.addEventListener("click", (e) => {
-    const b = (e.target as Element).closest<HTMLElement>("button"), s = salidas[Number(b?.dataset.i)];
-    if (b && s) persona.abrir(s);
-  }, en);
+  const salieron = montarSalieron({
+    hoja, repisa, clase: claseDelSorteo, pedir: op.pedir, festejar: op.festejar,
+    mandar: () => $("btn-proof")?.click(),
+    enVezDelPremio: () => op.stand?.enVezDelPremio(),
+  }, op.sumar);
 
   /* ------------------------------------------------------- los premios pagados */
   // El panel de siempre (`../pagos-resultado.ts`), en su ventana. Sale solo si el sorteo tiene un premio de dinero que pagar.
@@ -341,14 +276,11 @@ export function montarDespues(op: {
     const sellado = cerrada(), ya = revelado(), vuelven = !sellado && !listaBloqueada() ? quienesPuedenVolver() : [];
     document.body.toggleAttribute("data-mundo-despues", sellado);
     document.body.toggleAttribute("data-mundo-salio", ya);
-    pintarLoQueSalio(ya);
-    // Lo que está arriba tampoco se abre desde el toque de sortear hasta el juego.
-    salieron.toggleAttribute("inert", sorteoEnMarcha());
-    salieron.hidden = salidas.length === 0;
+    const haySalidas = salieron.pintar(ya) > 0;
     sigue.hidden = !sellado;
     const l = leerElSorteo();
     // En duda hasta revisarlo: el lugar no lo festeja.
-    document.body.toggleAttribute("data-mundo-gano", ya && salidas.length > 0 && !l.enDuda);
+    document.body.toggleAttribute("data-mundo-gano", ya && haySalidas && !l.enDuda);
     const enLaTecla = document.activeElement === sigue && !sigue.hasAttribute("data-otro");
     if (sellado) pintarLaTecla(l);
     else teclaPintada = "";
@@ -379,7 +311,6 @@ export function montarDespues(op: {
       nota.toggleAttribute("data-sin-cuenta", sin === t("sinCuentaLinea"));
       if (faltaComprobar()) anunciar(sin);
     }
-    if (!laSalaMira()) persona.pintar(salidas);
     recordarLaNoche(ya);
   }
 
@@ -394,7 +325,7 @@ export function montarDespues(op: {
   for (const e of ["tinkazo:show", "tinkazo:cuenta", "tinkazo:comprobante", CAMBIO_QUIEN_NO_ESTA, AVISO_SIN_CUENTA, CAMBIO_EL_DE_TODOS]) document.addEventListener(e, op.pedir, en);
 
   return {
-    ventanas: [persona.ventana, pagos, vuelve.ventana],
+    ventanas: [pagos, vuelve.ventana],
     sellado: cerrada,
     revelado,
     pintar,
@@ -402,12 +333,12 @@ export function montarDespues(op: {
       fuera.abort();
       ojo.disconnect();
       dejarDeOir();
-      persona.soltar();
+      salieron.soltar();
       pagos.caja.remove();
       vuelve.ventana.caja.remove();
       // Lo que se dijo de Compartir vivía al lado de la tecla (`../draw.ts`).
       tecla.querySelector("#compartir-aviso")?.remove();
-      for (const x of [nota, lado, sigue, salieron]) x.remove();
+      for (const x of [nota, lado, sigue]) x.remove();
       document.body.removeAttribute("data-mundo-despues");
       document.body.removeAttribute("data-mundo-salio");
       document.body.removeAttribute("data-mundo-gano");

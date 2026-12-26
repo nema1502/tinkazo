@@ -69,6 +69,7 @@ async function armar(lista: readonly string[], conLaFila = true): Promise<{ app:
   momentos.montarMomentos();
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   await escribir(lista);
+  await (await import("../mundo/al-llegar")).bajarLoDeAlSellar();
   mundo.montarMundo(acciones);
   if (conLaFila) (await import("./fila")).ponerLaFila({ tiene: () => true, abrir: () => undefined });
   await turno();

@@ -33,11 +33,14 @@ import { alTocarAusente } from "../resultado-ganadores";
 import { setLang } from "../../i18n";
 import { decirQuienMira, pantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { cualDeLosIguales, datosDeGano, gentioDe, montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
 import { escribir, NADA } from "../../vestidor/codigo";
 import { vestirALaLista } from "../../vestidor/registro";
 import { volverAVer, type AvisoDelShow } from "./momentos";
 import { aplicarMundo } from "../mundo/bandera";
 import { cascada, type Pantalla } from "../ventanas/cascada-prueba";
+
+await bajarLoDeVarios();
 
 /**
  * La pantalla del show con la cara nueva: nada delata a nadie antes del golpe, los botones son los de la página y vuelven a su

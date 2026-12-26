@@ -6,11 +6,13 @@ import { build } from "vite";
 import { describe, expect, it } from "vitest";
 
 /** Lo nuevo que baja con la bandera: esta carpeta, los personajes y los premios dibujados. Lo demás ya baja con la herramienta. */
-const NUEVO = /\/src\/(?:ui\/mundo\/(?!stand\.|como)|premios-vivos|personajes)/;
+const NUEVO = /\/src\/(?:ui\/mundo\/(?!stand\.|como|(?:al-sellar|salieron|persona|parada)\.ts)|premios-vivos|personajes)/;
 /** Lo del modo stand baja aparte, solo para quien abre uno, y tiene su propio tope. */
 const DEL_STAND = /\/src\/ui\/mundo\/stand\./;
 /** Cómo se usa y cómo salen los premios bajan aparte, en un rato libre (`aparte.ts`), y tienen el suyo. */
 const DEL_COMO = /\/src\/ui\/mundo\/como/;
+/** Lo que el lugar suma con la lista sellada baja aparte, apenas está armado (`al-llegar.ts`), y tiene el suyo. */
+const DE_AL_SELLAR = /\/src\/ui\/mundo\/(?:al-sellar|salieron|persona|parada)\.ts/;
 
 /**
  * Lo más que pesa, en KB comprimidos. La guía dice el mismo número (`docs/ux.md`). Pasó de 53 a 65 cuando el mundo dejó de irse al
@@ -23,7 +25,7 @@ const DEL_COMO = /\/src\/ui\/mundo\/como/;
  * primera, porque si llegara después la gente cambiaría de figura a la vista. Lo comprimido cambia unos 100 bytes de una máquina a otra: hay
  * que dejar ese aire. La escena del show y de quienes ganaron baja aparte y tiene su propio tope (`../show/peso.test.ts`).
  */
-const TOPE = 70, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3;
+const TOPE = 70, TOPE_DEL_STAND = 8, TOPE_DE_COMO = 3, TOPE_DE_AL_SELLAR = 5;
 
 /** Arma una pieza sola, con todo lo que no es `suyo` afuera, y devuelve lo que pesa comprimido. */
 async function pesar(entrada: string, suyo: RegExp): Promise<{ js: string; css: string; pesaJs: number; pesaCss: number }> {
@@ -54,7 +56,17 @@ describe("el peso de la pantalla del mundo", () => {
     expect(/Lo nuevo pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE));
     expect(/Lo del stand pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DEL_STAND));
     expect(/Lo de cómo se usa y cómo salen pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DE_COMO));
+    expect(/Lo que el lugar suma al sellar pesa menos de (\d+) KB comprimido/.exec(guia)?.[1]).toBe(String(TOPE_DE_AL_SELLAR));
   });
+
+  it("lo que el lugar suma al sellar baja aparte y entra en el suyo", async () => {
+    const { js, pesaJs, pesaCss } = await pesar("./al-sellar.ts", DE_AL_SELLAR);
+    expect(js).toContain("mundo-salieron");
+    expect(js).toContain("mundo-persona");
+    expect(js).toContain("mu-micro");
+    console.info(`lo que suma al sellar: ${pesaJs} bytes de código y ${pesaCss} de estilos, comprimido`);
+    expect(pesaJs + pesaCss, `pesa ${((pesaJs + pesaCss) / 1024).toFixed(1)} KB de ${TOPE_DE_AL_SELLAR}`).toBeLessThan(TOPE_DE_AL_SELLAR * 1024);
+  }, 60_000);
 
   it("lo nuevo entra en el tope, comprimido, con sus dibujos y sus hojas de estilos", async () => {
     const { js, css, pesaJs, pesaCss } = await pesar("./mundo.ts", NUEVO);
@@ -65,6 +77,11 @@ describe("el peso de la pantalla del mundo", () => {
     expect(js + css).not.toMatch(/mundo-stand-qr|mu-cartel/);
     // Ni con quien no abre Cómo se usa ni tiene dos premios.
     expect(js + css).not.toMatch(/mundo-como-ejemplo|mu-salen-que/);
+    // Ni lo que solo se ve con la lista sellada. La tecla que sigue y el guardado sí: de eso depende el sorteo (#854).
+    // Quedan afuera de la cuenta: si volvieran a pedirse de entrada, bajarían igual y acá no se vería.
+    expect(js).toMatch(/import\(\s*["'`][^"'`]*\/al-sellar["'`]\s*\)/);
+    expect(js).not.toMatch(/(?:from|import)\s*["'`][^"'`]*\/(?:al-sellar|salieron|persona|parada)["'`]/);
+    expect(js).toContain("mundo-sigue");
     console.info(`la pantalla del mundo: ${pesaJs} bytes de código y ${pesaCss} de estilos, comprimido`);
     expect(pesaJs + pesaCss, `pesa ${((pesaJs + pesaCss) / 1024).toFixed(1)} KB de ${TOPE}`).toBeLessThan(TOPE * 1024);
   }, 60_000);
