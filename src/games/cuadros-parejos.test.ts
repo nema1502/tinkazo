@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Cadencia, CUADROS_DEL_MINIMO, darLosPasos, HUECO_MS, HUECO_SEGURO_MS, pasosDelCuadro, Repartidor } from "./cuadros-parejos";
+import { Cadencia, CUADROS_DEL_MINIMO, darLosPasos, HUECO_MS, HUECO_SEGURO_MS, pasosDelCuadro, Repartidor, TOPE_AL_EMPEZAR_MS } from "./cuadros-parejos";
 import { PASO_S, pasoIntermedio } from "./en-hora";
 
 const suma = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
@@ -67,19 +67,61 @@ describe("Repartidor: un hueco suelto no es un equipo muy lento", () => {
     expect(r.pasos(3000)).toEqual([PASO_S]);
   });
 
-  it("un equipo que dibuja menos de una vez por segundo no estira el show", () => {
+  /** Los segundos de juego que da cada cuadro, uno atrás del otro. */
+  const da = (...ms: number[]): number[] => {
     const r = new Repartidor();
-    let t = 0;
-    for (let i = 0; i < 30; i++) t += suma(r.pasos(1300));
-    // Pierde solo el primero, que todavía no se distingue de un hueco.
-    expect(t).toBeCloseTo(29 * 1.3 + PASO_S, 6);
+    return ms.map((x) => suma(r.pasos(x)));
+  };
+  const cerca = (xs: readonly number[], esperado: readonly number[]): void => {
+    expect(xs.length).toBe(esperado.length);
+    xs.forEach((x, i) => expect(x, `cuadro ${i + 1}`).toBeCloseTo(esperado[i] as number, 6));
+  };
+
+  it("dos trabas largas seguidas: el show sigue donde estaba, las dos veces", () => {
+    cerca(da(16, 2000, 16), [0.016, PASO_S, 0.016]);
+    cerca(da(16, 3000, 3000, 16), [0.016, PASO_S, PASO_S, 0.016]);
+    cerca(da(16, 1001, 4000, 16), [0.016, PASO_S, PASO_S, 0.016]);
+  });
+
+  it("un equipo que dibuja menos de una vez por segundo no estira el show: pierde solo los dos primeros", () => {
+    cerca(da(...Array<number>(30).fill(1300)), [PASO_S, PASO_S, ...Array<number>(28).fill(1.3)]);
+    // Hasta el que dibuja cada cuatro segundos va con el reloj desde el cuarto.
+    for (const ms of [1100, 2000, 3000, HUECO_SEGURO_MS]) {
+      cerca(da(...Array<number>(8).fill(ms)), [PASO_S, PASO_S, Math.min(ms, TOPE_AL_EMPEZAR_MS) / 1000, ...Array<number>(5).fill(ms / 1000)]);
+    }
+  });
+
+  it("al empezar a repartir no entrega de golpe una traba entera", () => {
+    expect(TOPE_AL_EMPEZAR_MS).toBeGreaterThanOrEqual(1300);
+    expect(TOPE_AL_EMPEZAR_MS).toBeLessThanOrEqual(1500);
+    cerca(da(3000, 3000, 3000, 16), [PASO_S, PASO_S, TOPE_AL_EMPEZAR_MS / 1000, 0.016]);
+    // El tope es del primero que se reparte, aunque el tercero haya sido un hueco de los que nunca se reparten.
+    cerca(da(5000, 5000, 5000, 3000, 3000), [PASO_S, PASO_S, PASO_S, TOPE_AL_EMPEZAR_MS / 1000, 3]);
+    // Y los pasos siguen siendo los de siempre: ninguno pasa de 0,05 s.
+    const r = new Repartidor();
+    for (const ms of [3000, 3000, 3000, 3000]) expect(Math.max(...r.pasos(ms))).toBeLessThanOrEqual(PASO_S + 1e-9);
+  });
+
+  it("un cuadro normal vuelve la cuenta a cero", () => {
+    cerca(da(2000, 2000, 16, 2000, 2000, 16), [PASO_S, PASO_S, 0.016, PASO_S, PASO_S, 0.016]);
+    // También después de haber repartido: el que se alivia y se vuelve a trabar empieza de nuevo.
+    cerca(da(1300, 1300, 1300, 1300, 16, 1300, 1300, 1300), [PASO_S, PASO_S, 1.3, 1.3, 0.016, PASO_S, PASO_S, 1.3]);
+  });
+
+  it("alternar uno de 900 y uno de 1.100 ms pierde los largos, como antes: el normal corta la cuenta", () => {
+    cerca(da(900, 1100, 900, 1100, 900, 1100), [0.9, PASO_S, 0.9, PASO_S, 0.9, PASO_S]);
   });
 
   it("con la pestaña escondida el show espera, aunque el navegador siga dando cuadros sueltos, y al volver no salta", () => {
     const r = new Repartidor();
     for (let i = 0; i < 5; i++) expect(r.pasos(2000, true)).toEqual([PASO_S]);
+    // Al volver, los dos primeros largos tampoco: los de la pestaña escondida no se cuentan.
+    expect(r.pasos(2000)).toEqual([PASO_S]);
     expect(r.pasos(2000)).toEqual([PASO_S]);
     expect(r.pasos(HUECO_SEGURO_MS + 1)).toEqual([PASO_S]);
+    // Esconderla en medio de los largos vuelve la cuenta a cero.
+    const otro = new Repartidor();
+    for (const [ms, oculta] of [[2000, false], [2000, false], [2000, true], [2000, false], [2000, false]] as const) expect(otro.pasos(ms, oculta)).toEqual([PASO_S]);
   });
 });
 
