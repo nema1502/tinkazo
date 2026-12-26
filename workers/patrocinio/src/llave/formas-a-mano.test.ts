@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { Cupos } from "../cupos";
 import { sqlDePrueba } from "../sqlite-prueba";
 import { anotarCuentaDeCorreo, buzonDeLaCuenta, buzonDeUnaDireccion, crearTablasDeCuentasDeCorreo, delMismoBuzon } from "./cuentas-de-correo";
+import { borrarContacto, guardarContacto, listarContactos } from "./contactos";
 import { type AccionDeFormas, formasAMano } from "./formas-a-mano";
 import { Formas, type Forma, crearTablaDeFormas, personaDelCorreo, sujetoDelCorreo } from "./formas-de-entrar";
 import { Personas, huellaDeCorreo, personaDe } from "./personas";
@@ -89,6 +90,31 @@ describe("con qué se entra a la cuenta de un correo", () => {
       await soltar(otroMas.persona);
       expect((await m.lista()).map((f) => f.entraCon)).toEqual(["codigo"]);
     }
+  });
+
+  it("al separar se saca el nombre y el correo guardados, que podían ser de las dos personas: nadie hereda el sí de la otra", async () => {
+    for (const que of ["codigo", "google"] as const) {
+      const m = await montar(), d = { sql: m.sql, secreto: CLAVES.correo }, nuevo = await m.google("2002");
+      const leido = { version: "1", idioma: "es", aparato: "celular", novedades: true } as const;
+      m.personas.entrar({ persona: m.correo.persona, huella: m.correo.huella }, T);
+      m.formas.unir(nuevo.persona, m.correo, T + 1);
+      // Ana pidió novedades con el código. Beto entró después, con su Google, a la misma cuenta.
+      await guardarContacto(d, { persona: m.correo.persona, correo: CORREO, nombre: null, leido }, T + 2);
+      await guardarContacto(d, { persona: m.correo.persona, correo: CORREO, nombre: "Beto", leido: { ...leido, novedades: false } }, T + 3);
+      // Lo de otra cuenta no se toca, ni el pedido de borrar de nadie.
+      await guardarContacto(d, { persona: "v1:otra", correo: "nora@example.org", nombre: "Nora", leido }, T + 4);
+      await borrarContacto(d, { correo: "pidio@example.org" }, T + 5);
+      expect((await m.pedir("llave-soltar", { correo: CORREO, forma: que === "codigo" ? m.correo.persona : nuevo.persona })).estado, que).toBe(200);
+      expect((await listarContactos(d, {})).cuerpo.contactos, que).toMatchObject([{ nombre: "Nora" }]);
+      expect(m.sql.exec("SELECT COUNT(*) AS n FROM contactos WHERE borrado IS NOT NULL").toArray(), que).toEqual([{ n: 1 }]);
+    }
+  });
+
+  it("sin la tabla de los contactos separar anda igual", async () => {
+    const m = await montar();
+    m.sql.exec("DROP TABLE contactos");
+    m.personas.entrar({ persona: m.correo.persona, huella: m.correo.huella }, T);
+    expect((await m.pedir("llave-soltar", { correo: CORREO, forma: m.correo.persona })).estado).toBe(200);
   });
 
   it("la cuenta que se deja atrás conserva sus gratis de cada mes: le queda una huella propia, que no es la de ningún correo", async () => {

@@ -25,6 +25,7 @@ import { conOido, perfilDelToken, type PerfilDeGoogle } from "./perfil";
 import { textoDelIngreso, type ClaveDelIngreso } from "./textos";
 import { avisarError } from "../errores/aviso";
 import { olvidarQueEntraParaElAviso } from "../ui/aviso-anterior-a-la-vista";
+import { loLeido } from "./contacto";
 import type { FallaDelIngreso, IngresoListo } from "../llave/ingreso";
 import type { ClientePortero } from "../llave/portero-llave";
 
@@ -157,6 +158,8 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
     modo,
     formas: modo === "renovar" ? {} : (o.formas ?? {}),
     cupon: modo !== "renovar" && (o.cupon === true || (!o.paso && traeUnCupon(network.name))),
+    // En Oficial, entrar con Google o con el correo guarda quién es (`contacto.ts`).
+    guarda: network.name === "mainnet",
     ...(modo === "app" ? {} : { google: { montar: (l) => montar((lugar = l)), reintentar: () => reintentar() } }),
     ...(o.motivo ? { motivo: o.motivo } : {}),
     ...(o.detalle ? { detalle: o.detalle } : {}),
@@ -212,6 +215,7 @@ export function abrirVentanaDeEntrar(o: OpcionesDeLaVentana): { cerrar: (entro?:
       idioma: () => (getLang() === "en" ? "en" : "es"),
       // Claro siempre, también de noche: es el que se ve, y va sobre nuestra base.
       enGrande: true,
+      leido: () => loLeido(v.leido()),
       ...(o.correoDeLaSesion ? { correoDeLaSesion: o.correoDeLaSesion } : {}),
       google: () =>
         import("../campana/google").then((m) =>

@@ -1748,6 +1748,15 @@ function anunciarEntrada(): void {
   notice(texto, false);
 }
 
+/** Si quedó algo sin mandar de esa cuenta. La clave es la de `ingreso/por-guardar.ts`, que baja recién si hace falta: el celular de quien mira no la trae. */
+function quedoPorGuardar(cuenta: string): boolean {
+  try {
+    return localStorage.getItem("tinkazo.por-guardar")?.includes(cuenta) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Al volver del redirect de Google, la sesión se retoma sola. `alTardar` suelta la cabecera cuando la primera mirada del
  * proveedor vence sin respuesta: la retoma sigue con paciencia y, si la cuenta llega después, se abre sola.
@@ -1781,6 +1790,10 @@ async function restorePollar(alTardar: () => void): Promise<void> {
     };
     laVentana?.cerrar(true);
     if (pollarWallet.label === "Email") anotarQueEntroConCorreo(network.name);
+    // Cerró la página antes de que el servicio contestara que la guardó (issue 861): sale ahora, de fondo.
+    if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && network.name === "mainnet" && quedoPorGuardar(address)) {
+      void import("../ingreso/contacto").then((c) => c.seguirGuardando(address, tokenDe(address, pollarWallet))).catch(() => undefined);
+    }
     render();
     refreshFreezeLabel();
     precargarSello();
@@ -2488,11 +2501,14 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
     const vuelve = pedido.cuenta === "proveedor" || pedido.paso === "correo" || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro());
     const formas = formasDeEntrar(true, vuelve, pedido);
     // Donde la cuenta tiene que ser la del proveedor, una billetera propia no sirve: ahí no llegan los dólares ni están los sorteos de antes.
-    if (hasPollarKey(network.name) && (pedido.cuenta === "proveedor" || ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && alPremioPorElProveedor()))) delete formas.billeteras;
+    const propioAca = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca(), alPremio = propioAca && alPremioPorElProveedor();
+    if (hasPollarKey(network.name) && (pedido.cuenta === "proveedor" || alPremio)) delete formas.billeteras;
     laVentana = abrirEntrada({
       modo: enNavegadorDeApp() && hasPollarKey(network.name) ? "app" : "entrar",
       formas,
       enPrueba: network.name !== "mainnet",
+      // Se guarda quién organiza (`guardarQuienEs`), y se le dice. Quien viene por su premio no organiza nada.
+      guarda: propioAca && !alPremio && network.name === "mainnet",
       cupon: pedido.cupon === true || (!pedido.paso && pedido.cuenta !== "proveedor" && traeUnCupon(network.name)),
       ...(pedido.motivo ? { motivo: pedido.motivo } : {}),
       ...(pedido.detalle ? { detalle: pedido.detalle } : {}),
@@ -2560,7 +2576,9 @@ function formasDeEntrar(conGoogle: boolean, vuelve = false, para: Parameters<typ
                   if (arrepentida) cancelar();
                 });
                 anotarQueEntroConCorreo(network.name);
+                const visto = m.leido?.();
                 await afterConnect(w, pollarWallet, address, "google", m, true);
+                guardarQuienEs(address, visto, pollarWallet);
                 return "entro";
               } catch (e) {
                 if (esCancelada(e)) return "cancelo";
@@ -2588,6 +2606,19 @@ function formasDeEntrar(conGoogle: boolean, vuelve = false, para: Parameters<typ
         }),
     ...(network.name === "testnet" ? { prueba: (m) => conectar("guest", m) } : {}),
   };
+}
+
+type ConToken = { tokenDeSesion(): Promise<string | null> };
+/** El token de esa cuenta del proveedor, mientras siga adentro. */
+const tokenDe = (cuenta: string, w: ConToken) => (): Promise<string | null> => (session?.address === cuenta ? w.tokenDeSesion() : Promise.resolve(null));
+/** Leyó en la ventana que se guardan su nombre y su correo (issue 861), y entró con la cuenta del proveedor: de fondo, ya adentro. */
+function guardarQuienEs(cuenta: string, visto: { novedades: boolean } | null | undefined, w: ConToken): void {
+  if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && visto && network.name === "mainnet") {
+    void import("../ingreso/contacto").then((c) => {
+      const leido = c.loLeido(visto);
+      return leido && c.guardarAlEntrar(cuenta, leido, tokenDe(cuenta, w));
+    }).catch(() => undefined);
+  }
 }
 
 /** Al terminar de entrar se cierra la ventana, y el personaje de quien entró lo saluda (`ventanas/saludo.ts`), por donde sea que haya entrado. */
@@ -2642,7 +2673,9 @@ async function conectar(pick: "freighter" | "guest" | "google" | "billetera", m:
       if (!m.sigue()) return "cancelo";
       m.acepto?.();
     }
+    const visto = m.leido?.();
     await afterConnect(w, wallet, address, pick, m, true);
+    if (pick === "google") guardarQuienEs(address, visto, wallet as unknown as ConToken);
     return "entro";
   } catch (e) {
     // Cancelar mientras se terminaba de entrar, o mientras la billetera preguntaba, no es un error.
