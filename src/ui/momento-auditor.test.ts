@@ -71,6 +71,49 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
+  it("en la pantalla, bajo dos raíces abiertas, anota el aviso fugaz y el botón tardío pero no Cerrar", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    const screen = document.createElement("div");
+    screen.className = "pantalla";
+    const host = document.createElement("section");
+    screen.attachShadow({ mode: "open" }).append(host);
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<button>Cerrar</button>`;
+    document.body.append(screen);
+    await calma();
+
+    const alert = document.createElement("p");
+    alert.setAttribute("role", "alert");
+    alert.textContent = "Algo pasó";
+    root.append(alert);
+    await calma();
+    alert.remove();
+    const late = document.createElement("button");
+    late.textContent = "Guardar";
+    root.append(late);
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("Algo pasó")],
+      ["aviso-en-grande", expect.stringContaining("Guardar")],
+    ]);
+  });
+
+  it("anota el botón que se ve un instante al cambiar la clase de su hermano en la pantalla", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.innerHTML = `<style>.off + button { display: none }</style>
+      <div class="pantalla"><span class="off"></span><button id="fugaz">Guardar</button></div>`;
+    await calma();
+    expect(momento().eventos).toEqual([]);
+    const sibling = document.querySelector(".off")!;
+    sibling.classList.remove("off");
+    await calma();
+    sibling.classList.add("off");
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("#fugaz")],
+    ]);
+  });
+
   it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
     document.body.innerHTML = `<button>Cerrar</button><p>¿Estás en la lista?</p>`;
     momento().armar(REGLAS_DEL_MOMENTO);
@@ -191,10 +234,17 @@ describe("la guardia que el auditor mete en la página", () => {
     expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["oferta", expect.stringContaining("#b")]]);
   });
 
-  it("un cambio en una página de 2000 nombres mira solo lo que cambió, no el árbol entero", async () => {
+  it.each(["página", "pantalla"])("un cambio en una %s de 2000 nombres mira solo lo que cambió, no el árbol entero", async (place) => {
     document.body.innerHTML = `<ul id="nombres">${Array.from({ length: 2000 }, (_, i) => `<li>Nombre ${i}</li>`).join("")}</ul><div id="cartel"></div>`;
     await calma();
     momento().armar(REGLAS_DEL_MOMENTO);
+    if (place === "pantalla") {
+      const screen = document.createElement("div");
+      screen.className = "pantalla";
+      screen.append(...document.body.children);
+      document.body.append(screen);
+      await calma();
+    }
     // Cuántos elementos recorre la guardia con sus búsquedas: antes eran los 2000 y algo más, en cada lote de cambios.
     let recorridos = 0;
     const originales = [Element.prototype, Document.prototype].map((p) => [p, p.querySelectorAll] as const);
