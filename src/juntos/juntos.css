@@ -14,6 +14,10 @@
 .jv-red[hidden] { display: none; }
 .juntos .espera-reloj.larga { white-space: normal; font-size: clamp(26px, 6.4vw, 56px); max-width: 20ch; text-wrap: balance; }
 .jv-soy-lugar { width: 100%; max-width: 420px; }
+/* La sala pidió que la esperen en medio del juego: un renglón arriba, que no lo tapa. */
+.cortina.espectador-telon.renglon { inset: 0 0 auto; padding: max(12px, env(safe-area-inset-top)) 16px 12px; }
+body .renglon.renglon.renglon .cortina-t { font-size: 18px; letter-spacing: 0; }
+.renglon .cortina-puntos { display: none; }
 .jv-soy { display: grid; gap: 10px; background: var(--card); border: 2px solid var(--ink); border-radius: 16px; padding: 16px; text-align: center; }
 .jv-soy[hidden] { display: none; }
 .jv-soy-t, .jv-soy-hola { font-size: 22px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }

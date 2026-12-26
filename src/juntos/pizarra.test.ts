@@ -136,6 +136,18 @@ describe("lo que el celular acepta", () => {
     for (const y of [-1, 1.5, "1", null]) expect(pizarraDe({ ...SELLADO, x: "m", m: 2, y })?.y).toBeUndefined();
   });
 
+  it("del sorteo de antes, quiénes ganaron cada lugar, y nada que no se entienda", () => {
+    const t = { ...SELLADO.d, m: 2, w: 3, q: 9, z: "Bici", g: [[1, "Ana"], [2, "Beto"]] };
+    expect(pizarraDe({ ...SELLADO, t })?.t).toEqual(t);
+    expect(pizarraDe({ ...SELLADO, t: { ...t, n: ["Ana (2)", "", 4] } })?.t).toEqual({ ...t, n: ["Ana (2)"] });
+    expect(pizarraDe({ ...SELLADO, t: { ...t, g: [[1, "Ana"], [3, "Nora"], [-1, "Nora"], [0, " "], [0, "x".repeat(301)], "x", [0]] } })?.t?.g).toEqual([[1, "Ana"]]);
+    for (const roto of [{ ...t, g: undefined }, { ...t, m: 0 }, { ...t, q: "9" }, { ...t, k: "otro" }, 3, null]) expect(pizarraDe({ ...SELLADO, t: roto })).toMatchObject({ x: "s" });
+    for (const roto of [{ ...t, g: undefined }, { ...t, k: "otro" }]) expect(pizarraDe({ ...SELLADO, t: roto })?.t).toBeUndefined();
+    // Si la sala avisa cuándo se ve quién gana: que no lo diga es distinto de que todavía no.
+    for (const c of [0, 1]) expect(pizarraDe({ ...SELLADO, x: "j", j: { n: 1, t: 5, c } })?.j).toEqual({ n: 1, t: 5, c });
+    expect(pizarraDe({ ...SELLADO, x: "j", j: { n: 1, t: 5, c: 2 } })?.j).toEqual({ n: 1, t: 5 });
+  });
+
   it("nunca uno sin sello, de otro contrato, sin su lista o con más premios que gente", () => {
     expect(pizarraDe({ ...SELLADO, d: undefined })).toBeNull();
     expect(pizarraDe({ ...SELLADO, d: { ...SELLADO.d, k: `C${"A".repeat(55)}` } })).toBeNull();
