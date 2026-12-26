@@ -15,9 +15,24 @@ describe("al sellar se pone todo en grande", () => {
     expect(grandeAlSellar({ busqueda: "", guardado: null })).toBe(true);
   });
 
-  it("los enlaces de prueba y de ensayo la llevan a mano", () => {
+  it("los enlaces de los auditores la llevan a mano", () => {
     for (const p of PARAMS_DE_PRUEBA) expect(grandeAlSellar({ busqueda: `?${p}=1` })).toBe(false);
-    for (const p of ["demo=race", "instant=1", "lead=3", "pace=rapido", "pose=wheel"]) expect(grandeAlSellar({ busqueda: `?${p}` })).toBe(false);
+    for (const p of ["instant=1", "lead=3", "pace=rapido", "pose=wheel"]) expect(grandeAlSellar({ busqueda: `?${p}` })).toBe(false);
+  });
+
+  it("el ejemplo que abre una persona se ve como un sorteo de verdad", () => {
+    for (const q of ["?demo=race", "?demo=sapo&lang=en", "?demo=wheel&theme=dark"]) expect(grandeAlSellar({ busqueda: q }), q).toBe(true);
+  });
+
+  it("el ejemplo con los parámetros de los auditores sigue en la página, y ?grande manda en los dos sentidos", () => {
+    for (const p of ["instant=1", "lead=3", "pace=rapido", "pose=wheel", "n=60"]) expect(grandeAlSellar({ busqueda: `?demo=race&${p}` }), p).toBe(false);
+    expect(grandeAlSellar({ busqueda: "?demo=race&grande=0" })).toBe(false);
+    expect(grandeAlSellar({ busqueda: "?demo=race&lead=3&grande=1" })).toBe(true);
+    expect(grandeAlSellar({ busqueda: "?demo=race", guardado: "0" })).toBe(false);
+  });
+
+  it("?n= solo cuenta en el ejemplo: en un sorteo de verdad no quiere decir nada", () => {
+    expect(grandeAlSellar({ busqueda: "?n=60" })).toBe(true);
   });
 
   it("?grande=0 y lo guardado la apagan; ?grande=1 la fuerza con cualquier enlace", () => {
@@ -142,6 +157,40 @@ describe("lo que la persona soltó se recuerda en la pestaña", () => {
     expect(m.leerGuardado()).toBe("0");
     expect(m.grandeAlSellar(m.entornoDeAhora())).toBe(false);
     m.permitirGrande();
+    expect(m.leerGuardado()).toBeNull();
+  });
+
+  it("lo que se suelta en la práctica queda en la práctica, también sin recargar", async () => {
+    const datos = pestana();
+    const m = await modulo();
+    const { marcarEnsayo } = await import("../ensayo-modo");
+    marcarEnsayo(true);
+    m.rechazarGrande();
+    expect(m.grandeAlSellar(m.entornoDeAhora())).toBe(false);
+    marcarEnsayo(false);
+    expect(datos.has(CLAVE_GRANDE)).toBe(false);
+    expect(m.grandeAlSellar(m.entornoDeAhora())).toBe(true);
+  });
+
+  it("lo que se suelta en un sorteo de verdad vale también en la práctica, y pedirla a mano ahí la vuelve a permitir", async () => {
+    pestana();
+    const m = await modulo();
+    const { marcarEnsayo } = await import("../ensayo-modo");
+    m.rechazarGrande();
+    marcarEnsayo(true);
+    expect(m.grandeRechazada(m.entornoDeAhora())).toBe(true);
+    m.permitirGrande();
+    expect(m.grandeRechazada(m.entornoDeAhora())).toBe(false);
+  });
+
+  it("con el almacenamiento bloqueado, el no de la práctica tampoco pasa al sorteo de verdad", async () => {
+    pestana(true);
+    const m = await modulo();
+    const { marcarEnsayo } = await import("../ensayo-modo");
+    marcarEnsayo(true);
+    m.rechazarGrande();
+    expect(m.leerGuardado()).toBe("0");
+    marcarEnsayo(false);
     expect(m.leerGuardado()).toBeNull();
   });
 });

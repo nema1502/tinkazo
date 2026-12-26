@@ -5,7 +5,7 @@ import { conQuienOrganiza, juntarAlEvento, nombreDelEvento, yaNoVaASuPagina } fr
 import { esLineaDePersona } from "../campana/forma-persona";
 import { T, getLang, onLangChange, t, type Dict } from "../i18n";
 import { CUENTA_SECONDS, LCOLORS, app, conCuenta, currentPace, params, playableGame, classicPlayable, juegoQueSeJuega, motorNuevo, forceMotion, setMiraEnSuCelular, hayCadenaEnElShow, setShowJunto, setCardSeconds, setLugarDelShow, setNumerosDelShow, setRepeticion, setShowGate, setYaContaron, skipMotion, skippedForReducedMotion, type Beacon, type Drawn, type Frozen, type Game } from "../state";
-import { enEnsayo, enPractica, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
+import { enEnsayo, enStand, faroDeStand, sinGrabar } from "../ensayo-modo";
 import { beep, note, sonidoDelJuego } from "../sound";
 import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { resultadoDelSello } from "../sorteo-local";
@@ -3446,12 +3446,12 @@ export function reveal(names: string[], winners: number[], beacon: Beacon, listH
   if (o.enLaPagina) return;
   // La pantalla nueva del show (`show/`): quien ganó se queda en su escena, con los mismos botones de la página debajo.
   if (quedaEnLaEscena(enlace, principal, { amigo, reemplazo, recien: recienVisto ?? 0, vistos: vistos ?? winners.map((_, k) => k), deAUno: vistos !== null })) return;
-  // En el ensayo el resultado se queda en la página, con su final: en grande
-  // mostraría un QR de un sorteo que no existe. Se suelta la pantalla completa.
-  // Fuera del ensayo, en grande aunque se haya perdido la pantalla completa durante el show (Windows la suelta al
+  // En lo que no se graba (el ensayo, el stand y el ejemplo) el resultado se queda en la página, con su final:
+  // en grande mostraría un QR de un sorteo que no existe. Se suelta la pantalla completa.
+  // En un sorteo de verdad, en grande aunque se haya perdido la pantalla completa durante el show (Windows la suelta al
   // cambiar de proyector): es una capa de la página, y con varios ganadores el cartel del juego no los muestra a todos.
   // En un Amigo secreto, nunca en grande: el resultado en grande muestra el orden, y el orden es el reparto (S5).
-  if (final && (enPractica() || final.deLaMesa)) {
+  if (final && (sinGrabar() || final.deLaMesa)) {
     soltarPantallaCompleta();
     enfocarDespues(principal);
   } else if (final) resultadoEnGrande(enlace, principal);

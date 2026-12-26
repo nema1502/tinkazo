@@ -114,19 +114,19 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
 
 export const PUERTAS: Readonly<Record<string, Pagina>> = {
   "sorteo-para-eventos.html": puerta("eventos", {
-    aqui: "eventos", juego: "race", alt: "sAltCarrera", rotulo: "sPieCarrera", quien: ["Hugo Choque", "credencial"], segundo: ["ctaDemo", "/?demo=race&amp;lead=3"], dibujos: ["tele", "libreta", "celular", "stickers"],
+    aqui: "eventos", juego: "race", alt: "sAltCarrera", rotulo: "sPieCarrera", quien: ["Hugo Choque", "credencial"], segundo: ["ctaDemo", "/?demo=race"], dibujos: ["tele", "libreta", "celular", "stickers"],
     arreglo: conLasGuias,
   }),
   // La ruleta: los nombres de la clase se leen en la foto, y con ella abre la herramienta.
   "sorteo-en-clase.html": puerta("clase", {
-    aqui: "clase", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", quien: ["Elena Condori", "libro"], segundo: ["rulDemo", "/?demo=wheel&amp;lead=3"], dibujos: ["parlante", "colores", "lapicera"],
+    aqui: "clase", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", quien: ["Elena Condori", "libro"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: ["parlante", "colores", "lapicera"],
   }),
   "sorteo-para-meetup.html": puerta("meetup", {
     aqui: "meetup", juego: "toborochi", elegido: "toborochi", alt: "sAltToborochi", quien: ["Lucía Paredes", "laptop"], segundo: ["sGuia", "#guia"],
     arreglo: (html) => cambiar(html, '<section class="kit-guide"', '<section class="kit-guide" id="guia"'),
   }),
   "ruleta-de-nombres.html": puerta("ruleta", {
-    aqui: "ruleta", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", rotulo: "rulImgCap", quien: ["Carla Vargas", "sorpresa"], segundo: ["rulDemo", "/?demo=wheel&amp;lead=3"], dibujos: [":estrella", ":candado", ":celular"],
+    aqui: "ruleta", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", rotulo: "rulImgCap", quien: ["Carla Vargas", "sorpresa"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: [":estrella", ":candado", ":celular"],
   }),
   "sorteo-verificable.html": puerta("verificable", {
     aqui: "verificable", juego: "guajojo", alt: "sAltGuajojo", quien: ["Nora Salazar", "celular"], segundo: ["sSorteoReal", sorteoReal], accion: pegar, hoja: "/src/sitio/pegar.css",

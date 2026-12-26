@@ -79,7 +79,7 @@ const PRELUDIO = (lista) => `(() => {
   RAF(bombear);
 })()`;
 
-const url = (demo === "pose" ? `${base}/?pose=1` : `${base}/?demo=${demo}`) + `&theme=${tema}&motor=${motor}&auditar=3d${cuantos ? `&n=${cuantos}` : ""}${semilla ? `&semilla=${semilla}` : ""}`;
+const url = (demo === "pose" ? `${base}/?pose=1` : `${base}/?demo=${demo}&grande=0`) + `&theme=${tema}&motor=${motor}&auditar=3d${cuantos ? `&n=${cuantos}` : ""}${semilla ? `&semilla=${semilla}` : ""}`;
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9731), width: w, height: h });
 try {
   const page = await browser.open("about:blank");

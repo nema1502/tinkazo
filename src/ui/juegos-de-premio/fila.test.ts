@@ -56,7 +56,7 @@ describe("cerrada", () => {
   it("Probarla y la foto van a la demostración, que no graba nada, en el idioma de la página", async () => {
     await poner(null, "en");
     abrirVentana();
-    expect($$<HTMLAnchorElement>("a").map((a) => a.getAttribute("href"))).toEqual(["/?demo=salar&lead=3&lang=en", "/?demo=salar&lead=3&lang=en"]);
+    expect($$<HTMLAnchorElement>("a").map((a) => a.getAttribute("href"))).toEqual(["/?demo=salar&lang=en", "/?demo=salar&lang=en"]);
     // Con el teclado y el lector hay una sola, con su nombre.
     expect($$("a:not([tabindex='-1']):not([aria-hidden])").map((a) => a.getAttribute("aria-label"))).toEqual(["Try it, Night race"]);
   });

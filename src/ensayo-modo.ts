@@ -20,8 +20,11 @@
 
 const CLAVE = "tinkazo.ensayo";
 
-/** La espera del número en el ensayo, en segundos. En un sorteo de verdad son unos 45. */
+/** La espera del número en la práctica (el ensayo y el ejemplo que abre una persona), en segundos. En un sorteo de verdad son unos 45. */
 export const ENSAYO_ESPERA_S = 15;
+
+/** La espera del ejemplo que abre una persona que ya soltó la pantalla grande, en segundos: sin el viaje no hay qué mirar. */
+export const EJEMPLO_SIN_VIAJE_S = 3;
 
 /**
  * La lista del ensayo: dieciocho nombres de la fauna de Bolivia, que no se
