@@ -144,7 +144,7 @@ describe("los premios que esperan, a un costado", () => {
     expect([enCurso(), esperan()]).toEqual([id("B"), [id("A")]]);
   });
 
-  it("la que no terminó no se pierde aunque esperen muchas y sea la que vence primero", () => {
+  it("ninguna se pierde aunque esperen muchas, ni la que no terminó ni una sorteada", () => {
     poner(memoria("A"));
     plegar();
     poner(memoria("B", { fase: "abierta", vence: AHORA + 3_600_000 }));
@@ -155,7 +155,14 @@ describe("los premios que esperan, a un costado", () => {
     }
     plegar();
     expect(laSinTerminar(almacen, RED, AHORA, null)).toBe(id("B"));
-    expect(esperan()).toHaveLength(9);
+    expect(esperan()).toEqual([..."ACDEFGHJKLMNP"].map(id));
+  });
+
+  it("con muchas sin terminar a un costado, Hacer otro sorteo guarda igual la sorteada", () => {
+    for (const l of "CDEFGHJKLMNP") poner(memoria(l, { fase: "abierta" }));
+    poner(memoria("A", { primerDia: AHORA + 3_600_000 }));
+    expect(apartarLaSorteada(almacen, RED, id("A"), AHORA)).toBe(true);
+    expect([enCurso(), esperan()]).toEqual([null, [id("A")]]);
   });
 
   it("otra pestaña que guarda la suya no pisa a la que se trajo, para ningún lado", () => {
@@ -171,6 +178,33 @@ describe("los premios que esperan, a un costado", () => {
     // Dejar la suya desde esa pestaña no se lleva a la que está en curso.
     borrarOrg(almacen, RED, null, id("B"));
     expect([enCurso(), laSinTerminar(almacen, RED, AHORA, null)]).toEqual([id("A"), undefined]);
+  });
+
+  it.each(["abierta", "cerrada", "sellada"] as const)("otra campaña nueva no pisa a una %s: puede tener gente, y espera a un costado", (fase) => {
+    const a = memoria("A", { fase, cuenta: A });
+    poner(a);
+    poner(memoria("B", { fase: "lista", cuenta: A }));
+    expect([enCurso(A), laSinTerminar(almacen, RED, AHORA, A)]).toEqual([id("B"), id("A")]);
+    // Al dejar la nueva, la de antes vuelve entera.
+    borrarOrg(almacen, RED, A, id("B"));
+    volverALaSinTerminar(almacen, RED, AHORA);
+    expect(leerOrg(almacen, AHORA, RED, A)).toEqual(a);
+  });
+
+  it("tampoco si estaba con las de otras cuentas porque después entró otra", () => {
+    poner(memoria("A", { fase: "abierta", cuenta: A }));
+    poner(memoria("B", { fase: "abierta", cuenta: B }));
+    poner(memoria("C", { fase: "abierta", cuenta: A }));
+    expect([enCurso(A), laSinTerminar(almacen, RED, AHORA, A)]).toEqual([id("C"), id("A")]);
+    expect([enCurso(B), laSinTerminar(almacen, RED, AHORA, B)]).toEqual([id("B"), undefined]);
+  });
+
+  it("una sin abrir se reemplaza como siempre, y la sala anterior del mismo evento también", () => {
+    poner(memoria("A", { fase: "lista" }));
+    poner(memoria("B", { fase: "abierta" }));
+    const deNuevo = memoria("C", { fase: "lista" });
+    poner({ ...deNuevo, sala: { ...deNuevo.sala, evento: "evento-b" } });
+    expect([enCurso(), laSinTerminar(almacen, RED, AHORA, null)]).toEqual([id("C"), undefined]);
   });
 
   it("para ir a la que está por activar, la ya sorteada deja libre el lugar, y una sin terminar no", () => {

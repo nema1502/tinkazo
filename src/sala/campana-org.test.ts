@@ -456,6 +456,21 @@ describe("de quién es lo que recuerda la compu", () => {
     expect(leerOrg(a, AHORA, "testnet", CUENTA_A)?.sala).toEqual(SALA);
   });
 
+  it("dejar una que ya no está guardada no borra la que otra pestaña puso en su lugar", () => {
+    const DE_B: SalaDeCampana = { ...SALA, id: "BbBb1234", token: "B".repeat(22), evento: "evento-de-b" };
+    const NUEVA: SalaDeCampana = { ...SALA, id: "NuEv1234", token: "N".repeat(22), evento: "evento-nuevo" };
+    guardarOrg(a, { sala: DE_B, cuenta: CUENTA_B, fase: "abierta" }, AHORA);
+    guardarOrg(a, { sala: SALA, cuenta: CUENTA_A, fase: "sorteada" }, AHORA);
+    guardarOrg(a, { sala: NUEVA, cuenta: CUENTA_A, fase: "abierta" }, AHORA);
+    const antes = a.getItem(CLAVE_ORG);
+    for (const cuenta of [CUENTA_A, null, undefined]) borrarOrg(a, "testnet", cuenta, SALA.id);
+    expect(a.getItem(CLAVE_ORG)).toBe(antes);
+    // La que sí está sale de donde esté, y las demás quedan.
+    borrarOrg(a, "testnet", CUENTA_A, NUEVA.id);
+    expect(leerOrg(a, AHORA, "testnet", CUENTA_A)).toBeNull();
+    expect(leerOrg(a, AHORA, "testnet", CUENTA_B)?.sala).toEqual(DE_B);
+  });
+
   it("sin sesión y sin sala en curso, dejar la campaña a la vista no borra las de otras cuentas", () => {
     const DE_B: SalaDeCampana = { ...SALA, id: "BbBb1234", token: "B".repeat(22), evento: "evento-de-b" };
     const DE_C: SalaDeCampana = { ...SALA, id: "CcCc1234", token: "Q".repeat(22), evento: "evento-de-c" };
