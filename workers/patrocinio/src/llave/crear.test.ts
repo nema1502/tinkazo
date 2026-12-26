@@ -16,6 +16,7 @@ import { envolverConPatrocinadora, firmanteDe } from "../servicio";
 import { sqlDePrueba } from "../sqlite-prueba";
 import { RedDeCrearFalsa, autorizacionDeCreacion, claveDeDato, claveDeInstanciaDe, registroDePrueba, type RegistroDePrueba } from "./crear-prueba";
 import {
+  CONFIRMAR_CADA_MS,
   CONFIRMAR_EN_EL_PEDIDO,
   MARGEN_RECHAZO_S,
   VENTANA_CREAR_S,
@@ -815,10 +816,11 @@ describe("lo que pasa al mandar", () => {
     const m = await montar();
     m.red.desenlace = "nada";
     const reg = await registroDePrueba();
-    const pedido = await m.pedidoDe(reg);
+    const pedido = await m.pedidoDe(reg), antes = m.ahora();
     const r = await m.llamar(pedido);
     expect(r).toMatchObject({ estado: 202, cuerpo: { estado: "creando", cuenta: m.cuentaDe(reg), credentialId: reg.pedido.credentialId } });
-    expect((r.cuerpo as { reintentarEn: number }).reintentarEn).toBeGreaterThan(m.ahora());
+    // Contra la hora en que salió el pedido y lo que esperó adentro: la espera de fondo sigue y adelanta el reloj de la prueba.
+    expect((r.cuerpo as { reintentarEn: number }).reintentarEn).toBeGreaterThan(antes + CONFIRMAR_EN_EL_PEDIDO * CONFIRMAR_CADA_MS);
     expect(m.red.consultados.length).toBeGreaterThanOrEqual(CONFIRMAR_EN_EL_PEDIDO);
     expect(m.desplegador.ocupado()).toBe(true);
     // Entra mientras la espera pregunta: queda activa y el cerrojo se suelta.
