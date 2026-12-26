@@ -8,8 +8,8 @@ import type { ChainRaffle } from "../stellar/seals";
 
 /**
  * Los sorteos sellados con la llave en Mis sorteos (`llave-historia.ts` y `history.ts`): se preguntan también por las cuentas de sellar
- * de la persona, los de otro aparato se ofrecen buscar en una línea y solo a quien corresponde, y uno sin sortear se retoma trayendo
- * su lista.
+ * de la persona, los de otro aparato se ofrecen buscar en una línea y solo a quien corresponde, y uno sin sortear se sigue trayendo su
+ * lista (`seguir-en-otro-aparato.ts`).
  */
 
 const ANA = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
@@ -54,7 +54,7 @@ vi.mock("./llave-sello", () => ({
   accionesSinLista: () => ({}),
 }));
 vi.mock("./participants", () => ({ parseNames: () => h.nombres }));
-vi.mock("./freeze", () => ({ resumeFrozen: (...a: unknown[]) => h.retomar(...a) }));
+vi.mock("./seguir-el-sorteo", () => ({ seguirElSorteo: async (fila: unknown, antes: () => void) => (h.retomar(fila), antes(), "listo") }));
 
 const sello = (o: Partial<ChainRaffle> = {}): ChainRaffle => ({ id: "42", contract: "CREAL", organizer: C_DE_ANA, listHash: HUELLA, count: 3, numWinners: 1, round: 100, sealedAt: 1_800_000_000, prize: "Una mochila", drawn: false, ...o });
 
@@ -80,7 +80,6 @@ beforeEach(async () => {
   // Lo que Mis sorteos baja con import(), ya bajado: las pruebas esperan a las promesas y no a los archivos.
   await import("../stellar/seals");
   await import("./llave-historia");
-  await import("./freeze");
 });
 afterEach(() => void vi.unstubAllEnvs());
 
@@ -242,63 +241,18 @@ describe("retomar un sorteo sellado en otro aparato y sin sortear", () => {
     await calma();
     return hist;
   }
-  const traer = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("[data-traer-lista]");
+  const seguir = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>("[data-retomar]");
 
   it("con la misma lista ya en la página, sigue en ese toque y queda en este equipo con su cuenta de sellar", async () => {
     const hist = await conElSorteo();
     h.nombres = LISTA;
-    expect(traer()?.textContent).toBe("Sortear ahora");
-    traer()?.click();
-    await calma();
-    expect(h.retomar).toHaveBeenCalledTimes(1);
+    expect(seguir()?.textContent).toBe("Seguir desde acá");
+    seguir()?.click();
+    await vi.waitFor(() => expect(h.retomar).toHaveBeenCalledTimes(1), { timeout: 20_000 });
     expect(h.retomar.mock.calls[0]?.[0]).toMatchObject({ id: "42", names: LISTA, llave: C_DE_ANA, organizer: ANA });
     expect(hist.historyOf(ANA)).toHaveLength(1);
     expect(hist.historyOf(ANA)[0]).toMatchObject({ organizer: ANA, llave: C_DE_ANA, names: LISTA });
     expect(hist.historyOf(ANA)[0]?.fromChain).toBeUndefined();
-  });
-
-  it("sin ella, pide pegarla y solo sigue si es la misma", async () => {
-    await conElSorteo();
-    h.nombres = ["Otra", "Lista"];
-    traer()?.click();
-    await calma();
-    const cuadro = document.querySelector<HTMLTextAreaElement>(".dlg-card textarea");
-    const seguir = document.querySelector<HTMLButtonElement>(".dlg-card .dlg-main");
-    const nota = (): string => document.querySelector(".dlg-card [role=alert]")?.textContent ?? "";
-    if (!cuadro || !seguir) throw new Error("sin la ventana");
-    cuadro.value = "Ana\nBeto";
-    seguir.click();
-    expect(nota()).toBe("Esa lista tiene 2 participantes y la sellada tiene 3.");
-    cuadro.value = "Beto\nAna\nNora";
-    seguir.click();
-    expect(nota()).toBe("Esa no es la lista que sellaste. Tiene que tener los mismos nombres y en el mismo orden.");
-    expect(h.retomar).not.toHaveBeenCalled();
-    cuadro.value = "Ana\nBeto\nNora\n";
-    seguir.click();
-    await calma();
-    expect(h.retomar).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".dlg-card")).toBeNull();
-  });
-
-  it("con otro sorteo en pantalla no lo pisa: lo dice", async () => {
-    await conElSorteo();
-    const { app } = await import("../state");
-    app.frozen = { names: ["Otra", "Lista"], listHash: "00".repeat(32), ts: 1, at: "", prize: "", round: 1 };
-    h.nombres = LISTA;
-    traer()?.click();
-    await calma();
-    expect(document.querySelector(".dlg-card [role=alert]")?.textContent).toBe("Terminá el sorteo que tenés en pantalla y volvé a probar.");
-    expect(h.retomar).not.toHaveBeenCalled();
-    app.frozen = null;
-  });
-
-  it("uno de la cuenta de siempre sellado en otro equipo sigue como hoy, sin ese botón", async () => {
-    h.sellos = [sello({ organizer: ANA })];
-    const hist = await import("./history");
-    hist.renderHistory(ANA);
-    await calma();
-    expect(document.querySelector(".hist-card")).not.toBeNull();
-    expect(traer()).toBeNull();
   });
 });
 
