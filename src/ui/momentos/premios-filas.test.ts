@@ -684,6 +684,8 @@ describe("los premios con contador, con la página de verdad", () => {
       const width = getComputedStyle(menos(1)).width;
       expect(getComputedStyle(menos(2)).width).toBe(width);
       expect(parseFloat(width)).toBeGreaterThanOrEqual(65);
+      // Entre el nombre y el menos piden lo de siempre: con más, en un celular de 360 px el contador bajaba de renglón.
+      expect(parseFloat(getComputedStyle(document.querySelector(".momento-fila-premio")!).flexBasis) + parseFloat(width)).toBeLessThanOrEqual(170);
     } finally {
       delete document.body.dataset.vista;
       delete document.body.dataset.tab;

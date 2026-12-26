@@ -974,7 +974,7 @@ body[data-vista="app"] main #sec-participants .momento-filas-cab { display: flex
 body[data-vista="app"] main #sec-participants .momento-filas-cab:not(:has(> button:not([hidden]))) { display: none; }
 body[data-vista="app"] main #sec-participants .momento-filas { display: flex; flex-direction: column; gap: 10px; margin: 0 0 10px; padding: 0; list-style: none; }
 body[data-vista="app"] main #sec-participants .momento-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-body[data-vista="app"] main #sec-participants .momento-fila-premio { position: relative; display: flex; align-items: center; flex: 1 1 120px; min-width: 0; --ico-lado: 20px; }
+body[data-vista="app"] main #sec-participants .momento-fila-premio { position: relative; display: flex; align-items: center; flex: 1 1 102px; min-width: 0; --ico-lado: 20px; }
 body[data-vista="app"] main #sec-participants .momento-fila-premio::before { position: absolute; left: 12px; color: var(--ink2); pointer-events: none; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 50px; padding: 8px 10px 8px 40px; font-family: inherit; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--card); border: 1px solid var(--t-borde); border-radius: 12px; box-shadow: none; }
 body[data-vista="app"] main #sec-participants .momento-fila-premio > input::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
@@ -982,7 +982,8 @@ body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-pr
 body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
 /* Al llegar a 1 el menos espera una pausa antes de volverse el tacho. Los dos reservan lugar para Remove en 14 px
-   para que ni el contador ni el más se muevan durante la pausa. */
+   para que ni el contador ni el más se muevan durante la pausa. Lo que el menos pide de más lo cede el nombre del premio (de 120 a
+   102 px): en un celular de 360 px los dos siguen en el mismo renglón. */
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos { width: 68px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"] {
   flex-direction: column; gap: 2px; padding: 0 6px; font-size: 14px; font-weight: 800; line-height: 1; --ico-lado: 18px;
