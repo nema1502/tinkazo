@@ -204,7 +204,9 @@ function grabar(crearReconocedor, DESPUES_S, TARDE_S) {
     pinata: (v, i) => ((p) => p && { x: p.x, y: p.arriba, alto: p.pie - p.arriba })(v.dondeEsta(i)),
     bolillas: (v, i, e) => v.pantallaDe(e.plan?.canicas.indexOf(i) ?? -1),
   }));
-  const juego = q.get("pose") === "1" ? "race" : q.get("pose");
+  // Lo que viene en la dirección solo se compara: el nombre que se usa es el de esta lista, que son los juegos que acá se saben mirar.
+  const pedido = q.get("pose") === "1" ? "race" : q.get("pose");
+  const juego = ["race", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"].find((j) => j === pedido);
   function leerCuerpos(m) {
     if (juego === "race") {
       const tres = window.__tres;
