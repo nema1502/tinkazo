@@ -50,6 +50,36 @@ export function apartarDelMedio(fichas: readonly (Point & { ax: number; ay: numb
   });
 }
 
+/** En cuántas columnas van `n` nombres de `cw` por `ch` para que entren todos en `w` por `h` lo más grandes que se pueda, y a qué escala. */
+export function grillaDeNombres(n: number, w: number, h: number, cw: number, ch: number): { cols: number; escala: number } {
+  let mejor = { cols: 1, escala: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const escala = Math.min(1.2, w / (cols * cw), h / (Math.ceil(n / cols) * ch));
+    if (escala > mejor.escala) mejor = { cols, escala };
+  }
+  return mejor;
+}
+/**
+ * En qué celda de la grilla va cada nombre: en la que mira hacia su agujero, así los vuelos no se cruzan en el medio de la mesa. Las columnas de la
+ * izquierda para los agujeros de la izquierda y, en cada columna, de arriba abajo. Quien no llega a la mesa (`suAgujero` no lo tiene) se reparte
+ * entre los mismos agujeros: todos juntos en el medio, se sabía quién quedaba afuera antes de la primera oleada.
+ */
+export function celdasDeLaGrilla(n: number, cols: number, rows: number, suAgujero: ReadonlyMap<number, number>, agujeros: readonly { x: number; y: number }[]): number[] {
+  const destino = Array.from({ length: n }, (_, i) => agujeros[suAgujero.get(i) ?? i % agujeros.length] ?? { x: 0, y: 0 }), celda: number[] = [];
+  const porX = destino.map((_, i) => i).sort((a, b) => destino[a]!.x - destino[b]!.x || a - b);
+  for (let c = 0; c < cols; c++) porX.slice(c * rows, (c + 1) * rows).sort((a, b) => destino[a]!.y - destino[b]!.y || a - b).forEach((i, r) => void (celda[i] = r * cols + c));
+  return celda;
+}
+
+/**
+ * Dónde va «¡Casi!»: arriba de la ranita, que tiene la argolla en su borde, con el aire de lo que se inclina. Encima le tapaba la cara justo cuando
+ * todos la miran. Mide `w` por `h`.
+ */
+export const lugarDelCasi = (rana: Lugar, w: number, h: number, k: number): Lugar => {
+  const x = (rana.x0 + rana.x1) / 2, y1 = rana.y0 - 0.05 * w - 2 * k;
+  return { x0: x - w / 2, x1: x + w / 2, y0: y1 - h, y1 };
+};
+
 /* ============================================================================ las de las coronadas */
 
 export interface Lugar {

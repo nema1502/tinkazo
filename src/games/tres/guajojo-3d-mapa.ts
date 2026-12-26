@@ -780,6 +780,46 @@ export function cabezasEn(e: EntradaGuajojo, noche: Noche, w: number, h: number)
   const palo = ALTO_AVE * tamanoDelAve(aspecto), y = CORONA_AVE * palo - HUNDIDO * tamanoDelAve(aspecto);
   return { gente, ave: mide(0, y, y - CARA_AVE * palo, 0) };
 }
+/** Hasta cuánto crecen los que quedan en vela, contra lo que miden. Con más premios que lugares al pie del ave, hasta donde entran sin tocarse. */
+export function loQueCrecen({ F, pie }: Plaza, enVela: number, lugares: readonly Lugar[], sigue: readonly boolean[]): number {
+  const quiere = Math.max(Math.min(1.3, 1.95 / F), 1.2 / F);
+  if (enVela <= pie.length || enVela > 40) return quiere;
+  return Math.min(quiere, Math.max(Math.min(1.3, quiere), (1.9 * loMasJunto(lugares, sigue)) / F));
+}
+/** El medio del cuerpo del ave, en lo que mide el palo entero: alrededor de ahí gira cuando vuela. */
+export const MEDIO_AVE = 0.53;
+/** La coronilla del ave en su vuelo, en metros. La misma cuenta que hace su dibujo. */
+export function coronaEn(v: Vuelo, aspecto: number): { x: number; y: number; z: number } {
+  const tam = tamanoDelAve(aspecto), largo = (CORONA_AVE - MEDIO_AVE) * ALTO_AVE, x = -largo * Math.sin(v.ladea), sube = largo * Math.cos(v.ladea), z = sube * Math.sin(v.acuesta);
+  return {
+    x: tam * (v.x + x * Math.cos(v.giro) + z * Math.sin(v.giro)),
+    y: tam * (v.y + MEDIO_AVE * ALTO_AVE - HUNDIDO + sube * Math.cos(v.acuesta)),
+    z: tam * (v.z - x * Math.sin(v.giro) + z * Math.cos(v.giro)),
+  };
+}
+/** A qué horas del amanecer se mira por dónde anda la cabeza del ave: desde que abre las alas hasta que cae la pluma del primero. */
+const HORAS_DEL_VUELO = [0.1, 0.5, 0.9, 1.3, 1.7] as const;
+/**
+ * Dónde van a quedar en la pantalla quienes reciben su pluma, ya crecidos y de pie en su hoja, y quienes duermen. Por dónde pasa la cabeza
+ * del ave antes del golpe, y a quién se ve en la hoja grande del medio después. `e` es la entrada del final del amanecer. Sirve para
+ * elegir el lugar de cada nombre antes de que amanezca.
+ */
+export function amanecerEn(e: EntradaGuajojo, noche: Noche, w: number, h: number): { gente: (EnLaPantalla | null)[]; aves: EnLaPantalla[]; medio: EnLaPantalla | null } {
+  const aspecto = w / Math.max(1, h), { F, medio } = noche.plaza, frente = frenteDe(e, noche), final = e.momento.alba;
+  const mide = (c: Plano, x: number, arriba: number, abajo: number, z: number): EnLaPantalla | null => {
+    const a = enPantalla(c, w, h, x, arriba, z), b = enPantalla(c, w, h, x, abajo, z);
+    return a && b && { ...a, alto: b.y - a.y };
+  };
+  const lugares = e.gente.map((_, i) => noche.donde(i, e.cantos, 0, { x: 0, z: 0, sube: 0, aire: -1, cayo: -1 })), sigue = e.gente.map((p) => p.hace < 0);
+  const crece = loQueCrecen(noche.plaza, sigue.filter(Boolean).length, lugares, sigue), cam = camaraDe(e.momento, aspecto, frente);
+  const gente = lugares.map(({ x, z }, i) => (sigue[i] ? mide(cam, x, PISO + CORONILLA * F * crece, PISO, z) : mide(cam, x - (noche.lados[i] ?? 0) * CABEZA_ACOSTADA * F, PISO + CORONILLA_DORMIDA * F, PISO, z)));
+  const aves = HORAS_DEL_VUELO.flatMap((alba) => {
+    const q = coronaEn(vueloDe(alba, aspecto), aspecto), m = mide(camaraDe({ ...e.momento, t: e.momento.t - final + alba, alba }, aspecto, frente), q.x, q.y, q.y - CARA_AVE * ALTO_AVE * tamanoDelAve(aspecto), q.z);
+    return m ? [m] : [];
+  });
+  const oro = deOro(F, aspecto), pie = PISO + oro.alza;
+  return { gente, aves, medio: mide(camaraDe({ ...e.momento, tau: 1.2 }, aspecto, frente), medio.x, pie + CORONILLA * F * oro.crece, pie, medio.z) };
+}
 /** Una cabeza en la pantalla: dónde está lo de arriba, y cuánto hay hasta los pies, en píxeles. */
 export interface EnLaPantalla {
   readonly x: number;

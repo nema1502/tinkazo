@@ -47,7 +47,8 @@ const comparable = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, 
  */
 function igualar(viejo: Element, nuevo: Element): void {
   for (const { name } of [...viejo.attributes]) if (!nuevo.hasAttribute(name)) viejo.removeAttribute(name);
-  for (const { name, value } of nuevo.attributes) viejo.setAttribute(name, value);
+  // La foto de una carta que ya se pidió sin esperar (`../show/carta-juego.ts`) sigue así: con la espera de nuevo, en un iPhone quedaba sin foto.
+  for (const { name, value } of nuevo.attributes) if (name !== "loading") viejo.setAttribute(name, value);
   // Lo que se está escribiendo no se pisa.
   if (viejo instanceof HTMLInputElement && viejo !== document.activeElement) viejo.value = (nuevo as HTMLInputElement).value;
   // Un dibujo se cambia entero, y lo que tiene otra forma también.

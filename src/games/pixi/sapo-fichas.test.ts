@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acomodarFichas, apartarDelMedio, loQueTapa, picoDeLaFicha, seConfunde, type FichaPuesta, type Lugar } from "./sapo-fichas";
+import { acomodarFichas, apartarDelMedio, celdasDeLaGrilla, grillaDeNombres, loQueTapa, lugarDelCasi, picoDeLaFicha, seConfunde, type FichaPuesta, type Lugar } from "./sapo-fichas";
 
 const PANTALLA: Lugar = { x0: 4, y0: 60, x1: 1362, y1: 660 };
 const rana = (x: number, y: number, r = 34): Lugar => ({ x0: x - r, x1: x + r, y0: y - 100, y1: y + 12 });
@@ -144,5 +144,66 @@ describe("la ficha de una coronada va pegada a su ranita", () => {
     const suya = rana(600, 400), otra = rana(860, 400), caras = Array.from({ length: 9 }, (_, i) => ({ x0: 440 + 40 * i, x1: 474 + 40 * i, y0: 270, y1: 330 }));
     const van = acomodarFichas([suya, otra].map((r) => ({ rana: r, w: 200, alto: 50 })), 8, PANTALLA, caras);
     for (const l of van) for (const c of caras) expect(loQueTapa(l as Lugar, c)).toBeLessThan(0.1);
+  });
+});
+
+describe("los nombres del principio, en un celular", () => {
+  it("con 24 personas y el nombre compacto la letra llega casi a la de la regla: con la cara y el nombre largo quedaba en 10 px", () => {
+    // En 390 por 844: la letra de un nombre es de 17,8 px a escala 1. Mide 164 con la cara, y 104 el compacto más largo del ejemplo.
+    const { cols, escala } = grillaDeNombres(24, 382, 195, 110, 34);
+    expect(cols).toBe(4);
+    expect(17.8 * escala).toBeGreaterThan(14);
+    expect(17.8 * grillaDeNombres(24, 366, 195, 175, 37).escala).toBeLessThan(12.5);
+  });
+
+  it("entran todos, y con pocos no crecen más de la cuenta", () => {
+    for (const n of [2, 5, 13, 24, 40, 60]) for (const [w, h] of [[382, 195], [350, 150], [750, 400]] as const) {
+      const { cols, escala } = grillaDeNombres(n, w, h, 110, 34);
+      expect(cols * 110 * escala, `${n} en ${w}`).toBeLessThanOrEqual(w + 1e-6);
+      expect(Math.ceil(n / cols) * 34 * escala, `${n} en ${w}`).toBeLessThanOrEqual(h + 1e-6);
+      expect(escala).toBeLessThanOrEqual(1.2);
+    }
+  });
+});
+
+describe("«¡Casi!»", () => {
+  it("va arriba de la ranita y no le tapa nada, ni inclinado", () => {
+    const suya = rana(195, 480), q = lugarDelCasi(suya, 90, 40, 0.93), baja = 0.5 * 90 * Math.sin(0.08);
+    expect(q.y1 + baja).toBeLessThanOrEqual(suya.y0);
+    expect(suya.y0 - q.y1).toBeLessThan(12);
+    expect([q.x1 - q.x0, q.y1 - q.y0, (q.x0 + q.x1) / 2]).toEqual([90, 40, 195]);
+  });
+});
+
+describe("en qué celda de la grilla va cada nombre", () => {
+  /** Una mesa de doce agujeros, en tres filas de cuatro. */
+  const AGUJEROS = Array.from({ length: 12 }, (_, s) => ({ x: 60 + 90 * (s % 4), y: 300 + 80 * Math.floor(s / 4) }));
+  /** Quiénes llegan a la mesa, y a qué agujero: distinto con cada semilla. */
+  const llegan = (n: number, semilla: number): Map<number, number> => {
+    const orden = Array.from({ length: n }, (_, i) => i).sort((a, b) => ((a * 37 + semilla * 101) % 61) - ((b * 37 + semilla * 101) % 61) || a - b);
+    return new Map(orden.slice(0, 12).map((i, s) => [i, s]));
+  };
+  it("cada quien tiene la suya, y quienes llegan a la mesa están del lado de su agujero", () => {
+    for (const [n, cols] of [[13, 3], [18, 3], [24, 4], [60, 5]] as const) for (let semilla = 0; semilla < 6; semilla++) {
+      const suyo = llegan(n, semilla), rows = Math.ceil(n / cols), celda = celdasDeLaGrilla(n, cols, rows, suyo, AGUJEROS);
+      expect(new Set(celda).size).toBe(n);
+      const columnas = [...suyo].sort(([, a], [, b]) => AGUJEROS[a]!.x - AGUJEROS[b]!.x).map(([i]) => celda[i]! % cols);
+      for (const [k, c] of columnas.entries()) if (k > 2) expect(c, `${n} personas, semilla ${semilla}`).toBeGreaterThanOrEqual(Math.max(...columnas.slice(0, k - 2)) - 1);
+    }
+  });
+
+  it("no se sabe quién queda afuera: quienes no llegan a la mesa no van todos en el medio", () => {
+    let afuera = 0, total = 0;
+    for (const [n, cols] of [[24, 4], [36, 4], [48, 6]] as const) for (let semilla = 0; semilla < 12; semilla++) {
+      const suyo = llegan(n, semilla), celda = celdasDeLaGrilla(n, cols, Math.ceil(n / cols), suyo, AGUJEROS);
+      celda.forEach((q, i) => {
+        if (suyo.has(i)) return;
+        total++;
+        if (q % cols === 0 || q % cols === cols - 1) afuera++;
+      });
+    }
+    // En las dos columnas de las puntas hay entre un tercio y la mitad de los lugares: ahí tiene que haber una parte parecida de ellos.
+    expect(afuera / total).toBeGreaterThan(0.35);
+    expect(afuera / total).toBeLessThan(0.55);
   });
 });

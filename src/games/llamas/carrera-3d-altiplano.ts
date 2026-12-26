@@ -446,6 +446,7 @@ export function armarBanderines(fijo: Group, b: Guarda, g: Geometria3D, z: numbe
   if (!xs.length) return;
   const ALTO = 2.6, d = new Object3D();
   const postes = new InstancedMesh(b.add(pintar(new CylinderGeometry(0.075, 0.11, ALTO, 6, 1).translate(0, ALTO / 2, 0), (_x, y) => (y > 1.5 ? [0.36, 0.2, 0.11] : [0.24, 0.13, 0.08]))), b.add(new MeshLambertMaterial({ vertexColors: true })), xs.length);
+  postes.userData.que = "postes de la soga";
   xs.forEach((x, i) => {
     d.position.set(x, 0, z);
     d.updateMatrix();

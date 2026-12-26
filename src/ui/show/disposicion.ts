@@ -97,6 +97,8 @@ function particiones(palabras: readonly string[], n: number): string[][] {
 
 /** Cuánto queda de la letra más grande cuando el nombre va en un renglón menos: con esto o más, se prefiere el renglón menos. */
 const OTRO_RENGLON = 0.84;
+/** Con cuatro palabras, dos y dos, los nombres arriba y los apellidos abajo, aunque queden bastante más chicos, mientras la letra llegue a `SE_LEE`. */
+const DE_A_PARES = 0.62, SE_LEE = 22;
 /**
  * El nombre en renglones: los que lo dejan más grande. Con la misma letra gana el que usa menos renglones y los deja más parejos.
  * `alto` es lo que hay para todos juntos y `tope` la letra más grande de un renglón.
@@ -117,19 +119,19 @@ export function renglonesDelNombre(nombre: string, ancho: number, alto: number, 
     mide.set(s, hay);
     return hay;
   };
-  let mejor = { renglones: [nombre], px: 0, vale: -Infinity };
+  let mejor = { renglones: [nombre], px: 0, vale: -Infinity, pares: false };
   const probar = (suyas: readonly string[]): void => {
     const porCantidad: (typeof mejor)[] = [];
     for (const partido of particiones(suyas, Math.min(maximo, suyas.length))) {
       const renglones = partido.map(sinCortes), anchos = renglones.map(de), mayor = Math.max(...anchos, 1);
       const px = Math.floor(Math.min(tope, (ancho / mayor) * 100, alto / (renglones.length * 0.97)));
       // Con cuatro palabras, los nombres van arriba y los apellidos abajo aunque otro corte dé una letra apenas más grande.
-      const deAPares = suyas.length === 4 && renglones.length === 2 && renglones[0]?.split(" ").length === 2 ? px * 60 : 0;
-      const vale = px * 1000 + deAPares - (mayor - Math.min(...anchos)) / 10, hay = porCantidad[renglones.length];
-      if (!hay || vale > hay.vale) porCantidad[renglones.length] = { renglones, px, vale };
+      const pares = suyas.length === 4 && renglones.length === 2 && renglones[0]?.split(" ").length === 2;
+      const vale = px * (pares ? 1060 : 1000) - (mayor - Math.min(...anchos)) / 10, hay = porCantidad[renglones.length];
+      if (!hay || vale > hay.vale) porCantidad[renglones.length] = { renglones, px, vale, pares };
     }
     // Un renglón más tiene que agrandar la letra de verdad: si no, el nombre se lee mejor junto.
-    for (const corte of porCantidad) if (corte && corte.px * OTRO_RENGLON > mejor.px) mejor = corte;
+    for (const corte of porCantidad) if (corte && corte.px * (mejor.pares && mejor.px >= SE_LEE ? DE_A_PARES : OTRO_RENGLON) > mejor.px) mejor = corte;
   };
   probar(palabras);
   const piso = Math.max(16, tope * 0.4), enteras = palabras, entero = mejor;
