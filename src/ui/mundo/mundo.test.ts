@@ -2613,7 +2613,7 @@ describe("lo que el mundo esconde tiene su puerta", () => {
     let preguntas = 0;
     ta.addEventListener("tinkazo:comas", () => preguntas++);
     await escribir(CON_COMAS);
-    expect(deLaEscena()?.textContent).toBe("Falta confirmar un nombre");
+    expect(deLaEscena()?.textContent).toBe("Falta confirmar nombres");
     // Mirar si falta no abre nada ni mueve el foco: solo el toque.
     expect(preguntas).toBe(0);
     expect($("mundo-gente").hasAttribute("open")).toBe(false);

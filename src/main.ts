@@ -56,7 +56,6 @@ import { abrirAlParticipante, correrLaPagina } from "./ui/participante-arranque"
 import { fijarElTema } from "./tema-forzado";
 import { precargarLlave } from "./llave/carga";
 import { precargarEsperaViva } from "./ui/espera-viva/index";
-import { abrirTutorial, initTutorial } from "./ui/tutorial";
 import { cerrarSalidaDelStand, enEnsayo, enPractica, enStand } from "./ensayo-modo";
 import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
@@ -359,7 +358,7 @@ refreshFreezeLabel();
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.
-initTutorial();
+void cargaOpcional(import("./ui/tutorial").then((m) => m.initTutorial()));
 // La vitrina de juegos (#626), solo con `?vitrina=1`: moverse en ella elige el juego.
 /** Lo que verifica la cuenta (#849), una vez que bajó. Se la nombra solo detrás de su llave: apagada, el armado borra todo esto. */
 let laCuenta: typeof import("./confirmado/arranque") | null = null;

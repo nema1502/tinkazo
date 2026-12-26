@@ -7,6 +7,7 @@ import { textoDeLaTecla } from "../boton-de-sellar";
 import { dibujoDeLaHoja, vestirCaras } from "../cara-de-persona";
 import { lugarDelNombre } from "../columnas";
 import { CUENTA_TAPADA } from "../cuenta-tapada";
+import { PREGUNTAR_POR_LAS_COMAS } from "../pregunta-comas";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { escribir, latir } from "../movimiento";
 import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
@@ -340,7 +341,7 @@ function armar(): boolean {
   // registro de equipos, una campaña). Con otro idioma lo escribe `../participants.ts`.
   const ta = hoja.querySelector<HTMLTextAreaElement>("#ta");
   if (ta) {
-    ta.placeholder = t("momOpArchivoL");
+    ta.placeholder = t("momCuadroVacio");
     deshacer.push(() => {
       ta.placeholder = t("placeholder");
     });
@@ -1202,6 +1203,17 @@ export function montarMomentos(o: { leer?: () => LecturaDeMomentos } = {}): bool
   };
   document.addEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron);
   quitar.push(() => document.removeEventListener("tinkazo:ya-ganaron-escondida", alYaGanaron));
+  // Lo mismo con la pregunta de la coma (`../pregunta-comas.ts`). En la pantalla del mundo la abre Tu gente (`../mundo/mundo.ts`).
+  const alPreguntar = (): void => {
+    if (document.body.dataset.mundo === "1") return;
+    irAlMomento("lista");
+    const pregunta = document.getElementById("lista-cuidado");
+    pregunta?.focus({ preventScroll: true });
+    pregunta?.scrollIntoView?.({ block: "center" });
+  };
+  const cuadro = document.getElementById("ta");
+  cuadro?.addEventListener(PREGUNTAR_POR_LAS_COMAS, alPreguntar);
+  quitar.push(() => cuadro?.removeEventListener(PREGUNTAR_POR_LAS_COMAS, alPreguntar));
   // El atrás (y el adelante) del navegador: el momento de esa entrada. La entrada de antes del primer Seguir lo guarda al
   // tocar Seguir (`irAlMomento`). Una entrada sin momento con la dirección de la herramienta es volver a ella desde otra
   // pestaña (el enlace Sortear de Mis sorteos): el momento queda donde estaba. El salto a la lista (`#ta`) lleva a la lista.

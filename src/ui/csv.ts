@@ -40,7 +40,16 @@ export interface Table {
   unida?: number;
   /** Las columnas que junta `unida` cuando el archivo no trae encabezado: la ventana dice cuáles son. */
   partes?: readonly number[];
+  /** No vino de una planilla: es lo que se entendió de un chat o de un texto cualquiera (`lista-pegada.ts`). Una sola columna. */
+  suelta?: "chat" | "texto";
+  /** Las filas que no se dan por buenas y por qué: la ventana las muestra al final, sin marcar. */
+  aparte?: ReadonlyMap<number, Motivo>;
+  /** La tabla de la que salió, si se eligió que cada celda es una persona: para poder volver. */
+  columnas?: Table;
 }
+
+/** Por qué algo que se pegó queda aparte: no parece un nombre, es un teléfono o un correo, solo escribió en el chat, lo decía un mensaje, estaba en una copia anterior de la lista, o en otra lista. */
+export type Motivo = "frase" | "telefono" | "correo" | "autor" | "mensaje" | "anterior" | "otraLista";
 
 /** Separadores que usan las herramientas más comunes, en orden de probabilidad. */
 const DELIMITERS = [",", ";", "\t"] as const;
@@ -81,7 +90,8 @@ const HEADER_WORDS = new Set([
   "asistente", "asistentes", "attendee", "attendees",
 ]);
 
-const isHeaderCell = (c: string): boolean => HEADERS.has(headerKey(c));
+/** ¿Es, entero, el nombre de una columna conocida? */
+export const isHeaderCell = (c: string): boolean => HEADERS.has(headerKey(c));
 
 /**
  * ¿Este texto es una tabla y no una lista de nombres?
@@ -181,6 +191,9 @@ export function unirNombreYApellido(table: Table): Table {
   };
 }
 
+/** «de la Cruz», «del Carmen», «van Dyck»: en una columna de apellidos también son apellidos. «La Paz» y «El Alto», no. */
+const CON_PARTICULA = /^(?:de la|de las|de los|del|de|van der|van|von)\s+(?=\p{L})/iu;
+
 /**
  * Un padrón sin encabezado, con el apellido en una columna y el nombre en la otra: la ventana proponía una sola y se
  * perdía la otra mitad. Si hay exactamente dos columnas que se leen como nombres (`pareceNombre`), se agrega al final una
@@ -190,7 +203,7 @@ export function unirNombreYApellido(table: Table): Table {
 function unirDosDeNombres(table: Table): Table {
   const deNombres = table.columns.flatMap((_, c) => {
     const valores = table.rows.map((r) => stripInvisibles(r[c] ?? "").trim()).filter(Boolean);
-    const nombres = valores.filter(pareceNombre).length;
+    const nombres = valores.filter((v) => pareceNombre(v) || pareceNombre(v.replace(CON_PARTICULA, ""))).length;
     return valores.length && valores.length * 2 >= table.rows.length && nombres >= valores.length * 0.8 ? [c] : [];
   });
   const [a, b] = deNombres;
@@ -296,7 +309,7 @@ export function filterChoices(table: Table, except: number): RowFilter[] {
   const out: RowFilter[] = [];
   table.columns.forEach((name, c) => {
     if (c === except || c === table.unida || (except === table.unida && table.partes?.includes(c)) || (table.headerDetected && NOT_FILTER.test(name.trim()))) return;
-    const vals = table.rows.map((r) => cell(r, c));
+    const vals = table.rows.filter((_, i) => !table.aparte?.has(i)).map((r) => cell(r, c));
     const empties = vals.filter((v) => v === "").length;
     if (empties > 0 && empties < vals.length) out.push({ column: c, value: null });
     for (const v of categories(vals)) out.push({ column: c, value: v });
@@ -388,6 +401,19 @@ export function cleanName(raw: string): string {
   return stripInvisibles(raw).replace(/,/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * El nombre de una fila como queda. En lo que se entendió de un chat o de un texto la coma sigue ahí: no salió de una celda, y si
+ * «Dani, Eva» es una persona o son dos lo pregunta el cuadro, como con cualquier lista pegada.
+ */
+export const nombreDeFila = (t: Table, crudo: string): string =>
+  t.suelta ? stripInvisibles(crudo).replace(/\s+/g, " ").replace(/[\s,]+$/, "").trim() : cleanName(crudo);
+
+/**
+ * Con qué se comparan dos filas para saber si es la misma persona dos veces. En lo que se entendió de un texto, igual que en el cuadro y
+ * en la lista que se sella: «José Paz» y «Jose Paz» son dos.
+ */
+export const claveDeFila = (t: Table, nombre: string): string => (t.suelta === "texto" ? nombre : nameKey(nombre));
+
 /** Para comparar nombres: sin invisibles, sin tildes, sin mayúsculas, sin espacios de más. */
 export function nameKey(name: string): string {
   return withoutInvisibles(name).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -415,7 +441,7 @@ export interface Built {
  * Se decide por nombre y no para toda la lista: en un mismo archivo puede
  * haber dos "Diego Rojas" que son dos personas y una "Ana Quispe" inscrita dos
  * veces. `numberDupes` dice cuáles se numeran: todos, ninguno, o los nombres
- * de ese conjunto (por `nameKey`).
+ * de ese conjunto (por `claveDeFila`).
  */
 export function buildList(
   t: Table,
@@ -431,7 +457,7 @@ export function buildList(
     if (!picked[i]) return;
     const raw = cell(r, nameCol);
     if (stripInvisibles(raw) !== raw) invisibles++;
-    let n = cleanName(raw);
+    let n = nombreDeFila(t, raw);
     if (opts.fixCase) {
       const f = fixCase(n);
       if (f !== n) cased++;
@@ -439,7 +465,7 @@ export function buildList(
     }
     if (n.length < 2) return;
     final[i] = n;
-    const k = nameKey(n);
+    const k = claveDeFila(t, n);
     const g = groups.get(k);
     if (g) g.push(i);
     else groups.set(k, [i]);
@@ -583,7 +609,7 @@ export function dropListHeader(text: string): { text: string; header: string | n
   const lines = text.split(/\r\n?|\n/);
   const at = lines.findIndex((l) => l.trim() !== "");
   const first = lines[at];
-  if (first === undefined || !isHeaderLine(first)) return { text, header: null };
+  if (first === undefined || !esEncabezado(first)) return { text, header: null };
   const header = first.replace(/\uFEFF/g, "").trim().replace(/^"(.*)"$/, "$1").trim();
   return { text: lines.slice(at + 1).join("\n"), header };
 }
@@ -616,9 +642,15 @@ export function textoDeParticipaciones(t: Table): string | null {
  * El número o la viñeta con que empieza una línea de una lista para anotarse:
  * "1. ", "1.-", "1)", "(1)", "1º", "1 ", "1️⃣", "🔟", "• ", "- ". Un guion o
  * un asterisco cuentan solo con un espacio después: "*Ana*" es negrita de
- * WhatsApp, no una viñeta.
+ * WhatsApp, no una viñeta. Una hora tampoco es un número de lista: "10:30".
  */
-const MARCA = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+const MARCA = /^\s*(?![([]?\d{1,2}:\d{2}(?!\d))(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+
+/** Cómo se reconocía hasta el 25 de diciembre de 2026: «10:30 - Ana» quedaba en «30 - Ana». La usa Rearmar, para los sorteos de entonces. */
+export const MARCA_DE_ANTES = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\d️?⃣)+\s*|\u{1F51F}\s*|[•·▪◦‣⁃●■►▸➤]\s*|[-*–—]\s+)/u;
+
+/** ¿Empieza con un número de lista o una viñeta? */
+export const empiezaNumerada = (renglon: string): boolean => MARCA.test(renglon);
 
 /**
  * Una lista copiada de un grupo de WhatsApp suele venir numerada ("1. Ana
@@ -639,21 +671,21 @@ const MARCA = /^\s*(?:[([]?\d{1,3}\s*[.)\]:\-–—º°]{1,2}\s*|\d{1,3}\s+|(?:\
  * Como `dropListHeader`, pasa antes de que el texto llegue al cuadro: la lista
  * canónica y el sello no cambian (docs/protocolo.md §1).
  */
-export function quitarNumeracion(text: string): { text: string; lineas: number; antes: string; despues: string; sueltas: string[] } {
+export function quitarNumeracion(text: string, marca: RegExp = MARCA): { text: string; lineas: number; antes: string; despues: string; sueltas: string[] } {
   const lines = text.split(/\r\n?|\n/);
   const llenas = lines.filter((l) => l.trim() !== "");
-  const marcadas = llenas.filter((l) => MARCA.test(l));
+  const marcadas = llenas.filter((l) => marca.test(l));
   // Solo números, del 1 al 100 por ejemplo, con un espacio al final: no es la numeración de nadie, son los participantes.
   if (llenas.every((l) => /^\s*\d+\s*$/.test(l))) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
   if (marcadas.length < 2 || marcadas.length * 2 <= llenas.length) return { text, lineas: 0, antes: "", despues: "", sueltas: [] };
-  const sin = (l: string): string => l.replace(MARCA, "").trim();
+  const sin = (l: string): string => l.replace(marca, "").trim();
   const primera = marcadas.find((l) => sin(l) !== "") ?? "";
   return {
-    text: lines.map((l) => (MARCA.test(l) ? sin(l) : l)).join("\n"),
+    text: lines.map((l) => (marca.test(l) ? sin(l) : l)).join("\n"),
     lineas: marcadas.length,
     antes: primera.trim(),
     despues: sin(primera),
-    sueltas: llenas.filter((l) => !MARCA.test(l)).map((l) => l.trim()),
+    sueltas: llenas.filter((l) => !marca.test(l)).map((l) => l.trim()),
   };
 }
 
@@ -681,7 +713,7 @@ export function igualesQuitados(text: string): number {
  * números, nombra la columna ("Nombre del participante"). Con un número no:
  * "Participante 1" es un nombre de prueba, no un encabezado.
  */
-function isHeaderLine(line: string): boolean {
+export function esEncabezado(line: string): boolean {
   const k = headerKey(line);
   if (!k || /\d/.test(k)) return false;
   if (HEADERS.has(k)) return true;
