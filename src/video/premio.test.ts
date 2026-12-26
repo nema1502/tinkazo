@@ -60,7 +60,7 @@ describe("el premio en el video", () => {
     expect(conImagen.has(silueta)).toBe(false);
     expect(techos(1.1)).toContain(silueta);
     llega();
-    expect(await vino).toBe(true);
+    await vino;
     const [entero] = techos(1.2);
     expect(entero).not.toBe(silueta);
     expect(conImagen.has(entero)).toBe(true);

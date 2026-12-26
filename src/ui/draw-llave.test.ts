@@ -298,8 +298,9 @@ describe("el sorteo de una lista sellada con la llave", () => {
     const corriendo = draw();
     const caja = document.getElementById("draw-status") as HTMLElement;
     const linea = "Está tardando más de lo normal. Dejá esta pantalla abierta.";
-    await vi.waitFor(() => expect(g.escucha).not.toBeNull());
-    await vi.waitFor(() => expect(caja.dataset.grabacion).toBe("guardando"));
+    // Con la máquina ocupada, bajar los módulos del juego pasa del segundo que espera `waitFor` por su cuenta.
+    await vi.waitFor(() => expect(g.escucha).not.toBeNull(), { timeout: 15_000 });
+    await vi.waitFor(() => expect(caja.dataset.grabacion).toBe("guardando"), { timeout: 15_000 });
     // Mientras no tarda, la caja dice solo que guarda.
     expect(caja.textContent).not.toContain(linea);
     g.escucha?.(true);
@@ -317,7 +318,7 @@ describe("el sorteo de una lista sellada con la llave", () => {
     g.terminar?.({ estado: "fallo", error: new Error("otro no") });
     await corriendo;
     expect(caja.textContent).not.toContain(linea);
-  });
+  }, 40_000);
 
   it("si el módulo de la llave no termina de bajar, el botón de volver a probar se enciende igual, con el texto de siempre", async () => {
     porteroSinAcceso();

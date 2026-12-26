@@ -6,6 +6,7 @@ import { pintarFigura } from "../../personajes/lienzo";
 import { retratoListo } from "../../personajes/retrato";
 import { TONOS, TONOS_GANA } from "../../personajes/tonos";
 import { esResultadoDeTurnos } from "../../modos/turnos";
+import { descartar } from "../../otra-vez";
 import { enStand } from "../../ensayo-modo";
 import { clavesDeLasLineas } from "../../quien-es-quien";
 import { numeroDelPremio, type Game } from "../../state";
@@ -14,7 +15,7 @@ import { cuantosSeNombran, envolver, nombresDelJuego } from "../nombres";
 import { hashDe } from "../pixi/kit/azar";
 import { rotuloDelPanel } from "../pixi/rotulo";
 import { acomodar, cuantasEntran, encuadre, pantallaDelMundo, ROTULO, rotulosDe, type Pantalla, type Rotulos } from "./acomodar";
-import { alLlegarLaLlama, CAJA, CAJA_GANA, pedirLlama, pintarEnLlama } from "./en-llama";
+import { alLlegarLaLlama, CAJA, CAJA_GANA, pedirImagen, pedirLlama, pintarEnLlama, sePinto } from "./en-llama";
 import { imagenDelMundo } from "./imagenes";
 import { seVen, seVenConDormidos, type ALaVista } from "./ronda";
 
@@ -70,12 +71,12 @@ function personaje(quien: Clave | null, lado: number, gana: boolean, oscuro: boo
   lienzo.width = lienzo.height = px;
   const c = lienzo.getContext("2d");
   const r = c && munecos ? retratoListo(quien) : null;
-  if (c && r) {
-    // La herramienta ya lo había hecho: el 3D anda en este aparato, y lo que no llegó fue el juego. En el podio deja el aire de los brazos.
-    const mide = gana ? px * 0.8 : px;
+  // La herramienta ya lo había hecho: el 3D anda en este aparato, y lo que no llegó fue el juego. En el podio deja el aire de los brazos.
+  const mide = gana ? px * 0.8 : px, salio = c && r && sePinto(c, () => {
     c.imageSmoothingQuality = "high";
     c.drawImage(r, (px - mide) / 2, px - mide, mide, mide);
-  } else if (c) pintarFigura(c, grilla(quien, nivelPara(px, gesto), gesto), 0, 0, px, (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"]);
+  });
+  if (c && !salio) pintarFigura(c, grilla(quien, nivelPara(px, gesto), gesto), 0, 0, px, (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"]);
   return lienzo;
 }
 
@@ -89,7 +90,7 @@ function enSuLlama(quien: Clave | null, persona: number, alto: number, gana: boo
   if (!c) return lienzo;
   const r = munecos ? retratoListo(quien) : null, gesto = gana ? "gana" : undefined, tonos = (gana ? TONOS_GANA : TONOS)[oscuro ? "oscuro" : "claro"];
   pintarEnLlama(c, px, persona, (x, y, lado) => {
-    if (r) return void c.drawImage(r, x, y, lado, lado);
+    if (r && sePinto(c, () => c.drawImage(r, x, y, lado, lado))) return;
     // Con los brazos en alto el cuadrado crece, y el cuerpo mide lo mismo.
     const nivel = nivelPara(lado), mide = (lado * altoConBorde(nivel, gesto)) / altoConBorde(nivel);
     pintarFigura(c, grilla(quien, nivel, gesto), x - (mide - lado) / 2, y - (mide - lado), mide, tonos);
@@ -102,17 +103,16 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
   /** El mismo personaje que esta persona tiene en la lista y en el resultado. */
   const quienes = clavesDeLasLineas(o.nombres);
   /** Van todos con su muñeco, o todos con su figura: con unos sí y otros no, alguien se destaca antes de que nadie gane. */
-  const munecos = quienes.some((k) => k !== null) && quienes.every((k) => k === null || retratoListo(k) !== null);
+  const munecos = quienes.some((k) => k !== null) && quienes.every((k) => k === null || Boolean(retratoListo(k)?.width));
   /** Solo la carrera de llamas: los demás juegos quedan como siempre. */
   const enLlamas = juegoBase(o.juego as Game) === "race";
   const capa = nodo("div", `mundo-show${o.oscuro ? "" : " mundo-dia"}${enLlamas ? " mundo-llamas" : ""}`);
   capa.setAttribute("aria-hidden", "true");
   const fondo = nodo("img", "mundo-fondo");
   fondo.alt = "";
-  fondo.decoding = "async";
-  // Si la imagen no llega, queda el cielo del CSS: la ronda se entiende igual.
-  fondo.addEventListener("error", () => fondo.remove());
-  fondo.src = imagenDelMundo(o.juego, o.oscuro);
+  // Si la imagen no llega, queda el cielo del CSS: la ronda se entiende igual. Y si llega más tarde, entra.
+  for (const [que, seVe] of [["error", "hidden"], ["load", ""]] as const) fondo.addEventListener(que, () => (fondo.style.visibility = seVe));
+  pedirImagen(imagenDelMundo(o.juego, o.oscuro), fondo);
   const piso = nodo("div", "mundo-piso"), gente = nodo("div", "mundo-gente"), cuenta = nodo("div", "mundo-cuenta");
   const quedan = nodo("span", ""), numero = nodo("b", "");
   cuenta.append(quedan, numero);
@@ -358,6 +358,8 @@ export function crearMundo(donde: HTMLElement, o: OpcionesDelMundo): Mundo {
       personas.clear();
       donde.classList.remove("mundo-corona");
       capa.remove();
+      // El fondo que no bajó ya no se pide, y no deja esta escena guardada.
+      descartar();
     },
   };
 }

@@ -3,6 +3,7 @@
  * llama donde ya se espera lo demás. Si no llegó, va la silueta de su color.
  */
 
+import { enUnRato } from "../otra-vez";
 import type { Pintable } from "./dibujos";
 import { CUADRO, DOBLE, imagenDe, LADO, OJOS } from "./imagen";
 
@@ -11,8 +12,6 @@ interface EnCamino {
   readonly llega: Promise<boolean>;
   readonly alcanza: Promise<unknown>;
 }
-/** Cuál de las dos imágenes de un premio: la de siempre o la grande. */
-type Cual = "src" | "grande";
 /** Las imágenes ya listas para pintar, y las que vienen en camino, por su dirección. */
 const listas = new Map<string, CanvasImageSource>(), bajando = new Map<string, EnCamino>();
 
@@ -22,17 +21,17 @@ export const AIRE = 43 / 38;
 /** Lo más que se espera, en milisegundos: por un premio no se frena ni la foto ni el anuncio de quien ganó. */
 export const PLAZO = 3_000;
 
-const traer = async (cual: Pintable, de: Cual): Promise<void> => {
+const traer = async (donde: string): Promise<void> => {
   const img = new Image();
-  img.src = imagenDe(cual)[de];
+  img.src = donde;
   await img.decode();
-  listas.set(imagenDe(cual)[de], img);
+  listas.set(donde, img);
 };
 
-function pedir(cual: Pintable, plazo: number, de: Cual = "src"): EnCamino {
-  const donde = imagenDe(cual)[de], ya = bajando.get(donde);
+function pedir(donde: string, plazo: number): EnCamino {
+  const ya = bajando.get(donde);
   if (ya) return ya;
-  const llega = traer(cual, de).then(() => true, () => false).finally(() => bajando.delete(donde)), nueva = { llega, alcanza: Promise.race([llega, new Promise((r) => setTimeout(r, plazo))]) };
+  const llega = traer(donde).then(() => true, () => false).finally(() => bajando.delete(donde)), nueva = { llega, alcanza: Promise.race([llega, new Promise((r) => setTimeout(r, plazo))]) };
   bajando.set(donde, nueva);
   return nueva;
 }
@@ -44,14 +43,16 @@ function pedir(cual: Pintable, plazo: number, de: Cual = "src"): EnCamino {
  */
 export async function cargarPremios(cuales: Iterable<Pintable>, plazo = PLAZO, grandes = false): Promise<void> {
   if (typeof Image === "undefined") return;
-  const van = [...new Set(cuales)].flatMap((c) => (grandes ? (["src", "grande"] as const) : (["src"] as const)).map((de) => [c, de] as const));
-  await Promise.all(van.filter(([c, de]) => !listas.has(imagenDe(c)[de])).map(([c, de]) => pedir(c, plazo, de).alcanza));
+  const van = [...cuales].map(imagenDe).flatMap((i) => (grandes ? [i.src, i.grande] : [i.src]));
+  await Promise.all(van.filter((donde) => !listas.has(donde)).map((donde) => pedir(donde, plazo).alcanza));
 }
 
-/** Cuando la imagen de un premio llega de verdad, tarde lo que tarde. Da `false` si no llegó. Para completar una silueta que ya se ve. */
-export function cuandoLlegue(cual: Pintable): Promise<boolean> {
-  if (premioListo(cual)) return Promise.resolve(true);
-  return typeof Image === "undefined" ? Promise.resolve(false) : pedir(cual, PLAZO).llega;
+/**
+ * Cuando la imagen de un premio llega de verdad, tarde lo que tarde: si no baja se pide otra vez (`otra-vez.ts`), mientras `lugar` siga en la
+ * página. Para completar una silueta que ya se ve. Si nunca llega, no contesta.
+ */
+export async function cuandoLlegue(cual: Pintable, lugar?: Node, vez = 0): Promise<void> {
+  while (!premioListo(cual) && !(await pedir(imagenDe(cual).src, PLAZO).llega)) await new Promise<void>((r) => enUnRato(r, vez++, lugar));
 }
 
 /** Si la imagen de un premio ya está para pintarla. */
