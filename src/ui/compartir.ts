@@ -499,6 +499,32 @@ export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op:
   return { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, nombres, archivo: archivoDe(d.numero, d.fecha) };
 }
 
+/** Una tarjeta por lugar, no por nombre ni por tipo de premio. Nunca lleva el enlace que abriría toda la lista. */
+function conTarjetas(d: DatosSorteo, grupo: Listo, lang: Lang): ParaCompartir {
+  const pantalla = aLaPantalla(grupo, lang);
+  const n = d.ganadores.length;
+  if (!d.premio.trim() || isTurnOrder(d.total, n, d.premio) || isSecretSanta(d.total, n, d.premio)) return pantalla;
+  const premios = premioDeCadaUno(d.premio, n);
+  pantalla.tarjetas = d.ganadores.flatMap((nombre, i) => {
+    const premio = premios[i]?.trim();
+    if (!premio || !nombre) return [];
+    return [{
+      rotulo: `${i + 1}. ${premio} · ${nombre}`,
+      preparar: () => {
+        const datos = { ...d, enlace: "", ganadores: [nombre], premio };
+        if (grupo.foto.empresa) datos.empresa = grupo.foto.empresa;
+        if (!hayModoOficial) delete datos.red;
+        const foto = fotoDeSorteo(lang, datos);
+        // Conserva el personaje de quien ganó, sin dibujar al resto como público.
+        delete foto.gente;
+        const mensaje = `${mensajeDeSorteo(lang, datos)}: ${premio}`;
+        return aLaPantalla({ mensaje, foto, enlace: "", conQr: false, nombres: 0, archivo: `${grupo.archivo}-${i + 1}` }, lang);
+      },
+    }];
+  });
+  return pantalla;
+}
+
 /** Compartir un sorteo con lo que ya se sabe de él. */
 export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): void {
   abrirPantallaDeCompartir(
@@ -506,7 +532,7 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
       titulo: cad(lang, "cmpSorteo"),
       video: conVideo(op.video, op.alAbrir),
       ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
-      preparar: async () => aLaPantalla(await prepararSorteo(d, lang, op), lang),
+      preparar: async () => conTarjetas(d, await prepararSorteo(d, lang, op), lang),
       alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
       alMostrar: op.alMostrar,
     },
