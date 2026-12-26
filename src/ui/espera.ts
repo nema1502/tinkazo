@@ -623,8 +623,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     (hayModoOficial && network.name === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
     `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-ico="volver" data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
     `</div>` +
-    // En el ensayo también se ve que no se graba, como en el estadio (ensayo.ts).
-    (enEnsayo() ? `<p class="espera-ensayo">${esc(t("ensEstadio"))}</p>` : "") +
+    // En la práctica también se ve que no se graba, como en el estadio (ensayo.ts).
+    (enEnsayo() || document.body.dataset.demo === "1" ? `<p class="espera-ensayo">${esc(t("ensEstadio"))}</p>` : "") +
     (f.prize
       ? orden
         ? `<p class="espera-premio">${esc(t("cortinaSeOrden"))}</p>`
@@ -1173,8 +1173,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
     pasar("sorteando", mientrasLlega());
-    // En la demo el sorteo lo lanza la propia demo: apretarlo acá sortearía dos veces.
-    if (document.body.dataset.demo !== "1") sorteo.sortear();
+    // También en la demo: cuando ella va a lanzarlo, ve que ya está en marcha y no sortea dos veces (`draw.ts`).
+    sorteo.sortear();
   };
 
   /** Una sola acción, grande: lanzar el sorteo o reintentarlo. Con el foco, para seguir con Enter. */

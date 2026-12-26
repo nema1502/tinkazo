@@ -678,7 +678,8 @@ async function autoDemo(mode: string): Promise<void> {
   await freeze();
   soltarLaTecla(refreshFreezeLabel);
   setGame(elDeLaDemo(mode));
-  // La ronda objetivo todavía no existe: esperar la cuenta regresiva.
+  // La ronda objetivo todavía no existe: esperar la cuenta regresiva. Con la espera en grande abierta lo lanza ella, unos segundos
+  // antes, y este `draw` no hace nada. Si la cerraron, sale de acá.
   while (secondsToRound() > 0) await new Promise((r) => setTimeout(r, 250));
   await draw();
 }

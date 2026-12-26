@@ -77,7 +77,7 @@ import { renglonesDePremios } from "./orden-de-premios";
 import { losPremiosVanDeAUno, puedenIrDeAUno } from "./premios-de-a-uno";
 import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-salen";
 import { sorteoDeCampana } from "./sorteo-de-campana";
-import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
+import { EJEMPLO_SIN_VIAJE_S, ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
 import { marcaDelSello } from "./logo-del-sello";
 import { contar, errorContable, origenActual } from "../contar";
@@ -1250,7 +1250,7 @@ if (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_
 function adelantarLoDelToque(): void {
   try {
     if (sellandoYa || app.frozen) return;
-    if (!enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
+    if (!enStand() && grandeAlSellar(entornoDeAhora())) void import("./espera").catch(() => undefined);
     // Quien verifica el número, con dos personas en la lista: la portada sola no lo baja, y al sellar ya está. Sin conexión no se pide:
     // si no baja no se vuelve a intentar, y la firma se calcularía en la página. Queda para la pintada que sigue, o para el sello.
     if (!enStand() && navigator.onLine !== false && parseNames().length >= 2) prepararFirma();
@@ -1520,6 +1520,13 @@ function marcarMandandoElSello(v: boolean): void {
   else window.removeEventListener("beforeunload", avisarAntesDeSalir);
 }
 
+/** El ejemplo que abre una persona (`?demo=` solo) y no se pone en grande porque ya soltó la pantalla: no hay viaje que esperar. */
+function ejemploSinViaje(): boolean {
+  if (!params.has("demo")) return false;
+  const e = entornoDeAhora();
+  return e.guardado === "0" && grandeAlSellar({ ...e, guardado: null });
+}
+
 /**
  * Sella la lista.
  *
@@ -1603,8 +1610,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     // El clic de "Sellar la lista" es el gesto que el navegador exige para la pantalla completa: se pide acá,
     // sincrónica y antes de cualquier `await` (la firma con Pollar o con Freighter abre después, y para entonces
     // el gesto ya no vale). Si la niega o no la ofrece (el iPhone), la vista grande se abre igual cuando el sello
-    // esté. En el ensayo no (4 de noviembre de 2026): ahí se prueba, y la página hace falta para elegir y cambiar de
-    // juego mientras llega el número; "Mostrar la espera en grande" queda a mano. Sin gesto (la red volvió sola, la demo), solo la vista.
+    // esté. También en el ensayo, que se ve como un sorteo de verdad. Sin gesto (la red volvió sola, la demo), solo la vista.
     // Una billetera que se abre en su propia ventana la aparta en este mismo toque: con el sello ya armado, el navegador no la dejaría. Va sin
     // la pantalla completa, que la ventana corta igual.
     // Seguir sin sello no le pide ninguna firma en este toque: no se abre nada.
@@ -1615,7 +1621,7 @@ export async function freeze(opciones: OpcionesDeSellado = {}): Promise<void> {
     if (puedeSellar() && !enStand() && !sinGrabar() && !opciones.sinSello && !preguntaAntes) ventana = apartarEnElToque();
     // Sin sello y con una billetera así, volver a intentarlo es un botón de la página: la espera en grande lo taparía.
     const conBotonEnLaPagina = opciones.sinSello === true && seAbreEnVentana();
-    if (puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) {
+    if (puedeSellar() && !enStand() && grandeAlSellar(entornoDeAhora())) {
       // Con el ingreso propio, la llave no tomó el toque: la sesión propia no sella por otro camino, y saltar a grande para mostrar la
       // pantalla de su salida no sirve (#656).
       if (!conBotonEnLaPagina && !((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laPropiaNoSellaPorAca(opciones))) {
@@ -1945,7 +1951,7 @@ function paginaDelSello(): PaginaDelSello {
     marcarMandando: (v) => marcarMandandoElSello(v),
     soltarLoPedido,
     pedirLaGrande: (conActivacion) => {
-      if (!(puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora()))) return false;
+      if (!(puedeSellar() && !enStand() && grandeAlSellar(entornoDeAhora()))) return false;
       // La pantalla completa solo si el toque todavía vale (se pide justo después de pedir el desbloqueo, y otra vez después de
       // desbloquear si no quedó puesta); la espera en grande se abre igual.
       if (conActivacion) pedirPantallaCompleta();
@@ -2094,7 +2100,7 @@ async function cuentaListaParaSellar(btn: HTMLButtonElement, conCupon = false): 
     },
     alAbrir: () => soltarLoPedido(),
     alSeguir: () => {
-      if (puedeSellar() && !enStand() && !enEnsayo() && grandeAlSellar(entornoDeAhora())) {
+      if (puedeSellar() && !enStand() && grandeAlSellar(entornoDeAhora())) {
         pedirPantallaCompleta();
         grandePendiente = true;
       }
@@ -2462,8 +2468,8 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   if (!anchoring && !enStand()) await laHoraDelToque();
   let ts = Math.floor(enStand() ? enElAparato : enElAparato + correccionDelReloj());
   // Anclando, el margen no baja de 45 s (65 si la comisión la paga el portero, más abajo) aunque la URL pida menos: por debajo
-  // de 30 el contrato rechaza el sello. En el ensayo, 15 s: lo bastante para
-  // elegir el juego, y la línea que guía dice que de verdad es cerca de un minuto.
+  // de 30 el contrato rechaza el sello. En el ensayo y en el ejemplo que abre una persona, 15 s: lo bastante para
+  // ver el viaje por dos lugares. Con `?lead=`, lo que diga.
   // Una lista de campaña se sella a 90 segundos: la sala solo acepta el aviso con la ronda por salir.
   const lead = anchoring
     ? Math.max(ANCHOR_LEAD_SECONDS, LEAD_SECONDS, deLaCampana === null ? 0 : CAMPANA_LEAD_SECONDS)
@@ -2471,9 +2477,11 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
       ? SIN_SELLO_LEAD_SECONDS
       : enStand()
         ? STAND_ESPERA_S
-        : enEnsayo() && !params.has("lead")
+        : (enEnsayo() || (params.has("demo") && grandeAlSellar(entornoDeAhora()))) && !params.has("lead")
           ? ENSAYO_ESPERA_S
-          : LEAD_SECONDS;
+          : ejemploSinViaje()
+            ? EJEMPLO_SIN_VIAJE_S
+            : LEAD_SECONDS;
   let round = targetRound(ts, lead);
   // En el modo «Orden de turnos» el nombre tiene que empezar con «Turnos»; fuera del modo, los campos por lugar
   // se arman en un solo texto dentro de los 160 caracteres que admite `meta`.

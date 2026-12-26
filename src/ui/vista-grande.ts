@@ -12,11 +12,13 @@
  *   se entra igual a la vista grande, que es una capa de la propia página.
  * - Si la persona la suelta (Escape, o "Volver a la página"), no se vuelve a
  *   forzar en esta sesión: queda a mano "Mostrar la espera en grande", que la
- *   vuelve a permitir. Vale para la pestaña (`sessionStorage`).
- * - El ensayo hace lo mismo que un sorteo de verdad: así se practica como va a ser.
+ *   vuelve a permitir. Vale para la pestaña (`sessionStorage`). Lo que se suelta
+ *   en la práctica vale solo ahí: probar no cambia el sorteo de verdad que sigue.
+ * - El ensayo y el ejemplo que abre una persona (`?demo=`) hacen lo mismo que un
+ *   sorteo de verdad: así se practica como va a ser.
  *
- * Los enlaces de prueba (`?demo=`, `?instant=`, `?lead=`, `?pace=`, `?pose=`) la
- * llevan a mano, como los auditores; `?grande=0` la apaga y `?grande=1` la fuerza
+ * Los enlaces de los auditores (`?instant=`, `?lead=`, `?pace=`, `?pose=`, y `?n=`
+ * en el ejemplo) la llevan a mano; `?grande=0` la apaga y `?grande=1` la fuerza
  * (para probarla con cualquier enlace). Hasta el 26 de octubre de 2026 la espera
  * solo se abría sola con 1280 px o más y sin pantalla táctil, y sin pantalla
  * completa: sin gesto, el navegador la rechaza.
@@ -25,15 +27,19 @@
  * sus pruebas corren en Node.
  */
 
-export const PARAMS_DE_PRUEBA = ["demo", "instant", "lead", "pace", "pose"] as const;
+import { sinGrabar } from "../ensayo-modo";
+
+export const PARAMS_DE_PRUEBA = ["instant", "lead", "pace", "pose"] as const;
 
 /** Dónde se recuerda, en esta pestaña, que la persona dijo que no. */
 export const CLAVE_GRANDE = "tinkazo.grande";
+/** Lo mismo, dicho en la práctica (lo que nunca se graba): no pasa al sorteo de verdad de la misma pestaña. */
+const CLAVE_GRANDE_PRACTICA = "tinkazo.grande-practica";
 
 export interface Entorno {
   /** `location.search`. */
   busqueda: string;
-  /** Lo guardado en `sessionStorage[CLAVE_GRANDE]`, si se pudo leer. */
+  /** Lo que se recuerda en esta pestaña (`leerGuardado`), si se pudo leer. */
   guardado?: string | null;
 }
 
@@ -50,7 +56,8 @@ export function grandeAlSellar(e: Entorno): boolean {
   if (grandeRechazada(e)) return false;
   const q = new URLSearchParams(e.busqueda);
   if (q.get("grande") === "1") return true;
-  return !PARAMS_DE_PRUEBA.some((p) => q.has(p));
+  // La cantidad de personas del ejemplo (`?demo=race&n=60`) es de quien lo mide: sin el ejemplo no quiere decir nada.
+  return !PARAMS_DE_PRUEBA.some((p) => q.has(p)) && !(q.has("demo") && q.has("n"));
 }
 
 /** Lo que el navegador permite hacer con la pantalla completa en este momento. */
@@ -83,23 +90,32 @@ export function decidirPantalla(e: EstadoDeLaPantalla): PedidoDePantalla {
 }
 
 /** También en la memoria de la página: con el almacenamiento bloqueado, el "no" vale igual hasta que se recargue. */
-let rechazadaEnMemoria = false;
+const rechazadas = new Set<string>();
 
-/** Lo guardado para esta pestaña, sin que un navegador con el almacenamiento bloqueado rompa nada. */
-export function leerGuardado(): string | null {
-  if (rechazadaEnMemoria) return "0";
+function leerClave(clave: string): string | null {
+  if (rechazadas.has(clave)) return "0";
   try {
-    return sessionStorage.getItem(CLAVE_GRANDE);
+    return sessionStorage.getItem(clave);
   } catch {
     return null;
   }
 }
 
+/**
+ * Lo guardado para esta pestaña, sin que un navegador con el almacenamiento bloqueado rompa nada. En la práctica cuenta también
+ * lo que se soltó en un sorteo de verdad. Al revés, no.
+ */
+export function leerGuardado(): string | null {
+  const deVerdad = leerClave(CLAVE_GRANDE);
+  return sinGrabar() && deVerdad !== "0" ? leerClave(CLAVE_GRANDE_PRACTICA) : deVerdad;
+}
+
 /** La persona soltó la vista grande: no se vuelve a forzar en esta sesión. */
 export function rechazarGrande(): void {
-  rechazadaEnMemoria = true;
+  const clave = sinGrabar() ? CLAVE_GRANDE_PRACTICA : CLAVE_GRANDE;
+  rechazadas.add(clave);
   try {
-    sessionStorage.setItem(CLAVE_GRANDE, "0");
+    sessionStorage.setItem(clave, "0");
   } catch {
     /* sin almacenamiento, vale hasta que se recargue la página */
   }
@@ -107,9 +123,10 @@ export function rechazarGrande(): void {
 
 /** La persona la pidió a mano ("Mostrar la espera en grande"): vuelve a valer. */
 export function permitirGrande(): void {
-  rechazadaEnMemoria = false;
+  rechazadas.clear();
   try {
     sessionStorage.removeItem(CLAVE_GRANDE);
+    sessionStorage.removeItem(CLAVE_GRANDE_PRACTICA);
   } catch {
     /* nada que olvidar */
   }

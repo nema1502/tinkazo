@@ -362,8 +362,9 @@ async function flujoSinCuenta(browser, vista, tema) {
 async function flujoEnsayo(browser, vista, tema, conCuenta) {
   const nombre = `${conCuenta ? "ensayo-cuenta" : "ensayo"}-${vista}-${tema}`;
   log(`\n== ${nombre}`);
-  // Solo el recorrido con la cuenta de prueba necesita la red de prueba; el ensayo sin cuenta sigue como estaba.
-  const { page, red } = await nuevaPagina(browser, vista, tema, conCuenta ? `${BASE}/?red=prueba` : `${BASE}/`);
+  // Solo el recorrido con la cuenta de prueba necesita la red de prueba. Con `?grande=0`, porque mira los pasos de la página: con la
+  // espera en grande el juego sale solo y no hay Ver el juego que tocar.
+  const { page, red } = await nuevaPagina(browser, vista, tema, conCuenta ? `${BASE}/?red=prueba&grande=0` : `${BASE}/?grande=0`);
   const m = new Medicion(page, nombre);
   try {
     await page.waitFor("document.readyState === 'complete' && document.querySelector('.hero [data-entrar-ensayo]')", 30000);

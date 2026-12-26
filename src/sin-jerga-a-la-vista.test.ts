@@ -64,7 +64,7 @@ describe("sin jerga a la vista (portada, precios, términos y sorteo verificable
 
   it("la portada dice ocho juegos, que es lo que hay en el selector", () => {
     const html = readFileSync("index.html", "utf8");
-    const enSelector = new Set([...html.matchAll(/href="\/\?demo=([a-z]+)&amp;lead=3"/g)].map((m) => m[1])).size;
+    const enSelector = new Set([...html.matchAll(/href="\/\?demo=([a-z]+)"/g)].map((m) => m[1])).size;
     expect(enSelector).toBe(8);
     expect(String(T.es.pjT)).toMatch(/^Ocho juegos/);
     expect(String(T.en.pjT)).toMatch(/^Eight /);

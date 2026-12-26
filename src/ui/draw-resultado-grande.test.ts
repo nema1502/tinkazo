@@ -19,4 +19,9 @@ describe("el resultado en grande al final del show", () => {
     expect(reveal).toMatch(/\} else if \(final\) resultadoEnGrande\(enlace, principal\);/);
     expect(reveal).not.toMatch(/document\.fullscreenElement/);
   });
+
+  it("en nada que no se graba sale en grande: el QR sería el de un sorteo que no existe, y taparía la invitación del final", () => {
+    // `sinGrabar` cubre el ensayo, el stand y el ejemplo que se mira solo (`?demo=`), que también abre la espera en grande.
+    expect(reveal).toMatch(/if \(final && \(sinGrabar\(\) \|\| final\.deLaMesa\)\) \{\s*soltarPantallaCompleta\(\);/);
+  });
 });

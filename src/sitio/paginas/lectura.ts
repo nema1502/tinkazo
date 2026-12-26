@@ -93,8 +93,8 @@ export const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre,
 /** Cada juego con su foto en 3D y su botón para verlo. */
 function losJuegos(html: string, t: Textos): string {
   return html
-    .replace(/<picture>\s*<source srcset="\/juegos\/([a-z]+)-light\.webp"[\s\S]*?alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}&amp;lead=3" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race" })}</a><!--${id}-->`)
-    .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}&amp;lead=3"`)}${cierre}`);
+    .replace(/<picture>\s*<source srcset="\/juegos\/([a-z]+)-light\.webp"[\s\S]*?alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race" })}</a><!--${id}-->`)
+    .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}"`)}${cierre}`);
 }
 
 /** Donde se cuenta la llama, está la llama. */

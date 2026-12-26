@@ -44,7 +44,7 @@ const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores",
 /** La llama festeja detrás de la gente, al final. Pide su imagen al acercarse (`llama-al-acercarse.ts`), y mientras tanto se ve su silueta. */
 const llamaQueFesteja = (): string => svgDeLlama("festeja", "grande").replace(/<image href="\/llama\/([a-z-]+)\.webp\?v=([0-9a-f]+)"/, '<image data-llama="$1" data-v="$2"');
 
-const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}&amp;lead=3">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
+const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
 
 export function portada(html: string, c: Contexto): string {
   const { t } = c;

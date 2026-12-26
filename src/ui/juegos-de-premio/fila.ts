@@ -35,7 +35,7 @@ const CINTA = `<svg viewBox="0 0 120 120" aria-hidden="true"><g transform="trans
 let ultimas: LasCartas | null = null;
 
 /** La demostración de ese juego, en el idioma de ahora. La lista a medio armar queda guardada en la pestaña y vuelve al terminar. */
-const demostracion = (g: Game): string => `/?demo=${g}&lead=3${getLang() === "en" ? "&lang=en" : ""}`;
+const demostracion = (g: Game): string => `/?demo=${g}${getLang() === "en" ? "&lang=en" : ""}`;
 
 /** El nombre del juego y su frase, sobre la foto. */
 function rotulo(g: Game, frase: string): HTMLElement {
