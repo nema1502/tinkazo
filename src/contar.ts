@@ -182,7 +182,8 @@ function enviarMirando(texto: string): boolean {
  */
 export function contar<E extends Evento>(e: E, p: PropsDe<E>, ref?: Ref): boolean {
   try {
-    if (!destino || !puedeContar(location, navigator)) return false;
+    const permitido = () => puedeContar(location, navigator);
+    if (!destino || !permitido()) return false;
     if (enPractica() && !DE_LA_PRACTICA.has(e)) return false;
     const sinForma = SIN_FORMA_ANTERIOR.has(e);
     if (sinForma && servicioDeAntes) return false;
@@ -199,7 +200,7 @@ export function contar<E extends Evento>(e: E, p: PropsDe<E>, ref?: Ref): boolea
     const doc = document as Document & { prerendering?: boolean };
     if (doc.prerendering) {
       doc.addEventListener("prerenderingchange", () => {
-        if (puedeContar(location, navigator)) salir();
+        if (permitido()) salir();
       }, { once: true });
       return true;
     }
