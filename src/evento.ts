@@ -531,7 +531,9 @@ function tarjeta(s: SorteoDelEvento, i: number): string {
   // Igual que arriba: de un sorteo que la cadena no atestigua no se dice quién sale, porque la lista y el número los puso el enlace.
   if (f?.otrosNombres && CON_TESTIGO.has(f.cadena)) {
     // Lo que dice el enlace lo escribió quien compartió: una línea de persona no se muestra ni acá.
-    lineas.push(t("evTechNombres").replace("{a}", ganadoresDelEnlaceVisibles(s.ganadores, s.names)).replace("{b}", f.otrosNombres.join(", ") || "—"));
+    const enlace = ganadoresDelEnlaceVisibles(s.ganadores, s.names);
+    const resultado = f.otrosNombres.join(", ") || "—";
+    lineas.push(t("evTechNombres").replace(/\{[ab]\}/g, marca => marca === "{a}" ? enlace : resultado));
   }
   if (sello && f?.r.ancla.tipo === "oficial") {
     lineas.unshift(`${f.r.ancla.contrato.red}, ${f.r.ancla.contrato.contractId}, #${sello.id}, ${sello.organizer}`);
