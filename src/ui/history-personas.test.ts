@@ -129,6 +129,18 @@ describe("Mis sorteos con una lista de personas", () => {
     expect(JSON.stringify(ganadores)).not.toContain("p1:");
   });
 
+  it("el de una campaña se comparte con su empresa, también cuando la fila se completa al sortear", async () => {
+    const { LOGO_DE_PRUEBA, guardarParaUnSorteo } = await import("../logo-guardado");
+    const { validarLogo } = await import("../logo");
+    const logo = guardarParaUnSorteo(validarLogo(LOGO_DE_PRUEBA) as never), hist = await import("./history");
+    const { winners: _w, proof: _p, ...alSellar } = sorteoDePersonas();
+    hist.remember({ ...alSellar, logo, empresa: { nombre: "Alcancía Andina", color: "verde" } } as never);
+    await pintar(sorteoDePersonas());
+    tarjeta().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
+    expect(h.sorteo.mock.calls[0]?.[3]).toEqual(LOGO_DE_PRUEBA);
+    expect(h.sorteo.mock.calls[0]?.[4]).toMatchObject({ empresa: { nombre: "Alcancía Andina", color: "verde", logo: { tipo: LOGO_DE_PRUEBA.t, datos: LOGO_DE_PRUEBA.b } } });
+  });
+
   it("se anota en dos tiempos, al sellar y al sortear, y no vuelve la línea", async () => {
     const hist = await import("./history");
     const { winners: _w, ...alSellar } = sorteoDePersonas();

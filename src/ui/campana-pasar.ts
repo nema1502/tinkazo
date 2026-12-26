@@ -80,6 +80,8 @@ export interface DepsDelPaso {
   botonDeSellar: () => string;
   /** El premio de una campaña, siempre en español y sin separador de miles: así lo lee quien paga el premio. */
   premioEnEspanol: (unidades: bigint) => string;
+  /** Deja listo el logo de la empresa para este sorteo y devuelve su huella. Nada si no tiene o no se pudo: la lista pasa igual. */
+  logoDeLaEmpresa: (c: Campana) => Promise<string | undefined>;
   esperar: (ms: number) => Promise<void>;
   poner: (p: PasoDelPuente) => void;
 }
@@ -181,6 +183,9 @@ export function crearPaso(d: DepsDelPaso): PasoDeLaCampana {
       return vigente() ? "en-espera" : "cancelada";
     }
 
+    const logo = await d.logoDeLaEmpresa(campana);
+    if (!vigente()) return "cancelada";
+
     // Los nombres, solo como etiquetas: el que no se puede descifrar queda como Persona y su número de la sala.
     const porCuenta = new Map<string, DatosDeAnotada>();
     for (const fila of leidas) {
@@ -232,6 +237,9 @@ export function crearPaso(d: DepsDelPaso): PasoDeLaCampana {
       premios,
       organizadora: quienSella,
       pasadaEn: d.ahora(),
+      // Con qué marca se sella y se comparte. No es parte de lo que se sella.
+      ...(logo ? { logo } : {}),
+      ...(campana.empresa ? { empresa: { nombre: campana.empresa.nombre, color: campana.empresa.color } } : {}),
     });
     // El motivo del último sello rechazado queda a la vista hasta el próximo sello, en lugar de la línea de siempre.
     const rechazo = rechazoDelPuente();
