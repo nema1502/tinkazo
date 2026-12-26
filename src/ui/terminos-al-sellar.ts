@@ -1,4 +1,5 @@
 import { EVENTO_PRACTICA, sinGrabar } from "../ensayo-modo";
+import { getLang, onLangChange } from "../idioma";
 import { network } from "../stellar/config";
 
 /**
@@ -64,8 +65,20 @@ export function pintarTerminosAlSellar(): void {
   linea.hidden = !(conCuenta && network.name === "mainnet" && !terminosAceptados() && !sinGrabar());
 }
 
+/** El cambio de idioma reemplaza el enlace entero de `data-i-html`. */
+function prepareTermsLink(): void {
+  const link = document.querySelector<HTMLAnchorElement>("#tecla-terminos a");
+  if (!link) return;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.title = getLang() === "es" ? "Términos, en otra pestaña" : "Terms, in a new tab";
+  link.setAttribute("aria-label", link.title);
+}
+
 /** Se llama una vez, con la herramienta armada. `hayCuenta` dice si la sesión ya estaba abierta antes de escuchar. */
 export function iniciarTerminosAlSellar(hayCuenta: () => boolean): void {
+  prepareTermsLink();
+  onLangChange(prepareTermsLink);
   conCuenta = hayCuenta();
   document.addEventListener("tinkazo:sesion", (e) => {
     conCuenta = !!(e as CustomEvent<string | null>).detail;
