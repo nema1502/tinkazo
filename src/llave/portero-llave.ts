@@ -25,6 +25,7 @@ import {
   type RespuestasDe,
   type RutaLlave,
 } from "./contrato-portero";
+import { CAMINO_DEL_PROVEEDOR, CAMINO_DE_NOVEDADES, consultaDelRenglon, leerNovedades, type CambioDeNovedades, type LoDelProveedor, type Novedades, type RenglonLeido } from "../contrato-contacto";
 import { plazoDe } from "./plazo";
 import type { LecturaDelLedger } from "./rpc-llave";
 
@@ -59,7 +60,8 @@ const MANDAN: ReadonlySet<RutaLlave> = new Set(["crear", "sellar", "permiso"]);
 
 export interface ClientePortero {
   desafio(proposito: Proposito): Promise<RespuestaDelPortero<"desafio">>;
-  entrar(token: string): Promise<RespuestaDelPortero<"entrar">>;
+  /** `leido`: qué renglón mostró la ventana (`contrato-contacto.ts`). Sin él, el servicio no guarda ni el nombre ni el correo. */
+  entrar(token: string, leido?: RenglonLeido | null): Promise<RespuestaDelPortero<"entrar">>;
   estado(sesion: string): Promise<RespuestaDelPortero<"estado">>;
   regalo(sesion: string): Promise<RespuestaDelPortero<"regalo">>;
   /** Con `sesion` (la recién hecha, de menos de 180 s), el pedido puede ir sin el token de Google. */
@@ -91,6 +93,13 @@ export interface ClientePortero {
    * renueva ninguno más.
    */
   atiendeElPermiso(topeMs?: number): Promise<boolean | "sin-lugar" | "no-se-sabe">;
+  /** Si su nombre y su correo están guardados y si pidió novedades. Con `cambio`, primero lo cambia. null si no se supo. */
+  novedades(sesion: string, cambio?: CambioDeNovedades): Promise<Novedades | null>;
+  /**
+   * Lo mismo para quien entró con el código del proveedor de cuentas, con el token de esa sesión, y al entrar guarda quién es. "espera": ahora
+   * no se pudo, y en un rato sí.
+   */
+  contacto(pollar: string, pide: LoDelProveedor): Promise<Novedades | "espera" | null>;
 }
 
 export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
@@ -144,7 +153,8 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
 
   return {
     desafio: (proposito) => pedir("desafio", { cuerpo: { proposito } }),
-    entrar: (token) => pedir("entrar", { cuerpo: { token } }),
+    // Lo leído va en la consulta: un portero de antes la ignora y entra igual, y un cuerpo con un campo de más lo rechaza.
+    entrar: (token, leido) => pedir("entrar", { cuerpo: { token }, ...(leido ? { consulta: consultaDelRenglon(leido) } : {}) }),
     // Este sitio entiende el evento que cuenta como uno: un portero de antes ignora la consulta y contesta como siempre.
     estado: (sesion) => pedir("estado", { sesion, consulta: { evento: "1" } }),
     regalo: (sesion) => pedir("regalo", { sesion, cuerpo: {} }),
@@ -167,6 +177,30 @@ export function crearClientePortero(o: OpcionesDelCliente): ClientePortero {
       const r = await pedir("comprado", { topeMs: tope });
       if (r.tipo === "ok") return { cupon: r.cuerpo.cupon, venta: r.cuerpo.venta, ...(r.cuerpo.bolsa === true ? { bolsa: true } : {}) };
       return r.tipo === "error" && r.motivo === "no-existe" ? { cupon: false, venta: false } : "no-se-sabe";
+    },
+    async contacto(pollar, pide) {
+      const plazo = plazoDe(topeMs);
+      try {
+        const r = await f(`${base}${CAMINO_DEL_PROVEEDOR}`, { method: "POST", headers: { ...(o.cabeceras ?? {}), "Content-Type": "application/json" }, body: JSON.stringify({ pollar, ...pide }), credentials: "omit", cache: "no-store", signal: plazo.signal });
+        // Un servicio de antes no la conoce (404), y con la sesión rechazada pedir otra vez no cambia nada.
+        return r.status === 200 ? leerNovedades(await r.json()) : r.status === 503 || r.status === 502 ? "espera" : null;
+      } catch {
+        return "espera";
+      } finally {
+        plazo.soltar();
+      }
+    },
+    async novedades(sesion, cambio) {
+      const plazo = plazoDe(topeMs), headers: Record<string, string> = { ...(o.cabeceras ?? {}), Authorization: `Bearer ${sesion}` };
+      if (cambio) headers["Content-Type"] = "application/json";
+      try {
+        const r = await f(`${base}${CAMINO_DE_NOVEDADES}`, { method: cambio ? "POST" : "GET", headers, ...(cambio ? { body: JSON.stringify(cambio) } : {}), credentials: "omit", cache: "no-store", signal: plazo.signal });
+        return r.status === 200 ? leerNovedades(await r.json()) : null;
+      } catch {
+        return null;
+      } finally {
+        plazo.soltar();
+      }
     },
   };
 }

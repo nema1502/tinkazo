@@ -118,6 +118,21 @@ describe("lo que pide el cliente pasa el contrato, y lo que contesta el portero 
   });
 });
 
+describe("con un servicio de antes, que no guarda quién entra (#861)", () => {
+  it("decir lo que se leyó no cambia nada: entra igual, con el mismo cuerpo, y lo que no conoce no se toma por una falla", async () => {
+    const { f, falso, pedidos } = fetchDelFalso(), leido = { version: "1", idioma: "es", aparato: "celular", novedades: true } as const;
+    const cliente = crearClientePortero({ base: BASE, fetch: f });
+    const r = await cliente.entrar(TOKEN, leido);
+    if (r.tipo !== "ok") throw new Error("entrar");
+    expect(pedidos.at(-1)?.cuerpo).toBe(JSON.stringify({ token: TOKEN }));
+    expect(falso.llamadas.map((l) => l.ruta)).toEqual(["entrar"]);
+    // No la conoce (404): no es "espera", que haría insistir, y Tu cuenta no ofrece las novedades.
+    expect(await cliente.contacto("token-del-proveedor", { leido, hace: 0 })).toBeNull();
+    expect(await cliente.novedades(r.cuerpo.sesion)).toBeNull();
+    expect(await cliente.novedades(r.cuerpo.sesion, { novedades: true, frase: "1" })).toBeNull();
+  });
+});
+
 describe("las cuentas de antes y crear con la sesión (18-dic)", () => {
   it("crear lleva la sesión solo si se la pasan, y entonces puede ir sin el token; unir lleva la sesión en la cabecera y el token del proveedor en el cuerpo", async () => {
     const { f, pedidos } = fetchDelFalso({ unir: ["ok", "otra-cuenta"] });

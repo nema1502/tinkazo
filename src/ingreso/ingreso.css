@@ -48,6 +48,14 @@
 .in-aparato:has(> .mini) { justify-content: space-between; column-gap: 8px; }
 body[data-ventanas] .modal-back .in-aparato > .mini.solid { padding-inline: 9px; }
 .in-aparato > .mini ~ .in-este { gap: 7px; padding-inline: 0; }
+/* Las novedades: el renglón entero se toca. Su lugar está desde el principio solo si la última vez iba (`novedades.ts`). */
+.in-novedades { position: relative; display: grid; justify-items: center; min-height: 44px; text-align: center; }
+.in-novedades[hidden] { display: none; }
+.in-novedades label { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; font-weight: 700; text-align: left; cursor: pointer; }
+.in-novedades input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: #9c1f63; cursor: pointer; }
+.in-novedades p { margin: 0; color: var(--ink2); font-size: 15px; }
+/* Vacío no ocupa lugar, pero sigue en la página: escondido, el lector perdería la respuesta. */
+.in-novedades p:empty { position: absolute; }
 .in-salir { align-self: center; justify-content: center; text-decoration: none; }
 .in-plata, .in-plata-vuelve { margin: 0; text-align: center; text-wrap: balance; }
 .in-plata b { display: block; margin-top: 6px; overflow-wrap: anywhere; }

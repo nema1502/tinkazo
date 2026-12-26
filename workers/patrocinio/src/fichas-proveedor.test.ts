@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FICHAS_DE_FONDO_EN_VUELO_MAX, FICHAS_DE_FONDO_POR_MINUTO, FICHAS_EN_VUELO_MAX, FICHAS_POR_MINUTO, PAUSA_FICHA_MS, TurnoDeFichas } from "./fichas-proveedor";
+import { FICHAS_DE_CONTACTO_POR_MINUTO, FICHAS_DE_FONDO_EN_VUELO_MAX, FICHAS_DE_FONDO_POR_MINUTO, FICHAS_EN_VUELO_MAX, FICHAS_POR_MINUTO, PAUSA_FICHA_MS, TurnoDeFichas } from "./fichas-proveedor";
 import type { FichaDelRegalo } from "./pollar";
 
 /** El turno de las fichas del proveedor: la ficha en vuelo de una persona, el tope de fichas en vuelo, la pausa y el relleno. */
@@ -139,6 +139,65 @@ describe("el turno de las fichas", () => {
     expect(t.proximoLugar("fondo")).toBe(5_000 + PAUSA_FICHA_MS);
     ahora = 5_000 + PAUSA_FICHA_MS;
     expect(t.proximoLugar("fondo")).toBe(ahora);
+  });
+
+  it(`quien espera que se guarde su correo va detrás de todos: ${FICHAS_DE_CONTACTO_POR_MINUTO} por minuto, y ni en vuelo ni con su pausa le saca el lugar a nadie`, async () => {
+    let ahora = 1_000;
+    const t = new TurnoDeFichas(() => ahora), suya = colgada();
+    expect(t.ficha("c1", () => suya.promesa, "contacto")).not.toBeNull();
+    // En vuelo, de a una. El correo de un canje y las altas tienen los lugares de siempre.
+    expect(t.hayLugar("contacto")).toBe(false);
+    expect(await t.ficha("canje-1", async () => OK, "fondo")).toEqual(OK);
+    const altas = ["a", "b", "c"].map((u) => {
+      const c = colgada();
+      expect(t.ficha(u, () => c.promesa), u).not.toBeNull();
+      return c;
+    });
+    suya.soltar();
+    await new Promise((ok) => setTimeout(ok, 0));
+    // Con todos los lugares en vuelo ocupados, espera.
+    expect(t.hayLugar("contacto")).toBe(false);
+    for (const c of altas) c.soltar();
+    await new Promise((ok) => setTimeout(ok, 0));
+    // La que el proveedor no da frena solo a las suyas.
+    ahora += 1_000;
+    expect(await t.ficha("c2", async () => PASAJERA, "contacto")).toEqual(PASAJERA);
+    expect(t.pausado()).toBe(false);
+    expect([t.hayLugar("alta"), t.hayLugar("fondo"), t.hayLugar("contacto")]).toEqual([true, true, false]);
+    // Pasada su pausa sigue llena en el minuto.
+    ahora += PAUSA_FICHA_MS;
+    expect(t.hayLugar("contacto")).toBe(false);
+    expect(t.proximoLugar("contacto")).toBe(1_000 + 60_000);
+    expect(await t.ficha("canje-2", async () => OK, "fondo")).toEqual(OK);
+    ahora = 1_000 + 60_000;
+    expect(t.hayLugar("contacto")).toBe(true);
+    // La pausa de los demás también la frena.
+    await t.ficha("d", async () => PASAJERA);
+    expect(t.proximoLugar("contacto")).toBe(ahora + PAUSA_FICHA_MS);
+    expect(t.hayLugar("contacto")).toBe(false);
+  });
+
+  it("las suyas del minuto no le sacan ninguna a los regalos, los canjes ni la conciliación, y con el minuto lleno no salen", async () => {
+    let ahora = 1_000;
+    const t = new TurnoDeFichas(() => ahora);
+    for (let i = 0; i < FICHAS_DE_CONTACTO_POR_MINUTO; i++) expect(await t.ficha(`c${i}`, async () => OK, "contacto")).toEqual(OK);
+    for (let i = 0; i < FICHAS_DE_FONDO_POR_MINUTO; i++) expect(await t.ficha(`f${i}`, async () => OK, "fondo"), `fondo ${i}`).toEqual(OK);
+    expect(t.hayLugar("fondo")).toBe(false);
+    for (let i = FICHAS_DE_FONDO_POR_MINUTO; i < FICHAS_POR_MINUTO; i++) expect(await t.ficha(`a${i}`, async () => OK), `alta ${i}`).toEqual(OK);
+    expect(t.hayLugar("alta")).toBe(false);
+    expect(t.proximoLugar("alta")).toBe(1_000 + 60_000);
+    // Con las diez de los demás afuera, la de quien espera no sale.
+    const lleno = new TurnoDeFichas(() => ahora);
+    for (let i = 0; i < FICHAS_POR_MINUTO; i++) await lleno.ficha(`a${i}`, async () => OK);
+    expect(lleno.hayLugar("contacto")).toBe(false);
+    ahora += 60_000;
+    expect(lleno.hayLugar("contacto")).toBe(true);
+  });
+
+  it("proximoLugar dice el fin de la pausa de quien espera que se guarde su correo, que no es la de los demás", async () => {
+    const t = new TurnoDeFichas(() => 5_000);
+    await t.ficha("c1", async () => PASAJERA, "contacto");
+    expect([t.proximoLugar("contacto"), t.proximoLugar("fondo")]).toEqual([5_000 + PAUSA_FICHA_MS, 5_000]);
   });
 
   it("un solo relleno a la vez", () => {

@@ -26,6 +26,7 @@ The whole list. The page needs the names to redo the draw. In the long link they
 | A team sign-up with a coupon | The names of the team and its members, encrypted. The service only sees the public address of the account that gets the coupon | 10 hours after it opens, at most |
 | A company campaign | The account and the encrypted name of each person who signed up | 24 hours at most, or 7 days if a prize in digital dollars is still on its way |
 | Signing up for a campaign with Google | When the sign-up screen says so: the person's email, name, photo and Google identifier. **Tinkazo can read these.** Whoever organizes doesn't get the email or the photo | Until the person asks us to delete it |
+| The name and email of whoever signs in to run draws, in Live mode | The sign-in window says so first. They are encrypted, and only the Tinkazo team sees them. Also the language, whether it was a phone or a computer, and when they signed in. News go only to those who ask for them | Until the person asks us to delete them. Once deleted we don't keep them again, unless they ask for news |
 | A device set up to seal | Codes made from the organizer's Google identifier and email, not the readable values, and when each device sealed | Part of it is deleted after 35 days. The rest has no expiry |
 
 ## Counting visits
