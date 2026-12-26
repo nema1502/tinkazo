@@ -55,7 +55,7 @@ import { Seguidas } from "./seguidas";
 
 export interface Env {
   ALMACEN: DurableObjectNamespace<Almacen>;
-  /** El contador del embudo: un solo objeto, "conteos". */
+  /** Objetos independientes para conteos, visitas y errores. */
   CONTADOR: DurableObjectNamespace<Contador>;
   /**
    * El permiso de Tinkazo para borrar cualquier enlace, a pedido. Es un secreto
@@ -507,13 +507,12 @@ interface Hoy {
 }
 
 /**
- * Las sumas por día del embudo, en un solo objeto ("conteos"). Guarda
+ * Las sumas por día del embudo ("conteos") o de las visitas ("visitas"). Guarda
  * (día, evento, propiedades, sorteo) → cuántas veces: nunca un evento suelto,
  * ni la hora, ni la IP, ni nada que diga quién fue.
  *
  * Cada conteo se escribe al llegar: una fila escrita por conteo, con el tope de
- * 20.000 por día (una quinta parte de las 100.000 filas escritas por día de la
- * cuenta, que comparten los enlaces). Juntarlos en memoria y escribir una vez
+ * 20.000 por día por objeto. Juntarlos en memoria y escribir una vez
  * por minuto (lo que sugería §4.8) se probó el 22-oct y se descartó: un objeto
  * quieto se apaga antes de su alarma y lo que tenía en memoria se pierde sin
  * aviso, justo cuando hay poco movimiento.
@@ -650,7 +649,8 @@ async function recibirConteo(req: Request, env: Env, origen: string | null): Pro
   const v = validarConteo(cuerpo);
   if (!v.ok) return json({ error: v.motivo }, 400, h);
   const ip = req.headers.get("CF-Connecting-IP") ?? "sin-ip";
-  const r = await env.CONTADOR.get(env.CONTADOR.idFromName("conteos")).sumar(v.conteo, ip);
+  const nombre = v.conteo.e === "visita" ? "visitas" : "conteos";
+  const r = await env.CONTADOR.get(env.CONTADOR.idFromName(nombre)).sumar(v.conteo, ip);
   if (r !== "ok") return json({ error: r }, 429, { ...h, "Retry-After": r === "cupo-ip" ? "3600" : "86400" });
   return new Response(null, { status: 204, headers: h });
 }
@@ -667,12 +667,19 @@ async function publicarConteos(req: Request, env: Env, url: URL): Promise<Respon
   const rango = rangoDeDias(url.searchParams.get("desde"), url.searchParams.get("hasta"), Date.now());
   if (!rango) return json({ error: "rango" }, 400, h);
   const ip = req.headers.get("CF-Connecting-IP") ?? "sin-ip";
-  const r = await env.CONTADOR.get(env.CONTADOR.idFromName("conteos")).leer(rango.desde, rango.hasta, ip);
-  if (!r.ok) {
-    if (r.motivo === "muchas") return json({ error: "muchas" }, 413, h);
-    return json({ error: r.motivo }, 429, { ...h, "Retry-After": r.motivo === "cupo-ip" ? "3600" : "86400" });
+  const filas: Fila[] = [];
+  for (const nombre of ["conteos", "visitas"]) {
+    const r = await env.CONTADOR.get(env.CONTADOR.idFromName(nombre)).leer(rango.desde, rango.hasta, ip);
+    if (!r.ok) {
+      if (r.motivo === "muchas") return json({ error: "muchas" }, 413, h);
+      return json({ error: r.motivo }, 429, { ...h, "Retry-After": r.motivo === "cupo-ip" ? "3600" : "86400" });
+    }
+    if (filas.length + r.filas.length > FILAS_POR_CONSULTA) return json({ error: "muchas" }, 413, h);
+    filas.push(...r.filas);
   }
-  return json(r.filas, 200, { ...h, "Cache-Control": "public, max-age=300" });
+  // La base ya ordenó las propiedades y referencias de cada evento.
+  filas.sort((a, b) => a.dia.localeCompare(b.dia) || a.e.localeCompare(b.e));
+  return json(filas, 200, { ...h, "Cache-Control": "public, max-age=300" });
 }
 
 /**
