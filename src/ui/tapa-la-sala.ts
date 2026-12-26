@@ -15,6 +15,14 @@ export const TAPA_LA_SALA = ".espera, .game-card, .cortina, .sala, .vp, .stand-s
 /** La marca del cuerpo mientras una capa para la sala viene en camino (`capaEnCamino`). */
 export const SALA_EN_CAMINO = "data-sala-en-camino";
 
+/**
+ * La marca de que el sorteo está en marcha aunque nada tape la página: desde el toque de Sortear, con la espera en la página, hasta que
+ * empieza el juego. La pone quien organiza (`momento-en-la-pagina.ts`) y el celular de quien mira (`juntos/caras.ts`).
+ */
+export const EN_EL_MOMENTO = "data-sorteando";
+/** El aviso de que hay que recargar porque una parte de la página no bajó (`wallet-ui.ts`). */
+export const FALTA_UNA_PARTE = "falta-una-parte";
+
 /** Se lo dice a la tarjeta del juego quien vuelve a la página con Atrás (`lo-de-encima.ts`): se aparta y devuelve la página, sin cortar el sorteo. Con `REPONER`, vuelve. */
 export const APARTAR = "tinkazo:apartar", REPONER = "tinkazo:reponer";
 

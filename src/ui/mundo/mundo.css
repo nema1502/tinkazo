@@ -308,6 +308,8 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
   .mu-hueco { width: 44px; height: 44px; }
   .mu-tecla, body[data-mundo-vivo] main #sec-participants #tecla #btn-freeze, .mu-cuantas { min-height: 58px; }
   .mu-escena > .mu-repisa { padding-top: 14px; }
+  /* La caja de la red, con dos botones, llegaba hasta el juego: acá usa también el lugar de arriba de cuánta gente hay, y va por encima. */
+  body[data-mundo-vivo] main #sec-participants #momento-mesa .red-estado.red-estado:not(:empty) { position: relative; z-index: 2; margin-left: calc(100% - 100vw + 24px); }
 }
 @media (max-height: 600px) and (min-width: 700px) { body[data-mundo-vivo] main #sec-participants :is(.mu-hoja, #_#_) { padding-bottom: 10px; } }
 /* Muy bajita (el 200 %, el celular acostado): los modos suben a la fila de la cabecera, todo se junta. */

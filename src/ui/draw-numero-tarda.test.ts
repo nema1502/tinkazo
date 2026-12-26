@@ -30,12 +30,14 @@ const h = vi.hoisted(() => ({
   drawOnChain: vi.fn(),
   avisarError: vi.fn(),
   frenar: vi.fn(),
+  internet: "bien" as "bien" | "sin" | "mudo",
   /** La tarjeta de cómo se juega, si sale. */
   tarjeta: null as object | null,
 }));
 
 vi.mock("./espera-viva/index", async (orig) => ({ ...(await orig<typeof import("./espera-viva/index")>()), frenarElAdelanto: h.frenar }));
 
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => h.internet }));
 vi.mock("../errores/aviso", () => ({ avisarError: h.avisarError }));
 
 vi.mock("./anchor", () => ({
@@ -125,6 +127,7 @@ beforeEach(() => {
   h.verError.mockReset();
   h.avisarError.mockReset();
   h.frenar.mockReset();
+  h.internet = "bien";
   h.tarjeta = null;
   h.baja = Promise.resolve();
   h.drawOnChain.mockReset().mockReturnValue(new Promise(() => undefined));
@@ -172,6 +175,66 @@ describe("la tarjeta que se va sin juego detrás", () => {
     void draw();
     await vi.waitFor(() => expect(estado().textContent).toBe(T.es.drandSigo), ESPERA);
     expect(termina).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("el número no llega y los doce intentos todavía no terminaron", () => {
+  /** Lanzado, con la tarjeta del juego tapando todo y ningún pedido que conteste. */
+  async function sinNumero(internet: typeof h.internet) {
+    h.internet = internet;
+    let numero = (): void => undefined;
+    h.fetchRound.mockReturnValue(new Promise((r) => (numero = () => r({ round: V.quicknet.round, signature: V.quicknet.signature }))));
+    const hide = vi.fn();
+    h.tarjeta = { hide, update: () => undefined, ready: Promise.resolve() };
+    const { draw } = await sellar();
+    void draw();
+    await vi.waitFor(() => expect(h.fetchRound).toHaveBeenCalled(), ESPERA);
+    return { hide, numero: () => numero() };
+  }
+
+  it("sin internet se dice a los pocos segundos y donde se ve: la tarjeta con su Ya casi se va, y cuando llega el juego sale solo", async () => {
+    const { hide, numero } = await sinNumero("sin");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(hide).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(hide).toHaveBeenCalledTimes(1);
+    expect(estado().textContent).toBe("No tenés internet. Apenas vuelva, el sorteo sigue solo.");
+    // La espera en grande la recibe para decirla en lugar de Ya casi, sin botón.
+    expect(h.verError).toHaveBeenLastCalledWith(estado().textContent, undefined, undefined, { sigueSolo: true });
+    expect(boton().disabled).toBe(true);
+    h.internet = "bien";
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(estado().textContent).toBe(T.es.drandSigo);
+    numero();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    expect(h.juego).toHaveBeenCalledTimes(1);
+    expect(estado().style.display).toBe("none");
+    // Con el número acá ya no se cuenta nada.
+    h.internet = "sin";
+    h.verError.mockClear();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.verError).not.toHaveBeenCalled();
+  });
+
+  it("si después de tardar llega uno que no cuadra, eso queda dicho: que tardaba ya no se cuenta", async () => {
+    const { numero } = await sinNumero("sin");
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(estado().textContent).toBe(T.es.numeroSinInternetSolo);
+    h.verifica = false;
+    numero();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.badSig), ESPERA);
+    h.internet = "bien";
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect([estado().textContent, boton().textContent]).toEqual([T.es.badSig, T.es.drawRetry]);
+  });
+
+  it("si llega a tiempo no se dice nada, tampoco después", async () => {
+    const { numero } = await sinNumero("sin");
+    await vi.advanceTimersByTimeAsync(2_000);
+    numero();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledWith(ESPERADOS), ESPERA);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.verError).not.toHaveBeenCalled();
   });
 });
 
@@ -330,6 +393,17 @@ describe("el número del sorteo que tarda", () => {
     expect(h.juego).toHaveBeenCalledTimes(1);
     expect(boton().disabled).toBe(true);
     expect(boton().classList.contains("lista")).toBe(false);
+  });
+
+  it("a los cinco minutos sin internet no ofrece Reintentar, que no adelanta nada: sigue diciendo que falta internet", async () => {
+    h.fetchRound.mockImplementation(noLlega);
+    h.internet = "sin";
+    const { draw, AVISO_DEL_NUMERO_MS } = await sellar();
+    void draw();
+    await vi.waitFor(() => expect(estado().textContent).toBe(T.es.numeroSinInternetSolo), ESPERA);
+    await vi.advanceTimersByTimeAsync(AVISO_DEL_NUMERO_MS + 10_000);
+    expect([estado().textContent, boton().disabled]).toEqual([T.es.numeroSinInternetSolo, true]);
+    expect(h.avisarError).not.toHaveBeenCalled();
   });
 
   it("si llega con el motivo a la vista, el show sale solo y el botón deja de ofrecer Reintentar", async () => {

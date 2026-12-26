@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "./i18n";
-import { cargaOpcional, installVersionNotice, isStaleChunkError, resetVersionNotice, showVersionNotice } from "./version-nueva";
+import { FALTA_UNA_PARTE } from "./ui/tapa-la-sala";
+import { QUIETA_MS, cargaOpcional, hayVersionNueva, installVersionNotice, isStaleChunkError, resetVersionNotice, showVersionNotice, yaSeDijo } from "./version-nueva";
 
 /**
  * El aviso de versión nueva: una pestaña abierta desde antes de publicar
@@ -207,6 +208,42 @@ describe("solo con una versión nueva de verdad", () => {
   });
 });
 
+describe("preguntar si hay otra versión no deja a nadie esperando", () => {
+  it("con un wifi que no contesta, a los cuatro segundos dice que no", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", (_: string, o: { signal: AbortSignal }) => new Promise((_si, no) => o.signal.addEventListener("abort", () => no(o.signal.reason))));
+      const dice = vi.fn();
+      void hayVersionNueva().then(dice);
+      await vi.advanceTimersByTimeAsync(3_900);
+      expect(dice).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(dice).toHaveBeenCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("con internet lento, la cinta no tiene a nadie esperando", () => {
+  it("la respuesta que tarda más de cuatro segundos también la saca", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("fetch", (_: string, o: { signal: AbortSignal }) => new Promise((si, no) => {
+        o.signal.addEventListener("abort", () => no(o.signal.reason));
+        setTimeout(() => si(new Response('<!doctype html><script type="module" src="/assets/index-NUEVA.js"></script>', { headers: { "content-type": "text/html" } })), 12_000);
+      }));
+      fallaVite();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(cinta()).toBeNull();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(cinta()).not.toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("no tapa nada y se puede cerrar", () => {
   const cerrar = (): HTMLButtonElement | null => document.querySelector("#version-nueva button[data-cerrar]");
 
@@ -292,6 +329,79 @@ describe("no tapa nada y se puede cerrar", () => {
     expect(cinta()).toBeNull();
     document.getElementById("stand-sala")?.classList.remove("grande");
     await vi.waitFor(() => expect(cinta()).not.toBeNull());
+  });
+
+  it("con el sorteo en marcha espera, aunque nada tape la página, y sale recién con la página quieta", async () => {
+    document.body.innerHTML = `<main></main><div class="stadium" id="stadium" style="display:none"></div>`;
+    document.body.setAttribute("data-sorteando", "");
+    hayOtra();
+    fallaVite();
+    await asentar();
+    expect(cinta()).toBeNull();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      // El juego terminó y lo que sigue, quien ganó en grande, se abre un instante después: en ese hueco no sale.
+      document.body.removeAttribute("data-sorteando");
+      await vi.advanceTimersByTimeAsync(QUIETA_MS / 2);
+      document.body.insertAdjacentHTML("beforeend", '<div class="sala pantalla"></div>');
+      await vi.advanceTimersByTimeAsync(QUIETA_MS * 3);
+      expect(cinta()).toBeNull();
+      document.querySelector(".sala")?.remove();
+      await vi.advanceTimersByTimeAsync(QUIETA_MS + 10);
+      expect(cinta()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("si ya estaba a la vista cuando se toca Sortear, no se ve hasta que el sorteo termina", () => {
+    const hoja = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "styles.css"), "utf8");
+    // Con !important: la cinta trae su display puesto en el elemento.
+    const [, cuando = "#falta-la-regla"] = /^\s*(\S+ :is\(#version-nueva, [^)]*\)) \{ display: none !important; \}/m.exec(hoja) ?? [];
+    // El aviso de que falta una parte, con su Recargar, se guarda igual (`wallet-ui.ts`).
+    const parte = document.body.appendChild(document.createElement("div"));
+    parte.className = `wallet-notice bad ${FALTA_UNA_PARTE}`;
+    const bar = showVersionNotice(), seVe = (): boolean => !bar.matches(cuando) || !parte.matches(cuando);
+    expect(cuando).toContain("#version-nueva");
+    expect(seVe()).toBe(true);
+    document.body.setAttribute("data-sorteando", "");
+    try {
+      expect(seVe()).toBe(false);
+    } finally {
+      document.body.removeAttribute("data-sorteando");
+    }
+    expect(seVe()).toBe(true);
+  });
+
+  it.each(["esperando a que termine", "con la página recién quieta"])("si el resultado ya lo dijo (%s), la cinta no sale después", async (cuando) => {
+    document.body.innerHTML = `<main></main>`;
+    document.body.setAttribute("data-sorteando", "");
+    hayOtra();
+    fallaVite();
+    await asentar();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      if (cuando !== "esperando a que termine") {
+        document.body.removeAttribute("data-sorteando");
+        await vi.advanceTimersByTimeAsync(QUIETA_MS / 2);
+      }
+      yaSeDijo();
+      document.body.removeAttribute("data-sorteando");
+      await vi.advanceTimersByTimeAsync(QUIETA_MS * 3);
+      expect(cinta()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      document.body.removeAttribute("data-sorteando");
+    }
+  });
+
+  it("dice lo que le suma la página: en la herramienta, que la lista se conserva", async () => {
+    installVersionNotice({ ademas: () => " Tu lista se conserva." });
+    try {
+      expect(showVersionNotice().querySelector("span")?.textContent).toBe("Hay una versión nueva de Tinkazo. Recargá la página para seguir. Tu lista se conserva.");
+    } finally {
+      installVersionNotice({ ademas: () => "" });
+    }
   });
 
   it("con la pantalla grande en camino espera, y aparece cuando se cierra el hueco", async () => {
