@@ -8,6 +8,7 @@ import { lugaresVistos, lugarRecienVisto } from "../../ui/orden-de-premios";
 import { premioDeLugarEn } from "../../ui/lugares-de-meta";
 import { nodo, quieto } from "../../ui/mundo/piezas";
 import type { Ganador } from "../../ui/show/ganaron";
+import type { Salio } from "../pizarra";
 import { bailar } from "./baile";
 
 /**
@@ -27,6 +28,8 @@ export interface LoQueSalio {
   readonly total: number;
   readonly turnos: boolean;
   readonly premio: string;
+  /** Entre cuántas personas, si en `nombres` no están todas (`loDeAntes`). */
+  readonly personas?: number;
 }
 
 export function loQueSalio(): LoQueSalio | null {
@@ -40,6 +43,12 @@ export function loQueSalio(): LoQueSalio | null {
     recien: total === 1 && !turnos ? 0 : lugarRecienVisto(total, de, frozen.prize),
     total, turnos, premio: frozen.prize,
   };
+}
+/** Lo mismo del sorteo de antes, con lo que dice la pizarra: solo quienes ganaron y quienes se llaman igual. */
+export function loDeAntes(d: Salio): LoQueSalio {
+  const ganadores = Array.from({ length: d.w }, () => -1);
+  d.g.forEach(([k], i) => (ganadores[k] = i));
+  return { nombres: [...d.g.map(([, n]) => n), ...(d.n ?? [])], ganadores, vistos: d.g.map(([k]) => k).sort((a, b) => a - b), recien: null, total: d.w, turnos: false, premio: d.z ?? "", personas: d.q };
 }
 
 export const premioDe = (s: LoQueSalio, k: number): string => (s.turnos ? "" : (premioDeLugarEn(s.premio, k + 1) ?? s.premio));
@@ -186,5 +195,5 @@ export async function mandarMiFoto(s: LoQueSalio, nombre: string, premio: string
   const [{ abrirSorteo }, [{ gentioDe }]] = await Promise.all([conSusEstilos(import("../../ui/compartir")), bajarLaEscena()]);
   if (!sigue()) return;
   const g = gentioDe(s.nombres), gente = [...new Set(s.nombres.map((n) => g.persona(n)))];
-  abrirSorteo({ enlace: "", ganadores: [nombre], total: gente.length, premio, gente, ...(app.frozen ? { fecha: app.frozen.ts } : {}), ...(red ? { red } : {}) }, getLang(), { corto: false });
+  abrirSorteo({ enlace: "", ganadores: [nombre], total: s.personas ?? gente.length, premio, gente, ...(app.frozen ? { fecha: app.frozen.ts } : {}), ...(red ? { red } : {}) }, getLang(), { corto: false });
 }

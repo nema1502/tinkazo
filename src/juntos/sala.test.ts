@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
  * La noche en vivo, del lado de la sala (`sala.ts`): un solo enlace para todo el evento, la hora exacta de cada show, y nada
@@ -21,7 +21,7 @@ import { servicioDeMentira } from "./ayuda-de-pruebas";
 import { alSalirDeLaCuenta } from "../ui/noche-guardada";
 import { huellaDeLaLista, leerHoja, listaDe, pizarraDe, type Donde, type Pizarra } from "./pizarra";
 import { hayNocheGuardada } from "./carga";
-import { avisarQueEmpieza, avisarQueMostro, hayPublico } from "./puente";
+import { avisarQueEmpieza, avisarQueMostro, avisarQueSeVe, hayPublico } from "./puente";
 import { abrirLaMia, CAMBIO_EL_AVISO, CAMBIO_EL_ENLACE, cuentaLoDeAhora, enlaceDeLaNoche, escribiendoAhora, esLaDeOtraCuenta, hayQueMandarlo, hoyYaNo, invitarALaNoche, olvidarLaNoche, hojaDelEnlace, pedirElEnlace, retomarLaNoche, seBorro, sePuedeSeguir, terminarLaNoche, vanAtrasados, yaSeMando } from "./sala";
 
 const R = 1_000_000;
@@ -135,6 +135,175 @@ describe("un enlace para toda la noche", () => {
     } finally {
       poner(null);
     }
+  });
+
+  it("en la espera, sin novedades, no escribe nada: ni gasta el cupo ni puede salir que van atrasados", async () => {
+    await pedirElEnlace(s);
+    sellar(NOMBRES);
+    await pasar(3_000);
+    const antes = s.pedidos.PUT ?? 0;
+    s.sinInternet(true);
+    await pasar(5 * 60_000);
+    expect([(s.pedidos.PUT ?? 0) - antes, vanAtrasados()]).toEqual([0, false]);
+  });
+
+  describe("lo último que mostró, para quien no estaba mirando (#593)", () => {
+    /** Sella, sortea y muestra uno entero. */
+    const mostrar = async (nombres: string[], id: bigint, gana = 1): Promise<void> => {
+      const f = sellar(nombres, 1, { raffleId: id });
+      await pasar(3_000);
+      salieron([gana]);
+      avisarQueEmpieza(f, 1, performance.now() + 6_500);
+      await pasar(1_000);
+      avisarQueMostro(f, 1);
+      await pasar(1_000);
+    };
+    const quedan = ["Ana", "Nora", "Dani"];
+
+    it("con la sala ya en otro dice cuál fue y quién ganó, y a nadie más de esa lista: el que escanea después no lee a los demás", async () => {
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      // Mientras está a la vista lo dice la pizarra misma.
+      expect(await leida()).toMatchObject({ x: "m", m: 1 });
+      expect((await leida()).t).toBeUndefined();
+      const d = (await leida()).d;
+      app.frozen = app.drawn = null;
+      h.nombres = [...quedan];
+      await pasar(20_000);
+      const p = await leida();
+      expect(p).toMatchObject({ x: "e", q: 3 });
+      expect(p.t).toEqual({ ...d, m: 1, w: 1, q: NOMBRES.length, z: "Un termo", g: [[0, "Beto"]] });
+      // Y la hoja de la lista es una sola: la de antes se escribió encima.
+      expect(s.quedan()).toHaveLength(2);
+    });
+
+    it("dice quiénes se llaman igual que quien ganó, y nada de los demás", async () => {
+      await pedirElEnlace(s);
+      await mostrar(["Ana Quispe", "Ana Quispe (2)", "Beto Rojas", "Nora Paz"], 7n);
+      app.frozen = app.drawn = null;
+      await pasar(20_000);
+      expect((await leida()).t).toMatchObject({ g: [[0, "Ana Quispe (2)"]], n: ["Ana Quispe"] });
+    });
+
+    it("lo sigue diciendo mientras corre y se muestra el que viene, y ahí pasa a decir ese", async () => {
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      const f = sellar(quedan, 1, { raffleId: 8n });
+      await pasar(3_000);
+      expect(await leida()).toMatchObject({ x: "s", d: { i: "8" }, t: { i: "7" } });
+      salieron([0]);
+      avisarQueEmpieza(f, 1, performance.now() + 6_500);
+      await pasar(1_000);
+      expect(await leida()).toMatchObject({ x: "j", t: { i: "7" } });
+      avisarQueMostro(f, 1);
+      await pasar(1_000);
+      expect(await leida()).toMatchObject({ x: "m", d: { i: "8" }, t: { i: "7", g: [[0, "Beto"]] } });
+      sellar(["Ana", "Nora"], 1, { raffleId: 9n });
+      await pasar(3_000);
+      expect(await leida()).toMatchObject({ x: "s", d: { i: "9" }, t: { i: "8", g: [[0, "Ana"]] } });
+    });
+
+    it("con varios premios dice solo los que mostró, y si quien organiza recarga la página no se pierde", async () => {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES, 3, { prize: "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Taza" });
+      await pasar(1_500);
+      salieron([0, 1, 2], 1);
+      avisarQueMostro(f, 1);
+      avisarQueMostro(f, 2);
+      await pasar(1_000);
+      olvidarLaNoche({ soloMemoria: true });
+      app.frozen = app.drawn = null;
+      expect(retomarLaNoche(s)).toBe(true);
+      await pasar(5_000);
+      const p = await leida();
+      // El primero se muestra al final: quién se lo lleva no lo dice nadie todavía.
+      expect(p).toMatchObject({ x: "c", t: { i: "7", m: 2, w: 3, g: [[1, NOMBRES[1]], [2, NOMBRES[2]]] } });
+      expect(JSON.stringify(p.t)).not.toContain(NOMBRES[0]);
+    });
+
+    it("muchos sorteos en una noche no gastan hojas nuevas, y al terminar no queda ninguna", async () => {
+      await pedirElEnlace(s);
+      const altas = s.pedidos.POST;
+      for (let i = 0; i < 6; i++) await mostrar([...NOMBRES, `Persona ${i}`], BigInt(20 + i));
+      expect([s.pedidos.POST, s.quedan().length]).toEqual([altas, 2]);
+      await terminarLaNoche();
+      expect(s.quedan()).toEqual([]);
+    });
+
+    it("de un orden de turnos no dice nada: ahí nadie gana", async () => {
+      await pedirElEnlace(s);
+      const f = sellar(NOMBRES, NOMBRES.length, { prize: "Turnos" });
+      await pasar(3_000);
+      salieron([1, 0, 2, 3]);
+      avisarQueMostro(f, 1);
+      await pasar(1_000);
+      app.frozen = app.drawn = null;
+      await pasar(20_000);
+      expect((await leida()).t).toBeUndefined();
+    });
+
+    it("a quien ganó y no estaba no lo nombra, ni marcado ni reemplazado: su premio es de otra persona (#744)", async () => {
+      const { marcarQuienNoEsta, seVaAReemplazar } = await import("../ui/quien-no-esta");
+      try {
+        await pedirElEnlace(s);
+        const f = sellar(NOMBRES, 2, { prize: "1.er premio: Bici, 2.º premio: Termo" });
+        await pasar(1_500);
+        salieron([0, 1]);
+        avisarQueMostro(f, 1);
+        avisarQueMostro(f, 2);
+        marcarQuienNoEsta(1);
+        await pasar(2_000);
+        seVaAReemplazar(["Beto"]);
+        app.frozen = app.drawn = null;
+        h.nombres = ["Nora", "Dani"];
+        await pasar(20_000);
+        expect(await leida()).toMatchObject({ x: "e", r: ["Beto"], t: { i: "7", g: [[0, "Ana"]] } });
+        // Con un solo premio se reemplaza en el mismo toque, sin marcarlo antes: no queda nadie a quien nombrar.
+        seVaAReemplazar([]);
+        await mostrar(["Nora", "Dani"], 8n, 0);
+        seVaAReemplazar(["Nora"]);
+        app.frozen = app.drawn = null;
+        h.nombres = ["Dani", "Eva"];
+        await pasar(20_000);
+        expect(JSON.stringify((await leida()).t ?? {})).not.toContain("Nora");
+      } finally {
+        seVaAReemplazar([]);
+      }
+    });
+
+    it("lo que sortea otra cuenta en la misma compu no se cuenta en la noche de la primera", async () => {
+      h.cuenta = { address: "GAAA" };
+      await pedirElEnlace(s);
+      await mostrar(NOMBRES, 7n);
+      h.cuenta = { address: "GBBB" };
+      await mostrar(quedan, 8n, 0);
+      h.cuenta = { address: "GAAA" };
+      app.frozen = app.drawn = null;
+      await pasar(20_000);
+      expect((await leida()).t?.i).toBe("7");
+    });
+  });
+
+  it("en cuanto en la sala se empieza a ver quién gana lo dice, antes de su cartel: los celulares no se quedan quietos esperando", async () => {
+    await pedirElEnlace(s);
+    const f = sellar(NOMBRES, 2);
+    salieron([0, 1], 1);
+    avisarQueEmpieza(f, 1, performance.now() + 1_000);
+    await pasar(3_000);
+    expect((await leida()).j?.c).toBe(0);
+    avisarQueSeVe({}, 1);
+    avisarQueSeVe(f, 2);
+    await pasar(500);
+    expect((await leida()).j?.c).toBe(0);
+    avisarQueSeVe(f, 1);
+    await pasar(50);
+    expect(await leida()).toMatchObject({ x: "j", m: 0, j: { n: 1, c: 1 } });
+    // En el que sigue empieza de cero.
+    avisarQueMostro(f, 1);
+    avisarQueEmpieza(f, 2, performance.now() + 1_000);
+    await pasar(500);
+    expect((await leida()).j).toMatchObject({ n: 2 });
+    expect((await leida()).j?.c).toBe(0);
   });
 
   it("antes de sellar dice los mismos premios que después se sellan, y no el primero para todos", async () => {

@@ -15,6 +15,8 @@ export interface AvisosDeLaSala {
    * juntos ese lugar y los que faltan.
    */
   empieza(sello: object, show: number, inicio: number, todos?: boolean): void;
+  /** En la sala se empieza a ver quién gana en ese show: un momento antes de su cartel. */
+  seVe?(sello: object, show: number): void;
   /** La sala mostró quién gana en el show `show` de este sello. Con varios lugares en el mismo show, el último. */
   mostro(sello: object, show: number): void;
 }
@@ -47,6 +49,14 @@ export function avisarQueEmpieza(sello: object, show: number, inicio: number | n
   ultimo = { sello, corre: { show, inicio, ...(todos ? { todos: true as const } : {}) }, mostrados: ultimo?.sello === sello ? ultimo.mostrados : 0 };
   try {
     quien?.empieza(sello, show, inicio, ...(todos ? [true] : []));
+  } catch (e) {
+    console.warn("[tinkazo] el aviso a los celulares falló", e);
+  }
+}
+
+export function avisarQueSeVe(sello: object, show: number): void {
+  try {
+    quien?.seVe?.(sello, show);
   } catch (e) {
     console.warn("[tinkazo] el aviso a los celulares falló", e);
   }

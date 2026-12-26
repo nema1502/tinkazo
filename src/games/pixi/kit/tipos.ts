@@ -140,6 +140,11 @@ export interface Plan<P> {
    */
   decisivo?: number;
   /**
+   * Desde cuándo ya se ve quién gana, si es antes de `duracion`: la llama a un paso de la meta, la salida que deja solo a quienes ganan, el
+   * primer premio que se entrega. Va antes del golpe: entre los dos está la foto, el amanecer o la penumbra que cae sobre quien gana.
+   */
+  seVe?: number;
+  /**
    * Cómo termina, para el video del sorteo. Solo si el video no puede sacarlo del momento decisivo. Es el `FinalParaElVideo` de
    * `para-el-video.ts`, escrito acá porque el kit no importa nada del sitio.
    */

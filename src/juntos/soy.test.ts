@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cajaDeSoy, coincidencias, porNombreEntero, recordado, tocayos } from "./soy";
+import { cajaDeSoy, coincidencias, porNombreEntero, recordado } from "./soy";
+import { tocayos } from "./tocayos";
 
 const mandado = vi.hoisted(() => vi.fn((_texto: string): string => "whatsapp"));
 vi.mock("../ui/mandar", () => ({ mandarTexto: async (x: string) => mandado(x) }));
@@ -117,6 +118,11 @@ describe("¿Sos vos?", () => {
   it("con dos personas que se llaman igual, lo dice", () => {
     expect(tocayos(NOMBRES, "Ana Quispe (2)")).toBe(2);
     expect(tocayos(NOMBRES, "Beto Rojas")).toBe(1);
+    // En una lista numerada cada quien es uno: el número es parte de su nombre.
+    for (const cual of ["Boleto", "Mesa", "Depto", "Persona", "Número #"]) {
+      const lista = Array.from({ length: 40 }, (_, i) => `${cual} ${i + 1}`);
+      expect(tocayos(lista, `${cual} 7`), cual).toBe(1);
+    }
     escribir("ana");
     caja.el.querySelector<HTMLButtonElement>(".jv-soy-op")?.click();
     expect(caja.el.textContent).toContain("Hay 2 personas con ese nombre");

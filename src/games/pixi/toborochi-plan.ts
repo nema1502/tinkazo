@@ -216,12 +216,12 @@ export function decisivoDelToborochi(d: DatosDelFinal, ganadores: readonly numbe
 
 type DatosDelFinal = { n: number; olas: readonly Pick<Ola, "t0" | "cae">[]; tColibri0: number };
 
-/** Cuándo empieza la ráfaga que deja en el árbol solo a quienes ganan, o `Infinity`. */
-function quedanSoloPremiados(d: DatosDelFinal, ganadores: readonly number[]): number {
+/** Cuándo llega la ráfaga que deja en el árbol solo a quienes ganan, o `Infinity`: desde que empieza, o desde el momento que diga `cuando`. */
+function quedanSoloPremiados(d: DatosDelFinal, ganadores: readonly number[], cuando = (o: Pick<Ola, "t0" | "cae">): number => o.t0): number {
   const fuera = new Set<number>();
   const tramos = d.olas.map((o) => {
     for (const q of o.cae) fuera.add(q);
-    return { desde: o.t0, siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
+    return { desde: cuando(o), siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
   });
   return primeraQueDejaSoloPremiados(tramos, new Set(ganadores), d.n);
 }
@@ -663,6 +663,8 @@ export function planToborochi(ctx: Contexto): Plan<Datos> {
   return {
     duracion,
     decisivo: decisivoDelToborochi({ n, olas, tColibri0 }, ctx.ganadores),
+    // Con varios premios, la primera flor que cae de esa ráfaga, o la primera de la que toma el colibrí.
+    seVe: Math.min(duracion, ...tPremio, quedanSoloPremiados({ n, olas, tColibri0 }, ctx.ganadores, (o) => Math.min(...o.cae.map((i) => tCae[i] as number)))),
     video: finalDelToborochi(datos, ctx.ganadores),
     arco,
     sentido: "arriba",
