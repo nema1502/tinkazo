@@ -53,10 +53,10 @@ export interface OpcionesDeAvisos {
 }
 
 /** Cuántos avisos por pedido, y cuántas veces se vuelve a pedir uno que no salió antes de rendirse. */
-const POR_PEDIDO = 1_000;
+export const POR_PEDIDO = 1_000;
 const ESPERAS_MS = [1_000, 2_000, 4_000, 8_000] as const;
 /** La red borra el bloque más viejo cada vez que cierra uno: se empieza un poco después para que no se borre en el camino. */
-const RESGUARDO = 12;
+export const RESGUARDO = 12;
 
 /**
  * El filtro de temas de una búsqueda: hasta el último que se pide, y después `**`, que vale por los que haya. Un `*` pide que ese
@@ -82,14 +82,14 @@ export const deUnEvento = (id: string): string[] => ["*", escribir("huella", id)
 
 const esperar = (ms: number): Promise<void> => new Promise((listo) => setTimeout(listo, ms));
 /** Un nodo atrasado contesta que el bloque está fuera de lo que tiene. Un rato después ya lo tiene. */
-const fueraDeRango = (e: unknown): boolean => e instanceof ErrorDeRpc && /ledger range/i.test(e.message);
+export const fueraDeRango = (e: unknown): boolean => e instanceof ErrorDeRpc && /ledger range/i.test(e.message);
 const numero = (x: unknown): number => {
   const n = typeof x === "string" && x !== "" ? Number(x) : x;
   if (typeof n !== "number" || !Number.isSafeInteger(n) || n <= 0) throw new Error("rpc-sin-respuesta: falta un número de bloque");
   return n;
 };
 /** El bloque de un cursor: la parte alta de su primer número. */
-const bloqueDelCursor = (cursor: string): number => {
+export const bloqueDelCursor = (cursor: string): number => {
   const m = /^(\d+)-\d+$/.exec(cursor);
   if (!m?.[1]) throw new Error("rpc-sin-respuesta: un cursor que no se entiende");
   return Number(BigInt(m[1]) >> 32n);
