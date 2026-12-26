@@ -45,7 +45,11 @@ export function crearVentanaDeQr(id: string, hoja: HTMLElement): VentanaDeQr {
     return { r, de, hay, dato };
   };
   const stand = forma("stand", "standLink", "momStandL", "puesto", "btn-stand", () => usable("btn-stand"));
-  const celulares = forma("celulares", "jiLink", "momCelularesL", "celular", "btn-interactivos", () => usable("btn-interactivos"));
+  const celulares = forma("celulares", "jiLink", "momCelularesL", "celular", "btn-interactivos", () => {
+    const { ensayo, stand, paso } = document.body.dataset;
+    return ensayo !== "1" && stand !== "1" && paso !== "3" && paso !== "4"
+      && document.documentElement.dataset.modoLista !== "amigo" && usable("btn-interactivos");
+  });
   // Lo que no se guarda se dice una vez para las dos, y el lector lo oye con cada una.
   const sinGuardar = document.createElement("div");
   sinGuardar.className = "mesa-qr-sin-guardar";
