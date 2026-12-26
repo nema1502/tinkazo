@@ -139,6 +139,15 @@ describe("las lecturas al RPC", () => {
     expect(r.rpc.actual()).toBe(B);
   });
 
+  it("varios pedidos que fallan a la vez cambian una sola vez: un número par no vuelve al que no sirve", async () => {
+    for (const cuantos of [2, 3, 4]) {
+      const r = red();
+      contestan(() => json({}, 503), bien);
+      await Promise.all(Array.from({ length: cuantos }, () => pedirRpc(r, "getHealth")));
+      expect(r.rpc.actual(), String(cuantos)).toBe(B);
+    }
+  });
+
   it("lo que la red contesta con sentido no cambia de RPC", async () => {
     const pedidos = contestan(() => json({ error: { code: -32600, message: "startLedger must be within the ledger range: 1 - 2" } }), bien);
     const e: unknown = await pedirRpc(red(), "getEvents", {}).catch((x: unknown) => x);

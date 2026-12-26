@@ -47,6 +47,7 @@ export const TEXTOS_ESCUCHA = {
     ritmoPorQue: "Si querés, decí por qué",
     ritmoDeshacer: "Quitar mi voto",
     ritmoSinVoto: "Sin tu voto todavía",
+    ritmoOtraVez: "Lo hicimos de nuevo. Escuchalo y volvé a votar.",
     ritmoVotoVa: "Tu voto: va.",
     ritmoVotoNo: "Tu voto: no va.",
     ritmoFalta: "Falta mandarlo.",
@@ -66,6 +67,7 @@ export const TEXTOS_ESCUCHA = {
     registroNoSalio: "No se pudo mandar. Tocá otra vez, o probá en otro navegador.",
     registroTitulo: "Votos de los ocho ritmos de Tinkazo",
     registroSinVotar: "Sin votar",
+    registroVersionNueva: "versión nueva",
     porJuego: "La música de cada juego",
     probarAdelgazado: "Abrir un show de prueba donde la música se aligera cuando el equipo va lento",
   },
@@ -104,6 +106,7 @@ export const TEXTOS_ESCUCHA = {
     ritmoPorQue: "Say why, if you like",
     ritmoDeshacer: "Remove my vote",
     ritmoSinVoto: "No vote from you yet",
+    ritmoOtraVez: "We made it again. Listen and vote once more.",
     ritmoVotoVa: "Your vote: it is good.",
     ritmoVotoNo: "Your vote: not this one.",
     ritmoFalta: "Not sent yet.",
@@ -123,6 +126,7 @@ export const TEXTOS_ESCUCHA = {
     registroNoSalio: "It could not be sent. Tap again, or try another browser.",
     registroTitulo: "Votes on the eight Tinkazo rhythms",
     registroSinVotar: "Not voted",
+    registroVersionNueva: "new version",
     porJuego: "The music of each game",
     probarAdelgazado: "Open a test show where the music thins out when the device is slow",
   },
@@ -134,7 +138,7 @@ export type ClaveEscucha = keyof typeof TEXTOS_ESCUCHA.es;
  * Cada ritmo en la página: su nombre, que es propio y no se traduce, y lo que hay que oír en él para saber si está bien.
  */
 export const RITMOS_ESCUCHA: Readonly<Record<RitmoId, { nombre: string; es: string; en: string }>> = {
-  caporal: { nombre: "Caporal", es: "Bombo de a dos golpes, redoblante a contratiempo y cascabeles de las botas.", en: "Bass drum in pairs, a snare on the offbeat and the bells of the boots." },
+  caporal: { nombre: "Caporal", es: "Bombo que empuja al segundo tiempo, redoblante a contratiempo y cascabeles de las botas.", en: "A bass drum that pushes into the second beat, a snare on the offbeat and the bells of the boots." },
   taquirari: { nombre: "Taquirari", es: "Saltarín, con galope de caja y la palma en el segundo tiempo.", en: "Bouncy, with a galloping snare and a clap on the second beat." },
   morenada: { nombre: "Morenada", es: "Lenta y pesada: una matraca por paso, tubas y bronces.", en: "Slow and heavy: one ratchet per step, tubas and brass." },
   kullawada: { nombre: "Kullawada", es: "Paso saltado y elegante, con flautas y platillos.", en: "An elegant hopping step, with flutes and cymbals." },

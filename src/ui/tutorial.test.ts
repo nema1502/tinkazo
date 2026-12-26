@@ -21,7 +21,7 @@ describe("el tutorial y el contador", () => {
     expect(valores.sort()).toEqual([...EVENTOS.tutorial_open.o.from].sort());
     // El menú y el final del ensayo o de la demo llegan por la dirección (main.ts); el botón, por su clic. "offer" sigue en
     // la lista del servicio de conteo, pero la oferta de primera vez ya no abre el tutorial: ofrece el ensayo.
-    expect(main).toContain('m.abrirTutorial(h === "#como-se-usa-fin" ? "end" : "menu")');
+    expect(main).toContain('abrirLaAyuda(h === "#como-se-usa-fin" ? "end" : "menu")');
     expect(fuente).toContain('abrirTutorial("button")');
   });
 });

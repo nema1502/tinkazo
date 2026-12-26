@@ -164,6 +164,21 @@ describe("los ocho ritmos en la página de escucha", () => {
     expect(cuenta("caporal")).toBe("Tu voto: no va. Falta mandarlo.");
   });
 
+  it("quien ya votó el caporal y la morenada los vuelve a votar, y los otros votos quedan", async () => {
+    const cuando = new Date().toISOString();
+    for (const lang of ["es", "en"] as const) {
+      localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify([{ ritmo: "caporal", va: false, cuando }, { ritmo: "morenada", va: false, cuando }, { ritmo: "saya", va: true, cuando, mandado: true }]));
+      await abrir(lang);
+      const dice = TEXTOS_ESCUCHA[lang];
+      expect([cuenta("caporal"), cuenta("morenada"), cuenta("saya"), cuenta("cueca")]).toEqual([dice.ritmoOtraVez, dice.ritmoOtraVez, dice.ritmoVotoVa, dice.ritmoSinVoto]);
+      expect(document.querySelector('.ritmo[data-ritmo="caporal"]')!.classList.contains("con-un-no")).toBe(false);
+      expect(boton("caporal", "deshacer").hidden).toBe(true);
+      boton("caporal", "va").click();
+      await abrir(lang);
+      expect([cuenta("caporal"), cuenta("morenada")]).toEqual([`${dice.ritmoVotoVa} ${dice.ritmoFalta}`, dice.ritmoOtraVez]);
+    }
+  });
+
   it("No va cuenta con el primer toque, y el motivo es opcional y se suma a ese voto", async () => {
     await abrir();
     boton("saya", "va").click();

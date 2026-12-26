@@ -3,7 +3,7 @@
  * de un audio, y si un ritmo cumple.
  */
 import { createHash } from "node:crypto";
-import { aDb, pasoAlto } from "./senal.mjs";
+import { aDb, energiaEnBanda, pasoAlto } from "./senal.mjs";
 
 /**
  * La sonoridad que se pide para la música y su margen, la que lleva dentro de un juego, el pico máximo, cuánto se puede correr el pulso, en golpes por minuto, y
@@ -11,7 +11,7 @@ import { aDb, pasoAlto } from "./senal.mjs";
  * por debajo, y en el peor caso medido, 62. A 50 por debajo ya no se oye. La del juego es la de la música de hoy: el cuerpo de las pistas de
  * la carrera, la ruleta, el sapo y el Toborochi suena entre -28 y -31 con su ganancia (25 de diciembre de 2026).
  */
-export const METAS = { lufs: -18, margen: 2, enElJuego: -29.5, picoDb: -1, pulso: 1, igual: -50 };
+export const METAS = { lufs: -18, margen: 2, enElJuego: -29.5, picoDb: -1, pulso: 1, igual: -50, baja: [1.8, 3.2], vuelve: 0.4, calculo: 3000 };
 
 export const huella = (x) => createHash("sha256").update(x).digest("hex").slice(0, 16);
 const rms = (x, a = 0, b = x.length) => {
@@ -84,6 +84,65 @@ export function pulsoQueSeOye(L, R, sr, { pulso, pulsosPorCompas }, cada = 0.01)
   return cual;
 }
 
+/* ------------------------------------------------------- cómo suena un tambor */
+
+/** Las bandas de un golpe: qué parte de su energía hay entre 45 y 110 Hz, que es el peso, y entre 110 y 300, que es lo que sale de un celular. */
+export function cuerpoDelGolpe(x, sr) {
+  // Con silencio adelante, así la primera ventana no se come el ataque.
+  const largo = new Float32Array(Math.max(16384, 4096 + x.length));
+  largo.set(x, 2048);
+  const de = (a, b) => energiaEnBanda(largo, largo, sr, a, b).enBanda;
+  return { grave: de(45, 110), cuerpo: de(110, 300) };
+}
+
+/** Cuánto tarda un golpe en llegar a ocho décimos de su punto más alto, en milisegundos. */
+export function ataqueMs(x, sr) {
+  let pico = 0;
+  for (const v of x) pico = Math.max(pico, Math.abs(v));
+  return (x.findIndex((v) => Math.abs(v) >= 0.8 * pico) / sr) * 1000;
+}
+
+/** Cuánto siguen sonando las bordonas de una caja (lo que hay por encima de 1,5 kHz) hasta quedar 30 dB abajo, en milisegundos. */
+export function colaDeBordonasMs(x, sr, caida = -30) {
+  const y = pasoAlto(x, sr, 1500), w = Math.round(sr * 0.005), nivel = [];
+  for (let i = 0; i + w <= y.length; i += w) nivel.push(rms(y, i, i + w));
+  const tope = Math.max(...nivel) * 10 ** (caida / 20);
+  return (nivel.findLastIndex((v) => v > tope) + 1) * 5;
+}
+
+/** Cuánto se distinguen dos golpes con el mismo volumen, en decibeles: lo que queda al restarlos, contra el golpe. Iguales da -240. */
+export function loQueDistingue(a, b) {
+  const n = Math.min(a.length, b.length);
+  let ab = 0, bb = 0, aa = 0;
+  for (let i = 0; i < n; i++) {
+    ab += a[i] * b[i];
+    bb += b[i] * b[i];
+    aa += a[i] * a[i];
+  }
+  const g = ab / Math.max(1e-12, bb);
+  let queda = 0;
+  for (let i = 0; i < n; i++) queda += (a[i] - g * b[i]) ** 2;
+  return Math.max(-240, 10 * Math.log10(queda / Math.max(1e-12, aa) + 1e-24));
+}
+
+/**
+ * Cuánto le hace lugar al bombo lo que sostiene: la misma música con el hueco y sin él. `baja` es lo que cae en los 30 ms que siguen al
+ * golpe y `vuelve`, lo que todavía le falta a los 150 ms, en decibeles y en la mitad de los golpes. Donde no sonaba nada no cuenta.
+ */
+export function huecoDelBombo(con, sin, sr, horas) {
+  const medio = (v) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? 0, baja = [], vuelve = [];
+  horas.forEach((t, i) => {
+    const mide = (desde, hasta) => {
+      const a = Math.round((t + desde) * sr), b = Math.round((t + hasta) * sr), s = rms(sin, a, b);
+      return s > 1e-4 ? aDb(s) - aDb(rms(con, a, b)) : null;
+    };
+    const x = mide(0.012, 0.04), y = (horas[i + 1] ?? Infinity) > t + 0.18 ? mide(0.15, 0.175) : null;
+    if (x !== null) baja.push(x);
+    if (y !== null) vuelve.push(y);
+  });
+  return { baja: medio(baja), vuelve: medio(vuelve), golpes: baja.length };
+}
+
 /** Por qué un ritmo no pasa: una lista vacía es que pasa. `m`: lo medido en una frecuencia. */
 export function problemasDelRitmo(m, metas = METAS) {
   const p = [];
@@ -93,6 +152,8 @@ export function problemasDelRitmo(m, metas = METAS) {
   if (m.recortes) p.push(`${m.recortes} muestras recortadas`);
   if (!(Math.abs(m.pulsoOido - m.pulso) <= metas.pulso)) p.push(`se oye a ${m.pulsoOido.toFixed(1)} y la tabla dice ${m.pulso}`);
   if (m.audio[0] !== m.audio[1] || !(m.cambia <= metas.igual)) p.push(`dos corridas no dan igual (${m.audio.join(" y ")}, y lo que cambia está ${m.cambia.toFixed(0)} dB bajo la música)`);
+  if (m.hueco?.golpes && !(m.hueco.baja >= metas.baja[0] && m.hueco.baja <= metas.baja[1])) p.push(`cuando cae el bombo lo demás baja ${m.hueco.baja.toFixed(1)} dB y tiene que bajar entre ${metas.baja.join(" y ")}`);
+  if (m.hueco?.golpes && !(Math.abs(m.hueco.vuelve) <= metas.vuelve)) p.push(`a los 150 ms del bombo lo demás sigue ${m.hueco.vuelve.toFixed(1)} dB abajo`);
   if (!m.fuentes) p.push("no dice de dónde sale");
   return p;
 }

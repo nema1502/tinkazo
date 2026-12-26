@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ImportResult } from "../importer";
+import type { ImportResult } from "../importer-estado";
 
 /**
  * Volver a editar la selección de un archivo importado (Editar selección, `#csv-edit`) con la herramienta por momentos: lo que
@@ -11,9 +11,9 @@ import type { ImportResult } from "../importer";
  * por una de mentira que devuelve la selección que la prueba elige: lo que se mira es qué queda en el cuadro.
  */
 const h = vi.hoisted(() => ({ elegir: null as ((r: ImportResult) => void) | null }));
-vi.mock("../importer", async (orig) => ({
-  ...(await orig<typeof import("../importer")>()),
-  openImporter: (_s: unknown, alElegir: (r: ImportResult) => void) => {
+vi.mock("../importer-estado", async (orig) => ({
+  ...(await orig<typeof import("../importer-estado")>()),
+  abrirVentana: (_s: unknown, alElegir: (r: ImportResult) => void) => {
     h.elegir = alElegir;
   },
 }));

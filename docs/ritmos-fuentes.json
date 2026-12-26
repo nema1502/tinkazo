@@ -6,16 +6,36 @@
         "url": "https://repositorio.ucundinamarca.edu.co/bitstreams/d2bd4443-a382-4fe0-8ed5-7d9f13bf4cc0/download"
       },
       {
-        "que": "Partitura de banda de Por qué me enamoré de ti: dos por cuatro, negra a 90, y de ahí las figuras de la melodía",
-        "url": "https://www.partiturasfolkloricas.com/2020/03/caporales-por-que-me-enamore-de-ti.html"
+        "que": "Partituras de banda en dos por cuatro, negra a 90: En memoria. De ahí salen las figuras cortas de la melodía, con el hueco al final",
+        "url": "https://www.partiturasfolkloricas.com/2026/07/partitura-caporales-en-memoria-yuri.html"
       },
       {
-        "que": "Partitura de banda de Amor joven: también a 90",
-        "url": "https://www.partiturasfolkloricas.com/2019/11/letra-y-patitura-caporales-amor-joven.html"
+        "que": "Partitura de Soy caporal: a 89",
+        "url": "https://www.partiturasfolkloricas.com/2023/07/partitura-caporales-soy-caporal-tupay.html"
       },
       {
-        "que": "Banda de bronces, el redoblante a contratiempo y los cascabeles de las botas",
+        "que": "Partitura de La ciudad blanca: a 90. Otras once del mismo sitio dicen lo mismo",
+        "url": "https://www.partiturasfolkloricas.com/2019/11/caporales-la-ciudad-blanca.html"
+      },
+      {
+        "que": "Otra manera de contarlo: dos por cuatro, de 120 a 140, con el bombo en los tiempos, la caja a contratiempo, los cascabeles de las botas y los bronces en frases con aire",
         "url": "https://www.melodigging.com/genre/caporal"
+      },
+      {
+        "que": "Pulso medido de Caporales San Simón (135), Ardiente caporal (141) y Caporales (144)",
+        "url": "https://songbpm.com/@maria-juana"
+      },
+      {
+        "que": "Pulso medido de Selección de caporales: 144, con tres por compás",
+        "url": "https://songbpm.com/@k-achas/seleccion-de-caporales-2ywdqPJCcn"
+      },
+      {
+        "que": "Pulso medido de Caporal: 140",
+        "url": "https://songbpm.com/@bonanza"
+      },
+      {
+        "que": "Pulso medido de Traigan cerveza, versión caporales: 138, con tres por compás",
+        "url": "https://songbpm.com/@la-banda-de-lechuga/traigan-cerveza---version-caporales-Tw-IOJo-8n"
       },
       {
         "que": "Rasgueo de la saya: abajo, arriba, palma",
@@ -23,8 +43,12 @@
       }
     ],
     "suposiciones": [
+      "Las fuentes se contradicen en el pulso, 90 o de 120 a 140, y se supone que cuentan lo mismo de dos maneras: tres golpes por compás a 135 o a 144 son dos a 90 o a 96. Se tomó el de dos, que es el de la pisada, y el más vivo de los medidos",
+      "Que se sienta en tres y no en dos: la transcripción lo escribe en seis por ocho y las partituras en dos por cuatro",
+      "El dibujo del bombo: la transcripción pone el golpe pegado después de cada tiempo, y acá va antes del segundo, para que empuje el salto",
       "En qué corcheas suenan los cascabeles",
-      "Lo que hacen el bajo y la tuba"
+      "Lo que hacen el bajo y la tuba",
+      "No lleva el güiro que muestra la transcripción, para que no se confunda con la saya"
     ]
   },
   "taquirari": {
@@ -71,25 +95,40 @@
         "url": "https://www.promobolivia.com/musica-danza-tradicional-bolivia-instrumentos-ritmos-trajes-tipicos/"
       },
       {
-        "que": "Partitura de banda de Alma rebelde: dos por cuatro, negra a 94, y de ahí las figuras de la melodía",
-        "url": "https://www.partiturasfolkloricas.com/2026/07/partitura-morenada-alma-rebelde-saraya.html"
+        "que": "De 80 a 100, en dos por cuatro o en cuatro por cuatro. El bombo hondo ancla el primer tiempo, la caja y los platillos marcan los cierres, y la matraca va en corcheas o a contratiempo",
+        "url": "https://www.melodigging.com/genre/morenada"
       },
       {
-        "que": "Partitura de banda de Sueño eterno: también a 94",
+        "que": "Partitura de banda de Cholita de la Central: dos por cuatro, negra a 94, y de ahí las figuras de la melodía, con la nota larga cada dos compases",
+        "url": "https://www.partiturasfolkloricas.com/2026/12/partitura-morenada-cholita-de-la.html"
+      },
+      {
+        "que": "Partitura de Fanático de tu amor: a 94",
+        "url": "https://www.partiturasfolkloricas.com/2026/11/partitura-morenada-fanatico-de-tu-amor.html"
+      },
+      {
+        "que": "Partitura de Sueño eterno: a 94. Otras once del mismo sitio dicen lo mismo",
         "url": "https://www.partiturasfolkloricas.com/2026/08/partitura-morenada-sueno-eterno-miguel.html"
+      },
+      {
+        "que": "Pulso medido de Pasito de lujo, Central de Oruro (95), y de Carnaval de Oruro (94)",
+        "url": "https://songbpm.com/@banda-intercontinental-poopo"
+      },
+      {
+        "que": "Pulso medido de Central de Oruro, Virgen morena, Soy moreno, de Chiquita orureñita y de Carnaval de Oruro: 98 las tres",
+        "url": "https://songbpm.com/@raymi-bolivia"
       },
       {
         "que": "La matraca marca el paso: un golpe por tiempo, y los redobles que lo retoman (leído en el resumen del buscador: la página entera no se pudo abrir)",
         "url": "https://impresa.lapatria.bo/?nota=247088"
-      },
-      {
-        "que": "El bombo ancla el primer tiempo, y el redoblante y los platillos marcan los cierres",
-        "url": "https://www.melodigging.com/genre/morenada"
       }
     ],
     "suposiciones": [
-      "El dibujo de las tubas",
-      "Los contratiempos del redoblante"
+      "El pulso: va a 88, dentro de lo que dice una fuente y más lento que las partituras y que las grabaciones medidas, para que pese más que el caporal",
+      "Que las cinco grabaciones medidas sean morenadas: la página de los pulsos no dice el ritmo de cada una",
+      "El platillo en el segundo tiempo de todos los compases, y no solo en los cierres",
+      "El dibujo de las tubas y el de la caja",
+      "La segunda trompeta va dos notas de la escala más abajo, que casi siempre es una cuarta: la escala de los juegos no tiene terceras seguidas"
     ]
   },
   "kullawada": {

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { conMotivo, conVoto, fechaDe, guardarRegistro, leerRegistro, MOTIVOS, registroEnTexto, type VotoDeRitmo } from "./escucha-registro";
+import { conMotivo, conVoto, fechaDe, guardarRegistro, leerRegistro, MOTIVOS, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
 import { TEXTOS_ESCUCHA } from "./escucha-textos";
 
 /** El registro de escucha de los ritmos: qué guarda y qué dice el mensaje que se manda. */
 const cuando = new Date(2027, 0, 5, 9, 7).toISOString();
-const VOTOS: VotoDeRitmo[] = [{ ritmo: "caporal", va: false, motivo: "rapido", cuando }, { ritmo: "saya", va: true, cuando, mandado: true }];
+const VOTOS: VotoDeRitmo[] = [{ ...votoNuevo("caporal", false, cuando), motivo: "rapido" }, { ritmo: "saya", va: true, cuando, mandado: true }];
 
 afterEach(() => localStorage.clear());
 
@@ -36,17 +36,41 @@ describe("los votos", () => {
   });
 });
 
+describe("los ritmos que se hicieron de nuevo", () => {
+  // Así quedaron guardados los votos de la primera vuelta.
+  const DE_ANTES = (["caporal", "morenada", "saya", "cueca"] as const).map((ritmo) => ({ ritmo, va: ritmo !== "caporal", cuando, mandado: true as const }));
+
+  it("el voto de antes por el caporal y la morenada no vale, y el de los demás queda", () => {
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify(DE_ANTES));
+    expect(leerRegistro(localStorage)).toEqual(DE_ANTES.slice(2));
+    expect(porVolverAVotar(localStorage)).toEqual(["caporal", "morenada"]);
+    const dice = registroEnTexto(leerRegistro(localStorage), "es", new Date());
+    expect(dice).toContain("Sin votar: Caporal, Taquirari, Morenada");
+    expect(dice).not.toContain("No va");
+  });
+
+  it("se siguen pidiendo hasta que se votan, aunque se vote otro o se cierre la página", () => {
+    localStorage.setItem("tinkazo.escucha.ritmos", JSON.stringify(DE_ANTES));
+    guardarRegistro(localStorage, conVoto(leerRegistro(localStorage), votoNuevo("cumbia", true, cuando)));
+    expect(porVolverAVotar(localStorage)).toEqual(["caporal", "morenada"]);
+    guardarRegistro(localStorage, conVoto(leerRegistro(localStorage), votoNuevo("caporal", true, cuando)));
+    expect(porVolverAVotar(localStorage)).toEqual(["morenada"]);
+    expect(leerRegistro(localStorage).map((v) => [v.ritmo, v.va])).toEqual([["saya", true], ["cueca", true], ["cumbia", true], ["caporal", true]]);
+    expect(porVolverAVotar(null)).toEqual([]);
+  });
+});
+
 describe("el mensaje", () => {
   it("dice los votos de cada ritmo con sus motivos, y cuáles faltan, sin contar nada que no pasó", () => {
     const t = registroEnTexto(VOTOS, "es", new Date(2027, 0, 5, 10, 32));
     expect(t.split("\n")).toEqual([
       "Votos de los ocho ritmos de Tinkazo, 2027-01-05 10:32",
       "",
-      "Caporal: No va (va muy rápido)",
+      "Caporal, versión nueva: No va (va muy rápido)",
       "Saya: Sí va",
       "Sin votar: Taquirari, Morenada, Kullawada, Cueca, Cumbia, Marinera",
     ]);
-    expect(registroEnTexto(VOTOS, "en", new Date())).toContain("Caporal: Not this one (too fast)");
+    expect(registroEnTexto(VOTOS, "en", new Date())).toContain("Caporal, new version: Not this one (too fast)");
     expect(t).not.toMatch(/[;«»\u00b7\u2014\u2013\u2192]/);
   });
 

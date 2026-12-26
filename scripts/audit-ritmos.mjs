@@ -6,6 +6,7 @@
  * la tabla, los golpes por compás, la huella de la partitura y la del audio. Escribe un informe y un WAV por ritmo.
  *
  * Sale con 1 si un ritmo está fuera de -18 LUFS con 2 de margen, si dentro de un juego no suena a la altura de la música de hoy, si el pico pasa de -1 dBTP, si el pulso no es el de la tabla,
+ * si cuando cae el bombo el bajo y las voces largas no bajan entre 2 y 3 dB o tardan en volver, si calcular la percusión tarda más de tres segundos en un equipo lento,
  * si dos corridas no suenan igual, si la partitura cambia con la frecuencia o si aparece un archivo de audio en el motor.
  *
  * La huella de la partitura es la misma en cualquier aparato. La del audio vale para una misma frecuencia y un mismo navegador, y
@@ -21,7 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
-import { archivosDeAudio, huella, huellaDelAudio, loQueCambia, METAS, problemasDelRitmo, pulsoQueSeOye } from "./lib/ritmos-medidas.mjs";
+import { archivosDeAudio, huecoDelBombo, huella, huellaDelAudio, loQueCambia, METAS, problemasDelRitmo, pulsoQueSeOye } from "./lib/ritmos-medidas.mjs";
 import { escribirWav, medirSenal } from "./lib/senal.mjs";
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -73,6 +74,7 @@ function informe(r) {
     `| Huella del audio, corrida 1 | ${m.map((x) => x.audio[0]).join(" | ")} |`,
     `| Huella del audio, corrida 2 | ${m.map((x) => x.audio[1]).join(" | ")} |`,
     `| Lo que cambia entre las dos, bajo la música | ${m.map((x) => `${f(x.cambia)} dB`).join(" | ")} |`, "",
+    `Cuando cae el bombo, el bajo y las voces largas bajan ${f(m[0].hueco.baja)} dB, y a los 150 ms les faltan ${f(m[0].hueco.vuelve)} (${m[0].hueco.golpes} golpes).`, "",
     `Golpes por compás: ${f(r.golpesPorCompas)}. ${Object.entries(r.instrumentos).map(([k, v]) => `${k} ${v}`).join(", ")}.`, "",
     ...(r.mezcla ? [`Cuánto suena cada instrumento solo, en el momento más fuerte (LUFS): ${Object.entries(r.mezcla).map(([k, v]) => `${k} ${f(v)}`).join(", ")}.`, ""] : []),
     `Archivos de audio en el motor: ${r.archivos}. Fuentes: ${r.fuentes}. Suposiciones por confirmar: ${r.suposiciones}.`, "",
@@ -110,6 +112,11 @@ async function main() {
     const fichas = (await enLaPagina(page, () => window.Ritmos.ficha())).map((x) => ({ ...x, fuentes: deDonde[x.id]?.fuentes.length ?? 0, suposiciones: deDonde[x.id]?.suposiciones.length ?? 0 }));
     const lista = fichas.filter((x) => !pedidos.length || pedidos.includes(x.id));
     if (!lista.length) throw new Error(`no hay ningún ritmo que se llame así: ${pedidos.join(", ")}`);
+    // Un equipo seis veces más lento que este: cada golpe se calcula la primera vez que suena, así que lo que se mide se reparte en el juego.
+    await page.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    const calculo = await enLaPagina(page, () => window.Ritmos.loQueTardaEnCalcular(48000));
+    await page.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    console.log(`en un equipo lento, los ${calculo.cuantos} golpes se calculan en ${calculo.todo.toFixed(0)} ms, y el más caro en ${calculo.elMasCaro.toFixed(0)}`);
     for (const x of lista) {
       const medidas = [];
       let partitura = [], instrumentos = {};
@@ -128,10 +135,19 @@ async function main() {
         ({ partitura, instrumentos } = r);
         const j = await arma(page, x.id, sr, "", true), enElJuego = medirSenal((await canal(page, 0, j.n)).subarray(0, hasta), (await canal(page, 1, j.n)).subarray(0, hasta), sr).I;
         medidas.push({ sr, lufs: solo.I, enElJuego, picoDb: todo.picoRealDb, recortes: todo.recortes, corto: solo.corto, pierde150: solo.pierde150, pulso: x.pulso, pulsoOido: pulsoQueSeOye(L.subarray(0, hasta), R.subarray(0, hasta), sr, x), partitura: huella(partitura.join("\n")), audio, cambia, fuentes: x.fuentes });
+        if (sr === FRECUENCIAS[0]) {
+          const blando = async (conBombo) => {
+            const b = await enLaPagina(page, (i, s, c) => window.Ritmos.renderizarLoBlando(i, s, c), x.id, sr, conBombo);
+            return { x: await canal(page, 0, b.n), horas: b.horas };
+          };
+          const con = await blando(true), sin = await blando(false);
+          medidas[0].hueco = huecoDelBombo(con.x, sin.x, sr, con.horas);
+        }
         if (sr === FRECUENCIAS[0]) writeFileSync(join(salida, `${x.id}.wav`), escribirWav(L, R, sr));
       }
       const compases = (x.golpe - 0.45) / x.duraCompas, problemas = [...new Set(medidas.flatMap((m) => problemasDelRitmo(m)))];
       if (medidas[0].partitura !== medidas[1].partitura) problemas.push("la partitura cambia con la frecuencia");
+      if (!(calculo.todo <= METAS.calculo)) problemas.push(`calcular la percusión tarda ${calculo.todo.toFixed(0)} ms en un equipo lento y el tope es ${METAS.calculo}`);
       if (enElMotor.length) problemas.push(`hay archivos de audio en el motor: ${enElMotor.join(", ")}`);
       const pidio = pedidosDeLaPagina.filter((u) => u !== "/" && u !== "/favicon.ico" && !pedazos.has(u));
       if (pidio.length) problemas.push(`la página pidió archivos: ${pidio.join(", ")}`);
@@ -148,7 +164,7 @@ async function main() {
       writeFileSync(join(salida, `${x.id}.md`), informe(r));
       writeFileSync(join(salida, `${x.id}.partitura.txt`), `${partitura.join("\n")}\n`);
       const [a, b] = medidas;
-      console.log(`${problemas.length ? "✗" : "✓"} ${x.id.padEnd(10)} ${a.lufs.toFixed(1)} y ${b.lufs.toFixed(1)} LUFS, en un juego ${a.enElJuego.toFixed(1)}, pico ${a.picoDb.toFixed(1)} y ${b.picoDb.toFixed(1)} dBTP, pulso ${a.pulsoOido.toFixed(1)} de ${x.pulso}, corto ${a.corto.toFixed(1)}, pierde ${a.pierde150.toFixed(1)} LU en 150 Hz, partitura ${a.partitura}, audio ${a.audio[0]} y ${b.audio[0]}`);
+      console.log(`${problemas.length ? "✗" : "✓"} ${x.id.padEnd(10)} ${a.lufs.toFixed(1)} y ${b.lufs.toFixed(1)} LUFS, en un juego ${a.enElJuego.toFixed(1)}, pico ${a.picoDb.toFixed(1)} y ${b.picoDb.toFixed(1)} dBTP, pulso ${a.pulsoOido.toFixed(1)} de ${x.pulso}, corto ${a.corto.toFixed(1)}, pierde ${a.pierde150.toFixed(1)} LU en 150 Hz, baja ${a.hueco.baja.toFixed(1)} dB con el bombo y le faltan ${a.hueco.vuelve.toFixed(1)} a los 150 ms, partitura ${a.partitura}, audio ${a.audio[0]} y ${b.audio[0]}`);
       for (const p of problemas) console.log(`    - ${p}`);
     }
     writeFileSync(join(salida, "ritmos.json"), JSON.stringify(hechos, null, 2));

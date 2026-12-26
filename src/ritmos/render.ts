@@ -1,8 +1,10 @@
-import type { Golpe, PerfilMusica } from "../sonidos/carrera";
+import type { Golpe, PerfilMusica, TimbreDePercusion } from "../sonidos/carrera";
 import { RITMOS, type RitmoId } from "./elegidos";
 import { armarMuestra, duraElCompas, duraLaMuestra, golpeDeLaMuestra } from "./muestra";
 import { COMPASES } from "./partitura";
+import { hacerLugar, mesaDelRitmo } from "./instrumentos";
 import { PERFILES } from "./perfiles";
+import { onda, TIMBRES } from "./tambores";
 import { TABLAS } from "./tablas";
 
 /**
@@ -54,6 +56,45 @@ export async function renderizar(id: RitmoId, sr: number, solo?: string, enElJue
   }, solo), !solo, enElJuego ? perfil.trim : undefined);
   ultimo = [b.getChannelData(0), b.getChannelData(1)];
   return { n: b.length, sr, partitura, instrumentos };
+}
+
+/**
+ * Lo que le hace lugar al bombo (el bajo, la tuba y las voces largas), solo y bajito para que el compresor no lo toque. Con `conBombo` baja
+ * cuando el bombo cae, que igual no suena. Comparar los dos dice cuánto baja y cuánto tarda en volver. Devuelve a qué horas cae el bombo.
+ */
+export async function renderizarLoBlando(id: RitmoId, sr: number, conBombo: boolean): Promise<{ n: number; horas: number[] }> {
+  const perfil = PERFILES[id], horas: number[] = [], ctx = new OfflineAudioContext(2, Math.ceil(duraLaMuestra(id) * sr), sr), de = perfil.deLaRonda!;
+  const esBombo = (g: Golpe): boolean => g.k === "percusion" && g.de === "bombo";
+  const b = await armarMuestra(ctx, id, {
+    ...perfil,
+    deLaRonda: (semilla) => {
+      const { vuelta, paso } = de(semilla);
+      // La melodía es punteo en algunos: esa no baja. Cuenta lo que va por el camino del bajo.
+      return { vuelta, paso: (p) => paso(p).filter((g) => esBombo(g) || g.k === "bajo" || g.k === "zampona" || g.k === "metal" || g.k === "canto" || g.k === "cama") };
+    },
+    mesa: mesaDelRitmo,
+    percusion: (banda, g, t) => {
+      if (!esBombo(g)) return perfil.percusion?.(banda, g, t);
+      horas.push(t);
+      if (conBombo) hacerLugar(banda, (g as { v: number }).v, t);
+    },
+  }, false, 0.15);
+  ultimo = [b.getChannelData(0), b.getChannelData(1)];
+  return { n: b.length, horas };
+}
+
+/** Cuánto tarda este equipo en calcular la percusión entera, y el golpe más caro, en milisegundos. */
+export function loQueTardaEnCalcular(sr: number): { todo: number; elMasCaro: number; cuantos: number } {
+  let todo = 0, elMasCaro = 0, cuantos = 0;
+  for (const de of Object.keys(TIMBRES) as TimbreDePercusion[]) for (let c = 0; c < (TIMBRES[de].capas ?? 1); c++) for (let v = 0; v < TIMBRES[de].variantes; v++) {
+    const t = performance.now();
+    onda(de, sr, c, v);
+    const ms = performance.now() - t;
+    todo += ms;
+    elMasCaro = Math.max(elMasCaro, ms);
+    cuantos++;
+  }
+  return { todo, elMasCaro, cuantos };
 }
 
 /** Un trozo de un canal de lo último que se armó, en base64. */

@@ -11,6 +11,8 @@ import { RITMOS_ESCUCHA, texto, type ClaveEscucha, type IdiomaEscucha } from "./
 export interface OpcionesDeRitmos {
   lang: IdiomaEscucha;
   votos: readonly VotoDeRitmo[];
+  /** Los que esta persona votó antes de que se hicieran de nuevo. */
+  otraVez?: readonly RitmoId[];
   escuchar: (r: RitmoId) => void;
   /** Vota un ritmo, en lugar de lo que había votado, y devuelve todos los votos, con si quedaron guardados. */
   votar: (r: RitmoId, va: boolean) => { votos: readonly VotoDeRitmo[]; guardado: boolean };
@@ -88,7 +90,7 @@ export function seccionDeRitmos(doc: Document, o: OpcionesDeRitmos): HTMLElement
 
     const pintar = (votos: readonly VotoDeRitmo[]): void => {
       const mio = votos.find((v) => v.ritmo === r);
-      cuenta.textContent = !mio ? t("ritmoSinVoto") : `${t(mio.va ? "ritmoVotoVa" : "ritmoVotoNo")}${mio.mandado ? "" : ` ${t("ritmoFalta")}`}`;
+      cuenta.textContent = !mio ? t(o.otraVez?.includes(r) ? "ritmoOtraVez" : "ritmoSinVoto") : `${t(mio.va ? "ritmoVotoVa" : "ritmoVotoNo")}${mio.mandado ? "" : ` ${t("ritmoFalta")}`}`;
       caja.classList.toggle("con-un-no", mio?.va === false);
       deshacer.hidden = !mio;
       motivos.hidden = true;

@@ -1,0 +1,16 @@
+$ tsc --noEmit && vite build
+src/ui/lista-pegada-cuadro.test.ts(591,17): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'string | ((que: string) => string)' is not assignable to parameter of type 'string | undefined'.
+      Type '(que: string) => string' is not assignable to type 'string'.
+src/ui/lista-pegada-cuadro.test.ts(592,17): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'string | ((que: string) => string)' is not assignable to parameter of type 'string | undefined'.
+      Type '(que: string) => string' is not assignable to type 'string'.
+src/ui/lista-pegada-cuadro.test.ts(593,16): error TS2339: Property 'split' does not exist on type 'string | ((que: string) => string)'.
+  Property 'split' does not exist on type '(que: string) => string'.
+src/ui/lista-pegada-cuadro.test.ts(593,35): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Argument of type 'string | ((que: string) => string)' is not assignable to parameter of type 'string | undefined'.
+      Type '(que: string) => string' is not assignable to type 'string'.
+[ELIFECYCLE] Command failed with exit code 1.

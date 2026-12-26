@@ -183,11 +183,15 @@ export interface Abre extends Base {
 }
 
 /** La percusión de los ritmos (`src/ritmos/instrumentos.ts`): un golpe de uno de estos timbres. */
-export type TimbreDePercusion = "matraca" | "cascabel" | "guira" | "guira-larga" | "cajon-grave" | "cajon-agudo" | "redoble" | "platillo" | "aro" | "tambor";
+export type TimbreDePercusion = "matraca" | "cascabel" | "guira" | "guira-larga" | "cajon-grave" | "cajon-agudo" | "redoble" | "platillo" | "aro" | "tambor" | "bombo" | "semillas";
 export interface Percusion extends Base {
   k: "percusion";
   de: TimbreDePercusion;
   v: number;
+  /** Cuántos golpes lleva ese instrumento: de ahí sale cuál de sus variantes suena, así dos seguidos nunca son iguales. */
+  lugar?: number;
+  /** Es parte de un redoble: la baqueta rebota hasta el golpe que sigue. */
+  rebota?: true;
 }
 
 /** Una nota de los metales de la banda, en semitonos desde el la de 440 Hz. */
@@ -204,7 +208,14 @@ export interface Canto extends Omit<Metal, "k"> {
   k: "canto";
 }
 
-export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre | Percusion | Metal | Canto;
+/** La cama de los ritmos: la tónica y la quinta, muy bajitas, que respiran con el pulso. */
+export interface Cama extends Base {
+  k: "cama";
+  dur: number;
+  v: number;
+}
+
+export type Golpe = Nota | Ruido | Bombo | Charango | Cuerda | Bajo | Zampona | Palmas | Kick | Crash | Corte | Abre | Percusion | Metal | Canto | Cama;
 
 /** Los instrumentos de la banda pasan por el bus de la música; la nota y el ruido, por la cadena de los efectos. */
 export const esDeBanda = (g: Golpe): boolean => g.k !== "nota" && g.k !== "ruido";
@@ -249,6 +260,8 @@ export interface PerfilMusica {
   deLaRonda?: (semilla: number) => MusicaDeLaRonda;
   /** Toca los golpes que la banda de siempre no conoce. */
   percusion?: (banda: Banda, golpe: Golpe, t: number) => void;
+  /** Por dónde sale un golpe: un ritmo manda el bajo y las voces largas por un camino que baja cuando cae el bombo. Sin decirlo, por la banda. */
+  mesa?: (banda: Banda, golpe: Golpe) => Banda;
   /** Es el arreglo de hoy con el ritmo nuevo y el volumen ajustado, no uno propio: lo toca el `playStep` de siempre. */
   legado?: true;
 }
