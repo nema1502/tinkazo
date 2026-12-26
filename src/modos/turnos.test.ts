@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTurnOrder, isTurnPrize, turnOrder, turnOrderText, turnPrize } from "./turnos";
+import { isTurnOrder, isTurnPrize, turnOrder, turnOrderLines, turnOrderText, turnPrize } from "./turnos";
 
 describe("isTurnPrize: el nombre empieza con «Turnos» o «Turns»", () => {
   it("sin distinguir mayúsculas ni espacios al principio", () => {
@@ -58,6 +58,9 @@ describe("el orden y su texto", () => {
     expect(turnOrderText(["Ana", "Beto", "Carla"])).toBe("1. Ana, 2. Beto, 3. Carla");
     expect(turnOrderText(["Ana"])).toBe("1. Ana");
     expect(turnOrderText([])).toBe("");
+    // El que se copia va de a un turno por renglón.
+    expect(turnOrderLines(["Ana", "Beto", "Carla"])).toBe("1. Ana\n2. Beto\n3. Carla");
+    expect([turnOrderLines(["Ana"]), turnOrderLines([])]).toEqual(["1. Ana", ""]);
   });
 });
 

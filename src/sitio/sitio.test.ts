@@ -215,6 +215,65 @@ describe("Soy una empresa, debajo de la tecla de la portada", () => {
   });
 });
 
+describe("la portada lleva a cada página", () => {
+  const doc = leer(nueva("index.html")), van = (de: string): (string | null)[][] => [...doc.querySelectorAll(`.s-portada ${de}`)].map((a) => [a.getAttribute("data-i"), a.getAttribute("href"), a.getAttribute("hreflang")]);
+
+  it("debajo de Soy una empresa hay un ejemplo que abre sin la herramienta: es un enlace, y Entrar sigue siendo la única tecla", () => {
+    expect(van(".s-hero .hero-empresa a")).toEqual([[null, "/crear-campana.html", null], ["sVerEjemplo", "/?demo=race", null]]);
+    expect(doc.querySelectorAll(".s-hero .s-tecla")).toHaveLength(1);
+  });
+
+  it("cada tarjeta es un solo enlace con su nombre, y la que va a una guía lleva las dos direcciones", () => {
+    expect(van(".s-para li a")).toEqual([
+      ["uso1t", "/sorteo-para-meetup.html", null], ["uso2t", "/sorteo-en-clase.html", null],
+      ["uso3t", "/blog/sorteo-en-una-fiesta", "es"], ["uso3t", "/en/blog/door-prize-drawing", "en"], ["uso4t", "/sorteo-para-eventos.html", null],
+    ]);
+    for (const a of doc.querySelectorAll(".s-para li a")) expect([a.parentElement?.tagName, a.textContent]).toEqual(["H3", es[a.getAttribute("data-i") ?? ""]]);
+  });
+
+  it("debajo de los juegos están la ruleta y la carrera con el nombre con que se las busca", () => {
+    expect(van("#juegos .s-juegos + .s-botones a")).toEqual([["navRuleta", "/ruleta-de-nombres.html", null], ["sCarreraNombres", "/blog/carrera-con-nombres", "es"], ["sCarreraNombres", "/en/blog/llama-race-name-picker", "en"]]);
+  });
+
+  it("de una guía se ve la dirección del idioma en que se lee, y en portugués la española", () => {
+    const hoja = document.createElement("style"), regla = readFileSync("src/sitio/guias.css", "utf8").split("\n").filter((r) => r.includes("a[hreflang="));
+    expect(regla).toHaveLength(1);
+    hoja.textContent = regla.join("");
+    document.head.append(hoja);
+    document.body.replaceChildren(document.importNode(doc.querySelector(".s-portada") as Element, true));
+    const antes = document.documentElement.lang, seVen = (l: string): (string | null)[] => {
+      document.documentElement.lang = l;
+      return [...document.querySelectorAll(".s-para li a, .s-mundos .s-botones a")].filter((a) => getComputedStyle(a).display !== "none").map((a) => a.getAttribute("hreflang")).filter(Boolean);
+    };
+    const vistas = ["es", "en", "pt-BR"].map(seVen);
+    document.documentElement.lang = antes;
+    document.body.replaceChildren();
+    hoja.remove();
+    expect(vistas).toEqual([["es", "es"], ["en", "en"], ["es", "es"]]);
+  });
+
+  it("las guías a las que lleva existen, con ese nombre en cada idioma", () => {
+    const guias = leerElBlog(process.cwd()).flatMap((e) => [`/blog/${e.rutas.es}`, `/en/blog/${e.rutas.en}`]);
+    for (const a of doc.querySelectorAll(".s-portada a[hreflang]")) expect(guias).toContain(a.getAttribute("href"));
+  });
+
+  it("la primera pregunta es qué es Tinkazo, y es la única que nace abierta", () => {
+    const todas = [...doc.querySelectorAll<HTMLDetailsElement>(".s-preguntas details")];
+    expect(todas.map((d) => d.open)).toEqual([true, false, false, false, false, false]);
+    expect(todas[0]?.querySelector("summary")?.getAttribute("data-i")).toBe("sQueEsQ");
+  });
+
+  it("gratis se dice siempre con quién: participar", () => {
+    for (const l of ["es", "en"] as const) expect(String(TEXTOS_SITIO[l].sBajada)).toMatch(l === "es" ? /participar es gratis\.$/ : /free to enter\.$/);
+    expect(doc.querySelector(".s-cierre .s-bajada")?.textContent).toBe(es.sFinB);
+  });
+
+  it("los datos de la organización dicen de dónde es y cómo escribirle", () => {
+    const { "@graph": partes } = JSON.parse(doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "") as { "@graph": Record<string, unknown>[] };
+    expect(partes.find((p) => p["@type"] === "Organization")).toMatchObject({ email: "hola@tinkazo.app", address: { "@type": "PostalAddress", addressLocality: "Santa Cruz de la Sierra", addressCountry: "BO" } });
+  });
+});
+
 describe("la palabra del logo en un celular", () => {
   it("con el puestito en la fila ceden los bordes, el globo y la flecha, sin dejar un botón vacío en Mis sorteos", () => {
     // Medido en un navegador de 320 a 768 px, en los dos idiomas y con la cuenta puesta: la palabra entra desde 375.

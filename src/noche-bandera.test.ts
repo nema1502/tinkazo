@@ -102,7 +102,8 @@ describe("los textos que prometen la noche", () => {
 
   it("el HTML de las páginas trae el texto de siempre", () => {
     expect(readFileSync("sorteo-verificable.html", "utf8")).toContain(`<li data-i="verifN1">${ES_N1}</li>`);
-    expect(readFileSync("verificar.html", "utf8")).toContain(`<p class="note" id="v-seals-why">${ES_WHY}</p>`);
+    // El del comprobante nace vacío: dice que ninguno repite la lista, y eso se sabe recién después de mirar.
+    expect(readFileSync("verificar.html", "utf8")).toContain('<p class="note" id="v-seals-why"></p>');
   });
 
   it("en Sorteo verificable, con la bandera el texto pasa al de la noche, también al cambiar de idioma, y sin ella no", () => {

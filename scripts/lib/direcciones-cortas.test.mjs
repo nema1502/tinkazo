@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { conNoindex, paginasPublicas } from "./paginas-publicas.mjs";
 import { leerVercel } from "./politica-de-guiones.mjs";
 import { servirComoVercel } from "./servidor-vercel.mjs";
+import { PUERTAS } from "../../src/nombre/puertas";
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const vercel = leerVercel(join(raiz, "vercel.json"));
@@ -64,13 +65,33 @@ describe("las direcciones cortas", () => {
     expect(r.headers.get("location")).toBe("/sorteo-verificable.html?lang=en");
   });
 
+  it.each([
+    ["/pricing", "/precios.html"], ["/precio", "/precios.html"], ["/planes", "/precios.html"], ["/plans", "/precios.html"], ["/games", "/juegos.html"],
+    ["/how-it-works", "/como-funciona.html"], ["/history", "/historia.html"], ["/brand", "/marca.html"], ["/security", "/seguridad.html"],
+    ["/terms", "/terminos.html"], ["/legal", "/terminos.html"], ["/verify", "/sorteo-verificable.html"], ["/en", "/?lang=en"],
+  ])("%s, que la gente adivina, la contesta el servidor sin pasar por el código, y lleva a donde ya llevaba", async (ruta, va) => {
+    const r = await pedir(ruta);
+    expect([r.status, r.headers.get("location")]).toEqual([307, va]);
+    expect(PUERTAS.get(ruta.slice(1))).toBe(va);
+    expect((await fetch(`${servidor.base}${ruta}`)).status).toBe(200);
+  });
+
+  it("/en conserva lo que traía la dirección, sin repetir el idioma", async () => {
+    expect((await pedir("/en?theme=dark&lang=es")).headers.get("location")).toBe("/?lang=en&theme=dark");
+  });
+
+  it.each([["/blog/luma/", "/blog/luma"], ["/en/blog/luma/", "/en/blog/luma"]])("%s, con la barra al final, es la misma guía", async (con, sin) => {
+    const r = await pedir(`${con}?theme=dark`);
+    expect([r.status, r.headers.get("location")]).toEqual([308, `${sin}?theme=dark`]);
+  });
+
   it("lo que va después del ? se conserva, y el # lo conserva el navegador porque la respuesta no trae otro", async () => {
     const r = await pedir("/precios?lang=en&theme=dark");
     expect(r.headers.get("location")).toBe("/precios.html?lang=en&theme=dark");
     expect((await pedir("/verificar")).headers.get("location")).not.toContain("#");
   });
 
-  it.each(["/", "/precios.html", "/c/Ab3dE6gH", "/c", "/blog", "/blog/luma", "/en", "/juegos/carrera.webp", "/marca/logo.png", "/assets/a.js", "/Precios", "/no-existe"])("%s no la toca la regla", async (ruta) => {
+  it.each(["/", "/precios.html", "/c/Ab3dE6gH", "/c", "/blog", "/blog/luma", "/en/", "/juegos/carrera.webp", "/marca/logo.png", "/assets/a.js", "/Precios", "/no-existe"])("%s no la toca la regla", async (ruta) => {
     const r = await pedir(ruta);
     expect(r.status).not.toBe(307);
     expect(r.headers.get("location")).toBeNull();

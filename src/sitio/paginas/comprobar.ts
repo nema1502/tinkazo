@@ -1,14 +1,17 @@
 /**
  * Comprobar un sorteo: primero el veredicto y quién ganó, con lo suyo en alto. Después las tres cosas que se comprueban, buscar un
  * nombre, mandarlo y lo técnico, plegado. Lo que se comprueba lo sigue haciendo `src/verify.ts`, que escribe en estos mismos lugares.
+ *
+ * Nace diciendo que falta comprobar: quien la lee sin correrla no se lleva un sí para cualquier enlace.
  */
 import { SOMBRA } from "../../personajes/sombra";
 import type { Pagina } from "../en-el-build";
 import { deVinilo, icono, papelitos, rayos, tx } from "../piezas";
+import { TEXTOS_COMPROBAR } from "../textos-comprobar";
 
 export const comprobar: Pagina = ({ t }) => {
   const prueba = (n: 1 | 2 | 3, dibujo: "candado" | "estrella" | "celular"): string =>
-    `<li class="s-prueba" id="s-p${n}">${deVinilo(dibujo)}${tx(t, "b", `sP${n}`)}<span class="s-marca-ok" aria-hidden="true">${icono("listo")}${icono("mal")}${icono("menos")}</span></li>`;
+    `<li class="s-prueba" id="s-p${n}">${deVinilo(dibujo)}${tx(t, "b", `sP${n}Aun`)}<span class="s-marca-ok" aria-hidden="true">${icono("listo")}${icono("mal")}${icono("menos")}</span></li>`;
   const tecnico = (k: string, id: string, cuerpo: string, mas = "", lado = ""): string => `<section class="s-tecnico" id="${id}"${mas}><div class="head">${tx(t, "h3", k)}${lado}</div><div class="body">${cuerpo}</div></section>`;
   const afuera = ' target="_blank" rel="noopener"';
   return {
@@ -22,6 +25,7 @@ export const comprobar: Pagina = ({ t }) => {
         <p class="kicker" id="verdict-kicker">Revisando…</p>
         <h1 id="verdict-title">Revisando el sorteo</h1>
         <p class="lead" id="verdict-detail"></p>
+        <noscript>${tx(t, "p", "sAunNada", "lead")}<p class="lead" lang="en">${TEXTOS_COMPROBAR.en.sAunNada}</p></noscript>
         <p class="note sin-sello" id="verdict-sin-sello" role="note" style="display:none"></p>
         <details class="tecnico" id="verdict-tech" style="display:none">${tx(t, "summary", "tecnicoT")}<p class="entity" id="verdict-tech-body" style="white-space:pre-line"></p></details>
         <div class="row" id="finish-box" style="display:none">${tx(t, "button", "vFinish", "primary s-tecla", ' id="btn-finish"')}<span class="note" id="finish-note"></span></div>
@@ -61,7 +65,7 @@ export const comprobar: Pagina = ({ t }) => {
     <details class="s-panel" id="s-tecnico">${tx(t, "summary", "sTecnico")}
       ${tecnico("vChecks", "sec-checks", '<ul class="checks" id="checks"></ul><p class="note" id="v-hash"></p>', "", '<span class="kicker" id="v-net"></span>')}
       <div id="v-noche" role="status" aria-live="polite" hidden></div>
-      ${tecnico("vSeals", "sec-seals", `<p class="note" id="v-seals-why">Un organizador podría sellar la misma lista varias veces y publicar solo el resultado que le conviene. Todos los sellos son públicos, así que acá están los suyos, todos los que siguen en la cadena. Ninguno repite la lista de este sorteo ni su cantidad de gente.</p><div id="v-seals-list"></div>`, ' style="display:none"', '<span class="kicker" id="v-seals-since"></span>')}
+      ${tecnico("vSeals", "sec-seals", `<p class="note" id="v-seals-why"></p><div id="v-seals-list"></div>`, ' style="display:none"', '<span class="kicker" id="v-seals-since"></span>')}
       <details class="tecnico" id="s-avanzado">${tx(t, "summary", "sAvanzado")}
       ${tecnico("tecnicoT", "s-prueba-t", `<p class="entity" id="v-proof"></p><div class="row"><a id="v-drand" class="s-boton" data-i="vRound"${afuera}>${t("vRound")}</a><a id="v-contract" class="s-boton" style="display:none" data-i="vContract"${afuera}>${t("vContract")}</a><a id="v-tx" class="s-boton" style="display:none" data-i="vTx"${afuera}>${t("vTx")}</a></div>`)}
       ${tecnico("vHow", "s-como", `${tx(t, "p", "vHowIntro", "note")}<pre class="steps-code" id="v-steps"></pre>${tx(t, "a", "vProtocol", "s-boton", ` href="https://github.com/nema1502/tinkazo/blob/main/docs/protocolo.md"${afuera}`)}`)}
