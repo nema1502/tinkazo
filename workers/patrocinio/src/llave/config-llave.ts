@@ -90,6 +90,8 @@ export interface EnvLlave {
   CUENTAS_SELLADORAS?: string;
   /** Con `1`, el correo de aviso al crear y al marcar una llave perdida. Pide el enlace de envío y el remitente. */
   LLAVE_AVISO_CORREO?: string;
+  /** El correo al equipo cuando entra alguien nuevo (`aviso-de-alta.ts`): solo "1" lo prende, en la red principal. */
+  AVISO_DE_ALTA?: string;
   /** Con `1`, y con la llave prendida, el permiso por horas (`permiso.ts`): abrirlo, renovarlo y sellar con él. */
   LLAVE_PERMISO?: string;
   /** El enlace de envío de correo de Cloudflare: con el aviso prendido, tiene que estar. */

@@ -26,6 +26,7 @@ La lista entera. La página necesita los nombres para rehacer el sorteo. En el e
 | El registro de un equipo con cupón | Los nombres del equipo y de sus integrantes, cifrados. El servicio solo ve la dirección pública de la cuenta que recibe el cupón | 10 horas después de abrirse, como mucho |
 | Una campaña de empresa | La cuenta y el nombre cifrado de cada persona anotada | 24 horas como mucho, o 7 días si falta que llegue un premio en dólares digitales |
 | Anotarse en una campaña con Google | Cuando la pantalla lo dice: el correo, el nombre, la foto y el identificador de Google de la persona. **Tinkazo los puede leer.** Quien organiza no recibe el correo ni la foto | Hasta que la persona pide que los borremos |
+| El nombre y el correo de quien entra a organizar, en el modo Oficial | La ventana de entrar lo dice antes. Van cifrados, y los ve solo el equipo de Tinkazo. También el idioma, si fue un celular o una compu y cuándo entró. Las novedades llegan solo a quien las pide | Hasta que la persona pide que los borremos. Si los borramos, no se vuelven a guardar, salvo que pida las novedades |
 | Un aparato preparado para sellar | Códigos hechos con el identificador de Google y el correo de quien organiza, no los datos en claro, y cuándo selló cada aparato | Una parte se borra a los 35 días. Lo demás no tiene vencimiento |
 
 ## Para contar visitas

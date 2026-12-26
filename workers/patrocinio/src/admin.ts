@@ -39,6 +39,9 @@
  *     POST /v1/admin/llave/perdida    {cuenta, correo}     200 {ok, repetido}   404 cuenta   409 otro-correo | creando
  *          (un aparato perdido: las cuentas de sellar de quien escribe desde ese correo, y marcar perdida una suya:
  *          `llave/perdida-a-mano.ts`. También solo con la llave prendida)
+ *     GET  /v1/admin/contactos?desde=&cuantos=             200 {contactos:[…], siguiente, personas}
+ *     POST /v1/admin/contactos/borrar {correo}             200 {ok, habia}
+ *          (el nombre y el correo de quien organiza, y borrarlos cuando lo pide: `llave/contactos.ts`. También solo con la llave prendida)
  *
  * La clave de operar no crea cupones ni da sorteos (devolver un sello con la llave solo repone lo que ese sello gastó, una vez), y
  * la de cupones no apaga ni pausa nada. Sin la clave de una ruta
@@ -120,7 +123,9 @@ export type AccionAdmin =
   | "llave-unir"
   | "llave-desunir"
   | "llave-formas"
-  | "llave-soltar";
+  | "llave-soltar"
+  | "contactos-lista"
+  | "contactos-borrar";
 
 /** El id de una operación de Horizon: un entero más grande que uno seguro de JavaScript, siempre en texto. */
 const OPERACION = /^\d{1,30}$/;
@@ -586,6 +591,9 @@ const RUTAS: Record<string, { clave: "cupones" | "operar"; metodos: Partial<Reco
   // Con qué se entra a la cuenta de un correo, y deshacer una unión equivocada (`llave/formas-a-mano.ts`). Lo atiende el objeto.
   "/v1/admin/llave/formas": { clave: "operar", metodos: { POST: "llave-formas" }, soloConLlave: true },
   "/v1/admin/llave/soltar": { clave: "operar", metodos: { POST: "llave-soltar" }, soloConLlave: true },
+  // El nombre y el correo de quien organiza (`llave/contactos.ts`, issue 861). Borrar va por POST: el correo no va en la dirección.
+  "/v1/admin/contactos": { clave: "operar", metodos: { GET: "contactos-lista" }, soloConLlave: true },
+  "/v1/admin/contactos/borrar": { clave: "operar", metodos: { POST: "contactos-borrar" }, soloConLlave: true },
 };
 
 /**
@@ -615,7 +623,7 @@ export async function atenderAdmin(
   if (!accion) return json({ motivo: "metodo" }, 405);
 
   let datos: unknown = {};
-  if (request.method === "GET") datos = { lote: url.searchParams.get("lote") };
+  if (request.method === "GET") datos = accion === "contactos-lista" ? { desde: url.searchParams.get("desde"), cuantos: url.searchParams.get("cuantos") } : { lote: url.searchParams.get("lote") };
   else {
     if ((largoDeclarado(request) ?? 0) > MAX_CUERPO) return json({ motivo: "cuerpo" }, 400);
     // De a pedazos y con tope: sin `Content-Length`, o con uno que no es un número, tampoco se lee de más.
