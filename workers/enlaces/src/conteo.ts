@@ -93,7 +93,16 @@ interface Regla {
   readonly ref: "no" | "opcional" | "siempre";
 }
 
+/** Páginas genéricas: c y v sin el código del enlace, n sin el nombre del evento. */
+export const PAGINAS = [
+  "portada", "precios", "evento", "verificar", "c", "v", "n", "blog", "vivo", "lista", "participar",
+  "como-funciona", "confirmar", "costos", "crear-campana", "equipos", "escucha", "historia", "juegos", "marca",
+  "ruleta-de-nombres", "seguridad", "sorteo-en-clase", "sorteo-para-eventos", "sorteo-para-meetup", "sorteo-verificable", "terminos",
+] as const;
+
 export const EVENTOS = {
+  /** El período más grande que empieza para este navegador, nunca la fecha de su visita anterior. */
+  visita: { p: { pagina: PAGINAS, navegador: ["nuevo", "mes", "semana", "dia", "otra"] }, o: {}, ref: "no" },
   /** Pide ayuda: se abre "¿Cómo se usa?" en el paso `step`; `from`: la oferta de la primera visita, el botón, el menú o el final del ensayo o de la demo. */
   tutorial_open: { p: { step: ["1", "2", "3", "4"] }, o: { from: ["offer", "button", "menu", "end"] }, ref: "no" },
   /** Prueba: el ensayo (`practice`) o la demo (`demo`) llegaron al ganador. Con `tutorial_open`, lo único que sale de la práctica. */
