@@ -28,15 +28,13 @@ const config = {
 };
 
 /** Un sello de cada camino, bien formado. Cada prueba cambia solo lo que quiere probar. */
-const passkey = { organizadora: CUENTA_LLAVE, cuentaFuente: SELLADORA, cuentaQuePaga: SELLADORA, conAumento: false, codigoDeLaOrganizadora: CODIGO };
+const passkey = { organizadora: CUENTA_LLAVE, cuentaFuente: SELLADORA, cuentaQuePaga: COMISIONES, conAumento: true, codigoDeLaOrganizadora: CODIGO };
 const deHoy = { organizadora: ORGANIZA, cuentaFuente: ORGANIZA, cuentaQuePaga: COMISIONES, conAumento: true, codigoDeLaOrganizadora: null };
 
 describe("clasificarCamino: las muestras fijas", () => {
-  it("un sello de la llave: organizadora de contrato con el código de la cuenta, desde una selladora", () => {
+  it("un sello de la llave: organizadora de contrato con el código de la cuenta, desde una selladora y pagado por la cuenta de comisiones", () => {
     expect(clasificarCamino(passkey, config)).toEqual({ camino: CAMINOS.passkey, motivo: "cuenta-de-contrato-desde-selladora" });
     expect(clasificarCamino({ ...passkey, cuentaFuente: SELLADORA_2 }, config).camino).toBe(CAMINOS.passkey);
-    // Que la comisión vaya envuelta en un aumento no cambia de dónde salió el sello.
-    expect(clasificarCamino({ ...passkey, cuentaQuePaga: COMISIONES, conAumento: true }, config).camino).toBe(CAMINOS.passkey);
   });
 
   it("un sello de hoy: cuenta común, suya la transacción, comisión pagada por la cuenta de comisiones con aumento", () => {
@@ -49,6 +47,9 @@ describe("clasificarCamino: las muestras fijas", () => {
     ["el código vino vacío", { ...passkey, codigoDeLaOrganizadora: "" }, "codigo-sin-leer"],
     ["origen que no es una selladora", { ...passkey, cuentaFuente: OTRA }, "origen-no-es-selladora"],
     ["el origen es la cuenta de comisiones, no una selladora", { ...passkey, cuentaFuente: COMISIONES }, "origen-no-es-selladora"],
+    ["un sello de la llave que paga otra cuenta con aumento", { ...passkey, cuentaQuePaga: OTRA }, "paga-otra-cuenta"],
+    ["un sello de la llave sin aumento de comisión", { ...passkey, conAumento: false }, "sin-aumento-de-comision"],
+    ["un sello de la llave que la selladora paga sola", { ...passkey, cuentaQuePaga: SELLADORA, conAumento: false }, "sin-aumento-de-comision"],
     ["la cuenta común no lleva aumento de comisión", { ...deHoy, conAumento: false, cuentaQuePaga: ORGANIZA }, "sin-aumento-de-comision"],
     ["la comisión la paga otra cuenta con aumento", { ...deHoy, cuentaQuePaga: OTRA }, "paga-otra-cuenta"],
     ["la transacción no es de la organizadora", { ...deHoy, cuentaFuente: OTRA }, "origen-distinto-de-la-organizadora"],
@@ -107,6 +108,13 @@ describe("los créditos del proveedor, por regla", () => {
   });
 });
 
+describe("los sellos con la llave que ya están en la red", () => {
+  it("todos los que trae el archivo versionado van por la llave, y el 26 y el 27 siguen siendo de ese camino", () => {
+    const { sorteos } = JSON.parse(readFileSync(new URL("../../docs/metricas/costos-mainnet.json", import.meta.url), "utf8"));
+    for (const id of [26, 27]) expect(sorteos.find((s) => s.id === id), `sorteo ${id}`).toMatchObject({ camino: CAMINOS.passkey, motivo: "cuenta-de-contrato-desde-selladora" });
+  });
+});
+
 describe("el archivo de configuración de caminos del repositorio", () => {
   const archivo = JSON.parse(readFileSync(new URL("../../docs/metricas/caminos.json", import.meta.url), "utf8"));
 
@@ -161,7 +169,7 @@ describe("el archivo de configuración de caminos del repositorio", () => {
   it("con la configuración de prueba ignorada, un sello de una cuenta de contrato no se clasifica", () => {
     const real = configDeUnaRed(archivo, "testnet");
     const falsa = configDeUnaRed(archivo, "testnet", { permitirPrueba: true });
-    const sello = { ...passkey, cuentaFuente: falsa.selladoras[0], codigoDeLaOrganizadora: falsa.codigoDeLaCuenta };
+    const sello = { ...passkey, cuentaFuente: falsa.selladoras[0], cuentaQuePaga: falsa.cuentaDeComisiones, codigoDeLaOrganizadora: falsa.codigoDeLaCuenta };
     expect(clasificarCamino(sello, falsa).camino).toBe(CAMINOS.passkey);
     expect(clasificarCamino(sello, real).camino).toBe(CAMINOS.sinClasificar);
   });

@@ -3,8 +3,9 @@
  *
  * Es la fuente de la red principal para la página de costos: el índice de terceros que usaba `metricas-cadena.mjs` ahora
  * cobra, y el RPC guarda solo unos 7 días. Horizon, en cambio, da gratis la historia de lo que pagó una cuenta: la cuenta
- * de comisiones del servicio (que paga los sellos y los sorteos de las cuentas comunes, y todos los sorteos del servicio)
- * y las cuentas selladoras de la llave (que pagan solas los sellos por passkey).
+ * de comisiones del servicio, que paga con un aumento de comisión los sellos y los sorteos de los dos caminos, y también la
+ * creación de cada cuenta de la llave. Se leen además las sorteadoras y las selladoras de la llave, que mandan transacciones
+ * y no pagan: si alguna saliera sin ese aumento, figuraría solo en su propio historial.
  *
  * De cada transacción se lee el sobre (qué función llamó y con qué), la comisión que cobró la red y la hora. El número del
  * sorteo no viaja en el sobre del sello: el contrato los numera de 1 en adelante en el orden en que entran. Por eso se
@@ -50,7 +51,10 @@ export async function traerTransaccionesDeCuenta(horizon, cuenta, { fetch: f = f
   return todas;
 }
 
-/** El hash del código de una cuenta de contrato, de su instancia en el RPC, o `null` si no está o no corre un código de la red. */
+/**
+ * El hash del código de una cuenta de contrato, de su instancia en el RPC, o `null` si no está o no corre un código de la red. Si el
+ * RPC contesta otra cosa (un error suyo, por ejemplo), lanza: no saberlo no es lo mismo que saber que no está.
+ */
 export async function leerCodigoDeLaCuenta(rpc, contrato, { fetch: f = fetch } = {}) {
   const clave = xdr.LedgerKey.contractData(
     new xdr.LedgerKeyContractData({
@@ -63,7 +67,8 @@ export async function leerCodigoDeLaCuenta(rpc, contrato, { fetch: f = fetch } =
     fetch: f,
     init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLedgerEntries", params: { keys: [clave] } }) },
   });
-  const ent = j?.result?.entries?.[0];
+  if (!Array.isArray(j?.result?.entries)) throw new Error(`el RPC no dijo el código de una cuenta${j?.error?.message ? `: ${j.error.message}` : ""}`);
+  const ent = j.result.entries[0];
   return ent ? codigoDeLaInstancia(ent.xdr) : null;
 }
 
@@ -82,17 +87,53 @@ export function codigoDeLaInstancia(entradaXdr) {
 
 /**
  * Lo que se guarda de una transacción de Horizon para los costos: lo de `resumirTransaccion`, más el orden en la red
- * (`toid`, el `paging_token`) y si la comisión va envuelta en un aumento de comisión (fee bump).
+ * (`toid`, el `paging_token`), si la comisión va envuelta en un aumento de comisión (fee bump) y, si la transacción crea un
+ * contrato, el hash de su código (`codigoCreado`).
  */
 export function resumirParaCostos(rec, passphrase) {
   const base = resumirTransaccion(rec, passphrase);
   let conAumento = false;
+  let codigoCreado = null;
   try {
-    conAumento = "innerTransaction" in TransactionBuilder.fromXDR(rec.envelope_xdr, passphrase);
+    const tx = TransactionBuilder.fromXDR(rec.envelope_xdr, passphrase);
+    conAumento = "innerTransaction" in tx;
+    const [op, otra] = (conAumento ? tx.innerTransaction : tx).operations;
+    const creado = op?.type === "invokeHostFunction" && !otra ? (op.func.createContractV2 ?? op.func.createContract) : null;
+    codigoCreado = creado?.executable?.wasmHash?.toXDR("hex") ?? null;
   } catch {
     /* un sobre que no se lee no tiene aumento conocido: queda en falso y la llamada tampoco se decodifica */
   }
-  return { ...base, toid: BigInt(rec.paging_token), conAumento };
+  return { ...base, toid: BigInt(rec.paging_token), conAumento, codigoCreado };
+}
+
+/**
+ * Las cuentas de la llave que creó el servicio: con el código de la cuenta y pagadas por la cuenta de comisiones. Crear una
+ * cuenta se paga una vez y no es parte de ningún sorteo, así que va aparte. Lo que la red cobra después por mantenerla viva no se
+ * cuenta acá. Sin direcciones, de la más vieja a la más nueva.
+ */
+export function cuentasCreadas(txs, config, corteLedger = Infinity) {
+  const creadas = txs.filter((t) => t.exitosa && t.ledger <= corteLedger && config.codigoDeLaCuenta && t.codigoCreado === config.codigoDeLaCuenta && t.cuentaQuePaga === config.cuentaDeComisiones);
+  return [...new Map(creadas.map((t) => [t.hash, t])).values()]
+    .sort((a, b) => (a.toid < b.toid ? -1 : 1))
+    .map((t) => ({ tx: t.hash, comisionStroops: t.comisionStroops, creadaEn: iso(t.cerroEn) }));
+}
+
+/**
+ * Los sellos y los sorteos que fallaron: no hicieron ningún sorteo, pero pagaron comisión igual. Con la misma forma
+ * que en la línea de base, sin cuentas y del más viejo al más nuevo. Uno que pagó otra cuenta no se ve: no está entre lo leído.
+ */
+export function intentosFallidos(txs, contratos) {
+  const propios = new Set(contratos.map((c) => c.contractId));
+  const fallidos = txs.filter((t) => !t.exitosa && propios.has(t.llamada?.contrato) && ["seal", "draw"].includes(t.llamada.funcion));
+  const lista = [...new Map(fallidos.map((t) => [t.hash, t])).values()]
+    .sort((a, b) => (a.toid < b.toid ? -1 : 1))
+    .map((t) => ({ funcion: t.llamada.funcion, tx: t.hash, comisionStroops: t.comisionStroops, cuando: iso(t.cerroEn) }));
+  return {
+    aclaracion: "Un sello o un sorteo que falla también paga comisión. Se buscan entre todo lo que pagaron las cuentas del servicio y van acá, fuera de las medianas.",
+    cuantos: lista.length,
+    comisionStroops: lista.reduce((suma, t) => suma + t.comisionStroops, 0),
+    lista,
+  };
 }
 
 /** Las cuentas de contrato que firmaron algún sello de la lista, para leer su código antes de clasificar. */
@@ -159,9 +200,12 @@ export function destinoDelArchivoDeCostos(ruta, ok) {
  * - `nextIds`: `{ [contractId]: next_id | null }`, leído del contrato.
  * - `config`: la de una red (`configDeUnaRed`).
  * - `codigos`: `{ [direccionC]: hash | null }`, el código de cada organizadora de contrato.
+ * - `codigosSinLeer`: las organizadoras de contrato por las que la red no contestó. Si una selló desde una selladora, la comprobación
+ *   falla: su sorteo saldría de las medianas de la llave sin que nadie lo note, y alcanza con volver a correr el guion.
  * - `estados`: `{ [contractId]: { [idDelSorteo]: "Sealed" | "Drawn" | null } }`, lo que dice el contrato de cada sello. Sirve para
  *   distinguir un sorteo todavía sin sortear de uno que se sorteó pero cuya transacción no está en las cuentas leídas.
- * - `corteLedger`: lo posterior no se mira.
+ * - `corteLedger`: lo posterior sirve solo para que la cuenta cierre con el `next_id` de hoy, y no sale. Como los sellos se numeran
+ *   por orden de llegada, los de antes del corte llevan el mismo número siempre: con el mismo corte sale lo mismo cualquier día.
  *
  * Cada sorteo trae `estadoDelSorteo`: `sorteado` (se leyó su transacción), `sin-sortear` (el contrato dice que sigue sellado),
  * `sorteo-sin-leer` (el contrato dice que se sorteó y su transacción no se leyó) o `sin-dato` (no se pudo preguntar).
@@ -170,16 +214,18 @@ export function destinoDelArchivoDeCostos(ruta, ok) {
  *
  * Devuelve `{ sorteos, problemas, lineas, ok }`.
  */
-export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {}, estados = {}, corteLedger = Infinity }) {
+export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {}, codigosSinLeer = [], estados = {}, corteLedger = Infinity }) {
   const problemas = [];
   const lineas = [];
   const sorteos = [];
+  /** Las filas que en el corte seguían selladas: su sorteo llegó después. */
+  const sorteadasDespues = new Set();
   const vistas = new Set();
   const utiles = txs
     .filter((t) => {
       if (vistas.has(t.hash)) return false;
       vistas.add(t.hash);
-      return t.exitosa && t.ledger <= corteLedger && t.llamada;
+      return t.exitosa && t.llamada;
     })
     .sort((a, b) => (a.toid < b.toid ? -1 : a.toid > b.toid ? 1 : 0));
 
@@ -198,10 +244,10 @@ export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {
       lineas.push(`MAL ${corto}: ${sellos.length} sellos en las cuentas leídas y el contrato tiene ${esperados}: faltan transacciones, los sorteos quedan sin número`);
       problemas.push(`${corto}: ${sellos.length} sellos leídos contra ${esperados}`);
     } else {
-      lineas.push(`ok ${corto}: ${sellos.length} sellos leídos, los mismos que tiene el contrato (numerados por orden de llegada)`);
+      lineas.push(`ok ${corto}: ${sellos.filter((s) => s.ledger <= corteLedger).length} sellos hasta el corte, y los leídos son los mismos que tiene el contrato (numerados por orden de llegada)`);
     }
 
-    const filas = sellos.map((s, i) => {
+    const todas = sellos.map((s, i) => {
       const ll = s.llamada;
       const clasif = clasificarCamino(
         {
@@ -219,7 +265,10 @@ export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {
         camino: clasif.camino,
         motivo: clasif.motivo,
         organizadora: ll.organizador,
+        // La red no contestó por el código de quien selló, y salió de una selladora: puede ser de la llave y no se sabe.
+        faltaElCodigo: codigosSinLeer.includes(ll.organizador) && config.selladoras.includes(s.cuentaFuente),
         ronda: ll.round,
+        selloLedger: s.ledger,
         selloTx: s.hash,
         selloComision: s.comisionStroops,
         selladoEn: s.cerroEn,
@@ -232,12 +281,17 @@ export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {
       };
     });
 
+    const filas = todas.filter((f) => f.selloLedger <= corteLedger);
     if (cuenta) {
-      const porId = new Map(filas.map((f) => [f.id, f]));
+      const porId = new Map(todas.map((f) => [f.id, f]));
       for (const r of registros) {
         const f = porId.get(r.llamada.id);
         if (!f) {
           problemas.push(`${corto}: el sorteo ${r.llamada.id} (${r.hash}) no tiene sello`);
+          continue;
+        }
+        if (r.ledger > corteLedger) {
+          sorteadasDespues.add(f);
           continue;
         }
         if (f.sorteoTx) {
@@ -264,7 +318,8 @@ export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {
       f.estadoDelSorteo = "sorteado";
       f.quienSortea = config.sorteadoras.includes(f.cuentaDelSorteo) ? "servicio" : f.cuentaDelSorteo === f.organizadora ? "organizadora" : "otra";
     } else {
-      const estado = f.id === null ? null : (estados[f.contrato]?.[f.id] ?? null);
+      // El contrato contesta lo de hoy: si el sorteo llegó después del corte, en el corte seguía sellado.
+      const estado = f.id === null ? null : sorteadasDespues.has(f) ? "Sealed" : (estados[f.contrato]?.[f.id] ?? null);
       f.estadoDelSorteo = estado === "Drawn" ? "sorteo-sin-leer" : estado === "Sealed" ? "sin-sortear" : "sin-dato";
     }
     f.creditosSello = creditosDelSello(f.camino, config);
@@ -272,6 +327,11 @@ export function armarSorteos({ txs, contratos, nextIds = {}, config, codigos = {
   }
   const sinClasificar = sorteos.filter((f) => f.camino === CAMINOS.sinClasificar).length;
   if (sinClasificar) lineas.push(`-- ${sinClasificar} de ${sorteos.length} sorteos sin clasificar (motivo en cada uno)`);
+  const sinCodigo = sorteos.filter((f) => f.faltaElCodigo).length;
+  if (sinCodigo) {
+    lineas.push(`MAL ${sinCodigo} sellos de la llave sin clasificar porque la red no contestó el código de su cuenta: hay que correrlo otra vez`);
+    problemas.push(`${sinCodigo} sellos de la llave sin el código de su cuenta`);
+  }
   const sinLeer = sorteos.filter((f) => f.estadoDelSorteo === "sorteo-sin-leer").length;
   if (sinLeer) lineas.push(`-- ${sinLeer} sorteos que el contrato da por sorteados y cuya transacción no está en las cuentas leídas: no entran en los costos del sorteo`);
   if (problemas.length === 0) lineas.push("ok los sellos y los sorteos se enlazan sin repetidos ni sorteos antes de su ronda");
@@ -345,7 +405,7 @@ export function medianasPorCamino(sorteos, regla) {
 /**
  * El archivo que se versiona: sin ninguna cuenta. `corte` es `{ ledger, cerroEn (segundos) }`.
  */
-export function armarArchivo({ red, corte, sorteos, problemas, lineas, config, cuentasLeidas, transaccionesLeidas }) {
+export function armarArchivo({ red, corte, sorteos, problemas, lineas, config, cuentasLeidas, transaccionesLeidas, creadas = [], fallidos = intentosFallidos([], []) }) {
   const publicos = sorteos.map((f) => {
     const total = f.sorteoComision === null ? null : f.selloComision + f.sorteoComision;
     const creditosTotal = f.creditosSello !== null && f.creditosSorteo !== null ? f.creditosSello + f.creditosSorteo : null;
@@ -381,6 +441,8 @@ export function armarArchivo({ red, corte, sorteos, problemas, lineas, config, c
     },
     comprobaciones: { ok: problemas.length === 0, detalle: lineas },
     porCamino: medianasPorCamino(sorteos, config.regla),
+    cuentasCreadas: creadas,
+    intentosFallidos: fallidos,
     sorteos: publicos,
   };
 }
@@ -393,8 +455,8 @@ export function armarArchivo({ red, corte, sorteos, problemas, lineas, config, c
  * - `contratos`: `[{ contractId, vigente, ultimoId }]` (`contratosDe` de metricas-cadena.mjs).
  * - `config`: la de una red (`configDeUnaRed`).
  * - `red`: `{ horizon, rpc, passphrase, nombre }`.
- * - `hastaLedger`: el corte; sin él, el último ledger cerrado. Con un corte viejo el `next_id` de hoy ya no cuadra con los
- *   sellos de ese día y la comprobación falla: el corte sirve para el último ledger o uno muy cercano.
+ * - `hastaLedger`: el corte; sin él, el último ledger cerrado. Con el mismo corte sale el mismo archivo aunque después haya habido
+ *   más sorteos: lo que entró después se lee solo para numerar.
  *
  * Devuelve `{ archivo, ok }`. Solo lee de Horizon y del RPC.
  */
@@ -406,30 +468,38 @@ export async function generarCostos({ contratos, config, red, hastaLedger = null
   const corte = { ledger, cerroEn: Math.floor(Date.parse(cerrado.closed_at) / 1000) };
   log(`Corte: ledger ${corte.ledger}, ${iso(corte.cerroEn)}`);
 
-  // La cuenta de comisiones paga casi todo, pero una sorteadora que paga sin aumento y las selladoras de la llave solo figuran
-  // en su propio historial.
+  // La cuenta de comisiones paga casi todo. Lo que una sorteadora o una selladora mandara sin aumento solo figura en su propio
+  // historial.
   const cuentas = [...new Set([config.cuentaDeComisiones, ...config.sorteadoras, ...config.selladoras])];
   const txs = [];
   for (const cuenta of cuentas) {
-    const regs = await traerTransaccionesDeCuenta(red.horizon, cuenta, { fetch: f, alPagina: (n) => log(`  ${cuenta.slice(0, 6)}... ${n} transacciones`) });
-    txs.push(...regs.filter((r) => r.ledger <= corte.ledger).map((r) => resumirParaCostos(r, red.passphrase)));
+    const regs = await traerTransaccionesDeCuenta(red.horizon, cuenta, { fetch: f, conFallidas: true, alPagina: (n) => log(`  ${cuenta.slice(0, 6)}... ${n} transacciones`) });
+    txs.push(...regs.map((r) => resumirParaCostos(r, red.passphrase)));
   }
 
+  const hastaElCorte = txs.filter((t) => t.ledger <= corte.ledger);
   const nextIds = {};
   for (const c of contratos) nextIds[c.contractId] = await leerNextId(red.rpc, c.contractId, { fetch: f }).catch(() => null);
 
   const codigos = {};
-  for (const cuenta of organizadorasDeContrato(txs, contratos)) codigos[cuenta] = await leerCodigoDeLaCuenta(red.rpc, cuenta, { fetch: f }).catch(() => null);
+  const codigosSinLeer = [];
+  for (const cuenta of organizadorasDeContrato(hastaElCorte, contratos)) {
+    try {
+      codigos[cuenta] = await leerCodigoDeLaCuenta(red.rpc, cuenta, { fetch: f });
+    } catch {
+      codigosSinLeer.push(cuenta);
+    }
+  }
 
-  let r = armarSorteos({ txs, contratos, nextIds, config, codigos, corteLedger: corte.ledger });
+  let r = armarSorteos({ txs, contratos, nextIds, config, codigos, codigosSinLeer, corteLedger: corte.ledger });
   // Lo que el contrato dice de los sellos sin sorteo leído: sigue sellado, o ya se sorteó y su transacción no se leyó.
   const estados = {};
   for (const c of contratos) {
     const ids = r.sorteos.filter((x) => x.contrato === c.contractId && x.id !== null && x.sorteoTx === null).map((x) => x.id);
     if (ids.length) estados[c.contractId] = await leerEstadosDeSorteos(red.rpc, c.contractId, ids, { fetch: f }).catch(() => ({}));
   }
-  if (Object.keys(estados).length) r = armarSorteos({ txs, contratos, nextIds, config, codigos, estados, corteLedger: corte.ledger });
+  if (Object.keys(estados).length) r = armarSorteos({ txs, contratos, nextIds, config, codigos, codigosSinLeer, estados, corteLedger: corte.ledger });
   if (config.pruebaIgnorada) r.lineas.push("-- las selladoras y el código de la cuenta de la llave son de prueba: ningún sello se clasifica como passkey hasta que se carguen los reales");
-  const archivo = armarArchivo({ red: red.nombre, corte, ...r, config, cuentasLeidas: cuentas.length, transaccionesLeidas: new Set(txs.map((t) => t.hash)).size });
+  const archivo = armarArchivo({ red: red.nombre, corte, ...r, config, cuentasLeidas: cuentas.length, transaccionesLeidas: new Set(hastaElCorte.map((t) => t.hash)).size, creadas: cuentasCreadas(hastaElCorte, config), fallidos: intentosFallidos(hastaElCorte, contratos) });
   return { archivo, ok: r.ok };
 }
