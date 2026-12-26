@@ -213,6 +213,16 @@ describe("cuándo se manda", () => {
     expect(contar("list_shown", {})).toBe(false);
   });
 
+  it("descarta el conteo pendiente si otra pestaña puso la marca antes de mostrarse", () => {
+    pestaña({ prerendering: true });
+    const compartido = new Almacen();
+    vi.stubGlobal("localStorage", compartido);
+    expect(contar("list_shown", {})).toBe(true);
+    compartido.setItem("tinkazo.nocontar", "1");
+    alMostrarse.forEach((f) => f());
+    expect(enviados).toHaveLength(0);
+  });
+
   it("una página adelantada (prerender) manda recién cuando se muestra", () => {
     pestaña({ prerendering: true });
     expect(contar("list_shown", {})).toBe(true);

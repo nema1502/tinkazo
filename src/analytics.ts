@@ -13,7 +13,8 @@
  * "Y además"; si esto cambia, cambian ellos.
  */
 
-const HOST = "tinkazo.app";
+import { noContar, puedeContar as shouldCount } from "./no-contar";
+export { shouldCount };
 const SCRIPT = "/_vercel/insights/script.js";
 
 /**
@@ -34,19 +35,9 @@ export function cleanUrl(url: string): string {
 
 /** El filtro que ve cada visita antes de salir. `null` la descarta. */
 export function beforeSend<T extends { url: string }>(visit: T): T | null {
+  if (noContar()) return null;
   const url = cleanUrl(visit.url);
   return url ? { ...visit, url } : null;
-}
-
-type PrivacyNavigator = Pick<Navigator, "doNotTrack"> & { globalPrivacyControl?: boolean };
-
-/**
- * Si esta visita se cuenta: el sitio de verdad, y un navegador que no pidió lo contrario. Una página dentro de un marco
- * (la vista en vivo de la página para armar campañas) no es una visita: no se cuenta.
- */
-export function shouldCount(where: Pick<Location, "hostname">, nav: PrivacyNavigator, enMarco = false): boolean {
-  if (enMarco || where.hostname !== HOST) return false;
-  return nav.globalPrivacyControl !== true && nav.doNotTrack !== "1";
 }
 
 type Va = (command: string, arg?: unknown) => void;
