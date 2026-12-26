@@ -3,11 +3,12 @@ import { onLangChange, t } from "../i18n";
 import { app } from "../state";
 import { enStand } from "../ensayo-modo";
 import { descifrarNombre } from "../sala/cifra";
-import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
+import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, nombresEnSala, quitarNombreEnSala } from "../sala/cliente";
 import { comprobarNombre } from "../sala/filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
+import { BUSCAR, esSuNombre, renglonDe, type Seguido, seguirRenglones, type Suyo } from "./stand-renglon";
 import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
 import {
@@ -41,13 +42,16 @@ import { avisarError } from "../errores/aviso";
 
 const CLAVE = "tinkazo.sala";
 
-interface Entrada {
+/** `linea` y `dice` son su renglón del cuadro, que se sigue mientras lo editan (`stand-renglon.ts`). */
+interface Entrada extends Seguido {
   nombre: string;
   estado: "ok" | "revisar";
   /** Igual a un nombre que ya estaba: espera en «Para revisar». */
   repetido?: boolean;
   /** La línea que ocupaba en la lista al quitarlo: si no se pudo quitar de verdad, vuelve a su lugar. */
   lugar?: number;
+  /** Al quitarlo no había ningún renglón suyo que sacar: si se deshace, tampoco hay nada que volver a poner. */
+  sinRenglon?: boolean;
   /** Ya está en la lista de la ronda de ahora (o en la que se jugó). Si no, entra a la que sigue. */
   puesta: boolean;
 }
@@ -65,34 +69,46 @@ let quitadosDeLaRonda: string[] = [];
 /** Llegadas que todavía no entraron al cuadro: sobreviven al cierre del QR y esperan la ronda siguiente. */
 let pendientesDeLaSiguiente: string[] = [];
 let escucha: { parar: () => void } | null = null;
+/** Les dice a los celulares si la ronda empezó y quién salió. Baja con el primer QR: si no llega, el stand anda igual. */
+let avisa: import("./stand-avisa").AvisaALosCelulares | null = null;
 let estadoRed: EstadoDeConexion = "conectando";
 let mensaje = "";
 /** Los que llegaron y esta pantalla no pudo descifrar: de otra clave, o basura. */
 const ilegibles = new Set<number>();
-/** Quitados que todavía pueden estar esperando el descifrado: no vuelven a entrar al terminar. */
+/** Los que salieron de la sala: no vuelven a entrar aunque se estén descifrando, y su celular lo sabe. Sobreviven a una recarga. */
 const quitados = new Set<number>();
 /** Los de una tanda anterior (Empezar con gente nueva): si su número vuelve a llegar, por ejemplo al recargar, no entra. */
 const archivados = new Set<number>();
 /** Nombres que ya estaban en el cuadro al volver a una sala: cada renglón se come una sola llegada, para no repetirlo. */
 const yaEnElCuadro = new Map<string, number>();
+/** El cuadro como estaba la última vez que se miró: contra eso se sigue cada renglón. */
+let lineasVistas: string[] = [];
+/** Cómo quedaron los renglones que se corrigieron a mano. Sobrevive a una recarga: si no, su nombre volvía a entrar al lado del corregido. */
+const corregidos = new Map<number, string>();
 /** Con más ilegibles que esto, alguien está llenando la sala: se avisa que conviene abrir otra. */
 const TOPE_ILEGIBLES = 20;
 
+/** La sala que todavía recibe gente: también la que se está cerrando, mientras se puede deshacer. */
+const abiertaTodavia = (): Sala | null => sala ?? cerrando;
+
 function guardar(): void {
   try {
-    if (sala) sessionStorage.setItem(CLAVE, JSON.stringify({ sala, dejados: [...dejados], archivados: [...archivados] }));
+    const s = abiertaTodavia();
+    if (s) sessionStorage.setItem(CLAVE, JSON.stringify({ sala: s, dejados: [...dejados], archivados: [...archivados], quitados: [...quitados], corregidos: [...corregidos] }));
     else sessionStorage.removeItem(CLAVE);
   } catch {
     /* sin almacenamiento, la sala dura lo que la página */
   }
 }
 
-function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] } | null {
+function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[]; quitados: number[]; corregidos: [number, string][] } | null {
   try {
     const x = JSON.parse(sessionStorage.getItem(CLAVE) ?? "null") as {
       sala?: Sala;
       dejados?: number[];
       archivados?: number[];
+      quitados?: number[];
+      corregidos?: [number, string][];
     } | null;
     if (!x?.sala || typeof x.sala.id !== "string" || typeof x.sala.token !== "string" || typeof x.sala.clave !== "string") return null;
     if (x.sala.vence && x.sala.vence < Date.now()) return null;
@@ -100,6 +116,8 @@ function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] }
       sala: x.sala,
       dejados: Array.isArray(x.dejados) ? x.dejados : [],
       archivados: Array.isArray(x.archivados) ? x.archivados : [],
+      quitados: Array.isArray(x.quitados) ? x.quitados : [],
+      corregidos: Array.isArray(x.corregidos) ? x.corregidos : [],
     };
   } catch {
     return null;
@@ -108,31 +126,41 @@ function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] }
 
 /* ------------------------------------------------------------- la lista */
 
+/** Sigue el renglón de cada uno en el cuadro. Se llama con cada cambio, y antes de usar el renglón de alguien. `escrito`: lo escribieron ahí. */
+function mirarElCuadro(escrito = false): void {
+  const cuadro = document.getElementById("ta");
+  if (!(cuadro instanceof HTMLTextAreaElement)) return;
+  const ahora = cuadro.value.split("\n");
+  seguirRenglones(lineasVistas, ahora, [...entradas.values()].filter((e) => e.puesta), escrito);
+  lineasVistas = ahora;
+  let cambio = false;
+  for (const [n, e] of entradas) {
+    const dice = e.puesta && e.linea >= 0 && e.dice !== e.nombre ? e.dice : undefined;
+    if (corregidos.get(n) === dice) continue;
+    cambio = true;
+    if (dice === undefined) corregidos.delete(n);
+    else corregidos.set(n, dice);
+  }
+  if (cambio) guardar();
+}
+
 /** La lista de la ronda es el cuadro de texto. Sellada, no se toca: lo que llegue espera a la que sigue. */
 function agregarALista(e: Entrada): void {
   if (app.frozen || e.puesta) return;
+  mirarElCuadro();
   // Ya estaba en el cuadro (se volvió a la sala): se marca puesta y no se repite.
-  const ya = yaEnElCuadro.get(e.nombre) ?? 0;
-  if (ya > 0) {
-    yaEnElCuadro.set(e.nombre, ya - 1);
-    e.lugar = undefined;
-    e.puesta = true;
-    return;
-  }
-  const ta = $<HTMLTextAreaElement>("ta");
-  const lugar = e.lugar;
-  e.lugar = undefined;
-  if (lugar !== undefined && ta.value.trim()) {
-    const lineas = ta.value.replace(/\s+$/, "").split("\n");
-    if (lugar <= lineas.length) {
-      lineas.splice(lugar, 0, e.nombre);
-      setList(lineas.join("\n"));
-      e.puesta = true;
-      return;
-    }
-  }
-  setList(ta.value.replace(/\s+$/, "") + (ta.value.trim() ? "\n" : "") + e.nombre);
+  const ya = yaEnElCuadro.get(e.dice) ?? 0, lugar = e.lugar;
+  e.lugar = e.sinRenglon = undefined;
+  e.linea = BUSCAR;
   e.puesta = true;
+  if (ya > 0) {
+    yaEnElCuadro.set(e.dice, ya - 1);
+    return mirarElCuadro();
+  }
+  const ta = $<HTMLTextAreaElement>("ta"), lineas = ta.value.trim() ? ta.value.replace(/\s+$/, "").split("\n") : [];
+  lineas.splice(lugar !== undefined && lugar <= lineas.length ? lugar : lineas.length, 0, e.dice);
+  setList(lineas.join("\n"));
+  mirarElCuadro();
 }
 
 /** El nombre sin distinguir mayúsculas ni espacios de más. */
@@ -140,14 +168,33 @@ function clave(nombre: string): string {
   return nombre.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 }
 
-function quitarDeLaLista(nombre: string): number | undefined {
-  const ta = $<HTMLTextAreaElement>("ta");
-  const lineas = ta.value.split("\n");
-  const i = lineas.findIndex((l) => l.trim() === nombre);
-  if (i < 0) return undefined;
+const suyo = (e: Entrada): Suyo => ({ nombre: e.nombre, renglon: e.linea >= 0 ? e.dice : undefined });
+/** Los demás que están en la lista. */
+const losDemas = (e: Entrada): Entrada[] => [...entradas.values()].filter((x) => x !== e && x.puesta);
+
+/**
+ * Saca su renglón del cuadro, aunque lo hayan corregido a mano: si no, al corregir su nombre desde el celular quedaba dos veces. Nunca el
+ * de otra persona: si el suyo ya no está, no se saca nada.
+ */
+function quitarDeLaLista(e: Entrada): void {
+  const lineas = $<HTMLTextAreaElement>("ta").value.split("\n"), demas = losDemas(e), deOtros = new Set(demas.map((x) => x.linea));
+  const i = e.linea >= 0 && esSuNombre(e.nombre, e.dice) ? e.linea : renglonDe(suyo(e), lineas.map((l, k) => (deOtros.has(k) ? "" : l)), demas.map(suyo));
+  e.sinRenglon = i < 0;
+  if (i < 0) return;
+  e.lugar = i;
+  e.dice = lineas[i]?.trim() || e.nombre;
   lineas.splice(i, 1);
   setList(lineas.join("\n"));
-  return i;
+}
+
+/** Con la ronda en marcha la lista no se toca: su renglón sale de la que sigue. Si es el mismo de otra persona que sigue jugando, se queda. */
+function quitarDeLaQueSigue(e: Entrada, van: readonly string[]): void {
+  const demas = losDemas(e).map(suyo), dice = van[renglonDe(suyo(e), van, demas)];
+  const cuantos = van.filter((x) => x === dice).length - demas.filter((x) => van[renglonDe(x, van, [])] === dice).length;
+  e.sinRenglon = dice === undefined || cuantos < 1;
+  if (dice === undefined || e.sinRenglon) return;
+  e.dice = dice;
+  quitadosDeLaRonda.push(dice);
 }
 
 /** Guarda las llegadas que aún no tienen renglón, sin repetir un nombre ya reservado para la ronda siguiente. */
@@ -175,11 +222,13 @@ function paraLaSiguiente(): { quitar: string[]; sumar: string[] } {
 /* ---------------------------------------------------------- los nombres */
 
 async function llego(n: number, dato: string): Promise<void> {
-  const s = sala;
-  if (!s || entradas.has(n) || archivados.has(n)) return;
+  const s = abiertaTodavia();
+  if (!s || entradas.has(n)) return;
+  // Vuelve a llegar porque la página se recargó antes de sacarlo de la sala: se saca ahora, así esa persona se puede anotar otra vez.
+  if (archivados.has(n) || quitados.has(n)) return void sacarDeLaSala(s, [n]);
   const claro = await descifrarNombre(s.clave, dato);
   // Se cerró la sala o quitaron este número mientras se descifraba: no hay nada que agregar.
-  if (sala !== s || quitados.has(n)) return;
+  if (abiertaTodavia() !== s || quitados.has(n)) return;
   if (claro === null) {
     // De otra clave, o roto: no se muestra, y tampoco queda ocupando un lugar de los 400 de la sala.
     ilegibles.add(n);
@@ -191,25 +240,35 @@ async function llego(n: number, dato: string): Promise<void> {
   if (v.estado === "descartar") {
     // Un enlace, un nombre vacío o que no entra (más de 60 letras y el margen): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
-    return;
+    quitados.add(n);
+    guardar();
+    return pintar();
   }
   const k = clave(v.nombre);
   const repetido = !dejados.has(n) && [...entradas.values()].some((x) => clave(x.nombre) === k);
-  const e: Entrada = { nombre: v.nombre, estado: (v.estado === "revisar" || repetido) && !dejados.has(n) ? "revisar" : "ok", puesta: false, repetido };
+  const e: Entrada = { nombre: v.nombre, estado: (v.estado === "revisar" || repetido) && !dejados.has(n) ? "revisar" : "ok", puesta: false, repetido, linea: BUSCAR, dice: corregidos.get(n) ?? v.nombre };
   entradas.set(n, e);
   if (e.estado === "ok") agregarALista(e);
+  // Se sumó mientras el QR se cerraba: entra igual, y el aviso lo cuenta.
+  if (cerrando && deshacible) {
+    deshacible.texto = textoDeCerrado(cuantosQuedan());
+    pintarDeshacer();
+  }
   pintar();
 }
 
 function alQuitado(n: number): void {
-  quitados.add(n);
+  mirarElCuadro();
+  if (!archivados.has(n)) quitados.add(n);
+  guardar();
   const e = entradas.get(n);
   if (!e) return;
   entradas.delete(n);
   dejados.delete(n);
+  corregidos.delete(n);
   if (e.puesta) {
-    if (app.frozen) quitadosDeLaRonda.push(e.nombre);
-    else e.lugar = quitarDeLaLista(e.nombre);
+    if (app.frozen) quitarDeLaQueSigue(e, app.frozen.names);
+    else quitarDeLaLista(e);
   }
   pintar();
 }
@@ -231,18 +290,12 @@ function quitar(n: number): void {
 /** Vuelve a poner un nombre que se había quitado: en las fichas y, si estaba, en su renglón de la lista. */
 function reponer(n: number, e: Entrada, dejado: boolean): void {
   quitados.delete(n);
-  if (e.puesta && app.frozen) {
-    const i = quitadosDeLaRonda.lastIndexOf(e.nombre);
-    if (i >= 0) quitadosDeLaRonda.splice(i, 1);
-    else e.puesta = false;
-  } else {
-    e.puesta = false;
-  }
+  const i = e.puesta && app.frozen ? quitadosDeLaRonda.lastIndexOf(e.dice) : -1;
+  if (i >= 0) quitadosDeLaRonda.splice(i, 1);
+  else if (!e.sinRenglon) e.puesta = false;
   entradas.set(n, e);
-  if (dejado) {
-    dejados.add(n);
-    guardar();
-  }
+  if (dejado) dejados.add(n);
+  if (sala) guardar();
   if (e.estado === "ok") agregarALista(e);
 }
 
@@ -341,6 +394,19 @@ function pintarDeshacer(): void {
 
 function empezarAEscuchar(s: Sala, vistos: number[] = []): void {
   escucha?.parar();
+  avisa?.parar();
+  avisa = null;
+  void import("./stand-avisa").then((m) => {
+    if (abiertaTodavia() !== s || avisa) return;
+    avisa = m.avisarALosCelulares(s, {
+      quienes: () => {
+        mirarElCuadro();
+        return [...entradas].map(([n, e]) => ({ n, ...suyo(e), puesta: e.puesta, revisar: e.estado === "revisar" }));
+      },
+      quitados: () => quitados,
+      desde: () => (archivados.size > 0 ? Math.max(...archivados) + 1 : 0),
+    });
+  }).catch(() => undefined);
   estadoRed = "conectando";
   escucha = escucharSala(
     s,
@@ -367,9 +433,11 @@ function empezarAEscuchar(s: Sala, vistos: number[] = []): void {
 
 function olvidar(): void {
   escucha?.parar();
-  escucha = null;
-  sala = null;
+  avisa?.parar();
+  escucha = avisa = null;
+  sala = cerrando = null;
   dejados.clear();
+  corregidos.clear();
   archivados.clear();
   ilegibles.clear();
   quitados.clear();
@@ -424,7 +492,8 @@ async function crear(): Promise<void> {
  * Los que estaban quedan archivados: si su número vuelve a llegar, no entra. Se puede deshacer por cinco segundos.
  */
 function empezarConGenteNueva(): void {
-  if (!sala || (app.frozen && !app.drawn)) return;
+  const s = sala;
+  if (!s || (app.frozen && !app.drawn)) return;
   // Con un resultado a la vista primero se suelta: el QR sigue abierto y la lista queda lista para otra gente.
   if (app.frozen && app.drawn && !soltarResultadoDelStand()) return;
   const texto = $<HTMLTextAreaElement>("ta").value;
@@ -447,6 +516,7 @@ function empezarConGenteNueva(): void {
     const clavesNuevas = new Set(nuevos.map((e) => clave(e.nombre)));
     for (const [n, e] of antes) {
       archivados.delete(n);
+      e.linea = BUSCAR;
       // Con una ronda cerrada, lo recuperado no estaba en esa lista y espera a la siguiente.
       if (e.estado === "ok") e.puesta = app.frozen ? clavesNuevas.has(clave(e.nombre)) : true;
       entradas.set(n, e);
@@ -454,7 +524,26 @@ function empezarConGenteNueva(): void {
     // El cuadro de una ronda cerrada no se toca: sus nombres son exactamente los que ya entraron en ella.
     if (!app.frozen) setList(nombres.join("\n"));
     guardar();
-  });
+  }, () => void sacarDeLaSala(s, [...antes.keys()]));
+}
+
+/** Cuánto se espera para volver a sacar de la sala a quien no se pudo: cada vez el doble, hasta el tope. */
+const OTRA_VEZ_MS = 3_000, OTRA_VEZ_TOPE_MS = 30_000;
+
+/**
+ * Los de antes salen también de la sala: no ocupan lugar, y quien quiera jugar otra vez se anota de nuevo con el mismo nombre. Mientras
+ * uno siga ahí, ese celular espera su lugar (`workers/sala/src/pagina.ts`): si no se pudo, se vuelve a probar hasta que salga.
+ */
+async function sacarDeLaSala(s: Sala, numeros: readonly number[]): Promise<void> {
+  let faltan = [...numeros];
+  for (let espera = OTRA_VEZ_MS; ; espera = Math.min(espera * 2, OTRA_VEZ_TOPE_MS)) {
+    const quedan: number[] = [];
+    for (let i = 0; i < faltan.length; i += 8) await Promise.all(faltan.slice(i, i + 8).map(async (n) => ((await quitarNombreEnSala(s, n)) ? 0 : quedan.push(n))));
+    faltan = quedan;
+    if (faltan.length === 0) return;
+    await new Promise((r) => setTimeout(r, espera));
+    if (sala !== s && cerrando !== s) return;
+  }
 }
 
 /** El aviso al cerrar: cuántos nombres siguen en la lista. */
@@ -464,31 +553,30 @@ function textoDeCerrado(quedan: number): string {
   return t("standSalaCerradoN").replace("{n}", String(quedan));
 }
 
+/** Quienes siguen en la lista, con los que ya se anotaron en su celular y esperan la ronda siguiente. */
+const cuantosQuedan = (): number => parseNames().length + [...entradas.values()].filter((e) => e.estado === "ok" && !e.puesta).length;
+
 /**
- * Cerrar el QR: deja de verse y de escucharse enseguida, y se cierra de verdad a los cinco segundos, salvo Deshacer.
+ * Cerrar el QR: deja de verse enseguida, y se cierra de verdad a los cinco segundos, salvo Deshacer. Mientras tanto la sala sigue tomando
+ * gente (alguien ya lo había escaneado), así que se la sigue escuchando: entra a la lista como cualquiera.
  * Los nombres que ya están en la lista se quedan: son de la ronda. Lo guardado en la pestaña se borra recién al cerrar
  * de verdad: si la página se recarga antes, el QR vuelve abierto y no queda una sala sin pantalla.
  */
 function cerrar(): void {
   const s = sala;
   if (!s) return;
-  escucha?.parar();
-  escucha = null;
   sala = null;
   cerrando = s;
   yaHuboQr = true;
   pintar();
-  const esperan = [...entradas.values()].filter((e) => e.estado === "ok" && !e.puesta).length;
-  // La cuenta incluye a quienes ya se anotaron en su celular aunque su renglón todavía espera la ronda siguiente.
-  ofrecerDeshacer(textoDeCerrado(parseNames().length + esperan), () => reabrir(s), () => void cerrarDeVerdad(s));
+  ofrecerDeshacer(textoDeCerrado(cuantosQuedan()), () => reabrir(s), () => void cerrarDeVerdad(s));
 }
 
-/** Deshacer el cierre: el mismo QR vuelve a estar abierto y a escuchar. */
+/** Deshacer el cierre: el mismo QR vuelve a estar a la vista. */
 function reabrir(s: Sala): void {
   if (cerrando !== s) return;
   cerrando = null;
   sala = s;
-  empezarAEscuchar(s);
 }
 
 /**
@@ -498,6 +586,10 @@ function reabrir(s: Sala): void {
 async function cerrarDeVerdad(s: Sala): Promise<void> {
   if (cerrando !== s) return;
   cerrando = null;
+  escucha?.parar();
+  avisa?.parar();
+  escucha = avisa = null;
+  const sabidos = new Set([...entradas.keys(), ...quitados, ...archivados, ...ilegibles]);
   // Cerrar el QR no puede borrar a quien ya vio su alta en el celular: esos nombres pasan a la ronda siguiente.
   juntarPendientes();
   entradas.clear();
@@ -506,12 +598,26 @@ async function cerrarDeVerdad(s: Sala): Promise<void> {
   quitados.clear();
   archivados.clear();
   yaEnElCuadro.clear();
+  corregidos.clear();
   guardar();
-  const bien = await cerrarSala(s);
+  // El último que entró puede no haber llegado hasta acá, y al cerrar la sala su nombre se borra: se la lee una vez más antes. Si no se
+  // pudo leer, no se cierra.
+  const quedaron = await nombresEnSala(s);
+  for (const x of quedaron ?? []) if (!sabidos.has(x.n)) await sumarAlUltimo(s, x.d);
+  const bien = quedaron !== null && (await cerrarSala(s));
   if (bien || sala) return;
   seguirConLaSala(s);
   mensaje = t("standSalaErrCerrar");
   avisarError("standSalaErrCerrar", "sala", undefined, "#sala-error");
+  pintar();
+}
+
+/** Quien se sumó justo antes del cierre entra a la lista, o a la que sigue si la ronda ya empezó. Un repetido o uno para revisar, no. */
+async function sumarAlUltimo(s: Sala, dato: string): Promise<void> {
+  const claro = await descifrarNombre(s.clave, dato), v = claro === null ? null : comprobarNombre(claro, HOLGURA_DE_LA_PANTALLA);
+  if (v?.estado !== "ok" || [...parseNames(), ...pendientesDeLaSiguiente].some((x) => clave(x) === clave(v.nombre))) return;
+  if (app.frozen) pendientesDeLaSiguiente.push(v.nombre);
+  else agregarALista({ nombre: v.nombre, estado: "ok", puesta: false, linea: BUSCAR, dice: v.nombre });
   pintar();
 }
 
@@ -634,6 +740,7 @@ export function quitarDeLaSala(nombre: string): boolean {
 
 function pintar(): void {
   pintarLaTarjeta();
+  avisa?.alDia();
   document.dispatchEvent(new Event(CAMBIO_LA_SALA));
 }
 
@@ -790,6 +897,8 @@ export function initStandSala(): void {
     if (!g || sala) return;
     for (const n of g.dejados) dejados.add(n);
     for (const n of g.archivados) archivados.add(n);
+    for (const n of g.quitados) quitados.add(n);
+    for (const [n, dice] of g.corregidos) corregidos.set(n, dice);
     yaHuboQr = true;
     seguirConLaSala(g.sala);
     pintar();
@@ -802,6 +911,12 @@ export function initStandSala(): void {
   document.addEventListener("tinkazo:paso", pintarSegunLaLista);
   document.addEventListener("tinkazo:stand", pintarSegunLaLista);
   document.getElementById("ta")?.addEventListener("input", pintarSegunLaLista);
+  // Cada renglón se sigue con cada tecla, antes de que la lista se pinte. Y cuando la lista se pinta sola: alguien se sumó o se sacó con un
+  // botón, que no es corregir un renglón.
+  document.addEventListener("input", (e) => { if ((e.target as Element | null)?.id === "ta") mirarElCuadro(true); }, true);
+  const lista = document.getElementById("names");
+  if (lista) new MutationObserver(() => mirarElCuadro()).observe(lista, { childList: true });
+  document.addEventListener("tinkazo:paso", () => mirarElCuadro());
   // Escribir los nombres a mano: lleva al cuadro, con el foco.
   document.getElementById("stand-a-mano")?.addEventListener("click", () => {
     const cuadro = $<HTMLTextAreaElement>("ta");
