@@ -1,4 +1,3 @@
-import "./ganaron.css";
 import { conLargo } from "../../dom";
 import { getLang } from "../../i18n";
 import type { Clave } from "../../personajes/clave";
@@ -10,6 +9,7 @@ import type { Game } from "../../state";
 import { acomodar } from "../mundo/acomodar";
 import { animar, azar, dibujar, nodo, quieto, REBOTE } from "../mundo/piezas";
 import { vanLosMunecos } from "./muneco";
+import { ponerNoEsta, type NoEsta } from "./no-esta-en-la-tabla";
 import { ts } from "./textos";
 
 /**
@@ -39,7 +39,6 @@ export function conSuNumero(nombre: string): (string | HTMLElement)[] {
   if (partes.length < 3 || !/^\(?\d+\)?$/.test(partes[partes.length - 1] as string)) return [nombre];
   return [`${partes.slice(0, -2).join(" ")} `, nodo("i", "sg-junto", partes.slice(-2).join(" "))];
 }
-type NoEsta = ((k: number) => HTMLElement | null) | null;
 
 /** Hasta cuántos van arriba de su bloque. Con más, la lista. */
 const TOPE_DE_BLOQUES = 24;
@@ -101,15 +100,6 @@ export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: b
     void animar(li.querySelector(".sg-quien"), [{ transform: "none" }, { transform: "scale(1.08, .88)", offset: 0.2 }, { transform: "translateY(-14%) rotate(5deg)", offset: 0.55 }, { transform: "scale(1.06, .9)", offset: 0.85 }, { transform: "none" }], 520, { fill: "none" });
   });
   return lista;
-}
-
-/** El botón de No está de cada quien. En el golpe del juego todavía no va: se suma cuando el resultado ya se puede tocar. */
-export function ponerNoEsta(lista: Element | null, noEsta: NoEsta): void {
-  if (!noEsta || !lista || lista.querySelector(".ausente")) return;
-  for (const li of lista.children) {
-    const falta = noEsta(Number((li as HTMLElement).dataset.k));
-    if (falta) (lista.classList.contains("sg-bloques") ? li.querySelector(".sg-dice") : li)?.append(falta);
-  }
 }
 
 /* --------------------------------------------------------------- el escenario */
