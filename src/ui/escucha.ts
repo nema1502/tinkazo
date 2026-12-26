@@ -20,7 +20,7 @@ import type { RitmoId } from "../ritmos/elegidos";
 import { tocarEnVivo } from "../ritmos/en-vivo";
 import { sonarAunEnSilencio } from "../ritmos/silencio";
 import { seccionDeRitmos } from "./escucha-ritmos";
-import { conMotivo, conVoto, guardarRegistro, leerRegistro, registroEnTexto, type VotoDeRitmo } from "./escucha-registro";
+import { conMotivo, conVoto, guardarRegistro, leerRegistro, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
 import { mandarTexto } from "./mandar";
 import "../sonidos/noche-del-salar";
 import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, RITMOS_ESCUCHA, texto, type IdiomaEscucha } from "./escucha-textos";
@@ -527,11 +527,12 @@ export function montarEscucha(doc: Document): void {
     },
     ritmos: {
       votos: registro,
+      otraVez: porVolverAVotar(almacen),
       escuchar: (r) => {
         nombre = RITMOS_ESCUCHA[r].nombre;
         tocarRitmo(r, estado);
       },
-      votar: (ritmo, va) => anotar(conVoto(registro, { ritmo, va, cuando: new Date().toISOString() })),
+      votar: (ritmo, va) => anotar(conVoto(registro, votoNuevo(ritmo, va, new Date().toISOString()))),
       decirPorQue: (ritmo, motivo) => anotar(conMotivo(registro, ritmo, motivo)),
       deshacer: (ritmo) => anotar(registro.filter((v) => v.ritmo !== ritmo)),
       mandar: async () => {

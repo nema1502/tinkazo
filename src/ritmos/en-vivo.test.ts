@@ -59,11 +59,15 @@ describe("un ritmo en vivo", () => {
   });
 
   it("toca lo mismo que la muestra entera que mide el auditor", () => {
-    /** Qué suena y a qué hora, contando desde que empieza la muestra. */
-    const notas = (e: string[], tarde: number): string[] => e.flatMap((x) => {
-      const m = /^([A-Za-z]+)\S* start (\S+)(.*)$/.exec(x);
-      return m ? [`${m[1]} ${(Number(m[2]) - tarde).toFixed(4)}${m[3]}`] : [];
-    }).sort();
+    /** Las horas de cada sonido, contando desde que empieza la muestra. */
+    const notas = (e: string[], tarde: number): Map<string, number[]> => {
+      const de = new Map<string, number[]>();
+      for (const x of e) {
+        const m = /^([A-Za-z]+)\S* start (\S+)(.*)$/.exec(x);
+        if (m) de.set(`${m[1]}${m[3]}`, [...(de.get(`${m[1]}${m[3]}`) ?? []), Number(m[2]) - tarde].sort((a, b) => a - b));
+      }
+      return de;
+    };
     const de = contextoDeMentira(), v = contextoDeMentira();
     muestraPorPartes(de.ctx, "cumbia")(Infinity);
     v.ctx.close = () => Promise.resolve();
@@ -73,8 +77,17 @@ describe("un ritmo en vivo", () => {
       v.poner(t);
       vi.advanceTimersByTime(150);
     }
-    expect(notas(v.eventos, TARDE)).toEqual(notas(de.eventos, 0));
-    expect(notas(de.eventos, 0).length).toBeGreaterThan(500);
+    const enVivo = notas(v.eventos, TARDE), entera = notas(de.eventos, 0);
+    expect([...enVivo.keys()].sort()).toEqual([...entera.keys()].sort());
+    let cuantas = 0;
+    for (const [que, horas] of entera) {
+      const suyas = enVivo.get(que)!;
+      expect(suyas.length, que).toBe(horas.length);
+      // Las horas de la traza vienen redondeadas: una centésima de milisegundo no es otra nota.
+      horas.forEach((h, i) => expect(Math.abs(suyas[i]! - h), `${que} ${h}`).toBeLessThan(1e-5));
+      cuantas += horas.length;
+    }
+    expect(cuantas).toBeGreaterThan(500);
   });
 
   it("si el navegador no la deja arrancar lo dice a los cinco segundos, y no queda sonando después", () => {

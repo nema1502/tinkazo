@@ -12,36 +12,39 @@ import type { Ritmo } from "./partitura";
 const caporal: Ritmo = {
   id: "caporal",
   compas: "6/8",
-  pulso: 90,
-  trim: 2.45,
+  pulso: 96,
+  trim: 2.01,
   filas: [
-    { voz: "bombo", compases: ["*9.65."], cierre: "*9.*9." },
-    // El güiro va en dos por cuatro sobre el seis por ocho del bombo: la corchea con puntillo barrida, y después cortas.
-    { voz: "guira-larga", compases: ["8......."] },
-    { voz: "guira", compases: ["...68.56"] },
-    { voz: "bajo", compases: ["9..7.5"], notas: ["r..q.r"] },
+    // El bombo empuja al segundo tiempo: el golpe de antes cae pegado, y ahí salta quien baila.
+    { voz: "bombo", compases: ["9.7*..", "9.7*..", "9.7*..", "9.7*.7"], cierre: "*.7*89" },
+    // La caja a contratiempo, en la última corchea de cada tiempo. Con el rasgueo hace abajo, arriba y palma.
+    { voz: "redoble", compases: ["..8..8"], cierre: "....7.556789" },
+    // Los cascabeles de las botas: una pisada por tiempo, y el sacudón antes de la que sigue.
+    { voz: "cascabel", compases: ["9..8.5", "9..8.5", "9..8.5", "9.58.7"], cierre: "9.7888" },
+    { voz: "bajo", compases: ["9.78.7"], notas: ["r.qo.q"] },
     { voz: "rasgueo", desde: 0.18, compases: ["8..7.."] },
-    { voz: "rasgueo-sube", desde: 0.18, compases: [".6..5."] },
-    // Los cascabeles de las botas: cada pisada, y el sacudón que la sigue.
-    { voz: "cascabel", desde: 0.26, compases: ["8.45..", "8.48.4"], cierre: "8.88.8" },
-    // El redoblante en los dos contratiempos, desde el primer compás: es lo que empuja el salto.
-    { voz: "redoble", compases: ["..7...7."], cierre: "....7...45566789" },
-    { voz: "platillo", desde: 0.62, compases: ["8.......", "........"] },
-    { voz: "tuba", desde: 0.62, compases: ["7..6.."], notas: ["r..q.."], adorno: true },
+    { voz: "rasgueo-sube", desde: 0.18, compases: [".6..6."] },
+    // Tres parejos sobre los dos del bombo: es lo que cuentan los que lo miden a 135 o a 144. Entra cuatro compases y sale otros cuatro.
+    { voz: "aro", desde: 0.3, compases: ["......", "......", "......", "......", "7.6.6.", "7.6.6.", "7.6.6.", "7.6.6."] },
+    { voz: "tuba", desde: 0.45, compases: ["8..7.."], notas: ["r..q.."], adorno: true },
+    { voz: "platillo", desde: 0.45, compases: ["8.....", "......", "......", "......"], cierre: "...8.." },
+    // Al final la caja rellena entre golpe y golpe, bajito.
+    { voz: "redoble", desde: 0.62, compases: [".4..4.", ".4.34."], adorno: true },
   ],
+  // Frases cortas y pegadas, con un hueco al final donde contestan la caja y las botas.
   melodia: {
     voz: "metal",
-    desde: 0.3,
-    empieza: ["xxxxx.xx", "x..x.x.x", "xx.xx.xx"],
-    contesta: ["......--", "x..x.--x", "x...x..."],
-    abre: "......--",
-    cierra: "x..xx...",
-    registro: [-2, 5],
-    segunda: { desde: 0.55, voz: "cana", grados: 5 },
+    desde: 0.2,
+    empieza: ["xxxx--", "xx.x-x", "x.xxxx"],
+    contesta: ["x.xx--", "x..x--", "xx.x--"],
+    abre: "x..x--",
+    cierra: "x.xx--",
+    registro: [0, 5],
+    segunda: { desde: 0.5, voz: "cana", grados: 5 },
   },
   vueltas: [
-    ["AM", "AM", "C", "G", "AM", "G", "EM", "AM"],
-    ["AM", "C", "G", "AM", "C", "G", "EM", "AM"],
+    ["AM", "AM", "C", "G", "AM", "AM", "EM", "AM"],
+    ["AM", "C", "G", "AM", "AM", "C", "EM", "AM"],
     ["C", "G", "AM", "AM", "C", "G", "EM", "AM"],
   ],
 };
@@ -50,7 +53,7 @@ const taquirari: Ritmo = {
   id: "taquirari",
   compas: "2/4",
   pulso: 87,
-  trim: 3.1,
+  trim: 2.76,
   filas: [
     { voz: "bombo", compases: ["*..56..."], cierre: "*..56.7." },
     // Una corchea y dos semicorcheas por tiempo: el galope que lo hace saltarín.
@@ -83,32 +86,38 @@ const taquirari: Ritmo = {
 const morenada: Ritmo = {
   id: "morenada",
   compas: "2/4",
-  pulso: 94,
-  trim: 2.4,
+  pulso: 88,
+  trim: 2.33,
   filas: [
-    // Una matraca por tiempo, de punta a punta, y el redoble que vuelve a juntar el paso.
-    { voz: "matraca", compases: ["9...8..."], cierre: "9.7.8.89" },
-    { voz: "bombo", compases: ["*...6..."], cierre: "*...7.8." },
-    { voz: "tuba", compases: ["9...7.7.", "9...7..."], notas: ["r...q.o.", "r...q..."] },
-    { voz: "platillo", desde: 0.2, compases: ["6...4..."], cierre: "6...8..." },
-    { voz: "redoble", desde: 0.35, compases: ["..5...55"], cierre: "5.556789" },
-    { voz: "bajo", desde: 0.45, compases: ["8...6..."], notas: ["r...q..."] },
-    { voz: "rasgueo", desde: 0.62, compases: ["..7...7."], adorno: true },
+    // La matraca manda el paso: una por tiempo, y cada cuatro compases el redoble que lo vuelve a juntar.
+    { voz: "matraca", compases: ["9...8...", "9...8...", "9...8...", "9...8.67"], cierre: "9.7.8.89" },
+    // El peso va entero en el uno. El segundo tiempo queda libre para el platillo.
+    { voz: "bombo", compases: ["*.......", "*.....6.", "*.......", "*.....6."], cierre: "*...8.9." },
+    { voz: "tuba", compases: ["9...7...", "9...7.6."], notas: ["r...q...", "r...q.o."] },
+    { voz: "bajo", compases: ["9...5..."], notas: ["r...q..."] },
+    { voz: "platillo", desde: 0.2, compases: ["....7...", "....7...", "....7...", "....8..."], cierre: "7...9..." },
+    // La caja marcha sobre el tiempo, al revés que en el caporal.
+    { voz: "redoble", desde: 0.3, compases: ["5...5.44", "5...5...", "5...5.44", "5...5..."], cierre: "4.4.5.5.66778899" },
+    // Cuatro compases sin el relleno y cuatro con él.
+    { voz: "redoble", desde: 0.5, compases: ["........", "........", "........", "........", "..4...3.", "..4.4.33", "..4...3.", "..4.4.33"], adorno: true },
+    // En la recta la matraca llena las corcheas, como cuando la comparsa entera la hace girar.
+    { voz: "matraca", desde: 0.62, compases: ["..5...5."], adorno: true },
   ],
+  // Una frase larga: dos compases que caminan y una nota que se queda.
   melodia: {
     voz: "metal",
     desde: 0.16,
-    empieza: ["x.x.x.xx", "x.x.x.x.", "xxxxx.x.", "xxx.x.x."],
-    contesta: ["x..x....", "x.....x.", "x.x.x..."],
+    empieza: ["x.x...x.", "x...x.x.", "x.x.x.x."],
+    contesta: ["x.....--", "x...x...", "x.....x."],
     abre: "x.....--",
     cierra: "x.....--",
-    registro: [-2, 5],
-    segunda: { desde: 0.45, voz: "metal", grados: -2 },
+    registro: [0, 6],
+    segunda: { desde: 0.36, voz: "metal", grados: -2 },
   },
   vueltas: [
-    ["AM", "AM", "C", "C", "G", "G", "EM", "AM"],
-    ["AM", "G", "AM", "C", "AM", "G", "EM", "AM"],
-    ["AM", "AM", "G", "G", "C", "G", "EM", "AM"],
+    ["AM", "AM", "G", "G", "C", "C", "EM", "AM"],
+    ["AM", "G", "C", "AM", "AM", "G", "EM", "AM"],
+    ["C", "C", "G", "AM", "C", "C", "EM", "AM"],
   ],
 };
 
@@ -116,7 +125,7 @@ const kullawada: Ritmo = {
   id: "kullawada",
   compas: "2/4",
   pulso: 84,
-  trim: 2.6,
+  trim: 2.63,
   filas: [
     { voz: "bombo", compases: ["*...7.5."], cierre: "*..57.7." },
     // El galope con puntillo del huayño, el del paso saltado.
@@ -150,7 +159,7 @@ const cueca: Ritmo = {
   id: "cueca",
   compas: "6/8",
   pulso: 80,
-  trim: 2.85,
+  trim: 2.77,
   filas: [
     // El parche va en tres por cuatro y el aro en seis por ocho: ese cruce es la cueca.
     { voz: "bombo", compases: ["5.9.8."], cierre: "5.9.89" },
@@ -183,7 +192,7 @@ const saya: Ritmo = {
   id: "saya",
   compas: "2/4",
   pulso: 120,
-  trim: 2.7,
+  trim: 2.3,
   filas: [
     // El tambor mayor va en dos y pesa en el segundo tiempo: dos negras, y cada tanto una negra con dos corcheas y dos corcheas con una negra.
     { voz: "bombo", compases: ["7...*...", "7...*...", "7...7.7.", "7.7.*..."] },
@@ -217,7 +226,7 @@ const cumbia: Ritmo = {
   id: "cumbia",
   compas: "2/4",
   pulso: 94,
-  trim: 2.8,
+  trim: 2.47,
   filas: [
     { voz: "bombo", compases: ["*......."], cierre: "*....78." },
     // El llamador en cada contratiempo: el pulso que se baila.
@@ -251,7 +260,7 @@ const marinera: Ritmo = {
   id: "marinera",
   compas: "6/8",
   pulso: 88,
-  trim: 2.5,
+  trim: 2.28,
   filas: [
     // El cajón en tres por cuatro: el agudo en el uno, y grave y agudo en el dos y en el tres.
     { voz: "cajon-agudo", compases: ["9..6.6"], cierre: "9.6767" },

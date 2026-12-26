@@ -132,16 +132,22 @@ describe("cada tabla está bien escrita", () => {
 });
 
 describe("lo que dice cada fuente", () => {
-  it("caporal: el bombo en dos golpes fuertes y dos más suaves, con el güiro en dos por cuatro encima", () => {
-    expect(suena("caporal", "bombo")).toEqual([0, 1, 3, 4]);
-    expect(Math.min(fuerte("caporal", "bombo", 0), fuerte("caporal", "bombo", 1))).toBeGreaterThan(Math.max(fuerte("caporal", "bombo", 3), fuerte("caporal", "bombo", 4)));
-    expect([...suena("caporal", "guira-larga"), ...suena("caporal", "guira")]).toEqual([0, 3, 4, 6, 7]);
-    expect(TABLAS.caporal.filas.find((f) => f.voz === "guira")!.compases[0]).toHaveLength(8);
-    expect(TABLAS.caporal.pulso).toBe(90);
-    // El redoblante a contratiempo, en la mitad de cada negra y desde el primer compás, también en un equipo al que le cuesta.
-    expect(suena("caporal", "redoble")).toEqual([2, 6]);
-    expect(TABLAS.caporal.filas.find((f) => f.voz === "redoble")).toMatchObject({ compases: ["..7...7."] });
-    expect(TABLAS.caporal.filas.find((f) => f.voz === "redoble")!.desde ?? TABLAS.caporal.filas.find((f) => f.voz === "redoble")!.adorno).toBeUndefined();
+  it("caporal: el bombo pisa los dos tiempos y empuja el segundo, y la caja va a contratiempo con las botas", () => {
+    expect(TABLAS.caporal.compas).toBe("6/8");
+    // Son los 144 de las grabaciones medidas de a tres por compás.
+    expect(TABLAS.caporal.pulso * 1.5).toBe(144);
+    expect(suena("caporal", "bombo")).toEqual([0, 2, 3]);
+    expect(fuerte("caporal", "bombo", 3)).toBe(1);
+    expect(fuerte("caporal", "bombo", 3)).toBeGreaterThan(fuerte("caporal", "bombo", 0));
+    expect(suena("caporal", "redoble")).toEqual([2, 5]);
+    expect(suena("caporal", "cascabel")).toEqual([0, 3, 5]);
+    // Abajo, arriba y la palma, que la hace la caja.
+    expect([suena("caporal", "rasgueo"), suena("caporal", "rasgueo-sube")]).toEqual([[0, 3], [1, 4]]);
+    // Lo que lo hace caporal está desde el primer compás, también en un equipo al que le cuesta.
+    for (const voz of ["bombo", "redoble", "cascabel", "bajo"] as const) {
+      const f = TABLAS.caporal.filas.find((x) => x.voz === voz)!;
+      expect(f.desde ?? f.adorno, voz).toBeUndefined();
+    }
   });
 
   it("taquirari: una corchea y dos semicorcheas en cada tiempo", () => {
@@ -149,10 +155,44 @@ describe("lo que dice cada fuente", () => {
     expect(TABLAS.taquirari.pulso).toBe(87);
   });
 
-  it("morenada: una matraca por tiempo, y el bombo ancla el primero", () => {
+  it("morenada: una matraca por tiempo, el bombo entero en el uno y el platillo en el dos", () => {
+    expect(TABLAS.morenada.compas).toBe("2/4");
     expect(suena("morenada", "matraca")).toEqual([0, 4]);
+    expect(suena("morenada", "bombo")).toEqual([0]);
     expect(fuerte("morenada", "bombo", 0)).toBe(1);
-    expect(TABLAS.morenada.pulso).toBe(94);
+    expect(suena("morenada", "platillo")).toEqual([4]);
+    expect(suena("morenada", "tuba")).toEqual([0, 4]);
+    // Entre las 80 y las 100 de la fuente. Las partituras dicen 94.
+    expect(TABLAS.morenada.pulso).toBe(88);
+    // Banda de bronces: ni cuerdas ni zampoñas. Las semillas y la cama van debajo de todos los ritmos.
+    const todo = new Set(partituraDe(TABLAS.morenada, 1, 16, () => 1).map(({ golpe }) => instrumentoDe(golpe)));
+    expect([...todo].sort()).toEqual(["bajo", "bombo", "cama", "matraca", "metal", "platillo", "redoble", "semillas", "tuba"]);
+  });
+
+  it("caporal, morenada y saya se distinguen: el pulso, dónde pesa el bombo, cómo se parte el tiempo y cuánto dura cada nota", () => {
+    const { caporal, morenada, saya } = TABLAS;
+    expect(caporal.pulso).toBeGreaterThan(morenada.pulso);
+    expect(saya.pulso).toBeGreaterThan(caporal.pulso);
+    // El caporal parte el tiempo en tres y la morenada en dos.
+    for (const f of caporal.filas) for (const c of f.compases) expect(c.length % 3, f.voz).toBe(0);
+    for (const f of morenada.filas) for (const c of f.compases) expect(c.length % 4, f.voz).toBe(0);
+    const voces = (r: RitmoId): Set<string> => new Set(TABLAS[r].filas.map((f) => f.voz));
+    expect([voces("caporal").has("cascabel"), voces("caporal").has("matraca")]).toEqual([true, false]);
+    expect([voces("morenada").has("cascabel"), voces("morenada").has("matraca")]).toEqual([false, true]);
+    // La melodía de la morenada sostiene y la del caporal corta: con cualquier ronda, sus notas duran bastante más.
+    const media = (r: RitmoId, ronda: number): number => { const n = componer(TABLAS[r], ronda).notas; return (n.reduce((s, x) => s + x.dura, 0) / n.length) * pasoS(r); };
+    for (let ronda = 0; ronda < 30; ronda++) expect(media("morenada", ronda), String(ronda)).toBeGreaterThan(1.4 * media("caporal", ronda));
+  });
+
+  it("caporal y morenada: el motivo vuelve siempre, y una capa entra y sale cada cuatro compases", () => {
+    for (const r of ["caporal", "morenada"] as const) {
+      const { compas: P } = COMPASES[TABLAS[r].compas], { notas } = componer(TABLAS[r], RONDA);
+      const dibujo = (c: number): string => notas.filter((n) => Math.floor(n.en / P) === c).map((n) => n.en % P).join(" ");
+      // El primer compás de cada parte se repite en el tercero, el quinto y el séptimo.
+      for (const parte of [0, 8]) for (const c of [2, 4, 6]) expect(dibujo(parte + c), `${r} ${parte + c}`).toBe(dibujo(parte));
+      const golpes = (desde: number): number => partituraDe(TABLAS[r], RONDA, 16, () => 0.9).filter(({ paso }) => Math.floor(paso / P) >= desde && Math.floor(paso / P) < desde + 3).filter(({ golpe: g }) => g.k === "percusion").length;
+      expect([golpes(4) > golpes(0), golpes(8) < golpes(4), golpes(12) > golpes(8)], r).toEqual([true, true, true]);
+    }
   });
 
   it("kullawada: dos por cuatro, con el galope con puntillo", () => {
@@ -237,7 +277,7 @@ describe("cómo crece", () => {
   });
 
   it("no pide nada que la banda no sepa tocar, ni a una hora de otro paso", () => {
-    const sabe = new Set<Golpe["k"]>(["bombo", "bajo", "charango", "cuerda", "zampona", "palmas", "percusion", "metal", "canto"]);
+    const sabe = new Set<Golpe["k"]>(["bombo", "bajo", "charango", "cuerda", "zampona", "palmas", "percusion", "metal", "canto", "cama"]);
     for (const id of RITMOS) for (const { golpe: g } of partituraDe(TABLAS[id], 3, 20, nivelDelCompas)) {
       expect(sabe.has(g.k), `${id} ${g.k}`).toBe(true);
       expect(g.t).toBeGreaterThanOrEqual(0);
