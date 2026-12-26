@@ -50,13 +50,13 @@ export async function cargarCampana(
     );
     if (respuesta.status === 404) return { ok: false, estado: "no-esta" };
     if (!respuesta.ok) return { ok: false, estado: "sin-red" };
-    // Un cuerpo que no es JSON, sin texto o con un texto que no es JSON es una respuesta rota: `mal`, y probar de nuevo puede
-    // traer otra. Todos llegan como SyntaxError: un texto que falta o que no es texto (null, un
-    // número) se lee como vacío, y no pasa por una campaña mala con `fijo`. Lo que no es SyntaxError es la red.
+    // Si falta el texto o el JSON está roto, probar de nuevo puede traer otra respuesta.
+    // Un valor nulo o numérico explícito, en cambio, no puede describir una campaña.
     // Va en una sola lectura porque esto vive en la entrada de la página del celular, que está al borde de su tope de peso.
     let campana: unknown;
     try {
       const texto = ((await respuesta.json()) as { texto?: unknown } | null)?.texto;
+      if (texto === null || typeof texto === "number") return { ok: false, estado: "mal", fijo: true };
       campana = JSON.parse(typeof texto === "string" ? texto : "");
     } catch (error) {
       return { ok: false, estado: error instanceof SyntaxError ? "mal" : "sin-red" };
