@@ -11,10 +11,15 @@ body[data-mundo] #st-sound#st-sound:focus-visible { outline: 3px solid #f6efe2; 
 /* Apagado se nota sin leer: el parlante tachado y el borde. */
 body[data-mundo] #st-sound#st-sound[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #ffb3dd; color: #ffd9ee; }
 
-/* En la barra de la herramienta, como los que tiene al lado: solo el parlante. */
+/* En la barra de la herramienta, como los que tiene al lado: solo el parlante, salvo el aviso táctil. */
 body[data-mundo] header #st-sound#st-sound { min-width: 44px; min-height: 44px; padding: 0; border-radius: 12px; background: var(--mu-panel, #fffaf0); color: var(--mu-tinta, #191919); box-shadow: 0 3px 0 var(--mu-sombra, rgb(0 0 0 / .18)); }
 body[data-mundo] header #st-sound#st-sound:focus-visible { outline-color: var(--mu-tinta, #191919); }
 body[data-mundo] header #st-sound#st-sound > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 460px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header:has(#st-sound[aria-description]) .wm-text { display: none; } }
+body[data-mundo] header #st-sound#st-sound[aria-description] { --ico-lado: 18px; gap: 3px; padding: 0 4px; }
+body[data-mundo] header #st-sound#st-sound[aria-description] > span {
+  position: static; width: 62px; height: auto; overflow: visible; clip-path: none; white-space: normal; text-align: center; font-size: 13px; line-height: 1.05;
+}
 body[data-mundo] header #st-sound#st-sound[aria-pressed="false"] { box-shadow: inset 0 0 0 2px #c2247c; color: #a01463; }
 
 body[data-mundo] :is(.game-card, .sg) > #st-sound#st-sound { position: absolute; z-index: 5; top: max(12px, env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
