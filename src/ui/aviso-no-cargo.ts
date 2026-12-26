@@ -85,24 +85,42 @@ export function avisarQueListo(): void {
   colgarElAviso(el);
 }
 
-/**
- * El paso de la cuenta (o lo que necesita) no se pudo bajar. Como siempre, reemplaza a cualquier otro aviso de no cargó
- * (de la campaña, el cupo, los sorteos o el paso: nunca hay dos iguales), y además a los de tardanza y de listo, que ya
- * no dicen nada cierto.
- */
-export function avisarQueNoCargo(recargar: () => void = recargarPagina): void {
-  if (typeof document === "undefined" || !document.body) return;
-  for (const el of Array.from(document.querySelectorAll(`.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
-  const el = document.createElement("div");
-  el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
-  el.setAttribute("role", "alert");
+function volverACargar(recargar: () => void = recargarPagina): HTMLButtonElement {
   const otraVez = document.createElement("button");
   otraVez.type = "button";
   otraVez.className = "mini ghost";
   otraVez.dataset.accion = "recargar";
   otraVez.textContent = t("loginRecargar");
   otraVez.addEventListener("click", () => recargar());
-  conCerrar(el, t("clNoCargo"), [otraVez]);
+  return otraVez;
+}
+
+/**
+ * Una parte que no frena nada no bajó (`mundo/volver-a-cargar.ts`): lo dice sin interrumpir a quien está armando su lista. Si ya hay un
+ * aviso de no cargó, que ofrece lo mismo y es de algo que sí frena, queda ese y devuelve `null`.
+ */
+export function avisarQueFaltaUnaParte(dice: string, recargar?: () => void): HTMLElement | null {
+  if (document.querySelector(`.${CLASE_NO_CARGO}`)) return null;
+  const el = document.createElement("div");
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
+  el.setAttribute("role", "status");
+  conCerrar(el, dice, [volverACargar(recargar)]);
+  colgarElAviso(el);
+  return el;
+}
+
+/**
+ * El paso de la cuenta (o lo que necesita) no se pudo bajar. Como siempre, reemplaza a cualquier otro aviso de no cargó
+ * (de la campaña, el cupo, los sorteos o el paso: nunca hay dos iguales), y además a los de tardanza y de listo, que ya
+ * no dicen nada cierto.
+ */
+export function avisarQueNoCargo(recargar?: () => void): void {
+  if (typeof document === "undefined" || !document.body) return;
+  for (const el of Array.from(document.querySelectorAll(`.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
+  const el = document.createElement("div");
+  el.className = `wallet-notice bad ${CLASE_NO_CARGO}`;
+  el.setAttribute("role", "alert");
+  conCerrar(el, t("clNoCargo"), [volverACargar(recargar)]);
   colgarElAviso(el);
   avisarError("clNoCargo", "cuenta", undefined, el.querySelector("p") ?? el);
 }

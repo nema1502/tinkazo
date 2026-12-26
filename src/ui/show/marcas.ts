@@ -2,7 +2,7 @@ import { t } from "../../i18n";
 import { boton, nodo } from "../mundo/piezas";
 import { CAMBIO_QUIEN_NO_ESTA, diceElDeTodos, diceElToque, lineaDeLoQueFalta, loDe, marcarQuienNoEsta, noEsta, sePuedeMarcar } from "../quien-no-esta";
 import type { ResultadoParaVer } from "./enganche";
-import { ponerNoEsta } from "./ganaron";
+import { ponerNoEsta } from "./no-esta-en-la-tabla";
 import { ponerQuienFalta } from "./quien-falta";
 
 /**
