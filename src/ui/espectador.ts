@@ -1634,9 +1634,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
     const privacidad = document.createElement("p");
     privacidad.id = "ji-p-privacidad";
     privacidad.className = "ji-p-privacidad";
-    privacidad.textContent = lang === "en"
-      ? "Everyone else in the room will see your name on their phones."
-      : "Las demás personas de la sala verán tu nombre en sus celulares.";
+    privacidad.textContent = t("jiPQuienVe");
     input.setAttribute("aria-describedby", privacidad.id);
     label.append(input);
     const boton = document.createElement("button");
