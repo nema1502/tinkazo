@@ -606,6 +606,14 @@ describe("quién ganó en la página del evento", () => {
     expect(document.querySelector(".ev-sorteo")?.textContent).toContain(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
   });
 
+  it("conserva literalmente las marcas del nombre del enlace en el detalle técnico", async () => {
+    const dice = "Nora {b} $&";
+    await abrirEvento({ titulo: "Meetup", consulta: "", dice, todos: [raffle(5, 0)] });
+    await vi.waitFor(() => expect(clase()).toBe("verdict bad"), { timeout: 20_000 });
+    const esperado = String(T.es.evTechNombres).replace("{b}", "Ana Quispe").replace("{a}", () => dice);
+    expect(document.querySelector(".tecnico")?.textContent).toContain(esperado);
+  });
+
   it("en rojo por la lista cambiada, lo técnico tampoco dice quién ganaría con esa lista", async () => {
     const alRehacerlo = String(T.es.evTechNombres).split("{a}")[0] as string, pagina = (): string => document.getElementById("ev-lista")?.textContent ?? "";
     await abrirEvento({ titulo: "Meetup", consulta: "", malos: [5], dice: "Nora Choque", todos: [raffle(5, 0)] });
