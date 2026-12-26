@@ -1,5 +1,21 @@
 # Cifras de ejemplo del panel (Refs #858)
 
+## Montaje local
+
+Desde un módulo de prueba en esta carpeta, con un contenedor vacío:
+
+```ts
+import "./pantalla.css";
+import { mountDemo, mountPanel } from "./pantalla";
+
+const root = document.querySelector<HTMLElement>("#panel")!;
+mountDemo(root, "es");
+// Con datos preparados por el servicio, sin la marca de ejemplo:
+// mountPanel(root, data, "2026-12-20", "en");
+```
+
+El componente reemplaza el contenido del contenedor. Idiomas `es` y `en`, tema del sistema salvo `data-theme="light"` o `"dark"` en el elemento raíz del documento. Abre en Oficial con siete días. Para cambiar de período sin hacer consultas necesita ambos períodos de 90 días. Las cifras diarias se despliegan por medida. El CSV usa la red y el período visibles, incluye las filas de las tablas plegadas y expresa los porcentajes en puntos sobre 100. No hay una entrada ni un servicio en esta carpeta.
+
 Propuesta para Moisés (#857), no una ruta en funcionamiento. El tipo `Data` en `calculos.ts` describe la entrada de `calculate(data, end, size, network)`. `example()` en `ejemplo.ts` arma una muestra inventada que termina en `end`. No incluye personas, cuentas ni listas.
 
 ## Qué necesita la pantalla
