@@ -243,6 +243,13 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
   observador = new MutationObserver((registros) => mirar(registros));
   observador.observe(document, opcionesDeObservacion);
   m.raicesVistas.add(document);
+  // Abrir una raíz en algo que ya estaba en la página no avisa a nadie: se observa en el momento. La de algo que todavía no está se ve al insertarlo.
+  const abrirRaiz = Element.prototype.attachShadow;
+  Element.prototype.attachShadow = function (o) {
+    const raiz = abrirRaiz.call(this, o);
+    if (m.armado && this.isConnected) observarRaices(this);
+    return raiz;
+  };
   const envolver = (obj, clave, que) => {
     if (!obj || typeof obj[clave] !== 'function') return;
     const deVerdad = obj[clave].bind(obj);
