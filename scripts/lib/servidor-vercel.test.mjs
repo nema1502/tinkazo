@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { leerVercel } from "./politica-de-guiones.mjs";
-import { redireccionesDe, servirComoVercel } from "./servidor-vercel.mjs";
+import { redireccionA, redireccionesDe, servirComoVercel } from "./servidor-vercel.mjs";
 
 const vercel = leerVercel(resolve(dirname(fileURLToPath(import.meta.url)), "../../vercel.json"));
 let dist;
@@ -76,10 +76,10 @@ describe("servirComoVercel", () => {
     expect((await pedir("/blog/no-esta")).estado).toBe(404);
   });
 
-  it("en inglés, igual en su dirección, y /en solo todavía no existe: da 404 y no la herramienta", async () => {
+  it("en inglés, igual en su dirección, y lo que no existe da 404 y no la herramienta", async () => {
     expect((await pedir("/en/blog/una-guia")).texto).toBe("<p>a guide</p>");
     expect((await pedir("/en/blog")).texto).toBe("<p>the blog</p>");
-    for (const r of ["/en", "/en/", "/en/blog/no-esta", "/en/juegos.html"]) expect([(await pedir(r)).estado, (await pedir(r)).texto], r).toEqual([404, "<p>no existe</p>"]);
+    for (const r of ["/en/", "/en/blog/no-esta", "/en/juegos.html"]) expect([(await pedir(r)).estado, (await pedir(r)).texto], r).toEqual([404, "<p>no existe</p>"]);
   });
 
   it("lo que no existe da 404.html con estado 404, y los trozos van con su tipo y su caché", async () => {
@@ -126,6 +126,15 @@ describe("redireccionesDe", () => {
     expect(todas.get("/og-verificar.jpg")).toEqual({ estado: 301, destino: "/og-enlace.jpg" });
     expect(todas.get("/blog/luma.jpg")).toEqual({ estado: 301, destino: "/blog/guia-luma.jpg" });
     expect(todas.get("/precios")).toEqual({ estado: 307, destino: "/precios.html" });
+  });
+
+  it("la barra del final se saca de lo que hay en una carpeta, y de nada más", () => {
+    const todas = redireccionesDe({ redirects: [{ source: "/en/blog/:entrada/", destination: "/en/blog/:entrada", permanent: true }] });
+    expect(redireccionA(todas, "/en/blog/luma/")).toEqual({ estado: 308, destino: "/en/blog/luma" });
+    for (const no of ["/en/blog/luma", "/en/blog/", "/en/blog//", "/en/blog/luma//", "/en/blog/luma/otra/", "/blog/luma/", "/otra/en/blog/luma/"]) expect(redireccionA(todas, no), no).toBeNull();
+    // La misma forma, pero que lleva a otro lado, no es esta.
+    expect(() => redireccionesDe({ redirects: [{ source: "/blog/:entrada/", destination: "/notas/:entrada", permanent: true }] })).toThrow(/no entiende la redirección/);
+    expect(() => redireccionesDe({ redirects: [{ source: "/:entrada/", destination: "/:entrada", permanent: true }] })).toThrow(/no entiende la redirección/);
   });
 
   it("vercel.json tiene una sola lista de cada cosa: de dos con el mismo nombre valdría solo la última", () => {

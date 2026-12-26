@@ -7,7 +7,7 @@ import type { Dibujo } from "../../premios-vivos/dibujos";
 import { esDelEnvio } from "../../costo-del-envio";
 import { clavesDe } from "../../numeros-en-las-paginas-build";
 import type { Contexto, Pagina } from "../en-el-build";
-import { conPremio, deVinilo, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
+import { aLaCarrera, aLaRuleta, conPremio, deVinilo, fotoDelMundo, mundo, mundoAtras, tx, type Aqui, type Textos } from "../piezas";
 import { svgDeLlama } from "../../ui/llama-lanuda";
 import { sinFlecha } from "../textos";
 
@@ -90,11 +90,11 @@ export const lectura = (nombre: string, { aqui, fondo, figura, arreglo = (h) => 
 
 export const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre, cosa, { muestra: "a la vista" });
 
-/** Cada juego con su foto en 3D y su botón para verlo. */
+/** Cada juego con su foto en 3D y su botón para verlo. La ruleta y la carrera llevan además a su página. */
 function losJuegos(html: string, t: Textos): string {
   return html
     .replace(/<picture>\s*<source srcset="\/juegos\/([a-z]+)-light\.webp"[\s\S]*?alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race" })}</a><!--${id}-->`)
-    .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}"`)}${cierre}`);
+    .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}<div class="s-ver">${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}"`)}${id === "wheel" ? aLaRuleta(t) : id === "race" ? aLaCarrera(t) : ""}</div>${cierre}`);
 }
 
 /** Donde se cuenta la llama, está la llama. */

@@ -16,6 +16,8 @@ interface Puerta {
   readonly juego: string;
   /** Con qué juego abre la herramienta. Sin él, lo elige ella según cuánta gente haya. */
   readonly elegido?: string;
+  /** De qué página viene quien sortea: una palabra de la lista cerrada que se cuenta (`ORIGENES`, en `workers/enlaces/src/conteo.ts`). */
+  readonly origen?: string;
   /** Lo que dice la foto a quien no la ve. */
   readonly alt: string;
   /** Lo que dice la foto a todos, si la página de hoy decía algo ahí. */
@@ -70,7 +72,11 @@ function conLasGuias(html: string, t: Textos): string {
   return html.replace(donde, (guia) => guia + ([["/blog", "es"], ["/en/blog", "en"]] as const).map(([href, l]) => tx(t, "a", "sMasGuias", "mini", ` href="${href}" hreflang="${l}"`)).join(""));
 }
 
-const tecla = (t: Textos, elegido?: string): string => tx(t, "a", "pgCta", "s-tecla", ` href="/${elegido ? `?juego=${elegido}` : ""}#sortear"`);
+/** El botón de sortear, con el juego de la página y de dónde viene quien lo toca. */
+function tecla(t: Textos, { elegido, origen }: Puerta): string {
+  const lleva = [elegido ? `juego=${elegido}` : "", origen ? `o=${origen}` : ""].filter(Boolean).join("&amp;");
+  return tx(t, "a", "pgCta", "s-tecla", ` href="/${lleva ? `?${lleva}` : ""}#sortear"`);
+}
 
 /**
  * Comprobar ahí mismo: se pega el enlace del sorteo y se abre su comprobante (`src/pegar-comprobante.ts`). El campo es de texto y no de
@@ -97,7 +103,7 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
         ${tx(t, "p", claveDe(deHoy, 'class="sticker"'), "s-rotulo")}
         ${tx(t, "h1", claveDe(deHoy, "<h1"), "s-titulo")}
         ${tx(t, "p", claveDe(deHoy, 'class="lead"'), "lead s-bajada")}
-        <div class="s-ir">${p.accion ? p.accion(t) : tecla(t, p.elegido)}${tx(t, "a", segundo, "s-boton", ` href="${typeof adonde === "string" ? adonde : adonde()}"`)}</div>
+        <div class="s-ir">${p.accion ? p.accion(t) : tecla(t, p)}${tx(t, "a", segundo, "s-boton", ` href="${typeof adonde === "string" ? adonde : adonde()}"`)}</div>
       </div>
       <figure class="s-ventana"><div class="s-cuadro">${foto}<div class="s-encima">${conPremio(quien, cosa, { muestra: "a la vista" })}</div></div>${p.rotulo ? tx(t, "figcaption", p.rotulo) : ""}</figure>
     </div>
@@ -105,7 +111,7 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
   <div class="s-contenido">${p.dibujos ? conDibujos(abajo, p.dibujos) : abajo}<section class="portada-fin s-fin">
       <div class="s-tres" aria-hidden="true">${premio("polera")}${premio("torta", "", "--pv-pausa:-1s")}${premio("termo", "", "--pv-pausa:-2s")}</div>
       ${tx(t, "h2", "sFinT")}
-      <div class="hero-ctas">${tecla(t, p.elegido)}</div>
+      <div class="hero-ctas">${tecla(t, p)}</div>
     </section></div>`,
     guiones: [nombre === "meetup" ? "/src/kit-organizador.ts" : nombre === "verificable" ? "/src/sorteo-verificable.ts" : "/src/pagina.ts", "/src/sitio/movimiento.ts"],
     hojas: ["/src/sitio/lectura.css", "/src/sitio/puertas.css", ...(p.hoja ? [p.hoja] : [])],
@@ -114,19 +120,19 @@ const puerta = (nombre: string, p: Puerta): Pagina => ({ t, deHoy, ...c }) => {
 
 export const PUERTAS: Readonly<Record<string, Pagina>> = {
   "sorteo-para-eventos.html": puerta("eventos", {
-    aqui: "eventos", juego: "race", alt: "sAltCarrera", rotulo: "sPieCarrera", quien: ["Hugo Choque", "credencial"], segundo: ["ctaDemo", "/?demo=race"], dibujos: ["tele", "libreta", "celular", "stickers"],
+    aqui: "eventos", juego: "race", origen: "eventos", alt: "sAltCarrera", rotulo: "sPieCarrera", quien: ["Hugo Choque", "credencial"], segundo: ["ctaDemo", "/?demo=race"], dibujos: ["tele", "libreta", "celular", "stickers"],
     arreglo: conLasGuias,
   }),
   // La ruleta: los nombres de la clase se leen en la foto, y con ella abre la herramienta.
   "sorteo-en-clase.html": puerta("clase", {
-    aqui: "clase", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", quien: ["Elena Condori", "libro"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: ["parlante", "colores", "lapicera"],
+    aqui: "clase", juego: "wheel", elegido: "wheel", origen: "aula", alt: "rulImgAlt", quien: ["Elena Condori", "libro"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: ["parlante", "colores", "lapicera"],
   }),
   "sorteo-para-meetup.html": puerta("meetup", {
-    aqui: "meetup", juego: "toborochi", elegido: "toborochi", alt: "sAltToborochi", quien: ["Lucía Paredes", "laptop"], segundo: ["sGuia", "#guia"],
+    aqui: "meetup", juego: "toborochi", elegido: "toborochi", origen: "meetup", alt: "sAltToborochi", quien: ["Lucía Paredes", "laptop"], segundo: ["sGuia", "#guia"],
     arreglo: (html) => cambiar(html, '<section class="kit-guide"', '<section class="kit-guide" id="guia"'),
   }),
   "ruleta-de-nombres.html": puerta("ruleta", {
-    aqui: "ruleta", juego: "wheel", elegido: "wheel", alt: "rulImgAlt", rotulo: "rulImgCap", quien: ["Carla Vargas", "sorpresa"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: [":estrella", ":candado", ":celular"],
+    aqui: "ruleta", juego: "wheel", elegido: "wheel", origen: "ruleta", alt: "rulImgAlt", rotulo: "rulImgCap", quien: ["Carla Vargas", "sorpresa"], segundo: ["rulDemo", "/?demo=wheel"], dibujos: [":estrella", ":candado", ":celular"],
   }),
   "sorteo-verificable.html": puerta("verificable", {
     aqui: "verificable", juego: "guajojo", alt: "sAltGuajojo", quien: ["Nora Salazar", "celular"], segundo: ["sSorteoReal", sorteoReal], accion: pegar, hoja: "/src/sitio/pegar.css",

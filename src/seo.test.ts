@@ -51,20 +51,20 @@ const NUEVAS: Record<string, { titulo: string; h1: string }> = {
     h1: "Sorteo para tu meetup, en pantalla grande",
   },
   "sorteo-en-clase.html": {
-    titulo: "Elegir un alumno al azar: sorteo justo para tu clase",
-    h1: "Sorteo en clase, justo y comprobable",
+    titulo: "Ruleta de alumnos: elegí alumnos al azar para tu clase",
+    h1: "Ruleta de alumnos: elegí alumnos al azar para tu clase",
   },
   "sorteo-verificable.html": {
-    titulo: "Sorteo verificable: cómo comprobar un resultado paso a paso",
-    h1: "Sorteo verificable: cualquiera puede rehacer el resultado",
+    titulo: "¿Cómo saber si un sorteo es real? Comprobalo paso a paso",
+    h1: "¿Cómo saber si un sorteo es real?",
   },
   "ruleta-de-nombres.html": {
     titulo: "Ruleta de nombres online: gratis, y se puede comprobar",
-    h1: "Ruleta de nombres, gratis y verificable",
+    h1: "Ruleta de nombres online, gratis y al azar",
   },
   "sorteo-para-eventos.html": {
     titulo: "Sorteo para eventos en vivo: pantalla grande, QR y Luma",
-    h1: "Sorteo para eventos y stands, en pantalla grande",
+    h1: "Sorteo en vivo para tu evento o tu stand",
   },
 };
 
@@ -405,7 +405,9 @@ describe("las palabras con que la gente busca", () => {
     ["index.html", [/\bonline\b/, /\bsorteador\b/i, /ganador al azar/, /ruleta de nombres/]],
     ["ruleta-de-nombres.html", [/ruleta de nombres online/i, /al azar/]],
     ["sorteo-para-eventos.html", [/en vivo/, /\bExcel\b/, /elegí un ganador/]],
-    ["sorteo-en-clase.html", [/alumno al azar/]],
+    ["sorteo-en-clase.html", [/ruleta de alumnos/i, /alumnos al azar/]],
+    ["sorteo-verificable.html", [/cómo saber si un sorteo es real/i, /estafa/]],
+    ["juegos.html", [/ruleta de nombres/, /en 3D/]],
     ["historia.html", [/qué es un tinkazo/i]],
   ] as const)("%s las dice en su título o en su descripción", (archivo, palabras) => {
     for (const p of palabras) expect(cabecera(archivo), p.source).toMatch(p);
@@ -878,9 +880,9 @@ describe("frases fijas de la segunda ronda", () => {
   });
 
   it("la h1 de la verificación es la pedida, en los dos idiomas, y la página la muestra", () => {
-    expect(T.es.verifH1).toBe("Sorteo verificable: cualquiera puede rehacer el resultado");
-    expect(T.en.verifH1).toBe("Verifiable draw: anyone can redo the result");
-    expect(leer("sorteo-verificable.html")).toMatch(/<h1[^>]*data-i="verifH1">Sorteo verificable: cualquiera puede rehacer el resultado<\/h1>/);
+    expect(T.es.verifH1).toBe("¿Cómo saber si un sorteo es real?");
+    expect(T.en.verifH1).toBe("How to tell if a giveaway is real");
+    expect(leer("sorteo-verificable.html")).toMatch(/<h1[^>]*data-i="verifH1">¿Cómo saber si un sorteo es real\?<\/h1>/);
   });
 });
 

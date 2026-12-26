@@ -928,8 +928,8 @@
  "diccionario es": {
   "campanaNoPisa": "Hay una campaña en curso. Terminala antes de abrir el stand o el ejemplo.",
   "verifKicker": "Para comprobar",
-  "verifH1": "Sorteo verificable: cualquiera puede rehacer el resultado",
-  "verifLead": "Un sorteo verificable deja las pruebas a la vista. Acá se explica qué se comprueba, quién lo comprueba y qué todavía no promete.",
+  "verifH1": "¿Cómo saber si un sorteo es real?",
+  "verifLead": "Un sorteo se puede comprobar si pasan tres cosas: la lista se cerró antes, el número salió de un lugar público y cualquiera lo repite y le da la misma persona. Si falta una, queda solo la palabra de quien lo hizo.",
   "verifIdeaT": "La idea en tres frases",
   "verifI1T": "Primero, la lista",
   "verifI1B": "La lista se sella antes de que exista el número que decide.",
@@ -1106,8 +1106,8 @@
  "diccionario en": {
   "campanaNoPisa": "A campaign is in progress. Finish it before opening booth mode or the example.",
   "verifKicker": "To check it",
-  "verifH1": "Verifiable draw: anyone can redo the result",
-  "verifLead": "A verifiable draw leaves the evidence in plain sight. Here is what gets checked, who checks it and what it doesn't promise yet.",
+  "verifH1": "How to tell if a giveaway is real",
+  "verifLead": "You can check a draw if three things are true: the list was locked before it, the number came from a public source, and anyone who repeats it gets the same person. If one is missing, all you have is the organizer's word.",
   "verifIdeaT": "The idea in three sentences",
   "verifI1T": "First, the list",
   "verifI1B": "The list is sealed before the number that decides exists.",

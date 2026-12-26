@@ -23,10 +23,10 @@ const conFiguras = (dibujar: (f: typeof import("./figuras")) => void, sin?: () =
  * Qué comprobaciones sostienen cada una de las tres. Si a una le falta algo o algo no cuadra, lo dice la peor. La lista vale como
  * cerrada antes solo si alguien de afuera lo atestigua: sin sello, queda en duda.
  */
-const TRES: readonly { id: string; bien: string; mal: string; roto: string; de: readonly string[] }[] = [
-  { id: "s-p1", bien: "sP1", mal: "sP1Mal", roto: "sP1Ajena", de: ["vCheckList", "vCheckOfficial", "vCheckChain", "vCheckSealedFirst", "vCheckWitness"] },
-  { id: "s-p2", bien: "sP2", mal: "sP2Mal", roto: "sP2Roto", de: ["vCheckRound", "vCheckSeed"] },
-  { id: "s-p3", bien: "sP3", mal: "sP3Mal", roto: "sP3Roto", de: ["vCheckWinner", "vCheckOrden"] },
+const TRES: readonly { id: string; aun: string; bien: string; mal: string; roto: string; de: readonly string[] }[] = [
+  { id: "s-p1", aun: "sP1Aun", bien: "sP1", mal: "sP1Mal", roto: "sP1Ajena", de: ["vCheckList", "vCheckOfficial", "vCheckChain", "vCheckSealedFirst", "vCheckWitness"] },
+  { id: "s-p2", aun: "sP2Aun", bien: "sP2", mal: "sP2Mal", roto: "sP2Roto", de: ["vCheckRound", "vCheckSeed"] },
+  { id: "s-p3", aun: "sP3Aun", bien: "sP3", mal: "sP3Mal", roto: "sP3Roto", de: ["vCheckWinner", "vCheckOrden"] },
 ];
 /** Qué le pasó a la lista cuando el veredicto es rojo: que no se pudo comprobar es otra cosa, y es de cuando falla la conexión. */
 const LISTA_ROTA: readonly (readonly [string, string])[] = [["vCheckList", "sP1Cambio"], ["vCheckSealedFirst", "sP1Tarde"]];
@@ -117,7 +117,7 @@ function pintar(): void {
   const nadieLaSello = !evento() && leidas.get(texto("vCheckList")) === "ok" && leidas.get(texto("vCheckSealedFirst")) !== "ok";
   // Con un número que no es el que salió, quién ganó tampoco vale, aunque la cuenta cierre con ese número.
   const sinSuNumero = !evento() && ["vCheckRound", "vCheckSeed"].some((k) => leidas.get(texto(k)) === "bad");
-  for (const { id, bien, mal, roto, de } of TRES) {
+  for (const { id, aun, bien, mal, roto, de } of TRES) {
     const fila = $(id), b = fila?.querySelector("b"), leido = id === "s-p3" && estado === "bad" && (tiene("final") || sinSuNumero) ? "bad" : estadoDeTres(leidas, de, texto, termino);
     const porque = falta[id] ?? (id === "s-p1" && nadieLaSello && (leido === "ok" || leido === "pending") ? SIN_TESTIGO[id] : undefined);
     // Las tres marcas salen con la fiesta: una puesta antes se podría tener que sacar.
@@ -126,7 +126,7 @@ function pintar(): void {
     fila.dataset.estado = suyo;
     // A un enlace que le falta el final del evento no se le dice que su resultado no vale: lo que trae puede estar bien.
     const loQuePaso = id === "s-p1" ? (LISTA_ROTA.find(([c]) => leidas.get(texto(c)) === "bad")?.[1] ?? roto) : tiene("final") ? mal : roto;
-    const k = porque ?? (suyo === "bad" && estado === "bad" ? loQuePaso : suyo === "bad" || suyo === "pending" ? mal : bien);
+    const k = porque ?? (suyo === "bad" && estado === "bad" ? loQuePaso : suyo === "bad" || suyo === "pending" ? mal : suyo === "ok" ? bien : aun);
     if (b.dataset.i !== k) b.dataset.i = k;
     if (b.textContent !== texto(k)) b.textContent = texto(k);
   }
