@@ -127,8 +127,9 @@ export function entrarAlStand(): void {
   marcarStand(true);
   history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
   dispatchEvent(new HashChangeEvent("hashchange"));
-  // El cuadro empieza vacío: en un stand se escribe lo de quienes están ahí.
-  setList("");
+  // El cuadro empieza vacío: en un stand se escribe lo de quienes están ahí. Solo vuelve la lista de un stand que se terminó al
+  // llegar desde otra página (`vinoDeOtraPagina`).
+  setList(leerCuadro(CLAVE_TERMINADO));
   montar();
   scrollTo(0, 0);
   medirCabecera();
@@ -398,30 +399,60 @@ export function cambiarLaLista(): void {
 
 /** La lista del stand, guardada en la pestaña al irse la página: recargar sin querer en el celular no la borra. */
 const CLAVE_CUADRO = "tinkazo.stand-cuadro";
+/**
+ * La lista de un stand que se terminó al llegar desde otra página. Va aparte porque la del cuadro se borra en cada carga: esta espera
+ * a que se entre otra vez al stand, y entre medio puede haber recargas, el viaje para entrar con Google u otra guía.
+ */
+const CLAVE_TERMINADO = "tinkazo.stand-terminado";
 
 /** Al irse la página en el modo stand, guarda lo que hay en el cuadro. */
 function guardarCuadro(): void {
-  if (!enStand()) return;
+  if (enStand()) dejarCuadro(CLAVE_CUADRO, $<HTMLTextAreaElement>("ta").value);
+}
+
+function dejarCuadro(clave: string, lista: string): void {
   try {
-    sessionStorage.setItem(CLAVE_CUADRO, $<HTMLTextAreaElement>("ta").value);
+    sessionStorage.setItem(clave, lista);
   } catch {
     /* sin almacenamiento, la lista dura lo que la página */
   }
 }
 
 /** La lista guardada, una sola vez: se borra al leerla, así no queda para después de salir del stand. */
-function leerCuadro(): string {
+function leerCuadro(clave: string): string {
   try {
-    const texto = sessionStorage.getItem(CLAVE_CUADRO) ?? "";
-    sessionStorage.removeItem(CLAVE_CUADRO);
+    const texto = sessionStorage.getItem(clave) ?? "";
+    sessionStorage.removeItem(clave);
     return texto;
   } catch {
     return "";
   }
 }
 
-/** Se llama una vez, con la herramienta y la cuenta ya armadas. */
-export function initStand(): void {
+/** Las direcciones de la herramienta: pasar de una a otra es seguir en ella. */
+const LA_HERRAMIENTA = new Set(["/", "/index.html", "/en", "/en/"]);
+
+/**
+ * Si a esta página se llegó tocando un enlace en otra del sitio (una guía, los precios). El modo queda en la pestaña, así que quien
+ * probó con sus nombres y después toca Poner los nombres seguía en rondas de ejemplo sin saberlo (#780). Recargar, volver atrás y
+ * moverse adentro de la herramienta no cuentan: ahí el stand sigue.
+ */
+function vinoDeOtraPagina(): boolean {
+  try {
+    const [como] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (como?.type !== "navigate" || !document.referrer) return false;
+    const antes = new URL(document.referrer);
+    return antes.origin === location.origin && !LA_HERRAMIENTA.has(antes.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Se llama una vez, con la herramienta y la cuenta ya armadas. `haySala` dice si en esta pestaña quedó un QR abierto
+ * (`haySalaGuardada`, `stand-sala.ts`): la gente se sigue anotando ahí, así que ese stand no se termina solo.
+ */
+export function initStand(haySala: () => boolean = () => false): void {
   document.getElementById("btn-stand")?.addEventListener("click", entrarAlStand);
   for (const b of document.querySelectorAll<HTMLElement>("[data-entrar-stand]")) {
     b.addEventListener("click", (e) => {
@@ -459,7 +490,7 @@ export function initStand(): void {
     scrollTo(0, 0);
   });
   // La lista del stand de la página anterior: se lee y se borra en cada carga, y solo se usa si se sigue en el modo.
-  const cuadro = leerCuadro();
+  const cuadro = leerCuadro(CLAVE_CUADRO);
   document.addEventListener("tinkazo:paso", () => {
     guiar();
     pintarCambiar();
@@ -475,7 +506,8 @@ export function initStand(): void {
     rotularFin();
   });
   // El atajo `?stand`: entra al modo y se borra de la dirección. Si ya estaba adentro, sigue como en una recarga.
-  if (pidioElAtajo()) {
+  const conAtajo = pidioElAtajo();
+  if (conAtajo) {
     const yaEstaba = enStand();
     borrarElAtajo();
     if (!yaEstaba) {
@@ -485,7 +517,8 @@ export function initStand(): void {
   }
   // Al cargar: si se recargó en la herramienta durante el modo stand, sigue; si no, se termina.
   if (!enStand()) return;
-  if (location.hash === "#sortear" && !params.has("demo") && !app.frozen) {
+  const deOtraPagina = !conAtajo && vinoDeOtraPagina() && !haySala();
+  if (location.hash === "#sortear" && !params.has("demo") && !app.frozen && !deOtraPagina) {
     if (cuadro.trim() && !$<HTMLTextAreaElement>("ta").value.trim()) setList(cuadro);
     montar();
     return;
@@ -493,6 +526,8 @@ export function initStand(): void {
   // El stand se termina: lo que se estaba armando vuelve, en el mismo orden que al arrancar la página (`main.ts`).
   // Con la demo o un sello esperando no repone nada: `reponerBorrador` no pisa una lista ni un sello.
   marcarStand(false);
+  // Los nombres del stand no pasan solos al sorteo. Quedan para esta pestaña, por si quien atiende vuelve a entrar.
+  if (deOtraPagina && cuadro.trim()) dejarCuadro(CLAVE_TERMINADO, cuadro);
   ponerModoTurnos(false);
   reponerBorrador();
   abrirConElModoPedido();
