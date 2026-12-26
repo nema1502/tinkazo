@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 
 /**
  * Lo que hace `freeze.ts` cuando la lista quedó sellada con la llave de quien organiza (`alQuedarSellada`, detrás de
@@ -163,7 +164,9 @@ beforeEach(() => {
   vi.stubEnv("VITE_LLAVE", "1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Lo que quedó bajando termina con esta página, y no con la de la prueba siguiente.
+  await todoQuieto();
   vi.unstubAllEnvs();
 });
 
@@ -569,6 +572,8 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
+    // El toque queda esperando: con el reloj de verdad se cansaba a los diez segundos y sellaba en medio de otra prueba.
+    vi.useFakeTimers();
     await f.freeze().catch(() => undefined);
     expect(h.sealOnChain).not.toHaveBeenCalled();
     expect(boton()).toBe("Revisando…");

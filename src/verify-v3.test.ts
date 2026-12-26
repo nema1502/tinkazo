@@ -8,6 +8,7 @@ import type { Fuentes } from "./comprobar-v3/juntar";
 import type { SalaBuscada } from "./comprobar-v3/fuentes";
 import { T } from "./i18n";
 import { decirEn } from "./i18n-v3/verificar";
+import { todoQuieto } from "./prueba-todo-quieto";
 import type { Noche } from "./recibo-v3/ayuda-de-pruebas";
 import { escribirRecibo, type Recibo } from "./recibo-v3/recibo";
 import { paginaNueva } from "./sitio/en-el-build";
@@ -91,7 +92,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   Element.prototype.scrollTo = () => undefined;
 });
-afterEach(() => {
+afterEach(async () => {
+  // Lo que la página todavía estaba bajando se quedaba con los módulos que preparaba la prueba siguiente.
+  await todoQuieto();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });

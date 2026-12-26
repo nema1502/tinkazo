@@ -5,6 +5,7 @@ import { webcrypto } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 import { fetchFalso, type Llamada, type Paso } from "../sala/fetch-falso";
 import { network } from "../stellar/config";
 import { pollarIntentKey } from "../stellar/pollar-config";
@@ -122,6 +123,7 @@ async function asentar(ms = 0, vueltas = 6): Promise<void> {
     await new Promise<void>((resolver) => {
       esperaReal(resolver, 3);
     });
+    await todoQuieto();
     await vi.advanceTimersByTimeAsync(vuelta === 0 ? ms : 0);
   }
 }

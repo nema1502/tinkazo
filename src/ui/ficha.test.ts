@@ -811,11 +811,13 @@ describe("la vitrina de juegos en la escena (#626)", () => {
   });
 
   it("si la vitrina termina de bajar en pleno toque de Sellar no se monta: queda la portada, y aparece si el sello no sigue", async () => {
-    let llegar = (): void => undefined;
-    const bajando = new Promise<void>((r) => (llegar = r));
+    let llegar = (): void => undefined, llego = (): void => undefined;
+    const bajando = new Promise<void>((r) => (llegar = r)), bajada = new Promise<void>((r) => (llego = r));
     vi.doMock("./vitrina/vitrina", async (orig) => {
       await bajando;
-      return orig();
+      const pieza = await orig<object>();
+      llego();
+      return pieza;
     });
     try {
       history.replaceState(null, "", "/?vitrina=1");
@@ -823,13 +825,14 @@ describe("la vitrina de juegos en la escena (#626)", () => {
       const { marcarTocoSellar } = await import("./logo-a-tiempo");
       marcarTocoSellar(true);
       llegar();
-      await import("./vitrina/vitrina");
-      await Promise.resolve();
+      // La que pidió la ficha, y no otra pedida acá, que puede llegar antes. En la vuelta que sigue la ficha ya la tiene.
+      await bajada;
+      await new Promise((r) => setTimeout(r));
       expect(escena().classList.contains("vitrina")).toBe(false);
       expect(escena().querySelector("img")?.getAttribute("src")).toBe("/juegos/portada/race.webp");
       marcarTocoSellar(false);
-      // Se monta un momento después, cuando lo que bajó termina de llegar.
-      await vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+      // En el acto: es la prueba de que ya había bajado y el toque la frenaba.
+      expect(escena().classList.contains("vitrina")).toBe(true);
     } finally {
       vi.doUnmock("./vitrina/vitrina");
     }

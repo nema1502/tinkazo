@@ -107,6 +107,8 @@ describe("el premio sin sesión", () => {
     const m = mundo(null);
     arrancarPremio(m.deps);
     await vi.waitFor(() => expect(tarjeta()).not.toBeNull());
+    // Quien la anuncia baja aparte. Una vez que está, sigue habiendo una sola.
+    await vi.waitFor(() => expect(document.querySelectorAll('[role="status"]')).toHaveLength(1));
     await respiro();
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(tarjeta()?.textContent).toContain("Ganaste");

@@ -15,6 +15,7 @@ import {
 } from "./verificacion";
 import { type ContratoOficial, contratoOficial, contratosOficiales } from "../stellar/oficiales";
 import { leerHistorial, type LecturaDelHistorial } from "../stellar/historial";
+import { leerPromocion } from "../stellar/premios";
 import firmaDeLaRonda from "../stellar/fixtures/drand-ronda-33688503.json";
 import realSelloDePremios from "../stellar/fixtures/horizon-sello-de-premios-3f1055d5.json";
 import redPremios from "../stellar/fixtures/rpc-getLedgerEntries-premios-CCJGBEFC-promo8.json";
@@ -547,7 +548,7 @@ describe("una campaña de punta a punta: solo el historial, con la tabla de prem
         leerRegistro: async () => {
           throw new Error("sin estado");
         },
-        leerHistorial: (red, hash) => leerHistorial(red, hash, { fetch: fetchDeDos, premios: TABLA, esperaMs: 0 }),
+        leerHistorial: (red, hash) => leerHistorial(red, hash, { fetch: fetchDeDos, leerPromocion: (contrato, id) => leerPromocion(contrato, id, { fetch: fetchDeDos }), premios: TABLA, esperaMs: 0 }),
       },
     );
     expect(r.motivos).toEqual([]);
