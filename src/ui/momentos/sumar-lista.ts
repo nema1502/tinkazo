@@ -1,4 +1,6 @@
+import { comasPorJuntar } from "../../comas";
 import { canonicalList } from "../../protocol/canonical";
+import { traeVarias } from "../cuidado-lista";
 
 /**
  * Agregar más suma, nunca pisa (#626, parte 5). Con la herramienta por momentos, un archivo o la lista de Luma que llegan con
@@ -21,21 +23,53 @@ export const cargaQueSuma = (): boolean => regla();
 
 /**
  * La lista `antes` con los renglones de `nueva` que traen a alguien que todavía no está, al final y en su orden. Se compara como
- * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. Devuelve también cuántos
- * se sumaron. Sin nada nuevo, la lista queda tal cual.
+ * compara la lista que se sella (`canonicalList`): el mismo nombre escrito igual es la misma persona. «Mamani, Juan» y «Mamani,
+ * Rosa» no son la misma: entran los dos renglones, y por la coma pregunta el cuadro. Tampoco «Ana» y «Ana, Beto, Carla». Devuelve también cuántos se sumaron. Sin nada
+ * nuevo, la lista queda tal cual.
  */
 export function sumarALaLista(antes: string, nueva: string): { texto: string; sumados: number } {
-  const ya = new Set(canonicalList(antes));
-  const nuevas: string[] = [];
-  for (const renglon of nueva.split(/\r?\n/)) {
-    const [nombre] = canonicalList(renglon);
-    if (!nombre || ya.has(nombre)) continue;
-    ya.add(nombre);
-    nuevas.push(renglon.trim());
-  }
+  const nuevas = filasNuevas(antes, nueva);
   if (nuevas.length === 0) return { texto: antes, sumados: 0 };
   const base = antes.trimEnd();
   return { texto: base ? `${base}\n${nuevas.join("\n")}` : nuevas.join("\n"), sumados: nuevas.length };
+}
+
+/** El renglón entero, si por su coma se pregunta («Mamani, Juan», «Ana, Beto, Carla»), o su nombre: así «Mamani, Rosa» se cuenta y se saca aparte de Juan. */
+function claveDelRenglon(renglon: string): string | undefined {
+  return renglon.includes(",") && (traeVarias(renglon) || comasPorJuntar(renglon).renglones.length) ? renglon.replace(/\s+/g, " ").trim() : canonicalList(renglon)[0];
+}
+/** Las de cada renglón de una lista: con ellas se compara lo que trajo una carga (`nuevosPara`). */
+export const clavesDeLaLista = (texto: string): Set<string> => new Set(texto.split(/\r?\n/).map(claveDelRenglon).filter((k) => k !== undefined));
+
+/** Los renglones de `nueva` que traen a alguien que todavía no está en `antes`. */
+function filasNuevas(antes: string, nueva: string): string[] {
+  const ya = new Set(canonicalList(antes));
+  const nuevas: string[] = [];
+  const enteros = new Set<string>();
+  /** Los renglones de «Apellido, Nombre» que ya están, por su apellido. */
+  const conComa = new Map<string, Set<string>>();
+  const anotar = (renglon: string): boolean => {
+    const [antesDeLaComa] = canonicalList(renglon);
+    // «Ana, Beto, El Chino»: detrás de la coma hay más gente. El renglón entra entero, y el cuadro pregunta. «Ana, Equipo Rojo, Capitana» es Ana.
+    if (traeVarias(renglon)) {
+      const todo = renglon.replace(/\s+/g, " ").trim(), esNuevo = !enteros.has(todo);
+      enteros.add(todo);
+      return esNuevo;
+    }
+    if (!antesDeLaComa || !renglon.includes(",") || !comasPorJuntar(renglon).renglones.length) return false;
+    const otros = conComa.get(antesDeLaComa), entero = renglon.replace(/\s+/g, " ").trim();
+    const esOtro = !!otros && !otros.has(entero);
+    conComa.set(antesDeLaComa, (otros ?? new Set<string>()).add(entero));
+    return esOtro;
+  };
+  for (const renglon of antes.split(/\r?\n/)) anotar(renglon);
+  for (const renglon of nueva.split(/\r?\n/)) {
+    const [nombre] = canonicalList(renglon), esOtro = anotar(renglon);
+    if (!nombre || (ya.has(nombre) && !esOtro)) continue;
+    ya.add(nombre);
+    nuevas.push(renglon.trim());
+  }
+  return nuevas;
 }
 
 /**
@@ -73,10 +107,7 @@ export function quitarCifras(texto: string, cifras: ReadonlySet<string>): { text
  * A quiénes sumaría `nueva` sobre la lista `antes`: las personas (como las compara la lista que se sella) que todavía no están.
  * Es lo que una carga trae de verdad, para poder cambiarlo si se vuelve a editar su selección.
  */
-export function nuevosPara(antes: string, nueva: string): Set<string> {
-  const ya = new Set(canonicalList(antes));
-  return new Set(canonicalList(nueva).filter((n) => !ya.has(n)));
-}
+export const nuevosPara = (antes: string, nueva: string): Set<string> => clavesDeLaLista(filasNuevas(antes, nueva).join("\n"));
 
 /**
  * La lista sin las personas de `nombres`, una vez cada una. Si alguien está dos veces se saca la última, que es la que sumó el
@@ -89,7 +120,7 @@ export function quitarDeLaLista(texto: string, nombres: ReadonlySet<string>): { 
   let quitados = 0;
   for (let i = renglones.length - 1; i >= 0; i--) {
     const renglon = renglones[i] ?? "";
-    const [nombre] = canonicalList(renglon);
+    const nombre = claveDelRenglon(renglon);
     if (nombre !== undefined && falta.has(nombre)) {
       falta.delete(nombre);
       quitados++;

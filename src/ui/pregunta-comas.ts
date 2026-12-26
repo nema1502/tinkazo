@@ -1,5 +1,6 @@
 import { type PorJuntar, comasPorJuntar } from "../comas";
 import { canonicalList } from "../protocol/canonical";
+import { traeVarias } from "./cuidado-lista";
 
 /**
  * La pregunta por la coma: ¿lo que va después es parte del nombre?
@@ -7,6 +8,8 @@ import { canonicalList } from "../protocol/canonical";
  * «Mamani Quispe, Juan» y «Ana Quispe, Entregado» se escriben igual, y equivocarse sale caro para los dos lados: sin juntar,
  * alguien queda afuera; juntando, se publica un dato que no es el nombre y una persona pasa a ser dos. Lo sabe quien trajo
  * la lista, así que se le pregunta una vez, debajo del cuadro y con un nombre de ejemplo. Nada cambia hasta que responde.
+ *
+ * Con varias personas en un renglón («Ana, Beto, Carla») se pregunta lo mismo: si son varias, o si entra solo la primera.
  *
  * Solo frena si hay alguien que quedaría afuera (`faltaResponderLasComas`): al sellar, y antes de repartir participaciones.
  */
@@ -50,6 +53,13 @@ export function dejarLasComas(renglones: readonly string[]): void {
 /** El texto sin los renglones por los que ya se dijo que no: de esos no hace falta avisar que entra solo lo de antes. */
 export const sinLosDejados = (texto: string): string => texto.split(RENGLON).filter((r) => !yaDijoQueNo(r)).join("\n");
 
+/** Los renglones que traen a varias personas («Ana, Beto, Carla») y dejarían a alguna afuera, si todavía no se respondió por ellos. */
+export function variasPorResponder(texto: string): string[] {
+  if (!texto.includes(",")) return [];
+  const estan = new Set(canonicalList(texto)), afuera = (p: string): boolean => p.trim().length > 1 && !estan.has(p.trim());
+  return texto.split(RENGLON).filter((r) => !yaDijoQueNo(r) && traeVarias(r) && r.split(",").slice(1).some(afuera));
+}
+
 /** El aviso que recibe el cuadro para mostrar la pregunta (participants.ts). */
 export const PREGUNTAR_POR_LAS_COMAS = "tinkazo:comas";
 
@@ -83,7 +93,7 @@ export function hayComasPorResponder(): boolean {
   if (!texto.includes(",")) return false;
   if (mirado?.texto !== texto || mirado.dejados !== dejados.size) {
     const p = preguntaDeComas(texto);
-    mirado = { texto, dejados: dejados.size, falta: p !== null && alguienQuedaAfuera(texto, p.texto) };
+    mirado = { texto, dejados: dejados.size, falta: (p !== null && alguienQuedaAfuera(texto, p.texto)) || variasPorResponder(texto).length > 0 };
   }
   return mirado.falta;
 }
