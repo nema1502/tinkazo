@@ -14,6 +14,7 @@ import {
   type EntornoDeAbrir,
   type RecuerdoDeAbrir,
 } from "./abrir-afuera";
+import { iniciarCuponDelEnlace } from "./cupon-enlace";
 import { TEXTOS_DE_ABRIR } from "./abrir-afuera-textos";
 
 const ANDROID_INSTAGRAM =
@@ -227,6 +228,71 @@ describe("la marca del intento en la pestaña", () => {
     const a = almacen();
     a.setItem("tinkazo-abrir-afuera", "{roto");
     expect(recuerdoDeLaPestana(() => a).volvio(CAMPANA)).toBe(false);
+  });
+});
+
+describe("cuando la página de respaldo tarda en cargar", () => {
+  const tap = 1_800_000_000_000;
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  function reload(url: string, timing: unknown, elapsed = 60_000) {
+    const storage = almacen();
+    recuerdoDeLaPestana(() => storage, () => tap).anotar(url);
+    vi.stubGlobal("performance", timing);
+    return entorno(recuerdoDeLaPestana(() => storage, () => tap + elapsed), true);
+  }
+
+  it("si la navegación empezó enseguida, ofrece copiar aunque montar el botón lleve un minuto", async () => {
+    const e = reload(CAMPANA, { timeOrigin: tap + 500 });
+    const estado = document.createElement("p");
+    const boton = document.createElement("button");
+    document.body.append(estado, boton);
+    montarAbrirAfuera({ boton, estado, enlace: () => CAMPANA, entorno: e });
+    expect(estado.textContent).toBe(TEXTOS_DE_ABRIR.es.noSalio);
+    boton.click();
+    await asentar();
+    expect(e.idas).toEqual([]);
+    expect(e.copias).toEqual([CAMPANA]);
+  });
+
+  it("la franja del cupón también copia sin volver a navegar", async () => {
+    const fragmento = "#cupon=K7M29QXA4HTR";
+    const origen = "https://tinkazo.app";
+    const url = `${origen}/${fragmento}`;
+    const e = reload(url, { timeOrigin: tap + 29_999 });
+    const control = iniciarCuponDelEnlace({
+      activo: true, enApp: true, almacen: almacen(), abrir: e,
+      direccion: () => ({ origen, ruta: "/", busqueda: "", fragmento }),
+      reemplazar: () => undefined,
+      sesion: () => null,
+      ocupada: () => false,
+      entrar: () => undefined,
+      claveDeEntrar: () => "ctaHero",
+      copiar: e.copiar,
+      insertar: (el) => document.body.prepend(el),
+    });
+    try {
+      document.querySelector<HTMLButtonElement>("#cupon-franja button")?.click();
+      await asentar();
+      expect(e.idas).toEqual([]);
+      expect(e.copias).toEqual([url]);
+    } finally {
+      control.detener();
+    }
+  });
+
+  it.each([tap + 30_000, tap - 1, tap + 61_000, NaN, Infinity, String(tap + 1), undefined])(
+    "no revive una marca vencida con inicio tardío, anterior o inválido (%s)", async (timeOrigin) => {
+      const e = reload(CAMPANA, { timeOrigin });
+      expect(await abrirAfuera(CAMPANA, e)).toBe("salio");
+      expect(e.idas).toHaveLength(1);
+    },
+  );
+
+  it("sin reloj de navegación sigue contando desde el toque", async () => {
+    expect(await abrirAfuera(CAMPANA, reload(CAMPANA, undefined, 29_999))).toBe("copiado");
+    expect(await abrirAfuera(CAMPANA, reload(CAMPANA, undefined, 30_000))).toBe("salio");
   });
 });
 
