@@ -981,10 +981,12 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
       }],
     ];
     while (tAll > 0 && introSaid < cues.length && tAll >= (cues[introSaid] as [number, () => void])[0]) (cues[introSaid++] as [number, () => void])[1]();
-    // Repartir la cuenta por el vuelo hasta que se sienten y entre el coro.
-    while (flightNotes < 5 && tAll >= T_FLY + (flightNotes + 1) * Q_FLY / 5) {
-      beep(note(10 + (flightNotes % 3)), 0.04, "square", 0.025);
-      flightNotes++;
+    // La cuenta se reparte por el vuelo hasta que se sientan y entre el coro. Una nota que llega tarde se da por pasada: al saltar el juego,
+    // o si la pestaña vuelve después de un rato, sonaban todas juntas.
+    for (const paso = Q_FLY / 5; flightNotes < 5; flightNotes++) {
+      const tarde = tAll - T_FLY - (flightNotes + 1) * paso;
+      if (tarde < 0) break;
+      if (tarde < paso) beep(note(10 + (flightNotes % 3)), 0.04, "square", 0.025);
     }
     cantar();
     // Cada oleada de la clasificatoria: las ranitas caen al agua y el relator cuenta cuántas quedan.
