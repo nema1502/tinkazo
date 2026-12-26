@@ -183,7 +183,7 @@ const campo = (id: string): HTMLInputElement | null => {
 };
 
 const llenar = (clave: string, datos: Record<string, string | number>): string =>
-  t(clave).replace(/\{(\w+)\}/g, (marca, nombre: string) => Object.hasOwn(datos, nombre) ? String(datos[nombre]) : marca);
+  t(clave).replace(/\{(\w+)\}/g, (marca, nombre: string) => Object.prototype.hasOwnProperty.call(datos, nombre) ? String(datos[nombre]) : marca);
 
 /** Lo que dice la página cuando no se pueden sumar más ganadores: cuántas personas hay, o hasta dónde llega la red. */
 function textoDelTope(personas: number): string {
