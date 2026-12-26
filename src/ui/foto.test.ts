@@ -272,3 +272,40 @@ describe("si algo falla", () => {
     expect(await fotoParaHistoria((casos[0] as (typeof casos)[number])[1].foto)).toBeNull();
   });
 });
+
+describe("los premios que llegan después de la foto", () => {
+  it("dice si alguno salió en silueta, recién cuando llegaron todos, y sin ninguno no hay nada que esperar", async () => {
+    vi.resetModules();
+    const f = await import("./foto"), lugar = {} as Node, con = casos.find(([, c]) => c.foto.premio)?.[1].foto;
+    if (!con) throw new Error("sin casos");
+    // Una foto que nadie dibujó todavía no tiene nada pendiente.
+    expect(await f.premiosTarde(con, lugar)).toBe(false);
+    await f.fotoParaBajar(con);
+    const bajan: (() => void)[] = [], listo = vi.fn();
+    vi.stubGlobal("Image", class { src = ""; decode = (): Promise<void> => new Promise((r) => void bajan.push(r)); });
+    void f.premiosTarde(con, lugar).then(listo);
+    await new Promise((r) => setTimeout(r));
+    expect([bajan.length > 0, listo.mock.calls.length]).toEqual([true, 0]);
+    for (const baja of bajan) baja();
+    await vi.waitFor(() => expect(listo).toHaveBeenCalledWith(true));
+  });
+
+  it("un premio que no llega nunca no deja en silueta a los que sí: se espera un rato a los demás y la foto se rehace", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = await import("./foto"), nunca = new Promise<void>(() => undefined), listo = vi.fn();
+      let llega: () => void = () => undefined;
+      const tarde = [new Promise<void>((r) => (llega = r)), nunca];
+      void f.cuandoAlcance(tarde).then(listo);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(listo).not.toHaveBeenCalled();
+      llega();
+      await vi.advanceTimersByTimeAsync(19_000);
+      expect(listo).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(listo).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

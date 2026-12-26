@@ -7,6 +7,7 @@ import { acomodarLoPendiente, iniciarLaMarca, sortearConMiMarca, sortearSinMiMar
 import { alCambiarLaMarca, avisoDeLaMarca, fijarLoOscuro, marcaActiva, ponerAvisoDeLaMarca, renovarActiva, type AvisoDeMarca } from "./marca";
 import { alCambiarElTema, temaOscuro } from "./tema";
 import { tx, type ClaveDeMarca } from "./textos";
+import { irAPagina } from "../se-va";
 
 /**
  * La marca en la herramienta (docs/ux.md, "Tu marca"). Con una puesta, la cabecera lleva su logo: un toque abre Tu marca, para cambiarla o
@@ -53,7 +54,7 @@ async function abrir(): Promise<void> {
     if (ficha && !ficha.hidden && aviso?.contains(document.activeElement)) ficha.focus({ preventScroll: true });
     abrirTuMarca({
       sortear: () => void sortearConMiMarca(),
-      campana: () => location.assign(conIdiomaYTema(DIRECCION_DE_CREAR, location.search)),
+      campana: () => irAPagina(conIdiomaYTema(DIRECCION_DE_CREAR, location.search)),
       sinMarca: seguirSinMarca,
     });
     // Con la marca puesta ya está todo dicho. Si espera, mirar no alcanza: la línea sigue hasta que se pone la marca o se cierra.

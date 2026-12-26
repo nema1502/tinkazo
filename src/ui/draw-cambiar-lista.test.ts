@@ -112,6 +112,26 @@ describe("Cambiar la lista", () => {
     expect(cuadro).not.toContain("Mesa 5");
   });
 
+  it("con alguien marcado como que no está, su premio queda puesto para la lista que sigue y no se lo anota como ganador (#744)", async () => {
+    const { newDraw, empezarConOtraLista } = await import("./draw");
+    const { ganaronYEstan } = await import("./ya-ganaron"), { aQuienesSeReemplaza, marcarQuienNoEsta } = await import("./quien-no-esta");
+    // La lista queda con tres: hay con quién reemplazarlo.
+    marcarQuienNoEsta(1);
+    newDraw("otraLista");
+    expect(String(h.unfreeze.mock.calls[0]?.[0]).split("\n")).toEqual(["Ana", "Nora", "Mesa 4"]);
+    expect(ganaronYEstan(LISTA)).toEqual(["Beto"]);
+    // Dos premios se habían sorteado, y falta uno.
+    expect((document.getElementById("nw") as HTMLInputElement).value).toBe("1");
+    expect([nota().style.display, nota().textContent]).toEqual(["block", expect.stringContaining("Mesa 5 no está")]);
+    // Es Cambiar lista igual: el cursor en el cuadro, y Empezar con otra lista a un toque.
+    expect([document.activeElement, otraLista().style.display, devolver().style.display]).toEqual([cuadro(), "", "none"]);
+    expect(aQuienesSeReemplaza(["Ana", "Nora", "Mesa 4"])?.quienes).toEqual(["Mesa 5"]);
+    empezarConOtraLista();
+    // Con el cuadro vacío, o con otra gente, a los celulares ya no se les habla de quien no estaba en la de antes.
+    for (const otra of [[], ["Uno", "Dos"]]) expect(aQuienesSeReemplaza(otra)).toBeNull();
+    expect((document.getElementById("nw") as HTMLInputElement).value).toBe("1");
+  });
+
   it("una línea dice quiénes salieron, con el botón para devolverlos", async () => {
     const { newDraw } = await import("./draw");
     newDraw("otraLista");

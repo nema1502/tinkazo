@@ -1043,9 +1043,9 @@ mod cuenta_de_contrato {
         contract, contracterror, contractimpl,
         crypto::Hash,
         xdr::{
-            InvokeContractArgs, ScAddress, ScVal, SorobanAddressCredentials,
-            SorobanAuthorizationEntry, SorobanAuthorizedFunction,
-            ScErrorType, SorobanAuthorizedInvocation, SorobanCredentials, StringM, VecM,
+            InvokeContractArgs, ScAddress, ScErrorType, ScVal, SorobanAddressCredentials,
+            SorobanAuthorizationEntry, SorobanAuthorizedFunction, SorobanAuthorizedInvocation,
+            SorobanCredentials, StringM, VecM,
         },
         Env, IntoVal, Symbol, TryFromVal, Val, Vec,
     };
@@ -1142,7 +1142,14 @@ mod cuenta_de_contrato {
         let client = TinkazoRaffleClient::new(&env, &contrato);
 
         env.set_auths(&[entrada(&env, &contrato, &cuenta, 3, FIRMA_ACORDADA)]);
-        let id = client.seal(&cuenta, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+        let id = client.seal(
+            &cuenta,
+            &list_hash(&env),
+            &SAMPLE_COUNT,
+            &3,
+            &ROUND,
+            &meta(&env),
+        );
         assert_eq!(id, 1);
 
         // El evento sale con la cuenta de contrato como organizadora (se lee
@@ -1155,7 +1162,10 @@ mod cuenta_de_contrato {
             num_winners: 3,
             round: ROUND,
         };
-        assert_eq!(env.events().all(), std::vec![esperado.to_xdr(&env, &contrato)]);
+        assert_eq!(
+            env.events().all(),
+            std::vec![esperado.to_xdr(&env, &contrato)]
+        );
 
         // La autorización que consumió `seal` fue la de la cuenta de contrato.
         assert_eq!(env.auths()[0].0, cuenta);
@@ -1171,7 +1181,11 @@ mod cuenta_de_contrato {
     /// "abortó") y exige que falle por autorización del host y no por uno de los
     /// `Error` del contrato. Devuelve el rastro de diagnóstico para mirar el
     /// motivo. Se usa un entorno nuevo por caso: el rastro se acumula.
-    fn exigir_fallo_de_autorizacion(env: &Env, contrato: &Address, cuenta: &Address) -> std::string::String {
+    fn exigir_fallo_de_autorizacion(
+        env: &Env,
+        contrato: &Address,
+        cuenta: &Address,
+    ) -> std::string::String {
         let args: Vec<Val> = (
             cuenta.clone(),
             list_hash(env),
@@ -1194,11 +1208,17 @@ mod cuenta_de_contrato {
         // Un `Error` del contrato (TooFewEntries, RoundTooSoon...) llegaría
         // como error de tipo Contract; acá debe fallar el host.
         match r {
-            Err(Ok(e)) => assert!(!e.is_type(ScErrorType::Contract), "falló con un error del contrato: {e:?}"),
+            Err(Ok(e)) => assert!(
+                !e.is_type(ScErrorType::Contract),
+                "falló con un error del contrato: {e:?}"
+            ),
             otro => panic!("seal debía fallar y dio {otro:?}"),
         }
         let rastro = std::format!("{:?}", env.host().get_diagnostic_events());
-        assert!(rastro.contains("Auth("), "el rastro no muestra un error de autorización");
+        assert!(
+            rastro.contains("Auth("),
+            "el rastro no muestra un error de autorización"
+        );
         rastro
     }
 
@@ -1241,7 +1261,14 @@ mod cuenta_de_contrato {
         let client = TinkazoRaffleClient::new(&env, &contrato);
 
         env.set_auths(&[entrada(&env, &contrato, &cuenta, 3, FIRMA_ACORDADA)]);
-        client.seal(&cuenta, &list_hash(&env), &SAMPLE_COUNT, &3, &ROUND, &meta(&env));
+        client.seal(
+            &cuenta,
+            &list_hash(&env),
+            &SAMPLE_COUNT,
+            &3,
+            &ROUND,
+            &meta(&env),
+        );
 
         // Después del sello, cualquiera sortea: sin ninguna autorización.
         env.set_auths(&[]);

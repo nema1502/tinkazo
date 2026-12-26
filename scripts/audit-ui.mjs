@@ -85,6 +85,8 @@ const outDir = opt("--out", "docs/capturas");
 const soloPantalla = opt("--pantalla", "");
 const sinJuegos = args.includes("--sin-juegos");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Un poco más de lo que la página espera después de cerrar una ventana para volver a contar los toques (`TOQUE_DE_MAS_MS`). */
+const TRAS_CERRAR_MS = 450;
 
 const checks = [];
 const check = (name, ok, detail = "") => checks.push({ name, ok, detail });
@@ -436,9 +438,10 @@ async function panelDeLaCuenta(page, p, tema, primera) {
   const vuelve = await page.eval(`!!(document.activeElement && document.activeElement.classList.contains('hello'))`);
   check(`${pre}: al cerrar, el foco vuelve al botón que la abrió`, vuelve === true);
 
-  // Tocar el fondo también cierra.
+  // Tocar el fondo también cierra. Recién cerrada una ventana, un toque de más no cuenta (src/ui/toque-de-mas.ts): se espera a que pase.
+  await sleep(TRAS_CERRAR_MS);
   await clic(page, "#wallet-box .hello");
-  await page.waitFor(`document.querySelector('.acct-card')`, 8000);
+  check(`${pre}: el panel se vuelve a abrir`, (await page.waitFor(`document.querySelector('.acct-card')`, 8000)).ok);
   await sleep(300);
   await clic(page, { x: 3, y: 3 });
   check(`${pre}: tocar el fondo cierra el panel`, (await page.eval(`!document.querySelector('.acct-card')`)) === true);
@@ -446,6 +449,7 @@ async function panelDeLaCuenta(page, p, tema, primera) {
   // Con movimiento reducido no hay animación de entrada. Una vez alcanza: es CSS.
   if (primera) {
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await sleep(TRAS_CERRAR_MS);
     await clic(page, "#wallet-box .hello");
     await page.waitFor(`document.querySelector('.acct-card')`, 8000);
     const an = await page.eval(`getComputedStyle(document.querySelector('.acct-card')).animationName`);

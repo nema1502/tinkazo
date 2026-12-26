@@ -15,6 +15,7 @@ import { listHash } from "../protocol/canonical";
 import { type RedDeCampana, leerOrganizadora, leerTodasLasAnotadas } from "../sala/campana-org";
 import { app, setPremiosEnShow } from "../state";
 import { network } from "../stellar/config";
+import { logoParaElSorteo } from "./campana-logo";
 import { sacarDelCuadro } from "./cuadro-al-salir";
 import { fijarPorCampana, ponerGanadores } from "./ganadores";
 import { listaBloqueada, olvidarBorrador, parseNames, setList } from "./participants";
@@ -24,6 +25,7 @@ import { modoTurnosActivo, ponerModoTurnos } from "./turnos";
 import { claveDeSellar, currentSession } from "./wallet-ui";
 import { type DepsDelPaso, type FilaParaReponer, type PasoDeLaCampana, type ContextoDelPaso, crearPaso, reponerLasEtiquetas } from "./campana-pasar";
 import type { SalaDeCampana } from "../sala/campana-org";
+import { recargarPagina } from "../se-va";
 
 const huellaDe = (lineas: readonly string[]): string => bytesToHex(listHash([...lineas]));
 
@@ -80,6 +82,7 @@ export function depsDelPasoReales(): DepsDelPaso {
     persona: (n) => (TEXTOS_SALA_CAMPANA[getLang()].cpoPersona ?? "").replace("{n}", String(n)),
     botonDeSellar: () => t(claveDeSellar()),
     premioEnEspanol: premioParaElCuadro,
+    logoDeLaEmpresa: logoParaElSorteo,
     esperar: (ms) => new Promise<void>((seguir) => void setTimeout(seguir, ms)),
     poner: ponerPaso,
   };
@@ -163,8 +166,8 @@ export function otroSorteoReal(): void {
   u.searchParams.delete("campana");
   u.hash = "sortear";
   // Cambiar solo lo que sigue al numeral no carga la página de nuevo.
-  history.replaceState(null, "", `${u.pathname}${u.search}${u.hash}`);
-  location.reload();
+  history.replaceState(history.state, "", `${u.pathname}${u.search}${u.hash}`);
+  recargarPagina();
 }
 
 /** Se dejó la campaña: el cuadro es el de siempre y la cantidad de ganadoras se puede cambiar. */

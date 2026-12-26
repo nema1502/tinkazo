@@ -1198,7 +1198,8 @@ function vistaDeSiempre(entrada: EntradaVista): Vista {
 
   if (final) {
     const conLista = e.para === "entrada-con-lista" || e.para === "sello";
-    const p = comoEntrada(e.para) ? boton("seguir", "clSeguir") : e.para === "sorteo" ? boton("sortear", "draw") : boton("sellar", "freeze");
+    // Para el sorteo, el paso se abre al guardarlo, con quien ganó ya a la vista: la tecla dice eso.
+    const p = comoEntrada(e.para) ? boton("seguir", "clSeguir") : e.para === "sorteo" ? boton("sortear", "grabReintentar") : boton("sellar", "freeze");
     const acceso = accesoDe(e);
     const delRegalo = acceso.sorteosDelRegalo;
     // El regalo recibido en este paso, y nada más en la cuenta: eso son sorteos gratis.

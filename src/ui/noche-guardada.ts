@@ -16,7 +16,7 @@ export const AVISO_SE_FUE = "tinkazo:se-fue";
 interface Un {
   sello?: { names?: string[]; sinCuenta?: boolean; numWinners?: number; raffleId?: string };
   firma?: string;
-  drawn?: { revelados?: number; guardado?: boolean; noCoincide?: unknown };
+  drawn?: { revelados?: number; guardado?: boolean; noCoincide?: unknown; ausentes?: number[] };
 }
 export interface NocheGuardada {
   red: string;
@@ -28,7 +28,7 @@ export interface NocheGuardada {
 
 const aparte = (red: string, cuenta: string): string => `${CLAVE_DE_LA_NOCHE}.${red}.${cuenta}`;
 
-function leerDe(clave: string): NocheGuardada | null {
+export function leerDe(clave: string): NocheGuardada | null {
   try {
     const g = JSON.parse(sessionStorage.getItem(clave) ?? "null") as NocheGuardada | null;
     return g && typeof g.red === "string" && Array.isArray(g.pila) ? g : null;
@@ -37,9 +37,9 @@ function leerDe(clave: string): NocheGuardada | null {
   }
 }
 
-/** Ya salió todo y quedó guardado, o no había nada que guardar: no queda nada por hacer con ese sorteo. */
+/** Ya salió todo y quedó guardado, o no había nada que guardar, y no falta sortear de nuevo ningún premio: no queda nada por hacer con ese sorteo. */
 export function terminada({ ahora }: Pick<NocheGuardada, "ahora">): boolean {
-  if (!ahora?.firma || !ahora.drawn || ahora.drawn.noCoincide) return false;
+  if (!ahora?.firma || !ahora.drawn || ahora.drawn.noCoincide || ahora.drawn.ausentes?.length) return false;
   return (ahora.drawn.revelados ?? Infinity) >= (ahora.sello?.numWinners ?? 1) && (ahora.sello?.raffleId === undefined || ahora.drawn.guardado === true);
 }
 

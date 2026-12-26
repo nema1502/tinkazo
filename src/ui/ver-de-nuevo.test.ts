@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * "Ver de nuevo con otro juego" y "Probar otro juego" (`verDeNuevo` en draw.ts): el mismo resultado, contado por otro
@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   juego: vi.fn(),
   orden: [] as string[],
   alElegir: null as ((g: string) => void) | null,
+  alCerrar: null as (() => Promise<void>) | null,
 }));
 
 vi.mock("./anchor", () => ({
@@ -60,6 +61,9 @@ vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => un
 vi.mock("../games/mundo", () => ({
   mundoShow: async (_g: string, names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
     h.juego(names, winners, beacon.round);
+    if (h.alCerrar) await h.alCerrar();
+    // Como los juegos de verdad: se esconde el estadio y se avisa en el mismo instante.
+    document.getElementById("stadium")?.style.setProperty("display", "none");
     fin();
   },
 }));
@@ -82,6 +86,76 @@ beforeEach(() => {
   document.body.innerHTML = `<button id="btn-draw"></button><div id="draw-status"></div><div id="winner-cards">Carla</div><div id="leyenda-box"></div><div id="lore-box"></div><button id="btn-replay"></button><button id="btn-otro-juego"></button>`;
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("sin red: verDeNuevo no la toca"));
   history.replaceState(null, "", "/?instant=1");
+});
+
+describe("al terminar, el teclado vuelve a la página que el juego tapaba", () => {
+  const enfocar = HTMLElement.prototype.focus;
+  const conInert = (e: Element): boolean => e.closest("[inert]") !== null;
+  let soltar = (): void => undefined;
+  beforeEach(async () => {
+    document.body.innerHTML = `<main id="pagina">${document.body.innerHTML}<button id="mundo-juego">Sapo</button></main><div id="stadium" style="display:none"></div>`;
+    // Como en el navegador: lo que está apagado con `inert` no recibe el foco. jsdom no lo cuida.
+    HTMLElement.prototype.focus = function (this: HTMLElement, o?: FocusOptions) {
+      if (!conInert(this)) enfocar.call(this, o);
+    };
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get: () => document.body });
+    const { cuidarLoTapado } = await import("./lo-tapado");
+    soltar = cuidarLoTapado();
+    const estadio = document.getElementById("stadium") as HTMLElement;
+    h.juego.mockImplementation(() => void (estadio.style.display = "block"));
+    h.alCerrar = async () => {
+      // El juego se ve un rato, y la página de atrás queda apagada.
+      await vi.waitFor(() => expect(conInert(document.getElementById("mundo-juego") as HTMLElement)).toBe(true));
+      (document.activeElement as HTMLElement).blur();
+    };
+  });
+  afterEach(() => {
+    soltar();
+    h.alCerrar = null;
+    HTMLElement.prototype.focus = enfocar;
+    Reflect.deleteProperty(HTMLElement.prototype, "offsetParent");
+  });
+
+  it("vuelve a quien lo pidió", async () => {
+    await prepararEstado();
+    const { verDeNuevo } = await import("./draw");
+    document.getElementById("mundo-juego")?.focus();
+    verDeNuevo("sapo");
+    await vi.waitFor(() => expect(h.orden).toContain("fin"));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe("mundo-juego"));
+  });
+
+  it("también con la escena de quien ganó, que se cierra un instante después del juego", async () => {
+    await prepararEstado();
+    const { ponerPantallaDelShow } = await import("./show/enganche"), { verDeNuevo } = await import("./draw");
+    const escena = document.createElement("div");
+    escena.className = "sala pantalla sg";
+    document.body.dataset.mundo = "1";
+    ponerPantallaDelShow({
+      empieza: () => document.body.append(escena),
+      termina: () => queueMicrotask(() => {
+        escena.remove();
+        document.dispatchEvent(new Event("tinkazo:destapar"));
+      }),
+      tarjeta: () => undefined,
+    } as never);
+    try {
+      document.getElementById("mundo-juego")?.focus();
+      verDeNuevo("sapo");
+      await vi.waitFor(() => expect(h.orden).toContain("fin"));
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe("mundo-juego"));
+    } finally {
+      ponerPantallaDelShow(null);
+      delete document.body.dataset.mundo;
+    }
+  });
+
+  it("lo que sigue a un juego encuentra la página ya encendida", async () => {
+    await prepararEstado();
+    const { showDelEspectador } = await import("./draw");
+    const apagada = await new Promise<boolean>((listo) => showDelEspectador(null)?.jugar(() => listo(conInert(document.getElementById("mundo-juego") as HTMLElement))));
+    expect(apagada).toBe(false);
+  });
 });
 
 describe("ver de nuevo con otro juego", () => {

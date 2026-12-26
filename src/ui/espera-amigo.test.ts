@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../state";
 import { T, setLang } from "../i18n";
-import { mostrarEspera, type OpcionDeJuego } from "./espera";
+import { mostrarEspera, nacioElNumero, type OpcionDeJuego } from "./espera";
 
 /**
  * La espera en grande de un Amigo secreto (`mostrarEspera` en `espera.ts`). El orden que va a salir es el reparto
@@ -26,7 +26,7 @@ const JUEGOS: OpcionDeJuego[] = [
 ];
 
 /** Abre la espera de un sorteo sellado en Stellar: un Amigo secreto, o un sorteo común con el mismo largo. */
-function abrir(amigo: boolean): HTMLElement {
+function abrir(amigo: boolean, conBilletera = false): HTMLElement {
   app.drawn = null;
   app.frozen = {
     names: NOMBRES, listHash: "ab", ts: 1, at: "", prize: amigo ? "Amigo secreto" : "Termo", round: 1,
@@ -34,7 +34,7 @@ function abrir(amigo: boolean): HTMLElement {
   };
   const abierta = mostrarEspera(() => 30, {
     sortear: vi.fn(),
-    aMano: () => false,
+    aMano: () => conBilletera,
     graba: true,
     juegos: () => JUEGOS,
     elegirJuego: vi.fn(),
@@ -96,6 +96,17 @@ describe("la espera en grande de un Amigo secreto", () => {
     const espera = abrir(true);
     expect(espera.querySelector(".espera-nombres")?.textContent).toContain("Ana");
     expect(espera.querySelector("[data-volver]")).not.toBeNull();
+  });
+
+  it("con billetera propia, la tecla dice lo que abre: los enlaces en el Amigo secreto y el juego en los demás", () => {
+    for (const [amigo, clave] of [[true, "amigoHistEnlaces"], [false, "draw"]] as const) {
+      const espera = abrir(amigo, true);
+      nacioElNumero();
+      expect(espera.querySelector(".espera-accion")?.textContent).toBe(T.es[clave]);
+      // La billetera pide la aprobación al guardar, después del anuncio: acá no hay nada que aprobar todavía.
+      expect(espera.querySelector(".espera-motivo")?.textContent).toBe("Después lo aprobás en tu billetera.");
+      document.querySelector<HTMLButtonElement>(".espera [data-volver]")?.click();
+    }
   });
 
   it("un sorteo común sellado sigue con su QR y su juego", () => {

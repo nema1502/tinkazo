@@ -284,7 +284,7 @@ describe("probar.mjs de hoy sin cambios", () => {
     // importa (la caminata de imports), porque un cambio en lo que importa cambia lo que prueba. La llave no los cambia: lo
     // nuevo va en probar-llave.mjs. Si un cambio que no es de la llave toca alguno, se actualiza su huella en ese mismo commit.
     const huellas = {
-      "workers/patrocinio/probar.mjs": "23acaa5dfefc3d2c7ad5d97a8098a3f8c172646577cfd5d4afca57214e0f20fb",
+      "workers/patrocinio/probar.mjs": "2880db1b2f4a597e83123e0e3e61c960325a620987c36cba9fa8431f36862c03",
       "workers/patrocinio/src/armar.ts": "9ebde0f7a98fc5ec4627ee760b64733598039d3ee93aeada806f7104404d9958",
       "workers/patrocinio/testnet.mjs": "0bd7727b627eeef4fcf070d780ffb7ee2ccd4ec9b920efb83fe4fd705318619d",
     };

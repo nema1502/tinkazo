@@ -145,7 +145,7 @@ export interface Dict {
   lugarDe: (n: number, total: number) => string;
   /** Issue #102: la verdad a la sala en el resultado: los lugares no se eligen después del número. */
   lugaresFijos: string;
-  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay No está ni Usar otra lista. */
+  /** Issue 529: la misma línea mientras quedan lugares sin mostrar. Hasta verlos todos no hay Usar otra lista, y No está queda marcado para el final. */
   lugaresPrimero: string;
   /** Issue #102: la misma verdad antes de sellar, cuando el sello trae varios lugares de una. */
   fijosAlNacer: string;
@@ -747,7 +747,7 @@ export const T: Record<Lang, Dict> = {
     borradorRepuesto: "Recuperamos la lista que tenías en esta pestaña.",
     impMailSame: "mismo correo",
     impMailOther: "otro correo",
-    sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Lanzar el sorteo", winners: "Ganan",
+    sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Ver el juego", winners: "Ganan",
     // El contador de Cuántos ganan (src/ui/ganadores.ts): menos, más, atajos y el aviso del tope.
     winnersMenos: "Restar uno", winnersMas: "Sumar uno",
     winnersAtajos: "Atajos para cuántos ganan", winnersAtajo3: "Ganan 3", winnersAtajo5: "Ganan 5", winnersAtajo10: "Ganan 10", winnersTope: "Hasta {n} ganadores por sorteo.",
@@ -1324,7 +1324,7 @@ export const T: Record<Lang, Dict> = {
     espPieSinGanador: (n) => `${n} en la lista, cerrada: ya nadie la puede cambiar.`,
     // La espera que desemboca en el show (21 de octubre de 2026): cuando nace el número.
     espStickerYa: "Ya se puede sortear",
-    espAprobar: "Aprobalo en tu billetera.",
+    espAprobar: "Después lo aprobás en tu billetera.",
     winnerLabel: "El resultado", verifyTitle: "Por si alguien duda",
     verifyHow: "Cualquiera puede rehacer este sorteo desde su celular y le tiene que dar el mismo nombre. No hace falta que me creas.",
     verifyPasos: "Paso a paso: 1) Abrí la ronda de quicknet y verificá su prueba con la clave pública del faro. 2) randomness = sha256(prueba). 3) idx = los primeros 8 bytes de sha256(randomness ‖ list_hash ‖ contador) mod entries, salteando repetidos. El protocolo entero está en github.com/nema1502/tinkazo, en docs/protocolo.md.",
@@ -1503,6 +1503,7 @@ export const T: Record<Lang, Dict> = {
     ausenteDe: (nombre, n, cuales) => `¿No está ${nombre}? ${n > 1 ? `Se sortean de nuevo sus ${n} premios` : cuales ? "Se sortea de nuevo" : "Se sortea de nuevo su premio"}${cuales ? `: ${cuales}` : ""}.`,
     ausenteSi: "Sí, sortear de nuevo",
     ausenteNo: "Cancelar",
+    quienVolvio: "¿Quién volvió?",
     ausenteNota: (nombre, n, otros, premios = 1, equipos = cuadroEsDeEquipos()) =>
       `${nombre} no está: ${premios > 1 ? `sus ${premios} premios se sortean` : "su premio se sortea"} de nuevo entre ${equipos ? `los ${n} equipos` : `las ${n} personas`} que quedan${otros ? ", sin quienes ya ganaron" : ""}. Para seguir, tocá Sellar.`,
     salioVarias: (nombre, veces, premios) => {
@@ -1582,7 +1583,7 @@ export const T: Record<Lang, Dict> = {
     ensSalirAria: "Salir del ejemplo",
     ensGuia1: "Sellar cierra la lista antes de que salga el número: ni vos la podés cambiar.",
     ensGuia2: "Lista cerrada. Mientras falta un momento, elegí el juego.",
-    ensGuia3: "Ya se puede. Tocá Lanzar el sorteo.",
+    ensGuia3: "Ya se puede. Tocá Ver el juego.",
     ensFinT: "Era un ejemplo. Quien salió no vale.",
     ensFinB: "En un sorteo de verdad, se espera cerca de un minuto.",
     ensFinCta: "Sortear con mi lista",
@@ -3585,6 +3586,7 @@ export const T: Record<Lang, Dict> = {
     momComo3N: "¿Hay proyector? Conectalo antes de sellar.",
     // Nada de lo que había se pierde (#626, parte 7): lo que estaba en Más formas y en Opciones, con su línea chica.
     momMostrarAria: "Mostrar la lista en grande",
+    momPorQueCerrada: "Se cerró para que nadie la cambie. Al terminar se puede.",
     momStandL: "Para quien pasa",
     momCelularesL: "Cada uno juega",
     momMasPremio: "Premio",
@@ -3639,12 +3641,16 @@ export const T: Record<Lang, Dict> = {
     sigEspera: "La lista ya está cerrada",
     sigRonda: "Ya se puede sortear",
     sigSorteando: "Sorteando",
+    // Lo que oye el lector al tocar Deshacer en una ventana: la línea que lo contaba ya se fue.
+    sigDeshecho: "Listo, quedó como antes.",
     sigGano: "Ya salió el ganador",
     sigGanaron: "Ya salieron los ganadores",
     // Con los lugares de a uno, mientras quedan lugares por mostrar: salió uno, no todos.
     sigLugarSalio: "Ya salió el lugar {lugar} de {total}",
     sigTurnos: "Ya salió el orden de los turnos",
-    sigAvisoRonda: "El número ya salió. Podés lanzar el sorteo.",
+    sigAvisoRonda: "El número ya salió. Tocá Ver el juego.",
+    // En un Amigo secreto no hay juego: la tecla abre los enlaces, y lo que se oye es lo que dice la tecla.
+    sigAvisoRondaAmigo: "El número ya salió. Tocá Ver los enlaces.",
     juegoElegido: "Juego elegido",
     cambiarJuego: "Cambiar",
     cambiarJuegoAria: "Cambiar de juego",
@@ -3814,7 +3820,7 @@ export const T: Record<Lang, Dict> = {
     tmLlaveBorrar: "Una parte del registro de cada sello se borra de nuestro servicio a los 35 días. Lo demás no tiene un plazo. Todo puede seguir en nuestras copias de respaldo, también lo borrado. El sitio todavía no tiene un botón para borrar lo tuyo. Si querés que se borre, escribinos a hola@tinkazo.app desde el correo de tu cuenta de Google y te decimos qué podemos borrar. Lo que quedó en la red es público y no se puede borrar. La llave de tu aparato la borrás vos, desde sus contraseñas. Sin ella, esa cuenta no vuelve a sellar.",
     tmLogoT: "Tu logo",
     tmLogoB: "Si subís un logo, tu navegador lo achica y lo guarda acá, con la imagen que elegiste, para volver a editarlo. Guarda hasta ocho, los que confirmaste con Listo. Una imagen que solo probaste se va al cerrar la página. Quitar lo saca del próximo sorteo y lo deja en Tus logos: ahí se borra, con la cruz de cada uno. Si un sorteo de tu historial lo lleva, el navegador lo sigue guardando sin mostrarlo, para compartir ese sorteo con su logo, y lo borra después de que borrás ese sorteo. El de un ensayo queda un día. Al pasar de ocho se va el más viejo, primero uno que ningún sorteo use, y sin mostrar quedan ocho como mucho. Si se va el de un sorteo, ese sorteo se comparte sin logo. Va en los sorteos de empresa y se pone desde Tu marca, que guarda acá también su nombre, color, redes y bases. Todo se saca ahí. No lo guardamos en una cuenta. Sale en el sorteo, en la foto y, cifrado, en el enlace corto: quien tenga el enlace lo ve. No es parte del sorteo: no se registra y no cambia quién gana. Tinkazo no lo revisa. Subí solo el logo de tu empresa u organización, que tengas derecho a usar. El de un sponsor o el de otra persona no va. Si un logo se hace pasar por otro o ofende, escribinos a hola@tinkazo.app con el enlace completo y borramos ese enlace corto. El sorteo y su enlace largo siguen funcionando. Una foto ya compartida no la podemos borrar.",
-    prLogoNota: "El logo va en los sorteos de empresa. Se arma en Tu marca, desde Armá tu campaña. En una campaña se ve en la página para anotarse y en la foto del resultado. Si sorteás con tu marca, también en el juego, con Hecho con Tinkazo al lado. El color se elige en Tu marca o al armar la campaña, y se ve en la página para anotarse y en la foto para anunciarla. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.",
+    prLogoNota: "El logo va en los sorteos de empresa. Se arma en Tu marca, desde Armá tu campaña. En una campaña se ve en la página para anotarse, en la espera, en el juego, cuando sale quien gana y en la foto del resultado. Si sorteás con tu marca, también en el juego y en la foto. En el juego va con Hecho con Tinkazo al lado. El color se elige en Tu marca o al armar la campaña, y se ve en la página para anotarse y en la foto para anunciarla. Lo previsto para los planes pagos es otra cosa: sacar esa leyenda, el acta y el informe del evento. Todavía no existen, y te avisamos antes de cobrarlos.",
     // Pollar 0.12: proteger la cuenta antes de sellar, y tres errores nuevos (1 de noviembre de 2026)
     protMailLabel: "Tu correo",
     protMailGo: "Mandarme un código",
@@ -4274,7 +4280,7 @@ export const T: Record<Lang, Dict> = {
     modeCurrent: "You are in this mode",
     modeSwitchToOfficial: "Switch to Live",
     modeSwitchToTest: "Switch to Test",
-    switchToLive: "Switch to Live",
+    switchToLive: "Switch to Live mode",
     switchToLiveConfirma: "You are leaving this Test draw. You will find it in My draws, in Test.",
     switchToLiveQuedar: "Stay here",
     switchToLiveEntendido: "Got it",
@@ -4415,7 +4421,7 @@ export const T: Record<Lang, Dict> = {
     borradorRepuesto: "We brought back the list you had in this tab.",
     impMailSame: "same email",
     impMailOther: "different email",
-    sample: "Load sample", freeze: "Seal the list", draw: "Run the draw", winners: "winners",
+    sample: "Load sample", freeze: "Seal the list", draw: "Watch the game", winners: "winners",
     winnersMenos: "Decrease by one", winnersMas: "Increase by one",
     winnersAtajos: "Shortcuts for how many win", winnersAtajo3: "3 winners", winnersAtajo5: "5 winners", winnersAtajo10: "10 winners", winnersTope: "Up to {n} winners per draw.",
     cWheelBuild: ["Who turns on the lights?"],
@@ -4884,7 +4890,7 @@ export const T: Record<Lang, Dict> = {
     espTeaserDe: (i, n) => `${i} of ${n}`,
     espVolver: "Back to the page",
     espQrT: "Watch on your phone",
-    espQrBoton: "Live QR",
+    espQrBoton: "Phone QR",
     espQrSub: "The same show, live on your phone.",
     espVistaEspectador: "Live",
     espLectura: "Read-only: the organizer runs the draw.",
@@ -4961,7 +4967,7 @@ export const T: Record<Lang, Dict> = {
     espPieSinGanador: (n) => `${n} on the list, closed: nobody can change it now.`,
     // The wait that flows into the show (Oct 21, 2026): once the number is out.
     espStickerYa: "Ready to draw",
-    espAprobar: "Approve it in your wallet.",
+    espAprobar: "You approve it in your wallet later.",
     winnerLabel: "The result", verifyTitle: "In case anyone doubts it",
     verifyHow: "Anyone can rerun this draw from their phone and will get the same name. You don't have to take my word for it.",
     verifyPasos: "Step by step: 1) Open the quicknet round and check its proof against the beacon's public key. 2) randomness = sha256(proof). 3) idx = first 8 bytes of sha256(randomness ‖ list_hash ‖ counter) mod entries, skipping repeats. Whole protocol at github.com/nema1502/tinkazo, in docs/protocolo.md.",
@@ -5050,7 +5056,7 @@ export const T: Record<Lang, Dict> = {
     devueltosALaLista: (nombres) => (nombres.length === 1 ? `${nombres[0]} is back on the list.` : `${hastaTres("en", nombres)} are back on the list.`),
     otraListaVacia: "The list is empty to start another one. To go back, tap Bring back the previous list.",
     sumadosALaQueQuedo: (n, eq = cuadroEsDeEquipos()) => `Added ${n} ${eq ? "teams" : "names"} to those still on the list. To use only the new list, tap Start with another list and paste it again.`,
-    switchToLiveCorto: "Live",
+    switchToLiveCorto: "Live mode",
     yaGanaronSalieron: (nombres, eq = cuadroEsDeEquipos()) => (nombres.length > 3 ? `${nombres.length} ${eq ? "teams" : "people"} are off the list.` : nombres.length === 1 ? `${nombres[0]} is off the list.` : `${new Intl.ListFormat("en", { type: "conjunction" }).format(nombres)} are off the list.`),
     devolverA: (nombres) => `Put back on the list: ${hastaTres("en", nombres)}`,
     sacarA: (nombres) => `Take off the list: ${hastaTres("en", nombres)}`,
@@ -5084,13 +5090,13 @@ export const T: Record<Lang, Dict> = {
     grabGuardando: "Saving...",
     grabGuardado: "Saved", grabVer: "Record", selloVer: "Seal",
     grabVerAria: "Record of the draw, in a new tab", selloVerAria: "Seal of the list, in a new tab",
-    grabPendiente: "The winner is out and won't change. It gets saved automatically as soon as possible.",
-    grabFaltaGuardar: "The winner is out and won't change. The draw still needs to be saved.",
+    grabPendiente: "The winner is set and won't change. It gets saved automatically as soon as possible.",
+    grabFaltaGuardar: "The winner is set and won't change. The draw still needs to be saved.",
     grabReintentar: "Save the draw",
     grabNoCoincide: "Something went wrong in Tinkazo: what was saved doesn't match the result on screen. Please don't share this result yet, and write to us at hola@tinkazo.app.",
-    grabEnLaPagina: "The winner is out and won't change. What's left is done on the page, once you close this.",
-    grabAprobar: "The winner is out and won't change. To save it, tap Save the draw and approve it in your wallet.",
-    grabAprobarCelulares: "The winner is out and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
+    grabEnLaPagina: "The winner is set and won't change. What's left is done on the page, once you close this.",
+    grabAprobar: "The winner is set and won't change. To save it, tap Save the draw and approve it in your wallet.",
+    grabAprobarCelulares: "The winner is set and won't change. Tap Save the draw and approve it in your wallet so the phones show it too.",
     grabAnterior: "The previous draw wasn't saved yet. Its winner won't change.",
     grabAnteriorIr: "Save it now",
     grabAnteriorCuenta: "The previous draw wasn't saved yet. To save it, sign in with the account that made it:",
@@ -5108,6 +5114,7 @@ export const T: Record<Lang, Dict> = {
     ausenteDe: (nombre, n, cuales) => `Is ${nombre} not here? ${n > 1 ? `Their ${n} prizes are drawn again` : cuales ? "Drawn again" : "Their prize is drawn again"}${cuales ? `: ${cuales}` : ""}.`,
     ausenteSi: "Yes, draw again",
     ausenteNo: "Cancel",
+    quienVolvio: "Who is back?",
     ausenteNota: (nombre, n, otros, premios = 1, equipos = cuadroEsDeEquipos()) =>
       `${nombre} is not here: ${premios > 1 ? `their ${premios} prizes are drawn` : "their prize is drawn"} again among the ${n} ${equipos ? "teams" : "people"} left${otros ? ", without the other winners" : ""}. To go on, tap Seal.`,
     salioVarias: (nombre, veces, premios) => {
@@ -5182,7 +5189,7 @@ export const T: Record<Lang, Dict> = {
     ensSalirAria: "Leave the sample",
     ensGuia1: "Sealing closes the list before the number exists: not even you can change it.",
     ensGuia2: "List closed. While you wait a moment, choose the game.",
-    ensGuia3: "It is ready. Tap Run the draw.",
+    ensGuia3: "It is ready. Tap Watch the game.",
     ensFinT: "That was a sample. Whoever came up doesn't count.",
     ensFinB: "In a real draw, the wait is about a minute.",
     ensFinCta: "Draw with my list",
@@ -7145,6 +7152,7 @@ export const T: Record<Lang, Dict> = {
     momComo3B: "The screen goes big and the draw starts by itself. At the end, share the result.",
     momComo3N: "Have a projector? Plug it in before you seal.",
     momMostrarAria: "Show the list full screen",
+    momPorQueCerrada: "It was closed so nobody can change it. You can once you finish.",
     momStandL: "For your booth",
     momCelularesL: "Everyone plays",
     momMasPremio: "Prize",
@@ -7199,11 +7207,13 @@ export const T: Record<Lang, Dict> = {
     sigEspera: "The list is now closed",
     sigRonda: "Ready to draw",
     sigSorteando: "Drawing",
-    sigGano: "The winner is out",
-    sigGanaron: "The winners are out",
-    sigLugarSalio: "Place {lugar} of {total} is out",
-    sigTurnos: "The turn order is out",
-    sigAvisoRonda: "The number is out. You can run the draw.",
+    sigDeshecho: "Done, back to how it was.",
+    sigGano: "We have a winner",
+    sigGanaron: "We have the winners",
+    sigLugarSalio: "Place {lugar} of {total} has a winner",
+    sigTurnos: "The turn order is ready",
+    sigAvisoRonda: "The number is here. Tap Watch the game.",
+    sigAvisoRondaAmigo: "The number is here. Tap See the links.",
     juegoElegido: "Chosen game",
     cambiarJuego: "Change",
     cambiarJuegoAria: "Change the game",
@@ -7366,7 +7376,7 @@ export const T: Record<Lang, Dict> = {
     tmLlaveBorrar: "Part of the record of each seal is deleted from our service after 35 days. The rest has no set time limit. All of it may still be in our backups, including what was deleted. The site doesn't have a button to delete your data yet. If you want it deleted, write to us at hola@tinkazo.app from the email of your Google account and we'll tell you what we can delete. What was recorded on the network is public and can't be deleted. You delete your device's key yourself, from its passwords. Without it, that account can't seal again.",
     tmLogoT: "Your logo",
     tmLogoB: "If you upload a logo, your browser shrinks it and keeps it here, with the image you picked, so you can edit it again. It keeps up to eight, the ones you confirmed with Done. An image you only tried goes away when you close the page. Remove takes it off the next draw and leaves it in Your logos: you delete it there, with the cross on each one. If a draw in your history uses it, your browser keeps it without showing it, to share that draw with its logo, and deletes it after you delete that draw. The one from a rehearsal stays for a day. Past eight, the oldest one goes, first one that no draw uses, and at most eight are kept without showing. If the one from a draw goes, that draw is shared without a logo. It goes on company draws and you add it from Your brand, which also keeps here its name, color, social media and rules. You remove it all there. We don't store it in an account. It shows in the draw, in the image and, encrypted, in the short link: anyone with the link can see it. It is not part of the draw: it isn't recorded and it doesn't change who wins. Tinkazo doesn't review it. Upload only your own company or organization's logo, one you have the right to use. A sponsor's or someone else's doesn't belong here. If a logo impersonates someone or is offensive, write to hola@tinkazo.app with the full link and we'll delete that short link. The draw and its long link keep working. We can't delete an image that has already been shared.",
-    prLogoNota: "The logo goes on company draws. You set it up in Your brand, from Build your campaign. In a campaign, people see it on the sign-up page and in the result photo. If you draw with your brand, it's also in the game, with Made with Tinkazo beside it. You pick the color in Your brand or while building the campaign, and it shows on the sign-up page and in the photo that announces it. What's planned for the paid plans is something else: removing that label, the record and the event report. None of that exists yet, and we'll tell you before charging for it.",
+    prLogoNota: "The logo goes on company draws. You set it up in Your brand, from Build your campaign. In a campaign, people see it on the sign-up page, during the wait, in the game, when the winner comes out and in the result photo. If you draw with your brand, it's also in the game and in the photo. In the game it goes with Made with Tinkazo beside it. You pick the color in Your brand or while building the campaign, and it shows on the sign-up page and in the photo that announces it. What's planned for the paid plans is something else: removing that label, the record and the event report. None of that exists yet, and we'll tell you before charging for it.",
     // Pollar 0.12: protect the account before sealing, and three new errors (November 1, 2026)
     protMailLabel: "Your email",
     protMailGo: "Send me a code",

@@ -44,6 +44,39 @@ export function contextoDeMentira(estadoInicial = "running"): ContextoDeMentira 
 
   const METODOS = new Set(["connect", "disconnect", "start", "stop", "setValueAtTime", "linearRampToValueAtTime", "exponentialRampToValueAtTime", "setTargetAtTime", "setValueCurveAtTime", "cancelScheduledValues", "cancelAndHoldAtTime", "addEventListener", "removeEventListener"]);
 
+  /** Quién está conectado a quién, y hasta cuándo suena cada fuente: para saber si lo que se desconecta se oía. */
+  const lazos = new Map<unknown, { a: Set<unknown>; de: Set<unknown>; fin: number; sala: boolean }>();
+  const lazoDe = (n: unknown): { a: Set<unknown>; de: Set<unknown>; fin: number; sala: boolean } => {
+    let l = lazos.get(n);
+    if (!l) lazos.set(n, (l = { a: new Set(), de: new Set(), fin: -Infinity, sala: false }));
+    return l;
+  };
+  const recorrer = (n: unknown, por: "a" | "de", si: (l: ReturnType<typeof lazoDe>, n: unknown) => boolean, vistos = new Set<unknown>()): boolean => {
+    if (vistos.has(n)) return false;
+    vistos.add(n);
+    const l = lazoDe(n);
+    return si(l, n) || [...l[por]].some((x) => recorrer(x, por, si, vistos));
+  };
+  /**
+   * Si hay que anotar que se desconectó. No, si no se oye: ya no llegaba a la salida, no le quedaba nada conectado detrás, o todas sus
+   * fuentes ya pararon. Soltar una nota antes de tiempo sí se oye, y la traza deja de ser la misma. Lo que mueve la mezcla se anota siempre.
+   */
+  const seOye = (n: unknown): boolean =>
+    recorrer(n, "a", (_l, x) => x === base.destination) && (recorrer(n, "de", (l) => l.sala || l.fin > ahora) || (lazoDe(n).de.size > 0 && !recorrer(n, "de", (l) => l.fin > -Infinity)));
+  const alGrafo = (n: unknown, nombre: string, prop: string, args: unknown[]): void => {
+    const l = lazoDe(n);
+    l.sala ||= nombre === "Convolver";
+    if (prop === "connect") {
+      l.a.add(args[0]);
+      lazoDe(args[0]).de.add(n);
+    } else if (prop === "start") l.fin = Infinity;
+    else if (prop === "stop") l.fin = typeof args[0] === "number" ? args[0] : ahora;
+    else if (prop === "disconnect") {
+      for (const x of l.a) lazoDe(x).de.delete(n);
+      l.a.clear();
+    }
+  };
+
   // eslint-disable-next-line prefer-const
   let ctxProxy: AudioContext;
 
@@ -60,7 +93,8 @@ export function contextoDeMentira(estadoInicial = "running"): ContextoDeMentira 
         if (guardado.has(prop)) return guardado.get(prop);
         if (METODOS.has(prop)) {
           const f = (...args: unknown[]): unknown => {
-            anotar(id, prop, ...args);
+            if (prop !== "disconnect" || seOye(p)) anotar(id, prop, ...args);
+            if (camino === "") alGrafo(p, nombre, prop, args);
             return prop === "connect" ? args[0] : undefined;
           };
           guardado.set(prop, f);

@@ -389,6 +389,21 @@ describe("con el ingreso propio en Oficial", () => {
     expect(ui.currentSession()?.label).toBe("Tinkazo");
   });
 
+  // La página abre la herramienta sola cuando llega la sesión, si quien tocó Entrar lo dejó anotado (`tinkazo:sesion`, en main.ts).
+  it("y al volver su sesión va a la herramienta, que es a donde iba", async () => {
+    localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
+    const alLlegar: (string | null)[] = [];
+    const oir = (e: Event): void => void ((e as CustomEvent<string | null>).detail && alLlegar.push(sessionStorage.getItem("tinkazo.abrir")));
+    document.addEventListener("tinkazo:sesion", oir);
+    const ui = await import("./wallet-ui");
+    ui.initWalletUI();
+    void ui.entrar({ conTerminos: true });
+    await calma();
+    document.removeEventListener("tinkazo:sesion", oir);
+    expect(h.ventanas).toEqual([]);
+    expect(alLlegar[0]).toBe("app");
+  });
+
   it("retomar una sesión guardada no es entrar: la cabecera no late como recién entrada", async () => {
     localStorage.setItem("tinkazo.ingreso.sesion.mainnet", JSON.stringify(SESION));
     await cargar();

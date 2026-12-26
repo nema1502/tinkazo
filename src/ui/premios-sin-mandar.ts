@@ -14,6 +14,7 @@ import { ponerBajoLaCabecera } from "./bajo-la-cabecera";
 import { hayBorrador } from "./campana-borrador-aqui";
 import "./cupon-franja.css";
 import { MIRAR_MS, alTocarSellar, enElMomento } from "./linea-fuera-del-sorteo";
+import { irAPagina } from "../se-va";
 
 export const TEXTOS_SIN_MANDAR: Record<Lang, Record<"premios" | "verPremios" | "otra" | "volver", string>> = {
   es: { premios: "Tenés premios sin mandar.", verPremios: "Ver premios", otra: "Tenés otra campaña sin terminar.", volver: "Volver" },
@@ -86,7 +87,7 @@ function pintar(d: DepsSinMandar): void {
 }
 
 /** Pone la línea y la mantiene al día con la cuenta que entra o sale y con el sorteo. Una sola vez por página. */
-export function avisarLosQueFaltan(d: DepsSinMandar = { almacen: localStorage, ir: (x) => location.assign(x) }): void {
+export function avisarLosQueFaltan(d: DepsSinMandar = { almacen: localStorage, ir: irAPagina }): void {
   document.addEventListener("tinkazo:sesion", () => pintar(d));
   onLangChange(() => pintar(d));
   alTocarSellar(() => pintar(d));

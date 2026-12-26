@@ -1,27 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { AVISO, TOPES, medirMarcha, type Causa, type SerieLlama } from "./carrera-marcha";
-import { VARAS_CRUCE, causasDeObstaculos, conObstaculoEncima, medirShow, seriesDelShow } from "./carrera-marcha-datos";
+import { causasDeObstaculos, medirShow, seriesDelShow } from "./carrera-marcha-datos";
 import { ctxDe } from "./carrera-prueba";
 import { planCarrera, type Datos } from "./carrera-show";
 
 /**
  * La marcha: nadie salta de un lugar a otro. Se simula el show entero sin navegador (el grupo y la recta, tal como los reciben el 2D y el 3D)
  * y se mide cuadro a cuadro, a 60 por segundo, con dieciséis semillas por cantidad de personas. Los topes salen de la dirección de la carrera (M1 a M5).
+ * Lo que pide cientos de carreras va aparte, para que corra a la vez: los adelantamientos y la remontada (`carrera-marcha-pases.test.ts`) y la
+ * punta (`carrera-marcha-punta.test.ts`).
  */
 const TAMANOS = [8, 9, 12, 18, 30, 60, 100, 200];
 const SEMILLAS = 16;
-const rondas = (n: number, desde = 1, hasta = SEMILLAS, senuelos?: boolean): Datos[] => Array.from({ length: hasta - desde + 1 }, (_, i) => planCarrera(ctxDe(n, desde + i), senuelos === undefined ? {} : { senuelos }).datos);
-/**
- * Las dos varas de la dirección que la marcha pareja no alcanza (`SENUELOS`), con el número a la vista. La marcha pareja mueve a más llamas (cada una
- * busca los puestos de su arco) y arma el grupo de punta a la vista entre el 75 % y el corte de la cámara, así que hay más cruces cortos y la ganadora,
- * una de las cuatro de ese grupo, lleva la punta más que una de ocho en los últimos segundos. Además la velocidad con que cada una llega al corte sale
- * de su propio tramo (si no, la que llega todavía subiendo es la ganadora), y eso suma cruces cortos sin obstáculo: con 64 semillas de 8, 18, 30 y 60
- * personas, 106 de 138 duran 1,2 s o más (0,77, contra la vara de 0,88). Con la llegada pareja (`carrera-llegada-pareja.ts`) son 102 de 156 (0,65): los
- * cruces cortos son los mismos de antes del corte, y salen de la cuenta los lentos de los últimos tres segundos, donde ahora las cuatro se pasan a
- * menos de una cabeza y eso no es adelantar. No se ajusta la carrera para recuperarlas a costa de la justicia: las decide
- * el dueño. Con la carrera de antes rigen las varas de siempre.
- */
-const VARAS_PAREJA = { cruceSinObstaculo: 0.6, puntaUltimos8: 1.7 } as const;
+const rondas = (n: number): Datos[] => Array.from({ length: SEMILLAS }, (_, i) => planCarrera(ctxDe(n, 1 + i)).datos);
 
 describe("la medida de la marcha", () => {
   const corre = new Uint8Array(600).fill(1);
@@ -121,34 +112,6 @@ describe("la marcha del show: sin saltos, con causas a la vista", () => {
     }
   }, 90_000);
 
-  it("los adelantamientos se ven venir (un segundo o más a menos de dos cuerpos) y ninguno dura menos de medio segundo; dos varas, con 64 semillas: sin obstáculo encima, nueve de cada diez pasan en 1,2 s o más, y con un obstáculo encima, en 0,8 s o más", () => {
-    // Con dieciséis semillas la misma carrera daba entre 0,79 y 0,92 según qué semillas tocaran: se miden 64 por cantidad. Los cruces que tienen
-    // una piedra, una valla, una escupida o un remolino encima tienen su propia vara (`VARAS_CRUCE`), así que ninguno queda sin mirar.
-    for (const senuelos of [false, true]) {
-      const sin = { pases: 0, lentos: 0 }, con = { pases: 0, lentos: 0 };
-      const cual = senuelos ? "marcha pareja" : "carrera de antes";
-      for (const n of [8, 18, 30, 60]) {
-        for (const d of rondas(n, 1, 64, senuelos)) {
-          const obstaculos = causasDeObstaculos(d);
-          for (const p of medirShow(d).pases) {
-            expect(p.aviso, `n=${n}, ${cual}`).toBeGreaterThanOrEqual(1);
-            expect(p.cruce, `n=${n}, ${cual}`).toBeGreaterThanOrEqual(0.5);
-            const encima = conObstaculoEncima(obstaculos, p);
-            const vara = encima ? VARAS_CRUCE.conObstaculo : VARAS_CRUCE.sinObstaculo;
-            const cuenta = encima ? con : sin;
-            cuenta.pases++;
-            if (p.cruce >= vara.cruce) cuenta.lentos++;
-          }
-        }
-      }
-      expect(sin.pases, `cruces sin obstáculo encima, ${cual}`).toBeGreaterThan(50);
-      expect(con.pases, `cruces con un obstáculo encima, ${cual}`).toBeGreaterThan(100);
-      const varaSin = senuelos ? VARAS_PAREJA.cruceSinObstaculo : VARAS_CRUCE.sinObstaculo.parte;
-      expect(sin.lentos / sin.pases, `sin obstáculo, ${cual}: ${sin.lentos} de ${sin.pases} en 1,2 s o más`).toBeGreaterThan(varaSin);
-      expect(con.lentos / con.pases, `con obstáculo, ${cual}: ${con.lentos} de ${con.pases} en 0,8 s o más`).toBeGreaterThanOrEqual(VARAS_CRUCE.conObstaculo.parte);
-    }
-  }, 270_000);
-
   it("la escupida de la historia no cuenta como obstáculo: solo las causas que vienen de un obstáculo de la recta", () => {
     let vistas = 0;
     for (const n of [8, 18]) {
@@ -179,67 +142,6 @@ describe("la marcha del show: sin saltos, con causas a la vista", () => {
       }
     }
   });
-
-  it("la punta se reparte: cambia de manos en la recta, y la que va primera a un segundo y medio de la meta gana menos de la mitad de las veces", () => {
-    for (const [senuelos, n] of [false, true].flatMap((x) => [8, 18, 60].map((m) => [x, m] as const))) {
-      const S = 300;
-      let cambios = 0, primeraA15 = 0, lleva = 0, cuadros = 0;
-      for (let k = 1; k <= S; k++) {
-        const d = planCarrera(ctxDe(n, k), { senuelos }).datos;
-        const ser = seriesDelShow(d);
-        const N = ser.series[0]?.x.length ?? 0;
-        const finalistas = ser.series.filter((x) => d.lanes.includes(x.id));
-        const lider = (i: number): number => finalistas.reduce((m, x) => ((x.x[i] as number) > (m.x[i] as number) ? x : m), finalistas[0] as SerieLlama).id;
-        const iA = Math.round((d.tAbre - ser.t0) / ser.dt);
-        const i8 = Math.max(iA, N - 1 - Math.round(8 / ser.dt));
-        let previo = lider(i8), cand = previo, desde = i8;
-        for (let i = i8; i < N; i++) {
-          const l = lider(i);
-          if (l !== cand) {
-            cand = l;
-            desde = i;
-          }
-          if (cand !== previo && i - desde >= 12) {
-            previo = cand;
-            cambios++;
-          }
-          // Como la dirección: sin el último segundo (la foto y el cruce se miden aparte).
-          if (i < N - 60) {
-            cuadros++;
-            if (l === d.campeona) lleva++;
-          }
-        }
-        if (lider(N - 1 - 90) === d.campeona) primeraA15++;
-      }
-      const L = Math.min(8, n);
-      expect(primeraA15 / S, `n=${n}: primera a 1,5 s de la meta gana ${primeraA15} de ${S}`).toBeLessThan(0.4);
-      // Meta revisada: 1,45 (la dirección pedía 1,25). El piso con la ganadora entre las cuatro de adelante a T-3, parejo, es 1,35; manda el reparto (`audit-delatores`).
-      // Con las ventanas A y B, el remuestreo de los obstáculos mueve esta cuenta entre 1,33 y 1,45 según el bloque de cien semillas (1,40 medida en trescientas), así que el tope queda en 1,48 y el reparto fino lo vigila el auditor con 1.500 rondas.
-      // Con las ventanas C, los bloques de cien con 8 personas dan 1,50, 1,28 y 1,41: se miden trescientas semillas (1,39 con 8, 1,40 con 18 y 1,41 con 60; sin las C, 1,33, 1,40 y 1,38).
-      // Con la marcha pareja la vara es la que se acepta con el grupo de cuatro a la vista desde el 75 % (`VARAS_PAREJA`).
-      expect(lleva / cuadros / (1 / L), `n=${n}${senuelos ? " (marcha pareja)" : ""}: la punta de la ganadora en los últimos 8 s, veces lo que le toca`).toBeLessThan(senuelos ? VARAS_PAREJA.puntaUltimos8 : 1.48);
-      expect(cambios / S, `n=${n}${senuelos ? " (marcha pareja)" : ""}: cambios de punta en los últimos 8 s`).toBeGreaterThan(2.7);
-    }
-  }, 690_000);
-
-  it("la mayor remontada del último cuarto es de la ganadora una de cada tres veces o menos: otra que viene de atrás sube más y pierde en la foto", () => {
-    for (const [senuelos, n] of [false, true].flatMap((x) => [8, 18].map((m) => [x, m] as const))) {
-      const S = 100;
-      let suya = 0;
-      for (let k = 1; k <= S; k++) {
-        const d = planCarrera(ctxDe(n, k), { senuelos }).datos;
-        const ser = seriesDelShow(d);
-        const N = ser.series[0]?.x.length ?? 0;
-        const fs = ser.series.filter((x) => d.lanes.includes(x.id));
-        const i75 = Math.round((d.tDeQ(0.75) - ser.t0) / ser.dt);
-        const puesto = (id: number, i: number): number => fs.filter((o) => (o.x[i] as number) > ((fs.find((q) => q.id === id) as SerieLlama).x[i] as number)).length + 1;
-        const gana = puesto(d.campeona, i75) - puesto(d.campeona, N - 1);
-        const otra = Math.max(...fs.filter((f) => f.id !== d.campeona).map((f) => puesto(f.id, i75) - puesto(f.id, N - 1)));
-        suya += gana > otra ? 1 : gana === otra ? 0.5 : 0;
-      }
-      expect(suya / S, `n=${n}${senuelos ? " (marcha pareja)" : ""}: la mayor remontada es de la ganadora en ${(suya / S * 100).toFixed(0)} %`).toBeLessThan(0.4);
-    }
-  }, 180_000);
 
   it("con 60 y 200 personas el show no pasa de lo prometido, y es el mismo con la misma ronda", () => {
     for (const n of [60, 200]) {

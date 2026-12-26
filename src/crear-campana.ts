@@ -26,6 +26,7 @@ import { network } from "./stellar/config";
 import { marcaDelCreador } from "./marca-de-empresa/en-el-creador";
 import { recorridoDelCreador } from "./campana/crear/cara";
 import { frenarLoSoltado } from "./logo-soltado";
+import { irAPagina } from "./se-va";
 
 const raiz = document.querySelector<HTMLElement>("#ccp");
 const aviso = document.querySelector<HTMLElement>("#ccp-aviso");
@@ -76,7 +77,7 @@ function compartirConElSistema(): DepsDelCreador["compartir"] {
 function activarEnElPanel(texto: string): boolean {
   if (!guardarBorrador(almacenLocal(), texto)) return false;
   // El idioma y el tema de esta dirección viajan al panel: sin ellos abría con los de la memoria y el sistema.
-  location.assign(direccionDelPanel(location.search));
+  irAPagina(direccionDelPanel(location.search));
   return true;
 }
 

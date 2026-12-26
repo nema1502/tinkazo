@@ -573,6 +573,18 @@ El auditor de sonido mira la partitura de los efectos. Este escucha la señal: e
 
 Los umbrales del parlante y del golpe no tienen norma: salen de la investigación del audio y se calibran con lo que hoy suena bien.
 
+## Las notas se sueltan, y la resta que lo comprueba
+
+Cada nota arma sus piezas de audio, y el navegador las recorre mientras sigan conectadas, suenen o no. Por eso **todo lo que arma una fuente de sonido anota su salida** con `soltarAlTerminar` (`src/sonidos/suelta.ts`), que la desconecta un cuarto de segundo después de su última parada. En la música va solo, porque todo instrumento llega al bus por `alBus`. Si un instrumento nuevo se lo saltea, falla `src/sonidos/suelta-todo.test.ts`.
+
+```bash
+CDP_PORT=9783 node scripts/audit-musica-identica.mjs --antes <commit>
+```
+
+Para un cambio en el motor de sonido que no tiene que oírse: toca siete piezas sin parlante (la carrera, el trompo, la chovena, la de noche, una de las que se eligen escuchando, una que se corta a la mitad y los efectos) con el código de ese commit y con el de la carpeta, y las resta muestra por muestra. Pasa hasta 3e-5 de diferencia. Después corta las notas a propósito y exige que se note.
+
+Con qué suena un juego baja de a un escalón: la pista de archivo, la que se arma nota por nota, la que ya está grabada si el aparato no llega, y silencio si el navegador no deja sonar. Lo prueba `src/music-respaldos.test.ts`, y `comoSono()` (`src/musica/como-sono.ts`) dice cuál fue y si algo cortó el audio.
+
 ## El auditor exigente
 
 ```bash
@@ -975,7 +987,7 @@ Ningún ganador se narra como perdedor, y cada premio tiene su momento (7 de oct
 - **Lo que un juego puede pedir al coronar** (`Plan.alCoronar` y las opciones de `S.crown`). `golpeEn`, a cuántos segundos reales de coronar cae el golpe, con foco o sin él. `renglonesJuntos`, el cartel escribe todos los nombres a la vez, porque el juego ya le dio a cada uno su golpe. `sinPenumbra`, el golpe no apaga la escena ni le pone cono, rayos o luz. `sinOndas`, no se abren los dos aros desde quien gana: con gente alrededor les cruzaban la cara. `destello`, de 0 a 1, cuánto blanco lleva. `sinPapelitos`, no cae papel picado, porque en ese juego vuela otra cosa (el algodón del Toborochi). Y `Plan.quedanAlFinal`, el número del contador en el golpe si no es 1. Sin decir ninguna, todo queda como siempre.
 - **Para auditarlo sin red:** la escena fija acepta `?nw=N` (`?pose=trompo&nw=3`). El primer ganador es el de siempre y los demás quedan repartidos por la lista.
 
-**De a un premio por show, del último al primero** (issue #630, 20 de diciembre de 2026). Con un solo sello y dos o más premios distintos, la sala ve un show por lugar, del último al primero, y el premio mayor al final. El comprobante no cambia.
+**De a un premio por show, del último al primero** (issue #630, 20 de diciembre de 2026). Con un solo sello y dos o más premios distintos, la sala ve un show por lugar, del último al primero, y el premio mayor al final. El comprobante no cambia. El número de cada premio es su lugar en lo sellado, en todas las pantallas: la tarjeta dice Premio 3 de 3, después 2 y al final 1, que es el mayor. En la fiesta en 3D quienes ganaron llegan al podio en ese mismo orden, uno cada 0,35 segundos, y el 1 queda al medio y en lo más alto. Con más de una fila va en la de atrás, que lleva un número impar si las otras tienen lugar. Con las filas pares y llenas (ocho en un celular) queda a medio lugar del centro.
 
 - **Quien ya ganó no vuelve a un show** (`src/ui/show-sin-ganadores.ts`). Cada show se arma sin quienes ganaron los lugares que la sala ya vio, por su puesto en la lista sellada. La excepción es la ruleta del motor nuevo: quien ya ganó queda en la rueda, apagado y con la medalla de su lugar, y la rueda nunca amaga ni se traba en su gajo. En el motor de respaldo (`?motor=clasico` o sin WebGL) la ruleta no sabe apagar a nadie, así que juega sin ellos como los demás juegos. Su cartel tampoco dice Se lleva: el premio lo dice la tarjeta del show.
 - **Con una sola persona en juego, gana sola.** Si sacar a quienes ya ganaron deja una sola persona (tres personas y tres premios, en el último show), no hay juego: no hay con quién competir y quien ya ganó no puede volver a la pista. Va directo al resultado, en grande si el show venía de ahí.

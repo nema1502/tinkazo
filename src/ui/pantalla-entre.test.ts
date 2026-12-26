@@ -64,6 +64,14 @@ describe("la línea en la pantalla grande", () => {
     expect(back.querySelector(".pantalla-ganadores")?.lastElementChild).toBe(linea[0]);
   });
 
+  it("quién ganó se oye al abrirse: lo dice el nombre de la ventana, que recibe el foco", async () => {
+    const uno = await abrir(18, 1);
+    expect(uno.getAttribute("aria-label")).toBe("Lo que salió, Persona 1, Termo, Salió entre 18 personas");
+    expect(document.activeElement).toBe(uno);
+    expect((await abrir(18, 3)).getAttribute("aria-label")).toBe("Lo que salió, Persona 1, Persona 2, Persona 3, Salieron entre 18 personas");
+    expect((await abrir(18, 3, "Termo", 1)).getAttribute("aria-label"), "de a uno, solo los ya vistos").not.toContain("Persona 2");
+  });
+
   it("con los premios de a uno habla solo de los que la sala ya vio: no adelanta que faltan otros", async () => {
     expect((await abrir(18, 3, "Termo", 1)).querySelector(".pantalla-entre")?.textContent).toBe("Salió entre 18 personas");
     expect((await abrir(18, 3, "Termo", 3)).querySelector(".pantalla-entre")?.textContent).toBe("Salieron entre 18 personas");

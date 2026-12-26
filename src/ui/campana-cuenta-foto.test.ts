@@ -561,6 +561,7 @@ async function pasarLaLista(c: CasoDePasar): Promise<{ fin: string; lineas: stri
     guardar: (e) => void entradas.set(`${e.red}/${e.evento}`, e),
     persona: (n) => `Persona ${n}`,
     botonDeSellar: () => "Sellar la lista",
+    logoDeLaEmpresa: async () => undefined,
     premioEnEspanol: premioParaElCuadro,
     esperar: async (ms) => void esperas.push(ms),
     poner: (p) => void pasos.push(p),

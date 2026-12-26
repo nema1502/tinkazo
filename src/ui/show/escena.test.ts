@@ -172,6 +172,16 @@ describe("la escena de quien ganó", () => {
     for (const palabra of ["María", "Fernanda", "Guadalupe", "Quispe", "Mamani"]) expect(dibujado).toContain(palabra);
   });
 
+  it("el cartel dice quién ganó desde su primer cuadro, y no solo el premio", () => {
+    for (const nombre of ["Ana", "María Fernanda Guadalupe Quispe Mamani"]) for (const [W, H] of [[1366, 768], [390, 844]] as const) for (const premio of [datos().premio, null]) {
+      const e = armarEscena(datos({ nombre, premio }), W, H, medir);
+      for (const t of [0, 0.1, 0.3]) {
+        const dice = trazar(e, t).filter((p) => p.startsWith("fillText")).join(" ");
+        for (const palabra of nombre.split(" ")) expect(dice, `${palabra} a los ${t} s`).toContain(palabra);
+      }
+    }
+  });
+
   it("lo que se lleva se lee entero en el celular parado, aunque sea una frase", () => {
     const e = armarEscena(datos({ premio: { dibujo: "termo", nombre: "Entrada doble al concierto" } }), 390, 844, medir);
     expect(e.donde.premio).not.toBeNull();

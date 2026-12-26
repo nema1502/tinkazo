@@ -358,7 +358,7 @@ describe("el modo espectador", () => {
     // El botón de la pantalla del resultado se llama igual en los dos idiomas, sin anglicismos sueltos (ver el
     // TODO(merge-115) más abajo sobre el botón que origin/main había quitado).
     expect(T.es.espQrBoton).toBe("QR en vivo");
-    expect(T.en.espQrBoton).toBe("Live QR");
+    expect(T.en.espQrBoton).toBe("Phone QR");
   });
 
   it("sin comillas angulares, sin punto y coma y sin palabras técnicas", () => {
@@ -378,7 +378,7 @@ describe("el modo espectador", () => {
   // quitar el botón en `pantalla.ts` y estas dos expectativas.
   it("el botón del espectador en la pantalla del resultado se llama igual en los dos idiomas, sin anglicismos sueltos", () => {
     expect(T.es.espQrBoton).toBe("QR en vivo");
-    expect(T.en.espQrBoton).toBe("Live QR");
+    expect(T.en.espQrBoton).toBe("Phone QR");
   });
 });
 

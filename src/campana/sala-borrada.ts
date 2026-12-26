@@ -8,6 +8,7 @@ import { cerrarSuCuenta, hayAlguienQueVolvio, quedaSuCuenta, sacarLaDeQuienVolvi
 import { crearEnVivo } from "./en-vivo";
 import { borrarMemoria, leerMemoria } from "./memoria";
 import { paraSeguir, pintarAviso } from "./piezas";
+import { recargarPagina } from "../se-va";
 
 /** Cómo pintar esa pantalla en `estado`, que se vuelve a llamar al cambiar el idioma, o `null` si en este celular no quedó nadie. */
 export function salaBorrada(estado: HTMLElement, sala: string): (() => void) | null {
@@ -21,7 +22,7 @@ export function salaBorrada(estado: HTMLElement, sala: string): (() => void) | n
   const alSacar = (): void => {
     sacarLaDeQuienVolvio(almacen, sala);
     borrarMemoria(almacen, sala);
-    void (quedaSuCuenta(almacen, sala) ? cerrarSuCuenta(almacen, sala) : Promise.resolve()).then(() => location.reload());
+    void (quedaSuCuenta(almacen, sala) ? cerrarSuCuenta(almacen, sala) : Promise.resolve()).then(recargarPagina);
   };
   let pie: HTMLElement | null = null;
   // Quien organiza pudo borrar la sala apenas sorteó: hasta que termine el anuncio no se ofrece nada.

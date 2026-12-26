@@ -28,6 +28,7 @@
  *   node scripts/check-paginas.mjs     # o: pnpm check:paginas
  *   node scripts/check-paginas.mjs --sin-enlace --base <url del armado con la llave>   # solo la de costos
  *   node scripts/check-paginas.mjs --base http://localhost:5173
+ *   node scripts/check-paginas.mjs --parte 2/3   # la segunda de tres partes, para repartirlas en varias máquinas
  */
 
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,7 @@ import { paginasDelBlog } from "./lib/direcciones-del-sitio.mjs";
 import { evaluarEnlacesDelPie, HREFS_BLOG } from "./lib/enlaces-del-pie.mjs";
 import { SONDA_ENTRADA_EMPRESAS, evaluarEntradaEmpresas } from "./lib/entrada-empresas.mjs";
 import { mirarLaLista } from "./lib/idioma.mjs";
+import { laParte } from "./lib/partes.mjs";
 import { SONDA_PIE_CORTO, evaluarPieCorto } from "./lib/pie-corto.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -56,6 +58,8 @@ const PAGINAS = ["juegos", "como-funciona", "historia", "seguridad", "precios", 
  */
 const SIN_ENLACE = ["costos"];
 const SOLO_SIN_ENLACE = args.includes("--sin-enlace");
+/** Qué parte de las páginas se mira (`2/3`). Sin pedir una, todas. */
+const PARTE = args.includes("--parte") ? args[args.indexOf("--parte") + 1] || "?" : "";
 /** El blog: la lista y cada entrada, leídas de su carpeta, en sus dos direcciones. Una entrada nueva se mira sola. En inglés, con su nombre en inglés. */
 const BLOG = paginasDelBlog(fileURLToPath(new URL("..", import.meta.url)));
 /** El idioma de una página del blog: el de su dirección, sin importar el del navegador (#780). */
@@ -207,7 +211,7 @@ const mirarElDibujo = async (p) => {
 
 const browser = await launch({ port: Number(process.env.CDP_PORT || 9351), width: 1280, height: 900 });
 try {
-  for (const p of SOLO_SIN_ENLACE ? SIN_ENLACE : [...PAGINAS, ...BLOG]) {
+  for (const p of laParte(SOLO_SIN_ENLACE ? SIN_ENLACE : [...PAGINAS, ...BLOG], PARTE)) {
     console.log(`\n${p}.html`);
     for (const { tema, ancho, alto, como } of VISTAS_LECTURA) {
       const page = await browser.open(`${base}/${p}.html?theme=${tema}`);
@@ -310,7 +314,7 @@ try {
     if (BLOG.includes(p)) await mirarElDibujo(p);
   }
 
-  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "", sinPie = "" } of SOLO_SIN_ENLACE ? [] : HERRAMIENTAS) {
+  for (const { p, consulta = "", hash, listo, titular: deTitular = "h1", oculto = "", sinPie = "" } of laParte(SOLO_SIN_ENLACE ? [] : HERRAMIENTAS, PARTE)) {
     // Dos filas de la misma página (el enlace bueno y el roto) se distinguen por el principio del fragmento.
     console.log(`\n${p}.html${hash ? ` ${hash.slice(0, 12)}` : ""}`);
     let titular = "";
@@ -393,6 +397,8 @@ try {
   await browser.close();
 }
 
+// Con más partes que páginas, a una no le toca ninguna: que lo diga, en vez de aprobar sin haber abierto nada.
+if (!registro.length) check(false, "le tocó alguna página para mirar", PARTE && `la parte ${PARTE} quedó vacía`);
 if (avisos) console.log(`\n${avisos} ${avisos === 1 ? "aviso" : "avisos"} (marcados con !): no hacen fallar, pero conviene mirarlos.`);
 console.log(fallos ? `\nRECHAZADO: ${fallos} comprobaciones` : "\nAPROBADO: las páginas de lectura están sanas");
 emitirJson({ auditor: "check-paginas", objetivo: "paginas", checks: registro });

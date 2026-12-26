@@ -43,6 +43,7 @@ import { MIRAR_MS, alTocarSellar, enElMomento } from "./linea-fuera-del-sorteo";
 import { mandarTexto } from "./mandar";
 import { faltaMostrarElCodigo, olvidarElPremioQueEspera } from "./premio-esperando-guardado";
 import { cerrarSesion, currentSession } from "./wallet-ui";
+import { recargarPagina } from "../se-va";
 
 const ES = {
   titulo: "Recibir mi premio",
@@ -472,7 +473,7 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   const otraVez = async (): Promise<void> => {
     const ahora = currentSession()?.address;
     // Salió: la dirección sigue como estaba, y la página recargada le pide que entre.
-    if (ahora === undefined) return location.reload();
+    if (ahora === undefined) return recargarPagina();
     return cobrarElPremio(sala, ahora, clave);
   };
   /** Su cuenta no llegó sola: el mensaje para quien organiza ya la lleva, y nadie copia ni dicta nada. Falta que pueda recibir, y se le dice. */
@@ -505,7 +506,7 @@ export async function cobrarElPremio(sala: string, cuenta: string, clave: string
   /** Con la dirección como estaba, la página recargada vuelve a pedir que entre, y la que entra también se pregunta. */
   const entrarConOtra = async (): Promise<void> => {
     await cerrarSesion({ paraCambiar: true }).catch(() => undefined);
-    location.reload();
+    recargarPagina();
   };
   const noLlega = async (porque: "no-llega" | "sin-nombre" = "no-llega"): Promise<void> => {
     const eligio = await ventana([tx(porque)], ["avisar", "ver", "otra"], undefined, avisarle);

@@ -536,7 +536,7 @@ export function recorridosDelMundo({ base, outDir, lang, temas, selloMax, check,
         const quien = m.escena?.nombres[0] ?? "", dicen = await ganadores();
         check(`${ctx.quien}, ${cual}: el nombre en grande es el del resultado`, quien !== "" && dicen.includes(quien), `en grande "${quien}", en el resultado ${dicen.map((x) => `"${x}"`).join(", ")}`);
         check(`${ctx.quien}, ${cual}: es una ventana con nombre, y tiene cómo volver`, !!m.escena?.esDialogo && m.escena.titulo.includes(quien) && m.escena.cerrar, m.escena ? `"${m.escena.titulo}"` : "no hay escena");
-        const seLleva = await page.eval("document.getElementById('sg-que')?.textContent ?? ''");
+        const seLleva = m.escena?.titulo ?? "";
         check(`${ctx.quien}, ${cual}: dice qué se lleva`, seLleva.includes(premio), `"${seLleva}"`);
         return quien;
       };

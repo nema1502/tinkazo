@@ -45,6 +45,47 @@ async function abrir(): Promise<HTMLElement> {
   return sala;
 }
 
+describe("la lista en grande encierra el teclado", () => {
+  it("el Tab da la vuelta adentro y no cae en los botones de atrás", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<button id="atras">Detalles</button>');
+    const sala = await abrir(), botones = [...sala.querySelectorAll("button")], primero = botones[0] as HTMLElement, ultimo = botones[botones.length - 1] as HTMLElement;
+    const tab = (shiftKey: boolean): boolean => (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+    ultimo.focus();
+    expect(tab(false)).toBe(false);
+    expect(document.activeElement).toBe(primero);
+    expect(tab(true)).toBe(false);
+    expect(document.activeElement).toBe(ultimo);
+  });
+
+  it("lo que la hoja de estilos esconde no cuenta: con el QR guardado, Mayúsculas y Tab van al último que se ve", async () => {
+    const sala = await abrir(), qr = sala.querySelector<HTMLElement>(".sala-qr") as HTMLElement;
+    const seVen = [...sala.querySelectorAll("button")].filter((b) => !qr.contains(b)), primero = seVen[0] as HTMLElement;
+    expect(qr.querySelectorAll("button").length).toBeGreaterThan(0);
+    const hoja = document.createElement("style");
+    hoja.textContent = ".sala-qr { display: none }";
+    document.head.append(hoja);
+    primero.focus();
+    const siguio = primero.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }));
+    hoja.remove();
+    expect(siguio).toBe(false);
+    expect(document.activeElement).toBe(seVen[seVen.length - 1]);
+  });
+
+  it("al cerrarla la página ya está encendida cuando el foco vuelve al botón que la abrió", async () => {
+    document.body.insertAdjacentHTML("beforeend", '<main><button id="btn-sala">Ver la lista en grande</button></main>');
+    const { cuidarLoTapado } = await import("./lo-tapado"), soltar = cuidarLoTapado();
+    const b = document.getElementById("btn-sala") as HTMLElement, pagina = b.parentElement as HTMLElement;
+    b.focus();
+    const sala = await abrir();
+    expect(pagina.hasAttribute("inert")).toBe(true);
+    const alVolver: boolean[] = [];
+    b.addEventListener("focus", () => alVolver.push(pagina.hasAttribute("inert")));
+    sala.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
+    expect(alVolver).toEqual([false]);
+    soltar();
+  });
+});
+
 describe("la lista en grande se manda al grupo", () => {
   it("Mandar al grupo, con el ícono de compartir, abre WhatsApp Web con el mensaje y el enlace de la lista", async () => {
     const sala = await abrir();

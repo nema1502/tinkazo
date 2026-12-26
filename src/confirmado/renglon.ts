@@ -28,8 +28,8 @@ const hayOtraCosa = (): boolean =>
 /** Con menos alto que esto, el renglón taparía a quien ganó. */
 export const ALTO_MINIMO = 600;
 
-/** El resultado se cerró y no queda nada pendiente. Con el resultado en duda, lo que toca es revisarlo. */
-const seCerroBien = (): boolean => app.frozen !== null && app.drawn !== null && app.drawn.noCoincide !== true && !sinGrabar() && !hayOtraCosa();
+/** El resultado se cerró y no queda nada pendiente, tampoco un premio por sortear de nuevo. Con el resultado en duda, lo que toca es revisarlo. */
+const seCerroBien = (): boolean => app.frozen !== null && app.drawn !== null && app.drawn.noCoincide !== true && !app.drawn.ausentes?.length && !sinGrabar() && !hayOtraCosa();
 
 /** El que está puesto: de qué sorteo y de quién es, y cómo se escribe de nuevo si cambia el idioma. */
 let puesto: { sorteo: unknown; persona: string; escribir: () => void } | null = null, oyendo = false;

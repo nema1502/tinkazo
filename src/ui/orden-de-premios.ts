@@ -28,28 +28,13 @@ export function ordenDeMuestra(total: number, prize: string): number[] {
   return total > 1 && premiosDistintos(prize) ? orden.reverse() : orden;
 }
 
-let contado: { sello: object; comoSalen: boolean } | null = null;
-/**
- * Con la pantalla del mundo los premios se cuentan en el orden en que salen: el primero que se sortea es el 1. Sin ella, por su lugar
- * en lo sellado. Lo miran la espera, la tarjeta del juego, la escena de quien ganó y la barra de lo que sigue, y se decide una vez por
- * sorteo: si esa pantalla llega o se va a la mitad, el número no cambia entre un premio y el que sigue.
- */
-export function seCuentaComoSalen(sello: object | null): boolean {
-  const ahora = typeof document !== "undefined" && document.body?.dataset?.mundo === "1";
-  if (!sello) return ahora;
-  if (contado?.sello !== sello) contado = { sello, comoSalen: ahora };
-  return contado.comoSalen;
-}
-/** El número de un premio, contando desde uno: `va` es el orden en que sale, y `lugar`, el suyo en lo sellado. */
-export const numeroDelPremio = (sello: object | null, va: number, lugar: number): number => (seCuentaComoSalen(sello) ? va : lugar);
-
 const cuantosSon = (grupos: readonly Iguales[]): number => grupos.reduce((s, g) => s + g.son, 0);
 const enLinea = (premios: readonly string[], mas: number, idioma: string): string =>
   new Intl.ListFormat(idioma, { type: "conjunction" }).format(mas ? [...premios, `${mas} ${idioma === "es" ? "más" : "more"}`] : premios);
 
 /**
- * Los premios en una línea, del primero que sale al último: «Termo, Polera y Bici». El texto sellado los numera al revés de como
- * salen, y leerlo en la espera contradice lo que dice la tecla. Los iguales que salen seguidos van una vez, con cuántos son. Un
+ * Los premios en una línea, del primero que sale al último: «Termo, Polera y Bici». Va sin números: cuenta lo que
+ * viene, y el mayor, el 1, queda para el final. Los iguales que salen seguidos van una vez, con cuántos son. Un
  * texto sin lugares queda como está.
  */
 export function premiosEnElOrdenQueSalen(prize: string, idioma: string): string {
@@ -98,16 +83,15 @@ function enElOrdenQueSalen(prize: string): Iguales[] | null {
 }
 
 /**
- * Los premios de las bases, cada uno en su renglón y con su número, del primero que sale al último: «Premio 1: Termo». En una sola
- * línea, un premio que ya trae una coma o una «y» no dejaba saber dónde termina y cuántos son. El número es el que dice la pantalla
- * (`numeroDelPremio`). `null` si el texto no trae lugares: un solo premio va como está. También con la lista corta de un sorteo cuyos
+ * Los premios de las bases, cada uno en su renglón y con su número, del 1 para abajo: «Premio 1: Bici». El número es su lugar en lo sellado,
+ * el mismo de la ventana de los premios, y el 1 es el mayor. En una sola línea, un premio que ya trae una coma o una «y» no dejaba saber
+ * dónde termina y cuántos son. `null` si el texto no trae lugares: un solo premio va como está. También con la lista corta de un sorteo cuyos
  * nombres este aparato no tiene: ahí hay premios sin nombre y otros que ya son un número, y las bases llevan lo sellado, letra por letra.
  */
-export function renglonesDePremios(sello: object | null, prize: string, molde: string): string[] | null {
+export function renglonesDePremios(prize: string, molde: string): string[] | null {
   const lugares = lugaresDeMeta(prize);
   if (!lugares || (leerListaCorta(prize) && !susEnteros(prize))) return null;
-  return ordenDeMuestra(lugares.length, prize).map((k, i) =>
-    molde.replace("{n}", String(numeroDelPremio(sello, i + 1, lugares[k]?.lugar ?? k + 1))).replace("{premio}", () => lugares[k]?.premio ?? ""));
+  return lugares.map(({ lugar, premio }) => molde.replace("{n}", String(lugar)).replace("{premio}", () => premio));
 }
 
 /**

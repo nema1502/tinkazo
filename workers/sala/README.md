@@ -376,7 +376,7 @@ La configuración no secreta vive en `wrangler.toml`:
 esta carpeta con:
 
 ```bash
-npx wrangler@4 secret put POLLAR_SECRETO
+npx wrangler@4.160.0 secret put POLLAR_SECRETO
 ```
 
 La llave privada de verdad se genera con `scripts/campana-firmar.mjs`, vive fuera del repositorio y nunca se manda al Worker.
@@ -838,7 +838,7 @@ Variables en `wrangler.toml`: `ACTIVAR_AL_PAGAR = "1"`, `COMISION_PB = "200"`, `
 `COSTO_PREMIO = ""` y `COSTO_RETIRO_ANTES = ""` (vacías, un solo costo. Con la segunda escrita, un pago que llegó con el costo de antes
 también alcanza, ver Cambiar un costo en `docs/operacion.md`),
 `COMISION_CUENTA` (en el archivo está vacía y la activación queda apagada: al desplegar se escribe la de `VITE_COMISION_CUENTA`
-del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
+del sitio) y `PORTERO_URL = "https://pm.tinkazo.app"`. Secretos, con `npx wrangler@4.160.0 secret put`: `CAMPANAS_LLAVE_AUTO` (la llave
 privada Ed25519 de la activación automática, 32 bytes en hexadecimal), `SALA_SECRETO` (el mismo secreto que carga el portero, de 32 caracteres o más) y
 `POLLAR_SECRETO` (ya existe). Quien tenga la llave automática puede firmar campañas: vive solo como secreto de Cloudflare, y lo único que la
 mueve es una comisión pagada. `CORTE_CUENTAS_MS` no va en el archivo: se pasa una vez, con `--var`, para guardar el dato
@@ -1111,12 +1111,12 @@ Cuentas de una feria (estimaciones, no medidas): 300 nombres son unos 300 pedido
 ```bash
 # En local (workerd, sin tocar Cloudflare). VIDA_PRUEBA_MS acorta la vida de la sala. La prueba principal tarda más de un minuto,
 # así que la sala tiene que vivir más que eso: diez minutos.
-npx wrangler@4 dev --port 8792 --var VIDA_PRUEBA_MS:600000
+npx wrangler@4.160.0 dev --port 8792 --var VIDA_PRUEBA_MS:600000
 node probar.mjs http://127.0.0.1:8792            # unos 50 chequeos (con la llave de cada celular y el tope por conexión); crea tres salas y no deja ninguna
 node probar.mjs http://127.0.0.1:8792 --cupos    # el tope de 30 salas por hora (queda guardado: para repetirlo, otra carpeta con --persist-to o esperar una hora)
 node probar.mjs http://127.0.0.1:8792 --tope     # 400 nombres por sala: unos dos minutos
 # La alarma que borra la sala sola se prueba aparte, con una vida corta (conviene un Worker nuevo, por el cupo de salas por hora):
-npx wrangler@4 dev --port 8792 --var VIDA_PRUEBA_MS:4000
+npx wrangler@4.160.0 dev --port 8792 --var VIDA_PRUEBA_MS:4000
 node probar.mjs http://127.0.0.1:8792 --alarma
 ```
 
@@ -1131,7 +1131,7 @@ desde la raíz del repositorio, `node scripts/campana-firmar.mjs --nueva-llave-p
 y la privada en la prueba:
 
 ```bash
-npx wrangler@4 dev --var VIDA_PRUEBA_MS:600000 --var LLAVE_CAMPANAS_PRUEBA:<pública>
+npx wrangler@4.160.0 dev --var VIDA_PRUEBA_MS:600000 --var LLAVE_CAMPANAS_PRUEBA:<pública>
 CAMPANA_LLAVE_PRUEBA=<privada> node probar.mjs http://127.0.0.1:8792
 ```
 
@@ -1176,7 +1176,7 @@ no aplican`), y si no aplicó ninguna de la forma vieja lo avisa con `ATENCION`:
 almacén de antes de Tus campañas.
 
 Hace falta un wrangler a mano. Se busca en `WRANGLER_JS`, en `node_modules` del repositorio y, por último, en la memoria de npx de
-la máquina (se corre con `node`, sin instalar nada global). Si no hay, `npx wrangler@4 --version` una vez lo deja en esa memoria.
+la máquina (se corre con `node`, sin instalar nada global). Si no hay, `npx wrangler@4.160.0 --version` una vez lo deja en esa memoria.
 El almacén y las salidas quedan en `.wrangler/prueba-local/`, que git ignora.
 
 ## Limitaciones conocidas de esta versión
@@ -1197,14 +1197,14 @@ Unir un pedido a `main` publica el sitio en el momento. La sala, en cambio, se p
 
 Una función que ya tiene su orden escrito lo sigue: los perfiles (más arriba, en esta guía) y el cobro del evento (`docs/operacion.md`) se prenden primero en la sala y después en el sitio. En el sitio, prender algo puede ser unir un pedido o poner su variable en Vercel y publicar de nuevo: los dos cuentan como publicar el sitio. Una pestaña que ya estaba abierta sigue con el sitio viejo hasta que se recarga. Unir un pedido al sitio no espera a que termine una campaña en curso: el sitio se publica igual, y la campaña sigue contra la sala que ya estaba publicada, que no se reinicia. Por eso el sitio nuevo tiene que andar contra esa sala (orden 1).
 
-En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `npx wrangler@4 deploy --dry-run`. Cada paso que sigue dice qué orden usó.
+En los dos órdenes, antes de publicar la sala: la palabra expresa del dueño, `node workers/sala/prueba-local/correr.mjs --completo`, `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>` y `node workers/sala/prueba-local/armado.mjs`, que la arma en seco con su `wrangler.toml` de verdad y mira que no lleve nada de prueba ni un secreto. Los tres los corre el ensayo con un botón, si se le da el commit de la sala publicada (`docs/operacion.md`, El ensayo antes de publicar el portero o la sala). Cada paso que sigue dice qué orden usó.
 
 Los pasos del Worker, en cualquiera de los dos órdenes, son:
 
 ```bash
 # 1. El Worker, desde esta carpeta, con la sesión de wrangler login de la cuenta de Tinkazo.
 #    s.tinkazo.app es un dominio propio del Worker: el despliegue crea el registro DNS y el certificado.
-npx wrangler@4 deploy
+npx wrangler@4.160.0 deploy
 # 2. Probarlo contra producción (crea dos salas y las cierra o vencen solas):
 node probar.mjs https://s.tinkazo.app
 ```
@@ -1246,9 +1246,9 @@ Publicar necesita la palabra expresa del dueño. Ventana: sin ninguna campaña e
 1. **El sitio primero.** Contra el servidor de hoy, el sitio nuevo se porta bien: una vez por pestaña le pregunta a la sala si tiene Tus campañas (`POST /v1/mis-campanas` con `{}` y exige `400 forma` con permisos de origen) y, si no la tiene, no muestra las líneas, los enlaces ni los botones de Tus campañas. Una pestaña abierta antes del sitio nuevo necesita recargar.
 2. **Las variables de `wrangler.toml`, todas a la vez.** `TUS_CAMPANAS = "1"` y `CORREO_TOMA = "1"` van juntas (ver arriba). `CORREO_VERSION = "1"` (el correo a quien gana, versión siempre cierta), `CORREO_MARCA = "0"` (la marca de correo confirmado, apagada) y `CORREO_GANADORAS = "1"`. Ningún secreto nuevo. Esta rama trae además la caché de 2 segundos de `cache.ts`, que no tiene variable: se publica con el código.
 3. **Antes de publicar, la privacidad.** La página de términos (`terminos.html`, en español y en inglés) y `docs/architecture.md` (D-26) dicen que el servidor guarda la cuenta de quien organiza junto con el texto firmado de su campaña hasta 30 días después del sorteo, también antes de que exista la sala. Salen con el sitio, que va primero. No se publica el servidor si esos textos no están en producción.
-4. **Sin gastar nada.** `pnpm test`; `node workers/sala/prueba-local/correr.mjs --completo`; `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>`; y `npx wrangler@4 deploy --dry-run`.
-5. **Publicar y comprobar.** `npx wrangler@4 deploy` desde esta carpeta reinicia los objetos y corta los sockets de las pantallas, que reconectan o sondean. Después: el estado de la campaña de hoy contesta como antes; `POST /v1/mis-campanas` con `{}` da `400 forma` y con una sesión sin forma de sesión de tres partes da `401` sin llamar a nadie; una sesión de tres partes y falsa da `401 sesion` (prueba que `Cupos` arrancó con las tablas nuevas); `POST /v1/activar` con `{}` da `400 forma`. La caché: dos `GET campana/estado` seguidos sin pase ni token (el segundo trae `Cache-Control: public, max-age=2`), que con token no se guarde, y que `GET campana/resultado` sin resultado conteste `404` con `no-store` y apenas haya resultado conteste `200`. Una sola prueba real con la sesión del dueño: listar. Esa prueba es también la que confirma que la sesión del proveedor tiene tres partes, que `formaDeToken` todavía no da por sabido: si contesta `401 sesion`, Tus campañas no anda para nadie, la publicación no se da por buena y se vuelve atrás (paso 7).
-6. **El correo de la toma, de verdad, antes de dar por buena la publicación.** Con la cuenta del dueño y una campaña de prueba con la sala abierta, Usar en esta compu desde otro navegador (o una ventana privada): tiene que llegar a la casilla de esa cuenta el correo "Tu campaña de ... se abrió en otra compu", con la hora de la campaña. Si contesta `503 apagada`, o el correo no llega en unos minutos, mirar el registro con `npx wrangler@4 tail` (`tus-campanas` con `sin-correo-de-toma`, o `correo-toma` con su código) y no dar por buena la publicación hasta que llegue.
-7. **Volver atrás** (`npx wrangler@4 rollback`) deja huecos, y se dicen: el código viejo ignora `eventos_sellados`, así que un evento ya sellado se puede reabrir con el token de su sala mientras tanto; lo que se tomó no se devuelve (la compu que perdió su token por una toma no lo recupera, y un token entregado sigue valiendo porque la huella quedó escrita); y una pestaña que ya preguntó que la sala tenía Tus campañas ofrece Usar en esta compu contra una ruta que ya no existe hasta que recargue (la falla se dice en la misma tarjeta, no se pierde nada). Apagar con `TUS_CAMPANAS = "0"` también es publicar otra vez, con el mismo corte de sockets: no se hace con una campaña abierta.
+4. **Sin gastar nada.** `pnpm test`; `node workers/sala/prueba-local/correr.mjs --completo`; `node workers/sala/prueba-local/almacen-viejo.mjs --desde <lo publicado>`; y `node workers/sala/prueba-local/armado.mjs`.
+5. **Publicar y comprobar.** `npx wrangler@4.160.0 deploy` desde esta carpeta reinicia los objetos y corta los sockets de las pantallas, que reconectan o sondean. Después: el estado de la campaña de hoy contesta como antes; `POST /v1/mis-campanas` con `{}` da `400 forma` y con una sesión sin forma de sesión de tres partes da `401` sin llamar a nadie; una sesión de tres partes y falsa da `401 sesion` (prueba que `Cupos` arrancó con las tablas nuevas); `POST /v1/activar` con `{}` da `400 forma`. La caché: dos `GET campana/estado` seguidos sin pase ni token (el segundo trae `Cache-Control: public, max-age=2`), que con token no se guarde, y que `GET campana/resultado` sin resultado conteste `404` con `no-store` y apenas haya resultado conteste `200`. Una sola prueba real con la sesión del dueño: listar. Esa prueba es también la que confirma que la sesión del proveedor tiene tres partes, que `formaDeToken` todavía no da por sabido: si contesta `401 sesion`, Tus campañas no anda para nadie, la publicación no se da por buena y se vuelve atrás (paso 7).
+6. **El correo de la toma, de verdad, antes de dar por buena la publicación.** Con la cuenta del dueño y una campaña de prueba con la sala abierta, Usar en esta compu desde otro navegador (o una ventana privada): tiene que llegar a la casilla de esa cuenta el correo "Tu campaña de ... se abrió en otra compu", con la hora de la campaña. Si contesta `503 apagada`, o el correo no llega en unos minutos, mirar el registro con `npx wrangler@4.160.0 tail` (`tus-campanas` con `sin-correo-de-toma`, o `correo-toma` con su código) y no dar por buena la publicación hasta que llegue.
+7. **Volver atrás** (`npx wrangler@4.160.0 rollback`) deja huecos, y se dicen: el código viejo ignora `eventos_sellados`, así que un evento ya sellado se puede reabrir con el token de su sala mientras tanto; lo que se tomó no se devuelve (la compu que perdió su token por una toma no lo recupera, y un token entregado sigue valiendo porque la huella quedó escrita); y una pestaña que ya preguntó que la sala tenía Tus campañas ofrece Usar en esta compu contra una ruta que ya no existe hasta que recargue (la falla se dice en la misma tarjeta, no se pierde nada). Apagar con `TUS_CAMPANAS = "0"` también es publicar otra vez, con el mismo corte de sockets: no se hace con una campaña abierta.
 
 Corre en el plan gratis de Workers. Cada dirección puede crear pocas salas por hora (`Cupos`), y si alguna vez hiciera falta cuidar el cupo diario de la cuenta, la regla de límite de Cloudflare delante de `s.tinkazo.app` es lo que sirve.

@@ -372,6 +372,41 @@ describe("'Pagar premio' para quien organiza", () => {
   });
 });
 
+describe("quien ganó y no está (#744)", () => {
+  it("su fila no va, salvo que ya esté pagada: ese pago se tiene que ver", async () => {
+    const quedan = vi.fn(), { raiz } = montar({ lector: lectorFalso({ [A]: PAGADO }).lector, fuera: (k) => k < 2, alRepasar: quedan });
+    await esperar(raiz);
+    await vi.waitFor(() => expect(filas(raiz).map((f) => f.dataset.puesto)).toEqual(["0", "2", "3"]));
+    expect(estado(filas(raiz)[0] as HTMLElement)).toBe("Pagado");
+    expect(raiz.querySelector(".gan-resumen")?.textContent).toBe("Pagados: 1 de 2");
+    expect(quedan).toHaveBeenLastCalledWith(true);
+  });
+
+  it("si su pago se está mandando o quedó en duda su fila sigue, y si no, sale con el formulario cerrado", async () => {
+    const no = new Set<number>(), enUso = new Set<number>([1]), enDuda = new Set<number>([2]);
+    const pagar = Object.assign((_f: { puesto: number }, caja: HTMLElement) => void caja.append("abierto"), {
+      enUso: (f: { puesto: number }) => enUso.has(f.puesto),
+      sinConfirmar: async (f: { puesto: number }) => enDuda.has(f.puesto),
+    });
+    const { raiz, panel } = montar({ fuera: (k) => no.has(k), pagar });
+    await esperar(raiz);
+    const [a, b] = filas(raiz) as [HTMLElement, HTMLElement];
+    for (const f of [a, b]) f.querySelector<HTMLButtonElement>(".gan-pagar")?.click();
+    for (const k of [0, 1, 2]) no.add(k);
+    panel.repasar();
+    expect(filas(raiz).map((f) => f.dataset.puesto)).toEqual(["1", "2", "3"]);
+    expect([a.querySelector(".gan-pago")?.textContent, b.querySelector(".gan-pago")?.textContent]).toEqual(["", "abierto"]);
+    expect([0, 1, 2, 3].filter((k) => panel.conPago(k))).toEqual([1, 2]);
+    // Terminó sin pagar: ahora sí sale. Y si aparece, vuelve a su lugar.
+    enUso.clear();
+    panel.repasar();
+    expect(filas(raiz).map((f) => f.dataset.puesto)).toEqual(["2", "3"]);
+    no.clear();
+    panel.repasar();
+    expect(filas(raiz).map((f) => f.dataset.puesto)).toEqual(["0", "1", "2", "3"]);
+  });
+});
+
 describe("el idioma y los datos de afuera", () => {
   it("al cambiar a inglés, todo el panel cambia", async () => {
     const { raiz } = montar({ lector: lectorFalso({ [A]: PAGADO }).lector, pagar: () => undefined });

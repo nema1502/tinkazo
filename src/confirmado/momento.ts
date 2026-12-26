@@ -9,6 +9,7 @@ import "./momento.css";
 import type { Clave } from "../personajes/clave";
 import { pedirRetratos, type OpcionesDeRetrato } from "../personajes/retrato";
 import { figuraSvg } from "../personajes/svg";
+import { soltarAlTerminar } from "../sonidos/suelta";
 import { salidaDeEfectos } from "../sound";
 import { adorno, boton, foto, h, llama, pin } from "./dibujos";
 import type { Manera } from "./estado";
@@ -55,6 +56,7 @@ function suena(cual: Sonido, volumen: number): void {
   v.gain.value = volumen;
   fuente.connect(v).connect(s.out);
   fuente.start();
+  soltarAlTerminar(s.ctx, v, s.ctx.currentTime + b.duration);
 }
 
 const enLaCompu = (): boolean => matchMedia("(min-width: 700px) and (min-height: 481px)").matches;

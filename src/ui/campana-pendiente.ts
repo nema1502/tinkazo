@@ -4,6 +4,7 @@ import { DIRECCION_DE_LA_CAMPANA, direccionDelPanel } from "../campana/direccion
 import { cuentaConectada } from "../campana/en-curso";
 import { TEXTOS_SALA_CAMPANA } from "../campana/textos-sala";
 import { getLang, onLangChange } from "../i18n";
+import { irAPagina } from "../se-va";
 
 /**
  * La campaña por activar, vista desde el modo Prueba: quien la armó vuelve con la dirección sin nada y la pestaña cae en
@@ -101,7 +102,7 @@ export function avisarEnPrueba(): void {
   const deps: DepsDelAviso = {
     almacen,
     tx: (clave) => TEXTOS_SALA_CAMPANA[getLang()][clave] ?? clave,
-    ir: (direccion) => location.assign(direccion),
+    ir: irAPagina,
     consulta: location.search,
     cuenta: cuentaConectada,
   };

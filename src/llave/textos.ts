@@ -403,9 +403,9 @@ const EN: Record<keyof typeof ES, string> = {
   llYaNoUsoLinea: "Choose your Google account. This device won't run draws anymore. The draws you already ran don't change. You will need to sign in again on your other devices.",
   llYaNoUsoLineaOtro: "Choose your Google account. That device won't run draws anymore. The draws you already ran don't change. You will need to sign in again on your other devices.",
   llYaNoUsoHecho: "Done. That device can't run draws anymore.",
-  llGrabarArchivado: "The winner is out and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.",
-  llGrabarPorServicio: "The winner is out and won't change. Tinkazo saves this draw without asking you for anything. Try again in a moment.",
-  llGrabarMasTarde: "The winner is out and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.",
+  llGrabarArchivado: "The winner is set and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.",
+  llGrabarPorServicio: "The winner is set and won't change. Tinkazo saves this draw without asking you for anything. Try again in a moment.",
+  llGrabarMasTarde: "The winner is set and won't change. We couldn't save the draw yet. It stays in My draws so you can save it later.",
   llGrabarTarda: "This is taking longer than usual. Keep this screen open.",
 };
 

@@ -427,6 +427,28 @@ describe("el toque de Sellar la lista con la llave de quien organiza", () => {
   });
 });
 
+describe("con el foco en la tecla, que mientras está apagada lo guarda el lugar donde vive", () => {
+  it("con la llave perdida, el foco va a Preparar esta compu, que es lo que lo resuelve", async () => {
+    await conLaCuentaDeEsteAparato();
+    h.desenlace = { tipo: "fallo", fallo: "F5b-perdida" };
+    await paginaQuieta("llave");
+    const { queSeOiga } = await import("./se-oye");
+    const soltar = queSeOiga();
+    try {
+      $("btn-freeze").focus();
+      const pasos: string[] = [];
+      $("tecla").addEventListener("focus", () => pasos.push("tecla"));
+      await tocarSellar({ llavePreparada: true });
+      expect(pasos, "mientras estuvo apagada, el foco lo guardó su lugar").toEqual(["tecla"]);
+      // El lugar deja de recibir el foco cuando el toque terminó de verdad.
+      await vi.waitFor(() => expect($("tecla").hasAttribute("tabindex")).toBe(false));
+      expect(document.activeElement?.textContent).toBe("Preparar esta compu");
+    } finally {
+      soltar();
+    }
+  });
+});
+
 describe("con el ingreso propio y la sesión propia, como en producción", () => {
   const PROPIA = { address: `tk:${"a".repeat(64)}`, label: "Tinkazo" };
 

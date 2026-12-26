@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { app } from "../state";
 import { TEXTOS_PAGOS } from "./pagos-textos";
-import { mostrarPagosDelResultado } from "./pagos-resultado";
+import { mirarQuienesNoEstan, mostrarPagosDelResultado } from "./pagos-resultado";
+import { activoDePagos } from "../stellar/pagos";
+import { CAMBIO_QUIEN_NO_ESTA, loDe, lugaresPorSortear, marcarQuienNoEsta, sePuedeMarcar } from "./quien-no-esta";
 
 const cuenta = (): string => Keypair.random().publicKey();
 /** La ronda de quicknet que nace ahora (la primera nació el 23 de agosto de 2023 y sale una cada 3 segundos). */
@@ -97,6 +99,59 @@ describe("el panel de ganadores en el resultado", () => {
     // Sin sesión abierta, es de solo lectura.
     expect(caja().querySelector(".gan-pagar")).toBeNull();
     expect(caja().querySelector(".gan-titulo")?.textContent).toBe("Ganadores y premios");
+  });
+
+  it("marcar que alguien no está saca su fila sin armar el panel de nuevo: lo abierto en otra sigue, y si aparece vuelve (#744)", async () => {
+    vi.stubEnv("VITE_PAGOS", "1");
+    sortear([cuenta(), cuenta(), "Ana", "Beto", "Caro"], [0, 1]);
+    mostrarPagosDelResultado();
+    await vi.waitFor(() => expect(caja().textContent).not.toContain("Consultando"));
+    const puestos = (): (string | undefined)[] => [...caja().querySelectorAll<HTMLElement>(".gan-fila")].map((f) => f.dataset.puesto);
+    const abierto = document.createElement("input");
+    abierto.value = "12";
+    caja().querySelector('[data-puesto="1"] .gan-pago')?.append(abierto);
+    marcarQuienNoEsta(0);
+    mirarQuienesNoEstan();
+    expect(puestos()).toEqual(["1"]);
+    expect(caja().querySelector(".gan-resumen")?.textContent).toBe("Pagados: 0 de 1");
+    expect([abierto.isConnected, abierto.value]).toEqual([true, "12"]);
+    marcarQuienNoEsta(0);
+    mirarQuienesNoEstan();
+    expect([puestos(), abierto.isConnected]).toEqual([["0", "1"], true]);
+    // Sin nadie más a quien pagarle, el panel no se ve. Si alguien aparece, vuelve.
+    marcarQuienNoEsta(0);
+    marcarQuienNoEsta(1);
+    mirarQuienesNoEstan();
+    expect([puestos(), caja().style.display]).toEqual([[], "none"]);
+    marcarQuienNoEsta(1);
+    mirarQuienesNoEstan();
+    expect([puestos(), caja().style.display]).toEqual([["1"], "block"]);
+    // Al volver a armarse (se recargó con alguien marcado), igual.
+    mostrarPagosDelResultado();
+    expect(puestos()).toEqual(["1"]);
+  });
+
+  it("un premio ya pagado no se puede volver a sortear: se avisa en cuanto se sabe, también si ya lo habían marcado (#744)", async () => {
+    vi.stubEnv("VITE_PAGOS", "1");
+    const [gana, sinPagar, paga] = [cuenta(), cuenta(), cuenta()] as [string, string, string], activo = activoDePagos("testnet");
+    vi.stubEnv("VITE_PAGOS_CUENTAS", paga);
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => (!String(url).includes(`/accounts/${gana}/`) ? new Response("{}", { status: 404 }) : new Response(JSON.stringify({ _embedded: { records: [{
+      type: "payment", paging_token: "1", transaction_successful: true, asset_type: "credit_alphanum4", asset_code: activo.code, asset_issuer: activo.issuer, from: paga, to: gana, amount: "50.0000000",
+      transaction_hash: "ab".repeat(32), created_at: new Date().toISOString(), transaction: { successful: true, memo_type: "text", memo: "tk:premio:777:0" },
+    }] } })))));
+    sortear([gana, sinPagar, "Ana", "Beto", "Caro"], [0, 1]);
+    const oye = vi.fn();
+    document.addEventListener(CAMBIO_QUIEN_NO_ESTA, oye);
+    marcarQuienNoEsta(0);
+    mostrarPagosDelResultado();
+    expect(lugaresPorSortear()).toEqual([0]);
+    await vi.waitFor(() => expect(caja().querySelector('[data-puesto="0"] .gan-est')?.textContent).toBe("Pagado"));
+    expect([lugaresPorSortear(), sePuedeMarcar(0), loDe(0)]).toEqual([[], false, "Su premio ya se pagó o se está pagando."]);
+    // Quien todavía no cobró se marca como siempre.
+    expect([sePuedeMarcar(1), loDe(1)]).toEqual([true, ""]);
+    // Un aviso por la marca y uno por el pago: la página se vuelve a pintar una vez.
+    expect(oye).toHaveBeenCalledTimes(2);
+    document.removeEventListener(CAMBIO_QUIEN_NO_ESTA, oye);
   });
 
   it("un sorteo de hace más de siete días, sin pago, aparece Vencido", async () => {

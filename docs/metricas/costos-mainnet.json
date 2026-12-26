@@ -2,13 +2,13 @@
   "red": "mainnet",
   "nota": "Lo que costó cada sorteo, contado desde las transacciones públicas de la red. Sin cuentas, listas ni nombres: salen el camino, los hashes de las dos transacciones, las comisiones que cobró la red (en stroops, 10 000 000 stroops son 1 XLM), los créditos del proveedor de billeteras por la regla de abajo y la hora. Los créditos no están en la red: salen de la regla.",
   "corte": {
-    "ledger": 66121853,
-    "cerroEn": "2026-12-22T00:50:58Z"
+    "ledger": 66187098,
+    "cerroEn": "2026-12-25T19:28:54Z"
   },
   "fuente": {
     "horizon": true,
     "cuentasLeidas": 4,
-    "transaccionesLeidas": 63,
+    "transaccionesLeidas": 68,
     "caminosDePrueba": false
   },
   "regla": {
@@ -20,44 +20,44 @@
   "comprobaciones": {
     "ok": true,
     "detalle": [
-      "ok CANQLUVT: 25 sellos leídos, los mismos que tiene el contrato (numerados por orden de llegada)",
+      "ok CANQLUVT: 27 sellos hasta el corte, y los leídos son los mismos que tiene el contrato (numerados por orden de llegada)",
       "ok los sellos y los sorteos se enlazan sin repetidos ni sorteos antes de su ronda"
     ]
   },
   "porCamino": {
     "passkey": {
-      "sorteos": 0,
-      "conSorteo": 0,
-      "desde": null,
-      "hasta": null,
-      "medianaComisionSelloStroops": null,
-      "medianaComisionSorteoStroops": null,
-      "medianaComisionTotalStroops": null,
-      "creditosSobre": 0,
-      "medianaCreditosSello": null,
-      "medianaCreditosSorteo": null,
-      "medianaCreditos": null,
-      "medianaDolaresDeCreditos": null,
-      "sorteosSinCreditosEnElSorteo": 0,
+      "sorteos": 2,
+      "conSorteo": 2,
+      "desde": "2026-12-24T02:56:14Z",
+      "hasta": "2026-12-24T03:03:49Z",
+      "medianaComisionSelloStroops": 807713,
+      "medianaComisionSorteoStroops": 676164,
+      "medianaComisionTotalStroops": 1483876,
+      "creditosSobre": 2,
+      "medianaCreditosSello": 0,
+      "medianaCreditosSorteo": 0,
+      "medianaCreditos": 0,
+      "medianaDolaresDeCreditos": 0,
+      "sorteosSinCreditosEnElSorteo": 2,
       "sinSortear": 0,
       "sorteoSinLeer": 0,
       "sorteoSinDato": 0,
       "sorteosDeOtraCuenta": 0,
       "regimenes": {
         "servicio": {
-          "sorteos": 0,
-          "conSorteo": 0,
-          "desde": null,
-          "hasta": null,
-          "medianaComisionSelloStroops": null,
-          "medianaComisionSorteoStroops": null,
-          "medianaComisionTotalStroops": null,
-          "creditosSobre": 0,
-          "medianaCreditosSello": null,
-          "medianaCreditosSorteo": null,
-          "medianaCreditos": null,
-          "medianaDolaresDeCreditos": null,
-          "sorteosSinCreditosEnElSorteo": 0
+          "sorteos": 2,
+          "conSorteo": 2,
+          "desde": "2026-12-24T02:56:14Z",
+          "hasta": "2026-12-24T03:03:49Z",
+          "medianaComisionSelloStroops": 807713,
+          "medianaComisionSorteoStroops": 676164,
+          "medianaComisionTotalStroops": 1483876,
+          "creditosSobre": 2,
+          "medianaCreditosSello": 0,
+          "medianaCreditosSorteo": 0,
+          "medianaCreditos": 0,
+          "medianaDolaresDeCreditos": 0,
+          "sorteosSinCreditosEnElSorteo": 2
         },
         "organizadora": {
           "sorteos": 0,
@@ -178,6 +178,26 @@
         }
       }
     }
+  },
+  "cuentasCreadas": [
+    {
+      "tx": "345142445ca6ebb4df44a1e6c6e564825cd09998f1fd431ad17a7ea2ef92d235",
+      "comisionStroops": 1596087,
+      "creadaEn": "2026-12-20T13:45:06Z"
+    }
+  ],
+  "intentosFallidos": {
+    "aclaracion": "Un sello o un sorteo que falla también paga comisión. Se buscan entre todo lo que pagaron las cuentas del servicio y van acá, fuera de las medianas.",
+    "cuantos": 1,
+    "comisionStroops": 5478,
+    "lista": [
+      {
+        "funcion": "seal",
+        "tx": "97a9225c53fc6b30609c9050d76cbbe5f712946bc3d549873ecaf93a06185e8b",
+        "comisionStroops": 5478,
+        "cuando": "2026-11-14T01:39:17Z"
+      }
+    ]
   },
   "sorteos": [
     {
@@ -679,6 +699,46 @@
       "quienSortea": "servicio",
       "selladoEn": "2026-12-19T01:54:16Z",
       "sorteadoEn": "2026-12-19T01:55:56Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 26,
+      "camino": "passkey",
+      "motivo": "cuenta-de-contrato-desde-selladora",
+      "selloTx": "3b74d7b21fbc07ce3fec440cadd369d1987ab28a3190a0477fa2b06c6c1b6106",
+      "sorteoTx": "efa73d3731490d298079203f3a7119585005dfd5d6321b8b47d4ec8b6ee1d21d",
+      "comisionSelloStroops": 800872,
+      "comisionSorteoStroops": 682855,
+      "comisionTotalStroops": 1483727,
+      "creditos": {
+        "sello": 0,
+        "sorteo": 0,
+        "total": 0
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-24T02:54:34Z",
+      "sorteadoEn": "2026-12-24T02:56:14Z"
+    },
+    {
+      "contrato": "CANQLUVTYYZWHT2L75VDW27CWU2LKWB6EBK2AHSMHGIDRC5XSF2EVL3K",
+      "id": 27,
+      "camino": "passkey",
+      "motivo": "cuenta-de-contrato-desde-selladora",
+      "selloTx": "c002f786cfd8d155a682b7c43fb252aa4ccc996a474b6615c91ab8a2419bcd35",
+      "sorteoTx": "b34150dc8c0758982c2edb4a4df2b53a4ed355958b85a20ee4a77e36ae166e25",
+      "comisionSelloStroops": 814553,
+      "comisionSorteoStroops": 669472,
+      "comisionTotalStroops": 1484025,
+      "creditos": {
+        "sello": 0,
+        "sorteo": 0,
+        "total": 0
+      },
+      "estadoDelSorteo": "sorteado",
+      "quienSortea": "servicio",
+      "selladoEn": "2026-12-24T03:02:34Z",
+      "sorteadoEn": "2026-12-24T03:03:49Z"
     }
   ]
 }

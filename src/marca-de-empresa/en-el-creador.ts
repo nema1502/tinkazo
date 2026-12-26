@@ -5,6 +5,7 @@ import { huellaLogo, type Logo } from "../logo";
 import { guardarElDeAntes, sortearConMiMarca } from "./activa";
 import { DIRECCION_DE_SORTEAR, conIdiomaYTema } from "./direcciones";
 import { MAXIMO_DEL_LOGO_DE_MARCA, guardarMarca, leerMarca, marcaGuardada, type BasesDeMarca, type Marca } from "./marca";
+import { irAPagina } from "../se-va";
 
 /**
  * Lo que Tu marca le da a Crear campaña (docs/ux.md, "Tu marca"): con qué empieza una campaña nueva, el mismo editor del logo que la
@@ -66,7 +67,7 @@ function anotarElPrimero(campana: string | undefined, l: Logo): void {
 }
 
 export function marcaDelCreador(o: { demo: boolean; ir?: (direccion: string) => void }): MarcaDelCreador {
-  const ir = o.ir ?? ((d: string): void => location.assign(d));
+  const ir = o.ir ?? irAPagina;
   // Un logo puesto de cuando era para cualquier sorteo se ve también acá, sin pasar antes por la herramienta.
   if (!o.demo) guardarElDeAntes();
   const guardar: NonNullable<MarcaDelCreador["guardar"]> = ({ logo, ...cambio }, campana) => {

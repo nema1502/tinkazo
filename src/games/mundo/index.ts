@@ -142,9 +142,10 @@ export async function mundoShow(game: Game, nombres: string[], ganadores: readon
   if (reloj) {
     const visible = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
     document.addEventListener("visibilitychange", visible);
-    anotarCierre(cerrar);
-    alCerrar.push(() => document.removeEventListener("visibilitychange", visible), () => anotarCierre(null));
+    alCerrar.push(() => document.removeEventListener("visibilitychange", visible));
   }
+  anotarCierre(cerrar);
+  alCerrar.push(() => anotarCierre(null));
   let antes = 0;
   const repartidor = new Repartidor();
   const cuadro = (now: number): void => {

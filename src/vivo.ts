@@ -4,6 +4,7 @@ import { fijarElTema } from "./tema-forzado";
 import { bajarLoDemas } from "./juntos/mundo/bajar";
 import { aLaDeSiempre } from "./juntos/mundo/camino";
 import { abrirVestibulo } from "./juntos/mundo/vestibulo";
+import { recargarPagina, reemplazarPagina } from "./se-va";
 
 /**
  * El celular de quien sigue el sorteo, con la cara del mundo (#773, #775): `tinkazo.app/v/<id>#<clave>`. El enlace lo da la sala con la
@@ -30,7 +31,7 @@ requestAnimationFrame(() =>
       traer: () => import("./juntos/mundo/noche"),
       empezar: (m) => m.empezar(vestibulo, id, clave),
       sinRed: vestibulo.sinRed,
-      recargar: () => location.reload(),
-      aLaDeSiempre: () => location.replace(aLaDeSiempre(id, clave, location.search)),
+      recargar: recargarPagina,
+      aLaDeSiempre: () => reemplazarPagina(aLaDeSiempre(id, clave, location.search)),
     }), 0),
 );

@@ -409,7 +409,7 @@ describe("vistaDe: el final", () => {
     ["entrada", "seguir", "clSeguir", false],
     ["entrada-con-lista", "sellar", "freeze", true],
     ["sello", "sellar", "freeze", true],
-    ["sorteo", "sortear", "draw", true],
+    ["sorteo", "sortear", "grabReintentar", true],
   ] as const)("abierto para %s: la principal es %s y %s «Volver»", (para, accion, clave, conVolver) => {
     const vista = v({ activacion: "lista", proteccion: "lista", para: para as Para });
     expect(vista.final).toBe(true);

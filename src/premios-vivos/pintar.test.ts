@@ -172,10 +172,11 @@ describe("el premio en un lienzo", () => {
     // La que venía en camino llega igual, y no se pide dos veces.
     const otra = lienzo.cuandoLlegue("torta");
     llega();
-    expect(await otra).toBe(true);
+    await otra;
     expect(pedidas).toHaveLength(1);
     expect(lienzo.premioListo("torta")).toBe(true);
-    expect(await lienzo.cuandoLlegue("torta")).toBe(true);
+    await lienzo.cuandoLlegue("torta");
+    expect(pedidas).toHaveLength(1);
   });
 
   it("el plazo es uno solo desde que se la pidió: tres fotos seguidas no esperan tres veces", async () => {
@@ -197,8 +198,29 @@ describe("el premio en un lienzo", () => {
     }
   });
 
-  it("si la imagen falla, quien la espera sin plazo se entera", async () => {
-    termina = () => Promise.reject(new Error("sin red"));
-    expect(await lienzo.cuandoLlegue("bici")).toBe(false);
+  it("si la imagen falla, quien la espera sin plazo la espera igual: se pide otra vez hasta que llega, mientras su lugar siga en la página", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    try {
+      termina = () => Promise.reject(new Error("sin red"));
+      const aca = document.body.appendChild(document.createElement("canvas")), cerrado = document.createElement("canvas"), llego = vi.fn(), noVa = vi.fn();
+      void lienzo.cuandoLlegue("bici", aca).then(llego);
+      void lienzo.cuandoLlegue("torta", cerrado).then(noVa);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(pedidas.filter((src) => src.includes("/bici."))).toHaveLength(2);
+      termina = () => Promise.resolve();
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(llego).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(llego).toHaveBeenCalledTimes(1);
+      expect(lienzo.premioListo("bici")).toBe(true);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(noVa).not.toHaveBeenCalled();
+      expect(pedidas.filter((src) => src.includes("/torta."))).toHaveLength(1);
+      aca.remove();
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });

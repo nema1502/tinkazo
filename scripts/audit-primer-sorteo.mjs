@@ -8,14 +8,14 @@
  * acciones principales se ven y qué palabras técnicas hay a la vista:
  *
  * - `cuenta`: la portada → "Entrar y sortear gratis" → la cuenta de prueba → "Pegar lista" → un premio → "Sellar la lista" →
- *   esperar el número → "Lanzar el sorteo" → el ganador. Sella y sortea de
+ *   esperar el número → "Ver el juego" → el ganador. Sella y sortea de
  *   verdad en testnet (con Google serían el botón de la portada y elegir la
  *   cuenta, que un robot no puede hacer).
  * - `sincuenta`: "Sortear" de la cabecera → "Pegar lista" → "Sellar la lista"
  *   → la ventana con su motivo → la cuenta de prueba → "Ya entraste" con el
  *   foco en "Sellar la lista". No sella.
  * - `ensayo`: la portada → "Probar con un ejemplo" → "Sellar la lista" →
- *   "Lanzar el sorteo" → el final del ensayo.
+ *   "Ver el juego" → el final del ensayo.
  * - `ensayo-cuenta`: lo mismo con la cuenta de prueba abierta, y lo que importa:
  *   **ninguna llamada a la cadena** (ni simular ni mandar), nada nuevo en Mis
  *   sorteos ni en el servicio de enlaces cortos. Es la prueba de punta a punta
@@ -294,8 +294,8 @@ async function flujoCuenta(browser, vista, tema) {
     if (!nacio.ok) throw new Error("el número no salió");
     await sleep(800);
     const lista = await m.foto("numero-listo");
-    unaPrincipal(lista, `${nombre} · el número salió`, /Lanzar|Run/);
-    await m.tocar("#btn-draw", "Lanzar el sorteo", { barra: true });
+    unaPrincipal(lista, `${nombre} · el número salió`, /Ver el juego|Watch the game/);
+    await m.tocar("#btn-draw", "Ver el juego", { barra: true });
     const fin = await page.waitFor("document.getElementById('stadium').style.display !== 'block' && document.querySelector('#winner-cards')?.children.length > 0 && !document.querySelector('.game-card')", 240000);
     if (!fin.ok) throw new Error("no llegó al ganador");
     await sleep(1500);
@@ -396,7 +396,7 @@ async function flujoEnsayo(browser, vista, tema, conCuenta) {
     if (!nacio.ok) throw new Error("el número no salió");
     log(`  el número salió a los ${m.t()} s`);
     await sleep(600);
-    await m.tocar("#btn-draw", "Lanzar el sorteo", { barra: true });
+    await m.tocar("#btn-draw", "Ver el juego", { barra: true });
     const estadio = await page.waitFor("document.getElementById('stadium').style.display === 'block'", 60000);
     if (estadio.ok) {
       await sleep(2500);

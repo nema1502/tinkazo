@@ -419,6 +419,8 @@ describe("el Atrás del teléfono", () => {
     history.back();
     await hasta(() => $(".lv-recorte").hidden === true, "sin el recorte");
     expect($(".lv-velo").hidden).toBe(false);
+    // Queda el editor: el paso vuelve a su lugar, y el Atrás que sigue también es suyo.
+    await hasta(() => (history.state as { editorDelLogo?: true }).editorDelLogo === true, "el paso");
     history.back();
     await hasta(() => $(".lv-velo").hidden === true, "cerrado");
     expect(history.state).toEqual({ parada: "marca" });

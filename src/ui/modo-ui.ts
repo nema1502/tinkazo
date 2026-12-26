@@ -15,6 +15,7 @@ import { MARCA_INGRESAR, MARCA_PRACTICAR } from "./cuenta-estado";
 import { pedirPasoDelCupon } from "./cupon-paso";
 import { laMesaManda } from "./momentos/en-la-mesa";
 import { seEstaSellando } from "./sellando";
+import { tabAdentro } from "./tab-adentro";
 
 export { marcarSellandoAhora, seEstaSellando } from "./sellando";
 
@@ -239,6 +240,7 @@ export function abrirHojaDeModo(): void {
   const conEscape = (e: KeyboardEvent): void => {
     // Otra hoja tomó su lugar: esta ya no escucha.
     if (!back.isConnected) return document.removeEventListener("keydown", conEscape, true);
+    tabAdentro(e, card);
     if (e.key !== "Escape") return;
     e.preventDefault();
     cerrarLaHoja();

@@ -129,6 +129,18 @@ describe("Mis sorteos con una lista de personas", () => {
     expect(JSON.stringify(ganadores)).not.toContain("p1:");
   });
 
+  it("el de una campaña se comparte con su empresa, también cuando la fila se completa al sortear", async () => {
+    const { LOGO_DE_PRUEBA, guardarParaUnSorteo } = await import("../logo-guardado");
+    const { validarLogo } = await import("../logo");
+    const logo = guardarParaUnSorteo(validarLogo(LOGO_DE_PRUEBA) as never), hist = await import("./history");
+    const { winners: _w, proof: _p, ...alSellar } = sorteoDePersonas();
+    hist.remember({ ...alSellar, logo, empresa: { nombre: "Alcancía Andina", color: "verde" } } as never);
+    await pintar(sorteoDePersonas());
+    tarjeta().querySelector<HTMLButtonElement>("[data-compartir]")?.click();
+    expect(h.sorteo.mock.calls[0]?.[3]).toEqual(LOGO_DE_PRUEBA);
+    expect(h.sorteo.mock.calls[0]?.[4]).toMatchObject({ empresa: { nombre: "Alcancía Andina", color: "verde", logo: { tipo: LOGO_DE_PRUEBA.t, datos: LOGO_DE_PRUEBA.b } } });
+  });
+
   it("se anota en dos tiempos, al sellar y al sortear, y no vuelve la línea", async () => {
     const hist = await import("./history");
     const { winners: _w, ...alSellar } = sorteoDePersonas();
@@ -154,7 +166,7 @@ describe("Mis sorteos con una lista de personas", () => {
  * sorteo sin líneas da el archivo de siempre, letra por letra. Las demás columnas no cambian.
  */
 describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
-  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato"';
+  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato","no_estaban"';
   const celdas = (linea: string): string[] => linea.slice(1, -1).split('","');
   const fila = (csv: string): string[] => celdas(csv.split("\n")[1] ?? "");
 
@@ -198,7 +210,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo",""`,
+        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
       ].join("\n"),
     );
   });
@@ -210,7 +222,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo",""`,
+        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
       ].join("\n"),
     );
   });

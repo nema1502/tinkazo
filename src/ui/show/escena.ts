@@ -63,7 +63,7 @@ export const dondeVa = (d: DatosDeGano, W: number, H: number, medir: Medir): Dis
   disponer({ ...d, pie: d.entre, premio: d.premio && { rotulo: d.rotulo, nombre: d.premio.nombre, cual: d.cual } }, W, H, medir);
 
 /** Los segundos de cada momento, desde el golpe. El nombre se lee entero antes de los siete décimos, como el cartel de antes. */
-export const MOMENTOS = { abre: 0.36, letras: 0.1, nombre: 0.62, salta: 0.36, crece: 0.74, brazos: 0.94, premio: 1.3, baila: 1.36 } as const;
+export const MOMENTOS = { abre: 0.36, nombre: 0.62, salta: 0.36, crece: 0.74, brazos: 0.94, premio: 1.3, baila: 1.36 } as const;
 /** Desde acá el dibujo tapa todo lo de atrás. */
 export const TAPA_S = MOMENTOS.abre;
 
@@ -134,7 +134,7 @@ function dibujoDelPremio(cual: Dibujo, ojos: "abiertos" | "cerrados", lado: numb
     c?.clearRect(0, 0, lado, lado);
     return !c || pintarPremio(c, cual, 0, 0, lado, ojos);
   };
-  if (!pintar()) void cuandoLlegue(cual).then((llego) => llego && pintar());
+  if (!pintar()) void cuandoLlegue(cual).then(pintar);
   // En el medio se lo ve grande: cuando llega su imagen nítida, la toma.
   if (lado > EN_LA_MANO) void cargarPremios([cual], undefined, true).then(pintar);
   return lienzo;
@@ -463,29 +463,9 @@ function pintarPlaca(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
     c.font = `700 ${donde.pie.px}px ${LETRA}`;
     c.fillText(d.entre, placa.x + padX, donde.pie.y);
   }
-  // El nombre, letra por letra. Ya puesto va de un trazo, con sus letras acomodadas por la fuente.
+  // El nombre está entero desde el primer cuadro: escrito de a letras, por un rato el cartel decía que ganó el premio.
   c.font = `900 ${g2}px ${LETRA}`;
-  let puestas = 0;
-  const todas = renglones.reduce((s, l) => s + letras(l).length, 0), cada = Math.min(0.026, (MOMENTOS.nombre - MOMENTOS.letras - 0.22) / Math.max(1, todas - 1));
-  renglones.forEach((renglon, i) => {
-    const y = donde.nombreY + i * g2 * 0.97, x0 = placa.x + padX;
-    if (quieta || t >= MOMENTOS.nombre) return c.fillText(renglon, x0, y);
-    let antes = "";
-    for (const letra of letras(renglon)) {
-      const p = va(t, MOMENTOS.letras + puestas++ * cada, MOMENTOS.letras + 0.22 + (puestas - 1) * cada), lx = x0 + c.measureText(antes).width, an = c.measureText(letra).width;
-      antes += letra;
-      if (p <= 0) continue;
-      const q = p < 0.7 ? 1 - p / 0.7 : 0, s = 1 + q * 0.8 - (p > 0.7 ? 0.06 * Math.sin(Math.PI * va(p, 0.7, 1)) : 0);
-      c.save();
-      c.globalAlpha = Math.min(1, p * 2.4);
-      // Las del segundo renglón caen de más cerca: no pasan por encima del primero.
-      c.translate(lx + an / 2, y - g2 * 0.36 - q * g2 * (i ? 0.4 : 1.1));
-      c.rotate(q * 0.16);
-      c.scale(s, s);
-      c.fillText(letra, -an / 2, g2 * 0.36);
-      c.restore();
-    }
-  });
+  renglones.forEach((renglon, i) => c.fillText(renglon, placa.x + padX, donde.nombreY + i * g2 * 0.97));
   c.restore();
 }
 

@@ -13,7 +13,7 @@ import { etiquetaDe, nombreDeLaLinea, paraMostrar } from "../equipos/etiquetas";
 import { ES_CUENTA } from "../equipos/modelo";
 import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
-import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, traerDibujos } from "./foto";
+import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, premiosTarde, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { premiosEnLaFoto } from "./orden-de-premios";
@@ -425,6 +425,7 @@ function aLaPantalla(l: Listo, lang: Lang): ParaCompartir {
       const bajar = mandar.then(() => fotoParaBajar(l.foto));
       return { mandar, bajar, historia: bajar.then(() => fotoParaHistoria(l.foto)) };
     },
+    tarde: (lugar) => premiosTarde(l.foto, lugar),
   };
 }
 
@@ -552,10 +553,10 @@ function modoVariasDelEnlace(enlace: string): boolean {
 }
 
 /** Desde Mis sorteos y la verificación: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
-export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined } = {}): Promise<void> {
+export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa } = {}): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
-  abrirSorteo({ ...datos, ...(logo ? { logo } : {}) }, lang, {
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}) }, lang, {
     video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
     ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
   });

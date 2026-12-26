@@ -15,6 +15,7 @@ import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.m
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { fotosConHuella, fotosEnElCodigo } from "./scripts/lib/fotos-con-huella.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
+import { PruebasParejas } from "./scripts/lib/pruebas-parejas.mjs";
 import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
   aplicarGratisMes,
@@ -1354,5 +1355,8 @@ export default defineConfig({
     testTimeout: 60000,
     // Lo mismo con `vi.waitFor`, que se rinde al segundo y no tiene su ajuste acá: el margen se lo pone este archivo.
     setupFiles: ["./src/esperas-de-las-pruebas.ts"],
+    // Las partes de la revisión de GitHub (`--shard`) tardan parecido: se reparten por lo que tarda cada archivo. Sin partes, el orden
+    // es el de Vitest, que saca primero lo que falló la última vez.
+    ...(process.argv.some((a) => a.startsWith("--shard")) && { sequence: { sequencer: PruebasParejas } }),
   },
 });

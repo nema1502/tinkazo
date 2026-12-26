@@ -212,6 +212,36 @@ export function guardarLogo(l: LogoLeido, poner = true): { huella: string; guard
 }
 
 /**
+ * Guarda un logo para un solo sorteo: el de la empresa de una campaña. No queda puesto para los que vienen, no sale en Tus logos y no
+ * echa a ninguno de los que se ven ahí: es uno de los que se guardan sin mostrarse. Dura mientras un sorteo lo lleve, y un día si ese
+ * sorteo nunca se hizo. No avisa a nadie, porque el logo puesto es el mismo. Sin lugar para guardarlo vale hasta cerrar la página.
+ */
+export function guardarParaUnSorteo(l: LogoLeido): string {
+  const huella = huellaLogo(l.logo);
+  marcarEnUso(huella);
+  const a = leer(), estaba = Object.prototype.hasOwnProperty.call(a.m, huella) ? a.m[huella] : undefined;
+  const m: Record<string, Guardado> = { ...a.m, [huella]: { ...l.logo, w: l.w, h: l.h, u: Date.now(), ...(estaba && estaba.o !== 1 ? {} : { o: 1 as const }) } };
+  const ocultos = Object.entries(m).filter(([h, g]) => g.o === 1 && h !== huella && h !== a.actual).sort((x, y) => y[1].u - x[1].u);
+  for (const [h] of ocultos.slice(MAX - 1)) delete m[h];
+  const nuevo: Almacen = { ...a, m };
+  try {
+    localStorage.setItem(CLAVE, JSON.stringify(nuevo));
+    respaldo = nuevo;
+    respaldoManda = false;
+  } catch {
+    enMemoria.set(huella, l.logo);
+  }
+  return huella;
+}
+
+/** Al sellar con uno de esos: su huella si su archivo está, marcado en uso para que no se vaya durante el sorteo. En la demo, ninguno. */
+export function usarEnUnSorteo(huella: string | undefined): string | undefined {
+  if (conDemo() || !huella || !logoPorHuella(huella)) return undefined;
+  marcarEnUso(huella);
+  return huella;
+}
+
+/**
  * Quitar: el próximo sorteo va sin logo. El archivo queda, para Deshacer, para Tus logos y para los sorteos que ya lo
  * llevan: borrar uno es otra cosa (`olvidarArchivo`).
  */

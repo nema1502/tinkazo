@@ -24,8 +24,9 @@
  *    termine (su salida, y que no quede nada de lo que abrió: su grupo fuera de Windows, lo verificado en Windows), con tope
  *    y corte forzado: quien después abre el almacén en disco lo encuentra suelto.
  *
- * Qué wrangler usa, en este orden: la variable WRANGLER_JS, el que traiga el repositorio en `node_modules`, y el más nuevo
- * de la versión 4 que esté en la memoria de npx de esta máquina (se corre con node, sin instalar nada global).
+ * Qué wrangler usa, en este orden: la variable WRANGLER_JS, el que traiga el repositorio en `node_modules`, y de la memoria
+ * de npx de esta máquina el de `VERSION_DE_WRANGLER` o, si no está, el más nuevo de la versión 4 (se corre con node, sin
+ * instalar nada global).
  */
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync, writeSync } from "node:fs";
@@ -42,8 +43,14 @@ export const derecha = (ruta) => String(ruta).split("\\").join("/");
 
 // ---------- qué wrangler ----------
 
+/**
+ * La versión con que se prueba, se ensaya y se publica. La revisión de cada pedido (`ci.yml`) y las órdenes de las guías la
+ * repiten, y `scripts/ensayo-servicios.test.mjs` falla si alguna dice otra: para subirla se cambia acá y en las que nombre.
+ */
+export const VERSION_DE_WRANGLER = "4.160.0";
+
 /** La versión de un wrangler.js, o null si no se puede leer. */
-function versionDe(js) {
+export function versionDe(js) {
   try {
     return JSON.parse(readFileSync(join(dirname(js), "..", "package.json"), "utf8")).version;
   } catch {
@@ -72,6 +79,7 @@ export function buscarWrangler({ raiz = RAIZ, entorno = process.env, casa = home
       const js = join(npx, hash, "node_modules", "wrangler", "bin", "wrangler.js");
       if (!existsSync(js)) continue;
       const version = versionDe(js);
+      if (version === VERSION_DE_WRANGLER) return js;
       if (!version || !version.startsWith("4.")) continue;
       if (!mejor || comparar(version, mejor.version) > 0) mejor = { js, version };
     }
@@ -79,8 +87,7 @@ export function buscarWrangler({ raiz = RAIZ, entorno = process.env, casa = home
   return mejor ? mejor.js : null;
 }
 
-export const SIN_WRANGLER =
-  "No hay wrangler a mano. Instalalo en el repositorio con `pnpm add -D wrangler@4` (no se hizo por vos) o corré una vez `npx wrangler@4 --version` para que quede en la memoria de npx, o apuntá WRANGLER_JS a su bin/wrangler.js.";
+export const SIN_WRANGLER = `No hay wrangler a mano. Corré una vez \`npx wrangler@${VERSION_DE_WRANGLER} --version\` para que quede en la memoria de npx, o apuntá WRANGLER_JS a su bin/wrangler.js.`;
 
 /** Un puerto libre en 127.0.0.1, entre `desde` y `desde + rango`. */
 export async function puertoLibre({ desde = 9700, rango = 260 } = {}) {

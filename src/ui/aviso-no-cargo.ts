@@ -1,6 +1,7 @@
 import { t } from "../i18n";
 import { avisarError } from "../errores/aviso";
 import { colgarElAviso } from "./donde-avisar";
+import { recargarPagina } from "../se-va";
 
 /**
  * El paso «Dejá tu cuenta lista» no se pudo bajar (el wifi de un evento cortó justo esa descarga). Sin esto, en modo
@@ -89,7 +90,7 @@ export function avisarQueListo(): void {
  * (de la campaña, el cupo, los sorteos o el paso: nunca hay dos iguales), y además a los de tardanza y de listo, que ya
  * no dicen nada cierto.
  */
-export function avisarQueNoCargo(recargar: () => void = () => location.reload()): void {
+export function avisarQueNoCargo(recargar: () => void = recargarPagina): void {
   if (typeof document === "undefined" || !document.body) return;
   for (const el of Array.from(document.querySelectorAll(`.${CLASE_NO_CARGO}, .${CLASE_LISTO}`))) el.remove();
   const el = document.createElement("div");

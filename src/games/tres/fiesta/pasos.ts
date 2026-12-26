@@ -45,7 +45,7 @@ export interface Paso extends Lugar {
 }
 
 /**
- * Quien ganó: corre desde `de`, salta a su podio en `a`, se pone de oro, ataja su premio y baila. `tarde`, cuánto después que el primero.
+ * Quien ganó: corre desde `de`, salta a su podio en `a`, se pone de oro, ataja su premio y baila. `tarde`, cuánto después que el primero (`tardaEnSubir`).
  * Con `de.salta` hay algo en el medio: va de un solo salto, así de alto, y le pasa por arriba. `lado`, de cuál levanta lo suyo: 1 a la
  * derecha de la pantalla y -1 a la izquierda.
  */
@@ -73,6 +73,14 @@ export function pasoDeQuienGana(tau: number, de: Lugar & { readonly giro: number
   };
 }
 
+/** Cada cuánto llega uno al podio, en segundos. */
+const CADA = 0.35;
+/**
+ * Cuánto después del golpe sale para el podio quien ganó el lugar `i` (desde cero) de `n`: primero los premios más chicos y al final el 1,
+ * que es el mayor. Con más de tres, los demás van juntos y después el 3, el 2 y el 1. La fiesta dura lo mismo.
+ */
+export const tardaEnSubir = (i: number, n: number): number => Math.max(0, Math.min(n, 4) - 1 - i) * CADA;
+
 /** Los altos del podio, del primer lugar al último, y cuánto se separan. */
 const ALTOS = [20, 13, 9, 6] as const;
 /** Lo que ocupa alguien con el premio de un lado y el puño del otro: más juntos, se los metería el de al lado. */
@@ -80,10 +88,10 @@ export const SEPARA = 62;
 /** Con pocos y a lo ancho hay más lugar para cada uno: su nombre entra más grande. */
 export const separaDe = (n: number, retrato: boolean): number => (retrato || n > 3 ? SEPARA : 68);
 /**
- * Cuánto más alta es cada fila que la de adelante: su cara asoma por encima del premio más grande de los de adelante. Con más de dos
- * filas, lo justo: en un celular la cámara se iba tan lejos que quienes ganaron quedaban chicos.
+ * Cuánto más alta es cada fila que la de adelante: su cara asoma por encima del premio más grande de los de adelante. Lo justo: en un
+ * celular la cámara se iba tan lejos que quienes ganaron quedaban chicos.
  */
-const SUBE = [58, 44] as const;
+const SUBE = 44;
 /**
  * Cuántos van en cada fila: los que entran en esa pantalla, repartidos parejo. Con cinco en un celular son tres y dos, y no cuatro y una
  * persona sola atrás.
@@ -93,24 +101,27 @@ export interface Podio extends Lugar {
   readonly ancho: number;
 }
 /**
- * El podio de `n` personas: la primera al medio y más alta, y las demás a un lado y al otro. `porFila`, cuántas entran a lo ancho, y
+ * El podio de `n` personas: la primera al medio y más alta, y las demás a un lado y al otro. Con más de una fila, las primeras van en la
+ * de atrás, que es la más alta, y ahí va un número impar si las otras tienen lugar: así el 1 queda justo al medio. `porFila`, cuántas entran a lo ancho, y
  * `separa`, cuánto lugar tiene cada una. Quien gana solo y `sinTarima` pisa el piso de ese mundo.
  */
 export function podiosDe(n: number, porFila = 8, separa: number = SEPARA, sinTarima = false): Podio[] {
   if (n <= 1) return [{ x: 0, y: sinTarima ? 0 : 11, z: 0, ancho: 62 }];
+  const filas = Math.ceil(n / porFila), impar = porFila - 1 + (porFila % 2), atras = filas === 1 ? n : n - impar > (filas - 1) * porFila ? porFila : impar;
   return Array.from({ length: n }, (_, i) => {
-    const f = Math.floor(i / porFila), enFila = Math.min(porFila, n - f * porFila), c = i % porFila;
+    // Contando desde la de atrás, cuál es la suya y qué lugar tiene en ella.
+    const j = i - atras, detras = j < 0, r = detras ? 0 : 1 + Math.floor(j / porFila), f = filas - 1 - r, enFila = detras ? atras : Math.min(porFila, n - atras - (r - 1) * porFila), c = detras ? i : j % porFila;
     // Del medio hacia afuera: 0, 1 a la izquierda, 2 a la derecha. Con un número par, el medio queda entre los dos primeros.
     const lado = c === 0 ? 0 : (c % 2 ? -1 : 1) * Math.ceil(c / 2), corre = enFila % 2 ? 0 : 0.5;
-    return { x: (lado + corre) * separa, y: (ALTOS[Math.min(i, ALTOS.length - 1)] ?? 6) + f * SUBE[n > 2 * porFila ? 1 : 0], z: -f * 46, ancho: 43 };
+    return { x: (lado + corre) * separa, y: (ALTOS[Math.min(i, ALTOS.length - 1)] ?? 6) + f * SUBE, z: -f * 46, ancho: 43 };
   });
 }
 
-/** El escalón donde se paran las filas de atrás: sin él, sus tarimas quedaban en el aire. En violeta, que oscuro parecía un cajón. `porFila`, como en `podiosDe`. */
-export function escalonesDe(podios: readonly Podio[], porFila: number): Grada[] {
-  return Array.from({ length: Math.ceil(podios.length / porFila) - 1 }, (_, f) => {
-    const suyos = podios.slice((f + 1) * porFila, (f + 2) * porFila), xs = suyos.map((p) => p.x), y = Math.min(...suyos.map((p) => p.y)) - 20;
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, ancho: Math.max(...xs) - Math.min(...xs) + 50, y, z: suyos[0]!.z, fondo: 46, grosor: y, tinta: 0x6a4fc4 };
+/** El escalón donde se paran las filas de atrás: sin él, sus tarimas quedaban en el aire. En violeta, que oscuro parecía un cajón. La tarima más alta apoya encima, y las demás se hunden un poco, como en el piso. */
+export function escalonesDe(podios: readonly Podio[]): Grada[] {
+  return [...new Set(podios.map((p) => p.z))].filter((z) => z < 0).sort((a, b) => b - a).map((z) => {
+    const suyos = podios.filter((p) => p.z === z), xs = suyos.map((p) => p.x), y = Math.max(...suyos.map((p) => p.y)) - 20;
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, ancho: Math.max(...xs) - Math.min(...xs) + 50, y, z, fondo: 46, grosor: y, tinta: 0x6a4fc4 };
   });
 }
 

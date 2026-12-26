@@ -89,7 +89,9 @@ function huella(para: Para, acceso: AccesoEnLaVista | undefined): string {
   for (const e0 of entradas) {
     const e: EntradaVista = { ...e0, para, ...(acceso ? { acceso } : {}) };
     const vista = vistaDe(e);
-    h.update(JSON.stringify([vista, portadaDe(vista), puedeVolverDelCupon(e), activarPermitido(e), faltaElAcceso(e)]));
+    // Lo único que cambió desde entonces es el nombre de la tecla del final del sorteo, que ahora dice Guardar el sorteo: se compara con
+    // el de antes, y su prueba está en `cuenta-lista-estado.test.ts`.
+    h.update(JSON.stringify([vista, portadaDe(vista), puedeVolverDelCupon(e), activarPermitido(e), faltaElAcceso(e)]).replaceAll('"grabReintentar"', '"draw"'));
   }
   return `${entradas.length} ${h.digest("hex")}`;
 }

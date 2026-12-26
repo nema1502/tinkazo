@@ -9,6 +9,8 @@ import { elegirOtroJuegoParaVer } from "./draw";
 import { campanaNoSePisa } from "./campana-no-pisa";
 import { llevarATodoListo } from "./momentos/momentos";
 import { esDireccionDeMomento } from "./momentos/direccion";
+import { recargarPagina } from "../se-va";
+import { cumplirElToqueTemprano } from "./toque-temprano";
 
 /**
  * El ensayo, en la página: probar Tinkazo con una lista de ejemplo, haciendo y
@@ -137,8 +139,8 @@ export function salirDelEnsayo(o: { conMiLista?: boolean; aTutorial?: boolean } 
       /* sin almacenamiento, la línea de la cuenta tiene su botón */
     }
   }
-  history.replaceState(null, "", `${location.pathname}${location.search}${o.aTutorial ? "#como-se-usa-fin" : "#sortear"}`);
-  location.reload();
+  history.replaceState(history.state, "", `${location.pathname}${location.search}${o.aTutorial ? "#como-se-usa-fin" : "#sortear"}`);
+  recargarPagina();
 }
 
 /** Se llama una vez, con la herramienta y la cuenta ya armadas. */
@@ -149,6 +151,8 @@ export function initEnsayo(): void {
       entrarAlEnsayo();
     });
   }
+  // Quien lo tocó antes de que esto bajara, o tocó Entrar (sus botones ya escuchan, main.ts), no tiene que tocar de nuevo.
+  void cumplirElToqueTemprano();
   // "Probar otro juego": el mismo resultado de ejemplo, contado por otro juego, sin sellar de nuevo ni esperar.
   document.getElementById("ens-otro")?.addEventListener("click", elegirOtroJuegoParaVer);
   document.getElementById("ens-mio")?.addEventListener("click", () => salirDelEnsayo({ conMiLista: true }));

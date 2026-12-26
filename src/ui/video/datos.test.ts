@@ -26,10 +26,10 @@ describe("los videos de un sorteo", () => {
   });
 
   it("de a uno: primero el de todos, con el juego del último, y cada premio con el show que se vio", () => {
-    // La sala los ve del último lugar al primero.
+    // La sala los ve del último lugar al primero. En el de todos, el 1 va primero: es el que queda al medio del podio.
     const todos = videosDe(visto({ ganan: [3, 0, 4], premio: TRES, jugado: { "0": "race", "1": "sapo", "2": "trompo" } }));
     expect(todos.map((v) => v.quienes.map((q) => `${q.nombre}: ${q.premio}`))).toEqual([
-      ["Eva Nina: Polera", "Ana Paz: Termo", "Diego Luna: Bici"], ["Eva Nina: Polera"], ["Ana Paz: Termo"], ["Diego Luna: Bici"],
+      ["Diego Luna: Bici", "Ana Paz: Termo", "Eva Nina: Polera"], ["Eva Nina: Polera"], ["Ana Paz: Termo"], ["Diego Luna: Bici"],
     ]);
     expect(todos.map((v) => [v.todos, v.sorteo.juego, v.sorteo.seJugo])).toEqual([
       [true, "race", { ganan: [3], afuera: [4, 0] }], [false, "trompo", { ganan: [4] }], [false, "sapo", { ganan: [0], afuera: [4] }], [false, "race", { ganan: [3], afuera: [4, 0] }],

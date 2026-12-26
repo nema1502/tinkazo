@@ -24,6 +24,7 @@ import { network } from "../stellar/config";
 import { hechoConTinkazo, piezaEnGrande } from "./logo-sorteo";
 import { LOGO_EN_TARJETA, PISO_EN_TARJETA } from "../logo-lugares";
 import { premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
+import { decirEscena } from "./resultado-ganadores";
 import { lugaresVistos } from "./orden-de-premios";
 import { marcarSiguienteEnGrande } from "./siguiente-en-grande";
 import { entreCuantos, seguirLaGrabacion } from "./en-grande-comun";
@@ -124,7 +125,8 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
   back.className = `sala pantalla${varios ? " varios" : ""}${muchos ? " muchos" : ""}${lista ? " lista" : ""}${turnos ? " turnos" : ""}`;
   back.setAttribute("role", "dialog");
   back.setAttribute("aria-modal", "true");
-  back.setAttribute("aria-label", t("pantallaT"));
+  // La página de atrás está tapada y no se lee: quiénes salieron se oye acá, como en la escena nueva (`show/show.ts`).
+  decirEscena(back, t("pantallaT"), orden.map((linea) => mostrar(etiquetaDe(linea))), varios ? "" : premioDe(lugarDe(0)), entre);
   back.tabIndex = -1;
   const enElJuego = paraMostrar(frozen.names);
   back.innerHTML =
@@ -264,6 +266,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
     if (cerrada) return;
     cerrada = true;
     back.remove();
+    document.dispatchEvent(new Event("tinkazo:destapar"));
     grabacion.soltar();
     ojoDeLosPagos.disconnect();
     document.removeEventListener("tinkazo:comprobante", alComprobante);

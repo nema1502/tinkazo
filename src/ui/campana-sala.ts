@@ -126,6 +126,7 @@ import { pintarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
 import { avisarError } from "../errores/aviso";
 import { cargaOpcional } from "../carga-opcional";
+import { irAPagina, recargarPagina } from "../se-va";
 
 /**
  * El panel de una campaña de empresa, solo con `?campana` (y la bandera `VITE_CAMPANAS`), arriba del cuadro del sorteo.
@@ -461,7 +462,7 @@ export function depsReales(): DepsDelPanelDeCampana {
         return null;
       }
     },
-    ir: (direccion) => location.assign(direccion),
+    ir: irAPagina,
     otroSorteo: otroSorteoReal,
     tus: depsDeTusReales(),
     // La bandera del sitio y la sala, las dos: si el sitio no trae la entrada de personas, a la sala no se le pregunta nada.
@@ -488,7 +489,7 @@ export function depsReales(): DepsDelPanelDeCampana {
         return () => dejar.forEach((d) => d());
       },
     },
-    ...(import.meta.env.VITE_PRECIO_EMPRESA === "1" ? { cuentaParaSellar: () => import("./campana-cuenta-lista"), recargar: () => location.reload() } : {}),
+    ...(import.meta.env.VITE_PRECIO_EMPRESA === "1" ? { cuentaParaSellar: () => import("./campana-cuenta-lista"), recargar: recargarPagina } : {}),
   };
 }
 

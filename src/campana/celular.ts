@@ -47,6 +47,7 @@ import {
 } from "./previa";
 
 import { avisarError } from "../errores/aviso";
+import { recargarPagina } from "../se-va";
 
 export type Fase = "lista" | "abierta" | "cerrada" | "sellada" | "sorteada";
 export type MotivoDeSalida = "repetida" | "evento" | "pidio" | "otro";
@@ -232,7 +233,7 @@ export interface DepsDelCelular {
   bajarDespues?: () => Promise<typeof import("./despues")> | typeof import("./despues");
   /** La ventana de Comprobar yo, que baja solo al tocar el botón del resultado. */
   bajarComprobacion?: () => Promise<Pick<typeof import("./comprobar-panel"), "abrirPanel">>;
-  /** Recarga la página. Sin esto, `location.reload()`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
+  /** Recarga la página. Sin esto, `recargarPagina`. Las pruebas lo cambian para ver que el celular recarga una sola vez. */
   recargar?: () => void;
   /** Las cuentas elegidas y el enlace al comprobante, o null si todavía no hay resultado. */
   resultado: () => Promise<{ ganadoras: string[]; comprobante: string | null } | null | "red">;
@@ -667,7 +668,7 @@ export function montarCelular(raiz: HTMLElement, deps: DepsDelCelular): VistaDel
         && !despues && !desmontado && esperaElTrozo() && !tarjeta?.enCurso()
       ) {
         sessionStorage.setItem(marcaDeRecarga, "1");
-        (deps.recargar ?? (() => location.reload()))();
+        (deps.recargar ?? recargarPagina)();
       }
     } catch {
       /* Sin respuesta a tiempo, sin almacenamiento o sin cómo cortar el pedido: no se recarga. */

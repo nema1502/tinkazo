@@ -7,6 +7,7 @@ import "./movimiento";
 import { SE_VEN } from "./cuantos-se-ven";
 import { ofrecerPegarOtro } from "./pegar-otro";
 import { sinFlecha } from "./textos";
+import { recargarPagina } from "../se-va";
 
 type Estado = "ok" | "bad" | "pending" | "working";
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
@@ -216,7 +217,7 @@ mirar("pagos-cuerpo", () => {
 }, { childList: true, subtree: true });
 // Ver el detalle abre lo plegado antes de bajar hasta ahí.
 $("btn-comprobar")?.addEventListener("click", () => $("s-tecnico")?.setAttribute("open", ""), { capture: true });
-$("s-rehacer")?.addEventListener("click", () => location.reload());
+$("s-rehacer")?.addEventListener("click", recargarPagina);
 buscando();
 vestirLaLista();
 pintar();

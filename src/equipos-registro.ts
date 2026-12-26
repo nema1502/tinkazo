@@ -12,6 +12,7 @@ import { hayModoOficial, network } from "./stellar/config";
 import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
 import { clearSessionKind, loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
 import { cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./equipos/sesion";
+import { irAPagina } from "./se-va";
 
 /**
  * La página de registro de un equipo (`equipos.html`): el QR de la pantalla del evento la abre, y el encargado del
@@ -116,7 +117,7 @@ if (raiz) {
     local: localStorage,
     sesion: sessionStorage,
     // La herramienta se abre en esta pestaña, con la sesión de la cuenta y el borrador que se acaba de dejar, en el modo del registro.
-    irAlSorteo: () => location.assign(direccionDelSorteo(network.name, hayModoOficial)),
+    irAlSorteo: () => irAPagina(direccionDelSorteo(network.name, hayModoOficial)),
     cada: (f, ms) => {
       const id = setInterval(f, ms);
       return () => clearInterval(id);

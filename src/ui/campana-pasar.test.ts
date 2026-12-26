@@ -126,6 +126,7 @@ function mundo(): Mundo {
     persona: (n) => `Persona ${n}`,
     botonDeSellar: () => "Sellar la lista",
     premioEnEspanol: premioParaElCuadro,
+    logoDeLaEmpresa: async (c) => (c.empresa?.logo ? "huella-del-logo" : undefined),
     esperar: async (ms) => void m.esperas.push(ms),
     poner: (p) => void m.pasos.push(p),
   };
@@ -329,6 +330,35 @@ describe("pasar la lista al cuadro del sorteo", () => {
     const paso = crearPaso(m.d);
     await Promise.all([paso.correr(SALA, contexto(m)), paso.correr(SALA, contexto(m)), paso.correr(SALA, contexto(m))]);
     expect(m.lecturas).toBe(2);
+  });
+});
+
+describe("la marca de la empresa al pasar la lista", () => {
+  const conEmpresa = (m: Mundo, logo: unknown): ContextoDelPaso => ({ ...contexto(m), campana: { ...campana(), empresa: { nombre: "Alcancía Andina", color: "verde", logo } } as unknown as Campana });
+  const suEntrada = (m: Mundo): SorteoDeCampana | undefined => m.entradas.get("testnet/evento-uno");
+
+  it("la entrada guarda la huella de su logo, su nombre y su color", async () => {
+    const m = mundo();
+    m.filas = [[fila(1), fila(2)]];
+    expect(await crearPaso(m.d).correr(SALA, conEmpresa(m, { tipo: "image/png", datos: "AAAA" }))).toBe("pasada");
+    expect(suEntrada(m)).toMatchObject({ logo: "huella-del-logo", empresa: { nombre: "Alcancía Andina", color: "verde" } });
+  });
+
+  it("sin logo, la lista pasa igual y no guarda ninguno", async () => {
+    const m = mundo();
+    m.filas = [[fila(1), fila(2)]];
+    expect(await crearPaso(m.d).correr(SALA, conEmpresa(m, null))).toBe("pasada");
+    expect(suEntrada(m)).toBeDefined();
+    expect(suEntrada(m)).not.toHaveProperty("logo");
+  });
+
+  it("si se cancela mientras se prepara el logo, no toca el cuadro ni la entrada", async () => {
+    const m = mundo();
+    m.filas = [[fila(1), fila(2)]];
+    const paso = crearPaso({ ...m.d, logoDeLaEmpresa: async () => (paso.cancelar(), "huella-del-logo") });
+    expect(await paso.correr(SALA, conEmpresa(m, null))).toBe("cancelada");
+    expect(m.cuadro.lista).toBe("");
+    expect(m.entradas.size).toBe(0);
   });
 });
 

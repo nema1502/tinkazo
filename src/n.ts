@@ -12,6 +12,7 @@ import { abrirNombre } from "./nombre/red";
 import { PUERTAS } from "./nombre/puertas";
 import { comoDireccion, deLoPegado, seLee } from "./nombre/reglas";
 import { irSolo } from "./sin-vueltas";
+import { irAPagina } from "./se-va";
 
 /**
  * La página de una dirección con nombre: `tinkazo.app/devfest` (#535). La sirve la última reescritura de `vercel.json`, y en `pnpm dev`
@@ -149,7 +150,7 @@ $("n-otra").addEventListener("click", () => void intentar());
 $("n-form").addEventListener("submit", (e) => {
   e.preventDefault();
   const otra = deLoPegado($<HTMLInputElement>("n-dir").value);
-  if (otra) location.assign(`/${encodeURIComponent(otra)}${location.search}`);
+  if (otra) irAPagina(`/${encodeURIComponent(otra)}${location.search}`);
 });
 onLangChange(pintar);
 void intentar();

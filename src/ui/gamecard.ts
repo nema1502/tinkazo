@@ -9,6 +9,7 @@ import { esSoloMirar } from "../solo-mirar";
 import { LECTURA_DE_LA_TARJETA_S, lecturaMinimaS } from "../arranque-del-show";
 import { llegarAlJuego, puntosDeEspera } from "./espera-viva/index";
 import { pantallaDelShow } from "./show/enganche";
+import { APARTAR, REPONER } from "./tapa-la-sala";
 
 /**
  * La tarjeta de "cómo se juega", antes de que arranque el juego.
@@ -487,6 +488,21 @@ export function showGameCard(
   };
   addEventListener("keydown", tecla, true);
   el.addEventListener("click", saltar);
+  // Quien vuelve a la página puede recorrerla y usar el teclado aunque el número todavía no haya llegado. La tarjeta sigue, sin verse, hasta que la saque el juego.
+  el.addEventListener(APARTAR, () => {
+    el.style.display = "none";
+    removeEventListener("keydown", tecla, true);
+    if (stadium?.style.display !== "block") document.body.style.overflow = overflowAntes;
+    saltar();
+  });
+  // Volvió a pedir la espera antes de que llegara el número: la tarjeta sigue como si no se hubiera ido, con su cuenta.
+  el.addEventListener(REPONER, () => {
+    if (ido || listo) return;
+    saltada = false;
+    el.style.display = "";
+    document.body.style.overflow = "hidden";
+    addEventListener("keydown", tecla, true);
+  });
 
   const update = (g: Game, motorNuevo = motor): void => {
     motor = motorNuevo;

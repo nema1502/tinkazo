@@ -21,6 +21,7 @@
 import { getLang } from "../idioma";
 import { textoDeAbrir, type ClaveDeAbrir } from "./abrir-afuera-textos";
 import { copiarTexto } from "./copiar-texto";
+import { irAPagina } from "../se-va";
 
 export type { ClaveDeAbrir } from "./abrir-afuera-textos";
 
@@ -315,7 +316,7 @@ export function entornoDelNavegador(copiar: (texto: string) => Promise<boolean> 
   const compartir = typeof navigator !== "undefined" && typeof navigator.share === "function" ? (url: string) => navigator.share({ url }) : undefined;
   return {
     ua: typeof navigator === "undefined" ? "" : navigator.userAgent,
-    ir: (enlace) => location.assign(enlace),
+    ir: irAPagina,
     ...(compartir ? { compartir } : {}),
     copiar,
     seFue: seFueLaPagina,

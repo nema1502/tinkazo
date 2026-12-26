@@ -66,8 +66,9 @@ function pintar(): void {
   const grupo = document.getElementById(ID_CONFIRMA);
   const abierta = ofrecido && estado !== "cerrada";
   origen.style.display = ofrecido && !abierta ? "" : "none";
-  // En Más, una palabra: el resultado con Más abierto no pasa de 25 (docs/ux.md). Lo dice entero la ayuda y la línea que abre,
-  // y el lector de pantalla oye la frase entera, como en el botón hermano de la ficha.
+  // En Más, corto: el resultado con Más abierto no pasa de 25 palabras (docs/ux.md). En inglés, Live
+  // solo se confundía con lo que se ve en vivo. Lo dice entero la ayuda y la línea que abre, y el lector de pantalla oye la
+  // frase entera, como en el botón hermano de la ficha.
   if (ofrecido) {
     origen.textContent = t("switchToLiveCorto");
     origen.title = t("switchToLive");

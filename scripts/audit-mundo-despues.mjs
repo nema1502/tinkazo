@@ -10,7 +10,7 @@
  * 4. Que con la red cortada el motivo se lea arriba de la tecla, y que al volver internet se llegue al juego sin recargar.
  * 5. Que si la escena de quien ganó tarda, el lugar siga ahí y se abra en ese mismo toque. Y que si no baja, Ver a todos deje el
  *    resultado a la vista en la página de siempre.
- * 6. Que la pregunta de No está, en la foto de quienes ganaron, entre entera en la pantalla.
+ * 6. Que la marca de No está, en la foto de quienes ganaron, se lea entera en la pantalla.
  *
  * El número público es de verdad. Se sortea sin cuenta, así que el sitio se arma con esa salida prendida:
  *
@@ -167,21 +167,32 @@ async function evento(vista) {
   await p.hasta("document.querySelectorAll('.sg-todos.sg-lista .sg-tabla li').length === 3", "todos juntos");
   await sleep(3500);
   await p.mirar("todos juntos");
-  // La pregunta sale en el bloque de cada quien: también la de quien está en la punta entra entera.
+  // La marca de No está sale en el bloque de cada quien: también la de quien está en la punta entra entera, y otro toque la saca.
   for (const n of [1, 2, 3]) {
-    await p.tocar(`.sg-tabla li:nth-child(${n}) [data-ausente]`);
-    // Las esquinas de la pregunta y de sus dos botones: a la vista, y sin nada que las pise ni las corte.
-    const cabe = await p.page.eval(`(() => { const caja = document.querySelector(".sg-tabla .sg-ausente:has(.ausente-q)"), piezas = [...(caja?.children ?? [])]; return piezas.length === 3 && piezas.every((e) => { const r = e.getBoundingClientRect(), x = r.width / 5, y = r.height / 5; return r.left >= 0 && r.right <= innerWidth && [[r.left + x, r.top + y], [r.right - x, r.top + y], [r.left + x, r.bottom - y], [r.right - x, r.bottom - y]].every(([a, b]) => e.contains(document.elementFromPoint(a, b))); }); })()`);
-    anotar(`${vista}, la pregunta de No está, bloque ${n}`, cabe);
+    await p.tocar(`.sg-tabla li:nth-child(${n}) .sg-marca button`);
+    // El cartelito al lado del nombre, el botón que la vuelve a poner (en el celular, el de abajo, que pregunta quién) y la línea: a la vista, y sin nada que los pise ni los corte.
+    const mal = await enLaPagina(p.page, () => {
+      const seVe = (e) => e?.checkVisibility({ opacityProperty: true, visibilityProperty: true }), suyo = document.querySelector(".sg-falto")?.closest("li")?.querySelector(".sg-marca button");
+      const piezas = { "el cartelito": document.querySelector(".sg-tabla .sg-falto"), "la línea": document.querySelector(".sg-falta-dice"), "el botón": [suyo, document.querySelector("#sg-falta-abre")].find(seVe) };
+      return Object.entries(piezas).flatMap(([cual, e]) => {
+        if (!seVe(e)) return [`${cual} no está`];
+        const r = e.getBoundingClientRect(), hay = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) return [`${cual} se sale`];
+        return e.contains(hay) ? [] : [`${cual} queda debajo de ${hay?.id || hay?.className || "nada"}`];
+      }).join(", ");
+    });
+    anotar(`${vista}, la marca de No está, bloque ${n}`, mal === "", mal);
     await p.mirar(`no esta en la foto ${n}`);
-    await p.tocar(".sg-tabla [data-ausente-no]");
+    await p.tocar(`.sg-tabla li:nth-child(${n}) .sg-marca button`);
   }
   await p.tocar(".sg-x");
   await p.tocar("#mundo-salieron .mu-salio:nth-of-type(2)");
   await p.mirar("quien se llevo la polera");
-  await p.tocar("#mundo-persona [data-ausente]");
+  await p.tocar("#mundo-persona #mundo-no-esta");
   await p.mirar("no esta");
-  await p.tocar("#mundo-persona [data-ausente-si]");
+  await p.tocar("#mundo-persona .mu-cerrar");
+  await p.mirar("lo que falta sortear de nuevo", "Sortear de nuevo: Polera");
+  await p.tocar("#mundo-sigue");
   await p.mirar("se sortea de nuevo", "Sortear");
   await p.recargar("se sortea de nuevo, recargado", "Sortear");
   await sellar(p);

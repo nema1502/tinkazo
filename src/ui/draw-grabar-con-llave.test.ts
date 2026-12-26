@@ -150,7 +150,7 @@ describe("la grabación de una lista sellada con la llave", () => {
     const es = (await textoAlNoGuardar(archivado, "es")) ?? "";
     const en = (await textoAlNoGuardar(archivado, "en")) ?? "";
     expect(es).toBe("El ganador ya salió y no cambia. Para guardar el sorteo falta un paso de nuestro lado. Escribinos a hola@tinkazo.app.");
-    expect(en).toBe("The winner is out and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.");
+    expect(en).toBe("The winner is set and won't change. Saving the draw needs one more step on our side. Write to us at hola@tinkazo.app.");
     expect(en).toMatch(/^[\x20-\x7e]+$/u);
     const tecnicas = /\b(passkeys?|firmas?|firmar|red|redes|archiv\w*|restaur\w*|hash|blockchain|tokens?|nonce|stellar|soroban|contratos?|contracts?|network|ledger|signatures?)\b/iu;
     for (const t of [es, en]) {

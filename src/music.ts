@@ -4,6 +4,8 @@ import { MARGEN_BASE, adelgazadoPrendido, horizonteDeMusica, margenMusica, segui
 import { ACORDES, curvaDeTecho, PERFIL_BASE, VUELTAS_PENTATONICAS, type AcordeId, type Golpe, type PerfilMusica } from "./sonidos/carrera";
 import { bomboYBajoChico, festejoPropio, golpePropio, musicaPropia, perfilDeMusica } from "./sonidos/carrera-eleccion";
 import { permitirPistas, pistaArrancar, pistaCallar, pistaParar, pistaRemata, pistaRetener, pistaSuena, pistaTension } from "./sonidos/pistas-enganche";
+import { soltarAlTerminar } from "./sonidos/suelta";
+import { empiezaElJuego, suenaCon, terminaElJuego } from "./musica/como-sono";
 
 /**
  * La música del estadio: andina con beat.
@@ -223,6 +225,8 @@ interface Session {
   ctx: BaseAudioContext;
   bus: GainNode;
   wet: GainNode;
+  /** Lo último antes de la mezcla: el compresor, o el techo. */
+  salida: AudioNode;
   noise: AudioBuffer;
   rng: () => number;
   prog: Chord[];
@@ -312,6 +316,7 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   cortarLaMusica();
   // La cola del festejo del sorteo anterior no se queda debajo de este, tenga pista el juego o no.
   pistaCallar();
+  empiezaElJuego();
   if (!enabled || isMuted()) return;
   const ctx = audio();
   if (!ctx) return;
@@ -319,6 +324,7 @@ export function startMusic(seed: number, style: MusicStyle = "andino"): void {
   const perfil = style === "andino" ? perfilDeMusica() : null;
   // Si venía sonando la espera, la del juego entra en su próximo compás y con la fuerza que traía: es la misma música que sigue.
   const viene = acompanante?.entra() ?? null;
+  if (viene !== null) suenaCon("grabada");
   if (viene === "yo") return;
   cur = armarSesion(ctx, destinoDeMezcla(ctx), seed, style, perfil, viene === null ? 0.6 : 0.02);
   if (viene !== null) cur.level = cur.target = cur.piso = viene;
@@ -405,6 +411,7 @@ function armarSesion(
     ctx,
     bus,
     wet,
+    salida,
     noise,
     rng,
     prog,
@@ -449,6 +456,7 @@ const acorde = (id: AcordeId): Chord => ({ root: ACORDES[id].raiz, strings: [...
 export function stopMusic(): void {
   retenida = false;
   cortarLaMusica();
+  terminaElJuego();
   if (acompanante?.termina()) pistaCallar();
 }
 
@@ -466,7 +474,14 @@ function cortarLaMusica(): void {
   s.bus.gain.cancelScheduledValues(t);
   s.bus.gain.setValueAtTime(s.bus.gain.value, t);
   s.bus.gain.linearRampToValueAtTime(0, t + 0.35);
-  setTimeout(() => s.bus.disconnect(), 600);
+  soltarSesion(s, 600);
+}
+
+/** En `ms`, con el bus ya en cero, la banda entera sale del grafo. Las notas que le quedaban colgadas se sueltan solas a su hora. */
+function soltarSesion(s: Session, ms: number): void {
+  setTimeout(() => {
+    for (const n of [s.bus, s.wet, s.salida]) n.disconnect();
+  }, ms);
 }
 
 /**
@@ -618,6 +633,7 @@ function tick(): void {
   s.level += (want - s.level) * 0.06;
   s.target = Math.max(floor, s.target - 0.004);
   if (s.won) return;
+  if (s.esperaA < 0 && s.ctx.state === "running") suenaCon(pistaSuena() ? "pista" : "armada");
   // Con la pista sonando, el secuenciador no arma nada. Si llegó tarde, lo que venía sonando le deja el lugar: no van las dos juntas.
   if (pistaSuena()) {
     if (s.esperaA >= 0) acompanante?.cede(s.ctx.currentTime + 0.05);
@@ -702,12 +718,15 @@ function relevar(s: Session, intervalo: number): boolean {
   s.tardes = 0;
   const en = acompanante?.releva(s.ctx as AudioContext, unoCerca(s)) ?? null;
   if (en === null) return false;
+  suenaCon("grabada");
+  // La pista de archivo que todavía venía en camino ya no entra: sonarían las dos.
+  pistaParar(true);
   cur = null;
   clearInterval(s.timer);
   // Lo que ya está programado suena hasta el uno, que es donde entra la otra.
   s.bus.gain.setValueAtTime(s.vol, en);
   s.bus.gain.linearRampToValueAtTime(0, en + 0.06);
-  setTimeout(() => s.bus.disconnect(), (en - s.ctx.currentTime + 0.5) * 1000);
+  soltarSesion(s, (en - s.ctx.currentTime + 0.5) * 1000);
   return true;
 }
 
@@ -1152,6 +1171,16 @@ function env(ctx: BaseAudioContext, t: number, peak: number, attack: number, dec
   return g;
 }
 
+/**
+ * Conecta la salida de una nota al bus (y a la sala, con `conSala`) y la anota para soltarla cuando terminó de sonar. `fin` es la hora de
+ * la última parada de sus fuentes. Todo instrumento pasa por acá: lo vigila `sonidos/suelta-todo.test.ts`.
+ */
+function alBus(s: Session, nodo: AudioNode, fin: number, conSala = false): void {
+  nodo.connect(s.bus);
+  if (conSala) nodo.connect(s.wet);
+  soltarAlTerminar(s.ctx, nodo, fin);
+}
+
 /** El bombo legüero: cuero grave que cae de tono, y un golpe de madera. */
 function bombo(s: Session, t: number, v: number): void {
   const { ctx } = s;
@@ -1163,7 +1192,8 @@ function bombo(s: Session, t: number, v: number): void {
   // comía todo lo demás. El cuerpo de arriba la reemplaza.
   const m = mezclaGrave(s.parlanteChico);
   const g = env(ctx, t, m.bomboSeno * v, 0.004, 0.36);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.6);
   o.start(t);
   o.stop(t + 0.6);
   noiseHit(s, t, 0.18 * v, 0.05, "lowpass", 900);
@@ -1176,8 +1206,11 @@ function bomboLejano(s: Session, t: number, v: number, lejos: number): void {
   f.type = "lowpass";
   f.frequency.value = 2400 * (1 - lejos) + 420 * lejos;
   sala.gain.value = 0.9 * lejos;
-  junta.connect(f).connect(s.bus);
-  f.connect(sala).connect(s.wet);
+  junta.connect(f);
+  alBus(s, f, t + 0.6);
+  // Lo que va a la sala sale del mismo filtro: se suelta con él.
+  f.connect(sala);
+  alBus({ ...s, bus: s.wet }, sala, t + 0.6);
   bombo({ ...s, bus: junta }, t, v);
 }
 
@@ -1195,7 +1228,8 @@ function cuerpo(s: Session, t: number, f: number, v: number): void {
   o.frequency.setValueAtTime(f, t);
   o.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.09);
   const g = env(ctx, t, v, 0.003, 0.11);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.16);
   o.start(t);
   o.stop(t + 0.16);
 }
@@ -1209,7 +1243,8 @@ function kick(s: Session, t: number): void {
   o.frequency.exponentialRampToValueAtTime(46, t + 0.1);
   const m = mezclaGrave(s.parlanteChico);
   const g = env(ctx, t, m.kickSeno, 0.002, 0.22);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.35);
   o.start(t);
   o.stop(t + 0.35);
   cuerpo(s, t, 230, m.kickCuerpo);
@@ -1243,7 +1278,8 @@ function riser(s: Session, t: number, len: number): void {
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(0.09, t + len * 0.95);
   g.gain.linearRampToValueAtTime(0, t + len);
-  src.connect(f).connect(g).connect(s.bus);
+  src.connect(f).connect(g);
+  alBus(s, g, t + len + 0.05);
   src.start(t);
   src.stop(t + len + 0.05);
 }
@@ -1256,7 +1292,8 @@ function noiseHit(s: Session, t: number, peak: number, decay: number, type: Biqu
   f.type = type;
   f.frequency.value = freq;
   const g = env(ctx, t, peak, 0.002, decay);
-  src.connect(f).connect(g).connect(s.bus);
+  src.connect(f).connect(g);
+  alBus(s, g, t + decay + 0.05);
   // Cada golpe arranca en otro punto del ruido, sembrado: no suenan idénticos.
   src.start(t, s.rng() * 0.5);
   src.stop(t + decay + 0.05);
@@ -1269,7 +1306,8 @@ function bass(s: Session, t: number, semis: number, v = 1): void {
   f.type = "lowpass";
   f.frequency.value = 1000;
   const g = env(ctx, t, 0.32 * v, 0.008, 0.34);
-  f.connect(g).connect(s.bus);
+  f.connect(g);
+  alBus(s, g, t + 0.4);
   // El triángulo es la nota; la sierra, bajita, le da los armónicos que sí
   // salen por un parlante chico (el bajo vive entre 49 y 82 Hz).
   const m = mezclaGrave(s.parlanteChico);
@@ -1315,8 +1353,7 @@ function strum(s: Session, t: number, chord: Chord, down: boolean, v: number): v
       o.stop(at + 0.4);
     }
     f.connect(g);
-    g.connect(s.bus);
-    g.connect(s.wet);
+    alBus(s, g, at + 0.4, true);
   });
 }
 
@@ -1336,8 +1373,7 @@ function cuerda(s: Session, t: number, semis: number, v: number): void {
     o.stop(t + 0.75);
   }
   f.connect(g);
-  g.connect(s.bus);
-  g.connect(s.wet);
+  alBus(s, g, t + 0.75, true);
 }
 
 /**
@@ -1350,9 +1386,8 @@ function siku(s: Session, t: number, semis: number, len: number, pan: number, v:
   const f0 = hz(semis);
   const p = ctx.createStereoPanner();
   p.pan.value = pan;
-  p.connect(s.bus);
-  p.connect(s.wet);
   const dur = Math.max(0.09, len * 0.92);
+  alBus(s, p, t + dur + 0.02, true);
 
   const o = tag(ctx.createOscillator());
   o.type = "sine";
@@ -1616,7 +1651,8 @@ function tampora(s: Session, t: number, v: number): void {
   o.frequency.setValueAtTime(82, t);
   o.frequency.exponentialRampToValueAtTime(50, t + 0.2);
   const g = env(ctx, t, 0.66 * v, 0.004, 0.34);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.5);
   o.start(t);
   o.stop(t + 0.5);
   noiseHit(s, t, 0.16 * v, 0.04, "lowpass", 1100);
@@ -1631,7 +1667,8 @@ function codo(s: Session, t: number, v: number): void {
   o.frequency.setValueAtTime(128, t);
   o.frequency.exponentialRampToValueAtTime(88, t + 0.08);
   const g = env(ctx, t, 0.55 * v, 0.003, 0.12);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.18);
   o.start(t);
   o.stop(t + 0.18);
 }
@@ -1648,7 +1685,8 @@ function caja(s: Session, t: number, v: number): void {
   o.frequency.setValueAtTime(210, t);
   o.frequency.exponentialRampToValueAtTime(170, t + 0.04);
   const g = env(ctx, t, 0.12 * v, 0.002, 0.045);
-  o.connect(g).connect(s.bus);
+  o.connect(g);
+  alBus(s, g, t + 0.07);
   o.start(t);
   o.stop(t + 0.07);
 }
@@ -1664,8 +1702,7 @@ function pifano(s: Session, t: number, semis: number, len: number, pan: number, 
   const dur = Math.max(0.08, len * 0.9);
   const p = ctx.createStereoPanner();
   p.pan.value = pan;
-  p.connect(s.bus);
-  p.connect(s.wet);
+  alBus(s, p, t + dur + 0.02, true);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.linearRampToValueAtTime(0.11 * v, t + 0.018);
@@ -1719,8 +1756,7 @@ function violin(s: Session, t: number, semis: number, len: number, pan: number, 
   const dur = Math.max(0.08, len * 0.95);
   const p = ctx.createStereoPanner();
   p.pan.value = pan;
-  p.connect(s.bus);
-  p.connect(s.wet);
+  alBus(s, p, t + dur + 0.02, true);
   const f = ctx.createBiquadFilter();
   f.type = "lowpass";
   f.frequency.value = 3200;

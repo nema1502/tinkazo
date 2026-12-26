@@ -20,12 +20,15 @@ beforeEach(() => {
 describe("Atrás cierra lo de encima", () => {
   it("sale de a uno, y la parada de abajo sigue siendo la misma", async () => {
     capas = 2;
+    const sumar = vi.spyOn(history, "pushState");
     atras.abrir();
     expect(history.state).toEqual(CON_CAPA);
     history.back();
     await listo(() => expect(capas).toBe(1));
-    // Queda una capa: el Atrás que sigue también es suyo.
-    expect(history.state).toEqual(CON_CAPA);
+    // Queda una capa: el Atrás que sigue también es suyo, y es el mismo paso. Uno nuevo, sin un toque de por medio, el navegador lo saltea.
+    await listo(() => expect(history.state).toEqual(CON_CAPA));
+    expect(sumar).toHaveBeenCalledTimes(1);
+    sumar.mockRestore();
     history.back();
     await listo(() => expect(capas).toBe(0));
     expect(history.state).toEqual(SOLA);
@@ -77,5 +80,45 @@ describe("Atrás cierra lo de encima", () => {
     atras.cerrar();
     await listo(() => expect(history.state).toEqual(SOLA));
     expect(abajo).not.toHaveBeenCalled();
+  });
+});
+
+describe("la página cambia algo antes de que llegue el aviso del Atrás", () => {
+  /** En Chrome quien se anotó antes corre primero, y lo que cambia en la página hace que se mire de nuevo qué hay abierto. */
+  it.each(["dice cuál es el paso", "no lo dice"])("el paso de abajo no se toma por el propio (el navegador %s)", async (cual) => {
+    let ahora = "abajo", abierta = true;
+    if (cual === "dice cuál es el paso") Object.defineProperty(window, "navigation", { configurable: true, value: { currentEntry: { get key() { return ahora; } } } });
+    let otra: ReturnType<typeof crearAtrasCierra> | null = null;
+    const antes = (): void => {
+      ahora = "abajo";
+      if (abierta) otra?.abrir();
+    };
+    window.addEventListener("popstate", antes, true);
+    otra = crearAtrasCierra("otraCapa", () => (abierta = false));
+    const sumar = vi.spyOn(history, "pushState").mockImplementationOnce((...a) => {
+      sumar.mockRestore();
+      history.pushState(...a);
+      ahora = "arriba";
+    });
+    otra.abrir();
+    expect(history.state).toEqual({ parada: "marca", otraCapa: true });
+    history.back();
+    await listo(() => expect(abierta).toBe(false));
+    expect(history.state).toEqual(SOLA);
+    window.removeEventListener("popstate", antes, true);
+    otra.soltar();
+    Reflect.deleteProperty(window, "navigation");
+  });
+
+  it("con la dirección igual, la marca vuelve si el navegador dice que el paso es el mismo", async () => {
+    Object.defineProperty(window, "navigation", { configurable: true, value: { currentEntry: { key: "arriba" } } });
+    capas = 1;
+    atras.abrir();
+    history.replaceState(null, "");
+    atras.abrir();
+    expect(history.state).toEqual({ laCapa: true });
+    Reflect.deleteProperty(window, "navigation");
+    atras.cerrar();
+    await listo(() => expect(history.state).toEqual(SOLA));
   });
 });

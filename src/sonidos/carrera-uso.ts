@@ -3,6 +3,7 @@ import { armarBanda, musicBreath, tocarEnBanda, type Banda } from "../music";
 import { candidataDe, esDeBanda, hzDeGrado, TIEMPOS_FINAL, type CandidataEfecto, type Golpe, type Pieza, type Ruido } from "./carrera";
 import { eleccionDe } from "./carrera-eleccion";
 import { registrarGanchos, type ObstaculoDeLaCarrera } from "./carrera-ganchos";
+import { soltarAlTerminar } from "./suelta";
 
 /**
  * Cómo suenan, en la carrera de verdad, las candidatas que se eligen escuchando.
@@ -56,6 +57,7 @@ function ruidoEn(ctx: BaseAudioContext, out: AudioNode, t: number, g: Ruido): vo
   // Cada soplo arranca en otro punto del ruido, siempre el mismo: no suenan idénticos.
   src.start(t, (Math.round(t * 1000) % 1000) / 1000);
   src.stop(t + g.dur + 0.02);
+  soltarAlTerminar(ctx, ga, t + g.dur + 0.02);
 }
 
 /**

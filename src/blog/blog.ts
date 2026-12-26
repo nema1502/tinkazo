@@ -3,6 +3,7 @@ import { cargaOpcional } from "../carga-opcional";
 import { idiomaPreferido, onLangChange, setLang, type Lang } from "../idioma";
 import "../ui/imagen-caida";
 import { fundirPremios } from "../premios-vivos/vivos";
+import { irAPagina } from "../se-va";
 
 fundirPremios(document);
 
@@ -90,7 +91,7 @@ if ((idiomaPreferido() === "en" ? "en" : "es") === elOtro) {
 
 onLangChange((l) => {
   // El aviso ya no hace falta si la persona eligió este idioma. Si la lista de idiomas no bajó, el botón pide el otro de una: a su página.
-  if (l === elOtro) location.pathname = par.pathname;
+  if (l === elOtro) irAPagina(par.pathname + location.search + location.hash);
   else document.querySelector(".bl-otro")?.remove();
 });
 

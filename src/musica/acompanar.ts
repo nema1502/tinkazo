@@ -10,6 +10,7 @@ import { alCambiarLaMarcha, sorteoEnMarcha } from "../ui/sorteo-en-marcha";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "../ui/toque-que-espera";
 import { seEstaMirando } from "./al-tocar";
 import { Cama, type EstadoDeLaCama } from "./cama";
+import { suenaCon } from "./como-sono";
 import { armarParte, armarSuelto, grabarPaleta } from "./grabar";
 import { FRASES_SUAVES, GOLPE, GOLPE_SECO, golpeDe, golpesQueHay, gradosDe, HILO, PARTES, PULSO, toquecito, type NombreDeParte, type Toquecito } from "./pieza";
 
@@ -191,6 +192,7 @@ export function acompanar(op: { mira?: boolean } = {}): void {
     if (q !== c.que) c.ir(q);
     // Lo que el juego calló antes de que se prendiera, o de que esto terminara de grabarse, sigue callado.
     if (juego === "mia" && !remate) retener(musicaRetenida());
+    if (juego === "mia" && contexto?.state === "running") suenaCon("grabada");
     if (q === "espera") {
       const faltan = app.frozen && !app.drawn ? roundTime(app.frozen.round) - Date.now() / 1000 : null;
       c.apretar(tensionDeLaEspera(s.haceQueEspera, faltan, momento !== "fuera" || sorteoEnMarcha()));

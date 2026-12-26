@@ -1970,8 +1970,16 @@ function decirLlavePerdida(lp: LlaveDeLaPagina, acciones: AccionesDeLaPagina, bt
   anunciarEnLaPagina(motivo);
   // Durante el sello la tecla estuvo apagada y el foco se cayó: va a la acción de la línea, o a la tecla si ella ya la ofrece. Si la
   // persona ya lo puso en otro lado, queda ahí.
+  if (elFocoQuedoSuelto(btn)) foco.focus({ preventScroll: true });
+}
+
+/**
+ * Si el sello dejó el foco suelto: en ningún lado, en la tecla, o en el lugar donde ella vive, que lo guarda mientras está apagada
+ * (`se-oye.ts`). En cualquier otro lado lo puso la persona, y queda ahí.
+ */
+function elFocoQuedoSuelto(btn: HTMLButtonElement): boolean {
   const activo = document.activeElement;
-  if (!activo || activo === document.body || activo === btn) foco.focus({ preventScroll: true });
+  return !activo || activo === document.body || activo === btn || activo === btn.closest(".tecla");
 }
 
 /** La lista con la que la huella no salió, mientras la línea que lo dice está arriba de la tecla. null sin ella. */
@@ -2001,8 +2009,7 @@ function decirSinHuella(lp: LlaveDeLaPagina, btn: HTMLButtonElement, dice: Linea
   describirLaTeclaConLaLinea(btn, true);
   anunciarEnLaPagina(motivo);
   // Durante el sello la tecla estuvo apagada y el foco se cayó. Si la persona ya lo puso en otro lado, queda ahí.
-  const activo = document.activeElement;
-  if (!activo || activo === document.body) btn.focus({ preventScroll: true });
+  if (elFocoQuedoSuelto(btn)) btn.focus({ preventScroll: true });
 }
 
 function soltarLineaSinHuella(): void {

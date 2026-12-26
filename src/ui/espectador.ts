@@ -2,7 +2,7 @@ import { porSuNombre } from "../personajes-elegidos";
 import { esc } from "../dom";
 import { getLang, setLang, t, T, type Lang } from "../i18n";
 import { app, conCuenta, forzarRitmo, juegoQueSeJuega, paceSeconds, setCadenaEnElShow, type Beacon } from "../state";
-import { setSoloMirar } from "../solo-mirar";
+import { dejoDeMirar, setSoloMirar } from "../solo-mirar";
 import { beep, note } from "../sound";
 import { bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, roundUrl } from "../protocol/quicknet";
 import { PROOF_VERSION, proofUrl, type Proof } from "../protocol/proof";
@@ -60,12 +60,13 @@ import {
 import { contratoDelEnlace, datosDelEnlace, refDelEnlace, sinPersonajes, type DatosEspectador } from "./espectador-enlace";
 import type { ShowALaPar, ShowDelEspectador } from "./draw";
 import { mirarElDeOtro } from "./lugares-de-meta";
-import { lugaresVistos, premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
+import { lugaresVistos, premiosEnLaEspera } from "./orden-de-premios";
 import { ANCLA_ANTES_S, anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, medirElReloj, type Ancla } from "../reloj-de-la-ronda";
 import { soltarElFinal } from "../games/en-hora";
 import { releerCorto } from "../enlace-corto";
 import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { vieneUnShow } from "./show/enganche";
+import { irAPagina, recargarPagina } from "../se-va";
 
 export { datosDelEnlace, enlaceEspectador, type DatosEspectador } from "./espectador-enlace";
 
@@ -409,7 +410,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
   const objetivo = horaDeBuscarElNumero(datos.r, true);
 
   // En el orden en que salen, como los dice la sala. Con lo sellado se compara `datos.z`, que no cambia.
-  const premios = datos.z && seCuentaComoSalen(null) ? premiosEnLaEspera(datos.z, T[getLang()].losPremios) : (datos.z ?? "");
+  const premios = datos.z ? premiosEnLaEspera(datos.z, T[getLang()].losPremios) : "";
   const capa = document.createElement("div");
   capa.className = "espera espectador";
   capa.setAttribute("role", "dialog");
@@ -510,7 +511,7 @@ export function abrirEspectador(datos: DatosEspectador, lang: Lang = getLang(), 
     obs?.disconnect();
     removeEventListener("keydown", tecla);
     soltarElVolver();
-    (op.irA ?? ((url: string) => location.assign(url)))(location.pathname);
+    (op.irA ?? irAPagina)(location.pathname);
   };
   const tecla = (e: KeyboardEvent): void => {
     if (e.key !== "Escape") return;
@@ -1424,10 +1425,11 @@ function avisoDeSiempre(): void {
   document.body.appendChild(capa);
   const seguir = (): void => {
     removeEventListener("keydown", tecla);
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(history.state, "", location.pathname + location.search);
     // Con la página ya corrida para la pantalla del mundo atrás no queda nada: se carga de verdad, y la bajada colgada se corta.
-    if (document.body.dataset.participa !== undefined) return location.reload();
+    if (document.body.dataset.participa !== undefined) return recargarPagina();
     capa.remove();
+    dejoDeMirar();
   };
   const tecla = (e: KeyboardEvent): void => {
     if (e.key === "Escape") seguir();
@@ -1461,13 +1463,17 @@ export function abrirPanelQrEspectador(enlace: string, pedido?: Promise<Corto | 
     `</div>`;
   document.body.appendChild(capa);
   const cerrar = (): void => {
-    removeEventListener("keydown", tecla);
+    removeEventListener("keydown", tecla, true);
     capa.remove();
   };
+  // Oye antes que el resultado en grande, que está debajo: con Escape, y con Atrás, se cierra de a uno.
   const tecla = (e: KeyboardEvent): void => {
-    if (e.key === "Escape") cerrar();
+    if (e.key !== "Escape") return;
+    // Si la página ya lo sacó, la tecla es de lo que esté a la vista.
+    if (capa.isConnected) e.stopImmediatePropagation();
+    cerrar();
   };
-  addEventListener("keydown", tecla);
+  addEventListener("keydown", tecla, true);
   capa.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
   capa.querySelector<HTMLButtonElement>("[data-cerrar]")?.focus({ preventScroll: true });
   const img = capa.querySelector("img");

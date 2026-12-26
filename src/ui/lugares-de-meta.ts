@@ -52,8 +52,8 @@ export function comoSeSello<R>(hacer: () => R): R {
 }
 
 /**
- * Un premio que quedó con su número en vez de su nombre (docs/premios.md). Es el de la pantalla grande, donde el primero que sale es el 1:
- * al lado de su lugar, que cuenta al revés, se leería «6.º premio: Premio 5». Va solo.
+ * Un premio que quedó con su número en vez de su nombre (docs/premios.md). Es el de su lugar, y en lo sellado hasta el 25 de diciembre de 2026
+ * podía ser el del orden en que salió. Al lado de su lugar se leería «6.º premio: Premio 5»: va solo.
  */
 export const ES_NUMERO = /^(?:Premio|Prize)s? \d+(?: (?:a|to) \d+)?$/;
 /** Ese número lo puso Tinkazo, y nadie escribió «Premio 2» como nombre: pasa solo en la lista corta. */
@@ -131,17 +131,18 @@ export function premioDeLugarEn(meta: string, lugar: number): string | null {
 
 /**
  * Lo que se vuelve a sortear cuando no está quien ganó en los lugares `lugares` («No está»): el premio de cada uno de
- * esos lugares, en el orden dado, y "" si alguno quedó sin premio. Sin lugares es `null`: se vuelve a sortear el premio
+ * esos lugares, en el orden dado, y "" si ninguno tiene premio. Sin lugares es `null`: se vuelve a sortear el premio
  * entero, como siempre. Solo lee el texto: quiénes ganaron y en qué orden lo decidió el sorteo. El que solo tiene su número en este
  * aparato lleva también de dónde es: «Premio 7» solo, en el sorteo nuevo, no diría qué se sortea. El que quedó sin nombre va igual, con el
- * número de su lugar en la pantalla, que cuenta al revés: el último lugar es el que sale primero.
+ * número de su lugar, y también el que quedó sin premio si se junta con uno que lo tiene: vacío, el premio del otro se leería como el de los dos.
  */
 export function premiosDeLosLugares(meta: string, lugares: readonly number[]): string[] | null {
   if (lugaresDeMeta(meta) === null) return null;
-  const [, total = "0", marca] = /^(\d+) (en|in)/.exec(meta) ?? [], faltan = losSinNombre(meta);
-  return lugares.map((lugar) => {
-    const alReves = Number(total) - lugar + 1, sinNombre = alReves > 0 && alReves <= faltan;
-    const premio = sinNombre ? `${marca === "en" ? "Premio" : "Prize"} ${alReves}` : (premioDeLugarEn(meta, lugar) ?? "");
-    return vaConNumero(meta, premio) ? `${premio} ${premio.startsWith("Premio") ? "del sorteo anterior" : "of the previous draw"}` : premio;
+  const total = Number(/^\d+/.exec(meta)?.[0]), faltan = losSinNombre(meta), en = /^\d+(?: in |(?:st|nd|rd|th) )/.test(meta);
+  const suyos = lugares.map((lugar) => premioDeLugarEn(meta, lugar) ?? ""), hay = suyos.some(Boolean);
+  return suyos.map((suyo, i) => {
+    const lugar = lugares[i] ?? 0, falta = !suyo && (hay || (lugar <= total && lugar > total - faltan));
+    const premio = falta ? `${en ? "Prize" : "Premio"} ${lugar}` : suyo;
+    return falta || vaConNumero(meta, premio) ? `${premio} ${premio.startsWith("Premio") ? "del sorteo anterior" : "of the previous draw"}` : premio;
   });
 }

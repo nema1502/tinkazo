@@ -73,6 +73,7 @@ import { cuentaCorta } from "../equipos/modelo";
 import { esSoloMirar, setSoloMirar } from "../solo-mirar";
 import { T, type Lang } from "../i18n";
 import type { Registro } from "../protocol/verificacion";
+import { DEJO_DE_MIRAR } from "../solo-mirar";
 import { abrirEspectador, abrirPanelQrEspectador, abrirParticipante, avisarEnlaceRoto, datosDelEnlace, enlaceEspectador, type DatosEspectador, type OpcionesDeLaVista } from "./espectador";
 import { datosDeParticipante, type DatosParticipante } from "../sala/participante";
 import { decodeProof } from "../protocol/proof";
@@ -247,18 +248,10 @@ describe("la espera del espectador", () => {
     expect(h.fetchRound).not.toHaveBeenCalled();
   });
 
-  it("con varios premios los dice en el orden en que salen, como la sala con la pantalla del mundo", () => {
+  it("con varios premios los dice en el orden en que salen, como la sala: el mayor al final", () => {
     const z = "1.er premio: Bici, 2.º premio: Termo";
     abrir(datos({ w: 2, z }));
-    expect(capa().querySelector(".espera-premio b")?.textContent).toBe(z);
-    capa().remove();
-    document.body.dataset.mundo = "1";
-    try {
-      abrir(datos({ w: 2, z }));
-      expect(capa().querySelector(".espera-premio b")?.textContent).toBe("Termo y Bici");
-    } finally {
-      delete document.body.dataset.mundo;
-    }
+    expect(capa().querySelector(".espera-premio b")?.textContent).toBe("Termo y Bici");
   });
 
   it("al nacer la ronda trae el número él mismo, lo verifica y lanza el show con los mismos ganadores que la sala", async () => {
@@ -619,9 +612,12 @@ describe("un enlace roto", () => {
     history.replaceState(null, "", "/#espectador=roto");
     avisarEnlaceRoto("es");
     expect(capa().textContent).toContain(T.es.espEnlaceRoto);
-    const b = capa().querySelector<HTMLButtonElement>(".espera-accion");
+    const b = capa().querySelector<HTMLButtonElement>(".espera-accion"), sigue = vi.fn();
     expect(b?.textContent).toBe(T.es.espIrALaPagina);
+    // La página no se vuelve a cargar: ahí se le pone lo que a quien mira no se le pone.
+    document.addEventListener(DEJO_DE_MIRAR, sigue, { once: true });
     b?.click();
+    expect(sigue).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".espectador")).toBeNull();
     expect(location.hash).toBe("");
   });
@@ -768,6 +764,19 @@ describe("el panel del QR del espectador", () => {
     expect(panel.querySelector("img")?.getAttribute("src")).toBeTruthy();
     panel.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
     expect(document.querySelector(".espectador-qr")).toBeFalsy();
+  });
+
+  it("Escape cierra solo el panel: el resultado en grande de abajo queda", async () => {
+    const abajo = vi.fn();
+    window.addEventListener("keydown", abajo);
+    abrirPanelQrEspectador("https://tinkazo.app/#espectador=abc");
+    const escape = (): boolean => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    escape();
+    expect(document.querySelector(".espectador-qr")).toBeNull();
+    expect(abajo).not.toHaveBeenCalled();
+    escape();
+    expect(abajo).toHaveBeenCalledTimes(1);
+    window.removeEventListener("keydown", abajo);
   });
 
   it("si el enlace que sigue a la sala no sale, el QR cae al corto de siempre y no queda el largo", async () => {

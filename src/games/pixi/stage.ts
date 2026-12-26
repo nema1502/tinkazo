@@ -45,6 +45,7 @@ import { pasarAOtroLienzo } from "./otro-lienzo";
 import { watchRecovery } from "./recover";
 import { vigilarContexto } from "../tres/salida-2d";
 import { cuadroOCierre } from "./cuadro-seguro";
+import { sinBotonDelMotor } from "./sin-boton-del-motor";
 
 /**
  * El andamiaje de los juegos en PixiJS: lo mismo que `overlay.ts` hace para
@@ -646,6 +647,7 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
       preserveDrawingBuffer: como.preserveDrawingBuffer,
       preference: "webgl",
     });
+    sinBotonDelMotor(app.renderer);
   } catch (err) {
     // Sin motor no se muestra nada: todo queda como estaba y el sorteo sigue
     // con el motor de siempre.
@@ -2058,9 +2060,10 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
         const visibilidad = (): void => (document.hidden ? reloj.esconder(performance.now()) : reloj.mostrar(performance.now()));
         document.addEventListener("visibilitychange", visibilidad);
         cleaners.push(() => document.removeEventListener("visibilitychange", visibilidad));
-        anotarCierre(() => stage.cleanup());
-        cleaners.push(() => anotarCierre(null));
       }
+      // Con o sin horario: también lo cierra quien vuelve a la página con Atrás (`ui/lo-de-encima.ts`).
+      anotarCierre(() => stage.cleanup());
+      cleaners.push(() => anotarCierre(null));
       const cuadro = (now: number): void => {
         const pasos = prev ? repartidor.pasos(now - prev, document.hidden) : [0];
         if (prev) gobernador.cuadro(now - prev, codigo, enElMinimo());

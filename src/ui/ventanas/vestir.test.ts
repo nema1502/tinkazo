@@ -607,6 +607,17 @@ describe("el saludo al entrar", () => {
     expect(saludo()).toBeNull();
   });
 
+  it("si algo lo saca de la página antes de que termine, su reloj no busca a dónde saltar", async () => {
+    vestir();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await entro();
+    saludo()?.remove();
+    // Solo lo que busca el saludo: la página sigue viva y otros también buscan cosas suyas mientras tanto.
+    const busca = vi.spyOn(document, "querySelector"), aDonde = (): string[] => busca.mock.calls.map(([q]) => q).filter((q) => /\.vn-(persona|cara)\b/.test(q));
+    vi.advanceTimersByTime(SALUDA_MS + SE_VA_MS);
+    expect(aDonde()).toEqual([]);
+  });
+
   it("un toque o una tecla lo saltea", async () => {
     vestir();
     await entro();

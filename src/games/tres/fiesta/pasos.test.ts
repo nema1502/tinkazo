@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { MOMENTOS } from "../../../ui/show/escena";
 import { ALTO } from "../gente/gente";
-import { aparece, BAJO, brazosCerrados, escalonesDe, gestoDe, llegada, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, subeLaTarima, subenLasGradas, tomaDe, viaje } from "./pasos";
+import { tardaEnSubir, aparece, BAJO, brazosCerrados, escalonesDe, gestoDe, llegada, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, subeLaTarima, subenLasGradas, tomaDe, viaje } from "./pasos";
 
 const DE = { x: -80, y: 0, z: 10, giro: 0.4 }, A = { x: 0, y: 11, z: 0 };
 const PANTALLAS = [[1366, 768], [1920, 1080], [390, 844], [844, 390], [320, 568]] as const;
@@ -66,6 +66,14 @@ describe("los pasos de quien ganó", () => {
     expect(altos.at(-1)).toBeLessThan(0.5);
   });
 
+  it("al podio llega primero el premio más chico y al final el 1, que es el mayor, y a los tres segundos ya están todos", () => {
+    const horas = (n: number): number[] => Array.from({ length: n }, (_, i) => Math.round(tardaEnSubir(i, n) * 100) / 100);
+    expect([horas(1), horas(2), horas(3)]).toEqual([[0], [0.35, 0], [0.7, 0.35, 0]]);
+    // Con más, los demás juntos, y después el 3, el 2 y el 1.
+    expect(horas(6)).toEqual([1.05, 0.7, 0.35, 0, 0, 0]);
+    expect(Math.max(...horas(24)) + PASOS.baila).toBeLessThan(3);
+  });
+
   it("a la misma hora hace lo mismo, se la pida cuando se la pida", () => {
     const una = pasoDeQuienGana(5.3, DE, A);
     pasoDeQuienGana(1.1, DE, A);
@@ -124,15 +132,33 @@ describe("el podio y la gente", () => {
       for (const p of podiosDe(n, porFilaDe(n, retrato))) van[Math.round(-p.z / 46)] = (van[Math.round(-p.z / 46)] ?? 0) + 1;
       return van;
     };
-    expect([4, 5, 6, 7, 9].map((n) => filas(n, true))).toEqual([[4], [3, 2], [3, 3], [4, 3], [3, 3, 3]]);
-    expect([5, 8, 9, 13].map((n) => filas(n, false))).toEqual([[5], [8], [5, 4], [7, 6]]);
-    expect(escalonesDe(podiosDe(3, 3), 3)).toEqual([]);
-    const cinco = podiosDe(5, 3), [escalon] = escalonesDe(cinco, 3);
-    for (const p of cinco.slice(3)) {
-      // Su tarima, de 20 de alto, apoya justo encima.
-      expect(p.y - 20).toBe(escalon!.y);
-      expect(Math.abs(p.x - escalon!.x) + 20).toBeLessThan(escalon!.ancho / 2);
+    // De adelante hacia atrás.
+    expect([4, 5, 6, 7, 9, 10].map((n) => filas(n, true))).toEqual([[4], [2, 3], [3, 3], [4, 3], [3, 3, 3], [3, 4, 3]]);
+    expect([5, 8, 9, 13].map((n) => filas(n, false))).toEqual([[5], [8], [4, 5], [6, 7]]);
+    expect(escalonesDe(podiosDe(3, 3))).toEqual([]);
+    for (const n of [5, 9, 10, 24]) {
+      const podios = podiosDe(n, porFilaDe(n, true)), escalones = escalonesDe(podios), detras = podios.filter((p) => p.z);
+      expect(escalones, String(n)).toHaveLength(new Set(detras.map((p) => p.z)).size);
+      for (const e of escalones) {
+        const suyos = detras.filter((p) => p.z === e.z);
+        // La tarima más alta, de 20, apoya justo encima. Las demás se hunden un poco, como las de adelante en el piso, y ninguna queda en el aire.
+        expect(Math.max(...suyos.map((p) => p.y)) - 20, String(n)).toBe(e.y);
+        for (const p of suyos) {
+          expect(p.y, String(n)).toBeGreaterThan(e.y);
+          expect(Math.abs(p.x - e.x) + 20, String(n)).toBeLessThan(e.ancho / 2);
+        }
+      }
     }
+  });
+
+  it("con dos filas o más, el 1 está en la de atrás y es el más alto de todos, al medio salvo que las filas sean pares y estén llenas", () => {
+    for (const retrato of [true, false]) for (let n = 2; n <= 24; n++) {
+      const [uno, ...otros] = podiosDe(n, porFilaDe(n, retrato)), caso = `${n} ${retrato ? "parada" : "acostada"}`;
+      expect(uno!.y, caso).toBeGreaterThan(Math.max(...otros.map((p) => p.y)));
+      expect(uno!.z, caso).toBe(Math.min(...otros.map((p) => p.z)));
+    }
+    for (const n of [3, 5, 6, 7, 9, 10]) expect(podiosDe(n, porFilaDe(n, true))[0]!.x, `${n} parada`).toBe(0);
+    for (const n of [3, 5, 7, 9, 10, 11, 13]) expect(podiosDe(n, porFilaDe(n, false))[0]!.x, `${n} acostada`).toBe(0);
   });
 
   it("la de adelante llega corriendo y se queda en su lugar", () => {

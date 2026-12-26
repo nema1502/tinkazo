@@ -7,6 +7,7 @@ import {
   armarArchivo,
   armarSorteos,
   codigoDeLaInstancia,
+  cuentasCreadas,
   destinoDelArchivoDeCostos,
   generarCostos,
   leerCodigoDeLaCuenta,
@@ -152,7 +153,7 @@ describe("armarSorteos", () => {
     expect(por(1)).toMatchObject({ selladoEn: t("2026-11-20T10:00:00Z"), sorteadoEn: t("2026-11-20T10:05:00Z"), selloComision: 900_000, sorteoComision: 700_000 });
     expect(por(4).sorteoTx).toBeNull();
     expect(r.lineas).toEqual([
-      expect.stringMatching(/^ok [A-Z0-9]{8}: 5 sellos leídos, los mismos que tiene el contrato/),
+      expect.stringMatching(/^ok [A-Z0-9]{8}: 5 sellos hasta el corte, y los leídos son los mismos que tiene el contrato/),
       "-- 1 de 5 sorteos sin clasificar (motivo en cada uno)",
       "ok los sellos y los sorteos se enlazan sin repetidos ni sorteos antes de su ronda",
     ]);
@@ -203,9 +204,19 @@ describe("armarSorteos", () => {
     const conRuido = armar([...base, ...ruido]);
     expect(conRuido.sorteos).toHaveLength(5);
     expect(conRuido.ok).toBe(true);
-    // Un sello más, pero después del corte: no se mira.
-    const tarde = sello({ organizador: ORG_1, cuando: "2026-12-09T10:00:00Z", ledger: 9_999_999 });
-    expect(armar([...base, tarde], { corteLedger: 5000 }).sorteos).toHaveLength(5);
+  });
+
+  it("lo que entró después del corte cuenta para el número y no para las cifras: con un corte viejo sale lo mismo que ese día", () => {
+    const base = escenario();
+    const deEseDia = armar(base, { corteLedger: 5000 });
+    // El contrato de hoy ya tiene un sello más, y el 4, que ese día seguía sellado, hoy está sorteado.
+    const tarde = [sello({ organizador: ORG_1, cuando: "2026-12-09T10:00:00Z", ledger: 9_999_998 }), sorteo({ id: 4, fuente: SORTEADORA, cuando: "2026-12-09T10:05:00Z", ledger: 9_999_999 })];
+    const deHoy = armar([...base, ...tarde], { corteLedger: 5000, nextIds: { [SORTEO]: 7 }, estados: { [SORTEO]: { 4: "Drawn" } } });
+    expect(deHoy.ok).toBe(true);
+    expect(deHoy).toEqual(deEseDia);
+    expect(deHoy.sorteos.find((f) => f.id === 4)).toMatchObject({ sorteoTx: null, estadoDelSorteo: "sin-sortear" });
+    // Y si entre todos no llegan a los del contrato, falla igual.
+    expect(armar([...base, ...tarde], { corteLedger: 5000, nextIds: { [SORTEO]: 8 } }).ok).toBe(false);
   });
 
   it("si faltan sellos para llegar a next_id - 1, no numera, no enlaza y la comprobación falla", () => {
@@ -270,9 +281,63 @@ describe("armarSorteos", () => {
     expect(m.sorteos.filter((f) => f.contrato === anterior).map((f) => f.id)).toEqual([1]);
   });
 
+  it("un sello de la llave que paga otra cuenta, o que la selladora paga sola, no cuenta como de la llave ni suma cero créditos", () => {
+    const con = (extra) => armarSorteos({ txs: [sello({ organizador: CUENTA_LLAVE, fuente: SELLADORA, cuando: "2026-12-02T10:00:00Z", ...extra })], contratos, nextIds: { [SORTEO]: 2 }, config, codigos }).sorteos[0];
+    expect(con({ paga: ORG_1 })).toMatchObject({ camino: CAMINOS.sinClasificar, motivo: "paga-otra-cuenta", creditosSello: null });
+    expect(con({ paga: SELLADORA, aumento: false })).toMatchObject({ camino: CAMINOS.sinClasificar, motivo: "sin-aumento-de-comision", creditosSello: null });
+    expect(con({})).toMatchObject({ camino: CAMINOS.passkey, creditosSello: 0 });
+  });
+
   it("la cuenta de contrato sin su código leído no se toma por la llave", () => {
     const m = armar(escenario(), { codigos: {} });
     expect(m.sorteos.find((f) => f.id === 3)).toMatchObject({ camino: CAMINOS.sinClasificar, motivo: "codigo-sin-leer", creditosSello: null });
+  });
+});
+
+describe("las cuentas de la llave que se crearon", () => {
+  const DESPLEGADOR = G(40);
+  /** Una transacción que crea una cuenta de contrato con este código, como la que manda el servicio. */
+  const creada = ({ codigo = CODIGO, paga = COMISIONES, exitosa = true, ledger = 700, comision = 1_596_087 } = {}) => {
+    orden += 1;
+    const interna = new TransactionBuilder(new Account(DESPLEGADOR, "1"), { fee: "100", networkPassphrase: RED })
+      .addOperation(Operation.createCustomContract({ address: new Address(DESPLEGADOR), wasmHash: Buffer.from(codigo, "hex"), salt: Buffer.alloc(32, orden), constructorArgs: [] }))
+      .setTimeout(0)
+      .build();
+    return resumirParaCostos(
+      {
+        hash: `${orden}`.padEnd(64, "e"),
+        paging_token: String(BigInt(ledger) << 32n),
+        ledger,
+        created_at: "2026-12-20T13:45:06Z",
+        successful: exitosa,
+        fee_charged: String(comision),
+        source_account: DESPLEGADOR,
+        fee_account: paga,
+        envelope_xdr: TransactionBuilder.buildFeeBumpTransaction(paga, "100", interna, RED).toXDR(),
+      },
+      RED,
+    );
+  };
+
+  it("cada una con su transacción, su comisión y su hora, sin repetir y sin ninguna dirección", () => {
+    const una = creada();
+    const lista = cuentasCreadas([...escenario(), una, una], config);
+    expect(lista).toEqual([{ tx: una.hash, comisionStroops: 1_596_087, creadaEn: "2026-12-20T13:45:06Z" }]);
+    expect(JSON.stringify(lista)).not.toMatch(/\b[GC][A-Z2-7]{55}\b/);
+  });
+
+  it("no cuenta la de otro código, la que pagó otra cuenta, la que falló ni la de después del corte", () => {
+    expect(cuentasCreadas([creada({ codigo: "cd".repeat(32) }), creada({ paga: ORG_1 }), creada({ exitosa: false }), creada({ ledger: 9_000 })], config, 5_000)).toEqual([]);
+    expect(cuentasCreadas([creada()], { ...config, codigoDeLaCuenta: null })).toEqual([]);
+  });
+
+  it("no suman un sello ni un sorteo, y salen en el archivo", () => {
+    const txs = [...escenario(), creada()];
+    const r = armar(txs);
+    expect(r.ok).toBe(true);
+    expect(r.sorteos).toHaveLength(5);
+    const archivo = armarArchivo({ red: "mainnet", corte: { ledger: 5000, cerroEn: 1 }, ...r, config, cuentasLeidas: 3, transaccionesLeidas: 10, creadas: cuentasCreadas(txs, config) });
+    expect(archivo.cuentasCreadas).toHaveLength(1);
   });
 });
 
@@ -463,6 +528,12 @@ describe("traer de la red", () => {
     expect(await leerCodigoDeLaCuenta("https://rpc.test", CUENTA_LLAVE, { fetch: sin })).toBeNull();
   });
 
+  it("leerCodigoDeLaCuenta no toma un error del RPC por una cuenta sin código", async () => {
+    for (const cuerpo of [{ error: { code: -32603, message: "ocupado" } }, { result: {} }, null]) {
+      await expect(leerCodigoDeLaCuenta("https://rpc.test", CUENTA_LLAVE, { fetch: async () => respuesta(cuerpo) })).rejects.toThrow(/no dijo el código/);
+    }
+  });
+
   it("leerEstadosDeSorteos dice Sealed o Drawn de cada número, y null del que el contrato no tiene", async () => {
     const pedidos = [];
     const f = async (_url, init) => {
@@ -491,15 +562,16 @@ describe("generarCostos, de punta a punta con una red de mentira", () => {
    */
   function redFalsa(txs) {
     const pedidos = [];
-    const historial = (cuenta) => txs.filter((x) => x.cuentaFuente === cuenta || x.cuentaQuePaga === cuenta).map((x) => REGISTROS.get(x.hash));
-    const sellos = txs.filter((x) => x.llamada?.funcion === "seal" && x.llamada.contrato === SORTEO).length;
+    // Como Horizon: lo que falló no viene si no se le pide.
+    const historial = (cuenta, conFallidas) => txs.filter((x) => (x.cuentaFuente === cuenta || x.cuentaQuePaga === cuenta) && (x.exitosa || conFallidas)).map((x) => REGISTROS.get(x.hash));
+    const sellos = txs.filter((x) => x.exitosa && x.llamada?.funcion === "seal" && x.llamada.contrato === SORTEO).length;
     const f = async (url, init) => {
       const u = String(url);
       pedidos.push(u);
       if (u === RED_FALSA.horizon) return respuesta({ history_latest_ledger: 5000000 });
-      if (u === `${RED_FALSA.horizon}/ledgers/5000000`) return respuesta({ closed_at: "2026-12-08T12:00:00Z" });
+      if (u.startsWith(`${RED_FALSA.horizon}/ledgers/`)) return respuesta({ closed_at: "2026-12-08T12:00:00Z" });
       const cuenta = /\/accounts\/(G[A-Z2-7]+)\/transactions/.exec(u)?.[1];
-      if (cuenta) return respuesta({ _embedded: { records: historial(cuenta) } });
+      if (cuenta) return respuesta({ _embedded: { records: historial(cuenta, new URL(u).searchParams.get("include_failed") === "true") } });
       if (u === RED_FALSA.rpc) {
         const pedido = JSON.parse(init.body);
         expect(pedido.method).toBe("getLedgerEntries");
@@ -513,7 +585,7 @@ describe("generarCostos, de punta a punta con una red de mentira", () => {
               : instancia(contrato, xdr.ContractExecutable.contractExecutableWasm(Buffer.from(CODIGO, "hex")));
           }
           const id = Number(clave.key.vec[1].u64);
-          return entrada(SORTEO, clave.key, raffle(txs.some((x) => x.llamada?.funcion === "draw" && x.llamada.id === id) ? "Drawn" : "Sealed"));
+          return entrada(SORTEO, clave.key, raffle(txs.some((x) => x.exitosa && x.llamada?.funcion === "draw" && x.llamada.id === id) ? "Drawn" : "Sealed"));
         });
         return respuesta({ result: { entries: entradas } });
       }
@@ -521,6 +593,18 @@ describe("generarCostos, de punta a punta con una red de mentira", () => {
     };
     return { f, pedidos };
   }
+
+  /** El cuerpo del pedido con que se pregunta el código de una cuenta. */
+  const claveQuePide = async (cuenta) => {
+    let cuerpo = "";
+    await leerCodigoDeLaCuenta(RED_FALSA.rpc, cuenta, {
+      fetch: async (_url, init) => {
+        cuerpo = init.body;
+        return respuesta({ result: { entries: [] } });
+      },
+    });
+    return cuerpo;
+  };
 
   /**
    * Cinco sellos que se leen por alguna de las cuentas de la configuración: el 4 lo paga la sorteadora sola (sin aumento: solo
@@ -560,6 +644,48 @@ describe("generarCostos, de punta a punta con una red de mentira", () => {
     expect(pedidos.every((p) => p.startsWith(RED_FALSA.horizon) || p === RED_FALSA.rpc)).toBe(true);
   });
 
+  it("con el mismo corte da el mismo archivo aunque después haya habido más sellos, sorteos y fallas", async () => {
+    const antes = legible();
+    const hastaLedger = antes.at(-1).ledger;
+    const generar = (txs) => generarCostos({ contratos, config, red: RED_FALSA, hastaLedger, fetch: redFalsa(txs).f });
+    const deEseDia = await generar(antes);
+    const deHoy = await generar([
+      ...antes,
+      sorteo({ id: 5, fuente: SORTEADORA, cuando: "2026-12-09T10:05:00Z", comision: 1 }),
+      sello({ organizador: CUENTA_LLAVE, fuente: SELLADORA, cuando: "2026-12-10T10:00:00Z", comision: 1 }),
+      sorteo({ id: 6, fuente: SORTEADORA, cuando: "2026-12-10T10:05:00Z", comision: 1 }),
+      sello({ organizador: ORG_1, cuando: "2026-12-11T10:00:00Z", comision: 1, exitosa: false }),
+    ]);
+    expect(deEseDia.ok).toBe(true);
+    expect(deHoy).toEqual(deEseDia);
+    expect(deHoy.archivo.sorteos).toHaveLength(5);
+  });
+
+  it("los sellos y los sorteos que fallaron se cuentan con lo que cobró la red, aparte de las medianas y sin ninguna cuenta", async () => {
+    const buenas = legible();
+    const { archivo: sinFallas } = await generarCostos({ contratos, config, red: RED_FALSA, fetch: redFalsa(buenas).f });
+    expect(sinFallas.intentosFallidos).toMatchObject({ cuantos: 0, comisionStroops: 0, lista: [] });
+    const fallo = { exitosa: false };
+    const malas = [
+      sello({ organizador: CUENTA_LLAVE, fuente: SELLADORA, cuando: "2026-12-06T10:00:00Z", comision: 500_000, ...fallo }),
+      sorteo({ id: 5, fuente: SORTEADORA, cuando: "2026-12-06T10:05:00Z", comision: 300_000, ...fallo }),
+      sello({ organizador: ORG_1, contrato: OTRO_CONTRATO, cuando: "2026-12-06T10:06:00Z", comision: 9, ...fallo }),
+      tx({ fuente: ORG_1, paga: COMISIONES, aumento: true, cuando: "2026-12-06T10:07:00Z", funcion: "extend_ttl", args: [], comision: 9, ...fallo }),
+    ];
+    const { archivo, ok } = await generarCostos({ contratos, config, red: RED_FALSA, fetch: redFalsa([...buenas, ...malas]).f });
+    expect(ok).toBe(true);
+    expect(archivo.intentosFallidos).toMatchObject({
+      cuantos: 2,
+      comisionStroops: 800_000,
+      lista: [
+        { funcion: "seal", tx: malas[0].hash, comisionStroops: 500_000, cuando: "2026-12-06T10:00:00Z" },
+        { funcion: "draw", tx: malas[1].hash, comisionStroops: 300_000, cuando: "2026-12-06T10:05:00Z" },
+      ],
+    });
+    expect(archivo.porCamino).toEqual(sinFallas.porCamino);
+    expect(new Set(JSON.stringify(archivo).match(/\b[GC][A-Z2-7]{55}\b/g))).toEqual(new Set([SORTEO]));
+  });
+
   it("si la sorteadora no se lee, el sorteo que ella paga sola queda como sorteado sin leer: no se confunde con uno sin sortear", async () => {
     const { f } = redFalsa(legible());
     // Con otra sorteadora declarada, la que de verdad pagó el sorteo 4 no figura entre las cuentas leídas.
@@ -579,6 +705,28 @@ describe("generarCostos, de punta a punta con una red de mentira", () => {
     expect(archivo.sorteos[2]).toMatchObject({ id: 3, camino: CAMINOS.sinClasificar, motivo: "sin-configuracion-de-la-llave" });
     expect(archivo.porCamino.passkey.sorteos).toBe(0);
     expect(archivo.porCamino[CAMINOS.sinClasificar].sorteos).toBe(1);
+  });
+
+  it("si el RPC no contesta el código de una cuenta de la llave, la comprobación falla: su sorteo no sale callado de la cuenta", async () => {
+    const { f } = redFalsa(legible());
+    const claveDeLaCuenta = JSON.parse(await claveQuePide(CUENTA_LLAVE)).params.keys[0];
+    const ocupado = async (url, init) => (String(url) === RED_FALSA.rpc && init.body.includes(claveDeLaCuenta) ? respuesta({ error: { code: -32603, message: "ocupado" } }) : f(url, init));
+    const { archivo, ok } = await generarCostos({ contratos, config, red: RED_FALSA, fetch: ocupado });
+    expect(archivo.sorteos[2]).toMatchObject({ id: 3, camino: CAMINOS.sinClasificar, motivo: "codigo-sin-leer" });
+    expect(ok).toBe(false);
+    expect(archivo.comprobaciones.ok).toBe(false);
+    expect(archivo.comprobaciones.detalle).toContainEqual(expect.stringMatching(/^MAL 1 sellos de la llave sin clasificar porque la red no contestó/));
+    // Ninguna línea dice que quedó bien lo que no se pudo mirar, ni nombra la cuenta.
+    expect(JSON.stringify(archivo)).not.toContain(CUENTA_LLAVE);
+  });
+
+  it("si la red contesta que esa cuenta no está, no hay nada que volver a pedir: queda sin clasificar y la comprobación sigue bien", async () => {
+    const { f } = redFalsa(legible());
+    const claveDeLaCuenta = JSON.parse(await claveQuePide(CUENTA_LLAVE)).params.keys[0];
+    const sinEsa = async (url, init) => (String(url) === RED_FALSA.rpc && init.body.includes(claveDeLaCuenta) ? respuesta({ result: { entries: [] } }) : f(url, init));
+    const { archivo, ok } = await generarCostos({ contratos, config, red: RED_FALSA, fetch: sinEsa });
+    expect(archivo.sorteos[2]).toMatchObject({ id: 3, camino: CAMINOS.sinClasificar, motivo: "codigo-sin-leer" });
+    expect(ok).toBe(true);
   });
 
   it("un sello que paga una cuenta que no se lee rompe la cuenta de next_id: falla en vez de repartir mal", async () => {

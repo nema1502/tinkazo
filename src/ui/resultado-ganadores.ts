@@ -64,7 +64,7 @@ export const botonAusente = (k: number, corto = false): string => {
  * De quién es la pregunta y qué se sortea de nuevo: con varios ganadores a la vista, "su premio" no dice cuál. Quien salió más de
  * una vez se va con todos sus premios, igual que al confirmar (`newDraw`). Mientras falte salir alguno se nombra solo el que se tocó.
  */
-function deQuienEs(k: number): string {
+export function preguntaDeNoEsta(k: number): string {
   const { frozen, drawn } = app, persona = modesVisible() ? nombreDePersona : (n: string): string => n;
   const quien = drawn?.winners[k], linea = frozen?.names[quien ?? -1];
   if (!frozen || !drawn || quien === undefined || linea === undefined) return t("ausenteQ");
@@ -75,7 +75,7 @@ function deQuienEs(k: number): string {
 }
 
 const preguntaAusente = (k: number): string =>
-  `<p class="ausente-q">${esc(deQuienEs(k))}</p>` +
+  `<p class="ausente-q">${esc(preguntaDeNoEsta(k))}</p>` +
   `<button class="ausente-btn si" type="button" data-ausente-si data-i="ausenteSi">${esc(t("ausenteSi"))}</button>` +
   `<button class="ausente-btn" type="button" data-ausente-no data-i="ausenteNo">${esc(t("ausenteNo"))}</button>`;
 
@@ -192,4 +192,16 @@ export function htmlDeGanadores(d: DatosDeGanadores): string {
     `<ol class="winner-lista" aria-labelledby="winner-lista-t" start="${(resto[0] ?? 1) + 1}">${resto.map((k) => fila(d, k)).join("")}</ol>` +
     varias
   );
+}
+
+/** Cuántos nombres dice el lector al abrirse la lista de quienes ganaron. Los demás se recorren en ella. */
+const SE_DICEN = 10;
+
+/**
+ * Lo que el lector dice al abrirse la escena de quien ganó, todo en su nombre: qué pasó, quiénes son y lo demás. La lista no se lee sola,
+ * y en la página de atrás, que está tapada (`lo-tapado.ts`), ya no se oye nada.
+ */
+export function decirEscena(raiz: HTMLElement, que: string, quienes: readonly string[], ...ademas: (string | null | undefined)[]): void {
+  const faltan = quienes.length - SE_DICEN;
+  raiz.setAttribute("aria-label", [que, ...quienes.slice(0, SE_DICEN), faltan > 0 && t("standYMas").replace("{n}", String(faltan)), ...ademas].filter(Boolean).join(", "));
 }

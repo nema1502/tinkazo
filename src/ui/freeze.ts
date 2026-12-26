@@ -79,7 +79,7 @@ import { decidirComoSalen, olvidarComoSalen, retomarComoSalen } from "./como-sal
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { ENSAYO_ESPERA_S, STAND_ESPERA_S, enEnsayo, enStand, sinGrabar } from "../ensayo-modo";
 import { sinCuentaElegido } from "./sin-cuenta";
-import { logoParaSellar } from "../logo-guardado";
+import { marcaDelSello } from "./logo-del-sello";
 import { contar, errorContable, origenActual } from "../contar";
 import { type OpcionesDeSellado, cajaDeLaRevisionPrevia, chequearAntesDeSellar, hayAccionDeRed, limpiarRed, marcarSellado, mostrarCostoAlto, mostrarSinPatrocinio, mostrarSinSaldo, patrocinioDelError, verLaRedTrasFallar, verSinSello } from "./red";
 import { tomarLaEleccion as olvidarLaEleccionDePago } from "./sortear-propio";
@@ -416,6 +416,9 @@ function claveDelTitulo(): string {
   return f && isSecretSanta(f.names.length, ganadores, f.prize) ? "espStickerAmigo" : "espSticker";
 }
 
+/** Lo que abre la tecla cuando salió el número: el juego o, en un Amigo secreto, los enlaces. */
+const claveDeLanzar = (): string => (claveDelTitulo() === "espStickerAmigo" ? "amigoHistEnlaces" : "draw");
+
 /**
  * El premio que se lee de los campos: con más de un ganador, los lugares armados en un solo texto (`premioActual` de
  * `premios.ts`). Las pruebas de la red y del sello reemplazan `premios.ts` con lo que usaban antes: ahí, y si el
@@ -434,7 +437,7 @@ function premioLeido(): string {
 let vecesAnotados = 0;
 
 /** Los nombres enteros de esos premios quedan anotados con su lista (`guardarEnteros`), antes de mandar nada. */
-function anotarLosNombres(premio: string, huella: string): void {
+function anotarLosNombres(premio: string, huella?: string): void {
   vecesAnotados++;
   try {
     premiosModulo.guardarEnteros?.(premio, huella);
@@ -1026,6 +1029,8 @@ function startCountdown(): void {
   arrancoSola = false;
   seAdelanto = false;
   const btn = $<HTMLButtonElement>("btn-draw");
+  // La clave de esta lista, y no la del sorteo de antes: un cambio de idioma en la espera escribía Ver los enlaces en un sorteo común.
+  if (!app.drawn) btn.dataset.i = claveDeLanzar();
   const box = document.getElementById("wait-box");
   const num = document.getElementById("wait-round");
   const left = document.getElementById("wait-left");
@@ -1131,7 +1136,7 @@ function startCountdown(): void {
       if (!app.drawn) {
         const enMarcha = sorteoEnMarcha(app.frozen);
         btn.disabled = enMarcha;
-        if (!enMarcha) btn.textContent = t("draw");
+        if (!enMarcha) btn.textContent = t((btn.dataset.i = claveDeLanzar()));
         // Se enciende con un pulso suave (que se apaga con `prefers-reduced-motion`)
         // hasta que alguien lo apriete: es lo único que hay que hacer ahora.
         btn.classList.toggle("lista", !enMarcha);
@@ -1957,7 +1962,7 @@ function paginaDelSello(): PaginaDelSello {
     retomarSellada: (e) => resumeFrozen(e),
     alQuedarSellada: (d) => {
       // Una campaña lleva el logo de la empresa o ninguno, como en el otro camino del sello.
-      const logo = esListaDeCampana(d.hash) ? undefined : logoParaSellar();
+      const { logo, empresa } = marcaDelSello(d.hash, d.soloAnotar ? d.quien : undefined);
       const anotar = (): void => {
         // Mis sorteos: a nombre de la sesión, como todo sello. Así el aviso de lo pendiente, Guardarlo ahora y el archivo lo tratan
         // como a los demás, y no depende de la cuenta de este aparato (Ya no uso este aparato no lo esconde). La cuenta que figura
@@ -1980,6 +1985,7 @@ function paginaDelSello(): PaginaDelSello {
             ...(network.contractId ? { contract: network.contractId } : {}),
             ...(d.sealTx ? { sealTx: d.sealTx } : {}),
             ...(logo ? { logo } : {}),
+            ...(empresa ? { empresa } : {}),
             ...(evento ? { evento } : {}),
             // La cuenta de sellar que figura en el contrato: con ella se sabe que se selló con la llave, aunque se pierda lo demás.
             ...(d.cuenta ? { llave: d.cuenta } : {}),
@@ -2733,9 +2739,9 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // Y lo que cuenta un error del sorteo, si el wifi se cae antes de sortear.
   if (raffleId !== undefined) precargarParaElSorteo();
 
-  // El logo de la comunidad que había al sellar: solo su huella. No es parte del sorteo (logo.ts). Una campaña lleva el logo
-  // de la empresa o ninguno: nunca el de la comunidad que quedó guardado en este navegador.
-  const logo = esListaDeCampana(hash) ? undefined : logoParaSellar();
+  // El logo que había al sellar: solo su huella. No es parte del sorteo (logo.ts). Una campaña lleva el logo de la empresa o
+  // ninguno: nunca el de la comunidad que quedó guardado en este navegador.
+  const { logo, empresa } = marcaDelSello(hash);
   app.frozen = {
     names,
     listHash: hash,
@@ -2768,9 +2774,10 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
   // si el sorteo queda pendiente, igual hay que poder encontrarlo.
   // La demo y el ensayo no son sorteos: no se anotan en Mis sorteos, aunque haya cuenta.
   const who = sinGrabar() ? undefined : currentSession()?.address;
+  // También sin sello: el sorteo queda en Mis sorteos, y sus premios se leen enteros. En un ensayo, sin anotar nada: si después se cambia el
+  // idioma, su pantalla los sigue diciendo enteros.
+  anotarLosNombres(prize, who ? hash : undefined);
   if (who) {
-    // También sin sello: el sorteo queda en Mis sorteos, y sus premios se leen enteros.
-    anotarLosNombres(prize, hash);
     const { evento } = app.frozen;
     void import("./history").then((h) => {
       h.remember({
@@ -2789,6 +2796,7 @@ async function sellar(opciones: OpcionesDeSellado, alConfirmar?: () => void): Pr
         // Sin sello: Mis sorteos lo dice, y no figura como comprobable.
         ...(sinSello ? { sinSello: true } : {}),
         ...(logo ? { logo } : {}),
+        ...(empresa ? { empresa } : {}),
         ...(evento ? { evento } : {}),
       });
       h.renderHistory(who);
@@ -3329,7 +3337,7 @@ export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise
     : isTurnOrder(f.names.length, winners, f.prize) ? T[lang].turnsRules : T[lang].rules;
   const text = conMarcaDePrueba(bases({
     prize: f.prize,
-    prizes: renglonesDePremios(f, f.prize, t("momPremioMenuT")),
+    prizes: renglonesDePremios(f.prize, t("momPremioMenuT")),
     count: personas,
     entries: participaciones,
     winners,
@@ -3427,7 +3435,7 @@ export function textoDeLasBasesPre(): string | null {
     : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
   return conMarcaDePrueba(basesPre({
     prize,
-    prizes: renglonesDePremios(null, prize, t("momPremioMenuT")),
+    prizes: renglonesDePremios(prize, t("momPremioMenuT")),
     count,
     entries,
     winners,

@@ -2,7 +2,7 @@
 # Un script aparte del de los enlaces y del de la sala: un error acá no puede tumbarlos a ellos.
 # En testnet está desplegado desde el 4 de noviembre de 2026, con la palabra de quien mantiene el proyecto, como
 # dominio propio (p.tinkazo.app): el despliegue crea el registro y el certificado, en el plan gratis, igual que la sala.
-# Mainnet pide su palabra otra vez (README, "Desplegar y encender"). En local: npx wrangler@4 dev --port 8793 (con .dev.vars).
+# Mainnet pide su palabra otra vez (README, "Desplegar y encender"). En local: npx wrangler@4.160.0 dev --port 8793 (con .dev.vars).
 # Lo de arriba es el portero de testnet y se despliega como siempre, sin `--env`. El de mainnet es OTRO Worker, con su
 # nombre, su dominio y su objeto: la sección [env.mainnet] del final, que se despliega con `--env mainnet`.
 name = "tinkazo-patrocinio"
@@ -55,9 +55,9 @@ DIDIT_FLUJO = ""
 IDENTIDAD_TOPE_MES = "30"
 
 # ---------- El portero de mainnet: otro Worker, en pm.tinkazo.app ----------
-# `npx wrangler@4 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
+# `npx wrangler@4.160.0 deploy --env mainnet`, con la palabra de quien mantiene el proyecto. Las variables y el objeto NO se
 # heredan de lo de arriba: se escriben todos acá. El objeto es el mismo código con otro espacio de nombres, así que el
-# SQLite de mainnet no comparte nada con el de testnet. Los secretos van con `npx wrangler@4 secret put <NOMBRE> --env
+# SQLite de mainnet no comparte nada con el de testnet. Los secretos van con `npx wrangler@4.160.0 secret put <NOMBRE> --env
 # mainnet`: CLAVE_PATROCINADOR, ADMIN_TOKEN (operar), CUPONES_TOKEN (cupones y altas), POLLAR_SECRETO, CUPON_SECRETO, SALA_SECRETO
 # (el que manda la sala de las campañas, el mismo en los dos Workers) y, con el sorteo del servidor, CLAVE_SORTEADORA. Ninguno va
 # en este archivo.

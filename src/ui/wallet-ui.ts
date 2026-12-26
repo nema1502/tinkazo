@@ -96,6 +96,7 @@ import { laSalaMira } from "./tapa-la-sala";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "./logo-a-tiempo";
 import { alCambiarLaEsperaDelToque, hayToqueQueEspera } from "./toque-que-espera";
 import { olvidarQueEntraParaElAviso } from "./aviso-anterior-a-la-vista";
+import { irAPagina, recargarPagina } from "../se-va";
 
 /**
  * Identidad del organizador en la cabecera.
@@ -1091,11 +1092,11 @@ function recargarParaEntrar(sigue?: Pedido): void {
     // Si venía de tocar Sortear, la página nueva lo sabe: ahí nadie tocó nada todavía.
     recordarSiVieneDeLaTecla();
     // Desde la portada, la página nueva abre la herramienta: ahí se atiende la marca.
-    if (document.body.dataset.vista === "portada") history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
+    if (document.body.dataset.vista === "portada") history.replaceState(history.state, "", `${location.pathname}${location.search}#sortear`);
   } catch {
     /* sin almacenamiento, el chip sigue ofreciendo entrar */
   }
-  location.reload();
+  recargarPagina();
 }
 
 /**
@@ -1273,6 +1274,8 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
   // tiene dirección: se sigue por ella con la sesión propia guardada, y no queda un botón que no hace nada.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro() && opciones.soloGoogle === true && !conectando) return seguirPorElProveedor(true);
   if (session || conectando) return;
+  // Quien entra va a sortear: al terminar, o si vuelve su sesión guardada, la página abre la herramienta (main.ts).
+  marcarQueVaASortear();
   // Con el ingreso propio, la ventana de entrar de Tinkazo. Por el proveedor solo si lo pidió el ingreso propio.
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && ingresoPropioAca() && !entrarPorElProveedor && opciones.soloGoogle !== true && !alPremioPorElProveedor()) {
     // Quien tiene su sesión guardada no ve la ventana de entrar mientras se retoma.
@@ -1286,8 +1289,6 @@ export async function entrar(opciones: { soloGoogle?: boolean; conTerminos?: boo
   entrarPorElProveedor = false;
   // Va directo a Google aunque quede una cuenta guardada en el otro modo (18 de diciembre de 2026): ir a ella es un botón
   // secundario de la ventana de entrar, fuera de este camino.
-  // Quien entra va a sortear: al terminar, la página abre la herramienta (main.ts).
-  marcarQueVaASortear();
   await esperarLaRetoma();
   if (session || conectando) return;
   if (!directo || !entraConGoogle()) {
@@ -2892,7 +2893,7 @@ function sumarAlProblema(problema: HTMLElement, texto: string, va?: AdondeSeSigu
 }
 
 function irA(va: AdondeSeSigue): void {
-  if (va.antes?.() !== false) location.assign(va.direccion);
+  if (va.antes?.() !== false) irAPagina(va.direccion);
 }
 
 /** Recuerda lo que se dijo de la campaña, y lo saca si entra alguien o empieza un sorteo. */

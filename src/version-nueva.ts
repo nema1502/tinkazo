@@ -2,6 +2,7 @@ import { esDeCargaOpcional } from "./carga-opcional";
 import { onLangChange, texto } from "./idioma";
 import { avisarError } from "./errores/aviso";
 import { SALA_EN_CAMINO, TAPA_LA_SALA } from "./ui/tapa-la-sala";
+import { recargarPagina } from "./se-va";
 
 export { cargaOpcional } from "./carga-opcional";
 
@@ -30,7 +31,7 @@ export { cargaOpcional } from "./carga-opcional";
 export const VERSION_NOTICE_ID = "version-nueva";
 
 /** Lo que hace el botón. Se inyecta en las pruebas; en el sitio recarga. */
-let reloadPage: () => void = () => window.location.reload();
+let reloadPage: () => void = recargarPagina;
 let installed = false;
 /** Ya se confirmó que hay otra versión publicada: no hace falta volver a pedir la página. */
 let confirmada = false;

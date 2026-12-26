@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T, setLang } from "../i18n";
 import { ESTANTES, nombreDe } from "../premios-vivos/catalogo";
 import type { Dibujo } from "../premios-vivos/dibujos";
-import { numeroDelPremio, ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
+import { ordenDeMuestra, premiosDistintos } from "./orden-de-premios";
 import { leerListaCorta } from "./lugares-de-meta";
 import { MAX_META, armarMeta, cortes, lugaresDeMeta } from "./premios";
 
@@ -114,25 +114,22 @@ describe("nombres larguísimos", () => {
   const NUMERO = /^(?:Premio|Prize)s? \d+(?: (?:a|to) \d+)?$/;
   const LARGOS = Array.from({ length: 10 }, (_, i) => `Un fin de semana para dos personas en la ciudad número ${i + 1}`);
 
-  it("se acortan solos y entran todos: el que con el corte sería igual a otro va con su número, el mismo con que lo cuenta la pantalla grande", () => {
+  it("se acortan solos y entran todos: el que con el corte sería igual a otro va con su número, el de su lugar", () => {
     for (const lang of ["es", "en"] as const) {
       const meta = armarMeta(LARGOS, lang), son = leidos(meta);
       expect(pesa(meta)).toBeLessThanOrEqual(MAX_META);
       expect(son).toHaveLength(10);
-      son.forEach((dice, i) => expect([LARGOS[i], `${lang === "es" ? "Premio" : "Prize"} ${10 - i}`]).toContain(dice));
+      son.forEach((dice, i) => expect([LARGOS[i], `${lang === "es" ? "Premio" : "Prize"} ${i + 1}`]).toContain(dice));
       // Distintos en lo escrito y distintos en lo sellado: la sala y la verificación los cuentan en el mismo orden.
       expect(premiosDistintos(meta)).toBe(true);
       expect(ordenDeMuestra(10, meta)[0]).toBe(9);
     }
   });
 
-  it("el número es el orden en que salen: el primero de la sala es el 1. Con premios todos iguales, o sin esa pantalla, el de su lugar", () => {
-    const sello = {}, meta = armarMeta(LARGOS, "es"), son = leidos(meta);
-    document.body.dataset.mundo = "1";
-    ordenDeMuestra(10, meta).forEach((lugar, va) => { if (NUMERO.test(son[lugar] ?? "")) expect(son[lugar]).toBe(`Premio ${numeroDelPremio(sello, va + 1, lugar + 1)}`); });
-    delete document.body.dataset.mundo;
+  it("el número es el de su lugar, el mismo de la ventana de los premios: el 1 es el mayor, también con premios todos iguales", () => {
+    const son = leidos(armarMeta(LARGOS, "es"));
+    son.forEach((dice, i) => { if (NUMERO.test(dice)) expect(dice).toBe(`Premio ${i + 1}`); });
     expect(son.filter((x) => NUMERO.test(x)).length).toBeGreaterThan(3);
-    leidos(armarMeta(LARGOS, "es", MAX_META, false)).forEach((dice, i) => expect([LARGOS[i], `Premio ${i + 1}`]).toContain(dice));
     const vale = `Vale de compra ${"獎".repeat(45)} por 100 Bs`;
     expect(leidos(armarMeta([vale, vale, vale], "es"))).toEqual(["Premios 1 a 3", "Premios 1 a 3", "Premios 1 a 3"]);
     expect(leidos(armarMeta([vale, "-", vale], "es"))).toEqual(["Premio 1", "Premio 3"]);
@@ -165,23 +162,24 @@ describe("nombres larguísimos", () => {
 
   it("vales que solo cambian en el monto: cada uno va entero o con su número", () => {
     const vales = [100, 50, 20, 10].map((n) => `Vale de compra en el supermercado de la esquina por ${n} Bs`), son = leidos(armarMeta(vales, "es"));
-    son.forEach((dice, i) => expect([vales[i], `Premio ${4 - i}`]).toContain(dice));
+    son.forEach((dice, i) => expect([vales[i], `Premio ${i + 1}`]).toContain(dice));
     // Y no todos pierden el suyo: los que entran van enteros.
     expect(son.filter((x) => vales.includes(x))).toHaveLength(2);
   });
 
   it("varios seguidos iguales que no se pueden cortar llevan los números de todos, no el del primero", () => {
     const vale = (que: string): string => `Vale de ${que} en el supermercado de la esquina por 100 Bs`;
-    for (const [lang, dice] of [["es", "Premios 1 a 3"], ["en", "Prizes 1 to 3"]] as const) {
+    for (const [lang, dice] of [["es", "Premios 4 a 6"], ["en", "Prizes 4 to 6"]] as const) {
       const son = leidos(armarMeta([vale("compra"), vale("consumo"), "Bici", ...Array.from({ length: 3 }, () => vale("regalo para toda la familia"))], lang));
       expect(son.slice(3)).toEqual([dice, dice, dice]);
     }
   });
 
   it("si alguien escribió «Premio 3» en otro lugar, no quedan dos iguales", () => {
-    const son = leidos(armarMeta(["Premio 2", ...LARGOS.slice(0, 9)], "es"));
-    expect(new Set(son.map((x) => x.toLowerCase())).size).toBe(10);
-    expect(son[0]).toBe("Premio 10");
+    for (let k = 2; k <= 10; k++) {
+      const son = leidos(armarMeta([`Premio ${k}`, ...LARGOS.slice(0, 9)], "es"));
+      expect(new Set(son.map((x) => x.toLowerCase())).size, `Premio ${k}`).toBe(10);
+    }
   });
 
   it("el que es el comienzo de otro se queda con su nombre", () => {
@@ -244,8 +242,7 @@ describe("nombres larguísimos", () => {
         else if (NUMERO.test(dice)) {
           conNumero++;
           const [desde = 0, hasta = desde] = (dice.match(/\d+/g) ?? []).map(Number);
-          const va = premiosDistintos(meta) ? premios.length + 1 - lugar : lugar;
-          expect(va >= desde && va <= hasta, aviso).toBe(true);
+          expect(lugar >= desde && lugar <= hasta, aviso).toBe(true);
         } else {
           cortados++;
           // Es su comienzo, hasta el final de una palabra, con los tres puntos y con todos sus montos.
@@ -463,6 +460,15 @@ describe("en la pantalla se ve el nombre entero", () => {
     expect(otra.premiosDeLosCampos()).toEqual(LARGOS);
   });
 
+  it("en un ensayo no se anota nada, y cambiar de idioma después de sellar tampoco pierde los nombres enteros", async () => {
+    const m = await campos(LARGOS), meta = m.premioActual();
+    m.guardarEnteros(meta);
+    expect(sessionStorage).toHaveLength(0);
+    (await import("../i18n")).setLang("en");
+    expect(m.premioActual()).not.toBe(meta);
+    expect(m.lugaresDeMeta(meta)?.map((l) => l.premio)).toEqual(LARGOS);
+  });
+
   it("dos que se sellan igual se ven igual, y un guion no es un premio: este aparato cuenta los mismos que los demás", async () => {
     const m = await campos([...OCHO, "Taza blanca", "Taza, blanca", "-"]), meta = m.premioActual();
     expect(m.lugaresDeMeta(meta)?.map((l) => l.premio)).toEqual([...OCHO, "Taza blanca", "Taza blanca"]);
@@ -480,6 +486,14 @@ describe("en la pantalla se ve el nombre entero", () => {
     m.ponerPremio(nuevo);
     expect(m.premiosDeLosCampos()).toEqual(LARGOS.slice(1));
     expect(m.lugaresDeMeta(m.premioActual())?.map((l) => l.premio)).toEqual(LARGOS.slice(1));
+  });
+
+  it("No está con un lugar con premio y otro sin premio: el reemplazo no les promete el mismo a los dos", async () => {
+    const { premiosDeLosLugares } = await import("./lugares-de-meta"), m = await campos(["", ""]);
+    (document.getElementById("nw") as HTMLInputElement).value = "2";
+    m.ponerPremio(m.sellarCon(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [2, 3]) ?? [], "es"));
+    // Lo que se sella sale de los campos.
+    expect(m.lugaresDeMeta(m.premioActual())).toEqual([{ lugar: 1, premio: "Termo" }, { lugar: 2, premio: "Premio 3 del sorteo anterior" }]);
   });
 
   it("una lista con un solo premio y lo demás en guiones vuelve a su campo, no entera al primero", async () => {

@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import type { DatosParticipante } from "../sala/participante";
+import { recargarPagina } from "../se-va";
 
 /**
  * La entrada de quien juega en la sala desde su celular (`#participante=`), con la pantalla del mundo prendida. La página se corre apenas
@@ -39,7 +40,7 @@ function noBajo(): void {
   otra.className = "primary espera-accion";
   otra.type = "button";
   otra.textContent = t("espProbar");
-  otra.addEventListener("click", () => location.reload());
+  otra.addEventListener("click", recargarPagina);
   caja.append(dice, otra);
   document.body.append(caja);
   otra.focus();

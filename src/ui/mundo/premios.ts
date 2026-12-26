@@ -27,7 +27,7 @@ import { crearVentana, yaSeToco, type Ventana } from "./ventana";
 /**
  * Los premios (#773): la repisa, donde flotan los elegidos con su dibujo, y la ventana para elegirlos. Un toque suma, otro toque a
  * lo mismo suma otro, y el premio vuela a su lugar. Se ordenan arrastrando, o con las flechas desde su asa. El de arriba es el 1:
- * el primero que se sortea.
+ * el mayor, que sale al final.
  *
  * El dato no vive acá: se lee y se escribe en los campos de siempre (`premios-pagina.ts`). El dibujo sale de la palabra que escribió
  * la persona, en su aparato, y no entra en lo que se sella.
@@ -140,6 +140,8 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   const orden = nodo("ol", "mu-orden");
   orden.id = "mundo-premios-orden";
   orden.setAttribute("aria-describedby", "momento-ordenar-ayuda");
+  /** Con premios distintos, cuál es el mayor y cuándo sale. */
+  const elMayor = decir(nodo("p", "mu-el-uno"), "elUno");
   decir(orden, "seSortea", "aria");
   const { linea, volver, avisar } = lineaConVuelta("mundo-premio-deshacer");
   const espera = nodo("p", "mu-linea mu-esperan"), esperaDice = nodo("span"), quitar = decir(boton("mu-chip", "", "mundo-premios-quitar"), "noVan");
@@ -161,7 +163,8 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   nada.setAttribute("role", "status");
   // La tira de juegos se cuelga acá, debajo de su renglón.
   ventana.cuerpo.style.position = "relative";
-  ventana.cuerpo.append(orden, linea, espera, otro, estantes, nada, cosas);
+  // Arriba de la lista: debajo, con tres premios ya quedaba fuera de la vista.
+  ventana.cuerpo.append(elMayor, orden, linea, espera, otro, estantes, nada, cosas);
   // Cómo salen, debajo de la repisa y, en la ventana, entre la lista y Listo: se ve sin abrir ni recorrer nada (#854).
   // Baja aparte (aparte.ts): se arma cuando hay algo que elegir y ya llegó.
   let salen: ((q: LoQueSale | null) => void) | null = null;
@@ -199,14 +202,13 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
     const hay = esperan.length > 0 && libres, dice = hay ? `${personas >= 2 ? `${tx("recorte", { n: tope() })} ` : ""}${tx("esperan", { cuales: cuales(esperan) })}` : "";
     if (esperaDice.textContent !== dice) esperaDice.textContent = dice;
     quitar.hidden = !dice;
-    // La línea de siempre va por lugar sellado, y ahí el de arriba es el último.
-    let lugar = totalDe(premios) + 1, publico = "";
+    let lugar = 1, publico = "";
     premios.forEach((p, i) => {
-      lugar -= p.cuantos;
       const suyo = loPublico(lugar), renglon = orden.children[i], li = renglon?.querySelector(".mu-publica");
       if (suyo && !publico) publico = `${p.premio.trim()}. ${suyo}`;
       if (li && li.textContent !== suyo) li.textContent = suyo;
       if (li) describirCon(renglon?.querySelector("input") as HTMLInputElement, li.id, !!suyo);
+      lugar += p.cuantos;
     });
     // Afuera va corto. Que algunos van más cortos o sin nombre va arriba de la tecla si entra. Si no entra se dice una vez arriba de todo, un
     // momento: sellado ya no se arregla.
@@ -240,8 +242,8 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   /** Quienes juegan por un premio, sin los que ganaron los `antes` que salen primero: como en el show. */
   const gente = (antes = 0): Gente => ({ quedan: Math.max(2, personas - antes), todos: Math.max(2, personas), premios: totalDe(leerPremios()) });
   const juegoDe = (premio: string, antes = 0): Game => juegoDelPremio(premio, gente(antes), deTodos());
-  /** Cuántos salen antes que los de ese renglón. */
-  const antesDe = (i: number): number => totalDe(leerPremios().slice(0, i));
+  /** Cuántos salen antes que los de ese renglón: los de abajo. */
+  const antesDe = (i: number): number => totalDe(leerPremios().slice(i + 1));
   /** Lo que se sellaría con esos premios: con eso se sabe si van de a uno. */
   function elSorteo(premios: readonly Premio[]): Parameters<typeof losPremiosVanDeAUno>[0] | null {
     if (!premios.length || premiosFijos()) return null;
@@ -328,7 +330,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   function comoSaldrian(): LoQueSale | null {
     const premios = leerPremios(), sorteo = elSorteo(premios), { todos, premios: total = 1 } = gente();
     if (!sorteo || !puedenIrDeAUno(sorteo)) return null;
-    return { lugares: lugaresDe(premios), escrito: sorteo.premio, personas: personas >= 2 ? sorteo.personas : null, deTodos: juegoQueSeJuega(deTodos(), todos, total), juegoDe };
+    return { lugares: lugaresDe(premios).reverse(), escrito: sorteo.premio, personas: personas >= 2 ? sorteo.personas : null, deTodos: juegoQueSeJuega(deTodos(), todos, total), juegoDe };
   }
   // El selector de duración promete lo de esta gente y este juego, también con un solo premio. Si van de a uno, lo del primero que sale.
   setSorteoPorArmar(() => {
@@ -346,6 +348,7 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
     while (orden.children.length > lis.length) orden.lastElementChild?.remove();
     pintarComoSalen();
     decirLoQueFalta();
+    elMayor.hidden = new Set(premios.map((p) => comparable(p.premio))).size < 2;
     ventana.numero.textContent = String(total);
     ventana.numero.hidden = total === 0;
     if (premios.length && total >= tope() && !sacado) avisar(textoDelTope());
@@ -371,14 +374,14 @@ export function montarPremios(repisa: HTMLElement, hoja: HTMLElement, decirAfuer
   /**
    * Los premios se pueden elegir antes de tener gente. Con las primeras dos personas entran dos, y los demás no se pierden: la mesa los
    * guarda y los vuelve a poner a medida que la lista crece (`../momentos/premios-filas.ts`), también después de recargar. Acá se dice
-   * cuáles esperan. Devuelve los que volvieron ahora, que son los que salen justo antes de los que ya estaban.
+   * cuáles esperan. Devuelve los que volvieron ahora, que van debajo de los que ya estaban.
    */
   function mirarLosQueEsperan(): string[] {
     const antes = esperan, eran = cuantosEran;
     esperan = premiosFijos() ? [] : losQueEsperan();
     cuantosEran = totalDe(leerPremios());
     const volvieron = antes.length - esperan.length;
-    return volvieron > 0 && cuantosEran === eran + volvieron ? antes.slice(esperan.length) : [];
+    return volvieron > 0 && cuantosEran === eran + volvieron ? antes.slice(0, volvieron) : [];
   }
 
   /** El premio salta de donde lo tocaste a su renglón. */

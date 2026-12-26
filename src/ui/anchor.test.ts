@@ -861,7 +861,7 @@ describe("en mainnet una cuenta de Pollar nunca ve la caja de fondos", () => {
       try {
         setLang("en");
         const en = await anchorErrorText(e, "guardar");
-        expect(en).toMatch(/winner (is out and won't change|stays the same)/);
+        expect(en).toMatch(/winner (is set and won't change|stays the same)/);
         expect(en).toMatch(/saved?\b/);
         expect(en).not.toMatch(/will be the same|run it again|can draw again|list stays|another/);
       } finally {

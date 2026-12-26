@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cuandoSeVa } from "../se-va";
 import deployments from "./deployments.json";
 import { CLAVE_PASO_CUPON } from "./cupon-paso-guardado";
 import { MODE_STORAGE_KEY, changeMode, hayModoOficial, network, parseModeValue, resolveNetworkName, urlForMode } from "./config";
@@ -233,6 +234,16 @@ describe("cambiar de modo recarga siempre, con red= en la dirección", () => {
         expect(sessionStorage.getItem(MODE_STORAGE_KEY)).toBe("prueba");
         vi.unstubAllGlobals();
       }
+    });
+
+    // Practicar en Prueba y el cambio de modo cierran su ventana en el mismo toque (#854).
+    it.each([["/#sortear", "va"], ["/?red=prueba#sortear", "recarga"]])("avisa antes que la página se va (desde %s, %s)", (donde, como) => {
+      const orden: string[] = [];
+      cuandoSeVa(() => void orden.push("avisa"));
+      vi.stubGlobal("location", { href: `https://example.org${donde}`, assign: () => void orden.push("va"), reload: () => void orden.push("recarga") });
+      expect(changeMode("testnet", "sortear")).toBe(true);
+      cuandoSeVa(null);
+      expect(orden).toEqual(["avisa", como]);
     });
 
     it("cuando la dirección ya trae el modo, recarga en vez de navegar a la misma", () => {
