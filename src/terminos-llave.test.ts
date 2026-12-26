@@ -61,6 +61,8 @@ const faltaDelCorreoPropio = (dice: (l: Idioma, k: string) => string): string[] 
     ["tmLlaveGuarda", /códigos equivocados/u, /wrong codes/u],
     ["tmLlaveSesion", /90 días/u, /90 days/u],
     ["tmLlaveBorrar", /el correo con el que entrás/u, /the email you sign in with/u],
+    // Con un código también se guarda el correo de quien organiza (issue 861).
+    ["tmContactoA", /con Google o con (un|ese) código/u, /with Google or with (a|that) code/u],
   ];
   return pide.flatMap(([k, es, en]) => [...(es.test(dice("es", k)) ? [] : [`es ${k} ${es.source}`]), ...(en.test(dice("en", k)) ? [] : [`en ${k} ${en.source}`])]);
 };
@@ -169,7 +171,7 @@ describe("los Términos: el recuadro de quien prepara su aparato para sellar", (
     const toml = leer("workers/patrocinio/wrangler.toml");
     if (correoPropioPrendidoEn(toml)) expect(faltaDelCorreoPropio(texto)).toEqual([]);
     // La guarda frena de verdad: con los textos de hoy no pasa, y con los dos valores que lo prenden se entera.
-    expect(faltaDelCorreoPropio(() => "")).toHaveLength(12);
+    expect(faltaDelCorreoPropio(() => "")).toHaveLength(14);
     if (!correoPropioPrendidoEn(toml)) expect(faltaDelCorreoPropio(texto).length).toBeGreaterThan(0);
     expect(toml).toContain('CORREO_PROPIO = "0"');
     for (const valor of ["1", "cuentas"]) expect(correoPropioPrendidoEn(toml.replace('CORREO_PROPIO = "0"', `CORREO_PROPIO = "${valor}"`)), valor).toBe(true);
