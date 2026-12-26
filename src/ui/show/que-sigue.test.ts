@@ -9,7 +9,7 @@ import { T } from "../../i18n";
 import { app, currentPace, segundosDelShow, type Beacon } from "../../state";
 import { enMinutos } from "../en-minutos";
 import { empezarLosPremios, juegoDelPremio, olvidarJuegosDeLosPremios, ponerJuegoDelPremio } from "../juego-por-premio";
-import { lugarDelProximoShow, numeroDelPremio } from "../orden-de-premios";
+import { lugarDelProximoShow } from "../orden-de-premios";
 import { escucharTeclasDePresentacion } from "../teclas-de-presentacion";
 import { disponer, esRetrato, type Disposicion } from "./disposicion";
 import { pantallaDelShow, type ShowQueEmpieza } from "./enganche";
@@ -188,18 +188,18 @@ describe("el número del premio que sigue", () => {
   /** Lo que dice la tarjeta del juego que se abre al tocar Siguiente. */
   const tarjeta = (vistos: number, premio: string): string => {
     const lugar = lugarDelProximoShow(3, vistos, premio) as number;
-    return T.es.premioDeTotal(numeroDelPremio(app.frozen, vistos + 1, lugar + 1), 3);
+    return T.es.premioDeTotal(lugar + 1, 3);
   };
 
-  it("es el mismo en el botón y en la tarjeta: con premios distintos cuenta el orden en que salen, y el mayor es el último", () => {
+  it("es el mismo en el botón y en la tarjeta: con premios distintos la cuenta baja, y el último que sale es el 1, el mayor", () => {
     ganaron(1);
     expect(boton()).toContain("2 de 3");
     expect(tarjeta(1, TRES)).toBe("Premio 2 de 3");
     document.querySelector<HTMLButtonElement>(".sg-x")?.click();
     pagina();
     ganaron(2);
-    expect(boton()).toContain("3 de 3");
-    expect(tarjeta(2, TRES)).toBe("Premio 3 de 3");
+    expect(boton()).toContain("1 de 3");
+    expect(tarjeta(2, TRES)).toBe("Premio 1 de 3");
   });
 
   it("con premios iguales sube, y también coincide", () => {

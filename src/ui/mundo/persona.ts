@@ -100,7 +100,7 @@ export function montarPersona(hoja: HTMLElement, op: { mandar: () => void }): Pe
     pintada = ahora;
     quien.replaceChildren(conSuPremio(s, "grande", "mu-levanta"));
     nombre.textContent = s.quien.nombre;
-    const cual = [s.premio, s.de > 1 && !s.anterior ? ts("cual", { n: s.va, total: s.de }) : ""].filter(Boolean).join(", ");
+    const cual = [s.premio, s.de > 1 && !s.anterior ? ts("cual", { n: lugar + 1, total: s.de }) : ""].filter(Boolean).join(", ");
     premio.textContent = [cual, s.enLugarDe ? ts("enLugarDe", { nombre: s.enLugarDe }) : ""].filter(Boolean).join(". ");
     hacer.replaceChildren();
     if (!s.anterior) hacer.append(unCuadro("mundo-de-nuevo", "ver", cerrarY(() => verDeNuevoElLugar(lugar)), tx("deNuevo")));

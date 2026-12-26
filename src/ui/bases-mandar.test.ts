@@ -110,17 +110,17 @@ describe("mandar las bases", () => {
     expect(copiado).toBe("");
   });
 
-  it("con varios premios, las bases ponen uno por renglón, en el orden en que salen y con el número de la pantalla", async () => {
+  it("con varios premios, las bases ponen uno por renglón, del 1 para abajo y con el número de la ventana de los premios", async () => {
     document.body.dataset.mundo = "1";
     const freeze = await import("./freeze");
     const { app } = await import("../state");
     app.frozen = { names: ["Ana", "Beto", "Carla", "Nora"], listHash: "ab".repeat(32), ts: 1_800_000_000, at: "", prize: "1.er premio: Bici, casco y luz, 2.º premio: Termo, 3.er premio: Gorra y polera", round: 1000, raffleId: 7n } as never;
     await freeze.copyRules(boton(), true);
-    expect(mandado().split("\n").slice(0, 6)).toEqual(["Bases del sorteo", "", "Premio 1: Gorra y polera", "Premio 2: Termo", "Premio 3: Bici, casco y luz", ""]);
+    expect(mandado().split("\n").slice(0, 6)).toEqual(["Bases del sorteo", "", "Premio 1: Bici, casco y luz", "Premio 2: Termo", "Premio 3: Gorra y polera", ""]);
     app.frozen = null;
     (document.getElementById("prize") as HTMLInputElement).value = "1.er premio: Bici, 2.º premio: Termo";
     await freeze.copyRulesPre(boton(), true);
-    expect(mandado().split("\n").slice(0, 5)).toEqual(["Bases del sorteo", "", "Premio 1: Termo", "Premio 2: Bici", ""]);
+    expect(mandado().split("\n").slice(0, 5)).toEqual(["Bases del sorteo", "", "Premio 1: Bici", "Premio 2: Termo", ""]);
     delete document.body.dataset.mundo;
   });
 

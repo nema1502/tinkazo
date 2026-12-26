@@ -1,5 +1,5 @@
 /* Con premios por mostrar (#773): al lado de Siguiente, la carta del juego, y los que quedan en una fila chica. Los demás colores
-   y medidas son los de show.css y los de la carta (carta-juego.css). */
+   y medidas son los de show.css y los de la carta (carta-juego.css): lo que cambia algo de ella empieza con html, así vale en cualquier orden. */
 .sg { --cj-alto: max(48px, calc(var(--sg-alto, 56px) * .96)); }
 body[data-mundo] :is(.sg-abajo .cj-carta, #_#_#_) { flex: none; box-shadow: 0 calc(var(--sg-alto) * .09) 0 var(--sg-canto); }
 .sg-abajo .cj-carta b { white-space: nowrap; }
@@ -18,17 +18,17 @@ body[data-mundo] :is(.sg-abajo .cj-carta, #_#_#_) { flex: none; box-shadow: 0 ca
 
 /* El celular parado: Siguiente a todo el ancho y, abajo, la carta con Más al lado. Los premios que quedan, arriba a la izquierda. */
 .sg-retrato .sg-abajo { --cj-alto: 60px; }
-body[data-mundo] :is(.sg-retrato .sg-abajo .cj-carta, #_#_#_) { grid-column: span 2; flex-direction: row; width: 100%; height: auto; padding: 5px 10px 5px 5px; font-size: 17px; text-align: left; }
+html body[data-mundo] :is(.sg-retrato .sg-abajo .cj-carta, #_#_#_) { grid-column: span 2; flex-direction: row; width: 100%; height: auto; padding: 5px 10px 5px 5px; font-size: 17px; text-align: left; }
 .sg-retrato .sg-abajo .cj-carta img { height: 50px; }
 .sg-retrato .sg-abajo .cj-carta b { white-space: normal; }
 .sg-retrato .sg-abajo:has(.cj-carta) #mas-resultado { grid-column: auto; }
 body[data-mundo] :is(.sg-retrato .sg-abajo:has(.cj-carta) #mas-resultado > summary, #_#_#_) { height: 100%; }
 .sg-retrato .sg-abajo .cj-tira { right: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 7px; --cj-ancho: auto; --cj-letra: 16px; }
-body[data-mundo] :is(.sg-retrato .cj-tira .cj-op, #_#_#_) { flex-direction: column; min-height: 0; padding: 4px 1px 6px; letter-spacing: -.05em; }
+html body[data-mundo] :is(.sg-retrato .cj-tira .cj-op, #_#_#_) { flex-direction: column; min-height: 0; padding: 4px 1px 6px; letter-spacing: -.05em; }
 .sg-retrato > .sg-fila { --f: 38px; position: absolute; z-index: 4; left: max(12px, env(safe-area-inset-left, 0px)); top: max(12px, env(safe-area-inset-top, 0px)); flex-direction: column; }
 .sg-retrato.sg-con-tira > .sg-fila { display: none; }
 @media (max-width: 359px) {
-  body[data-mundo] :is(.sg-retrato .sg-abajo .cj-carta, #_#_#_) { gap: 6px; padding-right: 6px; font-size: 16px; }
+  html body[data-mundo] :is(.sg-retrato .sg-abajo .cj-carta, #_#_#_) { gap: 6px; padding-right: 6px; font-size: 16px; }
   .sg-retrato .sg-abajo .cj-carta img { height: 40px; }
 }
 /* En un celular chico, dos filas de fotos dejarían a quien ganó sin lugar: van en una, que se corre con el dedo. */
@@ -38,7 +38,7 @@ body[data-mundo] :is(.sg-retrato .cj-tira .cj-op, #_#_#_) { flex-direction: colu
 /* Acostado o con mucho zoom: lo justo para que entre todo en una fila. */
 @media (max-height: 520px) and (min-width: 480px) {
   .sg-abajo .cj-tira { padding: 7px; gap: 4px; --cj-ancho: clamp(70px, calc(11.25vw - 6px), 104px); }
-  body[data-mundo] :is(.sg-abajo .cj-tira .cj-op, #_#_#_) { padding: 4px 2px 5px; letter-spacing: -.05em; }
+  html body[data-mundo] :is(.sg-abajo .cj-tira .cj-op, #_#_#_) { padding: 4px 2px 5px; letter-spacing: -.05em; }
   .sg-abajo .cj-op img { aspect-ratio: 2 / 1; }
 }
 /* Los que faltan, en un solo juego (#809): al final del renglón o, si no entra, encima y a la derecha. */

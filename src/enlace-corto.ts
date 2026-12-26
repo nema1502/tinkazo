@@ -52,6 +52,11 @@ export const SERVICIO = (import.meta.env?.VITE_ENLACES as string | undefined) ||
 const VERSION = 1;
 /** Lo que se espera al crear uno antes de compartir el largo. */
 const ESPERA_CREAR_MS = 5_000;
+/**
+ * Lo que dura el pedido de uno nuevo. Quien lo pidió deja de esperar antes, y el pedido sigue: cortarlo no deshace el que el servicio ya
+ * creó, y pedir otro gastaba el cupo de toda la sala. Si contesta tarde, queda para el que sigue.
+ */
+export const ESPERA_ALTA_MS = 100_000;
 /** Lo que se espera al abrir uno: quien lo abre no tiene otro camino. */
 const ESPERA_ABRIR_MS = 10_000;
 /** El tope del servicio, en bytes. */
@@ -159,6 +164,8 @@ interface Guardado {
 
 const memoria = new Map<string, Corto>();
 const enCurso = new Map<string, Promise<Corto | null>>();
+/** A los que el servicio les dijo que no: el cupo está lleno o el enlace es enorme. Pedirlos enseguida otra vez no sirve. */
+const dijoQueNo = new Set<string>();
 const oyentes: Array<(ruta: string, c: Corto) => void> = [];
 
 /** La huella de la ruta: el enlace largo de un evento puede pesar cientos de KB y no se guarda dos veces. */
@@ -277,7 +284,7 @@ export const puedeBorrar = (enlaceLargo: string): boolean => !!cortoGuardado(enl
 /**
  * El enlace corto de un comprobante o de un evento, o null si no sale (el
  * servicio no contesta, el enlace no es de Tinkazo, pesa más de 256 KB…).
- * Nunca tira. Pedido dos veces el mismo, se arma una sola vez.
+ * Nunca tira. Pedido dos veces el mismo, se arma una sola vez, y cada quien lo espera lo suyo (`espera`).
  */
 export function acortar(enlaceLargo: string, op: Opciones = {}): Promise<Corto | null> {
   const ruta = rutaDe(enlaceLargo);
@@ -291,21 +298,24 @@ export function acortar(enlaceLargo: string, op: Opciones = {}): Promise<Corto |
   if (ya) return Promise.resolve(ya);
   const k = clave(ruta);
   const pendiente = enCurso.get(k);
-  if (pendiente) return pendiente;
-  const p = crear(ruta, op)
+  const alta = pendiente ?? crear(ruta, op).finally(() => enCurso.delete(k));
+  if (!pendiente) enCurso.set(k, alta);
+  // Avisa quien lo pidió primero: es una sola falla.
+  const callado = op.callado || !!pendiente;
+  return conEspera(op.espera ?? ESPERA_CREAR_MS, () => alta)
     .then((c) => {
-      if (!c && !op.callado) avisarError("corto-no-salio", "compartir");
+      if (!c && !callado) avisarError("corto-no-salio", "compartir");
       return c;
     })
     .catch((e: unknown) => {
       // Sin el corto, el QR sale con el enlace largo y se lee peor de lejos: se comparte igual, pero se avisa.
-      if (!op.callado) avisarError("corto-no-salio", "compartir", e);
+      if (!callado) avisarError("corto-no-salio", "compartir", e);
       return null;
-    })
-    .finally(() => enCurso.delete(k));
-  enCurso.set(k, p);
-  return p;
+    });
 }
+
+/** Si volver a pedir el corto que no salió puede servir: el servicio falló o no se llegó a él, y no es que haya dicho que no. */
+export const valeInsistir = (enlaceLargo: string): boolean => !dijoQueNo.has(clave(rutaDe(enlaceLargo) ?? ""));
 
 /**
  * El enlace de un QR que la sala mira en ese momento: el del resultado en
@@ -350,8 +360,9 @@ async function crear(ruta: string, op: Opciones): Promise<Corto | null> {
   if (logo && cuerpo.length > MAX_BYTES) cuerpo = await cifrar(JSON.stringify({ v: VERSION, u: ruta }), secreto);
   if (cuerpo.length > MAX_BYTES) return null;
   // Sin Content-Type: así el pedido es "simple" y no hace falta la consulta previa de CORS.
-  const j = await conEspera(op.espera ?? ESPERA_CREAR_MS, async (signal) => {
+  const j = await conEspera(ESPERA_ALTA_MS, async (signal) => {
     const r = await f(`${op.servicio ?? SERVICIO}/v1`, { method: "POST", body: cuerpo, signal });
+    if (r.status >= 400 && r.status < 500) dijoQueNo.add(claveAlEmpezar);
     if (r.status !== 201) throw new Error(`corto-${r.status}`);
     return (await r.json()) as { id?: unknown; borrar?: unknown };
   });
@@ -606,6 +617,7 @@ export async function borrarTodos(op: Opciones = {}): Promise<{ borrados: number
 export function olvidarMemoria(): void {
   memoria.clear();
   enCurso.clear();
+  dijoQueNo.clear();
   logosDeRuta.clear();
 }
 

@@ -1,5 +1,9 @@
 /* Lo que se ve recién después del resultado y no pesa en la pantalla del show: baja al montarlo, aparte (`show.ts`). */
+/* Con el mouse encima. Va primero: lo de más abajo cambia el de algunos botones. */
+body[data-mundo] :is(.sg-abajo :is(button, a, summary), .sg-ausente button, .sg-x, #_#_):hover { background: var(--sg-suave-2); }
+body[data-mundo] :is(.sg-abajo .primary, #_#_):hover { background: #ff77c0; }
 /* Amigo secreto: la lista es la de la página, con el enlace de cada persona. */
+html body[data-mundo] :is(.sala.sg-amigo, #_#_) { background: radial-gradient(circle at 50% 0, #2c2145, var(--sg-noche) 62%); }
 body[data-mundo] :is(.sg-amigo #winner-cards, #_#_) { flex: 1; min-height: 0; overflow-y: auto; margin: 1vh 0; color: var(--sg-tinta); scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
 .sg-amigo #winner-lista-t { display: none; }
 body[data-mundo] :is(.sg-amigo :is(.note, .amigo-aviso), #_#_) { margin: 0 0 14px; font-size: clamp(16px, 2.2vh, 24px); color: var(--sg-tinta-2); background: none; border: 0; padding: 0; }

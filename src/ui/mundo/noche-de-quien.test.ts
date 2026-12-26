@@ -290,6 +290,30 @@ describe("salir y volver a entrar a mitad de un reemplazo", () => {
     expect((await import("./noche")).cambioDesdeQueFalto()).toBe(false);
   });
 
+  it("con varios premios vuelven en su orden, también lo que dejó guardado una página de antes, que los anotaba al revés", async () => {
+    h.cuenta = ANA;
+    const deUno = (...de: string[]): object[] => de.map((premio) => ({ premio, cuantos: 1 }));
+    for (const mesa of [{ premios: deUno("Termo", "Bici") }, { delMayor: deUno("Bici", "Termo") }]) {
+      guardar(null as unknown as object, { pila: [{ ...TERMINADO, falto: LISTA[0], lugar: 0, enlace: "" }], mesa: { lista: SIN_QUIEN_FALTO, ...mesa } });
+      await cargar();
+      await hasta(async () => expect(await escrito()).toEqual([SIN_QUIEN_FALTO, ["Bici", "Termo"]]));
+    }
+  });
+
+  it("y si nadie tocó nada, volver a lo que guardó la página de antes no pregunta si se pierden cambios", async () => {
+    h.cuenta = ANA;
+    const { semilla } = await import("../../personajes/semilla"), alReves = ["Termo", "Bici"].map((premio) => ({ premio, cuantos: 1 }));
+    // Como la hacía la página de antes: la lista, y los premios en el orden en que salen.
+    const quedo = semilla(JSON.stringify([LISTA.slice(1), alReves]));
+    guardar(null as unknown as object, { pila: [{ ...TERMINADO, falto: LISTA[0], lugar: 0, enlace: "", quedo }], mesa: { lista: SIN_QUIEN_FALTO, premios: alReves } });
+    await cargar();
+    await hasta(async () => expect(await escrito()).toEqual([SIN_QUIEN_FALTO, ["Bici", "Termo"]]));
+    const { cambioDesdeQueFalto } = await import("./noche");
+    expect(cambioDesdeQueFalto()).toBe(false);
+    (await import("../participants")).setList(`${SIN_QUIEN_FALTO}\nNora`);
+    expect(cambioDesdeQueFalto()).toBe(true);
+  });
+
   it("si ya hay otra lista escrita no se pisa", async () => {
     h.cuenta = ANA;
     aMitad();

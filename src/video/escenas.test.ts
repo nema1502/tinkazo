@@ -260,6 +260,30 @@ describe("quien ganó, al explotar", () => {
     expect(QR_EN - LISTA_EN).toBeGreaterThanOrEqual(2);
   });
 
+  it("el premio 1 es el más alto, queda al medio y es el último en caer, en una fila o en dos", () => {
+    for (const forma of FORMAS) for (const ganan of [2, 3, 4, 5, 6, 7, 8]) {
+      const m = MEDIDAS_DEL_VIDEO[forma], s = sorteo(ganan), { c } = pincelDePrueba(), caso = `${forma}, ${ganan}`;
+      let van: Object3D[] = [];
+      const escena = escenaDeQuienGano(s, platoDePrueba(m, (e) => (van = e.children.filter((g) => g.name === GANO))), carasDe(s.participantes), s.ganaron.map(() => "polera" as const), LIENZO, LIENZO);
+      const lejos: number[][] = Array.from({ length: ganan }, () => []), alturas = lejos.map(() => Infinity);
+      for (let i = 0; i <= 40; i++) {
+        void escena.dibujar(c, i / 30);
+        van.forEach((g, k) => {
+          lejos[k]?.push(g.position.z);
+          // Parado: lo más bajo que se lo ve desde que cayó el último.
+          if (i > 25) alturas[k] = Math.min(alturas[k] ?? Infinity, g.position.y);
+        });
+      }
+      // Salta desde atrás: llega en el primer cuadro en que ya está en su lugar.
+      const llegan = lejos.map((z) => z.findIndex((x) => Math.abs(x - (z.at(-1) ?? 0)) < 0.01));
+      const [uno, ...otros] = alturas as [number, ...number[]];
+      expect(uno - 3, `${caso}, el más alto`).toBeGreaterThan(Math.max(...otros));
+      // En una sola fila de un número par el medio queda entre dos.
+      if (ganan % 2 || (forma === "vertical" && ganan > 3)) expect(Math.abs(van[0]?.position.x ?? NaN), `${caso}, al medio`).toBeLessThan(1);
+      expect(Math.min(...otros.map((_, k) => (llegan[0] ?? 0) - (llegan[k + 1] ?? 0))), `${caso}, el último`).toBeGreaterThan(0);
+    }
+  });
+
   it("al cerrar en vertical queda entero arriba del rótulo del sitio, y lo que levanta termina antes del nombre", () => {
     const m = MEDIDAS_DEL_VIDEO.vertical, s = sorteo(1), { c, textos, limpiar } = pincelDePrueba();
     let pies = 0, derecha = 0;

@@ -4,7 +4,6 @@ import { CAMBIO_MOSTRADO, fijoPorCampana, ganadoresMostrados, ganadoresPedidos }
 import { enteros, entreComas, ES_NUMERO, leerListaCorta, lugaresDeMeta, pareceRotulo, susEnteros } from "./lugares-de-meta";
 import { anotarPorSellar, leerEnteros } from "./nombres-de-premios";
 import { refrescarAvisoDePlata } from "./premio-plata";
-import { seCuentaComoSalen } from "./orden-de-premios";
 import { lineaDelCampo, mirarPremioPronto } from "./premio-publico";
 
 /**
@@ -171,10 +170,9 @@ const conSuNumero = (numero: number, veces: number, lang: "es" | "en"): string =
 /**
  * La lista corta: cuántos lugares son y el premio de cada uno, sin repetir el rótulo («10 en orden: Polera, Stickers, Termo x3.»). Si no
  * entra, el más largo se acorta de a una palabra (`cortes`) hasta que entre. Un corte que también es el comienzo de otro premio no dice
- * cuál es: ese va con su número, el mismo con que lo cuenta la pantalla grande. Ahí el primero que sale es el 1, así que con `salen`
- * lugares el 1.º sellado es el último (`orden-de-premios.ts`). Sin `salen`, se cuenta por su lugar.
+ * cuál es: ese va con su número, el de su lugar, el mismo que dicen la ventana de los premios y la pantalla grande.
  */
-function armarListaCorta(premios: readonly string[], lang: "es" | "en", max: number, salen: number): string {
+function armarListaCorta(premios: readonly string[], lang: "es" | "en", max: number): string {
   const grupos: { clave: string; numero: number; veces: number }[] = [], enteros = new Map<string, string>();
   premios.forEach((escrito, i) => {
     const premio = sinComas(escrito), k = premio.toLocaleLowerCase(), ultimo = grupos[grupos.length - 1];
@@ -182,8 +180,6 @@ function armarListaCorta(premios: readonly string[], lang: "es" | "en", max: num
     if (ultimo?.clave === k) ultimo.veces++;
     else grupos.push({ clave: k, numero: i + 1, veces: 1 });
   });
-  // Con premios todos iguales se cuenta del primero al último, como los muestra la sala.
-  if (salen && [...enteros.keys()].filter(Boolean).length > 1) for (const g of grupos) g.numero = salen - g.numero - g.veces + 2;
   const numeros = new Map<string, number>();
   for (const g of grupos) numeros.set(g.clave, Math.max(numeros.get(g.clave) ?? 0, largoDe(conSuNumero(g.numero, g.veces, lang))));
   // Cada premio, de su forma más larga a la más corta. La última, sin texto, es su número. En orden alfabético, los que empiezan igual van juntos.
@@ -268,9 +264,8 @@ function unoSolo(premio: string, lugar: number, lang: "es" | "en", max: number):
  * de siempre y un `meta` viejo no se distingue de uno nuevo con un solo premio. Con varios, cada uno con su rótulo
  * («1.er premio: Bici, 2.º premio: Termo»). Si así pasa de los 160 bytes que admite `meta`, va la lista corta: siempre entra, y
  * nadie tiene que acortar nada.
- * `comoSalen`: el premio que queda con su número lleva el de la pantalla grande, donde el primero que sale es el 1.
  */
-export function armarMeta(lugares: readonly string[], lang: "es" | "en", max = MAX_META, comoSalen = true): string {
+export function armarMeta(lugares: readonly string[], lang: "es" | "en", max = MAX_META): string {
   const premios = lugares.map(premioDeVarios);
   while (premios[premios.length - 1] === "") premios.pop();
   const conTexto = premios.map((premio, i) => ({ lugar: i + 1, premio })).filter((x) => x.premio !== "");
@@ -280,7 +275,7 @@ export function armarMeta(lugares: readonly string[], lang: "es" | "en", max = M
   // sin pasar por `limpio`, que juntaba los espacios de adentro y cambiaba signos como el de «Nº 5» por «No 5».
   if (conTexto.length === 1) return unoSolo((lugares[primero.lugar - 1] ?? "").trim(), primero.lugar, lang, max);
   const deSiempre = conTexto.map(({ lugar, premio }) => `${etiquetaDeLugar(lugar, lang)}: ${premio}`).join(", ");
-  return largoDe(deSiempre) <= max ? deSiempre : armarListaCorta(premios, lang, max, comoSalen ? lugares.length : 0);
+  return largoDe(deSiempre) <= max ? deSiempre : armarListaCorta(premios, lang, max);
 }
 
 /** El texto que se está armando, mientras no se selle: con cada letra cambia, y el de antes se olvida. */
@@ -297,8 +292,7 @@ const cuantosSeLeen = (meta: string): number => leerListaCorta(meta)?.length ?? 
 export function sellarCon(lugares: readonly string[], lang: "es" | "en"): string {
   if (porSellar !== null) enteros.delete(porSellar);
   porSellar = null;
-  const comoSalen = seCuentaComoSalen(null);
-  let meta = armarMeta(lugares, lang, MAX_META, comoSalen);
+  let meta = armarMeta(lugares, lang);
   if (!leerListaCorta(meta)) return meta;
   // Dos que se sellan igual («Taza, blanca» y «Taza blanca») se ven igual, y un guion solo es un lugar sin premio: así este aparato y los
   // demás cuentan los mismos premios.
@@ -312,7 +306,7 @@ export function sellarCon(lugares: readonly string[], lang: "es" | "en"): string
   const deOtro = (): boolean => enteros.has(meta) && JSON.stringify(enteros.get(meta)) !== JSON.stringify(premios);
   while (deOtro()) {
     // Si ya no hay nada que acortar puede volver más largo, o con un lugar sin su nombre: no sirve, y vuelta a empezar no terminaba nunca.
-    const menos = armarMeta(lugares, lang, largoDe(meta) - 1, comoSalen);
+    const menos = armarMeta(lugares, lang, largoDe(meta) - 1);
     if (largoDe(menos) >= largoDe(meta) || cuantosSeLeen(menos) < cuantosSeLeen(meta)) break;
     meta = menos;
   }

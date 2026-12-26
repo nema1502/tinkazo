@@ -36,21 +36,20 @@ describe("los premios que se reponen con «No está»", () => {
     expect(premiosDeLosLugares("1.er premio: Premio 2, 2.º premio: Premio 1", [1])).toEqual(["Premio 2"]);
   });
 
-  it("el que quedó sin nombre va con el número con que lo cuenta la pantalla, y nunca vacío ni con el premio de otro", () => {
-    // El último lugar es el que sale primero.
-    expect(premiosDeLosLugares("6 en orden: Bici, Termo, - x4.", [6, 3, 1])).toEqual(["Premio 1 del sorteo anterior", "Premio 4 del sorteo anterior", "Bici"]);
-    expect(premiosDeLosLugares("6 in order: Bike, Mug, - x4.", [5])).toEqual(["Prize 2 of the previous draw"]);
+  it("el que quedó sin nombre va con el número de su lugar, y nunca vacío ni con el premio de otro", () => {
+    expect(premiosDeLosLugares("6 en orden: Bici, Termo, - x4.", [6, 3, 1])).toEqual(["Premio 6 del sorteo anterior", "Premio 3 del sorteo anterior", "Bici"]);
+    expect(premiosDeLosLugares("6 in order: Bike, Mug, - x4.", [5])).toEqual(["Prize 5 of the previous draw"]);
     // Uno que quien organiza dejó sin premio en el medio sigue sin premio.
     expect(premiosDeLosLugares("4 en orden: Bici, -, Termo x2.", [2])).toEqual([""]);
   });
 
   it("un lugar sin premio, si se junta con uno que lo tiene, va con su número: si no, el premio de uno se leería como el de los dos", () => {
-    expect(premiosDeLosLugares("4 en orden: Bici, -, Termo x2.", [2, 3], [3, 2])).toEqual(["Premio 3 del sorteo anterior", "Termo"]);
-    // Tres ganadores y el último sin premio: el texto no dice cuántos son, y el número lo da la pantalla.
-    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [2, 3], [2, 1])).toEqual(["Termo", "Premio 1 del sorteo anterior"]);
-    expect(premiosDeLosLugares("1st prize: Bike, 3rd prize: Mug", [1, 2], [3, 2])).toEqual(["Bike", "Prize 2 of the previous draw"]);
+    expect(premiosDeLosLugares("4 en orden: Bici, -, Termo x2.", [2, 3])).toEqual(["Premio 2 del sorteo anterior", "Termo"]);
+    // Tres ganadores y el último sin premio: el texto no dice cuántos son, y el número es el de su lugar.
+    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [2, 3])).toEqual(["Termo", "Premio 3 del sorteo anterior"]);
+    expect(premiosDeLosLugares("1st prize: Bike, 3rd prize: Mug", [1, 2])).toEqual(["Bike", "Prize 2 of the previous draw"]);
     // Solo sin premio sigue sin premio.
-    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [3], [1])).toEqual([""]);
+    expect(premiosDeLosLugares("1.er premio: Bici, 2.º premio: Termo", [3])).toEqual([""]);
   });
 
   it("sin lugares no hay lista: se repone el premio sellado entero", () => {
