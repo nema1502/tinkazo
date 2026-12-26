@@ -2,3 +2,5 @@
 .pco-individual :is(.pco-dos, .pco-dos + textarea) { display: none; }
 .cmp-dlg select.pco-a-mano { min-width: 0; font-family: inherit; cursor: pointer; text-overflow: ellipsis; }
 .cmp-dlg select.pco-a-mano:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+/* Con el celular acostado o el zoom al 200 % puede no entrar todo: la caja crece y la ventana se recorre, sin nada cortado. */
+@media (max-height: 520px) { .pco-caja { height: auto; } }
