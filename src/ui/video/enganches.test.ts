@@ -52,7 +52,7 @@ describe("el resultado a la vista", () => {
     const { anotarLoJugado } = await import("./lo-jugado");
     anotarLoJugado(7, 5, "sapo", 2);
     anotarLoJugado(7, 5, "race", 1);
-    expect(await (await resultado()).videos()).toEqual([["Ana Paz", "Carla Soto"], ["Ana Paz"], ["Carla Soto"]]);
+    expect(await (await resultado()).videos()).toEqual([["Carla Soto", "Ana Paz"], ["Ana Paz"], ["Carla Soto"]]);
   });
 
   it("sin sello no hay video: nadie lo podría comprobar", async () => {

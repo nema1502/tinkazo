@@ -26,6 +26,7 @@
 .mu-sumar { grid-auto-flow: column; gap: 6px; width: auto; padding: 0 14px; font-size: 18px; font-weight: 900; --ico-lado: 20px; }
 .mu-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; font-size: 16px; font-weight: 700; }
 .mu-linea:has(> span:empty) { margin: 0; }
+.mu-el-uno { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
 .mu-linea .mu-chip { background: var(--mu-suave); }
 
 /* ---------------------------------------------------------------- tu gente */

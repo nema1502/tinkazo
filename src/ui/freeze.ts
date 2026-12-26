@@ -3345,7 +3345,7 @@ export async function copyRules(btn: HTMLButtonElement, mandar = false): Promise
     : isTurnOrder(f.names.length, winners, f.prize) ? T[lang].turnsRules : T[lang].rules;
   const text = conMarcaDePrueba(bases({
     prize: f.prize,
-    prizes: renglonesDePremios(f, f.prize, t("momPremioMenuT")),
+    prizes: renglonesDePremios(f.prize, t("momPremioMenuT")),
     count: personas,
     entries: participaciones,
     winners,
@@ -3443,7 +3443,7 @@ export function textoDeLasBasesPre(): string | null {
     : isTurnOrder(names.length, winners, prize) ? T[lang].turnsRulesPre : T[lang].rulesPre;
   return conMarcaDePrueba(basesPre({
     prize,
-    prizes: renglonesDePremios(null, prize, t("momPremioMenuT")),
+    prizes: renglonesDePremios(prize, t("momPremioMenuT")),
     count,
     entries,
     winners,

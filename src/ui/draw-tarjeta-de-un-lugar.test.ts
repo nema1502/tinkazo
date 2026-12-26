@@ -107,9 +107,9 @@ async function tarjetaDelLugar2(juego: Game, pixi: boolean): Promise<{ regla: st
   };
 }
 
-/** El celular de quien se sumó tarde, a la par de la sala: la tarjeta cuenta el orden en que salen, como la de ella. */
+/** El celular de quien se sumó tarde, a la par de la sala: la tarjeta dice el número de ese premio, como la de ella. */
 describe("la tarjeta del celular, con la pantalla del mundo", () => {
-  it.each([[0, 1], [2, 3]] as const)("si la sala ya mostró %i, dice Premio %i de 5", async (antes, va) => {
+  it.each([[0, 5], [2, 3]] as const)("si la sala ya mostró %i, dice Premio %i de 5", async (antes, numero) => {
     h.pixi = true;
     const { app } = await import("../state");
     app.game = "race";
@@ -118,8 +118,8 @@ describe("la tarjeta del celular, con la pantalla del mundo", () => {
     document.body.dataset.mundo = "1";
     const { showALaPar } = await import("./draw");
     showALaPar({ personas: 7, premios: 5, orden: false, resultado: new Promise(() => undefined), deAUno: true, premio: PREMIOS, antes });
-    // Salen del último lugar al primero.
-    expect(document.querySelector(".game-card .gc-premio")?.textContent).toBe(`${T.es.premioDeTotal(va, 5)} ${["Lápiz", "Libro", "Taza"][antes]}`);
+    // Salen del último al 1, que es el mayor.
+    expect(document.querySelector(".game-card .gc-premio")?.textContent).toBe(`${T.es.premioDeTotal(numero, 5)} ${["Lápiz", "Libro", "Taza"][antes]}`);
   });
 });
 

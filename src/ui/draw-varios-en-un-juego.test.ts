@@ -110,19 +110,19 @@ afterEach(() => {
   document.body.style.overflow = "";
 });
 
-it("la medalla de cada premio lleva el número de la tarjeta: el primero que sale es el 1", async () => {
+it("la medalla de cada premio lleva el número de la tarjeta, que es el de su lugar: salen del 5 al 1", async () => {
   const { draw } = await noche(1);
   draw.siguientePremio();
-  expect(tarjeta()).toContain("Premio 2 de 5");
-  expect(await juega(1)).toMatchObject({ ganan: ["Beto"], numeros: [2], medallas: [1] });
+  expect(tarjeta()).toContain("Premio 4 de 5");
+  expect(await juega(1)).toMatchObject({ ganan: ["Beto"], numeros: [4], medallas: [5] });
   h.terminar();
   draw.siguientePremio();
   expect(tarjeta()).toContain("Premio 3 de 5");
-  expect(await juega(2)).toMatchObject({ ganan: ["Eva"], numeros: [3], medallas: [1, 2] });
+  expect(await juega(2)).toMatchObject({ ganan: ["Eva"], numeros: [3], medallas: [5, 4] });
   h.terminar();
-  // Los dos que faltan juntos: Bici es el que sale último, el 5.
+  // Los dos que faltan juntos: Bici es el mayor, el 1.
   draw.siguientePremio(true);
-  expect(await juega(3)).toMatchObject({ ganan: ["Carla", "Ana"], numeros: [5, 4] });
+  expect(await juega(3)).toMatchObject({ ganan: ["Carla", "Ana"], numeros: [1, 2] });
 });
 
 it("la primera tarjeta del celular dice qué se sortea, aunque la página todavía no tenga el sello", async () => {
@@ -151,8 +151,8 @@ it("dos de a uno y los tres que faltan juntos: ganan esos tres, sin quienes ya g
   for (const x of ["Carla", "Ana", "Eva"]) expect(tarjeta()).not.toContain(x);
   const s = await juega(2);
   expect(s.ganan).toEqual(["Carla", "Ana", "Eva"]);
-  // El cartel, las medallas y las argollas siguen la cuenta de la tarjeta: ya salieron el 1 y el 2, y Bici, el mayor, es el 5.
-  expect(s.numeros).toEqual([5, 4, 3]);
+  // El cartel, las medallas y las argollas siguen la cuenta de la tarjeta: ya salieron el 5 y el 4, y Bici, el mayor, es el 1.
+  expect(s.numeros).toEqual([1, 2, 3]);
   expect(s.nombres).toEqual(["Ana", "Carla", "Dani", "Eva", "Fito", "Gabi"]);
   expect(s.lugar).toBeNull();
   expect(avisos).toEqual([["empieza", 2], ["mostro", 2], ["empieza", 3, true]]);

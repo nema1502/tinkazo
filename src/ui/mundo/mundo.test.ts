@@ -1735,6 +1735,30 @@ describe("los premios", () => {
     e.dispatchEvent(new Event("input", { bubbles: true }));
   };
 
+  it("el 1 de la ventana es el 1 en todos lados: en lo sellado, en el show que sale último, en las bases y al medio del podio", async () => {
+    const { lugarDelProximoShow, renglonesDePremios } = await import("../orden-de-premios"), { premioDeLugarEn } = await import("../lugares-de-meta");
+    const { premioActual } = await import("../premios"), { podiosDe } = await import("../../games/tres/fiesta/pasos");
+    const gente = Array.from({ length: 12 }, (_, i) => `Persona ${i + 1}`), DIEZ = ["Bici", "Gorra", "Termo", "Taza", "Libro", "Polera", "Mochila", "Buzo", "Parlante", "Llavero"];
+    for (const suma of [["Bici", "Gorra", "Termo"], ["Bici", "Gorra", "Gorra"], DIEZ]) {
+      for (const f of soltar) f();
+      await armar(gente);
+      $("mundo-premio-mas").click();
+      for (const p of suma) await sumar(p);
+      expect(orden(), suma.join()).toEqual([...new Set(suma)]);
+      expect(document.querySelector<HTMLElement>("#mundo-premios .mu-el-uno")?.textContent).toBe("El 1 es el mayor y sale al final");
+      const sellado = premioActual(), n = suma.length;
+      expect(suma.map((_, i) => premioDeLugarEn(sellado, i + 1))).toEqual(suma);
+      // De a uno sale primero el de número más alto y al final el 1.
+      expect(Array.from({ length: n }, (_, vistos) => (lugarDelProximoShow(n, vistos, sellado) ?? -1) + 1)).toEqual(suma.map((_, i) => n - i));
+      expect(renglonesDePremios(sellado, "{n}. {premio}")).toEqual(suma.map((p, i) => `${i + 1}. ${p}`));
+      await listo();
+    }
+    // Los lugares del podio van del 1 para abajo: el 1 al medio y en lo más alto.
+    const [uno, ...otros] = podiosDe(3);
+    expect(uno?.x).toBe(0);
+    for (const p of otros) expect(p.y).toBeLessThan(uno?.y ?? 0);
+  });
+
   it("los que se eligen antes de tener gente no se pierden: entran de a uno por persona, y se dice", async () => {
     await armar();
     $("mundo-premio-mas").click();
@@ -1743,20 +1767,20 @@ describe("los premios", () => {
     expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Libro", "Premio"]);
     await escribir(TRES.slice(0, 1));
     await escribir(TRES.slice(0, 2));
-    // Quedan los que salen al final, que son los mayores.
-    expect(repisa()).toEqual(["Taza", "Libro", "Premio"]);
+    // Quedan los de arriba, que son los mayores.
+    expect(repisa()).toEqual(["Termo", "Bici", "Premio"]);
     expect(ganan()).toBe("2");
     // Cuáles son queda dicho arriba de la tecla mientras esperen, y no unos segundos: quien sella sabe qué queda afuera.
-    expect(junto()).toBe("Esperan gente: Termo, Bici.");
+    expect(junto()).toBe("Esperan gente: Taza, Libro.");
     await escribir(TRES);
-    expect(repisa()).toEqual(["Bici", "Taza", "Libro", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Premio"]);
     expect(ganan()).toBe("3");
-    expect(junto()).toBe("Esperan gente: Termo.");
-    expect(document.querySelector(".mu-dice")?.textContent).toBe("De vuelta: Bici.");
+    expect(junto()).toBe("Esperan gente: Libro.");
+    expect(document.querySelector(".mu-dice")?.textContent).toBe("De vuelta: Taza.");
     await escribir([...TRES, "Diego Flores", "Elena Condori"]);
     expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Libro", "Premio"]);
     expect(junto()).toBe("");
-    expect(document.querySelector(".mu-dice")?.textContent).toBe("De vuelta: Termo.");
+    expect(document.querySelector(".mu-dice")?.textContent).toBe("De vuelta: Libro.");
     // Uno que se saca a mano no vuelve solo.
     $("mundo-premio-mas").click();
     document.querySelector<HTMLElement>('.mu-orden li:last-child [data-hace="menos"]')?.click();
@@ -1849,15 +1873,15 @@ describe("los premios", () => {
     for (const p of ["Termo", "Bici", "Taza", "Libro"]) await sumar(p);
     // Llega gente con la ventana abierta: lo dice ahí, donde se ve.
     await escribir(TRES.slice(0, 2));
-    expect(orden()).toEqual(["Taza", "Libro"]);
+    expect(orden()).toEqual(["Termo", "Bici"]);
     const espera = document.querySelector("#mundo-premios .mu-esperan") as HTMLElement;
     expect(espera.getAttribute("role")).toBe("status");
-    expect(espera.firstElementChild?.textContent).toBe("Entran 2 premios, uno por persona. Esperan gente: Termo, Bici.");
+    expect(espera.firstElementChild?.textContent).toBe("Entran 2 premios, uno por persona. Esperan gente: Taza, Libro.");
     expect(seVe($("mundo-premios-quitar"))).toBe(true);
     // Uno vuelve con la ventana abierta, y se dice ahí mismo.
     await escribir(TRES);
-    expect(orden()).toEqual(["Bici", "Taza", "Libro"]);
-    expect(document.querySelector("#mundo-premios .mu-linea:not(.mu-esperan) > span")?.textContent).toBe("De vuelta: Bici.");
+    expect(orden()).toEqual(["Termo", "Bici", "Taza"]);
+    expect(document.querySelector("#mundo-premios .mu-linea:not(.mu-esperan) > span")?.textContent).toBe("De vuelta: Taza.");
     $("mundo-premios-quitar").click();
     await turno();
     expect(espera.firstElementChild?.textContent).toBe("");
@@ -1865,7 +1889,7 @@ describe("los premios", () => {
     expect($("mundo-premios").contains(document.activeElement)).toBe(true);
     expect(junto()).toBe("");
     await escribir([...TRES, "Diego Flores", "Elena Condori"]);
-    expect(orden()).toEqual(["Bici", "Taza", "Libro"]);
+    expect(orden()).toEqual(["Termo", "Bici", "Taza"]);
   });
 
   it("si un premio trae un dato de una persona, se ve en su renglón y arriba de la tecla, y se va cuando deja de pasar", async () => {
@@ -1908,14 +1932,14 @@ describe("los premios", () => {
     for (const p of ["Termo", "Bici", "Taza", "Libro"]) await sumar(p);
     await listo();
     await escribir(TRES.slice(0, 2));
-    expect(repisa()).toEqual(["Taza", "Libro", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Bici", "Premio"]);
     document.body.dataset.tab = "historial";
     await turno();
     expect(document.querySelector("#mundo-repisa")).toBeNull();
     document.body.dataset.tab = "nuevo";
     await turno();
     await escribir(TRES);
-    expect(repisa()).toEqual(["Bici", "Taza", "Libro", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Premio"]);
     // Recargar: los guarda y los repone uno solo, la mesa. Antes los reponían los dos.
     (await import("../participants")).guardarBorrador();
     const alIrse = sessionStorage.getItem("tinkazo.borrador") ?? "";
@@ -1924,7 +1948,7 @@ describe("los premios", () => {
       sessionStorage.setItem("tinkazo.borrador", alIrse);
       (await import("../participants")).reponerBorrador();
     });
-    expect(repisa()).toEqual(["Bici", "Taza", "Libro", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Premio"]);
     await escribir([...TRES, "Diego Flores"]);
     expect(repisa()).toEqual(["Termo", "Bici", "Taza", "Libro", "Premio"]);
   });
@@ -1935,20 +1959,20 @@ describe("los premios", () => {
     for (const p of ["Termo", "Bici", "Taza"]) await sumar(p);
     await listo();
     await escribir(TRES.slice(0, 2));
-    expect(repisa()).toEqual(["Bici", "Taza", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Bici", "Premio"]);
     $("mundo-premio-mas").click();
     const ultimo = document.querySelector<HTMLInputElement>("#mundo-premios-orden li:last-child input") as HTMLInputElement;
     ultimo.value = "Gorra";
     ultimo.dispatchEvent(new Event("change", { bubbles: true }));
     await turno();
     await listo();
-    expect(repisa()).toEqual(["Bici", "Gorra", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Gorra", "Premio"]);
     await escribir(TRES);
-    expect(repisa()).toEqual(["Termo", "Bici", "Gorra", "Premio"]);
+    expect(repisa()).toEqual(["Termo", "Gorra", "Taza", "Premio"]);
   });
 
   it.each([
-    // En la página, el lugar 1 es el que sale al final: los que se veían son los dos primeros.
+    // Los que se veían son los dos primeros lugares.
     [["Gorra"], ["Gorra", "Gorra", "Termo", "Termo"], "1.er premio: Gorra, 2.º premio: Gorra, 3.er premio: Termo, 4.º premio: Termo"],
     // Y si vuelven a decir todos lo mismo se sella un solo premio para todos, como siempre.
     [["Gorra", "Termo"], ["Termo", "", "", ""], "Termo"],
@@ -2027,9 +2051,9 @@ describe("los premios", () => {
     expect(document.activeElement).toBe(mas);
     expect(mas.isConnected).toBe(true);
     expect(orden()).toEqual(["20 USDC", "Bici"]);
-    // El de arriba es el primero que sale: en lo que se sella, el último lugar.
-    expect(premio()).toBe("Bici");
-    expect((await import("../premios")).premiosDeLosCampos()).toEqual(["Bici", "20 USDC"]);
+    // El de arriba es el 1, también en lo que se sella.
+    expect(premio()).toBe("20 USDC");
+    expect((await import("../premios")).premiosDeLosCampos()).toEqual(["20 USDC", "Bici"]);
     expect(li.querySelector(".mu-asa")?.getAttribute("aria-label")).toContain("20 USDC");
     expect(li.querySelector(".mu-cosa")?.innerHTML).not.toBe(dibujo);
     expect(li.querySelector<HTMLElement>(".mu-montos")?.hidden).toBe(false);
@@ -2052,13 +2076,15 @@ describe("los premios", () => {
     $("mundo-premio-mas").click();
     for (const p of ["Termo", "termo", "Bici"]) await sumar(p);
     expect(orden()).toEqual(["Termo", "Bici"]);
-    expect(premio()).toBe("Bici");
+    expect(premio()).toBe("Termo");
     expect(ganan()).toBe("3");
+    // Con dos distintos, cuál es el mayor queda dicho debajo.
+    expect(document.querySelector<HTMLElement>("#mundo-premios .mu-el-uno")?.hidden).toBe(false);
     const { premiosDeLosCampos } = await import("../premios");
-    expect(premiosDeLosCampos()).toEqual(["Bici", "Termo", "Termo"]);
+    expect(premiosDeLosCampos()).toEqual(["Termo", "Termo", "Bici"]);
     expect(repisa()).toEqual(["Termo", "Bici", "Premio"]);
     // La mesa los lee del mismo lugar.
-    expect([...document.querySelectorAll<HTMLInputElement>("#momento-premios-filas input")].map((i) => i.value)).toEqual(["Bici", "Termo"]);
+    expect([...document.querySelectorAll<HTMLInputElement>("#momento-premios-filas input")].map((i) => i.value)).toEqual(["Termo", "Bici"]);
   });
 
   it("con los ganadores ya en el tope y sin premio escrito, el primer premio les pone nombre, y otro más no entra", async () => {
@@ -2070,6 +2096,8 @@ describe("los premios", () => {
     expect(orden()).toEqual([""]);
     await sumar("Termo");
     expect(orden()).toEqual(["Termo"]);
+    // Todos iguales: no hay mayor.
+    expect(document.querySelector<HTMLElement>("#mundo-premios .mu-el-uno")?.hidden).toBe(true);
     expect([premio(), ganan()]).toEqual(["Termo", "3"]);
     for (const p of ["Bici", "Termo"]) await sumar(p);
     expect(orden()).toEqual(["Termo"]);
@@ -2124,7 +2152,7 @@ describe("los premios", () => {
     flecha("ArrowUp", asas()[1]);
     flecha("ArrowUp", asas()[0]);
     expect(orden()).toEqual(["Taza", "Termo", "Bici"]);
-    expect(premio()).toBe("Bici");
+    expect(premio()).toBe("Taza");
   });
 
   it("no entran más ganadores que personas, y lo dice", async () => {
@@ -2246,12 +2274,13 @@ describe("el juego de cada premio", () => {
     await import("./como");
     $("mundo-premio-mas").click();
     for (const p of ["Termo", "Bici"]) await sumar(p);
-    cartas()[0]?.click();
-    expect(op("trompo")).toBeNull();
-    cartas()[0]?.click();
+    // Bici, el 2, sale primero: ahí juegan todos.
     cartas()[1]?.click();
+    expect(op("trompo")).toBeNull();
+    cartas()[1]?.click();
+    cartas()[0]?.click();
     op("trompo")?.click();
-    expect(juegos()).toEqual(["race", "trompo"]);
+    expect(juegos()).toEqual(["trompo", "race"]);
     // El juego de la tarjeta es ese mismo.
     expect([...document.querySelectorAll('#mundo-como-salen [data-modo="deAUno"] .mu-osc')].map((i) => i.getAttribute("src"))).toEqual(["/juegos/carta/race.webp", "/juegos/carta/trompo.webp"]);
   });

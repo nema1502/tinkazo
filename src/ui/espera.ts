@@ -32,7 +32,7 @@ import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
 import { PASE_SALIDA_MS, pasoDelPase } from "./espera-pase";
-import { premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
+import { premiosEnLaEspera } from "./orden-de-premios";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -581,8 +581,8 @@ async function pedirLaNoche(): Promise<{ existe: boolean; enlace: Promise<string
   }
 }
 
-/** Con la pantalla del mundo los premios se cuentan en el orden en que salen, como en la escena. Sin ella, el texto sellado tal cual. */
-const premioALaVista = (f: Frozen): string => (seCuentaComoSalen(f) ? premiosEnLaEspera(f.prize, T[getLang()].losPremios) : f.prize);
+/** Los premios en el orden en que salen y sin números: el mayor, al final. */
+const premioALaVista = (f: Frozen): string => premiosEnLaEspera(f.prize, T[getLang()].losPremios);
 
 /**
  * Abre la espera en grande. `segundos` es la misma cuenta del botón de sortear.

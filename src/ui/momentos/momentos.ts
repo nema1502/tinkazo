@@ -10,7 +10,6 @@ import { CUENTA_TAPADA } from "../cuenta-tapada";
 import { diceLoDeAntes } from "../tecla-cerrada";
 import { escribir, latir } from "../movimiento";
 import { cerrarAlTocarElFondo, fueraDelPanel } from "../fondo";
-import { seCuentaComoSalen } from "../orden-de-premios";
 import { FICHA_MOMENTOS } from "./bandera";
 import { publicarAltoDeLaAccion } from "./alto-de-la-accion";
 import { montarCabecera } from "./cabecera";
@@ -944,9 +943,8 @@ function pintar(): void {
   const renglones = a.premios.renglones();
   a.secciones.mesa.style.setProperty("--mesa-renglones", String(modoDelSorteo() === "sorteo" ? renglones.length - 1 : 0));
   const prize = document.getElementById("prize");
-  // Las bases nombran los premios en el orden en que salen, como la espera y la pantalla grande: los renglones van como se sellan.
+  // Las bases nombran los premios del 1 para abajo, como los renglones.
   const enOrden = renglones.map((r) => r.premio.trim()).filter(Boolean);
-  if (seCuentaComoSalen(null)) enOrden.reverse();
   const premio = modoDelSorteo() === "sorteo" ? [...new Set(enOrden)].join(", ") : prize instanceof HTMLInputElement ? prize.value : "";
   a.fichas.pintar({ nombres: l.nombres, lineas: l.lineas ?? l.nombres, modo: modoDelSorteo(), premio, enCurso: l.sellada && !l.revelado });
   a.juegoYModo.pintar({ sellada: l.sellada || l.revelado });

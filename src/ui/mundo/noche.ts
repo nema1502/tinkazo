@@ -43,8 +43,7 @@ export interface Salida {
   readonly premio: string;
   /** Quién, o `null` si todavía no salió. */
   readonly quien: { readonly nombre: string; readonly clave: Clave | null } | null;
-  /** El orden en que sale, contando desde uno, y de cuántos. */
-  readonly va: number;
+  /** De cuántos premios es el sorteo. */
   readonly de: number;
   /** De un sorteo anterior del mismo evento: ya no se vuelve a sortear. Con su comprobante. */
   readonly anterior: boolean;
@@ -90,7 +89,7 @@ export function salidasDe(frozen: Frozen, drawn: Drawn | null, vistos = drawn ? 
   return ordenDeMuestra(total, frozen.prize).map((lugar, i) => {
     const linea = i < vistos ? nombres[drawn?.winners[lugar] ?? -1] : undefined;
     return {
-      lugar, va: i + 1, de: total, anterior: false, enlace: "", enLugarDe: "",
+      lugar, de: total, anterior: false, enlace: "", enLugarDe: "",
       premio: premioDeLugarEn(frozen.prize, lugar + 1) ?? frozen.prize,
       quien: linea === undefined ? null : { nombre: g.persona(linea), clave: g.clave(linea) },
     };
@@ -115,8 +114,8 @@ export function lasQueEntran(todas: readonly Salida[], tope: number): Salida[] {
 const elDeAntes = (): Paso | undefined => pila[pila.length - 1];
 /** Quiénes no estaban en el último cambio, y todavía pueden volver. */
 export const quienesPuedenVolver = (): string[] => [...new Set(elDeAntes()?.faltaron)];
-/** La lista y los premios de ahora, en un número. */
-const laMesa = (): number => semilla(JSON.stringify([parseNames(), leerPremios()]));
+/** La lista y los premios de ahora, en un número. Los premios, del último al 1: así era antes del 26 de diciembre de 2026, y lo que quedó anotado en la pestaña sigue valiendo. */
+const laMesa = (): number => semilla(JSON.stringify([parseNames(), leerPremios().reverse()]));
 /** Desde que se sacó a quien no estaba, alguien tocó la lista o los premios. */
 export const cambioDesdeQueFalto = (): boolean => ![undefined, laMesa()].includes(elDeAntes()?.quedo);
 
@@ -140,8 +139,8 @@ interface Guardada {
   cuenta?: string | null;
   pila: Foto[];
   ahora: Foto | null;
-  /** A mitad de un reemplazo no hay sello puesto: lo escrito y sus premios, que al salir de la cuenta se vacían. */
-  mesa?: { lista: string; premios: Premio[] };
+  /** A mitad de un reemplazo no hay sello puesto: lo escrito y sus premios, que al salir de la cuenta se vacían. `delMayor`: del 1 para abajo. Hasta el 25 de diciembre de 2026 iban al revés, en `premios`. */
+  mesa?: { lista: string; premios?: Premio[]; delMayor?: Premio[] };
 }
 
 function fotoDe(frozen: Frozen, drawn: Drawn | null): Foto {
@@ -195,7 +194,7 @@ export function recordarLaNoche(revelado: boolean): void {
       ...(cuenta !== undefined ? { cuenta } : {}),
       pila: pila.map((p) => ({ ...fotoDe(p.frozen, p.drawn), faltaron: p.faltaron, enlace: p.enlace, quedo: p.quedo })),
       ahora: frozen ? { ...fotoDe(frozen, drawn), juego: elDeTodos() } : null,
-      ...(!frozen ? { mesa: { lista: document.querySelector<HTMLTextAreaElement>("#ta")?.value ?? "", premios: leerPremios() } } : {}),
+      ...(!frozen ? { mesa: { lista: document.querySelector<HTMLTextAreaElement>("#ta")?.value ?? "", delMayor: leerPremios() } } : {}),
     };
     sessionStorage.setItem(CLAVE_DE_LA_NOCHE, JSON.stringify(todo));
   } catch {
@@ -282,7 +281,7 @@ export async function reponerLaNoche(): Promise<boolean> {
     // Solo sobre un cuadro vacío: nunca encima de otra lista.
     if (!frozen && pila.length && g.mesa && !parseNames().length) {
       setList(g.mesa.lista);
-      escribirPremios(g.mesa.premios);
+      escribirPremios(g.mesa.delMayor ?? [...(g.mesa.premios ?? [])].reverse());
     }
     // Lo que quedó arriba de la pila es siempre lo que se está reemplazando, con el sello nuevo ya puesto o sin él.
     const ultimo = elDeAntes();

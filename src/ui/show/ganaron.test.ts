@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
 import { HUECO_ORO } from "../../personajes/tonos";
-import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, pisoDeLaLista, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
 
 /** La foto de la noche (#773): todos arriba del escenario, y el lector los oye en el orden de los premios. */
 const ganan = (n: number, premio = (k: number): string => `Premio ${k}`): Ganador[] => Array.from({ length: n }, (_, k) => ({ nombre: `Persona ${k + 1}`, clave: null, premio: premio(k), lugar: k }));
@@ -45,6 +45,20 @@ describe("dónde va cada quien", () => {
     expect(lis[0]?.classList.contains("sg-mayor")).toBe(true);
     expect(x(lis[0] as Element)).toBe(645);
     for (const li of lis.slice(1)) expect(alto(li)).toBeLessThan(alto(lis[0] as Element));
+  });
+  it("con dos filas también: la de atrás lleva un número impar si se puede, y el mayor queda justo al medio", () => {
+    for (const [n, W, H, filas] of [[5, 370, 640, [3, 2]], [6, 370, 640, [3, 3]], [9, 1290, 700, [5, 4]], [10, 1290, 700, [5, 5]]] as const) {
+      vi.stubGlobal("innerWidth", W < 700 ? 390 : 1366);
+      vi.stubGlobal("innerHeight", W < 700 ? 844 : 768);
+      const tabla = tablaDeGanadores(ganan(n));
+      medir(tabla, W, H);
+      acomodarLaTabla(tabla);
+      const lis = [...tabla.children] as HTMLElement[], caso = `${n} en ${W}`, van = new Map<number, number>();
+      for (const li of lis) van.set(parseFloat(li.style.bottom), (van.get(parseFloat(li.style.bottom)) ?? 0) + 1);
+      expect([...van].sort((a, b) => b[0] - a[0]).map(([, cuantos]) => cuantos), caso).toEqual([...filas]);
+      expect(x(lis[0] as Element), caso).toBe(W / 2);
+      for (const li of lis) expect(Math.abs(x(li) - W / 2) + parseFloat(li.style.width) / 2, caso).toBeLessThanOrEqual(W / 2 + 1);
+    }
   });
   it("la pregunta de No está entra entera en la pantalla, también la de quien está en la punta", () => {
     for (const [n, W, H] of [[3, 338, 430], [4, 300, 460], [5, 338, 430], [6, 370, 600], [1, 300, 330], [5, 1290, 520]] as const) {
@@ -88,6 +102,68 @@ describe("dónde va cada quien", () => {
       expect(tabla.classList.contains("sg-dos"), `${ancho} por ${alto}`).toBe(dos);
     }
   });
+  describe("con más de seis, quién ganó se lee desde el fondo", () => {
+    /** La letra con que queda una lista que suelta entra hasta con `suelta` px y con los renglones más juntos hasta con `junta`. */
+    const queda = (n: number, W: number, H: number, suelta: number, junta: number, op: { turnos?: boolean } = {}): [letra: string, apretada: boolean, sigueAbajo: boolean] => {
+      vi.stubGlobal("innerWidth", W);
+      vi.stubGlobal("innerHeight", H);
+      const tabla = tablaDeGanadores(ganan(n), { enElMundo: true, ...op }), px = (): number => parseFloat(tabla.style.getPropertyValue("--l"));
+      medir(tabla, W * 0.9, 600);
+      Object.defineProperty(tabla, "scrollHeight", { configurable: true, get: () => (px() <= (tabla.classList.contains("sg-apretada") ? junta : suelta) ? 600 : 700) });
+      acomodarLaTabla(tabla);
+      return [tabla.style.getPropertyValue("--l"), tabla.classList.contains("sg-apretada"), tabla.classList.contains("sg-hay-mas")];
+    };
+    it("en el proyector y en la compu los nombres crecen, y para eso los renglones van más juntos", () => {
+      expect(queda(10, 1920, 1080, 30, 60)).toEqual(["39px", true, false]);
+      expect(queda(7, 1366, 768, 22, 60)).toEqual(["28px", true, false]);
+      // Si suelta ya entra más grande, sigue suelta.
+      expect(queda(10, 1920, 1080, 44, 60)).toEqual(["44px", false, false]);
+    });
+    it("si con esa letra no entran todos, la más grande con que entran: nadie queda abajo ni se lee más chico que antes", () => {
+      expect(queda(20, 1920, 1080, 29, 33)).toEqual(["33px", true, false]);
+      expect(queda(20, 1920, 1080, 31, 31)).toEqual(["31px", true, false]);
+      expect(queda(40, 1920, 1080, 10, 28)).toEqual(["28px", true, false]);
+      expect(queda(300, 1920, 1080, 5, 5)).toEqual(["28px", true, true]);
+    });
+    it("con seis o menos, en el celular, en una pantalla parada y en un orden de turnos queda como estaba", () => {
+      expect(queda(6, 1920, 1080, 30, 60)).toEqual(["30px", false, false]);
+      expect(queda(10, 412, 785, 20, 60)).toEqual(["20px", false, false]);
+      expect(queda(10, 820, 1180, 32, 60)).toEqual(["32px", false, false]);
+      expect(queda(10, 1920, 1080, 30, 60, { turnos: true })).toEqual(["30px", false, false]);
+      expect([[6, 1920, 1080], [10, 1920, 1080], [10, 1366, 768], [10, 412, 785], [10, 844, 390]].map(([n = 0, W, H]) => (vi.stubGlobal("innerWidth", W), vi.stubGlobal("innerHeight", H), pisoDeLaLista(n)))).toEqual([28, 39, 28, 18, 18]);
+    });
+    it("arriba de sus bloques también crecen, en más filas si hace falta, y si así no entran van en la lista", () => {
+      const bloques = (n: number, W: number, H: number, letrero: (px: number) => number, alto = 780): [string, boolean] => {
+        vi.stubGlobal("innerWidth", W);
+        vi.stubGlobal("innerHeight", H);
+        const tabla = tablaDeGanadores(ganan(n, () => "Bicicleta con casco"));
+        Object.defineProperties(tabla, { clientWidth: { value: W * 0.9 }, clientHeight: { value: alto } });
+        for (const d of tabla.querySelectorAll(".sg-dice")) Object.defineProperty(d, "offsetHeight", { get: () => letrero(parseFloat(tabla.style.getPropertyValue("--l"))) });
+        acomodarLaTabla(tabla);
+        return [tabla.style.getPropertyValue("--l"), tabla.classList.contains("sg-en-lista")];
+      };
+      expect(bloques(10, 1920, 1080, (px) => px * 2.6)).toEqual(["39px", false]);
+      expect(bloques(10, 1366, 768, (px) => px * 2.6, 520)).toEqual(["28px", false]);
+      expect(bloques(7, 1366, 768, (px) => px * 2.6, 520)).toEqual(["28px", false]);
+      expect(bloques(6, 1920, 1080, (px) => px * 2.6)).toEqual(["29px", false]);
+      expect(bloques(10, 1920, 1080, (px) => (px > 30 ? 340 : 100))[1]).toBe(true);
+    });
+  });
+  it("con más de seis, el nombre también se lee desde el fondo si es largo: su letra sale del ancho del bloque, y va en más filas o en la lista", () => {
+    for (const [n, W, H, nombre, enLista] of [[7, 1366, 768, "Rodrigo Gutiérrez", false], [7, 1366, 768, "Maximiliano Paz", false], [10, 1920, 1080, "Rodrigo Gutiérrez", false], [7, 1366, 768, "Ana Schwarzenbergerova", true]] as const) {
+      vi.stubGlobal("innerWidth", W);
+      vi.stubGlobal("innerHeight", H);
+      const tabla = tablaDeGanadores(ganan(n).map((g) => ({ ...g, nombre }))), caso = `${n} ${nombre} en ${W}`;
+      medir(tabla, W * 0.9, H * 0.68);
+      acomodarLaTabla(tabla);
+      expect(tabla.classList.contains("sg-en-lista"), caso).toBe(enLista);
+      if (enLista) continue;
+      const letra = parseFloat(tabla.style.getPropertyValue("--l")), largo = Math.max(...nombre.split(" ").map((p) => p.length));
+      expect(letra, caso).toBe(pisoDeLaLista(n));
+      // Lo mismo que la hoja: `145cqi / var(--largo)`, y el bloque lleva .3em a cada lado.
+      for (const li of tabla.children as HTMLCollectionOf<HTMLElement>) expect(((parseFloat(li.style.width) - 0.6 * letra) * 1.45) / largo, caso).toBeGreaterThanOrEqual(letra - 0.5);
+    }
+  });
   it("con premios de nombre largo, de a dos ocuparían más: van de a uno, y se nota que hay más abajo", () => {
     vi.stubGlobal("innerWidth", 277);
     vi.stubGlobal("innerHeight", 492);
@@ -120,8 +196,8 @@ describe("dónde va cada quien", () => {
   it("con diez en una compu, un premio de palabras largas se lee desde el fondo: van en dos filas antes que con letra de 12 px", () => {
     vi.stubGlobal("innerWidth", 1366);
     vi.stubGlobal("innerHeight", 768);
-    const anchos = (premio: string): number[] => {
-      const tabla = tablaDeGanadores(ganan(10, (k) => `${premio} ${k}`));
+    const anchos = (premio: string, n = 10): number[] => {
+      const tabla = tablaDeGanadores(ganan(n, (k) => `${premio} ${k}`));
       medir(tabla, 1290, 560, 120);
       acomodarLaTabla(tabla);
       expect(tabla.classList.contains("sg-en-lista")).toBe(false);
@@ -129,8 +205,9 @@ describe("dónde va cada quien", () => {
     };
     // La letra sale del ancho del bloque: 145 % de lo que mide, repartido en las letras de la palabra más larga.
     for (const ancho of anchos("Vale para el supermercado")) expect((ancho * 1.45) / "supermercado".length).toBeGreaterThanOrEqual(16);
-    // Con nombres cortos siguen en una fila.
-    expect(Math.max(...anchos("Buzo"))).toBeLessThan(160);
+    // Con nombres cortos también: en una sola fila, los diez iban con letra de 20 px.
+    expect((Math.min(...anchos("Buzo")) / 0.94) * 0.17).toBeGreaterThan(28);
+    expect(Math.max(...anchos("Buzo", 6))).toBeLessThan(240);
   });
   it("con varias filas el premio mayor no pisa a sus vecinos: con nombres largos les tapaba letras", () => {
     vi.stubGlobal("innerWidth", 1366);
@@ -178,6 +255,10 @@ describe("dónde va cada quien", () => {
     expect(b?.textContent).toBe("Maximiliano Paz");
     expect(Number(b?.style.getPropertyValue("--largo"))).toBe(11);
   });
+  it("con dos que se llaman igual, el apellido y su número no se parten: cuentan juntos", () => {
+    const largos = ["Ana Gutiérrez (2)", "Maximiliano Paz (2)", "Ana (2)"].map((nombre) => Number(tablaDeGanadores([{ nombre, clave: null, premio: "", lugar: 0 }]).querySelector<HTMLElement>(".pantalla-nombre")?.style.getPropertyValue("--largo")));
+    expect(largos).toEqual([13, 11, 3]);
+  });
   it("con el mismo premio para todos nadie es el mayor", () => {
     const tabla = tablaDeGanadores(ganan(3, () => "Termo"));
     medir(tabla, 1290, 520);
@@ -193,6 +274,59 @@ describe("dónde va cada quien", () => {
     const muchos = tablaDeGanadores(ganan(300));
     expect(muchos.classList.contains("sg-bloques")).toBe(false);
     expect(muchos.children).toHaveLength(300);
+  });
+});
+
+describe("con las hojas en cualquier orden", () => {
+  // En el sitio armado la de quienes ganaron llegaba antes que la del show, y el título Ganaron quedaba blanco.
+  const HOJAS = ["show", "ganaron", "que-sigue", "carta-juego"].map((x) => `src/ui/show/${x}.css`);
+  const enCadaOrden = (p: { ancho: number; alto: number }, cual: string, ...que: string[]): (string | null)[] =>
+    [HOJAS, [...HOJAS].reverse()].map((hojas) => cascada(hojas, p)(document.querySelector(cual) as Element, ...que));
+  const armar = (sg: string): void => {
+    document.body.innerHTML = `<div class="sala pantalla sg ${sg}"><h2 class="sg-titulo">Ganaron</h2><ol class="sg-tabla sg-bloques sg-en-lista"><li><span class="sg-quien"></span></li></ol><p class="sg-nota"></p>
+      <div class="sg-abajo"><div id="again-acciones"></div><button class="cj-carta"></button><div class="cj-tira"><button class="cj-op"></button></div></div></div>`;
+    document.body.dataset.mundo = "1";
+  };
+  afterEach(() => void delete document.body.dataset.mundo);
+  it("el título de quienes ganaron es dorado, y el de un orden de turnos no", () => {
+    armar("sg-todos");
+    expect(enCadaOrden({ ancho: 1920, alto: 1080 }, ".sg-titulo", "color")).toEqual(["var(--sg-oro)", "var(--sg-oro)"]);
+    expect(enCadaOrden({ ancho: 1920, alto: 1080 }, ".sg", "background")).toEqual(["#0e0a18", "#0e0a18"]);
+    armar("sg-todos sg-de-turnos");
+    expect(enCadaOrden({ ancho: 1920, alto: 1080 }, ".sg-titulo", "color")).toEqual(["var(--sg-tinta)", "var(--sg-tinta)"]);
+  });
+  it("lo demás que cambia algo del show también vale, en la compu, en un celular acostado y en uno parado", () => {
+    const mira: [sg: string, ancho: number, alto: number, cual: string, que: string[], queda: string][] = [
+      ["sg-todos", 1366, 768, ".sg-quien", ["width"], "4.6em"],
+      ["sg-todos", 667, 375, ".sg", ["padding", "padding-top"], "8px"],
+      ["sg-todos", 667, 375, ".sg-titulo", ["font", "font-size"], "32px"],
+      ["sg-todos", 667, 375, ".sg-titulo", ["margin-top"], "44px"],
+      ["sg-todos", 667, 375, ".sg-abajo", ["display"], "flex"],
+      ["sg-todos", 667, 375, "#again-acciones", ["display"], "flex"],
+      ["sg-todos", 340, 640, ".sg-titulo", ["margin-top"], "74px"],
+      ["sg-gano sg-retrato", 390, 844, ".cj-carta", ["width"], "100%"],
+      ["sg-gano sg-retrato", 340, 640, ".cj-carta", ["font", "font-size"], "16px"],
+      ["sg-gano sg-retrato", 390, 844, ".cj-op", ["padding"], "4px 1px 6px"],
+      ["sg-gano", 800, 360, ".cj-op", ["padding"], "4px 2px 5px"],
+    ];
+    for (const [sg, ancho, alto, cual, que, queda] of mira) {
+      armar(sg);
+      expect(enCadaOrden({ ancho, alto }, cual, ...que), `${cual} en ${ancho} por ${alto}`).toEqual([queda, queda]);
+    }
+    // Con los renglones más juntos la figura es la chica.
+    armar("sg-todos");
+    document.querySelector(".sg-tabla")?.classList.add("sg-apretada");
+    expect(enCadaOrden({ ancho: 1366, alto: 768 }, ".sg-quien", "width")).toEqual(["2.6em", "2.6em"]);
+    // Y es donde se apoyan su muñeco y su premio. Con el movimiento apagado iban todos juntos encima de la lista.
+    expect(enCadaOrden({ ancho: 1366, alto: 768 }, ".sg-quien", "position")).toEqual(["relative", "relative"]);
+  });
+  it("en un celular parado y bajo, o con el zoom al 200 %, los botones siguen en dos columnas. Acostado van en un renglón", () => {
+    const con = [...HOJAS, "src/ui/show/despues.css", "src/ui/show/quien-falta.css"];
+    armar("sg-todos");
+    for (const [ancho, alto, abajo, fila] of [[320, 480, "grid", "contents"], [390, 500, "grid", "contents"], [195, 422, "grid", "contents"], [667, 375, "flex", "flex"], [422, 195, "flex", "flex"]] as const) for (const hojas of [HOJAS, [...HOJAS].reverse(), con]) {
+      const se = cascada(hojas, { ancho, alto });
+      expect([".sg-abajo", "#again-acciones"].map((q) => se(document.querySelector(q) as Element, "display")), `${ancho} por ${alto}`).toEqual([abajo, fila]);
+    }
   });
 });
 

@@ -955,7 +955,7 @@ describe("quien ganó no está y faltan premios", () => {
       expect(document.getElementById("mundo-volvio")).toBeNull();
       document.querySelector<HTMLElement>("#mundo-persona .mu-cerrar")?.click();
     }
-    expect(dicen).toEqual([`Termo, 1 de 2. En lugar de ${TERCERO}`, `Bici, 2 de 2. En lugar de ${PRIMERO}`]);
+    expect(dicen).toEqual([`Termo, 2 de 2. En lugar de ${TERCERO}`, `Bici, 1 de 2. En lugar de ${PRIMERO}`]);
   });
 
   it("si no va a quedar con quién volver a sortear, no se ofrece", async () => {

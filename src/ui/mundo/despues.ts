@@ -291,7 +291,7 @@ export function montarDespues(op: {
     // En un Amigo secreto el orden es el reparto, y en un orden de turnos no hay premios: su lista es la de siempre, en grande.
     const clase = claseDelSorteo(), todas = clase === "amigo" || clase === "turnos" ? [] : loQueSale(ya);
     salidas = lasQueEntran(todas, TOPE_DE_LA_REPISA);
-    const ahora = JSON.stringify([getLang(), app.frozen !== null, salidas.map((s) => [s.lugar, falta(s), s.premio, s.anterior, s.quien?.nombre, s.quien?.clave, s.va])]);
+    const ahora = JSON.stringify([getLang(), app.frozen !== null, salidas.map((s) => [s.lugar, falta(s), s.premio, s.anterior, s.quien?.nombre, s.quien?.clave])]);
     if (ahora === pintadas) return llegar();
     pintadas = ahora;
     const foco = salieron.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.i : undefined, conQuien = todas.filter((s) => s.quien).length;

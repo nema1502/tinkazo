@@ -28,9 +28,7 @@ export interface Ganador {
   /** Su lugar, contando desde cero. */
   readonly lugar: number;
   /** A quién reemplaza. */
-  readonly enLugarDe?: string;
-  /** Se llevó el premio mayor de la noche. */
-  readonly mayor?: boolean;
+  readonly enLugarDe?: string | undefined;
   /** Su puesto en la lista de este show. */
   readonly persona?: number;
 }
@@ -63,7 +61,8 @@ export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: b
     li.style.setProperty("--d", `${(-azar() * 1.1).toFixed(2)}s`);
     // De qué lugar es este renglón: con quienes ganaron antes en la lista, no es su posición.
     li.dataset.k = String(g.lugar);
-    if (g.mayor ?? g.lugar === 0) li.dataset.mayor = "";
+    // El 1 viene primero: es el mayor.
+    if (!i) li.dataset.mayor = "";
     const muneco = munecos ? copiaDelRetrato(g.clave, retratoNitido(g.clave)) : null;
     if (muneco) figura.append(muneco);
     else figura.classList.add("sg-vacio");
@@ -85,6 +84,9 @@ export function tablaDeGanadores(ganadores: readonly Ganador[], op: { turnos?: b
     const suyo = nodo("b", "pantalla-nombre");
     suyo.append(...conSuNumero(g.nombre));
     dice.append(conLargo(suyo));
+    // Lo que no se parte cuenta entero.
+    const junto = suyo.querySelector(".sg-junto")?.textContent?.length ?? 0;
+    if (junto > +suyo.style.getPropertyValue("--largo")) suyo.style.setProperty("--largo", String(junto));
     if (g.premio && !op.turnos) dice.append(conLargo(nodo("span", "sg-premio", g.premio)));
     if (g.enLugarDe) dice.append(nodo("em", "", ts("enLugarDe", { nombre: g.enLugarDe })));
     li.append(dice);
@@ -173,20 +175,30 @@ export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
   return salen;
 }
 
+/**
+ * La letra más chica que se lee desde lejos cuando ganan `cuantos`. Con siete o más, en la compu y en el proyector es más grande: con la
+ * de siempre, desde el fondo de la sala no se leía quién ganó.
+ */
+export const pisoDeLaLista = (cuantos: number): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * (cuantos > 6 && innerWidth > innerHeight ? 0.036 : 0.026))));
+
 /** Acomoda la tabla en su lugar. Devuelve cuánto dura la entrada, si es la primera vez. */
 export function acomodarLaTabla(lista: HTMLOListElement): void {
   const chico = innerWidth < 700, W = lista.clientWidth, H = lista.clientHeight, lis = [...lista.children] as HTMLElement[];
   const masAlto = (): number => Math.max(...lis.map((li) => (li.querySelector(".sg-dice") as HTMLElement).offsetHeight));
   const letra = (px: number): void => lista.style.setProperty("--l", `${px}px`);
+  const piso = pisoDeLaLista(0), lejos = lista.classList.contains("sg-turnos") ? 0 : pisoDeLaLista(lis.length);
   lista.classList.remove("sg-apretada", "sg-dos", "sg-hay-mas");
   if (lista.classList.contains("sg-bloques") && W > 0) {
     lista.classList.remove("sg-en-lista");
     // Se arma una vez con lo que ocuparía el letrero, se mide el de verdad y se acomoda con eso.
     // Desde el fondo de una sala se lee con 16 px, y en un celular, en la mano, con 12: cada letra pide .73 de eso.
-    const pide = Math.max(...([...lista.querySelectorAll("b, .sg-premio")] as HTMLElement[]).map((x) => +x.style.getPropertyValue("--largo"))) * (chico ? 8.8 : 11.7);
-    let q = filasDeLaFoto(lis.length, W, H, 90, pide);
+    const largo = (de: string): number => Math.max(...([...lista.querySelectorAll(de)] as HTMLElement[]).map((x) => +x.style.getPropertyValue("--largo"))), pide = largo("b, .sg-premio") * (chico ? 8.8 : 11.7);
+    // Si son muchos, en las filas que hagan falta para que la letra se lea desde el fondo, también la de un nombre largo, que sale del
+    // ancho de su bloque (`145cqi` en show.css).
+    const muchos = lejos > piso, tope = muchos ? lejos : Math.min(30, innerHeight * 0.027), angosto = Math.max(pide, muchos ? tope / 0.17 : 0, muchos ? (tope * (largo("b") / 1.45 + 0.6)) / 0.94 : 0);
+    let q = filasDeLaFoto(lis.length, W, H, 90, angosto);
     // En una pantalla parada cada quien tiene poco ancho: con la letra según el alto, los nombres se partían a la mitad.
-    letra(chico ? 17 : Math.round(Math.max(18, Math.min(30, innerHeight * 0.027, q.ancho * 0.17))));
+    letra(chico ? 17 : Math.round(Math.max(18, Math.min(tope, q.ancho * 0.17))));
     lista.classList.toggle("sg-varias-filas", q.filas > 1 || chico);
     const mayor = lis.length > 1 && new Set(lis.map((li) => li.querySelector(".sg-premio")?.textContent ?? "")).size > 1 ? lis.find((li) => li.dataset.mayor !== undefined) : undefined;
     // El mayor va más grande si hay una sola fila: con varias tapaba lo que se llevó el de al lado.
@@ -196,16 +208,16 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
         li.style.width = `${Math.floor(q.ancho * (li === mayor ? crece() : 0.94))}px`;
         li.style.setProperty("--alto", "auto");
       }
-      q = filasDeLaFoto(lis.length, W, H, masAlto(), pide);
+      q = filasDeLaFoto(lis.length, W, H, masAlto(), angosto);
     }
     const letrero = masAlto();
     // Si la palabra más larga no entra en su bloque ni con esa letra, la lista: un nombre partido se lee como otro.
-    if (pide < q.ancho && q.ancho >= ANCHO_MINIMO && q.figura >= FIGURA_MINIMA) {
-      // El premio mayor, en la fila de atrás y al medio. Las filas de adelante llevan a los que sobran.
-      const enOrden = mayor ? [mayor, ...lis.filter((li) => li !== mayor)] : lis, base = Math.floor(lis.length / q.filas), sobran = lis.length % q.filas;
+    if (angosto < q.ancho && q.ancho >= ANCHO_MINIMO && q.figura >= FIGURA_MINIMA) {
+      // El premio mayor, en la fila de atrás y al medio. Las filas de adelante llevan a los que sobran, y la de atrás uno si con eso es impar.
+      const enOrden = mayor ? [mayor, ...lis.filter((li) => li !== mayor)] : lis, base = Math.floor(lis.length / q.filas), sobran = lis.length % q.filas, unoAtras = mayor && base % 2 === 0 && sobran ? 1 : 0;
       let desde = 0;
       for (let fila = 0; fila < q.filas; fila++) {
-        const van = base + (fila >= q.filas - sobran ? 1 : 0), puestos = delMedioHaciaAfuera(enOrden.slice(desde, desde + van)), medio = puestos.indexOf(enOrden[desde] as HTMLElement);
+        const van = base + (fila < unoAtras || fila >= q.filas - sobran + unoAtras ? 1 : 0), puestos = delMedioHaciaAfuera(enOrden.slice(desde, desde + van)), medio = puestos.indexOf(enOrden[desde] as HTMLElement);
         desde += van;
         puestos.forEach((li, i) => {
           const esMayor = li === mayor, lejos = Math.abs(i - medio), sube = q.filas > 1 ? letrero + (esMayor ? 14 : 0) : Math.max(letrero, Math.min(H - q.figura * 1.14, H * (chico ? 0.36 : 0.3)) - lejos * H * 0.045);
@@ -225,13 +237,15 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
     lista.classList.add("sg-en-lista");
     for (const li of lis) for (const p of ["left", "bottom", "width", "z-index", "--alto", "--fg", "--corre"]) li.style.removeProperty(p);
   }
-  const piso = chico ? 18 : Math.max(18, Math.round(innerHeight * 0.026));
-  letra(letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), piso, (px) => {
-    letra(px);
-    return lista.scrollHeight <= lista.clientHeight + 1;
-  }));
+  const sobra = (): boolean => lista.scrollHeight > lista.clientHeight + 1, entra = (px: number): boolean => (letra(px), !sobra());
+  const suelta = letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), piso, entra);
+  letra(suelta);
+  // Con muchos, los renglones van más juntos antes que con una letra que desde el fondo no se lee.
+  if (suelta < lejos) {
+    lista.classList.add("sg-apretada");
+    letra(letraDeLaTabla(lejos, suelta, entra));
+  }
   // Diez nombres largos en un celular: renglones más bajos antes que esconder a alguien abajo.
-  const sobra = (): boolean => lista.scrollHeight > lista.clientHeight + 1;
   if (sobra()) lista.classList.add("sg-apretada");
   if (sobra()) letra(16);
   // En un celular chico, de a dos por renglón. Con el zoom al 200 % no: quedaba una letra por renglón.

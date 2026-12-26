@@ -793,7 +793,8 @@ describe("la fiesta en el mundo del juego", () => {
     pinta(1.4);
     fiesta.podios().forEach((p, i) => {
       expect(Math.abs(p.x - luego[i]!.x)).toBeLessThan(6);
-      expect(Math.abs(p.y - luego[i]!.y)).toBeLessThan(12);
+      // El 1 llega último y todavía está en el aire: la imagen baja apenas, para que se le vea la cabeza.
+      expect(Math.abs(p.y - luego[i]!.y)).toBeLessThan(14);
       expect(Math.abs(p.ancho / luego[i]!.ancho - 1)).toBeLessThan(0.05);
     });
   });

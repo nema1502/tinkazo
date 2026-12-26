@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ESPERA_ALTA_MS,
   SERVICIO,
   abrir,
   acortar,
@@ -15,6 +16,7 @@ import {
   olvidarMemoria,
   puedeBorrar,
   rutaDe,
+  valeInsistir,
   type Corto,
 } from "./enlace-corto";
 import { readFileSync } from "node:fs";
@@ -337,6 +339,41 @@ describe("enlace corto: si el servicio falla, se comparte el largo", () => {
     const t0 = Date.now();
     await expect(acortar(largo, { fetch: nunca, origen: ORIGEN, espera: 80 })).resolves.toBeNull();
     expect(Date.now() - t0).toBeLessThan(2_000);
+  });
+
+  it("quien no llega a esperarlo no lo corta: la respuesta lenta queda para el que sigue, y no se crea otro", async () => {
+    const s = servicioFalso();
+    let contesta: () => void = () => undefined;
+    const lento = (async (...a: Parameters<typeof fetch>) => {
+      const r = await s.f(...a);
+      await new Promise<void>((listo) => (contesta = listo));
+      return r;
+    }) as typeof fetch;
+    avisos.avisarError.mockClear();
+    await expect(acortar(largo, { fetch: lento, origen: ORIGEN, espera: 60 })).resolves.toBeNull();
+    // Se avisa una sola vez, por quien lo pidió primero.
+    await expect(acortar(largo, { fetch: lento, origen: ORIGEN, espera: 20 })).resolves.toBeNull();
+    expect(avisos.avisarError).toHaveBeenCalledTimes(1);
+    const espera = acortar(largo, { fetch: lento, origen: ORIGEN, espera: ESPERA_ALTA_MS });
+    await vi.waitFor(() => expect(s.guardado.size).toBe(1));
+    contesta();
+    const [unico] = s.guardado.keys();
+    expect((await espera)?.id).toBe(unico);
+    expect((await acortar(largo, { fetch: lento, origen: ORIGEN }))?.id).toBe(unico);
+    expect(s.pedidos.filter((p) => p.metodo === "POST")).toHaveLength(1);
+  });
+
+  it("vale volver a pedirlo si el servicio falló o no se llegó, y no si dijo que no: el cupo lleno o una lista enorme", async () => {
+    for (const [estado, vale] of [[0, true], [503, true], [429, false], [413, false], [411, false]] as const) {
+      olvidarMemoria();
+      const f = (async () => {
+        if (!estado) throw new TypeError("Failed to fetch");
+        return new Response("{}", { status: estado });
+      }) as typeof fetch;
+      expect(valeInsistir(largo), String(estado)).toBe(true);
+      await expect(acortar(largo, { fetch: f, origen: ORIGEN, callado: true })).resolves.toBeNull();
+      expect(valeInsistir(largo), String(estado)).toBe(vale);
+    }
   });
 
   it.each([

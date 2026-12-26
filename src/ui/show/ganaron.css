@@ -1,8 +1,8 @@
 /* La foto de la noche (#773): el escenario con todos los que ganaron. Va con ganaron.ts. Lo que se mueve solo es transform y opacity. El
-   amarillo es de quien gana: en un orden de turnos no está. */
-body[data-mundo] :is(.sala.sg-todos:not(.sg-amigo), #_#_) { background: #0e0a18; }
+   amarillo es de quien gana: en un orden de turnos no está. Lo que cambia algo de show.css empieza con html: en el sitio armado esta
+   hoja puede llegar antes, y sin eso el título quedaba blanco. */
 .sg-todos > :is(.sg-titulo, .sg-tabla) { position: relative; z-index: 4; }
-body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) { color: var(--sg-oro); text-shadow: 0 .07em 0 #7a5410, 0 .2em .6em rgb(255 210 77 / .35); }
+html body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) { color: var(--sg-oro); text-shadow: 0 .07em 0 #7a5410, 0 .2em .6em rgb(255 210 77 / .35); }
 
 .sg-noche, .sg-mundo, .sg-disparo { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .sg-mundo { inset: -3%; background: center / cover no-repeat; filter: brightness(.5) saturate(1.15); }
@@ -56,25 +56,30 @@ body[data-mundo] :is(.sg-todos:not(.sg-de-turnos, .sg-amigo) .sg-titulo, #_#_) {
 .sg-bloques:not(.sg-en-lista) .sg-mayor :is(.sg-premio, em) { color: #4a3003; }
 /* La lista, sobre la misma escena. Cada renglón mide lo que lleva adentro (`show.css`), también con su pregunta abierta: si no entran, se recorre. */
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques:not(.sg-en-lista)) li { background: rgb(42 32 64 / .93); }
-.sg-en-lista .sg-quien { position: relative; width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
+/* Su muñeco y su premio se apoyan en ella: sin esto, con el movimiento apagado iban todos juntos encima de la lista. */
+.sg-en-lista .sg-quien { position: relative; }
+ol.sg-en-lista:where(:not(.sg-apretada)) .sg-quien { width: 4.6em; height: 4.6em; margin: -.9em -.3em -.3em -.4em; }
 .sg-todos:not(.sg-al-pie) .sg-tabla:not(.sg-bloques, .sg-turnos) .sg-premio, .sg-en-lista .sg-premio { color: var(--sg-oro) !important; }
 @media (min-width: 700px) { .sg-gente { height: 13vh; } }
 /* Bajita: el título, los botones y lo que se lee van en un renglón cada uno, y el resto es de quienes ganaron. */
 @media (max-height: 520px) {
   /* El QR es más alto que el título: quienes ganaron van al lado y no debajo de él. */
   .sg-con-qr .sg-bloques:not(.sg-en-lista) { margin-left: calc(var(--sg-lq) + 14px); }
-  body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 8px; padding-bottom: 12px; }
-  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
-  body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }
+  html body[data-mundo] :is(.sala.sg-todos, #_#_) { padding-top: 8px; padding-bottom: 12px; }
+  html .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 44px !important; }
+  html body[data-mundo] :is(.sg-todos .sg-titulo, #_#_) { font-size: 32px; }
   .sg-todos .sg-entre { display: inline; margin-left: .6em; }
   .sg-con-qr .sg-entre { margin-left: 0; }
-  .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
-  .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
   .sg-gente { display: none; }
+}
+/* Los botones, solo acostada: parada, con la letra agrandada, van en dos columnas (`show.css`). */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  html .sg-todos .sg-abajo { display: flex; flex-wrap: nowrap; gap: 8px; }
+  html .sg-todos .sg-abajo > :is(#again-acciones, .hero-ctas, .row) { display: flex; }
 }
 /* Va después de lo de bajita: un celular chico parado con la letra agrandada es las dos cosas, y su título mide lo de acá. */
 @media (max-width: 359px) {
-  .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
+  html .sg-todos:has(.sg-nota) .sg-titulo { margin-top: 74px !important; }
   /* Entre el QR y la X entra entero. */
   body[data-mundo] :is(.sala.sg-con-qr, #_#_#_) { --sg-lq: min(96px, 35vw); }
   body[data-mundo] :is(.sg-con-qr .sg-titulo, #_#_#_) { padding: 0 56px 0 calc(var(--sg-lq) + 10px); font-size: clamp(20px, 15vw - 20px, 27px); }
