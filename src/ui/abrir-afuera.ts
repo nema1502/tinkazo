@@ -65,8 +65,8 @@ export interface RecuerdoDeAbrir {
 }
 
 /**
- * Cuánto vale la marca de un intento que volvió. La dirección de respaldo carga en segundos: una recarga después de medio minuto
- * es de la persona (volvió de Chrome y recargó), y ahí se intenta abrir de nuevo.
+ * El plazo cuenta hasta que empieza la navegación de respaldo, no hasta que termina de cargar.
+ * Si la recarga empieza medio minuto después del toque, se intenta abrir de nuevo.
  */
 export const VALE_LA_MARCA_MS = 30_000;
 
@@ -89,7 +89,15 @@ export function recuerdoDeLaPestana(almacen: () => Storage | null = () => sessio
       let si = false;
       con((a) => {
         const m = JSON.parse(a.getItem(CLAVE_DE_LA_MARCA) ?? "null") as { url?: unknown; t?: unknown } | null;
-        si = m?.url === url && typeof m.t === "number" && ahora() - m.t >= 0 && ahora() - m.t < VALE_LA_MARCA_MS;
+        if (m?.url !== url || typeof m.t !== "number") return;
+        const now = ahora();
+        const age = now - m.t;
+        si = age >= 0 && age < VALE_LA_MARCA_MS;
+        if (!si) {
+          // Si el navegador no da una hora de inicio válida, queda el plazo desde el toque.
+          const start = globalThis.performance?.timeOrigin;
+          si = Number.isFinite(start) && start > m.t && start <= now && start - m.t < VALE_LA_MARCA_MS;
+        }
       });
       return si;
     },
