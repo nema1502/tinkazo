@@ -118,6 +118,20 @@ describe("Compartir el resultado, con equipos", () => {
     expect(h.abrirSorteo.mock.calls[0]?.[0]).toMatchObject({ equipos: true, total: 3 });
   });
 
+  it("dice qué lugares son de quienes no estaban, para que su premio no salga con dos ganadores", async () => {
+    await prepararEstado();
+    const { app } = await import("../state"), { shareProof } = await import("./draw");
+    Object.assign(app.frozen!, { prize: "2 en orden: Bici, Termo." });
+    Object.assign(app.drawn!, { winners: [0, 1] });
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(1));
+    expect(h.abrirSorteo.mock.calls[0]?.[0]).not.toHaveProperty("ausentes");
+    Object.assign(app.drawn!, { ausentes: [1] });
+    shareProof();
+    await vi.waitFor(() => expect(h.abrirSorteo).toHaveBeenCalledTimes(2));
+    expect(h.abrirSorteo.mock.calls[1]?.[0]).toMatchObject({ ausentes: [1] });
+  });
+
   it("con la pantalla del mundo suma Copiar el mensaje a la pantalla de compartir, cada vez que se abre (#854)", async () => {
     await prepararEstado();
     const { shareProof } = await import("./draw");

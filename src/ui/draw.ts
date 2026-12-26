@@ -5231,10 +5231,11 @@ function loQueSeComparte(enlace: string): DatosSorteo | null {
   // Quien salió, por persona cuando la lista se lee por persona: la marca (k/m) es interna, la sala lee el nombre.
   const porPersona = seCuentaPorPersona(f.names, modesVisible());
   const mostrar = (linea: string): string => (porPersona ? nombreDePersona(linea) : linea);
-  const logo = logoPorHuella(f.logo), evento = nombreDelEvento(f);
+  const logo = logoPorHuella(f.logo), evento = nombreDelEvento(f), ausentes = lugaresPorSortear();
   return {
     enlace,
     ganadores: d.winners.map((i) => mostrar(etiquetaDe(f.names[i] ?? ""))),
+    ...(ausentes.length ? { ausentes } : {}),
     total: f.names.length,
     gente: f.names.map((n) => mostrar(etiquetaDe(n))),
     // Con varias participaciones por persona, se cuentan personas, con la misma regla que la espera, las bases y la
