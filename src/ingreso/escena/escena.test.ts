@@ -50,6 +50,14 @@ describe("el escenario de la entrada", () => {
     expect(css).toMatch(/@media \(min-width: 700px\) and \(max-height: 640px\) \{ \.ent-cuerpo \{ overflow: hidden auto;/);
   });
 
+  it("en una compu de poca altura lo que se guarda y los términos van más juntos, y más abajo queda una sola línea de las tres: los términos no quedan abajo del borde", () => {
+    montar();
+    const css = readFileSync("src/ingreso/escena/escena.css", "utf8").replace(/\r\n/g, "\n");
+    const hasta = (alto: number): string => css.split(`@media (min-width: 700px) and (max-height: ${alto}px) {`).slice(1).map((x) => x.split("\n@media")[0]).join("\n");
+    expect(hasta(640)).toContain(".ent-guarda { gap: 0; font-size: 15px; line-height: 1.2; } .ent-guarda + .ent-legal { margin-top: -8px; font-size: 15px; }");
+    expect(hasta(540)).toContain(".ent-trio li:nth-child(n + 2) { display: none; }");
+  });
+
   it("en una pantalla angosta la ventana se recorre si no entra, y sin lugar el escenario no se dibuja atrás del texto", () => {
     montar();
     const css = readFileSync("src/ingreso/escena/escena.css", "utf8");

@@ -335,6 +335,10 @@ LLAVE_AVISO_CORREO = "0"
 # desplegar con la palabra de quien mantiene el proyecto, en el orden de docs/operacion.md. En caliente: llave_permiso en 1 lo
 # apaga sin desplegar, y los sorteos siguen con la huella.
 LLAVE_PERMISO = "0"
+# Un correo al equipo (a CORREO_DE) cuando entra alguien nuevo: su nombre, su correo, la hora de Bolivia, si fue un celular o una compu
+# y cuántas personas van. Hasta 10 por hora, y pasado eso uno solo con la cantidad. Solo "1" lo prende. En "0" se guarda igual a quien
+# entra y no se avisa (docs/operacion.md, El nombre y el correo de quien organiza).
+AVISO_DE_ALTA = "1"
 # Mostrar que uno es quien dice (/v1/identidad*): solo "1" lo prende, y solo con los secretos DIDIT_CLAVE, DIDIT_AVISO_SECRETO e
 # IDENTIDAD_VALE_SECRETO y el flujo publicado en Didit (su identificador, que es público). Apagado, sus rutas no existen, pero con la clave
 # puesta se siguen pidiendo los borrados pendientes. IDENTIDAD_TOPE_MES es cuántas revisiones se abren por mes entre todas las personas (de 0

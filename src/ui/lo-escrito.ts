@@ -3,7 +3,8 @@ const CAMPOS = ["mundo-nombre", "mundo-premio-nombre"] as const;
 
 /**
  * Al salir de la cuenta no queda a la vista ni guardado el nombre o el premio que alguien dejó a medio escribir: en una compu compartida
- * lo leería quien entra después. La lista y los premios ya sumados no son esto y no se tocan.
+ * lo leería quien entra después. Tampoco lo que este navegador recuerda de sus novedades y de su cuenta (`ingreso/por-guardar.ts` y
+ * `ingreso/novedades.ts`, que acá no se bajan). La lista y los premios ya sumados no son esto y no se tocan.
  */
 export function olvidarLoEscrito(): void {
   for (const id of CAMPOS) {
@@ -17,5 +18,10 @@ export function olvidarLoEscrito(): void {
     } catch {
       /* sin almacenamiento no quedó nada guardado */
     }
+  }
+  try {
+    for (const k of ["por-guardar", "novedades"]) localStorage.removeItem(`tinkazo.${k}`);
+  } catch {
+    /* sin almacenamiento no quedó nada guardado */
   }
 }
