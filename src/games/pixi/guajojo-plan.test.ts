@@ -333,9 +333,7 @@ describe("Guajojó: el plan", () => {
         // Cuando empieza a apagarse todavía dice 2: nunca muestra 1 antes del golpe.
         expect(p.marcador(p.marcadorApagado as number)).toBe(Math.min(2, n));
         expect(p.marcador((p.marcadorApagado as number) + 0.3)).toBeGreaterThanOrEqual(Math.min(2, n));
-        expect(p.alCoronar).toEqual({ sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2 });
-        // El silencio sin latidos espera a que se escuche.
-        expect(p.alCoronar?.sinLatidos).toBeUndefined();
+        expect(p.alCoronar).toEqual({ sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2 });
       }
     }
   });

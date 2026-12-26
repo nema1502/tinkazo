@@ -864,8 +864,9 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
     marcadorApagado: ultimoCiclo.tSil0,
     filaDeMarcas,
     // La coronación de la carrera: el cartel dice quién gana y entra con el golpe, y el relator no repite el nombre encima.
-    // Sin penumbra, rayos ni papel picado: el sol que sale, el ave y la pluma ya dicen dónde mirar. El silencio sin latidos espera a que se escuche.
-    alCoronar: { sinAnuncio: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2, ...(juntos ? { renglonesJuntos: true } : {}) },
+    // Sin latidos en el medio segundo previo para que destaque el golpe del cartel.
+    // Sin penumbra, rayos ni papel picado: el sol que sale, el ave y la pluma ya dicen dónde mirar.
+    alCoronar: { sinAnuncio: true, sinLatidos: true, cartelConGolpe: true, sinPenumbra: true, sinPapelitos: true, destello: 0.2, ...(juntos ? { renglonesJuntos: true } : {}) },
     respuestas,
     momentos,
     guion,
