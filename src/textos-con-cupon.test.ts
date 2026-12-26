@@ -193,7 +193,7 @@ describe("los textos del regalo de las páginas de lectura", () => {
   it("los términos dicen qué guarda el servicio al dar el regalo, y después qué guarda al canjear un cupón y qué no", () => {
     expect(texto("es", "tmMore1")).toMatch(/^No hay publicidad ni rastreadores que te sigan de un sitio a otro/);
     expect(texto("es", "tmMore1")).toContain("Al compartir o mostrar en grande, se guarda en Cloudflare una copia cifrada del comprobante, que incluye la lista.");
-    expect(texto("es", "tmMore1")).toContain("No guarda la lista, nombres ni direcciones IP.");
+    expect(texto("es", "tmMore1")).toContain("Con esos sellos no guarda la lista, nombres ni direcciones IP.");
     // Un fondo, sin decir de quién, se puede leer como un fondo de terceros que paga las comisiones.
     expect(texto("es", "tmMore1")).toContain("Para cuidar el saldo con que Tinkazo la paga, ese servicio anota los sellos de cada cuenta");
     expect(texto("en", "tmMore1")).toContain("To protect the balance Tinkazo pays it from, that service records each account's seals");
@@ -201,11 +201,11 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("es", "tmMore1")).toContain(
       "Para darte tus 3 sorteos oficiales gratis una sola vez, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar " +
         "le da a tu cuenta, tu dirección pública, cuándo los recibiste y cuántos te quedan. Para no darlos dos veces a la misma persona, guarda también un código hecho con tu correo. " +
-        "No guarda tu correo ni tu nombre. Si los recibís al preparar un aparato, lo que guarda está en el recuadro Si sellás con tu huella, tu cara o tu PIN, más arriba. " +
+        "Por ese camino no guarda tu correo ni tu nombre. Si los recibís al preparar un aparato, lo que guarda está en el recuadro Si sellás con tu huella, tu cara o tu PIN, más arriba. " +
         "Si canjeás un cupón de evento,",
     );
     expect(texto("es", "tmMore1")).toMatch(
-      /Si canjeás un cupón de evento, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar le da a tu cuenta, tu dirección pública, el evento y una huella del cupón, la hora del canje y cuántos sorteos oficiales te quedan\. Para no darte dos veces los sorteos de un mismo evento si entrás por otro camino, guarda también un código hecho con tu correo junto al evento\. Ese correo se lo pide a Pollar\. No guarda tu correo, tu nombre, la llave de tu sesión ni el código del cupón\. Si canjeás un cupón o comprás sorteos en un aparato que sella con tu huella, tu cara o tu PIN, quedan a nombre de tu cuenta de Tinkazo: ese servicio confirma tu sesión de Tinkazo y guarda el código de tu cuenta, sin preguntarle nada a Pollar\. Los topes por dirección IP se cuentan en memoria, menos los de preparar aparatos y los de los sorteos gratis que recibís al prepararlos, que guardan un código de la conexión\. La dirección nunca se escribe en disco ni en registros\.$/,
+      /Si canjeás un cupón de evento, ese servicio confirma tu sesión con Pollar y guarda el identificador que Pollar le da a tu cuenta, tu dirección pública, el evento y una huella del cupón, la hora del canje y cuántos sorteos oficiales te quedan\. Para no darte dos veces los sorteos de un mismo evento si entrás por otro camino, guarda también un código hecho con tu correo junto al evento\. Ese correo se lo pide a Pollar\. Con el cupón no guarda tu correo, tu nombre, la llave de tu sesión ni el código del cupón\. Si canjeás un cupón o comprás sorteos en un aparato que sella con tu huella, tu cara o tu PIN, quedan a nombre de tu cuenta de Tinkazo: ese servicio confirma tu sesión de Tinkazo y guarda el código de tu cuenta, sin preguntarle nada a Pollar\. Los topes por dirección IP se cuentan en memoria, menos los de preparar aparatos y los de los sorteos gratis que recibís al prepararlos, que guardan un código de la conexión\. La dirección nunca se escribe en disco ni en registros\.$/,
     );
     expect(texto("en", "tmMore1")).toMatch(/^No ads and no trackers that follow you from site to site\./);
     // La nota ya no dice que no hay ninguna base de participantes: remite al recuadro de quien se anota con Google, sin decir que es la única.
@@ -214,11 +214,11 @@ describe("los textos del regalo de las páginas de lectura", () => {
     expect(texto("en", "tmMore1")).toContain(
       "To give you your 3 free Live draws only once, that service checks your session with Pollar and stores the identifier Pollar gives " +
         "your account, your public address, when you got them and how many you have left. To avoid giving them twice to the same person, it also stores a code made from your email. " +
-        "It doesn't store your email or your name. If you get them when you set up a device, what it stores is in the box If you seal with your fingerprint, face or PIN above. " +
+        "That way it doesn't store your email or your name. If you get them when you set up a device, what it stores is in the box If you seal with your fingerprint, face or PIN above. " +
         "If you redeem an event coupon,",
     );
     expect(texto("en", "tmMore1")).toMatch(
-      /If you redeem an event coupon, that service checks your session with Pollar and stores the identifier Pollar gives your account, your public address, the event and a fingerprint of the coupon, the time you redeemed it and how many Live draws you have left\. To avoid giving you the draws of the same event twice if you come in another way, it also stores a code made from your email next to the event\. It asks Pollar for that email\. It doesn't store your email, your name, your session key or the coupon code\. If you redeem a coupon or buy draws on a device that seals with your fingerprint, face or PIN, they go to your Tinkazo account: that service checks your Tinkazo session and stores your account's code, without asking Pollar anything\. The limits per IP address are counted in memory, except the ones for setting up devices and for the free draws you get when you set them up, which store a code for the connection\. The address is never written to disk or to logs\.$/,
+      /If you redeem an event coupon, that service checks your session with Pollar and stores the identifier Pollar gives your account, your public address, the event and a fingerprint of the coupon, the time you redeemed it and how many Live draws you have left\. To avoid giving you the draws of the same event twice if you come in another way, it also stores a code made from your email next to the event\. It asks Pollar for that email\. With the coupon it doesn't store your email, your name, your session key or the coupon code\. If you redeem a coupon or buy draws on a device that seals with your fingerprint, face or PIN, they go to your Tinkazo account: that service checks your Tinkazo session and stores your account's code, without asking Pollar anything\. The limits per IP address are counted in memory, except the ones for setting up devices and for the free draws you get when you set them up, which store a code for the connection\. The address is never written to disk or to logs\.$/,
     );
   });
 

@@ -14,6 +14,7 @@
  * registro de lo que falta.
  */
 import type { Sql } from "../cupos";
+import { TABLAS_DE_CONTACTOS } from "./contactos";
 import { NOMBRES_DE_UNIONES, TABLAS_DE_UNIONES } from "./uniones";
 
 /**
@@ -78,17 +79,19 @@ export const TABLAS_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: 
   ...TABLAS_DE_UNIONES,
   // 18-dic (#552): el correo de los canjes con la cuenta del proveedor. Opcional, como las de arriba.
   ...TABLAS_DE_CANJES_CORREO,
+  // 25-dic (#861): el nombre y el correo de quien organiza, cifrados (`contactos.ts`). Opcional, como las de arriba.
+  ...TABLAS_DE_CONTACTOS,
 ];
 
 /** Los estados de `sellos_llave` con la intención viva: los que el índice único no deja repetir. */
 export const ESTADOS_DE_INTENCION_VIVA = ["reservado", "enviado", "ok", "ajeno-por-ver", "ajeno"] as const;
 
 /**
- * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`) y el correo de los
- * canjes (`TABLAS_DE_CANJES_CORREO`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
- * correo de los canjes, el canje sale sin ese lazo. Ni las rutas ni la alarma se frenan.
+ * Las tablas y los índices de la llave sin los que lo demás sigue: los de las cuentas de antes (`uniones.ts`), el correo de los
+ * canjes (`TABLAS_DE_CANJES_CORREO`) y el nombre y el correo de quien organiza (`contactos.ts`). Si falta alguno de las cuentas de antes, las uniones se apagan (`unionesListas`); si falta el
+ * correo de los canjes, el canje sale sin ese lazo, y si falta la de los contactos no se guarda a nadie. Ni las rutas ni la alarma se frenan.
  */
-export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...TABLAS_DE_CANJES_CORREO.map(([n]) => n)];
+export const TABLAS_OPCIONALES_DE_LLAVE: readonly string[] = [...NOMBRES_DE_UNIONES, ...[...TABLAS_DE_CANJES_CORREO, ...TABLAS_DE_CONTACTOS].map(([n]) => n)];
 
 /** Si las tablas de las cuentas de antes están: sin ellas, nada se une ni se lee de ellas. Las del correo de los canjes no cuentan. */
 export const unionesListas = (t: Pick<EstadoDeTablasLlave, "faltan">): boolean => !t.faltan.some((n) => NOMBRES_DE_UNIONES.includes(n));
@@ -111,7 +114,7 @@ export interface EstadoDeTablasLlave {
 /**
  * Las tablas de la llave que van al exporte semanal (las del contrato), con su consulta y en un orden fijo: las personas, sus
  * cuentas, los regalos únicos, los sellos, las selladoras, el índice del libro, las uniones de las cuentas de antes, el correo
- * comprobado y el correo de los canjes. Los desafíos y los frenos por dirección son de paso y no van.
+ * comprobado, el correo de los canjes y los contactos, con su nombre y su correo cifrados como están en la base. Los desafíos y los frenos por dirección son de paso y no van.
  */
 export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta: string]> = [
   ["personas", "SELECT * FROM personas ORDER BY creada, persona"],
@@ -123,6 +126,7 @@ export const EXPORTE_DE_LLAVE: ReadonlyArray<readonly [nombre: string, consulta:
   ["uniones", "SELECT * FROM uniones ORDER BY creado, usuario"],
   ["correo_probado", "SELECT * FROM correo_probado ORDER BY creado, usuario"],
   ["canjes_correo", "SELECT * FROM canjes_correo ORDER BY creado, lote, usuario"],
+  ["contactos", "SELECT * FROM contactos ORDER BY id"],
 ];
 
 /** Lo que la llave suma al exporte: las tablas que se pudieron leer y los nombres de las que no. */
