@@ -1631,6 +1631,13 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
     // El teléfono ofrece el nombre guardado arriba del teclado: se anota con un toque, y se puede escribir otro (issue 589).
     input.autocomplete = "name";
     input.placeholder = t("jiPNombrePh");
+    const privacidad = document.createElement("p");
+    privacidad.id = "ji-p-privacidad";
+    privacidad.className = "ji-p-privacidad";
+    privacidad.textContent = lang === "en"
+      ? "Everyone else in the room will see your name on their phones."
+      : "Las demás personas de la sala verán tu nombre en sus celulares.";
+    input.setAttribute("aria-describedby", privacidad.id);
     label.append(input);
     const boton = document.createElement("button");
     boton.type = "button";
@@ -1686,7 +1693,7 @@ export function abrirParticipante(datos: DatosParticipante | null, lang: Lang = 
         mandar();
       }
     });
-    form.append(label, boton, aviso);
+    form.append(label, privacidad, boton, aviso);
     cuerpo.append(form);
   }
 

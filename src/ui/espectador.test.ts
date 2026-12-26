@@ -852,6 +852,17 @@ describe("la vista del participante", () => {
   const input = (): HTMLInputElement => vista().querySelector<HTMLInputElement>(".ji-p-nombre") as HTMLInputElement;
   const botonSumarme = (): HTMLButtonElement => vista().querySelector<HTMLButtonElement>(".ji-p-sumarse") as HTMLButtonElement;
 
+  it.each([
+    ["es", "Las demás personas de la sala verán tu nombre en sus celulares."],
+    ["en", "Everyone else in the room will see your name on their phones."],
+  ] as const)("avisa quién verá el nombre antes de sumarse (%s)", (lang, texto) => {
+    abrirParticipante(PARTICIPANTE, lang);
+    const aviso = document.getElementById(input().getAttribute("aria-describedby") ?? "");
+    expect(aviso?.textContent).toBe(texto);
+    expect(aviso?.closest("[hidden]")).toBeNull();
+    expect(aviso?.nextElementSibling).toBe(botonSumarme());
+  });
+
   it("abre con el rótulo de participante y sigue la sala por /vivo, sin token", () => {
     abrirParticipante(PARTICIPANTE, "es");
     expect(vista()).toBeTruthy();
