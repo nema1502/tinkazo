@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 
 /**
  * Con la billetera propia la grabación la pide el toque de Guardar el sorteo, después del anuncio (`draw.ts`, issue 573).
@@ -112,6 +113,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
 });
+
+// El sorteo sigue pidiendo partes después de lo que mira cada prueba, y las usa con la página puesta.
+afterEach(todoQuieto);
 
 describe("con la billetera propia, el show falla después de fijar el resultado", () => {
   it("el sorteo se graba igual y el resultado se ve, sin show", async () => {

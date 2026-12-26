@@ -362,7 +362,9 @@ function dosFuentes(registros: Record<string, unknown>, premios: { result: { lat
     const entries = (premios?.result.entries ?? []).filter((e) => pedidas.includes(e.key));
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { latestLedger: premios?.result.latestLedger ?? 1, entries } }), { status: 200 });
   }) as unknown as typeof fetch;
-  return { fetch: f, pedidos };
+  // La promoción se lee aparte y no usa el `fetch` del historial: sin decirle este, le preguntaba a la testnet de verdad.
+  const dePremios: NonNullable<Parameters<typeof leerHistorial>[2]>["leerPromocion"] = (contrato, id) => leerPromocion(contrato, id, { fetch: f });
+  return { fetch: f, leerPromocion: dePremios, pedidos };
 }
 
 describe("el sello de una campaña, del historial", () => {
@@ -373,7 +375,7 @@ describe("el sello de una campaña, del historial", () => {
   it("acepta el seal del contrato de premios: la promoción coincide con el sobre y selló en el sorteo oficial", async () => {
     const hash = realSelloDePremios.hash;
     const dos = dosFuentes({ [hash]: realSelloDePremios }, redPremios);
-    const r = await leerHistorial("testnet", hash, { fetch: dos.fetch, premios: TABLA_DE_PREMIOS, ...LEER });
+    const r = await leerHistorial("testnet", hash, { fetch: dos.fetch, leerPromocion: dos.leerPromocion, premios: TABLA_DE_PREMIOS, ...LEER });
     expect(r).toMatchObject({
       ok: true,
       sello: {
@@ -394,13 +396,14 @@ describe("el sello de una campaña, del historial", () => {
     });
     // Horizon por la transacción, y el RPC por el estado de la promoción.
     expect(dos.pedidos[0]).toBe(`${HORIZON_URLS.testnet}/transactions/${hash}`);
+    expect(dos.pedidos.length).toBeGreaterThan(1);
     expect(dos.pedidos.slice(1).every((u) => u.includes("soroban-testnet"))).toBe(true);
   });
 
   it("otro contrato de premios designado, con el número de sorteo que guardó su promoción", async () => {
     const hash = realSelloDePremiosOtro.hash;
     const dos = dosFuentes({ [hash]: realSelloDePremiosOtro }, redPremiosOtro);
-    const r = await leerHistorial("testnet", hash, { fetch: dos.fetch, premios: TABLA_DE_PREMIOS, ...LEER });
+    const r = await leerHistorial("testnet", hash, { fetch: dos.fetch, leerPromocion: dos.leerPromocion, premios: TABLA_DE_PREMIOS, ...LEER });
     expect(r.ok && r.sello).toMatchObject({ contractId: RAFFLE, count: 10, numWinners: 1, round: 33_688_752, premio: { sorteoId: "587" } });
   });
 

@@ -78,15 +78,18 @@ describe("las tandas: de 31 a 200 se arman series que se juntan", () => {
 });
 
 describe("las tandas no delatan (600 rondas)", () => {
-  for (const n of [60, 100, 200]) {
-    it(`con ${n}: la ganadora sale de cualquier tanda y por cualquier lugar del portón con la misma frecuencia`, () => {
-      const T = tandasPara(n);
-      const p = pasanPorTanda(n);
-      const RONDAS = 600;
-      const porTanda = new Array<number>(T).fill(0);
-      const porSalida = new Array<number>(p).fill(0);
-      const finalistasPorTanda = new Array<number>(T).fill(0);
-      for (let s = 1; s <= RONDAS; s++) {
+  const RONDAS = 600;
+  /** Las seiscientas rondas van de a cien: juntas, en una máquina ocupada pasaban del tope de una prueba. */
+  const DE_A = 100;
+  describe.each([60, 100, 200])("con %i", (n) => {
+    const T = tandasPara(n);
+    const p = pasanPorTanda(n);
+    const porTanda = new Array<number>(T).fill(0);
+    const porSalida = new Array<number>(p).fill(0);
+    const finalistasPorTanda = new Array<number>(T).fill(0);
+    let jugadas = 0;
+    it.each(Array.from({ length: RONDAS / DE_A }, (_, i) => [i * DE_A + 1, (i + 1) * DE_A]))("se juegan las rondas %i a %i", (desde, hasta) => {
+      for (let s = desde as number; s <= (hasta as number); s++) {
         const ctx = ctxDe(n, s);
         const d = planCarrera(ctx).datos;
         const h = d.tandas.findIndex((x) => x.pasan.includes(ctx.ganadores[0] as number));
@@ -94,7 +97,12 @@ describe("las tandas no delatan (600 rondas)", () => {
         const j = (d.tandas[h] as { pasan: number[] }).pasan.indexOf(ctx.ganadores[0] as number);
         porSalida[j] = (porSalida[j] ?? 0) + 1;
         d.tandas.forEach((x, i) => (finalistasPorTanda[i] = (finalistasPorTanda[i] ?? 0) + x.pasan.filter((q) => d.lanes.includes(q)).length));
+        jugadas++;
       }
+    });
+
+    it("la ganadora sale de cualquier tanda y por cualquier lugar del portón con la misma frecuencia", () => {
+      expect(jugadas).toBe(RONDAS);
       const sdT = Math.sqrt(RONDAS * (1 / T) * (1 - 1 / T));
       for (let i = 0; i < T; i++) expect(Math.abs((porTanda[i] as number) - RONDAS / T), `tanda ${i + 1}: ${porTanda.join(",")}`).toBeLessThan(4 * sdT);
       const sdS = Math.sqrt(RONDAS * (1 / p) * (1 - 1 / p));
@@ -102,6 +110,6 @@ describe("las tandas no delatan (600 rondas)", () => {
       // Cuántas finalistas pasan por cada tanda: parejo (las plazas son iguales, nada hace de una tanda "la de las finalistas").
       const media = finalistasPorTanda.reduce((a, b) => a + b, 0) / T;
       for (let i = 0; i < T; i++) expect(Math.abs((finalistasPorTanda[i] as number) - media), `finalistas por tanda: ${finalistasPorTanda.join(",")}`).toBeLessThan(0.12 * media + 4 * Math.sqrt(media));
-    }, 240_000);
-  }
+    });
+  });
 });

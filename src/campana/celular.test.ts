@@ -175,6 +175,8 @@ describe("las pantallas públicas y la entrada", () => {
     expect(principalesVisibles(mundo.raiz)).toHaveLength(1);
     expect(principalesVisibles(mundo.raiz)[0]?.textContent).toBe("Abrir en el navegador");
     expect(mundo.raiz.textContent).not.toContain("cpEntrar");
+    // El dibujo baja aparte: con el reloj de mentira, `waitFor` da sus vueltas sin que pase el tiempo y no lo esperaba.
+    await vi.dynamicImportSettled();
     await vi.waitFor(() => expect(principalesVisibles(mundo.raiz)[0]?.querySelector("svg")).not.toBeNull());
     (principalesVisibles(mundo.raiz)[0] as HTMLButtonElement | undefined)?.click();
     expect(afuera.idas).toHaveLength(1);
