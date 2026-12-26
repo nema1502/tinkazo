@@ -1,43 +1,46 @@
-/**
- * Los nombres de la foto cuando son varios y no entran completos: el primer nombre y el primer apellido de cada uno. Es la forma
- * que sigue diciendo quién es. Para una sola persona no se usa: ahí va siempre el nombre como se anotó.
- */
-
-/** Las palabras que van pegadas a la que sigue: de los Ángeles es una sola. */
-const PEGADAS = /^(?:de|del|la|las|los|y|da|do|dos|van|von|san|santa)$/iu;
+import { conPunto, esApodo, formasDeNombres, LARGO_GRUPO, sinAdornos } from "../games/formas-de-nombre";
 
 /**
- * Los segundos nombres más comunes. Con tres palabras no se sabe si la del medio es otro nombre o ya el apellido: si está acá, es
- * un nombre (María José Gutiérrez es María Gutiérrez, y Ana Quispe Mamani es Ana Quispe).
+ * Los nombres de la foto cuando son varios y no entran completos: el primer nombre y el primer apellido de cada uno, con la misma regla
+ * de los juegos (`games/formas-de-nombre.ts`), que es la única que acorta un nombre. Para una sola persona no se usa: ahí va siempre el
+ * nombre como se anotó.
  */
-const SEGUNDOS_NOMBRES = new Set(
-  (
-    "alberto alejandra alejandro alfredo andrea andres angel angela angelica antonio armando beatriz carlos carmen carolina cecilia " +
-    "cesar cristina daniel daniela david eduardo elena elizabeth enrique esteban eugenia felipe fernanda fernando francisco gabriel " +
-    "gabriela guadalupe guillermo gustavo hugo ignacio ines isabel jesus jorge jose juan julia laura lucia luis luisa manuel marcela " +
-    "marcelo maria mario marta martin mauricio mercedes miguel monica pablo patricia paola pedro rafael raul ricardo roberto " +
-    "rocio rosa rosario ruben sebastian sergio silvia sofia susana teresa valentina veronica victor victoria ximena"
-  ).split(" "),
-);
 
 const llano = (palabra: string): string => palabra.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("es");
 
-/** El primer nombre y el primer apellido. Uno de una o dos palabras queda como está. */
+/** Entre dos palabras, estas pueden ser el segundo nombre o el primer apellido (las dudosas de los juegos). */
+const DUDOSOS = new Set("cruz flores paz martin santos vicente victoria franco simon laura rosario".split(" "));
+
+/**
+ * Si lo que quedó como apellido es una de las dudosas, venía justo después del nombre y detrás hay más, puede ser el segundo nombre: va
+ * también lo que sigue, para no perder el apellido. `null` si no hay duda. Se mira lo que la regla dejó, sin tratamiento, emojis, apodo ni
+ * paréntesis, y si no se encuentra va el nombre como se anotó.
+ */
+function conSuApellido(nombre: string): string | null {
+  const f = formasDeNombres([nombre])[0], [primero = "", segundo = "", ...mas] = f?.apellido.split(" ") ?? [];
+  if (!f || mas.length > 0 || !DUDOSOS.has(llano(segundo))) return null;
+  const palabras = sinAdornos(nombre).replace(/\([^()]*\)|\[[^[\]]*\]/gu, " ").split(/\s+/u).filter((p, j) => /\p{L}/u.test(p) && (j === 0 || !esApodo(p))), i = palabras.indexOf(primero);
+  if (i < 0 || !palabras.includes(segundo)) return nombre;
+  if (palabras[i + 1] !== segundo || i + 2 >= palabras.length) return null;
+  return f.dosApellidos === f.apellido ? nombre : f.dosApellidos;
+}
+
+/** Lo mismo con el apellido en su inicial, para donde no entra: «José Martín Q.». */
+function conSuInicial(nombre: string): string | null {
+  const ws = conSuApellido(nombre)?.split(" ");
+  return ws ? [...ws.slice(0, 2), conPunto(ws[ws.length - 1] ?? "")].join(" ") : null;
+}
+
+/**
+ * El primer nombre y el primer apellido. Uno de una o dos palabras queda como está, y uno con duda lleva lo que sigue (`conSuApellido`).
+ *
+ * Un grupo o una empresa no tiene primer nombre: su forma es la misma en todas partes, cortada a dos renglones de un juego. Acá se
+ * perdía justo lo que lo distingue, que suele ir al final, así que uno largo va entero y la foto lo parte en renglones.
+ */
 export function nombreBreve(nombre: string): string {
-  const partes: string[] = [];
-  let antes = "";
-  for (const palabra of nombre.normalize("NFC").split(/\s+/u).filter(Boolean)) {
-    if (PEGADAS.test(palabra) && partes.length > 0) {
-      antes += `${palabra} `;
-      continue;
-    }
-    partes.push(antes + palabra);
-    antes = "";
-  }
-  if (antes) partes.push(antes.trim());
-  if (partes.length < 3) return partes.join(" ");
-  const apellido = partes.length > 3 ? partes.length - 2 : SEGUNDOS_NOMBRES.has(llano(partes[1] ?? "")) ? 2 : 1;
-  return `${partes[0]} ${partes[apellido]}`;
+  const f = formasDeNombres([nombre])[0];
+  if (f && f.inicial === f.apellido && Array.from(f.entero).length > LARGO_GRUPO) return f.entero;
+  return conSuApellido(nombre) ?? (f?.apellido || nombre);
 }
 
 /**
@@ -49,4 +52,15 @@ export function nombresBreves(nombres: readonly string[]): string[] {
   const de = new Map<string, Set<string>>();
   breves.forEach((b, i) => de.set(llano(b), (de.get(llano(b)) ?? new Set()).add(llano(nombres[i] ?? ""))));
   return breves.map((b, i) => ((de.get(llano(b))?.size ?? 0) > 1 ? (nombres[i] ?? "") : b));
+}
+
+/**
+ * Los nombres de quienes se sumaron, en la pantalla grande de un stand: como en los juegos, con su primer apellido o con la inicial. Ahí hay
+ * más lugar que en un juego: si lo que quedó como apellido puede ser un segundo nombre (Ana Victoria Condori), va también lo que sigue.
+ * Dos que así se leerían igual van enteros.
+ */
+export function nombresEnPantalla(nombres: readonly string[], conInicial: boolean): string[] {
+  const conDuda = nombres.map(conInicial ? conSuInicial : conSuApellido);
+  const salen = formasDeNombres(nombres).map((f, i) => conDuda[i] || (conInicial ? f.inicial : f.apellido) || (nombres[i] ?? ""));
+  return salen.map((x, i) => (conDuda[i] && salen.indexOf(x) !== salen.lastIndexOf(x) ? (nombres[i] ?? "") : x));
 }

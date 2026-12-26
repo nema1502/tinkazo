@@ -8,6 +8,7 @@ import { comprobarNombre } from "../sala/filtro";
 import { HOLGURA_DE_LA_PANTALLA } from "../sala/nombre-de-sala";
 import { pintarQr, precargarQr } from "./qr";
 import { seAgranda } from "./qr-tocar";
+import { renglonDe } from "./stand-renglon";
 import { hayNombresSinLlevar, preguntarAntesDeSalir } from "./stand-sala-salida";
 import { parseNames, setList } from "./participants";
 import {
@@ -48,6 +49,8 @@ interface Entrada {
   repetido?: boolean;
   /** La línea que ocupaba en la lista al quitarlo: si no se pudo quitar de verdad, vuelve a su lugar. */
   lugar?: number;
+  /** Cómo estaba escrito su renglón al quitarlo, si quien atiende lo había corregido a mano. */
+  renglon?: string;
   /** Ya está en la lista de la ronda de ahora (o en la que se jugó). Si no, entra a la que sigue. */
   puesta: boolean;
 }
@@ -65,11 +68,13 @@ let quitadosDeLaRonda: string[] = [];
 /** Llegadas que todavía no entraron al cuadro: sobreviven al cierre del QR y esperan la ronda siguiente. */
 let pendientesDeLaSiguiente: string[] = [];
 let escucha: { parar: () => void } | null = null;
+/** Les dice a los celulares si la ronda empezó y quién salió. Baja con el primer QR: si no llega, el stand anda igual. */
+let avisa: import("./stand-avisa").AvisaALosCelulares | null = null;
 let estadoRed: EstadoDeConexion = "conectando";
 let mensaje = "";
 /** Los que llegaron y esta pantalla no pudo descifrar: de otra clave, o basura. */
 const ilegibles = new Set<number>();
-/** Quitados que todavía pueden estar esperando el descifrado: no vuelven a entrar al terminar. */
+/** Los que salieron de la sala: no vuelven a entrar aunque se estén descifrando, y su celular lo sabe. Sobreviven a una recarga. */
 const quitados = new Set<number>();
 /** Los de una tanda anterior (Empezar con gente nueva): si su número vuelve a llegar, por ejemplo al recargar, no entra. */
 const archivados = new Set<number>();
@@ -80,19 +85,20 @@ const TOPE_ILEGIBLES = 20;
 
 function guardar(): void {
   try {
-    if (sala) sessionStorage.setItem(CLAVE, JSON.stringify({ sala, dejados: [...dejados], archivados: [...archivados] }));
+    if (sala) sessionStorage.setItem(CLAVE, JSON.stringify({ sala, dejados: [...dejados], archivados: [...archivados], quitados: [...quitados] }));
     else sessionStorage.removeItem(CLAVE);
   } catch {
     /* sin almacenamiento, la sala dura lo que la página */
   }
 }
 
-function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] } | null {
+function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[]; quitados: number[] } | null {
   try {
     const x = JSON.parse(sessionStorage.getItem(CLAVE) ?? "null") as {
       sala?: Sala;
       dejados?: number[];
       archivados?: number[];
+      quitados?: number[];
     } | null;
     if (!x?.sala || typeof x.sala.id !== "string" || typeof x.sala.token !== "string" || typeof x.sala.clave !== "string") return null;
     if (x.sala.vence && x.sala.vence < Date.now()) return null;
@@ -100,6 +106,7 @@ function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] }
       sala: x.sala,
       dejados: Array.isArray(x.dejados) ? x.dejados : [],
       archivados: Array.isArray(x.archivados) ? x.archivados : [],
+      quitados: Array.isArray(x.quitados) ? x.quitados : [],
     };
   } catch {
     return null;
@@ -120,18 +127,18 @@ function agregarALista(e: Entrada): void {
     return;
   }
   const ta = $<HTMLTextAreaElement>("ta");
-  const lugar = e.lugar;
+  const lugar = e.lugar, dice = e.renglon ?? e.nombre;
   e.lugar = undefined;
   if (lugar !== undefined && ta.value.trim()) {
     const lineas = ta.value.replace(/\s+$/, "").split("\n");
     if (lugar <= lineas.length) {
-      lineas.splice(lugar, 0, e.nombre);
+      lineas.splice(lugar, 0, dice);
       setList(lineas.join("\n"));
       e.puesta = true;
       return;
     }
   }
-  setList(ta.value.replace(/\s+$/, "") + (ta.value.trim() ? "\n" : "") + e.nombre);
+  setList(ta.value.replace(/\s+$/, "") + (ta.value.trim() ? "\n" : "") + dice);
   e.puesta = true;
 }
 
@@ -140,14 +147,17 @@ function clave(nombre: string): string {
   return nombre.normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 }
 
-function quitarDeLaLista(nombre: string): number | undefined {
-  const ta = $<HTMLTextAreaElement>("ta");
-  const lineas = ta.value.split("\n");
-  const i = lineas.findIndex((l) => l.trim() === nombre);
-  if (i < 0) return undefined;
+/** Los nombres que mandaron los demás celulares: el renglón de otra persona no se toca. */
+const deLosDemas = (): Set<string> => new Set([...entradas.values()].map((x) => x.nombre));
+
+/** Saca su renglón del cuadro, aunque lo hayan corregido a mano: si no, al corregir su nombre desde el celular quedaba dos veces. */
+function quitarDeLaLista(e: Entrada): void {
+  const lineas = $<HTMLTextAreaElement>("ta").value.split("\n"), i = renglonDe(e.nombre, lineas, deLosDemas());
+  if (i < 0) return;
+  e.lugar = i;
+  e.renglon = lineas[i]?.trim();
   lineas.splice(i, 1);
   setList(lineas.join("\n"));
-  return i;
 }
 
 /** Guarda las llegadas que aún no tienen renglón, sin repetir un nombre ya reservado para la ronda siguiente. */
@@ -176,7 +186,9 @@ function paraLaSiguiente(): { quitar: string[]; sumar: string[] } {
 
 async function llego(n: number, dato: string): Promise<void> {
   const s = sala;
-  if (!s || entradas.has(n) || archivados.has(n)) return;
+  if (!s || entradas.has(n)) return;
+  // Vuelve a llegar porque la página se recargó antes de sacarlo de la sala: se saca ahora, así esa persona se puede anotar otra vez.
+  if (archivados.has(n) || quitados.has(n)) return void sacarDeLaSala(s, [n]);
   const claro = await descifrarNombre(s.clave, dato);
   // Se cerró la sala o quitaron este número mientras se descifraba: no hay nada que agregar.
   if (sala !== s || quitados.has(n)) return;
@@ -191,7 +203,9 @@ async function llego(n: number, dato: string): Promise<void> {
   if (v.estado === "descartar") {
     // Un enlace, un nombre vacío o que no entra (más de 60 letras y el margen): no se muestra, y tampoco queda en el objeto.
     void quitarNombreEnSala(s, n);
-    return;
+    quitados.add(n);
+    guardar();
+    return pintar();
   }
   const k = clave(v.nombre);
   const repetido = !dejados.has(n) && [...entradas.values()].some((x) => clave(x.nombre) === k);
@@ -202,14 +216,18 @@ async function llego(n: number, dato: string): Promise<void> {
 }
 
 function alQuitado(n: number): void {
-  quitados.add(n);
+  if (!archivados.has(n)) quitados.add(n);
+  guardar();
   const e = entradas.get(n);
   if (!e) return;
   entradas.delete(n);
   dejados.delete(n);
   if (e.puesta) {
-    if (app.frozen) quitadosDeLaRonda.push(e.nombre);
-    else e.lugar = quitarDeLaLista(e.nombre);
+    if (app.frozen) {
+      const van = app.frozen.names;
+      e.renglon = van[renglonDe(e.nombre, van, deLosDemas())];
+      quitadosDeLaRonda.push(e.renglon ?? e.nombre);
+    } else quitarDeLaLista(e);
   }
   pintar();
 }
@@ -232,17 +250,15 @@ function quitar(n: number): void {
 function reponer(n: number, e: Entrada, dejado: boolean): void {
   quitados.delete(n);
   if (e.puesta && app.frozen) {
-    const i = quitadosDeLaRonda.lastIndexOf(e.nombre);
+    const i = quitadosDeLaRonda.lastIndexOf(e.renglon ?? e.nombre);
     if (i >= 0) quitadosDeLaRonda.splice(i, 1);
     else e.puesta = false;
   } else {
     e.puesta = false;
   }
   entradas.set(n, e);
-  if (dejado) {
-    dejados.add(n);
-    guardar();
-  }
+  if (dejado) dejados.add(n);
+  if (sala) guardar();
   if (e.estado === "ok") agregarALista(e);
 }
 
@@ -341,6 +357,16 @@ function pintarDeshacer(): void {
 
 function empezarAEscuchar(s: Sala, vistos: number[] = []): void {
   escucha?.parar();
+  avisa?.parar();
+  avisa = null;
+  void import("./stand-avisa").then((m) => {
+    if (sala !== s || avisa) return;
+    avisa = m.avisarALosCelulares(s, {
+      quienes: () => [...entradas].map(([n, e]) => ({ n, nombre: e.nombre, puesta: e.puesta, revisar: e.estado === "revisar" })),
+      quitados: () => quitados,
+      desde: () => (archivados.size > 0 ? Math.max(...archivados) + 1 : 0),
+    });
+  }).catch(() => undefined);
   estadoRed = "conectando";
   escucha = escucharSala(
     s,
@@ -367,7 +393,8 @@ function empezarAEscuchar(s: Sala, vistos: number[] = []): void {
 
 function olvidar(): void {
   escucha?.parar();
-  escucha = null;
+  avisa?.parar();
+  escucha = avisa = null;
   sala = null;
   dejados.clear();
   archivados.clear();
@@ -424,7 +451,8 @@ async function crear(): Promise<void> {
  * Los que estaban quedan archivados: si su número vuelve a llegar, no entra. Se puede deshacer por cinco segundos.
  */
 function empezarConGenteNueva(): void {
-  if (!sala || (app.frozen && !app.drawn)) return;
+  const s = sala;
+  if (!s || (app.frozen && !app.drawn)) return;
   // Con un resultado a la vista primero se suelta: el QR sigue abierto y la lista queda lista para otra gente.
   if (app.frozen && app.drawn && !soltarResultadoDelStand()) return;
   const texto = $<HTMLTextAreaElement>("ta").value;
@@ -454,7 +482,26 @@ function empezarConGenteNueva(): void {
     // El cuadro de una ronda cerrada no se toca: sus nombres son exactamente los que ya entraron en ella.
     if (!app.frozen) setList(nombres.join("\n"));
     guardar();
-  });
+  }, () => void sacarDeLaSala(s, [...antes.keys()]));
+}
+
+/** Cuánto se espera para volver a sacar de la sala a quien no se pudo: cada vez el doble, hasta el tope. */
+const OTRA_VEZ_MS = 3_000, OTRA_VEZ_TOPE_MS = 30_000;
+
+/**
+ * Los de antes salen también de la sala: no ocupan lugar, y quien quiera jugar otra vez se anota de nuevo con el mismo nombre. Mientras
+ * uno siga ahí, ese celular espera su lugar (`workers/sala/src/pagina.ts`): si no se pudo, se vuelve a probar hasta que salga.
+ */
+async function sacarDeLaSala(s: Sala, numeros: readonly number[]): Promise<void> {
+  let faltan = [...numeros];
+  for (let espera = OTRA_VEZ_MS; ; espera = Math.min(espera * 2, OTRA_VEZ_TOPE_MS)) {
+    const quedan: number[] = [];
+    for (let i = 0; i < faltan.length; i += 8) await Promise.all(faltan.slice(i, i + 8).map(async (n) => ((await quitarNombreEnSala(s, n)) ? 0 : quedan.push(n))));
+    faltan = quedan;
+    if (faltan.length === 0) return;
+    await new Promise((r) => setTimeout(r, espera));
+    if (sala !== s && cerrando !== s) return;
+  }
 }
 
 /** El aviso al cerrar: cuántos nombres siguen en la lista. */
@@ -473,7 +520,8 @@ function cerrar(): void {
   const s = sala;
   if (!s) return;
   escucha?.parar();
-  escucha = null;
+  avisa?.parar();
+  escucha = avisa = null;
   sala = null;
   cerrando = s;
   yaHuboQr = true;
@@ -634,6 +682,7 @@ export function quitarDeLaSala(nombre: string): boolean {
 
 function pintar(): void {
   pintarLaTarjeta();
+  avisa?.alDia();
   document.dispatchEvent(new Event(CAMBIO_LA_SALA));
 }
 
@@ -790,6 +839,7 @@ export function initStandSala(): void {
     if (!g || sala) return;
     for (const n of g.dejados) dejados.add(n);
     for (const n of g.archivados) archivados.add(n);
+    for (const n of g.quitados) quitados.add(n);
     yaHuboQr = true;
     seguirConLaSala(g.sala);
     pintar();

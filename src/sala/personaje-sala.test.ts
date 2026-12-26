@@ -162,7 +162,7 @@ describe("el personaje en la sala", () => {
     expect((await mundo.pedir(`/v1/sala/${id}`, { cuerpo: { d: "A".repeat(60), h: "h1".padEnd(43, "x"), llave: LLAVE(1) } })).ok).toBe(true);
     for (const cuerpo of [{ llave: LLAVE(1), p: CODIGO }, { llave: LLAVE(1) }]) expect((await elegir(id, cuerpo)).status).toBe(404);
     const vivo = (await (await mundo.pedir(`/v1/sala/${id}/vivo?desde=0&p=-1`)).json()) as object;
-    expect(Object.keys(vivo).sort()).toEqual(["estado", "hay", "nombres", "ns", "ronda"]);
+    expect(Object.keys(vivo).sort()).toEqual(["estado", "hay", "nombres", "ns", "reabre", "ronda"]);
   });
 
   it("una sala que no existe no se crea por preguntar", async () => {

@@ -21,6 +21,14 @@ export const SONDEO_PARTICIPANTE_MS = 3_000;
 
 export type RondaViva = RondaDeSala;
 
+/**
+ * Con el resultado a la vista el celular sigue preguntando, más despacio, por si juegan otra con el mismo QR: cada 6 s durante cinco
+ * minutos y después cada 30, para no gastar el servicio con un celular que quedó abierto.
+ */
+export const SONDEO_CON_RESULTADO_MS = 6_000;
+export const SONDEO_CON_RESULTADO_LARGO_MS = 30_000;
+const PREGUNTAS_SEGUIDAS = 50;
+
 /** El estado del flujo, tal como lo cuenta la sala. */
 export type EstadoDeLaLista = "abierta" | "cerrada";
 
@@ -127,6 +135,8 @@ export interface Vivo {
    * manda: entonces no se puede saber a quién quitaron, pero el resto de la vista sigue igual.
    */
   ns: number[] | null;
+  /** La sala sabe volver a abrir la lista para otra ronda. Una publicada antes que eso no lo dice. */
+  reabre: boolean;
   /** Los nombres cifrados que cambiaron desde la última consulta. */
   nombres: { n: number; d: string }[];
 }
@@ -145,7 +155,7 @@ export async function leerVivo(id: string, desde: number, servicio: string, dep:
       const v = (await r.json()) as Partial<Vivo>;
       if (typeof v.hay !== "number" || (v.estado !== "abierta" && v.estado !== "cerrada") || !Array.isArray(v.nombres)) return null;
       const ns = Array.isArray(v.ns) ? v.ns.filter((n): n is number => typeof n === "number") : null;
-      return { hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, nombres: v.nombres };
+      return { hay: v.hay, estado: v.estado, ronda: v.ronda ? validarRondaDeSala(v.ronda) : null, ns, reabre: v.reabre === true, nombres: v.nombres };
     });
   } catch {
     return null;
@@ -167,10 +177,14 @@ export interface EscuchaDeParticipante {
   alNombre: (n: number, nombre: string) => void;
   /** Un nombre que ya había se quitó de la sala: la lista del celular tiene que quedarse igual a la que se sella. */
   alQuitado?: (n: number) => void;
-  /** La ronda que decide cambió (por primera vez, o la pantalla volvió a compartirla). */
-  alRonda?: (r: RondaViva) => void;
+  /** La ronda que decide cambió (por primera vez, o la pantalla volvió a compartirla). `reabre`: después se puede volver a abrir la lista. */
+  alRonda?: (r: RondaViva, reabre?: boolean) => void;
   /** La lista quedó cerrada: ya no entra nadie. */
   alCierre?: () => void;
+  /** Van a jugar otra con el mismo QR: la ronda que se mostró quedó atrás. Quien no escucha esto deja de consultar con la primera ronda. */
+  alOtra?: () => void;
+  /** Se cerró la lista y se volvió a abrir sin que este celular viera ninguna ronda: ya se puede anotar gente otra vez. */
+  alReabre?: () => void;
   /** La sala se cerró o venció: no hay más que mirar. Solo con la respuesta de un 404/410 de la sala: nunca por la red. */
   alVencida?: () => void;
   /** El pedido a /vivo volvió a fallar (un corte de red, un error del servicio): el aviso de reconexión se enciende mientras siga sin señal. */
@@ -183,8 +197,8 @@ export interface EscuchaDeParticipante {
  * Sigue la sala desde el celular: consulta cada 3 s lo que cambia y avisa los nombres descifrados
  * (los de otra clave no se muestran), la ronda compartida y el cierre de la lista. Devuelve cómo parar.
  *
- * El sondeo no corre para siempre: con la ronda compartida ya a la vista no hay nada más que mirar
- * (el resultado de cada celular sale de la lista que ya tiene), y solo consulta mientras la pestaña
+ * El sondeo no corre para siempre: con la ronda compartida ya a la vista solo falta saber si juegan otra
+ * (`alOtra`), y eso se pregunta más despacio. Además solo consulta mientras la pestaña
  * está a la vista — con ella escondida se suelta, para no gastar el cupo diario del servicio, y al
  * volver retoma solo. Si la red falla reintenta con espera creciente, y cuando el navegador avisa que volvió la
  * señal pide enseguida en vez de esperar lo que quede del reintento (que puede ser un minuto).
@@ -197,8 +211,11 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
   const vistos = new Set<number>();
   let ultimaRonda: RondaViva | null = null;
   let cerrada = false;
-  /** La ronda compartida ya llegó: a partir de acá el sondeo no se vuelve a pedir. */
+  /** La ronda compartida ya llegó: a partir de acá el sondeo no se vuelve a pedir, salvo que puedan jugar otra. */
   let conRonda = false;
+  /** Cuántas veces se preguntó con el resultado a la vista. */
+  let conResultado = 0;
+  const yaEsta = (): boolean => conRonda && !e.alOtra;
   let sondeo: ReturnType<typeof setTimeout> | undefined;
   let fallos = 0;
   /** El número del último pedido que salió: si sale otro con uno en camino, la respuesta del viejo se descarta. */
@@ -212,7 +229,7 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
   const programar = (espera: number): void => {
     // Siempre hay una sola cadena: lo que estuviera agendado se cancela antes de agendar de nuevo.
     sacar(sondeo);
-    if (parado || conRonda || oculta()) {
+    if (parado || yaEsta() || oculta()) {
       sondeo = undefined;
       return;
     }
@@ -237,7 +254,7 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
    * para que 150 celulares que recuperan el Wi-Fi a la vez no pidan en el mismo segundo.
    */
   const alRed = (): void => {
-    if (parado || conRonda || oculta()) return;
+    if (parado || yaEsta() || oculta()) return;
     sacar(sondeo);
     sondeo = poner(mirar, Math.floor(azar() * 1000));
   };
@@ -273,6 +290,17 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
       fallos = 0;
       e.alReconecto?.();
     }
+    // La ronda que este celular mostró ya no es la de la sala: juegan otra. Va antes de tocar los nombres, que ya son los de la que sigue:
+    // con ellos el resultado a la vista no cerraría. Vale también si no llegó a ver la lista abierta (se cerró otra vez, o ya salió otra).
+    if (e.alOtra && ultimaRonda && !(v.ronda && mismaRonda(ultimaRonda, v.ronda))) {
+      ultimaRonda = null;
+      conRonda = cerrada = false;
+      e.alOtra();
+    }
+    if (v.estado === "abierta" && cerrada) {
+      cerrada = false;
+      e.alReabre?.();
+    }
     for (const { n, d } of v.nombres) {
       // Los que ya se avisaron no vuelven (el cursor manda, y un pedido repetido no repite el aviso).
       if (vistos.has(n)) continue;
@@ -298,13 +326,14 @@ export function seguirVivo(id: string, clave: string, servicio: string, e: Escuc
     if (v.ronda && (!ultimaRonda || !mismaRonda(ultimaRonda, v.ronda))) {
       ultimaRonda = v.ronda;
       conRonda = true;
-      e.alRonda?.(v.ronda);
+      conResultado = 0;
+      e.alRonda?.(v.ronda, v.reabre);
     }
     if (v.estado === "cerrada" && !cerrada) {
       cerrada = true;
       e.alCierre?.();
     }
-    programar(SONDEO_PARTICIPANTE_MS);
+    programar(!conRonda ? SONDEO_PARTICIPANTE_MS : ++conResultado > PREGUNTAS_SEGUIDAS ? SONDEO_CON_RESULTADO_LARGO_MS : SONDEO_CON_RESULTADO_MS);
   };
 
   void mirar();

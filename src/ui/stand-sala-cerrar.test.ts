@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Escucha, Sala } from "../sala/cliente";
+import type { DelCelular } from "./stand-avisa";
 
 type Cambios = { quitar: string[]; sumar: string[] };
 
@@ -12,6 +13,15 @@ const h = vi.hoisted(() => ({
   quitarNombreEnSala: vi.fn(async () => true),
   salir: null as null | (() => Promise<boolean>),
   paraLaSiguiente: null as null | (() => Cambios),
+  celulares: null as null | { quienes: () => readonly DelCelular[]; quitados: () => Iterable<number>; desde: () => number },
+  alDia: vi.fn(),
+}));
+
+vi.mock("./stand-avisa", () => ({
+  avisarALosCelulares: (_s: Sala, op: NonNullable<typeof h.celulares>) => {
+    h.celulares = op;
+    return { alDia: h.alDia, parar: () => undefined };
+  },
 }));
 
 vi.mock("../state", () => ({ app: h.app }));
@@ -152,6 +162,7 @@ beforeEach(() => {
   h.escucha = null;
   h.salir = null;
   h.paraLaSiguiente = null;
+  h.celulares = null;
   // El DOM de prueba no lleva un elemento a la vista: los avisos lo piden al pintarse.
   Element.prototype.scrollIntoView = () => undefined;
   vi.resetAllMocks();
@@ -304,6 +315,24 @@ describe("quitar un nombre con la cruz y Deshacer", () => {
     expect(h.quitarNombreEnSala).toHaveBeenCalledTimes(1);
   });
 
+  it("quitar a quien le agregaron el apellido a mano saca su renglón corregido, y si puede ser de otra persona no toca nada", async () => {
+    await cargar();
+    await mostrarQr();
+    for (const [n, x] of [[1, "Ana"], [2, "Beto"], [3, "Ana Paz"]] as const) h.escucha?.alNombre(n, x);
+    await vi.waitFor(() => expect(cuadro().value).toBe("Ana\nBeto\nAna Paz"));
+    vi.useFakeTimers();
+    const quita = (x: string): void => [...document.querySelectorAll<HTMLElement>("#sala-nombres li")].find((li) => li.querySelector(".ss-nombre")?.textContent === x)?.querySelector("button")?.click();
+    cuadro().value = "Ana\nBeto Rojas\nAna Paz";
+    quita("Beto");
+    expect(cuadro().value).toBe("Ana\nAna Paz");
+    boton("sala-deshacer-b").click();
+    expect(cuadro().value).toBe("Ana\nBeto Rojas\nAna Paz");
+    // Las dos Anas se quedaron sin su renglón, y Ana Quispe puede ser cualquiera de las dos.
+    cuadro().value = "Ana Quispe\nBeto Rojas";
+    quita("Ana");
+    expect(cuadro().value).toBe("Ana Quispe\nBeto Rojas");
+  });
+
   it("deshacer después de quitar devuelve el nombre a su renglón", async () => {
     await cargar();
     await mostrarQr();
@@ -343,6 +372,91 @@ describe("quitar un nombre con la cruz y Deshacer", () => {
     const q = document.querySelector("#sala-nombres li button") as HTMLButtonElement;
     expect(q.textContent).toBe("✕");
     expect(q.getAttribute("aria-label")).toBe("Quitar a Ana");
+  });
+});
+
+describe("lo que se les dice a los celulares", () => {
+  it("quien espera revisión, quien se quitó y quien trajo un enlace no están adentro, y cada cambio se avisa", async () => {
+    await cargar();
+    await mostrarQr();
+    await vi.waitFor(() => expect(h.celulares).not.toBeNull());
+    h.escucha?.alNombre(1, "Ana");
+    h.escucha?.alNombre(2, "Beto");
+    h.escucha?.alNombre(3, "pendejo");
+    h.escucha?.alNombre(4, "mira malo.xyz");
+    await vi.waitFor(() => expect([...(h.celulares?.quitados() ?? [])]).toEqual([4]));
+    expect(h.celulares?.quienes().map((q) => [q.n, q.puesta, q.revisar])).toEqual([[1, true, false], [2, true, false], [3, false, true]]);
+    h.alDia.mockClear();
+    // En grande el más nuevo va primero: la primera cruz es la de Beto.
+    (document.querySelector("#sala-nombres li button") as HTMLButtonElement).click();
+    expect([...(h.celulares?.quitados() ?? [])]).toEqual([4, 2]);
+    expect(h.alDia).toHaveBeenCalled();
+    boton("sala-deshacer-b").click();
+    expect([...(h.celulares?.quitados() ?? [])]).toEqual([4]);
+  });
+
+  it("al empezar con gente nueva, los de antes salen de la sala cuando ya no se puede deshacer: así se pueden anotar otra vez", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "Ana");
+    h.escucha?.alNombre(2, "Beto");
+    await esperarNombre("Beto");
+    vi.useFakeTimers();
+    boton("sala-nueva").click();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(h.quitarNombreEnSala).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.quitarNombreEnSala.mock.calls.map((c: unknown[]) => c[1])).toEqual([1, 2]);
+    // La sala avisa que salieron: no son quitados de la gente de ahora. Ana vuelve con otro número y entra.
+    h.escucha?.alQuitado?.(1);
+    expect([...(h.celulares?.quitados() ?? [])]).toEqual([]);
+    vi.useRealTimers();
+    h.escucha?.alNombre(3, "Ana");
+    await esperarNombre("Ana");
+  });
+
+  it("si no se pudo sacar a los de antes, sigue probando hasta que salgan: mientras tanto no podían jugar otra vez", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "Ana");
+    h.escucha?.alNombre(2, "Beto");
+    await esperarNombre("Beto");
+    vi.useFakeTimers();
+    const pidio = (): unknown[] => h.quitarNombreEnSala.mock.calls.map((c: unknown[]) => c[1]);
+    h.quitarNombreEnSala.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(false);
+    boton("sala-nueva").click();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(pidio()).toEqual([1, 2]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(pidio()).toEqual([1, 2, 2]);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(pidio()).toEqual([1, 2, 2, 2]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(pidio()).toHaveLength(4);
+  });
+
+  it("si corrigieron su renglón a mano y manda otro nombre desde el celular, no queda dos veces", async () => {
+    await cargar();
+    await mostrarQr();
+    h.escucha?.alNombre(1, "jose quispe");
+    h.escucha?.alNombre(2, "Beto");
+    await esperarNombre("Beto");
+    cuadro().value = "José Quispe\nBeto";
+    h.escucha?.alQuitado?.(1);
+    expect(cuadro().value).toBe("Beto");
+    h.escucha?.alNombre(3, "José Quispe Mamani");
+    await esperarNombre("José Quispe Mamani");
+    expect(cuadro().value).toBe("Beto\nJosé Quispe Mamani");
+  });
+
+  it("si la página se recarga antes de sacar un nombre, no vuelve a la lista y se saca al llegar", async () => {
+    await cargar();
+    sessionStorage.setItem("tinkazo.sala", JSON.stringify({ sala: SALA, dejados: [], archivados: [1], quitados: [2] }));
+    document.dispatchEvent(new Event("tinkazo:stand"));
+    for (const [n, nombre] of [[1, "Ana"], [2, "Beto"], [3, "Carla"]] as const) h.escucha?.alNombre(n, nombre);
+    await esperarNombre("Carla");
+    expect(cuadro().value).toBe("Carla");
+    expect(h.quitarNombreEnSala.mock.calls.map((c: unknown[]) => c[1])).toEqual([1, 2]);
   });
 });
 

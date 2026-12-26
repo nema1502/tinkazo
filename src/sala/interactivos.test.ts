@@ -242,7 +242,7 @@ describe("el participante sigue la sala", () => {
     const alCierre = vi.fn();
     const s = seguirVivo(sala.id, clave, sala.servicio, { alNombre: vi.fn(), alRonda, alCierre }, { fetch: f });
     await vi.advanceTimersByTimeAsync(10);
-    expect(alRonda).toHaveBeenCalledWith(ronda);
+    expect(alRonda).toHaveBeenCalledWith(ronda, false);
     expect(alCierre).toHaveBeenCalledTimes(1);
     s.parar();
   });

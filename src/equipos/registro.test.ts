@@ -141,6 +141,69 @@ describe("lo que se lee de los equipos sin cuenta (issue 575)", () => {
   });
 });
 
+describe("tocar Anotar al equipo siempre contesta (issue 593)", () => {
+  const mandar = async (m: Mundo, nombre: string, ...integrantes: string[]): Promise<void> => {
+    q<HTMLInputElement>(m, "eqp-nombre").value = nombre;
+    integrantes.forEach((x, i) => (q<HTMLInputElement>(m, `eqp-i${i}`).value = x));
+    q<HTMLFormElement>(m, "eqp-form").dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await vi.waitFor(() => expect(!q<HTMLButtonElement>(m, "eqp-enviar").disabled && (mensaje(m) !== "" || !q(m, "eqp-estado").hidden)).toBe(true));
+  };
+  const alLadoDelBoton = (m: Mundo): boolean => q(m, "eqp-enviar").previousElementSibling === q(m, "eqp-msg") && document.activeElement === q(m, "eqp-msg");
+
+  it("lo que falta se lee arriba del botón que se tocó, con el foco ahí, y no al principio de la página", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    await mandar(m, "Los Cóndores");
+    expect([mensaje(m), alLadoDelBoton(m)]).toEqual([t("eqpErrPocos"), true]);
+    await mandar(m, "");
+    expect([mensaje(m), alLadoDelBoton(m)]).toEqual([t("eqpErrNombre"), true]);
+    await mandar(m, "Los Cóndores", "Ana", "www.malo.com");
+    expect([mensaje(m), alLadoDelBoton(m)]).toEqual([t("eqpErrEnlace"), true]);
+  });
+
+  it("lo que contesta la sala, o que no hay conexión, también", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false, anotar: async () => ({ ok: false, motivo: "red" }) });
+    await mandar(m, "Los Cóndores", "Ana", "Beto");
+    expect([mensaje(m), alLadoDelBoton(m)]).toEqual([t("eqpRed"), true]);
+  });
+
+  it("mientras se manda dice que se está mandando, arriba del botón apagado, y al contestar la sala deja de decirlo", async () => {
+    let contesta: ((x: { ok: true; n: number; estado: "aceptado" }) => void) | undefined;
+    const m = await montar({ sinCuenta: true, hayGoogle: false, modo: "cupon", anotar: () => new Promise((r) => (contesta = r)) });
+    const van = mandar(m, "Los Cóndores", "Ana", "Beto");
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpAnotando")));
+    expect(q(m, "eqp-enviar").previousElementSibling).toBe(q(m, "eqp-msg"));
+    expect([q<HTMLButtonElement>(m, "eqp-enviar").disabled, q(m, "eqp-msg").classList.contains("mal")]).toEqual([true, false]);
+    await vi.waitFor(() => expect(contesta).toBeDefined());
+    contesta?.({ ok: true, n: 1, estado: "aceptado" });
+    await van;
+    expect([vista(m), mensaje(m)]).toEqual(["eqp-estado", ""]);
+  });
+
+  it("al anotarse, la página lleva a la respuesta", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false, modo: "cupon" });
+    await mandar(m, "Los Cóndores", "Ana", "Beto");
+    await vi.waitFor(() => expect(vista(m)).toBe("eqp-estado"));
+    expect(document.activeElement).toBe(m.raiz.querySelector("h1"));
+    expect(document.activeElement?.textContent).toBe(t("eqpListo"));
+  });
+
+  it("antes de tocar ya dice cuántos integrantes hacen falta, en los dos idiomas", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    expect([T.es.eqpIntegrantes, T.en.eqpIntegrantes]).toEqual(["Integrantes: 2 como mínimo, hasta 5", "Members: at least 2, up to 5"]);
+    expect(m.raiz.querySelector("label[for=eqp-i0]")?.textContent).toBe(T.es.eqpIntegrantes);
+    expect([0, 1, 2, 4].map((i) => q<HTMLInputElement>(m, `eqp-i${i}`).placeholder)).toEqual(["Integrante 1", "Integrante 2", "Integrante 3, si hay", "Integrante 5, si hay"]);
+  });
+
+  it("lo que se dice sin haber tocado nada sigue arriba, donde se ve al entrar", async () => {
+    const m = await montar({ sinCuenta: true, hayGoogle: false });
+    await mandar(m, "Los Cóndores", "Ana", "Beto");
+    m.sala.estado = null;
+    m.reloj.f();
+    await vi.waitFor(() => expect(mensaje(m)).toBe(t("eqpQuitado")));
+    expect(q(m, "eqp-datos").contains(q(m, "eqp-msg"))).toBe(false);
+  });
+});
+
 describe("antes de pedir nada", () => {
   it("un enlace incompleto lo dice", async () => {
     const m = await montar({ sala: null });

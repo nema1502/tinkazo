@@ -72,6 +72,19 @@ export function validarRondaDeSala(x: unknown): RondaDeSala | null {
   if (typeof k !== "number" || !Number.isInteger(k) || k < 1 || k > MAX_GANADORES_SALA) return null;
   return { r, randomness, listHash, k };
 }
+
+/**
+ * El anuncio de la pantalla del stand a los celulares: qué ronda corre, a quiénes incluye y quién salió. Va cifrado con la clave del
+ * QR, como los nombres, así que acá es un texto que nadie puede leer. Entran los números de los 400 de la sala y los primeros nombres.
+ */
+export const MAX_ANUNCIO = 8_000;
+export const MAX_CUERPO_ANUNCIO = MAX_ANUNCIO + 20;
+/** El anuncio tal como lo manda la pantalla, `{"a": base64url}`, o `null` si no tiene esa forma. */
+export function validarAnuncio(x: unknown): string | null {
+  const a = typeof x === "object" && x !== null ? (x as { a?: unknown }).a : null;
+  return typeof a === "string" && a.length <= MAX_ANUNCIO && ES_BASE64URL.test(a) && Math.floor((a.length * 3) / 4) >= MIN_BYTES_NOMBRE ? a : null;
+}
+
 /**
  * Sockets abiertos a la vez por sala: más allá de esto, uno nuevo solo entra si
  * desplaza a otro que lleva callado más de `PRESENTARSE_MS`. Alguien que tenga el

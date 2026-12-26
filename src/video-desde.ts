@@ -12,7 +12,15 @@ export const DIA_DEL_VIDEO = "2026-12-24";
  */
 export const DIA_DE_LOS_NOMBRES = "2026-12-25";
 /** Ese día como lo dicen los términos. */
-export const LOS_NOMBRES_DESDE = { es: enPalabras("es"), en: enPalabras("en-US") };
-function enPalabras(idioma: string): string {
-  return new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(DIA_DE_LOS_NOMBRES));
+export const LOS_NOMBRES_DESDE = { es: enPalabras("es", DIA_DE_LOS_NOMBRES), en: enPalabras("en-US", DIA_DE_LOS_NOMBRES) };
+
+/**
+ * Desde qué día, en un stand, los celulares de quienes se sumaron ven quiénes salieron (#593, `tmMoreSala`). Si la salida se corre se cambia
+ * acá, igual que el de arriba.
+ */
+export const DIA_DEL_STAND = "2026-12-25";
+export const EL_STAND_DESDE = { es: enPalabras("es", DIA_DEL_STAND), en: enPalabras("en-US", DIA_DEL_STAND) };
+
+function enPalabras(idioma: string, dia: string): string {
+  return new Intl.DateTimeFormat(idioma, { dateStyle: "long", timeZone: "UTC" }).format(new Date(dia));
 }

@@ -58,6 +58,9 @@ vi.mock("../../workers/sala/src/cadena", () => ({ leerSorteoEnLaRed: async () =>
  * El 25 de diciembre de 2026 (issue 846) la sala pasó a guardar solo el comprobante del sorteo que leyó del contrato. El que manda este
  * recorrido, que no traía ninguno, pasó a ser uno de verdad, y en el archivo se cambió ese texto en los cinco lugares donde se lee.
  * Ninguna respuesta cambia de estado, de cabeceras ni de forma.
+ *
+ * El 25 de diciembre de 2026 (issue 593) cambió a propósito el cuerpo de esa misma página: tiene la cara de hoy, su letra chica habla
+ * del stand y dice qué pasó en cada ronda. Se puso el cuerpo nuevo donde estaba el viejo en las mismas dos entradas, y nada más.
  */
 const AHORA = Date.UTC(2026, 10, 25, 15, 0, 0);
 const RONDA = 40_000_000;

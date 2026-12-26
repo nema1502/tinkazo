@@ -46,6 +46,8 @@
 #vivo#vivo.participa:is([data-cara="todos"], [data-cara="gano"]) > .jv-cuerpo { padding-top: max(18px, env(safe-area-inset-top, 0px)); }
 #vivo.participa[data-cara="todos"] .pv-marca { width: 100%; max-width: 620px; margin: 0 auto; padding: 0; background: none; color: #ffd24d; font-size: 19px; }
 #vivo.participa[data-cara="todos"] .vv-t { max-width: 620px; font-size: clamp(32px, 9.6vw, 54px); }
+/* Irse de esta página, mientras puedan jugar otra: se ofrece, sin ser lo grande. */
+#vivo#vivo.participa .vv-acciones > a.vv-boton.pv-salir.pv-salir { display: inline-flex; flex: 1 0 100%; flex-direction: row; min-height: 50px; padding: 5px 14px 7px; font-size: 18px; text-decoration: none; }
 #vivo.participa .pv-salieron { width: 100%; max-width: 620px; margin: 0 auto; }
 /* Quienes salieron, cada quien con su personaje y en un renglón. El amarillo es de quien salió. */
 #vivo.participa .vv-tabla .pv-gente { max-width: 620px; margin: 0 auto; padding: 4px 3px 10px; gap: 12px; }
