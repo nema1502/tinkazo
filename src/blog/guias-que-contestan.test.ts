@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { JUEGOS } from "../games/pixi/kit/catalogo";
+import { T as DICCIONARIO } from "../i18n";
+import { requestedMode } from "../modos/bandera";
+import { TEXTOS_SITIO } from "../sitio/textos";
+import redes from "../stellar/deployments.json";
+import { RANGOS } from "../ui/recomendar";
+import { paginaNuevaDelBlog, TEXTOS_DEL_BLOG } from "./cara-nueva";
+import { enOrden, enPalabras, leerElBlog, type Entrada, type Idioma } from "./en-el-build";
+
+/** Cada guía contesta su pregunta antes del primer paso, y las dos de repartir temas y de las dinámicas dicen lo que la herramienta hace. */
+const RAIZ = process.cwd();
+const T = { es: { ...DICCIONARIO.es, ...TEXTOS_SITIO.es }, en: { ...DICCIONARIO.en, ...TEXTOS_SITIO.en } };
+const IDIOMAS = ["es", "en"] as const;
+const ENTRADAS = leerElBlog(RAIZ), GUIAS = enOrden(ENTRADAS);
+const de = (ruta: string): Entrada => GUIAS.find((e) => e.ruta === ruta) as Entrada;
+/** La página como la ve un navegador con JavaScript. */
+const guia = (ruta: string, i: Idioma): Document => {
+  const doc = new DOMParser().parseFromString(paginaNuevaDelBlog(RAIZ, resolve(RAIZ, i === "en" ? "en" : "", "blog", `${de(ruta).rutas[i]}.html`), T), "text/html");
+  for (const n of doc.querySelectorAll("noscript")) n.remove();
+  return doc;
+};
+const texto = (n: Element | null | undefined): string => (n?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+/** La carrera ya contesta en su primera pantalla, y la de los premios es para elegir mirando. */
+const SIN_RESPUESTA = ["carrera-con-nombres", "premios-para-sorteos"];
+/** La pregunta de cada una, como la escribe la gente, y la parte que sigue. */
+const PREGUNTAS: Readonly<Record<string, readonly [es: string, en: string]>> = {
+  whatsapp: ["¿Cómo hago un sorteo en un grupo de WhatsApp?", "How do I run a giveaway in a WhatsApp group?"],
+  luma: ["¿Cómo sorteo solo entre los que vinieron?", "How do I draw only among the people who came?"],
+  "google-forms": ["¿Cómo elijo un ganador de un Google Forms?", "How do I pick a winner from a Google Form?"],
+  excel: ["¿Cómo sorteo en Excel sin repetir a nadie?", "How do I pick names in Excel with no repeats?"],
+  "amigo-secreto": ["¿Cómo hago el sorteo del amigo secreto por WhatsApp?", "How do I draw names for Secret Santa by text?"],
+  "tombola-con-nombres": ["¿Cómo sorteo con papelitos para que sea justo?", "How do I draw names from a hat fairly?"],
+  "bases-de-un-sorteo": ["¿Necesito bases para un sorteo en Instagram?", "Do I need rules for an Instagram giveaway?"],
+  "sorteo-en-instagram": ["¿Tinkazo sortea entre los comentarios?", "Does Tinkazo pick from the comments?"],
+  "sorteo-en-una-fiesta": ["¿Cómo hago un sorteo en una fiesta?", "How do I do a door prize drawing at a party?"],
+  "sorteo-justo": ["¿Cómo demuestro que mi sorteo fue justo?", "How do I prove my giveaway was fair?"],
+  "sorteo-de-temas": ["¿Cómo reparto temas al azar?", "How do I randomly assign topics to students?"],
+  "dinamicas-para-sortear": ["¿Cómo hago divertido un sorteo?", "How do I make a prize draw fun?"],
+};
+
+describe.each(GUIAS.filter((e) => !SIN_RESPUESTA.includes(e.ruta)).flatMap((e) => IDIOMAS.map((i) => [e.ruta, i] as const)))("la respuesta corta de %s (%s)", (ruta, i) => {
+  it("es la pregunta y dos renglones, a la vista y antes del primer paso", () => {
+    const doc = guia(ruta, i), parte = doc.getElementById("en-corto"), [primera, ...sigue] = [...doc.querySelectorAll("main > section")];
+    expect([...(parte?.children ?? [])].map((x) => x.tagName)).toEqual(["H2", "P"]);
+    expect(texto(parte?.querySelector("h2"))).toBe(PREGUNTAS[ruta]?.[i === "es" ? 0 : 1]);
+    const largo = texto(parte?.querySelector("p")).length;
+    expect(largo).toBeGreaterThan(90);
+    expect(largo).toBeLessThan(330);
+    expect(primera?.classList.contains("bl-mundo")).toBe(true);
+    // Lo único que puede ir antes es el renglón para quien venía por otra cosa.
+    const antes = sigue.slice(0, sigue.indexOf(parte as Element));
+    expect(antes.filter((s) => !s.classList.contains("bl-franja"))).toEqual([]);
+    expect(parte?.closest("details, [hidden]")).toBeNull();
+  });
+});
+
+describe.each(IDIOMAS)("lo que cambió en las guías que ya estaban (%s)", (i) => {
+  const es = i === "es";
+
+  it("la respuesta de las bases, que se lee sola en un buscador, dice que en algunos países hace falta un permiso", () => {
+    expect(texto(guia("bases-de-un-sorteo", i).querySelector("#en-corto p"))).toContain(es ? "En algunos países, como México, Colombia o Brasil, además hace falta un permiso." : "In some countries, such as Mexico, Colombia or Brazil, you also need a permit.");
+  });
+
+  it("en español la guía de que nadie dude no se llama por la ruleta, y la pregunta queda adentro", () => {
+    expect(de("sorteo-justo").es.titulo).toBe("Cómo hacer un sorteo justo, y que cualquiera lo compruebe");
+    expect(texto(guia("sorteo-justo", i).querySelector("#ruleta h2"))).toBe(es ? "¿La ruleta de nombres está trucada?" : "Is Wheel of Names rigged?");
+  });
+
+  it("amigo secreto contesta también a quien busca un intercambio de regalos", () => {
+    if (es) expect([de("amigo-secreto").es.titulo, de("amigo-secreto").es.descripcion].every((t) => t.includes("intercambio"))).toBe(true);
+    expect(texto(guia("amigo-secreto", i).querySelector("#otros-nombres p"))).toMatch(es ? /un intercambio de regalos\? Es esto\. También le dicen amigo invisible\./ : /a gift exchange\? This is it\./);
+  });
+
+  it("la carrera se prueba con los nombres de uno, sin cuenta: el botón abre el modo que ya no la pide", () => {
+    const portada = guia("carrera-con-nombres", i).querySelector("#portada");
+    expect([...(portada?.querySelectorAll("a") ?? [])].map((a) => [a.getAttribute("href"), a.classList.contains("bl-tecla")])).toContainEqual(["/?stand", false]);
+    if (!es) expect(texto(portada?.querySelector("p"))).toMatch(/^A name picker with llamas\./);
+  });
+});
+
+it("en la portada van WhatsApp, Excel y la fiesta", () => {
+  expect(GUIAS.filter((e) => e.desde.includes("index")).map((e) => e.ruta).sort()).toEqual(["excel", "sorteo-en-una-fiesta", "whatsapp"]);
+});
+
+describe.each(IDIOMAS)("quién la hizo (%s)", (i) => {
+  it.each(GUIAS.map((e) => e.ruta))("%s lo dice una vez, al pie, con su fecha y el botón para saber más", (ruta) => {
+    const doc = guia(ruta, i), pies = doc.querySelectorAll(".bl-quien"), dia = enPalabras(de(ruta).actualizado, i);
+    expect(pies).toHaveLength(1);
+    expect(doc.querySelector("main")?.lastElementChild).toBe(pies[0]);
+    expect(texto(pies[0]?.querySelector("p"))).toBe(i === "es" ? `La hicimos en Tinkazo, tres personas en Bolivia. Al día el ${dia}.` : `Made at Tinkazo, by three people in Bolivia. Up to date as of ${dia}.`);
+    const boton = pies[0]?.querySelector("a");
+    expect([boton?.getAttribute("href"), texto(boton), boton?.classList.contains("s-boton")]).toEqual(["/historia.html#quien", TEXTOS_DEL_BLOG[i].quienes, true]);
+  });
+
+  it("la lista no lo lleva, y el lugar al que va el botón existe", () => {
+    const lista = paginaNuevaDelBlog(RAIZ, resolve(RAIZ, i === "en" ? "en" : "", "blog/index.html"), T);
+    expect(lista).not.toContain("bl-quien");
+    expect(new DOMParser().parseFromString(readFileSync("historia.html", "utf8"), "text/html").getElementById("quien")).not.toBeNull();
+  });
+});
+
+describe.each(IDIOMAS)("la guía de repartir temas (%s)", (i) => {
+  const es = i === "es", doc = guia("sorteo-de-temas", i);
+
+  it("cada tecla abre la herramienta con Turnos elegido", () => {
+    const teclas = [...doc.querySelectorAll("a.bl-tecla")];
+    expect(teclas).toHaveLength(3);
+    for (const a of teclas) {
+      expect([a.getAttribute("href"), a.hasAttribute("data-a-la-herramienta")]).toEqual(["/?modo=turnos#sortear", true]);
+      expect(requestedMode(new URL(a.getAttribute("href") ?? "", "https://tinkazo.app").search)).toBe("turnos");
+    }
+  });
+
+  it("nombra los botones como se llaman en la herramienta", () => {
+    const negritas = [...doc.querySelectorAll(".bl-paso p b")].map(texto);
+    expect(negritas).toEqual([DICCIONARIO[i].modoTurnos, DICCIONARIO[i].turnsCopy]);
+  });
+
+  it("dice los dos topes: el de la ruleta y el del modo Prueba", () => {
+    const cuantos = texto([...doc.querySelectorAll(".bl-dudas li")].find((li) => texto(li.querySelector("h3")) === (es ? "¿Cuántos entran?" : "How many fit?"))?.querySelector("p"));
+    expect(cuantos.match(/\d+/g)?.map(Number)).toEqual([RANGOS.wheel?.maximo, redes.testnet.maxWinners]);
+  });
+
+  it("nadie gana: no hay nadie en dorado", () => {
+    expect(doc.querySelectorAll('main image[href*="-gana"], main image[data-llega*="-gana"], main .bl-oro')).toHaveLength(0);
+  });
+
+  it("la hoja tiene treinta renglones numerados, con sus cuatro columnas, y se imprime sola en una página", () => {
+    const hoja = doc.querySelector("#hoja table"), filas = [...(hoja?.querySelectorAll("tbody tr") ?? [])];
+    expect([...(hoja?.querySelectorAll("thead th") ?? [])].map(texto)).toEqual(es ? ["Turno", "Nombre", "Tema", "Fecha"] : ["Turn", "Name", "Topic", "Date"]);
+    expect(filas.map((f) => texto(f.querySelector("th")))).toEqual(Array.from({ length: 30 }, (_, k) => String(k + 1)));
+    for (const f of filas) expect(f.children).toHaveLength(4);
+    expect(doc.querySelector("#hoja button[data-imprimir]")).not.toBeNull();
+    const css = [...doc.querySelectorAll("style")].map((s) => s.textContent ?? "").join("");
+    expect(css).toContain("body > :not(main), .blog > :not(.te-hoja), .te-hoja > :not(.te-papel) { display: none !important; }");
+  });
+});
+
+/** Una tabla que en el celular se vuelve tarjetas: sin sus papeles, el lector de pantalla deja de leerla como tabla, y sin el nombre de la columna no se sabe qué es cada celda. */
+describe.each([["sorteo-de-temas", "#cuentas", 4], ["dinamicas-para-sortear", "#elegir", 5]].flatMap(([ruta, donde, filas]) => IDIOMAS.map((i) => [ruta, i, donde, filas] as [string, Idioma, string, number])))("la tabla de %s (%s)", (ruta, i, donde, cuantas) => {
+  it("se lee como tabla, y cada celda dice su columna", () => {
+    const tabla = guia(ruta, i).querySelector(`${donde} table.bl-tabla.tarjetas`), papel = (que: string): (string | null)[] => [...new Set([...(tabla?.querySelectorAll(que) ?? [])].map((x) => x.getAttribute("role")))];
+    expect([tabla?.getAttribute("role"), papel("thead, tbody"), papel("tr"), papel("thead th"), papel("tbody th"), papel("td")]).toEqual(["table", ["rowgroup"], ["row"], ["columnheader"], ["rowheader"], ["cell"]]);
+    const columnas = [...(tabla?.querySelectorAll("thead th") ?? [])].map(texto).slice(1), filas = [...(tabla?.querySelectorAll("tbody tr") ?? [])];
+    expect(filas).toHaveLength(cuantas);
+    for (const f of filas) expect([...f.querySelectorAll("td")].map((c) => texto(c.querySelector("small.bl-col")))).toEqual(columnas);
+  });
+});
+
+describe.each(IDIOMAS)("la guía de las dinámicas (%s)", (i) => {
+  const es = i === "es", doc = guia("dinamicas-para-sortear", i), fichas = (donde: string): Element[] => [...doc.querySelectorAll(`${donde} .bl-fichas > li`)];
+
+  it("son doce, numeradas de corrido: seis sin pantalla, con qué decir, y seis con su foto y su botón", () => {
+    const sin = fichas("#sin-pantalla"), con = fichas("#con-pantalla");
+    expect([...sin, ...con].map((f) => Number.parseInt(texto(f.querySelector("h3")), 10))).toEqual(Array.from({ length: 12 }, (_, k) => k + 1));
+    expect([sin.length, con.length]).toEqual([6, 6]);
+    for (const f of sin) expect(texto(f)).toContain(es ? "Qué decir:" : "What to say:");
+    for (const f of con) {
+      const foto = f.querySelector("img");
+      expect(foto?.getAttribute("alt")).toBeTruthy();
+      for (const ruta of [foto?.getAttribute("src"), ...(foto?.getAttribute("srcset") ?? "").split(", ").map((x) => x.split(" ")[0])]) expect(existsSync(`public${ruta}`), String(ruta)).toBe(true);
+      expect(f.querySelectorAll("a.bl-boton")).toHaveLength(1);
+    }
+  });
+
+  it("los topes de gente son los de la herramienta, y cada botón abre su juego", () => {
+    const topes = ["race", "wheel", "trompo", "sapo", "pinata", "toborochi"] as const, con = fichas("#con-pantalla");
+    expect(con.map((f) => Number(/\d+/.exec(texto(f.querySelector(".bl-dato")))?.[0]))).toEqual(topes.map((j) => RANGOS[j]?.maximo ?? JUEGOS.find((x) => x.id === j)?.rango.maximo));
+    expect(con.map((f) => f.querySelector("a.bl-boton")?.getAttribute("href"))).toEqual(["/?demo=race&n=12", "/ruleta-de-nombres.html", "/?demo=trompo", "/?demo=sapo", "/?demo=pinata", "/?demo=toborochi"]);
+    expect(texto(con[0]?.querySelector(".bl-dato"))).toContain((RANGOS.race?.ideal ?? []).join(es ? " a " : " to "));
+  });
+
+  it("lo que recomienda la tabla está más abajo, con el mismo nombre", () => {
+    const nombres = [...fichas("#sin-pantalla"), ...fichas("#con-pantalla")].map((f) => texto(f.querySelector("h3")).replace(/^\d+\. /, "").toLowerCase());
+    for (const celda of doc.querySelectorAll("#elegir td > span")) expect(nombres.some((n) => n.startsWith(texto(celda).toLowerCase())), texto(celda)).toBe(true);
+  });
+});

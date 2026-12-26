@@ -1,0 +1,249 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-25",
+  "actualizado": "2026-12-25",
+  "portada": "/blog/dinamicas-para-sortear-portada.jpg",
+  "mundo": "toborochi",
+  "desde": ["juegos", "sorteo-para-meetup"],
+  "hermanas": ["sorteo-en-una-fiesta", "premios-para-sorteos"],
+  "es": {
+    "titulo": "Dinámicas para sortear premios: 12 formas que no aburren",
+    "descripcion": "Doce dinámicas para sortear premios en una fiesta, una reunión o un evento: seis sin pantalla y seis con juegos. Cuánta gente, cuánto dura y qué decir.",
+    "nombre": "12 maneras de sortear sin aburrir",
+    "resumen": "Seis sin pantalla y seis con juegos. Con qué decir en cada una.",
+    "imagen": "/blog/dinamicas-para-sortear.jpg"
+  },
+  "en": {
+    "ruta": "fun-ways-to-give-away-prizes",
+    "titulo": "Fun ways to give away door prizes: 12 games for any party",
+    "descripcion": "Twelve fun ways to give away door prizes at a party, a meeting or an event: six with no screen and six games. How many people, how long and what to say.",
+    "nombre": "12 fun ways to give away a prize",
+    "resumen": "Six with no screen and six games. With what to say for each.",
+    "imagen": "/blog/dinamicas-para-sortear-en.jpg"
+  }
+}
+</script>
+<style>
+  .blog > .bl-fuente { width: var(--adentro); margin: 40px auto 0; } .blog > .bl-fuente p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+  /* Una fila de sillas con la gente que se asoma. Debajo de una hay un regalo, y la llama ya lo vio. */
+  .di-fila { --en-la-foto: 128px; --en-la-portada: 176px; }
+  .di-fila > .di-lugar { position: relative; margin-inline: 0; }
+  .di-lugar > .fig { position: relative; margin-bottom: 34%; }
+  .di-lugar > .bl-cosa { position: absolute; left: 4%; bottom: -5%; width: 96%; height: auto; }
+  .di-lugar > .di-regalo { position: absolute; z-index: 1; left: 32%; bottom: -2%; width: 36%; }
+  .di-fila > .bl-llama { margin-top: 0; }
+  @media (max-width: 639px) { .di-fila { --ancho: min(25vw, 14svh); } .bl-gente.di-fila > .bl-llama { width: calc(var(--ancho) * 1.75); margin-inline: calc(var(--ancho) * -.5) calc(var(--ancho) * -.36); } }
+  /* Las doce. */
+  .di-seis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 28px 24px; margin: 30px 0 0; padding: 0; list-style: none; }
+  .di-seis > li { display: flex; flex-direction: column; align-items: flex-start; border-radius: 26px; padding: 22px 24px 28px; overflow: hidden; }
+  .di-cosa > * { display: block; width: 112px; height: auto; }
+  .di-seis h3 { margin-top: 12px; font-size: 26px; font-weight: 900; letter-spacing: -.025em; line-height: 1.12; text-wrap: balance; }
+  .di-seis p { margin-top: 12px; font-size: 19px; font-weight: 500; line-height: 1.45; }
+  .di-seis p.bl-dato { margin-top: 8px; color: var(--ink2); font-size: 18px; font-weight: 700; line-height: 1.4; }
+  .di-seis p.di-dice { width: 100%; margin-top: 18px; padding: 14px 18px 16px; border-radius: 6px 20px 20px 20px; background: var(--s-boton, var(--field)); }
+  .di-dice b { font-weight: 900; }
+  .di-dice ~ p.bl-dato { margin-top: 14px; }
+  .di-seis figure { width: calc(100% + 48px); margin: -22px -24px 6px; } .di-seis figure img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .di-seis .bl-boton { margin: auto 0 5px; } .di-seis p:has(+ .bl-boton) { margin-bottom: 20px; }
+  #con-pantalla > .bl-tecla { margin-top: 40px; }
+  @media (min-width: 1000px) { .di-seis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (min-width: 900px) {
+    /* En la compu la fila sobra a los lados de la tecla: una repisa la sostiene entera. */
+    :is(#portada, #cierre) > .bl-gente { position: relative; clip-path: inset(-500px -100vw -20px); }
+    :is(#portada, #cierre) > .bl-gente::after { content: ""; position: absolute; z-index: 2; left: -18px; right: -18px; bottom: -8px; height: 13px; border-radius: 7px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; }
+  }
+  /* La silueta que espera a la imagen no es la de esta pose: sin ella no asoma nada al lado de quien gana. */
+  .bl-oro .fig > path { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .di-fila > .di-lugar { animation: none; }
+    .viva .di-lugar > .fig { animation: di-asoma .7s var(--rebote) calc(.2s + var(--i) * .13s) both; }
+    .viva .di-fila > .bl-llama { animation: di-espia 1s var(--llega) 1s both; } .viva .di-fila > .bl-llama .ll-cuerpo { animation: none; }
+    .viva .di-regalo { transform-origin: 50% 100%; animation: di-late .5s ease-in-out 2s 3; }
+  }
+  @keyframes di-asoma { from { transform: translateY(52%); } }
+  @keyframes di-espia { from { opacity: 0; transform: translateX(-60%); } }
+  @keyframes di-late { 50% { transform: scale(1.16, 1.08); } }
+  /* Con la cara de antes, en un celular corto se achican las letras y la tecla queda en un renglon: asi se ve sin bajar. */
+  @media (max-width: 389px) and (max-height: 700px) { body:not(.sitio) .viva h1 { font-size: 30px; } body:not(.sitio) .viva > p { font-size: 17px; } body:not(.sitio) .viva > .bl-tecla { min-height: 64px; padding-inline: 10px; font-size: 21px; } }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>12 maneras de sortear sin aburrir</h1>
+  <h1 lang="en">12 fun ways to give away a prize</h1>
+  <p>Seis sin pantalla y seis con juegos. Elegí la tuya por cuánta gente hay.</p>
+  <p lang="en">Six with no screen and six games. Choose yours by how many people there are.</p>
+  <div class="bl-gente di-fila" aria-hidden="true">
+    <span class="bl-llama"><dibujo-llama pose="espera"></dibujo-llama></span>
+    <span class="di-lugar" style="--i:0"><dibujo-persona nombre="Maya"></dibujo-persona><img class="jug di-regalo" src="/premios/sorpresa.webp" width="256" height="256" alt=""><dibujo-cosa cual="silla" class="di-silla"></dibujo-cosa></span>
+    <span class="di-lugar" style="--i:1"><dibujo-persona nombre="Omar" gesto="saluda"></dibujo-persona><dibujo-cosa cual="silla" class="di-silla"></dibujo-cosa></span>
+    <span class="di-lugar otra" style="--i:2"><dibujo-persona nombre="Inés"></dibujo-persona><dibujo-cosa cual="silla" class="di-silla"></dibujo-cosa></span>
+    <span class="di-lugar otra" style="--i:3"><dibujo-persona nombre="Hugo"></dibujo-persona><dibujo-cosa cual="silla" class="di-silla"></dibujo-cosa></span>
+    <span class="di-lugar extra" style="--i:4"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona><dibujo-cosa cual="silla" class="di-silla"></dibujo-cosa></span>
+  </div>
+  <a class="bl-tecla" href="#elegir">Elegir la mía</a><a lang="en">Find mine</a>
+</section>
+
+<section class="bl-sec" id="en-corto">
+  <h2>¿Cómo hago divertido un sorteo?</h2>
+  <h2 lang="en">How do I make a prize draw fun?</h2>
+  <p>Que todos jueguen a la vez y que se vea quién va quedando. Con mucha gente y nada en la mano, cara o cruz de pie. Con pocos, el último papelito gana. Con una pantalla, una carrera con los nombres.</p>
+  <p lang="en">Let everyone play at once and show who is still in. With a big crowd and nothing in hand, do heads or tails standing up. With a few people, last slip wins. With a screen, run a race with the names.</p>
+</section>
+
+<section class="bl-sec" id="elegir">
+  <h2>¿Cuál te conviene?</h2>
+  <h2 lang="en">Which one suits you?</h2>
+  <table class="bl-tabla tarjetas" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Si tenés</th><th lang="en">If you have</th><th role="columnheader" scope="col">Sin pantalla</th><th lang="en">No screen</th><th role="columnheader" scope="col">Con pantalla</th><th lang="en">With a screen</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th role="rowheader" scope="row">Hasta 14 personas</th><th lang="en">Up to 14 people</th>
+        <td role="cell"><small class="bl-col">Sin pantalla</small><small lang="en">No screen</small> <span>El último papelito gana</span><span lang="en">Last slip wins</span></td>
+        <td role="cell"><small class="bl-col">Con pantalla</small><small lang="en">With a screen</small> <span>Los trompos</span><span lang="en">Spinning tops</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">De 15 a 40</th><th lang="en">15 to 40</th>
+        <td role="cell"><small class="bl-col">Sin pantalla</small><small lang="en">No screen</small> <span>Los globos</span><span lang="en">Balloons</span></td>
+        <td role="cell"><small class="bl-col">Con pantalla</small><small lang="en">With a screen</small> <span>La carrera de llamas</span><span lang="en">The llama race</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Más de 40, todos parados</th><th lang="en">More than 40, standing</th>
+        <td role="cell"><small class="bl-col">Sin pantalla</small><small lang="en">No screen</small> <span>Cara o cruz de pie</span><span lang="en">Heads or tails, standing</span></td>
+        <td role="cell"><small class="bl-col">Con pantalla</small><small lang="en">With a screen</small> <span>La ruleta</span><span lang="en">The name wheel</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Una cena con mesas</th><th lang="en">A dinner with tables</th>
+        <td role="cell"><small class="bl-col">Sin pantalla</small><small lang="en">No screen</small> <span>La mesa que gana</span><span lang="en">The winning table</span></td>
+        <td role="cell"><small class="bl-col">Con pantalla</small><small lang="en">With a screen</small> <span>La piñata</span><span lang="en">The pinata</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Tres minutos y nada más</th><th lang="en">Three minutes, tops</th>
+        <td role="cell"><small class="bl-col">Sin pantalla</small><small lang="en">No screen</small> <span>La silla con estrella</span><span lang="en">The star under the chair</span></td>
+        <td role="cell"><small class="bl-col">Con pantalla</small><small lang="en">With a screen</small> <span>La ruleta</span><span lang="en">The name wheel</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="bl-sec" id="sin-pantalla">
+  <h2>Seis sin pantalla</h2>
+  <h2 lang="en">Six with no screen</h2>
+  <ul class="bl-fichas di-seis">
+    <li>
+      <div class="di-cosa" aria-hidden="true"><dibujo-cosa cual="silla"></dibujo-cosa></div>
+      <h3>1. La silla con estrella</h3><h3 lang="en">1. The star under the chair</h3>
+      <p class="bl-dato">Tanta gente como sillas. Dos minutos. Una estrella de papel y cinta.</p><p lang="en">As many people as chairs. Two minutes. A paper star and some tape.</p>
+      <p>Antes de que lleguen, alguien que no juega pega la estrella debajo de una silla. Cuando están todos sentados, que busquen abajo.</p><p lang="en">Before people arrive, someone who is not playing tapes the star under one chair. When everyone is seated, they look underneath.</p>
+      <p class="di-dice"><b>Qué decir:</b> Nadie se cambia de lugar. Cuento hasta tres, y busquen debajo de su silla.</p><p lang="en"><b>What to say:</b> Nobody changes seats. On three, look under your chair.</p>
+    </li>
+    <li>
+      <div class="di-cosa" aria-hidden="true"><dibujo-cosa cual="mano"></dibujo-cosa></div>
+      <h3>2. Cara o cruz de pie</h3><h3 lang="en">2. Heads or tails, standing</h3>
+      <p class="bl-dato">De 20 a 300 personas. Con 100 son unas siete tiradas, tres minutos. Una moneda.</p><p lang="en">From 20 to 300 people. With 100 it takes about seven tosses, three minutes. One coin.</p>
+      <p>Todos de pie. Cada quien elige con las manos: a la cabeza es cara, a la cintura es cruz. Tirás la moneda y se sienta quien no acertó. Gana la última persona de pie.</p><p lang="en">Everyone stands. They choose with their hands: on the head is heads, on the hips is tails. Toss the coin, and whoever got it wrong sits down. The last one standing wins.</p>
+      <p class="di-dice"><b>Qué decir:</b> Elijan antes de que la moneda salga de mi mano. Si se sientan todos, vuelve la última tanda.</p><p lang="en"><b>What to say:</b> Choose before the coin leaves my hand. If everyone sits down, the last group gets back up.</p>
+    </li>
+    <li>
+      <div class="di-cosa" aria-hidden="true"><dibujo-cosa cual="papelito"></dibujo-cosa></div>
+      <h3>3. El último papelito gana</h3><h3 lang="en">3. Last slip wins</h3>
+      <p class="bl-dato">De 5 a 20 personas. Cinco minutos. Papelitos y una bolsa.</p><p lang="en">From 5 to 20 people. Five minutes. Paper slips and a bag.</p>
+      <p>Un papelito por persona. Sacás uno por vez y lo leés: esa persona queda afuera. Gana el nombre que queda solo en la bolsa.</p><p lang="en">One slip per person. Pull them out one at a time and read them: that person is out. The name left alone in the bag wins.</p>
+      <p class="di-dice"><b>Qué decir:</b> Hoy no quieren que lea su nombre.</p><p lang="en"><b>What to say:</b> Today you do not want me to read your name.</p>
+    </li>
+    <li>
+      <div class="di-cosa" aria-hidden="true"><img class="jug" src="/premios/torta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+      <h3>4. Los globos</h3><h3 lang="en">4. Balloons</h3>
+      <p class="bl-dato">De 10 a 40 personas. Cinco minutos, y media hora para inflar. Un globo por persona.</p><p lang="en">From 10 to 40 people. Five minutes, plus half an hour to blow them up. One balloon each.</p>
+      <p>En un solo globo va un papel que dice premio, y en los demás un papel en blanco. Cada quien elige uno y los revientan todos a la vez.</p><p lang="en">One balloon has a note that says prize, and the rest have a blank note. Everyone chooses one and they all pop them at once.</p>
+      <p class="di-dice"><b>Qué decir:</b> Al tres. Quien tenga el papel escrito, que grite.</p><p lang="en"><b>What to say:</b> On three. If your note has writing on it, shout.</p>
+      <p class="bl-dato">Juntá los pedazos si hay chicos o mascotas.</p><p lang="en">Pick up the pieces if there are kids or pets around.</p>
+    </li>
+    <li>
+      <div class="di-cosa" aria-hidden="true"><img class="jug" src="/premios/vale.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+      <h3>5. El sobre</h3><h3 lang="en">5. The envelope</h3>
+      <p class="bl-dato">De 10 a 100 personas. Tres minutos. Un sobre por persona, todos iguales.</p><p lang="en">From 10 to 100 people. Three minutes. One envelope each, all alike.</p>
+      <p>Cada quien recibe un sobre cerrado al entrar. Uno lleva la tarjeta del premio. Se abren todos juntos, con la cuenta atrás.</p><p lang="en">Everyone gets a sealed envelope at the door. One has the prize card. They all open them together, on a countdown.</p>
+      <p class="di-dice"><b>Qué decir:</b> Pueden cambiarlo con quien quieran, una sola vez, antes de abrir.</p><p lang="en"><b>What to say:</b> You can trade it with anyone, just once, before opening.</p>
+    </li>
+    <li>
+      <div class="di-cosa" aria-hidden="true"><img class="jug" src="/premios/pizza.webp" width="256" height="256" loading="lazy" decoding="async" alt=""></div>
+      <h3>6. La mesa que gana</h3><h3 lang="en">6. The winning table</h3>
+      <p class="bl-dato">Una cena o una boda, con mesas iguales. Cuatro minutos. Dos bolsas de papelitos.</p><p lang="en">A dinner or a wedding, with equal tables. Four minutes. Two bags of slips.</p>
+      <p>Primero sale el número de una mesa. Después, el número de una silla de esa mesa.</p><p lang="en">First, draw the number of a table. Then draw the number of a chair at that table.</p>
+      <p class="di-dice"><b>Qué decir:</b> Mesa cuatro, de pie. Los demás, a hinchar por alguien.</p><p lang="en"><b>What to say:</b> Table four, stand up. Everyone else, choose who to cheer for.</p>
+      <p class="bl-dato">Es justo solo si todas las mesas tienen la misma cantidad de gente. En una mesa con menos, cada quien tiene más suerte.</p><p lang="en">It is fair only if every table has the same number of people. At a smaller table, each person has better odds.</p>
+    </li>
+  </ul>
+</section>
+
+<section class="bl-sec" id="con-pantalla">
+  <h2>Seis con una pantalla</h2>
+  <h2 lang="en">Six with a screen</h2>
+  <p>Estos son nuestros. Pegás los nombres, elegís el juego y lo proyectás. Con la espera y el aplauso, reservá tres minutos por sorteo.</p>
+  <p lang="en">These are ours. Paste the names, pick the game and put it on the screen. With the wait and the applause, set aside three minutes per draw.</p>
+  <ul class="bl-fichas di-seis">
+    <li>
+      <figure><img src="/blog/juegos/carrera.webp" srcset="/blog/juegos/carrera-640.webp 640w, /blog/juegos/carrera.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Doce llamas con los nombres de la gente corren en una pantalla grande"></figure><figure lang="en"><img src="/blog/juegos/llama-race.webp" srcset="/blog/juegos/llama-race-640.webp 640w, /blog/juegos/llama-race.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Twelve llamas with people's names racing on a big screen"></figure>
+      <h3>7. La carrera de llamas</h3><h3 lang="en">7. The llama race</h3>
+      <p class="bl-dato">Hasta 200 personas. Se ve mejor con 4 a 30.</p><p lang="en">Up to 200 people. It looks best with 4 to 30.</p>
+      <p>Cada persona tiene su llama. Es la que más hace gritar.</p><p lang="en">Everyone has a llama. It is the one that gets people shouting.</p>
+      <a class="bl-boton" href="/?demo=race&n=12">Ver una carrera</a><a lang="en">Watch a race</a>
+    </li>
+    <li>
+      <figure><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Una ruleta con dieciocho nombres en una feria de noche, con la gente mirando"></figure><figure lang="en"><img src="/blog/juegos/wheel.webp" srcset="/blog/juegos/wheel-640.webp 640w, /blog/juegos/wheel.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="A wheel with eighteen names at a night fair, with people watching"></figure>
+      <h3>8. La ruleta de nombres</h3><h3 lang="en">8. The name wheel</h3>
+      <p class="bl-dato">Hasta 200 personas. Con 24 o menos, un gajo cada una.</p><p lang="en">Up to 200 people. With 24 or fewer, one slice each.</p>
+      <p>La entiende todo el mundo sin explicar nada. Buena para los premios chicos.</p><p lang="en">Everyone gets it with no explaining. Good for the small prizes.</p>
+      <a class="bl-boton" href="/ruleta-de-nombres.html">Ver la ruleta</a><a lang="en">See the wheel</a>
+    </li>
+    <li>
+      <figure><img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Los trompos bailan adentro de un ruedo de tiza, con la gente atrás"></figure><figure lang="en"><img src="/blog/juegos/trompo.webp" srcset="/blog/juegos/trompo-640.webp 640w, /blog/juegos/trompo.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Spinning tops inside a chalk ring, with people behind them"></figure>
+      <h3>9. Los trompos</h3><h3 lang="en">9. Spinning tops</h3>
+      <p class="bl-dato">Hasta 14 personas.</p><p lang="en">Up to 14 people.</p>
+      <p>Chocan y se sacan del ruedo. Gana el último que sigue bailando.</p><p lang="en">They bump each other out of the ring. The last one spinning wins.</p>
+      <a class="bl-boton" href="/?demo=trompo">Ver los trompos</a><a lang="en">Watch the tops</a>
+    </li>
+    <li>
+      <figure><img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Una mesa con doce ranitas en ronda y un sapo en el medio, con la gente alrededor"></figure><figure lang="en"><img src="/blog/juegos/sapo.webp" srcset="/blog/juegos/sapo-640.webp 640w, /blog/juegos/sapo.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="A table with twelve little frogs in a circle and a big one in the middle, with people around it"></figure>
+      <h3>10. El sapo</h3><h3 lang="en">10. The frog</h3>
+      <p class="bl-dato">Hasta 40 personas.</p><p lang="en">Up to 40 people.</p>
+      <p>Cada quien es una ranita, y gana la que se queda con la última argolla.</p><p lang="en">Everyone is a little frog, and the one that keeps the last ring wins.</p>
+      <a class="bl-boton" href="/?demo=sapo">Ver el sapo</a><a lang="en">Watch the frog</a>
+    </li>
+    <li>
+      <figure><img src="/blog/juegos/pinata.webp" srcset="/blog/juegos/pinata-640.webp 640w, /blog/juegos/pinata.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Alguien con los ojos vendados le pega a una piñata de colores en un patio de fiesta"></figure><figure lang="en"><img src="/blog/juegos/pinata.webp" srcset="/blog/juegos/pinata-640.webp 640w, /blog/juegos/pinata.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Someone with a blindfold swings at a colorful pinata in a party courtyard"></figure>
+      <h3>11. La piñata</h3><h3 lang="en">11. The pinata</h3>
+      <p class="bl-dato">Hasta 200 personas.</p><p lang="en">Up to 200 people.</p>
+      <p>Hay un dulce para cada quien, menos uno: en su lugar hay una estrella.</p><p lang="en">There is a candy for everyone but one, who gets a star instead.</p>
+      <a class="bl-boton" href="/?demo=pinata">Ver la piñata</a><a lang="en">Watch the pinata</a>
+    </li>
+    <li>
+      <figure><img src="/blog/juegos/toborochi.webp" srcset="/blog/juegos/toborochi-640.webp 640w, /blog/juegos/toborochi.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="Un árbol lleno de flores rosadas al atardecer, con gente sentada en las flores"></figure><figure lang="en"><img src="/blog/juegos/toborochi.webp" srcset="/blog/juegos/toborochi-640.webp 640w, /blog/juegos/toborochi.webp 1280w" sizes="(max-width: 700px) 92vw, (max-width: 1000px) 46vw, 380px" width="1280" height="720" loading="lazy" decoding="async" alt="A tree full of pink flowers at sunset, with people sitting in the flowers"></figure>
+      <h3>12. El toborochi</h3><h3 lang="en">12. The toborochi tree</h3>
+      <p class="bl-dato">Hasta 200 personas. El más tranquilo, para un cierre lindo.</p><p lang="en">Up to 200 people. The calmest one, for a lovely ending.</p>
+      <p>Cada quien está en una flor. El viento las va soltando, y un colibrí encuentra a quien gana.</p><p lang="en">Everyone sits in a flower. The wind lets them go, and a hummingbird finds the winner.</p>
+      <a class="bl-boton" href="/?demo=toborochi">Ver el toborochi</a><a lang="en">Watch the tree</a>
+    </li>
+  </ul>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Poner los nombres</a><a lang="en">Add the names</a>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Antes de elegir</h2>
+  <h2 lang="en">Before you choose</h2>
+  <ul>
+    <li><img class="jug" src="/premios/pelota.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Y un juego de habilidad?</h3><h3 lang="en">What about a game of skill?</h3><p>Es divertido, pero no es un sorteo: gana quien juega mejor. Si prometiste un sorteo, que decida la suerte.</p><p lang="en">It is fun, but it is not a draw: the best player wins. If you promised a draw, let luck decide.</p></li>
+    <li><img class="jug" src="/premios/canasta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Tengo varios premios</h3><h3 lang="en">I have several prizes</h3><p>Una dinámica distinta para el grande, al final. Los chicos, todos con la misma, uno detrás de otro.</p><p lang="en">Use a different one for the big prize, at the end. Do the small ones all the same way, one after another.</p><a class="bl-boton" href="/blog/premios-para-sorteos">Ideas de premios</a><a lang="en">Prize ideas</a></li>
+    <li><dibujo-cosa cual="silla"></dibujo-cosa><h3>Hay gente que no puede pararse o correr</h3><h3 lang="en">Some people cannot stand or run</h3><p>En cara o cruz, que levanten la mano en vez de pararse. Con papelitos, sobres o pantalla juegan todos igual.</p><p lang="en">For heads or tails, have them raise a hand instead of standing. With slips, envelopes or a screen, everyone plays the same.</p></li>
+    <li><dibujo-cosa cual="lupa"></dibujo-cosa><h3>Alguien va a decir que estaba arreglado</h3><h3 lang="en">Someone will say it was fixed</h3><p>Que prepare todo alguien que no juega, y contá los papelitos en voz alta. En pantalla, cualquiera comprueba el resultado después.</p><p lang="en">Have someone who is not playing set it up, and count the slips out loud. On a screen, anyone can check the result later.</p><a class="bl-boton" href="/blog/sorteo-justo">Que nadie dude</a><a lang="en">Prove it was fair</a></li>
+  </ul>
+</section>
+
+<section class="bl-mundo" id="cierre" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Elegí una y que empiece</h2>
+  <h2 lang="en">Choose one and go</h2>
+  <p>Lo que importa es que lo vean todos.</p>
+  <p lang="en">What matters is that everyone sees it.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="bl-llama otra"><dibujo-llama pose="anima"></dibujo-llama></span>
+    <span style="--i:0"><dibujo-persona nombre="Sara"></dibujo-persona></span>
+    <span class="bl-oro" style="--i:1"><dibujo-persona nombre="Rosa" gesto="gana" premio="sorpresa"></dibujo-persona></span>
+    <span style="--i:2"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span class="otra" style="--i:3"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/#sortear">Hacer mi sorteo</a><a lang="en">Start my draw</a>
+</section>
+
+<div class="bl-fuente" id="fuente"><p>Los tiempos sin pantalla son una cuenta nuestra, no los cronometramos en una fiesta. Los de los juegos salen de tinkazo.app.</p><p lang="en">The times with no screen are our own estimate, we did not time them at a party. The ones for the games come from tinkazo.app.</p></div>

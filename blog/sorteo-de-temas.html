@@ -1,0 +1,296 @@
+<script type="application/json" id="entrada">
+{
+  "publicado": "2026-12-25",
+  "actualizado": "2026-12-25",
+  "portada": "/blog/sorteo-de-temas-portada.jpg",
+  "mundo": "trompo",
+  "desde": ["sorteo-en-clase", "como-funciona"],
+  "hermanas": ["tombola-con-nombres", "excel"],
+  "es": {
+    "titulo": "Sorteo de temas para exponer: quién, con qué tema y cuándo",
+    "descripcion": "Sorteá temas, turnos y colores entre tus alumnos: numerá los temas, sacá el orden de todos y copialo. Con una hoja para imprimir, en pantalla o a mano.",
+    "nombre": "Sortear temas y turnos en clase",
+    "resumen": "Quién expone, con qué tema y qué día. Con una hoja para imprimir.",
+    "imagen": "/blog/sorteo-de-temas.jpg"
+  },
+  "en": {
+    "ruta": "randomly-assign-topics",
+    "titulo": "Randomly assign topics to students: who, what and when",
+    "descripcion": "Give out topics, turns and chores at random: number the topics, draw the order of everyone and copy it. With a sheet to print, on screen or by hand.",
+    "nombre": "Give out topics and turns at random",
+    "resumen": "Who presents, on which topic and when. With a sheet to print.",
+    "imagen": "/blog/sorteo-de-temas-en.jpg"
+  }
+}
+</script>
+<style>
+  /* Tres personas con su cartel, y la llama que les trae la lista. Nadie va en dorado porque nadie gana. */
+  .te-gente { --en-la-foto: 150px; --en-la-portada: 215px; }
+  .te-gente > .te-quien { position: relative; margin-inline: calc(var(--ancho) * .04); }
+  .te-quien > b { position: absolute; z-index: 1; left: 22%; right: 22%; bottom: 3%; display: grid; place-items: center; aspect-ratio: 1.1; border-radius: calc(var(--ancho) * .09); background: #fff6e9; color: #171126; box-shadow: 0 calc(var(--ancho) * .035) 0 #cdbd9f; font-size: calc(var(--ancho) * .42); font-weight: 900; letter-spacing: -.04em; line-height: 1; transform: rotate(var(--g)); }
+  @media (max-width: 639px) { .te-gente { --ancho: min(23vw, 13svh); } .bl-gente.te-gente > .bl-llama { width: calc(var(--ancho) * 1.8); margin-inline: calc(var(--ancho) * -.38) calc(var(--ancho) * -.3); } }
+  .bl-mundo > .bl-boton { position: relative; z-index: 2; margin-top: 24px; }
+  /* La pizarra, el orden y la planilla. */
+  .te-marco { fill: #b9743f; } .te-pizarra { fill: #1c5145; }
+  .bl-escena .num { fill: #ffd24d; } .bl-escena text.tiza { fill: #cfe9df; font-size: 19px; font-weight: 700; }
+  .bl-escena .raya { fill: none; stroke: #cdbd9f; stroke-width: 3; } .bl-escena .cab { fill: #17805d; }
+  .bl-escena .te-rotulo { font-size: 21px; }
+  /* La hoja, como sale de la impresora. */
+  .te-cabeza { display: grid; gap: 28px; align-items: center; }
+  .te-cabeza h2 { font-size: clamp(31px, 8vw, 46px); font-weight: 900; letter-spacing: -.04em; line-height: 1.04; text-wrap: balance; }
+  .te-cabeza p { max-width: 27em; margin-top: 14px; color: var(--ink2); font-size: 20px; font-weight: 500; line-height: 1.5; }
+  .te-cabeza .bl-boton { margin-top: 24px; }
+  .te-cabeza img { border-radius: 24px; }
+  .te-papel { max-width: 780px; margin: 42px auto 0; padding: clamp(18px, 4vw, 44px); border-radius: 10px; background: #fff; color: #191919; box-shadow: 0 9px 0 #cdbd9f, 0 26px 50px rgba(23, 17, 38, .2); transform: rotate(-.5deg); }
+  .te-papel h3 { font-size: 30px; font-weight: 900; letter-spacing: -.03em; line-height: 1.1; }
+  .te-datos { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 14px; font-weight: 700; }
+  .te-datos > span { display: flex; flex: 1 1 200px; align-items: flex-end; gap: 8px; }
+  .te-datos > span::after { content: ""; flex: 1; min-width: 50px; border-bottom: 2px solid #191919; }
+  .te-papel table { width: 100%; margin-top: 18px; border-collapse: collapse; table-layout: fixed; }
+  .te-papel th, .te-papel td { height: 26px; padding: 0 8px; text-align: left; font-size: 15px; font-weight: 900; line-height: 1.2; }
+  .te-papel tbody :is(th, td) { border: 2px solid #191919; } .te-papel tbody th { text-align: center; }
+  .te-papel :is(th, td):nth-child(1) { width: 11%; } .te-papel :is(th, td):nth-child(2) { width: 36%; } .te-papel :is(th, td):nth-child(4) { width: 17%; }
+  .te-papel small { display: block; margin-top: 12px; color: #4b4437; font-size: 14px; font-weight: 800; text-align: right; }
+  /* Lo que se reparte. */
+  .te-reparte { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 24px 20px; margin: 28px 0 0; padding: 0; list-style: none; }
+  .te-reparte > li { padding: 20px 22px 26px; border-radius: 24px; }
+  .te-reparte .jug { width: 104px; }
+  .te-reparte h3 { margin-top: 12px; font-size: 24px; font-weight: 900; letter-spacing: -.02em; line-height: 1.15; }
+  .te-reparte p { margin-top: 8px; color: var(--ink2); font-size: 18px; font-weight: 500; line-height: 1.45; }
+  @media (min-width: 900px) {
+    .te-cabeza { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 48px; }
+    /* En la compu la fila sobra a los lados de la tecla: una repisa la sostiene entera. */
+    #cierre > .bl-gente { position: relative; clip-path: inset(-500px -100vw -20px); }
+    #cierre > .bl-gente::after { content: ""; position: absolute; z-index: 2; left: -18px; right: -18px; bottom: -8px; height: 13px; border-radius: 7px; background: #fff6e9; box-shadow: 0 6px 0 #cdbd9f; }
+  }
+  @media (max-width: 560px) {
+    .te-cabeza .bl-boton { width: 100%; }
+    .te-papel { transform: none; } .te-papel h3 { font-size: 25px; } .te-papel th, .te-papel td { padding: 0 5px; font-size: 14px; }
+    .te-papel :is(th, td):nth-child(1) { width: 17%; } .te-papel :is(th, td):nth-child(2) { width: 33%; } .te-papel :is(th, td):nth-child(4) { width: 20%; }
+    /* En el celular, la hoja muestra los primeros renglones y el treinta. En el papel salen todos. */
+    .te-papel tbody tr:nth-child(n + 8):not(:last-child) { display: none; }
+    .te-reparte > li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 0 16px; padding: 18px 20px 22px; }
+    .te-reparte .jug { grid-row: 1 / span 2; align-self: center; width: 84px; } .te-reparte h3 { margin-top: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .viva .te-quien > b { animation: te-cartel .5s var(--rebote) calc(.7s + var(--i) * .22s) both; }
+    .viva .fila { animation: te-entra .5s var(--llega) calc(.2s + var(--i) * 190ms) both; }
+    .viva .foto { transform-box: fill-box; transform-origin: 50% 100%; animation: te-foto .5s ease-in-out 1.3s 2; }
+    .viva .sale { transform-box: fill-box; transform-origin: 50% 100%; animation: te-sale .8s var(--rebote) calc(.5s + var(--i) * .4s) both; }
+  }
+  @keyframes te-cartel { from { opacity: 0; transform: translateY(60%) rotate(0deg) scale(.4); } }
+  @keyframes te-entra { from { opacity: 0; transform: translateX(-26px); } }
+  @keyframes te-foto { 50% { transform: scale(1.08); } }
+  @keyframes te-sale { from { opacity: 0; transform: translateY(110px) scale(.6); } }
+  /* Al imprimir sale una sola cosa: la hoja, entera en una cara. Entra en A4 y en carta. */
+  @page { margin: 10mm; }
+  @media print {
+    html, body, .blog { margin: 0 !important; padding: 0 !important; max-width: none !important; min-height: 0 !important; background: #fff !important; }
+    body > :not(main), .blog > :not(.te-hoja), .te-hoja > :not(.te-papel) { display: none !important; }
+    .te-hoja { width: 100%; margin: 0; }
+    .te-papel { max-width: none; margin: 0; padding: 0; border-radius: 0; box-shadow: none; transform: none; break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .te-papel h3 { font-size: 25pt; } .te-datos { font-size: 13pt; } .te-papel table { margin-top: 5mm; }
+    .te-papel th, .te-papel td { height: 6.9mm; padding: 0 2mm; font-size: 12pt; } .te-papel small { margin-top: 2.5mm; font-size: 10pt; }
+    .te-papel tbody tr:nth-child(n) { display: table-row !important; }
+    .te-papel :is(th, td):nth-child(1) { width: 11%; } .te-papel :is(th, td):nth-child(2) { width: 36%; } .te-papel :is(th, td):nth-child(4) { width: 17%; }
+  }
+  /* Con la cara de antes, en un celular corto se achican las letras y la tecla queda en un renglon: asi se ve sin bajar. */
+  @media (max-width: 389px) and (max-height: 700px) { body:not(.sitio) .viva h1 { font-size: 30px; } body:not(.sitio) .viva > p { font-size: 17px; } body:not(.sitio) .viva > .bl-tecla { min-height: 64px; padding-inline: 10px; font-size: 21px; } }
+</style>
+
+<section class="bl-mundo viva" id="portada" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h1>Quién expone, con qué tema y cuándo</h1>
+  <h1 lang="en">Who presents, on what, and when</h1>
+  <p>Numerás los temas, sacás el orden de todos y queda repartido.</p>
+  <p lang="en">Number the topics, draw the order of everyone, and it is settled.</p>
+  <div class="bl-gente te-gente" aria-hidden="true">
+    <span class="bl-llama"><dibujo-llama pose="anima"></dibujo-llama><dibujo-cosa cual="lista"></dibujo-cosa></span>
+    <span class="te-quien" style="--i:0;--g:-4deg"><dibujo-persona nombre="Maya"></dibujo-persona><b>1</b></span>
+    <span class="te-quien" style="--i:1;--g:3deg"><dibujo-persona nombre="Omar"></dibujo-persona><b>2</b></span>
+    <span class="te-quien" style="--i:2;--g:-2deg"><dibujo-persona nombre="Sara"></dibujo-persona><b>3</b></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/?modo=turnos#sortear">Sortear los turnos</a><a lang="en">Draw the turns</a>
+  <a class="bl-boton" href="#hoja">Imprimir la hoja</a><a lang="en">Print the sheet</a>
+</section>
+
+<section class="bl-sec" id="en-corto">
+  <h2>¿Cómo reparto temas al azar?</h2>
+  <h2 lang="en">How do I randomly assign topics to students?</h2>
+  <p>Hacé la lista de temas con un número cada uno, y mostrala antes. Después sorteá el orden de toda la clase: a quien sale primero le toca el tema 1, a quien sale segundo, el 2.</p>
+  <p lang="en">Write the list of topics with a number each, and show it first. Then draw the order of the whole class: whoever comes out first gets topic 1, second gets topic 2.</p>
+</section>
+
+<section class="bl-paso" id="paso-1">
+  <div>
+    <span class="bl-n">1</span>
+    <h2>Numerá los temas, antes de sortear</h2>
+    <h2 lang="en">Number the topics before you draw</h2>
+    <p>Escribilos en la pizarra, cada uno con su número y su fecha. Que todos los vean y saquen una foto.</p>
+    <p lang="en">Write them on the board, each with its number and its date. Let everyone see them and take a photo.</p>
+    <p class="bl-dato">Si los numerás después, alguien va a pensar que acomodaste los difíciles.</p>
+    <p lang="en">If you number them afterwards, someone will think you moved the hard ones around.</p>
+  </div>
+  <div class="bl-escena tarde" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="22" y="32" width="436" height="270" rx="22"/><rect class="te-marco" x="22" y="20" width="436" height="270" rx="22"/><rect class="te-pizarra" x="36" y="34" width="408" height="242" rx="12"/>
+      <g class="fila" style="--i:0"><rect class="num" x="52" y="52" width="42" height="42" rx="12"/><text x="73" y="81" text-anchor="middle">1</text><text class="cla" x="110" y="81">Los volcanes</text><text lang="en">Volcanoes</text><text class="tiza" x="428" y="80" text-anchor="end">lunes</text><text lang="en">Monday</text></g>
+      <g class="fila" style="--i:1"><rect class="num" x="52" y="110" width="42" height="42" rx="12"/><text x="73" y="139" text-anchor="middle">2</text><text class="cla" x="110" y="139">El agua</text><text lang="en">Water</text><text class="tiza" x="428" y="138" text-anchor="end">lunes</text><text lang="en">Monday</text></g>
+      <g class="fila" style="--i:2"><rect class="num" x="52" y="168" width="42" height="42" rx="12"/><text x="73" y="197" text-anchor="middle">3</text><text class="cla" x="110" y="197">Los planetas</text><text lang="en">Planets</text><text class="tiza" x="428" y="196" text-anchor="end">martes</text><text lang="en">Tuesday</text></g>
+      <g class="fila" style="--i:3"><rect class="num" x="52" y="226" width="42" height="42" rx="12"/><text x="73" y="255" text-anchor="middle">4</text><text class="cla" x="110" y="255">Los mapas</text><text lang="en">Maps</text><text class="tiza" x="428" y="254" text-anchor="end">martes</text><text lang="en">Tuesday</text></g>
+      <dibujo-persona nombre="Ana" x="20" y="262" width="140" height="140"></dibujo-persona><dibujo-persona nombre="Hugo" x="170" y="262" width="140" height="140"></dibujo-persona><dibujo-persona nombre="Inés" x="320" y="262" width="140" height="140"></dibujo-persona>
+      <g class="foto"><dibujo-cosa cual="celular" x="262" y="296" width="96" height="96"></dibujo-cosa></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-2">
+  <div>
+    <span class="bl-n">2</span>
+    <h2>Sacá el orden de todos</h2>
+    <h2 lang="en">Draw the order of everyone</h2>
+    <p>Este botón abre Tinkazo con <b>Turnos</b> elegido. Pegá los nombres, uno en cada renglón, y sorteá. Salen todos, del primero al último.</p>
+    <p lang="en">This button opens Tinkazo with <b>Turns</b> selected. Paste the names, one on each line, and draw. Everyone comes out, from first to last.</p>
+    <a class="bl-tecla" data-a-la-herramienta href="/?modo=turnos#sortear">Sortear los turnos</a><a lang="en">Draw the turns</a>
+    <p class="bl-dato">Entrás con Google. Tus alumnos no necesitan nada.</p>
+    <p lang="en">You sign in with Google. Your students need nothing.</p>
+  </div>
+  <div class="bl-escena azul" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="50" y="34" width="380" height="350" rx="26"/><rect class="v" x="50" y="22" width="380" height="350" rx="26"/>
+      <text x="240" y="66" text-anchor="middle" style="font-size:27px">Turnos</text><text lang="en">Turns</text>
+      <g class="fila" style="--i:0"><rect class="num" x="72" y="92" width="50" height="50" rx="14"/><text x="97" y="126" text-anchor="middle">1</text><dibujo-persona nombre="Maya" x="136" y="84" width="64" height="64"></dibujo-persona><text x="214" y="126">Maya Cruz</text></g>
+      <g class="fila" style="--i:1"><rect class="num" x="72" y="162" width="50" height="50" rx="14"/><text x="97" y="196" text-anchor="middle">2</text><dibujo-persona nombre="Omar" x="136" y="154" width="64" height="64"></dibujo-persona><text x="214" y="196">Omar Ortiz</text></g>
+      <g class="fila" style="--i:2"><rect class="num" x="72" y="232" width="50" height="50" rx="14"/><text x="97" y="266" text-anchor="middle">3</text><dibujo-persona nombre="Sara" x="136" y="224" width="64" height="64"></dibujo-persona><text x="214" y="266">Sara Rojas</text></g>
+      <g class="fila" style="--i:3"><rect class="num" x="72" y="302" width="50" height="50" rx="14"/><text x="97" y="336" text-anchor="middle">4</text><dibujo-persona nombre="Hugo" x="136" y="294" width="64" height="64"></dibujo-persona><text x="214" y="336">Hugo Choque</text></g>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-paso" id="paso-3">
+  <div>
+    <span class="bl-n">3</span>
+    <h2>Copialo al lado de los temas</h2>
+    <h2 lang="en">Copy it next to the topics</h2>
+    <p>Tocá <b>Copiar el orden</b> y pegalo en tu planilla o en el grupo. Cada nombre cae en su fila: el 1 va con el tema 1, y así hasta el final.</p>
+    <p lang="en">Tap <b>Copy the order</b> and paste it in your sheet or in the group chat. Each name lands on its own row: number 1 goes with topic 1, and so on.</p>
+    <p class="bl-dato">Mandá también el enlace: cualquiera rehace el sorteo en su celular y le da el mismo orden.</p>
+    <p lang="en">Send the link too: anyone can redo the draw on their phone and get the same order.</p>
+  </div>
+  <div class="bl-escena rosa" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <rect class="canto" x="22" y="52" width="436" height="296" rx="22"/><rect class="v" x="22" y="40" width="436" height="296" rx="22"/><path class="cab" d="M22 62a22 22 0 0 1 22-22h392a22 22 0 0 1 22 22v34H22z"/>
+      <text class="cla te-rotulo" x="86" y="77">Nombre</text><text lang="en">Name</text><text class="cla te-rotulo" x="236" y="77">Tema</text><text lang="en">Topic</text>
+      <g><path class="raya" d="M34 96h412"/><text x="58" y="133" text-anchor="middle">1</text><g class="fila" style="--i:0"><text x="86" y="133">Maya</text></g><text x="236" y="133">Los volcanes</text><text lang="en">Volcanoes</text></g>
+      <g><path class="raya" d="M34 154h412"/><text x="58" y="191" text-anchor="middle">2</text><g class="fila" style="--i:1"><text x="86" y="191">Omar</text></g><text x="236" y="191">El agua</text><text lang="en">Water</text></g>
+      <g><path class="raya" d="M34 212h412"/><text x="58" y="249" text-anchor="middle">3</text><g class="fila" style="--i:2"><text x="86" y="249">Sara</text></g><text x="236" y="249">Los planetas</text><text lang="en">Planets</text></g>
+      <g><path class="raya" d="M34 270h412"/><text x="58" y="307" text-anchor="middle">4</text><g class="fila" style="--i:3"><text x="86" y="307">Hugo</text></g><text x="236" y="307">Los mapas</text><text lang="en">Maps</text></g>
+      <dibujo-llama pose="espera" x="296" y="218" width="190" height="190"></dibujo-llama>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-sec" id="cuentas">
+  <h2>¿Y si no hay un tema para cada uno?</h2>
+  <h2 lang="en">What if there are not enough topics?</h2>
+  <table class="bl-tabla tarjetas" role="table">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Lo que tenés</th><th lang="en">What you have</th><th role="columnheader" scope="col">Qué hacés</th><th lang="en">What to do</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th role="rowheader" scope="row">30 alumnos y 30 temas</th><th lang="en">30 students and 30 topics</th>
+        <td role="cell"><small class="bl-col">Qué hacés</small><small lang="en">What to do</small> <span>El turno es el tema.</span><span lang="en">The turn is the topic.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">30 alumnos y 6 temas</th><th lang="en">30 students and 6 topics</th>
+        <td role="cell"><small class="bl-col">Qué hacés</small><small lang="en">What to do</small> <span>Los turnos 1 al 5 van con el tema 1, del 6 al 10 con el tema 2, y así. Cada tema queda con cinco personas.</span><span lang="en">Turns 1 to 5 get topic 1, turns 6 to 10 get topic 2, and so on. Each topic ends up with five people.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Equipos que ya están armados</th><th lang="en">Teams that already exist</th>
+        <td role="cell"><small class="bl-col">Qué hacés</small><small lang="en">What to do</small> <span>Pegá los nombres de los equipos en vez de los de las personas.</span><span lang="en">Paste the names of the teams instead of the people.</span></td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Más temas que alumnos</th><th lang="en">More topics than students</th>
+        <td role="cell"><small class="bl-col">Qué hacés</small><small lang="en">What to do</small> <span>Los temas que sobran quedan afuera. Poné al final los que menos te importan.</span><span lang="en">The extra topics are left out. Put the ones you care about least at the end.</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="bl-sec te-hoja" id="hoja">
+  <div class="te-cabeza">
+    <div>
+      <h2>La hoja para imprimir</h2>
+      <h2 lang="en">The sheet to print</h2>
+      <p>Entran 30 turnos, con lugar para el nombre, el tema y la fecha. Llenala con la clase mirando y pegala en la pared.</p>
+      <p lang="en">It holds 30 turns, with room for the name, the topic and the date. Fill it in with the class watching and put it up on the wall.</p>
+      <button type="button" class="bl-boton" data-imprimir>Imprimir la hoja</button><button lang="en">Print the sheet</button>
+    </div>
+    <figure class="bl-foto"><img src="/blog/hoja-de-turnos.webp" srcset="/blog/hoja-de-turnos-640.webp 640w, /blog/hoja-de-turnos.webp 1200w" sizes="(max-width: 899px) 94vw, 600px" width="1200" height="800" loading="lazy" decoding="async" alt="La hoja de turnos impresa, llena a mano con el nombre, el tema y la fecha de cada uno"></figure>
+    <figure lang="en"><img src="/blog/turn-sheet.webp" srcset="/blog/turn-sheet-640.webp 640w, /blog/turn-sheet.webp 1200w" sizes="(max-width: 899px) 94vw, 600px" width="1200" height="800" loading="lazy" decoding="async" alt="The printed turn sheet, filled in by hand with the name, topic and date for each person"></figure>
+  </div>
+  <article class="te-papel">
+    <h3>Quién, con qué tema y cuándo</h3>
+    <h3 lang="en">Who, on what, and when</h3>
+    <div class="te-datos"><span>Clase</span><span lang="en">Class</span><span>Fecha del sorteo</span><span lang="en">Date of the draw</span></div>
+    <table>
+      <thead><tr><th scope="col">Turno</th><th lang="en">Turn</th><th scope="col">Nombre</th><th lang="en">Name</th><th scope="col">Tema</th><th lang="en">Topic</th><th scope="col">Fecha</th><th lang="en">Date</th></tr></thead>
+      <tbody><tr><th scope="row">1</th><td></td><td></td><td></td></tr><tr><th scope="row">2</th><td></td><td></td><td></td></tr><tr><th scope="row">3</th><td></td><td></td><td></td></tr><tr><th scope="row">4</th><td></td><td></td><td></td></tr><tr><th scope="row">5</th><td></td><td></td><td></td></tr><tr><th scope="row">6</th><td></td><td></td><td></td></tr><tr><th scope="row">7</th><td></td><td></td><td></td></tr><tr><th scope="row">8</th><td></td><td></td><td></td></tr><tr><th scope="row">9</th><td></td><td></td><td></td></tr><tr><th scope="row">10</th><td></td><td></td><td></td></tr><tr><th scope="row">11</th><td></td><td></td><td></td></tr><tr><th scope="row">12</th><td></td><td></td><td></td></tr><tr><th scope="row">13</th><td></td><td></td><td></td></tr><tr><th scope="row">14</th><td></td><td></td><td></td></tr><tr><th scope="row">15</th><td></td><td></td><td></td></tr><tr><th scope="row">16</th><td></td><td></td><td></td></tr><tr><th scope="row">17</th><td></td><td></td><td></td></tr><tr><th scope="row">18</th><td></td><td></td><td></td></tr><tr><th scope="row">19</th><td></td><td></td><td></td></tr><tr><th scope="row">20</th><td></td><td></td><td></td></tr><tr><th scope="row">21</th><td></td><td></td><td></td></tr><tr><th scope="row">22</th><td></td><td></td><td></td></tr><tr><th scope="row">23</th><td></td><td></td><td></td></tr><tr><th scope="row">24</th><td></td><td></td><td></td></tr><tr><th scope="row">25</th><td></td><td></td><td></td></tr><tr><th scope="row">26</th><td></td><td></td><td></td></tr><tr><th scope="row">27</th><td></td><td></td><td></td></tr><tr><th scope="row">28</th><td></td><td></td><td></td></tr><tr><th scope="row">29</th><td></td><td></td><td></td></tr><tr><th scope="row">30</th><td></td><td></td><td></td></tr></tbody>
+    </table>
+    <small>tinkazo.app</small>
+  </article>
+</section>
+
+<section class="bl-paso" id="a-mano">
+  <div>
+    <h2>Sin pantalla: dos bolsas</h2>
+    <h2 lang="en">No screen: two bags</h2>
+    <ol class="bl-numeros">
+      <li><span>En una bolsa van los nombres. En la otra, los números de los temas.</span><span lang="en">Names go in one bag. Topic numbers go in the other.</span></li>
+      <li><span>Contá los papelitos en voz alta: tiene que haber uno por persona y uno por tema.</span><span lang="en">Count the slips out loud: one per person and one per topic.</span></li>
+      <li><span>Un alumno saca un nombre y otro saca un número. Se leen y se anotan.</span><span lang="en">One student picks a name and another picks a number. Read them out and write them down.</span></li>
+      <li><span>Lo que ya salió no vuelve a la bolsa.</span><span lang="en">What came out does not go back in the bag.</span></li>
+    </ol>
+    <a class="bl-boton" href="/blog/tombola-con-nombres#papelitos">Imprimir los papelitos</a><a lang="en">Print the slips</a>
+  </div>
+  <div class="bl-escena selva" data-escena aria-hidden="true"><dibujo-paisaje></dibujo-paisaje>
+    <svg viewBox="0 0 480 400">
+      <g class="sale" style="--i:0"><g transform="rotate(-7 130 66)"><rect x="62" y="40" width="136" height="60" rx="12" fill="#cdbd9f"/><rect class="v" x="62" y="34" width="136" height="60" rx="12"/><text x="130" y="73" text-anchor="middle" style="font-size:27px">Sara</text></g></g>
+      <g class="sale" style="--i:1"><g transform="rotate(6 354 66)"><rect x="310" y="40" width="88" height="60" rx="12" fill="#cdbd9f"/><rect class="v" x="310" y="34" width="88" height="60" rx="12"/><text x="354" y="75" text-anchor="middle" style="font-size:33px">4</text></g></g>
+      <dibujo-cosa cual="bolsa" x="16" y="92" width="226" height="226"></dibujo-cosa><dibujo-cosa cual="bolsa" x="240" y="92" width="226" height="226"></dibujo-cosa>
+      <rect x="48" y="322" width="162" height="50" rx="14" fill="#171126"/><text class="cla" x="129" y="355" text-anchor="middle">Nombres</text><text lang="en">Names</text>
+      <rect x="272" y="322" width="162" height="50" rx="14" fill="#171126"/><text class="cla" x="353" y="355" text-anchor="middle">Números</text><text lang="en">Numbers</text>
+    </svg>
+  </div>
+</section>
+
+<section class="bl-sec" id="para-que-mas">
+  <h2>Sirve para todo lo que se reparte</h2>
+  <h2 lang="en">It works for anything you hand out</h2>
+  <ul class="bl-fichas te-reparte">
+    <li><img class="jug" src="/premios/colores.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Colores</h3><h3 lang="en">Colors</h3><p>Rojo es el 1, azul el 2. Cada mesa sabe el suyo sin discutir.</p><p lang="en">Red is 1, blue is 2. Each table gets its own with no arguing.</p></li>
+    <li><img class="jug" src="/premios/planta.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Tareas</h3><h3 lang="en">Chores</h3><p>Quién riega, quién borra la pizarra, quién lleva la lista. Una vez por semana.</p><p lang="en">Who waters the plants, who cleans the board, who takes attendance. Once a week.</p></li>
+    <li><img class="jug" src="/premios/reloj.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Guardias y turnos</h3><h3 lang="en">Shifts</h3><p>En el trabajo o en el edificio, el orden queda anotado y nadie lo eligió.</p><p lang="en">At work or in your building, the order is on record and nobody chose it.</p></li>
+    <li><img class="jug" src="/premios/parlante.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Quién habla primero</h3><h3 lang="en">Who speaks first</h3><p>En una reunión o un debate, para que no empiece siempre la misma persona.</p><p lang="en">In a meeting or a debate, so the same person does not always start.</p></li>
+  </ul>
+</section>
+
+<section class="bl-dudas" id="preguntas">
+  <h2>Lo que te van a decir</h2>
+  <h2 lang="en">What they will say</h2>
+  <ul>
+    <li><img class="jug" src="/premios/libro.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>Me tocó el tema más difícil</h3><h3 lang="en">I got the hardest topic</h3><p>Todos tenían la misma suerte de sacarlo. Por eso los temas se muestran antes de sortear.</p><p lang="en">Everyone had the same chance of getting it. That is why the topics are shown before the draw.</p></li>
+    <li><img class="jug" src="/premios/medias.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Puedo cambiar con alguien?</h3><h3 lang="en">Can I swap with someone?</h3><p>Decidilo antes. Queda bien si los dos están de acuerdo y lo avisan hasta un día fijo.</p><p lang="en">Decide it beforehand. It works well if both agree and tell you by a set day.</p></li>
+    <li><dibujo-cosa cual="silla"></dibujo-cosa><h3>Hoy falté</h3><h3 lang="en">I was not here today</h3><p>Dejá su nombre en la lista. Le toca un turno como a todos, y el enlace se lo muestra.</p><p lang="en">Leave their name on the list. They get a turn like everyone else, and the link shows it to them.</p></li>
+    <li><dibujo-cosa cual="candado"></dibujo-cosa><h3>¿Se publican los nombres?</h3><h3 lang="en">Are the names published?</h3><p>No. Pero quien tenga el enlace ve la lista. Con el nombre y la inicial alcanza, y que el enlace no salga de la clase.</p><p lang="en">No. But whoever has the link sees the list. A first name and an initial are enough, and keep the link inside the class.</p></li>
+    <li><dibujo-cosa cual="lista"></dibujo-cosa><h3>¿Cuántos entran?</h3><h3 lang="en">How many fit?</h3><p>Hasta 200 con la ruleta. En el modo Prueba, hasta 32.</p><p lang="en">Up to 200 with the wheel. In Test mode, up to 32.</p></li>
+    <li><img class="jug" src="/premios/efectivo.webp" width="256" height="256" loading="lazy" decoding="async" alt=""><h3>¿Cuánto cuesta?</h3><h3 lang="en">How much does it cost?</h3><p>La hoja es gratis. Quien organiza tiene sorteos gratis cada mes, y participar es gratis siempre.</p><p lang="en">The sheet is free. Organizers get free draws every month, and taking part is always free.</p><a class="bl-boton" href="/precios.html">Ver los precios</a><a lang="en">See the prices</a></li>
+  </ul>
+</section>
+
+<section class="bl-mundo" id="cierre" data-escena>
+  <dibujo-paisaje></dibujo-paisaje>
+  <h2>Que empiece quien le toque</h2>
+  <h2 lang="en">Let the first one start</h2>
+  <p>Pegá los nombres y en unos minutos está repartido.</p>
+  <p lang="en">Paste the names, and in a few minutes it is settled.</p>
+  <div class="bl-gente" aria-hidden="true">
+    <span class="otra" style="--i:0"><dibujo-persona nombre="Hugo"></dibujo-persona></span>
+    <span style="--i:1"><dibujo-persona nombre="Yola" gesto="saluda"></dibujo-persona></span>
+    <span class="bl-llama"><dibujo-llama pose="saluda"></dibujo-llama></span>
+    <span style="--i:2"><dibujo-persona nombre="Paula" gesto="saluda"></dibujo-persona></span>
+    <span class="otra" style="--i:3"><dibujo-persona nombre="Ana"></dibujo-persona></span>
+  </div>
+  <a class="bl-tecla" data-a-la-herramienta href="/?modo=turnos#sortear">Sortear los turnos</a><a lang="en">Draw the turns</a>
+</section>

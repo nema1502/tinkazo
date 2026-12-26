@@ -1,0 +1,43 @@
+// Dónde se copia el orden: en Más y en el comprobante.
+import { GENTE, arrancar, dormir, s } from "./base.mjs";
+const nav = await arrancar();
+const nombres = (bs) => JSON.stringify(bs.map((b) => (typeof b === "string" ? b : b.dice ?? b.t ?? b)));
+const CAJA = "(() => { window.__copiado = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copiado = t; } } }); return 1; })()";
+let mal = 0;
+for (const [idioma, aparato] of [["es", "compu"], ["en", "suyo"]]) try {
+  const q = await nav.persona(`c-${idioma}`, { aparato, idioma });
+  await q.herramienta({ extra: "&modo=turnos" });
+  await q.entrar();
+  await q.cargar([...GENTE, "Abel Rios", "Bruno Lima", "Celia Duran", "Dora Pinto", "Elio Ramos", "Flor Vargas"]);
+  await q.sortear();
+  await q.verElJuego(240);
+  await q.esperar("Más en el resultado", "[...document.querySelectorAll('.sg button')].some((b) => /^(Más|More)$/.test(b.innerText.trim()) && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }))", 280);
+  await dormir(1500);
+  await q.valor(CAJA);
+  await q.toca(/(Más|More)$/);
+  await dormir(900);
+  await q.foto(`tres-${idioma}-1-mas`);
+  console.log(s(), idioma, "Copiar de Más:", JSON.stringify(await q.tocar(/\|(Copiar|Copy)\b/)));
+  await dormir(1200);
+  console.log("  dejó:", JSON.stringify(await q.valor("window.__copiado")).replace(/#[^"\\ ]+/g, "#..."));
+  await q.tecla("Escape");
+  await dormir(700);
+  if (await q.valor("!!document.querySelector('.sg')?.checkVisibility()")) await q.tocar(/Volver a la página|Back to the page/);
+  await dormir(1800);
+  const comprobar = await q.valor("[...document.querySelectorAll('a')].filter((a) => a.checkVisibility() && /^(Comprobar|Check it)/.test(a.innerText.trim())).map((a) => a.href)[0] ?? ''");
+  console.log(s(), "Comprobar lleva a", comprobar.replace(/#.*/, "#..."));
+  const otra = await q.otraPestana(`verificar-${idioma}`);
+  await otra.ir(comprobar, 6000);
+  await otra.llega("[...document.querySelectorAll('[data-copiar-orden]')].some((e) => e.checkVisibility())", 60);
+  await otra.foto(`tres-${idioma}-2-comprobante`);
+  console.log(s(), nombres(await otra.botones()));
+  await otra.valor(CAJA);
+  const t = await otra.tocar("[data-copiar-orden]");
+  await dormir(700);
+  await otra.foto(`tres-${idioma}-3-copiado`);
+  const c = await otra.valor("window.__copiado");
+  console.log(s(), "Copiar el orden:", JSON.stringify(t), "renglones:", c === null ? null : c.split("\n").length, JSON.stringify(c));
+} catch (e) { mal = 1; console.log(s(), "MAL", e.message); }
+console.log("roto:", JSON.stringify(nav.roto(), null, 1));
+await nav.cerrar();
+process.exit(mal);
