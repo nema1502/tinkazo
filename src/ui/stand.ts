@@ -127,8 +127,9 @@ export function entrarAlStand(): void {
   marcarStand(true);
   history.replaceState(null, "", `${location.pathname}${location.search}#sortear`);
   dispatchEvent(new HashChangeEvent("hashchange"));
-  // El cuadro empieza vacío: en un stand se escribe lo de quienes están ahí.
-  setList("");
+  // El cuadro empieza vacío: en un stand se escribe lo de quienes están ahí. Solo vuelve la lista de un stand que se terminó al
+  // llegar desde otra página (`vinoDeOtraPagina`).
+  setList(leerCuadro());
   montar();
   scrollTo(0, 0);
   medirCabecera();
@@ -401,9 +402,12 @@ const CLAVE_CUADRO = "tinkazo.stand-cuadro";
 
 /** Al irse la página en el modo stand, guarda lo que hay en el cuadro. */
 function guardarCuadro(): void {
-  if (!enStand()) return;
+  if (enStand()) dejarCuadro($<HTMLTextAreaElement>("ta").value);
+}
+
+function dejarCuadro(lista: string): void {
   try {
-    sessionStorage.setItem(CLAVE_CUADRO, $<HTMLTextAreaElement>("ta").value);
+    sessionStorage.setItem(CLAVE_CUADRO, lista);
   } catch {
     /* sin almacenamiento, la lista dura lo que la página */
   }
@@ -417,6 +421,25 @@ function leerCuadro(): string {
     return texto;
   } catch {
     return "";
+  }
+}
+
+/** Las direcciones de la herramienta: pasar de una a otra es seguir en ella. */
+const LA_HERRAMIENTA = new Set(["/", "/index.html", "/en", "/en/"]);
+
+/**
+ * Si a esta página se llegó tocando un enlace en otra del sitio (una guía, los precios). El modo queda en la pestaña, así que quien
+ * probó con sus nombres y después toca Poner los nombres seguía en rondas de ejemplo sin saberlo (#780). Recargar, volver atrás y
+ * moverse adentro de la herramienta no cuentan: ahí el stand sigue.
+ */
+function vinoDeOtraPagina(): boolean {
+  try {
+    const [como] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (como?.type !== "navigate" || !document.referrer) return false;
+    const antes = new URL(document.referrer);
+    return antes.origin === location.origin && !LA_HERRAMIENTA.has(antes.pathname);
+  } catch {
+    return false;
   }
 }
 
@@ -475,7 +498,8 @@ export function initStand(): void {
     rotularFin();
   });
   // El atajo `?stand`: entra al modo y se borra de la dirección. Si ya estaba adentro, sigue como en una recarga.
-  if (pidioElAtajo()) {
+  const conAtajo = pidioElAtajo();
+  if (conAtajo) {
     const yaEstaba = enStand();
     borrarElAtajo();
     if (!yaEstaba) {
@@ -485,7 +509,8 @@ export function initStand(): void {
   }
   // Al cargar: si se recargó en la herramienta durante el modo stand, sigue; si no, se termina.
   if (!enStand()) return;
-  if (location.hash === "#sortear" && !params.has("demo") && !app.frozen) {
+  const deOtraPagina = !conAtajo && vinoDeOtraPagina();
+  if (location.hash === "#sortear" && !params.has("demo") && !app.frozen && !deOtraPagina) {
     if (cuadro.trim() && !$<HTMLTextAreaElement>("ta").value.trim()) setList(cuadro);
     montar();
     return;
@@ -493,6 +518,8 @@ export function initStand(): void {
   // El stand se termina: lo que se estaba armando vuelve, en el mismo orden que al arrancar la página (`main.ts`).
   // Con la demo o un sello esperando no repone nada: `reponerBorrador` no pisa una lista ni un sello.
   marcarStand(false);
+  // Los nombres del stand no pasan solos al sorteo. Quedan para esta pestaña, por si quien atiende vuelve a entrar.
+  if (deOtraPagina) dejarCuadro(cuadro);
   ponerModoTurnos(false);
   reponerBorrador();
   abrirConElModoPedido();
