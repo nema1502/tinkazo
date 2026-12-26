@@ -12,6 +12,7 @@
 .s-escucha :is(.nota a, button):active { transform: translateY(5px); box-shadow: none; }
 .s-escucha .parar { flex: none; background: #ff5cb3; color: #191919; box-shadow: 0 6px 0 var(--s-canto-tecla); font-size: 20px; font-weight: 900; }
 .s-escucha .estado { min-height: 1.5em; font-weight: 800; }
+.s-escucha .estado small { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; }
 .s-escucha :is(.aviso-sin-audio, .aviso-votos) { margin-top: 10px; color: var(--aviso); font-weight: 700; }
 .s-escucha .aviso-votos:empty { display: none; }
 .s-escucha .grupo { margin: 56px 0 0; font-size: 27px; font-weight: 900; letter-spacing: -.03em; }

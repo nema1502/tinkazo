@@ -1,0 +1,43 @@
+import type { RitmoId } from "./elegidos";
+import { duraLaMuestra, muestraPorPartes } from "./muestra";
+
+/**
+ * La muestra de un ritmo, en vivo: suena apenas se toca, igual que en un juego, y lo que sigue se arma mientras suena.
+ * Antes se armaba entera antes de la primera nota. En un celular lento, o cuidando la batería, eso era esperar en silencio.
+ */
+
+/** Lo que se arma en el toque, y con cuánto de adelanto se sigue, en segundos: alcanza aunque el celular se trabe o la página quede atrás. */
+const PRIMERO = 0.6, ADELANTO = 3;
+/** Cada cuánto se suma lo que viene, y cuánto se espera a que arranque el parlante, en ms. */
+const CADA_MS = 150, ARRANCA_EN_MS = 5000;
+
+/** `suena`: el parlante arrancó de verdad. `termino`: se oyó entera. `mudo`: el navegador no la dejó arrancar. */
+export type AvisoEnVivo = "suena" | "termino" | "mudo";
+
+/**
+ * Toca la muestra en un contexto recién creado, que empieza en cero, y avisa cómo va. Devuelve cómo cortarla: cierra el contexto y con
+ * él calla todo. Al terminar, o si queda muda, se cierra sola.
+ */
+export function tocarEnVivo(ctx: AudioContext, id: RitmoId, avisar: (a: AvisoEnVivo) => void): () => void {
+  const sumar = muestraPorPartes(ctx, id), dura = duraLaMuestra(id);
+  let arranco = false, esperado = 0, cortada = false;
+  const cortar = (): void => {
+    if (cortada) return;
+    cortada = true;
+    clearInterval(reloj);
+    void ctx.close()?.catch(() => undefined);
+  };
+  const reloj = setInterval(() => {
+    const t = ctx.currentTime;
+    if (t >= dura || (!arranco && t === 0 && (esperado += CADA_MS) >= ARRANCA_EN_MS)) {
+      cortar();
+      return avisar(t > 0 ? "termino" : "mudo");
+    }
+    sumar(t + ADELANTO);
+    if (arranco || t === 0) return;
+    arranco = true;
+    avisar("suena");
+  }, CADA_MS);
+  sumar(PRIMERO);
+  return cortar;
+}

@@ -17,7 +17,8 @@ import {
 } from "../music";
 import { reanudarSiHaceFalta } from "../sound";
 import type { RitmoId } from "../ritmos/elegidos";
-import { armarMuestra, duraLaMuestra } from "../ritmos/muestra";
+import { tocarEnVivo } from "../ritmos/en-vivo";
+import { sonarAunEnSilencio } from "../ritmos/silencio";
 import { seccionDeRitmos } from "./escucha-ritmos";
 import { conMotivo, conVoto, guardarRegistro, leerRegistro, registroEnTexto, type VotoDeRitmo } from "./escucha-registro";
 import { mandarTexto } from "./mandar";
@@ -177,14 +178,9 @@ export async function renderizarFase(fase: FaseDeEscucha, id: IdentidadDelJuego)
   }
 }
 
-/** Arma la muestra de un ritmo, la misma que mide `scripts/audit-ritmos.mjs`. `null` si este navegador no sabe. */
-export async function renderizarRitmo(r: RitmoId): Promise<AudioBuffer | null> {
-  const Offline = (window as unknown as { OfflineAudioContext?: typeof OfflineAudioContext }).OfflineAudioContext;
-  if (!Offline) return null;
-  return armarMuestra(new Offline(2, Math.ceil(44100 * duraLaMuestra(r)), 44100), r);
-}
-
 let suenaAhora: AudioBufferSourceNode | null = null;
+/** El ritmo que suena en vivo, en su propio contexto, y cómo cortarlo. */
+let enVivo: { ctx: AudioContext; cortar: () => void } | null = null;
 /** Qué hacer cuando la pieza que suena termina sola. */
 let alCallar: (() => void) | null = null;
 
@@ -197,12 +193,19 @@ let contextoDeEscucha: AudioContext | null = null;
  * sabe de audio.
  */
 export function prepararContextoDeEscucha(): AudioContext | null {
+  return (contextoDeEscucha = contextoListo(contextoDeEscucha));
+}
+
+/** Ese contexto, o uno nuevo si no hay, sonando desde este toque. */
+function contextoListo(ctx: AudioContext | null): AudioContext | null {
   try {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
-    if (!contextoDeEscucha) contextoDeEscucha = new Ctor();
-    reanudarSiHaceFalta(contextoDeEscucha);
-    return contextoDeEscucha;
+    sonarAunEnSilencio();
+    // Acá se escucha y nada más: con más margen, un celular cargado no cruje.
+    const listo = ctx ?? new Ctor({ latencyHint: "playback" });
+    reanudarSiHaceFalta(listo);
+    return listo;
   } catch {
     return null;
   }
@@ -210,6 +213,8 @@ export function prepararContextoDeEscucha(): AudioContext | null {
 
 /** Corta la pieza que suena y suelta su nodo. */
 export function pararSonido(): void {
+  enVivo?.cortar();
+  enVivo = null;
   const src = suenaAhora;
   suenaAhora = null;
   if (!src) return;
@@ -293,6 +298,26 @@ export async function pedirPieza(
   dep: DependenciasDelPedido = { render: renderizarFase, sonar: hacerSonar },
 ): Promise<void> {
   await pedirSonido(() => dep.render(fase, id), alEstado, dep.sonar);
+}
+
+/** Toca un ritmo desde el mismo toque, sin armar nada antes. Corta lo que sonaba y cancela lo que se estaba armando. */
+export function tocarRitmo(r: RitmoId, alEstado: (e: EstadoDelPedido) => void): void {
+  const mia = ++ultimaPeticion;
+  pararSonido();
+  alEstado("preparando");
+  const ctx = contextoListo(null);
+  if (!ctx) return alEstado("fallo");
+  try {
+    const cortar = tocarEnVivo(ctx, r, (aviso) => {
+      if (mia !== ultimaPeticion) return;
+      if (aviso !== "suena") enVivo = null;
+      alEstado(aviso === "mudo" ? "fallo" : "listo");
+    });
+    enVivo = { ctx, cortar };
+  } catch {
+    void ctx.close()?.catch(() => undefined);
+    alEstado("fallo");
+  }
 }
 
 /** Corta lo que suena y cancela lo que todavía se está armando. */
@@ -476,8 +501,10 @@ export function montarEscucha(doc: Document): void {
   // Cómo se llama lo último que se tocó, para que la barra diga qué se está armando y qué suena.
   let nombre = "";
   const estado = (e: EstadoDelPedido): void => {
-    const p = doc.getElementById("estado-escucha"), boton = doc.querySelector<HTMLButtonElement>(".barra .parar"), suena = e === "listo" && suenaAhora !== null;
+    const p = doc.getElementById("estado-escucha"), boton = doc.querySelector<HTMLButtonElement>(".barra .parar"), suena = e === "listo" && (suenaAhora ?? enVivo) !== null;
     if (p) p.textContent = e === "preparando" ? `${texto(lang, "armando")} ${nombre}...` : e === "fallo" ? `${nombre}: ${texto(lang, "escuchaNoArmo")}` : suena ? `${texto(lang, "suena")} ${nombre}` : "";
+    // Que la página suene no quiere decir que se oiga: con el volumen en cero no hay forma de saberlo desde acá.
+    if (p && suena) p.append(Object.assign(doc.createElement("small"), { textContent: texto(lang, "noSeOye") }));
     if (boton) boton.disabled = e !== "preparando" && !suena;
     if (p?.parentElement) p.parentElement.dataset.estado = e === "listo" && !suena ? "nada" : e;
   };
@@ -501,9 +528,8 @@ export function montarEscucha(doc: Document): void {
     ritmos: {
       votos: registro,
       escuchar: (r) => {
-        prepararContextoDeEscucha();
         nombre = RITMOS_ESCUCHA[r].nombre;
-        void pedirSonido(() => renderizarRitmo(r), estado);
+        tocarRitmo(r, estado);
       },
       votar: (ritmo, va) => anotar(conVoto(registro, { ritmo, va, cuando: new Date().toISOString() })),
       decirPorQue: (ritmo, motivo) => anotar(conMotivo(registro, ritmo, motivo)),
@@ -525,7 +551,7 @@ export function montarEscucha(doc: Document): void {
   // Al irse de la página la pieza se corta. Al volver a la vista, el contexto que el teléfono cortó se reanuda.
   window.addEventListener("pagehide", () => pararPieza(estado));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && contextoDeEscucha) reanudarSiHaceFalta(contextoDeEscucha);
+    if (document.visibilityState === "visible") for (const c of [contextoDeEscucha, enVivo?.ctx]) if (c) reanudarSiHaceFalta(c);
   });
 }
 

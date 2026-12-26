@@ -4,6 +4,7 @@ import { musicaPorAhora } from "../music";
 import { silenciarPorAhora } from "../sound";
 import { RITMOS_ESCUCHA, texto } from "../ui/escucha-textos";
 import { prepararRitmo, ritmoPedido } from "./eleccion";
+import { sonarAunEnSilencio } from "./silencio";
 import "./en-el-juego.css";
 
 /**
@@ -46,6 +47,7 @@ export async function esperarElToque(): Promise<void> {
   await new Promise<void>((sigue) => {
     boton.addEventListener("click", () => {
       // Quien toca quiere oírlo, aunque tenga apagado el sonido o la música. Vale para este ejemplo, y en el mismo toque: después un iPhone no deja.
+      sonarAunEnSilencio();
       musicaPorAhora();
       silenciarPorAhora(false);
       const musica = document.getElementById("btn-music");
