@@ -800,7 +800,7 @@ describe("quien firma", () => {
     const tinkazo = await conectar({ signer: { getAddress: () => ({ address: llave.publicKey() }), signTransaction: async () => no() } });
     const e = await falla(tinkazo.seal(PEDIDO));
     expect(e).toMatchObject({ code: "signer-failed", message: "The signer did not sign.", details: { reason: "not-signed" }, cause: { message: "User declined access" } });
-    expect(e.fix).toContain("Nothing was sent");
+    expect(e.fix).toContain("Nothing was sealed, so it can be asked for again");
     expect(mandadas()).toBe(0);
   });
 
@@ -815,7 +815,7 @@ describe("quien firma", () => {
     expect(e).toMatchObject({ code: "signer-failed", details: { id: "1", reason: "not-signed" }, cause: { message: "User declined access" } });
     expect(e.fix).toContain("do not seal it again");
     expect(e.fix).toContain("call draw() again");
-    expect(e.fix).not.toContain("Nothing was sent");
+    expect(e.fix).not.toContain("Nothing was se");
     firma = true;
     expect((await sealed.draw()).winners).toHaveLength(3);
     expect(red.sorteos).toHaveLength(1);

@@ -11,7 +11,7 @@ A button for any web page. Next to whoever won, people tap **Check it** and see,
 
 While it looks, each of the four lines says so. The ticks come with the result, and only on what the result confirms: the list was saved before, the number is public, the math gives these names, the network has it.
 
-It also looks for another draw with the same list, which is how someone could repeat a draw until the right person wins. If there is one, or if it could not look, it says so and never shows the four ticks.
+It also looks for another draw with the same list, which is how someone could repeat a draw until the right person wins. If there is one, if it could not look, or if the list has codes instead of names, it says so and never shows the four ticks. Codes are new in every draw, so there nobody can tell if the same people were in another one.
 
 ## Put it on your page
 
@@ -68,6 +68,7 @@ document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status,
 | `yes` | There is another one. **Do not show it as if everything were fine** |
 | `not-in-latest` | There is no other among the latest 2000. Older ones were not looked at |
 | `not-looked` | It could not look, or `status` is not `valid` |
+| `coded` | The list has codes instead of names and there is no other with the same codes. **It does not mean that these people were in one draw only** |
 | `sample` | It is the sample list of the site, which anyone saves when trying it |
 
 If the link cannot be read, or the second file does not load, nothing was checked and there is no event.

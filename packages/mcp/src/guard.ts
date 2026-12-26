@@ -1,5 +1,5 @@
 import { nameKey } from "../../../src/ui/csv";
-import { formOf, peopleInCommon, personKey, type PersonName } from "../../sdk/src/person";
+import { formOf, isAmong, peopleInCommon, personKey, type PersonName } from "../../sdk/src/person";
 import { badOption, problem } from "./problems";
 
 /**
@@ -38,8 +38,23 @@ export interface Before {
   readonly stranger?: boolean;
 }
 
+/** Una lista que ya se sorteó. Con `here`, su sorteo se hizo o se retomó en esta sesión. Si no, se lo vio en la red. */
+interface Known extends Crowd {
+  rows: ReadonlySet<string>;
+  draws: readonly Before[];
+  readonly here: boolean;
+  /** La huella, si se la vio en la red. */
+  readonly list?: string;
+}
+
 /** Cuántas veces se sella la misma lista sin que lo apruebe la persona. */
 export const MAX_SAME_LIST = 1;
+/** Con tantas personas que vuelven, es la misma gente aunque venga con mucha otra: el relleno no cuesta nada. */
+const MANY_AGAIN = 5;
+/** Con menos, cada quien puede estar en dos sorteos de una sesión. En el tercero ya se lo está buscando. */
+const MOST_APART = 2;
+/** Cuántas veces dice que no la persona a sorteos donde vuelve alguien, antes de que no se le pregunte más por esa gente. */
+export const MOST_REFUSED = 2;
 /** Cuántos sorteos entran en una sesión, aprobados o no. */
 export const MAX_DRAWS = 10;
 const MIN_REASON = 8;
@@ -68,14 +83,42 @@ export function visibleText(text: unknown, option: string): string {
 /** Lo mismo con lo que llega de la red o de un archivo, que lo pudo escribir cualquiera: se le saca y se sigue. */
 export const plain = (text: string): string => text.replace(/\s+/g, " ").replace(HIDDEN, "").trim();
 
-const halfOrMore = (common: number, a: number, b: number): boolean => common > 0 && common * 2 >= Math.min(a, b);
+type Enough = (common: number, a: number, b: number) => boolean;
+const half = (common: number, of: number): boolean => common > 0 && common * 2 >= of;
+const meet = (a: Crowd, b: Crowd, enough: Enough): boolean =>
+  enough([...a.rows].filter((r) => b.rows.has(r)).length, a.rows.size, b.rows.size) || enough(peopleInCommon(a.names, b.names), a.names.length, b.names.length);
 
-/** Si dos listas son la misma gente: coinciden en la mitad o más de la más corta. */
-export const sameCrowd = (a: Crowd, b: Crowd): boolean =>
-  halfOrMore([...a.rows].filter((r) => b.rows.has(r)).length, a.rows.size, b.rows.size) || halfOrMore(peopleInCommon(a.names, b.names), a.names.length, b.names.length);
+/** Si dos listas son la misma gente: vuelven varias personas, o la mitad o más de la lista más corta. Alcanza para preguntar. */
+export const sameCrowd = (a: Crowd, b: Crowd): boolean => meet(a, b, (common, x, y) => common >= MANY_AGAIN || half(common, Math.min(x, y)));
+
+/** Un pedido que espera o que ya tuvo un no: entre quiénes, y quiénes de ellos ya estaban en los sorteos por los que se preguntó. */
+export interface Asked {
+  readonly crowd: Crowd;
+  readonly again: Crowd;
+}
+
+/**
+ * Si dos pedidos son el mismo, para que un no valga también para el que sigue: comparten la mitad de la lista más corta. Con unas pocas
+ * personas en común no alcanza: sería contestar por la persona sobre otro grupo, por el que nadie le preguntó.
+ */
+export const sameAsk = (a: Asked, b: Asked): boolean => meet(a.crowd, b.crowd, (common, x, y) => half(common, Math.min(x, y)));
+
+/**
+ * Si en los dos pedidos vuelve alguien en común. Mirando las listas no se distingue otro evento de la misma gente con otro relleno, así que
+ * se pregunta aparte, y esto pone el tope: con relleno nuevo cada vez se podía insistir hasta que dijera que sí por cansancio.
+ */
+export const someoneAgain = (a: Asked, b: Asked): boolean => meet(a.again, b.again, (common) => common > 0);
+
+/**
+ * Si un no alcanza a una lista por la que no habría que preguntar: es casi la misma de aquel pedido, y sigue alguien de los que ya habían
+ * estado en un sorteo. Sin ninguno de ellos es gente que nunca estuvo en un sorteo, y sacarlos es justo lo que se hace después de un no.
+ */
+export const reaches = (no: Asked, crowd: Crowd): boolean => sameAsk(no, { crowd, again: crowd }) && someoneAgain(no, { crowd, again: crowd });
 
 export class RepeatGuard {
-  private readonly past: PastDraw[] = [];
+  private readonly past: Known[] = [];
+  /** De cada sorteo, los de antes que son entre la misma gente. Se compara una vez, al anotarlo: hacerlo por cada nombre trababa el programa. */
+  private readonly alike = new Map<Known, ReadonlySet<Known>>();
   private readonly asked = new Set<string>();
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -89,29 +132,84 @@ export class RepeatGuard {
   }
 
   /**
-   * Los sorteos que ya se hicieron entre esta gente. Es la misma gente si coincide en la mitad o más de la lista más corta: así no
-   * sirve cambiar un nombre, sumar a alguien o partir la lista. `elsewhere` son los sellos de esta lista exacta que ya están en la red.
+   * Los sorteos que ya se hicieron entre esta gente (`sameCrowd`): así no sirve cambiar un nombre, sumar a alguien o partir la lista. Y los
+   * de quien ya estuvo en dos, aunque el resto sea siempre otra gente: así no sirve rellenar. `elsewhere` son los sellos de esta lista exacta que ya están en la red.
    */
   before(crowd: Crowd, elsewhere: readonly Before[]): Before[] {
     const found = new Map<string, Before>();
-    for (const p of this.past) if (sameCrowd(crowd, p)) found.set(p.id, { id: p.id, what: p.what, ...(p.written && !crowd.written ? { guessed: true } : {}) });
+    // Los de esta misma lista ya vienen en `elsewhere`: contarlos otra vez como otro grupo haría frenar por quien estuvo en uno solo.
+    const past = this.past.filter((p) => p.here || !p.draws.every((d) => elsewhere.some((e) => e.id === d.id)));
+    const again = this.oftenDrawn(crowd, past);
+    for (const p of past) {
+      if (!again.has(p) && !sameCrowd(crowd, p)) continue;
+      for (const d of p.draws) if (p.here || !this.isHere(d.id)) found.set(d.id, { ...d, ...(p.written && !crowd.written ? { guessed: true } : {}) });
+    }
     // La lista exacta ya es de todos: está en la red con su número.
     for (const e of elsewhere) found.set(e.id, { id: e.id, what: e.what, ...(e.stranger ? { stranger: true } : {}) });
     return [...found.values()];
   }
 
+  /** Quiénes de esta lista ya estuvieron en esos sorteos. */
+  again(crowd: Crowd, before: readonly Before[]): Crowd {
+    const past = this.past.filter((p) => p.draws.some((d) => before.some((b) => b.id === d.id))).map((p) => ({ p, among: isAmong(p.names) }));
+    return { names: crowd.names.filter((n) => past.some(({ among }) => among(n))), rows: new Set([...crowd.rows].filter((r) => past.some(({ p }) => p.rows.has(r)))), written: crowd.written };
+  }
+
+  /**
+   * Los sorteos donde ya estuvo alguien de esta lista que no puede estar en uno más sin que se pregunte. Un segundo premio entre la misma
+   * gente ya lo aprobó la persona: los dos cuentan como uno, y no frenan a otro grupo donde va alguien de ese.
+   */
+  private oftenDrawn(crowd: Crowd, known: readonly Known[]): Set<Known> {
+    const often = new Set<Known>();
+    if (known.length < MOST_APART) return often;
+    const past = known.map((p) => ({ p, among: isAmong(p.names) }));
+    const seen = [...crowd.names.map((n) => past.filter(({ among }) => among(n))), ...[...crowd.rows].map((r) => past.filter(({ p }) => p.rows.has(r)))];
+    for (const draws of seen) if (this.apart(draws.map(({ p }) => p)) >= MOST_APART) for (const { p } of draws) often.add(p);
+    return often;
+  }
+
+  /** Cuántos grupos distintos hay entre esos sorteos, que van en el orden en que se anotaron. */
+  private apart(draws: readonly Known[]): number {
+    return draws.filter((d, i) => !draws.slice(0, i).some((before) => this.alike.get(d)?.has(before))).length;
+  }
+
   /** Antes de sellar uno más. `onTheWay` son los que se mandaron y todavía no se sabe si entraron: también cuentan. */
   room(onTheWay = 0): void {
-    if (this.past.length + onTheWay < this.maxDraws) return;
+    // Los que solo se vieron en la red no: los puede haber sellado cualquiera.
+    const sealed = this.past.filter((p) => p.here).length + onTheWay;
+    if (sealed < this.maxDraws) return;
     throw problem(
       "too-many-draws",
-      `This session already sealed ${this.past.length + onTheWay} draws, and that is the most.`,
+      `This session already sealed ${sealed} draws, and that is the most.`,
       "Do not look for a way around it. Tell the person: they can open a new session if they really need more.",
     );
   }
 
   add(draw: PastDraw): void {
-    if (!this.past.some((p) => p.id === draw.id)) this.past.push(draw);
+    if (this.isHere(draw.id)) return;
+    this.remember({ names: draw.names, rows: draw.rows, written: draw.written, draws: [{ id: draw.id, what: draw.what }], here: true });
+  }
+
+  /**
+   * Esta gente ya tenía sorteos en la red. Hay que acordarse: ahí se busca la lista exacta, y con un nombre cambiado no aparecía nada y se
+   * sellaba sin preguntar, también después de un no.
+   */
+  notice(list: string, crowd: Crowd, draws: readonly Before[]): void {
+    const fresh = draws.filter((d) => !this.isHere(d.id));
+    if (!fresh.length) return;
+    const known = this.past.find((p) => p.list === list && p.written === crowd.written);
+    if (!known) return this.remember({ ...crowd, draws: fresh, here: false, list });
+    known.draws = fresh;
+    known.rows = new Set([...known.rows, ...crowd.rows]);
+  }
+
+  private isHere(id: string): boolean {
+    return this.past.some((p) => p.here && p.draws.some((d) => d.id === id));
+  }
+
+  private remember(known: Known): void {
+    this.alike.set(known, new Set(this.past.filter((p) => sameCrowd(p, known))));
+    this.past.push(known);
   }
 
   lookup(name: string): void {
@@ -146,7 +244,7 @@ export class RepeatGuard {
    */
   lookupEarlier(cameOut: ReadonlySet<string>): void {
     this.ask(
-      this.past.filter((p) => p.written && this.unknown(p.names, cameOut)?.length !== 0).map((p) => `draw ${p.id}`),
+      this.past.filter((p) => p.written && this.unknown(p.names, cameOut)?.length !== 0).map((p) => `draw ${p.draws[0]?.id}`),
       () => badOption(`Only ${MAX_LOOKUPS} names or lists written in a program can be compared with the files of a session.`, "Tell the person: they can open a new session and draw from the file first."),
     );
   }
