@@ -659,6 +659,37 @@ describe("los premios con contador, con la página de verdad", () => {
     expect(document.activeElement).toBe($("momento-premio-1"));
   });
 
+  it("el aviso de cantidad respeta las marcas y los dólares escritos en el premio", async () => {
+    await montar();
+    escribirFila(0, "Premio {cuantos} $&");
+    mas(1).click();
+    expect($("sig-aviso").textContent).toBe("Premio {cuantos} $&, ganan 2");
+    (await import("../../i18n")).setLang("en");
+    mas(1).click();
+    expect($("sig-aviso").textContent).toBe("Premio {cuantos} $&, 3 winners");
+  });
+
+  it("el menos reserva el mismo ancho que el tacho con Remove", async () => {
+    await montar();
+    (await import("../../i18n")).setLang("en");
+    tresTermosYUnaBici();
+    const css = readFileSync(join(process.cwd(), "src/ficha.css"), "utf8");
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.body.append(style);
+    document.body.dataset.vista = "app";
+    document.body.dataset.tab = "nuevo";
+    try {
+      expect(menos(2).textContent).toBe("Remove");
+      const width = getComputedStyle(menos(1)).width;
+      expect(getComputedStyle(menos(2)).width).toBe(width);
+      expect(parseFloat(width)).toBeGreaterThanOrEqual(65);
+    } finally {
+      delete document.body.dataset.vista;
+      delete document.body.dataset.tab;
+    }
+  });
+
   it("al cambiar cuántos ganan, el lector oye de qué premio es, una sola vez", async () => {
     await montar();
     tresTermosYUnaBici();

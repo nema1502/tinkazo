@@ -981,11 +981,11 @@ body[data-vista="app"] main #sec-participants .momento-fila-premio > input::plac
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants .momento-fila-premio > input:focus { outline: 2px solid var(--ink); outline-offset: 0; border-color: var(--ink); }
 body[data-vista="app"] main #sec-participants .momento-contador { display: flex; flex: none; align-items: center; gap: 4px; padding: 0; background: var(--f-tono); border-radius: 12px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.solo-ico { width: 50px; min-width: 50px; height: 50px; min-height: 50px; }
-/* El tacho dice Sacar debajo del dibujo, en 14 px como toda letra secundaria: solo el tacho se ensancha lo que pida su palabra
-   (Remove no entra en 50 px a ese tamaño). Recién llegado a 1 el menos se ve apagado una pausa corta (`aria-disabled`, que le
-   deja el foco) antes de volverse el tacho. */
+/* Al llegar a 1 el menos espera una pausa antes de volverse el tacho. Los dos reservan lugar para Remove en 14 px
+   para que ni el contador ni el más se muevan durante la pausa. */
+body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos { width: 68px; }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[data-ico="borrar"] {
-  flex-direction: column; gap: 2px; width: auto; padding: 0 6px; font-size: 14px; font-weight: 800; line-height: 1; --ico-lado: 18px;
+  flex-direction: column; gap: 2px; padding: 0 6px; font-size: 14px; font-weight: 800; line-height: 1; --ico-lado: 18px;
 }
 body[data-vista="app"][data-tab="nuevo"] main #sec-participants #momento-premios-filas .momento-contador > button.momento-menos[aria-disabled="true"] { background: var(--f-tono); color: var(--muted); cursor: default; }
 body[data-vista="app"] main #sec-participants .momento-contador-n { display: inline-block; min-width: 4.2em; padding: 0 2px; text-align: center; font-size: 17px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
