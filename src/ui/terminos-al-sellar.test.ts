@@ -51,6 +51,28 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
     expect(linea().querySelector("a")?.getAttribute("href")).toBe("/terminos.html");
   });
 
+  it("al leer los términos no se sale de la lista ni se acepta nada, incluso al cambiar de idioma", async () => {
+    const { setLang, usarTextos } = await import("../idioma");
+    const m = await import("./terminos-al-sellar");
+    usarTextos(T);
+    setLang("es");
+    m.iniciarTerminosAlSellar(() => true);
+    for (const lang of ["es", "en", "es"] as const) {
+      if (document.documentElement.lang !== lang) setLang(lang);
+      const link = linea().querySelector("a")!;
+      expect(link.getAttribute("href")).toBe("/terminos.html");
+      expect(link.target).toBe("_blank");
+      expect(link.relList.contains("noopener")).toBe(true);
+      const notice = lang === "es" ? "Términos, en otra pestaña" : "Terms, in a new tab";
+      expect(link.getAttribute("aria-label")).toBe(notice);
+      expect(link.title).toBe(notice);
+      link.addEventListener("click", (event) => event.preventDefault());
+      link.click();
+      expect(m.terminosAceptados()).toBe(false);
+      expect(linea().hidden).toBe(false);
+    }
+  });
+
   it("en Oficial, con la sesión retomada y sin aceptación anotada, se ve hasta el primer sello, y después no vuelve", async () => {
     const m = await import("./terminos-al-sellar");
     m.iniciarTerminosAlSellar(() => false);
