@@ -147,7 +147,8 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
   };
   actualizarEnlace();
   mandar.addEventListener("focus", actualizarEnlace);
-  // El enlace no avisa si se abrió el correo. Si la persona sigue acá tras dos segundos, se le ofrece otra salida.
+  // El enlace no avisa si se abrió el correo. Si a los dos segundos la página nunca se ocultó, se le ofrece otra salida. Perder el foco no
+  // es haberse ido: también pasa con el cartel del sistema que pregunta con qué abrirlo, y al cerrarlo la ayuda ya está.
   const ayuda = document.createElement("p");
   ayuda.className = "note txdetalle-ayuda";
   ayuda.setAttribute("role", "status");
@@ -162,7 +163,6 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
     };
     const cancelar = (): void => {
       clearTimeout(plazo);
-      window.removeEventListener("blur", cancelar);
       document.removeEventListener("visibilitychange", alOcultar);
       cancelarEspera = undefined;
     };
@@ -173,7 +173,6 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
       ayuda.textContent = t("errMandarAyuda");
     }, 2000);
     cancelarEspera = cancelar;
-    window.addEventListener("blur", cancelar);
     document.addEventListener("visibilitychange", alOcultar);
   });
   const acciones = document.createElement("div");
