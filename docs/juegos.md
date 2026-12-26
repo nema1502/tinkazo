@@ -557,6 +557,66 @@ Lo demás se informa pero no decide, y un `si` antes del golpe hace fallar la co
 
 **Comprobaciones.** Con la prueba, las 40 comprobaciones (20 de `audit-game` y 20 de `audit-rigor`) pasan a 41: N1 (se entiende a los 7 años; la N2, la de 5 años sin letras, se quitó con la vara de 7). La regla pide 46; las otras cinco (la meta en cada cuadro, el sentido fijo, un solo número fuera del cartel, el hecho en el cuerpo a los 0,3 s, cinco clases y un panel) siguen por hacer, y `problemasDeRespuestas` ya cubre las del plan.
 
+## El auditor de comprensión
+
+```bash
+pnpm build && pnpm preview &
+node scripts/audit-comprension.mjs <juego>      # o "todos"
+node scripts/audit-comprension.mjs todos --semillas 8 --capturas capturas/    # la tabla de abajo, y guarda el peor momento de cada juego
+```
+
+En los eventos del 28 de noviembre de 2026 dos juegos no se entendieron en la pantalla grande: no se veía quién avanzaba ni quién ganaba ([issue 333](https://github.com/nema1502/tinkazo/issues/333)). Este auditor lo mide sin opiniones. Lee lo que quedó dibujado (dónde está cada persona, con qué letra y qué tan prendido va cada nombre, qué dice el contador) y lo compara con lo que dice el plan del juego (`window.__nino`). Lo que sale de lo dibujado son los nombres, el contador, los lugares y el anuncio de quien ganó. **Quién sigue y quién ya salió no siempre:** en Bolillas se mira dónde quedó la canica, pero en el Sapo, el Trompo, la Piñata, el Guajojó y El Toborochi sale de lo que la vista recibió para dibujar, y también quién queda señalado al final en la Piñata y en El Toborochi. Si ahí la vista recibe bien y dibuja mal a alguien, este auditor no se entera. Corre sin red ni placa de video, con la escena fija y el reloj apurado, y dos corridas dan exactamente lo mismo.
+
+Mira los ocho del selector en 1080 y en un celular de 390, con 8, 18 y 60 personas (el Trompo llega a 14 y el Sapo a 40), con uno y con tres premios. Sin decir nada corre dos semillas, que es lo que hace `pnpm audit:todo`: entre 42 y 97 segundos por juego y por pantalla en una máquina sin placa. La tabla de abajo es con ocho. Los juegos que salieron del selector no los mide. Son cuatro medidas, con sus metas y la razón de cada una arriba de `scripts/lib/comprension.mjs`:
+
+1. **Se ve quién va adelante** en tres de cada cuatro instantes o más, y nunca pasan más de cuatro segundos sin que se vea.
+   - *En la carrera*, el nombre destacado es el de la llama que va primera. Con menos de media llama de ventaja van iguales: corren en carriles separados y de costado no se nota. Se mide desde que largan todas: la clasificatoria por turnos, con más de treinta personas, no es carrera.
+   - *Donde gana la última persona que queda* (Sapo, Trompo, Piñata, Guajojó, El Toborochi y Bolillas), quien salió se ve afuera y con su nombre apagado, quien sigue se ve adentro, y el contador dice cuántas quedan. Apagado quiere decir sin color: un nombre que solo se pone un poco transparente todavía se lee como el de quien sigue. Desde que sale la primera, toda persona que sigue tiene que estar a la vista, con su cuerpo o con su nombre, y tiene que leerse quién sigue o cuántas quedan. Una pantalla donde no se ve nada nunca se entiende. El segundo y medio en que alguien se está yendo no cuenta para ningún lado.
+   - *En la Ruleta*, se lee el nombre que señala la flecha, en el gajo o entre la gente. Mientras gira rápido no señala a nadie y no se mide.
+2. **Quien termina primero en la pantalla es quien ganó.** Sin excepciones. En la carrera, con varios premios, también en el orden en que llegan. Y en el anuncio no se lee a nadie más del mismo tamaño.
+3. **El nombre de quien ganó se lee antes de un segundo** del golpe, en segundos de verdad. Con varios premios, hasta que se leen todos. Y sigue a la vista por lo menos dos segundos y medio.
+4. **Ese nombre se lee desde el fondo:** 48 px de letra en 1080 y 22 en un celular, la regla de lo principal (`docs/marca.md`).
+
+**Lo que da hoy.** En la primera medida va la parte del juego en que se ve, con la cantidad de personas y de premios a la que peor le va, y lo más largo sin verse. En las otras, la peor corrida. En negrita, lo que no llega.
+
+| Juego | Pantalla | Quién va adelante | Gana quien se ve ganar | Tarda en leerse | Letra |
+|---|---|---|---|---|---|
+| Carrera de llamas | 1080 | 79 %, 3,6 s | 48 de 48 | 0,48 s | 54 px |
+| Carrera de llamas | 390 | 79 %, 4,0 s | 48 de 48 | 0,48 s | **19 px** |
+| Sapo | 1080 | 100 %, 0,3 s | 48 de 48 | 0,56 s | 54 px |
+| Sapo | 390 | 100 %, 0,3 s | 48 de 48 | 0,56 s | **19 px** |
+| Trompo | 1080 | 100 %, 0,0 s | 32 de 32 | 0,47 s | 54 px |
+| Trompo | 390 | 99 %, 0,9 s | 32 de 32 | 0,47 s | **20 px** |
+| Piñata | 1080 | 97 %, 0,8 s | 48 de 48 | 0,47 s | 54 px |
+| Piñata | 390 | **26 %, 26,0 s** | 48 de 48 | 0,47 s | **19 px** |
+| Ruleta | 1080 | 92 %, 1,4 s | 48 de 48 | 0,45 s | 54 px |
+| Ruleta | 390 | **76 %, 8,6 s** | 48 de 48 | 0,45 s | **19 px** |
+| Guajojó | 1080 | 100 %, 0,0 s | 48 de 48 | 0,47 s | 54 px |
+| Guajojó | 390 | 100 %, 0,0 s | 48 de 48 | 0,47 s | **19 px** |
+| El Toborochi | 1080 | **92 %, 9,0 s** | 48 de 48 | 0,47 s | **43 px** |
+| El Toborochi | 390 | **92 %, 9,0 s** | 48 de 48 | 0,47 s | **19 px** |
+| Bolillas | 1080 | **53 %, 5,9 s** | 48 de 48 | 0,45 s | **43 px** |
+| Bolillas | 390 | **53 %, 5,9 s** | 48 de 48 | 0,45 s | **19 px** |
+
+Medido el 26 de diciembre de 2026 sobre la versión `5847c523ab` del sitio, con la cara nueva y la calidad del 3D de un equipo común (`--calidad` la cambia. La carrera va siempre en la mínima: corren las mismas llamas en los mismos lugares, y en la alta un show de sesenta personas pasa de los dos minutos). La próxima corrida entera se suma al lado, sin borrar esta.
+
+**Lo que no llega.** Nada de esto cambia quién gana, el plan ni cuánto dura: es cómo se presenta.
+
+- **Bolillas, en las dos pantallas.** Quien salió conserva su nombre igual de claro que quien sigue, al lado de los demás, desde que empieza el tiro que la saca hasta un segundo y medio después de cruzar la línea. Ahí se desvanece, pero nunca pierde el color, y es la única que hace eso. Con ocho personas se nota más, porque sale alguien cada dos o tres segundos. Alcanza con teñir esa ficha como en el Sapo, el Trompo y la Piñata (`NOMBRE_SIN_COLOR`) cuando la canica cruza la línea.
+- **Piñata en el celular, con sesenta personas.** Se dibujan dieciocho y las demás no están en ningún lado: mientras el contador dice que faltan veinte o treinta, la mayoría de esas personas no se ve, ni su cuerpo ni su nombre. Es a propósito, por lugar y por lo que aguanta un celular (`docs/juegos/pinata.md`), pero quien no se ve no sabe si sigue. Con 18 personas ya entra casi todo el mundo. Alcanza con que los lugares sean de quienes faltan: cuando alguien ataja lo suyo, le deja el lugar a quien todavía espera. En un equipo sin placa de video pasa lo mismo en 1080, porque ahí se dibujan doce.
+- **Ruleta en el celular, con 18 personas y tres premios.** El nombre señalado se destaca, pero el de quien lo tiene más largo se achica a 15 px para no pisar al de al lado, y la regla pide 16. Alcanza con no achicar los señalados: los demás ya están apagados y pueden quedar abajo.
+- **El Toborochi, en las dos pantallas, cuando quedan dos.** En una de sus historias, la Tapada (`docs/juegos/toborochi.md`), las dos últimas quedan sin nombre hasta el cartel, a propósito. El contador también se va, y pasan entre cinco y nueve segundos sin que se lea quiénes son ni cuántas quedan. Se ven sus caras y nada más. Alcanza con dejar a la vista los dos nombres, como en sus otras historias, o por lo menos el contador.
+- **El nombre de quien ganó, en el celular y con tres premios.** Pasa en los ocho, porque la escena es la misma: los nombres largos bajan a 19 px y hacen falta 22. Con un premio miden 54 o más. Ya van en dos renglones: alcanza con carteles un poco más anchos.
+- **El Toborochi y Bolillas en 1080, con sesenta personas y tres premios.** Ahí los carteles del podio son más angostos que en los otros seis y un nombre largo baja a 43 px, de 48. Es el mismo arreglo.
+
+**La carrera pasa con lo justo, y es a propósito.** En la recta final se la mira de frente, todos los nombres miden lo mismo y no se sabe quién va primera durante tres segundos y medio: `scripts/medir-sorpresa.mjs` exige que nadie lo adivine. Con ocho personas ese rato es un quinto de la carrera. Fuera de él, el nombre destacado es el de la que va adelante el 98 % del tiempo en 1080, y siempre en el celular.
+
+**Que falle cuando tiene que fallar.** `--romper` rompe el juego a propósito y comprueba que se ponga en rojo su medida y ninguna otra: `ganador` (quien termina primero en la pantalla no es quien ganó), `colado` (se anuncia también a alguien que no ganó), `adelante` (quien va adelante se ve igual que los demás), `vacia` (no se ve nada), `tarde` (el nombre sale tarde) e `ilegible` (sale chico). Si esa medida ya estaba en rojo sin romper nada, no prueba nada y sale mal: en Bolillas, `adelante` y `vacia` van con `--gente 60`. Sin navegador están en `scripts/lib/comprension.test.mjs`.
+
+**Lo que ya se sabe no tapa lo nuevo.** Lo de arriba en negrita está, con su número, en `scripts/lib/comprension-conocidas.mjs`. El auditor lo informa y no sale con error. Si un número empeora, o si falla otra cosa, sí. Cuando un juego se arregla, su renglón se saca. Que gane quien se ve ganar y que su nombre se lea a tiempo no se pueden anotar ahí.
+
+**Lo que no mide.** Si el juego emociona, si los colores ayudan o si algo tapa una cara. El nombre de quien ganó se mide en la escena fija, con la lista de ejemplo: sin el premio escrito, sin el logo de quien organiza, sin premios que salen de a uno y sin nombres de treinta letras o más. El dibujo de respaldo en dos dimensiones (`--motor 2d`) se juzga solo por los nombres y el contador, porque ahí no hay cuerpos que leer, así que tampoco dice quién termina primero. De la Ruleta queda solo el nombre de quien ganó. Lo que no se puede medir se dice y no cuenta. El motor anterior no se mide: no dice qué pasa en su juego y nadie lo ve.
+
 ## El auditor de mezcla
 
 ```bash
