@@ -26,6 +26,12 @@ export const TEXTOS_DE_OTRO_SORTEO: Record<"es" | "en", Record<string, string>> 
     otroSorteoAjenoVarios: "Fue para {n} personas, el {f}.",
     otroSorteoAmigo: "Fue un Amigo secreto, el {f}.",
     otroSorteoSinSalir: "Todavía no se sorteó. Su lista se cerró el {f}.",
+    // La búsqueda tarda: lo que ya se sabe, sin dar el verde.
+    otroBuscando: "La cuenta da bien y está en Stellar",
+    otroBuscandoDetalle: "Todavía buscamos si con esta lista se hizo otro sorteo.",
+    // Lo dice el texto que se cerró con la lista.
+    otroNoEsElPrimero: "Cuadra, y no es el primer sorteo",
+    otroNoEsElPrimeroDetalle: "Lo que se guardó al cerrar la lista dice que es el sorteo {n} de este grupo. Es común si hay más de un premio. Pero también sirve para repetir hasta que gane quien uno quiere: si nadie avisó, preguntale a quien organizó.",
   },
   en: {
     otroUno: "The same list is in another draw, #{id}.",
@@ -49,5 +55,9 @@ export const TEXTOS_DE_OTRO_SORTEO: Record<"es" | "en", Record<string, string>> 
     otroSorteoAjenoVarios: "It was for {n} people, on {f}.",
     otroSorteoAmigo: "It was a Secret Santa, on {f}.",
     otroSorteoSinSalir: "It hasn't been drawn yet. Its list was closed on {f}.",
+    otroBuscando: "The math checks out and it's on Stellar",
+    otroBuscandoDetalle: "We are still looking for another draw with this list.",
+    otroNoEsElPrimero: "It adds up, and it is not the first draw",
+    otroNoEsElPrimeroDetalle: "What was saved when the list closed says this is draw {n} for this group. It's common when there is more than one prize. But it is also a way to repeat until the right person wins: if nobody mentioned it, ask whoever ran the draw.",
   },
 };

@@ -165,7 +165,7 @@ if (previo.salida !== 0) {
 
       const enlace = await cdp.eval("window.__pruebaLlave?.enlace ?? ''");
       await cdp.send("Page.navigate", { url: enlace });
-      const veredicto = await cdp.waitFor(`(() => { const t = document.getElementById("verdict-title")?.textContent ?? ""; return t && !/^(Revisando el sorteo|Checking the draw)$/.test(t.trim()); })()`, hasta(60_000));
+      const veredicto = await cdp.waitFor(`(() => { const t = document.getElementById("verdict-title")?.textContent ?? ""; return t && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(Revisando el sorteo|Checking the draw)$/.test(t.trim()); })()`, hasta(60_000));
       await sleep(500);
       const clase = await cdp.eval(`document.getElementById("verdict")?.className ?? ""`);
       const texto = String(await cdp.eval(`document.getElementById("verdict-title")?.textContent ?? ""`)).trim();
