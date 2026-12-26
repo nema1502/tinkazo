@@ -28,12 +28,13 @@ export const duraLaMuestra = (id: RitmoId): number => golpeDeLaMuestra(id) + COL
 /**
  * Suma a un contexto la muestra de a poco: cada llamada agrega lo que falta hasta ese segundo. Enchufar todo de una vez suena igual
  * y tarda varias veces más. `toca` deja que una prueba o el auditor miren lo que toca, y `conGolpe` saca el del final.
- * Sola va más fuerte que dentro de un juego: `trim` es el volumen, y sin decirlo, el de la página de escucha.
+ * Sola va más fuerte que dentro de un juego: `trim` es el volumen, y sin decirlo, el de la página de escucha. `tarde` la corre entera
+ * esos segundos.
  */
-export function muestraPorPartes(ctx: BaseAudioContext, id: RitmoId, toca: PerfilMusica = PERFILES[id], conGolpe = true, trim = TABLAS[id].trim): (hasta: number) => void {
+export function muestraPorPartes(ctx: BaseAudioContext, id: RitmoId, toca: PerfilMusica = PERFILES[id], conGolpe = true, trim = TABLAS[id].trim, tarde = 0): (hasta: number) => void {
   const perfil = { ...toca, trim };
-  const golpe = golpeDeLaMuestra(id), compas = duraElCompas(id);
-  const sumar = musicaPorPartes(ctx, ctx.destination, { seed: RONDA_DE_LA_MUESTRA, perfil, segundos: golpe - SILENCIO, nivel: (t) => nivelDelCompas(Math.floor((t - EMPIEZA) / compas + 1e-6)) });
+  const empieza = tarde + EMPIEZA, golpe = tarde + golpeDeLaMuestra(id), compas = duraElCompas(id);
+  const sumar = musicaPorPartes(ctx, ctx.destination, { seed: RONDA_DE_LA_MUESTRA, perfil, empieza, segundos: golpe - SILENCIO, nivel: (t) => nivelDelCompas(Math.floor((t - empieza) / compas + 1e-6)) });
   let falta = conGolpe;
   return (hasta) => {
     sumar(hasta);

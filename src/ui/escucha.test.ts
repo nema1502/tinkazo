@@ -484,6 +484,15 @@ describe("el encabezado de la página", () => {
     expect(doc.querySelector(".aviso-sin-audio")?.textContent).toBe(es.sinAudio);
   });
 
+  it("los ritmos no necesitan armar la pieza: ahí no avisa, y en la mesa por juego sí", () => {
+    (window as unknown as { AudioContext: unknown }).AudioContext = function () {};
+    for (const mesa of [false, true]) {
+      const doc = pagina();
+      armarEscucha(doc, { ...opciones(true, () => undefined), mesa });
+      expect(doc.querySelector(".aviso-sin-audio") !== null).toBe(mesa);
+    }
+  });
+
   it("con audio en el navegador, no avisa nada", () => {
     (window as unknown as { AudioContext: unknown }).AudioContext = function () {};
     (window as unknown as { OfflineAudioContext: unknown }).OfflineAudioContext = function () {};

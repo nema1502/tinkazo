@@ -5,23 +5,31 @@ import { RITMOS_ESCUCHA, TEXTOS_ESCUCHA } from "./escucha-textos";
 
 /** Los ocho ritmos en la página de escucha, como los usa una persona: escuchar, votar, decir por qué no va y mandar los votos. */
 const es = TEXTOS_ESCUCHA.es;
-let fuentes: { onended: (() => void) | null }[] = [];
-let armados = 0, falla = false;
+/** Lo que se pidió tocar, en orden, con cómo avisa el parlante de cada uno y si ya se cortó. */
+let tocados: { ritmo: string; ctx: Parlante; avisar: (a: "suena" | "termino" | "mudo") => void; cortado: boolean }[] = [];
+let falla = false;
+const sesion = { type: "auto" };
 
-class ContextoSinParlante {
-  constructor(_canales: number, readonly length: number, readonly sampleRate: number) {}
-}
 class Parlante {
-  state = "running";
+  static todos: Parlante[] = [];
+  state = "suspended";
   destination = {};
-  resume = (): Promise<void> => Promise.resolve();
-  createBufferSource = (): object => {
-    const f = { buffer: null, onended: null, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
-    fuentes.push(f);
-    return f;
-  };
+  /** Cómo estaba el pedido de sonar en silencio cuando nació: después ya no sirve. */
+  readonly conSilencio = sesion.type;
+  resume = vi.fn((): Promise<void> => Promise.resolve());
+  close = vi.fn((): Promise<void> => Promise.resolve());
+  constructor(readonly opciones?: { latencyHint?: string }) {
+    Parlante.todos.push(this);
+  }
 }
-vi.mock("../ritmos/muestra", () => ({ duraLaMuestra: () => 1, armarMuestra: () => (armados++, falla ? Promise.reject(new Error("sin memoria")) : Promise.resolve({} as AudioBuffer)) }));
+vi.mock("../ritmos/en-vivo", () => ({
+  tocarEnVivo: (ctx: Parlante, ritmo: string, avisar: (a: "suena" | "termino" | "mudo") => void) => {
+    if (falla) throw new Error("sin memoria");
+    const t = { ritmo, ctx, avisar, cortado: false };
+    tocados.push(t);
+    return () => void (t.cortado = true);
+  },
+}));
 
 const boton = (r: string, clase: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`.ritmo[data-ritmo="${r}"] .${clase}`)!;
 const cuenta = (r: string): string => document.querySelector(`.ritmo[data-ritmo="${r}"] .cuenta`)!.textContent!;
@@ -35,16 +43,19 @@ async function abrir(lang = "es", mesa = ""): Promise<void> {
 }
 
 beforeEach(() => {
-  fuentes = [];
-  armados = 0;
+  tocados = [];
+  Parlante.todos = [];
   falla = false;
-  Object.assign(window, { AudioContext: Parlante, OfflineAudioContext: ContextoSinParlante });
+  sesion.type = "auto";
+  Object.assign(window, { AudioContext: Parlante, OfflineAudioContext: class {} });
+  Object.defineProperty(navigator, "audioSession", { value: sesion, configurable: true });
 });
 afterEach(() => {
   document.body.innerHTML = "";
   localStorage.clear();
   window.history.replaceState(null, "", "/");
   for (const k of ["AudioContext", "OfflineAudioContext"]) delete (window as unknown as Record<string, unknown>)[k];
+  delete (navigator as unknown as Record<string, unknown>)["audioSession"];
 });
 
 describe("los ocho ritmos en la página de escucha", () => {
@@ -83,26 +94,61 @@ describe("los ocho ritmos en la página de escucha", () => {
     }
   });
 
-  it("al tocar Escuchar la barra dice qué se arma, después qué suena, y al terminar se va", async () => {
+  it("al tocar Escuchar suena en ese mismo toque, y la barra dice qué suena y qué hacer si no se oye", async () => {
     await abrir();
     boton("saya", "escuchar").click();
+    // Sin esperar nada: un iPhone deja sonar solo lo que nace adentro del toque, y con el silencio puesto, solo si se pidió antes.
+    expect(tocados.map((t) => t.ritmo)).toEqual(["saya"]);
+    const [p] = Parlante.todos;
+    expect([p!.conSilencio, p!.resume.mock.calls.length, p!.opciones?.latencyHint]).toEqual(["playback", 1, "playback"]);
     expect(barra().textContent).toContain("Armando Saya");
     expect(barra().querySelector<HTMLButtonElement>(".parar")!.disabled).toBe(false);
-    await vi.waitFor(() => expect(barra().dataset["estado"]).toBe("listo"));
-    expect(barra().textContent).toContain("Suena Saya");
-    fuentes[0]!.onended!();
+    tocados[0]!.avisar("suena");
+    expect(barra().dataset["estado"]).toBe("listo");
+    expect(barra().querySelector(".estado")!.textContent).toBe(`Suena Saya. ${es.noSeOye}`);
+    tocados[0]!.avisar("termino");
     expect(barra().dataset["estado"]).toBe("nada");
     expect(barra().querySelector(".estado")!.textContent).toBe("");
-    expect(armados).toBe(1);
   });
 
-  it("si no se pudo armar lo dice, y no se queda armando", async () => {
+  it("al pasar a otro ritmo el anterior se corta, y lo que diga después no cambia la barra", async () => {
     await abrir();
-    falla = true;
+    boton("saya", "escuchar").click();
+    tocados[0]!.avisar("suena");
+    boton("cumbia", "escuchar").click();
+    expect(tocados.map((t) => t.cortado)).toEqual([true, false]);
+    // Cada ritmo empieza en cero, en su propio contexto.
+    expect(tocados[0]!.ctx).not.toBe(tocados[1]!.ctx);
+    tocados[1]!.avisar("suena");
+    tocados[0]!.avisar("termino");
+    expect(barra().textContent).toContain("Suena Cumbia");
+    barra().querySelector<HTMLButtonElement>(".parar")!.click();
+    expect(tocados[1]!.cortado).toBe(true);
+    expect(barra().dataset["estado"]).toBe("nada");
+  });
+
+  it("si el celular corta el sonido, al volver a la página sigue", async () => {
+    await abrir();
+    boton("saya", "escuchar").click();
+    const p = Parlante.todos[0]!;
+    p.state = "interrupted";
+    p.resume.mockClear();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(p.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("si no arranca lo dice, y no se queda esperando", async () => {
+    await abrir();
     boton("cueca", "escuchar").click();
-    await vi.waitFor(() => expect(barra().dataset["estado"]).toBe("fallo"));
+    tocados[0]!.avisar("mudo");
+    expect(barra().dataset["estado"]).toBe("fallo");
     expect(barra().textContent).toContain(`Cueca: ${es.escuchaNoArmo}`);
     expect(barra().querySelector<HTMLButtonElement>(".parar")!.disabled).toBe(true);
+    // Tampoco si falla al armarlo: lo dice, y suelta el parlante que había abierto.
+    falla = true;
+    boton("saya", "escuchar").click();
+    expect(barra().textContent).toContain(`Saya: ${es.escuchaNoArmo}`);
+    expect(Parlante.todos.at(-1)!.close).toHaveBeenCalled();
   });
 
   it("un voto queda anotado, tocar dos veces no suma otro, y sigue ahí al volver a abrir la página", async () => {

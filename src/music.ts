@@ -976,6 +976,8 @@ export interface PedidoMusica {
   hastaGolpe?: number;
   /** La mezcla del bombo y del bajo: `true` para la de parlante chico, `false` para la de hoy. Sin decirlo, la de la sesión (ver `armarSesion`). */
   parlanteChico?: boolean;
+  /** En qué segundo del contexto cae el primer paso. Sin decirlo, apenas empieza. */
+  empieza?: number;
 }
 
 /**
@@ -990,7 +992,7 @@ export function tocarMusicaEn(ctx: BaseAudioContext, destino: AudioNode, o: Pedi
 /** Lo mismo, de a poco: cada llamada suma los pasos que faltan hasta ese segundo. Suena igual que de una vez, y quien compone algo largo tarda mucho menos. */
 export function musicaPorPartes(ctx: BaseAudioContext, destino: AudioNode, o: PedidoMusica): (hasta: number) => void {
   const s = armarSesion(ctx, destino, o.seed, "andino", o.perfil, 0, o.perfil?.trim ?? 1, o.parlanteChico);
-  s.next = 0.05;
+  s.next = o.empieza ?? 0.05;
   s.started = 0;
   const fin = Math.min(o.segundos, o.hastaGolpe ?? Infinity);
   return (hasta) => {
