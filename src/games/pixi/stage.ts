@@ -41,9 +41,8 @@ import { PALABRA, elegirRenglones, lugarDeLaPalabra, momentoDeLaPalabra, partirE
 import type { Arc } from "../drama";
 import { cuantasTiras, reves, tira } from "./papel-picado";
 import { altoDeLaPantalla, anchoDeLaPantalla, medirLaPantalla } from "../mide-la-pantalla";
-import { pasarAOtroLienzo } from "./otro-lienzo";
+import { cuidarElLienzo, pasarAOtroLienzo } from "./otro-lienzo";
 import { watchRecovery } from "./recover";
-import { vigilarContexto } from "../tres/salida-2d";
 import { cuadroOCierre } from "./cuadro-seguro";
 
 /**
@@ -1058,14 +1057,15 @@ export async function mountPixi(beacon: Beacon, done: () => void, onSkip: () => 
   const mirarLaPlaca = (): (() => void) => watchRecovery(view, document, { onReturn: () => repaint(false), onRestore: () => repaint(true) });
   let stopWatching = mirarLaPlaca();
   // Si no se la devuelven, los nombres siguen en otro lienzo, como el 3D (`../tres/rearmar.ts`).
-  cleaners.push(vigilarContexto(view, () => {
+  cleaners.push(cuidarElLienzo(view, () => {
     const nuevo = dead ? null : pasarAOtroLienzo(app.renderer as WebGLRenderer, view, como);
-    if (!nuevo) return;
+    if (!nuevo) return null;
     stopWatching();
     view = nuevo;
     stopWatching = mirarLaPlaca();
     repaint(true);
     view.style.visibility = "";
+    return view;
   }));
 
   /**

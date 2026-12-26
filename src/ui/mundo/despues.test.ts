@@ -190,6 +190,16 @@ describe("recargar vuelve al mismo lugar", () => {
     await hasta(() => expect(alLado()).toEqual(["Ver a todos", "Mandar", "Comprobar"]));
   });
 
+  it("sin sello lo dice una vez, con quien ganó a la vista, y no ofrece Comprobar", async () => {
+    guardar({ sello: { ...sello(), sinSello: true, raffleId: undefined }, firma: quicknet.signature, drawn: { revelados: 3 } });
+    const { app } = await armar();
+    await hasta(() => expect(tecla()).toBe("Otro sorteo"));
+    if (app.frozen) { delete app.frozen.raffleId; app.frozen.sinSello = true; }
+    document.dispatchEvent(new Event("tinkazo:comprobante"));
+    await hasta(() => expect(alLado()).toEqual(["Ver a todos", "Mandar"]));
+    expect(document.querySelector(".mu-nota")?.textContent).toBe("Sin sello: no se puede comprobar.");
+  });
+
   it("Comprobar, al lado de Otro sorteo, abre el resultado para comprobarlo", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();

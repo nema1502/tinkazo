@@ -120,14 +120,14 @@ describe("la tecla, con la acción de la red, después de que faltaron nombres",
     expect(boton().textContent).toBe(t("cupoOfUsarCupon"));
     expect(boton().dataset.i).toBe("cupoOfUsarCupon");
   });
-  it("en la pregunta de Seguir sin sello, la tecla vuelve a decir que sí, que es lo que hace", async () => {
+  it("en la pregunta de Seguir sin sello, la tecla vuelve a decir Esperar, que es lo que hace", async () => {
     const { t } = await import("../i18n");
     await r.mostrarSinPatrocinio({ motivo: "ajena" });
     const sinSello = [...(document.getElementById("red-estado") as HTMLElement).querySelectorAll("button")].find((b) => b.textContent === t("redAccSinSello"));
     sinSello?.click();
-    await vi.waitFor(() => expect(boton().dataset.i).toBe("redConfirmaSi"), { timeout: 2000, interval: 20 });
+    await vi.waitFor(() => expect(boton().dataset.i).toBe("redConfirmaNo"), { timeout: 2000, interval: 20 });
     faltanNombres();
     vuelvenLosNombres();
-    expect(boton().textContent).toBe(t("redConfirmaSi"));
+    expect(boton().textContent).toBe(t("redConfirmaNo"));
   });
 });

@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { app } from "../state";
 import { caraDeRenglon, vestirCaras } from "../ui/cara-de-persona";
 import { cintas } from "../ui/espera";
+import { EN_EL_MOMENTO } from "../ui/tapa-la-sala";
 import { claveDeLaEspera } from "../ui/pasos";
 import { pintarEspera, puntosDeEspera } from "../ui/espera-viva/index";
 
@@ -50,6 +51,8 @@ export function crearCaras(el: HTMLElement): Caras {
     if (cara === cual) return false;
     cara = cual;
     el.dataset.cara = nombre;
+    // Con el sorteo en marcha no aparece nada nuevo, tampoco el aviso de versión nueva.
+    el.toggleAttribute(EN_EL_MOMENTO, nombre === "cuenta" || nombre === "linea");
     el.innerHTML = html;
     return true;
   };

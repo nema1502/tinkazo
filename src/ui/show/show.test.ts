@@ -794,8 +794,12 @@ describe("el resultado se queda en la escena", () => {
         sortear("Termo", lugares);
         if (app.frozen) app.frozen.sinSello = sinSello;
         pantallaDelShow()?.resultado(show({ ganadores: lugares, total: lugares.length }), resultado({ vistos: lugares.map((_, i) => i) }));
-        const dice = escena()?.querySelector(lugares.length > 1 ? ".sg-titulo" : ".sg-qr-letra")?.textContent ?? "";
+        const dice = (lugares.length > 1 ? escena()?.querySelector(".sg-titulo")?.textContent : escena()?.dataset.entre) ?? "";
         expect(dice.includes("Sin sello: no se puede comprobar."), `${lugares.length}`).toBe(sinSello);
+        // La placa lo sabe, y lo pinta también acostada, donde el pie de siempre no va (`escena.test.ts`).
+        if (lugares.length === 1) expect(datosDeGano(show({ ganadores: lugares, total: 1 }), 1).sinSello).toBe(sinSello);
+        // Sin sello no hay nada que comprobar: ni el QR ni su invitación.
+        expect(escena()?.querySelector(".sg-qr") === null, `${lugares.length}`).toBe(sinSello);
         escena()?.querySelector<HTMLButtonElement>("[data-cerrar]")?.click();
       }
     }

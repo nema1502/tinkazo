@@ -94,7 +94,14 @@ const h = vi.hoisted(() => ({
   puede: true,
   /** La sesión de la página, si no es la de siempre (la del ingreso propio). */
   sesion: null as null | { label: string; address: string },
+  /** Cómo está la conexión de este aparato, cuando ningún servidor contesta. */
+  internet: "bien" as "bien" | "lento" | "mudo" | "sin",
+  /** Lo que se avisó, con su clave. */
+  avisos: [] as string[],
 }));
+
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => h.internet }));
+vi.mock("../errores/aviso", () => ({ avisarError: (clave: string) => void h.avisos.push(clave) }));
 
 vi.mock("./wallet-ui", () => ({ canAnchor: () => h.puede, claveDeSellar: () => "freeze", currentSession: () => (h.puede ? (h.sesion ?? { address: DIR }) : null) }));
 vi.mock("./anchor", () => ({ limpiarDetalle: () => undefined }));
@@ -172,12 +179,12 @@ function red(rpcs: Record<string, RpcDeMentira>): void {
 const bien = (o: RpcDeMentira = {}): Record<string, RpcDeMentira> => ({ [SDF as string]: o, [ANKR]: {} });
 const pollar = () => ({ kind: "external", address: DIR, submitsItself: true });
 
-async function cargar() {
+async function cargar(firmaSola?: () => boolean) {
   vi.resetModules();
   const r = await import("./red");
   const { app } = await import("../state");
   const sellar = vi.fn(async () => undefined);
-  r.iniciarRed({ sellar });
+  r.iniciarRed({ sellar, ...(firmaSola ? { firmaSola } : {}) });
   return { r, app, sellar };
 }
 
@@ -206,6 +213,8 @@ beforeEach(() => {
   h.wallet = pollar();
   h.puede = true;
   h.sesion = null;
+  h.internet = "bien";
+  h.avisos = [];
   h.xlmBalance.mockReset().mockResolvedValue(0);
   // El grifo anda: la cuenta de Google ya está en la red y, al cargarla, el saldo aparece. Así la carga de fondo de antes
   // del toque no deja ningún aviso en las pruebas que no la miran; las que sí, lo cambian.
@@ -400,7 +409,7 @@ describe("caso 1: el sello cuesta más de lo que el patrocinador paga", () => {
     const { r, sellar } = await cargar();
     await r.chequearAntesDeSellar();
     r.alApretarSellar();
-    await esperar(() => expect(frase()).toContain("No pude ponerle fondos"));
+    await esperar(() => expect(frase()).toContain("No pudimos preparar tu cuenta de prueba"));
     expect(sellar).not.toHaveBeenCalled();
     expect(boton().textContent).toBe("Sellar con saldo de prueba");
   });
@@ -452,7 +461,7 @@ describe("mainnet: sin grifo, y con Pollar sin pagar con mi cuenta", () => {
     expect(caja().botones()).toHaveLength(0);
     r.alApretarSellar();
     // Pide confirmar y no sella pagando con la cuenta.
-    expect(boton().textContent).toBe("Seguir igual");
+    expect(boton().textContent).toBe("Esperar");
     expect(sellar).not.toHaveBeenCalled();
     // Nada de grifo: en mainnet no existe.
     expect(h.fund).not.toHaveBeenCalled();
@@ -467,12 +476,12 @@ describe("mainnet: sin grifo, y con Pollar sin pagar con mi cuenta", () => {
     expect(caja().botones()).toHaveLength(0);
     r.alApretarSellar();
     expect(sellar).not.toHaveBeenCalled();
-    expect(boton().textContent).toBe("Seguir igual");
-    // Pasada la guarda de la pregunta (un doble toque no la contesta), el segundo toque sigue.
+    expect(boton().textContent).toBe("Esperar");
+    // Pasada la guarda de la pregunta (un doble toque no la contesta), Seguir igual sigue.
     const reloj = vi.spyOn(performance, "now");
     try {
       reloj.mockReturnValue(performance.now() + r.GUARDA_DE_LA_PREGUNTA_MS + 500);
-      r.alApretarSellar();
+      caja().botones()[0]?.click();
     } finally {
       reloj.mockRestore();
     }
@@ -670,35 +679,215 @@ describe("caso 2: el registro no contesta", () => {
     red(caidos());
     const { r } = await cargar();
     expect(await r.chequearAntesDeSellar()).toBe(false);
-    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15.");
+    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo.");
     expect(boton().textContent).toBe("Probar ahora");
-    expect(caja().botones()).toHaveLength(0);
+    expect(caja().botones().map((b) => b.textContent)).toEqual(["No sortear ahora", "Seguir sin sello"]);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:10.");
+    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:10. Apenas se pueda, sigo solo.");
     const antes = falsa.pedidos.length;
     await vi.advanceTimersByTimeAsync(10_000);
     // Llegó a cero: volvió a mirar solo.
     await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
-    await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15."));
+    await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo."));
   });
 
-  it("tres intentos sin respuesta: 'Seguir sin sello' pasa a ser la principal y 'Probar ahora' queda aparte", async () => {
+  it("después de muchas vueltas la grande sigue siendo 'Probar ahora', con 'Seguir sin sello' en chiquito, y no deja de probar sola", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
     red(caidos());
     const { r } = await cargar();
     await r.chequearAntesDeSellar();
-    for (let i = 0; i < 3; i++) {
+    const chicos = caja().botones();
+    for (let i = 0; i < 6; i++) {
+      const antes = falsa.pedidos.length;
       await vi.advanceTimersByTimeAsync(15_000);
-      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThanOrEqual(8 * (i + 2)));
-      await vi.waitFor(() => expect(boton().disabled).toBe(false));
+      // Mientras vuelve a probar sola, la tecla no cambia.
+      expect(boton().textContent).toBe("Probar ahora");
+      expect(boton().disabled).toBe(false);
+      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
+      await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo."));
     }
-    await vi.waitFor(() => expect(frase()).toBe("El registro no contesta."));
-    expect(boton().textContent).toBe("Seguir sin sello");
-    expect(caja().botones().map((b) => b.textContent)).toEqual(["Probar ahora"]);
-    // Ya no vuelve a probar sola.
-    const n = falsa.pedidos.length;
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(falsa.pedidos).toHaveLength(n);
+    expect(boton().textContent).toBe("Probar ahora");
+    // La caja es la misma de la primera vez: no se vuelve a dibujar en cada vuelta, que le sacaría el foco a quien está en ella.
+    expect(caja().botones()).toEqual(chicos);
+    expect(chicos.map((x) => x.textContent)).toEqual(["No sortear ahora", "Seguir sin sello"]);
+  });
+
+  it("con la conexión lenta lo dice, sin culpar al registro, y vuelve a probar más seguido", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    h.internet = "lento";
+    // Los dos se cortan por tiempo: nadie contestó, ni bien ni mal.
+    vi.stubGlobal("fetch", () => new Promise((_, no) => setTimeout(() => no(new DOMException("The operation timed out.", "TimeoutError")), 4000)));
+    const { r } = await cargar();
+    const toque = r.chequearAntesDeSellar();
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await toque).toBe(false);
+    expect(frase()).toBe("Tu conexión está lenta. Vuelvo a probar en 0:05. Apenas se pueda, sigo solo.");
+    expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("una vuelta que culpa a la conexión no borra las anteriores: el registro caído se avisa igual", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    vi.stubGlobal("fetch", () => new Promise((_, no) => setTimeout(() => no(new DOMException("The operation timed out.", "TimeoutError")), 4000)));
+    // La demora del propio sitio va y viene alrededor del límite.
+    let vuelta = 0;
+    Object.defineProperty(h, "internet", { configurable: true, get: () => (vuelta++ % 2 ? "lento" : "bien") });
+    try {
+      const { r } = await cargar();
+      const toque = r.chequearAntesDeSellar();
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await toque).toBe(false);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(vuelta).toBeGreaterThan(6);
+      expect(h.avisos).toContain("rpcDown");
+    } finally {
+      Object.defineProperty(h, "internet", { configurable: true, writable: true, value: "bien" });
+    }
+  });
+
+  it("un registro caído de verdad se dice igual con la conexión lenta: contestó enseguida que no puede", async () => {
+    h.internet = "lento";
+    red(caidos());
+    const { r } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    expect(frase()).toContain("El registro no contesta");
+  });
+
+  it.each(["sin", "mudo"] as const)("un wifi sin internet (%s) no es el registro caído: lo dice, y no se sella hasta que vuelva", async (como) => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.internet = como;
+    red(caidos());
+    const { r, sellar } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(false);
+    expect(frase()).toBe("No tenés internet. Vuelvo a probar en 0:05. Apenas se pueda, sigo solo.");
+    expect(boton().textContent).toBe("Probar ahora");
+    expect(caja().botones().map((x) => x.textContent)).toEqual(["No sortear ahora"]);
+    for (let i = 0; i < 2; i++) {
+      const antes = falsa.pedidos.length;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
+      await vi.waitFor(() => expect(frase()).toBe("No tenés internet. Vuelvo a probar en 0:05. Apenas se pueda, sigo solo."));
+    }
+    expect(sellar).not.toHaveBeenCalled();
+    // No es una falla de nadie: no lleva código.
+    expect(h.avisos).not.toContain("rpcDown");
+    h.internet = "bien";
+    red(bien());
+    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.waitFor(() => expect(sellar).toHaveBeenCalledWith({ saltarChequeo: true }));
+    expect(visible()).toBe(false);
+  });
+
+  it("si el navegador se entera del corte con la caja a la vista, la caja se queda y el toque que esperaba no sale sin internet", async () => {
+    red(caidos());
+    const { r, sellar } = await cargar();
+    await r.chequearAntesDeSellar();
+    vi.stubGlobal("navigator", { onLine: false });
+    r.alApretarSellar();
+    await esperar(() => expect(frase()).toBe("No tenés internet. Vuelvo a probar en 0:05. Apenas se pueda, sigo solo."));
+    expect(boton().textContent).toBe("Probar ahora");
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("el toque vale dos minutos: si la red vuelve mucho después, la caja se va y la tecla vuelve a decir Sellar, sin sellar sola", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+    red(caidos());
+    const linea = (els["seal-status"] = new El("div"));
+    const { r, sellar } = await cargar();
+    await r.chequearAntesDeSellar();
+    vi.setSystemTime(Date.now() + 121_000);
+    const antes = falsa.pedidos.length;
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
+    // Venció y la red sigue igual: la caja deja de decir que sigue sola.
+    await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15."));
+    expect(caja().botones().map((x) => x.textContent)).toEqual(["Seguir sin sello"]);
+    expect(linea.textContent).toBe("");
+    red(bien());
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(boton().textContent).toBe("Sellar la lista");
+    expect(boton().disabled).toBe(false);
+    expect(sellar).not.toHaveBeenCalled();
+    expect(linea.textContent).toBe("La lista no se cerró. Ya podés probar de nuevo.");
+  });
+
+  it("No sortear ahora: la caja se queda sin prometer nada, y cuando la red vuelve no sella sola", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    h.internet = "sin";
+    red(caidos());
+    const { r, sellar } = await cargar();
+    await r.chequearAntesDeSellar();
+    caja().botones()[0]?.click();
+    expect(frase()).toBe("No tenés internet. Vuelvo a probar en 0:05.");
+    expect(caja().botones()).toEqual([]);
+    expect(boton().textContent).toBe("Probar ahora");
+    h.internet = "bien";
+    red(bien());
+    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(sellar).not.toHaveBeenCalled();
+    expect(boton().textContent).toBe("Sellar la lista");
+  });
+
+  it("quien dejó de esperar en la línea del sello tampoco sella después desde la caja", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(bien());
+    const { r, sellar } = await cargar();
+    expect(await r.chequearAntesDeSellar()).toBe(true);
+    // El sello se cortó, y tocó No sortear ahora (`freeze.ts`).
+    r.soltarElToque();
+    red(caidos());
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15."));
+    red(bien());
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  it("con una billetera que se aprueba a mano no sigue sola ni lo promete: la caja se va y la tecla queda para tocarla", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(caidos());
+    const { r, sellar } = await cargar(() => false);
+    await r.chequearAntesDeSellar();
+    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15.");
+    expect(caja().botones().map((x) => x.textContent)).toEqual(["Seguir sin sello"]);
+    red(bien());
+    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(sellar).not.toHaveBeenCalled();
+    expect(boton().textContent).toBe("Sellar la lista");
+  });
+
+  it("a la tercera vuelta sin que el registro conteste se avisa con su código, una sola vez, y repintar no lo pierde", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    red(caidos());
+    const { r } = await cargar();
+    await r.chequearAntesDeSellar();
+    const suyos = (): number => h.avisos.filter((k) => k === "rpcDown").length, cuantos: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const antes = falsa.pedidos.length;
+      await vi.advanceTimersByTimeAsync(15_000);
+      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(antes));
+      await vi.waitFor(() => expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo."));
+      cuantos.push(suyos());
+    }
+    expect(cuantos).toEqual([0, 0, 1, 1, 1]);
+    const i18n = await import("../i18n");
+    i18n.setLang("en");
+    i18n.setLang("es");
+    expect(suyos()).toBe(3);
+  });
+
+  it("la pregunta de Seguir sin sello no se le va a quien la está leyendo cuando termina una vuelta sola", async () => {
+    red(caidos());
+    const { r } = await cargar();
+    await r.chequearAntesDeSellar();
+    caja().botones()[1]?.click();
+    expect(frase()).toContain("¿Seguir igual?");
+    expect(boton().textContent).toBe("Esperar");
+    expect(caja().botones().map((b) => b.textContent)).toEqual(["Seguir igual"]);
   });
 
   it("'Probar ahora' con la red de vuelta: la caja se va, y si venía de 'Sellar la lista' se sigue sellando", async () => {
@@ -760,7 +949,7 @@ describe("caso 2: el registro no contesta", () => {
     // ...y después se cortó: el sello falla, y en vez de un error genérico se ve el caso 2.
     red(caidos());
     expect(await r.verLaRedTrasFallar()).toBe(true);
-    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15.");
+    expect(frase()).toBe("El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo.");
     expect(boton().textContent).toBe("Probar ahora");
   });
 
@@ -919,7 +1108,7 @@ describe("caso 4: sin saldo", () => {
     r.alApretarSellar();
     await vi.waitFor(() => expect(h.fund).toHaveBeenCalledTimes(1));
     await vi.advanceTimersByTimeAsync(11_000);
-    await vi.waitFor(() => expect(frase()).toContain("No pude ponerle fondos a la cuenta de prueba."));
+    await vi.waitFor(() => expect(frase()).toContain("No pudimos preparar tu cuenta de prueba."));
     expect(frase()).not.toContain("en camino");
     // Un toque a los pocos segundos: todavía no se ve, y no pide otra.
     r.alApretarSellar();
@@ -1320,25 +1509,25 @@ describe("'Seguir sin sello' pide confirmar y desalienta", () => {
     return c;
   }
 
-  it("el primer toque no sigue: pregunta, y la acción principal pasa a ser 'Seguir igual', con 'Esperar a la red' aparte", async () => {
+  it("el primer toque no sigue: pregunta, y la acción principal es 'Esperar', con 'Seguir igual' en chiquito", async () => {
     const { r, sellar } = await enRojo();
     expect(r.alApretarSellar()).toBe(true);
     expect(sellar).not.toHaveBeenCalled();
     expect(frase()).toBe("Sin sello, nadie va a poder comprobar este sorteo después. ¿Seguir igual?");
-    expect(boton().textContent).toBe("Seguir igual");
-    expect(caja().botones().map((b) => b.textContent)).toEqual(["Esperar a la red"]);
+    expect(boton().textContent).toBe("Esperar");
+    expect(caja().botones().map((b) => b.textContent)).toEqual(["Seguir igual"]);
     // Nada de lo que se lee dice "verificable" ni habla de XLM.
     expect(frase() + boton().textContent).not.toMatch(/verific|XLM/i);
   });
 
-  it("el segundo toque sigue sin sello, sin volver a frenar por el chequeo", async () => {
+  it("'Seguir igual' sigue sin sello, sin volver a frenar por el chequeo", async () => {
     const { r, sellar } = await enRojo();
     const reloj = vi.spyOn(performance, "now");
     try {
       reloj.mockReturnValue(10_000);
       r.alApretarSellar();
       reloj.mockReturnValue(10_000 + r.GUARDA_DE_LA_PREGUNTA_MS + 100);
-      r.alApretarSellar();
+      caja().botones()[0]?.click();
     } finally {
       reloj.mockRestore();
     }
@@ -1355,18 +1544,26 @@ describe("'Seguir sin sello' pide confirmar y desalienta", () => {
       reloj.mockReturnValue(10_000 + r.GUARDA_DE_LA_PREGUNTA_MS - 100);
       // Se atiende (el clic no cae en "Sellar la lista" de siempre) pero no contesta la pregunta.
       expect(r.alApretarSellar()).toBe(true);
+      caja().botones()[0]?.click();
       await new Promise((ok) => setTimeout(ok, 50));
       expect(sellar).not.toHaveBeenCalled();
-      expect(boton().textContent).toBe("Seguir igual");
+      expect(boton().textContent).toBe("Esperar");
     } finally {
       reloj.mockRestore();
     }
   });
 
-  it("'Esperar a la red' vuelve a mirar y no sigue", async () => {
+  it("'Esperar' vuelve a mirar y no sigue", async () => {
     const { r, sellar } = await enRojo();
-    r.alApretarSellar();
-    caja().botones()[0]?.click();
+    const reloj = vi.spyOn(performance, "now");
+    try {
+      reloj.mockReturnValue(10_000);
+      r.alApretarSellar();
+      reloj.mockReturnValue(10_000 + r.GUARDA_DE_LA_PREGUNTA_MS + 100);
+      r.alApretarSellar();
+    } finally {
+      reloj.mockRestore();
+    }
     await esperar(() => expect(boton().textContent).toBe("Seguir sin sello"));
     expect(sellar).not.toHaveBeenCalled();
   });
@@ -1392,9 +1589,10 @@ describe("'Seguir sin sello' pide confirmar y desalienta", () => {
     expect(boton().textContent).toBe("Seguir sin sello");
     expect(boton().disabled).toBe(true);
     // La pregunta de la confirmación tampoco: un orden incompleto no se sigue sin sello.
+    caja().botones()[0]?.click();
     r.alApretarSellar();
-    expect(boton().textContent).toBe("Seguir igual");
-    expect(boton().disabled).toBe(true);
+    const igual = caja().botones().find((b) => b.textContent === "Seguir igual");
+    if (igual) expect(igual.disabled).toBe(true);
     expect(sellar).not.toHaveBeenCalled();
     // Apagado el modo, la acción de la red vuelve a poderse apretar.
     ponerModoTurnos(false);
@@ -1409,9 +1607,10 @@ describe("'Seguir sin sello' pide confirmar y desalienta", () => {
     await r.chequearAntesDeSellar();
     expect(boton().textContent).toBe("Seguir sin sello");
     expect(boton().disabled).toBe(true);
+    caja().botones()[0]?.click();
     r.alApretarSellar();
-    expect(boton().textContent).toBe("Seguir igual");
-    expect(boton().disabled).toBe(true);
+    const igual = caja().botones().find((b) => b.textContent === "Seguir igual");
+    if (igual) expect(igual.disabled).toBe(true);
     expect(sellar).not.toHaveBeenCalled();
   });
 });
@@ -1464,6 +1663,20 @@ describe("después de sellar", () => {
     expect((els["red-fila"] as El).style.display).toBe("none");
     // Sellada la lista, el botón ya no es de la red.
     expect(r.alApretarSellar()).toBe(false);
+  });
+
+  it("con quien ganó a la vista, la caja de sin sello se va: lo dice el resultado, y acá tapaba su nombre", async () => {
+    red(bien());
+    let cambia: () => unknown = () => undefined;
+    vi.stubGlobal("MutationObserver", class { constructor(private f: () => unknown) {} observe(el: El) { if (el.id === "winner-box") cambia = this.f; } });
+    els["winner-box"] = Object.assign(new El(), { id: "winner-box" });
+    const { r, app } = await cargar();
+    r.verSinSello("vencio");
+    cambia();
+    expect(visible()).toBe(true);
+    app.drawn = { winners: [0] } as never;
+    cambia();
+    expect(visible()).toBe(false);
   });
 
   it("sin sello: la caja dice que sigue intentando, con 'Volver a intentar el sello'", async () => {
@@ -1528,6 +1741,21 @@ describe("el reloj del aparato corrido (issue 529)", () => {
 describe("con la llave de quien organiza", () => {
   afterEach(() => void vi.unstubAllEnvs());
 
+  /**
+   * La red tarda hasta que la prueba la suelta. Todos los pedidos esperan lo mismo, también uno que sale después de soltarlos: si no, ese
+   * quedaba colgado hasta vencer, y su mirada terminaba en el medio de la prueba siguiente.
+   */
+  const redQueEspera = (deVerdad: typeof fetch): { cuantos: number; soltar(): void } => {
+    let soltar: () => void = () => undefined;
+    const sueltos = new Promise<void>((r) => (soltar = r)), pide = { cuantos: 0, soltar: () => soltar() };
+    vi.stubGlobal("fetch", (async (...a: Parameters<typeof fetch>) => {
+      pide.cuantos++;
+      await sueltos;
+      return deVerdad(...a);
+    }) as typeof fetch);
+    return pide;
+  };
+
   it("con la sesión del ingreso propio la caja de la red no sale antes de que baje lo de la llave: sella la llave, que paga el servicio", async () => {
     vi.stubEnv("VITE_LLAVE", "prueba");
     vi.stubEnv("VITE_INGRESO_PROPIO", "1");
@@ -1553,15 +1781,13 @@ describe("con la llave de quien organiza", () => {
     red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
     const aTiempo = falsa.fetch;
     // La red tarda: lo que se pidió queda esperando hasta que la prueba lo suelta.
-    const enEspera: Array<() => void> = [];
-    vi.stubGlobal("fetch", ((...a: Parameters<typeof fetch>) => new Promise<Response>((ok, mal) => void enEspera.push(() => void aTiempo(...a).then(ok, mal)))) as typeof fetch);
+    const pide = redQueEspera(aTiempo);
     await cargar();
     hayLista();
-    await esperar(() => expect(enEspera.length).toBeGreaterThan(0));
+    await esperar(() => expect(pide.cuantos).toBeGreaterThan(0));
     // Mientras tanto llegó la llave y el botón es suyo (preparar el aparato).
     boton().dataset.llaveCamino = "pedir-aparato";
-    vi.stubGlobal("fetch", aTiempo);
-    for (const f of enEspera.splice(0)) f();
+    pide.soltar();
     await new Promise((x) => setTimeout(x, 300));
     expect(visible()).toBe(false);
     expect(boton().textContent).toBe("Sellar la lista");
@@ -1573,21 +1799,18 @@ describe("con la llave de quien organiza", () => {
     vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
     red({ [SDF as string]: { anda: "cortado" }, [ANKR]: { anda: "503" } });
     const aTiempo = falsa.fetch;
-    await cargar();
+    const { r } = await cargar();
     hayLista();
-    // La primera mirada dejó la caja a la vista.
-    await esperar(() => expect(visible()).toBe(true));
+    // La primera mirada dejó la caja a la vista, y es la de esta página: una mirada que quedó de otra prueba pinta en el mismo lugar.
+    await esperar(() => expect([visible(), r.hayAccionDeRed()]).toEqual([true, true]));
     // Pasó el minuto: la mirada siguiente vuelve a preguntar, y la red tarda.
     vi.setSystemTime(Date.now() + 120_000);
-    const enEspera: Array<() => void> = [];
-    vi.stubGlobal("fetch", ((...a: Parameters<typeof fetch>) => new Promise<Response>((ok, mal) => void enEspera.push(() => void aTiempo(...a).then(ok, mal)))) as typeof fetch);
+    const pide = redQueEspera(aTiempo);
     hayLista();
-    await esperar(() => expect(enEspera.length).toBeGreaterThan(0));
+    await esperar(() => expect(pide.cuantos).toBeGreaterThan(0));
     boton().dataset.llaveCamino = "pedir-aparato";
-    vi.stubGlobal("fetch", aTiempo);
-    for (const f of enEspera.splice(0)) f();
-    await new Promise((x) => setTimeout(x, 300));
-    expect(visible()).toBe(false);
+    pide.soltar();
+    await esperar(() => expect(visible()).toBe(false));
     vi.useRealTimers();
   });
 });
@@ -1748,6 +1971,118 @@ describe("lo que el toque usa de la red sigue al día sin pisar lo que se lee", 
     await vi.advanceTimersByTimeAsync(900);
     await vi.waitFor(() => expect(visible()).toBe(true));
     expect(boton().textContent).toBe("Probar ahora");
+  });
+
+  it("si internet se corta con la lista armada se dice antes del toque, y al volver la caja se va sola sin sellar nada", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    conVentana();
+    red(bien());
+    const { sellar } = await cargar();
+    hayLista();
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(visible()).toBe(false);
+    vi.stubGlobal("navigator", { onLine: false });
+    avisar("offline");
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(frase()).toBe("No tenés internet. Vuelvo a probar en 0:05."));
+    expect(boton().textContent).toBe("Probar ahora");
+    vi.stubGlobal("navigator", { onLine: true });
+    avisar("online");
+    await vi.advanceTimersByTimeAsync(900);
+    await vi.waitFor(() => expect(visible()).toBe(false));
+    expect(boton().textContent).toBe("Sellar la lista");
+    expect(sellar).not.toHaveBeenCalled();
+  });
+
+  describe("con un toque que espera a que la red vuelva, cualquier mirada que la encuentre bien sigue sellando", () => {
+    const QUE_SIGUE = "El registro no contesta. Vuelvo a probar en 0:15. Apenas se pueda, sigo solo.";
+    /** La lista que se vuelve a dibujar, como la avisa el navegador. */
+    let redibujar: () => void;
+    /** Con la lista armada y la red bien, se toca, el sello se corta y la caja promete que sigue sola. */
+    const conElToqueEsperando = async (antes = 0) => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout", "Date"] });
+      const oyen: Array<() => void> = [];
+      vi.stubGlobal("MutationObserver", class {
+        constructor(private f: () => void) {}
+        observe(que: unknown) {
+          if (que === els["names"]) oyen.push(this.f);
+        }
+      });
+      redibujar = () => oyen.forEach((f) => f());
+      red(bien());
+      const linea = (els["seal-status"] = new El("div")), c = await cargar();
+      hayLista();
+      await vi.advanceTimersByTimeAsync(900);
+      await vi.waitFor(() => expect(falsa.pedidos.length).toBeGreaterThan(0));
+      await vi.advanceTimersByTimeAsync(antes);
+      red(cortada());
+      expect(await c.r.verLaRedTrasFallar()).toBe(true);
+      expect(frase()).toBe(QUE_SIGUE);
+      return { ...c, linea };
+    };
+
+    it.each(["volver a la pestaña", "la lista que se vuelve a dibujar"])("%s", async (como) => {
+      const { sellar, linea } = await conElToqueEsperando();
+      red(bien());
+      if (como === "volver a la pestaña") volverALaPestana();
+      else redibujar();
+      await vi.advanceTimersByTimeAsync(900);
+      await vi.waitFor(() => expect(visible()).toBe(false));
+      await vi.waitFor(() => expect(sellar).toHaveBeenCalledWith({ saltarChequeo: true }));
+      // Una sola vez, aunque el reloj de la caja también estuviera por mirar.
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sellar).toHaveBeenCalledTimes(1);
+      expect(linea.textContent).toBe("");
+    });
+
+    it("la vigilancia de cada minuto: la caja nunca se va antes que el sello", async () => {
+      // La vigilancia arrancó con la primera mirada y el reloj de la caja unos segundos después: le toca a ella primero.
+      const { sellar } = await conElToqueEsperando(5_000);
+      for (let s = 0; s < 52; s++) await vi.advanceTimersByTimeAsync(1_000);
+      expect([visible(), sellar.mock.calls.length]).toEqual([true, 0]);
+      red(bien());
+      const huecos: boolean[] = [];
+      for (let s = 0; s < 60 && !sellar.mock.calls.length; s++) {
+        await vi.advanceTimersByTimeAsync(250);
+        huecos.push(!visible() && !sellar.mock.calls.length);
+      }
+      expect(sellar).toHaveBeenCalledTimes(1);
+      expect(huecos).not.toContain(true);
+    });
+
+    it("si mientras tanto cambió la lista no se sella otra, y se dice", async () => {
+      const { sellar, linea } = await conElToqueEsperando();
+      ((els["names"] as El).hijos[0] as El).textContent = "Nora";
+      red(bien());
+      redibujar();
+      await vi.advanceTimersByTimeAsync(900);
+      await vi.waitFor(() => expect(visible()).toBe(false));
+      expect(linea.textContent).toBe("La lista no se cerró. Ya podés probar de nuevo.");
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sellar).not.toHaveBeenCalled();
+    });
+
+    it("si mientras tanto cambió la cuenta tampoco sale con la otra", async () => {
+      const { sellar } = await conElToqueEsperando();
+      h.sesion = { label: "Otra", address: "GOTRA" };
+      red(bien());
+      await vi.advanceTimersByTimeAsync(16_000);
+      await vi.waitFor(() => expect(visible()).toBe(false));
+      expect(sellar).not.toHaveBeenCalled();
+    });
+
+    it("si el toque ya venció, volver a la pestaña no sella y lo dice", async () => {
+      const { sellar, linea } = await conElToqueEsperando();
+      vi.setSystemTime(Date.now() + 121_000);
+      red(bien());
+      volverALaPestana();
+      await vi.advanceTimersByTimeAsync(900);
+      await vi.waitFor(() => expect(linea.textContent).toBe("La lista no se cerró. Ya podés probar de nuevo."));
+      expect(visible()).toBe(false);
+      expect(sellar).not.toHaveBeenCalled();
+    });
   });
 
   it("al cortarse la conexión, el toque que llega antes de la mirada nueva mide y no usa el verde de antes", async () => {

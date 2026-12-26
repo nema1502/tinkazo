@@ -20,6 +20,8 @@ const h = vi.hoisted(() => ({
   pendiente: null as null | { intento: unknown; premio: string },
 }));
 
+// La página está conectada: que internet se corte tiene su prueba (`freeze-sin-internet.test.ts`).
+vi.mock("../stellar/como-esta-internet", async (orig) => ({ ...(await orig<typeof import("../stellar/como-esta-internet")>()), comoEstaInternet: async () => "bien" }));
 vi.mock("./anchor", () => ({
   clienteListo: async () => undefined,
   cuentaPatrocinada: async () => true,

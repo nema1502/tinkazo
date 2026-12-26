@@ -26,6 +26,7 @@ import { faltaResponderLasComas, hayComasPorResponder, PREGUNTAR_POR_LAS_COMAS }
 import { AVISO_SALIO } from "../noche-guardada";
 import { currentSession } from "../wallet-ui";
 import { esDeUnaCampana } from "./de-campana";
+import { ponerQuienRepone } from "../quien-repone";
 import { alSalirLaCuenta, dejarDeAnotar, hayNochePorReponer, olvidarLaNoche, reponerLaNoche, seEstaReponiendo, soltarLoQueNoEsSuyo } from "./noche";
 import { montarParada } from "./parada";
 import { DORMIR_MS } from "../vitrina/en-vivo";
@@ -616,6 +617,8 @@ function taparse(): void {
 export function montarMundo(op: Acciones): void {
   desmontarMundo();
   acciones = op;
+  // Con el sorteo a la vista, recargar lo trae de vuelta (`reponerLaNoche`, en `ponerse`). En la página de una campaña no.
+  ponerQuienRepone(() => armado !== null && !esDeUnaCampana());
   prepararRetratos();
   fuera = new AbortController();
   const { signal } = fuera;
@@ -692,6 +695,7 @@ export function desmontarMundo(): void {
   desarmar();
   acciones = null;
   olvidarLaNoche();
+  ponerQuienRepone(() => false);
   miradoCon = undefined;
   for (const m of ["data-mundo-tapado", "data-mundo-mira", "data-mundo-viene", "data-mundo-vivo", "data-mu-noche"]) document.body.removeAttribute(m);
 }

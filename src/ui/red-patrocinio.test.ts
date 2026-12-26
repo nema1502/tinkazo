@@ -32,7 +32,7 @@ const diag = (patrocinio: DetalleDelPatrocinio): Diagnostico => ({
   hora: 0,
   patrocinio,
 });
-const ctx = (o: Partial<ContextoDelPanel> = {}): ContextoDelPanel => ({ red: "mainnet", intentos: 0, grifo: false, saldoXlm: null, costoXlm: 0.2, ...o });
+const ctx = (o: Partial<ContextoDelPanel> = {}): ContextoDelPanel => ({ red: "mainnet", grifo: false, saldoXlm: null, costoXlm: 0.2, ...o });
 const LIBERA = Date.UTC(2026, 11, 1);
 
 describe("sin-patrocinio: una sola acción principal", () => {
