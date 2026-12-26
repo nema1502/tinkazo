@@ -1,0 +1,5 @@
+/* El toque de antes del ejemplo con un ritmo (`en-el-juego.ts`). */
+.ritmo-toque { width: min(420px, calc(100vw - 36px)); margin: auto; padding: 28px 24px 34px; border: 0; border-radius: 26px; background: var(--card, #fff); color: var(--ink, #191919); text-align: center; }
+.ritmo-toque::backdrop { background: rgb(0 0 0 / .6); }
+.ritmo-toque h2 { margin: 0 0 20px; font-size: 34px; font-weight: 900; letter-spacing: -.035em; line-height: 1.1; }
+.ritmo-toque button.primary { width: 100%; min-height: 60px; padding: 8px 18px; border: 0; border-radius: 16px; background: var(--magenta, #e93d9c); color: #191919; box-shadow: 0 6px 0 #9c1f63; font: inherit; font-size: 21px; font-weight: 900; line-height: 1.15; }

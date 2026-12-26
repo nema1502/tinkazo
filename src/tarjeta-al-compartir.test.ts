@@ -16,7 +16,7 @@ const SITIO = "https://tinkazo.app";
 
 /** Las que no llevan tarjeta, con su motivo. */
 const SIN_TARJETA: Readonly<Record<string, string>> = {
-  "escucha.html": "es para elegir la música: ningún enlace del sitio lleva a ella y no se le manda a nadie",
+  "escucha.html": "es para elegir la música: ningún enlace del sitio lleva a ella, y se le pasa a mano a quien va a votar",
   "prueba/llave/index.html": "entra solo en una vista previa o en la revisión automática: nunca se publica",
 };
 

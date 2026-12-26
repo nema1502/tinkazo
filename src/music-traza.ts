@@ -279,6 +279,8 @@ export interface OpcionesDeTraza {
  */
 export async function trazaDeShows(juego: string, shows: ShowSeguido[], opciones: OpcionesDeTraza = {}): Promise<TrazaDelShow> {
   vi.resetModules();
+  // La traza es la de la música de siempre: que alguien elija un ritmo para un juego no la cambia.
+  vi.doMock("./ritmos/elegidos", async (de) => ({ ...(await de<typeof import("./ritmos/elegidos")>()), ELEGIDOS: {} }));
   const c = contextoDeMentira(opciones.estadoInicial);
   const reloj = { ms: 100000 };
   let tick: (() => void) | null = null;
