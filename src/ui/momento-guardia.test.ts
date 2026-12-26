@@ -124,6 +124,9 @@ describe("lo que la guardia ve", () => {
     ]);
   });
 
+  /** Las ofertas que ya se conocen se miran siempre, digan lo que digan. */
+  const CONOCIDAS = ["cupoOfSumar", "cupoOfSumarPaquete", "evnSumarA", "evnSumarT", "evnCreadoSumar", "planTitle", "planBtn", "planRenovar", "planPaga", "altaPrimerPaquete"];
+
   async function checkOffers(texts: Record<"es" | "en", Record<string, unknown>>) {
     // Buscamos indicios en las plantillas, sin usar la regla de la guardia. Basta un idioma para probar los dos.
     const offer = (text: string) =>
@@ -134,7 +137,7 @@ describe("lo que la guardia ve", () => {
     const claves = Object.keys(texts.es).filter((key) => {
       const es = texts.es[key];
       const en = texts.en[key];
-      return typeof es === "string" && typeof en === "string" && (offer(es) || offer(en));
+      return typeof es === "string" && typeof en === "string" && (CONOCIDAS.includes(key) || offer(es) || offer(en));
     });
     // Los datos que lleva cada texto, armados como en el sitio: los sorteos del paquete y su precio.
     const conDatos = (texto: string, l: "es" | "en"): string =>
@@ -158,8 +161,11 @@ describe("lo que la guardia ve", () => {
 
   it("cada forma de ofrecer más sorteos, un plan o un pago, con los textos del sitio en los dos idiomas", async () => {
     const claves = await checkOffers(T);
-    expect(claves).toContain("evnSumarA");
-    expect(claves.length).toBeGreaterThanOrEqual(10);
+    expect(claves).toEqual(expect.arrayContaining(CONOCIDAS));
+  });
+
+  it("falla si a una oferta conocida le cambian las palabras por otras que la guardia no reconoce", async () => {
+    await expect(checkOffers({ es: { planBtn: "Quiero más" }, en: { planBtn: "I want more" } })).rejects.toThrow(/Quiero más/);
   });
 
   it("una clave nueva entra por el texto de la oferta y no por su nombre", async () => {
