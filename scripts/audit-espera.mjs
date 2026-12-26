@@ -65,7 +65,8 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import jsQR from "jsqr";
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
+import { comprobarOrigenes } from "./lib/origenes-espera.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -381,7 +382,17 @@ async function abrirSinSellar(browser, v, { modo = "normal", url = "?lead=40&pac
   await page.waitFor("document.readyState === 'complete'", 20000);
   await sleep(900);
   if (ensayo) {
-    await clicReal(page, "#btn-ensayo");
+    check(`${v.etiqueta} · antes del ensayo se puede elegir archivo y abrir Luma`, await enLaPagina(page, comprobarOrigenes, false));
+    if (await page.eval("document.body.hasAttribute('data-mundo-vivo')")) {
+      await page.waitFor("!document.querySelector('#mundo-gente[open]')", 3000);
+      // En el celular las ventanas suben desde abajo: esperar a que el botón esté quieto para el clic real.
+      const abierta = (id) => page.waitFor(`document.querySelector('#${id}[open]')?.getAnimations().every(a => a.playState === 'finished')`, 8000);
+      await clicReal(page, "#mundo-abrir-detalles");
+      await abierta("mundo-detalles");
+      await clicReal(page, "#mundo-ver-como");
+      await abierta("mundo-como-se-usa");
+      await clicReal(page, "#mundo-como-ejemplo");
+    } else await clicReal(page, "#btn-ensayo");
     await page.waitFor("document.body.dataset.ensayo === '1'", 8000);
     await sleep(400);
     return page;
@@ -516,8 +527,7 @@ async function enElEnsayo(browser, v) {
   console.log(`\n  ${quien} · el ensayo`);
   const page = await abrirSinSellar(browser, v, { url: "?lang=" + lang, ensayo: true });
   try {
-    const o = JSON.parse(await page.eval("JSON.stringify({ fila: (() => { const e = document.querySelector('.mas-origenes'); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })(), csvOff: document.getElementById('csv').disabled, lumaOff: document.getElementById('csv-luma').disabled })"));
-    check(`${quien} · en el ensayo la lista es de ejemplo: los chips de CSV y Luma no están a la vista`, !o.fila && o.csvOff && o.lumaOff, JSON.stringify(o));
+    check(`${quien} · en el ensayo CSV y Luma están ocultos y sus archivos deshabilitados`, await enLaPagina(page, comprobarOrigenes, true));
     await clicReal(page, "#btn-freeze");
     const sellada = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 15000);
     check(`${quien} · en el ensayo la lista queda sellada`, sellada.ok);

@@ -27,7 +27,10 @@ describe("el botón del sonido", () => {
     for (const m of miran.splice(0)) m.disconnect();
     vi.unstubAllGlobals();
   });
+  let touch: EventTarget & { matches: boolean };
   beforeEach(async () => {
+    touch = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", () => touch);
     vi.resetModules();
     vi.stubGlobal("MutationObserver", Anotado);
     localStorage.clear();
@@ -120,6 +123,29 @@ describe("el botón del sonido", () => {
     sumar(`<div class="game-card"></div>`);
     await quieto();
     expect(document.activeElement).toBe(b());
+  });
+
+  it("en la barra táctil de quien organiza recuerda el volumen solo con sonido", async () => {
+    touch.matches = true;
+    touch.dispatchEvent(new Event("change"));
+    // Al volver a la barra se ve el recordatorio, nunca en el juego.
+    const tarjeta = sumar('<div class="game-card"></div>');
+    await quieto();
+    expect(b().textContent).toBe("Sí");
+    tarjeta.remove();
+    await quieto();
+    expect(b().textContent).toContain("Subí el volumen");
+    expect(b().getAttribute("aria-description")).toContain("música");
+    b().click();
+    expect(b().textContent).toBe("No");
+    expect(b().hasAttribute("aria-description")).toBe(false);
+    b().click();
+    (await import("../i18n")).setLang("en");
+    expect(b().textContent).toContain("Turn up the volume");
+    expect(b().getAttribute("aria-description")).toContain("music");
+    sumar('<div class="espera espectador"><div class="espera-top"></div></div>');
+    await quieto();
+    expect(b().textContent).toBe("On");
   });
 
   it("tocarlo no adelanta la tarjeta ni el final del juego", async () => {
