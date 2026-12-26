@@ -137,14 +137,14 @@ describe("cargarCampana", () => {
     await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
   });
 
-  it("un texto nulo da mal pasajero, no fijo: probar de nuevo puede traer otra respuesta", async () => {
+  it("un texto nulo da mal fijo", async () => {
     const pedido = pedir(async () => respuesta(200, async () => ({ texto: null, firma: "f" })));
-    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
-  it("un texto que es un número da mal pasajero, no fijo", async () => {
+  it("un texto que es un número da mal fijo", async () => {
     const pedido = pedir(async () => respuesta(200, async () => ({ texto: 5, firma: "f" })));
-    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal" });
+    await expect(pedido.resultado).resolves.toEqual({ ok: false, estado: "mal", fijo: true });
   });
 
   it("un texto que no es una campaña da mal aunque sea JSON", async () => {
