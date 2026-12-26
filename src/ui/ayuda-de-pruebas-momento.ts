@@ -297,6 +297,13 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
   observarRaices();
 
   const volver: Array<() => void> = [];
+  // Abrir una raíz en algo que ya estaba en la página no avisa a nadie: se observa en el momento.
+  const abrirRaiz = Element.prototype.attachShadow;
+  volver.push(reemplazar(Element.prototype, "attachShadow", function (this: Element, como: ShadowRootInit) {
+    const raiz = abrirRaiz.call(this, como);
+    observarRaices();
+    return raiz;
+  }));
   const pila = (): string => (new Error().stack ?? "").split("\n").slice(3, 5).join(" ").trim();
   volver.push(reemplazar(window, "open", (url?: string | URL) => {
     anotar({ que: "ventana", detalle: `window.open(${String(url ?? "")})` });

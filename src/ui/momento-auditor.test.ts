@@ -98,6 +98,19 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
+  it("una raíz que se abre cuando el componente ya estaba en la pantalla también se mira", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.innerHTML = `<div class="pantalla"><section></section></div>`;
+    await calma();
+    const raiz = document.querySelector("section")!.attachShadow({ mode: "open" });
+    await calma();
+    raiz.innerHTML = `<p role="alert">Algo pasó</p>`;
+    await calma();
+    raiz.innerHTML = "";
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([["aviso-en-grande", expect.stringContaining("Algo pasó")]]);
+  });
+
   it("anota el botón que se ve un instante al cambiar la clase de su hermano en la pantalla", async () => {
     momento().armar(REGLAS_DEL_MOMENTO);
     document.body.innerHTML = `<style>.off + button { display: none }</style>

@@ -35,3 +35,19 @@ it("en la pantalla, bajo dos raíces abiertas, anota el aviso fugaz y el botón 
     ["aviso-en-grande", expect.stringContaining("Guardar")],
   ]);
 });
+
+it("una raíz que se abre cuando el componente ya estaba en la pantalla también se mira", async ({ onTestFinished }) => {
+  const abrirRaiz = Element.prototype.attachShadow;
+  const guard = abrirGuardia({ grande: ".pantalla" });
+  onTestFinished(() => { guard.soltar(); });
+  document.body.innerHTML = `<div class="pantalla"><section></section></div>`;
+  await calma();
+  const root = document.querySelector("section")!.attachShadow({ mode: "open" });
+  await calma();
+  root.innerHTML = `<p role="alert">Algo pasó</p>`;
+  await calma();
+  root.innerHTML = "";
+  await calma();
+  expect(guard.soltar().map((e) => [e.que, e.detalle])).toEqual([["aviso-en-grande", expect.stringContaining("Algo pasó")]]);
+  expect(Element.prototype.attachShadow).toBe(abrirRaiz);
+});
