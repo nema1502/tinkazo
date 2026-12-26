@@ -13,9 +13,11 @@ const nombres = (sql: ReturnType<typeof sqlDePrueba>, tipo: "table" | "index") =
     .toArray()
     .map((f) => String(f.name));
 
-const TABLAS = ["canjes_correo", "conciliacion", "correo_probado", "cuentas_llave", "desafios", "frenos_ip", "huellas_del_libro", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave", "uniones"];
+const TABLAS = ["canjes_correo", "conciliacion", "contactos", "contactos_pendientes", "correo_probado", "cuentas_llave", "desafios", "frenos_ip", "huellas_del_libro", "personas", "regalos_pendientes", "regalos_unicos", "selladoras", "sellos_llave", "uniones"];
 const INDICES = [
   "canjes_correo_huella",
+  "contactos_persona",
+  "contactos_usuario",
   "cuentas_llave_persona",
   "desafios_vence",
   "huellas_del_libro_usuario",
@@ -69,8 +71,8 @@ describe("crearTablasDeLlave", () => {
     expect(crearTablasDeLlave(sql)).toEqual({ sinLlaves: false, sinCierre: false, faltan: [], error: null });
     expect(nombres(sql, "table")).toEqual(TABLAS);
     expect(TABLAS_DE_LLAVE.map(([n]) => n).sort()).toEqual([...TABLAS, ...INDICES].sort());
-    // Las opcionales: las de las cuentas de antes y las del correo de los canjes, todas entre las de la llave.
-    expect([...TABLAS_OPCIONALES_DE_LLAVE].sort()).toEqual(["canjes_correo", "canjes_correo_huella", "correo_probado", "huellas_del_libro", "huellas_del_libro_usuario", "uniones", "uniones_persona"]);
+    // Las opcionales: las de las cuentas de antes, las del correo de los canjes y las de los contactos, todas entre las de la llave.
+    expect([...TABLAS_OPCIONALES_DE_LLAVE].sort()).toEqual(["canjes_correo", "canjes_correo_huella", "contactos", "contactos_pendientes", "contactos_persona", "contactos_usuario", "correo_probado", "huellas_del_libro", "huellas_del_libro_usuario", "uniones", "uniones_persona"]);
   });
 
   it("una consulta que falla no lanza: queda anotada, sinLlaves en verdadero y las demás se crean", () => {
@@ -132,7 +134,7 @@ describe("crearTablasDeLlave", () => {
 });
 
 describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
-  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo"];
+  const NOMBRES = ["personas", "cuentas_llave", "regalos_unicos", "sellos_llave", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo", "contactos"];
 
   it("el correo probado va en la copia, con su usuario y cuándo se marcó", () => {
     const sql = sqlDePrueba();
@@ -176,7 +178,7 @@ describe("exportarTablasDeLlave: cada tabla con su try/catch", () => {
     // Con algo de la llave guardado, sí: salen las que existen y dice cuáles faltan.
     sql.exec("INSERT INTO regalos_unicos (huella, camino, quien, ref, creado) VALUES ('c1:x', 'proveedor', 'usr_1', 'gratis:usr_1', 1)");
     const r = exportarTablasDeLlave(sql, false, (e, d) => void anotado.push([e, d]));
-    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo"]);
+    expect(Object.keys(r.tablas)).toEqual(["cuentas_llave", "regalos_unicos", "selladoras", "huellas_del_libro", "uniones", "correo_probado", "canjes_correo", "contactos"]);
     expect(r.incompleto).toEqual(["personas", "sellos_llave"]);
     expect(anotado).toHaveLength(2);
     // Y con la llave prendida, aunque esté todo vacío.

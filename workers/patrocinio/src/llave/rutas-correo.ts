@@ -10,6 +10,7 @@
  * Google. Nada de lo que se anota lleva el correo, el código, la ventana ni la persona.
  */
 import { ERRORES_DE_CORREO, type MotivoDeCorreo, type PedidosDeCorreo, type RutaDeCorreo, PREFIJO_DEL_CORREO, revisarPedidoDeCorreo, rutaDeCorreo } from "../../../../src/llave/contrato-correo";
+import { leerRenglon, type RenglonLeido } from "../../../../src/contrato-contacto";
 import { type Config, type Env, leerConfig } from "../config";
 import { type Mensajero, conTope, esCorreo } from "../correo-bienvenida";
 import { CUOTA_AGOTADA } from "../correo-envios";
@@ -41,6 +42,7 @@ import {
   textoDelCodigo,
 } from "./codigo-por-correo";
 import type { EnvLlave } from "./config-llave";
+import { anotarContacto, nombreDelToken } from "./contactos";
 import { anotarCuentaDeCorreo, buzonDeLosTopes, buzonDeUnaDireccion, crearTablasDeCuentasDeCorreo, exportarCuentasDeCorreo, recordarMirada, yaMirada } from "./cuentas-de-correo";
 import { type Forma, Formas, crearTablaDeFormas, exportarFormas, personaDelCorreo, sujetoDeGoogle, sujetoDelCorreo } from "./formas-de-entrar";
 import { grupoDeFreno, redDeFreno } from "./freno-de-grupo";
@@ -58,6 +60,8 @@ export interface PedidoDeCorreo<R extends RutaDeCorreo = RutaDeCorreo> {
   pedido: PedidosDeCorreo[R];
   anfitrion: string;
   ip: string;
+  /** Solo en `entrar`: qué renglón mostró el sitio (issue 861), como en la entrada con Google. */
+  leido?: RenglonLeido;
 }
 
 /** Lo de las demás rutas de la llave, con quien manda los códigos y cuántos salen por día. */
@@ -97,7 +101,8 @@ export async function atenderCorreo(request: Request, env: Partial<Env & EnvLlav
   const cuerpo = revisarPedidoDeCorreo(ruta, await leerConTope(request));
   if (!cuerpo.ok) return contestar(error(cuerpo.motivo));
   try {
-    return contestar(await objeto({ ruta, pedido: cuerpo.pedido, anfitrion: url.hostname, ip: request.headers.get("CF-Connecting-IP") ?? "0.0.0.0" }));
+    const leido = ruta === "entrar" ? leerRenglon(url.searchParams) : null;
+    return contestar(await objeto({ ruta, pedido: cuerpo.pedido, anfitrion: url.hostname, ip: request.headers.get("CF-Connecting-IP") ?? "0.0.0.0", ...(leido ? { leido } : {}) }));
   } catch (e) {
     // Solo el nombre del error: el mensaje podría llevar algo del pedido.
     registrar("error-interno", { donde: "correo-propio", error: e instanceof Error ? e.name : "desconocido" });
@@ -127,7 +132,7 @@ export async function atenderCorreoEnElObjeto(p: PedidoDeCorreo, c: ContextoDeCo
   const frenado = freno.toca(p.ip, tope, c.reloj());
   if (frenado !== null) return error("ip", { reintentarEn: frenado });
   if (p.ruta === "pedir") return pedir(p.pedido as PedidosDeCorreo["pedir"], c, p.ip);
-  return p.ruta === "entrar" ? entrar(p.pedido as PedidosDeCorreo["entrar"], c) : perdida(p.pedido as PedidosDeCorreo["perdida"], c);
+  return p.ruta === "entrar" ? entrar(p.pedido as PedidosDeCorreo["entrar"], c, p.leido) : perdida(p.pedido as PedidosDeCorreo["perdida"], c);
 }
 
 /**
@@ -244,7 +249,7 @@ async function codigoDe(p: { correo: string; codigo: string; ventana: string }, 
  * Si se cortó la conexión antes de la respuesta, el mismo pedido repetido enseguida (el mismo código, en la misma ventana y sin Google)
  * recibe la misma sesión, con la hora de la primera, si nada cortó las sesiones después. No entra dos veces.
  */
-async function entrar(p: PedidosDeCorreo["entrar"], c: ContextoDeCorreo): Promise<Respuesta> {
+async function entrar(p: PedidosDeCorreo["entrar"], c: ContextoDeCorreo, leido?: RenglonLeido): Promise<Respuesta> {
   const correo = p.correo === undefined ? null : await codigoDe(p, "entrar", c);
   if (correo && !correo.ok) return correo.respuesta;
   const id = p.token === undefined ? null : await identidadDe(p.token, "entrar", c);
@@ -296,6 +301,9 @@ async function entrar(p: PedidosDeCorreo["entrar"], c: ContextoDeCorreo): Promis
     if (r.unida) avisar(c, "union", correo);
     if (r.conFallos) avisar(c, "entraron", correo);
   }
+  // Con los dos, el correo es el del código, que es el de la cuenta. El nombre lo dice solo Google.
+  const suCorreo = correo ? correo.direccion : (id?.correo ?? null);
+  if (suCorreo !== null && r.repetida === undefined) await anotarContacto(c, { persona: r.persona, correo: suCorreo, nombre: p.token === undefined ? null : nombreDelToken(p.token) }, leido);
   const desde = r.repetida ?? (correo || !id?.ok ? ahora : id.emitido);
   const sesion = await emitirSesion(r.persona, Math.max(desde, r.corte), c.claves.sesion);
   return { estado: 200, cuerpo: { ...sesion, sujeto: r.sujeto, ...(correo ? { marca: await marcaDelAparato(r.persona, correo.forma.huella as string, desde, c.claves.sesion) } : {}) } };

@@ -39,11 +39,11 @@ function almacenDePrueba(): Storage {
 const INICIO_ES =
   "No hay publicidad ni rastreadores que te sigan de un sitio a otro. En un sorteo común, la lista y los nombres que viajan cifrados con la " +
   "clave del enlace no quedan en ninguna base que podamos leer. Si te anotás con tu cuenta de Google y la pantalla lo dice, guardamos " +
-  "tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba.";
+  "tu correo, tu nombre y tu foto, como cuenta el recuadro Si te anotás con tu cuenta de Google, más arriba. Si entrás para organizar, también tu nombre y tu correo.";
 const INICIO_EN =
   "No ads and no trackers that follow you from site to site. In a regular draw, the list and the names that travel encrypted with the link's key " +
   "are not kept in any database we can read. If you sign up with your Google account and the screen says so, we keep your email, name " +
-  "and photo, as the box If you sign up with your Google account above explains.";
+  "and photo, as the box If you sign up with your Google account above explains. If you sign in to run draws, also your name and email.";
 
 describe("los Términos: el recuadro de quien se anota con su cuenta de Google", () => {
   it("tiene su título y su texto en los dos idiomas", () => {

@@ -16,12 +16,13 @@
  *
  * Si el buzón pasó a otra persona y ella ya sumó su Google a la cuenta de antes, se sueltan los dos, en cualquier orden: después de soltar
  * el código, los Google que siguen abriendo la cuenta de antes salen en la lista con `deAntes`. Cada uno corta las sesiones de las cuentas
- * que abría. El correo no se guarda ni se anota, y el registro lleva solo el resultado. `forma` es un resumen con clave: no dice de quién
+ * que abría y saca el nombre y el correo guardados de esa cuenta (`contactos.ts`), que podían ser de las dos personas. El correo no se guarda ni se anota, y el registro lleva solo el resultado. `forma` es un resumen con clave: no dice de quién
  * es.
  */
 import { esCorreo } from "../correo-bienvenida";
 import type { Cupos, Sql } from "../cupos";
 import type { Respuesta } from "../servicio";
+import { olvidarAlSeparar } from "./contactos";
 import { anotarCuentaDeCorreo, buzonDeUnaDireccion, cambiarBuzon, crearTablasDeCuentasDeCorreo } from "./cuentas-de-correo";
 import { Formas, personaDelCorreo, sujetoDelCorreo } from "./formas-de-entrar";
 import { ES_PERSONA, PREFIJO_HUELLA, PREFIJO_PERSONA, Personas, hmacHex, huellaDeCorreo, normalizarCorreo } from "./personas";
@@ -76,6 +77,7 @@ export async function formasAMano(accion: AccionDeFormas, d: DependenciasDeForma
     if (delBuzon.some((p) => (personas.leer(p)?.bloqueada ?? 0) !== 0)) return "bloqueada";
     for (const p of delBuzon) personas.cortarSesiones(p, ahora + 1);
     formas.soltar(pedido.forma);
+    olvidarAlSeparar(d.sql, delBuzon, huella);
     if (pedido.forma === delCorreo) {
       personas.cambiarHuella(huella, enSuLugar);
       crearTablasDeCuentasDeCorreo(d.sql);

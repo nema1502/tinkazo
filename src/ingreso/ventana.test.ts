@@ -86,11 +86,27 @@ describe("la ventana de entrar", () => {
     const f = llaveFalsa();
     await abrir(f);
     expect(titulo()).toBe("Entrá y conocé a tu personaje");
-    expect(seVe()).toEqual(["trio", "google", "par", "legal"]);
+    expect(seVe()).toEqual(["trio", "google", "par", "guarda", "legal"]);
     expect(f.opciones().proposito).toBe("entrar");
     expect(f.opciones().enGrande).toBe(true);
     // Sin decir que es de noche, Google lo dibuja claro.
     expect(f.opciones().oscuro).toBeUndefined();
+  });
+
+  it("al entrar dice qué renglón se leyó y si se marcó la casilla. En Prueba no se guarda nada, y no lo dice", async () => {
+    const f = llaveFalsa();
+    await abrir(f);
+    expect(f.opciones().leido?.()).toEqual({ version: "1", idioma: "es", aparato: "compu", novedades: false });
+    q<HTMLInputElement>(".ent-guarda input").click();
+    expect(f.opciones().leido?.()).toMatchObject({ novedades: true });
+    document.body.innerHTML = "";
+    const { network } = await import("../stellar/config");
+    const red = vi.spyOn(network, "name", "get").mockReturnValue("testnet");
+    const g = llaveFalsa();
+    await abrir(g);
+    expect(seVe()).not.toContain("guarda");
+    expect(g.opciones().leido?.()).toBeNull();
+    red.mockRestore();
   });
 
   it("si se tocó Tengo un cupón, dice para qué se entra", () => {
@@ -414,7 +430,7 @@ describe("la ventana de entrar", () => {
     let salteadas = 0;
     const f = llaveFalsa();
     await abrir(f, { modo: "renovar", alSaltear: () => void salteadas++ });
-    expect(seVe()).toEqual(["linea", "google", "solo"]);
+    expect(seVe()).toEqual(["linea", "google", "solo", "guarda"]);
     q('[data-p="solo"]').click();
     expect(salteadas).toBe(1);
   });
@@ -445,7 +461,7 @@ describe("renovar es con la misma cuenta", () => {
     f.opciones().alListo(sesion("b".repeat(64), "Beto"));
     expect(entradas).toEqual([]);
     expect(linea()).toBe("Esa no es tu cuenta. Elegí la misma.");
-    expect(seVe()).toEqual(["linea", "google", "solo"]);
+    expect(seVe()).toEqual(["linea", "google", "solo", "guarda"]);
     expect(f.reintentos()).toBe(1);
     // La misma cuenta, sí.
     f.opciones().alListo(sesion());
@@ -496,9 +512,9 @@ describe("cuando algo no sale al entrar", () => {
     f.opciones().alCambiar?.("confirmando");
     f.opciones().alFallar({ motivo: "otra-vez", salida: "reintentar", rearmado: true });
     expect(linea()).toBe("No pudimos entrar. Probá de nuevo.");
-    expect(seVe()).toEqual(["linea", "google", "par", "legal"]);
+    expect(seVe()).toEqual(["linea", "google", "par", "guarda", "legal"]);
     f.opciones().alTocar?.();
-    expect(seVe()).toEqual(["trio", "google", "par", "legal"]);
+    expect(seVe()).toEqual(["trio", "google", "par", "guarda", "legal"]);
   });
 
   it("una falla al entrar avisa con el código de su causa, y lo de la persona también lleva su clave", async () => {
