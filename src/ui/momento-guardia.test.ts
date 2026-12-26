@@ -124,11 +124,18 @@ describe("lo que la guardia ve", () => {
     ]);
   });
 
-  it("cada forma de ofrecer más sorteos, un plan o un pago, con los textos del sitio en los dos idiomas", async () => {
-    // La lista sale de los textos de verdad: las claves de oferta del diccionario, no una lista escrita a mano.
-    const filtro = /^(cupoOfSumar$|cupoOfSumarPaquete$|evnSumar[AT]$|evnCreadoSumar$|planTitle$|planBtn$|planRenovar$|planPaga$|altaPrimerPaquete$)/;
-    const claves = Object.keys(T.es).filter((k) => filtro.test(k) && typeof T.es[k] === "string" && typeof T.en[k] === "string");
-    expect(claves).toContain("evnSumarA");
+  async function checkOffers(texts: Record<"es" | "en", Record<string, unknown>>) {
+    // Buscamos indicios en las plantillas, sin usar la regla de la guardia. Basta un idioma para probar los dos.
+    const offer = (text: string) =>
+      /\{sorteos\} (por|for) \{precio\}|^(sumar|add) \{s\} (a|to) \{e\}/i.test(text) ||
+      /\b(sumá|sumar|sumarle|sumale|add) (más |more |\d+ |\{n\} )?(sorteos|draws)\b/i.test(text) ||
+      /^(plan del equipo|team plan|renovar el plan|renew the plan|comprá |buy |upgrade)/i.test(text) ||
+      /^(pagá|pagar|pay) (\d|\{precio\}|US\$)/i.test(text);
+    const claves = Object.keys(texts.es).filter((key) => {
+      const es = texts.es[key];
+      const en = texts.en[key];
+      return typeof es === "string" && typeof en === "string" && (offer(es) || offer(en));
+    });
     // Los datos que lleva cada texto, armados como en el sitio: los sorteos del paquete y su precio.
     const conDatos = (texto: string, l: "es" | "en"): string =>
       texto
@@ -137,7 +144,7 @@ describe("lo que la guardia ve", () => {
         .replace(/\{s\}/g, l === "es" ? "Café" : "Coffee")
         .replace(/\{e\}/g, l === "es" ? "Evento" : "Event")
         .replace(/\{[^}]+\}/g, "5");
-    const ofertas = (["es", "en"] as const).flatMap((l) => claves.map((k) => conDatos(String(T[l][k]), l)));
+    const ofertas = (["es", "en"] as const).flatMap((l) => claves.map((k) => conDatos(String(texts[l][k]), l)));
     const g = abrir();
     for (const o of ofertas) {
       const b = document.createElement("button");
@@ -146,6 +153,21 @@ describe("lo que la guardia ve", () => {
     }
     await calma();
     expect(g.soltar().map((a) => a.detalle.replace(/^button "(.*)"$/, "$1"))).toEqual(ofertas.map((o) => o.slice(0, 70)));
+    return claves;
+  }
+
+  it("cada forma de ofrecer más sorteos, un plan o un pago, con los textos del sitio en los dos idiomas", async () => {
+    const claves = await checkOffers(T);
+    expect(claves).toContain("evnSumarA");
+    expect(claves.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it("una clave nueva entra por el texto de la oferta y no por su nombre", async () => {
+    const keys = await checkOffers({
+      es: { banner: "Sumá 5 sorteos", volver: "Volver" },
+      en: { banner: "Add more draws", volver: "Back" },
+    });
+    expect(keys).toEqual(["banner"]);
   });
 
   it("las otras formas de ofrecer, en los dos idiomas, y no un botón cualquiera", async () => {
