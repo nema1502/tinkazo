@@ -1,3 +1,5 @@
+// Primero la de todos juntos, que `ganaron.ts` da por puesta: es el orden con que el sitio salió siempre, y al revés cambian colores y medidas.
+import "./ganaron.css";
 import "../../premios-vivos/premios-vivos.css";
 import "./show.css";
 import { conTodosSusEstilos } from "../../carga-con-salida";
@@ -39,16 +41,16 @@ import { pasarEnCuadritos } from "./cuadritos";
 import { altoDelLogo, esRetrato, letraDelQr, type Medir } from "./disposicion";
 import { esQuienMira, ponerPantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { armarEscena, dondeVa, LETRA, losQueSeVen, MOMENTOS, pedazosDeLaEscena, pintarGano, TAPA_S, type DatosDeGano, type Escena } from "./escena";
-import { acomodarLaTabla, ADELANTE, pisoDeLaLista, ponerNoEsta, subirAlEscenario, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import type { Ganador } from "./ganaron";
 import { figuraDe, retratoDe, type Gentio } from "./gentio";
 import { contornoDe, munecoEnSuColor, vanLosMunecos } from "./muneco";
 import { DORA_S, DORADO, munecosDelFinal, munecosEnLaTabla, pedirElDorado, traerLosQueFaltan, unoDeLaNoche, type MunecosDelFinal } from "./munecos-del-final";
 import { avisarMomento, avisarQueSigue, elJuegoArranco } from "./momentos";
-import { altoConLista, altoDeLaLista, entranAlPie, letraAlPie, libreParaElPodio, llevarAlPie, loQueRodeaLaLista } from "./podio";
-import { olvidarElSegundoToque, ponerLoQueSigue } from "./que-sigue";
+import { ponerNoEsta } from "./no-esta-en-la-tabla";
 import { altoDelRenglon, guardarElRenglon, separacion } from "./renglon";
 import { cadaCuanto, nitidez } from "./ritmo";
 import { ts } from "./textos";
+import { acomodarLaTabla, ADELANTE, adelantarLoDeVarios, altoConLista, altoDeLaLista, bajarLoDeVarios, entranAlPie, estaLoDeVarios, letraAlPie, libreParaElPodio, llevarAlPie, loQueRodeaLaLista, oirLosPremios, olvidarElSegundoToque, pisoDeLaLista, ponerLoQueSigue, subirAlEscenario, tablaDeGanadores, vestirLaNoche, vieneLoDeVarios } from "./varios";
 
 /**
  * La pantalla del show con la cara nueva (#773): el título del juego sobre su mundo, los personajes en los rótulos y, en el golpe,
@@ -471,6 +473,8 @@ function ubicar(raiz: HTMLElement, e: Escena, d: DatosDeGano, botones: Escena["d
 /* ------------------------------------------------------------ todos juntos */
 const altoDeLosBotones = ({ raiz }: Capa): void => raiz.style.setProperty("--sg-alto", `${Math.round(Math.max(innerHeight <= 520 ? 46 : 54, innerHeight * 0.07))}px`);
 function abrirTodos(s: ShowQueEmpieza, ganadores: readonly Ganador[], r: ResultadoParaVer | null, conElMundo = false): Capa {
+  // Sin lo suyo no queda nada a medias: quien la abre sigue con el resultado de siempre (`siAbre`).
+  if (!estaLoDeVarios()) throw new Error("No bajó lo de varios ganadores");
   // El mundo de la escena que se cierra pasa a esta.
   const trae = conElMundo ? (capa?.mundo ?? null) : null;
   if (trae && capa) capa.mundo = null;
@@ -1017,9 +1021,11 @@ function siAbre(abrir: () => Capa): Capa | null {
 
 let mirando = false;
 
-export function montarElShow(): void {
+/** Termina enseguida, o cuando ya está lo de varios ganadores si los hay: un ejemplo que arranca solo lo espera. */
+export function montarElShow(): void | Promise<void> {
   if (!mirando) {
     mirando = true;
+    void oirLosPremios();
     fundirPremios(document);
     onLangChange(() => capa?.medir());
     // Si el mundo se va (queda la mesa), la escena se queda sin sus colores: se cierra y el resultado está en la página.
@@ -1069,7 +1075,9 @@ export function montarElShow(): void {
     gente(nombres) {
       // Cuándo se puede dibujar lo sabe la herramienta, que en el celular de quien mira no se arma.
       prepararRetratos();
-      return prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
+      void adelantarLoDeVarios();
+      const estan = prepararRetratosDe(laGenteDe(paraMostrar(nombres)).todos.map((q) => q.clave));
+      return () => estan() && !vieneLoDeVarios();
     },
     tarjeta(el, premio, premios) {
       // Hasta que el mundo en 3D está, sus colores: la misma imagen que tenía de fondo la herramienta, que ya bajó.
@@ -1140,7 +1148,8 @@ export function montarElShow(): void {
         // no estaba), primero quienes acaban de ganar, que son los que ya están en ella, y con un toque, todos.
         const ya = enCurso(), recien = r.juntos ?? (ya?.soloLosDeAhora ? r.vistos : null);
         const salieron = recien && todos.length > recien.length ? ganadoresDe(este, recien).filter((g) => g.lugar >= 0) : todos;
-        const c = ya?.llenar ? ya : abrirTodos(este, salieron, r);
+        const c = ya?.llenar ? ya : siAbre(() => abrirTodos(este, salieron, r));
+        if (!c) return false;
         if (c === ya) c.llenar?.(salieron, r);
         const { enDuda } = vestir(c, r);
         ponerLosBotones(c, r, { ultimo: salieron === todos ? null : verTodos, premioQueSigue: "" });
@@ -1155,10 +1164,10 @@ export function montarElShow(): void {
       if (!c) return false;
       const { enDuda } = vestir(c, r);
       const sigue = lugarDelProximoShow(s.total, r.vistos.length, s.premio);
-      ponerLosBotones(c, r, { ultimo: !faltan && todos.length > 1 ? verTodos : null, ...(sigue === null ? { premioQueSigue: "" } : { premioQueSigue: premioDe(s, sigue), lugarQueSigue: sigue + 1 }) });
+      ponerLosBotones(c, r, { ultimo: !faltan && todos.length > 1 && estaLoDeVarios() ? verTodos : null, ...(sigue === null ? { premioQueSigue: "" } : { premioQueSigue: premioDe(s, sigue), lugarQueSigue: sigue + 1 }) });
       if (!faltan && hayQueComprobar()) ponerElQr(c, r, enDuda);
       const siguiente = $("btn-again-sin");
-      if (faltan && seOfrece(siguiente) && c.raiz.contains(siguiente)) {
+      if (faltan && estaLoDeVarios() && seOfrece(siguiente) && c.raiz.contains(siguiente)) {
         const porVer = ordenDeMuestra(s.total, s.premio).slice(r.vistos.length);
         ponerLoQueSigue(c, { faltan: porVer.map((k) => premioSellado(s.premio, k)), gente: { quedan: nombres.length - r.vistos.length, todos: nombres.length, premios: s.total }, sigue: siguiente, losQueFaltan: r.losQueFaltan ?? null });
       }
@@ -1172,6 +1181,8 @@ export function montarElShow(): void {
       const seFue = (g: Ganador): boolean => faltaron.includes(g.nombre);
       // Con el mismo premio para todos no hay puesto que cuidar: quien reemplaza va al final.
       previos = { faltaron, ganadores: eran.filter((g) => !seFue(g)), huecos: eran.some((g) => g.premio !== eran[0]?.premio) ? eran.flatMap((g, i) => (seFue(g) ? [i] : [])) : [] };
+      // Los que siguen se ven con quien salga en su lugar, aunque ese sorteo sea de un solo premio.
+      if (previos.ganadores.length) void adelantarLoDeVarios(true);
     },
     amigo(volverA) {
       const { frozen } = app, tarjetas = $("winner-cards");
@@ -1191,7 +1202,9 @@ export function montarElShow(): void {
       avisarMomento("ganaron");
       return true;
     },
+    loQueFalta: () => bajarLoDeVarios().catch(() => undefined),
   });
+  return adelantarLoDeVarios();
 }
 
 /** La escena que abrió el golpe de este show y todavía no tiene el resultado. */

@@ -11,6 +11,9 @@ import { disponer } from "./disposicion";
 import { pantallaDelShow, type ResultadoParaVer, type ShowQueEmpieza } from "./enganche";
 import { AIRE_DEL_RENGLON, PISO_DE_QUIEN_GANA, guardarElRenglon } from "./renglon";
 import { montarElShow } from "./show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 /**
  * La línea que dice cómo quedó guardado el sorteo, con una sola persona que ganó: tiene su renglón entre el nombre y los botones. El

@@ -11,7 +11,7 @@ import { abrirDialogo, botonPrincipal } from "../dialogo";
 import { taparLaCuenta } from "../cuenta-tapada";
 import { crearGentio } from "../show/gentio";
 import { alguien } from "./dibujos";
-import { cuandoVanLasVentanas, ponerLaCaraDeMisSorteos } from "./enganche";
+import { caraDeMisSorteos, cuandoVanLasVentanas, ponerLaCaraDeMisSorteos } from "./enganche";
 import { CARA_DE_MIS_SORTEOS } from "./mis-sorteos";
 import { SALUDA_MS, SE_VA_MS } from "./saludo";
 import { vestirVentanas, type Cuenta } from "./vestir";
@@ -807,6 +807,49 @@ describe("Mis sorteos", () => {
     vestir();
     vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS * 2);
     expect(l.querySelector(".hist-card")).toBe(tarjeta);
+    expect(l.querySelector(".vn-escena")).toBeNull();
+    anotarSelloEnCurso(false);
+    vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
+    // Lo de las tarjetas baja aparte, apenas están las ventanas (#854).
+    await vi.dynamicImportSettled();
+    expect(l.querySelectorAll(".vn-escena")).toHaveLength(3);
+  });
+
+  it("en la portada no se pide lo de las tarjetas, y al entrar a la herramienta sí", async () => {
+    await lista();
+    document.body.dataset.vista = "portada";
+    try {
+      vestir();
+      await vi.dynamicImportSettled();
+      await vuelta();
+      expect(caraDeMisSorteos()).toBeNull();
+      document.body.dataset.vista = "app";
+      await vi.waitFor(() => expect(caraDeMisSorteos()).toBe(CARA_DE_MIS_SORTEOS));
+    } finally {
+      delete document.body.dataset.vista;
+    }
+  });
+
+  it("con el foco en un botón de la lista, la cara nueva espera a que la persona salga de ella", async () => {
+    const l = await lista(), boton = l.querySelector("button") as HTMLButtonElement;
+    boton.focus();
+    ponerLaCaraDeMisSorteos(CARA_DE_MIS_SORTEOS);
+    expect([boton.isConnected, document.activeElement === boton, l.querySelector(".vn-escena")]).toEqual([true, true, null]);
+    // De un botón a otro de la lista, sigue esperando.
+    ([...l.querySelectorAll("button")].at(-1) as HTMLButtonElement).focus();
+    await new Promise((r) => setTimeout(r));
+    expect(l.querySelector(".vn-escena")).toBeNull();
+    document.getElementById("abre")?.focus();
+    await vi.waitFor(() => expect(l.querySelectorAll(".vn-escena")).toHaveLength(3));
+  });
+
+  it("si lo de las tarjetas llega con un sorteo empezado, espera a que termine", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const l = await lista();
+    vestir();
+    anotarSelloEnCurso(true);
+    await vi.dynamicImportSettled();
+    vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS * 2);
     expect(l.querySelector(".vn-escena")).toBeNull();
     anotarSelloEnCurso(false);
     vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
