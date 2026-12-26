@@ -967,18 +967,25 @@ export async function sapoPixi(names: string[], winners: readonly number[], beac
     if (v < voces) hum(note([5, 7, 8, 10, 12][v] as number), 0.16, 0.02, 0.035);
   }
 
+  let flightNotes = 0;
   function script(): void {
     const cues: [number, () => void][] = [
+      // La primera nota contesta a la cuenta atrás apenas corre el reloj. En la previa sigue en cero.
+      [0, () => beep(note(5), 0.12, "triangle", 0.04)],
       [0.1, () => {
         S.say(all > holes ? T[getLang()].cQualStart(all) : t("cSapHang"), 0.15);
-        [5, 7, 9].forEach((d, i) => setTimeout(() => beep(note(d), 0.12, "triangle", 0.04), 120 + i * 140));
+        [7, 9].forEach((d, i) => setTimeout(() => beep(note(d), 0.12, "triangle", 0.04), 260 + i * 140));
       }],
       [T_FLY, () => {
         S.say(t("cSapCount"), 0.2);
-        for (let i = 0; i < 5; i++) setTimeout(() => beep(note(10 + (i % 3)), 0.04, "square", 0.025), 200 + i * 90);
       }],
     ];
-    while (introSaid < cues.length && tAll >= (cues[introSaid] as [number, () => void])[0]) (cues[introSaid++] as [number, () => void])[1]();
+    while (tAll > 0 && introSaid < cues.length && tAll >= (cues[introSaid] as [number, () => void])[0]) (cues[introSaid++] as [number, () => void])[1]();
+    // Repartir la cuenta por el vuelo hasta que se sienten y entre el coro.
+    while (flightNotes < 5 && tAll >= T_FLY + (flightNotes + 1) * Q_FLY / 5) {
+      beep(note(10 + (flightNotes % 3)), 0.04, "square", 0.025);
+      flightNotes++;
+    }
     cantar();
     // Cada oleada de la clasificatoria: las ranitas caen al agua y el relator cuenta cuántas quedan.
     waves.forEach((w, wi) => {
