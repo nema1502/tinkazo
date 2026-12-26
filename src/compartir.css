@@ -1,0 +1,4 @@
+/* Copiar y Correo del resultado completo pueden llegar después de elegir la tarjeta. */
+.pco-individual :is(.pco-dos, .pco-dos + textarea) { display: none; }
+.cmp-dlg select.pco-a-mano { min-width: 0; font-family: inherit; cursor: pointer; text-overflow: ellipsis; }
+.cmp-dlg select.pco-a-mano:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
