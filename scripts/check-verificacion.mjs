@@ -245,10 +245,10 @@ async function veredicto(cdp, pagina) {
   // daba por terminado lo que todavía no había empezado.
   const listo =
     pagina === "verificar"
-      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !/^(Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
+      ? `(() => { const t = document.getElementById("${titulo}")?.textContent ?? ""; return t && document.body.dataset.evento !== "mirando" && !["mirando", "vencidos"].includes(document.body.dataset.sellos) && !/^(Revisando el (sorteo|evento)|Checking the (draw|event))$/.test(t.trim()); })()`
       : `/\\b(ok|partial|bad)\\b/.test(document.getElementById("${caja}")?.className ?? "")`;
   const r = await cdp.waitFor(listo, 60_000);
-  // Un respiro: lo que llega después (los otros sellos) no cambia el veredicto, pero que se asiente.
+  // Un respiro: lo que llega después no cambia el veredicto, pero que se asiente. Los otros sellos ya se esperaron.
   await sleep(500);
   const clase = await cdp.eval(`document.getElementById("${caja}")?.className ?? ""`);
   const texto = await cdp.eval(`document.getElementById("${titulo}")?.textContent ?? ""`);

@@ -24,6 +24,7 @@ export const TEXTOS_COMPROBAR = {
     // Un sorteo que quedó a medias: la cuenta cierra y esto es lo que falta
     sP1Nadie: "Nadie atestigua la lista",
     sP1Otra: "Con esta lista hay otro sorteo",
+    sP1Antes: "Antes hubo otro sorteo",
     sP2Falta: "El azar todavía no salió",
     sP3Falta: "Falta grabar el resultado",
     sP3Espera: "Todavía no se sorteó",
@@ -57,6 +58,7 @@ export const TEXTOS_COMPROBAR = {
     sP3Roto: "This result is not valid",
     sP1Nadie: "Nobody vouches for the list",
     sP1Otra: "This list is in another draw",
+    sP1Antes: "There was another draw before",
     sP2Falta: "The randomness isn't out yet",
     sP3Falta: "The result isn't recorded yet",
     sP3Espera: "Not drawn yet",
