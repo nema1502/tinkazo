@@ -1,0 +1,85 @@
+import { cargaOpcional } from "../../carga-opcional";
+import { alSalirDelMomento } from "../al-salir-del-momento";
+import { CLAVE_DE_LA_NOCHE } from "../noche-guardada";
+import { aLoSumo } from "../show/enganche";
+import { sorteoEnMarcha } from "../sorteo-en-marcha";
+import { laSalaMira } from "../tapa-la-sala";
+import type { Parada } from "./parada";
+import type { OpDeSalieron, Salieron } from "./salieron";
+import type { Ventana } from "./ventana";
+
+/**
+ * Lo que el lugar suma recién con la lista sellada (`al-sellar.ts`) no pesa al abrir la herramienta (#854): baja apenas el lugar está
+ * armado y se suma solo. **Nada de lo que hace falta para sortear depende de esto**: la tecla que sigue, el guardado y Ver a todos llegan con el
+ * lugar (`despues.ts`). Si no bajó, la gente espera de pie en vez de en el micro, y falta la fila de quienes salieron. Se pide otra vez,
+ * nunca con el juego o la espera a la vista, y lo que llega tampoco aparece ahí.
+ */
+type Parte = typeof import("./al-sellar");
+
+/** Cuánto se espera para pedirla otra vez si no bajó. Después, cuando vuelve internet. */
+export const OTRA_VEZ_MS = [4_000, 20_000];
+/** Lo más que la espera un lugar que nace con la lista sellada. Sin ella se arma igual. */
+export const TOPE_AL_ABRIR_MS = 3_000;
+
+let parte: Parte | null = null, pedida: Promise<void> | null = null, fallo = 0;
+const esperan = new Set<() => void>();
+const seMira = (): boolean => sorteoEnMarcha() || laSalaMira();
+
+export const bajarLoDeAlSellar = (): Promise<void> =>
+  (pedida ??= cargaOpcional(import("./al-sellar")).then((m) => {
+    if (m) {
+      parte = m;
+      return esperan.forEach((avisar) => avisar());
+    }
+    pedida = null;
+    const falta = OTRA_VEZ_MS[fallo++], otra = (): void => void bajarLoDeAlSellar();
+    if (falta !== undefined) alSalirDelMomento(seMira, otra, falta);
+    else addEventListener("online", () => (seMira() ? alSalirDelMomento(seMira, otra) : otra()), { once: true });
+  }));
+
+/** Un sorteo que vuelve a su lugar al recargar, y el ejemplo: el lugar ya nace con algo de esto a la vista. */
+function seVeDeEntrada(): boolean {
+  if (new URLSearchParams(location.search).has("demo")) return true;
+  try {
+    return sessionStorage.getItem(CLAVE_DE_LA_NOCHE) !== null;
+  } catch {
+    return false;
+  }
+}
+/** Antes de armar el lugar por primera vez: la pide, y solo si algo suyo se ve de entrada la espera un momento. */
+export function conLoQueSeVeYa(): Promise<void> {
+  const viene = bajarLoDeAlSellar();
+  return seVeDeEntrada() ? aLoSumo(viene, TOPE_AL_ABRIR_MS) : Promise.resolve();
+}
+
+/** Una pieza que se monta ya, o en la primera pintada después de que llegó y sin nadie mirando un sorteo. */
+function alLlegar<T extends { soltar(): void }>(montar: (p: Parte) => T, pedir: () => void): { ya(): T | null; soltar(): void } {
+  let puesta = parte ? montar(parte) : null;
+  if (!puesta) {
+    esperan.add(pedir);
+    void bajarLoDeAlSellar();
+  }
+  return {
+    ya: () => (puesta ??= parte && !seMira() ? montar(parte) : null),
+    soltar() {
+      esperan.delete(pedir);
+      puesta?.soltar();
+    },
+  };
+}
+
+/** La parada (`parada.ts`). Sin ella nadie subió todavía: van todos de pie. */
+export function montarParada(lugar: HTMLElement, op: { seVe: () => boolean; pedir: () => void }): Parada {
+  const parada = alLlegar((p) => p.montarParada(lugar, op), op.pedir);
+  return { pintar: (personas) => parada.ya()?.pintar(personas) ?? 0, soltar: parada.soltar };
+}
+
+/** La fila de quienes salieron (`salieron.ts`). `sumar` recibe su ventana cuando está. */
+export function montarSalieron(op: OpDeSalieron & { pedir: () => void }, sumar: (suya: Ventana) => void): Omit<Salieron, "ventana"> {
+  const fila = alLlegar((p) => {
+    const suya = p.montarSalieron(op);
+    sumar(suya.ventana);
+    return suya;
+  }, op.pedir);
+  return { pintar: (ya) => fila.ya()?.pintar(ya) ?? 0, soltar: fila.soltar };
+}
