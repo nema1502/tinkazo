@@ -4,6 +4,8 @@
 #vivo#vivo.participa .pv-entrar:disabled { background: var(--vv-suave); color: var(--vv-tinta); box-shadow: 0 7px 0 var(--vv-canto); cursor: progress; }
 #vivo#vivo.participa a.vv-tecla { text-decoration: none; }
 #vivo.participa .pv-ejemplo { max-width: none; margin-top: auto; padding-top: 14px; color: var(--vv-tinta); font-size: 16px; }
+/* Quién va a ver el nombre, antes del botón: chico y pegado al campo, para que la tecla siga a la vista con el teclado abierto. */
+#vivo.participa .pv-quien-ve { max-width: none; color: var(--vv-tinta); font-size: 16px; line-height: 1.25; }
 #vivo.participa .jv-soy-lugar > .jv-soy .jv-soy-linea { padding: 9px 13px 10px; border-radius: 13px; background: var(--vv-base); }
 
 /* La espera: uno adelante, y la gente que llega atrás. Lo que se lee termina donde empieza el pie: si no entra, se desplaza entero. */

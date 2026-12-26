@@ -42,9 +42,10 @@ const PAGINA =
   `<div class="espera-top"><span class="en-vivo" data-de="espVistaEspectador"></span><p class="jv-red" role="status" hidden></p></div>` +
   `<div class="jv-cuerpo"><h1 class="vv-t" data-de="vvQuien"></h1><div class="vv-escena"></div>` +
   `<div class="jv-soy-lugar"><form class="jv-soy" data-estado="pregunta" novalidate>` +
-  `<label class="vv-campo"><span class="vv-fig vv-nadie" aria-hidden="true"></span><span class="sr-only" data-de="jiPNombreEt"></span><input id="jv-soy-q" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="go" /></label>` +
+  `<label class="vv-campo"><span class="vv-fig vv-nadie" aria-hidden="true"></span><span class="sr-only" data-de="jiPNombreEt"></span><input id="jv-soy-q" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="go" aria-describedby="pv-quien-ve" /></label>` +
   `<p class="jv-soy-linea" role="alert"></p>` +
   `<span class="jv-abriendo" data-de="jiPEstadoEntra" hidden></span>` +
+  `<p class="vv-nota pv-quien-ve" id="pv-quien-ve" data-de="jiPQuienVe"></p>` +
   `<button class="vv-tecla pv-entrar" type="submit" data-de="jiPNombreBtn"></button>` +
   `<button type="button" data-mirar hidden></button>` +
   `<p class="vv-nota pv-ejemplo" data-de="jiPEjemplo"></p>` +
