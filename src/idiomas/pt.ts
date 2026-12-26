@@ -60,7 +60,7 @@ export const PT: Readonly<Record<string, string>> = {
   lead: "Cole a sua lista e veja quem ganha.",
   ctaHero: "Entrar e sortear grátis",
   ctaGo: "Ir para o sorteio",
-  entrarTerminos: 'Ao entrar, você aceita os <a href="/terminos.html">termos</a>.',
+  entrarTerminos: 'Ao entrar, você aceita os <a href="/terminos.html" target="_blank" rel="noopener">termos<span class="sr-only"> (em outra aba)</span></a>.',
   ctaJusto: "Como sei que é justo?",
   ctaDemo: "Ver uma demo",
   builtOn: "Feito com",
