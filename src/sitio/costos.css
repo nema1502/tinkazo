@@ -4,6 +4,7 @@
 .s-costos .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; margin-bottom: 22px; }
 .s-costos .cos-dl { font-size: 18px; gap: 12px 18px; }
 .s-costos .cos-dl dd { color: var(--ink); }
+@media (min-width: 360px) { .s-costos .cos-dl dd { white-space: nowrap; } }
 .s-costos .block .nota { background: var(--field); box-shadow: none; }
 .s-costos .notas-largas > .nota { display: block; }
 .s-costos .notas-largas > .nota > h3 + * { margin-top: 10px; }
@@ -18,3 +19,20 @@
 .s-costos .cos-detalle p { margin: 0; font-size: 17px; }
 .s-costos .cos-hash, .s-costos .cos-hash a { font-size: 16px; }
 @media (min-width: 900px) { .s-costos .notas-largas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.s-costos .cos-diferencia { max-width: 26em; margin: 18px 0 24px; color: var(--ink); font-size: clamp(23px, 3vw, 31px); font-weight: 900; letter-spacing: -.02em; line-height: 1.2; }
+.s-costos #cos-desde { margin: 0 0 22px; }
+.s-costos #cos-aparte { margin-top: 22px; }
+.s-costos #cos-aparte:empty { display: none; }
+.s-costos .cos-dl { align-items: baseline; }
+/* El total cierra la cuenta. */
+.s-costos .cos-dl :is(dt, dd):last-of-type { padding-top: 12px; border-top: 2px solid var(--line); color: var(--ink); font-weight: 900; }
+.s-costos .cos-dl { column-gap: 0; }
+.s-costos .cos-dl dt { padding-right: 18px; }
+.s-costos #cos-aparte ~ .cos-como { margin-top: 26px; }
+.s-costos #cos-aparte ~ .cos-como ~ .cos-como { margin-top: 14px; }
+/* Antes, ahora y con la llave: los tres en la misma fila cuando entran enteros, con sus cifras a la misma altura. */
+@media (min-width: 1100px) {
+  .s-costos #cos-caminos { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0; }
+  .s-costos #cos-caminos > .nota { display: grid; grid-row: span 5; grid-template: subgrid / minmax(0, 1fr); padding: 28px 24px 30px; }
+  .s-costos #cos-caminos > .nota > * { grid-column: 1; grid-row: auto; align-content: start; }
+}

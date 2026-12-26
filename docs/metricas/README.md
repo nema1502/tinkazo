@@ -93,20 +93,20 @@ El flujo `.github/workflows/metricas-cadena.yml` es solo manual. Para correrlo u
 
 ## Cuánto cuesta cada sorteo y por qué camino salió
 
-`costos-<red>.json` (hoy `costos-mainnet.json`) lista, por sorteo, lo que costó: el número, el camino, los hashes de la transacción del sello y de la del sorteo, las comisiones que cobró la red en stroops, los créditos del proveedor de billeteras y la hora, y trae la mediana por camino. Es lo que lee la página de costos, que entra al sitio solo con la llave de quien organiza prendida (`VITE_LLAVE`). No lleva cuentas, listas ni nombres.
+`costos-<red>.json` (hoy `costos-mainnet.json`) lista, por sorteo, lo que costó: el número, el camino, los hashes de la transacción del sello y de la del sorteo, las comisiones que cobró la red en stroops, los créditos del proveedor de billeteras y la hora, y trae la mediana por camino. Aparte, en `cuentasCreadas`, va lo que costó crear cada cuenta de la llave, con su transacción y su hora, y en `intentosFallidos` van los sellos y los sorteos que fallaron, con lo que la red cobró por cada uno. Crear una cuenta se paga una vez y no es parte de ningún sorteo. Después la red cobra una renta cada tanto para mantenerla viva, que paga el servicio: ese gasto no está en este archivo ni en ninguna cifra de la página, y la página lo dice. Es lo que lee la página de costos, que entra al sitio solo con la llave de quien organiza prendida (`VITE_LLAVE`). No lleva cuentas, listas ni nombres.
 
 ```bash
 pnpm metricas:costos                                    # escribe docs/metricas/costos-mainnet.json
 node scripts/metricas-cadena.mjs --costos --red mainnet --sin-escribir   # solo imprime
 ```
 
-Se arma sin el índice de terceros de arriba, que en la red principal ya cobra, y sin el RPC, que guarda unos 7 días: lee de Horizon las transacciones de la cuenta de comisiones del servicio (que paga los sellos y los sorteos de las cuentas comunes y todos los que manda la sorteadora) y las de las cuentas selladoras de la llave (que pagan solas los sellos por passkey), y de cada sobre saca la función, la comisión y la hora. El número del sorteo no viaja en el sobre del sello: se asigna por orden de llegada y solo se acepta si la cuenta cierra, tantos sellos leídos como `next_id - 1`. Si no cierra (por ejemplo, un sello que pagó otra cuenta que no se lee), los sorteos salen sin número ni enlace, la comprobación falla y el guion sale con 1: no se adivina. Cada sorteo se enlaza con su sello por el número que lleva el `draw`, y se descarta el que cerró antes de la ronda que decidía.
+Se arma sin el índice de terceros de arriba, que en la red principal ya cobra, y sin el RPC, que guarda unos 7 días: lee de Horizon las transacciones de la cuenta de comisiones del servicio, que paga con un aumento de comisión los sellos y los sorteos de los dos caminos, y las de la sorteadora y las selladoras de la llave, que mandan transacciones y no pagan. De cada sobre saca la función, la comisión y la hora. El número del sorteo no viaja en el sobre del sello: se asigna por orden de llegada y solo se acepta si la cuenta cierra, tantos sellos leídos como `next_id - 1`. Si no cierra (por ejemplo, un sello que pagó otra cuenta que no se lee), los sorteos salen sin número ni enlace, la comprobación falla y el guion sale con 1: no se adivina. Cada sorteo se enlaza con su sello por el número que lleva el `draw`, y se descarta el que cerró antes de la ronda que decidía.
 
 Los caminos (`scripts/lib/caminos.mjs`, configuración en `caminos.json`):
 
 | Camino | Cómo se reconoce |
 |---|---|
-| `passkey` | La organizadora del sello es una dirección de contrato (empieza con C) con el código de la cuenta de la llave, y la transacción sale de una de las selladoras. Suma 0 créditos |
+| `passkey` | La organizadora del sello es una dirección de contrato (empieza con C) con el código de la cuenta de la llave, la transacción sale de una de las selladoras, y la comisión la paga la cuenta de comisiones con un aumento de comisión (fee bump). Suma 0 créditos |
 | `firma-de-hoy` | La organizadora es una cuenta común (G), suya la transacción, y la comisión la paga la cuenta de comisiones con un aumento de comisión (fee bump). Cuesta lo que dice la regla |
 | `sin-clasificar` | Todo lo demás, con su motivo. Nunca se adivina |
 
@@ -114,9 +114,22 @@ Los créditos no están en la cadena: salen de `regla` en `caminos.json`, que co
 
 Las medianas van por camino y por quién mandó el sorteo (`regimenes`): hasta el 30 de noviembre lo mandaba la propia organizadora y desde entonces lo manda una sorteadora del servicio, así que la cifra de hoy y la de antes no se mezclan. Los créditos de cada régimen salen de la misma población (`creditosSobre`). Los créditos son un máximo por la regla de hoy, no una medida: una organizadora con su propia billetera no le cuesta créditos y se cuenta igual (`regla.creditosSonUnMaximo`). De un sello sin sorteo leído, `estadoDelSorteo` dice si el contrato lo da por sellado todavía (`sin-sortear`), por sorteado con su transacción fuera de las cuentas leídas (`sorteo-sin-leer`) o no se pudo preguntar (`sin-dato`). Se leen la cuenta de comisiones, las sorteadoras y las selladoras de `caminos.json`.
 
-`--costos` pide `--red` explícita y rechaza `--desde-crudos`, `--crudos`, `--totales` y `--concurrencia`, que no usa. Si una comprobación da mal, sale con 1 y no pisa el archivo versionado: escribe `costos-<red>.fallido.json` al lado, que no se versiona. El corte reproducible (`--hasta-ledger`) solo vale mientras no haya sellos nuevos: el `next_id` de hoy no cuadra con los sellos de un día anterior.
+`--costos` pide `--red` explícita y rechaza `--desde-crudos`, `--crudos`, `--totales` y `--concurrencia`, que no usa. Si una comprobación da mal, sale con 1 y no pisa el archivo versionado: escribe `costos-<red>.fallido.json` al lado, que no se versiona.
 
-**Las selladoras y el código de la cuenta de la llave de `caminos.json` ya son los reales** (las selladoras de la red principal desde el 20 de diciembre de 2026). El `costos-mainnet.json` versionado se generó otra vez con ellas el 21 de diciembre de 2026, y una prueba (`src/costos-vista.test.ts`) falla si la configuración es real y el archivo dice que se hizo con la de prueba. A esa fecha ningún sello salió por la llave en la red principal, así que sigue en cero. Cuando salgan, los sellos con la llave se clasifican solos en la próxima corrida. Si algún día vuelve a haber un bloque marcado `prueba: true`, el guion lo ignora y avisa. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
+**Recalcularlo.** La página dice hasta qué ledger se contó, que es el `corte.ledger` del archivo. Con ese mismo corte sale el mismo archivo, aunque después haya habido más sorteos:
+
+```bash
+node scripts/metricas-cadena.mjs --costos --red mainnet --hasta-ledger LEDGER_DE_CORTE --archivo-costos mis-costos.json
+git diff --no-index docs/metricas/costos-mainnet.json mis-costos.json     # sin salida: son iguales
+```
+
+Funciona porque el contrato numera por orden de llegada. Lo que entró después del corte se lee para que la cuenta cierre con el `next_id` de hoy, y no sale en el archivo. Hay tres cosas que con el tiempo ya no se pueden volver a leer igual. El Horizon público guarda alrededor de un año, y sin los primeros sellos la comprobación falla y lo dice. El RPC deja de mostrar lo que la red archiva: un sello viejo sin sortear pasa a `sin-dato`, y si se archivara la cuenta de una llave, su sorteo saldría como `sin-clasificar`. Y los créditos salen de la regla de `caminos.json`, no de la red.
+
+**Lo que falló.** Un sello o un sorteo que falla también paga comisión. El guion los pide a Horizon (`include_failed=true`), los guarda en `intentosFallidos` y los dice al correr. No entran en ninguna mediana, y la página dice cuántos hubo después de la línea de base y cuánto cobró la red por ellos. Uno que pagó otra cuenta, por ejemplo la de quien organiza, no se vería. Al 25 de diciembre de 2026 hay uno, un sello del 13 de noviembre a la noche en Bolivia, anterior a los días que se comparan: pagó 5 478 stroops.
+
+Si `src/stellar/deployments.json` tiene en la red principal un contrato que este guion no sabe leer (el `v3`) y no es de ensayo, el guion sale con error antes de empezar, dice cuál es y no escribe nada: sin esos sorteos el archivo parecería completo y no lo sería.
+
+**Las selladoras y el código de la cuenta de la llave de `caminos.json` ya son los reales** (las selladoras de la red principal desde el 20 de diciembre de 2026). Una prueba (`src/costos-vista.test.ts`) falla si la configuración es real y el archivo dice que se hizo con la de prueba. Los dos primeros sellos con la llave en la red principal son los sorteos 26 y 27, del 23 de diciembre de 2026 a la noche en Bolivia (24 de diciembre en hora universal). Los que vengan se clasifican solos en la próxima corrida. Si algún día vuelve a haber un bloque marcado `prueba: true`, el guion lo ignora y avisa. Otra cosa que no cubre: un sello que pagó una cuenta que el guion no lee (la propia organizadora, por ejemplo) rompe la cuenta de arriba y se dice, en lugar de repartir mal los números.
 
 ## La línea de base: lo que costaba antes de la llave
 
@@ -150,6 +163,40 @@ Lee Horizon hasta ese corte, vuelve a armar la foto y compara sorteo por sorteo:
 Los sellos nuevos no la cambian, porque el contrato numera por orden de llegada y lo que vino después del corte no se mira. El Horizon público guarda alrededor de un año: cuando ya no tenga el primer sello del contrato, del 11 de noviembre de 2026, la orden dice que no se pudo comprobar, y cada hash se sigue pudiendo buscar en un servidor con más historia.
 
 El archivo lo escribió `--linea-de-base`, que sirve una sola vez: si ya existe, sale con error y no lo toca. Una prueba (`scripts/lib/linea-de-base.test.mjs`) falla si alguien le cambia algo.
+
+## Qué días se comparan: `medicion.json`
+
+La página de costos pone la línea de base al lado de lo que se midió después, por cada camino. Lo que puede cambiar de esa comparación está en un solo archivo, `medicion.json`:
+
+| Campo | Qué es |
+|---|---|
+| `desde` | El primer instante que cuenta, con su huso: el 11 de enero de 2027 a las 00:00 de Bolivia. Vale la hora en que se selló |
+| `hasta` | El último, o `null` mientras no se sepa. Para cerrarla se escribe el último segundo del último día, siempre con `T23:59:59-04:00`: con otra hora, ese día queda cortado y una prueba falla |
+| `precioDelXlm` | A cuánto se toma el XLM en toda la página, con su fecha y hora, de dónde salió y si es provisorio. Es uno solo para la línea de base y para los dos caminos. Mientras `provisorio` sea `true`, la página lo dice |
+| `cuotaMensual` | Los créditos que cobra el proveedor por cada cuenta que firmó en el mes. La página la nombra y no la suma |
+
+**Qué entra en cada mediana.** Los sorteos sellados en esos días que mandó el servicio y que tienen leídas sus dos transacciones, igual que en la línea de base. Los que no terminaron, los que no mandó el servicio y los que no se pudieron clasificar no entran, y la página dice cuántos son. Los de otras fechas (el 26 y el 27, por ejemplo) van aparte, con su día, y también se dice cuántos de ellos no entran en ninguna cifra. El día de un sorteo es siempre el de su sello.
+
+**La cuenta.** El total de un camino en dólares es la mediana de sello y sorteo juntos, por el precio del XLM, más la mediana de los créditos a lo que diga la regla. La diferencia es lo que baja ese total contra el de la línea de base. La línea de base lleva siempre la lista de precios del proveedor de su fecha: si `caminos.json` pasa a tener otra, la tarjeta de antes lo dice. El porcentaje va con un decimal, sin redondear a favor. Con el precio del 25 de diciembre de 2026, la línea de base da 0,1483556 × 0,1182 + 0,20 = 0,2175 dólares.
+
+**La hora.** Los archivos llevan la hora universal, como la red. La página muestra todas las fechas en hora de Bolivia y lo dice.
+
+### Después de cada grupo de sorteos
+
+```bash
+pnpm metricas:costos
+node scripts/metricas-cadena.mjs --comprobar-linea-de-base
+pnpm exec vitest run src/costos-vista.test.ts src/costos-pagina.test.ts src/costos-pagina-dom.test.ts scripts/lib/caminos.test.mjs
+```
+
+La primera no gasta nada: solo lee. Antes de subir `costos-mainnet.json` se mira:
+
+1. Que diga `ok` en las dos comprobaciones y que la cantidad de sellos sea la que se esperaba.
+2. Que cada sorteo hecho con la llave esté en `passkey`. Si alguno quedó en `sin-clasificar`, su `motivo` dice por qué: `paga-otra-cuenta` y `sin-aumento-de-comision` quieren decir que no lo pagó la cuenta de comisiones, `codigo-sin-leer` que la red no tiene a la vista el código de esa cuenta (por ejemplo, porque quedó archivada). Si el RPC directamente no contestó, la comprobación falla y hay que correrlo otra vez.
+3. Que ninguno haya quedado sin su sorteo (`estadoDelSorteo`) si ya se hizo.
+4. Que `linea-de-base-mainnet.json` no figure entre los cambios.
+
+Los números de la página cambian recién cuando se publica el sitio con ese archivo.
 
 ## Por qué Node y no otra cosa
 

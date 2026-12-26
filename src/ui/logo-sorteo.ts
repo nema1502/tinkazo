@@ -1,4 +1,4 @@
-import { esListaDeCampana } from "../campana/en-curso";
+import { entradaDeLaLista } from "../campana/en-curso";
 import { conDemo } from "../ensayo-modo";
 import { anotarShow, esDePrueba, logoActual, logoPorHuella } from "../logo-guardado";
 import type { Logo } from "../logo";
@@ -289,8 +289,12 @@ export function hechoConTinkazo(): HTMLElement {
 
 /**
  * El logo de la lista que se muestra: la sellada lleva el suyo, y la que todavía no se selló, el que está puesto para el
- * próximo sorteo. Salvo la lista de una campaña de empresa (`hash`, la huella con que se sellaría): esa se sella sin el logo
- * de la comunidad (freeze.ts), y la lista en grande no puede mostrar uno que después no va.
+ * próximo sorteo. Salvo la lista de una campaña de empresa (`hash`, la huella con que se sellaría): esa se sella con el
+ * de la empresa o sin ninguno (`logo-del-sello.ts`), y la lista en grande no puede mostrar uno que después no va.
  */
-export const logoDeLaLista = (hash?: string): Logo | null =>
-  app.frozen ? logoDelSorteo() : (conDemo() && !esDePrueba()) || (hash !== undefined && esListaDeCampana(hash)) ? null : (logoActual()?.logo ?? null);
+export function logoDeLaLista(hash?: string): Logo | null {
+  if (app.frozen) return logoDelSorteo();
+  if (conDemo() && !esDePrueba()) return null;
+  const campana = hash === undefined ? null : entradaDeLaLista(hash);
+  return campana ? logoPorHuella(campana.logo) : (logoActual()?.logo ?? null);
+}
