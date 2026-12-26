@@ -106,8 +106,15 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
     const { current, previous, metrics, groups, funnel } = calculate(data, until, Number(size.value) as WindowDays, net);
     const scope = (k: Metric) => scopes[metrics[k].scope];
     const title = (k: Metric) => `${names[k]} · ${scope(k)}`;
-    const pct = (value: number | null) => value === null ? missing : value.toLocaleString(lang, { style: "percent", maximumFractionDigits: 1 });
-    const percentNumber = (v: number | null) => v === null ? missing : Math.round(v * 1000) / 10;
+    function percentNumber(value: number | null) {
+      if (value === null) return missing;
+      const tenths = Math.round(Math.abs(value) * 1000);
+      return tenths === 0 ? 0 : Math.sign(value) * tenths / 10;
+    }
+    const pct = (value: number | null) => {
+      const rounded = percentNumber(value);
+      return typeof rounded === "number" ? (rounded / 100).toLocaleString(lang, { style: "percent", maximumFractionDigits: 1 }) : missing;
+    };
     const period = (days: string[]) => `${days[0]} → ${days.at(-1)}`;
     const prior = t("Anterior", "Previous");
     const since = t("Desde", "Since");

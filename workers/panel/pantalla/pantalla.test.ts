@@ -59,6 +59,22 @@ it("un período vacío deja los gráficos sin dato y un anterior en cero no inve
   expect(root.querySelector("article")?.textContent).toContain("Anterior: 0 · Cambio: Sin dato");
 });
 
+it("redondea igual la caída de 16 a 15 sorteos en la pantalla y en el CSV", () => {
+  const data = example();
+  const days = data.gate!.mainnet!.paid!.days;
+  days[end] = 3;
+  days["2026-12-13"] = 4;
+  const root = document.createElement("div");
+  mountPanel(root, data, end);
+  expect(root.querySelectorAll("article")[3]?.textContent).toMatch(/Anterior: 16 · Cambio: -6,3\s*%/);
+  const save = vi.spyOn(files, "download").mockImplementation(() => {});
+  root.querySelector("button")!.click();
+  const [rows] = save.mock.calls[0]!;
+  save.mockRestore();
+  const paid = rows.filter(row => row[2] === "Sorteos pagados por el portero" && row[3] === "Total");
+  expect(csv(paid)).toContain('"16","-6.3"');
+});
+
 it("protege fórmulas y conserva comillas, ceros y saltos de línea en CSV", () => {
   expect(csv([[" =1", "+1", "-2", "@x", 'a,"b"\nc', 0, -2]])).toBe(
     `"' =1","'+1","'-2","'@x","a,""b""\nc","0","-2"\r\n`,
