@@ -92,6 +92,8 @@ export function saludar(nombre: string, de: Clave | null): Promise<void> {
     };
     terminarElDeAhora = sacar;
     const irse = (): void => {
+      // Si algo lo sacó de la página antes de tiempo, no hay de dónde saltar.
+      if (!capa.isConnected) return sacar();
       ido = true;
       const figura = capa.querySelector<HTMLElement>(".ent-tuyo"), a = destino();
       if (quieto || !figura || typeof figura.animate !== "function") return sacar();

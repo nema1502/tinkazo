@@ -612,9 +612,10 @@ describe("el saludo al entrar", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await entro();
     saludo()?.remove();
-    const busca = vi.spyOn(document, "querySelector");
+    // Solo lo que busca el saludo: la página sigue viva y otros también buscan cosas suyas mientras tanto.
+    const busca = vi.spyOn(document, "querySelector"), aDonde = (): string[] => busca.mock.calls.map(([q]) => q).filter((q) => /\.vn-(persona|cara)\b/.test(q));
     vi.advanceTimersByTime(SALUDA_MS + SE_VA_MS);
-    expect(busca).not.toHaveBeenCalled();
+    expect(aDonde()).toEqual([]);
   });
 
   it("un toque o una tecla lo saltea", async () => {
