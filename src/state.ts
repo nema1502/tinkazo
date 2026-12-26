@@ -87,6 +87,11 @@ export interface Frozen {
    */
   retomada?: true;
   /**
+   * Se siguió desde Mis sorteos y ya estaba guardado: se cerró a mitad del juego, con el sorteo grabado y nadie a la vista (#744). Al
+   * lanzarlo sale su juego, y no se graba otra vez ni se le pide nada a la cuenta. Con la transacción que lo grabó, si se sabe.
+   */
+  yaGuardado?: { drawTx?: string };
+  /**
    * La huella del logo de la comunidad de este sorteo (`logo.ts`), leída al
    * sellar: así volver a compartir un sorteo de septiembre no le pone el logo de
    * octubre. No es parte del sorteo: no entra en el sello, en la huella de la
