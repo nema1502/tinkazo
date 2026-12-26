@@ -322,20 +322,11 @@ export function abrirRearmado(entry: Entry): void {
   // El resultado o el error se escribe en la salida y el foco va ahí: quien usa lector de pantalla lo oye aunque el
   // rearmado haya arrancado solo al elegir el archivo. La salida queda al final del cuerpo, que se recorre: se la lleva a
   // la vista, para que en un celular o con zoom se vea el enlace o el error sin tener que buscarlo.
-  const ponerSalida = (html: string, error = false): void => {
+  const ponerSalida = (html: string): void => {
     document.getElementById("rearmar-out-detalle")?.remove();
-    salida.setAttribute("role", error ? "alert" : "status");
-    salida.setAttribute("aria-live", error ? "assertive" : "polite");
     salida.innerHTML = html;
     salida.focus({ preventScroll: true });
     salida.scrollIntoView?.({ block: "nearest" });
-  };
-  // Con una planilla grande la búsqueda tarda: se dice que está buscando, sin mover el foco.
-  const ponerBuscando = (): void => {
-    document.getElementById("rearmar-out-detalle")?.remove();
-    salida.setAttribute("role", "status");
-    salida.setAttribute("aria-live", "polite");
-    salida.textContent = t("histRebuildBuscando");
   };
   const boton = document.createElement("button");
   boton.className = "mini solid";
@@ -354,11 +345,15 @@ export function abrirRearmado(entry: Entry): void {
     boton.setAttribute("aria-disabled", "true");
     elegir.setAttribute("aria-disabled", "true");
     try {
-      const r = await rearmar(entry, delArchivo ?? ta.value, undefined, delArchivo !== null, ponerBuscando, () => cerrada);
+      // Desde el primer instante, sin mover el foco ni cambiar el rol del mensaje.
+      document.getElementById("rearmar-out-detalle")?.remove();
+      salida.textContent = t("histRebuildBuscando");
+      salida.scrollIntoView?.({ block: "nearest" });
+      const r = await rearmar(entry, delArchivo ?? ta.value, undefined, delArchivo !== null, undefined, () => cerrada);
       // Con la ventana cerrada no hay a quién decirle nada.
       if (cerrada) return;
       if (!r.ok) {
-        ponerSalida(`<b>${esc(motivoTexto(r, entry.count))}</b>`, true);
+        ponerSalida(`<b>${esc(motivoTexto(r, entry.count))}</b>`);
         return;
       }
       // Que el comprobante abre en otra pestaña lo dice el ícono de siempre al final del enlace (iconos.css), sin flecha escrita.
@@ -371,7 +366,7 @@ export function abrirRearmado(entry: Entry): void {
       // con la misma lista da lo mismo. Se avisa a Tinkazo como error inesperado, con su causa, y debajo quedan Ver detalle
       // y Mandar a Tinkazo, como en los demás errores.
       if (cerrada) return;
-      ponerSalida(`<b>${esc(t("histRebuildFail"))}</b>`, true);
+      ponerSalida(`<b>${esc(t("histRebuildFail"))}</b>`);
       avisarError("SITIO-01", "rearmar", e, salida);
       try {
         const { lineaDelError, ponerDetalle } = await import("./detalle-error");
@@ -408,13 +403,13 @@ export function abrirRearmado(entry: Entry): void {
       } catch {
         // El archivo se movió o no se pudo leer: se avisa y se vuelve a poder elegir otro.
         archivo.value = "";
-        ponerSalida(`<b>${esc(t("histRebuildFileBad"))}</b>`, true);
+        ponerSalida(`<b>${esc(t("histRebuildFileBad"))}</b>`);
         return;
       }
       // Permite volver a elegir el mismo archivo después de corregirlo.
       archivo.value = "";
       if (texto === null) {
-        ponerSalida(`<b>${esc(t("histRebuildFileBad"))}</b>`, true);
+        ponerSalida(`<b>${esc(t("histRebuildFileBad"))}</b>`);
         return;
       }
       delArchivo = texto;

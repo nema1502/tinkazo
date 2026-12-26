@@ -1,4 +1,4 @@
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
 import { network } from "../stellar/config";
 import { anchorErrorText, cuentaPatrocinada, type PasoDelError } from "./anchor";
 
@@ -71,20 +71,22 @@ const MAX_CUERPO_CORREO = 1400;
 /** El cuerpo del correo: si es largo, conserva las líneas enteras más nuevas que entren; si la primera no entra, la corta. */
 function cuerpoDelCorreo(linea: string): string {
   if (encodeURIComponent(linea).length <= MAX_CUERPO_CORREO) return linea;
+  const aviso = getLang() === "en" ? "\n(more in Copy)" : "\n(sigue en Copiar)";
+  const disponible = MAX_CUERPO_CORREO - encodeURIComponent(aviso).length;
   const lineas = linea.split("\n");
   const elegidas: string[] = [];
   for (const l of lineas) {
     const prueba = [...elegidas, l].join("\n");
-    if (encodeURIComponent(prueba).length > MAX_CUERPO_CORREO) break;
+    if (encodeURIComponent(prueba).length > disponible) break;
     elegidas.push(l);
   }
-  if (elegidas.length > 0) return elegidas.join("\n");
+  if (elegidas.length > 0) return elegidas.join("\n") + aviso;
   let corte = "";
   for (const letra of Array.from(lineas[0] ?? "")) {
-    if (encodeURIComponent(corte + letra).length > MAX_CUERPO_CORREO) break;
+    if (encodeURIComponent(corte + letra).length > disponible) break;
     corte += letra;
   }
-  return corte;
+  return corte + aviso;
 }
 
 /**
@@ -145,14 +147,34 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
   };
   actualizarEnlace();
   mandar.addEventListener("focus", actualizarEnlace);
-  // El enlace de correo no avisa si el equipo no tiene programa de correo: al tocarlo, una línea dice a dónde escribir, y
-  // Copiar sigue al lado para llevar el detalle. Así el camino no termina en un toque que no hizo nada.
+  // El enlace no avisa si se abrió el correo. Si la persona sigue acá tras dos segundos, se le ofrece otra salida.
   const ayuda = document.createElement("p");
   ayuda.className = "note txdetalle-ayuda";
   ayuda.setAttribute("role", "status");
+  let cancelarEspera: (() => void) | undefined;
   mandar.addEventListener("click", () => {
     actualizarEnlace();
-    ayuda.textContent = t("errMandarAyuda");
+    cancelarEspera?.();
+    delete ayuda.dataset.i;
+    ayuda.textContent = "";
+    const alOcultar = (): void => {
+      if (document.hidden) cancelar();
+    };
+    const cancelar = (): void => {
+      clearTimeout(plazo);
+      window.removeEventListener("blur", cancelar);
+      document.removeEventListener("visibilitychange", alOcultar);
+      cancelarEspera = undefined;
+    };
+    const plazo = setTimeout(() => {
+      cancelar();
+      if (!ayuda.isConnected || document.hidden) return;
+      ayuda.dataset.i = "errMandarAyuda";
+      ayuda.textContent = t("errMandarAyuda");
+    }, 2000);
+    cancelarEspera = cancelar;
+    window.addEventListener("blur", cancelar);
+    document.addEventListener("visibilitychange", alOcultar);
   });
   const acciones = document.createElement("div");
   acciones.className = "txdetalle-acciones";

@@ -208,8 +208,25 @@ describe("Rearmar en pantalla", () => {
     });
     expect(esperado).not.toContain("Pegaste");
     const salida = document.querySelector<HTMLElement>(".rearmar-out");
-    expect(salida?.getAttribute("role")).toBe("alert");
-    expect(salida?.getAttribute("aria-live")).toBe("assertive");
+    expect(salida?.getAttribute("role")).toBe("status");
+    expect(salida?.getAttribute("aria-live")).toBe("polite");
+    expect(document.activeElement).toBe(salida);
+  });
+
+  it("avisa que busca desde el clic, sin mover el foco ni cambiar de región al fallar", async () => {
+    abrirRearmado(fila());
+    const boton = document.querySelector<HTMLButtonElement>(".modal-card .row button")!;
+    const salida = document.getElementById("rearmar-out")!;
+    const cambios = new MutationObserver(() => {});
+    cambios.observe(salida, { attributeFilter: ["role", "aria-live"] });
+    boton.focus();
+    boton.click();
+    expect(salida.textContent).toBe(T.es.histRebuildBuscando);
+    expect(document.activeElement).toBe(boton);
+    expect(cambios.takeRecords()).toHaveLength(0);
+    cambios.disconnect();
+    await vi.waitFor(() => expect(salida.textContent).toBe(T.es.histRebuildCount(0, 3)));
+    expect(salida.getAttribute("role")).toBe("status");
     expect(document.activeElement).toBe(salida);
   });
 
