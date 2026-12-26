@@ -53,7 +53,7 @@ export function entorno3D(): AparatoYConexion {
   return { webgl: hasWebGL(), ahorroDeDatos: reducido || nav.connection?.saveData === true, conexion: nav.connection?.effectiveType ?? null };
 }
 
-const pedidos = new Set<Game>();
+const pedidos = new Map<Game, { explicit: boolean }>();
 let mundoPedido = "";
 
 /** El mundo sin WebGL y su imagen, para que ya estén si el 3D no llega o se cae. Pesan unos pocos KB. */
@@ -98,6 +98,10 @@ function adelantarLaCarrera(juego: Game, nombres: readonly string[]): void {
  * `nombres`: la lista ya cerrada, si se sabe. Con ella el juego en 3D va armando a su gente de a poco, con la página quieta.
  */
 export function preloadGame(game: Game, people: number, prizes: number, nombres?: readonly string[]): void {
+  prepareGame(game, people, prizes, nombres, false);
+}
+
+function prepareGame(game: Game, people: number, prizes: number, nombres: readonly string[] | undefined, idle: boolean): void {
   // La misma sustitución que hace draw.ts: con mucha gente la ruleta no entra.
   const g: Game = juegoQueSeJuega(game, people, prizes, true);
   // Este es el último: el que todavía esperaba a la página quieta (`precargarConLista`) es de antes, y ya no se pide.
@@ -109,8 +113,29 @@ export function preloadGame(game: Game, people: number, prizes: number, nombres?
   adelantarLaCarrera(g, nombres ?? laListaCerrada() ?? []);
   if (elUltimo?.g !== g) elUltimo = { g, nombres, paciencia: crearPaciencia(), espera: false };
   else elUltimo.nombres = nombres ?? elUltimo.nombres;
-  if (pedidos.has(g) && !nombres) return;
-  bajarEl3D(elUltimo);
+  const pending = pedidos.get(g);
+  if (pending && !nombres) {
+    // Si todavía está bajando Pixi, el pedido explícito aprovecha esa misma bajada sin esperar al cierre.
+    if (!idle) pending.explicit = true;
+    return;
+  }
+  bajarEl3D(elUltimo, idle ? "idle" : "explicit");
+}
+
+/** La sala marca el show en el cuerpo (`marcarShow`), el celular que mira solo abre el estadio. Esperamos el cierre sin sondear. */
+function deferDuringShow(resume: () => void): boolean {
+  if (typeof document === "undefined" || !document.body) return false;
+  const stadium = document.getElementById("stadium");
+  const active = () => document.body.hasAttribute("data-show") || stadium?.style.display === "block";
+  if (!active()) return false;
+  const observer = new MutationObserver(() => {
+    if (active()) return;
+    observer.disconnect();
+    resume();
+  });
+  observer.observe(document.body, { attributeFilter: ["data-show"] });
+  if (stadium) observer.observe(stadium, { attributeFilter: ["style"] });
+  return true;
 }
 
 /** El último juego que se pidió: el único que se vuelve a pedir solo. `espera`: ya hay un nuevo pedido en camino. */
@@ -122,14 +147,21 @@ interface Ultimo {
 }
 let elUltimo: Ultimo | null = null;
 
-function bajarEl3D(u: Ultimo, yaMismo = false): void {
+function retryLatest(u: Ultimo): void {
+  // Al cierre puede despertar primero el reintento, antes que el turno libre del nuevo juego.
+  if (!enReposo && u === elUltimo && !pedidos.has(u.g)) bajarEl3D(u, "retry");
+}
+
+function bajarEl3D(u: Ultimo, source: "explicit" | "idle" | "retry"): void {
   // Sin WebGL en este momento no queda como pedido: si la placa estaba ocupada, baja cuando vuelva.
-  if (!usePixi(yaMismo)) {
+  if (!usePixi(source === "retry")) {
     otraVezEl3D(u, false);
     return;
   }
-  pedidos.add(u.g);
+  const request = { explicit: source === "explicit" };
+  pedidos.set(u.g, request);
   const noBajo = (): void => {
+    if (pedidos.get(u.g) !== request) return;
     pedidos.delete(u.g);
     otraVezEl3D(u, true);
   };
@@ -138,7 +170,20 @@ function bajarEl3D(u: Ultimo, yaMismo = false): void {
     // Lo que va armando a la gente de la carrera baja aparte: si se cortó, o si recién ahora hay WebGL, se pide con el juego ya acá.
     if (u === elUltimo && !antesDeLaCarrera) adelantarLaCarrera(u.g, u.nombres ?? laListaCerrada() ?? []);
   };
-  conSalida(import("./pixi"), (m) => m.preloadPixi(u.g, u.nombres).then(yaBajo), noBajo).catch(noBajo);
+  // El show pudo arrancar mientras bajaba Pixi o mientras llegaba el registro de juegos.
+  const canStart = (): boolean => {
+    if (request.explicit) return true;
+    if (pedidos.get(u.g) !== request) return false;
+    if (!deferDuringShow(() => retryLatest(u))) return true;
+    pedidos.delete(u.g);
+    return false;
+  };
+  conSalida(import("./pixi"), async (m) => {
+    if (!canStart()) return;
+    if (request.explicit) await m.preloadPixi(u.g, u.nombres);
+    else await m.preloadPixi(u.g, u.nombres, canStart);
+    if (pedidos.get(u.g) === request) yaBajo();
+  }, noBajo).catch(noBajo);
 }
 
 /**
@@ -149,8 +194,9 @@ function bajarEl3D(u: Ultimo, yaMismo = false): void {
 function otraVezEl3D(u: Ultimo, insiste: boolean): void {
   if (u !== elUltimo || u.espera || typeof addEventListener !== "function") return;
   const pedir = (): void => {
+    if (u === elUltimo && !pedidos.has(u.g) && deferDuringShow(pedir)) return;
     u.espera = false;
-    if (u === elUltimo && !pedidos.has(u.g)) bajarEl3D(u, true);
+    retryLatest(u);
   };
   u.espera = u.paciencia.otraVez(pedir);
   if (u.espera || !insiste) return;
@@ -173,9 +219,10 @@ export function precargarConLista(game: Game, people: number, prizes: number, no
   enReposo = { game, people, prizes, nombres: nombres ?? (enReposo?.game === game && enReposo.people === people ? enReposo.nombres : undefined) };
   if (yaEspera) return;
   const bajar = (): void => {
+    if (!enReposo || deferDuringShow(bajar)) return;
     const ultimo = enReposo;
     enReposo = null;
-    if (ultimo) preloadGame(ultimo.game, ultimo.people, ultimo.prizes, ultimo.nombres);
+    prepareGame(ultimo.game, ultimo.people, ultimo.prizes, ultimo.nombres, true);
   };
   const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout?: number }) => number };
   if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(bajar, { timeout: PLAZO_DE_REPOSO });
