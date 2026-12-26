@@ -70,8 +70,12 @@ export function sinSeparadores(s: string): string {
   return s.replace(/[\r\n\t,;]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+/** Con qué palabra no puede terminar un nombre cortado: sola no dice nada. La página del celular del stand lleva la misma lista. */
+const CUELGAN = new Set("y e de del la las los el da do dos das di van von der den san santa santo viuda vda vda.".split(" "));
+
 /**
- * El nombre más largo que entra y que termina en una palabra entera: nunca corta una palabra por el medio. Una sola
+ * El nombre más largo que entra y que termina en una palabra entera: nunca corta una palabra por el medio ni deja al final una
+ * que pide otra (y, de, del, la). Una sola
  * palabra más larga que el tope no tiene dónde cortar, y se acorta en el tope. Lo que ya entra queda igual.
  */
 export function acortarSinCortarPalabras(nombre: string): string {
@@ -83,7 +87,11 @@ export function acortarSinCortarPalabras(nombre: string): string {
     if (!entraEnLaSala(siguiente)) break;
     corto = siguiente;
   }
-  if (corto) return corto;
+  if (corto) {
+    const quedan = corto.split(" ");
+    while (quedan.length > 1 && CUELGAN.has((quedan[quedan.length - 1] ?? "").toLowerCase())) quedan.pop();
+    return quedan.join(" ");
+  }
   // La primera palabra sola ya es demasiado larga: se corta por letras que se ven.
   const letras = letrasDe(nombre);
   while (letras.length > 0 && !entraEnLaSala(letras.join(""))) letras.pop();

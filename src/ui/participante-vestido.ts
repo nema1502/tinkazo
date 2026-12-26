@@ -76,13 +76,19 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
 
   const nombres = new Map<number, string>();
   let miNombre: string | null = null, miNumero: number | null = null;
-  let cerrada = false, ronda: RondaViva | null = null, vencida = false, reconectando = false, mandando = false;
+  let cerrada = false, ronda: RondaViva | null = null, otra = false, vencida = false, reconectando = false, mandando = false;
   let grupo: Grupo | null = null, puesta = "quien:", cambio = 0;
   /** Lo que este celular guardó de esta sala, si ya había entrado, y si la sala dijo que no o sacó su nombre. */
   const sala = d?.id ?? "", guardado = miLugarEn(sala);
   let dijoQueNo = false, mandoAhora = false;
+  /** Se había anotado y la pantalla sacó su nombre, también si fue mientras no miraba: no quedó afuera por llegar tarde. */
+  let sacaron = guardado !== null;
   /** Mandó su nombre y no se supo más: la página se recargó o se cortó la señal antes de la respuesta. Puede estar en la lista. */
   const noSeSabe = (): boolean => miNombre === null && !dijoQueNo && (mandoAhora || guardado === null) && yaMandoSuNombre(sala);
+  /** Ya estuvo en una ronda con ese nombre: si después lo quitan, no es por cómo lo escribió. */
+  let jugo = false;
+  /** La sala sabe volver a abrir la lista. Una de antes no, y a quien quedó afuera no se le promete que se va a poder anotar. */
+  let reabre = false;
   /** La cara que viene es por un toque de la persona: el foco va a su título. */
   let porSuToque = false;
 
@@ -177,7 +183,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     quienes.append(abre, lista);
     quienes.addEventListener("toggle", ponerLaGente);
     arriba.append(titulo, ...(dice ? [nota] : []), quienes);
-    barra.append(cuantos, nodo("strong", "", t(miNombre !== null && !cerrada ? "vvAdentro" : "vvYaVamos")));
+    barra.append(cuantos, nodo("strong", "", t("vvYaVamos")));
     escena.append(arriba, g, barra);
     if (miNombre !== null) {
       const yo = nodo("div", "vv-yo"), k = quienEsQuien(gente()).clave(sinSeparadores(miNombre));
@@ -205,12 +211,14 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     // La lista se cerró antes de que se anote. Con su nombre en camino se espera la respuesta: puede haber entrado.
     if (cerrada && !mandando) {
       // Si no se sabe si entró, no se le dice que quedó afuera.
-      const nada = noSeSabe(), titulo = t(nada ? "jiPCerrada" : "jiPTarde");
+      const nada = noSeSabe(), titulo = t(nada ? "jiPCerrada" : sacaron ? "jiPNoEntro" : "jiPTarde");
       poner("mira", titulo, () => armarEspera(nodo("h1", "pv-tarde", titulo), nada ? "" : t("jiPCerrada")));
       decir(titulo);
       return;
     }
     poner("quien", "", () => undefined);
+    // Lo que se dijo de la ronda anterior ya no vale con el campo a la vista. Lo que cambió lo dice la línea del campo.
+    decir("");
     suMuneco();
   }
 
@@ -222,18 +230,46 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     a.href = "/";
     return a;
   }
+  /** Lo que sigue, con el resultado a la vista. Se lee en el momento: la sala se puede cerrar mientras lo mira. */
+  const loQueSigue = (): string => (vencida ? t("jiPFin") : reconectando ? t("jiPReconectando") : miNombre !== null ? t("jiPSiOtra") : reabre ? t("jiPSiOtraSumate") : "");
+  /** El botón que se va de esta página es el grande recién cuando ya no hay qué esperar: hasta ahí conviene quedarse. */
+  const deSalir = (): string => (vencida || (miNombre === null && !reabre) ? "vv-tecla pv-salir" : "vv-boton pv-salir");
+  function alPie(): HTMLElement[] {
+    const a = seguir("espHacerElTuyo"), dice = nodo("p", "jv-sigue", loQueSigue());
+    a.className = deSalir();
+    dice.hidden = !dice.textContent;
+    return [dice, a];
+  }
+  /** La sala se cerró con el resultado a la vista: cambia solo el pie, sin volver a empezar la fiesta ni mover a nadie. */
+  function ponerAlPie(): void {
+    const dice = escena.querySelector<HTMLElement>(".vv-acciones > .jv-sigue"), a = escena.querySelector(".vv-acciones > .pv-salir");
+    if (dice && dice.textContent !== loQueSigue()) dice.textContent = loQueSigue();
+    if (dice) dice.hidden = !dice.textContent;
+    if (a) a.className = deSalir();
+  }
+  /** Con el resultado ya leído, el lector de pantalla dice solo lo que cambia en el pie: no hay señal, volvió o se cerró la sala. */
+  let pieDicho = "", soloElPie = false;
+  function decirElPie(): void {
+    if (loQueSigue() !== pieDicho) soloElPie = true;
+    pieDicho = loQueSigue();
+    if (soloElPie) decir(pieDicho);
+  }
   const deEjemplo = (): HTMLElement => nodo("span", "pv-marca", t("jiPMarcaEjemplo"));
+
+  /** La lista con la que salió el resultado que se ve: si van a jugar otra, los nombres de ahora ya son los de esa. */
+  let conEsta: string[] = [];
 
   function verResultado(r: RondaViva): void {
     // Por número, como lo cierra la pantalla: el propio nombre entra al mapa antes que los que llegaron un instante antes.
-    const lista = listaEnOrden(nombres), salieron = ganadoresDe(lista, r);
+    const lista = otra ? conEsta : listaEnOrden(nombres), salieron = ganadoresDe(lista, r);
     if (!salieron) return verAviso("jiPNoSePudo", null, "espIrALaPagina");
+    conEsta = lista;
     const leidos = lista.map(sinSeparadores), mio = miNombre === null ? null : sinSeparadores(miNombre), gano = miNombre !== null && resultadoPersonal(lista, r, miNombre) === "te-toco";
     // En el orden en que salieron, que es el de la pantalla de la sala.
     const quienes = salieron.map((g) => leidos.indexOf(sinSeparadores(g))).filter((i) => i >= 0);
     const s: LoQueSalio = { nombres: leidos, ganadores: quienes, vistos: quienes.map((_, i) => i), recien: quienes.length === 1 ? 0 : null, total: quienes.length, turnos: false, premio: "" };
     // Sin saber si entró se dice quiénes salieron, y nada de esta persona.
-    const nada = noSeSabe(), titulo = t(gano ? "jiPTeToco" : miNombre !== null ? "jiPNoGano" : nada ? "jiPGanadores" : "jiPTarde");
+    const nada = noSeSabe(), titulo = t(gano ? "jiPTeToco" : miNombre !== null ? "jiPNoGano" : nada ? "jiPGanadores" : sacaron ? "jiPNoEntro" : "jiPTarde");
     // Con el título: si la sala contesta que entró después de la ronda, lo que se lee se corrige.
     const id = `${r.r}:${r.randomness}`, deTodos = `${id}:${titulo}`;
 
@@ -243,11 +279,18 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
         donde.tabIndex = 0;
         ponerRenglones(lista, quienes.map((i) => leidos[i] ?? ""), 72);
         donde.append(lista);
-        acciones.append(seguir("espHacerElTuyo"));
+        acciones.append(...alPie());
         escena.append(deEjemplo(), h, ...(nada ? [] : [nodo("p", "vv-nota pv-salieron", t("jiPGanadores"))]), donde, acciones);
       });
 
-    decir(`${nada ? "" : `${titulo} `}${t("jiPMarcaEjemplo")}. ${t("jiPGanadores")} ${quienes.map((i) => leidos[i]).join(", ")}`);
+    const yaSeVe = puesta === `gano:${id}` || puesta === `todos:${deTodos}`;
+    if (yaSeVe) decirElPie();
+    else {
+      soloElPie = false;
+      pieDicho = loQueSigue();
+      decir(`${nada ? "" : `${titulo} `}${t("jiPMarcaEjemplo")}. ${t("jiPGanadores")} ${quienes.map((i) => leidos[i]).join(", ")}. ${pieDicho}`.trim());
+    }
+    ponerAlPie();
     const k = mio === null ? -1 : quienes.indexOf(leidos.indexOf(mio));
     // Quien ya pasó a ver a todos se queda ahí, aunque la señal vaya y venga.
     if (!gano || k < 0 || puesta === `todos:${deTodos}`) return verTodos();
@@ -255,7 +298,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     poner("gano", id, () => {
       const marco = nodo("div", "pv-marco"), dice = nodo("div", "pv-salio"), acciones = nodo("div", "vv-acciones");
       dice.append(nodo("h1", "", titulo), nodo("p", "", mio ?? ""));
-      acciones.append(seguir("espHacerElTuyo"));
+      acciones.append(...alPie());
       if (s.total > 1) {
         const ver = boton("vv-boton vv-ver-todos", "equipos");
         ver.textContent = t("vvVerTodos");
@@ -287,8 +330,17 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
   /* ---------------------------------------------------------------- lo que pasa en la sala */
 
   function pintar(): void {
+    // Con el resultado a la vista la señal se dice en su pie (`loQueSigue`).
     red.hidden = !reconectando || vencida || ronda !== null;
     if (!red.hidden && red.textContent !== t("jiPReconectando")) red.textContent = t("jiPReconectando");
+    // Van a jugar otra: quien ya estaba sigue viendo cómo le fue hasta que salga el que sigue, y quien no estaba se puede anotar.
+    if (ronda && otra) {
+      if (miNombre === null) ronda = null;
+      else if (!vencida) {
+        ponerAlPie();
+        return decirElPie();
+      }
+    }
     if (ronda) return verResultado(ronda);
     if (vencida) return verAviso("jiPFin", null, "espHacerElTuyo");
     verEspera();
@@ -330,7 +382,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
         v.campo.value = acortarSinCortarPalabras(nombreLimpio(v.campo.value));
         v.dibujar();
         linea.textContent = t("jiPNombreAcortado");
-      } else linea.textContent = t("jiPNombreMalo");
+      } else linea.textContent = t(revisado.motivo === "vacio" ? "jiPNombreCorto" : "jiPNombreMalo");
       v.campo.focus();
       return;
     }
@@ -347,6 +399,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       if (r.ok) {
         miNombre = revisado.nombre;
         miNumero = r.n;
+        sacaron = false;
         nombres.set(r.n, miNombre);
         guardarMiLugar(d.id, { n: r.n, nombre: miNombre });
         linea.textContent = "";
@@ -411,12 +464,14 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     alQuitado: (n) => {
       nombres.delete(n);
       if (n === miNumero) {
-        // La pantalla revisó su nombre y no pasó: vuelve al campo, con lo que puede probar.
+        // Vuelve al campo. Solo a quien recién entra con un nombre para revisar se le dice que pruebe con otro: a los demás los quitó
+        // quien organiza, por ejemplo porque ya habían salido.
+        const porElNombre = !jugo && comprobarNombre(miNombre ?? "").estado !== "ok";
         miNombre = null;
         miNumero = null;
-        dijoQueNo = true;
+        dijoQueNo = sacaron = true;
         guardarMiLugar(d.id, null);
-        linea.textContent = t("jiPNombreMalo");
+        linea.textContent = t(porElNombre ? "jiPNombreMalo" : "jiPQuitado");
       }
       pintarPronto();
     },
@@ -424,8 +479,23 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
       cerrada = true;
       pintarConTodos();
     },
-    alRonda: (r) => {
+    alRonda: (r, sabeReabrir) => {
+      otra = false;
+      reabre = sabeReabrir === true;
+      jugo ||= miNombre !== null;
       ronda = r;
+      pintarConTodos();
+    },
+    alOtra: () => {
+      cerrada = sacaron = false;
+      otra = true;
+      // A quien no estaba se le ofrece el campo: lo que decía de la ronda anterior ya no vale.
+      if (miNombre === null) linea.textContent = t("jiPOtra");
+      pintarConTodos();
+    },
+    alReabre: () => {
+      cerrada = sacaron = false;
+      if (miNombre === null) linea.textContent = t("jiPReabrio");
       pintarConTodos();
     },
     alVencida: () => {

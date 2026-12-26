@@ -5,7 +5,8 @@ import { crearMenuCentrado, ponerDato, renglonDeMenu, type MenuCentrado, type Re
 /**
  * Con QR, ¿Cómo se suman? (#626): las tres formas en que la gente se suma sola con un QR, juntas y a la vista desde la lista vacía:
  * Rondas de stand, Jugar en celulares y Equipos con cupón. Para quién es cada una lo dice su línea chica, a la vista también en el
- * celular. Las dos primeras no son un sorteo que queda: van juntas en un recuadro que lo dice una sola vez, Resultados sin guardar, en
+ * celular. Al final, la puerta para un sorteo que cuenta (#593): con estos QR nadie se anota solo a uno, la gente se trae pegando la lista
+ * o de Luma, y ese renglón lleva ahí. Las dos primeras no son un sorteo que queda: van juntas en un recuadro que lo dice una sola vez, Resultados sin guardar, en
  * naranja, el color de Prueba y del ejemplo. Cada renglón toca el botón de siempre. En el ejemplo no está. Nada de esto decide quién gana.
  */
 
@@ -28,7 +29,8 @@ const usable = (id: string): boolean => {
   return el !== null && !el.hidden && el.style.display !== "none";
 };
 
-export function crearVentanaDeQr(id: string, hoja: HTMLElement): VentanaDeQr {
+/** `traer`: abre el menú con las formas de traer la lista, y al cerrarse devuelve el foco a ese botón. */
+export function crearVentanaDeQr(id: string, hoja: HTMLElement, traer: (desde: HTMLElement) => void): VentanaDeQr {
   const menu = crearMenuCentrado(id, "momConQrT");
   let desdeAhora: HTMLElement | null = null;
   const forma = (sufijo: string, titulo: string, ayuda: string, ico: string, de: string, hay: () => boolean, dato: () => string = () => ""): Forma => {
@@ -68,6 +70,14 @@ export function crearVentanaDeQr(id: string, hoja: HTMLElement): VentanaDeQr {
     () => (usable("btn-volver-equipos") ? t("momAbierto") : ""),
   );
   const formas = [stand, celulares, equipos];
+  const cuenta = renglonDeMenu(`${id}-cuenta`, "momCuentaT", "momCuentaL");
+  cuenta.boton.dataset.ico = "pegar";
+  menu.ops.append(cuenta.boton);
+  cuenta.boton.addEventListener("click", () => {
+    const volver = desdeAhora;
+    menu.cerrar();
+    if (volver) traer(volver);
+  });
   return {
     menu,
     hay: () => document.body.dataset.ensayo !== "1" && formas.some((f) => f.hay()),
