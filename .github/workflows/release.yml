@@ -41,7 +41,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # La versión de Rust sale de rust-toolchain.toml; rustup la instala sola.
       - name: Pruebas
         run: cargo test --workspace
@@ -76,7 +76,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Este flujo corre con cualquier etiqueta que empiece con «v», y el que corre es el del commit
       # etiquetado: lo que se firme acá es lo que el guion del despliegue va a aceptar.
@@ -176,7 +176,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       # En otra carpeta que la del trabajo que lo publicó.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: rearmado
 
@@ -209,7 +209,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Bajar el .wasm del release
         id: release
@@ -232,7 +232,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       # La misma versión de stellar-cli que compiló el release (va en el nombre del tag).
-      - uses: stellar/stellar-cli@c0f4d0da891bbf214c08b8c5035ae6db80e9a3bd # v28.1.0
+      - uses: stellar/stellar-cli@91ab0ef30cfe5c01264433970f496d54fac70b7a # v30.1.0
         with:
           version: ${{ steps.release.outputs.cli }}
 
