@@ -126,9 +126,9 @@ const RITMO_DE_60 = 28;
 /**
  * Cómo se ve una ventana de un aparato limitado a 30 cuadros (ahorro de batería, pantalla de 30 Hz): cuadros parejos cerca
  * de 33 ms, con algo de vaivén. El décimo más rápido no baja de 31 ms y la mediana no pasa de 35,5. Y si alguno se pierde
- * dura el doble, 66 ms: nunca queda entre medio, y son pocos (siete de cada diez cuadros, por lo menos, a 33). Un cuadro de
+ * dura el doble, 66 ms: nunca queda entre medio, y son pocos (al menos tres de cada cuatro cuadros a 33). Un cuadro de
  * 40 o de 50 ms es de una pantalla de 60 Hz que no llega (dos o tres vueltas de 16,7 ms), y una pantalla pareja a 36 ms o
- * más tampoco es de 30: va más lenta que 30 por segundo. Con cuatro de cada diez cuadros perdidos tampoco: no da abasto.
+ * más tampoco es de 30: va más lenta que 30 por segundo. Si pierde más de un cuarto de los cuadros, deja de contar como pareja aunque antes lo fuera.
  */
 const A30_RAPIDO = 31;
 const A30_MEDIANA = 35.5;
@@ -165,8 +165,12 @@ export class RitmoDePantalla {
       this.de60 = true;
       return;
     }
-    const aTiempo = q(0.7) <= A30_PAREJO;
-    if (rapido >= A30_RAPIDO && mediana <= A30_MEDIANA && aTiempo && (lento <= A30_PAREJO || lento >= A30_PERDIDO)) this.de30 = true;
+    // En una ventana de 48, el cuadro 36 (índice 35) todavía tiene que llegar a tiempo.
+    if (orden[Math.ceil(n * 0.75) - 1]! > A30_PAREJO) {
+      this.de30 = false;
+      return;
+    }
+    if (rapido >= A30_RAPIDO && mediana <= A30_MEDIANA && (lento <= A30_PAREJO || lento >= A30_PERDIDO)) this.de30 = true;
   }
 
   /** `true` si la pantalla se mostró limitada a 30 cuadros y nunca dio cuadros a 60. */
