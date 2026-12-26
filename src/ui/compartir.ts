@@ -15,7 +15,7 @@ import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, premiosTarde, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
-import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
+import { lugaresDeMeta, premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
 import { premiosEnLaFoto } from "./orden-de-premios";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
@@ -474,7 +474,10 @@ const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined,
 };
 
 /** Lo que se comparte de un sorteo: intenta el enlace corto y, si no sale, usa el largo. */
-export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> {
+export const prepararSorteo = async (d: DatosSorteo, lang: Lang = getLang(), op: OpcionesDelSorteo = {}): Promise<Listo> => (await armarSorteo(d, lang, op)).listo;
+
+/** Lo mismo, con los datos de los que salió la foto: los del sorteo y encima los de su campaña, que trae el premio como se lee. */
+async function armarSorteo(d: DatosSorteo, lang: Lang, op: OpcionesDelSorteo): Promise<{ listo: Listo; datos: DatosSorteo }> {
   // El logo va dentro del enlace corto, cifrado; el largo y el comprobante no lo llevan.
   // Sin logo también: uno que se quitó después de sellar no puede seguir viajando en el corto.
   ponerLogoDeRuta(rutaDe(d.enlace), d.logo);
@@ -496,28 +499,30 @@ export async function prepararSorteo(d: DatosSorteo, lang: Lang = getLang(), op:
   // Sin el modo Oficial todo es de Prueba y no hay qué distinguir: como en el evento, las bases y la verificación, no se marca.
   if (!hayModoOficial) delete datos.red;
   const mensaje = amigo ? amigoMessage(lang, { prize: d.premio }) : mensajeDeSorteo(lang, datos);
-  return { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, nombres, archivo: archivoDe(d.numero, d.fecha) };
+  return { listo: { mensaje, foto: fotoDeSorteo(lang, datos), enlace, conQr: !d.sinSello && !amigo, nombres, archivo: archivoDe(d.numero, d.fecha) }, datos };
 }
 
-/** Una tarjeta por lugar, no por nombre ni por tipo de premio. Nunca lleva el enlace que abriría toda la lista. */
-function conTarjetas(d: DatosSorteo, grupo: Listo, lang: Lang): ParaCompartir {
+/**
+ * Una tarjeta por lugar, y nunca con el enlace que abriría toda la lista. Solo si ganaron dos o más y lo sellado dice qué le tocó a cada
+ * lugar: con una sola persona la foto del resultado ya es la suya, y de un premio escrito para todos no se sabe qué se lleva cada una.
+ */
+function conTarjetas(sellado: string, grupo: Listo, d: DatosSorteo, lang: Lang): ParaCompartir {
   const pantalla = aLaPantalla(grupo, lang);
-  const n = d.ganadores.length;
-  if (!d.premio.trim() || isTurnOrder(d.total, n, d.premio) || isSecretSanta(d.total, n, d.premio)) return pantalla;
-  const premios = premioDeCadaUno(d.premio, n);
+  if (new Set(d.ganadores).size < 2 || !lugaresDeMeta(sellado)) return pantalla;
+  const premios = premioDeCadaUno(d.premio, d.ganadores.length);
   pantalla.tarjetas = d.ganadores.flatMap((nombre, i) => {
     const premio = premios[i]?.trim();
-    if (!premio || !nombre) return [];
+    // Un lugar que quedó sin premio no tiene tarjeta, también si la campaña escribe el premio de otra forma.
+    if (!premio || !nombre || !premioDeLugarEn(sellado, i + 1)) return [];
     return [{
-      rotulo: `${i + 1}. ${premio} · ${nombre}`,
+      // El que ya va con su número en vez de su nombre no lleva el del lugar, que cuenta al revés.
+      rotulo: `${vaConNumero(d.premio, premio) ? "" : `${i + 1}. `}${premio}, ${nombre}`,
       preparar: () => {
-        const datos = { ...d, enlace: "", ganadores: [nombre], premio };
-        if (grupo.foto.empresa) datos.empresa = grupo.foto.empresa;
-        if (!hayModoOficial) delete datos.red;
-        const foto = fotoDeSorteo(lang, datos);
+        const suyo = { ...d, enlace: "", ganadores: [nombre], premio };
+        const foto = fotoDeSorteo(lang, suyo);
         // Conserva el personaje de quien ganó, sin dibujar al resto como público.
         delete foto.gente;
-        const mensaje = `${mensajeDeSorteo(lang, datos)}: ${premio}`;
+        const mensaje = `${mensajeDeSorteo(lang, suyo)}: ${premio}`;
         return aLaPantalla({ mensaje, foto, enlace: "", conQr: false, nombres: 0, archivo: `${grupo.archivo}-${i + 1}` }, lang);
       },
     }];
@@ -532,7 +537,10 @@ export function abrirSorteo(d: DatosSorteo, lang: Lang = getLang(), op: Opciones
       titulo: cad(lang, "cmpSorteo"),
       video: conVideo(op.video, op.alAbrir),
       ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
-      preparar: async () => conTarjetas(d, await prepararSorteo(d, lang, op), lang),
+      preparar: async () => {
+        const { listo, datos } = await armarSorteo(d, lang, op);
+        return conTarjetas(d.premio, listo, datos, lang);
+      },
       alCompartir: (canal: Canal) => contar("share", { channel: canal }, d.ref),
       alMostrar: op.alMostrar,
     },

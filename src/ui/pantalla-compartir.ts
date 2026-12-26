@@ -112,6 +112,8 @@ export const PLAZO_DEL_VIDEO = 15_000;
 export const PLAZO_DE_LA_HOJA = 20_000;
 /** Lo que dura en la pantalla lo que acaba de pasar: copiado, bajada, la vertical en la compu. */
 export const LO_QUE_DURA_EL_AVISO = 1_800;
+/** Cuánto se queda la persona en una tarjeta antes de que se hagan sus fotos. */
+export const HASTA_QUEDARSE = 250;
 /**
  * Lo que se lee Pegá la foto antes de que WhatsApp Web tape la página, contado desde el toque. Menos de un segundo a propósito: Safari deja abrir otra
  * pestaña solo hasta un segundo después del toque, y con más se queda sin WhatsApp. El cartel sigue puesto al volver, con la foto
@@ -509,7 +511,11 @@ export function abrirPantallaDeCompartir(p: Paquete, lang: Lang = getLang()): vo
         caja.setAttribute("aria-busy", "true");
         caja.innerHTML = espera;
         for (const url of direcciones.splice(0)) URL.revokeObjectURL(url);
-        void mostrar(tarjeta?.preparar() ?? listo, !!tarjeta);
+        // Con las flechas se pasa por varias: las fotos, que son tres, se hacen cuando se queda en una.
+        const esta = ++version;
+        setTimeout(() => {
+          if (esta === version && dlg.isConnected) void mostrar(tarjeta?.preparar() ?? listo, !!tarjeta);
+        }, HASTA_QUEDARSE);
       });
     }
     await mostrar(listo, false);

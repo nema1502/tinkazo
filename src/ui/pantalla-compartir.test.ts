@@ -7,7 +7,7 @@ import { abrirSorteo } from "./compartir";
 import * as foto from "./foto";
 import * as proof from "../protocol/proof";
 import {
-  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS, PLAZO_DEL_VIDEO,
+  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, HASTA_QUEDARSE, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS, PLAZO_DEL_VIDEO,
 } from "./pantalla-compartir";
 
 /**
@@ -89,11 +89,14 @@ const fallaCon = (nombre: string) => async (): Promise<void> => {
 
 describe("tarjetas por premio", () => {
   const datos = { enlace: ENLACE, numero: "28", ganadores: ["Sol", "Luz", "Paz", "Mar"], total: 5, premio: "4 en orden: Bici, -, Termo x2." };
-  const elegir = async (i: number): Promise<void> => {
+  const pasarPor = (i: number): void => {
     const select = dlg().querySelector("select")!;
     select.selectedIndex = i;
     select.dispatchEvent(new Event("change"));
-    await asentar();
+  };
+  const elegir = async (i: number): Promise<void> => {
+    pasarPor(i);
+    await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE);
   };
   beforeEach(() => {
     vi.spyOn(proof, "decodeProof").mockResolvedValue({ names: datos.ganadores } as proof.Proof);
@@ -158,10 +161,53 @@ describe("tarjetas por premio", () => {
     expect(bajadas).toEqual([["tinkazo-sorteo-28-3.png", SIN_QR]]);
   });
 
-  it.each(["Turnos", "Amigo secreto", ""])("no ofrece tarjetas para %s", async (premio) => {
-    abrirSorteo({ ...datos, premio, total: 4 }, "es", { corto: false });
+  // Un premio escrito para todos no dice qué se lleva cada quien, y con una sola persona su foto ya es la del resultado.
+  it.each([
+    ["un orden de turnos", { premio: "Turnos", total: 4 }],
+    ["un Amigo secreto", { premio: "Amigo secreto", total: 4 }],
+    ["un sorteo sin premio", { premio: "" }],
+    ["un premio escrito para todos", { premio: "4 entradas" }],
+    ["una sola persona", { ganadores: ["Sol"], premio: "Bici" }],
+    ["la foto de quien ganó uno de varios premios", { ganadores: ["Luz"], premio: "Termo", enlace: "" }],
+    ["la misma persona en los dos lugares", { ganadores: ["Sol", "Sol"], premio: "2 en orden: Bici, Termo.", personas: 4 }],
+  ])("no ofrece tarjetas para %s", async (_, cambios) => {
+    abrirSorteo({ ...datos, ...cambios }, "es", { corto: false });
     await asentar();
+    expect(dlg().querySelector("img")).not.toBeNull();
     expect(dlg().querySelector("select")).toBeNull();
+  });
+
+  it("cada opción dice el lugar, el premio y la persona, sin signos raros", async () => {
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "1. Bici, Sol", "3. Termo, Paz", "4. Termo, Mar"]);
+  });
+
+  it("con una campaña, cada tarjeta lleva el premio y la marca que muestra la foto del grupo", async () => {
+    const empresa = { nombre: "Café del Centro", color: null, logo: null };
+    abrirSorteo({ ...datos, ganadores: ["Sol", "Luz"], premio: "2 en orden: 40 dólares digitales, 20 dólares digitales." }, "en", { corto: false, campana: async () => ({ empresa, premio: "2 in order: 40 digital dollars, 20 digital dollars." }) });
+    await asentar();
+    expect(dlg().querySelectorAll("option")[2]?.textContent).toBe("2. 20 digital dollars, Luz");
+    await elegir(2);
+    expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ empresa, premio: "20 digital dollars" }), "");
+  });
+
+  it("pasar por varias con las flechas hace las fotos de la última, y nada más", async () => {
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    vi.mocked(foto.fotoParaMandar).mockClear();
+    for (const i of [1, 2, 3]) {
+      pasarPor(i);
+      await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE / 2);
+      expect(b("mandar").disabled).toBe(true);
+    }
+    await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE);
+    expect(foto.fotoParaMandar).toHaveBeenCalledTimes(1);
+    expect(dlg().querySelector("img")?.alt).toContain("Mar");
+  });
+
+  it("con el celular acostado o el zoom al 200 % la ventana se recorre entera", () => {
+    expect(readFileSync("src/compartir.css", "utf8")).toMatch(/@media \(max-height: 520px\) \{ \.pco-caja \{ height: auto; \} \}/);
   });
 });
 
