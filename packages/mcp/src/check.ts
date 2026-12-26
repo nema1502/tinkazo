@@ -11,6 +11,7 @@ import { SITE, hasShortLink, linkOf, readReceipt, shortLink } from "../../sdk/sr
 import { readRule } from "../../sdk/src/rule";
 import type { Network, VerifyStatus } from "../../sdk/src/types";
 import { verifyReceipt } from "../../sdk/src/verify";
+import { isCoded } from "../../sdk/src/who";
 import { chancesLine, heavierIn } from "./chances";
 import { plain } from "./guard";
 import { badOption } from "./problems";
@@ -46,6 +47,11 @@ const DOES_NOT_PROVE = [
   "that there was no other draw, from another account or with a list written another way",
   "that the prize was given",
 ] as const;
+
+/** Con códigos, la misma gente da otra lista cada vez (docs/lista-con-codigos.md, sección 7). */
+const CODED = "that these people were in one draw only: the list has codes instead of names, and those are new in every draw. Only the account that sealed shows if there were more";
+/** Solo con el número no se sabe si la lista llevaba códigos. */
+const MAYBE_CODED = "that these people were in one draw only: if the list has codes instead of names, those are new in every draw, and counting the same list says nothing";
 
 /** Lo que dice o adónde lleva lo que rodea a un enlace no lo respalda nada. Solo se sabe de la página que escribe Tinkazo. */
 const AROUND = `what is written around the link, or where it goes: only the link was checked. To see who won, its address has to start with ${SITE}/`;
@@ -97,6 +103,7 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
   let sameListSealed: number | undefined;
   let heavier: ReturnType<typeof heavierIn>;
   let ours = false;
+  let coded = false;
   if (v.network && (v.status === "valid" || v.status === "pending")) {
     const proof = await readReceipt(receipt);
     const lines = canonicalList(proof.names.join("\n"));
@@ -107,12 +114,14 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
       ours = isPage(page, { id: proof.id ?? "", what: v.what, count: v.count, link, winners: names(v.winners), alternates: names(v.alternates) }, proof.names);
     }
     heavier = heavierIn(lines);
+    coded = isCoded(lines);
+    // También con códigos: quien los guardó puede sellar otra vez la misma lista. Ahí uno solo no dice nada, y más de uno sí.
     sameListSealed = await sealsOf(new Chain(v.network, fetchFn, clock), bytesToHex(listHash(lines))).then(
-      (all) => all.length,
+      (all) => (coded && all.length < 2 ? undefined : all.length),
       () => undefined,
     );
   }
-  const doesNotProve = ours ? DOES_NOT_PROVE : [...DOES_NOT_PROVE, AROUND];
+  const doesNotProve = [...DOES_NOT_PROVE, ...(coded ? [CODED] : []), ...(ours ? [] : [AROUND])];
   if (page !== undefined && v.status === "valid" && !ours) {
     const summary = `${CHANGED} Do not go by the names or the button in it. The link inside is from a genuine draw: ask whoever ran it for the original file.`;
     return { holds: false, status: "invalid", summary, ...(v.id ? { id: v.id } : {}), ...(v.network ? { network: v.network } : {}), problems: [CHANGED], doesNotProve };
@@ -141,7 +150,7 @@ async function byReceipt(receipt: string, options: CheckOptions, page?: string):
 /** Solo con el número, la red dice qué lugares salieron y no de quién son. */
 async function byNumber(id: string, options: CheckOptions): Promise<Checked> {
   const network = options.network ?? "testnet";
-  const answer = (status: CheckStatus, summary: string, more: Partial<Checked> = {}): Checked => ({ holds: false, status, summary, id, network, ...more, doesNotProve: DOES_NOT_PROVE });
+  const answer = (status: CheckStatus, summary: string, more: Partial<Checked> = {}): Checked => ({ holds: false, status, summary, id, network, doesNotProve: DOES_NOT_PROVE, ...more });
   const chain = new Chain(network, options.fetch ?? ((...a) => fetch(...a)), options.clock ?? systemClock);
   try {
     const { sello, resultado } = await chain.record(id);
@@ -163,6 +172,7 @@ async function byNumber(id: string, options: CheckOptions): Promise<Checked> {
     return answer("needs-receipt", `${sealed}, before the number existed, and the places that came out are the right ones. Who they are is only in the receipt: ask whoever ran the draw for it, save it in the folder and check that file.`, {
       what,
       ...(same !== undefined ? { sameListSealed: same } : {}),
+      doesNotProve: [...DOES_NOT_PROVE, MAYBE_CODED],
     });
   } catch (e) {
     if (isTinkazoError(e) && e.code === "network-down") return answer("unreachable", "The network could not be reached, so nothing can be said about this draw. Try again.");

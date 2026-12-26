@@ -253,6 +253,28 @@ describe("otro sorteo con la misma lista", () => {
     red.sorteos[0] = whole!;
   });
 
+  it("con códigos en vez de nombres no se sabe si la misma gente estuvo en otro: no lo da por bueno, y no ofrece probar de nuevo", async () => {
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const pedido = { what: "Una taza", people: PEOPLE, winners: 1, codes: true };
+    await (await tinkazo.seal(pedido)).draw();
+    const { receipt, winners } = await (await tinkazo.seal(pedido)).draw();
+    const { found, repeated, title, rows } = await status(receipt);
+    expect({ repeated, title, rows }).toEqual({ repeated: "coded", title: "Coincide, y hay algo que no se puede saber", rows: "unknown yes yes yes" });
+    for (const language of LANGUAGES) {
+      const told = tell(found, language);
+      expect(told.again).toBe(false);
+      expect(told.rows[0]!.text).toContain(WORDS[language].otherCoded);
+      expect(told.rows[2]!.names).toEqual(winners.map((w) => w.name));
+    }
+    // La misma lista de códigos sellada otra vez sí se ve. Y si no se pudo mirar, se puede probar de nuevo.
+    red.sorteos.push({ ...red.sorteos[1]!, id: 3, draw: undefined } as never);
+    expect((await status(receipt)).repeated).toBe("yes");
+    red.sorteos.pop();
+    let asked = 0;
+    red.antes = (p) => (p.metodo === "getLedgerEntries" && ++asked > 1 ? 503 : undefined);
+    expect((await status(receipt)).repeated).toBe("not-looked");
+  });
+
   it("si hay más de los que se leen, dice hasta dónde miró", async () => {
     const found = but(await readable((await draw()).receipt), { repeated: "not-in-latest" });
     expect(tell(found, "es").text).toContain("entre los 2000 más nuevos");
@@ -405,7 +427,7 @@ describe("las palabras", () => {
 
   it("todo problema que puede dar la comprobación tiene su renglón y su frase", () => {
     const source = readFileSync(fileURLToPath(new URL("../../sdk/src/verify.ts", import.meta.url)), "utf8");
-    const table = source.slice(source.indexOf("const PROBLEMS"), source.indexOf("export const placed"));
+    const table = source.slice(source.indexOf("const PROBLEMS"), source.indexOf("export interface Reviewed"));
     const codes = [...table.matchAll(/: \["([a-z-]+)", /g)].map((m) => m[1]!);
     expect(codes.length).toBeGreaterThan(15);
     expect(Object.keys(PROBLEMS).sort()).toEqual([...codes].sort());
