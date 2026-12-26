@@ -28,7 +28,8 @@ const TRES_FUERA = ["tombola", "pasanaku", "stellar"];
  * una vez por juego; `"todos"` si entiende `todos` y lo corre en una sola
  * corrida. `estimado` son segundos por juego si mira juegos, y en total si no
  * (tiempos del 22 de octubre de 2026). `exclusivo`: no corre al lado de otro
- * (miden el sonido real y se desafinan con la máquina cargada).
+ * (miden el sonido real y se desafinan con la máquina cargada). `soloSelector`: no
+ * corre con los juegos que salieron del selector, aunque se los pida por nombre.
  */
 export const AUDITORES = [
   { id: "check-glosario", script: "check-glosario.mjs", chrome: false, nivel: "siempre", juegos: null, estimado: 2 },
@@ -51,6 +52,9 @@ export const AUDITORES = [
   { id: "audit-game", script: "audit-game.mjs", chrome: true, red: true, nivel: "siempre", juegos: "uno", estimado: 110, args: conBase },
   { id: "audit-rigor", script: "audit-rigor.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 248, args: conBase, fuera: TRES_FUERA },
   { id: "audit-identidad", script: "audit-identidad.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 120, args: conBase, fuera: TRES_FUERA },
+  // Si se ve quién va adelante y cuánto tarda en leerse quién ganó, en 1080 y en un celular. Lo que ya se sabe que no llega se informa sin ponerlo en rojo
+  // (`comprension-conocidas.mjs`). Solo sabe leer los juegos del selector: con `--juegos oruro` no corre.
+  { id: "audit-comprension", script: "audit-comprension.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 180, args: conBase, fuera: [], soloSelector: true },
   { id: "audit-pantalla", script: "audit-pantalla.mjs", chrome: true, nivel: "aparte", juegos: "todos", estimado: 73, args: conBase, fuera: TRES_FUERA },
   { id: "audit-delatores", script: "audit-delatores.mjs", chrome: true, nivel: "siempre", juegos: "todos", estimado: 102, args: conBase, fuera: TRES_FUERA },
   // La recta de la carrera nueva (`?carrera=nueva`), a nivel del plan y sin Chrome (`audit-delatores race --nueva`): el adivinador del camino entero (13,2 % o menos hasta el 88 %
@@ -120,13 +124,13 @@ export function planDe(
     });
   };
   for (const a0 of elegidos) {
-    const a = porJuego(a0);
+    const a = porJuego(a0), pedidos = a.soloSelector ? juegos?.filter((j) => SELECTOR.includes(j)) : juegos;
     if (!a.juegos) {
       tarea(a, "sitio");
     } else if (a.juegos === "uno") {
       for (const j of juegos ?? [...SELECTOR, ...(todosLosJuegos ? FUERA_DEL_SELECTOR : [])]) tarea(a, j);
-    } else if (juegos) {
-      for (const j of juegos) tarea(a, j);
+    } else if (pedidos) {
+      for (const j of pedidos) tarea(a, j);
     } else {
       tarea({ ...a, estimado: a.estimado * SELECTOR.length }, "todos");
       if (todosLosJuegos) for (const j of a.fuera ?? FUERA_DEL_SELECTOR) tarea(a, j);
