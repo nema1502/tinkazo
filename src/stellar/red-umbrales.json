@@ -27,7 +27,6 @@
     "margenDeSaldo": 2,
     "cacheS": 60,
     "repetirCadaS": 60,
-    "reintentosAntesDeSinSello": 3,
     "reintentarCadaS": 15,
     "rojoPorcientoDelObjetivo": 95
   }

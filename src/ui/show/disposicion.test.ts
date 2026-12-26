@@ -256,6 +256,24 @@ describe("dónde va cada cosa en la escena de quien ganó", () => {
     expect(con.tarima).toEqual(sin.tarima);
   });
 
+  it("que quedó sin sello se dice en cualquier pantalla, sin pisar el nombre ni salirse de la placa", () => {
+    const pie = "Sin sello: no se puede comprobar.";
+    for (const [cual, W, H] of [...PANTALLAS, ["celular con el zoom al doble", 195, 422], ["celular acostado con el zoom al doble", 422, 195]] as const) {
+      for (const nombre of NOMBRES.slice(0, 4)) for (const enElMundo of [false, true]) {
+        const d = disponer({ nombre, conQr: false, pie, sinSello: true, enElMundo }, W, H, medir), dice = `${nombre} en ${cual}`, suyo = d.pie;
+        expect(suyo, dice).not.toBeNull();
+        if (!suyo) continue;
+        expect(suyo.px, dice).toBeGreaterThanOrEqual(14);
+        // Entra entero. Solo en un celular parado con el zoom al doble se angosta al pintarlo, y ahí cada letra mide el doble.
+        expect(medir(pie, suyo.px), dice).toBeLessThanOrEqual(W < 300 ? d.anchoLibre * 1.9 : d.anchoLibre + 1);
+        expect(suyo.y - suyo.px * 0.8, dice).toBeGreaterThan(d.nombreY + (d.renglones.length - 1) * d.g2 * 0.97);
+        expect(suyo.y, dice).toBeLessThan(d.placa.y + d.placa.h);
+        expect(d.placa.y + d.placa.h + d.canto, dice).toBeLessThanOrEqual(d.botones.y);
+        expect(d.figura, dice).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
   it("en una pantalla mínima la persona no queda dada vuelta", () => {
     for (const titular of ["¡Ganaste!", undefined]) {
       const d = disponer({ nombre: "Ana Lucía Quispe Rojas", conQr: false, titular, abajo: 148, pie: "Salió entre 18 personas" }, 160, 284, medir);

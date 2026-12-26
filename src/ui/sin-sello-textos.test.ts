@@ -80,24 +80,6 @@ describe("los cuatro lugares: la espera en grande, el título, el QR del resulta
       conSello(con);
     });
 
-    it(`${lang}: el QR del resultado sin sello no invita a comprobar; con sello, sí`, () => {
-      const sin = cadena(lang, claveDelSello("qrDelResultado", true));
-      const con = cadena(lang, claveDelSello("qrDelResultado", false));
-      expect(sin).not.toMatch(SUENA_A_SELLADO);
-      expect(sin.replace(NEGADO, "")).not.toMatch(INVITA);
-      expect(sin).toMatch(lang === "es" ? /sin sello/i : /no seal/i);
-      expect(con).toBe(cadena(lang, "qrCaption"));
-      expect(con).toMatch(INVITA);
-    });
-
-    it(`${lang}: el QR del resultado en grande sin sello no invita a comprobar; con sello, sí`, () => {
-      const sin = cadena(lang, claveDelSello("qrEnGrande", true));
-      const con = cadena(lang, claveDelSello("qrEnGrande", false));
-      expect(sin).not.toMatch(SUENA_A_SELLADO);
-      expect(sin.replace(NEGADO, "")).not.toMatch(INVITA);
-      expect(con).toMatch(INVITA);
-    });
-
     it(`${lang}: la lista en la sala (título, pie y la nota del celular) sin sello no dice sellada`, () => {
       for (const cual of ["tituloDeLaSala", "pieDeLaSala"] as const) {
         const sin = cadena(lang, claveDelSello(cual, true));
@@ -142,7 +124,7 @@ describe("ponerTextoDelSello", () => {
   });
 
   it("no rompe si el elemento no está", () => {
-    expect(() => ponerTextoDelSello(null, "qrDelResultado", true)).not.toThrow();
+    expect(() => ponerTextoDelSello(null, "titulo", true)).not.toThrow();
   });
 });
 
@@ -164,14 +146,9 @@ describe("el cableado: cada lugar usa la versión que corresponde", () => {
     expect(f).toContain('new CustomEvent("tinkazo:sello")');
   });
 
-  it("el QR del resultado en la página cambia de leyenda al armar el comprobante", () => {
-    const f = fuente("./draw.ts");
-    expect(f).toContain('ponerTextoDelSello(document.querySelector<HTMLElement>("#qr-box .kicker"), "qrDelResultado", sinSello)');
-  });
-
-  it("la pantalla grande usa la leyenda del QR sin sello y deja el pie a la vista con la clase sin-sello", () => {
+  it("la pantalla grande no lleva QR, y deja el pie a la vista con la clase sin-sello", () => {
     const f = fuente("./pantalla.ts");
-    expect(f).toContain('claveDelSello("qrEnGrande", sinSello)');
+    expect(f).toContain("qrDeComprobar(faltan || sinSello)");
     expect(f).toContain('<p class="sala-pie${sinSello ? " sin-sello" : ""}">');
     expect(f).toContain('t(sinSello ? "redSinSelloEtiqueta"');
     const css = fuente("../styles.css");

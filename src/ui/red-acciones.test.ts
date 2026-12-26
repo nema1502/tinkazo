@@ -36,7 +36,7 @@ const diag = (caso: CasoRed | null, nivel: Nivel, o: Partial<Diagnostico> = {}):
   ...o,
 });
 
-const ctx = (o: Partial<ContextoDelPanel> = {}): ContextoDelPanel => ({ red: "testnet", intentos: 0, grifo: true, saldoXlm: null, costoXlm: 69, ...o });
+const ctx = (o: Partial<ContextoDelPanel> = {}): ContextoDelPanel => ({ red: "testnet", grifo: true, saldoXlm: null, costoXlm: 69, ...o });
 
 describe("verde y amarillo: se puede sellar", () => {
   it("verde no dice nada y la acción es sellar", () => {
@@ -136,16 +136,19 @@ describe("caso 1: el costo pasa el tope del patrocinador", () => {
 });
 
 describe("caso 2: Stellar no contesta", () => {
-  it("'Probar ahora' mientras quedan intentos, y la app vuelve a probar sola", () => {
-    for (const intentos of [0, 1, 2]) {
-      const p = panelDe(diag("rpc-caido", "rojo", { costoXlm: null }), ctx({ intentos }));
-      expect(p).toMatchObject({ frase: "redSinRpc", principal: "reintentar", reintentaSola: true, bloquea: true });
-    }
+  it("'Probar ahora' es siempre la grande, la app vuelve a probar sola y 'Seguir sin sello' está aparte desde la primera vez", () => {
+    const p = panelDe(diag("rpc-caido", "rojo", { costoXlm: null }), ctx());
+    expect(p).toMatchObject({ frase: "redSinRpc", principal: "reintentar", secundarias: ["seguir-sin-sello"], reintentaSola: true, bloquea: true });
   });
 
-  it("después de tres intentos, 'Seguir sin sello' pasa a ser la principal y 'Probar ahora' queda aparte", () => {
-    const p = panelDe(diag("rpc-caido", "rojo", { costoXlm: null }), ctx({ intentos: 3 }));
-    expect(p).toMatchObject({ frase: "redSinRpcFin", principal: "seguir-sin-sello", secundarias: ["reintentar"], reintentaSola: false });
+  it("si lo lento es la conexión de la persona, la frase no culpa al registro y lo demás es igual", () => {
+    const p = panelDe(diag("rpc-caido", "rojo", { costoXlm: null, conexionLenta: true }), ctx());
+    expect(p).toMatchObject({ frase: "redConexionLenta", principal: "reintentar", secundarias: ["seguir-sin-sello"], reintentaSola: true });
+  });
+
+  it("sin internet se dice eso, se vuelve a probar sola y no se ofrece seguir sin sello: el número tampoco llegaría", () => {
+    const p = panelDe(diag("rpc-caido", "rojo", { costoXlm: null, sinSalida: true }), ctx());
+    expect(p).toMatchObject({ frase: "redSinInternet", principal: "reintentar", secundarias: [], reintentaSola: true, bloquea: true });
   });
 
   it("es igual en mainnet", () => {
@@ -257,11 +260,13 @@ describe("la respuesta del botón '¿La red está bien?'", () => {
   it("sin internet: el aviso de siempre", () => {
     const off = diag(null, "verde", { sinInternet: true });
     expect(respuestaDelBoton(off, panelDe(off, ctx())).clave).toBe("errAnchor.offline");
+    const mudo = diag("rpc-caido", "rojo", { sinSalida: true });
+    expect(respuestaDelBoton(mudo, panelDe(mudo, ctx()))).toEqual({ clave: "errAnchor.offline", nivel: "rojo" });
   });
 });
 
 describe("los textos: es y en, sin tecnicismos", () => {
-  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinSaldoOficial", "redSinRpc", "redSinRpcFin", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
+  const claves = new Set<string>(["redAmarilla", "redVerde", "redRoja", "redSaturada", "redSinSaldo", "redSinSaldoOficial", "redSinRpc", "redConexionLenta", "redSinInternet", "redCuentaYa", "redCostoAlto", "redCostoMedio", "redProtocolo", "redProtocoloSigue", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton", "redCargando", "redCargaSigue", "fundStill"]);
   for (const red of ["testnet", "mainnet"] as const) {
     for (const a of ["sellar", "reintentar", "sellar-con-mi-cuenta", "cargar-saldo", "mirar-saldo", "seguir-sin-sello"] as const) claves.add(TEXTO_DE_ACCION(a, red));
   }
@@ -283,8 +288,8 @@ describe("los textos: es y en, sin tecnicismos", () => {
 
   it("lo de sin sello nunca dice 'verificable' ni habla de XLM, en los dos idiomas", () => {
     const sinSello = ["redAccSinSello", "redConfirma", "redConfirmaSi", "redConfirmaNo", "redSinSelloEspera", "redSinSelloReintento", "redSinSelloIntentando", "redSinSelloEntro", "redSinSelloNoEntro", "redSinSelloEtiqueta", "redSinSelloBoton"];
-    // Y lo que sale con la marca en el comprobante (mensaje, foto, evento, pantalla grande): ni "verificable" ni "verify".
-    const conMarca = ["msgSinSello", "msgEvSinSello", "msgEvAlgunosSin", "msgElSorteoSin", "turnsMsgSin", "turnsTellSin", "fotoSinSello", "pantallaQrSinSello"];
+    // Y lo que sale con la marca en el comprobante (mensaje, foto, evento): ni "verificable" ni "verify".
+    const conMarca = ["msgSinSello", "msgEvSinSello", "msgEvAlgunosSin", "msgElSorteoSin", "turnsMsgSin", "turnsTellSin", "fotoSinSello"];
     for (const l of ["es", "en"] as const) {
       for (const k of conMarca) expect(String(T[l][k]), `${l}.${k}`).not.toMatch(/verif|XLM/i);
       for (const k of sinSello) expect(String(T[l][k]), `${l}.${k}`).not.toMatch(/verific|verifi|XLM/i);

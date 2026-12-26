@@ -367,6 +367,8 @@
   .red-estado .red-ico { flex: none; width: 1.4em; text-align: center; font-weight: 800; }
   .red-estado .red-sub { margin-top: 10px; gap: 8px; }
   .red-estado :is(.red-sub, .fund-addr) .mini { min-height: 48px; }
+  /* Dejar de esperar a internet: un dedo de aire con la tecla grande, que está justo debajo. */
+  #sello-sin-internet-no { min-height: 48px; margin-bottom: 10px; }
   /* El detalle técnico de un error, plegado debajo del mensaje (detalle-error.ts): para copiarlo y mandarlo. */
   .txdetalle { margin: 2px 0 0 14px; font-size: 16px; color: var(--ink2); }
   .txdetalle summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
@@ -3421,6 +3423,9 @@
      se lleva a la vista, con scrollIntoView o por un ancla, queda debajo de ella. Las reglas de scroll-margin-top no
      la suman, porque se contaría dos veces. Sin la cinta la variable no existe y vale auto, como siempre. */
   @media (max-width: 1100px) { html { scroll-padding-top: var(--cinta-alto, auto); } }
+  /* Con el sorteo en marcha la cinta que ya estaba se guarda, y vuelve cuando termina: la sala está mirando (docs/ux.md, principio 9). Su
+     alto lo vuelve a publicar ella misma al cambiar de tamaño. Va con !important porque la cinta trae sus estilos puestos. */
+  body[data-sorteando] #version-nueva { display: none !important; }
   /* Una pantalla baja (una laptop chica con zoom, un celular de lado, una laptop de 1362 x 632): con la letra grande el
      primer ganador crece (el botón de "¿No está?" y la letra), así que lo de arriba se aprieta para que entero quede
      sobre la barra. Hasta el 26 de octubre de 2026 esto valía hasta 520 px de alto y en 632 la tarjeta, girada, quedaba

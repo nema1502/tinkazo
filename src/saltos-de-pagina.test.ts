@@ -70,6 +70,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/compra-qr.ts": [["location.href = url", "toque"]],
   "src/ui/cuenta-lista-flujo.ts": [["location.reload()", "toque"]],
   "src/ui/cuenta-lista.ts": [["location.reload()", "toque"]],
+  // Recargar y seguir: la versión con la que se sorteó ya no está para guardarlo.
+  "src/ui/draw.ts": [["location.reload()", "toque"]],
   "src/ui/ensayo.ts": [["location.reload()", "toque"]],
   "src/ui/espectador.ts": [["location.assign(url)", "toque"], ["location.reload()", "toque"]],
   "src/ui/momentos/momentos.ts": [["history.back()", "queda"]],
@@ -78,7 +80,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/premios-sin-mandar.ts": [["location.assign(x)", "toque"]],
   "src/ui/stand.ts": [["location.reload()", "toque"]],
   // Ver la campaña y Ver Tus campañas, los botones de lo que se dice al salir.
-  "src/ui/wallet-ui.ts": [["location.assign(va.direccion)", "toque"], ["location.reload()", "toque"]],
+  "src/ui/wallet-ui.ts": [["location.assign(va.direccion)", "toque"], ["location.reload()", "toque"], ["location.reload()", "toque"]],
   "src/verify-v3.ts": [["location.reload()", "toque"], ["location.reload()", "toque"]],
   // Terminar un sorteo pendiente: un segundo después del toque.
   "src/verify.ts": [["location.reload()", "toque"]],

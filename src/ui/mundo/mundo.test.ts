@@ -1001,6 +1001,17 @@ describe("Detalles", () => {
     return huella;
   };
 
+  it("dice que al recargar el sorteo vuelve a su lugar mientras esté armada, y no en la página de una campaña", async () => {
+    await armar(TRES);
+    const { alRecargarVuelve } = await import("../quien-repone");
+    expect(alRecargarVuelve()).toBe(true);
+    document.documentElement.dataset.campana = "";
+    expect(alRecargarVuelve()).toBe(false);
+    delete document.documentElement.dataset.campana;
+    (await import("./mundo")).desmontarMundo();
+    expect(alRecargarVuelve()).toBe(false);
+  });
+
   it("el logo es de las empresas: sin una marca, Para empresas lleva a su página, y quien sortea con la suya la encuentra ahí", async () => {
     await armar(TRES);
     // jsdom no navega: alcanza con saber que el enlace sigue.

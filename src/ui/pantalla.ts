@@ -15,7 +15,7 @@ import { REESCRIBIR_HASTA_MS, anotarQrMostrado, delSello, escriturasQueQuedan, t
 import { enfocarElPrimeroQueSeVe, LAS_DEL_MUNDO } from "./foco-a-la-vista";
 import { pintarQrDelComprobante } from "./qr";
 import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
-import { claveDelSello, sinSelloAhora } from "./sin-sello-textos";
+import { sinSelloAhora } from "./sin-sello-textos";
 // El enlace del espectador exige un sorteo sellado en un contrato oficial (espectador-enlace.ts): se arma con datosDeLaEspera.
 import { datosDeLaEspera, versionDe, type DatosEspectador } from "./espectador-enlace";
 import { quedaAlgoDeEste } from "./lo-que-sigue";
@@ -181,7 +181,7 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
           .join("")) +
     (entre ? `<p class="pantalla-entre">${esc(entre)}</p>` : "") +
     `</div>` +
-    qrDeComprobar(faltan, sinSello) +
+    qrDeComprobar(faltan || sinSello) +
     `</div>` +
     `<p class="sala-pie${sinSello ? " sin-sello" : ""}">${esc(t(sinSello ? "redSinSelloEtiqueta" : turnos ? "turnsPie" : varios ? "imgPieVarios" : "pantallaPie"))}</p>` +
     `<p class="pantalla-grab" hidden></p>`;
@@ -352,11 +352,11 @@ export async function mostrarResultado(enlace: string | Promise<string>, op: { c
 /**
  * El lugar del QR de comprobar en la pantalla grande. El comprobante nombra a todos los ganadores: mientras quedan lugares
  * que la sala no vio (`faltan`), no va (issue #641), como el QR de la página y Compartir (`draw.ts`). Vuelve con el último
- * lugar, que abre la pantalla grande otra vez.
+ * lugar, que abre la pantalla grande otra vez. Sin sello tampoco va: no hay nada que comprobar, y el pie ya lo dice.
  */
-function qrDeComprobar(faltan: boolean, sinSello: boolean): string {
-  if (faltan) return "";
-  return `<aside class="pantalla-qr"><img alt="" /><p>${esc(t(claveDelSello("qrEnGrande", sinSello)))}</p><p class="mono">tinkazo.app</p></aside>`;
+function qrDeComprobar(noVa: boolean): string {
+  if (noVa) return "";
+  return `<aside class="pantalla-qr"><img alt="" /><p>${esc(t("pantallaQr"))}</p><p class="mono">tinkazo.app</p></aside>`;
 }
 
 /**

@@ -1,6 +1,6 @@
 import "./styles.css";
 import "./iconos.css";
-import { cargaOpcional } from "./version-nueva";
+import { cargaOpcional, installVersionNotice } from "./version-nueva";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
@@ -9,7 +9,7 @@ import { SAMPLE, app, cantidadDeLaDemo, currentPace, motorNuevo, nombresDeEjempl
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { pintarRitmos } from "./ui/duracion";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
+import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, firmaSola, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -22,6 +22,7 @@ import { iniciarCupon } from "./ui/cupon-enlace-entorno";
 import { alApretarSellar, iniciarRed } from "./ui/red";
 import { seTocoSellar } from "./ui/logo-a-tiempo";
 import { hayToqueQueEspera } from "./ui/toque-que-espera";
+import { iniciarElMomento, tuListaSigue } from "./ui/momento-en-la-pagina";
 import { montarPremios } from "./ui/premios";
 import { montarAvisoDePlata } from "./ui/premio-plata";
 import { elegirComoSalen } from "./ui/como-salen";
@@ -334,7 +335,7 @@ if (equiposActivo()) {
 }
 initStand();
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
-iniciarRed({ sellar: (op) => freeze(op) });
+iniciarRed({ sellar: (op) => freeze(op), firmaSola });
 // Lo que le queda a la cuenta con el patrocinio, junto a "Sellar la lista". Sin el servicio configurado no hace nada.
 iniciarCupo();
 // El campo del cupón pertenece a Oficial: al arrancar en Prueba se olvida un pedido que no se llegó a usar.
@@ -348,6 +349,8 @@ iniciarFeedback(
   () => origenDelResultado(new URLSearchParams(location.search).has("demo"), enEnsayo()),
 );
 refreshFreezeLabel();
+iniciarElMomento();
+installVersionNotice({ ademas: tuListaSigue });
 // Los pasos de arriba y la barra de "lo que sigue", con la herramienta ya armada.
 initSiguiente({ segundos: secondsToRound });
 // "¿Cómo se usa?", que mira en qué paso se está, y lo que se abre y se cierra en la ficha.

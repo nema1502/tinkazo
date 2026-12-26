@@ -3,11 +3,14 @@
   eso cada regla se frena ahí. Mis sorteos lleva esta, como cualquier página.
 */
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab { position: fixed; z-index: 40; left: 0; right: 0; top: 0; padding: env(safe-area-inset-top, 0px) 0 0; border: 0; background: none; color: var(--s-titulo); transition: background-color .25s linear; }
+/* La cinta de versión nueva (../version-nueva.ts) va adentro de la cabecera, que es fija: la página baja lo que ella mide, así no tapa el título.
+   La de crear una campaña no se corre, y ya lo descuenta (crear.css). */
+body:not([data-vista="app"], .s-crear) .s-cab + main { margin-top: var(--cinta-cabecera-alto, 0px); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab.baja { background: rgba(var(--s-velo), .96); }
 body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; width: 100%; max-width: none; height: 66px; margin: 0; padding: 0 12px 0 14px; }
 /* Lo que se pone justo debajo de la cabecera (el cupón del enlace, un premio, seguir sin cuenta, un aviso) deja su
    alto: la cabecera es fija y quedaba detrás, con su botón sin poder tocarse. Ahí la cabecera lleva su fondo. */
-body:not([data-vista="app"]) .s-cab + :not(main) { margin-top: calc(66px + env(safe-area-inset-top, 0px)); }
+body:not([data-vista="app"]) .s-cab + :not(main) { margin-top: calc(66px + var(--cinta-cabecera-alto, 0px) + env(safe-area-inset-top, 0px)); }
 body:not([data-vista="app"]) .s-cab:has(+ :not(main)) { background: rgba(var(--s-velo), .96); }
 .s-cab .wordmark { min-width: 44px; justify-content: center; }
 .s-marca.wordmark { display: inline-flex; align-items: center; gap: 11px; flex: none; min-height: 48px; margin-right: auto; color: inherit; font-size: 20px; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; text-decoration: none; }
@@ -84,7 +87,7 @@ html[lang="en"] :is(.s-cab, .s-pie, .s-contenido) a[href="/blog"], html:not([lan
 
 /* En la compu el menú va entero, en la fila. Recién desde 1280 px: con los siete enlaces, el idioma, el modo y la cuenta, antes no entra. */
 @media (min-width: 1280px) {
-  body:not([data-vista="app"]) .s-cab + :not(main) { margin-top: calc(78px + env(safe-area-inset-top, 0px)); }
+  body:not([data-vista="app"]) .s-cab + :not(main) { margin-top: calc(78px + var(--cinta-cabecera-alto, 0px) + env(safe-area-inset-top, 0px)); }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .bar { height: 78px; padding: 0 34px; gap: 10px; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav { order: 1; margin-right: auto; }
   body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .wordmark { margin-right: 8px; }

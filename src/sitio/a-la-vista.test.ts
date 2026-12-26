@@ -70,6 +70,30 @@ describe("la cabecera de Mis sorteos", () => {
   });
 });
 
+describe("la cinta de versión nueva, adentro de la cabecera fija", () => {
+  const cinta = "var(--cinta-cabecera-alto, 0px)";
+  it.each([[CELULAR, "66px"], [COMPU, "78px"]] as const)("baja a lo que sigue, una sola vez, sea la página o un aviso puesto antes", (p, alto) => {
+    for (const hojas of [SITIO, PUBLICADO]) {
+      const margen = cascada(hojas, p);
+      expect(margen(poner('<header class="s-cab"></header><main data-este></main>'), "margin-top")).toBe(cinta);
+      // Un aviso entre la cabecera y la página: baja él, y la página no vuelve a bajar lo mismo.
+      expect(margen(poner('<header class="s-cab"></header><div class="wallet-notice" data-este></div><main></main>'), "margin-top")).toBe(`calc(${alto} + ${cinta} + env(safe-area-inset-top, 0px))`);
+      expect(margen(poner('<header class="s-cab"></header><div class="wallet-notice"></div><main data-este></main>'), "margin-top")).not.toBe(cinta);
+    }
+  });
+});
+
+describe("la caja de la red en la pantalla del mundo", () => {
+  it("en un celular bajito usa todo el ancho y va por encima del juego: con dos botones la flecha le tapaba una palabra", () => {
+    document.body.dataset.mundoVivo = "";
+    const caja = poner('<main><section id="sec-participants"><div id="momento-mesa"><aside class="red-estado rojo" data-este><p class="red-frase">x</p></aside></div></section></main>');
+    const hojas = ["src/styles.css", "src/ui/mundo/mundo.css"], de = cascada(hojas, { ancho: 320, alto: 568 });
+    expect([de(caja, "margin-left"), de(caja, "z-index"), de(caja, "position")]).toEqual(["calc(100% - 100vw + 24px)", "2", "relative"]);
+    // Con alto de sobra queda arriba de la tecla, como siempre.
+    expect(cascada(hojas, CELULAR)(caja, "margin-left", "margin")).toBe("8px 0");
+  });
+});
+
 describe("el pie de Mis sorteos", () => {
   it("se lee, y va en el medio", () => {
     document.body.dataset.vista = "app";

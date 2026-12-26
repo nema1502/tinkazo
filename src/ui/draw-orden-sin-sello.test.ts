@@ -11,7 +11,7 @@ import { T } from "../i18n";
  * sello, y un sorteo común sin sello, siguen ofreciendo su enlace como siempre.
  */
 
-const h = vi.hoisted(() => ({ comprobante: vi.fn(), abrirSorteo: vi.fn(), mostrarResultado: vi.fn(), pintarQr: vi.fn(async () => true), remember: vi.fn() }));
+const h = vi.hoisted(() => ({ comprobante: vi.fn(), abrirSorteo: vi.fn(), mostrarResultado: vi.fn(), pintarQr: vi.fn(async () => true), remember: vi.fn(), llegaElCorto: (_ruta: string, _c: { corto: string }): void => undefined }));
 const ENLACE = "https://tinkazo.app/verificar.html#prueba";
 
 vi.mock("./compartir", () => ({ abrirSorteo: (...a: unknown[]) => h.abrirSorteo(...a) }));
@@ -62,7 +62,7 @@ vi.mock("../games/lore", () => ({ loreFor: () => null }));
 vi.mock("../games/overlay", () => ({ seguirEnPantallaCompleta: () => undefined }));
 vi.mock("../music", () => ({ startMusic: () => undefined, stopMusic: () => undefined }));
 vi.mock("../sound", () => ({ beep: () => undefined, note: () => undefined, sonidoDelJuego: () => "" }));
-vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => undefined, cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
+vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: (f: typeof h.llegaElCorto) => void (h.llegaElCorto = f), cortoGuardado: () => null, ponerLogoDeRuta: () => undefined, rutaDe: () => "" }));
 
 const pagina = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const nombres = (n: number): string[] => Array.from({ length: n }, (_, i) => `Persona ${i + 1}`);
@@ -205,13 +205,16 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     expect(String(h.mostrarResultado.mock.calls[0]?.[0])).toContain("verificar.html");
   });
 
-  it("un sorteo común sin sello: la nota de siempre y su enlace", async () => {
+  it("un sorteo común sin sello: la nota de siempre, sin QR, y su enlace para mandarlo", async () => {
     await resultado({ names: nombres(12), winners: [3], prize: "Termo", sinSello: true });
     const nota = $("sin-sello-nota");
     expect(nota.style.display).toBe("block");
     expect(nota.textContent).toBe(T.es.redSinSelloEtiqueta);
     expect(nota.dataset.i).toBe("redSinSelloEtiqueta");
-    expect(h.pintarQr).toHaveBeenCalled();
+    // No hay nada que comprobar: ni QR ni Comprobar.
+    expect($("qr-box").style.display).toBe("none");
+    expect(h.pintarQr).not.toHaveBeenCalled();
+    expect((await import("./draw")).comprobanteDeAhora()).toBe("");
     expect(mensaje()).toContain("verificar.html");
     const { shareProof } = await import("./draw");
     shareProof();
@@ -220,6 +223,30 @@ describe("lo demás sigue ofreciendo su enlace", () => {
     // Y Mis sorteos lo guarda con su enlace de verificación, como siempre.
     await vi.waitFor(() => expect(h.remember).toHaveBeenCalled());
     expect((h.remember.mock.calls[0]?.[0] as { proof: string }).proof).toContain("verificar.html");
+  });
+});
+
+describe("el enlace corto que llega después del resultado", () => {
+  it.each([["sin sello no trae de vuelta el QR de comprobar", true], ["con sello lo pinta", false]] as const)("%s", async (_, sinSello) => {
+    await resultado({ names: nombres(12), winners: [3], prize: "Termo", ...(sinSello ? { sinSello } : { raffleId: 5n }) });
+    h.pintarQr.mockClear();
+    // Como si el QR no estuviera a la vista: el corto es el que lo vuelve a poner.
+    $("qr-box").style.display = "none";
+    h.llegaElCorto("", { corto: "https://tinkazo.app/c/prueba" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect([h.pintarQr.mock.calls.length, $("qr-box").style.display]).toEqual(sinSello ? [0, "none"] : [1, "block"]);
+  });
+});
+
+describe("quien no está de un sorteo ya mostrado", () => {
+  it.each([["sin sello no lleva con qué comprobar", true], ["con sello, sí", false]] as const)("%s", async (_, sinSello) => {
+    await resultado({ names: nombres(12), winners: [3], prize: "Termo", ...(sinSello ? { sinSello } : { raffleId: 5n }) });
+    const seDeja = vi.fn(), oir = (e: Event): void => void seDeja((e as CustomEvent<{ enlace: string }>).detail.enlace);
+    document.addEventListener("tinkazo:se-deja", oir);
+    const { newDraw } = await import("./draw");
+    newDraw("ausente", 0);
+    document.removeEventListener("tinkazo:se-deja", oir);
+    expect(seDeja.mock.calls).toEqual([[sinSello ? "" : expect.stringContaining("verificar.html")]]);
   });
 });
 
