@@ -58,6 +58,29 @@ it("el de Node sortea de punta a punta y se comprueba", async () => {
   expect(red.sorteos).toHaveLength(1);
 });
 
+/**
+ * El ejemplo del servidor con una base puesta donde su encabezado dice que va la de quien integra. Es lo único que se le cambia. En Windows,
+ * Git puede dejar el archivo con otros finales de renglón: se lo busca igual, y si el ejemplo deja de tener esos dos lugares, falla.
+ */
+function conUnaBase(escrito) {
+  let codigo = escrito.replaceAll("\r\n", "\n");
+  for (const [de, a] of [
+    ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
+    ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
+  ]) {
+    expect(codigo).toContain(de);
+    codigo = codigo.replace(de, () => a);
+  }
+  return codigo;
+}
+
+it("el ejemplo del servidor se lee igual con los finales de renglón de Windows, y sin dónde guardar se dice", () => {
+  const lf = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8").replaceAll("\r\n", "\n");
+  expect(conUnaBase(lf.replaceAll("\n", "\r\n"))).toBe(conUnaBase(lf));
+  expect(conUnaBase(lf)).toContain("globalThis.__base.set(campaign");
+  for (const sin of ["async function load()", "async function save(campaign, draw)"]) expect(() => conUnaBase(lf.replace(sin, "async function otra()"))).toThrow();
+});
+
 describe("el servidor", () => {
   let cerrar;
   afterEach(() => cerrar?.());
@@ -76,16 +99,8 @@ describe("el servidor", () => {
       });
     });
     instalar("server.mjs");
-    let codigo = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8");
-    for (const [de, a] of [
-      ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
-      ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
-    ]) {
-      expect(codigo).toContain(de);
-      codigo = codigo.replace(de, () => a);
-    }
     const archivo = `server-${++arranques}.mjs`;
-    writeFileSync(join(carpeta, "examples", archivo), codigo);
+    writeFileSync(join(carpeta, "examples", archivo), conUnaBase(readFileSync(join(EJEMPLOS, "server.mjs"), "utf8")));
     const http = await import("node:http");
     const escucha = vi.spyOn(http.Server.prototype, "listen");
     vi.stubEnv("PORT", String(libre));

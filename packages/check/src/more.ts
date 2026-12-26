@@ -90,9 +90,10 @@ function told(found: Found, language: Language): View {
   switch (v.status) {
     case "valid": {
       const rest = [row("yes", t.numberAfter), names(), row("yes", test ? t.inTest : t.inNetwork)];
-      // Con otro sorteo de la misma lista, o sin haber podido mirarlo, nunca quedan las cuatro tildes.
+      // Con otro sorteo de la misma lista, sin haber podido mirarlo o sin forma de saberlo, nunca quedan las cuatro tildes.
       if (v.repeated === "yes") return { ...what, ...t.repeated, rows: [row("unknown", `${list} ${t.otherDraw}`), ...rest], again: false };
       if (v.repeated === "not-looked") return { ...what, ...t.repeatedNotLooked, rows: [row("unknown", `${list} ${t.otherNotLooked}`), ...rest], again: true };
+      if (v.repeated === "coded") return { ...what, ...t.repeatedCoded, rows: [row("unknown", `${list} ${t.otherCoded}`), ...rest], again: false };
       const { title, text } = test ? t.validTest : t.valid;
       return { ...what, title, text: v.repeated === "not-in-latest" ? `${text} ${t.onlyLatest(SCAN_MAX)}` : text, rows: [row("yes", list), ...rest], again: false };
     }

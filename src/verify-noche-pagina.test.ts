@@ -142,13 +142,13 @@ async function montarPagina(f: string): Promise<void> {
 let pedidos: string[] = [];
 
 /** Abre Comprobar con el sorteo 5 y, si se le dan, sus tandas hermanas. */
-async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean; antes?: () => Promise<void> }): Promise<void> {
+async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean; nombres?: string[]; antes?: () => Promise<void> }): Promise<void> {
   h.sellos = o.sellos ?? [];
   h.delHistorial = o.delHistorial === true;
   const { encodeProof } = await import("./protocol/proof");
   const proof: Proof = {
     v: 2,
-    names: NOMBRES,
+    names: o.nombres ?? NOMBRES,
     round: 30_000_005,
     signature: "ab".repeat(48),
     prize: "Una mochila",
@@ -403,6 +403,60 @@ describe("otro sorteo con la misma lista", () => {
     await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
     conSellos();
     expect(document.getElementById("v-seals-list")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
+  });
+
+  describe("con códigos en vez de nombres", () => {
+    const CODIGOS = ["7ZK2Q0M4XW9RPA3JTB6HVN1CGD8SEFY5", "Q1B7TR5ZXK0M9WJ2HNV4GCD6PSEA38FY (1/2)", "Q1B7TR5ZXK0M9WJ2HNV4GCD6PSEA38FY (2/2)"];
+    const afuera = (): string => (document.getElementById("v-otros")?.hidden === false ? (document.getElementById("v-otros")?.textContent ?? "") : "");
+    const texto = (id: string): string => document.getElementById(id)?.textContent ?? "";
+
+    it("nunca dice que la lista no se repite: dice que con códigos no se sabe, a la vista y en los dos idiomas", async () => {
+      const suyos = [raffle(5, 0), { ...raffle(9, 300), count: 40 }];
+      // Con otro sello de la cuenta, sin ninguno, y con uno entre los nombres sueltos.
+      for (const [nombres, sellos] of [[CODIGOS, suyos], [CODIGOS, [raffle(5, 0)]], [[CODIGOS[0]!, "Ana Quispe", "Beto Mamani"], suyos]] as const) {
+        vi.resetModules();
+        await abrir({ consulta: "", nombres: [...nombres], sellos: [...sellos] });
+        await vi.waitFor(conSellos, { timeout: 20_000 });
+        await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+        expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+        expect(texto("v-seals-why")).toBe("");
+        (await import("./idioma")).setLang("en");
+        expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.en.otroConCodigos);
+      }
+    });
+
+    it("la misma lista de códigos sellada dos veces sí se ve, y el verde baja igual que siempre", async () => {
+      const { T } = await import("./i18n");
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS, sellos: [raffle(5, 0), { ...raffle(9, 300), listHash: huella(5), count: 3 }] });
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"), { timeout: 20_000 });
+      expect(texto("v-seals-why")).toBe(T.es.vSealsAgainWhy);
+      expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+    });
+
+    it("se busca el código, y a quien escribe su nombre no le dice que no aparece", async () => {
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS });
+      const campo = await vi.waitFor(() => {
+        const c = document.getElementById("v-buscar") as HTMLInputElement;
+        expect(c.placeholder).toBe("Pegá tu código");
+        return c;
+      }, { timeout: 20_000 });
+      const buscar = (q: string): string => {
+        campo.value = q;
+        campo.dispatchEvent(new Event("input"));
+        return texto("v-buscar-out");
+      };
+      expect(buscar("Ana Quispe")).toBe(TEXTOS_DE_OTRO_SORTEO.es.codigoNada);
+      expect(buscar(CODIGOS[0]!)).toBe("Estás en el puesto 1 de 3.");
+      (await import("./idioma")).setLang("en");
+      expect(campo.placeholder).toBe("Paste your code");
+      expect(buscar("Ana Quispe")).toBe(TEXTOS_DE_OTRO_SORTEO.en.codigoNada);
+    });
+
+    it("una lista de nombres queda como siempre", async () => {
+      await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+      await vi.waitFor(conSellos, { timeout: 20_000 });
+      expect([afuera(), (document.getElementById("v-buscar") as HTMLInputElement).placeholder]).toEqual(["", "Escribí tu nombre"]);
+    });
   });
 
   describe("cuando el contrato va más de dos mil sorteos adelante", () => {
