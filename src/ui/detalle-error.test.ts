@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * La línea de Ver detalle de un error (`detalle-error.ts`) unía sus partes con el punto medio, que no va en lo que se
@@ -25,6 +25,11 @@ beforeEach(() => {
 });
 
 describe("mandar el detalle a Tinkazo", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it("junto a Copiar hay un enlace con ícono y nombre que abre el correo con el asunto y el detalle", async () => {
     const { ponerDetalle, enlaceDeError } = await import("./detalle-error");
     const { T } = await import("../i18n");
@@ -96,9 +101,49 @@ describe("mandar el detalle a Tinkazo", () => {
     const mandar = caja.querySelector<HTMLAnchorElement>("a")!;
     // jsdom no sigue enlaces de correo: el clic solo se anota.
     mandar.addEventListener("click", (e) => e.preventDefault());
+    const { setLang } = await import("../i18n");
+    vi.useFakeTimers();
     mandar.click();
+    vi.advanceTimersByTime(1000);
+    expect(ayuda.textContent).toBe("");
+    expect(ayuda.dataset.i).toBeUndefined();
+    vi.advanceTimersByTime(1000);
     expect(ayuda.textContent).toBe(T.es.errMandarAyuda as string);
     expect(ayuda.textContent).toContain("hola@tinkazo.app");
+    try {
+      setLang("en");
+      expect(ayuda.textContent).toBe(T.en.errMandarAyuda);
+      mandar.click();
+      setLang("es");
+      expect(ayuda.textContent).toBe("");
+      expect(ayuda.dataset.i).toBeUndefined();
+      vi.advanceTimersByTime(2000);
+      expect(ayuda.textContent).toBe(T.es.errMandarAyuda);
+    } finally {
+      setLang("es");
+    }
+  });
+
+  it.each(["blur", "visibilitychange"])("si se sale de la página (%s) no ofrece ayuda al volver", async (evento) => {
+    const { ponerDetalle } = await import("./detalle-error");
+    vi.useFakeTimers();
+    document.body.innerHTML = '<p id="st"></p>';
+    ponerDetalle(document.getElementById("st")!, "E1");
+    const mandar = document.querySelector("a")!;
+    const ayuda = document.querySelector<HTMLElement>(".txdetalle-ayuda")!;
+    mandar.addEventListener("click", (e) => e.preventDefault());
+    mandar.click();
+    vi.advanceTimersByTime(1000);
+    mandar.click();
+    if (evento === "blur") window.dispatchEvent(new Event(evento));
+    else {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event(evento));
+      hidden.mockReturnValue(false);
+    }
+    vi.advanceTimersByTime(3000);
+    expect(ayuda.textContent).toBe("");
+    expect(ayuda.dataset.i).toBeUndefined();
   });
 
   it("el botón para mandar y el de copiar están en la caja de acciones y tienen la clase que les da el tamaño", async () => {
@@ -129,6 +174,21 @@ describe("mandar el detalle a Tinkazo", () => {
       setLang("en");
       mandar.dispatchEvent(new Event("focus"));
       expect(mandar.getAttribute("href")).toContain(encodeURIComponent(T.en.errAsunto as string));
+    } finally {
+      setLang("es");
+    }
+  });
+
+  it("si no entra ni la primera línea, avisa en inglés sin cortar un carácter ni pasarse del tope", async () => {
+    const { enlaceDeError } = await import("./detalle-error");
+    const { setLang } = await import("../i18n");
+    try {
+      setLang("en");
+      const cuerpo = (linea: string) => enlaceDeError(linea).split("&body=")[1]!;
+      expect(cuerpo("a".repeat(1400))).toBe("a".repeat(1400));
+      const largo = cuerpo("🌍".repeat(200));
+      expect(largo.length).toBeLessThanOrEqual(1400);
+      expect(decodeURIComponent(largo)).toMatch(/^🌍+\n\(more in Copy\)$/u);
     } finally {
       setLang("es");
     }
@@ -165,7 +225,12 @@ describe("mandar el detalle a Tinkazo", () => {
     expect(href.length).toBeLessThan(2000);
     const cuerpo = decodeURIComponent(href.split("&body=")[1] ?? "");
     expect(cuerpo.length).toBeGreaterThan(0);
-    expect(registro.startsWith(cuerpo)).toBe(true);
+    const aviso = "\n(sigue en Copiar)";
+    expect(cuerpo.endsWith(aviso)).toBe(true);
+    const incluido = cuerpo.slice(0, -aviso.length);
+    expect(incluido.length).toBeGreaterThan(0);
+    expect(registro.startsWith(incluido + "\n")).toBe(true);
+    expect(encodeURIComponent(cuerpo).length).toBeLessThanOrEqual(1400);
     // Lo que no entra en el correo sigue entero en el detalle y en Copiar.
     expect(document.querySelector("#st-detalle code")?.textContent).toBe(registro);
     olvidarRegistro();
