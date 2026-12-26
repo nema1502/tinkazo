@@ -23,6 +23,7 @@ vi.mock("../../sala/cliente", async (orig) => ({
     return { parar: () => undefined };
   },
   cerrarSala: async () => true,
+  nombresEnSala: async () => [],
   quitarNombreEnSala: async (_: Sala, n: number) => {
     h.quitados.push(n);
     return true;
@@ -398,6 +399,29 @@ it("Otra ronda tocada en la escena de quien salió la cierra primero: si no, la 
   $("stand-cambiar").click();
   await turno();
   expect(document.body.dataset.standArrancando).toBeUndefined();
+});
+
+it("con mucha gente se lee el nombre de cada uno, no su tratamiento, un emoji ni un artículo", async () => {
+  const { abreviados } = await import("./stand");
+  expect(abreviados(["Dr. José Quispe Mamani", "🎉 Ana Paz", "De la Cruz Nora", "Los Kjarkas", "Familia Quispe Mamani", "Beto"], 60)).toEqual(["José", "Ana", "De la Cruz", "Los Kjarkas", "Familia Quispe", "Beto"]);
+  expect(abreviados(["Dr. José Quispe Mamani", "Familia Quispe Mamani"], 88)).toEqual(["José Q.", "Familia Quispe Mamani"]);
+});
+
+it("en la pantalla grande nadie pierde el apellido cuando el segundo nombre también puede ser uno", async () => {
+  const { abreviados } = await import("./stand");
+  const van = ["Ana Victoria Condori", "José Martín de la Vega", "Juan Laura Mamani", "María José Gutiérrez"];
+  expect(abreviados(van, 220)).toEqual(["Ana Victoria Condori", "José Martín de la Vega", "Juan Laura Mamani", "María Gutiérrez"]);
+  expect(abreviados(van, 108)).toEqual(["Ana Victoria C.", "José Martín V.", "Juan Laura M.", "María G."]);
+  // Dos que se leerían igual van enteros.
+  expect(abreviados(["Ana Victoria Condori", "Ana Victoria Choque"], 108)).toEqual(["Ana Victoria Condori", "Ana Victoria Choque"]);
+});
+
+it("una familia con sus dos apellidos baja a otro renglón y no se corta, con cualquier tamaño de figura", async () => {
+  const { abreviados, renglonesDe } = await import("./stand");
+  const son = (lado: number): number => renglonesDe(abreviados(["Familia Quispe Mamani", "Beto"], lado)[0] ?? "", lado);
+  expect([220, 132, 108, 88, 70].map(son)).toEqual([2, 2, 2, 3, 3]);
+  expect(renglonesDe("Beto", 88)).toBe(1);
+  expect(renglonesDe("محمد", 56)).toBe(1);
 });
 
 it("cada persona entra lo más grande que se puede, y si no entran todas se dice cuántas más hay", async () => {
