@@ -139,16 +139,41 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
     const { subarboles, propios } = loQueCambio(Array.isArray(registros) ? registros : null);
     for (const d of subarboles) observarRaices(d);
     const enLosSubarboles = (sel) => subarboles.flatMap((d) => todos(sel, d));
-    const pantallas = new Set(enLosSubarboles('.pantalla'));
-    for (const d of [...subarboles, ...propios]) { const p = d.closest && d.closest('.pantalla'); if (p) pantallas.add(p); }
-    for (const g of pantallas) {
+    // closest no cruza una raíz abierta. Subimos por sus anfitriones y agrupamos por pantalla
+    // para no volver a recorrer toda la lista de ganadores por un cambio dentro de un botón.
+    const selector = "[role='alert'], " + TOCABLE;
+    // null indica que la pantalla apareció o cambió entera; en otro caso solo miramos los controles afectados.
+    const pantallas = new Map(enLosSubarboles('.pantalla').map((g) => [g, null]));
+    const screenChanges = (d) => {
+      for (let e = d; e && e.closest; e = e.getRootNode().host) {
+        const g = e.closest('.pantalla');
+        if (!g) continue;
+        if (!pantallas.has(g)) pantallas.set(g, m.grandes.has(g) ? new Set() : null);
+        return pantallas.get(g);
+      }
+    };
+    for (const d of subarboles) {
+      const changes = screenChanges(d);
+      if (changes) for (const el of todos(selector, d)) changes.add(el);
+    }
+    for (const d of propios) {
+      const changes = screenChanges(d);
+      const el = changes && d.closest(selector);
+      if (el) changes.add(el);
+    }
+    for (const [g, changes] of pantallas) {
       if (!seVeMedida(g)) continue;
       // La escena de quien ganó (#773) llega en dos golpes: primero el nombre, y con el resultado guardado sus botones, juntos. Los suyos
       // valen con los dos, y ningún otro: uno que se cuele ahí sale con quien ganó ya en grande. Un aviso encima no vale en ninguno.
       const escena = g.matches('.sg'), armandose = escena && !g.matches('.sg-lista');
       const suyo = (el) => !escena || el.matches(DEL_RESULTADO);
-      if (!armandose && !m.grandes.has(g)) { m.grandes.add(g); for (const el of g.querySelectorAll(TOCABLE)) m.traia.set(el, suyo(el) && seVeMedida(el)); }
-      for (const el of g.querySelectorAll("[role='alert'], " + TOCABLE)) {
+      const elements = changes ?? todos(selector, g);
+      if (!armandose && !m.grandes.has(g)) {
+        m.grandes.add(g);
+        for (const el of elements) if (el !== g && el.matches(TOCABLE)) m.traia.set(el, suyo(el) && seVeMedida(el));
+      }
+      for (const el of elements) {
+        if (el === g) continue;
         if (m.anotadas.has(el) || !seVeMedida(el)) continue;
         if (el.getAttribute('role') !== 'alert' && ((armandose && suyo(el)) || m.traia.get(el) === true)) continue;
         m.anotadas.add(el);
