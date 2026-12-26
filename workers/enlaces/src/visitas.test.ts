@@ -65,6 +65,19 @@ describe("visitas en el contador público", () => {
     expect(await (await leer(`?desde=${dia}&hasta=${dia}`)).json()).toEqual([{ dia, ...sello, n: 1 }, { dia, ...visita, n: 20000 }]);
   });
 
+  it("si las visitas no contestan, los conteos salen igual y esa respuesta no se guarda", async () => {
+    const { contar, leer, contador } = mundo();
+    expect((await contar(sello)).status).toBe(204);
+    expect((await contar(visita)).status).toBe(204);
+    expect((await leer()).headers.get("Cache-Control")).toBe("public, max-age=300");
+    contador.dormir();
+    contador.bases().get("visitas")!.exec("DROP TABLE conteos");
+    const r = await leer();
+    expect(r.status).toBe(200);
+    expect(r.headers.get("Cache-Control")).toBe("no-store");
+    expect(await r.json()).toEqual([{ dia, ...sello, n: 1 }]);
+  });
+
   it("el límite de filas se aplica a la respuesta completa", async () => {
     const { contar, leer, contador } = mundo();
     expect((await contar(sello)).status).toBe(204);

@@ -667,18 +667,18 @@ async function publicarConteos(req: Request, env: Env, url: URL): Promise<Respon
   const rango = rangoDeDias(url.searchParams.get("desde"), url.searchParams.get("hasta"), Date.now());
   if (!rango) return json({ error: "rango" }, 400, h);
   const ip = req.headers.get("CF-Connecting-IP") ?? "sin-ip";
-  const filas: Fila[] = [];
-  for (const nombre of ["conteos", "visitas"]) {
-    const r = await env.CONTADOR.get(env.CONTADOR.idFromName(nombre)).leer(rango.desde, rango.hasta, ip);
-    if (!r.ok) {
-      if (r.motivo === "muchas") return json({ error: "muchas" }, 413, h);
-      return json({ error: r.motivo }, 429, { ...h, "Retry-After": r.motivo === "cupo-ip" ? "3600" : "86400" });
-    }
-    if (filas.length + r.filas.length > FILAS_POR_CONSULTA) return json({ error: "muchas" }, 413, h);
-    filas.push(...r.filas);
+  const leer = async (nombre: string): Promise<Consulta> => env.CONTADOR.get(env.CONTADOR.idFromName(nombre)).leer(rango.desde, rango.hasta, ip);
+  const r = await leer("conteos");
+  if (!r.ok) {
+    if (r.motivo === "muchas") return json({ error: "muchas" }, 413, h);
+    return json({ error: r.motivo }, 429, { ...h, "Retry-After": r.motivo === "cupo-ip" ? "3600" : "86400" });
   }
+  // Las visitas se suman si su objeto contesta. Si no, salen los conteos solos, y esa respuesta incompleta no se guarda.
+  const v = await leer("visitas").catch(() => null);
+  if (!v || (!v.ok && v.motivo !== "muchas")) return json(r.filas, 200, { ...h, "Cache-Control": "no-store" });
+  if (!v.ok || r.filas.length + v.filas.length > FILAS_POR_CONSULTA) return json({ error: "muchas" }, 413, h);
   // La base ya ordenó las propiedades y referencias de cada evento.
-  filas.sort((a, b) => a.dia.localeCompare(b.dia) || a.e.localeCompare(b.e));
+  const filas = [...r.filas, ...v.filas].sort((a, b) => a.dia.localeCompare(b.dia) || a.e.localeCompare(b.e));
   return json(filas, 200, { ...h, "Cache-Control": "public, max-age=300" });
 }
 
