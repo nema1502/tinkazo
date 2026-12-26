@@ -383,7 +383,16 @@ async function abrirSinSellar(browser, v, { modo = "normal", url = "?lead=40&pac
   await sleep(900);
   if (ensayo) {
     check(`${v.etiqueta} · antes del ensayo se puede elegir archivo y abrir Luma`, await enLaPagina(page, comprobarOrigenes, false));
-    await clicReal(page, "#btn-ensayo");
+    if (await page.eval("document.body.hasAttribute('data-mundo-vivo')")) {
+      await page.waitFor("!document.querySelector('#mundo-gente[open]')", 3000);
+      // En el celular las ventanas suben desde abajo: esperar a que el botón esté quieto para el clic real.
+      const abierta = (id) => page.waitFor(`document.querySelector('#${id}[open]')?.getAnimations().every(a => a.playState === 'finished')`, 8000);
+      await clicReal(page, "#mundo-abrir-detalles");
+      await abierta("mundo-detalles");
+      await clicReal(page, "#mundo-ver-como");
+      await abierta("mundo-como-se-usa");
+      await clicReal(page, "#mundo-como-ejemplo");
+    } else await clicReal(page, "#btn-ensayo");
     await page.waitFor("document.body.dataset.ensayo === '1'", 8000);
     await sleep(400);
     return page;
