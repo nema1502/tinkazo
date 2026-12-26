@@ -3156,6 +3156,7 @@ export const T: Record<Lang, Dict> = {
     msgTell: "{w}, ganaste {sorteo}", msgTellPremio: "{w}, ganaste en {sorteo}: {premio}", msgTellPremioAdentro: "{w}, ganaste {premio} en {sorteo}",
     msgTellVarios: "{w}, ganaron {sorteo}", msgTellVariosPremio: "{w}, ganaron en {sorteo}: {premio}",
     msgTellMuchos: "{cuantos} en {sorteo}", msgTellMuchosPremio: "{cuantos} en {sorteo}: {premio}",
+    cmpElegirFoto: "Elegí la foto para compartir", cmpGrupo: "Resultado completo", cmpMensaje: "Copiar mensaje",
     cmpSorteo: "Compartir el sorteo", cmpBtn: "Compartir",
     // --- La página del enlace corto, c.html (21 de octubre de 2026).
     cTitulo: "Comprobante de un sorteo en Tinkazo",
@@ -6729,6 +6730,7 @@ export const T: Record<Lang, Dict> = {
     msgTell: "{w}, you won {sorteo}", msgTellPremio: "{w}, you won in {sorteo}: {premio}", msgTellPremioAdentro: "{w}, you won in {sorteo}: {premio}",
     msgTellVarios: "{w}, you won {sorteo}", msgTellVariosPremio: "{w}, you won in {sorteo}: {premio}",
     msgTellMuchos: "{cuantos} in {sorteo}", msgTellMuchosPremio: "{cuantos} in {sorteo}: {premio}",
+    cmpElegirFoto: "Choose a photo to share", cmpGrupo: "Full result", cmpMensaje: "Copy message",
     cmpSorteo: "Share the draw", cmpBtn: "Share",
     // --- The short link page, c.html (21 October 2026).
     cTitulo: "A draw's receipt on Tinkazo",
