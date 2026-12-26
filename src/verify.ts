@@ -16,6 +16,7 @@ import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { contarLaListaCerrada } from "./lista-cerrada";
 import { avatar } from "./state";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
+import { tieneCodigos } from "./forma-de-codigo";
 import { QUICKNET, fetchRound, roundTime, roundUrl } from "./protocol/quicknet";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { decodeFragment, decodeProof, esSinSello, type Proof } from "./protocol/proof";
@@ -818,6 +819,16 @@ const SEALS_SHOWN = 100;
 let sellos: { proof: Proof; found: ChainHistory; propio: Pick<ChainRaffle, "id" | "listHash" | "count">; tope: number } | null = null;
 /** No se pudieron leer: se dice en su línea, sin tocar el veredicto. */
 let sellosSinMirar = false;
+/** La lista tiene códigos en vez de nombres: que esta gente no estuvo en otro sorteo no se puede saber, y no se dice (docs/lista-con-codigos.md, sección 7). */
+let conCodigos = false;
+/** Lo que se dice de otros sorteos a la vista, afuera de la sección, que en la cara nueva está plegada. */
+function pintarOtros(): void {
+  const clave = conCodigos ? "otroConCodigos" : sellosSinMirar && !sellos ? "otroSinMirar" : "";
+  const donde = document.getElementById("v-otros");
+  if (!donde) return;
+  donde.textContent = clave && t(clave);
+  donde.hidden = !clave;
+}
 /** La misma lista, sellada más de una vez (por la misma cuenta o por otra): el verde baja a amarillo. */
 let sellosRepetidos = false;
 
@@ -1042,12 +1053,8 @@ function pintarNoche(): void {
 /** Pinta los otros sellos. Se vuelve a llamar al cambiar de idioma: antes el aviso volvía al texto por defecto. */
 function pintarSellos(): void {
   const box = $("sec-seals");
-  if (!sellos) {
-    // Va a la vista, afuera de la sección, que en la cara nueva está plegada.
-    $("v-otros").textContent = sellosSinMirar ? t("otroSinMirar") : "";
-    $("v-otros").hidden = !sellosSinMirar;
-    return;
-  }
+  pintarOtros();
+  if (!sellos) return;
   const { found, propio: self, tope } = sellos;
   const mine = self.id;
   // La lista de ejemplo la sella cualquiera que prueba el sitio con su
@@ -1112,14 +1119,16 @@ function pintarSellos(): void {
   // Con la lectura cortada no se dice que están todos: se dice hasta dónde se miró. La calla solo una repetición con su aviso. Un sello
   // posterior de otra cuenta, que puede poner cualquiera, no la calla: ahí dice entre cuáles se buscó y no que la lista no se repite.
   const despues = !!found.despues?.length;
-  const mirados = found.truncated && !fuera.length && !repeats ? hastaDondeSeMiro(despues ? "otroMiradosAlgunas" : "otroMirados", tope, t, getLang()) : "";
+  const mirados = found.truncated && !fuera.length && !repeats && !conCodigos ? hastaDondeSeMiro(despues ? "otroMiradosAlgunas" : "otroMirados", tope, t, getLang()) : "";
   // Los textos de `porQue` dicen que ninguno repite la lista: con uno posterior de otra cuenta a la vista, se dice solo de los suyos.
   const otrosSuyos = found.raffles.some((r) => r.id !== mine);
   const aviso = fuera.length
     ? t("vSealsElsewhereWhy")
     : repeats
       ? t("vSealsAgainWhy")
-      : cerca.length
+      : conCodigos
+        ? "" // Que no se puede saber ya está a la vista (`pintarOtros`).
+        : cerca.length
         ? t("vSealsNearWhy")
         : alike
           ? t("vSealsSameCountWhy")
@@ -1400,6 +1409,11 @@ export function renderList(proof: Proof): void {
   for (const parte of [document.querySelector<HTMLElement>('label[for="v-buscar"]'), input, $("v-buscar-out")]) {
     if (parte) parte.style.display = hayLineas ? "none" : "";
   }
+  // Con códigos se busca el código: a quien escribe su nombre, y participó o hasta ganó, no se le puede decir que no aparece.
+  conCodigos = tieneCodigos(names);
+  input.dataset.iPh = conCodigos ? "codigoPh" : "buscatePh";
+  input.placeholder = t(input.dataset.iPh);
+  pintarOtros();
   if (hayLineas) {
     input.value = "";
     $("v-buscar-out").textContent = "";
@@ -1415,7 +1429,7 @@ export function renderList(proof: Proof): void {
     const puestos = buscar(names, q);
     for (const p of puestos) document.querySelector(`#v-names i[data-p~="${p}"]`)?.classList.add("match");
     if (!puestos.length) {
-      out.textContent = t("buscateNada");
+      out.textContent = t(conCodigos ? "codigoNada" : "buscateNada");
       return;
     }
     let texto =
