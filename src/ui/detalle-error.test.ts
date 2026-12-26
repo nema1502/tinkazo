@@ -124,7 +124,8 @@ describe("mandar el detalle a Tinkazo", () => {
     }
   });
 
-  it.each(["blur", "visibilitychange"])("si se sale de la página (%s) no ofrece ayuda al volver", async (evento) => {
+  it.each([["un cartel del sistema le saca el foco, ofrece la ayuda", "blur"], ["se sale de la página, no la ofrece al volver", "visibilitychange"]])("si %s", async (_, evento) => {
+    const { T } = await import("../i18n");
     const { ponerDetalle } = await import("./detalle-error");
     vi.useFakeTimers();
     document.body.innerHTML = '<p id="st"></p>';
@@ -142,8 +143,8 @@ describe("mandar el detalle a Tinkazo", () => {
       hidden.mockReturnValue(false);
     }
     vi.advanceTimersByTime(3000);
-    expect(ayuda.textContent).toBe("");
-    expect(ayuda.dataset.i).toBeUndefined();
+    expect(ayuda.textContent).toBe(evento === "blur" ? T.es.errMandarAyuda : "");
+    expect(ayuda.dataset.i).toBe(evento === "blur" ? "errMandarAyuda" : undefined);
   });
 
   it("el botón para mandar y el de copiar están en la caja de acciones y tienen la clase que les da el tamaño", async () => {
