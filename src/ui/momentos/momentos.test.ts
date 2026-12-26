@@ -1030,6 +1030,26 @@ describe("parte 7: nada de lo que había se pierde", () => {
     expect(celulares).toHaveBeenCalledTimes(1);
   });
 
+  it("Con QR dice para qué es cada una, y para un sorteo que cuenta lleva a pegar la lista o traerla de Luma", async () => {
+    estado = { ...estado, nombres: 0, premios: 1 };
+    await preparar();
+    modulo = await import("./momentos");
+    modulo.montarMomentos({ leer: () => estado });
+    $("momento-qr").click();
+    const cuenta = $("momento-qr-menu-cuenta");
+    expect([cuenta.querySelector("b")?.textContent, cuenta.querySelector("small")?.textContent]).toEqual(["Un sorteo que cuenta", "Pegá la lista o traela de Luma"]);
+    // No está con lo que no se guarda.
+    expect(cuenta.closest(".mesa-qr-sin-guardar")).toBeNull();
+    expect([T.es.momStandL, T.es.momCelularesL, T.es.momEquiposL]).toEqual(["Juegos cortos con quien pasa por tu puesto", "Cada persona ve en su celular quién salió", "En un evento, cada equipo se anota solo"]);
+    cuenta.click();
+    expect([$("momento-qr-menu").hasAttribute("open"), $("momento-agregar-menu").hasAttribute("open")]).toEqual([false, true]);
+    expect($("momento-agregar-t").textContent).toBe("Un sorteo que cuenta");
+    expect(["momento-agregar-pegar", "momento-agregar-subir", "luma-q", "momento-agregar-qr", "momento-agregar-varias"].map(seVe)).toEqual([true, true, true, false, false]);
+    expect(document.activeElement).toBe($("momento-agregar-pegar"));
+    $("momento-agregar-cerrar").click();
+    expect(document.activeElement).toBe($("momento-qr"));
+  });
+
   it("Bases: Mandar y Copiar tocan los de siempre, y lo que dicen al usarlos queda en la ventana mientras la mesa está armada", async () => {
     await preparar();
     const toques: string[] = [];
@@ -1131,7 +1151,7 @@ describe("parte 7: nada de lo que había se pierde", () => {
 
   it("los textos nuevos están en los dos idiomas y siguen la forma de escribir de la casa", () => {
     for (const l of ["es", "en"] as const) {
-      for (const clave of ["momStandL", "momCelularesL", "momEquiposL", "momMostrarAria"]) {
+      for (const clave of ["momStandL", "momCelularesL", "momEquiposL", "momCuentaT", "momCuentaL", "momMostrarAria"]) {
         const texto = T[l][clave];
         expect(typeof texto, `${l}.${clave}`).toBe("string");
         expect(texto as string, `${l}.${clave}`).not.toMatch(/[;«»·—–]/);
