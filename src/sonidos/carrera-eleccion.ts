@@ -1,5 +1,6 @@
 import { candidataDe, esEleccion, PERFIL_BASE, PIEZAS, type CandidataMusica, type Eleccion, type PerfilMusica, type Pieza } from "./carrera";
 import { BOMBO_Y_BAJO, ELEGIDAS } from "./carrera-elegidas";
+import { perfilDelRitmo, prepararRitmo, ritmoElegido, ritmoPedido } from "../ritmos/eleccion";
 
 /**
  * Qué candidata de la carrera suena en cada pieza.
@@ -19,6 +20,7 @@ let suena: string | null = null;
 export function avisarJuego(juego: string | null): void {
   suena = juego;
   enCarrera = juego === "race";
+  void prepararRitmo(juego);
 }
 
 /** La música de las ediciones, que baja con cada una. */
@@ -69,9 +71,12 @@ export function eleccionDe(pieza: Pieza): Eleccion {
 /** Una de las tres candidatas (no `hoy` ni `base`). */
 const esCandidata = (e: Eleccion): boolean => e === "a" || e === "b" || e === "c";
 
-/** El arreglo de la música del juego que suena, si tiene uno: el de su edición o el elegido para la carrera. `null` si suena la de siempre. */
+/**
+ * El arreglo de la música del juego que suena, si tiene uno: el ritmo que pide la dirección, el de su edición, el ritmo elegido
+ * (`src/ritmos/elegidos.ts`) o el elegido para la carrera. `null` si suena la de siempre.
+ */
 export function perfilDeMusica(): PerfilMusica | null {
-  const propia = suena === null ? null : musicaPropia(suena);
+  const propia = perfilDelRitmo(ritmoPedido(suena)) ?? (suena === null ? null : musicaPropia(suena)) ?? perfilDelRitmo(ritmoElegido(suena));
   if (propia) return propia;
   const e = eleccionDe("musica");
   if (e === "hoy") return null;

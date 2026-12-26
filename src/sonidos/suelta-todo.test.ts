@@ -87,10 +87,10 @@ describe("nada queda conectado después de sonar", () => {
     }
   }, 60_000);
 
-  it("la música de la carrera y la de noche, con su propio arreglo", async () => {
-    const t = await pagina(), reposo = enReposo(t), { registrarMusica } = await import("./carrera-eleccion"), { candidataDe } = await import("./carrera"), { MUSICA_DEL_SALAR } = await import("./noche-del-salar");
-    // El arreglo de la noche y dos de los de la carrera que se armaron para elegir.
-    const arreglos = [MUSICA_DEL_SALAR, ...["a", "b"].map((e) => (candidataDe("musica", e) as CandidataMusica).perfil)];
+  it("la música de la carrera, la de noche y los ritmos, con su propio arreglo", async () => {
+    const t = await pagina(), reposo = enReposo(t), { registrarMusica } = await import("./carrera-eleccion"), { candidataDe } = await import("./carrera"), { MUSICA_DEL_SALAR } = await import("./noche-del-salar"), { PERFILES } = await import("../ritmos/perfiles");
+    // El arreglo de la noche, dos de los de la carrera que se armaron para elegir y cuatro ritmos, que entre todos tocan cada instrumento.
+    const arreglos = [MUSICA_DEL_SALAR, ...["a", "b"].map((e) => (candidataDe("musica", e) as CandidataMusica).perfil), PERFILES.caporal, PERFILES.morenada, PERFILES.saya, PERFILES.marinera];
     for (const [i, perfil] of arreglos.entries()) {
       registrarMusica("salar", perfil);
       t.s.sonidoDelJuego("salar" as never);
@@ -135,7 +135,7 @@ describe("un instrumento nuevo no se puede olvidar de soltarse", () => {
   const ARMA = /create(?:Oscillator|BufferSource|ConstantSource)\(/;
 
   it("en la música y en los efectos, toda función que arma una fuente anota su salida", () => {
-    for (const ruta of ["music.ts", "sound.ts", "sonidos/carrera-uso.ts"]) {
+    for (const ruta of ["music.ts", "sound.ts", "sonidos/carrera-uso.ts", "ritmos/instrumentos.ts"]) {
       const arman = funciones(ruta).filter(([, f]) => ARMA.test(f));
       expect(arman.length, ruta).toBeGreaterThan(0);
       for (const [nombre, f] of arman) expect(/\balBus\(|\bsoltarAlTerminar\(/.test(f), `${ruta}: ${nombre} arma una fuente y no la suelta`).toBe(true);
@@ -156,7 +156,7 @@ describe("un instrumento nuevo no se puede olvidar de soltarse", () => {
       "video/codificar.ts", "video/sonido.ts",
     ];
     const todos = (readdirSync("src", { recursive: true }) as string[]).map((r) => r.replace(/\\/g, "/")).filter((r) => r.endsWith(".ts") && !r.endsWith(".test.ts") && r !== "sonidos/audio-falso.ts" && r !== "music.ts" && r !== "sound.ts");
-    const sueltos = todos.filter((r) => ARMA.test(leer(r)) && !/\bsoltarAlTerminar\(/.test(leer(r)));
+    const sueltos = todos.filter((r) => ARMA.test(leer(r)) && !/\b(?:alBus|soltarAlTerminar)\(/.test(leer(r)));
     expect(sueltos.sort()).toEqual(aSuManera.sort());
   });
 });

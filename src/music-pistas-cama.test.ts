@@ -14,6 +14,8 @@ import { bufferFalso, ContextoFalso, type NodoFalso, type ParamFalso } from "./s
 
 // Las pruebas ponen sus propias pistas: la lista de verdad no cuenta.
 vi.mock("./sonidos/pistas-lista", () => ({ PISTAS: {} }));
+// Acá se mira la música de siempre: que alguien elija un ritmo para un juego no la cambia.
+vi.mock("./ritmos/elegidos", async (de) => ({ ...(await de<typeof import("./ritmos/elegidos")>()), ELEGIDOS: {} }));
 
 class ContextoDeLaPagina extends ContextoFalso {}
 vi.stubGlobal("AudioContext", ContextoDeLaPagina);

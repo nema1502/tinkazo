@@ -20,6 +20,8 @@ const BASE = "http://127.0.0.1:8796/muestra/";
 
 const entorno = vi.hoisted(() => ({ ahorraDatos: false }));
 vi.mock("./sonidos/entorno", () => ({ leerEntorno: () => ({ hostname: "", ahorraDatos: entorno.ahorraDatos }) }));
+// Acá se mira la música de siempre: que alguien elija un ritmo para un juego no la cambia.
+vi.mock("./ritmos/elegidos", async (de) => ({ ...(await de<typeof import("./ritmos/elegidos")>()), ELEGIDOS: {} }));
 
 type Familia = "pista" | "armada" | "grabada";
 interface Oido {
@@ -262,6 +264,20 @@ describe("la música de un juego siempre tiene con qué seguir", () => {
     await t.ganar();
     t.limpio();
   }, 60_000);
+
+  it("quien pidió un ritmo para escucharlo oye ese, también si el aparato no llega: la grabada es otra música", async () => {
+    const p = await pagina(), ritmos = await import("./ritmos/eleccion");
+    ritmos.pedirRitmo("caporal");
+    await ritmos.prepararRitmo("race");
+    await p.alJuego();
+    await p.trabar(10);
+    expect(p.oido.sonaron.at(-1)).toBe("armada");
+    p.limpio();
+    // Lo mismo, con un ritmo elegido para todos: ahí manda que la música no se corte.
+    ritmos.pedirRitmo(null);
+    await p.trabar(6);
+    expect(p.oido.sonaron.at(-1)).toBe("grabada");
+  });
 
   it("si la pista llega justo después de que la grabada tomó la posta, no entra encima", async () => {
     // Sin la espera sonando, la banda arranca en el acto y el aparato se traba ahí mismo.
