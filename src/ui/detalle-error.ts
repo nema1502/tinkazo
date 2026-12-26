@@ -1,6 +1,7 @@
 import { getLang, t } from "../i18n";
 import { network } from "../stellar/config";
 import { anchorErrorText, cuentaPatrocinada, type PasoDelError } from "./anchor";
+import { sumarElNavegador } from "./mandar-desde-el-navegador";
 
 /**
  * El mensaje de un error, y el detalle para la próxima vez.
@@ -179,5 +180,6 @@ export function ponerDetalle(status: HTMLElement, linea: string): void {
   acciones.className = "txdetalle-acciones";
   acciones.append(copiar, mandar);
   caja.append(resumen, codigo, acciones, ayuda);
+  sumarElNavegador(ayuda, linea, () => enlaceDeError(linea));
   status.insertAdjacentElement("afterend", caja);
 }

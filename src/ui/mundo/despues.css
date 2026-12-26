@@ -37,6 +37,7 @@ body[data-mundo-despues] main #sec-participants #tecla#tecla > #grab-estado:is([
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .txstatus :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; margin: 8px 8px 0 0; padding: 0 14px; border: 0; border-radius: 13px; background: var(--mu-boton); color: var(--mu-boton-letra); box-shadow: 0 4px 0 var(--mu-boton-canto); font: inherit; font-size: 16px; font-weight: 800; text-decoration: none; }
 /* El detalle de lo que falló queda por delante de la gente: lleva su fondo. */
 body[data-mundo-vivo] main #sec-participants #tecla#tecla > .txdetalle > summary { padding: 0 14px; border-radius: 12px; background: var(--mu-panel); color: var(--mu-tinta); }
+body[data-mundo-vivo] main #sec-participants #tecla#tecla > .txdetalle > .note:not(:empty) { margin: 8px 0 0; padding: 8px 14px; border-radius: 12px; background: var(--mu-panel); color: var(--mu-tinta); }
 /* Quedó registrado es una línea corta: mide lo que dice, en un renglón, y deja ver a la gente. */
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .txstatus.ok:has(> a):not([style*="none"]) { display: flex !important; align-items: center; justify-content: center; width: fit-content; max-width: 100%; margin: 0 auto 10px; padding: 5px 14px 9px 6px; }
 body[data-mundo-despues] main #sec-participants #tecla#tecla > .txstatus.ok > a { margin: 0; }
