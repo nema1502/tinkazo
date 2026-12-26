@@ -198,7 +198,9 @@ export function contar<E extends Evento>(e: E, p: PropsDe<E>, ref?: Ref): boolea
     // Una página adelantada (prerender) todavía no la vio nadie: sale si se muestra.
     const doc = document as Document & { prerendering?: boolean };
     if (doc.prerendering) {
-      doc.addEventListener("prerenderingchange", () => void salir(), { once: true });
+      doc.addEventListener("prerenderingchange", () => {
+        if (puedeContar(location, navigator)) salir();
+      }, { once: true });
       return true;
     }
     return salir();

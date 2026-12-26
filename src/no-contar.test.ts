@@ -59,6 +59,14 @@ it("limpia la dirección antes de compartir sin cambiar el resto ni el estado", 
   expect(conOrigen(enlace, "home")).toBe("https://tinkazo.app/verificar.html#abc");
 });
 
+it("conserva la clave literal ?nocontar al limpiar y compartir", async () => {
+  const ruta = "/?x=1&?nocontar=abc";
+  await abrir(ruta + "&nocontar=1");
+  expect(location.pathname + location.search).toBe(ruta);
+  const { conOrigen } = await import("./contar");
+  expect(conOrigen(ruta, "home")).toBe(ruta);
+});
+
 it("si no se puede guardar avisa y no cuenta esta página", async () => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw Error(); });
   const { respuestas } = await abrir("/?nocontar=1");

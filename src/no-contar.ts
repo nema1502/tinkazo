@@ -6,7 +6,8 @@ export function sinMarca(enlace: string): string {
   const h = enlace.indexOf("#");
   if (q < 0 || (h >= 0 && h < q)) return enlace;
   const partes = enlace.slice(q + 1, h < 0 ? undefined : h).split("&");
-  const resto = partes.filter((p) => !new URLSearchParams(p).has("nocontar"));
+  // Con un par delante, URLSearchParams no descarta un `?` que forma parte de la clave.
+  const resto = partes.filter((p) => !new URLSearchParams(`_=&${p}`).has("nocontar"));
   if (resto.length === partes.length) return enlace;
   return enlace.slice(0, q) + (resto.length ? `?${resto.join("&")}` : "") + (h < 0 ? "" : enlace.slice(h));
 }
