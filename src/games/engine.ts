@@ -53,7 +53,7 @@ export function entorno3D(): AparatoYConexion {
   return { webgl: hasWebGL(), ahorroDeDatos: reducido || nav.connection?.saveData === true, conexion: nav.connection?.effectiveType ?? null };
 }
 
-const pedidos = new Set<Game>();
+const pedidos = new Map<Game, { explicit: boolean }>();
 let mundoPedido = "";
 
 /** El mundo sin WebGL y su imagen, para que ya estén si el 3D no llega o se cae. Pesan unos pocos KB. */
@@ -113,7 +113,12 @@ function prepareGame(game: Game, people: number, prizes: number, nombres: readon
   adelantarLaCarrera(g, nombres ?? laListaCerrada() ?? []);
   if (elUltimo?.g !== g) elUltimo = { g, nombres, paciencia: crearPaciencia(), espera: false };
   else elUltimo.nombres = nombres ?? elUltimo.nombres;
-  if (pedidos.has(g) && !nombres) return;
+  const pending = pedidos.get(g);
+  if (pending && !nombres) {
+    // Si todavía está bajando Pixi, el pedido explícito aprovecha esa misma bajada sin esperar al cierre.
+    if (!idle) pending.explicit = true;
+    return;
+  }
   bajarEl3D(elUltimo, idle ? "idle" : "explicit");
 }
 
@@ -143,7 +148,8 @@ interface Ultimo {
 let elUltimo: Ultimo | null = null;
 
 function retryLatest(u: Ultimo): void {
-  if (u === elUltimo && !pedidos.has(u.g)) bajarEl3D(u, "retry");
+  // Al cierre puede despertar primero el reintento, antes que el turno libre del nuevo juego.
+  if (!enReposo && u === elUltimo && !pedidos.has(u.g)) bajarEl3D(u, "retry");
 }
 
 function bajarEl3D(u: Ultimo, source: "explicit" | "idle" | "retry"): void {
@@ -152,8 +158,10 @@ function bajarEl3D(u: Ultimo, source: "explicit" | "idle" | "retry"): void {
     otraVezEl3D(u, false);
     return;
   }
-  pedidos.add(u.g);
+  const request = { explicit: source === "explicit" };
+  pedidos.set(u.g, request);
   const noBajo = (): void => {
+    if (pedidos.get(u.g) !== request) return;
     pedidos.delete(u.g);
     otraVezEl3D(u, true);
   };
@@ -162,13 +170,19 @@ function bajarEl3D(u: Ultimo, source: "explicit" | "idle" | "retry"): void {
     // Lo que va armando a la gente de la carrera baja aparte: si se cortó, o si recién ahora hay WebGL, se pide con el juego ya acá.
     if (u === elUltimo && !antesDeLaCarrera) adelantarLaCarrera(u.g, u.nombres ?? laListaCerrada() ?? []);
   };
-  conSalida(import("./pixi"), (m) => {
-    // El show pudo arrancar mientras bajaba Pixi. La bajada del juego (con three.js) todavía no empezó.
-    if (source !== "explicit" && deferDuringShow(() => retryLatest(u))) {
-      pedidos.delete(u.g);
-      return;
-    }
-    return m.preloadPixi(u.g, u.nombres).then(yaBajo);
+  // El show pudo arrancar mientras bajaba Pixi o mientras llegaba el registro de juegos.
+  const canStart = (): boolean => {
+    if (request.explicit) return true;
+    if (pedidos.get(u.g) !== request) return false;
+    if (!deferDuringShow(() => retryLatest(u))) return true;
+    pedidos.delete(u.g);
+    return false;
+  };
+  conSalida(import("./pixi"), async (m) => {
+    if (!canStart()) return;
+    if (request.explicit) await m.preloadPixi(u.g, u.nombres);
+    else await m.preloadPixi(u.g, u.nombres, canStart);
+    if (pedidos.get(u.g) === request) yaBajo();
   }, noBajo).catch(noBajo);
 }
 
