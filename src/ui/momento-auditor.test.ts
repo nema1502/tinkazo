@@ -98,6 +98,22 @@ describe("la guardia que el auditor mete en la página", () => {
     ]);
   });
 
+  it("anota el botón que se ve un instante al cambiar la clase de su hermano en la pantalla", async () => {
+    momento().armar(REGLAS_DEL_MOMENTO);
+    document.body.innerHTML = `<style>.off + button { display: none }</style>
+      <div class="pantalla"><span class="off"></span><button id="fugaz">Guardar</button></div>`;
+    await calma();
+    expect(momento().eventos).toEqual([]);
+    const sibling = document.querySelector(".off")!;
+    sibling.classList.remove("off");
+    await calma();
+    sibling.classList.add("off");
+    await calma();
+    expect(momento().desarmar().map((e) => [e.que, e.detalle])).toEqual([
+      ["aviso-en-grande", expect.stringContaining("#fugaz")],
+    ]);
+  });
+
   it("una oferta y una pregunta nuevas, y no lo que ya estaba", async () => {
     document.body.innerHTML = `<button>Cerrar</button><p>¿Estás en la lista?</p>`;
     momento().armar(REGLAS_DEL_MOMENTO);

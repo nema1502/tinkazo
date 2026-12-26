@@ -142,32 +142,33 @@ export const GUARDIA_EN_LA_PAGINA = `(() => {
     // closest no cruza una raíz abierta. Subimos por sus anfitriones y agrupamos por pantalla
     // para no volver a recorrer toda la lista de ganadores por un cambio dentro de un botón.
     const selector = "[role='alert'], " + TOCABLE;
-    // null indica que la pantalla apareció o cambió entera; en otro caso solo miramos los controles afectados.
+    // Una clase o un cambio de estructura puede mostrar también un hermano o lo de su raíz abierta.
+    // null pide revisar la pantalla completa. Solo para cambios de texto basta con la raíz afectada.
     const pantallas = new Map(enLosSubarboles('.pantalla').map((g) => [g, null]));
-    const screenChanges = (d) => {
+    const markScreen = (d, full) => {
       for (let e = d; e && e.closest; e = e.getRootNode().host) {
         const g = e.closest('.pantalla');
         if (!g) continue;
-        if (!pantallas.has(g)) pantallas.set(g, m.grandes.has(g) ? new Set() : null);
-        return pantallas.get(g);
+        if (full || !m.grandes.has(g)) pantallas.set(g, null);
+        else {
+          if (!pantallas.has(g)) pantallas.set(g, new Set());
+          pantallas.get(g)?.add(e === d ? g : d.getRootNode());
+        }
+        break;
       }
     };
-    for (const d of subarboles) {
-      const changes = screenChanges(d);
-      if (changes) for (const el of todos(selector, d)) changes.add(el);
+    for (const d of subarboles) markScreen(d, true);
+    for (const r of registros || []) {
+      if (r.type === 'childList' && [...r.removedNodes].some((n) => n.nodeType === 1)) markScreen(r.target.nodeType === 11 ? r.target.host : r.target, true);
     }
-    for (const d of propios) {
-      const changes = screenChanges(d);
-      const el = changes && d.closest(selector);
-      if (el) changes.add(el);
-    }
-    for (const [g, changes] of pantallas) {
+    for (const d of propios) markScreen(d, false);
+    for (const [g, roots] of pantallas) {
       if (!seVeMedida(g)) continue;
       // La escena de quien ganó (#773) llega en dos golpes: primero el nombre, y con el resultado guardado sus botones, juntos. Los suyos
       // valen con los dos, y ningún otro: uno que se cuele ahí sale con quien ganó ya en grande. Un aviso encima no vale en ninguno.
       const escena = g.matches('.sg'), armandose = escena && !g.matches('.sg-lista');
       const suyo = (el) => !escena || el.matches(DEL_RESULTADO);
-      const elements = changes ?? todos(selector, g);
+      const elements = roots ? [...roots].flatMap((r) => [...r.querySelectorAll(selector)]) : todos(selector, g);
       if (!armandose && !m.grandes.has(g)) {
         m.grandes.add(g);
         for (const el of elements) if (el !== g && el.matches(TOCABLE)) m.traia.set(el, suyo(el) && seVeMedida(el));
