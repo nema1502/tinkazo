@@ -1,6 +1,7 @@
 import { ACORDES, enLaEscala, semitonosDeGrado, type AcordeId, type Golpe, type MusicaDeLaRonda, type PasoDeLaBanda, type PerfilMusica } from "../sonidos/carrera";
 import type { RitmoId } from "./elegidos";
-import { tocarPercusion } from "./instrumentos";
+import { mesaDelRitmo, tocarPercusion } from "./instrumentos";
+import { respira } from "./tambores";
 
 /**
  * De una tabla a lo que toca la banda.
@@ -172,44 +173,73 @@ const NOTA: Readonly<Record<string, (raiz: number) => number>> = {
 /** Cuánto se sube o se baja un instrumento de la banda de siempre para que en un ritmo se oiga en su lugar. Sale de medir cada uno solo. */
 const MEZCLA = { rasgueo: 1.8, palmas: 3, cana: 0.74 } as const;
 
-/** Los golpes de una celda de una fila. */
-function golpesDe(voz: Voz, t: number, v: number, raiz: number, dura: number): Golpe[] {
+/** Los golpes de una celda de una fila. `lugar` es cuántos lleva esa fila desde el principio, y `rebota`, si es parte de un redoble. */
+function golpesDe(voz: Voz, en: number, v: number, raiz: number, dura: number, lugar: number, rebota: boolean): Golpe[] {
+  const t = en + respira(voz, lugar);
   switch (voz) {
-    case "bombo": return [{ k: "bombo", t, v }];
     case "palmas": return [{ k: "palmas", t, v: v * MEZCLA.palmas }];
     case "bajo": return [{ k: "bajo", t, semis: raiz, v }];
     // Una octava arriba del bajo: la tuba se tiene que oír en el parlante de un proyector.
     case "tuba": return [{ k: "metal", t, semis: raiz + 12, dur: dura, pan: 0, v }];
     case "rasgueo": return [{ k: "charango", t, acorde: acordeDeRaiz(raiz), abajo: true, v: v * MEZCLA.rasgueo }];
     case "rasgueo-sube": return [{ k: "charango", t, acorde: acordeDeRaiz(raiz), abajo: false, v: v * MEZCLA.rasgueo }];
-    default: return [{ k: "percusion", t, de: voz, v }];
+    default: return [{ k: "percusion", t, de: voz, v, lugar, ...(rebota ? { rebota } : {}) }];
   }
 }
 
 const cantar = (voz: VozDeMelodia, t: number, grado: number, dur: number, pan: number, v: number): Golpe =>
   voz === "cana" ? { k: "zampona", t, grado, dur, pan, v: v * MEZCLA.cana } : voz === "punteo" ? { k: "cuerda", t, semis: semitonosDeGrado(grado), v } : { k: voz, t, semis: semitonosDeGrado(grado), dur, pan, v };
 
+/** Qué toca una fila en un compás: el del renglón que le toca, o el del cierre de la frase. */
+const celdasDe = (f: Fila, compas: number): string => (compas % FRASE === FRASE - 1 && f.cierre ? f.cierre : (f.compases[compas % f.compases.length] as string));
+
+/**
+ * Cuántos golpes lleva una fila antes de cada celda, desde el principio del juego. Sale solo de la tabla: no cambia si el instrumento entró
+ * tarde ni si hubo un silencio, y por eso en todos los aparatos suena la misma variante.
+ */
+function lugaresDe(f: Fila): (compas: number, celda: number) => number {
+  const vuelta = FRASE * f.compases.length, antes = [0];
+  const cuantos = (c: string): number => [...c].filter((x) => fuerza(x) > 0).length;
+  for (let c = 0; c < vuelta; c++) antes.push((antes[c] as number) + cuantos(celdasDe(f, c)));
+  return (compas, celda) => Math.floor(compas / vuelta) * (antes[vuelta] as number) + (antes[compas % vuelta] as number) + cuantos(celdasDe(f, compas).slice(0, celda));
+}
+
+/** Un redoble: tres golpes o más, uno detrás de otro, en el cierre de una frase. */
+const esRedoble = (f: Fila, fila: string, i: number): boolean => f.voz === "redoble" && fila === f.cierre && [i - 2, i - 1, i].some((a) => a >= 0 && [0, 1, 2].every((k) => fuerza(fila[a + k]) > 0));
+
+/**
+ * El pulso que no para nunca, debajo de todo: semillas, o los mismos cascabeles si el ritmo ya los lleva. Con la tensión se llena de golpes
+ * más chicos en vez de sonar más fuerte. Y la cama, que entra un poco después de la melodía, salvo donde se canta solo con tambores.
+ */
+const PULSO = { "2/4": { suelto: "5.4.5.4.", lleno: "53435343" }, "6/8": { suelto: "5.4.4.5.4.4.", lleno: "534343534343" } } as const;
+const SE_LLENA = 0.6, LA_CAMA = 0.3;
+
 /** Lo que toca un ritmo en una ronda: sus acordes y, para cada semicorchea, los golpes de la banda. */
 export function deLaRonda(r: Ritmo, semilla: number): MusicaDeLaRonda {
   const { vuelta, notas } = componer(r, semilla), P = COMPASES[r.compas].compas, forma = vuelta.length * P, m = r.melodia;
+  const { pulso } = COMPASES[r.compas], filas = r.filas.map((f) => ({ f, lugar: lugaresDe(f) }));
+  const deFondo = r.filas.some((f) => f.voz === "cascabel") ? "cascabel" : "semillas";
   const porPaso = new Map<number, NotaDeMelodia[]>();
   for (const n of notas) porPaso.set(Math.floor(n.en), [...(porPaso.get(Math.floor(n.en)) ?? []), n]);
 
   const paso = ({ nivel, paso: van, dura, raiz, gracia }: PasoDeLaBanda): Golpe[] => {
-    const sale: Golpe[] = [], en = van % P, compas = Math.floor(van / P), cierra = compas % FRASE === FRASE - 1;
-    for (const f of r.filas) {
+    const sale: Golpe[] = [], en = van % P, compas = Math.floor(van / P);
+    for (const { f, lugar } of filas) {
       if (nivel < (f.desde ?? 0) || (f.adorno && gracia >= 0.5)) continue;
-      const cual = compas % f.compases.length, fila = cierra && f.cierre ? f.cierre : (f.compases[cual] as string), celda = P / fila.length;
+      const cual = compas % f.compases.length, fila = celdasDe(f, compas), celda = P / fila.length;
       for (let i = Math.ceil(en / celda - 1e-9); i * celda < en + 1 - 1e-9; i++) {
         const v = fuerza(fila[i]);
         if (!v) continue;
         const calla = fila.slice(i + 1).search(/[^.]/), largo = (calla < 0 ? fila.length - i : calla + 1) * celda * dura * 0.86;
         const nota = NOTA[f.notas?.[cual % f.notas.length]?.[i] ?? "r"] ?? NOTA["r"]!;
-        sale.push(...golpesDe(f.voz, (i * celda - en) * dura, v, nota(raiz), largo));
+        sale.push(...golpesDe(f.voz, (i * celda - en) * dura, v, nota(raiz), largo, lugar(compas, i), esRedoble(f, fila, i)));
       }
     }
+    const llena = nivel >= SE_LLENA && gracia < 0.5, fondo = fuerza(PULSO[r.compas][llena ? "lleno" : "suelto"][en]), van2 = llena ? van : van / 2;
+    if (fondo) sale.push({ k: "percusion", t: respira(deFondo, van2), de: deFondo, v: fondo, lugar: van2 });
+    if (nivel >= LA_CAMA && gracia < 0.5 && en % pulso === 0 && m.voz !== "canto") sale.push({ k: "cama", t: respira("cama", van), dur: pulso * dura * 0.94, v: 1 });
     if (nivel >= m.desde) for (const n of porPaso.get(van % forma) ?? []) {
-      const t = (n.en - (van % forma)) * dura, dur = n.dura * dura * 0.92, lado = compas % 2 ? 0.35 : -0.35;
+      const t = (n.en - (van % forma)) * dura + respira("canto", n.en), dur = n.dura * dura * 0.92, lado = compas % 2 ? 0.35 : -0.35;
       sale.push(cantar(m.voz, t, n.grado, dur, lado, 0.9));
       if (m.segunda && nivel >= m.segunda.desde && gracia < 0.5) sale.push(cantar(m.segunda.voz, t, n.grado + m.segunda.grados, dur, -lado, 0.5));
     }
@@ -236,6 +266,7 @@ export function perfilDeRitmo(r: Ritmo): PerfilMusica {
     pasosPorPulso: pulso,
     deLaRonda: (semilla) => deLaRonda(r, semilla),
     percusion: tocarPercusion,
+    mesa: mesaDelRitmo,
   };
 }
 

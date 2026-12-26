@@ -729,7 +729,7 @@ function tick(): void {
     else if (s.next < s.corteDesde || s.next >= s.breakUntil) (s.perfil && !s.perfil.legado ? playStepCarrera : playStep)(s, s.next, s.step);
     if (s.crashAt > 0 && s.next >= s.crashAt) {
       crash(s, s.next, 0.5);
-      bombo(s, s.next, 1);
+      bomboDeLaSesion(s, s.next, 1);
       s.crashAt = -1;
     }
     s.next += sixteenth;
@@ -880,7 +880,7 @@ function playStepCarrera(s: Session, t: number, step: number): void {
     // La de la hora en que empieza el compás, y no la de cuando se arma: un aparato lento los arma con más adelanto.
     if (bar !== s.compas) s.nivelDelCompas = tensar({ ...s }, t);
     s.compas = bar;
-    for (const g of s.paso({ nivel: p.deLaRonda ? s.nivelDelCompas : L, paso: step, dura: pasoLargo(s), raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(s, g, t + g.t);
+    for (const g of s.paso({ nivel: p.deLaRonda ? s.nivelDelCompas : L, paso: step, dura: pasoLargo(s), raiz: chord.root, cuerdas: chord.strings, motivo: s.motif, gracia: s.gracia })) tocarEnBanda(p.mesa?.(s, g) ?? s, g, t + g.t);
     return;
   }
 
@@ -940,7 +940,13 @@ function playStepCarrera(s: Session, t: number, step: number): void {
 
 /** Los últimos tres segundos de la música: solo el bombo, al pulso y cada vez más fuerte. */
 function pasoDelFinal(s: Session, t: number, step: number): void {
-  if (step % s.porPulso === 0) bombo(s, t, 0.45 + 0.65 * Math.min(1, Math.max(0, (t - s.soloBombo) / 3)));
+  if (step % s.porPulso === 0) bomboDeLaSesion(s, t, 0.45 + 0.65 * Math.min(1, Math.max(0, (t - s.soloBombo) / 3)));
+}
+
+/** El bombo que lleva esta música: el de siempre, o el de los ritmos si suena uno. */
+function bomboDeLaSesion(s: Session, t: number, v: number): void {
+  if (s.perfil?.mesa) s.perfil.percusion?.(s, { k: "percusion", t: 0, de: "bombo", v, lugar: Math.floor(s.step / s.porPulso) }, t);
+  else bombo(s, t, v);
 }
 
 /** La caja de la comparsa: un golpe seco de ruido, con un cuerpo corto que cae de tono para que se oiga en un parlante chico. */

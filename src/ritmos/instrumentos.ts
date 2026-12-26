@@ -1,156 +1,127 @@
 import { alBus, tag, type Banda } from "../music";
-import { hzDeSemitono, type Canto, type Golpe, type Metal, type Percusion, type TimbreDePercusion } from "../sonidos/carrera";
+import { hzDeSemitono, type Cama, type Canto, type Golpe, type Metal, type Percusion } from "../sonidos/carrera";
+import { onda, queSuena, salaDeTambores, TIMBRES } from "./tambores";
 
 /**
- * Los instrumentos que le faltaban a la banda para los ocho ritmos: la matraca, los cascabeles, la güira, el cajón, el
- * redoblante, el platillo de banda, el aro, el tambor de mano, los metales y el canto.
+ * Los instrumentos que le faltaban a la banda para los ocho ritmos: la percusión entera, los metales, el canto y la cama.
  *
- * No hay ningún archivo de audio. Cada golpe de percusión se calcula una sola vez por contexto, muestra por muestra, con senos
- * que se apagan y ruido sembrado, y queda en la memoria: tocarlo cuesta dos nodos, muy poco para un celular. Los metales son dos
- * sierras con un filtro que se abre, como se abre el sonido de una trompeta cuando sopla más fuerte.
+ * No hay ningún archivo de audio. Cada golpe de percusión se calcula una sola vez por contexto (`tambores.ts`) y queda en la memoria:
+ * tocarlo cuesta cuatro nodos, muy poco para un celular. Los metales son dos sierras con un filtro que se abre, como se abre el sonido
+ * de una trompeta cuando sopla más fuerte.
+ *
+ * Toda la percusión comparte una sala chica, y el bajo y las voces largas van por un camino aparte (`mesaDelRitmo`) que baja cada vez
+ * que cae el bombo y vuelve enseguida: por eso el golpe se siente sin subirle el volumen.
  */
 
-/** Cuánto dura cada timbre, en segundos, y cuánto suena un golpe entero. */
-const TIMBRES: Readonly<Record<TimbreDePercusion, { dura: number; suena: number; sala: number; muestra: (sr: number) => (i: number) => number }>> = {
-  // Lengüeta de madera contra una rueda con dientes: siete golpecitos secos cada vez más juntos.
-  matraca: {
-    dura: 0.17, suena: 0.42, sala: 0.12,
-    muestra: (sr) => {
-      const azar = ruido(1), dientes = [0, 0.021, 0.041, 0.06, 0.078, 0.095, 0.111].map((t) => ({ t, v: 0.7 + 0.3 * Math.abs(azar()) }));
-      return (i) => dientes.reduce((s, d) => { const t = i / sr - d.t; return t < 0 ? s : s + d.v * Math.exp(-t / 0.0065) * (seno(1050, t) + 0.8 * seno(1720, t) + 0.55 * seno(2650, t)); }, 0) + 0.12 * azar() * Math.exp(-i / sr / 0.05);
-    },
-  },
-  // Un puñado de bolitas: muchos golpecitos agudos que no caen juntos.
-  cascabel: {
-    dura: 0.24, suena: 0.26, sala: 0.2,
-    muestra: (sr) => {
-      const azar = ruido(2), tonos = [3350, 4180, 4930, 5870, 6640, 7450];
-      const bolitas = Array.from({ length: 14 }, (_, k) => ({ t: 0.004 * k + 0.004 * Math.abs(azar()), f: tonos[k % tonos.length]! * (1 + 0.02 * azar()), v: (0.5 + 0.5 * Math.abs(azar())) * (k < 5 ? 1 : 0.6) }));
-      return (i) => bolitas.reduce((s, b) => { const t = i / sr - b.t; return t < 0 ? s : s + b.v * Math.exp(-t / 0.032) * seno(b.f, t); }, 0);
-    },
-  },
-  guira: { dura: 0.085, suena: 0.5, sala: 0.05, muestra: (sr) => raspa(sr, 0.085, 3, 230) },
-  "guira-larga": { dura: 0.2, suena: 0.4, sala: 0.05, muestra: (sr) => raspa(sr, 0.2, 4, 190) },
-  "cajon-grave": {
-    dura: 0.3, suena: 0.52, sala: 0.08,
-    muestra: (sr) => {
-      const azar = ruido(5), sordo = bajo(sr, 420), grave = cae(sr, 118, 70, 0.05), cuerpo = cae(sr, 235, 170, 0.03);
-      return (i) => { const t = i / sr; return grave() * Math.exp(-t / 0.085) + 0.6 * cuerpo() * Math.exp(-t / 0.04) + 1.1 * sordo(azar()) * Math.exp(-t / 0.03); };
-    },
-  },
-  "cajon-agudo": {
-    dura: 0.16, suena: 0.6, sala: 0.1,
-    muestra: (sr) => {
-      const azar = ruido(6), bordona = banda(sr, 2600, 0.8), tapa = cae(sr, 440, 330, 0.02);
-      return (i) => { const t = i / sr; return 0.6 * tapa() * Math.exp(-t / 0.022) + 1.6 * bordona(azar()) * (Math.exp(-t / 0.018) + 0.35 * Math.exp(-t / 0.055)); };
-    },
-  },
-  redoble: {
-    dura: 0.2, suena: 0.4, sala: 0.1,
-    muestra: (sr) => {
-      const azar = ruido(7), bordona = banda(sr, 3100, 0.6), parche = cae(sr, 235, 185, 0.02);
-      return (i) => { const t = i / sr; return 0.75 * parche() * Math.exp(-t / 0.035) + 1.7 * bordona(azar()) * Math.exp(-t / 0.052); };
-    },
-  },
-  // Dos platillos de banda que se chocan y se apagan contra el pecho.
-  platillo: {
-    dura: 0.75, suena: 0.3, sala: 0.15,
-    muestra: (sr) => {
-      const azar = ruido(8), aire = banda(sr, 7200, 0.7), tonos = [2140, 2870, 3410, 4260, 5130, 5980, 6720, 7810].map((f) => ({ f: f * (1 + 0.01 * azar()), v: 0.5 + 0.5 * Math.abs(azar()) }));
-      return (i) => { const t = i / sr, sube = Math.min(1, t / 0.002); return sube * (0.22 * tonos.reduce((s, x) => s + x.v * seno(x.f, t), 0) * Math.exp(-t / 0.17) + 1.5 * aire(azar()) * (0.6 * Math.exp(-t / 0.06) + 0.4 * Math.exp(-t / 0.22))); };
-    },
-  },
-  aro: { dura: 0.07, suena: 0.75, sala: 0.12, muestra: (sr) => (i) => { const t = i / sr; return (seno(1240, t) + 0.7 * seno(1980, t) + 0.4 * seno(3260, t)) * Math.exp(-t / 0.011); } },
-  // Un tambor de mano, entre el bombo y el redoblante: el que contesta en la saya y el llamador de la cumbia.
-  tambor: {
-    dura: 0.22, suena: 0.46, sala: 0.12,
-    muestra: (sr) => {
-      const azar = ruido(9), palma = banda(sr, 1500, 0.8), parche = cae(sr, 330, 262, 0.025), hondo = cae(sr, 520, 440, 0.02);
-      return (i) => { const t = i / sr; return parche() * Math.exp(-t / 0.06) + 0.35 * hondo() * Math.exp(-t / 0.03) + 0.7 * palma(azar()) * Math.exp(-t / 0.012); };
-    },
-  },
+interface Memoria {
+  readonly golpes: Map<string, AudioBuffer>;
+  sala?: AudioBuffer;
+}
+const memorias = new WeakMap<BaseAudioContext, Memoria>();
+const memoriaDe = (ctx: BaseAudioContext): Memoria => {
+  let m = memorias.get(ctx);
+  if (!m) memorias.set(ctx, (m = { golpes: new Map() }));
+  return m;
 };
 
-const seno = (f: number, t: number): number => Math.sin(2 * Math.PI * f * t);
-
-/** Ruido blanco sembrado, de -1 a 1. */
-function ruido(semilla: number): () => number {
-  let s = Math.imul(semilla, 0x9e3779b1) | 1;
-  return () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return s / 2147483648;
-  };
-}
-
-/** Un seno que baja de `f0` a `f1`, con la caída que dice `tau`. */
-function cae(sr: number, f0: number, f1: number, tau: number): () => number {
-  let fase = 0, n = 0;
-  return () => {
-    fase += (2 * Math.PI * (f1 + (f0 - f1) * Math.exp(-n++ / sr / tau))) / sr;
-    return Math.sin(fase);
-  };
-}
-
-/** Un filtro que deja pasar lo que está cerca de `f`. */
-function banda(sr: number, f: number, q: number): (x: number) => number {
-  const w = (2 * Math.PI * f) / sr, a = Math.sin(w) / (2 * q), n = 1 + a, c = (-2 * Math.cos(w)) / n, d = (1 - a) / n;
-  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  return (x) => {
-    const y = (a / n) * (x - x2) - c * y1 - d * y2;
-    [x2, x1, y2, y1] = [x1, x, y1, y];
-    return y;
-  };
-}
-
-/** Un filtro que deja pasar lo que está por debajo de `f`. */
-function bajo(sr: number, f: number): (x: number) => number {
-  const k = 1 - Math.exp((-2 * Math.PI * f) / sr);
-  let y = 0;
-  return (x) => (y += k * (x - y));
-}
-
-/** El peine sobre el metal rayado: ruido agudo que sube y baja con cada raya. */
-function raspa(sr: number, dura: number, semilla: number, rayas: number): (i: number) => number {
-  const azar = ruido(semilla), arriba = banda(sr, 5200, 0.7), medio = banda(sr, 2900, 1.2);
-  return (i) => {
-    const t = i / sr, raya = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * rayas * t), 2), sube = Math.min(1, t / (dura * 0.25)), x = azar();
-    return (arriba(x) + 0.6 * medio(x)) * (0.25 + 0.75 * raya) * sube * Math.min(1, (dura - t) / (dura * 0.4));
-  };
-}
-
-const armados = new WeakMap<BaseAudioContext, Map<TimbreDePercusion, AudioBuffer>>();
-
-/** El golpe de un timbre, ya calculado para este contexto, con su punto más alto en 1. */
-function golpeArmado(ctx: BaseAudioContext, cual: TimbreDePercusion): AudioBuffer {
-  let mios = armados.get(ctx);
-  if (!mios) armados.set(ctx, (mios = new Map()));
-  let b = mios.get(cual);
+/** El golpe de un timbre, ya calculado para este contexto. */
+function golpeArmado(ctx: BaseAudioContext, de: Percusion["de"], capa: number, variante: number): AudioBuffer {
+  const { golpes } = memoriaDe(ctx), cual = `${de} ${capa} ${variante}`;
+  let b = golpes.get(cual);
   if (!b) {
-    const { dura, muestra } = TIMBRES[cual], n = Math.ceil(dura * ctx.sampleRate), sale = new Float32Array(n), en = muestra(ctx.sampleRate), cola = Math.ceil(0.01 * ctx.sampleRate);
-    let alto = 1e-6;
-    for (let i = 0; i < n; i++) alto = Math.max(alto, Math.abs((sale[i] = en(i) * Math.min(1, (n - 1 - i) / cola))));
-    b = ctx.createBuffer(1, n, ctx.sampleRate);
-    const d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (sale[i] as number) / alto;
-    mios.set(cual, b);
+    const { sr, muestras } = onda(de, ctx.sampleRate, capa, variante);
+    b = ctx.createBuffer(1, muestras.length, sr);
+    b.getChannelData(0).set(muestras);
+    golpes.set(cual, b);
   }
   return b;
 }
 
+/** Los caminos de una banda: el de lo que le hace lugar al bombo, el de las palmas y la sala de la percusión. */
+interface Mesa {
+  readonly blanda: Banda;
+  readonly manos: Banda;
+  readonly sala: Banda;
+  readonly lugar: AudioParam;
+}
+const mesas = new WeakMap<AudioNode, Mesa>();
+
+function mesaDe(b: Banda): Mesa {
+  let m = mesas.get(b.bus);
+  if (!m) {
+    const { ctx } = b, memoria = memoriaDe(ctx), blanda = ctx.createGain(), manos = ctx.createGain(), entra = ctx.createGain(), cuarto = ctx.createConvolver(), alCuarto = ctx.createGain();
+    if (!memoria.sala) {
+      const canales = ([0, 1] as const).map((c) => salaDeTambores(ctx.sampleRate, c));
+      memoria.sala = ctx.createBuffer(2, canales[0]!.length, ctx.sampleRate);
+      canales.forEach((c, i) => memoria.sala!.getChannelData(i).set(c));
+    }
+    // Ya viene con su energía en 1: el navegador no la vuelve a ajustar.
+    cuarto.normalize = false;
+    cuarto.buffer = memoria.sala;
+    alCuarto.gain.value = 0.3;
+    entra.connect(cuarto).connect(b.bus);
+    manos.connect(b.bus);
+    manos.connect(alCuarto).connect(entra);
+    blanda.gain.value = 1;
+    blanda.connect(b.bus);
+    m = { blanda: { ...b, bus: blanda }, manos: { ...b, bus: manos }, sala: { ...b, bus: entra }, lugar: blanda.gain };
+    mesas.set(b.bus, m);
+  }
+  return m;
+}
+
+/** Por dónde sale cada golpe de un ritmo. */
+export function mesaDelRitmo(b: Banda, g: Golpe): Banda {
+  if (g.k === "percusion") return b;
+  const m = mesaDe(b);
+  return g.k === "palmas" ? m.manos : g.k === "bajo" || g.k === "zampona" || g.k === "metal" || g.k === "canto" || g.k === "cama" ? m.blanda : b;
+}
+
+/** El bombo cae y lo que sostiene le hace lugar: baja entre 2 y 3 dB en un instante y en 150 ms ya volvió. */
+export function hacerLugar(b: Banda, v: number, t: number): void {
+  const { lugar } = mesaDe(b);
+  lugar.setTargetAtTime(1 - (0.17 + 0.12 * Math.min(1, v)), t, 0.004);
+  lugar.setTargetAtTime(1, t + 0.035, 0.038);
+}
+
 function percutir(b: Banda, g: Percusion, t: number): void {
-  const { ctx } = b, { suena, sala } = TIMBRES[g.de], src = tag(ctx.createBufferSource()), vol = ctx.createGain(), eco = ctx.createGain();
-  src.buffer = golpeArmado(ctx, g.de);
-  vol.gain.value = suena * g.v * g.v;
+  const { ctx } = b, q = queSuena(g.de, g.v, g.lugar, g.rebota), { sala, dura } = TIMBRES[g.de];
+  const src = tag(ctx.createBufferSource()), filtro = ctx.createBiquadFilter(), vol = ctx.createGain(), eco = ctx.createGain(), fin = t + dura / q.afina;
+  src.buffer = golpeArmado(ctx, g.de, q.capa, q.variante);
+  src.playbackRate.value = q.afina;
+  filtro.type = "lowpass";
+  filtro.Q.value = 0.5;
+  filtro.frequency.value = Math.min(q.brillo, ctx.sampleRate * 0.45);
+  vol.gain.value = q.vol;
   eco.gain.value = sala;
-  src.connect(vol);
-  const fin = t + TIMBRES[g.de].dura;
+  src.connect(filtro).connect(vol);
   alBus(b, vol, fin);
   // Lo que va a la sala sale del mismo golpe: se suelta con él.
   vol.connect(eco);
-  alBus({ ...b, bus: b.wet }, eco, fin);
+  alBus(mesaDe(b).sala, eco, fin);
   src.start(t);
+  if (g.de === "bombo") hacerLugar(b, g.v, t);
+}
+
+/** La cama: la tónica y la quinta en un hilo de voz, que se infla después de cada golpe del pulso y se apaga antes del que sigue. */
+function arrullar(b: Banda, g: Cama, t: number): void {
+  const { ctx } = b, fin = t + g.dur, filtro = ctx.createBiquadFilter(), env = ctx.createGain(), vol = 0.034 * g.v;
+  filtro.type = "lowpass";
+  filtro.frequency.value = 620;
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.linearRampToValueAtTime(vol, t + g.dur * 0.45);
+  env.gain.linearRampToValueAtTime(0.0001, fin);
+  for (const [semis, corrida] of [[-24, -4], [-17, 4]] as const) {
+    const o = tag(ctx.createOscillator());
+    o.type = "sawtooth";
+    o.frequency.value = hzDeSemitono(semis);
+    o.detune.value = corrida;
+    o.connect(filtro);
+    o.start(t);
+    o.stop(fin);
+  }
+  filtro.connect(env);
+  alBus(b, env, fin);
 }
 
 /** Una nota de metal: la fuerza no solo la hace más fuerte, también más brillante. */
@@ -229,4 +200,5 @@ export function tocarPercusion(b: Banda, g: Golpe, t: number): void {
   if (g.k === "percusion") percutir(b, g, t);
   else if (g.k === "metal") soplar(b, g, t);
   else if (g.k === "canto") cantarA(b, g, t);
+  else if (g.k === "cama") arrullar(b, g, t);
 }
