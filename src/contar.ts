@@ -41,7 +41,9 @@
  * (`tmMore2`); si esto cambia, cambian ellos.
  */
 import { type ClaveDeError, ERRORES, ERRORES_DEL_PORTERO, type Evento, ORIGENES, type Origen, type PropsDe, type Ref, contratoOficial } from "../workers/enlaces/src/conteo";
+import { puedeContar, sinMarca } from "./no-contar";
 import { sinGrabar } from "./ensayo-modo";
+export { puedeContar };
 
 /**
  * Adónde se manda: el contador del Worker de `workers/enlaces` (ver su README).
@@ -60,7 +62,6 @@ import { sinGrabar } from "./ensayo-modo";
  */
 export const CONTADOR: string = "https://c.tinkazo.app/v1/contar";
 
-const HOST = "tinkazo.app";
 /** El tope del Worker, en bytes. Los cuerpos son ASCII: un carácter, un byte. */
 const MAX = 512;
 
@@ -82,14 +83,6 @@ let servicioDeAntes = false;
 export function probarCon(url: string): void {
   destino = url;
   servicioDeAntes = false;
-}
-
-type Nav = Pick<Navigator, "doNotTrack"> & { globalPrivacyControl?: boolean; webdriver?: boolean };
-
-/** Si este navegador cuenta: el sitio de verdad, una persona y no un navegador automatizado, y sin pedir lo contrario. */
-export function puedeContar(where: Pick<Location, "hostname">, nav: Nav): boolean {
-  if (where.hostname !== HOST) return false;
-  return nav.globalPrivacyControl !== true && nav.doNotTrack !== "1" && nav.webdriver !== true;
 }
 
 /**
@@ -189,7 +182,8 @@ function enviarMirando(texto: string): boolean {
  */
 export function contar<E extends Evento>(e: E, p: PropsDe<E>, ref?: Ref): boolean {
   try {
-    if (!destino || !puedeContar(location, navigator)) return false;
+    const permitido = () => puedeContar(location, navigator);
+    if (!destino || !permitido()) return false;
     if (enPractica() && !DE_LA_PRACTICA.has(e)) return false;
     const sinForma = SIN_FORMA_ANTERIOR.has(e);
     if (sinForma && servicioDeAntes) return false;
@@ -205,7 +199,9 @@ export function contar<E extends Evento>(e: E, p: PropsDe<E>, ref?: Ref): boolea
     // Una página adelantada (prerender) todavía no la vio nadie: sale si se muestra.
     const doc = document as Document & { prerendering?: boolean };
     if (doc.prerendering) {
-      doc.addEventListener("prerenderingchange", () => void salir(), { once: true });
+      doc.addEventListener("prerenderingchange", () => {
+        if (permitido()) salir();
+      }, { once: true });
       return true;
     }
     return salir();
@@ -377,6 +373,7 @@ const DEL_SITIO = /^https?:\/\/[^/?#]+\/(?:verificar\.html|evento\.html|c\/[0-9A
  * nadie, y la analítica corta el `?` antes de contar visitas.
  */
 export function marcarQr(enlace: string): string {
+  enlace = sinMarca(enlace);
   const corte = enlace.indexOf("#");
   const base = corte < 0 ? enlace : enlace.slice(0, corte);
   if (!DEL_SITIO.test(base) || /[?&]o=/.test(base)) return enlace;
@@ -467,6 +464,7 @@ export function olvidarOrigen(): void {
  * trajera y deja intacto todo lo demás de la dirección.
  */
 export function conOrigen(enlace: string, origen: Origen = origenActual()): string {
+  enlace = sinMarca(enlace);
   const corte = enlace.indexOf("#");
   const fragmento = corte < 0 ? "" : enlace.slice(corte);
   const base = corte < 0 ? enlace : enlace.slice(0, corte);
