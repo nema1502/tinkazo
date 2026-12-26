@@ -105,7 +105,7 @@ describe("los ocho ritmos en la página de escucha", () => {
     expect(barra().querySelector<HTMLButtonElement>(".parar")!.disabled).toBe(false);
     tocados[0]!.avisar("suena");
     expect(barra().dataset["estado"]).toBe("listo");
-    expect(barra().querySelector(".estado")!.textContent).toBe(`Suena Saya${es.noSeOye}`);
+    expect(barra().querySelector(".estado")!.textContent).toBe(`Suena Saya. ${es.noSeOye}`);
     tocados[0]!.avisar("termino");
     expect(barra().dataset["estado"]).toBe("nada");
     expect(barra().querySelector(".estado")!.textContent).toBe("");

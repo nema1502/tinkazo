@@ -502,7 +502,7 @@ export function montarEscucha(doc: Document): void {
   let nombre = "";
   const estado = (e: EstadoDelPedido): void => {
     const p = doc.getElementById("estado-escucha"), boton = doc.querySelector<HTMLButtonElement>(".barra .parar"), suena = e === "listo" && (suenaAhora ?? enVivo) !== null;
-    if (p) p.textContent = e === "preparando" ? `${texto(lang, "armando")} ${nombre}...` : e === "fallo" ? `${nombre}: ${texto(lang, "escuchaNoArmo")}` : suena ? `${texto(lang, "suena")} ${nombre}` : "";
+    if (p) p.textContent = e === "preparando" ? `${texto(lang, "armando")} ${nombre}...` : e === "fallo" ? `${nombre}: ${texto(lang, "escuchaNoArmo")}` : suena ? `${texto(lang, "suena")} ${nombre}. ` : "";
     // Que la página suene no quiere decir que se oiga: con el volumen en cero no hay forma de saberlo desde acá.
     if (p && suena) p.append(Object.assign(doc.createElement("small"), { textContent: texto(lang, "noSeOye") }));
     if (boton) boton.disabled = e !== "preparando" && !suena;

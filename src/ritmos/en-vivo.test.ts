@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contextoDeMentira } from "../music-traza";
 import { RITMOS, type RitmoId } from "./elegidos";
-import { tocarEnVivo, type AvisoEnVivo } from "./en-vivo";
+import { TARDE, tocarEnVivo, type AvisoEnVivo } from "./en-vivo";
 import { duraLaMuestra, golpeDeLaMuestra, muestraPorPartes } from "./muestra";
 import { sonarAunEnSilencio } from "./silencio";
 
@@ -34,11 +34,12 @@ function tocar(id: RitmoId): { avisos: AvisoEnVivo[]; cerrado: () => number; pas
 }
 
 describe("un ritmo en vivo", () => {
-  it("la primera nota queda programada en el mismo toque, sin esperar nada, y no se arma el resto", () => {
+  it("la primera nota queda programada en el mismo toque, con tiempo para que un celular lento llegue, y no se arma el resto", () => {
     for (const id of RITMOS) {
       const v = tocar(id), h = v.horas();
-      expect(Math.min(...h), id).toBeLessThan(0.1);
-      expect(Math.max(...h), id).toBeLessThan(1.5);
+      expect(Math.min(...h), id).toBeGreaterThan(TARDE);
+      expect(Math.min(...h), id).toBeLessThan(0.5);
+      expect(Math.max(...h), id).toBeLessThan(1.8);
       expect(v.avisos, id).toEqual([]);
       v.cortar();
     }
@@ -58,7 +59,11 @@ describe("un ritmo en vivo", () => {
   });
 
   it("toca lo mismo que la muestra entera que mide el auditor", () => {
-    const notas = (e: string[]): string[] => e.filter((x) => / start /.test(x)).map((x) => x.replace(/#\d+/, "")).sort();
+    /** Qué suena y a qué hora, contando desde que empieza la muestra. */
+    const notas = (e: string[], tarde: number): string[] => e.flatMap((x) => {
+      const m = /^([A-Za-z]+)\S* start (\S+)(.*)$/.exec(x);
+      return m ? [`${m[1]} ${(Number(m[2]) - tarde).toFixed(4)}${m[3]}`] : [];
+    }).sort();
     const de = contextoDeMentira(), v = contextoDeMentira();
     muestraPorPartes(de.ctx, "cumbia")(Infinity);
     v.ctx.close = () => Promise.resolve();
@@ -68,7 +73,8 @@ describe("un ritmo en vivo", () => {
       v.poner(t);
       vi.advanceTimersByTime(150);
     }
-    expect(notas(v.eventos)).toEqual(notas(de.eventos));
+    expect(notas(v.eventos, TARDE)).toEqual(notas(de.eventos, 0));
+    expect(notas(de.eventos, 0).length).toBeGreaterThan(500);
   });
 
   it("si el navegador no la deja arrancar lo dice a los cinco segundos, y no queda sonando después", () => {
