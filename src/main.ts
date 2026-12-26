@@ -1,6 +1,7 @@
 import "./styles.css";
 import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
+import { countVisits } from "./visitas";
 import { adelantarLaCarga, cargarEstilosDeLaHerramienta, entraDirecto } from "./herramienta-carga";
 import { $ } from "./dom";
 import { getLang, iniciarSelector, onLangChange, t } from "./i18n";
@@ -810,7 +811,7 @@ iniciarHoverVivo(".portada-juegos a");
 // El contador va aparte y después: no frena la página y queda en su propio
 // archivo, chico, en vez de darle su nombre al código común. Si no baja (un
 // bloqueador, el wifi), no pasa nada y no despierta el aviso de versión nueva.
-void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+void cargaOpcional(import("./analytics").then(countVisits));
 const demoMode = params.get("demo");
 // Sin 3D en este navegador, quien organiza lo sabe al abrir la herramienta, con tiempo de cambiar (`ui/sin-3d.ts`). Nunca en el celular de quien mira.
 if (conMundo && !demoMode && !params.has("pose") && !/^#(espectador|participante|juntos)=/.test(location.hash)) {
