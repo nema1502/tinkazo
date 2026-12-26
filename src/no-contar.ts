@@ -64,7 +64,11 @@ export function noContar(): boolean {
 
 type Nav = Pick<Navigator, "doNotTrack"> & { globalPrivacyControl?: boolean; webdriver?: boolean };
 
+/** El sitio de verdad, con una persona que no pidió que no la sigan. Es la regla de los avisos de error, que salen también con la marca. */
+export function esVisitaDeVerdad(where: Pick<Location, "hostname">, nav: Nav): boolean {
+  return where.hostname === "tinkazo.app" && nav.globalPrivacyControl !== true && nav.doNotTrack !== "1" && nav.webdriver !== true;
+}
+
 export function puedeContar(where: Pick<Location, "hostname">, nav: Nav, enMarco = false): boolean {
-  return !enMarco && where.hostname === "tinkazo.app" && nav.globalPrivacyControl !== true
-    && nav.doNotTrack !== "1" && nav.webdriver !== true && !noContar();
+  return !enMarco && esVisitaDeVerdad(where, nav) && !noContar();
 }

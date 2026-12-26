@@ -15,7 +15,7 @@ Quienes participamos seguimos el [código de conducta](CODE_OF_CONDUCT.md).
 3. Un issue tiene un solo dueño, la persona asignada. Si el issue tiene responsable, preguntale en el mismo issue antes de empezar. Si pasan unos días sin respuesta, avisá ahí mismo y la dirección decide quién sigue.
 4. Un pedido por issue, y chico. Si el issue es grande, se parte en issues antes de empezar.
 
-Antes de probar en el sitio, cada persona del equipo abre [tinkazo.app/?nocontar=1](https://tinkazo.app/?nocontar=1) una vez en cada navegador y comprueba el aviso. Así sus pruebas no suman a las visitas ni a los conteos del sitio. La marca queda en ese navegador: si borrás los datos del sitio, repetí el paso. Para quitarla, abrí [tinkazo.app/?nocontar=0](https://tinkazo.app/?nocontar=0).
+Antes de probar en el sitio, cada persona del equipo abre [tinkazo.app/?nocontar=1](https://tinkazo.app/?nocontar=1) una vez en cada navegador y comprueba el aviso. Así sus pruebas no suman a las visitas ni a los conteos del sitio. La marca queda en ese navegador: si borrás los datos del sitio, repetí el paso. Safari borra lo guardado después de siete días sin entrar, y ahí también hay que repetirlo. Los avisos de error salen igual con la marca puesta. Para quitarla, abrí [tinkazo.app/?nocontar=0](https://tinkazo.app/?nocontar=0).
 
 ## Las zonas
 
