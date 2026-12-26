@@ -1190,7 +1190,7 @@ function enlazarRearmado(): void {
     const compartir = el.closest<HTMLButtonElement>("[data-compartir]");
     if (compartir) {
       const fila = pintadas[Number(compartir.dataset.compartir)];
-      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ...empresaDe(fila) });
+      if (fila?.proof && fila.winners?.length) void compartirSorteo(fila.proof, ganadoresDe(fila), getLang(), logoPorHuella(fila.logo), { alAbrir: enVideo(compartir), evento: eventoDelEnlace.get(fila.proof)?.nombre, ausentes: fila.ausentes, ...empresaDe(fila) });
       return;
     }
     const b = el.closest<HTMLElement>("[data-rearmar]");
@@ -1566,7 +1566,8 @@ function enlazarEventos(): void {
     const compartirEnlace = el.closest<HTMLButtonElement>("[data-compartir-enlace]");
     if (compartirEnlace) {
       const r = sorteoDeClave(compartirEnlace.dataset.compartirEnlace ?? "");
-      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(logoDeLaEntrada(r.s.enlace)), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ...empresaDe(entradaDelEnlace(r.s.enlace)) });
+      const suya = r ? entradaDelEnlace(r.s.enlace) : undefined;
+      if (r && !enlaceEnDuda(r.s.enlace)) void compartirSorteo(r.s.enlace, r.s.ganadores, getLang(), logoPorHuella(suya?.logo), { alAbrir: enVideo(compartirEnlace), evento: r.ev.nombre, ausentes: suya?.ausentes, ...empresaDe(suya) });
     }
   });
   // Al salir del campo con un nombre nuevo, se guarda sin repintar: lo escrito no se pierde aunque no se toque "Guardar".

@@ -15,7 +15,7 @@ import { nombresBreves } from "../foto/nombres";
 import { A_LA_VISTA, type Fila } from "../foto/resultado";
 import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoParaMandar, premiosTarde, traerDibujos } from "./foto";
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
-import { lugaresDeMeta, premioDeLugarEn, vaConNumero } from "./lugares-de-meta";
+import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { premiosEnLaFoto } from "./orden-de-premios";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
@@ -91,6 +91,8 @@ export interface DatosSorteo extends SorteoDelMensaje {
   gente?: readonly string[];
   /** El nombre del evento, si tiene: va arriba en la foto. */
   evento?: string;
+  /** Los lugares, desde cero, de quienes no estaban: su premio se sorteó de nuevo, así que no llevan tarjeta. */
+  ausentes?: readonly number[];
 }
 
 /** Lo que hace falta de un sorteo del evento para saber si se hizo sin sello (`esSinSello`). */
@@ -509,14 +511,18 @@ async function armarSorteo(d: DatosSorteo, lang: Lang, op: OpcionesDelSorteo): P
 function conTarjetas(sellado: string, grupo: Listo, d: DatosSorteo, lang: Lang): ParaCompartir {
   const pantalla = aLaPantalla(grupo, lang);
   if (new Set(d.ganadores).size < 2 || !lugaresDeMeta(sellado)) return pantalla;
-  const premios = premioDeCadaUno(d.premio, d.ganadores.length);
+  const premios = premioDeCadaUno(d.premio, d.ganadores.length), hechas = new Set<string>();
   pantalla.tarjetas = d.ganadores.flatMap((nombre, i) => {
     const premio = premios[i]?.trim();
-    // Un lugar que quedó sin premio no tiene tarjeta, también si la campaña escribe el premio de otra forma.
-    if (!premio || !nombre || !premioDeLugarEn(sellado, i + 1)) return [];
+    // Un lugar que quedó sin premio no tiene tarjeta, también si la campaña escribe el premio de otra forma. Quien no estaba, tampoco.
+    if (!premio || !nombre || d.ausentes?.includes(i) || !premioDeLugarEn(sellado, i + 1)) return [];
+    // Sin el número del lugar: con premios distintos se sella al revés de como salen, y la sala vio el otro.
+    const rotulo = `${premio}, ${nombre}`;
+    // El mismo premio con el mismo nombre es la misma tarjeta: va una vez.
+    if (hechas.has(rotulo)) return [];
+    hechas.add(rotulo);
     return [{
-      // El que ya va con su número en vez de su nombre no lleva el del lugar, que cuenta al revés.
-      rotulo: `${vaConNumero(d.premio, premio) ? "" : `${i + 1}. `}${premio}, ${nombre}`,
+      rotulo,
       preparar: () => {
         const suyo = { ...d, enlace: "", ganadores: [nombre], premio };
         const foto = fotoDeSorteo(lang, suyo);
@@ -587,10 +593,10 @@ function modoVariasDelEnlace(enlace: string): boolean {
 }
 
 /** Desde Mis sorteos y la verificación: el comprobante trae el número de personas, el premio, la fecha y el número del sorteo. */
-export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa } = {}): Promise<void> {
+export async function compartirSorteo(enlace: string, ganadores: string[], lang: Lang = getLang(), logo?: Logo | null, op: { alAbrir?: "video" | undefined; evento?: string | undefined; empresa?: Empresa; ausentes?: readonly number[] | undefined } = {}): Promise<void> {
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
-  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}) }, lang, {
+  abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}) }, lang, {
     video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
     ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
   });

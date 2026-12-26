@@ -177,17 +177,29 @@ describe("tarjetas por premio", () => {
     expect(dlg().querySelector("select")).toBeNull();
   });
 
-  it("cada opción dice el lugar, el premio y la persona, sin signos raros", async () => {
+  it("cada opción dice el premio y la persona, sin signos raros ni un número que la sala no vio", async () => {
     abrirSorteo(datos, "es", { corto: false });
     await asentar();
-    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "1. Bici, Sol", "3. Termo, Paz", "4. Termo, Mar"]);
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Bici, Sol", "Termo, Paz", "Termo, Mar"]);
+  });
+
+  it("quien no estaba no lleva tarjeta: su premio se sorteó de nuevo", async () => {
+    abrirSorteo({ ...datos, ausentes: [0, 3] }, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Termo, Paz"]);
+  });
+
+  it("quien ganó dos veces lo mismo tiene una sola tarjeta de eso: serían dos opciones iguales", async () => {
+    abrirSorteo({ ...datos, ganadores: ["Sol", "Luz", "Mar", "Mar"] }, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Bici, Sol", "Termo, Mar"]);
   });
 
   it("con una campaña, cada tarjeta lleva el premio y la marca que muestra la foto del grupo", async () => {
     const empresa = { nombre: "Café del Centro", color: null, logo: null };
     abrirSorteo({ ...datos, ganadores: ["Sol", "Luz"], premio: "2 en orden: 40 dólares digitales, 20 dólares digitales." }, "en", { corto: false, campana: async () => ({ empresa, premio: "2 in order: 40 digital dollars, 20 digital dollars." }) });
     await asentar();
-    expect(dlg().querySelectorAll("option")[2]?.textContent).toBe("2. 20 digital dollars, Luz");
+    expect(dlg().querySelectorAll("option")[2]?.textContent).toBe("20 digital dollars, Luz");
     await elegir(2);
     expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ empresa, premio: "20 digital dollars" }), "");
   });
