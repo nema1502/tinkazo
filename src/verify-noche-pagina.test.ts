@@ -504,12 +504,97 @@ describe("otro sorteo con la misma lista", () => {
     expect(document.querySelector("#verdict-otros a")).toBeNull();
   });
 
-  it("si los otros sellos no llegan, no se queda esperando: a los dos segundos y medio dice lo comprobado", async () => {
-    h.demora = new Promise<void>(() => undefined);
+  describe("cuando la búsqueda tarda más que la espera", () => {
+    /** Abre con una búsqueda que no contesta hasta que se la suelta, y espera a que se venza la espera. */
+    async function hastaQueSeVence(o: Omit<Parameters<typeof abrir>[0], "consulta">): Promise<() => void> {
+      let soltar = (): void => undefined;
+      h.demora = new Promise<void>((s) => (soltar = s));
+      await abrir({ consulta: "?noche=0", ...o });
+      await vi.waitFor(() => expect(document.body.dataset.sellos).toBe("vencidos"), { timeout: 20_000 });
+      return soltar;
+    }
+
+    it("dice lo que ya se sabe y que todavía busca, nunca el verde, y si aparece otro sorteo pasa una sola vez a amarillo", async () => {
+      const vistos = colores();
+      const soltar = await hastaQueSeVence({ sellos: [raffle(5, 0), otra(6, 600)] });
+      const { T } = await import("./i18n");
+      const { setLang } = await import("./idioma");
+      const cartel = (): string[] => [clase(), document.getElementById("verdict-kicker")?.textContent ?? "", titular(), detalle()];
+      for (const lang of ["en", "es"] as const) {
+        setLang(lang);
+        const dicen = TEXTOS_DE_OTRO_SORTEO[lang];
+        expect(cartel()).toEqual(["verdict working", expect.stringContaining(String(T[lang].vWorkingKicker)), dicen.otroBuscando, dicen.otroBuscandoDetalle]);
+      }
+      soltar();
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"));
+      expect(titular()).toBe(T.es.vVerdictSealedAgain);
+      expect(document.body.dataset.sellos).toBe("mirados");
+      expect(vistos).not.toContain("verdict ok");
+    });
+
+    it("si no hay otro, recién ahí sale el verde", async () => {
+      const soltar = await hastaQueSeVence({ sellos: [raffle(5, 0)] });
+      expect(clase()).toBe("verdict working");
+      soltar();
+      await vi.waitFor(() => expect(clase()).toBe("verdict ok"));
+      expect(document.body.dataset.sellos).toBe("mirados");
+    });
+
+    it("con el historial de testigo, lo mismo", async () => {
+      const vistos = colores();
+      h.delContrato = { raffles: [otra(6, 600)], truncated: false, elsewhere: [], cercanos: [] };
+      const soltar = await hastaQueSeVence({ delHistorial: true });
+      expect([clase(), titular()]).toEqual(["verdict working", TEXTOS_DE_OTRO_SORTEO.es.otroBuscando]);
+      soltar();
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"));
+      expect(vistos).not.toContain("verdict ok");
+    });
+  });
+
+  it("con una búsqueda que contesta a tiempo, el verde sale sin pasar por el cartel de que todavía se busca", async () => {
+    const pasos: (string | undefined)[] = [];
+    ojo = new MutationObserver(() => pasos.push(document.body.dataset.sellos));
+    ojo.observe(document.body, { attributes: true, attributeFilter: ["data-sellos"] });
     await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
-    await vi.waitFor(() => expect(clase()).toBe("verdict working"), { timeout: 20_000 });
-    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 6_000 });
-    expect(document.body.dataset.sellos).toBe("vencidos");
+    await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+    expect(pasos).not.toContain("vencidos");
+  });
+
+  describe("cuando lo que se cerró con la lista dice que no es el primer sorteo", () => {
+    /** El sorteo 5, con este texto guardado en su sello. */
+    const conElTexto = (meta: string): void => {
+      h.cambios = { registro: { wasm: null, siguiente: null, resultado: null, sello: { id: "5", organizer: ANA, listHash: huella(5), round: 30_000_005, sealedAt: T0, count: NOMBRES.length, numWinners: 1, drawn: true, meta } } };
+    };
+    afterEach(() => void (h.cambios = {}));
+
+    it("no da el verde aunque la búsqueda no encuentre nada, y dice por qué, en los dos idiomas", async () => {
+      const vistos = colores();
+      conElTexto("1 book (draw 2: a book for someone who did not get a place)");
+      await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"), { timeout: 20_000 });
+      expect([titular(), detalle()]).toEqual([TEXTOS_DE_OTRO_SORTEO.es.otroNoEsElPrimero, String(TEXTOS_DE_OTRO_SORTEO.es.otroNoEsElPrimeroDetalle).replace("{n}", "2")]);
+      expect(vistos).not.toContain("verdict ok");
+      (await import("./idioma")).setLang("en");
+      expect([titular(), detalle()]).toEqual([TEXTOS_DE_OTRO_SORTEO.en.otroNoEsElPrimero, String(TEXTOS_DE_OTRO_SORTEO.en.otroNoEsElPrimeroDetalle).replace("{n}", "2")]);
+    });
+
+    it("tampoco si la red no contesta, y dice además que no se pudo mirar", async () => {
+      h.deVerdad = true;
+      conElTexto("Un libro (sorteo 3: faltaba gente) (gana 1, después 2 suplentes)");
+      vi.stubGlobal("fetch", async () => new Response("", { status: 500 }));
+      await abrir({ consulta: "?noche=0" });
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"), { timeout: 20_000 });
+      expect(detalle()).toContain("es el sorteo 3");
+      expect(document.getElementById("v-otros")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroSinMirar);
+    });
+
+    it("si la búsqueda encuentra el otro, manda ese aviso, que dice cuál es", async () => {
+      conElTexto("Un libro (sorteo 2: faltaba gente)");
+      await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0), otra(4, -600)] });
+      const { T } = await import("./i18n");
+      await vi.waitFor(() => expect(titular()).toBe(T.es.vVerdictSealedAgain), { timeout: 20_000 });
+      expect(detalle()).toContain(String(TEXTOS_DE_OTRO_SORTEO.es.otroUno).replace("{id}", "4"));
+    });
   });
 });
 

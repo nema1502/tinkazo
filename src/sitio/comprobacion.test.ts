@@ -4,12 +4,13 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { textosDeLaPagina } from "../idioma";
+import { TEXTOS_DE_OTRO_SORTEO } from "../otro-sorteo-textos";
 import { cualPremio } from "../premios-vivos/cual";
 import { paginaNueva } from "./en-el-build";
 import { TEXTOS_SITIO } from "./textos";
 
 /** La cara del comprobante y la del evento: solo dibujan lo que la comprobación ya escribió, y un problema nunca parece una fiesta. */
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_SITIO.en };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_DE_OTRO_SORTEO.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_DE_OTRO_SORTEO.en, ...TEXTOS_SITIO.en };
 function abrir(archivo: string): void {
   const html = paginaNueva(archivo, readFileSync(resolve(archivo), "utf8"), {}, es) ?? "";
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -95,7 +96,7 @@ describe("el comprobante", () => {
 
   it("con todo comprobado hay fiesta, y quien ganó va en oro con su premio", async () => {
     escribir("ok", TODO, ["Ana Vargas"], "Termo");
-    // Los otros sellos no llegan nunca: con el tope, la página se queda con lo comprobado.
+    document.body.dataset.sellos = "mirados";
     await vi.waitFor(() => expect(escena()).toBe("ok"), { timeout: 20_000 });
     expect(pruebas()).toEqual(["ok", "ok", "ok"]);
     expect($("s-p1").querySelector("b")?.textContent).toBe(tx("sP1"));
@@ -137,6 +138,26 @@ describe("el comprobante", () => {
     await vi.waitFor(() => expect(escena()).toBe("working"));
     expect(pruebas()).toEqual(["working", "working", "working"]);
     expect($("s-rehacer").closest("#verdict")).toBeNull();
+    delete document.body.dataset.sellos;
+  });
+
+  it("si la búsqueda se alarga, marca lo que ya se sabe y no la lista, sin fiesta ni oro", async () => {
+    document.body.dataset.sellos = "vencidos";
+    escribir("working", TODO, ["Ana Vargas"], "Termo", "otroBuscando");
+    await vi.waitFor(() => expect(pruebas()).toEqual(["working", "ok", "ok"]));
+    expect(escena()).toBe("working");
+    expect($("s-rehacer").closest("#verdict")).toBeNull();
+    await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(1));
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    delete document.body.dataset.sellos;
+  });
+
+  it("si lo que se cerró dice que no es el primer sorteo, lo cuenta la marca de la lista", async () => {
+    document.body.dataset.sellos = "mirados";
+    escribir("partial", TODO, ["Ana Vargas"], "Termo", "otroNoEsElPrimero");
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["partial", "pending", "ok", "ok"]));
+    expect(dice("s-p1")).toBe(tx("sP1Antes"));
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     delete document.body.dataset.sellos;
   });
 

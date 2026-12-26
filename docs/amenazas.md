@@ -109,7 +109,8 @@ Un organizador sella cinco listas distintas, cada una contra una ronda distinta,
 - `evento.html` tiene la misma defensa: para cada sorteo, los sellos de la misma lista que no están en el enlace (amarillo) y los parecidos de otra cuenta (aviso). Antes no tenía ninguna.
 
 **Lo que se cambió el 24 de diciembre de 2026** (#854), sin aflojar la defensa. Sortear dos veces con la misma lista sigue en amarillo siempre, sea cual sea el premio: quien hace trampa también lo cambiaría.
-- El cartel espera hasta 2,5 segundos a saber si hubo otro sorteo antes de decir que cuadra todo. Si después aparece uno, igual baja a amarillo.
+- El cartel no dice que cuadra todo hasta terminar de buscar si hubo otro sorteo, tarde lo que tarde (desde el 25 de diciembre de 2026). A los 2,5 segundos cuenta lo que ya se sabe y que todavía se busca, sin el verde ni la marca de la lista. Si la red no contesta, sale el verde con la línea que dice que no se pudo mirar.
+- Si el texto que se cerró con la lista dice que no es el primer sorteo, `(sorteo 2: el motivo)` o `(draw 2: el motivo)`, el cartel queda en amarillo aunque no se encuentre el otro. Así lo escribe el servidor para asistentes. De un sorteo repetido desde la página, lo que avisa es la búsqueda.
 - Dice qué se sorteó en el otro, con su premio, su hora y un botón para verlo: el comprobante se arma con la misma lista y lo que guardó el contrato. Uno que se selló hace menos de una hora y todavía no se sorteó no trae botón, para que nadie se adelante a ver quién gana.
 - De un Amigo secreto dice que lo fue y no trae botón: su comprobante es el reparto entero, y quien tiene el enlace de otro sorteo del mismo grupo sabría quién le regala a quién.
 - De uno que selló otra cuenta dice cuándo fue y para cuántos, sin su premio y sin botón. La lista viaja en el enlace, cualquiera la puede sellar con el texto que quiera, y ese texto quedaría adentro del cartel.

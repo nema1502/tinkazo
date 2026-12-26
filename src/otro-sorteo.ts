@@ -53,6 +53,18 @@ export async function enlaceDelOtro(este: Pick<Proof, "names" | "net" | "contrac
 export const hastaDondeSeMiro = (clave: "otroMirados" | "otroMiradosVarios" | "otroMiradosAlgunas", tope: number, t: (clave: string) => string, lang: Lang): string =>
   t(clave).replace("{n}", tope.toLocaleString(lang === "es" ? "es-BO" : "en-US"));
 
+/**
+ * Qué número de sorteo dice ser el propio texto que se cerró con la lista, si dice que no es el primero: `(sorteo 2: el motivo)` o
+ * `(draw 2: el motivo)`, como lo escribe `packages/mcp/src/guard.ts` cuando se sortea otra vez para la misma gente. Detrás puede venir
+ * cómo se reparten los lugares, también entre paréntesis. Alcanza para no dar el verde entero cuando el otro sorteo no se encuentra: la
+ * lista de aquel puede ser otra, haber quedado más atrás de lo que se lee o no estar más en la red.
+ */
+export function sorteoQueDiceSer(meta: string): number | null {
+  if (!meta.endsWith(")")) return null;
+  const dice = [...meta.matchAll(/ \((?:sorteo|draw) (\d{1,4}): /g)].map((m) => Number(m[1])).filter((n) => n > 1);
+  return dice.at(-1) ?? null;
+}
+
 /** El botón que lo abre en otra pestaña: lo que se estaba mirando sigue ahí. La dirección se arma acá, no sale de la página. */
 export function botonDelOtro(enlace: string, dice: string): HTMLAnchorElement {
   const a = document.createElement("a");

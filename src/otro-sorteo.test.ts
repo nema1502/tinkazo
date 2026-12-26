@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
 import { usarTextos } from "./idioma";
-import { botonDelOtro, enlaceDelOtro, type Otro, queSeSorteo } from "./otro-sorteo";
+import { botonDelOtro, enlaceDelOtro, type Otro, queSeSorteo, sorteoQueDiceSer } from "./otro-sorteo";
 import { TEXTOS_DE_OTRO_SORTEO } from "./otro-sorteo-textos";
 import { decodeProof, type Proof } from "./protocol/proof";
 
@@ -47,6 +47,23 @@ describe("qué se sorteó en el otro", () => {
 
   it("un premio que trae una marca adentro se lee tal cual", () => {
     expect(queSeSorteo(otro({ prize: "Vale {f} {n}" }), es, "es")).toContain("Premio: Vale {f} {n}, para 1 persona");
+  });
+});
+
+describe("lo que un sello dice de sí mismo", () => {
+  it.each([
+    ["1 book (draw 2: a book for someone who did not get a place)", 2],
+    ["Un libro (sorteo 13: faltaba gente)", 13],
+    ["Turnos: Exposiciones (sorteo 3: cambió la lista (otra vez))", 3],
+    ["2 libros (sorteo 2: faltaba gente) (gana la primera persona, la siguiente es suplente)", 2],
+    ["Un libro (sorteo 1: el primero)", null],
+    ["Termo", null],
+    ["", null],
+    ["Sorteo 2: un termo", null],
+    ["Entradas (sorteo 2 del año)", null],
+    ["Una bici (roja)", null],
+  ])("%s", (meta, numero) => {
+    expect(sorteoQueDiceSer(meta)).toBe(numero);
   });
 });
 

@@ -44,7 +44,7 @@ import type { PropsDe, Ref } from "../workers/enlaces/src/conteo";
 import { pagosActivos } from "./stellar/pagos-bandera";
 import { htmlDeLosPremios } from "./ui/premios-del-comprobante";
 import { cuantosGanaron } from "./ui/varios-sin-sello";
-import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo } from "./otro-sorteo";
+import { botonDelOtro, enlaceDelOtro, hastaDondeSeMiro, queSeSorteo, sorteoQueDiceSer } from "./otro-sorteo";
 import { avisarError } from "./errores/aviso";
 import type { LaNoche, LineaDeLaNoche, Noche } from "./noche-pagina";
 import type { TandaHermana } from "./protocol/noche";
@@ -202,7 +202,7 @@ function verdict(state: "ok" | "partial" | "bad" | "working", titleKey: string, 
         : state === "bad"
           ? "vVerdictBadKicker"
           : // Lo que terminó sin poder saberse no sigue en Un segundo.
-            titleKey === "vWorking" ? "vWorkingKicker" : "vEventoRotulo",
+            titleKey === "vWorking" || titleKey === "otroBuscando" ? "vWorkingKicker" : "vEventoRotulo",
   );
   const modo = rotuloDelVeredicto(anclaDelVeredicto, rotulo, hayModoOficial, t);
   $("verdict-kicker").textContent = modo.texto;
@@ -527,16 +527,23 @@ export function pintarComprobaciones(proof: Proof, r: Revision): void {
 
 let contado = false;
 /**
- * Cuánto espera el verde a saber si con la misma lista se hizo otro sorteo. Sin esperar, el cartel decía que cuadra todo y a los dos
- * segundos se desdecía. Si la red no contesta en ese rato, sale con lo comprobado, y si después aparece otro, igual baja a amarillo.
+ * El verde espera a saber si con la misma lista se hizo otro sorteo, tarde lo que tarde: si salía antes, a los segundos se desdecía, y
+ * quien miraba un momento se quedaba con el verde. Pasado este rato, el cartel cuenta lo que ya se sabe y que todavía se busca.
  */
 const ESPERA_DE_LOS_SELLOS_MS = 2500;
-/** Ya se puede decir el verde: se terminó de mirar, o se venció la espera. */
+/** Ya se puede decir el verde: se terminó de mirar, o no se pudo. */
 let verdeListo = false;
 /** El verde (o el amarillo de la misma lista) ya se contó para el embudo: una vez, y lo que de verdad se mostró. */
 let verdeContado = false;
 
-/** Se terminó de mirar o se venció la espera: el cartel dice lo suyo. */
+/** La búsqueda se alarga: el cartel dice lo que ya se sabe, sin dar el verde. */
+function decirQueSeBusca(): void {
+  if (verdeListo) return;
+  document.body.dataset.sellos = "vencidos";
+  if (actual?.r.veredicto === "verde") contar(actual.proof, actual.r);
+}
+
+/** Se terminó de mirar: el cartel dice lo suyo. */
 function decirElVerde(): void {
   if (verdeListo) return;
   verdeListo = true;
@@ -703,11 +710,7 @@ function contar(proof: Proof, r: Revision): void {
     verdeListo = !atestiguado;
     if (!verdeListo) {
       document.body.dataset.sellos = "mirando";
-      setTimeout(() => {
-        if (verdeListo) return;
-        document.body.dataset.sellos = "vencidos";
-        decirElVerde();
-      }, ESPERA_DE_LOS_SELLOS_MS);
+      setTimeout(decirQueSeBusca, ESPERA_DE_LOS_SELLOS_MS);
     }
     if (atestiguado) void (delHistorial ? cargarSellosDelHistorial(proof, delHistorial) : cargarSellos(proof, sello)).finally(mirados);
     else mirados();
@@ -718,15 +721,21 @@ function contar(proof: Proof, r: Revision): void {
   }
 
   if (r.veredicto === "verde") {
+    // Lo que se cerró con la lista puede decir que no es el primer sorteo, aunque el otro no se encuentre.
+    const numero = sorteoQueDiceSer(sello?.meta ?? delHistorial?.meta ?? "");
     if (sellosRepetidos) {
       verdict("partial", "vVerdictSealedAgain", t("vVerdictSealedAgainDetail").replace("{otro}", () => otrosConLaLista()));
       void ofrecerLosOtros(proof);
       if (delHistorial) pintarTecnico(detalleDelHistorial(r, proof));
     } else if (!verdeListo) {
-      verdict("working", "vWorking", t("vMirandoOtros"));
+      if (document.body.dataset.sellos === "vencidos") verdict("working", "otroBuscando", t("otroBuscandoDetalle"));
+      else verdict("working", "vWorking", t("vMirandoOtros"));
       // El resultado y sus botones ya están a la vista: Ver el video entra con ellos, así nada se corre cuando llega el verde.
       if (primeraVez) ofrecerElVideo(proof, r, premio);
       return;
+    } else if (numero !== null) {
+      verdict("partial", "otroNoEsElPrimero", t("otroNoEsElPrimeroDetalle").replace("{n}", String(numero)));
+      if (delHistorial) pintarTecnico(detalleDelHistorial(r, proof));
     } else if (delHistorial) {
       // El contrato ya no guarda el sorteo: lo respalda la transacción del sello, en el historial
       // público. Lo técnico (cuál, en qué ledger) va plegado debajo.
@@ -742,7 +751,7 @@ function contar(proof: Proof, r: Revision): void {
     }
     // En testnet se dice: Stellar la borra entera cada tanto.
     else verdict("ok", "vVerdictOkChain", t(proof.net === "testnet" ? "vVerdictOkChainDetailTest" : "vVerdictOkChainDetail"));
-    if (!verdeContado) contarFin(sellosRepetidos ? "yellow" : "green");
+    if (!verdeContado) contarFin(sellosRepetidos || numero !== null ? "yellow" : "green");
     verdeContado = true;
   } else if (r.veredicto === "pendiente") {
     // Un solo texto, se pueda o no terminar en esta página: eso se sabe después, y el veredicto no cambia de idea a la vista
