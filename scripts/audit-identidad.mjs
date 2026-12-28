@@ -29,8 +29,9 @@
  *
  * Uso:
  *   pnpm preview &
- *   node scripts/audit-identidad.mjs [juego|todos] [--base http://localhost:4173] [--gente 8,18,50]
+ *   node scripts/audit-identidad.mjs [juego|todos] [--base http://localhost:4173] [--gente 8,18,50] [--compartir]
  *
+ * `--compartir` mide las fichas un 20 % más grandes sobre el mismo motor que ve la sala.
  * `--gente` cambia las cantidades que se miden (por defecto 8, 18, 30 y 50).
  * `--vista 390x844` cambia la pantalla (celular, tablet, girado).
  * `--extremos` cambia seis nombres por los difíciles (1 y 40 caracteres, con
@@ -43,6 +44,7 @@
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { juegosDe } from "./lib/juegos.mjs";
+import { direccionDeIdentidad } from "./lib/identidad-direccion.mjs";
 
 /**
  * Hasta cuántos promete cada juego, si no es 200. Hoy ninguno tiene menos: la
@@ -64,12 +66,21 @@ const opt = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : def;
 };
-const cual = args.find((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--")) ?? "todos";
+if (args.includes("--help")) {
+  console.log(`Uso: node scripts/audit-identidad.mjs [juego|todos] [--base URL] [--gente 8,18,30,50]
+  [--vista 1280x720] [--nw 1,3] [--motor 3d] [--extremos] [--compartir]
+--compartir mide las fichas un 20 % más grandes. Sin esa opción se usa el tamaño habitual.
+Si no se activa el modo, comprobá que el navegador permita guardar datos en la pestaña.`);
+  process.exit(0);
+}
+const sinValor = ["--compartir", "--extremos"];
+const cual = args.find((a, i) => !a.startsWith("--") && (!args[i - 1]?.startsWith("--") || sinValor.includes(args[i - 1]))) ?? "todos";
 const juegos = juegosDe(cual);
 const base = opt("--base", "http://localhost:4173").replace(/\/$/, "");
 // `--motor 3d` mira la carrera en 3D (docs/motores.md); por defecto, el motor de todos.
 const motor = opt("--motor", "");
-const EXTREMOS = args.includes("--extremos");
+const extremos = args.includes("--extremos");
+const compartir = args.includes("--compartir");
 /** `--vista 390x844`: la pantalla en que se mide (por defecto 1280x720): celular, tablet, girado. */
 const VISTA = (opt("--vista", "1280x720").match(/^(\d+)x(\d+)$/) ?? [, "1280", "720"]).slice(1).map(Number);
 const GENTE = opt("--gente", "8,18,30,50").split(",").map((x) => Number(x.trim())).filter((x) => x > 0);
@@ -100,8 +111,11 @@ async function correr(browser, juego, gente, premios = 1) {
   const page = await browser.open("about:blank");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: TURBO });
   await page.send("Emulation.setDeviceMetricsOverride", { width: VISTA[0], height: VISTA[1], deviceScaleFactor: 1, mobile: VISTA[0] < 600 });
-  await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}${motor ? `&motor=${motor}` : ""}&pace=normal&auditar=identidad&n=${gente}${premios > 1 ? `&nw=${premios}` : ""}${EXTREMOS ? "&extremos=1" : ""}` });
+  await page.send("Page.navigate", { url: direccionDeIdentidad({ base, juego, motor, gente, premios, extremos, compartir }) });
   const ok = await page.waitFor("window.__identidad && window.__identidad.revelado !== null", 120_000);
+  if (ok.ok && compartir && !(await page.eval("sessionStorage.getItem('tinkazo.compartir') === '1'"))) {
+    throw new Error(`No se activó el modo para compartir en ${juego} con ${gente} personas`);
+  }
   const est = ok.ok ? JSON.parse(await page.eval("JSON.stringify(window.__identidad)")) : null;
   // Los ganadores de la escena: el primero es el de siempre (`GANADOR`) y los demás quedan repartidos por la lista.
   const ganadores = ok.ok ? JSON.parse(await page.eval("JSON.stringify((window.__pose && window.__pose.winners) || [])")) : [];
@@ -127,7 +141,7 @@ try {
   for (const juego of juegos) for (const premios of PREMIOS) {
     const tope = PROMETE[juego] ?? 200;
     const conPremios = premios > 1 ? ` con ${premios} premios en un show` : "";
-    console.log(`\n${juego}${conPremios} (promete hasta ${tope})`);
+    console.log(`\n${juego}${conPremios} (promete hasta ${tope})${compartir ? " · para compartir" : ""}`);
     const fila = { juego: premios > 1 ? `${juego} x${premios}` : juego };
     for (const gente of GENTE) {
       if (gente > tope) {
