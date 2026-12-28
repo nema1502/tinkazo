@@ -1,0 +1,61 @@
+.tz-panel {
+  --paper: #fff6e9; --card: #fff; --ink: #191919; --secondary: #4b4437;
+  --accent: #5b3ad0; --graph: #00776a; --line: #e2ddd4;
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  padding: clamp(12px, 3vw, 36px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tz-panel {
+    --paper: #171126; --card: #221a33; --ink: #f6efe2; --secondary: #cfc6b4;
+    --accent: #9b7bff; --graph: #17c3b2; --line: #40355a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] .tz-panel {
+  --paper: #171126; --card: #221a33; --ink: #f6efe2; --secondary: #cfc6b4;
+  --accent: #9b7bff; --graph: #17c3b2; --line: #40355a;
+  color-scheme: dark;
+}
+.tz-panel * { box-sizing: border-box; margin: 0; min-width: 0; }
+.tz-panel > * { max-width: 1120px; margin: 0 auto 16px; }
+.tz-panel h2 { margin: 28px 0 12px; font-size: 22px; }
+.tz-panel h3, .tz-panel figcaption { font-size: 17px; font-weight: 750; }
+.tz-panel h3:not(:first-child) { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.tz-panel strong { display: block; font-size: 28px; color: var(--accent); }
+.tz-panel p { color: var(--secondary); }
+.tz-panel .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.tz-panel label { display: grid; gap: 4px; font-weight: bold; }
+.tz-panel :is(button, select, summary) {
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--card);
+  border: 2px solid var(--ink);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.tz-panel button { background: #ffc629; color: #191919; font-weight: 800; box-shadow: 3px 3px var(--ink); }
+.tz-panel :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.tz-panel .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+  align-items: start;
+}
+.tz-panel :is(article, figure) { padding: 14px; border: 2px solid; background: var(--card); box-shadow: 3px 3px var(--ink); }
+.tz-panel article { height: 100%; }
+.tz-panel details { margin-top: 10px; }
+.tz-panel svg { display: block; width: 100%; fill: var(--graph); border-bottom: 1px solid var(--line); }
+.tz-panel path { fill: none; stroke: var(--graph); stroke-width: 2; }
+.tz-panel table { table-layout: fixed; width: 100%; background: var(--card); border-collapse: collapse; text-align: start; }
+.tz-panel :is(th, td, caption) { padding: 8px; border-bottom: 1px solid var(--line); text-align: start; }
+.tz-panel :is(th, td):not(:first-child) { text-align: end; }
+.tz-panel :is(caption, thead) { font-weight: 700; background: var(--card); }
+.tz-panel caption { color: var(--accent); border-top: 3px solid var(--ink); margin-top: 12px; }
+.tz-panel div > table > thead th:first-child { width: 43%; }
