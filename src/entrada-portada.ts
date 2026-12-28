@@ -1,6 +1,7 @@
 import "./styles.css";
 import "./iconos.css";
 import { cargaOpcional } from "./version-nueva";
+import { countVisits, ENABLED } from "./visitas";
 import { iniciarSelector, onLangChange, texto } from "./idioma";
 import { alPintarLaPortada, arrancarIdioma, deEncima, elegirIdioma } from "./idiomas/portada";
 import { fijarElTema } from "./tema-forzado";
@@ -101,7 +102,7 @@ async function portada(): Promise<void> {
   iniciarTemblorHero();
   iniciarDestelloPie();
   iniciarHoverVivo(".portada-juegos a");
-  void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+  void cargaOpcional(import("./analytics").then((m) => ENABLED ? countVisits(m) : m.countVisits()));
   if (!herramienta) adelantarHerramienta(cargar);
 }
 
