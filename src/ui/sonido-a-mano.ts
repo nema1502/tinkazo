@@ -31,6 +31,18 @@ export function sonidoAMano(): void {
   const b = document.getElementById("st-sound"), casa = b?.parentElement;
   if (!b || !casa) return;
   puesto = true;
+  // El aviso no es parte del botón: tocarlo no debe apagar la música.
+  const touch = window.matchMedia?.("(pointer: coarse) and (max-width: 699px)");
+  const reminder = document.createElement("span");
+  reminder.className = "sound-reminder";
+  const updateReminder = (): void => {
+    if (!touch?.matches || isMuted() || !b.closest("header") || document.body.hasAttribute("data-stand")) {
+      reminder.remove();
+      return;
+    }
+    reminder.textContent = getLang() === "es" ? "♫ Subí el volumen" : "♫ Turn up the volume";
+    if (reminder.nextElementSibling !== b) b.before(reminder);
+  };
   const palabra = document.createElement("span"), pintar = (): void => {
     const es = getLang() === "es", si = !isMuted();
     palabra.textContent = es ? (si ? "Sí" : "No") : si ? "On" : "Off";
@@ -39,13 +51,16 @@ export function sonidoAMano(): void {
     b.setAttribute("aria-label", es ? "Sonido" : "Sound");
     b.setAttribute("aria-pressed", String(si));
     b.title = es ? (si ? "Apagar el sonido" : "Prender el sonido") : si ? "Turn the sound off" : "Turn the sound on";
+    updateReminder();
   };
   const mudar = (): void => {
     const [donde, antesDe] = lugar(casa) ?? [casa, null];
-    if (b.parentElement === donde && (antesDe === null || b.nextElementSibling === antesDe)) return;
-    const foco = document.activeElement === b;
-    donde.insertBefore(b, antesDe);
-    if (foco) b.focus({ preventScroll: true });
+    if (b.parentElement !== donde || (antesDe !== null && b.nextElementSibling !== antesDe)) {
+      const foco = document.activeElement === b;
+      donde.insertBefore(b, antesDe);
+      if (foco) b.focus({ preventScroll: true });
+    }
+    updateReminder();
   };
   let pedido = false;
   const pedir = (): void => {
@@ -54,7 +69,7 @@ export function sonidoAMano(): void {
     queueMicrotask(() => { pedido = false; mudar(); });
   };
   const mira = new MutationObserver(pedir), estadio = casa.closest(".stadium"), barra = document.querySelector("header .header-lado");
-  mira.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-mundo-vivo"] });
+  mira.observe(document.body, { childList: true, attributes: true, attributeFilter: ["data-vista", "data-mundo-vivo", "data-stand"] });
   if (estadio) mira.observe(estadio, { attributes: true, attributeFilter: ["style"] });
   if (barra) mira.observe(barra, { childList: true });
   // Tocarlo no adelanta la tarjeta ni el final del juego, que se saltan con un toque en cualquier lado. Con el teclado, la tarjeta lo mira
@@ -65,6 +80,7 @@ export function sonidoAMano(): void {
   });
   alCambiarElSonido(pintar);
   onLangChange(pintar);
+  touch?.addEventListener?.("change", updateReminder);
   pintar();
   mudar();
 }
