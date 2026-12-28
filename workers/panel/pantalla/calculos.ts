@@ -4,16 +4,18 @@ export type Network = Red;
 export type WindowDays = 7 | 30 | 90;
 type Scope = Network | "general";
 type Count = number | null;
-type Row = Omit<Fila, "e" | "ref"> & { e: Fila["e"] | "visita"; ref?: Pick<NonNullable<Fila["ref"]>, "net"> };
+type Row = Omit<Fila, "ref"> & { ref?: Pick<NonNullable<Fila["ref"]>, "net"> };
 interface Series {
   since: string;
   days: Record<string, Count>;
 }
 type Networks<T> = Partial<Record<Network, T>> | null;
 export interface Data {
+  demo?: true;
   counter: {
     since: Partial<Record<Row["e"] | "networkAccounts", string>>;
     days: string[];
+    visitDays: string[];
     rows: Row[];
   } | null;
   gate: Networks<{ registered: Series | null; paid: Series | null }>;
@@ -46,7 +48,8 @@ export function calculate(data: Data, end: string, size: WindowDays, network: Ne
   const range = periods(end, size);
   const { current, previous } = range;
   const { counter } = data;
-  const covered = new Set(counter?.days);
+  const daysCovered = new Set(counter?.days);
+  const visitsCovered = new Set(counter?.visitDays?.filter(day => daysCovered.has(day)));
   const selected = new Set(current);
 
   function metric(series: Series | null | undefined, scope: Scope = network) {
@@ -60,6 +63,7 @@ export function calculate(data: Data, end: string, size: WindowDays, network: Ne
   }
 
   function event(name: Row["e"], scope: Scope = network, include = (_row: Row) => true) {
+    const covered = name === "visita" ? visitsCovered : daysCovered;
     const startKey = name === "account_connected" && scope !== "general" ? "networkAccounts" : name;
     const since = counter?.since[startKey];
     const days: Series["days"] = {};

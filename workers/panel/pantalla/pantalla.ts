@@ -1,6 +1,5 @@
 import { calculate, type Data, type Network, type Report, type WindowDays } from "./calculos";
 import { download, type Cell } from "./csv";
-import { end, example } from "./ejemplo";
 
 type Language = "es" | "en";
 type Metric = keyof Report["metrics"];
@@ -43,11 +42,7 @@ function chart(title: string, values: (number | null)[], missing: string) {
   return node("figure", node("figcaption", title), svg, values.some(v => v !== null) ? `0 – ${high}` : missing);
 }
 
-export function mountDemo(root: HTMLElement, lang: Language = "es") {
-  mountPanel(root, example(), end, lang, true);
-}
-
-export function mountPanel(root: HTMLElement, data: Data, until: string, lang: Language = "es", demo = false) {
+export function mountPanel(root: HTMLElement, data: Data, until: string, lang: Language = "es") {
   const t = (es: string, en: string) => lang === "es" ? es : en;
   const missing = t("Sin dato", "No data");
   const scopes = { mainnet: t("Oficial", "Official"), testnet: t("Prueba", "Test"), general: "General" };
@@ -96,7 +91,7 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
   const status = node("p");
   status.setAttribute("role", "status");
   const content = node("div");
-  const panel = node("section", node("h1", t("Cifras", "Metrics"), demo ? t(" · Ejemplo", " · Example") : ""), controls, status, content);
+  const panel = node("section", node("h1", t("Cifras", "Metrics"), data.demo ? t(" · Ejemplo", " · Example") : ""), controls, status, content);
   panel.className = "tz-panel";
   panel.lang = lang;
   root.replaceChildren(panel);
@@ -127,7 +122,7 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
     function record(key: Metric, detail: string, value: Cell, day = period(current), extra: Cell[] = ["", "", ""]) {
       rows.push([day, scope(key), names[key], detail, value, metrics[key].since ?? missing, ...extra]);
     }
-    button.onclick = () => download(rows, `tinkazo-${net}-${current[0]}-${until}.csv`);
+    button.onclick = () => download(rows, `tinkazo-${data.demo ? t("ejemplo-", "example-") : ""}${net}-${current[0]}-${until}.csv`);
     const cards = node("div");
     cards.className = "tiles";
     const summary: Metric[][] = [["visits", "browserDays"], ["connected"], ["registered"], ["paid", "chain"], ["practice"], ["signups"]];

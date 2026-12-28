@@ -64,6 +64,18 @@ it("cuenta todas las primeras visitas diarias, pero no las repetidas", () => {
   expect(funnel[2]?.ratio).toBeNull();
 });
 
+it("un tramo sin visitas no borra las conexiones ni inventa ceros", () => {
+  const data = example();
+  const counter = data.counter!;
+  counter.visitDays = counter.days.slice(0, -1);
+  counter.rows = counter.rows.filter(row => row.dia !== end || row.e !== "visita");
+  const { metrics } = calculate(data, end, 7);
+  expect(metrics.visits.daily.at(-1)).toBeNull();
+  expect(metrics.visits.previous).toBe(280);
+  expect(metrics.browserDays.total).toBeNull();
+  expect(metrics.connected.total).toBe(70);
+});
+
 it("un hueco solo en el período anterior no invalida el actual", () => {
   const data = example();
   data.counter!.days.shift();

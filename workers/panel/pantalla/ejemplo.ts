@@ -1,12 +1,17 @@
+import { mountPanel } from "./pantalla";
 import { periods, type Data } from "./calculos";
 
 export const end = "2026-12-20";
+
+export function mountDemo(root: HTMLElement, lang: "es" | "en" = "es") {
+  mountPanel(root, example(), end, lang);
+}
 
 export function example(): Data {
   const { current, previous } = periods(end, 90);
   const days = [...previous, ...current];
   const since = days[0]!;
-  const counter: NonNullable<Data["counter"]> = { since: { networkAccounts: since }, days, rows: [] };
+  const counter: NonNullable<Data["counter"]> = { since: { networkAccounts: since }, days, visitDays: [...days], rows: [] };
   const series = (now: number, before = now) => ({
     since, days: Object.fromEntries(days.map((day, i) => [day, i < 90 ? before : now])),
   });
@@ -39,6 +44,7 @@ export function example(): Data {
     add("proof_open", 3, { via: "short" });
   }
   return {
+    demo: true,
     counter,
     gate: { mainnet: { registered: series(3, 2), paid: series(2, 1) } },
     room: { mainnet: series(7, 10), testnet: series(1) },

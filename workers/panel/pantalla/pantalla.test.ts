@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
-import { mountDemo, mountPanel } from "./pantalla";
-import { end, example } from "./ejemplo";
+import { mountPanel } from "./pantalla";
+import { end, example, mountDemo } from "./ejemplo";
 import { csv } from "./csv";
 import * as files from "./csv";
 
@@ -31,6 +31,20 @@ it("abre en Oficial y actualiza las tablas y el CSV al cambiar red y período", 
   expect(rows).toContainEqual(expect.arrayContaining(["Prueba", "Cuentas conectadas", "Total", 360]));
   expect(rows).toContainEqual(expect.arrayContaining([end, "General", "Visitas", "Por día"]));
   expect(rows.every(row => row.length === 9 && !row.includes("Oficial"))).toBe(true);
+});
+
+it("identifica el ejemplo incluso al montar directamente y al bajar el CSV", () => {
+  const root = document.createElement("div");
+  mountPanel(root, example(), end, "en");
+  expect(root.querySelector("h1")?.textContent).toContain("Example");
+  const save = vi.spyOn(files, "download").mockImplementation(() => {});
+  root.querySelector("button")!.click();
+  const [, name] = save.mock.calls[0]!;
+  save.mockRestore();
+  expect(name).toContain("example");
+  mountPanel(root, { counter: null, gate: null, chain: null, room: null }, end, "en");
+  expect(root.querySelector("h1")?.textContent).toBe("Metrics");
+  expect(root.querySelector("article")?.textContent).toContain("No data");
 });
 
 it("en inglés deja un hueco en el gráfico y no interpreta los datos como HTML", () => {
