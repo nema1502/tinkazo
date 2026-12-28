@@ -30,8 +30,38 @@ Vigentes desde el [FECHA PENDIENTE], cuando sumamos el conteo propio de visitas 
 
 In effect since [DATE PENDING], when we added our own visit count and the date of your last visit in your browser. On December 25, 2026 we had added having your browser remember the full names of the prizes.
 
-Para las variantes con compra y sorteos gratis del mes, incluir `visitas` en `Sumado`, `SUMADO`, `ORDEN_EN_UN_MISMO_DIA` y los hechos de `textosConCobro` en `src/alta-textos-con-cobro.ts`. Usar la misma fecha aprobada y, como texto, desde “el conteo propio” o “our own visit count” hasta antes del punto. Así `conGratisMes` puede leer y ordenar todo el historial. Actualizar las pruebas del encabezado vigente sin perder las fechas anteriores. Comprobar también `src/contar.test.ts`, el respaldo HTML y las dos traducciones.
+### Variantes de la vigencia (para coordinar con dirección)
+
+Usar una sola fecha aprobada en formato `AAAA-MM-DD`, traducida para cada idioma. Si hay una novedad posterior, no cambiar su encabezado. Insertar en el historial, por fecha:
+
+- ES: El [FECHA PENDIENTE] habíamos sumado el conteo propio de visitas y la fecha de la última visita en tu navegador.
+- EN: On [DATE PENDING] we had added our own visit count and the date of your last visit in your browser.
+
+En `src/alta-textos-con-cobro.ts`, registrar `visitas` en `Sumado` y `ORDEN_EN_UN_MISMO_DIA`. En `SUMADO` usar `el conteo propio de visitas y la fecha de la última visita en tu navegador` y `our own visit count and the date of your last visit in your browser`, sin punto. No hace falta activar compras ni cambiar precios.
+
+| Variante | Qué comprobar en español e inglés |
+| --- | --- |
+| Base y modo Oficial | Misma fecha y texto en `tmMore4`. `tmMore2` describe la fecha local y no sustituye el aviso de Vercel. |
+| Compra con fecha | Incluir `{ sumado: "visitas", fecha: DIA_DE_LAS_VISITAS }` en los hechos de `textosConCobro`. Sin fecha de compra sigue vigente el texto base. |
+| Gratis del mes | `conGratisMes` reconoce la nueva oración en los textos y el HTML. Si la fecha del gratis es posterior, visitas pasa al historial. |
+| Compra y gratis del mes | Aplicar `conGratisMes` al resultado de `textosConCobro`. Deben figurar los tres cambios una sola vez, del más nuevo al más antiguo, incluso si coinciden dos fechas. |
+
+### Pruebas antes de habilitar
+
+Con fecha aprobada, actualizar las expectativas del encabezado en `src/evento-desde.test.ts` y `src/alta-textos-con-cobro.test.ts` sin perder las fechas anteriores. En `src/contar.test.ts` comparar también el aviso de visitas en los dos idiomas y el respaldo español sin JavaScript. Probar las variantes con fechas de prueba, sin cambiar la configuración del sitio.
+
+```sh
+pnpm exec vitest run src/visitas.test.ts src/analytics.test.ts src/no-contar.test.ts src/contar.test.ts src/evento-desde.test.ts src/alta-textos-con-cobro.test.ts
+pnpm check:escritura
+pnpm check:glosario
+pnpm audit:palabras
+pnpm typecheck
+```
+
+Mientras esté apagado, la prueba por defecto debe llamar solo a Vercel, sin leer ni escribir `tinkazo.visita` ni mandar `visita`. Al habilitarlo, conservar ese caso con `false` explícito y comprobar el nuevo valor por defecto. Con el reloj de prueba y el envío simulado, verificar que solo salen `pagina` y `navegador`, nunca la fecha, el enlace ni el fragmento.
 
 ## Al mostrar las cifras
 
 Son navegadores, no personas. El celular y la computadora cuentan por separado. Una ventana privada puede parecer nueva y Safari puede borrar la fecha tras siete días de uso sin visitar el sitio. Quien pide que no lo sigan no aparece. Si una semana cruza dos meses, el cambio de mes puede contar dos veces al mismo navegador en el total semanal.
+
+We count browsers, not people. A phone and a computer count separately. A private window can look like a new browser. Safari may clear the date after seven days of use without a visit to the site. Browsers that ask not to be tracked are left out. If a week spans two months, the weekly total may count the same browser twice.
