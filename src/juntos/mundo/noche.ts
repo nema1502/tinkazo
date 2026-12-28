@@ -6,7 +6,7 @@ import "../../version-nueva";
 import { getLang, setLang } from "../../i18n";
 import { initialLang } from "../../idioma";
 import { cargaOpcional } from "../../carga-opcional";
-import { countVisits } from "../../visitas";
+import { countVisits, ENABLED } from "../../visitas";
 import { skipGame } from "../../games/overlay";
 import { unlockAudioOnGesture } from "../../sound";
 import { acompanarAlTocar, seEstaMirando } from "../../musica/al-tocar";
@@ -63,5 +63,5 @@ export function empezar(v: Vestibulo, id: string, fragmento: string): void {
   // hay vista ni botón, y no suena nada.
   acompanarAlTocar(seEstaMirando, { mira: true });
   // El contador va aparte y después, como en las demás páginas.
-  void cargaOpcional(import("../../analytics").then(countVisits));
+  void cargaOpcional(import("../../analytics").then((m) => ENABLED ? countVisits(m) : m.countVisits()));
 }

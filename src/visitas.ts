@@ -1,7 +1,8 @@
 import type { PropsDe } from "../workers/enlaces/src/conteo";
 
 // Solo después del servicio y de publicar los Términos fechados en ambos idiomas.
-const ENABLED = false;
+// Las entradas consultan esta constante para que el sitio apagado no incluya el contador.
+export const ENABLED = false;
 const LAST_VISIT = "tinkazo.visita";
 type Visit = PropsDe<"visita">;
 
