@@ -7,7 +7,7 @@ import { t } from "../i18n";
  * - antes del resultado se elige y se cambia, también mientras llega el número;
  * - mientras corre el show el selector está apagado y dice por qué;
  * - con el resultado puesto, un toque en un juego lo vuelve a mostrar con ese juego (y nada más);
- * - sellar en el ensayo no pide la pantalla completa ni abre la espera en grande (en un sorteo de verdad, sí).
+ * - sellar en el ensayo pide la pantalla completa en el toque, igual que un sorteo de verdad (`freeze-practica-grande.test.ts` mira el resto).
  */
 
 const h = vi.hoisted(() => ({ ensayo: false, pedir: vi.fn(), nombres: ["Ana", "Beto"], juegos: [] as { game: string; fits: boolean }[], pedidos: [] as unknown[][] }));
@@ -261,14 +261,14 @@ describe("el selector de juegos", () => {
 });
 
 describe("sellar en el ensayo", () => {
-  it("no pide la pantalla completa ni deja la espera en grande pedida", async () => {
+  it("pide la pantalla completa en el clic, como un sorteo de verdad", async () => {
     h.ensayo = true;
     const { freeze } = await import("./freeze");
     await freeze().catch(() => undefined);
-    expect(h.pedir).not.toHaveBeenCalled();
+    expect(h.pedir).toHaveBeenCalledTimes(1);
   });
 
-  it("en un sorteo de verdad sí la pide, en el clic", async () => {
+  it("en un sorteo de verdad la pide, en el clic", async () => {
     h.ensayo = false;
     const { freeze } = await import("./freeze");
     await freeze().catch(() => undefined);

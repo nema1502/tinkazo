@@ -40,7 +40,7 @@
  *    se abre igual y no cuenta como que la persona la soltó;
  *  - lo que la persona suelta (Escape, salir de la pantalla completa, "Volver a la página") no se vuelve a forzar en la
  *    sesión, y "Mostrar la espera en grande" lo vuelve a permitir;
- *  - el ensayo NO abre la espera en grande ni pide la pantalla completa al sellar (se prueba en la página, con el selector a mano), y sus chips de CSV y Luma no quedan a la vista (no hacen nada);
+ *  - el ensayo hace lo mismo: sellar pide la pantalla completa y abre la espera en grande, con el cartel de que es un ejemplo, y sus chips de CSV y Luma no quedan a la vista (no hacen nada);
  *  - un enlace de prueba (`?lead=`) no fuerza nada.
  *
  * Y dos casos más, en la primera pantalla:
@@ -65,7 +65,8 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import jsQR from "jsqr";
-import { launch, sleep } from "./lib/browser.mjs";
+import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
+import { comprobarOrigenes } from "./lib/origenes-espera.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -372,26 +373,42 @@ const INSTRUMENTO = (modo) => `(() => {
   };
 })()`;
 
-/** La herramienta en modo libre, con la lista de ejemplo cargada y sin sellar. `url` lleva los parámetros que no son de prueba. */
-async function abrirSinSellar(browser, v, { modo = "normal", url = "?lead=40&pace=rapido&grande=1", ensayo = false } = {}) {
-  const page = await browser.open("about:blank");
-  await page.send("Emulation.setDeviceMetricsOverride", { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: v.celular, screenWidth: v.w, screenHeight: v.h });
-  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO(modo) });
-  await page.send("Page.navigate", { url: `${base}/${url}${url.includes("?") ? "&" : "?"}theme=${tema}&lang=${lang}&red=prueba#sortear` });
-  await page.waitFor("document.readyState === 'complete'", 20000);
-  await sleep(900);
-  if (ensayo) {
-    await clicReal(page, "#btn-ensayo");
-    await page.waitFor("document.body.dataset.ensayo === '1'", 8000);
-    await sleep(400);
-    return page;
-  }
+/** La lista de ejemplo del modo libre, lista para sellar. */
+async function cargarEnModoLibre(page) {
   // Sin cuenta, el botón de sellar queda con aria-disabled detrás de la puerta: el modo libre arma el mismo flujo.
   await page.eval(
     "document.querySelector('#sec-participants .body').classList.remove('locked'); (() => { const s = document.getElementById('btn-freeze'); s.removeAttribute('aria-disabled'); s.dataset.i = 'freeze'; s.textContent = new URLSearchParams(location.search).get('lang') === 'en' ? 'Seal the list' : 'Sellar la lista'; })(); document.getElementById('gate').style.display = 'none'; document.getElementById('primera-vez')?.style.setProperty('display', 'none'); true",
   );
   await page.eval("document.getElementById('btn-sample').click(); true");
   await sleep(500);
+}
+
+/** La herramienta en modo libre, con la lista de ejemplo cargada y sin sellar. `url` lleva los parámetros que no son de prueba. */
+async function abrirSinSellar(browser, v, { modo = "normal", url = "?lead=40&pace=rapido&grande=1", ensayo = false } = {}) {
+  const page = await browser.open("about:blank");
+  await page.send("Emulation.setDeviceMetricsOverride", { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: v.celular, screenWidth: v.w, screenHeight: v.h });
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO(modo) });
+  await page.send("Page.navigate", { url: `${base}/${url}${url.includes("?") ? "&" : "?"}theme=${tema}&lang=${lang}&red=prueba#sortear` });
+  // La página en blanco de la que se sale también está completa: hay que esperar a la que se pidió.
+  await page.waitFor("document.readyState === 'complete' && document.getElementById('btn-ensayo')", 20000);
+  await sleep(900);
+  if (ensayo) {
+    check(`${v.etiqueta} · antes del ensayo se puede elegir archivo y abrir Luma`, await enLaPagina(page, comprobarOrigenes, false));
+    if (await page.eval("document.body.hasAttribute('data-mundo-vivo')")) {
+      await page.waitFor("!document.querySelector('#mundo-gente[open]')", 3000);
+      // En el celular las ventanas suben desde abajo: esperar a que el botón esté quieto para el clic real.
+      const abierta = (id) => page.waitFor(`document.querySelector('#${id}[open]')?.getAnimations().every(a => a.playState === 'finished')`, 8000);
+      await clicReal(page, "#mundo-abrir-detalles");
+      await abierta("mundo-detalles");
+      await clicReal(page, "#mundo-ver-como");
+      await abierta("mundo-como-se-usa");
+      await clicReal(page, "#mundo-como-ejemplo");
+    } else await clicReal(page, "#btn-ensayo");
+    await page.waitFor("document.body.dataset.ensayo === '1'", 8000);
+    await sleep(400);
+    return page;
+  }
+  await cargarEnModoLibre(page);
   return page;
 }
 
@@ -510,23 +527,47 @@ async function loQueSeSuelta(browser, v) {
   }
 }
 
-/** El ensayo se prueba en la página (4 de noviembre de 2026): sellar no abre la espera en grande ni pide la pantalla completa, y el selector sigue a mano. Sus chips de CSV y Luma no quedan a la vista. */
+/** El ensayo se ve como un sorteo de verdad (25 de diciembre de 2026): sellar pide la pantalla completa y abre la espera en grande, que dice que es un ejemplo. Sus chips de CSV y Luma no quedan a la vista. */
 async function enElEnsayo(browser, v) {
   const quien = `${v.etiqueta} ${tema}`;
   console.log(`\n  ${quien} · el ensayo`);
   const page = await abrirSinSellar(browser, v, { url: "?lang=" + lang, ensayo: true });
   try {
-    const o = JSON.parse(await page.eval("JSON.stringify({ fila: (() => { const e = document.querySelector('.mas-origenes'); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })(), csvOff: document.getElementById('csv').disabled, lumaOff: document.getElementById('csv-luma').disabled })"));
-    check(`${quien} · en el ensayo la lista es de ejemplo: los chips de CSV y Luma no están a la vista`, !o.fila && o.csvOff && o.lumaOff, JSON.stringify(o));
+    check(`${quien} · en el ensayo CSV y Luma están ocultos y sus archivos deshabilitados`, await enLaPagina(page, comprobarOrigenes, true));
     await clicReal(page, "#btn-freeze");
     const sellada = await page.waitFor("getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 15000);
     check(`${quien} · en el ensayo la lista queda sellada`, sellada.ok);
     if (!sellada.ok) return;
-    await sleep(2500);
-    const r = JSON.parse(await page.eval("JSON.stringify({ fs: window.__fs, espera: !!document.querySelector('.espera'), pantalla: !!document.fullscreenElement, selector: !document.getElementById('gamepick').hasAttribute('inert') && !document.getElementById('g-sapo').disabled, aMano: (() => { const b = document.getElementById('btn-espera'); return !!b && getComputedStyle(b).display !== 'none'; })() })"));
-    check(`${quien} · en el ensayo sellar no abre la espera en grande ni pide la pantalla completa`, !r.espera && !r.pantalla && r.fs.length === 0, JSON.stringify(r));
-    check(`${quien} · y el selector de juegos está a mano, con "Mostrar la espera en grande" como opción`, r.selector && r.aMano, JSON.stringify(r));
+    const abrio = await page.waitFor("document.querySelector('.espera')", 15000);
+    const r = JSON.parse(await page.eval("JSON.stringify({ fs: window.__fs, cartel: document.querySelector('.espera .espera-ensayo')?.textContent ?? '', volver: !!document.querySelector('.espera [data-volver]'), juego: !!document.querySelector('.espera [data-juego]') })"));
+    check(`${quien} · en el ensayo sellar pide la pantalla completa una vez, en el clic, y abre la espera en grande`, abrio.ok && r.fs.length === 1 && r.fs[0].evento === "click", JSON.stringify(r));
+    check(`${quien} · y dice que es un ejemplo, con Volver y Cambiar a mano`, /EJEMPLO|EXAMPLE/.test(r.cartel) && r.volver && r.juego, JSON.stringify(r));
     await page.screenshot(join(outDir, `espera-${v.etiqueta}-${tema}-ensayo.png`));
+  } finally {
+    await page.send("Page.close").catch(() => undefined);
+  }
+}
+
+/** Volver en la práctica vale para la práctica: el sorteo que sigue en la misma pestaña se pone en grande igual. */
+async function laPracticaNoApaga(browser, v) {
+  const quien = `${v.etiqueta} ${tema}`;
+  console.log(`\n  ${quien} · salir de la práctica y sortear`);
+  // Con `grande=1` se abre aunque el enlace lleve `lead`, y lo que la persona soltó pesa más: así se ve si pasó de un lado al otro.
+  const page = await abrirSinSellar(browser, v, { ensayo: true });
+  try {
+    await clicReal(page, "#btn-freeze");
+    await page.waitFor("document.querySelector('.espera [data-volver]')", 15000);
+    await clicReal(page, ".espera [data-volver]");
+    const cerro = await page.waitFor("!document.querySelector('.espera')", 4000);
+    await page.eval("window.__deAntes = true; document.getElementById('ens-salir-banda').click(); true");
+    const salio = await page.waitFor("!window.__deAntes && document.readyState === 'complete' && document.body.dataset.ensayo !== '1'", 20000);
+    check(`${quien} · Volver cierra la espera de la práctica, y Salir deja la herramienta`, cerro.ok && salio.ok);
+    await sleep(900);
+    await cargarEnModoLibre(page);
+    await clicReal(page, "#btn-freeze");
+    const abrio = await page.waitFor("document.querySelector('.espera')", 15000);
+    const r = JSON.parse(await page.eval("JSON.stringify({ fs: window.__fs.length, cartel: !!document.querySelector('.espera .espera-ensayo'), grande: sessionStorage.getItem('tinkazo.grande') })"));
+    check(`${quien} · el sorteo que sigue pide la pantalla completa y abre la espera en grande`, abrio.ok && r.fs === 1 && !r.cartel && r.grande === null, JSON.stringify(r));
   } finally {
     await page.send("Page.close").catch(() => undefined);
   }
@@ -561,7 +602,7 @@ try {
   }
   if (conCasos) {
     const v = vistas[0];
-    for (const caso of [sinPantallaCompleta, loQueSeSuelta, enlaceDePrueba]) {
+    for (const caso of [sinPantallaCompleta, loQueSeSuelta, laPracticaNoApaga, enlaceDePrueba]) {
       try {
         await caso(browser, v);
       } catch (e) {

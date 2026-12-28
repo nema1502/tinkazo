@@ -993,6 +993,29 @@ describe("parte 7: nada de lo que había se pierde", () => {
     modulo?.irAlMomento("mesa");
   };
 
+  it.each([
+    ["ensayo", "1"],
+    ["stand", "1"],
+    ["paso", "3"],
+    ["paso", "4"],
+  ])("no ofrece Jugar en celulares en la ficha ni en Con QR con data-%s=%s", async (atributo, valor) => {
+    estado = { ...estado, nombres: 0 };
+    modulo = await montar();
+    const estilos = document.createElement("style");
+    estilos.textContent = leer("src/styles.css");
+    document.head.append(estilos);
+    try {
+      expect(getComputedStyle($("btn-interactivos")).display).not.toBe("none");
+      document.body.dataset[atributo] = valor;
+      $("momento-qr").click();
+      expect.soft(getComputedStyle($("btn-interactivos")).display).toBe("none");
+      expect.soft(seVe("momento-qr-menu-celulares")).toBe(false);
+    } finally {
+      delete document.body.dataset[atributo];
+      estilos.remove();
+    }
+  });
+
   it("Rondas de stand y Jugar en celulares están en Con QR, a la vista con la lista vacía y en Traer más con nombres, y tocan los de siempre", async () => {
     estado = { ...estado, nombres: 0, premios: 1 };
     await preparar();
@@ -1055,8 +1078,8 @@ describe("parte 7: nada de lo que había se pierde", () => {
     for (const id of ["bases-pegar", "rules-pre-text"]) expect($("mas-opciones").contains($(id)), id).toBe(true);
   });
 
-  it("Bases nombra los premios en el orden en que salen, como la espera, cuando está la pantalla del mundo", async () => {
-    for (const [mundo, dice] of [["", "Sorteo de Bici, Termo entre 10 personas. Ganan 2."], ["1", "Sorteo de Termo, Bici entre 10 personas. Ganan 2."]] as const) {
+  it("Bases nombra los premios del 1 para abajo, con la pantalla del mundo y sin ella", async () => {
+    for (const [mundo, dice] of [["", "Sorteo de Bici, Termo entre 10 personas. Ganan 2."], ["1", "Sorteo de Bici, Termo entre 10 personas. Ganan 2."]] as const) {
       await preparar();
       $("rules-pre-row").style.display = "";
       document.body.dataset.mundo = mundo;

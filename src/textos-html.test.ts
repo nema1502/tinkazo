@@ -56,6 +56,14 @@ describe("ponerHtml", () => {
     expect(p.innerHTML).toBe(`Ver <a href="${ENLACES[3]}" target="_blank" rel="noopener">esto</a> y &lt;u&gt;lo <em>otro</em>&lt;/u&gt;.`);
   });
 
+  it("lo que se dice solo al lector de pantalla va adentro del enlace, en su propia marca", () => {
+    const p = document.createElement("p");
+    const texto = `Los <a href="${ENLACES[0]}" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.`;
+    ponerHtml(p, texto);
+    expect(p.innerHTML).toBe(texto);
+    expect(p.querySelector("a > span.sr-only")?.textContent).toBe(" (en otra pestaña)");
+  });
+
   it("una marca de la lista con algo de más, en mayúsculas o con otro destino no es de la lista", () => {
     for (const malo of [
       `<a href="${ENLACES[0]}" onclick="x()">`,

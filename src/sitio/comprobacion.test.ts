@@ -4,12 +4,13 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { textosDeLaPagina } from "../idioma";
+import { TEXTOS_DE_OTRO_SORTEO } from "../otro-sorteo-textos";
 import { cualPremio } from "../premios-vivos/cual";
 import { paginaNueva } from "./en-el-build";
 import { TEXTOS_SITIO } from "./textos";
 
 /** La cara del comprobante y la del evento: solo dibujan lo que la comprobación ya escribió, y un problema nunca parece una fiesta. */
-const es: Record<string, unknown> = { ...T.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_SITIO.en };
+const es: Record<string, unknown> = { ...T.es, ...TEXTOS_DE_OTRO_SORTEO.es, ...TEXTOS_SITIO.es }, en: Record<string, unknown> = { ...T.en, ...TEXTOS_DE_OTRO_SORTEO.en, ...TEXTOS_SITIO.en };
 function abrir(archivo: string): void {
   const html = paginaNueva(archivo, readFileSync(resolve(archivo), "utf8"), {}, es) ?? "";
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -51,6 +52,31 @@ describe("los lugares donde escribe la comprobación", () => {
   });
 });
 
+describe("lo que se lee sin abrir la página en un navegador", () => {
+  /** Lo que dice un resultado: solo puede aparecer después de comprobar. */
+  const RESULTADOS = ["sP1", "sP2", "sP3", "vSealsWhy", "vSealsOnly", "vSealsEjemplo", ...Object.keys(T.es).filter((k) => /^vVerdict|^ev(?:Kicker|Titulo|Detalle)(?!Revisando|Con)/.test(k))];
+
+  it.each(["verificar.html", "evento.html", "c.html"])("%s no trae ninguna frase de resultado, en ninguno de los dos idiomas", (archivo) => {
+    const doc = new DOMParser().parseFromString(paginaNueva(archivo, readFileSync(resolve(archivo), "utf8"), {}, es) ?? "", "text/html");
+    doc.querySelectorAll("script").forEach((x) => x.remove());
+    const dicho = (doc.body.textContent ?? "").replace(/\s+/g, " ");
+    expect(RESULTADOS.length).toBeGreaterThan(10);
+    // Una frase con un hueco se busca por su primer pedazo.
+    const frases = RESULTADOS.flatMap((k) => [es[k], en[k]]).filter((v): v is string => typeof v === "string").map((v) => (v.split("{")[0] ?? "").replace(/\s+/g, " ").trim()).filter((v) => v.length > 12);
+    expect(frases.filter((f) => dicho.includes(f))).toEqual([]);
+    // Ni que esos sorteos se hicieron con Tinkazo, que tampoco se sabe todavía.
+    expect(dicho).not.toMatch(/se hicieron con Tinkazo|were made with Tinkazo/);
+  });
+
+  it("el comprobante dice que falta comprobar, en las tres y en una nota para quien no corre la página", () => {
+    const doc = new DOMParser().parseFromString(paginaNueva("verificar.html", readFileSync(resolve("verificar.html"), "utf8"), {}, es) ?? "", "text/html");
+    expect([...doc.querySelectorAll("#s-pruebas b")].map((b) => b.textContent)).toEqual([es.sP1Aun, es.sP2Aun, es.sP3Aun]);
+    const nota = doc.querySelector("#verdict-detail + noscript");
+    expect([...(nota?.children ?? [])].map((p) => p.textContent)).toEqual([es.sAunNada, en.sAunNada]);
+    expect(doc.getElementById("v-seals-why")?.textContent).toBe("");
+  });
+});
+
 describe("el comprobante", () => {
   beforeAll(async () => {
     abrir("verificar.html");
@@ -59,6 +85,7 @@ describe("el comprobante", () => {
 
   it("mientras se mira, ninguna marca se adelanta", () => {
     expect(pruebas()).toEqual(["working", "working", "working"]);
+    expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1Aun"), tx("sP2Aun"), tx("sP3Aun")]);
     expect(escena()).toBe("working");
   });
 
@@ -67,6 +94,7 @@ describe("el comprobante", () => {
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(1));
     // Las tres marcas también esperan: una verde que después se saca dice dos cosas distintas.
     expect([escena(), pruebas()]).toEqual(["working", ["working", "working", "working"]]);
+    expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1Aun"), tx("sP2Aun"), tx("sP3Aun")]);
     expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     // Llegan, y la misma lista tenía otro sello: el amarillo no pasó antes por la fiesta, y lo dice la marca de la lista.
     llegaronLosSellos(true);
@@ -95,10 +123,10 @@ describe("el comprobante", () => {
 
   it("con todo comprobado hay fiesta, y quien ganó va en oro con su premio", async () => {
     escribir("ok", TODO, ["Ana Vargas"], "Termo");
-    // Los otros sellos no llegan nunca: con el tope, la página se queda con lo comprobado.
+    document.body.dataset.sellos = "mirados";
     await vi.waitFor(() => expect(escena()).toBe("ok"), { timeout: 20_000 });
     expect(pruebas()).toEqual(["ok", "ok", "ok"]);
-    expect($("s-p1").querySelector("b")?.textContent).toBe(tx("sP1"));
+    expect(["s-p1", "s-p2", "s-p3"].map(dice)).toEqual([tx("sP1"), tx("sP2"), tx("sP3")]);
     await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-oro")).toHaveLength(1));
   });
 
@@ -137,6 +165,26 @@ describe("el comprobante", () => {
     await vi.waitFor(() => expect(escena()).toBe("working"));
     expect(pruebas()).toEqual(["working", "working", "working"]);
     expect($("s-rehacer").closest("#verdict")).toBeNull();
+    delete document.body.dataset.sellos;
+  });
+
+  it("si la búsqueda se alarga, marca lo que ya se sabe y no la lista, sin fiesta ni oro", async () => {
+    document.body.dataset.sellos = "vencidos";
+    escribir("working", TODO, ["Ana Vargas"], "Termo", "otroBuscando");
+    await vi.waitFor(() => expect(pruebas()).toEqual(["working", "ok", "ok"]));
+    expect(escena()).toBe("working");
+    expect($("s-rehacer").closest("#verdict")).toBeNull();
+    await vi.waitFor(() => expect(document.querySelectorAll("#s-ganadores .s-alza")).toHaveLength(1));
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
+    delete document.body.dataset.sellos;
+  });
+
+  it("si lo que se cerró dice que no es el primer sorteo, lo cuenta la marca de la lista", async () => {
+    document.body.dataset.sellos = "mirados";
+    escribir("partial", TODO, ["Ana Vargas"], "Termo", "otroNoEsElPrimero");
+    await vi.waitFor(() => expect([escena(), ...pruebas()]).toEqual(["partial", "pending", "ok", "ok"]));
+    expect(dice("s-p1")).toBe(tx("sP1Antes"));
+    expect(document.querySelector("#s-ganadores .s-oro")).toBeNull();
     delete document.body.dataset.sellos;
   });
 

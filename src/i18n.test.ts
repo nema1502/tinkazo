@@ -211,8 +211,8 @@ describe("diccionario", () => {
   });
 
   it("los términos se aceptan al entrar, en una línea con su enlace, y dicen que es gratis y que no es para apuestas (docs/legal.md, medida 5)", () => {
-    expect(T.es.entrarTerminos).toBe('Al entrar aceptás los <a href="/terminos.html">términos</a>.');
-    expect(T.en.entrarTerminos).toBe('By signing in you accept the <a href="/terminos.html">terms</a>.');
+    expect(T.es.entrarTerminos).toBe('Al entrar aceptás los <a href="/terminos.html" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.');
+    expect(T.en.entrarTerminos).toBe('By signing in you accept the <a href="/terminos.html" target="_blank" rel="noopener">terms<span class="sr-only"> (in a new tab)</span></a>.');
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     // En la portada. La ventana de entrar lleva la suya (`src/ingreso/escena/textos.ts`).
     expect(html).toContain(`<p class="hero-terminos" data-i-html="entrarTerminos">${T.es.entrarTerminos}</p>`);
@@ -479,7 +479,7 @@ describe("los juegos interactivos", () => {
       "jiLink", "jiT", "jiB", "jiAbrir", "jiQrSub", "jiCerrarLista", "jiListaCerrada", "jiSellar", "jiAnunciando", "jiPocos",
       "jiErrRonda", "jiResultadoT", "jiRondaEjemplo", "jiPRotulo", "jiPEstadoEntra", "jiPNombreEt", "jiPNombrePh", "jiPNombreBtn",
       "jiPListo", "jiPListaAria", "jiPCerrada", "jiPTarde", "jiPNoGano", "jiPGanadores", "jiPNoSePudo", "jiPFin",
-      "jiPErrLlena", "jiPErrRed", "jiPErrOtro", "jiPNombreMalo", "jiPEjemplo", "jiPErrRepetido", "jiErrNoDisponible",
+      "jiPErrLlena", "jiPErrRed", "jiPErrOtro", "jiPNombreMalo", "jiPEjemplo", "jiPQuienVe", "jiPErrRepetido", "jiErrNoDisponible",
       "jiPMarcaEjemplo", "jiPNombreTope", "jiPNombreAcortado", "jiPNombrePesado",
     ]) {
       expect(typeof T.es[k], `es.${k}`).toBe("string");

@@ -58,14 +58,20 @@ async function archivoDe(dist, ruta) {
  * Las redirecciones de `vercel.json`, una por cada ruta que nombran: `{ estado, destino }` por ruta. Como en Vercel, van antes
  * de buscar el archivo, `permanent: false` contesta 307 y lo que va después del `?` pasa al destino. Se entiende solo lo que
  * usa este `vercel.json`: una parte con nombre que trae su lista (`/:pagina(precios|juegos)`) y que el destino repite, o un
- * archivo que cambió de nombre (`/og-verificar.jpg`, `/blog/luma.jpg`), con su `statusCode`. Lo demás lanza un error, para que nadie confíe en
- * una regla que esta lectura no entiende.
+ * archivo que cambió de nombre (`/og-verificar.jpg`, `/blog/luma.jpg`), con su `statusCode`. Y una que solo saca la barra del final de lo
+ * que hay en una carpeta (`/blog/:entrada/` a `/blog/:entrada`): esa no nombra rutas, y la resuelve `redireccionA` con su `carpeta`.
+ * Lo demás lanza un error, para que nadie confíe en una regla que esta lectura no entiende.
  */
 export function redireccionesDe(vercel) {
   const salida = new Map();
   for (const r of vercel.redirects ?? []) {
     if (/^(?:\/[a-z0-9-]+)+\.[a-z0-9]+$/.test(r.source) && r.statusCode >= 301 && r.statusCode <= 308 && !r.has && !r.missing) {
       if (!salida.has(r.source)) salida.set(r.source, { estado: r.statusCode, destino: r.destination });
+      continue;
+    }
+    const barra = /^((?:\/[a-z0-9-]+)+\/):[A-Za-z0-9_]+\/$/.exec(r.source);
+    if (barra && r.destination === r.source.slice(0, -1) && !r.has && !r.missing && r.statusCode === undefined) {
+      if (!salida.has(r.source)) salida.set(r.source, { estado: r.permanent ? 308 : 307, destino: r.destination, carpeta: barra[1] });
       continue;
     }
     const m = /^\/:([A-Za-z0-9_]+)\(([a-z0-9-]+(?:\|[a-z0-9-]+)*)\)$/.exec(r.source);
@@ -75,6 +81,25 @@ export function redireccionesDe(vercel) {
     }
   }
   return salida;
+}
+
+/** A dónde manda una ruta: `{ estado, destino }`, o `null` si ninguna redirección la toca. */
+export function redireccionA(redirecciones, ruta) {
+  const suya = redirecciones.get(ruta);
+  if (suya && !suya.carpeta) return suya;
+  for (const { estado, carpeta } of redirecciones.values()) {
+    if (carpeta && ruta.startsWith(carpeta) && /^[^/]+\/$/.test(ruta.slice(carpeta.length))) return { estado, destino: ruta.slice(0, -1) };
+  }
+  return null;
+}
+
+/** El destino con lo que traía la dirección después del `?`. Si el destino ya dice algo (`/?lang=en`), eso manda y no se repite. */
+function conLoQueTraia(destino, search) {
+  if (!search) return destino;
+  if (!destino.includes("?")) return destino + search;
+  const [ruta, suyo] = destino.split("?"), todo = new URLSearchParams(suyo);
+  for (const [k, v] of new URLSearchParams(search)) if (!new URLSearchParams(suyo).has(k)) todo.append(k, v);
+  return `${ruta}?${todo}`;
 }
 
 /**
@@ -93,10 +118,10 @@ export async function servirComoVercel({ dist, vercel, puerto = 0, host = "127.0
   const manejar = async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://sitio");
-      const otra = redirecciones.get(url.pathname);
+      const otra = redireccionA(redirecciones, url.pathname);
       if (otra) {
         pedidos.push({ ruta: url.pathname, estado: otra.estado });
-        res.writeHead(otra.estado, { location: url.search ? `${otra.destino}?${url.search.slice(1)}` : otra.destino });
+        res.writeHead(otra.estado, { location: conLoQueTraia(otra.destino, url.search) });
         res.end();
         return;
       }

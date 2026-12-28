@@ -4,6 +4,8 @@
 #vivo#vivo.participa .pv-entrar:disabled { background: var(--vv-suave); color: var(--vv-tinta); box-shadow: 0 7px 0 var(--vv-canto); cursor: progress; }
 #vivo#vivo.participa a.vv-tecla { text-decoration: none; }
 #vivo.participa .pv-ejemplo { max-width: none; margin-top: auto; padding-top: 14px; color: var(--vv-tinta); font-size: 16px; }
+/* Quién va a ver el nombre, antes del botón: chico y pegado al campo, para que la tecla siga a la vista con el teclado abierto. */
+#vivo.participa .pv-quien-ve { max-width: none; color: var(--vv-tinta); font-size: 16px; line-height: 1.25; }
 #vivo.participa .jv-soy-lugar > .jv-soy .jv-soy-linea { padding: 9px 13px 10px; border-radius: 13px; background: var(--vv-base); }
 
 /* La espera: uno adelante, y la gente que llega atrás. Lo que se lee termina donde empieza el pie: si no entra, se desplaza entero. */
@@ -64,6 +66,14 @@
   /* Quiénes son van al costado, donde estaba el dibujo: se ven apenas se abre y nada cambia de lugar. */
   #vivo.participa .pv-lista > ol { position: absolute; top: calc(max(8px, env(safe-area-inset-top, 0px)) + 54px); right: max(18px, env(safe-area-inset-right, 0px)); bottom: 66px; left: 60%; grid-auto-rows: max-content; align-content: start; margin: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #5a4c74 transparent; }
   #vivo.participa .pv-ejemplo { margin-top: 0; }
+}
+/* Con poca pantalla, el aviso le saca lugar al aire y no a la tecla: con el teclado abierto en un celular de 320 px se sigue viendo entera. */
+@media (max-height: 600px) {
+  #vivo#vivo.participa[data-cara="quien"] > .jv-cuerpo { gap: 10px; padding-top: calc(max(8px, env(safe-area-inset-top, 0px)) + 54px); }
+  #vivo#vivo.participa .jv-soy { gap: 10px; }
+  #vivo.participa .vv-campo { height: 66px; }
+  #vivo.participa .vv-campo .vv-fig { width: 62px; height: 62px; }
+  #vivo#vivo.participa .pv-entrar { min-height: 56px; }
 }
 /* Con el zoom al 200 % en un celular lo que se lee ocupa todo el lugar: atrás no queda ninguna cara. */
 @media (max-width: 260px) {

@@ -84,7 +84,7 @@ describe("una dirección con nombre", () => {
   it("lo que alguien escribe para comprobar abre donde se pega el enlace, como en la redirección", async () => {
     const { redirects } = JSON.parse(readFileSync("vercel.json", "utf8")) as { redirects: { source: string; destination: string }[] };
     const van = redirects.filter((r) => r.destination === "/sorteo-verificable.html").flatMap((r) => /\(([^)]*)\)/.exec(r.source)?.[1]?.split("|") ?? []);
-    expect(van).toEqual(["comprobar", "comprobante", "verificacion"]);
+    expect(van).toEqual(["comprobar", "comprobante", "verificacion", "verify"]);
     for (const p of [...van.map((x) => `/${x}/`), "/Comprobar", "/VERIFICACI%C3%93N"]) {
       await abrirEn(p, "?lang=en");
       expect(idas, p).toEqual(["/sorteo-verificable.html?lang=en"]);

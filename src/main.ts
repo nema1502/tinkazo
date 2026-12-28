@@ -651,6 +651,8 @@ const GAMES: readonly Game[] = [...new Set<Game>(["race", "chovena", "trompo", "
 const elDeLaDemo = (mode: string): Game => demoQueAbre(GAMES.find((g) => g === mode) ?? "race", params, location.hostname);
 
 async function autoDemo(mode: string): Promise<void> {
+  // Con un ritmo para escuchar, primero un toque: sin él un iPhone no lo deja sonar.
+  if (params.has("ritmo")) await cargaOpcional(import("./ritmos/en-el-juego").then((m) => m.esperarElToque()));
   // `?n=N` (de 2 a 2000) arma la lista de ejemplo con esa cantidad de personas, para mirar la espera y los juegos con
   // listas chicas y grandes sin cuenta. Sin `?n=`, o con uno que no sirve, la lista es la de siempre.
   const cantidad = cantidadDeLaDemo(params.get("n"));
@@ -676,7 +678,8 @@ async function autoDemo(mode: string): Promise<void> {
   await freeze();
   soltarLaTecla(refreshFreezeLabel);
   setGame(elDeLaDemo(mode));
-  // La ronda objetivo todavía no existe: esperar la cuenta regresiva.
+  // La ronda objetivo todavía no existe: esperar la cuenta regresiva. Con la espera en grande abierta lo lanza ella, unos segundos
+  // antes, y este `draw` no hace nada. Si la cerraron, sale de acá.
   while (secondsToRound() > 0) await new Promise((r) => setTimeout(r, 250));
   await draw();
 }

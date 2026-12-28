@@ -1,0 +1,88 @@
+import { RITMOS, type RitmoId } from "../ritmos/elegidos";
+import { RITMOS_ESCUCHA, texto, type ClaveEscucha, type IdiomaEscucha } from "./escucha-textos";
+
+/**
+ * El registro de escucha de los ocho ritmos: un voto por ritmo, a favor o en contra, por qué y cuándo. Vive en este navegador, nada más lo
+ * lee, y sale en un mensaje que manda la persona. Sin nombres: el voto es de quien tiene el aparato en la mano, y si cambia de idea vale el último.
+ */
+
+/** Por qué alguien dice que un ritmo no va. Es opcional, y se elige con un toque, no se escribe. */
+export const MOTIVOS = { otro: "motivoOtro", rapido: "motivoRapido", lento: "motivoLento", melodia: "motivoMelodia", instrumento: "motivoInstrumento", parlante: "motivoParlante", cosa: "motivoCosa" } as const satisfies Record<string, ClaveEscucha>;
+export type Motivo = keyof typeof MOTIVOS;
+
+export interface VotoDeRitmo {
+  readonly ritmo: RitmoId;
+  readonly va: boolean;
+  readonly motivo?: Motivo;
+  /** La hora del voto, como la guarda `Date.toISOString`. */
+  readonly cuando: string;
+  /** Ya salió en un mensaje. */
+  readonly mandado?: true;
+  /** Qué versión del ritmo se escuchó. Sin nada, la primera. */
+  readonly version?: number;
+}
+
+/** Los ritmos que se hicieron de nuevo, con su versión de hoy. El voto por una anterior no dice nada de la que suena ahora. */
+export const VERSIONES: Readonly<Partial<Record<RitmoId, number>>> = { caporal: 2, morenada: 2 };
+
+/** Un voto por el ritmo tal como suena hoy. */
+export const votoNuevo = (ritmo: RitmoId, va: boolean, cuando: string): VotoDeRitmo => ({ ritmo, va, cuando, ...(VERSIONES[ritmo] ? { version: VERSIONES[ritmo] } : {}) });
+
+const esDeHoy = (v: VotoDeRitmo): boolean => (v.version ?? 1) === (VERSIONES[v.ritmo] ?? 1);
+
+const CLAVE = "tinkazo.escucha.ritmos";
+
+const esVoto = (x: unknown): x is VotoDeRitmo => {
+  if (!x || typeof x !== "object") return false;
+  const v = x as Record<string, unknown>;
+  return (RITMOS as readonly unknown[]).includes(v["ritmo"]) && typeof v["va"] === "boolean" && typeof v["cuando"] === "string" && !Number.isNaN(Date.parse(v["cuando"])) && (v["motivo"] === undefined || Object.prototype.hasOwnProperty.call(MOTIVOS, String(v["motivo"])));
+};
+
+/** Los votos con uno más, que reemplaza al que ese ritmo tenía. */
+export const conVoto = (votos: readonly VotoDeRitmo[], voto: VotoDeRitmo): VotoDeRitmo[] => [...votos.filter((v) => v.ritmo !== voto.ritmo), voto];
+
+/** Todo lo guardado con forma de voto, uno por ritmo, también por una versión anterior. */
+function leerTodo(almacen: Storage | null): VotoDeRitmo[] {
+  try {
+    const x = JSON.parse(almacen?.getItem(CLAVE) ?? "[]") as unknown;
+    return Array.isArray(x) ? x.filter(esVoto).reduce<VotoDeRitmo[]>(conVoto, []) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Los votos guardados que valen hoy. Lo que no tiene forma de voto, y lo que se votó por una versión anterior, no cuenta. */
+export const leerRegistro = (almacen: Storage | null): VotoDeRitmo[] => leerTodo(almacen).filter(esDeHoy);
+
+/** Los ritmos que esta persona votó antes de que se hicieran de nuevo, y todavía no volvió a votar. */
+export const porVolverAVotar = (almacen: Storage | null): RitmoId[] => leerTodo(almacen).filter((v) => !esDeHoy(v)).map((v) => v.ritmo);
+
+/**
+ * Guarda los votos. `false` si este navegador no deja: siguen mientras la página esté abierta. El voto por una versión anterior queda
+ * hasta que ese ritmo se vuelve a votar: así la página lo sigue pidiendo aunque se cierre.
+ */
+export function guardarRegistro(almacen: Storage | null, votos: readonly VotoDeRitmo[]): boolean {
+  try {
+    if (!almacen) return false;
+    const viejos = leerTodo(almacen).filter((v) => !esDeHoy(v) && !votos.some((x) => x.ritmo === v.ritmo));
+    almacen.setItem(CLAVE, JSON.stringify([...viejos, ...votos]));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** El motivo que se elige después de un "no va" se suma a ese voto. */
+export const conMotivo = (votos: readonly VotoDeRitmo[], ritmo: RitmoId, motivo: Motivo): VotoDeRitmo[] => votos.map((v) => (v.ritmo === ritmo && !v.va ? { ...v, motivo } : v));
+
+const dos = (n: number): string => String(n).padStart(2, "0");
+/** El día y la hora del aparato: `2027-01-05 10:32`. */
+export const fechaDe = (d: Date): string => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())} ${dos(d.getHours())}:${dos(d.getMinutes())}`;
+
+/** El mensaje que se manda: un renglón por ritmo votado, con su motivo, y los que faltan. El de un ritmo que se hizo de nuevo dice que es por ese. */
+export function registroEnTexto(votos: readonly VotoDeRitmo[], lang: IdiomaEscucha, ahora: Date): string {
+  const t = (c: ClaveEscucha): string => texto(lang, c), nombre = (r: RitmoId): string => RITMOS_ESCUCHA[r].nombre;
+  const faltan = RITMOS.filter((r) => !votos.some((v) => v.ritmo === r));
+  const uno = RITMOS.flatMap((r) => votos.filter((v) => v.ritmo === r).map((v) => `${nombre(r)}${VERSIONES[r] ? `, ${t("registroVersionNueva")}` : ""}: ${t(v.va ? "ritmoVa" : "ritmoNoVa")}${v.motivo ? ` (${t(MOTIVOS[v.motivo]).toLowerCase()})` : ""}`));
+  return [`${t("registroTitulo")}, ${fechaDe(ahora)}`, "", ...uno, ...(faltan.length ? [`${t("registroSinVotar")}: ${faltan.map(nombre).join(", ")}`] : [])].join("\n");
+}

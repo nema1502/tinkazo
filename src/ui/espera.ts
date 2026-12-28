@@ -32,7 +32,7 @@ import { registrarVistasPrevias } from "./vistas-previas";
 import { sorteoDeCampana } from "./sorteo-de-campana";
 import { NUMERO_TARDA } from "./numero-tarda";
 import { PASE_SALIDA_MS, pasoDelPase } from "./espera-pase";
-import { premiosEnLaEspera, seCuentaComoSalen } from "./orden-de-premios";
+import { premiosEnLaEspera } from "./orden-de-premios";
 
 /**
  * La espera en grande: los segundos entre sellar y poder sortear, puestos en
@@ -581,8 +581,8 @@ async function pedirLaNoche(): Promise<{ existe: boolean; enlace: Promise<string
   }
 }
 
-/** Con la pantalla del mundo los premios se cuentan en el orden en que salen, como en la escena. Sin ella, el texto sellado tal cual. */
-const premioALaVista = (f: Frozen): string => (seCuentaComoSalen(f) ? premiosEnLaEspera(f.prize, T[getLang()].losPremios) : f.prize);
+/** Los premios en el orden en que salen y sin números: el mayor, al final. */
+const premioALaVista = (f: Frozen): string => premiosEnLaEspera(f.prize, T[getLang()].losPremios);
 
 /**
  * Abre la espera en grande. `segundos` es la misma cuenta del botón de sortear.
@@ -623,8 +623,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
     (hayModoOficial && network.name === "testnet" ? `<span class="espera-prueba">${esc(t("netTest"))}</span>` : "") +
     `<div class="espera-top-acc">${juegoHtml(juegos, "barra")}<button class="ghost" type="button" data-volver data-ico="volver" data-i-aria="espVolver" aria-label="${esc(t("espVolver"))}"><span class="espera-volver-largo" data-i="espVolver">${esc(t("espVolver"))}</span><span class="espera-volver-corto" data-i="espVolverCorto">${esc(t("espVolverCorto"))}</span></button></div>` +
     `</div>` +
-    // En el ensayo también se ve que no se graba, como en el estadio (ensayo.ts).
-    (enEnsayo() ? `<p class="espera-ensayo">${esc(t("ensEstadio"))}</p>` : "") +
+    // En la práctica también se ve que no se graba, como en el estadio (ensayo.ts).
+    (enEnsayo() || document.body.dataset.demo === "1" ? `<p class="espera-ensayo">${esc(t("ensEstadio"))}</p>` : "") +
     (f.prize
       ? orden
         ? `<p class="espera-premio">${esc(t("cortinaSeOrden"))}</p>`
@@ -1173,8 +1173,8 @@ export function mostrarEspera(segundos: () => number, sorteo: Sorteo): boolean {
   /** Lo que se ve mientras llega el número: lo mismo que la cortina del sorteo. La grabación va aparte y no se espera. */
   const sortear = (): void => {
     pasar("sorteando", mientrasLlega());
-    // En la demo el sorteo lo lanza la propia demo: apretarlo acá sortearía dos veces.
-    if (document.body.dataset.demo !== "1") sorteo.sortear();
+    // También en la demo: cuando ella va a lanzarlo, ve que ya está en marcha y no sortea dos veces (`draw.ts`).
+    sorteo.sortear();
   };
 
   /** Una sola acción, grande: lanzar el sorteo o reintentarlo. Con el foco, para seguir con Enter. */

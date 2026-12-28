@@ -129,6 +129,14 @@ describe("Gobernador", () => {
     expect(correr(gob("alta"), [...iguales(30 + 48, 33.4), ...iguales(48, 16.7), ...iguales(48, 33.4)])).toEqual(["media", "baja"]);
   });
 
+  it("tolera hasta un cuarto de cuadros perdidos, pero con 14 de 48 baja aunque antes fuera parejo", () => {
+    const ventana = (perdidos: number) => [...iguales(48 - perdidos, 33.4), ...iguales(perdidos, 66.8)];
+    const inicio = iguales(30, 33.4);
+    expect(correr(gob("media"), [...inicio, ...ventana(1), ...ventana(12)])).toEqual([]);
+    expect(correr(gob("media"), [...inicio, ...ventana(14)])).toEqual(["baja"]);
+    expect(correr(gob("alta"), [...inicio, ...ventana(0), ...ventana(14)])).toEqual(["media", "baja"]);
+  });
+
   it("con cuatro de cada diez cuadros perdidos (66,8 ms) no es un aparato de 30 que anda bien: baja", () => {
     expect(correr(gob("media"), Array.from({ length: 500 }, (_, i) => (i % 5 < 3 ? 33.4 : 66.8)))).toEqual(["baja"]);
   });

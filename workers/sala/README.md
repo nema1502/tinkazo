@@ -50,7 +50,9 @@ Además del stand, la misma sala sirve para que la gente viva el sorteo desde su
 
 Mensajes nuevos del socket hacia la pantalla: `{"t":"ronda","r","randomness","listHash","k"}` (la pantalla la volvió a compartir) y `{"t":"lista-cerrada"}`. Al presentarse, el `listo` trae además `estado` y `ronda`, así que la pantalla que se recarga se pone al día sin pedir nada más.
 
-La privacidad no cambia: este servicio sigue sin poder leer nombres (solo bytes cifrados), y la ronda compartida no publica la lista: la huella y el número alcanzan para que cada celular, que ya descifró la lista con la clave del QR, calcule los ganadores con el mismo `select` del protocolo y vea si le tocó. La lista del celular tiene que ser exactamente la que se selló: si la huella no cuadra, la vista no afirma nada.
+**Cada celular con el enlace completo del QR puede leer la lista de nombres**, no solo el suyo. El servicio recibe nombres cifrados y no tiene la clave. Quien recibe el enlace, en cambio, recibe también la clave después del `#` y puede descifrar los nombres que devuelve `/vivo`. Cerrar las inscripciones no impide consultar la lista mientras exista la sala. Conviene usar un apodo si no se quiere compartir el nombre y no reenviar el enlace fuera del grupo.
+
+La ronda compartida no incluye la lista. Con la huella, el número y la lista que descifró, cada celular calcula los ganadores con el mismo `select` del protocolo. Si la huella de la lista no coincide con la sellada, la vista no afirma que haya ganado nadie.
 
 
 ### El personaje de quien se anota
@@ -1104,7 +1106,14 @@ Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabec
 
 Corre con `wrangler dev` y entra en el plan gratis: Durable Objects con SQLite (100.000 pedidos, 5 millones de filas leídas y 100.000 escritas por día en la cuenta; 13.000 GB-s de duración). Con WebSocket con hibernación un socket quieto no cobra tiempo; los mensajes entrantes cuentan 20 a 1 contra los pedidos, y los salientes no se cobran.
 
-Cuentas de una feria (estimaciones, no medidas): 300 nombres son unos 300 pedidos más la pantalla. La consulta de respaldo (cada 3 s) solo corre mientras el socket está caído: una pantalla con el socket caído 1 hora son 1.200 pedidos. **Lo que sí hay que decidir:** un pedido rechazado también cuenta, y un abuso con scripts podría gastar el mismo cupo que abre los comprobantes. Antes de usarlo en un evento: Workers Paid (US$5 por mes) o una regla de límite delante de `s.tinkazo.app`. **Nada de esto pide el plan de US$5 para probarse.**
+Cuentas de una feria (estimaciones, no medidas):
+
+- **Altas y pantalla.** Anotar 300 nombres lleva unos 600 pedidos, más los de la pantalla: el celular escribe desde `tinkazo.app` a otro origen, así que el navegador pregunta antes con un `OPTIONS`, que también cuenta. Si la pantalla pierde el socket, consulta cada 3 s: una hora sin conexión al socket suma unos 1.200 pedidos de respaldo.
+- **Celulares en una ronda interactiva.** Cada celular con la página a la vista consulta `/vivo` cada 3 s hasta recibir la ronda, aunque el socket de la pantalla funcione. El sondeo se pausa al ocultar la página y se espacia si hay errores. Para estimar los pedidos, multiplicá los celulares por los minutos a la vista y por 20 pedidos por minuto. Cada consulta también lee todos los números de la lista (`ns`, en `vivo()`), una fila por persona anotada: para estimar las filas leídas, multiplicá esos pedidos por las personas anotadas.
+- **Lo primero que se llena son las filas leídas.** 300 celulares hacen 6.000 consultas por minuto, y con 300 personas anotadas son 1,8 millones de filas leídas por minuto: los 5 millones del día se terminan en menos de 3 minutos, y 10 minutos piden 18 millones. Con 150 celulares y 150 personas, 10 minutos son 4,5 millones: casi todo el día. Una ronda más grande que esa necesita Workers Paid.
+- **Los pedidos vienen después.** Esos 300 celulares durante 10 minutos hacen unos 60.000 pedidos solo a `/vivo`. Con las 300 altas son unos 60.600, sin contar la pantalla ni las cargas de página. En 20 minutos, el sondeo solo ya sumaría 120.000: supera los 100.000 pedidos diarios que la cuenta comparte con los enlaces de los comprobantes.
+
+**Lo que sí hay que decidir:** un pedido rechazado también cuenta, y un abuso con scripts podría gastar el mismo cupo que abre los comprobantes. Antes de usarlo en un evento: Workers Paid (US$5 por mes) o una regla de límite delante de `s.tinkazo.app`. **Nada de esto pide el plan de US$5 para probarse.**
 
 ## Probar
 

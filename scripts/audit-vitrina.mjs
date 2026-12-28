@@ -232,7 +232,8 @@ try {
 
   console.log("\nel toque de verdad, en el ejemplo");
   await p.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  await p.send("Page.navigate", { url: `${base}/?vitrina=1&motor=3d&auditar=vitrina&lang=es&theme=dark&toque=1` });
+  // Con `grande=0`: mira el paso de la página, y la espera en grande lanzaría el sorteo sola antes de que nazca el botón.
+  await p.send("Page.navigate", { url: `${base}/?vitrina=1&motor=3d&auditar=vitrina&lang=es&theme=dark&toque=1&grande=0` });
   await p.waitFor("document.readyState === 'complete' && document.querySelector('.hero [data-entrar-ensayo]')", 30_000);
   await sleep(1000);
   await p.eval("document.querySelector('.hero [data-entrar-ensayo]').click()");

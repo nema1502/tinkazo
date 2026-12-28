@@ -19,7 +19,8 @@ export const ENLACES: readonly string[] = [
 /** Cada marca como se escribe en un texto, con el elemento que pone y sus atributos. */
 const MARCAS = new Map<string, readonly [string, ...(readonly [string, string])[]]>();
 for (const m of ["b", "strong", "em"]) MARCAS.set(`<${m}>`, [m]);
-for (const c of ["hl", "hl-t"]) MARCAS.set(`<span class="${c}">`, ["span", ["class", c]]);
+// `sr-only` es lo que se dice solo al lector de pantalla: que un enlace abre en otra pestaña.
+for (const c of ["hl", "hl-t", "sr-only"]) MARCAS.set(`<span class="${c}">`, ["span", ["class", c]]);
 for (const e of ENLACES) {
   MARCAS.set(`<a href="${e}">`, ["a", ["href", e]]);
   MARCAS.set(`<a href="${e}" target="_blank" rel="noopener">`, ["a", ["href", e], ["target", "_blank"], ["rel", "noopener"]]);

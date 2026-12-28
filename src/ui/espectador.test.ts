@@ -248,18 +248,10 @@ describe("la espera del espectador", () => {
     expect(h.fetchRound).not.toHaveBeenCalled();
   });
 
-  it("con varios premios los dice en el orden en que salen, como la sala con la pantalla del mundo", () => {
+  it("con varios premios los dice en el orden en que salen, como la sala: el mayor al final", () => {
     const z = "1.er premio: Bici, 2.º premio: Termo";
     abrir(datos({ w: 2, z }));
-    expect(capa().querySelector(".espera-premio b")?.textContent).toBe(z);
-    capa().remove();
-    document.body.dataset.mundo = "1";
-    try {
-      abrir(datos({ w: 2, z }));
-      expect(capa().querySelector(".espera-premio b")?.textContent).toBe("Termo y Bici");
-    } finally {
-      delete document.body.dataset.mundo;
-    }
+    expect(capa().querySelector(".espera-premio b")?.textContent).toBe("Termo y Bici");
   });
 
   it("al nacer la ronda trae el número él mismo, lo verifica y lanza el show con los mismos ganadores que la sala", async () => {
@@ -851,6 +843,17 @@ describe("la vista del participante", () => {
   /** El formulario de nombre, mientras está. */
   const input = (): HTMLInputElement => vista().querySelector<HTMLInputElement>(".ji-p-nombre") as HTMLInputElement;
   const botonSumarme = (): HTMLButtonElement => vista().querySelector<HTMLButtonElement>(".ji-p-sumarse") as HTMLButtonElement;
+
+  it.each([
+    ["es", "Las demás personas de la sala verán tu nombre en sus celulares."],
+    ["en", "Everyone else in the room will see your name on their phones."],
+  ] as const)("avisa quién verá el nombre antes de sumarse (%s)", (lang, texto) => {
+    abrirParticipante(PARTICIPANTE, lang);
+    const aviso = document.getElementById(input().getAttribute("aria-describedby") ?? "");
+    expect(aviso?.textContent).toBe(texto);
+    expect(aviso?.closest("[hidden]")).toBeNull();
+    expect(aviso?.nextElementSibling).toBe(botonSumarme());
+  });
 
   it("abre con el rótulo de participante y sigue la sala por /vivo, sin token", () => {
     abrirParticipante(PARTICIPANTE, "es");

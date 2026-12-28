@@ -14,7 +14,7 @@ import { crearPremio } from "../premios/premios";
 import { ADELANTE, crearBrillos, crearFocos, crearGradas, crearHaces, crearPapeles, crearPisadas, crearSol, crearTarima, gemela } from "./cosas";
 import { lugarPorDefecto, type MedioDelMundo } from "./lugares";
 import { buscarAltura, HASTA_CUANTOS } from "./mirada";
-import { alcanza, aLasGradas, aparece, BAJO, brazosCerrados, dejaLoSuyo, escalonesDe, gestoDe, llegada, llegaQuienGana, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, separaDe, suave, subeLaTarima, subenLasGradas, tomaDe, viaje, type Lugar, type Podio } from "./pasos";
+import { alcanza, aLasGradas, aparece, BAJO, brazosCerrados, dejaLoSuyo, escalonesDe, gestoDe, llegada, llegaQuienGana, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, separaDe, suave, subeLaTarima, subenLasGradas, tardaEnSubir, tomaDe, viaje, type Lugar, type Podio } from "./pasos";
 import type { Encuadre, EnPantalla, QuienFesteja } from "./puente";
 import { tribunaDe, type Tribuna } from "./tribuna";
 
@@ -438,7 +438,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     }
     para = clave;
     ultimas.length = 0;
-    gradas?.poner([...escalonesDe(festejan.map((f) => f.podio), porFilaDe(festejan.length, parado)), ...tribuna.gradas]);
+    gradas?.poner([...escalonesDe(festejan.map((f) => f.podio)), ...tribuna.gradas]);
     for (let i = 0; i < (gente?.cuantos ?? 0); i++) gente?.poner(i, 0, 0, 0, 0, 0);
     return tribuna;
   };
@@ -495,7 +495,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     cabezas = [];
     const mide = enLaMano(festejan.length, separa), juntos = festejan.length > 1 && separa <= SEPARA;
     festejan.forEach((f, i) => {
-      const tarde = desdeLaFiesta ? 0 : Math.min(i, 6) * 0.12, t = desdeLaFiesta ? tau + PASOS.baila + 0.2 : tau, p = pasoDeQuienGana(t, f.de, f.podio, tarde, f.lado), k = suave(Math.max(0, Math.min(1, t / PASOS.cae))), tam = (f.de.tam + (1 - f.de.tam) * k) * (f.nuevo ? llegaQuienGana(t) : 1);
+      const tarde = desdeLaFiesta ? 0 : tardaEnSubir(i, festejan.length), t = desdeLaFiesta ? tau + PASOS.baila + 0.2 : tau, p = pasoDeQuienGana(t, f.de, f.podio, tarde, f.lado), k = suave(Math.max(0, Math.min(1, (t - tarde) / PASOS.cae))), tam = (f.de.tam + (1 - f.de.tam) * k) * (f.nuevo ? llegaQuienGana(t - tarde) : 1);
       quienes?.poner(i, p.x, p.y, p.z, p.giro, tam);
       cabezas[i] = new Vector3(p.x, p.y + GORRO * tam, p.z);
       if (quienes) posar(quienes, p.pose, t, i, { ...(p.desde ? { desde: p.desde } : {}), ...(p.k === undefined ? {} : { k: p.k }), lado: DE_UN_LADO, arregla: f.premio && p.pose === "gana" ? alRecibirlo(p.peso, juntos) : undefined });
@@ -530,7 +530,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     // El premio brilla desde que cae, y de golpe cuando llega a la mano.
     brillos?.poner(festejan.flatMap((f, i) => {
       if (!f.premio?.malla.visible) return [];
-      const { x, y, z } = f.premio.malla.position, t = desdeLaFiesta ? 9 : tau - Math.min(i, 6) * 0.12 - PASOS.ataja;
+      const { x, y, z } = f.premio.malla.position, t = desdeLaFiesta ? 9 : tau - tardaEnSubir(i, festejan.length) - PASOS.ataja;
       return [{ x, y: y + 17 * mide, z, mide: 34 * mide * (1 + 0.5 * Math.max(0, 1 - Math.abs(t - 0.08) / 0.3)), fuerza: suave(Math.max(0, Math.min(1, (t + 0.3) / 0.3))) }];
     }), tau);
     quienes.fin();

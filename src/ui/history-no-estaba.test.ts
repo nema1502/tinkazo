@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLang } from "../i18n";
 import { anotarQuienNoEsta, remember, renderHistory, toCsv, type Entry } from "./history";
 
+const comparte = vi.hoisted(() => vi.fn());
+vi.mock("./compartir", () => ({ compartirEvento: () => undefined, compartirSorteo: (...a: unknown[]) => comparte(...a) }));
+
 /** Quien ganó y no estaba queda dicho al lado de su nombre en Mis sorteos, también después de cerrar la pestaña (#744). */
 const WHO = "GBZQHWXF4I4ERXBLLHLQOENNXIJMHDGIYMFDYZVNX5KZM4OXTY4BDSQY";
 const fila = (mas: Partial<Entry> = {}): Entry => ({
@@ -76,4 +79,16 @@ it("con un solo premio también, y un sorteo que no está anotado no inventa una
   expect([dice(), document.querySelectorAll("#hist-list article")]).toEqual(["Ana", expect.objectContaining({ length: 1 })]);
   anotarQuienNoEsta("aa", 100, [0]);
   expect(dice()).toBe("Ana (no estaba)");
+});
+
+it("al compartirlo desde Mis sorteos se dice quién no estaba, para no ofrecer su tarjeta", async () => {
+  // Los toques se conectan una sola vez por página: esta empieza de cero.
+  vi.resetModules();
+  const suyos = await import("./history");
+  suyos.remember(fila({ proof: "https://tinkazo.app/verificar.html#rPRUEBA" }));
+  suyos.anotarQuienNoEsta("aa", 100, [1]);
+  suyos.renderHistory(WHO);
+  document.querySelector<HTMLButtonElement>("#hist-list [data-compartir]")!.click();
+  expect(comparte).toHaveBeenCalledTimes(1);
+  expect(comparte.mock.calls[0]?.[4]).toMatchObject({ ausentes: [1] });
 });

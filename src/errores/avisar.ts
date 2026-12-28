@@ -6,15 +6,15 @@
  * una palabra conocida y en qué guion del sitio pasó. Nunca el mensaje, ni nombres, la lista, correos, cuentas o enlaces.
  * Los Términos lo cuentan (`tmErrores`): si esto cambia, cambian ellos.
  *
- * Las reglas de quién avisa son las del contador (`puedeContar`): solo en tinkazo.app, sin navegadores automatizados y sin
- * quien pide que no lo sigan. El código a la vista sale siempre.
+ * Quién avisa (`esVisitaDeVerdad`): solo en tinkazo.app, sin navegadores automatizados y sin quien pide que no lo sigan. La marca
+ * `?nocontar=1` saca del conteo y no de acá: quien prueba el sitio también avisa lo que falla. El código a la vista sale siempre.
  *
  * Todo va adentro de un `try` y nada espera la respuesta: si el aviso no sale, no pasa nada, y nunca provoca otro.
  */
 import { type Aviso, type Codigo, PAGINAS, PASOS, claseDe, esUrgente, validarAviso } from "../../workers/enlaces/src/errores";
-import { puedeContar } from "../contar";
 import { sinGrabar } from "../ensayo-modo";
 import { getLang } from "../idioma";
+import { esVisitaDeVerdad } from "../no-contar";
 import { network } from "../stellar/config";
 import type { Pendiente } from "./aviso";
 import { codigoDe } from "./codigo-de";
@@ -311,7 +311,7 @@ function mandarSinMolestar(): void {
 /** Deja el aviso en la cola. Devuelve si quedó algo nuevo para mandar. */
 function avisar(p: Pendiente): boolean {
   const visto = mirar(p);
-  if (!visto || claseDe(visto.c) === "prueba" || sobra(visto) || !puedeContar(location, navigator)) return false;
+  if (!visto || claseDe(visto.c) === "prueba" || sobra(visto) || !esVisitaDeVerdad(location, navigator)) return false;
   const m = leer();
   if (m.apagado || m.ya.length >= MAX) return false;
   const a = armar(visto);

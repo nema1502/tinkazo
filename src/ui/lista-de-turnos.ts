@@ -1,6 +1,6 @@
 import { esc } from "../dom";
 import { texto as t } from "../idioma";
-import { turnOrder, turnOrderDisplayNames, turnOrderText } from "../modos/turnos";
+import { turnOrder, turnOrderDisplayNames, turnOrderLines } from "../modos/turnos";
 
 /**
  * La lista de un orden de turnos: «Turno 1 ... Turno N» desde el primero, sin tarjeta grande, sin «Se lleva» y sin «No está»,
@@ -56,13 +56,13 @@ export function htmlDeTurnos(names: readonly string[], winners: readonly number[
     .join("");
   const titulo = op.titulo === false ? "" : `<h3 class="winner-lista-t" id="winner-lista-t" data-i="turnsResultTitle">${esc(t("turnsResultTitle"))}</h3>`;
   const rotulo = op.titulo === false ? "" : ` aria-labelledby="winner-lista-t"`;
-  const copiar = `<button class="ghost turnos-copiar" type="button" data-copiar-orden data-orden="${esc(turnOrderText(orden))}" data-i="turnsCopy">${esc(t("turnsCopy"))}</button>`;
-  const copiarArriba = `<button class="ghost turnos-copiar turnos-copiar-arriba" type="button" data-copiar-orden data-orden="${esc(turnOrderText(orden))}" data-i="turnsCopy">${esc(t("turnsCopy"))}</button>`;
+  const copiar = `<button class="ghost turnos-copiar" type="button" data-copiar-orden data-orden="${esc(turnOrderLines(orden))}" data-i="turnsCopy">${esc(t("turnsCopy"))}</button>`;
+  const copiarArriba = `<button class="ghost turnos-copiar turnos-copiar-arriba" type="button" data-copiar-orden data-orden="${esc(turnOrderLines(orden))}" data-i="turnsCopy">${esc(t("turnsCopy"))}</button>`;
   return titulo + (op.copiarArriba ? copiarArriba : "") + `<ol class="winner-lista winner-turnos"${rotulo}>${filas}</ol>` + copiar;
 }
 
 /**
- * Un toque en «Copiar el orden»: deja «1. Ana, 2. Beto, ...» en el portapapeles. Devuelve si el toque era de ese botón.
+ * Un toque en «Copiar el orden»: deja el orden en el portapapeles, un turno por renglón. Devuelve si el toque era de ese botón.
  * Sin permiso para el portapapeles, el texto queda a la vista en un cuadro, ya elegido, para copiarlo a mano.
  */
 export function alCopiarOrden(e: Event): boolean {

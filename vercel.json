@@ -13,6 +13,61 @@
       "permanent": false
     },
     {
+      "source": "/:pagina(pricing|precio|planes|plans)",
+      "destination": "/precios.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(games)",
+      "destination": "/juegos.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(how-it-works)",
+      "destination": "/como-funciona.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(history)",
+      "destination": "/historia.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(brand)",
+      "destination": "/marca.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(security)",
+      "destination": "/seguridad.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(terms|legal)",
+      "destination": "/terminos.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(verify)",
+      "destination": "/sorteo-verificable.html",
+      "permanent": false
+    },
+    {
+      "source": "/:pagina(en)",
+      "destination": "/?lang=en",
+      "permanent": false
+    },
+    {
+      "source": "/blog/:entrada/",
+      "destination": "/blog/:entrada",
+      "permanent": true
+    },
+    {
+      "source": "/en/blog/:entrada/",
+      "destination": "/en/blog/:entrada",
+      "permanent": true
+    },
+    {
       "source": "/og-verificar.jpg",
       "destination": "/og-enlace.jpg",
       "statusCode": 301

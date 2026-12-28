@@ -209,12 +209,13 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
     if (!sel) return;
     for (const g of todos(sel)) {
       if (!seVe(g)) continue;
+      const elements = todos(`[role='alert'], ${TOCABLE}`, g).filter((el) => el !== g);
       if (!grandesVistas.has(g)) {
         grandesVistas.add(g);
-        for (const el of g.querySelectorAll(TOCABLE)) traiaLaGrande.set(el, seVe(el));
+        for (const el of elements) if (el.matches(TOCABLE)) traiaLaGrande.set(el, seVe(el));
       }
       // Un aviso encima de quien ganó no vale nunca, aunque haya llegado con la pantalla. Un botón, si no estaba a la vista.
-      for (const el of g.querySelectorAll(`[role='alert'], ${TOCABLE}`)) {
+      for (const el of elements) {
         if (anotadas.has(el) || !seVe(el)) continue;
         if (el.getAttribute("role") !== "alert" && traiaLaGrande.get(el) === true) continue;
         // El de comprobar ya va en esa pantalla: se toca para agrandarlo (#854), y llega cuando el enlace está. Ningún otro código.
@@ -296,6 +297,13 @@ export function abrirGuardia(o: OpcionesDeLaGuardia = {}): Guardia {
   observarRaices();
 
   const volver: Array<() => void> = [];
+  // Abrir una raíz en algo que ya estaba en la página no avisa a nadie: se observa en el momento.
+  const abrirRaiz = Element.prototype.attachShadow;
+  volver.push(reemplazar(Element.prototype, "attachShadow", function (this: Element, como: ShadowRootInit) {
+    const raiz = abrirRaiz.call(this, como);
+    observarRaices();
+    return raiz;
+  }));
   const pila = (): string => (new Error().stack ?? "").split("\n").slice(3, 5).join(" ").trim();
   volver.push(reemplazar(window, "open", (url?: string | URL) => {
     anotar({ que: "ventana", detalle: `window.open(${String(url ?? "")})` });

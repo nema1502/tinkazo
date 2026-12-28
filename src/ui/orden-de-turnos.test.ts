@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { canonicalList } from "../protocol/canonical";
 import { select } from "../protocol/select";
+import { dropListHeader, parseTable, quitarNumeracion } from "./csv";
 import { alCopiarOrden } from "./lista-de-turnos";
 import { htmlDeGanadores } from "./resultado-ganadores";
 
@@ -117,7 +119,7 @@ describe("la justicia: el orden que se muestra es el orden del sorteo", () => {
     });
   });
 
-  it.each(TAMANOS)("en lo que se copia, con %i turnos: «1. Ana, 2. Beto...» en el orden del sorteo", async (n) => {
+  it.each(TAMANOS)("en lo que se copia, con %i turnos: un turno por renglón, en el orden del sorteo", async (n) => {
     const names = nombres(n);
     const ganadores = ganadoresDe(n);
     const c = pintar(names, ganadores, "Turnos");
@@ -126,9 +128,9 @@ describe("la justicia: el orden que se muestra es el orden del sorteo", () => {
     const boton = c.querySelector("[data-copiar-orden]") as HTMLButtonElement;
     expect(alCopiarOrden({ target: boton } as unknown as Event)).toBe(true);
     await vi.waitFor(() => expect(escrito).toHaveBeenCalledTimes(1));
-    const esperado = ganadores.map((i, k) => `${k + 1}. ${names[i]}`).join(", ");
+    const esperado = ganadores.map((i, k) => `${k + 1}. ${names[i]}`).join("\n");
     expect(escrito).toHaveBeenCalledWith(esperado);
-    expect(esperado.startsWith(`1. ${names[ganadores[0] as number]}, 2. ${names[ganadores[1] as number]}`)).toBe(true);
+    expect(esperado.startsWith(`1. ${names[ganadores[0] as number]}\n2. ${names[ganadores[1] as number]}`)).toBe(true);
     vi.unstubAllGlobals();
   });
 });
@@ -141,7 +143,7 @@ describe("un orden de turnos repartido", () => {
     const mostrados = [...c.querySelectorAll<HTMLElement>(".winner-lista .winner-name")].map((e) => e.textContent);
     expect(mostrados).toEqual(["Carla Suárez", "Ana Quispe", "Beto Rojas", "Ana Quispe", "Carla Suárez"]);
     expect(c.querySelector("[data-copiar-orden]")?.getAttribute("data-orden")).toBe(
-      "1. Carla Suárez, 2. Ana Quispe, 3. Beto Rojas, 4. Ana Quispe, 5. Carla Suárez",
+      "1. Carla Suárez\n2. Ana Quispe\n3. Beto Rojas\n4. Ana Quispe\n5. Carla Suárez",
     );
   });
 
@@ -176,6 +178,16 @@ describe("«Copiar el orden»", () => {
     expect(caja.querySelectorAll("[data-copiar-orden]")).toHaveLength(1);
   });
 
+  it.each([2, 12, 30, 300])("pegado de vuelta en la herramienta, el orden de %i da la misma gente y en el mismo orden", (n) => {
+    // Con nombres como los de un curso, y alguno que empieza con un número.
+    const names = Array.from({ length: n }, (_, i) => (i === 1 ? "3ro B Ana Rojas" : `Nora Flores ${String.fromCharCode(65 + (i % 26))}${i}`));
+    const ganadores = ganadoresDe(n), copiado = pintar(names, ganadores, "Turnos").querySelector<HTMLElement>("[data-copiar-orden]")?.dataset.orden ?? "";
+    expect(copiado.split("\n")).toHaveLength(n);
+    // Lo mismo que hace el cuadro con lo que se pega: una sola columna, sin encabezado y sin la numeración.
+    expect(parseTable(copiado)?.columns.length ?? 1).toBe(1);
+    expect(canonicalList(quitarNumeracion(dropListHeader(copiado).text).text)).toEqual(ganadores.map((i) => names[i]));
+  });
+
   it("avisa que copió, y vuelve a su texto", async () => {
     vi.useFakeTimers();
     try {
@@ -199,7 +211,7 @@ describe("«Copiar el orden»", () => {
     const boton = c.querySelector("[data-copiar-orden]") as HTMLButtonElement;
     alCopiarOrden({ target: boton } as unknown as Event);
     await vi.waitFor(() => expect(c.querySelector("textarea.turnos-texto")).not.toBeNull());
-    expect((c.querySelector("textarea.turnos-texto") as HTMLTextAreaElement).value).toBe("1. Persona <3> & Co, 2. Persona <1> & Co, 3. Persona <2> & Co");
+    expect((c.querySelector("textarea.turnos-texto") as HTMLTextAreaElement).value).toBe("1. Persona <3> & Co\n2. Persona <1> & Co\n3. Persona <2> & Co");
     alCopiarOrden({ target: boton } as unknown as Event);
     await new Promise((r) => setTimeout(r, 10));
     expect(c.querySelectorAll("textarea.turnos-texto")).toHaveLength(1);

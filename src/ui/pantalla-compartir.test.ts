@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // El diccionario entero, como en la página del sorteo: la pantalla lee sus textos de ahí.
 import { T } from "../i18n";
+import { abrirSorteo } from "./compartir";
+import * as foto from "./foto";
+import * as proof from "../protocol/proof";
 import {
-  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS, PLAZO_DEL_VIDEO,
+  abrirPantallaDeCompartir, ANTES_DE_ABRIR_WHATSAPP, type Canal, type Fotos, HASTA_QUEDARSE, LO_QUE_DURA_EL_AVISO, type ParaCompartir, PLAZO_DE_LA_HOJA, PLAZO_DE_LAS_FOTOS, PLAZO_DEL_VIDEO,
 } from "./pantalla-compartir";
 
 /**
@@ -83,6 +86,142 @@ async function abrir(cambios: Partial<ParaCompartir> = {}, lang: "es" | "en" = "
 const fallaCon = (nombre: string) => async (): Promise<void> => {
   throw new DOMException("no", nombre);
 };
+
+describe("tarjetas por premio", () => {
+  const datos = { enlace: ENLACE, numero: "28", ganadores: ["Sol", "Luz", "Paz", "Mar"], total: 5, premio: "4 en orden: Bici, -, Termo x2." };
+  const pasarPor = (i: number): void => {
+    const select = dlg().querySelector("select")!;
+    select.selectedIndex = i;
+    select.dispatchEvent(new Event("change"));
+  };
+  const elegir = async (i: number): Promise<void> => {
+    pasarPor(i);
+    await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE);
+  };
+  beforeEach(() => {
+    vi.spyOn(proof, "decodeProof").mockResolvedValue({ names: datos.ganadores } as proof.Proof);
+    vi.spyOn(foto, "traerDibujos").mockResolvedValue(null);
+    vi.spyOn(foto, "fotoParaMandar").mockResolvedValue(FOTOS.mandar);
+    vi.spyOn(foto, "fotoParaBajar").mockResolvedValue(FOTOS.bajar);
+    vi.spyOn(foto, "fotoParaHistoria").mockResolvedValue(FOTOS.historia);
+    vi.spyOn(foto, "premiosTarde").mockResolvedValue(false);
+  });
+
+  it.each(["es", "en"] as const)("manda y copia solo lo de su lugar y vuelve al grupo (%s)", async (lang) => {
+    const writeText = vi.fn(), share = vi.fn();
+    tactil = true;
+    navegador({ writeText, share });
+    abrirSorteo({ ...datos, sinSello: true }, lang, { corto: false });
+    await asentar();
+    expect(dlg().querySelector("select")?.selectedIndex).toBe(0);
+    expect(dlg().querySelectorAll("option")).toHaveLength(4);
+    expect(dlg().querySelector(".pco-ve")?.hasAttribute("hidden")).toBe(false);
+    await elegir(3);
+    expect(dlg().querySelector("img")?.alt).toContain("Mar");
+    expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ filas: [expect.objectContaining({ nombre: "Mar" })], premio: "Termo" }), "");
+    expect(b("copiar").hidden).toBe(true);
+    await tocar("mensaje");
+    const texto = writeText.mock.calls[0]?.[0];
+    expect(texto).toContain(lang === "es" ? "Ganó Mar" : "Mar won");
+    expect(texto).toContain(lang === "es" ? "sin sello" : "unsealed draw");
+    expect(texto).toContain("Termo");
+    expect(texto).not.toMatch(/Sol|Luz|Paz|https|Bici/);
+    await tocar("mandar");
+    expect(share).toHaveBeenCalledWith({ text: texto, files: [expect.objectContaining({ name: "tinkazo-sorteo-28-4-chat.png" })] });
+    await elegir(0);
+    await tocar("copiar");
+    expect(writeText).toHaveBeenLastCalledWith(ENLACE);
+    expect(b("mandar").getAttribute("aria-describedby")).toBe("pco-ve");
+  });
+
+  it("al cambiar de tarjeta no dice que ya copió el mensaje de la nueva", async () => {
+    navegador();
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    await elegir(2);
+    await tocar("mensaje");
+    expect(b("mensaje").textContent).toBe(T.es.copied);
+    await elegir(3);
+    expect(b("mensaje").textContent).toBe("Copiar mensaje");
+  });
+
+  it("una foto que llega tarde no sustituye a la elegida ni se descarga", async () => {
+    navegador();
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    let resolver!: (foto: Blob | null) => void;
+    vi.mocked(foto.fotoParaMandar).mockReturnValueOnce(new Promise((r) => { resolver = r; }));
+    await elegir(1);
+    expect(b("mandar").disabled).toBe(true);
+    await elegir(2);
+    resolver(FOTOS.mandar);
+    await asentar();
+    expect(dlg().querySelector("img")?.alt).toContain("Paz");
+    await tocar("bajar");
+    expect(bajadas).toEqual([["tinkazo-sorteo-28-3.png", SIN_QR]]);
+  });
+
+  // Un premio escrito para todos no dice qué se lleva cada quien, y con una sola persona su foto ya es la del resultado.
+  it.each([
+    ["un orden de turnos", { premio: "Turnos", total: 4 }],
+    ["un Amigo secreto", { premio: "Amigo secreto", total: 4 }],
+    ["un sorteo sin premio", { premio: "" }],
+    ["un premio escrito para todos", { premio: "4 entradas" }],
+    ["una sola persona", { ganadores: ["Sol"], premio: "Bici" }],
+    ["la foto de quien ganó uno de varios premios", { ganadores: ["Luz"], premio: "Termo", enlace: "" }],
+    ["la misma persona en los dos lugares", { ganadores: ["Sol", "Sol"], premio: "2 en orden: Bici, Termo.", personas: 4 }],
+  ])("no ofrece tarjetas para %s", async (_, cambios) => {
+    abrirSorteo({ ...datos, ...cambios }, "es", { corto: false });
+    await asentar();
+    expect(dlg().querySelector("img")).not.toBeNull();
+    expect(dlg().querySelector("select")).toBeNull();
+  });
+
+  it("cada opción dice el premio y la persona, sin signos raros ni un número que la sala no vio", async () => {
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Bici, Sol", "Termo, Paz", "Termo, Mar"]);
+  });
+
+  it("quien no estaba no lleva tarjeta: su premio se sorteó de nuevo", async () => {
+    abrirSorteo({ ...datos, ausentes: [0, 3] }, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Termo, Paz"]);
+  });
+
+  it("quien ganó dos veces lo mismo tiene una sola tarjeta de eso: serían dos opciones iguales", async () => {
+    abrirSorteo({ ...datos, ganadores: ["Sol", "Luz", "Mar", "Mar"] }, "es", { corto: false });
+    await asentar();
+    expect([...dlg().querySelectorAll("option")].map((o) => o.textContent)).toEqual([T.es.cmpGrupo, "Bici, Sol", "Termo, Mar"]);
+  });
+
+  it("con una campaña, cada tarjeta lleva el premio y la marca que muestra la foto del grupo", async () => {
+    const empresa = { nombre: "Café del Centro", color: null, logo: null };
+    abrirSorteo({ ...datos, ganadores: ["Sol", "Luz"], premio: "2 en orden: 40 dólares digitales, 20 dólares digitales." }, "en", { corto: false, campana: async () => ({ empresa, premio: "2 in order: 40 digital dollars, 20 digital dollars." }) });
+    await asentar();
+    expect(dlg().querySelectorAll("option")[2]?.textContent).toBe("20 digital dollars, Luz");
+    await elegir(2);
+    expect(foto.fotoParaMandar).toHaveBeenLastCalledWith(expect.objectContaining({ empresa, premio: "20 digital dollars" }), "");
+  });
+
+  it("pasar por varias con las flechas hace las fotos de la última, y nada más", async () => {
+    abrirSorteo(datos, "es", { corto: false });
+    await asentar();
+    vi.mocked(foto.fotoParaMandar).mockClear();
+    for (const i of [1, 2, 3]) {
+      pasarPor(i);
+      await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE / 2);
+      expect(b("mandar").disabled).toBe(true);
+    }
+    await vi.advanceTimersByTimeAsync(HASTA_QUEDARSE);
+    expect(foto.fotoParaMandar).toHaveBeenCalledTimes(1);
+    expect(dlg().querySelector("img")?.alt).toContain("Mar");
+  });
+
+  it("con el celular acostado o el zoom al 200 % la ventana se recorre entera", () => {
+    expect(readFileSync("src/compartir.css", "utf8")).toMatch(/@media \(max-height: 520px\) \{ \.pco-caja \{ height: auto; \} \}/);
+  });
+});
 
 describe("lo que se ve", () => {
   it("la foto, un botón principal y tres íconos iguales, sin ninguna frase", async () => {

@@ -71,7 +71,7 @@ function unaVezCadaPersona(s: VideoPosible["sorteo"]): VideoPosible["sorteo"] {
   return { ...resto, participantes, ganaron: s.ganaron.map((g) => ({ ...g, persona: puesto.get(s.participantes[g.persona] ?? "") ?? 0 })) };
 }
 
-/** Los videos de un sorteo: primero el de todos y después el de cada premio, en el orden en que salieron. */
+/** Los videos de un sorteo: primero el de todos, con el premio 1 al medio del podio, y después el de cada premio, en el orden en que salieron. */
 export function videosDe(s: SorteoVisto): VideoPosible[] {
   const { ganan, participantes, premio } = s, total = ganan.length;
   if (!hayAQuienFestejar(participantes.length, total, premio) || ganan.some((i) => participantes[i] === undefined)) return [];
@@ -88,11 +88,11 @@ export function videosDe(s: SorteoVisto): VideoPosible[] {
       evento: s.evento, participantes, ganaron: quienes, juego: juego ?? "race", ronda: s.ronda, oficial: s.oficial,
       ...(s.personas !== undefined ? { personas: s.personas } : {}), ...(total > 1 ? { seJugo } : {}),
     };
-    if (!repartida) return posible(sorteo, caras, conJuego, quienes === ganaron);
+    if (!repartida) return posible(sorteo, caras, conJuego, quienes.length === total);
     const suyo = unaVezCadaPersona(sorteo);
-    return posible(suyo, carasDe(suyo.participantes), false, quienes === ganaron);
+    return posible(suyo, carasDe(suyo.participantes), false, quienes.length === total);
   };
-  const todos = uno(ganaron, total - 1);
+  const todos = uno(deAUno ? ganan.map((_, k) => ganaron[orden.indexOf(k)] as (typeof ganaron)[number]) : ganaron, total - 1);
   return total === 1 || total > DE_A_UNO_HASTA ? [todos] : [todos, ...ganaron.map((g, i) => uno([g], i))];
 }
 

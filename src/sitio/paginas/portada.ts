@@ -8,7 +8,7 @@ import type { Dibujo } from "../../premios-vivos/dibujos";
 import type { Contexto } from "../en-el-build";
 import { svgDeLlama } from "../../ui/llama-lanuda";
 import { PUESTITO_DE_PAGINA } from "../../marca-de-empresa/dibujo";
-import { conPremio, deVinilo, estrellas, fotoDelMundo, gente, hechoConStellar, MENU, mundo, papelitos, pie, premio, premiosAlAcercarse, rayos, soyEmpresa, soyEmpresaEnMas, tx, txHtml, type Textos } from "../piezas";
+import { aLaCarrera, aLaGuia, aLaRuleta, conPremio, deVinilo, estrellas, fotoDelMundo, gente, hechoConStellar, MENU, mundo, papelitos, pie, premio, premiosAlAcercarse, rayos, soyEmpresa, soyEmpresaEnMas, tx, txHtml, type Textos } from "../piezas";
 
 /** Los ocho juegos del selector, con su clave en el diccionario. */
 export const JUEGOS: readonly (readonly [id: string, clave: string])[] = [
@@ -44,7 +44,7 @@ const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores",
 /** La llama festeja detrás de la gente, al final. Pide su imagen al acercarse (`llama-al-acercarse.ts`), y mientras tanto se ve su silueta. */
 const llamaQueFesteja = (): string => svgDeLlama("festeja", "grande").replace(/<image href="\/llama\/([a-z-]+)\.webp\?v=([0-9a-f]+)"/, '<image data-llama="$1" data-v="$2"');
 
-const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}&amp;lead=3">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
+const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
 
 export function portada(html: string, c: Contexto): string {
   const { t } = c;
@@ -52,7 +52,8 @@ export function portada(html: string, c: Contexto): string {
   if (!real) throw new Error("La portada de hoy ya no trae el sorteo real.");
   const paso = (clase: string, texto: string, dibujo: string): string => `<section class="s-paso ${clase}"><div class="s-asoma">${texto}</div><div class="s-asoma" style="--i:1">${dibujo}</div></section>`;
   const justo = (dibujo: "candado" | "estrella" | "celular", n: 1 | 2 | 3): string => `<li class="s-asoma" style="--i:${n}">${deVinilo(dibujo)}${tx(t, "h3", `sJusto${n}T`)}${tx(t, "p", `sJusto${n}B`)}</li>`;
-  const uso = (dibujo: Dibujo, n: number): string => `<li class="s-panel s-asoma" style="--i:${n}">${premio(dibujo, "", `--pv-pausa:-${n}s`)}<div>${tx(t, "h3", `uso${n}t`)}${tx(t, "p", `uso${n}b`)}</div></li>`;
+  // El título lleva a la página de lo suyo, y se puede tocar toda la tarjeta (`portada.css`).
+  const uso = (dibujo: Dibujo, n: number, pagina: string): string => `<li class="s-panel s-asoma" style="--i:${n}">${premio(dibujo, "", `--pv-pausa:-${n}s`)}<div><h3>${pagina ? tx(t, "a", `uso${n}t`, "", ` href="/${pagina}.html"`) : aLaGuia(t, `uso${n}t`, "sorteo-en-una-fiesta", "door-prize-drawing")}</h3>${tx(t, "p", `uso${n}b`)}</div></li>`;
   const pregunta = (n: number): string => `<details class="s-panel">${tx(t, "summary", `faq${n}q`)}${n === 5 ? txHtml(t, "p", "faq5a") : tx(t, "p", `faq${n}a`)}</details>`;
   // Vive en la página de la herramienta, y muchos premios están abajo o no se ven en una pantalla chica: ninguno se pide al abrir.
   const nueva = premiosAlAcercarse(`<div class="s-portada portada-only">
@@ -64,7 +65,7 @@ export function portada(html: string, c: Contexto): string {
       <div class="s-escenario">
         ${gente([8, 9, 8])}
         ${entrar(t)}
-        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a></p>
+        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a>${tx(t, "a", "sVerEjemplo", "s-boton s-ejemplo", ' href="/?demo=race"')}</p>
         ${terminos(t)}
         ${hechoConStellar(t, "", false)}
       </div>
@@ -72,7 +73,7 @@ export function portada(html: string, c: Contexto): string {
   </section>
   <div class="s-pasos">
     ${paso("s-con-qr", `${tx(t, "h2", "sQrT", "s-titulo")}${tx(t, "p", "sQrB")}${tx(t, "button", "ctaStand", "s-boton", ' type="button" data-entrar-stand')}`, `<div class="s-marco">${qr(t)}${gente([7, 6])}</div>`)}
-    <section class="s-paso s-mundos" id="juegos"><div class="s-asoma">${tx(t, "h2", "sMundoT", "s-titulo")}${tx(t, "p", "sMundoB")}</div><div class="s-juegos s-asoma" style="--i:1">${JUEGOS.map((j) => juego(t, j)).join("")}</div></section>
+    <section class="s-paso s-mundos" id="juegos"><div class="s-asoma">${tx(t, "h2", "sMundoT", "s-titulo")}${tx(t, "p", "sMundoB")}</div><div class="s-asoma" style="--i:1"><div class="s-juegos">${JUEGOS.map((j) => juego(t, j)).join("")}</div><div class="s-botones">${aLaRuleta(t)}${aLaCarrera(t)}</div></div></section>
     ${paso("s-a-la-vez", `${tx(t, "h2", "sTodosT", "s-titulo")}${tx(t, "p", "sTodosB")}${tx(t, "button", "ctaEnsayo", "s-boton", ' type="button" data-entrar-ensayo')}`, `<div class="s-pantallas" aria-hidden="true"><div class="s-tele">${gano()}</div><div class="s-celu">${gano()}</div></div>`)}
   </div>
   <section class="s-justo" id="confiar">${estrellas()}
@@ -86,15 +87,16 @@ export function portada(html: string, c: Contexto): string {
   </section>
   <section class="s-seccion s-para" id="para-quien">
     ${tx(t, "h2", "sParaT", "s-titulo")}
-    <ul>${uso("credencial", 1)}${uso("libro", 2)}${uso("torta", 3)}${uso("bolsa", 4)}</ul>
+    <ul>${uso("credencial", 1, "sorteo-para-meetup")}${uso("libro", 2, "sorteo-en-clase")}${uso("torta", 3, "")}${uso("bolsa", 4, "sorteo-para-eventos")}</ul>
     <article class="s-panel s-empresa" data-campana-enlace><div class="s-encima">${conPremio("Rosa Poma", "usdc", { muestra: "más abajo" })}</div><div>${tx(t, "h3", "sEmpresaT")}${tx(t, "p", "sEmpresaB")}${tx(t, "a", "ptEmpresaA", "s-boton", ' href="/crear-campana.html"')}</div></article>
   </section>
   <section class="s-seccion s-preguntas" id="preguntas">
     ${tx(t, "h2", "faqT", "s-titulo")}
-    <div class="faq">${[1, 2, 3, 4, 5].map(pregunta).join("\n      ")}</div>
+    <div class="faq"><details class="s-panel" open>${tx(t, "summary", "sQueEsQ")}${tx(t, "p", "sQueEsA")}</details>
+      ${[1, 2, 3, 4, 5].map(pregunta).join("\n      ")}</div>
   </section>
   <section class="s-esc s-cierre">${mundo("toborochi")}
-    <div class="s-dentro">${tx(t, "h2", "sFinT", "s-titulo")}
+    <div class="s-dentro"><div>${tx(t, "h2", "sFinT", "s-titulo")}${tx(t, "p", "sFinB", "s-bajada")}</div>
       <div class="s-escenario">${llamaQueFesteja()}${gente([8, 9, 8], "s-salta")}${entrar(t)}${terminos(t)}</div>
     </div>
   </section>

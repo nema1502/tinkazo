@@ -4,8 +4,10 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JUEGOS } from "./paginas/portada";
 import { TEXTOS_COSTOS } from "../costos-textos";
+import { origenDe } from "../contar";
 import { T } from "../i18n";
 import { paginaNueva, PAGINAS } from "./en-el-build";
+import { juegoPedido } from "./juego-pedido";
 import type { Entorno } from "./prendido";
 import { sinFlecha, TEXTOS_SITIO } from "./textos";
 
@@ -97,8 +99,41 @@ describe.each(PUERTAS)("%s, la puerta de quien busca", (archivo) => {
   });
 });
 
-it("la de la ruleta y la de clase abren con la ruleta", () => {
-  for (const archivo of ["ruleta-de-nombres.html", "sorteo-en-clase.html"]) expect(nueva(archivo).querySelector(".s-puerta .s-tecla")?.getAttribute("href"), archivo).toBe("/?juego=wheel#sortear");
+it("cada una abre la herramienta con su juego y dice de qué página viene quien sortea, arriba y abajo", () => {
+  const van: Readonly<Record<string, string>> = {
+    "ruleta-de-nombres.html": "/?juego=wheel&o=ruleta#sortear", "sorteo-en-clase.html": "/?juego=wheel&o=aula#sortear", "sorteo-para-eventos.html": "/?o=eventos#sortear",
+    "sorteo-para-meetup.html": "/?juego=toborochi&o=meetup#sortear",
+    // Para la de comprobar no hay una palabra en la lista que se cuenta.
+    "sorteo-verificable.html": "/#sortear",
+  };
+  expect(Object.keys(van).sort()).toEqual([...PUERTAS].sort());
+  for (const [archivo, va] of Object.entries(van)) {
+    const teclas = [...nueva(archivo).querySelectorAll("main a.s-tecla")].map((a) => a.getAttribute("href"));
+    expect(teclas, archivo).toEqual(archivo === "sorteo-verificable.html" ? [va] : [va, va]);
+    // La marca es de las que se cuentan y el juego no se lleva puesta la otra.
+    const busca = new URL(va, "https://sitio.example.org").search;
+    expect(origenDe(busca), archivo).toBe(new URLSearchParams(busca).get("o"));
+    expect(juegoPedido(busca), archivo).toBe(new URLSearchParams(busca).get("juego"));
+  }
+});
+
+it("la de comprobar avisa primero cómo es una estafa, antes de explicar nada", () => {
+  const doc = nueva("sorteo-verificable.html"), primera = doc.querySelector(".s-contenido > section") as Element;
+  expect(claves(primera)).toEqual(["verifEstafaT", "verifEstafaB"]);
+  expect(primera.querySelector(".nota h2")?.textContent).toBe(es.verifEstafaT);
+});
+
+it("lo que contesta la ruleta sobre el azar es lo mismo en la página y en los datos para los buscadores", () => {
+  const doc = leer(deHoy("ruleta-de-nombres.html")), datos = doc.querySelector('script[type="application/ld+json"]')?.textContent ?? "";
+  const { "@graph": partes } = JSON.parse(datos) as { "@graph": { "@type": string; mainEntity?: { acceptedAnswer: { text: string } }[] }[] };
+  expect(partes.find((p) => p["@type"] === "FAQPage")?.mainEntity?.[0]?.acceptedAnswer.text).toBe(es.rulF1B);
+});
+
+it("en Juegos, la ruleta y la carrera llevan a su página al lado de su botón, y las demás solo se miran", () => {
+  const doc = nueva("juegos.html"), de = (id: string): (string | null)[][] => [...(doc.querySelector(`.s-ver a[href="/?demo=${id}"]`)?.parentElement?.children ?? [])].map((a) => [a.getAttribute("data-i"), a.getAttribute("href"), a.getAttribute("hreflang")]);
+  expect(de("wheel").slice(1)).toEqual([["navRuleta", "/ruleta-de-nombres.html", null]]);
+  expect(de("race").slice(1)).toEqual([["sCarreraNombres", "/blog/carrera-con-nombres", "es"], ["sCarreraNombres", "/en/blog/llama-race-name-picker", "en"]]);
+  for (const [id] of JUEGOS) if (id !== "wheel" && id !== "race") expect(de(id), id).toHaveLength(1);
 });
 
 it("la de comprobar lleva al mismo sorteo de verdad que la portada", () => {

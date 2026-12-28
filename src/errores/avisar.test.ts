@@ -207,6 +207,18 @@ describe("quién avisa", () => {
     Reflect.deleteProperty(navigator, "doNotTrack");
     expect(enviados).toEqual([]);
   });
+
+  it("también quien prueba el sitio con la marca que lo saca del conteo", async () => {
+    localStorage.setItem("tinkazo.nocontar", "1");
+    try {
+      const { avisar } = await cargar();
+      expect((await import("../contar")).puedeContar(location, navigator)).toBe(false);
+      avisar("unknown", "sellar", new Error("x"));
+      expect(enviados).toHaveLength(1);
+    } finally {
+      localStorage.removeItem("tinkazo.nocontar");
+    }
+  });
 });
 
 describe("el código a la vista", () => {

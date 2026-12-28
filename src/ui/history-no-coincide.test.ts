@@ -141,6 +141,11 @@ describe("Mis sorteos no comparte un resultado en duda", () => {
     await vi.waitFor(() => expect(h.sorteo).toHaveBeenCalledTimes(1));
     expect(h.sorteo.mock.calls[0]?.slice(0, 2)).toEqual([bien.proof, ["Ana"]]);
     expect(h.sorteo.mock.calls[0]?.[4]).toEqual({ alAbrir: "video", evento: "Fiesta" });
+    // Si quien ganó no estaba, también se dice: su tarjeta no se ofrece.
+    (await import("./history")).anotarQuienNoEsta(bien.listHash as string, bien.round as number, [0]);
+    document.querySelector<HTMLButtonElement>("#hist-eventos .evn-sorteo [data-compartir-enlace]")!.click();
+    await vi.waitFor(() => expect(h.sorteo).toHaveBeenCalledTimes(2));
+    expect(h.sorteo.mock.calls[1]?.[4]).toMatchObject({ evento: "Fiesta", ausentes: [0] });
     vi.unstubAllGlobals();
   });
 

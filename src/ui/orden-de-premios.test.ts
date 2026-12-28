@@ -194,23 +194,23 @@ describe("los que faltan, todos en un juego (#809)", () => {
 
 describe("los premios de las bases, uno por renglón (issue 854)", () => {
   it("un premio con coma o con una y no se confunde con otro: son tres renglones", () => {
-    expect(renglonesDePremios({}, "1.er premio: Bici, casco y luz, 2.º premio: Termo, 3.er premio: $& y polera", "Prize {n}: {premio}")).toEqual([
-      "Prize 3: $& y polera",
-      "Prize 2: Termo",
+    expect(renglonesDePremios("1.er premio: Bici, casco y luz, 2.º premio: Termo, 3.er premio: $& y polera", "Prize {n}: {premio}")).toEqual([
       "Prize 1: Bici, casco y luz",
+      "Prize 2: Termo",
+      "Prize 3: $& y polera",
     ]);
   });
   it("con premios iguales va del primero al último, uno por renglón, y sin lugares no hay renglones", () => {
-    expect(renglonesDePremios(null, IGUALES, "Premio {n}: {premio}")).toEqual(["Premio 1: Polera", "Premio 2: polera", "Premio 3: Polera"]);
-    expect(renglonesDePremios(null, "Bici, casco y luz", "Premio {n}: {premio}")).toBeNull();
+    expect(renglonesDePremios(IGUALES, "Premio {n}: {premio}")).toEqual(["Premio 1: Polera", "Premio 2: polera", "Premio 3: Polera"]);
+    expect(renglonesDePremios("Bici, casco y luz", "Premio {n}: {premio}")).toBeNull();
   });
 
   it("en las bases de una lista corta sin los nombres va lo sellado: ni premios de menos ni un número al lado de otro", () => {
-    for (const corta of ["50 en orden: Bici, Premio 7, Mate, - x47.", "3 in order: Bike, Prize 2, Mug."]) expect(renglonesDePremios(null, corta, "Premio {n}: {premio}"), corta).toBeNull();
+    for (const corta of ["50 en orden: Bici, Premio 7, Mate, - x47.", "3 in order: Bike, Prize 2, Mug."]) expect(renglonesDePremios(corta, "Premio {n}: {premio}"), corta).toBeNull();
     // Donde se armó están todos.
     const suyos = ["Bici", "Una cena para dos personas", "Mate"], meta = "3 en orden: Bici, Premio 2, Mate.";
     enteros.set(meta, suyos);
-    expect(renglonesDePremios(null, meta, "Premio {n}: {premio}")).toHaveLength(3);
+    expect(renglonesDePremios(meta, "Premio {n}: {premio}")).toHaveLength(3);
     enteros.clear();
   });
 });

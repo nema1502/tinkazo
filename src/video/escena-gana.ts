@@ -41,14 +41,18 @@ interface Escalon {
 /** Desde dónde se mira el podio en cada corte: de un costado, de abajo del otro, y de más arriba. En grados, de dónde a dónde. */
 const MIRAN = [{ gira: [-9, 3], sube: [2, 7], lente: 34, cae: 0 }, { gira: [20, 12], sube: [-3, 0], lente: 46, cae: 3 }, { gira: [-14, -4], sube: [10, 6], lente: 30, cae: -2 }] as const;
 
-/** El podio: en una fila con el primero al medio, o en dos si son más. Acostado sobra ancho: van todos en una y se ven más grandes. */
+/**
+ * El podio: en una fila con el primero al medio, o en dos si son más, con los primeros en la de atrás, que es la alta. El 1 es el más alto
+ * y cae último. Acostado sobra ancho: van todos en una y se ven más grandes.
+ */
 function podio(n: number, enUnaFila: number): Escalon[] {
-  const atras = n > enUnaFila ? Math.floor(n / 2) : 0, van = [n - atras, atras];
+  // Atrás van uno o tres: con un número impar, el 1 queda justo al medio.
+  const atras = n > enUnaFila ? (n > 4 ? 3 : 1) : 0;
   return Array.from({ length: n }, (_, i) => {
-    const fila = i < (van[0] ?? 0) ? 0 : 1, k = fila ? i - (van[0] ?? 0) : i, cuantos = van[fila] ?? 1;
+    const alta = i < atras, k = alta ? i : i - atras, cuantos = alta ? atras : n - atras, lejos = 12 * Math.ceil(k / 2);
     // Del medio para afuera: el primero al medio, el segundo a un costado y el tercero al otro.
     const desde = cuantos % 2 ? (k % 2 ? -1 : 1) * Math.ceil(k / 2) : (k % 2 ? -1 : 1) * (Math.floor(k / 2) + 0.5);
-    return { x: desde * 88, z: fila ? -84 : 0, alto: fila ? 172 : Math.max(16, 44 - 12 * Math.abs(desde)), en: caeEn(i, n) };
+    return { x: desde * 88, z: alta ? -84 : 0, alto: alta ? 196 - lejos : atras ? 34 : Math.max(16, 44 - lejos), en: caeEn(n - 1 - i, n) };
   });
 }
 

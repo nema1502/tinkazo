@@ -43,7 +43,7 @@ vi.mock("../quien-es-quien", async (orig) => {
   return { ...m, alistarLaGente: (...a: Parameters<typeof m.alistarLaGente>) => (h.alista++, m.alistarLaGente(...a)), quienEsQuienDeATramos: async (...a: Parameters<typeof m.quienEsQuienDeATramos>) => (h.busca++, await h.frena, m.quienEsQuienDeATramos(...a)) };
 });
 
-import { T } from "../i18n";
+import { setLang, T } from "../i18n";
 import { elegir } from "../personajes/motor";
 import { bytesToHex, hexToBytes } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
@@ -112,6 +112,20 @@ describe("anotarse", () => {
     // Una sola capa, aunque la llamen dos veces.
     expect(abrirParticipanteVestido(P)).toBe(false);
     expect(document.querySelectorAll("#vivo")).toHaveLength(1);
+  });
+
+  it.each(["es", "en"] as const)("antes de sumarse dice quién va a ver su nombre, y el lector lo lee con el campo (%s)", (lang) => {
+    setLang(lang);
+    try {
+      abrirParticipanteVestido(P);
+      const aviso = document.getElementById(campo().getAttribute("aria-describedby") ?? "");
+      expect(aviso?.textContent).toBe(T[lang].jiPQuienVe);
+      expect(aviso?.textContent).toMatch(lang === "es" ? /verán tu nombre/ : /will see your name/);
+      expect(aviso?.closest("[hidden]")).toBeNull();
+      expect(aviso?.nextElementSibling).toBe(capa().querySelector(".pv-entrar"));
+    } finally {
+      setLang("es");
+    }
   });
 
   it("manda el nombre, saluda con él y se ve en la lista, en el orden de la sala", async () => {

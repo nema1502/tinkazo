@@ -87,20 +87,14 @@ describe("la espera en grande con un orden de turnos", () => {
     expect(espera.querySelector(".espera-premio b")?.textContent).toBe("Termo");
   });
 
-  it("con la pantalla del mundo los premios se leen en el orden en que salen, y sin ella como se sellaron", () => {
+  it("los premios se leen en el orden en que salen, con el mayor al final, y lo sellado no cambia", () => {
     const prize = "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo";
     const lee = (): string | undefined => document.querySelector(".espera-premio")?.textContent ?? undefined;
-    abrir(false, prize);
-    expect(lee()).toBe(`Se sortea ${prize}`);
-    document.querySelector<HTMLButtonElement>(".espera [data-volver]")?.click();
-    document.body.innerHTML = "";
-    document.body.dataset.mundo = "1";
     abrir(false, prize);
     expect(lee()).toBe("Se sortea Termo, Polera y Bici");
     setLang("en");
     expect(lee()).toContain("Termo, Polera, and Bici");
     expect(app.frozen?.prize).toBe(prize);
-    delete document.body.dataset.mundo;
   });
 });
 

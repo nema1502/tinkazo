@@ -81,6 +81,9 @@ export const turnOrder = (names: readonly string[], winners: readonly number[]):
 /** El orden como se pega en un grupo: «1. Ana, 2. Beto, 3. Carla». */
 export const turnOrderText = (ordered: readonly string[]): string => ordered.map((name, i) => `${i + 1}. ${name}`).join(", ");
 
+/** El mismo orden, un turno por renglón: así cae en una planilla, de a uno por celda, y en un chat se lee como lista. */
+export const turnOrderLines = (ordered: readonly string[]): string => ordered.map((name, i) => `${i + 1}. ${name}`).join("\n");
+
 /**
  * Los nombres del orden para mostrar en el resultado: cuando la lista sellada es un reparto que cierra (cada persona
  * con sus líneas «(k/m)» completas) y hay más líneas que personas, cada turno muestra el nombre de la persona, sin el

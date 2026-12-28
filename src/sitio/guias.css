@@ -7,3 +7,5 @@ html[lang="en"] .s-guias > :lang(es), html:not([lang="en"]) .s-guias > :lang(en)
 :is(.sitio, .s-portada) .s-guias ul { display: flex; flex-wrap: wrap; gap: 18px 14px; margin: 22px 0 0; padding: 0; list-style: none; }
 /* En el papel no se puede tocar ninguna. */
 @media print { .s-guias { display: none !important; } }
+/* Un botón que lleva a una guía va con sus dos direcciones, y se ve la del idioma en que se lee. En portugués, la española. */
+html[lang="en"] :is(.s-portada, .s-contenido) a[hreflang="es"], html:not([lang="en"]) :is(.s-portada, .s-contenido) a[hreflang="en"] { display: none !important; }

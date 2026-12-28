@@ -210,6 +210,13 @@ export const cabeceraSuelta = (): string => `<header class="s-cab"><div class="b
 const alBlog = (suyo: "es" | "en" | null): string =>
   ([["/blog", "es"], ["/en/blog", "en"]] as const).filter(([, l]) => suyo === null || l === suyo).map(([href, l]) => `<a href="${href}" hreflang="${l}"${suyo ? ' aria-current="page"' : ""}>Blog</a>`).join("\n      ");
 
+/** A una guía del blog, que tiene una dirección por idioma: van los dos enlaces y se ve el del idioma en que se lee (`guias.css`). En portugués, el español. */
+export const aLaGuia = (t: Textos, k: string, es: string, en: string, clase = ""): string =>
+  ([[`/blog/${es}`, "es"], [`/en/blog/${en}`, "en"]] as const).map(([href, l]) => tx(t, "a", k, clase, ` href="${href}" hreflang="${l}"`)).join("");
+/** La ruleta y la carrera, cada una con el nombre con que se la busca, a su página. */
+export const aLaRuleta = (t: Textos): string => tx(t, "a", "navRuleta", "s-boton", ' href="/ruleta-de-nombres.html"');
+export const aLaCarrera = (t: Textos): string => aLaGuia(t, "sCarreraNombres", "carrera-con-nombres", "llama-race-name-picker", "s-boton");
+
 /** El pie: lleva a todas las páginas, con las menos buscadas plegadas, y abiertas si la de ahora está entre ellas, así se ve y se anuncia. Sin `conEmpresas`, como hoy, en las que se abren desde un enlace. `blog` es el idioma de una página del blog, o `false` donde su enlace no va: quien llegó por un enlace a anotarse o a comprobar se iría de lo suyo. */
 export function pie(t: Textos, aqui: Aqui, conEmpresas = true, blog: "es" | "en" | false | null = null): string {
   const mas: readonly [string, string, Aqui][] = [

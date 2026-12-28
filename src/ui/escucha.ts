@@ -16,13 +16,19 @@ import {
   type IdentidadDelJuego,
 } from "../music";
 import { reanudarSiHaceFalta } from "../sound";
+import type { RitmoId } from "../ritmos/elegidos";
+import { tocarEnVivo } from "../ritmos/en-vivo";
+import { sonarAunEnSilencio } from "../ritmos/silencio";
+import { seccionDeRitmos } from "./escucha-ritmos";
+import { conMotivo, conVoto, guardarRegistro, leerRegistro, porVolverAVotar, registroEnTexto, votoNuevo, type VotoDeRitmo } from "./escucha-registro";
+import { mandarTexto } from "./mandar";
 import "../sonidos/noche-del-salar";
-import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, texto, type IdiomaEscucha } from "./escucha-textos";
+import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, RITMOS_ESCUCHA, texto, type IdiomaEscucha } from "./escucha-textos";
 
 /**
- * La página de escucha: las candidatas de música por juego, armadas con el secuenciador de
- * `src/music.ts` (síntesis, sin samples), con su ruleta de votos manual y sin prender nada en el sitio:
- * ninguna música nueva suena en producción hasta que alguien la escuche y la elija acá.
+ * La página de escucha: los ocho ritmos para escuchar y votar, sin prender nada en el sitio: ninguna música nueva suena en
+ * producción hasta que alguien la escuche y la elija acá. Con `&mesa=1` suma, para quien trabaja en la música, la mesa por juego:
+ * las candidatas de cada uno, armadas con el secuenciador de `src/music.ts` (síntesis, sin samples), con su ruleta de votos manual.
  *
  * Está aparte del selector y de cualquier enlace del sitio: solo abre con `?escucha=1`, como la bandera
  * de `videoDescarga` en `src/flags.ts`. Va en el build (`escucha.html` está en `rollupOptions.input` de
@@ -36,12 +42,15 @@ import { idiomaDeLaEscucha, nombreDeEtiqueta, nombreDeJuego, texto, type IdiomaE
 /** Qué fase (o el show entero) se toca, con desde cuándo y cuánto dura, en segundos desde el inicio del show. */
 export type FaseDeEscucha = CapaShow | "todo";
 
+/** Cuánto sigue sonando el golpe de quien gana: sin esto quedaba afuera de lo que se graba y no se oía. */
+export const COLA_DEL_GOLPE = 2.5;
+
 export function tramoDeFase(fase: FaseDeEscucha): { desde: number; dura: number } {
   const { espera, tension, remate, festejo } = MOVIMIENTO_DEL_SHOW;
   if (fase === "espera") return { desde: 0, dura: espera };
   if (fase === "tension") return { desde: espera, dura: tension };
-  // El momento del ganador termina justo en el golpe: el remate entra con él en la pieza completa.
-  if (fase === "remate") return { desde: espera + tension, dura: remate };
+  // El momento del ganador termina con el golpe y su cola.
+  if (fase === "remate") return { desde: espera + tension, dura: remate + COLA_DEL_GOLPE };
   if (fase === "festejo") return { desde: SEGUNDO_DEL_GOLPE, dura: festejo };
   return { desde: 0, dura: SEGUNDO_DEL_GOLPE + festejo };
 }
@@ -49,6 +58,11 @@ export function tramoDeFase(fase: FaseDeEscucha): { desde: number; dura: number 
 /** La bandera de la página: sin `?escucha=1` se ve solo la nota de que está apagada. */
 export function escuchaPrendida(busqueda: string = typeof location === "undefined" ? "" : location.search): boolean {
   return new URLSearchParams(busqueda).get("escucha") === "1";
+}
+
+/** La mesa por juego se suma solo con `&mesa=1`: quien vino a votar los ritmos no la ve. */
+export function mesaPrendida(busqueda: string = typeof location === "undefined" ? "" : location.search): boolean {
+  return new URLSearchParams(busqueda).get("mesa") === "1";
 }
 
 /* ------------------------------------------------------- la ruleta de votos */
@@ -157,7 +171,7 @@ export async function renderizarFase(fase: FaseDeEscucha, id: IdentidadDelJuego)
       // En el show en vivo la música calla en el golpe: lo que sigue es el remate y el festejo, aparte.
       hastaGolpe: SEGUNDO_DEL_GOLPE - desde,
     });
-    if (fase !== "espera" && fase !== "tension") rematDeHoyEn(armarBanda(ctx, ctx.destination, SEMILLA_DE_LA_ESCUCHA, 1), SEGUNDO_DEL_GOLPE - desde);
+    if (fase !== "espera" && fase !== "tension") rematDeHoyEn(armarBanda(ctx, ctx.destination, SEMILLA_DE_LA_ESCUCHA, perfilDeIdentidad(id).trim, true), SEGUNDO_DEL_GOLPE - desde);
     return await ctx.startRendering();
   } catch {
     return null;
@@ -165,6 +179,10 @@ export async function renderizarFase(fase: FaseDeEscucha, id: IdentidadDelJuego)
 }
 
 let suenaAhora: AudioBufferSourceNode | null = null;
+/** El ritmo que suena en vivo, en su propio contexto, y cómo cortarlo. */
+let enVivo: { ctx: AudioContext; cortar: () => void } | null = null;
+/** Qué hacer cuando la pieza que suena termina sola. */
+let alCallar: (() => void) | null = null;
 
 let contextoDeEscucha: AudioContext | null = null;
 
@@ -175,12 +193,19 @@ let contextoDeEscucha: AudioContext | null = null;
  * sabe de audio.
  */
 export function prepararContextoDeEscucha(): AudioContext | null {
+  return (contextoDeEscucha = contextoListo(contextoDeEscucha));
+}
+
+/** Ese contexto, o uno nuevo si no hay, sonando desde este toque. */
+function contextoListo(ctx: AudioContext | null): AudioContext | null {
   try {
     const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
-    if (!contextoDeEscucha) contextoDeEscucha = new Ctor();
-    reanudarSiHaceFalta(contextoDeEscucha);
-    return contextoDeEscucha;
+    sonarAunEnSilencio();
+    // Acá se escucha y nada más: con más margen, un celular cargado no cruje.
+    const listo = ctx ?? new Ctor({ latencyHint: "playback" });
+    reanudarSiHaceFalta(listo);
+    return listo;
   } catch {
     return null;
   }
@@ -188,6 +213,8 @@ export function prepararContextoDeEscucha(): AudioContext | null {
 
 /** Corta la pieza que suena y suelta su nodo. */
 export function pararSonido(): void {
+  enVivo?.cortar();
+  enVivo = null;
   const src = suenaAhora;
   suenaAhora = null;
   if (!src) return;
@@ -215,7 +242,10 @@ export function hacerSonar(buffer: AudioBuffer): boolean {
     src.connect(ctx.destination);
     // Al terminar solo, el nodo se suelta y deja de contar como la pieza que suena.
     src.onended = (): void => {
-      if (suenaAhora === src) suenaAhora = null;
+      if (suenaAhora === src) {
+        suenaAhora = null;
+        alCallar?.();
+      }
       try {
         src.disconnect();
       } catch {
@@ -233,12 +263,27 @@ export function hacerSonar(buffer: AudioBuffer): boolean {
 /** El número del último pedido de pieza: una pieza que termina de armarse después de otro toque ya no suena. */
 let ultimaPeticion = 0;
 
-/** Cómo anda el pedido: armando la pieza, o nada pendiente (suena, falló o se canceló). */
-export type EstadoDelPedido = "preparando" | "listo";
+/** Cómo anda el pedido: armando la pieza, nada pendiente (suena o se canceló), o no se pudo. */
+export type EstadoDelPedido = "preparando" | "listo" | "fallo";
 
 interface DependenciasDelPedido {
   render: (fase: FaseDeEscucha, id: IdentidadDelJuego) => Promise<AudioBuffer | null>;
   sonar: (buffer: AudioBuffer) => boolean;
+}
+
+/** Arma algo y, solo si sigue siendo lo último que se pidió, lo hace sonar. Si no se pudo, lo dice. */
+export async function pedirSonido(armar: () => Promise<AudioBuffer | null>, alEstado: (e: EstadoDelPedido) => void, sonar: (buffer: AudioBuffer) => boolean = hacerSonar): Promise<void> {
+  const mia = ++ultimaPeticion;
+  pararSonido();
+  alEstado("preparando");
+  let buffer: AudioBuffer | null = null;
+  try {
+    buffer = await armar();
+  } catch {
+    /* no se pudo armar: se avisa abajo */
+  }
+  if (mia !== ultimaPeticion) return;
+  alEstado(buffer && sonar(buffer) ? "listo" : "fallo");
 }
 
 /**
@@ -252,17 +297,27 @@ export async function pedirPieza(
   alEstado: (e: EstadoDelPedido) => void = () => undefined,
   dep: DependenciasDelPedido = { render: renderizarFase, sonar: hacerSonar },
 ): Promise<void> {
+  await pedirSonido(() => dep.render(fase, id), alEstado, dep.sonar);
+}
+
+/** Toca un ritmo desde el mismo toque, sin armar nada antes. Corta lo que sonaba y cancela lo que se estaba armando. */
+export function tocarRitmo(r: RitmoId, alEstado: (e: EstadoDelPedido) => void): void {
   const mia = ++ultimaPeticion;
+  pararSonido();
   alEstado("preparando");
-  let buffer: AudioBuffer | null = null;
+  const ctx = contextoListo(null);
+  if (!ctx) return alEstado("fallo");
   try {
-    buffer = await dep.render(fase, id);
+    const cortar = tocarEnVivo(ctx, r, (aviso) => {
+      if (mia !== ultimaPeticion) return;
+      if (aviso !== "suena") enVivo = null;
+      alEstado(aviso === "mudo" ? "fallo" : "listo");
+    });
+    enVivo = { ctx, cortar };
   } catch {
-    /* si no se pudo armar, no suena y el aviso de armando se va igual */
+    void ctx.close()?.catch(() => undefined);
+    alEstado("fallo");
   }
-  if (mia !== ultimaPeticion) return;
-  alEstado("listo");
-  if (buffer) dep.sonar(buffer);
 }
 
 /** Corta lo que suena y cancela lo que todavía se está armando. */
@@ -274,12 +329,17 @@ export function pararPieza(alEstado: (e: EstadoDelPedido) => void = () => undefi
 
 /* ---------------------------------------------------------------- la página */
 
+/** La cuenta de votos, con su nombre en singular cuando es uno solo. */
+export const cuantosVotos = (n: number, lang: IdiomaEscucha): string => `${n} ${texto(lang, n === 1 ? "voto" : "votos")}`;
+
 /** Calcula los votos de un juego con una orden de votación, para la tarjeta y para la prueba. */
 export const votosDelJuego = (votos: Votos, juego: string): number => votos[juego] ?? 0;
 
 export interface OpcionesEscucha {
   lang: IdiomaEscucha;
   prendida: boolean;
+  /** Suma la mesa por juego. */
+  mesa?: boolean;
   votos: Votos;
   /** Anota un voto más y devuelve los votos nuevos, con si quedaron guardados. */
   votarMas: (juego: string) => ResultadoDeVoto;
@@ -289,6 +349,8 @@ export interface OpcionesEscucha {
   reproducir: (fase: FaseDeEscucha, juego: string) => void;
   /** Corta lo que suena y lo que se está armando. */
   parar?: () => void;
+  /** Los ocho ritmos: hace sonar uno, y su registro de votos. */
+  ritmos?: Omit<Parameters<typeof seccionDeRitmos>[1], "lang">;
 }
 
 /** Arma la página entera en el documento. Es lo único que hace `escucha.ts` al cargar. */
@@ -306,21 +368,14 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
 
   const encabezado = doc.createElement("header");
   const w = (doc.defaultView ?? window) as unknown as { AudioContext?: unknown; webkitAudioContext?: unknown; OfflineAudioContext?: unknown };
-  // El aviso sale solo cuando este navegador de verdad no puede tocar la pieza: sin contexto de audio o sin armarla.
-  const hayAudio = !!(w.AudioContext || w.webkitAudioContext) && !!w.OfflineAudioContext;
+  // El aviso sale solo cuando este navegador de verdad no puede tocar: sin contexto de audio o, en la mesa por juego, sin cómo armar la pieza.
+  const hayAudio = !!(w.AudioContext || w.webkitAudioContext) && (!o.mesa || !!w.OfflineAudioContext);
   const otro: IdiomaEscucha = o.lang === "en" ? "es" : "en";
-  encabezado.innerHTML = `<h1>${t("titulo")}</h1><p class="nota"><a class="idioma" href="?escucha=1&amp;lang=${otro}" lang="${otro}">${t("otroIdioma")}</a></p><p>${t("subtitulo")}</p><p class="nota">${t("notaSemilla")}</p><p class="nota">${t("etiquetaTexto")}</p>${hayAudio ? "" : `<p class="aviso-sin-audio">${t("sinAudio")}</p>`}`;
+  encabezado.innerHTML = `<h1>${t("titulo")}</h1><p class="para">${t("ritmosPara")}</p><p class="nota"><a class="idioma" href="?escucha=1${o.mesa ? "&amp;mesa=1" : ""}&amp;lang=${otro}" lang="${otro}">${t("otroIdioma")}</a></p>${hayAudio ? "" : `<p class="aviso-sin-audio">${t("sinAudio")}</p>`}`;
   raiz.append(encabezado);
-  // El adelgazado de capas nace apagado: desde acá se abre un show de prueba con él prendido para escucharlo.
-  const prueba = doc.createElement("p");
-  prueba.className = "nota";
-  const enlace = doc.createElement("a");
-  enlace.className = "prueba-adelgazado";
-  enlace.href = `/?demo=race&lead=3&musicagracia=1${o.lang === "en" ? "&lang=en" : ""}`;
-  enlace.textContent = t("probarAdelgazado");
-  prueba.append(enlace);
-  encabezado.append(prueba);
-  // Lo que pasa con la pieza (armándose) y cómo cortarla: el show entero tarda en armarse y no hay otra señal.
+  if (o.ritmos) raiz.append(seccionDeRitmos(doc, { lang: o.lang, ...o.ritmos }));
+  // Lo que pasa con la pieza (armándose, sonando o que no se pudo) y cómo cortarla. Va pegado abajo de la pantalla: arriba de la
+  // página, en un celular, quien tocaba un juego del medio no lo veía.
   const estado = doc.createElement("p");
   estado.className = "estado";
   estado.id = "estado-escucha";
@@ -331,14 +386,37 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
   parar.className = "parar";
   parar.textContent = `■ ${t("parar")}`;
   parar.addEventListener("click", () => o.parar?.());
-  encabezado.append(parar, estado);
+  parar.disabled = true;
+  const barra = doc.createElement("div");
+  barra.className = "barra";
+  barra.append(estado, parar);
+  raiz.after(barra);
+  if (o.mesa) mesaPorJuego(doc, raiz, o);
+}
+
+/** La mesa donde se elige la música juego por juego, para quien trabaja en ella. */
+function mesaPorJuego(doc: Document, raiz: HTMLElement, o: OpcionesEscucha): void {
+  const t = (clave: Parameters<typeof texto>[1]): string => texto(o.lang, clave);
+  const porJuego = doc.createElement("div");
+  porJuego.className = "por-juego";
+  porJuego.innerHTML = `<h2>${t("porJuego")}</h2><p>${t("subtitulo")}</p><p class="nota">${t("notaSemilla")}</p><p class="nota">${t("etiquetaTexto")}</p>`;
+  raiz.append(porJuego);
+  // El adelgazado de capas nace apagado: desde acá se abre un show de prueba con él prendido para escucharlo.
+  const prueba = doc.createElement("p");
+  prueba.className = "nota";
+  const enlace = doc.createElement("a");
+  enlace.className = "prueba-adelgazado";
+  enlace.href = `/?demo=race&lead=3&musicagracia=1${o.lang === "en" ? "&lang=en" : ""}`;
+  enlace.textContent = t("probarAdelgazado");
+  prueba.append(enlace);
+  porJuego.append(prueba);
 
   // Si el navegador no deja guardar un voto, se dice acá: la cuenta sigue mientras la página siga abierta.
   const avisoDeVotos = doc.createElement("p");
   avisoDeVotos.className = "aviso-votos";
   avisoDeVotos.setAttribute("role", "status");
   avisoDeVotos.setAttribute("aria-live", "polite");
-  encabezado.append(avisoDeVotos);
+  porJuego.append(avisoDeVotos);
 
   let ponerTitulo = true;
   for (const id of Object.values(IDENTIDADES)) {
@@ -393,7 +471,7 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
     ruleta.className = "ruleta";
     const cuenta = doc.createElement("span");
     cuenta.className = "votos";
-    cuenta.textContent = `${votosDelJuego(o.votos, id.juego)} ${t("votos")}`;
+    cuenta.textContent = cuantosVotos(votosDelJuego(o.votos, id.juego), o.lang);
     const mas = doc.createElement("button");
     mas.type = "button";
     mas.className = "voto-mas";
@@ -404,7 +482,7 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
     menos.textContent = t("quitar");
     const alVotar = (f: (juego: string) => ResultadoDeVoto): void => {
       const { votos: nuevos, guardado } = f(id.juego);
-      cuenta.textContent = `${votosDelJuego(nuevos, id.juego)} ${t("votos")}`;
+      cuenta.textContent = cuantosVotos(votosDelJuego(nuevos, id.juego), o.lang);
       avisoDeVotos.textContent = guardado ? "" : t("votosSinGuardar");
     };
     mas.addEventListener("click", () => alVotar(o.votarMas));
@@ -420,30 +498,61 @@ export function armarEscucha(doc: Document, o: OpcionesEscucha): void {
 export function montarEscucha(doc: Document): void {
   const lang = idiomaDeLaEscucha();
   const prendida = escuchaPrendida();
+  // Cómo se llama lo último que se tocó, para que la barra diga qué se está armando y qué suena.
+  let nombre = "";
   const estado = (e: EstadoDelPedido): void => {
-    const p = doc.getElementById("estado-escucha");
-    if (p) p.textContent = e === "preparando" ? texto(lang, "preparando") : "";
+    const p = doc.getElementById("estado-escucha"), boton = doc.querySelector<HTMLButtonElement>(".barra .parar"), suena = e === "listo" && (suenaAhora ?? enVivo) !== null;
+    if (p) p.textContent = e === "preparando" ? `${texto(lang, "armando")} ${nombre}...` : e === "fallo" ? `${nombre}: ${texto(lang, "escuchaNoArmo")}` : suena ? `${texto(lang, "suena")} ${nombre}. ` : "";
+    // Que la página suene no quiere decir que se oiga: con el volumen en cero no hay forma de saberlo desde acá.
+    if (p && suena) p.append(Object.assign(doc.createElement("small"), { textContent: texto(lang, "noSeOye") }));
+    if (boton) boton.disabled = e !== "preparando" && !suena;
+    if (p?.parentElement) p.parentElement.dataset.estado = e === "listo" && !suena ? "nada" : e;
   };
+  alCallar = () => estado("listo");
+  const almacen = almacenDeVotos();
+  let registro: VotoDeRitmo[] = leerRegistro(almacen);
+  const anotar = (votos: VotoDeRitmo[]): { votos: VotoDeRitmo[]; guardado: boolean } => ({ votos: (registro = votos), guardado: guardarRegistro(almacen, votos) });
   armarEscucha(doc, {
     lang,
     prendida,
+    mesa: mesaPrendida(),
     votos: votosDe(),
     reproducir: (fase, juego) => {
       const id = IDENTIDADES[juego];
       if (!id) return;
       // El contexto nace acá, dentro del toque: después del render ya no hay gesto que lo deje sonar.
       prepararContextoDeEscucha();
+      nombre = nombreDeJuego(juego, lang);
       void pedirPieza(fase, id, estado);
+    },
+    ritmos: {
+      votos: registro,
+      otraVez: porVolverAVotar(almacen),
+      escuchar: (r) => {
+        nombre = RITMOS_ESCUCHA[r].nombre;
+        tocarRitmo(r, estado);
+      },
+      votar: (ritmo, va) => anotar(conVoto(registro, votoNuevo(ritmo, va, new Date().toISOString()))),
+      decirPorQue: (ritmo, motivo) => anotar(conMotivo(registro, ritmo, motivo)),
+      deshacer: (ritmo) => anotar(registro.filter((v) => v.ritmo !== ritmo)),
+      mandar: async () => {
+        const van = registro, como = await mandarTexto(registroEnTexto(van, lang, new Date()));
+        // Copiado no es mandado. Y lo que se votó mientras se mandaba no fue en ese mensaje.
+        if (como === "native" || como === "whatsapp") anotar(registro.map((v) => (van.includes(v) ? { ...v, mandado: true } : v)));
+        return { como, votos: registro };
+      },
     },
     parar: () => pararPieza(estado),
     votarMas: (juego) => anotarVoto(juego, 1),
     votarMenos: (juego) => anotarVoto(juego, -1),
   });
   if (!prendida || typeof window === "undefined") return;
+  // Quien vuelve de escuchar uno en un juego cae en ese ritmo, para votarlo.
+  if (location.hash) doc.getElementById(location.hash.slice(1))?.scrollIntoView();
   // Al irse de la página la pieza se corta. Al volver a la vista, el contexto que el teléfono cortó se reanuda.
   window.addEventListener("pagehide", () => pararPieza(estado));
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && contextoDeEscucha) reanudarSiHaceFalta(contextoDeEscucha);
+    if (document.visibilityState === "visible") for (const c of [contextoDeEscucha, enVivo?.ctx]) if (c) reanudarSiHaceFalta(c);
   });
 }
 
