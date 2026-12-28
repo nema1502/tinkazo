@@ -1,5 +1,6 @@
 import "./styles.css";
 import { cargaOpcional } from "./version-nueva";
+import { countVisits, ENABLED } from "./visitas";
 import { iniciarSelector, initialLang, onLangChange, setLang, texto, textosDeLaPagina } from "./idioma";
 import { cargaLaPlata, ponerLaPlata } from "./plata-en-la-pagina";
 import { contractUrl, network } from "./stellar/config";
@@ -134,7 +135,7 @@ if (cargaElCobro(document, conCompra)) void cargaOpcional(import("./paginas-cobr
 // El contador va aparte y después: no frena la página y queda en su propio
 // archivo, chico, en vez de darle su nombre al código común. Si no baja (un
 // bloqueador, el wifi), no pasa nada y no despierta el aviso de versión nueva.
-void cargaOpcional(import("./analytics").then((m) => m.countVisits()));
+void cargaOpcional(import("./analytics").then((m) => ENABLED ? countVisits(m) : m.countVisits()));
 // Las tablas que se apilan en el celular llevan el rótulo de su columna en cada celda.
 const rotular = (): void => {
   document.querySelectorAll<HTMLElement>("[data-label-i]").forEach((el) => {
