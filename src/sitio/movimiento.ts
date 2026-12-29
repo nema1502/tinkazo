@@ -64,6 +64,35 @@ function aireConLaImagen(): void {
   img.src = cual;
 }
 
+/** Miramos la escena, no cada papelito: nacen por encima del recorte y los rayos son mucho más grandes que la pantalla. */
+function pauseLandingDecorations(): void {
+  const landing = document.querySelector(".s-portada");
+  if (!landing) return;
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  landing.classList.toggle("s-poco-movimiento", (memory ?? 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2);
+
+  const groups = [...document.querySelectorAll(".s-cab .wm-llama"), ...landing.querySelectorAll(
+    ".s-gente, .s-tecla, .s-premio, .s-icono, .s-tele, .s-celu, .s-empresa .s-alza, .llg-svg",
+  )];
+  const visible = new Set<Element>();
+  const update = (group: Element): void => {
+    group.classList.toggle("s-en-pausa", document.hidden || !visible.has(group));
+  };
+  if (typeof IntersectionObserver === "function") {
+    const observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) visible.add(target);
+        else visible.delete(target);
+        update(target);
+      }
+    });
+    groups.forEach((group) => observer.observe(group));
+  } else groups.forEach((group) => visible.add(group));
+  groups.forEach(update);
+  document.addEventListener("visibilitychange", () => groups.forEach(update));
+}
+
+pauseLandingDecorations();
 aireConLaImagen();
 cabeceraAlBajar();
 fundirPremios(document);
