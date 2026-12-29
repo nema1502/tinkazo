@@ -64,6 +64,7 @@ import { premioDeLugarEn, premiosDeLosLugares } from "./lugares-de-meta";
 import { lugarDelProximoShow, lugarRecienVisto, lugaresDelProximoShow, lugaresEnElOrdenVisto, lugaresVistos, ordenDeMuestra, premiosDistintos, showsVistos } from "./orden-de-premios";
 import { reponerComoSalen } from "./como-salen";
 import { losPremiosVanDeAUno } from "./premios-de-a-uno";
+import { anotarEscena, enlaceConShow } from "./repeticion-enlace";
 import { showSinGanadores } from "./show-sin-ganadores";
 import { juegoDelPremio, paraVerOtraVez, premioSellado } from "./juego-por-premio";
 import { anotarLugaresPorVer, contarLugaresPorVer } from "./lugares-por-ver";
@@ -2958,7 +2959,12 @@ function playGame(
   const delShow = pixi && game === "wheel" && !extra.juntos ? { names, winners } : sinAnteriores;
   setShowJunto(extra.juntos && anteriores.length ? { ganan: winners.length, juegan: sinAnteriores.names.length } : null);
   // El juego que cuenta este resultado (el último, si se ve de nuevo con otro): quien lo mira desde su celular ve el mismo.
-  if (app.drawn) app.drawn.juego = game;
+  if (app.drawn) {
+    app.drawn.juego = game;
+    if (!orden && !extra.espectador && !extra.sinJuego && !skipMotion() && motorNuevo() && !hayEtiquetas()) {
+      anotarEscena(app.drawn, game, extra);
+    }
+  }
   // El video del sorteo cuenta el mismo juego que vio la sala (#748). Con el movimiento reducido no se ve ninguno, y no se anota.
   if (import.meta.env.VITE_VIDEO_DESCARGA !== "0" && hayVideo() && !sinGrabar() && !extra.espectador && !skipMotion()) anotarLoJugado(beacon.round, names.length, game, extra.lugar);
   // Los archivos de sonido del juego bajan mientras la sala lee la tarjeta de "cómo se juega".
@@ -5125,7 +5131,7 @@ async function buildProof(names: string[], winners: number[], roundLink: string)
   let link: string;
   try {
     // Sin los modos a la vista el enlace queda como siempre, también el de un orden de turnos (`modoDelComprobante`).
-    link = withMode(await proofUrl(proof), modoDelComprobante(names, winners.length, f.prize, modesVisible()));
+    link = withMode(await enlaceConShow(proof, d), modoDelComprobante(names, winners.length, f.prize, modesVisible()));
   } catch {
     // Sin comprobante, el QR al menos lleva a la ronda del faro.
     link = roundLink;
