@@ -1193,6 +1193,25 @@ describe("las salidas", () => {
     expect(raiz()).toBeNull();
   });
 
+  it("si Cerrar sesión borra una lista a medio armar, el paso se cierra y pregunta, y la sesión sigue hasta que se conteste (#744)", async () => {
+    const { salidas, promesa } = await abrir(), preguntar = vi.fn(() => expect(raiz()).toBeNull());
+    // La pregunta tarda en bajar: el toque contesta en el acto, y otro no la pide dos veces.
+    let baja: (p: () => void) => void = () => undefined;
+    const pedir = vi.fn(() => new Promise<() => void>((r) => (baja = r)));
+    Object.assign(salidas, { preguntaAlSalir: pedir });
+    const antes = raiz()?.innerHTML, salir = boton(t("acctSignOut"));
+    salir.click();
+    expect(raiz()?.innerHTML).not.toBe(antes);
+    salir.click();
+    await pasa(10);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    baja(preguntar);
+    await pasa(10);
+    expect(preguntar).toHaveBeenCalledTimes(1);
+    expect(salidas.cerrarSesion).not.toHaveBeenCalled();
+    await expect(promesa).resolves.toBe(false);
+  });
+
   it("«Pasar a Prueba» llama al cambio de modo; desde el sorteo queda apagado con la nota de por qué", async () => {
     const { salidas } = await abrir();
     boton(t("modeSwitchToTest")).click();

@@ -78,6 +78,8 @@ import { teclaQueCierraElAviso } from "./aviso-teclas";
 import { anotarLaOferta } from "./oferta-de-entrada";
 import type { ResultadoDeRecarga } from "./saldo-de-prueba";
 import { alSalirDeLaCuenta } from "./noche-guardada";
+import { anotarElCambio, cambioDeCuenta, tomarLasCambiadas } from "./cambio-de-cuenta";
+import { laOtraDe } from "./misma-persona";
 import { olvidarSesionesDeLaLlave } from "./salir-de-la-llave";
 import { type AdondeSeSigue, anotarLasQueCambian, prepararLaPreguntaDeLaCampana, preguntarPorLaCampana, tomarLasQueCambiaron } from "./salir-campana-carga";
 import { loDeAntes } from "../ingreso/las-de-antes";
@@ -822,7 +824,10 @@ function oirLaSesionDeOtraPestana(): void {
     }
     const salio = session?.address ?? null;
     session = null;
-    alSalirDeLaCuenta(salio, guardada === null && eraVencida(localStorage.getItem(clave) ?? habia, Date.now()));
+    // En la otra pestaña se entró con otra cuenta, que no es Salir (#744): lo anotó antes de cerrar esta, o la guardada es de otra sin que
+    // nadie la haya borrado antes. Si se tocó Salir y entró otra persona mientras esta pestaña esperaba, `habia` dice que se borró.
+    const cambia = salio !== null && (cambioDeCuenta(salio) || (guardada !== null && habia === null));
+    alSalirDeLaCuenta(salio, guardada === null && eraVencida(localStorage.getItem(clave) ?? habia, Date.now()), { cambia });
     cerrarTuCuenta();
     olvidarSesionesDeLaLlave();
     void import("../ingreso/entrada")
@@ -1938,6 +1943,7 @@ function pintarCuenta(): void {
 async function showAccount(): Promise<void> {
   if (!session) return;
   prepararLaPreguntaDeLaCampana(lasCuentasQueSalen());
+  void preguntaDeLaLista();
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && laCuentaYaSalio()) {
     // En pleno sorteo o en el show nada cambia, ni al tocarla: la cabecera se tapa sola cuando termina.
     if (sorteandoAhora() && !selladaEnReposo()) return;
@@ -1949,7 +1955,7 @@ async function showAccount(): Promise<void> {
   // La cuenta del ingreso propio: su nombre, su foto, la llave de este aparato y Salir (`src/ingreso/cuenta.ts`).
   if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro()) {
     const s = session;
-    void conSusEstilos(import("../ingreso/cuenta")).then((m) => session?.address === s.address && !laCuentaYaSalio() && m.abrirTuCuenta({ nombre: s.name ?? "", foto: s.avatar ?? "", correo: s.mail ?? "", salir: () => void disconnect(), persona: s.address, red: network.name, conDolares: hasPollarKey(network.name) }));
+    void conSusEstilos(import("../ingreso/cuenta")).then((m) => session?.address === s.address && !laCuentaYaSalio() && m.abrirTuCuenta({ nombre: s.name ?? "", foto: s.avatar ?? "", correo: s.mail ?? "", salir: () => void salirPreguntando(), persona: s.address, red: network.name, conDolares: hasPollarKey(network.name) }));
     return;
   }
   const { openAccount, actualizarSaldo } = await conSusEstilos(import("./account"));
@@ -1965,7 +1971,7 @@ async function showAccount(): Promise<void> {
     ...(session.name ? { name: session.name } : {}),
     ...(session.avatar ? { avatar: session.avatar } : {}),
     ...(session.mail ? { mail: session.mail } : {}),
-    onDisconnect: () => void disconnect(),
+    onDisconnect: () => void salirPreguntando(),
     onFund: () => {
       const box = $("fund-box");
       // La pidió la persona: queda a la vista hasta que haya saldo, aunque la página se vuelva a pintar.
@@ -2446,6 +2452,8 @@ export interface Pedido {
   conDireccion?: boolean;
   /** Entra para usar el cupón que trajo un enlace. Con una billetera propia no se puede, así que no se ofrece. */
   cupon?: boolean;
+  /** Se cerró la ventana sin que entrara nadie. */
+  alQuedarAfuera?: () => void;
 }
 
 /** Abre la ventana de entrar. Es la única: la usan todas las puertas. */
@@ -2506,6 +2514,7 @@ export async function openPicker(pedido: Pedido = {}): Promise<void> {
         // Entró con la cuenta que hacía falta: al recargar vuelve esa, y el registro que abrió con ella sigue teniendo de dónde dar los cupones.
         if ((import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && entro && pedido.conDireccion && ingresoPropioAca()) anotarPorElProveedor(network.name === "mainnet" ? "mainnet" : "testnet");
         olvidarQueEntraParaElAviso();
+        if (!entro) pedido.alQuedarAfuera?.();
       },
     });
   } catch (e) {
@@ -2744,6 +2753,37 @@ async function afterConnect(
  */
 export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<void> => disconnect(opciones.paraCambiar === true);
 
+/** La pregunta de Salir con una lista a medio armar (#744). Baja al abrir Tu cuenta, así el toque en Salir ya la tiene. */
+const preguntaDeLaLista = (): Promise<typeof import("./salir-con-lista") | null> => import("./salir-con-lista").catch(() => null);
+
+/**
+ * Salir, desde Tu cuenta y desde los pasos de la cuenta. Si con eso se borra una lista que se estaba armando, devuelve cómo preguntarlo, para
+ * que quien tiene una ventana abierta la cierre antes. Si no se borra ninguna, null: se sale con `cerrarSesion`. `alSalir`: lo que se hace
+ * además si la persona elige salir.
+ */
+export async function preguntaAlSalir(alSalir: () => void = () => undefined): Promise<(() => void) | null> {
+  const m = await preguntaDeLaLista();
+  let hay = false;
+  try {
+    hay = m?.hayListaQueSeBorra(session?.address ?? null) === true;
+  } catch (e) {
+    // Mirar la lista nunca deja a nadie sin poder salir.
+    console.warn("[tinkazo] no se pudo mirar si quedaba una lista", e);
+  }
+  if (!m || !hay) return null;
+  const preguntar = (): void => m.preguntarAlSalir(cambiar, () => {
+    alSalir();
+    void disconnect();
+  });
+  // Se arrepintió de entrar con otra: la lista sigue a la vista, y sin nadie adentro no hay botón Salir. Se vuelve a preguntar, con la
+  // ventana ya cerrada del todo.
+  const alQuedarAfuera = (): void => void setTimeout(() => session || conectando || enElMomentoDelSorteo() || preguntar());
+  const cambiar = (): void => void disconnect(true).catch(() => undefined).then(() => openPicker({ alQuedarAfuera, ...(session ? { motivo: m.TITULO_DE_OTRA_CUENTA() } : {}) }));
+  return preguntar;
+}
+/** Con la ventana que tenía el botón ya cerrada. */
+export const salirPreguntando = async (): Promise<void> => ((await preguntaAlSalir()) ?? disconnect)();
+
 async function disconnect(paraCambiar = false): Promise<void> {
   if (!paraCambiar) olvidarLoEscrito();
   // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
@@ -2758,6 +2798,11 @@ async function disconnect(paraCambiar = false): Promise<void> {
   // Al entrar con otra no se pregunta: queda anotada, y el próximo Salir pregunta también por la suya. Quien sale puede ser otra persona.
   if (paraCambiar) anotarLasQueCambian(salen);
   const deAntes = paraCambiar ? [] : tomarLasQueCambiaron();
+  // Y las dos direcciones de la persona, antes de que se borre su sesión, que es la que dice que son de la misma: lo que quedó guardado de
+  // su gente se borra al salir, y la espera si solo cambia de cuenta (#744). Va antes de cerrar: lo leen las otras pestañas.
+  const otra = enLaPagina === null ? null : laOtraDe(enLaPagina), susCuentas = [...salen, ...(otra === null ? [] : [otra])];
+  if (paraCambiar) anotarElCambio(susCuentas);
+  const ademas = paraCambiar ? [] : [...susCuentas, ...tomarLasCambiadas()];
   // Salir de la sesión propia: se olvida en este navegador (las dos redes). La llave queda en el aparato.
   const eraPropia = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && sesionPropiaAdentro();
   // Salir desde la cuenta del proveedor a la que se siguió desde el ingreso propio, o que se retomó para pagar un premio: sale también
@@ -2790,7 +2835,7 @@ async function disconnect(paraCambiar = false): Promise<void> {
   w.setActiveWallet(null);
   session = null;
   // En una compu compartida, el sorteo de quien sale no queda a la vista de quien venga después (`noche-guardada.ts`).
-  if (!paraCambiar) alSalirDeLaCuenta(enLaPagina);
+  if (!paraCambiar) alSalirDeLaCuenta(enLaPagina, false, { ademas });
   soltarLaEntrada();
   wrongNetwork = false;
   fraseDeLaBilletera = null;
