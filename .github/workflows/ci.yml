@@ -266,6 +266,8 @@ jobs:
           VITE_VERCEL_GIT_COMMIT_AUTHOR_NAME: autor-de-prueba
           VITE_VERCEL_GIT_COMMIT_AUTHOR_LOGIN: usuario-de-prueba
         run: VITE_PRUEBA_LLAVE=1 pnpm exec vite build --outDir dist-llave
+      - name: Compatibilidad por página (informa pendientes y frena regresiones)
+        run: timeout 60s node scripts/check-compatibilidad.mjs dist dist-cara-entera dist-cara-nombres dist-nombres dist-llave --ci
       - name: El armado con la prueba trae la página, el kit y sus marcas
         run: node scripts/check-sin-prueba-de-llave.mjs dist-llave --presente
       - name: El armado con las variables del sistema puestas no las trae
