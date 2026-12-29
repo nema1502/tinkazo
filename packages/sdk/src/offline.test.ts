@@ -50,6 +50,10 @@ it("cuenta todas las participaciones y todos los puestos", () => {
 it("distingue juegos ocultos, incompatibles y atenuados sin alterar el orden del selector", () => {
   expect(listGames().filter(g => !g.hidden).map(g => g.id)).toEqual(SELECTOR);
   expect(listGames()).toContainEqual({ id: "quien", hidden: true });
+  for (const entries of [200, 201, 500]) {
+    const wheel = recommendGames({ entries, winners: 1 }).find(game => game.id === "wheel");
+    expect(wheel?.status === "incompatible").toBe(entries > 200);
+  }
   const games = recommendGames({ entries: 20, winners: 8, alternates: 1 });
   expect(games.map(g => g.id)).toEqual(recomendar(20, 9).games.map(g => g.game));
   expect(games).toContainEqual(expect.objectContaining({ id: "race", status: "incompatible" }));

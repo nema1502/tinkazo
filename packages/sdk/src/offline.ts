@@ -2,7 +2,7 @@ import { JUEGOS } from "../../../src/games/pixi/kit/catalogo";
 import { isTurnOrder } from "../../../src/modos/turnos";
 import { topeDeLaRed } from "../../../src/stellar/config";
 import deployments from "../../../src/stellar/deployments.json";
-import { SELECTOR, cabenLosPremios, recomendar } from "../../../src/ui/recomendar";
+import { SELECTOR, cabenLosPremios, limiteVisible, recomendar } from "../../../src/ui/recomendar";
 import { TinkazoError, onlyTrueOrFalse, type ErrorCode } from "./errors";
 import { MAX_LIST } from "./people";
 import { describeDraw, reviewList, reviewPlaces, wholeNumber } from "./review";
@@ -82,7 +82,8 @@ export function recommendGames(counts: GameCounts): GameRecommendation[] {
   const { places } = reviewPlaces({ order, winners, alternates }, Array(entries).fill(1), maxPlaces, "en");
   return recomendar(entries, places, order).games.map(({ game, apagado, fits, ideal, note, args }) => ({
     id: game,
-    status: apagado || !cabenLosPremios(game, places) ? "incompatible" : fits === false ? "discouraged" : fits ? "recommended" : "neutral",
+    status: apagado || !cabenLosPremios(game, places) || (game === "wheel" && limiteVisible(game, entries)?.clave === "recHasta")
+      ? "incompatible" : fits === false ? "discouraged" : fits ? "recommended" : "neutral",
     ideal, note, args,
   }));
 }
