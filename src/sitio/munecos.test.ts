@@ -304,7 +304,10 @@ describe("quienes ganaron", () => {
 
 it("la página no trae el 3D ni ninguna figura escrita: baja aparte, con el resultado a la vista", () => {
   const cara = readFileSync(resolve("src/sitio/comprobar.ts"), "utf8"), pagina = readFileSync(resolve("src/sitio/paginas/comprobar.ts"), "utf8");
-  expect([...cara.matchAll(/^import .*"([^"]+)";/gm)].map((x) => x[1])).toEqual(["../idioma", "./movimiento", "./cuantos-se-ven", "./pegar-otro", "./textos", "../se-va"]);
+  const lector = readFileSync(resolve("src/sitio/lector.ts"), "utf8");
+  const entradas = (fuente: string) => [...fuente.matchAll(/^import .*"([^"]+)";/gm)].map((x) => x[1]);
+  expect(entradas(cara)).toEqual(["../idioma", "./movimiento", "./lector", "./cuantos-se-ven", "./pegar-otro", "./textos", "../se-va"]);
+  expect(entradas(lector)).toEqual(["../idioma"]);
   expect(cara).toContain('import("./figuras")');
   expect(pagina).not.toMatch(/figuraSvg|personajes\/svg/);
 });
