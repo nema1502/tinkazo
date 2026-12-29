@@ -241,6 +241,45 @@ export interface Verification {
   readonly sealedAt: Date | undefined;
 }
 
+/** Private. Give each participant only their own reference. */
+export interface CodeReference {
+  readonly name: string;
+  readonly code: string;
+  readonly salt: string;
+  readonly chances: number;
+}
+
+export interface PreparedCodes {
+  /** Public input for seal(), with one code per person. */
+  readonly people: readonly Person[];
+  readonly lines: readonly string[];
+  readonly hashHex: string;
+  /** Private, in code order. */
+  references(): readonly CodeReference[];
+  /** Private CSV. Save it before sealing. */
+  exportFile(language: "es" | "en"): string;
+  /** Use only your own saved receipt. Returns a new link with the drawn entries opened. */
+  reveal(receipt: string, options?: { fetch?: typeof fetch }): Promise<string>;
+}
+
+export interface CodeVerification {
+  /** The draw itself, with codes, independent of the openings. */
+  readonly verification: Verification;
+  readonly lines: readonly string[];
+  readonly openings: "closed" | "valid" | "invalid" | "unchecked";
+  /** Names only when both the draw and all openings are valid. */
+  readonly winners: readonly Winner[];
+  readonly alternates: readonly Winner[];
+}
+
+export interface CodeTools {
+  prepare(people: People): PreparedCodes;
+  restore(file: string | Uint8Array, hashHex: string): PreparedCodes;
+  /** Zero-based positions, or none if the reference does not match. */
+  positions(lines: readonly string[], reference: CodeReference): number[];
+  verify(receipt: string, options?: { fetch?: typeof fetch }): Promise<CodeVerification>;
+}
+
 export interface EarlierDraw {
   readonly id: string;
   readonly what: string;

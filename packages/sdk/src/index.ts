@@ -1,5 +1,8 @@
 import { officialContract } from "./chain";
+import { codeTools } from "./codes";
+import type { CodeTools } from "./types";
 
+export const codes: CodeTools = codeTools;
 export { Tinkazo } from "./tinkazo";
 export { TinkazoError, isTinkazoError, type ErrorCode } from "./errors";
 export { keySigner, throwawaySigner } from "./signers";
@@ -8,6 +11,8 @@ export { MAX_ENTRIES_PER_PERSON, MAX_LIST } from "./people";
 export const TINKAZO_CONTRACT: string = officialContract("testnet").contractId;
 export type {
   AppPeople,
+  CodeReference,
+  CodeVerification,
   ConnectOptions,
   DrawOptions,
   DrawResult,
@@ -17,6 +22,7 @@ export type {
   People,
   Person,
   PersonById,
+  PreparedCodes,
   SealOptions,
   SealedDraw,
   Signer,
