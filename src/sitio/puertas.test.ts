@@ -30,6 +30,16 @@ const llano = (v: string): string => sinFlecha(v.replace(/\s+/g, " ").trim());
 
 const PUERTAS = ["sorteo-para-eventos.html", "sorteo-en-clase.html", "sorteo-para-meetup.html", "ruleta-de-nombres.html", "sorteo-verificable.html"];
 
+it.each(["anterior", "nueva"])("la tarjeta de exposiciones abre Turnos en la cara %s", (cara) => {
+  const archivo = "sorteo-en-clase.html";
+  const d = cara === "nueva" ? nueva(archivo) : leer(deHoy(archivo));
+  const enlace = d.querySelector('[data-i="claseU1T"]')?.closest("a");
+  expect(enlace?.getAttribute("href")).toBe("/?modo=turnos&o=aula#sortear");
+  expect(enlace?.querySelector('[data-i="claseU1B"]')).toBeTruthy();
+  expect(enlace?.tabIndex).toBe(0);
+  expect(d.querySelectorAll('a[href*="modo=turnos"]')).toHaveLength(1);
+});
+
 describe.each(PUERTAS)("%s, la puerta de quien busca", (archivo) => {
   it("dice todo lo de hoy, con las mismas palabras y en el mismo orden", () => {
     const hoy = leer(deHoy(archivo)).querySelector("main") as Element, ahora = nueva(archivo).querySelector("main") as Element;
