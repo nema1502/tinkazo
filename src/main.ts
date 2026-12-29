@@ -45,7 +45,7 @@ import { losAbreLaCuenta, verUnJuego } from "./ui/ver-un-juego";
 import { initLumaAyuda } from "./ui/luma-ayuda";
 import { initEnsayo, salirDelEnsayo } from "./ui/ensayo";
 import { initStand, salirDelStand } from "./ui/stand";
-import { initStandSala } from "./ui/stand-sala";
+import { haySalaGuardada, initStandSala } from "./ui/stand-sala";
 import { initOrganizadorInteractivo } from "./sala/organizador";
 import { conservarVistaEnLaCabecera } from "./ui/enlaces-cabecera";
 import { equiposActivo } from "./equipos/bandera";
@@ -340,7 +340,7 @@ if (equiposActivo()) {
   reponerEtiquetas();
   losEquipos = arrancarEquipos(conMundo);
 }
-initStand();
+initStand(haySalaGuardada);
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
 iniciarRed({ sellar: (op) => freeze(op) });
 // Lo que le queda a la cuenta con el patrocinio, junto a "Sellar la lista". Sin el servicio configurado no hace nada.
