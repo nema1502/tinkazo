@@ -73,7 +73,7 @@ const es = {
   nuevoD: "Volvé a comprobarlo. Si sigue igual, probá de nuevo en unos minutos.",
   grandeT: "Este enlace trae demasiado",
   grandeD: "Es mucho más grande que el de cualquier evento, así que no lo abrimos.",
-  viejoT: "Este navegador no lo puede abrir",
+  viejoT: "Este navegador no puede abrir este comprobante",
   viejoD: "Actualizalo, o abrí el enlace en otro aparato.",
 
   // La tarjeta de cada sorteo
@@ -273,7 +273,7 @@ const en: { readonly [K in ClaveV3]: string } = {
   nuevoD: "Check it again. If nothing changes, try again in a few minutes.",
   grandeT: "This link carries too much",
   grandeD: "It is far bigger than the link of any event, so we did not open it.",
-  viejoT: "This browser can't open it",
+  viejoT: "This browser can't open this receipt",
   viejoD: "Update it, or open the link on another device.",
 
   tTitulo: "The draws",
