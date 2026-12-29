@@ -3,6 +3,7 @@ import "./version-nueva";
 import { ofrecerOtroNavegador } from "./enlace-en-otro-navegador";
 import { onLangChange, texto as t, textos } from "./idioma";
 import { decodeAmigo, type AmigoLink } from "./protocol/proof";
+import { recargarSolo } from "./sin-vueltas";
 
 /**
  * La página del enlace de cada persona en un Amigo secreto: `confirmar.html#<su parte>`.
@@ -53,4 +54,6 @@ async function abrir(): Promise<void> {
   if (ok) ok.hidden = false;
 }
 
+// También si la primera lectura falla o sigue pendiente cuando llega otro enlace.
+window.addEventListener("hashchange", recargarSolo);
 void abrir();
