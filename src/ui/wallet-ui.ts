@@ -1740,7 +1740,7 @@ function anunciarEntrada(): void {
   const e = estadoDeLaCuenta();
   if (e.estado !== "dentro") return;
   // Entraste con Varial, o con el nombre de la billetera que sea.
-  const texto = t(claveDelAviso(e)).replace("{n}", e.nombre).replace("Varial", e.marca ?? "Varial");
+  const texto = t(claveDelAviso(e)).replace(/\{n\}|Varial/g, (marca) => marca === "{n}" ? e.nombre : e.marca ?? "Varial");
   const vivo = document.getElementById("cuenta-aviso");
   if (vivo) vivo.textContent = texto;
   if (e.via === "prueba" || yaEntrasteSeVe(document.getElementById("ya-entraste"))) return;
