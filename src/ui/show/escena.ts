@@ -46,6 +46,8 @@ export interface DatosDeGano {
   readonly evento?: string;
   /** Entre cuántos salió. En el celular parado va en la placa, debajo del nombre. En las demás pantallas, al lado del QR. */
   readonly entre: string;
+  /** `entre` dice que el sorteo quedó sin sello: va en la placa en cualquier pantalla. */
+  readonly sinSello?: boolean;
   /** Cuánto ocupa desde abajo lo que la página pone encima, si ya lo midió. Sin esto, lo que reserva `disposicion.ts`. */
   readonly abajo?: number;
   /** Lo que ocupa arriba la muesca del teléfono, si la página llega hasta ahí. */
@@ -461,7 +463,7 @@ function pintarPlaca(c: Lienzo, e: Escena, t: number, quieta: boolean): void {
   }
   if (donde.pie) {
     c.font = `700 ${donde.pie.px}px ${LETRA}`;
-    c.fillText(d.entre, placa.x + padX, donde.pie.y);
+    c.fillText(d.entre, placa.x + padX, donde.pie.y, anchoLibre);
   }
   // El nombre está entero desde el primer cuadro: escrito de a letras, por un rato el cartel decía que ganó el premio.
   c.font = `900 ${g2}px ${LETRA}`;

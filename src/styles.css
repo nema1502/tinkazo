@@ -369,6 +369,8 @@
   .red-estado .red-ico { flex: none; width: 1.4em; text-align: center; font-weight: 800; }
   .red-estado .red-sub { margin-top: 10px; gap: 8px; }
   .red-estado :is(.red-sub, .fund-addr) .mini { min-height: 48px; }
+  /* Dejar de esperar a internet: un dedo de aire con la tecla grande, que está justo debajo. */
+  #sello-sin-internet-no { min-height: 48px; margin-bottom: 10px; }
   /* El detalle técnico de un error, plegado debajo del mensaje (detalle-error.ts): para copiarlo y mandarlo. */
   .txdetalle { margin: 2px 0 0 14px; font-size: 16px; color: var(--ink2); }
   .txdetalle summary { display: inline-flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
@@ -1056,10 +1058,11 @@
      sortea, o una sola acción grande, lanzar o reintentar (21 de octubre de 2026). */
   .espera-sigue {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: clamp(10px, 2.2vh, 24px);
+    gap: clamp(10px, 2.2vh, 24px); flex-shrink: 0;
   }
   .espera-sigue[hidden] { display: none; }
   .espera-sigue .cortina-t { font-size: clamp(22px, 3.4vw, 44px); color: var(--ink); max-width: 26ch; }
+  .espera > .espera-sigue > p.cortina-t.larga { font-size: clamp(20px, 2.5vw, 34px); line-height: 1.3; max-width: 34ch; }
   .espera-motivo { font-size: clamp(18px, 2.6vw, 34px); font-weight: 800; max-width: 30ch; text-wrap: balance; overflow-wrap: anywhere; }
   button.primary.espera-accion { font-size: clamp(22px, 3.6vw, 44px); padding: 0.4em 1.2em; min-height: 64px; max-width: 100%; }
   button.espera-accion-2 { font-size: clamp(14px, 1.8vw, 22px); min-height: 44px; max-width: 100%; }
@@ -3437,6 +3440,9 @@
      se lleva a la vista, con scrollIntoView o por un ancla, queda debajo de ella. Las reglas de scroll-margin-top no
      la suman, porque se contaría dos veces. Sin la cinta la variable no existe y vale auto, como siempre. */
   @media (max-width: 1100px) { html { scroll-padding-top: var(--cinta-alto, auto); } }
+  /* Con el sorteo en marcha la cinta que ya estaba, y el aviso de que falta una parte, se guardan y vuelven cuando termina: la sala está mirando (docs/ux.md, principio 9). Su
+     alto lo vuelve a publicar ella misma al cambiar de tamaño. Va con !important porque la cinta trae sus estilos puestos. */
+  body[data-sorteando] :is(#version-nueva, .falta-una-parte) { display: none !important; }
   /* Una pantalla baja (una laptop chica con zoom, un celular de lado, una laptop de 1362 x 632): con la letra grande el
      primer ganador crece (el botón de "¿No está?" y la letra), así que lo de arriba se aprieta para que entero quede
      sobre la barra. Hasta el 26 de octubre de 2026 esto valía hasta 520 px de alto y en 632 la tarjeta, girada, quedaba

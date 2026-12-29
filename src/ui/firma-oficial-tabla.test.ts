@@ -202,7 +202,7 @@ describe("en la red principal con una cuenta de Pollar, ninguna firma sin el acc
         expect(f.mock.calls.filter((c) => !String(c[0]).includes("/cupo"))).toHaveLength(esperadas);
 
         // Ni la caja de la red ni el sorteo ofrecen pagar con la propia cuenta, aunque haya saldo y grifo.
-        const panel = panelDe({ ...diagnostico, patrocinio: { motivo: "cupo-cuenta", que: "sellos", liberaEn: LIBERA } }, { red: "mainnet", intentos: 0, grifo: true, saldoXlm: 500, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: cobroPorUso({ red: "mainnet", billetera: pollar(), env }) });
+        const panel = panelDe({ ...diagnostico, patrocinio: { motivo: "cupo-cuenta", que: "sellos", liberaEn: LIBERA } }, { red: "mainnet", grifo: true, saldoXlm: 500, costoXlm: 0.2, sinPagoPropio: true, cobroPorUso: cobroPorUso({ red: "mainnet", billetera: pollar(), env }) });
         expect([panel.principal, ...panel.secundarias]).not.toContain("sellar-con-mi-cuenta");
         expect([panel.principal, ...panel.secundarias]).not.toContain("cargar-saldo");
         const { sePuedeSortearPagando } = await import("./sortear-propio");
