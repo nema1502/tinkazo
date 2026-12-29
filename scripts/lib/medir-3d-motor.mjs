@@ -43,6 +43,16 @@ export function diagnosticoDeArranque({ conexiones = [], avisos = [], lienzos = 
   return pistas.join("; ");
 }
 
+/** El máximo revela pausas que se pierden en el promedio y el percentil. */
+export function medirCuadros(dt) {
+  const orden = [...dt].sort((a, b) => a - b);
+  const prom = dt.reduce((a, b) => a + b, 0) / dt.length;
+  const p95 = orden[Math.floor(orden.length * 0.95)] ?? 0;
+  const fps = 1000 / prom;
+  const maxMs = orden.length ? Math.round(orden.at(-1)) : null;
+  return { fps: Number(fps.toFixed(1)), p95Ms: Number(p95.toFixed(0)), maxMs, pasa: fps >= 30 && p95 <= 70 };
+}
+
 /**
  * La fila final de un caso a partir de la mejor corrida válida; si ninguna lo fue, una fila con el error y `pasa: false`.
  *
@@ -56,8 +66,9 @@ export function filaDelCaso(intentos) {
   }
   const ultima = intentos[intentos.length - 1];
   // Los cuadros por segundo de otro motor no son una medida de este: no se dejan en la fila.
-  const { fps, p95Ms, ...resto } = ultima.fila;
+  const { fps, p95Ms, maxMs, ...resto } = ultima.fila;
   void fps;
   void p95Ms;
+  void maxMs;
   return { ...resto, pasa: false, error: `no se pudo medir el motor pedido en ${intentos.length} intento(s): ${ultima.motivo}`, intentos: intentos.length, descartadas: intentos.length };
 }
