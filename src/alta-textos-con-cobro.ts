@@ -1,3 +1,4 @@
+import { DIA_DE_LAS_VISITAS } from "./visitas-desde";
 import { parseModeValue } from "./stellar/modo-valor";
 import { banderasDeVenta, entornoDelBuild, ventaAbiertaATodos } from "./stellar/venta-piloto";
 import { FECHA_DE_LA_PREGUNTA } from "./confianza-activacion";
@@ -149,15 +150,16 @@ export const DIA_DEL_LUGAR = "2026-12-25";
 /**
  * Lo que dice la fecha de los términos (`tmMore4`), con las cosas que se fueron sumando y el día de cada una. Arriba va
  * la más nueva y las demás quedan como lo que se había sumado antes, hasta el modo Oficial del 11 de noviembre de 2026,
- * que es el piso de la frase. Son nueve: los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
+ * que es el piso de la frase. Son diez: las visitas (`DIA_DE_LAS_VISITAS`), los nombres completos de los premios (`DIA_DE_LOS_NOMBRES`), guardar un evento al preparar su pago (`DIA_DEL_LUGAR`), Tu marca (`DIA_DE_TU_MARCA`), el video del sorteo (`DIA_DEL_VIDEO`), el evento entero que cuenta como uno (`DIA_DEL_EVENTO_COMO_UNO`), la pregunta de
  * si confiaste en el resultado (`FECHA_DE_LA_PREGUNTA`) y el aviso de que algo falló (`FECHA_DEL_AVISO_DE_ERRORES`), las
  * siete ya en el texto de hoy, el gratis por mes (`FECHA_DEL_GRATIS_MES`) y la compra (`FECHA_DEL_COBRO`).
  */
-export type Sumado = "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
+export type Sumado = "visitas" | "nombres" | "lugar" | "marca" | "video" | "evento" | "pregunta" | "errores" | "gratis" | "compra";
 
 /** Qué se sumó, como lo dice la frase de la vigencia en cada idioma. */
 const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
   es: {
+    visitas: "el conteo propio de visitas y la fecha de la última visita en tu navegador",
     nombres: "que tu navegador recuerde los nombres completos de los premios",
     lugar: "guardar un evento desde que preparás su pago",
     marca: "Tu marca",
@@ -169,6 +171,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
     compra: "la compra de sorteos oficiales",
   },
   en: {
+    visitas: "our own visit count and the date of your last visit in your browser",
     nombres: "having your browser remember the full names of the prizes",
     lugar: "keeping an event from the moment you get ready to pay for it",
     marca: "Your brand",
@@ -182,7 +185,7 @@ const SUMADO: Record<"es" | "en", Record<Sumado, string>> = {
 };
 
 /** Si dos cosas se suman el mismo día, va arriba la primera de la lista. */
-const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
+const ORDEN_EN_UN_MISMO_DIA: readonly Sumado[] = ["visitas", "nombres", "lugar", "marca", "video", "evento", "gratis", "compra", "pregunta", "errores"];
 
 /** El día del modo Oficial y cómo lo dice la frase, para que lo que se sumó después quede arriba. */
 const OFICIAL = {
@@ -267,8 +270,8 @@ function hechosDeLaFrase(idioma: "es" | "en", frase: string): HechoDeLaVigencia[
  * Las claves que cambian con la compra prendida, para ponerlas encima del diccionario. Con `fecha` (AAAA-MM-DD) suma la
  * fecha de los términos, con la compra, el evento entero que cuenta como uno, la pregunta de si confiaste en el resultado y
  * el aviso de que algo falló, cada una con su día y la más nueva arriba (`vigenciaDeLosTerminos`). Sin `fecha`, los términos
- * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso`, `fechaDelEvento`, `fechaDelVideo`, `fechaDeTuMarca` y `fechaDelLugar` son los días de
- * las otras seis, para probar el orden con otros, o sin alguna de las tres últimas con `null`.
+ * siguen con la de hoy. `fechaDeLaPregunta`, `fechaDelAviso`, `fechaDelEvento`, `fechaDelVideo`, `fechaDeTuMarca`, `fechaDelLugar` y `fechaDeLasVisitas` son los días de
+ * las otras siete, para probar el orden con otros, o sin alguna de las cuatro últimas con `null`.
  */
 export function textosConCobro(
   fecha: string | null = FECHA_DEL_COBRO,
@@ -278,6 +281,7 @@ export function textosConCobro(
   fechaDelVideo: string | null = DIA_DEL_VIDEO,
   fechaDeTuMarca: string | null = DIA_DE_TU_MARCA,
   fechaDelLugar: string | null = DIA_DEL_LUGAR,
+  fechaDeLasVisitas: string | null = DIA_DE_LAS_VISITAS,
 ): Textos {
   const f = fechaDeLosTerminos(fecha);
   const vigencia = (idioma: "es" | "en"): string =>
@@ -285,6 +289,7 @@ export function textosConCobro(
       { sumado: "pregunta", fecha: fechaDeLaPregunta },
       { sumado: "errores", fecha: fechaDelAviso },
       { sumado: "evento", fecha: fechaDelEvento },
+      ...(fechaDeLasVisitas ? [{ sumado: "visitas" as const, fecha: fechaDeLasVisitas }] : []),
       ...(fechaDelLugar ? [{ sumado: "lugar" as const, fecha: fechaDelLugar }] : []),
       ...(fechaDeTuMarca ? [{ sumado: "marca" as const, fecha: fechaDeTuMarca }] : []),
       ...(fechaDelVideo ? [{ sumado: "nombres" as const, fecha: DIA_DE_LOS_NOMBRES }, { sumado: "video" as const, fecha: fechaDelVideo }] : []),
