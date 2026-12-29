@@ -46,13 +46,19 @@ import { nombresActivo } from "../nombre/bandera";
 export function encajar(ol: HTMLElement): void {
   const entra = (): boolean => ol.scrollHeight <= ol.clientHeight + 1 && ol.scrollWidth <= ol.clientWidth + 1;
   // La regla de la letra de la sala (docs/marca.md): 2,6 % del alto, 28 px en 1080. Si con ella entran todos, la
-  // lista usa la más grande que entre; si no (200 personas), baja hasta que entren, como siempre.
+  // lista usa la más grande que entre. Si no, en el proyector se recorre por filas.
+  const antes = ol.scrollTop;
+  ol.removeAttribute("data-tramos");
   const piso = Math.max(11, Math.round(innerHeight * LEGIBLE.fraccionSec));
   let chico = 11;
   let grande = Math.max(46, Math.round(innerHeight * 0.06));
   ol.style.fontSize = `${piso}px`;
   if (entra()) chico = piso;
-  else grande = piso;
+  else if (Math.min(innerWidth, innerHeight) >= 520) {
+    ol.setAttribute("data-tramos", "");
+    ol.scrollTop = antes;
+    return;
+  } else grande = piso;
   while (grande - chico > 1) {
     const medio = Math.floor((chico + grande) / 2);
     ol.style.fontSize = `${medio}px`;
@@ -60,6 +66,34 @@ export function encajar(ol: HTMLElement): void {
     else grande = medio;
   }
   ol.style.fontSize = `${chico}px`;
+}
+
+/** Un reloj por pantalla, no por cada cambio de tamaño. La intervención manual dura hasta cerrar. */
+export function pasarPorTramos(ol: HTMLElement): () => void {
+  const avanzar = (): void => {
+    if (!ol.hasAttribute("data-tramos") || !ol.clientHeight) return;
+    const fin = ol.scrollHeight - ol.clientHeight;
+    if (fin <= 1) return;
+    // Se repite un cuarto de pantalla para que las filas cortadas se vean enteras.
+    const vuelve = ol.scrollTop >= fin - 1;
+    const top = vuelve ? 0 : Math.min(fin, ol.scrollTop + Math.ceil(ol.clientHeight * 0.75));
+    const salto = vuelve || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ol.scrollTo({ top, behavior: salto ? "instant" : "smooth" });
+  };
+  const reloj = window.setInterval(avanzar, 8000);
+  const parar = (): void => {
+    window.clearInterval(reloj);
+    ol.removeEventListener("pointerdown", parar);
+    ol.removeEventListener("wheel", parar);
+    window.removeEventListener("keydown", tecla);
+  };
+  const tecla = (e: KeyboardEvent): void => {
+    if (e.key.startsWith("Arrow")) parar();
+  };
+  ol.addEventListener("pointerdown", parar);
+  ol.addEventListener("wheel", parar, { passive: true });
+  window.addEventListener("keydown", tecla);
+  return parar;
 }
 
 export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
@@ -136,6 +170,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   // La placa del nombre y cuántos entraron aparecen después y agrandan la barra de arriba: con menos lugar, la letra se mide otra vez.
   const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(ajustar) : null;
   if (ol) mirador?.observe(ol);
+  const pararTramos = ol && pasarPorTramos(ol);
 
   /** Pone el enlace de la noche, y otra vez si cambia: el de antes ya no se actualiza. Hasta que el QR de la lista esté, nada. */
   let elDeLaNoche: () => void = () => undefined;
@@ -147,6 +182,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
     removeEventListener("keydown", tecla);
+    pararTramos?.();
     removeEventListener("resize", ajustar);
     mirador?.disconnect();
     // El foco vuelve al botón que la abrió, y no al cuerpo de la página.
