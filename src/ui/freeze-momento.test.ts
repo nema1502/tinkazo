@@ -389,12 +389,28 @@ describe("un sello de esta lista que quedó en duda (#608)", () => {
     const huella = bytesToHex(listHash(["Ana", "Beto"]));
     // El sello guardado de un toque anterior que no se sabe si entró, y la cuenta de este aparato ya olvidada por perdida.
     localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([{ cuenta: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW", huella, cantidad: 2, ganadores: 1, meta: "Una mochila", ronda: 7, nonce: "1", vence: 100, func: "AAAA", auth: "BBBB", desde: Date.now() }]));
-    const { f, hechas } = await preparar({ tipo: "celular" });
-    expect(tecla()).not.toBe("Preparar este celular");
-    expect(document.getElementById("btn-freeze")?.dataset.momento).toBeUndefined();
-    await f.freeze().catch(() => undefined);
-    await calma();
-    expect(hechas).toEqual([]);
+    // Tras recargar, la lectura de la lista se adelanta a la descarga de la llave.
+    let liberar!: () => void;
+    const descarga = new Promise<void>((resolve) => (liberar = resolve));
+    vi.doMock("./llave-sello", async () => {
+      await descarga;
+      return h.moduloDeLaLlave();
+    });
+    try {
+      const { f, hechas } = await preparar({ tipo: "celular" });
+      expect(tecla()).not.toBe("Preparar este celular");
+      expect(document.getElementById("btn-freeze")?.dataset.momento).toBeUndefined();
+      await f.freeze();
+      expect(document.getElementById("seal-status")?.textContent).toBe("Comprobando si la lista ya se selló");
+      expect(h.conLlave).not.toHaveBeenCalled();
+      await calma();
+      expect(hechas).toEqual([]);
+      expect(h.proveedor).not.toHaveBeenCalled();
+    } finally {
+      liberar();
+      await calma();
+      vi.doMock("./llave-sello", () => h.moduloDeLaLlave());
+    }
   });
 });
 
