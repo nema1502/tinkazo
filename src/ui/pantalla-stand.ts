@@ -1,3 +1,4 @@
+import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
 import { type Disposicion, type EstadoEnPantalla, type FilaDePantalla, deLaPagina, disposicion, filasDePantalla, regresiva } from "../equipos/pantalla-stand";
 import type { Evidencias } from "../equipos/estado";
@@ -242,6 +243,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
     if (abierta) return;
     if (!raiz.isConnected) document.body.append(raiz);
     abierta = true;
+    mantenerDespierta("pantalla-stand");
     volverA = desde;
     pagina = 0;
     raiz.hidden = false;
@@ -274,6 +276,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   function cerrar(): void {
     if (!abierta) return;
     abierta = false;
+    soltarDespierta("pantalla-stand");
     raiz.hidden = true;
     document.documentElement.classList.remove("con-pantalla-stand");
     removeEventListener("keydown", tecla);
