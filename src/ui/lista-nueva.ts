@@ -78,6 +78,9 @@ export function reemplazaLaLista(cuadroAhora: string, llega: string): boolean {
 /** Si el cuadro sigue como lo dejó Cambiar lista: lo que llega con un solo nombre se suma al final. */
 export const sigueComoLoDejoCambiar = (cuadroAhora: string): boolean => !!cambio && !cambio.suma && cuadroAhora === cambio.cuadro;
 
+/** Lo escrito es la gente que dejó un sorteo, sin que nadie la toque: no es una lista que alguien estaba armando. */
+export const esLoQueDejoUnSorteo = (cuadroAhora: string): boolean => !!cambio && cuadroAhora === cambio.cuadro;
+
 /** Lo que quedó en el cuadro es de Otro sorteo: su nota dice cuántos quedan. */
 export const quedoDeOtroSorteo = (): boolean => cambio?.suma === true;
 
