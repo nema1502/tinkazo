@@ -5,8 +5,9 @@
  *
  * Los renglones terminan siempre en LF: en una copia de Windows el archivo puede tener otros finales, y el hash cambiaría.
  *
- * JavaScript sin dependencias, para `vite.config.ts` (con los tipos de `vigia-de-carga.d.mts`), Vitest y Node.
+ * JavaScript con el minificador de Vite, para `vite.config.ts` (con los tipos de `vigia-de-carga.d.mts`), Vitest y Node.
  */
+import { minifySync } from "vite";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,11 +23,9 @@ export const PAGINAS_DE_LECTURA = [...PAGINAS_QUE_SE_ADELANTAN, "marca"];
 
 /** El texto exacto del guion: la política lleva su hash. */
 export function textoDelVigia() {
-  return readFileSync(FUENTE, "utf8")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("//") && !/^\/\*\*.*\*\/$/.test(l))
-    .join("\n");
+  // Acortar nombres y espacios sin transformar la lógica que debe correr en navegadores viejos.
+  const fuente = readFileSync(FUENTE, "utf8").replace(/\r\n/g, "\n");
+  return minifySync("vigia.js", fuente, { compress: false }).code;
 }
 
 /**
