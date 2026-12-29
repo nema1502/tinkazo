@@ -1,3 +1,4 @@
+import { mantenerDespierta, soltarDespierta } from "../ui/despierta";
 import "./invitar.css";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
@@ -112,6 +113,7 @@ export async function invitarAMirar(desde: HTMLElement | null = null): Promise<v
     (yaEstaba ? `<div class="jv-invitar-fin"><button class="ghost" type="button" data-terminar>${esc(t("jvTerminar"))}</button><p class="jv-invitar-chica" role="status"></p></div>` : "") +
     `</div>`;
   document.body.appendChild(capa);
+  mantenerDespierta("invitar");
   const img = capa.querySelector("img") as HTMLImageElement;
   const estado = capa.querySelector<HTMLElement>(".jv-invitar-estado") as HTMLElement;
   const mandar = capa.querySelector<HTMLButtonElement>("[data-mandar]") as HTMLButtonElement;
@@ -169,6 +171,7 @@ export async function invitarAMirar(desde: HTMLElement | null = null): Promise<v
   decirElAviso();
   const cerrar = (conFoco = true): void => {
     capa.remove();
+    soltarDespierta("invitar");
     parte?.quitar();
     removeEventListener("keydown", tecla, true);
     removeEventListener("resize", alCambiar);

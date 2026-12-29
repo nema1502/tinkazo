@@ -326,6 +326,14 @@ describe("los toques", () => {
     expect(contar(CON_LA_CUENTA_LISTA)).toEqual({ toques: 2, desbloqueos: 1 });
   });
 
+  it("en una ventana angosta cada recorrido suma Traé a tu gente, justo antes de Pegar la lista", () => {
+    for (const r of [PRIMERA_VEZ, META_PRIMERA_VEZ, CON_LA_CUENTA_LISTA, toques.SIN_LA_LLAVE, toques.CON_AHORA_NO]) {
+      const angosto = toques.enAngosto(r), i = angosto.findIndex((p) => p.tipo === "toque" && p.que === toques.TOQUE_EN_ANGOSTO);
+      expect(contar(angosto)).toEqual({ toques: contar(r).toques + 1, desbloqueos: contar(r).desbloqueos });
+      expect(angosto[i + 1]).toEqual({ tipo: "toque", que: "Pegar la lista" });
+    }
+  });
+
   it("entre Sellar y el show, solo el desbloqueo", () => {
     for (const r of [PRIMERA_VEZ, META_PRIMERA_VEZ, CON_LA_CUENTA_LISTA]) expect(despuesDeSellar(r)).toEqual([{ tipo: "desbloqueo" }]);
   });

@@ -2,7 +2,8 @@ import { getLang, textos, type Lang } from "./idioma";
 import { acortar, cortoGuardado } from "./enlace-corto";
 import { porDondeEntro } from "./evento-de-ahora";
 import { sinLaNoche } from "./noche-bandera";
-import { copiarTexto, mandarTexto } from "./ui/mandar";
+import { copiarTexto } from "./ui/copiar-texto";
+import { mandarTexto } from "./ui/mandar";
 
 /**
  * Compartir en la página del evento (docs/ux.md, principio 10): manda el enlace del evento, el corto si lo hay, con una línea que
@@ -45,6 +46,7 @@ const dejarElCorto = (): void => void acortar(location.href, { callado: true });
 
 /** Engancha el botón: al tocarlo manda el enlace del evento, en el mismo gesto. */
 export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string): void {
+  avisar(boton, "");
   boton.addEventListener("click", () => {
     const texto = mensajeDelEvento(titulo(), loQueSeManda());
     void mandarTexto(texto).then((r) => {
@@ -57,6 +59,7 @@ export function enlazarCompartir(boton: HTMLButtonElement, titulo: () => string)
 
 /** Engancha Copiar enlace: copia el enlace del evento, en el mismo gesto, y lo dice. Si no puede, el enlace queda a la vista. */
 export function enlazarCopiar(boton: HTMLButtonElement): void {
+  avisar(boton, "");
   boton.addEventListener("click", () => {
     const enlace = loQueSeManda();
     void copiarTexto(enlace).then((ok) => {
@@ -74,11 +77,14 @@ function avisar(boton: HTMLButtonElement, texto: string): void {
   let linea = donde.querySelector<HTMLElement>(".ev-aviso");
   if (!linea) {
     linea = document.createElement("p");
-    linea.className = "note ev-aviso";
+    linea.className = "note ev-aviso sr-only";
     linea.setAttribute("role", "status");
     donde.appendChild(linea);
   }
-  linea.textContent = texto;
+  if (texto) {
+    linea.classList.remove("sr-only");
+    linea.textContent = texto;
+  }
 }
 
 /** El texto en un cuadro debajo de los botones, ya elegido, para copiarlo a mano: uno solo. */

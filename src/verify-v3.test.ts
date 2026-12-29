@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../vite.config";
@@ -97,6 +98,47 @@ afterEach(() => {
 });
 
 describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) => {
+  it.each(["DecompressionStream", "deflate-raw"])("sin %s explica cómo abrir el comprobante, sin dar un veredicto", async (falta) => {
+    const datos = JSON.stringify({ v: 2, names: LISTA, round: 123 });
+    const enlace = "#z" + deflateRawSync(datos).toString("base64url");
+    vi.stubGlobal("CompressionStream", class {});
+    vi.stubGlobal("DecompressionStream", falta === "DecompressionStream" ? undefined : class {
+      constructor() { throw new TypeError("deflate-raw"); }
+    });
+    await montar(cara, enlace);
+    await terminado();
+    if (cara === "nueva") await vi.waitFor(() => expect($("s-escena").dataset.estado).toBe("partial"));
+    expect([clase(), $("verdict-title").textContent, $("verdict-detail").textContent]).toEqual([
+      "verdict partial", "Este navegador no puede abrir este comprobante", es("viejoD"),
+    ]);
+    expect($("verdict-detail").textContent).toContain("abrí el enlace en otro aparato");
+    // Queda el aviso y copiar el enlace: ni marcas, ni buscador, ni Ver el detalle, ni pegar el mismo enlace otra vez.
+    if (cara === "nueva") {
+      expect(document.body.classList.contains("s-sin-sorteo")).toBe(true);
+      expect($("s-pegar-otro").hidden).toBe(true);
+      expect($("s-tecnico").closest("[hidden]")).not.toBeNull();
+    }
+    for (const id of ["v-buscar", "sec-checks"]) expect($(id).closest("[hidden]"), id).not.toBeNull();
+    expect($("btn-compartir").style.display).toBe("none");
+    const copiar = (): HTMLButtonElement => document.querySelector("#ev3-otra-vez button") as HTMLButtonElement;
+    expect([...document.querySelectorAll("#verdict #ev3-otra-vez button")].map((b) => b.textContent)).toEqual([es("copiar")]);
+    const copiado = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: copiado } });
+    try {
+      copiar().click();
+      await vi.waitFor(() => expect(copiar().textContent).toBe(es("yaCopiado")));
+      expect(copiado).toHaveBeenCalledWith(location.href);
+      // Si el navegador no deja copiar, el enlace queda a la vista y elegido, una sola vez.
+      copiado.mockRejectedValue(new Error("no"));
+      copiar().click();
+      copiar().click();
+      await vi.waitFor(() => expect([...document.querySelectorAll<HTMLInputElement>("#ev3-otra-vez input")].map((x) => x.value)).toEqual([location.href]));
+      expect(document.querySelector<HTMLInputElement>("#ev3-otra-vez input")?.selectionEnd).toBe(location.href.length);
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
   it("en verde: cuántos sorteos hubo y quién se llevó cada premio, sin nada de un sorteo suelto", async () => {
     const n = noche();
     await abrir(cara, n);
@@ -111,12 +153,21 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     const vacios = [...document.querySelectorAll<HTMLElement>("details")].filter((d) => !d.closest("[hidden]") && [...d.children].slice(1).every((x) => (x as HTMLElement).hidden));
     expect(vacios.map((d) => d.id)).toEqual([]);
     expect([...document.querySelectorAll("#checks .check")].map((x) => x.className)).toEqual(Array.from({ length: 7 }, () => "check ok"));
+    // Cómo salió cada una se oye una sola vez.
+    if (cara === "nueva") await vi.waitFor(() => expect($("s-escena").dataset.estado).toBe("ok"));
+    expect([...document.querySelectorAll("#checks .check")].map((x) => x.querySelectorAll(".sr-only").length)).toEqual(Array.from({ length: 7 }, () => 1));
     // Mandar es un botón que se ve, y está una sola vez.
     expect($("btn-compartir").style.display).toBe("");
     expect($("btn-compartir").closest("[hidden]")).toBeNull();
     // Todo lo que no se prueba va al lado.
     expect($("ev3-mas").textContent).toContain(es("l-personas-de-verdad"));
     expect($("ev3-mas").textContent).toContain(es("otrosNo"));
+  });
+
+  it("el veredicto tiene una sola región viva", async () => {
+    await abrir(cara, noche());
+    expect($("verdict").getAttribute("aria-live")).toBe(cara === "nueva" ? null : "polite");
+    if (cara === "nueva") expect($("s-anuncio").textContent).toContain($("verdict-title").textContent);
   });
 
   it("la lista lleva la cara de cada persona: la del mundo con la cara nueva", async () => {
@@ -143,6 +194,20 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     await abrir(cara, noche(), { red: { codigo: async () => null } });
     expect(clase()).toBe("verdict partial");
     expect($("verdict").textContent).toContain(es("f-codigo-sin-mirar"));
+  });
+
+  it("imprime también los nombres que no se cargan en pantalla", async () => {
+    const { Noche } = await import("./recibo-v3/ayuda-de-pruebas");
+    const lista = Array.from({ length: 501 }, (_, i) => "Persona" + (1000 + i));
+    await abrir(cara, new Noche().empezar(lista, { etiquetas: ["Libro"] }).terminar());
+    expect($("v-names").querySelectorAll("i")).toHaveLength(500);
+    const visibles = $("v-names").textContent;
+    expect(visibles).not.toContain("Persona1500");
+    window.dispatchEvent(new Event("beforeprint"));
+    window.dispatchEvent(new Event("beforeprint"));
+    expect($("v-names").textContent?.match(/Persona1500/g)).toHaveLength(1);
+    window.dispatchEvent(new Event("afterprint"));
+    expect($("v-names").textContent).toBe(visibles);
   });
 
   it("al buscarse dice en qué sorteos entró, y repintar en inglés no lo pierde", async () => {
@@ -285,13 +350,6 @@ describe("la página de un evento", () => {
     expect([clase(), $("verdict-kicker").textContent, $("verdict-detail").textContent]).toEqual(["verdict partial", T.es.vEventoRotulo, T.es.vEventoSinBajar]);
     expect(["s-p1", "s-p2", "s-p3"].map((id) => $(id).dataset.estado)).toEqual(["pending", "pending", "pending"]);
     expect($("s-p1").textContent).not.toContain(TEXTOS_SITIO.es.sP1Nadie);
-  });
-
-  it("en un navegador que no sabe abrir un enlace comprimido dice eso, y no que el enlace no trae nada", async () => {
-    vi.stubGlobal("DecompressionStream", class { constructor() { throw new TypeError("deflate-raw"); } });
-    await montar("siempre", "#zabcd");
-    await terminado();
-    expect([clase(), $("verdict-title").textContent, $("verdict-detail").textContent]).toEqual(["verdict bad", es("viejoT"), es("viejoD")]);
   });
 
   it("no se adelanta al verde mientras mira si la lista se usó en otro evento", async () => {

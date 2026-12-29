@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { huellaLogo, validarLogo, type Logo } from "./logo";
 import { requestedMode } from "./modos/bandera";
+import { esDeUnaParte } from "./noche-bandera";
 import { avisarError } from "./errores/aviso";
 import { conEspera } from "./con-espera";
 
@@ -64,8 +65,11 @@ const MAX_BYTES = 256 * 1024;
 export const ES_ID = /^[0-9A-Za-z]{8}$/;
 /** 16 bytes en base64url, sin relleno. */
 const ES_CLAVE = /^[A-Za-z0-9_-]{22}$/;
-/** Lo único a lo que lleva un enlace corto: el comprobante de un sorteo o un evento. La verificación puede llevar el modo del sorteo. */
-const ES_RUTA = /^\/(?:verificar|evento)\.html(?:\?modo=(?:turnos|varias))?#[A-Za-z0-9_-]{2,}$/;
+/**
+ * Lo único a lo que lleva un enlace corto: el comprobante de un sorteo o un evento. La verificación puede llevar el modo del sorteo y
+ * `parte=1`, que dice que sus tandas se cuentan dentro de una parte del evento (`evento.ts`).
+ */
+const ES_RUTA = /^\/(?:verificar|evento)\.html(?:\?(?:modo=(?:turnos|varias)(?:&parte=1)?|parte=1))?#[A-Za-z0-9_-]{2,}$/;
 /** La vista de espectador vive en la página de la herramienta, con todo el enlace en el fragmento (`ui/espectador.ts`). */
 const ES_RUTA_ESPECTADOR = /^\/#espectador=[A-Za-z0-9_-]+$/;
 /** La pizarra de la noche (`juntos/pizarra.ts`): lleva a la herramienta, que la vuelve a leer con el id y la clave del enlace. */
@@ -123,8 +127,9 @@ export function rutaDe(enlace: string): string | null {
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     // La dirección corta de la página también vale: el enlace corto guarda siempre la entera.
     const pagina = u.pathname === "/verificar" ? "/verificar.html" : u.pathname;
-    const modo = pagina === "/verificar.html" ? requestedMode(u.search) : null;
-    const ruta = pagina + (modo && modo !== "amigo" ? `?modo=${modo}` : "") + u.hash;
+    const comprobar = pagina === "/verificar.html", modo = comprobar ? requestedMode(u.search) : null;
+    const lleva = [...(modo && modo !== "amigo" ? [`modo=${modo}`] : []), ...(comprobar && esDeUnaParte(u.search) ? ["parte=1"] : [])];
+    const ruta = pagina + (lleva.length ? `?${lleva.join("&")}` : "") + u.hash;
     return esRuta(ruta) ? ruta : null;
   } catch {
     return null;

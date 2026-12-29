@@ -17,6 +17,9 @@
  * botón lo dibuja Google y no se puede tocar desde otro: falta dibujarlo ahí (con el desafío del servicio traído antes) o entrar por
  * redirección con un botón nuestro. Lo dice docs/ux.md, y lo sigue #639.
  *
+ * Todos se cuentan con Pegar a la vista, desde 1100 px. En una ventana más angosta, también en un celular, la lista se abre antes con
+ * Traé a tu gente (`TOQUE_EN_ANGOSTO`): un toque más en cada recorrido.
+ *
  * Con la cuenta y el aparato listos: Pegar y Sellar, más el desbloqueo. Una vez por mes, si los sorteos que quedan no alcanzan y los
  * del mes están para pedir (`CON_LOS_DEL_MES_POR_PEDIR`), la tecla dice Recibir mis sorteos del mes antes de Sellar: un toque más, que
  * va antes del de sellar y nunca en el momento del sorteo. Lo dice docs/ux.md.
@@ -33,6 +36,13 @@ export type Paso = { tipo: "toque"; que: string } | { tipo: "desbloqueo" };
 
 /** Desde el toque de sellar en adelante es el momento del sorteo: lo que va después de ese toque. */
 export const TOQUE_DE_SELLAR = "Sellar la lista";
+
+/** Por debajo de 1100 px, el toque que abre dónde pegar la lista. */
+export const TOQUE_EN_ANGOSTO = "Traé a tu gente";
+
+/** El mismo recorrido en una ventana angosta: ese toque va justo antes de Pegar la lista. */
+export const enAngosto = (pasos: readonly Paso[]): readonly Paso[] =>
+  pasos.flatMap((p) => (p.tipo === "toque" && p.que === "Pegar la lista" ? [{ tipo: "toque", que: TOQUE_EN_ANGOSTO } as const, p] : [p]));
 
 export const PRIMERA_VEZ: readonly Paso[] = [
   { tipo: "toque", que: "Entrar y sortear gratis" },

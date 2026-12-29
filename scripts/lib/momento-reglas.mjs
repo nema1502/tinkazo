@@ -141,7 +141,7 @@ export function esRotuloDeBoton(el) {
   return !!el.closest("button");
 }
 
-/** Si el texto es del relator del show: lo único del show que habla con preguntas. `escribe` es `ESCRIBE_EL_SHOW`. */
+/** Si el texto es del relator o del título de la historia. `escribe` es `ESCRIBE_EL_SHOW`. */
 export function esDelRelator(el, escribe) {
   return !!el.closest(escribe);
 }

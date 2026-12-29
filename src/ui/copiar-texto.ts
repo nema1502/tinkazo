@@ -16,12 +16,30 @@ export async function copiarTexto(texto: string, donde: HTMLElement = document.b
       campo.setAttribute("readonly", "");
       campo.style.cssText = "position:fixed;top:0;left:0;opacity:0";
       donde.appendChild(campo);
-      campo.select();
-      const ok = document.execCommand("copy");
-      campo.remove();
-      return ok;
+      try {
+        campo.select();
+        return document.execCommand("copy");
+      } finally {
+        campo.remove();
+      }
     } catch {
       return false;
     }
   }
+}
+
+/**
+ * Si no se pudo mandar ni copiar, el enlace queda a la vista, debajo de `despuesDe`, ya elegido para copiarlo a mano. `dice` es su nombre
+ * para el lector de pantalla.
+ */
+export function dejarElegido(enlace: string, dice: string, despuesDe: Element): HTMLInputElement {
+  const campo = document.createElement("input");
+  campo.type = "text";
+  campo.readOnly = true;
+  campo.value = enlace;
+  campo.setAttribute("aria-label", dice);
+  despuesDe.after(campo);
+  campo.focus();
+  campo.select();
+  return campo;
 }
