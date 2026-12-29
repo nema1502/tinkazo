@@ -61,6 +61,14 @@ it("no entrega la referencia si se revoca el permiso mientras se resuelve", asyn
   expect((await call(guest)).error).toBe(true);
 });
 
+it("no entrega datos del sello si se revoca la lectura durante la consulta", async () => {
+  access.lookup.mockImplementationOnce(async () => {
+    access.authorize.mockResolvedValue(null);
+    return draw;
+  });
+  expect(await formatSealWatch(access, "42")).toEqual({ code: "denied", message: expect.any(String) });
+});
+
 it("recupera el enlace con el mismo número tras un corte", async () => {
   access.lookup.mockRejectedValueOnce(Error("private"));
   expect(await formatSealWatch(access, "42")).toMatchObject({ id: "42", code: "retry" });

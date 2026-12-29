@@ -74,7 +74,7 @@ async function link(access: WatchAccess, { id, audience = "owner", expiresAt }: 
     if (!account) return denied;
     const matches = (record: Identity) => record.network === "testnet" && record.id === id && record.owner === account;
     const draw = await access.lookup(account, id);
-    if (!draw || !matches(draw) || !access.isCatalogGame(draw.game)) return denied;
+    if (!draw || !matches(draw) || !access.isCatalogGame(draw.game) || await authorizedAccount() !== account) return denied;
     const summary = { id, game: draw.game, audience, title: w.title };
     if (audience === "owner") {
       if (expiresAt !== undefined) return denied;
