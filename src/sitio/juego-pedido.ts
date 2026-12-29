@@ -25,10 +25,9 @@ export function elegirElPedido(juego: string, { GAME_BUTTONS, elegirJuegoSinMas 
 
 /**
  * El pedido vale una vez: sale de la dirección al leerlo, así recargar no vuelve a cambiar el juego. Se elige apenas la herramienta
- * termina de armarse, con su lista ya repuesta: su código corre después que este y antes de `DOMContentLoaded`. Esperar a `load`, que
- * espera a las fotos, dejaba tiempo de elegir otro o de sellar, y ahí se lo cambiaba.
+ * termina de armarse, con su lista ya repuesta. Con carga diferida ese momento puede llegar después de `DOMContentLoaded`.
  */
-export function iniciarJuegoPedido(): void {
+export function iniciarJuegoPedido(armada?: Promise<unknown>): void {
   const juego = juegoPedido(location.search);
   if (juego === null) return;
   const resto = new URLSearchParams(location.search), pideStand = resto.has("stand");
@@ -39,6 +38,7 @@ export function iniciarJuegoPedido(): void {
     ([herramienta, { app }, { juegoParaGuardar }, { enStand }]) => elegirElPedido(juego, herramienta, (juegoParaGuardar()?.aMano === true && !(pideStand && enStand())) || app.frozen !== null || app.drawn !== null),
     () => undefined,
   );
-  if (document.readyState === "complete") poner();
+  if (armada) void armada.then(poner, () => undefined);
+  else if (document.readyState === "complete") poner();
   else document.addEventListener("DOMContentLoaded", poner, { once: true });
 }

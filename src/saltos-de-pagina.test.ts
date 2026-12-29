@@ -51,6 +51,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
     ["recargarPagina", "toque"],
   ],
   "src/pegar-comprobante.ts": [["irAPagina", "toque"]],
+  "src/portada-carga.ts": [["recargarPagina", "toque"]],
   "src/prueba-llave/pagina.ts": [
     ['irAPagina("/")', "toque"],
     ["irAPagina(rutaSinDestino(location.pathname, location.search))", "toque"],

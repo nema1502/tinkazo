@@ -405,13 +405,13 @@ describe("el temblor de los botones del hero", () => {
  * que es solo de la portada, vive aparte y no va con él.
  */
 describe("el temblor es solo de la portada", () => {
-  it("vive en su archivo, lo importa solo main.ts, y estilos-atencion.ts no lo trae ni lo reexporta", () => {
+  it("vive en su archivo, lo importa solo entrada-portada.ts, y estilos-atencion.ts no lo trae ni lo reexporta", () => {
     expect(readFileSync("src/estilos-atencion.ts", "utf8")).not.toMatch(/iniciarTemblorHero\s*\(|estilos-atencion-temblor["']/);
     const importan = readdirSync("src", { recursive: true, encoding: "utf8" })
       .map((f) => f.replace(/\\/g, "/"))
       .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
       .filter((f) => /from\s*["'](?:\.{1,2}\/)+(?:[\w-]+\/)*estilos-atencion-temblor["']/.test(readFileSync(`src/${f}`, "utf8")));
-    expect(importan).toEqual(["main.ts"]);
+    expect(importan).toEqual(["entrada-portada.ts"]);
   });
 });
 

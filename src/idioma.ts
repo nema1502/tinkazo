@@ -143,7 +143,7 @@ export function chooseLang(l: Lang): void {
  * para tocarlo de nuevo. Solo si la lista no se puede bajar el toque hace lo único que queda: pasa al inglés, y de cualquier
  * otro idioma al español.
  */
-export function iniciarSelector(): void {
+export function iniciarSelector(elegir: (l: Lang) => void = chooseLang): void {
   const boton = document.getElementById("l-btn");
   boton?.addEventListener("click", () => {
     if (boton.ariaBusy) return;
@@ -153,7 +153,7 @@ export function iniciarSelector(): void {
     void Promise.race([cargaOpcional(import("./ui/idiomas")), new Promise<null>((r) => setTimeout(r, 8000, null))]).then((m) => {
       boton.ariaBusy = null;
       if (m) m.alternarIdiomas(boton);
-      else if (m !== null && document.activeElement === boton) chooseLang(boton.textContent === "es" ? "en" : "es");
+      else if (m !== null && document.activeElement === boton) elegir(boton.textContent === "es" ? "en" : "es");
     });
   });
 }

@@ -17,11 +17,11 @@ import { comprimido, hojasDelHtml, trozosDelHtml } from "./peso-participar.mjs";
 /** Cuánto puede crecer cada página sobre lo anotado. */
 export const MARGEN = 0.03;
 
-/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. La portada, el 23: lleva la herramienta, que elige entre el emblema y la persona. Los términos, el 23: dicen qué se guarda de un enlace con nombre. */
+/** Lo que pesaba cada página, en bytes comprimidos, el 22 de diciembre de 2026. La portada, el 29: la herramienta baja al pedirla y los textos viajan por idioma. Los términos, el 23: dicen qué se guarda de un enlace con nombre. */
 export const MEDIDAS = {
   "como-funciona.html": 70780,
   "historia.html": 66787,
-  "index.html": 685625,
+  "index.html": 95756,
   "juegos.html": 67536,
   "marca.html": 120562,
   "precios.html": 66698,
@@ -37,14 +37,14 @@ export const MEDIDAS = {
 
 /**
  * Lo mismo con la cara nueva entera (`VITE_SITIO_NUEVO`, `VITE_MUNDO` y `VITE_ANOTARSE_NUEVO` en 1), que es otro HTML con otras hojas. La
- * portada pesa más que la de siempre porque comparte página con la herramienta y lleva las dos hojas y los textos de las dos. Las de
+ * portada, medida el 29, lleva las hojas de la cara nueva pero ya no arranca la herramienta de entrada. Las de
  * lectura pesan hasta un 40 % menos: por eso tienen su propia medida, que si no podrían engordar 25 KB sin que nadie se entere. Medidas
  * el 23 de diciembre de 2026. Juegos, el 24: al final lleva el botón de tres guías del blog, en los dos idiomas.
  */
 export const MEDIDAS_CARA_NUEVA = {
   "como-funciona.html": 45626,
   "historia.html": 41237,
-  "index.html": 698596,
+  "index.html": 108209,
   "juegos.html": 44010,
   "marca.html": 97955,
   "precios.html": 40834,
