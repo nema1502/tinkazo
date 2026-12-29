@@ -117,3 +117,11 @@ it("sigue importScripts en un hilo clásico desde la carpeta del hilo", () => {
   });
   expect(rows).toEqual([expect.objectContaining({ file: "assets/dep.js", phase: "hilo", feature: "Object.hasOwn" })]);
 });
+
+it("detecta un método pasado como función a una biblioteca", () => {
+  expect(features(inspect("[obj].map(Object.hasOwn)"))).toEqual(["Object.hasOwn"]);
+});
+
+it("un campo de datos llamado at no implica una llamada a un método", () => {
+  expect(inspect("const cuando=e=>P('at', L(e.at))")).toEqual([]);
+});

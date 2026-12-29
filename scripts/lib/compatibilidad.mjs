@@ -149,7 +149,9 @@ export function analyze(source, file) {
       const feature = !own && method(resolve(n.object), key(n));
       const sequence = parent.type === "SequenceExpression" && parent.expressions.at(-1) === n;
       const call = parent.callee === n ? parent : sequence && parents.at(-2)?.callee === parent ? parents.at(-2) : null;
-      const alias = parent.init === n || parent.right === n && parent.operator === "=" || ["call", "apply", "bind"].includes(key(parent));
+      // Un campo como e.at puede ser una hora. Solo inferir la referencia si el receptor es conocido.
+      const callback = (feature === "Object.hasOwn" || feature === "AbortSignal.timeout") && parent.arguments?.includes(n);
+      const alias = callback || parent.init === n || parent.right === n && parent.operator === "=" || ["call", "apply", "bind"].includes(key(parent));
       if (feature && (call || alias) && !guarded(n, call, parents)) {
         const outer = parents.at(-2);
         const includeContext = call ? outer.type !== "ExpressionStatement" : outer?.callee === parent;
