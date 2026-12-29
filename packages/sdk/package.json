@@ -1,5 +1,6 @@
 {
   "name": "tinkazo",
+  "private": true,
   "version": "0.1.0",
   "description": "Draws anyone can check: seal a list on Stellar before the number that decides exists, draw the winners, and get a receipt.",
   "license": "MIT",
