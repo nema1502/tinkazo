@@ -1513,17 +1513,20 @@ describe("POST /v1/sorteo: un sorteo a la vez", () => {
     // La simulación del gemelo es lenta: cuando termina, el primero ya mandó, entró en su espera y soltó la sorteadora. La
     // admisión lo deja pasar (menos de 9 segundos) y solo la mirada de adentro, que vuelve a leer el libro, lo frena.
     const simular = red.simular.bind(red);
+    let primero: ReturnType<typeof p.sortear> | null = null;
     red.simular = async (x) => {
       const sim = await simular(x);
       const i = invocacion(x);
       if (i.metodo === "draw" && i.id === 2n) {
-        await new Promise((r) => setTimeout(r, 30));
+        // El primero va entero mientras tanto, y sale con el gemelo ya admitido: lanzados juntos, a veces el gemelo la encontraba ocupada.
+        await (primero = p.sortear("1", FIRMA));
+        await sor!.libre();
         ahora += 5_000;
       }
       return sim;
     };
-    const [uno, dos] = await Promise.all([p.sortear("1", FIRMA), p.sortear("2", FIRMA)]);
-    expect(uno).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
+    const dos = await p.sortear("2", FIRMA);
+    expect(await primero).toMatchObject({ estado: 200, cuerpo: { status: "PENDING" } });
     expect(dos).toEqual({ estado: 403, cuerpo: { motivo: "no-es-nuestro" } });
     expect(draws()).toHaveLength(1);
     expect(usados(org.publicKey()).sorteos).toBe(1);

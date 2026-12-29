@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, existsSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -296,35 +297,50 @@ describe("kit de marca para patrocinios y eventos", () => {
       }
     }
   });
-  it("generar-marca es reproducible: dos corridas en el mismo equipo dejan los mismos bytes, y los SVG coinciden con los del commit", async () => {
-    const { execFileSync } = await import("node:child_process");
-    const { writeFileSync, rmSync } = await import("node:fs");
+  // Una corrida por prueba: las dos juntas, en una máquina ocupada, pasaban del tope.
+  describe("generar-marca es reproducible", () => {
     const dir = new URL("../public/marca/", import.meta.url);
     // Con las subcarpetas (la colección vive en public/marca/coleccion/).
     const listar = (): string[] => (readdirSync(dir, { recursive: true }) as string[]).map(n => n.replaceAll("\\", "/")).filter(n => statSync(new URL(n, dir)).isFile()).sort();
     const foto = (): Map<string, Buffer> => new Map(listar().map(n => [n, readFileSync(new URL(n, dir))]));
-    const generar = (): void => { execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/generar-marca.mjs", import.meta.url))], { stdio: "pipe" }); };
-    const original = foto();
-    try {
-      // Lo binario (zip, png, pdf) depende de la versión de zlib de cada equipo: se compara una corrida contra otra, no contra el commit.
-      generar();
-      const uno = foto();
-      generar();
-      const dos = foto();
-      expect([...dos.keys()]).toEqual([...uno.keys()]);
-      for (const [n, bytes] of uno) if (/\.(zip|png|pdf)$/.test(n)) expect(dos.get(n)!.equals(bytes), n).toBe(true);
+    /** Deja public/marca/ exactamente así: los mismos archivos con los mismos bytes. Lo que ya está igual no se escribe: otra prueba puede estar leyéndolo. */
+    const dejar = (como: Map<string, Buffer>): void => {
+      const hay = foto();
+      for (const n of hay.keys()) if (!como.has(n)) rmSync(new URL(n, dir));
+      for (const [n, bytes] of como) if (!hay.get(n)?.equals(bytes)) writeFileSync(new URL(n, dir), bytes);
+    };
+    /** Una corrida sobre lo que haya en `desde`, y la carpeta vuelve a quedar como estaba. */
+    const generar = (desde: Map<string, Buffer>): Map<string, Buffer> => {
+      const original = foto();
+      try {
+        dejar(desde);
+        execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/generar-marca.mjs", import.meta.url))], { stdio: "pipe" });
+        return foto();
+      } finally {
+        dejar(original);
+      }
+    };
+    let uno: Map<string, Buffer> | null = null;
+
+    it("una corrida deja los SVG del commit", () => {
+      const original = foto();
+      uno = generar(original);
       // El texto (SVG) es determinista en cualquier equipo: tiene que coincidir con lo commiteado.
       const lf = (b: Buffer): string => b.toString("utf8").split("\r\n").join("\n");
       for (const [n, bytes] of uno) if (n.endsWith(".svg")) {
         expect(original.has(n), `${n} falta en el commit`).toBe(true);
         expect(lf(bytes), n).toBe(lf(original.get(n)!));
       }
-    } finally {
-      // Deja public/marca/ exactamente como estaba: los mismos archivos con los mismos bytes.
-      for (const n of listar()) if (!original.has(n)) rmSync(new URL(n, dir));
-      for (const [n, bytes] of original) writeFileSync(new URL(n, dir), bytes);
-    }
-  }, 510_000);
+    }, 510_000);
+
+    it("otra corrida en el mismo equipo deja los mismos bytes", () => {
+      // Lo binario (zip, png, pdf) depende de la versión de zlib de cada equipo: se compara una corrida contra otra, no contra el commit.
+      if (!uno) throw new Error("falta la primera corrida");
+      const dos = generar(uno);
+      expect([...dos.keys()]).toEqual([...uno.keys()]);
+      for (const [n, bytes] of uno) if (/\.(zip|png|pdf)$/.test(n)) expect(dos.get(n)!.equals(bytes), n).toBe(true);
+    }, 510_000);
+  });
 });
 
 // Segunda vuelta del kit: logos con la dirección, más stickers, hojas A4, redes, afiches, cartel y portada.

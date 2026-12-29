@@ -39,6 +39,7 @@ const kitReal = new kit.CosignManager({
 });
 
 const inmediato = globalThis.setImmediate;
+const ahoraDeVerdad = performance.now.bind(performance);
 const T0 = Date.parse("2026-12-08T12:00:00.000Z");
 const patrocinador = Keypair.random();
 const persona = Keypair.random();
@@ -96,7 +97,8 @@ function seguir<T>(p: Promise<T>): Seguida<T> {
   return estado;
 }
 async function hastaQue(cond: () => boolean, que: string): Promise<void> {
-  for (let i = 0; i < 100_000 && !cond(); i++) await new Promise<void>((r) => inmediato(() => r()));
+  // Por el reloj de verdad y no por vueltas: la primera vez baja el cliente del proveedor, y cien mil vueltas pasan antes de que llegue.
+  for (const desde = ahoraDeVerdad(); !cond() && ahoraDeVerdad() - desde < 10_000; ) await new Promise<void>((r) => inmediato(() => r()));
   expect(cond(), que).toBe(true);
 }
 

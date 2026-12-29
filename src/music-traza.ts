@@ -349,7 +349,10 @@ export async function trazaDeShows(juego: string, shows: ShowSeguido[], opciones
     window.history.replaceState(null, "", direccionVieja);
     delete (document as unknown as { hidden?: boolean }).hidden;
   }
-  return { porTick, eventos: c.eventos, notas: c.eventos.filter((e) => / start /.test(e) && !/\.\w+ start/.test(e)).length };
+  // Lo anotado hasta acá, y no la lista viva: la banda sale del grafo 600 ms después de parar, con el reloj de verdad, y en una máquina
+  // lenta ese aviso le llegaba a la primera corrida mientras se hacía la segunda.
+  const eventos = c.eventos.slice();
+  return { porTick, eventos, notas: eventos.filter((e) => / start /.test(e) && !/\.\w+ start/.test(e)).length };
 }
 
 /** Un show de un juego de principio a fin: lo que hace `trazaDelShow` con el guion de siempre. */

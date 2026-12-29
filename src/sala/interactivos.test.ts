@@ -160,7 +160,8 @@ describe("el participante se anota", () => {
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://sala.test/v1/sala/AbCd1234");
     expect(init.method).toBe("POST");
-    expect(String(init.body)).not.toContain("Ana");
+    // El nombre suelto, como estaría sin cifrar: tres letras pegadas a otras aparecen cada tanto en lo cifrado, que sale al azar.
+    expect(String(init.body)).not.toMatch(/(^|["\s])Ana($|["\s])/);
     const { d } = JSON.parse(String(init.body)) as { d: string };
     expect(await descifra(sala.clave, d)).toBe("Ana Quispe");
   });

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "./prueba-todo-quieto";
 import { bufferFalso, ContextoFalso, type FuenteFalsa, type NodoFalso, type ParamFalso } from "./sonidos/audio-falso";
 
 /**
@@ -215,7 +216,9 @@ describe("la música de un juego siempre tiene con qué seguir", () => {
     localStorage.clear();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance", "Date"] });
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // Una parte de la música que llega con la prueba siguiente empezada toca en el audio de esa, y se oyen dos.
+    await todoQuieto();
     for (const soltar of escuchan.splice(0)) soltar();
     vi.doUnmock("./musica/grabar");
     vi.restoreAllMocks();

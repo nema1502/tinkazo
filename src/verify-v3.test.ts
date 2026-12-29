@@ -8,6 +8,7 @@ import type { Fuentes } from "./comprobar-v3/juntar";
 import type { SalaBuscada } from "./comprobar-v3/fuentes";
 import { T } from "./i18n";
 import { decirEn } from "./i18n-v3/verificar";
+import { todoQuieto } from "./prueba-todo-quieto";
 import type { Noche } from "./recibo-v3/ayuda-de-pruebas";
 import { escribirRecibo, type Recibo } from "./recibo-v3/recibo";
 import { paginaNueva } from "./sitio/en-el-build";
@@ -91,7 +92,9 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   Element.prototype.scrollTo = () => undefined;
 });
-afterEach(() => {
+afterEach(async () => {
+  // Lo que la página todavía estaba bajando se quedaba con los módulos que preparaba la prueba siguiente.
+  await todoQuieto();
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
 });
@@ -117,6 +120,8 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     // Todo lo que no se prueba va al lado.
     expect($("ev3-mas").textContent).toContain(es("l-personas-de-verdad"));
     expect($("ev3-mas").textContent).toContain(es("otrosNo"));
+    // Lo que baja por primera vez se espera acá, con el tiempo de la prueba: el gancho del final tiene menos.
+    await todoQuieto();
   });
 
   it("la lista lleva la cara de cada persona: la del mundo con la cara nueva", async () => {
@@ -253,6 +258,8 @@ describe("la página de un evento", () => {
     await abrir("siempre", n, { red: { ahora: () => (n.tandas[0]?.sello?.hora ?? 0n) + 5n } });
     expect([$("verdict-title").textContent, document.querySelector("#ev3 h2")?.textContent]).toEqual([es("esperandoT"), es("tTitulo")]);
     expect(await mandado()).toBe(es("mensajeSinNadie", { enlace: location.href }));
+    // Como en la primera de este archivo: lo que quedó bajando se espera con el tiempo de la prueba.
+    await todoQuieto();
   });
 
   it("lo que se avisa entra en una región que ya estaba: el lector de pantalla no anuncia una que nace escrita", async () => {

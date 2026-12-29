@@ -276,7 +276,9 @@ describe("pedir el código", () => {
     const r = await m.correo("entrar", c);
     expect(r.estado).toBe(200);
     const guardado = JSON.stringify(["codigos_de_correo", "personas", "ajustes", "formas_de_entrar", "frenos_de_correo", "cuentas_de_correo"].map((t) => m.sql.exec(`SELECT * FROM ${t}`).toArray()));
-    for (const texto of [guardado, lineas.join("\n"), JSON.stringify(r)]) for (const dato of [c.codigo, ANA, "example", VENTANA, CASA]) expect(texto, dato).not.toContain(dato);
+    // Una huella son 64 letras y cifras al azar: cada tantas corridas, seis seguidas eran justo las del código. Lo que se mira es lo demás.
+    const sinHuellas = (texto: string): string => texto.replace(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/g, "huella");
+    for (const texto of [guardado, lineas.join("\n"), JSON.stringify(r)]) for (const dato of [c.codigo, ANA, "example", VENTANA, CASA]) expect(sinHuellas(texto), dato).not.toContain(dato);
     expect(guardado).toMatch(/"resumen":"[0-9a-f]{64}"/);
   });
 

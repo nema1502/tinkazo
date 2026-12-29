@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { clave, claveSola, SEPARADOR, VESTIDOR, type Clave } from "../../../personajes/clave";
 import { elegir, PIEZAS } from "../../../personajes/motor";
 import { semilla } from "../../../personajes/semilla";
+import { todoQuieto } from "../../../prueba-todo-quieto";
 import { CATALOGO, enchufe, escribir, NADA } from "../../../vestidor/codigo";
 import { ladosDe } from "../guajojo-3d-gente";
 import { aMedida, elegirMuneco, HECHOS, suyas, traerlas, type AMedida } from "./a-medida";
@@ -46,8 +47,8 @@ describe("los personajes hechos a medida", () => {
     expect(moldesGuardados()).toBe(12);
     ida.destruir();
     expect(await traerlas()).toBe(true);
-    // Lo que hace `crearGente` cuando llegan va en la misma fila de promesas.
-    await Promise.resolve();
+    // `crearGente` las recibe por su lado, y puede ser un momento después.
+    await todoQuieto();
     expect(puntos(0)).not.toEqual(antes);
     expect(puntos(1)).toEqual(ana);
     expect(puntos(2)).not.toEqual(flores);

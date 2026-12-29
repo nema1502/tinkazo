@@ -229,10 +229,12 @@ describe("prendida, con la pantalla del paso que tarda en bajar", () => {
     avisarQueTarda(1);
     avisarQueListo();
     expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(1);
-    void cuentaListaParaGrabar("sello", { alRevisar });
+    const p = cuentaListaParaGrabar("sello", { alRevisar });
     expect(document.querySelectorAll(`.${CLASE_CUENTA}`)).toHaveLength(0);
     expect(document.querySelectorAll(`.${CLASE_NO_CARGO}`)).toHaveLength(1);
     h.soltar();
+    // Hasta que termina: si el módulo soltado llega con la prueba siguiente empezada, le queda a ella, que espera una descarga colgada.
+    expect(await p).toBe(true);
   });
 
   it("el aviso de tardanza no quita un aviso de no cargó que ya estaba", async () => {
