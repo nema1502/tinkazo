@@ -29,6 +29,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./offline": {
+      "types": "./dist/offline.d.ts",
+      "default": "./dist/offline.js"
+    },
     "./browser": {
       "types": "./dist/index.d.ts",
       "default": "./dist/tinkazo.browser.js"
@@ -40,7 +44,7 @@
     "README.es.md"
   ],
   "scripts": {
-    "build": "vite build && vite build --mode browser && node types.mjs",
+    "build": "vite build && vite build --mode browser && vite build --mode offline && node types.mjs",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

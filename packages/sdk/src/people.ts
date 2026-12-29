@@ -42,11 +42,12 @@ export interface PreparedList {
   readonly lines: string[];
   readonly hash: Uint8Array;
   readonly hashHex: string;
+  readonly repeatedRows: number[];
 }
 
 const places = (list: readonly number[]): string => (list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", "));
 
-export function preparePeople(input: People, repeated: "error" | "once" | "add" = "error"): PreparedList {
+export function preparePeople(input: People, repeated: "error" | "once" | "add" = "error", onErrors?: (errors: TinkazoError[]) => void): PreparedList {
   if (!Array.isArray(input)) {
     throw new TinkazoError("option-invalid", "people has to be an array.", 'Pass names, or objects like { name: "Ana", entries: 3 }.');
   }
@@ -64,10 +65,13 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
   const reserved: number[] = [];
   const badEntries: number[] = [];
   // Quien escribe `chances: 3` en vez de `entries: 3` sellaba en público con una sola participación, sin enterarse.
+  const rowErrors: TinkazoError[] = [];
   const odd = input.flatMap((raw: unknown, i) => (raw && typeof raw === "object" && Object.keys(raw).some((k) => k !== "name" && k !== "entries") ? [i + 1] : []));
   if (odd.length) {
     // Lo que sobra no se repite: podría ser el nombre de alguien.
-    throw new TinkazoError("option-unknown", `A person takes only name and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd });
+    const error = new TinkazoError("option-unknown", `A person takes only name and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd });
+    if (!onErrors) throw error;
+    rowErrors.push(error);
   }
   input.forEach((raw: unknown, i) => {
     const at = i + 1;
@@ -75,13 +79,13 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
     const name = typeof person.name === "string" ? cleanName(sinSustitutosSueltos(person.name)).normalize("NFC") : "";
     const given = (person as { entries?: unknown }).entries;
     const entries = given === undefined ? 1 : given;
-    if (name.length < 2) short.push(at);
-    else if (name.length > MAX_NAME) long.push(at);
-    else if (nombreDePersona(name) !== name) reserved.push(at);
+    const invalid = name.length < 2 ? short : name.length > MAX_NAME ? long : nombreDePersona(name) !== name ? reserved : null;
+    invalid?.push(at);
     if (typeof entries !== "number" || !Number.isInteger(entries) || entries < 1 || entries > MAX_ENTRIES_PER_PERSON) {
       badEntries.push(at);
       return;
     }
+    if (invalid) return;
     const read = readName(name);
     const before = byKey.get(read.key);
     if (!before) byKey.set(read.key, { name, entries, at, read });
@@ -93,34 +97,39 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
   });
 
   if (short.length) {
-    throw new TinkazoError("name-too-short", `Names need at least 2 characters. Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short });
+    rowErrors.push(new TinkazoError("name-too-short", `Names need at least 2 characters. Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short }));
   }
   if (long.length) {
-    throw new TinkazoError("name-too-long", `Names can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Check that the right column was used.", { positions: long });
+    rowErrors.push(new TinkazoError("name-too-long", `Names can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Check that the right column was used.", { positions: long }));
   }
   if (reserved.length) {
-    throw new TinkazoError(
+    rowErrors.push(new TinkazoError(
       "name-reserved",
       `A name cannot end in something like (1/3), which is how several entries are written. Check position ${places(reserved)}.`,
       'To give someone more entries, pass { name: "Ana", entries: 3 }.',
       { positions: reserved },
-    );
+    ));
   }
   if (badEntries.length) {
-    throw new TinkazoError(
+    rowErrors.push(new TinkazoError(
       "entries-invalid",
       `entries has to be a whole number from 1 to ${MAX_ENTRIES_PER_PERSON}. Check position ${places(badEntries)}.`,
       "Fix those numbers. Someone with no entries is simply not on the list.",
       { positions: badEntries, max: MAX_ENTRIES_PER_PERSON },
-    );
+    ));
   }
   if (again.length && repeated === "error") {
-    throw new TinkazoError(
+    rowErrors.push(new TinkazoError(
       "name-repeated",
       `Some names are on the list more than once (capital letters, accents, spaces and signs do not count). Check position ${places(again)}.`,
       'If it is the same person signed up twice, pass repeated: "once". To add up their entries, repeated: "add". If they are two people, write the names so they differ.',
       { positions: again },
-    );
+    ));
+  }
+  // seal y review siguen dando el primero. La revisión sin conexión puede mostrar todas las filas a corregir.
+  if (rowErrors[0]) {
+    onErrors?.(rowErrors);
+    throw rowErrors[0];
   }
   const unclear = decorated(byKey);
   if (unclear.length) {
@@ -132,12 +141,13 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
     );
   }
   const people: PreparedPerson[] = [...byKey.values()].map(({ name, entries }) => ({ name, entries })).sort((a, b) => compareUtf8(a.name, b.name));
-  if (people.some((p) => p.entries > MAX_ENTRIES_PER_PERSON)) {
+  const over = [...byKey.values()].filter(p => p.entries > MAX_ENTRIES_PER_PERSON);
+  if (over.length) {
     throw new TinkazoError(
       "entries-invalid",
       `Adding up the repeated names, someone goes over ${MAX_ENTRIES_PER_PERSON} entries.`,
       `The most is ${MAX_ENTRIES_PER_PERSON} per person. Lower those numbers.`,
-      { max: MAX_ENTRIES_PER_PERSON },
+      onErrors ? { max: MAX_ENTRIES_PER_PERSON, positions: over.map(p => p.at) } : { max: MAX_ENTRIES_PER_PERSON },
     );
   }
   if (people.length < 2) throw new TinkazoError("list-too-small", "There is only one person on the list.", "A draw needs at least two people.");
@@ -150,7 +160,7 @@ export function preparePeople(input: People, repeated: "error" | "once" | "add" 
     throw new TinkazoError("name-reserved", "Two people end up with the same line once the entries are written.", "Write the names so they differ.");
   }
   const hash = listHash(lines);
-  return { people, lines, hash, hashHex: bytesToHex(hash) };
+  return { people, lines, hash, hashHex: bytesToHex(hash), repeatedRows: again };
 }
 
 /** En qué lugares hay alguien que es otra persona de la lista con un adorno. No se juntan solos: puede ser una "Ana" y otra "Ana" con apodo. */

@@ -7,11 +7,22 @@ import { soloElNucleo } from "../en-el-armado";
  * todo adentro: un solo archivo para un `<script type="module">`, sin herramientas.
  */
 export default defineConfig(({ mode }) => {
-  const enteroParaLaPagina = mode === "browser";
+  const offline = mode === "offline";
+  const enteroParaLaPagina = mode === "browser" || offline;
   return {
     root: import.meta.dirname,
     publicDir: false,
-    plugins: [soloElNucleo()],
+    plugins: [soloElNucleo(), offline && {
+      name: "catalogo-sin-escenas",
+      enforce: "pre",
+      transform(code, id) {
+        if (!id.replace(/\\/g, "/").endsWith("/games/pixi/kit/catalogo.ts")) return;
+        // El selector solo necesita los datos, no las funciones que importan las escenas.
+        const data = code.replace(/^\s*cargar: \(\) => import\(.*$/gm, "");
+        if (data.includes("import(")) throw new Error("Revisar las escenas del catálogo");
+        return data;
+      },
+    }],
     build: {
       target: "es2022",
       outDir: resolve(import.meta.dirname, "dist"),
@@ -19,7 +30,7 @@ export default defineConfig(({ mode }) => {
       minify: enteroParaLaPagina,
       sourcemap: !enteroParaLaPagina,
       chunkSizeWarningLimit: 2000,
-      lib: { entry: resolve(import.meta.dirname, "src/index.ts"), formats: ["es"], fileName: () => (enteroParaLaPagina ? "tinkazo.browser.js" : "index.js") },
+      lib: { entry: resolve(import.meta.dirname, offline ? "src/offline.ts" : "src/index.ts"), formats: ["es"], fileName: () => (offline ? "offline.js" : enteroParaLaPagina ? "tinkazo.browser.js" : "index.js") },
       rollupOptions: {
         external: enteroParaLaPagina ? [] : [/^@stellar\//, /^@noble\//],
         output: { codeSplitting: false },
