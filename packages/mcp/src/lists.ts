@@ -9,7 +9,7 @@ import { TinkazoError, onlyKnownOptions } from "../../sdk/src/errors";
 import { personKey } from "../../sdk/src/person";
 import { brings, joinNames, roleOf, saysName, withHeaders } from "./columns";
 import { badOption as cannot } from "./problems";
-import { MAX_ENTRIES_PER_PERSON } from "../../sdk/src/people";
+import { MAX_ENTRIES_PER_PERSON, MAX_NAME } from "../../sdk/src/people";
 import type { Person } from "../../sdk/src/types";
 
 /**
@@ -224,8 +224,8 @@ const TITLE = ["There seems to be a title above the headers of the file, and it 
 
 export interface ReadList {
   readonly people: Person[];
-  /** De qué fila del archivo salió cada persona, en el mismo orden. */
-  readonly rows: number[];
+  /** Lo que el archivo dice de cada persona y de nadie más, en el mismo orden (`onlyTheirs`): así es la misma se la sortee por el nombre o por el correo. */
+  readonly rows: string[][];
   readonly where: Where | undefined;
   readonly column: string;
   /** Lo que conviene decirle a la persona antes de sellar. */
@@ -250,6 +250,26 @@ export const inTheFile = (where: Where, positions: readonly number[]): string =>
 export function asTheSiteReads(text: string): string[] | undefined {
   if ((parseTable(text)?.columns.length ?? 0) > 1) return undefined;
   return canonicalList(quitarNumeracion(stripInvisiblesByLine(dropListHeader(text).text).text).text);
+}
+
+/** Una fecha, una hora o un enlace: en dos planillas pueden ser iguales y ser de dos personas. */
+const NOT_SOMEONE = /:|^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b/;
+
+/**
+ * Las celdas de cada fila que no están en ninguna otra, leídas como nombres: su nombre, su correo, su teléfono. Una columna de más no
+ * cambia quién es nadie, y lo que comparten varios, como la ciudad o el estado, no dice quién es.
+ */
+function onlyTheirs(table: readonly (readonly string[])[]): (row: readonly string[]) => string[] {
+  const read = new Map<string, string>();
+  const keyOf = (cell: string): string => {
+    const key = read.get(cell) ?? personKey(cell);
+    read.set(cell, key);
+    return key;
+  };
+  const cellsOf = (row: readonly string[]): string[] => [...new Set(row.map((c) => c.trim()).filter((c) => c && c.length <= MAX_NAME && !NOT_SOMEONE.test(c)).map(keyOf))];
+  const times = new Map<string, number>();
+  for (const row of table) for (const cell of cellsOf(row)) times.set(cell, (times.get(cell) ?? 0) + 1);
+  return (row) => cellsOf(row).filter((cell) => times.get(cell) === 1);
 }
 
 export const LIST_OPTIONS = ["column", "entries", "only", "chances", "without"] as const;
@@ -343,6 +363,8 @@ export async function readList(folder: string, file: unknown, options: Record<st
 
   const people: Person[] = [];
   const from: number[] = [];
+  const theirs: string[][] = [];
+  const theirsIn = onlyTheirs(everyRow);
   const rowOf = new Map(table.rows.map((r, i) => [r, i]));
   const wrong: number[] = [];
   const blank: number[] = [];
@@ -353,6 +375,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
       return;
     }
     from.push(rowOf.get(r) ?? -1);
+    theirs.push(theirsIn(r));
     if (chancesColumn < 0) people.push({ name });
     else {
       const raw = (r[chancesColumn] ?? "").trim();
@@ -375,7 +398,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
     notes.push(`${blank.length} rows have no name in that column and were left out${at ? `: ${inTheFile(at, blank.map((_, i) => i + 1))}` : ""}.`);
   }
   if (!people.length) throw new TinkazoError("list-empty", "That column has no names.", `The file has: ${describe(table)}. Pass column with the right one.`);
-  return { path, people, rows: from, where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
+  return { path, people, rows: theirs, where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
 }
 
 /** Más de una columna y ningún encabezado: elegir una sería sellar solo los apellidos, o a la primera persona de cada renglón. */
