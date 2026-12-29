@@ -2,6 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 
+const SCENE = /\/(src\/games|node_modules\/(pixi.js|pixi-filters|gsap|three))\//;
+/** Los datos del selector, que están en la carpeta de los juegos y no traen ninguna escena. */
+const ONLY_DATA = /\/src\/games\/(pixi\/kit\/catalogo|ediciones)\.ts$/;
+
 /** Cada archivo suelto lleva nuestras licencias y las del código incluido, después de achicar. */
 export function withTheLicenses(): Plugin {
   const textOf = (folder: string): string => {
@@ -16,7 +20,7 @@ export function withTheLicenses(): Plugin {
       for (const part of Object.values(bundle)) {
         if (part.type !== "chunk") continue;
         const rendered = Object.entries(part.modules).filter(([, m]) => m.renderedLength).map(([id]) => id.replace(/\\/g, "/").replace(/^\0/, ""));
-        const scene = rendered.find((id) => /\/(src\/games|node_modules\/(pixi.js|pixi-filters|gsap|three))\//.test(id));
+        const scene = rendered.find((id) => SCENE.test(id) && !ONLY_DATA.test(id));
         if (scene) throw new Error(`${part.fileName} incluye ${scene}`);
         const folders = rendered.flatMap((id) => /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/.exec(id) ?? []);
         const theirs = [...new Set(folders)].sort().map((folder) => {

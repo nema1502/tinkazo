@@ -55,6 +55,8 @@ export interface PreparedList {
   readonly tickets?: readonly Ticket[];
   /** La misma lista en el orden que usaba este paquete hasta el 25 de diciembre de 2026, si es otro: así se retoma lo que se selló antes. */
   readonly older?: { readonly lines: string[]; readonly hashHex: string };
+  /** En qué filas hay alguien que ya estaba más arriba. */
+  readonly repeatedRows: readonly number[];
 }
 
 const places = (list: readonly number[]): string => (list.length > 8 ? `${list.slice(0, 8).join(", ")} and ${list.length - 8} more` : list.join(", "));
@@ -96,8 +98,14 @@ function sealsAsItIs(id: string, codes: boolean): boolean {
   return !/[\r\n\u2028\u2029]/.test(id) && sinSustitutosSueltos(id) === id && nombreDePersona(id) === id && canonicalList(id).length === 1 && canonicalList(id)[0] === id;
 }
 
-/** @internal */
-export function preparePeople(input: AppPeople, repeated: "error" | "once" | "add" = "error", codes = false): PreparedList {
+/** Anota un error de una fila. Sin nadie que los junte, lo lanza ahí mismo. */
+type Note = (error: TinkazoError) => void;
+
+/**
+ * @internal `seal` y `review` dan el primer error. La revisión sin conexión (`offline.ts`) pasa `onErrors` y los recibe todos juntos, en el
+ * mismo orden, para mostrar de una vez las filas que hay que corregir.
+ */
+export function preparePeople(input: AppPeople, repeated: "error" | "once" | "add" = "error", codes = false, onErrors?: (errors: readonly TinkazoError[]) => void): PreparedList {
   if (!Array.isArray(input)) {
     throw new TinkazoError("option-invalid", "people has to be an array.", 'Pass names, or objects like { name: "Ana", entries: 3 }.');
   }
@@ -115,36 +123,49 @@ export function preparePeople(input: AppPeople, repeated: "error" | "once" | "ad
   const reserved: number[] = [];
   const cut: number[] = [];
   const badEntries: number[] = [];
+  const rowErrors: TinkazoError[] = [];
+  const note: Note = (error) => {
+    if (!onErrors) throw error;
+    rowErrors.push(error);
+  };
   // Quien escribe `chances: 3` en vez de `entries: 3` sellaba en público con una sola participación, sin enterarse.
   const odd = input.flatMap((raw: unknown, i) => (raw && typeof raw === "object" && Object.keys(raw).some((k) => k !== "name" && k !== "entries" && k !== "id") ? [i + 1] : []));
   if (odd.length) {
     // Lo que sobra no se repite: podría ser el nombre de alguien.
-    throw new TinkazoError("option-unknown", `A person takes only name, id and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd });
+    note(new TinkazoError("option-unknown", `A person takes only name, id and entries. Check position ${places(odd)}.`, 'entries is how many chances they have: { name: "Ana", entries: 3 }. Leave everything else out.', { positions: odd }));
   }
   const given = input.map((raw: unknown) => (raw && typeof raw === "object" ? raw : { name: raw }) as { id?: unknown; name?: unknown; entries?: unknown });
   const byId = given.some((p) => p.id !== undefined);
-  if (byId) checkIds(given, codes);
+  /** Las que ya se anotaron y no se pueden seguir leyendo: no se dice otra cosa de ellas. */
+  const unread = new Set<number>();
+  if (byId) checkIds(given, codes, note, unread);
   else {
     // Un número de socio salía como un nombre corto, con el consejo de dejar a esa persona afuera.
     const notText = given.flatMap((p, i) => (p.name === undefined || p.name === null || typeof p.name === "string" ? [] : [i + 1]));
-    if (notText.length) throw new TinkazoError("option-invalid", `name is text. Check position ${places(notText)}.`, "Pass a number as String(n).", { positions: notText });
+    if (notText.length) note(new TinkazoError("option-invalid", `name is text. Check position ${places(notText)}.`, "Pass a number as String(n).", { positions: notText }));
+    for (const at of notText) unread.add(at);
   }
   given.forEach((person, i) => {
     const at = i + 1;
+    if (unread.has(at)) return;
     const name = byId ? (person.id as string) : sealedName(person.name, codes);
     const entries = person.entries === undefined ? 1 : person.entries;
+    let invalid: number[] | undefined;
     if (!byId) {
-      if (codes && isCut(person.name)) cut.push(at);
+      if (codes && isCut(person.name)) invalid = cut;
       // Con códigos no se toca lo escrito, así que un nombre de puros caracteres que no se ven quedaba como una persona en blanco.
-      else if (codes ? sinNadaQueSeVea(name) : name.length < 2) short.push(at);
-      else if (name.length > MAX_NAME) long.push(at);
+      else if (codes ? sinNadaQueSeVea(name) : name.length < 2) invalid = short;
+      else if (name.length > MAX_NAME) invalid = long;
       // También con códigos: "Ana (1/3)" y "Ana (2/3)" son dos participaciones de Ana, y con un código cada una eran dos personas.
-      else if (nombreDePersona(name) !== name) reserved.push(at);
+      else if (nombreDePersona(name) !== name) invalid = reserved;
     }
+    invalid?.push(at);
     if (typeof entries !== "number" || !Number.isInteger(entries) || entries < 1 || entries > MAX_ENTRIES_PER_PERSON) {
       badEntries.push(at);
       return;
     }
+    // Un nombre que no sirve no se compara con los demás: dos vacíos no son la misma persona.
+    if (invalid) return;
     const read = byId ? undefined : readName(name);
     const shown = byId && typeof person.name === "string" && !sinNadaQueSeVea(person.name) ? person.name : undefined;
     const key = read ? read.key : name;
@@ -159,36 +180,46 @@ export function preparePeople(input: AppPeople, repeated: "error" | "once" | "ad
     }
   });
 
-  if (cut.length) throw broken("name", cut);
+  if (cut.length) note(broken("name", cut));
   if (short.length) {
-    throw new TinkazoError("name-too-short", `${codes ? "Names cannot be empty, blank or have a line break." : "Names need at least 2 characters."} Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short });
+    note(new TinkazoError("name-too-short", `${codes ? "Names cannot be empty, blank or have a line break." : "Names need at least 2 characters."} Check position ${places(short)}.`, "Write the full name, or leave that row out.", { positions: short }));
   }
   if (long.length) {
-    throw new TinkazoError("name-too-long", `Names can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Check that the right column was used.", { positions: long });
+    note(new TinkazoError("name-too-long", `Names can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Check that the right column was used.", { positions: long }));
   }
   if (reserved.length) {
-    throw new TinkazoError(
-      "name-reserved",
-      `A name cannot end in something like (1/3), which is how several entries are written. Check position ${places(reserved)}.`,
-      'To give someone more entries, pass { name: "Ana", entries: 3 }.',
-      { positions: reserved },
+    note(
+      new TinkazoError(
+        "name-reserved",
+        `A name cannot end in something like (1/3), which is how several entries are written. Check position ${places(reserved)}.`,
+        'To give someone more entries, pass { name: "Ana", entries: 3 }.',
+        { positions: reserved },
+      ),
     );
   }
   if (badEntries.length) {
-    throw new TinkazoError(
-      "entries-invalid",
-      `entries has to be a whole number from 1 to ${MAX_ENTRIES_PER_PERSON}. Check position ${places(badEntries)}.`,
-      `Leave out people with 0, and cap the rest at ${MAX_ENTRIES_PER_PERSON}: Math.min(n, ${MAX_ENTRIES_PER_PERSON}). It is not done for you because it changes their chances.`,
-      { positions: badEntries, max: MAX_ENTRIES_PER_PERSON },
+    note(
+      new TinkazoError(
+        "entries-invalid",
+        `entries has to be a whole number from 1 to ${MAX_ENTRIES_PER_PERSON}. Check position ${places(badEntries)}.`,
+        `Leave out people with 0, and cap the rest at ${MAX_ENTRIES_PER_PERSON}: Math.min(n, ${MAX_ENTRIES_PER_PERSON}). It is not done for you because it changes their chances.`,
+        { positions: badEntries, max: MAX_ENTRIES_PER_PERSON },
+      ),
     );
   }
   if (again.length && repeated === "error") {
-    throw new TinkazoError(
-      "name-repeated",
-      byId ? `Some ids are on the list more than once. Check position ${places(again)}.` : `Some names are on the list more than once (capital letters, accents, spaces and signs do not count). Check position ${places(again)}.`,
-      `If it is the same person signed up twice, pass repeated: "once". To add up their entries, repeated: "add". If they are two people, ${byId ? "each one needs an id of their own" : "write the names so they differ, or give each one an id"}.`,
-      { positions: again },
+    note(
+      new TinkazoError(
+        "name-repeated",
+        byId ? `Some ids are on the list more than once. Check position ${places(again)}.` : `Some names are on the list more than once (capital letters, accents, spaces and signs do not count). Check position ${places(again)}.`,
+        `If it is the same person signed up twice, pass repeated: "once". To add up their entries, repeated: "add". If they are two people, ${byId ? "each one needs an id of their own" : "write the names so they differ, or give each one an id"}.`,
+        { positions: again },
+      ),
     );
+  }
+  if (rowErrors[0]) {
+    onErrors?.(rowErrors);
+    throw rowErrors[0];
   }
   const unclear = decorated(byKey);
   if (unclear.length) {
@@ -214,7 +245,7 @@ export function preparePeople(input: AppPeople, repeated: "error" | "once" | "ad
 
   const total = people.reduce((sum, p) => sum + p.entries, 0);
   if (total > MAX_LIST) throw tooBig(total);
-  if (codes) return { people, ...withCodes(entrants, byId) };
+  if (codes) return { people, ...withCodes(entrants, byId), repeatedRows: again };
   const lines = linesOf(people);
   // Lo que se sella tiene que ser lo que lee el protocolo, letra por letra. Si no, el comprobante no cerraría nunca.
   const canonical = canonicalList(lines.join("\n"));
@@ -224,7 +255,7 @@ export function preparePeople(input: AppPeople, repeated: "error" | "once" | "ad
   const hash = listHash(lines);
   const who: Who = new Map(entrants.flatMap((p) => (p.id === undefined ? [] : [[p.text, { id: p.id, name: p.name ?? p.id }] as const])));
   const older = byId ? undefined : inOldOrder(people);
-  return { people, lines, hash, hashHex: bytesToHex(hash), who, ...(older ? { older } : {}) };
+  return { people, lines, hash, hashHex: bytesToHex(hash), who, ...(older ? { older } : {}), repeatedRows: again };
 }
 
 const linesOf = (people: readonly PreparedPerson[]): string[] => linesInOrder(people.map((p) => ({ person: p.name, chances: p.entries })));
@@ -237,28 +268,31 @@ function inOldOrder(people: readonly PreparedPerson[]): PreparedList["older"] {
   return { lines, hashHex: bytesToHex(listHash(lines)) };
 }
 
-/** Los identificadores: los tienen todos o ninguno, y cada uno se tiene que poder sellar tal cual. */
-function checkIds(people: readonly { readonly id?: unknown; readonly name?: unknown }[], codes: boolean): void {
-  const at = (wrong: (p: { readonly id?: unknown; readonly name?: unknown }) => boolean): number[] => people.flatMap((p, i) => (wrong(p) ? [i + 1] : []));
+/** Los identificadores: los tienen todos o ninguno, y cada uno se tiene que poder sellar tal cual. En `unread` quedan las filas que no. */
+function checkIds(people: readonly { readonly id?: unknown; readonly name?: unknown }[], codes: boolean, note: Note, unread: Set<number>): void {
+  const at = (wrong: (p: { readonly id?: unknown; readonly name?: unknown }) => boolean): number[] => people.flatMap((p, i) => (!unread.has(i + 1) && wrong(p) ? [i + 1] : []));
+  const tell = (error: TinkazoError, rows: readonly number[]): void => {
+    note(error);
+    for (const row of rows) unread.add(row);
+  };
   // En una base, quien no tiene id vuelve como null.
   const without = at((p) => p.id === undefined || p.id === null);
   if (without.length === people.length) {
-    throw new TinkazoError("option-invalid", "Everyone came with an empty id, null.", "If they have one, check the query that brings it. If not, leave id out: people.map(({ id, ...rest }) => rest).");
-  }
-  if (without.length) {
-    throw new TinkazoError("option-invalid", `Some people have an id and some do not. Check position ${places(without)}.`, "Give each one an id of their own, or an id to nobody. Do not turn null into text: it would be sealed as their id.", { positions: without });
+    tell(new TinkazoError("option-invalid", "Everyone came with an empty id, null.", "If they have one, check the query that brings it. If not, leave id out: people.map(({ id, ...rest }) => rest)."), without);
+  } else if (without.length) {
+    tell(new TinkazoError("option-invalid", `Some people have an id and some do not. Check position ${places(without)}.`, "Give each one an id of their own, or an id to nobody. Do not turn null into text: it would be sealed as their id.", { positions: without }), without);
   }
   const notText = at((p) => typeof p.id !== "string" || (p.name !== undefined && p.name !== null && typeof p.name !== "string"));
   if (notText.length) {
-    throw new TinkazoError("option-invalid", `id and name are text. Check position ${places(notText)}.`, "Pass a number as String(id).", { positions: notText });
+    tell(new TinkazoError("option-invalid", `id and name are text. Check position ${places(notText)}.`, "Pass a number as String(id).", { positions: notText }), notText);
   }
   const long = at((p) => (p.id as string).length > MAX_NAME);
-  if (long.length) throw new TinkazoError("name-too-long", `An id can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Use a shorter one, such as the number of the account.", { positions: long });
+  if (long.length) tell(new TinkazoError("name-too-long", `An id can have up to ${MAX_NAME} characters. Check position ${places(long)}.`, "Use a shorter one, such as the number of the account.", { positions: long }), long);
   const cut = at((p) => isCut(p.id));
-  if (cut.length) throw broken("id", cut);
+  if (cut.length) tell(broken("id", cut), cut);
   const cannot = at((p) => !sealsAsItIs(p.id as string, codes));
   if (!cannot.length) return;
-  throw codes
+  const why = codes
     ? new TinkazoError(
         "name-reserved",
         `An id cannot be empty or blank, have a line break or a space at one end, or have an accent written as a separate character. Check position ${places(cannot)}.`,
@@ -271,6 +305,7 @@ function checkIds(people: readonly { readonly id?: unknown; readonly name?: unkn
         "With codes: true an id can have a comma, a single character, that ending or that form. If that is not it, use another id for them. They are never changed for you.",
         { positions: cannot },
       );
+  tell(why, cannot);
 }
 
 /** Si tiene medio emoji: pasa cuando una base corta el texto en un largo fijo. No tiene bytes propios, así que no se puede sellar ni con un código. */
