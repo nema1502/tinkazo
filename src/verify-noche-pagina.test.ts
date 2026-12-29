@@ -30,6 +30,8 @@ const h = vi.hoisted(() => ({
   sellos: [] as unknown[],
   /** Los que selló otra cuenta con la misma lista. */
   deOtra: [] as unknown[],
+  /** Los de otra cuenta, con la misma cantidad de gente y casi a la misma hora. */
+  cercanos: [] as unknown[],
   /** Los que otra cuenta selló después, con la misma lista. */
   despues: [] as unknown[],
   /** Los otros sellos se leen con el código de verdad, del RPC de mentira que puso la prueba. */
@@ -52,7 +54,7 @@ vi.mock("./stellar/seals", async (orig) => ({
   sealsOf: async (...x: Parameters<typeof import("./stellar/seals")["sealsOf"]>) => {
     if (h.deVerdad) return (await orig<typeof import("./stellar/seals")>()).sealsOf(...x);
     await h.demora;
-    return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra, despues: h.despues };
+    return { raffles: h.sellos, truncated: false, elsewhere: h.deOtra, cercanos: h.cercanos, despues: h.despues };
   },
   sealsDelHistorial: async (...x: unknown[]) => {
     h.preguntados.push(x);
@@ -142,13 +144,13 @@ async function montarPagina(f: string): Promise<void> {
 let pedidos: string[] = [];
 
 /** Abre Comprobar con el sorteo 5 y, si se le dan, sus tandas hermanas. */
-async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean; antes?: () => Promise<void> }): Promise<void> {
+async function abrir(o: { consulta: string; hermanas?: string[]; sellos?: ChainRaffle[]; delHistorial?: boolean; nombres?: string[]; antes?: () => Promise<void> }): Promise<void> {
   h.sellos = o.sellos ?? [];
   h.delHistorial = o.delHistorial === true;
   const { encodeProof } = await import("./protocol/proof");
   const proof: Proof = {
     v: 2,
-    names: NOMBRES,
+    names: o.nombres ?? NOMBRES,
     round: 30_000_005,
     signature: "ab".repeat(48),
     prize: "Una mochila",
@@ -403,6 +405,112 @@ describe("otro sorteo con la misma lista", () => {
     await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
     conSellos();
     expect(document.getElementById("v-seals-list")?.textContent).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroDespues);
+  });
+
+  describe("con códigos en vez de nombres", () => {
+    const CODIGOS = ["7ZK2Q0M4XEVAPA3JTB6HVN1CGD8SEFY5", "Q1B7TR5ZXK0M9WJ2HNV4GCD6PSEA38FY (1/2)", "Q1B7TR5ZXK0M9WJ2HNV4GCD6PSEA38FY (2/2)"];
+    const afuera = (): string => (document.getElementById("v-otros")?.hidden === false ? (document.getElementById("v-otros")?.textContent ?? "") : "");
+    const texto = (id: string): string => document.getElementById(id)?.textContent ?? "";
+
+    it("nunca dice que la lista no se repite: dice que con códigos no se sabe, a la vista y en los dos idiomas", async () => {
+      const suyos = [raffle(5, 0), { ...raffle(9, 300), count: 40 }];
+      // Con otro sello de la cuenta, sin ninguno, y con uno entre los nombres sueltos.
+      for (const [nombres, sellos] of [[CODIGOS, suyos], [CODIGOS, [raffle(5, 0)]], [[CODIGOS[0]!, "Ana Quispe", "Beto Mamani"], suyos]] as const) {
+        vi.resetModules();
+        await abrir({ consulta: "", nombres: [...nombres], sellos: [...sellos] });
+        await vi.waitFor(conSellos, { timeout: 20_000 });
+        await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+        expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+        expect(texto("v-seals-why")).toBe("");
+        (await import("./idioma")).setLang("en");
+        expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.en.otroConCodigos);
+      }
+    });
+
+    it("si hay otro sello con la misma cantidad de gente, o de otra cuenta casi a la misma hora, se explica qué puede ser", async () => {
+      const { T } = await import("./i18n");
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS, sellos: [raffle(5, 0), { ...raffle(9, 300), count: 3 }] });
+      await vi.waitFor(() => expect(texto("v-seals-why")).toBe(T.es.vSealsSameCountWhy), { timeout: 20_000 });
+      expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+      vi.resetModules();
+      h.cercanos = [{ ...raffle(8, 60), count: 40, organizer: `G${"B".repeat(55)}` }];
+      try {
+        await abrir({ consulta: "?noche=0", nombres: CODIGOS, sellos: [raffle(5, 0)] });
+        await vi.waitFor(() => expect(texto("v-seals-why")).toBe(T.es.vSealsNearWhy), { timeout: 20_000 });
+      } finally {
+        h.cercanos = [];
+      }
+    });
+
+    it("la misma lista de códigos sellada dos veces sí se ve, y el verde baja igual que siempre", async () => {
+      const { T } = await import("./i18n");
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS, sellos: [raffle(5, 0), { ...raffle(9, 300), listHash: huella(5), count: 3 }] });
+      await vi.waitFor(() => expect(clase()).toBe("verdict partial"), { timeout: 20_000 });
+      expect(texto("v-seals-why")).toBe(T.es.vSealsAgainWhy);
+      expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+    });
+
+    it("se busca el código, y a quien escribe su nombre no le dice que no aparece", async () => {
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS });
+      const campo = await vi.waitFor(() => {
+        const c = document.getElementById("v-buscar") as HTMLInputElement;
+        expect(c.placeholder).toBe("Pegá tu código");
+        return c;
+      }, { timeout: 20_000 });
+      const buscar = (q: string): string => {
+        campo.value = q;
+        campo.dispatchEvent(new Event("input"));
+        return texto("v-buscar-out");
+      };
+      expect(buscar("Ana Quispe")).toBe(TEXTOS_DE_OTRO_SORTEO.es.codigoNada);
+      expect(buscar(CODIGOS[0]!)).toBe("Estás en el puesto 1 de 3.");
+      expect(buscar("7zk2 q0m4")).toBe("Estás en el puesto 1 de 3.");
+      // Copiado a mano: con la O por el 0, y en grupos de cinco, que dejan al final uno de dos letras.
+      expect(buscar(CODIGOS[0]!.replaceAll("0", "O").replaceAll("1", "l"))).toBe("Estás en el puesto 1 de 3.");
+      expect(buscar(CODIGOS[0]!.replace(/(.{5})(?=.)/g, "$1 "))).toBe("Estás en el puesto 1 de 3.");
+      // Mientras se escribe, no se afirma que no está.
+      for (const q of ["7", "7ZK2", "7zk2-q0m", "Q"]) expect(buscar(q), q).toBe("");
+      // Un nombre corto, o su primera letra, está por azar adentro del código de cualquiera.
+      for (const q of ["Eva", "e", "7ZK3"]) expect(buscar(q), q).toBe(TEXTOS_DE_OTRO_SORTEO.es.codigoNada);
+      expect(document.querySelectorAll("#v-names i.match")).toHaveLength(0);
+      (await import("./idioma")).setLang("en");
+      expect(campo.placeholder).toBe("Paste your code");
+      expect(buscar("Ana Quispe")).toBe(TEXTOS_DE_OTRO_SORTEO.en.codigoNada);
+    });
+
+    it("con un nombre suelto entre los códigos, a esa persona sí se la encuentra", async () => {
+      await abrir({ consulta: "?noche=0", nombres: [...CODIGOS, "Eva Rojas"] });
+      const campo = await vi.waitFor(() => {
+        const c = document.getElementById("v-buscar") as HTMLInputElement;
+        expect(c.placeholder).toBe("Pegá tu código");
+        return c;
+      }, { timeout: 20_000 });
+      campo.value = "eva";
+      campo.dispatchEvent(new Event("input"));
+      expect(texto("v-buscar-out")).toBe("Estás en el puesto 4 de 4.");
+    });
+
+    it("si no se pudo buscar otro sello de la misma lista, lo dice también, en los dos idiomas", async () => {
+      h.deVerdad = true;
+      vi.stubGlobal("fetch", async () => new Response("", { status: 500 }));
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS });
+      await vi.waitFor(() => expect(afuera()).toBe(`${TEXTOS_DE_OTRO_SORTEO.es.otroSinMirar} ${TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos}`), { timeout: 20_000 });
+      (await import("./idioma")).setLang("en");
+      expect(afuera()).toBe(`${TEXTOS_DE_OTRO_SORTEO.en.otroSinMirar} ${TEXTOS_DE_OTRO_SORTEO.en.otroConCodigos}`);
+    });
+
+    it("si se leyeron solo los más nuevos dice cuántos, y no que la lista no se repite", async () => {
+      h.delContrato = { raffles: [], truncated: true, elsewhere: [], cercanos: [], despues: [] };
+      await abrir({ consulta: "?noche=0", nombres: CODIGOS, delHistorial: true });
+      await vi.waitFor(() => expect(texto("v-seals-why")).toBe("Buscamos listas repetidas solo entre los 2.000 sorteos más nuevos."), { timeout: 20_000 });
+      expect(afuera()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroConCodigos);
+    });
+
+    it("una lista de nombres queda como siempre", async () => {
+      await abrir({ consulta: "?noche=0", sellos: [raffle(5, 0)] });
+      await vi.waitFor(conSellos, { timeout: 20_000 });
+      expect([afuera(), (document.getElementById("v-buscar") as HTMLInputElement).placeholder]).toEqual(["", "Escribí tu nombre"]);
+    });
   });
 
   describe("cuando el contrato va más de dos mil sorteos adelante", () => {
