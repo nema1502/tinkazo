@@ -77,6 +77,8 @@ import { recargarPagina } from "./se-va";
 
 /** La noche completa a la vista, salvo con `?noche=0` (`noche-bandera.ts`). */
 const conNoche = nocheALaVista();
+// Describe el alcance del texto, nunca decide el resultado ni el color.
+const enParte = conNoche && new URLSearchParams(location.search).get("parte") === "1";
 /** El código y los textos de la noche (`noche-pagina.ts`), ya bajados. `null` con la noche apagada, o mientras no llegan. */
 let laNoche: LaNoche | null = null;
 /**
@@ -1037,7 +1039,7 @@ function pintarNoche(): void {
   const hora = N.horaDeLaNoche(noche, getLang(), t);
   const lineas: LineaDeLaNoche[] = [];
   if (tanda) {
-    lineas.push({ tipo: "neutral", texto: N.textoDeTanda(tanda.i, tanda.n, t) });
+    lineas.push({ tipo: "neutral", texto: N.textoDeTanda(tanda.i, tanda.n, t, enParte) });
     if (tanda.ajenas === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenaUna") });
     else if (tanda.ajenas > 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaAjenas").replace("{n}", String(tanda.ajenas)) });
     if (tanda.sinVer === 1) lineas.push({ tipo: "neutral", texto: t("nocheTandaSinVerUna") });
@@ -1485,6 +1487,11 @@ export function renderResult(
   // Un Amigo secreto no: salen todas las personas y el orden es el reparto. Una foto de que ganaron todos no diría la verdad, y el
   // enlace cuenta quién le regala a quién. Lo mismo hacen Mis sorteos y el celular de quien mira.
   compartir.style.display = isSecretSanta(names.length, winners.length, premio) ? "none" : "";
+  if (enParte && proof.noche) {
+    const url = new URL(enlaceVerificado);
+    url.searchParams.set("parte", "1");
+    enlaceVerificado = url.href;
+  }
   const personas = contarPersonas(names, reparto).personas;
   const { net: _delEnlace, ...sinLaRed } = proof;
   mandarLoComprobado = (enVideo) =>

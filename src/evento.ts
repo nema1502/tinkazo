@@ -798,7 +798,13 @@ async function main(): Promise<void> {
   // Con la noche a la vista, cada comprobante lleva sus tandas hermanas, fuera de lo que se comprueba: Comprobar dice qué tanda
   // es. Una noche de más tandas de las que Comprobar lee no viaja: se dice en la página. Con la noche apagada, los de siempre.
   const enlaces = await enlacesParaVerificar(entran, laNoche !== null, undefined, ev.otras);
-  verificar = enlaces.enlaces;
+  // Si viajan las otras tandas, Comprobar cuenta el evento entero. Si no, el rótulo solo describe esta parte.
+  const parte = !ev.otras?.length && laNoche?.esUnaParte(ev.titulo);
+  verificar = parte ? enlaces.enlaces.map((enlace) => {
+    const url = new URL(enlace, location.href);
+    url.searchParams.set("parte", "1");
+    return url.href;
+  }) : enlaces.enlaces;
   nocheLarga = enlaces.largas;
   // Un evento con al menos un sorteo anclado: se abrió. Va sin referencia (son
   // varios sorteos); la del primero solo evita contarlo dos veces en la pestaña.
