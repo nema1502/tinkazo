@@ -26,6 +26,42 @@ afterEach(() => {
 });
 
 describe("compartir el evento", () => {
+  it("deja una sola región vacía preparada antes de copiar", async () => {
+    const { enlazarCopiar, enlazarCompartir } = await import("./evento-compartir");
+    const boton = document.querySelector("button")!;
+    const copiar = document.createElement("button");
+    boton.after(copiar);
+    enlazarCompartir(boton, () => "Feria");
+    enlazarCopiar(copiar);
+    const avisos = document.querySelectorAll(".ev-aviso[role=status]");
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]?.textContent).toBe("");
+  });
+
+  it("dentro de una app sin portapapeles copia el enlace solo con el respaldo", async () => {
+    const { enlazarCopiar } = await import("./evento-compartir");
+    const { usarTextos } = await import("./idioma");
+    usarTextos({ es: T.es as never, en: T.en as never });
+    const boton = document.querySelector("button")!;
+    const ejecutar = vi.fn((orden: string) => {
+      const campo = document.querySelector("textarea")!;
+      return orden === "copy" && campo.value.slice(campo.selectionStart, campo.selectionEnd) === location.href;
+    });
+    vi.stubGlobal("navigator", { clipboard: undefined });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: ejecutar });
+    try {
+      enlazarCopiar(boton);
+      const aviso = document.querySelector(".ev-aviso");
+      boton.click();
+      await vi.waitFor(() => expect(ejecutar).toHaveBeenCalledWith("copy"));
+      await vi.waitFor(() => expect(aviso?.textContent).toBe(T.es.evCopiado));
+      expect(document.querySelector("textarea")).toBeNull();
+      expect(abiertas).toEqual([]);
+    } finally {
+      Reflect.deleteProperty(document, "execCommand");
+    }
+  });
+
   it("con nombre y sin nombre, el mensaje dice qué es y lleva el enlace", async () => {
     const { mensajeDelEvento } = await import("./evento-compartir");
     const { usarTextos } = await import("./idioma");
@@ -106,6 +142,8 @@ describe("compartir el evento", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => Promise.reject(new Error("no")) } });
     b.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>("textarea.ev-a-mano")?.value).toBe(location.href));
+    // Sin execCommand, solo queda el campo visible para copiar a mano.
+    expect(document.querySelectorAll("textarea")).toHaveLength(1);
   });
 
   it("manda el enlace corto si este aparato ya lo tiene, y abrir la página no le pide nada a nadie", async () => {
