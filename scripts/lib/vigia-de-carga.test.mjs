@@ -22,7 +22,7 @@ const PAGINA = `<!doctype html><html lang="es"><head><meta charset="utf-8"><titl
 const unTurno = () => new Promise((listo) => setTimeout(listo, 0));
 
 /** Abre la página con el vigía. `red` dice qué contesta cada pedido de `fetch`; `segundos` hace correr el reloj de la red quieta. */
-async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, pestana = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
+async function abrir({ antes = () => {}, url = "https://tinkazo.app/", pagina = "/index.html", html = PAGINA, idioma = "es-BO", guardado = null, pestana = null, oscuro = false, mide = true, red = () => new Promise(() => {}) } = {}) {
   const pedidos = [];
   const cuadros = [];
   let reloj = null;
@@ -32,6 +32,7 @@ async function abrir({ url = "https://tinkazo.app/", pagina = "/index.html", htm
     url,
     runScripts: "dangerously",
     beforeParse(w) {
+      antes(w);
       Object.defineProperty(w.navigator, "language", { value: idioma });
       if (guardado) w.localStorage.setItem("tinkazo.lang", guardado);
       if (pestana) w.sessionStorage.setItem("tinkazo.lang", pestana);
@@ -122,6 +123,52 @@ const muchosTurnos = async () => {
 const no = () => Promise.resolve({ ok: false, headers: new Map([["content-type", "text/html"]]), text: () => Promise.resolve("<h1>404</h1>") });
 
 describe("el vigía de la carga", () => {
+  it("completa Object.hasOwn antes del módulo, sin reemplazar el nativo", async () => {
+    const { w } = await abrir({ antes: (w) => delete w.Object.hasOwn });
+    const obj = Object.create(null);
+    obj.hasOwnProperty = null;
+    expect(w.Object.hasOwn(obj, "hasOwnProperty")).toBe(true);
+    expect(w.Object.hasOwn({}, "toString")).toBe(false);
+    expect(w.Object.keys(w.Object)).not.toContain("hasOwn");
+    let original;
+    const nativo = await abrir({ antes: (w) => { original = w.Object.hasOwn; } });
+    expect(nativo.w.Object.hasOwn).toBe(original);
+  });
+
+  function errorDeGuion(w, mensaje) {
+    w.dispatchEvent(new w.ErrorEvent("error", {
+      filename: "https://tinkazo.app/assets/sha2.js",
+      error: new w.TypeError(mensaje),
+    }));
+  }
+
+  it.each([["es", "Actualizá tu navegador para abrir esta página."], ["en", "Update your browser to open this page."]])(
+    "si el módulo bajó y le falta un método al navegador, no ofrece recargar (%s)", async (idioma, texto) => {
+      const p = await abrir({ idioma });
+      await p.llega("menu.css", "logo.css", "index.css");
+      await p.segundos(25);
+      expect(p.aviso().querySelector("button")).not.toBeNull();
+      delete p.w.AbortSignal.timeout;
+      errorDeGuion(p.w, "AbortSignal.timeout is not a function");
+      await p.llega("index.js");
+      expect(p.aviso().textContent).toBe(texto);
+      expect(p.aviso().querySelector("button")).toBeNull();
+      expect(p.carga()).toBe("tapada");
+    },
+  );
+
+  it.each(["no bajó", "error propio", "método presente"])("conserva Recargar: %s", async (caso) => {
+    const p = await abrir();
+    delete p.w.AbortSignal.timeout;
+    if (caso === "no bajó") await p.falla("index.js");
+    else {
+      errorDeGuion(p.w, caso === "error propio" ? "app.iniciar is not a function" : "Object.hasOwn is not a function");
+      await p.llega("index.js");
+    }
+    expect(p.aviso().querySelector("p").textContent).toBe("La página no terminó de cargar.");
+    expect(p.aviso().querySelector("button").textContent).toBe("Recargar");
+  });
+
   it("va antes del primer archivo de la página, con su hash en cada política", () => {
     const html = conVigia(PAGINA, "/index.html");
     const vigia = html.indexOf(textoDelVigia());
