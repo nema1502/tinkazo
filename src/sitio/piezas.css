@@ -28,6 +28,14 @@
 /* ---------- La letra ---------- */
 .s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; color: var(--ink); }
 .s-esc .s-titulo { color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill; }
+/* Chrome anterior a 123 reconoce paint-order en SVG, pero en HTML pinta el borde encima.
+   light-dark llegó a Chrome en 123. En caso de duda, la sombra siempre queda detrás. */
+@supports not (color: light-dark(black, white)) {
+  .s-esc .s-titulo {
+    -webkit-text-stroke: 0;
+    text-shadow: -2px -2px var(--s-trazo), 2px -2px var(--s-trazo), -2px 2px var(--s-trazo), 2px 2px var(--s-trazo);
+  }
+}
 .s-bajada { max-width: 27em; font-size: clamp(19px, 5vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }
 .s-esc .s-bajada { display: inline-block; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); color: var(--ink); }
 .s-nota { font-size: 17px; font-weight: 600; color: var(--ink2); }

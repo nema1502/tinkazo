@@ -19,6 +19,12 @@
 //   si la persona tocó otra cosa o si algo falló. Que tarde no lo olvida.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
 (() => {
+  // @noble/hashes lo llama al evaluar el módulo, antes de que corra la entrada.
+  if (!Object.hasOwn) Object.defineProperty(Object, "hasOwn", {
+    value: (obj, key) => Object.prototype.hasOwnProperty.call(obj, key),
+    writable: true,
+    configurable: true,
+  });
   const d = document;
   const raiz = d.documentElement;
   // Una página de lectura sin su JavaScript se lee igual: ahí el aviso es una tarjeta abajo y no tapa nada.
@@ -165,15 +171,31 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     todos("[data-entrar-ensayo],[data-cta-entrar]").forEach((x) => x.toggleAttribute("data-tocado", x === b) && (voz.textContent = CARGANDO));
   };
 
-  const avisar = () => {
-    if (aviso) return;
+  // Un módulo descargado puede emitir error en la ventana y después load en su etiqueta.
+  // No basta un TypeError ni una versión vieja: el método nombrado tiene que faltar de verdad.
+  let incompatible = false;
+  const errorDeGuion = ({ error, filename }) => {
+    if (!(error instanceof TypeError) || !filename.startsWith(location.origin + "/assets/")) return;
+    const metodo = /^(Object\.hasOwn|AbortSignal\.timeout|Object\.fromEntries|Promise\.allSettled|Array\.fromAsync) is not a function$/.exec(error.message);
+    if (!metodo) return;
+    const [tipo, nombre] = metodo[1].split(".");
+    incompatible = typeof window[tipo]?.[nombre] !== "function";
+  };
+  addEventListener("error", errorDeGuion);
+
+  const avisar = (actualizar) => {
+    if (aviso && (!actualizar || !aviso.querySelector("button"))) return;
+    if (aviso) aviso.remove();
     aviso = d.createElement("div");
     aviso.id = "aviso-carga";
     aviso.lang = lengua;
     aviso.setAttribute("role", "alert");
-    // Los dos textos son los de arriba, nunca algo de la dirección.
-    aviso.innerHTML = `<p>${FRASE}</p><button>${BOTON}</button>`;
-    aviso.lastChild.onclick = recargar;
+    if (actualizar) {
+      aviso.textContent = lengua === "en" ? "Update your browser to open this page." : "Actualizá tu navegador para abrir esta página.";
+    } else {
+      aviso.innerHTML = `<p>${FRASE}</p><button>${BOTON}</button>`;
+      aviso.lastChild.onclick = recargar;
+    }
     raiz.insertBefore(aviso, d.body);
   };
 
@@ -188,7 +210,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     // Un fallo avisa en el acto. Lo que solo tarda espera la red quieta, y más si la página ya se ve.
     const grave = trunca || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
     if (grave) guardar();
-    if (grave || quieta >= (vestida ? AVISAR_ABAJO : AVISAR)) avisar();
+    if (grave || quieta >= (vestida ? AVISAR_ABAJO : AVISAR)) avisar(trunca && incompatible);
     // Tapa si no hay nada que mirar, o si la herramienta ya no va a arrancar. Si solo tarda, es una tarjeta abajo.
     const tapa = aviso && !(vestida && (lectura || !grave));
     if (aviso) {
@@ -248,6 +270,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const cerrar = () => {
     fin = true;
     clearInterval(reloj);
+    removeEventListener("error", errorDeGuion);
     if (red) red.disconnect();
     d.removeEventListener("load", oir, true);
     d.removeEventListener("error", oir, true);
