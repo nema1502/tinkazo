@@ -114,6 +114,6 @@ if (typeof window !== "undefined") {
     if (!e.repeat) abrir(b);
   }, true);
   onLangChange((l) => {
-    for (const e of document.querySelectorAll("[data-qr-tocar]:not(button, [data-i-aria])")) e.setAttribute("aria-label", NOMBRES[l][comoSeDice(marcados.get(e)?.para ?? "seguir")]);
+    for (const e of document.querySelectorAll("[data-qr-tocar]:not(button):not([data-i-aria])")) e.setAttribute("aria-label", NOMBRES[l][comoSeDice(marcados.get(e)?.para ?? "seguir")]);
   });
 }

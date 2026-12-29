@@ -1,0 +1,68 @@
+# Corre una sola orden de pruebas sobre el commit de esta etiqueta. La etiqueta se borra al terminar.
+# Las acciones van fijadas por SHA, los mismos de ci.yml.
+name: Prueba a pedido
+
+on:
+  push:
+    tags: ['prueba/**']
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  prueba:
+    name: Prueba a pedido ${{ matrix.parte }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - id: almacen
+        run: echo "ruta=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      # Solo lee la caché de la rama principal: una etiqueta de prueba no guarda nada.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ steps.almacen.outputs.ruta }}
+          key: node-cache-Linux-x64-pnpm-prueba
+          restore-keys: node-cache-Linux-x64-pnpm-
+      - run: rm -f .github/workflows/prueba-a-pedido.yml && mkdir -p .tmp-agente && if [ -d prueba-a-pedido ]; then cp -r prueba-a-pedido/. .tmp-agente/ && rm -rf prueba-a-pedido; fi && pnpm install --frozen-lockfile
+      - name: La orden
+        env:
+          ORDEN: "c() { \"$@\" > .tmp-agente/paso2.txt 2>&1 && echo \"BIEN $*\" || { echo \"MAL $*\"; tail -25 .tmp-agente/paso2.txt; }; }\nexport VITE_VIDEO_DESCARGA=0 VITE_NOMBRES=1\nc pnpm exec vite build --outDir dist-nombres\nc node scripts/peso-participar.mjs --dist dist-nombres\nc node scripts/peso-paginas.mjs dist-nombres\nc node scripts/check-politica-de-guiones.mjs dist-nombres\nunset VITE_VIDEO_DESCARGA VITE_NOMBRES\nexport VITE_PRUEBA_LLAVE=1\nc pnpm exec vite build --outDir dist-llave\nc node scripts/check-sin-prueba-de-llave.mjs dist-llave --presente\nunset VITE_PRUEBA_LLAVE\nexport VITE_LLAVE=1\nc pnpm exec vite build --outDir dist-con-llave\nc node scripts/check-sin-prueba-de-llave.mjs dist-con-llave --con-llave\nexport VITE_INGRESO_PROPIO=1 VITE_GOOGLE_CLIENT_ID=integracion.apps.example.org VITE_PERMISO=1\nc pnpm exec vite build --outDir dist-con-permiso\nc node scripts/check-sin-prueba-de-llave.mjs dist-con-permiso --con-llave\nunset VITE_INGRESO_PROPIO VITE_GOOGLE_CLIENT_ID VITE_PERMISO\nexport VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost\nc pnpm exec vite build --outDir dist-llave-local\nc node scripts/check-sin-prueba-de-llave.mjs dist-llave-local --con-llave=prueba\n"
+          PARTE: ${{ matrix.parte }}
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+        run: |
+          set +e
+          echo "@@EMPIEZA@@"
+          touch .tmp-agente/.inicio
+          bash -c "$ORDEN" 2>&1
+          echo "@@CODIGO@@ $?"
+          mkdir -p vuelve/tmp vuelve/armado
+          (cd .tmp-agente && find . -type f -newer .inicio ! -name .inicio -size -20M -exec cp --parents {} ../vuelve/tmp/ \;)
+          find . -maxdepth 1 -type f \( -name '*.txt' -o -name '*.log' \) -newer .tmp-agente/.inicio -size -5M -exec cp {} vuelve/tmp/ \;
+          # Lo que el armado copió tal cual de public/ (60 MB de imágenes y videos) no viaja: se repone allá de la copia.
+          for d in dist*; do [ -d "$d" ] && [ -d public ] && (cd "$d" && find . -type f | while read -r f; do if cmp -s "$f" "../public/$f"; then rm -f "$f"; echo "$f"; fi; done) > "vuelve/iguales-$d.txt"; done
+          find . -maxdepth 1 -type d -name 'dist*' -exec mv {} vuelve/armado/ \;
+          find vuelve -type f | head -1 | grep -q . && echo hay > hay-vuelta || true
+          echo "hay=$(cat hay-vuelta 2>/dev/null || echo no)" >> "$GITHUB_ENV"
+      - if: ${{ env.hay == 'hay' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vuelve-${{ matrix.parte }}
+          path: vuelve
+          include-hidden-files: true
+          retention-days: 1

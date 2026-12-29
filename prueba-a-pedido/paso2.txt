@@ -1,0 +1,1 @@
+dist-llave-local trae el módulo de la llave y nada de la prueba fuera de lugar.

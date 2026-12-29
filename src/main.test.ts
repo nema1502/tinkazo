@@ -13,8 +13,11 @@ describe("el arranque conecta las animaciones de atención", () => {
   it("importa el módulo y conecta el temblor del hero, el destello del pie y el hover vivo de la portada", () => {
     expect(main).toContain('from "./estilos-atencion"');
     // El temblor es solo de la portada: vive aparte para no viajar con estilos-atencion a la página del celular.
-    expect(main).toContain('import { iniciarTemblorHero } from "./estilos-atencion-temblor"');
-    expect(main).toContain("iniciarTemblorHero()");
+    const entrada = readFileSync(new URL("./entrada-portada.ts", import.meta.url), "utf8");
+    expect(entrada).toContain('import { iniciarTemblorHero } from "./estilos-atencion-temblor"');
+    expect(entrada).toContain("iniciarTemblorHero()");
+    expect(entrada).toContain("alAbrir.temblor = iniciarTemblorHero");
+    expect(main).toContain("alAbrir.temblor?.()");
     expect(main).toContain("iniciarDestelloPie()");
     expect(main).toContain('iniciarHoverVivo(".portada-juegos a")');
   });

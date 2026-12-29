@@ -28,6 +28,15 @@
 /* ---------- La letra ---------- */
 .s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; color: var(--ink); }
 .s-esc .s-titulo { color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill; }
+/* Chrome anterior a 123 reconoce paint-order en SVG, pero en HTML pinta el borde encima, y ahí va una sombra, que siempre queda detrás.
+   light-dark llegó a Chrome en 123. Safari y Firefox lo tuvieron más tarde que paint-order, y el borde lo dibujan bien desde mucho antes: las
+   otras dos condiciones los dejan afuera (una propiedad que tiene solo Safari y el prefijo de Mozilla). */
+@supports (not (color: light-dark(black, white))) and (not (hanging-punctuation: first)) and (not (-moz-appearance: none)) {
+  .s-esc .s-titulo {
+    -webkit-text-stroke: 0;
+    text-shadow: -2px -2px var(--s-trazo), 2px -2px var(--s-trazo), -2px 2px var(--s-trazo), 2px 2px var(--s-trazo);
+  }
+}
 .s-bajada { max-width: 27em; font-size: clamp(19px, 5vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }
 .s-esc .s-bajada { display: inline-block; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); color: var(--ink); }
 .s-nota { font-size: 17px; font-weight: 600; color: var(--ink2); }
