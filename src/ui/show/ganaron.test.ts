@@ -132,6 +132,15 @@ describe("dónde va cada quien", () => {
       expect(queda(10, 1920, 1080, 30, 60, { turnos: true })).toEqual(["30px", false, false]);
       expect([[6, 1920, 1080], [10, 1920, 1080], [10, 1366, 768], [10, 412, 785], [10, 844, 390]].map(([n = 0, W, H]) => (vi.stubGlobal("innerWidth", W), vi.stubGlobal("innerHeight", H), pisoDeLaLista(n)))).toEqual([28, 39, 28, 18, 18]);
     });
+    it("con tres premios el nombre tiene el tamaño principal del celular y de la sala", () => {
+      vi.stubGlobal("innerWidth", 390);
+      vi.stubGlobal("innerHeight", 844);
+      expect(pisoDeLaLista(3, true)).toBe(22);
+      expect(queda(3, 390, 844, 21, 22)).toEqual(["22px", true, false]);
+      vi.stubGlobal("innerWidth", 1920);
+      vi.stubGlobal("innerHeight", 1080);
+      expect(pisoDeLaLista(3, true)).toBe(48);
+    });
     it("arriba de sus bloques también crecen, en más filas si hace falta, y si así no entran van en la lista", () => {
       const bloques = (n: number, W: number, H: number, letrero: (px: number) => number, alto = 780): [string, boolean] => {
         vi.stubGlobal("innerWidth", W);

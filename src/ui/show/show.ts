@@ -614,7 +614,7 @@ function festejarTodos(c: Capa, tabla: () => HTMLElement, cuantos: number, junto
     acomodar();
     // Si en ese cuadro se armó el podio, o el mundo se cayó, ya se volvió a medir adentro: con esa alcanza.
     if (!c.mundo || !medido || vez !== esta) return;
-    const piso = pisoDeLaLista(cuantos), letra = alPie ? letraAlPie(tabla(), c.mundo.podios(true), botones - 8, Math.round(Math.min(innerHeight * 0.05, 56)), piso, retrato ? 4 : cuantos > 3 ? 2 : 3) : null;
+    const piso = pisoDeLaLista(cuantos, true), letra = alPie ? letraAlPie(tabla(), c.mundo.podios(true), botones - 8, Math.round(Math.min(innerHeight * 0.05, 56)), piso, retrato ? 4 : cuantos > 3 ? 2 : 3) : null;
     if (letra !== null) return void tabla().style.setProperty("--l", `${letra}px`);
     if (alPie) {
       alPie = false;

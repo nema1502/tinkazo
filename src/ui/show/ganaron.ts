@@ -179,7 +179,11 @@ export function delMedioHaciaAfuera<T>(todos: readonly T[]): T[] {
  * La letra más chica que se lee desde lejos cuando ganan `cuantos`. Con siete o más, en la compu y en el proyector es más grande: con la
  * de siempre, desde el fondo de la sala no se leía quién ganó.
  */
-export const pisoDeLaLista = (cuantos: number): number => (innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * (cuantos > 6 && innerWidth > innerHeight ? 0.036 : 0.026))));
+export function pisoDeLaLista(cuantos: number, podio = false): number {
+  // Tres carteles angostos: pasar a la lista antes que achicar el nombre principal.
+  if (podio && cuantos === 3) return innerWidth < 700 ? 22 : Math.max(22, Math.round(innerHeight * 0.044));
+  return innerWidth < 700 ? 18 : Math.max(18, Math.round(innerHeight * (cuantos > 6 && innerWidth > innerHeight ? 0.036 : 0.026)));
+}
 
 /** Acomoda la tabla en su lugar. Devuelve cuánto dura la entrada, si es la primera vez. */
 export function acomodarLaTabla(lista: HTMLOListElement): void {
@@ -241,9 +245,10 @@ export function acomodarLaTabla(lista: HTMLOListElement): void {
   const suelta = letraDeLaTabla(Math.round(Math.min(innerHeight * 0.045, innerWidth * 0.055)), piso, entra);
   letra(suelta);
   // Con muchos, los renglones van más juntos antes que con una letra que desde el fondo no se lee.
-  if (suelta < lejos) {
+  const meta = lis.length === 3 && lejos && !lista.classList.contains("sg-bloques") ? pisoDeLaLista(3, true) : lejos;
+  if (suelta < meta) {
     lista.classList.add("sg-apretada");
-    letra(letraDeLaTabla(lejos, suelta, entra));
+    letra(letraDeLaTabla(meta, suelta, entra));
   }
   // Diez nombres largos en un celular: renglones más bajos antes que esconder a alguien abajo.
   if (sobra()) lista.classList.add("sg-apretada");
