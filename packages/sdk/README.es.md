@@ -69,6 +69,33 @@ Llamá a `connect()` al abrir la página, nunca cuando alguien toca para sortear
 
 Si tu firmante firma solo, como un servicio de llaves, pasá también `automaticSigner: true`. Nadie tiene que aprobar, así que no hay espera de más, y el resultado también lo anota él.
 
+## Sortear con códigos (v2)
+
+```js
+import { codes, Tinkazo } from "tinkazo";
+
+const list = codes.prepare(Array.from({ length: 20 }, (_, i) => `Persona ${i + 1}`));
+const file = list.exportFile("es");
+// Antes del sello, guardá el CSV en privado y la huella list.hashHex por separado.
+const saved = codes.restore(file, list.hashHex);
+// Entregá por un canal privado una sola referencia a cada persona.
+const references = saved.references(); // en orden de código, no de inscripción
+const tinkazo = await Tinkazo.connect({ language: "es" });
+const sealed = await tinkazo.seal({ what: "Taller", people: saved.people, winners: 2, alternates: 1 });
+// Guardá sealed.receipt para retomar sin volver a sellar.
+const result = await sealed.draw();
+const receipt = await saved.reveal(result.receipt);
+
+// En otra página, sin el archivo ni una cuenta:
+const check = await codes.verify(receipt);
+// Con la referencia propia, en privado: codes.positions(check.lines, reference)
+```
+
+- **En tu página:** no se guarda nada automáticamente. El CSV privado no está cifrado. `restore` necesita el original y la huella, también después de recargar. Si lo perdés, el comprobante se sigue verificando con códigos, pero para abrir un nombre hará falta que alguien conserve su sal. No registres el archivo ni las referencias, ni los pongas en HTML. Cada referencia incluye nombre, código entero, sal y `chances`. `positions` devuelve los índices desde cero o `[]` si no coincide. Compará también con `list.lines` antes del sello.
+- **Para sellar o enviar a un servicio:** solo `list.people` y las opciones públicas. No pongas datos privados en `what`. Usá `{ name, entries }` para varias entradas, con las mismas restricciones de `seal`. Se rechazan nombres repetidos. Prepará códigos nuevos para cada sorteo: `earlier()` y `repeated` comparan huellas y no detectan a la misma gente con otros códigos.
+- **Para compartir:** `result.receipt` lleva todos los renglones con códigos, no es un resumen. `reveal` acepta tu propio comprobante guardado, nunca le pases uno de terceros: otra persona podría sellar esos códigos de nuevo. Esperá un resultado verificado (si falta grabarlo, usá `sealed.record()`). El nuevo enlace publica además los nombres y sales de quienes ganaron y sus suplentes. Se ven las cantidades de entradas, no hay anonimato garantizado. No vale para eventos v3.
+- **Para comprobar:** `check.verification` comprueba el sorteo con códigos. Usá `check.winners` y `check.alternates` solo con `check.openings === "valid"`. `closed` no trae aperturas, `invalid` indica que no cierran y `unchecked` que el sorteo no se confirmó. El [botón](../check/README.es.md) deja visible `receipt` en el HTML y avisa con códigos en `tinkazo:checked`, no valida aperturas.
+
 ## Ejemplos
 
 - [Node](examples/node.mjs), un sorteo entero en un archivo
@@ -81,7 +108,7 @@ Si tu firmante firma solo, como un servicio de llaves, pasá también `automatic
 - **No frena cuántas veces pide cada persona, no reparte códigos y no deja que otro pague la comisión de la red.** La paga la cuenta que firma. Eso llega en una versión siguiente, así que si lo ponés en un servicio, el freno lo ponés vos.
 - **No sabe si tu lista está bien.** Prueba que la lista se cerró antes de que existiera el número y que quienes ganaron salen de ese número. No que estaban todos, ni que el premio se entregó.
 - **No te impide sortear de nuevo.** Otro sorteo de la misma lista queda a la vista en tu cuenta, y `earlier()` lo encuentra entre los últimos 98 si se selló con este paquete. Uno de la misma gente hecho en tinkazo.app o con otro programa, en otro orden, no aparece. Una lista con una persona más es otra lista.
-- **No le esconde la lista a quien tiene el comprobante.** A la red solo llegan una huella, el texto, las cantidades y el resultado. El enlace lleva todos los nombres: compartilo con quien puede verlos.
+- **No le esconde la lista a quien tiene el comprobante.** A la red solo llegan una huella, el texto, las cantidades y el resultado. Sin códigos, el enlace lleva todos los nombres: compartilo con quien puede verlos.
 - **No pasa de 32 lugares** por sorteo, contando suplentes, ni de 5000 participaciones.
 - **La página de tinkazo.app muestra a los suplentes como si hubieran ganado.** Pone a todas las personas que salieron en una sola lista, y también en el mensaje que ayuda a compartir. El texto del sorteo dice dónde terminan los que ganaron. Para anunciar, usá `result.winners`.
 - **Todavía no junta más participaciones con varias personas ganadoras distintas.** Esa página mostraría como ganadoras a personas que no lo son, así que `seal()` dice que no.

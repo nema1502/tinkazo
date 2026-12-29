@@ -69,6 +69,33 @@ Call `connect()` when your page opens, never when someone taps to draw: it may a
 
 If your signer signs by itself, like a key service, pass `automaticSigner: true` too. Nobody has to approve, so there is no extra wait, and it records the result as well.
 
+## Drawing with codes (v2)
+
+```js
+import { codes, Tinkazo } from "tinkazo";
+
+const list = codes.prepare(Array.from({ length: 20 }, (_, i) => `Person ${i + 1}`));
+const file = list.exportFile("en");
+// Before sealing, save the CSV privately and list.hashHex separately.
+const saved = codes.restore(file, list.hashHex);
+// Deliver one reference privately to each person.
+const references = saved.references(); // code order, not sign-up order
+const tinkazo = await Tinkazo.connect();
+const sealed = await tinkazo.seal({ what: "Workshop", people: saved.people, winners: 2, alternates: 1 });
+// Save sealed.receipt to resume without sealing again.
+const result = await sealed.draw();
+const receipt = await saved.reveal(result.receipt);
+
+// On another site, without the file or an account:
+const check = await codes.verify(receipt);
+// Privately, with your own reference: codes.positions(check.lines, reference)
+```
+
+- **On your page:** nothing is stored automatically. The private CSV is not encrypted. `restore` needs the original and the fingerprint, even after a reload. If lost, the receipt still verifies with codes, but opening a name requires someone to have kept its salt. Keep the file and references out of logs and HTML. Each reference includes the name, full code, salt and `chances`. `positions` returns zero-based indices or `[]` on mismatch. Also check against `list.lines` before sealing.
+- **For sealing or sending to a service:** only `list.people` and public options. Keep private data out of `what`. Use `{ name, entries }` for multiple entries, with the same restrictions as `seal`. Duplicate names are rejected. Prepare fresh codes for every draw: `earlier()` and `repeated` compare fingerprints and cannot detect the same people under new codes.
+- **For sharing:** `result.receipt` carries every coded entry, not just a summary. Use only your own saved receipt with `reveal`, never one supplied by someone else: another organizer could seal those codes again. Wait for a verified result (use `sealed.record()` if recording is pending). The new link also publishes the names and salts of winners and alternates. Entry counts are visible, so anonymity is not guaranteed. Not for v3 events.
+- **For checking:** `check.verification` checks the draw with codes. Use `check.winners` and `check.alternates` only with `check.openings === "valid"`. `closed` means no openings, `invalid` means they do not match and `unchecked` means the draw was not confirmed. The [button](../check/README.md) exposes `receipt` in HTML and reports codes in `tinkazo:checked`, without checking openings.
+
 ## Examples
 
 - [Node](examples/node.mjs), a whole draw in one file
@@ -81,7 +108,7 @@ If your signer signs by itself, like a key service, pass `automaticSigner: true`
 - **It does not limit how many times each person can ask, give out codes, or let someone else pay the network fee.** Whoever signs pays it. That comes in a later version, so if you put this inside a service, the limit is yours to add.
 - **It does not know if your list is right.** It proves the list was closed before the number existed and that the winners come from that number. Not that everyone was on it, and not that the prize was given.
 - **It does not stop you from drawing again.** Another draw of the same list stays visible in your account, and `earlier()` finds it among the latest 98 draws if it was sealed with this package. One of the same people made at tinkazo.app or with another program, in another order, does not show up. A list with one more person is another list.
-- **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. The link carries all the names, so share it with whoever may see them.
+- **It does not hide the list from whoever has the receipt.** The network only gets a fingerprint, the text, the counts and the result. Without codes the link carries all the names, so share it with whoever may see them.
 - **It does not go past 32 places** in one draw, counting alternates, nor past 5000 entries.
 - **The page at tinkazo.app shows alternates as winners.** It puts everyone who came out in one list, and in the message it helps you share. The text of the draw says where the winners end. Announce with `result.winners`.
 - **It does not mix more entries with several different winners yet.** That page would show as winners people who are not, so `seal()` says no.

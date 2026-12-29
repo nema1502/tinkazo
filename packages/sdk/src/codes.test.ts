@@ -1,57 +1,78 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { codedList, openLines, openedInReceipt } from "../../../src/protocol/codigos";
-import { decodeProof, encodeProof } from "../../../src/protocol/proof";
 import { contratosOficiales } from "../../../src/stellar/oficiales";
 import { otherSealsOf } from "../../../src/stellar/otros-sellos";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
-import { Tinkazo } from "./tinkazo";
+import { codes, Tinkazo } from "./index";
 
-/** Una lista con códigos (docs/lista-con-codigos.md) sellada con el paquete tal como está hoy: para él, un código es un nombre más. */
-
-const GENTE = Array.from({ length: 40 }, (_, i) => ({ name: `Persona ${i + 1} Quispe`, chances: 1 + (i % 3) }));
+const GENTE = Array.from({ length: 40 }, (_, i) => ({ name: `Persona ${i + 1} Quispe`, entries: 1 + (i % 3) }));
 const contrato = contratosOficiales("testnet").find((c) => c.vigente)!;
 let red: RedDeMentira;
 
 const conectar = (): Promise<Tinkazo> => Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
-const comoPersonas = (list: ReturnType<typeof codedList>): { name: string; entries: number }[] => list.people.map((p) => ({ name: p.code, entries: p.chances }));
+const options = () => ({ fetch: red.fetch });
 
 beforeEach(() => {
   red = redDeMentira();
   // `escanearContrato` lee con el `fetch` de la página.
   vi.stubGlobal("fetch", red.fetch);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("una lista con códigos", () => {
   it("se sella, sale y da verde, y el comprobante abre solo a quien salió", async () => {
     const tinkazo = await conectar();
-    const list = codedList(GENTE);
-    const sealed = await tinkazo.seal({ what: "3 entradas", people: comoPersonas(list), winners: 1 });
+    const list = codes.prepare(GENTE);
+    const file = list.exportFile("es");
+    const restored = codes.restore(file, list.hashHex);
+    expect(restored.references()).toEqual(list.references());
+    expect(() => codes.restore(file.replace("Quispe", "Otra"), list.hashHex)).toThrow();
+    expect(() => codes.restore("", list.hashHex)).toThrow();
+    const sealed = await tinkazo.seal({ what: "3 entradas", people: restored.people, winners: 1 });
     expect(red.sorteos[0]).toMatchObject({ listHash: list.hashHex, count: list.lines.length });
-    const { receipt } = await sealed.draw();
+    vi.spyOn(Date, "now").mockImplementation(red.clock.now);
+    await expect(restored.reveal(sealed.receipt, options())).rejects.toMatchObject({ details: { status: "pending" } });
+    const { receipt, winners } = await sealed.draw();
+    await expect(codes.prepare(GENTE).reveal(receipt, options())).rejects.toMatchObject({ code: "list-mismatch" });
+    const closed = await codes.verify(receipt, options());
+    expect(closed.openings).toBe("closed");
+    expect(closed.lines).toEqual(list.lines);
+    for (const ref of list.references()) {
+      expect(codes.positions(closed.lines, ref)).toHaveLength(ref.chances);
+      expect(codes.positions(closed.lines, { ...ref, name: "Otra" })).toEqual([]);
+    }
+    const link = await restored.reveal(receipt, options());
+    const read = await codes.verify(link, options());
+    expect(read.verification).toMatchObject({ status: "valid", problems: [], winners, entries: list.lines.length });
+    expect(read.openings).toBe("valid");
+    expect(read.winners).toEqual([{ place: 1, name: list.references().find(p => p.code === winners[0]!.name)!.name }]);
+    expect(red.sorteos).toHaveLength(1);
+  });
 
-    const [page, fragment] = receipt.split("#") as [string, string];
-    const proof = await decodeProof(fragment);
-    expect(proof.names).toEqual(list.lines);
-    const { winners } = red.sorteos[0]!.draw!;
-    const opened = openLines(list.people, winners.map((i) => list.lines[i]!));
-    const link = `${page}#${await encodeProof({ ...proof, opened })}`;
-    expect(await Tinkazo.verify(link, { fetch: red.fetch }, { clock: red.clock })).toMatchObject({ status: "valid", problems: [], entries: list.lines.length });
-
-    const read = openedInReceipt(await decodeProof(link.split("#")[1]!), winners);
-    expect([read.problems, read.notices]).toEqual([[], []]);
-    expect(read.lines[winners[0]!]!.name).toBe(opened[0]!.name);
+  it("conserva los roles y no acepta un resumen como comprobante", async () => {
+    const list = codes.prepare(GENTE.slice(0, 20).map(p => p.name));
+    const sealed = await (await conectar()).seal({ what: "Taller", people: list.people, winners: 2, alternates: 1 });
+    const result = await sealed.draw();
+    const receipt = await list.reveal(result.receipt, options());
+    const read = await codes.verify(receipt, options());
+    const names = new Map(list.references().map(p => [p.code, p.name]));
+    for (const role of ["winners", "alternates"] as const) {
+      expect(read[role]).toEqual(result[role].map(w => ({ place: w.place, name: names.get(w.name) })));
+    }
+    await expect(codes.verify(JSON.stringify(read.verification), options())).rejects.toMatchObject({ code: "receipt-unreadable" });
   });
 
   it("sellada tres veces por la misma cuenta, por la huella no se encuentra y por la cuenta sí", async () => {
     const tinkazo = await conectar();
-    const lists = [codedList(GENTE), codedList(GENTE), codedList(GENTE)];
-    for (const l of lists) await tinkazo.seal({ what: "3 entradas", people: comoPersonas(l), winners: 1 });
+    const lists = [codes.prepare(GENTE), codes.prepare(GENTE), codes.prepare(GENTE)];
+    for (const l of lists) await tinkazo.seal({ what: "3 entradas", people: l.people, winners: 1 });
     // Otra cuenta, en el mismo rato.
     await (await conectar()).seal({ what: "Otra cosa", people: ["Ana", "Beto"], winners: 1 });
 
     // Buscando la misma lista, cada sello se encuentra solo a sí mismo.
-    for (const [i, l] of lists.entries()) expect((await tinkazo.earlier(comoPersonas(l))).map((d) => d.id)).toEqual([String(i + 1)]);
+    for (const [i, l] of lists.entries()) expect((await tinkazo.earlier(l.people)).map((d) => d.id)).toEqual([String(i + 1)]);
 
     const now = red.clock.now() / 1000;
     const found = await otherSealsOf(contrato, red.sorteos[0]!, { now });
