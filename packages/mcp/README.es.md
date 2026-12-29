@@ -52,6 +52,16 @@ Empezá el archivo con una fila de encabezados, o directo con los nombres, una p
 - `execute` corre un programa corto que sortea o lee Stellar. Corre en una caja cerrada: sin red, sin archivos, 50 segundos como mucho, porque muchos asistentes dejan de esperar al minuto. Un sorteo tarda un poco más, así que lo normal es que el asistente pida dos veces: en el medio la lista queda sellada.
 - `check` dice si un sorteo es de verdad, tuyo o de otra persona, y qué no prueba eso. También dice si alguien tenía más chances que el resto. Recibe el archivo del comprobante o su enlace entero. Si alguien cambió la página del archivo, como los nombres de quienes ganaron, no la da por buena. De un enlace suelto comprueba solo el enlace, y no el mensaje en el que vino. Un enlace corto (`tinkazo.app/c/...`) hay que abrirlo antes en un navegador.
 
+### Consultar juegos desde el código
+
+Las consultas vienen apagadas. La línea de comandos sigue ofreciendo las mismas tres herramientas. Si integrás `createServer` desde el código fuente, pasale en `games` los identificadores permitidos para la cuenta. El servidor muestra solo los que también aparecen en el selector. No acepta permisos del asistente ni inicia sesión.
+
+- `list_games` muestra nombres, descripciones y límites.
+- `get_game` acepta `{"game":"la carrera de llamas"}` o `{"game":"race"}`. Si hay varias coincidencias, preguntá cuál quiere la persona.
+- `recommend_games` con `{"people":20,"winners":2,"alternates":1}` compara los juegos para tres puestos. `fits` indica si convienen y `null` es neutral. Solo `compatible: false` impide usar el juego. No lo cambies sin preguntar.
+
+Ninguna consulta necesita nombres, guarda datos ni sella el sorteo.
+
 ## Nadie sortea hasta que le guste
 
 Pedir el mismo sorteo de nuevo da la misma gente. Otro sorteo con gente que ya estuvo en uno necesita un motivo y tu sí. Cuenta personas y no listas, mientras está abierto: pregunta cuando vuelve la mitad de la lista más corta, o cinco personas, o alguien que ya estuvo en dos sorteos, por más nombres nuevos que vengan con ellos. Se guía por los nombres, y por el nombre, el correo, el teléfono o el documento que cada quien tiene en su renglón del archivo, así que sortear por correo en vez de por nombre no lo esquiva, tampoco si el archivo tiene una columna más. Otras personas que se llaman igual también cuentan, y eso lo podés decir en el motivo. Ahí, dos sorteos que comparten la mitad de la lista más corta o más, como un segundo premio que aprobaste, cuentan como uno. Otras chances para la misma gente cuentan como otro sorteo. Si el programa de tu asistente sabe preguntarte, te pregunta ahí. Si no, decís que sí en tu terminal:

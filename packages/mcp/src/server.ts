@@ -4,6 +4,8 @@ import type { Clock } from "../../sdk/src/clock";
 import { isTinkazoError } from "../../sdk/src/errors";
 import { question, yesLabel, type Approvals } from "./approvals";
 import { search } from "./catalog";
+import { registerGames } from "./games";
+import type { Game } from "../../../src/state";
 import { check } from "./check";
 import { LIMITS, MAX_CODE, asError, runProgram, type Limits } from "./sandbox";
 import { OPERATIONS, Session, type Made, type Run } from "./session";
@@ -13,6 +15,8 @@ import { version } from "../package.json";
 
 export interface ServerOptions {
   readonly folder: string;
+  /** Solo si el anfitrión aporta los juegos permitidos para esta cuenta. */
+  readonly games?: readonly Game[];
   readonly approvals?: Approvals;
   readonly fetch?: typeof fetch;
   readonly clock?: Clock;
@@ -136,6 +140,7 @@ export function createServer(options: ServerOptions, session = new Session(optio
       }
     },
   );
+  if (options.games) registerGames(server, options.games, text, options.language);
   return server;
 }
 
