@@ -1,5 +1,6 @@
 import "./pagina";
 import "./version-nueva";
+import { ofrecerOtroNavegador } from "./enlace-en-otro-navegador";
 import { $, esc } from "./dom";
 import { getLang, onLangChange, texto as t } from "./idioma";
 import { GRUPOS, grupoDe } from "./games/grupos";
@@ -207,7 +208,10 @@ async function main(): Promise<void> {
     if (avisar instanceof HTMLButtonElement && aMano) enlazarAvisar(avisar, () => $<HTMLInputElement>("l-buscar").value, aMano);
     onLangChange(pintar);
   } catch {
-    $("l-error").style.display = "block";
+    document.querySelector("main .hero")?.remove();
+    const error = $("l-error");
+    ofrecerOtroNavegador(error);
+    error.style.display = "block";
   }
 }
 
