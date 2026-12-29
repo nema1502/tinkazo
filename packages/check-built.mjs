@@ -83,7 +83,7 @@ for (const f of readdirSync(at("sdk", "examples")).filter((f) => f.endsWith(".mj
  */
 async function buttonWorks() {
   const files = { "tinkazo-check.js": 5_000, "tinkazo-check-more.js": 180_000 };
-  assert.deepEqual(readdirSync(at("check", "dist")).sort(), Object.keys(files).sort());
+  assert.deepEqual(readdirSync(at("check", "dist")).sort(), [...Object.keys(files), "tinkazo-check.d.ts"].sort());
   for (const [file, most] of Object.entries(files)) {
     const weight = gzipSync(readFileSync(at("check", "dist", file)), { level: 9 }).length;
     console.log(`${file}: ${weight} bytes, up to ${most}`);

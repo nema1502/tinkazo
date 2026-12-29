@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 import { soloElNucleo } from "../en-el-armado";
+import { withTheLicenses } from "../distribution/licenses";
 
 /**
  * Dos armados. El de siempre deja afuera las dependencias, que las instala quien lo usa. El de la página (`--mode browser`) trae
@@ -11,13 +12,13 @@ export default defineConfig(({ mode }) => {
   return {
     root: import.meta.dirname,
     publicDir: false,
-    plugins: [soloElNucleo()],
+    plugins: [soloElNucleo(), withTheLicenses()],
     build: {
       target: "es2022",
       outDir: resolve(import.meta.dirname, "dist"),
       emptyOutDir: !enteroParaLaPagina,
       minify: enteroParaLaPagina,
-      sourcemap: !enteroParaLaPagina,
+      sourcemap: false,
       chunkSizeWarningLimit: 2000,
       lib: { entry: resolve(import.meta.dirname, "src/index.ts"), formats: ["es"], fileName: () => (enteroParaLaPagina ? "tinkazo.browser.js" : "index.js") },
       rollupOptions: {
