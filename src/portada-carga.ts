@@ -85,8 +85,14 @@ export function esperarHerramienta(abrir: () => Promise<unknown>, guardada: () =
     e.preventDefault();
     if (boton.matches("[data-cta-entrar], .cuenta-chip")) preparar();
     // El mismo mecanismo que usa el vigía. Solo ui/toque-temprano.ts cumple ese toque.
-    if (boton.matches("[data-cta-entrar], [data-entrar-ensayo]")) boton.dataset.tocado = "";
-    else {
+    if (boton.matches("[data-cta-entrar], [data-entrar-ensayo]")) {
+      boton.dataset.tocado = "";
+      const aviso = document.getElementById("toque-aviso");
+      if (aviso) {
+        aviso.lang = document.documentElement.lang === "en" ? "en" : "es";
+        aviso.textContent = aviso.lang === "en" ? "Loading..." : "Cargando...";
+      }
+    } else {
       pendiente = boton;
       boton.setAttribute("aria-busy", "true");
     }

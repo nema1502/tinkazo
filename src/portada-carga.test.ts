@@ -32,6 +32,19 @@ it.each(["/?lang=en&nocontar=1", "/?lang=en#sortear"])("%s ya eligió una vista 
   await Promise.resolve();
 });
 
+it.each([["es", "Cargando..."], ["en", "Loading..."]])("anuncia el toque en %s sin esperar a la herramienta y lo cancela al volver", async (lang, mensaje) => {
+  history.replaceState(null, "", "/?lang=" + lang);
+  document.body.insertAdjacentHTML("beforeend", '<span id="toque-aviso" role="status"></span>');
+  esperarHerramienta(async () => {}, () => false, vi.fn());
+  const aviso = document.getElementById("toque-aviso")!;
+  document.querySelector("a")!.click();
+  expect(aviso.textContent).toBe(mensaje);
+  expect(aviso.lang).toBe(lang);
+  dispatchEvent(new PopStateEvent("popstate"));
+  expect(aviso.textContent).toBe("");
+  await Promise.resolve();
+});
+
 it("si la herramienta no llega se puede recargar y el botón deja de esperar", async () => {
   history.replaceState(null, "", "/?lang=en#sortear");
   esperarHerramienta(() => Promise.reject(new Error("sin red")), () => false, vi.fn());
