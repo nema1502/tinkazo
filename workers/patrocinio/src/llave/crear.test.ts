@@ -205,6 +205,22 @@ async function montar(o: { env?: Record<string, unknown> } = {}) {
   };
 }
 
+/**
+ * Lo que sigue de fondo después de contestar (la espera que pregunta si la cuenta entró) corre el reloj de la prueba de a dos segundos, y
+ * se adelanta a lo que la prueba está mirando mientras se firma algo. Acá espera a que la prueba lo suelte.
+ */
+function frenarElFondo(m: Awaited<ReturnType<typeof montar>>): () => void {
+  const crear = m.contexto.crear as NonNullable<ContextoLlave["crear"]>;
+  const esperar = crear.esperar as (ms: number) => Promise<void>;
+  let soltar = (): void => undefined;
+  const suelto = new Promise<void>((r) => (soltar = r));
+  crear.esperar = async (ms) => {
+    if (ms > CONFIRMAR_CADA_MS) await suelto;
+    await esperar(ms);
+  };
+  return soltar;
+}
+
 const hexDe = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 describe("un correo que ya tiene una cuenta que entra con un código", () => {
@@ -815,6 +831,7 @@ describe("lo que pasa al mandar", () => {
   it("sin confirmar en el pedido: 202 creando con su sesión, el cerrojo retenido hasta que entra, y después 200", async () => {
     const m = await montar();
     m.red.desenlace = "nada";
+    const seguirDeFondo = frenarElFondo(m);
     const reg = await registroDePrueba();
     const pedido = await m.pedidoDe(reg), antes = m.ahora();
     const r = await m.llamar(pedido);
@@ -825,6 +842,7 @@ describe("lo que pasa al mandar", () => {
     expect(m.desplegador.ocupado()).toBe(true);
     // Entra mientras la espera pregunta: queda activa y el cerrojo se suelta.
     m.red.fijar(m.red.internaDe(m.red.enviados[0] as string), { status: "SUCCESS", ledger: 99, sobre: m.red.enviados[0] as string });
+    seguirDeFondo();
     await m.desplegador.libre();
     expect(m.filas()[0]).toMatchObject({ estado: "activa", ledger_nacimiento: 99 });
     expect(await m.llamar(pedido)).toMatchObject({ estado: 200, cuerpo: { estado: "activa" } });
@@ -886,6 +904,7 @@ describe("lo que pasa al mandar", () => {
   it("una creación de antes de un reinicio todavía en el aire ocupa el desplegador; pasado su vencimiento, no", async () => {
     const m = await montar();
     m.red.desenlace = "nada";
+    frenarElFondo(m);
     expect((await m.llamar(await m.pedidoDe(await registroDePrueba(), ANA))).estado).toBe(202);
     // Otro objeto (después de un reinicio): un cerrojo nuevo, sin nada en la memoria, que mira la base.
     const nuevo = new Desplegador({ cuenta: DESPLEGADOR.publicKey(), firmante: await firmanteDe(DESPLEGADOR.secret()), ocupadoEnLaBase: () => creacionEnElAire(m.sql, m.ahora()) });

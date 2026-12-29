@@ -1117,6 +1117,8 @@ describe("retomar después de recargar", () => {
     for (let n = 1; n <= 250; n++) (n <= 200 ? primera : segunda).push(await equipoDe(m, n, `P${n}`));
     m.paginas.push(primera, segunda);
     const p = nuevoPanel(m);
+    // Los 250 nombres se descifran de verdad, y en una máquina ocupada tardan más que la espera de abajo.
+    await suelta();
     await vi.waitFor(() => expect(texto(p, "#cpo-n")).toBe("250"), { timeout: 5_000 });
     expect(m.consultas).toBe(2);
   });
