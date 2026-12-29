@@ -37,6 +37,7 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/evento-de-ahora.ts": [["irAPagina(dir)", "toque"], ["recargarPagina", "toque"]],
   "src/ingreso/plata.ts": [["recargarPagina", "toque"]],
   "src/juntos/mundo/noche.ts": [['irAPagina("/")', "toque"], ["recargarPagina", "toque"]],
+  "src/juntos/mundo/vestibulo.ts": [['irAPagina("/")', "toque"]],
   "src/marca-de-empresa/en-el-creador.ts": [["irAPagina", "toque"]],
   "src/marca-de-empresa/en-la-cuenta.ts": [["irAPagina", "toque"]],
   "src/marca-de-empresa/en-la-herramienta.ts": [["irAPagina(conIdiomaYTema(DIRECCION_DE_CREAR, location.search))", "toque"]],
