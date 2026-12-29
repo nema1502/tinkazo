@@ -31,7 +31,7 @@ export const PERDIDA_MS = 20_000;
  * Un celular que apenas puede guarda solo dos fotos chicas. Una compu floja no entra: casi siempre está conectada a un proyector, donde la
  * chica se ve estirada.
  */
-export const pocasFotos = (): boolean => justo(2) && esCelular();
+const pocasFotos = (): boolean => justo(2) && esCelular();
 
 /** Hasta cuántos píxeles de la pantalla por unidad del lugar se ve bien la chica, que tiene cuatro. */
 const ALCANZA = 5;

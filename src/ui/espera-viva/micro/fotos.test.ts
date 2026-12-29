@@ -306,8 +306,9 @@ describe("en un equipo que apenas puede", () => {
     pedidas = [];
     vi.resetModules();
     await montar(4);
-    for (let i = 0; i < 4; i++) await llegan();
-    expect(new Set(cuales()).size).toBe(4);
+    await llegan();
+    const ruta = rutaDe(RONDA);
+    expect(cuales()).toEqual([lugarDe(ruta, -4), lugarDe(ruta, -3)]);
     expect(pedidas.every((p) => p.src.includes("-tele.webp"))).toBe(true);
   });
 

@@ -32,7 +32,7 @@ import { entre, fundido, MARGEN, pasar, traerElCerro, type Mover } from "./paso"
 import { corrido, hastaQueToque, inicioDeLaFrase, PASO_MS, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
 import { pedirElPrimero, pedirHoja, pedirLosDe, vaLaGrande } from "./imagenes";
 import { justo, menosMovimiento } from "./red";
-import { adelantarFotos, fotoLista, fotoQueFalta, pocasFotos, soltarFotos, traerFoto } from "./fotos";
+import { adelantarFotos, fotoLista, fotoQueFalta, soltarFotos, traerFoto } from "./fotos";
 import { A_LA_VISTA, ANCHO, LUGAR, paisaje } from "./lugares";
 import { asomar, sentar } from "./saludo";
 import { caravanaDe, cualMicro, escenaDe, hastaElCambio, lugarDe, LUGARES, momentoDe, pasajerosDe, POR_MICRO, rutaDe, TRAMO_S, type Escena, type LugarId, type Momento } from "./ruta";
@@ -170,12 +170,12 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   /** El compás que suena. */
   let ritmo: Ritmo | null = null;
   /** Un equipo que apenas puede pasa de un lugar a otro con un fundido. */
-  const simple = justo(2), pocas = pocasFotos(), empezo = performance.now();
+  const simple = justo(2), empezo = performance.now();
   /** Las imágenes de lugares que ya se pidieron en este viaje: una que falla no se vuelve a pedir hasta el próximo. */
   const probadas = new Set<string>();
   const reserva: LugarId[] = [];
   enMarcha.add(reserva);
-  const liberar = (): void => { if (pocas) soltarFotos([...enMarcha].flat()); };
+  const liberar = (): void => { if (simple) soltarFotos([...enMarcha].flat()); };
 
   /* ---------------------------------------------------------------- los micros */
 
@@ -370,7 +370,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     vestirLoArmado();
     const queda = falta(), m = momentoDe(queda), desde = tramo ?? m.tramo;
     const inmovil = quieta || fijo;
-    const cuantos = inmovil ? 1 : queda <= 0 ? 2 : Math.min(-desde, pocas ? 2 : ruta.length);
+    const cuantos = inmovil ? 1 : queda <= 0 ? 2 : Math.min(-desde, simple ? 2 : ruta.length);
     reserva.length = 0;
     for (let i = 0; i < cuantos; i++) reserva.push(inmovil ? primero : lugarDe(ruta, desde + i));
     liberar();
