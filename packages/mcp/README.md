@@ -52,6 +52,16 @@ Start the file with a row of headers, or right away with the names, one person p
 - `execute` runs a short program that draws or reads Stellar. The program runs in a closed box: no network, no files, 50 seconds at most, because many assistants stop waiting after a minute. A draw takes a little longer, so the assistant usually asks twice: the list stays sealed in between.
 - `check` says if a draw is genuine, yours or from someone else, and what that does not prove. It also says if someone had more chances than the rest. It takes the receipt file or its whole link. If someone changed the page in the file, such as the names of the winners, it does not take it as good. Of a link on its own it checks only the link, not the message it came in. A short link (`tinkazo.app/c/...`) has to be opened in a browser first.
 
+### Looking up games from source
+
+Game tools are off by default. The command line still offers the same three tools. If you integrate `createServer` from source, pass the game IDs the account can use in `games`. The server only shows those also visible in the selector. It does not accept permissions from the assistant or sign in.
+
+- `list_games` shows names, descriptions and limits.
+- `get_game` accepts `{"game":"Llama race"}` or `{"game":"race"}`. If several games match, ask which one the person wants.
+- `recommend_games` with `{"people":20,"winners":2,"alternates":1}` compares games for three places. `fits` indicates a recommendation and `null` is neutral. Only `compatible: false` rules a game out. Ask before changing a choice.
+
+None of these queries need participant names, save data or seal a draw.
+
 ## Nobody draws until they like the result
 
 Asking for the same draw again gives the same people. Another draw with people who were already in one needs a reason and your yes. If your assistant's program can ask you, it asks you there. If not, you say yes in your own terminal:
