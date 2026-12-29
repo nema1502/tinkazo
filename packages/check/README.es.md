@@ -41,6 +41,8 @@ Hay una página para probar en [examples/index.html](examples/index.html), con u
 
 El comprobante de un evento con varios sorteos todavía no se comprueba acá. El botón lo dice y ofrece abrirlo en tinkazo.app.
 
+Para versiones posteriores a la v3 el botón avisa que el formato es más nuevo, no que sea un evento. Ofrece abrir el fragmento en tinkazo.app sin descargar la dirección recibida.
+
 **Por defecto el enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
 
 Con [códigos v2](../sdk/README.es.md), `receipt` deja visibles todos los códigos y las aperturas que compartas. Usá el enlace sin abrir para no mostrar ninguna sal ni nombre. Nunca pongas ahí el CSV ni las referencias privadas. `tinkazo:checked` trae los puestos con códigos, no la lista ni las aperturas. El botón comprueba el sorteo, no los nombres abiertos. Para eso usá `codes.verify`. Con códigos nuevos, `repeated` no reconoce a la misma gente.
