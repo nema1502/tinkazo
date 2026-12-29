@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { despiertaPedida } from "./despierta";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "../i18n";
 import type { Equipo } from "../equipos/modelo";
@@ -153,6 +154,7 @@ describe("con el código agrandado", () => {
     const { p } = armar({ enlace: "x", modo: "cupon", equipos: [equipo(1)], evidencias: new Map(), instante: null });
     try {
       p.abrir();
+      expect(despiertaPedida()).toBe(true);
       cambio(document.body);
       const codigo = document.createElement("dialog");
       codigo.className = "qr-grande";
@@ -163,6 +165,7 @@ describe("con el código agrandado", () => {
       cambio(document.body);
       cambio(null);
       expect(p.abierta()).toBe(false);
+      expect(despiertaPedida()).toBe(false);
     } finally {
       p.cerrar();
       Reflect.deleteProperty(document, "fullscreenElement");
