@@ -3,7 +3,7 @@ import { initialLang, setLang, textosDeLaPagina } from "./idioma";
 import { fijarElTema } from "./tema-forzado";
 import { bajarLoDemas } from "./juntos/mundo/bajar";
 import { aLaDeSiempre } from "./juntos/mundo/camino";
-import { abrirVestibulo } from "./juntos/mundo/vestibulo";
+import { abrirVestibulo, avisarIncompleto, leerEnlace } from "./juntos/mundo/vestibulo";
 import { recargarPagina, reemplazarPagina } from "./se-va";
 
 /**
@@ -20,18 +20,22 @@ textosDeLaPagina();
 fijarElTema(new URLSearchParams(location.search).get("theme"));
 setLang(initialLang());
 
-const vestibulo = abrirVestibulo();
 const id = /^\/v\/([^/]+)\/?$/.exec(location.pathname)?.[1] ?? "";
 const clave = location.hash.slice(1);
 
-// Primero se pinta esto.
-requestAnimationFrame(() =>
-  setTimeout(() =>
-    void bajarLoDemas({
-      traer: () => import("./juntos/mundo/noche"),
-      empezar: (m) => m.empezar(vestibulo, id, clave),
-      sinRed: vestibulo.sinRed,
-      recargar: recargarPagina,
-      aLaDeSiempre: () => reemplazarPagina(aLaDeSiempre(id, clave, location.search)),
-    }), 0),
-);
+if (!leerEnlace(id, clave)) {
+  avisarIncompleto();
+} else {
+  // Primero se pinta el campo.
+  const vestibulo = abrirVestibulo();
+  requestAnimationFrame(() =>
+    setTimeout(() =>
+      void bajarLoDemas({
+        traer: () => import("./juntos/mundo/noche"),
+        empezar: (m) => m.empezar(vestibulo, id, clave),
+        sinRed: vestibulo.sinRed,
+        recargar: recargarPagina,
+        aLaDeSiempre: () => reemplazarPagina(aLaDeSiempre(id, clave, location.search)),
+      }), 0),
+  );
+}
