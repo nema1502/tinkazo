@@ -294,6 +294,23 @@ describe("en un equipo que apenas puede", () => {
     }
   }
 
+  it("una compu floja con proyector no entra en el ahorro: adelanta los lugares y muestra la grande", async () => {
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    vi.stubGlobal("devicePixelRatio", 1);
+    const { adelantar, frenarElAdelanto } = await import("./index");
+    adelantar();
+    await vi.advanceTimersByTimeAsync(1000);
+    frenarElAdelanto();
+    expect(pedidas.map((p) => p.src)).toEqual([expect.stringContaining("-tele.webp")]);
+    pedidas = [];
+    vi.resetModules();
+    await montar(4);
+    for (let i = 0; i < 4; i++) await llegan();
+    expect(new Set(cuales()).size).toBe(4);
+    expect(pedidas.every((p) => p.src.includes("-tele.webp"))).toBe(true);
+  });
+
   it("adelanta el micro pero ningún lugar antes del sello", async () => {
     const { adelantar, frenarElAdelanto } = await import("./index");
     adelantar();
