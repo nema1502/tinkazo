@@ -1,3 +1,9 @@
+/** Un equipo justo (4 GB o menos, o 4 núcleos o menos), con el mismo criterio que las vistas previas de los juegos. Con 2, uno que apenas puede. */
+export function justo(tope = 4): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  return (n.deviceMemory ?? 8) <= tope || (n.hardwareConcurrency || 8) <= tope;
+}
+
 type Red = { saveData?: boolean; effectiveType?: string } | undefined;
 
 /** Hay que bajar lo mínimo: la persona cuida sus datos, o su red es lenta. Lo miran las imágenes del micro y las de los lugares. */
