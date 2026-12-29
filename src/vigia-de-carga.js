@@ -6,7 +6,7 @@
 // prueba dice qué hash poner.
 //
 // - Mientras falte una hoja de estilos, el cuerpo no se ve: la página cruda no aparece ni un cuadro.
-// - Una hoja que falla, o que tarda con la red quieta, se pide una vez más sola. Si entra, la página sale bien y nadie se
+// - Una hoja que falla, o la última que tarda con la red quieta, se pide una vez más sola. Si entra, la página sale bien y nadie se
 //   entera. Si tampoco llega, sale el aviso con Recargar sobre un fondo limpio. La primera no se corta mientras la red se
 //   mueva: solo cuando la segunda ya entró, o con el aviso y la red quieta del todo.
 // - Un módulo que falla no se vuelve a pedir: el navegador recuerda el fallo hasta recargar. El aviso sale en el acto.
@@ -37,7 +37,7 @@
   // puede faltar solo el trozo más grande de JavaScript, que tarda unos 15 s por su cuenta a 100 kb/s: la tarjeta espera más.
   const REPETIR = 6;
   const AVISAR = 12;
-  const AVISAR_ABAJO = 25;
+  const AVISAR_LENTO = 25;
 
   // El tema y el idioma, con las mismas reglas que la página (`tema-forzado.ts` e `initialLang` en `idioma.ts`).
   const pide = new URLSearchParams(location.search);
@@ -85,6 +85,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const va = {};
   const pedidas = {};
   let quieta = 0;
+  let varias = false;
   let aviso = null;
   let cruda = false;
   let fin = false;
@@ -210,7 +211,7 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     // Un fallo avisa en el acto. Lo que solo tarda espera la red quieta, y más si la página ya se ve.
     const grave = trunca || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
     if (grave) guardar();
-    if (grave || quieta >= (vestida ? AVISAR_ABAJO : AVISAR)) avisar(trunca && incompatible);
+    if (grave || quieta >= (vestida || varias ? AVISAR_LENTO : AVISAR)) avisar(trunca && incompatible);
     // Tapa si no hay nada que mirar, o si la herramienta ya no va a arrancar. Si solo tarda, es una tarjeta abajo.
     const tapa = aviso && !(vestida && (lectura || !grave));
     if (aviso) {
@@ -231,8 +232,10 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     const u = t.href || t.src;
     contar();
     if (!hojas.includes(t) && !guiones.includes(t)) return;
-    if (e.type === "load") va[u] = 1;
-    else if (va[u] !== 1) {
+    if (e.type === "load") {
+      va[u] = 1;
+      quieta = 0;
+    } else if (va[u] !== 1) {
       va[u] = pedidas[u] && pedidas[u].fallo ? 3 : 2;
       if (hojas.includes(t)) repetir(t);
     }
@@ -251,7 +254,13 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const reloj = setInterval(() => {
     if (red) quieta++;
     contar();
-    if (quieta >= REPETIR) hojas.forEach((l) => puesta(l) || repetir(l));
+    // Un link no informa los bytes que van llegando. Si varias hojas siguen abiertas,
+    // seis segundos sin terminar un archivo no bastan para dar la red por quieta.
+    if (quieta >= REPETIR) {
+      const pendientes = hojas.filter((l) => !va[l.href] && !puesta(l));
+      varias = pendientes.length > 1;
+      if (pendientes.length === 1) repetir(pendientes[0]);
+    }
     paso();
   }, 1000);
   // En el documento y no en la ventana, adonde el `load` de un archivo no llega.
