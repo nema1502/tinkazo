@@ -34,6 +34,11 @@ export function fijarElTema(forzado: string | null): void {
     // Hasta el primer espacio: el punto vacío de esas páginas es una dirección con una coma adentro, y cortada ahí quedaba rota.
     const pedida = va ? va.srcset.trim().split(/\s/)[0]?.replace(/,$/, "") : img.getAttribute("src");
     if (!pedida) return;
+    // Si la tarjeta ya eligió la chica, no pedir la grande solo por fijar el tema.
+    if (va?.sizes) {
+      img.sizes = va.sizes;
+      img.srcset = va.srcset;
+    }
     for (const s of sources) s.remove();
     img.src = pedida;
   });

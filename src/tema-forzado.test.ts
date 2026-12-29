@@ -26,6 +26,20 @@ describe("el tema forzado en la captura de la portada", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toBe("/juegos/race-light.webp");
   });
 
+  it.each(["light", "dark"])("al fijar %s conserva los tamaños de la tarjeta", (tema) => {
+    const opciones = (t: string) => `/mundos/sapo${t}.webp?v=a 800w, /mundos/sapo-chica${t}.webp?v=b 400w`;
+    document.body.innerHTML = `<picture>
+      <source media="(prefers-color-scheme: light)" sizes="156px" srcset="${opciones("-light")}">
+      <source sizes="156px" srcset="${opciones("")}">
+      <img src="/mundos/sapo.webp?v=a">
+    </picture>`;
+    fijarElTema(tema);
+    const img = document.querySelector("img")!;
+    expect(img.srcset).toBe(opciones(tema === "light" ? "-light" : ""));
+    expect(img.sizes).toBe("156px");
+    expect(document.querySelector("source")).toBeNull();
+  });
+
   it("oscuro: queda la imagen de base y sin source", () => {
     fijarElTema("dark");
     expect(document.documentElement.dataset.theme).toBe("dark");
