@@ -230,6 +230,33 @@ afterEach(() => {
 });
 
 describe("las teclas del control de presentación en cada momento del sorteo", () => {
+  it("F5 y Shift+F5 solo frenan la recarga desde el sello hasta cerrar el resultado en grande", async () => {
+    const comprobar = (frena: boolean) => {
+      for (const shiftKey of [false, true]) {
+        const tecla = new KeyboardEvent("keydown", { key: "F5", shiftKey, cancelable: true });
+        window.dispatchEvent(tecla);
+        expect(tecla.defaultPrevented).toBe(frena);
+      }
+      const recargar = new KeyboardEvent("keydown", { key: "r", ctrlKey: true, cancelable: true });
+      window.dispatchEvent(recargar);
+      expect(recargar.defaultPrevented).toBe(false);
+    };
+    comprobar(false);
+    const { draw } = await sellado(false);
+    comprobar(true);
+    const espera = document.createElement("div");
+    espera.className = "espera";
+    document.body.appendChild(espera);
+    void draw();
+    await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
+    espera.remove();
+    comprobar(true);
+    await terminaElShow(true, 1);
+    comprobar(true);
+    document.querySelector(".pantalla")!.remove();
+    comprobar(false);
+  });
+
   it("desde la espera en grande: nada hasta el resultado en grande quieto, y ahí un premio por pulsación", async () => {
     const { draw } = await sellado(true);
     await nadaAhora("sellado y esperando, con la espera en grande");
