@@ -22,7 +22,30 @@ function motor() {
 beforeEach(() => void vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null));
 afterEach(() => void vi.restoreAllMocks());
 
+const pregunta = (): boolean => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
 describe("donde se arma el video", () => {
+  it.each(["listo", "fallo", "cancelado"])("pregunta solo mientras se arma, hasta quedar %s", async (fin) => {
+    const { armar, pedidos } = motor(), f = crearFabrica(armar);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(pregunta()).toBe(false);
+    try {
+      f.pedir(pedido("a"));
+      expect(pregunta()).toBe(true);
+      await calma();
+      f.pedir(pedido("b"));
+      await calma();
+      expect(pregunta()).toBe(true);
+      if (fin === "listo") pedidos[1]!.ok(new Blob(["x"]));
+      else if (fin === "fallo") pedidos[1]!.mal(new Error("no salió"));
+      else f.dejar();
+      await calma();
+      expect(pregunta()).toBe(false);
+    } finally {
+      f.dejar();
+    }
+  });
+
   it("cuenta cómo va, llena la tira de a un cuadro y entrega el archivo", async () => {
     const { armar, pedidos } = motor(), f = crearFabrica(armar), avisos: string[] = [];
     f.oir((q) => void avisos.push(q));
@@ -55,6 +78,7 @@ describe("donde se arma el video", () => {
     expect(armar).toHaveBeenCalledTimes(SE_GUARDAN + 1);
     f.pedir(pedido("v0"));
     expect(f.estado().como).toBe("armando");
+    f.dejar();
   });
 
   it("pedir otro deja el anterior, y recién arranca cuando ese soltó lo suyo", async () => {
@@ -68,6 +92,7 @@ describe("donde se arma el video", () => {
     expect(pedidos[1]?.o).toMatchObject({ forma: "horizontal", juego: "nunca" });
     expect(f.estado()).toMatchObject({ como: "armando", pedido: { clave: "b" } });
     expect(f.vista.width).toBeGreaterThan(f.vista.height);
+    f.dejar();
   });
 
   it("dejarlo no muestra ningún error, y uno que falla sí lo dice", async () => {
@@ -224,7 +249,9 @@ describe("el momento del sorteo", () => {
     for (const suceso of [new Event("tinkazo:en-marcha"), new CustomEvent("tinkazo:sellado"), new CustomEvent("tinkazo:show", { detail: { momento: "entra" } })]) {
       f.pedir(pedido("a"));
       expect(f.estado().como).toBe("armando");
+      expect(pregunta()).toBe(true);
       document.dispatchEvent(suceso);
+      expect(pregunta()).toBe(false);
       expect(f.estado().como, suceso.type).toBe("nada");
     }
     f.pedir(pedido("a"));

@@ -75,10 +75,20 @@ export function crearFabrica(armar: Armar = deVerdad): Fabrica {
   const avisar = (que: Aviso): void => {
     for (const fn of [...oyentes]) fn(que);
   };
+  // Aunque se cierre la burbuja, el trabajo sigue hasta que la fábrica cambia de estado.
+  const preguntarAntesDeSalir = (ev: BeforeUnloadEvent): void => {
+    ev.preventDefault();
+    ev.returnValue = "";
+  };
   const pasar = (e: Estado): void => {
     estado = e;
-    if (e.como === "armando") mantenerDespierta("video");
-    else soltarDespierta("video");
+    if (e.como === "armando") {
+      window.addEventListener("beforeunload", preguntarAntesDeSalir);
+      mantenerDespierta("video");
+    } else {
+      window.removeEventListener("beforeunload", preguntarAntesDeSalir);
+      soltarDespierta("video");
+    }
     avisar("estado");
   };
   const limpiar = (forma: Forma): void => {
