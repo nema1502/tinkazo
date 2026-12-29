@@ -106,6 +106,9 @@ function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] }
   }
 }
 
+/** Si en esta pestaña quedó un QR abierto que todavía no venció: quien lo escanea se sigue anotando. */
+export const haySalaGuardada = (): boolean => leerGuardada() !== null;
+
 /* ------------------------------------------------------------- la lista */
 
 /** La lista de la ronda es el cuadro de texto. Sellada, no se toca: lo que llegue espera a la que sigue. */

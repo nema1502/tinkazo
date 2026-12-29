@@ -31,6 +31,7 @@ const html = readFileSync(join(process.cwd(), "index.html"), "utf8");
 const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
 const BORRADOR = "tinkazo.borrador";
 const CLAVE_LISTA = "tinkazo.stand-lista";
+const ORIGEN = "https://tinkazo.example";
 const CINCO = "Flor\nGus\nHana\nIvo\nJuli";
 const OCHO = "Ana\nBeto\nNora\nLeo\nIris\nMax\nPía\nTeo";
 
@@ -70,7 +71,7 @@ async function cargar(search = "", hash = "#sortear"): Promise<Pagina> {
   document.body.removeAttribute("data-stand");
   document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
   h.recargar = vi.fn();
-  vi.stubGlobal("location", { search, pathname: "/", hash, reload: h.recargar });
+  vi.stubGlobal("location", { search, pathname: "/", hash, origin: ORIGEN, reload: h.recargar });
   vi.stubGlobal("scrollTo", () => undefined);
   vi.spyOn(window, "addEventListener").mockImplementation((tipo: string, f: EventListenerOrEventListenerObject, o?: boolean | AddEventListenerOptions) => {
     oyentes.push([window, tipo, f]);
@@ -94,7 +95,7 @@ async function cargar(search = "", hash = "#sortear"): Promise<Pagina> {
 }
 
 /** El arranque de `main.ts`, en su orden: la lista, los contadores, el modo elegido y el borrador. `initStand` va al final. */
-function arrancar(pg: Pagina): void {
+function arrancar(pg: Pagina, haySala?: () => boolean): void {
   pg.p.bindParticipants();
   pg.pr.montarPremios();
   pg.g.montarGanadores();
@@ -102,7 +103,7 @@ function arrancar(pg: Pagina): void {
   pg.modo.cerrarSalidaDelStand();
   pg.p.reponerBorrador();
   pg.tu.abrirConElModoPedido();
-  pg.stand.initStand();
+  pg.stand.initStand(haySala);
 }
 
 function poner(pg: Pagina, lista: string): void {
@@ -552,6 +553,139 @@ describe("una pestaña de stand que se abre fuera del sorteo", () => {
     expect(pg.modo.enStand()).toBe(false);
     expect(cuadro().value).toBe("");
     expect(campo().value).toBe("1");
+  });
+});
+
+describe("llegar a la herramienta con la pestaña en el stand", () => {
+  /** Cómo se llegó a esta página: el tipo de navegación y la página de antes. */
+  const llegar = (type: string, desde: string): void => {
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type } as unknown as PerformanceEntry]);
+    vi.spyOn(document, "referrer", "get").mockReturnValue(desde);
+  };
+  const GUIA = `${ORIGEN}/blog/carrera-con-nombres`;
+
+  it("desde un botón de una guía se arma un sorteo de verdad: el stand termina y vuelve lo que se estaba armando", async () => {
+    const pg = await cargar();
+    pg.modo.marcarStand(true);
+    sessionStorage.setItem(BORRADOR, JSON.stringify({ texto: CINCO, premio: "Termo", nw: 3 }));
+    llegar("navigate", GUIA);
+    arrancar(pg);
+    expect(pg.modo.enStand()).toBe(false);
+    expect(document.body.dataset.stand).toBeUndefined();
+    expect([cuadro().value, premio().value, campo().value]).toEqual([CINCO, "Termo", "3"]);
+  });
+
+  it("con Sortear los turnos de una guía, los turnos quedan elegidos", async () => {
+    const pg = await cargar("?modo=turnos");
+    pg.modo.marcarStand(true);
+    llegar("navigate", `${ORIGEN}/en/blog/randomly-assign-topics`);
+    arrancar(pg);
+    expect([pg.modo.enStand(), pg.tu.modoTurnosActivo()]).toEqual([false, true]);
+  });
+
+  it("la lista del stand no pasa al sorteo, y vuelve si se entra otra vez al stand", async () => {
+    const pg = await cargar();
+    arrancar(pg);
+    pg.stand.entrarAlStand();
+    poner(pg, OCHO);
+    window.dispatchEvent(new Event("pagehide"));
+
+    const nueva = await cargar();
+    llegar("navigate", GUIA);
+    arrancar(nueva);
+    expect(cuadro().value).toBe("");
+    nueva.stand.entrarAlStand();
+    expect(cuadro().value).toBe(OCHO);
+  });
+
+  it.each([
+    ["recargar el sorteo de verdad", 1, "", "reload", GUIA],
+    ["pasar otra vez por una guía", 2, "", "navigate", GUIA],
+    ["volver con el botón de ensayar de una guía", 0, "?stand", "navigate", GUIA],
+  ])("%s no pierde la lista del stand que se terminó", async (_, cargas, busqueda, tipo, desde) => {
+    const pg = await cargar();
+    arrancar(pg);
+    pg.stand.entrarAlStand();
+    poner(pg, OCHO);
+    window.dispatchEvent(new Event("pagehide"));
+    let ahora = await cargar();
+    llegar("navigate", GUIA);
+    arrancar(ahora);
+    for (let k = 0; k < cargas; k++) {
+      window.dispatchEvent(new Event("pagehide"));
+      ahora = await cargar();
+      llegar(tipo, desde);
+      arrancar(ahora);
+      expect([ahora.modo.enStand(), cuadro().value]).toEqual([false, ""]);
+    }
+    window.dispatchEvent(new Event("pagehide"));
+    ahora = await cargar(busqueda, busqueda ? "" : "#sortear");
+    llegar(tipo, desde);
+    vi.spyOn(history, "replaceState").mockImplementation(() => void Object.assign(location, { search: "", hash: "#sortear" }));
+    arrancar(ahora);
+    if (!busqueda) ahora.stand.entrarAlStand();
+    expect([ahora.modo.enStand(), cuadro().value]).toEqual([true, OCHO]);
+  });
+
+  it("si después se sale del stand a propósito, esa lista ya no vuelve", async () => {
+    const pg = await cargar();
+    arrancar(pg);
+    pg.stand.entrarAlStand();
+    poner(pg, OCHO);
+    window.dispatchEvent(new Event("pagehide"));
+    const otra = await cargar();
+    llegar("navigate", GUIA);
+    arrancar(otra);
+    otra.stand.entrarAlStand();
+    await salir(otra, false);
+    const nueva = await cargar();
+    arrancar(nueva);
+    nueva.stand.entrarAlStand();
+    expect(cuadro().value).toBe("");
+  });
+
+  it.each([
+    ["con un QR abierto sigue: la gente se está anotando ahí", true],
+    ["con el QR vencido se termina, como sin QR", false],
+  ])("desde una guía, %s", async (_, vivo) => {
+    sessionStorage.setItem("tinkazo.sala", JSON.stringify({ sala: { id: "sala", token: "ficha", clave: "clave", vence: Date.now() + (vivo ? 3_600_000 : -1) } }));
+    const pg = await cargar();
+    // Lo que contesta la sala de verdad, con lo que quedó guardado en la pestaña, como se lo pasa `main.ts`.
+    const { haySalaGuardada } = await import("./stand-sala");
+    expect(readFileSync(join(process.cwd(), "src/main.ts"), "utf8")).toMatch(/^initStand\(haySalaGuardada\);$/m);
+    pg.modo.marcarStand(true);
+    llegar("navigate", GUIA);
+    arrancar(pg, haySalaGuardada);
+    expect(pg.modo.enStand()).toBe(vivo);
+    expect(document.body.dataset.stand).toBe(vivo ? "1" : undefined);
+  });
+
+  it.each([
+    ["recargar", "reload", GUIA],
+    ["volver atrás", "back_forward", GUIA],
+    ["pasar de la portada a la herramienta", "navigate", `${ORIGEN}/`],
+    ["lo mismo en inglés", "navigate", `${ORIGEN}/en/`],
+    ["mirar Juegos y volver con Sortear", "navigate", `${ORIGEN}/juegos.html`],
+    ["mirar Cómo funciona en inglés y volver", "navigate", `${ORIGEN}/en/como-funciona.html`],
+    ["escribir la dirección", "navigate", ""],
+    ["llegar desde otro sitio", "navigate", "https://otro.example/blog"],
+  ])("%s no saca del stand", async (_, tipo, desde) => {
+    const pg = await cargar();
+    pg.modo.marcarStand(true);
+    llegar(tipo, desde);
+    arrancar(pg);
+    expect(pg.modo.enStand()).toBe(true);
+    expect(document.body.dataset.stand).toBe("1");
+  });
+
+  it("con ?stand se sigue en el stand, venga de donde venga", async () => {
+    const pg = await cargar("?stand", "");
+    pg.modo.marcarStand(true);
+    llegar("navigate", GUIA);
+    // El navegador de verdad cambia la dirección al borrar el atajo. La de mentira se cambia acá.
+    vi.spyOn(history, "replaceState").mockImplementation(() => void Object.assign(location, { search: "", hash: "#sortear" }));
+    arrancar(pg);
+    expect(pg.modo.enStand()).toBe(true);
   });
 });
 
