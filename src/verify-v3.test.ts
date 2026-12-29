@@ -145,6 +145,20 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     expect($("verdict").textContent).toContain(es("f-codigo-sin-mirar"));
   });
 
+  it("imprime también los nombres que no se cargan en pantalla", async () => {
+    const { Noche } = await import("./recibo-v3/ayuda-de-pruebas");
+    const lista = Array.from({ length: 501 }, (_, i) => "Persona" + (1000 + i));
+    await abrir(cara, new Noche().empezar(lista, { etiquetas: ["Libro"] }).terminar());
+    expect($("v-names").querySelectorAll("i")).toHaveLength(500);
+    const visibles = $("v-names").textContent;
+    expect(visibles).not.toContain("Persona1500");
+    window.dispatchEvent(new Event("beforeprint"));
+    window.dispatchEvent(new Event("beforeprint"));
+    expect($("v-names").textContent?.match(/Persona1500/g)).toHaveLength(1);
+    window.dispatchEvent(new Event("afterprint"));
+    expect($("v-names").textContent).toBe(visibles);
+  });
+
   it("al buscarse dice en qué sorteos entró, y repintar en inglés no lo pierde", async () => {
     const n = noche();
     await abrir(cara, n);

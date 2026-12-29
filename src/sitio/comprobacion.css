@@ -85,3 +85,24 @@ button:disabled { opacity: .55; cursor: default !important; }
   .verdict h1 { font-size: clamp(28px, 2.5vw, 38px); }
   .s-bloque, #sec-premios, #ev-noche > .ev-noche { padding: 34px 32px; }
 }
+
+@media print {
+  :root { color-scheme: light !important; background: white !important; }
+  .sitio .verdict .kicker.marca-prueba { color: black !important; background: none !important; }
+  body.sitio, .sitio * { background: none !important; color: black !important; box-shadow: none !important; animation: none !important; overflow-wrap: anywhere; }
+  body > :not(main), button, .s-boton, .s-tecla, .ghost, .primary, textarea, .s-esc > :not(.s-dentro), .s-ganadores, summary { display: none !important; }
+  body.sitio, .s-esc, .s-esc .s-dentro { display: block !important; min-height: 0 !important; overflow: visible; padding: 0 !important; }
+  .sitio .s-seccion { padding: 12px 0 !important; }
+  .sitio .s-titulo { font-size: 22pt; -webkit-text-stroke: 0; }
+  .verdict .kicker { transform: none; margin: 0; padding: 0; }
+  /* Mostrar también los plegados anidados sin tocar el atributo open. */
+  details::details-content { content-visibility: visible; }
+  .checks { display: block; }
+  .check { padding: 4px; break-inside: avoid; }
+  /* Las marcas deben salir incluso si no se imprimen fondos. */
+  .check::before { content: "…"; background: none !important; text-align: center; }
+  .check.ok::before { content: "✓"; }
+  .check.bad::before { content: "✗"; }
+  .check.pending::before, .check.sin-red::before { content: "−"; }
+  .check.falta::before { content: "!"; }
+}

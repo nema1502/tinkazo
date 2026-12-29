@@ -184,3 +184,11 @@
 .s-sin-sorteo .s-tecnicos { justify-items: center; padding-top: 30px; }
 /* La escena le deja lugar a Sortear con Tinkazo, que es lo único para hacer: en un celular quedaba debajo del borde. */
 .s-sin-sorteo .s-esc.s-cb { min-height: calc(100vh - 130px); min-height: calc(100svh - 130px); }
+
+@media print {
+  .s-cara, .s-acciones, .s-carita, .s-busca > .s-titulo, .s-campo, .buscar-out, #confianza, .leyenda, .gan-barra, .winner-card img { display: none !important; }
+  .s-quien, .s-tecnicos, .names, .winner-turnos { display: block; max-height: none; overflow: visible; }
+  .names i { display: inline-block; max-width: 100%; min-height: 0; line-height: 1.5; }
+  .winner-card, .winner-fila, .s-prueba, .ev3-sorteo { break-inside: avoid; }
+  .steps-code { overflow: visible; }
+}
