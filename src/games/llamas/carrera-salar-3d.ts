@@ -461,13 +461,14 @@ export function crearMundoDelSalar(c: ContextoDeEdicion): MundoDeEdicion {
       return tinta.setHex(0xaebbe0);
     });
     {
-      const paso = g.pasoPostes, xs: number[] = [], ALTO = 2.7, desde = g.rotuloSalida && g.w >= g.h ? 8.2 : -Infinity, z = zTop - 0.05;
+      const paso = g.pasoPostes, xs: number[] = [], ALTO = 2.7, desde = o.postesDesde ?? -Infinity, z = zTop - 0.05;
       for (let x = g.F0 + (Math.max(0, Math.floor((g.F0 - 400 * u) / paso)) + 0.5) * paso; x < g.metaX - 40 * u; x += paso * (1 - 0.6 * c01((x - g.Xs) / Math.max(1, g.metaX - g.Xs)))) if (x * s > desde) xs.push(x * s);
       if (xs.length > 1) {
-        sembrar(b.add(vestir(new CylinderGeometry(0.06, 0.09, ALTO, 6, 1).translate(0, ALTO / 2, 0), [0.24, 0.19, 0.22])), matSal, xs.length, (i) => {
+        const postes = sembrar(b.add(vestir(new CylinderGeometry(0.06, 0.09, ALTO, 6, 1).translate(0, ALTO / 2, 0), [0.24, 0.19, 0.22])), matSal, xs.length, (i) => {
           d.position.set(xs[i] as number, 0, z);
           return null;
         });
+        if (postes) postes.userData.que = "postes de la soga";
         const soga = new Cajas(), luces: [number, number, number][] = [], cae = (k: number, largo: number): number => ALTO - 0.1 - Math.min(0.75, 0.085 * largo) * 4 * k * (1 - k);
         xs.forEach((xa, i) => {
           const xb = xs[i + 1];

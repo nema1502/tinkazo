@@ -293,7 +293,7 @@ function pintarTronco(raiz: Container, g: Geo, dark: boolean): void {
 const FLOR_TENDIDA = 0.78;
 
 /** Dónde está la flor `i` en el segundo `t`, ya doblada por el viento. */
-function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: { x: number; y: number }, enElPasto: number): { x: number; y: number; ox: number; oy: number; rot: number; escala: number; suelo: boolean; cae: number; cuelga: number } {
+export function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: { x: number; y: number }, enElPasto: number): { x: number; y: number; ox: number; oy: number; rot: number; escala: number; suelo: boolean; cae: number; cuelga: number } {
   const l = d.lugar[i] as Lugar;
   const base = puntoDe(g, l);
   // La copa entera se dobla con el viento, más arriba más: igual para todas.
@@ -318,11 +318,11 @@ function dondeEsta(d: Datos, g: Geo, i: number, t: number, w: number, destino: {
   // Florece: las flores se abren de abajo hacia afuera, una tras otra, en los primeros segundos.
   const abre = suave((t - (0.1 + 1.3 * l.v)) / 0.8);
   if (t < tc) return { x, y, ox: x, oy: y, rot, escala: abre, suelo: false, cae: 0, cuelga };
-  // Baja como un paracaídas: pareja, hamacándose, hasta su lugar en la ronda.
+  // Baja como un paracaídas: pareja, hamacándose, hasta su lugar en la ronda. Empieza donde estaba y girada como estaba en la copa: si no, pegaba un salto.
   const dur = d.durCaida[i] as number;
   const f = c01((t - tc) / dur);
-  const xf = lerp(x, destino.x, f) + Math.sin(f * 7.5 + i) * g.r * 0.7 * (1 - f), yf = lerp(y, destino.y, bajada(f));
-  return { x: xf, y: yf, ox: x, oy: y, rot: Math.sin(f * 6 + i) * 0.5 * (1 - f), escala: lerp(1, enElPasto, f), suelo: f >= 1, cae: f, cuelga: 0 };
+  const sale = suave(f / 0.16), xf = lerp(x, destino.x, f) + Math.sin(f * 7.5 + i) * g.r * 0.7 * (1 - f) * sale, yf = lerp(y, destino.y, bajada(f));
+  return { x: xf, y: yf, ox: x, oy: y, rot: lerp(rot, Math.sin(f * 6 + i) * 0.5 * (1 - f), sale), escala: lerp(1, enElPasto, f), suelo: f >= 1, cae: f, cuelga: 0 };
 }
 
 /* ------------------------------------------------------------- el colibrí */

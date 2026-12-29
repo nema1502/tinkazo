@@ -257,7 +257,7 @@ describe("El Toborochi: el plan", () => {
           expect(d.tCae[quien!]!).toBeLessThan(ultima.t1);
         }
       }
-      // El duelo trae una ráfaga más; la tapada deja a las dos sin nombre.
+      // El duelo trae una ráfaga más; en la tapada el relator no nombra a ninguna de las dos.
       if (d.arco === "duelo") expect(d.olas.length).toBe(olasPara(18) + 1);
       expect(d.sinNombres).toBe(d.arco === "tapada");
     }

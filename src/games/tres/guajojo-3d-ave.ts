@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
 import { hash } from "./ids";
 import type { Basura } from "./motor";
-import { ALTO_AVE, CORONA_AVE, type Vuelo } from "./guajojo-3d-mapa";
+import { ALTO_AVE, CORONA_AVE, MEDIO_AVE, type Vuelo } from "./guajojo-3d-mapa";
 import { AL_FINAL, COMUNES, Pieza, entreColores, materialDelMonte, type Luces } from "./guajojo-3d-luz";
 
 /**
@@ -403,7 +403,7 @@ export interface Ave {
 
 export function armarAve(luces: Luces, B: Basura): Ave {
   // El cuerpo gira por su medio cuando vuela.
-  const grupo = new Group(), aire = new Group(), cuerpo = new Group(), cabeza = new Group(), MEDIO = 0.53;
+  const grupo = new Group(), aire = new Group(), cuerpo = new Group(), cabeza = new Group(), MEDIO = MEDIO_AVE;
   const mat = B.add(materialDelMonte(luces, { borde: 1.6, propia: 2.0, tapa: 0.2, dosCaras: true })), matPalo = B.add(materialDelMonte(luces, { borde: 1.2, propia: 1.6, tapa: 0.4, dosCaras: true, veta: true }));
   const malla = (p: Pieza, m: ShaderMaterial, donde: Group): Mesh => {
     const x = new Mesh(B.add(p.geometria()), m);
