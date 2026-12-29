@@ -108,6 +108,12 @@ details.s-panel > :last-child:not(summary) { margin-bottom: 24px; }
 @keyframes s-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(540deg); } }
 .s-estrellas i { position: absolute; width: var(--t); height: var(--t); border-radius: 50%; background: #bfe6ff; opacity: .7; }
 
+/* También transform consume cuadros fuera de pantalla. Pausar conserva el instante y no vuelve a encender el movimiento reducido. */
+.s-en-pausa.s-tecla::after { animation-play-state: paused !important; }
+.s-en-pausa, .s-en-pausa *,
+.s-poco-movimiento .s-fila:not([data-fila="0"]) .s-p,
+.s-poco-movimiento .s-papelitos i:nth-child(even) { animation-play-state: paused !important; }
+
 /* Lo que entra al bajar. Nace a la vista: el código lo esconde solo si todavía está abajo. */
 .s-asoma { transition: opacity .3s linear, transform .55s var(--s-rebote); transition-delay: calc(var(--i, 0) * 80ms); }
 .s-asoma.s-espera { opacity: 0; transform: translateY(44px) scale(.97); }
