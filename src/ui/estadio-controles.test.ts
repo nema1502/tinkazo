@@ -1,6 +1,7 @@
 /**
  * @vitest-environment jsdom
  */
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { iniciarControlesDelEstadio, VISIBLES_MS } from "./estadio-controles";
 
@@ -32,6 +33,15 @@ beforeEach(async () => {
 });
 
 describe("los botones del estadio", () => {
+  it("el puntero del mouse sigue a los botones, incluso encima del lienzo", async () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    expect(css).toMatch(/@media [^{]*pointer: fine[^{]*\{[^}]*\.stadium:not\(\.st-vivo\) \*[^}]*\.sin-puntero \*[^}]*cursor: none/);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(st().classList.contains("st-vivo")).toBe(false);
+    lienzo().dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    expect(st().classList.contains("st-vivo")).toBe(true);
+  });
+
   it("se ven al abrirse, se esconden solos y un toque los vuelve a mostrar", async () => {
     expect(st().classList.contains("st-vivo")).toBe(true);
     await vi.advanceTimersByTimeAsync(VISIBLES_MS + 10);

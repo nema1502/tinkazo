@@ -1,5 +1,6 @@
 import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
+import { ocultarPunteroQuieto } from "./puntero";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { listHash } from "../protocol/canonical";
@@ -122,6 +123,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `<button class="ghost mini" type="button" data-copiar data-ico="copiar">${esc(t("salaCopiarEnlace"))}</button></div></aside>` +
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
+  const soltarPuntero = ocultarPunteroQuieto(back);
   document.body.appendChild(back);
   mantenerDespierta("lista-grande");
   // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
@@ -150,6 +152,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     soltarDespierta("lista-grande");
     document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
+    soltarPuntero();
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     mirador?.disconnect();
