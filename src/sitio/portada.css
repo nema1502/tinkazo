@@ -18,15 +18,13 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: non
   .s-hero .s-fondo img { height: 72vh; height: 72svh; mask: linear-gradient(#000 82%, transparent); }
 }
 .s-hero .s-titulo { max-width: 11.5em; }
-.s-hero .s-bajada { margin-top: 16px; max-width: none; }
+.s-hero .s-bajada { margin-top: 16px; max-width: none; text-wrap: balance; }
 .s-escenario { align-self: end; justify-self: center; width: 100%; max-width: 760px; margin-top: 18px; text-align: center; }
 .s-escenario .hero-ctas, .s-cierre .hero-ctas { display: block; margin: 0; }
 /* Soy una empresa, debajo de la tecla. */
 .s-portada .hero-empresa { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 14px; margin: 18px 0 0; }
 .s-portada .s-soy-hero { min-height: 56px; font-size: 20px; font-weight: 900; }
 .s-soy-hero .puestito { width: 34px; height: 34px; }
-/* El ejemplo, más chico que lo que se viene a hacer. */
-.s-portada .s-ejemplo { min-height: 46px; padding: 4px 16px 6px; font-size: 17px; }
 .s-portada .s-chico { min-height: 46px; padding: 0 16px; border: 0; border-radius: 13px; background: rgba(var(--s-velo), .86); color: var(--ink); font: inherit; font-size: 17px; font-weight: 800; text-decoration: none; cursor: pointer; }
 .s-portada .hero-terminos { width: fit-content; margin: 8px auto 0; padding: 3px 12px 5px; border-radius: 10px; background: rgba(var(--s-velo), .8); color: var(--ink); font-size: 16px; font-weight: 600; }
 .s-portada .hero-terminos a { min-width: 44px; justify-content: center; }
@@ -168,12 +166,6 @@ body:not([data-vista="app"][data-tab="nuevo"]) .s-cab .topnav > a { display: non
   .s-hero .s-escenario { margin-top: 6px; }
   .s-portada .s-hero .s-escenario a.s-tecla.cta { min-height: 60px; }
   .s-hero .hero-empresa { gap: 10px; margin-top: 15px; }
-}
-/* Ahí la empresa y el ejemplo van uno al lado del otro: uno abajo del otro subían la tecla y tapaban las llamas. */
-@media (min-width: 340px) and (max-width: 699px) and (max-height: 720px) {
-  .s-portada .s-hero .hero-empresa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-  .s-portada .s-hero .hero-empresa > * { min-height: 54px; padding: 4px 6px 6px; font-size: 16px; font-weight: 800; line-height: 1.15; text-wrap: balance; }
-  .s-soy-hero .puestito { flex: none; width: 28px; height: 28px; }
 }
 /* En un celular bajo la fila de llamas quedaba entera detrás de la gente. Van dos filas de personas, o una en el más bajo, y la foto sube hasta
    que las llamas empiezan donde termina el texto. Cada forma de la foto las tiene a su altura (`src/ui/vitrina/cuadro.ts`). */

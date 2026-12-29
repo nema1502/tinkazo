@@ -222,8 +222,8 @@ describe("Soy una empresa, debajo de la tecla de la portada", () => {
 describe("la portada lleva a cada página", () => {
   const doc = leer(nueva("index.html")), van = (de: string): (string | null)[][] => [...doc.querySelectorAll(`.s-portada ${de}`)].map((a) => [a.getAttribute("data-i"), a.getAttribute("href"), a.getAttribute("hreflang")]);
 
-  it("debajo de Soy una empresa hay un ejemplo que abre sin la herramienta: es un enlace, y Entrar sigue siendo la única tecla", () => {
-    expect(van(".s-hero .hero-empresa a")).toEqual([[null, "/crear-campana.html", null], ["sVerEjemplo", "/?demo=race", null]]);
+  it("en la primera pantalla hay una sola tecla, Entrar, y al lado solo Soy una empresa: lo demás tapa las llamas", () => {
+    expect(van(".s-hero .hero-empresa a")).toEqual([[null, "/crear-campana.html", null]]);
     expect(doc.querySelectorAll(".s-hero .s-tecla")).toHaveLength(1);
   });
 
@@ -268,8 +268,21 @@ describe("la portada lleva a cada página", () => {
   });
 
   it("gratis se dice siempre con quién: participar", () => {
-    for (const l of ["es", "en"] as const) expect(String(TEXTOS_SITIO[l].sBajada)).toMatch(l === "es" ? /participar es gratis\.$/ : /free to enter\.$/);
+    for (const l of ["es", "en"] as const) expect(String(TEXTOS_SITIO[l].sFinB)).toMatch(l === "es" ? /participar es gratis\.$/ : /free to enter\.$/);
     expect(doc.querySelector(".s-cierre .s-bajada")?.textContent).toBe(es.sFinB);
+  });
+
+  // Una frase para los buscadores y un botón de más llegaron a tapar las llamas (docs/ux.md, principio 11). Si falla, se acorta: el tope no se sube.
+  it("la primera pantalla se lee en 25 palabras o menos, en los tres idiomas, y con dos botones", () => {
+    const hero = doc.querySelector(".s-hero") as Element;
+    const claves = [...hero.querySelectorAll("[data-i]")].filter((x) => !x.closest(".hero-terminos, [aria-hidden=true]")).map((x) => x.getAttribute("data-i") ?? "");
+    expect(claves).toEqual(expect.arrayContaining(["sH1", "sBajada", "sSoyEmpresa"]));
+    for (const [idioma, textos] of [["es", es], ["en", en], ["pt", { ...en, ...PT, ...TEXTOS_SITIO_PT }]] as const) {
+      const palabras = claves.map((c) => String((textos as Record<string, unknown>)[c] ?? "")).join(" ").split(/\s+/).filter(Boolean);
+      expect(palabras.length, `${idioma}: ${palabras.join(" ")}`).toBeLessThanOrEqual(25);
+    }
+    expect([...hero.querySelectorAll("a, button")].filter((x) => !x.closest(".hero-terminos, .s-stellar"))).toHaveLength(2);
+    expect(hero.querySelector(".s-bajada")?.textContent).toBe(es.sBajada);
   });
 
   it("los datos de la organización dicen de dónde es y cómo escribirle", () => {
