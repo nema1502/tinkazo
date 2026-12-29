@@ -1,6 +1,6 @@
 /**
  * Las imágenes de los lugares, de a una y sin apuro: se piden con la página quieta y con prioridad baja, así nunca le sacan red al juego que
- * se está preparando. En los equipos que apenas pueden se guardan solo dos por viaje. La que falla, o se cuelga, se puede volver a pedir: cada viaje
+ * se está preparando. En los celulares que apenas pueden se guardan solo dos por viaje. La que falla, o se cuelga, se puede volver a pedir: cada viaje
  * prueba una vez cada una (`index.ts`), así un corte de un momento no deja sin imágenes a los sorteos que siguen.
  */
 
@@ -16,7 +16,7 @@ interface Foto {
   fin?: () => void;
 }
 const chicas = new Map<LugarId, Foto>(), grandes = new Map<LugarId, Foto>();
-/** En equipos que apenas pueden solo hay chicas. Dos esperas pueden compartirlas. */
+/** En los celulares que apenas pueden solo hay chicas. Dos esperas pueden compartirlas. */
 export function soltarFotos(quedan: LugarId[]): void {
   for (const [id, foto] of chicas) if (!quedan.includes(id)) {
     chicas.delete(id);
@@ -27,6 +27,12 @@ export function soltarFotos(quedan: LugarId[]): void {
 /** Con este tiempo sin respuesta se la da por perdida. Si igual llega después, sirve. */
 export const PERDIDA_MS = 20_000;
 
+/**
+ * Un celular que apenas puede guarda solo dos fotos chicas. Una compu floja no entra: casi siempre está conectada a un proyector, donde la
+ * chica se ve estirada.
+ */
+export const pocasFotos = (): boolean => justo(2) && esCelular();
+
 /** Hasta cuántos píxeles de la pantalla por unidad del lugar se ve bien la chica, que tiene cuatro. */
 const ALCANZA = 5;
 /**
@@ -35,7 +41,7 @@ const ALCANZA = 5;
  */
 export function vaLaGrande(ancho = innerWidth, alto = innerHeight, puntos = devicePixelRatio || 1): boolean {
   const unidad = alto > ancho ? ancho / 92 : (alto * 0.75) / A_LA_VISTA;
-  return !justo(2) && !vaDespacio() && unidad * Math.min(2, puntos) > ALCANZA;
+  return !pocasFotos() && !vaDespacio() && unidad * Math.min(2, puntos) > ALCANZA;
 }
 
 /** La dirección de la imagen de un lugar, si ya llegó. */
@@ -100,7 +106,7 @@ export function adelantarFotos(basta: () => boolean, antes?: () => Promise<void>
   conLaPaginaQuieta(async () => {
     await antes?.();
     for (const id of LUGARES) {
-      if (basta() || justo(2) || vaDespacio() || menosMovimiento()) break;
+      if (basta() || pocasFotos() || vaDespacio() || menosMovimiento()) break;
       await traerFoto(id, vaLaGrande() && !esCelular());
     }
   });
