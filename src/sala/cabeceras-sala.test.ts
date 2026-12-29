@@ -28,6 +28,19 @@ describe("las cabeceras de seguridad de la sala (issue 269)", () => {
     expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
   });
 
+  it("una excepción al consultar los cupos da un 500 protegido sin detalles", async () => {
+    const mundo = await montarMundo();
+    mundo.env.CUPOS = {
+      idFromName: () => "cupos",
+      get: () => ({ permitir: async () => { throw new Error("fallo simulado"); } }),
+    };
+    const r = await mundo.pedir("/v1/sala", { metodo: "POST" });
+    expect(r.status).toBe(500);
+    expect(await r.json()).toEqual({ error: "interno" });
+    expect(deSeguridad(r)).toEqual(CABECERAS_DE_SEGURIDAD);
+    expect(r.headers.get("Content-Security-Policy")).toBe(POLITICA_DE_JSON);
+  });
+
   it("la página del celular conserva su propia política", async () => {
     const mundo = await montarMundo();
     const { id } = (await (await mundo.pedir("/v1/sala", { metodo: "POST" })).json()) as SalaDeCampana;
