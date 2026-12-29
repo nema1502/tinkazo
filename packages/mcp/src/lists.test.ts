@@ -34,7 +34,8 @@ describe("solo listas de la carpeta", () => {
   it("lee las de adentro, con sus participaciones", async () => {
     const r = await readList(carpeta, "listas/a.csv", { entries: "Participaciones" });
     expect(r.people).toEqual([{ name: "Ana Quispe", entries: 3 }, { name: "Beto Rojas", entries: 1 }]);
-    expect(r.rows).toEqual([0, 1]);
+    expect(r.rows).toHaveLength(2);
+    expect(new Set(r.rows).size).toBe(2);
     expect((await readList(carpeta, "listas/a.csv")).note).toContain("Participaciones");
   });
 

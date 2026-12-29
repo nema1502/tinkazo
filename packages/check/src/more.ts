@@ -1,6 +1,7 @@
 import { esLineaDePersona } from "../../../src/campana/forma-persona";
 import { decodeFragment } from "../../../src/protocol/proof";
 import { premioDe } from "../../../src/protocol/verificacion";
+import { sorteoQueDiceSer } from "../../../src/sorteo-que-dice-ser";
 import { contratosOficiales } from "../../../src/stellar/oficiales";
 import { SCAN_MAX } from "../../../src/stellar/seals";
 import type { Verification, Winner } from "../../sdk/src/types";
@@ -81,18 +82,28 @@ function told(found: Found, language: Language): View {
   const list = `${saved} ${t.onList(v.count)}`;
   // El renglón de una persona sin nombre es un código que no dice quién es: se dice su lugar, como en la página del comprobante.
   const named = (people: readonly Winner[]): string[] => people.map(({ name }) => (esLineaDePersona(name) ? t.place(found.names.indexOf(name) + 1) : name));
+  // Un sorteo cierto puede traer en el enlace el nombre de otra persona, o uno mal escrito: ahí se ve el código, y se dice por qué.
+  const doubts = v.problems.flatMap(({ code }) => (Object.hasOwn(PROBLEMS, code) ? [PROBLEMS[code]?.[language] ?? ""] : []));
   const names = (): Row => ({
-    mark: "yes",
-    text: [...v.winners, ...v.alternates].some((w) => esLineaDePersona(w.name)) ? `${t.sameNames} ${t.byPlace}` : t.sameNames,
+    mark: doubts.length ? "unknown" : "yes",
+    text: [t.sameNames, ...([...v.winners, ...v.alternates].some((w) => esLineaDePersona(w.name)) ? [t.byPlace] : []), ...doubts, ...(doubts.length ? [t.asSaved] : [])].join(" "),
     names: named(v.winners),
     alternates: named(v.alternates),
   });
   switch (v.status) {
     case "valid": {
       const rest = [row("yes", t.numberAfter), names(), row("yes", test ? t.inTest : t.inNetwork)];
-      // Con otro sorteo de la misma lista, o sin haber podido mirarlo, nunca quedan las cuatro tildes.
+      // Con otro sorteo de la misma lista, sin haber podido mirarlo o sin forma de saberlo, nunca quedan las cuatro tildes.
       if (v.repeated === "yes") return { ...what, ...t.repeated, rows: [row("unknown", `${list} ${t.otherDraw}`), ...rest], again: false };
-      if (v.repeated === "not-looked") return { ...what, ...t.repeatedNotLooked, rows: [row("unknown", `${list} ${t.otherNotLooked}`), ...rest], again: true };
+      const draw = sorteoQueDiceSer(found.text);
+      if (v.repeated === "not-first") return { ...what, title: t.notFirst.title, text: t.notFirst.text(draw ?? 2), rows: [row("unknown", `${list} ${t.otherSaid}`), ...rest], again: false };
+      if (v.repeated === "not-looked") {
+        // Lo que se guardó se sabe igual, aunque no se haya podido buscar: van las dos cosas, como en la página.
+        const { title, text } = t.repeatedNotLooked;
+        const [first, said] = draw === null ? ["", ""] : [`${t.notFirst.text(draw)} `, `${t.otherSaid} `];
+        return { ...what, title, text: first + text, rows: [row("unknown", `${list} ${said}${t.otherNotLooked}`), ...rest], again: true };
+      }
+      if (v.repeated === "coded") return { ...what, ...t.repeatedCoded, rows: [row("unknown", `${list} ${t.otherCoded}`), ...rest], again: false };
       const { title, text } = test ? t.validTest : t.valid;
       return { ...what, title, text: v.repeated === "not-in-latest" ? `${text} ${t.onlyLatest(SCAN_MAX)}` : text, rows: [row("yes", list), ...rest], again: false };
     }

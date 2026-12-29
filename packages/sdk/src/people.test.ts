@@ -48,7 +48,9 @@ describe("la lista que se sella", () => {
       [["Ana Quispe"], "list-too-small", undefined],
       ["Ana, Beto", "option-invalid", undefined],
       [["Ana Quispe", "B"], "name-too-short", [2]],
-      [["Ana Quispe", null, 7], "name-too-short", [2, 3]],
+      [["Ana Quispe", null, "7"], "name-too-short", [2, 3]],
+      // Un número no es un nombre corto: hay que pasarlo como texto.
+      [["Ana Quispe", null, 7], "option-invalid", [3]],
       [["Ana Quispe", "x".repeat(121)], "name-too-long", [2]],
       [["Ana Quispe", "Beto (1/2)"], "name-reserved", [2]],
       [["Beto Rojas", { name: "Ana Quispe", entries: 11 }], "entries-invalid", [2]],
