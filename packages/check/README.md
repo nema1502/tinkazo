@@ -41,7 +41,9 @@ There is a page to try in [examples/index.html](examples/index.html), with a rea
 
 The receipt of an event with several draws is not checked here yet. The button says so and offers to open it at tinkazo.app.
 
-**The link carries every name on the list, and it stays written in your page.** Anyone who looks at the code of the page can read them all, not only the winners. Use it only where those names can be seen.
+**By default the link carries every name on the list, and it stays written in your page.** Anyone who looks at the code of the page can read them all, not only the winners. Use it only where those names can be seen.
+
+With [v2 codes](../sdk/README.md), `receipt` exposes all codes and any openings you share. Use the unopened link to show no salts or names. Never put the CSV or private references there. `tinkazo:checked` reports places with codes, not the list or openings. The button checks the draw, not the opened names. Use `codes.verify` for those. With fresh codes `repeated` cannot recognize the same people.
 
 If the person writing the receipt is not you, put it with `setAttribute("receipt", link)` and not by pasting text into your HTML.
 
