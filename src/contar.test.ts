@@ -484,6 +484,15 @@ describe("los términos dicen lo que hace el contador", () => {
     expect(/None of this is counted yet/.test(String(T.en.tmMore2)), "en").toBe(apagado);
   });
 
+  it("explica las visitas por navegador, la fecha local y quién ve las cifras", () => {
+    for (const [idioma, avisos] of [
+      ["es", ["Vercel", "Contamos navegadores, no personas", "solo la fecha de tu última visita", "No manda esa fecha", "sin la dirección, el código del enlace ni el nombre del evento", "no puede guardar la fecha", "Los totales diarios son públicos", "Solo el equipo de Tinkazo puede ver el panel"]],
+      ["en", ["Vercel", "We count browsers, not people", "only the date of your last visit", "It never sends that date", "without the address, link code or event name", "cannot save the date", "Daily totals are public", "Only the Tinkazo team can see the dashboard"]],
+    ] as const) {
+      for (const aviso of avisos) expect(T[idioma].tmMore2).toContain(aviso);
+    }
+  });
+
   it("terminos.html lleva las mismas dos notas que el diccionario en español", () => {
     const html = readFileSync("terminos.html", "utf8");
     for (const k of ["tmMore2", "tmMore4"] as const) {
