@@ -90,6 +90,16 @@ it("avisa si venció", async () => {
   expect(root.textContent).toContain("venció");
 });
 
+it("sin lienzo muestra los puestos comprobados sin iniciar la animación", async () => {
+  stop = watchDraw(root, "/ver#sorteo=42", { read: async () => verified, check, language: "es" });
+  await Promise.resolve();
+  click();
+  await Promise.resolve();
+  expect(root.textContent).toMatch(/animación.*Mar.*Sol.*Suplentes.*Luna/);
+  expect(engines.stadiumRace).not.toHaveBeenCalled();
+  expect(engines.wheelSpin).not.toHaveBeenCalled();
+});
+
 it("sin gráficos conserva los puestos comprobados", async () => {
   play.mockRejectedValueOnce(new Error());
   open(verified);

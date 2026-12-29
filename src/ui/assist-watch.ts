@@ -36,8 +36,8 @@ function consistent({ beacon, round, names, winners, alternates }: Verified): bo
   return new Set(places).size === places.length && places.every(i => Number.isInteger(i) && i >= 0 && i < names.length);
 }
 
-async function playClassic(game: Game, names: string[], winners: number[], beacon: Beacon, signal: AbortSignal): Promise<void> {
-  if (!document.querySelector<HTMLCanvasElement>("#race-canvas")?.getContext("2d")) throw new Error("canvas");
+async function playClassic(game: Game, names: string[], winners: number[], beacon: Beacon, signal: AbortSignal): Promise<void | false> {
+  if (!document.querySelector<HTMLCanvasElement>("#race-canvas")?.getContext("2d")) return false;
   const start = game === "race" ? (await import("../games/race")).stadiumRace : (await import("../games/wheel")).wheelSpin;
   if (!signal.aborted) await new Promise<void>(done => start(names, winners, beacon, done));
 }
@@ -77,15 +77,16 @@ export function watchDraw(root: HTMLElement, link: string, { language, read, che
   }
   async function present(data: Verified) {
     show(say("Empieza la partida", "The game is starting"));
-    let message = say("Resultado", "Result");
+    let animated = false;
     try {
       // El juego corona a todos los que recibe. Los suplentes solo aparecen en la lista final.
-      await play(data.game, [...data.names], [...data.winners], { ...data.beacon }, signal);
+      animated = await play(data.game, [...data.names], [...data.winners], { ...data.beacon }, signal) !== false;
     } catch {
-      message = say("No se pudo mostrar la animación. Este es el resultado.", "The animation couldn't play. Here's the result.");
+      // Si el motor falla, se muestran los mismos puestos que sin soporte gráfico.
     }
     if (signal.aborted) return;
-    show(message);
+    show(animated ? say("Resultado", "Result")
+      : say("No se pudo mostrar la animación. Este es el resultado.", "The animation couldn't play. Here's the result."));
     places(say("Ganadores", "Winners"), data.names, data.winners);
     places(say("Suplentes", "Alternates"), data.names, data.alternates);
     button(say("Ver de nuevo", "Watch again"), () => present(data));
