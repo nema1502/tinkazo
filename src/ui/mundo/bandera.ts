@@ -76,6 +76,12 @@ export function conLoDeLaChica<T>(mundo: Promise<T>, bajar: () => Promise<unknow
   return mundo;
 }
 
+/** El mundo y, a la vez, lo que suma al sellar (`al-llegar.ts`): pedido recién con el mundo ya puesto era otro viaje de red. No lo frena, y si falla se vuelve a pedir. */
+export function conLoDeAlSellar<T>(mundo: Promise<T>, bajar: () => Promise<unknown>): Promise<T> {
+  void cargaOpcional(bajar());
+  return mundo;
+}
+
 /** ¿Va el mundo? Lo que pide la dirección se recuerda (o se olvida) al leerlo. */
 export function mundoActivo(valor: unknown = import.meta.env.VITE_MUNDO, search: string = location.search): boolean {
   const pedido = new URLSearchParams(search).get("mundo");
