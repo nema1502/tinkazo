@@ -1,7 +1,8 @@
 /**
  * El juego con que se abre la herramienta cuando se llega desde una página de entrada: `/?juego=wheel#sortear`, desde la de la ruleta.
  * Es lo mismo que tocarlo en el selector, y se puede cambiar igual. Con una lista ya cerrada o un
- * juego que la persona ya eligió no se toca nada.
+ * juego que la persona ya eligió no se toca nada. El enlace que pide el stand con un juego (`/?stand&juego=race`) sí lo pone: adentro del
+ * stand las rondas son de ejemplo, y el juego del sorteo que se estaba armando ya quedó guardado y vuelve al salir.
  */
 interface Herramienta {
   readonly GAME_BUTTONS: ReadonlyArray<readonly [id: string, juego: string]>;
@@ -30,12 +31,12 @@ export function elegirElPedido(juego: string, { GAME_BUTTONS, elegirJuegoSinMas 
 export function iniciarJuegoPedido(): void {
   const juego = juegoPedido(location.search);
   if (juego === null) return;
-  const resto = new URLSearchParams(location.search);
+  const resto = new URLSearchParams(location.search), pideStand = resto.has("stand");
   resto.delete("juego");
   const quedan = resto.toString();
   history.replaceState(history.state, "", `${location.pathname}${quedan ? `?${quedan}` : ""}${location.hash}`);
-  const poner = (): void => void Promise.all([import("../ui/freeze"), import("../state"), import("../ui/juego-del-borrador")]).then(
-    ([herramienta, { app }, { juegoParaGuardar }]) => elegirElPedido(juego, herramienta, juegoParaGuardar()?.aMano === true || app.frozen !== null || app.drawn !== null),
+  const poner = (): void => void Promise.all([import("../ui/freeze"), import("../state"), import("../ui/juego-del-borrador"), import("../ensayo-modo")]).then(
+    ([herramienta, { app }, { juegoParaGuardar }, { enStand }]) => elegirElPedido(juego, herramienta, (juegoParaGuardar()?.aMano === true && !(pideStand && enStand())) || app.frozen !== null || app.drawn !== null),
     () => undefined,
   );
   if (document.readyState === "complete") poner();

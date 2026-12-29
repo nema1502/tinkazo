@@ -15,8 +15,8 @@ import { conElEnlaceAlBlog, conHora, direccionDeEntrada, enIngles, enOrden, enPa
 
 /** Lo que dice la página además de lo que dice la guía. Lo demás sale del diccionario. */
 export const TEXTOS_DEL_BLOG = {
-  es: { seguir: "Seguí con" },
-  en: { seguir: "Read next" },
+  es: { seguir: "Seguí con", quien: "La hicimos en Tinkazo, tres personas en Bolivia. Al día el {dia}.", quienes: "Quiénes somos" },
+  en: { seguir: "Read next", quien: "Made at Tinkazo, by three people in Bolivia. Up to date as of {dia}.", quienes: "Who we are" },
 } as const;
 
 /** Los mundos de las guías, en el orden en que les tocan. Cada uno es una foto de `src/sitio/mundos/`, de noche y de día. */
@@ -130,6 +130,10 @@ export function tarjetas(cuales: readonly Entrada[], idioma: Idioma, hay: HayFot
 
 /* ------------------------------------------------------------ la página */
 
+/** El pie de una guía: quién la hizo y de cuándo es. Va igual en todas, y la lista no lo lleva. */
+const quienLaHizo = (e: Entrada, idioma: Idioma): string =>
+  `<div class="bl-quien"><p>${TEXTOS_DEL_BLOG[idioma].quien.replace("{dia}", enPalabras(e.actualizado, idioma))}</p><a class="bl-boton s-boton" href="/historia.html#quien">${TEXTOS_DEL_BLOG[idioma].quienes}</a></div>`;
+
 /** Lo que va en `main`: la lista con todas sus guías y la tecla, o la guía y las que siguen. */
 function contenidoDe(e: Entrada, idioma: Idioma, entradas: readonly Entrada[], t: Escribir, hay: HayFoto): string {
   const suyo = mundoDe(e.ruta, entradas);
@@ -137,7 +141,7 @@ function contenidoDe(e: Entrada, idioma: Idioma, entradas: readonly Entrada[], t
     // Las guías hermanas y la primera página del sitio que la muestra, para volver: a la portada ya se vuelve desde arriba.
     const otras = hermanasDe(e, entradas), pagina = e.desde.find((d) => d !== "index");
     const vuelta = pagina ? `<a class="bl-boton s-boton" href="/${pagina}.html">${enTexto(t(PAGINAS_CON_GUIAS[pagina]?.nombre ?? ""))}</a>` : "";
-    return vestir(e.cuerpo[idioma], suyo) + (otras.length || vuelta ? `\n<section class="bl-otras"><h2>${TEXTOS_DEL_BLOG[idioma].seguir}</h2>${otras.length ? tarjetas(otras, idioma, hay, { chicas: true }) : ""}${vuelta}</section>` : "");
+    return vestir(e.cuerpo[idioma], suyo) + (otras.length || vuelta ? `\n<section class="bl-otras"><h2>${TEXTOS_DEL_BLOG[idioma].seguir}</h2>${otras.length ? tarjetas(otras, idioma, hay, { chicas: true }) : ""}${vuelta}</section>` : "") + `\n${quienLaHizo(e, idioma)}`;
   }
   const cuerpo = e.cuerpo[idioma], a = cuerpo.indexOf('<ul class="bl-lista">'), b = cuerpo.indexOf("</ul>", a);
   if (a < 0 || b < 0) throw new Error("blog/index.html ya no trae su lista de guías (docs/blog.md)");

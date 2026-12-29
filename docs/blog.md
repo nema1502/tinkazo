@@ -126,7 +126,7 @@ Están en `src/blog/piezas.css`, que traen las dos hojas. Se escriben igual en t
 
 | Se escribe | Qué es |
 |---|---|
-| `<section class="bl-sec">` | Una parte con su título, su texto y sus botones, fuera de los pasos |
+| `<section class="bl-sec">` | Una parte con su título, su texto y sus botones, fuera de los pasos. La respuesta corta (`id="en-corto"`) de una guía que ya estaba va en un `div`: los dibujos de los pasos cambian de lado contando las `section` |
 | `<section class="bl-franja">` | Un renglón con su botón debajo de la primera pantalla, para quien venía por otra cosa |
 | `<ul class="bl-fichas">` | Una lista de fichas con su fondo y su canto. Cómo se acomodan lo dice la guía en su `<style>` |
 | `<ol class="bl-numeros"><li><span>...</span></li></ol>` | Pasos cortos con su número. El `<span>` lleva el texto y, pegado, su par en inglés |
