@@ -11,7 +11,7 @@ A button for any web page. Next to whoever won, people tap **Check it** and see,
 
 While it looks, each of the four lines says so. The ticks come with the result, and only on what the result confirms: the list was saved before, the number is public, the math gives these names, the network has it.
 
-It also looks for another draw with the same list, which is how someone could repeat a draw until the right person wins. If there is one, or if it could not look, it says so and never shows the four ticks.
+It also looks for another draw with the same list, which is how someone could repeat a draw until the right person wins. If there is one, if it could not look, if what was saved says it is not the first draw for that group, or if the list has codes instead of names, it says so and never shows the four ticks. Codes are new in every draw, so there nobody can tell if the same people were in another one.
 
 ## Put it on your page
 
@@ -66,9 +66,13 @@ document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status,
 | --- | --- |
 | `no` | There is no other in the contract |
 | `yes` | There is another one. **Do not show it as if everything were fine** |
-| `not-in-latest` | There is no other among the latest 2000. Older ones were not looked at |
-| `not-looked` | It could not look, or `status` is not `valid` |
+| `not-first` | None was found, and what was saved with the list says it is not the first draw for this group. **Do not show it as if everything were fine** |
+| `not-in-latest` | There is no other among the latest 2000. Older ones were not looked at, and `onlyLatest` is `true` |
+| `not-looked` | It could not look, or `status` is not `valid`. If what was saved says it is not the first draw, the button says that too |
+| `coded` | The list has codes, and there is no other with the same ones among those looked at. **It does not mean that these people were in one draw only** |
 | `sample` | It is the sample list of the site, which anyone saves when trying it |
+
+`onlyLatest` is `true` when there are more draws than the latest 2000 and only those were looked at. It can come with `not-in-latest`, `coded` and `not-first`, and the button says it too.
 
 If the link cannot be read, or the second file does not load, nothing was checked and there is no event.
 

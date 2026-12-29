@@ -58,6 +58,29 @@ it("el de Node sortea de punta a punta y se comprueba", async () => {
   expect(red.sorteos).toHaveLength(1);
 });
 
+/**
+ * El ejemplo del servidor con una base puesta donde su encabezado dice que va la de quien integra. Es lo único que se le cambia. En Windows,
+ * Git puede dejar el archivo con otros finales de renglón: se lo busca igual, y si el ejemplo deja de tener esos dos lugares, falla.
+ */
+function conUnaBase(escrito) {
+  let codigo = escrito.replaceAll("\r\n", "\n");
+  for (const [de, a] of [
+    ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
+    ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
+  ]) {
+    expect(codigo).toContain(de);
+    codigo = codigo.replace(de, () => a);
+  }
+  return codigo;
+}
+
+it("el ejemplo del servidor se lee igual con los finales de renglón de Windows, y sin dónde guardar se dice", () => {
+  const lf = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8").replaceAll("\r\n", "\n");
+  expect(conUnaBase(lf.replaceAll("\n", "\r\n"))).toBe(conUnaBase(lf));
+  expect(conUnaBase(lf)).toContain("globalThis.__base.set(campaign");
+  for (const sin of ["async function load()", "async function save(campaign, draw)"]) expect(() => conUnaBase(lf.replace(sin, "async function otra()"))).toThrow();
+});
+
 describe("el servidor", () => {
   let cerrar;
   afterEach(() => cerrar?.());
@@ -76,16 +99,8 @@ describe("el servidor", () => {
       });
     });
     instalar("server.mjs");
-    let codigo = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8");
-    for (const [de, a] of [
-      ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
-      ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
-    ]) {
-      expect(codigo).toContain(de);
-      codigo = codigo.replace(de, () => a);
-    }
     const archivo = `server-${++arranques}.mjs`;
-    writeFileSync(join(carpeta, "examples", archivo), codigo);
+    writeFileSync(join(carpeta, "examples", archivo), conUnaBase(readFileSync(join(EJEMPLOS, "server.mjs"), "utf8")));
     const http = await import("node:http");
     const escucha = vi.spyOn(http.Server.prototype, "listen");
     vi.stubEnv("PORT", String(libre));
@@ -162,6 +177,69 @@ describe("el servidor", () => {
     expect(fin).toMatchObject(esta ? { status: "done", id: "1" } : { status: "failed", error: { code: "draw-not-found" } });
     expect(red.sorteos).toHaveLength(antes);
   }, 45_000);
+
+  it("si la cuenta se quedó sin saldo para grabar el resultado, dice quiénes ganaron y que falta, y al pedirlo de nuevo o al reiniciar lo graba", async () => {
+    const s = await levantar();
+    const sinSaldo = () => {
+      red.antes = (p) => {
+        if (red.sorteos.length && p.metodo === "simulateTransaction") red.cuentaSinSaldo(red.sorteos[0].organizer);
+      };
+    };
+    const conSaldo = async () => {
+      arreglar();
+      await red.fetch(`https://friendbot.example.org/?addr=${red.sorteos[0].organizer}`);
+    };
+    sinSaldo();
+    await s.pedir();
+    const falta = await s.hasta("unrecorded", "done", "failed");
+    expect(falta).toMatchObject({ status: "unrecorded", id: "1", notRecorded: { code: "draw-rejected" } });
+    expect(falta.winners).toHaveLength(2);
+    expect(red.sorteos[0].draw).toBeUndefined();
+    const guardado = base.get("diciembre");
+    // Mientras se vuelve a intentar, quienes ganaron siguen a la vista.
+    await conSaldo();
+    expect((await s.pedir()).winners).toEqual(falta.winners);
+    const listo = await s.hasta("done", "failed");
+    expect(listo).toMatchObject({ status: "done", winners: falta.winners });
+    expect(listo).not.toHaveProperty("notRecorded");
+    expect(red.sorteos[0].draw).toBeTruthy();
+    // Y si el servidor arranca con uno sin grabar, lo graba solo.
+    await cerrar();
+    delete red.sorteos[0].draw;
+    base.set("diciembre", guardado);
+    expect(await (await levantar()).hasta("done", "failed")).toMatchObject({ status: "done", winners: falta.winners });
+    expect(red.sorteos).toHaveLength(1);
+  }, 45_000);
+
+  it("con ids, quienes ganaron vuelven con su id y su nombre también si se lo pide de nuevo después de una falla o si se reinicia", async () => {
+    const s = await levantar();
+    const people = ["u1", "u2", "u3", "u4"].map((id) => ({ id, name: `Persona ${id}` }));
+    // El id repetido hace falta retomarlo con la misma regla.
+    const pedido = { people: [...people, people[0]], repeated: "once" };
+    cortarElResultado();
+    await s.pedir(pedido);
+    expect(await s.hasta("done", "failed")).toMatchObject({ status: "failed", receipt: expect.any(String) });
+    const guardado = base.get("diciembre");
+    arreglar();
+    await s.pedir(pedido);
+    const listo = await s.hasta("done", "failed");
+    expect(listo.winners).toHaveLength(2);
+    for (const { id, name } of listo.winners) expect([people.some((p) => p.id === id), name]).toEqual([true, `Persona ${id}`]);
+    await cerrar();
+    delete red.sorteos[0].draw;
+    base.set("diciembre", JSON.stringify({ ...JSON.parse(guardado), shown: { ...JSON.parse(guardado).shown, status: "sealed" } }));
+    expect((await (await levantar()).hasta("done", "failed")).winners).toEqual(listo.winners);
+    expect(red.sorteos).toHaveLength(1);
+  }, 45_000);
+
+  it("con códigos dice que no antes de sellar nada: no guarda los papeles, y quienes ganan quedarían como códigos que nadie abre", async () => {
+    const s = await levantar();
+    expect(await s.pedir({ codes: true })).toEqual({ error: expect.stringContaining("cannot seal with codes") });
+    expect((await fetch(`${s.url}/diciembre`)).status).toBe(404);
+    expect([base.size, red.sorteos.length]).toEqual([0, 0]);
+    await s.pedir({ codes: false });
+    expect(await s.hasta("done", "failed")).toMatchObject({ status: "done" });
+  }, 30_000);
 
   it("lo que se pide para el sorteo se sella tal cual, y lo que no existe se dice en vez de sellar con otra regla", async () => {
     const s = await levantar();
