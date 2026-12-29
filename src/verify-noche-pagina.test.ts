@@ -206,6 +206,20 @@ afterEach(() => {
 const TANDAS = [raffle(4, -1200), raffle(5, 0), raffle(6, 1200)];
 
 describe("Comprobar con la noche a la vista", () => {
+  it("una parte sin las demás cuenta solo sus tandas sin cambiar el veredicto", async () => {
+    await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
+    const entero = clase();
+    vi.resetModules();
+    await abrir({ consulta: "?parte=1", hermanas: ["4", "5", "6"], sellos: TANDAS });
+    await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3"), { timeout: 20_000 });
+    expect(noche().textContent).toContain("Tanda 2 de 3 de esta parte del evento");
+    expect(clase()).toBe(entero);
+    document.getElementById("btn-compartir")?.click();
+    expect(h.mandados.at(-1)).toMatchObject({ enlace: location.href });
+    expect(noche().querySelectorAll("li.check.falta")).toHaveLength(0);
+  });
+
   it("un comprobante con sus tandas hermanas dice qué tanda es: Tanda 2 de 3 de este evento", async () => {
     await abrir({ consulta: "", hermanas: ["4", "5", "6"], sellos: TANDAS });
     await vi.waitFor(() => expect(noche().textContent).toContain("Tanda 2 de 3 de este evento"), { timeout: 20_000 });
