@@ -1,3 +1,5 @@
+import { texto } from "../../idioma";
+import { irAPagina } from "../../se-va";
 import { SOMBRA } from "../../personajes/sombra";
 
 /**
@@ -25,6 +27,26 @@ const pieza = <T extends HTMLElement>(capa: HTMLElement, sel: string): T => {
   if (!e) throw new Error(`falta ${sel}`);
   return e;
 };
+
+/** La misma lectura antes y después de bajar la noche. `.n`: entró por el nombre del enlace (camino.ts). */
+export function leerEnlace(id: string, fragmento: string) {
+  const porNombre = fragmento.endsWith(".n"), clave = porNombre ? fragmento.slice(0, -2) : fragmento;
+  return /^[0-9A-Za-z]{8}$/.test(id) && /^[A-Za-z0-9_-]{22}$/.test(clave) ? { id, clave, ...(porNombre ? { porNombre: true as const } : {}) } : null;
+}
+
+/** Sin sala no hay campo ni espera. Los dos textos del aviso vienen en el HTML. */
+export function avisarIncompleto(capa: HTMLElement = document.getElementById("vivo") as HTMLElement): void {
+  capa.dataset.cara = "aviso";
+  const dice = document.createElement("div"), titulo = document.createElement("h1"), ir = document.createElement("button");
+  dice.className = "vv-dice-hola";
+  titulo.setAttribute("role", "alert");
+  titulo.textContent = texto("espEnlaceRoto");
+  dice.append(titulo);
+  ir.className = "vv-tecla";
+  ir.textContent = texto("espIrALaPagina");
+  ir.addEventListener("click", () => irAPagina("/"));
+  pieza(capa, ".jv-cuerpo").replaceChildren(dice, ir);
+}
 
 export function abrirVestibulo(capa: HTMLElement = document.getElementById("vivo") as HTMLElement): Vestibulo {
   const campo = pieza<HTMLInputElement>(capa, "#jv-soy-q"), figura = pieza(capa, ".vv-campo .vv-fig"), mirar = pieza(capa, "[data-mirar]");
