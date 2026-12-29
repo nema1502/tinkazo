@@ -4,7 +4,7 @@ import { LADO, pedirRetratos, retratoListo, retratoNitido } from "../../personaj
 import { AIRE_DEL_LUGAR } from "../../personajes/tonos";
 import { animar } from "../mundo/piezas";
 import { copiar } from "../mundo/retratos";
-import { filasDeLaFoto } from "./ganaron";
+import { filasDeLaFoto } from "./varios";
 
 /**
  * Los muñecos del final (#773): quien ganó, los demás alrededor y todos juntos son los mismos que se vieron jugando. Salen con el

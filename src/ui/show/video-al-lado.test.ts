@@ -18,6 +18,9 @@ import { app } from "../../state";
 import { pantallaDelShow, type ResultadoParaVer } from "./enganche";
 import { montarElShow } from "./show";
 import { ofrecerEnElShow } from "../video/en-el-show";
+import { bajarLoDeVarios } from "./varios";
+
+await bajarLoDeVarios();
 
 const $ = (id: string): HTMLElement | null => document.getElementById(id);
 const NOMBRES = ["Ana Paz", "Beto Ríos", "Carla Soto"];
