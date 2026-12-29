@@ -89,7 +89,7 @@ describe("la página de verificación trae las claves de turnos y de participaci
   it("las que usan sus caminos de turnos y de participaciones están todas, y no arrastra el diccionario entero", () => {
     const trae = clavesDeLaPagina("verificar.html");
     // La lista de turnos y su copia (lista-de-turnos.ts), el encabezado y «El orden recomputado» (verify.ts).
-    const usa = ["turnsWord", "turnsResultTitle", "turnsCopy", "copied", "vCheckOrden"];
+    const usa = ["turnsWord", "turnsResultTitle", "cmpMandar", "copied", "vCheckOrden"];
     // El mensaje para el grupo, con y sin sello (modos/mensajes.ts, por compartir.ts).
     usa.push("turnsMsgCab", "turnsMsgSin", "msgGano", "msgGanaron", "msgSinSello", "msgPrueba", "redSinSelloEtiqueta");
     // La pantalla de compartir (pantalla-compartir.ts).
