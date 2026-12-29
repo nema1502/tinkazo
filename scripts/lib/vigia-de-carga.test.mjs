@@ -232,6 +232,50 @@ describe("el vigía de la carga", () => {
     expect(p.aviso()?.parentElement).toBe(p.d.documentElement);
   });
 
+  it("ocho hojas en camino no se vuelven a pedir en bloque aunque ninguna termine en los primeros segundos", async () => {
+    const nombres = Array.from({ length: 8 }, (_, i) => `hoja-${i}.css`);
+    const hojas = nombres.map((n) => `<link rel="stylesheet" href="/assets/${n}">`).join("");
+    const p = await abrir({ html: PAGINA.replace(/<link rel="stylesheet"[^>]+>/g, "").replace("</head>", hojas + "</head>") });
+    await p.segundos(9);
+    expect(p.pedidos).toEqual([]);
+    await p.segundos(5);
+    expect(p.aviso()).toBeNull();
+    for (const nombre of nombres) expect(p.de(nombre).hasAttribute("disabled")).toBe(false);
+    await p.llega(...nombres);
+    p.d.body.dataset.vista = "portada";
+    await p.llega("index.js");
+    expect(p.pedidos).toEqual([]);
+    expect(p.apagado()).toBe(true);
+  });
+
+  it("si se atascan varias hojas, ofrece Recargar sin duplicarlas ni esperar para siempre", async () => {
+    const p = await abrir();
+    await p.segundos(24);
+    expect(p.aviso()).toBeNull();
+    await p.segundos(1);
+    expect(p.aviso().querySelector("button").textContent).toBe("Recargar");
+    expect(p.carga()).toBe("cruda");
+    expect(p.de("menu").hasAttribute("disabled")).toBe(true);
+    expect(p.pedidos).toEqual([]);
+  });
+
+  it("cuando solo queda una hoja, espera seis segundos desde el último avance", async () => {
+    const p = await abrir();
+    await p.segundos(9);
+    await p.llega("menu", "logo");
+    await p.segundos(5);
+    expect(p.pedidos).toEqual([]);
+    await p.segundos(1);
+    expect(p.pedidos).toEqual(["reload /assets/index.css"]);
+  });
+
+  it("un error explícito se atiende sin esperar a las demás hojas", async () => {
+    const p = await abrir();
+    await p.falla("logo");
+    await p.segundos(9);
+    expect(p.pedidos).toEqual(["reload /assets/logo.css"]);
+  });
+
   it("una hoja colgada se vuelve a pedir con la red quieta, y con la segunda puesta la primera deja de frenar", async () => {
     let contesta;
     const p = await abrir({ red: () => new Promise((r) => (contesta = r)) });
