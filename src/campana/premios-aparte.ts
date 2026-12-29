@@ -8,7 +8,7 @@
  * sorteo, o sola al día siguiente.
  *
  * Con otra campaña en curso también se puede ir a mandar esos premios: mientras tanto la que no terminó espera acá, entera, y vuelve con un
- * toque o sola al abrir la página. La única que no se mueve de su lugar es la que se está sorteando.
+ * toque o sola al abrir la página, salvo que ya haya otra por activar. La única que no se mueve de su lugar es la que se está sorteando.
  */
 import { seVeDesde } from "./de-quien";
 
@@ -16,8 +16,6 @@ import { seVeDesde } from "./de-quien";
 export const CLAVE_DE_LA_MEMORIA = "tinkazo.campana.org";
 export const LAS_DE_OTRAS_CUENTAS = "otras";
 const LAS_QUE_ESPERAN = "esperan";
-/** Hasta cuántas se recuerdan por red. Si sobran, salen las sorteadas que vencen primero. */
-const MAX_QUE_ESPERAN = 10;
 
 type Objeto = Record<string, unknown>;
 type Almacen = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -65,13 +63,14 @@ function ponerLista(todo: Objeto, cual: string, red: string, l: unknown[]): void
   else todo[cual] = todas;
 }
 
-/** Las suma a las que esperan. Una que no terminó nunca sale para hacer lugar: hay gente anotada en ella. */
+/**
+ * Las suma a las que esperan. No hay un tope de cuántas: a cada una le falta algo, su gente o un premio, y ninguna sale para hacerle lugar a
+ * otra. Se van solas al vencer, a los 7 días como mucho.
+ */
 function ponerAparte(todo: Objeto, red: string, salen: readonly unknown[], ahora: number): void {
   const ids = new Set(salen.map((m) => salaDe(m).id));
-  const juntas = [...lista(todo, LAS_QUE_ESPERAN, red).filter((m) => !ids.has(salaDe(m).id)), ...salen].filter((m) => viva(m, ahora));
-  const orden = [...juntas].sort((p, q) => Number(sorteada(p)) - Number(sorteada(q)) || Number(salaDe(q).vence) - Number(salaDe(p).vence));
-  const quedan = new Set(orden.slice(0, MAX_QUE_ESPERAN));
-  ponerLista(todo, LAS_QUE_ESPERAN, red, juntas.filter((m) => quedan.has(m)));
+  const juntas = [...lista(todo, LAS_QUE_ESPERAN, red).filter((m) => !ids.has(salaDe(m).id)), ...salen];
+  ponerLista(todo, LAS_QUE_ESPERAN, red, juntas.filter((m) => viva(m, ahora)));
 }
 
 /** Mueve a un costado las que cumplan, de la que está en curso y de las de otras cuentas. Si no hay ninguna no escribe nada. */
@@ -148,13 +147,19 @@ export function dejarLibreElLugar(a: Almacen | null, red: string, ahora: number,
 }
 
 /**
- * Otra campaña va a guardarse en el lugar de la que está, por ejemplo desde una pestaña que quedó abierta. La que espera mandar un premio no
- * se pisa, y la que no terminó tampoco si la que entra ya sorteó: queda a un costado.
+ * Otra campaña va a guardarse en el lugar de estas, por ejemplo desde una pestaña que quedó abierta. La que espera mandar un premio no se
+ * pisa, y la que no terminó tampoco si ya abrió su inscripción, porque puede tener gente anotada, o si la que entra ya sorteó: quedan a un
+ * costado. Una sala anterior del mismo evento sí se va: la sala de cada evento es una sola, y la que entra la reemplazó.
  */
-export function noPisar(todo: Objeto, red: string, entra: unknown, ahora: number): void {
-  const estaba = todo[red];
-  if (!viva(estaba, ahora) || salaDe(estaba).id === salaDe(entra).id) return;
-  if (sorteada(estaba) ? salaDe(estaba).venceSinEspera !== undefined : sorteada(entra)) ponerAparte(todo, red, [estaba], ahora);
+export function noPisar(todo: Objeto, red: string, estaban: readonly unknown[], entra: unknown, ahora: number): void {
+  const nueva = salaDe(entra);
+  const seAparta = (m: unknown): boolean => {
+    if (!viva(m, ahora) || salaDe(m).id === nueva.id) return false;
+    if (sorteada(m)) return salaDe(m).venceSinEspera !== undefined;
+    return sorteada(entra) || ((m as Objeto).fase !== "lista" && salaDe(m).evento !== nueva.evento);
+  };
+  const salen = estaban.filter(seAparta);
+  if (salen.length > 0) ponerAparte(todo, red, salen, ahora);
 }
 
 /** Si esa sala está a un costado. */

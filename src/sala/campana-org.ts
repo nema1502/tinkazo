@@ -1201,12 +1201,15 @@ export function guardarOrg(a: Almacen | null, m: MemoriaDeOrg, ahora: number = D
   const red = m.sala.red;
   const duenaDeLaActual = cuentaDeLaMemoria(todo[red]);
   const cuenta = typeof m.cuenta === "string" ? m.cuenta : null;
-  // Lo de un costado de la misma cuenta ya no vale: esta es la que sigue.
-  let otras = leerLasOtras(todo, red).filter((x) => cuenta === null || cuentaDeLaMemoria(x) !== cuenta);
+  // Lo de un costado de la misma cuenta deja su lugar: esta es la que sigue. Lo que tenga gente o premios por mandar espera aparte.
+  const esSuya = (x: unknown): boolean => cuenta !== null && cuentaDeLaMemoria(x) === cuenta;
+  let otras = leerLasOtras(todo, red).filter((x) => !esSuya(x));
+  const salen = leerLasOtras(todo, red).filter(esSuya);
   // La sala en curso es de otra cuenta, se entiende y no venció: se aparta en lugar de pisarse.
   if (duenaDeLaActual !== null && duenaDeLaActual !== cuenta && leerMemoria(todo[red], red, ahora) !== null) {
     otras = [todo[red], ...otras.filter((x) => cuentaDeLaMemoria(x) !== duenaDeLaActual)];
-  } else noPisar(todo, red, m, ahora);
+  } else salen.unshift(todo[red]);
+  noPisar(todo, red, salen, m, ahora);
   todo[red] = m;
   sinLaQueEspera(todo, red, m.sala.id);
   ponerLasOtras(todo, red, recortarLasOtras(otras, red, ahora));
@@ -1217,18 +1220,22 @@ export function guardarOrg(a: Almacen | null, m: MemoriaDeOrg, ahora: number = D
 const idDeLaMemoria = (x: unknown): string | null => (esObjeto(x) && esObjeto(x.sala) && typeof x.sala.id === "string" ? x.sala.id : null);
 
 /**
- * Saca la sala de esa red. La de la otra queda. Sin `cuenta`, sale la sala en curso. Con `cuenta` (la conectada, o `null` sin
- * sesión), sale la que esa cuenta ve: la sala en curso si es suya y, si no, la suya de las de un costado. Sin sesión las de un
- * costado son todas de otras cuentas: sale solo la de `id` (la que estaba a la vista), y sin `id` no sale ninguna.
+ * Saca la sala de esa red. La de la otra queda. Con `id` (la que estaba a la vista) sale esa, esté donde esté, y ninguna otra: desde que
+ * se la miraba, otra pestaña pudo poner en su lugar una campaña que se está llenando. Sin `id` ni `cuenta`, sale la sala en curso. Con
+ * `cuenta` (la conectada, o `null` sin sesión), sale la que esa cuenta ve: la sala en curso si es suya y, si no, la suya de las de un
+ * costado. Sin sesión las de un costado son todas de otras cuentas: no sale ninguna.
  */
 export function borrarOrg(a: Almacen | null, red: RedDeCampana, cuenta?: string | null, id?: string): void {
   const todo = leerTodo(a);
-  // La que se deja puede estar a un costado, si otra pestaña fue a mandar un premio: la que está en curso es otra y no se toca.
-  if (id !== undefined && idDeLaMemoria(todo[red]) !== id && estaAparte(todo, red, id)) sinLaQueEspera(todo, red, id);
-  else if (cuenta === undefined || (todo[red] !== undefined && seVeDesde(cuentaDeLaMemoria(todo[red]), cuenta))) {
+  if (id !== undefined) {
+    const queda = (x: unknown): boolean => idDeLaMemoria(x) !== id;
+    if (!queda(todo[red])) delete todo[red];
+    ponerLasOtras(todo, red, leerLasOtras(todo, red).filter(queda));
+    sinLaQueEspera(todo, red, id);
+  } else if (cuenta === undefined || (todo[red] !== undefined && seVeDesde(cuentaDeLaMemoria(todo[red]), cuenta))) {
     delete todo[red];
   } else {
-    const sale = (x: unknown): boolean => (cuenta === null ? id !== undefined && idDeLaMemoria(x) === id : seVeDesde(cuentaDeLaMemoria(x), cuenta));
+    const sale = (x: unknown): boolean => cuenta !== null && seVeDesde(cuentaDeLaMemoria(x), cuenta);
     ponerLasOtras(
       todo,
       red,

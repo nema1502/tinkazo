@@ -625,7 +625,7 @@ describe("que no se pierda a quién le falta su premio", () => {
     expect(vistaDe(p)).toBe("olvidar");
     expect(texto(p, "#cpo-h")).toBe("¿Dejar esta campaña?");
     expect(texto(p, "#cpo-linea")).toBe(AL_DEJAR);
-    expect(principales(p).map((b) => b.textContent)).toEqual(["Sí, dejarla"]);
+    expect(principales(p).map((b) => b.textContent)).toEqual(["Cancelar"]);
     // Cancelar vuelve al resultado, con todo donde estaba.
     boton(p, "Cancelar").click();
     expect(vistaDe(p)).toBe("sorteada");
