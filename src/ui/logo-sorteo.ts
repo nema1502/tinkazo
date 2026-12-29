@@ -1,4 +1,5 @@
 import { entradaDeLaLista } from "../campana/en-curso";
+import { cargaOpcional } from "../carga-opcional";
 import { conDemo } from "../ensayo-modo";
 import { anotarShow, esDePrueba, logoActual, logoPorHuella } from "../logo-guardado";
 import type { Logo } from "../logo";
@@ -115,8 +116,11 @@ export function iniciarLogoEnElEstadio(): void {
     if ((arriba.dataset.logo ?? "") === huella) return;
     arriba.dataset.logo = huella;
     sacar();
+    // La misma marca, en grande atrás de quienes ganan: baja mientras se juega y espera el golpe. Es un adorno: sin ella queda el logo de la
+    // esquina, y que no baje no despierta ningún aviso en el momento del sorteo.
     // El show es oscuro: si la marca tiene una versión para eso, va esa.
-    const logo = huella ? logoSobreLoOscuro(huella, logoDelSorteo()) : null;
+    const suyo = huella ? logoDelSorteo() : null, logo = huella ? logoSobreLoOscuro(huella, suyo) : null;
+    void cargaOpcional(import("./show/pancarta").then((m) => m.pancartaDe(suyo, logo)));
     if (!logo) return;
     const envoltorio = document.createElement("span");
     envoltorio.className = "st-logo";

@@ -103,7 +103,9 @@ describe("el logo de la comunidad se ve sobre el fondo oscuro de la foto", () =>
   async function enCadaFoto(l: LienzoDePrueba, prop: number): Promise<Array<{ esquina: number[]; centro: number[] }>> {
     const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(l) })["logo"];
     if (!uno) throw new Error("sin caso");
-    const fotos = [[await fotoParaBajar(uno.foto), logoEnLaCuadrada(prop)], [await fotoParaHistoria(uno.foto), logoEnLaVertical(prop, PIE_DE_LA_VERTICAL)]] as const;
+    // Donde nadie ganó, como en un orden de turnos, no hay pancarta y el logo va abajo.
+    const foto = { ...uno.foto, enCrema: true };
+    const fotos = [[await fotoParaBajar(foto), logoEnLaCuadrada(prop)], [await fotoParaHistoria(foto), logoEnLaVertical(prop, PIE_DE_LA_VERTICAL)]] as const;
     return Promise.all(fotos.map(async ([png, en]) => {
       if (!png) throw new Error("no salió la foto");
       const p = await pixelesDe(png);
@@ -123,11 +125,27 @@ describe("el logo de la comunidad se ve sobre el fondo oscuro de la foto", () =>
     for (const f of await enCadaFoto(cruz("#000000", "#ffd24d"), 2)) expect(f).toEqual({ esquina: [255, 210, 77], centro: [0, 0, 0] });
   });
 
+  it("con quien ganó va en su pancarta, en grande y arriba, y abajo no se repite", async () => {
+    const uno = casosDeResultado("es", { ...EXTRAS, logo: guardado(cruz("#0a7a3c")) })["logo"];
+    if (!uno) throw new Error("sin caso");
+    const VERDE = [10, 122, 60], cuantos = (p: Pixeles, desde: number, hasta: number): number => {
+      let n = 0;
+      for (let y = desde; y < hasta; y += 2) for (let x = 0; x < p.w; x += 2) if (punto(p, x, y).every((v, i) => Math.abs(v - (VERDE[i] ?? 0)) < 3)) n++;
+      return n;
+    };
+    for (const [png, corte] of [[await fotoParaBajar(uno.foto), 540], [await fotoParaHistoria(uno.foto), 960]] as const) {
+      if (!png) throw new Error("no salió la foto");
+      const p = await pixelesDe(png);
+      expect(cuantos(p, 0, corte)).toBeGreaterThan(400);
+      expect(cuantos(p, corte, p.h)).toBe(0);
+    }
+  });
+
   it("la muestra de la ventana Tu logo es la misma foto, y sin logo deja el lugar vacío", async () => {
     const uno = casosDeResultado("es", EXTRAS)["uno"];
     if (!uno) throw new Error("sin caso");
     const muestra = async (l: LienzoDePrueba): Promise<Pixeles> => {
-      const { cuadrada } = await fotosDeMuestra(uno.foto, l as unknown as HTMLCanvasElement, "");
+      const { cuadrada } = await fotosDeMuestra({ ...uno.foto, enCrema: true }, l as unknown as HTMLCanvasElement, "");
       const c = cuadrada as unknown as LienzoDePrueba;
       return { w: c.width, h: c.height, datos: c.datos };
     };

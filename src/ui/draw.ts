@@ -5367,7 +5367,7 @@ export const hayVideoDeAhora = (): boolean => loDelVideo() !== null;
 export function videosDeAhora(m: ModuloDelVideo): VideoPosible[] {
   const s = loDelVideo(), { frozen: f, drawn: d } = app;
   if (!s || !f || !d) return [];
-  return m.videosDe({ ...s, jugado: sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length) });
+  return m.conLaMarca(m.videosDe({ ...s, jugado: sinGrabar() && d.juego && !skipMotion() ? { [m.JUNTOS]: d.juego } : m.loJugado(d.beacon.round, f.names.length) }), logoPorHuella(f.logo));
 }
 
 /**

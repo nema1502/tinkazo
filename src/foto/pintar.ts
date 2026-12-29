@@ -62,10 +62,18 @@ function dibujarLugar(c: Ctx, x: number, y: number, alto: number, color: string)
 /** Lo que trae quien pide la foto, ya listo para pegar. Lo que el plan pide y acá falta, no se pinta. */
 export interface Imagenes {
   logo?: CanvasImageSource | null;
+  /** La pancarta con el logo (`pancarta.ts`), si bajó. */
+  tela?: TelaDeLaFoto | null;
   /** El QR con su margen blanco, y cuánto mide. */
   qr?: { lienzo: CanvasImageSource; lado: number } | null;
   /** Quien dibuja a las personas y sus premios (`figurantes.ts`). Si no bajó, en lugar de quien ganó va la llama. */
   figurantes?: Figurantes | null;
+}
+
+export interface TelaDeLaFoto {
+  /** Lo que mide de ancho por cada alto. */
+  readonly proporcion: number;
+  pintar(c: Ctx, p: Extract<Pieza, { tipo: "tela" }>): void;
 }
 
 export interface Figurantes {
@@ -197,6 +205,9 @@ export function pintarPlan(c: Ctx, plan: Plan, imagenes: Imagenes = {}): void {
         if (!imagenes.logo) break;
         c.imageSmoothingQuality = "high";
         c.drawImage(imagenes.logo, p.x, p.y, p.w, p.h);
+        break;
+      case "tela":
+        imagenes.tela?.pintar(c, p);
         break;
       case "qr": {
         if (!imagenes.qr) break;

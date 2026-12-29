@@ -3,7 +3,9 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { altoDePersona, sitioDe } from "../../pixi/trompo-historia";
 import { buscarAltura, carasALaVista, type DeAtras } from "./mirada";
-import { tomaDe } from "./pasos";
+import { crearPancarta } from "./pancarta";
+import { podiosDe, tomaDe } from "./pasos";
+import { tribunaDe } from "./tribuna";
 
 const PANTALLAS = { compu: { W: 1366, H: 768, libre: { x: 0, y: 10, w: 1366, h: 430 } }, celular: { W: 390, H: 844, libre: { x: 0, y: 8, w: 390, h: 440 } } } as const;
 const COSA = { alto: 102, ancho: 79 }, SIEMPRE = 0.16, VUELTA = 0.22;
@@ -70,6 +72,33 @@ describe("desde dónde se mira la fiesta de un juego con su gente", () => {
     const busca = buscarAltura(SIEMPRE, delTrompo(24, true), en, COSA, VUELTA, true);
     expect(Array.from({ length: 11 }, busca).every((h) => h === null)).toBe(true);
     expect(busca()).not.toBeNull();
+  });
+  it("con la pancarta de una marca, no elige una altura que deje a alguien detrás de la tela", () => {
+    let habia = 0, sinMirarla = 0;
+    for (const en of Object.values(PANTALLAS)) for (const n of [5, 12, 18, 24, 40, 60]) {
+      const gente = delTrompo(n, en.W < en.H), aspecto = en.libre.w / en.libre.h, podio = podiosDe(1), p = crearPancarta({ lienzo: { width: 1024, height: 353 } as HTMLCanvasElement, placa: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, marco: [0.5, 0.02], p: 3, estorbos: () => [] });
+      const cosa = p.acomodar(en, { base: 102, techo: 89, podio, elevacion: SIEMPRE, vuelta: 0.07, gente }, (base, pancarta) => tribunaDe(0, { base, minimo: 79, ventana: en.H / (en.libre.h * 0.97), aspecto, tope: Infinity, elevacion: SIEMPRE, podio, conPremio: true, pancarta })), tela = p.enPantalla(cosa.alto);
+      p.dispose();
+      if (!tela) continue;
+      habia++;
+      const detras = (elevacion: number): number => Math.max(...[1.5, 4, 7].map((tau) => {
+        const { fov, pos, mira, corre } = tomaDe(tau, en, cosa, { elevacion, vuelta: 0.07 }), cam = new PerspectiveCamera((fov * 180) / Math.PI, en.W / en.H, 1, 1e6);
+        cam.position.set(pos.x, pos.y, pos.z);
+        cam.lookAt(mira.x, mira.y, mira.z);
+        cam.setViewOffset(en.W, en.H, -corre[0], -corre[1], en.W, en.H);
+        cam.updateMatrixWorld();
+        return gente.filter((q) => {
+          const v = new Vector3(q.x, q.y + 42.5 * q.tam, q.z).project(cam), x = ((v.x + 1) / 2) * en.W, y = ((1 - v.y) / 2) * en.H;
+          return q.z < tela.z && x > tela.x0 && x < tela.x1 && y > tela.y0 && y < tela.y1;
+        }).length;
+      }));
+      expect(detras(SIEMPRE), `${n} en ${en.W}`).toBe(0);
+      expect(detras(mejorAltura(SIEMPRE, gente, en, cosa, 0.07, true, tela)), `${n} en ${en.W}`).toBe(0);
+      sinMirarla += detras(mejorAltura(SIEMPRE, gente, en, cosa, 0.07, true));
+    }
+    expect(habia).toBeGreaterThan(4);
+    // Y mira de verdad: sin contarla, en alguna quedaba gente atrás.
+    expect(sinMirarla).toBeGreaterThan(0);
   });
   it("da lo mismo en qué orden viene la gente", () => {
     const en = PANTALLAS.celular, gente = delTrompo(60, true), op = { elevacion: 0.24, vuelta: VUELTA };

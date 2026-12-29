@@ -3,7 +3,7 @@ import { cargaOpcional } from "../carga-opcional";
 import { marcarQr } from "../contar";
 import { abrirLogoDeEmpresa, type LogoDeEmpresa } from "../foto/logo-de-empresa";
 import { colorDeLaMarca } from "../foto/marca";
-import { type Figurantes, type Imagenes, lienzoDe, pngDe } from "../foto/pintar";
+import { type Figurantes, type Imagenes, lienzoDe, pngDe, type TelaDeLaFoto } from "../foto/pintar";
 import type { Medidor, Plan } from "../foto/medir";
 import { type Foto, LADO_DEL_QR, planCuadrada, planVertical } from "../foto/resultado";
 import type { Lang } from "../idioma";
@@ -65,16 +65,36 @@ export async function traerFigurantes(idioma: Lang, plazo?: number): Promise<Fig
  */
 const conSuPlaca = async (logo: HTMLCanvasElement): Promise<HTMLCanvasElement> => (await cargaOpcional(import("../foto/logo-de-comunidad")))?.conSuApoyo(logo) ?? logo;
 
+/**
+ * La pancarta con el logo, para ponerla atrás de quienes ganaron, como en la pantalla. Baja recién con uno. Si no baja, o si el archivo no trae
+ * nada que se vea, el logo queda en su lugar de siempre.
+ */
+async function telaDe(logo: HTMLCanvasElement | null): Promise<TelaDeLaFoto | null> {
+  if (!logo) return null;
+  const m = await cargaOpcional(import("../foto/pancarta"));
+  try {
+    return m?.telaDeLaFoto(logo) ?? null;
+  } catch {
+    return null;
+  }
+}
+/** El logo de una empresa en un lienzo: la pancarta mira sus puntos. */
+function enLienzo(imagen: ImageBitmap): HTMLCanvasElement | null {
+  const l = document.createElement("canvas"), c = ((l.width = imagen.width), (l.height = imagen.height), l.getContext("2d"));
+  c?.drawImage(imagen, 0, 0);
+  return c ? l : null;
+}
+
 /** Abre el logo que toque y deja la foto lista para medir. Un logo que no abre nunca frena la foto. `cerrar` suelta la memoria del logo. */
-async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSource | null; cerrar: () => void }> {
+async function abrir(d: DatosDeFoto): Promise<{ foto: Foto; logo: CanvasImageSource | null; tela: TelaDeLaFoto | null; cerrar: () => void }> {
   const { empresa, logo, idioma: _idioma, ...foto } = d;
   if (empresa) {
-    const l = await abrirLogoDeEmpresa(empresa.logo);
-    return { foto: { ...foto, empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(l ? { logo: l.medidas } : {}) } }, logo: l?.imagen ?? null, cerrar: () => l?.imagen.close() };
+    const l = await abrirLogoDeEmpresa(empresa.logo), tela = await telaDe(l && enLienzo(l.imagen));
+    return { tela, foto: { ...foto, ...(tela ? { tela: tela.proporcion } : {}), empresa: { nombre: empresa.nombre, color: colorDeLaMarca(empresa.color), ...(l ? { logo: l.medidas } : {}) } }, logo: l?.imagen ?? null, cerrar: () => l?.imagen.close() };
   }
   const abierto = logo ? await logoALienzo(logo).catch(() => null) : null;
-  const l = abierto && (await conSuPlaca(abierto));
-  return { foto: { ...foto, ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
+  const l = abierto && (await conSuPlaca(abierto)), tela = await telaDe(abierto);
+  return { tela, foto: { ...foto, ...(tela ? { tela: tela.proporcion } : {}), ...(l ? { logo: l.width / l.height } : {}) }, logo: l, cerrar: () => undefined };
 }
 
 /** Todos los premios que pueden salir dibujados en la foto. */
@@ -110,9 +130,9 @@ export async function premiosTarde(d: DatosDeFoto, lugar: Node): Promise<boolean
 async function pintada(d: DatosDeFoto, plan: (medir: Medidor, foto: Foto) => Plan, qr: Imagenes["qr"] = null): Promise<HTMLCanvasElement> {
   const figurantes = await traerDibujos(d);
   if (figurantes && !primeros.has(d)) primeros.set(d, figurantes);
-  const { foto, logo, cerrar } = await abrir(d);
+  const { foto, logo, tela, cerrar } = await abrir(d);
   try {
-    return await lienzoDe((medir) => plan(medir, foto), { logo, qr, figurantes });
+    return await lienzoDe((medir) => plan(medir, foto), { logo, tela, qr, figurantes });
   } finally {
     cerrar();
   }
@@ -156,12 +176,12 @@ export async function fotosDeMuestra(d: DatosDeFoto, logo: HTMLCanvasElement, en
   const { empresa: _empresa, logo: _logo, idioma: _idioma, ...resto } = d;
   // Nadie está por mandarla: se espera a que los muñecos estén, para no mostrar un cartel que después es otro.
   const figurantes = await traerDibujos(d, 8_000);
-  const suyo = await conSuPlaca(logo);
-  const foto: Foto = { ...resto, logo: suyo.width / Math.max(1, suyo.height) };
+  const suyo = await conSuPlaca(logo), tela = await telaDe(logo);
+  const foto: Foto = { ...resto, ...(tela ? { tela: tela.proporcion } : {}), logo: suyo.width / Math.max(1, suyo.height) };
   const qr = await qrDe(enlace);
   return {
-    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, qr, figurantes }),
-    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, figurantes }),
+    cuadrada: await lienzoDe((medir) => planCuadrada(medir, foto, !!qr), { logo: suyo, tela, qr, figurantes }),
+    vertical: await lienzoDe((medir) => planVertical(medir, foto), { logo: suyo, tela, figurantes }),
   };
 }
 

@@ -5,6 +5,7 @@ import {
 import { altoDeLaGente, type Caja, CARA, MARCO, noche, ponerGente, ponerPublico, type Quien } from "./escena";
 import { BANDA, FIN, LADO, logoEnLaCuadrada, logoEnLaVertical, M, MV, PIE_DE_LA_VERTICAL } from "./lugar-del-logo";
 import { marcaSobreLaNoche, type MarcaDeEmpresa } from "./marca";
+import { cajaDeLaTela, type PiezaTela, telaEntre, type ZonaDeLaTela } from "./tela";
 
 /**
  * La foto de un resultado, sin pintarla: qué dice, con qué letra y dónde va cada cosa.
@@ -77,6 +78,8 @@ export interface Foto {
   empresa?: MarcaDeEmpresa;
   /** El logo de una comunidad, abajo: cuánto mide de ancho por cada alto. */
   logo?: number;
+  /** Con un logo, la pancarta que va atrás de quienes ganaron: cuánto mide de ancho por cada alto. Si entra, el logo va ahí y no abajo ni arriba. */
+  tela?: number;
 }
 
 /** Lo que se lee al pie mientras el resultado no tiene una dirección corta para escribir a mano. */
@@ -473,16 +476,16 @@ const cajasDe = (piezas: readonly Pieza[]): Caja[] =>
   );
 
 /** Todo menos el pie, para las dos fotos: la noche, el público, quienes ganaron y la placa. */
-function escenaEntera(medir: Medidor, f: Foto, m: Medidas, W: number, H: number, a: Alturas, cabeza: readonly Pieza[]): Pieza[] {
+function escenaEntera(medir: Medidor, f: Foto, m: Medidas, W: number, H: number, a: Alturas, cabeza: readonly Pieza[], tela: PiezaTela | null = null): Pieza[] {
   // Lo de arriba entra a los costados del premio que levanta una sola persona, si es angosto. Con varias, van debajo.
   const cajas = cajasDe(cabeza), cerca = Math.min(...cajas.map((c) => Math.max(c.x - W / 2, W / 2 - c.x - c.w)));
   const entra = !cajas.length || (losQueSeVen(f, f.filas.length).length === 1 && cerca >= LIBRE_AL_MEDIO);
-  const techo = entra ? a.techo : Math.max(...cajas.map((c) => c.y + c.h));
+  const techo = entra ? a.techo : Math.max(a.techo, ...cajas.map((c) => c.y + c.h));
   const { figuras, placa, arriba, vistas } = elMedio(medir, f, m, W, { ...a, techo });
   // Un renglón por persona vale si se ven todas: contar a las que faltan como sorteos diría que hubo más sorteos.
   if (f.porSorteo && vistas < f.filas.length) {
     const { porSorteo: filas, ...resto } = f;
-    return escenaEntera(medir, { ...resto, filas }, m, W, H, a, cabeza);
+    return escenaEntera(medir, { ...resto, filas }, m, W, H, a, cabeza, tela);
   }
   const [primera] = figuras, sola = figuras.length === 1 && primera?.nivel === "grande" ? primera : null;
   const marco = primera ? MARCO[primera.nivel][primera.gesto === "gana" ? "gana" : "quieta"] : null;
@@ -495,7 +498,40 @@ function escenaEntera(medir: Medidor, f: Foto, m: Medidas, W: number, H: number,
     const { ancho: a, alto: b } = MARCO[g.nivel][g.gesto === "saluda" ? "quieta" : "gana"], w = a * g.celda, h = (typeof g.gesto === "number" ? 22 : b) * g.celda;
     return { x: g.x - w / 2, y: g.y - h, w, h };
   });
-  return [...noche(W, H, W / 2, medio, arriba - 20, luz, !!f.cielo, [...cajas, ...deLaGente]), ...publico, ...figuras, ...cabeza, ...placa];
+  return [...noche(W, H, W / 2, medio, arriba - 20, luz, !!f.cielo, [...cajas, ...deLaGente, ...(tela ? [cajaDeLaTela(tela)] : [])]), ...(tela ? [tela] : []), ...publico, ...figuras, ...cabeza, ...placa];
+}
+
+/** Lo más chica que puede quedar la gente, y la letra de los nombres, por hacerle lugar a la marca. Lo segundo, solo si con lo primero no se lee. */
+const CEDE = { gente: [0.8, 0.7], nombre: 0.9 } as const;
+/**
+ * La escena con la pancarta atrás de quienes ganaron. Primero prueba en el lugar que ya hay arriba de ellos, y si queda chica la gente baja un
+ * poco. `null` si no entra: el logo queda donde estaba.
+ */
+function escenaConTela(medir: Medidor, f: Foto, m: Medidas, W: number, H: number, a: Alturas, cabeza: readonly Pieza[], z: ZonaDeLaTela): Pieza[] | null {
+  const r = f.tela;
+  if (!r || f.enCrema) return null;
+  const cajas = cajasDe(cabeza), pruebas: { tela: PiezaTela; suyas: Alturas; gente: number }[] = [];
+  let sin: { alto: number; letra: number; cuantas: number } | null = null;
+  for (let baja = 0; baja <= z.tope + 60; baja += 24) {
+    const suyas = { ...a, techo: a.techo + baja }, piezas = escenaEntera(medir, f, m, W, H, suyas, cabeza), figuras = piezas.filter((p): p is Figura => p.tipo === "figura" && p.tono === "gana");
+    if (!figuras.length) return null;
+    const piso = Math.max(...figuras.map((g) => g.hasta ?? 0), ...piezas.flatMap((p) => (p.tipo === "caja" && p.w === W && p.color === COLOR.oro ? [p.y] : [])));
+    const mide = { alto: Math.min(...figuras.map((g) => MARCO[g.nivel].quieta.alto * g.celda)), letra: Math.min(...piezas.flatMap((p) => (p.tipo === "texto" && p.que === "nombre" ? [p.tam] : []))), cuantas: figuras.length };
+    sin ??= mide;
+    const tela = mide.letra >= CEDE.nombre * sin.letra && mide.cuantas >= sin.cuantas && telaEntre(r, W, figuras, piso, cajas, z);
+    const gente = mide.alto / sin.alto;
+    if (tela) pruebas.push({ tela, suyas, gente });
+    if (tela && tela.h >= z.alcanza && gente >= CEDE.gente[1]) break;
+  }
+  for (const cede of CEDE.gente) {
+    const van = pruebas.filter((p) => p.gente >= cede), mejor = van.reduce<(typeof van)[number] | null>((x, p) => (!x || p.tela.h > x.tela.h * 1.06 ? p : x), null);
+    if (mejor && (mejor.tela.h >= 0.7 * z.alcanza || cede === CEDE.gente[1])) return escenaEntera(medir, f, m, W, H, mejor.suyas, cabeza, mejor.tela);
+  }
+  return null;
+}
+/** La foto sin su logo en los lugares de siempre: ya está en la pancarta. De una empresa queda su nombre, al pie. */
+function yaEnLaTela({ logo: _logo, empresa, ...f }: Foto): Foto & { deQuien?: string } {
+  return empresa ? { ...f, deQuien: empresa.nombre } : f;
 }
 
 /** Dónde está la cara de una figura: ninguna otra la puede tapar. */
@@ -513,7 +549,7 @@ export const LADO_DEL_QR = 234;
  * El pie de la cuadrada: el logo de la comunidad o la llama, Tinkazo, la dirección, la fecha con entre cuántos, y el QR si va. En la
  * de una empresa no va la dirección: dos veces la marca seguidas se leen de relleno.
  */
-function pieDeLaCuadrada(medir: Medidor, f: Foto, conQr: boolean): Pieza[] {
+function pieDeLaCuadrada(medir: Medidor, f: Foto & { deQuien?: string }, conQr: boolean): Pieza[] {
   const y = LADO - BANDA, hasta = LADO - M - (conQr ? LADO_DEL_QR + 28 : 0), piezas: Pieza[] = [];
   let x = M;
   if (f.logo) {
@@ -529,11 +565,17 @@ function pieDeLaCuadrada(medir: Medidor, f: Foto, conQr: boolean): Pieza[] {
   const w = hasta - x, junto = [f.fecha, f.entre].filter(Boolean).join(", ");
   // La fecha y entre cuántos van juntas en un renglón, o cada una en el suyo si no entran.
   const fechas = f.fecha && f.entre && medir(junto, CHICA) * PISO > w ? [f.fecha, f.entre] : [junto];
-  const altos = [56, ...(f.empresa ? [] : [48]), ...fechas.map(() => 46)], total = altos.reduce((n, a) => n + a, 0);
+  // De quién es la marca de la pancarta, en los renglones que haga falta.
+  const suNombre = f.deQuien ? encajar(medir, f.deQuien, w, Infinity, { tope: 42, piso: PISO, maximo: 2, alto: 1, letra: TITULO }) : null;
+  const altos = [56, ...(suNombre ? suNombre.renglones.map(() => 44) : f.empresa ? [] : [48]), ...fechas.map(() => 46)], total = altos.reduce((n, a) => n + a, 0);
   let abajo = y + Math.round((BANDA - total) / 2);
   piezas.push(...tinkazo(medir, x, abajo + 44, 50, COLOR.crema, COLOR.rosa));
   abajo += 56;
-  if (!f.empresa) {
+  for (const texto of suNombre?.renglones ?? []) {
+    piezas.push(suelto(medir, "marca", texto, x, abajo + 34, suNombre!.tam, TITULO, COLOR.crema, w));
+    abajo += 44;
+  }
+  if (!f.empresa && !suNombre) {
     piezas.push(suelto(medir, "direccion", SITIO, x, abajo + 36, 42, DIRECCION, COLOR.crema, w));
     abajo += 48;
   }
@@ -548,6 +590,8 @@ function pieDeLaCuadrada(medir: Medidor, f: Foto, conQr: boolean): Pieza[] {
 /** La foto para el chat. */
 export function planCuadrada(medir: Medidor, f: Foto, conQr: boolean): Plan {
   const m: Medidas = { x: M, w: LADO - 2 * M, arriba: 50, nombre: 168, aire: 22, abajo: 30, escala: 1 };
+  const a = { techo: 12, piso: LADO - BANDA }, sola = f.tela ? yaEnLaTela(f) : f, conTela = f.tela ? escenaConTela(medir, f, m, LADO, LADO, a, encabezado(medir, sola, M, LADO - 2 * M, 34, 92), { y0: 16, ancho: 0.5, tope: 230, alcanza: 150, minimo: 88 }) : null;
+  if (conTela) return { w: LADO, h: LADO, piezas: [...conTela, ...pieDeLaCuadrada(medir, sola, conQr)] };
   const cabeza = encabezado(medir, f, M, LADO - 2 * M, 34, 92);
   return { w: LADO, h: LADO, piezas: [...escenaEntera(medir, f, m, LADO, LADO, { techo: 12, piso: LADO - BANDA }, cabeza), ...pieDeLaCuadrada(medir, f, conQr)] };
 }
@@ -557,24 +601,27 @@ const ALTO = 1920;
 const OTRO_RENGLON = 50;
 
 /** El pie de la vertical, que termina en `FIN`: el logo de la comunidad o la llama, Tinkazo, la dirección y la fecha. */
-function pieDeLaVertical(medir: Medidor, f: Foto): { arriba: number; piezas: Pieza[] } {
+function pieDeLaVertical(medir: Medidor, f: Foto & { deQuien?: string }): { arriba: number; piezas: Pieza[] } {
   const junto = [f.fecha, f.entre].filter(Boolean).join(", ");
   const suyo = f.logo ? logoEnLaVertical(f.logo, 0).w : 148;
   const x = MV + suyo + 34, w = LADO - MV - x;
   const enDos = !!f.fecha && !!f.entre && medir(junto, CHICA) * 40 > w;
-  const alto = PIE_DE_LA_VERTICAL + (enDos ? OTRO_RENGLON : 0);
+  const corrido = medir("TINKAZO", { peso: 900, familia: "sans", espacio: 0.06 }) * 60 + 26;
+  // De quién es la marca de la pancarta: al lado de Tinkazo o, si no entra, en sus propios renglones.
+  const suNombre = f.deQuien && corrido + medir(f.deQuien, TITULO) * 42 > w ? encajar(medir, f.deQuien, w, Infinity, { tope: 42, piso: PISO, maximo: 2, alto: 1, letra: TITULO }) : null, baja = (suNombre?.renglones.length ?? 0) * OTRO_RENGLON;
+  const alto = PIE_DE_LA_VERTICAL + (enDos ? OTRO_RENGLON : 0) + baja;
   const l = f.logo ? logoEnLaVertical(f.logo, alto) : null, mide = l?.h ?? 148;
   const arriba = FIN - Math.max(alto, mide), y = FIN - alto - Math.max(0, (mide - alto) / 2);
   const fechas = enDos ? [f.fecha, f.entre] : [junto];
-  const corrido = medir("TINKAZO", { peso: 900, familia: "sans", espacio: 0.06 }) * 60 + 26;
-  const conDireccion = !f.empresa && corrido + medir(SITIO, DIRECCION) * 42 <= w;
+  const [dice, letra, que] = f.deQuien ? [f.deQuien, TITULO, "marca" as const] : [SITIO, DIRECCION, "direccion" as const], conDireccion = !f.empresa && !suNombre && corrido + medir(dice, letra) * 42 <= w;
   return {
     arriba,
     piezas: [
       l ? { tipo: "logo", ...l } : { tipo: "llama", x: MV, y: Math.round(FIN - Math.max(alto, 148)), lado: 148 },
       ...tinkazo(medir, x, Math.round(y + 50), 60, COLOR.crema, COLOR.rosa),
-      ...(conDireccion ? [suelto(medir, "direccion", SITIO, x + corrido, Math.round(y + 50), 42, DIRECCION, COLOR.crema)] : []),
-      ...fechas.map((texto, i) => suelto(medir, "fecha", texto, x, Math.round(y + 108 + i * OTRO_RENGLON), 40, CHICA, COLOR.apagado, w)),
+      ...(conDireccion ? [suelto(medir, que, dice, x + corrido, Math.round(y + 50), 42, letra, COLOR.crema)] : []),
+      ...(suNombre?.renglones ?? []).map((texto, i) => suelto(medir, "marca", texto, x, Math.round(y + 106 + i * OTRO_RENGLON), suNombre!.tam, TITULO, COLOR.crema, w)),
+      ...fechas.map((texto, i) => suelto(medir, "fecha", texto, x, Math.round(y + 108 + baja + i * OTRO_RENGLON), 40, CHICA, COLOR.apagado, w)),
     ],
   };
 }
@@ -582,6 +629,10 @@ function pieDeLaVertical(medir: Medidor, f: Foto): { arriba: number; piezas: Pie
 /** La foto para historias. Sin QR: la ve cualquiera, y quien la mira la tiene en su propia pantalla. */
 export function planVertical(medir: Medidor, f: Foto): Plan {
   const m: Medidas = { x: MV, w: LADO - 2 * MV, arriba: 60, nombre: 200, aire: 32, abajo: 40, escala: 1.4 };
+  if (f.tela) {
+    const sola = yaEnLaTela(f), pie = pieDeLaVertical(medir, sola), conTela = escenaConTela(medir, f, m, LADO, ALTO, { techo: 252, piso: pie.arriba - 40 }, encabezado(medir, sola, MV, LADO - 2 * MV, 256, 112), { y0: 254, ancho: 0.66, tope: 310, alcanza: 215, minimo: 120 });
+    if (conTela) return { w: LADO, h: ALTO, piezas: [...conTela, ...pie.piezas] };
+  }
   const abajo = pieDeLaVertical(medir, f), cabeza = encabezado(medir, f, MV, LADO - 2 * MV, 256, 112);
   return { w: LADO, h: ALTO, piezas: [...escenaEntera(medir, f, m, LADO, ALTO, { techo: 252, piso: abajo.arriba - 40 }, cabeza), ...abajo.piezas] };
 }

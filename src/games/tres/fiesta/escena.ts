@@ -6,6 +6,7 @@ import { aplicarPose, type Pose3D } from "../camara";
 import { DE_FIESTA, type ConFiesta, type MundoDeFiesta, type ObsequioDeFiesta } from "../fiesta";
 import { elegirMuneco } from "../gente/a-medida";
 import { ALTO, crearGente, guardarMoldes, piezasQueFaltan, posar, yaMoldeada, type Distancia, type Gente } from "../gente/gente";
+import { CENTRO } from "../gente/cabeza";
 import type { Cosa } from "../gente/utileria";
 import type { Postura } from "../gente/poses";
 import { PERSONA_DE_ANTES } from "../figuras";
@@ -16,7 +17,9 @@ import { lugarPorDefecto, type MedioDelMundo } from "./lugares";
 import { buscarAltura, HASTA_CUANTOS } from "./mirada";
 import { alcanza, aLasGradas, aparece, BAJO, brazosCerrados, dejaLoSuyo, escalonesDe, gestoDe, llegada, llegaQuienGana, luzDe, PASOS, pasoDeQuienGana, podiosDe, porFilaDe, SEPARA, separaDe, suave, subeLaTarima, subenLasGradas, tardaEnSubir, tomaDe, viaje, type Lugar, type Podio } from "./pasos";
 import type { Encuadre, EnPantalla, QuienFesteja } from "./puente";
-import { tribunaDe, type Tribuna } from "./tribuna";
+import type { Atras, CajaVista } from "./pancarta-lugar";
+import { pancartaAnotada, type Pancarta } from "./puesto-de-la-pancarta";
+import { tribunaDe, type Limite, type Tribuna } from "./tribuna";
 
 /**
  * La fiesta de quien ganó, en el mundo del juego (#773). Se mete en el cuadro del motor después de que el juego acomodó lo suyo: pone
@@ -94,6 +97,10 @@ const HACIA_ADENTRO = 7.7;
 /** Cuánto baja como mucho uno que tiene un hueco justo donde apoya. */
 const HUECO_DE_LA_MANO = 4;
 const DERECHO = new Quaternion();
+/** Cuánto gira como mucho la cámara con varias personas en el podio, o con una pancarta atrás. */
+const CASI_QUIETA = 0.07;
+/** Hasta dónde llega desde los pies el premio más alto de todos, sin el saltito: lo mide `pancarta.test.ts`. */
+export const techoDelPremio = (cuantos: number): number => (cuantos > 1 ? 75 : 78);
 /** Hasta dónde llega un gorro, desde los pies, y el aire que le queda arriba en la pantalla, en partes de su alto. */
 const GORRO = ALTO + 9, AIRE = 0.02;
 
@@ -147,6 +154,8 @@ interface Festeja {
   /** De qué lado de la pantalla tiene en alto el premio o, si no hay, lo suyo. */
   readonly lado: number;
   readonly tarima: Pieza | null;
+  /** Hasta dónde llega lo que lleva en la cabeza, desde sus pies. Cero si no lleva nada. */
+  readonly corona: number;
 }
 /**
  * Algo que falta armar. Si el golpe llega antes, las `luces` se hacen ahí, del `podio previo` se hace solo lo que toca, y la `gente`
@@ -175,6 +184,16 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
   const premios = new Map<Dibujo, Pieza[]>();
   let haces: ReturnType<typeof crearHaces> | null = null, papeles: ReturnType<typeof crearPapeles> | null = null, sol: ReturnType<typeof crearSol> | null = null, focos: ReturnType<typeof crearFocos> | null = null, brillos: ReturnType<typeof crearBrillos> | null = null, pisadas: ReturnType<typeof crearPisadas> | null = null, gradas: ReturnType<typeof crearGradas> | null = null;
   const tarimas: Pieza[] = [];
+  /** La pancarta de quien pone los premios, si el sorteo lleva su marca. Baja aparte: se toma apenas está, y nunca después del golpe. */
+  let pancarta: Pancarta | null = null;
+  const traerLaPancarta = (): void => {
+    const hace = pancarta ? null : pancartaAnotada();
+    if (!hace) return;
+    pancarta = guardar(hace());
+    grupo.add(pancarta.grupo);
+    adelante();
+    calienta();
+  };
 
   let mundo: MundoDeFiesta | null = null, quienes: Gente | null = null, festejan: Festeja[] = [], juegoEs = "", pendiente: readonly QuienFesteja[] | null = null, ganaron: readonly QuienFesteja[] = [], recien = false;
   /** El juego dijo su lugar, y dónde quedó la tarima. */
@@ -327,6 +346,19 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     bajan.set(cosa, baja);
     return baja;
   };
+  /** Hasta dónde llega lo de la cabeza desde donde se agarra. Un juego lo puede prestar adentro de su mundo, que va a otra escala: se mide contra la cosa misma. */
+  const alturaDe = (cosa: Object3D): number => {
+    const caja = new Box3(), suya = new Box3();
+    cosa.updateWorldMatrix(true, true);
+    const deVuelta = cosa.matrixWorld.clone().invert();
+    cosa.traverse((o) => {
+      const { geometry } = o as Mesh;
+      if (!geometry) return;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      caja.union(suya.copy(geometry.boundingBox as Box3).applyMatrix4(m.multiplyMatrices(deVuelta, o.matrixWorld)));
+    });
+    return caja.isEmpty() ? 0 : caja.max.y;
+  };
   /** Los muñecos del podio, con lo que lleva cada uno. */
   const vestirElPodio = (distancia: Distancia): void => {
     if (quienes) {
@@ -401,8 +433,10 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       }
       // Se mide apenas llega, vaya o no al piso: si el juego lo presta otra vez ya cuelga de una mano, y daba lo alto de esa mano.
       const enLaHabil = obsequio?.donde === "habil" ? { lado: elegirMuneco(quien.clave ?? HUECO).lado === "derecha" ? -1 : 1, alto: cuantoBaja(obsequio.cosa) } : null, alPiso = premio || obsequio?.seVa ? enLaHabil : null;
+      // Una pluma larga llega más arriba que el premio, y la pancarta empieza después.
+      const corona = era ? era.corona : pancarta && obsequio?.donde === "cabeza" ? CENTRO + alturaDe(obsequio.cosa) + 2 : 0;
       if (obsequio) obsequio.cosa.visible = false;
-      return { quien, podio, de, deOro, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, obsequio, alPiso, lado: premio ? DE_UN_LADO : (enLaHabil?.lado ?? DE_UN_LADO), tarima };
+      return { quien, podio, de, deOro, nuevo: era ? era.nuevo : !suyo && !desdeLaFiesta, premio, obsequio, alPiso, lado: premio ? DE_UN_LADO : (enLaHabil?.lado ?? DE_UN_LADO), tarima, corona };
     });
     // Con todo el detalle si sus piezas ya están. Si no, entran con menos y se cambian en los cuadros que siguen: el del golpe no espera.
     const suyas = festejan.map((f) => f.quien.clave ?? HUECO), detalle = mesa.ajustes.nivel !== "baja" && van.length <= DE_CERCA, ya = yaMoldeada(suyas, "cerca", vista.vestuario), otras = tareas.filter((t) => t.de !== "podio");
@@ -410,7 +444,8 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     tareas = [];
     if (detalle && !ya) anotar("podio", ...piezasQueFaltan(suyas, "cerca", vista.vestuario), () => vestirElPodio("cerca"));
     tareas.push(...otras);
-    tribuna = null;
+    // Otro podio es otra pantalla, con otro título: la pancarta se acomoda de nuevo.
+    tribuna = acomodada = null;
     focos?.poner(festejan.flatMap((f) => (f.tarima ? [{ ...f.podio, radio: solo ? 31 : 20.5 }] : [])));
   };
 
@@ -421,17 +456,28 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
   };
   /** Dónde se para cada quien en esta pantalla. Se vuelve a pensar solo si cambió la pantalla o el podio. */
   let tribuna: Tribuna | null = null, para = "", quedan: number[] = [];
+  /** Si en esta pantalla la pancarta entró. Y lo último que acomodó: cuando llega la gente, o el juego corre lo suyo, el lugar es el mismo y no se busca otra vez. */
+  let conTela = false, acomodada: { readonly cual: string; readonly tribuna: Tribuna } | null = null;
   const ultimas: number[] = [];
   const laTribuna = (e: Encuadre): Tribuna => {
     const { W, H, libre } = e, tapas = e.tapas ?? [], clave = [W, H, libre.w, libre.h, ...tapas.flatMap((x) => [x.w, x.h])].map(Math.round).join();
     if (tribuna && para === clave) return tribuna;
-    const ganaron = new Set(festejan.map((f) => f.quien.clave)), esc = mundo ? mundo.lugar.alto / ALTO : 1, { alto, ancho } = delPodio(), ventana = H / (libre.h * 0.97);
+    const ganaron = new Set(festejan.map((f) => f.quien.clave)), esc = mundo ? mundo.lugar.alto / ALTO : 1, { alto: solo, ancho } = delPodio(), ventana = H / (libre.h * 0.97), aspecto = (ventana * libre.w * 0.97) / H, conPremio = festejan.some((f) => f.premio);
     quedan = claves.map((_, i) => i).filter((i) => !ganaron.has(claves[i] ?? null));
-    tribuna = tribunaDe(quedan.length, {
-      base: alto, minimo: ancho, ventana, aspecto: (ventana * libre.w * 0.97) / H, tope: mundo?.ancho ? mundo.ancho / esc : Infinity,
-      elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, podio: festejan.map((f) => f.podio), conPremio: festejan.some((f) => f.premio),
+    const podio = festejan.map((f) => f.podio), pedir = (base: number, cajas?: (alto: number) => readonly CajaVista[], limite?: Limite): Tribuna => tribunaDe(quedan.length, {
+      base, minimo: ancho, ventana, aspecto, pancarta: cajas, limite, tope: mundo?.ancho ? mundo.ancho / esc : Infinity,
+      elevacion: mundo?.elevacion ?? DE_FIESTA.elevacion, podio, conPremio,
       esquinas: tapas.map((x) => ({ ancho: (x.w - libre.x) / libre.w, alto: (x.h - libre.y) / libre.h })),
     });
+    if (pancarta) {
+      const o = { base: Math.max(solo, ancho / aspecto), podio, techo: Math.max(...festejan.map((f) => f.podio.y + Math.max(conPremio ? techoDelPremio(festejan.length) : 67, f.corona))), elevacion: laDelMundo(), vuelta: Math.min(laVuelta(), CASI_QUIETA), gente: vista.conSuGente && !(vista.gradasConVarios && varios) ? losDelJuego() : null };
+      // De la gente alcanza con cuánta es y dónde está en total: con miles, escribir el lugar de cada quien era lo que más tardaba.
+      const { gente: suya, ...resto } = o, cual = JSON.stringify([clave, libre.x, libre.y, quedan.length, conPremio, (mundo?.ancho ?? 0) / esc, resto, suya && [suya.length, suya.reduce((q, p, i) => q + (p.x + 3 * p.y + 7 * p.z + 11 * p.tam) * (1 + (i % 17)), 0)]]);
+      if (acomodada?.cual !== cual) acomodada = { cual, tribuna: pancarta.acomodar(e, o, pedir) };
+      tribuna = acomodada.tribuna;
+      conTela = pancarta.enPantalla(tribuna.alto) !== null;
+      mundo?.conPancarta?.(conTela);
+    } else tribuna = pedir(solo);
     if (salen?.size) {
       const deX = (i: number): number => salen?.get(sonDe[i] as number)?.x ?? 0, enX = tribuna.lugares.map((l, j) => ({ j, x: l.x })).sort((a, b) => a.x - b.x || a.j - b.j), filas = [...quedan].sort((a, b) => deX(a) - deX(b) || a - b);
       enX.forEach(({ j }, m) => void (quedan[j] = filas[m] as number));
@@ -443,6 +489,14 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     return tribuna;
   };
 
+  /** Quienes no ganaron y siguen donde los tenía el juego, en las unidades del muñeco y desde la tarima. */
+  const losDelJuego = (): Atras[] => {
+    const esc = mundo ? mundo.lugar.alto / ALTO : 1;
+    return personas.flatMap((i) => {
+      const q = sacados.has(i) ? null : mundo?.gente?.donde(i), p = q && alPie(q.x, q.y, q.z);
+      return q && p ? [{ x: p.x, y: p.y, z: p.z, tam: q.alto / ALTO / esc }] : [];
+    });
+  };
   /** Los del juego pasan a la fiesta: cada quien sale de donde estaba, y el juego deja de dibujarlo. Una sola vez, cuando sus muñecos ya están. */
   const pasarALasGradas = (): void => {
     if (salen || !gente || !vista.conSuGente || !mundo) return;
@@ -545,7 +599,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       return { x, y, ancho: Math.abs(((cae(p.x + separa / 2, p).x + 1) / 2) * W - x) * 2 };
     });
   };
-  const suVuelta = (): number => Math.min(mundo?.vuelta ?? DE_FIESTA.vuelta, festejan.length > 1 ? 0.07 : Infinity);
+  const laVuelta = (): number => mundo?.vuelta ?? DE_FIESTA.vuelta, suVuelta = (): number => Math.min(laVuelta(), festejan.length > 1 || conTela ? CASI_QUIETA : Infinity);
   /** Desde qué altura mira la cámara: de `de` a `a`, desde esa hora. Se elige una vez por pantalla, con la gente donde la tenía el juego. */
   let altura = { de: 0, a: 0, desde: 0 }, alturaPara = "", busca: ReturnType<typeof buscarAltura> | null = null;
   const laDelMundo = (): number => mundo?.elevacion ?? DE_FIESTA.elevacion, seBusca = (): boolean => !!mundo?.buscaLaAltura && !!mundo.gente && festejan.length === 1;
@@ -558,13 +612,10 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
     if (!seBusca()) return;
     const cosa = laTribuna(e), nueva = alturaPara !== para, yaMismo = t >= DE_UNA_S;
     if (nueva) {
-      const ahora = alturaPara ? alturaEn(t) : laDelMundo(), esc = mundo!.lugar.alto / ALTO, gente = personas.length > HASTA_CUANTOS ? [] : personas.flatMap((i) => {
-        const q = sacados.has(i) ? null : mundo!.gente!.donde(i), p = q && alPie(q.x, q.y, q.z);
-        return q && p ? [{ x: p.x, y: p.y, z: p.z, tam: q.alto / ALTO / esc }] : [];
-      });
+      const ahora = alturaPara ? alturaEn(t) : laDelMundo(), gente = personas.length > HASTA_CUANTOS ? [] : losDelJuego();
       alturaPara = para;
       altura = { de: ahora, a: ahora, desde: t };
-      busca = buscarAltura(laDelMundo(), gente, e, cosa, suVuelta(), festejan[0]?.premio != null);
+      busca = buscarAltura(laDelMundo(), gente, e, cosa, suVuelta(), festejan[0]?.premio != null, pancarta?.enPantalla(cosa.alto));
       if (!yaMismo) return;
     }
     while (busca) {
@@ -587,7 +638,10 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       // en los cuadros que siguen. La más liviana que se estaba armando ya no: queda la que hay.
       const faltan = tareas;
       tareas = faltan.filter((t) => t.de === "piezas" || (t.de === "gente" && !gente));
-      sinAzarDeTres(() => faltan.forEach((t) => void (t.de === "luces" && t.hace())));
+      sinAzarDeTres(() => {
+        faltan.forEach((t) => void (t.de === "luces" && t.hace()));
+        traerLaPancarta();
+      });
       sinRatosLibres();
       calentar = 0;
       recien = true;
@@ -607,6 +661,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       armo = false;
       if (!mundo && !pendiente && preparada) {
         if (deNivel !== mesa.ajustes.nivel) laGente();
+        sinAzarDeTres(traerLaPancarta);
         if (tareas.length) armarUnPoco();
       }
       if (calentar) {
@@ -622,7 +677,7 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
         const ganan = (ganaron = pendiente as readonly QuienFesteja[]);
         armo = true;
         if (!mundo) {
-          const suyo = vista.fiesta?.({ ganadores: ganan.map((g) => g.persona), retrato: esParada() }) ?? null;
+          const suyo = vista.fiesta?.({ ganadores: ganan.map((g) => g.persona), retrato: esParada(), ...(pancarta ? { pancarta: true } : {}) }) ?? null;
           loDijo = suyo !== null;
           mundo = suyo ?? lugarPorDefecto(juegoEs, medio);
           plantar();
@@ -652,6 +707,12 @@ export function crearFiesta(mesa: Mesa, vista: ConFiesta): FiestaDelMundo {
       buscarla(t, en);
       const toma = camaraDe(t, en);
       ponerAQuienGana(ponerLaGente(en));
+      const alta = festejan.length > 1 ? 20 : 11, radio = festejan.length > 1 ? 20.5 : 31;
+      pancarta?.pintar(t, {
+        alto: laTribuna(en).alto, elevacion: seBusca() ? altura.a : laDelMundo(), quieta: mesa.ajustes.nivel === "minima",
+        // La placa va en el frente de quien está al medio, o de los dos del medio.
+        tarimas: festejan.flatMap(({ podio: p, tarima }) => (tarima && !p.z && Math.abs(p.x) < separa * 0.75 ? [{ x: p.x, y: tarima.malla.position.y + alta, z: p.z, radio, alto: alta }] : [])),
+      });
       const entra = suave(Math.min(1, Math.max(0, (t - 0.1) / 0.9)));
       haces?.pintar(t, mundo.sinHaces ? 0 : entra, mundo.sinHaces ? 0 : n().haces);
       if (mundo.cae === "mistura") papeles?.pintar(t, Math.min(560, laTribuna(en).ancho * 1.25), n().papeles);

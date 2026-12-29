@@ -21,8 +21,11 @@ export interface Plato {
   readonly medida: Medida;
   /** Con qué ropa va la gente, si el juego del sorteo viste a todos: así quien ganó es el mismo que corrió. */
   readonly vestuario?: Vestuario | undefined;
-  /** Dibuja una escena entera en el lienzo del video, con su resplandor (`brillo`, de 0 a 1). */
-  pintar(c: Pincel, escena: Scene, camara: PerspectiveCamera, brillo?: number): void;
+  /**
+   * Dibuja una escena entera en el lienzo del video, con su resplandor (`brillo`, de 0 a 1). `aSalvo`, las puntas de algo que va con sus
+   * propios colores, como el logo de una marca: ahí no llegan el resplandor ni los bordes oscuros.
+   */
+  pintar(c: Pincel, escena: Scene, camara: PerspectiveCamera, brillo?: number, aSalvo?: readonly (readonly [number, number])[] | null): void;
   /** Para el aparato que no llega: sin sombras y con menos puntos. */
   aliviar(): void;
   /** Este mismo plató para una sola escena: lo que ella guarda se suelta con el suyo, sin esperar a que termine el video. */
@@ -83,7 +86,7 @@ export function abrirPlato(medida: Medida, vestuario?: Vestuario): Plato {
   };
   const comun: Pick<Plato, "medida" | "vestuario" | "pintar" | "aliviar"> = {
     medida, vestuario,
-    pintar(c, escena, camara, brillo = 0.5) {
+    pintar(c, escena, camara, brillo = 0.5, aSalvo = null) {
       // Con la placa ocupada el navegador puede soltar la escena: dibujaría en blanco sin decir nada.
       if (renderer.getContext().isContextLost()) throw new Error("la placa de video soltó la escena");
       if (aliviado) escena.traverse((o) => { if (o instanceof DirectionalLight) o.castShadow = false; });
@@ -91,9 +94,18 @@ export function abrirPlato(medida: Medida, vestuario?: Vestuario): Plato {
       camara.updateProjectionMatrix();
       renderer.render(escena, camara);
       c.drawImage(renderer.domElement, 0, 0, ancho, alto);
+      if (aSalvo) {
+        c.save();
+        c.beginPath();
+        c.rect(0, 0, ancho, alto);
+        aSalvo.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+        c.closePath();
+        c.clip("evenodd");
+      }
       if (brillo > 0) resplandor(c, renderer.domElement, luz, medida, brillo);
       c.imageSmoothingEnabled = true;
       c.drawImage(b, 0, 0, ancho, alto);
+      if (aSalvo) c.restore();
       c.imageSmoothingEnabled = false;
     },
     aliviar() {

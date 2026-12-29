@@ -597,7 +597,7 @@ export async function compartirSorteo(enlace: string, ganadores: string[], lang:
   const comprobante = await decodeProof(enlace.slice(enlace.indexOf("#")));
   const datos = datosDeComprobante(comprobante, enlace, ganadores);
   abrirSorteo({ ...datos, ...(logo ? { logo } : {}), ...(op.empresa ? { empresa: op.empresa } : {}), ...(op.ausentes ? { ausentes: op.ausentes } : {}) }, lang, {
-    video: (m) => m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }),
+    video: (m) => m.conLaMarca(m.videosDelComprobante(comprobante, ganadores, { evento: op.evento ?? "", ...comoSeLee(comprobante.names, modoVariasDelEnlace(enlace)) }), op.empresa ? op.empresa.logo && { t: op.empresa.logo.tipo, b: op.empresa.logo.datos } : logo),
     ...(op.alAbrir ? { alAbrir: op.alAbrir } : {}),
   });
 }
@@ -777,7 +777,7 @@ export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[]
     {
       titulo: cad(lang, "histGrupoCompartir"),
       ...(alAbrir ? { alAbrir } : {}),
-      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn())), alAbrir),
+      video: conVideo((m) => m.conLaMarca(m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn())), logo), alAbrir),
       preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo, ...abierto }), lang),
       alCompartir: () => contar("share", { channel: "event" }),
     },

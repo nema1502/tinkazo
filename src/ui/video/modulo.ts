@@ -6,7 +6,7 @@ import type { VideoPosible } from "./datos";
 import { montarElVideo } from "./panel";
 import { sePuede } from "./se-puede";
 
-export { videosDe, videosDelComprobante, videosDelEvento, type VideoPosible } from "./datos";
+export { conLaMarca, videosDe, videosDelComprobante, videosDelEvento, type VideoPosible } from "./datos";
 export { JUNTOS, loJugado } from "./lo-jugado";
 
 /** Lo que suma Foto o Video a la pantalla de compartir, o `null` si no hay video de este sorteo o el aparato no puede. */

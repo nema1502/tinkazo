@@ -13,10 +13,11 @@ import type { Dibujo } from "../premios-vivos/dibujos";
 import { CAE_PARADO, caeEn, DURA, LISTA_EN, NOMBRE_EN, PULSO, QR_EN, REMATE_EN, TOMAS_DEL_PODIO } from "./compas";
 import { armarPersona, armarPremio } from "./cuerpos";
 import { nombresParaGanar, RENGLON, type Acomodado } from "./letra";
+import type { MarcaDelVideo, TomaDeLaMarca } from "./pancarta";
 import { conCuerpo, etiqueta, golpeDeLetra, nombreQueCae, pega } from "./letrero";
 import { azar, COLOR, entre01, escribir, lienzoNuevo, llamita, marca, medidor, medirLugar, mezcla, parrafo, ponerPremio, premioSuelto, suave } from "./lienzo";
 import { ponerMuneco } from "./munecos";
-import { armarArena, armarGente, armarGolpe, armarPapelitos, encuadrar, temblor, type LugarDeLaGente, type Plato } from "./plato";
+import { armarArena, armarGente, armarGolpe, armarPapelitos, encuadrar, temblor, type Encuadre, type LugarDeLaGente, type Plato } from "./plato";
 import { TEXTOS_DEL_VIDEO } from "./textos";
 import type { Escena, Pincel, SorteoDelVideo } from "./tipos";
 
@@ -27,6 +28,8 @@ export const LADO_DEL_QR = 372;
 /** Lo que mide el premio que alza cada uno, y lo que ocupa quien ganó con los brazos y su premio en alto. */
 const LADO_DEL_SUYO = 27;
 const OCUPA = { ancho: 66, alto: 94 };
+/** Hasta dónde llega el premio en alto, también cuando brinca. */
+const CON_SU_PREMIO = 86;
 /** Con qué nombre se encuentra a quien ganó en la escena. */
 export const GANO = "gano";
 /** Dónde se para cada uno: el escalón y su altura. */
@@ -96,7 +99,7 @@ interface Cartas extends Zona {
   readonly enteros: boolean;
 }
 
-export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: HTMLCanvasElement | null, foto: HTMLCanvasElement): Escena {
+export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (Clave | null)[], dibujos: readonly Dibujo[], qr: HTMLCanvasElement | null, foto: HTMLCanvasElement, marcaSuya: MarcaDelVideo | null = null): Escena {
   const m = p.medida, vertical = m.alto > m.ancho, textos = TEXTOS_DEL_VIDEO[s.idioma], van = s.ganaron.slice(0, CABEN), uno = van.length === 1, camara = new PerspectiveCamera();
   const nombres = nombresParaGanar(s.participantes, van.map((g) => g.persona)), deMas = s.ganaron.length - van.length, tope = m.alto - m.abajo;
   const arena = armarArena(p, { cenit: "#1d0d33", medio: "#7a2a52", horizonte: "#ffb52e", piso: "#ffb52e", haces: [COLOR.amarillo, "#fff1c4", COLOR.naranja] });
@@ -156,6 +159,26 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
   const publico = armarGente(p, caras, lugares, s.ganaron.map((g) => g.persona)), papeles = armarPapelitos(p, 240), otros = armarPapelitos(p, 200), golpe = armarGolpe(p, COLOR.amarillo), pedazos = armarPedazos(p, foto);
   arena.escena.add(publico.grupo, papeles.malla, otros.malla, golpe.grupo, camara);
   camara.add(pedazos.malla);
+
+  /* La cámara, en cada toma. `k`, de 0 a 1: cuánto va de ella. */
+  const deUno: readonly ((k: number) => Encuadre)[] = [0, 1, 2].map((toma) => (k) => {
+    // Al cerrar en vertical, entero arriba del rótulo del sitio, y el premio que levanta termina antes del nombre.
+    const cierra = toma === 2, en = cierra ? (vertical ? { x: 0, y: m.arriba + 4, ancho: 326, alto: 374 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
+    // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
+    const otro = toma === 1, cerca = cierra ? 1 + 0.02 * k * (DURA.gana - QR_EN) : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
+    return { mira: [0, cierra ? 47 : 54, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 78) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, (k * (DURA.gana - QR_EN)) / 2) : otro ? mezcla(24, 12, k) : mezcla(LLEGA_DE, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)) };
+  });
+  const altoDelPodio = arriba + OCUPA.alto + 22, anchoDelPodio = derecha - izquierda + 92, dondeElPodio = vertical ? { x: 14, y: m.arriba + 130, ancho: m.ancho - 28, alto: tope - m.arriba - 170 } : { x: 60, y: 142, ancho: m.ancho - 120, alto: 440 };
+  // En cada corte se mira de otro lado, y con una fila larga gira menos: la punta no se sale.
+  const deVarios: readonly ((k: number) => Encuadre)[] = MIRAN.map(({ gira, sube, lente, cae }) => (k) => {
+    const abre = Math.min(1, 200 / anchoDelPodio);
+    return { mira: [(izquierda + derecha) / 2, altoDelPodio / 2, 0], ancho: anchoDelPodio, alto: altoDelPodio, en: dondeElPodio, lente, gira: mezcla(gira[0], gira[1], k) * abre, sube: mezcla(sube[0], sube[1], k), cae };
+  });
+  /** La pancarta de quien pone los premios, atrás de todos. Con una persona no llega a su nombre, que en acostado y al cerrar va al costado. */
+  const marcaPuesta = marcaSuya?.plantar(p, uno
+    ? { techo: CON_SU_PREMIO, z: 0, alta: 20, tomas: deUno.map((encuadre, i): TomaDeLaMarca => ({ encuadre, de: i ? 0 : 0.4, x0: 0, x1: i === 2 ? (vertical ? 342 : 408) : vertical ? m.ancho : 590, y0: vertical ? m.arriba : m.arriba - 20 })) }
+    : { techo: arriba + CON_SU_PREMIO, z: Math.min(...escalones.map((e) => e.z)), alta: Math.min(58, 0.34 * anchoDelPodio), tomas: deVarios.map((encuadre, i): TomaDeLaMarca => ({ encuadre, de: i ? 0 : 0.6, x0: 0, x1: m.ancho, y0: dondeElPodio.y - 4 })) }) ?? null;
+  if (marcaPuesta) arena.escena.add(marcaPuesta.grupo);
 
   /** Comprobalo vos, el QR y si fue Oficial o Prueba, en una tarjeta blanca que pega en el segundo 0 de `t`. */
   const comprobar = (c: Pincel, x: number, y: number, w: number, h: number, t: number): void => {
@@ -360,20 +383,13 @@ export function escenaDeQuienGano(s: SorteoDelVideo, p: Plato, caras: readonly (
       golpe.mover(0, uno ? 0 : 40, pegoAlCaer / 0.6);
       const nombre = t - NOMBRE_EN, [a, b] = temblor(pegoAlCaer, 7, 0.4), [a2, b2] = temblor(nombre, 5, 0.3), [a3, b3] = temblor(d, 4, 0.25), [a4, b4] = temblor(remata, 5, 0.3), tiembla = [a + a2 + a3 + a4, b + b2 + b3 + b4] as const;
       let px = 1;
-      if (uno) {
-        // Al cerrar en vertical, entero arriba del rótulo del sitio, y el premio que levanta termina antes del nombre.
-        const en = cierra ? (vertical ? { x: 0, y: m.arriba + 4, ancho: 326, alto: 374 } : { x: 10, y: 90, ancho: 380, alto: 600 }) : vertical ? { x: 40, y: m.arriba + 14, ancho: 640, alto: 500 } : { x: 30, y: 70, ancho: 540, alto: 590 };
-        // El plano nunca se queda quieto: se acerca, y a mitad de camino cambia de costado.
-        const otro = t >= 4 * PULSO, k = otro ? (t - 4 * PULSO) / (2 * PULSO) : t / (4 * PULSO), cerca = cierra ? 1 + 0.02 * d : otro ? mezcla(1.02, 1.09, k) : mezcla(0.88, 1, suave(k));
-        px = encuadrar(camara, m, { mira: [0, cierra ? 47 : 54, 0], ancho: OCUPA.ancho / cerca, alto: (cierra ? OCUPA.alto : 78) / cerca, en, lente: cierra ? 34 : 42, gira: cierra ? mezcla(8, 16, d / 2) : otro ? mezcla(24, 12, k) : mezcla(LLEGA_DE, -6, suave(k)), sube: cierra ? 5 : otro ? 3 : mezcla(-3, 6, k), cae: cierra ? 0 : otro ? 3 : mezcla(-5, 0, suave(k)), tiembla });
-      } else {
-        const alto = arriba + OCUPA.alto + 22, w = derecha - izquierda + 92, en = vertical ? { x: 14, y: m.arriba + 130, ancho: m.ancho - 28, alto: tope - m.arriba - 170 } : { x: 60, y: 142, ancho: m.ancho - 120, alto: 440 };
-        // En cada corte se mira de otro lado, y con una fila larga gira menos: la punta no se sale.
-        const toma = Math.max(0, TOMAS_DEL_PODIO.filter((desde) => t >= desde - 1e-6).length - 1), desde = TOMAS_DEL_PODIO[toma] ?? 0, k = (t - desde) / ((TOMAS_DEL_PODIO[toma + 1] ?? QR_EN) - desde), { gira, sube, lente, cae } = MIRAN[toma] ?? MIRAN[0], abre = Math.min(1, 200 / w);
-        px = encuadrar(camara, m, { mira: [(izquierda + derecha) / 2, alto / 2, 0], ancho: w, alto, en, lente, gira: mezcla(gira[0], gira[1], k) * abre, sube: mezcla(sube[0], sube[1], k), cae, tiembla });
-      }
+      // Con una marca, la cámara se aleja lo justo mientras baja la pancarta. En el golpe es la de siempre.
+      const toma = uno ? (cierra ? 2 : t >= 4 * PULSO ? 1 : 0) : Math.max(0, TOMAS_DEL_PODIO.filter((desde) => t >= desde - 1e-6).length - 1), desde = uno ? ([0, 4 * PULSO, QR_EN][toma] ?? 0) : (TOMAS_DEL_PODIO[toma] ?? 0);
+      const hasta = uno ? ([4 * PULSO, QR_EN, DURA.gana][toma] ?? 0) : (TOMAS_DEL_PODIO[toma + 1] ?? QR_EN), mirar = (uno ? deUno : deVarios)[toma] ?? (uno ? deUno : deVarios)[0]!, encuadre = { ...mirar((t - desde) / (hasta - desde)), tiembla };
+      marcaPuesta?.mover(uno ? t : t + 0.2, toma);
+      px = encuadrar(camara, m, marcaPuesta ? marcaPuesta.con(toma, encuadre, uno ? suave(entre01((t - 0.3) / 0.6)) : 1) : encuadre);
       pedazos.mover(t, camara);
-      p.pintar(c, arena.escena, camara, 0.42);
+      p.pintar(c, arena.escena, camara, 0.42, marcaPuesta?.puntas(camara));
       if (!uno && (cierra || (t >= LISTA_EN && listaDeAntes(c)))) {
         // El podio queda atrás, a oscuras: ahora se leen las cartas.
         c.fillStyle = "rgba(29,13,51,.72)";

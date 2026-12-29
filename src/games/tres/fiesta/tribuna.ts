@@ -1,4 +1,5 @@
 import { hash } from "../ids";
+import type { CajaVista } from "./pancarta-lugar";
 import { ALTO_DE_ALGUIEN, BAJO, FOV, type Lugar, type Podio } from "./pasos";
 
 /**
@@ -31,24 +32,26 @@ export interface Tribuna {
   readonly ancho: number;
 }
 
-/** Lo que mide alguien de su talla: medio ancho con el gorro, desde dónde y hasta dónde va su cara, y hasta dónde llega el gorro. */
-const LADO = 16.5, CARA = [30, 55] as const, MEDIA_CARA = 11, GORRO = 58;
+/** Lo que mide alguien de su talla: medio ancho con el gorro, desde dónde y hasta dónde va su cara, y hasta dónde llegan el gorro y las manos en alto. */
+const LADO = 16.5, CARA = [30, 55] as const, MEDIA_CARA = 11, GORRO = 58, MANOS = 72;
 /** Lo que ocupa quien ganó con los brazos en alto, y de dónde a dónde va su premio, al costado de su cabeza. Con varias personas en el podio se cuenta hasta donde llega la moneda: le tapaba la cara a quien estaba al lado. */
 const BRAZOS = 25, PREMIO = { de: 14, a: 40, conVarios: 53 } as const;
 /** Lo que pierde un reparto que deja a uno, dos o tres solos en lo alto, detrás de quien ganó: si hay otro casi igual de grande, va ese. Siendo pocos es lo normal. */
 const PENA = 0.97;
 /** Cuánto hay de una fila a la de atrás. */
 const FONDO = 27;
+/** El hueco a cada lado de un palo de la pancarta. */
+const JUNTO_AL_PALO = 2.8;
 
 const suma = (de: number, hasta: number, paso: number): number[] => Array.from({ length: Math.max(0, Math.floor((hasta - de) / paso + 1e-6) + 1) }, (_, i) => de + i * paso);
 
 /** Los lugares para `n` con una talla y una distancia de cámara, o `null` si no entran. */
-function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquinas = [] }: Pedido): (Tribuna & { readonly solos: boolean }) | null {
+function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope, elevacion, podio, conPremio, esquinas = [], pancarta }: Pedido): (Tribuna & { readonly solos: boolean }) | null {
   // `lejos`, de la cámara a la tarima.
   const ancho = Math.min(alto * aspecto, tope), lejos = (alto * ventana) / (2 * Math.tan(FOV / 2)), medio = alto / 2 - BAJO, sube = Math.tan(elevacion), techo = alto - BAJO - 3;
   // Hasta dónde llegan los carteles de arriba a la izquierda, sobre el plano de la tarima. La cámara deja un 3 % de aire.
   const carteles = esquinas.filter((e) => e.ancho > 0 && e.alto > 0).map((e) => ({ x: ((e.ancho - 0.5) * alto * aspecto) / 0.97, y: medio + ((0.5 - e.alto) * alto) / 0.97 }));
-  const lugares: { x: number; y: number; z: number; giro: number; talla: number; fila: number }[] = [], gradas: Grada[] = [];
+  const tela = pancarta?.(alto) ?? [], lugares: { x: number; y: number; z: number; giro: number; talla: number; fila: number }[] = [], gradas: Grada[] = [];
   let visto = 0, solos = false;
   for (let fila = 0; lugares.length < n; fila++) {
     const z = -6 - fila * FONDO * talla, f = lejos / (lejos - z), t = talla * f;
@@ -56,7 +59,7 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     if (fila) visto += 28 * t;
     if (visto + GORRO * t > techo) return null;
     const cara = [visto + CARA[0] * t, visto + CARA[1] * t] as const, borde = ancho / 2 - LADO * t, cada = 2 * LADO * t;
-    const tapa = (x: number): boolean => carteles.some((c) => x - MEDIA_CARA * t < c.x && cara[1] > c.y) || podio.some((p) => {
+    const tapa = (x: number): boolean => carteles.some((c) => x - MEDIA_CARA * t < c.x && cara[1] > c.y) || (fila > 0 && tela.some((c) => x + MEDIA_CARA * t > c.x0 && x - MEDIA_CARA * t < c.x1 && cara[0] < c.y1 && visto + MANOS * t > c.y0)) || podio.some((p) => {
       const cruza = (izquierda: number, derecha: number, de: number, a: number): boolean => x - p.x > izquierda - MEDIA_CARA * t && x - p.x < derecha + MEDIA_CARA * t && cara[1] > de && cara[0] < a;
       return cruza(-BRAZOS, BRAZOS, 0, p.y + ALTO_DE_ALGUIEN + 9) || (conPremio && cruza(PREMIO.de, podio.length > 1 ? PREMIO.conVarios : PREMIO.a, p.y + 40, p.y + ALTO_DE_ALGUIEN + 18));
     });
@@ -90,14 +93,25 @@ function probar(n: number, talla: number, alto: number, { aspecto, ventana, tope
     if (y > 0) for (const lado of [-1, 0, 1]) {
       const suyos = van.filter((x) => (enMedio(x) ? 0 : Math.sign(x)) === lado).map((x) => x / f);
       if (!suyos.length) continue;
-      const de = Math.min(...suyos) - LADO * talla, a = Math.max(...suyos) + LADO * talla;
-      gradas.push({ x: (de + a) / 2, ancho: a - de, y, z: z - 1, fondo: FONDO * talla, grosor: lado || podio.some((p) => p.z) ? y : Math.min(y, 7) });
+      // Donde se clava un palo de la pancarta el escalón se corta, y nada atraviesa nada.
+      const clavados = tela.flatMap((c) => (c.palo && Math.abs(c.palo.z - z + 1) < (FONDO * talla) / 2 + 3 ? [c.palo.x] : [])).sort((x, q) => x - q);
+      let de = Math.min(...suyos) - LADO * talla;
+      const a = Math.max(...suyos) + LADO * talla, tablon = (hasta: number): void => {
+        if (hasta - de > 1) gradas.push({ x: (de + hasta) / 2, ancho: hasta - de, y, z: z - 1, fondo: FONDO * talla, grosor: lado || podio.some((p) => p.z) ? y : Math.min(y, 7) });
+      };
+      for (const x of clavados) if (x + JUNTO_AL_PALO > de && x - JUNTO_AL_PALO < a) {
+        tablon(x - JUNTO_AL_PALO);
+        de = x + JUNTO_AL_PALO;
+      }
+      tablon(a);
     }
     if (fila > 24) return null;
   }
   return { lugares, gradas, alto, ancho: alto * aspecto, solos };
 }
 
+/** `alto`, lo más que se puede ver de alto. `mide`, la talla más chica, en partes de lo que se ve de alto. */
+export interface Limite { readonly alto: number; readonly mide: number }
 export interface Pedido {
   /** Lo que se ve de alto con el podio solo. */
   readonly base: number;
@@ -112,14 +126,18 @@ export interface Pedido {
   readonly conPremio: boolean;
   /** Lo que cada cartel de la pantalla tapa arriba a la izquierda, en partes del lugar libre: ahí no va la cara de nadie. */
   readonly esquinas?: readonly { readonly ancho: number; readonly alto: number }[];
+  /** Con la pancarta de una marca (`pancarta.ts`), lo que tapan su tela y sus palos si se ve `alto`. La fila de adelante está antes que ella. */
+  readonly pancarta?: ((alto: number) => readonly CajaVista[]) | undefined;
+  /** Con la pancarta, hasta dónde se puede alejar la cámara y lo más chico que puede verse alguien. Lo que no cumple no se elige. */
+  readonly limite?: Limite | undefined;
   /** Lo que ocupa el podio a lo ancho. */
   readonly minimo: number;
 }
 
-/** La tribuna de `n` personas. */
+/** La tribuna de `n` personas. Si con ese límite no entran, sin ningún lugar. */
 export function tribunaDe(n: number, o: Pedido): Tribuna {
   let mejor: Tribuna | null = null, vale = -1;
-  for (let zoom = Math.max(1, o.minimo / (o.base * o.aspecto)); zoom < 3.2; zoom *= 1.06) for (let talla = 1; talla > 0.36; talla -= 0.05) {
+  for (let zoom = Math.max(1, o.minimo / (o.base * o.aspecto)); zoom < 3.2 && o.base * zoom <= (o.limite?.alto ?? Infinity); zoom *= 1.06) for (let talla = 1; talla > 0.36 && talla / (o.base * zoom) >= (o.limite?.mide ?? 0); talla -= 0.05) {
     const suya = talla ** 0.6 / zoom;
     if (suya <= vale) break;
     const t = probar(n, talla, o.base * zoom, o);
