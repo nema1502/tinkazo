@@ -71,6 +71,9 @@ export const FONDO_CARTEL = 18;
 /** Cuánto baja la sombra del marcador por debajo de su caja, en unidades `u` (`marcador-vista.ts`). */
 const SOMBRA_MARCADOR = 5;
 
+/** Hasta dónde baja el marcador QUEDAN con su sombra. La cinta del camino, al lado, llega un poco menos. */
+export const bajoDelMarcador = (p: Pantalla): number => p.top + (MARCADOR.y + SOMBRA_MARCADOR) * p.u + medidasMarcador(p.u).alto;
+
 /**
  * Dónde empieza el primer renglón del cartel de nombres (el de las tandas, a la izquierda, y el del corral), de modo
  * que su fondo quede **debajo** del marcador QUEDAN con su sombra y un poco de aire. Se mide del rectángulo del
@@ -78,8 +81,7 @@ const SOMBRA_MARCADOR = 5;
  */
 export function arribaDelCartel(p: Pantalla): number {
   const k = p.u;
-  const sombra = p.top + MARCADOR.y * k + medidasMarcador(k).alto + SOMBRA_MARCADOR * k;
-  return Math.max(hudDe(p).bajo + 10 * k, sombra + (3 + FONDO_CARTEL) * k);
+  return Math.max(hudDe(p).bajo + 10 * k, bajoDelMarcador(p) + (3 + FONDO_CARTEL) * k);
 }
 
 export interface Forma {

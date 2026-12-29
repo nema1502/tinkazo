@@ -56,7 +56,7 @@ body[data-mundo-vivo] :is(.mu-hoja, header) :focus-visible { outline: 3px solid 
 @supports (height: 1dvh) { .mu-capas { mask: linear-gradient(#000 calc(60dvh + var(--sube, 0px)), transparent calc(71dvh + var(--sube, 0px))); } }
 .mu-capa, .mu-cam, .mu-luz, .mu-motas, .mu-capa .vit-marco, .mu-capa .vit-vivo { position: absolute; inset: 0; }
 .mu-capa { overflow: hidden; }
-.mu-capa img, .mu-capa canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mu-capa img, .mu-capa canvas, .mu-carta img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mu-capa .vit-vivo { opacity: 0; transition: opacity .42s ease-out; }
 .mu-capa .vit-vivo.listo { opacity: 1; }
 .mu-capa .vit-nombres { display: none; }
@@ -150,7 +150,7 @@ body[data-mundo-vivo] main #sec-participants #modo-botones .modo-op[aria-pressed
 .mu-escena:not([data-modo="sorteo"]) .mu-repisa { display: none; }
 .mu-premio { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; width: 86px; padding: 4px 1px 6px; border-radius: 16px; color: var(--mu-tinta); scroll-snap-align: center; }
 .mu-cosa { display: block; flex: none; }
-.mu-cosa > * { display: block; width: 100%; height: 100%; }
+.mu-cosa > *, .mu-vuelo > * { display: block; width: 100%; height: 100%; }
 .mu-premio .mu-cosa { width: 58px; height: 58px; animation: mu-flota 2.8s ease-in-out var(--pv-pausa, 0s) infinite; }
 @keyframes mu-flota { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: translateY(-9px) rotate(2.5deg); } }
 .mu-n { max-width: 100%; margin-top: 7px; padding: 1px 7px 2px; border-radius: 8px; background: var(--mu-vidrio); font-size: 16px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

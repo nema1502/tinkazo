@@ -20,7 +20,7 @@ import type { Motor3D } from "./motor";
 /** Hacia dónde miró cada muñeco la última vez que se lo posó, y con cuántas ganas. */
 const miradas = vi.hoisted(() => new Map<number, { mira: number[] | null; atento: number }>());
 /** Con qué pose se lo posó, y qué cara y qué cabeza le puso el juego encima. */
-const poses = vi.hoisted(() => new Map<number, { pose: string; cabeza: number; boca: number; ojos: number }>());
+const poses = vi.hoisted(() => new Map<number, { pose: string; cabeza: number; boca: number; ojos: number; arregla: string | undefined }>());
 const conSuCara = vi.hoisted(() => (pose: string, arregla?: (s: never) => void): { pose: string; cabeza: number; boca: number; ojos: number } => {
   const s = { pecho: [0, 0, 0], cabeza: [0, 0, 0], estira: 1, ojos: 0, boca: 0 };
   if (pose === "quieto") arregla?.(s as never);
@@ -28,7 +28,7 @@ const conSuCara = vi.hoisted(() => (pose: string, arregla?: (s: never) => void):
 });
 vi.mock("./gente/gente", async (original) => {
   const real = await original<typeof import("./gente/gente")>();
-  return { ...real, posar: (...a: Parameters<typeof real.posar>) => (poses.set(a[3] ?? 0, conSuCara(a[1], a[4]?.arregla as never)), miradas.set(a[3] ?? 0, { mira: a[4]?.mira ? [...a[4].mira] : null, atento: a[4]?.mira ? (a[4].atento ?? 1) : 0 }), real.posar(...a)) };
+  return { ...real, posar: (...a: Parameters<typeof real.posar>) => (poses.set(a[3] ?? 0, { ...conSuCara(a[1], a[4]?.arregla as never), arregla: a[4]?.arregla?.name }), miradas.set(a[3] ?? 0, { mira: a[4]?.mira ? [...a[4].mira] : null, atento: a[4]?.mira ? (a[4].atento ?? 1) : 0 }), real.posar(...a)) };
 });
 
 /**
@@ -103,7 +103,10 @@ describe("la bajada", () => {
 
   it("baja desde su flor hasta su lugar en la ronda sin saltos, sin hundirse, y la flor le queda de sombrero", () => {
     const { e, gente, flores, cuadro } = armar(12), g = e.geo, f = e.flores[4]!, lugar = rondaDe(g, 10)[0]!;
+    // Con la flor ya floja del todo: así está en el cuadro de antes de soltarse.
+    f.suelta = 1;
     cuadro();
+    Object.assign(f, { suelta: 0, solto: 0 });
     const sentado = gente.donde(4)!;
     let antes = sentado, flor = new Vector3().setFromMatrixPosition(flores[4]!);
     Object.assign(f, { px: lugar.x, py: lugar.y });
@@ -114,7 +117,8 @@ describe("la bajada", () => {
       cuadro();
       const q = gente.donde(4)!, p = new Vector3().setFromMatrixPosition(flores[4]!);
       expect(q.y, `a ${v.toFixed(2)}`).toBeGreaterThanOrEqual(-1e-6);
-      expect(q.y).toBeLessThanOrEqual(antes.y + 1e-6);
+      // Se achica un poco mientras baja: eso le levanta los pies menos de una décima de píxel.
+      expect(q.y).toBeLessThanOrEqual(antes.y + 0.002 * g.r);
       expect(Math.hypot(q.x - antes.x, q.y - antes.y, q.z - antes.z), `a ${v.toFixed(2)}`).toBeLessThan(0.45 * g.r);
       // El paso más largo es cuando la levanta con las manos: 0,56 con esta persona. Cambia un poco con el pelo y la pose de cada una.
       expect(p.distanceTo(flor), `la flor a ${v.toFixed(2)}`).toBeLessThan(0.6 * g.r);
@@ -126,6 +130,58 @@ describe("la bajada", () => {
     expect(antes.y).toBeCloseTo(0, 6);
     expect(flor.y).toBeGreaterThan(0.6 * antes.alto);
     expect(flor.y).toBeLessThan(1.3 * antes.alto);
+  });
+});
+
+describe("al soltarse", () => {
+  it("la persona y su flor siguen de donde estaban: el primer paso no es un salto", () => {
+    for (const p of PANTALLAS) for (const cuadros of [30, 60]) {
+      const { e, gente, flores, cuadro } = armar(24, "alta", [], p), g = e.geo, ls = rondaDe(g, 22);
+      for (const i of [0, 7, 15]) {
+        const f = e.flores[i]!, dura = 2.4;
+        Object.assign(f, { px: ls[i]!.x, py: ls[i]!.y });
+        /** A `hace` segundos de soltarse. Antes, con la flor floja del todo. */
+        const mirar = (hace: number): { quien: Vector3; flor: Vector3; frente: Vector3 } => {
+          Object.assign(f, { suelta: hace < 0 ? 1 : 0, solto: hace < 0 ? -1 : hace, cae: Math.max(0, hace / dura) });
+          e.t = 6 + hace;
+          cuadro();
+          const q = gente.donde(i)!, m = flores[i]!;
+          return { quien: new Vector3(q.x, q.y, q.z), flor: new Vector3().setFromMatrixPosition(m), frente: new Vector3().setFromMatrixColumn(m, 2).normalize() };
+        };
+        const antes = mirar(-0.5 / cuadros), justo = mirar(0.5 / cuadros), caso = `${p.w}, persona ${i}, a ${cuadros} cuadros`;
+        expect(justo.quien.distanceTo(antes.quien) / g.r, caso).toBeLessThan(0.2);
+        expect(justo.flor.distanceTo(antes.flor) / g.r, `${caso}: la flor`).toBeLessThan(0.2);
+        expect(justo.frente.angleTo(antes.frente), `${caso}: hacia dónde mira la flor`).toBeLessThan(0.25);
+        expect(poses.get(i)?.arregla, caso).toBe("delSusto");
+        Object.assign(f, { suelta: 0, solto: -1, cae: 0 });
+      }
+    }
+  });
+
+  it("quien llegó al final y no ganó baja después del golpe desde donde estaba sentada: ni salta ni pone cara de susto", () => {
+    for (const p of PANTALLAS) {
+      const { e, gente, flores, cuadro } = armar(24, "alta", [], p), g = e.geo, ls = rondaDe(g, 22);
+      Object.assign(e, { tQuedan0: 4, tPico: 5.95, ganador: 3 });
+      for (const i of [0, 7, 15]) {
+        const f = e.flores[i]!, caso = `${p.w}, persona ${i}`;
+        Object.assign(f, { px: ls[i]!.x, py: ls[i]!.y });
+        // Nunca se le aflojó la flor: no tiene hora de haberse soltado (`solto`).
+        const mirar = (hace: number): { quien: Vector3; flor: Vector3; frente: Vector3 } => {
+          f.cae = Math.max(0, hace / 1.15);
+          Object.assign(e, { t: 6 + hace, tau: 0.05 + hace });
+          cuadro();
+          const q = gente.donde(i)!, m = flores[i]!;
+          return { quien: new Vector3(q.x, q.y, q.z), flor: new Vector3().setFromMatrixPosition(m), frente: new Vector3().setFromMatrixColumn(m, 2).normalize() };
+        };
+        // Un instante antes y uno después: baja rápido, y en un cuadro entero ya anduvo un trecho.
+        const antes = mirar(-0.001), justo = mirar(0.001);
+        expect(justo.quien.distanceTo(antes.quien) / g.r, caso).toBeLessThan(0.05);
+        expect(justo.flor.distanceTo(antes.flor) / g.r, `${caso}: la flor`).toBeLessThan(0.05);
+        expect(justo.frente.angleTo(antes.frente), `${caso}: hacia dónde mira la flor`).toBeLessThan(0.05);
+        expect(poses.get(i)?.arregla, caso).not.toBe("delSusto");
+        f.cae = 0;
+      }
+    }
   });
 });
 
@@ -162,7 +218,7 @@ describe("quien baja no atraviesa a nadie", () => {
         const f = e.flores[i]!, chico = 0.82;
         Object.assign(f, { px: ls[i]!.x, py: ls[i]!.y });
         for (let v = 0.02; v < 1; v += 0.02) {
-          Object.assign(f, { cae: v, escala: 1 - (1 - chico) * v });
+          Object.assign(f, { cae: v, solto: v, escala: 1 - (1 - chico) * v });
           cuadro();
           const a = gente.donde(i)!;
           for (let j = 0; j < n; j++) if (j !== i) {
@@ -198,7 +254,7 @@ describe("quienes bajan a la vez no se cruzan", () => {
         const aire: number[] = [];
         for (let i = 0; i < n; i++) {
           const cae = Math.max(0, Math.min(1, (t - d.tCae[i]!) / d.durCaida[i]!)) || 0;
-          Object.assign(e.flores[i]!, { cae, suelo: cae >= 1, hace: cae >= 1 ? 3 : 0, escala: 1 + (escala - 1) * cae });
+          Object.assign(e.flores[i]!, { cae, solto: t >= d.tCae[i]! ? t - d.tCae[i]! : -1, suelo: cae >= 1, hace: cae >= 1 ? 3 : 0, escala: 1 + (escala - 1) * cae });
           if (cae > 0 && cae < 1) aire.push(i);
         }
         if (aire.length < 2) continue;

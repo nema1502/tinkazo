@@ -240,10 +240,16 @@ export interface Geometria3D {
   bordePista: { arriba: number; abajo: number };
   /** El alto de la llama más grande, en píxeles del mundo 2D: las vigas de los arcos van por encima. */
   altoLlama: number;
+  /** Cuánto se escala el dibujo de las que salen juntas (`carrera-bordes.ts`): a esa altura mira la cámara en la largada. */
+  escGrupo?: number;
   /** Cuánto se escala el dibujo de las que corren la recta: de ahí sale a qué altura va la cinta. */
   escRecta?: number;
   rotuloMeta: string;
   rotuloSalida: string;
+  /** Desde dónde se mira cuando largan, si no es la cámara del grupo: con pocas personas la recta empieza ahí mismo, y se la mira de más cerca. */
+  poseAlLargar?: Pose3D;
+  /** Hasta dónde llega lo que va escrito arriba, en píxeles de la pantalla: el letrero de la largada se apaga antes de quedar detrás. Sin decirlo, el borde. */
+  arribaHay?: number;
   /** Las vallas del salto, si la carrera las tiene. */
   vallas: Valla3D[];
   /** Las rocas y las matas del terreno, como lista (`carrera-rocas.ts`): el 3D pone una instancia por cada una. */
