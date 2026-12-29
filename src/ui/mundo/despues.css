@@ -56,19 +56,20 @@ body[data-mundo-sortea] .mu-nivel :is(.mu-flecha, .mu-abajo) { visibility: hidde
 body[data-mundo-sortea] :is(.mu-cuantas, .mu-detalles, #mesa-ficha-modo):disabled { opacity: .5; cursor: default; }
 
 /* ---------------------------------------------------------------- la escena */
-body[data-mundo-despues] .mu-hoja .mu-escena > .mu-repisa:not(.mu-salieron), body[data-mundo-vivo] .mu-hoja .mu-salieron[hidden] { display: none; }
+/* La fila de quienes salieron toma el lugar de los premios. Llega aparte (`al-llegar.ts`): si no está, los premios siguen a la vista. */
+body[data-mundo-despues] .mu-hoja .mu-escena > .mu-salieron ~ .mu-repisa, body[data-mundo-vivo] .mu-hoja .mu-salieron[hidden] { display: none; }
 body[data-mundo-salio] .mu-nivel :is(.mu-flecha, .mu-azar, .mu-abajo:has(> [hidden])) { display: none; }
 body[data-mundo-salio] .mu-escena[data-modo] > .mu-salieron { display: flex; }
-/* El micro del viaje, parado atrás de la fila. */
+/* El micro del viaje, parado atrás de la fila. También llega aparte: su lugar se abre solo si está. */
 .mu-publico { position: relative; --mu-fila: 84px; --mu-alza: .62; }
 .mu-micro { display: none; }
-body[data-mundo-despues]:not([data-mundo-salio]) .mu-publico { padding-top: calc(var(--mu-micro-alto, 200px) - var(--mu-fila) * (1 - var(--mu-alza))); }
+body[data-mundo-despues]:not([data-mundo-salio]) .mu-publico:has(> .mu-micro) { padding-top: calc(var(--mu-micro-alto, 200px) - var(--mu-fila) * (1 - var(--mu-alza))); }
 body[data-mundo-despues]:not([data-mundo-salio]) .mu-micro { display: block; position: absolute; z-index: 0; left: 50%; bottom: calc(var(--mu-fila) * var(--mu-alza)); width: calc(var(--u) * 128); height: calc(var(--u) * 77); margin-left: calc(var(--u) * -64); pointer-events: none; }
 .mu-micro .mi-micro { left: 0; bottom: 0; }
 .mu-micro .mi-brinco { animation-duration: 1.1s; }
 .mu-micro .mi-gira { animation: none; }
 :is(.mi-gente, .mi-asoma) > .fig.mu-retrato { inset: auto; left: -3%; bottom: -22%; }
-body[data-mundo-despues]:not([data-mundo-salio]) .mu-grupo { z-index: 1; height: var(--mu-fila); }
+body[data-mundo-despues]:not([data-mundo-salio]) :where(.mu-micro) ~ .mu-grupo { z-index: 1; height: var(--mu-fila); }
 
 /* A quién le tocó: la persona, en el amarillo de quien gana, con su premio en alto. Lo que falta salir flota como antes. */
 .mu-salieron { align-items: flex-end; gap: 6px; }

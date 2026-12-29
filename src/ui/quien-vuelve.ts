@@ -1,6 +1,6 @@
 import { boton, nodo, unCuadro } from "./mundo/piezas";
 import { cambioDesdeQueFalto, volvio } from "./mundo/noche";
-import { preguntarAca } from "./mundo/persona";
+import { preguntarAca } from "./mundo/preguntar-aca";
 import { crearVentana, type Ventana } from "./mundo/ventana";
 import { di } from "./quien-no-esta-textos";
 
