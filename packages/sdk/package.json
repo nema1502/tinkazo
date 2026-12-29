@@ -41,7 +41,9 @@
   "files": [
     "dist",
     "README.md",
-    "README.es.md"
+    "README.es.md",
+    "offline.md",
+    "offline.es.md"
   ],
   "scripts": {
     "build": "vite build && vite build --mode browser && vite build --mode offline && node types.mjs",
