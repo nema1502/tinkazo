@@ -128,6 +128,8 @@ describe("sealsOfAccount: el vigente y los anteriores", () => {
       [VIGENTE, "3", false, undefined],
       [ANTERIOR, "1", true, [7, 8]],
     ]);
+    // Con la hora en que se sorteó, que puede ser de otro día que el sello (#744).
+    expect(got?.raffles.map((r) => r.drawnAt)).toEqual([3_060, undefined, 1_060]);
     // Los ganadores se piden solo de lo que ya se sorteó y es de la cuenta.
     expect(pedidos.draws.get(VIGENTE)).toEqual([1]);
     expect(pedidos.draws.get(ANTERIOR)).toEqual([1]);

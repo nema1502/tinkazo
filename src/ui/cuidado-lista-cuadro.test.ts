@@ -315,7 +315,7 @@ describe("el apellido primero, con una coma", () => {
     expect(aviso()).toBe("");
     expect(cuidado()).toBe(PREGUNTA);
     boton("si").click();
-    expect(aviso()).toBe("Recuperamos la lista que tenías en esta pestaña.");
+    expect(aviso()).toBe("Recuperamos la lista que estabas armando.");
   });
 
   it("con un número antes de la coma, también se pregunta", async () => {
