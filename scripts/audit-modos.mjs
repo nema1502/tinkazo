@@ -631,7 +631,7 @@ async function casoA(browser, vista, tema, ctx) {
     check(`${quien}: estan los ${N_A} en orden`, res.filas === N_A && todos, res.nombres.join(" / "));
     const turnosBien = res.turnos.length === N_A && res.turnos.every((t, k) => new RegExp(`\\b${k + 1}\\b`).test(t));
     check(`${quien}: cada renglon dice su turno`, turnosBien, res.turnos.join(" / "));
-    check(`${quien}: existe Copiar el orden`, res.copiar.some((t) => /Copiar el orden|Copy the order/.test(t)), res.copiar.join(" / ") || "no esta");
+    check(`${quien}: existe Mandar el orden`, res.copiar.some((t) => /^(Mandar|Send)$/.test(t)), res.copiar.join(" / ") || "no esta");
     checkSinGanador(quien, await palabraProhibida(page));
     check(`${quien}: sin scroll horizontal en el resultado`, (await sinScrollX(page)) <= 1, `${await sinScrollX(page)}px`);
     await page.screenshot(join(outDir, `a-resultado-${vista.etiqueta}-${tema}.png`));
@@ -791,7 +791,7 @@ async function casoB(browser, vista, tema, ctx) {
     const res = await leerResultado(page);
     check(`${quien}: el titulo habla del orden de los turnos`, /El orden de los turnos|The turn order/.test(res.titulo), `"${res.titulo}"`);
     check(`${quien}: estan los cinco en orden`, res.filas === 5 && res.nombres.length === 5, res.nombres.join(" / "));
-    check(`${quien}: existe Copiar el orden`, res.copiar.some((t) => /Copiar el orden|Copy the order/.test(t)), res.copiar.join(" / ") || "no esta");
+    check(`${quien}: existe Mandar el orden`, res.copiar.some((t) => /^(Mandar|Send)$/.test(t)), res.copiar.join(" / ") || "no esta");
     checkSinGanador(quien, await palabraProhibida(page));
     check(`${quien}: sin scroll horizontal en el resultado`, (await sinScrollX(page)) <= 1, `${await sinScrollX(page)}px`);
     await page.screenshot(join(outDir, `b-resultado-${vista.etiqueta}-${tema}.png`));
