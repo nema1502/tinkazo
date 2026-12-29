@@ -31,6 +31,8 @@ export interface Dichos {
   cuantos(papelitos: number, hojas: number): string;
   tecla(papelitos: number): string;
   repetido(nombre: string, veces: number): string;
+  armando: string;
+  fallo: string;
   listo: string;
   archivo: string;
   vista(papelitos: number): string;
@@ -44,6 +46,8 @@ export const DICHOS: Record<"es" | "en", Dichos> = {
     cuantos: (n, h) => `${n} ${varias(n, "papelito", "papelitos")} en ${varias(h, "una hoja", `${h} hojas`)}`,
     tecla: (n) => (n ? `Bajar mis ${n} papelitos` : "Bajar papelitos en blanco"),
     repetido: (nombre, veces) => `${nombre} está ${veces} veces. Si son personas distintas, sumá el apellido.`,
+    armando: "Armando el PDF…",
+    fallo: "No se pudo armar el PDF. Probá de nuevo.",
     listo: "Listo. Abrí el archivo e imprimilo.",
     archivo: "papelitos.pdf",
     vista: (n) => (n ? `La primera hoja, con ${Math.min(n, POR_HOJA)} ${varias(n, "papelito", "papelitos")}` : "Una hoja de papelitos en blanco"),
@@ -53,6 +57,8 @@ export const DICHOS: Record<"es" | "en", Dichos> = {
     cuantos: (n, h) => `${n} ${varias(n, "slip", "slips")} on ${varias(h, "one sheet", `${h} sheets`)}`,
     tecla: (n) => (n ? `Get my ${n} slips` : "Get blank slips"),
     repetido: (nombre, veces) => `${nombre} is on the list ${veces} times. If they are different people, add a last name.`,
+    armando: "Preparing the PDF…",
+    fallo: "Could not prepare the PDF. Try again.",
     listo: "Done. Open the file and print it.",
     archivo: "name-slips.pdf",
     vista: (n) => (n ? `The first sheet, with ${Math.min(n, POR_HOJA)} ${varias(n, "slip", "slips")}` : "A sheet of blank slips"),
@@ -252,23 +258,33 @@ export function montar(raiz: HTMLElement, idioma: "es" | "en"): void {
   const estado = raiz.querySelector<HTMLElement>("[data-estado]");
   if (!cuadro || !lienzo || !tecla || !estado) return;
   let nombres: string[] = [];
+  let armando = false;
   tecla.download = dichos.archivo;
 
   const pintar = (): void => {
     nombres = nombresDe(cuadro.value);
     const dos = repetido(nombres);
     estado.textContent = nombres.length ? `${dichos.cuantos(nombres.length, hojasPara(nombres.length))}.${dos ? ` ${dichos.repetido(dos.nombre, dos.veces)}` : ""}` : "";
-    tecla.textContent = dichos.tecla(nombres.length);
+    if (!armando) tecla.textContent = dichos.tecla(nombres.length);
     dibujarHoja(lienzo, nombres, 0, dichos);
     lienzo.setAttribute("aria-label", dichos.vista(nombres.length));
   };
 
-  tecla.addEventListener("click", (e) => {
+  tecla.addEventListener("click", async (e) => {
+    if (armando) return e.preventDefault();
     // Sin nombres, la tecla es lo que dice el HTML: el PDF en blanco.
     if (!nombres.length) return;
     e.preventDefault();
-    void (async () => {
-      const archivo = new File([await pdfDe(nombres, dichos)], dichos.archivo, { type: "application/pdf" });
+    armando = true;
+    tecla.setAttribute("aria-disabled", "true");
+    tecla.textContent = dichos.armando;
+    try {
+      const hoja = document.createElement("canvas");
+      if (!hoja.getContext("2d")) {
+        estado.textContent = dichos.fallo;
+        return;
+      }
+      const archivo = new File([await pdfDe(nombres, dichos, hoja)], dichos.archivo, { type: "application/pdf" });
       // En el celular, la hoja de compartir: de ahí se imprime, se guarda o se manda a donde imprimen.
       if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [archivo] })) {
         try {
@@ -287,7 +303,13 @@ export function montar(raiz: HTMLElement, idioma: "es" | "en"): void {
       enlace.remove();
       window.setTimeout(() => URL.revokeObjectURL(enlace.href), 10_000);
       estado.textContent = dichos.listo;
-    })();
+    } catch {
+      estado.textContent = dichos.fallo;
+    } finally {
+      armando = false;
+      tecla.removeAttribute("aria-disabled");
+      tecla.textContent = dichos.tecla(nombres.length);
+    }
   });
   for (const a of document.querySelectorAll("a[data-a-la-herramienta]")) a.addEventListener("click", () => llevarALaHerramienta(nombres));
   cuadro.addEventListener("input", pintar);
