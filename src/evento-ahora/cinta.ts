@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import { PROPUESTA_LUMA } from "./luma";
 import { CAMBIO_EL_NOMBRE } from "../nombre/bandera";
 import { placaDe } from "../nombre/pieza";
 import "../nombre/nombre.css";
@@ -62,6 +63,7 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
     campo?.focus();
     campo?.select();
   };
+  let deLuma = "";
   const aceptar = (nombre: string, puesta: string): void => {
     if (!nombre.trim() || !sePuede()) return;
     if (eventoDeAhora()) renombrar(nombre);
@@ -83,7 +85,7 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
     return te(como === "naciendo" ? "naciendo" : como === "no" ? "elegirDir" : como === "red" ? "sinRed" : "juntos");
   };
   function pintar(): void {
-    const e = eventoDeAhora(), libre = sePuede(), propuesto = e ? "" : sugerir(getLang()), suyo = nombreDelEvento(app.frozen);
+    const e = eventoDeAhora(), libre = sePuede(), propuesto = e ? "" : deLuma || sugerir(getLang()), suyo = nombreDelEvento(app.frozen);
     // En un ejemplo no hay evento. Y sin nombre, entre el toque y lo que salió no aparece nada.
     lugar.hidden = sinEvento();
     const dice = JSON.stringify([e, libre, propuesto, comoVa(), e && enPausa(e), getLang(), suyo]);
@@ -157,7 +159,7 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
     campo.autocomplete = "off";
     campo.setAttribute("enterkeyhint", "done");
     const puesto = e ? "" : sugerir(getLang());
-    campo.value = e?.nombre ?? puesto;
+    campo.value = e?.nombre ?? (deLuma || puesto);
     /** El nombre que ya venía puesto trae la suya, que no es de nadie más. */
     const laPuesta = (): string => (puesto && campo.value.trim() === puesto ? direccionPuesta(puesto) : "");
     etiqueta.htmlFor = campo.id;
@@ -282,7 +284,14 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
 
   /* ---------------------------------------------------------------- al día */
   const en = { signal: fuera.signal };
-  document.addEventListener(CAMBIO_EL_EVENTO, pintar, en);
+  document.addEventListener(PROPUESTA_LUMA, (ev) => {
+    deLuma = eventoDeAhora() ? "" : (ev as CustomEvent<string>).detail;
+    pintar();
+  }, en);
+  document.addEventListener(CAMBIO_EL_EVENTO, () => {
+    if (eventoDeAhora()) deLuma = "";
+    pintar();
+  }, en);
   // La dirección también se cambia o se saca al compartir el evento desde Mis sorteos.
   document.addEventListener(CAMBIO_EL_NOMBRE, emparejar, en);
   let pedido = false;
@@ -298,6 +307,7 @@ export function montarCinta(lugar: HTMLElement, hoja: HTMLElement, ventanas: Ven
   /** La cuenta vuelve un rato después de abrir la página: ahí recién se sabe de quién es el evento, y lo que quedó sin llegar a su página llega. */
   function alDia(): void {
     if (cuenta !== laCuenta()) {
+      deLuma = "";
       cuenta = laCuenta();
       alAbrir();
     }

@@ -6,6 +6,7 @@ import { enEnsayo, enPractica, enStand, sinGrabar } from "../ensayo-modo";
 import { canonicalList } from "../protocol/canonical";
 import { MAX_WINNERS } from "../protocol/select";
 import { type Dict, T, getLang, onLangChange, t } from "../i18n";
+import { proponerEvento } from "../evento-ahora/luma";
 import { textoDelArchivo } from "./archivo-de-lista";
 import { dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
 import { conCeros, conTextoTrasLaComa, conVariasComas, moverCursor, muyCortos, nombresIguales, nombresSinJuntar, repetidosDeLaLista } from "./cuidado-lista";
@@ -1347,6 +1348,7 @@ function apply(r: ImportResult, otraVez = false): void {
   setListGuardando(r.names.join("\n"), false, otraVez);
   // Un archivo de Luma se reconoce aunque se haya subido o pegado por otro lado.
   anotarOrigen(r.source === "luma" ? "luma" : origenArchivo, true);
+  proponerEvento(r.source === "luma" ? imported?.table : undefined);
   showSummary();
   // `setList` calla los avisos: cuántos se sumaron y el de los invisibles van después.
   const partes = [...avisoDeSumados(), ...(r.invisibles ? [(L: Dict) => L.impInvisibles(r.invisibles)] : [])];
@@ -1814,6 +1816,7 @@ export function reponerBorrador(): void {
 }
 
 function hideSummary(): void {
+  if (lastResult?.source === "luma") proponerEvento();
   lastResult = null;
   $("csv-pick").style.display = "none";
 }
