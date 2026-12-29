@@ -100,8 +100,8 @@ export interface DepsDelRegistro {
   enlacePropio?: EquipoDelEnlace | null;
   /** Deja en la dirección de la página el enlace propio del equipo sin cuenta, o la del QR con `null`. */
   fijarEnlace?: (e: EquipoDelEnlace | null) => void;
-  /** Abre el menú de compartir del teléfono con el enlace propio del equipo. Sin menú de compartir, no está. */
-  compartir?: (e: EquipoDelEnlace) => void;
+  /** Manda el enlace propio del equipo e informa si solo se pudo copiar. */
+  compartir?: (e: EquipoDelEnlace) => void | Promise<import("../ui/mandar").Mandado>;
   /** El navegador para Abrir en el navegador desde una app. Sin esto, el de verdad. */
   abrir?: EntornoDeAbrir;
 }
@@ -731,8 +731,11 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     ver("cuenta");
     raiz.querySelector<HTMLElement>("#eqp-abrir-afuera")?.focus();
   });
-  q("eqp-compartir").addEventListener("click", () => {
-    if (cuenta && esCuentaPendiente(cuenta) && deps.sala) deps.compartir?.({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
+  q("eqp-compartir").addEventListener("click", async () => {
+    if (!cuenta || !esCuentaPendiente(cuenta) || !deps.sala || !deps.compartir) return;
+    const equipo = cuenta;
+    const salida = await deps.compartir({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
+    if (salida === "copy" && cuenta === equipo && vista === "estado") mensaje("eqpEnlaceCopiado", false);
   });
   q("eqp-form").addEventListener("submit", (e) => {
     e.preventDefault();
