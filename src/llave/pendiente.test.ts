@@ -3,7 +3,7 @@ import { StrKey } from "@stellar/stellar-sdk/base";
 import { describe, expect, it } from "vitest";
 import type { AlmacenLocal } from "./estado";
 import { MAX_PENDIENTES, VIDA_DEL_PENDIENTE_MS, VIDA_DE_LA_MARCA_MS, firmandoEnOtraPestana, guardarPendiente, idDeLaPestana, marcarFirmando, olvidarPendiente, otroPendienteVivo, pendienteDe, pendienteDeLaLista, soltarFirmando, soltarMarcasDeLaPestana, type SelloPendiente } from "./pendiente";
-import { hayAlgoSinResolver } from "./sin-resolver";
+import { hayAlgoSinResolver, olvidarLosDeLaRonda } from "./sin-resolver";
 
 const C = StrKey.encodeContract(createHash("sha256").update("pendiente:c").digest());
 const OTRA = StrKey.encodeContract(createHash("sha256").update("pendiente:otra").digest());
@@ -18,6 +18,14 @@ function almacen(): AlmacenLocal & { datos: Map<string, string> } {
 const sello = (o: Partial<SelloPendiente> = {}): SelloPendiente => ({ cuenta: C, huella: HUELLA, cantidad: 20, ganadores: 1, meta: "Premio", ronda: 100, nonce: "-5", vence: 2_000, func: "AAAA", auth: "BBBB", desde: T0, ...o });
 
 describe("el sello con la llave que pudo haber salido", () => {
+  it("si el sorteo se siguió desde Mis sorteos, se olvida el de esa lista y esa ronda, y ningún otro", () => {
+    const a = almacen(), DE_OTRA_LISTA = "cd".repeat(32);
+    for (const s of [sello(), sello({ nonce: "2", ronda: 200 }), sello({ nonce: "3", huella: DE_OTRA_LISTA })]) guardarPendiente("testnet", s, T0, a);
+    olvidarLosDeLaRonda("testnet", HUELLA, 100, a);
+    expect(pendienteDeLaLista("testnet", HUELLA, T0, a)?.ronda).toBe(200);
+    expect(pendienteDeLaLista("testnet", DE_OTRA_LISTA, T0, a)?.nonce).toBe("3");
+  });
+
   it("se guarda antes de mandar y lo encuentra el toque siguiente de esa cuenta y esa lista, por red", () => {
     const a = almacen();
     expect(guardarPendiente("testnet", sello(), T0, a)).toBe(true);
