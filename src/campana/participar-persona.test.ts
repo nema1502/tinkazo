@@ -8,6 +8,7 @@
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 import { fetchFalso, type Llamada, type Paso } from "../sala/fetch-falso";
 
 const CLAVE = "abcdefghijklmnopqrstuv";
@@ -141,6 +142,7 @@ async function asentar(ms = 0, vueltas = 6): Promise<void> {
     await new Promise<void>((resolver) => {
       esperaReal(resolver, 3);
     });
+    await todoQuieto();
     await vi.advanceTimersByTimeAsync(vuelta === 0 ? ms : 0);
   }
 }
