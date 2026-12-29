@@ -105,3 +105,15 @@ it("no comparte decisiones ni contenido cambiado entre armados de igual nombre",
   expect(features(check(entry, call))).toEqual(["Object.hasOwn"]);
   expect(features(check(entry, "AbortSignal.timeout(t)"))).toEqual(["AbortSignal.timeout"]);
 });
+
+it.each(["(0,Object.hasOwn)(obj,k)", "const O=Object; O.hasOwn(obj,k)"])("reconoce la llamada indirecta %s", code => {
+  expect(features(inspect(code))).toEqual(["Object.hasOwn"]);
+});
+
+it("sigue importScripts en un hilo clásico desde la carpeta del hilo", () => {
+  const rows = inspect('new Worker("/assets/hilo.js")', {
+    "assets/hilo.js": 'importScripts("./dep.js")',
+    "assets/dep.js": "Object.hasOwn(x,k)",
+  });
+  expect(rows).toEqual([expect.objectContaining({ file: "assets/dep.js", phase: "hilo", feature: "Object.hasOwn" })]);
+});

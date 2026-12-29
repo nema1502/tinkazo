@@ -103,7 +103,24 @@ export function analyze(source, file) {
   }
   const { program, errors } = parseSync("chunk.js", source, { preserveParens: false });
   if (errors.length) throw Error(`${file}: ${errors[0].message}`);
+  const scopes = [];
+  function resolve(obj) {
+    if (obj?.type !== "Identifier") return obj;
+    return scopes.findLast(s => s.has(obj.name))?.get(obj.name) ?? obj;
+  }
   function visit(n) {
+    const scope = n.type === "Program" || n.type === "BlockStatement" || n.type.includes("Function");
+    if (scope) scopes.push(new Map((n.params ?? []).map(p => [p.name, p])));
+    if (n.type === "VariableDeclarator" && n.id.type === "Identifier") {
+      const value = resolve(n.init);
+      scopes.at(-1).set(n.id.name, ["Object", "AbortSignal"].includes(value?.name) ? value : n.id);
+    }
+    if (n.type === "CallExpression" && (n.callee.name === "importScripts" || key(n.callee) === "importScripts")) {
+      for (const arg of n.arguments) {
+        const path = literal(arg);
+        if (typeof path === "string") edges.push({ path, worker: true });
+      }
+    }
     const parent = parents.at(-1);
     if (n.type === "ImportDeclaration" || n.type.startsWith("Export") && n.source || n.type === "ImportExpression") {
       const path = literal(n.source);
@@ -129,8 +146,9 @@ export function analyze(source, file) {
       // Ray.at de Three y otros métodos propios declarados en la misma clase.
       const own = key(n) === "at" && n.object.type === "ThisExpression" && parents.findLast(p => p.type === "ClassBody")
         ?.body.some(m => m.type === "MethodDefinition" && m.key.name === "at");
-      const feature = !own && method(n.object, key(n));
-      const call = parent.callee === n ? parent : null;
+      const feature = !own && method(resolve(n.object), key(n));
+      const sequence = parent.type === "SequenceExpression" && parent.expressions.at(-1) === n;
+      const call = parent.callee === n ? parent : sequence && parents.at(-2)?.callee === parent ? parents.at(-2) : null;
       const alias = parent.init === n || parent.right === n && parent.operator === "=" || ["call", "apply", "bind"].includes(key(parent));
       if (feature && (call || alias) && !guarded(n, call, parents)) {
         const outer = parents.at(-2);
@@ -140,7 +158,7 @@ export function analyze(source, file) {
     }
     if (n.type === "VariableDeclarator" && n.id.type === "ObjectPattern") {
       for (const p of n.id.properties) {
-        const feature = method(n.init, p.key?.name ?? literal(p.key));
+        const feature = method(resolve(n.init), p.key?.name ?? literal(p.key));
         if (feature) report(feature, p);
       }
     }
@@ -158,6 +176,7 @@ export function analyze(source, file) {
       else if (v?.type) visit(v);
     }
     parents.pop();
+    if (scope) scopes.pop();
   }
   visit(program);
   return { edges, uses, provision: installs(program.body.find(s => !s.directive)) };
