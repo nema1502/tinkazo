@@ -2,22 +2,26 @@
 /**
  * Smoke test del sitio con Chrome headless, sin dependencias.
  *
- * Uso:  node scripts/smoke.mjs <url> [--wait "<expresión JS>"] [--timeout 40000]
+ * Uso:  node scripts/smoke.mjs <url> [--wait "<expresión JS>"] [--selector | --escena] [--timeout 40000]
  *
  * Abre la URL, espera hasta que la expresión sea verdadera (por defecto: hay
  * una tarjeta de ganador) y luego imprime un resumen del DOM y los errores de
  * consola. Sale con código 1 si la condición no se cumple a tiempo o si hubo
- * excepciones no capturadas.
+ * excepciones o errores de consola. --escena exige el dibujo de ?demo=.
+ * --selector recorre todos los juegos desde la URL base, uno por vez.
  *
  * Para revisar un juego a fondo, usá `scripts/audit-game.mjs`.
  */
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { demos, erroresDeHumo, observarDibujo } from "./lib/humo.mjs";
 import { launch } from "./lib/browser.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
 const url = args.find((a) => !a.startsWith("--"));
 if (!url) {
-  console.error("uso: node scripts/smoke.mjs <url> [--wait <js>] [--timeout <ms>]");
+  console.error("uso: node scripts/smoke.mjs <url> [--wait <js>] [--selector | --escena] [--timeout <ms>]");
   process.exit(2);
 }
 const opt = (name, def) => {
@@ -27,9 +31,26 @@ const opt = (name, def) => {
 const waitExpr = opt("--wait", "document.querySelectorAll('.winner-name').length > 0");
 const timeoutMs = Number(opt("--timeout", "40000"));
 
+if (args.includes("--selector")) {
+  let fallos = 0;
+  for (const demo of demos(url)) {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), demo, "--escena", "--timeout", String(timeoutMs)], { stdio: "inherit" });
+    if (r.status !== 0) fallos++;
+  }
+  process.exit(fallos ? 1 : 0);
+}
+const juego = args.includes("--escena") ? new URL(url).searchParams.get("demo") : null;
+if (args.includes("--escena") && !juego) {
+  console.error("--escena requiere una URL con ?demo=<juego>");
+  process.exit(2);
+}
 const browser = await launch();
 try {
-  const page = await browser.open(url);
+  const page = await browser.open(juego ? "about:blank" : url);
+  if (juego) {
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${observarDibujo})()` });
+    await page.send("Page.navigate", { url });
+  }
   const { ok, elapsed } = await page.waitFor(waitExpr, timeoutMs);
   const summary = JSON.parse(
     await page.eval(`JSON.stringify({
@@ -45,17 +66,20 @@ try {
       email: document.getElementById('btn-email')?.getAttribute('href') || '',
     })`),
   );
-  console.log(`${ok ? "OK" : "TIMEOUT"} tras ${(elapsed / 1000).toFixed(1)} s · ${url}`);
+  const visto = juego ? await page.eval("window.__humoVisto || null") : null;
+  const errores = erroresDeHumo(juego, visto, page.consoleErrors, page.exceptions);
+  const bien = ok && errores.length === 0;
+  if (juego) console.log("  escena:", visto ?? "sin dibujo");
+  console.log(`${bien ? "OK" : ok ? "ERROR" : "TIMEOUT"} tras ${(elapsed / 1000).toFixed(1)} s · ${url}`);
   for (const [k, v] of Object.entries(summary)) {
     console.log(`  ${k}: ${Array.isArray(v) ? JSON.stringify(v) : String(v).slice(0, 160)}`);
   }
   if (page.exceptions.length) console.log("  excepciones:", page.exceptions.slice(0, 3));
   if (page.consoleErrors.length) console.log("  console.error:", page.consoleErrors.slice(0, 3));
-  const bien = ok && page.exceptions.length === 0;
   emitirJson({
     auditor: "smoke",
     objetivo: url,
-    checks: [{ name: "el sorteo termina y no hay excepciones", ok: bien, detail: ok ? page.exceptions.slice(0, 2).join(" | ") : `no terminó en ${timeoutMs / 1000} s` }],
+    checks: [{ name: "el sorteo termina sin errores y cumple la espera solicitada", ok: bien, detail: ok ? errores.slice(0, 2).join(" | ") : `no terminó en ${timeoutMs / 1000} s` }],
   });
   process.exitCode = bien ? 0 : 1;
 } finally {
