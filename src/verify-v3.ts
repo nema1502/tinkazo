@@ -121,6 +121,17 @@ function hacerLugar(): void {
   // El corto se pide cuando alguien va a mandarlo, y no al abrir la página: una sala entera mirando gastaría los del día.
   mandar.onpointerenter = mandar.onfocus = () => void acortar(elEnlace);
   $("v-buscar").oninput = buscarse;
+  const nombres = $("v-names");
+  window.addEventListener("beforeprint", () => {
+    if (!nombres.isConnected || vista.que !== "evento") return;
+    const aviso = nombres.querySelector("p.note");
+    if (!aviso) return;
+    // En papel no se puede buscar. Sin dibujar más caras ni revelar los datos de las filas privadas.
+    const resto = vista.c.recibo.lista.slice(NOMBRES_A_LA_VISTA);
+    const papel = nodo("p", {}, resto.map((n, i) => filaVisible(n, NOMBRES_A_LA_VISTA + i)).join(" · "));
+    aviso.replaceWith(papel);
+    window.addEventListener("afterprint", () => papel.replaceWith(aviso), { once: true });
+  });
 }
 
 function pintar(): void {
