@@ -1,4 +1,5 @@
 import { type EnlaceParaMandar, crearEnlaceDelQr } from "./campana-enlace-qr";
+import { ocultarPunteroQuieto } from "./puntero";
 import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
 import type { Lang } from "../idioma";
 import { caraDelPanel } from "../campana/cara-del-panel";
@@ -113,6 +114,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
   const volver = $<HTMLButtonElement>("cg-volver");
 
   let abierto = false;
+  let soltarPuntero: (() => void) | undefined;
   let volverA: HTMLElement | null = null;
   let pararTic: (() => void) | null = null;
   let ultimoTotal = -1;
@@ -238,6 +240,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     volverA = desde;
     ultimoTotal = -1;
     ultimoQr = "";
+    soltarPuntero = ocultarPunteroQuieto(capa);
     document.body.append(capa);
     // Se pide con el toque todavía fresco: después el navegador la niega. Sin ella, la capa ocupa la ventana igual.
     void deps.pantallaCompleta(capa);
@@ -257,6 +260,7 @@ export function crearPantallaGrande(deps: DepsDeLaGrande): PantallaGrande {
     abierto = false;
     // Fuera del DOM y no escondida: `.sala` en la página frena el paso de la cuenta y el scroll.
     capa.remove();
+    soltarPuntero?.();
     // La página de atrás deja de estar apagada ya (`lo-tapado.ts`): el foco vuelve a ella en este mismo instante.
     document.dispatchEvent(new Event("tinkazo:destapar"));
     enlaceQr.pintar(null);

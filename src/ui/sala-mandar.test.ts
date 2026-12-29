@@ -146,3 +146,24 @@ describe("la lista en grande se manda al grupo", () => {
     }
   });
 });
+
+it("el puntero se esconde a los cuatro segundos, vuelve al moverlo y se suelta al cerrar", async () => {
+  vi.useFakeTimers();
+  try {
+    const sala = await abrir();
+    const oculto = () => sala.classList.contains("sin-puntero");
+    expect(oculto()).toBe(false);
+    vi.advanceTimersByTime(4000);
+    expect(oculto()).toBe(true);
+    sala.dispatchEvent(new MouseEvent("pointermove"));
+    expect(oculto()).toBe(false);
+    vi.advanceTimersByTime(4000);
+    expect(oculto()).toBe(true);
+    sala.querySelector<HTMLButtonElement>("[data-cerrar]")!.click();
+    sala.dispatchEvent(new MouseEvent("pointermove"));
+    vi.advanceTimersByTime(4000);
+    expect(oculto()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

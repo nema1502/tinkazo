@@ -3155,6 +3155,10 @@
   .st-top > * { pointer-events: auto; }
   .st-actions { gap: 12px; transition: opacity 0.35s ease; }
   .st-actions button { min-height: 48px; font-size: clamp(16px, 2.7vh, 44px); padding: 8px 18px; }
+  @media (pointer: fine) {
+    .stadium:not(.st-vivo), .stadium:not(.st-vivo) *,
+    .sin-puntero, .sin-puntero * { cursor: none !important; }
+  }
   .stadium:not(.st-vivo) .st-actions { opacity: 0; pointer-events: none; }
   .stadium:not(.st-vivo) .st-actions:focus-within { opacity: 1; pointer-events: auto; }
   .commentary {

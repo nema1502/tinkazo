@@ -1,4 +1,5 @@
 import { conSalida, conSusEstilos } from "../carga-con-salida";
+import { ocultarPunteroQuieto } from "./puntero";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { listHash } from "../protocol/canonical";
@@ -121,6 +122,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `<button class="ghost mini" type="button" data-copiar data-ico="copiar">${esc(t("salaCopiarEnlace"))}</button></div></aside>` +
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
+  const soltarPuntero = ocultarPunteroQuieto(back);
   document.body.appendChild(back);
   // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
   // Con la huella con que se sellaría: la lista de una campaña de empresa no lleva el logo de la comunidad. Cuando el logo
@@ -146,6 +148,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     back.remove();
     document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
+    soltarPuntero();
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     mirador?.disconnect();
