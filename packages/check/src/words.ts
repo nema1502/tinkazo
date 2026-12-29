@@ -24,6 +24,7 @@ const es = {
   unreadable: {
     short: { title: "Falta la lista", text: "Este botón necesita el enlace entero del comprobante, y este es el corto. Abrilo en tinkazo.app." },
     event: { title: "Es de un evento con varios sorteos", text: "Este botón todavía no sabe mirar esos comprobantes. Abrilo en tinkazo.app." },
+    newer: { title: "Es de una versión más nueva", text: "Este botón no puede comprobar esa versión. Abrí el comprobante en tinkazo.app." },
     cut: { title: "No pude leer el comprobante", text: "El enlace está cortado o no es de Tinkazo. Avisale a quien hizo esta página." },
     old: { title: "Este navegador no puede mirar", text: "Es de una versión vieja. Probá con otro navegador." },
   },
@@ -74,6 +75,7 @@ const en: typeof es = {
   unreadable: {
     short: { title: "The list is missing", text: "This button needs the whole link of the receipt, and this is the short one. Open it at tinkazo.app." },
     event: { title: "It is from an event with several draws", text: "This button cannot look at those receipts yet. Open it at tinkazo.app." },
+    newer: { title: "This receipt uses a newer version", text: "This button cannot check that version. Open the receipt at tinkazo.app." },
     cut: { title: "I could not read the receipt", text: "The link was cut or is not from Tinkazo. Tell whoever made this page." },
     old: { title: "This browser cannot look", text: "It is an old version. Try another browser." },
   },

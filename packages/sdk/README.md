@@ -63,6 +63,8 @@ It is one file, so you can also copy it next to your page. The page has to come 
 | `tinkazo.earlier(people)` | Recent draws of this same list sealed with this package, from any account |
 | `Tinkazo.verify(receipt)` | Checks a receipt against the network. Needs no account. It takes the whole link, not the short one (`tinkazo.app/c/...`): open that one and copy the address of the page |
 
+`verify` reads full single-draw receipts (v1 and v2). For an unsupported format, check `receipt-unreadable` and `details.reason`: `short-link` needs the full address, `event` is a multi-draw event (v3), and `newer-version` needs a newer reader. Open the original receipt at tinkazo.app. The SDK reads the fragment locally, not the supplied host.
+
 `seal` also takes `alternates`, `order: true` for turns, `sameCanWinTwice` and `repeated`, for a name that is there twice (with `"once"`, the lower `entries` counts). Capital letters, accents, spaces and signs do not make another name: "Ana Paz" and "ana-paz." are the same one. To give someone more entries, pass `{ name: "Ana", entries: 3 }`, from 1 to 10: with more entries, a draw has one winner and no alternates, or `sameCanWinTwice: true`. Anything else inside a person is an error, so a typo does not change someone's chances.
 
 Every error has a stable `code`, a `message` and a `fix` that says what to do. None of them carries a name from your list. If the network fails once the seal was sent, the code is `seal-unconfirmed` and `details.transaction` lets you pick it up with `resume(transaction, { people })`, and with the same `repeated` if you passed one: do that before sealing again, or there will be two draws.

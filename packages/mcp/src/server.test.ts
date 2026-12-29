@@ -1675,6 +1675,20 @@ describe("check", () => {
     expect(await a.check(String(id))).toMatchObject({ status: "pending", what: "a mug for you" });
   });
 
+  it.each([3, 4])("conserva el error de check para un formato no admitido (v%s)", async (v) => {
+    const a = await m.abrir();
+    const { encodeFragment } = await import("../../../src/protocol/proof");
+    const code = await encodeFragment({ v, info: Array.from({ length: 50 }, (_, i) => i * i) });
+    expect(await a.check(`https://tinkazo.app/verificar.html#${code}`)).toMatchObject({
+      holds: false,
+      error: {
+        code: "receipt-unreadable",
+        message: "That is not a Tinkazo receipt, or it was cut.",
+        fix: "Copy the whole link, with everything that comes after the #.",
+      },
+    });
+  });
+
   it("con el enlace corto que comparte el sitio dice que hay que abrirlo, y no que está cortado ni que es un archivo de afuera", async () => {
     const a = await m.abrir();
     const corto = "tinkazo.app/c/Ab12Cd34#aaaaaaaaaaaaaaaaaaaaaa";

@@ -20,7 +20,7 @@ import { checkLanguage, describeDraw, reviewList, wholeNumber } from "./review";
 import { applyRule, readRule } from "./rule";
 import { signsAtOnce, throwawaySigner } from "./signers";
 import type { AppPeople, ConnectOptions, DrawOptions, DrawResult, EarlierDraw, FinishOptions, Network, SealOptions, SealedDraw, Signer, Ticket, Verification } from "./types";
-import { verifyReceipt } from "./verify";
+import { reviewReceipt } from "./verify";
 import { areTickets, fromTickets, openedOf, placed, whoIn, type Who } from "./who";
 
 /**
@@ -203,7 +203,7 @@ export class Tinkazo {
   static async verify(receipt: string, op?: { fetch?: typeof fetch }, internals: Internals = {}): Promise<Verification> {
     const options = given(op);
     onlyKnownOptions(options, ["fetch"], "verify()");
-    return verifyReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined);
+    return (await reviewReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined)).verification;
   }
 
   get network(): Network {
