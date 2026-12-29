@@ -64,6 +64,32 @@ afterEach(async () => {
 });
 
 describe("la cinta del evento", () => {
+  it("propone solo el título explícito y común de Luma sin pedir una dirección", async () => {
+    await montar();
+    const { proponerEvento } = await import("./luma");
+    const table = { columns: ["name", "event_name"], rows: [["Ana", "Feria Sur"], ["Leo", "Feria Sur"]] };
+    const nombre = () => $("#evento-cinta b")?.textContent;
+    const dia = nombre();
+    proponerEvento(table);
+    expect(nombre()).toBe("Feria Sur");
+    proponerEvento({ ...table, rows: [["Ana", "Feria Sur"], ["Leo", "Otro"]] });
+    expect(nombre()).toBe(dia);
+    proponerEvento({ ...table, columns: ["name", "email"] });
+    expect(nombre()).toBe(dia);
+    proponerEvento(table);
+    proponerEvento();
+    expect(nombre()).toBe(dia);
+    proponerEvento(table);
+    boton("Usar").click();
+    expect($<HTMLInputElement>("#evento-nombre")?.value).toBe("Feria Sur");
+    expect(s.pedidos).toEqual([]);
+    boton("Usar este nombre").click();
+    await pronto(() => expect($("#evento-cinta small")?.textContent).toContain(location.host));
+    proponerEvento({ ...table, rows: [["Ana", "Otro"]] });
+    expect(nombre()).toBe("Feria Sur");
+  });
+
+
   it("con los nombres apagados, o en el modo stand, no hay cinta", async () => {
     vi.stubEnv("VITE_NOMBRES", "");
     await montar();
