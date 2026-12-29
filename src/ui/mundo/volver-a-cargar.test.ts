@@ -45,6 +45,13 @@ describe("ofrecer volver a cargar", () => {
     expect(aviso()).toBeNull();
   });
 
+  it("si el aviso de que falta algo del sorteo ya está, no sale otro que ofrece lo mismo", async () => {
+    const { ofrecerVolverACargar } = await abrir();
+    document.body.innerHTML = '<div class="wallet-notice bad falta-una-parte"></div>';
+    await ofrecerVolverACargar(() => true);
+    expect(document.querySelectorAll(".wallet-notice")).toHaveLength(1);
+  });
+
   it("en inglés también", async () => {
     const { ofrecerVolverACargar, i18n } = await abrir();
     i18n.setLang("en");

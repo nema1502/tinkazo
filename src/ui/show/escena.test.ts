@@ -57,6 +57,14 @@ beforeEach(() => {
 });
 
 describe("la escena de quien ganó", () => {
+  it("sin sello lo pinta debajo del nombre, también en la pantalla de la sala", () => {
+    const entre = "Sin sello: no se puede comprobar.";
+    for (const [W, H] of [[1366, 768], [1920, 1080], [844, 390], [390, 844], [195, 422]] as const) {
+      const e = armarEscena(datos({ conQr: false, entre, sinSello: true }), W, H, medir), pasos = trazar(e, 3).filter((p) => p.startsWith("fillText("));
+      expect(pasos.some((p) => p.startsWith(`fillText(${entre},`)), `${W}x${H}`).toBe(true);
+    }
+  });
+
   it("la misma hora pinta lo mismo, en cualquier orden y sin mirar ningún reloj ni ningún azar", () => {
     const reloj = vi.spyOn(performance, "now"), fecha = vi.spyOn(Date, "now"), azar = vi.spyOn(Math, "random");
     const desde = { x: 900, y: 300, r: 40 }, horas = [0, 0.2, 0.5, 0.9, 1.25, 2, 7.77];

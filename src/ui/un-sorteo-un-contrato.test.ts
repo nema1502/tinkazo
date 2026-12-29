@@ -249,7 +249,6 @@ const SIN_SELLO = {
   renderHistory: veces(3, ["GAAA"]),
   // Sin contrato, cuántos ganaron lo lleva el comprobante.
   proofUrl: veces(3, [{ ...COMPROBANTE, sinSello: true, numWinners: 3 }]),
-  pintarQrDelComprobante: veces(3, [ENLACE]),
   contar: [
     ["share", { channel: "copy" }, null],
     ["share", { channel: "qr_big" }, null],

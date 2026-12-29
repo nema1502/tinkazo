@@ -5,7 +5,7 @@ import { alSalirDelMomento } from "../al-salir-del-momento";
 import { avisarQueFaltaUnaParte } from "../aviso-no-cargo";
 import { alCambiarElToqueDeSellar, seTocoSellar } from "../logo-a-tiempo";
 import { sorteoEnMarcha } from "../sorteo-en-marcha";
-import { laSalaMira } from "../tapa-la-sala";
+import { FALTA_UNA_PARTE, laSalaMira } from "../tapa-la-sala";
 import { hayToqueQueEspera } from "../toque-que-espera";
 import { tx } from "./textos";
 
@@ -26,8 +26,8 @@ export async function ofrecerVolverACargar(falta: () => boolean): Promise<void> 
   if (ocupada()) await new Promise<void>((listo) => alSalirDelMomento(ocupada, listo));
   const contesta = falta() && (await laPaginaContesta());
   mirando = false;
-  // Con una versión nueva publicada su cinta ya ofrece lo mismo.
-  if (!contesta || !falta() || ocupada() || document.getElementById(VERSION_NOTICE_ID)) return;
+  // Con una versión nueva publicada su cinta ya ofrece lo mismo, y si falta algo del sorteo, su aviso (`bajar-antes.ts`).
+  if (!contesta || !falta() || ocupada() || document.querySelector(`#${VERSION_NOTICE_ID}, .${FALTA_UNA_PARTE}`)) return;
   const aviso = avisarQueFaltaUnaParte(tx("faltaUnaParte"));
   if (!aviso) return;
   ofrecido = true;

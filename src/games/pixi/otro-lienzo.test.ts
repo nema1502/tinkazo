@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebGLRenderer } from "pixi.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { pasarAOtroLienzo } from "./otro-lienzo";
+import { CAMBIOS_DE_LIENZO, cuidarElLienzo, pasarAOtroLienzo } from "./otro-lienzo";
 
 describe("los nombres en otro lienzo, si la placa no vuelve", () => {
   let da: { isContextLost: () => boolean } | null = null;
@@ -56,6 +56,33 @@ describe("los nombres en otro lienzo, si la placa no vuelve", () => {
       viejo.dispatchEvent(new Event("webglcontextrestored"));
       expect(oye).toEqual(["volvió"]);
     }
+  });
+
+  it("si el nuevo también se queda sin placa en el mismo sorteo, pasa a otro más, y después de dos no insiste", () => {
+    const mirados = new Map<string, () => void>(), lienzo = (id: string): HTMLCanvasElement => Object.assign(document.createElement("canvas"), { id });
+    let van = 0;
+    const soltar = cuidarElLienzo(lienzo("0"), () => lienzo(String(++van)), (de, alPerder) => {
+      mirados.set(de.id, alPerder);
+      return () => void mirados.delete(de.id);
+    });
+    for (let i = 0; i < CAMBIOS_DE_LIENZO; i++) {
+      mirados.get(String(i))!();
+      // Siempre se mira uno solo, el que está en la página.
+      expect([...mirados.keys()]).toEqual([String(i + 1)]);
+    }
+    mirados.get("2")!();
+    expect(van).toBe(CAMBIOS_DE_LIENZO);
+    soltar();
+    expect(mirados.size).toBe(0);
+  });
+
+  it("si no hay otro lienzo, el de siempre se sigue mirando", () => {
+    let perder = (): void => undefined, soltados = 0;
+    const cambiar = vi.fn(() => null);
+    cuidarElLienzo(document.createElement("canvas"), cambiar, (_, alPerder) => ((perder = alPerder), () => void soltados++));
+    perder();
+    perder();
+    expect([cambiar.mock.calls.length, soltados]).toEqual([2, 0]);
   });
 
   it("PixiJS sigue teniendo por dentro lo que se le cambia: si una versión nueva lo mueve, se sabe acá", () => {
