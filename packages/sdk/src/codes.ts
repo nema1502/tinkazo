@@ -1,13 +1,46 @@
-import { codedList, CodeError, findCode, givesCode, openedInReceipt, openLines, organizerFile, readOrganizerFile, type CodedList } from "../../../src/protocol/codigos";
+import { codedList, CODE_LETTERS, CodeError, givesCode, linesInOrder, openedInReceipt, openLines, organizerFile, readOrganizerFile, type CodedList } from "../../../src/protocol/codigos";
 import { PROOF_VERSION } from "../../../src/protocol/proof";
 import { premioDe } from "../../../src/protocol/verificacion";
 import { TinkazoError } from "./errors";
-import { preparePeople } from "./people";
-import { receiptLink } from "./receipt";
+import { MAX_ENTRIES_PER_PERSON, MAX_LIST, preparePeople } from "./people";
+import { readReceipt, receiptLink } from "./receipt";
 import type { CodeTools, PreparedCodes } from "./types";
 import { placed, reviewReceipt } from "./verify";
 
 const mismatch = () => new TinkazoError("list-mismatch", "The private file does not match this list.", "Use the original file and fingerprint for this draw.");
+
+const maxLine = CODE_LETTERS + ` (${MAX_ENTRIES_PER_PERSON}/${MAX_ENTRIES_PER_PERSON})`.length;
+
+/** No interpretar sufijos de afuera. Reconstruir cada grupo con la regla del protocolo. */
+function codePositions(lines: readonly string[]): Map<string, number[]> | null {
+  if (!Array.isArray(lines) || lines.length < 2 || lines.length > MAX_LIST) return null;
+  const groups = new Map<string, number[]>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (typeof line !== "string" || line.length < CODE_LETTERS || line.length > maxLine) return null;
+    const code = line.slice(0, CODE_LETTERS);
+    if (!/^[0-9A-HJKMNP-TV-Z]{32}$/.test(code)) return null;
+    const positions = groups.get(code) ?? [];
+    if (positions.length >= MAX_ENTRIES_PER_PERSON) return null;
+    positions.push(i);
+    groups.set(code, positions);
+  }
+  if (groups.size < 2) return null;
+  for (const [person, positions] of groups) {
+    const expected = linesInOrder([{ person, chances: positions.length }]);
+    if (positions.some((at, i) => lines[at] !== expected[i])) return null;
+  }
+  return groups;
+}
+
+/** La revisión común lee también listas nominales. Acá solo se le pasan comprobantes con códigos. */
+async function reviewCodes(receipt: string, fetchFn?: typeof fetch) {
+  const proof = await readReceipt(receipt);
+  if (proof.v !== PROOF_VERSION || !codePositions(proof.names)) {
+    throw new TinkazoError("receipt-unreadable", "Not a v2 receipt with codes.", "Use the full link for a coded draw.");
+  }
+  return reviewReceipt(receipt, fetchFn);
+}
 
 function prepare(list: CodedList): PreparedCodes {
   const { people, lines, hashHex } = list;
@@ -20,8 +53,8 @@ function prepare(list: CodedList): PreparedCodes {
     references: () => people.map(p => ({ ...p })),
     exportFile: language => organizerFile(people, language),
     async reveal(receipt, options) {
-      const { verification, revision, proof } = await reviewReceipt(receipt, options?.fetch);
-      if (!verification.valid || proof.v !== PROOF_VERSION || verification.winners.length + verification.alternates.length !== revision.ganadores.length) {
+      const { verification, revision, proof } = await reviewCodes(receipt, options?.fetch);
+      if (!verification.valid || verification.winners.length + verification.alternates.length !== revision.ganadores.length) {
         throw new TinkazoError("draw-not-found", "No verified v2 result to open.", "Check the saved receipt and wait for confirmation.", { status: verification.status });
       }
       if (revision.huella !== hashHex) throw mismatch();
@@ -70,25 +103,23 @@ export const codeTools: CodeTools = {
   },
   positions(lines, { name, salt, code, chances }) {
     if (!givesCode(name, salt, code)) return [];
-    const positions = findCode(lines, code);
-    return positions.length === chances ? positions : [];
+    const positions = codePositions(lines)?.get(code);
+    return positions && positions.length === chances ? positions : [];
   },
   async verify(receipt, options) {
-    const { verification, proof, revision } = await reviewReceipt(receipt, options?.fetch);
+    const { verification, proof, revision } = await reviewCodes(receipt, options?.fetch);
     const selected = revision.ganadores;
-    const read = openedInReceipt(proof, selected);
-    if (proof.v !== PROOF_VERSION || !read.coded || read.lines.some(l => l.state === "name")) {
-      throw new TinkazoError("receipt-unreadable", "Not a v2 receipt with codes.", "Use the full link for a coded draw.");
-    }
     const base = { verification, lines: proof.names, winners: [], alternates: [] };
     if (!verification.valid) return { ...base, openings: "unchecked" };
     if (proof.opened === undefined) return { ...base, openings: "closed" };
     // Una apertura por puesto, incluso cuando dos renglones son de la misma persona.
     const drawn = new Set(selected.map(i => proof.names[i]));
-    if (read.problems.length || read.notices.length || drawn.size !== verification.winners.length + verification.alternates.length ||
-        proof.opened.length !== drawn.size || !proof.opened.every(o => drawn.delete(o.line))) {
+    if (drawn.size !== verification.winners.length + verification.alternates.length || !Array.isArray(proof.opened) ||
+        proof.opened.length !== drawn.size || !proof.opened.every(o => drawn.delete(o?.line))) {
       return { ...base, openings: "invalid" };
     }
+    const read = openedInReceipt(proof, selected);
+    if (read.problems.length || read.notices.length) return { ...base, openings: "invalid" };
     const names = selected.map(i => read.lines[i]!.name!);
     const split = verification.winners.length;
     return { ...base, openings: "valid", winners: placed(names.slice(0, split)), alternates: placed(names.slice(split)) };

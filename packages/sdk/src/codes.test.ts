@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contratosOficiales } from "../../../src/stellar/oficiales";
 import { otherSealsOf } from "../../../src/stellar/otros-sellos";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
-import { codes, Tinkazo } from "./index";
+import { codes, MAX_LIST, Tinkazo } from "./index";
 
 const GENTE = Array.from({ length: 40 }, (_, i) => ({ name: `Persona ${i + 1} Quispe`, entries: 1 + (i % 3) }));
 const contrato = contratosOficiales("testnet").find((c) => c.vigente)!;
@@ -22,6 +22,29 @@ afterEach(() => {
 });
 
 describe("una lista con códigos", () => {
+  it("solo confirma posiciones sobre renglones completos de códigos", () => {
+    const list = codes.prepare([{ name: "Persona A", entries: 10 }, "Persona B"]);
+    const ref = list.references().find(p => p.chances === 10)!;
+    const own = list.lines.filter(line => line.startsWith(ref.code));
+    const other = list.lines.find(line => !line.startsWith(ref.code))!;
+    expect(codes.positions(list.lines, ref)).toEqual(own.map(line => list.lines.indexOf(line)));
+    for (const lines of [
+      [...own, `${other} (1/1)`],
+      [...own, "Otra persona"],
+      [...own, other.repeat(2)],
+      [...own.slice(1), own[1]!, other],
+      [...own, ...Array<string>(MAX_LIST + 1 - own.length).fill(other)],
+    ]) expect(codes.positions(lines, ref)).toEqual([]);
+  });
+
+  it("rechaza renglones ajenos al formato antes de consultar por el comprobante", async () => {
+    const list = codes.prepare(["Persona A", "Persona B"]);
+    const receipt = "r" + btoa(JSON.stringify({ v: 2, names: [...list.lines, "Otra persona"], round: 1 }));
+    await expect(list.reveal(receipt, options())).rejects.toMatchObject({ code: "receipt-unreadable" });
+    await expect(codes.verify(receipt, options())).rejects.toMatchObject({ code: "receipt-unreadable" });
+    expect(red.pedidos).toEqual([]);
+  });
+
   it("se sella, sale y da verde, y el comprobante abre solo a quien salió", async () => {
     const tinkazo = await conectar();
     const list = codes.prepare(GENTE);
