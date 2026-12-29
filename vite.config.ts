@@ -168,6 +168,38 @@ function textosPorPagina(): Plugin[] {
     },
   };
 
+  // La portada comparte HTML con la herramienta, pero no necesita sus textos. Cada idioma sale en un módulo aparte.
+  const portada: Plugin = {
+    name: "tinkazo:idioma-de-portada",
+    resolveId: (id) => /^virtual:portada-(es|en)$/.test(id) ? `\0${id}` : null,
+    async load(id) {
+      const idioma = /^\0virtual:portada-(es|en)$/.exec(id)?.[1];
+      if (idioma !== "es" && idioma !== "en") return;
+      const T = await diccionario();
+      const original = readFileSync(resolve(raiz, "index.html"), "utf8");
+      const nueva = sitioNuevoEnElArmado(entorno);
+      const html = nueva ? (await caraDelSitio()).paginaNueva("index.html", original, entorno, T.es)! : original;
+      const visible = html.slice(0, html.indexOf('<p class="demo-banner')) + html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0];
+      const claves = new Set(["navComoUsa", "cuentaEntrar", "cuentaEntrarAria", "netTest", "netMain", "netMainHint", "netTestHint", "grifoOffTag", "grifoOffHint", "nuevaVersionAviso", "nuevaVersionBoton", "nuevaVersionCerrar"]);
+      for (const m of visible.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|titulo-clave|desc-clave)="([^"]+)"/g)) claves.add(m[1]!);
+      const textos = Object.fromEntries([...claves].map((k) => [k, T[idioma][k]]));
+      return `export default ${JSON.stringify(comoSeLeen(nueva, textos))}`;
+    },
+    transformIndexHtml: {
+      order: "post",
+      async handler(html, ctx) {
+        if (ctx.filename !== resolve(raiz, "index.html")) return;
+        // El menú ya funciona mientras baja el idioma. Dejar su primera opción escrita como las demás.
+        const como = (await diccionario()).es.navComoUsa;
+        html = html.replace('id="mas-lista">', `$&<a href="/#como-se-usa" data-i="navComoUsa">${como}</a>`);
+        // Primero las hojas y el picture (elige una sola fuente); luego el código y sus precargas.
+        const modulos = /<script type="module"[^>]*src="[^"]+"><\/script>|<link rel="modulepreload"[^>]*>/g;
+        const etiquetas = html.match(modulos) ?? [];
+        return html.replace(modulos, "").replace("</body>", () => `${etiquetas.join("\n")}\n</body>`);
+      },
+    },
+  };
+
   const porPagina: Plugin = {
     name: "tinkazo:textos-por-pagina",
     configResolved(c) {
@@ -178,6 +210,7 @@ function textosPorPagina(): Plugin[] {
     transformIndexHtml: {
       order: "post",
       async handler(_html, ctx) {
+        if (ctx.filename === resolve(raiz, "index.html")) return;
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
         const deHoy = delBlog ? await paginaArmadaDelBlog(ctx.filename, entorno, await diccionario()) : readFileSync(leerDe(ctx.filename), "utf8");
@@ -226,7 +259,7 @@ function textosPorPagina(): Plugin[] {
       },
     },
   };
-  return [numeros, porPagina];
+  return [numeros, portada, porPagina];
 }
 
 /**
@@ -1254,14 +1287,14 @@ function textosDeLaHerramienta(): Plugin {
  *  - Lo que limpia un nombre: lo usan todas las páginas al abrir, y sin nombre propio se iba adentro del de la gente.
  *  - Lo que se cobra al retirar y al mandar un premio, con la comprobación de una dirección: bajan juntas, y sueltas sumaban archivos
  *    chicos a la portada y a la entrada del celular.
- *  - La bandera de campañas (0,1 KB) viaja con los formatos: suelta, la entrada del celular de quien se anota suma un archivo más.
+ *  - Las banderas de campañas viajan con los formatos para no sumar pedidos a la entrada del celular de quien se anota.
  */
 function trozoConNombre(id: string): string | undefined {
   const ruta = id.replace(/\\/g, "/");
   if (ruta.includes("/node_modules/three/")) return "three";
   if (ruta.endsWith("/src/invisibles.ts")) return "invisibles";
-  if (/\/src\/campana\/(?:bandera|formato)\.ts$/.test(ruta)) return "formato";
-  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g)\.ts$/.test(ruta)) return "retiro";
+  if (/\/src\/campana\/(?:bandera|persona-bandera|formato)\.ts$/.test(ruta)) return "formato";
+  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g|venta-piloto)\.ts$/.test(ruta)) return "retiro";
   if (/\/src\/personajes\/(?:celdas|dibujos|figuras|genero|lienzo|memoria|motor|paleta|partes|piezas|poses|semilla|tonos)\.ts$/.test(ruta)) return "personas";
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }

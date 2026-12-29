@@ -1,5 +1,5 @@
 import { cargaOpcional } from "../carga-opcional";
-import { chooseLang, getLang, idiomaPreferido, initialLang, onLangChange, pintarMetas, pintarTextos, recordarIdioma, setLang, textos, type Idioma, type Textos } from "../idioma";
+import { getLang, idiomaPreferido, onLangChange, pintarMetas, pintarTextos, recordarIdioma, setLang, textos, type Idioma, type Lang, type Textos } from "../idioma";
 
 /**
  * La portada en portugués (#673).
@@ -70,20 +70,50 @@ onLangChange(() => {
   acomodar();
 });
 
+type Pedir = (l: Lang) => Promise<Textos | undefined>;
+let pedido: Pedir | undefined;
+let turno = 0;
+let observando = false;
+let enCamino: Idioma | undefined;
+
+/** Con la herramienta abierta ya están todos. Mientras tanto se conserva el idioma anterior hasta tener el nuevo. */
+function cuandoEste(l: Idioma, pintar: () => void): void | Promise<void> {
+  const base = l === "en" ? "en" : "es";
+  const este = ++turno;
+  if (!pedido || textos(base).navMas) return pintar();
+  const destino = textos(base);
+  return pedido(base).then((datos) => {
+    if (!datos) return; // La herramienta tomó el relevo con el diccionario completo.
+    Object.assign(destino, datos);
+    if (este === turno) pintar();
+  });
+}
+
 /** Lo que pasa al elegir un idioma de la lista: se cambia y se recuerda. */
 export function elegirIdioma(l: Idioma): void {
-  if (l !== "pt") return chooseLang(l);
+  // La intención ya es firme aunque sus textos demoren. Una navegación no debe reponer el ?lang anterior.
   recordarIdioma(l);
-  if (getLang() !== "es") setLang("es");
-  quiere = true;
-  acomodar();
+  enCamino = l;
+  void cuandoEste(l, () => {
+    enCamino = undefined;
+    if (l !== "pt") return setLang(l);
+    if (getLang() !== "es") setLang("es");
+    quiere = true;
+    acomodar();
+  });
 }
 
 /** El idioma con que arranca la página de la portada y la herramienta. */
-export function arrancarIdioma(): void {
-  setLang(initialLang());
-  quiere = idiomaPreferido() === "pt";
-  // Abrir la herramienta o volver a la portada cambia lo que está a la vista.
-  new MutationObserver(acomodar).observe(document.body, { attributes: true, attributeFilter: ["data-vista"] });
-  acomodar();
+export function arrancarIdioma(pedir?: Pedir): void | Promise<void> {
+  pedido = pedir;
+  const idioma = enCamino ?? (observando ? (quiere ? "pt" : getLang()) : idiomaPreferido());
+  return cuandoEste(idioma, () => {
+    enCamino = undefined;
+    setLang(idioma === "en" ? "en" : "es");
+    quiere = idioma === "pt";
+    // La herramienta repinta con su diccionario completo sin duplicar la escucha.
+    if (!observando) new MutationObserver(acomodar).observe(document.body, { attributes: true, attributeFilter: ["data-vista"] });
+    observando = true;
+    acomodar();
+  });
 }

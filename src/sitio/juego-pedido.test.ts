@@ -55,6 +55,17 @@ describe("al abrir la página", () => {
     await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["wheel"]]));
   });
 
+  it("con la herramienta diferida espera al selector aunque el documento ya esté completo", async () => {
+    history.replaceState(null, "", "/?juego=wheel#sortear");
+    Object.defineProperty(document, "readyState", { configurable: true, value: "complete" });
+    let terminar!: () => void;
+    iniciarJuegoPedido(new Promise<void>((listo) => { terminar = listo; }));
+    await new Promise((listo) => setTimeout(listo, 30));
+    expect(h.elegir).not.toHaveBeenCalled();
+    terminar();
+    await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["wheel"]]));
+  });
+
   it("vale una sola vez: sale de la dirección, que conserva lo demás, y recargar no lo vuelve a elegir", async () => {
     abrir("/?lang=en&juego=wheel&theme=dark#sortear")();
     expect(aca()).toBe("/?lang=en&theme=dark#sortear");
