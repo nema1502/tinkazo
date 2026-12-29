@@ -1,5 +1,6 @@
 import "./pagina";
 import "./version-nueva";
+import { ofrecerOtroNavegador } from "./enlace-en-otro-navegador";
 import { onLangChange, texto as t, textos } from "./idioma";
 import { decodeAmigo, type AmigoLink } from "./protocol/proof";
 
@@ -40,7 +41,10 @@ async function abrir(): Promise<void> {
   } catch {
     // Un enlace cortado, viejo o de otra cosa: se dice y no se inventa nada.
     const error = $("c-error");
-    if (error) error.hidden = false;
+    if (error) {
+      ofrecerOtroNavegador(error);
+      error.hidden = false;
+    }
     return;
   }
   pintar(parte);
