@@ -1,5 +1,5 @@
 import { inspect } from "node:util";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Contract, FeeBumpTransaction, Keypair, TransactionBuilder, type Transaction } from "@stellar/stellar-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
 import { TinkazoError, Tinkazo, keySigner } from "./index";
@@ -286,6 +286,73 @@ describe("retomar y no repetir", () => {
     // Con la lista de quien organiza no hay duda, y el de verdad se retoma como siempre.
     expect((await tinkazo.resume(await receiptLink({ ...proof, names }, 3), { people: PEDIDO.people })).id).toBe("1");
     expect((await (await tinkazo.resume(sealed.receipt)).draw()).winners).toHaveLength(3);
+  });
+
+  it("la transacción que dice el comprobante pasa solo si la red confirma que selló ese sorteo: con una ajena, uno bien hecho daba falso", async () => {
+    const { decodeProof } = await import("../../../src/protocol/proof");
+    const { receiptLink } = await import("./receipt");
+    const tinkazo = await conectar();
+    const sealed = await tinkazo.seal(PEDIDO);
+    const otro = await tinkazo.seal({ ...PEDIDO, what: "Otra cosa" });
+    const { stx, ...proof } = await decodeProof(new URL(sealed.receipt).hash.slice(1));
+    const con = (dicha?: string) => receiptLink({ ...proof, ...(dicha ? { stx: dicha } : {}) }, 3);
+    // La de otro sorteo, una inventada, y ninguna.
+    for (const dicha of [otro.transaction, "ab".repeat(32), undefined]) {
+      const receipt = await con(dicha);
+      const retomado = await tinkazo.resume(receipt);
+      expect(retomado.transaction).toBeUndefined();
+      expect((await decodeProof(new URL(retomado.receipt).hash.slice(1))).stx).toBeUndefined();
+      expect(await comprobar((await Tinkazo.finish(receipt, { fetch: red.fetch }, { clock: red.clock })).receipt)).toMatchObject({ status: "valid", problems: [] });
+    }
+    // La que un nodo todavía no ve se vuelve a preguntar.
+    let faltan = 2;
+    red.contesta = (p) => (p.metodo === "getTransaction" && faltan-- > 0 ? { status: "NOT_FOUND", oldestLedgerCloseTime: "1" } : undefined);
+    const bueno = await tinkazo.resume(await con(stx));
+    expect([bueno.transaction, bueno.receipt]).toEqual([sealed.transaction, sealed.receipt]);
+  });
+
+  it("la de otro contrato no pasa aunque devuelva el mismo número, ni otra llamada al de Tinkazo: ese número lo puede devolver cualquiera", async () => {
+    const tinkazo = await conectar();
+    const sealed = await tinkazo.seal(PEDIDO);
+    const pedir = async (hash: string): Promise<Record<string, unknown>> =>
+      ((await (await red.fetch("https://soroban-testnet.stellar.org", { method: "POST", body: JSON.stringify({ method: "getTransaction", params: { hash } }) })).json()) as { result: Record<string, unknown> }).result;
+    const buena = await pedir(sealed.transaction as string);
+    const tx = TransactionBuilder.fromXDR(String(buena.envelopeXdr), "Test SDF Network ; September 2015") as Transaction;
+    const llamando = (contrato: string, metodo: string): string =>
+      TransactionBuilder.cloneFrom(tx, { fee: "100", networkPassphrase: tx.networkPassphrase }).clearOperations().addOperation(new Contract(contrato).call(metodo)).build().toXDR();
+    const { contract } = await import("../../../src/protocol/proof").then(({ decodeProof }) => decodeProof(new URL(sealed.receipt).hash.slice(1)));
+    for (const envelopeXdr of [llamando("CAYUHUWWY7XWHGFPRL7767YN44DBK2YGQFCMRZZZ3TR3YZMYMA5QFZDW", "seal"), llamando(String(contract), "draw")]) {
+      red.contesta = (p) => (p.metodo === "getTransaction" ? { ...buena, envelopeXdr } : undefined);
+      expect((await tinkazo.resume(sealed.receipt)).transaction).toBeUndefined();
+      expect(await falla(tinkazo.resume(sealed.transaction as string, { people: PEDIDO.people }))).toMatchObject({ code: "draw-not-found", message: "That transaction did not seal a draw." });
+    }
+    // La misma, envuelta en otra que paga la comisión, sí.
+    const quien = Keypair.random();
+    const envuelta: FeeBumpTransaction = TransactionBuilder.buildFeeBumpTransaction(quien, "10000", tx, tx.networkPassphrase);
+    red.contesta = (p) => (p.metodo === "getTransaction" ? { ...buena, envelopeXdr: envuelta.toXDR() } : undefined);
+    expect((await tinkazo.resume(sealed.receipt)).transaction).toBe(sealed.transaction);
+  });
+
+  it("cuando la red ya olvidó la transacción se le pregunta al historial: la que selló sigue en el comprobante, y una ajena no", async () => {
+    const { decodeProof } = await import("../../../src/protocol/proof");
+    const { receiptLink } = await import("./receipt");
+    const tinkazo = await conectar();
+    const sealed = await tinkazo.seal(PEDIDO);
+    const otro = await tinkazo.seal({ ...PEDIDO, what: "Otra cosa" });
+    await red.clock.sleep(8 * 24 * 3_600_000);
+    expect((await tinkazo.resume(sealed.receipt)).receipt).toBe(sealed.receipt);
+    const fin = await Tinkazo.finish(sealed.receipt, { fetch: red.fetch }, { clock: red.clock });
+    expect((await decodeProof(new URL(fin.receipt).hash.slice(1))).stx).toBe(sealed.transaction);
+    // Con el sorteo ya borrado del contrato, ese comprobante se sigue pudiendo comprobar.
+    const guardado = red.sorteos[0]!;
+    red.sorteos[0] = undefined as never;
+    expect((await comprobar(fin.receipt)).status).toBe("valid");
+    red.sorteos[0] = guardado;
+    const proof = await decodeProof(new URL(sealed.receipt).hash.slice(1));
+    expect((await tinkazo.resume(await receiptLink({ ...proof, stx: otro.transaction as string }, 3))).transaction).toBeUndefined();
+    // Sin historial no se confirma, y se retoma igual.
+    red.antes = (p) => (host(p).startsWith("horizon") ? 404 : undefined);
+    expect((await tinkazo.resume(sealed.receipt)).transaction).toBeUndefined();
   });
 
   it("un sello que dice otra cantidad que la lista no se retoma: solo podían salir los primeros", async () => {
@@ -800,7 +867,7 @@ describe("quien firma", () => {
     const tinkazo = await conectar({ signer: { getAddress: () => ({ address: llave.publicKey() }), signTransaction: async () => no() } });
     const e = await falla(tinkazo.seal(PEDIDO));
     expect(e).toMatchObject({ code: "signer-failed", message: "The signer did not sign.", details: { reason: "not-signed" }, cause: { message: "User declined access" } });
-    expect(e.fix).toContain("Nothing was sent");
+    expect(e.fix).toContain("Nothing was sealed, so it can be asked for again");
     expect(mandadas()).toBe(0);
   });
 
@@ -815,7 +882,7 @@ describe("quien firma", () => {
     expect(e).toMatchObject({ code: "signer-failed", details: { id: "1", reason: "not-signed" }, cause: { message: "User declined access" } });
     expect(e.fix).toContain("do not seal it again");
     expect(e.fix).toContain("call draw() again");
-    expect(e.fix).not.toContain("Nothing was sent");
+    expect(e.fix).not.toContain("Nothing was se");
     firma = true;
     expect((await sealed.draw()).winners).toHaveLength(3);
     expect(red.sorteos).toHaveLength(1);

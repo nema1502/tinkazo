@@ -17,7 +17,7 @@ export const CATALOG: readonly Card[] = [
     signature: 'list(file, { column?, entries?, only?, without?, chances? }) => { list, count, entries, column, note? }',
     example: 'const people = await tinkazo.list("waiting.csv", { only: "waitlist" });',
     notes:
-      'Opens a .csv, .tsv, .txt or .xlsx of the folder. You get how many people there are, never who they are. only: "waitlist", "approved", "came", or a status written as in the file. entries: the column with how many chances each person has. without: [id] leaves out who already won that draw. note says what to ask or fix before sealing: the program that reads a list with one cannot seal it, a later one can. column: the one with the names, by its header or its number, if the file does not say. chances: { "Ana": 3 } for a name the person told you.',
+      'Opens a .csv, .tsv, .txt or .xlsx of the folder. You get how many people there are, never who they are. only: "waitlist", "approved", "came", or a status written as in the file. entries: the column with how many chances each person has. without: [id] leaves out who already won that draw. note says what to ask or fix before sealing: the program that reads a list like that cannot seal it, a later one can. It also says if people here were already in a draw. column: the one with the names, by its header or its number, if the file does not say. chances: { "Ana": 3 } for a name the person told you.',
     words: "file csv excel xlsx names people guests attendees waitlist read open archivo planilla lista nombres espera inscriptos chances participaciones oportunidades",
   },
   {

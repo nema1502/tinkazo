@@ -224,8 +224,8 @@ const TITLE = ["There seems to be a title above the headers of the file, and it 
 
 export interface ReadList {
   readonly people: Person[];
-  /** De qué fila del archivo salió cada persona, en el mismo orden. */
-  readonly rows: number[];
+  /** La fila entera de cada persona, con todas sus celdas y en el mismo orden: dice que es la misma se la sortee por el nombre o por el correo. */
+  readonly rows: string[];
   readonly where: Where | undefined;
   readonly column: string;
   /** Lo que conviene decirle a la persona antes de sellar. */
@@ -343,6 +343,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
 
   const people: Person[] = [];
   const from: number[] = [];
+  const whole: string[] = [];
   const rowOf = new Map(table.rows.map((r, i) => [r, i]));
   const wrong: number[] = [];
   const blank: number[] = [];
@@ -353,6 +354,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
       return;
     }
     from.push(rowOf.get(r) ?? -1);
+    whole.push(JSON.stringify(r.map((c) => c.trim())));
     if (chancesColumn < 0) people.push({ name });
     else {
       const raw = (r[chancesColumn] ?? "").trim();
@@ -375,7 +377,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
     notes.push(`${blank.length} rows have no name in that column and were left out${at ? `: ${inTheFile(at, blank.map((_, i) => i + 1))}` : ""}.`);
   }
   if (!people.length) throw new TinkazoError("list-empty", "That column has no names.", `The file has: ${describe(table)}. Pass column with the right one.`);
-  return { path, people, rows: from, where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
+  return { path, people, rows: whole, where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
 }
 
 /** Más de una columna y ningún encabezado: elegir una sería sellar solo los apellidos, o a la primera persona de cada renglón. */
