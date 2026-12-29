@@ -62,6 +62,12 @@ function elegirArchivoIlegible(): void {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+// Sin compresor el enlace sale crudo. Lo que falla acá es la codificación final del fragmento.
+function fallarAlCodificarEnlace(): void {
+  vi.stubGlobal("CompressionStream", undefined);
+  vi.stubGlobal("btoa", () => { throw new RangeError("Invalid string length"); });
+}
+
 beforeEach(() => {
   document.body.innerHTML = "";
 });
@@ -309,14 +315,7 @@ describe("Rearmar en pantalla", () => {
 
   it("si rearmar falla, avisa a Tinkazo y deja Ver detalle con Mandar a Tinkazo", async () => {
     h.avisarError.mockClear();
-    vi.stubGlobal(
-      "CompressionStream",
-      class {
-        constructor() {
-          throw new Error("sin formato");
-        }
-      },
-    );
+    fallarAlCodificarEnlace();
     abrirRearmado(fila());
     document.querySelector<HTMLTextAreaElement>("#rearmar-ta")!.value = LISTA;
     document.querySelector<HTMLButtonElement>(".modal-card .row button")!.click();
@@ -330,14 +329,7 @@ describe("Rearmar en pantalla", () => {
   });
 
   it("si rearmar falla, Ver detalle con Copiar y Mandar a Tinkazo se lleva a la vista cuando aparece", async () => {
-    vi.stubGlobal(
-      "CompressionStream",
-      class {
-        constructor() {
-          throw new Error("sin formato");
-        }
-      },
-    );
+    fallarAlCodificarEnlace();
     const encuadrados: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element): void {
       encuadrados.push(this);
@@ -395,15 +387,7 @@ describe("Rearmar en pantalla", () => {
   });
 
   it("si rearmar falla lo avisa y vuelve a habilitar los botones para reintentar", async () => {
-    // Un navegador que tiene la función pero no el formato de compresión: rearmar lanza al armar el enlace.
-    vi.stubGlobal(
-      "CompressionStream",
-      class {
-        constructor() {
-          throw new Error("sin formato");
-        }
-      },
-    );
+    fallarAlCodificarEnlace();
     abrirRearmado(fila());
     document.querySelector<HTMLTextAreaElement>("#rearmar-ta")!.value = LISTA;
     const boton = document.querySelector<HTMLButtonElement>(".modal-card .row button")!;

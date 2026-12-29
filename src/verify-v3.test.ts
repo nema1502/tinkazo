@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../vite.config";
@@ -100,6 +101,22 @@ afterEach(async () => {
 });
 
 describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) => {
+  it.each(["DecompressionStream", "deflate-raw"])("sin %s explica cómo abrir el comprobante, sin dar un veredicto", async (falta) => {
+    const datos = JSON.stringify({ v: 2, names: LISTA, round: 123 });
+    const enlace = "#z" + deflateRawSync(datos).toString("base64url");
+    vi.stubGlobal("CompressionStream", class {});
+    vi.stubGlobal("DecompressionStream", falta === "DecompressionStream" ? undefined : class {
+      constructor() { throw new TypeError("deflate-raw"); }
+    });
+    await montar(cara, enlace);
+    await terminado();
+    if (cara === "nueva") await vi.waitFor(() => expect($("s-escena").dataset.estado).toBe("partial"));
+    expect([clase(), $("verdict-title").textContent, $("verdict-detail").textContent]).toEqual([
+      "verdict partial", "Este navegador no puede abrir este comprobante", es("viejoD"),
+    ]);
+    expect($("verdict-detail").textContent).toContain("abrí el enlace en otro aparato");
+  });
+
   it("en verde: cuántos sorteos hubo y quién se llevó cada premio, sin nada de un sorteo suelto", async () => {
     const n = noche();
     await abrir(cara, n);
@@ -292,13 +309,6 @@ describe("la página de un evento", () => {
     expect([clase(), $("verdict-kicker").textContent, $("verdict-detail").textContent]).toEqual(["verdict partial", T.es.vEventoRotulo, T.es.vEventoSinBajar]);
     expect(["s-p1", "s-p2", "s-p3"].map((id) => $(id).dataset.estado)).toEqual(["pending", "pending", "pending"]);
     expect($("s-p1").textContent).not.toContain(TEXTOS_SITIO.es.sP1Nadie);
-  });
-
-  it("en un navegador que no sabe abrir un enlace comprimido dice eso, y no que el enlace no trae nada", async () => {
-    vi.stubGlobal("DecompressionStream", class { constructor() { throw new TypeError("deflate-raw"); } });
-    await montar("siempre", "#zabcd");
-    await terminado();
-    expect([clase(), $("verdict-title").textContent, $("verdict-detail").textContent]).toEqual(["verdict bad", es("viejoT"), es("viejoD")]);
   });
 
   it("no se adelanta al verde mientras mira si la lista se usó en otro evento", async () => {
