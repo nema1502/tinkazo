@@ -156,7 +156,7 @@ ${p.guiones.map((g) => `<script type="module" src="${g}"></script>`).join("\n")}
  * cambia un dibujo, la página pide el nuevo y no el que ya tenía.
  */
 export const conVersion = (html: string, de: (ruta: string) => string): string =>
-  html.replace(/"\/((?:mundos|gente)\/[\w-]+\.webp)"/g, (_, ruta: string) => `"/${ruta}?v=${de(ruta)}"`);
+  html.replace(/("|,\s*)\/((?:mundos|gente)\/[\w-]+\.webp)(?="|\s+\d+w[,"])/g, (_, inicio: string, ruta: string) => `${inicio}/${ruta}?v=${de(ruta)}`);
 
 /** Las que siguen como siempre y nunca tuvieron la hoja de la herramienta: su código no llega a `src/pagina.ts` y se visten solas. */
 const SIN_LA_HOJA = ["escucha.html", "vivo.html"];
