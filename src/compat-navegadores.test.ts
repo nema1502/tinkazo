@@ -497,8 +497,10 @@ describe("docs/architecture.md: desde qué navegadores anda cada página", () =>
   });
 
   it("la tabla da una versión de Safari, de Chrome y de Firefox en cada fila", () => {
-    const filas = seccion().split("\n").filter((linea) => /^\| (Celular|El mismo|Herramienta|La misma)/.test(linea));
+    const filas = seccion().split("\n").filter((linea) => /^\| (Celular|El mismo|Herramienta|La misma|Quien mira|Lectura)/.test(linea));
     expect(filas.length).toBeGreaterThanOrEqual(5);
+    expect(filas.some((fila) => fila.startsWith("| Quien mira") && fila.includes("vivo.html"))).toBe(true);
+    expect(filas.some((fila) => fila.startsWith("| Lectura") && fila.includes("juegos.html"))).toBe(true);
     for (const fila of filas) {
       const celdas = fila.split("|").map((c) => c.trim());
       expect(celdas[2], fila).toMatch(/^\d+(\.\d+)?$/);
