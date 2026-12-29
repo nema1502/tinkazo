@@ -65,6 +65,20 @@ export function avisosPendientes(p: PasoDelPuente, sorteoHecho: boolean): boolea
   return true;
 }
 
+/** Los pasos de pasar la lista cerrada al sorteo: con cualquiera de estos todavía no se selló nada. */
+const ANTES_DEL_SELLO: ReadonlySet<PasoDelPuente["paso"]> = new Set([
+  "nada", "leyendo", "en-el-sorteo", "no-leyo", "lista-rara", "pocos", "otra-cuenta", "otra-red", "version-distinta", "sin-conexion",
+]);
+
+/** Los sellos que no sirven para la campaña: la sala no los aceptó, o son de otra lista (`lista-sellada` es la de otro sorteo en el cuadro). */
+const SELLO_QUE_NO_VALE: ReadonlySet<PasoDelPuente["paso"]> = new Set(["tarde", "lista-cambio", "otra-lista", "ganadoras", "lista-sellada"]);
+
+/**
+ * ¿La campaña sigue sin un sello que valga? Con la lista trabada puede haber uno en camino, salvo que ya se sepa que no sirve: ese
+ * traba la lista hasta que se suelta, y para la gente de la campaña es lo mismo que nada.
+ */
+export const sinSelloQueValga = (p: PasoDelPuente, trabada: boolean): boolean => SELLO_QUE_NO_VALE.has(p.paso) || (!trabada && ANTES_DEL_SELLO.has(p.paso));
+
 /**
  * ¿Se pierden códigos de entrega si se deja la campaña ahora? Con el resultado en mano a la vista, sí: el panel es lo único
  * que se los muestra a quien organiza, y los lee con lo que esa compu guarda de la campaña. Marcar a una ganadora como
