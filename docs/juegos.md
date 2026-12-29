@@ -633,6 +633,34 @@ El auditor de sonido mira la partitura de los efectos. Este escucha la señal: e
 
 Los umbrales del parlante y del golpe no tienen norma: salen de la investigación del audio y se calibran con lo que hoy suena bien.
 
+### Qué revisar con el parlante de la sala (#756)
+
+**Guajojó y Toborochi superaron el límite de 7 LU en tres segundos.** Pasaron 8 de 8 juegos en el auditor de efectos y 54 de 56 comprobaciones de mezcla. No hubo recortes. Antes de ajustar volúmenes, escuchar esos dos tramos con el parlante del evento y comprobar que el anuncio siga destacándose.
+
+Medición local de `8d22771b` con Chromium 153, sin acceso a la red externa. El selector ya tiene ocho juegos: Bolillas también entra en la comparación de sonoridad. La escena fija muestra tres premios de ejemplo. En Carrera y Piñata se oyó el respaldo, no las pistas de archivo del sitio.
+
+Con la compilación local servida en el puerto 4173:
+
+```bash
+node scripts/audit-sound.mjs todos --nw 3 --base http://127.0.0.1:4173
+node scripts/audit-mezcla.mjs todos --nw 3 --base http://127.0.0.1:4173
+```
+
+El hueco es el mayor intervalo entre efectos, no un corte de música. Las pérdidas simulan dos parlantes que no reproducen los graves. El salto mide cuánto supera el tramo de tres segundos más fuerte a la sonoridad integrada. El golpe compara el medio segundo anterior y el posterior al cartel. Para decidir qué revisar vale el resultado del auditor antes de redondear.
+
+| Juego | Hueco (s) | LUFS | Pico (dBTP) | Muestras recortadas | Pérdida a 150 Hz (LU) | A 300 Hz (LU) | Golpe (LU) | Salto (LU) | Qué revisar |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Carrera | 3,2 | -25,2 | -2,1 | 0 | 2,3 | 3,4 | 12,7 | 6,0 | Sin ajuste indicado. |
+| Sapo | 2,2 | -25,2 | -2,2 | 0 | 2,2 | 3,4 | 13,2 | 6,0 | Sin ajuste indicado. |
+| Trompo | 0,8 | -25,2 | -2,2 | 0 | 2,2 | 3,3 | 5,8 | 6,4 | Sin ajuste indicado. |
+| Piñata | 2,0 | -25,2 | -2,2 | 0 | 2,2 | 3,3 | 12,8 | 6,1 | Sin ajuste indicado. |
+| Ruleta | 2,9 | -25,0 | -2,2 | 0 | 2,2 | 3,4 | 9,4 | 5,7 | Sin ajuste indicado. |
+| Guajojó | 1,6 | -26,9 | -1,9 | 0 | 1,4 | 2,4 | 19,8 | 7,9 | Revisar el salto de volumen. |
+| Toborochi | 2,1 | -26,5 | -2,1 | 0 | 2,1 | 3,0 | 7,0 | 7,2 | Revisar el salto de volumen. |
+| Bolillas | 1,9 | -25,3 | -2,2 | 0 | 2,1 | 3,1 | 7,5 | 6,0 | Sin ajuste indicado. |
+
+**Falta la escucha en sala.** Para cada juego, anotar qué se oyó mal en el último evento, en qué momento, con qué parlante y desde qué lugar de la sala. Con gente hablando, ¿se distingue el anuncio de quien ganó sin subir el volumen entre sorteos? Los filtros no reproducen las conversaciones ni la acústica del lugar.
+
 ## Las notas se sueltan, y la resta que lo comprueba
 
 Cada nota arma sus piezas de audio, y el navegador las recorre mientras sigan conectadas, suenen o no. Por eso **todo lo que arma una fuente de sonido anota su salida** con `soltarAlTerminar` (`src/sonidos/suelta.ts`), que la desconecta un cuarto de segundo después de su última parada. En la música va solo, porque todo instrumento llega al bus por `alBus`. Si un instrumento nuevo se lo saltea, falla `src/sonidos/suelta-todo.test.ts`.
