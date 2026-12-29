@@ -1,3 +1,4 @@
+import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
 import { esc } from "../dom";
 import { t } from "../i18n";
@@ -122,6 +123,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
   document.body.appendChild(back);
+  mantenerDespierta("lista-grande");
   // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
   // Con la huella con que se sellaría: la lista de una campaña de empresa no lleva el logo de la comunidad. Cuando el logo
   // termina de abrirse los nombres se miden otra vez: si la barra de arriba cambió de alto, la letra se ajusta.
@@ -142,13 +144,16 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   const alCambiarElEnlace = (): void => elDeLaNoche();
   document.addEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
 
-  const cerrar = (): void => {
+  const cerrar = (evento?: Event): void => {
+    document.removeEventListener("tinkazo:show", cerrar);
     back.remove();
+    soltarDespierta("lista-grande");
     document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
     removeEventListener("keydown", tecla);
     removeEventListener("resize", ajustar);
     mirador?.disconnect();
+    if (evento?.type === "tinkazo:show") return;
     // El foco vuelve al botón que la abrió, y no al cuerpo de la página.
     (abrio?.isConnected ? abrio : document.getElementById("btn-sala"))?.focus({ preventScroll: true });
   };
@@ -157,6 +162,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     // Con el código agrandado encima, el teclado es de él.
     if (!document.querySelector("dialog[open]")) tabAdentro(e, back);
   };
+  document.addEventListener("tinkazo:show", cerrar);
   addEventListener("keydown", tecla);
   back.querySelector<HTMLButtonElement>("[data-cerrar]")?.addEventListener("click", cerrar);
   back.querySelector<HTMLButtonElement>("[data-cerrar]")?.focus();

@@ -45,6 +45,18 @@ async function abrir(): Promise<HTMLElement> {
   return sala;
 }
 
+it("la lista mantiene la pantalla encendida hasta el cierre o el juego", async () => {
+  const { despiertaPedida } = await import("./despierta");
+  const sala = await abrir();
+  expect(despiertaPedida()).toBe(true);
+  sala.querySelector<HTMLButtonElement>("[data-cerrar]")!.click();
+  expect(despiertaPedida()).toBe(false);
+  await abrir();
+  expect(despiertaPedida()).toBe(true);
+  document.dispatchEvent(new Event("tinkazo:show"));
+  expect(despiertaPedida()).toBe(false);
+});
+
 describe("la lista en grande encierra el teclado", () => {
   it("el Tab da la vuelta adentro y no cae en los botones de atrás", async () => {
     document.body.insertAdjacentHTML("beforeend", '<button id="atras">Detalles</button>');
