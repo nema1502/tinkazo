@@ -1265,6 +1265,25 @@ describe("el botón de sellar con la llave, vuelta 3 de la revisión", () => {
     return { pedidas: () => pedidas };
   }
 
+  it.each(["0", "1"])("medición local del sello con bandera %s, sin lista ni cuenta", async (bandera) => {
+    const mark = vi.fn(), clearMarks = vi.fn();
+    vi.stubEnv("VITE_MEDIR_SELLO", bandera);
+    vi.stubGlobal("performance", { now: performance.now.bind(performance), mark, clearMarks });
+    try {
+      await selladaSinGesto();
+      // Consumir el gesto pendiente antes de desmontar esta página simulada.
+      document.body.insertAdjacentHTML("beforeend", '<div class="espera"><button id="gesto-marca"></button></div>');
+      document.getElementById("gesto-marca")?.click();
+      expect(mark.mock.calls).toEqual(bandera === "1" ? [["tinkazo:sello", { detail: {
+        camino: "huella", desbloqueo: "hasta-20s", desenlaceMs: expect.any(Number), confirmado: true, duda: false,
+      } }]] : []);
+      expect(clearMarks.mock.calls).toEqual(bandera === "1" ? [["tinkazo:sello"]] : []);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("si el desbloqueo tardó más que el gesto, el primer toque en la espera en grande pide la pantalla completa, una sola vez", async () => {
     sessionStorage.clear();
     const { pedidas } = await selladaSinGesto();
