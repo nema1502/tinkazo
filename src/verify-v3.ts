@@ -137,7 +137,7 @@ function pintar(): void {
   if (conBoton) $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("volver"), "primary", recargarPagina)));
   if (vista.que === "fallo") return escribirVeredicto("partial", decir("kFalta"), decir("sinMirarT"), [decir("sinMirarD")]);
   const titulo = ({ "no-es": "cortado", campo: "cortado", "mas-nuevo": "nuevo", "muy-grande": "grande", "navegador-viejo": "viejo" } as const)[vista.porque];
-  escribirVeredicto("bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
+  escribirVeredicto(vista.porque === "navegador-viejo" ? "partial" : "bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
   for (const id of ["v-names", "sec-checks"]) $(id).closest("section")?.setAttribute("hidden", "");
 }
 

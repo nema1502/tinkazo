@@ -201,7 +201,14 @@ export async function encodeProof(proof: Proof): Promise<string> {
 export async function encodeFragment(value: unknown): Promise<string> {
   const json = enc.encode(JSON.stringify(value));
   if (!hasCompression()) return "r" + toBase64Url(json);
-  const packed = await through(new Blob([json as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw")));
+  let compresor: CompressionStream;
+  try {
+    compresor = new CompressionStream("deflate-raw");
+  } catch {
+    // Algunos navegadores tienen CompressionStream pero no aceptan este formato.
+    return "r" + toBase64Url(json);
+  }
+  const packed = await through(new Blob([json as BlobPart]).stream().pipeThrough(compresor));
   // Si comprimir no ayuda (listas muy cortas), se guarda crudo.
   return packed.length < json.length ? "z" + toBase64Url(packed) : "r" + toBase64Url(json);
 }
