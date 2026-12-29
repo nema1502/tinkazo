@@ -21,7 +21,7 @@ export const MARGEN = 0.03;
 export const MEDIDAS = {
   "como-funciona.html": 70780,
   "historia.html": 66787,
-  "index.html": 95771,
+  "index.html": 95756,
   "juegos.html": 67536,
   "marca.html": 120562,
   "precios.html": 66698,
@@ -44,7 +44,7 @@ export const MEDIDAS = {
 export const MEDIDAS_CARA_NUEVA = {
   "como-funciona.html": 45626,
   "historia.html": 41237,
-  "index.html": 108228,
+  "index.html": 108209,
   "juegos.html": 44010,
   "marca.html": 97955,
   "precios.html": 40834,

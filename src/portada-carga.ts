@@ -5,7 +5,7 @@ import { hayNocheGuardada } from "./juntos/carga";
 import { MARCA_INGRESAR } from "./ui/cuenta-estado";
 
 /** La portada nueva puede pedir un juego. Sin su bandera no se incluye el selector. */
-export const alAbrir: { juego?: (armada: Promise<unknown>) => void; escuchando?: () => void } = {};
+export const alAbrir: { juego?: (armada: Promise<unknown>) => void; escuchando?: () => void; temblor?: () => void } = {};
 
 /** Solo se difiere en la portada. Las direcciones especiales (incluso las de una bandera nueva) conservan el arranque completo. */
 export function necesitaHerramienta(): boolean {

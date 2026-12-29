@@ -20,6 +20,7 @@ import { recordarOrigen } from "./contar";
 import { enlaceDeFeedback } from "./feedback";
 import { alAbrir, esperarHerramienta } from "./portada-carga";
 
+alAbrir.temblor = iniciarTemblorHero;
 const abrir = () => import("./main");
 const propio = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto";
 const guardada = () => hayCuentaGuardada(network.name) || (propio && !!sesionPropia(network.name, Date.now(), undefined, false));

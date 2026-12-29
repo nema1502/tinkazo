@@ -1287,14 +1287,14 @@ function textosDeLaHerramienta(): Plugin {
  *  - Lo que limpia un nombre: lo usan todas las páginas al abrir, y sin nombre propio se iba adentro del de la gente.
  *  - Lo que se cobra al retirar y al mandar un premio, con la comprobación de una dirección: bajan juntas, y sueltas sumaban archivos
  *    chicos a la portada y a la entrada del celular.
- *  - La bandera de campañas (0,1 KB) viaja con los formatos: suelta, la entrada del celular de quien se anota suma un archivo más.
+ *  - Las banderas de campañas viajan con los formatos para no sumar pedidos a la entrada del celular de quien se anota.
  */
 function trozoConNombre(id: string): string | undefined {
   const ruta = id.replace(/\\/g, "/");
   if (ruta.includes("/node_modules/three/")) return "three";
   if (ruta.endsWith("/src/invisibles.ts")) return "invisibles";
-  if (/\/src\/campana\/(?:bandera|formato)\.ts$/.test(ruta)) return "formato";
-  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g)\.ts$/.test(ruta)) return "retiro";
+  if (/\/src\/campana\/(?:bandera|persona-bandera|formato)\.ts$/.test(ruta)) return "formato";
+  if (/\/src\/stellar\/(?:retiro-config|costos-config|direccion-g|venta-piloto)\.ts$/.test(ruta)) return "retiro";
   if (/\/src\/personajes\/(?:celdas|dibujos|figuras|genero|lienzo|memoria|motor|paleta|partes|piezas|poses|semilla|tonos)\.ts$/.test(ruta)) return "personas";
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }

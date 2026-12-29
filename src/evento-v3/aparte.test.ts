@@ -33,7 +33,9 @@ describe("el evento v3 va aparte", () => {
     const entradas = readdirSync(raiz)
       .filter((f) => f.endsWith(".html"))
       .flatMap((f) => [...readFileSync(join(raiz, f), "utf8").matchAll(/src="\/src\/([^"]+\.ts)"/g)].map((m) => join(SRC, m[1] ?? "")));
-    const bajan = desde([...new Set(entradas)], [ESTATICO]);
+    expect(desde(entradas, [ESTATICO])).toContain("entrada-portada.ts");
+    // También se audita la herramienta: las direcciones directas la piden al abrir.
+    const bajan = desde([...new Set([...entradas, join(SRC, "main.ts")])], [ESTATICO]);
     expect(bajan).toContain("main.ts");
     expect(bajan.length).toBeGreaterThan(100);
     // La bandera se puede cargar siempre: es la que decide si se baja lo demás.

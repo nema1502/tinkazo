@@ -61,7 +61,6 @@ import { musicOn, toggleMusic } from "./music";
 import { rotateWords } from "./ui/rotar";
 import { iniciarFeedback, origenDelResultado } from "./feedback";
 import { destrabarCtas, iniciarDestelloPie, iniciarHoverVivo } from "./estilos-atencion";
-import { iniciarTemblorHero } from "./estilos-atencion-temblor";
 import { iniciarControlesDelEstadio } from "./ui/estadio-controles";
 import { logoParaSellar } from "./logo-guardado";
 import { iniciarLaMarcaSiHay } from "./marca-de-empresa/traer";
@@ -812,7 +811,7 @@ if (!desdePortada) rotateWords();
 // interruptor en ATENCION_PRENDIDA: las cuatro piezas corren desde que se
 // arreglaron (issues 70 y 71).
 if (!desdePortada) {
-  iniciarTemblorHero();
+  alAbrir.temblor?.();
   iniciarDestelloPie();
   iniciarHoverVivo(".portada-juegos a");
 }
