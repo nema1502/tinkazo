@@ -1,7 +1,8 @@
 import { canonicalList } from "../../../src/protocol/canonical";
 import { verifyRound } from "../../../src/protocol/drand";
 import { fetchRound, roundTime } from "../../../src/protocol/quicknet";
-import type { Proof } from "../../../src/protocol/proof";
+import { decodeFragment, type Proof } from "../../../src/protocol/proof";
+import { TinkazoError } from "./errors";
 import { premioDe, revisarComprobante, type Motivo, type Revision, type Veredicto } from "../../../src/protocol/verificacion";
 import { cierraComoReparto, contar } from "../../../src/participaciones";
 import { cuantosGanaron } from "../../../src/ui/varios-sin-sello";
@@ -64,10 +65,41 @@ export interface Reviewed {
   readonly revision: Revision;
 }
 
-export const verifyReceipt = async (receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> => (await reviewReceipt(receipt, fetchFn, now)).verification;
+/** No interpretar un evento ni una versión futura como un sorteo, aunque tenga nombres y ronda. */
+async function singleDraw(receipt: string): Promise<Proof> {
+  let proof: Proof | undefined;
+  let version: unknown;
+  let failure: unknown;
+  try {
+    proof = await readReceipt(receipt);
+    version = proof.v;
+  } catch (e) {
+    // Solo si se pudo abrir el fragmento pero faltaban los campos de un sorteo.
+    if (!(e instanceof TinkazoError) || e.details.reason || !(e.cause instanceof Error) || e.cause.message !== "proof-malformed") throw e;
+    failure = e;
+    const raw = await decodeFragment(receipt.slice(receipt.indexOf("#") + 1).trim());
+    version = (raw as { v?: unknown } | null)?.v;
+  }
+  if (typeof version === "number" && version >= 3) {
+    const event = version === 3;
+    throw new TinkazoError(
+      "receipt-unreadable",
+      event ? "This receipt covers an event with several draws." : "This receipt uses a newer version.",
+      "Open the original receipt at tinkazo.app or ask the organizer for a supported single-draw receipt.",
+      { reason: event ? "event" : "newer-version" },
+    );
+  }
+  if (!proof) throw failure;
+  return proof;
+}
+
+export const verifyReceipt = async (receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Verification> => (await reviewProof(await readReceipt(receipt), fetchFn, now)).verification;
 
 export async function reviewReceipt(receipt: string, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<Reviewed> {
-  const proof = await readReceipt(receipt);
+  return reviewProof(await singleDraw(receipt), fetchFn, now);
+}
+
+async function reviewProof(proof: Proof, fetchFn: typeof fetch, now: () => number): Promise<Reviewed> {
   const askInTime = withDeadline(fetchFn, RELAY_MS);
   const deps: Parameters<typeof revisarComprobante>[1] = {
     verificarFirma: async (round, signature) => verifyRound(round, signature),

@@ -41,6 +41,8 @@ There is a page to try in [examples/index.html](examples/index.html), with a rea
 
 The receipt of an event with several draws is not checked here yet. The button says so and offers to open it at tinkazo.app.
 
+For versions above v3 the button says the format is newer, not that it is an event. It offers to open the fragment at tinkazo.app without fetching the supplied URL.
+
 **The link carries every name on the list, and it stays written in your page.** Anyone who looks at the code of the page can read them all, not only the winners. Use it only where those names can be seen.
 
 If the person writing the receipt is not you, put it with `setAttribute("receipt", link)` and not by pasting text into your HTML.

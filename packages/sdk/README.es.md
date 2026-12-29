@@ -51,6 +51,8 @@ Tu proyecto necesita Node 22.12 o más nuevo.
 | `tinkazo.earlier(people)` | Los últimos sorteos de esta misma lista sellados con este paquete, desde cualquier cuenta |
 | `Tinkazo.verify(receipt)` | Comprueba un comprobante contra la red. No necesita cuenta. Recibe el enlace entero, no el corto (`tinkazo.app/c/...`): ese abrilo y copiá la dirección de la página |
 
+`verify` lee comprobantes completos de un sorteo (v1 y v2). Ante `receipt-unreadable`, mirá `details.reason`: `short-link` necesita la dirección entera, `event` es un evento con varios sorteos (v3) y `newer-version` necesita un lector más nuevo. Abrí el comprobante original en tinkazo.app. El SDK lee el fragmento localmente, sin consultar el servidor del enlace.
+
 `seal` también recibe `alternates` para suplentes, `order: true` para turnos, `sameCanWinTwice` y `repeated`, para un nombre que está dos veces (con `"once"` vale el `entries` más bajo). Las mayúsculas, las tildes, los espacios y los signos no hacen otro nombre: "Ana Paz" y "ana-paz." son el mismo. Para darle más participaciones a alguien, pasá `{ name: "Ana", entries: 3 }`: con más participaciones, un sorteo tiene una sola persona ganadora y ningún suplente, o `sameCanWinTwice: true`. Cualquier otra cosa adentro de una persona es un error, así una letra de más no le cambia las chances a nadie.
 
 Cada error tiene un `code` que no cambia, un `message` y un `fix` que dice qué hacer, los dos en inglés. Ninguno lleva un nombre de tu lista. Si la red falla cuando el sello ya se mandó, el código es `seal-unconfirmed` y con `details.transaction` lo retomás con `resume(transaction, { people })`, y con el mismo `repeated` si pasaste uno: hacelo antes de sellar de nuevo, o van a quedar dos sorteos.

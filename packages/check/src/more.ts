@@ -1,10 +1,8 @@
 import { esLineaDePersona } from "../../../src/campana/forma-persona";
-import { decodeFragment } from "../../../src/protocol/proof";
 import { premioDe } from "../../../src/protocol/verificacion";
 import { contratosOficiales } from "../../../src/stellar/oficiales";
 import { SCAN_MAX } from "../../../src/stellar/seals";
 import type { Verification, Winner } from "../../sdk/src/types";
-import { hasShortLink } from "../../sdk/src/receipt";
 import { isTinkazoError } from "../../sdk/src/errors";
 import { reviewReceipt } from "../../sdk/src/verify";
 import type { Language } from "./language";
@@ -24,7 +22,7 @@ export interface Checked extends Verification {
 }
 
 /** Por qué no se pudo leer: es el enlace corto, es de un evento con varios sorteos, está cortado, o este navegador no lo sabe abrir. */
-type Unreadable = "short" | "event" | "cut" | "old";
+type Unreadable = "short" | "event" | "newer" | "cut" | "old";
 
 export type Found = { readonly open: string | undefined } & (
   | { readonly unreadable: Unreadable }
@@ -50,17 +48,11 @@ export async function look(receipt: string): Promise<Found> {
     return { open, checked: { ...verification, repeated }, names: revision.nombres, text: premioDe(revision, verification.what, []), ours: contratosOficiales().some((c) => c.contractId === proof.contract) };
   } catch (e) {
     if (!isTinkazoError(e) || e.code !== "receipt-unreadable") throw e;
-    return { open, unreadable: hasShortLink(receipt) ? "short" : (e.cause as Error | undefined)?.message === "proof-no-decompression" ? "old" : (await ofAnEvent(receipt)) ? "event" : "cut" };
-  }
-}
-
-/** El recibo de un evento con varios sorteos (docs/recibo-v3.md) se reconoce por su versión, como en `src/verify.ts`. */
-async function ofAnEvent(receipt: string): Promise<boolean> {
-  try {
-    const { v } = (await decodeFragment(receipt.slice(receipt.indexOf("#") + 1).trim())) as { v?: unknown };
-    return typeof v === "number" && v >= 3;
-  } catch {
-    return false;
+    const reason = e.details.reason;
+    if (reason === "short-link") return { open, unreadable: "short" };
+    if (reason === "event") return { open, unreadable: "event" };
+    if (reason === "newer-version") return { open, unreadable: "newer" };
+    return { open, unreadable: (e.cause as Error | undefined)?.message === "proof-no-decompression" ? "old" : "cut" };
   }
 }
 

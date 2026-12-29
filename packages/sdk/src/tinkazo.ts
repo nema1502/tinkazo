@@ -19,7 +19,7 @@ import { readReceipt, receiptLink, writtenAsSealed } from "./receipt";
 import { applyRule, endsLikeRule, makeRule, readRule } from "./rule";
 import { signsAtOnce, throwawaySigner } from "./signers";
 import type { ConnectOptions, DrawOptions, DrawResult, EarlierDraw, Network, People, SealOptions, SealedDraw, Signer, Verification } from "./types";
-import { placed, verifyReceipt } from "./verify";
+import { placed, reviewReceipt } from "./verify";
 
 /**
  * Un sorteo de punta a punta: sellar la lista, esperar el número público, sacar a quienes ganan y dejarlo grabado.
@@ -143,7 +143,7 @@ export class Tinkazo {
   static async verify(receipt: string, op?: { fetch?: typeof fetch }, internals: Internals = {}): Promise<Verification> {
     const options = given(op);
     onlyKnownOptions(options, ["fetch"], "verify()");
-    return verifyReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined);
+    return (await reviewReceipt(receipt, options.fetch, internals.clock ? () => (internals.clock as Clock).now() : undefined)).verification;
   }
 
   get network(): Network {

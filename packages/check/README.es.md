@@ -41,6 +41,8 @@ Hay una página para probar en [examples/index.html](examples/index.html), con u
 
 El comprobante de un evento con varios sorteos todavía no se comprueba acá. El botón lo dice y ofrece abrirlo en tinkazo.app.
 
+Para versiones posteriores a la v3 el botón avisa que el formato es más nuevo, no que sea un evento. Ofrece abrir el fragmento en tinkazo.app sin descargar la dirección recibida.
+
 **El enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
 
 Si el comprobante lo escribe otra persona, ponelo con `setAttribute("receipt", enlace)` y no pegando texto en tu HTML.

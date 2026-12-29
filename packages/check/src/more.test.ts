@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listHash } from "../../../src/protocol/canonical";
 import { SAMPLE } from "../../../src/ejemplo";
-import { decodeProof, encodeProof, type Proof } from "../../../src/protocol/proof";
+import { decodeProof, encodeFragment, encodeProof, type Proof } from "../../../src/protocol/proof";
 import { anclaDe } from "../../../src/protocol/verificacion";
 import { sorteoReal } from "../../../src/sitio/paginas/puertas";
 import { HORIZON_URLS, RPC_LISTAS } from "../../../src/stellar/config";
@@ -374,6 +374,29 @@ describe("un enlace que no se puede leer", () => {
     const found = await look(receipt);
     expect(found).toEqual({ unreadable: "event", open: receipt });
     expect(tell(found, "es")).toMatchObject({ title: "Es de un evento con varios sorteos", rows: [], open: { href: receipt } });
+  });
+
+  it.each([3, 4])("no consulta la red por un formato no admitido (v%s), aunque traiga nombres y ronda", async (v) => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    for (const data of [{ v }, { v, names: ["Ana", "Luis"], round: 123 }]) {
+      const code = await encodeFragment(data);
+      const receipt = `https://example.invalid/#${code}`;
+      const open = `https://tinkazo.app/verificar.html#${code}`;
+      await expect(Tinkazo.verify(receipt)).rejects.toMatchObject({
+        code: "receipt-unreadable",
+        details: { reason: v === 3 ? "event" : "newer-version" },
+        fix: expect.stringContaining("tinkazo.app"),
+      });
+      const found = await look(receipt);
+      expect(found).toEqual({ unreadable: v === 3 ? "event" : "newer", open });
+      for (const lang of ["es", "en"] as const) {
+        const view = tell(found, lang);
+        expect(view).toMatchObject({ rows: [], again: false, open: { href: open } });
+        if (v === 4) expect(view.title).toBe(lang === "es" ? "Es de una versión más nueva" : "This receipt uses a newer version");
+      }
+    }
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("el corto lo dice, y no es lo mismo que uno cortado", async () => {
