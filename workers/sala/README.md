@@ -1093,7 +1093,7 @@ Cloudflare tiene un binding `[[ratelimits]]`, pero solo admite ventanas de 10 o 
 
 ### Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta y enlaces (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Una excepción sin atrapar la contesta Cloudflare con su propio error, sin ellas. La página del celular conserva su propia política (`CABECERAS_PAGINA`), y el `101` del WebSocket de la pantalla pasa tal cual.
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta y enlaces (`workers/cabeceras.ts`, las pone el `fetch` que exporta el Worker). Si una ruta lanza una excepción inesperada, el servicio contesta `500` con `{"error":"interno"}` y esas mismas cabeceras. La página del celular conserva su propia política (`CABECERAS_PAGINA`), y el `101` del WebSocket de la pantalla pasa tal cual.
 
 | Cabecera | Valor |
 | --- | --- |

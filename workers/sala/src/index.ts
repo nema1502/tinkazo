@@ -3882,6 +3882,11 @@ const rutas = {
  */
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return conSeguridad(await rutas.fetch(req, env, ctx));
+    try {
+      return conSeguridad(await rutas.fetch(req, env, ctx));
+    } catch {
+      registrar("error-interno", { donde: "fetch" });
+      return conSeguridad(json({ error: "interno" }, 500));
+    }
   },
 } satisfies ExportedHandler<Env>;

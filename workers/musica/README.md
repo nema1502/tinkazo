@@ -34,7 +34,7 @@ La ruta acepta cualquier nombre de letras minúsculas, números y guiones, de ha
 
 ## Cabeceras de seguridad
 
-Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta, enlaces y sala
+Toda respuesta que arma el servicio, buena o de error, sale con las mismas cabeceras que cuenta, enlaces, sala, patrocinio y vigilante
 (`workers/cabeceras.ts`, las pone el `fetch` del Worker). Si algo falla sin que el servicio lo espere, contesta un `500` con
 `{"error":"interno"}` y las cabeceras de seguridad, pero sin las de CORS. Las cabeceras son estas:
 
