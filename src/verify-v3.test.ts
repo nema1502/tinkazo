@@ -141,6 +141,12 @@ describe.each(["siempre", "nueva"] as const)("el evento con la cara %s", (cara) 
     await todoQuieto();
   });
 
+  it("el veredicto tiene una sola región viva", async () => {
+    await abrir(cara, noche());
+    expect($("verdict").getAttribute("aria-live")).toBe(cara === "nueva" ? null : "polite");
+    if (cara === "nueva") expect($("s-anuncio").textContent).toContain($("verdict-title").textContent);
+  });
+
   it("la lista lleva la cara de cada persona: la del mundo con la cara nueva", async () => {
     const n = noche();
     await abrir(cara, n);
