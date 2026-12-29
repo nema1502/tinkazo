@@ -13,6 +13,7 @@ import { modesFlagOn, requestedMode } from "./modos/bandera";
 import { esLineaDePersona } from "./campana/forma-persona";
 import { enlazarAvisar, mostrarAvisar } from "./lista-avisar";
 import { leerListaCorta, losSinNombre } from "./ui/lugares-de-meta";
+import { recargarSolo } from "./sin-vueltas";
 
 /**
  * La lista para revisar antes de sellar, en el celular de cada participante.
@@ -215,4 +216,6 @@ async function main(): Promise<void> {
   }
 }
 
+// También si la primera lectura falla o sigue pendiente cuando llega otro enlace.
+window.addEventListener("hashchange", recargarSolo);
 void main();
