@@ -119,5 +119,5 @@ export function portada(html: string, c: Contexto): string {
     .replace(enMas, () => soyEmpresaEnMas(t))
     .replace('<nav class="topnav"', () => `${soyEmpresa(t)}\n    <nav class="topnav"`)
     .replace(/<footer>[\s\S]*?<\/footer>/, () => pie(t, "inicio"))
-    .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" src="/src/sitio/portada.ts"></script>\n<script type="module" src="/src/main.ts"></script>');
+    .replace('<script type="module" src="/src/entrada-portada.ts"></script>', '<script type="module" src="/src/sitio/portada.ts"></script>\n$&');
 }
