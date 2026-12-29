@@ -6,7 +6,17 @@ import { soloElNucleo } from "../en-el-armado";
 export default defineConfig({
   root: import.meta.dirname,
   publicDir: false,
-  plugins: [soloElNucleo()],
+  plugins: [soloElNucleo(), {
+    name: "catalogo-sin-escenas",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.replace(/\\/g, "/").endsWith("/games/pixi/kit/catalogo.ts")) return;
+      // El selector solo necesita los datos, no las funciones que importan las escenas.
+      const data = code.replace(/^\s*cargar: \(\) => import\(.*$/gm, "");
+      if (/\bimport\s*\(/.test(data)) throw new Error("Revisar las escenas del catálogo");
+      return data;
+    },
+  }],
   build: {
     target: "node22",
     outDir: resolve(import.meta.dirname, "dist"),
