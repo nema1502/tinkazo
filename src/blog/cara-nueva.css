@@ -82,6 +82,10 @@
 .bl-fuente { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 34px; }
 .bl-fuente p { flex: 1 1 340px; }
 
+/* Al pie de cada guía: quién la hizo, de cuándo es y su botón. */
+.bl-quien { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 26px; width: var(--adentro); margin: 64px auto 0; padding-top: 30px; border-top: 2px solid var(--line); }
+.bl-quien p { color: var(--ink2); font-size: 18px; line-height: 1.5; }
+
 /* ------------------------------------------------ las tarjetas de las guías */
 .bl-cartas { display: grid; gap: 30px 26px; margin: 0; padding: 0; list-style: none; }
 .bl-otras > .bl-cartas { margin-top: 24px; }
