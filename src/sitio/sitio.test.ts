@@ -281,7 +281,7 @@ describe("la portada lleva a cada página", () => {
       const palabras = claves.map((c) => String((textos as Record<string, unknown>)[c] ?? "")).join(" ").split(/\s+/).filter(Boolean);
       expect(palabras.length, `${idioma}: ${palabras.join(" ")}`).toBeLessThanOrEqual(25);
     }
-    expect(hero.querySelectorAll(".s-tecla, .s-boton")).toHaveLength(2);
+    expect([...hero.querySelectorAll("a, button")].filter((x) => !x.closest(".hero-terminos, .s-stellar"))).toHaveLength(2);
     expect(hero.querySelector(".s-bajada")?.textContent).toBe(es.sBajada);
   });
 
