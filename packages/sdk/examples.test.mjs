@@ -66,6 +66,30 @@ describe("el servidor", () => {
   let base;
   beforeEach(() => (globalThis.__base = base = new Map()));
   afterEach(() => delete globalThis.__base);
+  function conPersistencia(fuente) {
+    // Git puede extraer el ejemplo con CRLF. Los dos puntos de persistencia siguen siendo obligatorios.
+    let codigo = fuente.replaceAll("\r\n", "\n");
+    for (const [de, a] of [
+      ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
+      ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
+    ]) {
+      expect(codigo).toContain(de);
+      codigo = codigo.replace(de, () => a);
+    }
+    return codigo;
+  }
+
+  it.each(["LF", "CRLF"])("monta la persistencia con %s y exige ambos puntos", (fin) => {
+    const original = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8");
+    const fuente = original.replace(/\r?\n/g, fin === "LF" ? "\n" : "\r\n");
+    const montado = conPersistencia(fuente);
+    expect(montado).toContain("[...globalThis.__base]");
+    expect(montado).toContain("globalThis.__base.set(");
+    for (const nombre of ["load", "save"]) {
+      expect(() => conPersistencia(fuente.replace(`function ${nombre}(`, "function otro("))).toThrow();
+    }
+  });
+
   let arranques = 0;
   /** Un arranque del servidor. Lo único que se le cambia es lo que el encabezado dice que es de quien integra: dónde guarda. */
   async function levantar() {
@@ -76,14 +100,7 @@ describe("el servidor", () => {
       });
     });
     instalar("server.mjs");
-    let codigo = readFileSync(join(EJEMPLOS, "server.mjs"), "utf8");
-    for (const [de, a] of [
-      ["async function load() {\n  return [];\n}", "async function load() {\n  return [...globalThis.__base].map(([campaign, draw]) => [campaign, JSON.parse(draw)]);\n}"],
-      ["async function save(campaign, draw) {}", "async function save(campaign, draw) { globalThis.__base.set(campaign, JSON.stringify(draw)); }"],
-    ]) {
-      expect(codigo).toContain(de);
-      codigo = codigo.replace(de, () => a);
-    }
+    const codigo = conPersistencia(readFileSync(join(EJEMPLOS, "server.mjs"), "utf8"));
     const archivo = `server-${++arranques}.mjs`;
     writeFileSync(join(carpeta, "examples", archivo), codigo);
     const http = await import("node:http");
