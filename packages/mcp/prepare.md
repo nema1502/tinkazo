@@ -1,5 +1,7 @@
 # Revisar antes de sortear (#952)
 
+Cada conexión conserva hasta `MAX_DRAWS` confirmaciones o envíos inciertos. Al llegar al límite se rechaza otro sello, sin perder los números anteriores. Los rechazos se recuerdan aparte y los borradores vencidos dejan libre la conexión.
+
 Apagado. `registerPreparation(server, connection)` se registra solo por decisión del anfitrión, una vez por conexión. El servidor actual no lo llama. No conecta una billetera ni escribe en la red.
 
 ## Recorrido para la guía de #950

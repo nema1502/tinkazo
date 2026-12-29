@@ -6,6 +6,29 @@ import { registerPreparation, type Confirmation } from "./prepare";
 
 const request = { list: "grupo", what: "Libros", winners: 2, alternates: 1 };
 
+it("conserva el número confirmado aunque se rechacen otros diez intentos", async () => {
+  const { prepare, draw, seal } = await chat();
+  const { revision } = await prepare();
+  const first = await draw(revision);
+  expect(first.id).toBe("42");
+  seal.mockResolvedValue("blocked");
+  for (let i = 0; i < 10; i++) expect((await draw((await prepare()).revision)).error).toBe("blocked");
+  expect(await draw(revision)).toEqual(first);
+  expect(seal).toHaveBeenCalledTimes(11);
+});
+
+it("deja preparar a otra cuenta cuando se vence el borrador anterior", async () => {
+  const { state, prepare, draw, seal } = await chat();
+  state.account = "otra";
+  const first = await prepare();
+  expect(first.revision).toBeTruthy();
+  state.account = "a";
+  state.now = first.expiresAt;
+  expect((await prepare()).revision).toBeTruthy();
+  expect((await draw(first.revision)).error).toBe("review-required");
+  expect(seal).not.toHaveBeenCalled();
+});
+
 async function chat() {
   const state = {
     account: "a", now: 0, games: ["race", "wheel", "sapo", "trompo"], entries: 1,
@@ -16,8 +39,8 @@ async function chat() {
   const server = new McpServer({ name: "test", version: "1" }, { capabilities: { tools: {} } });
   registerPreparation(server, {
     authorizedAccount: () => state.account || undefined,
-    allowedGames: account => account === "a" ? state.games : [],
-    lookup: (account, list) => account === "a" && list === "grupo" ? state.people.map(name => ({ name, entries: state.entries })) : undefined,
+    allowedGames: account => ["a", "otra"].includes(account) ? state.games : [],
+    lookup: (account, list) => ["a", "otra"].includes(account) && list === "grupo" ? state.people.map(name => ({ name, entries: state.entries })) : undefined,
     now: () => state.now, guardedSealOnce: seal, recover,
   });
   const [local, remote] = InMemoryTransport.createLinkedPair();

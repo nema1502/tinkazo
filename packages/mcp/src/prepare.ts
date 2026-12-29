@@ -57,6 +57,8 @@ interface Attempt {
 export function registerPreparation(server: McpServer, connection: Connection): void {
   let draft: { review: Confirmation; source: string } | undefined;
   const attempts = new Map<string, Attempt>();
+  const rejected = new Map<string, Attempt>();
+  const blocked = () => fail("blocked", "No se autorizó otro sello.", "Another seal was not authorized.");
 
   server.registerTool("prepare_draw", {
     description: "Revisá el sorteo sin sellar. Mostrá el resumen y pedí confirmación. / Review without sealing. Show the summary and ask for confirmation.",
@@ -65,6 +67,7 @@ export function registerPreparation(server: McpServer, connection: Connection): 
     try {
       const account = connection.authorizedAccount();
       if (!account) return denied();
+      if (draft && connection.now() >= draft.review.expiresAt) draft = undefined;
       if (draft && account !== draft.review.account) return denied();
       draft = undefined;
       const { list, winners, alternates, repeated, language } = args;
@@ -120,7 +123,7 @@ export function registerPreparation(server: McpServer, connection: Connection): 
     try {
       const account = connection.authorizedAccount();
       if (!account) return denied();
-      let attempt = attempts.get(revision);
+      let attempt = attempts.get(revision) ?? rejected.get(revision);
       if (attempt) {
         if (attempt.account !== account || !confirm) return stale();
         if (!connection.allowedGames(account).includes(attempt.game)) return denied();
@@ -133,14 +136,20 @@ export function registerPreparation(server: McpServer, connection: Connection): 
         if (!connection.allowedGames(account).includes(review.game)) return denied();
         if (source !== JSON.stringify(connection.lookup(account, review.list)) || connection.now() >= review.expiresAt) return stale();
         // Reservar antes de ceder el turno. El adaptador controla también otras conexiones.
+        if (attempts.size >= MAX_DRAWS) return blocked();
         attempt = { account, game: review.game };
         attempts.set(revision, attempt);
-        if (attempts.size > MAX_DRAWS) attempts.delete(attempts.keys().next().value!);
         attempt.result = submit(review);
       }
       const pending = attempt.result;
       const id = await pending.catch(() => undefined);
-      if (id === "blocked") return fail("blocked", "No se autorizó otro sello.", "Another seal was not authorized.");
+      if (id === "blocked") {
+        if (attempts.delete(revision)) {
+          rejected.set(revision, attempt);
+          if (rejected.size > MAX_DRAWS) rejected.delete(rejected.keys().next().value!);
+        }
+        return blocked();
+      }
       if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) {
         if (attempt.result === pending) delete attempt.result;
         return fail("retry", "Consultá otra vez con la misma revisión.", "Retry with the same revision.");
