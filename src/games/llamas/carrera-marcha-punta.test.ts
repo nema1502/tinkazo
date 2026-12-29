@@ -13,11 +13,13 @@ import { planCarrera } from "./carrera-show";
 const PUNTA_PAREJA = 1.7;
 
 describe("la marcha del show: la punta", () => {
-  it("la punta se reparte: cambia de manos en la recta, y la que va primera a un segundo y medio de la meta gana menos de la mitad de las veces", () => {
-    for (const [senuelos, n] of [false, true].flatMap((x) => [8, 18, 60].map((m) => [x, m] as const))) {
-      const S = 300;
-      let cambios = 0, primeraA15 = 0, lleva = 0, cuadros = 0;
-      for (let k = 1; k <= S; k++) {
+  /** Las trescientas rondas de cada caso van de a cincuenta: juntas, en una máquina ocupada pasaban del tope de una prueba. */
+  const S = 300, DE_A = 50;
+  const de = Array.from({ length: S / DE_A }, (_, i) => [i * DE_A + 1, (i + 1) * DE_A] as const);
+  describe.each([false, true].flatMap((x) => [8, 18, 60].map((m) => [x, m] as const)))("la punta se reparte (marcha pareja %s, %i personas)", (senuelos, n) => {
+    let cambios = 0, primeraA15 = 0, lleva = 0, cuadros = 0, jugadas = 0;
+    it.each(de)("se corren las rondas %i a %i", (primera, ultima) => {
+      for (let k = primera; k <= ultima; k++) {
         const d = planCarrera(ctxDe(n, k), { senuelos }).datos;
         const ser = seriesDelShow(d);
         const N = ser.series[0]?.x.length ?? 0;
@@ -43,7 +45,12 @@ describe("la marcha del show: la punta", () => {
           }
         }
         if (lider(N - 1 - 90) === d.campeona) primeraA15++;
+        jugadas++;
       }
+    });
+
+    it("cambia de manos en la recta, y la que va primera a un segundo y medio de la meta gana menos de la mitad de las veces", () => {
+      expect(jugadas).toBe(S);
       const L = Math.min(8, n);
       expect(primeraA15 / S, `n=${n}: primera a 1,5 s de la meta gana ${primeraA15} de ${S}`).toBeLessThan(0.4);
       // Meta revisada: 1,45 (la dirección pedía 1,25). El piso con la ganadora entre las cuatro de adelante a T-3, parejo, es 1,35; manda el reparto (`audit-delatores`).
@@ -52,6 +59,6 @@ describe("la marcha del show: la punta", () => {
       // Con la marcha pareja la vara es la que se acepta con el grupo de cuatro a la vista desde el 75 % (`PUNTA_PAREJA`).
       expect(lleva / cuadros / (1 / L), `n=${n}${senuelos ? " (marcha pareja)" : ""}: la punta de la ganadora en los últimos 8 s, veces lo que le toca`).toBeLessThan(senuelos ? PUNTA_PAREJA : 1.48);
       expect(cambios / S, `n=${n}${senuelos ? " (marcha pareja)" : ""}: cambios de punta en los últimos 8 s`).toBeGreaterThan(2.7);
-    }
-  }, 690_000);
+    });
+  });
 });

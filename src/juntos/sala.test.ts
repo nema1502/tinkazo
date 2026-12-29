@@ -1138,7 +1138,8 @@ describe("lo que se arma no sale de la compu si nadie invitó a mirar", () => {
   });
 
   describe("con otra cuenta en la misma compu", () => {
-    const ANA = { address: "GANA", mail: "Ana@example.org" }, BETO = { address: "GBETO", mail: "beto@example.org" };
+    // Larga, como una de verdad: cuatro letras aparecían cada tanto, por casualidad, adentro del enlace, que sale al azar.
+    const ANA = { address: "GANADELANOCHE", mail: "Ana@example.org" }, BETO = { address: "GBETO", mail: "beto@example.org" };
 
     it("la noche de la anterior no cuenta lo de la nueva, ni su lista ni su sorteo, y no se le muestra", async () => {
       h.cuenta = ANA;
@@ -1165,7 +1166,7 @@ describe("lo que se arma no sale de la compu si nadie invitó a mirar", () => {
       expect(enlaceDeLaNoche()).toBeNull();
       expect(anotado).toEqual([]);
       // Lo que se guarda para reconocerla no dice de quién es.
-      expect(localStorage.getItem("tinkazo.juntos")).not.toMatch(/GANA|example/i);
+      expect(localStorage.getItem("tinkazo.juntos")).not.toMatch(/GANADELANOCHE|example/i);
     });
 
     it("si la nueva invita a mirar, el enlace que ya se mandó sigue andando hasta que se confirma: recién ahí nace la suya", async () => {
@@ -1233,7 +1234,7 @@ describe("lo que se arma no sale de la compu si nadie invitó a mirar", () => {
         expect(await leida(corto ?? "")).toMatchObject({ x: "e", q: 4 });
         expect(enlaceDeLaNoche()).toBeNull();
         expect(await pedirElEnlace(s)).toBeNull();
-        expect(localStorage.getItem("tinkazo.juntos")).not.toMatch(/GANA|example/i);
+        expect(localStorage.getItem("tinkazo.juntos")).not.toMatch(/GANADELANOCHE|example/i);
       });
 
       it("si sale en medio de una escritura, la que sigue ya no lleva la lista nueva", async () => {

@@ -6,6 +6,7 @@ import { setLang, t } from "../../i18n";
 import { anotarSelloEnCurso, enElMomento } from "../../ingreso/tecla";
 import { abrirPantalla } from "../../llave/pantalla";
 import { clave } from "../../personajes/clave";
+import { todoQuieto } from "../../prueba-todo-quieto";
 import { MIRAR_EL_MOMENTO_MS } from "../al-salir-del-momento";
 import { abrirDialogo, botonPrincipal } from "../dialogo";
 import { taparLaCuenta } from "../cuenta-tapada";
@@ -607,6 +608,24 @@ describe("el saludo al entrar", () => {
     expect(saludo()).toBeNull();
   });
 
+  it("al irse no deja relojes andando, ni si lo saltean ni si llega otro encima", async () => {
+    vestir();
+    entrar("abre");
+    await vuelta();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await entro();
+    const deUno = vi.getTimerCount();
+    expect(deUno).toBeGreaterThan(0);
+    // Otro encima: el de antes se va con el suyo.
+    await entro();
+    expect(document.querySelectorAll(".vn-saludo")).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(deUno);
+    saludo()?.click();
+    // Lo que la página repasa después de cualquier toque es en la vuelta que sigue.
+    vi.advanceTimersByTime(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("si algo lo saca de la página antes de que termine, su reloj no busca a dónde saltar", async () => {
     vestir();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -745,10 +764,13 @@ describe("Mis sorteos", () => {
     const h = await import("../history");
     for (const f of FILAS) h.remember(f as never);
     h.renderHistory(YO);
+    // Lo que sale a buscar tarda en bajar la primera vez. Si llegaba en la prueba siguiente, volvía a dibujar las tarjetas que esa miraba.
+    await todoQuieto();
     return document.getElementById("hist-list") as HTMLElement;
   }
   const titulos = (l: HTMLElement): (string | null)[] => [...l.querySelectorAll(".hist-card h3")].map((h) => h.textContent);
-  afterEach(() => {
+  afterEach(async () => {
+    await todoQuieto();
     ponerLaCaraDeMisSorteos(null);
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -762,6 +784,8 @@ describe("Mis sorteos", () => {
     expect([...titulos(l)].sort()).toEqual([...dice].sort());
     ponerLaCaraDeMisSorteos(null);
     expect(l.innerHTML).toBe(antes);
+    // Lo que baja por primera vez se espera acá, con el tiempo de la prueba: el gancho del final tiene menos.
+    await todoQuieto();
   });
 
   it("si lo guardado no coincide con lo que se vio, el dibujo no festeja a nadie", async () => {

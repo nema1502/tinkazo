@@ -330,7 +330,8 @@ describe("anotar", () => {
     expect(cuerpo.cuenta).toBe(CUENTA);
     // El cuerpo se arma con los campos que le pasa esta página, y no viaja nada más.
     expect(Object.keys(cuerpo).sort()).toEqual(["cuenta", "d", "llave", "p", "token"]);
-    expect(cuerpo.d).not.toContain("Ana");
+    // El nombre suelto, como estaría sin cifrar: tres letras pegadas a otras aparecen cada tanto en lo cifrado, que sale al azar.
+    expect(cuerpo.d).not.toMatch(/(^|["\s])Ana($|["\s])/);
     expect(String(m.llamadas[0]?.init.body)).not.toContain(CLAVE);
     expect(m.llamadas[0]?.url).not.toContain(CLAVE);
   });

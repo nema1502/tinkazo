@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import config from "../../../vite.config";
 import { T } from "../../i18n";
+import { todoQuieto } from "../../prueba-todo-quieto";
 import type { Proof } from "../../protocol/proof";
 import type { Revision } from "../../protocol/verificacion";
 import { contratosOficiales } from "../../stellar/oficiales";
@@ -88,7 +89,9 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); };
 });
-afterEach(() => {
+afterEach(async () => {
+  // La página que se deja termina de decir lo suyo antes de que la otra ocupe su lugar.
+  await todoQuieto();
   document.querySelector<HTMLDialogElement>("dialog[open]")?.close();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
