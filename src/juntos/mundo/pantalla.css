@@ -115,7 +115,7 @@
 .vp .vp-huella b { padding: 0 .4em .1em; border-radius: .4em; background: var(--vp-tinta); color: var(--vp-base); font-family: ui-monospace, Consolas, monospace; font-weight: 700; }
 .vp-nombres { flex: 1 1 0; min-height: 0; margin: 0; padding: 1.2vh 1.6vh 1.2vh 2.7em; column-width: 10.5em; column-gap: 2.7em; overflow-y: auto; overscroll-behavior: contain; border-radius: 2vh; background: var(--vp-panel); font-weight: 800; line-height: 1.45; }
 /* En un teléfono, de arriba para abajo con el dedo. */
-.vp-nombres[data-corre] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); align-content: start; columns: auto; }
+.vp-nombres[data-corre], .vp-nombres[data-tramos] { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5em), 1fr)); align-content: start; columns: auto; }
 .vp-nombres li { break-inside: avoid; overflow-wrap: anywhere; }
 .vp-nombres li::marker { color: var(--vp-tinta-2); font-weight: 700; }
 .vp .vp-nombres em { display: inline-block; padding: 0 .5em .1em; border-radius: .5em; background: var(--vp-tinta); color: var(--vp-base); font-size: max(14px, .72em); line-height: 1.35; }
