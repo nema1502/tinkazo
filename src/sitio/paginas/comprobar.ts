@@ -21,6 +21,7 @@ export const comprobar: Pagina = ({ t }) => {
   <div class="s-esc s-cb" id="s-escena" data-estado="working">
     <div class="s-fiesta" aria-hidden="true">${rayos()}${papelitos(30)}</div>
     <div class="s-dentro">
+      <div id="s-anuncio" class="sr-only" role="status" aria-atomic="true"></div>
       <section class="verdict" id="verdict">
         <p class="kicker" id="verdict-kicker">Revisando…</p>
         <h1 id="verdict-title">Revisando el sorteo</h1>

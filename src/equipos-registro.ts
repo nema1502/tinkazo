@@ -13,6 +13,7 @@ import { hasPollarKey, leerMarcaPollar } from "./stellar/pollar-config";
 import { clearSessionKind, loadBilletera, loadSessionKind, saveSessionKind } from "./stellar/session-store";
 import { cuentaDeLaSesion, entrarYRecordar, salirParaCambiar } from "./equipos/sesion";
 import { irAPagina } from "./se-va";
+import { mandarTexto } from "./ui/mandar";
 
 /**
  * La página de registro de un equipo (`equipos.html`): el QR de la pantalla del evento la abre, y el encargado del
@@ -53,14 +54,7 @@ if (raiz) {
         /* sin historial que tocar: el equipo sigue en este navegador */
       }
     },
-    // Mandarse el enlace propio (por ejemplo a un chat propio) con el menú de compartir del teléfono, sin copiar nada.
-    ...(typeof navigator.share === "function"
-      ? {
-          compartir: (e: EquipoDelEnlace) => {
-            void navigator.share({ title: texto("eqpTitulo"), url: direccionCon(e) }).catch(() => undefined);
-          },
-        }
-      : {}),
+    compartir: (e) => mandarTexto(direccionCon(e)),
     activo: equiposActivo(),
     red: network.name,
     hayGoogle,

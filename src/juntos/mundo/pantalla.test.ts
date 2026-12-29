@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { despiertaPedida } from "../../ui/despierta";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -207,9 +208,18 @@ describe("la pantalla grande antes de empezar", () => {
       dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
       await abierta;
       expect(document.querySelectorAll(".vp")).toHaveLength(1);
+      expect(despiertaPedida()).toBe(true);
       cerrarla();
+      expect(despiertaPedida()).toBe(false);
       expect(document.querySelector(".vp")).toBeNull();
     }
+  });
+
+  it("la pantalla suelta el pedido cuando arranca el juego", async () => {
+    await abrirPantalla();
+    expect(despiertaPedida()).toBe(true);
+    document.dispatchEvent(new Event("tinkazo:show"));
+    expect(despiertaPedida()).toBe(false);
   });
 
   it("si el juego sale mientras entra, no queda encima", async () => {

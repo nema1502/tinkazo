@@ -100,7 +100,7 @@ async function comprobarlo({ recibo }: Leido): Promise<void> {
 function hacerLugar(): void {
   document.body.classList.add("es-evento");
   document.body.dataset.evento = "mirando";
-  $("verdict").setAttribute("aria-live", "polite");
+  if (!document.getElementById("s-anuncio")) $("verdict").setAttribute("aria-live", "polite");
   const quitar = [$("v-steps").closest("section"), $("sec-seals"), $("v-proof").closest(".s-tecnico"), document.getElementById("s-avanzado"), document.getElementById("v-noche"), document.getElementById("confianza")];
   for (const el of quitar) if (el instanceof HTMLElement) el.hidden = true;
 
@@ -121,6 +121,17 @@ function hacerLugar(): void {
   // El corto se pide cuando alguien va a mandarlo, y no al abrir la página: una sala entera mirando gastaría los del día.
   mandar.onpointerenter = mandar.onfocus = () => void acortar(elEnlace);
   $("v-buscar").oninput = buscarse;
+  const nombres = $("v-names");
+  window.addEventListener("beforeprint", () => {
+    if (!nombres.isConnected || vista.que !== "evento") return;
+    const aviso = nombres.querySelector("p.note");
+    if (!aviso) return;
+    // En papel no se puede buscar. Sin dibujar más caras ni revelar los datos de las filas privadas.
+    const resto = vista.c.recibo.lista.slice(NOMBRES_A_LA_VISTA);
+    const papel = nodo("p", {}, resto.map((n, i) => filaVisible(n, NOMBRES_A_LA_VISTA + i)).join(", "));
+    aviso.replaceWith(papel);
+    window.addEventListener("afterprint", () => papel.replaceWith(aviso), { once: true });
+  });
 }
 
 function pintar(): void {
@@ -137,7 +148,7 @@ function pintar(): void {
   if (conBoton) $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("volver"), "primary", recargarPagina)));
   if (vista.que === "fallo") return escribirVeredicto("partial", decir("kFalta"), decir("sinMirarT"), [decir("sinMirarD")]);
   const titulo = ({ "no-es": "cortado", campo: "cortado", "mas-nuevo": "nuevo", "muy-grande": "grande", "navegador-viejo": "viejo" } as const)[vista.porque];
-  escribirVeredicto("bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
+  escribirVeredicto(vista.porque === "navegador-viejo" ? "partial" : "bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
   for (const id of ["v-names", "sec-checks"]) $(id).closest("section")?.setAttribute("hidden", "");
 }
 

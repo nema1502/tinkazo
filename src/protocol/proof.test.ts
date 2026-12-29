@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import vectors from "../../docs/vectors.json";
 import {
   PROOF_VERSION,
@@ -32,6 +32,39 @@ const anclado: Proof = {
   contract: "CD2SSHBU37BSPCLNB2XMOGRL3CLUAURIJAJSG2CZVFZRDTURSIDARENH",
   id: "4",
 };
+
+describe("comprobantes sin deflate-raw", () => {
+  class SinFormato extends CompressionStream {
+    constructor(formato: CompressionFormat) {
+      if (formato === "deflate-raw") throw new TypeError(formato);
+      super(formato);
+    }
+  }
+  const crudo = "r" + Buffer.from(JSON.stringify(libre)).toString("base64url");
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("arma el enlace con el fragmento crudo de siempre", async () => {
+    vi.stubGlobal("CompressionStream", SinFormato);
+    const url = await proofUrl(libre, "https://ejemplo.test");
+    expect(url).toBe("https://ejemplo.test/verificar.html#" + crudo);
+    expect(await decodeProof(new URL(url).hash)).toEqual(libre);
+  });
+
+  it("escribe el comprobante sin comprimir ni cambiar los campos", async () => {
+    vi.stubGlobal("CompressionStream", SinFormato);
+    expect(await encodeProof(libre)).toBe(crudo);
+    expect(JSON.parse(await proofFile(libre).text())).toEqual(libre);
+  });
+
+  it("lee el crudo sin pedir el formato y distingue el comprimido", async () => {
+    const comprimido = await encodeProof(libre);
+    expect(comprimido[0]).toBe("z");
+    vi.stubGlobal("CompressionStream", SinFormato);
+    vi.stubGlobal("DecompressionStream", SinFormato);
+    expect(await decodeProof(crudo)).toEqual(libre);
+    await expect(decodeProof(comprimido)).rejects.toThrow("proof-no-decompression");
+  });
+});
 
 describe("comprobante", () => {
   it("va y vuelve sin perder nada", async () => {

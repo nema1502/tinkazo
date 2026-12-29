@@ -16,10 +16,12 @@ export async function copiarTexto(texto: string, donde: HTMLElement = document.b
       campo.setAttribute("readonly", "");
       campo.style.cssText = "position:fixed;top:0;left:0;opacity:0";
       donde.appendChild(campo);
-      campo.select();
-      const ok = document.execCommand("copy");
-      campo.remove();
-      return ok;
+      try {
+        campo.select();
+        return document.execCommand("copy");
+      } finally {
+        campo.remove();
+      }
     } catch {
       return false;
     }

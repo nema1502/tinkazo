@@ -762,6 +762,18 @@ describe("quién ganó en la página del evento", () => {
 describe("la tanda de cada sorteo en la página del evento", () => {
   const tandas = (): string[] => [...document.querySelectorAll(".ev-tanda")].map((p) => p.textContent ?? "");
 
+  it.each([
+    ["Meetup", [], null],
+    ["Meetup: Parte 1 de 2", [], "1"],
+    ["Meetup: Parte 1 de 2", [{ contract: CONTRATO, id: "7" }], null],
+  ] as const)("Comprobar distingue el alcance de las tandas: %s %j", async (titulo, otras, parte) => {
+    await abrirEvento({ titulo, consulta: "", ids: [5, 6], otras: [...otras], todos: [raffle(5, 0), raffle(6, 600), raffle(7, 1200)] });
+    await vi.waitFor(() => expect(tandas()).toHaveLength(2));
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="verificar.html"]')];
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(new URL(link.href).searchParams.get("parte")).toBe(parte);
+  });
+
   it("en un evento entero dice Tanda i de n de este evento", async () => {
     await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], todos: [raffle(5, 0), raffle(6, 600)] });
     await vi.waitFor(() => expect(tandas()).toHaveLength(2));
