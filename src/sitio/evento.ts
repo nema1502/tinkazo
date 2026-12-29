@@ -7,6 +7,7 @@ import { texto } from "../idioma";
 import { listaDelSorteo } from "../lista-cerrada";
 import { icono } from "./iconos";
 import "./movimiento";
+import { anunciarVeredicto, decirEstado } from "./lector";
 import { ofrecerPegarOtro } from "./pegar-otro";
 import { sinFlecha } from "./textos";
 
@@ -52,6 +53,11 @@ function vestir(tarjeta: HTMLElement, lugar: number): void {
   // Con un premio por persona, cada una lleva el que dice su renglón.
   const premio = cabeza.querySelector("h2")?.textContent ?? "";
   const premios = seVen.map((b) => { const suya = b.closest("li"); return suya ? (suya.querySelector(".ev-premio")?.textContent ?? "") : premio; });
+  decirEstado(cabeza.querySelector("h2"), estado);
+  for (const fila of lista?.children ?? []) {
+    const clase = ESTADOS.find((e) => fila.classList.contains(e));
+    decirEstado(fila, clase === "sin-red" ? "pending" : clase ?? "working");
+  }
   const deLaLista = listaDelSorteo(lugar) ?? nombres;
   if (nombres.length) void conSalida(import("./figuras"), async (f) => {
     const de = await f.conLaLista(deLaLista);
@@ -96,6 +102,8 @@ function pintar(): void {
   tarjetas.forEach(vestir);
   const escena = $("s-escena"), caja = $("ev-veredicto"), dicho = ["ok", "partial", "bad"].find((e) => caja?.classList.contains(e));
   if (escena && caja) escena.dataset.estado = dicho ?? "working";
+  // El evento sin sorteos conserva «working», pero ya ofrece volver a mirar en la barra.
+  if (dicho || document.querySelector(".ev-acciones #ev-mirar")) anunciarVeredicto();
   // Un enlace que no trae ningún sorteo: se puede pegar otro ahí nomás. Si el que no puede es el navegador, pegarlo de nuevo da lo mismo.
   ofrecerPegarOtro(dicho === "partial" && !tarjetas.length && !caja?.hasAttribute("data-otro-navegador"));
   // Con algo sin comprobar, lo primero es volver a intentar: Mandar sigue ahí, sin ser la tecla de la página.
