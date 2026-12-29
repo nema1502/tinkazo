@@ -71,7 +71,7 @@ export function portada(html: string, c: Contexto): string {
       <div class="s-escenario">
         ${gente([8, 9, 8])}
         ${entrar(t)}
-        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a>${tx(t, "a", "sVerEjemplo", "s-boton s-ejemplo", ' href="/?demo=race"')}</p>
+        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a></p>
         ${terminos(t)}
         ${hechoConStellar(t, "", false)}
       </div>

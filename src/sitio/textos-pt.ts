@@ -5,8 +5,7 @@
 export const TEXTOS_SITIO_PT: Readonly<Record<string, string>> = {
   sComprobar: "Conferir",
   sH1: "Sorteios que qualquer pessoa pode conferir",
-  sBajada: "Cole os nomes, escolha a roleta ou outro jogo e veja quem ganha ao acaso. Online, e participar é grátis.",
-  sVerEjemplo: "Veja um exemplo, sem conta",
+  sBajada: "Chame a sua turma e que comece o jogo.",
   sQrT: "O seu público acompanha com um QR",
   sQrB: "É só escanear e ver no celular. E a sua lista entra do Luma ou do Excel.",
   sQrAlt: "Código QR que abre um sorteio de exemplo. Ampliar",
@@ -31,7 +30,7 @@ export const TEXTOS_SITIO_PT: Readonly<Record<string, string>> = {
   sQueEsQ: "O que é o Tinkazo?",
   sQueEsA: "O Tinkazo é uma página feita na Bolívia para sortear entre a sua turma com um jogo em 3D. A lista fecha antes de sair o número que escolhe, e qualquer pessoa refaz o sorteio no celular. Participar é grátis, sempre.",
   sFinT: "Quem ganha hoje?",
-  sFinB: "Chame a sua turma, escolha os prêmios e que comece o jogo.",
+  sFinB: "Cole os nomes, escolha a roleta ou outro jogo e veja quem ganha ao acaso. Online, e participar é grátis.",
   faq4q: "Como sei que você não trapaceou?",
   faq4a: "Não precisa acreditar em mim: o comprovante traz a lista e a prova, e o seu celular refaz o sorteio. Se alguém mudou alguma coisa, o resultado sai diferente.",
 };
