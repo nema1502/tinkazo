@@ -1,3 +1,4 @@
+import { app } from "../state";
 import { SIGUIENTE_PREMIO } from "./lo-que-sigue";
 import { TAPA_LA_SALA } from "./tapa-la-sala";
 
@@ -224,6 +225,12 @@ export function escucharTeclasDePresentacion(o: OpcionesDeLasTeclas = {}): () =>
   lineaDeLaGrabacion();
 
   const alTeclear = (e: KeyboardEvent): void => {
+    // El botón de presentar también manda Shift+F5. No es un paso al premio siguiente.
+    if (e.key === "F5" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const actual = escena();
+      if ((app.frozen && !app.drawn) || actual === "show" || actual === "grande") e.preventDefault();
+      return;
+    }
     if (usaLasTeclas(e)) return;
     if (correrLaLista(e)) return e.preventDefault();
     if (!esDelPresentador(e)) return;
