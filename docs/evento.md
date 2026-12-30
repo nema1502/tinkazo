@@ -103,11 +103,11 @@ No junta cuentas: lo que otra cuenta selló esa noche no entra, y para eso sigue
 - La página del evento no guarda nada y no envía ningún nombre. Sí lee la red: el registro de cada sorteo en el contrato, la transacción de su sello en el historial cuando el contrato ya no lo guarda, los sorteos del contrato y, si hace falta, las transacciones de las cuentas que pagan y sellan (La noche). Esas lecturas piden números de sorteo, hashes de transacción y direcciones públicas, nunca una lista.
 - Revisar un evento es gratis y no hace falta cuenta.
 
-## Un sorteo para redes sin la lista
+## Un sorteo para redes sin los nombres
 
-Abrí el comprobante de un sorteo en Comprobar y elegí **Copiar enlace para redes sin la lista**. Aparece si se pudo comprobar con el sello y el resultado que todavía guarda el contrato. No se ofrece en Amigo secreto porque el orden revela el reparto. No es el botón de compartir el evento: ese sí incluye las listas.
+Abrí el comprobante de un sorteo en Comprobar y tocá **Enlace sin nombres**, debajo de quien ganó. En el celular abre el menú de compartir. En la compu abre WhatsApp con el mensaje escrito, que además queda copiado. Aparece con el verde ya dicho, si se pudo comprobar con el sello y el resultado que todavía guarda el contrato. Si con esa lista hay otro sorteo, no se ofrece. No se ofrece en Amigo secreto porque el orden revela el reparto, ni en un orden de turnos, donde salen todos los lugares y sin los nombres no se entiende. No es el botón de compartir el evento: ese sí incluye las listas.
 
-El enlace lleva solo la red, el contrato y el número. Al abrirlo, Tinkazo consulta el registro público y contrasta los puestos con la huella sellada y la ronda firmada. Los puestos empiezan en 1. No comprueba los nombres, no busca otros sellos y no da el verde de un comprobante completo. Si el registro dejó de estar disponible, pedí el comprobante completo.
+El enlace lleva solo la red, el contrato y el número. Al abrirlo, Tinkazo consulta el registro público y contrasta los puestos con la huella sellada y la ronda firmada. Los puestos empiezan en 1. La página dice arriba qué lugar salió (Salió el lugar 7 de 18) o todos, en su orden, y lo técnico queda plegado en Todo lo que se comprobó. El texto del premio no aparece, porque puede nombrar a alguien: solo su dibujo. No comprueba los nombres y no da el verde de un comprobante completo. Mira los otros sellos del contrato, como Comprobar: si hay otro con la misma lista, lo dice y no festeja. Si no los pudo mirar, tampoco festeja, lo dice arriba y ofrece Probar de nuevo, igual que sin internet o con un sorteo que todavía no salió. Uno con la misma cantidad de personas queda dicho en Todo lo que se comprobó. Si el contrato no es de Tinkazo o ese número nunca se dio, dice eso. Si el registro dejó de estar disponible, pedí el comprobante completo. Pegado en Comprobar también abre.
 
 ## Límites
 
@@ -140,6 +140,7 @@ El texto después del `#` es igual al de un comprobante (`src/protocol/proof.ts`
 
 - Cada sorteo es su comprobante completo más `ganadores`: los nombres que salieron, en orden. `net`, `contract` e `id` aparecen solo si el sorteo está anclado.
 - `otras` aparece solo en un evento que va en varias partes: los sorteos anclados de las otras partes, cada uno como `{ "contract": "C…", "id": "12" }`, con `"stx"` si se conoce el hash de su sello (La noche).
+- `show`, en un sorteo del evento o en un comprobante suelto, dice con qué juegos se vio, para Ver el show. Es opcional y solo presentación: se separa antes de comprobar (`src/ui/separar-show.ts`), y quién ganó sale siempre de lo que se rehace. Es un texto como `1:race.2:wheel.1.0`: la versión, y por cada juego su identificador y los premios que salieron en él, contando desde cero y en el orden en que se vieron. `sin.0` al final es el último premio cuando ya no quedaba con quién competir. Si no se entiende, o si el enlace no entra con él, no va, y todo lo demás sigue igual. Los identificadores quedan escritos en enlaces ya compartidos: no se renombran ni se reutilizan (`src/ui/repeticion-enlace.ts`, con una prueba que exige que esté todo el selector).
 - Una versión que la página no conoce se rechaza entera: no muestra nada a medias.
 
 ## Implementación

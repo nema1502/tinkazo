@@ -324,6 +324,20 @@ describe("el reloj del show con horario", () => {
     expect(otro).toHaveBeenCalledTimes(1);
   });
 
+  it("uno sin horario que todavía se arma se cierra apenas está, y si no llega a armarse no se lleva al que sigue", async () => {
+    cerrarElShow(true);
+    const cerrar = vi.fn(() => anotarCierre(null)), otro = vi.fn(() => anotarCierre(null));
+    anotarCierre(cerrar);
+    await Promise.resolve();
+    expect(cerrar).toHaveBeenCalledTimes(1);
+    cerrarElShow(true);
+    cerrarElShow(false);
+    anotarCierre(otro);
+    await Promise.resolve();
+    expect(otro).not.toHaveBeenCalled();
+    anotarCierre(null);
+  });
+
   it("el horario pedido se toma una sola vez", () => {
     pedirHorario({ inicio: 5 });
     // Mirarlo no lo toma: mientras el show se arma, todavía se puede corregir o cerrar.

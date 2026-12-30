@@ -179,6 +179,19 @@
   .s-cb .verdict .lead { font-size: 15px; line-height: 1.25; }
 }
 
+/* El sorteo sin los nombres (`src/redes.ts`): la escena de quien ganó, con el lugar que salió. Mientras se consulta no hay lista que marcar. */
+.s-sin-nombres :is(#s-pruebas, #s-rehacer, #s-pegar-otro, #btn-comprobar, .s-busca, #s-tecnico) { display: none; }
+.s-redes .verdict h1 { font-size: clamp(33px, 9.4vw, 60px); line-height: 1.02; }
+/* No es un veredicto: Prueba lleva su naranja de siempre. */
+.s-redes .verdict { --c: #ff8b3d; --cc: #a8531c; }
+.s-redes .verdict .lead { font-size: 19px; }
+.s-redes .s-placa { max-height: 40vh; font-size: 21px; font-weight: 800; overflow: auto; }
+.s-redes .s-acciones { margin-top: 0; }
+.s-datos { display: grid; gap: 2px; margin-top: 14px; }
+.s-datos dt { font-weight: 800; }
+.s-datos dd { margin: 0 0 12px; }
+@media (min-width: 900px) { .s-redes .verdict h1 { font-size: clamp(44px, 4.6vw, 72px); } }
+
 /* El enlace no trae ningún sorteo: sin nada que marcar ni donde buscarse. */
 .s-sin-sorteo .s-pruebas, .s-sin-sorteo .s-acciones, .s-sin-sorteo .s-busca, .s-sin-sorteo #s-tecnico { display: none; }
 .s-sin-sorteo .s-tecnicos { justify-items: center; padding-top: 30px; }

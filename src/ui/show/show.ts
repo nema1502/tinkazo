@@ -150,12 +150,12 @@ const escondida = (raiz: HTMLElement): boolean => raiz.hasAttribute("aria-hidden
 const enfocarElResultado = (): void =>
   [...document.querySelectorAll<HTMLElement>("#winner-box button:not([disabled]), #winner-box summary, #sec-draw button:not([disabled])")].find(seVe)?.focus({ preventScroll: true });
 
-/** La escena tapa la página entera: el tabulador da la vuelta adentro y no cae en un botón que nadie ve. */
+/** La escena tapa la página entera: el tabulador da la vuelta adentro y no cae en un botón que nadie ve. En la repetición la equis va encima, y entra en la vuelta. */
 function quedarseAdentro(raiz: HTMLElement, e: KeyboardEvent): void {
   if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey || hayVentana()) return;
-  const tocables = [...raiz.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], summary, input, select, textarea")].filter(seVe);
+  const equis = document.querySelector<HTMLElement>("body > .rep-arriba .rep-x"), tocables = [...(equis ? [equis] : []), ...raiz.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], summary, input, select, textarea")].filter(seVe);
   const primero = tocables[0] ?? raiz, ultimo = tocables[tocables.length - 1] ?? raiz, activo = document.activeElement;
-  const adentro = activo !== null && activo !== raiz && raiz.contains(activo);
+  const adentro = activo !== null && activo !== raiz && (raiz.contains(activo) || activo === equis);
   if (adentro && activo !== (e.shiftKey ? primero : ultimo)) return;
   e.preventDefault();
   (e.shiftKey ? ultimo : primero).focus({ preventScroll: true });
@@ -195,7 +195,8 @@ function abrirCapa(clase: string): Capa {
     if (cerrada || !escondida(raiz)) return;
     raiz.removeAttribute("aria-hidden");
     raiz.setAttribute("role", "dialog");
-    raiz.setAttribute("aria-modal", "true");
+    // En la repetición la equis va afuera de la escena, y lo de atrás ya no se lee.
+    if (document.body.dataset.repitiendo === undefined) raiz.setAttribute("aria-modal", "true");
     if (!hayVentana()) raiz.focus({ preventScroll: true });
   };
   suya.cerrar = (soltarPantalla = true) => {

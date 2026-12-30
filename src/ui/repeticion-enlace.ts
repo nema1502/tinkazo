@@ -2,29 +2,29 @@ import { proofUrl, type Proof } from "../protocol/proof";
 import { EVENTO_PRESUPUESTO_CARACTERES } from "../protocol/evento";
 import type { Game } from "../state";
 
-type Resultado = { winners: readonly number[] };
+export { separarShow } from "./separar-show";
+
 type Escena = { juego: Game; puestos: number[] };
-const planes = new WeakMap<Resultado, Escena[]>();
+type Resultado = { winners: readonly number[]; escenas?: Escena[] };
 
 // Solo números de premio (desde cero), nunca posiciones de personas. Los premios anteriores
 // son las exclusiones; enumerarlas en cada escena haría cuadrático el tamaño del enlace.
 export function anotarEscena(d: Resultado, juego: Game, extra: {
   lugar?: number; juntos?: readonly number[]; anteriores?: readonly number[];
 }): void {
-  const plan = planes.get(d) ?? [];
+  const plan = d.escenas ?? [];
   const previos = plan.flatMap(e => e.puestos);
   const antes = extra.anteriores ?? [];
   if (antes.length !== previos.length || previos.some((p, i) => d.winners[p] !== antes[i])) return;
   const puestos = extra.lugar !== undefined ? [extra.lugar - 1] : extra.juntos ? [...extra.juntos] : d.winners.map((_, i) => i);
   if (puestos.some(p => previos.includes(p))) return;
-  plan.push({ juego, puestos });
-  planes.set(d, plan);
+  d.escenas = [...plan, { juego, puestos }];
 }
 
 // El campo adicional vive solo en la copia de transporte, como los ganadores que añade el evento.
 // Los lectores viejos lo ignoran. La versión es de escena, no del comprobante.
 export async function enlaceConShow(p: Proof, d: Resultado, base = location.origin, decorar = (url: string) => url): Promise<string> {
-  const plan = planes.get(d);
+  const plan = d.escenas;
   if (plan) {
     const vistos = new Set(plan.flatMap(e => e.puestos));
     const partes = plan.map(e => [e.juego, ...e.puestos].join("."));
@@ -40,14 +40,8 @@ export async function enlaceConShow(p: Proof, d: Resultado, base = location.orig
   return decorar(await proofUrl(p, base));
 }
 
-export function separarShow<T extends Proof>(datos: T): { proof: T; show: unknown } {
-  const proof: T & { show?: unknown } = { ...datos };
-  const show = proof.show;
-  delete proof.show;
-  return { proof, show };
-}
-
-// Catálogo estable de la escena 1. No importar el kit y sus leyendas en la lectura.
+// Catálogo estable de la escena 1 (docs/evento.md): quedan escritos en enlaces ya compartidos, así que no se renombran ni se reutilizan.
+// No importar el kit y sus leyendas en la lectura. Que esté todo el selector lo cuida la prueba.
 const admitidos: readonly Game[] = ["race", "salar", "sapo", "trompo", "pinata", "wheel", "guajojo", "toborochi", "bolillas"];
 
 export function escenas(show: unknown, total: number, personas?: number): Escena[] {

@@ -1,23 +1,42 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Revision } from "../protocol/verificacion";
-import { lugarDelShow } from "../state";
-import { reproducir } from "./reproducir-show";
+import { app, lugarDelShow } from "../state";
 
-const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn() }));
-vi.mock("../games/engine", () => ({ usePixi: () => true }));
+const motor = vi.hoisted(() => ({ pixi: vi.fn(), mundo: vi.fn(), tarjeta: vi.fn(), poner: vi.fn(), sacar: vi.fn(), viene: vi.fn(), empieza: vi.fn(), termina: vi.fn(), musica: vi.fn() }));
+vi.mock("../music", async (de) => ({ ...(await de<object>()), startMusic: motor.musica }));
+vi.mock("../games/engine", async (de) => ({ ...(await de<object>()), usePixi: () => true }));
 vi.mock("../games/pixi", () => ({ playPixi: motor.pixi }));
 vi.mock("../games/mundo", () => ({ mundoShow: motor.mundo }));
+vi.mock("./hoja-de-la-herramienta", () => ({ traerLaHojaDeLaHerramienta: async () => ({ poner: motor.poner, sacar: motor.sacar }) }));
+vi.mock("./gamecard", async (de) => ({ ...(await de<object>()), showGameCard: motor.tarjeta }));
+vi.mock("./mundo/bandera", async (de) => ({ ...(await de<object>()), mundoActivo: () => true }));
+vi.mock("./sonido-a-mano", () => ({ sonidoAMano: () => undefined }));
+vi.mock("./show/cuadritos", () => ({ pasarEnCuadritos: async (hacer: () => void) => hacer() }));
+vi.mock("./show/enganche", async (de) => ({
+  ...(await de<object>()), vieneUnShow: motor.viene, esperarElShow: async () => undefined, esperarALaGente: async () => undefined,
+  pantallaDelShow: () => ({ empieza: motor.empieza, termina: motor.termina, tarjeta: () => undefined }),
+}));
+
+const { reproducir } = await import("./reproducir-show");
+const { anotarCierre } = await import("../games/en-hora");
+const { toggleSound, isMuted } = await import("../sound");
+const nombres = ["Ana", "Beto", "Ana", "Dani"];
+const r = { nombres, ganadores: [3, 0, 2], ronda: 42, firma: "ab".repeat(48), semilla: "cd".repeat(32) } as Revision;
+const plan = [{ juego: "race", puestos: [2] }, { juego: "wheel", puestos: [1] }, { juego: "trompo", puestos: [0] }] as const;
+const sorteo = { r, plan: plan.map((e) => ({ juego: e.juego, puestos: [...e.puestos] })), premio: "1.er premio: Bici, 2.º premio: Polera, 3.er premio: Termo" };
+
+beforeEach(() => {
+  for (const f of Object.values(motor)) f.mockReset();
+  motor.tarjeta.mockImplementation(() => ({ ready: Promise.resolve(), hide: () => undefined, update: () => undefined }));
+  document.body.innerHTML = "<header></header><main><button>Ver el show</button></main>";
+  vi.stubGlobal("scrollTo", vi.fn());
+});
 
 it("repite por premio con la semilla comprobada, las medallas de la rueda y las exclusiones del resto", async () => {
-  const boton = document.createElement("button");
-  document.body.append(boton);
-  const nombres = ["Ana", "Beto", "Ana", "Dani"];
-  const r = { nombres, ganadores: [3, 0, 2], ronda: 42, firma: "ab".repeat(48), semilla: "cd".repeat(32) } as Revision;
   const beacon = { round: 42, signature: r.firma, randomness: r.semilla };
   const jugados: unknown[] = [];
   motor.pixi.mockImplementation((g, n, w, b, fin) => {
-    expect(document.querySelector(".st-brand")?.textContent).toBe("Repetición");
     if (g === "trompo") return false;
     jugados.push([g, n, w, b, lugarDelShow()?.anteriores]);
     fin();
@@ -27,17 +46,197 @@ it("repite por premio con la semilla comprobada, las medallas de la rueda y las 
     jugados.push([g, n, w, b, lugarDelShow()?.anteriores]);
     fin();
   });
-  await reproducir(r, [
-    { juego: "race", puestos: [2] },
-    { juego: "wheel", puestos: [1] },
-    { juego: "trompo", puestos: [0] },
-  ], boton);
+  await reproducir([sorteo]);
   expect(jugados).toEqual([
     ["race", nombres, [2], beacon, []],
     ["wheel", nombres, [0], beacon, [2]],
     ["trompo", ["Beto", "Dani"], [1], beacon, [2, 0]],
   ]);
   expect(lugarDelShow()).toBeNull();
-  expect(document.querySelector("#stadium")).toBeNull();
-  expect(document.querySelector("#sec-draw")).toBeNull();
+  // La tarjeta de cada juego dice el premio de ese lugar, y nadie guarda ni ofrece un resultado.
+  expect(motor.tarjeta.mock.calls.map((c) => [c[0], c[5], (c[12] as { lugar: number }).lugar])).toEqual([["race", "Termo", 3], ["wheel", "Polera", 2], ["trompo", "Bici", 1]]);
+  expect(motor.empieza.mock.calls.every(([s]) => s.sinResultado === true && s.nombres === nombres)).toBe(true);
+  expect(motor.termina).toHaveBeenCalledTimes(3);
+  expect(motor.viene).toHaveBeenCalledWith(nombres);
+});
+
+it("es el estadio de la herramienta y, al cerrar, la página queda como estaba", async () => {
+  const main = document.querySelector("main") as HTMLElement, antes = { ...app };
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => {
+    expect(document.body.dataset.mundo).toBe("1");
+    expect(motor.poner).toHaveBeenCalledTimes(1);
+    // Qué es y la equis van por encima de la tarjeta, del juego y de quien ganó: no son parte del estadio.
+    expect(document.querySelector("body > .rep-arriba .st-brand .wm-llama")).not.toBeNull();
+    expect(document.querySelector(".rep-arriba .st-repeticion")?.textContent).toBe("Repetición");
+    expect(document.querySelector(".rep-arriba .rep-x")?.getAttribute("aria-label")).toBe("Cerrar");
+    expect(document.querySelector(".rep-arriba")?.hasAttribute("inert")).toBe(false);
+    expect(main.hasAttribute("inert")).toBe(true);
+    expect(document.querySelector("#stadium")?.hasAttribute("inert")).toBe(false);
+    fin();
+    return true;
+  });
+  await reproducir([{ ...sorteo, plan: [{ juego: "race", puestos: [0, 1, 2] }] }]);
+  expect(motor.pixi).toHaveBeenCalledTimes(1);
+  expect(document.body.dataset.mundo).toBeUndefined();
+  expect(main.hasAttribute("inert")).toBe(false);
+  expect(document.querySelector(".st-telon")).toBeNull();
+  expect(motor.sacar).toHaveBeenCalledTimes(1);
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: "instant" });
+  expect(app).toEqual(antes);
+});
+
+it("si el juego no se puede mostrar, la página vuelve igual y quien lo pidió se entera", async () => {
+  motor.pixi.mockRejectedValue(new Error("sin red"));
+  await expect(reproducir([sorteo])).rejects.toThrow("sin red");
+  expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+  expect(document.body.dataset.mundo).toBeUndefined();
+  expect(motor.sacar).toHaveBeenCalledTimes(1);
+});
+
+/** Un juego que corre hasta que alguien lo cierra, como los de verdad: se anota y, al cerrarlo, avisa. */
+const queCorre = (cerro = vi.fn()): typeof cerro => {
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => {
+    anotarCierre(() => {
+      anotarCierre(null);
+      cerro();
+      fin();
+    });
+    return true;
+  });
+  return cerro;
+};
+it("el toque que llega apenas terminó el show no abre lo que estaba debajo, y un rato después sí", async () => {
+  motor.pixi.mockImplementation((_g, _n, _w, _b, fin) => (fin(), true));
+  const abre = vi.fn(), entrar = document.querySelector("main button") as HTMLElement;
+  entrar.addEventListener("click", abre);
+  const tocar = (): void => {
+    for (const t of ["pointerdown", "mousedown", "click"]) {
+      const e = new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 });
+      // En un navegador es el mismo reloj de la página; acá no.
+      Object.defineProperty(e, "timeStamp", { value: performance.now() });
+      entrar.dispatchEvent(e);
+    }
+  };
+  await reproducir([{ ...sorteo, plan: [{ juego: "race", puestos: [0, 1, 2] }] }]);
+  tocar();
+  expect(abre).not.toHaveBeenCalled();
+  await new Promise((r) => setTimeout(r, 450));
+  tocar();
+  expect(abre).toHaveBeenCalledTimes(1);
+});
+
+const quedoComoEstaba = (): void => {
+  expect(document.querySelector("main")?.hasAttribute("inert")).toBe(false);
+  expect(document.querySelector(".rep-arriba, .st-telon")).toBeNull();
+  expect(document.body.dataset.repitiendo).toBeUndefined();
+  expect(motor.sacar).toHaveBeenCalledTimes(1);
+};
+
+it.each([
+  ["la equis", () => (document.querySelector(".rep-x") as HTMLElement).click()],
+  ["Escape", () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))],
+  ["Atrás", () => history.back()],
+])("con %s se cierra todo: el juego en curso, los premios que faltaban y los otros sorteos", async (_, cerrar) => {
+  const cerro = queCorre(), fin = reproducir([sorteo, sorteo]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  const donde = location.href;
+  cerrar();
+  await fin;
+  expect(cerro).toHaveBeenCalledTimes(1);
+  expect(motor.pixi).toHaveBeenCalledTimes(1);
+  expect(location.href).toBe(donde);
+  quedoComoEstaba();
+  // El paso que se había sumado no queda: el Atrás que sigue es de la página.
+  await vi.waitFor(() => expect(history.state?.repeticion).toBeUndefined());
+});
+
+it.each(["Enter", " "])("con el teclado, la tecla %j en la equis la aprieta a ella: ni la tarjeta ni quien ganó la toman para saltar", async (key) => {
+  queCorre();
+  const { showGameCard } = await vi.importActual<typeof import("./gamecard")>("./gamecard");
+  const salto = vi.fn(), llego = vi.fn();
+  motor.tarjeta.mockImplementation((...a: Parameters<typeof showGameCard>) => {
+    const card = showGameCard(...a);
+    void card.ready.then(salto);
+    return card;
+  });
+  const fin = reproducir([sorteo, sorteo]);
+  await vi.waitFor(() => expect(document.querySelector(".gc-saltar")).not.toBeNull());
+  // Con la tarjeta marcada como lo único que se lee, el lector de pantalla no llega a la equis.
+  expect(document.querySelector(".game-card")?.hasAttribute("aria-modal")).toBe(false);
+  // La escena de quien ganó escucha así.
+  addEventListener("keydown", llego);
+  const equis = document.querySelector(".rep-x") as HTMLElement, tecla = (): KeyboardEvent => new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  const enLaEquis = tecla();
+  equis.dispatchEvent(enLaEquis);
+  await new Promise((r) => setTimeout(r));
+  // Sin frenar, el navegador hace el clic.
+  expect([enLaEquis.defaultPrevented, salto.mock.calls.length, llego.mock.calls.length]).toEqual([false, 0, 0]);
+  // En la tarjeta, las mismas teclas la siguen saltando.
+  document.querySelector(".gc-saltar")?.dispatchEvent(tecla());
+  await vi.waitFor(() => expect(salto).toHaveBeenCalledTimes(1));
+  removeEventListener("keydown", llego);
+  equis.click();
+  await fin;
+  quedoComoEstaba();
+});
+
+it("cerrada con el juego todavía armándose, la página vuelve ya, y ese juego se cierra solo sin llevarse al que sigue", async () => {
+  let armar = (): void => undefined;
+  const cerro = vi.fn(() => anotarCierre(null));
+  motor.pixi.mockImplementation(() => new Promise((listo) => {
+    armar = () => {
+      anotarCierre(cerro);
+      listo(true);
+    };
+  }));
+  const fin = reproducir([sorteo]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  (document.querySelector(".rep-x") as HTMLElement).click();
+  await fin;
+  quedoComoEstaba();
+  armar();
+  await vi.waitFor(() => expect(cerro).toHaveBeenCalledTimes(1));
+  // El que sigue corre entero.
+  const otro = queCorre(), otra = reproducir([{ ...sorteo, plan: sorteo.plan.slice(0, 1) }]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(2));
+  await new Promise((r) => setTimeout(r));
+  expect(otro).not.toHaveBeenCalled();
+  (document.querySelector(".rep-x") as HTMLElement).click();
+  await otra;
+});
+
+it("la tarjeta y la escena de quien ganó también dicen que es una repetición", async () => {
+  queCorre();
+  motor.tarjeta.mockImplementation(() => {
+    const card = document.createElement("div"), escena = document.createElement("div");
+    card.className = "game-card";
+    card.setAttribute("aria-describedby", "gc-regla");
+    escena.className = "sala pantalla sg";
+    document.body.append(card, escena);
+    return { ready: Promise.resolve(), hide: () => (card.remove(), escena.remove()), update: () => undefined };
+  });
+  const fin = reproducir([sorteo]);
+  await vi.waitFor(() => expect(document.querySelector(".game-card")?.getAttribute("aria-describedby")).toBe("rep-que-es gc-regla"));
+  expect(document.querySelector(".sg")?.getAttribute("aria-describedby")).toBe("rep-que-es");
+  expect(document.getElementById("rep-que-es")?.textContent).toBe("Repetición");
+  (document.querySelector(".rep-x") as HTMLElement).click();
+  await fin;
+});
+
+it("prender el sonido en medio del juego trae también su música, y con quien ganó ya a la vista no", async () => {
+  queCorre();
+  if (!isMuted()) toggleSound();
+  const fin = reproducir([sorteo]);
+  await vi.waitFor(() => expect(motor.pixi).toHaveBeenCalledTimes(1));
+  toggleSound();
+  expect(motor.musica).toHaveBeenCalledExactlyOnceWith(parseInt(r.semilla!.slice(8, 16), 16));
+  toggleSound();
+  (document.getElementById("race-canvas") as HTMLElement).dataset.corona = "1";
+  toggleSound();
+  expect(motor.musica).toHaveBeenCalledTimes(1);
+  (document.querySelector(".rep-x") as HTMLElement).click();
+  await fin;
+  toggleSound();
+  toggleSound();
+  expect(motor.musica).toHaveBeenCalledTimes(1);
 });

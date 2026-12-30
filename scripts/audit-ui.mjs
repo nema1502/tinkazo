@@ -669,7 +669,7 @@ const SIN_CUENTA = `JSON.stringify((() => {
 })())`;
 
 // En el mundo, Detalles abre Ayuda en un diálogo, no en la página.
-async function ayudaMundo(page, quien) {
+async function abrirAyudaDelMundo(page, quien) {
   for (const id of ["mundo-abrir-detalles", "mundo-ver-como"]) {
     const visible = await page.waitFor(`document.getElementById('${id}')?.checkVisibility()`, 4000);
     if (!visible.ok) {
@@ -693,6 +693,12 @@ async function ayudaMundo(page, quien) {
     check(`${quien}: el diálogo no terminó de abrirse`, false);
     return false;
   }
+  return true;
+}
+
+async function ayudaMundo(page, quien, movil) {
+  if (!await abrirAyudaDelMundo(page, quien)) return false;
+  const dialogo = "#mundo-como-se-usa[open]";
   const t = await enLaPagina(page, (selector) => {
     const d = document.querySelector(selector);
     return {
@@ -704,7 +710,12 @@ async function ayudaMundo(page, quien) {
   check(`${quien}: el foco entra al diálogo`, t.foco);
   check(`${quien}: se ven los tres pasos`, t.pasos === 3, String(t.pasos));
   check(`${quien}: sin botones principales`, t.principales === 0);
-  return true;
+  // Entra o se recorre, y se cierra con un toque: un celular no tiene Escape. Después se abre de nuevo para lo que sigue.
+  chequearVentana(`${quien}: el diálogo`, await enLaPagina(page, medirAlcance, dialogo), movil, { entra: false });
+  await clic(page, `${dialogo} .mu-cerrar`);
+  const cerro = await page.waitFor(`!document.querySelector('${dialogo}')`, 4000);
+  check(`${quien}: se cierra con un toque en la equis`, cerro.ok);
+  return cerro.ok && abrirAyudaDelMundo(page, quien);
 }
 
 /**
@@ -759,7 +770,7 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   const quien = `${etiqueta} ${tema}: "¿Cómo se usa?"`;
   const mundo = await page.eval("document.body.hasAttribute('data-mundo-vivo')");
   if (mundo) {
-    if (!await ayudaMundo(page, quien)) return;
+    if (!await ayudaMundo(page, quien, movil)) return;
   } else if (!await abrirTutorial(page, quien, movil)) return;
   const q = JSON.parse(await page.eval(PROBE));
   check(`${quien}: contraste del texto`, q.texto.length === 0, q.texto.slice(0, 3).map((x) => `"${x.t}" ${x.r}<${x.need}`).join(" | "));
@@ -778,7 +789,8 @@ async function tutorialEnLaPagina(page, etiqueta, tema, movil) {
   }
   if (!mundo) await page.eval("document.getElementById('como-titulo').focus(); true");
   await tecla(page, "Escape");
-  await sleep(300);
+  // Recién cerrada una ventana, un toque de más no cuenta (`TOQUE_DE_MAS_MS`, 400 ms): lo que sigue es un toque de verdad.
+  await sleep(600);
   if (mundo) {
     const volvio = await page.eval("!document.querySelector('#mundo-como-se-usa[open]') && document.activeElement.id === 'mundo-abrir-detalles'");
     check(`${quien}: Escape lo cierra y el foco vuelve a Detalles`, volvio);

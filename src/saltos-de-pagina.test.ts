@@ -58,6 +58,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
     ["irAPagina(rutaSinDestino(location.pathname, location.search))", "toque"],
     ["recargarPagina", "toque"],
   ],
+  // Probar de nuevo, en el enlace sin nombres, cuando la red no contestó o el sorteo todavía no salió.
+  "src/redes.ts": [["recargarPagina", "toque"]],
   "src/respuestas-confianza.ts": [["(location,", "queda"]],
   "src/sin-vueltas.ts": [["recargarPagina", "freno"], ["recargarPagina", "toque"], ["reemplazarPagina(destino)", "freno"]],
   "src/sitio/comprobar.ts": [["recargarPagina", "toque"]],
@@ -89,7 +91,8 @@ const SALTOS: Readonly<Record<string, readonly (readonly [salto: string, porque:
   "src/ui/wallet-ui.ts": [["irAPagina(va.direccion)", "toque"], ["recargarPagina", "toque"]],
   "src/verify-v3.ts": [["recargarPagina", "toque"], ["recargarPagina", "toque"]],
   // Terminar un sorteo pendiente: un segundo después del toque.
-  "src/verify.ts": [["recargarPagina", "toque"]],
+  // Probar de nuevo, cuando la página del enlace sin nombres no bajó, y la de siempre.
+  "src/verify.ts": [["recargarPagina", "toque"], ["recargarPagina", "toque"]],
   "src/version-nueva.ts": [["recargarPagina", "toque"]],
   // Recargar, el botón de su aviso. El vigía nunca recarga por su cuenta.
   "src/vigia-de-carga.js": [["location.reload()", "toque"]],

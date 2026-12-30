@@ -17,6 +17,8 @@ import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoPa
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { premiosEnLaFoto } from "./orden-de-premios";
+import { copiarYa } from "./copiar-texto";
+import { esCelular, mandarTexto, type Mandado } from "./mandar";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
 import { bajarElVideo, type ModuloDelVideo } from "./video/puerta";
 import { withRepeatCounts } from "./repeated-names";
@@ -71,6 +73,16 @@ function lista(lang: Lang, nombres: string[]): string {
 const NOMBRES_EN_UN_SORTEO_DEL_EVENTO = 2;
 /** A cuántas personas de un mismo sorteo se dibuja en la foto de un evento: con uno de diez, que se vean también los demás. */
 const DIBUJADOS_POR_SORTEO = 3;
+
+/**
+ * Un mensaje con su enlace y sin foto: la del sorteo lleva los nombres. En el celular abre el menú de compartir. En la compu abre WhatsApp con
+ * el mensaje escrito, y además queda copiado para pegarlo en cualquier otro lado. Va adentro del toque, sin esperar nada antes: por eso se
+ * copia primero, que con WhatsApp delante el navegador ya no deja.
+ */
+export async function mandarUnMensaje(mensaje: string): Promise<{ como: Mandado; copiado: boolean }> {
+  const copiado = !esCelular() && copiarYa(mensaje), como = await mandarTexto(mensaje);
+  return { como: como ?? (copiado ? "copy" : null), copiado: copiado || como === "copy" };
+}
 
 /* ------------------------------------------------------------------- los datos */
 
@@ -632,31 +644,28 @@ export async function paqueteDeEvento(
   // esa noche. Se cuentan al partir, para que ninguna parte pase el tamaño de un enlace. Sin la bandera, ninguna nombra
   // nada y los enlaces son los de siempre.
   const tituloDeParte = (i: number, de: number): string => (de > 1 ? `${titulo}: ${rellenar(cad(lang, "evParte"), { i: i + 1, n: de })}` : titulo);
-  const sinPresentacion = (grupo: SorteoDelEvento[]) =>
-    grupo.map(({ show: _, ...s }: SorteoDelEvento & { show?: unknown }) => s);
-  let { grupos, otras, sinOtras } = noche
-    ? await partirConLasOtras(titulo, sorteos, tituloDeParte)
-    : { grupos: await partirEvento(titulo, sorteos), otras: [], sinOtras: false };
-  // Las referencias a las otras partes sí intervienen en lo que se comprueba.
-  // Si el margen no alcanza, darles prioridad sobre la presentación.
-  if (sinOtras && sorteos.some(s => "show" in s)) {
-    const original = await partirConLasOtras(titulo, sinPresentacion(sorteos), tituloDeParte);
-    if (!original.sinOtras) ({ grupos, otras, sinOtras } = original);
-  }
+  // Con qué juego se vio cada uno (`show`) es solo presentación: no decide en cuántas partes va el evento. Se parte sin eso, y cada parte
+  // lo lleva si le entra.
+  const conSuShow = new Map<SorteoDelEvento, SorteoDelEvento>();
+  const sinShow = sorteos.map((s: SorteoDelEvento & { show?: unknown }) => {
+    const { show, ...resto } = s;
+    if (show === undefined) return s;
+    conSuShow.set(resto, s);
+    return resto;
+  });
+  const { grupos, otras, sinOtras } = noche
+    ? await partirConLasOtras(titulo, sinShow, tituloDeParte)
+    : { grupos: await partirEvento(titulo, sinShow), otras: [], sinOtras: false };
   const n = grupos.length;
   const parte = (i: number): string => rellenar(cad(lang, "evParte"), { i, n });
   const partes = await Promise.all(
     grupos.map(async (g, i) => {
       const tt = tituloDeParte(i, n);
-      let enlace = await eventoUrl(tt, g, base, otras[i]);
-      // Un sorteo indivisible, el título o el margen entre partes pueden agotar el espacio.
-      // Antes que dejar fuera un dato del evento, quitar la presentación opcional.
-      if (enlace.length > EVENTO_PRESUPUESTO_CARACTERES && g.some(s => "show" in s)) {
-        const sinShow = sinPresentacion(g);
-        enlace = await eventoUrl(tt, sinShow, base, otras[i]);
-        return { titulo: tt, enlace, sorteos: sinShow };
+      if (g.some((s) => conSuShow.has(s))) {
+        const conShow = g.map((s) => conSuShow.get(s) ?? s), enlace = await eventoUrl(tt, conShow, base, otras[i]);
+        if (enlace.length <= EVENTO_PRESUPUESTO_CARACTERES) return { titulo: tt, enlace, sorteos: conShow };
       }
-      return { titulo: tt, enlace, sorteos: g };
+      return { titulo: tt, enlace: await eventoUrl(tt, g, base, otras[i]), sorteos: g };
     }),
   );
   const enlaces = n > 1 ? partes.map((p, i) => `${parte(i + 1)}: ${p.enlace}`).join("\n") : (partes[0]?.enlace ?? "");

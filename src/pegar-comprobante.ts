@@ -33,7 +33,8 @@ const traer = (): Promise<typeof import("./enlace-pegado") | null> => import("./
 
 /** Un enlace largo cortado al medio tiene buena forma y no se puede leer: se dice acá, donde está el campo para pegarlo de nuevo. */
 async function seLeeEntero(ir: string): Promise<boolean> {
-  if (!/^\/(?:verificar|evento)\.html/.test(ir)) return true;
+  // El enlace sin nombres no trae nada comprimido, y su forma ya se miró al leerlo.
+  if (!/^\/(?:verificar|evento)\.html/.test(ir) || ir.includes("#publico/")) return true;
   const proof = await import("./protocol/proof").catch(() => null);
   // Sin ese código, o en un navegador que no sabe descomprimir, lo dice la página del comprobante.
   if (!proof || !sabeDescomprimir()) return true;

@@ -158,16 +158,19 @@ let porCerrar = false;
 export function anotarCierre(fn: (() => void) | null): void {
   cierre = fn;
   // Después de que el estadio termine de anotar lo suyo, y antes de que empiece.
-  if (fn && porCerrar) queueMicrotask(cerrarElShow);
+  if (fn && porCerrar) queueMicrotask(() => cerrarElShow());
 }
 /**
  * Cierra el show sin soltar su final: el celular que vio que lo grabado no es lo que calculó, y Atrás en la sala. Como el final
  * nunca se soltó, no mostró quién gana. Si tiene horario y el juego todavía baja o se arma, se cierra en cuanto esté.
+ *
+ * `siSeArma`: lo mismo sin horario, para quien repite un show (`ui/reproducir-show.ts`). Sabe si el juego todavía se arma, y cuando ya
+ * no, lo llama en falso: si no llegó a armarse ninguno, no se lleva al que sigue.
  */
-export function cerrarElShow(): void {
+export function cerrarElShow(siSeArma = pedido !== null): void {
   const c = cierre;
   cierre = null;
-  porCerrar = !c && pedido !== null;
+  porCerrar = !c && siSeArma;
   c?.();
 }
 

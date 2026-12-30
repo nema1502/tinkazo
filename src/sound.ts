@@ -11,6 +11,18 @@ import { seCorto } from "./musica/como-sono";
 /* Sonido con WebAudio: osciladores, y archivos cuando el banco (`src/sonidos/banco.ts`) los tiene. */
 
 let audioCtx: AudioContext | null = null;
+/** El que se abrió adentro del toque, antes de que este archivo bajara (`ui/ofrecer-repeticion.ts`): el iPhone solo deja sonar uno así. */
+let delToque: AudioContext | null = null;
+/** Lo toma para el primer sonido. Si ya hay uno, o está apagado, no hace falta y se cierra. */
+export function usarElDelToque(ctx: AudioContext | null): void {
+  if (!ctx) return;
+  if (audioCtx || muted) void ctx.close().catch(() => undefined);
+  else {
+    // El de un toque anterior que no llegó a sonar: el iPhone deja abiertos muy pocos.
+    if (delToque !== ctx) void delToque?.close().catch(() => undefined);
+    delToque = ctx;
+  }
+}
 
 /**
  * Los estados desde los que un contexto de audio se puede reanudar. Chrome solo dice `suspended`; Safari en el
@@ -104,7 +116,7 @@ function contexto(): { ctx: AudioContext; out: GainNode } | null {
     window.AudioContext ||
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
-  const ctx = audioCtx ?? new Ctor();
+  const ctx = audioCtx ?? delToque ?? new Ctor();
   if (!audioCtx) {
     pistasConContexto(ctx);
     cuidarElContexto(ctx);

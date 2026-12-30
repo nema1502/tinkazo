@@ -451,6 +451,29 @@ describe("para todos: el teclado, el lector y la voz", () => {
     document.querySelector(".modal-back")?.remove();
   });
 
+  it("en la repetición el tabulador también pasa por la equis, que va encima de la escena, y el lector de pantalla la alcanza", () => {
+    seDibuja();
+    document.body.dataset.repitiendo = "1";
+    document.body.insertAdjacentHTML("beforeend", '<div class="rep-arriba"><button class="rep-x">x</button></div>');
+    try {
+      abrir();
+      const dentro = escena() as HTMLElement, equis = document.querySelector(".rep-x");
+      expect(dentro.hasAttribute("aria-modal")).toBe(false);
+      dentro.focus();
+      expect(tecla("Tab")).toBe(false);
+      expect(document.activeElement).toBe(equis);
+      // De la equis a la escena lo lleva el navegador, y hacia atrás da la vuelta.
+      expect(tecla("Tab")).toBe(true);
+      expect(tecla("Tab", { shiftKey: true })).toBe(false);
+      expect(dentro.contains(document.activeElement)).toBe(true);
+      expect(tecla("Tab")).toBe(false);
+      expect(document.activeElement).toBe(equis);
+    } finally {
+      delete document.body.dataset.repitiendo;
+      document.querySelector(".rep-arriba")?.remove();
+    }
+  });
+
   it("la escena se presenta y se lleva el foco cuando el nombre ya se lee, y antes el tabulador no cae en la página tapada", () => {
     seDibuja();
     const cuadros = conCuadros();

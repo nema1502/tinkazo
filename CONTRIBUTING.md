@@ -48,7 +48,7 @@ En los pedidos, la etiqueta de zona se pone sola según las carpetas que tocan, 
 - Apunta a `main` y trae la plantilla completa: qué cambia, por qué, a qué issue se refiere, cómo se comprobó y qué despliega o configura al unirse.
 - Cada pedido trae sus pruebas.
 - Si el pedido no cumple todo el issue, escribí `Refs #N`. Escribí `Closes #N` solo cuando el issue queda hecho entero.
-- Si cambia algo que se ve, traé capturas en escritorio y en celular, en los dos temas, y la salida de `node scripts/audit-ui.mjs` y de `pnpm check:paginas` cuando corresponda. Si toca un juego, la batería de ese juego.
+- Si cambia algo que se ve, traé capturas en escritorio y en celular, en los dos temas, y la salida de `node scripts/audit-ui.mjs --exigir-mundo --sin-juegos` y de `pnpm check:paginas` cuando corresponda. Si toca un juego, la batería de ese juego.
 - Unir un pedido a `main` publica el sitio en tinkazo.app de inmediato, así que se revisa como si ya estuviera en vivo. Los servicios de `workers/` y el contrato no se despliegan solos. Lo que despliega un servicio, cambia un secreto o toca producción se coordina antes con la dirección, en el issue.
 
 ## Qué se corre antes de pedir la revisión
@@ -68,7 +68,7 @@ Según lo que tocaste:
 
 - Texto que lee la gente: `pnpm check:escritura`, `pnpm check:glosario` y `pnpm audit:palabras`.
 - Las páginas de lectura: `pnpm check:paginas` contra el sitio construido.
-- Lo que se ve: `node scripts/audit-ui.mjs` contra el sitio construido.
+- Lo que se ve: `node scripts/audit-ui.mjs --exigir-mundo --sin-juegos` contra el sitio construido. La revisión automática de tu pedido no lo corre: corrélo vos y pegá la salida. Con `--exigir-mundo` falla si el armado trae la cara anterior.
 - Un juego: la batería de ese juego, explicada en [docs/juegos.md](docs/juegos.md).
 - El contrato: `cargo test --workspace`.
 - El protocolo: el sitio y el contrato tienen que pasar los mismos vectores de [docs/vectors.json](docs/vectors.json), y los códigos de error del contrato no se renumeran nunca. La v3 ([docs/protocolo-v3.md](docs/protocolo-v3.md)) tiene los suyos, [docs/vectors-v3.json](docs/vectors-v3.json), que pasan la referencia y el contrato v3 (`contracts/raffle-v3`).

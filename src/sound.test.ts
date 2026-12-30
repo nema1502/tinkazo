@@ -136,6 +136,37 @@ describe("el teléfono corta el audio y vuelve solo", () => {
   });
 });
 
+describe("el audio que se abrió en el toque, antes de que el sonido bajara", () => {
+  it("es el que suena, y con uno ya abierto se cierra", async () => {
+    const t = await sonidoConContexto("running", false);
+    try {
+      const delToque = new ContextoFalso(), otro = new ContextoFalso(), cerrar = vi.fn(async () => undefined);
+      t.sound.usarElDelToque(delToque as unknown as AudioContext);
+      expect(t.sound.audio()).toBe(delToque);
+      t.sound.usarElDelToque(Object.assign(otro, { close: cerrar }) as unknown as AudioContext);
+      expect(cerrar).toHaveBeenCalledTimes(1);
+      expect(t.sound.audio()).toBe(delToque);
+    } finally {
+      t.limpiar();
+    }
+  });
+});
+
+describe("un toque que no llegó a sonar", () => {
+  it("se cierra cuando otro toque trae el suyo: el iPhone deja abiertos muy pocos", async () => {
+    const t = await sonidoConContexto("running", false);
+    try {
+      const cerrar = vi.fn(async () => undefined), primero = Object.assign(new ContextoFalso(), { close: cerrar }), segundo = new ContextoFalso();
+      t.sound.usarElDelToque(primero as unknown as AudioContext);
+      t.sound.usarElDelToque(segundo as unknown as AudioContext);
+      expect(cerrar).toHaveBeenCalledTimes(1);
+      expect(t.sound.audio()).toBe(segundo);
+    } finally {
+      t.limpiar();
+    }
+  });
+});
+
 describe("con el sonido apagado", () => {
   it("corta también la salida directa de la tribuna sin cambiar su nivel", async () => {
     const t = await sonidoConContexto("running", false);

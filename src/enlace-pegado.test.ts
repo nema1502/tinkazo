@@ -51,6 +51,16 @@ describe("lo que alguien pega para comprobar", () => {
     expect(de(`_https://tinkazo.app${largo}_`)).toEqual({ ir: largo });
   });
 
+  it("abre el enlace sin nombres, solo o con su mensaje, y cortado lo dice", () => {
+    const contrato = `C${"A2".repeat(27)}B`;
+    for (const red of ["testnet", "mainnet"]) {
+      const va = `/verificar.html#publico/${red}/${contrato}/1672`, enlace = `https://tinkazo.app${va}`;
+      for (const x of [enlace, `Salió el lugar 7 de 18. Miralo acá, sin los nombres: ${enlace}`, `${enlace}.`, `(${enlace})`, `${enlace};mirá`]) expect(de(x), x).toEqual({ ir: va });
+      for (const x of [enlace.slice(0, -5), enlace.slice(0, -4), enlace.replace(contrato, contrato.slice(1)), enlace.replace("1672", "0"), enlace.replace(red, "otra")]) expect(de(x), x).toEqual({ mal: "cortado" });
+      expect(de(enlace.replace("/verificar.html", "/evento.html"))).toEqual({ mal: "cortado" });
+    }
+  });
+
   it("dice qué pasó cuando no abre nada", () => {
     for (const [x, mal] of [
       ["", "vacio"], ["   ", "vacio"],

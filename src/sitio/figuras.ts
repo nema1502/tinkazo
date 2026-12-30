@@ -80,9 +80,12 @@ export async function ponerGanadores(lugar: HTMLElement, nombres: readonly strin
   if (!(await traerEnteros(cajas, claves, oro, sigue)) && sigue()) lugar.innerHTML = ganadores(nombres, premio, oro, de);
 }
 
-/** Alguien con el paquete de su regalo en alto, sin abrir: lo que hay adentro no lo sabe nadie. Hasta que llega su muñeco se ve el paquete. */
-export async function ponerConSuRegalo(lugar: HTMLElement, nombre: string, sigue: () => boolean): Promise<void> {
+/**
+ * Alguien con el paquete de su regalo en alto, sin abrir: lo que hay adentro no lo sabe nadie. Hasta que llega su muñeco se ve el paquete.
+ * Con `premio`, levanta ese, y con `oro` ya ganó.
+ */
+export async function ponerConSuRegalo(lugar: HTMLElement, nombre: string, sigue: () => boolean, premio: Dibujo = "sorpresa", oro = false): Promise<void> {
   lugar.replaceChildren();
   yaSeVio();
-  await ponerGanadores(lugar, [nombre], ["sorpresa"], false, clave, sigue);
+  await ponerGanadores(lugar, [nombre], [premio], oro, clave, sigue);
 }

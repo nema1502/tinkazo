@@ -55,6 +55,13 @@ describe("el campo de Comprobar", () => {
     expect(aviso.hidden).toBe(true);
   });
 
+  it("abre también el enlace sin nombres, pegado con su mensaje entero", async () => {
+    const sinNombres = `/verificar.html#publico/testnet/C${"A".repeat(55)}/4`;
+    pegar(`Salió el lugar 7 de 18. Miralo acá, sin los nombres: https://tinkazo.app${sinNombres}`);
+    await vi.waitFor(() => expect(ir.mock.calls.length + aviso.textContent!.length).toBeGreaterThan(0));
+    expect([ir.mock.calls, aviso.textContent]).toEqual([[[sinNombres]], ""]);
+  });
+
   it("si la persona cambió de idioma después de entrar, sigue en el que eligió y no en el de la dirección", async () => {
     history.replaceState(null, "", "/sorteo-verificable.html?lang=en");
     pegar("https://tinkazo.app/c/AbCd1234#abcdefghijklmnopqrstuv");

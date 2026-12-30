@@ -66,9 +66,9 @@ describe("los términos, para quien no pasó por la ventana de entrar", () => {
       expect(link.getAttribute("href")).toBe("/terminos.html");
       expect(link.target).toBe("_blank");
       expect(link.relList.contains("noopener")).toBe(true);
-      const notice = lang === "es" ? "Términos, en otra pestaña" : "Terms, in a new tab";
-      expect(link.getAttribute("aria-label")).toBe(notice);
-      expect(link.title).toBe(notice);
+      // Lo dice una sola vez, adentro del enlace, y no a la vista.
+      expect(link.textContent).toBe(lang === "es" ? "términos (en otra pestaña)" : "terms (in a new tab)");
+      expect(link.querySelector(".sr-only")).not.toBeNull();
       link.addEventListener("click", (event) => event.preventDefault());
       link.click();
       expect(m.terminosAceptados()).toBe(false);
