@@ -73,6 +73,13 @@ export function latidosFoco(arco: Arc | undefined, golpeEn?: number): number[] {
   return (tiemposFoco(arco).golpe >= 0.8 ? [golpe - 0.5, golpe - 0.25] : [golpe - 0.27]).filter((t) => t > 0);
 }
 
+/**
+ * Lo que un paso suma al silencio de antes del golpe: solo lo que pasó de la corona. Sin esto, el paso que la cruza adelanta el golpe hasta
+ * un paso entero respecto de la hora que el juego dijo (`coronaEn`), y el celular que espera justo antes lo da delante de la sala. `pasado`:
+ * cuánto hace que coronó, contando este paso.
+ */
+export const trasLaCorona = (dt: number, pasado: number): number => Math.min(dt, pasado);
+
 /** El máximo de oscuridad de cada arco, de 0 a 1: la tapada se apaga del todo. */
 const OSCURO_MAX: Record<Arc, number> = { remontada: 0.86, susto: 0.95, duelo: 0.8, tapada: 1 };
 

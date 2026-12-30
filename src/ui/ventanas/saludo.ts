@@ -68,10 +68,11 @@ export function saludar(nombre: string, de: Clave | null): Promise<void> {
   const quien = (de ?? PERSONA_NUEVA) as Clave;
   escena.poner({ de: quien, nombre: primero }, "festeja");
   escena.festejar();
+  let otraNota: ReturnType<typeof setTimeout> | undefined;
   if (!isMuted()) {
     // Cae, y la llama salta: dos notas cortas, de la misma escala que lo demás.
     beep(note(0), 0.1, "triangle", 0.05);
-    setTimeout(() => capa.isConnected && beep(note(4), 0.16, "triangle", 0.05), 420);
+    otraNota = setTimeout(() => capa.isConnected && beep(note(4), 0.16, "triangle", 0.05), 420);
   }
   // La pantalla que sigue (preparar el aparato, el paso de la cuenta) deja inerte todo lo que no es suyo. El saludo la está tapando: si
   // quedara inerte, el toque que lo saltea caería en un botón que no se ve.
@@ -83,6 +84,8 @@ export function saludar(nombre: string, de: Clave | null): Promise<void> {
     let ido = false;
     const fuera = new AbortController();
     const sacar = (): void => {
+      clearTimeout(reloj);
+      clearTimeout(otraNota);
       fuera.abort();
       despierto.disconnect();
       escena.soltar();
@@ -101,19 +104,15 @@ export function saludar(nombre: string, de: Clave | null): Promise<void> {
       const o = figura.getBoundingClientRect();
       const hasta = a ? `translate(${a.left + a.width / 2 - o.left - o.width / 2}px, ${a.bottom - o.bottom}px) scale(${a.width / o.width})` : "translateY(30%) scale(.8)";
       figura.animate([{ transform: "none", opacity: 1 }, { transform: hasta, opacity: a ? 1 : 0 }], { duration: SE_VA_MS, easing: "cubic-bezier(.5, -.2, .3, 1)", fill: "forwards" });
-      setTimeout(sacar, SE_VA_MS);
+      reloj = setTimeout(sacar, SE_VA_MS);
     };
-    const reloj = setTimeout(irse, SALUDA_MS);
+    let reloj = setTimeout(irse, SALUDA_MS);
     // Un toque o una tecla lo saltean, y nada más: lo que hay debajo está tapado, y nadie aprieta lo que no ve. Cuando ya se está yendo
     // lo de abajo se ve, así que el toque y la tecla llegan a su lugar.
-    const ya = (): void => {
-      clearTimeout(reloj);
-      sacar();
-    };
-    capa.addEventListener("click", ya, { signal: fuera.signal });
+    capa.addEventListener("click", sacar, { signal: fuera.signal });
     addEventListener("keydown", (e) => {
       if (!ido && !e.ctrlKey && !e.metaKey && !e.altKey) frenarLaTecla(e);
-      ya();
+      sacar();
     }, { capture: true, signal: fuera.signal });
   });
 }

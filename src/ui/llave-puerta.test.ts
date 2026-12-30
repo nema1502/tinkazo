@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 import { claveDeActivadas } from "../llave/activada";
 import { caminoDeSello } from "../llave/camino";
 import { listHash } from "../protocol/canonical";
@@ -67,8 +68,13 @@ function otraPestanaAnota(filas: Entry[]): void {
   window.dispatchEvent(new StorageEvent("storage", { key: `tinkazo.history.${h.red}`, newValue: "x" }));
 }
 
+/** Mis sorteos, desde que la prueba lo deja bajar. */
+let trayendo: Promise<unknown>[] = [];
+/** Unas vueltas para lo que ya se puede resolver, Mis sorteos si está bajando, y lo que se haga al llegar. */
 const calma = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
+  await Promise.all(trayendo);
+  await todoQuieto();
 };
 const boton = (): HTMLButtonElement => document.getElementById("btn-freeze") as HTMLButtonElement;
 
@@ -96,7 +102,9 @@ async function abrir() {
   const baja = h.bajaMisSorteos;
   vi.doMock("./history", async () => {
     await baja;
-    return vi.importActual<typeof import("./history")>("./history");
+    const mio = vi.importActual<typeof import("./history")>("./history");
+    trayendo.push(mio);
+    return mio;
   });
   const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
   const de = (marca: string): string => html.slice(html.indexOf(marca), html.indexOf("</section>", html.indexOf(marca)) + "</section>".length);
@@ -149,6 +157,7 @@ beforeEach(() => {
   vi.stubEnv("VITE_LLAVE", "1");
   Object.assign(h, { red: "testnet", activacion: "falta", sellos: [], bajaMisSorteos: Promise.resolve() });
   abiertos = 0;
+  trayendo = [];
   localStorage.clear();
 });
 afterEach(() => void vi.unstubAllEnvs());

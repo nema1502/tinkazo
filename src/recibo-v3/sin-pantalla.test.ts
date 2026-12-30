@@ -43,7 +43,9 @@ describe("el recibo no depende de ninguna pantalla", () => {
     const entradas = readdirSync(raiz)
       .filter((a) => a.endsWith(".html"))
       .flatMap((a) => readFileSync(join(raiz, a), "utf8").split('src="/src/').slice(1).map((resto) => join(SRC, resto.split('"')[0] ?? "")));
-    const abre = alcanza(entradas, BAJA_AL_ABRIR);
+    expect(alcanza(entradas, BAJA_AL_ABRIR)).toContain("entrada-portada.ts");
+    // Una dirección directa pide además la herramienta.
+    const abre = alcanza([...entradas, join(SRC, "main.ts")], BAJA_AL_ABRIR);
     for (const pagina of ["main.ts", "verify.ts", "participar.ts"]) expect(abre).toContain(pagina);
     expect(abre.length).toBeGreaterThan(100);
     expect(abre.filter((a) => a.startsWith("recibo-v3/"))).toEqual([]);

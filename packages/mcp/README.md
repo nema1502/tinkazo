@@ -52,17 +52,27 @@ Start the file with a row of headers, or right away with the names, one person p
 - `execute` runs a short program that draws or reads Stellar. The program runs in a closed box: no network, no files, 50 seconds at most, because many assistants stop waiting after a minute. A draw takes a little longer, so the assistant usually asks twice: the list stays sealed in between.
 - `check` says if a draw is genuine, yours or from someone else, and what that does not prove. It also says if someone had more chances than the rest. It takes the receipt file or its whole link. If someone changed the page in the file, such as the names of the winners, it does not take it as good. Of a link on its own it checks only the link, not the message it came in. A short link (`tinkazo.app/c/...`) has to be opened in a browser first.
 
+### Looking up games from source
+
+Game tools are off by default. The command line still offers the same three tools. If you integrate `createServer` from source, pass the game IDs the account can use in `games`. The server only shows those also visible in the selector. It does not accept permissions from the assistant or sign in.
+
+- `list_games` shows names, descriptions and limits.
+- `get_game` accepts `{"game":"Llama race"}` or `{"game":"race"}`. If several games match, ask which one the person wants.
+- `recommend_games` with `{"entries":20,"winners":2,"alternates":1}` compares games for three places. `entries` is the total number of entries, not of people: someone with three counts as three. `status` says how well each game fits, by the same rule as `recommendGames` in the SDK. Only `incompatible` rules a game out. Ask before changing a choice.
+
+None of these queries need participant names, save data or seal a draw.
+
 ## Nobody draws until they like the result
 
-Asking for the same draw again gives the same people. Another draw with people who were already in one needs a reason and your yes. If your assistant's program can ask you, it asks you there. If not, you say yes in your own terminal:
+Asking for the same draw again gives the same people. Another draw with people who were already in one needs a reason and your yes. It counts people and not lists, while it is open: it asks when half of the shorter list comes back, or five people, or someone who was already in two draws, however many new names come with them. It goes by the names, and by the name, the email, the phone or the document each person has in their line of the file, so drawing by email instead of by name does not get around it, not even if the file has one more column. Other people with the same names count too, and you can say so in the reason. Two draws that share half of the shorter list or more, such as a second prize you approved, count as one there. Other chances for the same people count as another draw. If your assistant's program can ask you, it asks you there. If not, you say yes in your own terminal:
 
 ```bash
 node /path/to/tinkazo/packages/mcp/dist/tinkazo-mcp.js approve
 ```
 
-The reason is written in the public receipt. If you say no, it does not ask again about those people until you open it again. If someone has more chances than the rest, the question says so.
+The reason is written in the public receipt. If you say no, it does not ask again about that list, nor about another one with half of the same people, until you open it again. A list with only the others, who were never in a draw, can still be drawn. If fewer than half come back, it can be another group, so it goes by the rule above: with five people or more, or with someone who was already in two draws, it asks once more. With fewer than that it draws without asking. After a second no, it stops asking about the ones who came back. When it reads a list with enough of those people to ask you, it tells the assistant right then that you already said no. If the list was read before that draw, it says so together with who came out. If only a few come back, it says so when the draw is asked for. The question says how many of the people were already in a draw, and if someone has more chances than the rest.
 
-If the network already has a draw of your list and its receipt is not in your folder, it does not take it as yours: someone else who has the list may have sealed it. It tells you, and a new one needs your yes too.
+If the network already has a draw of your list and its receipt is not in your folder, it does not take it as yours: someone else who has the list may have sealed it. It tells you, and a new one needs your yes too. While it is open it remembers those people, as with its own draws: changing a name does not make it a new list.
 
 ## What it does not do
 
@@ -72,7 +82,7 @@ If the network already has a draw of your list and its receipt is not in your fo
 - **It cannot take back what the assistant already saw.** If you pasted the list in the chat, or the assistant can open files by itself, it can see the names and so can the company that runs it. What Tinkazo promises is this: it does not show the assistant the list, only who came out, and it does not send the list to any server.
 - **It does not hide people who came out.** An order, or as many winners as people, shows the assistant everyone. If you choose the column with the emails, what it sees are emails.
 - **It does not accept anyone in your event.** It tells you who came out. You accept them where you manage the event.
-- **It does not catch everything after a restart.** While it is open, it recognizes a list with a few people changed, or with the names written with other signs or in small or circled letters. It does not recognize a list the assistant wrote with a letter changed in every name, or with letters that only look the same, such as small capitals or those of another alphabet. Once closed, it only recognizes exactly the same list, among the latest 98 draws of the network. The same people with other filler would pass as a new list. So would a draw from another program, or one with emoji or unusual letters in the names sealed with a copy from before 25 December 2026, because the order of the list changed. That last one can only be picked up with its receipt in your folder, not by reading the list again. Each one stays public on the network.
+- **It does not catch everything after a restart.** While it is open, it recognizes a list with a few people changed, or with the names written with other signs or in small or circled letters. It does not recognize a list the assistant wrote with a letter changed in every name, or with letters that only look the same, such as small capitals or those of another alphabet. Once closed, it only recognizes exactly the same list, among the latest 98 draws of the network. A draw picked up by its number is remembered by the names in its receipt and not by the lines of the file, so the same people by email would pass if the file no longer has the names. The same people with other filler would pass as a new list. So would a draw from another program. Each one stays public on the network.
 - **It is not a lock against an assistant with full control of your computer.** One that can type in your terminal could also type your yes.
 - **It does not hide the list from whoever has the receipt.** The file carries all the names. Share it with whoever may see them.
 - **The page at tinkazo.app shows alternates as winners**, all in one list and in order. The receipt file shows them apart.

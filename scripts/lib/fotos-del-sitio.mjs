@@ -35,6 +35,8 @@ export const FORMATOS = {
   // La del celular, para una pantalla fina: a 760 de ancho se estiraba al doble. Va en todos los juegos porque la herramienta también la usa.
   "mundos-nitida": { toma: "alta", tam: [1290, 1935], carpeta: "src/sitio/mundos", sufijo: "-nitida", tope: 100_000, duro: 150_000, piso: 0.3 },
   pagina: { toma: "ancha", tam: [900, 506], carpeta: "public/juegos", tope: 68_400 },
+  // La misma toma de la página, sin el acercamiento de la portada.
+  "pagina-640": { toma: "ancha", tam: [640, 360], carpeta: "public/juegos", sufijo: "-640", tope: 38_700 },
   portada: { toma: "ancha", tam: [640, 360], carpeta: "public/juegos/portada", tope: 38_700, cerca: true },
   "portada-360": { toma: "ancha", tam: [360, 203], carpeta: "public/juegos/portada", sufijo: "-360", tope: 16_400, cerca: true },
   selector: { toma: "ancha", tam: [320, 180], carpeta: "public/juegos/selector", tope: 13_800, cerca: true },

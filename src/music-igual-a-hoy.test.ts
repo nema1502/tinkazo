@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ESCENARIOS_DE_LA_MUSICA, JUEGOS_DEL_SELECTOR, semillaDelJuego, trazaDelEscenario, trazaDelShow } from "./music-traza";
+import { ESCENARIOS_DE_LA_MUSICA, JUEGOS_DEL_SELECTOR, semillaDelJuego, guionDelShow, trazaDeShows, trazaDelEscenario, trazaDelShow } from "./music-traza";
 
 /**
  * Lo que suena hoy en producción no cambia sin medirlo y sin oídos. Esta prueba corre un show completo de cada uno de
@@ -40,13 +40,17 @@ const huella = (eventos: string[]): string => createHash("sha256").update(evento
 const JUEGOS_DE_LOS_ESCENARIOS = ["race", "chovena", "sapo"] as const;
 const salida = process.env.MUSICA_REFERENCIA_SALIDA;
 
+// El remate arma sus rasgueos con setTimeout. El generador y la comparación deben avanzar el mismo reloj.
+const showCompleto = (juego: string, semilla = semillaDelJuego(juego)) =>
+  trazaDeShows(juego, [{ semilla, guion: guionDelShow() }], { temporizadores: true });
+
 if (salida) {
   // Modo generador: escribe la referencia con el código que esté en esta carpeta, sin comparar nada.
   describe("referencia de la música", () => {
     it("escribe lo que programa este código", async () => {
       const juegos: Record<string, Huella> = {};
       for (const juego of JUEGOS_DEL_SELECTOR) {
-        const t = await trazaDelShow(juego, semillaDelJuego(juego));
+        const t = await showCompleto(juego);
         juegos[juego] = { eventos: t.eventos.length, notas: t.notas, sha256: huella(t.eventos) };
       }
       const escenarios: Record<string, Huella> = {};
@@ -69,18 +73,23 @@ if (salida) {
       expect(referencia.origen).toMatch(/^[0-9a-f]{40}$/);
     });
 
+    it("la referencia de la carrera incluye los rasgueos programados con temporizador", async () => {
+      const sinTemporizadores = await trazaDelShow("race", semillaDelJuego("race"));
+      expect(referencia.juegos.race?.notas).toBeGreaterThan(sinTemporizadores.notas);
+    });
+
     it("la referencia trae los diez juegos del selector", () => {
       expect(Object.keys(referencia.juegos).sort()).toEqual([...JUEGOS_DEL_SELECTOR].sort());
     });
 
     it.each(JUEGOS_DEL_SELECTOR)("%s: mismas notas, mismos tiempos, mismas conexiones", async (juego) => {
-      const t = await trazaDelShow(juego, semillaDelJuego(juego));
+      const t = await showCompleto(juego);
       expect({ eventos: t.eventos.length, notas: t.notas, sha256: huella(t.eventos) }).toEqual(referencia.juegos[juego]);
     });
 
     it("la misma corrida dos veces da lo mismo (el guion no depende del azar ni del reloj de verdad)", async () => {
-      const a = await trazaDelShow("race", 99);
-      const b = await trazaDelShow("race", 99);
+      const a = await showCompleto("race", 99);
+      const b = await showCompleto("race", 99);
       expect(huella(a.eventos)).toBe(huella(b.eventos));
     });
   });

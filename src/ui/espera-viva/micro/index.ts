@@ -31,8 +31,8 @@ import { LETRERO } from "./medidas";
 import { entre, fundido, MARGEN, pasar, traerElCerro, type Mover } from "./paso";
 import { corrido, hastaQueToque, inicioDeLaFrase, PASO_MS, ritmoDe, turnoEnPulso, vanDe, type Compas, type Ritmo } from "./pulso";
 import { pedirElPrimero, pedirHoja, pedirLosDe, vaLaGrande } from "./imagenes";
-import { menosMovimiento } from "./red";
-import { adelantarFotos, fotoLista, fotoQueFalta, traerFoto } from "./fotos";
+import { justo, menosMovimiento } from "./red";
+import { adelantarFotos, fotoLista, fotoQueFalta, soltarFotos, traerFoto } from "./fotos";
 import { A_LA_VISTA, ANCHO, LUGAR, paisaje } from "./lugares";
 import { asomar, sentar } from "./saludo";
 import { caravanaDe, cualMicro, escenaDe, hastaElCambio, lugarDe, LUGARES, momentoDe, pasajerosDe, POR_MICRO, rutaDe, TRAMO_S, type Escena, type LugarId, type Momento } from "./ruta";
@@ -102,11 +102,6 @@ const nodo = (html: string): HTMLElement => {
 function quieto(): boolean {
   return menosMovimiento() || new URLSearchParams(location.search).get("instant") === "1";
 }
-/** Un equipo justo (4 GB o menos, o 4 núcleos o menos), con el mismo criterio que las vistas previas de los juegos. Con 2, uno que apenas puede. */
-function justo(tope = 4): boolean {
-  const n = navigator as Navigator & { deviceMemory?: number };
-  return (n.deviceMemory ?? 8) <= tope || (n.hardwareConcurrency || 8) <= tope;
-}
 /** Para mirarlo y sacarle fotos: `?espera=micro&lugar=uyuni` se queda en ese lugar. */
 function lugarPedido(): LugarId | null {
   const pedido = new URLSearchParams(location.search).get("lugar");
@@ -122,13 +117,13 @@ export function lugarDelNombre(x: number, ancho: number, hasta: number): { corre
   return { corre, pico: Math.max(-borde, Math.min(borde, -corre)) };
 }
 
-/** Cuántos viajes hay en marcha. */
-let enMarcha = 0;
+/** Los viajes abiertos y las fotos que todavía necesitan. */
+const enMarcha = new Set<LugarId[]>();
 let sellando = false;
 /** Se tocó Sellar o Sortear: lo que faltaba adelantar ya no se baja, así la red queda para el sello y el juego. Las de su viaje las pide el viaje. */
 export const frenarElAdelanto = (): void => void (sellando = true);
 /** Al abrirse la herramienta se bajan las imágenes: primero el micro y después los lugares. Cuando empieza la espera ya están. */
-export const adelantar = (): void => adelantarFotos(() => sellando || enMarcha > 0, pedirElPrimero);
+export const adelantar = (): void => adelantarFotos(() => sellando || enMarcha.size > 0, pedirElPrimero);
 
 /** Los dibujos de lo que se sortea, uno de cada uno y como mucho cuatro. Sin premio escrito no va ninguno. */
 export function premiosDe(premio = "", idioma: Lang = "es"): string[] {
@@ -139,6 +134,8 @@ export function premiosDe(premio = "", idioma: Lang = "es"): string[] {
 /** Monta el viaje detrás de la capa de la espera. */
 export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   const caravana = caravanaDe(datos.nombres.length), ruta = rutaDe(datos.ronda), fijo = lugarPedido();
+  const primero = fijo ?? (ruta[0] as LugarId);
+  const medirQr = () => capa.querySelector(".espera-qr")?.getBoundingClientRect();
   const equipos = new Set(datos.equipos ?? []);
   // Con miles de personas alcanza con las que van en algún micro.
   const suben = datos.nombres.slice(0, caravana.micros * POR_MICRO);
@@ -155,7 +152,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
 
   /** Lo medido: la pantalla, si le tocan las imágenes grandes del micro, y sus cuadritos. Se pregunta acá: a la página, en pleno viaje, le cuesta contestar. */
   let W = 0, H = 0, grande = false, u = 4, e = 4, suelo = 0, reloj = 0, vueltas = 0, fin: number | null = null, ido = false;
-  let trae: { desde: number } | null = null, quieta: boolean | null = null, tramo: number | null = null, puesta: Escena | null = null, listo: { id: LugarId; el: HTMLElement } | null = null;
+  let trae = -Infinity, quieta: boolean | null = null, tramo: number | null = null, puesta: Escena | null = null, listo: HTMLElement | null = null;
   const micros = new Map<number, HTMLElement>();
   /** Lo que se anima en cuanto esté todo en su lugar. */
   const pendientes: (() => unknown)[] = [], luego = (f: () => unknown): void => void pendientes.push(f);
@@ -176,7 +173,9 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   const simple = justo(2), empezo = performance.now();
   /** Las imágenes de lugares que ya se pidieron en este viaje: una que falla no se vuelve a pedir hasta el próximo. */
   const probadas = new Set<string>();
-  enMarcha += 1;
+  const reserva: LugarId[] = [];
+  enMarcha.add(reserva);
+  const liberar = (): void => { if (simple) soltarFotos([...enMarcha].flat()); };
 
   /* ---------------------------------------------------------------- los micros */
 
@@ -326,7 +325,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     m.append(globo);
     // El micro va al medio: con eso se sabe dónde cae la ventanilla, y el nombre no se sale de la pantalla. En una muy chica el
     // QR baja hasta la altura de los nombres: ahí el nombre va a su lado y no abajo.
-    const qr = capa.querySelector(".espera-qr")?.getBoundingClientRect(), ancho = globo.offsetWidth, alto = globo.offsetHeight, medio = W / 2 + (x - 64) * u;
+    const qr = medirQr(), ancho = globo.offsetWidth, alto = globo.offsetHeight, medio = W / 2 + (x - 64) * u;
     // Donde taparía el letrero del destino va por encima de él, si ahí arriba no están el QR ni el nombre del lugar.
     const izquierda = medio + lugarDelNombre(medio, ancho, W).corre - ancho / 2, fila = (n: number): number => H - suelo - n * u;
     const pisa = (r: { left: number; right: number; top: number; bottom: number } | undefined, abajo: number): boolean =>
@@ -344,7 +343,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
 
   function armarLugar(id: LugarId): HTMLElement {
     const l = LUGAR[id];
-    return vestirDeVinilo(nodo(`<div class="mi-lugar" data-lugar="${id}"${l.espejo ? " data-espejo" : ""}><div>${paisaje(id)}</div></div>`), id);
+    return vestirDeVinilo(nodo(`<div class="mi-lugar" data-lugar="${id}"${l.espejo ? " data-espejo" : ""}><div>${paisaje(id)}</div></div>`));
   }
   /** Los demás colores de esta lista. En la herramienta ya están: acá los pide el celular de quien mira. En cada lugar se prueba de nuevo lo que falló. */
   function traerElMicro(): void {
@@ -353,51 +352,49 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     if (quieta) for (const n of micros.keys()) pedirLoSuyo(cualMicro(caravana, n));
   }
   /** Le pone su imagen, si ya llegó. Mientras tanto se ven su cielo y sus siluetas. */
-  function vestirDeVinilo(el: HTMLElement, id: LugarId): HTMLElement {
-    const foto = fotoLista(id), va = `url("${foto}")`;
-    if (foto && el.style.getPropertyValue("--foto") !== va) {
-      el.style.setProperty("--foto", va);
+  function vestirDeVinilo(el: HTMLElement): HTMLElement {
+    const foto = fotoLista(el.dataset.lugar as LugarId);
+    if (foto) {
+      el.style.setProperty("--foto", `url("${foto}")`);
       el.dataset.foto = "";
     }
     return el;
   }
   /** Le pone su imagen a lo que ya está armado. */
   function vestirLoArmado(): void {
-    for (const el of [...Array.from(lugares.children), listo?.el] as (HTMLElement | undefined)[]) if (el) vestirDeVinilo(el, el.dataset.lugar as LugarId);
+    for (const el of [...lugares.children, listo] as (HTMLElement | null)[]) if (el) vestirDeVinilo(el);
   }
-  /** Qué imagen hay que traer ahora: la del primer lugar que todavía se va a llegar a ver, de acá al final del viaje. */
-  function cualSigue(): LugarId | undefined {
-    const leFalta = (id: LugarId): boolean => {
-      const cual = fotoQueFalta(id);
-      return cual !== null && !probadas.has(cual);
-    };
-    if (quieta || fijo) return [fijo ?? (ruta[0] as LugarId)].find(leFalta);
-    const queda = falta(), m = momentoDe(queda), dura = m.tramo === -1 ? Infinity : TRAMO_S - m.van;
-    // Si el número ya tenía que estar y tarda, va siempre una adelante.
-    const hasta = queda > 0 ? -1 : m.tramo + 1;
-    for (let i = m.tramo + (dura < VALE_LA_PENA_S ? 1 : 0); i <= hasta; i++) if (leFalta(lugarDe(ruta, i))) return lugarDe(ruta, i);
-    return undefined;
-  }
-  /** Trae las imágenes de este viaje, de a una. Se llama con cada saludo: si una quedó colgada, se sigue con la otra y, si llega, entra igual. */
+  /** De a una, sin adelantar lugares que no se van a ver. Con música manda el tramo que se ve. */
   function traerFotos(): void {
     if (ido) return;
     vestirLoArmado();
-    if (trae && performance.now() - trae.desde < NO_SE_ESPERA_MS) return;
-    const id = cualSigue();
-    if (!id) return;
-    const esta = { desde: performance.now() };
-    trae = esta;
-    probadas.add(fotoQueFalta(id) ?? "");
-    void traerFoto(id).then(() => {
-      if (trae === esta) trae = null;
-      traerFotos();
-    });
+    const queda = falta(), m = momentoDe(queda), desde = tramo ?? m.tramo;
+    const inmovil = quieta || fijo;
+    const cuantos = inmovil ? 1 : queda <= 0 ? 2 : Math.min(-desde, simple ? 2 : ruta.length);
+    reserva.length = 0;
+    for (let i = 0; i < cuantos; i++) reserva.push(inmovil ? primero : lugarDe(ruta, desde + i));
+    liberar();
+    const ahora = performance.now();
+    if (ahora - trae < NO_SE_ESPERA_MS) return;
+    for (const id of reserva) {
+      if (!inmovil && id === reserva[0] && desde === m.tramo && desde !== -1 && TRAMO_S - m.van < VALE_LA_PENA_S) continue;
+      const src = fotoQueFalta(id);
+      if (!src || probadas.has(src)) continue;
+      trae = ahora;
+      probadas.add(src);
+      void traerFoto(id).then(() => {
+        if (fotoLista(id) === src || !reserva.includes(id)) probadas.delete(src);
+        if (trae === ahora) trae = -Infinity;
+        traerFotos();
+      });
+      break;
+    }
   }
   /** Con qué parte de la baldosa a la vista se llega: la que tiene lo que hay que ver. */
   function encuadrar(el: HTMLElement, id: LugarId): void {
     // Con la pantalla parada el QR ocupa el costado derecho: lo que hay que ver del lugar va al medio de lo que queda libre.
     // Y justo en la foto, que es cuando el micro queda sin nombres encima: en una pantalla angosta un poco antes ya se corrió.
-    const parada = H > W, qr = parada ? capa.querySelector(".espera-qr")?.getBoundingClientRect() : null;
+    const parada = H > W, qr = parada ? medirQr() : null;
     const seVen = (qr?.width && qr.left > W * 0.25 ? qr.left : W) / e;
     for (const plano of ["lejos", "medio"] as const) {
       const foco = plano === "lejos" ? LUGAR[id].focoLejos : LUGAR[id].foco, s = VUELTA[plano];
@@ -413,7 +410,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   function irA(id: LugarId, dura = 0): HTMLElement | null {
     if (cualEs() === id) return null;
     terminarElPaso?.();
-    const viejo = elPuesto(), el = listo?.id === id ? vestirDeVinilo(listo.el, id) : armarLugar(id);
+    const viejo = elPuesto(), el = listo?.dataset.lugar === id ? vestirDeVinilo(listo) : armarLugar(id);
     listo = null;
     encuadrar(el, id);
     lugares.append(el);
@@ -497,7 +494,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     capa.style.setProperty("--lado-qr", `${Math.floor(Math.min(lado, Math.max(96, libre - alrededor)))}px`);
     capa.toggleAttribute("data-qr-justo", apretado);
     // El nombre del lugar y los nombres escritos del modo quieto van donde el QR no llega.
-    const qr = capa.querySelector(".espera-qr")?.getBoundingClientRect();
+    const qr = medirQr();
     // Sin QR, como en el celular de quien mira, el nombre tiene todo el ancho y va en un solo renglón.
     raiz.toggleAttribute("data-justo", !!(apretado && parada && qr?.width));
     raiz.style.setProperty("--cabe", `${(qr?.left ?? W) - Math.max(18, W * 0.04) - 10}px`);
@@ -538,7 +535,7 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     }
   }
 
-  function poner(real: Momento, deGolpe: boolean): void {
+  function poner(real: Momento, deGolpe: boolean): number {
     const m = alPulso(real), va = tramoDelLugar(real), id = fijo ?? lugarDe(ruta, va), otro = tramo !== va, dura = deGolpe || document.hidden ? 0 : (ritmo?.paso ?? PASO_MS), viejo = irA(id, dura);
     durando = dura;
     tramo = va;
@@ -556,15 +553,12 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
       if (!simple) traerElCerro();
     }
     traerFotos();
+    return va;
   }
 
   function paso(): void {
     window.clearTimeout(reloj);
-    if (ido) return;
-    if (!capa.isConnected) {
-      soltar();
-      return;
-    }
+    if (ido || !capa.isConnected) return soltar();
     const ahoraQuieta = quieto(), cambio = ahoraQuieta !== quieta, recien = quieta === null;
     quieta = ahoraQuieta;
     if (cambio) {
@@ -576,9 +570,9 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
       if (cambio) {
         terminarElPaso?.();
         medir();
-        irA(fijo ?? (ruta[0] as LugarId));
+        irA(primero);
         puesta = { micro: 0, asiento: -1 };
-        enfocar(0, fijo ?? (ruta[0] as LugarId), true);
+        enfocar(0, primero, true);
         saludar(puesta);
         escribirNombres();
         traerFotos();
@@ -593,11 +587,11 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     }
     escucharElCompas();
     const m = momentoDe(falta());
-    poner(m, cambio);
+    const va = poner(m, cambio);
     if (recien) fila.animate?.([{ translate: "-110vw 0" }, { translate: "0 0" }], { duration: 1000, easing: "cubic-bezier(.2,.8,.3,1)" });
     // El lugar que sigue se arma antes, durante la foto: al cambiar solo hay que mostrarlo.
-    const sigue = lugarDe(ruta, (tramo ?? m.tramo) + 1);
-    if (!fijo && m.van > TRAMO_S - PREPARA_S && listo?.id !== sigue && tramo !== null) listo = { id: sigue, el: armarLugar(sigue) };
+    const sigue = lugarDe(ruta, va + 1);
+    if (!fijo && m.van > TRAMO_S - PREPARA_S && listo?.dataset.lugar !== sigue) listo = armarLugar(sigue);
     reloj = window.setTimeout(paso, Math.max(30, Math.min(1000, hastaElCambio(m) * 1000 + 8, ritmo ? hastaQueToque(ritmo, performance.now()) + 8 : Infinity)));
   }
 
@@ -628,17 +622,18 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
   function irse(): void {
     ido = true;
     window.clearTimeout(finDelPaso);
-    enMarcha -= 1;
-  }
-  function soltar(): void {
-    if (ido) return;
-    irse();
+    enMarcha.delete(reserva);
+    liberar();
     window.clearTimeout(reloj);
-    terminarElPaso?.();
     mira?.disconnect();
     guarda.disconnect();
     removeEventListener("resize", acomodar);
     capa.classList.remove("con-micro");
+  }
+  function soltar(): void {
+    if (ido) return;
+    irse();
+    terminarElPaso?.();
     raiz.remove();
   }
 
@@ -663,17 +658,9 @@ export function montarViaje(capa: HTMLElement, datos: DatosDelMicro): Viaje {
     },
     llegar() {
       if (ido) return;
-      if (quieta) {
-        soltar();
-        return;
-      }
-      window.clearTimeout(reloj);
+      if (quieta) return soltar();
       irse();
-      mira?.disconnect();
-      guarda.disconnect();
-      removeEventListener("resize", acomodar);
       raiz.dataset.llega = "";
-      capa.classList.remove("con-micro");
       window.setTimeout(() => raiz.remove(), SALIDA_MS);
     },
     soltar,

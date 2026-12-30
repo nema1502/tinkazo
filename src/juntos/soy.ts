@@ -1,8 +1,9 @@
-import { buscar, claveDeBusqueda, normalizar } from "../buscar";
+import { buscar, claveDeBusqueda } from "../buscar";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { mensajeDeAusencia } from "../lista-avisar";
 import { mandarTexto } from "../ui/mandar";
+import { sinNumero, tocayos } from "./tocayos";
 
 /**
  * ¿Sos vos?: quien mira le dice a su celular cuál de la lista es, y si sale, su celular festeja.
@@ -22,17 +23,34 @@ const DURA_MS = 12 * 60 * 60_000;
 export interface Recuerdo {
   noche: string;
   nombre: string | null;
-  /** Ese nombre ya salió en un sorteo de esta noche. */
+  /** Ese nombre ya salió en un sorteo de esta noche, y lo que se llevó. */
   salio?: true;
+  premio?: string;
+  /** Que ese premio sea suyo hay que preguntarlo, y por qué: cuántas personas de esa lista se llaman así, o 1 si salió en una lista anterior. */
+  duda?: number;
+  /** La ronda del sorteo en que salió. */
+  ronda?: number;
+  /** Las rondas en que ganó alguien de su mismo nombre, y ya lo sabe. */
+  dichos?: number[];
 }
 
 export function recordado(noche: string): Recuerdo | null {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
     if (!r) return null;
-    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true } : {}) };
+    if (r.noche === noche && typeof r.t === "number" && Date.now() - r.t <= DURA_MS && (r.nombre === null || typeof r.nombre === "string")) return { noche, nombre: r.nombre, ...(r.salio ? { salio: true, premio: typeof r.premio === "string" ? r.premio : "", ...(typeof r.duda === "number" && r.duda > 0 ? { duda: r.duda } : {}), ...(typeof r.ronda === "number" ? { ronda: r.ronda } : {}) } : {}) };
     olvidarQuienSoy();
     return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cuándo eligió ese nombre en esta noche, en el reloj de este celular. Null si no eligió, o si no quedó guardado. */
+export function cuandoEligio(noche: string): number | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as (Recuerdo & { t?: number }) | null;
+    return r?.noche === noche && r.nombre !== null && typeof r.t === "number" ? r.t : null;
   } catch {
     return null;
   }
@@ -56,12 +74,42 @@ export function recordar(r: Recuerdo): void {
 }
 
 /** Quien eligió ese nombre ya salió: si después lo sacan de la lista, se le dice eso aunque haya recargado la página. */
-export function anotarQueSalio(noche: string, nombre: string): void {
+export function anotarQueSalio(noche: string, nombre: string, premio = "", duda = 0, ronda?: number): void {
   try {
     const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
-    if (r?.noche === noche && r.nombre === nombre && !r.salio) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true }));
+    if (r?.noche === noche && r.nombre === nombre && !(r.salio && r.premio === premio && (r.duda ?? 0) === duda && r.ronda === ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, salio: true, premio, duda, ronda }));
   } catch {
     /* sin almacenamiento, dura lo que la página */
+  }
+}
+
+/** De ese sorteo ya sabe que ganó alguien de su mismo nombre: al recargar no se le repite. Vale para el nombre que eligió ahora. */
+export function yaSeLeDijo(noche: string, ronda: number): boolean {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
+    return r?.noche === noche && Array.isArray(r.dichos) && r.dichos.includes(ronda);
+  } catch {
+    return false;
+  }
+}
+export function anotarQueSeLeDijo(noche: string, ronda: number): void {
+  try {
+    const r = JSON.parse(localStorage.getItem(GUARDADO) ?? "null") as Recuerdo | null;
+    if (r?.noche === noche && !yaSeLeDijo(noche, ronda)) localStorage.setItem(GUARDADO, JSON.stringify({ ...r, dichos: [...(Array.isArray(r.dichos) ? r.dichos : []), ronda] }));
+  } catch {
+    /* sin almacenamiento, dura lo que la página */
+  }
+}
+
+/** No estaba, y su premio se sortea de nuevo (#744): ya no se le dice que ganó. El nombre que eligió queda. */
+export function olvidarQueSalio(noche: string): void {
+  const r = recordado(noche);
+  if (!r?.salio) return;
+  try {
+    const { salio: _, premio: _p, duda: _d, ronda: _r, ...resto } = JSON.parse(localStorage.getItem(GUARDADO) ?? "{}") as Recuerdo;
+    localStorage.setItem(GUARDADO, JSON.stringify(resto));
+  } catch {
+    /* sin almacenamiento, no quedó nada */
   }
 }
 
@@ -120,26 +168,12 @@ export function porNombreEntero(nombres: readonly string[], escrito: string): En
 /** Si ya escribió con qué buscarlo entre quienes entraron por el nombre del enlace: dos palabras. */
 export const escribioEntero = (escrito: string): boolean => palabrasDe(escrito).length >= 2;
 
-/** El nombre sin el número que lo distingue de otro igual: "Ana Quispe (2)" es Ana Quispe. */
-function sinNumero(nombre: string): string {
-  const partes = normalizar(nombre).split(" ");
-  const ultima = partes[partes.length - 1] ?? "";
-  if (partes.length > 1 && /^[(#]?[0-9]{1,3}[)]?$/.test(ultima)) partes.pop();
-  return partes.join(" ");
-}
-
-/** Cuántos de la lista se llaman igual que `nombre`, contándolo: sin mirar tildes, mayúsculas ni el número que los separa. */
-export function tocayos(nombres: readonly string[], nombre: string): number {
-  const yo = sinNumero(nombre);
-  return new Set(nombres.filter((n) => sinNumero(n) === yo)).size;
-}
-
 /* ------------------------------------------------------------------ lo que se ve */
 
 export interface CajaDeSoy {
   el: HTMLElement;
-  /** Vuelve a pintar con la lista de ahora. */
-  poner: (nombres: readonly string[]) => void;
+  /** Vuelve a pintar con la lista de ahora. `sinLista`: todavía no llegó, y son solo quienes ganaron el sorteo de antes. */
+  poner: (nombres: readonly string[], sinLista?: boolean) => void;
   /** Ya eligió quién es, y está en esta lista. */
   encontrado: () => boolean;
   /** Está escribiendo su nombre, o lo dejó escrito a medias. */
@@ -164,7 +198,7 @@ export function cajaDeSoy(noche: string, alElegir: (nombre: string | null) => vo
   let r = recordado(noche);
   let abierta = false;
   let pintado = "";
-  let quieta = false;
+  let quieta = false, armando = false;
 
   const elegir = (nombre: string | null): void => {
     r = { noche, nombre };
@@ -187,6 +221,10 @@ export function cajaDeSoy(noche: string, alElegir: (nombre: string | null) => vo
     if (!caja || !linea) return;
     const c = busca(nombres, escrito);
     const completo = !entero || escribioEntero(escrito);
+    // Durante la cuenta se vuelve a pintar varias veces por segundo: con lo mismo, los botones no se rehacen, y el toque que ya empezó llega.
+    const que = JSON.stringify([escrito, c, armando, sePuedeArreglar()]);
+    if (caja.dataset.que === que) return;
+    caja.dataset.que = que;
     caja.replaceChildren(
       ...c.ofrecer.map((n) => {
         const b = document.createElement("button");
@@ -210,7 +248,7 @@ export function cajaDeSoy(noche: string, alElegir: (nombre: string | null) => vo
       });
       caja.append(avisar);
     }
-    linea.textContent = escrito.trim().length < 2 ? "" : c.total === 0 ? t(!entero ? "jvNadie" : completo ? "jvNoAsi" : "jvCompleto") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
+    linea.textContent = escrito.trim().length < 2 ? "" : c.total === 0 ? t(!completo ? "jvCompleto" : armando ? "vvArmando" : entero ? "jvNoAsi" : "jvNadie") : c.total > OFRECER ? t("jvMuchos").replace("{n}", String(c.total)) : "";
   };
   const elMio = (): string | null => (r?.nombre != null && nombres.includes(r.nombre) ? r.nombre : null);
   function pintar(): void {
@@ -264,8 +302,9 @@ export function cajaDeSoy(noche: string, alElegir: (nombre: string | null) => vo
   }
   return {
     el,
-    poner: (n) => {
+    poner: (n, sinLista = false) => {
       nombres = n;
+      armando = sinLista;
       pintar();
     },
     encontrado: () => elMio() !== null && !abierta,

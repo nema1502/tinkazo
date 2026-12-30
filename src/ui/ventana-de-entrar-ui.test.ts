@@ -119,6 +119,9 @@ vi.mock("./modo-ui", () => ({
 
 type Ui = typeof import("./wallet-ui");
 
+// Las billeteras se arman acá, una sola vez: si dos las pedían a la vez sin estar armadas salían dos copias, y la prueba miraba la otra.
+await import("../stellar/wallet-lite");
+
 /** Lo que hay en la página, para que una falla diga qué se veía. */
 const volcado = (): string => document.body.innerHTML.replace(/<svg[\s\S]*?<\/svg>/g, "<svg/>").slice(0, 2400);
 const esperar = { timeout: 5000 };

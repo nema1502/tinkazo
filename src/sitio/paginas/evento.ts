@@ -13,6 +13,7 @@ export const evento: Pagina = ({ t }) => ({
   <div class="s-esc s-ev" id="s-escena" data-estado="working">${mundo("race", { primero: true })}
     <div class="s-dentro">
       <div class="s-nombre" id="ev-nombre-box" style="display:none"><p class="s-rotulo" data-i="evNombreL">${t("evNombreL")}</p><p class="s-titulo" id="ev-titulo"></p></div>
+      <div id="s-anuncio" class="sr-only" role="status" aria-atomic="true"></div>
       <section class="verdict" id="ev-veredicto">
         <p class="kicker" id="ev-kicker">Revisando</p>
         <h1 id="ev-veredicto-t">Revisando los sorteos</h1>

@@ -283,6 +283,12 @@ describe("nombreDePersona y agruparPorPersona: leer los sufijos", () => {
     expect(nombreDePersona("Ana Quispe (0/3)")).toBe("Ana Quispe (0/3)");
   });
 
+  it("acepta espacios y tabuladores antes del sufijo y conserva los espacios del nombre", () => {
+    const lines = ["  Mesa  1   (1/2)", "Mesa  1\t (2/2)\t"];
+    expect(lines.map(nombreDePersona)).toEqual(["Mesa  1", "Mesa  1"]);
+    expect(agruparPorPersona(lines)).toEqual([{ nombre: "Mesa  1", puestos: [0, 1], coherente: true }]);
+  });
+
   it("agrupa a quien tiene todas sus participaciones, del 1/m al m/m", () => {
     const nombres = ["Ana (1/3)", "Beto (1/2)", "Ana (2/3)", "Ana (3/3)", "Beto (2/2)"];
     expect(agruparPorPersona(nombres)).toEqual([

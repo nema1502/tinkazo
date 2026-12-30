@@ -32,6 +32,8 @@ import {
 } from "./modelo";
 import { avisarError } from "../errores/aviso";
 import type { EntornoDeAbrir } from "../ui/abrir-afuera";
+import { dejarElegido } from "../ui/copiar-texto";
+import type { Mandado } from "../ui/mandar";
 import { montarAbrirEnEquipos } from "./abrir-afuera";
 
 /**
@@ -100,8 +102,8 @@ export interface DepsDelRegistro {
   enlacePropio?: EquipoDelEnlace | null;
   /** Deja en la dirección de la página el enlace propio del equipo sin cuenta, o la del QR con `null`. */
   fijarEnlace?: (e: EquipoDelEnlace | null) => void;
-  /** Abre el menú de compartir del teléfono con el enlace propio del equipo. Sin menú de compartir, no está. */
-  compartir?: (e: EquipoDelEnlace) => void;
+  /** Manda el enlace propio del equipo e informa si solo se pudo copiar, o devuelve el enlace si no se pudo ni eso. */
+  compartir?: (e: EquipoDelEnlace) => void | Promise<Mandado | { aMano: string }>;
   /** El navegador para Abrir en el navegador desde una app. Sin esto, el de verdad. */
   abrir?: EntornoDeAbrir;
 }
@@ -119,6 +121,12 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
   const q = <T extends HTMLElement>(id: string): T => raiz.querySelector<T>(`#${id}`) as T;
   let config: ConfigEquipos | null = null;
   let cuenta: string | null = null;
+  /** El enlace propio a la vista, cuando no se pudo mandar ni copiar, y de qué equipo es: con otro equipo se va. */
+  let aMano: { equipo: string; campo: HTMLInputElement } | null = null;
+  const sacarElDeMano = (): void => {
+    aMano?.campo.remove();
+    aMano = null;
+  };
   let estado: EstadoEquipo | null = null;
   let equipo: DatosDeEquipo | null = null;
   let vista: Vista = "cargando";
@@ -201,6 +209,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     q("eqp-cuenta").hidden = v !== "cuenta";
     q("eqp-datos").hidden = v !== "datos";
     q("eqp-estado").hidden = v !== "estado";
+    if (v !== "estado") sacarElDeMano();
     pintar();
   };
   function mensaje(clave: string, mal = true): void {
@@ -311,6 +320,7 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     const si = sinCuentaTodavia();
     poner.hidden = !si || !(hayPorDonde() || cuentaDeSesion);
     ponerB.hidden = compartir.hidden = !si;
+    if (aMano && (!si || aMano.equipo !== cuenta)) sacarElDeMano();
     if (!si) return false;
     // Con sorteo propio quien organiza lo puede aceptar antes de que tenga cuenta: se dice, aunque para sortear falte la cuenta.
     t.textContent = tx(estado === "solicitud" ? "eqpSolicitud" : config?.modo === "sorteo" && estado === "aceptado" ? "eqpAceptadoSinCuentaT" : "eqpListo");
@@ -731,8 +741,17 @@ export function montarRegistro(raiz: HTMLElement, deps: DepsDelRegistro): { dete
     ver("cuenta");
     raiz.querySelector<HTMLElement>("#eqp-abrir-afuera")?.focus();
   });
-  q("eqp-compartir").addEventListener("click", () => {
-    if (cuenta && esCuentaPendiente(cuenta) && deps.sala) deps.compartir?.({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
+  q("eqp-compartir").addEventListener("click", async () => {
+    if (!cuenta || !esCuentaPendiente(cuenta) || !deps.sala || !deps.compartir) return;
+    const equipo = cuenta;
+    const salida = await deps.compartir({ cuenta, llave: llavePara(deps.sala.id, cuenta).k });
+    if (cuenta !== equipo || vista !== "estado") return;
+    sacarElDeMano();
+    if (salida === "copy") mensaje("eqpEnlaceCopiado", false);
+    else if (salida && typeof salida === "object") {
+      mensaje("", false);
+      aMano = { equipo, campo: dejarElegido(salida.aMano, tx("eqpCompartirEquipo"), q("eqp-compartir")) };
+    }
   });
   q("eqp-form").addEventListener("submit", (e) => {
     e.preventDefault();

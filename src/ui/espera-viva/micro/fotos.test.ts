@@ -278,6 +278,108 @@ describe("las imágenes de los lugares", () => {
   });
 });
 
+describe("en un equipo que apenas puede", () => {
+  beforeEach(() => {
+    Object.defineProperty(navigator, "deviceMemory", { value: 2, configurable: true });
+    vi.stubGlobal("innerWidth", 360);
+    vi.stubGlobal("innerHeight", 740);
+    vi.stubGlobal("devicePixelRatio", 2);
+  });
+  afterEach(() => void Reflect.deleteProperty(navigator, "deviceMemory"));
+
+  async function llegan(): Promise<void> {
+    for (let i = 0; i < 4; i++) {
+      for (const p of pedidas) p.llega();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+  }
+
+  it("una compu floja con proyector no entra en el ahorro: adelanta los lugares y muestra la grande", async () => {
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    vi.stubGlobal("devicePixelRatio", 1);
+    const { adelantar, frenarElAdelanto } = await import("./index");
+    adelantar();
+    await vi.advanceTimersByTimeAsync(1000);
+    frenarElAdelanto();
+    expect(pedidas.map((p) => p.src)).toEqual([expect.stringContaining("-tele.webp")]);
+    pedidas = [];
+    vi.resetModules();
+    await montar(4);
+    await llegan();
+    const ruta = rutaDe(RONDA);
+    expect(cuales()).toEqual([lugarDe(ruta, -4), lugarDe(ruta, -3)]);
+    expect(pedidas.every((p) => p.src.includes("-tele.webp"))).toBe(true);
+  });
+
+  it("adelanta el micro pero ningún lugar antes del sello", async () => {
+    const { adelantar, frenarElAdelanto } = await import("./index");
+    adelantar();
+    await vi.advanceTimersByTimeAsync(1000);
+    frenarElAdelanto();
+    expect(delMicro).toHaveLength(2);
+    expect(pedidas).toHaveLength(0);
+  });
+
+  it.each(["soltar", "llegar"] as const)("guarda solo la actual y la siguiente al girar y volver, y ninguna al %s", async (salir) => {
+    const { fotoLista } = await import("./fotos"), ruta = rutaDe(RONDA);
+    const quedan = (): string[] => LUGARES.filter(fotoLista).sort();
+    await montar(4);
+    await llegan();
+    const dos = [lugarDe(ruta, -4), lugarDe(ruta, -3)];
+    expect(cuales()).toEqual(dos);
+    expect(quedan()).toEqual([...dos].sort());
+    vi.stubGlobal("innerWidth", 740);
+    vi.stubGlobal("innerHeight", 360);
+    dispatchEvent(new Event("resize"));
+    await llegan();
+    expect(pedidas.map(p => p.src)).toEqual(dos.map(id => expect.stringContaining(`/${id}-celular.webp`)));
+    viaje?.faltan(FINAL_S + TRAMO_S * 2);
+    await llegan();
+    expect(quedan()).toEqual([lugarDe(ruta, -2), lugarDe(ruta, -1)].sort());
+    viaje?.faltan(FINAL_S + TRAMO_S * 4);
+    await llegan();
+    expect(quedan()).toEqual([...dos].sort());
+    expect(actual().hasAttribute("data-foto")).toBe(true);
+    viaje?.[salir]();
+    expect(quedan()).toEqual([]);
+  });
+
+  it("al cerrar antes del rato libre no sale el pedido", async () => {
+    vi.stubGlobal("requestIdleCallback", (f: () => void) => setTimeout(f, 500));
+    await montar(1);
+    viaje?.soltar();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(pedidas).toHaveLength(0);
+  });
+
+  it("un cierre no corta la foto compartida y una respuesta vieja no vuelve ni pisa la nueva", async () => {
+    const { montarViaje } = await import("./index"), { fotoLista } = await import("./fotos");
+    await montar(1);
+    const capa = document.createElement("div");
+    document.body.append(capa);
+    const otro = montarViaje(capa, { ronda: RONDA, nombres: ["Ana Paz"] });
+    otro.faltan(6);
+    viaje?.soltar();
+    await llegan();
+    expect(actual().hasAttribute("data-foto")).toBe(true);
+    expect(pedidas).toHaveLength(1);
+    otro.llegar();
+    await montar(1);
+    await vi.advanceTimersByTimeAsync(4000);
+    viaje?.soltar();
+    await montar(1);
+    pedidas[1]?.llega();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(fotoLista(lugarDe(rutaDe(RONDA), -1))).toBeNull();
+    pedidas[2]?.falla();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(actual().querySelectorAll(".mi-plano > svg path")).toHaveLength(6);
+    expect(actual().hasAttribute("data-foto")).toBe(false);
+    expect(pedidas).toHaveLength(3);
+  });
+});
+
 describe("antes de la espera", () => {
   /** La herramienta baja el micro, y con él las imágenes. */
   async function abrir(): Promise<void> {
@@ -323,6 +425,31 @@ describe("antes de la espera", () => {
     pedidas.at(-1)?.llega();
     await vi.advanceTimersByTimeAsync(10);
     expect(actual().style.getPropertyValue("--foto")).toContain("-celular-g.webp");
+  });
+
+  it("una espera explícita no pierde el aviso aunque la vista todavía no haya cambiado", async () => {
+    document.body.dataset.vista = "portada";
+    history.replaceState(null, "", "/?espera=micro");
+    const { alLlegarLaEspera, cargarEsperaViva } = await import("../index");
+    const aviso = vi.fn();
+    alLlegarLaEspera(aviso);
+    await cargarEsperaViva();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect([...pedidas, ...delMicro]).toHaveLength(0);
+    document.body.dataset.vista = "app";
+    await vi.advanceTimersByTimeAsync(200);
+    expect(pedidas).toHaveLength(1);
+  });
+
+  it("la portada tampoco adelanta el módulo del viaje", async () => {
+    document.body.dataset.vista = "portada";
+    await abrir();
+    const { esperaVivaLista, cargarEsperaViva } = await import("../index");
+    expect(esperaVivaLista()).toBe(false);
+    document.body.dataset.vista = "app";
+    await cargarEsperaViva();
+    expect(esperaVivaLista()).toBe(true);
   });
 
   it("quien lee la portada no baja ninguna hasta que abre la herramienta", async () => {

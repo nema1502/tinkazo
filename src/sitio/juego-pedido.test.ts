@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { marcarStand } from "../ensayo-modo";
 import { elegirElPedido, iniciarJuegoPedido, juegoPedido } from "./juego-pedido";
 
 const h = vi.hoisted(() => ({ elegir: vi.fn(), guardado: vi.fn<() => { juego: string; aMano: boolean } | null>(() => null), app: { frozen: null as unknown, drawn: null as unknown } }));
@@ -43,6 +44,7 @@ describe("al abrir la página", () => {
     vi.clearAllMocks();
     h.guardado.mockReturnValue(null);
     h.app.frozen = h.app.drawn = null;
+    marcarStand(false);
     document.body.innerHTML = '<button id="g-race"></button><button id="g-wheel"></button>';
   });
 
@@ -51,6 +53,32 @@ describe("al abrir la página", () => {
     expect(h.elegir).not.toHaveBeenCalled();
     armada();
     await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["wheel"]]));
+  });
+
+  it("con la herramienta diferida espera al selector aunque el documento ya esté completo", async () => {
+    history.replaceState(null, "", "/?juego=wheel#sortear");
+    Object.defineProperty(document, "readyState", { configurable: true, value: "complete" });
+    let terminar!: () => void;
+    iniciarJuegoPedido(new Promise<void>((listo) => { terminar = listo; }));
+    await new Promise((listo) => setTimeout(listo, 30));
+    expect(h.elegir).not.toHaveBeenCalled();
+    terminar();
+    await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["wheel"]]));
+  });
+
+  it("si la herramienta no llega, el juego vuelve a la dirección y Recargar lo conserva", async () => {
+    history.replaceState({ de: "antes" }, "", "/?lang=en&juego=wheel");
+    let fallar!: (e: Error) => void;
+    const armada = new Promise<void>((_, no) => { fallar = no; });
+    iniciarJuegoPedido(armada);
+    expect(aca()).toBe("/?lang=en");
+    // Mientras tanto tocó Sortear.
+    history.replaceState(history.state, "", "/?lang=en#sortear");
+    fallar(new Error("sin red"));
+    await vi.waitFor(() => expect(juegoPedido(location.search)).toBe("wheel"));
+    expect(aca()).toBe("/?lang=en&juego=wheel#sortear");
+    expect(history.state).toEqual({ de: "antes" });
+    expect(h.elegir).not.toHaveBeenCalled();
   });
 
   it("vale una sola vez: sale de la dirección, que conserva lo demás, y recargar no lo vuelve a elegir", async () => {
@@ -74,15 +102,41 @@ describe("al abrir la página", () => {
     expect(aca()).toBe("/#sortear");
   });
 
+  it("el enlace al stand con un juego abre ese juego, aunque antes se hubiera elegido otro a mano", async () => {
+    h.guardado.mockReturnValue({ juego: "wheel", aMano: true });
+    const armada = abrir("/?stand&juego=race");
+    // La herramienta entra al stand, y saca `stand` de la dirección, antes de que se elija el juego.
+    marcarStand(true);
+    history.replaceState(null, "", "/#sortear");
+    armada();
+    await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["race"]]));
+  });
+
+  it("si no se pudo entrar al stand, el sorteo que se estaba armando conserva su juego", async () => {
+    h.guardado.mockReturnValue({ juego: "wheel", aMano: true });
+    abrir("/?stand&juego=race")();
+    await miro();
+    expect(h.elegir).not.toHaveBeenCalled();
+  });
+
+  it("adentro del stand, un enlace que no lo pide no cambia el juego elegido a mano", async () => {
+    h.guardado.mockReturnValue({ juego: "wheel", aMano: true });
+    marcarStand(true);
+    abrir("/?juego=race#sortear")();
+    await miro();
+    expect(h.elegir).not.toHaveBeenCalled();
+  });
+
   it("uno que puso la herramienta sola no cuenta como elegido", async () => {
     h.guardado.mockReturnValue({ juego: "race", aMano: false });
     abrir("/?juego=wheel#sortear")();
     await vi.waitFor(() => expect(h.elegir.mock.calls).toEqual([["wheel"]]));
   });
 
-  it.each(["frozen", "drawn"] as const)("con el sorteo ya cerrado (%s) no se toca nada", async (que) => {
+  it.each([["frozen", ""], ["drawn", ""], ["frozen", "stand&"], ["drawn", "stand&"]] as const)("con el sorteo ya cerrado (%s) no se toca nada, con /?%sjuego=wheel", async (que, stand) => {
     h.app[que] = {};
-    abrir("/?juego=wheel#sortear")();
+    marcarStand(stand !== "");
+    abrir(`/?${stand}juego=wheel#sortear`)();
     await miro();
     expect(h.elegir).not.toHaveBeenCalled();
   });

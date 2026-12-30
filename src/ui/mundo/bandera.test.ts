@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { adelantarElMundo, aplicarMundo, cuandoVaElMundo, mundoActivo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO, TOPE_DEL_MUNDO_MS } from "./bandera";
+import { adelantarElMundo, aplicarMundo, conLoDeAlSellar, cuandoVaElMundo, mundoActivo, mundoListo, pedirElMundo, quedaLaMesa, SIN_EL_MUNDO, TOPE_DEL_MUNDO_MS } from "./bandera";
 
 /**
  * Sin la bandera (`?mundo=1` o `VITE_MUNDO=1`) no pasa nada: la página queda igual y el código del mundo, el de los personajes y el de
@@ -319,6 +319,15 @@ describe("cuándo baja", () => {
     for (const f of ["juntos", "espectador", "participante"]) expect(main, f).toContain(`location.hash.startsWith("#${f}=")`);
   });
 
+  it("lo que se suma al sellar se pide a la vez que el lugar, no lo frena, y si falla el lugar llega igual", async () => {
+    let llega = (_: string): void => undefined;
+    const bajar = vi.fn(() => Promise.reject(new Error("sin red"))), viene = conLoDeAlSellar(new Promise<string>((r) => (llega = r)), bajar);
+    expect(bajar).toHaveBeenCalledTimes(1);
+    llega("el mundo");
+    expect(await viene).toBe("el mundo");
+    expect(await conLoDeAlSellar(Promise.resolve("el mundo"), () => new Promise(() => undefined))).toBe("el mundo");
+  });
+
   it("si no se pudo bajar, lo dice", async () => {
     await expect(pedirElMundo(() => Promise.reject(new Error("sin red")), true)).rejects.toThrow("sin red");
   });
@@ -337,7 +346,7 @@ describe("sin la bandera, no baja nada del mundo", () => {
   it("la herramienta lo pide aparte, y solo con la bandera", () => {
     const main = readFileSync(join(RAIZ, "src/main.ts"), "utf8");
     expect(main.split('import("./ui/mundo/mundo")')).toHaveLength(2);
-    expect(main).toContain('const elMundo = conMundo ? pedirElMundo(() => conLoDeLaChica(import("./ui/mundo/mundo"), () => import("./ui/mundo/despues-chica.css")), entraDirecto(location.search, location.hash)) : null;');
+    expect(main).toContain('const elMundo = conMundo ? pedirElMundo(() => conLoDeLaChica(conLoDeAlSellar(import("./ui/mundo/mundo"), () => import("./ui/mundo/al-sellar")), () => import("./ui/mundo/despues-chica.css")), entraDirecto(location.search, location.hash)) : null;');
     expect(main).toContain("adelantarLaCarga(undefined, adelantarElMundo)");
     // Tarde y con la mesa a la vista, espera a que la persona salga de ella.
     expect(main).toMatch(/cuandoVaElMundo\(\(\) => \{\s+m\.montarMundo\(/);

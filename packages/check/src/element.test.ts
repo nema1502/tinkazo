@@ -2,14 +2,14 @@ import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeProof, encodeProof } from "../../../src/protocol/proof";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
-import { Tinkazo } from "../../sdk/src/index";
+import { codes, Tinkazo } from "../../sdk/src/index";
 import type { Checked, More } from "./more";
 
 /** El botón en una página: qué se ve, qué se oye y qué se puede tocar. La comprobación es la de verdad, contra la red de mentira. */
 
 // Sin sus tipos, que el proyecto no instala.
 type Page = Window & typeof globalThis;
-const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string) => { window: Page } };
+const { JSDOM } = createRequire(import.meta.url)("jsdom") as { JSDOM: new (html: string, options?: { url: string }) => { window: Page } };
 
 /** La comprobación hace la cuenta de verdad, y en una máquina lenta tarda: se espera lo que haga falta. */
 const PATIENT = { timeout: 30_000, interval: 20 };
@@ -26,7 +26,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", red.fetch);
   vi.spyOn(Date, "now").mockImplementation(red.clock.now);
   // La página va aparte y no como entorno de la prueba: así los bytes que lee la librería de Stellar son los de Node.
-  window = new JSDOM("<html><body></body></html>").window;
+  window = new JSDOM("<html><body></body></html>", { url: "https://club.example/" }).window;
   for (const k of ["document", "customElements", "HTMLElement", "CustomEvent", "MutationObserver", "KeyboardEvent"] as const) vi.stubGlobal(k, window[k]);
   // jsdom no arma hojas de estilo desde el código. Cómo se ve se mira en un navegador.
   vi.stubGlobal("CSSStyleSheet", class { replaceSync(): void {} });
@@ -81,6 +81,42 @@ function put(receipt: string, language = "es", more: Record<string, string> = {}
 }
 
 describe("el botón", () => {
+  it("desde otra página comprueba los códigos sin publicar el archivo ni depender del almacenamiento", async () => {
+    const blocked = vi.fn(() => { throw new Error("blocked"); });
+    for (const key of ["localStorage", "sessionStorage"]) {
+      vi.stubGlobal(key, undefined);
+      Object.defineProperty(globalThis, key, { configurable: true, get: blocked });
+    }
+    const list = codes.prepare(PEOPLE);
+    const tinkazo = await Tinkazo.connect({ fetch: red.fetch }, { clock: red.clock });
+    const sealed = await tinkazo.seal({ what: "Taller", people: list.people, winners: 1 });
+    const result = await sealed.draw();
+    const receipt = await list.reveal(result.receipt);
+    const b = put(receipt);
+    b.button.click();
+    await b.done();
+    // El enlace abre a quien salió, así que el aviso también lo nombra. De los demás no dice nada.
+    const code = result.winners[0]!.name;
+    const winner = list.tickets.find((t) => t.code === code)!;
+    expect(b.events.map(e => e.detail)).toMatchObject([{ status: "valid", winners: [{ place: 1, name: winner.name, code }] }]);
+    expect(blocked).not.toHaveBeenCalled();
+    const proof = await decodeProof(receipt.split("#")[1]!);
+    expect(proof.opened).toHaveLength(1);
+    const sent = JSON.stringify(red.pedidos);
+    const events = JSON.stringify(b.events.map(e => e.detail));
+    const visible = JSON.stringify([proof, list, b.host.outerHTML, b.root.innerHTML]);
+    for (const p of list.tickets) {
+      expect(sent).not.toContain(p.name);
+      expect(sent + events).not.toContain(p.salt);
+      if (p === winner) continue;
+      expect(events + visible).not.toContain(p.name);
+      expect(visible).not.toContain(p.salt);
+    }
+    proof.opened![0]!.name = "Otra";
+    expect(await codes.verify(await encodeProof(proof))).toMatchObject({ verification: { valid: true }, openings: "invalid", winners: [] });
+    await expect(codes.verify(await encodeProof({ ...proof, v: 3 }))).rejects.toMatchObject({ code: "receipt-unreadable" });
+  });
+
   it("no pide nada ni baja nada hasta que alguien toca", async () => {
     const { receipt } = await drawn();
     red.pedidos.length = 0;

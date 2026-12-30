@@ -1,6 +1,7 @@
 import { $ } from "../dom";
 import { onLangChange, t } from "../i18n";
 import { app } from "../state";
+import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { enStand } from "../ensayo-modo";
 import { descifrarNombre } from "../sala/cifra";
 import { type EstadoDeConexion, type Sala, cerrarSala, crearSala, enlaceDeSala, escucharSala, quitarNombreEnSala } from "../sala/cliente";
@@ -105,6 +106,9 @@ function leerGuardada(): { sala: Sala; dejados: number[]; archivados: number[] }
     return null;
   }
 }
+
+/** Si en esta pestaña quedó un QR abierto que todavía no venció: quien lo escanea se sigue anotando. */
+export const haySalaGuardada = (): boolean => leerGuardada() !== null;
 
 /* ------------------------------------------------------------- la lista */
 
@@ -550,6 +554,8 @@ const enGrande = (): boolean => $("stand-sala").classList.contains("grande");
 /** Abre o cierra la pantalla grande: el QR, la marca, cuántos hay, Empezar la ronda y los nombres que van llegando. */
 function ponerGrande(si: boolean): void {
   $("stand-sala").classList.toggle("grande", si);
+  // Se proyecta mientras la gente se anota: la compu no se apaga sola.
+  (si ? mantenerDespierta : soltarDespierta)("stand-qr");
   $("sala-grande").textContent = t(si ? "standSalaGrandeCerrar" : "standSalaGrande");
   $("sala-grande").setAttribute("aria-expanded", String(si));
   pintarSegunLaLista();

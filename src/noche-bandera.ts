@@ -68,3 +68,9 @@ export function textosConLaNoche(
     el.textContent = texto(deLaNoche);
   }
 }
+
+/**
+ * ¿La dirección de Comprobar dice que sus tandas son de una parte del evento (`?parte=1`)? La pone la página del evento, y la conservan
+ * el enlace corto y las páginas que lo abren (`enlace-corto.ts`, `c.ts`, `n.ts`). Es del texto: nunca decide el resultado ni el color.
+ */
+export const esDeUnaParte = (consulta: string): boolean => new URLSearchParams(consulta).get("parte") === "1";

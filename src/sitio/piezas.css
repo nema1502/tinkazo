@@ -28,6 +28,15 @@
 /* ---------- La letra ---------- */
 .s-titulo { max-width: none; font-size: clamp(42px, 11.6vw, 72px); font-weight: 900; letter-spacing: -.045em; line-height: .98; text-wrap: balance; color: var(--ink); }
 .s-esc .s-titulo { color: var(--s-titulo); -webkit-text-stroke: 9px var(--s-trazo); paint-order: stroke fill; }
+/* Chrome anterior a 123 reconoce paint-order en SVG, pero en HTML pinta el borde encima, y ahí va una sombra, que siempre queda detrás.
+   light-dark llegó a Chrome en 123. Safari y Firefox lo tuvieron más tarde que paint-order, y el borde lo dibujan bien desde mucho antes: las
+   otras dos condiciones los dejan afuera (una propiedad que tiene solo Safari y el prefijo de Mozilla). */
+@supports (not (color: light-dark(black, white))) and (not (hanging-punctuation: first)) and (not (-moz-appearance: none)) {
+  .s-esc .s-titulo {
+    -webkit-text-stroke: 0;
+    text-shadow: -2px -2px var(--s-trazo), 2px -2px var(--s-trazo), -2px 2px var(--s-trazo), 2px 2px var(--s-trazo);
+  }
+}
 .s-bajada { max-width: 27em; font-size: clamp(19px, 5vw, 24px); font-weight: 700; line-height: 1.32; text-wrap: balance; }
 .s-esc .s-bajada { display: inline-block; padding: 8px 16px 10px; border-radius: 14px; background: rgba(var(--s-velo), .9); color: var(--ink); }
 .s-nota { font-size: 17px; font-weight: 600; color: var(--ink2); }
@@ -107,6 +116,12 @@ details.s-panel > :last-child:not(summary) { margin-bottom: 24px; }
 .s-papelitos i { position: absolute; left: var(--x); top: -24px; width: var(--w); height: var(--h); background: var(--c); animation: s-cae var(--s) linear var(--r) infinite; }
 @keyframes s-cae { from { transform: translateY(0) rotate(0); } to { transform: translateY(108vh) rotate(540deg); } }
 .s-estrellas i { position: absolute; width: var(--t); height: var(--t); border-radius: 50%; background: #bfe6ff; opacity: .7; }
+
+/* También transform consume cuadros fuera de pantalla. Pausar conserva el instante y no vuelve a encender el movimiento reducido. */
+.s-en-pausa.s-tecla::after { animation-play-state: paused !important; }
+.s-en-pausa, .s-en-pausa *,
+.s-poco-movimiento .s-fila:not([data-fila="0"]) .s-p,
+.s-poco-movimiento .s-papelitos i:nth-child(even) { animation-play-state: paused !important; }
 
 /* Lo que entra al bajar. Nace a la vista: el código lo esconde solo si todavía está abajo. */
 .s-asoma { transition: opacity .3s linear, transform .55s var(--s-rebote); transition-delay: calc(var(--i, 0) * 80ms); }

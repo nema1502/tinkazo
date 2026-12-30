@@ -156,8 +156,15 @@ export const mundoAtras = (cual: string, { soloAncho = false }: { soloAncho?: bo
   `<div class="s-fondo s-atras" aria-hidden="true"><picture>${soloAncho ? `<source srcset="${NADA}" media="(max-width: 759px)" />` : ""}<source srcset="/mundos/${cual}-chica-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}-chica.webp" width="400" height="320" alt=""${soloAncho ? "" : ' fetchpriority="high"'} /></picture></div>`;
 
 /** La foto de un juego en 3D, para una tarjeta. Lo que es lo dice su nombre, escrito al lado. */
-export const fotoDelMundo = (cual: string, { alt = "", primero = false }: { alt?: string; primero?: boolean } = {}): string =>
-  `<picture><source srcset="/mundos/${cual}-light.webp" media="(prefers-color-scheme: light)" /><img src="/mundos/${cual}.webp" width="800" height="640" alt="${alt}" ${primero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'} /></picture>`;
+export function fotoDelMundo(cual: string, { alt = "", primero = false, ancho = "" }: { alt?: string; primero?: boolean; ancho?: string } = {}): string {
+  // Al forzar el tema se conserva la primera dirección y se quitan las fuentes. Por eso la grande va primero y el img no lleva srcset.
+  const fuente = (tema: string): string => {
+    const grande = `/mundos/${cual}${tema}.webp`;
+    const opciones = ancho ? `${grande} 800w, /mundos/${cual}-chica${tema}.webp 400w` : grande;
+    return `<source srcset="${opciones}"${ancho ? ` sizes="${ancho}"` : ""}${tema ? ' media="(prefers-color-scheme: light)"' : ""} />`;
+  };
+  return `<picture>${fuente("-light")}${ancho ? fuente("") : ""}<img src="/mundos/${cual}.webp" width="800" height="640" alt="${alt}" ${primero ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'} /></picture>`;
+}
 
 /* ---------- La cabecera, el pie y los botones ---------- */
 

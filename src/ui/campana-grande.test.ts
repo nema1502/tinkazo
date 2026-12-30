@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { despiertaPedida } from "./despierta";
 import { describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
 import { campanaDeEjemplo } from "../campana/ejemplo";
@@ -139,11 +140,13 @@ it("al cerrarla, el foco vuelve al botón que la abrió, que ya no está apagado
   });
   try {
     grande.abrir(boton);
+    expect(despiertaPedida()).toBe(true);
     await vi.waitFor(() => expect(pagina.hasAttribute("inert")).toBe(true));
     // El navegador no enfoca nada adentro de lo apagado, y acá sí: se mira cómo estaba la página en el momento del foco.
     const apagada: boolean[] = [];
     boton.addEventListener("focus", () => apagada.push(boton.closest("[inert]") !== null));
     grande.cerrar();
+    expect(despiertaPedida()).toBe(false);
     expect(apagada).toEqual([false]);
     expect(document.activeElement).toBe(boton);
   } finally {

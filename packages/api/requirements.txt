@@ -1,0 +1,8 @@
+# Lo que usa check.py, con todo lo que trae cada una y en versiones fijas.
+PyYAML==6.0.5
+jsonschema==4.26.0
+attrs==26.1.0
+jsonschema-specifications==2025.9.1
+referencing==0.37.0
+rpds-py==2026.12.2
+typing-extensions==4.16.0

@@ -11,7 +11,7 @@ import { QUICKNET, bytesToHex, fetchRound, hexToBytes, randomnessOf, roundTime, 
 import { resultadoDelSello } from "../sorteo-local";
 import { LECTURA_DE_LA_TARJETA_S, arranqueDelShow, juegoTrasLaLlegada, msHasta } from "../arranque-del-show";
 import { anclaDeLaRondaUnaVez, anclaVirtual, horaDeLaRonda, salaALaParPorElAncla, type Ancla } from "../reloj-de-la-ronda";
-import { avisarQueEmpieza, avisarQueMostro, hayPublico, horaDelShow } from "../juntos/puente";
+import { avisarQueEmpieza, avisarQueMostro, avisarQueSeVe, hayPublico, horaDelShow } from "../juntos/puente";
 import { conTope, topeDel3D } from "../games/tope-del-3d";
 import { anotarCierre, cerrarElShow, estadoDelShow, pedirHorario, ponerseAlDiaAlVolver, type Avisos, type Horario } from "../games/en-hora";
 import { cambioConQr, hayEnlacesQueSiguenALaSala, hayEspectadores, publicado } from "./espectadores-de-la-sala";
@@ -584,7 +584,7 @@ async function sortear(adelantado = false): Promise<void> {
       if (!skipMotion() && !sinJuego) avisarQueEmpieza(sello, 1, terminaEn);
       playGame(names, delShow, beacon, finish, orden, tarjeta, {
         ...(sinJuego ? { sinJuego } : {}),
-        ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar } } } : {}),
+        ...(terminaEn !== null ? { conHora: { horario: { inicio: terminaEn }, avisos: { alCoronar: coronar, alVerse: () => avisarQueSeVe(sello, 1) } } } : {}),
         ...(primero !== null ? { lugar: primero + 1, anteriores: [] } : sello.enUnJuego ? { juntos: winners.map((_, k) => k) } : {}),
       });
     }
@@ -3655,10 +3655,10 @@ function volverALaEscena(lugar: number | null): boolean {
 /** Con la pantalla del mundo la tecla dice Sortear y está ahí mismo: la nota no manda a buscar Sellar. */
 const sinNombrarLaTecla = (nota: string): string => (pantallaDelShow() ? nota.replace(/ (?:Para seguir|To go on), [^.]+\.$/, "") : nota);
 
-/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. */
-export function verATodos(): void {
-  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return;
-  volverALaEscena(null);
+/** Todos los que ganaron, juntos y en grande. Con premios por ver todavía no: su QR los nombra a todos. Devuelve `false` si iba y no se pudo abrir. */
+export function verATodos(): boolean {
+  if (enStand() || enDuda() || faltanLugaresPorVer() || replaying) return true;
+  return volverALaEscena(null);
 }
 
 /** Verlo de nuevo: el juego de ese lugar, con quienes ganaron antes que él, y al final la escena de quien ganó. No sortea ni graba nada. */
@@ -4167,7 +4167,7 @@ export function siguientePremio(todos = false): void {
         .catch(() => undefined);
     }
   }, false, null, {
-    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados) } } } : {}),
+    ...(inicio !== null ? { conHora: { horario: { inicio }, avisos: { alCoronar: () => avisarQueMostro(frozen, revelados), alVerse: () => avisarQueSeVe(frozen, cual) } } } : {}),
     ...(juntos ? { juntos: lugares } : { lugar: sigue.lugar }),
     anteriores: vistos.map((k) => drawn.winners[k] as number),
     lugares: vistos.map((k) => k + 1),
@@ -4773,7 +4773,7 @@ onLangChange(() => {
  * que otro toque saca, y nada se sortea hasta el final (`quien-no-esta.ts`).
  */
 export function alTocarGanadores(e: Event): void {
-  // En un orden de turnos no hay «No está» sino «Copiar el orden» (resultado-ganadores.ts).
+  // En un orden de turnos no hay «No está» sino «Mandar el orden» (resultado-ganadores.ts).
   if (alCopiarOrden(e)) return;
   if (!seMarca()) return alTocarAusente(e, (k) => newDraw("ausente", k));
   const caja = (e.target as HTMLElement | null)?.closest("button")?.closest<HTMLElement>(".ausente");
@@ -5011,14 +5011,19 @@ alAcortar((ruta, c) => {
   void paintQr(cortoLink);
 });
 
+/** El resultado en grande de siempre, sin la escena del show. `no`: tampoco bajó. En un Amigo secreto no hay: mostraría el reparto. */
+export function abrirLaDeSiempre(no: () => void): void {
+  if (!esDeAmigo()) void conSalida(import("./pantalla"), (m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }), no);
+}
+
 /** El resultado en grande para el proyector, con el QR del comprobante (pantalla.ts). */
 export function mostrarGrande(): void {
   // Una ronda de ejemplo no tiene comprobante que mostrar, y uno en duda no se muestra hasta revisarlo. En un Amigo
   // secreto tampoco hay pantalla grande: mostraría el orden, y el orden es el reparto (issue #99, S5).
   if (enStand() || enDuda() || esDeAmigo()) return;
   contarCompartido("qr_big");
-  if (pantallaDelShow()) return verATodos();
-  void import("./pantalla").then((m) => m.mostrarResultado(proofLink, { corto: puedeAcortar() }));
+  if (pantallaDelShow() && verATodos()) return;
+  abrirLaDeSiempre(() => undefined);
 }
 
 /**

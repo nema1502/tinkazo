@@ -4,7 +4,7 @@ import { $ } from "./dom";
 import { onLangChange, texto as t } from "./idioma";
 import { abrir, dejarLogoEntrante, type Abierto } from "./enlace-corto";
 import { requestedMode } from "./modos/bandera";
-import { nocheALaVista } from "./noche-bandera";
+import { esDeUnaParte, nocheALaVista } from "./noche-bandera";
 import { irSolo } from "./sin-vueltas";
 import { mundoActivo } from "./ui/mundo/bandera";
 
@@ -52,14 +52,17 @@ function pintar(): void {
  * (src/contar.ts): desde el QR (`o=qr`, que trae el enlace corto del QR) o
  * desde el enlace corto (`o=short`) o desde el cartel de un video (`o=video`). La página la saca de la dirección al abrir.
  */
-function preferencias(modo?: string | null): string {
+function preferencias(delEnlace = ""): string {
   const q = new URLSearchParams(location.search);
   const sigue = new URLSearchParams();
   const lang = q.get("lang");
   const tema = q.get("theme");
   if (lang === "es" || lang === "en") sigue.set("lang", lang);
   if (tema === "light" || tema === "dark") sigue.set("theme", tema);
+  // Lo que dice el enlace guardado de cómo se cuenta: el modo del sorteo, y si es una parte del evento.
+  const modo = requestedMode(delEnlace);
   if (modo) sigue.set("modo", modo);
+  if (esDeUnaParte(delEnlace)) sigue.set("parte", "1");
   // La noche completa a la vista apagada (`?noche=0`) sigue también por el enlace corto: sin eso, quien la apaga llegaría a la página
   // con la noche prendida. Sin el parámetro, la dirección queda como antes.
   if (!nocheALaVista(location.search)) sigue.set("noche", "0");
@@ -92,7 +95,7 @@ async function intentar(): Promise<void> {
     }
     // La dirección con nombre del evento (#854), si el enlace la trae: su página la revisa y ofrece volver a mirar por ella.
     const nombre = destino.pathname === "/evento.html" ? (new URLSearchParams(location.search).get("n") ?? "") : "";
-    irSolo(`${destino.pathname}${preferencias(requestedMode(destino.search))}${/^[a-z0-9-]{1,60}$/.test(nombre) ? `&n=${nombre}` : ""}${hash}`);
+    irSolo(`${destino.pathname}${preferencias(destino.search)}${/^[a-z0-9-]{1,60}$/.test(nombre) ? `&n=${nombre}` : ""}${hash}`);
     return;
   }
   estado = r.error;

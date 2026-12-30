@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { withTheLicenses } from "../distribution/licenses";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { soloElNucleo } from "../en-el-armado";
@@ -49,30 +50,15 @@ function withoutTheMode(): Plugin {
   };
 }
 
-/**
- * Los dos archivos se copian sueltos a otro sitio, así que cada uno lleva arriba nuestra licencia y la de cada paquete ajeno que trae
- * adentro, enteras y tomadas del paquete. Se agregan después de achicar. Uno que no trae la suya frena el armado.
- */
-function withTheLicenses(): Plugin {
-  const textOf = (folder: string): string => {
-    const files = readdirSync(folder).filter((f) => /^(licen[cs]e|notice)/i.test(f));
-    if (!files.length) throw new Error(`${folder} no trae su licencia: revisar packages/check/vite.config.ts`);
-    return files.map((f) => readFileSync(resolve(folder, f), "utf8").replace(/\r\n/g, "\n").trim()).join("\n\n");
-  };
+function buttonTypes(): Plugin {
   return {
-    name: "tinkazo-with-the-licenses",
-    enforce: "post",
-    generateBundle(_, bundle) {
-      for (const part of Object.values(bundle)) {
-        if (part.type !== "chunk") continue;
-        const folders = Object.entries(part.modules).flatMap(([id, m]) => (m.renderedLength ? (/^.*\/node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/.exec(id.replace(/\\/g, "/").replace(/^\0/, "")) ?? []) : []));
-        const theirs = [...new Set(folders)].sort().map((folder) => {
-          const { name, version } = JSON.parse(readFileSync(`${folder}/package.json`, "utf8")) as { name: string; version: string };
-          return `${name} ${version}\n\n${textOf(folder)}`;
-        });
-        const all = [`Tinkazo, https://tinkazo.app\n\n${textOf(resolve(import.meta.dirname, "../.."))}`, ...theirs].join(`\n\n${"-".repeat(40)}\n\n`);
-        part.code = `/*!\n${all.replaceAll("*/", "* /")}\n*/\n${part.code}`;
-      }
+    name: "tinkazo-check-types",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "tinkazo-check.d.ts",
+        source: 'export {};\ndeclare global { interface HTMLElementTagNameMap { "tinkazo-check": HTMLElement } }\n',
+      });
     },
   };
 }
@@ -90,7 +76,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: import.meta.dirname,
     publicDir: false,
-    plugins: [soloElNucleo(), withoutTheMode(), onlyWhatIsUsed(), withTheLicenses()],
+    plugins: [soloElNucleo(), withoutTheMode(), onlyWhatIsUsed(), withTheLicenses(), !more && buttonTypes()],
     define: more ? {} : { MORE_VERSION: JSON.stringify(createHash("sha256").update(readFileSync(resolve(DIST, MORE))).digest("hex").slice(0, 10)) },
     build: {
       target: "es2022",

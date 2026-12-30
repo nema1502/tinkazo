@@ -156,6 +156,28 @@ describe("un código se toca y se agranda", () => {
     }
   });
 
+  it("el puntero quieto se esconde, vuelve al moverlo, y al cerrar no queda ningún reloj", async () => {
+    codigo().click();
+    const d = await abierto();
+    d.close();
+    vi.useFakeTimers();
+    try {
+      const { abrirEnGrande } = await import("./qr-grande"), chico = codigo();
+      abrirEnGrande({ desde: chico, para: "lista", dibujo: chico, enlace: ENLACE });
+      const g = grande() as HTMLDialogElement, oculto = (): boolean => g.classList.contains("sin-puntero");
+      expect(oculto()).toBe(false);
+      vi.advanceTimersByTime(4_000);
+      expect(oculto()).toBe(true);
+      g.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+      expect(oculto()).toBe(false);
+      g.close();
+      vi.advanceTimersByTime(4_000);
+      expect(oculto()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("dos toques seguidos abren uno solo, y uno que todavía no tiene dibujo no abre nada", async () => {
     const img = codigo();
     img.click();

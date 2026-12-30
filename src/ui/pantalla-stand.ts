@@ -1,4 +1,6 @@
+import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { hayUnCodigoEnGrande, seAgranda } from "./qr-tocar";
+import { ocultarPunteroQuieto } from "./puntero";
 import { type Disposicion, type EstadoEnPantalla, type FilaDePantalla, deLaPagina, disposicion, filasDePantalla, regresiva } from "../equipos/pantalla-stand";
 import type { Evidencias } from "../equipos/estado";
 import type { Equipo, ModoEquipos } from "../equipos/modelo";
@@ -95,6 +97,7 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   seAgranda(img, "anotarse");
 
   let abierta = false;
+  let soltarPuntero: (() => void) | undefined;
   let volverA: HTMLElement | null = null;
   let pagina = 0;
   let qrDe = "";
@@ -242,9 +245,11 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
     if (abierta) return;
     if (!raiz.isConnected) document.body.append(raiz);
     abierta = true;
+    mantenerDespierta("pantalla-stand");
     volverA = desde;
     pagina = 0;
     raiz.hidden = false;
+    soltarPuntero = ocultarPunteroQuieto(raiz);
     document.documentElement.classList.add("con-pantalla-stand");
     addEventListener("keydown", tecla);
     addEventListener("resize", alCambiarTamano);
@@ -274,7 +279,9 @@ export function crearPantallaDelStand(deps: DepsDePantalla): PantallaDelStand {
   function cerrar(): void {
     if (!abierta) return;
     abierta = false;
+    soltarDespierta("pantalla-stand");
     raiz.hidden = true;
+    soltarPuntero?.();
     document.documentElement.classList.remove("con-pantalla-stand");
     removeEventListener("keydown", tecla);
     removeEventListener("resize", alCambiarTamano);

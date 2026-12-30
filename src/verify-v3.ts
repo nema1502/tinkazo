@@ -32,6 +32,7 @@ import type { ReciboLeido } from "./recibo-v3/recibo";
 import type { Falta, Problema, Revision } from "./recibo-v3/tipos";
 import { avatar } from "./state";
 import { hayModoOficial, network, txUrl } from "./stellar/config";
+import { copiarTexto, dejarElegido } from "./ui/copiar-texto";
 import { filaVisible } from "./ui/ganadores-de-la-verificacion";
 import { fechaLarga } from "./ui/agrupar";
 import { esCelular, mandarTexto } from "./ui/mandar";
@@ -100,7 +101,7 @@ async function comprobarlo({ recibo }: Leido): Promise<void> {
 function hacerLugar(): void {
   document.body.classList.add("es-evento");
   document.body.dataset.evento = "mirando";
-  $("verdict").setAttribute("aria-live", "polite");
+  if (!document.getElementById("s-anuncio")) $("verdict").setAttribute("aria-live", "polite");
   const quitar = [$("v-steps").closest("section"), $("sec-seals"), $("v-proof").closest(".s-tecnico"), document.getElementById("s-avanzado"), document.getElementById("v-noche"), document.getElementById("confianza")];
   for (const el of quitar) if (el instanceof HTMLElement) el.hidden = true;
 
@@ -121,6 +122,17 @@ function hacerLugar(): void {
   // El corto se pide cuando alguien va a mandarlo, y no al abrir la página: una sala entera mirando gastaría los del día.
   mandar.onpointerenter = mandar.onfocus = () => void acortar(elEnlace);
   $("v-buscar").oninput = buscarse;
+  const nombres = $("v-names");
+  window.addEventListener("beforeprint", () => {
+    if (!nombres.isConnected || vista.que !== "evento") return;
+    const aviso = nombres.querySelector("p.note");
+    if (!aviso) return;
+    // En papel no se puede buscar. Sin dibujar más caras ni revelar los datos de las filas privadas.
+    const resto = vista.c.recibo.lista.slice(NOMBRES_A_LA_VISTA);
+    const papel = nodo("p", {}, resto.map((n, i) => filaVisible(n, NOMBRES_A_LA_VISTA + i)).join(", "));
+    aviso.replaceWith(papel);
+    window.addEventListener("afterprint", () => papel.replaceWith(aviso), { once: true });
+  });
 }
 
 function pintar(): void {
@@ -135,10 +147,28 @@ function pintar(): void {
   const conBoton = vista.que === "fallo" ? !laCaraNueva() : vista.porque === "mas-nuevo";
   document.getElementById("ev3-otra-vez")?.remove();
   if (conBoton) $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("volver"), "primary", recargarPagina)));
+  // Este navegador no lo puede abrir: queda el aviso y copiar el enlace para otro. No se miró nada, así que no hay marcas, ni dónde
+  // buscarse, ni detalle (`sitio/comprobar.ts` mira esta señal).
+  const viejo = vista.que === "no-se-lee" && vista.porque === "navegador-viejo";
+  $("verdict").toggleAttribute("data-otro-navegador", viejo);
+  if (viejo) {
+    $("verdict-detail").after(nodo("div", { id: "ev3-otra-vez", class: "ev3-acciones" }, boton(decir("copiar"), "primary", copiarElEnlace)));
+    document.getElementById("s-tecnico")?.parentElement?.setAttribute("hidden", "");
+  }
   if (vista.que === "fallo") return escribirVeredicto("partial", decir("kFalta"), decir("sinMirarT"), [decir("sinMirarD")]);
   const titulo = ({ "no-es": "cortado", campo: "cortado", "mas-nuevo": "nuevo", "muy-grande": "grande", "navegador-viejo": "viejo" } as const)[vista.porque];
-  escribirVeredicto("bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
+  escribirVeredicto(viejo ? "partial" : "bad", texto("vCannotFinish"), decir(`${titulo}T`), [decir(`${titulo}D`)]);
   for (const id of ["v-names", "sec-checks"]) $(id).closest("section")?.setAttribute("hidden", "");
+}
+
+/** Copia el enlace, en el mismo toque, y lo dice en el botón. Si el navegador no deja, queda a la vista y ya elegido. */
+function copiarElEnlace(ev: Event): void {
+  const b = ev.currentTarget as HTMLButtonElement, direccion = cortoGuardado(elEnlace)?.corto ?? elEnlace;
+  void copiarTexto(direccion).then((bien) => {
+    if (bien) return void (b.textContent = decir("yaCopiado"));
+    b.parentElement?.querySelector("input")?.remove();
+    dejarElegido(direccion, decir("copiar"), b);
+  });
 }
 
 /** Vuelve a escribir la página dejando abierto lo que estaba abierto, y la lista donde estaba. */

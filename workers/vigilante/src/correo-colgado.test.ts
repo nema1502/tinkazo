@@ -1,6 +1,7 @@
 // Un envío de correo que se cuelga no puede cortar la vuelta: tiene 15 segundos, y si vence queda pendiente como
 // cualquier otra falla. El reloj es de mentira (timers falsos de Vitest): ninguna prueba espera de verdad.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../../../src/prueba-todo-quieto";
 import { CORREO_TIEMPO_MS } from "./envio";
 import { CLAVE_DE_PRUEBA, estadoBien, mundoFalso } from "./mundo-falso";
 
@@ -14,25 +15,20 @@ async function pasar(ms: number): Promise<void> {
   for (let t = 0; t < ms; t += 1000) await vi.advanceTimersByTimeAsync(1000);
 }
 
-// La ruta de prueba comprueba su clave con cuentas que corren fuera del hilo y terminan en una vuelta de verdad del
-// lazo, no en el reloj falso. Si el reloj falso avanza antes de que terminen, la espera del correo todavía no está
-// armada y nadie la vence nunca. Por eso esa prueba cede de verdad entre un paso y otro: el temporizador se guarda
-// acá, antes de que ninguna prueba ponga el reloj falso.
-const esperarDeVerdad = (() => {
-  const real = setTimeout;
-  return (ms: number) => new Promise<void>((listo) => { real(listo, ms); });
-})();
-
-/** Avanza el reloj falso de a un segundo hasta que `p` termine, cediendo de verdad entre pasos. Dice cuánto reloj pasó. */
+/**
+ * Avanza el reloj falso de a un segundo hasta que `p` termine. Dice cuánto reloj pasó. La ruta de prueba comprueba su clave con cuentas
+ * que corren fuera del hilo y terminan en una vuelta de verdad, no en el reloj falso: entre un paso y otro se espera a que no quede
+ * ninguna. Si el reloj avanza antes, la espera del correo todavía no está armada.
+ */
 async function hastaQueTermine<T>(p: Promise<T>, topeMs: number): Promise<{ valor: T; pasoMs: number }> {
   const fin: { listo: boolean; valor?: T; error?: unknown } = { listo: false };
   p.then((valor) => { fin.valor = valor; fin.listo = true; }, (error: unknown) => { fin.error = error; fin.listo = true; });
-  await esperarDeVerdad(20);
+  await todoQuieto();
   let pasoMs = 0;
   while (!fin.listo && pasoMs < topeMs) {
     await vi.advanceTimersByTimeAsync(1000);
     pasoMs += 1000;
-    await esperarDeVerdad(2);
+    await todoQuieto();
   }
   if (!fin.listo) throw new Error(`el pedido no terminó en ${topeMs} ms de reloj falso`);
   if (fin.error !== undefined) throw fin.error;

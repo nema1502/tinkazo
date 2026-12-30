@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { todoQuieto } from "../../../src/prueba-todo-quieto";
 import { Cobros, GRACIA_REEMPLAZO_MS, HORIZON_CADA_MS, ORDEN_VIVE_MS } from "./cobros";
 import { IDS, PAGADOR, montarPagos } from "./cobros-prueba";
 import type { Env } from "./config";
@@ -74,7 +75,8 @@ describe("un pago a una orden reemplazada que ya estaba en camino", () => {
     // El aviso llega a los 6 segundos, con la lectura todavía en camino. Si leyera otra vez vería el pago.
     m.mover(5_000);
     const aviso = m.cargar(ana.token, "alta", CON_REEMPLAZO);
-    await new Promise((r) => setTimeout(r, 20));
+    // Hasta que el aviso no puede avanzar más: quedó esperando esa lectura.
+    await todoQuieto();
     m.h.estado.retener = null;
     soltar();
     expect(await enCurso).toEqual({ ok: true });

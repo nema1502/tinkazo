@@ -48,3 +48,9 @@ export const YA_ENTRO_JS = "!document.querySelector('.modal-back, .ent-velo') &&
 
 /** Toca el botón de entrar. Devuelve `true` si lo tocó y `false` si no había ninguno. Para `page.eval`. */
 export const TOCAR_ENTRAR_JS = `(() => { const b = ${BOTON_ENTRAR_JS}; if (!b) return false; b.click(); return true; })()`;
+
+/**
+ * Verdadero cuando la herramienta está armada y a la vista. Para `page.waitFor`. No alcanza con que la página cargue: la herramienta baja
+ * aparte, sus botones ya están en el HTML y, hasta que llega, tocarlos no hace nada.
+ */
+export const HERRAMIENTA_ARMADA_JS = "document.readyState === 'complete' && document.body.dataset.vista === 'app'";

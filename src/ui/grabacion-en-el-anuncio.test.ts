@@ -262,7 +262,12 @@ const ESPERADOS = V.cases.find((c) => c.k === 1)?.winners ?? [];
 const lineaGrande = (): HTMLElement | null => document.querySelector<HTMLElement>(".pantalla .pantalla-grab");
 const grab = (): HTMLElement => document.getElementById("grab-estado") as HTMLElement;
 const boton = (): HTMLButtonElement => document.getElementById("btn-draw") as HTMLButtonElement;
-const cerrarLaGrande = (): void => document.querySelector<HTMLButtonElement>(".pantalla [data-cerrar]")?.click();
+const laEquis = (): HTMLButtonElement | null => document.querySelector<HTMLButtonElement>(".pantalla [data-cerrar]");
+/** Si todavía no salió, falla ahí mismo: cerrar lo que no está no cierra nada, y sale después encima de lo que mira la prueba. */
+const cerrarLaGrande = (): void => {
+  expect(laEquis(), "la pantalla grande").not.toBeNull();
+  laEquis()?.click();
+};
 /**
  * Lo que se veía en la pantalla grande con una alarma: una alerta, un botón de volver a probar, o la línea con el estado de
  * la página tal cual (el motivo de no haberlo guardado, aprobar en la billetera, otra cuenta) en vez de la línea calma.
@@ -456,6 +461,7 @@ describe("con una billetera propia", () => {
     await vi.waitFor(() => expect(grab().dataset.grabacion).toBe("aprobar"));
     const clases = (): string[] => ["btn-proof", "btn-again-sin"].map((id) => document.getElementById(id)?.className ?? "");
     await vi.waitFor(() => expect(clases()).toEqual(["primary", "ghost"]));
+    await vi.waitFor(() => expect(laEquis()).not.toBeNull());
     cerrarLaGrande();
     await vi.waitFor(() => expect(boton().disabled).toBe(false));
     h.drawOnChain.mockResolvedValue({ winners: ESPERADOS, randomness: V.quicknet.randomness, txHash: TX });

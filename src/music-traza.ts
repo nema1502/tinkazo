@@ -349,7 +349,10 @@ export async function trazaDeShows(juego: string, shows: ShowSeguido[], opciones
     window.history.replaceState(null, "", direccionVieja);
     delete (document as unknown as { hidden?: boolean }).hidden;
   }
-  return { porTick, eventos: c.eventos, notas: c.eventos.filter((e) => / start /.test(e) && !/\.\w+ start/.test(e)).length };
+  // Lo anotado hasta acá, y no la lista viva: la banda sale del grafo 600 ms después de parar, con el reloj de verdad, y en una máquina
+  // lenta ese aviso le llegaba a la primera corrida mientras se hacía la segunda.
+  const eventos = c.eventos.slice();
+  return { porTick, eventos, notas: eventos.filter((e) => / start /.test(e) && !/\.\w+ start/.test(e)).length };
 }
 
 /** Un show de un juego de principio a fin: lo que hace `trazaDelShow` con el guion de siempre. */
@@ -397,33 +400,35 @@ export type EscenarioDeLaMusica = (typeof ESCENARIOS_DE_LA_MUSICA)[number];
 /** Un escenario con un juego: la semilla sale del juego y el escenario, siempre la misma. */
 export async function trazaDelEscenario(escenario: EscenarioDeLaMusica, juego: string): Promise<TrazaDelShow> {
   const semilla = semillaDelJuego(juego) + 31 * ESCENARIOS_DE_LA_MUSICA.indexOf(escenario);
+  const trazar = (shows: ShowSeguido[], opciones: OpcionesDeTraza = {}) =>
+    trazaDeShows(juego, shows, { ...opciones, temporizadores: true });
   switch (escenario) {
     case "dos-premios":
       // Tres premios seguidos de un mismo sorteo: dos con la misma semilla y uno con otra, sin recargar la página.
-      return trazaDeShows(juego, [
+      return trazar([
         { semilla, guion: guionCorto() },
         { semilla, guion: guionCorto() },
         { semilla: semilla + 1, guion: guionCorto() },
       ]);
     case "arranque-escondido":
       // La música arranca con la pestaña escondida (los temporizadores a uno por segundo) y la persona vuelve después.
-      return trazaDeShows(juego, [
+      return trazar([
         { semilla, guion: [...[1000, 1000, 1000, 1000, 1000].map((ms): PasoDelGuion => ({ ms, escondida: true })), { ms: 900, alVolver: "suspended" }, ...guionCorto()] },
       ]);
     case "saltar-el-show": {
       // Se salta el show a la mitad: la música se corta en plena tensión y arranca otro show enseguida.
       const mitad = guionCorto().slice(0, 75);
-      return trazaDeShows(juego, [
+      return trazar([
         { semilla, guion: mitad },
         { semilla: semilla + 1, guion: guionCorto() },
       ]);
     }
     case "contexto-suspendido":
       // El navegador entrega el contexto suspendido y la música tiene que hacerlo andar sola.
-      return trazaDeShows(juego, [{ semilla, guion: guionCorto() }], { estadoInicial: "suspended" });
+      return trazar([{ semilla, guion: guionCorto() }], { estadoInicial: "suspended" });
     case "volver-interrumpido":
       // El teléfono corta el audio al esconder la página (una llamada) y la persona vuelve.
-      return trazaDeShows(juego, [
+      return trazar([
         {
           semilla,
           guion: [
@@ -436,6 +441,6 @@ export async function trazaDelEscenario(escenario: EscenarioDeLaMusica, juego: s
       ]);
     case "con-instant":
       // La dirección trae ?instant=1: la música no lo lee, y suena igual.
-      return trazaDeShows(juego, [{ semilla, guion: guionCorto() }], { busqueda: "/?instant=1" });
+      return trazar([{ semilla, guion: guionCorto() }], { busqueda: "/?instant=1" });
   }
 }

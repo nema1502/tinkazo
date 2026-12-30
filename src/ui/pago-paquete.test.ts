@@ -295,14 +295,16 @@ describe("sumar sorteos", () => {
     expect(panel()).toBe(antes);
     expect(antes.textContent).not.toContain(t("pagoOtraMoneda"));
     expect(antes.textContent).not.toContain(t("pagoOtraNotaEnviada"));
-    // Quien abrió Más detalles lo ve abierto después de tocar No llegó.
-    (antes.querySelector("details") as HTMLDetailsElement).open = true;
+    // Los dos pliegues conservan su apertura después de tocar No llegó.
+    antes.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]')!.open = true;
+    antes.querySelector<HTMLDetailsElement>('details[data-pago="datos"]')!.open = true;
     await tocar(boton("no-llego"));
     const despues = panel() as HTMLElement;
     expect(card()?.querySelectorAll('[data-pago="panel"]').length).toBe(1);
     expect(despues.textContent).toContain(t("pagoOtraMoneda"));
     expect(despues.textContent).toContain(t("pagoOtraNotaEnviada"));
-    expect((despues.querySelector("details") as HTMLDetailsElement).open).toBe(true);
+    expect(despues.querySelector<HTMLDetailsElement>('details[data-pago="detalles"]')?.open).toBe(true);
+    expect(despues.querySelector<HTMLDetailsElement>('details[data-pago="datos"]')?.open).toBe(true);
     expect(despues.querySelector('[data-dato="nota"]')?.textContent).toBe("tk:o:ABCD2345");
     // Al tocar Ya pagué de nuevo, los casos se van y el panel se arma otra vez: sigue habiendo uno solo.
     await tocar(principal());

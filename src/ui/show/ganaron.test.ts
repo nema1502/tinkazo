@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clave } from "../../personajes/clave";
 import { HUECO_ORO } from "../../personajes/tonos";
-import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, pisoDeLaLista, ponerNoEsta, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import { acomodarLaTabla, delMedioHaciaAfuera, dePregunta, filasDeLaFoto, pisoDeLaLista, tablaDeGanadores, vestirLaNoche, type Ganador } from "./ganaron";
+import { ponerNoEsta } from "./no-esta-en-la-tabla";
 
 /** La foto de la noche (#773): todos arriba del escenario, y el lector los oye en el orden de los premios. */
 const ganan = (n: number, premio = (k: number): string => `Premio ${k}`): Ganador[] => Array.from({ length: n }, (_, k) => ({ nombre: `Persona ${k + 1}`, clave: null, premio: premio(k), lugar: k }));

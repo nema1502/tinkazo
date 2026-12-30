@@ -17,6 +17,8 @@ const DIR = "GDVZABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRS5ZLE";
 
 const h = vi.hoisted(() => ({
   activa: null as unknown,
+  nombre: "Ana",
+  marca: "Google",
   revisar: vi.fn(),
   contar: vi.fn(),
   frase: "",
@@ -53,7 +55,7 @@ vi.mock("../stellar/wallet-lite", async (orig) => ({
 vi.mock("../stellar/wallet-pollar", () => {
   const pollarWallet = {
     kind: "external",
-    label: "Google",
+    get label() { return h.marca; },
     submitsItself: true,
     address: null as string | null,
     connect: async (): Promise<string> => {
@@ -61,7 +63,7 @@ vi.mock("../stellar/wallet-pollar", () => {
       return DIR;
     },
     networkPassphrase: async (): Promise<string> => h.frase,
-    profile: () => ({ name: "Ana", avatar: "", mail: "ana@gmail.com" }),
+    profile: () => ({ name: h.nombre, avatar: "", mail: "ana@gmail.com" }),
     // La cuenta nueva: el kit la está creando.
     estadoOficialLocal: () => ({ activacion: h.activacion, proteccion: "no-se-sabe" }),
     estadoOficial: async () => ({ activacion: "falta", proteccion: "falta" }),
@@ -100,6 +102,8 @@ beforeEach(() => {
   vi.resetModules();
   vi.unstubAllEnvs();
   h.activa = null;
+  h.nombre = "Ana";
+  h.marca = "Google";
   h.revisar.mockReset();
   h.activacion = "falta";
   h.saldo = 10;
@@ -130,6 +134,19 @@ async function entrarConGoogle(): Promise<{ ui: typeof import("./wallet-ui"); t:
 }
 
 describe("al entrar con una cuenta nueva en Oficial", () => {
+  it.each([
+    ["Google", "$&{n}Varial", "Entraste con Google como $&{n}Varial"],
+    ["Albedo", "Ana", "Entraste con Albedo"],
+  ])("anuncia el nombre y la marca de %s como texto literal", async (marca, nombre, esperado) => {
+    localStorage.setItem("tinkazo.lang", "es");
+    h.nombre = nombre;
+    h.marca = marca;
+    vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
+    h.revisar.mockResolvedValue(false);
+    await entrarConGoogle();
+    expect(aviso()).toBe(esperado);
+  });
+
   it("prendida: la entrada se anuncia enseguida, y al entrar no se cuenta que se abrió el paso", async () => {
     vi.stubEnv("VITE_CUENTA_AL_SORTEO", "1");
     // El flujo todavía no contestó: la entrada ya está dicha igual.

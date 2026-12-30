@@ -22,6 +22,8 @@ export interface Request {
   readonly code: string;
   readonly what: string;
   readonly count: number;
+  /** Cuántas de esas personas ya estuvieron en los sorteos de `before`. */
+  readonly again: number;
   readonly winners: number;
   readonly alternates: number;
   /** Cuántas personas tienen más de una participación, y cuántas tiene la que más. Cero si todas tienen las mismas chances. */
@@ -49,17 +51,19 @@ export const requestCode = (listHash: string, what: string, places: unknown, rea
     .slice(0, 12);
 
 /** Lo que se le pregunta. El texto que no es de acá va sin caracteres que no se ven, también si alguien tocó el archivo del pedido. */
-export function question(r: Request): string {
+export function question(r: Omit<Request, "code" | "at">): string {
   const what = plain(r.what);
   const reason = plain(r.reason);
   const some = r.heavier > 0;
+  // Si vuelve uno solo entre gente nueva, decir que esta gente ya estuvo hacía decir que no a otro evento.
+  const part = r.again > 0 && r.again < r.count;
   if (r.language === "es") {
     const antes = [
       ...r.before.slice(0, MOST_LISTED).map((d) => `el número ${d.id}, "${plain(d.what)}"${d.stranger ? " (en la carpeta no estaba su comprobante, así que lo puede haber sellado otra persona)" : ""}`),
       ...(r.before.length > MOST_LISTED ? [`${r.before.length - MOST_LISTED} más`] : []),
     ];
     return [
-      `Esta gente ya estuvo en un sorteo: ${antes.join(" y ")}.`,
+      `${!part ? "Esta gente ya estuvo" : `${r.again} de estas ${r.count} personas ya ${r.again === 1 ? "estuvo" : "estuvieron"}`} en un sorteo: ${antes.join(" y ")}.`,
       `El asistente pide otro: "${what}", ${r.winners} de ${r.count} personas${r.alternates ? ` y ${r.alternates} suplentes` : ""}.`,
       ...(some ? [chancesLine(r, "es")] : []),
       ...(r.twice ? ["La misma persona puede ganar más de una vez."] : []),
@@ -68,7 +72,7 @@ export function question(r: Request): string {
     ].join("\n");
   }
   return [
-    `These people were already in a draw: ${listedForPerson(r.before)}.`,
+    `${!part ? "These people were" : `${r.again} of these ${r.count} people ${r.again === 1 ? "was" : "were"}`} already in a draw: ${listedForPerson(r.before)}.`,
     `The assistant asks for another one: "${what}", ${r.winners} out of ${r.count} people${r.alternates ? ` and ${r.alternates} alternates` : ""}.`,
     ...(some ? [chancesLine(r, "en")] : []),
     ...(r.twice ? ["The same person can win more than once."] : []),

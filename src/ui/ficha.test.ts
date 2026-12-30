@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { todoQuieto } from "../prueba-todo-quieto";
 import type { Game } from "../state";
 import { juegoPorDefecto } from "./recomendar";
 
@@ -218,6 +219,8 @@ describe("la lista", () => {
     expect($("luma-ayuda").hidden).toBe(false);
     expect($("btn-mas-formas").getAttribute("aria-expanded")).toBe("true");
     expect(location.search + location.hash).toBe("?lang=es#sortear");
+    // El foco se pone cuando baja lo que lo acomoda, y la primera vez baja en frío.
+    await todoQuieto();
     await vi.waitFor(() => expect(document.activeElement).toBe($("csv-luma")));
     // Se cierra como siempre.
     $("luma-cerrar").click();
@@ -503,7 +506,11 @@ describe("la vitrina de juegos en la escena (#626)", () => {
     return { app: estado.app, elegidos, puestos };
   };
   const escena = (): HTMLElement => $("ficha-escena");
-  const conVitrina = async (): Promise<void> => vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+  /** La primera que la pide la baja en frío: se espera a que llegue, y recién ahí se la mira. */
+  const conVitrina = async (): Promise<void> => {
+    await todoQuieto();
+    await vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+  };
   /** La escena como la armaba la ficha antes de la vitrina, para el juego que elige el código. */
   const escenaDeAntes = (juego: string): string => {
     const caja = document.createElement("div");
@@ -811,11 +818,13 @@ describe("la vitrina de juegos en la escena (#626)", () => {
   });
 
   it("si la vitrina termina de bajar en pleno toque de Sellar no se monta: queda la portada, y aparece si el sello no sigue", async () => {
-    let llegar = (): void => undefined;
-    const bajando = new Promise<void>((r) => (llegar = r));
+    let llegar = (): void => undefined, llego = (): void => undefined;
+    const bajando = new Promise<void>((r) => (llegar = r)), bajada = new Promise<void>((r) => (llego = r));
     vi.doMock("./vitrina/vitrina", async (orig) => {
       await bajando;
-      return orig();
+      const pieza = await orig<object>();
+      llego();
+      return pieza;
     });
     try {
       history.replaceState(null, "", "/?vitrina=1");
@@ -823,13 +832,14 @@ describe("la vitrina de juegos en la escena (#626)", () => {
       const { marcarTocoSellar } = await import("./logo-a-tiempo");
       marcarTocoSellar(true);
       llegar();
-      await import("./vitrina/vitrina");
-      await Promise.resolve();
+      // La que pidió la ficha, y no otra pedida acá, que puede llegar antes. En la vuelta que sigue la ficha ya la tiene.
+      await bajada;
+      await new Promise((r) => setTimeout(r));
       expect(escena().classList.contains("vitrina")).toBe(false);
       expect(escena().querySelector("img")?.getAttribute("src")).toBe("/juegos/portada/race.webp");
       marcarTocoSellar(false);
-      // Se monta un momento después, cuando lo que bajó termina de llegar.
-      await vi.waitFor(() => expect(escena().classList.contains("vitrina")).toBe(true));
+      // En el acto: es la prueba de que ya había bajado y el toque la frenaba.
+      expect(escena().classList.contains("vitrina")).toBe(true);
     } finally {
       vi.doUnmock("./vitrina/vitrina");
     }

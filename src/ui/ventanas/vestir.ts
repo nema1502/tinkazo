@@ -1,6 +1,7 @@
 import "../../premios-vivos/premios-vivos.css";
 import "./ventanas.css";
 import "./contenido.css";
+import { cargaOpcional } from "../../carga-opcional";
 import { onLangChange, t } from "../../i18n";
 import { clave, type Clave } from "../../personajes/clave";
 import { premioSvg } from "../../premios-vivos/svg";
@@ -11,7 +12,6 @@ import { sorteosQueQuedan } from "../momentos/lo-que-queda";
 import { prepararRetratos } from "../mundo/retratos";
 import { alguien, carita, llaveSvg, PERSONA_NUEVA, ponerMunecos } from "./dibujos";
 import { oirLosToques, ponerLaCaraDeMisSorteos, vieneDeLaTecla } from "./enganche";
-import { CARA_DE_MIS_SORTEOS } from "./mis-sorteos";
 
 /**
  * Las ventanas de la herramienta con la cara nueva (#773): entrar, preparar el aparato, tu cuenta, traer la lista, el modo, el logo, las
@@ -254,11 +254,55 @@ const elSaludo = (): Promise<typeof import("./saludo") | null> => import("./salu
 /** Si la ventana de entrar se abrió desde la tecla de sortear: ahí sigue lo suyo, sin saludo. */
 let desdeLaTecla = false;
 
+/** Alguien acaba de entrar: su personaje lo recibe. */
+function recibirAQuienEntro(op: OpcionesDeVestir): void {
+  const c = cuenta();
+  const recibir = (m: typeof yaBajo): void => {
+    // Mientras bajaba pudo tocar Sortear, o salir.
+    if (m && c && !op.enElMomento() && cuenta()?.address === c.address) void m.saludar(c.name?.trim() ?? "", quien());
+  };
+  // Si ya bajó sale en el acto, sin que se vea la página de abajo entre la ventana y el recibimiento.
+  if (c && !desdeLaTecla) yaBajo ? recibir(yaBajo) : void elSaludo().then(recibir);
+  desdeLaTecla = false;
+}
+
 /** De día o de noche: el tema elegido en la página, o el del aparato. Los estilos cuelgan de esta marca. */
 function ponerElTema(): void {
   const elegido = document.documentElement.dataset.theme;
   const noche = elegido === "dark" || (elegido !== "light" && typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.body.dataset.ventanas = noche ? "noche" : "dia";
+}
+
+/**
+ * La cara de las tarjetas de Mis sorteos baja aparte, apenas se entra a la herramienta (#854): en la portada no hay ninguna tarjeta y no se
+ * pide. Hasta que llega son las de siempre, y al llegar la lista se vuelve a pintar sola (`enganche.ts`). Si no baja, se pide otra vez
+ * cuando vuelve internet.
+ */
+function alEntrarALaHerramienta(signal: AbortSignal, hacer: () => void): void {
+  const enLaPortada = (): boolean => document.body.dataset.vista === "portada";
+  if (!enLaPortada()) return hacer();
+  const mo = new MutationObserver(() => {
+    if (enLaPortada()) return;
+    mo.disconnect();
+    hacer();
+  });
+  mo.observe(document.body, { attributeFilter: ["data-vista"] });
+  signal.addEventListener("abort", () => mo.disconnect());
+}
+async function traerLaCaraDeMisSorteos(signal: AbortSignal, enElMomento: () => boolean): Promise<void> {
+  const m = await cargaOpcional(import("./mis-sorteos"));
+  if (signal.aborted) return;
+  // Si mientras bajaba empezó un sorteo, nada de lo que está a la vista cambia hasta que termina.
+  if (m) {
+    const poner = (): void => ponerLaCaraDeMisSorteos(m.CARA_DE_MIS_SORTEOS);
+    return enElMomento() ? signal.addEventListener("abort", alSalirDelMomento(enElMomento, poner)) : poner();
+  }
+  const otra = (): void => {
+    if (enElMomento()) return;
+    removeEventListener("online", otra);
+    void traerLaCaraDeMisSorteos(signal, enElMomento);
+  };
+  addEventListener("online", otra, { signal });
 }
 
 let dejar: (() => void) | null = null;
@@ -273,21 +317,38 @@ function oirElIdioma(): void {
 /**
  * Se llama una vez, al arrancar la página con la cara nueva. Devuelve cómo dejar de vestir. Si esto llegó tarde, nada cambia de aspecto
  * en las manos de la persona: con el sorteo en marcha espera a que termine, haya o no una ventana abierta, y si está en la ventana de
- * entrar, a que se cierre.
+ * entrar, a que se cierre. A quien entra mientras tanto se lo saluda igual.
  */
 export function vestirVentanas(op: OpcionesDeVestir): () => void {
   dejar?.();
   const espera = (): boolean => op.enElMomento() || document.querySelector(ENTRANDO) !== null;
   if (!espera()) return empezar(op);
+  let entro = false;
   const empieza = (): void => {
     dejar?.();
     empezar(op);
+    if (!entro) return;
+    desdeLaTecla = vieneDeLaTecla();
+    recibirAQuienEntro(op);
   };
-  const yaNo = alSalirDelMomento(espera, empieza), alCerrarse = new MutationObserver(() => espera() || empieza());
+  const mirar = (): void => {
+    // Ya está sorteando: el saludo no queda para después.
+    if (op.enElMomento()) entro = false;
+    if (!espera()) empieza();
+  };
+  // El aviso de que entró sale en el mismo turno en que la ventana se cierra, antes de que el observador lo vea: se oye desde ahora.
+  const alEntrar = (): void => {
+    entro = true;
+    mirar();
+  };
+  if (document.querySelector(ENTRANDO) && !vieneDeLaTecla()) void elSaludo();
+  const yaNo = alSalirDelMomento(espera, empieza), alCerrarse = new MutationObserver(mirar);
   alCerrarse.observe(document.body, { childList: true });
+  document.addEventListener("tinkazo:entro", alEntrar);
   dejar = () => {
     yaNo();
     alCerrarse.disconnect();
+    document.removeEventListener("tinkazo:entro", alEntrar);
     dejar = null;
   };
   return () => dejar?.();
@@ -348,18 +409,9 @@ function empezar(op: OpcionesDeVestir): () => void {
     if (e instanceof Element && e.closest("[data-cta-entrar], .cuenta-chip.fuera")) void import("../../ingreso/escena/escena").then((m) => m.adelantarLaEscena()).catch(() => null);
   };
   for (const de of ["pointerdown", "pointerover"]) document.addEventListener(de, adelantar, { capture: true, passive: true, signal });
-  document.addEventListener("tinkazo:entro", () => {
-    const c = cuenta();
-    const recibir = (m: typeof yaBajo): void => {
-      // Mientras bajaba pudo tocar Sortear, o salir.
-      if (m && c && !op.enElMomento() && cuenta()?.address === c.address) void m.saludar(c.name?.trim() ?? "", quien());
-    };
-    // Si ya bajó sale en el acto, sin que se vea la página de abajo entre la ventana y el recibimiento.
-    if (c && !desdeLaTecla) yaBajo ? recibir(yaBajo) : void elSaludo().then(recibir);
-    desdeLaTecla = false;
-  }, { signal });
+  document.addEventListener("tinkazo:entro", () => recibirAQuienEntro(op), { signal });
   oirElIdioma();
-  ponerLaCaraDeMisSorteos(CARA_DE_MIS_SORTEOS);
+  alEntrarALaHerramienta(signal, () => void traerLaCaraDeMisSorteos(signal, op.enElMomento));
   ponerElTema();
   repasar();
   if (caja) vestirElBoton(caja);

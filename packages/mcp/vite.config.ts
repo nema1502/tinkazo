@@ -1,12 +1,12 @@
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
-import { soloElNucleo } from "../en-el-armado";
+import { catalogoSinEscenas, soloElNucleo } from "../en-el-armado";
 
 /** Un solo archivo que corre en Node. Las dependencias quedan afuera: las instala quien lo usa. */
 export default defineConfig({
   root: import.meta.dirname,
   publicDir: false,
-  plugins: [soloElNucleo()],
+  plugins: [soloElNucleo(), catalogoSinEscenas()],
   build: {
     target: "node22",
     outDir: resolve(import.meta.dirname, "dist"),

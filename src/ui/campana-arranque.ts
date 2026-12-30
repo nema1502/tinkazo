@@ -113,10 +113,10 @@ export function arrancar(): void {
   const conCampana = params.has("campana");
   // Una campaña de otro día, que solo espera que alguien reciba su premio, deja libre su lugar (issue 848). Quien abre la dirección del panel
   // la quiere ver, salvo que ya tenga otra campaña por activar y no haya pedido los premios. Una línea la trae de vuelta. Si el lugar queda
-  // libre, vuelve sola la que se dejó sin terminar para ir a mandarlos.
+  // libre, vuelve sola la que se dejó sin terminar para ir a mandarlos. Con una por activar a la vista no: la taparía, y la línea la ofrece.
   if (!sinCampana(params)) {
     if (!conCampana || (porActivar && params.get("campana") !== "premios")) plegarLasQueEsperan(almacenDeAca(), network.name, Date.now());
-    volverALaSinTerminar(almacenDeAca(), network.name, Date.now());
+    if (!(porActivar && enOficial)) volverALaSinTerminar(almacenDeAca(), network.name, Date.now());
   }
   // Quien organiza ve su campaña sin tocar nada, con o sin sesión: la dirección del panel y una campaña por activar abren la
   // herramienta. En Prueba con un borrador no: el aviso de la portada lleva a la campaña en el modo oficial.

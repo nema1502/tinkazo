@@ -11,6 +11,14 @@
     "url": "git+https://github.com/nema1502/tinkazo.git",
     "directory": "packages/check"
   },
+  "types": "./dist/tinkazo-check.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/tinkazo-check.d.ts",
+      "default": "./dist/tinkazo-check.js"
+    },
+    "./dist/*": "./dist/*"
+  },
   "files": [
     "dist",
     "README.md",

@@ -156,6 +156,22 @@ afterEach(() => {
 });
 
 describe("la pantalla grande del QR", () => {
+  it("con el QR en grande la compu no se apaga sola, y al cerrarlo sí puede", async () => {
+    await cargar();
+    const { despiertaPedida } = await import("./despierta");
+    expect(despiertaPedida()).toBe(false);
+    await mostrarQr();
+    await vi.waitFor(() => expect(el("stand-sala").classList.contains("grande")).toBe(true));
+    expect(despiertaPedida()).toBe(true);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(el("stand-sala").classList.contains("grande")).toBe(false);
+    expect(despiertaPedida()).toBe(false);
+    boton("sala-grande").click();
+    expect(despiertaPedida()).toBe(true);
+    boton("sala-grande").click();
+    expect(despiertaPedida()).toBe(false);
+  });
+
   it("Mostrar el QR arma el QR y abre la pantalla grande", async () => {
     await cargar();
     await mostrarQr();

@@ -89,6 +89,15 @@ describe("la ventana de Comprobar yo", () => {
     expect(ventana()?.querySelector(".cyo-figura")).toBeNull();
   });
 
+  it.each([
+    ["es", "Las tres cosas coinciden"],
+    ["en", "All three match"],
+  ] as const)("resume lo comprobado sin afirmar quién es la persona anónima (%s)", async (idioma, resumen) => {
+    const m = abrir({ idioma, quien: "anonima", consulta: () => ({ ...DATOS, persona: null }) });
+    await m.contestar({ ...BIEN, lugar: null, segundos: null });
+    expect(titulo()).toBe(resumen);
+  });
+
   it("sin nombres a la vista habla de la lista, y a quien no dijo quién es le dice cómo saberlo", async () => {
     let m = abrir({ quien: "anonima" });
     await m.contestar({ ...BIEN, lugar: null });

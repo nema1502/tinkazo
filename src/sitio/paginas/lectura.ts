@@ -92,8 +92,9 @@ export const quien = (nombre: string, cosa: Dibujo): string => conPremio(nombre,
 
 /** Cada juego con su foto en 3D y su botón para verlo. La ruleta y la carrera llevan además a su página. */
 function losJuegos(html: string, t: Textos): string {
+  const ancho = "(min-width: 900px) calc((min(100vw, 1200px) - 68px) * 5 / 9), calc(100vw - 36px)";
   return html
-    .replace(/<picture>\s*<source srcset="\/juegos\/([a-z]+)-light\.webp"[\s\S]*?alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race" })}</a><!--${id}-->`)
+    .replace(/<picture>\s*(?:<source [^>]+>\s*)*<img src="\/juegos\/([a-z]+)\.webp"[^>]*alt="([^"]*)" \/>\s*<\/picture>/g, (_, id: string, alt: string) => `<a class="s-foto" href="/?demo=${id}" tabindex="-1" aria-hidden="true">${fotoDelMundo(id, { alt, primero: id === "race", ancho })}</a><!--${id}-->`)
     .replace(/<!--([a-z]+)-->([\s\S]*?)(<\/div>\s*<\/article>)/g, (_, id: string, medio: string, cierre: string) => `${medio}<div class="s-ver">${tx(t, "a", "pjVer", "s-boton", ` href="/?demo=${id}"`)}${id === "wheel" ? aLaRuleta(t) : id === "race" ? aLaCarrera(t) : ""}</div>${cierre}`);
 }
 

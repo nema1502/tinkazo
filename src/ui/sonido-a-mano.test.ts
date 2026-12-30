@@ -30,6 +30,8 @@ describe("el botón del sonido", () => {
   beforeEach(async () => {
     vi.resetModules();
     vi.stubGlobal("MutationObserver", Anotado);
+    // Un celular táctil: es donde la barra tiene menos lugar.
+    vi.stubGlobal("matchMedia", (media: string) => Object.assign(new EventTarget(), { matches: media.includes("coarse"), media }));
     localStorage.clear();
     document.documentElement.lang = "es";
     document.body.dataset.vista = "app";
@@ -64,6 +66,13 @@ describe("el botón del sonido", () => {
     await quieto();
     expect(donde()).toBe("header-lado");
     expect(document.querySelectorAll("#st-sound")).toHaveLength(1);
+  });
+
+  it("en un celular táctil la barra lleva el botón y nada más: ningún cartel, y el nombre Tinkazo se queda", async () => {
+    await quieto();
+    const barra = document.querySelector(".header-lado");
+    expect([...(barra?.children ?? [])].map((x) => x.id)).toEqual(["st-sound", "mundo-abrir-detalles"]);
+    expect(barra?.textContent).toBe("Sí");
   });
 
   it("en el celular de quien mira va en la barra de su espera", async () => {

@@ -11,7 +11,7 @@ Un botón para cualquier página web. Junto a quien ganó, la gente toca **Compr
 
 Mientras mira, cada uno de los cuatro renglones lo dice. Las tildes salen con el resultado, y solo en lo que el resultado confirma: la lista se guardó antes, el número es público, la cuenta da estos nombres, la red lo tiene.
 
-También busca otro sorteo con la misma lista, que es como alguien podría repetir hasta que gane quien quiere. Si hay otro, o si no pudo mirar, lo dice y nunca muestra las cuatro tildes.
+También busca otro sorteo con la misma lista, que es como alguien podría repetir hasta que gane quien quiere. Si hay otro, si no pudo mirar, si lo que se guardó dice que no es el primer sorteo de ese grupo, o si la lista tiene códigos en vez de nombres, lo dice y nunca muestra las cuatro tildes. Los códigos son nuevos en cada sorteo, así que ahí nadie puede saber si la misma gente estuvo en otro.
 
 ## Ponerlo en tu página
 
@@ -41,7 +41,11 @@ Hay una página para probar en [examples/index.html](examples/index.html), con u
 
 El comprobante de un evento con varios sorteos todavía no se comprueba acá. El botón lo dice y ofrece abrirlo en tinkazo.app.
 
-**El enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
+Para versiones posteriores a la v3 el botón avisa que el formato es más nuevo, no que sea un evento. Ofrece abrir el fragmento en tinkazo.app sin descargar la dirección recibida.
+
+**Por defecto el enlace lleva todos los nombres de la lista, y queda escrito en tu página.** Quien mire el código de la página los puede leer a todos, no solo a quienes ganaron. Usalo donde esos nombres se puedan ver.
+
+Con [códigos](../sdk/README.es.md#adentro-de-tu-app), el enlace deja a la vista todos los códigos, y el nombre y la sal de quienes ya abriste. Para no mostrar ningún nombre, poné el comprobante de antes del sorteo o uno preparado con `codes` y sin abrir. Nunca pongas ahí los papeles ni el archivo. El botón y `tinkazo:checked` dan el nombre de quienes salieron si el enlace lo trae y da su código. Si no, queda el código. El aviso no lleva la lista ni las sales.
 
 Si el comprobante lo escribe otra persona, ponelo con `setAttribute("receipt", enlace)` y no pegando texto en tu HTML.
 
@@ -66,9 +70,13 @@ document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status,
 | --- | --- |
 | `no` | No hay otro en el contrato |
 | `yes` | Hay otro. **No lo muestres como si estuviera todo bien** |
-| `not-in-latest` | No hay otro entre los 2000 más nuevos. Los de antes no se miraron |
-| `not-looked` | No se pudo mirar, o `status` no es `valid` |
+| `not-first` | No se encontró otro, y lo que se guardó con la lista dice que no es el primer sorteo de este grupo. **No lo muestres como si estuviera todo bien** |
+| `not-in-latest` | No hay otro entre los 2000 más nuevos. Los de antes no se miraron, y `onlyLatest` es `true` |
+| `not-looked` | No se pudo mirar, o `status` no es `valid`. Si lo que se guardó dice que no es el primer sorteo, el botón también lo dice |
+| `coded` | La lista tiene códigos, y entre las que se miraron no hay otra con los mismos. **No quiere decir que esta gente estuvo en un solo sorteo** |
 | `sample` | Es la lista de ejemplo del sitio, que la guarda cualquiera que lo prueba |
+
+`onlyLatest` es `true` cuando hay más de 2000 sorteos y se miraron solo los más nuevos. Puede venir con `not-in-latest`, `coded` y `not-first`, y el botón también lo dice.
 
 Si el enlace no se puede leer, o el segundo archivo no carga, no se comprobó nada y no hay aviso.
 

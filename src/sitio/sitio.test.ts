@@ -36,6 +36,10 @@ const nueva = (archivo: string, env: Entorno = APAGADO): string => {
   return html;
 };
 const leer = (html: string): Document => new DOMParser().parseFromString(html, "text/html");
+const fotos = (raiz: Element): string[] => [...raiz.querySelectorAll("img, source")].flatMap((x) => [
+  x.getAttribute("src") ?? "",
+  ...(x.getAttribute("srcset") ?? "").split(",").map((una) => una.trim().split(/\s/)[0] ?? ""),
+]);
 const palabras = (doc: ParentNode): string[] => {
   const copia = (doc as Element).cloneNode(true) as Element;
   copia.querySelectorAll("script, style, svg, template").forEach((x) => x.remove());
@@ -183,7 +187,7 @@ describe.each(ARCHIVOS)("%s", (archivo) => {
     expect(ids.filter((x, i) => ids.indexOf(x) !== i)).toEqual([]);
     for (const img of doc.querySelectorAll(archivo === "index.html" ? ".s-portada img" : "main img")) expect(img.hasAttribute("width") && img.hasAttribute("height") && img.hasAttribute("alt"), img.outerHTML).toBe(true);
     // Cada foto de un mundo existe con ese nombre, de noche y de día, y ninguna pesa de más.
-    const mundos = [...(archivo === "index.html" ? (doc.querySelector(".s-portada") as Element) : doc.body).querySelectorAll("img, source")].map((x) => x.getAttribute("src") ?? x.getAttribute("srcset") ?? "").filter((x) => x.startsWith("/mundos/"));
+    const mundos = fotos(archivo === "index.html" ? (doc.querySelector(".s-portada") as Element) : doc.body).filter((x) => x.startsWith("/mundos/"));
     for (const foto of mundos) expect(statSync(resolve(`src/sitio${foto}`)).size, foto).toBeLessThan(/-(?:nitida|grande|largada)/.test(foto) ? 128_000 : 52_000);
     // Lo primero que se ve es una foto del HTML y no algo que ponga el código. En el comprobante no hay foto: se dibuja lo comprobado.
     if (archivo !== "verificar.html") expect(doc.querySelectorAll('main img[fetchpriority="high"]').length).toBeGreaterThanOrEqual(1);
@@ -218,8 +222,8 @@ describe("Soy una empresa, debajo de la tecla de la portada", () => {
 describe("la portada lleva a cada página", () => {
   const doc = leer(nueva("index.html")), van = (de: string): (string | null)[][] => [...doc.querySelectorAll(`.s-portada ${de}`)].map((a) => [a.getAttribute("data-i"), a.getAttribute("href"), a.getAttribute("hreflang")]);
 
-  it("debajo de Soy una empresa hay un ejemplo que abre sin la herramienta: es un enlace, y Entrar sigue siendo la única tecla", () => {
-    expect(van(".s-hero .hero-empresa a")).toEqual([[null, "/crear-campana.html", null], ["sVerEjemplo", "/?demo=race", null]]);
+  it("en la primera pantalla hay una sola tecla, Entrar, y al lado solo Soy una empresa: lo demás tapa las llamas", () => {
+    expect(van(".s-hero .hero-empresa a")).toEqual([[null, "/crear-campana.html", null]]);
     expect(doc.querySelectorAll(".s-hero .s-tecla")).toHaveLength(1);
   });
 
@@ -264,8 +268,21 @@ describe("la portada lleva a cada página", () => {
   });
 
   it("gratis se dice siempre con quién: participar", () => {
-    for (const l of ["es", "en"] as const) expect(String(TEXTOS_SITIO[l].sBajada)).toMatch(l === "es" ? /participar es gratis\.$/ : /free to enter\.$/);
+    for (const l of ["es", "en"] as const) expect(String(TEXTOS_SITIO[l].sFinB)).toMatch(l === "es" ? /participar es gratis\.$/ : /free to enter\.$/);
     expect(doc.querySelector(".s-cierre .s-bajada")?.textContent).toBe(es.sFinB);
+  });
+
+  // Una frase para los buscadores y un botón de más llegaron a tapar las llamas (docs/ux.md, principio 11). Si falla, se acorta: el tope no se sube.
+  it("la primera pantalla se lee en 25 palabras o menos, en los tres idiomas, y con dos botones", () => {
+    const hero = doc.querySelector(".s-hero") as Element;
+    const claves = [...hero.querySelectorAll("[data-i]")].filter((x) => !x.closest(".hero-terminos, [aria-hidden=true]")).map((x) => x.getAttribute("data-i") ?? "");
+    expect(claves).toEqual(expect.arrayContaining(["sH1", "sBajada", "sSoyEmpresa"]));
+    for (const [idioma, textos] of [["es", es], ["en", en], ["pt", { ...en, ...PT, ...TEXTOS_SITIO_PT }]] as const) {
+      const palabras = claves.map((c) => String((textos as Record<string, unknown>)[c] ?? "")).join(" ").split(/\s+/).filter(Boolean);
+      expect(palabras.length, `${idioma}: ${palabras.join(" ")}`).toBeLessThanOrEqual(25);
+    }
+    expect([...hero.querySelectorAll("a, button")].filter((x) => !x.closest(".hero-terminos, .s-stellar"))).toHaveLength(2);
+    expect(hero.querySelector(".s-bajada")?.textContent).toBe(es.sBajada);
   });
 
   it("los datos de la organización dicen de dónde es y cómo escribirle", () => {
@@ -391,6 +408,38 @@ describe("la gente se separa del fondo", () => {
   });
 });
 
+describe("las fotos de las tarjetas", () => {
+  it.each(["index.html", "juegos.html"])("%s: ofrece los dos tamaños por tema y conserva la prioridad", (archivo) => {
+    const portada = archivo === "index.html";
+    const tarjetas = [...leer(nueva(archivo)).querySelectorAll(portada ? ".s-juegos a" : ".juego .s-foto")];
+    expect(tarjetas).toHaveLength(8);
+    let peso = 0;
+    for (const [i, tarjeta] of tarjetas.entries()) {
+      const id = tarjeta.getAttribute("href")?.split("?demo=")[1];
+      const img = tarjeta.querySelector("img");
+      expect(img?.getAttribute("src")).toBe(`/mundos/${id}.webp`);
+      expect(img?.hasAttribute("srcset")).toBe(false);
+      expect(img?.getAttribute("fetchpriority")).toBe(!portada && i === 0 ? "high" : null);
+      expect(img?.getAttribute("loading")).toBe(!portada && i === 0 ? null : "lazy");
+      const fuentes = [...tarjeta.querySelectorAll("source")];
+      expect(fuentes.map((s) => s.media)).toEqual(["(prefers-color-scheme: light)", ""]);
+      for (const [j, fuente] of fuentes.entries()) {
+        const tema = j === 0 ? "-light" : "";
+        expect(fuente.srcset).toBe(`/mundos/${id}${tema}.webp 800w, /mundos/${id}-chica${tema}.webp 400w`);
+        expect(fuente.sizes).toContain(portada ? "calc(50vw - 24px)" : "calc(100vw - 36px)");
+      }
+      peso += statSync(resolve(`src/sitio/mundos/${id}-chica-light.webp`)).size;
+    }
+    if (portada) expect(peso).toBeLessThan(110_000);
+  });
+
+  it("si cambia solo una chica, solo cambia su dirección", () => {
+    const html = '<source srcset="/mundos/race.webp 800w, /mundos/race-chica.webp 400w">';
+    expect(conVersion(html, (ruta) => ruta === "mundos/race-chica.webp" ? "b" : "a"))
+      .toBe('<source srcset="/mundos/race.webp?v=a 800w, /mundos/race-chica.webp?v=b 400w">');
+  });
+});
+
 describe("lo que pesa la portada", () => {
   it("quienes levantan algo van en su imagen, que baja al acercarse y dice su tamaño", () => {
     const imgs = [...leer(nueva("index.html")).querySelectorAll<HTMLImageElement>('img[src^="/gente/"]')];
@@ -500,7 +549,7 @@ describe("cómo se prende", () => {
   it("cada foto y cada figura lleva la marca de lo que trae: si cambia, la página pide la nueva", () => {
     const de = (sello: string): string[] => ARCHIVOS.flatMap((archivo) => {
       const doc = leer(conVersion(nueva(archivo), (ruta) => `${sello}${ruta.length}`));
-      return [...doc.querySelectorAll("img, source")].map((x) => x.getAttribute("src") ?? x.getAttribute("srcset") ?? "").filter((x) => /^\/(?:mundos|gente)\//.test(x));
+      return fotos(doc.body).filter((x) => /^\/(?:mundos|gente)\//.test(x));
     });
     const antes = de("a"), despues = de("b");
     expect(antes.length).toBeGreaterThan(30);

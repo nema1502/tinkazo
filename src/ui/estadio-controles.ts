@@ -18,6 +18,8 @@ export const VISIBLES_MS = 4_000;
 export function iniciarControlesDelEstadio(): void {
   const st = document.getElementById("stadium");
   if (!st) return;
+  // Desde acá el mouse los trae de vuelta: recién así el puntero quieto se puede esconder (styles.css).
+  st.classList.add("st-controles");
   let timer = 0;
   const esconder = (): void => {
     // Con el foco adentro de los botones se quedan: quien usa el teclado los está buscando.

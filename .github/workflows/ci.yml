@@ -164,7 +164,7 @@ jobs:
       - name: Tipos de los servicios
         run: |
           fallo=0
-          for servicio in sala cuenta enlaces musica vigilante dinero dinero/pagina; do
+          for servicio in sala cuenta enlaces musica vigilante dinero dinero/pagina panel; do
             echo "::group::workers/$servicio"
             if ! pnpm exec tsc -p "workers/$servicio"; then
               echo "::error::workers/$servicio tiene errores de tipos"
@@ -181,6 +181,27 @@ jobs:
           pnpm --fail-if-no-match --filter "./packages/*" typecheck
           pnpm --fail-if-no-match --filter "./packages/*" build
           node packages/check-built.mjs
+      # Y lo que se entrega: los .tgz, instalados en una carpeta vacía con npm. Lo que se importa, sus tipos y sus licencias salen de
+      # ahí, y el botón carga en Chrome desde otro origen con su huella (docs/distribution.md).
+      # Instala desde el registro de npm, que puede fallar sin culpa de nadie: corre solo si cambian los paquetes, el sorteo y la cadena que
+      # traen adentro, las dependencias o este archivo. Lo demás que toman del sitio lo miran sus pruebas y el armado de arriba. Sin una
+      # base que se pueda leer, corre por las dudas.
+      - name: Los paquetes, empaquetados e instalados afuera
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch -q --depth=1 origin "$BASE" || true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- packages src/protocol src/stellar docs/distribution.md LICENSE package.json pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml; then
+            echo "El cambio no toca los paquetes ni lo que traen: no se instalan afuera."
+          else
+            node packages/distribution/test.mjs
+          fi
+      # El contrato HTTP propuesto (public/docs/openapi-v1.yaml) viaja con el sitio: sus esquemas, ejemplos, rutas y permisos.
+      - name: El contrato HTTP propuesto
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contrato"
+          "$RUNNER_TEMP/contrato/bin/pip" install --disable-pip-version-check --only-binary :all: -r packages/api/requirements.txt
+          "$RUNNER_TEMP/contrato/bin/python" packages/api/check.py
       # Patrocinio a medias: la carpeta de la llave y lo que comparte con el sitio sin ningún error de tipos, y el resto
       # del portero sin errores que no tenía antes de la llave, comparados por archivo, código y texto
       # (workers/patrocinio/tipos-llave.mjs).
@@ -300,6 +321,10 @@ jobs:
       # entera y los nombres, que es lo que se publica: sin los nombres, la página que decide adónde va una dirección no está.
       - name: Ninguna dirección se queda dando vueltas
         run: node scripts/check-vueltas.mjs --dist dist-cara-nombres
+      # Un archivo que no baja se vuelve a pedir solo, y la herramienta abre igual (issue 999): se corta una vez cada uno de los
+      # principales, en seis entradas del sitio, y uno que no baja nunca tiene que terminar en el aviso, sin dar vueltas.
+      - name: Un corte mientras carga se cura solo
+        run: node scripts/check-carga.mjs --dist dist-cara-nombres --rapido
       # Un aviso alto o crítico en una dependencia de producción frena `calidad` y con ella `web` (issue 273). Las de
       # desarrollo no viajan al sitio ni a los servicios y no se miran acá. Va al final para que los tipos, la construcción
       # y las comprobaciones de arriba se vean siempre. La base de avisos cambia sola: un aviso nuevo frena el primer pedido

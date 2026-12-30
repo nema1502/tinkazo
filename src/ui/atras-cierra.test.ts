@@ -49,12 +49,15 @@ describe("Atrás cierra lo de encima", () => {
 
   it("cerrar y abrir enseguida deja un solo paso", async () => {
     const largo = history.length;
+    const volver = vi.spyOn(history, "forward");
     capas = 1;
     atras.abrir();
     atras.cerrar();
     atras.abrir();
-    await new Promise((r) => setTimeout(r, 60));
-    expect(history.state).toEqual(CON_CAPA);
+    // El paso que se cerró se gasta con un movimiento del historial, y recién cuando llega se vuelve a él con otro.
+    await listo(() => expect(volver).toHaveBeenCalledTimes(1));
+    volver.mockRestore();
+    await listo(() => expect(history.state).toEqual(CON_CAPA));
     expect(history.length).toBe(largo + 1);
     history.back();
     await listo(() => expect(capas).toBe(0));

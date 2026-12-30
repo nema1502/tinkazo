@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FilaDeGanadora, type PasoDelPuente, avisosPendientes, lineaDelPaso } from "./puente";
+import { type FilaDeGanadora, type PasoDelPuente, avisosPendientes, lineaDelPaso, sinSelloQueValga } from "./puente";
 
 /** La línea de apoyo bajo las ganadoras: la de los celulares, o la de avisarle a Tinkazo cuando alguien no puede recibir. */
 const fila = (alta: FilaDeGanadora["alta"]): FilaDeGanadora => ({ cuenta: "GUNO", nombre: "Una", avisada: false, alta });
@@ -66,5 +66,21 @@ describe("los avisos que el panel todavía le debe a los celulares", () => {
     expect(sorteada({ paso: "resultado", filas: [una], otraBilletera: false })).toBe(false);
     // Con la lista sellada el resultado todavía no salió: nada de lo que diga el paso lo da por mandado.
     expect(sellada({ paso: "resultado", filas: [una], otraBilletera: false })).toBe(true);
+  });
+});
+
+describe("si la campaña sigue sin un sello que valga", () => {
+  it.each(["nada", "leyendo", "no-leyo", "sin-conexion"] as const)("antes de sellar (%s), solo mientras la lista no esté trabada", (paso) => {
+    expect(sinSelloQueValga({ paso }, false)).toBe(true);
+    expect(sinSelloQueValga({ paso }, true)).toBe(false);
+  });
+
+  it.each([{ paso: "tarde" }, { paso: "lista-cambio" }, { paso: "otra-lista" }, { paso: "ganadoras", n: 2 }, { paso: "lista-sellada", soltable: true }, { paso: "lista-sellada", soltable: false }] as const)("un sello que no sirve ($paso) no cuenta, aunque todavía trabe la lista", (paso) => {
+    expect(sinSelloQueValga(paso, false)).toBe(true);
+    expect(sinSelloQueValga(paso, true)).toBe(true);
+  });
+
+  it.each(["avisando", "comprobando", "avisada", "sello-por-confirmar", "sala-borrada"] as const)("con el sello en camino, hecho, o sin sala (%s), no", (paso) => {
+    expect(sinSelloQueValga({ paso }, false)).toBe(false);
   });
 });

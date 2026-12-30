@@ -44,6 +44,7 @@ let cargandoViaje: Promise<void> | null = null;
  */
 let micro: typeof import("./micro/index") | null = null;
 let cargandoMicro: Promise<void> | null = null;
+let alEntrar: MutationObserver | null = null;
 let tocoSellar = false;
 /** El viaje de cada capa abierta, y lo último que se supo de cuánto falta. */
 const viajes = new Map<HTMLElement, ViajeEnMicro>();
@@ -101,13 +102,33 @@ function cargarMicro(): Promise<void> {
     .then((m) => {
       micro = m;
       if (tocoSellar) m.frenarElAdelanto();
-      m.adelantar();
+      if (!esperarHerramienta()) m.adelantar();
     })
     .catch(() => {
       fallidas += 1;
       cargandoMicro = null;
     });
   return cargandoMicro;
+}
+
+/** La portada no necesita ni el código del viaje ni sus fotos. Un pedido explícito
+ * puede cargar el código antes de entrar; en ese caso solo quedan las fotos. */
+function esperarHerramienta(): boolean {
+  const { body } = document;
+  if (!body.dataset.vista || body.dataset.vista === "app") {
+    alEntrar?.disconnect();
+    alEntrar = null;
+    return false;
+  }
+  if (!alEntrar) {
+    alEntrar = new MutationObserver(() => {
+      if (esperarHerramienta()) return;
+      if (micro) micro.adelantar();
+      else void cargarMicro();
+    });
+    alEntrar.observe(body, { attributeFilter: ["data-vista"] });
+  }
+  return true;
 }
 
 /** Si lo de esta versión ya llegó. */
@@ -140,7 +161,7 @@ export function cargarEsperaViva(): Promise<void> {
  */
 export function precargarEsperaViva(): Promise<void> {
   const version = versionQueSeVe();
-  if (version === "micro") return cargarMicro();
+  if (version === "micro") return cargandoMicro ?? (esperarHerramienta() ? Promise.resolve() : cargarMicro());
   if (version === "viaje") return cargarViaje();
   return version ? cargarEsperaViva() : Promise.resolve();
 }
@@ -159,7 +180,7 @@ export function alLlegarLaEspera(hacer: () => void): void {
     hacer();
     return;
   }
-  void precargarEsperaViva().then(() => {
+  void (version === "micro" ? cargarMicro() : precargarEsperaViva()).then(() => {
     if (llego(version)) hacer();
   });
 }

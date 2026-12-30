@@ -10,10 +10,11 @@ import { skipGame } from "../../games/overlay";
 import { unlockAudioOnGesture } from "../../sound";
 import { acompanarAlTocar, seEstaMirando } from "../../musica/al-tocar";
 import { fundirPremios } from "../../premios-vivos/vivos";
-import { anotarEntrePremios, esperarElShow, precargarElShow } from "../../ui/show/enganche";
+import { anotarEntrePremios } from "../../ui/show/en-pleno-sorteo";
+import { esperarElShow, precargarElShow } from "../../ui/show/enganche";
 import { abrirJuntos } from "../celular";
 import { vestir } from "./cara";
-import type { Vestibulo } from "./vestibulo";
+import { leerEnlace, type Vestibulo } from "./vestibulo";
 import { irAPagina, recargarPagina } from "../../se-va";
 
 /**
@@ -24,8 +25,6 @@ import { irAPagina, recargarPagina } from "../../se-va";
 const ESPERAR_EL_SHOW_MS = 4_000;
 
 export function empezar(v: Vestibulo, id: string, fragmento: string): void {
-  // Con `.n` al final: entró por el nombre del enlace (`camino.ts`).
-  const porNombre = fragmento.endsWith(".n"), clave = porNombre ? fragmento.slice(0, -2) : fragmento;
   setLang(initialLang());
   // Quien mira suele tener mala señal: el premio que no baja deja su silueta y vuelve solo, también antes de que baje el show.
   fundirPremios(document);
@@ -50,7 +49,7 @@ export function empezar(v: Vestibulo, id: string, fragmento: string): void {
   };
   // Si se cortó internet mientras bajaba, se vuelve a pedir en cuanto vuelve. Con el show ya acá no hace nada.
   addEventListener("online", () => void (pedido && precargarElShow()));
-  const donde = /^[0-9A-Za-z]{8}$/.test(id) && /^[A-Za-z0-9_-]{22}$/.test(clave) ? { id, clave, ...(porNombre ? { porNombre: true as const } : {}) } : null;
+  const donde = leerEnlace(id, fragmento);
   if (!donde) return vestido.roto("incompleto");
   // Un juego que sale mientras la pantalla nueva baja la espera un momento: sin ella, quien ganó se vería como antes.
   const show = async (margenMs = ESPERAR_EL_SHOW_MS): Promise<typeof import("../../ui/draw")> => {

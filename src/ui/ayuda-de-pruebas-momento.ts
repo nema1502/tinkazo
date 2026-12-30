@@ -41,8 +41,8 @@ import { QUIETO_MS, TECLAS_DEL_PRESENTADOR, escucharTeclasDePresentacion } from 
  * - `pregunta`: cualquier texto nuevo a la vista (div, span, títulos, etiquetas, enlaces) que tenga una pregunta en cualquier
  *   oración sin ser una ventana, sin contar el rótulo de un `button`. Una pregunta que ya estaba a la vista antes del toque y
  *   sigue igual no cuenta. Una escondida que se muestra cuenta, salvo que lo que dice ahora sea la traducción conocida de lo que
- *   decía (las dos lenguas de la misma clave del diccionario). Tampoco cuenta el relator (`#commentary`), que habla solo durante
- *   el show: el resto del show se mira como cualquier otro texto;
+ *   decía (las dos lenguas de la misma clave del diccionario). Del show se exceptúan el relator (`#commentary` y su versión
+ *   para lectores de pantalla, `#commentary-sr`) y el título de la historia (`#lore-box .lore-q`). El resto se mira como cualquier otro texto;
  * - `preparar-aparato` y `proveedor`: lo anotan los simulacros (`anotar`) cuando les piden preparar el aparato para la llave, o
  *   abrir Google o el ingreso del proveedor de cuentas;
  * - `billetera`: la ventana de una billetera propia para aprobar (la anota el simulacro de la billetera con `anotar`), que vale

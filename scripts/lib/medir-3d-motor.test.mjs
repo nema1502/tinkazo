@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagnosticoDeArranque, filaDelCaso, motorDeLaFila, pide3D } from "./medir-3d-motor.mjs";
+import { medirCuadros, diagnosticoDeArranque, filaDelCaso, motorDeLaFila, pide3D } from "./medir-3d-motor.mjs";
 
 describe("qué motor se pidió", () => {
   it("sin --motor o con 3d se pide el 3D; pixi, clasico y 2d son el 2D", () => {
@@ -47,6 +47,20 @@ describe("la pista de por qué cayó al 2D", () => {
 
   it("si no hay ninguna pista, dice que no la hubo y qué lienzos había", () => {
     expect(diagnosticoDeArranque({ conexiones: ["4g/100/1.5"], lienzos: ["wheel", "pixi-canvas"] })).toMatch(/sin avisos.*wheel, pixi-canvas/);
+  });
+});
+
+describe("los tirones del juego", () => {
+  it("muestra la pausa aislada aunque el promedio y el percentil 95 pasen", () => {
+    expect(medirCuadros([...Array(99).fill(20), 220])).toEqual({ fps: 45.5, p95Ms: 20, maxMs: 220, pasa: true });
+  });
+
+  it("sigue rechazando por el percentil antes de redondear", () => {
+    expect(medirCuadros([...Array(90).fill(20), ...Array(10).fill(70.1)]).pasa).toBe(false);
+  });
+
+  it("no da tiempos del motor que no se pidió", () => {
+    expect(filaDelCaso([{ valida: false, motivo: "2D", fila: medirCuadros([50]) }])).not.toHaveProperty("maxMs");
   });
 });
 

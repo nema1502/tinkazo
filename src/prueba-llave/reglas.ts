@@ -12,7 +12,7 @@ export type ResultadoDeReglas = { ok: true } | { ok: false; motivo: "otra-regla"
 type Obj = Record<string, unknown>;
 
 /**
- * `cantidad` es el contador de reglas que cuenta todas las que se crearon alguna vez. `regla0` es la regla 0 tal como la
+ * `cantidad` es la cantidad actual de reglas: baja al borrar una. `regla0` es la regla 0 tal como la
  * lee el kit, con sus `signers`, sus `policies` y su `valid_until`.
  */
 export function revisarReglas(cantidad: unknown, regla0: unknown): ResultadoDeReglas {

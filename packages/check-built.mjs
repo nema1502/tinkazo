@@ -1,7 +1,7 @@
 /**
  * Lo armado, como lo recibe quien lo instala: que se pueda importar, que sortee y compruebe igual que el protocolo, que el servidor
  * conteste por la entrada y la salida estándar, que el botón ande en una página y no pese de más, y que los ejemplos estén bien
- * escritos. No sale a la red.
+ * escritos. El de una app que ya existe, además, corre. No sale a la red.
  *
  *   node packages/check-built.mjs     (después de armar los paquetes)
  */
@@ -16,6 +16,7 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { JSDOM } from "jsdom";
 import { runnerImport } from "vite";
+import { checkExample, checkTypes } from "./check-example.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const at = (...p) => join(here, ...p);
@@ -24,7 +25,7 @@ const at = (...p) => join(here, ...p);
 // podrían romperse igual los dos.
 const source = async (path) => (await runnerImport(at(...path), { configFile: false, root: at("..") })).module;
 const { redDeMentira } = await source(["pruebas", "red-de-mentira.ts"]);
-const { encodeFragment } = await source(["..", "src", "protocol", "proof.ts"]);
+const { decodeProof, encodeFragment } = await source(["..", "src", "protocol", "proof.ts"]);
 const { contratosOficiales } = await source(["..", "src", "stellar", "oficiales.ts"]);
 const vectors = JSON.parse(readFileSync(at("..", "docs", "vectors.json"), "utf8"));
 const contract = contratosOficiales("testnet").find((c) => c.vigente).contractId;
@@ -60,14 +61,28 @@ async function drawsWell(Tinkazo) {
   }
 }
 
+checkTypes();
 for (const file of ["index.js", "tinkazo.browser.js"]) {
-  const { Tinkazo, TinkazoError, keySigner } = await import(pathToFileURL(at("sdk", "dist", file)).href);
+  const built = await import(pathToFileURL(at("sdk", "dist", file)).href);
+  const { Tinkazo, TinkazoError, keySigner } = built;
   await assert.rejects(Tinkazo.verify("nothing"), (e) => e instanceof TinkazoError && e.code === "receipt-unreadable");
   await assert.rejects(Tinkazo.connect({ network: "mainnet" }), (e) => e.code === "network-not-ready");
   assert.throws(() => keySigner("nothing"), (e) => e.code === "signer-failed");
   await drawsWell(Tinkazo);
+  await checkExample(built, Object.assign(redDeMentira(), { proof: { decodeProof, encodeFragment } }), contract);
 }
-assert.match(readFileSync(at("sdk", "dist", "tinkazo.d.ts"), "utf8"), /^ {4}review\(options: SealOptions\): void;$/m);
+assert.match(readFileSync(at("sdk", "dist", "tinkazo.d.ts"), "utf8"), /^ {4}review\(options: SealOptions<AppPeople>\): void;$/m);
+/** La entrada de antes de conectar es un archivo solo, sin ninguna escena de los juegos y sin nada que pida la red. */
+async function reviewsOffline() {
+  const code = readFileSync(at("sdk", "dist", "offline.js"), "utf8");
+  assert.doesNotMatch(code, /\bimport\(|\bfetch\(/);
+  const { reviewDraw, listGames, recommendGames } = await import(pathToFileURL(at("sdk", "dist", "offline.js")).href);
+  const good = reviewDraw({ what: "A mug", people: [{ id: "u1", entries: 2 }, { id: "u2" }], winners: 1, codes: true });
+  assert.deepEqual(good, { ok: true, people: 2, entries: 3, places: 1, order: false, warnings: [], errors: [] });
+  assert.deepEqual(reviewDraw({ what: "A mug", people: ["Ana", "ana"], winners: 1 }).errors, [{ code: "name-repeated", positions: [2] }]);
+  assert.deepEqual(recommendGames({ entries: 20, winners: 1 }).map((g) => g.id).sort(), listGames().filter((g) => !g.hidden).map((g) => g.id).sort());
+}
+await reviewsOffline();
 for (const name of ["sdk", "mcp", "check"]) {
   const pack = JSON.parse(readFileSync(at(name, "package.json"), "utf8"));
   for (const f of pack.files) assert.ok(statSync(at(name, f)), `${name}/${f}`);
@@ -80,7 +95,7 @@ for (const f of readdirSync(at("sdk", "examples")).filter((f) => f.endsWith(".mj
  */
 async function buttonWorks() {
   const files = { "tinkazo-check.js": 5_000, "tinkazo-check-more.js": 180_000 };
-  assert.deepEqual(readdirSync(at("check", "dist")).sort(), Object.keys(files).sort());
+  assert.deepEqual(readdirSync(at("check", "dist")).sort(), [...Object.keys(files), "tinkazo-check.d.ts"].sort());
   for (const [file, most] of Object.entries(files)) {
     const weight = gzipSync(readFileSync(at("check", "dist", file)), { level: 9 }).length;
     console.log(`${file}: ${weight} bytes, up to ${most}`);

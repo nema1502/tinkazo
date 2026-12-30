@@ -80,3 +80,75 @@ describe("los papelitos con nombres", () => {
     expect(raiz.querySelector("[data-estado]")?.textContent).toBe("3 papelitos en una hoja. Ana está 2 veces. Si son personas distintas, sumá el apellido.");
   });
 });
+
+describe("al bajar los papelitos con nombres", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function preparar(idioma: "es" | "en") {
+    document.body.innerHTML = '<textarea>Ana, Sol</textarea><canvas></canvas><a data-bajar href="/blanco.pdf"></a><p data-estado></p>';
+    const { lienzo } = lienzoDeMentira();
+    vi.stubGlobal("Blob", BlobDeNode);
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const bajar = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL: bajar.mockReturnValue("blob:pdf"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(lienzo.getContext);
+    const foto = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(lienzo.toBlob);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    montar(document.body, idioma);
+    const tecla = document.querySelector("a")!;
+    const estado = document.querySelector("p")!;
+    const tocar = () => tecla.dispatchEvent(new MouseEvent("click", { cancelable: true }));
+    return { tecla, estado, foto, tocar, bajar };
+  }
+
+  it("sin contexto de dibujo no baja una hoja vacía", async () => {
+    const { tocar, estado, bajar } = preparar("es");
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
+    tocar();
+    await vi.waitFor(() => expect(estado.textContent).toBe("No se pudo armar el PDF. Probá de nuevo."));
+    expect(bajar).not.toHaveBeenCalled();
+  });
+
+  for (const idioma of ["es", "en"] as const) {
+    it(idioma + ": dos toques arman un solo archivo", async () => {
+      const { tecla, estado, foto, tocar, bajar } = preparar(idioma);
+      expect(tocar()).toBe(false);
+      expect(tocar()).toBe(false);
+      expect(foto).toHaveBeenCalledTimes(1);
+      expect(tecla.textContent).toBe(idioma === "es" ? "Armando el PDF…" : "Preparing the PDF…");
+      expect(tecla.getAttribute("aria-disabled")).toBe("true");
+      await vi.waitFor(() => expect(estado.textContent).toBe(DICHOS[idioma].listo));
+      expect(bajar).toHaveBeenCalledTimes(1);
+      expect(tecla.textContent).toBe(DICHOS[idioma].tecla(2));
+      expect(tecla.hasAttribute("aria-disabled")).toBe(false);
+    });
+
+    it(idioma + ": después de un fallo, compartir bien el PDF no deja escrito el error", async () => {
+      const { tecla, estado, foto, tocar } = preparar(idioma);
+      const cuenta = estado.textContent;
+      foto.mockImplementationOnce((listo) => listo(null));
+      tocar();
+      await vi.waitFor(() => expect(estado.textContent).toBe(DICHOS[idioma].fallo));
+      vi.stubGlobal("matchMedia", () => ({ matches: true }));
+      const compartir = vi.fn(async () => undefined);
+      vi.stubGlobal("navigator", { canShare: () => true, share: compartir });
+      tocar();
+      await vi.waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(tecla.hasAttribute("aria-disabled")).toBe(false));
+      expect(estado.textContent).toBe(cuenta);
+    });
+
+    it(idioma + ": si el lienzo falla avisa y se puede volver a probar", async () => {
+      const { tecla, estado, foto, tocar, bajar } = preparar(idioma);
+      foto.mockImplementationOnce((listo) => listo(null));
+      tocar();
+      await vi.waitFor(() => expect(estado.textContent).toBe(idioma === "es" ? "No se pudo armar el PDF. Probá de nuevo." : "Could not prepare the PDF. Try again."));
+      expect(bajar).not.toHaveBeenCalled();
+      expect(tecla.textContent).toBe(DICHOS[idioma].tecla(2));
+      expect(tecla.hasAttribute("aria-disabled")).toBe(false);
+      tocar();
+      await vi.waitFor(() => expect(estado.textContent).toBe(DICHOS[idioma].listo));
+      expect(bajar).toHaveBeenCalledTimes(1);
+    });
+  }
+});

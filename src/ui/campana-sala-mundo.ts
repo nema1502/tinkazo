@@ -12,6 +12,7 @@ import type { EquipoDeSala, Escucha } from "../sala/cliente";
 import type { EstadoDeSala, FallaDeSala, FaseDeSala, MotivoDeSalida, SalaDeCampana } from "../sala/campana-org";
 import { validarCampanaParaFirmar } from "../sala/validar-campana";
 import { t } from "../i18n";
+import { todoQuieto } from "../prueba-todo-quieto";
 import { type CanalDeCampana, type DepsDelPanelDeCampana, type FilaDeCampana, crearPanelDeCampana } from "./campana-sala";
 
 /** El sábado de la campaña a las 14:00 de La Paz: 18:00 UTC, un múltiplo exacto de la ventana del pase. */
@@ -149,8 +150,12 @@ export interface Mundo {
 }
 
 const sueltaTodo = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
-/** Deja correr las promesas que ya se pueden resolver (las del reloj de mentira no esperan nada real). */
+/**
+ * Deja correr las promesas que ya se pueden resolver (las del reloj de mentira no esperan nada real) y espera lo que sí tarda: los
+ * nombres que se están descifrando y las partes del panel que se están bajando.
+ */
 export async function suelta(veces = 6): Promise<void> {
+  await todoQuieto();
   for (let i = 0; i < veces; i++) await sueltaTodo();
 }
 

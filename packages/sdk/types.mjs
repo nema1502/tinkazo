@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const temporal = mkdtempSync(join(aqui, "dist", "tipos-"));
-const publicos = ["index", "tinkazo", "errors", "people", "signers", "types"];
+const publicos = ["offline", "index", "tinkazo", "errors", "people", "signers", "types"];
 try {
   const tsc = join(dirname(createRequire(import.meta.url).resolve("typescript/package.json")), "bin", "tsc");
   execFileSync(process.execPath, [tsc, "-p", aqui, "--noEmit", "false", "--declaration", "--emitDeclarationOnly", "--stripInternal", "--rootDir", join(aqui, "..", ".."), "--outDir", temporal], { stdio: "inherit" });

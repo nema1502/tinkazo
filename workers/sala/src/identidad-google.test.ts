@@ -667,10 +667,11 @@ describe("cuando las llaves no están disponibles", () => {
     const t0 = Date.now();
     expect(await verificarIdentidadDeGoogle(await firmar(), o)).toEqual(motivo);
     expect(Date.now() - t0).toBeLessThan(2000);
-    // Y la memoria se libera: el siguiente intento, pasada la espera corta, vuelve a pedir y entra.
+    // Y la memoria se libera: el siguiente intento, pasada la espera corta, vuelve a pedir y entra. Con el tope de siempre: treinta
+    // milisegundos eran para no esperar arriba, y con la máquina cargada vencían antes de leer las llaves.
     expect(b.opciones.memoria!.enCurso).toBeNull();
     b.reloj.ms += 5_000;
-    expect((await verificarIdentidadDeGoogle(await firmar(), o)).ok).toBe(true);
+    expect((await verificarIdentidadDeGoogle(await firmar(), b.opciones)).ok).toBe(true);
   });
 
   it("ignora las llaves rotas de la lista y usa las buenas", async () => {

@@ -13,7 +13,7 @@ export function nodo<T extends keyof HTMLElementTagNameMap>(etiqueta: T, atribut
   return el;
 }
 
-export function boton(texto: string, clase: string, alTocar: () => void): HTMLButtonElement {
+export function boton(texto: string, clase: string, alTocar: (ev: Event) => void): HTMLButtonElement {
   const b = nodo("button", { type: "button", class: clase }, texto);
   b.addEventListener("click", alTocar);
   return b;
