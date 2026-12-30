@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Community day · Testnet</title>
+<h1>Community day</h1>
+<p>Free Testnet demo. Twenty fictional guests. This browser keeps their private tickets.
+The receipt reveals only the two winners and one alternate by guest ID.</p>
+<p id="game"></p>
+<button disabled>Start or resume</button>
+<p role="status" id="status"></p>
+<ol></ol>
+<a hidden>Open the receipt</a>
+<tinkazo-check hidden></tinkazo-check>
+<script type="module" src="./tinkazo-check.js"></script>
+<script type="module">
+  import * as offline from "./offline.js";
+  import { campaign, play } from "./campaign.js";
+
+  const game = campaign(offline);
+  document.querySelector("#game").textContent = "Llama race: " + game.status + " (recommendation only).";
+  const key = "community-day-testnet";
+  const button = document.querySelector("button");
+  const status = document.querySelector("#status");
+  const list = document.querySelector("ol");
+  const link = document.querySelector("a");
+  const check = document.querySelector("tinkazo-check");
+  button.disabled = false;
+  button.onclick = async () => {
+    button.disabled = true;
+    list.replaceChildren();
+    link.hidden = check.hidden = true;
+    status.textContent = "Checking the draw…";
+    try {
+      const { Tinkazo } = await import("./tinkazo.browser.js");
+      const stored = localStorage.getItem(key);
+      const result = await play(
+        () => Tinkazo.connect({ network: "testnet" }),
+        receipt => Tinkazo.verify(receipt),
+        stored === null ? undefined : JSON.parse(stored),
+        state => localStorage.setItem(key, JSON.stringify(state)),
+      );
+      for (const role of ["winners", "alternates"]) {
+        for (const person of result[role]) {
+          const item = document.createElement("li");
+          item.textContent = (role === "winners" ? "Winner: " : "Alternate: ") + person.code;
+          list.append(item);
+        }
+      }
+      link.href = result.receipt;
+      check.setAttribute("receipt", result.receipt);
+      link.hidden = check.hidden = false;
+      status.textContent = "Verified on Testnet.";
+      button.textContent = "Check again";
+    } catch {
+      status.textContent = "Could not finish. Keep the saved tickets and try again in two minutes.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+</script>
+</html>
