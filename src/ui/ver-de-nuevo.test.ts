@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   readDraw: vi.fn(),
   contar: vi.fn(),
   juego: vi.fn(),
+  /** Cuántos premios quedan después de cada show, como lo sabe el juego al arrancar. */
+  faltan: [] as number[],
   orden: [] as string[],
   alElegir: null as ((g: string) => void) | null,
   alCerrar: null as (() => Promise<void>) | null,
@@ -61,6 +63,7 @@ vi.mock("../enlace-corto", () => ({ acortar: async () => "", alAcortar: () => un
 vi.mock("../games/mundo", () => ({
   mundoShow: async (_g: string, names: string[], winners: number[], beacon: { round: number }, fin: () => void) => {
     h.juego(names, winners, beacon.round);
+    h.faltan.push((await import("../games/vineta/chau")).losQueFaltan(winners.length));
     if (h.alCerrar) await h.alCerrar();
     // Como los juegos de verdad: se esconde el estadio y se avisa en el mismo instante.
     document.getElementById("stadium")?.style.setProperty("display", "none");
@@ -82,6 +85,7 @@ beforeEach(() => {
   vi.resetModules();
   for (const m of [h.drawOnChain, h.readDraw, h.contar, h.juego]) m.mockReset();
   h.orden = [];
+  h.faltan = [];
   h.alElegir = null;
   document.body.innerHTML = `<button id="btn-draw"></button><div id="draw-status"></div><div id="winner-cards">Carla</div><div id="leyenda-box"></div><div id="lore-box"></div><button id="btn-replay"></button><button id="btn-otro-juego"></button>`;
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("sin red: verDeNuevo no la toca"));
@@ -258,12 +262,18 @@ describe("ver de nuevo con otro juego", () => {
     const { verDeNuevo } = await import("./draw");
     app.frozen = { names: ["Ana", "Beto", "Carla", "Dani", "Eva"], listHash: "00".repeat(32), ts: 1, at: "", prize: "Una pizza", round: 777, raffleId: 5n } as never;
     app.game = "race";
-    for (const [revelados, esperados] of [[1, [2]], [2, [2, 0]], [3, [2, 0, 4]], [undefined, [2, 0, 4]]] as const) {
+    const { losQueFaltan } = await import("../games/vineta/chau");
+    for (const [revelados, esperados, faltan] of [[1, [2], 2], [2, [2, 0], 1], [3, [2, 0, 4], 0], [undefined, [2, 0, 4], 0]] as const) {
+      h.faltan = [];
       app.drawn = { beacon: BEACON, winners: [2, 0, 4], ...(revelados !== undefined ? { revelados } : {}) } as never;
       h.juego.mockReset();
       verDeNuevo();
       await vi.waitFor(() => expect(h.juego).toHaveBeenCalledTimes(1));
       expect(h.juego, `revelados ${String(revelados)}`).toHaveBeenCalledWith(["Ana", "Beto", "Carla", "Dani", "Eva"], [...esperados], 777);
+      // Quien no ganó esos sigue en juego para los que faltan: el juego no lo despide.
+      await vi.waitFor(() => expect(h.faltan).toEqual([faltan]));
+      await vi.waitFor(() => expect((document.getElementById("btn-replay") as HTMLButtonElement).disabled).toBe(false));
+      expect(losQueFaltan(1)).toBe(0);
       // El resultado no cambia: solo lo que se vuelve a mostrar.
       expect((app.drawn as unknown as { winners: number[] }).winners).toEqual([2, 0, 4]);
     }

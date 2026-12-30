@@ -10,6 +10,8 @@ import { sinAzarDeTres } from "./ids";
 import { esconderSinPlaca, medirCuadros, vigilarContexto, type MotivoSalida } from "./salida-2d";
 import type { EntradaBase, Fabrica3D, Montaje3D, Pantalla3D } from "./tipos";
 import { nitidez } from "../../ui/show/ritmo";
+import type { Game } from "../../state";
+import { engancharVineta, type OpcionesDeCamara, type VinetaEnchufada } from "../vineta/camara-3d";
 
 /**
  * El motor común del 3D: three.js cargado una sola vez para todos los juegos, la escena debajo del lienzo de PixiJS
@@ -52,6 +54,8 @@ export interface Auditoria3D {
   puestos: { persona: number; x: number; z: number }[];
 }
 
+const SIN_VINETAS: ReadonlySet<string> = new Set();
+
 export interface Motor3D {
   readonly renderer: WebGLRenderer;
   readonly escena: Scene;
@@ -80,6 +84,10 @@ export interface Motor3D {
   proyectar(x: number, y: number, z: number): { x: number; y: number; z: number } | null;
   /** La fiesta de quien ganó (`fiesta/`) pone lo suyo antes de dibujar cada cuadro, con la cámara ya puesta. */
   festejar(fiesta: Pick<FiestaDelMundo, "cuadro" | "medida" | "tranquila" | "armando">): void;
+  /** Cómo se ve de cerca a alguien de este juego: con esto, `EntradaBase.vineta` se dibuja viva (`src/games/vineta/`). */
+  conVineta(o: { readonly juego: Game } & Pick<OpcionesDeCamara, "luces" | "fondo" | "todas" | "retratar">): void;
+  /** Qué marcos quedaron pintados en el último cuadro. */
+  readonly vinetas: ReadonlySet<string>;
   /** Cuánto mide la pantalla del 3D ahora. */
   tamano(): { w: number; h: number };
   /** Suelta la basura, el renderer y el contexto. Lo llama `definir3D` al destruir la vista. */
@@ -178,6 +186,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
 
   let W = 0, H = 0;
   let fiesta: Parameters<Motor3D["festejar"]>[0] | null = null;
+  let vineta: VinetaEnchufada | null = null;
   /** Ya pasó lo mejor de la fiesta, que queda abierta varios minutos: desde acá, los píxeles que se pintan tienen el tope de `nitidez`. */
   let enCalma = false;
   const armada = armadoPorPartes(renderer, escena, camara, undefined, caja);
@@ -237,8 +246,9 @@ function armarMotor(o: OpcionesMotor): Motor3D {
         }
         if (!perdido && armada()) {
           renderer.render(escena, camara);
+          vineta?.cuadro(e.vineta, { w: W, h: H });
           velo?.pintado();
-        }
+        } else vineta?.cuadro(null, { w: W, h: H });
         deshacer?.();
       });
       if (fiesta?.armando()) medidor.saltar();
@@ -252,6 +262,13 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       }
     },
     festejar: (f) => void (fiesta = f),
+    conVineta({ juego, ...suyo }) {
+      vineta?.destruir();
+      vineta = caja ? null : engancharVineta({ juego, nivel: () => ajustes.nivel, camara: () => ({ ...suyo, renderer, escena, suave: ajustes.antialias }) });
+    },
+    get vinetas() {
+      return vineta?.vivas ?? SIN_VINETAS;
+    },
     proyectar(x, y, z) {
       v.set(x, y, z).project(camara);
       if (v.z > 1) return null;
@@ -271,6 +288,7 @@ function armarMotor(o: OpcionesMotor): Motor3D {
       soltarVigia();
       velo?.soltar();
       medidor.soltar();
+      vineta?.destruir();
       basura.vaciar();
       if (caja) {
         // El contexto queda para el juego que sigue en la caja.
@@ -317,6 +335,7 @@ export function definir3D<E extends EntradaBase>(fabrica: Fabrica3D<E>): Montaje
         ...(festejo ? { festejo } : {}),
         frame: (e) => vista.frame(e),
         pantallaDe: (id) => vista.pantallaDe(id),
+        vinetas: () => motor.vinetas,
         reconstruir: () => sinAzarDeTres(() => vista.reconstruir?.()),
         destruir() {
           try {

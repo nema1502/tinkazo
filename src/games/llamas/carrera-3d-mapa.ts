@@ -30,6 +30,7 @@ import type { Andar } from "./llama-marcha";
 import type { Caja3D } from "../tres/caja";
 import type { ConFiesta } from "../tres/fiesta";
 import type { MotivoSalida } from "../tres/salida-2d";
+import type { EntradaVineta } from "../vineta/tipos";
 
 /** Cuánto se ensancha la profundidad respecto de las filas de la pantalla. */
 export const ZC = 1.2;
@@ -174,6 +175,10 @@ export interface Entrada3D {
   borla: Borla3D | null;
   /** A quién se señala porque se queda en el camino (`carrera-salida.ts`), y cuánto, de 0 a 1: su aro, y quienes la miran. */
   sale?: { persona: number; k: number } | null;
+  /** La viñeta: a quién se ve de cerca, y dónde (`src/games/vineta/`). Sin decirlo, el cuadro es el de siempre. */
+  vineta?: EntradaVineta | null;
+  /** El gesto de quienes están en la viñeta. `tienta`: la llama vio lo que la tentó, de 0 a 1. `rie`: ya se echó, y quien la monta se agarra la cabeza y se ríe. */
+  gestos?: readonly { persona: number; tienta: number; rie: boolean }[];
   campeona: number;
   /** Segundos desde que la ganadora cruza la meta (negativo antes). */
   corona: number;
@@ -290,6 +295,8 @@ export interface CajaPantalla3D {
 export interface Vista3D extends ConFiesta {
   /** Dibuja el cuadro: acomoda la escena, mueve la cámara y renderiza. */
   frame(e: Entrada3D): void;
+  /** Qué marcos de la viñeta quedaron pintados en el último cuadro: en los demás va el retrato quieto. */
+  vinetas?(): ReadonlySet<string>;
   /** Dónde cae en la pantalla la cabeza de `persona` en el último cuadro, o null si no se ve. */
   pantallaDe(persona: number): Pantalla3D | null;
   /**

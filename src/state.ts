@@ -187,6 +187,16 @@ export function setLugarDelShow(v: LugarDelShow | null): void {
 }
 export const lugarDelShow = (): LugarDelShow | null => lugarEnShow;
 
+/**
+ * Cuántos premios del sorteo quedan por salir después de este show, cuando el show no es de un lugar: Ver de nuevo a mitad de un sorteo con premios
+ * iguales de a uno repite los que ya se vieron, y quien no ganó esos sigue en juego.
+ */
+let faltanEnShow = 0;
+export function setFaltanDespues(n: number): void {
+  faltanEnShow = n;
+}
+export const faltanDespues = (): number => faltanEnShow;
+
 /** El número de premio de cada uno de los que ganan en este show, en su orden: el que dicen la tarjeta y la lista (`orden-de-premios.ts`). */
 let numerosEnShow: readonly number[] | null = null;
 export function setNumerosDelShow(v: readonly number[] | null): void {

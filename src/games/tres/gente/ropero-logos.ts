@@ -71,7 +71,8 @@ export function coser(quienes: readonly Muneco[], malla: Object3D, sitios: (p: M
     // Cada logo sigue a su persona: la caja de la malla no dice dónde está.
     m.frustumCulled = false;
     m.receiveShadow = true;
-    m.userData.logo = true;
+    // De quién es cada uno.
+    m.userData.logo = van.map(({ i }) => i);
     van.forEach((_, j) => m.setColorAt(j, GRIS.setScalar(1)));
     malla.add(m);
     return [{ van, m, t }];

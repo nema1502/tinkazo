@@ -54,6 +54,16 @@ describe("guion: el calor", () => {
   });
 });
 
+describe("guion: lo que un juego calla", () => {
+  it("la línea que nombra a otra persona no va en la caja, y quien escucha con lector de pantalla la recibe igual", () => {
+    const g = crearGuion<K>([{ t: 1, texto: () => "¡Va Ana!", nombra: 0 }, { t: 2, texto: "¡Va Beto!", nombra: 1 }, { t: 3, texto: "¡Llega!" }], (quien) => quien === 0);
+    const caja: string[] = [], lector: string[] = [];
+    for (let i = 0; i <= 240; i++) g.avanzar(i / 60, { decir: (x) => caja.push(x), hacer: () => undefined, anunciar: (x) => lector.push(x) });
+    expect(caja).toEqual(["¡Va Beto!", "¡Llega!"]);
+    expect(lector).toEqual(["¡Va Ana!"]);
+  });
+});
+
 describe("guion: la palabra de la sala", () => {
   it("una línea marcada como palabra sale como las otras, con su marca: el kit la pone en la escena y no en la caja", () => {
     const g = crearGuion<K>([{ t: 1, texto: "¡Llega!" }, { t: 2, texto: "¡QUIETOS!", palabra: true, calor: 0.4 }, { t: 3, texto: "¡Crac!" }]);

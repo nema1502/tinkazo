@@ -39,6 +39,7 @@ export interface QuienEtiqueta {
  * Se crea una vez al armar el juego y, en cada cuadro (después de `vista.frame`), se llama `poner` con quién se nombra
  * y la `pantallaDe` de la vista. `caras` son los `id` de las figuras que no llevan ficha en este cuadro pero cuya
  * cara tampoco hay que tapar, y `deQuien` dice de quién es cada una si la figura entera va con otro número. `hora` es la del juego.
+ * `prohibidas` son las cajas donde no va ninguna ficha: la de la viñeta.
  */
 export class Etiquetas3D {
   /** Por persona y por cómo va escrita: al final de un juego puede ir más corta. */
@@ -72,7 +73,7 @@ export class Etiquetas3D {
     return this.fichaDe(q).width;
   }
 
-  poner(quienes: readonly QuienEtiqueta[], pantallaDe: (id: number) => Pantalla3D | null, caras: readonly number[] = [], hora = 0, deQuien?: (id: number) => number | undefined): void {
+  poner(quienes: readonly QuienEtiqueta[], pantallaDe: (id: number) => Pantalla3D | null, caras: readonly number[] = [], hora = 0, deQuien?: (id: number) => number | undefined, prohibidas: readonly Zona[] = []): void {
     const S = this.S;
     const k = S.u();
     for (const f of this.fichas.values()) f.visible = false;
@@ -96,7 +97,7 @@ export class Etiquetas3D {
     const zona: Zona = { x0: 8 * k, y0: S.top() + 2 * k, x1: W - 8 * k, y1: H - S.bottom() };
     // Quien no se nombró en este cuadro la próxima vez busca su lugar de nuevo.
     for (const id of this.antes.keys()) if (!con.has(id)) this.antes.delete(id);
-    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras, this.antes, hora);
+    const lugares = repartirEtiquetas(pedidos, zona, 2 * k, otras, this.antes, hora, prohibidas);
     pedidos.forEach((p, i) => {
       const f = con.get(p.id) as Container;
       const l = lugares[i];

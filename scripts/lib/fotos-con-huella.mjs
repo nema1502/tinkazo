@@ -14,7 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 /** Las carpetas de adentro de `public/juegos`. Una nueva se suma acá: la prueba mira el disco. */
-export const SUBCARPETAS = ["carta", "mundo", "portada", "selector"];
+export const SUBCARPETAS = ["carta", "mundo", "portada", "principio", "selector"];
 
 /**
  * El comienzo de una foto pedida desde el sitio: `/juegos/` seguido de una de sus carpetas, de una foto suelta o de la parte
