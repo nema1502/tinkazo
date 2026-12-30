@@ -2765,6 +2765,7 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
     correr("cerrando");
     pintar();
     let vencio = false;
+    let ocupada = false;
     try {
       // Con tope: una red colgada (un portal del wifi) no deja a nadie encerrado en el paso. Si vence, el paso se cierra
       // igual y el cierre de sesión sigue de fondo.
@@ -2772,8 +2773,11 @@ export function abrirCuentaLista(cuenta: CuentaDelPaso, salidas: SalidasDelPaso,
       await conTopeSimple(Promise.resolve().then(() => salidas.cerrarSesion(y === "entrar" ? { paraCambiar: true } : undefined)), TOPE_CERRAR_MS);
     } catch (e) {
       vencio = mensaje(e) === "tope";
+      // Otra pestaña está sorteando o pagando con la cuenta: no se cerró ninguna sesión y el aviso ya dice qué hacer.
+      ocupada = mensaje(e) === "salir-pendiente";
     }
     cerrar(false, true);
+    if (ocupada) return;
     // Con el cierre todavía en curso no se vuelve a entrar: al terminar borraría la sesión nueva.
     if (y === "entrar" && !vencio) await Promise.resolve(salidas.entrarDeNuevo()).catch(() => undefined);
   }

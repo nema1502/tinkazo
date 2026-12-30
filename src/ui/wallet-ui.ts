@@ -2832,6 +2832,13 @@ export const cerrarSesion = (opciones: { paraCambiar?: boolean } = {}): Promise<
 
 async function disconnect(paraCambiar = false): Promise<void> {
   if (!paraCambiar) olvidarLoEscrito();
+  // Entrar con otra cuenta mientras otra pestaña está sorteando o pagando con la del proveedor no le borra la sesión guardada (#718):
+  // se dice qué hacer y no se cierra nada.
+  const ingresoPropioActivo = import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto";
+  if (paraCambiar && ingresoPropioActivo && cierraElProveedor() && otraPestanaOcupada()) {
+    notice(t("cambiarEsperaOtraPestana"), true, undefined, false, undefined, true);
+    throw new Error("salir-pendiente");
+  }
   // Salir con el ingreso propio cierra también la cuenta del proveedor de este navegador (#655), con la misma regla que el resto del
   // ingreso propio. Si otra pestaña está sorteando o pagando con ella, primero espera a que termine (`pollar-ocupada.ts`).
   const salirDelProveedor = (import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto") && cierraElProveedor() && !paraCambiar;
