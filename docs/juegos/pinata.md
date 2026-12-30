@@ -72,6 +72,15 @@ Cada muñeco es alguien de la lista, el mismo que tiene en la lista y en el resu
 
 El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últimas personas, entra corriendo.
 
+**Cuánta gente entra se decide al empezar.** Si la calidad baja a mitad del juego, siguen las mismas personas, en su lugar y con su ropa, dibujadas con menos detalle. También si se pierde la placa de video y la vista se arma otra vez. Solo al girar la pantalla entra otra cantidad, la de esa forma, y al volver están las del principio. Lo comprueba `pinata-3d-baja.test.ts`.
+
+**Bajar la calidad alivia de verdad, aunque sigan todas.** Con 60 personas, en la calidad baja y en la mínima el patio pide menos de una vez y media los triángulos y el procesador que pedía cuando se quedaban 20 o 12. Sale de lo que no se nota:
+
+- También quien pega y quien entra tarde van con menos detalle.
+- Quien solo espera se mueve menos veces por segundo, y menos todavía quien ya abraza su dulce (`RITMO`, en `pinata-3d-ronda.ts`). Quien ataja, corre, pega o tiene una luz se mueve en cada cuadro.
+- En la mínima, los dulces y los focos llevan menos caras.
+- La mistura sobre quien gana vuela siempre: si no alcanza un papelito para cada quien, los echan las de adelante.
+
 **Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
 
 **Quien pega** sale de los nombres de la lista. Cada vez que le cae su dulce, sigue otra persona, elegida con la misma cuenta (`quienPega`, en `pinata-plan.ts`), que mira solo quiénes faltan y cómo se llaman, que es lo que todos ven. Por eso antes de cada palo quien pega gana tan seguido como cualquiera de las demás que faltan, y quien da el que abre la piñata todavía sigue en juego. Lo comprueban `pinata-plan.test.ts`, con miles de rondas, y la señal `quien-pega` del auditor de delatores. Hasta el 24 de diciembre de 2026 pegaba siempre la misma persona y su dulce era el último: a la vista de todos, y casi seguro que no ganaba.

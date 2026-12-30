@@ -24,7 +24,7 @@ import { suave, Taller, tope, type Nivel, type P3 } from "./malla";
 import { moldearPelo } from "./pelos";
 import { conLaOtra, entrePosturas, ponerHuesos, postura, type Abrazo, type Pose, type Postura, type Puesto } from "./poses";
 import { moldearCuerpo } from "./ropa";
-import { crearVinilo, FILA, LUZ, vestir } from "./vinilo";
+import { crearVinilo, FILA, LUZ, vestir, type Tramo } from "./vinilo";
 
 export { ATRAPA, GOLPE, POSES, SUELTA, type Pose } from "./poses";
 export { crearResplandor, girar } from "./vinilo";
@@ -39,7 +39,7 @@ export const ASIENTO = 8.4;
  * más: hasta 26.000, 2.100 y 1.300 (`a-medida.test.ts`).
  */
 export type Distancia = "cerca" | "lejos" | "muylejos";
-const NIVELES: Readonly<Record<Distancia, Nivel>> = { cerca: 0, lejos: 1, muylejos: 2 };
+const NIVELES: Readonly<Record<Distancia, Nivel>> = { cerca: 0, lejos: 1, muylejos: 2 }, TODOS = Object.values(NIVELES);
 /**
  * Dónde va algo que alguien lleva: entre las dos manos, en la mano hábil (la que saluda, señala, tira y pega), en la otra, o en la
  * cabeza, con el cero en su centro.
@@ -52,6 +52,12 @@ interface Molde {
   readonly norma: Int8Array;
   readonly hueso: Uint8Array;
   readonly idx: Uint32Array;
+}
+
+/** Alguien con un detalle: de qué punto a qué punto está en la geometría, y con qué piezas va. */
+interface Version {
+  tramo: Tramo;
+  readonly piezas: readonly Molde[];
 }
 
 /** La sombra que un cuerpo se hace a sí mismo donde la luz del cielo no llega: debajo de la cabeza, entre las piernas, bajo el pelo. */
@@ -95,8 +101,8 @@ function molde(llave: string, nivel: Nivel, donde: Map<string, Molde>, hace: (t:
     hace(t);
     const norma = new Int8Array((t.pos.length / 3) * 4);
     for (let i = 0; i < t.pos.length / 3; i++) {
-      const [x, y, z] = [t.nor[3 * i]!, t.nor[3 * i + 1]!, t.nor[3 * i + 2]!], h = t.dat[4 * i]!;
-      norma.set([x * 127, y * 127, z * 127, 127 * luzPropia([t.pos[3 * i]!, t.pos[3 * i + 1]!, t.pos[3 * i + 2]!], x, y, h)], 4 * i);
+      const p = t.pos.slice(3 * i, 3 * i + 3) as P3, n = t.nor.slice(3 * i, 3 * i + 3) as P3;
+      norma.set([...n, luzPropia(p, n[0], n[1], t.dat[4 * i]!)].map((x) => x * 127), 4 * i);
     }
     m = { pos: new Float32Array(t.pos), norma, hueso: new Uint8Array(t.dat), idx: new Uint32Array(t.idx) };
     donde.set(k, m);
@@ -123,7 +129,6 @@ const piezas = (p: Muneco, despierta = false): PiezaDe[] => [
   ...piezasDeCabeza(p, despierta),
 ];
 const moldesDe = (van: readonly PiezaDe[], nivel: Nivel, donde = MOLDES): Molde[] => van.map(([llave, hace]) => molde(llave, nivel, donde, hace));
-const moldes = (p: Muneco, nivel: Nivel, despierta = false): Molde[] => moldesDe(piezas(p, despierta), nivel);
 
 /** Lo que lleva puesto alguien y cambia cómo se mueve. Se mide siempre sobre la versión de lejos, así nadie se mueve distinto al acercarse. */
 const CABEZALES = new Map<string, Cabezal>();
@@ -139,40 +144,39 @@ function puesto(p: Muneco): Puesto {
   return { cabezal, pollera: p.cuerpo.endsWith("vestido") };
 }
 
+const munecos = (claves: readonly Clave[], vestuario?: Vestuario): Muneco[] => claves.map((c) => elegirMuneco(c, vestuario));
 /**
  * Moldea a esta gente de a una pieza por vuelta, y mide lo que llevan en la cabeza, para repartir el trabajo en ratos libres antes de que haga falta: es
  * casi todo lo que cuesta `crearGente`. Lo que ya estaba no gasta una vuelta. Sin una sala viva hace falta `guardarMoldes`. Las formas que bajan aparte
  * se piden al empezar, y esa gente va al final.
  */
 export function* moldear(claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): Generator<void> {
-  const quienes = claves.map((c) => elegirMuneco(c, vestuario));
+  const quienes = munecos(claves, vestuario);
   void traerLasDe(quienes);
-  for (const p of quienes.sort((a, b) => +leFalta(a) - +leFalta(b))) {
-    for (const hace of [...piezas(p).map((una) => () => void moldesDe([una], NIVELES[distancia])), () => void puesto(p)]) {
-      const habia = MOLDES.size + CABEZALES.size;
-      hace();
-      if (MOLDES.size + CABEZALES.size > habia) yield;
-    }
+  for (const p of quienes.sort((a, b) => +leFalta(a) - +leFalta(b))) for (const hace of faltan([p], NIVELES[distancia])) {
+    hace();
+    yield;
   }
   PARA_MEDIR.clear();
 }
 
 /** Si ya está todo lo de esta gente: con eso `crearGente` no moldea nada. */
 export const yaMoldeada = (claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): boolean =>
-  claves.every((c) => piezas(elegirMuneco(c, vestuario)).every(([llave]) => MOLDES.has(LLAVE(llave, NIVELES[distancia]))));
+  munecos(claves, vestuario).every((p) => piezas(p).every(([llave]) => MOLDES.has(LLAVE(llave, NIVELES[distancia]))));
 
 /**
  * Lo que falta moldear de esta gente, de a una pieza, y las cabezas que falta medir: para hacerlo de a poco y no todo en un cuadro. Con cien
  * personas, medirlas es lo que más tarda de `crearGente`. Va con `guardarMoldes`.
  */
-export function piezasQueFaltan(claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): (() => void)[] {
-  const nivel = NIVELES[distancia], faltan = new Map<string, () => void>();
-  for (const p of claves.map((c) => elegirMuneco(c, vestuario))) {
-    for (const [llave, hace] of piezas(p)) if (!MOLDES.has(LLAVE(llave, nivel))) faltan.set(llave, () => void molde(llave, nivel, MOLDES, hace));
+export const piezasQueFaltan = (claves: readonly Clave[], distancia: Distancia, vestuario?: Vestuario): (() => void)[] => faltan(munecos(claves, vestuario), NIVELES[distancia]);
+function faltan(quienes: readonly Muneco[], nivel: Nivel): (() => void)[] {
+  const van = new Map<string, () => void>();
+  for (const p of quienes) {
+    for (const [llave, hace] of piezas(p)) if (!MOLDES.has(LLAVE(llave, nivel))) van.set(llave, () => void molde(llave, nivel, MOLDES, hace));
     const [, k] = paraMedir(p);
-    if (!CABEZALES.has(k)) faltan.set(k, () => puesto(p));
+    if (!CABEZALES.has(k)) van.set(k, () => puesto(p));
   }
-  return [...faltan.values()];
+  return [...van.values()];
 }
 
 export interface OpcionesDeGente {
@@ -254,35 +258,32 @@ const AGARRES: Readonly<Record<Agarre, readonly [hueso: number, x: number, y: nu
 const DE_MANO = new Matrix4().makeRotationX(Math.PI / 2);
 const M = new Matrix4(), P = new Vector3(), Q = new Vector3();
 
-export function crearGente(claves: readonly Clave[], { distancia = "cerca", cambia = false, despiertos = false, vestuario }: OpcionesDeGente = {}): Gente {
-  const n = claves.length, quien = claves.map((c) => elegirMuneco(c, vestuario)), niveles = claves.map((_, i): Nivel => NIVELES[typeof distancia === "string" ? distancia : distancia(i)]);
+export function crearGente(claves: readonly Clave[], { distancia = "cerca", cambia, despiertos, vestuario }: OpcionesDeGente = {}): Gente {
+  const n = claves.length, quien = munecos(claves, vestuario), niveles = claves.map((_, i): Nivel => NIVELES[typeof distancia === "string" ? distancia : distancia(i)]);
   /** Las versiones que están desde el principio, y las que se pueden pedir. */
-  const guarda = typeof cambia === "boolean" ? [] : cambia.map((d) => NIVELES[d]), puede = new Set<Nivel>(cambia === true ? [0, 1, 2] : guarda);
+  const guarda = typeof cambia === "object" ? cambia.map((d) => NIVELES[d]) : [], puede = new Set<Nivel>(cambia === true ? TODOS : guarda);
   // De cada uno, las versiones que ya hicieron falta: dónde empiezan sus puntos y con qué piezas va.
-  const versiones = quien.map((): ({ base: number; piezas: Molde[] } | null)[] => [null, null, null]);
+  const versiones = quien.map((): (Version | null)[] => [null, null, null]), nueva = (i: number, v: Nivel): Version => ({ tramo: [0, 0], piezas: moldesDe(piezas(quien[i]!, despiertos), v) });
+  /** Quiénes cambiaron desde el último `fin`. A quien sigue igual no se le vuelve a hacer ninguna cuenta. */
+  const cambiaron = new Uint8Array(n).fill(1);
   const geo = new BufferGeometry(), vinilo = crearVinilo(n), datos = vinilo.datos;
   let idx = new Uint32Array(0), indice = new BufferAttribute(idx, 1), puestos: Puesto[] = [];
-  /** Pone en la geometría los puntos de todas las versiones que hay. */
+  /** Pone en la geometría los puntos de todas las versiones que hay. Los de un mismo detalle van seguidos: si se mueven sin la placa, suben de una vez. */
   const juntar = (): void => {
     let V = 0, I = 0;
-    for (const suyas of versiones) {
-      let mayor = 0;
-      for (const v of suyas) if (v) {
-        v.base = V;
-        let largo = 0;
-        for (const m of v.piezas) {
-          V += m.pos.length / 3;
-          largo += m.idx.length;
-        }
-        mayor = Math.max(mayor, largo);
-      }
-      I += mayor;
+    for (const nivel of TODOS) for (const suyas of versiones) {
+      const v = suyas[nivel];
+      if (!v) continue;
+      const desde = V;
+      for (const m of v.piezas) V += m.pos.length / 3;
+      v.tramo = [desde, V];
     }
+    for (const suyas of versiones) I += Math.max(...suyas.map((v) => v?.piezas.reduce((s, m) => s + m.idx.length, 0) ?? 0));
     const pos = new Float32Array(V * 3), norma = new Int8Array(V * 4), hueso = new Uint8Array(V * 4), dueno = new Float32Array(V);
     versiones.forEach((suyas, i) => {
       const espejo = quien[i]!.lado === "derecha";
       for (const version of suyas) {
-        let v = version?.base ?? 0;
+        let v = version?.tramo[0] ?? 0;
         for (const m of version?.piezas ?? []) {
           pos.set(m.pos, v * 3);
           norma.set(m.norma, v * 4);
@@ -305,19 +306,19 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
     geo.setIndex((indice = new BufferAttribute((idx = new Uint32Array(I)), 1)));
   };
   /** Los triángulos de cada uno en la versión que le toca, uno atrás del otro. En el espejo se recorren al revés, para que sigan mirando hacia afuera. */
-  const armar = (): void => {
-    let falta = false, q = 0;
+  const armar = (falta = false): void => {
+    let q = 0;
     niveles.forEach((suya, i) => {
       for (const v of [suya, ...guarda]) {
         if (versiones[i]![v]) continue;
-        versiones[i]![v] = { base: 0, piezas: moldes(quien[i]!, v, despiertos) };
+        versiones[i]![v] = nueva(i, v);
         falta = true;
       }
     });
     if (falta) juntar();
     versiones.forEach((suyas, i) => {
       const espejo = quien[i]!.lado === "derecha", version = suyas[niveles[i]!]!;
-      let v = version.base;
+      let v = version.tramo[0];
       for (const m of version.piezas) {
         for (let k = 0; k < m.idx.length; k++) idx[q++] = v + m.idx[espejo && k % 3 ? k + (k % 3 === 1 ? 1 : -1) : k]!;
         v += m.pos.length / 3;
@@ -330,30 +331,34 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
   const vestirlos = (): void => {
     // Ya con las formas propias, las de reemplazo no se vuelven a pedir.
     if (!quien.some(leFalta)) for (const m of [MOLDES, CABEZALES]) for (const k of m.keys()) if (k.includes(ESPERA)) m.delete(k);
-    for (const suyas of versiones) suyas.fill(null);
-    armar();
+    // Las versiones que alguien ya tenía se hacen otra vez: si estaban preparadas para bajar el detalle, lo siguen estando.
+    versiones.forEach((suyas, i) => suyas.forEach((v, k) => v && (suyas[k] = nueva(i, k as Nivel))));
+    armar(true);
     puestos = quien.map(puesto);
     PARA_MEDIR.clear();
   };
   vestirlos();
-  const { malla, mover } = vestir(geo, vinilo);
+  const { malla, mover } = vestir(geo, vinilo, (todos) => versiones.flatMap((suyas, i) => (todos || cambiaron[i] ? [suyas[niveles[i]!]!.tramo] : [])));
   malla.castShadow = malla.receiveShadow = true;
   /** Los logos cosidos en la ropa: solo si alguien lleva uno. */
   let logos = nuevas()?.coserLogos(quien, malla);
 
   const caras = quien.map((p, i) => gestos(p.cara, niveles[i] === 0, despiertos)), color = new Color(), modo = claves.map((c) => (semilla(`paso ${c}`) % 997) / 997);
-  const lugares = claves.map(() => new Matrix4()), tamanos = claves.map(() => 1), huesos = new Float32Array(n * HUESOS * 12), brasas = claves.map((): { fuerza: number; punto?: P3 } => ({ fuerza: 0 }));
+  const lugares = claves.map(() => new Matrix4()), tamanos = claves.map(() => 1), huesos = new Float32Array(n * HUESOS * 12), brasas = claves.map((): { fuerza: number; punto?: P3 | undefined } => ({ fuerza: 0 }));
   const llevan = new Map<Object3D, readonly [i: number, donde: Agarre]>(), abrazos: (Abrazo | undefined)[] = [], alzan = claves.map(() => 0);
   const pinta = (i: number, gana: boolean): void => {
+    cambiaron[i] = 1;
     paleta(claves[i]!, quien[i]!, gana).forEach((c, k) => {
-      color.setHex(c);
-      datos.set([color.r, color.g, color.b, gana && k !== TINTA.tinta && k !== TINTA.blanco ? 1 : 0], (i * FILA + HUESOS * 3 + k) * 4);
+      const o = (i * FILA + HUESOS * 3 + k) * 4;
+      color.setHex(c).toArray(datos, o);
+      datos[o + 3] = +(gana && k !== TINTA.tinta && k !== TINTA.blanco);
     });
   };
   /** Un hueso de alguien, todavía sin su lugar en el mundo. */
   const elHueso = (i: number, h: number, m: Matrix4): Matrix4 => {
-    const o = (i * HUESOS + h) * 12, d = huesos;
-    return m.set(d[o]!, d[o + 1]!, d[o + 2]!, d[o + 3]!, d[o + 4]!, d[o + 5]!, d[o + 6]!, d[o + 7]!, d[o + 8]!, d[o + 9]!, d[o + 10]!, d[o + 11]!, 0, 0, 0, 1);
+    m.identity();
+    for (let k = 0; k < 12; k++) m.elements[(k % 4) * 4 + (k >> 2)] = huesos[(i * HUESOS + h) * 12 + k]!;
+    return m;
   };
   /** Un hueso que no se muestra está todo en cero. */
   const escondido = (o: number): boolean => !huesos[o] && !huesos[o + 1] && !huesos[o + 2];
@@ -365,19 +370,24 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
     poner(i, x, y, z, giro = 0, tam = 1) {
       lugares[i]!.makeRotationY(giro).scale(P.set(tam, tam, tam)).setPosition(x, y, z);
       tamanos[i] = tam;
+      cambiaron[i] = 1;
     },
     sentar: (i, x, y, z, giro, tam = 1) => g.poner(i, x, y - ASIENTO * tam, z, giro, tam),
     montar(i, lomo) {
       lugares[i]!.copy(lomo).multiply(M.makeTranslation(0, -ASIENTO, 0));
       tamanos[i] = Math.max(1e-3, Math.hypot(lomo.elements[0]!, lomo.elements[1]!, lomo.elements[2]!));
+      cambiaron[i] = 1;
     },
     soloA(uno) {
-      const antes = lugares.map((l) => l.clone());
+      const antes = lugares.map((l) => l.clone()), dibujar = (): void => {
+        cambiaron.fill(1);
+        g.fin();
+      };
       lugares.forEach((l, i) => void ((typeof uno === "number" ? i === uno : uno.includes(i)) || l.makeScale(0, 0, 0)));
-      g.fin();
+      dibujar();
       return () => {
         lugares.forEach((l, i) => void l.copy(antes[i]!));
-        g.fin();
+        dibujar();
       };
     },
     acomodar(i, pose, t, { desde, k = 1, mira, atento = 1, avance, arriba, animo, lado, arregla }) {
@@ -390,8 +400,8 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       let suya = en(pose, avance);
       if (desde && k < 1) suya = entrePosturas(en(desde), suya, k);
       if (arriba) {
-        const { brazos, cabeza, ojos, boca, puno, alza } = en(arriba);
-        suya = { ...suya, brazos, cabeza, ojos, boca, puno, alza };
+        const de = en(arriba);
+        for (const k of ["brazos", "cabeza", "ojos", "boca", "puno", "alza"] as const) suya[k] = de[k] as never;
       }
       // El poncho es ancho: quien duerme con uno puesto queda un poco más arriba.
       if (pose === "duerme" && p.cuerpo === "poncho") suya.y += 3.4;
@@ -403,6 +413,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       }
       arregla?.(suya);
       alzan[i] = suya.alza;
+      cambiaron[i] = 1;
       ponerHuesos(suya, espejo, caras[i]!, huesos, i * HUESOS * 12, puestos[i]);
     },
     ganar: (i, si = true) => pinta(i, si),
@@ -433,15 +444,20 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       cosa.matrixAutoUpdate = true;
     },
     alumbrar(i, fuerza, punto) {
-      brasas[i] = punto ? { fuerza, punto: [...punto] } : { fuerza };
+      brasas[i] = { fuerza, punto: punto && [...punto] };
+      cambiaron[i] = 1;
     },
-    oscurecer: (i, cuanto) => void (datos[(i * FILA + LUZ + 1) * 4] = tope(cuanto)),
+    oscurecer(i, cuanto) {
+      datos[(i * FILA + LUZ + 1) * 4] = tope(cuanto);
+      cambiaron[i] = 1;
+    },
     acercar(i, d) {
       const v = NIVELES[d];
       if (v === niveles[i] || (!puede.has(v) && !versiones[i]![v])) return;
       niveles[i] = v;
       caras[i] = gestos(quien[i]!.cara, v === 0, despiertos);
       cambio = true;
+      cambiaron[i] = 1;
     },
     segun(camara, alto) {
       const de = camara.projectionMatrix.elements[5]! * alto * 0.5;
@@ -456,12 +472,13 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       if (cambio) armar();
       cambio = false;
       for (let i = 0; i < n; i++) {
+        if (!cambiaron[i]) continue;
         const L = lugares[i]!.elements, deHuesos = i * HUESOS * 12, enDatos = i * FILA * 4;
         for (let h = 0; h < HUESOS * 12; h += 4) {
           // Una fila de un hueso, multiplicada por el lugar de la persona.
-          const f = (h / 4) % 3, o = deHuesos + h - f * 4;
-          for (let c = 0; c < 4; c++) datos[enDatos + h + c] = L[f]! * huesos[o + c]! + L[4 + f]! * huesos[o + 4 + c]! + L[8 + f]! * huesos[o + 8 + c]!;
-          if (!escondido(o)) datos[enDatos + h + 3]! += L[12 + f]!;
+          const f = (h / 4) % 3, o = deHuesos + h - f * 4, d = enDatos + h, a = L[f]!, b = L[4 + f]!, c = L[8 + f]!;
+          for (let k = 0; k < 4; k++) datos[d + k] = a * huesos[o + k]! + b * huesos[o + 4 + k]! + c * huesos[o + 8 + k]!;
+          if (!escondido(o)) datos[d + 3]! += L[12 + f]!;
         }
         const { fuerza, punto } = brasas[i]!, e = tamanos[i]!, luz = enDatos + LUZ * 4;
         if (punto) datos.set(punto, luz);
@@ -481,6 +498,7 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
       logos?.mover((i, h, m) => (niveles[i]! > 1 ? null : elHueso(i, h, m).premultiply(lugares[i]!)), (i) => datos[(i * FILA + LUZ + 1) * 4]!);
       vinilo.textura.needsUpdate = true;
       mover();
+      cambiaron.fill(0);
     },
     destruir() {
       if (!vive) return;
@@ -514,12 +532,10 @@ export function crearGente(claves: readonly Clave[], { distancia = "cerca", camb
 /** Gira la cabeza, y un poco el pecho, hacia un punto que está en `x, y, z` contado desde su cabeza. */
 function mirar(p: Postura, x: number, y: number, z: number, atento: number): void {
   const giro = Math.atan2(x, z), vuelve = atento * suave(Math.PI, 2.1, Math.abs(giro)), suyo = 1 - 0.6 * atento, a = tope(giro, -1.25, 1.25) * vuelve, sube = tope(-Math.atan2(y, Math.hypot(x, z)), -0.55, 0.45) * vuelve;
-  p.pecho = [p.pecho[0], p.pecho[1] + 0.3 * a, p.pecho[2]];
-  p.cabeza = [suyo * p.cabeza[0] + sube, suyo * p.cabeza[1] + 0.7 * a, p.cabeza[2]];
+  p.pecho[1] += 0.3 * a;
+  p.cabeza[0] = suyo * p.cabeza[0] + sube;
+  p.cabeza[1] = suyo * p.cabeza[1] + 0.7 * a;
 }
-
-/** Un solo muñeco. */
-export const crearMuneco = (clave: Clave, distancia: Distancia = "cerca"): Gente => crearGente([clave], { distancia });
 
 /** Pone a alguien en una pose, en la hora `t`, en segundos. La misma pose a la misma hora se ve siempre igual. */
 export const posar = (g: Gente, pose: Pose, t: number, i = 0, como: ComoPosa = {}): void => g.acomodar(i, pose, t, como);

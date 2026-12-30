@@ -238,7 +238,7 @@ export class Taller {
         const frente = normal((x0 + x1) / 2, (y0 + y1) / 2), n = unidad(suma(unidad(afuera), frente, 1.3)), pie = (X: number, Y: number): number => this.vertice(suma(lugar(X, Y), frente, desde - 0.15), n, tinta);
         this.cuadro(pie(x0, y0), pie(x1, y1), tapa(x1, y1, tinta, n), tapa(x0, y0, tinta, n));
       };
-      const alReves = (p: P3): P3 => [-p[0], -p[1], -p[2]];
+      const alReves = (p: P3): P3 => menos([0, 0, 0], p);
       for (let k = x; k < x + w; k++) {
         if (!hay(k, y - 1)) pared(k + 1, y, k, y, alReves(haciaY(k, y)));
         if (!hay(k, y + 1)) pared(k, y + 1, k + 1, y + 1, haciaY(k, y + 1));
