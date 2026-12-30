@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ERRORES, ERRORES_DEL_PORTERO, ORIGENES, validarConteo } from "../workers/enlaces/src/conteo";
+import { conGratisMes, textosConCobro } from "./alta-textos-con-cobro";
 import { T } from "./i18n";
+import { TEXTOS_MODO_OFICIAL } from "./i18n-modo-oficial";
+import { DIA_DE_LAS_VISITAS, LAS_VISITAS_DESDE, VIGENCIA_DE_LAS_VISITAS } from "./visitas-desde";
 import deployments from "./stellar/deployments.json";
 import {
   CONTADOR,
@@ -482,6 +485,26 @@ describe("los términos dicen lo que hace el contador", () => {
     const apagado = CONTADOR === "";
     expect(/todavía no se cuenta nada/.test(String(T.es.tmMore2)), "es").toBe(apagado);
     expect(/None of this is counted yet/.test(String(T.en.tmMore2)), "en").toBe(apagado);
+  });
+
+  it("explica las visitas por navegador, la fecha local y desde qué día, sin decir que ya se cuentan", () => {
+    for (const [idioma, avisos] of [
+      ["es", [`Desde el ${LAS_VISITAS_DESDE.es}, nunca antes, podemos contar así también las visitas: navegadores, no personas`, "guarda solo la fecha de la última (UTC), y no la manda", "sin la dirección, el código del enlace ni el nombre del evento", "Sin cookies ni identificadores", "Si no puede guardar la fecha, no contamos. Esto también pasa por Cloudflare"]],
+      ["en", [`From ${LAS_VISITAS_DESDE.en}, and not before, we may also count visits this way: browsers, not people`, "saves only the date of the last one (UTC) and never sends it", "without the address, link code or event name", "No cookies or identifiers", "If it cannot save the date, we don't count it. This also goes through Cloudflare"]],
+    ] as const) {
+      for (const aviso of avisos) expect(T[idioma].tmMore2).toContain(aviso);
+    }
+  });
+
+  it("la vigencia nombra las visitas una sola vez, vale antes y después de ese día, y sigue con la compra y con el gratis del mes", () => {
+    for (const idioma of ["es", "en"] as const) {
+      const compra = String(textosConCobro(DIA_DE_LAS_VISITAS)[idioma].tmMore4);
+      for (const texto of [T[idioma].tmMore4, TEXTOS_MODO_OFICIAL[idioma].tmMore4, compra, conGratisMes(compra, idioma, 5, DIA_DE_LAS_VISITAS)]) {
+        expect(String(texto).split(VIGENCIA_DE_LAS_VISITAS[idioma])).toHaveLength(2);
+      }
+      // Ningún encabezado dice que los términos valen desde un día que no llegó.
+      expect(T[idioma].tmMore4).not.toMatch(new RegExp(`^(Vigentes desde el|In effect since) ${LAS_VISITAS_DESDE[idioma]}`));
+    }
   });
 
   it("terminos.html lleva las mismas dos notas que el diccionario en español", () => {
