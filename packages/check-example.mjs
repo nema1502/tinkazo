@@ -26,6 +26,9 @@ export function checkTypes() {
     withStellar(folder, from);
     const files = readdirSync(at("examples")).filter((f) => f.endsWith(".ts"));
     for (const f of files) cpSync(at("examples", f), join(folder, f));
+    // El de los veinte códigos es un archivo de JavaScript con sus tipos escritos, y otro en TypeScript que lo usa.
+    for (const f of ["app.ts", "campaign.js"]) cpSync(at("examples", "community", f), join(folder, "community", f));
+    files.push("community/app.ts");
     for (const doc of ["offline.md", "offline.es.md"]) {
       const [, code] = readFileSync(at(doc), "utf8").replaceAll("\r\n", "\n").split(/^```(?:js)?$/m);
       assert.match(code ?? "", /reviewDraw\(/, `${doc} no trae su ejemplo`);
@@ -36,7 +39,7 @@ export function checkTypes() {
     const paths = { tinkazo: [`${dist}/index.d.ts`], "tinkazo/offline": [`${dist}/offline.d.ts`] };
     writeFileSync(
       join(folder, "tsconfig.json"),
-      JSON.stringify({ compilerOptions: { target: "es2022", module: "esnext", moduleResolution: "bundler", strict: true, exactOptionalPropertyTypes: true, noEmit: true, skipLibCheck: true, types: [], lib: ["es2022", "dom"], paths }, files }),
+      JSON.stringify({ compilerOptions: { target: "es2022", module: "esnext", moduleResolution: "bundler", strict: true, exactOptionalPropertyTypes: true, allowJs: true, checkJs: true, noEmit: true, skipLibCheck: true, types: [], lib: ["es2022", "dom"], paths }, files }),
     );
     execFileSync(process.execPath, [join(dirname(from.resolve("typescript/package.json")), "bin", "tsc"), "-p", folder], { stdio: "inherit" });
   } finally {

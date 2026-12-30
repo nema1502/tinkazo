@@ -2,61 +2,136 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Community day · Testnet</title>
-<h1>Community day</h1>
-<p>Free Testnet demo. Twenty fictional guests. This browser keeps their private tickets.
-The receipt reveals only the two winners and one alternate by guest ID.</p>
+<title>Community day on Testnet</title>
+<style>
+body{font:1.125rem/1.5 system-ui,sans-serif;background:#fff6e9;color:#191919;max-width:36rem;margin:0 auto;padding:2rem 1.25rem}
+button,a{box-sizing:border-box;display:block;width:100%;font:inherit;font-weight:700;text-align:center;text-decoration:none;margin-top:1.5rem;padding:.75rem;border:2px solid #191919;border-radius:.75rem;background:#191919;color:#fff}
+button:disabled{opacity:.6}
+li{overflow-wrap:anywhere}
+tinkazo-check{margin-top:1.5rem}
+[hidden]{display:none}
+</style>
+<h1 data-t="title"></h1>
+<p data-t="about"></p>
 <p id="game"></p>
-<button disabled>Start or resume</button>
+<button disabled data-t="start"></button>
 <p role="status" id="status"></p>
 <ol></ol>
-<a hidden>Open the receipt</a>
+<a hidden data-t="open"></a>
 <tinkazo-check hidden></tinkazo-check>
-<script type="module" src="./tinkazo-check.js"></script>
 <script type="module">
   import * as offline from "./offline.js";
   import { campaign, play } from "./campaign.js";
 
+  const T = {
+    en: {
+      title: "Community day", start: "Start or resume", retry: "Try again", again: "Check again", open: "Open the receipt",
+      about: "Free Testnet demo. Twenty fictional guests. This browser keeps their private tickets. The receipt reveals only the two winners and one alternate by guest ID.",
+      game: { recommended: "Llama race: recommended for this list.", neutral: "Llama race: works for this list.", discouraged: "Llama race: not the best one for this list." },
+      going: "Checking the draw. It takes about a minute.", done: "Verified on Testnet.", winners: "Winner: ", alternates: "Alternate: ",
+      nothing: "It did not work and nothing was sealed. Try again.", saved: "Could not finish. The tickets are saved. Try again in three minutes.",
+      erased: "The test network was erased, and that draw with it. You can start a new one.",
+      notReady: "It could not get ready yet. Tap Try again.", lost: "That draw is from a while ago, and it is not known any more if it was sealed. You can start a new one.",
+    },
+    es: {
+      title: "Día de la comunidad", start: "Empezar o retomar", retry: "Probar de nuevo", again: "Comprobar de nuevo", open: "Abrir el comprobante",
+      about: "Demostración gratis en Testnet. Veinte personas inventadas. Este navegador guarda sus papeles privados. El comprobante muestra solo quiénes ganaron y quién quedó de suplente, por su id.",
+      game: { recommended: "Carrera de llamas: recomendada para esta lista.", neutral: "Carrera de llamas: sirve para esta lista.", discouraged: "Carrera de llamas: no es la mejor para esta lista." },
+      going: "Comprobando el sorteo. Tarda cerca de un minuto.", done: "Comprobado en Testnet.", winners: "Ganó: ", alternates: "Suplente: ",
+      nothing: "No salió y no se selló nada. Probá de nuevo.", saved: "No se pudo terminar. Los papeles están guardados. Probá de nuevo en tres minutos.",
+      erased: "La red de prueba se borró, y ese sorteo con ella. Podés empezar uno nuevo.",
+      notReady: "Todavía no se pudo preparar. Tocá Probar de nuevo.", lost: "Ese sorteo es de hace tiempo, y ya no se puede saber si se selló. Podés empezar uno nuevo.",
+    },
+  };
+  const language = navigator.language.startsWith("es") ? "es" : "en";
+  const t = T[language];
+  document.documentElement.lang = language;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = t[el.dataset.t];
+
   const game = campaign(offline);
-  document.querySelector("#game").textContent = "Llama race: " + game.status + " (recommendation only).";
+  document.querySelector("#game").textContent = t.game[game.status];
   const key = "community-day-testnet";
   const button = document.querySelector("button");
   const status = document.querySelector("#status");
   const list = document.querySelector("ol");
   const link = document.querySelector("a");
   const check = document.querySelector("tinkazo-check");
-  button.disabled = false;
-  button.onclick = async () => {
+  const load = () => JSON.parse(localStorage.getItem(key) ?? "null") ?? undefined;
+  const sdk = () => import("./tinkazo.browser.js");
+
+  /** Gets ready once, when the page opens: at the moment of the draw there is nothing left to prepare. */
+  let ready;
+  let notReady = false;
+  function connect() {
+    ready ??= sdk().then(({ Tinkazo }) => Tinkazo.connect({ network: "testnet", language })).catch(e => {
+      ready = undefined;
+      notReady = true;
+      throw e;
+    });
+    return ready;
+  }
+  function sayNotReady() {
+    status.textContent = t.notReady;
+    button.textContent = t.retry;
+  }
+  /** If it could not get ready it says so now, and not when everyone is waiting for the draw. */
+  async function prepare() {
+    notReady = false;
+    status.textContent = "";
+    button.textContent = t.start;
+    try {
+      await connect();
+    } catch (e) {
+      console.error(e.code, e.message, e.fix);
+      // With the draw on its way, go() is the one that tells.
+      if (!button.disabled) sayNotReady();
+    }
+  }
+
+  async function go() {
     button.disabled = true;
     list.replaceChildren();
     link.hidden = check.hidden = true;
-    status.textContent = "Checking the draw…";
+    status.textContent = t.going;
     try {
-      const { Tinkazo } = await import("./tinkazo.browser.js");
-      const stored = localStorage.getItem(key);
       const result = await play(
-        () => Tinkazo.connect({ network: "testnet" }),
-        receipt => Tinkazo.verify(receipt),
-        stored === null ? undefined : JSON.parse(stored),
-        state => localStorage.setItem(key, JSON.stringify(state)),
+        connect,
+        async receipt => (await sdk()).Tinkazo.verify(receipt),
+        load(),
+        state => state ? localStorage.setItem(key, JSON.stringify(state)) : localStorage.removeItem(key),
       );
       for (const role of ["winners", "alternates"]) {
         for (const person of result[role]) {
           const item = document.createElement("li");
-          item.textContent = (role === "winners" ? "Winner: " : "Alternate: ") + person.code;
+          item.textContent = t[role] + person.code;
           list.append(item);
         }
       }
-      link.href = result.receipt;
+      // Always the page of Tinkazo: only what comes after the # is taken from the receipt.
+      link.href = `https://tinkazo.app/verificar.html#${encodeURIComponent(new URL(result.receipt).hash.slice(1))}`;
       check.setAttribute("receipt", result.receipt);
       link.hidden = check.hidden = false;
-      status.textContent = "Verified on Testnet.";
-      button.textContent = "Check again";
-    } catch {
-      status.textContent = "Could not finish. Keep the saved tickets and try again in two minutes.";
+      status.textContent = t.done;
+      button.textContent = t.again;
+    } catch (e) {
+      console.error(e.code, e.message, e.fix);
+      // The tickets of a draw nobody could find are set aside, not deleted, and the next click starts a new one.
+      if (e.lost) {
+        localStorage.setItem(`${key}-lost-${Date.now()}`, localStorage.getItem(key));
+        localStorage.removeItem(key);
+      }
+      if (notReady) sayNotReady();
+      else status.textContent = e.lost ? t.lost : e.erased ? t.erased : localStorage.getItem(key) === null ? t.nothing : t.saved;
     } finally {
       button.disabled = false;
     }
-  };
+  }
+
+  button.disabled = false;
+  button.onclick = () => (notReady ? prepare() : go());
+  // A finished draw only has to be checked again, and that needs no account.
+  if (!load()?.result) void prepare();
 </script>
+<!-- After the page said its language: the button speaks the same one. -->
+<script type="module" src="./tinkazo-check.js"></script>
 </html>
