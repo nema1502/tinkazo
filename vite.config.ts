@@ -1348,7 +1348,6 @@ function sinTrozosEnCirculo(): Plugin {
 
 export default defineConfig({
   plugins: [
-    sinTrozosEnCirculo(),
     pruebaDeLlave(),
     llaveDelSitio(),
     listaDeContratos(),
@@ -1380,6 +1379,7 @@ export default defineConfig({
     direccionesConNombre(),
     avisoDeTrozosGrandes(),
     politicaDeGuiones(),
+    sinTrozosEnCirculo(),
   ],
   // Los trabajadores se arman aparte, con sus propios complementos: el video dibuja los juegos en uno.
   worker: { plugins: () => [fotosEnElCodigo(__dirname)] },
