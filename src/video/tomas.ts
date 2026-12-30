@@ -117,12 +117,12 @@ const RECETAS: Readonly<Record<SaleEnElVideo, Receta>> = {
     { golpes: 2, antes: 2.2, velocidad: 1, de: show(-46, 6, 0.8, 45), a: { gira: -20, cuadro: 0.62 }, nombres: true },
     { golpes: 3, antes: 0.6, velocidad: 0.42, de: show(-30, 14, 1.02, 42), a: { gira: 0, sube: 3, cuadro: 0.76 } },
   ] },
-  // Quedan las últimas canicas en el círculo y la que viene todavía no pegó: la hora justa la dice el juego.
-  bolillas: { foto: (j) => j.decisivo + 0.25, tramos: [
-    { golpes: 2, antes: 9, velocidad: 1, de: show(-10, 12, 0.6, 52), a: { gira: 12, cuadro: 0.5 } },
-    { golpes: 2, antes: 6, velocidad: 1, de: show(20, 62, 0.8, 40), a: { gira: 4, cuadro: 0.66 } },
-    { golpes: 2, antes: 3, velocidad: 1, de: show(60, 18, 0.6, 42), a: { gira: 40 } },
-    { golpes: 3, antes: 0.6, velocidad: 0.4, de: show(-8, 44, 0.78, 45), a: { gira: 4, cuadro: 0.6 } },
+  // Las últimas dan vueltas por el borde del hoyo, con sus dueños a los costados, y todavía no cayó ninguna: la hora justa la dice el juego.
+  bolillas: { foto: (j) => j.decisivo - 0.2, tramos: [
+    { golpes: 2, antes: 9, velocidad: 1, de: show(-10, 12, 0.7, 48), a: { gira: 8, cuadro: 0.6 }, nombres: true },
+    { golpes: 2, antes: 6, velocidad: 1, de: show(16, 40, 0.8, 42), a: { gira: 4, cuadro: 0.66 } },
+    { golpes: 2, antes: 3, velocidad: 1, de: show(24, 14, 0.66, 42), a: { gira: 10 } },
+    { golpes: 3, antes: 0.6, velocidad: 0.4, de: show(-6, 26, 0.7, 42), a: { gira: 4, cuadro: 0.52 } },
   ] },
 };
 

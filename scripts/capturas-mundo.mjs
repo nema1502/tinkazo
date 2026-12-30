@@ -32,8 +32,9 @@ const FOTOS = {
   guajojo: { en: 0.5, corte: [118, 0, 1044, 587], tope: 33_700 },
   // Antes de que se abran las flores, que es cuando aparece la gente: el árbol solo.
   toborochi: { en: 0.05, tope: 34_000 },
-  // El Salar y el círculo, sin la gente que ya está sentada ahí ni las canicas: si no, quedaría gente de más detrás de la del sorteo.
-  bolillas: { en: 0.9, n: 8, sinCopias: true, tope: 21_300 },
+  // El claro con su árbol y el hoyo, sin la gente que ya está en el banco ni las bolillas: si no, quedaría gente de más detrás de la del sorteo.
+  // Va apenas fuera de foco: adelante se para la gente, y con todas las hojas nítidas no entraba en lo que puede pesar.
+  bolillas: { en: 3.2, n: 12, sinBolillas: true, suave: 1.6, tope: 21_300 },
 };
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? (args[args.indexOf(name) + 1] ?? def) : def);
@@ -45,17 +46,18 @@ const temas = opt("--temas", "dark,light").split(",");
 const horas = opt("--en") ? opt("--en").split(",").map(Number) : null, abreA = Number(opt("--abre", 0)), correA = opt("--corre")?.split(",").map(Number);
 
 /** Un reloj que avanza hasta `en`, de a un cuadro en los últimos tres segundos, y se para ahí, y lienzos que no escriben: ni el nombre de nadie ni un cartel. */
-const PRELUDIO = (en, sinCopias = false, deDia = false) => `(() => {
+const PRELUDIO = (en, sinBolillas = false, deDia = false) => `(() => {
   // Con la cara nueva el show siempre es de noche: para la de día se saca su marca antes de que se arme el estadio.
   if (${deDia}) new MutationObserver(() => document.body?.removeAttribute("data-mundo")).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-mundo"] });
   const P = WebGL2RenderingContext.prototype, deGente = new WeakSet(), { shaderSource, attachShader, useProgram } = P;
   let gente = false;
-  P.shaderSource = function (s, texto) { if (/uniform[^;]*uGente/.test(texto)) deGente.add(s); return shaderSource.call(this, s, texto); };
+  // El vidrio de las bolillas se reconoce por cómo dobla la luz (bolillas-3d-vidrio.ts). refract a secas también está en los materiales de three.js: se iban la tierra y el tronco.
+  P.shaderSource = function (s, texto) { if (/uniform[^;]*uGente/.test(texto) || (${sinBolillas} && /refract\\( normalize\\( vR|attribute vec4 forma/.test(texto))) deGente.add(s); return shaderSource.call(this, s, texto); };
   P.attachShader = function (p, s) { if (deGente.has(s)) deGente.add(p); return attachShader.call(this, p, s); };
   P.useProgram = function (p) { gente = p !== null && deGente.has(p); return useProgram.call(this, p); };
   for (const f of ["drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"]) {
     const dibuja = P[f];
-    P[f] = function (...r) { if (!gente && !(${sinCopias} && f.endsWith("Instanced"))) return dibuja.apply(this, r); };
+    P[f] = function (...r) { if (!gente) return dibuja.apply(this, r); };
   }
   const RAF = requestAnimationFrame.bind(window);
   let v = 0, id = 0, v0 = -1;
@@ -93,7 +95,7 @@ try {
     const page = await browser.open("about:blank");
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(hora ?? foto.en, foto.sinCopias, tema === "light") });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PRELUDIO(hora ?? foto.en, foto.sinBolillas, tema === "light") });
     const abre = abreA || (foto.abre ?? 1), [dx, dy] = correA ?? foto.corre ?? [0, 0];
     if (abre !== 1 || dx || dy) await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `(${encuadrar.toString()})(${Number(abre)}, ${Number(dx)}, ${Number(dy)})` });
     await page.send("Page.navigate", { url: `${base}/?pose=${juego === "race" ? "1" : juego}&motor=3d&calidad=alta&theme=${tema}&n=${foto.n ?? 3}&auditar=sin-gente&gente=0&temporada=ninguna` });
@@ -102,7 +104,7 @@ try {
       console.log(`  ✗ ${juego} ${tema}: la escena no llegó`);
       mal++;
     } else {
-      await page.eval(`(() => { const e = document.createElement("style"); e.textContent = ".st-top, .commentary, #pixi-canvas { visibility: hidden !important; }"; document.head.append(e); })()`);
+      await page.eval(`(() => { const e = document.createElement("style"); e.textContent = ".st-top, .commentary, #pixi-canvas { visibility: hidden !important; } #tres-canvas { filter: blur(${Number(foto.suave ?? 0)}px); }"; document.head.append(e); })()`);
       await sleep(400);
       const [x, y, width, height] = foto.corte ?? [0, 0, 1280, 720];
       const busca = TOPES[`public/juegos/mundo/${juego}${tema === "light" ? "-light" : ""}.webp`] ?? foto.tope;

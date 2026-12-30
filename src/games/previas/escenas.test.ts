@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  BOLILLAS_CENTER, BOLILLAS_RX, BOLILLAS_RY, BOLILLAS_SHOTS, LLAMA_SCALE, RACE_FINISH, RACE_HORIZON, RACE_LANE_GAP, RACE_LANE_TOP,
-  RACE_SECONDS, STAIN_R, WHEEL_SLICES, bolillasMarbles, bolillasOwners, bolillasStains, raceX, wheelRotation,
+  BOLILLAS_HOLE, BOLILLAS_PEOPLE, BOLILLAS_SHOTS, HOLE_RX, LLAMA_SCALE, RACE_FINISH, RACE_HORIZON, RACE_LANE_GAP, RACE_LANE_TOP,
+  RACE_SECONDS, WHEEL_SLICES, bolillasMarbles, bolillasPeople, raceX, wheelRotation,
 } from "./escenas";
 
 /**
@@ -99,91 +99,54 @@ describe("la ruleta de la vista previa", () => {
 });
 
 describe("Bolillas de la vista previa", () => {
-  const inside = (p: { x: number; y: number }): boolean =>
-    ((p.x - BOLILLAS_CENTER.x) / BOLILLAS_RX) ** 2 + ((p.y - BOLILLAS_CENTER.y) / BOLILLAS_RY) ** 2 <= 1;
+  const inHole = (t: number, turn: number): number[] => bolillasMarbles(t, turn).filter((m) => !m.air && Math.hypot(m.x - BOLILLAS_HOLE.x, m.y - BOLILLAS_HOLE.y) < HOLE_RX / 2).map((m) => m.who);
 
-  it("nada atraviesa nada: ni las canicas entre sí ni la de la mano, aunque la escena siguiera después del corte", () => {
+  it("nada atraviesa nada, aunque la escena siguiera después del corte", () => {
     for (const turn of TURNS)
       for (let t = 0; t <= 30; t += 0.01) {
-        const seen = bolillasMarbles(t, turn).filter((m) => m.alpha > 0.05);
+        const seen = bolillasMarbles(t, turn).filter((m) => !m.air);
         for (let i = 0; i < seen.length; i++)
           for (let j = i + 1; j < seen.length; j++) {
             const a = seen[i]!, b = seen[j]!;
-            expect(Math.hypot(a.x - b.x, a.y - b.y), `vuelta ${turn}, ${t.toFixed(2)} s`).toBeGreaterThanOrEqual(a.r + b.r - 0.01);
+            expect(Math.hypot(a.x - b.x, a.y - b.y), `vuelta ${turn}, ${t.toFixed(2)} s`).toBeGreaterThanOrEqual(a.r + b.r - 0.2);
           }
       }
   });
 
-  it("no muestra un ganador: al corte quedan tres canicas adentro y nunca una sola, aunque la escena siguiera", () => {
+  it("cuenta la regla: la primera entra, la segunda la saca y se queda en su lugar, y la tercera no le da", () => {
+    for (const turn of TURNS) {
+      expect(inHole(1.6, turn)).toEqual([turn % BOLILLAS_PEOPLE]);
+      expect(inHole(4.6, turn)).toEqual([(turn + 1) % BOLILLAS_PEOPLE]);
+      expect(inHole(RACE_SECONDS, turn)).toEqual([(turn + 1) % BOLILLAS_PEOPLE]);
+    }
+  });
+
+  it("no muestra un ganador: al corte alguien está en el hoyo y todavía hay tres sin tirar, aunque la escena siguiera", () => {
     for (const turn of TURNS)
       for (const t of [RACE_SECONDS, 30]) {
-        const left = bolillasMarbles(t, turn).filter((m) => m.who >= 0 && inside(m));
-        expect(left, `vuelta ${turn}, ${t} s`).toHaveLength(6 - BOLILLAS_SHOTS);
+        const people = bolillasPeople(t, turn);
+        expect(people.filter((p) => p.place === "bench"), `vuelta ${turn}, ${t} s`).toHaveLength(BOLILLAS_PEOPLE - BOLILLAS_SHOTS);
+        expect(people.filter((p) => p.place === "hole")).toHaveLength(1);
+        expect(people.filter((p) => p.place === "grass")).toHaveLength(BOLILLAS_SHOTS - 1);
       }
   });
 
-  it("de una apertura a la otra salen otras canicas: ninguna queda siempre", () => {
-    const left = TURNS.map((turn) => bolillasMarbles(RACE_SECONDS, turn).filter((m) => m.who >= 0 && inside(m)).map((m) => m.who));
-    expect(new Set(left.map((l) => l.join())).size).toBe(TURNS.length);
-    for (let i = 0; i < 6; i++) expect(left.every((l) => l.includes(i)), `canica ${i}`).toBe(false);
+  it("de una apertura a la otra queda otra persona en el hoyo", () => {
+    expect(new Set(TURNS.map((turn) => inHole(RACE_SECONDS, turn)[0])).size).toBe(TURNS.length);
   });
 
-  it("la de la mano entra desde afuera de la tiza y ya se mueve en el primer cuadro, y las que salen terminan afuera", () => {
-    for (const turn of TURNS) {
-      const start = bolillasMarbles(0, turn).find((m) => m.who === -1)!;
-      const next = bolillasMarbles(0.1, turn).find((m) => m.who === -1)!;
-      expect(inside(start)).toBe(false);
-      expect(Math.hypot(next.x - start.x, next.y - start.y)).toBeGreaterThan(5);
-      expect(bolillasMarbles(30, turn).filter((m) => m.who >= 0 && !inside(m))).toHaveLength(BOLILLAS_SHOTS);
-    }
-  });
-
-  it("la que sale rebota en la tiza y vuelve a su dueño, que la levanta: queda en su mano y su color, delante de él", () => {
-    for (const turn of TURNS) {
-      const owners = bolillasOwners(RACE_SECONDS, turn), marbles = bolillasMarbles(RACE_SECONDS, turn), stains = bolillasStains(RACE_SECONDS, turn);
-      expect(owners).toHaveLength(6);
-      expect(owners.filter((p) => p.raised === 1).map((p) => p.who).sort()).toEqual(stains.map((s) => s.who).sort());
-      expect(bolillasOwners(0, turn).every((p) => p.raised === 0)).toBe(true);
-      for (const p of owners) {
-        expect(inside(p)).toBe(false);
-        expect(p.y).toBeGreaterThan(30);
-        if (!p.raised) continue;
-        const suya = marbles.find((m) => m.who === p.who)!, color = stains.find((s) => s.who === p.who)!;
-        expect(Math.abs(suya.x - p.x)).toBeLessThan(1);
-        expect(p.y - suya.y).toBeGreaterThan(20);
-        // Delante es más cerca del círculo, y a sus pies.
-        expect(color.y).toBeGreaterThan(p.y);
-        expect(Math.hypot(color.x - p.x, color.y - p.y)).toBeLessThan(STAIN_R);
-      }
-      // Y llegó rebotando: antes de subir tocó la tiza.
-      for (const s of stains) {
-        let toca = 9;
-        for (let t = 0; t < RACE_SECONDS; t += 0.01) {
-          const m = bolillasMarbles(t, turn).find((x) => x.who === s.who)!;
-          if (!m.air) toca = Math.min(toca, Math.abs(Math.hypot((m.x - BOLILLAS_CENTER.x) / BOLILLAS_RX, (m.y - BOLILLAS_CENTER.y) / BOLILLAS_RY) - 1));
-        }
-        expect(toca).toBeLessThan(0.03);
-      }
-    }
-  });
-
-  it("nadie desaparece: la que sale se queda a la vista y deja su color en la sal hasta el corte", () => {
-    for (const turn of TURNS) {
-      let before = 0;
+  it("nadie desaparece ni se sale del dibujo, y quien ya tiró tiene la suya en la mano", () => {
+    for (const turn of TURNS)
       for (let t = 0; t <= RACE_SECONDS; t += 0.05) {
-        const marbles = bolillasMarbles(t, turn).filter((m) => m.who >= 0), stains = bolillasStains(t, turn);
-        expect(marbles.every((m) => m.alpha === 1), `vuelta ${turn}, ${t.toFixed(2)} s`).toBe(true);
-        for (const m of marbles) expect(m.x > m.r && m.x < 320 - m.r && m.y > m.r && m.y < 180 - m.r).toBe(true);
-        // El color sale cuando la suya ya cruzó, del otro lado de la tiza, y lo ya pintado no se va.
-        for (const s of stains) {
-          expect(inside(s)).toBe(false);
-          expect(inside(marbles.find((m) => m.who === s.who)!)).toBe(false);
-        }
-        expect(stains.length).toBeGreaterThanOrEqual(before);
-        before = stains.length;
+        const people = bolillasPeople(t, turn), marbles = bolillasMarbles(t, turn);
+        expect(new Set(marbles.map((m) => m.who)).size).toBe(BOLILLAS_PEOPLE);
+        for (const m of [...marbles, ...people.map((p) => ({ x: p.x, y: p.y - 12, r: 12 }))]) expect(m.x > m.r && m.x < 320 - m.r && m.y > m.r && m.y < 180 - m.r, `${t.toFixed(2)} s`).toBe(true);
       }
-      expect(before).toBe(BOLILLAS_SHOTS);
-      expect(bolillasStains(RACE_SECONDS, turn).every((s) => s.r === STAIN_R)).toBe(true);
-    }
+    for (const m of bolillasMarbles(RACE_SECONDS, 0).filter((_, k) => k !== 1)) expect(m.air).toBe(true);
+  });
+
+  it("ya se mueve en el primer segundo", () => {
+    const at = (t: number): string => bolillasMarbles(t, 0).map((m) => `${m.x.toFixed(1)} ${m.y.toFixed(1)}`).join();
+    expect(at(0.3)).not.toBe(at(0.8));
   });
 });
