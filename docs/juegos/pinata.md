@@ -63,16 +63,16 @@ Todas quedan de oro con su nombre, y solo la primera lleva resplandor. Si se lle
 
 ## La gente
 
-Cada muñeco es alguien de la lista, el mismo que tiene en la lista y en el resultado (`src/games/tres/gente/`). El lugar sale del puesto en la lista y de nada más (`repartir`, en `pinata-ronda.ts`).
+Cada muñeco es alguien de la lista, el mismo que tiene en la lista y en el resultado (`src/games/tres/gente/`). El lugar de cada uno en la ronda sale de su puesto en la lista (`repartir`, en `pinata-ronda.ts`); cuando alguien ataja su dulce, ese lugar pasa a quien todavía espera, siguiendo la lista (`siguienteEspera`).
 
 | Pantalla | Dónde se paran | Cuántas se ven |
 |---|---|---|
 | Ancha | Dos alas y el centro libre: una fila adelante, una en la banca, y el resto detrás de la mesa y en los arcos | 64 en la calidad alta, 48 en la media, 20 en la baja y 12 en la mínima, y quien pega |
 | Parada | Unas gradas, tres por fila a la derecha y dos a la izquierda | 18, 18, 14 y 9 |
 
-El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últimas personas, entra corriendo.
+El dulce de quien no entra en la pantalla vuela hacia la sala. Si es de las últimas personas, entra corriendo. Cuando alguien que estaba en la ronda ataja su dulce, su lugar queda para quien todavía espera, así que las personas que siguen nunca quedan fuera de la vista.
 
-**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, hasta quince van en tres columnas sobre el piso vacío. Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
+**Los nombres** los lleva quien espera: al pie de la fila de adelante y sobre la cabeza de la de la banca, en zigzag, y entran dieciocho con su apellido en una pantalla de 1366. Con más gente, la banca y los de atrás lo llevan recién cuando atajan. En una pantalla parada, con hasta quince personas van todas sobre el piso vacío; con más, van primero quienes esperan y no tienen cuerpo a la vista (hasta cuarenta y ocho), repartidos en filas que se acomodan a lo ancho, y si sobra lugar, hasta seis de quienes acaban de atajar. Los nombres que se repiten llevan la inicial y su número, y los demás el nombre y el apellido. Quien ataja lo conserva 1,25 s más, y su ficha pierde el color: un nombre blanco es siempre de alguien que sigue. Con la piñata abierta, quien ya es de oro lleva siempre el suyo, y también las demás del frente si entre todas no pasan de diez (cuatro en una pantalla parada, donde quien está adelante lo lleva a los pies).
 
 **Quien pega** sale de los nombres de la lista. Cada vez que le cae su dulce, sigue otra persona, elegida con la misma cuenta (`quienPega`, en `pinata-plan.ts`), que mira solo quiénes faltan y cómo se llaman, que es lo que todos ven. Por eso antes de cada palo quien pega gana tan seguido como cualquiera de las demás que faltan, y quien da el que abre la piñata todavía sigue en juego. Lo comprueban `pinata-plan.test.ts`, con miles de rondas, y la señal `quien-pega` del auditor de delatores. Hasta el 24 de diciembre de 2026 pegaba siempre la misma persona y su dulce era el último: a la vista de todos, y casi seguro que no ganaba.
 

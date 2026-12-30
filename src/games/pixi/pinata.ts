@@ -4,10 +4,10 @@ import { paceFactor, setGameLength, type Beacon } from "../../state";
 import { beep, fanfare, note } from "../../sound";
 import { enOrden, writeStory } from "../drama";
 import { WINNER_HOLD, ease, winnersLabel } from "../overlay";
-import { nombreEnCaja, nivelDeTodos, planNombres } from "../nombres";
+import { planNombres } from "../nombres";
 import { capRecent, haciaAbajo, layoutLabels, type LabelItem, type Rect } from "./pinata-labels";
 import { AL_FRENTE, AL_FRENTE_PARADA, ASOMADO, antesDelCartel, calendarioDePalos, conSuNombre, correnAlMedio, cuantasFaltan, horasDeLaPalabra, horasDelFinal, PASE, conElPalo, palosDeBase, quienPega, quienesCaen, turnoDelAsomo, turnosDePegar, type Pase } from "./pinata-plan";
-import { BAILE, MEDIO, TOPE_DE_LA_OLA, acercaHasta, aLasManos, clamp, enElAire, enElBaile, enElMedio, repartir, vueloDe, suave, type Lugar, type Punto } from "./pinata-ronda";
+import { BAILE, LINGER, MEDIO, TOPE_DE_LA_OLA, acercaHasta, aLasManos, clamp, enElAire, enElBaile, enElMedio, repartir, vueloDe, suave, type Lugar, type Punto } from "./pinata-ronda";
 import { ASOMA_DESPUES, respuestasPinata } from "./pinata-nino";
 import { exponerNino } from "./nino";
 import { LATE, NOMBRE_SIN_COLOR, POCAS, TIEMPOS, aQuienMiran, apurar, caraDe, carasDeQuienesSiguen, conFicha, conHaz, laLuzQueMas, latido, luzDelContador, seVeElNombre, type EnLaPantalla, type Sale } from "./salida";
@@ -50,7 +50,6 @@ const T_HANG = 3.0;
 const GRAV = 1500;
 /** Cuántos nombres de quienes acaban de atajar su dulce se ven a la vez, y cuánto se quedan. */
 const NOMBRES_A_LA_VEZ = 6;
-const LINGER = 1.25;
 /** Hasta cuántas personas entran esperando con su nombre en una pantalla ancha. */
 const CON_NOMBRE = 18;
 /** Hasta cuántas personas esperando tienen su nombre en el piso de una pantalla parada, en tres columnas. */
@@ -650,17 +649,8 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
     S.hud.addChild(flash, box, chipLayer);
     // En un celular la fila de marcas ocupa casi todo el ancho de arriba.
     marcasH = reservaDeMarcas(n, k, g.w, ...lugarDeMarcas()).alto;
-    // Los nombres del piso van todos en la misma forma: la que le entra al nombre típico en un tercio del ancho.
-    if (S.portrait()) {
-      const e = k * CHIP_SCALE * Math.max(1, escalaChipLegible(k)), medida = S.text("", { fontSize: 12 * e, fontWeight: "800" });
-      const libre = g.w / 3 - 18 * e, mide = (s: string): number => {
-        medida.text = s;
-        return medida.width;
-      };
-      const nivel = nivelDeTodos(formas, libre, mide);
-      enElPiso = formas.map((f) => nombreEnCaja(f, nivel, libre, mide, 0.8).texto);
-      medida.destroy();
-    }
+    // Los nombres del piso: los repetidos llevan la inicial y su número (que el auditor reconoce), los demás el nombre y el apellido.
+    if (S.portrait()) enElPiso = formas.map((f, i) => (/\s\d+$/.test(names[i] ?? "") ? f[1] : f[2]));
     apagar2D();
   }
   /** Con el 3D, el patio, la piñata y la gente los dibuja el 3D. Quedan en el 2D los nombres y el contador. */
@@ -1161,12 +1151,35 @@ export async function pinataPixi(names: string[], winners: readonly number[], be
       items.push(...haciaAbajo([...aLosPies, ...deAtras], 3 * k));
       const resto = names.map((_, i) => i).filter((i) => !(ultimas && faltan.includes(i)) && queda(i) > 0 && !brokeDone && !grandes.has(i) && !((sale[i] as number) >= 0 && enGrandes().has(i)));
       if (parada) {
-        // Con poca gente, cada quien tiene su lugar en el piso. Con mucha, quienes acaban de atajar.
-        const pocos = n <= EN_EL_PISO, van = pocos ? resto : capRecent(resto.filter((i) => (sale[i] as number) >= 0).map((id) => ({ id, seq: fallen.indexOf(id) })), 9).shown;
-        const alto = ficha(0, enElPiso[0] ?? "", escala).h + 5 * k, filas = Math.ceil((pocos ? n : 9) / 3), y0 = g.h - S.bottom() - 2 * k - filas * alto;
-        van.forEach((i, j) => {
-          const c = pocos ? i : j;
-          poner(i, g.w * ((c % 3) + 0.5) / 3, y0 + Math.floor(c / 3) * alto, 500 - j, queda(i), false, enElPiso[i]);
+        // Con poca gente, cada quien tiene su lugar en el piso. Con mucha, primero quienes esperan y no tienen cuerpo a la vista,
+        // y si sobra lugar, quienes acaban de atajar su dulce.
+        const pocos = n <= EN_EL_PISO, columnas = 3, LIBRES = pocos ? 0 : 48;
+        const esperan = pocos ? [] : resto.filter((i) => (sale[i] as number) < 0 && !dondeSeVe(i));
+        const recientes = pocos || esperan.length > 12 ? [] : capRecent(resto.filter((i) => (sale[i] as number) >= 0).map((id) => ({ id, seq: fallen.indexOf(id) })), Math.min(6, LIBRES - esperan.length)).shown;
+        const van = pocos ? resto : [...esperan.slice(0, LIBRES), ...recientes.slice(0, Math.max(0, LIBRES - esperan.length))];
+        const holgura = 4 * k, tope = g.w - 2 * holgura, filas: { i: number; f: { w: number; h: number } }[][] = [];
+        let fila: { i: number; f: { w: number; h: number } }[] = [], ancho = 0;
+        for (const i of van) {
+          const f = ficha(i, enElPiso[i] ?? "", escala);
+          if (fila.length && ancho + holgura + f.w > tope) {
+            filas.push(fila);
+            fila = [];
+            ancho = 0;
+          }
+          ancho += (fila.length ? holgura : 0) + f.w;
+          fila.push({ i, f });
+        }
+        if (fila.length) filas.push(fila);
+        const altos = filas.map((r) => Math.max(...r.map(({ f }) => f.h)) + 3 * k);
+        let y = g.h - S.bottom() - 2 * k - altos.reduce((a, b) => a + b, 0);
+        filas.forEach((r, j) => {
+          const anchoFila = r.reduce((a, { f }) => a + f.w, 0) + holgura * (r.length - 1);
+          let x = (g.w - anchoFila) / 2;
+          r.forEach(({ i, f }, c) => {
+            poner(i, x + f.w / 2, y, 600 - j * columnas - c, queda(i), false, enElPiso[i]);
+            x += f.w + holgura;
+          });
+          y += altos[j] as number;
         });
       } else {
         // Quien pega y quien viene a tomar el palo llevan el suyo encima de la cabeza.
