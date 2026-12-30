@@ -232,7 +232,7 @@ export function abrirParticipanteVestido(d: DatosParticipante | null): boolean {
     const leidos = lista.map(sinSeparadores), mio = miNombre === null ? null : sinSeparadores(miNombre), gano = miNombre !== null && resultadoPersonal(lista, r, miNombre) === "te-toco";
     // En el orden en que salieron, que es el de la pantalla de la sala.
     const quienes = salieron.map((g) => leidos.indexOf(sinSeparadores(g))).filter((i) => i >= 0);
-    const s: LoQueSalio = { nombres: leidos, ganadores: quienes, vistos: quienes.map((_, i) => i), recien: quienes.length === 1 ? 0 : null, total: quienes.length, turnos: false, premio: "" };
+    const s: LoQueSalio = { ronda: r.r, nombres: leidos, ganadores: quienes, vistos: quienes.map((_, i) => i), recien: quienes.length === 1 ? 0 : null, total: quienes.length, turnos: false, premio: "" };
     // Sin saber si entró se dice quiénes salieron, y nada de esta persona.
     const nada = noSeSabe(), titulo = t(gano ? "jiPTeToco" : miNombre !== null ? "jiPNoGano" : nada ? "jiPGanadores" : "jiPTarde");
     // Con el título: si la sala contesta que entró después de la ronda, lo que se lee se corrige.
