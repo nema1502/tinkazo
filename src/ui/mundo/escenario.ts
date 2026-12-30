@@ -73,7 +73,8 @@ function imagen(juego: Game, tema: string): string {
   if (deEdicion) return deEdicion;
   if (ahorroDeDatos || (conexion !== null && conexion !== "4g") || !SELECTOR.includes(juego)) return chica(juego, tema);
   const de = `/mundos/${juego}${suFoto(juego)}${tema}.webp`, ya = document.querySelector(`[src^="${de}"], [srcset^="${de}"]`);
-  return ya?.getAttribute("src") ?? ya?.getAttribute("srcset") ?? de;
+  // La tarjeta ofrece primero la de 800: conservar su versión, no el descriptor ni la segunda dirección.
+  return ya?.getAttribute("src") ?? ya?.getAttribute("srcset")?.split(/[\s,]/, 1)[0] ?? de;
 }
 
 /** El final de la dirección en el tema que se está viendo. */

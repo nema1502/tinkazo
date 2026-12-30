@@ -402,6 +402,19 @@ describe("una campaña ya sorteada con premios sin mandar", () => {
     await vi.waitFor(() => expect(linea()?.querySelector("button")?.textContent).toBe("Ver premios"));
   });
 
+  it("con otra por activar no vuelve sola: la que está por activar queda a la vista y la línea lleva a la otra", async () => {
+    recordar(-HORA);
+    const todo = JSON.parse(localStorage.getItem("tinkazo.campana.org") ?? "{}") as { mainnet: { sala: object } };
+    const sinTerminar = { sala: { ...todo.mainnet.sala, id: "EfGh5678", evento: "evento-dos", vence: Date.now() + 20 * HORA, venceSinEspera: undefined }, fase: "abierta" };
+    localStorage.setItem("tinkazo.campana.org", JSON.stringify({ esperan: { mainnet: [sinTerminar] } }));
+    localStorage.setItem("tinkazo.campana.borrador", JSON.stringify({ evento: "otra-campana-x", empresa: { nombre: "Casa Andina" } }));
+    await arrancar();
+    await vi.waitFor(() => expect(h.montar).toHaveBeenCalledTimes(1));
+    const queda = JSON.parse(localStorage.getItem("tinkazo.campana.org") ?? "{}") as { mainnet?: unknown; esperan: { mainnet: { sala: { id: string } }[] } };
+    expect([queda.mainnet, queda.esperan.mainnet.map((m) => m.sala.id)]).toEqual([undefined, ["EfGh5678"]]);
+    await vi.waitFor(() => expect(linea()?.textContent).toBe("Tenés otra campaña sin terminar.Volver"));
+  });
+
   it("en una demostración no se toca nada ni sale la línea", async () => {
     recordar(-HORA);
     const antes = localStorage.getItem("tinkazo.campana.org");

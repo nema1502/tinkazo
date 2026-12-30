@@ -192,7 +192,15 @@ describe("la página de juegos", () => {
       .toEqual(games.map(([key]) => `jg${key}N`));
     for (const [i, card] of cards.entries()) {
       expect(card.querySelector("img")?.getAttribute("src")).toBe(`/juegos/${games[i]?.[1]}.webp`);
-      expect(card.querySelector("source")?.getAttribute("srcset")).toBe(`/juegos/${games[i]?.[1]}-light.webp`);
+      const fuentes = [...card.querySelectorAll("source")];
+      expect(fuentes.map((s) => s.media)).toEqual(["(prefers-color-scheme: light)", ""]);
+      for (const [j, fuente] of fuentes.entries()) {
+        const juego = games[i]?.[1], tema = j === 0 ? "-light" : "";
+        expect(fuente.srcset).toBe(`/juegos/${juego}${tema}.webp 900w, /juegos/${juego}-640${tema}.webp 640w`);
+        expect(fuente.sizes).toBe("(min-width: 1060px) 494px, (min-width: 740px) calc(50vw - 36px), calc(100vw - 46px)");
+      }
+      expect(card.querySelector("img")?.getAttribute("fetchpriority")).toBe(i === 0 ? "high" : null);
+      expect(card.querySelector("img")?.getAttribute("loading")).toBe(i === 0 ? null : "lazy");
     }
     // El relato de la carrera existe en los dos idiomas y la página repite el español.
     expect(typeof T.es.jgRaceB, "es.jgRaceB").toBe("string");

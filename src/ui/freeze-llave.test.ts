@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 
 /**
  * Lo que hace `freeze.ts` cuando la lista quedó sellada con la llave de quien organiza (`alQuedarSellada`, detrás de
@@ -163,7 +164,9 @@ beforeEach(() => {
   vi.stubEnv("VITE_LLAVE", "1");
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Lo que quedó bajando termina con esta página, y no con la de la prueba siguiente.
+  await todoQuieto();
   vi.unstubAllEnvs();
 });
 
@@ -173,6 +176,8 @@ describe("la lista sellada con la llave", () => {
     expect(h.remember).toHaveBeenCalledTimes(1);
     expect(h.remember.mock.calls[0]?.[0]).toMatchObject({ organizer: "GSESION", id: "42", contract: "CREAL", listHash: "07".repeat(32), round: 123, names: ["Ana", "Beto"], llave: "CADH6HCP45N4TT2KTW2WXAXAJU63BAK5OHWX6SXUDALWAZTKUQXG23IW" });
     expect(h.recordarPremio).toHaveBeenCalledWith("Una mochila");
+    // Lo que baja por primera vez se espera acá, con el tiempo de la prueba: el gancho del final tiene menos.
+    await todoQuieto();
   });
 
   it("la fila guarda de qué evento con nombre era al sellar, y sin evento no dice nada (#854)", async () => {
@@ -341,6 +346,8 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     await vi.advanceTimersByTimeAsync(10_010);
     expect(boton()).not.toBe("Revisando…");
     expect(hayToqueQueEspera()).toBe(false);
+    // Lo que baja por primera vez se espera acá, con el tiempo de la prueba: el gancho del final tiene menos.
+    await todoQuieto();
   });
 
   it("un toque que esperaba y al seguir no llega a sellar (falta responder una pregunta de la lista) ya no queda en curso", async () => {
@@ -569,6 +576,8 @@ describe("vuelta 4: el botón antes de que baje lo de la llave, y la marca del s
     const f = await import("./freeze");
     f.refreshFreezeLabel();
     await vueltas();
+    // El toque queda esperando: con el reloj de verdad se cansaba a los diez segundos y sellaba en medio de otra prueba.
+    vi.useFakeTimers();
     await f.freeze().catch(() => undefined);
     expect(h.sealOnChain).not.toHaveBeenCalled();
     expect(boton()).toBe("Revisando…");

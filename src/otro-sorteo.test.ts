@@ -2,9 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "./i18n";
 import { usarTextos } from "./idioma";
-import { botonDelOtro, enlaceDelOtro, type Otro, queSeSorteo, sorteoQueDiceSer } from "./otro-sorteo";
+import { botonDelOtro, enlaceDelOtro, type Otro, queSeSorteo } from "./otro-sorteo";
 import { TEXTOS_DE_OTRO_SORTEO } from "./otro-sorteo-textos";
 import { decodeProof, type Proof } from "./protocol/proof";
+import { sorteoQueDiceSer } from "./sorteo-que-dice-ser";
 
 /** Lo que se cuenta de otro sorteo con la misma lista, y el enlace que lo abre. */
 const CONTRATO = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";

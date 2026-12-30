@@ -2,7 +2,8 @@
 /**
  * Rehace la referencia de `src/music-referencia.json`: lo que programa la música de un commit de la rama principal.
  *
- * Uso:  node scripts/music-referencia.mjs <commit> [--salida src/music-referencia.json]
+ * Uso:  git fetch origin main   (se exige un commit que pertenezca a origin/main)
+ *       node scripts/music-referencia.mjs <commit> [--salida src/music-referencia.json]
  *
  * Saca el código de ese commit a una carpeta temporal, le pone encima la traza y la prueba de esta rama, y corre la
  * prueba en modo generador (`MUSICA_REFERENCIA_SALIDA`): en vez de comparar, escribe las huellas de lo que ese código
@@ -18,7 +19,7 @@ const raiz = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const commit = args.find((a) => !a.startsWith("--"));
 if (!commit) {
-  console.error("uso: node scripts/music-referencia.mjs <commit> [--salida <archivo>]");
+  console.error("uso: node scripts/music-referencia.mjs <commit de origin/main> [--salida <archivo>]");
   process.exit(2);
 }
 const iSalida = args.indexOf("--salida");
@@ -30,6 +31,11 @@ if (entero.status !== 0) {
   process.exit(2);
 }
 const origen = entero.stdout.trim();
+const principal = spawnSync("git", ["-C", raiz, "merge-base", "--is-ancestor", origen, "refs/remotes/origin/main"]);
+if (principal.status !== 0) {
+  console.error(`el commit ${commit} no pertenece a origin/main; actualizá origin/main y comprobá el commit`);
+  process.exit(2);
+}
 
 const carpeta = mkdtempSync(join(tmpdir(), "tinkazo-referencia-"));
 try {

@@ -35,3 +35,17 @@ export function soloElNucleo(): Plugin {
     },
   };
 }
+
+/** El selector solo necesita los datos del catálogo de los juegos, no las funciones que importan las escenas. */
+export function catalogoSinEscenas(): Plugin {
+  return {
+    name: "catalogo-sin-escenas",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.replace(/\\/g, "/").endsWith("/games/pixi/kit/catalogo.ts")) return null;
+      const data = code.replace(/^\s*cargar: \(\) => import\(.*$/gm, "");
+      if (data.includes("import(")) throw new Error("Revisar las escenas del catálogo");
+      return { code: data, map: null };
+    },
+  };
+}

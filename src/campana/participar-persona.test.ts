@@ -8,6 +8,7 @@
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todoQuieto } from "../prueba-todo-quieto";
 import { fetchFalso, type Llamada, type Paso } from "../sala/fetch-falso";
 
 const CLAVE = "abcdefghijklmnopqrstuv";
@@ -141,6 +142,7 @@ async function asentar(ms = 0, vueltas = 6): Promise<void> {
     await new Promise<void>((resolver) => {
       esperaReal(resolver, 3);
     });
+    await todoQuieto();
     await vi.advanceTimersByTimeAsync(vuelta === 0 ? ms : 0);
   }
 }
@@ -297,7 +299,8 @@ describe("participar.html: una campaña de personas", () => {
     await abrir();
     await entrarYAceptar();
     const cuerpo = String(llamadas.find((l) => l.ruta === "alta")?.init.body ?? "");
-    expect(cuerpo).not.toContain("Ana");
+    // El nombre suelto, como estaría sin cifrar: tres letras pegadas a otras aparecen cada tanto en lo cifrado, que sale al azar.
+    expect(cuerpo).not.toMatch(/(^|["\s])Ana($|["\s])/);
     expect(cuerpo).not.toContain(CLAVE);
   });
 

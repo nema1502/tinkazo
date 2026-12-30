@@ -18,11 +18,12 @@
  * al abrir el estadio y al terminar de medir. Si no, esa corrida se descarta con su motivo, se repite en un Chrome nuevo y, si
  * ninguna fue 3D, la fila no pasa y el programa sale con error. Con `--motor pixi`, al revés.
  *
+ * maxMs muestra el intervalo más largo entre cuadros de la corrida elegida. No cambia el veredicto.
  * Con la placa de video de esta máquina; sin ella el número no vale.
  */
 import { launch, sleep } from "./lib/browser.mjs";
 import { SELECTOR } from "./lib/juegos.mjs";
-import { diagnosticoDeArranque, filaDelCaso, motorDeLaFila, pide3D } from "./lib/medir-3d-motor.mjs";
+import { medirCuadros, diagnosticoDeArranque, filaDelCaso, motorDeLaFila, pide3D } from "./lib/medir-3d-motor.mjs";
 
 process.env.TINKAZO_GPU = process.env.TINKAZO_GPU || "1";
 const args = process.argv.slice(2);
@@ -89,13 +90,8 @@ async function medir(juego, vista, n) {
     const inicio3D = !!(await page.eval(HAY_3D));
     await sleep(Math.max(0, DESDE * 1000 - 500));
     const t = JSON.parse(await page.eval(MEDIR(SEG)));
-    const dt = t.slice(2);
-    const orden = [...dt].sort((a, b) => a - b);
-    const prom = dt.reduce((a, b) => a + b, 0) / dt.length;
-    const p95 = orden[Math.floor(orden.length * 0.95)] ?? 0;
     const fin3D = !!(await page.eval(HAY_3D));
-    const fps = 1000 / prom;
-    const fila = { ...base, en3D: fin3D, fps: Number(fps.toFixed(1)), p95Ms: Number(p95.toFixed(0)), pasa: fps >= 30 && p95 <= 70 };
+    const fila = { ...base, en3D: fin3D, ...medirCuadros(t.slice(2)) };
     const motor = motorDeLaFila({ motor: MOTOR, inicio3D, fin3D });
     if (motor.ok) return { fila, valida: true, motivo: "" };
     const lienzos = await page.eval("[...document.querySelectorAll('canvas')].map((c) => c.id || 'sin-id')");

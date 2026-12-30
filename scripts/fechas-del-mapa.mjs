@@ -20,9 +20,13 @@ const raiz = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 for (const nombre of Object.keys(process.env)) if (nombre.startsWith("VITE_")) delete process.env[nombre];
 const { module } = await runnerImport(join(raiz, "src/i18n.ts"), { root: raiz, configFile: false, envDir: false, logLevel: "silent" });
 
-// Desde cuándo valen los términos sale de `src/video-desde.ts`: su página lo repite, y se escribe acá.
-const TERMINOS = join(raiz, "terminos.html"), pagina = readFileSync(TERMINOS, "utf8"), marca = '<li data-i="tmMore4">', desde = pagina.indexOf(marca) + marca.length;
-const conSuDia = pagina.slice(0, desde) + module.T.es.tmMore4 + pagina.slice(pagina.indexOf("</li>", desde));
+// Desde cuándo valen los términos sale de `src/video-desde.ts` y `src/visitas-desde.ts`: su página lo repite, y se escribe acá.
+const TERMINOS = join(raiz, "terminos.html"), pagina = readFileSync(TERMINOS, "utf8");
+let conSuDia = pagina;
+for (const clave of ["tmMore2", "tmMore4"]) {
+  const marca = `<li data-i="${clave}">`, desde = conSuDia.indexOf(marca) + marca.length;
+  conSuDia = conSuDia.slice(0, desde) + module.T.es[clave] + conSuDia.slice(conSuDia.indexOf("</li>", desde));
+}
 if (conSuDia !== pagina && !process.argv.includes("--mirar")) writeFileSync(TERMINOS, conSuDia);
 
 const huellas = huellasDeHoy(raiz, module.T);

@@ -1,5 +1,6 @@
 {
   "name": "tinkazo",
+  "private": true,
   "version": "0.1.0",
   "description": "Draws anyone can check: seal a list on Stellar before the number that decides exists, draw the winners, and get a receipt.",
   "license": "MIT",
@@ -29,6 +30,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./offline": {
+      "types": "./dist/offline.d.ts",
+      "default": "./dist/offline.js"
+    },
     "./browser": {
       "types": "./dist/index.d.ts",
       "default": "./dist/tinkazo.browser.js"
@@ -37,10 +42,12 @@
   "files": [
     "dist",
     "README.md",
-    "README.es.md"
+    "README.es.md",
+    "offline.md",
+    "offline.es.md"
   ],
   "scripts": {
-    "build": "vite build && vite build --mode browser && node types.mjs",
+    "build": "vite build && vite build --mode browser && vite build --mode offline && node types.mjs",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

@@ -14,6 +14,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
+import { HERRAMIENTA_ARMADA_JS } from "./lib/entrar.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
 
 const args = process.argv.slice(2);
@@ -72,6 +73,7 @@ try {
       await sleep(1500);
       await medir(page, "portada", resultado);
       await clic(page, ".topnav .nav-app");
+      await page.waitFor(HERRAMIENTA_ARMADA_JS, 30000);
       await sleep(1500);
       await medir(page, "herramienta vacía", resultado, { solo: "main" });
       await page.eval(`(() => { const ta = document.getElementById('ta'); ta.value = ${JSON.stringify(NOMBRES)}; ta.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);

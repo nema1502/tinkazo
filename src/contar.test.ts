@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ERRORES, ERRORES_DEL_PORTERO, ORIGENES, validarConteo } from "../workers/enlaces/src/conteo";
 import { T } from "./i18n";
+import { LAS_VISITAS_DESDE } from "./visitas-desde";
 import deployments from "./stellar/deployments.json";
 import {
   CONTADOR,
@@ -482,6 +483,22 @@ describe("los términos dicen lo que hace el contador", () => {
     const apagado = CONTADOR === "";
     expect(/todavía no se cuenta nada/.test(String(T.es.tmMore2)), "es").toBe(apagado);
     expect(/None of this is counted yet/.test(String(T.en.tmMore2)), "en").toBe(apagado);
+  });
+
+  it("explica las visitas por navegador, la fecha local y desde qué día, sin decir que ya se cuentan", () => {
+    for (const [idioma, avisos] of [
+      ["es", [`Desde el ${LAS_VISITAS_DESDE.es} podemos contar así también las visitas`, "guarda solo la fecha de la última, sin cookies, y no la manda", "sin el código del enlace ni el nombre del evento", "Esto también pasa por Cloudflare, y la dirección IP solo sirve para el mismo tope por hora, sin guardarse"]],
+      ["en", [`From ${LAS_VISITAS_DESDE.en} we may also count visits this way`, "saves only the date of the last one, with no cookies, and never sends it", "without the link code or event name", "This also goes through Cloudflare, and the IP address is only used for the same hourly cap, without being stored"]],
+    ] as const) {
+      for (const aviso of avisos) expect(T[idioma].tmMore2).toContain(aviso);
+    }
+  });
+
+  it("la vigencia no nombra un día que no llegó: el de las visitas está solo en su nota", () => {
+    for (const idioma of ["es", "en"] as const) {
+      expect(T[idioma].tmMore4).not.toContain(LAS_VISITAS_DESDE[idioma]);
+      expect(String(T[idioma].tmMore2).split(LAS_VISITAS_DESDE[idioma])).toHaveLength(2);
+    }
   });
 
   it("terminos.html lleva las mismas dos notas que el diccionario en español", () => {

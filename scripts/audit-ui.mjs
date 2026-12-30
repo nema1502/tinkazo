@@ -44,7 +44,7 @@ import { enLaPagina, launch } from "./lib/browser.mjs";
 import { BOTON_APAGADO_JS } from "./lib/juegos.mjs";
 import { ABRIR_COMO_SE_USA_JS, A_LA_MESA_JS, pedirFicha } from "./lib/ficha.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
-import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
+import { HERRAMIENTA_ARMADA_JS, HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, SELECTOR_CHIP_ENTRAR, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS } from "./lib/entrar.mjs";
 import { CUENTA_FALSA, freighterFalsa } from "./lib/freighter-falsa.mjs";
 import { elegirIdioma, mirarLaLista } from "./lib/idioma.mjs";
 import { UMBRALES, sondaTexto } from "./lib/texto-minimo.mjs";
@@ -888,7 +888,7 @@ async function run() {
           await sinSesionGuardada(sinCuenta);
           await sinCuenta.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
           await sinCuenta.waitFor("document.readyState === 'complete' && document.fonts && document.fonts.status === 'loaded'", 15000);
-          await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && !!document.getElementById('btn-sample')`, 20000);
+          await sinCuenta.waitFor(`${HAY_BOTON_ENTRAR_JS} && ${HERRAMIENTA_ARMADA_JS}`, 20000);
           await sinCuenta.eval(`document.getElementById('btn-sample').click(); true`);
           await sleep(900);
           await sinCuenta.eval(A_LA_MESA_JS);
@@ -1265,7 +1265,7 @@ async function run() {
           await z.send("Emulation.setDeviceMetricsOverride", { width: 681, height: 316, deviceScaleFactor: 2, mobile: false, screenWidth: 681, screenHeight: 316 });
           await sinSesionGuardada(z);
           await z.send("Page.navigate", { url: `${base}/?theme=${tema}&red=prueba&lang=es#sortear` });
-          await z.waitFor("document.readyState === 'complete' && !!document.getElementById('btn-sample')", 20000);
+          await z.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
           await z.eval("document.getElementById('btn-sample').click(); true");
           await sleep(900);
           await z.eval(A_LA_MESA_JS);

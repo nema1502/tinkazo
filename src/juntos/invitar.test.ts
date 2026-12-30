@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { despiertaPedida } from "../ui/despierta";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -349,8 +350,10 @@ describe("invitar a mirar", () => {
   for (const [que, pasa] of sale) it(`si sale ${que}, se va sola y no le saca el foco`, async () => {
     document.body.insertAdjacentHTML("beforeend", `<div id="stadium" style="display:none"></div>`);
     await invitarAMirar($("#abre"));
+    expect(despiertaPedida()).toBe(true);
     pasa();
     await vi.waitFor(() => expect(document.querySelector(".jv-invitar")).toBeNull());
+    expect(despiertaPedida()).toBe(false);
     expect(document.activeElement?.id).not.toBe("abre");
   });
 

@@ -1714,9 +1714,15 @@ function paint(organizer: string | null): void {
   ponerVerElVideo(box, "[data-compartir], [data-evento], [data-evento-compartir], [data-compartir-enlace]", sorteosQueManda);
 }
 
-alLlegarLaCara(() => {
+/** Si la persona está usando la lista, su botón no desaparece debajo del dedo ni pierde el foco: la cara nueva entra cuando sale de ella. */
+function conNadieEnLaLista(pintar: () => void): void {
+  const box = document.getElementById("sec-history");
+  if (box?.contains(document.activeElement)) box.addEventListener("focusout", () => setTimeout(() => conNadieEnLaLista(pintar)), { once: true });
+  else pintar();
+}
+alLlegarLaCara(() => conNadieEnLaLista(() => {
   if (shown) paint(shown);
-});
+}));
 
 /** Los eventos de la última lista pintada: "Compartir el evento" busca el suyo por su número. */
 let eventosPintados: Entry[][] = [];

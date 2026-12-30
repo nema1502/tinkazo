@@ -1,0 +1,502 @@
+# PROPUESTA. El servicio todavía no existe: no hay ninguna dirección a la que mandar datos.
+# PROPOSAL. The service does not exist yet: there is no address to send data to.
+openapi: 3.1.1
+info:
+  title: Sorteos de Tinkazo (propuesta, sin servicio activo) / Tinkazo draws (proposal, no live service)
+  version: 1.0.0
+  description: |
+    Esto es una propuesta y el servicio todavía no existe.
+    This is a proposal and the service does not exist yet.
+
+    Participación gratuita. Sólo se crea en Testnet, cuyo historial puede perderse.
+    JSON UTF-8 de hasta 8 000 000 bytes por pedido. Omití los campos opcionales
+    que no uses, no envíes null. Los GET nunca sellan, sortean ni registran.
+    No hace falta recibir notificaciones para consultar por ID.
+
+    La API recibe y conserva la lista para retomar la operación. Preferí códigos
+    creados en origen y guardá la correspondencia y las aperturas fuera de la API.
+    El texto y la huella se publican en la red. No registres cuerpos ni enlaces.
+
+    En /v1 se pueden agregar operaciones y campos opcionales. Ignorá campos de
+    respuesta desconocidos. Las correcciones de documentación cambian el parche.
+    Para quitar o renombrar campos, exigir más datos, reducir límites o cambiar
+    veredictos o significado se abre otra versión mayor. Antes del retiro se marca
+    deprecated, se publica la migración y se mantienen ambas al menos seis meses.
+servers:
+  - url: https://api.example.invalid
+paths:
+  /v1/games:
+    get:
+      operationId: listGames
+      summary: Consultar juegos y recomendaciones para la cantidad de entradas
+      security: [{bearer: [prepare]}]
+      parameters:
+        - name: entries
+          in: query
+          schema: {type: integer, minimum: 2, maximum: 5000}
+      responses:
+        '200':
+          description: Catálogo completo. Sin cantidad no se indica recommended.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Game'}}
+              example: [{id: race, available: true, maxEntries: 5000, recommended: true}]
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/draws/review:
+    post:
+      operationId: reviewDraw
+      summary: Revisar la lista, la regla y el juego sin reservar ni sellar
+      security: [{bearer: [prepare]}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewRequest'}
+            example: {what: Taller, people: [P1, P2, P1], repeated: once, winners: 1, game: race}
+      responses:
+        '200':
+          description: Totales finales y avisos. Una lista sin avisos devuelve warnings vacío.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, entries, winners, alternates, warnings]
+                properties:
+                  count: {type: integer, minimum: 2, maximum: 5000}
+                  entries: {type: integer, minimum: 2, maximum: 5000}
+                  winners: {type: integer, minimum: 1, maximum: 32}
+                  alternates: {type: integer, minimum: 0, maximum: 31}
+                  warnings: {type: array, items: {type: string}}
+              example: {count: 2, entries: 2, winners: 1, alternates: 0, warnings: [repeated-once]}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/draws:
+    post:
+      operationId: createDraw
+      summary: Pedir un sorteo por campaña y edición
+      description: |
+        Se revisan otra vez la lista, las reglas y el juego. Tras un corte repetí
+        el mismo cuerpo y la misma clave en el mismo proyecto y entorno. Recuperás
+        el mismo ID y su estado actual, incluso si ya terminó. Nunca se vuelve a sellar.
+      security: [{bearer: [create]}]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {$ref: '#/components/schemas/Key'}
+          example: intento-01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateRequest'}
+            example:
+              campaign: taller
+              edition: abril
+              what: Dos cupos
+              language: es
+              people: [P01, P02, P03, P04, P05, P06, P07, P08, P09, P10, P11, P12, P13, P14, P15, P16, P17, P18, P19, P20]
+              winners: 2
+              alternates: 1
+              game: race
+      responses:
+        '202':
+          description: Pedido aceptado. No implica sello confirmado. Consultá Location tras la espera indicada.
+          headers:
+            Location:
+              required: true
+              schema: {type: string, format: uri-reference}
+              example: /v1/draws/d_7Ksx9
+            Retry-After: {$ref: '#/components/headers/Wait'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draw'}
+              example: {id: d_7Ksx9, network: testnet, status: accepted, seal: pending, resultAvailable: false, recorded: false}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: idempotency-conflict si cambia el cuerpo o edition-conflict si otra clave intenta repetir la edición. No se modifica la operación.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example: {type: 'urn:tinkazo:idempotency-conflict', title: La clave ya tiene otro pedido, status: 409, code: idempotency-conflict, fix: Reenviá el pedido original., retryable: false, requestId: r_X12}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '429': {$ref: '#/components/responses/Limited'}
+    get:
+      operationId: listDraws
+      summary: Listar los sorteos del proyecto y entorno sin participantes ni accesos privados
+      description: Del más nuevo al más antiguo, por fecha de aceptación e ID. El cursor opaco conserva el corte inicial y sólo vale en el mismo proyecto y entorno.
+      security: [{bearer: [read]}]
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+        - name: cursor
+          in: query
+          schema: {$ref: '#/components/schemas/Cursor'}
+      responses:
+        '200':
+          description: Usá nextCursor como cursor. Si falta, llegaste al final.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Summary'}}
+                  nextCursor: {$ref: '#/components/schemas/Cursor'}
+              example:
+                items: [{id: d_7Ksx9, network: testnet, status: processing, seal: seal-unconfirmed, resultAvailable: false, recorded: false}]
+                nextCursor: p_F5x
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/draws/{id}:
+    get:
+      operationId: getDraw
+      summary: Leer el estado sin cambiarlo ni revelar puestos
+      security: [{bearer: [read]}]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Estado actual. Seguí consultando este ID si la red no confirma el envío.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Draw'}
+              example: {id: d_7Ksx9, network: testnet, status: processing, seal: confirmed, resultAvailable: true, recorded: false, round: 12345678, viewerUrl: 'https://viewer.example.invalid/d_7Ksx9'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/draws/{id}/result:
+    get:
+      operationId: getDrawResult
+      summary: Leer los puestos definitivos tras la revelación
+      security: [{bearer: [read]}]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: El registro puede seguir pendiente. Las personas y su orden ya no cambian.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, round, winners, alternates, recorded]
+                properties:
+                  id: {$ref: '#/components/schemas/Id'}
+                  round: {type: integer, minimum: 1}
+                  winners: {type: array, minItems: 1, maxItems: 32, items: {$ref: '#/components/schemas/Winner'}}
+                  alternates: {type: array, maxItems: 31, items: {$ref: '#/components/schemas/Winner'}}
+                  recorded: {type: boolean}
+              example:
+                id: d_7Ksx9
+                round: 12345678
+                winners: [{place: 1, name: P08}, {place: 2, name: P03}]
+                alternates: [{place: 1, name: P17}]
+                recorded: false
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/NotReady'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/draws/{id}/receipt:
+    get:
+      operationId: getDrawReceipt
+      summary: Obtener la prueba completa con la lista, no un resumen
+      security: [{bearer: [receipt]}]
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '200':
+          description: Sólo tras la revelación. Quien tenga el comprobante podrá leer la lista y verificar por su cuenta.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Receipt'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/Missing'}
+        '409': {$ref: '#/components/responses/NotReady'}
+        '429': {$ref: '#/components/responses/Limited'}
+  /v1/verifications:
+    post:
+      operationId: verifyReceipt
+      summary: Comprobar una prueba de Testnet o Mainnet sin volver a sortear
+      description: Enviar el fragmento en el cuerpo también envía la lista al servicio. Para conservarla local, verificá directamente con el SDK.
+      security: [{bearer: [verify]}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Receipt'}
+      responses:
+        '200':
+          description: Veredicto independiente del estado del pedido. No acredita la integridad del padrón ni la entrega del premio.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Verification'}
+              examples:
+                verified: {value: {status: valid, warnings: [earlier-draw]}}
+                offline: {value: {status: unreachable, warnings: []}}
+                altered: {value: {status: invalid, problems: [list-changed], warnings: []}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '429': {$ref: '#/components/responses/Limited'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: |
+        Credencial de servidor restringida al proyecto, entorno y permisos indicados
+        en cada operación. El ID no autoriza. Nunca pongas credenciales privadas en
+        HTML ni envíes claves de billetera. En el navegador usá el SDK directo o
+        autorización delegada. Un invitado sólo recibe acceso breve a su visor.
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Id'}
+  headers:
+    Wait:
+      description: Segundos mínimos hasta la próxima consulta o reintento.
+      required: true
+      schema: {type: integer, minimum: 1}
+      example: 5
+  schemas:
+    Key: {type: string, pattern: '^[A-Za-z0-9_-]{1,64}$'}
+    Cursor: {type: string, minLength: 1, maxLength: 512}
+    Id:
+      description: ID externo opaco y estable dentro del proyecto y entorno. No es el número del contrato, la huella ni la campaña.
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+    Game:
+      type: object
+      required: [id, available, maxEntries]
+      properties:
+        id: {$ref: '#/components/schemas/Key'}
+        available: {type: boolean}
+        maxEntries: {type: integer, minimum: 2, maximum: 5000}
+        recommended: {type: boolean}
+    Name:
+      type: string
+      anyOf:
+        - {minLength: 2}
+        - {pattern: "[\U00010000-\U0010FFFF]"} # Un solo carácter suplementario ocupa dos unidades UTF-16.
+      description: |
+        Nombre o código de 2 a 120 caracteres (unidades UTF-16 tras limpiar y normalizar
+        a NFC, no puntos de código del texto recibido). No uses sufijos como (1/3).
+    Person:
+      oneOf:
+        - {$ref: '#/components/schemas/Name'}
+        - type: object
+          additionalProperties: false
+          required: [name]
+          properties:
+            name: {$ref: '#/components/schemas/Name'}
+            entries: {type: integer, minimum: 1, maximum: 10, default: 1}
+    ReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [what, people]
+      description: &rules |
+        El esquema comprueba la forma. La revisión del SDK es obligatoria además
+        para normalización, sumas, repetidos, puestos disponibles y bytes finales.
+        Hasta 32 puestos entre ganadores y suplentes, sin superar las personas
+        distintas. Con varias entradas por persona sólo se admite un ganador sin
+        suplentes, salvo con sameCanWinTwice, que permite hasta tantas personas
+        ganadoras como entradas (una persona puede ocupar varios puestos).
+        Con order se ordena a todos, una entrada por persona y sin suplentes.
+      properties:
+        what: &what
+          type: string
+          minLength: 1
+          description: Texto público no vacío tras NFC, recorte y unificación de espacios. Máximo 160 bytes UTF-8 incluyendo la regla automática de suplentes o el prefijo Turnos o Turns si falta. No escribas la regla al final.
+        people: &people
+          type: array
+          minItems: 2
+          maxItems: 5000
+          items: {$ref: '#/components/schemas/Person'}
+          description: Al menos dos personas distintas. Hasta 5000 filas y 5000 entradas totales después de resolver repetidos.
+        repeated: &repeated
+          type: string
+          enum: [error, once, add]
+          default: error
+          description: Se detectan variantes de mayúsculas, tildes, espacios y signos. error rechaza, once conserva la menor cantidad y add suma sin pasar de 10. Los adornos ambiguos se rechazan siempre.
+        winners: &winners {type: integer, minimum: 1, maximum: 32}
+        alternates: &alternates {type: integer, minimum: 0, maximum: 31, default: 0}
+        order: &order {type: boolean, default: false}
+        sameCanWinTwice: &sameCanWinTwice {type: boolean, default: false}
+        language: &language {type: string, enum: [es, en], default: en}
+        game: &game
+          type: string
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: ID disponible y compatible del catálogo. Si se omite no se pide presentación. El juego no decide el resultado.
+      allOf: &combinations
+        - if: {required: [order], properties: {order: {const: true}}}
+          then:
+            properties: {winners: {not: {}}, alternates: {const: 0}, sameCanWinTwice: {const: false}}
+          # La lista cerrada de campos la define cada pedido, no esta condición.
+          else: {required: [winners], properties: {winners: {type: integer}}, additionalProperties: true}
+        - if: {required: [sameCanWinTwice], properties: {sameCanWinTwice: {const: true}}}
+          then: {properties: {alternates: {const: 0}}}
+          else:
+            if:
+              properties:
+                people: {contains: {type: object, required: [entries], properties: {entries: {minimum: 2}}}}
+                repeated: {not: {const: once}}
+            then: {properties: {winners: {const: 1}, alternates: {const: 0}, order: {const: false}}}
+    CreateRequest:
+      type: object
+      additionalProperties: false
+      description: *rules
+      required: [campaign, edition, what, people]
+      properties:
+        campaign: {$ref: '#/components/schemas/Key'}
+        edition: {$ref: '#/components/schemas/Key'}
+        what: *what
+        people: *people
+        repeated: *repeated
+        winners: *winners
+        alternates: *alternates
+        order: *order
+        sameCanWinTwice: *sameCanWinTwice
+        language: *language
+        game: *game
+      allOf: *combinations
+    Summary:
+      type: object
+      required: &stateFields [id, network, status, seal, resultAvailable, recorded]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        network: &network {type: string, const: testnet}
+        status: &status
+          type: string
+          enum: [accepted, processing, completed, failed]
+          description: Estado del trabajo, no de la prueba. failed indica falla definitiva del trabajo, no invalida un resultado ya determinado.
+        seal: &seal
+          type: string
+          enum: [pending, seal-unconfirmed, confirmed, rejected]
+          description: seal-unconfirmed significa envío sin confirmación. Consultá el mismo ID, no pidas otro sello.
+        resultAvailable: {type: boolean}
+        recorded: &recorded {type: boolean, description: Sólo true cuando la red confirma el registro del resultado.}
+      allOf: &stateRules
+        - not: {properties: {recorded: {const: true}, resultAvailable: {const: false}}}
+        - not: {properties: {resultAvailable: {const: true}, seal: {not: {const: confirmed}}}}
+    Draw:
+      type: object
+      required: *stateFields
+      allOf: *stateRules
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        network: *network
+        status: *status
+        seal: *seal
+        resultAvailable: {type: boolean}
+        recorded: *recorded
+        contract: {type: string, pattern: '^C[A-Z2-7]{55}$', description: Contrato de Stellar cuando se conoce.}
+        transaction: {type: string, pattern: '^[a-f0-9]{64}$', description: Huella del envío del sello si se conoce. No acredita confirmación.}
+        round: {type: integer, minimum: 1, description: Ronda de quicknet cuando se conoce.}
+        viewerUrl: {type: string, format: uri, pattern: '^https://', description: Sólo con sello confirmado y juego solicitado para quien tenga permiso adicional share. No concede administración.}
+      not:
+        required: [viewerUrl]
+        properties: {viewerUrl: {type: string}, seal: {not: {const: confirmed}}}
+    Winner:
+      type: object
+      required: [place, name]
+      properties:
+        place: {type: integer, minimum: 1, maximum: 32, description: Posición desde 1 dentro de cada grupo.}
+        name: {$ref: '#/components/schemas/Name'}
+    Receipt:
+      type: object
+      additionalProperties: false
+      required: [receipt]
+      properties:
+        receipt:
+          type: string
+          maxLength: 8000000
+          pattern: '^[rz][A-Za-z0-9_-]+$'
+          description: |
+            Fragmento v2 completo posterior a # sin el signo. Base64url sin relleno
+            con prefijo r (JSON) o z (deflate-raw), máximo 8 000 000 bytes al abrir.
+            No se descargan URLs. Para enlaces cortos abrí el enlace en el navegador
+            y copiá el fragmento completo. No admite eventos v3.
+    Verification:
+      type: object
+      required: [status, warnings]
+      properties:
+        status:
+          type: string
+          enum: [valid, pending, not-sealed, not-found, unreachable, invalid]
+          description: |
+            valid coincide con la red. pending tiene sello correcto pero falta registro.
+            not-sealed sólo cierra la matemática. not-found no tiene respaldo recuperable.
+            unreachable significa red sin respuesta, no invalidez. invalid indica discrepancia.
+        problems: {type: array, items: {type: string}, description: Códigos de discrepancias si las hay.}
+        warnings: {type: array, items: {type: string}, description: earlier-draw avisa de otra aparición de la lista sin cambiar el veredicto. Códigos nuevos pueden impedir detectarla.}
+    Problem:
+      type: object
+      additionalProperties: false
+      description: RFC 9457. Usá code para decidir, no el título. Nunca incluye el cuerpo, nombres, enlaces privados ni credenciales.
+      required: [type, status, title, code, fix, retryable, requestId]
+      properties:
+        type: {type: string, format: uri}
+        status: {type: integer, minimum: 400, maximum: 599}
+        title: {type: string, minLength: 1}
+        code: {type: string, pattern: '^[a-z][a-z0-9-]*$'}
+        fix: {type: string, minLength: 1}
+        retryable: {type: boolean, description: Permite repetir el mismo pedido sin cambiar la clave.}
+        requestId: {$ref: '#/components/schemas/Key'}
+  responses:
+    BadRequest:
+      description: bad-request por JSON, parámetros o cabeceras incorrectos.
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Unauthorized:
+      description: unauthorized por credencial ausente, inválida o vencida.
+      headers:
+        WWW-Authenticate: {required: true, schema: {type: string, const: Bearer}}
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Forbidden:
+      description: forbidden si falta el permiso de la operación.
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Missing:
+      description: draw-not-found si no existe en el proyecto y entorno autorizados.
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    NotReady:
+      description: not-ready antes de la revelación. Consultá el estado por ID.
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    TooLarge:
+      description: payload-too-large si se excede el presupuesto del cuerpo o del fragmento abierto.
+      content:
+        application/problem+json: {schema: {$ref: '#/components/schemas/Problem'}}
+    Invalid:
+      description: Regla inválida (por ejemplo entries-invalid, winners-invalid o what-invalid), juego incompatible (game-invalid) o comprobante ilegible o no admitido (receipt-unreadable).
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'urn:tinkazo:entries-invalid', status: 422, title: Cantidad de entradas inválida, code: entries-invalid, fix: Usá un entero entre 1 y 10 por persona., retryable: false, requestId: r_X13}
+    Limited:
+      description: rate-limited al superar la frecuencia o concurrencia permitida por proyecto y entorno.
+      headers:
+        Retry-After: {$ref: '#/components/headers/Wait'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          example: {type: 'urn:tinkazo:rate-limited', status: 429, title: Demasiados pedidos, code: rate-limited, fix: Esperá el plazo indicado., retryable: true, requestId: r_X14}

@@ -315,6 +315,8 @@ function fueraAlT3(p: PlanFinal, soloLaGanadora = false): boolean {
 
 /** Desde cuántos segundos antes de la meta la ganadora deja de ser una más: una de las cuatro de adelante. */
 export const ANTES_DEL_CRUCE = 3;
+/** Y cuándo ya se ve quién la cruza: un momento antes de tocar la cinta. */
+const ANTES_DE_TOCARLA = 0.3;
 
 /**
  * Las salidas de la carrera, en orden, con quiénes siguen después de cada una: cada tanda desde que empieza (las que pasan
@@ -999,10 +1001,8 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   // A tres segundos de la meta la ganadora es una de las cuatro de adelante, y antes una más (la marcha pareja,
   // `docs/juegos/carrera.md`): el celular de quien mira no pasa de ahí sin saber que la sala ya pasó. Con tantos premios
   // como finalistas, quienes llegan a la recta son quienes ganan: la salida que deja solo a ellas ya los nombra.
-  const decisivo = momentoDecisivo(
-    tCrown - ANTES_DEL_CRUCE,
-    primeraQueDejaSoloPremiados(salidasDeLaCarrera(n, tandas, tiempos.echadas), new Set(ctx.ganadores), n),
-  );
+  const quedanSolas = primeraQueDejaSoloPremiados(salidasDeLaCarrera(n, tandas, tiempos.echadas), new Set(ctx.ganadores), n);
+  const decisivo = momentoDecisivo(tCrown - ANTES_DEL_CRUCE, quedanSolas);
 
   const premiadas = ctx.ganadores.filter((g) => lanes.includes(g)), horasFoto = horasDeLaFoto(premiadas.length, n);
   const datos: Datos = {
@@ -1014,6 +1014,8 @@ export function planCarrera(ctx: Contexto, op: OpcionesCarrera = {}): Plan<Datos
   return {
     duracion: tCrown,
     decisivo,
+    // Con el hocico a un paso de la cinta ya se sabe: la foto de llegada, que la enciende, viene después.
+    seVe: Math.min(tCrown - ANTES_DE_TOCARLA, quedanSolas),
     arco,
     sentido: "derecha",
     normal: normalDe(n),

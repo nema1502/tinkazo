@@ -106,7 +106,9 @@ describe("sin la bandera no se baja nada de la v3", () => {
       .filter((x) => x.endsWith(".html"))
       .flatMap((x) => [...readFileSync(join(raiz, x), "utf8").matchAll(/\bsrc="\/(src\/[^"]+\.ts)"/g)].map((m) => join(raiz, m[1] ?? "")));
     const vistos = new Set<string>();
-    const faltan = [...new Set(entradas)];
+    expect(entradas).toContain(join(raiz, "src/entrada-portada.ts"));
+    // Incluye el grafo diferido que se abre en una dirección directa.
+    const faltan = [...new Set([...entradas, join(raiz, "src/main.ts")])];
     for (let ruta = faltan.pop(); ruta !== undefined; ruta = faltan.pop()) {
       if (vistos.has(ruta)) continue;
       vistos.add(ruta);

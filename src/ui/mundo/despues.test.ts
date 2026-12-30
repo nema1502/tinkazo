@@ -63,6 +63,8 @@ async function armar(): Promise<typeof import("../../state")> {
   const momentos = await import("../momentos/momentos");
   momentos.montarMomentos();
   const mundo = await import("./mundo");
+  // Como en la página (`main.ts`), lo que se suma al sellar ya se pidió con el lugar. Acá se lo espera entero, sin tope: la máquina puede ir lenta.
+  await (await import("./al-llegar")).bajarLoDeAlSellar();
   mundo.montarMundo(acciones);
   soltar = [() => mundo.desmontarMundo(), () => momentos.desmontarMomentos()];
   return import("../../state");
@@ -973,6 +975,7 @@ describe("al cerrar lo que tapaba la página", () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
     await armar();
     (await import("../show/show")).montarElShow();
+    await (await import("../show/varios")).bajarLoDeVarios();
     await hasta(() => expect(tecla()).toBe("Otro sorteo"));
     $("sec-draw").style.display = "none";
     $("mundo-lado-todos").click();
@@ -1011,6 +1014,7 @@ describe("al cerrar lo que tapaba la página", () => {
       guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
       await armar();
       (await import("../show/show")).montarElShow();
+      await (await import("../show/varios")).bajarLoDeVarios();
       await hasta(() => expect(tecla()).toBe("Otro sorteo"));
       const { T } = await import("../../i18n"), aviso = (): HTMLElement | null => document.getElementById("compartir-aviso");
       // Lo que hace `main.ts` con el botón de siempre.
@@ -1197,6 +1201,49 @@ describe("si la escena de quien ganó no está", () => {
   }));
 });
 
+describe("si la escena está y no bajó lo de varios ganadores", () => {
+  const enGrande = (): string[] => [...document.querySelectorAll(".pantalla:not(.sg) .pantalla-nombre")].map((n) => n.textContent ?? "");
+  const vivo = (): boolean => document.body.hasAttribute("data-mundo-vivo") && document.body.dataset.mundo === "1";
+  /** `varios` y `pantalla`: lo que contesta la red al pedir cada parte. */
+  async function conTres(varios: () => Promise<object>, f: () => Promise<void>, pantalla?: () => Promise<object>): Promise<void> {
+    vi.doMock("../show/varios-juntos", varios);
+    if (pantalla) vi.doMock("../pantalla", pantalla);
+    vi.spyOn(console, "warn").mockReturnValue(undefined);
+    try {
+      guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 3 } });
+      await armar();
+      void (await import("../show/show")).montarElShow();
+      await hasta(() => expect(tecla()).toBe("Otro sorteo"));
+      await f();
+    } finally {
+      vi.doUnmock("../show/varios-juntos");
+      vi.doUnmock("../pantalla");
+    }
+  }
+  const cortada = (): Promise<object> => Promise.reject(new Error("sin red"));
+
+  it("Ver a todos los muestra en el resultado en grande de siempre, y el lugar no se desarma", () => conTres(cortada, async () => {
+    const escena = $("mundo-escena");
+    $("mundo-lado-todos").click();
+    await hasta(() => expect(enGrande()).toHaveLength(3));
+    for (const [i, quien] of [PRIMERO, SEGUNDO, TERCERO].entries()) expect(enGrande()[i]).toContain(quien);
+    expect([vivo(), $("mundo-escena") === escena]).toEqual([true, true]);
+  }));
+
+  it("si no contesta nunca, igual: pasado el tope van en el de siempre", () => conTres(() => new Promise(() => undefined), async () => {
+    acortar((await import("./despues")).TOPE_DE_LA_ESCENA_MS);
+    $("mundo-lado-todos").click();
+    await hasta(() => expect(enGrande()).toHaveLength(3));
+    expect(vivo()).toBe(true);
+  }));
+
+  it("si tampoco baja el de siempre, el mismo botón dice que se pruebe de nuevo", () => conTres(cortada, async () => {
+    $("mundo-lado-todos").click();
+    await hasta(() => expect(alLado()[0]).toBe("Probar de nuevo"));
+    expect([vivo(), $("sig-aviso").textContent, tecla()]).toEqual([true, "Probar de nuevo", "Otro sorteo"]);
+  }, cortada));
+});
+
 describe("al recargar con premios por salir", () => {
   it("la escena de quien ganó baja igual: en esta página todavía no empezó ningún juego", async () => {
     guardar({ sello: sello(), firma: quicknet.signature, drawn: { revelados: 1 } });
@@ -1296,6 +1343,7 @@ describe("lo que se ofrece después", () => {
 
   it("si se toca en la escena de quien ganó, la pregunta abre la ventana del modo: en la página nadie la vería", () => conOficial(async () => {
     (await import("../show/show")).montarElShow();
+    await (await import("../show/varios")).bajarLoDeVarios();
     $("mundo-lado-todos").click();
     expect($("btn-pasar-oficial").closest(".sg")).not.toBeNull();
     $("btn-pasar-oficial").click();

@@ -777,24 +777,29 @@ describe("las pruebas sobre rondas de verdad", () => {
 describe("el relator de la final no delata (lo que midió el auditor de delatores)", () => {
   // Con 1.500 rondas el relator viejo daba: el último nombrado gana 1,5 a 1,8 veces lo que toca (p de 2e-11 a menos de 1e-12),
   // los nombrados 1,48 veces con 200 y el primero que nombran 0,68 veces. Acá, con menos rondas, alcanza para ver eso.
-  const juntar = (n, rondas) => {
+  // Las rondas van de a cincuenta: con 200 personas cada plan de la recta prueba hasta 160 arreglos, y las cuatrocientas juntas, en una
+  // máquina ocupada, pasaban del tope de una prueba.
+  const DE_A = 50;
+  describe.each([[200, 400], [18, 300]])("con %i personas", (n, rondas) => {
     const fams = {};
-    for (let i = 1; i <= rondas; i++) {
-      const { o } = ronda(n, i);
-      for (const [s, reglas] of Object.entries(o.senales)) if (/^(nombra-|drama)/.test(s)) for (const [r, obs] of Object.entries(reglas)) ((fams[s] ??= {})[r] ??= []).push(obs);
-    }
-    return fams;
-  };
+    let jugadas = 0;
+    it.each(Array.from({ length: rondas / DE_A }, (_, i) => [i * DE_A + 1, (i + 1) * DE_A]))("se corren las rondas %i a %i", (primera, ultima) => {
+      for (let i = primera; i <= ultima; i++) {
+        const { o } = ronda(n, i);
+        for (const [s, reglas] of Object.entries(o.senales)) if (/^(nombra-|drama)/.test(s)) for (const [r, obs] of Object.entries(reglas)) ((fams[s] ??= {})[r] ??= []).push(obs);
+        jugadas++;
+      }
+    });
 
-  it.each([[200, 400], [18, 300]])("con %i personas, ninguna señal del relator sale de la casualidad (%i rondas)", (n, rondas) => {
-    const fams = juntar(n, rondas);
-    expect(Object.keys(fams).sort()).toEqual(["drama", "nombra-mas", "nombra-primero", "nombra-ultimo"]);
-    for (const [senal, fam] of Object.entries(fams)) {
-      const ev = evaluarSenal(fam, { tamano: false });
-      expect(ev.veredicto, `${senal} ${JSON.stringify(ev.mejor && { regla: ev.mejor.nombre, tasa: ev.mejor.tasa, azar: ev.mejor.azar, p: ev.p })}`).not.toBe("delator");
-    }
-  // Con 200 personas y 400 rondas, cada plan de la recta prueba hasta 160 arreglos: le hace falta más que los 30 s por defecto cuando la máquina está cargada.
-  }, 150_000);
+    it(`ninguna señal del relator sale de la casualidad (${rondas} rondas)`, () => {
+      expect(jugadas).toBe(rondas);
+      expect(Object.keys(fams).sort()).toEqual(["drama", "nombra-mas", "nombra-primero", "nombra-ultimo"]);
+      for (const [senal, fam] of Object.entries(fams)) {
+        const ev = evaluarSenal(fam, { tamano: false });
+        expect(ev.veredicto, `${senal} ${JSON.stringify(ev.mejor && { regla: ev.mejor.nombre, tasa: ev.mejor.tasa, azar: ev.mejor.azar, p: ev.p })}`).not.toBe("delator");
+      }
+    });
+  });
 });
 
 describe("el auditor corre solo, sin navegador", () => {

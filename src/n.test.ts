@@ -64,6 +64,12 @@ describe("una dirección con nombre", () => {
     expect(idas).toEqual(["/participar.html?c=cafe-k7m2&s=aB3dE6gH&p=Zx8Qw2Er5Ty1&lang=en#clave"]);
   });
 
+  it("si lleva a un comprobante, conserva que es de una parte del evento", async () => {
+    h.abrir.mockResolvedValue({ ruta: "/verificar.html?parte=1#zABC" });
+    await abrirEn("/devfest");
+    expect(idas).toEqual(["/verificar.html?parte=1&o=short#zABC"]);
+  });
+
   it("con barra al final o con mayúsculas es la misma que sin ellas", async () => {
     for (const x of ["/Mi-Evento", "/mi-evento/", "/Mi-Evento/", "/MI-EVENTO/"]) {
       h.nombre.mockClear();

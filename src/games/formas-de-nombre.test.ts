@@ -159,9 +159,10 @@ describe("siempre", () => {
     const base = NOMBRES_DIFICILES.map(([nm]) => nm);
     const lista = Array.from({ length: 2000 }, (_, i) => (i < 40 ? base[i]! : `${base[i % 40]} ${String.fromCharCode(65 + (i % 23))}${"abcdefghij"[Math.floor(i / 40) % 10]}`));
     formasDeNombres(lista.slice(0, 200));
-    const t0 = performance.now();
+    // Lo que trabajó el procesador en esto, y no lo que pasó en el reloj: con la máquina ocupada el reloj cuenta también lo de los demás.
+    const antes = process.cpuUsage();
     formasDeNombres(lista);
-    expect(performance.now() - t0).toBeLessThan(250);
+    expect(process.cpuUsage(antes).user / 1000).toBeLessThan(250);
   });
   it("el módulo no importa nada", () => {
     expect(readFileSync(new URL("./formas-de-nombre.ts", import.meta.url), "utf8")).not.toMatch(/^import /mu);

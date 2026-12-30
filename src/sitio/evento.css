@@ -89,3 +89,11 @@
 /* El sorteo que falta en la noche: su signo va en el cuadro de la línea. Escrito delante de la frase es de la cara de antes (noche.css). */
 .ev-noche .check.falta::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3.6'%3E%3Cpath d='M12 4v10M12 16.600v3.600'/%3E%3C/svg%3E"); }
 .ev-noche .check.falta b::before { content: none; }
+
+@media print {
+  .s-barra, .s-ev-gente, .s-ev::after { display: none !important; }
+  .s-camino, .ev-sorteo { display: block; }
+  .ev-sorteo { break-inside: avoid; border-top: 1px solid; border-radius: 0; }
+  .ev-sorteo > .ev-gana { font-size: 18pt; margin-right: 58px; }
+  .ev-sorteo .entity { font-size: 10pt; }
+}

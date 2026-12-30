@@ -44,7 +44,13 @@ const gano = (): string => `${rayos()}${papelitos(12)}${conPremio("Nora Flores",
 /** La llama festeja detrás de la gente, al final. Pide su imagen al acercarse (`llama-al-acercarse.ts`), y mientras tanto se ve su silueta. */
 const llamaQueFesteja = (): string => svgDeLlama("festeja", "grande").replace(/<image href="\/llama\/([a-z-]+)\.webp\?v=([0-9a-f]+)"/, '<image data-llama="$1" data-v="$2"');
 
-const juego = (t: Textos, [id, k]: readonly [string, string]): string => `<a href="/?demo=${id}">${fotoDelMundo(id)}${tx(t, "span", k)}</a>`;
+// Las columnas de .s-juegos: desde 760 la primera tarjeta ocupa dos, y desde 1100 la grilla comparte la fila con el texto.
+const juego = (t: Textos, [id, k]: readonly [string, string], i: number): string => {
+  const grilla = "(min(100vw, 1200px) - 138px) * 13 / 23";
+  const columna = (total: string): string => i === 0 ? `calc((${total} * 2 - 12px) / 3)` : `calc((${total} - 24px) / 3)`;
+  const ancho = `(min-width: 1100px) ${columna(grilla)}, (min-width: 760px) ${columna("(100vw - 36px)")}, (max-width: 289px) calc(100vw - 36px), calc(50vw - 24px)`;
+  return `<a href="/?demo=${id}">${fotoDelMundo(id, { ancho })}${tx(t, "span", k)}</a>`;
+};
 
 export function portada(html: string, c: Contexto): string {
   const { t } = c;
@@ -65,7 +71,7 @@ export function portada(html: string, c: Contexto): string {
       <div class="s-escenario">
         ${gente([8, 9, 8])}
         ${entrar(t)}
-        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a>${tx(t, "a", "sVerEjemplo", "s-boton s-ejemplo", ' href="/?demo=race"')}</p>
+        <p class="hero-empresa"><a class="s-boton s-soy-hero" href="/crear-campana.html" data-campana-enlace>${PUESTITO_DE_PAGINA}${tx(t, "span", "sSoyEmpresa")}</a></p>
         ${terminos(t)}
         ${hechoConStellar(t, "", false)}
       </div>
@@ -73,7 +79,7 @@ export function portada(html: string, c: Contexto): string {
   </section>
   <div class="s-pasos">
     ${paso("s-con-qr", `${tx(t, "h2", "sQrT", "s-titulo")}${tx(t, "p", "sQrB")}${tx(t, "button", "ctaStand", "s-boton", ' type="button" data-entrar-stand')}`, `<div class="s-marco">${qr(t)}${gente([7, 6])}</div>`)}
-    <section class="s-paso s-mundos" id="juegos"><div class="s-asoma">${tx(t, "h2", "sMundoT", "s-titulo")}${tx(t, "p", "sMundoB")}</div><div class="s-asoma" style="--i:1"><div class="s-juegos">${JUEGOS.map((j) => juego(t, j)).join("")}</div><div class="s-botones">${aLaRuleta(t)}${aLaCarrera(t)}</div></div></section>
+    <section class="s-paso s-mundos" id="juegos"><div class="s-asoma">${tx(t, "h2", "sMundoT", "s-titulo")}${tx(t, "p", "sMundoB")}</div><div class="s-asoma" style="--i:1"><div class="s-juegos">${JUEGOS.map((j, i) => juego(t, j, i)).join("")}</div><div class="s-botones">${aLaRuleta(t)}${aLaCarrera(t)}</div></div></section>
     ${paso("s-a-la-vez", `${tx(t, "h2", "sTodosT", "s-titulo")}${tx(t, "p", "sTodosB")}${tx(t, "button", "ctaEnsayo", "s-boton", ' type="button" data-entrar-ensayo')}`, `<div class="s-pantallas" aria-hidden="true"><div class="s-tele">${gano()}</div><div class="s-celu">${gano()}</div></div>`)}
   </div>
   <section class="s-justo" id="confiar">${estrellas()}
@@ -119,5 +125,5 @@ export function portada(html: string, c: Contexto): string {
     .replace(enMas, () => soyEmpresaEnMas(t))
     .replace('<nav class="topnav"', () => `${soyEmpresa(t)}\n    <nav class="topnav"`)
     .replace(/<footer>[\s\S]*?<\/footer>/, () => pie(t, "inicio"))
-    .replace('<script type="module" src="/src/main.ts"></script>', '<script type="module" src="/src/sitio/portada.ts"></script>\n<script type="module" src="/src/main.ts"></script>');
+    .replace('<script type="module" src="/src/entrada-portada.ts"></script>', '<script type="module" src="/src/sitio/portada.ts"></script>\n$&');
 }

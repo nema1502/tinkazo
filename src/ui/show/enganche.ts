@@ -66,6 +66,8 @@ export interface PantallaDelShow {
   noEstaba(quienes: { nombres: readonly string[]; premio: string } | null): void;
   /** El resultado de un Amigo secreto: la lista de personas con su enlace, sin decir a quién le toca quién. */
   amigo(volverA: HTMLButtonElement): boolean;
+  /** Si para ver a todos juntos falta algo por bajar, lo baja (`varios.ts`). Termina también si no llegó. */
+  loQueFalta?(): Promise<void>;
 }
 
 /** La lista del show que viene, si ya se sabe. */
@@ -92,17 +94,11 @@ export const esQuienMira = (persona: string): boolean => quienMira() === persona
 const MIRAR_MS = 400;
 const OTRA_VEZ_MS = [4_000, 20_000] as const;
 
-let entrePremios = false;
-/**
- * En el celular de quien mira, la pantalla nueva se puede anotar también entre un premio y otro: ahí nadie está sorteando, y sin esto
- * quien entró con el sorteo empezado seguiría con la de siempre hasta el final. Con un juego a la vista, nunca.
- */
-export function anotarEntrePremios(): void {
-  entrePremios = true;
-}
+/** Ahora no se baja ni se anota nada del show: hay un sorteo a la vista. */
+export const hayQueEsperar = (): boolean => enPlenoSorteo();
 
 async function conCalma(): Promise<void> {
-  while (enPlenoSorteo(!entrePremios)) await new Promise((listo) => setTimeout(listo, MIRAR_MS));
+  while (hayQueEsperar()) await new Promise((listo) => setTimeout(listo, MIRAR_MS));
 }
 
 async function bajar(vez = 0): Promise<void> {

@@ -1,3 +1,4 @@
+import { mantenerDespierta, soltarDespierta } from "../../ui/despierta";
 import "../../premios-vivos/premios-vivos.css";
 import "./pantalla.css";
 import { nombresDeLosEquipos, paraMostrar } from "../../equipos/etiquetas";
@@ -131,8 +132,8 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   if (cerrarLaDeAntes || yaSeTocoSortear() || yaSaleElSorteo()) return;
   const igual = mismoSorteo();
   const abrio = desde ?? (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null);
-  const laLista = op.lista ? crearLaLista() : null;
   const fuera = new AbortController(), en = { signal: fuera.signal };
+  const laLista = op.lista ? crearLaLista(fuera.signal) : null;
   const capa = nodo("div", "vp");
   capa.setAttribute("role", "dialog");
   capa.setAttribute("aria-modal", "true");
@@ -479,6 +480,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
   const cerrar = (): void => {
     if (!cerrarLaDeAntes) return;
     cerrarLaDeAntes = null;
+    soltarDespierta("pantalla-mundo");
     clearTimeout(relojQuieta);
     clearTimeout(relojDelDicho);
     clearTimeout(relojDeLaPregunta);
@@ -580,6 +582,7 @@ export async function abrirPantalla(desde: HTMLElement | null = null, op: { list
     if (fuera.signal.aborted) return;
     if (!igual() || yaSaleElSorteo()) return cerrar();
     document.body.append(capa);
+    mantenerDespierta("pantalla-mundo");
     abierta = true;
     const hash = app.frozen?.listHash ?? bytesToHex(listHash(parseNames())), logo = piezaEnGrande("lista", () => undefined, { logo: logoDeLaLista(hash) });
     if (logo) arriba.prepend(logo);

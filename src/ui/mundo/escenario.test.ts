@@ -174,6 +174,16 @@ describe("la foto del fondo es la que le sirve a esta pantalla", () => {
       expect(pide(juego, "parado", { ahorroDeDatos: false, ...x })).toEqual([`/juegos/portada/${juego}.webp`, `/juegos/portada/${juego}-light.webp`]);
   });
 
+  it.each(["", "?v=12345678"])("reutiliza una sola dirección de la tarjeta con dos tamaños %s", (marca) => {
+    const portada = document.createElement("picture");
+    const fuente = (tema: string) =>
+      `<source srcset="/mundos/sapo${tema}.webp${marca} 800w, /mundos/sapo-chica${tema}.webp${marca} 400w">`;
+    portada.innerHTML = `${fuente("-light")}${fuente("")}<img src="/mundos/sapo.webp${marca}" alt="">`;
+    document.body.prepend(portada);
+    expect(pide("sapo", "parado")).toEqual([`/mundos/sapo.webp${marca}`, `/mundos/sapo-light.webp${marca}`]);
+    portada.remove();
+  });
+
   it("si la portada ya la pidió, la misma dirección con su marca: no baja otra vez", () => {
     const portada = document.createElement("picture");
     portada.innerHTML = '<source srcset="/mundos/race-alto-light.webp?v=0a1b2c3d" media="(max-width: 760px)" /><source srcset="/mundos/race-alto.webp?v=4e5f6a7b" /><img src="/mundos/race-ancho.webp?v=8c9d0e1f" alt="" />';

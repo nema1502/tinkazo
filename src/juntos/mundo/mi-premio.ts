@@ -1,0 +1,230 @@
+import { t } from "../../i18n";
+import { nombreDePersona } from "../../participaciones";
+import type { Clave } from "../../personajes/clave";
+import { quienEsQuien } from "../../quien-es-quien";
+import { loQueSeLleva } from "../../ui/lugares-de-meta";
+import { boton, nodo } from "../../ui/mundo/piezas";
+import { ts } from "../../ui/show/textos";
+import { marcaDeQuitado, MAX_SALIERON, type Pizarra } from "../pizarra";
+import { olvidarQueSalio, recordado } from "../soy";
+import { dudaDe, queHacer, sinNumero } from "../tocayos";
+import { pintarAQuienGano, premioDe, type LoQueSalio } from "./gano";
+
+/**
+ * Lo que ganó quien mira, a mano toda la noche (#593). La fiesta queda hasta que la persona la cierra o empieza otro sorteo, y después
+ * una marca chica arriba la recuerda y la vuelve a abrir. También la abre quien se busca tarde y descubre que ya había salido, aunque la
+ * sala ya lo haya sacado de la lista que sigue.
+ *
+ * Sale solo de lo que este celular ya mostró. Si se recargó la página queda el nombre y el premio, sin la escena.
+ *
+ * Que el premio sea suyo no se da por hecho si en esa lista hay varias personas con ese nombre, ni si el nombre salió en una lista anterior
+ * antes de que lo eligiera y también está en la de ahora: ahí se le pide que lo pregunte (`queHacer`).
+ *
+ * Si un premio es de quien mira lo dice una sola función, `suyos`, y la usan la ventana, la marca, la fiesta con sus botones y el pie.
+ */
+export interface Gano {
+  readonly nombre: string;
+  readonly premio: string;
+  /** El resultado de donde sale y su lugar en él. Sin él, la página se recargó. */
+  readonly de: { readonly s: LoQueSalio; readonly k: number; readonly red: string | undefined } | null;
+  /** Por qué hay que preguntar si es suyo (`Recuerdo.duda`), o cero. */
+  readonly duda: number;
+  /** La ronda de ese sorteo. */
+  readonly ronda?: number | undefined;
+}
+
+export interface MiPremio {
+  /**
+   * Un resultado que ya se ve acá, o uno anterior que se averiguó después. El mismo, por su ronda, reemplaza al de antes: con un premio más, o sin quien no estaba. `era`: el nombre
+   * elegido cuando salió, si no es el de ahora. Devuelve cómo quedó anotado.
+   */
+  anotar: (s: LoQueSalio, red: string | undefined, era?: string | null) => LoQueSalio;
+  /** Acaba de elegir su nombre: lo que ya salió de la lista en la que se encontró es suyo, aunque después la lista cambie. */
+  seEligio: () => void;
+  /**
+   * A quiénes la sala marcó como que no están (`Pizarra.r` y `v`), y los premios que ya se sortean de nuevo (`f`). No son suyos, se hayan visto
+   * acá o hayan quedado anotados. Vale lo último que dijo la sala de cada sorteo, también cuando la noche terminó o cuando ya arma otra lista,
+   * que no repite a quién marcó.
+   */
+  marcas: (p: Pizarra) => void;
+  /** La única regla: los lugares que ya se vieron de ese resultado y son de quien mira. */
+  suyos: (s: LoQueSalio) => number[];
+  /** Los que salieron con su nombre, aunque lo hayan marcado como que no está o su premio ya sea de otra persona. */
+  conSuNombre: (s: LoQueSalio) => number[];
+  /** Su premio de ese resultado ya se sortea de nuevo. */
+  seLoQuitaron: (s: LoQueSalio) => boolean;
+  /** Salió alguien de su mismo nombre con otro número, y puede ser esta persona, que no sabe cuál es el suyo: cuántas se llaman así, o cero. */
+  tocayos: (s: LoQueSalio) => number;
+  /** El último de esos resultados, o el de esa ronda. */
+  elDelTocayo: (ronda?: number) => LoQueSalio | null;
+  /** Lo último que ganó quien eligió su nombre en este celular. Con varios lugares en ese sorteo, todos sus premios. */
+  mio: () => Gano | null;
+  /** Por qué hay que preguntar si lo que ganó en ese resultado es suyo, o cero: lo mismo en la ventana, en el pie y al lado de los botones. */
+  duda: (s: LoQueSalio) => number;
+  /** Quienes ya ganaron en los resultados que se vieron, con su personaje. */
+  quienes: () => ReadonlyMap<string, Clave | null>;
+  /** Pone o saca la marca. */
+  marcar: (si: boolean) => void;
+  /** Lo suyo, en grande. Con el resultado de alguien de su mismo nombre, quién ganó y a quién preguntarle, sin decirle que es suyo. */
+  abrir: (deTocayo?: LoQueSalio) => void;
+  /** La cierra. */
+  cerrar: () => void;
+}
+
+/** Un nombre tocado por error se corrige acá mismo. Null si ya no hay dónde buscarse. `antes`: lo que se cierra primero. */
+export function noSoyYo(corregir: (() => void) | null, antes?: () => void): HTMLButtonElement | null {
+  if (!corregir) return null;
+  const no = boton("vv-boton");
+  no.dataset.noSoy = "";
+  no.textContent = t("jvNoSoyYo");
+  no.addEventListener("click", () => {
+    antes?.();
+    corregir();
+  });
+  return no;
+}
+
+/** `lista`: la que tiene la sala ahora, aunque se esté mirando el resultado de una anterior. */
+export function crearMiPremio(capa: HTMLElement, noche: string, o: { elegido: () => string | null; lista: () => readonly string[]; corregir: () => (() => void) | null; mandar: (g: Gano, aviso: HTMLElement) => void; figura: (nombre: string) => HTMLElement }): MiPremio {
+  /** `era`: el nombre elegido cuando salió, o el que se encontró después en esa misma lista. */
+  const vistos: { s: LoQueSalio; red: string | undefined; era: string | null }[] = [];
+  let antes = recordado(noche), quitados: readonly string[] = [];
+  /** Por ronda, quienes ganaron ahí y la sala dice que no están. */
+  const noEstan = new Map<number, readonly string[]>();
+  const quitado = (ronda: number | undefined, nombre: string): boolean => quitados.length > 0 && ronda !== undefined && quitados.includes(marcaDeQuitado(ronda, nombre));
+  const esSuyo = (ronda: number | undefined, nombre: string): boolean => !(ronda !== undefined && noEstan.get(ronda)?.includes(nombre)) && !quitado(ronda, nombre);
+  let todos: Map<string, Clave | null> | null = null;
+  const quienGano = (s: LoQueSalio, k: number): string => nombreDePersona(s.nombres[s.ganadores[k] ?? -1] ?? "");
+  const marca = boton("vv-gane");
+  marca.textContent = ts("ganasteYa");
+  marca.setAttribute("aria-haspopup", "dialog");
+  marca.hidden = true;
+  capa.querySelector(".espera-top")?.insertBefore(marca, capa.querySelector(".jv-sonido"));
+
+  /** Se eligió después de que saliera, y ese nombre también está en la lista de ahora, que es otra: puede ser de otra persona. */
+  const deOtraLista = (s: LoQueSalio, yo: string, era: string | null): boolean => {
+    const ahora = o.lista().map(nombreDePersona), suya = s.nombres.map(nombreDePersona);
+    return era !== yo && ahora.includes(nombreDePersona(yo)) && (ahora.length !== suya.length || ahora.some((n, i) => n !== suya[i]));
+  };
+
+  const duda = (s: LoQueSalio): number => {
+    const yo = o.elegido() ?? "", v = vistos.find((x) => x.s.ronda === s.ronda);
+    return dudaDe(s.nombres, yo) || (v && deOtraLista(s, yo, v.era) ? 1 : 0);
+  };
+  const conEseNombre = (s: LoQueSalio, nombre: string): number[] => (s.turnos ? [] : s.vistos.filter((k) => quienGano(s, k) === nombre));
+  const conSuNombre = (s: LoQueSalio): number[] => {
+    const yo = o.elegido();
+    return yo === null ? [] : conEseNombre(s, nombreDePersona(yo));
+  };
+  const suyos = (s: LoQueSalio): number[] => (esSuyo(s.ronda, nombreDePersona(o.elegido() ?? "")) ? conSuNombre(s) : []);
+  /** Quien ganó ahí y se llama igual que quien mira, si quien mira no ganó. */
+  const elTocayo = (s: LoQueSalio): string | null => {
+    const yo = o.elegido();
+    if (yo === null || s.turnos || conSuNombre(s).length) return null;
+    const suyo = sinNumero(nombreDePersona(yo));
+    return s.vistos.map((k) => quienGano(s, k)).filter((n) => sinNumero(n) === suyo).at(-1) ?? null;
+  };
+  const tocayos = (s: LoQueSalio): number => (elTocayo(s) === null ? 0 : dudaDe(s.nombres, o.elegido() ?? ""));
+  const mio = (): Gano | null => {
+    const yo = o.elegido();
+    if (yo === null) return null;
+    const nombre = nombreDePersona(yo);
+    for (const { s, red } of [...vistos].reverse()) {
+      const ks = suyos(s), k = ks.at(-1);
+      if (k !== undefined) return { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red }, ronda: s.ronda, get duda() { return duda(s); } };
+    }
+    return antes?.salio && antes.nombre === yo && esSuyo(antes.ronda, nombre) ? { nombre, premio: antes.premio ?? "", de: null, duda: antes.duda ?? 0, ronda: antes.ronda } : null;
+  };
+
+  const delTocayo = (s: LoQueSalio): Gano | null => {
+    const nombre = elTocayo(s), ks = nombre === null ? [] : conEseNombre(s, nombre), k = ks.at(-1), cuantos = tocayos(s);
+    return nombre === null || k === undefined || !cuantos ? null : { nombre, premio: loQueSeLleva(s.premio, ks), de: { s, k, red: undefined }, duda: cuantos, ronda: s.ronda };
+  };
+  const ventana = (): HTMLDialogElement | null => capa.querySelector<HTMLDialogElement>(".vv-premio");
+  /** Si lo que dice la ventana abierta sigue siendo así. */
+  let vale = (): boolean => true;
+  function abrir(deTocayo?: LoQueSalio): void {
+    const busca = (): Gano | null => (deTocayo ? delTocayo(deTocayo) : mio()), g = busca(), titulo = ts(deTocayo ? "gano" : "ganasteYa");
+    if (!g || ventana()) return;
+    // Con otro premio suyo de antes, no alcanza con que tenga alguno: tiene que ser el que está escrito.
+    vale = () => busca() !== null && (!!deTocayo || esSuyo(g.ronda, g.nombre));
+    const d = nodo("dialog", "vv-premio"), h = nodo("h1", "espectador-ganadores"), cerrar = boton("vv-boton vv-cerrar", "cerrar"), abajo = nodo("div", "vv-acciones"), aviso = nodo("p", "espectador-aviso");
+    h.append(`${titulo} `, nodo("span", "", g.nombre), g.premio ? `, ${g.premio}` : "");
+    d.setAttribute("aria-label", titulo);
+    cerrar.setAttribute("aria-label", t("comoCerrar"));
+    cerrar.addEventListener("click", () => d.close());
+    abajo.append(nodo("p", "vv-suyo", queHacer(g.duda, "vvTuyo")));
+    if (g.de && !deTocayo) {
+      const foto = boton("vv-tecla", "compartir");
+      foto.dataset.miFoto = "";
+      foto.textContent = t("vvMandarMia");
+      foto.addEventListener("click", () => o.mandar(g, aviso));
+      abajo.append(foto);
+    }
+    const no = noSoyYo(o.corregir(), () => d.close());
+    if (no) abajo.append(no);
+    aviso.setAttribute("role", "alert");
+    abajo.append(aviso);
+    d.append(cerrar, h, ...(g.de ? [] : [o.figura(g.nombre)]), abajo);
+    d.addEventListener("close", () => d.remove());
+    capa.append(d);
+    d.showModal();
+    // Lo escrito queda a la vista hasta que la escena está pintada, y si no baja, siempre.
+    // La escena dice el premio de un lugar: con varios, los dice todos.
+    if (g.de) void pintarAQuienGano(d, premioDe(g.de.s, g.de.k) === g.premio ? g.de.s : { ...g.de.s, premio: g.premio, total: 1 }, g.de.k, null, () => d.isConnected, () => !deTocayo).then(() => h.classList.add("sr-only"), () => undefined);
+  }
+  marca.addEventListener("click", () => abrir());
+
+  return {
+    anotar(s, red, era = o.elegido()) {
+      const mismo = vistos.findIndex((x) => x.s.ronda === s.ronda), [ya] = mismo < 0 ? [] : vistos.splice(mismo, 1);
+      // Lo que se vio acá trae la lista entera, y con ella el personaje de cada quien. De lo que cuenta después la sala, que nombra solo a quienes
+      // ganaron, se toma qué lugares siguen valiendo.
+      const queda = ya && ya.s.personas === undefined && s.personas !== undefined ? { ...ya.s, vistos: s.vistos } : s;
+      vistos.push({ s: queda, red, era: era ?? ya?.era ?? null });
+      // En el orden en que salieron, aunque de uno se haya sabido después: lo último que ganó es lo que se le muestra.
+      vistos.sort((a, b) => a.s.ronda - b.s.ronda);
+      todos = null;
+      return queda;
+    },
+    seEligio() {
+      const yo = o.elegido();
+      if (yo !== null) for (const v of vistos) if (!deOtraLista(v.s, yo, v.era)) v.era = yo;
+    },
+    marcas(p) {
+      quitados = p.f ?? [];
+      const { r: marcados = [], v = [], t: salio } = p;
+      // Con ese resultado a la vista la sala lo dice siempre: si ya no nombra a alguien, apareció.
+      if (p.x === "m" && p.d) noEstan.set(p.d.r, marcados);
+      // Después habla del sorteo de antes. Que no repita a quién marcó no quiere decir que haya aparecido, porque pudo cambiar la lista sin
+      // sortear lo suyo de nuevo: eso lo dice quiénes siguen con lo que ganaron ahí, si ya se vieron todos.
+      const dice = [...(p.x === "m" ? [] : marcados), ...v], de = salio?.r ?? vistos.filter((x) => x.s.ronda !== p.d?.r).at(-1)?.s.ronda ?? antes?.ronda;
+      if (de !== undefined && salio) {
+        const s = vistos.find((x) => x.s.ronda === de)?.s, siguen = new Set(salio.g.map(([k]) => k)), nombran = new Set(salio.g.map(([, n]) => nombreDePersona(n)));
+        for (const k of s?.vistos ?? []) if (s && siguen.has(k)) nombran.add(quienGano(s, k));
+        const habia = noEstan.get(de) ?? [], entero = salio.m >= salio.w && salio.g.length < MAX_SALIERON;
+        const ganaron = [...habia, ...(s?.vistos.map((k) => quienGano(s, k)) ?? []), ...(antes?.salio && antes.ronda === de ? [nombreDePersona(antes.nombre ?? "")] : [])];
+        noEstan.set(de, [...new Set([...dice, ...ganaron.filter((n) => !nombran.has(n) && (entero || habia.includes(n)))])]);
+      } else if (de !== undefined && dice.length) noEstan.set(de, dice);
+      const r = recordado(noche);
+      if (r?.salio && quitado(r.ronda, nombreDePersona(r.nombre ?? ""))) olvidarQueSalio(noche);
+      if (antes?.salio && quitado(antes.ronda, nombreDePersona(antes.nombre ?? ""))) antes = null;
+      if (!vale()) ventana()?.close();
+    },
+    suyos,
+    conSuNombre,
+    seLoQuitaron: (s) => quitado(s.ronda, nombreDePersona(o.elegido() ?? "")),
+    tocayos,
+    elDelTocayo: (ronda) => vistos.map(({ s }) => s).filter((s) => (ronda === undefined || s.ronda === ronda) && tocayos(s) > 0).at(-1) ?? null,
+    mio,
+    duda,
+    quienes: () =>
+      (todos ??= new Map(vistos.filter(({ s }) => !s.turnos).flatMap(({ s }) => {
+        const gente = quienEsQuien(s.nombres);
+        return s.vistos.map((k): [string, Clave | null] => [quienGano(s, k), gente.clave(s.nombres[s.ganadores[k] ?? -1] ?? "")]);
+      }))),
+    marcar: (si) => void (marca.hidden = !si),
+    abrir,
+    cerrar: () => ventana()?.close(),
+  };
+}

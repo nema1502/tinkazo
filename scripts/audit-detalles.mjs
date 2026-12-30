@@ -32,7 +32,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch, sleep } from "./lib/browser.mjs";
-import { HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
+import { HERRAMIENTA_ARMADA_JS, HAY_BOTON_ENTRAR_JS, HAY_VENTANA_JS, TOCAR_CUENTA_DE_PRUEBA_JS, TOCAR_ENTRAR_JS, YA_ENTRO_JS } from "./lib/entrar.mjs";
 import { elegirIdioma } from "./lib/idioma.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
@@ -71,7 +71,7 @@ async function abrir(browser, v, tema, query = "", hash = "#sortear") {
   await page.send("Emulation.setDeviceMetricsOverride", { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: v.celular, screenWidth: v.w, screenHeight: v.h });
   const sep = query ? "&" : "?";
   await page.send("Page.navigate", { url: `${base}/${query}${sep}theme=${tema}&lang=es&red=prueba${hash}` });
-  await page.waitFor("document.readyState === 'complete'", 20000);
+  await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
   await sleep(900);
   return page;
 }
@@ -218,7 +218,7 @@ const DETALLES = {
         );
         await sleep(700);
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(1000);
         const st = JSON.parse(
           await page.eval(
@@ -232,7 +232,7 @@ const DETALLES = {
         await captura(page, "D03", v, tema, "recargado");
         // La demo no repone nada.
         await page.send("Page.navigate", { url: `${base}/?demo=race&instant=1&theme=${tema}` });
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(400);
         check(`${quien} · la demo no repone nada`, (await page.eval("document.getElementById('prize').value")) === "");
       } finally {
@@ -248,7 +248,7 @@ const DETALLES = {
       try {
         await page.eval("localStorage.clear(); true");
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(900);
         const addr = await cuentaDePrueba(page);
         // Lo que deja un sello de esta cuenta en este equipo, hace un minuto y sin sortear: la lista, su huella y la ronda.
@@ -260,7 +260,7 @@ const DETALLES = {
         };
         await page.eval(`localStorage.setItem('tinkazo.history.testnet', ${js(JSON.stringify([fila]))}); true`);
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         const aviso = await page.waitFor(visible("#pendiente"), 20000);
         const texto = aviso.ok ? await page.eval("document.getElementById('pendiente').textContent") : "";
         const solo = await page.eval("getComputedStyle(document.getElementById('sec-frozen')).display === 'none'");
@@ -296,7 +296,7 @@ const DETALLES = {
       try {
         await page.eval("localStorage.clear(); true");
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(900);
         // La herramienta tarda en arrancar (los juegos se traen después): se espera a ver alguno de los dos.
         const listo = await page.waitFor(`(${visible("#btn-ensayo")}) || (${visible("#btn-sample")})`, 20000);
@@ -424,7 +424,7 @@ const DETALLES = {
         // Las pestañas comparten el almacenamiento: sin la cuenta, los sorteos ni los eventos de una corrida anterior.
         await page.eval("localStorage.clear(); true");
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(900);
         const addr = await cuentaDePrueba(page);
         const ahora = Math.floor(Date.now() / 1000);
@@ -434,7 +434,7 @@ const DETALLES = {
         ];
         await page.eval(`localStorage.setItem('tinkazo.history.testnet', ${js(JSON.stringify(filas))}); localStorage.removeItem('tinkazo.eventos.testnet'); true`);
         await page.send("Page.navigate", { url: `${base}/?grifo=0&theme=${tema}&lang=es&red=prueba#mis-sorteos` });
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         const hay = await page.waitFor("document.querySelector('[data-nombrar]')", 30000);
         if (!hay.ok) throw new Error('no apareció "Ponerle nombre"');
         await page.eval("document.querySelector('[data-nombrar]').click(); true");
@@ -464,7 +464,7 @@ const DETALLES = {
         await page.eval("document.querySelector('.evn-card input').blur(); true");
         await sleep(300);
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await page.waitFor("document.querySelector('.evn-card input')", 30000);
         const c = await page.eval("document.querySelector('.evn-card input').value");
         check(`${quien} · lo escrito sin tocar "Guardar" sigue después de recargar`, c === "Meetup n8n", `"${c}"`);
@@ -518,14 +518,14 @@ const DETALLES = {
         await sleep(400);
         await captura(page, "D17", v, tema, "fin-de-la-demo");
         await page.eval("document.querySelector('.demo-fin a.cta').click(); true");
-        await page.waitFor("location.search === '' && location.hash === '#sortear' && document.readyState === 'complete'", 20000);
+        await page.waitFor(`location.search === '' && location.hash === '#sortear' && ${HERRAMIENTA_ARMADA_JS}`, 20000);
         const ventana = await page.waitFor(HAY_VENTANA_JS, 15000);
         check(`${quien} · lleva a la herramienta con la ventana para elegir una cuenta`, ventana.ok, ventana.ok ? `a los ${ventana.elapsed} ms` : "llegó a la puerta sin la ventana");
         await sleep(600);
         await captura(page, "D17", v, tema, "ventana");
         // Una sola vez: al recargar, la puerta queda como siempre.
         await page.send("Page.reload");
-        await page.waitFor("document.readyState === 'complete'", 20000);
+        await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
         await sleep(2500);
         check(`${quien} · y una sola vez: al recargar no vuelve a abrirse`, !(await page.eval(HAY_VENTANA_JS)));
       } finally {

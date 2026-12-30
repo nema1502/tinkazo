@@ -62,16 +62,25 @@ function paginasConCapturas() {
 const PAGINAS = opcion("--paginas", "") ? opcion("--paginas", "").split(",") : paginasConCapturas();
 
 /**
- * Qué archivo le toca a cada captura, leído del HTML tal como lo sirve el sitio (antes
- * de que el script de la página lo toque): la clara está en el `<source>` y la oscura en el `<img>`.
+ * Todas las resoluciones válidas por captura y tema, antes de que el script retire
+ * las fuentes. Igual que en la red y en currentSrc, comparamos solo el pathname.
  */
 async function versionesDe(pagina) {
-  const html = await (await fetch(`${base}/${pagina}.html`)).text();
+  const url = `${base}/${pagina}.html`;
+  const html = await (await fetch(url)).text();
+  const ruta = (src) => new URL(src, url).pathname;
   const pares = [];
   for (const [, bloque] of html.matchAll(/<picture[^>]*>([\s\S]*?)<\/picture>/g)) {
-    const clara = /<source[^>]*srcset="([^"]+)"[^>]*prefers-color-scheme\s*:\s*light/.exec(bloque)?.[1];
-    const oscura = /<img[^>]*\ssrc="([^"]+)"/.exec(bloque)?.[1];
-    if (clara && oscura) pares.push({ light: clara.split(/[\s,]/)[0], dark: oscura });
+    const light = [], dark = [];
+    for (const [fuente] of bloque.matchAll(/<source\b[^>]*>/g)) {
+      const lista = /\ssrcset="([^"]+)"/.exec(fuente)?.[1];
+      if (!lista) continue;
+      const tema = /prefers-color-scheme\s*:\s*light/.test(fuente) ? light : dark;
+      for (const opcion of lista.split(",")) tema.push(ruta(opcion.trim().split(/\s/)[0]));
+    }
+    const respaldo = /<img[^>]*\ssrc="([^"]+)"/.exec(bloque)?.[1];
+    if (respaldo) dark.push(ruta(respaldo));
+    if (light.length && dark.length) pares.push({ light, dark });
   }
   return pares;
 }
@@ -129,8 +138,8 @@ try {
       await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: sistema }] });
       const pedidos = vigilarLaRed(page);
 
-      const buenas = new Set(pares.map((p) => p[tema]));
-      const otras = new Set(pares.map((p) => p[tema === "light" ? "dark" : "light"]));
+      const buenas = new Set(pares.flatMap((p) => p[tema]));
+      const otras = new Set(pares.flatMap((p) => p[tema === "light" ? "dark" : "light"]));
       const malas = []; // lo que se vio mal, recarga por recarga
       let deLaOtra = 0;
       let deSistemaMal = false;
@@ -169,7 +178,7 @@ try {
         if (!r.sistemaOk) deSistemaMal = true;
         if (r.tema !== tema) malas.push(`recarga ${n}: data-theme es "${r.tema}"`);
         if (r.capturas.length !== pares.length) malas.push(`recarga ${n}: ${r.capturas.length} capturas y el HTML trae ${pares.length}`);
-        const equivocadas = r.capturas.filter((c) => !buenas.has(c.ruta)).map((c) => c.ruta || "sin pedir");
+        const equivocadas = r.capturas.filter((c, i) => !pares[i]?.[tema].includes(c.ruta)).map((c) => c.ruta || "sin pedir");
         const rotas = r.capturas.filter((c) => c.completa && c.ancho === 0).map((c) => c.ruta);
         const colgadas = r.capturas.filter((c) => !c.completa).map((c) => c.ruta || "sin pedir");
         if (equivocadas.length) malas.push(`recarga ${n}: ${equivocadas.length} con la versión equivocada: ${equivocadas.slice(0, 3).join(", ")}`);

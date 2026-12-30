@@ -52,17 +52,27 @@ Empezá el archivo con una fila de encabezados, o directo con los nombres, una p
 - `execute` corre un programa corto que sortea o lee Stellar. Corre en una caja cerrada: sin red, sin archivos, 50 segundos como mucho, porque muchos asistentes dejan de esperar al minuto. Un sorteo tarda un poco más, así que lo normal es que el asistente pida dos veces: en el medio la lista queda sellada.
 - `check` dice si un sorteo es de verdad, tuyo o de otra persona, y qué no prueba eso. También dice si alguien tenía más chances que el resto. Recibe el archivo del comprobante o su enlace entero. Si alguien cambió la página del archivo, como los nombres de quienes ganaron, no la da por buena. De un enlace suelto comprueba solo el enlace, y no el mensaje en el que vino. Un enlace corto (`tinkazo.app/c/...`) hay que abrirlo antes en un navegador.
 
+### Consultar juegos desde el código
+
+Las consultas vienen apagadas. La línea de comandos sigue ofreciendo las mismas tres herramientas. Si integrás `createServer` desde el código fuente, pasale en `games` los identificadores permitidos para la cuenta. El servidor muestra solo los que también aparecen en el selector. No acepta permisos del asistente ni inicia sesión.
+
+- `list_games` muestra nombres, descripciones y límites.
+- `get_game` acepta `{"game":"la carrera de llamas"}` o `{"game":"race"}`. Si hay varias coincidencias, preguntá cuál quiere la persona.
+- `recommend_games` con `{"entries":20,"winners":2,"alternates":1}` compara los juegos para tres puestos. `entries` es el total de participaciones, no de personas: quien tiene tres cuenta tres. `status` dice cuánto conviene cada uno, con la misma regla que `recommendGames` del SDK. Solo `incompatible` impide usar el juego. No lo cambies sin preguntar.
+
+Ninguna consulta necesita nombres, guarda datos ni sella el sorteo.
+
 ## Nadie sortea hasta que le guste
 
-Pedir el mismo sorteo de nuevo da la misma gente. Otro sorteo con gente que ya estuvo en uno necesita un motivo y tu sí. Si el programa de tu asistente sabe preguntarte, te pregunta ahí. Si no, decís que sí en tu terminal:
+Pedir el mismo sorteo de nuevo da la misma gente. Otro sorteo con gente que ya estuvo en uno necesita un motivo y tu sí. Cuenta personas y no listas, mientras está abierto: pregunta cuando vuelve la mitad de la lista más corta, o cinco personas, o alguien que ya estuvo en dos sorteos, por más nombres nuevos que vengan con ellos. Se guía por los nombres, y por el nombre, el correo, el teléfono o el documento que cada quien tiene en su renglón del archivo, así que sortear por correo en vez de por nombre no lo esquiva, tampoco si el archivo tiene una columna más. Otras personas que se llaman igual también cuentan, y eso lo podés decir en el motivo. Ahí, dos sorteos que comparten la mitad de la lista más corta o más, como un segundo premio que aprobaste, cuentan como uno. Otras chances para la misma gente cuentan como otro sorteo. Si el programa de tu asistente sabe preguntarte, te pregunta ahí. Si no, decís que sí en tu terminal:
 
 ```bash
 node /ruta/a/tinkazo/packages/mcp/dist/tinkazo-mcp.js approve
 ```
 
-El motivo queda escrito en el comprobante público. Si decís que no, no te vuelve a preguntar por esa gente hasta que lo abras de nuevo. Si alguien tiene más chances que el resto, la pregunta lo dice.
+El motivo queda escrito en el comprobante público. Si decís que no, no te vuelve a preguntar por esa lista, ni por otra con la mitad de la misma gente, hasta que lo abras de nuevo. Una lista con los demás solos, que nunca estuvieron en un sorteo, sí se puede sortear. Si vuelve menos de la mitad puede ser otro grupo, así que vale la regla de arriba: con cinco personas o más, o con alguien que ya estuvo en dos sorteos, te pregunta una vez más. Con menos que eso sortea sin preguntar. Después del segundo no, deja de preguntar por quienes volvieron. Si en una lista vuelve gente como para preguntarte, al leerla le dice ahí mismo al asistente que ya dijiste que no. Si la lista se leyó antes de ese sorteo, se lo dice junto con quiénes salieron. Si vuelven muy pocas personas, lo dice al pedir el sorteo. La pregunta dice cuántas de las personas ya estuvieron en un sorteo, y si alguien tiene más chances que el resto.
 
-Si en la red ya hay un sorteo de tu lista y su comprobante no está en tu carpeta, no lo toma como tuyo: lo puede haber sellado otra persona que tenga la lista. Te lo dice, y uno nuevo también necesita tu sí.
+Si en la red ya hay un sorteo de tu lista y su comprobante no está en tu carpeta, no lo toma como tuyo: lo puede haber sellado otra persona que tenga la lista. Te lo dice, y uno nuevo también necesita tu sí. Mientras está abierto se acuerda de esa gente, igual que con los sorteos propios: cambiar un nombre no la vuelve una lista nueva.
 
 ## Lo que no hace
 
@@ -72,7 +82,7 @@ Si en la red ya hay un sorteo de tu lista y su comprobante no está en tu carpet
 - **No puede borrar lo que el asistente ya vio.** Si pegaste la lista en la conversación, o el asistente puede abrir archivos por su cuenta, él puede ver los nombres y la empresa que lo maneja también. Lo que Tinkazo promete es esto: no le muestra la lista al asistente, solo quiénes salieron, y no la manda a ningún servidor.
 - **No esconde a quienes salieron.** Un orden, o tantos ganadores como personas, le muestra a todos al asistente. Si elegís la columna de los correos, lo que ve son correos.
 - **No acepta a nadie en tu evento.** Te dice quiénes salieron. Los aceptás vos donde manejás el evento.
-- **No se da cuenta de todo después de cerrarlo.** Mientras está abierto, reconoce una lista con unas pocas personas cambiadas, o con los nombres escritos con otros signos o con letras chiquitas o en círculos. No reconoce una lista que escribió el asistente con una letra cambiada en cada nombre, o con letras que solo se ven iguales, como las mayúsculas chiquitas o las de otro alfabeto. Una vez cerrado, solo reconoce exactamente la misma lista, entre los últimos 98 sorteos de la red. La misma gente con otro relleno pasaría como una lista nueva. También un sorteo hecho con otro programa, o uno con emojis o letras poco comunes en los nombres sellado con una copia de antes del 25 de diciembre de 2026, porque el orden de la lista cambió. Ese último se retoma solo con su comprobante en tu carpeta, no leyendo la lista de nuevo. Cada uno queda público en la red.
+- **No se da cuenta de todo después de cerrarlo.** Mientras está abierto, reconoce una lista con unas pocas personas cambiadas, o con los nombres escritos con otros signos o con letras chiquitas o en círculos. No reconoce una lista que escribió el asistente con una letra cambiada en cada nombre, o con letras que solo se ven iguales, como las mayúsculas chiquitas o las de otro alfabeto. Una vez cerrado, solo reconoce exactamente la misma lista, entre los últimos 98 sorteos de la red. De un sorteo retomado por su número se acuerda por los nombres del comprobante y no por los renglones del archivo, así que la misma gente por su correo pasaría si el archivo ya no trae los nombres. La misma gente con otro relleno pasaría como una lista nueva. También un sorteo hecho con otro programa. Cada uno queda público en la red.
 - **No es un candado contra un asistente que maneja toda tu computadora.** Uno que escribe en tu terminal también podría escribir tu sí.
 - **No le esconde la lista a quien tiene el comprobante.** El archivo lleva todos los nombres. Compartilo con quien puede verlos.
 - **La página de tinkazo.app muestra a los suplentes como si hubieran ganado**, todos en una sola lista y en orden. El archivo del comprobante los muestra aparte.

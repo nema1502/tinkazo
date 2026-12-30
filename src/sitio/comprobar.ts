@@ -4,6 +4,7 @@
  */
 import { texto } from "../idioma";
 import "./movimiento";
+import { anunciarVeredicto, decirEstado } from "./lector";
 import { SE_VEN } from "./cuantos-se-ven";
 import { ofrecerPegarOtro } from "./pegar-otro";
 import { sinFlecha } from "./textos";
@@ -73,7 +74,10 @@ function leerComprobaciones(): Map<string, Estado> {
   const leidas = new Map<string, Estado>();
   for (const li of document.querySelectorAll("#checks > .check")) {
     const estado = PEOR.find((e) => li.classList.contains(e)), rotulo = li.querySelector("b")?.textContent ?? "";
-    if (estado) leidas.set(rotulo, estado);
+    if (estado) {
+      leidas.set(rotulo, estado);
+      decirEstado(li, estado);
+    }
   }
   return leidas;
 }
@@ -99,8 +103,11 @@ function pintar(): void {
   const termino = estado !== "working" || !enCurso;
   const festeja = estado === "ok" && yaSePuedeFestejar();
   escena.dataset.estado = estado === "working" && termino ? "duda" : estado === "ok" && !festeja ? "working" : estado;
+  if (escena.dataset.estado !== "working" && evento() !== "mirando") anunciarVeredicto();
   // Un enlace que no trae ningún sorteo no tiene lista donde buscarse ni nada que marcar: queda lo que pasó y por dónde seguir.
-  const cortado = estado === "partial" && !evento(), sinSorteo = termino && (estado === "bad" || cortado) && !$("v-names")?.childElementCount && !leidas.size;
+  // Tampoco uno que este navegador no puede abrir (`verify-v3.ts`): no se miró nada, y su cartel dice cómo seguir.
+  const cortado = estado === "partial" && !evento(), otroNavegador = !!$("verdict")?.hasAttribute("data-otro-navegador");
+  const sinSorteo = termino && (estado === "bad" || cortado || otroNavegador) && !$("v-names")?.childElementCount && !leidas.size;
   document.body.classList.toggle("s-sin-sorteo", sinSorteo);
   // Un enlace que llegó cortado: se puede pegar otro ahí nomás.
   ofrecerPegarOtro(sinSorteo && cortado);
