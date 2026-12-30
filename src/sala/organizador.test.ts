@@ -278,6 +278,23 @@ describe("el panel del organizador", () => {
     expect(despiertaPedida()).toBe(false);
   });
 
+  it("si se cierra el panel mientras la sala se crea, la pantalla no queda encendida", async () => {
+    soltarDespierta("sala-interactiva");
+    const sala = salaDeMentira();
+    const { panel } = panelDe(sala);
+    panel.abrir();
+    boton(panel.raiz, ".ji-abrir").click();
+    // La sala todavía no contestó y quien organiza ya cerró.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(panel.abierta()).toBe(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(despiertaPedida()).toBe(false);
+    // Al volver a abrir, la sala ya está y el QR se ve: ahora sí se pide.
+    panel.abrir();
+    expect(despiertaPedida()).toBe(true);
+    soltarDespierta("sala-interactiva");
+  });
+
   it("con la sala abierta, el socket se presenta y el estado dice en vivo", async () => {
     const sala = salaDeMentira();
     const { panel } = panelDe(sala);

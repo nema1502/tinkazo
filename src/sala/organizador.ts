@@ -254,7 +254,8 @@ export function crearPanelInteractivo(deps: DepsDePanel): PanelInteractivo {
     void precargarQr();
     try {
       sala = await crearSala(deps.dep, deps.servicio);
-      mantenerDespierta(MOTIVO);
+      // Quien cerró el panel mientras la sala se creaba ya no mira el QR: ahí no se pide nada.
+      if (abierta) mantenerDespierta(MOTIVO);
       mensajeError = "";
       empezarAEscuchar(sala);
     } catch (e) {
