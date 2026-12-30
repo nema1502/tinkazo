@@ -1,5 +1,5 @@
 import { RAYOS, type Rayo } from "../tres/guajojo-3d-mapa";
-import { finalDelGuajojo, miradaDe, type Ciclo, type Datos, type Tambaleo } from "./guajojo-plan";
+import { CLAVA, SOPLO, finalDelGuajojo, miradaDe, type Ciclo, type Datos, type Tambaleo } from "./guajojo-plan";
 import { PRIORIDAD } from "./kit/guion";
 import type { Contexto, LineaGuion, Plan } from "./kit/tipos";
 
@@ -16,10 +16,7 @@ import type { Contexto, LineaGuion, Plan } from "./kit/tipos";
  * silencio la mirada se clava igual en cada quien que queda, hasta el soplo: nada dice antes de tiempo quién gana. Puro: se prueba en Node.
  */
 
-/** Cuánto antes de que se apague la primera vela la mirada deja de pasar y se clava, en segundos. */
-export const CLAVA = 0.7;
-/** Lo que tarda el soplo en bajar por el rayo. */
-export const SOPLO = 0.26;
+export { CLAVA, SOPLO };
 /** Cuánto tarda en clavarse, y cuánto queda iluminado quien se durmió. */
 const LLEGA = 0.22, QUEDA = 0.45;
 /** Cuánto después de empezar a clavarse la mirada se le pasa el susto y se le empiezan a cerrar los ojos, y lo que tarda. */

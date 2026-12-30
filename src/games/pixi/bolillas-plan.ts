@@ -1043,6 +1043,8 @@ export function planBolillas(ctx: Contexto): Plan<Datos> {
     // El momento decisivo: desde que la mano tira el último turno se ve quién empuja a quién. Antes, nada nombra a
     // quien gana: el último tiro no lleva anillo, y la toma de ese turno encuadra a las dos canicas.
     decisivo: ultimo ? momentoDecisivo(ultimo.tMano - PERSEC_ENTRA, ultimo.t) : momentoDecisivo(casi.t),
+    // Con la última mano a la vista ya se sabe quién empuja y quién se va.
+    seVe: ultimo ? ultimo.tMano : casi.t,
     video: finalDeLasBolillas(datos),
     marcas: { bolillas: `${n}/${canicas.length}` },
     datos,

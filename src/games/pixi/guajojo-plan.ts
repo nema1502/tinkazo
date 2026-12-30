@@ -425,15 +425,22 @@ export function decisivoDelGuajojo(d: Pick<Datos, "ciclos" | "n" | "arco">, gana
   return momentoDecisivo(ultimo ? ultimo.tSil0 : Infinity, susto ? susto.tSil0 : Infinity, quedanSoloPremiados(d, ganadores));
 }
 
-/** Cuándo empieza el silencio que deja de pie solo a quienes ganan, o `Infinity`. */
-function quedanSoloPremiados(d: Pick<Datos, "ciclos" | "n">, ganadores: readonly number[]): number {
+/** Cuándo llega el silencio que deja de pie solo a quienes ganan, o `Infinity`: desde que empieza, o desde el momento que diga `cuando`. */
+function quedanSoloPremiados(d: Pick<Datos, "ciclos" | "n">, ganadores: readonly number[], cuando = (c: Ciclo): number => c.tSil0): number {
   const fuera = new Set<number>();
   const tramos = d.ciclos.map((c) => {
     for (const v of c.victimas) fuera.add(v);
-    return { desde: c.tSil0, siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
+    return { desde: cuando(c), siguen: Array.from({ length: d.n }, (_, i) => i).filter((i) => !fuera.has(i)) };
   });
   return primeraQueDejaSoloPremiados(tramos, new Set(ganadores), d.n);
 }
+
+/** Cuánto antes de que se apague la primera vela la mirada deja de pasar y se clava, en segundos (`guajojo-salida.ts`). */
+export const CLAVA = 0.7;
+/** Lo que tarda el soplo en bajar por el rayo. */
+export const SOPLO = 0.26;
+/** Desde cuándo se ve quién se duerme en ese silencio: la mirada se le clava. En el último se clava igual en los dos, y lo dice el soplo que sale. */
+const seSabe = (c: Ciclo): number => (c.ultimo ? (c.tCae[0] ?? c.tCrac0) - SOPLO : c.tCrac0 - CLAVA);
 
 /** El silencio del susto, si lo hay. */
 function cicloDelSusto(d: Pick<Datos, "ciclos" | "arco">): Ciclo | undefined {
@@ -855,6 +862,8 @@ export function planGuajojo(ctx: Contexto): Plan<Datos> {
   return {
     duracion,
     decisivo: decisivoDelGuajojo(datos, ctx.ganadores),
+    // La salida que deja de pie solo a quienes ganan. En un orden de turnos ganan todos: la última, que deja solo al primero.
+    seVe: Math.min(quedanSoloPremiados(datos, ctx.ganadores, seSabe), seSabe(ciclos.at(-1) as Ciclo)),
     video: finalDelGuajojo(datos, ctx.ganadores),
     arco,
     sentido: "arriba",

@@ -2,10 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Lo de varios ganadores baja aparte (#854): antes del sorteo, solo si hacen falta, y si no llega nunca igual se sabe quién ganó. */
-const red = vi.hoisted(() => ({ cortada: false, pedidos: 0, enElShow: false, porVer: false }));
+const red = vi.hoisted(() => ({ cortada: false, pedidos: 0, enElShow: false, porVer: false, deQuienMira: false }));
 vi.mock("../qr", () => ({ pintarQrDelComprobante: vi.fn(async () => true) }));
 vi.mock("../../enlace-corto", async (de) => ({ ...(await de<object>()), acortar: vi.fn(async () => null) }));
-vi.mock("./en-pleno-sorteo", async (de) => ({ ...(await de<object>()), enPlenoSorteo: (premios = true) => red.enElShow || (premios && red.porVer) }));
+vi.mock("./en-pleno-sorteo", async (de) => ({ ...(await de<object>()), enPlenoSorteo: (premios = true) => red.enElShow || (premios && !red.deQuienMira && red.porVer) }));
 
 const NOMBRES = ["Ana Paz", "Beto Ríos", "Carla Soto", "Diego Luna"];
 const POR_LUGAR = "1.er premio: Bici, 2.º premio: Termo, 3.er premio: Polera";
@@ -26,7 +26,7 @@ async function abrir(premios: number, deQuienMira = false): Promise<Pagina> {
     <details id="mas-resultado"><summary>Más</summary><div class="row"><button id="btn-again-nueva">Cambiar lista</button></div></details></div>`;
   document.body.dataset.mundo = "1";
   const { app } = await import("../../state"), { caraDelShow } = await import("../../games/cara"), { pantallaDelShow } = await import("./enganche"), varios = await import("./varios");
-  if (deQuienMira) (await import("./enganche")).anotarEntrePremios();
+  red.deQuienMira = deQuienMira;
   const montado = (await import("./show")).montarElShow();
   await vi.dynamicImportSettled();
   await montado;

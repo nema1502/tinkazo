@@ -6,7 +6,7 @@ vi.mock("../reloj-de-la-ronda", async (orig) => ({ ...(await orig<typeof import(
 
 import { abrir } from "../enlace-corto";
 import { REESCRITURAS_MAX, servicioDeMentira } from "./ayuda-de-pruebas";
-import { crearHoja, dondeDelFragmento, escribirHoja, huellaDeLaLista, leerHoja, listaDe, pizarraDe } from "./pizarra";
+import { crearHoja, dondeDelFragmento, escribirHoja, huellaDeLaLista, leerHoja, listaDe, marcaDeQuitado, pizarraDe } from "./pizarra";
 
 /** La pizarra de la noche: una hoja cifrada que la sala reescribe, y lo que el celular acepta leer de ella. */
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
@@ -136,6 +136,18 @@ describe("lo que el celular acepta", () => {
     for (const y of [-1, 1.5, "1", null]) expect(pizarraDe({ ...SELLADO, x: "m", m: 2, y })?.y).toBeUndefined();
   });
 
+  it("del sorteo de antes, quiénes ganaron cada lugar, y nada que no se entienda", () => {
+    const t = { ...SELLADO.d, m: 2, w: 3, q: 9, z: "Bici", g: [[1, "Ana"], [2, "Beto"]] };
+    expect(pizarraDe({ ...SELLADO, t })?.t).toEqual(t);
+    expect(pizarraDe({ ...SELLADO, t: { ...t, n: ["Ana (2)", "", 4] } })?.t).toEqual({ ...t, n: ["Ana (2)"] });
+    expect(pizarraDe({ ...SELLADO, t: { ...t, g: [[1, "Ana"], [3, "Nora"], [-1, "Nora"], [0, " "], [0, "x".repeat(301)], "x", [0]] } })?.t?.g).toEqual([[1, "Ana"]]);
+    for (const roto of [{ ...t, g: undefined }, { ...t, m: 0 }, { ...t, q: "9" }, { ...t, k: "otro" }, 3, null]) expect(pizarraDe({ ...SELLADO, t: roto })).toMatchObject({ x: "s" });
+    for (const roto of [{ ...t, g: undefined }, { ...t, k: "otro" }]) expect(pizarraDe({ ...SELLADO, t: roto })?.t).toBeUndefined();
+    // Si la sala avisa cuándo se ve quién gana: que no lo diga es distinto de que todavía no.
+    for (const c of [0, 1]) expect(pizarraDe({ ...SELLADO, x: "j", j: { n: 1, t: 5, c } })?.j).toEqual({ n: 1, t: 5, c });
+    expect(pizarraDe({ ...SELLADO, x: "j", j: { n: 1, t: 5, c: 2 } })?.j).toEqual({ n: 1, t: 5 });
+  });
+
   it("nunca uno sin sello, de otro contrato, sin su lista o con más premios que gente", () => {
     expect(pizarraDe({ ...SELLADO, d: undefined })).toBeNull();
     expect(pizarraDe({ ...SELLADO, d: { ...SELLADO.d, k: `C${"A".repeat(55)}` } })).toBeNull();
@@ -162,5 +174,13 @@ describe("quien ganó y no estaba (#744)", () => {
     expect(pizarraDe({ ...SELLADO, v: ["Ana", 7] })?.v).toEqual(["Ana"]);
     expect(pizarraDe({ ...SELLADO, v: "Ana" })).not.toHaveProperty("v");
     expect(pizarraDe({ ...SELLADO, r: Array.from({ length: 40 }, () => "A".repeat(200)) })?.r).toEqual(Array.from({ length: 12 }, () => "A".repeat(80)));
+  });
+
+  it("a quién se le quitó un premio viaja sin su nombre, y sirve solo para ese sorteo", () => {
+    const f = [marcaDeQuitado(100, "Ana")];
+    expect(pizarraDe({ ...SELLADO, f: [...f, "Ana", 7] })?.f).toEqual(f);
+    expect(f[0]).toMatch(/^[0-9a-f]{16}$/);
+    expect([marcaDeQuitado(101, "Ana"), marcaDeQuitado(100, "Beto")]).not.toContain(f[0]);
+    for (const x of [undefined, "a", [], [null]]) expect(pizarraDe({ ...SELLADO, f: x })).not.toHaveProperty("f");
   });
 });

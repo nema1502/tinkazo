@@ -10,18 +10,17 @@ import type { ParaComprobar } from "../campana/comprobar-panel";
 const h = vi.hoisted(() => ({
   firma: "01".repeat(48),
   comprobado: true,
-  soltar: vi.fn(),
   corregir: vi.fn(),
   /** Cómo va el show de este celular, si hace falta decirlo. */
   estado: null as { aSuTiempo?: boolean; falta?: number } | null,
   saltar: vi.fn(),
   /** Lo que tarda en cerrarse un show cortado, si no es en el acto. */
   cierre: null as Promise<void> | null,
-  shows: [] as { o: Record<string, unknown>; jugar: { horario: { inicio: number; retener?: boolean; alcanzar?: boolean; sigueSolo?: () => boolean }; avisos: Record<string, (...a: unknown[]) => void> } | null; fin: ((c: boolean) => void) | null; cancelado: boolean }[],
+  shows: [] as { o: Record<string, unknown>; jugar: { horario: { inicio: number; alcanzar?: boolean; yaSePuede?: () => boolean }; avisos: Record<string, (...a: unknown[]) => void> } | null; fin: ((c: boolean) => void) | null; cancelado: boolean }[],
 }));
 const aviso = vi.hoisted(() => ({ viene: vi.fn() }));
 vi.mock("../ui/show/enganche", async (de) => ({ ...(await de<object>()), vieneUnShow: aviso.viene }));
-vi.mock("../games/en-hora", async (orig) => ({ ...(await orig<typeof import("../games/en-hora")>()), estadoDelShow: () => h.estado, soltarElFinal: () => h.soltar(), ponerElHorario: (i: number) => h.corregir(i) }));
+vi.mock("../games/en-hora", async (orig) => ({ ...(await orig<typeof import("../games/en-hora")>()), estadoDelShow: () => h.estado, ponerElHorario: (i: number) => h.corregir(i) }));
 vi.mock("../games/overlay", async (orig) => ({ ...(await orig<typeof import("../games/overlay")>()), skipGame: () => h.saltar() }));
 vi.mock("../protocol/firma", () => ({ verifyRoundAsync: async (_r: number, f: string) => f === h.firma }));
 vi.mock("../games/webgl", () => ({ hasWebGL: () => true }));
@@ -42,9 +41,10 @@ import { despiertaPedida } from "../ui/despierta";
 import { crearCaras } from "./caras";
 import { abrirJuntos, cerrarJuntos, type Opciones, type Vestido } from "./celular";
 import { marcaDe } from "./marca";
-import { dondeDelFragmento, huellaDeLaLista, type Leida, type Pizarra } from "./pizarra";
+import { segundosDelJuego } from "../ui/espectador-regla";
+import { dondeDelFragmento, huellaDeLaLista, marcaDeQuitado, type Donde, type Leida, type Pizarra } from "./pizarra";
 import { DETRAS_DE_LA_SALA_MS } from "./ritmo";
-import { cajaDeSoy } from "./soy";
+import { anotarQueSalio, cajaDeSoy } from "./soy";
 
 const CONTRATO = "CDNWNY26VWXM7ISXJD2OFWDUAPIOAJTR5TMAXFFHWWUHZWGCEWDKYV3A";
 const R = 1_000_000;
@@ -121,8 +121,11 @@ const show = (n: number): (typeof h.shows)[number] => {
 };
 /** La hora de verdad en que arranca el juego de un show, desde su horario. */
 const enPared = (monotono: number): number => monotono - performance.now() + Date.now();
-/** Lo que el juego pregunta al llegar a su final: si puede seguir de largo, sin esperar a la sala. */
-const sigueSolo = (n = 0): boolean | undefined => show(n).jugar?.horario.sigueSolo?.();
+/** El juego llega a justo antes de que se vea quién gana. */
+const llega = (n = 0): void => show(n).jugar?.avisos.alEsperarEnElBorde?.(true);
+/** Lo que pregunta ahí en cada cuadro: si ya puede mostrarlo. */
+const puede = (n = 0): boolean | undefined => show(n).jugar?.horario.yaSePuede?.();
+const telon = (): string => document.querySelector(".espectador-telon")?.textContent ?? "";
 const arranca = (n: number): number => (show(n).jugar?.horario.inicio ?? Number.NaN) - performance.now() + Date.now();
 
 beforeEach(() => {
@@ -133,7 +136,6 @@ beforeEach(() => {
   h.estado = null;
   document.body.innerHTML = `<div id="stadium" style="display:none"><button id="st-skip"></button></div>`;
   h.shows.length = 0;
-  h.soltar.mockReset();
   h.estado = null;
   h.corregir.mockReset();
   h.saltar.mockReset();
@@ -387,7 +389,7 @@ describe("entrar una vez y quedarse", () => {
     expect(h.shows).toHaveLength(1);
     expect(show(0).o).toMatchObject({ deAUno: true, premios: 3, antes: 0 });
     expect(arranca(0)).toBeCloseTo(arranqueDelShow(R, true).juego * 1000 + DETRAS_DE_LA_SALA_MS, -2);
-    expect(show(0).jugar?.horario).toMatchObject({ retener: true, alcanzar: true });
+    expect(show(0).jugar?.horario).toMatchObject({ alcanzar: true });
     let t = arranqueDelShow(R, true).juego * 1000;
     for (const n of [1, 2, 3]) {
       if (n > 1) {
@@ -399,9 +401,7 @@ describe("entrar una vez y quedarse", () => {
         expect(show(n - 1).o).toMatchObject({ antes: n - 1 });
         expect(arranca(n - 1)).toBeCloseTo(t + DETRAS_DE_LA_SALA_MS, -2);
       }
-      escribe(sellada({ w: 3, o: 1, x: "j", m: n - 1, j: { n, t, p: t + 60_000 } }));
       await hasta(t + 25_000);
-      expect(sigueSolo(n - 1)).toBe(true);
       show(n - 1).fin?.(true);
       expect(ganadores()).toEqual(salen(3).slice(0, n));
       escribe(sellada({ w: 3, o: 1, x: "m", m: n }));
@@ -449,13 +449,10 @@ describe("entrar una vez y quedarse", () => {
     // A los de este show no los nombra nadie antes del golpe de la sala.
     for (const quien of salen(3).slice(1)) expect(texto()).not.toContain(quien);
     await hasta(t + 25_000);
-    expect(sigueSolo()).toBe(false);
-    escribe(sellada({ w: 3, o: 1, x: "j", m: 1, j: { n: 2, t, f: t + 35_000 } }));
+    expect(puede()).toBe(false);
+    escribe(sellada({ w: 3, o: 1, x: "j", m: 1, j: { n: 2, t, f: 1, c: 1 } }));
     await pasar(4_000);
-    expect(sigueSolo()).toBe(true);
-    // Como con un premio, vence: si la sala se apagó sin desdecirse, se espera.
-    await hasta(t + 35_500);
-    expect(sigueSolo()).toBe(false);
+    expect(puede()).toBe(true);
     show(0).fin?.(true);
     expect(ganadores()).toEqual(salen(3));
     expect(app.drawn).toMatchObject({ revelados: 3, juntosDesde: 1 });
@@ -466,13 +463,11 @@ describe("entrar una vez y quedarse", () => {
     const t = await losQueFaltan({});
     expect(show(0).o.todos).toBeUndefined();
     await hasta(t + 25_000);
-    show(0).jugar?.avisos.alRetener?.();
-    expect(sigueSolo()).toBe(false);
-    expect(h.soltar).not.toHaveBeenCalled();
+    expect(puede()).toBe(false);
     for (const quien of salen(3).slice(1)) expect(texto()).not.toContain(quien);
     escribe(sellada({ w: 3, o: 1, x: "m", m: 3 }));
     await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede()).toBe(true);
     show(0).fin?.(true);
     await pasar(6_000);
     expect(ganadores()).toEqual(salen(3));
@@ -487,7 +482,6 @@ describe("entrar una vez y quedarse", () => {
     const t = arranqueDelShow(R, true).juego * 1000;
     escribe(sellada({ w: 3, x: "j", m: 0, j: { n: 1, t, f: t + 60_000 } }));
     await hasta(t + 25_000);
-    expect(sigueSolo()).toBe(true);
     show(0).fin?.(true);
     expect(ganadores()).toEqual(salen(3));
   });
@@ -928,114 +922,482 @@ describe("nunca se adelanta a la sala", () => {
     return t;
   };
 
-  it("retiene el final hasta que la sala dice que va a horario o que ya lo mostró", async () => {
+  it("espera a la sala en un solo lugar, justo antes de quién gana, y nada tapa el juego", async () => {
     const t = await enMarcha();
+    // Ni en el momento decisivo ni en ningún otro lado: lo que diga la sala antes no lo frena.
+    expect(show(0).jugar?.horario).not.toHaveProperty("retener");
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
     await hasta(t + 20_000);
-    show(0).jugar?.avisos.alRetener?.();
-    expect(document.querySelector(".espectador-telon")?.textContent).toContain("Esperamos a la pantalla de la sala");
-    expect(h.soltar).not.toHaveBeenCalled();
+    llega();
+    await pasar(1_000);
+    expect([puede(), telon()]).toEqual([false, ""]);
     expect(document.body.textContent).not.toContain(salen(1)[0]);
     escribe(sellada({ x: "m", m: 1 }));
-    await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    await pasar(1_000);
+    expect([puede(), show(0).cancelado]).toEqual([true, false]);
   });
 
-  it("con el reloj sin medir no le alcanza con que la sala vaya a horario: espera a que lo muestre", async () => {
-    h.comprobado = false;
-    const t = await enMarcha();
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
-    await pasar(8_000);
-    expect(h.soltar).not.toHaveBeenCalled();
-    expect(sigueSolo()).toBe(false);
+  it("aunque la sala vaya a horario, el cuadro en que se ve a quien ganó espera a que ella lo haya mostrado, y pregunta enseguida", async () => {
+    let lecturas = 0;
+    const t = await enMarcha({}, { leer: async (d) => (lecturas += d.id === DONDE.id ? 1 : 0, leer(d)) });
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 } }));
+    await pasar(4_000);
+    const { horario, avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]> & { horario: { yaSePuede: () => boolean } };
+    expect(horario.yaSePuede()).toBe(false);
+    avisos.alEsperarEnElBorde?.(true);
+    const antes = lecturas;
+    await pasar(1_250);
+    expect(lecturas - antes).toBeGreaterThanOrEqual(2);
+    expect(horario.yaSePuede()).toBe(false);
     escribe(sellada({ x: "m", m: 1 }));
-    await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    await pasar(1_000);
+    expect(horario.yaSePuede()).toBe(true);
+    avisos.alEsperarEnElBorde?.(false);
+    // Es lo mejor del juego: nada lo tapa.
+    expect(document.querySelector(".espectador-telon")).toBeNull();
+    expect(show(0).cancelado).toBe(false);
   });
 
-  it("si acá va el mundo sin WebGL, que corona a su propio tiempo, espera a que la sala lo muestre", async () => {
-    h.estado = { aSuTiempo: true };
-    const t = await enMarcha();
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
+  it("en el borde, una lectura que no vuelve no lo deja esperando: pregunta de nuevo", async () => {
+    let cuelga = false;
+    const t = await enMarcha({}, { leer: async (d) => (cuelga && d.id === DONDE.id ? ((cuelga = false), new Promise<Leida>(() => undefined)) : leer(d)) });
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 } }));
     await pasar(4_000);
-    expect(sigueSolo()).toBe(false);
-    show(0).jugar?.avisos.alRetener?.();
-    await pasar(4_000);
-    expect(h.soltar).not.toHaveBeenCalled();
+    const { horario, avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]> & { horario: { yaSePuede: () => boolean } };
+    cuelga = true;
+    await pasar(3_500);
+    expect(cuelga).toBe(false);
     escribe(sellada({ x: "m", m: 1 }));
-    await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    avisos.alEsperarEnElBorde?.(true);
+    await pasar(500);
+    expect(horario.yaSePuede()).toBe(true);
   });
 
-  it("que la sala vaya a horario se mira recién al llegar al final: si antes se desdijo, espera", async () => {
-    const t = await enMarcha();
+  /** Un show en marcha en la sala, con el celular llegando justo antes de quién ganó. */
+  const enElBorde = async (leerDe: (d: Donde) => Promise<Leida> = leer) => {
+    const t = await enMarcha({}, { leer: (d) => leerDe(d) });
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    await pasar(4_000);
+    const { horario, avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]> & { horario: { yaSePuede: () => boolean } };
+    return { t, horario, llega: () => avisos.alEsperarEnElBorde?.(true) };
+  };
+
+  it.each(["la sala está viva y no puede escribir", "este celular no puede leer", "cada lectura se cuelga"])("en el borde, si %s, sigue solo en un segundo y medio, y nada tapa el juego", async (que) => {
+    let cuelga = false;
+    const { horario, llega } = await enElBorde((d) => (cuelga ? new Promise<Leida>(() => undefined) : leer(d)));
+    if (que.startsWith("este")) red = false;
+    cuelga = que.startsWith("cada");
+    llega();
+    for (let i = 0; i < 5; i++) {
+      await pasar(250);
+      expect([horario.yaSePuede(), telon()]).toEqual([false, ""]);
+    }
+    await pasar(500);
+    expect([horario.yaSePuede(), telon()]).toEqual([true, ""]);
+    // Lo que se perdió en esas lecturas no cuenta como quedarse sin internet: iban varias a la vez.
+    expect(document.querySelector<HTMLElement>(".jv-red")?.hidden).toBe(true);
+  });
+
+  /** El juego de verdad, con el reloj de verdad: hasta cuándo no se ve a quien ganó, desde que llega al borde. */
+  const correr = async (cuadroMs: number, falta: number, extra: { horario: object; avisos: object }): Promise<number> => {
+    const { relojDelShow } = await vi.importActual<typeof import("../games/en-hora")>("../games/en-hora");
+    let t = 0, borde = -1;
+    const r = relojDelShow({ ...extra.horario, inicio: performance.now() }, { ritmo: 1, avisos: extra.avisos });
+    for (let ms = 0; ms < 30_000; ms += cuadroMs) {
+      await vi.advanceTimersByTimeAsync(cuadroMs);
+      r.cuadro(performance.now(), (dt) => { t += dt; }, () => t >= 1, undefined, (antes = 0) => falta - t <= 0.06 + antes);
+      if (borde < 0 && falta - t <= 0.06) borde = performance.now();
+      if (t >= falta) return performance.now() - borde;
+    }
+    return Number.POSITIVE_INFINITY;
+  };
+
+  it.each([7, 16, 33])("con el reloj del juego y un cuadro cada %i ms, sin señal el final espera una sola vez, y no otra en cada cuadro", async (cuadroMs) => {
+    await enElBorde();
+    const espera = await correr(cuadroMs, 2, show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]>);
+    expect(espera).toBeGreaterThan(1_400);
+    expect(espera).toBeLessThan(1_800);
+  });
+
+  it.each([[150, 60], [300, 60], [700, 900]])("con la red tardando %i ms por viaje, el juego no se queda quieto antes de quién ganó más de %i ms, y nunca lo muestra antes que la sala", async (viaje, tope) => {
+    const demora = (): Promise<void> => new Promise((r) => setTimeout(r, viaje / 2));
+    const { t } = await enElBorde(async (d) => (await demora(), leer(d).then(async (x) => (await demora(), x))));
+    // La sala le lleva medio segundo, y lo avisa un momento antes de que se vea. Lo que tarda en escribirlo también cuenta.
+    const FALTA = 2, enLaSala = performance.now() + FALTA * 1000 - DETRAS_DE_LA_SALA_MS;
+    window.setTimeout(() => escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 1 } })), FALTA * 1000 - DETRAS_DE_LA_SALA_MS - 310 + viaje);
+    const quieto = await correr(16, FALTA, show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]>);
+    // Contando el paso con que llega.
+    expect(quieto - 60).toBeLessThan(tope);
+    expect(performance.now()).toBeGreaterThanOrEqual(enLaSala);
+  });
+
+  it("con una sala abierta desde antes, que no avisa, no se queda quieto: sigue como iba", async () => {
+    const { t, horario, llega } = await enElBorde();
     escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
     await pasar(4_000);
-    // Lo sabe, y todavía no soltó nada: la sala se puede recargar, esconder o colgar.
-    expect(h.soltar).not.toHaveBeenCalled();
-    expect(sigueSolo()).toBe(true);
+    llega();
+    expect(horario.yaSePuede()).toBe(true);
+  });
+
+  it("y si esa sala no dice que va a horario, la espera", async () => {
+    const { t, horario, llega } = await enElBorde();
     escribe(sellada({ x: "j", m: 0, j: { n: 1, t } }));
     await pasar(4_000);
-    expect(sigueSolo()).toBe(false);
-    show(0).jugar?.avisos.alRetener?.();
-    await pasar(4_000);
-    expect(h.soltar).not.toHaveBeenCalled();
-    // Ya esperando, le alcanza con saber que va a horario.
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
-    await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    llega();
+    await pasar(5_000);
+    expect(horario.yaSePuede()).toBe(false);
   });
 
-  it("si la compu de la sala se apagó después de decirlo, vence: leer lo mismo una y otra vez no lo renueva", async () => {
-    const t = await enMarcha();
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 20_000 } }));
-    await hasta(t + 19_000);
-    expect(sigueSolo()).toBe(true);
-    await hasta(t + 20_500);
-    // La pizarra se sigue leyendo bien, y dice lo de antes.
-    expect(document.querySelector<HTMLElement>(".jv-red")?.hidden).toBe(true);
-    expect(sigueSolo()).toBe(false);
-    show(0).jugar?.avisos.alRetener?.();
-    await pasar(10_000);
-    expect(h.soltar).not.toHaveBeenCalled();
-  });
-
-  it("quien entra cuando la sala ya se apagó tampoco ve quién ganaba", async () => {
-    vi.setSystemTime(NACE + 100_000);
-    const t = Date.now() - 60_000;
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 25_000 }, b: h.firma }));
-    abrir();
-    await pasar(2_000);
-    expect(sigueSolo()).toBe(false);
-    show(0).jugar?.avisos.alRetener?.();
-    await pasar(20_000);
-    expect(h.soltar).not.toHaveBeenCalled();
-    expect(document.body.textContent).not.toContain(salen(1)[0]);
-  });
-
-  it("con una red lenta cuenta desde que salió la lectura, no desde que llegó: lo que trae puede ser viejo", async () => {
-    vi.setSystemTime(NACE + 10_000);
-    const t = Date.now() + 6_000;
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
-    let tarda = 0;
-    let llego = 0;
-    abrir({
-      leer: async (d) => {
-        if (tarda && d.id === DONDE.id) await new Promise((r) => setTimeout(r, tarda));
-        const r = await leer(d);
-        if (d.id === DONDE.id) llego = Date.now();
-        return r;
+  it("lo que el servicio recuerda un segundo no lo deja quieto: en el borde pregunta una vez por lo de ahora", async () => {
+    vi.stubEnv("VITE_NOMBRES", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    // Como `workers/enlaces/src/seguidas.ts`: la lectura con marca puede traer la pizarra de hace 1,3 s. Sin marca, la de ahora.
+    let vieja: { p: Pizarra; n: number; hasta: number } | null = null, directas = 0;
+    const t = await enMarcha({}, {
+      leer: async (d, _red, marca = "") => {
+        if (d.id !== DONDE.id) return leer(d);
+        if (!marca) directas++;
+        else if (vieja && performance.now() < vieja.hasta) return { contenido: vieja.p, n: vieja.n, version: null };
+        return leer(d);
       },
     });
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 } }));
+    await pasar(4_000);
+    const { horario, avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]> & { horario: { yaSePuede: () => boolean } };
+    expect(directas).toBe(0);
+    vieja = { p: pizarra, n: contador, hasta: performance.now() + 1_300 };
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 1 } }));
+    avisos.alEsperarEnElBorde?.(true);
+    await pasar(500);
+    expect([horario.yaSePuede(), directas]).toEqual([true, 1]);
+  });
+
+  it("esa pregunta sale repartida, para que un salón lleno no caiga junto sobre el servicio, y no sale si para entonces ya se supo", async () => {
+    vi.stubEnv("VITE_NOMBRES", "1");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    for (const [seSabe, van] of [[false, [0, 1]], [true, [0, 0]]] as const) {
+      localStorage.clear();
+      h.shows.length = 0;
+      let directas = 0;
+      const t = await enMarcha({}, { azar: () => 0.99, leer: async (d, _red, marca = "") => (d.id === DONDE.id && !marca && directas++, leer(d)) });
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+      await pasar(4_000);
+      llega();
+      if (seSabe) escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 1 } }));
+      await pasar(700);
+      const antes = directas;
+      await pasar(200);
+      expect([antes, directas], String(seSabe)).toEqual(van);
+      cerrarJuntos();
+    }
+  });
+
+  it("un momento antes del borde ya pregunta seguido: si la sala lo mostró, al llegar no frena", async () => {
+    let lecturas = 0;
+    const { t, horario, llega } = await enElBorde((d) => (lecturas += d.id === DONDE.id ? 1 : 0, leer(d)));
+    const { avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]>, antes = lecturas;
+    avisos.alAcercarse?.();
+    await pasar(500);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(500);
+    expect(lecturas - antes).toBeGreaterThanOrEqual(2);
+    expect(horario.yaSePuede()).toBe(true);
+    // Con la respuesta ya acá deja de preguntar.
+    const ya = lecturas;
+    llega();
     await pasar(2_000);
-    expect(sigueSolo()).toBe(true);
-    tarda = 5_000;
-    await pasar(8_000);
-    const antes = llego;
-    while (llego === antes) await vi.advanceTimersByTimeAsync(50);
-    expect(sigueSolo()).toBe(true);
-    // Un segundo y medio después de llegar ya tiene seis y medio.
-    await vi.advanceTimersByTimeAsync(1_500);
-    expect(sigueSolo()).toBe(false);
+    expect(lecturas - ya).toBeLessThanOrEqual(1);
+    expect(t).toBeGreaterThan(0);
+  });
+
+  it("con una red que no contesta, las de antes del borde no ocupan el lugar de las que salen ahí", async () => {
+    let cuelga = false, colgadas = 0;
+    const { llega } = await enElBorde((d) => (cuelga ? (colgadas++, new Promise<Leida>(() => undefined)) : leer(d)));
+    cuelga = true;
+    show(0).jugar?.avisos.alAcercarse?.();
+    await pasar(1_500);
+    expect(colgadas).toBe(2);
+    llega();
+    await pasar(1_500);
+    expect(colgadas).toBe(4);
+  });
+
+  it("en el borde alcanza con que en la sala ya se vea: no espera al cartel, que tarda más", async () => {
+    const { t, horario, llega } = await enElBorde();
+    llega();
+    await pasar(500);
+    expect(horario.yaSePuede()).toBe(false);
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 1 } }));
+    await pasar(1_000);
+    expect([horario.yaSePuede(), show(0).cancelado]).toEqual([true, false]);
+  });
+
+  it("si la hora se corrige y el borde queda lejos, no sigue preguntando seguido", async () => {
+    let lecturas = 0;
+    await enElBorde((d) => (lecturas += d.id === DONDE.id ? 1 : 0, leer(d)));
+    show(0).jugar?.avisos.alAcercarse?.();
+    await pasar(4_000);
+    const antes = lecturas;
+    await pasar(6_000);
+    expect(lecturas - antes).toBeLessThanOrEqual(3);
+  });
+
+  it("si la noche se muda mientras hay varias lecturas en camino, la que llega tarde de la pizarra de antes no lo deja pegado en ella", async () => {
+    const espera: (() => void)[] = [];
+    let cuelga = false, nueva: Leida = null;
+    const { horario, llega } = await enElBorde((d) => {
+      if (d.id === "Noche002") return Promise.resolve(nueva);
+      if (!cuelga || d.id !== DONDE.id) return leer(d);
+      cuelga = false;
+      const vieja: Leida = { contenido: pizarra, n: 46, version: null };
+      return new Promise<Leida>((r) => espera.push(() => r(vieja)));
+    });
+    cuelga = true;
+    llega();
+    await pasar(250);
+    expect(cuelga).toBe(false);
+    nueva = { contenido: pizarra, n: 1, version: null };
+    escribe({ ...base(), n: { i: "Noche002", k: DONDE.clave } });
+    await pasar(1_000);
+    espera[0]?.();
+    await pasar(250);
+    nueva = { contenido: sellada({ x: "m", m: 1 }), n: 2, version: null };
+    await pasar(5_000);
+    expect([horario.yaSePuede(), show(0).cancelado]).toEqual([true, false]);
+  });
+
+  it("si la sala pide que la esperen, la espera lo que haga falta: lo dice en un renglón, sin tapar el juego, y ya no pregunta tan seguido", async () => {
+    let lecturas = 0;
+    const { t, horario, llega } = await enElBorde((d) => (lecturas++, leer(d)));
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: 1, c: 0 } }));
+    llega();
+    await pasar(4_000);
+    expect([horario.yaSePuede(), telon()]).toEqual([false, "Esperamos a la pantalla de la sala para no adelantarnos."]);
+    expect(document.querySelector(".espectador-telon")?.classList.contains("renglon")).toBe(true);
+    const antes = lecturas;
+    await pasar(12_000);
+    expect(horario.yaSePuede()).toBe(false);
+    expect(lecturas - antes).toBeLessThan(7);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(4_000);
+    expect(horario.yaSePuede()).toBe(true);
+  });
+
+  it("cuando la sala deja de pedirlo, el plazo empieza recién ahí", async () => {
+    const { t, horario, llega } = await enElBorde();
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: 1, c: 0 } }));
+    llega();
+    for (let i = 0; i < 40; i++) {
+      await pasar(250);
+      expect(horario.yaSePuede()).toBe(false);
+    }
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    let espera = 0;
+    while (!horario.yaSePuede() && espera < 10_000) {
+      await pasar(250);
+      espera += 250;
+    }
+    expect(espera).toBeGreaterThanOrEqual(1_500);
+    expect(espera).toBeLessThanOrEqual(5_500);
+  });
+
+  /** La sala se escondió `PAUSA` a mitad del juego y siguió donde estaba: al volver corre su hora, y ya no pide que la esperen. */
+  const PAUSA = 40_000;
+  describe.each([["con los dos relojes medidos", true, {}], ["sin medir el de este celular", false, {}], ["sin medir el de la sala", true, { d: 1 as const }]])("si la sala se pausa y vuelve, %s", (_n, medido, suyo) => {
+    const enPausa = async (): Promise<number> => {
+      h.comprobado = medido;
+      vi.setSystemTime(NACE + 10_000);
+      const t = Date.now() + 6_000;
+      abrir();
+      await pasar(1_000);
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, ...suyo, c: 0 }, b: h.firma }));
+      await pasar(8_000);
+      expect(show(0).jugar).not.toBeNull();
+      return t;
+    };
+
+    it("el juego de acá se corre lo mismo que el de ella, aunque ya esperara en el borde", async () => {
+      const t = await enPausa(), iba = arranca(0);
+      llega();
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, ...suyo, p: 1, c: 0 } }));
+      await pasar(PAUSA - 8_000);
+      expect([puede(), h.corregir.mock.calls.length]).toEqual([false, 0]);
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t: t + PAUSA, ...suyo, c: 0 } }));
+      await pasar(4_000);
+      expect(h.corregir).toHaveBeenCalledTimes(1);
+      expect(Math.abs(enPared(h.corregir.mock.calls[0]?.[0] as number) - iba - PAUSA)).toBeLessThan(300);
+    });
+
+    it("quien no ve el juego (menos movimiento) tampoco lee quién ganó hasta que el de la sala termina", async () => {
+      const t = await enPausa(), termina = arranca(0) + paceSeconds("normal") * 1000;
+      show(0).fin?.(false);
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, ...suyo, p: 1, c: 0 } }));
+      await hasta(termina + 5_000);
+      expect(ganadores()).toEqual([]);
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t: t + PAUSA, ...suyo, c: 0 } }));
+      await hasta(t + PAUSA + 20_000);
+      expect(ganadores()).toEqual([]);
+      escribe(sellada({ x: "m", m: 1 }));
+      await pasar(4_000);
+      expect(ganadores()).toEqual(salen(1));
+    });
+  });
+
+  describe("si la sala no empezó ese show", () => {
+    /** El primero sale solo, a la hora que ya se sabía. */
+    const solo = async (): Promise<void> => {
+      abrir();
+      await pasar(1_000);
+      escribe(sellada({ u: 1 }));
+      await hasta(NACE + 5_000);
+      expect(show(0).jugar).not.toBeNull();
+    };
+
+    it("se la espera, y lo dice: no hay nadie que se haya adelantado", async () => {
+      await solo();
+      llega();
+      await pasar(60_000);
+      expect([puede(), telon()]).toEqual([false, "Esperamos a la pantalla de la sala para no adelantarnos."]);
+      // Sin poder leer no se sabe: ahí sí sigue solo.
+      red = false;
+      await pasar(12_000);
+      expect(puede()).toBe(true);
+    });
+
+    it("tampoco lo lee quien no ve el juego", async () => {
+      await solo();
+      show(0).fin?.(false);
+      await pasar(2 * 60_000);
+      expect(ganadores()).toEqual([]);
+      expect(texto()).toContain("El show sigue en la pantalla de la sala");
+    });
+
+    it("y si lo anuncia con su reloj sin medir, el plazo cuenta desde lo más tarde que terminaría", async () => {
+      await solo();
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t: Date.now() - 5 * 60_000, d: 1, c: 0 } }));
+      await pasar(4_000);
+      llega();
+      await pasar(15_000);
+      expect([puede(), h.corregir.mock.calls.length]).toEqual([false, 0]);
+      await pasar(60_000);
+      expect(puede()).toBe(true);
+    });
+  });
+
+  it("sin show acá (menos movimiento) vale la misma regla: si no llega nada, cuando el juego de la sala ya terminó dice quién salió", async () => {
+    const t = await enMarcha();
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    await pasar(4_000);
+    show(0).fin?.(false);
+    red = false;
+    await hasta(t + 10_000);
+    expect(texto()).toContain("El show sigue en la pantalla de la sala");
+    expect(ganadores()).toEqual([]);
+    await hasta(t + 60_000);
+    expect(ganadores()).toEqual(salen(1));
+  });
+
+  it.each([["la sala se frena justo antes de esa hora", -1_000, false], ["la sala se frena con el teléfono apagado", -6_000, true], ["el teléfono se apaga justo a esa hora", 500, true]])("sin show acá, si %s, no lo dice con lo que leyó antes", async (_, cuando, apagado) => {
+    const t = await enMarcha();
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    await pasar(4_000);
+    const termina = arranca(0) + segundosDelJuego(paceSeconds("normal"), true) * 1000;
+    show(0).fin?.(false);
+    await hasta(termina + cuando);
+    const visible = apagado ? vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden") : null;
+    if (apagado) document.dispatchEvent(new Event("visibilitychange"));
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: 1, c: 0 } }));
+    await hasta(termina + 20_000);
+    expect(ganadores()).toEqual([]);
+    visible?.mockRestore();
+    if (apagado) document.dispatchEvent(new Event("visibilitychange"));
+    await pasar(10_000);
+    expect(ganadores()).toEqual([]);
+    escribe(sellada({ x: "m", m: 1 }));
+    await pasar(4_000);
+    expect(ganadores()).toEqual(salen(1));
+  });
+
+  it("lo que el teléfono estuvo bloqueado no cuenta como espera: al volver pregunta antes de mostrar a nadie", async () => {
+    let lecturas = 0;
+    const { horario, llega } = await enElBorde((d) => (lecturas++, leer(d)));
+    llega();
+    await pasar(500);
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await pasar(60_000);
+    visible.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(horario.yaSePuede()).toBe(false);
+    const antes = lecturas;
+    await pasar(1_250);
+    expect(lecturas - antes).toBeGreaterThanOrEqual(2);
+    expect(horario.yaSePuede()).toBe(false);
+    await pasar(750);
+    expect(horario.yaSePuede()).toBe(true);
+  });
+
+  it("Te ponemos al día es para quien llega tarde: un tropezón se recupera callado, y a quien ganó no lo tapa nunca", async () => {
+    await enMarcha();
+    const { avisos } = show(0).jugar as NonNullable<(typeof h.shows)[number]["jugar"]>;
+    // Estuvo desde el principio, y su teléfono va lento.
+    for (const atraso of [0.7, 9]) {
+      avisos.alPonerseAlDia?.(true, atraso);
+      expect(telon()).toBe("");
+      avisos.alPonerseAlDia?.(false, 0);
+    }
+    // Se le apagó la pantalla un rato.
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    visible.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    avisos.alPonerseAlDia?.(true, 0.7);
+    expect(telon()).toBe("");
+    avisos.alPonerseAlDia?.(true, 9);
+    expect(telon()).toContain("Te ponemos al día");
+    avisos.alCoronar?.();
+    expect(telon()).toBe("");
+    h.estado = { coronado: true } as never;
+    avisos.alPonerseAlDia?.(true, 9);
+    expect(telon()).toBe("");
+  });
+
+  it("quien entró con el show ya dicho y sin poder medir su reloj no se adelanta: el plazo cuenta desde lo más tarde que la sala terminaría", async () => {
+    h.comprobado = false;
+    const t = await enMarcha();
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    await pasar(1_000);
+    llega();
+    await pasar(10_000);
+    expect(puede()).toBe(false);
+    await hasta(t + 60_000);
+    expect(puede()).toBe(true);
+  });
+
+  it("si acá va el mundo sin WebGL, que corona a su propio tiempo, el plazo cuenta desde que el juego termina en la sala", async () => {
+    h.estado = { aSuTiempo: true };
+    const t = await enMarcha();
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
+    await hasta(t + 5_000);
+    llega();
+    await pasar(5_000);
+    expect(puede()).toBe(false);
+    await hasta(t + 60_000);
+    expect(puede()).toBe(true);
+  });
+
+  it("quien entra cuando la compu de la sala se apagó en pleno juego pregunta igual antes de verlo, y no queda trabado", async () => {
+    vi.setSystemTime(NACE + 100_000);
+    const t = Date.now() - 60_000;
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 }, b: h.firma }));
+    abrir();
+    await pasar(2_000);
+    llega();
+    await pasar(1_250);
+    expect(puede()).toBe(false);
+    expect(document.body.textContent).not.toContain(salen(1)[0]);
+    await pasar(500);
+    expect([puede(), telon()]).toEqual([true, ""]);
   });
 
   it("si la sala cambia de juego con el show ya en marcha acá, se corta el de antes y sale el que se ve en la sala", async () => {
@@ -1047,22 +1409,17 @@ describe("nunca se adelanta a la sala", () => {
     expect(app.game).toBe("race");
     // La sala lo cambió justo antes de que naciera el número, y al empezar lo dice con su hora.
     const t = arranqueDelShow(R, true).juego * 1000;
-    escribe(sellada({ x: "j", m: 0, g: "wheel", j: { n: 1, t, p: t + 60_000 } }));
-    show(0).jugar?.avisos.alRetener?.();
+    escribe(sellada({ x: "j", m: 0, g: "wheel", j: { n: 1, t, p: t + 60_000, c: 0 } }));
     await pasar(4_000);
     expect(show(0).cancelado).toBe(true);
-    // El final del juego equivocado no se soltó: se vería antes que en la sala.
-    expect(h.soltar).not.toHaveBeenCalled();
-    expect(sigueSolo(0)).toBe(false);
     expect(h.shows).toHaveLength(2);
     expect(app.game).toBe("wheel");
     expect(arranca(1)).toBeCloseTo(t + DETRAS_DE_LA_SALA_MS, -2);
-    expect(sigueSolo(1)).toBe(true);
     // Elegir otro para el premio que sigue, con este ya mostrado, no corta el final que se está viendo.
-    show(1).jugar?.avisos.alRetener?.();
+    llega(1);
     escribe(sellada({ x: "m", m: 1, g: "sapo" }));
     await pasar(8_000);
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede(1)).toBe(true);
     expect(show(1).cancelado).toBe(false);
   });
 
@@ -1084,16 +1441,6 @@ describe("nunca se adelanta a la sala", () => {
     expect(arranca(1)).toBeCloseTo(arranqueDelShow(R, false).juego * 1000 + DETRAS_DE_LA_SALA_MS, -2);
   });
 
-  it("sin internet desde hace unos segundos no confía en lo último que leyó: espera", async () => {
-    const t = await enMarcha();
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 } }));
-    await pasar(4_000);
-    expect(sigueSolo()).toBe(true);
-    red = false;
-    await pasar(7_000);
-    expect(sigueSolo()).toBe(false);
-  });
-
   it("si salió solo y la sala empezó más tarde, se corrige con el show en marcha y sin cortarlo", async () => {
     abrir();
     await pasar(1_000);
@@ -1102,7 +1449,7 @@ describe("nunca se adelanta a la sala", () => {
     expect(h.shows).toHaveLength(1);
     expect(show(0).jugar).not.toBeNull();
     const t = arranqueDelShow(R, true).juego * 1000 + 4_000;
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t } }));
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, c: 0 } }));
     await pasar(4_000);
     expect(h.corregir).toHaveBeenCalledTimes(1);
     expect(enPared(h.corregir.mock.calls[0]?.[0] as number)).toBeCloseTo(t + DETRAS_DE_LA_SALA_MS, -2);
@@ -1118,13 +1465,14 @@ describe("nunca se adelanta a la sala", () => {
       vi.setSystemTime(NACE + 40_000);
       abrir();
       await pasar(1_000);
-      escribe(sellada({ x: "j", m: 0, j: { n: 1, t: Date.now() + corrida, d: 1, p: Date.now() + corrida + 60_000 }, b: h.firma }));
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t: Date.now() + corrida, d: 1, c: 0 }, b: h.firma }));
       await pasar(7_000);
       expect(h.shows).toHaveLength(1);
       const falta = arranca(0) - Date.now();
       expect(falta).toBeGreaterThan(-1_000);
       expect(falta).toBeLessThan(7_100);
-      expect(sigueSolo()).toBe(false);
+      llega();
+      expect(puede()).toBe(false);
       expect(h.corregir).not.toHaveBeenCalled();
     });
   }
@@ -1148,33 +1496,32 @@ describe("nunca se adelanta a la sala", () => {
     it(`un celular corrido ${segundos} segundos que entra con el show por empezar espera a medir su reloj, y recién ahí calcula su hora`, async () => {
       const op = relojCorrido(segundos);
       const t = NACE + 40_000 + 5_000;
-      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 }, b: h.firma }));
+      escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 }, b: h.firma }));
       abrir(op);
       await pasar(2_000);
       expect(h.shows).toHaveLength(0);
-      expect(h.soltar).not.toHaveBeenCalled();
       await pasar(1_500);
       // La hora de la sala, vista desde el reloj corrido de este celular.
       expect(arranca(0)).toBeCloseTo(t + segundos * 1000 + DETRAS_DE_LA_SALA_MS, -2);
-      expect(sigueSolo()).toBe(true);
     });
   }
 
   it("si la medida del reloj no termina, el show sale igual y su final espera a que la sala lo muestre", async () => {
     const op = relojCorrido(240, 30_000);
     const t = Date.now() + 9_000;
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 }, b: h.firma }));
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 }, b: h.firma }));
     abrir(op);
     await pasar(8_000);
     expect(h.shows).toHaveLength(1);
     // La medida que llega después no vuelve de fiar una hora ya calculada sin ella.
-    await pasar(25_000);
+    await pasar(23_500);
     expect(h.comprobado).toBe(true);
-    expect(h.soltar).not.toHaveBeenCalled();
-    expect(sigueSolo()).toBe(false);
+    llega();
+    await pasar(1_500);
+    expect(puede()).toBe(false);
     escribe(sellada({ x: "m", m: 1 }));
     await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede()).toBe(true);
   });
 
   it("con el teléfono cambiado de hora y sin poder medirla de nuevo, no confía en la medida de antes", async () => {
@@ -1203,13 +1550,14 @@ describe("nunca se adelanta a la sala", () => {
     expect(relojComprobado()).toBe(false);
     // La sala empieza dentro de 6 segundos de verdad, y para este celular ya pasaron 24.
     const t = Date.now() - 30_000 + 6_000;
-    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000 }, b: h.firma }));
+    escribe(sellada({ x: "j", m: 0, j: { n: 1, t, p: t + 60_000, c: 0 }, b: h.firma }));
     await pasar(6_000);
     expect(h.shows).toHaveLength(1);
-    expect(h.soltar).not.toHaveBeenCalled();
+    llega();
+    expect(puede()).toBe(false);
     escribe(sellada({ x: "m", m: 1 }));
     await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede()).toBe(true);
   });
 
   it("un reloj adelantado unos segundos y sin medir no arranca delante de la sala: cuenta desde el aviso", async () => {
@@ -1226,7 +1574,6 @@ describe("nunca se adelanta a la sala", () => {
     expect(h.shows).toHaveLength(1);
     expect(arranca(0)).toBeGreaterThanOrEqual(t);
     expect(arranca(0)).toBeLessThan(t + 5_000);
-    expect(sigueSolo()).toBe(false);
   });
 
   for (const segundos of [240, -240]) {
@@ -1248,17 +1595,16 @@ describe("nunca se adelanta a la sala", () => {
       expect(h.shows).toHaveLength(1);
       // Con el reloj atrasado, la hora escrita parece estar a minutos: igual arranca en segundos.
       expect(arranca(0) - Date.now()).toBeLessThan(7_100);
-      expect(h.soltar).not.toHaveBeenCalled();
     });
   }
 
   it("quien esperaba el final lo ve entero, aunque el aviso de la sala llegue con el cartel recién puesto", async () => {
     const t = await enMarcha();
     await hasta(t + 10_000);
-    show(0).jugar?.avisos.alRetener?.();
+    llega();
     escribe(sellada({ x: "m", m: 1 }));
     await pasar(4_000);
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede()).toBe(true);
     expect(show(0).cancelado).toBe(false);
   });
 
@@ -1268,7 +1614,7 @@ describe("nunca se adelanta a la sala", () => {
       const capa = document.createElement("div");
       capa.innerHTML = `<div class="espera-top"><span class="en-vivo"></span><button class="jv-sonido"></button></div><p class="jv-red" hidden></p><div class="jv-cuerpo"></div>`;
       document.body.append(capa);
-      return { capa, caras: crearCaras, soy: cajaDeSoy, alLeer: () => undefined, lista: () => undefined, alVerseElJuego: () => undefined, ponerSoy: () => undefined, roto: () => undefined, irse: () => undefined };
+      return { capa, caras: crearCaras, soy: cajaDeSoy, alLeer: () => undefined, lista: () => undefined, alVerseElJuego: () => undefined, salioAntes: () => undefined, ponerSoy: () => undefined, roto: () => undefined, irse: () => undefined };
     };
     it("si la noche ya se había borrado al abrir, su aviso no tiene botón de sonido: queda callado", async () => {
       for (const r of ["no-esta", "no-se-entiende"] as const) {
@@ -1287,7 +1633,6 @@ describe("nunca se adelanta a la sala", () => {
       h.estado = { falta: -2 };
       escribe(sellada({ x: "m", m: 1 }));
       await pasar(4_000);
-      expect(h.soltar).toHaveBeenCalled();
       expect(show(0).cancelado).toBe(false);
     });
     it("en la vista de siempre se corta, como hasta ahora", async () => {
@@ -1353,14 +1698,9 @@ describe("nunca se adelanta a la sala", () => {
   it("si la sala deja de escribir a mitad del juego, a los minutos lo dice en vez de esperar para siempre", async () => {
     const t = await enMarcha();
     await hasta(t + 20_000);
-    show(0).jugar?.avisos.alRetener?.();
-    await hasta(t + 4 * 60_000);
-    expect(document.querySelector(".espectador-telon")).not.toBeNull();
     await hasta(t + 5 * 60_000 + 5_000);
     expect(show(0).cancelado).toBe(true);
-    expect(document.querySelector(".espectador-telon")).toBeNull();
     expect(texto()).toContain("Se cortó la pantalla de la sala");
-    expect(h.soltar).not.toHaveBeenCalled();
     // Quien entra después no arranca un juego que ya no tiene final.
     cerrarJuntos();
     abrir();
@@ -1394,7 +1734,7 @@ describe("nunca se adelanta a la sala", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     await pasar(2_000);
     visible.mockRestore();
-    expect(h.soltar).toHaveBeenCalled();
+    expect(puede()).toBe(true);
     show(0).fin?.(true);
     expect(ganadores()).toEqual(salen(1));
   });
@@ -1403,6 +1743,16 @@ describe("nunca se adelanta a la sala", () => {
     escribe(sellada());
     abrir();
     await hasta(NACE + 10 * 60_000);
+    expect(texto()).toContain("Lo está por lanzar quien organiza");
+  });
+
+  it("con el lanzamiento a mano, quien organiza bloquea su teléfono un buen rato y a nadie se le dice que se cortó", async () => {
+    escribe(sellada());
+    abrir();
+    for (let i = 0; i < 40; i++) {
+      await pasar(60_000);
+      expect(texto()).not.toContain("Se cortó");
+    }
     expect(texto()).toContain("Lo está por lanzar quien organiza");
   });
 
@@ -1424,7 +1774,6 @@ describe("nunca se adelanta a la sala", () => {
     escribe({ ...base(), q: 7 });
     await pasar(4_000);
     expect(show(0).cancelado).toBe(true);
-    expect(h.soltar).not.toHaveBeenCalled();
     expect(cara()).toBe("espera");
     expect(ganadores()).toEqual([]);
   });
@@ -1549,6 +1898,8 @@ describe("lo que falla en un evento", () => {
     await pasar(1_500);
     expect(show(0).o.conTarjeta).toBe(false);
     expect(arranca(0)).toBeCloseTo(t + DETRAS_DE_LA_SALA_MS, -2);
+    show(0).jugar?.avisos.alPonerseAlDia?.(true, 12);
+    expect(document.querySelector(".espectador-telon")?.textContent).toContain("Te ponemos al día");
   });
 });
 
@@ -1602,19 +1953,31 @@ describe("¿Sos vos?", () => {
     expect(document.querySelector(".jv-mio")?.textContent).toBe("");
   });
 
-  it("quien entra con la lista ya cerrada no ve ninguna pregunta hasta que salió todo", async () => {
+  it("quien entra con la lista ya cerrada puede decir quién es desde el principio de la espera, y también con el resultado a la vista", async () => {
     escribe(sellada({ u: 1 }));
     abrir();
-    for (const hora of [NACE - 50_000, NACE - 6_000, NACE + 20_000]) {
+    for (const hora of [NACE - 59_000, NACE - 50_000, NACE - 6_000]) {
       await hasta(hora);
-      expect(document.querySelector("#jv-soy-q")).toBeNull();
-      expect(document.querySelector(".jv-soy")).toBeNull();
+      expect(cara()).toBe("cuenta");
+      expect(document.querySelector("#jv-soy-q")).not.toBeNull();
     }
+    await hasta(NACE + 20_000);
     show(0).fin?.(true);
     escribe(sellada({ x: "m", m: 1 }));
     await pasar(4_000);
     // Con el resultado a la vista se busca para el que sigue, y si ya había salido, se entera.
     await soyYo(salen(1)[0] as string);
+    expect(document.querySelector(".jv-mio")?.textContent).toContain("¡Salió tu nombre!");
+  });
+
+  it("y entre un premio y otro: si ya había salido, se entera en ese momento", async () => {
+    despues();
+    escribe(sellada({ w: 3, o: 1, x: "m", m: 1 }));
+    abrir();
+    await pasar(3_000);
+    const [ya = ""] = ganadores();
+    expect(ya).not.toBe("");
+    await soyYo(ya);
     expect(document.querySelector(".jv-mio")?.textContent).toContain("¡Salió tu nombre!");
   });
 
@@ -1672,6 +2035,161 @@ describe("¿Sos vos?", () => {
     await pasar(500);
     expect(document.querySelector(".jv-soy-hola")?.textContent).toBe("Hola, Cami");
     expect(document.querySelector(".jv-soy input")).toBeNull();
+  });
+});
+
+describe("un sorteo que la sala mostró y este celular no vio (#593)", () => {
+  const gano = salen(1)[0] as string, quedan = NOMBRES.filter((n) => n !== gano);
+  const T: NonNullable<Pizarra["t"]> = { r: R, net: "testnet", k: CONTRATO, i: "7", m: 1, w: 1, q: NOMBRES.length, z: "Un termo", g: [[0, gano]] };
+  const suya = { i: "Lista002", k: L.k, h: huellaDeLaLista(quedan) };
+  const armando = (): Pizarra => ({ ...base(), q: quedan.length, z: "Gorra", l: suya, t: T });
+  const elQueSigue = (extra: Partial<Pizarra> = {}): Pizarra => ({ ...sellada({ q: quedan.length, z: "Gorra", l: suya, t: T, d: { r: R + 200, net: "testnet", k: CONTRATO, i: "8" } }), ...extra });
+  const mio = (): string => document.querySelector(".jv-mio")?.textContent ?? "";
+  const guardado = (): Record<string, unknown> => JSON.parse(localStorage.getItem("tinkazo.juntos.soy") ?? "{}") as Record<string, unknown>;
+  const soy = (nombre: string): void => localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre, t: Date.now() }));
+  /** Escribe ese nombre y toca el que aparece. */
+  const elegir = (nombre: string): void => {
+    const q = document.querySelector<HTMLInputElement>("#jv-soy-q") as HTMLInputElement;
+    q.value = nombre;
+    q.dispatchEvent(new Event("input"));
+    expect(document.querySelector("[data-avisar]")).toBeNull();
+    document.querySelector<HTMLButtonElement>(".jv-soy-op")?.click();
+  };
+  const DICE = "Salió tu nombre en el sorteo anteriorUn termoAcercate a quien organiza.";
+  beforeEach(() => {
+    soy(gano);
+    despues();
+    otras["Lista002"] = { n: quedan };
+  });
+
+  it.each([["la sala arma otra lista", armando], ["ya selló el que sigue", elQueSigue]])("con la página recién abierta y %s, quien ganó lo lee arriba de la espera, y queda anotado", async (_, pone) => {
+    escribe(pone());
+    abrir();
+    await pasar(3_000);
+    expect(mio()).toBe(DICE);
+    expect(guardado()).toMatchObject({ nombre: gano, salio: true, premio: "Un termo" });
+    // Se decide varias veces por segundo: el lector lo oye una sola.
+    const puesto = document.querySelector(".jv-mio")?.firstChild;
+    await pasar(7_000);
+    expect(document.querySelector(".jv-mio")?.firstChild).toBe(puesto);
+  });
+
+  it.each([["la sala arma otra lista", armando, "espera"], ["ya selló el que sigue", elQueSigue, "cuenta"]])("quien recién entra y elige su nombre cuando %s se entera en ese toque, aunque ya lo hayan sacado", async (_, pone, donde) => {
+    localStorage.clear();
+    escribe(pone());
+    abrir();
+    await pasar(3_000);
+    expect([cara(), mio()]).toEqual([donde, ""]);
+    elegir(gano);
+    expect(mio()).toBe(DICE);
+    // No va en el que sigue: no se lo saluda como si fuera.
+    expect(texto()).not.toContain(`Hola, ${gano}`);
+    await pasar(8_000);
+    expect([mio(), guardado().salio]).toEqual([DICE, true]);
+  });
+
+  it("durante la cuenta, los nombres que se le ofrecen no se rehacen mientras los toca", async () => {
+    localStorage.clear();
+    vi.setSystemTime(roundTime(R + 200) * 1000 - 40_000);
+    escribe(elQueSigue());
+    abrir();
+    await pasar(3_000);
+    const q = document.querySelector<HTMLInputElement>("#jv-soy-q") as HTMLInputElement;
+    q.value = gano;
+    q.dispatchEvent(new Event("input"));
+    await pasar(500);
+    const b = document.querySelector<HTMLButtonElement>(".jv-soy-op");
+    expect(b?.textContent).toBe(`Soy ${gano}`);
+    await pasar(3_000);
+    expect([cara(), document.querySelector(".jv-soy-op") === b]).toEqual(["cuenta", true]);
+  });
+
+  it("también sin ninguna lista a la que buscar: la sala no invitó a mirar la que arma", async () => {
+    localStorage.clear();
+    escribe({ x: "e", q: 0, w: 1, g: "race", p: "normal", t: T });
+    abrir();
+    await pasar(3_000);
+    elegir(gano);
+    expect(mio()).toBe(DICE);
+  });
+
+  it("con el resultado de otro sorteo a la vista lo lee igual, al volver y al elegirse", async () => {
+    // El que está a la vista salió después, y ahí ganó otra persona.
+    const otroGana = quedan[select(randomnessOf(h.firma), hexToBytes(suya.h), quedan.length, 1)[0] as number] as string;
+    vi.setSystemTime(roundTime(R + 200) * 1000 + 60_000);
+    for (const recien of [false, true]) {
+      if (recien) localStorage.clear();
+      escribe(elQueSigue({ x: "m", m: 1 }));
+      abrir();
+      await pasar(3_000);
+      expect([cara(), ganadores()]).toEqual(["salio", [otroGana]]);
+      if (recien) elegir(gano);
+      expect(mio()).toBe(DICE);
+      cerrarJuntos();
+    }
+  });
+
+  it("si acá no llegó el número de ese sorteo, lo que dice la sala entre un sorteo y otro alcanza para enterarse", async () => {
+    // Lo venía siguiendo, y su internet no llega a la fuente del número.
+    vi.setSystemTime(NACE - 20_000);
+    escribe({ ...armando(), x: "s", q: NOMBRES.length, l: L, d: { r: T.r, net: T.net, k: T.k, i: T.i } });
+    abrir({ traer: () => new Promise(() => undefined) });
+    await pasar(40_000);
+    escribe(armando());
+    await pasar(12_000);
+    expect([mio(), guardado().salio]).toEqual([DICE, true]);
+  });
+
+  it("si a quien ganó se le quitó el premio, el resultado viejo a la vista se lo dice, aunque la sala ya vaya por otro (#744)", async () => {
+    escribe({ ...armando(), t: undefined as never, x: "m", m: 1, q: NOMBRES.length, l: L, d: { r: T.r, net: T.net, k: T.k, i: T.i } });
+    abrir();
+    await pasar(3_000);
+    expect(mio()).toContain("Acercate a quien organiza.");
+    red = false;
+    await pasar(10_000);
+    escribe({ ...armando(), t: { ...T, i: "9", r: T.r + 5, g: [[0, quedan[0] as string]] }, f: [marcaDeQuitado(T.r, gano)] });
+    red = true;
+    await pasar(12_000);
+    expect(mio()).not.toContain("Acercate a quien organiza.");
+    expect(texto()).toContain("Tu premio se sorteó de nuevo porque no estabas.");
+  });
+
+  it("a quien no ganó no se le dice nada, y a quien se corrige el nombre tampoco", async () => {
+    soy(quedan[0] as string);
+    escribe(armando());
+    abrir();
+    await pasar(3_000);
+    expect([mio(), guardado().salio]).toEqual(["", undefined]);
+  });
+
+  it("si ganó un premio que quedó sin nombre en lo sellado, no se le anotan los premios de los demás", async () => {
+    soy(salen(6)[3] as string);
+    escribe({ ...armando(), t: { ...T, w: 6, m: 6, z: "6 en orden: Bici, Termo, - x4.", g: salen(6).map((n, k): [number, string] => [k, n]) } });
+    abrir();
+    await pasar(3_000);
+    expect(mio()).toBe("Salió tu nombre en el sorteo anteriorAcercate a quien organiza.");
+    expect(guardado()).toMatchObject({ salio: true, premio: "" });
+  });
+
+  it("alcanza con la pizarra: no baja ninguna lista ni pide ningún número de ese sorteo", async () => {
+    const pedidas: string[] = [], rondas: number[] = [];
+    escribe(elQueSigue());
+    abrir({ leer: async (d) => (pedidas.push(d.id), leer(d)), traer: async (round) => (rondas.push(round), { round, randomness: semilla, signature: h.firma }) });
+    await pasar(9_000);
+    expect(mio()).toBe(DICE);
+    expect([[...new Set(pedidas)].sort(), rondas.includes(R)]).toEqual([["Lista002", DONDE.id].sort(), false]);
+  });
+
+  it("si lo sellado de ese sorteo no era lo que decía la pizarra, acá no se dice que alguien ganó en él", async () => {
+    vi.setSystemTime(NACE - 40_000);
+    escribe(sellada());
+    abrir({ cadena: async () => ({ sello: { id: "7", listHash: "ab".repeat(32), count: 6, numWinners: 1, round: R, meta: "Un termo" } }) as never });
+    await pasar(30_000);
+    expect(texto()).toContain("no es del sorteo que quedó grabado");
+    vi.setSystemTime(NACE + 90_000);
+    escribe(armando());
+    await pasar(8_000);
+    expect([mio(), guardado().salio]).toEqual(["", undefined]);
   });
 });
 
@@ -1822,6 +2340,21 @@ describe("Comprobar yo, cuando ya salió", () => {
     const para = v.abrirPanel.mock.calls[0]?.[0];
     expect(para?.quien).toBe("ya-salio");
     expect(para?.consulta()).toMatchObject({ sorteo: "8", persona: null, suyas: [] });
+  });
+
+  it("si descubrió que había ganado al buscarse más tarde, tampoco le dice que no está en la lista", async () => {
+    const gano = salen(1)[0]!;
+    despues();
+    localStorage.setItem("tinkazo.juntos.soy", JSON.stringify({ noche: DONDE.id, nombre: gano, t: Date.now() }));
+    sinQuienGano(gano);
+    const v = conVentana();
+    abrir({ comprobar: v.bajar });
+    await pasar(2_000);
+    // La cara del mundo lo anota cuando se lo muestra (`mundo/cara.ts`).
+    anotarQueSalio(DONDE.id, gano, "Un termo");
+    boton().click();
+    await pasar(100);
+    expect(v.abrirPanel.mock.calls[0]?.[0]?.quien).toBe("ya-salio");
   });
 
   it("quien no salió y no está en la lista que sigue se entera de que no está", async () => {
