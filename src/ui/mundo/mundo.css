@@ -308,6 +308,8 @@ body[data-mundo-vivo] main #sec-participants .mu-hoja > :is(.mu-tecla, .mu-cuant
 }
 @media (max-width: 699px) and (max-height: 630px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) .ea-lugar { display: none; } }
 @media (max-width: 699px) and (max-height: 560px) { .mu-hoja:has(#red-estado > *, #tecla > .txstatus.bad) :is(.mu-abajo) { display: none; } }
+/* Con el zoom al doble, la caja roja queda encima de los premios y de cómo salen: mientras decide, ceden ellos y el teclado no entra a lo tapado. */
+@media (max-width: 699px) and (max-height: 480px) { .mu-hoja:has(#red-estado.rojo > *) .mu-escena :is(.mu-repisa, .mu-cortas) { visibility: hidden; } }
 /* En uno acostado con la letra agrandada los modos van en la fila de la cabecera: con el nombre escrito, el botón de Prueba tapaba el último. */
 @media (max-width: 359px), (max-width: 699px) and (max-height: 480px) { body[data-mundo-vivo][data-mundo][data-vista][data-tab] header .wm-text { display: none; } }
 /* Pantallas bajas: el mundo cede, la gente y la tecla no. */
