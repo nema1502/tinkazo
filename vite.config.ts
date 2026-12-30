@@ -14,6 +14,7 @@ import { ES_LA_LISTA, sinElSobreDeLaCreacion } from "./src/stellar/lista-en-el-b
 import { ARCHIVO_DE_BANDERAS, banderasDelArmado } from "./scripts/lib/banderas.mjs";
 import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { fotosConHuella, fotosEnElCodigo } from "./scripts/lib/fotos-con-huella.mjs";
+import { siteHeaderProblems } from "./scripts/lib/cabeceras-sitio.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import { PruebasParejas } from "./scripts/lib/pruebas-parejas.mjs";
 import { sinSangria } from "./scripts/lib/sin-sangria.mjs";
@@ -1024,7 +1025,10 @@ function politicaDeGuiones(): Plugin {
     enforce: "post",
     config(_config, { mode }) {
       const env = loadEnv(mode, __dirname, ["VITE_", "VERCEL_ENV"]);
-      avisos = variablesQueLaPoliticaNoDeja(leerVercel(resolve(__dirname, "vercel.json")), env);
+      const vercel = leerVercel(resolve(__dirname, "vercel.json"));
+      const problemas = siteHeaderProblems(vercel);
+      if (problemas.length) throw new Error(`Cabeceras de vercel.json incorrectas:\n- ${problemas.join("\n- ")}`);
+      avisos = variablesQueLaPoliticaNoDeja(vercel, env);
       if (avisos.length && env.VERCEL_ENV === "production") {
         throw new Error(`La política de contenido de vercel.json no deja usar lo que pide el entorno:\n- ${avisos.join("\n- ")}`);
       }
