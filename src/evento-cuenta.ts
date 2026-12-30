@@ -30,8 +30,11 @@ export interface EventoDeHoy {
   deCampanaAlAgrandar?: true;
   /** El evento abierto: hasta cuándo (ms de este aparato), cuántas tandas lleva y cuántas más entran. */
   abierto: { termina: number; lleva: number; quedan: number } | null;
-  /** Cuánto gasta el sello que sigue según sus premios: vale la primera fila cuyo `hasta` alcanza. */
-  usa: ReadonlyArray<{ hasta: number; usa: number }>;
+  /**
+   * Cuánto gasta el sello que sigue según sus premios: vale la primera fila cuyo `hasta` alcanza. `espera`: con esos premios abriría otro
+   * evento y hoy el servicio no lo recibe, aunque en el que ya está abierto todavía entren más chicos.
+   */
+  usa: ReadonlyArray<{ hasta: number; usa: number; espera?: true }>;
   /** Cuántas tandas más pasan sin gastar si no quedan eventos que alcancen. */
   cortesia: number;
   /** En falso, a la bolsa del día del servicio no le queda lugar para otro sello de esta persona. */
@@ -51,6 +54,11 @@ const PREMIOS_MAXIMO = 300;
  * rato. Así, en los últimos minutos se dice que abre otro, y nunca al revés.
  */
 export const MARGEN_DEL_CIERRE_MS = 3 * 60_000;
+/**
+ * Desde cuánto antes del final el servicio dice al minuto cuánto le falta al evento. Antes lo redondea hacia arriba a un cuarto de hora
+ * (`sinLaHoraJusta`, en el servicio), porque a esa pregunta le contesta a cualquiera.
+ */
+const YA_SE_SABE_BIEN_MS = 30 * 60_000;
 
 /** Lo que va a hacer el sello que se está armando. */
 export type QueHace =
@@ -92,10 +100,10 @@ export function leerEvento(x: unknown, ahora: number = Date.now()): EventoDeHoy 
   if (!esNumero(o.horas, 48) || !esNumero(o.tandas, 1000) || !esNumero(o.premios) || !esNumero(o.cortesia, 1000) || !Array.isArray(o.usa) || !o.usa.length) return null;
   if (!t || typeof t !== "object" || !esNumero(t.quedan) || !esNumero(t.max) || !(t.faltaMs === null || esNumero(t.faltaMs, DOS_MESES_MS))) return null;
   if (a !== null && (!a || typeof a !== "object" || !esNumero(a.faltaMs, DOS_MESES_MS) || !esNumero(a.lleva, 1000) || !esNumero(a.quedan, 1000))) return null;
-  const usa: Array<{ hasta: number; usa: number }> = [];
+  const usa: Array<{ hasta: number; usa: number; espera?: true }> = [];
   for (const f of o.usa as Array<Record<string, unknown> | null>) {
     if (!f || !esNumero(f.hasta) || !esNumero(f.usa, 10) || f.hasta <= (usa[usa.length - 1]?.hasta ?? 0)) return null;
-    usa.push({ hasta: f.hasta, usa: f.usa });
+    usa.push({ hasta: f.hasta, usa: f.usa, ...(f.espera === true ? { espera: true as const } : {}) });
   }
   return {
     prendida: o.prendida !== false,
@@ -151,21 +159,34 @@ export const abiertoAhora = (e: EventoDeHoy | null, ahora: number = Date.now(), 
  * cuánto gasta si no, y si alcanza. Sin `evento`, la regla de antes. `margen` es para lo que se dice antes del toque: la compuerta del
  * toque (`stellar/acceso-oficial.ts`) pasa 0, así no frena un sello que el servicio todavía deja pasar.
  *
- * En esos últimos minutos, si abrir otro no alcanza y en el de hoy todavía entra, dice que entra, con `porCerrar`: así la tecla no
+ * En esos últimos minutos, si abrir otro no alcanza o hoy no entra, y en el de hoy todavía entra, dice que entra, con `porCerrar`: así la tecla no
  * manda a sumar un sorteo que su toque sellaría sin gastar. Va solo cuando es verdad.
  */
 export function loDeEstaTanda(evento: EventoDeHoy | null, quedan: number, premios: number, ahora: number = Date.now(), margen: number = MARGEN_DEL_CIERRE_MS): { que: QueHace; usa: number; porCerrar?: true } {
   const dice = conElMargen(evento, quedan, premios, ahora, margen);
-  if (dice.que !== "no-alcanza" || margen <= 0) return dice;
+  if ((dice.que !== "no-alcanza" && dice.que !== "sin-lugar") || margen <= 0) return dice;
   const todavia = conElMargen(evento, quedan, premios, ahora, 0);
   return puedeSellar(todavia.que) ? { ...todavia, porCerrar: true } : dice;
 }
 
+/**
+ * Si hoy el servicio no recibe este sello. Con alguna fila que espera, lo dice la fila (y con el evento ya cerrado esperan todas, porque
+ * todas abrirían otro). Sin ninguna, `lugar`, que vale para cualquier cantidad de premios.
+ */
+function noTieneLugar(evento: EventoDeHoy, abierto: EventoDeHoy["abierto"], fila: EventoDeHoy["usa"][number] | undefined): boolean {
+  if (!evento.usa.some((f) => f.espera)) return !evento.lugar;
+  return (evento.abierto !== null && !abierto) || fila?.espera === true;
+}
+
+/** Si hoy el servicio no recibe otro sello de esta persona, sorteen los premios que sorteen. */
+export const nadaTieneLugar = (evento: EventoDeHoy, ahora: number = Date.now()): boolean => evento.usa.every((f) => loDeEstaTanda(evento, f.usa, f.hasta, ahora).que === "sin-lugar");
+
 function conElMargen(evento: EventoDeHoy | null, quedan: number, premios: number, ahora: number, margen: number): { que: QueHace; usa: number } {
   const abierto = abiertoAhora(evento, ahora, margen);
-  const usa = (abierto && evento?.usa.find((f) => premios <= f.hasta)?.usa) ?? loQueGastaSolo(premios);
+  const fila = evento?.usa.find((f) => premios <= f.hasta);
+  const usa = (abierto && fila?.usa) ?? loQueGastaSolo(premios);
   if (evento && evento.tope.quedan <= 0 && (evento.tope.vuelve === null || ahora < evento.tope.vuelve)) return { que: "tope", usa };
-  if (evento && !evento.lugar) return { que: "sin-lugar", usa };
+  if (evento && noTieneLugar(evento, abierto, fila)) return { que: "sin-lugar", usa };
   if (usa === 0) return { que: "entra", usa };
   if (usa <= quedan) return { que: "gasta", usa };
   // La cortesía es para un sello de hasta 50 premios de quien no tiene ninguno: la misma regla que el servicio.
@@ -204,6 +225,10 @@ export function proximoCambio(l: { que: QueHace; abierto: EventoDeHoy["abierto"]
   return momentos.length ? Math.min(...momentos) : null;
 }
 
+/** Cuándo conviene volver a preguntar por el evento de hoy: al entrar en el rato en que el servicio ya dice bien cuándo termina. null si no hace falta. */
+export const cuandoPreguntar = (abierto: EventoDeHoy["abierto"], ahora: number = Date.now()): number | null =>
+  abierto && abierto.termina - YA_SE_SABE_BIEN_MS > ahora ? abierto.termina - YA_SE_SABE_BIEN_MS : null;
+
 /**
  * Cómo queda lo leído después de un sello de `premios` ganadores que acaba de salir, hasta la lectura siguiente: el evento de hoy y
  * cuántos quedan. Sale de lo mismo que dijo la línea antes del toque:
@@ -230,7 +255,9 @@ export function despuesDeSellar(evento: EventoDeHoy, quedan: number, premios: nu
   if (!entro && !evento.prendida) return { evento: { ...evento, tope }, quedan: sobran };
   const libres = (entro ? fila.hasta : loQueGastaSolo(premios) === 1 ? PREMIOS_POR_EVENTO : PREMIOS_MAXIMO) - premios;
   const siguen = Math.max(0, (entro ? abierto.quedan : evento.tandas) - 1);
-  const filas = [...(siguen > 0 && libres > 0 ? [{ hasta: libres, usa: 0 }] : []), { hasta: PREMIOS_POR_EVENTO, usa: 1 }, { hasta: PREMIOS_MAXIMO, usa: 2 }];
+  // El que esperaba para abrir otro sigue esperando hasta que el servicio diga otra cosa.
+  const espera = evento.usa.some((f) => f.espera) ? { espera: true as const } : {};
+  const filas = [...(siguen > 0 && libres > 0 ? [{ hasta: libres, usa: 0 }] : []), { hasta: PREMIOS_POR_EVENTO, usa: 1, ...espera }, { hasta: PREMIOS_MAXIMO, usa: 2, ...espera }];
   return {
     evento: {
       ...trasElEstreno(evento, premios, { que, usa }),

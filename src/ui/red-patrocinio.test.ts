@@ -134,6 +134,9 @@ describe("el servicio no tiene lugar hoy para otro sorteo", () => {
     // Con lugar, sin la cuenta por evento, sin acceso o sin el cobro por uso, como siempre. El tope de la persona, que tiene hora, lo dice la compuerta.
     for (const e of [estado({ ...evento, lugar: true }), estado(null), estado(evento, false), estado({ ...evento, tope: { quedan: 0, max: 12, vuelve: Date.now() + 3_600_000 } })]) expect(patrocinioQueFrena(e, true)).toBeNull();
     expect(patrocinioQueFrena(estado(evento))).toBeNull();
+    // Si uno con otros premios todavía entra en el de hoy, la caja no frena a todos: el que no entra lo frena su propia línea.
+    const enElDeHoy = { ...evento, lugar: true, abierto: { termina: Date.now() + 3_600_000, lleva: 1, quedan: 1 }, usa: [{ hasta: 10, usa: 0 }, { hasta: 50, usa: 1, espera: true as const }, { hasta: 300, usa: 2, espera: true as const }] };
+    expect(patrocinioQueFrena(estado(enElDeHoy as never), true)).toBeNull();
   });
 
   it("con el tope del día lleno, la caja dice a qué hora vuelve y su botón lleva a Prueba: nunca solo Seguir sin sello", async () => {

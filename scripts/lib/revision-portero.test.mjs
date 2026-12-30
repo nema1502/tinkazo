@@ -122,6 +122,39 @@ describe("la bolsa del permiso por horas (passkey.bolsas.permiso)", () => {
   });
 });
 
+describe("las bolsas del día de los sellos (passkey.bolsas.sello y topeGeneralStroops)", () => {
+  const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
+  const XLM = 10_000_000;
+  const conLlave = (gastado, apartado, tope = 8 * XLM) => ({ ...bien, passkey: { gasto24h: { sello: gastado * XLM }, bolsas: { sello: tope }, renta: { mantenidas: 1, miradas24h: 1 } }, eventos: { listo: true, apartadoLlave: apartado * XLM } });
+  const general = (gasto, guardado, apartado) => ({ ...bien, topeGeneralStroops: 15 * XLM, gasto24h: gasto * XLM, reservadoParaSorteos: guardado * XLM, eventos: { listo: true, apartadoCuentas: apartado * XLM } });
+
+  it("pasado el 80 % avisa sin cifras, con lo que apartaron los eventos abiertos contado, y antes no", () => {
+    expect(puro.revisarPortero(conLlave(4, 2.4)).claves).toEqual([]);
+    expect(puro.revisarPortero(conLlave(4, 2.5)).claves).toEqual(["bolsa-de-la-llave"]);
+    expect(puro.revisarPortero(general(8, 2, 2)).claves).toEqual([]);
+    expect(puro.revisarPortero(general(8, 2, 2.1)).claves).toEqual(["bolsa-general"]);
+    for (const e of [conLlave(8, 0), general(15, 0, 0)]) expect(puro.revisarPortero(e).problemas[0]).not.toMatch(/\d/);
+    expect(guion.revisarPortero(conLlave(8, 0)).claves).toEqual(["bolsa-de-la-llave"]);
+  });
+
+  it("ya avisada, sigue siendo la misma hasta bajar del 60 %: cruzar el tope otra vez no manda otro aviso", () => {
+    let recordado = puro.sinRecordar();
+    const avisos = [];
+    [3, 6.5, 6.3, 6.6, 5, 6.5, 4.9, 4.7, 5, 6.5].forEach((gastado, i) => {
+      const { claves } = puro.revisarPortero(conLlave(gastado, 0), recordado.claves);
+      const seArreglo = puro.arreglados(recordado.claves, claves).length > 0;
+      const d = puro.decidirAviso({ claves, recordado, ahora: new Date(i * 600_000) });
+      recordado = d.siguiente;
+      if (d.avisar || seArreglo) avisos.push([gastado, d.avisar ? "aviso" : "arreglado"]);
+    });
+    expect(avisos).toEqual([[6.5, "aviso"], [4.7, "arreglado"], [6.5, "aviso"]]);
+  });
+
+  it("sin la llave, sin los números o con un tope en 0 no dice nada", () => {
+    for (const e of [bien, { ...bien, passkey: { gasto24h: null, bolsas: null, renta: { mantenidas: 0 } } }, conLlave(8, 0, 0), { ...bien, gasto24h: "9", topeGeneralStroops: 1 }]) expect(puro.revisarPortero(e).claves).toEqual([]);
+  });
+});
+
 describe("la bolsa de red de los eventos pagados (apartado.red)", () => {
   const bien = { red: "mainnet", modo: "portero", alerta: false, creditos: 99_000, piso: 2000, firmasSinExplicar: 0, patrocinioPollar: { esperado: true, prendidos: [] } };
   const conRed = (gasto24h, vendido, tope = 150_000_000) => puro.revisarPortero({ ...bien, apartado: { eventos: 0, premios: 0, gente: 0, total: 0, red: { gasto24h, tope, vendido } } });

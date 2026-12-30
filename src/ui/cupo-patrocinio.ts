@@ -1,6 +1,6 @@
 import { gratisMesEnElBuild } from "../alta-textos-con-cobro";
 import { sinGrabar } from "../ensayo-modo";
-import { AVISO_CAMBIO_SOLO, type QueHace, proximoCambio, puedeSellar } from "../evento-cuenta";
+import { AVISO_CAMBIO_SOLO, type QueHace, cuandoPreguntar, proximoCambio, puedeSellar } from "../evento-cuenta";
 import { hablarDeEventos } from "../evento-textos";
 import { hastaDelGratisMes } from "../plazo-del-gratis-mes";
 import { getLang, onLangChange, t } from "../i18n";
@@ -387,6 +387,13 @@ export function iniciarCupo(): void {
     }, Math.min(cuando - Date.now() + 1000, MIRAR_EL_MES_MS));
   };
 
+  /** El servicio dice al minuto cuándo termina el evento recién en su último rato: ahí se le pregunta otra vez, sin que se note. */
+  let relojDelFinal: ReturnType<typeof setTimeout> | undefined;
+  const preguntarPorElFinal = (cuando: number | null): void => {
+    clearTimeout(relojDelFinal);
+    relojDelFinal = cuando === null ? undefined : setTimeout(() => void actualizar(true), cuando - Date.now() + 1000);
+  };
+
   /**
    * El servicio sin lugar no dice cuándo vuelve a tenerlo: mientras tanto se le pregunta cada tanto, con la página a la vista. Si no, la
    * tecla sigue diciendo que no entra cuando ya entra.
@@ -424,6 +431,8 @@ export function iniciarCupo(): void {
     haria = hoy?.que ?? null;
     if (hoy) hablarDeEventos(hoy.porEvento);
     volverAMirar(sellada ? null : proximoCambio(hoy));
+    // Con la sesión propia el servicio ya dijo la hora justa: solo hace falta con la cuenta de siempre.
+    preguntarPorElFinal(sellada || !oficial ? null : cuandoPreguntar(hoy?.abierto ?? null));
     preguntarPorElLugar(!sellada && hoy?.que === "sin-lugar");
     // Con la cuenta de siempre y sin ninguno, la línea de siempre ya dice que se acabaron y qué hacer.
     const delEvento = sellada || caja || (pollar && hoy?.que === "no-alcanza" && hoy.quedan <= 0) ? null : lineaDeHoy(hoy, ganadores(), getLang());

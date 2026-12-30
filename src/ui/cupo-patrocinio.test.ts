@@ -1007,6 +1007,29 @@ describe("contando el evento entero como uno", () => {
     }
   });
 
+  it("media hora antes del final vuelve a preguntar una vez, y desde ahí dice cuándo cierra de verdad", async () => {
+    // El servicio redondea el final a cualquiera que pregunte: el evento termina diez minutos antes de lo que dijo la primera vez.
+    const [redondo, justo] = [conEvento(5, { abierto: true }), conEvento(5, { abierto: true })] as Array<Extract<EstadoDelPatrocinio, { rige: "portero" }>>;
+    const abierto = justo?.oficial?.evento?.abierto;
+    if (!abierto) throw new Error("sin evento");
+    abierto.termina -= 10 * 60_000;
+    vi.useFakeTimers();
+    try {
+      h.estados = [redondo, justo, justo, justo];
+      iniciarCupo();
+      await vi.advanceTimersByTimeAsync(4.4 * H);
+      expect(h.consultas).toBe(1);
+      await vi.advanceTimersByTimeAsync(0.2 * H);
+      expect(h.consultas).toBe(2);
+      expect(corta()).toBe("Entra en tu evento de hoy. Es el último que entra");
+      await vi.advanceTimersByTimeAsync(14 * 60_000);
+      expect(corta()).toBe("Usa 1 de 5 eventos. Entran hasta 2 sorteos en 12 horas");
+      expect(h.consultas).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("con el tope de la persona dice cuándo vuelve, con Sortear en Prueba al lado", async () => {
     await arrancar(conEvento(5, { tope: { quedan: 0, max: 12, vuelve: Date.now() + 26 * H } }));
     expect(texto("cupo-linea")).toMatch(/^Llegaste al tope de 12 sorteos\. Podés volver a sellar (mañana a las|el) /);

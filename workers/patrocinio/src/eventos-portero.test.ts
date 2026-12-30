@@ -1,4 +1,4 @@
-import { type Keypair } from "@stellar/stellar-sdk/base";
+import { Keypair } from "@stellar/stellar-sdk/base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leerEvento, loDeEstaTanda } from "../../../src/evento-cuenta";
 import { problemaDeRespuesta } from "../../../src/llave/contrato-portero";
@@ -121,11 +121,50 @@ describe("por el proveedor", () => {
     const primero = e.ahora();
     for (let i = 0; i < SELLOS_POR_DIA; i++) expect((await sellar(e, p, k)).estado).toBe(200);
     const r = await p.cupoDe(k.publicKey());
-    expect(r.cuerpo).toMatchObject({ sellos: { usados: 12, max: 12, quedan: 0 }, liberaEn: primero + 24 * H });
+    // Al minuto, como lo dice el sitio: el segundo del primer sello no se ve.
+    const vuelve = Math.ceil((primero + 24 * H) / 60_000) * 60_000;
+    expect(r.cuerpo).toMatchObject({ sellos: { usados: 12, max: 12, quedan: 0 }, liberaEn: vuelve });
     expect(decidirAcceso(leerCupo(200, r.cuerpo, "mainnet"), "sello", 1)).toMatchObject({ que: "tope-mes", max: 12 });
     const { evento: _e, ...deAntes } = r.cuerpo.oficial as { evento?: unknown };
-    expect(decidirAcceso(leerCupo(200, { ...r.cuerpo, oficial: deAntes }, "mainnet"), "sello", 1)).toEqual({ que: "tope-mes", liberaEn: primero + 24 * H, max: 12 });
+    expect(decidirAcceso(leerCupo(200, { ...r.cuerpo, oficial: deAntes }, "mainnet"), "sello", 1)).toEqual({ que: "tope-mes", liberaEn: vuelve, max: 12 });
     expect(await sellar(e, p, k)).toMatchObject({ estado: 429, cuerpo: { motivo: "cupo-cuenta", que: "sellos", max: 12 } });
+  });
+
+  it("quien solo tiene regalo lee en /cupo que hoy no abre otro, el sitio lo frena antes de la firma y el sello da 503", async () => {
+    const e = mesa();
+    // Entran 12 sellos en la bolsa general del día: con 8 usados, los que siguen son para los demás.
+    const uno = 130_000 + leerConfig({ RED: "mainnet", ALTAS: "1" }).reservaSorteo;
+    const p = await e.portero({ ...PRENDIDO, TOPE_GENERAL_STROOPS: String(12 * uno) });
+    const k = Keypair.random();
+    const g = k.publicKey();
+    e.cupos.admitir(g, "cupon", e.ahora());
+    e.cupos.otorgar({ usuario: `u-${g}`, cuenta: g, origen: "gratis", ref: `gratis:${g}`, sorteos: 9, dias: 60 }, e.ahora());
+    for (let i = 0; i < 8; i++) expect((await sellar(e, p, k)).estado, `sello ${i + 1}`).toBe(200);
+    const cuerpo = (await p.cupoDe(g)).cuerpo;
+    expect(cuerpo).toMatchObject({ oficial: { evento: { lugar: false, usa: [{ hasta: 50, usa: 1, espera: true }, { hasta: 300, usa: 2, espera: true }] } } });
+    expect(decidirAcceso(leerCupo(200, cuerpo, "mainnet"), "sello", 1)).toEqual({ que: "cerrado", motivo: "sin-lugar" });
+    expect(await sellar(e, p, k)).toMatchObject({ estado: 503, cuerpo: { motivo: "fondo" } });
+    // Con el ajuste en 100, sin desplegar, vuelve a entrar. Más de su techo no se guarda, y 0 lo saca.
+    for (const v of [101, -1, 1.5]) expect(p.ajustar("regalo_parte_bolsa", v)).toBe(false);
+    expect(p.ajustar("regalo_parte_bolsa", 100)).toBe(true);
+    expect(decidirAcceso(leerCupo(200, (await p.cupoDe(g)).cuerpo, "mainnet"), "sello", 1)).toEqual({ que: "sigue" });
+    expect(p.ajustar("regalo_parte_bolsa", 0)).toBe(true);
+    expect((await sellar(e, p, k)).estado).toBe(503);
+  });
+
+  it("/cupo no dice el segundo del primer sello: el final va al cuarto de hora, y el sitio sigue diciendo que entra", async () => {
+    const e = mesa();
+    const p = await e.portero(PRENDIDO);
+    const k = e.admitida(2);
+    const inicio = e.ahora();
+    await sellar(e, p, k);
+    const leido = leerCupo(200, (await p.cupoDe(k.publicKey())).cuerpo, "mainnet");
+    const abierto = leido.rige === "portero" ? leido.oficial?.evento?.abierto : null;
+    const final = ((await p.cupoDe(k.publicKey())).cuerpo.oficial as { evento: { abierto: { faltaMs: number } } }).evento.abierto.faltaMs + e.ahora();
+    expect(final % (15 * 60_000)).toBe(0);
+    expect(final - (inicio + 12 * H)).toBeGreaterThanOrEqual(0);
+    expect(final - (inicio + 12 * H)).toBeLessThan(15 * 60_000);
+    expect(abierto).toMatchObject({ lleva: 1, quedan: 1 });
   });
 
   it("una cuenta verificada sigue con sus topes, y lo sellado de más en el mes siempre se puede sortear", async () => {
@@ -209,6 +248,16 @@ describe("con la llave de quien organiza", () => {
     const uno = Math.floor(lim.topeGeneral / 2) - lim.reservaSorteo;
     expect(m.contexto.cupos.reservar({ hash: "d".repeat(64), cuenta: "C".padEnd(56, "A"), metodo: "seal", estimado: uno, vence: 1, ganadores: 1, titular: otra }, T, lim).ok).toBe(true);
     expect((await estado(true)).evento).toMatchObject({ lugar: false });
+    const enviados = m.red.enviados.length;
+    expect(await sellar()).toMatchObject({ cuerpo: { motivo: "bolsa" } });
+    expect(m.red.enviados).toHaveLength(enviados);
+  });
+
+  it("el segundo evento de quien solo tiene regalo espera antes de llamar a la red, y el estado lo decía desde antes", async () => {
+    const { m, sellar, estado } = await conEvento(5);
+    m.contexto.cupos.fijarAjuste("regalo_parte_bolsa", "1", T);
+    expect(await sellar(50)).toMatchObject({ estado: 200 });
+    expect((await estado(true)).evento).toMatchObject({ lugar: false, abierto: { faltaMs: 12 * H } });
     const enviados = m.red.enviados.length;
     expect(await sellar()).toMatchObject({ cuerpo: { motivo: "bolsa" } });
     expect(m.red.enviados).toHaveLength(enviados);

@@ -17,6 +17,9 @@
  *  - El primer sello aparta en su bolsa del día lo de 1 tanda más, hasta que se usa, el evento se llena o termina (`apartado`). Eso
  *    frena solo a quien todavía no abrió su evento: al que está en el medio del suyo lo frena nada más que lo gastado, como sin la
  *    regla. Una persona aparta una sola vez: al abrir otro evento, el de antes le cede lo suyo, y lo recupera si ese otro sello no entró.
+ *  - Quien solo tiene sorteos de regalo tiene siempre lo de un evento entero, 8 sellos en 24 horas. Para abrir otro que pase de eso, en la
+ *    parte de la bolsa del día que dice `AJUSTE_PARTE_DEL_REGALO` tienen que entrar enteros ese y los que ya están abiertos
+ *    (`Cupos.regaloEspera`). Lo que entra en un evento abierto no espera nunca, y a quien pagó o recibió otra cosa no se le mira.
  *
  * Con la variable en "0" no se abre ningún evento y todo es como antes, con una sola excepción: el que ya estaba abierto sigue
  * hasta su hora 12, porque ya se pagó. Volver a la versión anterior del código deja las dos tablas sin leer, y nada más.
@@ -46,9 +49,20 @@ export const TANDAS_APARTADAS = 1;
 export const SELLOS_POR_DIA = 12;
 export const SELLOS_POR_MES = 60;
 
+/**
+ * Qué parte de la bolsa del día, en por ciento, pueden llenar los eventos abiertos para que quien solo tiene sorteos de regalo abra uno
+ * más después de lo de un evento entero. Se mueve en caliente con su ajuste, de 1 a su techo, y 0 lo saca. Con 60 entran los 12 sellos de
+ * una persona sola, y quedan 8 para cada una de otras dos y lugar para la cuarta (`eventos-regalo.test.ts`).
+ */
+export const AJUSTE_PARTE_DEL_REGALO = "regalo_parte_bolsa";
+export const PARTE_DEL_REGALO = 60;
+export const TECHO_PARTE_DEL_REGALO = 100;
+
 /** Lo que vale con la variable prendida. `porDia` null: una cuenta verificada, que tiene sus propios topes. */
 export interface ReglaDelEvento {
   porDia: number | null;
+  /** Lo de `AJUSTE_PARTE_DEL_REGALO`, ya leído. Sin él, nadie espera por esto. */
+  parteDelRegalo?: number;
 }
 
 /** De quién es el evento: la persona de la llave (también la de una cuenta de antes unida), la cuenta G del proveedor, o las dos. */
@@ -93,8 +107,11 @@ export interface EventoParaElSitio {
   deCampanaAlAgrandar?: true;
   /** El evento abierto: cuánto le falta para terminar, cuántas tandas lleva y cuántas más entran. */
   abierto: { faltaMs: number; lleva: number; quedan: number } | null;
-  /** Cuánto gasta el sello que sigue según sus premios: vale la primera fila cuyo `hasta` alcanza. */
-  usa: Array<{ hasta: number; usa: number }>;
+  /**
+   * Cuánto gasta el sello que sigue según sus premios: vale la primera fila cuyo `hasta` alcanza. `espera`: con esos premios abriría otro
+   * evento, y hoy no entra (`Cupos.regaloEspera`).
+   */
+  usa: Array<{ hasta: number; usa: number; espera?: true }>;
   /** Cuántas tandas más, de las que gastarían uno solo, pasan sin gastar si no queda ningún sorteo. */
   cortesia: number;
   /** En falso, a la bolsa del día no le queda lugar para un sello más de esta persona: se dice antes del toque. */
@@ -116,7 +133,7 @@ const premiosDe = (ganadores: number | null | undefined): number =>
   typeof ganadores === "number" && Number.isInteger(ganadores) && ganadores >= 1 ? ganadores : PREMIOS_MAXIMO;
 
 /** Cuántas tandas más acepta ese evento por ese camino, sin mirar los premios. */
-const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave));
+export const lugaresDe = (ev: Abierto, llave: boolean): number => Math.max(0, Math.min(TANDAS_CON_LLAVE - ev.tandas, llave ? TANDAS_CON_LLAVE : ev.maxSinLlave - ev.sinLlave));
 
 /** Lo que gastaría esta tanda en ese evento, o null si no entra. */
 function gastoEn(ev: Abierto, premios: number, llave: boolean): number | null {
@@ -149,6 +166,26 @@ export function cortesiaDe(abiertos: readonly Abierto[], llave: boolean): { even
   if (!llave || !ultimo) return null;
   const quedan = TANDAS_DE_CORTESIA - abiertos.reduce((n, ev) => n + ev.cortesias, 0);
   return quedan > 0 ? { evento: ultimo.id, quedan } : null;
+}
+
+/** Cada cuánto se redondea lo que falta en la respuesta abierta. */
+const REDONDEO_MS = 15 * 60_000;
+const MINUTO_MS = 60_000;
+
+/**
+ * Lo del evento como sale en `/cupo`, que contesta sin sesión: sin la hora justa del primer sello. El final va hacia arriba, al cuarto de
+ * hora del reloj y no de lo que falta, así preguntar muchas veces no la acerca. En la última media hora y en el tope del día va al minuto,
+ * también hacia arriba: ahí el sitio dice si todavía entra y a qué hora vuelve, y con más redondeo diría otra cosa. La persona con su
+ * sesión (`llave/rutas-identidad.ts`) lo ve entero.
+ */
+export function sinLaHoraJusta(e: EventoParaElSitio, ahora: number): EventoParaElSitio {
+  const hasta = (faltaMs: number, paso: number): number => Math.ceil((ahora + faltaMs) / paso) * paso - ahora;
+  const { abierto, tope } = e;
+  return {
+    ...e,
+    abierto: abierto && { ...abierto, faltaMs: hasta(abierto.faltaMs, abierto.faltaMs > 2 * REDONDEO_MS ? REDONDEO_MS : MINUTO_MS) },
+    tope: { ...tope, faltaMs: tope.faltaMs === null ? null : hasta(tope.faltaMs, MINUTO_MS) },
+  };
 }
 
 /** Las cuentas G de las cuentas de antes unidas a una persona (tres veces la persona). Las mismas reglas que `deLasCuentasDeAntes`. */
@@ -394,6 +431,21 @@ export class Eventos {
   }
 
   /**
+   * Lo que pueden ocupar todavía los eventos abiertos de esa bolsa si usan todos sus lugares, en stroops y sin los de `menos`. Cada lugar
+   * va a lo que reservó el sello que abrió su evento, como en `apartados`.
+   */
+  porUsar(llave: boolean, ahora: number, menos: readonly number[]): number {
+    if (this.sinTablas) return 0;
+    return this.filas(
+      "SELECT e.id AS id, e.inicio AS inicio, e.max_sin_llave AS max_sin_llave, e.reserva AS reserva, MAX(COALESCE(u.real, 0), COALESCE(u.estimado, 0)) AS costo FROM eventos e LEFT JOIN uso u ON u.hash = e.abrio WHERE e.inicio > ? AND e.llave = ?",
+      ahora - EVENTO_MS,
+      llave ? 1 : 0,
+    )
+      .filter((f) => !menos.includes(Number(f.id)))
+      .reduce((n, f) => n + lugaresDe(this.conSusTandas(f), llave) * (Number(f.costo) + Number(f.reserva)), 0);
+  }
+
+  /**
    * Cuántas tandas más puede apartar un evento que se abre, con `libre` stroops en su bolsa después de su primer sello: las de
    * `TANDAS_APARTADAS`, o las que quepan. Un evento de un solo premio no se queda sin sellar porque no quepa la que sigue.
    */
@@ -433,14 +485,15 @@ export class Eventos {
     }
   }
 
-  /** Lo que se le dice al sitio, con lo abierto y lo que gastaría cada tanda. */
-  paraElSitio(abiertos: readonly Abierto[], p: { llave: boolean; prendida: boolean; campana: { uno: boolean; dos: boolean; alAgrandar: boolean; cierres?: number }; lugar: boolean; tope: EventoParaElSitio["tope"]; empresa?: EventoParaElSitio["empresa"] }, ahora: number): EventoParaElSitio {
+  /** Lo que se le dice al sitio, con lo abierto y lo que gastaría cada tanda. `espera`: si no entra hoy una que abre otro y gasta esos. */
+  paraElSitio(abiertos: readonly Abierto[], p: { espera: (cuantos: number) => boolean; cortesia: boolean; llave: boolean; prendida: boolean; campana: { uno: boolean; dos: boolean; alAgrandar: boolean; cierres?: number }; lugar: boolean; tope: EventoParaElSitio["tope"]; empresa?: EventoParaElSitio["empresa"] }, ahora: number): EventoParaElSitio {
     const usa: EventoParaElSitio["usa"] = [];
     for (let premios = 1; premios <= PREMIOS_MAXIMO; premios++) {
-      const { cuantos } = planDe(abiertos, premios, p.llave, p.prendida);
+      const { que, cuantos } = planDe(abiertos, premios, p.llave, p.prendida);
+      const espera = p.lugar && que === "abre" && p.espera(cuantos);
       const ultima = usa[usa.length - 1];
-      if (ultima?.usa === cuantos) ultima.hasta = premios;
-      else usa.push({ hasta: premios, usa: cuantos });
+      if (ultima?.usa === cuantos && (ultima.espera === true) === espera) ultima.hasta = premios;
+      else usa.push({ hasta: premios, usa: cuantos, ...(espera ? { espera } : {}) });
     }
     // El de hoy: donde entra una tanda sin gastar o, si ya no entra ninguna, el último.
     const primera = planDe(abiertos, 1, p.llave, p.prendida);
@@ -455,8 +508,9 @@ export class Eventos {
       ...(p.campana.alAgrandar && p.prendida ? { deCampanaAlAgrandar: true as const } : {}),
       abierto: hoy ? { faltaMs: hoy.inicio + EVENTO_MS - ahora, lleva: hoy.tandas + hoy.cortesias, quedan: lugaresDe(hoy, p.llave) } : null,
       usa,
-      cortesia: p.prendida ? (cortesiaDe(abiertos, p.llave)?.quedan ?? 0) : 0,
-      lugar: p.lugar,
+      cortesia: p.prendida && p.cortesia ? (cortesiaDe(abiertos, p.llave)?.quedan ?? 0) : 0,
+      // Para un sitio que no conoce `espera`: si el más chico no entra, hoy no entra otro.
+      lugar: p.lugar && !usa[0]?.espera,
       ...(p.empresa ? { empresa: p.empresa } : {}),
       tope: p.tope,
     };

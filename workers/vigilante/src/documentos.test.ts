@@ -158,6 +158,8 @@ describe("la hoja de operación", () => {
       "patrocinio-sin-leer",
       "variables-mal-escritas:x",
       "devoluciones-a-mano",
+      "bolsa-de-la-llave",
+      "bolsa-general",
       "no-es-mainnet",
       "respuesta-invalida",
       "sin-lectura",

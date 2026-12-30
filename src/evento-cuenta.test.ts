@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, proximoCambio, puedeSellar } from "./evento-cuenta";
+import { type EventoDeHoy, MARGEN_DEL_CIERRE_MS, cuandoPreguntar, despuesDeSellar, hablaDeEventos, leerEvento, leerNumerosDelEvento, loDeEstaTanda, nadaTieneLugar, proximoCambio, puedeSellar } from "./evento-cuenta";
 import { LINEAS_DEL_EVENTO, PALABRAS_DEL_EVENTO, PALABRAS_SIN_VENTA, hablarDeEventos, teclaDelMes } from "./evento-textos";
 import { T } from "./i18n";
 import { decidirAcceso, sorteosDelSello } from "./stellar/acceso-oficial";
@@ -123,6 +123,30 @@ describe("lo que hace el sorteo que se está armando", () => {
     expect(loDeEstaTanda(lleno, 0, 50, AHORA)).toEqual({ que: "cortesia", usa: 0 });
     expect(loDeEstaTanda(lleno, 0, 51, AHORA)).toEqual({ que: "no-alcanza", usa: 1 });
     expect(loDeEstaTanda(lleno, 1, 300, AHORA)).toEqual({ que: "no-alcanza", usa: 2 });
+  });
+
+  it("con lugar en el de hoy y ninguno para abrir otro, el chico entra y el que abriría otro espera", () => {
+    const usa = [{ hasta: 10, usa: 0 }, { hasta: 50, usa: 1, espera: true }, { hasta: 260, usa: 1 }, { hasta: 300, usa: 2 }];
+    const e = leido({ usa });
+    expect(e.usa).toEqual(usa);
+    expect([10, 11, 50, 51].map((premios) => loDeEstaTanda(e, 5, premios, AHORA).que)).toEqual(["entra", "sin-lugar", "sin-lugar", "gasta"]);
+    expect(nadaTieneLugar(e, AHORA)).toBe(false);
+    // Con el de hoy ya cerrado todos abrirían otro. En los últimos minutos, el que entra ahí se dice con que está por cerrar.
+    expect([10, 60].map((premios) => loDeEstaTanda(e, 5, premios, AHORA + 11 * H, 0).que)).toEqual(["sin-lugar", "sin-lugar"]);
+    expect(loDeEstaTanda(e, 5, 10, AHORA + 11 * H - 1_000)).toEqual({ que: "entra", usa: 0, porCerrar: true });
+    // Después de sellar el que entró, el que abriría otro sigue esperando hasta la lectura que viene.
+    const { evento } = despuesDeSellar(e, 5, 4, AHORA);
+    expect([6, 7].map((premios) => loDeEstaTanda(evento, 5, premios, AHORA).que)).toEqual(["entra", "sin-lugar"]);
+    // Sin ningún evento abierto vale cada fila, y el sitio de antes lo sabe por \`lugar\`.
+    const sinNinguno = leido({ ...SIN_ABIERTO, lugar: false, usa: [{ hasta: 50, usa: 1, espera: true }, { hasta: 300, usa: 2 }] });
+    expect([loDeEstaTanda(sinNinguno, 1, 1, AHORA).que, loDeEstaTanda(sinNinguno, 1, 60, AHORA).que]).toEqual(["sin-lugar", "no-alcanza"]);
+    expect([leido({ lugar: false }), leido()].map((x) => nadaTieneLugar(x, AHORA))).toEqual([true, false]);
+  });
+
+  it("vuelve a preguntar media hora antes del final, que es cuando el servicio lo dice al minuto", () => {
+    const abierto = leido().abierto;
+    expect(cuandoPreguntar(abierto, AHORA)).toBe(AHORA + 10.5 * H);
+    expect([cuandoPreguntar(abierto, AHORA + 10.5 * H), cuandoPreguntar(null, AHORA)]).toEqual([null, null]);
   });
 
   it("sin lugar hoy en el servicio se dice antes del toque, se frena antes de la firma y no manda a sumar", () => {

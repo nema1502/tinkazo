@@ -1,4 +1,4 @@
-import { hablaDeEventos, loDeEstaTanda } from "../evento-cuenta";
+import { hablaDeEventos, nadaTieneLugar } from "../evento-cuenta";
 import { type CasoRed, type DetalleDelPatrocinio, type Diagnostico, type Nivel, RESERVA_BASE_XLM, nivelYCaso, saldoQueHaceFalta } from "../stellar/chequeo-red";
 import type { NetworkName } from "../stellar/config";
 import type { EstadoDelPatrocinio } from "../stellar/patrocinador";
@@ -164,7 +164,7 @@ export function patrocinioQueFrena(estado: EstadoDelPatrocinio, conCobroPorUso =
   if (estado.rige === "cerrado") return { motivo: "cerrado" };
   // Contando el evento entero como uno, el servicio dice también si hoy le entra otro sello: si no, se frena antes del toque.
   const evento = conCobroPorUso && estado.oficial?.acceso ? estado.oficial.evento : null;
-  if (evento && loDeEstaTanda(evento, 1, 1).que === "sin-lugar") return { motivo: "sin-lugar" };
+  if (evento && nadaTieneLugar(evento)) return { motivo: "sin-lugar" };
   if (estado.cupo.sellos.quedan > 0) {
     const sorteos = estado.cupo.sorteos;
     if (sorteos.max > 0 && sorteos.quedan <= 0) return { motivo: "cupo-cuenta", que: "sorteos", liberaEn: estado.cupo.liberaEn };

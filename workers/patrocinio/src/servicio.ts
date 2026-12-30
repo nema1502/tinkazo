@@ -32,12 +32,12 @@ import {
   topesDeCuenta,
 } from "./config";
 import { type Cupo, type Cupos, type FilaUso, type Limites, type ReservadoV3 } from "./cupos";
-import { type EventoParaElSitio, SELLOS_POR_DIA, SELLOS_POR_MES } from "./eventos";
+import { AJUSTE_PARTE_DEL_REGALO, type EventoParaElSitio, SELLOS_POR_DIA, SELLOS_POR_MES, TECHO_PARTE_DEL_REGALO, sinLaHoraJusta } from "./eventos";
 import { type DeclaracionDeEvento, type EventoV3ParaElSitio, type NoDelEvento, reglaDeEventos } from "./eventos-v3";
 import { type Autoridad, esCuenta, evaluar, hex, llamaA } from "./lista-blanca";
 import { evaluarV3 } from "./lista-blanca-v3";
 import { archivadasDe } from "./llave/red-llave";
-import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular } from "./llave/topes-llave";
+import { ajusteDeLlaveValido, esAjusteDeLlave, limitesDeTitular, parteDelRegalo } from "./llave/topes-llave";
 import type { Planes } from "./plan";
 import { noCuadra } from "./recursos";
 import { type Consulta, type CuentaEnRed, ErrorDeRed, type Red } from "./red";
@@ -229,7 +229,7 @@ export class Portero {
       reservaSorteo: this.cfg.reservaSorteo,
       // En mainnet con las altas, cada sello gasta sorteos oficiales de la cuenta. En testnet, nunca.
       porSorteos: this.cfg.red === "mainnet" && this.cfg.altas,
-      ...(conEvento ? { evento: { porDia: verificada ? null : SELLOS_POR_DIA } } : {}),
+      ...(conEvento ? { evento: { porDia: verificada ? null : SELLOS_POR_DIA, parteDelRegalo: parteDelRegalo((clave) => this.cupos.ajuste(clave)) } } : {}),
     };
   }
 
@@ -360,7 +360,7 @@ export class Portero {
   /**
    * Lo oficial de una cuenta, solo en mainnet con las altas (si no, null y `/cupo` sigue como siempre): si está en el
    * libro (`acceso`) y, si está, cuántos sorteos oficiales le quedan, el próximo vencimiento con cuántos vencen y lo del evento de
-   * hoy (`evento`, solo con su regla).
+   * hoy (`evento`, solo con su regla, y sin la hora justa: a esto le contesta a cualquiera que tenga la dirección).
    */
   private oficialDe(
     cuenta: string,
@@ -372,7 +372,7 @@ export class Portero {
     // Una cuenta de antes unida a una persona de la llave ve la bolsa de su persona, la misma que gasta su sello (#570).
     const q = this.cupos.quedanDeLaCuenta(cuenta, ahora);
     const evento = this.cupos.eventoDe({ cuenta, titular: null }, ahora, lim);
-    return { acceso: true, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence }, ...(evento ? { evento } : {}) };
+    return { acceso: true, sorteos: { quedan: q.quedan, proximoVence: q.proximoVence }, ...(evento ? { evento: sinLaHoraJusta(evento, ahora) } : {}) };
   }
 
   // ---------- el pedido ----------
@@ -1241,6 +1241,9 @@ export class Portero {
     // El tope del gratis por mes, en personas: de 1 a su techo manda; 0 lo saca y vuelve a valer el de la variable.
     const esTopeMes = clave === AJUSTE_GRATIS_MES_TOPE;
     if (esTopeMes && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_GRATIS_MES_TOPE)) return false;
+    // La parte de la bolsa para abrir otro evento con sorteos de regalo, en por ciento: de 1 a su techo manda, y 0 la saca.
+    const esParte = clave === AJUSTE_PARTE_DEL_REGALO;
+    if (esParte && !(Number.isInteger(valor) && valor >= 0 && valor <= TECHO_PARTE_DEL_REGALO)) return false;
     // El correo de bienvenida: su freno (0 lo deja salir, 1 lo apaga) y su tope por día (0 vuelve al de por defecto), sin desplegar.
     const deCorreo = clave === AJUSTE_CORREO_CERRADO || clave === AJUSTE_CORREO_DIA;
     const techoCorreo = clave === AJUSTE_CORREO_CERRADO ? 1 : TECHO_CORREO_DIA;
@@ -1252,7 +1255,7 @@ export class Portero {
     const deEmpresa = this.cfg.apartar !== null && clave === AJUSTE_TOPE_EMPRESA;
     const deLlave = this.cfg.llave.activa && esAjusteDeLlave(clave);
     if (deLlave && !ajusteDeLlaveValido(clave, valor)) return false;
-    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
+    if (!deBienvenida && !deGeneral && !esReserva && !esTopeMes && !esParte && !deCorreo && !deLlave && !deEmpresa && !["max_sellos_mes", "tope_general_stroops", "tope_tx_stroops"].includes(clave)) return false;
     if (!Number.isFinite(valor) || valor < 0) return false;
     // Un techo duro en el código: con la clave de administración filtrada no se sube el tope general a lo que sea.
     if ((clave === "tope_general_stroops" || deEmpresa) && valor > TECHO_TOPE_GENERAL_STROOPS) return false;

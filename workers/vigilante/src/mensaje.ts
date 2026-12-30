@@ -9,7 +9,7 @@
  * El estado del portero llega de afuera: acá se lee con cuidado. Un campo que falta, o que no es lo que se espera, se
  * dice «sin leer» y no se inventa.
  */
-import { grupoDeClave, prendidosLimpios, textoLimpio } from "../../../scripts/lib/revision-portero.mjs";
+import { bolsasDeSellos, grupoDeClave, prendidosLimpios, textoLimpio } from "../../../scripts/lib/revision-portero.mjs";
 
 export interface Mensaje {
   asunto: string;
@@ -224,6 +224,18 @@ const CATALOGO: Record<string, Entrada> = {
       "El servicio no pudo crear al arrancar la tabla del tope de cada sorteo. Los sellos y los sorteos siguen, pero un sello que entra tarde ya no se devuelve solo: queda anotado para devolverlo a mano.",
     hacer: () => "Mirá error-config en el registro del servicio y volvé a desplegarlo. Lo anotado se devuelve a mano (docs/operacion.md, Después del evento).",
   },
+  "bolsa-de-la-llave": {
+    asunto: () => "Queda poco lugar para sellar con la llave",
+    gravedad: () => 70,
+    frase: (clave, e) => `La bolsa del día de los sellos con la llave está cerca de su tope. ${loDeLaBolsa(clave, e)} Quien ya abrió su evento sigue. A quien no lo abrió, la herramienta le ofrece sortear en Prueba.`,
+    hacer: () => "Subí llave_bolsa_sello en los ajustes del portero, hasta 12 XLM, y mirá que a la cuenta que paga le alcance (docs/operacion.md, El evento que cuenta como uno).",
+  },
+  "bolsa-general": {
+    asunto: () => "Queda poco lugar para sellar con la cuenta de Google",
+    gravedad: () => 70,
+    frase: (clave, e) => `La bolsa general del día está cerca de su tope. ${loDeLaBolsa(clave, e)} Quien ya abrió su evento sigue. A quien no lo abrió, la herramienta le ofrece sortear en Prueba.`,
+    hacer: () => "Subí tope_general_stroops en los ajustes del portero, hasta 100 XLM, y mirá que a la cuenta que paga le alcance (docs/operacion.md, Antes del evento).",
+  },
   "no-es-mainnet": {
     asunto: () => "El vigilante mira el portero equivocado",
     gravedad: () => 85,
@@ -259,6 +271,12 @@ const CATALOGO: Record<string, Entrada> = {
   },
 };
 
+/** Cuánto lleva una de las dos bolsas de los sellos y cuál es su tope. */
+function loDeLaBolsa(clave: string, e: Objeto): string {
+  const b = bolsasDeSellos(e).find((x) => x.clave === clave);
+  return b ? `Van ${xlm(b.ocupado)} de ${xlm(b.tope)}, con lo que apartaron los eventos abiertos.` : "";
+}
+
 /** Los problemas que el vigilante sabe contar con palabras propias. */
 export const CLAVES_CONOCIDAS: string[] = Object.keys(CATALOGO);
 
@@ -278,6 +296,8 @@ const ARREGLOS: Record<string, { corto: string; frase: string }> = {
   patrocinadora: { corto: "cuenta que paga", frase: "La cuenta que paga las comisiones volvió a tener saldo." },
   "altas-pausadas": { corto: "altas pausadas", frase: "Las altas ya no están pausadas." },
   "devoluciones-a-mano": { corto: "devoluciones de sellos", frase: "Los sellos que entran tarde vuelven a devolverse solos." },
+  "bolsa-de-la-llave": { corto: "lugar para sellar con la llave", frase: "La bolsa de los sellos con la llave volvió a tener lugar." },
+  "bolsa-general": { corto: "lugar para sellar con Google", frase: "La bolsa general volvió a tener lugar." },
   firmas: { corto: "cobros sin explicar", frase: "Ya no hay cobros de Pollar sin explicar." },
   patrocinio: { corto: "patrocinio de la app", frase: "El patrocinio de la app en Pollar volvió a estar como se espera." },
   "no-es-mainnet": { corto: "portero equivocado", frase: "El vigilante vuelve a mirar el portero de producción." },

@@ -1275,7 +1275,7 @@ function mirarTopes(c: ContextoLlave, persona: string, ganadores: number, lim: L
   if (cupo.sellos >= cupo.maxSellos) return error("cupo-mes", { liberaEn: cupo.liberaEn, max: cupo.maxSellos });
   const delDia = c.cupos.topeDelDia(deLaPersona, ahora, lim);
   if (delDia) return error("cupo-mes", { ...delDia });
-  if (c.cupos.bolsaLlena(deLaPersona, ahora, lim)) return error("bolsa");
+  if (c.cupos.bolsaLlena(deLaPersona, ahora, lim) || c.cupos.abreYEspera({ ...deLaPersona, ganadores }, ahora, lim)) return error("bolsa");
   return null;
 }
 

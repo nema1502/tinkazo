@@ -43,6 +43,8 @@ const CLAVES_DE_EJEMPLO = [
   "patrocinio-prendido:sponsor_trustlines",
   "variables-mal-escritas:recargo-qr",
   "devoluciones-a-mano",
+  "bolsa-de-la-llave",
+  "bolsa-general",
   "respuesta-invalida",
   "sin-lectura",
   "vigilante-sin-clave",
