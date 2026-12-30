@@ -98,8 +98,15 @@ describe("el toque en Probar con un ejemplo que llegó antes que el código", ()
   it.each([
     ["quedó más arriba", -61],
     ["quedó más abajo", 768],
-  ])("si siguió leyendo y el botón %s, no abre", async (_, arriba) => {
+  ])("si siguió leyendo y el botón %s, abre igual: deslizar no es arrepentirse", async (_, arriba) => {
     const { modo, marcado } = await llegaElCodigo({ arriba });
+    await decide(marcado);
+    expect(modo.enEnsayo()).toBe(true);
+  });
+
+  it("un botón que ya no está a la vista de nadie no abre", async () => {
+    const { boton, modo, marcado } = await llegaElCodigo();
+    boton.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
     await decide(marcado);
     expect(modo.enEnsayo()).toBe(false);
   });

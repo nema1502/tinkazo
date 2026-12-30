@@ -86,7 +86,9 @@ import { irSolo } from "./sin-vueltas";
 import { DEJO_DE_MIRAR } from "./solo-mirar";
 /** La marca que deja "Entrar y sortear" al final de la demo, sin cuenta: la herramienta abre con la ventana de ingreso. */
 const INGRESAR = MARCA_INGRESAR;
-const desdePortada = document.body.dataset.vista === "portada";
+// La portada ya puso su tema, su idioma y su conteo, y no se repiten. No alcanza con mirar qué está a la vista: si la dirección cambió
+// sin un toque, la portada pasó a Cargando antes de que esto llegue.
+const desdePortada = alAbrir.portada === true;
 if (import.meta.env.VITE_SITIO_NUEVO === "1") {
   for (const idioma of ["es", "en"] as const) Object.assign(T[idioma], TEXTOS_DE_LA_PORTADA[idioma]);
 }
@@ -122,7 +124,7 @@ if (conMundo || document.querySelector(".s-portada")) {
   cuidarElPersonaje(currentSession, enPlenoSorteo);
   // Cambiar mi personaje baja recién con Tu cuenta abierta. Si no llega, Tu cuenta es la de siempre.
   const tuCuenta = (card: Element): void => void import("./vestidor/entrada").then((m) => m.ponerLaEntrada(card, currentSession)).catch(() => undefined);
-  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), entraDirecto(location.search, location.hash));
+  cuandoVanLasVentanas(() => import("./ui/ventanas/vestir").then((m) => m.vestirVentanas({ cuenta: currentSession, enElMomento: enPlenoSorteo, tuCuenta })), alAbrir.entrando === true || entraDirecto(location.search, location.hash));
   // Los personajes de quienes se anotaron a una campaña, si la pestaña se recargó con su lista puesta.
   try {
     if (sessionStorage.getItem(DE_LA_LISTA)) void import("./vestidor/en-la-pantalla").then((m) => m.reponerlos(parseNames)).catch(() => undefined);
@@ -322,7 +324,7 @@ if (cerrarSalidaDelStand()) history.scrollRestoration = "auto";
 reponerBorrador();
 // Con ?modo=turnos la herramienta abre con «Orden de turnos» ya elegido, y con ?modo=amigo con Amigo secreto, después del borrador: lo que pide la dirección manda.
 abrirConElModoPedido();
-if (!desdePortada) {
+if (document.body.dataset.vista === "cargando") {
   delete document.body.dataset.esperaDirecta;
   delete document.body.dataset.vista;
 }

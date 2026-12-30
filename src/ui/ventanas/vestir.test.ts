@@ -708,6 +708,43 @@ describe("el saludo al entrar", () => {
     expect(saludo()).not.toBeNull();
   });
 
+  it.each([["se cierra y después se avisa", true], ["se avisa y después se cierra", false]])("si la cara nueva llegó con la ventana de entrar ya abierta, saluda igual: %s en el mismo turno", async (_, antes) => {
+    cuandoVanLasVentanas(async () => undefined, true);
+    document.getElementById("abre")?.click();
+    const v = ventanaDeEntrar();
+    vestir();
+    await vuelta();
+    // Mientras está ahí no cambia nada a su alrededor.
+    expect(document.body.dataset.ventanas).toBeUndefined();
+    if (antes) v.cerrar();
+    document.dispatchEvent(new Event("tinkazo:entro"));
+    v.cerrar();
+    await import("./saludo");
+    await vuelta();
+    await vuelta();
+    expect(document.querySelectorAll(".vn-saludo")).toHaveLength(1);
+    expect(saludo()?.querySelector(".ent-hola")?.textContent).toBe("¡Hola,Ana!");
+    expect(document.body.dataset.ventanas).toBeDefined();
+  });
+
+  it.each(["la persona venía de tocar Sortear", "ya empezó un sorteo cuando se cierra", "la ventana se cerró sin entrar"])("llegó con la ventana ya abierta, y %s: no saluda, ni después", async (caso) => {
+    cuandoVanLasVentanas(async () => undefined, true);
+    document.getElementById(caso.includes("Sortear") ? "btn-freeze" : "abre")?.click();
+    const v = ventanaDeEntrar();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vestir();
+    if (!caso.includes("sin entrar")) document.dispatchEvent(new Event("tinkazo:entro"));
+    if (caso.includes("sorteo")) anotarSelloEnCurso(true);
+    v.cerrar();
+    await vuelta();
+    anotarSelloEnCurso(false);
+    vi.advanceTimersByTime(MIRAR_EL_MOMENTO_MS);
+    await import("./saludo");
+    await vuelta();
+    expect(document.body.dataset.ventanas).toBeDefined();
+    expect(saludo()).toBeNull();
+  });
+
   it("con la pantalla que sigue ya abierta, el toque que lo saltea es del saludo y no de lo que tapa", async () => {
     vestir();
     await entro();

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, relative, resolve } from "node:path";
-import { defineConfig, loadEnv, runnerImport, type Plugin } from "vite";
+import { defineConfig, loadEnv, runnerImport, type IndexHtmlTransformContext, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { problemasDeAlta } from "./src/stellar/alta-build";
 import { avisosDelRetiro, problemasDeComprarConDolares, problemasDeLaComision, problemasDePagarConGoogle, problemasDePremios, problemasDelRetiro, problemasDelVoto } from "./src/stellar/premios-build";
@@ -180,7 +180,7 @@ function textosPorPagina(): Plugin[] {
       const nueva = sitioNuevoEnElArmado(entorno);
       const html = nueva ? (await caraDelSitio()).paginaNueva("index.html", original, entorno, T.es)! : original;
       const visible = html.slice(0, html.indexOf('<p class="demo-banner')) + html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0];
-      const claves = new Set(["navComoUsa", "cuentaEntrar", "cuentaEntrarAria", "netTest", "netMain", "netMainHint", "netTestHint", "grifoOffTag", "grifoOffHint", "nuevaVersionAviso", "nuevaVersionBoton", "nuevaVersionCerrar"]);
+      const claves = new Set(["navComoUsa", "cuentaEntrar", "cuentaEntrarAria", "cuentaRetomando", "gateRetomando", "ctaHero", "netTest", "netMain", "netMainHint", "netTestHint", "grifoOffTag", "grifoOffHint", "nuevaVersionAviso", "nuevaVersionBoton", "nuevaVersionCerrar"]);
       for (const m of visible.matchAll(/\bdata-(?:i|i-html|i-ph|i-title|i-aria|i-alt|titulo-clave|desc-clave)="([^"]+)"/g)) claves.add(m[1]!);
       const textos = Object.fromEntries([...claves].map((k) => [k, T[idioma][k]]));
       return `export default ${JSON.stringify(comoSeLeen(nueva, textos))}`;
@@ -188,7 +188,7 @@ function textosPorPagina(): Plugin[] {
     transformIndexHtml: {
       order: "post",
       async handler(html, ctx) {
-        if (ctx.filename !== resolve(raiz, "index.html")) return;
+        if (resolve(ctx.filename) !== resolve(raiz, "index.html")) return;
         // El menú ya funciona mientras baja el idioma. Dejar su primera opción escrita como las demás.
         const como = (await diccionario()).es.navComoUsa;
         html = html.replace('id="mas-lista">', `$&<a href="/#como-se-usa" data-i="navComoUsa">${como}</a>`);
@@ -210,7 +210,7 @@ function textosPorPagina(): Plugin[] {
     transformIndexHtml: {
       order: "post",
       async handler(_html, ctx) {
-        if (ctx.filename === resolve(raiz, "index.html")) return;
+        if (resolve(ctx.filename) === resolve(raiz, "index.html")) return;
         // El HTML de origen: en `post` el que llega ya tiene los scripts reescritos.
         const delBlog = idiomaDelBlog(raiz, ctx.filename);
         const deHoy = delBlog ? await paginaArmadaDelBlog(ctx.filename, entorno, await diccionario()) : readFileSync(leerDe(ctx.filename), "utf8");
@@ -958,13 +958,47 @@ function adelantarLectura(): Plugin {
  * de quien participa. Solo al construir: en `pnpm dev` los estilos llegan con el JavaScript y no hay hojas que vigilar.
  */
 function vigiaDeCarga(): Plugin {
+  const alArrancar: string[] = [];
   return {
     name: "tinkazo:vigia-de-carga",
     apply: "build",
+    configResolved(c) {
+      if (loadEnv(c.mode, __dirname, ["VITE_"]).VITE_MUNDO === "1") alArrancar.push("src/ui/mundo/mundo.ts");
+    },
     // Después de los demás: las hojas y los módulos ya están en la página con su nombre final.
     enforce: "post",
-    transformIndexHtml: { order: "post", handler: (html, ctx) => conVigia(html, ctx.path) },
+    transformIndexHtml: { order: "post", handler: (html, ctx) => conVigia(html, ctx.path, ...loQueBajaAparte(html, ctx.filename, ctx.bundle, alArrancar)) },
   };
+}
+
+/**
+ * Los archivos de la herramienta (`src/main.ts`, todo lo que trae con ella y sus hojas) que `index.html` no pide, y los que ella pide al
+ * arrancar. La portada los baja con `import()`, y en una dirección que va directo a la herramienta el vigía los pide desde el primer
+ * momento. Si uno de esos módulos dejara de ser un trozo aparte, el armado se frena: sin esta lista esas direcciones tardarían más y nadie
+ * se enteraría. Van también sus hojas (`src/herramienta-estilos.ts`, que
+ * son solo estilos y no dejan código), y `alArrancar` es la pantalla del mundo, si el sitio sale con ella.
+ */
+function loQueBajaAparte(html: string, pagina: string, bundle: IndexHtmlTransformContext["bundle"], alArrancar: readonly string[]): [string[], string[]] {
+  // La de la raíz: las listas del blog también se llaman index.html, y no abren la herramienta.
+  if (resolve(pagina) !== resolve(__dirname, "index.html") || !bundle) return [[], []];
+  const trozos = Object.values(bundle).filter((s) => s.type === "chunk");
+  const ya = new Set<string>();
+  const loDe = (modulo: string): string[] => {
+    const trozo = trozos.find((c) => c.facadeModuleId?.replace(/\\/g, "/").endsWith(`/${modulo}`));
+    if (!trozo) throw new Error(`El armado no dejó ${modulo} en su propio trozo, y la portada lo baja aparte.`);
+    const van = new Set([trozo.fileName]);
+    // Un conjunto se recorre también con lo que se le agrega en el camino.
+    for (const f of van) {
+      const este = trozos.find((c) => c.fileName === f);
+      for (const otro of [...(este?.imports ?? []), ...(este?.viteMetadata?.importedCss ?? [])]) van.add(otro);
+    }
+    const nuevos = [...van].filter((f) => !ya.has(f) && !html.includes(`/${f}"`));
+    for (const f of nuevos) ya.add(f);
+    return nuevos.map((f) => basename(f));
+  };
+  const hojas = Object.keys(bundle).map((f) => basename(f)).filter((f) => /^herramienta-estilos-[\w-]+\.css$/.test(f));
+  if (hojas.length !== 1) throw new Error(`Las hojas de la herramienta (src/herramienta-estilos.ts) tienen que salir en un archivo, y salieron en ${hojas.length}.`);
+  return [loDe("src/main.ts"), [...hojas, ...alArrancar.flatMap(loDe)]];
 }
 
 /**
