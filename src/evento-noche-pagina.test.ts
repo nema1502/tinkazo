@@ -150,6 +150,9 @@ const ANA = "GDHRH6TSWXSO7BJNOSOZPODFNJVCAE3QB7EKCFEAZ5AFZBNE6V27W6VU";
 const NOMBRES = ["Ana Quispe", "Beto Mamani", "Nora Choque"];
 /** Una hora atrás: el contrato todavía guarda toda la noche. */
 const T0 = Math.floor(Date.now() / 1000) - 3600;
+/** Una lista con códigos (docs/lista-con-codigos.md), y otra de la misma gente en otro sorteo. */
+const CODIGOS = ["7ZK2Q0M4XW9RPA3JTB6HVN1CGD8SEFY5", "3HVN1CGD8SEFY57ZK2Q0M4XW9RPAJTB6"];
+const OTROS_CODIGOS = ["9RPA3JTB6HVN1CGD8SEFY57ZK2Q0M4XW", "1CGD8SEFY57ZK2Q0M4XW9RPA3JTB6HVN"];
 const huella = (n: number): string => n.toString(16).padStart(64, "0");
 
 const raffle = (id: number, en: number): ChainRaffle => ({
@@ -554,6 +557,34 @@ describe("quién ganó en la página del evento", () => {
       await abrirEvento({ titulo: "Meetup", consulta: "?noche=0", lectura: "falla", todos: [raffle(5, 0)] });
       await vi.waitFor(() => expect(linea()).toBe(TEXTOS_DE_OTRO_SORTEO.es.otroSinMirar), { timeout: 20_000 });
     });
+
+    describe("con códigos, que en cada sorteo son otros", () => {
+      const { es, en } = TEXTOS_DE_OTRO_SORTEO;
+      const algunas = (l: Record<string, string>, n: string): string => (l.otroMiradosAlgunas as string).replace("{n}", n);
+
+      it("dice que no se puede saber si esta gente estuvo en otro sorteo, en los dos idiomas", async () => {
+        await abrirEvento({ titulo: "Meetup", consulta: "", listas: { 5: CODIGOS }, todos: [raffle(5, 0)] });
+        await vi.waitFor(() => expect(clase()).toBe("verdict ok"), { timeout: 20_000 });
+        expect(linea()).toBe(es.otroConCodigos);
+        (await import("./idioma")).setLang("en");
+        expect(linea()).toBe(en.otroConCodigos);
+      });
+
+      it("con la lectura cortada no dice que la lista no se repite, y alcanza con que una del evento los tenga", async () => {
+        await abrirEvento({ titulo: "Meetup", consulta: "", lectura: "cortada", listas: { 5: CODIGOS }, todos: [raffle(5, 0)] });
+        await vi.waitFor(() => expect(linea()).toBe(`${algunas(es, "2.000")} ${es.otroConCodigos}`), { timeout: 20_000 });
+        vi.resetModules();
+        await abrirEvento({ titulo: "Meetup", consulta: "", lectura: "cortada", ids: [5, 6], listas: { 6: CODIGOS }, todos: [raffle(5, 0), raffle(6, 600)] });
+        await vi.waitFor(() => expect(linea()).toBe(`${algunas(es, "2.000")} ${es.otroConCodigosVarios}`), { timeout: 20_000 });
+        (await import("./idioma")).setLang("en");
+        expect(linea()).toBe(`${algunas(en, "2,000")} ${en.otroConCodigosVarios}`);
+      });
+
+      it("si no se pudo leer el contrato, dice las dos cosas", async () => {
+        await abrirEvento({ titulo: "Meetup", consulta: "?noche=0", lectura: "falla", listas: { 5: CODIGOS }, todos: [raffle(5, 0)] });
+        await vi.waitFor(() => expect(linea()).toBe(`${es.otroSinMirar} ${es.otroConCodigos}`), { timeout: 20_000 });
+      });
+    });
   });
 
   it("si con esa lista se hizo un Amigo secreto, lo dice y no da el enlace: sería el reparto entero", async () => {
@@ -798,6 +829,13 @@ describe("la tanda de cada sorteo en la página del evento", () => {
     const pagina = document.body.cloneNode(true) as HTMLElement;
     pagina.querySelector("#textos")?.remove();
     expect(pagina.innerHTML).not.toContain("p1:");
+  });
+
+  it("con códigos no se dice quién entró ni quién salió: la misma gente tiene otros en cada tanda", async () => {
+    await abrirEvento({ titulo: "Meetup", consulta: "", ids: [5, 6], listas: { 5: CODIGOS, 6: OTROS_CODIGOS }, todos: [raffle(5, 0), raffle(6, 600)] });
+    await vi.waitFor(() => expect(tandas()[1]).toContain("Tanda 2 de 2 de este evento"), { timeout: 20_000 });
+    expect(tandas()[1]).not.toMatch(/entr|sali|Misma lista/i);
+    expect(tandas()[1]).not.toContain(OTROS_CODIGOS[0]);
   });
 
   it("con participaciones, los cambios entre tandas van por persona: quien sigue en la lista no salió", async () => {

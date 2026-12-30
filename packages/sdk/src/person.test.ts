@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { isDecorated, peopleInCommon, personKey, readName, samePerson } from "./person";
+import { isAmong, isDecorated, personKey, readName, samePerson, type PersonName } from "./person";
+
+/** Cuántos de una lista están también en la otra. */
+const enComun = (a: PersonName[], b: PersonName[]): number => Math.min(a.filter(isAmong(b)).length, b.filter(isAmong(a)).length);
 
 /** Una sola regla para saber si dos nombres son la misma persona. Se prueba con todo Unicode, así no queda un signo sin mirar. */
 
@@ -74,9 +77,9 @@ it("lo que forma el nombre en su escritura no es un adorno: la vocal larga, la q
 
 it("cuenta cuánta gente comparten dos listas, y uno que se lee como varios vale por uno", () => {
   const leer = (l: string[]) => l.map(readName);
-  expect(peopleInCommon(leer(["Ana Paz", "Beto Cruz", "Nora Vega"]), leer(["beto cruz.", "N\u1d52ra Vega\u2122", "Zoe Luna"]))).toBe(2);
-  expect(peopleInCommon(leer(["Ana Paz\u1d52\u02e2"]), leer(["Ana Paz", "Ana Pazo", "Ana Pazos"]))).toBe(1);
+  expect(enComun(leer(["Ana Paz", "Beto Cruz", "Nora Vega"]), leer(["beto cruz.", "N\u1d52ra Vega\u2122", "Zoe Luna"]))).toBe(2);
+  expect(enComun(leer(["Ana Paz\u1d52\u02e2"]), leer(["Ana Paz", "Ana Pazo", "Ana Pazos"]))).toBe(1);
   // Cinco mil contra cinco mil, con otra escritura al lado, no traba a nadie.
   const muchos = (de: string) => leer(Array.from({ length: 5_000 }, (_, i) => `${de} ${i} \u674e\u4f1f`));
-  expect(peopleInCommon(muchos("Ana"), muchos("ana."))).toBe(5_000);
+  expect(enComun(muchos("Ana"), muchos("ana."))).toBe(5_000);
 });

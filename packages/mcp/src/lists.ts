@@ -7,9 +7,9 @@ import { stripInvisiblesByLine } from "../../../src/invisibles";
 import { canonicalList } from "../../../src/protocol/canonical";
 import { TinkazoError, onlyKnownOptions } from "../../sdk/src/errors";
 import { personKey } from "../../sdk/src/person";
-import { brings, joinNames, roleOf, saysName, withHeaders } from "./columns";
+import { brings, joinNames, numbersSignUps, roleOf, saysName, withHeaders } from "./columns";
 import { badOption as cannot } from "./problems";
-import { MAX_ENTRIES_PER_PERSON } from "../../sdk/src/people";
+import { MAX_ENTRIES_PER_PERSON, MAX_NAME } from "../../sdk/src/people";
 import type { Person } from "../../sdk/src/types";
 
 /**
@@ -224,8 +224,10 @@ const TITLE = ["There seems to be a title above the headers of the file, and it 
 
 export interface ReadList {
   readonly people: Person[];
-  /** De qué fila del archivo salió cada persona, en el mismo orden. */
-  readonly rows: number[];
+  /** Lo que el archivo dice de cada persona y de nadie más, en el mismo orden (`onlyTheirs`): así es la misma se la sortee por el nombre o por el correo. */
+  readonly rows: string[][];
+  /** De esas celdas, los números de inscripción (`serialCells`): en otro archivo son de otra persona. */
+  readonly serial: ReadonlySet<string>;
   readonly where: Where | undefined;
   readonly column: string;
   /** Lo que conviene decirle a la persona antes de sellar. */
@@ -250,6 +252,52 @@ export const inTheFile = (where: Where, positions: readonly number[]): string =>
 export function asTheSiteReads(text: string): string[] | undefined {
   if ((parseTable(text)?.columns.length ?? 0) > 1) return undefined;
   return canonicalList(quitarNumeracion(stripInvisiblesByLine(dropListHeader(text).text).text).text);
+}
+
+/** Una fecha, una hora o un enlace: en dos planillas pueden ser iguales y ser de dos personas. */
+const NOT_SOMEONE = /:|^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b/;
+
+/**
+ * Las celdas de cada fila que son de una sola persona, leídas como nombres: su nombre, su correo, su teléfono. Una columna de más no
+ * cambia quién es nadie, y lo que comparten varios, como la ciudad o el estado, no dice quién es. Se cuentan personas, por la columna que
+ * se sortea, y no filas: quien está en dos filas, una por cada compra, tiene su nombre y su correo dos veces y son suyos igual.
+ */
+function onlyTheirs(table: readonly (readonly string[])[], column: number): (row: readonly string[]) => string[] {
+  const read = new Map<string, string>();
+  const keyOf = (cell: string): string => {
+    const key = read.get(cell) ?? personKey(cell);
+    read.set(cell, key);
+    return key;
+  };
+  const cellsOf = (row: readonly string[]): string[] => [...new Set(row.map((c) => c.trim()).filter((c) => c && c.length <= MAX_NAME && !NOT_SOMEONE.test(c)).map(keyOf))];
+  /** De quién es cada celda, o nada si es de varios. */
+  const owner = new Map<string, string | undefined>();
+  for (const row of table) {
+    const name = cleanName(row[column] ?? "");
+    if (!name) continue;
+    const who = keyOf(name);
+    for (const cell of cellsOf(row)) owner.set(cell, !owner.has(cell) || owner.get(cell) === who ? who : undefined);
+  }
+  return (row) => cellsOf(row).filter((cell) => owner.get(cell) !== undefined);
+}
+
+/** Con cuánto de diferencia dos números de una columna van uno detrás del otro. Hay quienes se dieron de baja en el medio. */
+const NEXT_TO = 10;
+
+/**
+ * Los números de inscripción: los de una columna que lo dice en su encabezado (`numbersSignUps`) y donde la mayoría va uno detrás del
+ * otro. Se ven como un teléfono o un documento, y cada evento vuelve a empezar por el mismo.
+ */
+function serialCells(table: readonly (readonly string[])[], headers: readonly string[]): Set<string> {
+  const serial = new Set<string>();
+  for (const [i, header] of headers.entries()) {
+    if (!numbersSignUps(header)) continue;
+    const cells = [...new Set(table.map((r) => (r[i] ?? "").trim()))].filter((c) => !c.includes("@") && /\d{6}/.test(c.replaceAll(" ", "")));
+    const numbers = [...new Set(cells.map((c) => Number(c.replace(/\D/g, ""))))].sort((a, b) => a - b);
+    const close = numbers.filter((n, at) => at > 0 && n - (numbers[at - 1] as number) <= NEXT_TO).length;
+    if (numbers.length > 2 && close * 2 > numbers.length - 1) for (const cell of cells) serial.add(personKey(cell));
+  }
+  return serial;
 }
 
 export const LIST_OPTIONS = ["column", "entries", "only", "chances", "without"] as const;
@@ -343,6 +391,8 @@ export async function readList(folder: string, file: unknown, options: Record<st
 
   const people: Person[] = [];
   const from: number[] = [];
+  const theirs: string[][] = [];
+  const theirsIn = onlyTheirs(everyRow, column);
   const rowOf = new Map(table.rows.map((r, i) => [r, i]));
   const wrong: number[] = [];
   const blank: number[] = [];
@@ -353,6 +403,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
       return;
     }
     from.push(rowOf.get(r) ?? -1);
+    theirs.push(theirsIn(r));
     if (chancesColumn < 0) people.push({ name });
     else {
       const raw = (r[chancesColumn] ?? "").trim();
@@ -375,7 +426,7 @@ export async function readList(folder: string, file: unknown, options: Record<st
     notes.push(`${blank.length} rows have no name in that column and were left out${at ? `: ${inTheFile(at, blank.map((_, i) => i + 1))}` : ""}.`);
   }
   if (!people.length) throw new TinkazoError("list-empty", "That column has no names.", `The file has: ${describe(table)}. Pass column with the right one.`);
-  return { path, people, rows: from, where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
+  return { path, people, rows: theirs, serial: serialCells(everyRow, table.headerDetected ? table.columns.slice(0, ownColumns(table)) : []), where, column: table.columns.length === 1 ? "names" : columnName(table, column), note: notes.length ? notes.join(" ") : undefined };
 }
 
 /** Más de una columna y ningún encabezado: elegir una sería sellar solo los apellidos, o a la primera persona de cada renglón. */

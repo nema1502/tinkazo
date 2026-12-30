@@ -4,6 +4,7 @@ import { $, esc } from "./dom";
 import { getLang, onLangChange, texto as t, textos } from "./idioma";
 import { HUELLAS_DE_EJEMPLO } from "./ejemplo";
 import { esLineaDePersona } from "./campana/forma-persona";
+import { esCodigo, tieneCodigos } from "./forma-de-codigo";
 import { nombreDePersona } from "./participaciones";
 import { prepararFirma, verifyRoundAsync } from "./protocol/firma";
 import { comprobanteDe, type Evento, decodeEvento, type SorteoDelEvento } from "./protocol/evento";
@@ -405,10 +406,11 @@ function calcularTandas(N: LaNoche): void {
 
 /**
  * Quién entró y quién salió entre dos listas, para escribirlo. Con líneas de persona (quienes entraron con su cuenta) no
- * hay nombres que decir: esas líneas son códigos y no se muestran, así que no se dice nada de los cambios.
+ * hay nombres que decir: esas líneas son códigos y no se muestran, así que no se dice nada de los cambios. Con una lista con
+ * códigos tampoco: son otros en cada sorteo, y la misma gente se vería como si hubieran salido todos.
  */
 function cambiosDeNombres(N: LaNoche, antes: readonly string[], ahora: readonly string[]) {
-  if ([...antes, ...ahora].some((l) => esLineaDePersona(nombreDePersona(l)))) return null;
+  if ([...antes, ...ahora].some((l) => esCodigo(l) || esLineaDePersona(nombreDePersona(l)))) return null;
   // Por persona y sin repetidos: quien sigue con otra cantidad de participaciones no salió ni entró.
   const personas = (lista: readonly string[]): string[] => [...new Set(lista.map(nombreDePersona))];
   const van = ({ entraron, salieron }: { entraron: string[]; salieron: string[] }): number => entraron.length + salieron.length;
@@ -701,13 +703,14 @@ function pintarVeredicto(): void {
 /**
  * Hasta dónde se miraron los otros sorteos del contrato: una línea sin color para toda la página. Si alguna lista se repite, lo dice su
  * tarjeta. Que ninguna se repite se dice solo si se buscaron todas y ninguna tiene un sello posterior de otra cuenta: si no, dice nada más
- * entre cuáles se buscó. Un sello posterior no calla la línea, porque lo puede poner cualquiera.
+ * entre cuáles se buscó. Un sello posterior no calla la línea, porque lo puede poner cualquiera. Con códigos tampoco se dice que ninguna
+ * se repite: son otros en cada sorteo (`conCodigos`).
  */
-function hastaDondeSeMiraron(): string {
+function hastaDondeSeMiraron(conCodigos: boolean): string {
   const una = entran.length === 1;
   if (otrosSinMirar === "fallo") return t(una ? "otroSinMirar" : "otroSinMirarVarios");
   if (!otrosSinMirar || filas.some((f) => f.otraVez.length)) return "";
-  return hastaDondeSeMiro(!otrosSinMirar.todas || filas.some((f) => f.selladaDespues) ? "otroMiradosAlgunas" : una ? "otroMirados" : "otroMiradosVarios", otrosSinMirar.tope, t, getLang());
+  return hastaDondeSeMiro(!otrosSinMirar.todas || conCodigos || filas.some((f) => f.selladaDespues) ? "otroMiradosAlgunas" : una ? "otroMirados" : "otroMiradosVarios", otrosSinMirar.tope, t, getLang());
 }
 
 /** La lista de sorteos, con su estado. Antes de revisar, cada uno dice que se está mirando. */
@@ -726,9 +729,11 @@ function pintarLista(): void {
   $("ev-count").textContent = entran.length === 1 ? t("evUnSorteo") : t("evNSorteos").replace("{n}", String(entran.length));
   contarLasListasDelEvento(entran.map((s) => s.names));
   $("ev-lista").innerHTML = entran.length ? entran.map((s, i) => tarjeta(s, i)).join("") : "";
-  const mirados = hastaDondeSeMiraron();
-  $("ev-otros").textContent = mirados;
-  $("ev-otros").hidden = !mirados;
+  // Que con códigos no se puede saber si la misma gente estuvo en otro sorteo se dice a la vista, igual que en Comprobar.
+  const conCodigos = entran.some((s) => tieneCodigos(s.names));
+  const otros = [hastaDondeSeMiraron(conCodigos), conCodigos ? t(entran.length === 1 ? "otroConCodigos" : "otroConCodigosVarios") : ""].filter(Boolean).join(" ");
+  $("ev-otros").textContent = otros;
+  $("ev-otros").hidden = !otros;
   // Sin sorteos todavía, de la lista queda solo cómo se llama el evento.
   if (sinSorteos) for (const x of caja.children) (x as HTMLElement).hidden = x.id !== "ev-nombre-box";
   pintarNoche();
