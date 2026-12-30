@@ -2,7 +2,7 @@
 
 [In English](comparison.en.md)
 
-Comprobado el 26 de diciembre de 2026. Si algo quedó viejo, abrí un issue.
+Comprobado el 30 de diciembre de 2026. Si algo quedó viejo, abrí un issue.
 
 ## Para quien hace un sorteo
 
@@ -10,7 +10,7 @@ Comprobado el 26 de diciembre de 2026. Si algo quedó viejo, abrí un issue.
 |---|---|---|
 | Una planilla o una ruleta común en una página | Un nombre, en el acto y gratis | En quien está frente al teclado. No queda nada con que comprobar el resultado |
 | [El servicio de sorteos de RANDOM.ORG](https://www.random.org/draws/) | Una empresa de afuera elige a quienes ganan y guarda un registro público | En RANDOM.ORG |
-| [wheelofnames.io](https://wheelofnames.io/features) | Una ruleta que puede cerrar la lista, elegir la hora y mandar un enlace antes de girar. Según su página, el número sale de una fuente pública a esa hora y cualquiera lo revisa. No la probamos | La cuenta la podés rehacer. El enlace es de su página |
+| [wheelofnames.io](https://wheelofnames.io/) | Una ruleta que puede cerrar la lista, elegir la hora y mandar un enlace antes de girar. Según su sitio, usa drand como nosotros y cualquiera revisa quién ganó en su navegador. No la probamos | Según su sitio, la cuenta la podés rehacer. El enlace es de su página |
 | [Wallop](https://wallop.run) | Cierra la lista, usa drand como nosotros y además una segunda fuente pública, y muestra en una página pública todos los sorteos de cada organizador. Cualquiera rehace el sorteo. Todavía no abrió para todos: hay que anotarse en una lista de espera | La cuenta la podés rehacer. El registro es de Wallop, firmado y publicado para que otros lo copien |
 | Tinkazo | Cierra la lista, usa drand y le muestra el sorteo a una sala. Cualquiera lo rehace | La cuenta la podés rehacer. El registro está en Stellar, una red pública que no controlamos |
 
