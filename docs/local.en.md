@@ -24,7 +24,16 @@ Four variables turn it on. Without them you get the previous one.
 VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm dev
 ```
 
-On Windows, write the four of them in `.env.local`, one per line.
+To check the build before taking screenshots or running audits, use the same four variables at build time:
+
+```bash
+VITE_MUNDO=1 VITE_SITIO_NUEVO=1 VITE_ANOTARSE_NUEVO=1 VITE_NOMBRES=1 pnpm build
+pnpm preview
+```
+
+Open the URL printed by `pnpm preview` and go to the draw tool from the home page. If you see the previous design, rebuild: setting variables only when serving cannot change an existing build.
+
+On Windows, put the four variables in `.env.local`, one per line, then run the commands without the prefix. You can compare those four with the [public flags](https://tinkazo.app/banderas.json). You don't need to copy flags for other services.
 
 ### Before you send a change
 
