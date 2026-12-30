@@ -32,7 +32,7 @@
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { A_LA_MESA_JS, fichaPedida, pedirFicha } from "./lib/ficha.mjs";
 import { sumarUnPremio } from "./lib/flujo-mundo.mjs";
-import { HAY_VENTANA_JS } from "./lib/entrar.mjs";
+import { HERRAMIENTA_ARMADA_JS, HAY_VENTANA_JS } from "./lib/entrar.mjs";
 import { TOPES, resumir, sonda } from "./lib/palabras-a-la-vista.mjs";
 
 const args = process.argv.slice(2);
@@ -269,7 +269,7 @@ try {
           if (mobile) await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }).catch(() => {});
           const [antes, ancla = ""] = ruta.split("#");
           await page.send("Page.navigate", { url: `${BASE}${antes}${antes.includes("?") ? "&" : "?"}lang=${lang}&theme=${tema === "oscuro" ? "dark" : "light"}${ancla ? `#${ancla}` : ""}` });
-          await page.waitFor("document.readyState === 'complete'", 30000);
+          await page.waitFor(HERRAMIENTA_ARMADA_JS, 30000);
           await sleep(1200);
           return page;
         };

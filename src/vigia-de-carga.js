@@ -6,24 +6,33 @@
 // prueba dice qué hash poner.
 //
 // - Mientras falte una hoja de estilos, el cuerpo no se ve: la página cruda no aparece ni un cuadro.
-// - Una hoja que falla, o la última que tarda con la red quieta, se pide una vez más sola. Si entra, la página sale bien y nadie se
-//   entera. Si tampoco llega, sale el aviso con Recargar sobre un fondo limpio. La primera no se corta mientras la red se
-//   mueva: solo cuando la segunda ya entró, o con el aviso y la red quieta del todo.
+// - Una hoja que falla, o la última que tarda con la red quieta, se pide una vez más sola. Si son varias las que tardan, también, pero
+//   más tarde: con una red lenta y sana terminan juntas. Si entra, la página sale bien y nadie se entera. Si tampoco llega, sale el
+//   aviso con Recargar sobre un fondo limpio. La primera no se corta mientras la red se mueva: solo cuando la segunda ya entró, o con
+//   el aviso y la red quieta del todo.
 // - Un módulo que falla no se vuelve a pedir: el navegador recuerda el fallo hasta recargar. El aviso sale en el acto.
 // - Lo que no falla ni llega se mide con la red quieta: segundos seguidos sin que termine de bajar ningún archivo y sin
 //   que llegue un trozo de la hoja que se pidió de nuevo. Un archivo grande que baja despacio no se ve hasta que termina:
 //   por eso, con la página a la vista, el aviso espera más y es una tarjeta abajo que no tapa nada. Un teléfono dormido no
 //   suma segundos, y un navegador que no sabe mirar la red no avisa por tiempo, solo por un fallo.
-// - Un toque en Entrar o en Probar con un ejemplo antes de que baje el código queda guardado en el botón (`data-tocado`, con su
-//   ruedita) y se dice a los lectores de pantalla. La página lo cumple al terminar de armarse (`ui/toque-temprano.ts`). Se olvida
+// - La herramienta baja aparte, cuando la portada la pide (`portada-carga.ts`), y la cuida este mismo guion: la portada le avisa con
+//   `tinkazo:baja` y la promesa de la descarga, y él vuelve a mirar la red aunque ya se hubiera apagado. El aviso es el mismo, abajo
+//   mientras la portada se lee. En una dirección que va directo a ella la pide él, desde el primer momento, con los nombres que el
+//   armado le deja en su etiqueta (`data-herramienta`): así no espera a que corra la entrada.
+// - Un toque en Entrar, en Probar con un ejemplo o en Probarlo en mi stand antes de que baje el código queda guardado en el botón
+//   (`data-tocado`, con su ruedita) y se dice a los lectores de pantalla. La página lo cumple al terminar de armarse (`ui/toque-temprano.ts`). Se olvida
 //   si la persona tocó otra cosa o si algo falló. Que tarde no lo olvida.
 // - Cuando al final llega todo, el aviso se va solo y el vigía se apaga. Nunca recarga por su cuenta.
+// - Corre también en un navegador viejo, que es donde más hace falta: nada de sintaxis nueva (una prueba mira el texto armado).
 (() => {
+  // Lo que le falta a un navegador viejo, sin reemplazar lo suyo.
+  const poner = (o, n, value) => o[n] || Object.defineProperty(o, n, { value, writable: true });
   // @noble/hashes lo llama al evaluar el módulo, antes de que corra la entrada.
-  if (!Object.hasOwn) Object.defineProperty(Object, "hasOwn", {
-    value: (obj, key) => Object.prototype.hasOwnProperty.call(obj, key),
-    writable: true,
-    configurable: true,
+  poner(Object, "hasOwn", (obj, key) => ({}).hasOwnProperty.call(obj, key));
+  // Los juegos lo llaman en cada cuadro (Chrome lo trae desde la versión 92): sin esto el show se cortaba después de tocar Sortear.
+  poner(Array.prototype, "at", function (i) {
+    i |= 0;
+    return this[i < 0 ? this.length + i : i];
   });
   const d = document;
   const raiz = d.documentElement;
@@ -36,6 +45,7 @@
   // 400 kb/s y de 5,7 s a 200 kb/s. Con la página en blanco, el aviso espera el doble del peor. Con la página a la vista
   // puede faltar solo el trozo más grande de JavaScript, que tarda unos 15 s por su cuenta a 100 kb/s: la tarjeta espera más.
   const REPETIR = 6;
+  const REPETIR_VARIAS = 15;
   const AVISAR = 12;
   const AVISAR_LENTO = 25;
 
@@ -56,13 +66,13 @@
   const [FRASE, BOTON, CARGANDO] =
     lengua === "en" ? ["The page did not finish loading.", "Reload", "Loading..."] : ["La página no terminó de cargar.", "Recargar", "Cargando..."];
 
-  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` en main.ts) no ve pasar la portada ni el pie:
+  // Quien llega directo a la herramienta (las mismas direcciones que `initVistas` y el stand en main.ts) no ve pasar la portada ni el pie:
   // ve tres cuadraditos (styles.css) y, si tarda, la palabra. Solo en su página: otras también llevan `?demo=`
-  // (`/verificar.html?demo=1`), y ahí lo que hay ya se lee.
+  // (`/verificar.html?demo=1`), y ahí lo que hay ya se lee. Las reglas son las de `vaALaHerramienta` (`portada-carga.ts`).
   const directo =
     /\/(index\.html)?$/.test(location.pathname) &&
-    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?)$/.test(location.hash) ||
-    ["demo", "pose", "instant", "equipos"].some((k) => pide.has(k)) ||
+    (/^#(sortear|mis-sorteos|ta|como-se-usa(-fin)?|lista|mesa|premios|listo|(espectador|participante|juntos)=.*)$/.test(location.hash) ||
+    ["demo", "pose", "instant", "equipos", "stand"].some((k) => pide.has(k)) ||
     /^(turnos|varias|amigo)$/i.test((pide.get("modo") || "").trim()));
   const [PAPEL, TINTA, PANEL] = oscuro ? ["#171126", "#f6efe2", "#221a33"] : ["#fff6e9", "#191919", "#fff"];
   const estilo = d.createElement("style");
@@ -81,6 +91,27 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
 #aviso-carga button:disabled{opacity:.6}`;
   d.head.append(estilo);
 
+  // Con una dirección que pide la herramienta, sus archivos salen ya. La regla es la de `laDireccionLaPide` (`portada-carga.ts`). Quien
+  // va a usarla, y no a mirar un sorteo, necesita además lo que ella pide recién al arrancar (`data-despues`). Un turno después: las
+  // hojas de la página, que están más abajo, van primero.
+  const { herramienta, despues } = d.currentScript.dataset;
+  if (
+    herramienta &&
+    ((location.hash && !/^#(portada|juegos|confiar|para-quien|preguntas)$/.test(location.hash)) ||
+      [...pide.keys()].some((k) => !/^(lang|theme|o|nocontar|utm_.*|gclid|fbclid)$/.test(k)))
+  )
+    setTimeout(() =>
+      (herramienta + (despues && directo && !/=/.test(location.hash) ? ` ${despues}` : "")).split(" ").forEach((nombre) => {
+        const l = d.createElement("link");
+        const hoja = /\.css$/.test(nombre);
+        l.rel = hoja ? "preload" : "modulepreload";
+        if (hoja) l.as = "style";
+        l.crossOrigin = "";
+        l.href = `/assets/${encodeURIComponent(nombre)}`;
+        d.head.append(l);
+      }),
+    );
+
   // Cómo va cada archivo, por su dirección: 1 llegó, 2 falló, 3 falló también la segunda vez.
   const va = {};
   const pedidas = {};
@@ -89,6 +120,9 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   let aviso = null;
   let cruda = false;
   let fin = false;
+  // Lo del HTML ya llegó entero. Y la herramienta que baja aparte: 1 en camino, 2 falló.
+  let armada = false;
+  let aparte = 0;
   // Los archivos de la página son los de su HTML: los que agrega después la herramienta no cuentan.
   let hojas = [];
   let guiones = [];
@@ -169,18 +203,23 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     if (!voz || d.body.dataset.vista) return;
     voz.lang = lengua;
     voz.textContent = "";
-    todos("[data-entrar-ensayo],[data-cta-entrar]").forEach((x) => x.toggleAttribute("data-tocado", x === b) && (voz.textContent = CARGANDO));
+    todos("[data-entrar-ensayo],[data-cta-entrar],[data-entrar-stand]").forEach((x) => x.toggleAttribute("data-tocado", x === b) && (voz.textContent = CARGANDO));
   };
 
   // Un módulo descargado puede emitir error en la ventana y después load en su etiqueta.
   // No basta un TypeError ni una versión vieja: el método nombrado tiene que faltar de verdad.
   let incompatible = false;
-  const errorDeGuion = ({ error, filename }) => {
-    if (!(error instanceof TypeError) || !filename.startsWith(location.origin + "/assets/")) return;
-    const metodo = /^(Object\.hasOwn|AbortSignal\.timeout|Object\.fromEntries|Promise\.allSettled|Array\.fromAsync) is not a function$/.exec(error.message);
+  // Safari sigue la frase con el detalle: "X is not a function. (In 'X(8000)', 'X' is undefined)".
+  const mirarElError = (error) => {
+    if (!(error instanceof TypeError)) return;
+    const metodo = /^(Object\.hasOwn|AbortSignal\.timeout|Object\.fromEntries|Promise\.allSettled|Array\.fromAsync|Intl\.Segmenter) is not a (?:function|constructor)(?:$|\.)/.exec(error.message);
     if (!metodo) return;
     const [tipo, nombre] = metodo[1].split(".");
-    incompatible = typeof window[tipo]?.[nombre] !== "function";
+    incompatible = !window[tipo] || typeof window[tipo][nombre] !== "function";
+  };
+  const errorDeGuion = ({ error, filename }) => {
+    const de = new URL(filename, location.href);
+    if (de.origin === location.origin && /^\/assets\//.test(de.pathname)) mirarElError(error);
   };
   addEventListener("error", errorDeGuion);
 
@@ -203,17 +242,22 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   const paso = () => {
     if (fin) return;
     contar();
-    const vestida = !!d.body && hojas.every(puesta);
-    const corrio = entera() && guiones.every((g) => va[g.src] === 1);
+    const vestida = armada || (!!d.body && hojas.every(puesta));
+    const corrio = armada || (entera() && guiones.every((g) => va[g.src] === 1));
     // La herramienta corrió pero no llegó a elegir qué mostrar: se cortó a mitad de camino.
     const trunca = corrio && d.querySelector(".app-only") && !d.body.dataset.vista;
-    if (vestida && corrio && !trunca) return cerrar();
+    if (vestida && corrio && !trunca) {
+      armada = true;
+      if (!aparte) return cerrar();
+    }
     // Un fallo avisa en el acto. Lo que solo tarda espera la red quieta, y más si la página ya se ve.
-    const grave = trunca || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
+    const grave = trunca || aparte === 2 || hojas.some((l) => va[l.href] === 3) || guiones.some((g) => va[g.src] === 2);
     if (grave) guardar();
-    if (grave || quieta >= (vestida || varias ? AVISAR_LENTO : AVISAR)) avisar(trunca && incompatible);
-    // Tapa si no hay nada que mirar, o si la herramienta ya no va a arrancar. Si solo tarda, es una tarjeta abajo.
-    const tapa = aviso && !(vestida && (lectura || !grave));
+    if (grave || quieta >= (vestida || varias ? AVISAR_LENTO : AVISAR)) avisar((trunca || aparte === 2) && incompatible);
+    // Tapa si no hay nada que mirar, o si la página ya no va a arrancar. Si solo tarda, o si falló lo que baja aparte y la portada se
+    // lee, es una tarjeta abajo.
+    const seLee = lectura || !grave || (armada && /^(portada|app)$/.test(d.body.dataset.vista));
+    const tapa = aviso && !(vestida && seLee);
     if (aviso) {
       soltar();
       aviso.className = tapa ? "" : "abajo";
@@ -243,26 +287,32 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
   };
   // Sin forma de mirar la red, la cuenta no corre: avisa solo un fallo.
   let red;
-  try {
-    red = new PerformanceObserver(() => {
-      quieta = 0;
-    });
-    red.observe({ entryTypes: ["resource"] });
-  } catch {
-    red = null;
-  }
-  const reloj = setInterval(() => {
-    if (red) quieta++;
-    contar();
-    // Un link no informa los bytes que van llegando. Si varias hojas siguen abiertas,
-    // seis segundos sin terminar un archivo no bastan para dar la red por quieta.
-    if (quieta >= REPETIR) {
-      const pendientes = hojas.filter((l) => !va[l.href] && !puesta(l));
-      varias = pendientes.length > 1;
-      if (pendientes.length === 1) repetir(pendientes[0]);
+  let reloj;
+  const vigilar = () => {
+    fin = false;
+    quieta = 0;
+    try {
+      red = new PerformanceObserver(() => {
+        quieta = 0;
+      });
+      red.observe({ entryTypes: ["resource"] });
+    } catch {
+      red = null;
     }
-    paso();
-  }, 1000);
+    reloj = setInterval(() => {
+      if (red) quieta++;
+      contar();
+      // Un link no informa los bytes que van llegando. Si varias hojas siguen abiertas,
+      // seis segundos sin terminar un archivo no bastan para dar la red por quieta.
+      if (!armada && quieta >= REPETIR) {
+        const pendientes = hojas.filter((l) => !va[l.href] && !puesta(l));
+        varias = pendientes.length > 1;
+        if (!varias || quieta >= REPETIR_VARIAS) pendientes.forEach(repetir);
+      }
+      paso();
+    }, 1000);
+  };
+  vigilar();
   // En el documento y no en la ventana, adonde el `load` de un archivo no llega.
   d.addEventListener("load", oir, true);
   d.addEventListener("error", oir, true);
@@ -274,6 +324,18 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     if (b && "tocado" in b.dataset) e.preventDefault();
   });
   addEventListener("hashchange", guardar);
+  // La portada pidió la herramienta. Queda escuchando aunque el vigía se haya apagado.
+  d.addEventListener("tinkazo:baja", (e) => {
+    aparte = 1;
+    if (fin) vigilar();
+    else quieta = 0;
+    const como = (n) => (error) => {
+      aparte = n;
+      mirarElError(error);
+      paso();
+    };
+    e.detail.then(como(0), como(2));
+  });
 
   /** Llegó todo: el aviso se va, la página vuelve a medir lo suyo y acá no queda nada corriendo. */
   const cerrar = () => {
@@ -291,6 +353,8 @@ body:not([data-vista]) .app-only,[data-directo] body:not([data-vista]) .portada-
     }
     // Lo que se midió con el cuerpo escondido se vuelve a medir.
     if (aviso || cruda) dispatchEvent(new Event("resize"));
+    aviso = null;
+    cruda = false;
   };
 
   // Desde acá, con todo escuchando, el cuerpo espera a sus hojas.

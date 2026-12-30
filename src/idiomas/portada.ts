@@ -54,6 +54,7 @@ function acomodar(): void {
     return;
   }
   if (va === !!encima) return;
+  reponer();
   encima = va ? modulo?.textosPt(textos()) : undefined;
   const de = { ...textos(), ...encima };
   pintarTextos(de, ZONA);
@@ -72,20 +73,33 @@ onLangChange(() => {
 
 type Pedir = (l: Lang) => Promise<Textos | undefined>;
 let pedido: Pedir | undefined;
+/**
+ * Los textos de la portada que ya bajaron, por idioma. El diccionario de la página puede cambiar debajo: con el primer roce en Entrar baja
+ * la cuenta, que registra el suyo, sin los textos de la cara nueva. Por eso se vuelven a poner antes de cada pintada, y no se mira el
+ * diccionario para saber si están.
+ */
+const traidos: Partial<Record<Lang, Textos>> = {};
+function reponer(): void {
+  if (!pedido) return;
+  for (const l of ["es", "en"] as const) if (traidos[l]) Object.assign(textos(l), traidos[l]);
+}
 let turno = 0;
 let observando = false;
 let enCamino: Idioma | undefined;
 
-/** Con la herramienta abierta ya están todos. Mientras tanto se conserva el idioma anterior hasta tener el nuevo. */
+/** Con la herramienta abierta ya están todos. Mientras tanto se conserva el idioma anterior, entero, hasta tener el nuevo. */
 function cuandoEste(l: Idioma, pintar: () => void): void | Promise<void> {
   const base = l === "en" ? "en" : "es";
   const este = ++turno;
-  if (!pedido || textos(base).navMas) return pintar();
-  const destino = textos(base);
+  reponer();
+  if (!pedido || traidos[base]) return pintar();
   return pedido(base).then((datos) => {
-    if (!datos) return; // La herramienta tomó el relevo con el diccionario completo.
-    Object.assign(destino, datos);
-    if (este === turno) pintar();
+    if (!datos) return; // La herramienta toma el relevo con el diccionario completo.
+    traidos[base] = datos;
+    // Si la herramienta llegó antes, o la persona ya eligió otro, no se pinta encima.
+    if (este !== turno) return;
+    reponer();
+    pintar();
   });
 }
 

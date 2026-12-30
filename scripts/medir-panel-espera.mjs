@@ -39,6 +39,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, sleep } from "./lib/browser.mjs";
+import { HERRAMIENTA_ARMADA_JS } from "./lib/entrar.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 import { SELECTOR } from "./lib/juegos.mjs";
 
@@ -117,7 +118,7 @@ if (servir) {
 async function abrirLaEspera(page, v, tema) {
   await page.send("Emulation.setDeviceMetricsOverride", { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: !!v.celular, screenWidth: v.w, screenHeight: v.h });
   await page.send("Page.navigate", { url: `${base}/?lead=170&pace=rapido&theme=${tema}&lang=${lang}&red=prueba#sortear` });
-  await page.waitFor("document.readyState === 'complete'", 30000);
+  await page.waitFor(HERRAMIENTA_ARMADA_JS, 30000);
   await sleep(1200);
   // Sin cuenta, el botón de sellar queda con aria-disabled detrás de la puerta: el modo libre arma el mismo flujo.
   await page.eval(

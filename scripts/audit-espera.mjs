@@ -67,6 +67,7 @@ import { join } from "node:path";
 import jsQR from "jsqr";
 import { enLaPagina, launch, sleep } from "./lib/browser.mjs";
 import { comprobarOrigenes } from "./lib/origenes-espera.mjs";
+import { HERRAMIENTA_ARMADA_JS } from "./lib/entrar.mjs";
 import { emitirJson } from "./lib/resumen.mjs";
 
 const args = process.argv.slice(2);
@@ -187,7 +188,7 @@ async function sellar(page, v) {
   // Diez segundos de margen: desde el 16 de noviembre de 2026 la espera en grande lanza el sorteo 3,5 s antes de que nazca
   // el número, y con `?lead=3` ya estaba lanzado al abrirla. El caso de la espera cerrada la cierra antes de ese momento.
   await page.send("Page.navigate", { url: `${base}/?lead=10&pace=rapido&theme=${tema}&lang=${lang}&red=prueba#sortear` });
-  await page.waitFor("document.readyState === 'complete'", 20000);
+  await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
   await sleep(900);
   // Sin cuenta, el botón de sellar queda con aria-disabled detrás de la puerta: el modo libre arma el mismo flujo.
   await page.eval(
@@ -389,8 +390,7 @@ async function abrirSinSellar(browser, v, { modo = "normal", url = "?lead=40&pac
   await page.send("Emulation.setDeviceMetricsOverride", { width: v.w, height: v.h, deviceScaleFactor: 1, mobile: v.celular, screenWidth: v.w, screenHeight: v.h });
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO(modo) });
   await page.send("Page.navigate", { url: `${base}/${url}${url.includes("?") ? "&" : "?"}theme=${tema}&lang=${lang}&red=prueba#sortear` });
-  // La página en blanco de la que se sale también está completa: hay que esperar a la que se pidió.
-  await page.waitFor("document.readyState === 'complete' && document.getElementById('btn-ensayo')", 20000);
+  await page.waitFor(HERRAMIENTA_ARMADA_JS, 20000);
   await sleep(900);
   if (ensayo) {
     check(`${v.etiqueta} · antes del ensayo se puede elegir archivo y abrir Luma`, await enLaPagina(page, comprobarOrigenes, false));
@@ -560,7 +560,7 @@ async function laPracticaNoApaga(browser, v) {
     await clicReal(page, ".espera [data-volver]");
     const cerro = await page.waitFor("!document.querySelector('.espera')", 4000);
     await page.eval("window.__deAntes = true; document.getElementById('ens-salir-banda').click(); true");
-    const salio = await page.waitFor("!window.__deAntes && document.readyState === 'complete' && document.body.dataset.ensayo !== '1'", 20000);
+    const salio = await page.waitFor(`!window.__deAntes && ${HERRAMIENTA_ARMADA_JS} && document.body.dataset.ensayo !== '1'`, 20000);
     check(`${quien} · Volver cierra la espera de la práctica, y Salir deja la herramienta`, cerro.ok && salio.ok);
     await sleep(900);
     await cargarEnModoLibre(page);

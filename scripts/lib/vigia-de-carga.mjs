@@ -34,12 +34,18 @@ export function textoDelVigia() {
  *
  * Lo demás queda como estaba. Subir las hojas al principio de la cabeza adelanta el primer pintado de la portada unos 100 ms
  * con 3G, pero atrasa medio segundo el arranque de la herramienta: se probó y no se hizo.
+ *
+ * `herramienta` son los archivos de `/assets/` que la portada baja aparte, por su nombre. Van en la etiqueta y no en el guion, que tiene
+ * que ser el mismo en cada armado: la política lleva su hash.
+ * `despues` son los que ella pide recién al arrancar.
  */
-export function conVigia(html, pagina) {
+export function conVigia(html, pagina, herramienta = [], despues = []) {
   const nombre = pagina.replace(/^.*\//, "").replace(/\.html$/, "");
   if (PAGINAS_SIN_VIGIA.includes(nombre)) return html;
   const primero = html.search(/<(?:script\b[^>]*\btype="module"|link\b[^>]*\brel="(?:stylesheet|modulepreload)")/);
   if (primero < 0) return html;
   const marca = PAGINAS_DE_LECTURA.includes(nombre) ? " data-lectura" : "";
-  return `${html.slice(0, primero)}<script${marca}>${textoDelVigia()}</script>\n  ${html.slice(primero)}`;
+  const lista = (cual, nombres) => (nombres.length ? ` data-${cual}="${nombres.join(" ")}"` : "");
+  const aparte = lista("herramienta", herramienta) + lista("despues", despues);
+  return `${html.slice(0, primero)}<script${marca}${aparte}>${textoDelVigia()}</script>\n  ${html.slice(primero)}`;
 }
