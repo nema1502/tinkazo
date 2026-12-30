@@ -1,106 +1,139 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://tinkazo.app/"}
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { countVisits } from "./visitas";
+import { PAGINAS } from "../workers/enlaces/src/conteo";
+import { countVisits } from "./analytics";
+import { DIA_DE_LAS_VISITAS } from "./visitas-desde";
 
-const analytics = { countVisits: vi.fn() };
-const beacon = vi.fn(() => true);
-const page = new URL("https://tinkazo.app/?dato=privado#lista");
-const doc = Object.assign(new EventTarget(), { prerendering: false });
-const storage = {
-  getItem: vi.fn((_key: string): string | null => null),
-  setItem: vi.fn((_key: string, _value: string) => {}),
-};
+const beacon = vi.fn((_url: string, _body: string) => true);
+const pedido = vi.fn();
+const script = () => document.querySelector('script[src="/_vercel/insights/script.js"]');
+const enviado = (pagina: string, navegador: string) => JSON.stringify({ e: "visita", p: { pagina, navegador } });
+
+/** Una página que se abre: la cuenta la analítica, como en el sitio. */
+async function abrir(ruta = "/") {
+  script()?.remove();
+  history.replaceState(null, "", ruta);
+  countVisits();
+  await vi.dynamicImportSettled();
+}
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-11-01T23:59:59Z"));
-  page.pathname = "/";
-  const top = {};
-  vi.stubGlobal("window", Object.assign(top, { parent: top }));
-  vi.stubGlobal("document", doc);
-  vi.stubGlobal("location", page);
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-08-01T23:59:59Z") });
+  vi.stubEnv("VITE_VISITAS", "1");
   vi.stubGlobal("navigator", { sendBeacon: beacon });
-  const data = new Map<string, string>();
-  storage.getItem.mockImplementation(key => data.get(key) ?? null);
-  storage.setItem.mockImplementation((key, value) => { data.set(key, value); });
-  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("fetch", pedido);
 });
-
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  beacon.mockClear();
+  pedido.mockClear();
+  localStorage.clear();
+  sessionStorage.clear();
+  script()?.remove();
+  Reflect.deleteProperty(document, "prerendering");
 });
 
-it("por defecto solo llama a Vercel, sin consultar la fecha", async () => {
-  await countVisits(analytics);
-  expect(analytics.countVisits).toHaveBeenCalledOnce();
-  expect(storage.getItem).not.toHaveBeenCalled();
-  expect(storage.setItem).not.toHaveBeenCalled();
+it.each([undefined, "", "0", "true"])("apagado (%s) no manda ni un pedido ni guarda la fecha, y la analítica sigue igual", async (valor) => {
+  vi.stubEnv("VITE_VISITAS", valor);
+  await abrir();
+  expect(script()).not.toBeNull();
   expect(beacon).not.toHaveBeenCalled();
+  expect(pedido).not.toHaveBeenCalled();
+  expect(localStorage).toHaveLength(0);
+});
+
+it("prendido antes de tiempo no cuenta hasta que el día de los términos empezó en todo el mundo", async () => {
+  for (const hora of ["00:00:00", "11:59:59"]) {
+    vi.setSystemTime(new Date(`${DIA_DE_LAS_VISITAS}T${hora}Z`));
+    await abrir();
+  }
+  expect(beacon).not.toHaveBeenCalled();
+  expect(localStorage).toHaveLength(0);
+  vi.setSystemTime(new Date(`${DIA_DE_LAS_VISITAS}T12:00:00Z`));
+  await abrir();
+  expect(beacon).toHaveBeenCalledOnce();
 });
 
 it("guarda solo el día UTC y manda solo el período mayor, con semanas desde el lunes", async () => {
   for (const [time, mark] of [
-    ["11-01T23:59:58", "nuevo"], ["11-01T23:59:59", "otra"], ["11-02T00:00:00", "semana"],
-    ["11-03T00:00:00", "dia"], ["11-30T12:00:00", "semana"], ["12-01T00:00:00", "mes"],
+    ["08-01T23:59:58", "nuevo"], ["08-01T23:59:59", "otra"], ["08-02T00:00:00", "semana"],
+    ["08-03T00:00:00", "dia"], ["08-30T12:00:00", "semana"], ["09-01T00:00:00", "mes"],
   ] as const) {
-    vi.setSystemTime(new Date(`2026-${time}Z`));
-    await countVisits(analytics, true);
-    expect(storage.setItem).toHaveBeenLastCalledWith("tinkazo.visita", `2026-${time.slice(0, 5)}`);
-    expect(beacon).toHaveBeenLastCalledWith(expect.any(String), JSON.stringify({ e: "visita", p: { pagina: "portada", navegador: mark } }));
+    vi.setSystemTime(new Date(`2027-${time}Z`));
+    await abrir();
+    expect({ ...localStorage }).toEqual({ "tinkazo.visita": `2027-${time.slice(0, 5)}` });
+    expect(beacon).toHaveBeenLastCalledWith(expect.any(String), enviado("portada", mark));
   }
   expect(beacon).toHaveBeenCalledTimes(6);
+  expect(pedido).not.toHaveBeenCalled();
+});
+
+it("la misma página abierta cuenta una sola vez aunque se pida dos", async () => {
+  await abrir();
+  countVisits();
+  await vi.dynamicImportSettled();
+  expect(beacon).toHaveBeenCalledOnce();
 });
 
 it.each([
-  ["/en/", "portada"], ["/en/precios.html", "precios"], ["/evento.html", "evento"], ["/verificar.html", "verificar"],
-  ["/c/privado", "c"], ["/v/privado", "v"], ["/mi-fiesta/", "n"], ["/en/blog/nota.html", "blog"],
-])("%s no manda ni dirección, ni datos del enlace ni fecha", async (path, pagina) => {
-  page.pathname = path;
-  await countVisits(analytics, true);
-  expect(beacon).toHaveBeenCalledWith(expect.any(String), JSON.stringify({ e: "visita", p: { pagina, navegador: "nuevo" } }));
+  ["/en/", "portada"], ["/?o=qr#lista", "portada"], ["/en/precios.html", "precios"], ["/evento.html#v=2&n=Ana", "evento"],
+  ["/verificar.html?x=privado", "verificar"], ["/c/privado#clave", "c"], ["/v/privado", "v"], ["/mi-fiesta/", "n"], ["/mi-fiesta", "n"],
+  ["/vivo", "vivo"], ["/en/blog/nota.html", "blog"], ["/blog", "blog"],
+])("%s no manda ni dirección, ni datos del enlace ni fecha", async (ruta, pagina) => {
+  await abrir(ruta);
+  expect(beacon.mock.calls.map((c) => c[1])).toEqual([enviado(pagina, "nuevo")]);
 });
 
-it.each(["/ajena.html", "/otra/ruta", "/en/ajena.html"])("omite %s fuera de lista", async path => {
-  page.pathname = path;
-  await countVisits(analytics, true);
-  expect(storage.setItem).not.toHaveBeenCalled();
+it.each(["/ajena.html", "/otra/ruta", "/en/ajena.html", "/prueba"])("omite %s, que no está en la lista", async (ruta) => {
+  await abrir(ruta);
+  expect(localStorage).toHaveLength(0);
   expect(beacon).not.toHaveBeenCalled();
 });
 
-it.each(["getItem", "setItem"] as const)("sin %s no inventa nuevos", async method => {
-  storage[method].mockImplementation(() => { throw Error(); });
-  await countVisits(analytics, true);
-  expect(analytics.countVisits).toHaveBeenCalledOnce();
+it("cada página que arma el sitio está en la lista", () => {
+  const config = readFileSync("vite.config.ts", "utf8");
+  const armadas = [...config.matchAll(/resolve\(__dirname, "([a-z-]+)\.html"\)/g)].map((m) => m[1] === "index" ? "portada" : m[1]);
+  expect(armadas.length).toBeGreaterThan(20);
+  // 404 no cuenta visitas (docs/sitio.md).
+  expect(armadas.filter((p) => p !== "404" && !(PAGINAS as readonly unknown[]).includes(p))).toEqual([]);
+});
+
+it.each(["getItem", "setItem"] as const)("si %s falla no cuenta: parecería un navegador nuevo cada vez", async (metodo) => {
+  vi.spyOn(Storage.prototype, metodo).mockImplementation(() => { throw new Error("sin almacenamiento"); });
+  await abrir();
   expect(beacon).not.toHaveBeenCalled();
 });
 
-it("si no persiste la fecha no suma aunque la escritura no falle", async () => {
-  storage.setItem.mockImplementation(() => {});
-  await countVisits(analytics, true);
+it("si la fecha no queda guardada no cuenta, aunque escribirla no falle", async () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {});
+  await abrir();
   expect(beacon).not.toHaveBeenCalled();
 });
 
-it.each(["marco", "localhost", "webdriver", "doNotTrack", "globalPrivacyControl", "marca", "demo"])("respeta %s", async reason => {
-  if (reason === "marco") vi.stubGlobal("window", { parent: {} });
-  else if (reason === "localhost") vi.stubGlobal("location", new URL("http://localhost/"));
-  else if (reason === "marca") storage.getItem.mockReturnValue("1");
-  else if (reason === "demo") vi.stubGlobal("location", new URL("https://tinkazo.app/?demo=1"));
-  else Object.assign(navigator, { [reason]: reason === "doNotTrack" ? "1" : true });
-  await countVisits(analytics, true);
-  expect(storage.setItem).not.toHaveBeenCalled();
+it.each(["marco", "localhost", "webdriver", "doNotTrack", "globalPrivacyControl", "marca", "demo"])("respeta %s", async (motivo) => {
+  if (motivo === "marco") vi.stubGlobal("window", { parent: {} });
+  else if (motivo === "localhost") vi.stubGlobal("location", new URL("http://localhost/"));
+  else if (motivo === "marca") localStorage.setItem("tinkazo.nocontar", "1");
+  else if (motivo !== "demo") Object.assign(navigator, { [motivo]: motivo === "doNotTrack" ? "1" : true });
+  await abrir(motivo === "demo" ? "/?demo=1" : "/");
+  expect(localStorage.getItem("tinkazo.visita")).toBeNull();
   expect(beacon).not.toHaveBeenCalled();
 });
 
-it.each([true, false])("espera a que se vea y vuelve a comprobar la exclusión (%s)", async blocked => {
-  doc.prerendering = true;
-  await countVisits(analytics, true);
-  expect(storage.setItem).not.toHaveBeenCalled();
+it.each([true, false])("una página adelantada espera a que se vea y vuelve a mirar las reglas (excluida: %s)", async (excluida) => {
+  Object.defineProperty(document, "prerendering", { value: true, configurable: true, writable: true });
+  await abrir();
+  expect(localStorage).toHaveLength(0);
   expect(beacon).not.toHaveBeenCalled();
-  if (blocked) Object.assign(navigator, { doNotTrack: "1" });
-  doc.prerendering = false;
-  doc.dispatchEvent(new Event("prerenderingchange"));
-  doc.dispatchEvent(new Event("prerenderingchange"));
-  expect(beacon).toHaveBeenCalledTimes(blocked ? 0 : 1);
-  expect(analytics.countVisits).toHaveBeenCalledOnce();
+  if (excluida) Object.assign(navigator, { doNotTrack: "1" });
+  Object.assign(document, { prerendering: false });
+  document.dispatchEvent(new Event("prerenderingchange"));
+  document.dispatchEvent(new Event("prerenderingchange"));
+  await vi.dynamicImportSettled();
+  expect(beacon).toHaveBeenCalledTimes(excluida ? 0 : 1);
 });

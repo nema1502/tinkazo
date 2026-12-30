@@ -1,4 +1,5 @@
-import type { Fila, Red } from "../../enlaces/src/conteo";
+import { DIA_MS, MAX_DIAS, diaUtc, esDia, type Fila, type Red } from "../../enlaces/src/conteo";
+import { countOrNull, utcDays } from "../../metricas-diarias";
 
 export type Network = Red;
 export type WindowDays = 7 | 30 | 90;
@@ -18,19 +19,19 @@ export interface Data {
     visitDays: string[];
     rows: Row[];
   } | null;
-  gate: Networks<{ registered: Series | null; paid: Series | null }>;
+  /** De `sponsorMetrics`: las cuentas nuevas y los sorteos pagados, sin los internos. */
+  gate: Networks<{ newAccounts: Series | null; draws: Series | null }>;
+  /** `registered` de `roomMetrics`. */
   room: Networks<Series>;
   chain: Networks<Series>;
 }
 
 export function periods(end: string, size: WindowDays) {
-  const ms = Date.parse(`${end}T00:00:00Z`);
-  const date = (offset: number) => new Date(ms + offset * 86_400_000).toISOString().slice(0, 10);
-  if (!Number.isFinite(ms) || date(0) !== end || ![7, 30, 90].includes(size)) throw new RangeError();
-  const days = Array.from({ length: size * 2 }, (_, i) => date(i + 1 - size * 2));
+  if (!esDia(end) || ![7, 30, 90].includes(size)) throw new RangeError();
+  const days = [...utcDays(diaUtc(Date.parse(end) - (size * 2 - 1) * DIA_MS), end)];
   const queries = [];
-  for (let i = 0; i < days.length; i += 92) {
-    queries.push({ desde: days[i]!, hasta: days[Math.min(i + 91, days.length - 1)]! });
+  for (let i = 0; i < days.length; i += MAX_DIAS) {
+    queries.push({ desde: days[i]!, hasta: days[Math.min(i + MAX_DIAS, days.length) - 1]! });
   }
   return { previous: days.slice(0, size), current: days.slice(size), queries };
 }
@@ -38,10 +39,11 @@ export function periods(end: string, size: WindowDays) {
 function sum(values: Count[]): Count {
   let total = 0;
   for (const value of values) {
-    if (value === null || value < 0 || !Number.isSafeInteger(value)) return null;
-    total += value;
+    const count = countOrNull(value);
+    if (count === null) return null;
+    total += count;
   }
-  return Number.isSafeInteger(total) ? total : null;
+  return countOrNull(total);
 }
 
 export function calculate(data: Data, end: string, size: WindowDays, network: Network = "mainnet") {
@@ -101,11 +103,11 @@ export function calculate(data: Data, end: string, size: WindowDays, network: Ne
   const drawErrors = event("draw_failed");
   const metrics = {
     visits: event("visita", "general").result,
-    browserDays: event("visita", "general", r => ["nuevo", "mes", "semana", "dia"].includes(r.p.navegador!)).result,
+    browserDays: event("visita", "general", r => r.p.navegador !== "otra").result,
     connected: accounts.result,
     legacyAccounts: legacy.result,
-    registered: metric(data.gate?.[network]?.registered),
-    paid: metric(data.gate?.[network]?.paid),
+    registered: metric(data.gate?.[network]?.newAccounts),
+    paid: metric(data.gate?.[network]?.draws),
     chain: metric(data.chain?.[network]),
     signups: metric(data.room?.[network]),
     practice: practice.result,

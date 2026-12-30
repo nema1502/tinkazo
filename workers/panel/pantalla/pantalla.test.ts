@@ -36,7 +36,7 @@ it("abre en Oficial y actualiza las tablas y el CSV al cambiar red y período", 
 it("identifica el ejemplo incluso al montar directamente y al bajar el CSV", () => {
   const root = document.createElement("div");
   mountPanel(root, example(), end, "en");
-  expect(root.querySelector("h1")?.textContent).toContain("Example");
+  expect(root.querySelector("h1")?.textContent).toContain("example");
   const save = vi.spyOn(files, "download").mockImplementation(() => {});
   root.querySelector("button")!.click();
   const [, name] = save.mock.calls[0]!;
@@ -70,17 +70,17 @@ it("un período vacío deja los gráficos sin dato y un anterior en cero no inve
   const data = example();
   data.counter!.rows = data.counter!.rows.filter(row => row.dia === end);
   mountPanel(root, data, end);
-  expect(root.querySelector("article")?.textContent).toContain("Anterior: 0 · Cambio: Sin dato");
+  expect(root.querySelector("article")?.textContent).toContain("Anterior: 0. Cambio: Sin dato");
 });
 
 it("redondea igual la caída de 16 a 15 sorteos en la pantalla y en el CSV", () => {
   const data = example();
-  const days = data.gate!.mainnet!.paid!.days;
+  const days = data.gate!.mainnet!.draws!.days;
   days[end] = 3;
   days["2026-12-13"] = 4;
   const root = document.createElement("div");
   mountPanel(root, data, end);
-  expect(root.querySelectorAll("article")[3]?.textContent).toMatch(/Anterior: 16 · Cambio: -6,3\s*%/);
+  expect(root.querySelectorAll("article")[3]?.textContent).toMatch(/Anterior: 16\. Cambio: -6,3\s*%/);
   const save = vi.spyOn(files, "download").mockImplementation(() => {});
   root.querySelector("button")!.click();
   const [rows] = save.mock.calls[0]!;

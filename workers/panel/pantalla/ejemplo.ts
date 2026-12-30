@@ -46,7 +46,7 @@ export function example(): Data {
   return {
     demo: true,
     counter,
-    gate: { mainnet: { registered: series(3, 2), paid: series(2, 1) } },
+    gate: { mainnet: { newAccounts: series(3, 2), draws: series(2, 1) } },
     room: { mainnet: series(7, 10), testnet: series(1) },
     chain: { mainnet: series(3) },
   };

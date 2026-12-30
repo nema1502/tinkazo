@@ -1,19 +1,12 @@
-import type { PAGINAS } from "../workers/enlaces/src/conteo";
+import { PAGINAS } from "../workers/enlaces/src/conteo";
+import { puedeContar } from "./no-contar";
 
-// Solo tipos del contador: no cargar la configuración del Worker en el navegador.
-const pages: Record<typeof PAGINAS[number], true> = {
-  portada: true, precios: true, evento: true, verificar: true, c: true, v: true, n: true, blog: true,
-  vivo: true, lista: true, participar: true, "como-funciona": true, confirmar: true, costos: true,
-  "crear-campana": true, equipos: true, escucha: true, historia: true, juegos: true, marca: true,
-  "ruleta-de-nombres": true, seguridad: true, "sorteo-en-clase": true, "sorteo-para-eventos": true,
-  "sorteo-para-meetup": true, "sorteo-verificable": true, terminos: true,
-};
 const devices = ["celular", "otro"] as const;
 const modes = ["general", "sala", "prueba", "oficial"] as const;
 const causes = ["normal", "red", "interfaz", "otra"] as const;
 const stages = ["lcp", "inp", "cls", "ready", "response"] as const;
 type Context = {
-  page: keyof typeof pages;
+  page: typeof PAGINAS[number];
   device: typeof devices[number];
   mode: typeof modes[number];
   cause: typeof causes[number];
@@ -21,7 +14,7 @@ type Context = {
 export type Sample = Context & { stage: typeof stages[number]; value: number };
 
 export function validPage(page: unknown): page is Context["page"] {
-  return typeof page === "string" && Object.prototype.hasOwnProperty.call(pages, page);
+  return (PAGINAS as readonly unknown[]).includes(page);
 }
 function validContext({ page, device, mode, cause }: Context) {
   return validPage(page) && devices.includes(device) && modes.includes(mode) && causes.includes(cause);
@@ -37,12 +30,10 @@ export function clean(input: unknown): Sample | undefined {
 
 type Entry = PerformanceEntry & { interactionId?: number; hadRecentInput?: boolean; value?: number };
 
-/** Una llamada explícita por navegación. La política local debe incluir puedeContar. */
-export function measure({ page, device, mode, cause }: Context, permitted: () => boolean, local: (s: Sample) => void) {
+/** Una llamada explícita por navegación, con las mismas reglas que las visitas (`puedeContar`). */
+export function measure({ page, device, mode, cause }: Context, local: (s: Sample) => void) {
   function eligible() {
-    const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
-    return window.top === window && !nav.webdriver && nav.doNotTrack !== "1" && !nav.globalPrivacyControl &&
-      !(document as Document & { prerendering?: boolean }).prerendering && permitted() === true;
+    return puedeContar({ hostname: location.hostname }, navigator, window.top !== window) && !(document as Document & { prerendering?: boolean }).prerendering;
   }
   if (!validContext({ page, device, mode, cause }) || document.visibilityState !== "visible" || !eligible()) return;
 

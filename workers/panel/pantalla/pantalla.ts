@@ -1,3 +1,4 @@
+import { EVENTOS } from "../../enlaces/src/conteo";
 import { calculate, type Data, type Network, type Report, type WindowDays } from "./calculos";
 import { download, type Cell } from "./csv";
 
@@ -18,7 +19,7 @@ function table(title: string, headings: string[], rows: Cell[][]) {
   return result;
 }
 
-function chart(title: string, values: (number | null)[], missing: string) {
+function chart(title: string, values: (number | null)[], missing: string, top: string) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", "0 0 320 100");
@@ -39,7 +40,7 @@ function chart(title: string, values: (number | null)[], missing: string) {
   });
   path.setAttribute("d", line);
   svg.append(path);
-  return node("figure", node("figcaption", title), svg, values.some(v => v !== null) ? `0 – ${high}` : missing);
+  return node("figure", node("figcaption", title), svg, values.some(v => v !== null) ? `${top}: ${high}` : missing);
 }
 
 export function mountPanel(root: HTMLElement, data: Data, until: string, lang: Language = "es") {
@@ -91,7 +92,7 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
   const status = node("p");
   status.setAttribute("role", "status");
   const content = node("div");
-  const panel = node("section", node("h1", t("Cifras", "Metrics"), data.demo ? t(" · Ejemplo", " · Example") : ""), controls, status, content);
+  const panel = node("section", node("h1", t("Cifras", "Metrics"), data.demo ? t(": ejemplo", ": example") : ""), controls, status, content);
   panel.className = "tz-panel";
   panel.lang = lang;
   root.replaceChildren(panel);
@@ -100,7 +101,7 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
     const net = network.value as Network;
     const { current, previous, metrics, groups, funnel } = calculate(data, until, Number(size.value) as WindowDays, net);
     const scope = (k: Metric) => scopes[metrics[k].scope];
-    const title = (k: Metric) => `${names[k]} · ${scope(k)}`;
+    const title = (k: Metric) => `${names[k]}, ${scope(k)}`;
     function percentNumber(value: number | null) {
       if (value === null) return missing;
       const tenths = Math.round(Math.abs(value) * 1000);
@@ -110,14 +111,14 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
       const rounded = percentNumber(value);
       return typeof rounded === "number" ? (rounded / 100).toLocaleString(lang, { style: "percent", maximumFractionDigits: 1 }) : missing;
     };
-    const period = (days: string[]) => `${days[0]} → ${days.at(-1)}`;
+    const period = (days: string[]) => `${days[0]} ${t("a", "to")} ${days.at(-1)}`;
     const prior = t("Anterior", "Previous");
     const since = t("Desde", "Since");
     const change = t("Cambio", "Change");
     const count = t("Cantidad", "Count");
     const steps = t("Recorrido", "Journey");
     const ratio = t("% del paso previo", "% of prior step");
-    status.textContent = `${scopes[net]} · ${period(current)} UTC · ${prior}: ${period(previous)}`.replaceAll("-", "‑");
+    status.textContent = `${scopes[net]}, ${period(current)} UTC. ${prior}: ${period(previous)}`.replaceAll("-", "‑");
     const rows: Cell[][] = [["UTC", t("Red", "Network"), t("Medida", "Metric"), t("Detalle", "Detail"), count, since, period(previous), `${change} (%)`, ratio]];
     function record(key: Metric, detail: string, value: Cell, day = period(current), extra: Cell[] = ["", "", ""]) {
       rows.push([day, scope(key), names[key], detail, value, metrics[key].since ?? missing, ...extra]);
@@ -131,14 +132,14 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
       for (const key of keys) {
         const m = metrics[key];
         card.append(node("h3", title(key)), node("strong", String(m.total ?? missing)),
-          node("p", `${prior}: ${m.previous ?? missing} · ${change}: ${pct(m.change)}`), `${since}: ${m.since ?? missing}`);
+          node("p", `${prior}: ${m.previous ?? missing}. ${change}: ${pct(m.change)}`), `${since}: ${m.since ?? missing}`);
         record(key, "Total", m.total ?? missing, period(current), [m.previous ?? missing, percentNumber(m.change), ""]);
       }
       cards.append(card);
     }
     content.replaceChildren(node("h2", t("Resumen", "Overview")), cards, node("p", t(
-      "Cada pestaña cuenta una conexión. General incluye datos sin red. Sumamos navegadores distintos por día, no personas ni únicos del período. Dos equipos cuentan dos veces. Una ventana privada o el borrado de datos de Safari pueden contar otra vez. Quien pide no ser seguido no aparece.",
-      "Each tab counts one connection. General covers data without a network. We add daily distinct browsers, not people or unique browsers for the period. Two devices count twice. Private windows or Safari clearing data can count again. People who opt out are not counted.")));
+      "Son navegadores, no personas: el celular y la compu cuentan por separado.",
+      "These are browsers, not people: a phone and a computer count separately.")));
     const overview = t("Resumen en tabla", "Summary table");
     content.append(node("details", node("summary", overview), ...summary.flat().map(key => {
       const m = metrics[key];
@@ -147,13 +148,13 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
         [change, pct(m.change)], [since, m.since ?? missing],
       ]);
     })));
-    const graphs = node("div", ...(["visits", "connected", "paid"] as const).map(k => chart(title(k), metrics[k].daily, missing)));
+    const graphs = node("div", ...(["visits", "connected", "paid"] as const).map(k => chart(title(k), metrics[k].daily, missing, t("Máximo", "Highest"))));
     graphs.className = "tiles";
     const daily = t("Por día", "Daily");
     const details = node("details", node("summary", t("Ver cifras diarias", "View daily counts")));
     const dailyKeys: Metric[] = ["visits", "browserDays", "connected", "registered", "paid", "chain", "draws"];
     for (const key of dailyKeys) {
-      const label = key === "browserDays" ? t("Navegadores distintos · General", "Distinct browsers · General") : title(key);
+      const label = key === "browserDays" ? t("Navegadores distintos, General", "Distinct browsers, General") : title(key);
       const dailyTable = table(label, ["UTC", count], current.map((day, i) => {
         const n = metrics[key].daily[i] ?? missing;
         record(key, daily, n, day);
@@ -161,25 +162,25 @@ export function mountPanel(root: HTMLElement, data: Data, until: string, lang: L
       }));
       details.append(node("details", node("summary", label), dailyTable));
     }
-    content.append(node("h2", `${daily} · ${period(current)}`), graphs, details, node("h2", steps),
-      node("p", t("Comparamos conteos del mismo período. No seguimos personas. La proporción puede superar el 100 %.",
-        "We compare counts in the same period. We do not track people. The ratio can exceed 100%.")),
+    content.append(node("h2", `${daily}, ${period(current)}`), graphs, details, node("h2", steps),
+      node("p", t("Son conteos del mismo período, no personas seguidas de punta a punta.",
+        "These are counts from the same period, not people followed from start to end.")),
       table(steps, [t("Paso", "Step"), "Total", ratio], funnel.map(({ key, count, ratio }, i) => {
         record(key, steps, count ?? missing, period(current), ["", "", i ? percentNumber(ratio) : ""]);
-        return [`${title(key)} · ${since}: ${metrics[key].since ?? missing}`, count ?? missing, i ? pct(ratio) : "—"];
+        return [`${title(key)}. ${since}: ${metrics[key].since ?? missing}`, count ?? missing, i ? pct(ratio) : ""];
       })));
     const breakdown = node("div");
     breakdown.className = "tiles";
     function group(key: Metric, source: keyof typeof groups, label: string) {
       const values = groups[source];
-      const items = source === "steps" ? ["abrio", "cupon", "activada", "protegida", "lista", "prueba"] : Object.keys(values ?? {});
+      const items = source === "steps" ? EVENTOS.oficial_step.p.paso : Object.keys(values ?? {});
       const entries = (items.length ? items : ["Total"]).map(item => {
         const value = values ? values[item] ?? 0 : missing;
         const name = item === "unknown" && source.endsWith("Errors") ? t("Motivo desconocido", "Unknown reason") : labels.get(item) ?? item;
         record(key, `${label}: ${name}`, value);
         return [name, value];
       });
-      breakdown.append(table(`${title(key)} · ${since}: ${metrics[key].since ?? missing}`, [label, count], entries));
+      breakdown.append(table(`${title(key)}. ${since}: ${metrics[key].since ?? missing}`, [label, count], entries));
     }
     const origin = t("Origen", "Source"), kind = t("Tipo", "Type"), via = t("Vía", "Channel"), reason = t("Motivo", "Reason");
     if (net === "mainnet") group("steps", "steps", t("Etapa", "Stage"));
