@@ -16,9 +16,14 @@
  *
  * El sitio se arma y se sirve aparte (`--base`), así:
  *   VITE_LLAVE=prueba VITE_LLAVE_RP_ID=localhost VITE_LLAVE_DESPLEGADOR=<DESPLEGADOR> VITE_GOOGLE_CLIENT_ID=prueba.tinkazo.invalid \
- *   VITE_GRATIS_MES=1 VITE_GRATIS_MES_SORTEOS=5 VITE_PATROCINIO_URL_TESTNET=http://127.0.0.1:8799 pnpm exec vite build --outDir <dir>
+ *   VITE_GRATIS_MES=1 VITE_GRATIS_MES_SORTEOS=5 VITE_PATROCINIO_URL_TESTNET=http://127.0.0.1:8799 VITE_INGRESO_PROPIO=1 \
+ *   pnpm exec vite build --outDir <dir>
  *   pnpm exec vite preview --outDir <dir> --port 4183 --strictPort
  * (el desplegador de mentira lo imprime `node scripts/audit-flujo.mjs --llave --desplegador`).
+ *
+ * Con `--toques` (en vez de las pantallas de la llave) recorre el ingreso propio con Google en la pantalla del mundo y cuenta
+ * los toques de verdad: clics de confianza de la persona y pedidos de la passkey, desde la portada la primera vez y con la
+ * cuenta lista y la lista vacía, en compu, tableta y celular. Los compara con `src/ingreso/toques.ts` y deja `toques.json`.
  */
 import "./importar-ts.mjs";
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
@@ -34,6 +39,8 @@ const ayuda = await import(new URL("src/llave/ayuda-de-pruebas.ts", raiz).href);
 const { FILA_DE_PRUEBA } = await import(new URL("src/llave/fila-de-prueba.ts", raiz).href);
 const { aBase64url } = await import(new URL("src/llave/contrato-portero.ts", raiz).href);
 const { marcaPara } = await import(new URL("src/llave/dueno.ts", raiz).href);
+const { PRIMERA_VEZ, CON_LA_CUENTA_LISTA, contar, enAngosto } = await import(new URL("src/ingreso/toques.ts", raiz).href);
+const { esAngosto, resumenDelRecorrido, textoDeToques } = await import(new URL("scripts/lib/toques-contados.mjs", raiz).href);
 const { Address, Keypair, xdr } = await import("@stellar/stellar-sdk/base");
 
 /** La base del portero en el armado del auditor: nunca contesta nadie más que este guion. */
@@ -59,7 +66,7 @@ export const VISTAS = [
   ["zoom-200", 681, 316, 2, false],
 ];
 
-/** El correo de la cuenta de Google de mentira (`GUION_DE_GOOGLE`): el de la sesión tiene que ser el mismo para confirmar. */
+/** El correo de la cuenta de Google de mentira (`guionDeGoogle`): el de la sesión tiene que ser el mismo para confirmar. */
 const CORREO = "ana@example.org";
 
 /** El navegador de un celular común, para las pantallas de celular. */
@@ -70,8 +77,8 @@ const JERGA = /\b(passkeys?|firmas?|firmar|red|redes|llave de acceso|hash|hashes
 
 // ---------------------------------------------------------------- el mundo de mentira
 
-/** La red, el portero y lo que el guion de cada caso le pide. */
-function crearMundo() {
+/** La red, el portero y lo que el guion de cada caso le pide. `googleEnDosToques`: el botón de Google abre la lista de cuentas y elegir es otro toque. */
+function crearMundo({ googleEnDosToques = false } = {}) {
   const red = ayuda.redDeMentira([], { ultimoLedger: 900_000 });
   const llaves = new Map();
   const guion = {};
@@ -207,7 +214,7 @@ function crearMundo() {
     };
   }
 
-  return { red, llaves, guion, pedidos, opciones, portero, rpc, horizon, sembrar };
+  return { red, llaves, guion, pedidos, opciones, portero, rpc, horizon, sembrar, guionDeGoogle: guionDeGoogle(googleEnDosToques) };
 }
 
 /** Si una clave de `getLedgerEntries` es la de la instancia del contrato de sorteos. */
@@ -233,10 +240,19 @@ function instanciaSinSorteos() {
   ).toXdr("base64");
 }
 
-/** Google de mentira: el botón entrega un token con el desafío que la página le pasó como `nonce`. */
-const GUION_DE_GOOGLE = `(() => {
+/**
+ * Google de mentira: el botón entrega un token con el desafío que la página le pasó como `nonce`. Con `conCuenta`, primero
+ * abre la lista de cuentas y elegir la de Ana es otro toque de la persona, como en el Google de verdad.
+ */
+const guionDeGoogle = (conCuenta) => `(() => {
   const b64 = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
   let conf = null;
+  const entregar = () => {
+    const ahora = Math.floor(Date.now() / 1000);
+    const carga = { iss: 'https://accounts.google.com', aud: conf.client_id, sub: '108843210987654321098', name: 'Ana Pérez', given_name: 'Ana', email: 'ana@example.org', email_verified: true, nonce: conf.nonce, iat: ahora, exp: ahora + 3600 };
+    const jwt = b64('{"alg":"RS256","typ":"JWT"}') + '.' + b64(JSON.stringify(carga)) + '.' + b64('firma-de-mentira');
+    setTimeout(() => conf.callback({ credential: jwt }), 50);
+  };
   window.google = { accounts: { id: {
     initialize(c) { conf = c; },
     renderButton(el, o) {
@@ -248,10 +264,21 @@ const GUION_DE_GOOGLE = `(() => {
       b.style.cssText = 'min-height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #747775;border-radius:22px;padding:0 16px;background:#fff;color:#1f1f1f;font:500 15px Roboto,Arial,sans-serif;cursor:pointer;max-width:320px;margin:0 auto';
       b.addEventListener('click', () => {
         if (o && o.click_listener) o.click_listener();
-        const ahora = Math.floor(Date.now() / 1000);
-        const carga = { iss: 'https://accounts.google.com', aud: conf.client_id, sub: '108843210987654321098', name: 'Ana Pérez', given_name: 'Ana', email: 'ana@example.org', email_verified: true, nonce: conf.nonce, iat: ahora, exp: ahora + 3600 };
-        const jwt = b64('{"alg":"RS256","typ":"JWT"}') + '.' + b64(JSON.stringify(carga)) + '.' + b64('firma-de-mentira');
-        setTimeout(() => conf.callback({ credential: jwt }), 50);
+        if (${conCuenta ? 'true' : 'false'}) {
+          document.querySelector('.gis-cuenta-velo')?.remove();
+          const velo = document.createElement('div');
+          velo.className = 'gis-cuenta-velo';
+          velo.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center';
+          const c = document.createElement('button');
+          c.className = 'gis-cuenta';
+          c.textContent = 'Ana Pérez';
+          c.style.cssText = 'min-height:44px;min-width:220px;background:#fff;color:#1f1f1f;border:1px solid #dadce0;border-radius:8px;padding:12px 18px;font:500 15px Roboto,Arial,sans-serif;cursor:pointer';
+          c.addEventListener('click', () => { velo.remove(); entregar(); });
+          velo.append(c);
+          document.body.append(velo);
+          return;
+        }
+        entregar();
       });
       el.append(b);
     },
@@ -265,8 +292,8 @@ const GUION_DE_GOOGLE = `(() => {
  */
 const INSTRUMENTO = `(() => {
   const g = window;
-  g.__gesto = { clic: -1, pedidos: [], llamadas: [] };
-  document.addEventListener('click', (e) => { if (e.isTrusted) g.__gesto.clic = performance.now(); }, true);
+  g.__gesto = { clic: -1, clics: 0, pedidos: [], llamadas: [] };
+  document.addEventListener('click', (e) => { if (e.isTrusted) { g.__gesto.clics++; g.__gesto.clic = performance.now(); } }, true);
   const anotar = (tipo, url) => g.__gesto.pedidos.push({ t: performance.now(), tipo, url: String(url).slice(0, 90) });
   const f = g.fetch;
   g.fetch = function (i, o) { anotar('fetch', i && i.url ? i.url : i); return f.apply(this, arguments); };
@@ -411,24 +438,68 @@ export async function auditarLaLlave(o) {
   // Con `servir`, el sitio armado lo sirve este mismo proceso en el puerto de `base` (se cierra al terminar).
   const servidor = o.servir ? await servirCarpeta(o.servir, new URL(o.base)) : null;
   const browser = await launch({ port: o.cdpPort, width: 1280, height: 800, extra: ["--disable-web-security"] });
+  /**
+   * Abre una página con su mundo de mentira, su autenticador y la semilla pedida, sin navegar. Devuelve la página y el id del
+   * autenticador. Lo que no es el sitio lo contesta `mundo`, o falla: nada sale a la red.
+   */
+  async function abrirLaPagina({ vista, tema, caso, mundo, semilla = {}, credencialVirtual = null }) {
+    const [, ancho, alto, dpr, celular] = vista;
+    const page = await browser.open("about:blank");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dpr, mobile: celular, screenWidth: ancho, screenHeight: alto });
+    await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    // En las pantallas de celular, el navegador de un celular: así los textos dicen celular y no compu.
+    const ua = caso.ua ?? (celular ? UA_DE_CELULAR : null);
+    if (ua) await page.send("Emulation.setUserAgentOverride", { userAgent: ua });
+    let autenticador = null;
+    if (!caso.sinAutenticador) {
+      await page.send("WebAuthn.enable", { enableUI: false });
+      ({ authenticatorId: autenticador } = await page.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } }));
+    }
+    if (credencialVirtual && autenticador) await page.send("WebAuthn.addCredential", { authenticatorId: autenticador, credential: credencialVirtual });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `if (location.origin === ${JSON.stringify(new URL(o.base).origin)} && !sessionStorage.getItem('auditor.sembrado')) { sessionStorage.setItem('auditor.sembrado', '1'); localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(semilla)})) localStorage.setItem(k, v); sessionStorage.setItem('tinkazo.llave.prueba.ingreso', 'google'); sessionStorage.setItem('tinkazo.llave.prueba.correo', ${JSON.stringify(caso.correo ?? CORREO)}); sessionStorage.setItem('tinkazo.red', 'prueba'); ${caso.passkey ? `sessionStorage.setItem('auditor.passkey', ${JSON.stringify(caso.passkey)});` : ""} ${caso.portapapeles ? `try { const cp = { readText: () => Promise.resolve(${JSON.stringify(caso.portapapeles)}), writeText: () => Promise.resolve() }; Object.defineProperty(navigator, 'clipboard', { value: cp, configurable: true }); } catch (e) { /* sin portapapeles */ }` : ""} }`,
+    });
+    await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO });
+    // Todo lo que no es el sitio lo contesta este guion, o falla: nada sale a la red.
+    const origen = new URL(o.base).origin;
+    page.ws.addEventListener("message", (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = m.params;
+      const url = request.url;
+      void (async () => {
+        let r = null;
+        // El módulo de la llave tarda en bajar (una conexión lenta): el resto del sitio, como siempre.
+        if (caso.demoraDelModulo && /\/assets\/modulo-de-prueba[^/]*\.js/.test(url)) await sleep(caso.demoraDelModulo);
+        if (esDelOrigen(url, origen)) return page.send("Fetch.continueRequest", { requestId }).catch(() => {});
+        if (esDelOrigen(url, PORTERO)) r = request.method === "OPTIONS" ? { estado: 204, cuerpo: "", tipo: "text/plain" } : await mundo.portero(url, request.postData ?? "");
+        else if (RPCS.some((rpc) => esDelOrigen(url, rpc))) r = request.method === "POST" ? await mundo.rpc(request.postData ?? "{}") : null;
+        else if (esDelOrigen(url, HORIZON)) r = await mundo.horizon(url);
+        else if (esDeLaDireccion(url, GOOGLE)) r = { estado: 200, cuerpo: mundo.guionDeGoogle, tipo: "application/javascript" };
+        if (!r) return page.send("Fetch.failRequest", { requestId, errorReason: "ConnectionFailed" }).catch(() => {});
+        return page
+          .send("Fetch.fulfillRequest", {
+            requestId,
+            responseCode: r.estado,
+            responseHeaders: [
+              { name: "content-type", value: r.tipo },
+              { name: "access-control-allow-origin", value: "*" },
+              { name: "access-control-allow-headers", value: "*" },
+            ],
+            body: Buffer.from(r.cuerpo).toString("base64"),
+          })
+          .catch(() => {});
+      })();
+    });
+    await page.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+    return { page, autenticador };
+  }
+
   try {
     /** Abre una página con su mundo, su autenticador y lo que haga falta, y espera a que la llave esté lista para el toque. */
     async function abrir(vista, tema, caso) {
-      const [, ancho, alto, dpr, celular] = vista;
       const mundo = crearMundo();
-      const page = await browser.open("about:blank");
-      await page.send("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dpr, mobile: celular, screenWidth: ancho, screenHeight: alto });
-      await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
-      // En las pantallas de celular, el navegador de un celular: así los textos dicen celular y no compu.
-      const ua = caso.ua ?? (celular ? UA_DE_CELULAR : null);
-      if (ua) await page.send("Emulation.setUserAgentOverride", { userAgent: ua });
-      let autenticador = null;
-      if (!caso.sinAutenticador) {
-        await page.send("WebAuthn.enable", { enableUI: false });
-        ({ authenticatorId: autenticador } = await page.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } }));
-      }
       const sembrada = caso.sembrada ? mundo.sembrar({ alterada: caso.sembrada === "alterada" }) : null;
-      if (sembrada && autenticador) await page.send("WebAuthn.addCredential", { authenticatorId: autenticador, credential: sembrada.credencialVirtual });
       Object.assign(mundo.opciones, caso.estado ?? {});
       for (const [ruta, casos] of Object.entries(caso.guion ?? {})) mundo.guion[ruta] = [...casos];
       // La cuenta de sellar es de quien está adentro, salvo en el caso de la compu compartida, que es de otra persona.
@@ -439,42 +510,7 @@ export async function auditarLaLlave(o) {
         "tinkazo.session.kind.testnet": "guest",
         ...(sembrada ? { "tinkazo.llave.testnet.cuentas": JSON.stringify([{ ...sembrada.guardada, dueno }]) } : {}),
       };
-      await page.send("Page.addScriptToEvaluateOnNewDocument", {
-        source: `if (location.origin === ${JSON.stringify(new URL(o.base).origin)} && !sessionStorage.getItem('auditor.sembrado')) { sessionStorage.setItem('auditor.sembrado', '1'); localStorage.clear(); for (const [k, v] of Object.entries(${JSON.stringify(semilla)})) localStorage.setItem(k, v); sessionStorage.setItem('tinkazo.llave.prueba.ingreso', 'google'); sessionStorage.setItem('tinkazo.llave.prueba.correo', ${JSON.stringify(caso.correo ?? CORREO)}); sessionStorage.setItem('tinkazo.red', 'prueba'); ${caso.passkey ? `sessionStorage.setItem('auditor.passkey', ${JSON.stringify(caso.passkey)});` : ""} }`,
-      });
-      await page.send("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENTO });
-      // Todo lo que no es el sitio lo contesta este guion, o falla: nada sale a la red.
-      const origen = new URL(o.base).origin;
-      page.ws.addEventListener("message", (ev) => {
-        const m = JSON.parse(ev.data);
-        if (m.method !== "Fetch.requestPaused") return;
-        const { requestId, request } = m.params;
-        const url = request.url;
-        void (async () => {
-          let r = null;
-          // El módulo de la llave tarda en bajar (una conexión lenta): el resto del sitio, como siempre.
-          if (caso.demoraDelModulo && /\/assets\/modulo-de-prueba[^/]*\.js/.test(url)) await sleep(caso.demoraDelModulo);
-          if (esDelOrigen(url, origen)) return page.send("Fetch.continueRequest", { requestId }).catch(() => {});
-          if (esDelOrigen(url, PORTERO)) r = request.method === "OPTIONS" ? { estado: 204, cuerpo: "", tipo: "text/plain" } : await mundo.portero(url, request.postData ?? "");
-          else if (RPCS.some((rpc) => esDelOrigen(url, rpc))) r = request.method === "POST" ? await mundo.rpc(request.postData ?? "{}") : null;
-          else if (esDelOrigen(url, HORIZON)) r = await mundo.horizon(url);
-          else if (esDeLaDireccion(url, GOOGLE)) r = { estado: 200, cuerpo: GUION_DE_GOOGLE, tipo: "application/javascript" };
-          if (!r) return page.send("Fetch.failRequest", { requestId, errorReason: "ConnectionFailed" }).catch(() => {});
-          return page
-            .send("Fetch.fulfillRequest", {
-              requestId,
-              responseCode: r.estado,
-              responseHeaders: [
-                { name: "content-type", value: r.tipo },
-                { name: "access-control-allow-origin", value: "*" },
-                { name: "access-control-allow-headers", value: "*" },
-              ],
-              body: Buffer.from(r.cuerpo).toString("base64"),
-            })
-            .catch(() => {});
-        })();
-      });
-      await page.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+      const { page, autenticador } = await abrirLaPagina({ vista, tema, caso, mundo, semilla, credencialVirtual: sembrada?.credencialVirtual });
       await page.send("Page.navigate", { url: `${o.base}/?theme=${tema}&lang=es&red=prueba${caso.grande === false ? "&grande=0" : "&grande=1"}#sortear` });
       await page.waitFor("document.readyState === 'complete'", 30000);
       const entro = await page.waitFor("document.querySelector('#wallet-box .cuenta-chip')?.dataset.estado === 'dentro'", 20000);
@@ -502,7 +538,10 @@ export async function auditarLaLlave(o) {
       await sleep(150);
       const r = JSON.parse(await page.eval(`JSON.stringify((() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null; const b = el.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; const arriba = document.elementFromPoint(x, y); const cs = getComputedStyle(el); return { x, y, caja: [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)], vista: cs.display + '/' + cs.visibility, alto: innerHeight, tapa: arriba && arriba !== el && !el.contains(arriba) ? (arriba.id ? '#' + arriba.id : arriba.tagName.toLowerCase() + '.' + String(arriba.className).split(' ')[0]) : null }; })())`));
       if (!r) throw new Error(`no está ${selector}`);
-      if (r.tapa && process.env.TINKAZO_DEPURAR_LLAVE === "1") console.log(`    [depurar] ${selector} lo tapa ${r.tapa}: ${JSON.stringify(r)}`);
+      if (r.tapa && process.env.TINKAZO_DEPURAR_LLAVE === "1") {
+        const pila = await page.eval(`JSON.stringify(document.elementsFromPoint(${r.x}, ${r.y}).slice(0, 5).map((e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (String(e.className).trim() ? '.' + String(e.className).trim().replace(/\s+/g, '.') : '') + ' z=' + getComputedStyle(e).zIndex + ' pe=' + getComputedStyle(e).pointerEvents))`);
+        console.log(`    [depurar] ${selector} lo tapa ${r.tapa}: ${JSON.stringify(r)} pila ${pila}`);
+      }
       for (const type of ["mousePressed", "mouseReleased"]) await page.send("Input.dispatchMouseEvent", { type, x: r.x, y: r.y, button: "left", clickCount: 1 });
     }
 
@@ -791,6 +830,148 @@ export async function auditarLaLlave(o) {
       return page;
     }
 
+    /**
+     * Los toques de verdad del ingreso propio con Google en la pantalla del mundo (#639): los clics de confianza y los pedidos
+     * de la passkey, contra la lista de diseño de `src/ingreso/toques.ts`. Primera vez desde la portada y con la cuenta lista y
+     * la lista vacía, en compu y en celular/tableta.
+     */
+    async function medirLosToques() {
+      const temasToques = ["dark"];
+      const vistasToques = [
+        ["compu", 1362, 632, 1, false],
+        ["tableta", 1024, 560, 1, false],
+        ["celular", 390, 844, 2, true],
+      ].filter((v) => !o.vistas.length || o.vistas.includes(v[0]) || (v[0] === "compu" && o.vistas.includes("laptop-100")) || (v[0] === "tableta" && o.vistas.includes("tablet-h")));
+      const medidos = [];
+      const cuantos = async (page) => JSON.parse(await page.eval("JSON.stringify({ clics: window.__gesto?.clics ?? 0, desbloqueos: (window.__gesto?.llamadas ?? []).filter((l) => l.que === 'get' || l.que === 'create').length, llamadas: (window.__gesto?.llamadas ?? []).map((l) => l.que) })"));
+      const esperar = async (page, expr, ms, que) => {
+        const r = await page.waitFor(expr, ms);
+        if (!r.ok) {
+          const estado = await page.eval("JSON.stringify({ velos: [...document.querySelectorAll('.ent-velo')].map((e) => e.className), aparato: document.querySelector('.ll-aparato')?.dataset.pantalla ?? null, chip: document.querySelector('#wallet-box .cuenta-chip')?.dataset.estado ?? null, boton: document.getElementById('btn-freeze')?.textContent ?? null, apagado: document.getElementById('btn-freeze')?.disabled ?? null })");
+          throw new Error(`${que} (${estado})`);
+        }
+      };
+      const revisarClic = async (page, que, fn) => {
+        const antes = (await cuantos(page)).clics;
+        await fn();
+        const r = await page.waitFor(`(window.__gesto?.clics ?? 0) === ${antes + 1}`, 5000);
+        if (!r.ok) {
+          const ahora = (await cuantos(page)).clics;
+          throw new Error(`el toque "${que}" no se contó como uno: ${antes} → ${ahora}`);
+        }
+      };
+      const tapar = async (page, selector, que) => {
+        const libre = JSON.parse(await page.eval(`JSON.stringify((() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return { ok: false, que: "no está" }; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(); if (!(b.width > 0 && b.height > 0)) return { ok: false, que: "mide 0" }; const x = b.left + b.width / 2, y = b.top + b.height / 2, arriba = document.elementFromPoint(x, y); if (arriba && (arriba === el || el.contains(arriba) || arriba.contains(el) && arriba.tagName !== 'BODY')) return { ok: true }; return { ok: false, que: arriba ? arriba.tagName.toLowerCase() + (arriba.className ? '.' + String(arriba.className).trim().split(/\s+/)[0] : '') : 'nada' }; })())`));
+        if (!libre.ok) {
+          const velo = await page.eval("(document.querySelector('.ent-velo.in-ventana')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)");
+          throw new Error(`no se puede tocar ${selector}: ${libre.que}${velo ? ` · ventana: ${velo}` : ''}`);
+        }
+        await revisarClic(page, que, () => tocar(page, selector));
+      };
+      const nombres = "Ana Pérez\nBeto Rojas\nCarla Quispe";
+      const portada = async (page, tema) => {
+        await page.send("Page.navigate", { url: `${o.base}/?theme=${tema}&lang=es&red=prueba&grande=1&mundo=1` });
+        await esperar(page, "document.readyState === 'complete'", 30000, "la portada no terminó de cargar");
+        await esperar(page, "(() => { const el = document.querySelector('[data-cta-entrar]:not([data-cta-corto])'); return !!el && !el.disabled; })()", 20000, "no apareció Entrar y sortear gratis");
+        await sleep(500);
+      };
+      const cargarLaLista = async (page, ancho) => {
+        await esperar(page, "document.body.hasAttribute('data-mundo-vivo') && (!!document.getElementById('btn-freeze') || !!document.getElementById('mundo-traer'))", 20000, "no apareció la pantalla del mundo");
+        await sleep(700);
+        if (esAngosto(ancho)) {
+          await esperar(page, "(() => { const b = document.getElementById('mundo-traer'); if (!b) return false; const c = b.getBoundingClientRect(); return c.width > 0 && c.height > 0; })()", 10000, "no apareció Traé a tu gente");
+          await tapar(page, "#mundo-traer", "Traé a tu gente");
+        }
+        await esperar(page, "(() => { const b = document.getElementById('mundo-pegar'); if (!b || b.hidden) return false; const c = b.getBoundingClientRect(); return c.width > 0 && c.height > 0; })()", 8000, "no apareció Pegar");
+        await sleep(300);
+        await tapar(page, "#mundo-pegar", "Pegar la lista");
+        await esperar(page, "!document.querySelector('dialog.mu-ventana[open]')", 10000, "Tu gente no se cerró después de pegar la lista");
+        await esperar(page, "(() => { const b = document.getElementById('btn-freeze'); return !!b && !b.disabled && /Sortear/.test(b.textContent || ''); })()", 10000, "la tecla no quedó en Sortear");
+        await sleep(500);
+      };
+      const esperarSellada = async (page) => {
+        await esperar(page, "document.body.hasAttribute('data-mundo-despues') || getComputedStyle(document.getElementById('sec-frozen')).display !== 'none'", 40000, "la lista no quedó sellada");
+      };
+      for (const vista of vistasToques) {
+        const [, ancho] = vista;
+        for (const tema of temasToques) {
+          // Primera vez: sin sesión y sin llave, desde la portada.
+          let page = null;
+          let sesionGuardada = null;
+          try {
+            const mundo = crearMundo({ googleEnDosToques: true });
+            const caso = { correo: CORREO, portapapeles: nombres };
+            const { page: p } = await abrirLaPagina({ vista, tema, caso, mundo, semilla: {} });
+            page = p;
+            await portada(page, tema);
+            await tapar(page, "[data-cta-entrar]:not([data-cta-corto])", "Entrar y sortear gratis");
+            await esperar(page, "!!document.querySelector('.ent-velo.in-ventana .gis-falso')", 20000, "no apareció el botón de Google");
+            await sleep(400);
+            await tapar(page, ".ent-velo.in-ventana .gis-falso", "El botón de Google");
+            await esperar(page, "!!document.querySelector('.gis-cuenta')", 5000, "no apareció la cuenta de Google");
+            await tapar(page, ".gis-cuenta", "Elegir la cuenta de Google");
+            await esperar(page, "!document.querySelector('.ent-velo.in-ventana') && !!document.querySelector('.ll-aparato[data-pantalla=P0]')", 20000, "no apareció Preparar este celular");
+            // El recibimiento dura menos de dos segundos y se va solo: no es un toque de la persona.
+            await esperar(page, "!document.querySelector('.ent-velo')", 6000, "el recibimiento no se fue solo");
+            await sleep(400);
+            await tapar(page, ".ll-aparato[data-pantalla=P0] .cl-principal", "Preparar este celular");
+            await esperar(page, "!document.querySelector('.ll-aparato')", 30000, "la pantalla de preparar no se cerró");
+            await cargarLaLista(page, ancho);
+            await tapar(page, "#btn-freeze", "Sellar la lista");
+            await esperarSellada(page);
+            const c = await cuantos(page);
+            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: contar(ancho < 1100 ? enAngosto(PRIMERA_VEZ) : PRIMERA_VEZ) });
+            const etiqueta = `${vista[0]} ${tema} primera vez`;
+            medidos.push({ recorrido: "primera-vez", vista: vista[0], tema, ...r, llamadas: c.llamadas });
+            check(`${etiqueta}: ${textoDeToques(r)}`, r.coincide, `esperaba ${r.toquesEsperados} y ${r.desbloqueosEsperados}; llamadas ${c.llamadas.join(",") || "ninguna"}`);
+            sesionGuardada = await page.eval("localStorage.getItem('tinkazo.ingreso.sesion.testnet')");
+          } catch (e) {
+            check(`${vista[0]} ${tema} primera vez: el recorrido terminó`, false, String(e?.message ?? e).slice(0, 300));
+          } finally {
+            if (page) await page.send("Page.close").catch(() => undefined);
+          }
+          // Con la cuenta lista y la lista vacía: la sesión y la llave ya están en el aparato.
+          page = null;
+          try {
+            if (!sesionGuardada) throw new Error("no quedó la sesión de la primera vez para sembrar la cuenta lista");
+            const s = JSON.parse(sesionGuardada);
+            // El portero de mentira da 12 horas y la app renueva antes de vencer: para la cuenta lista se siembra una sesión recién dada.
+            s.vence = Date.now() + 29 * 86_400_000;
+            const sesionLista = JSON.stringify(s);
+            const mundo = crearMundo();
+            const sembrada = mundo.sembrar();
+            const dueno = marcaPara(`tk:${s.sujeto}`);
+            const semilla = {
+              "tinkazo.ingreso.sesion.testnet": sesionLista,
+              "tinkazo.llave.testnet.cuentas": JSON.stringify([{ ...sembrada.guardada, dueno }]),
+            };
+            const caso = { correo: CORREO, portapapeles: nombres };
+            const { page: p } = await abrirLaPagina({ vista, tema, caso, mundo, semilla, credencialVirtual: sembrada.credencialVirtual });
+            page = p;
+            await page.send("Page.navigate", { url: `${o.base}/?theme=${tema}&lang=es&red=prueba&grande=1&mundo=1#sortear` });
+            await esperar(page, "document.readyState === 'complete'", 30000, "la página no terminó de cargar");
+            await esperar(page, "document.querySelector('#wallet-box .cuenta-chip')?.dataset.estado === 'dentro'", 20000, "la cuenta lista no volvió");
+            await cargarLaLista(page, ancho);
+            await tapar(page, "#btn-freeze", "Sortear");
+            await esperarSellada(page);
+            const c = await cuantos(page);
+            const r = resumenDelRecorrido({ ancho, clics: c.clics, desbloqueos: c.desbloqueos, esperados: contar(ancho < 1100 ? enAngosto(CON_LA_CUENTA_LISTA) : CON_LA_CUENTA_LISTA) });
+            const etiqueta = `${vista[0]} ${tema} cuenta lista`;
+            medidos.push({ recorrido: "cuenta-lista", vista: vista[0], tema, ...r, llamadas: c.llamadas });
+            check(`${etiqueta}: ${textoDeToques(r)}`, r.coincide, `esperaba ${r.toquesEsperados} y ${r.desbloqueosEsperados}; llamadas ${c.llamadas.join(",") || "ninguna"}`);
+          } catch (e) {
+            check(`${vista[0]} ${tema} cuenta lista: el recorrido terminó`, false, String(e?.message ?? e).slice(0, 300));
+          } finally {
+            if (page) await page.send("Page.close").catch(() => undefined);
+          }
+        }
+      }
+      await writeFile(join(o.out, "toques.json"), JSON.stringify({ medidos }, null, 2));
+      for (const m of medidos) console.log(`  ${m.vista} ${m.recorrido}: ${textoDeToques(m)} (${m.ancho} px, ${m.angosto ? "angosto" : "con Pegar a la vista"})`);
+      return fallas;
+    }
+
+    if (o.toques) return await medirLosToques();
     const nombres = o.casos.length ? o.casos : Object.keys(CASOS);
     for (const tema of temas) {
       for (const vista of vistas) {
