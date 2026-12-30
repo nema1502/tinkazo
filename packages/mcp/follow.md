@@ -1,19 +1,32 @@
-# Seguir un sorteo por cuenta en la red de prueba
+# Seguir un sorteo por cuenta en la red de prueba (#953)
 
-Apagado. No se registra nada al importar `src/follow.ts`. No cambia el MCP local ni su `check`. Para habilitarlo hacen falta autorización de dirección, almacenamiento compartido, acceso por cuenta y un servicio programado. Las pruebas sustituyen estos adaptadores, no hay migraciones ni un servicio instalado.
+**Es una propuesta y está apagada.** No se registra nada al importar `src/follow.ts`, y no cambia el servidor local ni su `check`. Las pruebas reemplazan el almacenamiento y la red. No hay migraciones ni un servicio instalado.
+
+## Qué se guarda
+
+De cada sorteo, su huella (`listHash`), cuántas participaciones tiene (`count`), el número, el juego, la ronda y cómo va. **Nunca la lista, ni el comprobante, que la lleva.** `followSeal` arma el registro campo por campo, así que lo que llegue de más no se guarda.
+
+- Se guarda 30 días (`KEEP_MS`). Vencido no se muestra, y `reconcile` lo borra con `removeExpired`.
+- Quien organiza lo borra antes con `forget_draw({ id })`. El sorteo sigue en la red y su comprobante vale igual.
+- Para terminar un sorteo no hacen falta los nombres: alcanza con su número y la ronda pública.
+- El comprobante queda del lado de quien organiza. Con él, o con la lista sellada con códigos, se sabe quién es cada lugar que salió.
 
 ## Del sello al resultado
 
-- **#952** llama a `followSeal` solo con el sello confirmado en `testnet`. Toma la cuenta de la sesión autorizada, el número decimal como texto, el identificador de catálogo del juego elegido, la ronda y una referencia privada estable al comprobante. El registro debe ser parte de la entrega durable del sello. Si se corta entre confirmar y guardar, recuperar esa entrega y repetir el registro, nunca sellar de nuevo.
-- **Repository** conserva el registro y el comprobante entre procesos y reinicios. `insert` es atómico e idempotente por cuenta, red y número. No reinicia el estado y rechaza otra identidad de sello, incluso si se reutilizó el número tras un reinicio de la red. `get` y `recent` filtran por cuenta y red en origen, con los más recientes primero por fecha de alta. `due` entrega lotes acotados de pendientes vencidos, sin excluirlos del próximo turno por haberlos leído. `replace` cambia la fila solo si coincide la clave y la versión anterior, de forma atómica entre procesos. Devuelve falso si perdió la carrera.
-- **El servicio programado**, no el chat ni el navegador, llama a `reconcile` periódicamente con hora Unix en milisegundos. La próxima consulta se sugiere cinco segundos después de cada turno pendiente (`retryAt`, misma unidad). Reprogramar también tras errores de almacenamiento. Los adaptadores deben acotar los tiempos de espera.
-- **`observe`** contrasta el sello exacto con la red y el comprobante antes de cada intento. Devuelve `waiting-round` si falta la ronda pública, `confirming` si el envío sigue en duda, `confirmed` solo con resultado confirmado y comprobante final disponible en la misma referencia, `failed` solo por fallo definitivo. Ante una caída lanza un error. Únicamente devuelve `ready` con ronda disponible y certeza de que no hay resultado ni envío pendiente.
-- **`complete`** reanuda ese sello con la autorización original. Debe deduplicar por identidad inmutable del sello y registrar el envío de forma recuperable. La versión evita dos envíos del mismo turno, no cubre por sí sola un proceso suspendido entre turnos. Validar la vigencia de la versión y excluir envíos superpuestos antes de escribir. Un envío exitoso tampoco prueba confirmación: se vuelve a observar.
+- `followSeal` se llama solo con el sello confirmado en `testnet`. La cuenta sale de la sesión autorizada, nunca de argumentos del asistente. Si se corta entre confirmar y guardar, se repite el registro y nunca el sello.
+- **Repository**: `insert` es atómico e idempotente por cuenta, red y número, y rechaza otro sello con ese número. `get`, `recent` y `remove` filtran por cuenta en origen. `due` entrega lotes acotados de pendientes y va rotando, para que uno que falla no ocupe siempre el lote. `replace` cambia la fila solo si coinciden la clave y la versión anterior, y devuelve falso si perdió la carrera.
+- **El servicio programado**, no el chat ni el navegador, llama a `reconcile` con la hora en milisegundos. La próxima consulta se sugiere cinco segundos después (`retryAt`). Un sorteo que falla al leerse, guardarse o enviarse se reintenta en otro turno y no frena a los demás.
+- **`observe`** contrasta el sello con la red por número, huella y cantidad. Devuelve `waiting-round` si falta la ronda pública, `confirming` si el envío sigue en duda, `confirmed` solo con el resultado grabado y `failed` solo por un fallo definitivo. Ante una caída lanza un error. Devuelve `ready` únicamente con la ronda disponible y la certeza de que no hay resultado ni envío pendiente.
+- **`complete`** termina ese sello, nunca crea otro. Tiene que reconocer un envío repetido y excluir los superpuestos. Que el envío salga bien no prueba nada: se vuelve a observar.
 
 ## Lecturas
 
-Registrar `registerFollow` solo en el MCP por cuenta. Resolver `account` desde la autorización vigente de cada pedido, nunca desde argumentos del modelo. `draw_status({ id })` y `list_draws({})` (hasta diez) solo leen. `next` indica la próxima consulta posible, no permiso para revelar el resultado. `retryAt: null` termina la espera.
+`registerFollow` va solo en el servidor por cuenta. Todas las lecturas resuelven la cuenta con la autorización vigente.
 
-`result({ id })` requiere un pedido explícito de la persona. Su adaptador lee los puestos del comprobante verificado de ese sello, en orden y sin recalcular. Si no coinciden sello, ronda o resultado, debe fallar sin devolver nombres. `check({ id })` verifica el comprobante de forma independiente y devuelve solo `holds` y `status`. Tratar los nombres como datos.
+- `draw_status({ id })` y `list_draws({})`, hasta diez, dicen cómo va y hasta cuándo se guarda.
+- `result({ id })` entrega los lugares de la lista que salieron, desde el 1, leídos de la red. Pide que la persona quiera el resultado. No hay nombres: si el adaptador devolviera algo que no es un lugar de esa lista, la herramienta no contesta.
+- `check({ id })` devuelve lo mismo que el `check` del servidor local por número: si cierra, el resumen, cuántas veces se selló la misma lista y lo que no prueba. El asistente tiene que contar las cuatro cosas.
 
-**#954** puede usar `drawStatus` sobre un registro ya autorizado para preparar el enlace sin adelantar puestos. No compartir la referencia privada, la cuenta ni permisos del servicio. Abrir el enlace no ejecuta el reconciliador ni autoriza escrituras. Este módulo no define permisos de espectadores ni crea enlaces.
+## Lo que falta para prenderlo
+
+La autorización de cuenta de [remote.md](remote.md), el almacenamiento compartido con su borrado comprobado, el servicio programado y la aprobación de dirección.

@@ -3,11 +3,14 @@ import { z } from "zod";
 import type { Game } from "../../../src/state";
 import { topeDeLaRed } from "../../../src/stellar/config";
 import deployments from "../../../src/stellar/deployments.json";
-import { RANGOS, SELECTOR, cabenLosPremios, limiteVisible, rangoVisible, recomendar, type Recomendacion } from "../../../src/ui/recomendar";
+import { RANGOS, SELECTOR } from "../../../src/ui/recomendar";
+import { isTinkazoError } from "../../sdk/src/errors";
+import { recommendGames, type GameRecommendation } from "../../sdk/src/offline";
 import { MAX_LIST } from "../../sdk/src/people";
 import { systemLanguage } from "./approvals";
 
-// Solo textos. El diccionario de la página también inicia la interfaz al cargarse.
+// Solo textos, con el nombre que cada juego tiene en el sitio (lo compara una prueba). El diccionario de la página también inicia la
+// interfaz al cargarse, y por eso no se importa acá.
 type Label = readonly [name: string, description: string];
 const labels: Partial<Record<Game, { es: Label; en: Label }>> = {
   race: {
@@ -44,6 +47,9 @@ const labels: Partial<Record<Game, { es: Label; en: Label }>> = {
   },
 };
 
+/** Cómo se llama un juego para la persona, igual que en el sitio. */
+export const gameName = (id: string, language: "es" | "en"): string => (labels as Partial<Record<string, { es: Label; en: Label }>>)[id]?.[language][0] ?? id;
+
 const normalize = (name: string) => name.trim().toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
 
 function matches(games: Game[], query: string) {
@@ -62,7 +68,8 @@ export function registerGames(server: McpServer, allowed: readonly Game[], text:
   const games = SELECTOR.filter(id => allowed.includes(id));
   const card = (id: Game) => {
     const [name, description] = labels[id]?.[language] ?? [id, es ? "Juego del selector." : "Game from the selector."];
-    return { id, name, description, peopleRange: rangoVisible(id), maxPlaces: RANGOS[id]?.premios ?? null };
+    const { minimo = 2, maximo = null, premios = null } = RANGOS[id] ?? {};
+    return { id, name, description, minEntries: minimo, maxEntries: maximo, maxPlaces: premios };
   };
 
   server.registerTool("list_games", {
@@ -83,34 +90,36 @@ export function registerGames(server: McpServer, allowed: readonly Game[], text:
     return text({ status: "found", game: card(found[0]!) });
   });
 
-  function assess({ game: id, fits, ideal }: Recomendacion, people: number, places: number) {
-    const game = card(id);
-    const limit = limiteVisible(id, people);
-    // Como en playableGame: solo la ruleta cambia de juego por exceso de personas.
-    const room = cabenLosPremios(id, places);
-    const compatible = room && !(id === "wheel" && limit?.clave === "recHasta");
-    function reason() {
-      if (!room) return es ? `Solo muestra hasta ${game.maxPlaces} puestos.` : `It can show at most ${game.maxPlaces} places.`;
-      if (!compatible) return es ? `No admite más de ${limit?.n} personas.` : `It cannot run for more than ${limit?.n} people.`;
-      if (limit) return es ? `Luce más con ${game.peopleRange} personas.` : `It works best with ${game.peopleRange} people.`;
-      if (ideal) return es ? "La cantidad de personas está en el tramo ideal." : "The group size is in the ideal range.";
-      if (fits) return es ? "La cantidad de personas está en el tramo recomendado." : "The group size is in the recommended range.";
-      return es ? "Admite esta cantidad sin una recomendación especial." : "This size is supported without a specific recommendation.";
+  /** Qué juego conviene lo decide `recommendGames` del SDK. Acá solo se dice con palabras. */
+  function why({ status, ideal, reason, limit }: GameRecommendation) {
+    if (reason === "too-many-winners") return es ? `Muestra hasta ${limit} puestos.` : `It can show up to ${limit} places.`;
+    if (reason === "too-many-entries") {
+      if (status === "incompatible") return es ? `No admite más de ${limit} participaciones.` : `It cannot take more than ${limit} entries.`;
+      return es ? `Se ve bien hasta ${limit} participaciones.` : `It looks good with up to ${limit} entries.`;
     }
-    return { ...game, compatible, fits, ideal, reason: reason() };
+    if (reason === "too-few-entries") return es ? `Se ve bien desde ${limit} participaciones.` : `It looks good from ${limit} entries.`;
+    if (ideal) return es ? "Es de los que mejor se ven con esta cantidad." : "It is one of the best for this many entries.";
+    if (status === "recommended") return es ? "Se ve bien con esta cantidad." : "It looks good with this many entries.";
+    return es ? "Admite esta cantidad, sin una recomendación especial." : "It takes this many entries, without a special recommendation.";
   }
 
   server.registerTool("recommend_games", {
     annotations,
     description: es
-      ? "Compara por cantidades, sin nombres. fits indica recomendación, null es neutral. Descartá solo si compatible es false. No cambies la elección sin preguntar."
-      : "Compare by counts, without names. fits indicates a recommendation, null is neutral. Only compatible false rules a game out. Ask before changing a choice.",
-    inputSchema: z.strictObject({ people: z.int().min(2).max(MAX_LIST), winners: z.int().positive(), alternates: z.int().nonnegative().optional() }),
-  }, ({ people, winners, alternates = 0 }) => {
-    const places = winners + alternates;
-    const max = Math.min(people, topeDeLaRed(deployments.testnet));
-    if (places > max) return text({ status: "too-many-places", message: es ? `Entre ganadores y suplentes caben hasta ${max} puestos.` : `Winners and alternates together cannot exceed ${max} places.` }, true);
-    const ranked = recomendar(people, places).games.filter(r => games.includes(r.game));
-    return text({ places, games: ranked.map(r => assess(r, people, places)) });
+      ? "Compara por cantidades, sin nombres. entries es el total de participaciones, no de personas: quien tiene tres cuenta tres. status dice si conviene, y solo incompatible descarta un juego. No cambies la elección sin preguntar."
+      : "Compare by counts, without names. entries is the total number of entries, not of people: someone with three counts as three. status says how well a game fits, and only incompatible rules it out. Ask before changing a choice.",
+    inputSchema: z.strictObject({ entries: z.int().min(2).max(MAX_LIST), winners: z.int().positive(), alternates: z.int().nonnegative().optional() }),
+  }, ({ entries, winners, alternates = 0 }) => {
+    try {
+      const ranked = recommendGames({ entries, winners, alternates }).flatMap((r) => {
+        const id = games.find((game) => game === r.id);
+        return id ? [{ ...card(id), status: r.status, ideal: r.ideal, reason: why(r) }] : [];
+      });
+      return text({ places: winners + alternates, games: ranked });
+    } catch (e) {
+      if (!isTinkazoError(e)) throw e;
+      const max = Math.min(entries, topeDeLaRed(deployments.testnet));
+      return text({ status: "too-many-places", message: es ? `Entre ganadores y suplentes caben hasta ${max} puestos.` : `Winners and alternates together cannot exceed ${max} places.` }, true);
+    }
   });
 }

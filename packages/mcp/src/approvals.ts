@@ -51,7 +51,7 @@ export const requestCode = (listHash: string, what: string, places: unknown, rea
     .slice(0, 12);
 
 /** Lo que se le pregunta. El texto que no es de acá va sin caracteres que no se ven, también si alguien tocó el archivo del pedido. */
-export function question(r: Request): string {
+export function question(r: Omit<Request, "code" | "at">): string {
   const what = plain(r.what);
   const reason = plain(r.reason);
   const some = r.heavier > 0;

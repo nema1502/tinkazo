@@ -1,6 +1,8 @@
 import { Client, StreamableHTTPClientTransport, discoverOAuthProtectedResourceMetadata, extractWWWAuthenticateParams } from "@modelcontextprotocol/client";
 import { expect, it, vi } from "vitest";
-import { remoteHandler, type Grant, type RemoteOptions } from "./remote";
+import { readFileSync } from "node:fs";
+import { AccountBrake, type Review, type SealNetwork } from "./repeat";
+import { actions, remoteHandler, type Grant, type RemoteOptions } from "./remote";
 
 const origin = "https://draw.example";
 const resource = `${origin}/mcp`;
@@ -71,7 +73,7 @@ it("guía antes de enviar datos, oculta acciones y rechaza llamadas directas", a
   const { connect, run } = setup();
   const client = await connect();
   expect(client.getInstructions()).toContain(`${origin}/docs`);
-  expect((await client.listTools()).tools.map(t => t.name)).toEqual(["receipt"]);
+  expect((await client.listTools()).tools.map(t => t.name)).toEqual(["status"]);
   for (const name of ["create", "complete", "execute"]) {
     await expect(client.callTool({ name, arguments: { id: "1" } })).rejects.toThrow(`Tool ${name} not found`);
   }
@@ -95,26 +97,74 @@ it("comprueba otra vez el permiso al ejecutar, incluso dentro del mismo pedido",
   await client.close();
 });
 
-it("renueva, cambia de cuenta y revoca sin compartir comprobantes", async () => {
+it("renueva, cambia de cuenta y revoca sin mezclar sorteos", async () => {
   const { connect, grants, run } = setup();
   const first = await connect();
-  const call = { name: "receipt", arguments: { id: "1" } };
-  expect(await first.callTool(call)).toMatchObject({ content: [{ text: "private:receipt" }] });
+  const call = { name: "status", arguments: { id: "1" } };
+  expect(await first.callTool(call)).toMatchObject({ content: [{ text: "private:status" }] });
   grants.set("first", { ...grant, expiresAt: 100 });
   await expect(first.callTool(call)).rejects.toThrow();
   grants.delete("first");
-  grants.set("next", { ...grant, scopes: ["draw:create"] });
+  grants.set("next", { ...grant, scopes: ["draw:complete"] });
   await expect(first.callTool(call)).rejects.toThrow();
   const next = await connect("next");
-  expect((await next.listTools()).tools.map(t => t.name)).toEqual(["create"]);
-  expect(await next.callTool({ ...call, name: "create" })).toMatchObject({ content: [{ text: "private:create" }] });
+  expect((await next.listTools()).tools.map(t => t.name)).toEqual(["complete"]);
+  expect(await next.callTool({ ...call, name: "complete" })).toMatchObject({ content: [{ text: "private:complete" }] });
   grants.delete("next");
   grants.set("second", { ...grant, account: "b", connection: { account: "b", client: "chat" } });
   const second = await connect("second");
   expect((await second.callTool({ ...call, arguments: { id: "1", account: "a" } })).isError).toBe(true);
   expect((await second.callTool(call)).isError).toBe(true);
-  expect(run).toHaveBeenLastCalledWith("b", "receipt", "1");
+  expect(run).toHaveBeenLastCalledWith("b", "status", "1");
   grants.clear();
   await expect(second.listTools()).rejects.toThrow();
   await Promise.all([first.close(), next.close(), second.close()]);
+});
+
+const review: Review = {
+  account: "a", revision: "draft-1", expiresAt: 200_000, network: "testnet", list: "grupo", listHash: "ab".repeat(32), rows: new Map(), game: "wheel",
+  options: { what: "Libros", winners: 1, language: "es", people: ["Ana", "Beto", "Nora"].map((name) => ({ name, entries: 1 })) },
+};
+
+it("create pasa por el freno de sorteos repetidos, con su motivo y el sí de la persona", async () => {
+  const { grants, config } = setup();
+  const drafts = new Map([review, { ...review, revision: "draft-2" }, { ...review, revision: "draft-3", reason: "segundo premio" }, { ...review, revision: "old", expiresAt: 100_000 }].map((r) => [r.revision, r]));
+  const network = {
+    earlier: vi.fn<SealNetwork["earlier"]>(async () => []), approve: vi.fn<SealNetwork["approve"]>(async () => false),
+    seal: vi.fn<SealNetwork["seal"]>(async () => "42"), recover: vi.fn<SealNetwork["recover"]>(),
+  };
+  const brake = new AccountBrake(network);
+  grants.set("first", { ...grant, scopes: ["draw:create"] });
+  const handle = remoteHandler({ ...config, create: { draft: async (_account, id) => drafts.get(id) ?? null, brake: () => brake } });
+  const client = new Client({ name: "chat", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(resource), {
+    fetch: (url, init) => {
+      const req = new Request(url, init);
+      req.headers.set("authorization", "Bearer first");
+      return handle(req);
+    },
+  }));
+  const create = async (id: string) => {
+    const answer = await client.callTool({ name: "create", arguments: { id } });
+    expect(JSON.stringify(answer)).not.toMatch(/Ana|Beto|Nora/);
+    return (answer.content as { text: string }[])[0]!.text;
+  };
+  expect(JSON.parse(await create("draft-1"))).toEqual({ id: "42", network: "testnet", game: "wheel" });
+  expect(JSON.parse(await create("draft-1"))).toMatchObject({ id: "42" });
+  expect(JSON.parse(await create("draft-2"))).toMatchObject({ error: "already-drawn", before: [{ id: "42", what: "Libros" }] });
+  expect(JSON.parse(await create("draft-3"))).toMatchObject({ error: "declined" });
+  expect(network.approve).toHaveBeenCalledExactlyOnceWith("a", expect.stringContaining("segundo premio"));
+  for (const id of ["old", "missing"]) expect(await create(id)).toBe("No disponible / Unavailable");
+  expect(network.seal).toHaveBeenCalledOnce();
+  await client.close();
+});
+
+it("sin el freno conectado no se ofrece create, y la guía de conexión nombra las herramientas que hay", async () => {
+  const { grants, connect } = setup();
+  grants.set("first", { ...grant, scopes: ["draw:read", "draw:create"] });
+  const client = await connect();
+  expect((await client.listTools()).tools.map(t => t.name)).toEqual(["status"]);
+  await client.close();
+  const doc = readFileSync(new URL("../remote.md", import.meta.url), "utf8");
+  for (const [name] of actions) expect(doc).toContain(`\`${name}\``);
 });

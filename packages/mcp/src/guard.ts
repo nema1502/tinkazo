@@ -139,6 +139,13 @@ export const someoneAgain = (a: Asked, b: Asked): boolean => meet(a.again, b.aga
  */
 export const reaches = (no: Asked, crowd: Crowd): boolean => sameAsk(no, { crowd, again: crowd }) && someoneAgain(no, { crowd, again: crowd });
 
+/** Si la persona ya dijo que no y a este pedido no hay que preguntarlo, cómo se cuenta. */
+export function saidNo(mine: Asked, refused: readonly Asked[]): string | undefined {
+  if (refused.some((no) => sameAsk(no, mine))) return "The person said no to another draw with these people.";
+  const about = refused.filter((no) => someoneAgain(no, mine)).length;
+  return about >= MOST_REFUSED ? `The person already said no ${about} times to draws with some of these people.` : undefined;
+}
+
 export class RepeatGuard {
   private readonly past: Known[] = [];
   /** De cada sorteo, los de antes que son del mismo grupo (`sameList`). Se compara una vez, al anotarlo: hacerlo por cada nombre trababa el programa. */

@@ -3,12 +3,14 @@ import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { topeDeLaRed } from "../../../src/stellar/config";
 import deployments from "../../../src/stellar/deployments.json";
-import { cabenLosPremios, juegoPorDefecto, limiteVisible, recomendar } from "../../../src/ui/recomendar";
 import { TinkazoError } from "../../sdk/src/errors";
+import { recommendGames } from "../../sdk/src/offline";
 import { preparePeople } from "../../sdk/src/people";
 import { endsLikeRule, makeRule } from "../../sdk/src/rule";
-import type { People, SealOptions } from "../../sdk/src/types";
-import { MAX_DRAWS, visibleText } from "./guard";
+import type { People } from "../../sdk/src/types";
+import { gameName } from "./games";
+import { readReason, visibleText, type Crowd } from "./guard";
+import { Refusal, type AccountBrake, type Review } from "./repeat";
 
 const network = "testnet";
 const lifetime = 10 * 60_000;
@@ -16,54 +18,47 @@ const input = z.strictObject({
   list: z.string().min(1).max(128), what: z.string().min(1).max(160),
   winners: z.int().positive(), alternates: z.int().nonnegative().default(0),
   repeated: z.enum(["error", "once"]).default("error"),
-  game: z.string().max(64).optional(), language: z.enum(["es", "en"]).default("es"),
+  reason: z.string().max(200).optional(), game: z.string().max(64).optional(), language: z.enum(["es", "en"]).default("es"),
 });
 
-export interface Confirmation {
-  readonly account: string;
-  readonly revision: string;
-  readonly expiresAt: number;
-  readonly network: typeof network;
-  readonly list: string;
-  readonly options: Readonly<SealOptions>;
-  readonly game: string;
+/** Una lista que abrió la persona, con lo que su archivo dice de cada quien: con eso el freno reconoce a la misma gente con otro nombre. */
+export interface OpenList extends Pick<Crowd, "rows" | "serial"> {
+  readonly people: People;
 }
 
 interface Connection {
   authorizedAccount(): string | undefined;
   allowedGames(account: string): readonly string[];
-  lookup(account: string, list: string): People | undefined;
+  /** Solo listas que la persona abrió en esta conexión, nunca nombres escritos por el asistente. No se guardan. */
+  lookup(account: string, list: string): OpenList | undefined;
   now(): number;
-  /** Aplica los controles de Session incluso para revisiones distintas de la misma lista. */
-  guardedSealOnce(review: Confirmation): Promise<string | "blocked">;
-  /** Solo consulta. Nunca inicia un sello. */
-  recover(account: string, revision: string): Promise<string | undefined>;
+  /** Siempre la misma instancia para una cuenta: es la que usa también `create` (remote.ts). */
+  brake(account: string): AccountBrake;
 }
 
 function reply(data: object, isError = false): CallToolResult {
   return { isError, content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 const fail = (error: string, es: string, en: string) => reply({ error, es, en }, true);
-const stale = () => fail("review-required", "Volvé a preparar el sorteo.", "Prepare the draw again.");
+const refuse = (e: Refusal) => reply(e.toJSON(), true);
+const stale = () => refuse(new Refusal("review-required"));
 const denied = () => fail("permission-required", "Autorizá el acceso.", "Authorize access.");
 
-interface Attempt {
-  account: string;
-  game: string;
-  result?: Promise<string | undefined>;
-}
+/** Lo que tiene que seguir igual entre la revisión y el sí. */
+const sourceOf = ({ people, rows, serial }: OpenList): string => JSON.stringify([people, [...rows], [...(serial ?? [])]]);
 
 /** Una instancia por conexión. No se instala en el servidor local. */
 export function registerPreparation(server: McpServer, connection: Connection): void {
-  let draft: { review: Confirmation; source: string } | undefined;
-  const attempts = new Map<string, Attempt>();
-  const rejected = new Map<string, Attempt>();
-  const blocked = () => fail("blocked", "No se autorizó otro sello.", "Another seal was not authorized.");
+  let draft: { review: Review; source: string } | undefined;
+  let latest = 0;
+  /** Los que la persona ya confirmó: repetir su revisión entrega el mismo número. */
+  const confirmed = new Map<string, Review>();
 
   server.registerTool("prepare_draw", {
     description: "Revisá el sorteo sin sellar. Mostrá el resumen y pedí confirmación. / Review without sealing. Show the summary and ask for confirmation.",
     inputSchema: input,
-  }, (args) => {
+  }, async (args) => {
+    const turn = ++latest;
     try {
       const account = connection.authorizedAccount();
       if (!account) return denied();
@@ -71,50 +66,51 @@ export function registerPreparation(server: McpServer, connection: Connection): 
       if (draft && account !== draft.review.account) return denied();
       draft = undefined;
       const { list, winners, alternates, repeated, language } = args;
-      const people = connection.lookup(account, list);
-      if (!people) return denied();
-      const prepared = preparePeople(people, repeated);
+      const opened = connection.lookup(account, list);
+      if (!opened) return denied();
+      const prepared = preparePeople(opened.people, repeated);
+      const reason = readReason(args.reason);
       const count = prepared.people.length;
       const rule = makeRule({
         entries: prepared.people.map(p => p.entries), winners, alternates, language,
         order: false, sameCanWinTwice: false, maxPlaces: topeDeLaRed(deployments.testnet),
       });
       const what = visibleText(args.what.normalize("NFC"), "what");
-      if (!what || endsLikeRule(what) || Buffer.byteLength(what + rule.note) > 160) {
+      const fits = (text: string) => Buffer.byteLength(text + rule.note) <= 160;
+      if (!what || endsLikeRule(what) || !fits(what)) {
         return fail("what-invalid", "Escribí solo el premio en pocas palabras.", "Briefly describe just the prize.");
       }
-      const entries = prepared.lines.length;
       const allowed = connection.allowedGames(account);
-      const supported = recomendar(entries, rule.places).games.filter(({ game }) =>
-        allowed.includes(game) && cabenLosPremios(game, rule.places) &&
-        !(game === "wheel" && limiteVisible(game, entries)?.clave === "recHasta"),
-      );
-      const preferred = supported.filter(g => g.fits !== false);
-      const suggestions = (preferred.length ? preferred : supported).map(g => g.game);
-      const usual = juegoPorDefecto(entries, rule.places);
-      const choice = args.game ?? (suggestions.includes(usual) ? usual : suggestions[0]);
-      const selected = supported.find(g => g.game === choice);
+      const supported = recommendGames({ entries: prepared.lines.length, winners, alternates }).filter((g) => allowed.includes(g.id) && g.status !== "incompatible");
+      const preferred = supported.filter((g) => g.status !== "discouraged");
+      const suggestions = (preferred.length ? preferred : supported).map(({ id }) => ({ id, name: gameName(id, language) }));
+      const selected = supported.find((g) => g.id === (args.game ?? suggestions[0]?.id));
       if (!selected) return reply({ error: "choose-game", suggestions, es: "Elegí otro juego.", en: "Choose another game." }, true);
-      const { game } = selected;
-      const warnings = [];
-      if (selected.fits === false) warnings.push(language === "es" ? "No recomendamos este juego para esta cantidad de participaciones." : "We don’t recommend this game for this many entries.");
-      if (!args.game) warnings.push(language === "es" ? `Si confirmás, se verá ${game}.` : `If you confirm, you’ll see ${game}.`);
-      if (count !== people.length) warnings.push(language === "es" ? "Cada nombre repetido cuenta una vez." : "Repeated names count once.");
+      const game = selected.id;
       const revision = randomUUID();
       const expiresAt = connection.now() + lifetime;
-      const options = Object.freeze({ what, winners, alternates, language, people: Object.freeze(prepared.people.map(p => Object.freeze(p))) });
-      const review = Object.freeze({ account, list, revision, expiresAt, network, options, game });
-      draft = { review, source: JSON.stringify(people) };
-      return reply({ revision, expiresAt, what, count, winners, alternates, network, game, suggestions, warnings });
+      const options = Object.freeze({ what, winners, alternates, language, people: Object.freeze(prepared.people.map((p) => Object.freeze(p))) });
+      const review: Review = { account, list, listHash: prepared.hashHex, rows: opened.rows, serial: opened.serial, revision, expiresAt, network, options, reason, game };
+      const { before, what: sealedText } = await connection.brake(account).look(review);
+      if (!fits(sealedText)) return fail("what-invalid", "El premio y el motivo no entran juntos. Acortá uno de los dos.", "The prize and the reason do not fit together. Make one of them shorter.");
+      // Mientras se consultaba la red pudo cambiar la cuenta o llegar otro pedido, que es el que vale.
+      if (turn !== latest || connection.authorizedAccount() !== account) return stale();
+      const es = language === "es";
+      const warnings: string[] = [];
+      if (before.length) warnings.push(es ? "Esta gente ya estuvo en un sorteo. Al confirmar, Tinkazo le pregunta a la persona si quiere otro. El motivo queda público." : "These people were already in a draw. On confirming, Tinkazo asks the person if they want another one. The reason is public.");
+      if (selected.status === "discouraged") warnings.push(es ? "No recomendamos este juego para esta cantidad de participaciones." : "We do not recommend this game for this many entries.");
+      if (!args.game) warnings.push(es ? `Si confirmás, el juego va a ser ${gameName(game, language)}.` : `If you confirm, the game will be ${gameName(game, language)}.`);
+      if (count !== opened.people.length) warnings.push(es ? "Cada nombre repetido cuenta una vez." : "Repeated names count once.");
+      draft = { review: { ...review, seen: before.map((b) => b.id) }, source: sourceOf(opened) };
+      return reply({
+        revision, expiresAt, what: sealedText, count, winners, alternates, network, game, gameName: gameName(game, language), suggestions, warnings,
+        ...(before.length ? { before: before.map(({ id, what: earlier }) => ({ id, what: earlier })) } : {}),
+      });
     } catch (e) {
-      return fail(e instanceof TinkazoError ? e.code : "invalid", "Revisá la lista, el premio y los puestos.", "Check the list, prize and places.");
+      if (e instanceof Refusal) return refuse(e);
+      return fail(e instanceof TinkazoError ? e.code : "invalid", "Revisá la lista, el premio, los puestos y el motivo.", "Check the list, prize, places and reason.");
     }
   });
-
-  // Un corte puede llegar incluso antes de que el adaptador devuelva la promesa.
-  async function submit(review: Confirmation) {
-    return connection.guardedSealOnce(review);
-  }
 
   server.registerTool("draw", {
     description: "Solo tras el sí de la persona, confirmá la revisión. Con false cancelás. / Confirm this revision only after the person agrees. Use false to cancel.",
@@ -123,38 +119,30 @@ export function registerPreparation(server: McpServer, connection: Connection): 
     try {
       const account = connection.authorizedAccount();
       if (!account) return denied();
-      let attempt = attempts.get(revision) ?? rejected.get(revision);
-      if (attempt) {
-        if (attempt.account !== account || !confirm) return stale();
-        if (!connection.allowedGames(account).includes(attempt.game)) return denied();
-        attempt.result ??= connection.recover(account, revision);
-      } else {
-        if (!draft || draft.review.revision !== revision || draft.review.account !== account) return stale();
-        const { review, source } = draft;
+      let review = confirmed.get(revision);
+      if (review && (review.account !== account || !confirm)) return stale();
+      const kept = draft;
+      if (!review) {
+        if (!kept || kept.review.revision !== revision || kept.review.account !== account) return stale();
         draft = undefined;
         if (!confirm) return reply({ cancelled: true });
-        if (!connection.allowedGames(account).includes(review.game)) return denied();
-        if (source !== JSON.stringify(connection.lookup(account, review.list)) || connection.now() >= review.expiresAt) return stale();
-        // Reservar antes de ceder el turno. El adaptador controla también otras conexiones.
-        if (attempts.size >= MAX_DRAWS) return blocked();
-        attempt = { account, game: review.game };
-        attempts.set(revision, attempt);
-        attempt.result = submit(review);
+        review = kept.review;
+        const opened = connection.lookup(account, review.list);
+        if (!opened || kept.source !== sourceOf(opened) || connection.now() >= review.expiresAt) return stale();
       }
-      const pending = attempt.result;
-      const id = await pending.catch(() => undefined);
-      if (id === "blocked") {
-        if (attempts.delete(revision)) {
-          rejected.set(revision, attempt);
-          if (rejected.size > MAX_DRAWS) rejected.delete(rejected.keys().next().value!);
-        }
-        return blocked();
+      if (!connection.allowedGames(account).includes(review.game)) return denied();
+      confirmed.set(revision, review);
+      try {
+        const id = await connection.brake(account).seal(review);
+        return reply({ id, network, game: review.game, gameName: gameName(review.game, review.options.language) });
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        // Con `retry` pudo entrar: se sigue preguntando por esa revisión. En los demás casos no se mandó nada, y si solo falta la
+        // respuesta de la persona o la red, el borrador vuelve a estar listo hasta que venza.
+        if (e.code !== "retry") confirmed.delete(revision);
+        if (e.code === "needs-approval" || e.code === "network-down") draft ??= kept;
+        return refuse(e);
       }
-      if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) {
-        if (attempt.result === pending) delete attempt.result;
-        return fail("retry", "Consultá otra vez con la misma revisión.", "Retry with the same revision.");
-      }
-      return reply({ id, network, game: attempt.game });
     } catch {
       return stale();
     }

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { mesa } from "../pruebas/asistente";
 import { guideHandler } from "./guide";
+import { actions } from "./remote";
 
 const origin = "https://docs.example";
 const handle = guideHandler({ origin, enabled: true });
@@ -60,7 +61,8 @@ it.each(["es", "en"])("publica en %s ejemplos que coinciden con tools/list y too
   const r = await handle(request(`/docs?lang=${lang}`));
   expect(r.headers.get("content-type")).toContain("text/markdown");
   const doc = await r.text();
-  expect(doc.startsWith(`${origin}/mcp`)).toBe(true);
+  // Lo primero que se lee es que no se puede conectar todavía.
+  expect(doc.split("\n")[0]).toBe(lang === "es" ? "**El servidor remoto es una propuesta: todavía no se puede conectar.** Hoy funciona el servidor local." : "**The remote server is a proposal: you cannot connect to it yet.** The local server works today.");
   expect(doc).toContain(lang === "es" ? "sin revelar" : "without revealing");
   const { result } = await rpc("tools/call", { name: "list_capabilities", arguments: {} }, lang);
   expect(doc).toContain(result.content[0].text);
@@ -70,6 +72,14 @@ it.each(["es", "en"])("publica en %s ejemplos que coinciden con tools/list y too
     const { tools } = await client.listTools();
     const examples = [...doc.matchAll(/```json\n(.+)\n```/g)].map((match) => JSON.parse(match[1]!));
     expect(examples.map(e => e.name).sort()).toEqual(tools.map(t => t.name).sort());
+    // Cada servidor, con las herramientas que de verdad tiene.
+    const help = (await rpc("tools/list", {}, lang)).result.tools.map((t: { name: string }) => t.name);
+    const lists = doc.split("\n").filter((line) => /^- (Servidor|Local|Remote|Esta ayuda|This help)/.test(line)).map((line) => line.slice(line.lastIndexOf(": ") + 2));
+    const named = (line: string) => line.match(/\b(?!y\b|and\b)[a-z_]+\b/g) ?? [];
+    expect(named(lists[0]!).sort()).toEqual(tools.map(t => t.name).sort());
+    expect(named(lists[1]!).slice(0, actions.length)).toEqual(actions.map(([name]) => name));
+    expect(named(lists[2]!)).toEqual(help);
+    if (lang === "en") expect(doc.replace("Español", "")).toMatch(/^[\x00-\x7f]*$/);
     for (const { name, arguments: args, response } of examples) {
       const schema = tools.find(t => t.name === name)!.inputSchema;
       expect(Object.keys(args)).toEqual(Object.keys(schema.properties!));
