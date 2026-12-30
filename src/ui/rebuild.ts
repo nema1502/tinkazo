@@ -9,22 +9,12 @@ import { stripInvisiblesByLine } from "../invisibles";
 import { ajustarAlTope, repartir } from "../participaciones";
 import { avisarError } from "../errores/aviso";
 import { ARCHIVOS_DE_LISTA, textoDelArchivo } from "./archivo-de-lista";
-import {
-  type Built,
-  type Table,
-  buildList,
-  dropListHeader,
-  filterChoices,
-  nameKey,
-  parseTable,
-  presets,
-  quitarNumeracion,
-  rowPasses,
-  textoDeParticipaciones,
-} from "./csv";
+import { type Table, MARCA_DE_ANTES, dropListHeader, parseTable, quitarNumeracion, textoDeParticipaciones } from "./csv";
+import { type Built, buildList, filterChoices, claveDeFila, initialState, listOpts, presets, rowPasses } from "./quienes-entran";
 import { abrirDialogo } from "./dialogo";
 import type { Entry } from "./history";
-import { type ImportState, initialState, listOpts } from "./importer";
+import type { ImportState } from "./importer-estado";
+import { cadaCelda, leerLista, separarPersonas, sinDibujos, vanDesparejos } from "./lista-pegada";
 
 /**
  * Rearmar el comprobante de un sorteo que este equipo no conoce.
@@ -107,25 +97,98 @@ function* formasDelCuadro(cuadro: string): Generator<string[], void, undefined> 
  * una de las primeras y no hace falta armar el resto. `cuantos` es el largo de la lista sellada.
  */
 function* formasDelArchivo(texto: string, cuantos: number, marca: Marca): Generator<string[], void, undefined> {
+  // Los nombres en un renglón, un chat o el texto de una página (`lista-pegada.ts`): los que propone la ventana, y con los apartados.
+  const leida = leerLista(texto);
+  if (leida.tabla) {
+    // Una planilla de nombre y cuántas veces, sin su total: va al cuadro.
+    const repartidas = textoDeParticipaciones(leida.tabla);
+    if (repartidas !== null) yield* formasDelCuadro(repartidas);
+    yield* formasDeLaTabla(leida.tabla, cuantos, marca);
+    // Con el toque que suma a quien escribió y a los teléfonos, y con todo lo apartado.
+    yield* formasDeLaTabla({ ...leida.tabla, aparte: new Map([...(leida.tabla.aparte ?? [])].filter(([, m]) => m !== "telefono" && m !== "autor")) }, cuantos, marca);
+    yield* formasDeLaTabla({ ...leida.tabla, aparte: new Map() }, cuantos, marca);
+    yield* formasConApartados(leida.tabla, cuantos, marca);
+    // Por la coma de un renglón se preguntó después, en el cuadro.
+    if (leida.tabla.rows.some(([r]) => r?.includes(","))) {
+      const s = initialState(leida.tabla, "");
+      for (const fixCase of [s.fixCase, !s.fixCase]) {
+        const cuadro = buildList(leida.tabla, 0, s.picked, listOpts({ ...s, fixCase })).names.join("\n");
+        yield* formasDelCuadro(cuadro);
+        yield canonicalList(separarPersonas(cuadro));
+      }
+    }
+  } else if (leida.texto !== texto) yield* formasDelTexto(leida.texto, cuantos, marca);
+  // Un chat leído como planilla cuenta minutos y no personas: se prueba aparte (`formasPosibles`).
+  if (leida.tabla?.suelta === "chat") return;
+  yield* conLaHoraCortada(texto);
+  yield* formasDelTexto(texto, cuantos, marca);
+}
+
+/** Los sorteos de antes sellaron una lista de turnos o un chat («10:30 - Ana») con la hora cortada, como si fuera el número de la lista. */
+function* conLaHoraCortada(texto: string): Generator<string[], void, undefined> {
+  if (/^\s*[([]?\d{1,2}:\d{2}/m.test(texto)) yield* formasDelCuadro(quitarNumeracion(stripInvisiblesByLine(dropListHeader(texto).text).text, MARCA_DE_ANTES).text);
+}
+
+/** Las de una tabla o las de una lista de una columna, según lo que sea ese texto. */
+function* formasDelTexto(texto: string, cuantos: number, marca: Marca): Generator<string[], void, undefined> {
   const tab = parseTable(texto);
   if (tab && tab.columns.length > 1) {
+    // Renglones de nombres con distinta cantidad: van al cuadro como están, y ahí se separan con un toque.
+    if (vanDesparejos(tab, texto)) {
+      yield* formasDeLoPegado(texto);
+    }
     const participaciones = textoDeParticipaciones(tab);
     if (participaciones !== null) yield* formasDelCuadro(participaciones);
     // Sin los modos a la vista la misma tabla abre la ventana de importar: también se prueba.
     yield* formasDeLaTabla(tab, cuantos, marca);
+    // Y si se eligió que hay una persona en cada columna.
+    if (!tab.headerDetected) yield* formasDeLaTabla(cadaCelda(tab), cuantos, marca);
     return;
   }
-  const { text } = dropListHeader(texto);
-  yield* formasDelCuadro(quitarNumeracion(stripInvisiblesByLine(text).text).text);
+  yield* formasDeLoPegado(texto);
+}
+
+/** Lo que llega al cuadro de una lista pegada, sin los dibujos de cada nombre. Hasta el 25 de diciembre de 2026 se sellaban con ellos: también se prueba. */
+function* formasDeLoPegado(texto: string): Generator<string[], void, undefined> {
+  const conDibujos = quitarNumeracion(stripInvisiblesByLine(dropListHeader(texto).text).text).text;
+  for (const cuadro of new Set([sinDibujos(conDibujos), conDibujos])) {
+    yield* formasDelCuadro(cuadro);
+    // Con Son varias personas, cada una de un renglón con comas pasó al suyo.
+    const separado = separarPersonas(cuadro);
+    if (separado !== cuadro) yield canonicalList(separado);
+  }
+}
+
+/**
+ * Lo que propone la ventana, más los apartados que se marcaron de a uno: cada mezcla si son pocos, o cada uno solo. También sin uno de
+ * los propuestos, que se pudo destildar. Lo que quede sin probar y podía llegar a esa cantidad de nombres se anota en `marca`.
+ */
+function* formasConApartados(tab: Table, cuantos: number, marca: Marca): Generator<string[], void, undefined> {
+  const apartados = [...(tab.aparte?.keys() ?? [])], s = initialState(tab, ""), n = apartados.length;
+  const con = (cambian: readonly number[], fixCase = s.fixCase): string[] => {
+    const picked = s.picked.map((si, i) => (cambian.includes(i) ? !si : si));
+    return buildList(tab, s.nameCol, picked, listOpts({ ...s, fixCase })).names;
+  };
+  // El arreglo de mayúsculas se pudo prender o apagar, si cambiaba a alguien.
+  const arreglos = buildList(tab, s.nameCol, s.picked.map(() => true), listOpts({ ...s, fixCase: true })).cased > 0 ? [s.fixCase, !s.fixCase] : [s.fixCase];
+  const propuestos = con([]).length;
+  // Solo las que pueden dar justo esa cantidad: alguno de los apartados puede estar repetido en la lista.
+  const alcanza = (m: readonly number[]): boolean => propuestos + m.length >= cuantos && propuestos + m.length <= cuantos + 2;
+  const mezclas = n <= MEZCLAS_HASTA ? Array.from({ length: Math.max(0, (1 << n) - 2) }, (_, m) => apartados.filter((__, i) => (m + 1) & (1 << i))) : apartados.map((i) => [i]);
+  for (const fixCase of arreglos) {
+    for (const mezcla of mezclas) if (alcanza(mezcla)) yield canonicalList(con(mezcla, fixCase).join("\n"));
+    if (cuantos === propuestos - 1) for (const [i, si] of s.picked.entries()) if (si) yield canonicalList(con([i], fixCase).join("\n"));
+  }
+  if ((n > MEZCLAS_HASTA && cuantos > propuestos + 1 && cuantos < propuestos + n)) marca.incompleta = true;
 }
 
 /**
  * Los repetidos que pudo numerar la ventana de importar (son personas distintas): todos y, si son pocos, cada mezcla. Cada
- * opción es la lista de nombres (por `nameKey`) que se numeran, como la guarda la ventana en `distinct`. `saltadas` dice si
+ * opción es la lista de nombres (por `claveDeFila`) que se numeran, como la guarda la ventana en `distinct`. `saltadas` dice si
  * quedaron mezclas sin ofrecer, por ser muchos repetidos.
  */
-function numerados(armada: Built): { opciones: string[][]; saltadas: boolean } {
-  const claves = armada.dupes.map((g) => nameKey(armada.final[g[0] as number] ?? ""));
+function numerados(tab: Table, armada: Built): { opciones: string[][]; saltadas: boolean } {
+  const claves = armada.dupes.map((g) => claveDeFila(tab, armada.final[g[0] as number] ?? ""));
   if (!claves.length) return { opciones: [], saltadas: false };
   const opciones = [claves];
   if (claves.length < 2) return { opciones, saltadas: false };
@@ -156,15 +219,17 @@ function* formasDeLaTabla(tab: Table, cuantos: number, marca: Marca): Generator<
       .sort((a, b) => Number(marcadas(b) === cuantos) - Number(marcadas(a) === cuantos));
     const estados = nameCol === tab.suggested ? atajos : atajos.filter((s) => marcadas(s) >= cuantos);
     for (const estado of [...estados, ...filtros]) {
-      const s: ImportState = { ...estado, nameCol };
+      const s: ImportState = { ...estado, nameCol, fixCase: true };
       const conArreglo = buildList(tab, nameCol, s.picked, listOpts(s));
+      // Primero como lo propone la ventana: un texto entra como se escribió, con el arreglo de mayúsculas apagado.
+      if (!estado.fixCase && conArreglo.cased > 0) yield canonicalList(buildList(tab, nameCol, s.picked, listOpts({ ...s, fixCase: false })).names.join("\n"));
       yield canonicalList(conArreglo.names.join("\n"));
       // Las mayúsculas no cambian cuántos nombres hay, y numerar un repetido suma los suyos: solo se arman las variantes que
       // pueden llegar justo a los nombres del sorteo.
-      const clave = (g: number[]): string => nameKey(conArreglo.final[g[0] as number] ?? "");
+      const clave = (g: number[]): string => claveDeFila(tab, conArreglo.final[g[0] as number] ?? "");
       const suma = (distinct: readonly string[]): number =>
         conArreglo.dupes.filter((g) => distinct.includes(clave(g))).reduce((n, g) => n + g.length - 1, 0);
-      const { opciones, saltadas } = numerados(conArreglo);
+      const { opciones, saltadas } = numerados(tab, conArreglo);
       const alcanzan = opciones.filter((distinct) => conArreglo.names.length + suma(distinct) === cuantos);
       // Con muchos repetidos no se prueba cada mezcla: si numerar solo algunos podía llegar justo a los nombres del sorteo,
       // que ninguna forma coincida ya no prueba que la lista sea otra.
@@ -182,16 +247,21 @@ function* formasDeLaTabla(tab: Table, cuantos: number, marca: Marca): Generator<
   }
 }
 
-/** Una forma de la lista, y si sale del camino que sigue la herramienta con un archivo o con lo pegado. */
-type Forma = { nombres: string[]; delArchivo: boolean };
+/** Una forma de la lista, si sale del camino que sigue la herramienta con un archivo o con lo pegado, y si solo se prueba: no dice cuántos nombres tiene. */
+type Forma = { nombres: string[]; delArchivo: boolean; soloPrueba: boolean };
 
 /**
  * Cada forma en que pudo quedar sellado lo que se trae. Siempre primero el camino de la herramienta, se haya elegido el
  * archivo o pegado el texto, y después el texto tal cual, por si se escribió a mano en el cuadro.
  */
 function* formasPosibles(texto: string, cuantos: number, marca: Marca): Generator<Forma, void, undefined> {
-  for (const nombres of formasDelArchivo(texto, cuantos, marca)) yield { nombres, delArchivo: true };
-  for (const nombres of formasDeLaPlanilla(texto)) yield { nombres, delArchivo: false };
+  const soloPrueba = leerLista(texto).tabla?.suelta === "chat";
+  for (const nombres of formasDelArchivo(texto, cuantos, marca)) yield { nombres, delArchivo: true, soloPrueba: false };
+  if (soloPrueba) {
+    for (const nombres of conLaHoraCortada(texto)) yield { nombres, delArchivo: true, soloPrueba };
+    for (const nombres of formasDelTexto(texto, cuantos, { incompleta: false })) yield { nombres, delArchivo: true, soloPrueba };
+  }
+  for (const nombres of formasDeLaPlanilla(texto)) yield { nombres, delArchivo: false, soloPrueba };
 }
 
 /**
@@ -227,7 +297,7 @@ export async function rearmar(
   const marca: Marca = { incompleta: false };
   let avisado = false;
   let desde = performance.now();
-  for (const { nombres, delArchivo } of formasPosibles(texto, entry.count, marca)) {
+  for (const { nombres, delArchivo, soloPrueba } of formasPosibles(texto, entry.count, marca)) {
     if (cancelada?.()) return { ok: false, motivo: "cancelado" };
     if (esLaSellada(nombres)) {
       names = nombres;
@@ -244,7 +314,7 @@ export async function rearmar(
       await ceder();
       desde = performance.now();
     }
-    if (deArchivo && !delArchivo) continue;
+    if (soloPrueba || (deArchivo && !delArchivo)) continue;
     if (cercana === null || Math.abs(nombres.length - entry.count) < Math.abs(cercana - entry.count)) cercana = nombres.length;
   }
   if (!names) {

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { T } from "../i18n";
+import { textosDeLaVentana } from "./importer-textos";
 
 /**
  * La lista cuida a cada persona (`participants.ts` + `cuidado-lista.ts`), con el markup de verdad de `index.html`: la
@@ -21,7 +22,7 @@ const aviso = (): string => ($("csv-aviso").style.display === "none" ? "" : ($("
 /** Lo que dice el aviso de debajo del cuadro, o vacío si no se ve. */
 const cuidado = (): string => ($("lista-cuidado")?.hidden === false ? ($("lista-cuidado-texto").textContent ?? "") : "");
 
-const boton = (cual: "si" | "no" | "ceros" | "deshacer"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
+const boton = (cual: "si" | "no" | "varias" | "ceros" | "deshacer"): HTMLButtonElement => $(`lista-cuidado-${cual}`) as HTMLButtonElement;
 const PREGUNTA = "¿Es Mamani Quispe Juan?";
 
 type Participantes = typeof import("./participants");
@@ -31,6 +32,8 @@ async function montar(busqueda = "/"): Promise<Participantes> {
   history.replaceState(null, "", busqueda);
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
   const p = await import("./participants");
+  // La ventana baja aparte: acá ya está.
+  await import("./importer");
   const g = await import("./ganadores");
   const turnos = await import("./turnos");
   p.bindParticipants();
@@ -418,11 +421,11 @@ describe("los nombres repetidos", () => {
     expect(cuidado()).toBe("Ana se repite: entra una vez.");
   });
 
-  it("un renglón con varias comas dice qué es lo único que entra", async () => {
+  it("un renglón con varias comas dice qué es lo único que entra, y con un toque son varias personas", async () => {
     await montar();
     escribir("Ana, Nora, Beto\nCarla Flores");
     salir();
-    expect(cuidado()).toBe("Entra solo Ana. Poné un nombre por renglón.");
+    expect(cuidado()).toBe("Entra solo Ana. Quedan 2 afuera.");
     expect(ta().value).toBe("Ana, Nora, Beto\nCarla Flores");
   });
 
@@ -717,11 +720,11 @@ describe("una lista limpia", () => {
 describe("los textos nuevos", () => {
   it("van en los dos idiomas, sin signos prohibidos, y el inglés en ASCII", () => {
     for (const l of ["es", "en"] as const) {
-      const D = T[l];
+      const D = T[l], X = textosDeLaVentana(l);
       const textos = [
         D.pegPregunta("Ana", "Quispe"), D.pegDistintos("Ana", 2), D.pegVariasComas("Ana"), D.pegTrasComa, D.pegCortas(1, "A"), D.pegCortas(9, "1, 2"),
-        D.pegIguales(1), D.pegIguales(3), D.pegParecidos("Ana", "ana"), D.pegCeros, D.pegSi, D.pegSiDos, D.pegSiVarios, D.pegNo, D.impColumna, D.impJuntas, D.impJuntar,
-        D.impFaltaJuntar, D.premioPublico("correo"), D.premioPublico("numero"), D.premioPublico("direccion"), D.premioPublico("nombre"),
+        D.pegIguales(1), D.pegIguales(3), D.pegParecidos("Ana", "ana"), D.pegCeros, D.pegSi, D.pegSiDos, D.pegSiVarios, D.pegNo, X.impColumna, X.impJuntas, X.impJuntar,
+        X.impFaltaJuntar, D.premioPublico("correo"), D.premioPublico("numero"), D.premioPublico("direccion"), D.premioPublico("nombre"),
       ].map(String);
       for (const s of textos) {
         expect(s, s).not.toMatch(/[;«»—·!¡→]/u);

@@ -49,6 +49,8 @@ async function montar(modo = ""): Promise<typeof import("./participants")> {
   history.replaceState(null, "", modo ? `/?modo=${modo}` : "/");
   document.body.innerHTML = new DOMParser().parseFromString(pagina, "text/html").body.innerHTML;
   const p = await import("./participants");
+  // La ventana baja aparte: acá ya está.
+  await import("./importer");
   const g = await import("./ganadores");
   p.bindParticipants();
   g.montarGanadores();
@@ -516,6 +518,16 @@ describe("una tabla de dos columnas con enteros en la segunda: una pregunta, nun
     expect(aviso().style.display).toBe("");
     document.getElementById("btn-part-si")?.click();
     expect(ta().value).toBe("Ana (1/3)\nAna (2/3)\nAna (3/3)\nBeto (1/2)\nBeto (2/2)");
+  });
+
+  it("con su título encima y una fila de total, cada uno conserva sus participaciones y se dice lo que quedó afuera", async () => {
+    const p = await montar("varias");
+    p.loadFile("Nombre, Boletos\nAna Quispe, 3\nBeto, 2\nTotal, 5", "venta.csv");
+    expect([laVentana(), ta().value]).toEqual([false, "Ana Quispe, 3\nBeto, 2"]);
+    expect(document.getElementById("csv-aviso")?.textContent).toContain("Sacamos Total.");
+    p.loadFile("Lista de la feria\nNombre;Boletos\nAna Quispe;3\nBeto;2", "venta.csv");
+    expect([laVentana(), ta().value]).toEqual([false, "Ana Quispe, 3\nBeto, 2"]);
+    expect(document.getElementById("csv-aviso")?.textContent).toContain("Sacamos Lista de la feria.");
   });
 
   it("con encabezado y con otros separadores, igual: el encabezado no entra", async () => {

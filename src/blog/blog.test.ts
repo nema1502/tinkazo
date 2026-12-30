@@ -5,6 +5,7 @@ import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { T } from "../i18n";
 import { requestedMode } from "../modos/bandera";
+import { textosDeLaVentana } from "../ui/importer-textos";
 import { archivosDelBlog, canalDelBlog, conElEnlaceAlBlog, conHora, conLasGuias, conSusVecinas, dibujar, direccionDe, direccionDeEntrada, enOrden, entradasDelArmado, estaEnIngles, idiomaDelBlog, leerElBlog, leerEntrada, mapaConElBlog, PAGINAS_CON_GUIAS, paginaDelBlog, separarIdiomas, type Entrada, type Idioma } from "./en-el-build";
 
 /** Las entradas del blog, leídas como las lee el armado. Una entrada nueva entra sola en todas estas pruebas. */
@@ -291,7 +292,8 @@ describe.each(IDIOMAS)("la guía de Luma (%s)", (i) => {
 
   it("dice las mismas palabras que la herramienta", () => {
     const todo = doc.querySelector("main")?.textContent ?? "";
-    for (const clave of ["lumaSubir", "lumaP2", "lumaP3", "impCame", "momDesdeLuma"]) expect(todo, clave).toContain(T[i][clave] as string);
+    for (const clave of ["lumaSubir", "lumaP2", "lumaP3", "momDesdeLuma"]) expect(todo, clave).toContain(T[i][clave] as string);
+    expect(todo).toContain(textosDeLaVentana(i).impCame);
   });
 
   it("dice arriba lo que la gente busca: el CSV, el check-in y la lista de invitados", () => {
@@ -303,12 +305,12 @@ describe.each(IDIOMAS)("la guía de Luma (%s)", (i) => {
   });
 
   it("el paso 4 termina en el botón que mete la lista, en el texto y en el dibujo, con las palabras de la ventana", () => {
-    const boton = T[i].impUse(4);
+    const boton = textosDeLaVentana(i).impUse(4);
     expect(texto(pasos[3]?.firstElementChild)).toContain(`<b>${boton}</b>`);
     const dibujo = pasos[3]?.querySelector(".bl-escena");
     expect(dibujo?.textContent).toContain(boton);
     // El número del botón, el del cartel y las personas con tilde son el mismo.
-    expect(dibujo?.textContent).toContain(`${T[i].impCame}: 4`);
+    expect(dibujo?.textContent).toContain(`${textosDeLaVentana(i).impCame}: 4`);
     expect(dibujo?.querySelectorAll(".sel").length).toBe(4);
   });
 

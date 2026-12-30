@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Table } from "./csv";
-import { initialState, openImporter } from "./importer";
+import { openImporter } from "./importer";
+import { initialState } from "./quienes-entran";
 
 /**
  * El buscador de la ventana de importar busca por palabras, como todos los demás: el nombre y el apellido sin el segundo

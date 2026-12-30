@@ -378,33 +378,7 @@ export interface Dict {
   cCuelaAnon: string[];
   /** En la recta final la tribuna grita por una, sorteada entre todas. */
   cHinchada: (n: string) => string;
-  csvHas: (col: string, n: number) => string;
-  csvIs: (col: string, v: string, n: number) => string;
-  impShape: (rows: number, cols: number) => string;
-  impCameAt: (hhmm: string) => string;
-  impWas: (raw: string) => string;
-  impOut: (n: number) => string;
-  impOutNoShow: (n: number) => string;
-  impOutPending: (n: number) => string;
-  impOutInvited: (n: number) => string;
-  impOutDeclined: (n: number) => string;
-  impOutWaitlist: (n: number) => string;
-  impOutStatus: (n: number, st: string) => string;
-  impOutHand: (n: number) => string;
-  impOutOther: (n: number) => string;
-  impFixCase: (n: number) => string;
-  impFixCaseEx: (a: string, b: string) => string;
-  impDupes: (n: number) => string;
-  impCount: (a: number, b: number) => string;
-  impHand: (n: number) => string;
-  impUse: (n: number) => string;
-  impSummary: (luma: boolean, n: number, total: number, mode: string, hand: number) => string;
-  impGrpCame: (n: number) => string;
-  impGrpNoCame: (n: number) => string;
-  impGrpApproved: (n: number) => string;
-  impGrpRest: (n: number) => string;
-  impGrpIn: (n: number) => string;
-  impGrpOut: (n: number) => string;
+  impSummary: (de: "luma" | "archivo" | "pegado", n: number, total: number, mode: string, hand: number) => string;
   /** Un archivo sin nombres; con `file` vacío, texto pegado. */
   impNoNames: (file: string) => string;
   impNotText: (file: string) => string;
@@ -429,7 +403,6 @@ export interface Dict {
   premioPublico: (que: "correo" | "numero" | "direccion" | "nombre") => string;
   /** Dos nombres que parecen la misma persona escrita distinto. */
   pegParecidos: (a: string, b: string) => string;
-  impSkipped: (n: number, lines: string) => string;
   impSkippedShort: (n: number) => string;
   /** Trompo: la rival del mano a mano se queda sin cuerda y cae. */
   cTroBoth: (todos: boolean) => string;
@@ -652,65 +625,10 @@ export const T: Record<Lang, Dict> = {
     entrarTerminos: 'Al entrar aceptás los <a href="/terminos.html" target="_blank" rel="noopener">términos<span class="sr-only"> (en otra pestaña)</span></a>.',
     sellarTerminos: 'Al sellar aceptás los <a href="/terminos.html">términos</a>.',
     frozenOk: "Lista cerrada ✓",
-    csvHas: (col, n) => `Con algo en la columna ${col} (${n})`,
-    csvIs: (col, v, n) => `${col}: ${v} (${n})`,
-    impLuma: "Export de Luma",
-    impFile: "Tu archivo",
-    impShape: (r, c) => `${r} ${r === 1 ? "fila" : "filas"}, ${c} columnas`,
     impClose: "Cerrar",
-    impNameCol: "Los nombres están en",
-    impWho: "¿Quiénes entran?",
-    impCame: "Los que vinieron",
-    impCameSub: "su QR se escaneó en la puerta (check-in)",
-    impApproved: "Los aprobados",
-    impApprovedSub: "inscritos aprobados, hayan venido o no",
-    impAll: "Todos",
-    impAllSub: "cada inscrito del archivo, aprobado o no",
-    // Un archivo sin estado de inscripción (una hoja de cálculo de nombres) no tiene aprobados.
-    impAllSubFile: "cada fila del archivo",
-    impOther: "Otro filtro",
-    impPriv: "El archivo no sale de tu navegador. Al sorteo entran solo los nombres. Los correos se miran acá, para distinguir a dos personas que se llaman igual, y no se guardan.",
-    impSearch: "Buscar un nombre",
-    impAllOn: "Marcar todos",
-    impAllOff: "Ninguno",
-    impCameAt: (h) => (h ? `vino ${h}` : "vino"),
-    impNoShow: "no vino",
-    impStApproved: "aprobado",
-    impStPending: "pendiente",
-    impStInvited: "invitado",
-    impStDeclined: "rechazado",
-    impStWaitlist: "en espera",
-    impRepeated: "repetido",
-    impWas: (raw) => `antes: ${raw}`,
-    impEmpty: "Ningún nombre coincide. Probá solo con el apellido.",
-    impNoneOut: "Entran todas las filas del archivo.",
-    impOut: (n) => (n === 1 ? "Queda afuera 1:" : `Quedan afuera ${n}:`),
-    impOutNoShow: (n) => (n === 1 ? "1 inscrito que no vino" : `${n} inscritos que no vinieron`),
-    impOutPending: (n) => (n === 1 ? "1 pendiente de aprobación" : `${n} pendientes de aprobación`),
-    impOutInvited: (n) => (n === 1 ? "1 invitado que no se inscribió" : `${n} invitados que no se inscribieron`),
-    impOutDeclined: (n) => (n === 1 ? "1 rechazado" : `${n} rechazados`),
-    impOutWaitlist: (n) => (n === 1 ? "1 en lista de espera" : `${n} en lista de espera`),
-    impOutStatus: (n, st) => `${n} con el estado ${st}`,
-    impOutHand: (n) => (n === 1 ? "1 que vino, desmarcado a mano" : `${n} que vinieron, desmarcados a mano`),
-    impOutOther: (n) => (n === 1 ? "1 que no pasa el filtro" : `${n} que no pasan el filtro`),
-    impFixCase: (n) => (n === 1 ? "Arreglar las mayúsculas de 1 nombre" : `Arreglar las mayúsculas de ${n} nombres`),
-    impFixCaseEx: (a, b) => `${a} queda como ${b}`,
-    impDupes: (n) => (n === 1 ? "Un nombre aparece más de una vez." : `${n} nombres aparecen más de una vez.`),
-    impDupesOne: "Es la misma persona: entra una vez",
-    impDupesNum: "Son personas distintas: numerarlas",
-    impCount: (a, b) => `${a} de ${b} marcados`,
-    impHand: (n) => (n === 1 ? "1 cambio a mano" : `${n} cambios a mano`),
-    impUse: (n) => (n === 1 ? "Usar este nombre" : `Usar estos ${n} nombres`),
-    impNeed: "Marcá al menos dos.",
     impEdit: "Editar selección",
-    impGrpCame: (n) => `Vinieron: ${n}`,
-    impGrpNoCame: (n) => `No vinieron: ${n}`,
-    impGrpApproved: (n) => `Aprobados: ${n}`,
-    impGrpRest: (n) => `El resto: ${n}`,
-    impGrpIn: (n) => `Pasan el filtro: ${n}`,
-    impGrpOut: (n) => `No lo pasan: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "De Luma" : "Del archivo"}: ${n} de ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "De Luma", archivo: "Del archivo", pegado: "De lo que pegaste" }[de]}: ${n} de ${total}` +
       (mode === "came" ? ", los que vinieron" : mode === "approved" ? ", los aprobados" : mode === "other" ? ", con un filtro" : "") +
       (hand ? ` (${hand === 1 ? "1 cambio" : `${hand} cambios`} a mano)` : ""),
     // Cuando el archivo no viene limpio (QA, 16 de octubre de 2026).
@@ -729,24 +647,15 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Sí, los {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} está en ${r} renglones: entra una vez.`,
-    pegVariasComas: (ej) => `Entra solo ${ej}. Poné un nombre por renglón.`,
+    pegVariasComas: (ej) => `Entra solo ${ej}.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} no entra: es muy corto.` : `${cuales} no entran: son muy cortos.`),
     pegTrasComa: "Entra solo lo de antes de la coma.",
     pegCeros: "Cambiar a {n}",
-    impColumna: "Columna {n}",
-    impJuntas: "Columnas {a} y {b} juntas",
-    impJuntar: "¿La columna {n} es parte del nombre?",
-    impFaltaJuntar: "Falta responder por la columna {n}.",
     premioPublico: (que) => `Todos van a ver ${{ correo: "ese correo", numero: "ese número", direccion: "esa dirección", nombre: "ese nombre" }[que]}.`,
     pegParecidos: (a, b) => `${a} y ${b} parecen la misma persona.`,
-    impSkipped: (n, lines) => (n === 1 ? `No se pudo leer 1 fila (línea ${lines}): quedó afuera.` : `No se pudieron leer ${n} filas (líneas ${lines}): quedaron afuera.`),
-    impSkippedHint: "Suele ser una coma sin comillas. Corregila en el archivo y subilo de nuevo, o agregá ese nombre a mano.",
     impSkippedShort: (n) => (n === 1 ? "1 fila no se pudo leer" : `${n} filas no se pudieron leer`),
-    impPasted: "Lo que pegaste",
     // El borrador de la pestaña (21 de octubre de 2026): volvió de Google o se recargó.
     borradorRepuesto: "Recuperamos la lista que tenías en esta pestaña.",
-    impMailSame: "mismo correo",
-    impMailOther: "otro correo",
     sample: "Cargar ejemplo", freeze: "Sellar la lista", draw: "Ver el juego", winners: "Ganan",
     // El contador de Cuántos ganan (src/ui/ganadores.ts): menos, más, atajos y el aviso del tope.
     winnersMenos: "Restar uno", winnersMas: "Sumar uno",
@@ -3408,26 +3317,8 @@ export const T: Record<Lang, Dict> = {
     tiendaCanjes: "Lo que ya canjeaste",
     canjeLink: "Canjear en el stand, para quien organiza",
     canjeTitle: "Canjear monedas",
-    canjeLead: "Para quien atiende el stand: pegá o escaneá la cuenta, elegí qué se lleva y marcá el canje.",
-    canjeToken: "Tu código de organización",
-    canjeTokenAyuda: "Lo tiene quien atiende el stand. Se guarda solo en esta pestaña.",
-    canjeCuenta: "Cuenta del equipo",
-    canjeCuentaPh: "Pegá la cuenta o escaneá su código",
-    canjeEscanear: "Escanear",
-    canjeMirando: "Mirando la cuenta…",
-    canjeSinCuenta: "Esa no parece una cuenta de Tinkazo.",
-    canjeSaldo: "Tiene {n} monedas.",
-    canjeElegir: "Qué se lleva",
-    canjeBoton: "Canjear: {nombre}",
-    canjeBotonVacio: "Canjear",
-    canjeHecho: "Listo: {nombre}. Le quedan {n} monedas.",
-    canjeRepetido: "Ese canje ya estaba hecho. No se descontó otra vez.",
-    canjeFalta: "Le faltan {n} monedas.",
-    canjeTokenMal: "Ese código no es de quien organiza.",
-    canjeApagado: "Los canjes todavía no están prendidos.",
     canjeError: "No se pudo canjear ahora. Probá de nuevo.",
     canjeCamara: "No se pudo abrir la cámara. Pegá la cuenta.",
-    canjeNuevo: "Otro canje",
     planBtn: "Plan del equipo, 5 USDC",
     planTitle: "Plan del equipo",
     planLead: "5 USDC por 30 días.",
@@ -3554,7 +3445,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Pegar",
     momOpPegarL: "De WhatsApp",
     momOpArchivo: "Un archivo",
-    momOpArchivoL: "Un nombre por renglón",
+    momOpArchivoL: "Excel, CSV o texto",
+    momCuadroVacio: "Escribí o pegá los nombres",
     momOpLumaL: "Los inscritos",
     momOpLumaD: "2 pasos",
     // Los premios: cómo se sortea, el texto de ayuda del renglón, la tecla sin nombres y la línea de Deshacer.
@@ -4334,64 +4226,10 @@ export const T: Record<Lang, Dict> = {
     entrarTerminos: 'By signing in you accept the <a href="/terminos.html" target="_blank" rel="noopener">terms<span class="sr-only"> (in a new tab)</span></a>.',
     sellarTerminos: 'By sealing you accept the <a href="/terminos.html">terms</a>.',
     frozenOk: "List closed",
-    csvHas: (col, n) => `Something in the ${col} column (${n})`,
-    csvIs: (col, v, n) => `${col}: ${v} (${n})`,
-    impLuma: "Luma export",
-    impFile: "Your file",
-    impShape: (r, c) => `${r} ${r === 1 ? "row" : "rows"}, ${c} columns`,
     impClose: "Close",
-    impNameCol: "Names are in",
-    impWho: "Who gets in?",
-    impCame: "Those who came",
-    impCameSub: "their QR was scanned at the door (check-in)",
-    impApproved: "Approved",
-    impApprovedSub: "approved sign-ups, whether they came or not",
-    impAll: "Everyone",
-    impAllSub: "every sign-up in the file, approved or not",
-    impAllSubFile: "every row in the file",
-    impOther: "Another filter",
-    impPriv: "The file never leaves your browser. Only names go into the draw. Emails are used right here to tell apart two people with the same name, and they are not stored.",
-    impSearch: "Search for a name",
-    impAllOn: "Select all",
-    impAllOff: "None",
-    impCameAt: (h) => (h ? `came ${h}` : "came"),
-    impNoShow: "didn't come",
-    impStApproved: "approved",
-    impStPending: "pending",
-    impStInvited: "invited",
-    impStDeclined: "declined",
-    impStWaitlist: "waitlist",
-    impRepeated: "repeated",
-    impWas: (raw) => `before: ${raw}`,
-    impEmpty: "No name matches. Try just the last name.",
-    impNoneOut: "Every row in the file gets in.",
-    impOut: (n) => `${n} left out:`,
-    impOutNoShow: (n) => (n === 1 ? "1 who signed up but didn't come" : `${n} who signed up but didn't come`),
-    impOutPending: (n) => `${n} pending approval`,
-    impOutInvited: (n) => (n === 1 ? "1 invited who didn't sign up" : `${n} invited who didn't sign up`),
-    impOutDeclined: (n) => `${n} declined`,
-    impOutWaitlist: (n) => `${n} on the waitlist`,
-    impOutStatus: (n, st) => `${n} with the status ${st}`,
-    impOutHand: (n) => (n === 1 ? "1 who came, removed by hand" : `${n} who came, removed by hand`),
-    impOutOther: (n) => `${n} not passing the filter`,
-    impFixCase: (n) => (n === 1 ? "Fix the capitalization of 1 name" : `Fix the capitalization of ${n} names`),
-    impFixCaseEx: (a, b) => `${a} becomes ${b}`,
-    impDupes: (n) => (n === 1 ? "One name shows up more than once." : `${n} names show up more than once.`),
-    impDupesOne: "Same person: counts once",
-    impDupesNum: "Different people: number them",
-    impCount: (a, b) => `${a} of ${b} selected`,
-    impHand: (n) => (n === 1 ? "1 change by hand" : `${n} changes by hand`),
-    impUse: (n) => (n === 1 ? "Use this name" : `Use these ${n} names`),
-    impNeed: "Select at least two.",
     impEdit: "Edit selection",
-    impGrpCame: (n) => `Came: ${n}`,
-    impGrpNoCame: (n) => `Didn't come: ${n}`,
-    impGrpApproved: (n) => `Approved: ${n}`,
-    impGrpRest: (n) => `The rest: ${n}`,
-    impGrpIn: (n) => `Pass the filter: ${n}`,
-    impGrpOut: (n) => `Don't pass: ${n}`,
-    impSummary: (luma, n, total, mode, hand) =>
-      `${luma ? "From Luma" : "From the file"}: ${n} of ${total}` +
+    impSummary: (de, n, total, mode, hand) =>
+      `${{ luma: "From Luma", archivo: "From the file", pegado: "From what you pasted" }[de]}: ${n} of ${total}` +
       (mode === "came" ? ", those who came" : mode === "approved" ? ", the approved ones" : mode === "other" ? ", with a filter" : "") +
       (hand ? ` (${hand === 1 ? "1 change" : `${hand} changes`} by hand)` : ""),
     impNoNames: (f) => (f ? `The file ${f} has no names: the list was left as it was.` : "What you pasted has no names: the list was left as it was."),
@@ -4409,24 +4247,15 @@ export const T: Record<Lang, Dict> = {
     pegSiVarios: "Yes, all {n}",
     pegNo: "No",
     pegDistintos: (nombre, r) => `${nombre} is on ${r} lines: counts once.`,
-    pegVariasComas: (ej) => `Only ${ej} goes in. One name per line.`,
+    pegVariasComas: (ej) => `Only ${ej} goes in.`,
     pegCortas: (n, cuales) => (n === 1 ? `${cuales} is too short to go in.` : `${cuales} are too short to go in.`),
     pegTrasComa: "Only what comes before the comma goes in.",
     pegCeros: "Change to {n}",
-    impColumna: "Column {n}",
-    impJuntas: "Columns {a} and {b} together",
-    impJuntar: "Is column {n} part of the name?",
-    impFaltaJuntar: "Answer about column {n} first.",
     premioPublico: (que) => `Everyone will see that ${{ correo: "email", numero: "number", direccion: "address", nombre: "name" }[que]}.`,
     pegParecidos: (a, b) => `${a} and ${b} look like the same person.`,
-    impSkipped: (n, lines) => (n === 1 ? `1 row couldn't be read (line ${lines}) and was left out.` : `${n} rows couldn't be read (lines ${lines}) and were left out.`),
-    impSkippedHint: "It's usually a comma without quotes. Fix it in the file and upload it again, or add that name by hand.",
     impSkippedShort: (n) => (n === 1 ? "1 row couldn't be read" : `${n} rows couldn't be read`),
-    impPasted: "What you pasted",
     // The tab's draft (Oct 21, 2026): back from Google, or reloaded.
     borradorRepuesto: "We brought back the list you had in this tab.",
-    impMailSame: "same email",
-    impMailOther: "different email",
     sample: "Load sample", freeze: "Seal the list", draw: "Watch the game", winners: "winners",
     winnersMenos: "Decrease by one", winnersMas: "Increase by one",
     winnersAtajos: "Shortcuts for how many win", winnersAtajo3: "3 winners", winnersAtajo5: "5 winners", winnersAtajo10: "10 winners", winnersTope: "Up to {n} winners per draw.",
@@ -6982,26 +6811,8 @@ export const T: Record<Lang, Dict> = {
     tiendaCanjes: "What you've already traded",
     canjeLink: "Trade at the stand, for organizers",
     canjeTitle: "Trade coins",
-    canjeLead: "For whoever runs the stand: paste or scan the account, pick what they take, and mark the trade.",
-    canjeToken: "Your organizer code",
-    canjeTokenAyuda: "Whoever runs the stand has it. It's kept only in this tab.",
-    canjeCuenta: "Team account",
-    canjeCuentaPh: "Paste the account or scan its code",
-    canjeEscanear: "Scan",
-    canjeMirando: "Checking the account…",
-    canjeSinCuenta: "That doesn't look like a Tinkazo account.",
-    canjeSaldo: "Has {n} coins.",
-    canjeElegir: "What they take",
-    canjeBoton: "Trade: {nombre}",
-    canjeBotonVacio: "Trade",
-    canjeHecho: "Done: {nombre}. They have {n} coins left.",
-    canjeRepetido: "That trade was already done. Nothing was charged again.",
-    canjeFalta: "They need {n} more coins.",
-    canjeTokenMal: "That code isn't an organizer's.",
-    canjeApagado: "Trades aren't turned on yet.",
     canjeError: "The trade couldn't be done right now. Try again.",
     canjeCamara: "The camera couldn't be opened. Paste the account.",
-    canjeNuevo: "Another trade",
     planBtn: "Team plan, 5 USDC",
     planTitle: "Team plan",
     planLead: "5 USDC for 30 days.",
@@ -7127,7 +6938,8 @@ export const T: Record<Lang, Dict> = {
     momOpPegar: "Paste",
     momOpPegarL: "From WhatsApp",
     momOpArchivo: "A file",
-    momOpArchivoL: "One name per line",
+    momOpArchivoL: "Excel, CSV or text",
+    momCuadroVacio: "Type or paste the names",
     momOpLumaL: "Your guest list",
     momOpLumaD: "2 steps",
     // The prizes: how to draw, the row hint, the button with no names and the Undo line.
