@@ -226,6 +226,28 @@ function sorteoGrande(i: number, personas: number): SorteoDelEvento {
   return { ...comprobante, ganadores: [names[0] as string] };
 }
 
+describe("la foto de un evento con suplentes", () => {
+  const names = ["Ana", "Beto", "Nora", "Dani"], premios = "1.er premio: Bici, 2.º premio: Termo";
+  const con = (prize: string, ganadores: string[]): SorteoDelEvento => ({ ...sorteoGrande(1, 4), names, prize, ganadores });
+
+  it("pone solo a quienes ganaron, según la regla del texto sellado", () => {
+    const f = fotoDeEvento("es", "Feria", [con("Termo (gana la primera persona, la siguiente es suplente)", ["Beto", "Nora"])]);
+    expect([f.rotulo, f.filas.map((x) => x.nombre)]).toEqual(["Ganó", ["Beto"]]);
+    const distintos = fotoDeEvento("es", "Feria", [con(`${premios} (ganan las primeras 2 personas distintas, la siguiente es suplente)`, ["Beto", "Nora", "Ana"])]);
+    expect([...distintos.filas.map((x) => x.nombre)].sort()).toEqual(["Beto", "Nora"]);
+    expect(distintos.porSorteo?.[0]?.nombre).not.toContain("Ana");
+  });
+
+  it("sin suplentes en el texto, siguen todos", () => {
+    expect(fotoDeEvento("es", "Feria", [con("Termo", ["Beto", "Nora"])]).filas[0]?.nombre).toBe("Beto y Nora");
+  });
+
+  it("un Amigo secreto no se recorta aunque su texto termine como una regla: no nombra a nadie", () => {
+    const f = fotoDeEvento("es", "Feria", [con("Amigo secreto (ganan las primeras 2 personas distintas, las 2 siguientes son suplentes)", ["Beto", "Nora", "Ana", "Dani"])]);
+    expect(f.filas.map((x) => x.nombre)).toEqual(["4 personas"]);
+  });
+});
+
 /** Las pruebas que arman enlaces comprimen; bajo carga de la suite entera pasan de los cinco segundos por defecto. */
 const LENTA = 30_000;
 
@@ -804,6 +826,10 @@ describe("lo que se comparte de un sorteo", () => {
     expect((await prepararSorteo(d, "es", { corto: false })).mensaje).toBe(`Ganaron Ana Quispe y Beto Mamani. Suplente: Carla Choque.\n${d.enlace}`);
     const dos = { ...d, ganadores: ["Ana Quispe"], suplentes: ["Beto Mamani", "Carla Choque"] };
     expect((await prepararSorteo(dos, "en", { corto: false })).mensaje).toBe(`Ana Quispe won. Alternates: Beto Mamani and Carla Choque.\n${d.enlace}`);
+    // Con más de tres, cuántos son, como con quienes ganaron.
+    const muchos = { ...dos, suplentes: ["Beto Mamani", "Carla Choque", "Dani Flores", "Eva Luna"] };
+    expect((await prepararSorteo(muchos, "es", { corto: false })).mensaje).toBe(`Ganó Ana Quispe. 4 suplentes.\n${d.enlace}`);
+    expect((await prepararSorteo(muchos, "en", { corto: false })).mensaje).toBe(`Ana Quispe won. 4 alternates.\n${d.enlace}`);
     const { suplentes: _sin, ...sinSuplentes } = d;
     expect((await prepararSorteo(sinSuplentes, "es", { corto: false })).mensaje).toBe(`Ganaron Ana Quispe y Beto Mamani\n${d.enlace}`);
   });

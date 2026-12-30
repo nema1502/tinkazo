@@ -1,6 +1,6 @@
 import { getLang, textos, type Lang } from "../idioma";
 import { acortar, ponerLogoDeRuta, rutaDe } from "../enlace-corto";
-import { amigoMessage, mensajeDeEvento, mensajeDeSorteo, premioConArticulo, type SorteoDelMensaje } from "../modos/mensajes";
+import { A_NOMBRAR, amigoMessage, mensajeDeEvento, mensajeDeSorteo, premioConArticulo, type SorteoDelMensaje } from "../modos/mensajes";
 import { isSecretSanta } from "../modos/amigo";
 import { isTurnOrder, ordenSinComprobante } from "../modos/turnos";
 import type { Logo } from "../logo";
@@ -17,6 +17,7 @@ import { type DatosDeFoto, type Empresa, fotoParaBajar, fotoParaHistoria, fotoPa
 import { cadaUnoConLoSuyo, premioDeCadaUno } from "./cada-uno-con-lo-suyo";
 import { lugaresDeMeta, premioDeLugarEn } from "./lugares-de-meta";
 import { premiosEnLaFoto } from "./orden-de-premios";
+import { repartir } from "../suplentes";
 import { copiarYa } from "./copiar-texto";
 import { esCelular, mandarTexto, type Mandado } from "./mandar";
 import { abrirPantallaDeCompartir, PLAZO_DEL_VIDEO, type Canal, type Paquete, type ParaCompartir } from "./pantalla-compartir";
@@ -123,6 +124,15 @@ function personasDelOrden(s: { prize?: string; ganadores: readonly string[]; nam
   // Un Amigo secreto también: sus nombres en orden son quién le regala a quién.
   return isTurnOrder(total, s.ganadores.length, premio) || isSecretSanta(total, s.ganadores.length, premio) ? total : null;
 }
+
+/**
+ * El sorteo de un evento solo con quienes ganaron, para la foto y el video: los suplentes los dice el texto sellado, como en un sorteo solo.
+ * El enlace los lleva a todos, porque su página rehace cada lugar. Un orden de turnos o un Amigo secreto quedan enteros.
+ */
+const soloQuienesGanaron = (s: SorteoDelEvento): SorteoDelEvento => {
+  const { ganan, suplentes } = repartir(s.prize ?? "", s.ganadores.map((_, i) => i));
+  return suplentes.length && personasDelOrden(s) === null ? { ...s, ganadores: ganan.map((i) => s.ganadores[i] ?? "") } : s;
+};
 
 /** Si el evento lleva la marca de Prueba: solo con el modo Oficial a la vista (sin él, todo es de Prueba y no hay qué distinguir). */
 const marcaDePrueba = (sorteos: readonly { net?: string | undefined }[]): boolean => hayModoOficial && eventoEsDePrueba(sorteos);
@@ -308,7 +318,7 @@ export function fotoDeSorteo(lang: Lang, d: DatosSorteo): DatosDeFoto {
  */
 export function fotoDeEvento(lang: Lang, titulo: string, sorteos: SorteoDelEvento[], logo?: Logo | null, prueba = false, cadaUna = true): DatosDeFoto {
   const n = sorteos.length;
-  const enOrden = enOrdenDeSalida(sorteos);
+  const enOrden = enOrdenDeSalida(sorteos).map(soloQuienesGanaron);
   const ningunoSellado = n > 0 && cuantosSinSello(sorteos) === n;
   const mezcla = prueba && deLosDosModos(sorteos);
   const deTurnos = enOrden.map((s) => personasDelOrden(s) !== null);
@@ -491,13 +501,13 @@ const conVideo = (posibles: ((m: ModuloDelVideo) => VideosPosibles) | undefined,
 
 /**
  * Los suplentes se dicen aparte, así nadie los cuenta entre quienes ganaron: una frase después de la línea y antes del
- * enlace, como en el enlace sin nombres (`redes.ts`). Vacío si no hay.
+ * enlace, como en el enlace sin nombres (`redes.ts`). Con más de los que se nombran, va cuántos son, igual que quienes ganaron.
  */
 function conSuplentes(mensaje: string, lang: Lang, suplentes: readonly string[] | undefined): string {
   if (!suplentes?.length) return mensaje;
   const lista = new Intl.ListFormat(lang === "es" ? "es" : "en-GB", { type: "conjunction" }).format(suplentes);
   const rotulo = suplentes.length === 1 ? cad(lang, "vSuplente") : cad(lang, "vSuplentes");
-  const aparte = `${rotulo}: ${lista}.`;
+  const aparte = suplentes.length > A_NOMBRAR ? `${cad(lang, "vSuplentesCuantos").replace("{n}", String(suplentes.length))}.` : `${rotulo}: ${lista}.`;
   const corte = mensaje.indexOf("\n"), linea = corte < 0 ? mensaje : mensaje.slice(0, corte), resto = corte < 0 ? "" : mensaje.slice(corte);
   return `${linea}${linea ? ". " : ""}${aparte}${resto}`;
 }
@@ -817,7 +827,7 @@ export async function compartirEvento(titulo: string, sorteos: SorteoDelEvento[]
     {
       titulo: cad(lang, "histGrupoCompartir"),
       ...(alAbrir ? { alAbrir } : {}),
-      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn())), alAbrir),
+      video: conVideo((m) => m.videosDelEvento(titulo, enOrdenDeSalida(sorteos).map(soloQuienesGanaron), (s) => comoSeLee(s.names, requestedMode() === "varias" || modesFlagOn())), alAbrir),
       preparar: async () => aLaPantalla(await prepararEvento(titulo, sorteos, lang, { logo, ...abierto }), lang),
       alCompartir: () => contar("share", { channel: "event" }),
     },

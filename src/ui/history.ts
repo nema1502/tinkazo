@@ -342,15 +342,25 @@ function repartoDe(e: Entry): { ganan: number[]; suplentes: number[]; indice: bo
   return { ...separarEnReparto(e.prize, lugares), indice: !porNombre };
 }
 
+/** «Suplente: Ana» o «Suplentes: Ana, Beto», según cuántos sean. */
+const rotuloDeSuplentes = (cuantos: number, dichos: string): string => `${t(cuantos === 1 ? "vSuplente" : "vSuplentes")}: ${dichos}`;
+
 /** Los puestos en la lista, contando desde uno, dichos como en la tarjeta: «nº 2, 5 de la lista». */
 const puestosDeLaLista = (idx: readonly number[]): string => t("histWinnerAt").replace("{n}", idx.map((i) => i + 1).join(", "));
 
-/** «Suplente: Ana» o «Suplentes: Ana, Beto», aparte de quienes ganaron. Vacío si no hay. */
+/** Los suplentes de un sorteo, aparte de quienes ganaron. Vacío si no hay. */
 function textoDeSuplentes(e: Entry): string {
   const todos = ganadoresDe(e), { suplentes, indice } = repartoDe(e);
   if (!suplentes.length) return "";
   const dichos = indice ? puestosDeLaLista(suplentes) : suplentes.map((i) => todos[i] ?? "").join(", ");
-  return `${t(suplentes.length === 1 ? "vSuplente" : "vSuplentes")}: ${dichos}`;
+  return rotuloDeSuplentes(suplentes.length, dichos);
+}
+
+/** Quiénes ganaron, en la fila de un evento, y en otra oración los suplentes. El evento guarda todos los lugares: su página los rehace. */
+function ganaronYSuplentes(sellado: string, lugares: readonly string[]): string {
+  const { ganan, suplentes } = separarEnReparto(sellado, lugares);
+  const aparte = suplentes.length ? `. <b>${esc(rotuloDeSuplentes(suplentes.length, suplentes.join(", ")))}</b>` : "";
+  return `${esc(t(ganan.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(ganan.join(", "))}</b>${aparte}`;
 }
 
 /** Quiénes ganaron y quiénes quedaron de suplentes, con sus nombres: vacío lo que no se sepa. */
@@ -1444,10 +1454,9 @@ const marcaSinSello = (e: Entry | undefined): string =>
 /** Un sorteo suelto que se puede sumar al evento: el premio, la fecha, quién ganó y "Sumar". */
 function filaParaSumar(ev: EventoGuardado, e: Entry, i: number): string {
   const titulo = e.prize || t("histDraw");
-  const ganadores = ganadoresDe(e);
   // Un orden de turnos o un Amigo secreto cuentan a las personas: sus nombres en orden son el orden, o el reparto.
   const cuenta = esDeTurnos(e) || esDeAmigo(e);
-  const gano = `${esc(t(ganadores.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(ganadores.join(", "))}</b>`;
+  const gano = ganaronYSuplentes(e.prize, ganadoresDe(e));
   const quien = `${e.id ? `#${esc(e.id)}: ` : ""}${cuenta ? `<b>${esc(turnosDe(e))}</b>` : gano}`;
   // Las dos marcas en una sola pasada: un título que diga {e}, o que traiga signos como $&, no vuelve a reemplazarse.
   const nombre = t("evnSumarA").replace(/\{(s|e)\}/g, (_marca, clave: string) => (clave === "s" ? titulo : ev.nombre));
@@ -1479,10 +1488,12 @@ function filaDeEvento(ev: EventoGuardado, s: SorteoGuardado, k: number, list: En
   const titulo = e?.prize || t("histDraw");
   const fecha = e ? fmtDate(e.sealedAt) : "";
   // Un orden de turnos o un Amigo secreto cuentan a las personas: sus nombres en orden son el orden, o el reparto.
+  // Los suplentes salen del texto sellado de su fila: si este equipo ya no la tiene, no se sabe quiénes son.
+  const gano = ganaronYSuplentes(e?.prize ?? "", s.ganadores);
   const quien =
     esDeTurnos(e) || (e && esDeAmigo(e))
       ? `<b>${esc(turnosDe(e))}</b>`
-      : `${t(s.ganadores.length > 1 ? "histWonMany" : "histWon")} <b>${esc(s.ganadores.join(", "))}</b>`;
+      : gano;
   const clave = esc(`${ev.id}|${k}`);
   return (
     `<li class="evn-sorteo"><div><b>${esc(titulo)}</b>${fecha ? ` <span class="hc-fecha">${esc(fecha)}</span>` : ""}</div>` +
@@ -1774,7 +1785,10 @@ let eventoDe = new Map<Entry, number>();
 
 /** Quién ganó, en la tarjeta: con un premio por lugar, cada uno con el suyo y en el orden en que salieron. */
 function quienesYQue(e: Entry): string {
-  const todos = ganadoresDe(e), nombres = repartoDe(e).ganan.map((i) => todos[i] ?? "");
+  const todos = ganadoresDe(e);
+  // Sin nombres se dicen los puestos en la lista: un premio al lado de nadie no dice quién ganó.
+  if (!todos.length) return winnerLabel(e);
+  const nombres = repartoDe(e).ganan.map((i) => todos[i] ?? "");
   const suyos = cadaUnoConLoSuyo(e.prize, nombres.length) ?? (e.ausentes?.length ? nombres.map((_, lugar) => ({ lugar, premio: "" })) : null);
   // Al lado de su nombre, quien no estaba: su premio lo tiene otra persona, en otro sorteo.
   const dice = (lugar: number, premio: string): string => [premio, e.ausentes?.includes(lugar) ? di("noEstaba") : ""].filter(Boolean).join(", ");
@@ -1784,10 +1798,13 @@ function quienesYQue(e: Entry): string {
 /** El detalle de la tarjeta, después del número: cuántas personas y, en un sorteo común ya hecho, quién ganó. */
 function detalleDeLaTarjeta(e: Entry, hecho: boolean): string {
   if (hecho && (esDeTurnos(e) || esDeAmigo(e))) return `<b>${esc(winnerLabel(e))}</b>`;
-  const gano = hecho ? `, ${esc(t(repartoDe(e).ganan.length > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
+  const { ganan, suplentes } = repartoDe(e);
+  // Sin suplentes, el verbo se elige como siempre.
+  const cuantos = suplentes.length ? ganan.length : (e.winners?.length ?? 0);
+  const gano = hecho ? `, ${esc(t(cuantos > 1 ? "histWonMany" : "histWon"))} <b>${esc(quienesYQue(e))}</b>` : "";
   // Los suplentes van aparte de quienes ganaron, con su rótulo: nunca se cuentan entre los que ganaron.
   const aparte = hecho ? textoDeSuplentes(e) : "";
-  return `${esc(cuentaDeLaEntrada(e))}${gano}${aparte ? `, <b>${esc(aparte)}</b>` : ""}`;
+  return `${esc(cuentaDeLaEntrada(e))}${gano}${aparte ? `. <b>${esc(aparte)}</b>` : ""}`;
 }
 
 /** Lo que hace falta para volver a armar los enlaces de un Amigo secreto: su lista y sus lugares, en este equipo. */
@@ -1961,13 +1978,13 @@ function cabeceraDeEvento(g: Entry[], gi: number): string {
  */
 export function toCsv(organizer: string): string {
   const head = [
-    "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores", "suplentes",
-    "ronda", "premio", "tx_sello", "tx_sorteo", "comprobante", "origen", "contrato", "no_estaban",
+    "id", "fecha", "cuenta", "list_hash", "participantes", "ganadores",
+    "ronda", "premio", "tx_sello", "tx_sorteo", "comprobante", "origen", "contrato", "no_estaban", "suplentes",
   ];
   // Una planilla toma por fórmula lo que empieza con =, +, -, @, una tabulación o un retorno de carro, y la ejecuta al abrir
   // el archivo. En un sorteo cuya lista sellada tiene alguna línea de persona, el nombre de quien ganó lo eligió cada
   // persona en su cuenta: solo esa celda lleva un apóstrofo adelante si empieza así, y la planilla la lee como texto. Un
-  // sorteo sin líneas da el archivo de siempre, letra por letra.
+  // sorteo sin líneas sale letra por letra. Una columna nueva va siempre al final: hay planillas que leen por posición.
   const qBase = (v: string | number | undefined, conLineas: boolean): string => {
     const s = String(v ?? "");
     return `"${(conLineas && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
@@ -1989,7 +2006,6 @@ export function toCsv(organizer: string): string {
       q(e.listHash),
       q(e.count),
       qBase(ganaron.join(" | "), conLineas),
-      qBase(quedaron.join(" | "), conLineas),
       q(e.round),
       // Con sus nombres enteros, si este aparato los tiene: en el orden de los ganadores, y vacío el lugar sin premio.
       q(e.premios?.join(" | ") ?? e.prize),
@@ -2002,6 +2018,7 @@ export function toCsv(organizer: string): string {
       q(e.contract ?? ""),
       // Quienes ganaron y no estaban: su premio se sorteó de nuevo y es de otra persona. Sin esto, desde la planilla se entrega dos veces.
       qBase([...new Set(e.ausentes?.map((k) => ganaron[k]).filter(Boolean))].join(" | "), conLineas),
+      qBase(quedaron.join(" | "), conLineas),
     ].join(",");
   });
   return [head.map((v) => qBase(v, false)).join(","), ...rows].join("\n");

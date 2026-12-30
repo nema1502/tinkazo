@@ -9,23 +9,25 @@ export function cederElTurno(): Promise<void> {
 }
 
 /**
- * Arranca la barra de «lo que sigue» después de que el navegador atienda los toques que ya estaban en la cola: primero los
- * botones y después la barra y sus mediciones. Nunca corre entre Sortear y el resultado: si el sorteo ya arrancó, espera a
- * que pase. Corre una sola vez.
+ * Arranca la barra de lo que sigue después de que el navegador atienda los toques que ya estaban en la cola: primero los
+ * botones y después la barra y sus mediciones. Corre una sola vez.
+ *
+ * Nunca se arma a mitad de un sorteo. Un toque de Sellar que llega antes de su turno la arma primero y sella después
+ * (`alTocarSellar`), y con un sorteo ya a la vista (`enSorteo`) se arma en el acto. No espera a que termine: de ella salen el
+ * paso de la página durante la espera, la pantalla que no se apaga y el botón que sigue al resultado.
  */
-export function laBarraDespues(iniciar: () => void, enSorteo: () => boolean = () => false): void {
+export function laBarraDespues(iniciar: () => void, enSorteo: () => boolean, alTocarSellar: (fn: () => void) => () => void): void {
+  if (enSorteo()) {
+    iniciar();
+    return;
+  }
   let hecha = false;
-  const cuandoSePueda = (): void => {
+  const armar = (): void => {
     if (hecha) return;
-    if (enSorteo()) {
-      setTimeout(cuandoSePueda, ESPERA_EN_SORTEO_MS);
-      return;
-    }
     hecha = true;
+    dejarDeOir();
     iniciar();
   };
-  void cederElTurno().then(cuandoSePueda);
+  const dejarDeOir = alTocarSellar(armar);
+  void cederElTurno().then(armar);
 }
-
-/** Cuánto se mira si el sorteo sigue en curso antes de volver a preguntar. */
-const ESPERA_EN_SORTEO_MS = 250;

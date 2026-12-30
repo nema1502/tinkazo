@@ -66,6 +66,8 @@ If the draw is from the test network, it says so. After each check the element s
 document.addEventListener("tinkazo:checked", (e) => console.log(e.detail.status, e.detail.repeated));
 ```
 
+It also carries `round` (`number` and `url`), `hashHex` and `contract`, as `Tinkazo.verify` gives them.
+
 | `repeated` | If there is another draw with the same list |
 | --- | --- |
 | `no` | There is no other in the contract |

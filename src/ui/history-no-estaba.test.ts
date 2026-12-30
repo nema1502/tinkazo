@@ -46,16 +46,17 @@ it("al marcar y al sacar la marca, su fila cambia sola, y lo que se anota despu�
   expect(dice()).toBe("Beto (Termo), Ana (Bici)");
 });
 
-it("la planilla que se baja dice quién no estaba, al final y sin mover las demás columnas", () => {
+it("la planilla que se baja dice quién no estaba, sin mover las demás columnas", () => {
   const filas = (): string[][] => toCsv(WHO).split("\n").map((f) => f.slice(1, -1).split('","'));
+  const noEstaban = (): (string | undefined)[] => filas().map((f, _, todas) => f[todas[0]?.indexOf("no_estaban") ?? -1]);
   remember(fila());
-  expect(filas().map((f) => f.at(-1))).toEqual(["no_estaban", ""]);
+  expect(noEstaban()).toEqual(["no_estaban", ""]);
   anotarQuienNoEsta("aa", 100, [1]);
   const [cabecera = [], suya = []] = filas();
   expect([suya[cabecera.indexOf("ganadores")], suya[cabecera.indexOf("no_estaban")]]).toEqual(["Ana | Beto", "Beto"]);
   // Con dos premios de la misma persona va una vez, y un nombre que parece una fórmula sale con su resguardo.
   remember(fila({ listHash: "bb", names: ["p1:x", "=1+1", "Nora"], winners: ["=1+1", "=1+1"], ausentes: [0, 1], round: 101, sealedAt: Math.floor(Date.now() / 1000) }));
-  expect(filas()[1]?.at(-1)).toMatch(/^'?=1\+1$/);
+  expect(noEstaban()[1]).toMatch(/^'?=1\+1$/);
 });
 
 it("la planilla dice cada premio con su nombre entero, en el orden de quienes ganaron, si este aparato los tiene", () => {

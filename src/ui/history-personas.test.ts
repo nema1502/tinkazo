@@ -166,7 +166,7 @@ describe("Mis sorteos con una lista de personas", () => {
  * sorteo sin líneas da el archivo de siempre, letra por letra. Las demás columnas no cambian.
  */
 describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
-  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","suplentes","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato","no_estaban"';
+  const CABECERA = '"id","fecha","cuenta","list_hash","participantes","ganadores","ronda","premio","tx_sello","tx_sorteo","comprobante","origen","contrato","no_estaban","suplentes"';
   const celdas = (linea: string): string[] => linea.slice(1, -1).split('","');
   const fila = (csv: string): string[] => celdas(csv.split("\n")[1] ?? "");
 
@@ -190,11 +190,11 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     const filas = hist.toCsv(WHO).split("\n").slice(1);
     expect(filas).toHaveLength(casos.length);
     for (const valor of casos) {
-      const suya = filas.map(celdas).find((c) => c[8] === valor);
+      const suya = filas.map(celdas).find((c) => c[7] === valor);
       expect(suya, JSON.stringify(valor)).toBeDefined();
       expect(suya?.[0]).toBe(valor);
       expect(suya?.[5]).toBe(`'${valor} | Beto`);
-      expect(suya?.[8]).toBe(valor);
+      expect(suya?.[7]).toBe(valor);
     }
   });
 
@@ -202,7 +202,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     const hist = await pintar(sorteoDePersonas({ names: ["Ana", "=1+1", "Carla", "Diego"], winners: ["Ana", "=1+1"], prize: "2 + 2 = 4" }));
     const celda = fila(hist.toCsv(WHO));
     expect(celda[5]).toBe("Ana | =1+1");
-    expect(celda[8]).toBe("2 + 2 = 4");
+    expect(celda[7]).toBe("2 + 2 = 4");
   });
 
   it("un sorteo de nombres comunes sale igual que siempre, letra por letra", async () => {
@@ -210,7 +210,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
+        `"9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","Carla | Ana ""la","77","Auriculares, x2","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","","",""`,
       ].join("\n"),
     );
   });
@@ -222,7 +222,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     expect(hist.toCsv(WHO)).toBe(
       [
         CABECERA,
-        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","",""`,
+        `"@9","${new Date((AHORA - 120) * 1000).toISOString()}","${WHO}","${"ab".repeat(32)}","4","=Ana | -Beto","77","+1 premio","","","https://tinkazo.app/verificar.html#rPRUEBA","equipo","","",""`,
       ].join("\n"),
     );
   });
@@ -231,7 +231,7 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     const hist = await pintar(sorteoDePersonas({ names: undefined, winners: ["=Ana"], prize: "=premio" }));
     const celda = fila(hist.toCsv(WHO));
     expect(celda[5]).toBe("=Ana");
-    expect(celda[8]).toBe("=premio");
+    expect(celda[7]).toBe("=premio");
   });
 
   it("en un mismo archivo, el apóstrofo va solo en los nombres de persona", async () => {
@@ -239,9 +239,9 @@ describe("el archivo de Mis sorteos y las fórmulas de una planilla", () => {
     hist.remember(sorteoDePersonas({ names: ["=Ana", "Beto"], winners: ["=Ana"], prize: "=uno", round: 201 }) as never);
     hist.remember(sorteoDePersonas({ names: ["=Ana", LINEAS[0]], winners: ["=Ana"], prize: "=dos", round: 202 }) as never);
     const filas = hist.toCsv(WHO).split("\n").slice(1).map(celdas);
-    expect(filas.find((c) => c[7] === "201")?.[5]).toBe("=Ana");
-    expect(filas.find((c) => c[7] === "201")?.[8]).toBe("=uno");
-    expect(filas.find((c) => c[7] === "202")?.[5]).toBe("'=Ana");
-    expect(filas.find((c) => c[7] === "202")?.[8]).toBe("=dos");
+    expect(filas.find((c) => c[6] === "201")?.[5]).toBe("=Ana");
+    expect(filas.find((c) => c[6] === "201")?.[7]).toBe("=uno");
+    expect(filas.find((c) => c[6] === "202")?.[5]).toBe("'=Ana");
+    expect(filas.find((c) => c[6] === "202")?.[7]).toBe("=dos");
   });
 });

@@ -240,11 +240,11 @@ export interface Verification {
   readonly alternates: readonly Winner[];
   readonly sealedAt: Date | undefined;
   /** The public number that decided, the same as in `DrawResult`. Missing when neither the receipt nor the network says which one it is. */
-  readonly round: { readonly number: number; readonly url: string } | undefined;
+  readonly round?: { readonly number: number; readonly url: string } | undefined;
   /** The fingerprint of the list, the same as in `PreparedCodes`. Missing when the receipt does not carry a list written the way it was sealed. */
-  readonly hashHex: string | undefined;
-  /** The address of the contract that sealed it. Missing when the receipt does not point to a contract of Tinkazo's. */
-  readonly contract: string | undefined;
+  readonly hashHex?: string | undefined;
+  /** The address of the contract that sealed it. Only with `valid` or `pending`: in any other case no seal backs what the receipt says. */
+  readonly contract?: string | undefined;
 }
 
 /** A list turned into codes before sealing. What `seal({ codes: true })` does on its own, for when somebody else seals. */

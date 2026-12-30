@@ -67,6 +67,8 @@ Para revisar una lista o elegir un juego sin conectar una cuenta hay una entrada
 
 `verify` lee comprobantes completos de un sorteo (v1 y v2). Ante `receipt-unreadable`, mirá `details.reason`: `short-link` necesita la dirección entera, `event` es un evento con varios sorteos (v3) y `newer-version` necesita una versión más nueva de este paquete. Esos abrilos en tinkazo.app. `resume`, `finish` y `codes.verify` dicen lo mismo. El SDK lee el fragmento localmente, sin consultar el servidor del enlace.
 
+El resultado también dice qué sorteo fue: `round` (`number` y `url`), `hashHex`, la huella de la lista, y `contract`, el contrato que la selló, solo con `valid` o `pending`. Cada uno queda en `undefined` cuando no se sabe.
+
 `seal` también recibe `alternates` para suplentes, `order: true` para turnos, `sameCanWinTwice` y `repeated`, para un nombre que está dos veces (con `"once"` vale el `entries` más bajo). Las mayúsculas, las tildes, los espacios y los signos no hacen otro nombre: "Ana Paz" y "ana-paz." son el mismo. Para darle más participaciones a alguien, pasá `{ name: "Ana", entries: 3 }`, de 1 a 10: con más participaciones, un sorteo tiene una sola persona ganadora y ningún suplente, o `sameCanWinTwice: true`. Cualquier otra cosa adentro de una persona es un error, así una letra de más no le cambia las chances a nadie.
 
 Cada error tiene un `code` que no cambia, un `message` y un `fix` que dice qué hacer, los dos en inglés. Ninguno lleva un nombre de tu lista. Si la red falla cuando el sello ya se mandó, el código es `seal-unconfirmed` y con `details.transaction` lo retomás con `resume(transaction, { people })`, y con el mismo `repeated` si pasaste uno: hacelo antes de sellar de nuevo, o van a quedar dos sorteos.
