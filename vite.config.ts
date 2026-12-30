@@ -16,6 +16,7 @@ import { textoDeLasReglas } from "./scripts/lib/adelantar-lectura.mjs";
 import { fotosConHuella, fotosEnElCodigo } from "./scripts/lib/fotos-con-huella.mjs";
 import { leerVercel, problemasDeLaPagina, variablesQueLaPoliticaNoDeja } from "./scripts/lib/politica-de-guiones.mjs";
 import { PruebasParejas } from "./scripts/lib/pruebas-parejas.mjs";
+import { sinSangria } from "./scripts/lib/sin-sangria.mjs";
 import { trozosEnCirculo } from "./scripts/lib/trozos-en-circulo.mjs";
 import { conVigia } from "./scripts/lib/vigia-de-carga.mjs";
 import {
@@ -1334,6 +1335,11 @@ function trozoConNombre(id: string): string | undefined {
   return /\/src\/premios-vivos\/(?:catalogo|cual|dibujos|grilla|svg)\.ts$/.test(ruta) ? "premios" : undefined;
 }
 
+/** Las páginas salen sin la sangría de su HTML, que no se ve y pesa (`scripts/lib/sin-sangria.mjs`). Después de los que escriben la página y antes de la política. */
+function paginasSinSangria(): Plugin {
+  return { name: "tinkazo:sin-sangria", apply: "build", enforce: "post", transformIndexHtml: { order: "post", handler: (html) => sinSangria(html) } };
+}
+
 /** Si dos trozos se importan en círculo, uno arranca con cosas sin definir y nadie avisa (`scripts/lib/trozos-en-circulo.mjs`): el armado se frena. */
 function sinTrozosEnCirculo(): Plugin {
   return {
@@ -1378,6 +1384,7 @@ export default defineConfig({
     enlacesCortos(),
     direccionesConNombre(),
     avisoDeTrozosGrandes(),
+    paginasSinSangria(),
     politicaDeGuiones(),
     sinTrozosEnCirculo(),
   ],
