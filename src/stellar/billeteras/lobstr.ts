@@ -55,9 +55,12 @@ export class Lobstr extends BilleteraPropia {
     return r.publicKey;
   }
   protected async pedirFirma(xdr: string, _passphrase: string, _cuenta: string, justoAntesDeAbrir?: () => void): Promise<unknown> {
-    // En una pestaña nueva la cuenta vuelve sin el permiso: se pide otra vez.
-    if (!permiso()) await this.pedirCuenta();
     justoAntesDeAbrir?.();
+    // En una pestaña nueva la cuenta vuelve sin el permiso: se pide otra vez, y eso también abre algo. Después se vuelve a mirar.
+    if (!permiso()) {
+      await this.pedirCuenta();
+      justoAntesDeAbrir?.();
+    }
     return (await pedir("SIGN", { dataToSign: xdr, connectionKey: permiso(), signType: "transaction" })).signedData;
   }
 }

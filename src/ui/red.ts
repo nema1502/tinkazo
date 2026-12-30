@@ -86,6 +86,8 @@ export interface OpcionesDeSellado {
 let sellarFn: ((o: OpcionesDeSellado) => Promise<void>) | null = null;
 /** Para firmar no hace falta la persona: ni se aprueba a mano ni se abre una ventana aparte. Lo pone `main.ts`, con `sellarFn`. */
 let firmaSola: () => boolean = () => true;
+/** De la lista de ahora quedó un sello de la llave que no se sabe si entró. Lo pone `main.ts`, con `sellarFn`. */
+let selloEnDuda: () => boolean = () => false;
 
 /* ------------------------------------------------------------ el chequeo */
 
@@ -262,8 +264,10 @@ function conAvisoDeSaldo(medido: Diagnostico): Diagnostico {
  * Lo mismo, con la página quieta y la lista para sellar: sin internet la caja lo dice antes del toque y vuelve a probar sola. El toque no
  * pasa por acá: si se corta justo ahí, lo dice la línea del sello (`sello-sin-internet.ts`).
  */
-const antesDelToque = (medido: Diagnostico): Diagnostico =>
-  elSelloQuedoEnDuda && (medido.sinInternet || medido.sinSalida) ? { ...medido, nivel: "verde", caso: null, casos: [] } : conAvisoDeSaldo(medido.sinInternet ? sinInternetConLaCaja(medido) : medido);
+const antesDelToque = (medido: Diagnostico): Diagnostico => {
+  const d = elSelloQuedoEnDuda && (medido.sinInternet || medido.sinSalida) ? { ...medido, nivel: "verde" as const, caso: null, casos: [] } : conAvisoDeSaldo(medido.sinInternet ? sinInternetConLaCaja(medido) : medido);
+  return miraPorLaLlave() ? loDeLaRedParaLaLlave(d) : d;
+};
 
 /**
  * Desde el toque de Sellar hasta que termina no se pinta nada nuevo (docs/ux.md, principio 9). Desde el toque mismo, no desde
@@ -471,9 +475,15 @@ let elToqueVencio = false;
 /** Se dejó de esperar a internet con un sello que quizá salió: la línea de la tecla ya lo cuenta, y la caja del corte sería decirlo dos veces. */
 let elSelloQuedoEnDuda = false;
 export const callarElCorte = (): void => void (elSelloQuedoEnDuda = true);
-/** La persona apretó "Sellar la lista" y la red no dejó: si vuelve, se sigue con esa lista. `tocadoEn`: cuándo, si no fue recién. */
+/**
+ * El toque que espera a la red fue por el camino de hoy aunque el botón ya nombraba la llave: una lista de campaña, un sello del camino de hoy
+ * en duda, o Ahora no al preparar el aparato (`sellarConLlave` en `llave-sello.ts` devuelve null). Sigue por ese mismo camino.
+ */
+let porElCaminoDeHoy = false;
+/** La persona apretó "Sellar la lista" y la red no dejó: si vuelve, se sigue con esa lista. `tocadoEn`: cuándo, si no fue recién. Solo lo llama el camino de hoy. */
 function queriaSellar(tocadoEn = Date.now()): void {
   origen = "sellar";
+  porElCaminoDeHoy = enElCaminoDeLaLlave() && !esLaPropia();
   elToqueVencio = elSelloQuedoEnDuda = false;
   quisoSellarEn = tocadoEn;
   listaAlFrenar = listaDeAhora();
@@ -606,8 +616,10 @@ function frase(p: Panel, d: Diagnostico, modo: "panel" | "respuesta"): string {
   }
   return `${fraseDelCaso(p)}${p.aparte ? ` ${t(p.aparte)}` : ""}`;
 }
+/** Mientras el toque esperaba, el botón pasó a la llave: sellar con ella pide un desbloqueo, y eso pide otro toque. */
+const pasoALaLlave = (): boolean => enElCaminoDeLaLlave() && !porElCaminoDeHoy;
 /** Apenas la red vuelva se sella sin otro toque: con esa lista, dentro de lo que vale el toque, y si para firmar no hace falta la persona. */
-const vaASeguirSola = (): boolean => origen === "sellar" && siguePidiendoSellar() && firmaSola() && listaDeAhora() === listaAlFrenar;
+const vaASeguirSola = (): boolean => origen === "sellar" && siguePidiendoSellar() && firmaSola() && !pasoALaLlave() && listaDeAhora() === listaAlFrenar;
 /** La caja dice que sigue sola. Si deja de ser verdad, se vuelve a dibujar. */
 let diceQueSigue = false;
 
@@ -691,6 +703,8 @@ function pintar(): void {
   caja.append(linea);
   const fila = document.createElement("div");
   fila.className = "row red-sub";
+  /** Con la cuenta que sella con su llave, antes del toque: una frase, y Seguir sin sello al lado. En otra fila la caja crecía encima de la gente. */
+  const antesDeLaLlave = vista.tipo === "panel" && origen !== "sellar" && enElCaminoDeLaLlave();
 
   const sub = (a: AccionRed, clave?: string): void => {
     const b = document.createElement("button");
@@ -701,7 +715,7 @@ function pintar(): void {
     b.addEventListener("click", () => hacer(a));
     // Un orden incompleto, o un Amigo secreto donde alguien se puede regalar a sí mismo, tampoco se sigue sin sello.
     b.disabled = a === "seguir-sin-sello" && (ordenNoCabe() || !!amigoRepetidoEnElCuadro());
-    fila.append(b);
+    (antesDeLaLlave ? linea : fila).append(b);
   };
 
   let nivel: "verde" | "amarillo" | "rojo" = "amarillo";
@@ -772,9 +786,9 @@ function pintar(): void {
   if (fila.childElementCount) caja.append(fila);
   // El detalle técnico plegado: para quien tenga que contar qué pasó.
   // (en la pregunta de "¿Seguir igual?" sobra: compite con la decisión. Mientras espera para seguir sola, también. Y sin internet no hay
-  // nada que contar: era un segundo botón encima de la gente)
+  // nada que contar: era un segundo botón encima de la gente. Con la cuenta que sella con su llave, igual: antes del toque la caja es una frase)
   const deInternet = "p" in vista && (vista.p?.frase === "redSinInternet" || vista.p?.frase === "redInternetMudo");
-  if (!diceQueSigue && !deInternet && vista.tipo !== "sin-sello" && vista.tipo !== "confirmar" && nivel !== "verde") ponerDetalle(caja, registroParaCopiar(8) || "—");
+  if (!diceQueSigue && !deInternet && !antesDeLaLlave && vista.tipo !== "sin-sello" && vista.tipo !== "confirmar" && nivel !== "verde") ponerDetalle(caja, registroParaCopiar(8) || "—");
   aplicarAlBoton();
 }
 
@@ -830,13 +844,24 @@ async function contextoDe(d: Diagnostico): Promise<ContextoDelPanel> {
   return { red: network.name, insistio: vueltasCaidas >= VUELTAS_ANTES_DE_AVISAR, grifo: grifoDisponible(), saldoXlm, ...(reservaXlm !== undefined ? { reservaXlm } : {}), costoXlm: d.costoXlm ?? (network.name === "mainnet" ? 0.2 : 1), sinPagoPropio: redPrincipalConPollar(), cobroPorUso: cobroPorUso() };
 }
 
+/**
+ * La red no tiene nada que decir. Con la cuenta que sella con su llave la tecla la escribe `freeze.ts` (puede decir Preparar esta compu,
+ * Probar de nuevo o que va a pedir la huella): si la caja no estaba no se toca, y si estaba, la vuelve a escribir él.
+ */
+function sacarLaCaja(): void {
+  if (!enElCaminoDeLaLlave()) return ver({ tipo: "nada" });
+  if (vista.tipo === "nada") return;
+  ver({ tipo: "nada" });
+  if (!enElMomento()) document.dispatchEvent(new CustomEvent(AVISO_ALCANZAN));
+}
+
 /** Pone en pantalla lo que dice un diagnóstico y arma lo que sigue. */
 async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promise<Panel> {
   detenerReloj();
   // Con la cuenta que sella con su llave, la revisión de antes del toque solo dice lo que es de la red (que no contesta): lo demás
   // que mide es del camino de hoy (el patrocinio, el saldo de la cuenta), y esa caja no es de esta cuenta (#593). La de un toque,
   // que cuenta algo que la persona espera, se queda.
-  if (como === "panel" && origen !== "sellar" && enElCaminoDeLaLlave()) medido = loDeLaRedParaLaLlave(medido);
+  if (como === "panel" && miraPorLaLlave()) medido = loDeLaRedParaLaLlave(medido);
   const contexto = await contextoDe(medido);
   const deSiempre = panelDe(medido, contexto);
   const p = import.meta.env.VITE_PRECIO_EMPRESA === "1" ? sinPruebaEnUnEvento(deSiempre) : deSiempre;
@@ -847,7 +872,7 @@ async function mostrar(medido: Diagnostico, como: "panel" | "respuesta"): Promis
     decirQueNoSeCerro();
   }
   if (p.nivel === "verde" && como === "panel") {
-    ver({ tipo: "nada" });
+    sacarLaCaja();
     return p;
   }
   restan = d.conexionLenta || d.sinSalida ? REINTENTO_CON_LENTO_S : umbralesDe(network.name).comun.reintentarCadaS;
@@ -948,8 +973,8 @@ async function seguirConLoMedido(como: "automatico" | "manual", d: Diagnostico):
   if (p.nivel !== "rojo" && origen === "sellar" && sellarFn) {
     origen = "chequeo";
     // Si firmar necesita a la persona (aprobar a mano, o una ventana que el navegador solo abre con un toque), la tecla queda para que la
-    // toque: nada aparece solo frente a la sala. Quien tocó Probar ahora ya está ahí para aprobar.
-    if (como === "manual" ? seAbreEnVentana() : !firmaSola()) {
+    // toque: nada aparece solo frente a la sala. Quien tocó Probar ahora ya está ahí para aprobar. La llave pide el desbloqueo en Sortear.
+    if (pasoALaLlave() || (como === "manual" ? seAbreEnVentana() : !firmaSola())) {
       // Volvió sola: la caja se va, y sin esto nadie se enteraba de que la lista no se cerró.
       if (como === "automatico") {
         elToqueVencio = true;
@@ -958,7 +983,7 @@ async function seguirConLoMedido(como: "automatico" | "manual", d: Diagnostico):
       return;
     }
     // Si cambió la lista mientras se esperaba, la persona decide: no se sella otra a sus espaldas.
-    if (listaDeAhora() === listaAlFrenar) return void sellarFn({ saltarChequeo: true, tocadoEn: quisoSellarEn });
+    if (listaDeAhora() === listaAlFrenar) return void sellarFn({ saltarChequeo: true, tocadoEn: quisoSellarEn, ...(porElCaminoDeHoy ? { sinLlave: true } : {}) });
     if (!prometio) return;
     elToqueVencio = true;
     decirQueNoSeCerro();
@@ -1096,11 +1121,11 @@ export const hayAccionDeRed = (): boolean => alApretar !== null || vista.tipo ==
 /**
  * La caja la puso la revisión previa, sola, sin que nadie tocara Sellar la lista. Con el camino de la llave esa caja sobra y se va:
  * habla de la comisión del camino de hoy. La excepción es la de la red que no contesta (#593): esa le dice a la cuenta que sella con
- * su llave lo mismo que le dice la tecla, y se queda con ella. La que salió después de un toque (un sello que no entró, la red que
+ * su llave lo mismo que le dice la tecla, y se queda con ella, también en su pregunta de Seguir sin sello. La que salió después de un toque (un sello que no entró, la red que
  * no dejó) cuenta algo que la persona está esperando saber, y se queda con su acción.
  */
 export const cajaDeLaRevisionPrevia = (): boolean =>
-  hayAccionDeRed() && origen === "chequeo" && !(enElCaminoDeLaLlave() && vista.tipo === "panel" && vista.p.caso === "rpc-caido");
+  hayAccionDeRed() && origen === "chequeo" && !(enElCaminoDeLaLlave() && "p" in vista && vista.p?.caso === "rpc-caido" && !("d" in vista && vista.d.conexionLenta) && !selloEnDuda());
 
 /** `freeze.ts` está sellando de verdad: el botón es suyo. Al terminar sin sellar (un error), vuelve a pintarse. */
 export function marcarSellado(v: boolean): void {
@@ -1296,19 +1321,31 @@ const sellaConLaLlave = (): boolean => {
   return true;
 };
 
-/** La cuenta sella con su llave: la que el botón marca con su camino, o la sesión propia de Tinkazo (aunque lo de la llave no haya bajado). */
-const enElCaminoDeLaLlave = (): boolean => {
-  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return true;
+/** La sesión propia de Tinkazo: no tiene otra cuenta con qué firmar. */
+const esLaPropia = (): boolean => {
   if (!(import.meta.env.VITE_INGRESO_PROPIO === "1" || import.meta.env.VITE_INGRESO_PROPIO === "piloto")) return false;
   const s = currentSession();
   return s?.label === "Tinkazo" && s.address.startsWith("tk:");
 };
 
+/** La cuenta sella con su llave: la que el botón marca con su camino, o la sesión propia de Tinkazo (aunque lo de la llave no haya bajado). */
+const enElCaminoDeLaLlave = (): boolean => {
+  if ((import.meta.env.VITE_LLAVE === "1" || import.meta.env.VITE_LLAVE === "prueba") && sellaConLaLlave()) return true;
+  return esLaPropia();
+};
+
 /**
- * Lo que la revisión de la red le dice a la cuenta que sella con su llave: que la red no contesta (o anda lenta). Lo demás que mide
- * es del camino de hoy (el patrocinio, el saldo de la cuenta), y esa caja no es de esta cuenta.
+ * Lo que se mide es para la cuenta que sella con su llave. Un toque que fue por el camino de hoy, mientras la lista sea la misma, no: su caja
+ * cuenta algo que la persona espera saber, y la revisión de cada minuto no la borra con el problema todavía ahí.
  */
-const loDeLaRedParaLaLlave = (d: Diagnostico): Diagnostico => (d.caso === "rpc-caido" ? d : diagnosticoRoto(null));
+const miraPorLaLlave = (): boolean => enElCaminoDeLaLlave() && (origen !== "sellar" || listaDeAhora() !== listaAlFrenar);
+
+/**
+ * Lo que la revisión de la red le dice a la cuenta que sella con su llave: que la red no contesta. Si solo anda lenta (la red, o la conexión
+ * de la persona) se puede sellar igual, y la caja sobra: le sacaba Sortear. Lo demás que mide es del camino de hoy (el patrocinio, el saldo de la cuenta), y no es de esta cuenta. Con un sello de esta lista en duda, nada:
+ * la tecla ya lo cuenta y su toque pregunta por él. La caja sería un segundo aviso, y ofrecería Seguir sin sello con ese sello quizá adentro.
+ */
+const loDeLaRedParaLaLlave = (d: Diagnostico): Diagnostico => (d.caso === "rpc-caido" && d.nivel === "rojo" && !d.conexionLenta && !selloEnDuda() ? d : diagnosticoRoto(null));
 
 let pendiente: ReturnType<typeof setTimeout> | undefined;
 /** Algún llamado de los que se juntaron en el `pendiente` pidió medir aunque lo medido sea reciente: no se pierde. */
@@ -1397,7 +1434,7 @@ function vigilar(porPedido = true): void {
       }
       volvioLaRed();
       decirQueNoSeCerro();
-      if (vista.tipo === "panel") ver({ tipo: "nada" });
+      if (vista.tipo === "panel") sacarLaCaja();
       verdesSeguidos++;
       if (!vigilaPorPedido && verdesSeguidos >= VERDES_ANTES_DE_DESCANSAR && vigilando !== undefined) {
         clearInterval(vigilando);
@@ -1432,9 +1469,10 @@ async function preguntar(): Promise<void> {
 }
 
 /** Se llama una vez, con la herramienta ya armada. */
-export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>; firmaSola?: () => boolean }): void {
+export function iniciarRed(o: { sellar: (op: OpcionesDeSellado) => Promise<void>; firmaSola?: () => boolean; selloEnDuda?: () => boolean }): void {
   sellarFn = o.sellar;
   if (o.firmaSola) firmaSola = o.firmaSola;
+  if (o.selloEnDuda) selloEnDuda = o.selloEnDuda;
   document.getElementById("btn-red")?.addEventListener("click", () => void preguntar());
   // Cambió la cuenta: lo medido era de otra.
   let cuenta: string | null | undefined;

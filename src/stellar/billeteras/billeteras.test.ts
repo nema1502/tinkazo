@@ -158,6 +158,30 @@ describe.each(Object.keys(poner))("%s", (nombre) => {
     expect(ventanas.every((v) => v.closed)).toBe(true);
   });
 
+  it("mira el momento antes de abrirse, una sola vez, y si ya no es el momento no le pide nada a la persona", async () => {
+    const b = await traer(nombre);
+    await b.connect();
+    // Lo que la persona vería: una ventana, o el pedido de firma a su extensión.
+    const firmo = vi.fn();
+    if (w.xBullSDK) w.xBullSDK.signTransaction = firmo;
+    if (w.rabet) w.rabet.sign = firmo;
+    if (w.$onekey) w.$onekey.stellar.signTransaction = firmo;
+    const antes = [ventanas.length, pidioLobstr.length], frenado = new Error("frenado");
+    const mira = vi.fn(() => {
+      throw frenado;
+    });
+    expect(await b.signTransaction(armar(), { justoAntesDeAbrir: mira }).catch((x: unknown) => x)).toBe(frenado);
+    expect(mira).toHaveBeenCalledTimes(1);
+    expect([ventanas.length, pidioLobstr.length, firmo.mock.calls.length]).toEqual([...antes, 0]);
+  });
+
+  it("si es el momento, firma con una sola aprobación", async () => {
+    const b = await traer(nombre), xdr = armar(), mira = vi.fn();
+    await b.connect();
+    expect((await b.signTransaction(xdr, { justoAntesDeAbrir: mira })).signedTxXdr).toBe(firmar(xdr));
+    expect(mira).toHaveBeenCalledTimes(1);
+  });
+
   it("si la persona dice que no, se entiende como un no: al entrar y al firmar", async () => {
     const b = await traer(nombre), { errorKey } = await import("../errores");
     hace = "no-acepta";
@@ -376,15 +400,19 @@ describe("LOBSTR", () => {
     expect(pidioLobstr.map((m) => m.type)).toEqual(["REQUEST_ACCESS", "SIGN"]);
   });
 
-  it("el gancho de antes de abrir corre después de pedir el permiso y antes de firmar", async () => {
+  it.each([
+    [1, []],
+    [2, ["REQUEST_ACCESS"]],
+  ])("sin el permiso mira el momento antes de pedirlo y otra vez antes de la firma: si frena en la mirada %i, pidió %j", async (cual, pidio) => {
     const b = await traer("LOBSTR");
     await b.connect();
     sessionStorage.clear();
     pidioLobstr.length = 0;
     const frenado = new Error("frenado");
-    const e = await b.signTransaction(armar(), { justoAntesDeAbrir: () => { throw frenado; } }).catch((x: unknown) => x);
+    let miradas = 0;
+    const e = await b.signTransaction(armar(), { justoAntesDeAbrir: () => { if (++miradas === cual) throw frenado; } }).catch((x: unknown) => x);
     expect(e).toBe(frenado);
-    expect(pidioLobstr.map((m) => m.type)).toEqual(["REQUEST_ACCESS"]);
+    expect(pidioLobstr.map((m) => m.type)).toEqual(pidio);
   });
 });
 

@@ -10,7 +10,7 @@ import { SAMPLE, app, cantidadDeLaDemo, currentPace, motorNuevo, nombresDeEjempl
 import { soundLabel, toggleSound, unlockAudioOnGesture } from "./sound";
 import { bindParticipants, faltaDecirQuienesYaGanaron, guardarBorrador, loadSample, parseNames, recuperarLaPisada, renderNames, reponerBorrador, setList } from "./ui/participants";
 import { pintarRitmos } from "./ui/duracion";
-import { GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, firmaSola, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
+import { algoDeLaListaSinResolver, GAME_BUTTONS, cambiarJuego, copyRules, copyRulesPre, elegirJuego, elegirJuegoSinMas, firmaSola, freeze, premiosElegidos, queHariaElSello, refreshFreezeLabel, refrescarRecomendacion, secondsToRound, setGame, soltarElElegido } from "./ui/freeze";
 import { avisarCambioConQr } from "./ui/espectadores-de-la-sala";
 import { faltaResponderLasComas } from "./ui/pregunta-comas";
 import { initSiguiente } from "./ui/siguiente";
@@ -350,7 +350,7 @@ if (equiposActivo()) {
 }
 initStand(haySalaGuardada);
 // La red a la vista antes de sellar: "¿La red está bien?" y el aviso cuando algo anda mal.
-iniciarRed({ sellar: (op) => freeze(op), firmaSola });
+iniciarRed({ sellar: (op) => freeze(op), firmaSola, selloEnDuda: algoDeLaListaSinResolver });
 // Lo que le queda a la cuenta con el patrocinio, junto a "Sellar la lista". Sin el servicio configurado no hace nada.
 iniciarCupo();
 // El campo del cupón pertenece a Oficial: al arrancar en Prueba se olvida un pedido que no se llegó a usar.

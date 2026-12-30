@@ -221,7 +221,7 @@ export interface LlaveDeLaPagina {
    * `sinAvisar`: la tecla se tocó sin que avisara la huella, porque el permiso por horas alcanzaba (issue 850). Si ya no alcanza, contesta
    * `otro-toque` sin pedir nada.
    */
-  tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar?: boolean): Promise<ResultadoDelToque> | null;
+  tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar?: boolean, soloPreguntar?: boolean): Promise<ResultadoDelToque> | null;
   /** Sigue un toque hasta su número del sorteo (o su fallo), con la red de la página. */
   seguirSello(r: ResultadoDelToque, lista: ListaParaSellar & { huellaHex: string }, resolver: ResolverDelSello): Promise<DesenlaceDelSello>;
   /** Abre la parte del aparato: P0a y lo que sigue. */
@@ -793,7 +793,7 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
     return preparado !== null && volvioALaVista !== null && ahora() - volvioALaVista < graciaAlVolverMs ? "listo" : "revisando";
   }
 
-  function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar = false): Promise<ResultadoDelToque> | null {
+  function tocarSellar(lista: ListaParaSellar & { huellaHex: string; premio?: string }, alDesbloquear: () => void, alPreguntar?: () => void, alPedirDesbloqueo?: () => void, sinAvisar = false, soloPreguntar = false): Promise<ResultadoDelToque> | null {
     // Un sorteo, un contrato (issue 763): esta llave sella la v2. Para la lista de una tanda de la v3 no se pide el desbloqueo. Se
     // contesta que no se selló, y no con un rechazo: quien llama lo leería como un sello que no se sabe si salió.
     if (esLaTandaDeLaPantalla({ huella: lista.huellaHex })) return Promise.resolve({ tipo: "no-se-comprobo", motivo: "de-un-evento" });
@@ -812,7 +812,8 @@ export function crearLlaveDeLaPagina(ctx: ContextoDeLaLlave, o: OpcionesDeLaLlav
       alPreguntar?.();
       return Promise.resolve({ tipo: "incierto", sello: selloVacio(cuenta?.cuenta ?? "") });
     }
-    if (!cuenta) return null;
+    // Nadie tocó nada (volvió internet): sin un sello por el que preguntar, no se pide el desbloqueo.
+    if (!cuenta || soloPreguntar) return null;
     // Una alteración probada no se firma: F5b, sin pedir nada.
     if (alterada !== null) return Promise.resolve({ tipo: "rechazado", motivo: "cuenta-alterada", salida: "otra-forma", sello: selloVacio(cuenta.cuenta) });
     // Una lectura vieja es como ninguna: se revisa de nuevo (y pasado el tope, F3).

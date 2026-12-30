@@ -28,6 +28,8 @@ export interface TxArmada {
   readonly simulationData: unknown;
   readonly built?: { fee?: string | number; hash(): ArrayLike<number>; timeBounds?: { maxTime?: string | number } };
   readonly signed?: { hash(): ArrayLike<number>; timeBounds?: { maxTime?: string | number } };
+  /** Con qué se armó: la cuenta que tiene que firmarla. */
+  readonly options?: { publicKey?: string | undefined };
   sign(opts?: unknown): Promise<void>;
 }
 
@@ -186,12 +188,15 @@ export async function firmarYConfirmar(
       // esperas, justo antes de abrir la ventana. Si ya aprobó con su ventana abierta, no se vuelve a frenar acá.
       const { activeWallet } = await import("../stellar/wallet");
       const wallet = activeWallet();
-      if (wallet) {
+      const cuenta = tx.options?.publicKey;
+      if (wallet && (cuenta === undefined || wallet.address === cuenta)) {
         await tx.sign({
           signTransaction: (xdr: string, opts?: { networkPassphrase?: string; address?: string }) =>
             wallet.signTransaction(xdr, { ...opts, justoAntesDeAbrir }),
         });
       } else {
+        // La cuenta cambió después de armarla: firma la que la armó, como siempre, y el momento se mira acá, que es lo último que se puede.
+        justoAntesDeAbrir();
         await tx.sign();
       }
     } else {
