@@ -111,15 +111,17 @@ describe("la cinta de versión nueva, adentro de la cabecera fija", () => {
 });
 
 describe("la caja de la red en la pantalla del mundo", () => {
-  it("no se estira sobre la gente ni pasa por encima del juego, y en el celular más angosto el texto y el botón usan todo su ancho", () => {
+  it("no se estira sobre la gente ni pasa por encima del juego, en el celular usa todo el ancho, y en el más angosto también el texto y el botón", () => {
     document.body.dataset.mundoVivo = "";
     const caja = poner('<main><section id="sec-participants" class="mu-hoja"><div id="momento-mesa"><aside class="red-estado rojo" data-este><p class="red-frase"><span class="red-ico"></span>x</p><div class="row red-sub"><button class="ghost mini">No</button></div></aside></div></section></main>');
     const hojas = ["src/styles.css", "src/ui/mundo/mundo.css"], ico = caja.querySelector(".red-ico") as Element, no = caja.querySelector("button") as Element;
     for (const pantalla of [{ ancho: 320, alto: 568 }, CELULAR]) {
       const de = cascada(hojas, pantalla), angosto = pantalla !== CELULAR;
-      expect([de(caja, "margin-left", "margin"), de(caja, "z-index") ?? ""]).toEqual([angosto ? "-102px" : "8px 0", ""]);
+      expect([de(caja, "margin-left", "margin"), de(caja, "z-index") ?? ""]).toEqual(["-102px", ""]);
       expect([de(ico, "display") === "none", de(no, "width") === "100%"]).toEqual([angosto, angosto]);
     }
+    // En la compu no hay nada que ganar: queda del ancho de la tecla.
+    expect(cascada(hojas, COMPU)(caja, "margin-left", "margin")).toBe("8px 0");
   });
 
   it("en el celular, No sortear ahora y Seguir sin sello van uno al lado del otro: apilados tapaban a la gente", () => {
@@ -158,9 +160,9 @@ describe("la caja de la red en la pantalla del mundo", () => {
     for (const pantalla of [CELULAR, COMPU]) {
       const de = cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], pantalla);
       expect([de(frase, "display"), de(frase, "align-items"), px(de(boton, "min-height")), de(ico, "display") === "none"]).toEqual(["flex", "center", 48, pantalla === CELULAR]);
-      expect(de(frase.parentElement as Element, "margin-left")).not.toBe("-102px");
+      // En el celular usa también el ancho de al lado: si no, el botón bajaba y la caja volvía a tapar a la gente.
+      expect(de(frase.parentElement as Element, "margin-left") === "-102px").toBe(pantalla === CELULAR);
     }
-    // En el más angosto usa también el ancho de al lado: si no, el botón bajaba y la caja volvía a tapar a la gente.
     expect(cascada(["src/styles.css", "src/avisos-de-la-herramienta.css", "src/ui/mundo/mundo.css"], { ancho: 320, alto: 568 })(frase.parentElement as Element, "margin-left")).toBe("-102px");
   });
 

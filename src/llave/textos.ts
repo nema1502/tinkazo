@@ -126,6 +126,8 @@ const ES = {
   llF3InciertoLinea: "Esperá un momento y probá de nuevo. No vamos a sellar dos veces.",
   // Cuando se sabe cuánto falta para poder saberlo (la hora límite de la ronda de ese sello todavía no pasó).
   llF3InciertoFalta: "En {tiempo} vamos a poder saberlo. Probá de nuevo entonces. No vamos a sellar dos veces.",
+  // Se esperaba a internet para seguir sola, y ya no: pasaron los dos minutos del toque, o la persona lo dejó.
+  llNoSigoSolo: "No sabemos si se selló y ya no sigo solo: con internet, probá de nuevo.",
   llTiempoSegundos: "unos segundos",
   llTiempoUnMinuto: "un minuto",
   llTiempoMinutos: "{n} minutos",
@@ -322,6 +324,7 @@ const EN: Record<keyof typeof ES, string> = {
   llF3InciertoTitulo: "We don't know yet if it was sealed",
   llF3InciertoLinea: "Wait a moment and try again. We won't seal it twice.",
   llF3InciertoFalta: "We'll be able to know in {tiempo}. Try again then. We won't seal it twice.",
+  llNoSigoSolo: "We don't know if it was sealed and I won't carry on by myself: try again once you're online.",
   llTiempoSegundos: "a few seconds",
   llTiempoUnMinuto: "a minute",
   llTiempoMinutos: "{n} minutes",

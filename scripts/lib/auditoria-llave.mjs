@@ -169,9 +169,12 @@ function crearMundo() {
    * siempre (que no dice la hora: el sitio no puede saber nada por la red).
    */
   async function rpc(cuerpo) {
+    const pedido = JSON.parse(cuerpo);
+    const resultado = (r) => ({ estado: 200, cuerpo: JSON.stringify({ jsonrpc: "2.0", id: pedido.id ?? 1, result: r }), tipo: "application/json" });
+    // Lo que mira la revisión de la red antes del toque: sin esto la red figura caída, y la caja toma la tecla (issue 593).
+    if (pedido.method === "getNetwork") return resultado({ passphrase: "Test SDF Network ; September 2015", protocolVersion: 30 });
+    if (pedido.method === "getFeeStats") return resultado({ sorobanInclusionFee: { p90: "100" } });
     if (opciones.red === "sin-el-sello") {
-      const pedido = JSON.parse(cuerpo);
-      const resultado = (r) => ({ estado: 200, cuerpo: JSON.stringify({ jsonrpc: "2.0", id: pedido.id ?? 1, result: r }), tipo: "application/json" });
       if (pedido.method === "getLatestLedger") return resultado({ sequence: red.ultimoLedger, protocolVersion: 30, closeTime: String(Math.floor(Date.now() / 1000) + 3600) });
       const claves = pedido.method === "getLedgerEntries" ? pedido.params?.keys ?? [] : [];
       if (claves.length === 1 && esLaInstanciaDelSorteo(claves[0])) return resultado({ entries: [{ key: claves[0], xdr: instanciaSinSorteos(), lastModifiedLedgerSeq: red.ultimoLedger - 10, liveUntilLedgerSeq: red.ultimoLedger + 100_000 }], latestLedger: red.ultimoLedger });

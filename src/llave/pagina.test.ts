@@ -939,6 +939,18 @@ describe("el sello con la llave y sus finales", () => {
     expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(1);
   });
 
+  it("un pedido que solo pregunta, sin nada en duda, no pide el desbloqueo ni manda nada: nadie tocó", async () => {
+    const m = mundo();
+    await hastaP3(m);
+    await calma(100);
+    expect(m.lp.estadoDelBoton()).toBe("listo");
+    const gets = m.enElPedido.filter((p) => p.que === "get").length;
+    expect(m.lp.tocarSellar(LISTA, () => undefined, undefined, undefined, undefined, true)).toBeNull();
+    await calma(20);
+    expect(m.enElPedido.filter((p) => p.que === "get")).toHaveLength(gets);
+    expect(m.pedidos.filter((p) => p.ruta === "sellar")).toHaveLength(0);
+  });
+
   it("ajeno con el número que leyó el portero: queda sellada con ese número; sin número y sin encontrarlo, pudo quedar", async () => {
     const con = await sellado({ guion: { sellar: ["ajeno-con-numero"] } });
     expect(con.fin).toMatchObject({ tipo: "sellado", raffleId: 9n });

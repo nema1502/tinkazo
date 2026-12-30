@@ -22,6 +22,7 @@ import { revisarAparato, type Aparato } from "../llave/dispositivo";
 import { lineaDeLaEspera } from "../llave/espera";
 import { rpDeLaLlave } from "../llave/rp";
 import type { AccionesDeLaPagina, DatosDeLaPagina, LlaveDeLaPagina } from "../llave/pagina";
+import { ID_DE_LA_LINEA } from "./sello-sin-internet";
 import { bytesToHex } from "../protocol/quicknet";
 import { listHash } from "../protocol/canonical";
 import { esListaDeCampana, listaCambiadaDeLaCampana } from "../campana/en-curso";
@@ -42,7 +43,7 @@ import { laMesaManda } from "./momentos/en-la-mesa";
 import { abrirDialogo, botonPrincipal } from "./dialogo";
 import { claveDeLoQueFalta, textoDeLaTecla } from "./boton-de-sellar";
 import { cerrarSesion, claveDeSellar, currentSession } from "./wallet-ui";
-import { listaBloqueada, parseNames } from "./participants";
+import { cerrarLista, listaBloqueada, parseNames } from "./participants";
 import { amigoRepetido, ordenNoCabe } from "./turnos";
 import { contar } from "../participaciones";
 import { modesVisible } from "../modos/bandera";
@@ -93,6 +94,11 @@ export interface PaginaDelSello {
   alQuedarSellada(d: { names: string[]; hash: string; prize: string; numWinners: number; round: number; ts: number; raffleId: bigint; sealTx?: string; cuenta?: string; quien?: string; soloAnotar?: boolean }): void;
   /** Esta lista quedó sellada en otra pestaña y sin sortear: la página la retoma como Mis sorteos (`resumeFrozen`). */
   retomarSellada(e: SelladaEnMisSorteos): void;
+  /**
+   * No se sabe si el sello entró: si internet se había cortado, la página espera a que vuelva y pregunta sola. Con un sí, la pantalla del
+   * fallo no sale: taparía a la gente con un Probar de nuevo que todavía no puede hacer nada. Mientras contesta, el toque sigue en curso.
+   */
+  esperaInternet?: () => Promise<boolean>;
 }
 
 /** Un sorteo de Mis sorteos con su lista, lo que hace falta para retomarlo. */
@@ -1049,11 +1055,19 @@ export function pintarElBoton(btn: HTMLButtonElement): void {
   // mientras tanto lo resolvió otra pestaña: el toque mira Mis sorteos antes de sellar (`sellarConLlave`), y la lista sigue
   // cerrada hasta ese toque. Nunca un botón apagado con la lista cerrada.
   if (lp && estadoSinResolver) {
-    if (currentSession() && bytesToHex(listHash(parseNames())) === estadoSinResolver.huella) {
+    const { huella, quien } = estadoSinResolver;
+    const esEsta = bytesToHex(listHash(parseNames())) === huella;
+    if (esEsta && persona() === quien) {
       pintarSinResolver(btn, lp, estadoSinResolver);
       return;
     }
     estadoSinResolver = null;
+    // Era de otra persona (salió, o entró otra): a quien está ahora no le quedan ni su línea ni su lista cerrada. El sello guardado sigue
+    // siendo de quien lo pidió, y su toque pregunta por él.
+    if (esEsta) {
+      hideTxStatus("seal-status");
+      cerrarLista(false);
+    }
   }
   if (lp && btn.dataset.llaveCamino === "llave" && lp.estadoDelBoton() === "revisando") pintarRevisando(btn, lp);
   else if (cuponEnCamino) pintarRevisando(btn, lp);
@@ -1433,8 +1447,10 @@ function esperarMisSorteos(intento: IntentoSinResolver, names: string[], p: Pagi
 /**
  * El clic de Sellar la lista con la llave. Sincrónico hasta pedir el desbloqueo: lo llama `freeze` antes de la pantalla
  * completa y antes de cualquier espera. Devuelve null si sigue el camino de hoy, o la promesa de lo que hizo la llave.
+ * `soloPreguntar`: volvió internet y nadie tocó nada. Pregunta por el sello que quedó en duda, y si ya no hay ninguno devuelve null: sin
+ * un toque nunca pide el desbloqueo ni firma.
  */
-export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSello): Promise<"sin-resolver" | void> | null {
+export function sellarConLlave(opciones: { sinLlave?: boolean; soloPreguntar?: boolean }, p: PaginaDelSello): Promise<void> | null {
   // Desde cuándo espera este toque, si viene de otra espera (`seguirElMismoToque`): ninguna espera pasa del tope de todo el toque.
   const desde = desdeDelToque();
   const datos = datosDeLaPagina();
@@ -1448,7 +1464,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
   const sinResolver = hayAlgoSinResolver(datos.redDeLaPagina, huellaHex, Date.now(), almacenDelNavegador(), pestanaGuardada(almacenDeLaPestana()), persona());
   // Esta página quedó con un "no se sabe" de esta lista y ya no queda nada sin resolver: lo resolvió otra pestaña (la que la
   // estaba firmando, o la que preguntó por el sello guardado). Si Mis sorteos dice que se selló, no se sella otra vez.
-  if (!sinResolver && estadoSinResolver && estadoSinResolver.huella === huellaHex) {
+  if (!sinResolver && estadoSinResolver && estadoSinResolver.huella === huellaHex && estadoSinResolver.quien === persona()) {
     const intento = estadoSinResolver;
     // Sin Mis sorteos todavía no se sabe si la otra pestaña la selló: se espera a que baje antes de reabrir la lista y firmar.
     if (!historia) {
@@ -1460,7 +1476,7 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     p.cerrarLista(false);
   }
   if (!sinResolver) estadoSinResolver = null;
-  if (opciones.sinLlave && !sinResolver) return null;
+  if ((opciones.sinLlave || opciones.soloPreguntar) && !sinResolver) return null;
   // Quien entró con Google y todavía no se sabe si se le ofrece preparar el aparato (las lecturas de fondo no volvieron): el toque
   // espera, con tope. Si se fuera callado a la cuenta del proveedor, después de ese sello ya no se le ofrecería nunca.
   // Con el ingreso propio el toque no espera para decidir si ofrecer algo: nunca ofrece nada (`src/ingreso/momento.ts`).
@@ -1599,7 +1615,9 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
     // no lo gasta en Chrome (medido).
     () => p.pedirLaGrande(true),
     sinAvisar,
+    opciones.soloPreguntar,
   );
+  if (!toque && opciones.soloPreguntar) return null;
   if (!toque) {
     // Lo que quedaba sin resolver se resolvió entre la lectura y el toque: el toque siguiente sigue su camino.
     if (sinResolver && camino !== "llave") return null;
@@ -1639,14 +1657,24 @@ export function sellarConLlave(opciones: { sinLlave?: boolean }, p: PaginaDelSel
 let estadoSinResolver: IntentoSinResolver | null = null;
 
 /**
- * Lo que quedó sin resolver en esta página: la lista, el fallo, desde cuándo y, en F3-incierto, hasta cuándo ese sello todavía
- * puede entrar (para decir cuánto falta para poder saberlo).
+ * La página esperaba a internet para seguir sola, y ya no lo va a hacer (pasó lo que vale el toque, o la persona lo dejó): la línea lo dice,
+ * también cuando la tecla se vuelve a pintar.
+ */
+export function yaNoSigueSola(): void {
+  if (estadoSinResolver) estadoSinResolver.noSigue = true;
+}
+
+/**
+ * Lo que quedó sin resolver en esta página: la lista, de quién es, el fallo, desde cuándo y, en F3-incierto, hasta cuándo ese sello
+ * todavía puede entrar (para decir cuánto falta para poder saberlo). `noSigue`: ver `yaNoSigueSola`.
  */
 interface IntentoSinResolver {
   huella: string;
+  quien: string | null;
   fallo: "F3-incierto" | "ajeno";
   desde: number;
   hasta?: number;
+  noSigue?: boolean;
 }
 
 /**
@@ -1692,7 +1720,7 @@ function resueltaEnOtraPestana(intento: IntentoSinResolver, names: string[], p: 
 }
 
 /** El botón de sellar con la lista sin resolver: encendido, Probar de nuevo y la línea de qué pasó (con cuánto falta, si se sabe). */
-function pintarSinResolver(btn: HTMLButtonElement, lp: LlaveDeLaPagina, e: { fallo: "F3-incierto" | "ajeno"; hasta?: number }): void {
+function pintarSinResolver(btn: HTMLButtonElement, lp: LlaveDeLaPagina, e: Pick<IntentoSinResolver, "fallo" | "hasta" | "noSigue">): void {
   delete btn.dataset.llave;
   delete btn.dataset.i;
   btn.disabled = false;
@@ -1701,7 +1729,7 @@ function pintarSinResolver(btn: HTMLButtonElement, lp: LlaveDeLaPagina, e: { fal
   if (estado) {
     estado.style.display = "block";
     estado.className = "txstatus";
-    estado.textContent = lp.lineaSinResolver(e.fallo, e.hasta);
+    estado.textContent = e.noSigue ? lp.texto("llNoSigoSolo") : lp.lineaSinResolver(e.fallo, e.hasta);
   }
   // Ese toque solo pregunta por el sello que pudo salir: la tecla deja de nombrar la huella.
   avisarQuePideLaHuella(btn);
@@ -1787,11 +1815,15 @@ export const TARDA_EN_REVISAR_MS = 12_000;
 
 /**
  * La red todavía no dijo si la lista quedó sellada: en el mismo lugar, la línea que ya se usa cuando grabar tarda. Solo encima de
- * Revisando si quedó grabado: si la tecla ya dice otra cosa, es más nueva. La línea del lector de pantalla dice lo mismo.
+ * Revisando si quedó grabado: si la tecla ya dice otra cosa, es más nueva. La línea del lector de pantalla dice lo mismo. Sin internet no:
+ * la línea del corte ya dice por qué tarda, y serían dos avisos (y una tecla del doble de alto) encima de la gente. Si el corte llega
+ * después, la tecla vuelve a lo de antes, y cuando internet vuelve lo dice otra vez.
  */
 function decirQueTarda(btn: HTMLButtonElement, lp: LlaveDeLaPagina): void {
-  if (btn.textContent !== stepLabel("verifying")) return;
-  btn.textContent = lp.texto("llGrabarTarda");
+  const dos = [stepLabel("verifying"), lp.texto("llGrabarTarda")];
+  const dice = dos[document.getElementById(ID_DE_LA_LINEA) ? 0 : 1] as string;
+  if (btn.textContent === dice || !dos.includes(btn.textContent ?? "")) return;
+  btn.textContent = dice;
   const linea = document.querySelector("#seal-status.es-paso");
   if (linea) linea.textContent = btn.textContent;
 }
@@ -1810,20 +1842,32 @@ async function seguir(
   soloPregunta: boolean,
   quien: string | null,
   reloj: ReturnType<typeof medirSello> | undefined,
-): Promise<"sin-resolver" | void> {
+): Promise<void> {
   let fin: Awaited<ReturnType<LlaveDeLaPagina["seguirSello"]>>;
   let tarda: ReturnType<typeof setTimeout> | undefined;
+  /** Desde que tarda, se mira cada segundo: el corte de internet puede venir o irse después. */
+  const mirarSiTarda = (): void => {
+    decirQueTarda(btn, lp);
+    tarda = setTimeout(mirarSiTarda, 1_000);
+  };
+  /** Mientras tanto entró otra persona a esta página. */
+  const esDeOtra = (): boolean => quien !== null && persona() !== null && persona() !== quien;
+  let espera = false;
   try {
-    const r = await toque;
-    fin = await lp.seguirSello(r, lista, (intento) => {
-      clearTimeout(tarda);
-      acompanarLaHuella(null);
-      tarda = setTimeout(() => decirQueTarda(btn, lp), TARDA_EN_REVISAR_MS);
-      return resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step)));
-    });
-  } catch {
-    // Algo que no se esperaba después de pedir el desbloqueo: no se sabe si salió. El pendiente guardado pregunta la próxima vez.
-    fin = { tipo: "fallo", fallo: "F3-incierto" };
+    fin = await toque
+      .then((r) =>
+        lp.seguirSello(r, lista, (intento) => {
+          clearTimeout(tarda);
+          acompanarLaHuella(null);
+          tarda = setTimeout(mirarSiTarda, TARDA_EN_REVISAR_MS);
+          return resolverSelloEnLaRed(intento, (step) => (btn.textContent = stepLabel(step)));
+        }),
+      )
+      // Algo que no se esperaba después de pedir el desbloqueo: no se sabe si salió. El pendiente guardado pregunta la próxima vez.
+      .catch(() => ({ tipo: "fallo" as const, fallo: "F3-incierto" as const }));
+    // En duda, la página puede esperar a internet y seguir sola. Hasta que conteste, el toque sigue en curso: la tecla no dice Probar de
+    // nuevo, que todavía no haría nada, y la pantalla completa no se suelta, que para volver a pedirla haría falta otro toque.
+    if (fin.tipo === "fallo" && fin.fallo === "F3-incierto" && !esDeOtra()) espera = (await p.esperaInternet?.()) === true;
   } finally {
     // Termine como termine: lo que la tecla diga después no se pisa.
     clearTimeout(tarda);
@@ -1832,7 +1876,6 @@ async function seguir(
   }
   // Mientras se mandaba, en esta página entró otra persona: lo que pasó con ese sello no se le muestra ni le cierra la lista. Si quedó
   // sellada, queda anotada en Mis sorteos de quien la selló. Si no se sabe, el sello guardado es suyo y lo sigue cuando vuelva.
-  const ahoraEs = persona();
   if (import.meta.env.VITE_MEDIR_SELLO === "1" && reloj) {
     const duda = fin.tipo === "fallo" && (fin.fallo === "F3-incierto" || fin.fallo === "ajeno");
     try {
@@ -1840,7 +1883,7 @@ async function seguir(
       performance.mark("tinkazo:sello", { detail: reloj.fin(soloPregunta, duda, fin.tipo === "sellado") });
     } catch { /* Sin User Timing, el sello sigue igual. */ }
   }
-  const deOtra = quien !== null && ahoraEs !== null && ahoraEs !== quien;
+  const deOtra = esDeOtra();
   if (deOtra) {
     estadoSinResolver = null;
     p.marcarMandando(false);
@@ -1877,9 +1920,12 @@ async function seguir(
   }
   if (deOtra) return;
   // No quedó sellada (o no se sabe): el botón vuelve, y la lista se reabre solo si se sabe que no se selló.
-  p.marcarMandando(false);
-  p.marcarSellado(false);
-  p.soltarLoPedido();
+  // Si la página espera a internet, el toque no terminó: no se suelta nada.
+  if (!espera) {
+    p.marcarMandando(false);
+    p.marcarSellado(false);
+    p.soltarLoPedido();
+  }
   hideTxStatus("seal-status");
   btn.disabled = false;
   btn.dataset.i = claveDeSellar();
@@ -1905,9 +1951,10 @@ async function seguir(
     const deEste = persona() === quien ? lp.cuentaDeEsteAparato() : null;
     if (deEste) anotarMisCuentas(network.name === "mainnet" ? "mainnet" : "testnet", quien, [deEste.cuenta], almacenDelNavegador());
     // La lista sigue cerrada hasta saber en qué quedó, pero el botón no se apaga: pregunta por la ruta 9 (y si no contesta, la red).
-    estadoSinResolver = { huella: lista.huellaHex, fallo: fin.fallo, desde: Date.now(), ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}) };
+    estadoSinResolver = { huella: lista.huellaHex, quien, fallo: fin.fallo, desde: Date.now(), ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}) };
     p.cerrarLista(true);
     pintarSinResolver(btn, lp, estadoSinResolver);
+    if (espera) return;
   } else {
     estadoSinResolver = null;
     p.cerrarLista(false);
@@ -1931,7 +1978,6 @@ async function seguir(
     else hacerDeLaTecla("releer");
   }
   lp.mostrarFallo(fin.fallo, acciones, { ...(fin.hasta !== undefined ? { hasta: fin.hasta } : {}), ...(fin.regalo ? { regalo: fin.regalo } : {}) });
-  return fin.fallo === "F3-incierto" || fin.fallo === "ajeno" ? "sin-resolver" : undefined;
 }
 
 /**

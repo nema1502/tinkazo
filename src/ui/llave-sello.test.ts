@@ -12,6 +12,9 @@ import { lineaDelIncierto } from "../llave/vista";
  */
 
 const h = vi.hoisted(() => ({
+  /** Si la lista quedó cerrada, y cuántas veces se sacó la línea de la tecla. */
+  cerrada: false,
+  lineaAfuera: 0,
   nombres: ["Ana", "Beto"] as string[],
   cargar: (() => new Promise(() => undefined)) as () => Promise<unknown>,
   lp: null as unknown,
@@ -82,7 +85,7 @@ vi.mock("../contar", () => ({
   errorContable: (c: string) => c,
 }));
 vi.mock("../ensayo-modo", () => ({ sinGrabar: () => false }));
-vi.mock("./anchor", () => ({ hideTxStatus: () => undefined, resolverSelloEnLaRed: (_i: unknown, paso?: (p: string) => void) => h.resolver(paso), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
+vi.mock("./anchor", () => ({ hideTxStatus: () => void h.lineaAfuera++, resolverSelloEnLaRed: (_i: unknown, paso?: (p: string) => void) => h.resolver(paso), showTxStatus: () => undefined, stepLabel: (paso: string) => paso }));
 vi.mock("./cuenta-abierta", () => ({ viaDe: () => "google" }));
 vi.mock("./modo-ui", () => ({
   pasarAModo: () => undefined,
@@ -93,7 +96,7 @@ vi.mock("./modo-ui", () => ({
   marcarPrimerOficial: () => localStorage.setItem("tinkazo.oficial.confirmado", "1"),
 }));
 vi.mock("./wallet-ui", () => ({ cerrarSesion: () => undefined, claveDeSellar: () => "freeze", currentSession: () => ({ address: h.quien, label: h.etiqueta }) }));
-vi.mock("./participants", () => ({ listaBloqueada: () => false, parseNames: () => h.nombres }));
+vi.mock("./participants", () => ({ cerrarLista: (v: boolean) => void (h.cerrada = v), listaBloqueada: () => false, parseNames: () => h.nombres }));
 vi.mock("./turnos", () => ({ amigoRepetido: () => null, ordenNoCabe: () => false }));
 vi.mock("../modos/bandera", () => ({ modesVisible: () => false }));
 /** Cómo baja Mis sorteos. Lo cambia una prueba, y siempre se registra la misma fábrica: ver `bajaAsi` en `freeze-llave.test.ts`. */
@@ -220,6 +223,8 @@ beforeEach(() => {
   h.pendienteDeHoy = false;
   h.contados = [];
   h.quien = "GAAA";
+  h.cerrada = false;
+  h.lineaAfuera = 0;
   h.aparato = async () => ({ enApp: false, puedeSellar: true, tipo: "celular" });
   h.adelantos = 0;
   h.pedidosDeLoComprado = 0;
@@ -1166,6 +1171,30 @@ describe("el botón de sellar con la llave, vuelta 3 de la revisión", () => {
       expect(boton().disabled).toBe(false);
     });
 
+    it("sin internet no lo dice: la línea del corte ya cuenta por qué, y serían dos avisos", async () => {
+      const { m, fin, contestar } = await preguntando();
+      document.body.insertAdjacentHTML("beforeend", '<p id="sello-sin-internet">No tenés internet.</p>');
+      await vi.advanceTimersByTimeAsync(m.TARDA_EN_REVISAR_MS + 20);
+      expect(boton().textContent).toBe("verifying");
+      document.getElementById("sello-sin-internet")?.remove();
+      contestar({ estado: "no-entro" });
+      await fin;
+    });
+
+    it("si internet se corta después de decirlo, la tecla vuelve a lo de antes, y lo dice otra vez cuando vuelve", async () => {
+      const { m, fin, contestar } = await preguntando();
+      await vi.advanceTimersByTimeAsync(m.TARDA_EN_REVISAR_MS + 20);
+      expect(boton().textContent).toBe(tarda);
+      document.body.insertAdjacentHTML("beforeend", '<p id="sello-sin-internet">No tenés internet.</p>');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(boton().textContent).toBe("verifying");
+      document.getElementById("sello-sin-internet")?.remove();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(boton().textContent).toBe(tarda);
+      contestar({ estado: "no-entro" });
+      await fin;
+    });
+
     it.each(["entro", "no-entro", "se corta"])("si contesta antes, lo que la tecla diga después no se pisa: %s", async (como) => {
       const { m, fin, contestar, cortar } = await preguntando();
       await vi.advanceTimersByTimeAsync(5_000);
@@ -1484,7 +1513,39 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
     return () => pedidas;
   }
 
-  it("cuando el sello queda sin saberse, el toque devuelve que quedó sin resolver para que la página espere y siga al volver internet", async () => {
+  it.each([
+    ["la página espera a internet", true, []],
+    ["la página no espera", false, [["F3-incierto", {}]]],
+  ])("cuando no se sabe si el sello entró y %s, la pantalla del fallo sale solo si hace falta", async (_que, si, pantallas) => {
+    const huella = await huellaDeLaLista();
+    const fallos: Array<[string, unknown]> = [];
+    h.lp = llaveFalsa({
+      fallos,
+      tocar: () => Promise.resolve({ tipo: "incierto" }),
+      seguir: async () => {
+        localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+        return { tipo: "fallo", fallo: "F3-incierto" };
+      },
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const soltar = vi.fn();
+    let antesDeSaber = -1;
+    const esperaInternet = async (): Promise<boolean> => {
+      antesDeSaber = soltar.mock.calls.length;
+      return si;
+    };
+    await m.sellarConLlave({}, { ...paginaFalsa(), pedirLaGrande: () => false, soltarLoPedido: soltar, esperaInternet });
+    expect(fallos).toEqual(pantallas);
+    // Si va a seguir sola, la pantalla completa del toque se queda: volver a pedirla necesitaría otro toque, en plena espera.
+    expect([antesDeSaber, soltar.mock.calls.length]).toEqual([0, si ? 0 : 1]);
+    // La lista sigue cerrada y la tecla pregunta, espere o no.
+    expect(boton().textContent).toBe("Probar de nuevo");
+  });
+
+  /** Deja la página con un sello en duda de esta lista, como después de un F3-incierto. */
+  async function enDuda(p: Partial<ReturnType<typeof paginaFalsa>> & { esperaInternet?: () => Promise<boolean> } = {}) {
     const huella = await huellaDeLaLista();
     h.lp = llaveFalsa({
       tocar: () => Promise.resolve({ tipo: "incierto" }),
@@ -1496,9 +1557,66 @@ describe("el botón de sellar con la llave, vuelta 4 de la revisión", () => {
     const m = await import("./llave-sello");
     m.caminoDelBoton(boton(), () => undefined);
     await new Promise((r) => setTimeout(r, 0));
-    const p = paginaFalsa();
-    p.pedirLaGrande = () => false;
-    expect(await m.sellarConLlave({}, p)).toBe("sin-resolver");
+    const pagina = { ...paginaFalsa(), pedirLaGrande: () => false, ...p };
+    return { m, pagina, fin: m.sellarConLlave({}, pagina) as Promise<void> };
+  }
+  const linea = (): string => document.getElementById("seal-status")?.textContent ?? "";
+
+  it("mientras se comprueba si se cortó internet la tecla sigue apagada, sin decir Probar de nuevo, y el cambio de modo sigue esperando", async () => {
+    let contesta: (si: boolean) => void = () => undefined;
+    const mandando: boolean[] = [];
+    const { m, fin } = await enDuda({ marcarMandando: ((v: boolean) => void mandando.push(v)) as () => undefined, esperaInternet: () => new Promise<boolean>((r) => (contesta = r)) });
+    await new Promise((r) => setTimeout(r, 0));
+    m.pintarElBoton(boton());
+    expect([boton().disabled, boton().textContent === "Probar de nuevo", mandando.includes(false)]).toEqual([true, false, false]);
+    contesta(false);
+    await fin;
+    expect([boton().disabled, boton().textContent, mandando.at(-1)]).toEqual([false, "Probar de nuevo", false]);
+  });
+
+  it("si deja de esperar a internet, la línea dice que ya no sigue sola, también al volver a pintar la tecla, hasta el toque siguiente", async () => {
+    const { m, pagina, fin } = await enDuda();
+    await fin;
+    expect(linea()).toContain("Todavía no sabemos si se selló");
+    m.yaNoSigueSola();
+    for (let i = 0; i < 2; i++) m.pintarElBoton(boton());
+    expect([boton().textContent, linea()]).toEqual(["Probar de nuevo", textoDeLaLlave("llNoSigoSolo", "es")]);
+    await m.sellarConLlave({}, pagina);
+    expect(linea()).toContain("Todavía no sabemos si se selló");
+  });
+
+  it("si entra otra persona, el sello en duda de la de antes no le deja la tecla, la línea ni la lista cerrada", async () => {
+    const { m, fin } = await enDuda();
+    await fin;
+    h.cerrada = true;
+    h.lineaAfuera = 0;
+    h.quien = "GBBB";
+    boton().textContent = "Sortear";
+    m.pintarElBoton(boton());
+    expect([boton().textContent, h.cerrada, h.lineaAfuera]).toEqual(["Sortear", false, 1]);
+    // El sello guardado sigue siendo de quien lo pidió: no se toca.
+    expect(localStorage.getItem("tinkazo.llave.testnet.pendiente")).toContain(C_DE_PRUEBA);
+  });
+
+  it("al volver internet solo pregunta: sin un sello en duda no toca la llave, y con uno se lo dice", async () => {
+    const huella = await huellaDeLaLista();
+    const toques: unknown[] = [];
+    h.lp = llaveFalsa({
+      tocar: ((...a: unknown[]) => {
+        toques.push(a[5]);
+        return Promise.resolve({ tipo: "incierto" });
+      }) as never,
+      seguir: async () => ({ tipo: "fallo", fallo: "F3-incierto" }),
+    });
+    const m = await import("./llave-sello");
+    m.caminoDelBoton(boton(), () => undefined);
+    await new Promise((r) => setTimeout(r, 0));
+    const p = { ...paginaFalsa(), pedirLaGrande: () => false };
+    expect(m.sellarConLlave({ soloPreguntar: true }, p)).toBeNull();
+    expect(toques).toEqual([]);
+    localStorage.setItem("tinkazo.llave.testnet.pendiente", JSON.stringify([filaDelSello(huella)]));
+    await m.sellarConLlave({ soloPreguntar: true }, p);
+    expect(toques).toEqual([true]);
   });
 
   it("con un sello guardado de esta lista no se firma otro: el toque solo pregunta por el guardado y lo retoma con su número", async () => {
