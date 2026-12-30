@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeProof, encodeProof } from "../../../src/protocol/proof";
+import { listHash } from "../../../src/protocol/canonical";
+import { decodeProof, encodeProof, type Proof } from "../../../src/protocol/proof";
+import { bytesToHex } from "../../../src/protocol/quicknet";
 import { redDeMentira, type RedDeMentira } from "../../pruebas/red-de-mentira";
 import { codes, Tinkazo } from "../../sdk/src/index";
 import type { Checked, More } from "./more";
@@ -54,6 +56,14 @@ const drawn = async (people = PEOPLE) => (await (await Tinkazo.connect({ fetch: 
 const withOtherName = async (receipt: string) => {
   const p = await decodeProof(receipt.slice(receipt.indexOf("#") + 1));
   return `https://tinkazo.app/verificar.html#${await encodeProof({ ...p, names: ["Hugo Vaca", ...p.names.slice(1)] })}`;
+};
+/** Otro comprobante armado desde el mismo, cambiando lo que se le pase. */
+const changed = async (receipt: string, change: (p: Proof) => Proof) =>
+  `https://tinkazo.app/verificar.html#${await encodeProof(change(await decodeProof(receipt.slice(receipt.indexOf("#") + 1))))}`;
+/** Sin red, contrato ni número: un sorteo que nadie guardó. */
+const unanchored = (p: Proof): Proof => {
+  const { net: _n, contract: _c, id: _i, stx: _s, dtx: _d, ...rest } = p;
+  return { ...rest, numWinners: PEOPLE.length };
 };
 
 function put(receipt: string, language = "es", more: Record<string, string> = {}, tag = "tinkazo-check") {
@@ -307,6 +317,45 @@ describe("el botón", () => {
     await b.done();
     expect(b.status.textContent).toContain("hay otro sorteo");
     expect(b.events[0]!.detail as Checked).toMatchObject({ status: "valid", repeated: "yes" });
+  });
+
+  it("el número, la huella y el contrato que da el botón son los mismos que da el SDK con el mismo comprobante", async () => {
+    const result = await drawn();
+    const sdk = await Tinkazo.verify(result.receipt);
+    const proof = await decodeProof(result.receipt.slice(result.receipt.indexOf("#") + 1));
+    const b = put(result.receipt);
+    b.button.click();
+    await b.done();
+    const checked = b.events[0]!.detail as Checked;
+    // El botón manda el mismo resultado, sin recortar nada.
+    expect(checked.status).toBe("valid");
+    expect([checked.round, checked.hashHex, checked.contract]).toEqual([sdk.round, sdk.hashHex, sdk.contract]);
+    // Y los tres son los del sorteo: la ronda que decidió, la huella de la lista sellada y el contrato que la selló.
+    expect(sdk.round).toEqual(result.round);
+    expect(sdk.round).toEqual({ number: proof.round, url: expect.stringContaining(`/public/${proof.round}`) });
+    expect(sdk.hashHex).toBe(bytesToHex(listHash(proof.names)));
+    expect(sdk.contract).toBe(proof.contract);
+  });
+
+  it("el número, la huella y el contrato faltan cuando el comprobante no los dice, y no se adivinan", async () => {
+    const result = await drawn();
+    // Sin ancla: nadie guardó la lista, así que no hay contrato que la haya sellado. La ronda y la huella sí están.
+    const free = await changed(result.receipt, unanchored);
+    const sdkFree = await Tinkazo.verify(free);
+    expect(sdkFree).toMatchObject({ status: "not-sealed", contract: undefined, round: result.round });
+    expect(sdkFree.hashHex).toBe(bytesToHex(listHash(PEOPLE)));
+    const b = put(free);
+    b.button.click();
+    await b.done();
+    expect(b.events[0]!.detail).toMatchObject({ status: "not-sealed", contract: undefined, round: sdkFree.round, hashHex: sdkFree.hashHex });
+    // Un lugar que no es de Tinkazo no es el contrato que lo selló.
+    const elsewhere = await changed(result.receipt, (p) => ({ ...p, contract: "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM" }));
+    expect(await Tinkazo.verify(elsewhere)).toMatchObject({ status: "invalid", contract: undefined });
+    // Una ronda que no existe no tiene número ni enlace; una lista mal escrita no tiene huella.
+    const withoutRound = await changed(result.receipt, (p) => ({ ...unanchored(p), round: 0 }));
+    expect(await Tinkazo.verify(withoutRound)).toMatchObject({ status: "invalid", round: undefined });
+    const badList = await changed(result.receipt, (p) => ({ ...p, names: ["Ana"] }));
+    expect(await Tinkazo.verify(badList)).toMatchObject({ status: "invalid", hashHex: undefined });
   });
 
   it("avisa a la página una vez, y lo que la página le haga a ese aviso no cambia lo que se ve", async () => {
