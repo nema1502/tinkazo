@@ -34,3 +34,5 @@ body .qr-grande .qr-grande-botones > .primary { border-color: #b0236f; backgroun
 @media (max-width: 319px) { .qr-grande-botones { flex-direction: column; } }
 /* El aro con el teclado, del color de la letra y con un borde blanco adentro: se ve sobre un fondo claro y sobre uno oscuro. */
 [data-qr-tocar]:focus-visible { outline: 3px solid var(--ink, #191919); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
+/* Proyectado, el puntero quieto no sale encima del código (`puntero.ts`). No todas las páginas traen la hoja de la herramienta. */
+@media (pointer: fine) { .qr-grande.sin-puntero, .qr-grande.sin-puntero * { cursor: none !important; } }

@@ -163,9 +163,12 @@ function fila(d: DatosDeGanadores, k: number): string {
  * sin tarjeta grande, sin «Se lleva» y sin «No está».
  */
 export function htmlDeGanadores(d: DatosDeGanadores): string {
-  // Con más de ocho turnos, «Copiar el orden» va también arriba de la lista: el de abajo queda.
-  if (!d.deUnEvento && isTurnOrder(d.names.length, d.winners.length, d.prize))
-    return htmlDeTurnos(d.names, d.winners, { avisar: true, sinSufijos: d.porPersona ?? true, copiarArriba: d.winners.length > 8 });
+  // Con más de ocho turnos, «Mandar el orden» va también arriba de la lista: el de abajo queda.
+  if (!d.deUnEvento && isTurnOrder(d.names.length, d.winners.length, d.prize)) {
+    const f = app.frozen;
+    const clave = f ? `${f.listHash}:${f.round}` : "";
+    return htmlDeTurnos(d.names, d.winners, { avisar: true, clave, sinSufijos: d.porPersona ?? true, copiarArriba: d.winners.length > 8 });
+  }
   // Los lugares a la vista, de menor a mayor: cada uno con su número de lugar de verdad.
   const ks = d.visibles
     ? [...new Set(d.visibles)].filter((k) => k >= 0 && k < d.winners.length).sort((a, b) => a - b)

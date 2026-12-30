@@ -1,5 +1,6 @@
 import { mantenerDespierta, soltarDespierta } from "./despierta";
 import { conSalida, conSusEstilos } from "../carga-con-salida";
+import { ocultarPunteroQuieto } from "./puntero";
 import { esc } from "../dom";
 import { t } from "../i18n";
 import { listHash } from "../protocol/canonical";
@@ -20,7 +21,7 @@ import { modesVisible } from "../modos/bandera";
 import { etiquetaDe } from "../equipos/etiquetas";
 import { logoDeLaLista, piezaEnGrande } from "./logo-sorteo";
 import { LEGIBLE } from "../games/pixi/letra";
-import { copiarTexto, mandarTexto } from "./mandar";
+import { copiarTexto, esCelular, mandarTexto } from "./mandar";
 import { nombresActivo } from "../nombre/bandera";
 
 /**
@@ -38,6 +39,12 @@ import { nombresActivo } from "../nombre/bandera";
  * leía el cuadro y decía siempre "antes de sellar", aunque el cuadro hubiera
  * cambiado después del sello (buscador de detalles, D01).
  */
+/** Un teléfono: ahí nadie proyecta. Una laptop con la ventana baja mide lo mismo, pero se maneja con el mouse. */
+export const enUnTelefono = (): boolean => esCelular() && Math.min(innerWidth, innerHeight) < 520;
+
+/** La letra más chica con la que la lista avanza sola (px): en una ventana baja, la fracción del alto daba 12. */
+const LETRA_DE_TRAMOS = 19;
+
 /**
  * La letra de la lista, lo más grande que entre sin dejar a nadie afuera. Con
  * dieciocho nombres usaba medio proyector, y con sesenta, a 1280 × 720, se
@@ -47,13 +54,20 @@ import { nombresActivo } from "../nombre/bandera";
 export function encajar(ol: HTMLElement): void {
   const entra = (): boolean => ol.scrollHeight <= ol.clientHeight + 1 && ol.scrollWidth <= ol.clientWidth + 1;
   // La regla de la letra de la sala (docs/marca.md): 2,6 % del alto, 28 px en 1080. Si con ella entran todos, la
-  // lista usa la más grande que entre; si no (200 personas), baja hasta que entren, como siempre.
+  // lista usa la más grande que entre. Si no, en el proyector se recorre por filas.
+  const antes = ol.scrollTop;
+  ol.removeAttribute("data-tramos");
   const piso = Math.max(11, Math.round(innerHeight * LEGIBLE.fraccionSec));
   let chico = 11;
   let grande = Math.max(46, Math.round(innerHeight * 0.06));
   ol.style.fontSize = `${piso}px`;
   if (entra()) chico = piso;
-  else grande = piso;
+  else if (!enUnTelefono()) {
+    ol.setAttribute("data-tramos", "");
+    ol.style.fontSize = `${Math.max(piso, LETRA_DE_TRAMOS)}px`;
+    ol.scrollTop = antes;
+    return;
+  } else grande = piso;
   while (grande - chico > 1) {
     const medio = Math.floor((chico + grande) / 2);
     ol.style.fontSize = `${medio}px`;
@@ -61,6 +75,51 @@ export function encajar(ol: HTMLElement): void {
     else grande = medio;
   }
   ol.style.fontSize = `${chico}px`;
+}
+
+/** Las teclas que desplazan una lista con el foco puesto. */
+const MUEVEN_LA_LISTA = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
+
+/**
+ * Dónde empieza el tramo que sigue: en la primera fila que ahora no se ve entera, así ningún nombre queda partido en los dos tramos.
+ * Una fila más alta que la pantalla se recorre de a tres cuartos.
+ */
+function tramoQueSigue(ol: HTMLElement): number {
+  const caja = ol.getBoundingClientRect().top + ol.clientTop, abajo = caja + ol.clientHeight;
+  const cortada = [...ol.children].map((li) => li.getBoundingClientRect()).find((r) => r.bottom > abajo + 1);
+  const baja = cortada ? Math.floor(cortada.top - caja) : 0;
+  return ol.scrollTop + (baja > 1 ? baja : Math.ceil(ol.clientHeight * 0.75));
+}
+
+/**
+ * La lista que no entra pasa sola, un tramo cada ocho segundos. Un reloj por pantalla, no por cada cambio de tamaño. Quien la mueve a
+ * mano (el dedo, la rueda o el teclado puesto en ella) la frena hasta cerrar. Las teclas se oyen en la lista: las que se escriben en un
+ * campo no la mueven y no la frenan.
+ */
+export function pasarPorTramos(ol: HTMLElement): () => void {
+  const avanzar = (): void => {
+    if (!ol.hasAttribute("data-tramos") || !ol.clientHeight) return;
+    const fin = ol.scrollHeight - ol.clientHeight;
+    if (fin <= 1) return;
+    const vuelve = ol.scrollTop >= fin - 1;
+    const top = vuelve ? 0 : Math.min(fin, tramoQueSigue(ol));
+    const salto = vuelve || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    ol.scrollTo({ top, behavior: salto ? "instant" : "smooth" });
+  };
+  const reloj = window.setInterval(avanzar, 8000);
+  const parar = (): void => {
+    window.clearInterval(reloj);
+    ol.removeEventListener("pointerdown", parar);
+    ol.removeEventListener("wheel", parar);
+    ol.removeEventListener("keydown", tecla);
+  };
+  const tecla = (e: KeyboardEvent): void => {
+    if (MUEVEN_LA_LISTA.includes(e.key)) parar();
+  };
+  ol.addEventListener("pointerdown", parar);
+  ol.addEventListener("wheel", parar, { passive: true });
+  ol.addEventListener("keydown", tecla);
+  return parar;
 }
 
 export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
@@ -122,6 +181,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     `<button class="ghost mini" type="button" data-copiar data-ico="copiar">${esc(t("salaCopiarEnlace"))}</button></div></aside>` +
     `</div>` +
     `<p class="sala-pie${sin ? " sin-sello" : ""}">${esc(t(sellada ? claveDelSello("pieDeLaSala", sin) : "salaPie"))}</p>`;
+  const soltarPuntero = ocultarPunteroQuieto(back);
   document.body.appendChild(back);
   mantenerDespierta("lista-grande");
   // El logo de la comunidad, arriba a la izquierda: la misma esquina que va a tener en el show.
@@ -138,6 +198,7 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
   // La placa del nombre y cuántos entraron aparecen después y agrandan la barra de arriba: con menos lugar, la letra se mide otra vez.
   const mirador = typeof ResizeObserver === "function" ? new ResizeObserver(ajustar) : null;
   if (ol) mirador?.observe(ol);
+  const pararTramos = ol && pasarPorTramos(ol);
 
   /** Pone el enlace de la noche, y otra vez si cambia: el de antes ya no se actualiza. Hasta que el QR de la lista esté, nada. */
   let elDeLaNoche: () => void = () => undefined;
@@ -150,7 +211,9 @@ export async function mostrarLista(desde?: HTMLElement | null): Promise<void> {
     soltarDespierta("lista-grande");
     document.dispatchEvent(new Event("tinkazo:destapar"));
     document.removeEventListener("tinkazo:juntos-enlace", alCambiarElEnlace);
+    soltarPuntero();
     removeEventListener("keydown", tecla);
+    pararTramos?.();
     removeEventListener("resize", ajustar);
     mirador?.disconnect();
     if (evento?.type === "tinkazo:show") return;

@@ -26,7 +26,7 @@
 #   - Los de siempre cuentan: si fallan, la corrida queda en rojo. Son las palabras que el
 #     sitio no puede decir (sin navegador), las páginas de lectura (las mismas que ya mira la
 #     revisión de cada pedido) y la prueba de humo de cada juego del selector, que carga la
-#     demostración con la ronda real de drand y exige que aparezca la tarjeta del ganador.
+#     demostración con la ronda real de drand y exige dibujo, ganador y consola sin errores.
 #   - Los EXPERIMENTALES (`experimental: true`) pueden fallar sin poner la corrida en rojo
 #     (`continue-on-error`): la máquina de GitHub no tiene placa de video, Chrome dibuja con
 #     WebGL por software, y las tipografías de Linux miden distinto a las de la máquina donde
@@ -166,59 +166,9 @@ jobs:
             comando: 'node scripts/check-paginas.mjs --base http://localhost:4173'
             navegador: true
             experimental: false
-          - id: humo-race
-            nombre: prueba de humo de race
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=race&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-sapo
-            nombre: prueba de humo de sapo
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=sapo&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-trompo
-            nombre: prueba de humo de trompo
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=trompo&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-chovena
-            nombre: prueba de humo de chovena
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=chovena&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-pinata
-            nombre: prueba de humo de pinata
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=pinata&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-wheel
-            nombre: prueba de humo de wheel
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=wheel&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-teleferico
-            nombre: prueba de humo de teleferico
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=teleferico&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-oruro
-            nombre: prueba de humo de oruro
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=oruro&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-guajojo
-            nombre: prueba de humo de guajojo
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=guajojo&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-toborochi
-            nombre: prueba de humo de toborochi
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=toborochi&instant=1&lead=3" --timeout 120000'
-            navegador: true
-            experimental: false
-          - id: humo-bolillas
-            nombre: prueba de humo de bolillas
-            comando: 'node scripts/smoke.mjs "http://localhost:4173/?demo=bolillas&instant=1&lead=3" --timeout 120000'
+          - id: humo-selector
+            nombre: prueba de humo de cada juego del selector
+            comando: 'node scripts/smoke.mjs http://localhost:4173 --selector --timeout 120000'
             navegador: true
             experimental: false
           - id: interfaz
